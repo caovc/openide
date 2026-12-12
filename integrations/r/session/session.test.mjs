@@ -105,10 +105,11 @@ test("table paging preserves typed sorting, hidden-column filters and null cells
     { ...table, offset: 100, columnOffset: 100 },
     { ...table, sortColumn: 3 },
     execute('View(matrix(1:6, 2, 3), "sample")'),
-    { op: "table", name: "sample", columnOffset: 2 },
+    { op: "table", name: "sample", previewID: "6", columnOffset: 2 },
     execute("View(data.frame(x = numeric()))"),
   );
   assert.equal(view.objects[0].table, true);
+  assert.equal(view.table.previewID, undefined);
   assert.deepEqual(view.table.rows, [["10", "A.*"], ["2", "a.*"], [null, "NA"]]);
   assert.deepEqual(sorted.table.rows, [["A.*"], ["NA"]]);
   assert.equal(sorted.table.totalColumns, 2);
@@ -119,9 +120,34 @@ test("table paging preserves typed sorting, hidden-column filters and null cells
   assert.equal(outside.table.columnOffset, outside.table.totalColumns);
   assert.equal(invalid.ok, false);
   assert.equal(matrix.table.name, "sample");
+  assert.equal(matrix.table.previewID, String(matrix.id));
   assert.deepEqual(page.table.rows, [["5"], ["6"]]);
   assert.deepEqual(empty.table.rows, []);
   assert.deepEqual(empty.table.columns, [{ name: "x", type: "numeric" }]);
+});
+
+test("View pages keep the source of an expression or local variable with a global namesake", t => {
+  const { run } = fixture(t);
+  const page = { op: "table", name: "x", offset: 100, limit: 1 };
+  const [expr, exprPage, global, local, localPage, stale, sorted] = run(
+    execute('x <- data.frame(v = 1:150); View(transform(x, v = v * 10), "x")'),
+    { ...page, previewID: "1" },
+    page,
+    execute("(function(x) View(x))(data.frame(v = 301:450))"),
+    { ...page, previewID: "4" },
+    { ...page, previewID: "1" },
+    { ...page, previewID: "4", sortColumn: 1, offset: 0, descending: true },
+  );
+  assert.deepEqual(expr.table.rows[0], ["10"]);
+  assert.deepEqual(exprPage.table.rows, [["1010"]]);
+  assert.equal(exprPage.table.previewID, String(expr.id));
+  assert.deepEqual(global.table.rows, [["101"]]);
+  assert.deepEqual(local.table.rows[0], ["301"]);
+  assert.deepEqual(localPage.table.rows, [["401"]]);
+  assert.equal(localPage.table.previewID, String(local.id));
+  assert.equal(stale.ok, false);
+  assert.match(stale.error, /expired/i);
+  assert.deepEqual(sorted.table.rows, [["450"]]);
 });
 
 test("documentation indexes and search hits resolve to qualified help topics", t => {
@@ -223,4 +249,30 @@ test("RStudio project uses renv across restarts with isolated library, snapshot 
   assert.match(reopened.output, /renv\.lock/);
   assert.equal(settings.output, "UTF-8");
   assert.equal(readFileSync(path, "utf8"), source);
+});
+
+test("renv never mutates a shared library placed ahead of the project library", t => {
+  const { run, project } = fixture(t);
+  const name = "sharedExample";
+  const shared = join(project, "shared", name);
+  mkdirSync(shared, { recursive: true });
+  const marker = join(shared, "DESCRIPTION");
+  const description = "Package: sharedExample\nVersion: 1.0\nTitle: Shared package\n";
+  writeFileSync(marker, description);
+  const [init, swap, ...mutations] = run(
+    { op: "renvInit" },
+    execute('.libPaths(c(normalizePath("shared"), .libPaths()))'),
+    { op: "remove", name },
+    { op: "install", name },
+    { op: "update", name },
+    { op: "renvSnapshot" },
+    { op: "renvRestore" },
+  );
+  assert.ok(init.ok, init.error);
+  assert.ok(swap.ok, swap.error);
+  for (const reply of mutations) {
+    assert.equal(reply.ok, false);
+    assert.match(reply.error, /project library/);
+  }
+  assert.equal(readFileSync(marker, "utf8"), description);
 });

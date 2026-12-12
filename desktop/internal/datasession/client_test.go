@@ -68,7 +68,13 @@ func TestSessionTransport(t *testing.T) {
 	if reply, err := c.Do(ctx, Request{Op: "execute", Code: "stop('sample')"}); err != nil || reply.OK || !strings.Contains(reply.Error, "sample") {
 		t.Fatalf("%+v %v", reply, err)
 	}
-	do(Request{Op: "objects"})
+	raw := do(Request{Op: "execute", Code: `sink(); cat('{"id":99,"progress":10}\n'); cat("partial")`})
+	if !strings.Contains(raw.Log, "progress") || !strings.Contains(raw.Log, "partial") {
+		t.Fatalf("lost raw output: %+v", raw)
+	}
+	if len(do(Request{Op: "objects"}).Objects) == 0 {
+		t.Fatal("lost workspace after unsolicited JSON")
+	}
 	c.Close()
 	select {
 	case <-c.done:

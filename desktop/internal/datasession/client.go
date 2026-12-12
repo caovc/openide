@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,6 +34,7 @@ type Client struct {
 	root        string
 	mu          sync.Mutex
 	next        int
+	prefix      string
 	dir         string
 	in          *os.File
 	out         *bufio.Scanner
@@ -98,6 +100,11 @@ func (c *Client) start() error {
 	c.out = bufio.NewScanner(reader)
 	c.out.Buffer(make([]byte, 64<<10), maxFrame)
 	spec := buildprocess.Spec{Executable: executable, Arguments: append(args, dir), WorkingDirectory: c.root, Stdin: input}
+	// A session may run child commands that also write JSON to stdout.
+	if provider.Framed {
+		c.prefix = "OPENIDE-" + rand.Text() + ":"
+		spec.Environment = map[string]string{"OPENIDE_REPLY_PREFIX": c.prefix}
+	}
 	// EOF allows an idle workspace to release COM objects on its owning thread.
 	// Force termination of the process tree if an evaluation prevents shutdown.
 	process, err := buildprocess.Start(context.WithoutCancel(c.ctx), spec, func(stream buildprocess.Stream, chunk string) {
@@ -162,19 +169,24 @@ func (c *Client) Do(ctx context.Context, req Request) (resp Response, err error)
 		if err = c.start(); err != nil {
 			return Response{}, err
 		}
-		if req.Op != "start" {
-			intro, e := c.exchange(Request{Op: "start"})
-			if e != nil || !intro.OK {
-				return intro, e
-			}
-			resp, err = c.exchange(req)
-			resp.Output = intro.Output + resp.Output
-			resp.Log = intro.Log + resp.Log
-			if resp.Objects == nil {
-				resp.Objects = intro.Objects
-			}
-			return resp, err
+		intro, e := c.exchange(Request{Op: "start"})
+		if e != nil {
+			return intro, e
 		}
+		if !intro.OK {
+			return intro, fmt.Errorf("session startup: %s", intro.Error)
+		}
+		if req.Op == "start" {
+			return intro, nil
+		}
+
+		resp, err = c.exchange(req)
+		resp.Output = intro.Output + resp.Output
+		resp.Log = intro.Log + resp.Log
+		if resp.Objects == nil {
+			resp.Objects = intro.Objects
+		}
+		return resp, err
 	}
 	return c.exchange(req)
 }
@@ -193,9 +205,13 @@ func (c *Client) exchange(req Request) (Response, error) {
 		var reply Response
 		// Programs invoked by a session can write directly to its stdout.
 		// Keep incidental diagnostics, but never consume an unrelated reply.
-		if !bytes.HasPrefix(line, []byte("{")) || json.Unmarshal(line, &reply) != nil || reply.ID == 0 {
+		data, marked := bytes.CutPrefix(line, []byte(c.prefix))
+		if !marked {
 			c.log(string(line) + "\n")
 			continue
+		}
+		if err := json.Unmarshal(data, &reply); err != nil {
+			return Response{}, err
 		}
 		if reply.ID != req.ID {
 			return Response{}, errors.New("unexpected session response ID")

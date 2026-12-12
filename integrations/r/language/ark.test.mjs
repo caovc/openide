@@ -40,10 +40,26 @@ test("Ark serves a real R document over stdio", { timeout: 30_000 }, async (t) =
   const exe = process.platform === "win32" ? "openide-ark-lsp.exe" : "openide-ark-lsp";
   const proc = spawn(join(bin, exe), [state], { cwd: root, stdio: ["pipe", "pipe", "inherit"] });
   const closed = once(proc, "close");
+  async function waitForClose(ms) {
+    let timer;
+    try {
+      const deadline = new Promise((resolve) => { timer = setTimeout(resolve, ms); });
+      return await Promise.race([closed, deadline]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   t.after(async () => {
-    proc.stdin.end();
-    await closed;
-    rmSync(root, { recursive: true, force: true });
+    try {
+      proc.stdin.end();
+      if (await waitForClose(3000)) return;
+      proc.kill("SIGTERM");
+      if (await waitForClose(2000)) return;
+      proc.kill("SIGKILL");
+      assert.ok(await waitForClose(2000), "Ark adapter did not exit after SIGKILL");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
   const send = (message) => {
     const body = JSON.stringify({ jsonrpc: "2.0", ...message });
@@ -109,5 +125,5 @@ test("Ark serves a real R document over stdio", { timeout: 30_000 }, async (t) =
   await request("shutdown");
   send({ method: "exit" });
   proc.stdin.end();
-  assert.deepEqual(await closed, [0, null]);
+  assert.deepEqual(await waitForClose(5000), [0, null]);
 });

@@ -18,13 +18,13 @@ type Provider struct {
 	Name, Executable, Script, ScriptName string
 	Arguments                            []string
 	Extensions                           []string
-	Packages, Help, Widgets              bool
+	Framed, Packages, Help, Widgets      bool
 }
 
 var R = Provider{
 	Name: "R", Executable: "Rscript", Arguments: []string{"--vanilla"},
-	Extensions: []string{".r"},
-	Script:     rService, ScriptName: "session.R", Packages: true, Help: true, Widgets: true,
+	Extensions: []string{".r", ".rscript"},
+	Framed:     true, Script: rService, ScriptName: "session.R", Packages: true, Help: true, Widgets: true,
 }
 
 var SAS = Provider{

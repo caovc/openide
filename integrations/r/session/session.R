@@ -3,6 +3,8 @@
 # Keep protocol helpers outside .GlobalEnv so rm(list = ls()) in the console
 # cannot discard them, and user functions named "get" or "print" cannot mask them.
 local({
+  reply_prefix <- Sys.getenv("OPENIDE_REPLY_PREFIX", unset = "")
+  Sys.unsetenv("OPENIDE_REPLY_PREFIX")
   args <- commandArgs(trailingOnly = TRUE)
   if (length(args) != 1L || !dir.exists(args[[1L]])) {
     stop("Expected the session output directory")
@@ -26,6 +28,17 @@ local({
   active_project <- function() {
     if (!"renv" %in% loadedNamespaces() || is.null(renv::project())) return(FALSE)
     identical(normalizePath(renv::project()), normalizePath(project))
+  }
+
+  # renv's project argument selects a lockfile. Its write target defaults
+  # independently to .libPaths()[1L], which console commands can change.
+  project_library <- function() {
+    if (!active_project()) stop("Activate renv for this project first")
+    lib <- normalizePath(renv::paths$library(project = project), mustWork = TRUE)
+    if (!identical(lib, normalizePath(.libPaths()[1L], mustWork = TRUE))) {
+      stop("Restore the renv project library to the front of .libPaths() or restart R")
+    }
+    lib
   }
 
   project_info <- function() {
@@ -76,12 +89,12 @@ local({
     } else if (action == "renvStatus") {
       renv::status(project = project)
     } else {
-      if (!active_project()) stop("Initialize renv for this project first")
+      lib <- project_library()
       if (action == "renvSnapshot") {
-        renv::snapshot(project = project, prompt = FALSE)
+        renv::snapshot(project = project, library = lib, prompt = FALSE)
       } else {
         if (!file.exists(renv::paths$lockfile(project = project))) stop("Missing renv.lock")
-        renv::restore(project = project, prompt = FALSE, clean = FALSE)
+        renv::restore(project = project, library = lib, prompt = FALSE, clean = FALSE)
       }
     }
     project_info()
@@ -150,11 +163,13 @@ local({
     lapply(names, object_summary)
   }
 
-  # View(expression) pins only the most recent anonymous table. Named tables
-  # are looked up afresh so edits in later console commands are visible.
+  # Only the most recent expression or local variable is pinned. Each RPC
+  # returns at most one preview, so its request ID identifies that preview.
+  # Display titles may collide with each other or with a .GlobalEnv binding.
   preview <- NULL
-  lookup <- function(name) {
-    if (identical(name, preview$name) && !exists(name, envir = .GlobalEnv, inherits = FALSE)) {
+  lookup <- function(name, preview_id = "") {
+    if (nzchar(preview_id)) {
+      if (!identical(preview_id, preview$id)) stop("Table preview expired. Run View() again.")
       return(preview$value)
     }
     get(name, envir = .GlobalEnv, inherits = FALSE)
@@ -239,8 +254,10 @@ local({
       # An unnamed list preserves one-column rows under JSON auto_unbox.
       lapply(values, function(column) unname(column[[i]]))
     })
-    list(name = request$name, columns = columns, rows = rows, total = total,
-         totalColumns = ncol(x), offset = offset, columnOffset = column_offset)
+    page <- list(name = request$name, columns = columns, rows = rows, total = total,
+                 totalColumns = ncol(x), offset = offset, columnOffset = column_offset)
+    page$previewID <- request$previewID
+    page
   }
 
   package_list <- function() {
@@ -264,11 +281,12 @@ local({
       return(invisible(NULL))
     }
     if (name %in% loadedNamespaces()) stop("Restart R before changing a loaded package")
-    if (active_project()) {
+    if ("renv" %in% loadedNamespaces() && !is.null(renv::project())) {
+      lib <- project_library()
       switch(action,
-        install = renv::install(name, project = project, prompt = FALSE),
-        update = renv::update(name, project = project, prompt = FALSE),
-        remove = renv::remove(name, project = project)
+        install = renv::install(name, project = project, library = lib, prompt = FALSE),
+        update = renv::update(name, project = project, library = lib, prompt = FALSE),
+        remove = renv::remove(name, project = project, library = lib)
       )
       return(invisible(NULL))
     }
@@ -377,14 +395,15 @@ local({
       reply$widget <<- save_widget(x)
     } else if (is_table(x)) {
       expr <- substitute(x)
-      if (is.symbol(expr) && exists(as.character(expr), envir = .GlobalEnv, inherits = FALSE)) {
-        name <- as.character(expr)
+      if (is.symbol(expr) && identical(parent.frame(), .GlobalEnv) &&
+          exists(as.character(expr), envir = .GlobalEnv, inherits = FALSE)) {
+        view <- list(name = as.character(expr))
         preview <<- NULL
       } else {
-        name <- as.character(title)[1L]
-        preview <<- list(name = name, value = x)
+        view <- list(name = as.character(title)[1L], previewID = as.character(reply$id))
+        preview <<- list(id = view$previewID, value = x)
       }
-      reply$table <<- table_page(list(name = name), x)
+      reply$table <<- table_page(view, x)
     } else {
       utils::str(x)
     }
@@ -424,7 +443,7 @@ local({
       execute = execute(text_field(request$code, required = TRUE)),
       objects = NULL,
       inspect = utils::str(lookup(name), max.level = 3L, list.len = 100L, vec.len = 12L),
-      table = reply$table <<- table_page(request, lookup(name)),
+      table = reply$table <<- table_page(request, lookup(name, text_field(request$previewID))),
       packages = NULL,
       install = , update = , remove = , load = package_action(op, name),
       renvStatus = , renvInit = , renvSnapshot = , renvRestore = renv_action(op),
@@ -497,7 +516,7 @@ local({
     }, error = function(e) encode(list(id = id, ok = FALSE, error = conditionMessage(e))))
     # A subprocess or a user calling sink() can bypass output capture and
     # leave stdout mid-line. Always begin the response on a fresh line.
-    cat("\n", encoded, "\n", sep = "")
+    cat("\n", reply_prefix, encoded, "\n", sep = "")
     flush(stdout())
     if (is.list(request) && identical(request$op, "stop")) break
   }

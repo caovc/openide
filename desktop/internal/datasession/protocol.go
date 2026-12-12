@@ -3,6 +3,7 @@
 package datasession
 
 type Request struct {
+	PreviewID    string `json:"previewID,omitempty"`
 	ID           int    `json:"id"`
 	Op           string `json:"op"`
 	Code         string `json:"code,omitempty"`
@@ -53,6 +54,7 @@ type Column struct {
 }
 
 type Table struct {
+	PreviewID    string      `json:"previewID,omitempty"`
 	Name         string      `json:"name"`
 	Columns      []Column    `json:"columns"`
 	Rows         [][]*string `json:"rows"`
