@@ -280,6 +280,7 @@ func (a *App) applyProjectTrust(p *project, trusted bool) {
 	p.build.savedMarkerStamps = nil
 	p.build.watchMarkerStamps = nil
 	if !trusted {
+		a.closeScience(p)
 		a.cancelBuildBackendActivation(p)
 		a.clearFileGitMenu()
 		a.closeGitObservation(p)

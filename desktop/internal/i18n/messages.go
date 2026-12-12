@@ -127,6 +127,7 @@ type ToolMessages struct {
 	GitHub        string
 	GitHubToggle  string
 	Terminal      string
+	Science       string
 	Problems      string
 	References    string
 	Run           string

@@ -156,6 +156,7 @@ const (
 	itemGit        = "git"
 	itemGitHub     = "github"
 	itemTerminal   = "terminal"
+	itemScience    = "dataScience"
 	itemProblems   = "problems"
 	itemReferences = "references"
 	itemRun        = "run"
@@ -261,6 +262,7 @@ var catalog = []item{
 	{id: itemToolWindows, zone: zoneLeftTop, icon: stripeLucide(icons.Ellipsis), label: func(m *i18n.Messages) string { return m.Tools.ToolWindows }},
 
 	{id: itemGit, zone: zoneBottomLeft, icon: &toolicons.Vcs, label: func(m *i18n.Messages) string { return m.Tools.Git }, panel: true},
+	{id: itemScience, zone: zoneBottomLeft, icon: stripeLucide(icons.ChartNoAxesColumn), label: func(m *i18n.Messages) string { return m.Tools.Science }, panel: true, local: true},
 	{id: itemTerminal, zone: zoneBottomLeft, icon: &toolicons.Terminal, label: func(m *i18n.Messages) string { return m.Tools.Terminal }, panel: true},
 	{id: itemProblems, zone: zoneBottomLeft, icon: &toolicons.Problems, label: func(m *i18n.Messages) string { return m.Tools.Problems }, panel: true},
 	// References and Security are secondary: their buttons start in the "…" list. Finding usages

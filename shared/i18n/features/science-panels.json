@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.panels.input",
+      "description": "Data science tools — Console input",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.hint",
+      "description": "Data science tools — Enter to run, Shift+Enter for a new line",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.history",
+      "description": "Data science tools — Command history",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.emptyConsole",
+      "description": "Data science tools — Run a selection or enter a command below.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.emptyLog",
+      "description": "Data science tools — No session messages",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.logSearch",
+      "description": "Data science tools — Filter session log",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.variables",
+      "description": "Data science tools — Search objects by name or type",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.tablesOnly",
+      "description": "Data science tools — Show tables only",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.emptyObjects",
+      "description": "Data science tools — No objects in this session",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.inspect",
+      "description": "Data science tools — Inspect object",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.viewTable",
+      "description": "Data science tools — View data",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.viewWidget",
+      "description": "Data science tools — Open in viewer",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.packages",
+      "description": "Data science tools — Search installed packages",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.emptyPackages",
+      "description": "Data science tools — No packages listed",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.install",
+      "description": "Data science tools — Install package",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.packageName",
+      "description": "Data science tools — Package name",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.installPrompt",
+      "description": "Data science tools — Download and install the package and its dependencies in this library.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.removePrompt",
+      "description": "Data science tools — Remove {name} from this library?",
+      "platforms": ["desktop"],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.panels.updatePrompt",
+      "description": "Data science tools — Download and install the latest version of {name} in this library?",
+      "platforms": ["desktop"],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.panels.loaded",
+      "description": "Data science tools — Loaded",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.load",
+      "description": "Data science tools — Load package",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.update",
+      "description": "Data science tools — Update package",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.remove",
+      "description": "Data science tools — Remove package",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.packageDocs",
+      "description": "Data science tools — Package documentation",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.topic",
+      "description": "Data science tools — Topic or package::topic",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.lookup",
+      "description": "Data science tools — Open topic",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.search",
+      "description": "Data science tools — Search all documentation",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.emptyHelp",
+      "description": "Data science tools — Look up a topic or open a package’s documentation.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.back",
+      "description": "Data science tools — Previous topic",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.renv",
+      "description": "Project environment, renv",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.renvStatus",
+      "description": "Project environment, Check project status",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.renvInit",
+      "description": "Project environment, Initialize project library",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.renvSnapshot",
+      "description": "Project environment, Save snapshot",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.renvRestore",
+      "description": "Project environment, Restore packages",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.renvInitPrompt",
+      "description": "Project environment, Create a project library with renv and update .Rprofile and the project’s renv configuration files?",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.renvSnapshotPrompt",
+      "description": "Project environment, Write the project’s dependency versions to renv.lock, replacing any existing snapshot?",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.panels.renvRestorePrompt",
+      "description": "Project environment, Download and install the versions recorded in renv.lock into the project library?",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.panels.input": "Console input",
+      "desktop.science.panels.hint": "Enter to run, Shift+Enter for a new line",
+      "desktop.science.panels.history": "Command history",
+      "desktop.science.panels.emptyConsole": "Run a selection or enter a command below.",
+      "desktop.science.panels.emptyLog": "No session messages",
+      "desktop.science.panels.logSearch": "Filter session log",
+      "desktop.science.panels.variables": "Search objects by name or type",
+      "desktop.science.panels.tablesOnly": "Show tables only",
+      "desktop.science.panels.emptyObjects": "No objects in this session",
+      "desktop.science.panels.inspect": "Inspect object",
+      "desktop.science.panels.viewTable": "View data",
+      "desktop.science.panels.viewWidget": "Open in viewer",
+      "desktop.science.panels.packages": "Search installed packages",
+      "desktop.science.panels.emptyPackages": "No packages listed",
+      "desktop.science.panels.install": "Install package",
+      "desktop.science.panels.packageName": "Package name",
+      "desktop.science.panels.installPrompt": "Download and install the package and its dependencies in this library.",
+      "desktop.science.panels.removePrompt": "Remove {name} from this library?",
+      "desktop.science.panels.updatePrompt": "Download and install the latest version of {name} in this library?",
+      "desktop.science.panels.loaded": "Loaded",
+      "desktop.science.panels.load": "Load package",
+      "desktop.science.panels.update": "Update package",
+      "desktop.science.panels.remove": "Remove package",
+      "desktop.science.panels.packageDocs": "Package documentation",
+      "desktop.science.panels.topic": "Topic or package::topic",
+      "desktop.science.panels.lookup": "Open topic",
+      "desktop.science.panels.search": "Search all documentation",
+      "desktop.science.panels.emptyHelp": "Look up a topic or open a package’s documentation.",
+      "desktop.science.panels.back": "Previous topic",
+      "desktop.science.panels.renv": "renv",
+      "desktop.science.panels.renvStatus": "Check project status",
+      "desktop.science.panels.renvInit": "Initialize project library",
+      "desktop.science.panels.renvSnapshot": "Save snapshot",
+      "desktop.science.panels.renvRestore": "Restore packages",
+      "desktop.science.panels.renvInitPrompt": "Create a project library with renv and update .Rprofile and the project’s renv configuration files?",
+      "desktop.science.panels.renvSnapshotPrompt": "Write the project’s dependency versions to renv.lock, replacing any existing snapshot?",
+      "desktop.science.panels.renvRestorePrompt": "Download and install the versions recorded in renv.lock into the project library?"
+    },
+    "zh-CN": {
+      "desktop.science.panels.input": "控制台输入",
+      "desktop.science.panels.hint": "按 Enter 运行，Shift+Enter 换行",
+      "desktop.science.panels.history": "命令历史",
+      "desktop.science.panels.emptyConsole": "运行选中的代码或在下方输入命令。",
+      "desktop.science.panels.emptyLog": "暂无会话消息",
+      "desktop.science.panels.logSearch": "筛选会话日志",
+      "desktop.science.panels.variables": "按名称或类型搜索对象",
+      "desktop.science.panels.tablesOnly": "只显示表格",
+      "desktop.science.panels.emptyObjects": "当前会话中没有对象",
+      "desktop.science.panels.inspect": "查看对象详情",
+      "desktop.science.panels.viewTable": "查看数据",
+      "desktop.science.panels.viewWidget": "在查看器中打开",
+      "desktop.science.panels.packages": "搜索已安装的包",
+      "desktop.science.panels.emptyPackages": "暂无包列表",
+      "desktop.science.panels.install": "安装包",
+      "desktop.science.panels.packageName": "包名",
+      "desktop.science.panels.installPrompt": "下载此包及其依赖并安装到当前库。",
+      "desktop.science.panels.removePrompt": "从当前库中移除 {name}？",
+      "desktop.science.panels.updatePrompt": "下载最新版 {name} 并安装到当前库？",
+      "desktop.science.panels.loaded": "已加载",
+      "desktop.science.panels.load": "加载包",
+      "desktop.science.panels.update": "更新包",
+      "desktop.science.panels.remove": "移除包",
+      "desktop.science.panels.packageDocs": "包文档",
+      "desktop.science.panels.topic": "主题或 包名::主题",
+      "desktop.science.panels.lookup": "打开主题",
+      "desktop.science.panels.search": "搜索全部文档",
+      "desktop.science.panels.emptyHelp": "查询主题或打开包文档。",
+      "desktop.science.panels.back": "上一条文档",
+      "desktop.science.panels.renv": "renv",
+      "desktop.science.panels.renvStatus": "检查项目状态",
+      "desktop.science.panels.renvInit": "初始化项目库",
+      "desktop.science.panels.renvSnapshot": "保存快照",
+      "desktop.science.panels.renvRestore": "还原包",
+      "desktop.science.panels.renvInitPrompt": "使用 renv 创建项目库，并更新 .Rprofile 和项目的 renv 配置文件？",
+      "desktop.science.panels.renvSnapshotPrompt": "将项目依赖版本写入 renv.lock，替换已有的快照？",
+      "desktop.science.panels.renvRestorePrompt": "将 renv.lock 记录的版本下载并安装到项目库？"
+    }
+  }
+}

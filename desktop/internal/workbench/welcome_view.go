@@ -110,8 +110,10 @@ func (a *App) welcomeContent(c ui.C) {
 			if ui.Button(c, a.text.Welcome.Open).Outline().MinWidth(72).Clicked() {
 				c.After(func() { a.chooseProject(surfaceButton) })
 			}
-			// The four ways to start are buttons side by side, none folded into a menu; the
-			// search field gives up its width first when the window is narrow.
+			descriptor := i18n.Shared(a.language(), "desktop.science.descriptor")
+			if ui.Button(c, descriptor).Icon(icons.FileCode).IconOnly().Outline().Tooltip(descriptor).Clicked() {
+				c.After(a.chooseScienceProject)
+			}
 			if ui.Button(c, a.text.Welcome.Clone).Outline().MinWidth(72).Clicked() {
 				c.After(func() { a.openClone(surfaceButton) })
 			}

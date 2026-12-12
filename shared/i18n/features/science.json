@@ -1,0 +1,357 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.title",
+      "description": "Analysis tool window: Data Science",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.console",
+      "description": "Analysis tool window: Console",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.log",
+      "description": "Analysis tool window: Log",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.variables",
+      "description": "Analysis tool window: Variables",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.packages",
+      "description": "Analysis tool window: Packages",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.table",
+      "description": "Analysis tool window: Data",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.help",
+      "description": "Analysis tool window: Help",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.plots",
+      "description": "Analysis tool window: Plots",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer",
+      "description": "Analysis tool window: Viewer",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.start",
+      "description": "Analysis tool window: Start session",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.restart",
+      "description": "Analysis tool window: Restart session",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.stop",
+      "description": "Analysis tool window: Stop session",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.confirmStop",
+      "description": "Analysis tool window: Stopping the session clears all in-memory objects.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.confirmRestart",
+      "description": "Analysis tool window: Restarting the session clears all in-memory objects.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.stopped",
+      "description": "Analysis tool window: Session ended.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.run",
+      "description": "Analysis tool window: Run selection or line",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.runFile",
+      "description": "Analysis tool window: Run entire script",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.failed",
+      "description": "Analysis tool window: Session failed: {reason}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "reason": "string"
+      }
+    },
+    {
+      "id": "desktop.science.switch",
+      "description": "Analysis tool window: Switch session to {name}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.unavailable",
+      "description": "Analysis tool window: Install {program} and add it to PATH, then start the session again.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "program": "string"
+      }
+    },
+    {
+      "id": "desktop.science.busy",
+      "description": "Analysis tool window: Session busy",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.running",
+      "description": "Analysis tool window: Session running",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.notStarted",
+      "description": "Analysis tool window: Session not started",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.tooLarge",
+      "description": "Analysis tool window: Select up to 4 MiB of code to run at a time.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.noPlots",
+      "description": "Analysis tool window: Run a plotting command to view its output here.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.noWidget",
+      "description": "Analysis tool window: Display an interactive object to open it here.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.previous",
+      "description": "Analysis tool window: Previous plot",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.next",
+      "description": "Analysis tool window: Next plot",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.openPlot",
+      "description": "Analysis tool window: Open plot in editor",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.plotPosition",
+      "description": "Analysis tool window: Plot {current} of {total}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "current": "string",
+        "total": "string"
+      }
+    },
+    {
+      "id": "desktop.science.browser",
+      "description": "Analysis tool window: Open in browser",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.external",
+      "description": "Analysis tool window: Use your browser to interact with this widget.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.discard",
+      "description": "Analysis tool window: Clear plot history",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.truncated",
+      "description": "Analysis tool window: Earlier output omitted",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.descriptor",
+      "description": "Analysis tool window: Open RStudio project…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.descriptorFile",
+      "description": "Analysis tool window: RStudio project",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install",
+      "description": "Analysis tool window: Install a language or agent plugin from disk…",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.title": "Data Science",
+      "desktop.science.console": "Console",
+      "desktop.science.log": "Log",
+      "desktop.science.variables": "Variables",
+      "desktop.science.packages": "Packages",
+      "desktop.science.table": "Data",
+      "desktop.science.help": "Help",
+      "desktop.science.plots": "Plots",
+      "desktop.science.viewer": "Viewer",
+      "desktop.science.start": "Start session",
+      "desktop.science.restart": "Restart session",
+      "desktop.science.stop": "Stop session",
+      "desktop.science.confirmStop": "Stopping the session clears all in-memory objects.",
+      "desktop.science.confirmRestart": "Restarting the session clears all in-memory objects.",
+      "desktop.science.stopped": "Session ended.",
+      "desktop.science.run": "Run selection or line",
+      "desktop.science.runFile": "Run entire script",
+      "desktop.science.failed": "Session failed: {reason}",
+      "desktop.science.switch": "Switch session to {name}",
+      "desktop.science.unavailable": "Install {program} and add it to PATH, then start the session again.",
+      "desktop.science.busy": "Session busy",
+      "desktop.science.running": "Session running",
+      "desktop.science.notStarted": "Session not started",
+      "desktop.science.tooLarge": "Select up to 4 MiB of code to run at a time.",
+      "desktop.science.noPlots": "Run a plotting command to view its output here.",
+      "desktop.science.noWidget": "Display an interactive object to open it here.",
+      "desktop.science.previous": "Previous plot",
+      "desktop.science.next": "Next plot",
+      "desktop.science.openPlot": "Open plot in editor",
+      "desktop.science.plotPosition": "Plot {current} of {total}",
+      "desktop.science.browser": "Open in browser",
+      "desktop.science.external": "Use your browser to interact with this widget.",
+      "desktop.science.discard": "Clear plot history",
+      "desktop.science.truncated": "Earlier output omitted",
+      "desktop.science.descriptor": "Open RStudio project…",
+      "desktop.science.descriptorFile": "RStudio project",
+      "desktop.science.install": "Install a language or agent plugin from disk…"
+    },
+    "zh-CN": {
+      "desktop.science.title": "数据科学",
+      "desktop.science.console": "控制台",
+      "desktop.science.log": "日志",
+      "desktop.science.variables": "变量",
+      "desktop.science.packages": "包管理",
+      "desktop.science.table": "数据表",
+      "desktop.science.help": "帮助",
+      "desktop.science.plots": "图表",
+      "desktop.science.viewer": "查看器",
+      "desktop.science.start": "启动会话",
+      "desktop.science.restart": "重启会话",
+      "desktop.science.stop": "结束会话",
+      "desktop.science.confirmStop": "结束会话将清除所有内存中的对象。",
+      "desktop.science.confirmRestart": "重启会话将清除所有内存中的对象。",
+      "desktop.science.stopped": "会话已结束。",
+      "desktop.science.run": "执行选区或当前行",
+      "desktop.science.runFile": "执行整个脚本",
+      "desktop.science.failed": "会话失败：{reason}",
+      "desktop.science.switch": "切换至 {name} 会话",
+      "desktop.science.unavailable": "请安装 {program} 并将其加入 PATH，然后重新启动会话。",
+      "desktop.science.busy": "会话正在运行",
+      "desktop.science.running": "会话已启动",
+      "desktop.science.notStarted": "会话尚未启动",
+      "desktop.science.tooLarge": "单次最多可选择 4 MiB 的代码。",
+      "desktop.science.noPlots": "运行绘图命令后可在此查看图表。",
+      "desktop.science.noWidget": "显示交互式对象后可在此查看。",
+      "desktop.science.previous": "上一张图",
+      "desktop.science.next": "下一张图",
+      "desktop.science.openPlot": "在编辑器中打开图表",
+      "desktop.science.plotPosition": "图表 {current} / {total}",
+      "desktop.science.browser": "在浏览器中打开",
+      "desktop.science.external": "请在浏览器中查看此交互组件。",
+      "desktop.science.discard": "清空图表历史",
+      "desktop.science.truncated": "已省略较早的输出",
+      "desktop.science.descriptor": "打开 RStudio 项目…",
+      "desktop.science.descriptorFile": "RStudio 项目",
+      "desktop.science.install": "从磁盘安装语言或智能体插件…"
+    }
+  }
+}

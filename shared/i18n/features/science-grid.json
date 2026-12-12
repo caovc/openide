@@ -1,0 +1,232 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.scienceGrid.choose",
+      "description": "Empty table viewer",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.empty",
+      "description": "A dataset with no records",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.filter",
+      "description": "Submit the text field to filter across all columns",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.apply",
+      "description": "Apply the row filter",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.clear",
+      "description": "Clear the applied row filter",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.copy",
+      "description": "Copy selected records from the current column page",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.selected",
+      "description": "Selected row count",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "integer"
+      }
+    },
+    {
+      "id": "desktop.scienceGrid.rows",
+      "description": "Visible page and filtered row count",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "first": "integer",
+        "last": "integer",
+        "total": "integer"
+      }
+    },
+    {
+      "id": "desktop.scienceGrid.columns",
+      "description": "Visible page and total column count",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "first": "integer",
+        "last": "integer",
+        "total": "integer"
+      }
+    },
+    {
+      "id": "desktop.scienceGrid.rowsBar",
+      "description": "Vertical data scrollbar",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.columnsBar",
+      "description": "Horizontal data scrollbar",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.previousRows",
+      "description": "Previous row page",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.nextRows",
+      "description": "Next row page",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.previousColumns",
+      "description": "Previous column page",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.nextColumns",
+      "description": "Next column page",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.jumpRow",
+      "description": "Go to an absolute row of the filtered result",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.jumpColumn",
+      "description": "Go to an absolute column in the full table",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.column",
+      "description": "Column name and data type",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string",
+        "type": "string"
+      }
+    },
+    {
+      "id": "desktop.scienceGrid.unnamed",
+      "description": "Column index used when the field name is blank",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "index": "integer"
+      }
+    },
+    {
+      "id": "desktop.scienceGrid.clearSort",
+      "description": "Restore the dataset's original row order",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "index": "integer"
+      }
+    },
+    {
+      "id": "desktop.scienceGrid.missing",
+      "description": "Distinct display for a missing cell value",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.index",
+      "description": "Row position in the current result",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.scienceGrid.choose": "Open a table from the session’s objects.",
+      "desktop.scienceGrid.empty": "This table has no rows.",
+      "desktop.scienceGrid.filter": "Filter rows and press Enter",
+      "desktop.scienceGrid.apply": "Apply filter",
+      "desktop.scienceGrid.clear": "Clear filter",
+      "desktop.scienceGrid.copy": "Copy selected rows as tab-separated text",
+      "desktop.scienceGrid.selected": "Selected {count}",
+      "desktop.scienceGrid.rows": "Rows {first}–{last} of {total}",
+      "desktop.scienceGrid.columns": "Columns {first}–{last} of {total}",
+      "desktop.scienceGrid.rowsBar": "Table rows",
+      "desktop.scienceGrid.columnsBar": "Table columns",
+      "desktop.scienceGrid.previousRows": "Previous rows",
+      "desktop.scienceGrid.nextRows": "Next rows",
+      "desktop.scienceGrid.previousColumns": "Previous columns",
+      "desktop.scienceGrid.nextColumns": "Next columns",
+      "desktop.scienceGrid.jumpRow": "Go to row",
+      "desktop.scienceGrid.jumpColumn": "Go to column",
+      "desktop.scienceGrid.column": "{name}  ·  {type}",
+      "desktop.scienceGrid.unnamed": "Column {index}",
+      "desktop.scienceGrid.clearSort": "Clear sort on column {index}",
+      "desktop.scienceGrid.missing": "⟨NA⟩",
+      "desktop.scienceGrid.index": "#"
+    },
+    "zh-CN": {
+      "desktop.scienceGrid.choose": "从会话对象中打开数据表。",
+      "desktop.scienceGrid.empty": "此表没有数据行。",
+      "desktop.scienceGrid.filter": "筛选行，按回车应用",
+      "desktop.scienceGrid.apply": "应用筛选",
+      "desktop.scienceGrid.clear": "清除筛选",
+      "desktop.scienceGrid.copy": "将选中行复制为制表符分隔的文本",
+      "desktop.scienceGrid.selected": "已选 {count} 行",
+      "desktop.scienceGrid.rows": "第 {first}–{last} 行，共 {total} 行",
+      "desktop.scienceGrid.columns": "第 {first}–{last} 列，共 {total} 列",
+      "desktop.scienceGrid.rowsBar": "表格行",
+      "desktop.scienceGrid.columnsBar": "表格列",
+      "desktop.scienceGrid.previousRows": "上一组行",
+      "desktop.scienceGrid.nextRows": "下一组行",
+      "desktop.scienceGrid.previousColumns": "上一组列",
+      "desktop.scienceGrid.nextColumns": "下一组列",
+      "desktop.scienceGrid.jumpRow": "转到行",
+      "desktop.scienceGrid.jumpColumn": "转到列",
+      "desktop.scienceGrid.column": "{name}  ·  {type}",
+      "desktop.scienceGrid.unnamed": "第 {index} 列",
+      "desktop.scienceGrid.clearSort": "清除第 {index} 列的排序",
+      "desktop.scienceGrid.missing": "⟨NA⟩",
+      "desktop.scienceGrid.index": "#"
+    }
+  }
+}

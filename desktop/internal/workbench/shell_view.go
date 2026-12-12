@@ -102,7 +102,7 @@ func (a *App) shellPanel(c ui.C, s slot, index int, hidden *slot) ui.Box {
 	p := a.project
 	tabbed := tool.id == itemGit
 	header := float32(toolTitleHeight)
-	if tabbed || tool.id == itemTerminal || tool.id == itemCommit || tool.id == itemRun || tool.id == itemReferences || tool.id == itemProblems {
+	if tabbed || tool.id == itemScience || tool.id == itemTerminal || tool.id == itemCommit || tool.id == itemRun || tool.id == itemReferences || tool.id == itemProblems {
 		header = panelHeaderHeight
 	}
 	if tool.id == itemFind && p != nil {
@@ -136,6 +136,8 @@ func (a *App) shellPanel(c ui.C, s slot, index int, hidden *slot) ui.Box {
 				a.gitTabs(c)
 			}
 			switch {
+			case tool.id == itemScience && p != nil:
+				a.scienceHeader(c.Part("science"), p)
 			case tool.id == itemTerminal && p != nil:
 				// The tabs of the open project's terminals take the room a spacer would.
 				a.terminalTabs(c)
@@ -237,6 +239,8 @@ func (a *App) toolBody(c ui.C, tool item, p *project) {
 			default:
 				a.consolePageView(c)
 			}
+		case itemScience:
+			a.drawScience(c.Part("science-body"), p)
 		case itemTerminal:
 			a.terminalToolBody(c, p)
 		case itemCommit:

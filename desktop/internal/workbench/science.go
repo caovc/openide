@@ -1,0 +1,322 @@
+package workbench
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
+)
+
+// A workbench owns one active interpreter. Replacing the client invalidates
+// all in-flight replies, including a reply queued before trust was revoked.
+type scienceState struct {
+	provider                *integrations.Provider
+	client                  *datasession.Client
+	busy                    bool
+	tab, console, log, help string
+	objects                 []datasession.Object
+	packages                []datasession.Package
+	table                   *datasession.Table
+	tableRequest            datasession.Request
+	grid                    scienceGrid
+	panels                  sciencePanels
+	scienceViewers
+}
+
+func (s *scienceState) active() *integrations.Provider {
+	if s.provider != nil {
+		return s.provider
+	}
+	return integrations.Providers()[0]
+}
+
+func (a *App) closeScience(p *project) {
+	if s := &p.science; s.client != nil {
+		s.client.Close()
+	}
+	p.science = scienceState{tab: "console"}
+}
+
+func (a *App) changeScience(p *project, provider *integrations.Provider, after func()) {
+	if p == nil || p != a.project || p.remote != nil || p.standalone {
+		return
+	}
+	s := &p.science
+	client := s.client
+	apply := func() {
+		if a.project != p || s.client != client {
+			return
+		}
+		a.closeScience(p)
+		s.provider = provider
+		if after != nil {
+			after()
+		} else {
+			s.console = i18n.Shared(a.language(), "desktop.science.stopped") + "\n"
+		}
+	}
+	if client == nil {
+		apply()
+		return
+	}
+	lang := a.language()
+	title, msg := i18n.Shared(lang, "desktop.science.stop"), i18n.Shared(lang, "desktop.science.confirmStop")
+	if after != nil {
+		title, msg = i18n.Shared(lang, "desktop.science.restart"), i18n.Shared(lang, "desktop.science.confirmRestart")
+		if s.active() != provider {
+			title = i18n.SharedFormat(lang, "desktop.science.switch", map[string]string{"name": provider.Name})
+		}
+	}
+	a.prompts.queue = append(a.prompts.queue, &pluginPrompt{
+		title: title, text: msg, actions: []string{i18n.Shared(lang, "desktop.projectOpen.cancel"), title},
+		onAnswer: func(choice *int) {
+			if choice != nil && *choice == 1 {
+				apply()
+			}
+		},
+	})
+}
+
+func scienceSource(p *project, d *document) *integrations.Provider {
+	if p == nil || p.standalone || p.remote != nil || d == nil || d.virtual || d.view == nil {
+		return nil
+	}
+	return integrations.ForSource(d.path)
+}
+
+func (a *App) scienceKey(event gfx.KeyEvent) gfx.EventResult {
+	if result := a.scienceConsoleKey(event); result.Handled {
+		return result
+	}
+	if event.Release || event.Key != gfx.KeyEnter || event.Modifiers != ui.Primary || event.Target.IsZero() {
+		return gfx.EventResult{}
+	}
+	p, d := a.project, a.selectedEditorDocument()
+	if scienceSource(p, d) == nil || a.focusedDocument(event.Target) != d.view {
+		return gfx.EventResult{}
+	}
+	a.runScience(p, d, false)
+	return gfx.EventResult{Handled: true, Repaint: true}
+}
+
+const scienceCodeLimit = 4 << 20
+
+func (a *App) runScience(p *project, d *document, whole bool) {
+	provider := scienceSource(p, d)
+	if provider == nil || a.project != p || p.docs.find(d.id) != d {
+		return
+	}
+	if p.science.busy {
+		a.notify(i18n.Shared(a.language(), "desktop.science.busy"))
+		return
+	}
+	if a.refuseLarge(d) {
+		return
+	}
+	snapshot := d.view.TextSnapshot()
+	from, to := d.view.Selection()
+	next := -1
+	if whole {
+		from, to = 0, snapshot.Len()
+	} else if from == to {
+		line := snapshot.LineOf(from)
+		from, to = snapshot.LineStart(line), snapshot.LineEnd(line)
+		if line+1 < snapshot.LineCount() {
+			next = snapshot.LineStart(line + 1)
+		}
+	}
+	if to-from > scienceCodeLimit {
+		a.notify(i18n.Shared(a.language(), "desktop.science.tooLarge"))
+		return
+	}
+	run := func() {
+		if a.project != p || p.docs.find(d.id) != d || p.science.busy {
+			return
+		}
+		if next >= 0 {
+			d.view.SetSelection(next, next)
+		}
+		code, _ := snapshot.Substring(from, to)
+		if strings.TrimSpace(code) == "" {
+			return
+		}
+		a.openToolWindow(itemScience)
+		a.sendScience(p, datasession.Request{Op: "execute", Code: code})
+	}
+	a.requireProjectTrust(p, func() {
+		if provider != p.science.active() {
+			a.changeScience(p, provider, run)
+		} else {
+			run()
+		}
+	})
+}
+
+func scienceAppend(dst *string, text, omitted string) {
+	if text == "" {
+		return
+	}
+	const size = 1 << 20
+	value := *dst + text
+	if !strings.HasSuffix(value, "\n") {
+		value += "\n"
+	}
+	if len(value) > size {
+		at := len(value) - size
+		for at < len(value) && !utf8.RuneStart(value[at]) {
+			at++
+		}
+		value = omitted + "\n" + value[at:]
+	}
+	*dst = value
+}
+
+func (a *App) sendScience(p *project, req datasession.Request) {
+	if p == nil || p != a.project || p.standalone || p.remote != nil || p.science.busy {
+		return
+	}
+	if len(req.Code) > scienceCodeLimit {
+		a.notify(i18n.Shared(a.language(), "desktop.science.tooLarge"))
+		return
+	}
+	a.requireProjectTrust(p, func() {
+		if p != a.project || p.science.busy || !p.trust.allowed() {
+			return
+		}
+		s := &p.science
+		if s.client == nil {
+			s.provider = s.active()
+			s.client = datasession.New(p.ctx, s.provider, p.root)
+		}
+		client := s.client
+		s.busy = true
+		if req.Op == "execute" {
+			s.panels.remember(req.Code)
+			scienceAppend(&s.console, "> "+strings.ReplaceAll(req.Code, "\n", "\n+ "), i18n.Shared(a.language(), "desktop.science.truncated"))
+		}
+		if req.Op == "execute" || req.Op == "inspect" || strings.HasPrefix(req.Op, "renv") {
+			s.tab = "console"
+			s.panels.console.view.ScrollToEnd()
+		}
+		// Evaluations and package operations may run for a long time. Stop is
+		// always available. Bound metadata and setup requests independently.
+		timeout := time.Minute
+		switch req.Op {
+		case "execute", "install", "load", "remove", "update", "renvInit", "renvRestore", "renvSnapshot", "renvStatus":
+			timeout = 0
+		}
+		a.background(p, timeout, func(ctx context.Context) func(*App) {
+			reply, err := client.Do(ctx, req)
+			return func(a *App) {
+				if p.science.client != client {
+					return
+				}
+				a.receiveScience(p, req, reply, err)
+			}
+		})
+	})
+}
+
+func (a *App) receiveScience(p *project, req datasession.Request, r datasession.Response, err error) {
+	s, lang := &p.science, a.language()
+	s.busy = false
+	omitted := i18n.Shared(lang, "desktop.science.truncated")
+	scienceAppend(&s.console, r.Output, omitted)
+	scienceAppend(&s.log, r.Log, omitted)
+	if r.Log != "" {
+		s.panels.log.view.ScrollToEnd()
+	}
+	if err != nil {
+		a.operationFailed("data_session", err)
+		provider := s.active()
+		s.client.Close()
+		s.client = nil
+		s.objects, s.packages, s.table = nil, nil, nil
+		s.scienceViewers = scienceViewers{}
+		s.grid = scienceGrid{}
+		r.Error = i18n.SharedFormat(lang, "desktop.science.failed", map[string]string{"reason": err.Error()})
+		if errors.Is(err, datasession.ErrUnavailable) {
+			r.Error = i18n.SharedFormat(lang, "desktop.science.unavailable", map[string]string{"program": provider.Executable})
+		}
+	}
+	if r.Error != "" {
+		scienceAppend(&s.console, "! "+r.Error, omitted)
+		scienceAppend(&s.log, r.Error, omitted)
+		s.tab = "console"
+	}
+	if r.Objects != nil {
+		s.objects = r.Objects
+	}
+	if r.Packages != nil {
+		s.packages = r.Packages
+	}
+	if len(r.Plots) > 0 {
+		a.addSciencePlots(p, r.Plots)
+	}
+	if r.Widget != "" {
+		a.setScienceWidget(p, r.Widget)
+	}
+	if r.Help != "" {
+		s.help = r.Help
+	}
+	if r.Table != nil {
+		s.table = r.Table
+		if req.Op != "table" {
+			req = datasession.Request{Op: "table", Name: r.Table.Name}
+		}
+		s.tableRequest = req
+	}
+	if !r.OK {
+		return
+	}
+	switch {
+	case r.Table != nil:
+		s.tab = "table"
+	case r.Widget != "":
+		s.tab = "viewer"
+	case r.Help != "":
+		s.tab = "help"
+	case len(r.Plots) > 0:
+		s.tab = "plots"
+	case s.tab == "packages" && s.packages == nil && req.Op != "packages":
+		a.sendScience(p, datasession.Request{Op: "packages"})
+	}
+}
+
+func (a *App) chooseScienceProject() {
+	lang := a.language()
+	options := app.OpenFileOptions{Title: i18n.Shared(lang, "desktop.science.descriptor"), Filters: []app.FileFilter{{Name: i18n.Shared(lang, "desktop.science.descriptorFile"), Pattern: "*.Rproj;*.rproj"}}}
+	a.background(nil, 0, func(context.Context) func(*App) {
+		paths, err := app.OpenFiles(options)
+		var dir string
+		if err == nil && len(paths) > 0 {
+			var path string
+			path, err = filepath.EvalSymlinks(paths[0])
+			if err == nil {
+				dir, _ = integrations.ProjectFolder(path)
+			}
+		}
+		return func(a *App) {
+			if errors.Is(err, app.ErrCanceled) {
+				return
+			}
+			if err != nil {
+				a.operationFailed("science_project", err)
+				a.notifyError(a.text.Errors.OpenFailed(err.Error()))
+				return
+			}
+			if dir != "" {
+				a.openProject(dir)
+			}
+		}
+	})
+}

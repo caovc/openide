@@ -626,6 +626,7 @@ const (
 // keeps the pointer it started for and its result is dropped once a.project is a
 // different one (see App.background).
 type project struct {
+	science scienceState
 	// standalone owns documents and opt-in terminals; root is a location, never a workspace.
 	standalone bool
 	// root is the absolute, cleaned path of the project folder.
@@ -2072,6 +2073,7 @@ func (a *App) finishCloseProject(p *project, after func()) {
 // disposeProject releases a project after close approval or after the window
 // loop has returned. It does not ask questions or switch tabs.
 func (a *App) disposeProject(p *project) {
+	a.closeScience(p)
 	for _, tab := range p.pullRequestTabs.list {
 		tab.dispose()
 	}

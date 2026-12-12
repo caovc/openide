@@ -12,6 +12,7 @@ func toolMessages(language Language) ToolMessages {
 		GitHub:        Shared(language, "desktop.github.toolWindow.title"),
 		GitHubToggle:  Shared(language, "desktop.github.toolWindow.toggle"),
 		Terminal:      Shared(language, "workbench.terminal"),
+		Science:       Shared(language, "desktop.science.title"),
 		Problems:      Shared(language, "native.problems"),
 		References:    Shared(language, "desktop.semantics.references"),
 		Run:           Shared(language, "workbench.run"),

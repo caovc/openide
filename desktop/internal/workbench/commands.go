@@ -94,11 +94,16 @@ func (a *App) commands() []command {
 	if a.documentOnly {
 		add("document.open", t.GroupEditor, i18n.Shared(a.language(), "desktop.singleFile.openFile"), "", true, a.chooseStandaloneFile)
 	}
+	add("project.descriptor", t.GroupProject, i18n.Shared(a.language(), "desktop.science.descriptor"), "", true, a.chooseScienceProject)
 	addFrom("project.open", t.GroupProject, t.OpenProject, true, a.chooseProject)
 	addFrom("project.new", t.GroupProject, t.NewProject, true, a.openNewProject)
 	addFrom("project.clone", t.GroupProject, t.Clone, true, a.openClone)
 	if p == nil {
 		return a.sessionCommands(sortCommands(list))
+	}
+	if d := a.selectedEditorDocument(); scienceSource(p, d) != nil {
+		add("science.run", t.GroupEditor, i18n.Shared(a.language(), "desktop.science.run"), "", !p.science.busy, func() { a.runScience(p, d, false) })
+		add("science.runFile", t.GroupEditor, i18n.Shared(a.language(), "desktop.science.runFile"), "", !p.science.busy, func() { a.runScience(p, d, true) })
 	}
 	add("editor.newScratch", t.GroupEditor, a.text.Commands.NewScratch, "", true, func() { a.newScratch(p) })
 	add("editor.scratchFiles", t.GroupEditor, a.text.Commands.ScratchFiles, "", true, a.openScratchList)
