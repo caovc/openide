@@ -10,14 +10,16 @@ internal sealed record Request(long Id, string Op, string? Code, string? Name, s
     int SortColumn = 0, bool Descending = false, SortKey[]? SortKeys = null, ColumnFilter[]? Filters = null,
     bool Html = false, int ValueColumn = 0, string? ValueSearch = null, ColumnGuard[]? ColumnGuards = null);
 
-internal sealed record ColumnGuard(int Column, string Name, string Type, string? Format = null, bool Nested = false);
+internal sealed record ColumnGuard(int Column, string Name, string Type, string? Format = null, bool Nested = false,
+    bool Paused = false);
 internal sealed record SortKey(int Column, bool Descending = false);
 internal sealed record ColumnFilter(int Column, string Op, string? Value = null, string? Upper = null, string[]? Values = null);
 
 internal sealed record DataSet(string Name, string Type, string Summary, long Rows, int Columns,
     bool Table = true, bool Widget = false);
 internal sealed record Page(string Name, Variable[] Columns, List<string?[]> Rows,
-    long Total, int TotalColumns, int Offset, int ColumnOffset, int[]? RejectedColumns = null);
+    long Total, int TotalColumns, int Offset, int ColumnOffset, int[]? RejectedColumns = null,
+    long? SourceTotal = null);
 
 internal sealed record Reply(long Id, bool Ok = true, string? Error = null, string? Output = null,
     string? Log = null, List<DataSet>? Objects = null, Page? Table = null, string[]? Plots = null,
@@ -304,9 +306,12 @@ internal static class Session
         foreach (var key in request.SortKeys ?? []) required.Add(key?.Column ?? throw InvalidTableRequest());
         foreach (var filter in request.Filters ?? []) required.Add(filter?.Column ?? throw InvalidTableRequest());
         var rejected = new List<int>();
+        var seen = new HashSet<int>();
         foreach (var guard in guards)
         {
-            if (guard is null || guard.Column <= 0 || !required.Remove(guard.Column)) throw InvalidTableRequest();
+            if (guard is null || guard.Column <= 0 || !seen.Add(guard.Column)) throw InvalidTableRequest();
+            if (guard.Paused ? required.Contains(guard.Column) : !required.Remove(guard.Column))
+                throw InvalidTableRequest();
             var field = guard.Column <= fields.Length ? fields[guard.Column - 1] : null;
             if (field is null || field.Ambiguous == true || guard.Nested ||
                 !string.Equals(field.Name, guard.Name, StringComparison.OrdinalIgnoreCase) ||
@@ -332,7 +337,8 @@ internal static class Session
 
         // Resolve all ordinals against the full schema before selecting visible columns.
         var order = OrderBy(fields, request);
-        var from = $" from {table.Library}.{Identifier(table.Member)}" + Where(fields, request);
+        var where = Where(fields, request);
+        var from = $" from {table.Library}.{Identifier(table.Member)}" + where;
         var count = workspace.Query("select count(*)" + from, 0, 1);
         var total = long.Parse(count.Single()[0]!, CultureInfo.InvariantCulture);
         var columns = fields.Skip(request.ColumnOffset).Take(request.ColumnLimit).ToArray();
@@ -350,6 +356,9 @@ internal static class Session
                 if (columns[i].Type == "character" && row[i] is string value && value.AsSpan().Trim(' ').IsEmpty)
                     row[i] = null;
         }
-        return new Page(request.Name!, columns, rows, total, fields.Length, offset, request.ColumnOffset, rejected);
+        // COUNT(*) on filtered rows tells us nothing about the unfiltered
+        // view. Avoid an additional full scan or stale catalog estimates.
+        return new Page(request.Name!, columns, rows, total, fields.Length, offset, request.ColumnOffset, rejected,
+            SourceTotal: where.Length == 0 ? total : null);
     }
 }

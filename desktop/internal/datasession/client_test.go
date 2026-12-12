@@ -21,6 +21,7 @@ func TestSessionValidation(t *testing.T) {
 		{Widget: outside}, {Plots: []string{outside}},
 		{Table: &Table{Total: 1, Rows: [][]*string{{nil}}}},
 		{Table: &Table{Offset: -1}},
+		{Table: &Table{Total: 4, SourceTotal: new(3)}},
 		{Table: &Table{TotalColumns: 1, Columns: []Column{{}, {}}}},
 	} {
 		if validate(dir, &reply) == nil {

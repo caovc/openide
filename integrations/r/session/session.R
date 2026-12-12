@@ -50,6 +50,29 @@ local({
     }
   }
 
+  # Rscript starts quietly. Use this interpreter's metadata and the exact
+  # paragraph keys from R's message catalog. The trailing blank lines are
+  # part of each key, so gettext's default whitespace trimming would miss it.
+  welcome <- function() {
+    version <- unclass(R.version)
+    cat(version$version.string, sep = "")
+    if (nzchar(version$nickname)) cat(' -- "', version$nickname, '"', sep = "")
+    cat("\nCopyright (C) ", version$year, " The R Foundation for Statistical Computing\n",
+        "Platform: ", version$platform, "\n\n", sep = "")
+    cat(gettext(
+      paste0("R is free software and comes with ABSOLUTELY NO WARRANTY.\n",
+             "You are welcome to redistribute it under certain conditions.\n",
+             "Type 'license()' or 'licence()' for distribution details.\n\n"),
+      paste0("R is a collaborative project with many contributors.\n",
+             "Type 'contributors()' for more information and\n",
+             "'citation()' on how to cite R or R packages in publications.\n\n"),
+      paste0("Type 'demo()' for some demos, 'help()' for on-line help, or\n",
+             "'help.start()' for an HTML browser interface to help.\n",
+             "Type 'q()' to quit R.\n\n"),
+      domain = "R", trim = FALSE
+    ), sep = "")
+  }
+
   initialize_project <- function() {
     files <- list.files(project, pattern = "\\.Rproj$", ignore.case = TRUE, full.names = TRUE)
     if (length(files)) {
@@ -826,7 +849,10 @@ local({
       if (!is.list(g)) stop("Invalid column guard")
       index_field(g[["column"]])
     }, integer(1L))
-    if (anyDuplicated(positions) || !setequal(positions, required)) stop("Incomplete column guards")
+    # A paused condition keeps its column identity across refreshes, even
+    # when the column is off screen. It never contributes to the predicate.
+    paused <- vapply(guards, function(g) flag(g[["paused"]]), logical(1L))
+    if (anyDuplicated(positions) || !setequal(positions[!paused], required)) stop("Incomplete column guards")
     matches <- vapply(seq_along(guards), function(i) {
       j <- positions[[i]]
       g <- guards[[i]]
@@ -862,7 +888,8 @@ local({
       index_cache <<- NULL
     }
     indices <- table_index(request, x, cacheable)
-    total <- if (is.null(indices)) nrow(x) else length(indices)
+    source_total <- nrow(x)
+    total <- if (is.null(indices)) source_total else length(indices)
     # A table can shrink after the viewer requests a page, e.g. on a new filter.
     offset <- min(offset, total)
     column_offset <- min(column_offset, ncol(x))
@@ -912,7 +939,7 @@ local({
     # jsonlite encodes a character matrix as an array of rows, even for one
     # column, without allocating and serializing a separate list per cell.
     rows <- matrix(cells, nrow = length(page_rows), ncol = length(page_cols))
-    page <- list(name = request$name, columns = columns, rows = rows, total = total,
+    page <- list(name = request$name, columns = columns, rows = rows, total = total, sourceTotal = source_total,
                  totalColumns = ncol(x), offset = offset, columnOffset = column_offset)
     if (length(row_names)) page$rowNames <- as.list(row_names)
     page$cellDetails <- page_details(nested, length(page_rows), 8 * 1024^2 - bytes)
@@ -1227,7 +1254,7 @@ local({
     if (!initialized && op != "stop") initialize_project()
     switch(op,
       start = {
-        cat(R.version.string, "\n", sep = "")
+        welcome()
         project_info()
       },
       execute = execute(text_field(request$code, required = TRUE)),

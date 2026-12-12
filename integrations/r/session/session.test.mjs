@@ -75,6 +75,39 @@ function observedTable(expression) {
     'x <- ' + expression + '; class(x) <- c("observed_table","data.frame"); ';
 }
 
+test("only explicit start welcomes the user with this R interpreter and project", t => {
+  const { run, project, diagnostics } = fixture(t, "welcome-test:");
+  writeFileSync(join(project, "analysis.Rproj"), "Version: 1.0\n");
+  const [metadata, objects, start, masked, repeated, next] = run(
+    execute('cat(jsonlite::toJSON(unclass(R.version), auto_unbox = TRUE))'),
+    { op: "objects" },
+    { op: "start" },
+    execute('R.version <- list(platform = "masked"); R.version.string <- "masked"; ' +
+      'cat <- gettext <- welcome <- function(...) stop("masked")'),
+    { op: "start" },
+    execute('base::cat("next command")'),
+  );
+  for (const reply of [metadata, objects, start, masked, repeated, next]) assert.ok(reply.ok, reply.error);
+  const version = JSON.parse(metadata.output);
+  const banner = start.output.replaceAll("\r\n", "\n");
+  const nickname = version.nickname ? ` -- "${version.nickname}"` : "";
+  assert.ok(banner.startsWith(`${version["version.string"]}${nickname}\n` +
+    `Copyright (C) ${version.year} The R Foundation for Statistical Computing\n` +
+    `Platform: ${version.platform}\n\n`), banner);
+  for (const command of ["license()", "contributors()", "citation()", "demo()", "help()", "help.start()", "q()"]) {
+    assert.ok(banner.includes(command), command);
+  }
+  assert.match(banner, /\nProject: .*analysis\.Rproj\nLibrary: [^\n]+\n$/);
+  assert.deepEqual(start.objects, []);
+  assert.equal(start.log, "");
+  assert.equal(objects.output, "");
+  assert.equal(masked.output, "");
+  assert.equal(repeated.output, start.output);
+  assert.deepEqual(repeated.objects, masked.objects);
+  assert.equal(next.output, "next command");
+  assert.deepEqual(diagnostics, []);
+});
+
 test("console persists values, separates diagnostics, and survives parse and evaluation errors", t => {
   const { run } = fixture(t);
   const [start, first, parse, failure, inspect, final] = run(
@@ -139,6 +172,9 @@ test("table paging preserves typed sorting, hidden-column filters and null cells
   assert.equal(sorted.table.totalColumns, 2);
   assert.deepEqual(filtered.table.rows, [["10"], ["2"]]);
   assert.equal(filtered.table.total, 2);
+  assert.equal(filtered.table.sourceTotal, 3);
+  assert.equal(page.table.sourceTotal, 2);
+  assert.equal(empty.table.sourceTotal, 0);
   assert.deepEqual(outside.table.rows, []);
   assert.equal(outside.table.offset, outside.table.total);
   assert.equal(outside.table.columnOffset, outside.table.totalColumns);
@@ -251,6 +287,23 @@ test("guarded refresh checks the full schema before using old sort and filter or
     assert.deepEqual(reply.table.rows, [["1"], ["3"], ["4"]]);
   }
   assert.equal(ambiguous.table.columns[0].ambiguous, true);
+});
+
+test("paused columns are guarded on refresh without filtering or hiding active rules", t => {
+  const { run } = fixture(t);
+  const guard = { column: 2, name: "group", type: "character", paused: true };
+  const req = { op: "table", name: "x", columnLimit: 1, refresh: true, columnGuards: [guard] };
+  const [, unchanged, malformed, , changed] = run(
+    execute('x <- data.frame(id=1:3, group=c("A","B","C"))'), req,
+    { ...req, filters: [{ column: 2, op: "eq", value: "A" }] },
+    execute('names(x)[2] <- "other"'), req,
+  );
+  assert.equal(unchanged.table.total, 3);
+  assert.equal(unchanged.table.sourceTotal, 3);
+  assert.equal(unchanged.table.rejectedColumns, undefined);
+  assert.equal(malformed.ok, false);
+  assert.deepEqual(changed.table.rejectedColumns, [2]);
+  assert.deepEqual(changed.table.rows, [["1"], ["2"], ["3"]]);
 });
 
 test("column metadata ignores value labels and malformed attributes and bounds header text", t => {

@@ -11,6 +11,7 @@ type SortKey struct {
 }
 
 type Filter struct {
+	Paused bool     `json:"-"` // Only in the editor's draft. Never an executed filter.
 	Column int      `json:"column"`
 	Op     string   `json:"op"`
 	Value  string   `json:"value,omitempty"`
@@ -21,6 +22,8 @@ type Filter struct {
 // ColumnGuard identifies a field used by a saved sort or filter. On refresh
 // both interpreters check it against the full source, before applying rules.
 type ColumnGuard struct {
+	// Check identity without evaluating the paused condition or exposing its values.
+	Paused  bool   `json:"paused,omitempty"`
 	Storage string `json:"storage,omitempty"`
 	Column  int    `json:"column"`
 	Name    string `json:"name"`
@@ -38,6 +41,9 @@ type Request struct {
 	Silent     bool   `json:"-"`
 	ObjectKey  int    `json:"-"`
 	ValueToken uint64 `json:"-"`
+	// The ordered draft is needed only while some rules are paused. Filters
+	// always contains only the active subset consumed by the interpreter.
+	FilterDraft []Filter `json:"-"`
 	// One-based positions below Name. Never a user expression or a display label.
 	ObjectPath   []int         `json:"objectPath,omitempty"`
 	HTML         bool          `json:"html,omitempty"`
@@ -150,7 +156,9 @@ type Table struct {
 	Columns         []Column     `json:"columns"`
 	Rows            [][]*string  `json:"rows"`
 	Total           int          `json:"total"`
-	TotalColumns    int          `json:"totalColumns"`
-	Offset          int          `json:"offset"`
-	ColumnOffset    int          `json:"columnOffset"`
+	// A missing count is distinct from a known empty table.
+	SourceTotal  *int `json:"sourceTotal,omitempty"`
+	TotalColumns int  `json:"totalColumns"`
+	Offset       int  `json:"offset"`
+	ColumnOffset int  `json:"columnOffset"`
 }

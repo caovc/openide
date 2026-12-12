@@ -102,7 +102,7 @@ static (Reply Reply, FakeWorkspace Workspace) Table(object options, FakeWorkspac
 var (slice, large) = Table(new {
     name = "work.O'Brien &m %test", columnOffset = 2, columnLimit = 2, offset = 999998, limit = 2, sortColumn = 1
 }, new FakeWorkspace(wide: true) { TotalRows = 1000000, PageRows = [["Marie", "12345"], ["张", null]] });
-Check(slice is { Ok: true, Table: { Total: 1000000, Offset: 999998, TotalColumns: 5, ColumnOffset: 2,
+Check(slice is { Ok: true, Table: { Total: 1000000, SourceTotal: 1000000, Offset: 999998, TotalColumns: 5, ColumnOffset: 2,
     Columns: [
         { Name: "O'Neil", Type: "character", Label: "姓名 &m %put 'label'", Length: 30, Format: "$CHAR30." },
         { Name: "Time", Type: "numeric", Label: "Timestamp", Length: 8, Format: "DATETIME20." }
@@ -144,6 +144,7 @@ var (filtered, source) = Table(new {
     }
 });
 Check(filtered is { Id: 2, Ok: true, Table.Total: 3, Table.Columns: [{ Name: "Customer" }] }, "Full table query.");
+Check(filtered.Table?.SourceTotal == null && source.CountQueries == 1, "Filtered counts must not invent a denominator or scan twice.");
 const string order = " order by missing('Price'n) asc, 'Price'n asc, missing('Customer'n) asc, 'Customer'n desc, " +
                      "missing('O''Neil'n) asc, 'O''Neil'n asc, missing('Time'n) asc, 'Time'n desc";
 var from = source.CountSql["select count(*)".Length..];
@@ -190,6 +191,14 @@ Check(duplicates.Table is { RejectedColumns: [1], Columns: [{ Ambiguous: true }]
     "The visible column is ambiguous even if its duplicate is on another page.");
 Reject(guarded with { columnGuards = new[] { price } });
 Reject(guarded with { columnGuards = new[] { price, price, customer } });
+Reject(guarded with { columnGuards = new[] { price, customer with { Paused = true } } });
+var paused = new { columnGuards = new[] { price with { Paused = true } } };
+var (pausedPage, pausedRead) = Table(paused);
+Check(pausedPage.Table is { RejectedColumns: null, SourceTotal: 3 } && !pausedRead.CountSql.Contains(" where "),
+    "A paused off-screen column must be checked but not applied.");
+var (lostColumn, _) = Table(paused with { columnGuards = new[] { price with { Paused = true, Name = "Cost" } } });
+Check(lostColumn.Table is { RejectedColumns: [1] }, "A renamed column cannot be silently resumed.");
+Reject(paused with { columnGuards = new[] { price with { Paused = true }, price with { Paused = true } } });
 Console.WriteLine("PASS guarded SAS refresh across changed, dropped and duplicate variables");
 
 static void Reject(object options)

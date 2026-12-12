@@ -403,6 +403,9 @@ func (c *Client) exchange(req Request) (Response, error) {
 
 func validate(dir string, reply *Response) error {
 	if t := reply.Table; t != nil {
+		if t.SourceTotal != nil && *t.SourceTotal < t.Total {
+			return errors.New("invalid unfiltered row count")
+		}
 		if t.Offset < 0 || t.Total < t.Offset || t.Total-t.Offset < len(t.Rows) || t.ColumnOffset < 0 || t.TotalColumns < t.ColumnOffset || t.TotalColumns-t.ColumnOffset < len(t.Columns) || len(t.Rows) > 1000 || len(t.Columns) > 256 {
 			return errors.New("invalid table dimensions")
 		}
