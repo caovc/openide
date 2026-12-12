@@ -72,11 +72,11 @@ print(head(iris, as.integer(answer)))
 
 ### R-049 单会话重启与长输出实测
 
-2026-12-12 在 Linux x86-64、R 4.5.0、Ark 0.1.252 上，用 [8c8fca8](https://github.com/caovc/openide/commit/8c8fca8) 的会话客户端和内置适配器连续启动、关闭 10 次。每次使用同一项目和新会话，先检查上次的对象不存在，再赋值、回答中文 `readline()`、打印超过 256 KiB 的中文和 emoji。关闭前采样进程常驻内存，关闭后等待客户端回收并检查两个进程及临时目录。测量涵盖客户端到内核的往返，不含窗口绘制。
+2026-12-12 在 Linux x86-64、R 4.5.0、Ark 0.1.252 上，用 [8c8fca8](https://github.com/caovc/openide/commit/8c8fca8) 的会话客户端和内置适配器连续启动、关闭 10 次。每次使用同一项目和新会话，先检查上次的对象不存在，再赋值、回答中文 `readline()`、打印超过 256 KiB 的中文和 emoji。关闭前采样进程常驻内存，关闭后等待客户端回收并检查两个进程及临时目录。这次使用临时测试程序，仓库中的功能回归命令不会生成下表。启动计时从发出 `start` 请求开始，包含客户端与内核之间的往返，不含创建客户端对象和绘制窗口。
 
 | 操作 | 中位数 | 范围 |
 | --- | ---: | ---: |
-| 创建会话到第一条取 PID 的命令完成 | 1,427 ms | 1,067–1,672 ms |
+| 发出 `start` 请求到第一条取 PID 的命令完成 | 1,427 ms | 1,067–1,672 ms |
 | 发送下一条命令到收到提问 | 156.5 ms | 130–166 ms |
 | 回答到收到最终输出 | 7.5 ms | 5–34 ms |
 | 关闭到会话目录清理完毕 | 18 ms | 13–23 ms |
@@ -93,7 +93,7 @@ print(head(iris, as.integer(answer)))
 | 追加 64 KiB | 16.8 ms | 5.29 ms | 1.08 MiB |
 | 滚动一步 | 2.12 ms | 1.01 ms | 53.4 KiB |
 
-28 个场景中 18 项符合预算，7 项因机器差异未判定，3 项超出预算。项目树展开的规模比为 11.03 倍，热搜索为 4.08 倍，两项在原基线也超限。两万行项目树滚动每步分配从 49.7 KiB 增至 122 KiB，超过 64 KiB 预算，需继续定位大树滚动的分配来源。对比工具另标记 16 处分配次数增加，包含单行追加和滚动。各项计量范围见[工作台基准](../../desktop/internal/workbench/perf_bench_test.go)。
+云主机为 Intel Xeon，参考机为 Apple M4，28 项实测耗时都未用于判定绝对时间预算。按内存分配和规模比等可比指标，18 项符合预算，7 项无法判定，3 项超出预算。项目树展开的规模比为 11.03 倍，热搜索为 4.08 倍，两项在原基线也超限。两万行项目树滚动每步分配从 49.7 KiB 增至 122 KiB，超过 64 KiB 预算，需继续定位大树滚动的分配来源。对比工具另标记 16 处分配次数增加，包含单行追加和滚动。复测时可在 `run --count 6` 后加 `--base <同机基线文件>` 比较两次测量。各项计量范围见[工作台基准](../../desktop/internal/workbench/perf_bench_test.go)。
 
 ### R-008 后续计划
 
@@ -243,6 +243,8 @@ OPENIDE_TEST_WIDGETS=1 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead 
 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' -run '^$' \
   -bench '^BenchmarkScienceGrid' -benchmem -count=6 ./internal/workbench
 ```
+
+在 Apple 芯片的 Mac 上可直接运行 `./scripts/ci/openide-macos-arm64/preview.sh` 打包并完成校验。若按 CI 分开执行 `adapter` 和 `desktop`，请先将 `OPENIDE_PREVIEW_LIBRARY` 导出为同一个可写目录的绝对路径，让两步共用安装了 `jsonlite` 的包库。
 
 按编号留存一条复测记录，包含提交、环境、样例变化、执行步骤、实际输出、预期差异、失败日志或截图、通过或阻塞原因。复现数据相关缺陷时同时附上所选页、行列范围和原始 R 结果。性能记录附上相同机器、相同参数的基线，分别报告 UI 绘制和内核耗时。
 
