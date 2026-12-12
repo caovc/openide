@@ -8,6 +8,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/integrations"
+	"github.com/caovc/openide/integrations/rcode"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/base"
 	"github.com/vivaui/viva/gfx"
@@ -50,7 +51,7 @@ func (a *App) drawSciencePanels(c ui.C, p *project, pane string) {
 	ui.Column(c.Key(pane)).Fill().Background(a.colors.Editor).Children(func() {
 		switch pane {
 		case itemScience:
-			a.scienceOutput(c, p, &s.panels.console, s.console, "", i18n.Shared(a.language(), "desktop.science.console"), i18n.Shared(a.language(), "desktop.science.panels.emptyConsole"))
+			a.scienceOutput(c, p, &s.panels.console, s.console, "", a.toolTitle(catalog[catalogIndex[itemScience]]), i18n.Shared(a.language(), "desktop.science.panels.emptyConsole"))
 			ui.Divider(c)
 			a.sciencePrompt(c, p)
 		case itemScienceLog:
@@ -69,6 +70,7 @@ func (a *App) drawSciencePanels(c ui.C, p *project, pane string) {
 // restores the draft the user was editing when they first pressed Up.
 func (v *sciencePanels) remember(code string) {
 	v.depth, v.draft = 0, ""
+	v.console.failure = nil
 	v.suggestions.close()
 	v.search.open = false
 	if len(code) > 64<<10 || strings.TrimSpace(code) == "" {
@@ -107,22 +109,28 @@ func (v *sciencePanels) recall(depth int) {
 
 func (a *App) submitSciencePrompt(p *project) {
 	v := &p.science.panels
-	if v.editor != nil && v.editor.CompositionActive() {
+	if editor := v.prompt.GetEditor(); editor != nil && editor.CompositionActive() {
 		return
 	}
 	v.suggestions.close()
 	code := v.prompt.Text()
-	if p != a.project || p.standalone || p.remote != nil || p.science.busy || strings.TrimSpace(code) == "" {
+	provider := p.science.active()
+	if p != a.project || p.standalone || p.remote != nil || p.scienceProfile() != provider || p.science.busy || strings.TrimSpace(code) == "" {
 		return
 	}
 	if len(code) > scienceCodeLimit {
 		a.notify(i18n.Shared(a.language(), "desktop.science.tooLarge"))
 		return
 	}
+	if provider == &integrations.R && rcode.Incomplete(code) {
+		v.insertConsoleBreak(true)
+		return
+	}
 	// A trust prompt can outlive the draft. Keep it intact if the request is
 	// refused and never run a draft the user has since replaced.
 	a.requireProjectTrust(p, func() {
-		if p != a.project || p.science.busy || !p.trust.allowed() || v.prompt.Text() != code {
+		if p != a.project || p.science.busy || !p.trust.allowed() || v.prompt.Text() != code ||
+			p.science.active() != provider || p.scienceProfile() != provider || v.prompt.GetEditor().CompositionActive() {
 			return
 		}
 		a.sendScience(p, datasession.Request{Op: "execute", Code: code})
@@ -140,12 +148,10 @@ func (a *App) sciencePrompt(c ui.C, p *project) {
 	fontSize := a.theme.Metrics.FontSizeM
 	line := fontSize + 7
 	first := max(float32(shellHideSize), line+4)
-	ui.Row(c.Part("entry")).FillWidth().Shrink(0).PadSides(5, 8, 5, 10).Items(ui.Start).Children(func() {
-		// Align the prompt and actions with the first visual row, including
-		// while a long draft scrolls, just like the prompt in the transcript.
-		ui.Row(c.Part("prompt")).Width(17).Height(first).Items(ui.Center).Shrink(0).Children(func() {
-			ui.Text(c, ">").Mono().FontSize(fontSize).Color(a.colors.Accent)
-		})
+	a.scienceConsoleRecovery(c, p)
+	entry := ui.Row(c.Part("entry")).FillWidth().Shrink(0).PadSides(5, 8, 5, 10).Items(ui.Start)
+	entry.Children(func() {
+		gutter := ui.Row(c.Part("prompt")).Width(sciencePromptGutter).Height(first).Items(ui.Center).Shrink(0)
 		v.fieldID = ui.ID(c.Part("entry-field"))
 		if v.focusConsole {
 			c.Canvas().RequestFocus(v.fieldID)
@@ -153,7 +159,7 @@ func (a *App) sciencePrompt(c ui.C, p *project) {
 		}
 		hint := i18n.Shared(lang, "desktop.science.panels.hint")
 		if s.active() == &integrations.R {
-			hint = i18n.Shared(lang, "desktop.science.console.hint")
+			hint = i18n.Shared(lang, "desktop.science.console.continuationKeys")
 		}
 		pad := (first - line) / 2
 		field := ui.TextArea(c, &v.prompt, i18n.Shared(lang, "desktop.science.panels.input"), "", ui.WithID(v.fieldID)).
@@ -172,6 +178,16 @@ func (a *App) sciencePrompt(c ui.C, p *project) {
 			}
 		}
 		field.MinHeight(first).Height(first + float32(rows-1)*line)
+		if s.active() == &integrations.R && rows > 1 && snapshot.Layout != nil {
+			layout := snapshot.Layout
+			entry.DrawOver(func(d *ui.DrawContext) {
+				drawSciencePromptMarkers(d.Canvas, layout, gfx.TextStyle{Color: d.Fade(a.colors.Accent), Mono: true, Size: fontSize})
+			})
+		} else {
+			gutter.Children(func() {
+				ui.Text(c, ">").Mono().FontSize(fontSize).Color(a.colors.Accent)
+			})
+		}
 		a.highlightSciencePrompt(p, field)
 		a.scienceSuggestions(c, s, field)
 		ui.Row(c.Part("actions")).Height(first).Items(ui.Center).Gap(2).Shrink(0).Children(func() {
@@ -218,6 +234,7 @@ func (a *App) scienceLog(c ui.C, p *project) {
 // textview lays out just the visible cells. The line index and horizontal
 // extent depend on the incoming transcript, not on every scroll or repaint.
 type scienceTranscript struct {
+	failure        *scienceConsoleFailure
 	code           *scienceCodeIndex
 	view           textview.View
 	source, filter string
@@ -228,6 +245,9 @@ type scienceTranscript struct {
 }
 
 func (out *scienceTranscript) sync(value, filter string) {
+	if value == "" {
+		out.failure = nil
+	}
 	if value == out.source && filter == out.filter {
 		return
 	}

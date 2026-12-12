@@ -65,6 +65,8 @@ type document struct {
 	folds documentFolds
 	// docComments is the document's native rendered doc-comment state (doc_comments.go).
 	docComments documentDocComments
+	// rRun holds the execution ranges of one R snapshot, independent of LSP.
+	rRun *scienceRPreview
 	// gutterMenu is the secondary press on the gutter whose menu the editor menu shows, or nil
 	// for the editor's own menu (editor_menu.go).
 	gutterMenu *gutterMenuPress
@@ -1365,6 +1367,12 @@ func (d *document) caretView() *editorview.View {
 }
 
 func (d *document) closeEditorView() {
+	if d.rRun != nil {
+		if d.rRun.cancel != nil {
+			d.rRun.cancel()
+		}
+		d.rRun = nil
+	}
 	d.gitConflicts.dispose()
 	if d.markerCancel != nil {
 		d.markerCancel()

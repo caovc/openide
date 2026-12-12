@@ -71,7 +71,7 @@ make build
 ### Run your first R analysis
 
 1. Install R and make `Rscript` available on the IDE’s PATH or choose it in R settings. In R, run `install.packages("jsonlite")`. Install `renv`, `htmlwidgets` and `DT` as needed.
-2. Open a trusted local project and create `analysis.R`. Select the following code and press **Ctrl+Enter** (**⌘+Enter** on macOS). With no selection, the shortcut runs the current line.
+2. Open a trusted local project and create `analysis.R`. Select the following code and press **Ctrl+Enter** (**⌘+Enter** on macOS). With no selection, the shortcut runs the R expression at the caret. The toolbar shows the range.
 3. Check the console below the editor. Open `cars` in Variables and inspect the scatter plot in Plots.
 
 ```r
@@ -80,13 +80,17 @@ summary(cars$mpg)
 plot(cars$wt, cars$mpg, xlab = "Weight", ylab = "MPG")
 ```
 
+Separate script cells with `# %%` or `# +`. Run the current cell or the cells above it, or press **Shift+Enter** to run the current cell and advance. Empty cells never execute a neighbour.
+
+The **R Console** has its own R icon. On startup it shows the running interpreter’s greeting, project and library. Enter continues an unfinished expression with indentation. Recall a failed command to edit it before running it again.
+
 Sessions run locally with your user permissions. Only run code you trust. Stopping or restarting a session discards its in-memory objects. Review `renv.lock` before restoring dependencies.
 
 The console uses the editor’s syntax colors for drafts and submitted code. After running `df <- iris`, type `df$` for columns or `stats::rn` for exports. The braces button requests suggestions. Tab accepts a suggestion. With automatic suggestions, Enter still evaluates the draft until you navigate the list. Expand objects in Variables to load children on demand. Dock History alongside the console to search and preview the most recent 100 commands. Select a command to preview it, then choose whether to recall, insert, copy or run it. Restarting the session clears this history.
 
 | Action | Windows / Linux | macOS |
 | --- | --- | --- |
-| Run a command or start a new line | Enter or Shift+Enter | Enter or Shift+Enter |
+| Submit a complete command or insert a line break | Enter or Shift+Enter | Enter or Shift+Enter |
 | Request console completions | Ctrl+Space or Tab after a prefix | Ctrl+Space or Tab after a prefix |
 | Search history, then Enter to recall, Tab to insert or Esc to cancel | Ctrl+R | Ctrl+R |
 | Clear output and keep the draft and history | Ctrl+L | Ctrl+L or ⌘L in the console |

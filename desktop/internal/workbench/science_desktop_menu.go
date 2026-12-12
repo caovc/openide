@@ -55,31 +55,53 @@ func (a *App) scienceMenuCommands() []command {
 			// scienceKey handles this chord directly in the source editor.
 			shortcut = shortcuts.Keycaps(keymap.Chord{Modifiers: keymap.Primary, Key: gfx.KeyEnter})
 		}
+		if id == "science.runCellAndAdvance" {
+			shortcut = shortcuts.Keycaps(keymap.Chord{Modifiers: gfx.ModifierShift, Key: gfx.KeyEnter})
+		}
 		list = append(list, command{id: id, title: title, group: group, enabled: enabled, run: run, shortcut: shortcut})
 	}
 
 	d := a.selectedEditorDocument()
 	if source := scienceSource(p, d); source != nil {
-		start, end := d.view.Selection()
-		revision := d.view.Revision()
+		start, end := d.view.SelectionOffsets()
+		revision, snapshot, path := d.view.Revision(), d.view.TextSnapshot(), d.path
 		title := i18n.SharedFormat(lang, "desktop.science.menu.runLine", map[string]string{"name": source.Name})
 		if start != end {
 			title = i18n.SharedFormat(lang, "desktop.science.menu.runSelection", map[string]string{"name": source.Name})
+		} else if source == &integrations.R {
+			title = i18n.Shared(lang, "desktop.science.rExecution.runExpression")
 		}
-		run := func(whole bool) {
+		run := func(mode scienceRunMode) {
 			if !current() || !ready() || a.selectedEditorDocument() != d || scienceSource(p, d) != source ||
-				d.view.Revision() != revision || d.view.IsComposing() {
+				d.path != path || d.view.Revision() != revision || !snapshot.Same(d.view.TextSnapshot()) || d.view.IsComposing() {
 				return
 			}
-			if from, to := d.view.Selection(); !whole && (from != start || to != end) {
+			if from, to := d.view.SelectionOffsets(); mode != scienceRunFile && (from != start || to != end) {
 				return
 			}
-			a.runScience(p, d, whole)
+			a.runSciencePart(p, d, mode)
 		}
 		canRun := ready() && !d.large && !d.view.IsComposing()
-		add("science.run", title, canRun && scienceMenuHasCode(d, false), func() { run(false) })
-		add("science.runFile", i18n.SharedFormat(lang, "desktop.science.menu.runFile", map[string]string{"name": source.Name}),
-			canRun && scienceMenuHasCode(d, true), func() { run(true) })
+		var preview *scienceRPreview
+		if source == &integrations.R && !d.large {
+			preview = a.scienceRPreview(p, d, false)
+		}
+		addRun := func(id, title string, mode scienceRunMode) {
+			enabled := canRun
+			if preview != nil {
+				enabled = enabled && preview.available(mode)
+			} else {
+				enabled = enabled && scienceMenuHasCode(d, mode == scienceRunFile)
+			}
+			add(id, title, enabled, func() { run(mode) })
+		}
+		addRun("science.run", title, scienceRunExpression)
+		addRun("science.runFile", i18n.SharedFormat(lang, "desktop.science.menu.runFile", map[string]string{"name": source.Name}), scienceRunFile)
+		if preview != nil && preview.targets.Cells {
+			addRun("science.runCell", i18n.Shared(lang, "desktop.science.rExecution.runCell"), scienceRunCell)
+			addRun("science.runCellsAbove", i18n.Shared(lang, "desktop.science.rExecution.runAbove"), scienceRunAbove)
+			addRun("science.runCellAndAdvance", i18n.Shared(lang, "desktop.science.rExecution.runNext"), scienceRunNext)
+		}
 	}
 	if provider == &integrations.R && (runtime.GOOS == "darwin" || runtime.GOOS == "linux") {
 		handle := s.interrupt

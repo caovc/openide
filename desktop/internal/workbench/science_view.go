@@ -10,8 +10,8 @@ import (
 
 func (a *App) scienceSessionActions(c ui.C, p *project) {
 	s, lang := &p.science, a.language()
+	// The console tab already names its language, including layout previews.
 	provider := p.scienceProfile()
-	ui.Text(c, provider.Name).Color(a.colors.Accent).Shrink(0)
 	if provider != s.active() {
 		ui.Spacer(c)
 		return
@@ -28,8 +28,15 @@ func (a *App) scienceSessionActions(c ui.C, p *project) {
 	ui.Text(c, status).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Ellipsis()
 	ui.Spacer(c)
 	d := a.selectedEditorDocument()
-	if scienceSource(p, d) != nil {
-		if _, clicked := a.toolIconButton(c.Part("run-line"), i18n.Shared(lang, "desktop.science.run"), icons.Play, false, s.busy); clicked {
+	if source := scienceSource(p, d); source != nil {
+		label := i18n.Shared(lang, "desktop.science.run")
+		hint, disabled := label, s.busy
+		if source == &integrations.R && !d.large {
+			preview := a.scienceRPreview(p, d, false)
+			hint = preview.labels(lang).expressionHint
+			disabled = disabled || !preview.available(scienceRunExpression) || d.view.IsComposing()
+		}
+		if _, clicked := a.iconButtonWithTooltip(c.Part("run-line"), label, hint, icons.Play, false, disabled); clicked {
 			c.After(func() { a.runScience(p, d, false) })
 		}
 		if _, clicked := a.toolIconButton(c.Part("run-file"), i18n.Shared(lang, "desktop.science.runFile"), icons.FileCode, false, s.busy); clicked {
@@ -42,7 +49,7 @@ func (a *App) scienceSessionActions(c ui.C, p *project) {
 		}
 	}
 	if s.client == nil {
-		if _, clicked := a.toolIconButton(c.Part("start"), i18n.Shared(lang, "desktop.science.start"), icons.SquareTerminal, false, s.busy); clicked {
+		if _, clicked := a.toolIconButton(c.Part("start"), i18n.Shared(lang, "desktop.science.start"), *a.chromeItemIcon(catalogIndex[itemScience]), false, s.busy); clicked {
 			c.After(func() { a.sendScience(p, datasession.Request{Op: "start"}) })
 		}
 	} else {

@@ -46,6 +46,16 @@ func TestVisualScienceConsole(t *testing.T) {
 				}
 			}
 			shot("prompt")
+			h.typeText("mean(c(1,")
+			h.key(gfx.KeyEnter)
+			h.typeText("2,")
+			h.key(gfx.KeyEnter)
+			if s.client != nil || s.panels.prompt.Text() != "mean(c(1,\n  2,\n  " {
+				t.Fatalf("expected a continued draft, got %q", s.panels.prompt.Text())
+			}
+			shot("continuation")
+			s.panels.prompt.SetText("")
+			h.redraw()
 			h.typeText(`if (nrow(flowers) > 0) {
   subset(flowers, Species == "setosa" & Sepal.Length > 5.2)
 }`)
@@ -70,6 +80,19 @@ func TestVisualScienceConsole(t *testing.T) {
 			h.typeText("flowers")
 			h.popupHit("summary(flowers)")
 			shot("history")
+			h.key(gfx.KeyEscape)
+			s.panels.prompt.SetText("")
+			const bad = "mean(c(1,\n  2)))"
+			s.panels.remember(bad)
+			h.app.echoScienceCode(h.app.project, bad, "")
+			h.app.receiveScience(h.app.project, datasession.Request{Op: "execute", Code: bad}, datasession.Response{
+				Error: "<text>:2:6: unexpected ')'\n1: mean(c(1,\n2:   2)))\n        ^",
+			}, nil)
+			h.redraw()
+			h.hitLabeled(h.shared("desktop.science.console.recover"))
+			shot("recover")
+			h.clickLabeled(h.shared("desktop.science.console.recover"))
+			shot("recovered")
 		})
 	}
 }

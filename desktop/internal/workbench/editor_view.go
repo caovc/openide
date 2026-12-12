@@ -110,6 +110,7 @@ func (a *App) editorGroup(c ui.C, id string) ui.Box {
 		}
 		if doc != nil {
 			doc.group = id
+			a.scienceRExecutionBar(c.Part("r-execution"), p, doc)
 			a.editorFindBar(c, p, doc)
 		}
 		ui.Column(c).Fill().Draw(place.bodyHook).Children(func() {

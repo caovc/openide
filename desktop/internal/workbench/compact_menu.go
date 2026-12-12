@@ -88,11 +88,15 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 						row = row.Keys(mods, key)
 					} else if cmd.id == "science.run" {
 						row = row.Keys(primaryModifier(), "enter")
+					} else if cmd.id == "science.runCellAndAdvance" {
+						row = row.Keys(gfx.ModifierShift, "enter")
 					} else {
 						row = a.withCommandKeys(row, cmd.id)
 					}
 					if cmd.id == "settings.open" {
 						row = row.Icon(icons.Settings)
+					} else if cmd.id == toolCommandPrefix+itemScience {
+						row = row.Icon(*a.chromeItemIcon(catalogIndex[itemScience]))
 					}
 					if row.Clicked() {
 						c.After(func() {

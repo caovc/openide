@@ -282,6 +282,13 @@ func (c *Client) start() error {
 // Do must run off the window thread. Serialize startup, the optional handshake
 // and evaluation so no reply can be applied to a different request.
 func (c *Client) Do(ctx context.Context, req Request) (resp Response, err error) {
+	return c.DoWithStartup(ctx, req, nil)
+}
+
+// DoWithStartup delivers the greeting before an implicit first command.
+// The callback runs on the worker thread while the session is locked and
+// must only enqueue output. It never sees an explicit start or a later call.
+func (c *Client) DoWithStartup(ctx context.Context, req Request, started func(string)) (resp Response, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if t := req.interrupt; t != nil {
@@ -329,10 +336,15 @@ func (c *Client) Do(ctx context.Context, req Request) (resp Response, err error)
 			return intro, nil
 		}
 
+		if started != nil {
+			started(intro.Output)
+		}
 		resp, err = c.exchange(req)
 		// Startup text includes local workspace and library paths.
 		if req.AgentCall == "" {
-			resp.Output = intro.Output + resp.Output
+			if started == nil {
+				resp.Output = intro.Output + resp.Output
+			}
 			resp.Log = intro.Log + resp.Log
 		}
 		if resp.Libraries == nil {

@@ -43,6 +43,7 @@ type nativeMenuState struct {
 	focused, composing, readOnly, saving, virtual, scratch bool
 	canUndo, canRedo, selected, carets, changes            bool
 	terminal, line, file                                   bool
+	cells, runCell, runAbove                               bool
 	hasDocs, onDoc                                         bool
 	activeDocs                                             int
 }
@@ -115,6 +116,12 @@ func (a *App) nativeMenuState(code *nativeMenuCode) nativeMenuState {
 	next.selected, next.carets, next.changes = start != end, d.view.HasExtraCarets(), len(d.gutter.hunks) > 0
 	code.update(p, d, start, end)
 	next.terminal, next.line, next.file = code.terminal, code.line, code.file
+	if code.source == &integrations.R {
+		preview := a.scienceRPreview(p, d, false)
+		next.line, next.file = preview.available(scienceRunExpression), preview.available(scienceRunFile)
+		next.cells = preview.targets.Cells
+		next.runCell, next.runAbove = preview.available(scienceRunCell), preview.available(scienceRunAbove)
+	}
 	return next
 }
 
@@ -122,10 +129,11 @@ func (a *App) nativeMenuState(code *nativeMenuCode) nativeMenuState {
 // Recheck the line/selection only when it moved, and the whole file only on
 // edits. Only the resulting availability flags invalidate the catalog.
 type nativeMenuCode struct {
-	document                     *document
-	path                         string
-	revision, start, end         int
-	source, terminal, line, file bool
+	document             *document
+	path                 string
+	revision, start, end int
+	source               *integrations.Provider
+	terminal, line, file bool
 }
 
 func (code *nativeMenuCode) update(p *project, d *document, start, end int) {
@@ -135,10 +143,13 @@ func (code *nativeMenuCode) update(p *project, d *document, start, end int) {
 	}
 	if changed {
 		code.document, code.path, code.revision = d, d.path, d.view.Revision()
-		code.source = !d.large && scienceSource(p, d) != nil
-		code.file = code.source && scienceMenuHasCode(d, true)
+		code.source = scienceSource(p, d)
+		if d.large {
+			code.source = nil
+		}
+		code.file = code.source == &integrations.SAS && scienceMenuHasCode(d, true)
 	}
 	code.start, code.end = start, end
 	code.terminal = start != end && desktopTerminalSelection(d)
-	code.line = code.source && scienceMenuHasCode(d, false)
+	code.line = code.source == &integrations.SAS && scienceMenuHasCode(d, false)
 }

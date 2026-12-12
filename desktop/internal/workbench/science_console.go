@@ -212,6 +212,8 @@ func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextI
 			v.insertSuggestion(m.list.Selected())
 		case command && event.Command == app.TextInsertNewline:
 			a.submitSciencePrompt(p)
+		case command && event.Command == app.TextInsertLineBreak && p.science.active() == &integrations.R:
+			v.insertConsoleBreak(false)
 		default:
 			before := editor.String()
 			event.Apply(editor)
@@ -219,7 +221,7 @@ func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextI
 			if changed && !editor.CompositionActive() {
 				v.depth, v.draft = 0, ""
 			}
-			if changed && !a.settings.Science.DisableRConsoleSuggestions && (event.Kind == app.TextInsert || command && event.Command == app.TextDeleteBackward && m.open) {
+			if changed && !a.settings.Science.DisableRConsoleSuggestions && (event.Kind == app.TextInsert && !strings.ContainsAny(event.Text, "\r\n") || command && event.Command == app.TextDeleteBackward && m.open) {
 				p.science.suggest(false)
 			} else {
 				m.close()
@@ -291,6 +293,8 @@ func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
 		v.insertSuggestion(m.list.Selected())
 	case m.open && event.Modifiers == 0 && scienceConsoleNavigate(event.Key, &m.list, len(m.edits.Items)):
 		m.acceptEnter = true
+	case event.Key == gfx.KeyEnter && event.Modifiers == ui.Shift && p.science.active() == &integrations.R:
+		v.insertConsoleBreak(false)
 	case event.Key == gfx.KeyEnter && (event.Modifiers == 0 || event.Modifiers == ui.Primary):
 		a.submitSciencePrompt(p)
 	case event.Modifiers == 0 && (event.Key == gfx.KeyUp || event.Key == gfx.KeyDown):

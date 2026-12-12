@@ -148,21 +148,30 @@ func (a *App) scienceKey(event gfx.KeyEvent) gfx.EventResult {
 	if a.scienceInterruptKey(event) {
 		return gfx.EventResult{Handled: true, Repaint: true}
 	}
-	if event.Release || event.Key != gfx.KeyEnter || event.Modifiers != ui.Primary || event.Target.IsZero() {
+	if event.Release || event.Key != gfx.KeyEnter || event.Target.IsZero() ||
+		event.Modifiers != ui.Primary && event.Modifiers != ui.Shift {
 		return gfx.EventResult{}
 	}
 	p, d := a.project, a.selectedEditorDocument()
-	if scienceSource(p, d) == nil || a.focusedDocument(event.Target) != d.view {
+	source := scienceSource(p, d)
+	if source == nil || a.focusedDocument(event.Target) != d.view || d.view.IsComposing() {
 		return gfx.EventResult{}
 	}
-	a.runScience(p, d, false)
+	mode := scienceRunExpression
+	if event.Modifiers == ui.Shift {
+		if source != &integrations.R || d.view.ReadOnly() || d.large || !a.scienceRPreview(p, d, true).targets.Cells {
+			return gfx.EventResult{}
+		}
+		mode = scienceRunNext
+	}
+	a.runSciencePart(p, d, mode)
 	return gfx.EventResult{Handled: true, Repaint: true}
 }
 
 const scienceCodeLimit = 4 << 20
 
-// The toolbar, keyboard and menus must agree on the exact bytes to run.
-// Only a caret on a single line advances to the next line.
+// SAS retains its line, selection and file semantics. R uses the same
+// immutable snapshot but resolves a complete expression or script cell.
 func scienceRunRange(text rope.Rope, start, end int, whole bool) (from, to, next int) {
 	if whole {
 		return 0, text.Len(), -1
@@ -189,8 +198,18 @@ func scienceHasCode(text rope.Rope, from, to int) bool {
 }
 
 func (a *App) runScience(p *project, d *document, whole bool) {
+	mode := scienceRunExpression
+	if whole {
+		mode = scienceRunFile
+	}
+	a.runSciencePart(p, d, mode)
+}
+
+func (a *App) runSciencePart(p *project, d *document, mode scienceRunMode) {
 	provider := scienceSource(p, d)
-	if provider == nil || a.project != p || p.docs.find(d.id) != d {
+	if provider == nil || a.project != p || p.docs.find(d.id) != d || a.selectedEditorDocument() != d ||
+		d.view.IsComposing() || p.trust.asking || a.closingProject || p.science.sasFlowView.locked() ||
+		mode >= scienceRunCell && provider != &integrations.R {
 		return
 	}
 	if p.science.busy {
@@ -202,35 +221,50 @@ func (a *App) runScience(p *project, d *document, whole bool) {
 	}
 	snapshot := d.view.TextSnapshot()
 	revision, path := d.view.Revision(), d.path
+	client, active := p.science.client, p.science.active()
+	whole := mode == scienceRunFile
+	anchor, caret := d.view.SelectionOffsets()
 	start, end := d.view.Selection()
 	from, to, next := scienceRunRange(snapshot, start, end, whole)
+	if provider == &integrations.R {
+		target := a.scienceRPreview(p, d, true).target(mode)
+		if target.Incomplete {
+			a.notify(i18n.Shared(a.language(), "desktop.science.rExecution.incomplete"))
+			return
+		}
+		from, to, next = target.Start, target.End, target.Next
+	}
 	if to-from > scienceCodeLimit {
 		a.notify(i18n.Shared(a.language(), "desktop.science.tooLarge"))
 		return
 	}
 	// Never request trust or replace a live interpreter for whitespace.
 	if !scienceHasCode(snapshot, from, to) {
-		if next >= 0 && a.selectedEditorDocument() == d && !d.view.IsComposing() {
+		if mode == scienceRunExpression && next >= 0 && a.selectedEditorDocument() == d && !d.view.IsComposing() {
 			d.view.SetSelection(next, next)
 		}
 		return
 	}
 	valid := func() bool {
-		if a.project != p || !p.trust.allowed() || p.science.busy || a.selectedEditorDocument() != d ||
+		if a.project != p || a.closingProject || !p.trust.allowed() || p.science.busy || a.selectedEditorDocument() != d ||
+			p.science.client != client || p.science.active() != active || p.science.sasFlowView.locked() ||
 			p.docs.find(d.id) != d || d.path != path || scienceSource(p, d) != provider ||
-			d.view.Revision() != revision || d.view.IsComposing() || d.large {
+			d.view.Revision() != revision || !snapshot.Same(d.view.TextSnapshot()) || d.view.IsComposing() || d.large {
 			return false
 		}
-		left, right := d.view.Selection()
-		return whole || start == left && end == right
+		left, right := d.view.SelectionOffsets()
+		return whole || anchor == left && caret == right
 	}
 	run := func() {
+		a.showScienceSessionProfile(p, provider)
+		if p.scienceProfile() != provider || p.science.active() != provider {
+			return
+		}
+		a.ensureScienceLayout(p)
 		if next >= 0 {
 			d.view.SetSelection(next, next)
 		}
 		code, _ := snapshot.Substring(from, to)
-		a.showScienceSessionProfile(p, provider)
-		a.ensureScienceLayout(p)
 		a.sendScience(p, datasession.Request{Op: "execute", Code: code, Complete: whole})
 	}
 	a.requireProjectTrust(p, func() {
@@ -285,6 +319,7 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 			return
 		}
 		s := &p.science
+		firstRun := s.client == nil && s.active() == &integrations.R && req.Op == "execute"
 		if s.client == nil {
 			s.provider = s.active()
 			s.launcher = a.scienceLauncher(s.provider)
@@ -303,7 +338,9 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 				req.HTML = s.sasResults.htmlEnabled && req.Complete
 			}
 			s.panels.remember(req.Code)
-			a.echoScienceCode(p, req.Code, i18n.Shared(a.language(), "desktop.science.truncated"))
+			if !firstRun {
+				a.echoScienceCode(p, req.Code, i18n.Shared(a.language(), "desktop.science.truncated"))
+			}
 		}
 		if req.FlowStep == "" && !req.Silent && !a.keepSASPanel(s, req) && (req.Op == "execute" || req.Op == "inspect" || strings.HasPrefix(req.Op, "renv")) {
 			a.openToolWindow(itemScience)
@@ -312,7 +349,21 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 		// Cancelling an RPC closes the entire session. Interrupting an R
 		// calculation instead leaves this reader waiting for its final frame.
 		a.background(p, 0, func(ctx context.Context) func(*App) {
-			reply, err := client.Do(ctx, req)
+			var onStart func(string)
+			if firstRun {
+				onStart = func(banner string) {
+					a.post(func(a *App) {
+						if a.project != p || p.science.client != client {
+							return
+						}
+						omitted := i18n.Shared(a.language(), "desktop.science.truncated")
+						scienceAppend(&p.science.console, banner, omitted)
+						a.echoScienceCode(p, req.Code, omitted)
+						p.science.panels.console.view.ScrollToEnd()
+					})
+				}
+			}
+			reply, err := client.DoWithStartup(ctx, req, onStart)
 			return func(a *App) {
 				if p.science.client != client {
 					return
@@ -332,6 +383,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	defer a.sasFlowFinished(p, req, r, err)
 	s, lang := &p.science, a.language()
 	s.busy = false
+	s.noteConsoleReply(req, r, err)
 	s.interrupt, s.interrupting = nil, false
 	if err == nil && r.ConsoleIndex != nil && s.active() == &integrations.R {
 		s.consoleIndex.Update(r.ConsoleIndex)
