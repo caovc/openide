@@ -1378,11 +1378,20 @@ func (a *App) Run() error {
 		a.application = application
 		// System Quit bypasses window close requests unless it is intercepted here.
 		application.OnQuitRequest(a.sessions.closeAll)
-		window, err := application.OpenWindow(a.Config(), nil)
+		config := a.Config()
+		var menu *nativeMenuBar
+		if runtime.GOOS == "darwin" {
+			menu = a.sessions.bindNativeMenu(&config, application.SetMenuBar)
+		}
+		window, err := application.OpenWindow(config, nil)
 		if err != nil {
 			return err
 		}
 		a.window = window
+		if menu != nil {
+			// Opening the first window installs Viva's standard application menu.
+			menu.start()
+		}
 		// Viva queues Finder events during startup. Register after the window is
 		// ready so even the first delivered document has an owned session and wake.
 		application.OnOpenFile(func(path string) {

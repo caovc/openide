@@ -40,6 +40,16 @@ func (v *View) CursorUndoPending() bool {
 	return v.cursorPending && len(v.cursorUndo) > 0
 }
 
+// CanUndo and CanRedo report what the editor's keyboard commands can restore.
+// A keyboard selection can precede an edit in the same shortcut history.
+func (v *View) CanUndo() bool {
+	return v.CursorUndoPending() || len(v.undo) > 0
+}
+
+func (v *View) CanRedo() bool {
+	return v.cursorRedoPending && len(v.cursorRedo) > 0 || len(v.redo) > 0
+}
+
 // CursorUndo restores the selection before the most recent keyboard move. It reports whether
 // a remembered selection was restored.
 func (v *View) CursorUndo() bool {

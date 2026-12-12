@@ -4,8 +4,8 @@
   "group": "命令与布局",
   "capability": "通过设置按钮、菜单或快捷键打开偏好设置、快捷键和插件管理",
   "owner": "Workbench",
-  "verification": "点击标题栏设置按钮并分别打开偏好设置、快捷键和插件页，关闭后使用主修饰键加逗号再次打开；Windows 和 Linux 从紧凑菜单文件分组打开设置，检查齿轮与快捷键提示。",
-  "notes": "三个平台共用设置按钮和快捷键；macOS 尚未接入原生应用菜单的设置入口。",
+  "verification": "检查标题栏设置按钮、主修饰键加逗号、插件页和快捷键。macOS 从 OpenIDE 菜单打开设置，Windows 和 Linux 从文件菜单打开。分别从数据科学菜单直达 R 和 SAS 页面。",
+  "notes": "三个平台复用设置窗口。程序位置需明确应用，切换窗口时未提交的输入保留为草稿。",
   "macos": {
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
@@ -14,7 +14,14 @@
       "desktop/internal/workbench/catalog.go",
       "desktop/internal/workbench/commands.go",
       "desktop/internal/workbench/compact_menu.go",
-      "desktop/internal/workbench/settings.go"
+      "desktop/internal/workbench/settings.go",
+      "desktop/internal/workbench/desktop_menus.go",
+      "desktop/internal/workbench/desktop_menus_test.go",
+      "desktop/internal/workbench/science_desktop_menu_test.go",
+      "desktop/internal/workbench/native_menu.go",
+      "desktop/internal/workbench/native_menu_test.go",
+      "desktop/internal/macmenu/menu_darwin.m",
+      "desktop/internal/macmenu/testdata/menu_check.m"
     ]
   },
   "windows": {
@@ -25,7 +32,11 @@
       "desktop/internal/workbench/catalog.go",
       "desktop/internal/workbench/commands.go",
       "desktop/internal/workbench/compact_menu.go",
-      "desktop/internal/workbench/settings.go"
+      "desktop/internal/workbench/settings.go",
+      "desktop/internal/workbench/desktop_menus.go",
+      "desktop/internal/workbench/desktop_menus_test.go",
+      "desktop/internal/workbench/science_desktop_menu_test.go",
+      "desktop/internal/workbench/desktop_menus_visual_test.go"
     ]
   },
   "linux": {
@@ -36,7 +47,11 @@
       "desktop/internal/workbench/catalog.go",
       "desktop/internal/workbench/commands.go",
       "desktop/internal/workbench/compact_menu.go",
-      "desktop/internal/workbench/settings.go"
+      "desktop/internal/workbench/settings.go",
+      "desktop/internal/workbench/desktop_menus.go",
+      "desktop/internal/workbench/desktop_menus_test.go",
+      "desktop/internal/workbench/science_desktop_menu_test.go",
+      "desktop/internal/workbench/desktop_menus_visual_test.go"
     ]
   },
   "legacy": {

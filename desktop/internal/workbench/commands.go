@@ -10,6 +10,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/editorview"
 	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/shortcuts"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -91,25 +92,17 @@ func (a *App) commands() []command {
 	add("language.zh", t.GroupView, t.LanguageChinese, "", a.settings.Language != "zh-Hans", func() { a.setLanguage("zh-Hans") })
 	add("editor.vimMode", t.GroupEditor, t.ToggleVim, "", true, func() { a.setVimMode(!a.settings.VimMode) })
 
-	if a.documentOnly {
-		add("document.open", t.GroupEditor, i18n.Shared(a.language(), "desktop.singleFile.openFile"), "", true, a.chooseStandaloneFile)
+	list = append(list, a.desktopFileCommands()...)
+	if !a.documentOnly {
+		list = append(list, a.desktopLocalCommands()...)
 	}
+	list = append(list, a.scienceMenuCommands()...)
 	add("project.descriptor", t.GroupProject, i18n.Shared(a.language(), "desktop.science.descriptor"), "", true, a.chooseScienceProject)
 	addFrom("project.open", t.GroupProject, t.OpenProject, true, a.chooseProject)
 	addFrom("project.new", t.GroupProject, t.NewProject, true, a.openNewProject)
 	addFrom("project.clone", t.GroupProject, t.Clone, true, a.openClone)
 	if p == nil {
 		return a.sessionCommands(sortCommands(list))
-	}
-	if d := a.selectedEditorDocument(); scienceSource(p, d) != nil {
-		add("science.run", t.GroupEditor, i18n.Shared(a.language(), "desktop.science.run"), "", !p.science.busy, func() { a.runScience(p, d, false) })
-		add("science.runFile", t.GroupEditor, i18n.Shared(a.language(), "desktop.science.runFile"), "", !p.science.busy, func() { a.runScience(p, d, true) })
-	}
-	if p.remote == nil && !p.standalone {
-		add("science.restore", t.GroupView, i18n.Shared(a.language(), "desktop.science.restoreLayout"), "", true, func() { a.restoreScienceLayout(p) })
-		if p.science.tables.recent != nil {
-			add("science.table", t.GroupView, i18n.Shared(a.language(), "desktop.science.reopenTable"), "", true, func() { a.openScienceTable(p) })
-		}
 	}
 	add("editor.newScratch", t.GroupEditor, a.text.Commands.NewScratch, "", true, func() { a.newScratch(p) })
 	add("editor.scratchFiles", t.GroupEditor, a.text.Commands.ScratchFiles, "", true, a.openScratchList)
@@ -121,8 +114,7 @@ func (a *App) commands() []command {
 		add("editor.saveAs", t.GroupEditor, a.text.Commands.SaveAs, "", !d.saving, func() { a.saveScratchAs(p, d) })
 		add("editor.discardScratch", t.GroupEditor, i18n.Shared(a.language(), "desktop.drafts.discard"), "", !d.saving, func() { a.discardScratch(p, d) })
 	}
-	// The File menu closes the selected tab above its separator and Settings above it, as the
-	// old Windows menu bar ordered them. The tab is the one the editor group shows, whether a
+	// Close the selected tab the editor group shows, whether a
 	// file, a Diff, a viewer or the LSP Logs tab, as its close button would close it.
 	if tabs, current := a.groupTabs(p.docs.group); current != "" {
 		if i := slices.IndexFunc(tabs, func(s shownTab) bool { return s.member() == current }); i >= 0 {
@@ -134,12 +126,22 @@ func (a *App) commands() []command {
 	// path, so a cmd.exe or PowerShell line over its limit runs from a one-off script instead
 	// of being typed into a shell that would truncate it.
 	if d := p.selectedDocument(p.docs.group); d != nil {
-		if text := strings.TrimSpace(d.view.SelectedText()); text != "" {
-			command := text
+		// A menu snapshot can outlive a selection. Inspect it without copying the
+		// entire buffer, then recheck its identity before sending anything.
+		start, end := d.view.Selection()
+		revision := d.view.Revision()
+		if desktopTerminalSelection(d) {
 			add("terminal.runSelection", t.GroupTerminal, i18n.Shared(a.language(), "desktop.terminal.runSelection"), "", true, func() {
+				if a.project != p || a.selectedEditorDocument() != d || d.view.Revision() != revision {
+					return
+				}
+				if lo, hi := d.view.Selection(); lo != start || hi != end {
+					return
+				}
+				text := strings.TrimSpace(d.view.SelectedText())
 				if term := a.newTerminal(p, ""); term != nil {
 					a.openToolWindow(itemTerminal)
-					a.sendTerminalCommand(term, command)
+					a.sendTerminalCommand(term, text)
 				}
 			})
 		}
@@ -188,7 +190,7 @@ func (a *App) commands() []command {
 
 	// Every tool window, plugin ones included, can be shown by name.
 	for index, it := range a.chrome.catalog {
-		if !it.panel || !a.chrome.present(index) {
+		if !it.panel || isScienceItem(it.id) || !a.chrome.present(index) {
 			continue
 		}
 		id := it.id
@@ -232,6 +234,8 @@ func (a *App) commands() []command {
 		path := d.path
 		add("localHistory.show", t.GroupProject, a.text.History.Show, "", true, func() { a.openLocalHistory(p, path) })
 	}
+	add(shortcuts.FindAction, t.GroupSearch, t.FindAction, "", true, a.openFindAction)
+	add(shortcuts.GoToLine, t.GroupSearch, a.text.Keymap.GoToLine, "", a.selectedEditorDocument() != nil, func() { a.openNavigation(p) })
 	add("search.everywhere", t.GroupSearch, t.SearchEverywhere, "", true, func() { a.openEverywhere(p) })
 	add("search.files", t.GroupSearch, t.FindInFiles, "", true, func() { a.openFindInFiles(p, false) })
 	add("search.replace", t.GroupSearch, t.ReplaceInFiles, "", true, func() { a.openFindInFiles(p, true) })
@@ -265,6 +269,22 @@ func (a *App) commands() []command {
 
 	add("terminal.new", t.GroupTerminal, t.NewTerminal, "", true, func() { a.openToolTerminal("") })
 	return a.sessionCommands(sortCommands(list))
+}
+
+func desktopTerminalSelection(d *document) bool {
+	if d == nil || d.view == nil {
+		return false
+	}
+	start, end := d.view.Selection()
+	if start == end {
+		return false
+	}
+	hasText := false
+	d.view.TextSnapshot().Chunks(start, end, func(chunk string) bool {
+		hasText = strings.TrimSpace(chunk) != ""
+		return !hasText
+	})
+	return hasText
 }
 
 // sortCommands orders the catalog by group, then title, so the list reads the

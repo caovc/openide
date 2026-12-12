@@ -103,3 +103,26 @@ func TestCursorHistoryClearsOnEditsAndApiMoves(t *testing.T) {
 		t.Fatal("an API selection change kept the cursor history")
 	}
 }
+
+func TestEditorCanUndoRedoTracksCommands(t *testing.T) {
+	v := newTestView(t, "one\ntwo\n")
+	check := func(undo, redo bool) {
+		t.Helper()
+		if v.CanUndo() != undo || v.CanRedo() != redo {
+			t.Fatalf("CanUndo=%v CanRedo=%v, want %v and %v", v.CanUndo(), v.CanRedo(), undo, redo)
+		}
+	}
+	check(false, false)
+	v.press(gfx.KeyDown, 0)
+	check(true, false)
+	v.shortcut("z", false)
+	check(false, true)
+	v.shortcut("z", true)
+	check(false, false)
+	v.typeText("abc")
+	check(true, false)
+	v.shortcut("z", false)
+	check(false, true)
+	v.shortcut("z", true)
+	check(true, false)
+}

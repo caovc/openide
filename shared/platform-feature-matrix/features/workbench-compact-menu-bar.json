@@ -2,17 +2,24 @@
   "id": "workbench-compact-menu-bar",
   "area": "工作台",
   "group": "命令与布局",
-  "capability": "从标题栏紧凑菜单按分组访问工作台命令",
+  "capability": "通过系统菜单栏或标题栏紧凑菜单，访问文件、编辑、查找、视图、运行、数据科学、Git、终端、工具窗口和帮助命令",
   "owner": "Workbench",
-  "verification": "在 Windows 或 Linux 点击标题栏菜单，展开各命令分组并执行动作；打开项目文件后检查文件分组中有关闭标签页，设置项排在前面且带快捷键；点击外部或按退出键检查关闭。",
-  "notes": "Windows 和 Linux 使用分组弹出菜单，未实现标题栏内完整水平展开及窄窗口横向滚动；macOS 不显示此紧凑菜单。",
+  "verification": "检查空工作台和本地 R 项目中的命令，切换编辑器、控制台与只读文档，核对菜单启用状态和快捷键。macOS 检查应用菜单、窗口菜单和帮助位置。Windows 和 Linux 将窗口缩至 640 × 520，展开数据科学菜单，打开 R 设置页，再用 Esc 收起。",
+  "notes": "macOS 使用原生菜单栏，Windows 和 Linux 使用分组弹出菜单。复用命令目录，项目状态和系统支持决定可用操作。",
   "macos": {
-    "implementationStatus": "platform-specific",
-    "verificationStatus": "not-applicable",
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
     "evidence": [
       "desktop/internal/workbench/compact_menu.go",
       "desktop/internal/workbench/chrome_view.go",
-      "desktop/internal/workbench/commands.go"
+      "desktop/internal/workbench/commands.go",
+      "desktop/internal/workbench/desktop_menus.go",
+      "desktop/internal/workbench/desktop_menus_test.go",
+      "desktop/internal/workbench/science_desktop_menu_test.go",
+      "desktop/internal/workbench/native_menu.go",
+      "desktop/internal/workbench/native_menu_test.go",
+      "desktop/internal/macmenu/menu_darwin.m",
+      "desktop/internal/macmenu/testdata/menu_check.m"
     ]
   },
   "windows": {
@@ -21,7 +28,11 @@
     "evidence": [
       "desktop/internal/workbench/compact_menu.go",
       "desktop/internal/workbench/chrome_view.go",
-      "desktop/internal/workbench/commands.go"
+      "desktop/internal/workbench/commands.go",
+      "desktop/internal/workbench/desktop_menus.go",
+      "desktop/internal/workbench/desktop_menus_test.go",
+      "desktop/internal/workbench/science_desktop_menu_test.go",
+      "desktop/internal/workbench/desktop_menus_visual_test.go"
     ]
   },
   "linux": {
@@ -30,7 +41,11 @@
     "evidence": [
       "desktop/internal/workbench/compact_menu.go",
       "desktop/internal/workbench/chrome_view.go",
-      "desktop/internal/workbench/commands.go"
+      "desktop/internal/workbench/commands.go",
+      "desktop/internal/workbench/desktop_menus.go",
+      "desktop/internal/workbench/desktop_menus_test.go",
+      "desktop/internal/workbench/science_desktop_menu_test.go",
+      "desktop/internal/workbench/desktop_menus_visual_test.go"
     ]
   },
   "legacy": {

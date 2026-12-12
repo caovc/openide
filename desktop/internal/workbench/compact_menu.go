@@ -9,29 +9,13 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
-// This file is the compact menu of the title bar on Windows and Linux (matrix ids
-// workbench-compact-menu-bar and workbench-settings-entry). macOS keeps the system menu bar and
-// shows nothing here. The menu opens from a button at the start of the bar and lists the commands of
-// the command catalog (commands.go) by group, each group as a submenu. Every item runs the same
-// command the Find Action list runs. The File menu leads with Settings. The bar's project and branch
-// controls stay where they are; the menu opens beside them.
-
-// compactMenuGroup is one submenu of the compact menu: its title and the command groups it lists.
-type compactMenuGroup struct {
-	title  func(i18n.CommandMessages) string
-	groups []string
-}
-
-// compactMenuGroups are the submenus in the order the bar lists them.
-func compactMenuGroups(t i18n.CommandMessages) []compactMenuGroup {
-	return []compactMenuGroup{
-		{title: func(t i18n.CommandMessages) string { return t.GroupApp }, groups: []string{t.GroupApp, t.GroupProject}},
-		{title: func(t i18n.CommandMessages) string { return t.GroupEditor }, groups: []string{t.GroupEditor, t.GroupSearch}},
-		{title: func(t i18n.CommandMessages) string { return t.GroupView }, groups: []string{t.GroupView, t.GroupToolWindows}},
-		{title: func(t i18n.CommandMessages) string { return t.GroupGit }, groups: []string{t.GroupGit}},
-		{title: func(t i18n.CommandMessages) string { return t.GroupRun }, groups: []string{t.GroupRun}},
-		{title: func(t i18n.CommandMessages) string { return t.GroupTerminal }, groups: []string{t.GroupTerminal}},
-	}
+// Windows and Linux expose the same commands as the native macOS menu
+// bar in a title-bar button. Keep one snapshot for the lifetime of the
+// open popup. The closed button never collects commands.
+type compactMenuState struct {
+	project  *project
+	document *document
+	menus    []desktopMenu
 }
 
 // compactMenuButton declares the compact menu's button at the start of the title bar and the menu
@@ -64,73 +48,83 @@ func (a *App) compactMenuButton(c ui.C) {
 			a.title.menuOpen = !a.title.menuOpen
 		})
 	}
-	if open {
-		a.compactMenu(c, button)
+	state := ui.State[compactMenuState](k, "desktop-menus")
+	if !open {
+		*state = compactMenuState{}
+		return
 	}
+	d := a.selectedEditorDocument()
+	if state.menus == nil || state.project != a.project || state.document != d {
+		*state = compactMenuState{project: a.project, document: d, menus: a.desktopMenus()}
+	}
+	a.compactMenu(c, button, state.menus)
 }
 
-// compactMenu declares the menu of the groups beside the button. Choosing an item runs its command
-// and closes the menu; a click outside closes it too.
-func (a *App) compactMenu(c ui.C, anchor ui.Box) {
+func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 	open := true
-	commands := a.commands()
+	lang := a.language()
+	help := i18n.Shared(lang, "desktop.menu.help")
 	ui.Menu(c, anchor, &open, func(menu *ui.MenuItems) {
-		menu.WidthRange(220, 320)
-		shown := 0
-		for _, group := range compactMenuGroups(a.text.Commands) {
-			if len(compactMenuItems(commands, group.groups)) == 0 {
-				continue
-			}
-			if shown > 0 {
+		// Leave room for both columns on narrow screens. Viva scrolls long
+		// submenus and handles left/right navigation and keyboard dismissal.
+		menu.WidthRange(148, 202)
+		menu.RowHeight(26)
+		for i, section := range menus {
+			if i > 0 && (section.title == a.text.Commands.GroupRun || section.title == help) {
 				menu.Separator()
 			}
-			shown++
-			menu.Sub(group.title(a.text.Commands), func(sub *ui.MenuItems) {
-				for _, cmd := range compactMenuItems(commands, group.groups) {
-					item := sub.Item(cmd.title).Disabled(!cmd.enabled)
-					if cmd.id == "settings.open" {
-						// The File menu leads with Settings, the way the old Windows menu bar did,
-						// with its icon and the chord that opens the window too.
-						item = item.Icon(icons.Settings).Keys(primaryModifier(), ",")
+			item := menu.Sub(section.title, func(sub *ui.MenuItems) {
+				sub.WidthRange(212, 360)
+				sub.RowHeight(24)
+				for _, cmd := range section.items {
+					if cmd.id == "" {
+						sub.Separator()
+						continue
 					}
-					if item.Clicked() {
-						run := cmd
-						c.After(func() { a.runCommand(run, surfaceMenu) })
-						a.title.menuOpen = false
+					row := sub.Item(cmd.title).Disabled(!cmd.runnable())
+					if mods, key := desktopEditorChord(cmd.id); key != "" {
+						row = row.Keys(mods, key)
+					} else if cmd.id == "science.run" {
+						row = row.Keys(primaryModifier(), "enter")
+					} else {
+						row = a.withCommandKeys(row, cmd.id)
+					}
+					if cmd.id == "settings.open" {
+						row = row.Icon(icons.Settings)
+					}
+					if row.Clicked() {
+						c.After(func() {
+							a.title.menuOpen = false
+							a.runCommand(cmd, surfaceMenu)
+						})
 					}
 				}
 			})
+			switch section.title {
+			case i18n.Shared(lang, "desktop.menu.file"):
+				item.Icon(icons.Folder)
+			case i18n.Shared(lang, "desktop.menu.edit"):
+				item.Icon(icons.Pencil)
+			case i18n.Shared(lang, "menu.find"):
+				item.Icon(icons.Search)
+			case a.text.Commands.GroupView:
+				item.Icon(icons.Eye)
+			case a.text.Commands.GroupRun:
+				item.Icon(icons.Play)
+			case i18n.Shared(lang, "desktop.science.title"):
+				item.Icon(icons.ChartNoAxesColumn)
+			case a.text.Commands.GroupGit:
+				item.Icon(icons.GitBranch)
+			case a.text.Commands.GroupTerminal:
+				item.Icon(icons.SquareTerminal)
+			case a.text.Commands.GroupToolWindows:
+				item.Icon(icons.PanelsTopLeft)
+			case help:
+				item.Icon(icons.BookOpen)
+			}
 		}
 	})
 	if !open {
 		c.After(func() { a.title.menuOpen = false })
 	}
-}
-
-// compactMenuItems are the commands of groups, in the order the catalog lists them, with Settings
-// first when it is among them, so the File menu leads with it.
-func compactMenuItems(commands []command, groups []string) []command {
-	var out []command
-	for _, cmd := range commands {
-		if inGroups(cmd.group, groups) {
-			out = append(out, cmd)
-		}
-	}
-	for i, cmd := range out {
-		if cmd.id == "settings.open" && i > 0 {
-			out = append([]command{cmd}, append(out[:i:i], out[i+1:]...)...)
-			break
-		}
-	}
-	return out
-}
-
-// inGroups reports whether group is one of groups.
-func inGroups(group string, groups []string) bool {
-	for _, g := range groups {
-		if g == group {
-			return true
-		}
-	}
-	return false
 }
