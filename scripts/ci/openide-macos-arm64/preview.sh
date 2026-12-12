@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Build a preview only. Signing credentials and release permissions are unnecessary.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+if [[ "$(uname -s)-$(uname -m)" != Darwin-arm64 ]]; then
+    printf '%s\n' 'Run on Apple Silicon with a native ARM64 shell.' >&2
+    exit 2
+fi
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/openide-preview.XXXXXXXX")"
+trap 'rm -rf -- "$work"' EXIT
+out="$PWD/dist/desktop/preview-darwin-arm64"
+mkdir -p "$out/Plugins"
+./scripts/desktop/package-desktop.sh --arch arm64 --format app,dmg --out "$work" --ad-hoc-sign
+app="$work/OpenIDE.app"
+plist="$app/Contents/Info.plist"
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" == io.github.caovc.openide ]]
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")" == openide ]]
+lipo "$app/Contents/MacOS/openide" -verify_arch arm64
+codesign --verify --deep --strict "$app"
+hdiutil verify "$work"/*.dmg
+codesign --verify --strict "$work"/*.dmg
+cp "$work"/*.dmg "$out/OpenIDE-arm64.dmg"
+
+node integrations/r/language/package.mjs
+bash integrations/agents/build.sh
+plugins="$PWD/.artifacts/integrations"
+r_version="$(node -p "require('./integrations/r/language/io.github.caovc.r/plugin.json').version")"
+for binary in "$plugins/r-language/io.github.caovc.r/bin/ark" \
+              "$plugins/r-language/io.github.caovc.r/bin/openide-ark-lsp" \
+              "$plugins/agents/bin/openide-acp"; do
+    test -x "$binary"
+    lipo "$binary" -verify_arch arm64
+done
+cp "$plugins/r-language/io.github.caovc.r-$r_version-darwin-arm64.zip" "$out/Plugins/R-Posit-Ark.zip"
+cp "$plugins/agents.zip" "$out/Plugins/OpenIDE-ACP.zip"
+cp docs/development/macos-arm64.md "$out/README.md"
+git rev-parse HEAD > "$out/COMMIT.txt"
+(
+    cd "$out"
+    unzip -tq Plugins/R-Posit-Ark.zip
+    unzip -tq Plugins/OpenIDE-ACP.zip
+    shasum -a 256 OpenIDE-arm64.dmg Plugins/*.zip README.md COMMIT.txt > SHA256SUMS.txt
+    shasum -a 256 -c SHA256SUMS.txt
+)

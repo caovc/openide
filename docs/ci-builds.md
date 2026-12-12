@@ -72,6 +72,8 @@ macOS 的本地手动打包可用 `package-desktop.sh --ad-hoc-sign` 生成有�
 
 ### 独立工作树的本地编译
 
+OpenIDE 的 macOS ARM64 预览工作流 `openide-macos-arm64.yml` 调用 `scripts/ci/openide-macos-arm64/preview.sh`。开发分支上的该脚本或工作流发生变更时打包。它只上传 GitHub Actions 构建产物，不发布 Release。打包时在 macOS 的临时目录生成应用和磁盘映像，结束时删除。当前提交的 R 与 ACP 插件分别暂存在 `.artifacts/integrations/r-language/` 和 `.artifacts/integrations/agents/`。最终 DMG、插件、校验文件和安装说明在 `dist/desktop/preview-darwin-arm64/`。以上构建产物不作为其他工作树的编译缓存复用。R 插件读取的 Ark 离线包只有在版本、平台、架构和锁文件校验值完全匹配时才可复用。位图转换依赖 `golang.org/x/image` 由桌面模块锁定，复用全局 Go 模块缓存。
+
 AutoBuild 发布作业的 `dist/autobuild/` 持有同次运行的安装包，`dist/feed/` 持有镜像清单、补丁和按摘要命名的恢复文件。两者随作业结束释放，不能跨工作树复制。重试使用同次运行且通过 SHA-256 校验的打包 artifact。滚动 Release 保存当前仍在使用的资产；替换清单中断时，可以从滚动 Release 取回对应正文或签名，重新验签。
 
 AI 用量的每日汇总和速度样本位于用户缓存目录下的 `Lithe/agent-sessions/agent-sessions-v3.sqlite3`。Rust Core 从已授权的会话文件重建缓存。记录变动时更新受影响的日期。该库属于用户运行时数据，所有平台均不跨工作树复制。应用只写用户缓存目录，安装目录和签名内容保持只读。

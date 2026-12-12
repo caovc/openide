@@ -1,0 +1,63 @@
+name: OpenIDE macOS ARM64 preview
+
+# Check packaging changes on the development branch. A manual build can
+# package a selected ref after the workflow lands on the default branch.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/data-science-workbench]
+    paths:
+      - .github/workflows/openide-macos-arm64.yml
+      - scripts/ci/openide-macos-arm64/preview.sh
+
+permissions:
+  contents: read
+
+jobs:
+  remote-server:
+    uses: ./.github/workflows/desktop-remote-server.yml
+
+  macos:
+    name: Package OpenIDE, R and ACP for Apple Silicon
+    needs: remote-server
+    runs-on: macos-26
+    timeout-minutes: 50
+    env:
+      LITHE_BUILD_COMMIT: ${{ github.sha }}
+      LITHE_REMOTE_SERVER_STAGE: ${{ github.workspace }}/.artifacts/desktop/remote-server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: |
+            desktop/go.sum
+            integrations/go.sum
+            integrations/r/language/go.sum
+            integrations/agents/go.sum
+      - uses: dtolnay/rust-toolchain@1.100.0
+        id: rust
+        with:
+          targets: aarch64-apple-darwin
+      - uses: ./.github/actions/resolve-desktop-core-pin
+        id: core-pin
+        with:
+          linux-glibc: '2.28'
+      - uses: actions/cache@v6
+        with:
+          path: .artifacts/desktop/lithe-core/aarch64-apple-darwin/release
+          key: desktop-core-staged-aarch64-apple-darwin-${{ steps.core-pin.outputs.libc }}${{ steps.rust.outputs.cachekey }}-release-${{ steps.core-pin.outputs.revision }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: remote-server-linux-musl
+          path: .artifacts/desktop/remote-server/
+      - name: Build and verify the Mac preview
+        run: |
+          chmod 0755 "$LITHE_REMOTE_SERVER_STAGE"/*/lithe-remote-server
+          ./scripts/ci/openide-macos-arm64/preview.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OpenIDE-macOS-arm64
+          path: dist/desktop/preview-darwin-arm64/
+          if-no-files-found: error
+          compression-level: 0
