@@ -32,6 +32,9 @@ type BackendRequest struct {
 	// language server that would run project code, and the start fails with
 	// core.LaunchUntrustedWorkspace.
 	ProjectCodeAllowed bool
+	// Private, per-client state supplied only by a trusted local R session.
+	// Never include it in a provider manifest or persistent settings.
+	ArkDirectory string
 	// RuntimeProgress reports cancellable preparation before the bounded server
 	// launch. It may be called from a worker goroutine.
 	RuntimeProgress func(pluginruntime.Progress)
@@ -166,6 +169,22 @@ func (s *Service) StartLanguageServer(ctx context.Context, entries []pluginmanag
 		WorkingDirectory:   request.WorkingDirectory,
 		ManagedTools:       runtimes.Tools,
 		ProjectCodeAllowed: request.ProjectCodeAllowed,
+	}
+	if languageID == "r" && entry.Installed.ID == bundledArkID {
+		// Always mask inherited values, including in safe mode. The path
+		// grants access to live user code and must stay with this build's
+		// reviewed adapter across upgrades or provider changes.
+		dir := request.ArkDirectory
+		if dir != "" {
+			if !request.ProjectCodeAllowed || !filepath.IsAbs(dir) {
+				return fail(ErrAssembly)
+			}
+			path, err := s.BundledArkAdapter(ctx)
+			if err != nil || path == "" || filepath.Dir(filepath.Dir(path)) != filepath.Clean(entry.Installed.Path) {
+				return fail(errors.Join(ErrAssembly, err))
+			}
+		}
+		start.Environment = map[string]string{"OPENIDE_ARK_ATTACH": dir}
 	}
 	temporary := ""
 	var launch *launchConfiguration

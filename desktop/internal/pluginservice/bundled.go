@@ -106,6 +106,9 @@ func (s *Service) seedPlugin(ctx context.Context, pkg bundledPlugin) (err error)
 	if !visible {
 		return errors.New("unsupported built-in archive")
 	}
+	if id.ID == bundledArkID {
+		cacheArkRelease(pkg, plan)
+	}
 
 	// Use CommitInstall's normal transaction. Recheck after acquiring both
 	// its plugin and package locks: another window may have installed a
