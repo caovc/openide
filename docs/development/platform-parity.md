@@ -28,7 +28,7 @@ macOS、Windows 和 Linux 的功能状态以 `shared/platform-feature-matrix/fea
 
 ## 查看当前状态
 
-当前能力数量、各平台缺口和待验证项都只维护在[在线矩阵](https://1lck.github.io/Lithe-IDEA/platform-feature-matrix/)及其下载视图中。本页只保留不会随功能数量变化的规则，避免手写数量和缺口列表与矩阵漂移。
+当前能力数量、各平台缺口和待验证项都只维护在[当前仓库的功能矩阵](platform-parity-matrix.md)及其下载视图中。本页只保留不会随功能数量变化的规则，避免手写数量和缺口列表与矩阵漂移。
 
 ## CI 接入建议
 

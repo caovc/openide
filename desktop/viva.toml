@@ -2,13 +2,13 @@
 # (make package) supplies the staged Lithe-core-rust cgo environment. The client embeds this file
 # (desktop/version.go), so the version it displays and the package metadata share one source.
 #
-# [app] version is the client's version. The Desktop Release workflow refuses a tag that does
-# not match it, so a release changes it here first.
+# OpenIDE owns the desktop version. The CLI, About pane and installers read it here.
+# A stable build uses the corresponding desktop-v<version> tag in caovc/openide.
 [app]
 name = "OpenIDE"
 # Keep packaged resources, file associations and running instances independent of Lithe.
 id = "io.github.caovc.openide"
-version = "0.8.32"
+version = "0.1.0"
 executable = "openide"
 package = "./cmd/openide"
 # OpenIDE's 1024 px master. Viva generates platform-specific package resources.

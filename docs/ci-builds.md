@@ -49,7 +49,7 @@ CI 构建缓存、架构并行、测试产物和 artifact 保留策略见
 
 ```bash
 gh workflow run desktop-autobuild.yml \
-  --repo 1lck/Lithe-IDEA \
+  --repo caovc/openide \
   --ref main \
   -f source_branch=main
 ```
