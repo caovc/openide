@@ -13,6 +13,7 @@ import (
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/syntax"
+	"github.com/caovc/openide/integrations"
 )
 
 var ErrConflict = errors.New("system file associations changed; refresh before applying")
@@ -54,8 +55,8 @@ type Manager struct {
 
 func New() *Manager { return &Manager{Kernel: core.NewClient()} }
 
-// Catalog uses the exact metadata of the built-in editor, including whether a
-// grammar is actually bundled. Core owns filtering, deduplication and ordering.
+// Catalog includes the bundled editor and integration documents. Core owns
+// filtering, deduplication and ordering for both settings and packaging.
 func Catalog(ctx context.Context, kernel *core.Client) ([]core.FileAssociationFormat, error) {
 	observed := syntax.BundledFileTypes()
 	languages := make([]core.FileAssociationLanguage, len(observed))
@@ -65,6 +66,11 @@ func Catalog(ctx context.Context, kernel *core.Client) ([]core.FileAssociationFo
 			Extensions: language.Extensions,
 		}
 	}
+	// Only claim plain text for integrations without a bundled grammar.
+	// If the editor already supplied highlighting, Core keeps that first match.
+	languages = append(languages, core.FileAssociationLanguage{
+		ID: "plaintext", Extensions: integrations.TextExtensions(),
+	})
 	return kernel.FileAssociationCatalog(ctx, languages)
 }
 

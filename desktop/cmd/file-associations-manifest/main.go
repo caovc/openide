@@ -1,5 +1,5 @@
-// Command file-associations-manifest projects the editor's actual bundled syntax
-// catalog through Core into Viva's native package declarations.
+// Command file-associations-manifest projects editor and integration file
+// types through Core into Viva's native package declarations.
 package main
 
 import (
@@ -19,7 +19,7 @@ const begin = "# BEGIN generated file associations\n"
 const end = "# END generated file associations\n"
 
 func main() {
-	check := flag.Bool("check", false, "fail if viva.toml differs from the built-in text catalog")
+	check := flag.Bool("check", false, "fail if viva.toml differs from the file association catalog")
 	flag.Parse()
 	if err := generate(*check); err != nil {
 		fmt.Fprintln(os.Stderr, err)

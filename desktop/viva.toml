@@ -389,6 +389,10 @@ name = "OpenIDE .pyw"
 extensions = ["pyw"]
 
 [[app.file_types]]
+name = "OpenIDE .r"
+extensions = ["r"]
+
+[[app.file_types]]
 name = "OpenIDE .rb"
 extensions = ["rb"]
 
@@ -401,12 +405,24 @@ name = "OpenIDE .rjs"
 extensions = ["rjs"]
 
 [[app.file_types]]
+name = "OpenIDE .rproj"
+extensions = ["rproj"]
+
+[[app.file_types]]
 name = "OpenIDE .rpy"
 extensions = ["rpy"]
 
 [[app.file_types]]
 name = "OpenIDE .rs"
 extensions = ["rs"]
+
+[[app.file_types]]
+name = "OpenIDE .rscript"
+extensions = ["rscript"]
+
+[[app.file_types]]
+name = "OpenIDE .sas"
+extensions = ["sas"]
 
 [[app.file_types]]
 name = "OpenIDE .sh"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Generates (or --check verifies) package file types from the bundled editor catalog and Core.
+# Generates (or --check verifies) package file types from the editor and integration catalog.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
