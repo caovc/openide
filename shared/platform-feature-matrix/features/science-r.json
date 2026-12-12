@@ -2,10 +2,10 @@
   "id": "science-r",
   "area": "数据科学",
   "group": "R",
-  "capability": "使用 Posit Ark 编辑 R 脚本，在受信任项目内运行代码，管理包与 renv，浏览帮助、图表和 htmlwidgets。",
+  "capability": "使用 Posit Ark 编辑和调试 R 脚本，运行代码，浏览命令历史与嵌套对象，管理包与 renv，查看文档、图表和 htmlwidgets。",
   "owner": "OpenIDE",
-  "verification": "安装插件并检查补全、签名和定义跳转。运行分析脚本，查看会话对象、文档和图形，关闭项目时取消退出并核对对象仍存在。",
-  "notes": "语言服务和交互会话各使用独立的 R 进程。无法嵌入网页时提供系统浏览器入口。",
+  "verification": "检查补全、历史预览和回填、赋值与管道快捷键、清屏保留草稿、对象展开、图表导出。用真实脚本验证断点、单步、监视、重跑及撤销信任。",
+  "notes": "语言服务、调试和交互会话各使用独立进程。部分基础图形支持矢量导出。无法嵌入网页时提供系统浏览器入口。",
   "macos": {
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
@@ -14,7 +14,14 @@
       "integrations/r/session/session.test.mjs",
       "desktop/internal/datasession/client.go",
       "desktop/internal/workbench/science_test.go",
-      "desktop/internal/workbench/science_viewers_widget.go"
+      "desktop/internal/workbench/science_viewers_widget.go",
+      "desktop/internal/workbench/science_debug_visual_test.go",
+      "desktop/internal/workbench/science_console_highlight_test.go",
+      "desktop/internal/workbench/science_history_test.go",
+      "desktop/internal/workbench/science_shortcuts_test.go",
+      "desktop/internal/workbench/science_pipe_test.go",
+      "desktop/internal/workbench/science_plot_image_test.go",
+      "desktop/internal/workbench/science_objects_test.go"
     ]
   },
   "windows": {
@@ -25,7 +32,14 @@
       "integrations/r/session/session.test.mjs",
       "desktop/internal/datasession/client.go",
       "desktop/internal/workbench/science_test.go",
-      "desktop/internal/workbench/science_viewers_widget.go"
+      "desktop/internal/workbench/science_viewers_widget.go",
+      "desktop/internal/workbench/science_debug_visual_test.go",
+      "desktop/internal/workbench/science_console_highlight_test.go",
+      "desktop/internal/workbench/science_history_test.go",
+      "desktop/internal/workbench/science_shortcuts_test.go",
+      "desktop/internal/workbench/science_pipe_test.go",
+      "desktop/internal/workbench/science_plot_image_test.go",
+      "desktop/internal/workbench/science_objects_test.go"
     ]
   },
   "linux": {
@@ -36,7 +50,14 @@
       "integrations/r/session/session.test.mjs",
       "desktop/internal/datasession/client.go",
       "desktop/internal/workbench/science_test.go",
-      "desktop/internal/workbench/science_viewers_widget.go"
+      "desktop/internal/workbench/science_viewers_widget.go",
+      "desktop/internal/workbench/science_debug_visual_test.go",
+      "desktop/internal/workbench/science_console_highlight_test.go",
+      "desktop/internal/workbench/science_history_test.go",
+      "desktop/internal/workbench/science_shortcuts_test.go",
+      "desktop/internal/workbench/science_pipe_test.go",
+      "desktop/internal/workbench/science_plot_image_test.go",
+      "desktop/internal/workbench/science_objects_test.go"
     ]
   }
 }

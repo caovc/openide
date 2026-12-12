@@ -196,12 +196,12 @@ func TestScienceAgentRSession(t *testing.T) {
 	got = run("r_table", `{"name":"grid","offset":1,"limit":2}`)
 	if json.Unmarshal([]byte(got), &page) != nil || page.Shown || page.Table.Total != 4 || len(page.Table.Rows) != 2 ||
 		len(page.Table.Rows[0]) != 1 || page.Table.Rows[0][0] == nil || *page.Table.Rows[0][0] != "2" ||
-		p.scienceTableOpen() || s.table != nil {
+		p.scienceTableOpen() || s.tables.recent != nil {
 		t.Fatalf("silent read changed the viewer or returned the wrong data: %s", got)
 	}
 	got = run("r_table", `{"name":"grid","limit":1,"show":true}`)
-	if !strings.Contains(got, `"shown":true`) || !p.scienceTableOpen() || s.table == nil || len(s.table.Rows) != 1 ||
-		s.tableRequest.AgentCall != "" {
+	if !strings.Contains(got, `"shown":true`) || !p.scienceTableOpen() || s.tables.recent == nil || len(s.tables.recent.page.Rows) != 1 ||
+		s.tables.recent.request.AgentCall != "" {
 		t.Fatalf("table was not shown or retained agent state: %s", got)
 	}
 	pending := invokeScienceTool(t.Context(), target, "sas_libraries", "{}")

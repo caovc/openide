@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
+	"github.com/vivaui/viva/gfx"
 )
 
 func TestVisualScienceGrid(t *testing.T) {
@@ -26,7 +27,7 @@ func TestVisualScienceGrid(t *testing.T) {
 				page := &datasession.Table{
 					Name: "measurements", Total: 24650, TotalColumns: 34, Rows: make([][]*string, 100),
 					Columns: []datasession.Column{
-						{Name: "id", Type: "integer"}, {Name: "station", Type: "character"}, {Name: "depth_m", Type: "numeric"},
+						{Name: "id", Type: "integer"}, {Name: "station", Type: "character"}, {Name: "depth_m", Type: "numeric", Label: "Depth below surface", Length: 8, Format: "8.1"},
 						{Name: "temp_c", Type: "numeric"}, {Name: "oxygen", Type: "numeric"}, {Name: "region", Type: "factor"},
 						{Name: "date", Type: "Date"}, {Name: "verified", Type: "logical"}, {Name: "sensor", Type: "character"},
 					},
@@ -40,22 +41,42 @@ func TestVisualScienceGrid(t *testing.T) {
 				}
 				page.Rows[2][4] = nil
 				s := &h.app.project.science
-				s.table = page
-				h.app.openScienceTable(h.app.project)
-				s.tableRequest = datasession.Request{Op: "table", Name: page.Name, SortColumn: 3, ColumnLimit: len(page.Columns)}
+				req := datasession.Request{Op: "table", Name: page.Name, SortColumn: 3, ColumnLimit: len(page.Columns)}
+				h.app.showScienceTable(h.app.project, nil, page, req)
 				h.app.invalidator.Invalidate()
 				h.settleChain()
-				rect, ok := s.grid.state.CellRect(1, 1)
+				rect, ok := s.tables.recent.grid.state.CellRect(1, 1)
 				if !ok {
 					t.Fatal("second row is not visible")
 				}
 				h.sendClick(center(rect))
-				if !s.grid.selected.Has(1) {
+				if !s.tables.recent.grid.selected.Has(1) {
 					t.Fatal("the rendered row cannot be selected")
 				}
-				if err := window.Screenshot(filepath.Join(dir, "science-grid-"+theme+"-"+language+".png")); err != nil {
-					t.Fatal(err)
+				shot := func(name string) {
+					t.Helper()
+					if err := window.Screenshot(filepath.Join(dir, "science-grid-"+name+theme+"-"+language+".png")); err != nil {
+						t.Fatal(err)
+					}
 				}
+				shot("")
+				for _, key := range []gfx.Key{gfx.KeyRight, gfx.KeyRight, gfx.KeyDown, gfx.KeyDown, gfx.KeyDown, gfx.KeyDown} {
+					if err := h.driver.Key(key, gfx.ModifierShift); err != nil {
+						t.Fatal(err)
+					}
+				}
+				h.settleChain()
+				g := &s.tables.recent.grid
+				if g.active != 3 || g.selected.Len() != 5 || g.cells.anchorColumn != 1 {
+					t.Fatalf("range %v, column %d, rows %d", g.cells, g.active, g.selected.Len())
+				}
+				shot("range-")
+				h.sendNamed(h.shared("desktop.science.grid.overview"))
+				h.settleChain()
+				if !g.overview.open || g.overview.fields.Selected() != 2 {
+					t.Fatal("overview did not follow the active column")
+				}
+				shot("overview-")
 			})
 		}
 	}

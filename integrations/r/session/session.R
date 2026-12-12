@@ -640,8 +640,8 @@ local({
     if (!format %in% vector_formats || !name %in% names(vector_cache)) stop("Unknown plot or format")
     plot <- vector_cache[[name]]$plot
     if (is.null(plot)) stop("Plot cannot be exported as vectors")
-    # Only a session-owned temporary file is writable here. The desktop
-    # validates and consumes it before offering a user-selected destination.
+    # Write only a session-owned temporary file. The desktop validates it
+    # and handles the user-selected destination separately.
     path <- tempfile("vector-", output_dir, fileext = paste0(".", format))
     old <- grDevices::dev.cur()
     target <- NULL

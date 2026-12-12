@@ -70,6 +70,8 @@ fi
 #   session record cache under the cache directory (agentRecordsConfig).
 # - Patch exchange: native export/import writes the user's selected patch file
 #   through documentio, without creating state or resources in the installed package.
+# - Science plots: the PNG selected in the native save dialog is written
+#   through documentio, with the interpreter retaining its own session file.
 # Fail closed if a listed test is missing or stops running through the copy.
 installed_package_workflows=(
     desktop/internal/workbench/remote_devcontainer_form_test.go:TestRemoteDevcontainerConfigurationLeavesInstalledPackageUnchanged
@@ -89,6 +91,7 @@ installed_package_workflows=(
     desktop/internal/workbench/ai_window_test.go:TestAgentLibraryLeavesInstalledPackageUnchanged
     desktop/internal/workbench/ai_window_test.go:TestAgentUsageDataLeavesInstalledPackageUnchanged
     desktop/internal/workbench/git_patch_test.go:TestGitPatchNativePickersPreserveBytesAndFilters
+    desktop/internal/workbench/science_plot_export_test.go:TestSciencePlotExportOutsideInstalledPackage
 )
 for workflow in $installed_package_workflows; do
     workflow_file=${workflow%%:*}

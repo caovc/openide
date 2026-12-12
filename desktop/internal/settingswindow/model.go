@@ -363,6 +363,8 @@ func pageKeywords(language i18n.Language, id pageID) string {
 		return i18n.Shared(language, "desktop.cli.title")
 	case pageEditor:
 		return i18n.Shared(language, "desktop.editorPrefs.autoCompletion") + " " +
+			i18n.Shared(language, "desktop.science.pipe.label") + " " +
+			RPipeLabel(language, false) + " " + RPipeLabel(language, true) + " tidyverse " +
 			i18n.Shared(language, "desktop.editorPrefs.rainbowBrackets") + " " +
 			i18n.Shared(language, "desktop.editorPrefs.rainbowVariables") + " " +
 			i18n.Shared(language, "desktop.editorPrefs.indentGuides") + " " +

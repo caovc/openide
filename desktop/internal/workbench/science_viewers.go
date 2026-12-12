@@ -2,25 +2,72 @@ package workbench
 
 import (
 	"context"
+	"crypto/sha256"
 	"slices"
-	"strconv"
 	"sync/atomic"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
-	"github.com/vivaui/viva/ui"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/bgra"
+	"github.com/vivaui/viva/gfx"
 )
 
 // Paths belong to the session. Dropping a plot here leaves the file available
 // to any editor tab that is still displaying it.
 type scienceViewers struct {
-	plotPaths               []string
-	plotIndex               int
-	plotCanvas, plotLoading *imageCanvas
-	widgetPreview           *scienceWidgetPreview
+	plotPaths                     []string
+	plotIndex                     int
+	plotCanvas, plotLoading       *imageCanvas
+	plotDigest                    [sha256.Size]byte
+	plotHistoryOpen, plotMoreOpen bool
+	plotExportOpen                bool
+	plotExport                    *sciencePlotExport
+	vectorPlots                   map[string][]string
+	vectorPlotReasons             map[string]string
+	widgetPaths                   []string
+	widgetIndex                   int
+	widgetHistoryOpen             bool
+	widgetPreview                 *scienceWidgetPreview
 }
 
-const sciencePlotLimit = 25
+const (
+	sciencePlotLimit   = 25
+	scienceWidgetLimit = 25
+)
+
+type sciencePlotExport struct {
+	cancel context.CancelFunc
+}
+
+// Each plotting reply carries the current R display-list cache. Other
+// replies leave it alone. An empty cache expires earlier vector entries.
+func (v *scienceViewers) updatePlotVectors(formats map[string][]string, reasons map[string]string) {
+	if formats != nil || reasons != nil {
+		v.vectorPlots, v.vectorPlotReasons = formats, reasons
+	}
+}
+
+func (v *scienceViewers) close() {
+	if v.plotExport != nil {
+		v.plotExport.cancel()
+	}
+	v.replaceWidget("")
+	*v = scienceViewers{}
+}
+
+func (v *scienceViewers) selectPlot(index int) {
+	v.plotIndex, v.plotCanvas = index, nil
+	v.plotDigest = [sha256.Size]byte{}
+	v.plotHistoryOpen, v.plotMoreOpen, v.plotExportOpen = false, false, false
+}
+
+func (v *scienceViewers) removePlot() {
+	v.plotPaths = slices.Delete(v.plotPaths, v.plotIndex, v.plotIndex+1)
+	v.selectPlot(max(0, min(v.plotIndex, len(v.plotPaths)-1)))
+}
+
+func (v *scienceViewers) clearPlots() {
+	v.plotPaths = nil
+	v.selectPlot(0)
+}
 
 func (a *App) addSciencePlots(p *project, paths []string) {
 	if len(paths) == 0 {
@@ -32,12 +79,11 @@ func (a *App) addSciencePlots(p *project, paths []string) {
 		v.plotPaths = slices.Delete(v.plotPaths, 0, drop)
 	}
 	v.plotPaths = append(v.plotPaths, paths...)
-	v.plotIndex = len(v.plotPaths) - 1
-	v.plotCanvas = nil
+	v.selectPlot(len(v.plotPaths) - 1)
 }
 
-// decodeViewerImage reserves its low IDs for editor tabs. Give the plot
-// canvas a separate texture and advance its version even across restarts.
+// Give the plot canvas its own texture ("Plot") and advance its version
+// even across restarts.
 var sciencePlotVersion atomic.Uint32
 
 func (a *App) sciencePlotCanvas(p *project, path string) *imageCanvas {
@@ -50,7 +96,11 @@ func (a *App) sciencePlotCanvas(p *project, path string) *imageCanvas {
 	a.makeImageCanvas(canvas)
 	v.plotCanvas, v.plotLoading = canvas, canvas
 	a.background(p, 0, func(ctx context.Context) func(*App) {
-		bitmap, err := decodeViewerImage(path, 1<<31)
+		decoded, digest, err := decodeSciencePlot(path, viewerImageBytes, viewerImagePixels)
+		var bitmap gfx.Bitmap
+		if err == nil {
+			bitmap = bgra.Bitmap(decoded, 0x506c6f7400000000)
+		}
 		return func(a *App) {
 			if v.plotLoading != canvas {
 				return
@@ -65,50 +115,9 @@ func (a *App) sciencePlotCanvas(p *project, path string) *imageCanvas {
 				return
 			}
 			bitmap.Version = sciencePlotVersion.Add(1)
+			v.plotDigest = digest
 			canvas.bitmap, canvas.state = bitmap, canvasReady
 		}
 	})
 	return canvas
-}
-
-func (a *App) drawSciencePlots(c ui.C, p *project) {
-	v, lang := &p.science.scienceViewers, a.language()
-	ui.Column(c.Key("science-plots")).Fill().Clip().Background(a.colors.Editor).Children(func() {
-		if len(v.plotPaths) == 0 {
-			a.panelMessage(c, i18n.Shared(lang, "desktop.science.noPlots"), a.colors.Subtle)
-			return
-		}
-		path := v.plotPaths[v.plotIndex]
-		canvas := a.sciencePlotCanvas(p, path)
-		ui.Row(c.Part("toolbar")).Height(34).FillWidth().Shrink(0).Items(ui.Center).PadX(8).Gap(4).Background(a.colors.Panel).Children(func() {
-			if a.viewerIconButtonDisabled(c.Part("previous"), i18n.Shared(lang, "desktop.science.previous"), icons.ChevronLeft, v.plotIndex == 0) {
-				c.After(func() { v.plotIndex--; v.plotCanvas = nil })
-			}
-			if a.viewerIconButtonDisabled(c.Part("next"), i18n.Shared(lang, "desktop.science.next"), icons.ChevronRight, v.plotIndex+1 == len(v.plotPaths)) {
-				c.After(func() { v.plotIndex++; v.plotCanvas = nil })
-			}
-			position := i18n.SharedFormat(lang, "desktop.science.plotPosition", map[string]string{
-				"current": strconv.Itoa(v.plotIndex + 1), "total": strconv.Itoa(len(v.plotPaths)),
-			})
-			ui.Text(c, position).Grow(1).Shrink(1).MinWidth(0).Ellipsis().Color(a.colors.Subtle)
-			if canvas != nil && canvas.state == canvasReady {
-				a.viewerZoom(c, canvas.zoom(), canvas.zoomTo)
-			}
-			if a.viewerIconButton(c.Part("editor"), i18n.Shared(lang, "desktop.science.openPlot"), icons.ExternalLink) {
-				c.After(func() { a.openViewer(p, path, viewerImage) })
-			}
-			if a.viewerIconButton(c.Part("clear"), i18n.Shared(lang, "desktop.science.discard"), icons.Eraser) {
-				c.After(func() { v.plotPaths, v.plotIndex, v.plotCanvas = nil, 0, nil })
-			}
-		})
-		ui.Divider(c)
-		switch {
-		case canvas == nil || canvas.state == canvasDecoding:
-			ui.Row(c).Fill().Center().Children(func() { ui.Spinner(c) })
-		case canvas.state == canvasFailed:
-			a.imageFailure(c, path)
-		default:
-			a.imageCanvasView(c, i18n.Shared(lang, "desktop.science.plots"), canvas)
-		}
-	})
 }

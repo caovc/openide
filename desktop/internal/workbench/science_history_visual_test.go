@@ -1,0 +1,33 @@
+//go:build vivahead && lithevisual
+
+package workbench
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestVisualScienceHistory(t *testing.T) {
+	dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR")
+	if dir == "" {
+		t.Skip("set LITHE_VISUAL_OUTPUT_DIR")
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []struct{ theme, lang string }{{"light", "en"}, {"dark", "zh-Hans"}} {
+		t.Run(mode.theme+"-"+mode.lang, func(t *testing.T) {
+			h, window := scienceHarness(t, mode.theme, mode.lang)
+			p := h.app.project
+			for _, code := range []string{"flowers <- iris", "summary(flowers)", "plot(flowers$Sepal.Length)", "means <- aggregate(Sepal.Length ~ Species, flowers, mean)\nprint(means)"} {
+				p.science.panels.remember(code)
+			}
+			h.app.selectScienceTool(p, itemScienceHistory)
+			h.settleChain()
+			if err := window.Screenshot(filepath.Join(dir, "science-history-"+mode.theme+"-"+mode.lang+".png")); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

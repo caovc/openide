@@ -38,6 +38,11 @@ func (a *App) scienceSessionActions(c ui.C, p *project) {
 		if _, clicked := a.toolIconButton(c.Part("run-file"), i18n.Shared(lang, "desktop.science.runFile"), icons.FileCode, false, s.busy); clicked {
 			c.After(func() { a.runScience(p, d, true) })
 		}
+		if canDebugScienceFile(p, d) {
+			if _, clicked := a.toolIconButton(c.Part("debug-file"), i18n.Shared(lang, "desktop.science.debug"), icons.Bug, false, p.debug.activeSession() != nil || p.debug.preparing); clicked {
+				c.After(func() { a.debugScienceFile(p, d) })
+			}
+		}
 	}
 	if s.client == nil {
 		if _, clicked := a.toolIconButton(c.Part("start"), i18n.Shared(lang, "desktop.science.start"), icons.SquareTerminal, false, s.busy); clicked {
@@ -56,6 +61,14 @@ func (a *App) scienceSessionActions(c ui.C, p *project) {
 }
 func (a *App) drawScience(c ui.C, p *project, id string) {
 	provider := p.science.active()
+	if id == itemScienceHistory {
+		if provider == &integrations.R {
+			a.drawScienceHistory(c, p)
+		} else {
+			a.panelMessage(c, i18n.Shared(a.language(), "desktop.science.unsupported"), a.colors.Subtle)
+		}
+		return
+	}
 	if provider == &integrations.SAS {
 		switch id {
 		case itemScienceVariables:

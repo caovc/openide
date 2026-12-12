@@ -10,11 +10,11 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
-func (a *App) drawScienceGrid(c ui.C, p *project) {
+func (a *App) drawScienceGrid(c ui.C, p *project, tab *scienceTableTab) {
 	s := &p.science
-	g := &s.grid
+	g := &tab.grid
 	lang := a.language()
-	g.accept(s.table, s.tableRequest, lang)
+	g.accept(tab.page, tab.request, lang)
 	if g.page == nil {
 		label := i18n.Shared(lang, "desktop.scienceGrid.choose")
 		if s.busy {
@@ -23,7 +23,11 @@ func (a *App) drawScienceGrid(c ui.C, p *project) {
 		a.panelMessage(c, label, a.colors.Subtle)
 		return
 	}
-	a.scienceGridPage(c, g, s.busy, func(request datasession.Request) { a.sendScience(p, request) })
+	a.scienceGridPage(c, g, s.busy, func(request datasession.Request) {
+		if p.science.tables.open[tab.member] == tab {
+			a.sendScienceTo(p, request, tab)
+		}
+	})
 }
 
 func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(datasession.Request)) {
@@ -61,18 +65,24 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 			a.scienceGridPager(c.Part("columns"), g, true, busy, send)
 			ui.Spacer(c)
 			if g.selected.Len() > 0 {
-				label := i18n.SharedFormat(lang, "desktop.scienceGrid.selected", map[string]string{"count": strconv.Itoa(g.selected.Len())})
-				ui.Text(c, label).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Shrink(1).Ellipsis().EllipsisTooltip(true)
+				ui.Text(c, g.selectionLabel()).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
 			}
 		})
 	})
 }
 
-func (a *App) copyScienceRows(g *scienceGrid) {
+func (a *App) copyScienceSelection(g *scienceGrid) {
 	if g.selected.Len() == 0 {
 		return
 	}
-	value, err := g.selectionTSV()
+	if g.selected.Len() == 1 && g.cells.anchorColumn > 0 && g.cells.anchorColumn == g.active {
+		a.copyScienceCell(g)
+		return
+	}
+	a.copyGridText(g.selectionTSV())
+}
+
+func (a *App) copyGridText(value string, err error) {
 	if err != nil {
 		a.operationFailed("clipboard_copy", err)
 		a.notifyError(i18n.SharedFormat(a.language(), "desktop.files.copyFailed", map[string]string{"reason": treeErrorReason(err)}))
@@ -84,9 +94,14 @@ func (a *App) copyScienceRows(g *scienceGrid) {
 func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
 	lang := a.language()
 	ui.Row(c).FillWidth().Height(logToolbarHeight).Items(ui.Center).PadX(8).Gap(4).Shrink(0).Children(func() {
-		ui.Text(c, g.page.Name).Bold().MaxWidthPercent(30).Shrink(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+		// The first paint measures the viewport. Keep the query button
+		// anchored while the name and filter adapt to that measurement.
 		a.scienceQueryButton(c.Part("query"), g, busy, send)
-		ui.Spacer(c)
+		compact := g.viewport > 0 && g.viewport < 490
+		if !compact {
+			ui.Text(c, g.page.Name).Bold().MaxWidthPercent(30).Shrink(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+			ui.Spacer(c)
+		}
 		if busy {
 			ui.Spinner(c).Size(14, 14)
 		}
@@ -94,6 +109,9 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 		g.filter.Disabled = busy
 		field := ui.TextField(c.Part("filter"), &g.filter, label, label).Icon(icons.Search).
 			Action(icons.X, i18n.Shared(lang, "desktop.scienceGrid.clear")).Width(228).MinWidth(0).Shrink(1)
+		if compact {
+			field.Grow(1)
+		}
 		if field.ActionClicked() && !busy {
 			g.filter.SetText("")
 			if g.request.Query != "" {
@@ -104,6 +122,7 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 		if !busy && (apply || field.Submitted()) {
 			send(g.filtered(g.filter.Text()))
 		}
+		a.scienceGridOverview(c.Part("overview"), g)
 		if _, clicked := a.toolIconButton(c.Part("inspect"), i18n.Shared(lang, "desktop.scienceGrid.details"), icons.PanelRight, g.inspecting, g.Len() == 0 || len(g.page.Columns) == 0); clicked {
 			if g.inspecting {
 				g.inspecting = false
@@ -138,11 +157,20 @@ func (a *App) scienceGridPager(c ui.C, g *scienceGrid, columns, busy bool, send 
 	if count == 0 {
 		first, last = 0, 0
 	}
-	var label string
-	if columns {
-		label = i18n.SharedFormat(lang, "desktop.scienceGrid.columns", map[string]string{"first": strconv.Itoa(first), "last": strconv.Itoa(last), "total": strconv.Itoa(total)})
-	} else {
-		label = i18n.SharedFormat(lang, "desktop.scienceGrid.rows", map[string]string{"first": strconv.Itoa(first), "last": strconv.Itoa(last), "total": strconv.Itoa(total)})
+	// These two labels only change on an accepted page or locale change.
+	// Avoid formatting six numbers and building template replacers per frame.
+	if jump.label == "" {
+		if columns {
+			jump.label = i18n.SharedFormat(lang, "desktop.scienceGrid.columns", map[string]string{"first": strconv.Itoa(first), "last": strconv.Itoa(last), "total": strconv.Itoa(total)})
+			jump.compact = i18n.SharedFormat(lang, "desktop.science.grid.columnsCompact", map[string]string{"first": strconv.Itoa(first), "last": strconv.Itoa(last)})
+		} else {
+			jump.label = i18n.SharedFormat(lang, "desktop.scienceGrid.rows", map[string]string{"first": strconv.Itoa(first), "last": strconv.Itoa(last), "total": strconv.Itoa(total)})
+			jump.compact = i18n.SharedFormat(lang, "desktop.science.grid.rowsCompact", map[string]string{"first": strconv.Itoa(first), "last": strconv.Itoa(last)})
+		}
+	}
+	label, display := jump.label, jump.label
+	if g.viewport < 480 {
+		display = jump.compact
 	}
 	change := func(start int) {
 		request := g.request
@@ -155,7 +183,7 @@ func (a *App) scienceGridPager(c ui.C, g *scienceGrid, columns, busy bool, send 
 	}
 	ui.Row(c).Items(ui.Center).MinWidth(0).Shrink(1).Children(func() {
 		if offset == 0 && total <= count {
-			ui.Text(c, label).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).PadX(4).Shrink(1).Ellipsis().EllipsisTooltip(true)
+			ui.Text(c, display).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).PadX(4).Shrink(1).Ellipsis()
 			return
 		}
 		if _, clicked := a.toolIconButton(c.Part("previous"), previous, icons.ChevronLeft, false, busy || offset == 0); clicked {
@@ -169,7 +197,7 @@ func (a *App) scienceGridPager(c ui.C, g *scienceGrid, columns, busy bool, send 
 				Expandable: true, Expanded: jump.open,
 			}).Tooltip(prompt).Disabled(busy).Hover(ui.Look{}.Background(a.colors.Hover)).Pressed(ui.Look{}.Background(a.colors.Active))
 		anchor.Children(func() {
-			ui.Text(c, label).FontSize(a.theme.Metrics.FontSizeS).Shrink(1).Ellipsis().EllipsisTooltip(true)
+			ui.Text(c, display).FontSize(a.theme.Metrics.FontSizeS).Shrink(1).Ellipsis()
 		})
 		if anchor.Clicked() {
 			jump.open = !jump.open

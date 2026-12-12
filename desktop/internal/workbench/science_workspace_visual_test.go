@@ -44,7 +44,7 @@ aggregate(Petal.Length ~ Species, flowers, mean)
 			}
 			a.sendScience(p, datasession.Request{Op: "table", Name: "flowers", SortColumn: 1, Descending: true})
 			h.settleChain()
-			if !p.scienceTableOpen() || p.science.table.Total != 150 || !a.chrome.isOpen(catalogIndex[itemScienceVariables]) {
+			if !p.scienceTableOpen() || p.science.tables.recent.page.Total != 150 || !a.chrome.isOpen(catalogIndex[itemScienceVariables]) {
 				t.Fatal("expected variables and the table together")
 			}
 			write := func(name string) {

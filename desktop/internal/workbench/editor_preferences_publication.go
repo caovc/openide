@@ -16,6 +16,7 @@ import (
 type editorPreferencesPublication struct {
 	sync.Mutex
 	latest                  editorPreferencesSnapshot
+	magrittrPipe            *bool
 	pendingEditor           bool
 	watch                   *documentWatch
 	watchDirty              atomic.Bool
@@ -92,7 +93,11 @@ func (a *App) drainEditorPreferences() {
 	state := sub.editorPreferences
 	state.Lock()
 	next := state.latest
+	pipe := state.magrittrPipe
 	state.Unlock()
+	if pipe != nil {
+		a.applyUseMagrittrPipe(*pipe)
+	}
 	if next.generation == sub.editorGeneration {
 		return
 	}

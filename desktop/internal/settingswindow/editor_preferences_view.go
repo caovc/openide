@@ -70,6 +70,9 @@ func (w *window) editorPresentationCard(c ui.C) {
 			}
 			w.infoButton(c.Part("auto-completion-info"), i18n.Shared(lang, "desktop.editorPrefs.autoCompletionHelp"))
 		})
+		if w.ctrl.opts.SetUseMagrittrPipe != nil {
+			w.rPipeRow(c.Part("r-pipe"), lang)
+		}
 		w.settingsRow(c, i18n.Shared(lang, "desktop.editorPrefs.cursorStyle"), "", func() {
 			if ui.Select(c.Part("caret-style"), &current.CursorStyle, []string{"line", "block", "underline"}, func(style string) string {
 				switch style {

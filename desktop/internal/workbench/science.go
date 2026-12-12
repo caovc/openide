@@ -32,9 +32,7 @@ type scienceState struct {
 	console, log, help string
 	objects            []datasession.Object
 	packages           []datasession.Package
-	table              *datasession.Table
-	tableRequest       datasession.Request
-	grid               scienceGrid
+	tables             scienceTables
 	panels             sciencePanels
 	scienceViewers
 }
@@ -57,11 +55,12 @@ func (a *App) stopScienceClient(client *datasession.Client) {
 }
 
 func (a *App) closeScience(p *project) {
+	p.science.scienceViewers.close()
 	a.cancelScienceAgentCall(p)
 	if s := &p.science; s.client != nil {
 		a.stopScienceClient(s.client)
 	}
-	a.closeScienceTable(p)
+	a.closeScienceTables(p)
 	p.science = scienceState{}
 }
 
@@ -119,6 +118,9 @@ func scienceSource(p *project, d *document) *integrations.Provider {
 }
 
 func (a *App) scienceKey(event gfx.KeyEvent) gfx.EventResult {
+	if a.scienceRShortcut(event) {
+		return gfx.EventResult{Handled: true, Repaint: true}
+	}
 	if result := a.scienceConsoleKey(event); result.Handled {
 		return result
 	}
@@ -206,6 +208,10 @@ func scienceAppend(dst *string, text, omitted string) {
 }
 
 func (a *App) sendScience(p *project, req datasession.Request) {
+	a.sendScienceTo(p, req, nil)
+}
+
+func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTableTab) {
 	if p == nil || p != a.project || p.standalone || p.remote != nil || p.science.busy {
 		return
 	}
@@ -231,7 +237,7 @@ func (a *App) sendScience(p *project, req datasession.Request) {
 				req.HTML = s.sasResults.htmlEnabled && req.Complete
 			}
 			s.panels.remember(req.Code)
-			scienceAppend(&s.console, "> "+strings.ReplaceAll(req.Code, "\n", "\n+ "), i18n.Shared(a.language(), "desktop.science.truncated"))
+			a.echoScienceCode(p, req.Code, i18n.Shared(a.language(), "desktop.science.truncated"))
 		}
 		if req.FlowStep == "" && !req.Silent && (req.Op == "execute" || req.Op == "inspect" || strings.HasPrefix(req.Op, "renv")) {
 			a.openToolWindow(itemScience)
@@ -246,17 +252,22 @@ func (a *App) sendScience(p *project, req datasession.Request) {
 				if p.science.client != client {
 					return
 				}
-				a.receiveScience(p, req, reply, err)
+				a.receiveScienceFor(p, req, reply, err, tab)
 			}
 		})
 	})
 }
 
 func (a *App) receiveScience(p *project, req datasession.Request, r datasession.Response, err error) {
-	defer a.scienceAgentFinished(p, req, r, err)
+	a.receiveScienceFor(p, req, r, err, nil)
+}
+
+func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasession.Response, err error, tab *scienceTableTab) {
+	defer func() { a.scienceAgentFinished(p, req, r, err) }()
 	defer a.sasFlowFinished(p, req, r, err)
 	s, lang := &p.science, a.language()
 	s.busy = false
+	s.panels.objects.receive(req, r, err)
 	omitted := i18n.Shared(lang, "desktop.science.truncated")
 	scienceAppend(&s.console, r.Output, omitted)
 	scienceAppend(&s.log, r.Log, omitted)
@@ -269,13 +280,12 @@ func (a *App) receiveScience(p *project, req datasession.Request, r datasession.
 		provider := s.active()
 		a.stopScienceClient(s.client)
 		s.client = nil
-		a.closeScienceTable(p)
-		s.objects, s.packages, s.table = nil, nil, nil
-		s.scienceViewers = scienceViewers{}
+		a.closeScienceTables(p)
+		s.objects, s.packages = nil, nil
+		s.scienceViewers.close()
 		s.libraries, s.schema, s.schemaName = nil, nil, ""
 		s.sasLibraryView = sasLibraryView{}
 		s.sasResults.clearHTML()
-		s.grid = scienceGrid{}
 		r.Error = i18n.SharedFormat(lang, "desktop.science.failed", map[string]string{"reason": err.Error()})
 		if errors.Is(err, datasession.ErrUnavailable) {
 			r.Error = i18n.SharedFormat(lang, "desktop.science.unavailable", map[string]string{"program": provider.Executable})
@@ -315,6 +325,7 @@ func (a *App) receiveScience(p *project, req datasession.Request, r datasession.
 	if r.Packages != nil {
 		s.packages = r.Packages
 	}
+	s.updatePlotVectors(r.VectorPlots, r.VectorPlotReasons)
 	if req.Silent {
 		return
 	}
@@ -327,18 +338,12 @@ func (a *App) receiveScience(p *project, req datasession.Request, r datasession.
 	if r.Help != "" {
 		s.help = r.Help
 	}
-	if r.Table != nil {
-		bringTable := req.AgentCall != "" || req.Op != "table" || (!p.scienceTableOpen() && req.Name != s.tableRequest.Name) || req.Limit == 0
-
-		s.table = r.Table
-		if req.Op != "table" {
-			req = datasession.Request{Op: "table", Name: r.Table.Name}
+	if r.Table != nil && !a.showScienceTable(p, tab, r.Table, req) {
+		// Keep the agent response accurate if the open-tab limit was hit.
+		if req.AgentCall != "" && req.Op == "table" {
+			r.OK, r.Error = false, i18n.Shared(lang, "desktop.science.tableLimit")
 		}
-		req.AgentCall, req.FlowStep = "", ""
-		s.tableRequest = req
-		if bringTable {
-			a.openScienceTable(p)
-		}
+		return
 	}
 	if !r.OK || req.FlowStep != "" {
 		return

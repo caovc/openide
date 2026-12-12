@@ -13,7 +13,8 @@
       "desktop/internal/workbench/science_layout.go",
       "desktop/internal/workbench/science_layout_test.go",
       "desktop/internal/workbench/science_workspace_visual_test.go",
-      "desktop/internal/cli/launch.go"
+      "desktop/internal/cli/launch.go",
+      "desktop/internal/workbench/science_history_visual_test.go"
     ]
   },
   "windows": {
@@ -23,7 +24,8 @@
       "desktop/internal/workbench/science_layout.go",
       "desktop/internal/workbench/science_layout_test.go",
       "desktop/internal/workbench/science_workspace_visual_test.go",
-      "desktop/internal/cli/launch.go"
+      "desktop/internal/cli/launch.go",
+      "desktop/internal/workbench/science_history_visual_test.go"
     ]
   },
   "linux": {
@@ -33,7 +35,8 @@
       "desktop/internal/workbench/science_layout.go",
       "desktop/internal/workbench/science_layout_test.go",
       "desktop/internal/workbench/science_workspace_visual_test.go",
-      "desktop/internal/cli/launch.go"
+      "desktop/internal/cli/launch.go",
+      "desktop/internal/workbench/science_history_visual_test.go"
     ]
   }
 }

@@ -1,0 +1,165 @@
+package workbench
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
+	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/ui"
+)
+
+// Share command storage with Ctrl+R, but keep each surface's query and
+// selection independent. The bounded history can roll over at the same length.
+type scienceHistoryPane struct {
+	query, applied   string
+	snapshot, labels []string
+	depths           []int
+	list             ui.ListState
+	preview          scienceTranscript
+	confirming       bool
+}
+
+func (h *scienceHistoryPane) filter(history []string) {
+	if h.query == h.applied && slices.Equal(history, h.snapshot) {
+		return
+	}
+	h.applied, h.snapshot = h.query, slices.Clone(history)
+	h.depths, h.labels = nil, nil
+	needle := strings.ToLower(strings.TrimSpace(h.query))
+	for i := len(history) - 1; i >= 0; i-- {
+		if needle == "" || strings.Contains(strings.ToLower(history[i]), needle) {
+			h.depths = append(h.depths, len(history)-i)
+			h.labels = append(h.labels, truncateDisplayText(history[i], 180))
+		}
+	}
+	h.list.Label = func(i int) string { return h.labels[i] }
+	h.list.Select(0)
+	h.list.ScrollTo(0, ui.ListStart)
+}
+
+func (a *App) editScienceHistory(p *project, depth int, insert bool) {
+	v := &p.science.panels
+	if p != a.project || p.science.active() != &integrations.R || depth < 1 || depth > len(v.history) {
+		return
+	}
+	// A session may receive its first command before the prompt is painted.
+	if v.prompt.GetEditor() == nil {
+		v.prompt.SetText("")
+	}
+	editor := v.prompt.GetEditor()
+	if editor.CompositionActive() {
+		return
+	}
+	v.suggestions.close()
+	v.search.open = false
+	if insert {
+		a.performed("science.history.insert", surfaceButton)
+		editor.ReplaceRange(editor.Selection(), v.history[len(v.history)-depth])
+		v.depth, v.draft = 0, ""
+	} else {
+		a.performed("science.history.recall", surfaceButton)
+		v.recall(depth)
+	}
+	a.selectScienceTool(p, itemScience)
+}
+
+func (a *App) drawScienceHistory(c ui.C, p *project) {
+	v, lang := &p.science.panels, a.language()
+	h := &v.historyPane
+	clearLabel := i18n.Shared(lang, "desktop.science.history.clear")
+	ui.Column(c.Part("history")).Fill().Clip().Background(a.colors.Editor).Children(func() {
+		ui.Row(c.Part("filter-bar")).FillWidth().Height(logToolbarHeight).Shrink(0).PadX(8).Items(ui.Center).Gap(4).Children(func() {
+			search := i18n.Shared(lang, "desktop.science.console.historySearch")
+			ui.TextField(c.Part("filter"), &h.query, search, search).Icon(icons.Search).Width(360).MinWidth(0).Shrink(1)
+			if h.query != "" {
+				if _, clicked := a.toolIconButton(c.Part("reset"), i18n.Shared(lang, "ui.clear"), icons.X, false, false); clicked {
+					h.query = ""
+				}
+			}
+			ui.Spacer(c)
+			if _, clicked := a.toolIconButton(c.Part("clear"), clearLabel, icons.Eraser, false, len(v.history) == 0); clicked {
+				h.confirming = true
+			}
+		})
+		ui.Divider(c)
+		h.filter(v.history)
+		if len(h.depths) == 0 {
+			a.scienceListEmpty(c, false, len(v.history), i18n.Shared(lang, "desktop.science.history.empty"))
+			return
+		}
+		ui.List(c.Part("commands"), &h.list, len(h.depths), func(row ui.ListRow) {
+			a.scienceListRow(row).Children(func() {
+				ui.Text(row.C, strconv.Itoa(len(v.history)-h.depths[row.Index]+1)).Mono().Width(30).Color(a.colors.Subtle)
+				ui.Text(row.C, h.labels[row.Index]).Mono().Grow(1).MinWidth(0).Ellipsis().Color(a.colors.Text)
+			})
+		}).Label(a.text.Tools.ScienceHistory).Scrollbars().FillWidth().HeightPercent(47).MinHeight(0).Shrink(1)
+		if h.list.Selected() < 0 {
+			h.list.Select(0)
+		}
+		index := h.list.Selected()
+		if index < 0 || index >= len(h.depths) {
+			return
+		}
+		depth := h.depths[index]
+		code := v.history[len(v.history)-depth]
+		ui.Divider(c)
+		label := i18n.Shared(lang, "desktop.science.history.preview")
+		ui.Row(c.Part("actions")).FillWidth().Height(logToolbarHeight).PadX(8).Gap(4).Items(ui.Center).Shrink(0).Children(func() {
+			ui.Text(c, label).Color(a.colors.Subtle).Ellipsis().Grow(1).MinWidth(0).FontSize(a.theme.Metrics.FontSizeS)
+			if _, clicked := a.toolIconButton(c.Part("recall"), i18n.Shared(lang, "desktop.science.history.recall"), icons.SquareTerminal, false, false); clicked {
+				c.After(func() { a.editScienceHistory(p, depth, false) })
+			}
+			if _, clicked := a.toolIconButton(c.Part("insert"), i18n.Shared(lang, "desktop.science.history.insert"), icons.ArrowDownToLine, false, false); clicked {
+				c.After(func() { a.editScienceHistory(p, depth, true) })
+			}
+			if _, clicked := a.toolIconButton(c.Part("copy"), i18n.Shared(lang, "desktop.science.history.copy"), icons.Copy, false, false); clicked {
+				a.performed("science.history.copy", surfaceButton)
+				c.After(func() { a.copyMenuText(code) })
+			}
+			if ui.Button(c.Part("run"), i18n.Shared(lang, "desktop.science.history.run")).Small().Ghost().Icon(icons.Play).Disabled(p.science.busy).Clicked() {
+				a.performed("science.history.run", surfaceButton)
+				c.After(func() {
+					a.requireProjectTrust(p, func() {
+						if p == a.project && p.science.active() == &integrations.R && !p.science.busy && p.trust.allowed() {
+							a.selectScienceTool(p, itemScience)
+							a.sendScience(p, datasession.Request{Op: "execute", Code: code})
+						}
+					})
+				})
+			}
+		})
+		if h.preview.source != code {
+			if previous := h.preview.code; previous != nil && previous.cancel != nil {
+				previous.cancel()
+			}
+			h.preview.wrap = true
+			h.preview.sync(code, "")
+			h.preview.code = nil
+			a.colorScienceCode(p, &h.preview, code, 0, 0)
+			h.preview.view.Selection.Clear()
+			h.preview.view.ScrollTo(0)
+		}
+		a.scienceOutput(c.Part("preview"), p, &h.preview, code, "", label, "")
+	})
+	if !h.confirming {
+		return
+	}
+	ui.Modal(c.Part("confirm"), &h.confirming, clearLabel, ui.ModalSpec{Description: i18n.Shared(lang, "desktop.science.history.confirm"), Width: 420}, func() {}, func() {
+		if ui.Button(c.Part("cancel"), i18n.Shared(lang, "ui.cancel")).Outline().Clicked() {
+			h.confirming = false
+		}
+		if ui.Button(c.Part("accept"), clearLabel).Destructive().Clicked() {
+			a.performed("science.history.clear", surfaceButton)
+			c.After(func() {
+				v.history, v.draft, v.depth = nil, "", 0
+				v.suggestions.close()
+				v.search = scienceConsoleSearch{}
+				v.historyPane = scienceHistoryPane{}
+			})
+		}
+	})
+}

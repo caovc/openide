@@ -23,21 +23,21 @@ func TestVisualScienceQuery(t *testing.T) {
 			h, window := scienceHarness(t, variant.theme, variant.language)
 			city, year, value := "Beijing", "2025", "19.3"
 			s := &h.app.project.science
-			s.table = &datasession.Table{
+			page := &datasession.Table{
 				Name: "climate", Total: 1, TotalColumns: 3,
 				Columns: []datasession.Column{{Name: "station", Type: "character"}, {Name: "year", Type: "integer"}, {Name: "mean_temperature", Type: "numeric"}},
 				Rows:    [][]*string{{&city, &year, &value}},
 			}
-			s.tableRequest = datasession.Request{
-				Op: "table", Name: s.table.Name, Limit: 250, SortColumn: 2, Descending: true, SortKeys: []datasession.SortKey{{Column: 1}},
+			req := datasession.Request{
+				Op: "table", Name: page.Name, Limit: 250, SortColumn: 2, Descending: true, SortKeys: []datasession.SortKey{{Column: 1}},
 				Filters: []datasession.Filter{{Column: 1, Op: "contains", Value: "Bei"}, {Column: 3, Op: "ge", Value: "15.0"}},
 			}
-			h.app.openScienceTable(h.app.project)
+			h.app.showScienceTable(h.app.project, nil, page, req)
 			h.app.invalidator.Invalidate()
 			h.settleChain()
 			h.clickLabeled(h.shared("desktop.scienceQuery.title"))
 			h.settleChain()
-			if !s.grid.scienceQuery.open {
+			if !s.tables.recent.grid.scienceQuery.open {
 				t.Fatal("query button did not open its dialog")
 			}
 			if err := window.Screenshot(filepath.Join(dir, "science-query-"+variant.theme+"-"+variant.language+".png")); err != nil {

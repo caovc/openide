@@ -399,7 +399,7 @@ func TestWorkbenchDefaultLayout(t *testing.T) {
 	want := map[zone][]string{
 		zoneLeftTop:     {itemProject, itemCommit, itemStructure, itemFind, itemGitHub, itemToolWindows},
 		zoneLeftBottom:  nil,
-		zoneBottomLeft:  {itemGit, itemScience, itemScienceLog, itemTerminal, itemProblems, itemRun, itemTests, itemDebug},
+		zoneBottomLeft:  {itemGit, itemScience, itemScienceLog, itemScienceHistory, itemTerminal, itemProblems, itemRun, itemTests, itemDebug},
 		zoneRightTop:    {itemScienceVariables, itemSciencePackages, itemBuild, itemAgents, itemNotifications},
 		zoneRightBottom: {itemSciencePlots, itemScienceViewer, itemScienceHelp},
 		zoneBottomRight: {itemBackground},

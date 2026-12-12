@@ -23,7 +23,7 @@ func (g *scienceGrid) showDetail() {
 	if g.Len() == 0 || len(g.page.Columns) == 0 {
 		return
 	}
-	if g.state.Selected() < 0 {
+	if g.currentRow() < 0 {
 		g.state.Select(0)
 		g.selected.Add(0)
 		g.state.Scroll.ScrollTo(0)
@@ -33,7 +33,7 @@ func (g *scienceGrid) showDetail() {
 }
 
 func (g *scienceGrid) currentCell() (string, bool) {
-	row := g.state.Selected()
+	row := g.currentRow()
 	if row < 0 || row >= g.Len() || g.active < 1 || g.active > len(g.page.Columns) {
 		return "", false
 	}
@@ -72,10 +72,10 @@ func (d *gridDetail) load(value string, index int) {
 func (a *App) scienceGridDetail(c ui.C, g *scienceGrid) {
 	lang := a.language()
 	d := &g.detail
-	if g.state.Selected() < 0 || g.active < 1 {
+	if g.currentRow() < 0 || g.active < 1 {
 		g.showDetail()
 	}
-	row := g.state.Selected()
+	row := g.currentRow()
 	right := ui.Column(c).FillHeight().Shrink(0).Clip().Background(a.colors.Panel)
 	if g.viewport >= 580 {
 		right = right.Width(min(max(g.viewport*0.3, 280), 440))
@@ -112,7 +112,7 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid) {
 			})
 		}).Scrollbars().Label(i18n.Shared(lang, "desktop.scienceGrid.fields")).FillWidth().HeightPercent(36).Shrink(1).MinHeight(0)
 		if d.fields.Changed() && d.fields.Selected() >= 0 {
-			g.focusColumn(d.fields.Selected()+1, true)
+			g.startCells(row, d.fields.Selected()+1, true)
 		}
 		ui.Divider(c)
 		value, ok := g.currentCell()

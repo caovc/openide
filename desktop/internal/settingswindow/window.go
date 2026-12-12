@@ -1,7 +1,6 @@
 package settingswindow
 
 import (
-	"runtime"
 	"sync"
 	"sync/atomic"
 
@@ -91,6 +90,7 @@ type window struct {
 	editorDelayReady         bool
 	editorPrefsError         string
 	editorPreferencesChanged atomic.Pointer[editorPreferencesUpdate]
+	magrittrPipeChanged      atomic.Pointer[bool]
 	rainbowLight             rainbowPaletteEditor
 	rainbowDark              rainbowPaletteEditor
 	scheme                   schemeDraft
@@ -362,10 +362,7 @@ func (w *window) config() app.Config {
 		// control that has the focus; the one the Keymap page records arrives here.
 		OnShortcut: w.recordShortcut,
 	})
-	if runtime.GOOS == "darwin" {
-		// A transparent border color hides Viva's inner stroke and keeps the native window frame.
-		config.WindowBorderColor = func() app.Color { return app.Color{} }
-	}
+	config.WindowBorderColor = windowcontrols.BorderColor()
 	w.applyState(&config)
 	paint := config.Paint
 	config.Paint = func(canvas *gfx.Canvas, size gfx.Size) {
@@ -468,6 +465,9 @@ func (w *window) takeQuery() (string, bool) {
 // takes a page request and what the plugin registry and the settings sources changed.
 func (w *window) wake() {
 	w.takeEditorPreferences()
+	if value := w.magrittrPipeChanged.Swap(nil); value != nil {
+		w.sess.values.UseMagrittrPipe = *value
+	}
 	if q, ok := w.takeQuery(); ok {
 		// A search the workbench asks for is a search of the marketplace.
 		w.marketQuery = q

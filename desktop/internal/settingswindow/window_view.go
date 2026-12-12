@@ -758,6 +758,7 @@ func (w *window) footer(c ui.C) {
 			w.setTabLimit(DefaultTabLimit, "")
 			w.setDisableSemanticHighlight(false, true)
 			w.setDisableAutoCompletion(false)
+			w.setUseMagrittrPipe(false)
 			w.setVimMode(false, true)
 			w.resetEditorPresentation()
 			w.setProcessTermination(ProcessTermination{}, true)

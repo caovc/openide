@@ -107,7 +107,7 @@ func (a *App) commands() []command {
 	}
 	if p.remote == nil && !p.standalone {
 		add("science.restore", t.GroupView, i18n.Shared(a.language(), "desktop.science.restoreLayout"), "", true, func() { a.restoreScienceLayout(p) })
-		if p.science.table != nil {
+		if p.science.tables.recent != nil {
 			add("science.table", t.GroupView, i18n.Shared(a.language(), "desktop.science.reopenTable"), "", true, func() { a.openScienceTable(p) })
 		}
 	}

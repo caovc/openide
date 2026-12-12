@@ -169,8 +169,8 @@ func (a *App) tabLook(member string) (string, gfx.Icon, bool) {
 		tab := shownTab{lsp: true}
 		return a.tabLabel(tab), a.tabIcon(tab), true
 	}
-	if member == scienceTableMember && p.scienceTableOpen() {
-		tab := shownTab{table: true}
+	if page := p.science.tables.open[member]; page != nil {
+		tab := shownTab{table: page}
 		return a.tabLabel(tab), a.tabIcon(tab), true
 	}
 	if id, ok := memberAgent(member); ok {

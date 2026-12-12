@@ -1,0 +1,286 @@
+package workbench
+
+import (
+	"strings"
+
+	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/text"
+	"github.com/vivaui/viva/ui"
+)
+
+type scienceConsoleSuggestions struct {
+	open  bool
+	list  ui.ListState
+	edits integrations.ConsoleSuggestions
+	draft string
+	caret int
+}
+
+func (m *scienceConsoleSuggestions) close() {
+	m.open = false
+	m.edits = integrations.ConsoleSuggestions{}
+	m.draft = ""
+}
+
+func (m *scienceConsoleSuggestions) current(editor *text.Editor) bool {
+	return m.open && editor != nil && !editor.CompositionActive() &&
+		editor.Selection().Start == editor.Selection().End &&
+		editor.Caret() == m.caret && editor.String() == m.draft
+}
+
+// Only named pages expose columns. Never associate the title of an
+// expression preview with a global variable that happens to have that name.
+func (v *scienceTables) consoleTables(yield func(string, integrations.ConsoleNames) bool) {
+	visit := func(tab *scienceTableTab) bool {
+		if tab == nil || tab.page == nil || tab.page.PreviewID != "" {
+			return true
+		}
+		page := tab.page
+		return yield(page.Name, func(yieldColumn func(string, string) bool) {
+			for _, column := range page.Columns {
+				if !yieldColumn(column.Name, column.Type) {
+					break
+				}
+			}
+		})
+	}
+	for _, tab := range v.open {
+		if !visit(tab) {
+			return
+		}
+	}
+	// A recently closed page stays available through Reopen.
+	if tab := v.recent; tab != nil && v.open[tab.member] != tab {
+		visit(tab)
+	}
+}
+
+func (s *scienceState) suggest(explicit bool) {
+	v := &s.panels
+	m, editor := &v.suggestions, v.editor
+	m.close()
+	if editor == nil || editor.CompositionActive() || editor.Selection().Start != editor.Selection().End {
+		return
+	}
+	scope := integrations.ConsoleScope{
+		History: v.history,
+		Tables:  s.tables.consoleTables,
+		Variables: func(yield func(string, string) bool) {
+			for i := range s.objects {
+				if !yield(s.objects[i].Name, s.objects[i].Type) {
+					break
+				}
+			}
+		},
+	}
+	draft, caret := editor.String(), editor.Caret()
+	edits := s.active().ConsoleSuggestions(draft, editor.ByteOffset(caret), explicit, scope)
+	if len(edits.Items) > 0 {
+		m.open, m.draft, m.caret, m.edits = true, draft, caret, edits
+		m.list.Select(0)
+		m.list.ScrollTo(0, ui.ListStart)
+	}
+}
+
+func (v *sciencePanels) insertSuggestion(index int) {
+	m, editor := &v.suggestions, v.editor
+	defer m.close()
+	if !m.current(editor) || index < 0 || index >= len(m.edits.Items) {
+		return
+	}
+	item := m.edits.Items[index]
+	// ReplaceRange preserves the pre-edit caret in Viva's native undo record.
+	target := text.Range{Start: editor.RuneIndex(m.edits.Start), End: editor.RuneIndex(m.edits.End)}
+	editor.ReplaceRange(target, item.Insert)
+	if item.InsideCall {
+		editor.MoveTo(editor.Caret()-1, false)
+	}
+	v.depth, v.draft, v.focusConsole = 0, "", true
+}
+
+type scienceConsoleSearch struct {
+	open   bool
+	id     gfx.ID
+	input  app.TextInput
+	field  ui.Field
+	list   ui.ListState
+	query  string
+	depths []int
+}
+
+func (v *sciencePanels) openHistory() {
+	v.suggestions.close()
+	h := &v.search
+	h.field.SetText("")
+	h.field.GetEditor().ClearHistory()
+	h.open, h.depths = true, nil
+	v.filterHistory()
+}
+
+func (v *sciencePanels) filterHistory() {
+	h := &v.search
+	query := h.field.Text()
+	if h.depths != nil && query == h.query {
+		return
+	}
+	h.query = query
+	query = strings.ToLower(strings.TrimSpace(query))
+	h.depths = h.depths[:0]
+	for depth := 1; depth <= len(v.history); depth++ {
+		if query == "" || strings.Contains(strings.ToLower(v.history[len(v.history)-depth]), query) {
+			h.depths = append(h.depths, depth)
+		}
+	}
+	h.list.Select(0)
+	h.list.ScrollTo(0, ui.ListStart)
+}
+
+func (v *sciencePanels) pickHistory(index int, insert bool) {
+	h := &v.search
+	if !h.open || index < 0 || index >= len(h.depths) || h.field.GetEditor().CompositionActive() {
+		return
+	}
+	depth := h.depths[index]
+	editor := v.prompt.GetEditor()
+	if editor == nil || editor.CompositionActive() {
+		return
+	}
+	if insert {
+		editor.ReplaceRange(editor.Selection(), v.history[len(v.history)-depth])
+		v.depth, v.draft = 0, ""
+	} else {
+		v.recall(depth)
+	}
+	h.open, v.focusConsole = false, true
+}
+
+// Keep Viva's multiline editing, IME, paste and native undo. Native windows
+// can deliver Return as a text command instead of a key event.
+func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextInput {
+	p := a.project
+	if p == nil || !a.chrome.isOpen(catalogIndex[itemScience]) || id.IsZero() || original == nil || original.Editor == nil {
+		return original
+	}
+	v := &p.science.panels
+	if h := &v.search; h.open && id == h.id {
+		h.input = *original
+		h.input.NavigationKeys = true
+		return &h.input
+	}
+	if id != v.fieldID {
+		return original
+	}
+	editor := original.Editor
+	v.editor, v.input = editor, *original
+	v.input.NavigationKeys = true
+	v.input.Editor = nil
+	v.input.State = app.TextStateOf(editor)
+	v.input.OnEvent = func(event app.TextEvent) (app.TextState, error) {
+		m := &v.suggestions
+		command := event.Kind == app.TextCommandEvent && !editor.CompositionActive()
+		switch {
+		case command && m.open && (event.Command == app.TextInsertNewline || event.Command == app.TextInsertTab):
+			v.insertSuggestion(m.list.Selected())
+		case command && event.Command == app.TextInsertNewline:
+			a.submitSciencePrompt(p)
+		default:
+			before := editor.String()
+			event.Apply(editor)
+			changed := before != editor.String()
+			if changed && !editor.CompositionActive() {
+				v.depth, v.draft = 0, ""
+			}
+			if changed && (event.Kind == app.TextInsert || command && event.Command == app.TextDeleteBackward && m.open) {
+				p.science.suggest(false)
+			} else {
+				m.close()
+			}
+		}
+		state := app.TextStateOf(editor)
+		state.Redraw = true
+		return state, nil
+	}
+	return &v.input
+}
+
+func scienceConsoleNavigate(key gfx.Key, list *ui.ListState, count int) bool {
+	delta := 1
+	switch key {
+	case gfx.KeyUp:
+		delta = -1
+	case gfx.KeyDown:
+	case gfx.KeyPageUp:
+		delta = -scienceConsoleVisibleRows
+	case gfx.KeyPageDown:
+		delta = scienceConsoleVisibleRows
+	default:
+		return false
+	}
+	if count > 0 {
+		next := (list.Selected() + delta%count + count) % count
+		list.Select(next)
+		list.ScrollIntoView(next)
+	}
+	return true
+}
+
+func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
+	p := a.project
+	if p == nil || !a.chrome.isOpen(catalogIndex[itemScience]) || event.Release || event.Target.IsZero() {
+		return gfx.EventResult{}
+	}
+	v := &p.science.panels
+	m, h := &v.suggestions, &v.search
+	handled := gfx.EventResult{Handled: true, Repaint: true}
+	if h.open && event.Target == h.id && event.Modifiers == 0 {
+		if h.field.GetEditor().CompositionActive() {
+			return gfx.EventResult{}
+		}
+		switch {
+		case event.Key == gfx.KeyEscape:
+			h.open, v.focusConsole = false, true
+		case event.Key == gfx.KeyEnter || event.Key == gfx.KeyTab:
+			v.pickHistory(h.list.Selected(), event.Key == gfx.KeyTab)
+		case scienceConsoleNavigate(event.Key, &h.list, len(h.depths)):
+		default:
+			return gfx.EventResult{}
+		}
+		return handled
+	}
+	if event.Target != v.fieldID || v.editor == nil || v.editor.CompositionActive() {
+		return gfx.EventResult{}
+	}
+	switch {
+	case event.Modifiers == gfx.ModifierControl && strings.EqualFold(event.Text, "r") && len(v.history) > 0:
+		v.openHistory()
+	case event.Modifiers == gfx.ModifierControl && (event.Key == gfx.KeySpace || event.Text == " ") && p.science.active() == &integrations.R:
+		p.science.suggest(true)
+	case m.open && event.Modifiers == 0 && event.Key == gfx.KeyEscape:
+		m.close()
+	case m.open && event.Modifiers == 0 && (event.Key == gfx.KeyEnter || event.Key == gfx.KeyTab):
+		v.insertSuggestion(m.list.Selected())
+	case m.open && event.Modifiers == 0 && scienceConsoleNavigate(event.Key, &m.list, len(m.edits.Items)):
+	case event.Key == gfx.KeyEnter && (event.Modifiers == 0 || event.Modifiers == ui.Primary):
+		a.submitSciencePrompt(p)
+	case event.Modifiers == 0 && (event.Key == gfx.KeyUp || event.Key == gfx.KeyDown):
+		// Preserve vertical cursor movement within a multiline draft.
+		sel := v.editor.Selection()
+		cursor := v.editor.ByteOffset(v.editor.Caret())
+		code := v.editor.String()
+		if sel.Start != sel.End {
+			return gfx.EventResult{}
+		}
+		if event.Key == gfx.KeyUp && !strings.Contains(code[:cursor], "\n") {
+			v.recall(v.depth + 1)
+		} else if event.Key == gfx.KeyDown && !strings.Contains(code[cursor:], "\n") {
+			v.recall(v.depth - 1)
+		} else {
+			return gfx.EventResult{}
+		}
+	default:
+		return gfx.EventResult{}
+	}
+	return handled
+}

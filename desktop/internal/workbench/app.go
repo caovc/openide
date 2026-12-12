@@ -511,6 +511,8 @@ type settings struct {
 	DisableSemanticHighlight bool `json:"disableSemanticHighlight,omitempty"`
 	// DisableAutoCompletion suppresses completions while typing. They are on by default.
 	DisableAutoCompletion bool `json:"disableAutoCompletion,omitempty"`
+	// UseMagrittrPipe selects %>% for the R pipe shortcut. It defaults to |>.
+	UseMagrittrPipe bool `json:"useMagrittrPipe,omitempty"`
 	// VimMode turns on the Vim keys of every editor; off by default (vim_mode.go).
 	VimMode bool `json:"vimMode,omitempty"`
 	// RunPerformanceCollapsed keeps the CPU/memory graph hidden while showing its summary.

@@ -1,0 +1,65 @@
+//go:build vivahead && lithevisual
+
+package workbench
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
+	"github.com/vivaui/viva/gfx"
+)
+
+func TestVisualScienceConsole(t *testing.T) {
+	dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR")
+	if dir == "" {
+		t.Skip("set LITHE_VISUAL_OUTPUT_DIR")
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []struct{ theme, lang string }{{"light", "en"}, {"dark", "zh-Hans"}, {"light", "zh-Hans"}} {
+		t.Run(mode.theme+"-"+mode.lang, func(t *testing.T) {
+			h, window := scienceHarness(t, mode.theme, mode.lang)
+			s := &h.app.project.science
+			h.app.echoScienceCode(h.app.project, "flowers <- iris", "")
+			h.app.echoScienceCode(h.app.project, "mean(flowers$Sepal.Length)", "")
+			scienceAppend(&s.console, "[1] 5.843333", "")
+			h.app.echoScienceCode(h.app.project, "nrow(flowers)", "")
+			scienceAppend(&s.console, "[1] 150", "")
+			for _, command := range []string{"flowers <- iris", "summary(flowers)", "mean(flowers$Sepal.Length)", "nrow(flowers)"} {
+				s.panels.remember(command)
+			}
+			s.objects = []datasession.Object{{Name: "flowers", Type: "data.frame", Summary: "150 × 5", Table: true, Rows: 150, Columns: 5}}
+			s.tables.recent = &scienceTableTab{page: &datasession.Table{Name: "flowers", Columns: []datasession.Column{
+				{Name: "Sepal.Length", Type: "numeric"}, {Name: "Sepal.Width", Type: "numeric"}, {Name: "Petal.Length", Type: "numeric"}, {Name: "Petal.Width", Type: "numeric"}, {Name: "Species", Type: "factor"},
+			}}}
+			h.app.openToolWindow(itemScience)
+			h.settleChain()
+			h.clickLabeled(h.shared("desktop.science.panels.input"))
+			shot := func(name string) {
+				h.settleChain()
+				if err := window.Screenshot(filepath.Join(dir, "science-console-"+name+"-"+mode.theme+"-"+mode.lang+".png")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			shot("prompt")
+			h.typeText(`if (nrow(flowers) > 0) {
+  subset(flowers, Species == "setosa" & Sepal.Length > 5.2)
+}`)
+			shot("input")
+			s.panels.prompt.SetText("")
+			h.redraw()
+			h.typeText("mean(flowers$")
+			h.key(gfx.KeyDown)
+			h.popupHit("Sepal.Width")
+			shot("columns")
+			h.key(gfx.KeyEscape)
+			scienceConsoleChord(t, h, gfx.ModifierControl, 'r')
+			h.typeText("flowers")
+			h.popupHit("summary(flowers)")
+			shot("history")
+		})
+	}
+}

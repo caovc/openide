@@ -158,6 +158,7 @@ const (
 	itemTerminal         = "terminal"
 	itemScience          = "dataScience"
 	itemScienceLog       = "scienceLog"
+	itemScienceHistory   = "scienceHistory"
 	itemScienceVariables = "scienceVariables"
 	itemSciencePackages  = "sciencePackages"
 	itemSciencePlots     = "sciencePlots"
@@ -270,6 +271,7 @@ var catalog = []item{
 	{id: itemGit, zone: zoneBottomLeft, icon: &toolicons.Vcs, label: func(m *i18n.Messages) string { return m.Tools.Git }, panel: true},
 	{id: itemScience, zone: zoneBottomLeft, icon: stripeLucide(icons.ChartNoAxesColumn), label: func(m *i18n.Messages) string { return m.Tools.Science }, panel: true, local: true},
 	{id: itemScienceLog, zone: zoneBottomLeft, icon: stripeLucide(icons.ScrollText), label: func(m *i18n.Messages) string { return m.Tools.ScienceLog }, panel: true, local: true},
+	{id: itemScienceHistory, zone: zoneBottomLeft, icon: stripeLucide(icons.History), label: func(m *i18n.Messages) string { return m.Tools.ScienceHistory }, panel: true, local: true},
 	{id: itemScienceVariables, zone: zoneRightTop, icon: stripeLucide(icons.Variable), label: func(m *i18n.Messages) string { return m.Tools.ScienceVariables }, panel: true, local: true},
 	{id: itemSciencePackages, zone: zoneRightTop, icon: stripeLucide(icons.FolderInput), label: func(m *i18n.Messages) string { return m.Tools.SciencePackages }, panel: true, local: true},
 	{id: itemSciencePlots, zone: zoneRightBottom, icon: stripeLucide(icons.Image), label: func(m *i18n.Messages) string { return m.Tools.SciencePlots }, panel: true, local: true},

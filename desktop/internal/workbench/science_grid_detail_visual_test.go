@@ -43,12 +43,10 @@ func TestVisualScienceGridDetail(t *testing.T) {
 			}
 			table.Rows[2][2] = nil
 			p := h.app.project
-			p.science.table = table
-			p.science.tableRequest = datasession.Request{Op: "table", Name: table.Name}
-			h.app.openScienceTable(p)
+			h.app.showScienceTable(p, nil, table, datasession.Request{Op: "table", Name: table.Name})
 			h.app.invalidator.Invalidate()
 			h.settleChain()
-			grid := &p.science.grid
+			grid := &p.science.tables.recent.grid
 			cell, ok := grid.state.CellRect(2, 1)
 			if !ok {
 				t.Fatal("third row not visible")

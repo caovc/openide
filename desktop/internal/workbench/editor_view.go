@@ -150,14 +150,15 @@ func (a *App) groupBody(c ui.C, id string, doc *document) {
 		a.lspLogView(c)
 		return
 	}
-	if p := a.project; p.selectedScienceTable(id) {
-		grid := ui.Column(c.Part("science-table")).Fill().Clip().Children(func() {
-			a.drawScienceGrid(c, p)
+	if tab := a.project.selectedScienceTable(id); tab != nil {
+		p := a.project
+		grid := ui.Column(c.Key(tab.member)).Fill().Clip().Children(func() {
+			a.drawScienceGrid(c, p, tab)
 		})
 		// A split can gain focus through a table row or toolbar control
 		// directly, without a click on the tab strip.
 		if p.docs.group != id {
-			if _, row := c.Canvas().Focused().In(p.science.grid.state.Rows()); row || grid.StateWithin().Focused {
+			if _, row := c.Canvas().Focused().In(tab.grid.state.Rows()); row || grid.StateWithin().Focused {
 				p.docs.group = id
 			}
 		}

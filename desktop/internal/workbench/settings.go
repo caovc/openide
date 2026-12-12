@@ -257,6 +257,9 @@ func (a *App) settingsWindowOptions() settingswindow.Options {
 		SetDisableAutoCompletion: func(value bool) {
 			a.post(func(a *App) { a.setDisableAutoCompletion(value) })
 		},
+		SetUseMagrittrPipe: func(value bool) {
+			a.post(func(a *App) { a.setUseMagrittrPipe(value) })
+		},
 		SetVimMode: func(value bool) {
 			a.post(func(a *App) { a.setVimMode(value) })
 		},
@@ -610,6 +613,7 @@ func (a *App) openSettingsPageWith(surface actionSurface, page settingsPage, que
 			GitExecutable:            a.settings.GitExecutable,
 			DisableSemanticHighlight: a.settings.DisableSemanticHighlight,
 			DisableAutoCompletion:    a.settings.DisableAutoCompletion,
+			UseMagrittrPipe:          a.settings.UseMagrittrPipe,
 			VimMode:                  a.settings.VimMode,
 			DisableAutoSave:          a.settings.DisableAutoSave,
 			MarkdownNativePreview:    a.settings.MarkdownNativePreview,

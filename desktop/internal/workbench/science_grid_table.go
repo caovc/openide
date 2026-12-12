@@ -17,6 +17,9 @@ const (
 type gridPresentation struct {
 	wideRows, inspecting, actionsOpen bool
 	active                            int // local column, 0 for the row number
+	cells                             gridCells
+	status                            gridStatus
+	overview                          gridOverview
 	widths                            []float32
 	measured                          bool
 	resize                            gridResize
@@ -179,20 +182,7 @@ func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, scope gfx.Scope,
 		}
 		canvas.Fill(gfx.Rect{X: right - 1, Y: header.Y, Width: 1, Height: dc.Rect.Height}, dc.Fade(line))
 	}
-	if row := g.state.Selected(); g.active > 0 && g.selected.Has(row) {
-		rect, ok := g.state.CellRect(row, g.active)
-		header, hasHeader := g.state.HeaderRect(g.active)
-		if ok && hasHeader {
-			body := band
-			body.Y += header.Height
-			body.Height -= header.Height
-			if body.Height > 0 {
-				canvas.Clip(body)
-				canvas.RoundedOutline(rect, 0, 1.5, dc.Fade(a.colors.Accent))
-				canvas.Unclip()
-			}
-		}
-	}
+	a.drawGridCells(dc, g, band)
 }
 
 func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
@@ -219,29 +209,5 @@ func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send func(data
 	} else if column, clicked := table.HeaderClicked(); clicked && !busy {
 		send(g.sorted(column))
 	}
-	if row, event, ok := c.Canvas().PointerIn(g.state.Rows()); ok && event.Kind == gfx.PointerDown && event.Button == gfx.PointerButtonPrimary {
-		g.focusColumn(g.columnAt(row, event.X), false)
-	}
-	if _, clicked := table.RowClicked(); clicked {
-		if info, ok := c.Canvas().ClickInfo(); ok && info.DoubleClick() {
-			g.showDetail()
-		}
-	}
-	if _, focused := c.Canvas().Focused().In(g.state.Rows()); focused {
-		if ui.Shortcut(c, ui.Primary, "c") {
-			a.copyScienceRows(g)
-		}
-		if ui.Shortcut(c, ui.Primary|ui.Shift, "c") {
-			a.copyScienceCell(g)
-		}
-		if ui.Shortcut(c, 0, "left") {
-			g.focusColumn(max(1, g.active-1), true)
-		}
-		if ui.Shortcut(c, 0, "right") {
-			g.focusColumn(g.active+1, true)
-		}
-		if ui.Shortcut(c, 0, "enter") {
-			g.showDetail()
-		}
-	}
+	a.gridSelectionInput(c, g, table)
 }

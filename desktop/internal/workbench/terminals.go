@@ -550,8 +550,8 @@ func (a *App) dropTab(member string, target dropTarget) {
 		a.selectViewer(p, id)
 	} else if member == lspLogMember {
 		a.selectLSPLog(p)
-	} else if member == scienceTableMember {
-		a.selectScienceTable(p)
+	} else if tab := p.science.tables.open[member]; tab != nil {
+		a.selectScienceTable(p, tab)
 	} else if id, ok := memberAgent(member); ok {
 		a.selectAgentTab(p, id)
 	} else if id, ok := memberPullRequest(member); ok {

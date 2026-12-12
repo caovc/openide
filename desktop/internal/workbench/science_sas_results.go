@@ -16,6 +16,7 @@ import (
 // step does not produce a report. Never replay a submission to reopen it.
 type sasSubmission struct {
 	title, source, listing, log, html string
+	flowStep                          string
 }
 
 func (r sasSubmission) size() int { return len(r.source) + len(r.listing) + len(r.log) }
@@ -62,7 +63,7 @@ func (v *sasResults) record(req datasession.Request, reply datasession.Response)
 	if reply.Error != "" && !strings.Contains(log, reply.Error) {
 		log = strings.TrimSpace(log + "\n! " + reply.Error)
 	}
-	r := sasSubmission{title, req.Code, reply.Output, log, reply.Widget}
+	r := sasSubmission{title: title, source: req.Code, listing: reply.Output, log: log, html: reply.Widget, flowStep: req.FlowStep}
 	// The one newest entry always remains accessible, even for large output.
 	remaining := (8 << 20) - r.size()
 	keep := 0

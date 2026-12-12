@@ -129,6 +129,10 @@ func (a *App) enqueueSettingsSave(geometryOnly bool, settingsWindow *settingswin
 	}
 	state := a.settingsSaveState()
 	state.Lock()
+	// A different window may save before it receives a pipe preference change.
+	if state.magrittrPipe != nil {
+		request.next.UseMagrittrPipe = *state.magrittrPipe
+	}
 	if state.pendingSave == nil {
 		state.pendingSave = &settingsSaveBatch{done: make(chan struct{})}
 	} else {

@@ -61,7 +61,7 @@ func TestScienceProjectSession(t *testing.T) {
 		}
 	}
 	send(datasession.Request{Op: "table", Name: "cars", Limit: 3})
-	if !p.scienceTableOpen() || s.table == nil || s.table.Total != 11 || len(s.table.Rows) != 3 || s.grid.page != s.table {
+	if !p.scienceTableOpen() || s.tables.recent == nil || s.tables.recent.page.Total != 11 || len(s.tables.recent.page.Rows) != 3 || s.tables.recent.grid.page != s.tables.recent.page {
 		t.Fatal("table was not shown")
 	}
 	send(datasession.Request{Op: "help", Query: "mean"})
@@ -81,7 +81,7 @@ func TestScienceProjectSession(t *testing.T) {
 		t.Fatal("missing widget")
 	}
 	a.applyProjectTrust(p, false)
-	if s.client != nil || s.table != nil || len(s.objects) != 0 || s.widgetPreview != nil || s.plotCanvas != nil {
+	if s.client != nil || s.tables.recent != nil || len(s.objects) != 0 || s.widgetPreview != nil || s.plotCanvas != nil {
 		t.Fatal("revoked workspace retained session")
 	}
 }

@@ -2,16 +2,15 @@ package workbench
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/webpreview"
 	"github.com/vivaui/viva/app"
-	"github.com/vivaui/viva/ui"
 )
 
 // A saved widget consists of one HTML document and its sibling assets. Give
@@ -22,11 +21,46 @@ type scienceWidgetPreview struct {
 	document                  []byte
 	loading, failed, tooLarge bool
 	entry                     *previewPage
+	cancel                    context.CancelFunc
 }
 
+// Only paths are kept for inactive widgets. Each visit reconstructs one
+// isolated site from that widget's directory and never reruns user code.
 func (a *App) setScienceWidget(p *project, path string) {
+	v := &p.science.scienceViewers
+	if !p.science.active().Widgets || path == "" {
+		// SAS selects HTML through the submission list, which can also
+		// select a listing with no HTML. It has no separate widget history.
+		v.widgetPaths, v.widgetIndex = nil, 0
+		v.replaceWidget(path)
+		return
+	}
+	if len(v.widgetPaths) == scienceWidgetLimit {
+		v.widgetPaths = slices.Delete(v.widgetPaths, 0, 1)
+	}
+	v.widgetPaths = append(v.widgetPaths, path)
+	v.selectWidget(len(v.widgetPaths) - 1)
+}
+
+func (v *scienceViewers) selectWidget(index int) {
+	v.widgetIndex = index
+	v.replaceWidget(v.widgetPaths[index])
+}
+
+func (v *scienceViewers) replaceWidget(path string) {
+	old := v.widgetPreview
+	v.widgetPreview, v.widgetHistoryOpen = nil, false
+	if old != nil {
+		if old.cancel != nil {
+			old.cancel()
+		}
+		if old.entry != nil {
+			old.entry.close()
+		}
+		old.document = nil
+	}
 	if path != "" {
-		p.science.widgetPreview = &scienceWidgetPreview{path: path}
+		v.widgetPreview = &scienceWidgetPreview{path: path}
 	}
 }
 
@@ -57,17 +91,25 @@ func (a *App) scienceWidgetPage(p *project, w *scienceWidgetPreview) *previewPag
 	path, root := w.path, filepath.Dir(w.path)
 	if w.site == nil {
 		w.loading = true
-		a.background(p, kernelCallTimeout, func(ctx context.Context) func(*App) {
+		w.cancel = a.background(p, kernelCallTimeout, func(ctx context.Context) func(*App) {
 			site, err := kernel.HTMLPreviewSite(ctx, path, root)
 			var data []byte
 			var tooLarge bool
-			if err == nil {
+			if err == nil && ctx.Err() == nil {
 				data, tooLarge, err = readScienceWidget(path)
+			}
+			// log-exempt: 用户取消：切换组件或停止会话后不再需要旧页面。
+			if errors.Is(ctx.Err(), context.Canceled) {
+				return nil
+			}
+			if err == nil {
+				err = ctx.Err()
 			}
 			return func(a *App) {
 				if p.science.widgetPreview != w {
 					return
 				}
+				w.cancel = nil
 				w.loading, w.failed, w.tooLarge = false, err != nil, tooLarge
 				if err != nil {
 					a.operationFailed("science_widget_preview", documentLogError(err))
@@ -109,39 +151,4 @@ func (a *App) scienceWidgetPage(p *project, w *scienceWidgetPreview) *previewPag
 		entry.view.SetDocument(w.document, w.site.MIME)
 	}
 	return entry
-}
-
-func (a *App) drawScienceWidget(c ui.C, p *project) {
-	w, lang := p.science.widgetPreview, a.language()
-	ui.Column(c.Key("science-widget")).Fill().Clip().Background(a.colors.Editor).Children(func() {
-		if w == nil {
-			a.panelMessage(c, i18n.Shared(lang, "desktop.science.noWidget"), a.colors.Subtle)
-			return
-		}
-		entry := a.scienceWidgetPage(p, w)
-		name := filepath.Base(w.path)
-		a.viewerToolbar(c, viewerBar{name: name, info: siteBarInfo(entry, name), actions: func() {
-			a.siteNavActions(c, entry, w.tooLarge)
-			if ui.Button(c.Part("browser"), i18n.Shared(lang, "desktop.science.browser")).Icon(icons.ExternalLink).Ghost().Small().Shrink(0).Clicked() {
-				c.After(func() { a.browserOpen(w.path, surfaceButton) })
-			}
-		}})
-		switch {
-		case w.loading:
-			ui.Row(c).Fill().Center().Children(func() { ui.Spinner(c) })
-		case w.tooLarge:
-			a.panelMessage(c, i18n.Shared(lang, "desktop.htmlPreview.tooLarge"), a.colors.Subtle)
-		case w.failed:
-			a.panelMessage(c, i18n.Shared(lang, "desktop.htmlPreview.failed"), a.colors.Subtle)
-		case entry == nil:
-			a.panelMessage(c, i18n.Shared(lang, "desktop.science.external"), a.colors.Subtle)
-		default:
-			a.showSiteBody(c, entry, func() {
-				if p.science.widgetPreview == w && w.entry == entry {
-					entry.close()
-					a.invalidator.Invalidate()
-				}
-			})
-		}
-	})
 }

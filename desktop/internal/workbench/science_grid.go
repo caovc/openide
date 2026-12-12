@@ -30,8 +30,9 @@ type scienceGrid struct {
 }
 
 type gridJump struct {
-	open  bool
-	input string
+	open           bool
+	input          string
+	label, compact string
 }
 
 func (g *scienceGrid) accept(page *datasession.Table, request datasession.Request, lang i18n.Language) {
@@ -48,6 +49,8 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 			g.export.raw = false
 		}
 		g.detail = gridDetail{}
+		g.cells = gridCells{}
+		g.overview = gridOverview{}
 		g.scienceQuery = scienceQuery{}
 		g.resize = gridResize{}
 		g.page = page
@@ -81,6 +84,8 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		return
 	}
 	g.language = lang
+	g.rowJump.label, g.columnJump.label = "", ""
+	g.status = gridStatus{}
 	g.measured = false
 	g.previews = make([][]string, len(page.Rows))
 	g.missing = i18n.Shared(lang, "desktop.scienceGrid.missing")

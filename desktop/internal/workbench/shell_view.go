@@ -266,7 +266,7 @@ func (a *App) toolBody(c ui.C, tool item, p *project) {
 			default:
 				a.consolePageView(c)
 			}
-		case itemScience, itemScienceLog, itemScienceVariables, itemSciencePackages, itemScienceHelp, itemSciencePlots, itemScienceViewer:
+		case itemScience, itemScienceLog, itemScienceHistory, itemScienceVariables, itemSciencePackages, itemScienceHelp, itemSciencePlots, itemScienceViewer:
 			a.drawScience(c.Key(tool.id), p, tool.id)
 		case itemTerminal:
 			a.terminalToolBody(c, p)

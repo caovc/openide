@@ -7,7 +7,9 @@ import (
 	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/base"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
@@ -22,16 +24,21 @@ type sciencePanels struct {
 	back               []datasession.Request
 	doc                datasession.Request
 
-	prompt                    ui.Field
-	fieldID                   gfx.ID
-	editor                    *text.Editor
-	input                     app.TextInput
-	focusConsole, historyOpen bool
-	history                   []string
-	depth                     int
-	draft                     string
+	prompt       ui.Field
+	promptColors *scienceConsoleHighlight
+	fieldID      gfx.ID
+	editor       *text.Editor
+	input        app.TextInput
+	focusConsole bool
+	suggestions  scienceConsoleSuggestions
+	search       scienceConsoleSearch
+	draftCaret   int
+	history      []string
+	historyPane  scienceHistoryPane
+	depth        int
+	draft        string
 
-	objects                     scienceCatalog[datasession.Object]
+	objects                     scienceObjectCatalog
 	packages                    scienceCatalog[datasession.Package]
 	tablesOnly, environmentMenu bool
 	pending                     datasession.Request
@@ -62,6 +69,8 @@ func (a *App) drawSciencePanels(c ui.C, p *project, pane string) {
 // restores the draft the user was editing when they first pressed Up.
 func (v *sciencePanels) remember(code string) {
 	v.depth, v.draft = 0, ""
+	v.suggestions.close()
+	v.search.open = false
 	if len(code) > 64<<10 || strings.TrimSpace(code) == "" {
 		return
 	}
@@ -81,17 +90,27 @@ func (v *sciencePanels) recall(depth int) {
 	}
 	if v.depth == 0 {
 		v.draft = v.prompt.Text()
+		v.draftCaret = v.prompt.GetEditor().Caret()
 	}
+	editor := v.prompt.GetEditor()
 	v.depth = depth
+	next := v.draft
+	if depth != 0 {
+		next = v.history[len(v.history)-depth]
+	}
+	editor.ReplaceRange(text.Range{End: editor.RuneCount()}, next)
 	if depth == 0 {
-		v.prompt.SetText(v.draft)
-	} else {
-		v.prompt.SetText(v.history[len(v.history)-depth])
+		editor.MoveTo(v.draftCaret, false)
+		v.draft = ""
 	}
 }
 
 func (a *App) submitSciencePrompt(p *project) {
 	v := &p.science.panels
+	if v.editor != nil && v.editor.CompositionActive() {
+		return
+	}
+	v.suggestions.close()
 	code := v.prompt.Text()
 	if p != a.project || p.standalone || p.remote != nil || p.science.busy || strings.TrimSpace(code) == "" {
 		return
@@ -115,101 +134,55 @@ func (a *App) submitSciencePrompt(p *project) {
 	})
 }
 
-// Keep Viva's multiline editing, input method and paste support. Shift+Enter
-// is TextInsertLineBreak and reaches the editor; only a plain Return submits.
-func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextInput {
-	p := a.project
-	if p == nil || !a.chrome.isOpen(catalogIndex[itemScience]) || id.IsZero() || p.science.panels.fieldID != id || original == nil || original.Editor == nil {
-		return original
-	}
-	v := &p.science.panels
-	editor := original.Editor
-	v.editor, v.input = editor, *original
-	v.input.NavigationKeys = true
-	v.input.Editor = nil
-	v.input.State = app.TextStateOf(editor)
-	v.input.OnEvent = func(event app.TextEvent) (app.TextState, error) {
-		if event.Kind == app.TextCommandEvent && event.Command == app.TextInsertNewline && !editor.CompositionActive() {
-			a.submitSciencePrompt(p)
-		} else {
-			event.Apply(editor)
-		}
-		state := app.TextStateOf(editor)
-		state.Redraw = true
-		return state, nil
-	}
-	return &v.input
-}
-
-func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
-	p := a.project
-	if p == nil || !a.chrome.isOpen(catalogIndex[itemScience]) || event.Release || event.Target.IsZero() {
-		return gfx.EventResult{}
-	}
-	v := &p.science.panels
-	if event.Target != v.fieldID || v.editor == nil || v.editor.CompositionActive() {
-		return gfx.EventResult{}
-	}
-	switch {
-	case event.Key == gfx.KeyEnter && (event.Modifiers == 0 || event.Modifiers == ui.Primary):
-		a.submitSciencePrompt(p)
-	case event.Modifiers == 0 && (event.Key == gfx.KeyUp || event.Key == gfx.KeyDown):
-		// Preserve vertical cursor movement within a multiline draft.
-		sel := v.editor.Selection()
-		cursor := v.editor.ByteOffset(v.editor.Caret())
-		code := v.editor.String()
-		if sel.Start != sel.End {
-			return gfx.EventResult{}
-		}
-		if event.Key == gfx.KeyUp && !strings.Contains(code[:cursor], "\n") {
-			v.recall(v.depth + 1)
-		} else if event.Key == gfx.KeyDown && !strings.Contains(code[cursor:], "\n") {
-			v.recall(v.depth - 1)
-		} else {
-			return gfx.EventResult{}
-		}
-	default:
-		return gfx.EventResult{}
-	}
-	return gfx.EventResult{Handled: true, Repaint: true}
-}
-
 func (a *App) sciencePrompt(c ui.C, p *project) {
 	s := &p.science
 	v, lang := &s.panels, a.language()
-	ui.Row(c.Part("entry")).FillWidth().Shrink(0).PadSides(4, 8, 4, 8).Gap(4).Items(ui.Center).Children(func() {
-		ui.Icon(c, icons.ChevronRight).Size(16, 16).Shrink(0).Color(a.colors.Accent)
+	fontSize := a.theme.Metrics.FontSizeM
+	line := fontSize + 7
+	first := max(float32(shellHideSize), line+4)
+	ui.Row(c.Part("entry")).FillWidth().Shrink(0).PadSides(5, 8, 5, 10).Items(ui.Start).Children(func() {
+		// Align the prompt and actions with the first visual row, including
+		// while a long draft scrolls, just like the prompt in the transcript.
+		ui.Row(c.Part("prompt")).Width(17).Height(first).Items(ui.Center).Shrink(0).Children(func() {
+			ui.Text(c, ">").Mono().FontSize(fontSize).Color(a.colors.Accent)
+		})
 		v.fieldID = ui.ID(c.Part("entry-field"))
 		if v.focusConsole {
 			c.Canvas().RequestFocus(v.fieldID)
 			v.focusConsole = false
 		}
-		ui.TextArea(c, &v.prompt, i18n.Shared(lang, "desktop.science.panels.input"), i18n.Shared(lang, "desktop.science.panels.hint"), ui.WithID(v.fieldID)).
-			Grow(1).MinWidth(0).AutoGrow(4).MinHeight(28).MaxHeight(96).PadSides(6, 6, 6, 6).
+		hint := i18n.Shared(lang, "desktop.science.panels.hint")
+		if s.active() == &integrations.R {
+			hint = i18n.Shared(lang, "desktop.science.console.hint")
+		}
+		pad := (first - line) / 2
+		field := ui.TextArea(c, &v.prompt, i18n.Shared(lang, "desktop.science.panels.input"), "", ui.WithID(v.fieldID)).
+			Grow(1).MinWidth(0).AutoGrow(4).PadSides(pad, 0, pad, 0).FontSize(fontSize).
 			Border(0, gfx.Color{}).Background(gfx.Color{}).Shadow(gfx.ShadowNone)
-		disabled := s.busy || strings.TrimSpace(v.prompt.Text()) == ""
-		if _, clicked := a.toolIconButton(c.Part("run"), i18n.Shared(lang, "workbench.run"), icons.Play, false, disabled); clicked {
-			c.After(func() { a.submitSciencePrompt(p) })
+		// Viva's default AutoGrow starts at 64 px even for one empty line.
+		// Keep its width tracking and use the native wrap layout for height.
+		snapshot := &base.WidgetsOf(field.GetF()).GetTextareas()[field.N().Aux]
+		rows := 1
+		if layout := snapshot.Layout; layout != nil && snapshot.Value != "" {
+			if len(snapshot.Value) > sciencePromptColorBytes {
+				rows = 4
+			} else if width := layout.BoxWidth(); width > 0 {
+				width += 2 * a.theme.Metrics.TextInsetX() // no horizontal padding here
+				rows = min(4, max(1, layout.RowCount(c.Canvas(), a.theme, snapshot.LayoutText(), width, snapshot.NoWrap)))
+			}
 		}
-		anchor, clicked := a.toolIconButton(c.Part("history"), i18n.Shared(lang, "desktop.science.panels.history"), icons.History, v.historyOpen, len(v.history) == 0)
-		if clicked {
-			v.historyOpen = !v.historyOpen
-		}
-		if v.historyOpen {
-			ui.Menu(c.Part("history-menu"), anchor, &v.historyOpen, func(menu *ui.MenuItems) {
-				menu.WidthRange(180, 460)
-				for depth := 1; depth <= min(20, len(v.history)); depth++ {
-					label := truncateDisplayText(v.history[len(v.history)-depth], 85)
-					if menu.Item(label).Clicked() {
-						c.After(func() {
-							v.recall(depth)
-							v.focusConsole = true
-						})
-					}
-				}
-			})
-		}
-		a.scienceOutputActions(c, &v.console, &s.console)
+		field.MinHeight(first).Height(first + float32(rows-1)*line)
+		a.highlightSciencePrompt(p, field)
+		a.scienceSuggestions(c, s, field)
+		ui.Row(c.Part("actions")).Height(first).Items(ui.Center).Gap(2).Shrink(0).Children(func() {
+			disabled := s.busy || strings.TrimSpace(v.prompt.Text()) == ""
+			run := i18n.Shared(lang, "workbench.run")
+			if _, clicked := a.iconButtonWithTooltip(c.Part("run"), run, run+"   "+hint, icons.Play, false, disabled); clicked {
+				c.After(func() { a.submitSciencePrompt(p) })
+			}
+			a.scienceHistory(c, v)
+			a.scienceOutputActions(c, &v.console, &s.console)
+		})
 	})
 }
 
@@ -221,10 +194,7 @@ func (a *App) scienceOutputActions(c ui.C, out *scienceTranscript, value *string
 		c.After(out.view.ScrollToEnd)
 	}
 	if _, clicked := a.toolIconButton(c.Part("clear"), i18n.Shared(a.language(), "ui.clear"), icons.Eraser, false, *value == ""); clicked {
-		c.After(func() {
-			*value = ""
-			out.view.Selection.Clear()
-		})
+		c.After(func() { out.clear(value) })
 	}
 }
 
@@ -247,6 +217,7 @@ func (a *App) scienceLog(c ui.C, p *project) {
 // textview lays out just the visible cells. The line index and horizontal
 // extent depend on the incoming transcript, not on every scroll or repaint.
 type scienceTranscript struct {
+	code           *scienceCodeIndex
 	view           textview.View
 	source, filter string
 	lines          textview.Strings
@@ -259,18 +230,25 @@ func (out *scienceTranscript) sync(value, filter string) {
 	if value == out.source && filter == out.filter {
 		return
 	}
-	if filter != out.filter || !strings.HasPrefix(value, out.source) {
-		out.view.Selection.Clear()
+	appendOnly := filter == out.filter && strings.HasPrefix(value, out.source)
+	delta := value
+	if appendOnly && strings.HasSuffix(out.source, "\n") {
+		// Each append produces a new immutable transcript. Own just the new
+		// bytes so the index never pins a full old transcript per chunk.
+		delta = strings.Clone(value[len(out.source):])
+	} else {
+		if !appendOnly {
+			out.view.Selection.Clear()
+		}
+		out.widest, out.lines, out.code = 0, nil, nil
 	}
 	out.source, out.filter = value, filter
 	out.revision++
-	out.widest = 0
-	out.lines = nil
-	if value == "" {
+	if delta == "" {
 		return
 	}
 	query := strings.ToLower(strings.TrimSpace(filter))
-	for line := range strings.SplitSeq(strings.TrimSuffix(value, "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSuffix(delta, "\n"), "\n") {
 		if query != "" && !strings.Contains(strings.ToLower(line), query) {
 			continue
 		}
@@ -309,12 +287,23 @@ func (a *App) scienceOutput(c ui.C, p *project, out *scienceTranscript, value, f
 		}
 	} else {
 		spec.Spans = a.scienceOutputSpans
+		if index := out.code; index != nil {
+			spec.Spans = func(row int, line string, dst []textview.Span) []textview.Span {
+				return a.scienceCodeSpans(index, row, line, dst)
+			}
+		}
 		spec.Menu = a.outputLineMenu(c, p, "", &out.view, out.lines, &outputMenu{
 			all:  func() string { return strings.Join(out.lines, "\n") },
 			wrap: out.wrap, toggleWrap: func() { out.wrap = !out.wrap },
 		})
 	}
-	out.view.Declare(c.Part("output"), spec).FillWidth().Grow(1).MinHeight(0)
+	box := out.view.Declare(c.Part("output"), spec).FillWidth().Grow(1).MinHeight(0)
+	if out == &p.science.panels.console && p.science.active() == &integrations.R && scienceClearShortcut(box) {
+		c.After(func() {
+			out.clear(&p.science.console)
+			p.science.panels.focusConsole = true
+		})
+	}
 }
 
 func (a *App) scienceOutputSpans(_ int, line string, dst []textview.Span) []textview.Span {

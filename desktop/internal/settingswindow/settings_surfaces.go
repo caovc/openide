@@ -362,6 +362,13 @@ func (w *window) dynamicSettingsPage(c ui.C) {
 			ui.Wrap(c, i18n.Shared(w.marketLanguage(), "desktop.pluginSettings.pageUnavailable")).Color(w.pal.muted)
 			return
 		}
+		// The pipe shortcut belongs to the editor, independent of which
+		// contributor provides R services or which project scope is selected.
+		if page.Kind == "language" && page.ID == "r" && w.ctrl.opts.SetUseMagrittrPipe != nil {
+			w.card(c, w.text.Settings.Editor, "", func() {
+				w.rPipeRow(c.Part("r-pipe"), w.marketLanguage())
+			})
+		}
 		// A refreshed catalog may no longer list the chosen contributor: the first one stands in.
 		if w.contributionOf(page) < 0 {
 			w.contributorID = page.Contributors[0].PluginID

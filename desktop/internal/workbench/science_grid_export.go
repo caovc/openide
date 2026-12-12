@@ -24,8 +24,9 @@ type gridExport struct {
 // Retain the immutable accepted page while a native save dialog is open.
 // A later selection, filter, or page request must not change the export.
 type gridSelection struct {
-	page *datasession.Table
-	rows []int
+	page       *datasession.Table
+	rows       []int
+	first, end int // zero-based columns, end exclusive, zero end means whole rows
 }
 
 func (g *scienceGrid) selection() *gridSelection {
@@ -57,7 +58,11 @@ func (s *gridSelection) encode(ctx context.Context, delimiter rune, headers, saf
 	var output strings.Builder
 	writer := csv.NewWriter(&output)
 	writer.Comma = delimiter
-	record := make([]string, len(s.page.Columns))
+	end := s.end
+	if end == 0 {
+		end = len(s.page.Columns)
+	}
+	record := make([]string, end-s.first)
 	write := func() error {
 		if safe {
 			for i, value := range record {
@@ -77,7 +82,7 @@ func (s *gridSelection) encode(ctx context.Context, delimiter rune, headers, saf
 		return writer.Write(record)
 	}
 	if headers {
-		for i, column := range s.page.Columns {
+		for i, column := range s.page.Columns[s.first:end] {
 			record[i] = column.Name
 		}
 		if err := write(); err != nil {
@@ -89,9 +94,10 @@ func (s *gridSelection) encode(ctx context.Context, delimiter rune, headers, saf
 			return "", err
 		}
 		clear(record)
-		for i, value := range s.page.Rows[row] {
-			if i < len(record) && value != nil {
-				record[i] = *value
+		values := s.page.Rows[row]
+		for i := s.first; i < min(end, len(values)); i++ {
+			if values[i] != nil {
+				record[i-s.first] = *values[i]
 			}
 		}
 		if err := write(); err != nil {
@@ -103,7 +109,16 @@ func (s *gridSelection) encode(ctx context.Context, delimiter rune, headers, saf
 }
 
 func (g *scienceGrid) selectionTSV() (string, error) {
-	value, err := g.selection().encode(context.Background(), '\t', false, false)
+	s := g.selection()
+	if g.cells.anchorColumn > 0 {
+		first, end := g.cellColumns()
+		s.first, s.end = first-1, end
+	}
+	return s.tsv()
+}
+
+func (s *gridSelection) tsv() (string, error) {
+	value, err := s.encode(context.Background(), '\t', false, false)
 	return strings.TrimSuffix(value, "\n"), err
 }
 
@@ -180,6 +195,10 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
 	}
 	ui.Popover(c, trigger, &g.actionsOpen, ui.PopoverSpec{Width: 274, Align: ui.End}, func() {
 		ui.Column(c).FillWidth().Pad(6).Gap(4).Children(func() {
+			if ui.Button(c.Part("copy-selection"), i18n.Shared(lang, "desktop.science.grid.copySelection")).Ghost().Icon(icons.Copy).FillWidth().Disabled(g.selected.Len() == 0).Clicked() {
+				g.actionsOpen = false
+				a.copyScienceSelection(g)
+			}
 			_, cell := g.currentCell()
 			if ui.Button(c.Part("copy-cell"), i18n.Shared(lang, "desktop.scienceGrid.copyCell")).Ghost().Icon(icons.Copy).FillWidth().Disabled(!cell).Clicked() {
 				g.actionsOpen = false
@@ -187,7 +206,13 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
 			}
 			if ui.Button(c.Part("copy"), i18n.Shared(lang, "desktop.scienceGrid.copy")).Ghost().Icon(icons.Copy).FillWidth().Disabled(g.selected.Len() == 0).Clicked() {
 				g.actionsOpen = false
-				a.copyScienceRows(g)
+				a.copyGridText(g.selection().tsv())
+			}
+			if ui.Button(c.Part("select-page"), i18n.Shared(lang, "desktop.science.grid.selectPage")).Ghost().FillWidth().Disabled(g.Len() == 0).Clicked() {
+				g.actionsOpen = false
+				g.selectPage()
+				canvas := c.Canvas()
+				canvas.RequestFocusOnce(g.state.Rows().At(max(g.currentRow(), 0)))
 			}
 			ui.Divider(c)
 			if ui.Button(c.Part("fit"), i18n.Shared(lang, "desktop.scienceGrid.fit")).Ghost().Icon(icons.Columns2).FillWidth().Clicked() {

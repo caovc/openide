@@ -1,0 +1,112 @@
+package workbench
+
+import (
+	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/treelist"
+	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/components"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
+)
+
+const scienceConsoleVisibleRows = 7
+
+func (a *App) scienceConsoleChoices(c ui.C, list *ui.ListState, count int, label, keys string, item func(int) (gfx.Icon, string, string), pick func(int)) {
+	if count == 0 {
+		ui.Text(c, a.text.Console.NoMatches).Color(a.colors.Subtle).Pad(10)
+		return
+	}
+	ui.List(c.Part("choices"), list, count, func(row ui.ListRow) {
+		icon, name, detail := item(row.Index)
+		box := a.scienceListRow(row)
+		box.HitWith(box.N().ID, name, gfx.HitOptions{Role: gfx.RoleButton, SkipFocus: true})
+		box.Children(func() {
+			ui.Icon(row.C, icon).Color(a.colors.Subtle).Size(treelist.Icon, treelist.Icon).Shrink(0)
+			ui.Text(row.C, name).Mono().Ellipsis().Grow(1).MinWidth(0).Color(a.colors.Text)
+			if detail != "" {
+				ui.Text(row.C, detail).FontSize(a.theme.Metrics.FontSizeS).Ellipsis().MaxWidth(120).Color(a.colors.Subtle)
+			}
+		})
+		if box.Clicked() {
+			row.C.After(func() { pick(row.Index) })
+		}
+	}).Scrollbars().Label(label).FillWidth().Height(float32(min(count, scienceConsoleVisibleRows)) * (treelist.RowHeight + 4))
+	if list.Selected() < 0 {
+		list.Select(0)
+	}
+	ui.Divider(c)
+	ui.Row(c).FillWidth().Items(ui.Center).PadSides(5, 10, 5, 10).Children(func() {
+		ui.Text(c, label).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().Grow(1).MinWidth(0)
+		ui.Text(c, keys).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().Shrink(0)
+	})
+}
+
+func (a *App) scienceSuggestions(c ui.C, s *scienceState, field ui.Box) {
+	v, lang := &s.panels, a.language()
+	m := &v.suggestions
+	if !m.open {
+		return
+	}
+	if !field.State().Focused || !m.current(v.editor) {
+		m.close()
+		return
+	}
+	spec := ui.PopoverSpec{Side: components.PopoverTop, Align: ui.Start, Offset: 4, Width: 360, Padding: 2, Instant: true, KeepOpenOnAnchor: true}
+	if ui.Popover(c.Part("suggestions"), field, &m.open, spec, func() {
+		label := i18n.Shared(lang, "desktop.science.console.suggestions")
+		keys := i18n.Shared(lang, "desktop.science.console.suggestionKeys")
+		ui.Column(c).FillWidth().Children(func() {
+			a.scienceConsoleChoices(c, &m.list, len(m.edits.Items), label, keys, func(i int) (gfx.Icon, string, string) {
+				item := m.edits.Items[i]
+				detail := item.Type
+				switch item.Kind {
+				case integrations.ConsoleColumn:
+					if detail == "" {
+						detail = i18n.Shared(lang, "desktop.science.console.column")
+					}
+					return icons.Columns2, item.Label, detail
+				case integrations.ConsoleFunction:
+					return icons.Braces, item.Label, i18n.Shared(lang, "desktop.science.console.function")
+				case integrations.ConsoleHistory:
+					return icons.History, item.Label, i18n.Shared(lang, "desktop.science.console.recent")
+				default:
+					if detail == "" {
+						detail = i18n.Shared(lang, "desktop.science.console.variable")
+					}
+					return icons.Variable, item.Label, detail
+				}
+			}, v.insertSuggestion)
+		})
+	}) {
+		m.close()
+	}
+}
+
+func (a *App) scienceHistory(c ui.C, v *sciencePanels) {
+	h, lang := &v.search, a.language()
+	title := i18n.Shared(lang, "desktop.science.panels.history")
+	anchor, clicked := a.toolIconButton(c.Part("history"), title, icons.History, h.open, len(v.history) == 0)
+	if clicked {
+		v.openHistory()
+	}
+	if !h.open {
+		return
+	}
+	h.id = ui.ID(c.Part("history-filter"))
+	spec := ui.PopoverSpec{Side: components.PopoverTop, Align: ui.End, Width: 460, Padding: 4, Instant: true, InitialFocusID: h.id}
+	ui.Popover(c.Part("history-menu"), anchor, &h.open, spec, func() {
+		label := i18n.Shared(lang, "desktop.science.console.historySearch")
+		keys := i18n.Shared(lang, "desktop.science.console.historyKeys")
+		ui.Column(c).FillWidth().Gap(4).Children(func() {
+			field := ui.TextField(c, &h.field, label, label, ui.WithID(h.id)).Icon(icons.Search).FillWidth()
+			v.filterHistory()
+			a.scienceConsoleChoices(c, &h.list, len(h.depths), title, keys, func(i int) (gfx.Icon, string, string) {
+				return icons.History, truncateDisplayText(v.history[len(v.history)-h.depths[i]], 96), ""
+			}, func(i int) { v.pickHistory(i, false) })
+			if field.Submitted() {
+				c.After(func() { v.pickHistory(h.list.Selected(), false) })
+			}
+		})
+	})
+}

@@ -24,10 +24,10 @@ type scienceCatalog[T any] struct {
 	indices        []int
 }
 
-func (v *scienceCatalog[T]) filter(items []T, tables bool, match func(T, string) bool) {
+func (v *scienceCatalog[T]) filter(items []T, tables bool, match func(T, string) bool) bool {
 	same := len(v.snapshot) == len(items) && (len(items) == 0 || &v.snapshot[0] == &items[0])
 	if same && v.query == v.applied && tables == v.onlyTables {
-		return
+		return false
 	}
 	v.list.Select(-1)
 	v.list.ScrollTo(0, ui.ListStart)
@@ -40,6 +40,7 @@ func (v *scienceCatalog[T]) filter(items []T, tables bool, match func(T, string)
 		}
 	}
 	v.list.Key = func(i int) int { return v.indices[i] }
+	return true
 }
 
 func (a *App) scienceListRow(row ui.ListRow) ui.Box {
@@ -62,7 +63,7 @@ func (a *App) scienceListEmpty(c ui.C, busy bool, total int, message string) {
 
 func (a *App) scienceCatalogBar(c ui.C, p *project, query *string, label, op string, controls func()) {
 	ui.Row(c.Part("toolbar")).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).Gap(6).PadX(8).Children(func() {
-		ui.TextField(c.Part("filter"), query, label, label).Icon(icons.Search).Grow(1).MinWidth(0).MaxWidth(360)
+		ui.TextField(c.Part("filter"), query, label, label).Icon(icons.Search).Width(360).Shrink(1).MinWidth(0)
 		if *query != "" {
 			if _, clicked := a.toolIconButton(c.Part("clear"), i18n.Shared(a.language(), "ui.clear"), icons.X, false, false); clicked {
 				*query = ""
@@ -86,54 +87,6 @@ func scienceObjectAction(object datasession.Object) datasession.Request {
 		op = "widget"
 	}
 	return datasession.Request{Op: op, Name: object.Name}
-}
-
-func (a *App) scienceObjects(c ui.C, p *project) {
-	s, lang := &p.science, a.language()
-	v := &s.panels.objects
-	a.scienceCatalogBar(c, p, &v.query, i18n.Shared(lang, "desktop.science.panels.variables"), "objects", func() {
-		if _, clicked := a.toolIconButton(c.Part("tables"), i18n.Shared(lang, "desktop.science.panels.tablesOnly"), icons.LayoutGrid, s.panels.tablesOnly, false); clicked {
-			s.panels.tablesOnly = !s.panels.tablesOnly
-		}
-	})
-	v.filter(s.objects, s.panels.tablesOnly, func(item datasession.Object, query string) bool {
-		return (!s.panels.tablesOnly || item.Table) && (query == "" ||
-			strings.Contains(strings.ToLower(item.Name), query) || strings.Contains(strings.ToLower(item.Type), query))
-	})
-	if len(v.indices) == 0 {
-		a.scienceListEmpty(c, s.busy, len(s.objects), i18n.Shared(lang, "desktop.science.panels.emptyObjects"))
-		return
-	}
-	v.list.Label = func(i int) string { return s.objects[v.indices[i]].Name }
-	ui.List(c.Part("objects"), &v.list, len(v.indices), func(row ui.ListRow) {
-		item := s.objects[v.indices[row.Index]]
-		request := scienceObjectAction(item)
-		icon, label := icons.Variable, i18n.Shared(lang, "desktop.science.panels.inspect")
-		switch request.Op {
-		case "table":
-			icon, label = icons.LayoutGrid, i18n.Shared(lang, "desktop.science.panels.viewTable")
-		case "widget":
-			icon, label = icons.ExternalLink, i18n.Shared(lang, "desktop.science.panels.viewWidget")
-		}
-		a.scienceListRow(row).Children(func() {
-			ui.Icon(row.C, icon).Size(treelist.Icon, treelist.Icon).Shrink(0).Color(a.colors.Subtle)
-			ui.Text(row.C, item.Name).Width(180).Shrink(1).MinWidth(56).Mono().Weight(gfx.WeightMedium).Ellipsis().Color(treelist.Text(a.colors.Dark))
-			ui.Text(row.C, item.Type).Width(128).MinWidth(40).Shrink(1).Ellipsis().Color(a.colors.Subtle)
-			ui.Text(row.C, item.Summary).Mono().Grow(1).MinWidth(0).Shrink(1).Ellipsis().Color(a.colors.Text)
-			if request.Op != "inspect" {
-				if _, clicked := a.toolIconButton(row.C.Part("view"), label, icon, false, s.busy); clicked {
-					row.C.After(func() { a.sendScience(p, request) })
-				}
-			}
-			if _, clicked := a.toolIconButton(row.C.Part("inspect"), i18n.Shared(lang, "desktop.science.panels.inspect"), icons.Info, false, s.busy); clicked {
-				row.C.After(func() { a.sendScience(p, datasession.Request{Op: "inspect", Name: item.Name}) })
-			}
-		})
-	}).Scrollbars().Label(i18n.Shared(lang, "desktop.science.variables")).FillWidth().Grow(1).PadY(treelist.PadY)
-	if i, ok := v.list.Submitted(); ok && !s.busy && i >= 0 && i < len(v.indices) {
-		request := scienceObjectAction(s.objects[v.indices[i]])
-		c.After(func() { a.sendScience(p, request) })
-	}
 }
 
 func (a *App) sciencePackages(c ui.C, p *project) {

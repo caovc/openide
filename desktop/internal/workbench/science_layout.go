@@ -20,7 +20,7 @@ type scienceLayout struct {
 	expanded    string
 }
 
-var scienceTools = []string{itemScience, itemScienceLog, itemScienceVariables, itemSciencePackages, itemSciencePlots, itemScienceViewer, itemScienceHelp}
+var scienceTools = []string{itemScience, itemScienceLog, itemScienceHistory, itemScienceVariables, itemSciencePackages, itemSciencePlots, itemScienceViewer, itemScienceHelp}
 var defaultScienceTools = []string{itemScienceVariables, itemSciencePlots, itemScience}
 
 func isScienceItem(id string) bool { return slices.Contains(scienceTools, id) }
@@ -171,6 +171,9 @@ func (a *App) scienceHeader(c ui.C, p *project, id string) {
 	var peers, labels []string
 	for _, other := range a.chrome.items[at] {
 		it := a.chrome.catalog[other]
+		if it.id == itemScienceHistory && p.science.active() != &integrations.R {
+			continue
+		}
 		if isScienceItem(it.id) {
 			peers = append(peers, it.id)
 			labels = append(labels, a.toolTitle(it))
@@ -186,7 +189,7 @@ func (a *App) scienceHeader(c ui.C, p *project, id string) {
 	} else {
 		ui.Spacer(c)
 	}
-	if id == itemScienceVariables && p.science.table != nil {
+	if id == itemScienceVariables && p.science.tables.recent != nil {
 		if _, clicked := a.toolIconButton(c.Part("table"), i18n.Shared(lang, "desktop.science.reopenTable"), icons.LayoutGrid, false, false); clicked {
 			c.After(func() { a.openScienceTable(p) })
 		}
@@ -214,6 +217,10 @@ func (a *App) scienceHeader(c ui.C, p *project, id string) {
 	}
 	if menuOpen {
 		ui.Menu(c.Part("menu"), anchor, &menuOpen, func(menu *ui.MenuItems) {
+			if id == itemScience && p.science.active() == &integrations.R {
+				a.sciencePipeMenu(c, menu)
+				menu.Separator()
+			}
 			a.stripeMoveMenu(c, menu, index, at)
 			menu.Separator()
 			if menu.Item(i18n.Shared(lang, "desktop.science.restoreLayout")).Clicked() {

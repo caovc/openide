@@ -92,7 +92,7 @@ type shownTab struct {
 	// lsp is the LSP Logs tab (lsp_status.go).
 	lsp bool
 	// table is the current interpreter's data viewer (science_table_tab.go).
-	table bool
+	table *scienceTableTab
 	// agent is the conversation an Agent tab shows (agents_tab.go).
 	agent *agentConversation
 	pr    *pullRequestTab
@@ -109,8 +109,8 @@ func (s shownTab) member() string {
 		return viewerMember(s.view.id)
 	case s.lsp:
 		return lspLogMember
-	case s.table:
-		return scienceTableMember
+	case s.table != nil:
+		return s.table.member
 	case s.agent != nil:
 		return agentMember(s.agent.tab)
 	case s.pr != nil:
@@ -216,8 +216,8 @@ func (a *App) groupTabs(group string) ([]shownTab, string) {
 			}
 		} else if member == lspLogMember {
 			shown = append(shown, shownTab{lsp: true})
-		} else if member == scienceTableMember {
-			shown = append(shown, shownTab{table: true})
+		} else if tab := p.science.tables.open[member]; tab != nil {
+			shown = append(shown, shownTab{table: tab})
 		} else if id, ok := memberPullRequest(member); ok {
 			if tab := p.pullRequestTabs.find(id); tab != nil {
 				shown = append(shown, shownTab{pr: tab})
@@ -251,7 +251,7 @@ func (a *App) tabWidth(canvas *gfx.Canvas, s shownTab) float32 {
 	if s.lsp {
 		return tabChrome + canvas.TextWidth(a.tabLabel(s), size)
 	}
-	if s.agent != nil || s.pr != nil || s.table {
+	if s.agent != nil || s.pr != nil || s.table != nil {
 		width := tabChrome + canvas.TextWidth(a.tabLabel(s), size)
 		return min(max(width, terminalChipMinWidth), terminalChipMaxWidth)
 	}
@@ -519,8 +519,8 @@ func (a *App) selectTab(t shownTab) {
 		a.selectViewer(a.project, t.view.id)
 	case t.lsp:
 		a.selectLSPLog(a.project)
-	case t.table:
-		a.selectScienceTable(a.project)
+	case t.table != nil:
+		a.selectScienceTable(a.project, t.table)
 	case t.agent != nil:
 		a.selectAgentTab(a.project, t.agent.tab)
 	case t.pr != nil:
@@ -541,8 +541,8 @@ func (a *App) closeTab(t shownTab) {
 		a.closeViewer(a.project, t.view.id)
 	case t.lsp:
 		a.closeLSPLog(a.project)
-	case t.table:
-		a.closeScienceTable(a.project)
+	case t.table != nil:
+		a.closeScienceTable(a.project, t.table)
 	case t.agent != nil:
 		a.closeAgentEditorTab(a.project, t.agent)
 	case t.pr != nil:
@@ -659,8 +659,8 @@ func (a *App) tabLabel(t shownTab) string {
 		return t.view.name
 	case t.lsp:
 		return i18n.Shared(a.language(), "logs.language.tabTitle")
-	case t.table:
-		if page := a.project.science.table; page != nil && page.Name != "" {
+	case t.table != nil:
+		if page := t.table.page; page != nil && page.Name != "" {
 			return page.Name
 		}
 		return i18n.Shared(a.language(), "desktop.science.table")
@@ -685,7 +685,7 @@ func (a *App) tabIcon(t shownTab) gfx.Icon {
 		return icons.File
 	case t.lsp:
 		return icons.FileText
-	case t.table:
+	case t.table != nil:
 		return icons.LayoutGrid
 	case t.agent != nil:
 		return a.agentIcon(t.agent.agent.Key())

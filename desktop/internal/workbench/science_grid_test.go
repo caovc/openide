@@ -121,7 +121,8 @@ func TestScienceGridInteraction(t *testing.T) {
 	if _, offscreen := g.state.RowID(99); offscreen {
 		t.Fatal("off-screen row was painted")
 	}
-	click(g.state.CellRect(0, 1))
+	// The frozen index selects whole records even when the table is narrow.
+	click(g.state.CellRect(0, 0))
 	if err := driver.Key(gfx.KeyDown, gfx.ModifierShift); err != nil {
 		t.Fatal(err)
 	}
@@ -140,6 +141,7 @@ func TestScienceGridInteraction(t *testing.T) {
 	if copied != "sample\t12\nsample\t12" {
 		t.Fatalf("keyboard copy returned %q", copied)
 	}
+	click(g.state.CellRect(1, 1))
 	if err := driver.Key(gfx.KeyRight, 0); err != nil {
 		t.Fatal(err)
 	}

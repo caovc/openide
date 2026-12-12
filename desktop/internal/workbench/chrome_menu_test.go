@@ -125,7 +125,7 @@ func TestSecondaryToolWindowsStartUnderTheEllipsis(t *testing.T) {
 	h.open(t.TempDir())
 	c := h.app.chrome
 	references, security := catalogIndex[itemReferences], catalogIndex[itemSecurity]
-	stripe := []string{itemGit, itemScience, itemScienceLog, itemTerminal, itemProblems, itemRun, itemTests, itemDebug}
+	stripe := []string{itemGit, itemScience, itemScienceLog, itemScienceHistory, itemTerminal, itemProblems, itemRun, itemTests, itemDebug}
 	if got := h.zoneItems(zoneBottomLeft); !slices.Equal(got, stripe) {
 		t.Fatalf("bottom stripe = %v, want %v", got, stripe)
 	}
@@ -151,7 +151,7 @@ func TestSecondaryToolWindowsStartUnderTheEllipsis(t *testing.T) {
 	h.rightClickAt(h.popupHit(referencesLabel))
 	h.click(center(h.popupHit(h.shared("mac.workbench.unhide"))))
 	h.settle()
-	want := []string{itemGit, itemScience, itemScienceLog, itemTerminal, itemProblems, itemReferences, itemRun, itemTests, itemDebug}
+	want := []string{itemGit, itemScience, itemScienceLog, itemScienceHistory, itemTerminal, itemProblems, itemReferences, itemRun, itemTests, itemDebug}
 	if got := h.zoneItems(zoneBottomLeft); !slices.Equal(got, want) || !c.isOpen(references) {
 		t.Fatalf("after Unhide the bottom stripe = %v, References open %v; want %v and open", got, c.isOpen(references), want)
 	}
