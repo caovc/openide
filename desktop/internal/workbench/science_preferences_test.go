@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -83,6 +84,103 @@ func TestSciencePreferencesQueuedEditPreservesLauncher(t *testing.T) {
 	h.settleChain()
 	if a.settings.Science.Rscript != other.Rscript || !a.settings.Science.KeepSASConsole {
 		t.Fatal("the delayed SAS toggle must not undo an R launcher change")
+	}
+}
+
+func TestSciencePreferencesEditsDuringSave(t *testing.T) {
+	for _, tc := range []struct {
+		name                       string
+		editR, restoreR, failFirst bool
+	}{
+		{name: "different field"},
+		{name: "same field", editR: true},
+		{name: "same field back to first value", editR: true, restoreR: true},
+		{name: "failed batch retries its edits", failFirst: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, &testKernel{Client: core.NewClient()})
+			h.settleChain()
+			a := h.app
+			first := scienceprefs.Preferences{
+				Rscript: "A", SASExecutable: "original", DisableRConsoleSuggestions: true,
+			}
+			external := scienceprefs.Preferences{Rscript: "B", SASExecutable: "external"}
+			want := external
+			if tc.failFirst {
+				want = first
+			}
+
+			// The first batch has already captured its edits and owns the file lock.
+			started, release := make(chan struct{}), make(chan struct{})
+			resume := sync.OnceFunc(func() { close(release) })
+			defer resume()
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			a.settingsDiskWriter = func(disk *store.Store, next settings) (string, error) {
+				close(started)
+				select {
+				case <-release:
+				case <-ctx.Done():
+					return "", ctx.Err()
+				}
+				if tc.failFirst {
+					return "", os.ErrPermission
+				}
+				return disk.SaveWithBackup(settingsFile, next)
+			}
+			a.setSciencePreferences(a.settings.Science, first)
+			awaitSettingsSave(t, started, "first science save")
+			a.settingsDiskWriter = nil
+			second := first
+			if tc.editR {
+				second.Rscript = "C"
+				want.Rscript = "C"
+			} else {
+				second.KeepSASConsole = true
+				want.KeepSASConsole = true
+			}
+			a.setSciencePreferences(first, second)
+			if tc.restoreR {
+				a.setSciencePreferences(second, first)
+				want.Rscript = first.Rscript
+			}
+
+			// The worker releases the OS lock before acknowledging the write.
+			// Hold that acknowledgement until an independent writer has acquired
+			// the same OS lock and changed the file between the two local batches.
+			func() {
+				state := a.settingsSaveState()
+				state.Lock()
+				defer state.Unlock()
+				resume()
+				unlock, err := lockSettingsFile(h.store.Dir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() {
+					if err := unlock(); err != nil {
+						t.Error(err)
+					}
+				}()
+				disk := store.At(h.store.Dir())
+				var current settings
+				if _, err := disk.Load(settingsFile, &current); err != nil {
+					t.Fatal(err)
+				}
+				if !tc.failFirst && current.Science != first {
+					t.Fatalf("first write included a newer edit: %+v", current.Science)
+				}
+				current.Science = external
+				if err := disk.Save(settingsFile, current); err != nil {
+					t.Fatal(err)
+				}
+			}()
+			h.settleChain()
+			var saved settings
+			if ok, err := store.At(h.store.Dir()).Load(settingsFile, &saved); err != nil || !ok || saved.Science != want {
+				t.Fatalf("second write saved %+v, want %+v (found=%v, err=%v)", saved.Science, want, ok, err)
+			}
+		})
 	}
 }
 

@@ -3,7 +3,6 @@ package workbench
 import (
 	"runtime"
 	"slices"
-	"strings"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
@@ -149,23 +148,9 @@ func (a *App) scienceMenuCommands() []command {
 	return list
 }
 
-// Inspect the same range as runScience without copying a multi-megabyte
-// selection into the command list. A blank script must not switch sessions.
 func scienceMenuHasCode(d *document, whole bool) bool {
 	text := d.view.TextSnapshot()
 	start, end := d.view.Selection()
-	if whole {
-		start, end = 0, text.Len()
-	} else if start == end {
-		start, end = text.LineSpan(text.LineOf(start))
-	}
-	if end-start > scienceCodeLimit {
-		return false
-	}
-	found := false
-	text.Chunks(start, end, func(chunk string) bool {
-		found = strings.TrimSpace(chunk) != ""
-		return !found
-	})
-	return found
+	from, to, _ := scienceRunRange(text, start, end, whole)
+	return to-from <= scienceCodeLimit && scienceHasCode(text, from, to)
 }

@@ -129,6 +129,10 @@ func TestScienceDesktopMenuSelectionAndTrust(t *testing.T) {
 	if list["science.run"].runnable() || !list["science.runFile"].runnable() {
 		t.Fatal("a blank line must not run or disable a valid script")
 	}
+	a.runScience(p, d, false)
+	if p.trust.asking || len(a.prompts.queue) != 0 {
+		t.Fatal("a blank line requested project trust")
+	}
 	d.large = true
 	if scienceDesktopActions(t, a)["science.runFile"].runnable() {
 		t.Fatal("large file offered execution")
@@ -138,6 +142,33 @@ func TestScienceDesktopMenuSelectionAndTrust(t *testing.T) {
 	a.runCommand(list["science.runFile"], surfaceMenu)
 	if len(a.prompts.queue) != 0 || scienceDesktopActions(t, a)["science.run"].runnable() {
 		t.Fatal("a different editor tab retained the previous script target")
+	}
+}
+
+func TestScienceRunSwitchIgnoresWhitespace(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	a := h.app
+	p, d := openSyncDocumentText(t, h, a.project.root, "empty.R", " \t\n\u3000")
+	// Simulate the other provider without starting COM or a new R process.
+	client := datasession.New(p.ctx, &integrations.SAS, p.root)
+	t.Cleanup(client.Close)
+	p.science.provider, p.science.client = &integrations.SAS, client
+	for _, tc := range []struct {
+		start, end, wantStart, wantEnd int
+		file                           bool
+	}{{0, 0, 3, 3, false}, {0, 2, 0, 2, false}, {3, 3, 3, 3, true}} {
+		d.view.SetSelection(tc.start, tc.end)
+		if scienceMenuHasCode(d, tc.file) {
+			t.Fatal("menu offered to run whitespace")
+		}
+		a.runScience(p, d, tc.file)
+		if len(a.prompts.queue) != 0 || p.science.client != client || p.science.active() != &integrations.SAS || p.science.busy {
+			t.Fatal("whitespace execution tried to replace the live session")
+		}
+		if start, end := d.view.Selection(); start != tc.wantStart || end != tc.wantEnd {
+			t.Fatalf("selection after blank input: %d..%d", start, end)
+		}
 	}
 }
 

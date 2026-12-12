@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
+	"github.com/caovc/openide/desktop/internal/editor/rope"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/app"
@@ -151,6 +152,33 @@ func (a *App) scienceKey(event gfx.KeyEvent) gfx.EventResult {
 
 const scienceCodeLimit = 4 << 20
 
+// The toolbar, keyboard and menus must agree on the exact bytes to run.
+// Only a caret on a single line advances to the next line.
+func scienceRunRange(text rope.Rope, start, end int, whole bool) (from, to, next int) {
+	if whole {
+		return 0, text.Len(), -1
+	}
+	if start != end {
+		return start, end, -1
+	}
+	from, to = text.LineSpan(text.LineOf(start))
+	next = -1
+	if to < text.Len() {
+		next = to + 1
+	}
+	return
+}
+
+// Do not copy a multi-megabyte selection into the command catalog.
+func scienceHasCode(text rope.Rope, from, to int) bool {
+	found := false
+	text.Chunks(from, to, func(chunk string) bool {
+		found = strings.TrimSpace(chunk) != ""
+		return !found
+	})
+	return found
+}
+
 func (a *App) runScience(p *project, d *document, whole bool) {
 	provider := scienceSource(p, d)
 	if provider == nil || a.project != p || p.docs.find(d.id) != d {
@@ -166,19 +194,16 @@ func (a *App) runScience(p *project, d *document, whole bool) {
 	snapshot := d.view.TextSnapshot()
 	revision, path := d.view.Revision(), d.path
 	start, end := d.view.Selection()
-	from, to := start, end
-	next := -1
-	if whole {
-		from, to = 0, snapshot.Len()
-	} else if from == to {
-		line := snapshot.LineOf(from)
-		from, to = snapshot.LineStart(line), snapshot.LineEnd(line)
-		if line+1 < snapshot.LineCount() {
-			next = snapshot.LineStart(line + 1)
-		}
-	}
+	from, to, next := scienceRunRange(snapshot, start, end, whole)
 	if to-from > scienceCodeLimit {
 		a.notify(i18n.Shared(a.language(), "desktop.science.tooLarge"))
+		return
+	}
+	// Never request trust or replace a live interpreter for whitespace.
+	if !scienceHasCode(snapshot, from, to) {
+		if next >= 0 && a.selectedEditorDocument() == d && !d.view.IsComposing() {
+			d.view.SetSelection(next, next)
+		}
 		return
 	}
 	valid := func() bool {
@@ -195,9 +220,6 @@ func (a *App) runScience(p *project, d *document, whole bool) {
 			d.view.SetSelection(next, next)
 		}
 		code, _ := snapshot.Substring(from, to)
-		if strings.TrimSpace(code) == "" {
-			return
-		}
 		a.ensureScienceLayout(p)
 		a.sendScience(p, datasession.Request{Op: "execute", Code: code, Complete: whole})
 	}

@@ -27,6 +27,23 @@ func (e *scienceEdits) record(old, next scienceprefs.Preferences) {
 	}
 }
 
+// Each edit owns a fresh pointer, including when the user changes a field
+// back to its previous value. Retire only edits this batch actually wrote.
+func (e *scienceEdits) acknowledge(saved scienceEdits) {
+	if e.rscript == saved.rscript {
+		e.rscript = nil
+	}
+	if e.sasExecutable == saved.sasExecutable {
+		e.sasExecutable = nil
+	}
+	if e.disableRConsoleSuggestions == saved.disableRConsoleSuggestions {
+		e.disableRConsoleSuggestions = nil
+	}
+	if e.keepSASConsole == saved.keepSASConsole {
+		e.keepSASConsole = nil
+	}
+}
+
 func (e scienceEdits) apply(p *scienceprefs.Preferences) {
 	if e.rscript != nil {
 		p.Rscript = *e.rscript

@@ -184,7 +184,8 @@ func (state *editorPreferencesPublication) writeSettings(dir string) {
 		batch := state.pendingSave
 		state.activeSave, state.pendingSave = batch, nil
 		editor, pendingEditor := state.latest, state.pendingEditor
-		science := state.science
+		// A previous write may have acknowledged only some fields since
+		// this batch was queued. Snapshot the remaining edits under the lock.
 		batch.request.science = state.pendingScience
 		var pipe *bool
 		if state.pendingPipe {
@@ -206,9 +207,7 @@ func (state *editorPreferencesPublication) writeSettings(dir string) {
 			if state.latest.generation == editor.generation {
 				state.pendingEditor = false
 			}
-			if state.science == science {
-				state.pendingScience = scienceEdits{}
-			}
+			state.pendingScience.acknowledge(req.science)
 			if state.magrittrPipe == pipe {
 				state.pendingPipe = false
 			}
