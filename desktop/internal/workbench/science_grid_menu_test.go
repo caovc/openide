@@ -192,3 +192,25 @@ func TestScienceGridMenuRowNames(t *testing.T) {
 		t.Fatalf("raw TSV without headers: %q, %v", got, err)
 	}
 }
+
+func TestScienceGridExportOnlySelectedFields(t *testing.T) {
+	g := new(scienceGrid)
+	page := scienceGridMenuPage()
+	page.PreviewID = "first"
+	g.accept(page, datasession.Request{}, i18n.English)
+	g.startCells(2, 3, false)
+	g.extendCells(1, 2)
+	snapshot := g.selectedFields()
+	g.selectPage()
+	if got, err := snapshot.encode(t.Context(), ',', true, true); err != nil || got != "species,ht_m\nMaple,5.4\nBirch,6.2\n" {
+		t.Fatalf("unexpectedly exported unselected fields: %q, %v", got, err)
+	}
+	g.export.includeRowNames = true
+	g.hideRowNames = true
+	other := *page
+	other.PreviewID = "second"
+	g.accept(&other, datasession.Request{}, i18n.English)
+	if g.includeRowNames() || g.hideRowNames {
+		t.Fatal("a new View inherited the previous row-name choices")
+	}
+}

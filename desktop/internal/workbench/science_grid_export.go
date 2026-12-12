@@ -126,12 +126,18 @@ func (s *gridSelection) encode(ctx context.Context, delimiter rune, headers, saf
 }
 
 func (g *scienceGrid) selectionTSV() (string, error) {
+	return g.selectedFields().tsv()
+}
+
+// Snapshot both axes before opening the native file dialog. The separate
+// copy-whole-rows command intentionally ignores the column range.
+func (g *scienceGrid) selectedFields() *gridSelection {
 	s := g.selection()
 	if g.cells.anchorColumn > 0 {
 		first, end := g.cellColumns()
 		s.first, s.end = first-1, end
 	}
-	return s.tsv()
+	return s
 }
 
 func (s *gridSelection) tsv() (string, error) {
@@ -168,7 +174,7 @@ func (a *App) exportScienceRows(g *scienceGrid, delimiter rune) {
 	if g.export.pending != nil || g.selected.Len() == 0 {
 		return
 	}
-	s := g.selection()
+	s := g.selectedFields()
 	headers, safe := !g.export.omitHeaders, !g.export.raw
 	lang := a.language()
 	extension := "csv"

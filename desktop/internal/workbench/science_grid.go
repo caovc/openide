@@ -41,8 +41,12 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		return
 	}
 	if page != g.page {
-		if g.page == nil || page.Name != g.page.Name || page.PreviewID != g.page.PreviewID ||
-			page.ColumnOffset != g.page.ColumnOffset || !slices.Equal(page.Columns, g.page.Columns) {
+		differentSource := g.page == nil || page.Name != g.page.Name || page.PreviewID != g.page.PreviewID
+		if differentSource {
+			g.export.includeRowNames, g.hideRowNames = false, false
+			g.mode = gridHeaderBoth
+		}
+		if differentSource || page.ColumnOffset != g.page.ColumnOffset || !slices.Equal(page.Columns, g.page.Columns) {
 			g.state.Scroll.ScrollToX(0)
 			g.widths = nil
 			g.active = 0
