@@ -57,7 +57,7 @@ func TestEarlierSessionsThatDidNotCloseAreLogged(t *testing.T) {
 	dir := t.TempDir()
 	crashes := crashDir(t, dir)
 	writeFile(t, filepath.Join(crashes, crashedSession), "panic: boom [recovered]\n\tpanic: boom\n\n"+
-		"goroutine 1 [running]:\nmain.main()\n\t/src/cmd/lithe/main.go:9 +0x1c\n")
+		"goroutine 1 [running]:\nmain.main()\n\t/src/cmd/openide/main.go:9 +0x1c\n")
 	writeFile(t, filepath.Join(crashes, killedSession), "")
 	writeFile(t, filepath.Join(crashes, "notes.txt"), "not a crash file")
 

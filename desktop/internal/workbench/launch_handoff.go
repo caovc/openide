@@ -11,7 +11,7 @@ import (
 )
 
 // A later start of Lithe on the same user data hands its launch to the copy already running
-// (cmd/lithe), which Core asks for with planLaunch's handOff. The running copy brings its window
+// (cmd/openide), which Core asks for with planLaunch's handOff. The running copy brings its window
 // forward and opens the start's folder or file there, the way Finder's Open With does, instead
 // of a second process opening a second workbench on the same settings. A process Lithe starts
 // itself for another window (launchClient) carries --new-window and keeps its own window.

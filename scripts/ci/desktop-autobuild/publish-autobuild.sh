@@ -75,11 +75,11 @@ cat > "$NOTES" <<EOF
 
 ### 下载
 
-- macOS（Intel）：\`lithe-$V-darwin-amd64.dmg\`，或 \`lithe-$V-darwin-amd64.zip\`
-- macOS（Apple 芯片）：\`lithe-$V-darwin-arm64.dmg\`，或 \`lithe-$V-darwin-arm64.zip\`
-- Windows x64：安装程序 \`lithe-$V-windows-amd64-setup.exe\`，或免安装的 \`lithe-$V-windows-amd64.zip\`
-- Linux x64：[\`lithe_${NATIVE_VERSION}_amd64.deb\`]($DOWNLOAD_URL/lithe_${NATIVE_VERSION}_amd64.deb)、[\`lithe-$NATIVE_VERSION-1.x86_64.rpm\`]($DOWNLOAD_URL/lithe-$NATIVE_VERSION-1.x86_64.rpm)，或 [\`lithe-$V-linux-amd64.tar.gz\`]($DOWNLOAD_URL/lithe-$V-linux-amd64.tar.gz)
-- Linux ARM64：[\`lithe_${NATIVE_VERSION}_arm64.deb\`]($DOWNLOAD_URL/lithe_${NATIVE_VERSION}_arm64.deb)、[\`lithe-$NATIVE_VERSION-1.aarch64.rpm\`]($DOWNLOAD_URL/lithe-$NATIVE_VERSION-1.aarch64.rpm)，或 [\`lithe-$V-linux-arm64.tar.gz\`]($DOWNLOAD_URL/lithe-$V-linux-arm64.tar.gz)
+- macOS（Intel）：\`openide-$V-darwin-amd64.dmg\`，或 \`openide-$V-darwin-amd64.zip\`
+- macOS（Apple 芯片）：\`openide-$V-darwin-arm64.dmg\`，或 \`openide-$V-darwin-arm64.zip\`
+- Windows x64：安装程序 \`openide-$V-windows-amd64-setup.exe\`，或免安装的 \`openide-$V-windows-amd64.zip\`
+- Linux x64：[\`openide_${NATIVE_VERSION}_amd64.deb\`]($DOWNLOAD_URL/openide_${NATIVE_VERSION}_amd64.deb)、[\`openide-$NATIVE_VERSION-1.x86_64.rpm\`]($DOWNLOAD_URL/openide-$NATIVE_VERSION-1.x86_64.rpm)，或 [\`openide-$V-linux-amd64.tar.gz\`]($DOWNLOAD_URL/openide-$V-linux-amd64.tar.gz)
+- Linux ARM64：[\`openide_${NATIVE_VERSION}_arm64.deb\`]($DOWNLOAD_URL/openide_${NATIVE_VERSION}_arm64.deb)、[\`openide-$NATIVE_VERSION-1.aarch64.rpm\`]($DOWNLOAD_URL/openide-$NATIVE_VERSION-1.aarch64.rpm)，或 [\`openide-$V-linux-arm64.tar.gz\`]($DOWNLOAD_URL/openide-$V-linux-arm64.tar.gz)
 
 每个文件都有同名的 \`.sha256\` 校验文件。
 
@@ -87,7 +87,7 @@ cat > "$NOTES" <<EOF
 
 - macOS 提供 Intel 和 Apple 芯片版本，请选择与设备匹配的架构。
 - 使用带 AutoBuild 版本后缀的客户端可在应用内检查更新。旧客户端首次接入时请手动安装此包。
-- $MACOS_SIGNING_ZH如果 macOS 提示无法打开 Lithe Desktop.app，请在“应用程序”中按住 Control 点按应用并选择“打开”；如果仍被阻止，可在终端执行 \`xattr -dr com.apple.quarantine "/Applications/Lithe Desktop.app"\`。仅对可信来源的应用使用。
+- $MACOS_SIGNING_ZH如果 macOS 提示无法打开 OpenIDE.app，请在“应用程序”中按住 Control 点按应用并选择“打开”；如果仍被阻止，可在终端执行 \`xattr -dr com.apple.quarantine "/Applications/OpenIDE.app"\`。仅对可信来源的应用使用。
 - $WINDOWS_SIGNING_ZH显示 SmartScreen 提示时，确认来源可信后选择“更多信息”，再选择“仍要运行”。
 
 ---
@@ -102,11 +102,11 @@ This is the latest automatic build of Lithe Desktop. The links below follow the 
 
 ### Downloads
 
-- macOS (Intel): \`lithe-$V-darwin-amd64.dmg\`, or \`lithe-$V-darwin-amd64.zip\`
-- macOS (Apple silicon): \`lithe-$V-darwin-arm64.dmg\`, or \`lithe-$V-darwin-arm64.zip\`
-- Windows x64: the installer \`lithe-$V-windows-amd64-setup.exe\`, or the portable \`lithe-$V-windows-amd64.zip\`
-- Linux x64: [\`lithe_${NATIVE_VERSION}_amd64.deb\`]($DOWNLOAD_URL/lithe_${NATIVE_VERSION}_amd64.deb), [\`lithe-$NATIVE_VERSION-1.x86_64.rpm\`]($DOWNLOAD_URL/lithe-$NATIVE_VERSION-1.x86_64.rpm), or [\`lithe-$V-linux-amd64.tar.gz\`]($DOWNLOAD_URL/lithe-$V-linux-amd64.tar.gz)
-- Linux ARM64: [\`lithe_${NATIVE_VERSION}_arm64.deb\`]($DOWNLOAD_URL/lithe_${NATIVE_VERSION}_arm64.deb), [\`lithe-$NATIVE_VERSION-1.aarch64.rpm\`]($DOWNLOAD_URL/lithe-$NATIVE_VERSION-1.aarch64.rpm), or [\`lithe-$V-linux-arm64.tar.gz\`]($DOWNLOAD_URL/lithe-$V-linux-arm64.tar.gz)
+- macOS (Intel): \`openide-$V-darwin-amd64.dmg\`, or \`openide-$V-darwin-amd64.zip\`
+- macOS (Apple silicon): \`openide-$V-darwin-arm64.dmg\`, or \`openide-$V-darwin-arm64.zip\`
+- Windows x64: the installer \`openide-$V-windows-amd64-setup.exe\`, or the portable \`openide-$V-windows-amd64.zip\`
+- Linux x64: [\`openide_${NATIVE_VERSION}_amd64.deb\`]($DOWNLOAD_URL/openide_${NATIVE_VERSION}_amd64.deb), [\`openide-$NATIVE_VERSION-1.x86_64.rpm\`]($DOWNLOAD_URL/openide-$NATIVE_VERSION-1.x86_64.rpm), or [\`openide-$V-linux-amd64.tar.gz\`]($DOWNLOAD_URL/openide-$V-linux-amd64.tar.gz)
+- Linux ARM64: [\`openide_${NATIVE_VERSION}_arm64.deb\`]($DOWNLOAD_URL/openide_${NATIVE_VERSION}_arm64.deb), [\`openide-$NATIVE_VERSION-1.aarch64.rpm\`]($DOWNLOAD_URL/openide-$NATIVE_VERSION-1.aarch64.rpm), or [\`openide-$V-linux-arm64.tar.gz\`]($DOWNLOAD_URL/openide-$V-linux-arm64.tar.gz)
 
 Every file has a \`.sha256\` checksum file of the same name.
 
@@ -114,7 +114,7 @@ Every file has a \`.sha256\` checksum file of the same name.
 
 - macOS builds cover Intel and Apple silicon; choose the architecture matching your Mac.
 - Builds with an AutoBuild version suffix can check for updates in the app. Install this package once to move from an older build.
-- $MACOS_SIGNING_EN If macOS says it cannot open Lithe Desktop.app, Control-click it in Applications and choose Open. If it is still blocked, run \`xattr -dr com.apple.quarantine "/Applications/Lithe Desktop.app"\` in Terminal. Use this only for an app from a source you trust.
+- $MACOS_SIGNING_EN If macOS says it cannot open OpenIDE.app, Control-click it in Applications and choose Open. If it is still blocked, run \`xattr -dr com.apple.quarantine "/Applications/OpenIDE.app"\` in Terminal. Use this only for an app from a source you trust.
 - $WINDOWS_SIGNING_EN If Windows shows a SmartScreen prompt, confirm that the source is trusted, choose More info, then choose Run anyway.
 EOF
 

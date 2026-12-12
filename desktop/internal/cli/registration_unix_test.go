@@ -25,7 +25,7 @@ func TestCLIRegistrationReadsWithoutWritingAndPublishesGuardedEdits(t *testing.T
 	if err := os.WriteFile(source, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
-	m := &Manager{Kernel: core.NewClient(), Directory: filepath.Join(root, "user bin"), Executable: "/Applications/Lithe's.app/Contents/MacOS/lithe", source: func(ctx context.Context) (nativeSource, error) { return captureSource(ctx, "zsh", source) }}
+	m := &Manager{Kernel: core.NewClient(), Directory: filepath.Join(root, "user bin"), Executable: "/Applications/OpenIDE's.app/Contents/MacOS/openide", source: func(ctx context.Context) (nativeSource, error) { return captureSource(ctx, "zsh", source) }}
 	state, err := m.Read(ctx)
 	if err != nil || state.Installed {
 		t.Fatalf("read: %+v %v", state, err)
@@ -36,6 +36,9 @@ func TestCLIRegistrationReadsWithoutWritingAndPublishesGuardedEdits(t *testing.T
 	state, err = m.Apply(ctx, state, true)
 	if err != nil || !state.Installed {
 		t.Fatalf("install/readback: %+v %v", state, err)
+	}
+	if want := filepath.Join(m.Directory, "openide"); state.Launcher != want {
+		t.Fatalf("installed launcher = %q, want %q", state.Launcher, want)
 	}
 	registered, err := os.ReadFile(source)
 	if err != nil {
@@ -48,7 +51,7 @@ func TestCLIRegistrationReadsWithoutWritingAndPublishesGuardedEdits(t *testing.T
 	if err != nil || !state.Installed {
 		t.Fatalf("idempotent install: %v", err)
 	}
-	m.Executable = "/Applications/Updated Lithe.app/Contents/MacOS/lithe"
+	m.Executable = "/Applications/Updated OpenIDE.app/Contents/MacOS/openide"
 	state, err = m.Read(ctx)
 	if err != nil || state.Installed || !state.Registered {
 		t.Fatalf("moved installation status: %+v %v", state, err)
@@ -92,7 +95,7 @@ func TestCLIRegistrationRejectsUnrelatedLauncherAndRetargetedSymlink(t *testing.
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
-	m := &Manager{Kernel: core.NewClient(), Directory: filepath.Join(root, "bin"), Executable: "/app/lithe", source: func(ctx context.Context) (nativeSource, error) { return captureSource(ctx, "zsh", link) }}
+	m := &Manager{Kernel: core.NewClient(), Directory: filepath.Join(root, "bin"), Executable: "/app/openide", source: func(ctx context.Context) (nativeSource, error) { return captureSource(ctx, "zsh", link) }}
 	state, err := m.Read(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +132,7 @@ func TestCLILauncherPreservesNativeArguments(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	root := t.TempDir()
-	executable := filepath.Join(root, "Lithe's app")
+	executable := filepath.Join(root, "OpenIDE's app")
 	if err := os.WriteFile(executable, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +140,7 @@ func TestCLILauncherPreservesNativeArguments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	launcher := filepath.Join(root, "lithe")
+	launcher := filepath.Join(root, launcherName)
 	if err := os.WriteFile(launcher, []byte(edit.Launcher), 0700); err != nil {
 		t.Fatal(err)
 	}

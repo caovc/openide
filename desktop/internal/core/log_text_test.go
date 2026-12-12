@@ -92,7 +92,7 @@ func TestLogPanicStackReadsACrashReport(t *testing.T) {
 		"\n" +
 		"goroutine 1 [chan receive]:\n" +
 		"main.main()\n" +
-		"\t/Users/someone/src/desktop/cmd/lithe/main.go:40 +0x10\n"
+		"\t/Users/someone/src/desktop/cmd/openide/main.go:40 +0x10\n"
 	want := "workbench.parse[...] parse.go:12 < workbench.(*App).draw app.go:905 < created by workbench.(*App).Run app.go:840"
 	if got := LogPanicStack([]byte(report)); got != want {
 		t.Fatalf("LogPanicStack =\n%q\nwant\n%q", got, want)

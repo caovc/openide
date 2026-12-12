@@ -11,7 +11,7 @@
     "verificationStatus": "pending",
     "evidence": [
       "desktop/internal/loginenv/loginenv.go",
-      "desktop/cmd/lithe/main.go",
+      "desktop/cmd/openide/main.go",
       "desktop/internal/workbench/toolchains.go",
       "desktop/internal/loginenv/loginenv_unix.go",
       "desktop/internal/loginenv/loginenv_unix_test.go",
@@ -23,7 +23,7 @@
     "verificationStatus": "not-applicable",
     "evidence": [
       "desktop/internal/loginenv/loginenv.go",
-      "desktop/cmd/lithe/main.go",
+      "desktop/cmd/openide/main.go",
       "desktop/internal/workbench/toolchains.go",
       "desktop/internal/loginenv/loginenv_windows.go",
       "desktop/internal/core/log_span.go"
@@ -34,7 +34,7 @@
     "verificationStatus": "pending",
     "evidence": [
       "desktop/internal/loginenv/loginenv.go",
-      "desktop/cmd/lithe/main.go",
+      "desktop/cmd/openide/main.go",
       "desktop/internal/workbench/toolchains.go",
       "desktop/internal/loginenv/loginenv_unix.go",
       "desktop/internal/loginenv/loginenv_unix_test.go",

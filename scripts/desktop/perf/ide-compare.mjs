@@ -78,9 +78,9 @@ const FRESH_LIBRARY_FOLDERS = new Set([
 
 const IDES = {
   lithe: {
-    label: 'Lithe',
-    bundles: ['Lithe Desktop.app'],
-    executable: 'Contents/MacOS/lithe',
+    label: 'OpenIDE',
+    bundles: ['OpenIDE.app'],
+    executable: 'Contents/MacOS/openide',
     quitSeconds: 20,
     profileNote: 'shadow $HOME whose Library/Application Support and Caches are empty; no plugins',
     prepare(profile, setup) {

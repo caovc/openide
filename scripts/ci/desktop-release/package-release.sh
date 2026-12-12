@@ -140,8 +140,8 @@ case "$GOOS" in
         APPLE_ARGS+=("${SIGN_ARGS[@]+"${SIGN_ARGS[@]}"}")
         "$ROOT_DIR/scripts/desktop/package-desktop.sh" "${APPLE_ARGS[@]+"${APPLE_ARGS[@]}"}"
 
-        APP="$OUT_DIR/Lithe Desktop.app"
-        STEM="lithe-$VERSION-darwin-$ARCH"
+        APP="$OUT_DIR/OpenIDE.app"
+        STEM="openide-$VERSION-darwin-$ARCH"
         PLIST="$APP/Contents/Info.plist"
         BUNDLE_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")"
         if [[ "$BUNDLE_VERSION" != "$VERSION" ]]; then
@@ -171,7 +171,7 @@ case "$GOOS" in
         done
         ;;
     windows)
-        STEM="lithe-$VERSION-windows-$ARCH"
+        STEM="openide-$VERSION-windows-$ARCH"
         "$ROOT_DIR/scripts/desktop/package-desktop.sh" --arch "$ARCH" --format "$FORMATS" --out "$OUT_DIR" --stable \
             "${SIGN_ARGS[@]+"${SIGN_ARGS[@]}"}"
 
@@ -181,14 +181,14 @@ case "$GOOS" in
             printf '%s\n' 'The Windows installer or zip is missing or empty.' >&2
             exit 1
         fi
-        if ! unzip -l "$ZIP" | awk '$NF == "lithe.exe" { found = 1 } END { exit !found }'; then
-            printf '%s\n' "The Windows archive does not contain lithe.exe: $ZIP" >&2
+        if ! unzip -l "$ZIP" | awk '$NF == "openide.exe" { found = 1 } END { exit !found }'; then
+            printf '%s\n' "The Windows archive does not contain openide.exe: $ZIP" >&2
             exit 1
         fi
         VERIFY_DIR="$(mktemp -d "$OUT_DIR/.lithe-verify.XXXXXX")"
         trap 'rm -rf -- "$VERIFY_DIR"' EXIT
-        EXTRACTED_PROGRAM="$VERIFY_DIR/lithe.exe"
-        unzip -p "$ZIP" lithe.exe > "$EXTRACTED_PROGRAM"
+        EXTRACTED_PROGRAM="$VERIFY_DIR/openide.exe"
+        unzip -p "$ZIP" openide.exe > "$EXTRACTED_PROGRAM"
         if [[ ! -s "$EXTRACTED_PROGRAM" ]] || ! contains_version_line "$EXTRACTED_PROGRAM"; then
             printf '%s\n' "The extracted Windows program does not carry $EXPECTED_VERSION_LINE." >&2
             exit 1
@@ -229,9 +229,9 @@ case "$GOOS" in
             EXPECTED_MACHINE="aarch64"
             RUST_TARGET="aarch64-unknown-linux-gnu"
         fi
-        STEM="lithe-$VERSION-linux-$ARCH"
-        DEB_NAME="lithe_${VERSION}_${DEB_ARCH}.deb"
-        RPM_NAME="lithe-$VERSION-1.$RPM_ARCH.rpm"
+        STEM="openide-$VERSION-linux-$ARCH"
+        DEB_NAME="openide_${VERSION}_${DEB_ARCH}.deb"
+        RPM_NAME="openide-$VERSION-1.$RPM_ARCH.rpm"
         if [[ -n "${LITHE_LINUX_BUILD_ENV:-}" ]]; then
             "$LITHE_LINUX_BUILD_ENV" exec "$ROOT_DIR/scripts/desktop/package-desktop.sh" --arch "$ARCH" --format "$FORMATS" --out "$OUT_DIR" --stable
         else
@@ -245,14 +245,14 @@ case "$GOOS" in
             printf '%s\n' 'The Linux tarball, Debian package or RPM is missing or empty.' >&2
             exit 1
         fi
-        if ! tar -tzf "$TARBALL" | awk -v program="$STEM/lithe" '$0 == program { found = 1 } END { exit !found }'; then
-            printf '%s\n' "The Linux archive does not contain $STEM/lithe." >&2
+        if ! tar -tzf "$TARBALL" | awk -v program="$STEM/openide" '$0 == program { found = 1 } END { exit !found }'; then
+            printf '%s\n' "The Linux archive does not contain $STEM/openide." >&2
             exit 1
         fi
         VERIFY_DIR="$(mktemp -d "$OUT_DIR/.lithe-verify.XXXXXX")"
         trap 'rm -rf -- "$VERIFY_DIR"' EXIT
-        EXTRACTED_PROGRAM="$VERIFY_DIR/lithe"
-        tar -xOzf "$TARBALL" "$STEM/lithe" > "$EXTRACTED_PROGRAM"
+        EXTRACTED_PROGRAM="$VERIFY_DIR/openide"
+        tar -xOzf "$TARBALL" "$STEM/openide" > "$EXTRACTED_PROGRAM"
         if [[ ! -s "$EXTRACTED_PROGRAM" ]]; then
             printf '%s\n' 'The extracted Linux program is empty.' >&2
             exit 1

@@ -80,7 +80,7 @@ else
 fi
 
 if [[ "$GOOS" == linux && -n "${LITHE_LINUX_MAX_GLIBC:-}" ]]; then
-    STEM="lithe-$VERSION-linux-$ARCH"
+    STEM="openide-$VERSION-linux-$ARCH"
     TARBALL="$PACKAGE_DIR/$STEM.tar.gz"
     if [[ ! -s "$TARBALL" ]]; then
         printf '%s\n' "viva package did not produce $TARBALL." >&2
@@ -88,8 +88,8 @@ if [[ "$GOOS" == linux && -n "${LITHE_LINUX_MAX_GLIBC:-}" ]]; then
     fi
     VERIFY_DIR="$(mktemp -d "$PACKAGE_DIR/.lithe-verify.XXXXXX")"
     trap 'rm -rf -- "$VERIFY_DIR"' EXIT
-    EXTRACTED_PROGRAM="$VERIFY_DIR/lithe"
-    tar -xOzf "$TARBALL" "$STEM/lithe" > "$EXTRACTED_PROGRAM"
+    EXTRACTED_PROGRAM="$VERIFY_DIR/openide"
+    tar -xOzf "$TARBALL" "$STEM/openide" > "$EXTRACTED_PROGRAM"
     if [[ ! -s "$EXTRACTED_PROGRAM" ]]; then
         printf '%s\n' "The extracted Linux program from $TARBALL is empty." >&2
         exit 1
@@ -111,7 +111,7 @@ fi
 # Even without a Developer ID, the assembled bundle must have a valid resource seal.
 # The linker's executable-only signature does not cover Info.plist or bundle resources.
 if [[ "$GOOS" == darwin ]]; then
-    codesign --verify --deep --strict "$PACKAGE_DIR/Lithe Desktop.app"
+    codesign --verify --deep --strict "$PACKAGE_DIR/OpenIDE.app"
 fi
 
 mkdir -p "$OUT_DIR"

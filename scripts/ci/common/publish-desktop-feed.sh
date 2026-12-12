@@ -66,8 +66,8 @@ digest() {
 # This version's update archives; the dmg, deb and rpm are not installed by the updater.
 shopt -s nullglob
 ARCHIVES=()
-for path in "$DIR/lithe-$VERSION-darwin-"*.zip "$DIR/lithe-$VERSION-windows-"*-setup.exe \
-    "$DIR/lithe-$VERSION-windows-"*.zip "$DIR/lithe-$VERSION-linux-"*.tar.gz; do
+for path in "$DIR/openide-$VERSION-darwin-"*.zip "$DIR/openide-$VERSION-windows-"*-setup.exe \
+    "$DIR/openide-$VERSION-windows-"*.zip "$DIR/openide-$VERSION-linux-"*.tar.gz; do
     cp -- "$path" "$WORK/archives/"
     ARCHIVES+=("$(basename "$path")")
 done
@@ -173,7 +173,7 @@ if [[ -n "$PREVIOUS" ]]; then
     previous_tag="desktop-v$PREVIOUS"
     if [[ "$FEED_NAME" == autobuild ]]; then previous_tag="$RELEASE_TAG"; fi
     for archive in "${ARCHIVES[@]}"; do
-        if [[ ! "$archive" =~ ^"lithe-$VERSION-"(darwin|windows|linux)-(amd64|arm64)\.(zip|tar\.gz)$ ]]; then
+        if [[ ! "$archive" =~ ^"openide-$VERSION-"(darwin|windows|linux)-(amd64|arm64)\.(zip|tar\.gz)$ ]]; then
             continue
         fi
         os="${BASH_REMATCH[1]}" arch="${BASH_REMATCH[2]}" ext="${BASH_REMATCH[3]}"
@@ -181,7 +181,7 @@ if [[ -n "$PREVIOUS" ]]; then
             printf '%s\n' "::notice::No delta update for $os/$arch from $PREVIOUS: its client cannot install a Windows patch, so it downloads the full installer."
             continue
         fi
-        old="lithe-$PREVIOUS-$os-$arch.$ext"
+        old="openide-$PREVIOUS-$os-$arch.$ext"
         mkdir -p "$WORK/previous/$os-$arch"
         if ! gh release download "$previous_tag" --repo "$GITHUB_REPOSITORY" --pattern "$old" \
             --pattern "$old.sha256" --dir "$WORK/previous/$os-$arch" >/dev/null 2>"$WORK/previous.err"; then

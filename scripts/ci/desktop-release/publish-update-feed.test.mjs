@@ -66,7 +66,7 @@ while [[ $# -gt 0 ]]; do
     -patch-from)
       platform="\${2%%=*}" rest="\${2#*=}"
       from="\${rest%%=*}" os="\${platform%/*}" arch="\${platform#*/}"
-      for archive in "$dir/lithe-$version-$os-$arch.zip" "$dir/lithe-$version-$os-$arch.tar.gz"; do
+      for archive in "$dir/openide-$version-$os-$arch.zip" "$dir/openide-$version-$os-$arch.tar.gz"; do
         if [[ -f "$archive" ]]; then printf patch > "$archive.$from.patch"; fi
       done
       shift 2 ;;
@@ -90,8 +90,8 @@ async function writePackage(dir, name, content = name) {
 
 // The archives the previous release (0.8.2 unless a test names another) holds: no Intel macOS
 // zip, and the rest with their .sha256.
-const previousArchives = (previous = '0.8.2') => [`lithe-${previous}-darwin-arm64.zip`,
-  `lithe-${previous}-windows-amd64.zip`, `lithe-${previous}-linux-amd64.tar.gz`, `lithe-${previous}-linux-arm64.tar.gz`];
+const previousArchives = (previous = '0.8.2') => [`openide-${previous}-darwin-arm64.zip`,
+  `openide-${previous}-windows-amd64.zip`, `openide-${previous}-linux-amd64.tar.gz`, `openide-${previous}-linux-arm64.tar.gz`];
 
 // A stable feed offering version; for the previous release it lists that release's archives'
 // digests, all right but the Linux arm64 one, and for another version patches from 0.8.2.
@@ -195,7 +195,7 @@ test('a feed offering the previous version makes delta updates from its verified
     assert.equal(run.code, 0, run.stderr);
     const args = await run.read('viva-args');
     for (const platform of ['darwin/arm64', 'windows/amd64', 'linux/amd64']) {
-      assert.match(args, new RegExp(`^${platform}=0\\.8\\.2=.*lithe-0\\.8\\.2-${platform.replace('/', '-')}\\.(zip|tar\\.gz)$`, 'm'));
+      assert.match(args, new RegExp(`^${platform}=0\\.8\\.2=.*openide-0\\.8\\.2-${platform.replace('/', '-')}\\.(zip|tar\\.gz)$`, 'm'));
     }
     // Intel macOS has no previous archive and the Linux arm64 one differs from the feed.
     assert.doesNotMatch(args, /darwin\/amd64=|linux\/arm64=/);
@@ -203,9 +203,9 @@ test('a feed offering the previous version makes delta updates from its verified
     assert.match(run.stdout, /::warning::No delta update for linux\/arm64: .* does not match/);
     // The patches are up before the feed that lists them, and the feed release is reused.
     assert.equal(await run.read('uploads'), [
-      'desktop-v0.9.0 lithe-0.9.0-darwin-arm64.zip.0.8.2.patch',
-      'desktop-v0.9.0 lithe-0.9.0-linux-amd64.tar.gz.0.8.2.patch',
-      'desktop-v0.9.0 lithe-0.9.0-windows-amd64.zip.0.8.2.patch',
+      'desktop-v0.9.0 openide-0.9.0-darwin-arm64.zip.0.8.2.patch',
+      'desktop-v0.9.0 openide-0.9.0-linux-amd64.tar.gz.0.8.2.patch',
+      'desktop-v0.9.0 openide-0.9.0-windows-amd64.zip.0.8.2.patch',
       'desktop-update-feed stable.notes.md', 'desktop-update-feed stable.json', 'desktop-update-feed stable.json.sig', ''].join('\n'));
     assert.doesNotMatch(await run.read('gh-log'), /release create/);
     await assertKeyReachesVivaAlone(run);
@@ -226,7 +226,7 @@ for (const previous of ['0.8.0', '0.8.1']) {
       assert.match(run.stdout, new RegExp(`::notice::No delta update for windows/amd64 from ${previous.replaceAll('.', '\\.')}:`));
       assert.doesNotMatch(await run.read('uploads'), /windows-amd64\.zip\.[0-9.]+\.patch/);
       // The installer and the zip are still listed, so the client downloads the installer.
-      assert.match(await run.read('viva-archives'), /^lithe-0\.9\.0-windows-amd64-setup\.exe$/m);
+      assert.match(await run.read('viva-archives'), /^openide-0\.9\.0-windows-amd64-setup\.exe$/m);
     }));
 }
 
@@ -269,7 +269,7 @@ test('CNB_FEED_OUT_DIR writes a separately signed CNB feed, notes, patches and p
     assert.equal(await run.read('cnb-out/stable.notes.md'),
       '<!-- lithe-update-notes version=0.9.0 -->\n## 中文\n\n新功能。\n\n## English\n\nNew things.\n');
     assert.equal((await run.read('cnb-out/previous-version.txt')).trim(), '0.8.2');
-    assert.equal(await run.exists('cnb-out/patches/lithe-0.9.0-darwin-arm64.zip.0.8.2.patch'), true);
-    assert.equal(await run.exists('cnb-out/patches/lithe-0.9.0-windows-amd64.zip.0.8.2.patch'), true);
+    assert.equal(await run.exists('cnb-out/patches/openide-0.9.0-darwin-arm64.zip.0.8.2.patch'), true);
+    assert.equal(await run.exists('cnb-out/patches/openide-0.9.0-windows-amd64.zip.0.8.2.patch'), true);
     await assertKeyReachesVivaAlone(run);
   }));

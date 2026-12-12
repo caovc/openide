@@ -4,7 +4,7 @@
 
 OpenIDE 是面向 **R 和 SAS 数据分析**的原生桌面 IDE。它沿用 Lithe-IDEA 的编辑器、项目树、搜索、终端、Git 和插件体系，让你在同一个工作区里编写脚本、执行代码、查看对象和核对结果。
 
-项目处于开发阶段。数据科学功能在 [feat/data-science-workbench](https://github.com/caovc/openide/tree/feat/data-science-workbench) 分支开发。目前从源码运行，构建脚本和可执行文件仍沿用 `lithe` 名称。
+项目处于开发阶段。数据科学功能在 [feat/data-science-workbench](https://github.com/caovc/openide/tree/feat/data-science-workbench) 分支开发。目前从源码运行，开发构建生成的可执行文件名为 `openide`。
 
 ## 分析工作流
 
@@ -25,7 +25,7 @@ OpenIDE 是面向 **R 和 SAS 数据分析**的原生桌面 IDE。它沿用 Lith
 git clone -b feat/data-science-workbench https://github.com/caovc/openide.git
 cd openide
 make build
-./scripts/desktop/desktop-go.sh run ./cmd/lithe
+./scripts/desktop/desktop-go.sh run ./cmd/openide
 ```
 
 ### 运行第一个 R 分析
@@ -44,11 +44,11 @@ plot(cars$wt, cars$mpg, xlab = "Weight", ylab = "MPG")
 
 ### 安装可选插件
 
-在仓库根目录按需执行下列命令。前两项打包脚本使用 Node.js，SAS 还需要 .NET 10 SDK。构建后在“设置 → 插件”中选择从磁盘安装，使用 `.artifacts/integrations/` 下对应的插件包或插件目录。
+在仓库根目录按需执行下列命令。前两项打包脚本使用 Node.js 22+。R 插件打包还需要 curl 和 zip/unzip（Windows 上使用 tar.exe），SAS 构建需要 .NET 10 SDK。构建后在“设置 → 插件”中选择从磁盘安装，使用 `.artifacts/integrations/` 下对应的插件 ZIP 文件。
 
 | 插件 | 构建命令 | 启动 IDE 前的准备 |
 | --- | --- | --- |
-| R 语言服务 | `node integrations/r/language/package.mjs` | 安装 Ark 和 R，使 `ark` 在 PATH 中可见并设置 `R_HOME`。 |
+| R 语言服务 | `node integrations/r/language/package.mjs` | 安装 R 并设置 `R_HOME`。插件已内置 Ark。 |
 | SAS | `node integrations/sas/scripts/package.mjs` | 把生成的 `OpenIDE.Sas.exe` 所在目录加入 PATH，并配置本机 SAS。 |
 | AI | `bash integrations/agents/build.sh` | 准备 [codex-acp](https://github.com/agentclientprotocol/codex-acp) 或 [claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp)。 |
 

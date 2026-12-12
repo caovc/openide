@@ -104,17 +104,17 @@ func newPackage(t *testing.T, base string) (root, executable string) {
 	var dir string
 	switch runtime.GOOS {
 	case "darwin":
-		root = filepath.Join(base, "Lithe.app")
+		root = filepath.Join(base, "OpenIDE.app")
 		dir = filepath.Join(root, "Contents", "MacOS")
-		executable = filepath.Join(dir, "lithe")
+		executable = filepath.Join(dir, "openide")
 	case "windows":
-		root = filepath.Join(base, "Lithe")
+		root = filepath.Join(base, "OpenIDE")
 		dir = root
-		executable = filepath.Join(dir, "lithe.exe")
+		executable = filepath.Join(dir, "openide.exe")
 	default:
-		root = filepath.Join(base, "Lithe")
+		root = filepath.Join(base, "OpenIDE")
 		dir = root
-		executable = filepath.Join(dir, "lithe")
+		executable = filepath.Join(dir, "openide")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)

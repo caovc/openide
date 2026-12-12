@@ -14,12 +14,15 @@ test('both channels cover all five targets and twelve downloadable packages', ()
     ['darwin:arm64@macos-26', 'darwin:amd64@macos-26', 'windows:amd64@windows-2022', 'linux:amd64@ubuntu-22.04', 'linux:arm64@ubuntu-22.04-arm']);
   const names = packageNames(version);
   assert.equal(names.length, 12);
+  assert.ok(names.includes(`openide-${version}-windows-amd64-setup.exe`));
+  assert.ok(names.includes(`openide-${version}-windows-amd64.zip`));
   for (const arch of ['arm64', 'amd64']) {
-    for (const format of ['dmg', 'zip']) assert.ok(names.includes(`lithe-${version}-darwin-${arch}.${format}`));
-    assert.ok(names.includes(`lithe_${version}_${arch}.deb`));
+    for (const format of ['dmg', 'zip']) assert.ok(names.includes(`openide-${version}-darwin-${arch}.${format}`));
+    assert.ok(names.includes(`openide-${version}-linux-${arch}.tar.gz`));
+    assert.ok(names.includes(`openide_${version}_${arch}.deb`));
   }
-  assert.ok(names.includes(`lithe-${version}-1.x86_64.rpm`));
-  assert.ok(names.includes(`lithe-${version}-1.aarch64.rpm`));
+  assert.ok(names.includes(`openide-${version}-1.x86_64.rpm`));
+  assert.ok(names.includes(`openide-${version}-1.aarch64.rpm`));
   assert.throws(() => packageNames(version, 'windows', 'arm64'), /Unsupported/);
   assert.throws(() => packageNames('../bad'), /version/);
 });
@@ -34,7 +37,7 @@ test('publication refuses missing Intel, missing RPM, corrupt or unexpected arti
       await writeFile(path.join(root, `${name}.sha256`), `${createHash('sha256').update(bytes).digest('hex')}  ${name}\n`);
     }
     await verifyPackages(version, root);
-    for (const name of [`lithe-${version}-darwin-amd64.dmg`, `lithe-${version}-1.aarch64.rpm`]) {
+    for (const name of [`openide-${version}-darwin-amd64.dmg`, `openide-${version}-1.aarch64.rpm`]) {
       const bytes = await readFile(path.join(root, name));
       await rm(path.join(root, name));
       await assert.rejects(verifyPackages(version, root), /missing|ENOENT/i);

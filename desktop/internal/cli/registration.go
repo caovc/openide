@@ -15,7 +15,7 @@ import (
 )
 
 var ErrUnsupportedShell = errors.New("unsupported login shell")
-var ErrLauncherConflict = errors.New("CLI launcher is not managed by Lithe")
+var ErrLauncherConflict = errors.New("CLI launcher is not managed by OpenIDE")
 
 // State is a native read baseline, retained privately by the settings page until
 // an explicit click. Apply rejects external edits rather than overwriting them.

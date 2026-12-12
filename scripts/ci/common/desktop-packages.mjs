@@ -42,12 +42,12 @@ export function packageNames(version, os, arch) {
   }
   target(os, arch);
   const nativeVersion = version.replace('-autobuild.', '~autobuild.');
-  const stem = `lithe-${version}-${os}-${arch}`;
+  const stem = `openide-${version}-${os}-${arch}`;
   switch (os) {
     case 'darwin': return [`${stem}.dmg`, `${stem}.zip`];
     case 'windows': return [`${stem}-setup.exe`, `${stem}.zip`];
-    case 'linux': return [`lithe_${nativeVersion}_${arch}.deb`,
-      `lithe-${nativeVersion}-1.${arch === 'amd64' ? 'x86_64' : 'aarch64'}.rpm`, `${stem}.tar.gz`];
+    case 'linux': return [`openide_${nativeVersion}_${arch}.deb`,
+      `openide-${nativeVersion}-1.${arch === 'amd64' ? 'x86_64' : 'aarch64'}.rpm`, `${stem}.tar.gz`];
   }
 }
 

@@ -223,6 +223,7 @@ test('macOS ad hoc packaging uses Viva signing rather than skipping the resource
   await withFixture({ goos: 'darwin', goarch: 'arm64', rustHost: 'aarch64-apple-darwin' }, async ({ root, run }) => {
     await run('bash', ['scripts/desktop/package-desktop.sh', '--ad-hoc-sign']);
     const args = (await readFile(path.join(root, 'viva-args.txt'), 'utf8')).trim().split('\n');
+    assert.equal(path.basename(args[args.indexOf('-o') + 1]), 'OpenIDE.app');
     assert.equal(args[args.indexOf('--sign-identity') + 1], '-');
     assert.equal(args.includes('--no-sign'), false);
   });
@@ -349,6 +350,18 @@ test('packaging stops before building the client when a remote server build fail
     assert.deepEqual(await generatedFiles(root), []);
   });
 });
+
+for (const [goos, binary] of [['linux', 'openide'], ['windows', 'openide.exe']]) {
+  test(`make run builds and starts ${binary} on ${goos}`, async () => {
+    await withFixture({ goos, goarch: 'amd64' }, async ({ run }) => {
+      const commands = await run('make', ['-n', '--no-print-directory', '-C', 'desktop', 'run']);
+      const output = `../.artifacts/desktop/bin/${binary}`;
+      const [build, launch] = commands.split('\n');
+      assert.ok(build.includes(`-o ${output} ./cmd/openide`), build);
+      assert.equal(launch, output);
+    });
+  });
+}
 
 test('make core stages the GNU core on Windows', async () => {
   await withFixture({ goos: 'windows', goarch: 'amd64', rustHost: 'x86_64-pc-windows-msvc' }, async ({ root, run, coreBuilds }) => {

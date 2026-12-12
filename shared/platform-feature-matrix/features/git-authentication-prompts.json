@@ -13,7 +13,7 @@
       "desktop/internal/core/gitauth.go",
       "desktop/internal/workbench/git_auth.go",
       "desktop/internal/workbench/git_auth_test.go",
-      "desktop/cmd/lithe/main.go"
+      "desktop/cmd/openide/main.go"
     ]
   },
   "windows": {
@@ -23,7 +23,7 @@
       "desktop/internal/core/gitauth.go",
       "desktop/internal/workbench/git_auth.go",
       "desktop/internal/workbench/git_auth_test.go",
-      "desktop/cmd/lithe/main.go"
+      "desktop/cmd/openide/main.go"
     ]
   },
   "linux": {
@@ -33,7 +33,7 @@
       "desktop/internal/core/gitauth.go",
       "desktop/internal/workbench/git_auth.go",
       "desktop/internal/workbench/git_auth_test.go",
-      "desktop/cmd/lithe/main.go"
+      "desktop/cmd/openide/main.go"
     ]
   }
 }

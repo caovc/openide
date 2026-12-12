@@ -74,7 +74,7 @@ export async function remoteFeed(base, keys, recover, get = download) {
 export async function missingPackages(assets, version, directory) {
   const missing = [];
   for (const asset of assets) {
-    const match = /^lithe-(\d+\.\d+\.\d+-autobuild\.\d{14})-/.exec(asset.name);
+    const match = /^openide-(\d+\.\d+\.\d+-autobuild\.\d{14})-/.exec(asset.name);
     if (match && compareBuilds(match[1], version) > 0) throw new Error('A newer AutoBuild is already on the rolling release');
   }
   for (const name of packageNames(version)) {

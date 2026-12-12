@@ -81,12 +81,12 @@ while [[ $# -gt 0 ]]; do
     *) shift ;;
   esac
 done
-mkdir -p "$out" "$FIXTURE_ROOT/tar/lithe-0.7.0-linux-$FIXTURE_ARCH"
-printf program > "$FIXTURE_ROOT/tar/lithe-0.7.0-linux-$FIXTURE_ARCH/lithe"
-tar -czf "$out/lithe-0.7.0-linux-$FIXTURE_ARCH.tar.gz" -C "$FIXTURE_ROOT/tar" "lithe-0.7.0-linux-$FIXTURE_ARCH"
-printf deb > "$out/lithe_0.7.0_$FIXTURE_ARCH.deb"
+mkdir -p "$out" "$FIXTURE_ROOT/tar/openide-0.7.0-linux-$FIXTURE_ARCH"
+printf program > "$FIXTURE_ROOT/tar/openide-0.7.0-linux-$FIXTURE_ARCH/openide"
+tar -czf "$out/openide-0.7.0-linux-$FIXTURE_ARCH.tar.gz" -C "$FIXTURE_ROOT/tar" "openide-0.7.0-linux-$FIXTURE_ARCH"
+printf deb > "$out/openide_0.7.0_$FIXTURE_ARCH.deb"
 if [[ ",$formats," == *,rpm,* ]]; then
-  printf rpm > "$out/lithe-0.7.0-1.$FIXTURE_RPM_ARCH.rpm"
+  printf rpm > "$out/openide-0.7.0-1.$FIXTURE_RPM_ARCH.rpm"
 fi
 `,
     };
@@ -163,11 +163,11 @@ while [[ $# -gt 0 ]]; do
     *) shift ;;
   esac
 done
-mkdir -p "$out" "$FIXTURE_ROOT/tar/lithe-0.7.0-linux-amd64"
-cp "$FIXTURE_ROOT/fixture-elf" "$FIXTURE_ROOT/tar/lithe-0.7.0-linux-amd64/lithe"
-tar -czf "$out/lithe-0.7.0-linux-amd64.tar.gz" -C "$FIXTURE_ROOT/tar" "lithe-0.7.0-linux-amd64"
-printf deb > "$out/lithe_0.7.0_amd64.deb"
-printf rpm > "$out/lithe-0.7.0-1.x86_64.rpm"
+mkdir -p "$out" "$FIXTURE_ROOT/tar/openide-0.7.0-linux-amd64"
+cp "$FIXTURE_ROOT/fixture-elf" "$FIXTURE_ROOT/tar/openide-0.7.0-linux-amd64/openide"
+tar -czf "$out/openide-0.7.0-linux-amd64.tar.gz" -C "$FIXTURE_ROOT/tar" "openide-0.7.0-linux-amd64"
+printf deb > "$out/openide_0.7.0_amd64.deb"
+printf rpm > "$out/openide-0.7.0-1.x86_64.rpm"
 `,
     };
     for (const [name, source] of Object.entries(executables)) {

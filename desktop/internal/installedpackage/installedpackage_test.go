@@ -22,8 +22,8 @@ func TestExecutableIsTheRunningProgram(t *testing.T) {
 }
 
 func TestRootIncludesEveryProductionResourceDirectory(t *testing.T) {
-	base := filepath.Join(t.TempDir(), "Lithe.app")
-	executable := filepath.Join(base, "Contents", "MacOS", "lithe")
+	base := filepath.Join(t.TempDir(), "OpenIDE.app")
+	executable := filepath.Join(base, "Contents", "MacOS", "openide")
 	want := filepath.Dir(executable)
 	if runtime.GOOS == "darwin" {
 		want = base
@@ -31,7 +31,7 @@ func TestRootIncludesEveryProductionResourceDirectory(t *testing.T) {
 	if got := rootForExecutable(executable); got != want {
 		t.Fatalf("installation root = %q; want %q", got, want)
 	}
-	windowsStyle := filepath.Join(t.TempDir(), "Lithe", "lithe.exe")
+	windowsStyle := filepath.Join(t.TempDir(), "OpenIDE", "openide.exe")
 	if got := rootForExecutable(windowsStyle); got != filepath.Dir(windowsStyle) {
 		t.Fatalf("executable resources escaped installation: %q", got)
 	}

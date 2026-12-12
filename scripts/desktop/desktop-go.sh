@@ -3,8 +3,9 @@
 #
 # Usage:
 #   scripts/desktop/desktop-go.sh test ./...
-#   scripts/desktop/desktop-go.sh build -o ../.artifacts/desktop/bin/lithe ./cmd/lithe
-#   GOARCH=amd64 scripts/desktop/desktop-go.sh build ./cmd/lithe
+#   scripts/desktop/desktop-go.sh run ./cmd/openide
+#   scripts/desktop/desktop-go.sh build -o ../.artifacts/desktop/bin/openide ./cmd/openide
+#   GOARCH=amd64 scripts/desktop/desktop-go.sh build ./cmd/openide
 #   scripts/desktop/desktop-go.sh --exec PROGRAM [ARGS...]
 #   scripts/desktop/desktop-go.sh --print-core-stage
 #

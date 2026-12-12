@@ -11,7 +11,7 @@ import (
 	"github.com/1lck/Lithe-IDEA/desktop/internal/localshell"
 )
 
-const launcherName = "lithe"
+const launcherName = "openide"
 
 type nativeSource struct {
 	shell, target, text string

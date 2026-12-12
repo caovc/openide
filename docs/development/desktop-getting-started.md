@@ -1,6 +1,6 @@
-# Lithe 桌面端开发启动指南（macOS / Windows / Linux）
+# OpenIDE 桌面端开发启动指南（macOS / Windows / Linux）
 
-本文说明如何在 macOS、Windows 和 Linux 上从源码构建并启动 Lithe 桌面客户端（`desktop/`，基于 Viva 的 Go 客户端），以及日常开发中常用的命令。
+本文说明如何在 macOS、Windows 和 Linux 上从源码构建并启动 OpenIDE 桌面客户端（`desktop/`，基于 Viva 的 Go 客户端），以及日常开发中常用的命令。
 
 ## 目录
 
@@ -97,13 +97,13 @@ clang --version && make --version | head -1 && go version && rustc --version && 
 ### 2. 克隆并启动
 
 ```bash
-git clone https://github.com/1lck/Lithe-IDEA.git
-cd Lithe-IDEA
+git clone https://github.com/caovc/openide.git
+cd openide
 
 make run
 ```
 
-`make run`（等同于 `make dev`）会以 `dev` 构建标签编译 `.artifacts/desktop/bin/lithe` 并在前台启动。开发版的 Dock 图标带 “Dev” 角标，界面中的产品名不变。关闭窗口或按 ⌘Q 退出后，命令结束。
+`make run`（等同于 `make dev`）会以 `dev` 构建标签编译 `.artifacts/desktop/bin/openide` 并在前台启动。开发版的 Dock 图标带 “Dev” 角标，界面中的产品名不变。关闭窗口或按 ⌘Q 退出后，命令结束。
 
 ## 四、Windows
 
@@ -163,8 +163,8 @@ export PATH="/c/<上一步输出的目录>:$PATH"
 `.gitattributes` 没有为 `*.sh` 固定换行符。Git for Windows 默认的 `core.autocrlf=true` 会把脚本检出成 CRLF，Bash 运行时会报 `$'\r': command not found`。克隆时为本仓库关闭换行转换：
 
 ```bash
-git clone -c core.autocrlf=false https://github.com/1lck/Lithe-IDEA.git
-cd Lithe-IDEA
+git clone -c core.autocrlf=false https://github.com/caovc/openide.git
+cd openide
 
 # 在仓库目录里安装 rust-toolchain.toml 固定的 Rust 版本，并给它添加 GNU 目标
 rustup toolchain install
@@ -174,7 +174,7 @@ rustup target list --installed   # 包含 x86_64-pc-windows-gnu
 mingw32-make run
 ```
 
-产物是 `.artifacts/desktop/bin/lithe.exe`。Windows 上 MinGW 提供的 GNU make 叫 `mingw32-make`，下文出现的 `make` 在 Windows 上都换成 `mingw32-make`。
+产物是 `.artifacts/desktop/bin/openide.exe`。Windows 上 MinGW 提供的 GNU make 叫 `mingw32-make`，下文出现的 `make` 在 Windows 上都换成 `mingw32-make`。
 
 ## 五、Linux
 
@@ -239,8 +239,8 @@ gcc --version && make --version | head -1 && go version && rustc --version && no
 ### 3. 克隆并启动
 
 ```bash
-git clone https://github.com/1lck/Lithe-IDEA.git
-cd Lithe-IDEA
+git clone https://github.com/caovc/openide.git
+cd openide
 
 make run
 ```
@@ -252,7 +252,8 @@ make run
 | 命令 | 作用 |
 | --- | --- |
 | `make run` / `make dev` | 编译开发版（`dev` 标签）并启动 |
-| `make build` | 只编译开发版，输出到 `.artifacts/desktop/bin/lithe[.exe]` |
+| `make build` | 只编译开发版，输出到 `.artifacts/desktop/bin/openide[.exe]` |
+| `./scripts/desktop/desktop-go.sh run ./cmd/openide` | 直接运行主程序，可在命令末尾加 `--help` 或 `--version` |
 | `make core` | 只编译并暂存 debug 版 Rust 内核 |
 | `make test` | 运行全部 Go 测试 |
 | `make vet` | 运行 `go vet` |
@@ -292,13 +293,13 @@ LITHE_CORE_RUST_DIR=$HOME/Dev/Lithe-core-rust make -C desktop run
 退出开发版后，确认没有残留进程：
 
 ```bash
-pgrep -fl '.artifacts/desktop/bin/lithe'      # macOS / Linux
-tasklist //FI "IMAGENAME eq lithe.exe"        # Windows（Git Bash）
+pgrep -fl '.artifacts/desktop/bin/openide'      # macOS / Linux
+tasklist //FI "IMAGENAME eq openide.exe"        # Windows（Git Bash）
 ```
 
 ## 七、开发版的数据目录
 
-`dev` 标签只给 Dock 图标加 “Dev” 角标，**开发版和已安装的正式版 Lithe Desktop 读写同一套偏好、插件和日志目录**。调试会改写偏好或插件的功能前，先备份下表中的目录。
+`dev` 标签只给 Dock 图标加 “Dev” 角标，**OpenIDE 开发版与已安装的 Lithe Desktop 共用偏好、插件和日志目录**。调试会改写偏好或插件的功能前，先备份下表中的目录。
 
 | 内容 | macOS | Windows | Linux |
 | --- | --- | --- | --- |

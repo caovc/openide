@@ -4,7 +4,7 @@
 
 OpenIDE is a native desktop IDE for **data analysis with R and SAS**. It brings interactive sessions, data inspection and visualization into Lithe-IDEA’s editor, project explorer, search, terminal, Git tools and plugin system.
 
-OpenIDE is under active development on [feat/data-science-workbench](https://github.com/caovc/openide/tree/feat/data-science-workbench). Build from source for now. The build scripts and executable still use the name `lithe`.
+OpenIDE is under active development on [feat/data-science-workbench](https://github.com/caovc/openide/tree/feat/data-science-workbench). Build from source for now. The development build produces an executable named `openide`.
 
 ## Analysis workflow
 
@@ -25,7 +25,7 @@ Install Git, Make, the [pinned Go toolchain](./desktop/go.mod), Rust/Cargo and n
 git clone -b feat/data-science-workbench https://github.com/caovc/openide.git
 cd openide
 make build
-./scripts/desktop/desktop-go.sh run ./cmd/lithe
+./scripts/desktop/desktop-go.sh run ./cmd/openide
 ```
 
 ### Run your first R analysis
@@ -44,11 +44,11 @@ Sessions run locally with your user permissions. Only run code you trust. Stoppi
 
 ### Optional plugins
 
-Build the plugins you need from the repository root. The first two packaging scripts use Node.js. The SAS build also requires the .NET 10 SDK. In **Settings → Plugins**, choose **Install from Disk** and select the corresponding archive or plugin directory under `.artifacts/integrations/`.
+Build the plugins you need from the repository root. Use Node.js 22+ for the first two packaging scripts. Packaging the R plugin requires curl and either zip/unzip on Unix or tar.exe on Windows. The SAS build also requires the .NET 10 SDK. In **Settings → Plugins**, choose **Install from Disk** and select the corresponding ZIP file under `.artifacts/integrations/`.
 
 | Plugin | Build command | Runtime setup |
 | --- | --- | --- |
-| R language service | `node integrations/r/language/package.mjs` | Install Ark and R, put `ark` on PATH and set `R_HOME`. |
+| R language service | `node integrations/r/language/package.mjs` | Install R and set `R_HOME`. The plugin bundles Ark. |
 | SAS | `node integrations/sas/scripts/package.mjs` | Add the directory containing the generated `OpenIDE.Sas.exe` to PATH and configure local SAS. |
 | AI | `bash integrations/agents/build.sh` | Install [codex-acp](https://github.com/agentclientprotocol/codex-acp) or [claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp). |
 

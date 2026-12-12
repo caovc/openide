@@ -26,7 +26,7 @@ func TestWelcomeTitleAndVersionMatchWindowChrome(t *testing.T) {
 	var titleFound, versionFound bool
 	for _, label := range h.driver.Snapshot().Labels {
 		switch label.Value {
-		case "欢迎使用 Lithe":
+		case "欢迎使用 OpenIDE":
 			titleFound = true
 			if runtime.GOOS == "darwin" && (label.Bounds.X < 80 || label.Bounds.X > 120) {
 				t.Fatalf("welcome title overlaps the system controls or is centered: %v", label.Bounds)
@@ -45,7 +45,7 @@ func TestWelcomeTitleAndVersionMatchWindowChrome(t *testing.T) {
 func TestWelcomeSearchAndSettingsRemainReachableAtWindowSizes(t *testing.T) {
 	h := newHarnessWithLanguages(t, &testKernel{Client: core.NewClient()}, []string{"en-US"})
 	h.seedRecent([]core.RecentProject{{Path: "/projects/alpha"}, {Path: "/projects/beta"}})
-	if !h.shows("Welcome to Lithe") {
+	if !h.shows("Welcome to OpenIDE") {
 		t.Fatal("the localized welcome window title is not shown")
 	}
 	for _, size := range [][2]int{{900, 600}, {1280, 800}} {
@@ -92,12 +92,12 @@ func TestWelcomeSearchAndSettingsRemainReachableAtWindowSizes(t *testing.T) {
 
 func TestWelcomeWindowTitleFollowsLanguage(t *testing.T) {
 	h := newHarness(t, &testKernel{Client: core.NewClient()})
-	if !h.shows("欢迎使用 Lithe") {
+	if !h.shows("欢迎使用 OpenIDE") {
 		t.Fatal("the welcome title did not use the selected language")
 	}
 	h.app.post(func(a *App) { a.setLanguage("en") })
 	h.settle()
-	if !h.shows("Welcome to Lithe") {
+	if !h.shows("Welcome to OpenIDE") {
 		t.Fatal("the welcome title did not update after the language changed")
 	}
 }

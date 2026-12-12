@@ -11,7 +11,7 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-const launcherName = "lithe.cmd"
+const launcherName = "openide.cmd"
 
 type nativeSource struct {
 	shell, target, text string

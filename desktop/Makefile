@@ -1,4 +1,4 @@
-# Builds, runs, tests and packages the Lithe desktop client. Run it from desktop/, or from the
+# Builds, runs, tests and packages the OpenIDE desktop client. Run it from desktop/, or from the
 # repository root, whose Makefile forwards every goal here. Every Go command goes through
 # scripts/desktop/desktop-go.sh, which first builds the pinned Lithe-core-rust library and points
 # cgo at it; a plain go build or go test does not link.
@@ -31,7 +31,7 @@ endif
 SCRIPTS := ../scripts/desktop
 # go build -o writes the exact name it is given, so the Windows build needs the .exe suffix that
 # go env GOEXE reports; it is empty on macOS and Linux.
-BIN := ../.artifacts/desktop/bin/lithe$(shell go env GOEXE)
+BIN := ../.artifacts/desktop/bin/openide$(shell go env GOEXE)
 ARCH ?= $(shell go env GOARCH)
 FORMAT ?=
 # The version in viva.toml, which the client embeds and displays.
@@ -43,7 +43,7 @@ PACKAGE_FLAGS = --arch $(ARCH) $(if $(FORMAT),--format $(FORMAT)) $(if $(NO_SIGN
 
 help:
 	@echo "make run | dev     dev-tagged development build and start (Dock badge: Dev)"
-	@echo "make build         dev-tagged development build (Dock badge: Dev)"
+	@echo "make build         build openide with the dev tag (Dock badge: Dev)"
 	@echo "make core          build and stage the debug Lithe-core-rust library only"
 	@echo "make test | vet    go test or go vet of every package"
 	@echo "make version       print the version in viva.toml"
@@ -59,7 +59,7 @@ core:
 	$(SCRIPTS)/desktop-go.sh --print-core-stage
 
 build:
-	$(SCRIPTS)/desktop-go.sh build -tags dev -o $(BIN) ./cmd/lithe
+	$(SCRIPTS)/desktop-go.sh build -tags dev -o $(BIN) ./cmd/openide
 
 run: build
 	$(BIN)

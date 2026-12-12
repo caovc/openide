@@ -148,10 +148,10 @@
   "locales": {
     "en-US": {
       "desktop.cli.title": "CLI",
-      "desktop.cli.help": "Register the lithe command for your default shell. This writes only the shown shell configuration or user PATH and a launcher in your user data. Registration is off by default. Use lithe <folder> to open a project, or lithe <file> for an editor with bundled highlighting and no plugins.",
+      "desktop.cli.help": "Register the openide command for your default shell. This updates the shown shell configuration or user PATH and creates a launcher in your user data. Registration is off by default. Use openide <folder> or openide demo.Rproj to open a project. Other files open in Single File Mode.",
       "desktop.cli.notRegistered": "Not registered",
       "desktop.cli.registered": "Registered",
-      "desktop.cli.register": "Register lithe command",
+      "desktop.cli.register": "Register openide command",
       "desktop.cli.remove": "Remove registration",
       "desktop.cli.refresh": "Refresh status",
       "desktop.cli.source": "Configuration: {target}",
@@ -165,15 +165,15 @@
       "desktop.singleFile.openFolder": "Open Folder as Project",
       "desktop.singleFile.openFolderHelp": "Open the containing folder in a new project window, where project services and enabled plugins become available.",
       "desktop.singleFile.openFile": "Open File…",
-      "desktop.cli.usage": "Usage: lithe [--new-window] [--] [file-or-folder]\nlithe --help\nlithe --version\n\nA folder opens a project; a file opens in Single File Mode without plugins.\nWhen Lithe is already running, its window comes forward and opens the folder or file; --new-window starts another window instead.",
+      "desktop.cli.usage": "openide [--new-window] [--] [file-or-folder]\nopenide --help\nopenide --version\n\nA folder or .Rproj file opens a project. Other files open in Single File Mode without plugins.\nOpenIDE reuses its running window by default. Use --new-window to start another window.",
       "desktop.cli.repair": "Repair registration"
     },
     "zh-CN": {
       "desktop.cli.title": "CLI",
-      "desktop.cli.help": "为默认 shell 注册 lithe 命令。此操作会修改下方显示的 shell 配置或用户 PATH，并在用户数据目录创建启动器。默认不注册。lithe <文件夹> 打开项目，lithe <文件> 打开仅使用内置高亮、不激活插件的编辑器。",
+      "desktop.cli.help": "为默认 shell 注册 openide 命令。此操作会修改下方显示的 shell 配置或用户 PATH，并在用户数据目录创建启动器。默认不注册。用 openide <文件夹> 或 openide demo.Rproj 打开项目。其他文件以单文件模式打开。",
       "desktop.cli.notRegistered": "未注册",
       "desktop.cli.registered": "已注册",
-      "desktop.cli.register": "注册 lithe 命令",
+      "desktop.cli.register": "注册 openide 命令",
       "desktop.cli.remove": "移除注册",
       "desktop.cli.refresh": "刷新状态",
       "desktop.cli.source": "配置来源：{target}",
@@ -187,7 +187,7 @@
       "desktop.singleFile.openFolder": "以项目打开所在文件夹",
       "desktop.singleFile.openFolderHelp": "在新项目窗口中打开所在文件夹，启用项目服务和已启用的插件。",
       "desktop.singleFile.openFile": "打开文件…",
-      "desktop.cli.usage": "用法：lithe [--new-window] [--] [文件或文件夹]\nlithe --help\nlithe --version\n\n文件夹以项目打开；文件以不激活插件的单文件模式打开。\nLithe 已在运行时，由它的窗口来到前台打开文件夹或文件；加 --new-window 则另开一个窗口。",
+      "desktop.cli.usage": "openide [--new-window] [--] [文件或文件夹]\nopenide --help\nopenide --version\n\n文件夹或 .Rproj 文件以项目打开。其他文件以单文件模式打开，不启用插件。\nOpenIDE 默认使用已打开的窗口。加 --new-window 可另开窗口。",
       "desktop.cli.repair": "修复注册"
     }
   }

@@ -34,7 +34,7 @@ type registryValue struct{ path, name, text string }
 func progID(extension string) string { return applicationID + extension }
 
 // The owned verb lives under our per-format ProgID, which Viva's installer removes
-// on uninstall. Before choosing Lithe as default, Explorer offers Open With through
+// on uninstall. Before choosing OpenIDE as default, Explorer offers Open With through
 // OpenWithProgids. No global catch-all or orphaned SystemFileAssociations key is needed.
 func registrationValues(executable, extension, menuLabel string) []registryValue {
 	application := `Software\Classes\Applications\` + filepath.Base(executable)
@@ -43,14 +43,14 @@ func registrationValues(executable, extension, menuLabel string) []registryValue
 	icon := `"` + executable + `",0`
 	return []registryValue{
 		{registeredApplicationsKey, applicationID, capabilitiesKey},
-		{capabilitiesKey, "ApplicationName", "Lithe Desktop"},
-		{capabilitiesKey, "ApplicationDescription", "Lithe Desktop"},
+		{capabilitiesKey, "ApplicationName", "OpenIDE"},
+		{capabilitiesKey, "ApplicationDescription", "OpenIDE"},
 		{capabilitiesKey, "ApplicationIcon", icon},
-		{application, "FriendlyAppName", "Lithe Desktop"},
+		{application, "FriendlyAppName", "OpenIDE"},
 		{application + `\DefaultIcon`, "", icon},
 		{application + `\shell\open\command`, "", command},
 		{application + `\SupportedTypes`, extension, ""},
-		{class, "", "Lithe Desktop " + extension},
+		{class, "", "OpenIDE " + extension},
 		{class + `\DefaultIcon`, "", icon},
 		{class + `\shell\open\command`, "", command},
 		{`Software\Classes\` + extension + `\OpenWithProgids`, progID(extension), ""},
@@ -121,7 +121,7 @@ func readNative(ctx context.Context, formats []core.FileAssociationFormat) (Stat
 	if err != nil {
 		return State{}, err
 	}
-	state := State{Formats: formats, Available: info.Mode().IsRegular() && strings.EqualFold(filepath.Base(executable), "lithe.exe"), native: nativeState{executable: executable}}
+	state := State{Formats: formats, Available: info.Mode().IsRegular() && strings.EqualFold(filepath.Base(executable), "openide.exe"), native: nativeState{executable: executable}}
 	for _, format := range formats {
 		if err := ctx.Err(); err != nil {
 			return State{}, err

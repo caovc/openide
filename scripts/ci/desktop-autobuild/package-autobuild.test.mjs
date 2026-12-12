@@ -75,17 +75,17 @@ while [[ $# -gt 0 ]]; do
 done
 mkdir -p "$out"
 if [[ "$FIXTURE_GOOS" == linux ]]; then
-  printf tar > "$out/lithe-0.7.0-autobuild.20261206000000-linux-$FIXTURE_ARCH.tar.gz"
-  printf deb > "$out/lithe_0.7.0~autobuild.20261206000000_$FIXTURE_ARCH.deb"
+  printf tar > "$out/openide-0.7.0-autobuild.20261206000000-linux-$FIXTURE_ARCH.tar.gz"
+  printf deb > "$out/openide_0.7.0~autobuild.20261206000000_$FIXTURE_ARCH.deb"
   if [[ ",$formats," == *,rpm,* ]]; then
     rpm_arch=x86_64
     if [[ "$FIXTURE_ARCH" == arm64 ]]; then rpm_arch=aarch64; fi
-    printf rpm > "$out/lithe-0.7.0~autobuild.20261206000000-1.$rpm_arch.rpm"
+    printf rpm > "$out/openide-0.7.0~autobuild.20261206000000-1.$rpm_arch.rpm"
   fi
 else
-  mkdir -p "$out/Lithe Desktop.app"
-  printf zip > "$out/lithe-0.7.0-autobuild.20261206000000-darwin-$FIXTURE_ARCH.zip"
-  printf dmg > "$out/lithe-0.7.0-autobuild.20261206000000-darwin-$FIXTURE_ARCH.dmg"
+  mkdir -p "$out/OpenIDE.app"
+  printf zip > "$out/openide-0.7.0-autobuild.20261206000000-darwin-$FIXTURE_ARCH.zip"
+  printf dmg > "$out/openide-0.7.0-autobuild.20261206000000-darwin-$FIXTURE_ARCH.dmg"
 fi
 `,
     };
@@ -104,7 +104,7 @@ fi
     if (goos === 'linux') {
       assert.equal(result.code, 0, result.stderr);
       const rpmArch = arch === 'amd64' ? 'x86_64' : 'aarch64';
-      assert.match(await readFile(path.join(root, `dist/autobuild/lithe-0.7.0~autobuild.20261206000000-1.${rpmArch}.rpm.sha256`), 'utf8'), /[a-f0-9]{64}  lithe-/);
+      assert.match(await readFile(path.join(root, `dist/autobuild/openide-0.7.0~autobuild.20261206000000-1.${rpmArch}.rpm.sha256`), 'utf8'), /[a-f0-9]{64}  openide-/);
       assert.match(result.stdout, /\.deb\n/);
       assert.match(await readFile(path.join(root, 'package-args'), 'utf8'), /--autobuild/);
     } else if (invalidSignature) {
@@ -150,11 +150,11 @@ while [[ $# -gt 0 ]]; do
     *) shift ;;
   esac
 done
-mkdir -p "$out" "$FIXTURE_ROOT/tar/lithe-${version}-linux-amd64"
-cp "$FIXTURE_ROOT/fixture-elf" "$FIXTURE_ROOT/tar/lithe-${version}-linux-amd64/lithe"
-tar -czf "$out/lithe-${version}-linux-amd64.tar.gz" -C "$FIXTURE_ROOT/tar" "lithe-${version}-linux-amd64"
-printf deb > "$out/lithe_0.7.0~autobuild.20261206000000_amd64.deb"
-printf rpm > "$out/lithe-0.7.0~autobuild.20261206000000-1.x86_64.rpm"
+mkdir -p "$out" "$FIXTURE_ROOT/tar/openide-${version}-linux-amd64"
+cp "$FIXTURE_ROOT/fixture-elf" "$FIXTURE_ROOT/tar/openide-${version}-linux-amd64/openide"
+tar -czf "$out/openide-${version}-linux-amd64.tar.gz" -C "$FIXTURE_ROOT/tar" "openide-${version}-linux-amd64"
+printf deb > "$out/openide_0.7.0~autobuild.20261206000000_amd64.deb"
+printf rpm > "$out/openide-0.7.0~autobuild.20261206000000-1.x86_64.rpm"
 `,
     };
     for (const [file, content] of Object.entries(executables)) {

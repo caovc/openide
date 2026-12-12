@@ -24,9 +24,9 @@ test('two builds of the same base have ordered identities and distinct native pa
   assert.equal(compareBuilds(version, version), 0);
   assert.throws(() => compareBuilds('0.8.27', version));
   assert.deepEqual(packageNames(version, 'linux', 'arm64'), [
-    'lithe_0.8.27~autobuild.20261206090000_arm64.deb',
-    'lithe-0.8.27~autobuild.20261206090000-1.aarch64.rpm',
-    'lithe-0.8.27-autobuild.20261206090000-linux-arm64.tar.gz',
+    'openide_0.8.27~autobuild.20261206090000_arm64.deb',
+    'openide-0.8.27~autobuild.20261206090000-1.aarch64.rpm',
+    'openide-0.8.27-autobuild.20261206090000-linux-arm64.tar.gz',
   ]);
 });
 

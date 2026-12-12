@@ -1,4 +1,4 @@
-// Command lithe is the Lithe desktop client: one window with the start screen and the
+// Command openide is the OpenIDE desktop client with one window for the start screen and the
 // workbench of an open project, painted with Viva on top of the Rust kernel.
 package main
 
@@ -26,7 +26,7 @@ import (
 
 func main() {
 	// Git and SSH run this program as the AskPass helper of a Git command the user started in
-	// Lithe. The helper only relays one question to that window and prints the answer, so it
+	// OpenIDE. The helper only relays one question to that window and prints the answer, so it
 	// returns before any window, log, store or login environment exists.
 	if prompt, helper := core.GitAskPassRequest(os.Args); helper {
 		os.Exit(core.GitAskPass(prompt))
@@ -114,7 +114,7 @@ func main() {
 	// keeping it from starting; the window says so when the log is asked for.
 	logs, err := logstore.Open(logstore.Options{Kernel: client, Settings: preferences, Version: version})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "lithe: log:", err)
+		fmt.Fprintln(os.Stderr, "openide: log:", err)
 	} else {
 		// Core holds one waker for the process; this client's log is the one that drains it.
 		logs.ObserveCoreFacts()
@@ -180,6 +180,6 @@ func launchGUI(path string, link *core.CLILink, newWindow bool) error {
 
 // fail reports an error that keeps the client from starting or running and exits.
 func fail(err error) {
-	fmt.Fprintln(os.Stderr, "lithe:", err)
+	fmt.Fprintln(os.Stderr, "openide:", err)
 	os.Exit(1)
 }

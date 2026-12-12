@@ -167,7 +167,7 @@ while IFS= read -r package; do
 done <<< "$PACKAGE_NAMES"
 VIVA_OUT="$OUT_DIR"
 if [[ "$GOOS" == darwin ]]; then
-    VIVA_OUT="$OUT_DIR/Lithe Desktop.app"
+    VIVA_OUT="$OUT_DIR/OpenIDE.app"
     rm -rf -- "$VIVA_OUT"
 fi
 
