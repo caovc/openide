@@ -159,6 +159,19 @@ internal sealed class SasDocument
 
     private IEnumerable<Entry> Candidates(int start)
     {
+        // Word and the edit range cover only the member, leaving "libref." in place.
+        if (start > 1 && masked[start - 1] == '.')
+        {
+            int library = Word(start - 1).Start;
+            if (library < start - 1 && (char.IsLetter(masked[library]) || masked[library] == '_'))
+            {
+                var qualifier = masked[library..start];
+                return symbols.Where(s => s.Kind == 23).Select(s => Qualify(s.Name))
+                    .Where(name => name.StartsWith(qualifier, StringComparison.OrdinalIgnoreCase))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Select(name => new Entry(name[qualifier.Length..], 6, "", "", name));
+            }
+        }
         string before = masked[..start];
         var statement = before[(before.LastIndexOf(';') + 1)..].Trim();
         if (statement.ToUpperInvariant() is "PROC" or "PROCEDURE")

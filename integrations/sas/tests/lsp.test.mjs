@@ -114,3 +114,26 @@ test("A qualified reference does not jump into a different library", { timeout: 
   assert.equal(qualified.result.range.start.line, 1);
   assert.equal(unqualified.result.range.start.line, 0);
 });
+
+test("Qualified DATA completion replaces only the member in the named library", { timeout: 15000 }, () => {
+  const [opened, partial, afterDot, other, unknown] = run([
+    open("data work.demo; run; data b; set work.de;\n" +
+         "data sample.detail; run; data WORK.DEMO; run;\n" +
+         "set WoRk.;\nset sample.de;\nset missing.de;"),
+    at(1, "completion", 0, 40),
+    at(2, "completion", 2, 9),
+    at(3, "completion", 3, 13),
+    at(4, "completion", 4, 14)
+  ]);
+  assert.deepEqual(opened.params.diagnostics, []);
+  assert.deepEqual(partial.result.items.map(item => item.label), ["demo"]);
+  assert.deepEqual(partial.result.items[0].textEdit, {
+    newText: "demo", range: { start: { line: 0, character: 38 }, end: { line: 0, character: 40 } }
+  });
+  assert.deepEqual(afterDot.result.items.map(item => item.label), ["demo", "b"]);
+  assert.deepEqual(afterDot.result.items[0].textEdit, {
+    newText: "demo", range: { start: { line: 2, character: 9 }, end: { line: 2, character: 9 } }
+  });
+  assert.deepEqual(other.result.items.map(item => item.label), ["detail"]);
+  assert.deepEqual(unknown.result.items, []);
+});
