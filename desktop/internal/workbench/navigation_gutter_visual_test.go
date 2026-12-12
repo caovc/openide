@@ -62,7 +62,7 @@ class CustomGreeter extends BaseGreeter implements Greeter {
 	if err := os.Mkdir(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(root, "CustomGreeter.java")
+	path := filepath.Join(root, "CustomGreeter.fixture")
 	implA := filepath.Join(root, "FormalGreeter.java")
 	implB := filepath.Join(root, "FriendlyGreeter.java")
 	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
@@ -91,7 +91,7 @@ class CustomGreeter extends BaseGreeter implements Greeter {
 	h.settleChain()
 	d := p.docs.byPath(path)
 	if d == nil {
-		t.Fatal("expected the synthetic Java document to open")
+		t.Fatal("expected the synthetic document to open")
 	}
 	h.app.focusDocument(d.id)
 
@@ -103,7 +103,7 @@ class CustomGreeter extends BaseGreeter implements Greeter {
 	const pluginID = "dev.lithe.test.visual-nav"
 	tracker := pluginlsp.New(&closeRecordKernel{}, "visual-nav")
 	uri := "file://" + filepath.ToSlash(path)
-	if _, err := tracker.Open(t.Context(), pluginlsp.Document{URI: uri, LanguageID: "java", Text: source}); err != nil {
+	if _, err := tracker.Open(t.Context(), pluginlsp.Document{URI: uri, LanguageID: "fixture", Text: source}); err != nil {
 		t.Fatal(err)
 	}
 	server := &pluginServer{
@@ -115,9 +115,9 @@ class CustomGreeter extends BaseGreeter implements Greeter {
 	}
 	h.app.pluginServerMu.Lock()
 	h.app.pluginServers = map[string]*pluginServer{pluginID: server}
-	h.app.pluginServerLanguages = map[string]string{"java": pluginID}
+	h.app.pluginServerLanguages = map[string]string{"fixture": pluginID}
 	h.app.pluginServerMu.Unlock()
-	d.languageID = "java"
+	d.languageID = "fixture"
 	d.sync.opened, d.sync.pluginID, d.sync.uri = true, pluginID, uri
 
 	h.app.post(func(a *App) {
@@ -150,7 +150,7 @@ class CustomGreeter extends BaseGreeter implements Greeter {
 	}
 
 	paint()
-	picture("nav-gutter", "CustomGreeter.java")
+	picture("nav-gutter", "CustomGreeter.fixture")
 
 	// Hover tooltip over the green I↓ icon on line 0.
 	ifaceCell := findGutterIconCell(t, d, 0, 1)

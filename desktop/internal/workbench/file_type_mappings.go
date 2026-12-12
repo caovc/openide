@@ -233,7 +233,11 @@ func (a *App) refreshOpenDocumentLanguages(p *project) {
 					a.closeDocumentInSession(p, d)
 					d.sync.reset()
 				}
+				wasSyntaxOnly := d.syntaxOnly()
 				d.languageID = res.languageID
+				if d.syntaxOnly() != wasSyntaxOnly {
+					a.scheduleEditorActions(p, d)
+				}
 				d.grammar = res.grammar
 				d.view.SetSyntax(res.grammar)
 				if d.lens != nil {

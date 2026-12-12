@@ -270,7 +270,7 @@ func TestCurrentFileDebugSavesAndAttachesToTheDiscoveredEntrypoint(t *testing.T)
 	writeFixture(t, root, map[string]string{"debug.marker": "fixture\n"})
 	h.open(root)
 	p := h.app.project
-	openSource(t, h, p, filepath.Join(root, "src", "Main.java"))
+	openSource(t, h, p, filepath.Join(root, "src", "Main.fixture"))
 	h.app.post(func(a *App) {
 		a.chooseTitleConfiguration(p, "")
 		a.titleDebug(p)
@@ -328,7 +328,7 @@ func TestCurrentFileDebugFallsBackWhenProviderDiscoveryFails(t *testing.T) {
 	root := entrypointWorkspace(t)
 	h.open(root)
 	p := h.app.project
-	openSource(t, h, p, filepath.Join(root, "src", "Main.java"))
+	openSource(t, h, p, filepath.Join(root, "src", "Main.fixture"))
 	d := p.selectedDocument(p.docs.group)
 	h.app.post(func(a *App) {
 		a.chooseTitleConfiguration(p, "")
@@ -370,7 +370,7 @@ func TestCurrentFileDebugSavesEditsBeforeDiscoveringAnEntrypoint(t *testing.T) {
 	root := entrypointWorkspace(t)
 	h.open(root)
 	p := h.app.project
-	openSource(t, h, p, filepath.Join(root, "src", "Main.java"))
+	openSource(t, h, p, filepath.Join(root, "src", "Main.fixture"))
 	d := p.selectedDocument(p.docs.group)
 	data, _ := d.view.Text()
 	if err := d.view.ApplyEdits([]editorview.TextEdit{{Range: editorview.Range{End: len(data)}, Text: modified}}); err != nil {

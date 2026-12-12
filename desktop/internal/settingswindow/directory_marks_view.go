@@ -831,7 +831,7 @@ func (w *window) dirLivePreview(c ui.C, ct core.CustomDirectoryType, dark bool) 
 				fileCol = w.bp.faint
 			}
 			// i18n-exempt: example: directory preview sample file name
-			ui.Text(c, "SampleFile.java").FontSize(12.5).Color(fileCol).Shrink(0)
+			ui.Text(c, "analysis.R").FontSize(12.5).Color(fileCol).Shrink(0)
 		})
 	})
 }

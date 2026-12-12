@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.debug",
+      "description": "Debug R script in a separate session",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.debugMissing",
+      "description": "Install or enable the R (Posit Ark) plugin with debugging support, then try again.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.debug": "Debug R script in a separate session",
+      "desktop.science.debugMissing": "Install or enable the R (Posit Ark) plugin with debugging support, then try again."
+    },
+    "zh-CN": {
+      "desktop.science.debug": "在独立会话中调试 R 脚本",
+      "desktop.science.debugMissing": "请安装或启用支持调试的 R (Posit Ark) 插件后重试。"
+    }
+  }
+}

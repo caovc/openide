@@ -75,6 +75,11 @@ func openSemanticFixture(t *testing.T, h *harness, kernel *semanticTestKernel) *
 // openSemanticFixtureText is openSemanticFixture with A.java holding text when it opens.
 func openSemanticFixtureText(t *testing.T, h *harness, kernel *semanticTestKernel, text string) *semanticFixture {
 	t.Helper()
+	return openSemanticFixtureLanguage(t, h, kernel, text, "java")
+}
+
+func openSemanticFixtureLanguage(t *testing.T, h *harness, kernel *semanticTestKernel, text, language string) *semanticFixture {
+	t.Helper()
 	if h.app.plugins == nil {
 		service, err := pluginservice.Open(kernel, h.store, t.TempDir())
 		if err != nil {
@@ -83,11 +88,11 @@ func openSemanticFixtureText(t *testing.T, h *harness, kernel *semanticTestKerne
 		h.app.plugins = service
 	}
 	h.open(t.TempDir())
-	p, d := openSyncDocumentText(t, h, h.app.project.root, "A.java", text)
-	d.languageID = "java"
+	p, d := openSyncDocumentText(t, h, h.app.project.root, "A."+language, text)
+	d.languageID = language
 	uri := "file://" + filepath.ToSlash(d.path)
 	tracker := pluginlsp.New(&closeRecordKernel{}, "fake")
-	if _, err := tracker.Open(context.Background(), pluginlsp.Document{URI: uri, LanguageID: "java", Text: text}); err != nil {
+	if _, err := tracker.Open(context.Background(), pluginlsp.Document{URI: uri, LanguageID: language, Text: text}); err != nil {
 		t.Fatal(err)
 	}
 	server := &pluginServer{
@@ -103,7 +108,7 @@ func openSemanticFixtureText(t *testing.T, h *harness, kernel *semanticTestKerne
 	}
 	h.app.pluginServerMu.Lock()
 	h.app.pluginServers = map[string]*pluginServer{"test": server}
-	h.app.pluginServerLanguages = map[string]string{"java": "test"}
+	h.app.pluginServerLanguages = map[string]string{language: "test"}
 	h.app.pluginServerMu.Unlock()
 	d.sync.opened, d.sync.pluginID, d.sync.uri = true, "test", uri
 	d.sync.running, d.sync.full, d.sync.pending = false, false, nil
@@ -1420,7 +1425,7 @@ func TestImplementationFallbackToGutterAndSuperShortcutAndContextMenu(t *testing
 		}}}})
 		return data
 	})
-	f := openSemanticFixture(t, h, kernel.semanticTestKernel)
+	f := openSemanticFixtureLanguage(t, h, kernel.semanticTestKernel, "one\n", "fixture")
 	implTarget := filepath.Join(f.p.root, "Impl.java")
 	superTarget := filepath.Join(f.p.root, "Service.java")
 	implURI = navActionFixtureURI(t, implTarget)

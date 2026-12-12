@@ -85,12 +85,12 @@ func TestEditorActionRetryDelayDoublesUpToTheCap(t *testing.T) {
 func TestEditorActionCollectionTimeoutIsRetriedWithinItsBudget(t *testing.T) {
 	h := newHarness(t, &testKernel{Client: core.NewClient()})
 	root := t.TempDir()
-	writeFixture(t, root, map[string]string{"Main.java": "class Main {}\n"})
+	writeFixture(t, root, map[string]string{"Main.fixture": "class Main {}\n"})
 	h.open(root)
 	p := h.app.project
-	h.app.openFile(p, filepath.Join(root, "Main.java"))
+	h.app.openFile(p, filepath.Join(root, "Main.fixture"))
 	h.settle()
-	d := documentNamed(p, "Main.java")
+	d := documentNamed(p, "Main.fixture")
 	if d == nil {
 		t.Fatal("source document unavailable")
 	}
@@ -136,10 +136,10 @@ func TestEditorActionCollectionTimeoutIsRetriedWithinItsBudget(t *testing.T) {
 
 	// A document behind another tab is not retried, so a busy server is not asked once per open
 	// file; selecting it collects it again with a fresh budget.
-	writeFixture(t, root, map[string]string{"Other.java": "class Other {}\n"})
-	h.app.openFile(p, filepath.Join(root, "Other.java"))
+	writeFixture(t, root, map[string]string{"Other.fixture": "class Other {}\n"})
+	h.app.openFile(p, filepath.Join(root, "Other.fixture"))
 	h.settle()
-	if other := documentNamed(p, "Other.java"); other == nil || p.documentShown(d) {
+	if other := documentNamed(p, "Other.fixture"); other == nil || p.documentShown(d) {
 		t.Fatal("the second file must hide the first behind its tab")
 	} else {
 		t.Cleanup(func() {
@@ -437,7 +437,7 @@ func registerFixtureEditorActions(t *testing.T, h *harness, kernel *navActionKer
 		ID       string                   `json:"id"`
 		Function string                   `json:"function"`
 		Selector json.RawMessage          `json:"selector"`
-	}{workspace.ContextRef, "nav-fixture", "nav.collect", json.RawMessage(`{"fileExtensions":["java"]}`)})
+	}{workspace.ContextRef, "nav-fixture", "nav.collect", json.RawMessage(`{"fileExtensions":["java","fixture"]}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -476,7 +476,7 @@ func installCollectedNavActions(t *testing.T, h *harness, kernel *navActionKerne
 }
 
 func TestEditorActionsUsePublicDocumentIdentity(t *testing.T) {
-	const filename = "src with spaces/Main.java"
+	const filename = "src with spaces/Main.fixture"
 	const text = "class Main {}\n"
 	collected := make(chan json.RawMessage, 1)
 	invoked := make(chan json.RawMessage, 1)
@@ -509,7 +509,7 @@ func TestEditorActionsUsePublicDocumentIdentity(t *testing.T) {
 	p := h.app.project
 	h.app.openFile(p, filepath.Join(root, filepath.FromSlash(filename)))
 	h.settle()
-	d := documentNamed(p, "Main.java")
+	d := documentNamed(p, "Main.fixture")
 	if d == nil {
 		t.Fatal("source document was not opened")
 	}
@@ -579,7 +579,7 @@ func TestEditorActionsUsePublicDocumentIdentity(t *testing.T) {
 }
 
 func TestEditorProvidersAndOutsidePathUsePublicDocumentIdentity(t *testing.T) {
-	const filename = "Main.java"
+	const filename = "Main.fixture"
 	const text = "class Main {}\n"
 	lensArgs := make(chan json.RawMessage, 1)
 	linkArgs := make(chan json.RawMessage, 1)
@@ -610,7 +610,7 @@ func TestEditorProvidersAndOutsidePathUsePublicDocumentIdentity(t *testing.T) {
 	root := t.TempDir()
 	writeFixture(t, root, map[string]string{filename: text})
 	outsideDir := t.TempDir()
-	outsidePath := filepath.Join(outsideDir, "Outside.java")
+	outsidePath := filepath.Join(outsideDir, "Outside.fixture")
 	if err := os.WriteFile(outsidePath, []byte("class Outside {}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -620,7 +620,7 @@ func TestEditorProvidersAndOutsidePathUsePublicDocumentIdentity(t *testing.T) {
 	h.app.openFile(p, outsidePath)
 	h.settle()
 	d := documentNamed(p, filename)
-	outside := documentNamed(p, "Outside.java")
+	outside := documentNamed(p, "Outside.fixture")
 	if d == nil || outside == nil {
 		t.Fatal("test documents were not opened")
 	}
@@ -638,7 +638,7 @@ func TestEditorProvidersAndOutsidePathUsePublicDocumentIdentity(t *testing.T) {
 	providerReg, err := json.Marshal(map[string]any{
 		"context":  workspace.ContextRef,
 		"id":       "nav-providers",
-		"selector": map[string]any{"fileExtensions": []string{"java"}},
+		"selector": map[string]any{"fileExtensions": []string{"fixture"}},
 		"providers": map[string]any{
 			"codeLens":     map[string]any{"function": "nav.lens"},
 			"documentLink": map[string]any{"function": "nav.link"},
@@ -705,7 +705,7 @@ func TestEditorProvidersAndOutsidePathUsePublicDocumentIdentity(t *testing.T) {
 }
 
 func TestEditorCodeLensAppearsAndInvokesPluginCommand(t *testing.T) {
-	const filename = "Main.java"
+	const filename = "Main.fixture"
 	const text = "class Main {}\n"
 	lensArgs := make(chan json.RawMessage, 1)
 	invoked := make(chan json.RawMessage, 1)
@@ -759,7 +759,7 @@ func TestEditorCodeLensAppearsAndInvokesPluginCommand(t *testing.T) {
 	providerReg, err := json.Marshal(map[string]any{
 		"context":  workspace.ContextRef,
 		"id":       "lens-provider",
-		"selector": map[string]any{"fileExtensions": []string{"java"}},
+		"selector": map[string]any{"fileExtensions": []string{"fixture"}},
 		"providers": map[string]any{
 			"codeLens": map[string]any{"function": "nav.lens"},
 		},
@@ -848,12 +848,12 @@ func TestEditorNavigationIconsAndDualSlotsAndThemeRefresh(t *testing.T) {
 		Languages:    []string{"en-US"},
 	})
 	root := t.TempDir()
-	writeFixture(t, root, map[string]string{"Base.java": "class Base {\n  void run() {}\n  public static void main(String[] a) {}\n}\n"})
+	writeFixture(t, root, map[string]string{"Base.fixture": "class Base {\n  void run() {}\n  public static void main(String[] a) {}\n}\n"})
 	h.open(root)
 	p := h.app.project
-	h.app.openFile(p, filepath.Join(root, "Base.java"))
+	h.app.openFile(p, filepath.Join(root, "Base.fixture"))
 	h.settle()
-	d := documentNamed(p, "Base.java")
+	d := documentNamed(p, "Base.fixture")
 
 	h.app.post(func(a *App) {
 		a.clearEditorActions(d)
@@ -904,14 +904,14 @@ func TestEditorActionGutterHoverTooltipLifecycle(t *testing.T) {
 	})
 	root := t.TempDir()
 	writeFixture(t, root, map[string]string{
-		"Service.java": "interface Service {\n  void run();\n}\n",
-		"Other.java":   "class Other {}\n",
+		"Service.fixture": "interface Service {\n  void run();\n}\n",
+		"Other.fixture":   "class Other {}\n",
 	})
 	h.open(root)
 	p := h.app.project
-	h.app.openFile(p, filepath.Join(root, "Service.java"))
+	h.app.openFile(p, filepath.Join(root, "Service.fixture"))
 	h.settle()
-	d := documentNamed(p, "Service.java")
+	d := documentNamed(p, "Service.fixture")
 
 	h.app.post(func(a *App) {
 		a.clearEditorActions(d)
@@ -975,9 +975,9 @@ func TestEditorActionGutterHoverTooltipLifecycle(t *testing.T) {
 	}
 
 	// Selecting another document clears tooltip.
-	h.app.post(func(a *App) { a.openFile(p, filepath.Join(root, "Other.java")) })
-	awaitDocumentState(t, h, func() bool { return documentNamed(p, "Other.java") != nil })
-	other := documentNamed(p, "Other.java")
+	h.app.post(func(a *App) { a.openFile(p, filepath.Join(root, "Other.fixture")) })
+	awaitDocumentState(t, h, func() bool { return documentNamed(p, "Other.fixture") != nil })
+	other := documentNamed(p, "Other.fixture")
 	h.app.post(func(a *App) { a.selectDocument(p, d.id) })
 	h.settleChain()
 	hover()
@@ -1023,11 +1023,11 @@ func TestEditorNavigationGutterClickAnchorsPopupAndSuppressesStartingToast(t *te
 	implB := filepath.Join(root, "ImplB.java")
 	implAURI := navActionFixtureURI(t, implA)
 	implBURI := navActionFixtureURI(t, implB)
-	servicePath := filepath.Join(root, "Service.java")
+	servicePath := filepath.Join(root, "Service.fixture")
 	writeFixture(t, root, map[string]string{
-		"Service.java": "class ServiceImpl implements Service {\n  public void run() {}\n  public void third() {}\n}\n",
-		"ImplA.java":   "class ImplA {\n}\n",
-		"ImplB.java":   "class ImplB {\n}\n",
+		"Service.fixture": "class ServiceImpl implements Service {\n  public void run() {}\n  public void third() {}\n}\n",
+		"ImplA.java":      "class ImplA {\n}\n",
+		"ImplB.java":      "class ImplB {\n}\n",
 	})
 
 	var invokedMu sync.Mutex
@@ -1064,7 +1064,7 @@ func TestEditorNavigationGutterClickAnchorsPopupAndSuppressesStartingToast(t *te
 	p := h.app.project
 	h.app.openFile(p, servicePath)
 	h.settle()
-	d := documentNamed(p, "Service.java")
+	d := documentNamed(p, "Service.fixture")
 	installCollectedNavActions(t, h, kernel, p, d)
 
 	logger := &treeRecordingLog{}
@@ -1178,13 +1178,13 @@ func TestEditorActionsStayVisibleOnEditUntilRefreshed(t *testing.T) {
 
 	root := t.TempDir()
 	writeFixture(t, root, map[string]string{
-		"Main.java": "class Main {\n  public static void main(String[] args) {}\n}\n",
+		"Main.fixture": "class Main {\n  public static void main(String[] args) {}\n}\n",
 	})
 	h.open(root)
 	p := h.app.project
-	h.app.openFile(p, filepath.Join(root, "Main.java"))
+	h.app.openFile(p, filepath.Join(root, "Main.fixture"))
 	h.settle()
-	d := documentNamed(p, "Main.java")
+	d := documentNamed(p, "Main.fixture")
 	if d == nil {
 		t.Fatal("source document was not opened")
 	}
@@ -1307,12 +1307,12 @@ func TestEditorActionsRemovedOnEditReplaceWithEmptyAfterDebounce(t *testing.T) {
 
 	root := t.TempDir()
 	const source = "class Main {\n  // line 2\n  void m() {}\n}\n"
-	writeFixture(t, root, map[string]string{"Main.java": source})
+	writeFixture(t, root, map[string]string{"Main.fixture": source})
 	h.open(root)
 	p := h.app.project
-	h.app.openFile(p, filepath.Join(root, "Main.java"))
+	h.app.openFile(p, filepath.Join(root, "Main.fixture"))
 	h.settle()
-	d := documentNamed(p, "Main.java")
+	d := documentNamed(p, "Main.fixture")
 	if d == nil {
 		t.Fatal("source document was not opened")
 	}
@@ -1491,5 +1491,44 @@ func TestCurrentFileEditorChoiceIncludesTestAndDebugActions(t *testing.T) {
 	fileChoice := currentFileEditorChoice(actions, 0, 2, titleActionRun)
 	if fileChoice == nil || fileChoice.action.ID != "run-all" || fileChoice.alternative != -1 {
 		t.Fatalf("run choice at line 2 = %+v, want run-all primary", fileChoice)
+	}
+}
+
+func TestEditorActionsDroppedWhenDocumentBecomesSyntaxOnly(t *testing.T) {
+	for _, change := range []string{"rename", "mapping"} {
+		t.Run(change, func(t *testing.T) {
+			h := newHarness(t, &testKernel{Client: core.NewClient()})
+			root := t.TempDir()
+			h.open(root)
+			a := h.app
+			p, d := openSyncDocumentText(t, h, root, "main.py", "print(1)\n")
+			action := pluginservice.EditorAction{ID: "run", Title: "Run", Icon: "run", Range: pluginservice.EditorActionRange{StartLine: 1, StartColumn: 1}}
+			a.scheduleEditorActions(p, d)
+			snapshot := editorActionSnapshot{documentID: d.id, version: d.view.Revision(), collection: d.actionCollection}
+			a.presentEditorActions(p, snapshot, []pluginservice.EditorAction{action}, nil, nil)
+			if len(d.actions) != 1 {
+				t.Fatal("missing initial action")
+			}
+			d.actionPanel.menuOpen = true
+			if change == "rename" {
+				target := filepath.Join(root, "Main.java")
+				if err := os.Rename(d.path, target); err != nil {
+					t.Fatal(err)
+				}
+				a.moveOpenDocuments(p, d.path, target)
+			} else {
+				d.languageID = "java"
+				a.scheduleEditorActions(p, d)
+			}
+			if d.actionCollection == snapshot.collection || d.actionTimer != nil || len(d.actions) != 0 || d.actionPanel.menuOpen {
+				t.Fatal("syntax-only transition retained actions or pending collection")
+			}
+			snapshot.collection = d.actionCollection
+			a.presentEditorActions(p, snapshot, []pluginservice.EditorAction{action}, nil, context.DeadlineExceeded)
+			if len(d.actions) != 0 || d.actionTimer != nil {
+				t.Fatal("late answer restored an action or scheduled a retry")
+			}
+			h.settleChain()
+		})
 	}
 }

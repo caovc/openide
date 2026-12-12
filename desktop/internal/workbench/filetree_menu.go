@@ -671,6 +671,9 @@ func (a *App) moveOpenDocuments(p *project, oldPath, newPath string) {
 		a.semanticTokensDropped(d)
 		d.path = filepath.Join(newPath, rel)
 		d.name = filepath.Base(d.path)
+		if d.syntaxOnly() {
+			a.clearSyntaxOnlyActions(d)
+		}
 		moved = append(moved, d)
 	}
 	a.detachMovedFileMenuDiffs(p)

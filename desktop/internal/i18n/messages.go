@@ -129,6 +129,7 @@ type ToolMessages struct {
 	Terminal         string
 	Science          string
 	ScienceLog       string
+	ScienceHistory   string
 	ScienceVariables string
 	SciencePackages  string
 	SciencePlots     string

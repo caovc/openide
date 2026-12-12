@@ -14,6 +14,7 @@ import (
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/marketplace"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginprofile"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginruntime"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/plugintrust"
 	"github.com/vivaui/viva/ui"
@@ -379,6 +380,8 @@ func pluginInstallFailureText(language i18n.Language, failure *pluginInstallFail
 	switch {
 	case errors.Is(failure.err, context.DeadlineExceeded):
 		return i18n.Shared(language, "desktop.marketplace.failureTimeout")
+	case errors.Is(failure.err, pluginprofile.ErrUnavailable):
+		return i18n.Shared(language, "desktop.marketplace.failureUnsupportedPackage")
 	case errors.Is(failure.err, marketplace.ErrArchiveChecksum):
 		return i18n.Shared(language, "desktop.marketplace.failureChecksum")
 	case errors.As(failure.err, &network):

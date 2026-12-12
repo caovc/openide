@@ -761,6 +761,9 @@ func (a *App) toggleBreakpoint(p *project) {
 		a.notify(a.text.Debug.NoDocument)
 		return
 	}
+	if doc.syntaxOnly() {
+		return
+	}
 	caretLine, _ := doc.view.Caret()
 	a.toggleBreakpointAt(p, doc.path, int64(caretLine+1))
 }

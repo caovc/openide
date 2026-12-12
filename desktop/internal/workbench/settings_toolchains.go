@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginprofile"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginruntime"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/remoteconn"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/settingswindow"
@@ -186,6 +188,7 @@ func (s settingsToolchains) LoadScope(ctx context.Context, scope string) (snapsh
 		return snapshot, err
 	}
 	snapshot, err = toolchain.Load(ctx, s.app.kernel, "", ".", manifests, s.app.toolchainOptions(ctx, "", manifests))
+	hideUnsupportedSDKs(&snapshot)
 	snapshot.DiscoveryIncomplete = incomplete
 	return snapshot, err
 }
@@ -196,8 +199,19 @@ func (s settingsToolchains) loadAt(ctx context.Context, root string) (toolchain.
 		return toolchain.Snapshot{}, err
 	}
 	snapshot, err := toolchain.Load(ctx, s.app.kernel, root, ".", manifests, s.app.toolchainOptions(ctx, root, manifests))
+	hideUnsupportedSDKs(&snapshot)
 	snapshot.DiscoveryIncomplete = incomplete
 	return snapshot, err
+}
+
+// Keep runtime resolution for other plugins independent of the SDK picker.
+func hideUnsupportedSDKs(snapshot *toolchain.Snapshot) {
+	snapshot.Tools = slices.DeleteFunc(snapshot.Tools, func(tool toolchain.Tool) bool {
+		return pluginprofile.HiddenTool(tool.ID)
+	})
+	snapshot.Conflicts = slices.DeleteFunc(snapshot.Conflicts, func(conflict core.ToolchainConflict) bool {
+		return pluginprofile.HiddenTool(conflict.Tool)
+	})
 }
 
 // Save applies all draft changes in one Core edit, against the exact

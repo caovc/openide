@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.copySelection",
+      "description": "Copy selection",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.selectPage",
+      "description": "Select all cells on this page",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.selection",
+      "description": "{rows} × {columns} selected",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "rows": "integer",
+        "columns": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.cell",
+      "description": "R{row}  C{column}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "row": "integer",
+        "column": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.size",
+      "description": "{rows} × {columns}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "rows": "integer",
+        "columns": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.overview",
+      "description": "Column overview",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.ordinal",
+      "description": "Column {index}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "index": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.format",
+      "description": "Format",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.length",
+      "description": "Length",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.selectColumn",
+      "description": "Select column on this page",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.rowsCompact",
+      "description": "R {first}–{last}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "first": "integer",
+        "last": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.columnsCompact",
+      "description": "C {first}–{last}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "first": "integer",
+        "last": "integer"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.copySelection": "Copy selection",
+      "desktop.science.grid.selectPage": "Select all cells on this page",
+      "desktop.science.grid.selection": "{rows} × {columns} selected",
+      "desktop.science.grid.cell": "R{row}  C{column}",
+      "desktop.science.grid.size": "{rows} × {columns}",
+      "desktop.science.grid.overview": "Column overview",
+      "desktop.science.grid.ordinal": "Column {index}",
+      "desktop.science.grid.format": "Format",
+      "desktop.science.grid.length": "Length",
+      "desktop.science.grid.selectColumn": "Select column on this page",
+      "desktop.science.grid.rowsCompact": "R {first}–{last}",
+      "desktop.science.grid.columnsCompact": "C {first}–{last}"
+    },
+    "zh-CN": {
+      "desktop.science.grid.copySelection": "复制选区",
+      "desktop.science.grid.selectPage": "全选本页单元格",
+      "desktop.science.grid.selection": "已选 {rows} × {columns}",
+      "desktop.science.grid.cell": "第 {row} 行  第 {column} 列",
+      "desktop.science.grid.size": "{rows} × {columns}",
+      "desktop.science.grid.overview": "列概览",
+      "desktop.science.grid.ordinal": "第 {index} 列",
+      "desktop.science.grid.format": "格式",
+      "desktop.science.grid.length": "长度",
+      "desktop.science.grid.selectColumn": "选中本页此列",
+      "desktop.science.grid.rowsCompact": "行 {first}–{last}",
+      "desktop.science.grid.columnsCompact": "列 {first}–{last}"
+    }
+  }
+}

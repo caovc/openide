@@ -1,0 +1,321 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.viewer.plotHistory",
+      "description": "Plot history",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.removePlot",
+      "description": "Remove current plot from history",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.savePlot",
+      "description": "Export plot…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.filename",
+      "description": "Plot-{number}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "number": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.viewer.saved",
+      "description": "Saved {name}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.viewer.saveFailed",
+      "description": "Could not save the plot. {reason}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "reason": "string"
+      }
+    },
+    {
+      "id": "desktop.science.viewer.more",
+      "description": "More plot actions",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.fit",
+      "description": "Fit plot to pane",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.previousWidget",
+      "description": "Previous widget",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.nextWidget",
+      "description": "Next widget",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.widgetHistory",
+      "description": "Widget history",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.widgetPosition",
+      "description": "Widget {current} of {total}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "current": "integer",
+        "total": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.viewer.clearWidgets",
+      "description": "Clear widget history",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.png",
+      "description": "PNG image",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.jpeg",
+      "description": "JPEG image",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.tiff",
+      "description": "TIFF image",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.bmp",
+      "description": "BMP image",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.svg",
+      "description": "SVG graphic",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.pdf",
+      "description": "PDF document",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.pngHint",
+      "description": "Original image with transparency",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.jpegHint",
+      "description": "High quality with a white background",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.tiffHint",
+      "description": "Lossless with transparency",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.bmpHint",
+      "description": "24-bit color with a white background",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.vectorHint",
+      "description": "Scalable vector graphics",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.vectorBusy",
+      "description": "Wait for R to finish.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.vectorUnavailable",
+      "description": "This plot supports image export only.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.vectorRaster",
+      "description": "This plot contains a raster image.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.vectorSize",
+      "description": "The plot exceeds the vector export limit.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.vectorExpired",
+      "description": "The plot is no longer in the R cache.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.vectorNoCairo",
+      "description": "This R installation needs Cairo for SVG.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.vectorFailed",
+      "description": "R could not export this plot. Try PNG.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.invalidExtension",
+      "description": "Use the extension for the selected format.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.conversionLimit",
+      "description": "The image is too large to convert. Use PNG.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.viewer.plotHistory": "Plot history",
+      "desktop.science.viewer.removePlot": "Remove current plot from history",
+      "desktop.science.viewer.savePlot": "Export plot…",
+      "desktop.science.viewer.filename": "Plot-{number}",
+      "desktop.science.viewer.saved": "Saved {name}",
+      "desktop.science.viewer.saveFailed": "Could not save the plot. {reason}",
+      "desktop.science.viewer.more": "More plot actions",
+      "desktop.science.viewer.fit": "Fit plot to pane",
+      "desktop.science.viewer.previousWidget": "Previous widget",
+      "desktop.science.viewer.nextWidget": "Next widget",
+      "desktop.science.viewer.widgetHistory": "Widget history",
+      "desktop.science.viewer.widgetPosition": "Widget {current} of {total}",
+      "desktop.science.viewer.clearWidgets": "Clear widget history",
+      "desktop.science.viewer.png": "PNG image",
+      "desktop.science.viewer.jpeg": "JPEG image",
+      "desktop.science.viewer.tiff": "TIFF image",
+      "desktop.science.viewer.bmp": "BMP image",
+      "desktop.science.viewer.svg": "SVG graphic",
+      "desktop.science.viewer.pdf": "PDF document",
+      "desktop.science.viewer.pngHint": "Original image with transparency",
+      "desktop.science.viewer.jpegHint": "High quality with a white background",
+      "desktop.science.viewer.tiffHint": "Lossless with transparency",
+      "desktop.science.viewer.bmpHint": "24-bit color with a white background",
+      "desktop.science.viewer.vectorHint": "Scalable vector graphics",
+      "desktop.science.viewer.vectorBusy": "Wait for R to finish.",
+      "desktop.science.viewer.vectorUnavailable": "This plot supports image export only.",
+      "desktop.science.viewer.vectorRaster": "This plot contains a raster image.",
+      "desktop.science.viewer.vectorSize": "The plot exceeds the vector export limit.",
+      "desktop.science.viewer.vectorExpired": "The plot is no longer in the R cache.",
+      "desktop.science.viewer.vectorNoCairo": "This R installation needs Cairo for SVG.",
+      "desktop.science.viewer.vectorFailed": "R could not export this plot. Try PNG.",
+      "desktop.science.viewer.invalidExtension": "Use the extension for the selected format.",
+      "desktop.science.viewer.conversionLimit": "The image is too large to convert. Use PNG."
+    },
+    "zh-CN": {
+      "desktop.science.viewer.plotHistory": "图表历史",
+      "desktop.science.viewer.removePlot": "从历史中移除当前图表",
+      "desktop.science.viewer.savePlot": "导出图表…",
+      "desktop.science.viewer.filename": "图表-{number}",
+      "desktop.science.viewer.saved": "已保存 {name}",
+      "desktop.science.viewer.saveFailed": "无法保存图表。{reason}",
+      "desktop.science.viewer.more": "更多图表操作",
+      "desktop.science.viewer.fit": "让图表适应面板大小",
+      "desktop.science.viewer.previousWidget": "上一个交互组件",
+      "desktop.science.viewer.nextWidget": "下一个交互组件",
+      "desktop.science.viewer.widgetHistory": "交互组件历史",
+      "desktop.science.viewer.widgetPosition": "组件 {current} / {total}",
+      "desktop.science.viewer.clearWidgets": "清空交互组件历史",
+      "desktop.science.viewer.png": "PNG 图片",
+      "desktop.science.viewer.jpeg": "JPEG 图片",
+      "desktop.science.viewer.tiff": "TIFF 图片",
+      "desktop.science.viewer.bmp": "BMP 图片",
+      "desktop.science.viewer.svg": "SVG 图形",
+      "desktop.science.viewer.pdf": "PDF 文档",
+      "desktop.science.viewer.pngHint": "保留原图和透明度",
+      "desktop.science.viewer.jpegHint": "高质量，白色背景",
+      "desktop.science.viewer.tiffHint": "无损，保留透明度",
+      "desktop.science.viewer.bmpHint": "24 位真彩色，白色背景",
+      "desktop.science.viewer.vectorHint": "可无损缩放的矢量图形",
+      "desktop.science.viewer.vectorBusy": "请等待 R 完成当前操作。",
+      "desktop.science.viewer.vectorUnavailable": "此图表仅支持位图导出。",
+      "desktop.science.viewer.vectorRaster": "此图表包含位图。",
+      "desktop.science.viewer.vectorSize": "此图表超过矢量导出的大小限制。",
+      "desktop.science.viewer.vectorExpired": "此图表已从 R 缓存中移除。",
+      "desktop.science.viewer.vectorNoCairo": "此 R 环境需安装 Cairo 才能导出 SVG。",
+      "desktop.science.viewer.vectorFailed": "R 无法导出此图表。请尝试 PNG 格式。",
+      "desktop.science.viewer.invalidExtension": "请使用与所选格式匹配的扩展名。",
+      "desktop.science.viewer.conversionLimit": "图片过大，无法转换。请使用 PNG 格式。"
+    }
+  }
+}

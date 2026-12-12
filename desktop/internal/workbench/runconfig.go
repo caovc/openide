@@ -10,6 +10,7 @@ import (
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginprofile"
 )
 
 // runConfigState is the Run tool window's run configurations: the built-in process runs
@@ -120,7 +121,7 @@ func providerRuns(instances []buildInstance) ([]core.RunProviderRun, bool) {
 			}
 		}
 		for _, entry := range instance.Model.Run {
-			if entry.RunType == nil {
+			if entry.RunType == nil || pluginprofile.HiddenRun(entry.RunType.BuildSystemID, entry.RunType.Type) {
 				continue
 			}
 			cwd := entry.WorkingDirectory
@@ -258,8 +259,11 @@ func (a *App) finishRunConfigurations(p *project, generation uint64, resolved co
 	}
 	s.ignored = ignored
 	s.list = slices.DeleteFunc(resolved.Configurations, func(c core.RunConfiguration) bool {
-		_, ok := c.BuildReference()
-		_, declared := c.RunTypeReference()
+		build, ok := c.BuildReference()
+		kind, declared := c.RunTypeReference()
+		if pluginprofile.HiddenRun("", c.Provider) || ok && pluginprofile.HiddenRun(build.BuildSystemID, build.Run) || declared && pluginprofile.HiddenRun(kind.BuildSystemID, kind.Type) {
+			return true
+		}
 		ok = ok || declared || c.IsProcess() || c.Unavailable()
 		if !ok && !c.Disabled {
 			s.hidden++

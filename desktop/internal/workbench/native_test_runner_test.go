@@ -78,7 +78,7 @@ func exerciseRunnerMarkers(t *testing.T, build func(Options) *harness, capture f
 			if run == 1 {
 				status, message = "failed", "expected 500, got 550"
 			}
-			return json.RawMessage(fmt.Sprintf(`{"exitCode":0,"testResults":{"format":"litheTestResults","version":0,"tests":[{"suite":"Checkout","case":"adds item","status":%q,"message":%q,"durationMillis":19,"path":"Checkout.java","line":2}]}}`, status, message))
+			return json.RawMessage(fmt.Sprintf(`{"exitCode":0,"testResults":{"format":"litheTestResults","version":0,"tests":[{"suite":"Checkout","case":"adds item","status":%q,"message":%q,"durationMillis":19,"path":"Checkout.fixture","line":2}]}}`, status, message))
 		}
 		return json.RawMessage(`{}`)
 	})
@@ -93,13 +93,13 @@ func exerciseRunnerMarkers(t *testing.T, build func(Options) *harness, capture f
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	writeFixture(t, root, map[string]string{"fixture.test": "", "Checkout.java": "class Checkout {\n  void addsItem() {}\n  void emptyCart() {}\n}\n"})
+	writeFixture(t, root, map[string]string{"fixture.test": "", "Checkout.fixture": "class Checkout {\n  void addsItem() {}\n  void emptyCart() {}\n}\n"})
 	installTestRunner(t, root)
 	h.open(root)
 	p := h.app.project
-	h.app.openFile(p, filepath.Join(root, "Checkout.java"))
+	h.app.openFile(p, filepath.Join(root, "Checkout.fixture"))
 	h.settle()
-	d := documentNamed(p, "Checkout.java")
+	d := documentNamed(p, "Checkout.fixture")
 	if d == nil {
 		t.Fatal("source was not opened")
 	}
@@ -151,7 +151,7 @@ func exerciseRunnerMarkers(t *testing.T, build func(Options) *harness, capture f
 	if _, ok := h.findPageHit(i18n.Shared(h.app.language(), "git.jumpToSource")); ok {
 		t.Fatal("passed case still offers the detail footer's source action")
 	}
-	h.pageHit("Checkout.java:2") // the decoded location remains a link
+	h.pageHit("Checkout.fixture:2") // the decoded location remains a link
 	if capture != nil {
 		capture("passed")
 	}

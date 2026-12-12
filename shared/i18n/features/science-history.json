@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.history.title",
+      "description": "History",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.history.empty",
+      "description": "Commands you run in the R console will appear here.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.history.recall",
+      "description": "Recall in console",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.history.insert",
+      "description": "Insert at cursor",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.history.run",
+      "description": "Run selected command",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.history.copy",
+      "description": "Copy selected command",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.history.clear",
+      "description": "Clear history",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.history.confirm",
+      "description": "Clear all commands from this project's R console history? Your current draft will be kept.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.history.preview",
+      "description": "Selected command",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.history.title": "History",
+      "desktop.science.history.empty": "Commands you run in the R console will appear here.",
+      "desktop.science.history.recall": "Recall in console",
+      "desktop.science.history.insert": "Insert at cursor",
+      "desktop.science.history.run": "Run selected command",
+      "desktop.science.history.copy": "Copy selected command",
+      "desktop.science.history.clear": "Clear history",
+      "desktop.science.history.confirm": "Clear all commands from this project's R console history? Your current draft will be kept.",
+      "desktop.science.history.preview": "Selected command"
+    },
+    "zh-CN": {
+      "desktop.science.history.title": "历史",
+      "desktop.science.history.empty": "在 R 控制台运行的命令会显示在这里。",
+      "desktop.science.history.recall": "调回控制台",
+      "desktop.science.history.insert": "插入光标处",
+      "desktop.science.history.run": "运行所选命令",
+      "desktop.science.history.copy": "复制所选命令",
+      "desktop.science.history.clear": "清空历史",
+      "desktop.science.history.confirm": "清空此项目的 R 控制台全部历史命令？当前草稿将保留。",
+      "desktop.science.history.preview": "所选命令"
+    }
+  }
+}

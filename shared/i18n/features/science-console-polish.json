@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.console.hint",
+      "description": "Enter to run, Shift+Enter for a new line, Ctrl+Space for suggestions",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.console.historySearch",
+      "description": "Search command history",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.console.historyKeys",
+      "description": "↑ ↓ Select   Enter Recall   Tab Insert   Esc Cancel",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.console.suggestions",
+      "description": "Suggestions",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.console.suggestionKeys",
+      "description": "↑ ↓ Select   Tab Insert   Esc Close",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.console.function",
+      "description": "Function",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.console.variable",
+      "description": "Variable",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.console.column",
+      "description": "Column",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.console.recent",
+      "description": "History",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.console.hint": "Enter to run, Shift+Enter for a new line, Ctrl+Space for suggestions",
+      "desktop.science.console.historySearch": "Search command history",
+      "desktop.science.console.historyKeys": "↑ ↓ Select   Enter Recall   Tab Insert   Esc Cancel",
+      "desktop.science.console.suggestions": "Suggestions",
+      "desktop.science.console.suggestionKeys": "↑ ↓ Select   Tab Insert   Esc Close",
+      "desktop.science.console.function": "Function",
+      "desktop.science.console.variable": "Variable",
+      "desktop.science.console.column": "Column",
+      "desktop.science.console.recent": "History"
+    },
+    "zh-CN": {
+      "desktop.science.console.hint": "Enter 运行，Shift+Enter 换行，Ctrl+空格显示补全",
+      "desktop.science.console.historySearch": "搜索历史命令",
+      "desktop.science.console.historyKeys": "↑ ↓ 选择   Enter 调出   Tab 插入   Esc 取消",
+      "desktop.science.console.suggestions": "补全建议",
+      "desktop.science.console.suggestionKeys": "↑ ↓ 选择   Tab 插入   Esc 关闭",
+      "desktop.science.console.function": "函数",
+      "desktop.science.console.variable": "变量",
+      "desktop.science.console.column": "列",
+      "desktop.science.console.recent": "历史命令"
+    }
+  }
+}

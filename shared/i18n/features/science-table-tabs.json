@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.tableLimit",
+      "description": "Close a data tab before opening another. Up to eight can be open at once.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.tableLimit": "Close a data tab before opening another. Up to eight can be open at once."
+    },
+    "zh-CN": {
+      "desktop.science.tableLimit": "请先关闭一个数据表标签，最多可同时打开八个。"
+    }
+  }
+}

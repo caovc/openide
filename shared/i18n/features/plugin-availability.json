@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.marketplace.failureUnsupportedPackage",
+      "description": "This plugin’s development tools are unavailable in this edition.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.marketplace.failureUnsupportedPackage": "This plugin’s development tools are unavailable in this edition."
+    },
+    "zh-CN": {
+      "desktop.marketplace.failureUnsupportedPackage": "当前版本不支持此插件提供的开发工具。"
+    }
+  }
+}

@@ -341,7 +341,7 @@ func (a *App) editorCodeMenu(c ui.C, p *project, d *document, menu *ui.MenuItems
 // configurations, and evaluating the selection while the debuggee is paused. A project on a
 // remote host runs nothing from here, as its title bar runs nothing.
 func (a *App) editorRunMenu(c ui.C, p *project, d *document, menu *ui.MenuItems) {
-	if p.standalone || p.remote != nil {
+	if p.standalone || p.remote != nil || d.syntaxOnly() {
 		return
 	}
 	language := a.language()
@@ -392,7 +392,7 @@ func (a *App) editorRunMenu(c ui.C, p *project, d *document, menu *ui.MenuItems)
 func (a *App) gutterMenuItems(c ui.C, p *project, d *document, menu *ui.MenuItems, line int) {
 	language := a.language()
 	path, at := d.path, int64(line+1)
-	if !p.standalone {
+	if !p.standalone && !d.syntaxOnly() {
 		index, found := breakpointIndex(p.debug.breakpoints[path], at)
 		toggle := a.withCommandKeys(menu.Item(a.text.Commands.ToggleBreakpoint), "debug.toggleBreakpoint")
 		if toggle.Icon(fileicons.ForBreakpoint(true, true, false, a.colors.Dark)).Clicked() {

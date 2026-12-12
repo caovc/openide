@@ -70,7 +70,7 @@ func TestProviderTestRunner(t *testing.T) {
 	_, statErr := os.Stat("discovery.marker")
 	discovery := statErr == nil
 	// entrypoints.marker selects the entrypoint fixture (title_run_entrypoints_test.go): the
-	// provider negotiates litheBuild 1 and finds an entrypoint in src/Main.java only.
+	// provider negotiates litheBuild 1 and finds an entrypoint in src/Main.fixture only.
 	_, statErr = os.Stat("entrypoints.marker")
 	entrypoints := statErr == nil
 	reader := bufio.NewReader(os.Stdin)
@@ -251,7 +251,7 @@ func TestProviderTestRunner(t *testing.T) {
 				os.Exit(11)
 			}
 			found := []any{}
-			if params.File == "src/Main.java" {
+			if params.File == "src/Main.fixture" || params.File == "src/Main.java" {
 				found = append(found, map[string]any{"run": "main", "name": "Main", "entrypoint": "example.Main", "project": map[string]any{"name": "fixture", "path": "."}})
 			}
 			reply(request.ID, map[string]any{"format": "litheRunEntrypoints", "version": 0, "entrypoints": found})

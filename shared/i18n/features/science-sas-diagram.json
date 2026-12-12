@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.sasFlow.diagram",
+      "description": "Diagram",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.list",
+      "description": "List",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.diagramHelp",
+      "description": "Steps run from top to bottom in one SAS session. Drag a step or press Alt+↑ or Alt+↓ to move it. Double-click or press Enter to edit.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.locateFailure",
+      "description": "Step {index} failed",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "index": "integer"
+      }
+    },
+    {
+      "id": "desktop.sasFlow.locateRunning",
+      "description": "Running step {index}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "index": "integer"
+      }
+    },
+    {
+      "id": "desktop.sasFlow.showResult",
+      "description": "Open step results",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.showLog",
+      "description": "Open step log",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.stepLabel",
+      "description": "Step {index}, {name}, {status}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "index": "integer",
+        "name": "string",
+        "status": "string"
+      }
+    },
+    {
+      "id": "desktop.sasFlow.previewLimit",
+      "description": "Preview limited to 4 KiB. Edit the step to see all code.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.sasFlow.diagram": "Diagram",
+      "desktop.sasFlow.list": "List",
+      "desktop.sasFlow.diagramHelp": "Steps run from top to bottom in one SAS session. Drag a step or press Alt+↑ or Alt+↓ to move it. Double-click or press Enter to edit.",
+      "desktop.sasFlow.locateFailure": "Step {index} failed",
+      "desktop.sasFlow.locateRunning": "Running step {index}",
+      "desktop.sasFlow.showResult": "Open step results",
+      "desktop.sasFlow.showLog": "Open step log",
+      "desktop.sasFlow.stepLabel": "Step {index}, {name}, {status}",
+      "desktop.sasFlow.previewLimit": "Preview limited to 4 KiB. Edit the step to see all code."
+    },
+    "zh-CN": {
+      "desktop.sasFlow.diagram": "流程图",
+      "desktop.sasFlow.list": "列表",
+      "desktop.sasFlow.diagramHelp": "步骤在同一个 SAS 会话中从上到下运行。拖动步骤或按 Alt+↑、Alt+↓ 可调整顺序。双击或按 Enter 可编辑。",
+      "desktop.sasFlow.locateFailure": "第 {index} 步失败",
+      "desktop.sasFlow.locateRunning": "正在运行第 {index} 步",
+      "desktop.sasFlow.showResult": "查看步骤结果",
+      "desktop.sasFlow.showLog": "查看步骤日志",
+      "desktop.sasFlow.stepLabel": "第 {index} 步，{name}，{status}",
+      "desktop.sasFlow.previewLimit": "仅预览前 4 KiB，编辑步骤可查看完整代码。"
+    }
+  }
+}

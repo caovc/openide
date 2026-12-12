@@ -13,6 +13,7 @@ import (
 	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginicons"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginprofile"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginsettings"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/processledger"
@@ -54,6 +55,10 @@ func (a *App) readRunConfigKinds(ctx context.Context, kernel Kernel, language st
 	if err != nil {
 		return runConfigKinds{}, err
 	}
+	hidden := func(kind core.RunConfigurationType) bool {
+		return kind.RunType != nil && pluginprofile.HiddenRun(kind.RunType.BuildSystemID, kind.RunType.Type)
+	}
+	types = slices.DeleteFunc(types, hidden)
 	// Only the plugins that declare a kind or a before-launch task go on. Core lists each
 	// declared kind under its plugin and reports the translations of every plugin that
 	// declares either, so the host never interprets a manifest itself.
@@ -96,6 +101,7 @@ func (a *App) readRunConfigKinds(ctx context.Context, kernel Kernel, language st
 		if err != nil {
 			return runConfigKinds{}, err
 		}
+		types = slices.DeleteFunc(types, hidden)
 		if slices.ContainsFunc(reports, func(report core.RunTypeLocalization) bool { return len(report.Rejected) > 0 }) {
 			a.operationRejectedIn(ctx, "run_config_types", "invalid_localization")
 		}

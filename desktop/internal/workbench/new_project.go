@@ -5,12 +5,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginprofile"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/projectgen"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/toolchain"
@@ -315,6 +317,9 @@ func (a *App) loadProjectCatalog(ctx context.Context, _ struct{}) (catalogResult
 	catalog, err := a.kernel.ProjectGeneratorCatalogOf(ctx, request)
 	if err != nil {
 		return catalogResult{}, err
+	}
+	if a.plugins != nil {
+		catalog.Generators = slices.DeleteFunc(catalog.Generators, pluginprofile.HiddenGenerator)
 	}
 	result.catalog = catalog
 	return result, readErr

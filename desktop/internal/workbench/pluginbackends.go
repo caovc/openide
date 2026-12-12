@@ -13,6 +13,7 @@ import (
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginbackend"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginprofile"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginruntime"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
 	"github.com/vivaui/viva/ui"
@@ -200,7 +201,7 @@ func (a *App) languageServerStarting(languageID string) bool {
 }
 
 func (a *App) requestPluginServer(languageID string, providersChanged bool) {
-	if a.plugins == nil || languageID == "" {
+	if a.plugins == nil || languageID == "" || pluginprofile.SyntaxOnly(languageID) {
 		return
 	}
 	if a.project != nil && a.project.remote != nil {

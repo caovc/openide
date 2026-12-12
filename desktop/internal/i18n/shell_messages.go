@@ -14,6 +14,7 @@ func toolMessages(language Language) ToolMessages {
 		Terminal:         Shared(language, "workbench.terminal"),
 		Science:          Shared(language, "desktop.science.console"),
 		ScienceLog:       Shared(language, "desktop.science.log"),
+		ScienceHistory:   Shared(language, "desktop.science.history.title"),
 		ScienceVariables: Shared(language, "desktop.science.variables"),
 		SciencePackages:  Shared(language, "desktop.science.packages"),
 		SciencePlots:     Shared(language, "desktop.science.plots"),

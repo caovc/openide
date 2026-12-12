@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.pipe.label",
+      "description": "R pipe operator",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.pipe.native",
+      "description": "Native R (|>)",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.pipe.magrittr",
+      "description": "magrittr (%>%)",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.pipe.help",
+      "description": "The shortcut inserts this operator in all projects. |> requires R 4.1 or later. To run code with %>%, load magrittr or tidyverse.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.pipe.label": "R pipe operator",
+      "desktop.science.pipe.native": "Native R (|>)",
+      "desktop.science.pipe.magrittr": "magrittr (%>%)",
+      "desktop.science.pipe.help": "The shortcut inserts this operator in all projects. |> requires R 4.1 or later. To run code with %>%, load magrittr or tidyverse."
+    },
+    "zh-CN": {
+      "desktop.science.pipe.label": "R 管道符",
+      "desktop.science.pipe.native": "R 原生 (|>)",
+      "desktop.science.pipe.magrittr": "magrittr (%>%)",
+      "desktop.science.pipe.help": "此选择适用于所有项目的管道符快捷键。|> 需要 R 4.1 或更高版本。运行含 %>% 的代码前，请加载 magrittr 或 tidyverse。"
+    }
+  }
+}

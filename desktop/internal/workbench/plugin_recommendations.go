@@ -16,6 +16,7 @@ import (
 	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/marketplace"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginprofile"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -322,7 +323,7 @@ func (a *App) notifyPluginRecommendations(root string, recommendations []core.Ma
 	filtered := make([]core.MarketplaceRecommendation, 0, len(recommendations))
 	matchedIDs := make([]string, 0, len(recommendations))
 	for _, rec := range recommendations {
-		if _, skip := dismissed[rec.Plugin.ID]; skip {
+		if _, skip := dismissed[rec.Plugin.ID]; skip || pluginprofile.HiddenRecommendation(rec) {
 			continue
 		}
 		filtered = append(filtered, rec)

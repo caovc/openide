@@ -11,6 +11,7 @@ import (
 	"github.com/1lck/Lithe-IDEA/desktop/internal/editorview"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginprofile"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
@@ -47,11 +48,21 @@ func editorActionRetryDelay(attempt int) time.Duration {
 	return min(delay, editorActionRetryMax)
 }
 
+// syntaxOnly keeps file-level actions and the gutter in sync with the
+// language profile, including while language detection is still pending.
+func (d *document) syntaxOnly() bool {
+	return d != nil && (pluginprofile.SyntaxOnly(d.languageID) || pluginprofile.SyntaxOnlyFile(d.path))
+}
+
 // scheduleEditorActions invalidates in-flight action collections and collects actions again once
 // typing pauses, keeping existing actions and gutter icons visible until the new answer replaces
 // them. It starts a fresh retry budget: every trigger (an edit, a server becoming ready, a plugin
 // registering actions, selecting a document whose collection timed out) deserves its own retries.
 func (a *App) scheduleEditorActions(p *project, d *document) {
+	if d.syntaxOnly() {
+		a.clearSyntaxOnlyActions(d)
+		return
+	}
 	if d.large {
 		// Collecting sends the whole text to every provider.
 		return
@@ -99,6 +110,18 @@ func (a *App) invalidateEditorActions(d *document) {
 	}
 }
 
+// Renaming or remapping a document can change the language at the same
+// text revision. Drop its old controls and cancel any pending collection.
+func (a *App) clearSyntaxOnlyActions(d *document) {
+	if d.actionTimer != nil {
+		d.actionTimer.Stop()
+		d.actionTimer = nil
+	}
+	d.actionRetries = 0
+	d.actionsTimedOut = false
+	a.clearEditorActions(d)
+}
+
 // clearEditorActions forgets the document's actions and their annotations.
 func (a *App) clearEditorActions(d *document) {
 	d.actionCollection++
@@ -128,7 +151,7 @@ func (a *App) clearEditorActions(d *document) {
 func (a *App) collectEditorActions(p *project, d *document) {
 	// The plugins of a remote workspace do not run yet (#2231): its documents name placeholder
 	// paths, which have nothing on this computer.
-	if a.plugins == nil || d.virtual || d.large || d.path == "" || p.remote != nil {
+	if a.plugins == nil || d.virtual || d.large || d.path == "" || p.remote != nil || d.syntaxOnly() {
 		a.clearEditorActions(d)
 		return
 	}
@@ -160,7 +183,7 @@ type editorActionSnapshot struct {
 
 func (a *App) presentEditorActions(p *project, snapshot editorActionSnapshot, actions []pluginservice.EditorAction, links []pluginservice.EditorLink, err error) {
 	d := p.docs.find(snapshot.documentID)
-	if a.project != p || d == nil || d.view.Revision() != snapshot.version || d.actionCollection != snapshot.collection {
+	if a.project != p || d == nil || d.syntaxOnly() || d.view.Revision() != snapshot.version || d.actionCollection != snapshot.collection {
 		return
 	}
 	if err != nil {
@@ -627,7 +650,7 @@ func (a *App) runCurrentFileEditorAction(p *project, d *document, mode titleActi
 		return
 	}
 	start := func() {
-		if a.project != p || p.selectedDocument(p.docs.group) != d {
+		if a.project != p || p.selectedDocument(p.docs.group) != d || d.syntaxOnly() {
 			return
 		}
 		invoke := func(a *App, actions []pluginservice.EditorAction) bool {
@@ -652,7 +675,7 @@ func (a *App) runCurrentFileEditorAction(p *project, d *document, mode titleActi
 			actions, err := plugins.CollectEditorActions(ctx, p.root, path, documentID, revision, text)
 			return func(a *App) {
 				p.runConfigs.findingEntrypoint = false
-				if p.selectedDocument(p.docs.group) != d || d.path != path || d.view.Revision() != revision {
+				if p.selectedDocument(p.docs.group) != d || d.syntaxOnly() || d.path != path || d.view.Revision() != revision {
 					return
 				}
 				if invoke(a, actions) {
@@ -783,7 +806,7 @@ func (a *App) runEditorAction(p *project, d *document, action pluginservice.Edit
 // document changed since the action was collected. Locations the result asks to reveal are opened
 // directly when there is one, or listed in a navigation popup anchored near anchor (or the caret).
 func (a *App) runEditorActionAt(p *project, d *document, action pluginservice.EditorAction, alternative int, anchor *gfx.Rect) {
-	if a.plugins == nil {
+	if a.plugins == nil || d.syntaxOnly() {
 		return
 	}
 	if d.view.Revision() != action.Version() {
