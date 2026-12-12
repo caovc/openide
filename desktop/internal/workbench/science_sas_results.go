@@ -117,12 +117,13 @@ func (a *App) drawSASResults(c ui.C, p *project) {
 		ui.Row(c.Part("history")).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).PadX(6).Gap(3).Children(func() {
 			if len(v.items) > 0 {
 				if ui.Select(c.Part("result"), &v.selected, indexRange(len(v.items)), func(i int) string { return v.items[i].title }).
-					Label(i18n.Shared(lang, "desktop.sasResults.history")).Grow(1).MinWidth(36).Changed() {
+					Label(i18n.Shared(lang, "desktop.sasResults.history")).Grow(1).Basis(0).MinWidth(36).
+					EllipsisTooltip(true).Changed() {
 					result := v.items[v.selected]
 					v.tab = result.defaultTab()
 					a.setScienceWidget(p, result.html)
 				}
-				if _, ok := a.toolIconButton(c.Part("step"), i18n.Shared(lang, "desktop.sasResults.add"), icons.ListChecks, false, s.sasFlowView.locked()); ok {
+				if _, ok := a.toolIconButton(c.Part("step"), i18n.Shared(lang, "desktop.sasResults.add"), icons.ListPlus, false, s.sasFlowView.locked()); ok {
 					entry := v.items[v.selected]
 					c.After(func() { a.addSASFlowStep(p, entry.title, entry.source) })
 				}
@@ -164,8 +165,22 @@ func (a *App) drawSASResults(c ui.C, p *project) {
 			a.drawScienceWidget(c, p)
 			return
 		}
-		a.scienceOutput(c, p, &v.text, r.value(v.tab), "", labels[v.tab], i18n.Shared(lang, "desktop.sasResults.noOutput"))
+		a.sasDocument(c, p, &v.text, r.value(v.tab), labels[v.tab], i18n.Shared(lang, "desktop.sasResults.noOutput"))
 	})
+}
+
+// A listing or program opens at the beginning. ScrollTo centers a line using
+// the previous viewport, which is zero the first time a pane appears. Issue
+// the request after layout so the first line clears the header completely.
+func (a *App) sasDocument(c ui.C, p *project, out *scienceTranscript, value, label, empty string) {
+	body := ui.Column(c.Part("document")).FillWidth().Grow(1).Basis(0).MinHeight(0).Clip()
+	if value != "" && value != out.source {
+		body = body.Draw(func(dc *ui.DrawContext) {
+			out.view.ScrollTo(0)
+			dc.Canvas.RequestFrame()
+		})
+	}
+	body.Children(func() { a.scienceOutput(c, p, out, value, "", label, empty) })
 }
 
 func (r sasSubmission) value(tab int) string {
@@ -226,16 +241,34 @@ func (a *App) drawSASLog(c ui.C, p *project) {
 	s, lang := &p.science, a.language()
 	d := &s.sasResults.diagnostics
 	d.update(s.log)
-	ui.Column(c.Part("sas-log")).Fill().Background(a.colors.Editor).Children(func() {
+	levels := []string{i18n.Shared(lang, "desktop.sasResults.all"), i18n.Shared(lang, "desktop.sasResults.errors"), i18n.Shared(lang, "desktop.sasResults.warnings"), i18n.Shared(lang, "desktop.sasResults.notes")}
+	var width float32
+	for i := range levels {
+		if i > 0 {
+			levels[i] += " " + strconv.Itoa(d.counts[i])
+		}
+		width += c.Canvas().TextWidth(levels[i], a.theme.Metrics.FontSizeM) + 2*toolTabPad + 3
+	}
+	tabs := func() {
+		a.toolTabsWith(c.Part("levels"), d.level, levels, func(i int) { d.level = i })
+	}
+	ui.Container(c.Part("sas-log")).Fill().Clip().Background(a.colors.Editor).Children(func() {
+		// Reserve the search box, four action buttons and their gutters.
+		compact := !c.AtLeast(ui.Width(width + 168 + 4*shellHideSize + 40))
+		if compact {
+			ui.Scroll(c.Part("categories")).Sideways().Scrollbars().FillWidth().Height(panelHeaderHeight).
+				MinContentWidth(width + 16).Shrink(0).Children(func() {
+				ui.Row(c).FillWidth().Height(panelHeaderHeight).Items(ui.Center).PadX(8).Children(tabs)
+			})
+		}
 		ui.Row(c.Part("filters")).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).PadX(8).Gap(4).Children(func() {
-			levels := []string{i18n.Shared(lang, "desktop.sasResults.all"), i18n.Shared(lang, "desktop.sasResults.errors"), i18n.Shared(lang, "desktop.sasResults.warnings"), i18n.Shared(lang, "desktop.sasResults.notes")}
-			for i := 1; i < len(levels); i++ {
-				levels[i] += " " + strconv.Itoa(d.counts[i])
+			if !compact {
+				tabs()
 			}
-			a.toolTabsWith(c.Part("levels"), d.level, levels, func(i int) { d.level = i })
 			label := i18n.Shared(lang, "desktop.science.panels.logSearch")
-			ui.TextField(c, &s.panels.logFilter, label, label).Icon(icons.Search).Grow(1).MinWidth(0).MaxWidth(360)
-			ui.Spacer(c)
+			ui.Row(c.Part("search")).Grow(1).Basis(0).MinWidth(0).Items(ui.Center).Children(func() {
+				ui.TextField(c, &s.panels.logFilter, label, label).Icon(icons.Search).FillWidth().MaxWidth(360).Tooltip(label)
+			})
 			if _, ok := a.toolIconButton(c.Part("copy"), a.text.Console.CopyAll, icons.Copy, false, s.log == ""); ok {
 				c.After(func() { a.copyConsoleText(strings.Join(s.panels.log.lines, "\n")) })
 			}

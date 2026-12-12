@@ -28,6 +28,7 @@ func TestVisualScienceSASTask(t *testing.T) {
 			h.settleChain()
 			capture := func(name string) {
 				t.Helper()
+				h.frames()
 				if err := w.Screenshot(filepath.Join(dir, "sas-tasks-"+name+"-"+variant.theme+"-"+variant.lang+".png")); err != nil {
 					t.Fatal(err)
 				}
@@ -44,6 +45,13 @@ func TestVisualScienceSASTask(t *testing.T) {
 				t.Fatal("expected a preview with no SAS process")
 			}
 			capture("query")
+			d.labels[0] = "store  ·  International retail store identifier (门店编号)"
+			d.spec.Filters = append(d.spec.Filters, sascode.Filter{Column: 1, Op: "contains", Value: "European flagship stores"})
+			if err := h.driver.Resize(minWindowWidth, minWindowHeight); err != nil {
+				t.Fatal(err)
+			}
+			h.settleChain()
+			capture("query-narrow")
 		})
 	}
 }

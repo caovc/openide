@@ -68,6 +68,7 @@ func (a *App) openSASTask(p *project, name, mode string) {
 		return
 	}
 	d := &sasTaskDraft{open: true}
+	d.preview.wrap = true
 	d.spec.Mode = mode
 	if mode != "import" {
 		d.spec.Source.Name = v.selected
@@ -190,7 +191,8 @@ func (a *App) drawSASTasks(c ui.C, p *project) {
 			if len(v.tables) == 0 {
 				ui.TextField(c, &v.selected, label, i18n.Shared(lang, "desktop.sasTasks.choose")).Grow(1).MinWidth(0)
 			} else {
-				ui.Combobox(c, &v.selected, v.tables, func(value string) string { return value }, label).Grow(1).MinWidth(0)
+				ui.Combobox(c, &v.selected, v.tables, func(value string) string { return value }, label).
+					Grow(1).Basis(0).MinWidth(0).Tooltip(v.selected)
 			}
 			if _, clicked := a.toolIconButton(c.Part("refresh"), i18n.Shared(lang, "ui.refresh"), icons.RefreshCw, false, s.busy); clicked {
 				c.After(func() { a.sendScience(p, datasession.Request{Op: "objects"}) })
@@ -199,7 +201,7 @@ func (a *App) drawSASTasks(c ui.C, p *project) {
 		ui.Divider(c)
 		ui.Scroll(c.Part("catalog")).FillWidth().Grow(1).MinHeight(0).Scrollbars().Pad(6).Gap(2).Children(func() {
 			section := func(title string, items ...sasTaskChoice) {
-				ui.Text(c, title).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).PadSides(8, 6, 4, 6)
+				ui.Text(c, title).FillWidth().Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).PadSides(8, 6, 4, 6)
 				for _, item := range items {
 					k, label := c.Key(item.mode), sasTaskLabel(lang, item.mode)
 					off := s.busy || item.mode != "import" && strings.TrimSpace(v.selected) == ""
@@ -207,9 +209,9 @@ func (a *App) drawSASTasks(c ui.C, p *project) {
 						HitWith(ui.ID(k), label, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand}).
 						Radius(a.theme.Metrics.RadiusItem()).Hover(ui.Look{}.Background(a.colors.Hover)).Pressed(ui.Look{}.Background(a.colors.Active)).Disabled(off)
 					row.Children(func() {
-						ui.Icon(k, item.icon).Size(15, 15).Color(a.colors.Subtle)
-						ui.Text(k, label).Grow(1).MinWidth(0).Ellipsis()
-						ui.Text(k, item.proc).Mono().Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS)
+						ui.Icon(k, item.icon).Size(15, 15).Shrink(0).Color(a.colors.Subtle)
+						ui.Text(k, label).Grow(1).Basis(0).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+						ui.Text(k, item.proc).Mono().Shrink(0).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS)
 					})
 					if row.Clicked() && !off {
 						c.After(func() { a.openSASTask(p, strings.TrimSpace(v.selected), item.mode) })
@@ -217,8 +219,8 @@ func (a *App) drawSASTasks(c ui.C, p *project) {
 				}
 			}
 			section(i18n.Shared(lang, "desktop.sasTasks.prepare"), sasTaskChoice{"query", "SQL", icons.ListFilter}, sasTaskChoice{"sort", "SORT", icons.ArrowDownAZ}, sasTaskChoice{"contents", "CONTENTS", icons.Info})
-			section(i18n.Shared(lang, "desktop.sasTasks.analyze"), sasTaskChoice{"summary", "MEANS", icons.ListChecks}, sasTaskChoice{"frequency", "FREQ", icons.LayoutGrid}, sasTaskChoice{"chart", "SGPLOT", icons.ChartNoAxesColumn}, sasTaskChoice{"correlation", "CORR", icons.Link2}, sasTaskChoice{"regression", "REG", icons.ArrowUpRight})
-			section(i18n.Shared(lang, "desktop.sasTasks.transfer"), sasTaskChoice{"import", "IMPORT", icons.FolderInput}, sasTaskChoice{"export", "EXPORT", icons.Download})
+			section(i18n.Shared(lang, "desktop.sasTasks.analyze"), sasTaskChoice{"summary", "MEANS", icons.Sigma}, sasTaskChoice{"frequency", "FREQ", icons.ChartColumn}, sasTaskChoice{"chart", "SGPLOT", icons.ChartNoAxesColumn}, sasTaskChoice{"correlation", "CORR", icons.ChartScatter}, sasTaskChoice{"regression", "REG", icons.TrendingUp})
+			section(i18n.Shared(lang, "desktop.sasTasks.transfer"), sasTaskChoice{"import", "IMPORT", icons.FileInput}, sasTaskChoice{"export", "EXPORT", icons.FileOutput})
 		})
 	})
 	if d := v.task; d != nil {

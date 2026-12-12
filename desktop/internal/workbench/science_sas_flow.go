@@ -18,7 +18,7 @@ import (
 type sasFlowView struct {
 	steps                   []sasflow.Step
 	list                    ui.ListState
-	listView, wide          bool
+	listView, wide, compact bool
 	preview                 scienceTranscript
 	selected                int
 	name, revision, pending string

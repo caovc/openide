@@ -90,7 +90,9 @@ func (a *App) sasTaskDialog(c ui.C, p *project, d *sasTaskDraft) {
 		ui.Row(c.Part("content")).Fill().Gap(14).Children(func() {
 			ui.Scroll(c.Part("configuration")).FillHeight().Grow(5).Basis(0).MinWidth(0).Scrollbars().Gap(10).PadX(3).Children(func() {
 				if t.Source.Name != "" {
-					ui.Text(c, t.Source.Name).Mono().Bold().Color(a.colors.Accent).FillWidth().Ellipsis().EllipsisTooltip(true)
+					ui.Row(c.Part("dataset")).Height(shellHideSize).Shrink(0).FillWidth().Items(ui.Center).Children(func() {
+						ui.Text(c, t.Source.Name).Mono().Bold().Color(a.colors.Accent).FillWidth().Ellipsis().EllipsisTooltip(true)
+					})
 				}
 				if !d.ready() {
 					if busy {
@@ -108,7 +110,12 @@ func (a *App) sasTaskDialog(c ui.C, p *project, d *sasTaskDraft) {
 			ui.Divider(c).FillHeight()
 			ui.Column(c.Part("program")).FillHeight().Grow(4).Basis(0).MinWidth(0).Gap(8).Children(func() {
 				label := i18n.Shared(lang, "desktop.sasTasks.preview")
-				ui.Text(c, label).Bold()
+				ui.Row(c.Part("heading")).FillWidth().Height(shellHideSize).Shrink(0).Items(ui.Center).Gap(4).Children(func() {
+					ui.Text(c, label).Bold().Grow(1).Basis(0).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+					if _, clicked := a.toolIconButton(c.Part("wrap"), a.text.Console.Wrap, icons.WrapText, d.preview.wrap, false); clicked {
+						d.preview.wrap = !d.preview.wrap
+					}
+				})
 				var err error
 				if d.ready() {
 					code, err = t.Build()
@@ -120,7 +127,7 @@ func (a *App) sasTaskDialog(c ui.C, p *project, d *sasTaskDraft) {
 					case code == "":
 						a.panelMessage(c, i18n.Shared(lang, "desktop.sasTasks.emptySchema"), a.colors.Subtle)
 					default:
-						a.scienceOutput(c, p, &d.preview, code, "", label, "")
+						a.sasDocument(c, p, &d.preview, code, label, "")
 					}
 				})
 				if dst := t.Destination(); dst != d.destination {
@@ -129,7 +136,8 @@ func (a *App) sasTaskDialog(c ui.C, p *project, d *sasTaskDraft) {
 				if d.destination != "" {
 					ui.Text(c, i18n.Shared(lang, "desktop.sasTasks.target")).Color(a.colors.Subtle)
 					ui.Text(c, d.destination).Mono().FillWidth().Ellipsis().EllipsisTooltip(true)
-					ui.Checkbox(c.Part("acknowledge"), &d.confirmed, i18n.Shared(lang, "desktop.sasTasks.confirm")).FillWidth()
+					confirm := i18n.Shared(lang, "desktop.sasTasks.confirm")
+					ui.Checkbox(c.Part("acknowledge"), &d.confirmed, confirm).FillWidth().Tooltip(confirm)
 				}
 			})
 		})
@@ -142,7 +150,7 @@ func (a *App) sasTaskDialog(c ui.C, p *project, d *sasTaskDraft) {
 			c.After(func() { a.copyMenuText(code) })
 		}
 		disabled := busy || code == "" || d.destination != "" && !d.confirmed
-		if ui.Button(c.Part("step"), i18n.Shared(lang, "desktop.sasTasks.addStep")).Icon(icons.Plus).Outline().Disabled(disabled).Clicked() {
+		if ui.Button(c.Part("step"), i18n.Shared(lang, "desktop.sasTasks.addStep")).Icon(icons.ListPlus).Outline().Disabled(disabled).Clicked() {
 			d.open = false
 			c.After(func() { a.addSASFlowStep(p, title, code) })
 		}

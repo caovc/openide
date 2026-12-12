@@ -16,15 +16,13 @@ func (a *App) drawSASFlow(c ui.C, p *project) {
 	v, lang := &p.science.sasFlowView, a.language()
 	n := len(v.steps)
 	locked := v.locked()
-	body := ui.Column(c.Part("sas-flow")).Fill().Clip().Background(a.colors.Editor)
-	body.Draw(func(dc *ui.DrawContext) {
-		// Reflow on a breakpoint crossing, never on every pixel of a resize.
-		if wide := dc.Rect.Width >= 680; wide != v.wide {
-			v.wide = wide
-			dc.Canvas.RequestFrame()
+	ui.Container(c.Part("sas-flow")).Fill().Clip().Background(a.colors.Editor).Children(func() {
+		v.wide, v.compact = c.AtLeast(ui.Width(680)), !c.AtLeast(ui.Width(356))
+		minimum := float32(278)
+		if v.compact {
+			minimum = 216
 		}
-	}).Children(func() {
-		sasFlowToolbar(c.Part("files"), 278, func() {
+		sasFlowToolbar(c.Part("files"), minimum, func() {
 			name := v.name
 			if name == "" {
 				name = i18n.Shared(lang, "desktop.sasFlow.untitled")
@@ -32,21 +30,26 @@ func (a *App) drawSASFlow(c ui.C, p *project) {
 			if v.dirty {
 				name = i18n.SharedFormat(lang, "desktop.sasFlow.modified", map[string]string{"name": name})
 			}
-			ui.Text(c, name).Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true).PadX(4)
+			ui.Text(c, name).Grow(1).Basis(0).MinWidth(0).Ellipsis().EllipsisTooltip(true).PadX(4)
 			if _, ok := a.toolIconButton(c.Part("new"), i18n.Shared(lang, "desktop.sasFlow.new"), icons.File, false, locked); ok {
 				c.After(func() { a.replaceSASFlow(p, "", nil) })
 			}
 			if _, ok := a.toolIconButton(c.Part("open"), i18n.Shared(lang, "desktop.sasFlow.open"), icons.FolderOpen, false, locked); ok {
 				c.After(func() { a.openSASFlow(p) })
 			}
-			if _, ok := a.toolIconButton(c.Part("save"), i18n.Shared(lang, "desktop.sasFlow.save"), icons.Download, false, locked); ok {
+			if _, ok := a.toolIconButton(c.Part("save"), i18n.Shared(lang, "desktop.sasFlow.save"), icons.Save, false, locked); ok {
 				c.After(func() { a.saveSASFlow(p) })
 			}
 			ui.Column(c.Part("rule")).Width(1).Height(14).Background(a.colors.Line).Shrink(0).Margin(4)
 			if _, ok := a.toolIconButton(c.Part("add"), i18n.Shared(lang, "desktop.sasFlow.add"), icons.Plus, false, locked || n >= sasflow.MaxSteps); ok {
 				c.After(func() { v.edit(n) })
 			}
-			if ui.Button(c.Part("all"), i18n.Shared(lang, "desktop.sasFlow.all")).Icon(icons.Play).Small().Ghost().Shrink(0).Disabled(locked || n == 0 || p.science.busy).Clicked() {
+			runAll := i18n.Shared(lang, "desktop.sasFlow.all")
+			run := ui.Button(c.Part("all"), runAll).Icon(icons.ListVideo).Small().Ghost().Shrink(0)
+			if v.compact {
+				run = run.IconOnly().Size(shellHideSize, shellHideSize).Tooltip(runAll)
+			}
+			if run.Disabled(locked || n == 0 || p.science.busy).Clicked() {
 				c.After(func() { a.runSASFlow(p, 0, n) })
 			}
 			if _, ok := a.toolIconButton(c.Part("stop"), i18n.Shared(lang, "desktop.sasFlow.stop"), icons.Square, false, v.run.Token == "" || v.run.Stopping); ok {
@@ -87,8 +90,19 @@ func (a *App) drawSASFlow(c ui.C, p *project) {
 }
 
 func sasFlowToolbar(c ui.C, minimum float32, content func()) {
-	ui.Scroll(c).Sideways().Scrollbars().FillWidth().Height(logToolbarHeight).MinContentWidth(minimum).Shrink(0).Children(func() {
-		ui.Row(c).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).Gap(2).PadX(6).Children(content)
+	ui.Container(c).FillWidth().Height(logToolbarHeight).Shrink(0).Clip().Children(func() {
+		row := func() {
+			ui.Row(c).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).Gap(2).PadX(6).Children(content)
+		}
+		// A sideways scroll area sizes itself to an unabridged filename.
+		// Constrain the row, reserving scrolling for very narrow docks.
+		if c.AtLeast(ui.Width(minimum)) {
+			row()
+			return
+		}
+		ui.Scroll(c).Sideways().Scrollbars().Fill().MinContentWidth(minimum).Children(func() {
+			ui.Column(c).Width(minimum).Shrink(0).Children(row)
+		})
 	})
 }
 
@@ -116,7 +130,11 @@ func (a *App) sasFlowModes(c ui.C, v *sasFlowView) {
 		default:
 			return
 		}
-		if ui.Button(c.Part("locate"), label).Icon(icons.Locate).Small().Ghost().Color(color).Tooltip(v.steps[i].Title).Clicked() {
+		locate := ui.Button(c.Part("locate"), label).Icon(icons.Locate).Small().Ghost().Color(color).Shrink(0)
+		if v.compact {
+			locate = locate.IconOnly().Size(shellHideSize, shellHideSize)
+		}
+		if locate.Tooltip(label + " · " + v.steps[i].Title).Clicked() {
 			c.After(func() { v.selectStep(i) })
 		}
 	})
@@ -157,10 +175,16 @@ func (a *App) sasFlowPreview(c ui.C, p *project) {
 	const previewLimit = 4 << 10
 	v, lang := &p.science.sasFlowView, a.language()
 	step := v.steps[v.selected]
+	if v.preview.revision == 0 {
+		v.preview.wrap = true
+	}
 	ui.Column(c.Part("preview")).FillHeight().Grow(1).Basis(0).MinWidth(0).Clip().Children(func() {
 		ui.Row(c).FillWidth().Height(panelHeaderHeight).Shrink(0).PadX(10).Items(ui.Center).Gap(6).Children(func() {
 			ui.Icon(c, icons.FileCode).Size(16, 16).Color(a.colors.Accent).Shrink(0)
-			ui.Text(c, step.Title).Weight(gfx.WeightMedium).Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+			ui.Text(c, step.Title).Weight(gfx.WeightMedium).Grow(1).Basis(0).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+			if _, ok := a.toolIconButton(c.Part("wrap"), a.text.Console.Wrap, icons.WrapText, v.preview.wrap, false); ok {
+				v.preview.wrap = !v.preview.wrap
+			}
 			if _, ok := a.toolIconButton(c.Part("copy"), i18n.Shared(lang, "desktop.sasTasks.copy"), icons.Copy, false, false); ok {
 				c.After(func() { a.copyMenuText(step.Code) })
 			}
@@ -171,10 +195,7 @@ func (a *App) sasFlowPreview(c ui.C, p *project) {
 			source = sasFlowPrefix(source, previewLimit)
 			ui.Text(c, i18n.Shared(lang, "desktop.sasFlow.previewLimit")).FillWidth().PadX(10).PadY(4).Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
 		}
-		if source != v.preview.source {
-			v.preview.view.ScrollTo(0)
-		}
-		a.scienceOutput(c, p, &v.preview, source, "", i18n.Shared(lang, "desktop.sasFlow.code"), "")
+		a.sasDocument(c, p, &v.preview, source, i18n.Shared(lang, "desktop.sasFlow.code"), "")
 	})
 }
 
@@ -200,7 +221,11 @@ func (a *App) sasFlowControls(c ui.C, p *project) {
 		}
 		ui.Text(c, hint).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).FillWidth().Ellipsis().PadX(8).PadY(3).Shrink(0)
 	}
-	sasFlowToolbar(c.Part("actions"), 328, func() {
+	minimum := float32(328)
+	if v.compact {
+		minimum = 216
+	}
+	sasFlowToolbar(c.Part("actions"), minimum, func() {
 		if _, ok := a.toolIconButton(c.Part("edit"), i18n.Shared(lang, "desktop.sasFlow.edit"), icons.Pencil, false, locked); ok {
 			c.After(func() { v.edit(i) })
 		}
@@ -229,7 +254,12 @@ func (a *App) sasFlowControls(c ui.C, p *project) {
 		if _, ok := a.toolIconButton(c.Part("one"), i18n.Shared(lang, "desktop.sasFlow.run"), icons.Play, false, locked || p.science.busy); ok {
 			c.After(func() { a.runSASFlow(p, i, i+1) })
 		}
-		if ui.Button(c.Part("from"), i18n.Shared(lang, "desktop.sasFlow.from")).Ghost().Small().Icon(icons.ArrowDownToLine).Shrink(0).Disabled(locked || p.science.busy).Clicked() {
+		from := i18n.Shared(lang, "desktop.sasFlow.from")
+		run := ui.Button(c.Part("from"), from).Ghost().Small().Icon(icons.ArrowDownToLine).Shrink(0)
+		if v.compact {
+			run = run.IconOnly().Size(shellHideSize, shellHideSize).Tooltip(from)
+		}
+		if run.Disabled(locked || p.science.busy).Clicked() {
 			c.After(func() { a.runSASFlow(p, i, n) })
 		}
 	})
@@ -262,8 +292,9 @@ func (a *App) sasFlowRow(row ui.ListRow, v *sasFlowView) {
 		if v.list.Reorder != nil {
 			ui.Icon(c, icons.GripVertical).Size(12, 12).Shrink(0).Color(a.colors.Subtle)
 		}
-		ui.Text(c, strconv.Itoa(i+1)).Mono().Color(a.colors.Subtle).Shrink(0)
-		ui.Column(c.Part("content")).Grow(1).MinWidth(0).Gap(2).Children(func() {
+		numberWidth := float32(len(strconv.Itoa(len(v.steps)))) * a.theme.Metrics.FontSizeM * 0.75
+		ui.Text(c, strconv.Itoa(i+1)).Mono().Width(numberWidth).TextEnd().Color(a.colors.Subtle).Shrink(0)
+		ui.Column(c.Part("content")).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
 			ui.Row(c).FillWidth().Items(ui.Center).Gap(5).Children(func() {
 				ui.Text(c, step.Title).Weight(gfx.WeightMedium).Ellipsis().EllipsisTooltip(true).Grow(1).MinWidth(0)
 				ui.Icon(c, icon).Size(14, 14).Shrink(0).Color(color)

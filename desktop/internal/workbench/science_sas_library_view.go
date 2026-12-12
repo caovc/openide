@@ -107,10 +107,10 @@ func (a *App) drawSASLibraryRow(c ui.C, v *sasLibraryView, i int) {
 	icon, tint, detail := icons.Server, a.colors.Accent, strconv.Itoa(row.size)
 	switch {
 	case row.field != nil:
-		icon, tint = icons.Variable, a.colors.Subtle
-		detail = sasLibraryFieldType(a.language(), row.field.Type) + "   " + strconv.Itoa(row.field.Length)
+		icon, tint = a.scienceColumnIcon(*row.field)
+		detail = sasLibraryFieldType(a.language(), row.field.Type)
 	case row.table != nil:
-		icon = icons.LayoutGrid
+		icon = sasMemberIcon(row.table)
 		detail = strconv.Itoa(row.table.Rows) + " × " + strconv.Itoa(row.table.Columns)
 	case row.library != nil:
 		icon, tint = icons.Folder, a.colors.Subtle
@@ -121,18 +121,32 @@ func (a *App) drawSASLibraryRow(c ui.C, v *sasLibraryView, i int) {
 			detail = row.library.Engine + "   " + detail
 		}
 	}
-	content := func() {
-		ui.Icon(c, icon).Size(treelist.Icon, treelist.Icon).Shrink(0).Color(tint)
-		ui.Text(c, row.name).Grow(1).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true).
+	// The tree reserves the disclosure slot for branches. Reserve the same
+	// space for leaves and align metadata against one common trailing edge.
+	var slot float32
+	if !row.branch {
+		slot = treeChevron
+	}
+	ui.Row(c).FillWidth().MinWidth(0).Shrink(1).Items(ui.Center).Gap(c.Theme().Metrics.GapItem).PadLeft(slot).PadRight(8).Children(func() {
+		glyph := ui.Icon(c, icon).Size(treelist.Icon, treelist.Icon).Shrink(0).Color(tint)
+		switch {
+		case row.field != nil:
+			glyph.OverflowTooltip(a.scienceColumnTooltip(*row.field))
+		case row.table != nil && row.table.Type != "":
+			glyph.OverflowTooltip(row.table.Type)
+		case row.library != nil && row.library.Engine != "":
+			glyph.OverflowTooltip(row.library.Engine)
+		}
+		ui.Text(c, row.name).Grow(1).Basis(0).MinWidth(42).Ellipsis().EllipsisTooltip(true).
 			Color(treelist.Text(a.colors.Dark)).LabelFor(v.tree.RowID(i))
-		ui.Text(c, detail).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Shrink(1).Ellipsis().PadX(8)
-	}
-	if row.branch {
-		content()
-		return
-	}
-	// Match the project tree's disclosure slot for fields and empty libraries.
-	ui.Row(c).FillWidth().MinWidth(0).Shrink(1).Items(ui.Center).Gap(c.Theme().Metrics.GapItem).PadLeft(treeChevron).Children(content)
+		small := a.theme.Metrics.FontSizeS
+		ui.Text(c, detail).FontSize(small).Color(a.colors.Subtle).TextEnd().MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
+		if row.field != nil {
+			// SAS character storage lengths span one to five digits.
+			ui.Text(c, strconv.Itoa(row.field.Length)).Mono().FontSize(small).Color(a.colors.Subtle).
+				Width(c.Canvas().TextWidth("00000", small)).Shrink(0).TextEnd()
+		}
+	})
 }
 
 func (a *App) drawSASLibraryProperties(c ui.C, p *project, row sasLibraryRow) {
@@ -172,7 +186,7 @@ func (a *App) drawSASLibraryProperties(c ui.C, p *project, row sasLibraryRow) {
 	}
 	ui.Divider(c)
 	ui.Row(c.Part("properties")).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).Gap(4).PadX(8).Children(func() {
-		ui.Text(c, title).Bold().Grow(1).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
+		ui.Text(c, gridWhitespace.Replace(title)).Bold().Grow(1).Basis(0).MinWidth(0).Ellipsis().EllipsisTooltip(true)
 		if row.table == nil {
 			return
 		}
@@ -181,17 +195,17 @@ func (a *App) drawSASLibraryProperties(c ui.C, p *project, row sasLibraryRow) {
 				c.After(func() { a.toggleSASLibrary(p, v.index) })
 			}
 		}
-		if _, clicked := a.toolIconButton(c.Part("open"), i18n.Shared(lang, "desktop.science.panels.viewTable"), icons.LayoutGrid, false, s.busy); clicked {
+		if _, clicked := a.toolIconButton(c.Part("open"), i18n.Shared(lang, "desktop.science.panels.viewTable"), icons.Eye, false, s.busy); clicked {
 			c.After(func() { a.sendScience(p, scienceObjectAction(*row.table)) })
 		}
 		if _, clicked := a.toolIconButton(c.Part("query"), i18n.Shared(lang, "desktop.sasLibrary.query"), icons.ListFilter, false, s.busy); clicked {
 			c.After(func() { a.openSASTask(p, row.path.table, "query") })
 		}
-		if _, clicked := a.toolIconButton(c.Part("summary"), i18n.Shared(lang, "desktop.sasLibrary.summary"), icons.ChartNoAxesColumn, false, s.busy); clicked {
+		if _, clicked := a.toolIconButton(c.Part("summary"), i18n.Shared(lang, "desktop.sasLibrary.summary"), icons.Sigma, false, s.busy); clicked {
 			c.After(func() { a.openSASTask(p, row.path.table, "summary") })
 		}
 	})
 	if details != "" {
-		ui.Text(c, details).FillWidth().PadX(8).PadY(4).Shrink(0).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
+		ui.Text(c, gridWhitespace.Replace(details)).FillWidth().PadX(8).PadY(4).Shrink(0).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
 	}
 }

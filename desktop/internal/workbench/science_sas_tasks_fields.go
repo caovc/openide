@@ -20,7 +20,7 @@ func (d *sasTaskDraft) name(n int) string {
 
 func sasTaskRow(c ui.C, label string, control func()) {
 	ui.Row(c).FillWidth().Shrink(0).Items(ui.Center).Gap(6).Children(func() {
-		ui.Text(c, label).Width(118).MinWidth(60).Shrink(1).Ellipsis().EllipsisTooltip(true)
+		ui.Text(c, label).Width(118).Shrink(0).Ellipsis().EllipsisTooltip(true)
 		control()
 	})
 }
@@ -31,7 +31,7 @@ func (a *App) sasTaskSettings(c ui.C, p *project, d *sasTaskDraft) {
 	role := func(key, label string, value *int, columns []int) {
 		k := c.Part(key)
 		sasTaskRow(k, label, func() {
-			ui.Combobox(k, value, columns, d.name, label).Grow(1).MinWidth(0)
+			ui.Combobox(k, value, columns, d.name, label).Grow(1).Basis(0).MinWidth(0).Tooltip(d.name(*value))
 		})
 	}
 	group := func() {
@@ -43,7 +43,7 @@ func (a *App) sasTaskSettings(c ui.C, p *project, d *sasTaskDraft) {
 					return option("")
 				}
 				return d.name(n)
-			}, label).Grow(1).MinWidth(0)
+			}, label).Grow(1).Basis(0).MinWidth(0).Tooltip(d.name(t.Group))
 		})
 	}
 	if t.Mode == "import" || t.Mode == "export" {
@@ -134,7 +134,7 @@ func (a *App) sasTaskJoin(c ui.C, p *project, d *sasTaskDraft) {
 	}
 	other := i18n.Shared(lang, "desktop.sasTasks.other")
 	sasTaskRow(c.Part("source"), other, func() {
-		ui.Combobox(c, &d.partner, p.science.sasTaskView.tables, func(name string) string { return name }, other).Grow(1).MinWidth(0)
+		ui.Combobox(c, &d.partner, p.science.sasTaskView.tables, func(name string) string { return name }, other).Grow(1).Basis(0).MinWidth(0).Tooltip(d.partner)
 		if len(d.right) == 0 {
 			if _, clicked := a.toolIconButton(c.Part("read"), i18n.Shared(lang, "desktop.sasTasks.load"), icons.RefreshCw, false, d.partner == "" || p.science.busy); clicked {
 				c.After(func() { a.sendScience(p, datasession.Request{Op: "schema", Name: d.partner}) })
@@ -146,18 +146,18 @@ func (a *App) sasTaskJoin(c ui.C, p *project, d *sasTaskDraft) {
 	}
 	left, right := i18n.Shared(lang, "desktop.sasTasks.leftKey"), i18n.Shared(lang, "desktop.sasTasks.rightKey")
 	sasTaskRow(c.Part("left"), left, func() {
-		ui.Combobox(c, &j.Left, d.columns[:len(t.Source.Columns)], d.name, left).Grow(1).MinWidth(0)
+		ui.Combobox(c, &j.Left, d.columns[:len(t.Source.Columns)], d.name, left).Grow(1).Basis(0).MinWidth(0).Tooltip(d.name(j.Left))
 	})
 	sasTaskRow(c.Part("right"), right, func() {
-		ui.Combobox(c, &j.Right, d.right, func(n int) string { return d.name(len(t.Source.Columns) + n) }, right).Grow(1).MinWidth(0)
+		ui.Combobox(c, &j.Right, d.right, func(n int) string { return d.name(len(t.Source.Columns) + n) }, right).
+			Grow(1).Basis(0).MinWidth(0).Tooltip(d.name(len(t.Source.Columns) + j.Right))
 	})
 }
 
 func (a *App) sasTaskSection(c ui.C, title, add string, disabled bool) bool {
 	clicked := false
 	ui.Row(c.Part("heading")).FillWidth().Items(ui.Center).Shrink(0).Children(func() {
-		ui.Text(c, title).Bold()
-		ui.Spacer(c)
+		ui.Text(c, title).Bold().Grow(1).Basis(0).MinWidth(0).Ellipsis().EllipsisTooltip(true)
 		clicked = ui.Button(c.Part("plus"), add).Icon(icons.Plus).Ghost().Small().Disabled(disabled).Clicked()
 	})
 	return clicked
@@ -191,7 +191,7 @@ func (a *App) sasTaskColumns(c ui.C, d *sasTaskDraft, choices []int) {
 	for i := range t.Columns {
 		row := c.Key("field-" + strconv.Itoa(i))
 		ui.Row(row).FillWidth().Shrink(0).Items(ui.Center).Gap(6).Children(func() {
-			ui.Combobox(row, &t.Columns[i], choices, d.name, label).Grow(1).MinWidth(0)
+			ui.Combobox(row, &t.Columns[i], choices, d.name, label).Grow(1).Basis(0).MinWidth(0).Tooltip(d.name(t.Columns[i]))
 			if _, clicked := a.toolIconButton(row.Part("up"), i18n.Shared(lang, "desktop.scienceQuery.moveUp"), icons.ArrowUp, false, i == 0); clicked {
 				c.After(func() { t.Columns[i-1], t.Columns[i] = t.Columns[i], t.Columns[i-1] })
 			}
@@ -210,7 +210,7 @@ func (a *App) sasTaskFilters(c ui.C, d *sasTaskDraft) {
 	for i := range t.Filters {
 		row, f := c.Key("where-"+strconv.Itoa(i)), &t.Filters[i]
 		ui.Row(row).FillWidth().Shrink(0).Items(ui.Center).Gap(5).Children(func() {
-			ui.Combobox(row, &f.Column, d.columns, d.name, i18n.Shared(lang, "desktop.scienceQuery.column")).Grow(1).Basis(0).MinWidth(72)
+			ui.Combobox(row, &f.Column, d.columns, d.name, i18n.Shared(lang, "desktop.scienceQuery.column")).Grow(1).Basis(0).MinWidth(72).Tooltip(d.name(f.Column))
 			ui.Select(row, &f.Op, queryOperators, func(op string) string { return scienceOperatorLabel(lang, op) }).Label(i18n.Shared(lang, "desktop.scienceQuery.operator")).Width(145).Shrink(1)
 			if queryHasValue(f.Op) {
 				label := i18n.Shared(lang, "desktop.scienceQuery.value")
@@ -252,7 +252,7 @@ func (a *App) sasTaskOrder(c ui.C, d *sasTaskDraft) {
 					return i18n.Shared(lang, "desktop.sasTasks.statistic")
 				}
 				return d.name(n)
-			}, i18n.Shared(lang, "desktop.scienceQuery.column")).Grow(1).MinWidth(64)
+			}, i18n.Shared(lang, "desktop.scienceQuery.column")).Grow(1).Basis(0).MinWidth(64).Tooltip(d.name(key.Column))
 			ui.Select(row, &key.Descending, []bool{false, true}, func(desc bool) string {
 				if desc {
 					return i18n.Shared(lang, "desktop.scienceQuery.descending")

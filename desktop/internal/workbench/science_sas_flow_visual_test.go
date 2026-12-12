@@ -53,6 +53,7 @@ func TestVisualSASFlow(t *testing.T) {
 			}
 			capture := func(name string) {
 				t.Helper()
+				h.frames()
 				if err := w.Screenshot(filepath.Join(dir, "sas-flow-"+name+"-"+variant.theme+"-"+variant.lang+".png")); err != nil {
 					t.Fatal(err)
 				}

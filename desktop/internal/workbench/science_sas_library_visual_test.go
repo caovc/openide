@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
 )
 
 func TestVisualScienceSASLibrary(t *testing.T) {
@@ -22,6 +24,11 @@ func TestVisualScienceSASLibrary(t *testing.T) {
 				h, window := scienceHarness(t, theme, lang)
 				s := &h.app.project.science
 				seedSASLibrary(s)
+				s.schema = append(s.schema,
+					datasession.Column{Name: "Share", Type: "numeric", Length: 8, Format: "PERCENT8.2"},
+					datasession.Column{Name: "Total", Type: "numeric", Length: 8, Format: "DOLLAR12.2"},
+					datasession.Column{Name: "Enroll", Type: "numeric", Length: 8, Format: "DATE9."})
+				s.objects[0].Columns = len(s.schema)
 				v := &s.sasLibraryView
 				v.expandedTable = "WORK.CLASS"
 				v.selected = sasLibraryPath{library: "WORK", table: "WORK.CLASS", field: "Height"}

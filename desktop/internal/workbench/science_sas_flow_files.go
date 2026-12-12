@@ -51,7 +51,7 @@ func (a *App) replaceSASFlow(p *project, name string, steps []sasflow.Step) {
 		if !confirmed {
 			return
 		}
-		*v = sasFlowView{name: name, steps: steps, revision: core.NewOperation(), listView: v.listView, wide: v.wide}
+		*v = sasFlowView{name: name, steps: steps, revision: core.NewOperation(), listView: v.listView, wide: v.wide, compact: v.compact}
 		v.selectStep(0)
 	}
 	if !v.dirty {

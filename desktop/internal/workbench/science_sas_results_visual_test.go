@@ -32,10 +32,19 @@ func TestVisualSASResults(t *testing.T) {
 			a.openToolWindow(itemScienceLog)
 			a.invalidator.Invalidate()
 			h.settleChain()
+			h.frames()
 			if p.science.sasResults.diagnostics.counts[3] != 3 {
 				t.Fatal("missing SAS notes")
 			}
 			if err := w.Screenshot(filepath.Join(dir, "openide-sas-"+v.theme+".png")); err != nil {
+				t.Fatal(err)
+			}
+			if err := h.driver.Resize(minWindowWidth, minWindowHeight); err != nil {
+				t.Fatal(err)
+			}
+			h.settleChain()
+			h.frames()
+			if err := w.Screenshot(filepath.Join(dir, "openide-sas-narrow-"+v.theme+".png")); err != nil {
 				t.Fatal(err)
 			}
 		})
