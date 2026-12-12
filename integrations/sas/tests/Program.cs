@@ -76,6 +76,7 @@ var eof = new FakeWorkspace();
 Session.Run(new StringReader("{\"id\":1,\"op\":\"start\"}"), TextWriter.Null, () => eof);
 Check(eof.Disposed, "EOF also closes the workspace.");
 Console.WriteLine("PASS disconnect cleanup");
+OutputTests.Run();
 OdsTests.Run();
 
 // Request only the second column. Sorting and filtering must still use the full schema.

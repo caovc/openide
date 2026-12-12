@@ -39,7 +39,9 @@ SASHELP 额外提供最多 100 张示例数据表，优先列出 CLASS、CARS �
 
 ## HTML 报表
 
-默认执行保留 SAS 日志、Listing 文本与 ODS Graphics PNG。需要 HTML5 报表时，对完整的程序提交设置 `html`。例如在启动会话后发送以下一行。
+默认执行保留 SAS 日志、Listing 文本与 ODS Graphics PNG。日志与 Listing 各预览前 100 万个 UTF-16 代码单元。服务检查完整日志，即使错误出现在截断位置之后，也会将本次提交标记为失败并返回错误摘要。
+
+需要 HTML5 报表时，对完整的程序提交设置 `html`。例如在启动会话后发送以下一行。
 
 ```json
 {"id":3,"op":"execute","html":true,"code":"proc print data=sashelp.class; run;"}

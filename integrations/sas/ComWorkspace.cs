@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using System.Text;
-using System.Text.RegularExpressions;
 using static OpenIDE.Sas.Program;
 
 namespace OpenIDE.Sas;
@@ -93,28 +91,9 @@ internal sealed class ComWorkspace : IWorkspace
         {
             error = ex.Message;
         }
-        string log = Drain(() => language.FlushLog(32768));
-        string output = Drain(() => language.FlushList(32768));
-        if (Regex.IsMatch(log, @"(?im)^\s*(?:ERROR|错误)(?:\s+\d+(?:-\d+)?)?\s*[:：]"))
-            error ??= Message("SAS reported errors. See the log.", "SAS 报告了错误，请查看日志。");
-        if (error != null) language.Reset();
-        return new Reply(id, error == null, error, output, log);
-    }
-
-    // Always empty the COM buffer so a large listing cannot leak into the next request.
-    private static string Drain(Func<string?> read)
-    {
-        const int maxChars = 1_000_000;
-        var text = new StringBuilder();
-        bool truncated = false;
-        while (read() is { Length: > 0 } chunk)
-        {
-            var keep = Math.Min(maxChars - text.Length, chunk.Length);
-            truncated |= keep < chunk.Length;
-            text.Append(chunk, 0, keep);
-        }
-        if (truncated) text.AppendLine(Message("\n[Output truncated]", "\n[输出已截断]"));
-        return text.ToString();
+        var result = SasOutput.Collect(id, error, () => language.FlushLog(32768), () => language.FlushList(32768));
+        if (!result.Ok) language.Reset();
+        return result;
     }
 
     public List<string?[]> Query(string sql, int offset, int limit)

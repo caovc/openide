@@ -28,7 +28,11 @@ try {
       op: "execute", html: true, code: "proc print data=work.demo(obs=2); run; " +
         "proc sgplot data=work.demo; scatter x=Height y=Weight; run;"
     },
-    { op: "execute", html: true, code: "proc print data=work.openide_missing; run;" },
+    {
+      op: "execute", html: true,
+      code: `data _null_; do i=1 to 11000; putlog 'NOTE: ${"x".repeat(96)}'; end; run;\n` +
+        "proc print data=work.openide_missing; run;"
+    },
     { op: "execute", code: "proc print data=work.demo(obs=1); run;" },
     { op: "stop" }
   ].map((msg, id) => JSON.stringify({ ...msg, id }) + "\n").join("");
@@ -70,7 +74,7 @@ try {
   assert.match(html, /data:image\/png;base64,|<svg\b/i);
   assert.ok(report.plots.length > 0);
   assert.equal(readFileSync(report.plots[0]).subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
-  assert.ok(replies[8].log.length > 0);
+  assert.ok(replies[8].log.length >= 1_000_000 && replies[8].error.length > 0);
   for (const id of [1, 8, 9]) assert.equal(replies[id].widget, undefined);
   assert.match(replies[9].output, /Alfred/);
   assert.equal(readdirSync(scratch).filter(name => name.startsWith("report-")).length, 1);
