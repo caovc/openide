@@ -40,6 +40,7 @@ func TestScienceRepositories(t *testing.T) {
 
 func TestScienceRepositoriesRejectInvalidURL(t *testing.T) {
 	bad := []string{
+		"https://mirror.example/%FF",
 		"https://mirror.example/a/../b", "https://mirror.example/a%2f./b", "https://mirror.example/a/%2e./b", "https://mirror.example/a%23b", "https://mirror.example/%3F",
 		"not a URL", "http://mirror.example", "file:///tmp", "//mirror.example", "https:mirror.example", "https://", "https:///nohost",
 		"https://user@mirror.example", "https://user:secret@mirror.example", "https://@mirror.example", "https://mirror.example?", "https://mirror.example#", "https://mirror.example/#section",

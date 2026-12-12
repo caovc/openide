@@ -33,6 +33,8 @@ type ColumnGuard struct {
 }
 
 type Request struct {
+	// Automatic reads and ACP must never run an active or lazy binding.
+	StableOnly   bool     `json:"stableOnly,omitempty"`
 	ScrollRows   bool     `json:"-"`
 	ScrollKey    uint64   `json:"-"`
 	Names        []string `json:"names,omitempty"`

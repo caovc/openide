@@ -775,6 +775,65 @@ test("page changes reuse the index, while refresh, other operations and preview 
   assert.deepEqual(changed.table.rows, [["1"]]);
 });
 
+test("View pins active bindings before a getter can change or replace the named source", t => {
+  const { run } = fixture(t);
+  const pinned = { op: "table", name: "live", previewID: "1", stableOnly: true, limit: 1 };
+  const [view, middle, end, first, count, fresh, pinnedAgain, replaced, back, current, reads] = run(
+    execute('reads <- 0L; makeActiveBinding("live", function() { reads <<- reads + 1L; ' +
+      'data.frame(id=1:301, generation=reads) }, .GlobalEnv); View(live)'),
+    { ...pinned, offset: 150 }, { ...pinned, offset: 300 }, pinned,
+    execute("print(reads)"),
+    { op: "table", name: "live", limit: 1 },
+    { ...pinned, offset: 150 },
+    execute('replaced <- 0L; makeActiveBinding("changing", function() { replaced <<- replaced + 1L; ' +
+      'rm("changing", envir=.GlobalEnv); assign("changing", data.frame(id=501:801), envir=.GlobalEnv); ' +
+      'data.frame(id=1:301) }, .GlobalEnv); View(changing)'),
+    { ...pinned, name: "changing", previewID: "8", offset: 150 },
+    { op: "table", name: "changing", offset: 150, limit: 1, stableOnly: true },
+    execute("print(replaced)"),
+  );
+  for (const reply of [view, middle, end, first, pinnedAgain]) {
+    assert.ok(reply.ok, reply.error);
+    assert.equal(reply.table.previewID, String(view.id));
+  }
+  assert.equal(view.table.name, "live");
+  assert.deepEqual(middle.table.rows, [["151", "1"]]);
+  assert.deepEqual(end.table.rows, [["301", "1"]]);
+  assert.deepEqual(first.table.rows, [["1", "1"]]);
+  assert.match(count.output, /\[1\] 1\b/);
+  assert.deepEqual(fresh.table.rows, [["1", "2"]]);
+  assert.deepEqual(pinnedAgain.table.rows, middle.table.rows);
+  assert.equal(replaced.table.previewID, String(replaced.id));
+  assert.deepEqual(back.table.rows, [["151"]]);
+  assert.deepEqual(current.table.rows, [["651"]]);
+  assert.match(reads.output, /\[1\] 1\b/);
+});
+
+for (const baseLibraries of [false, true]) {
+  test("stable table pages reject active and delayed bindings without evaluation" +
+    (baseLibraries ? " with only base libraries" : ""), t => {
+    const { run } = fixture(t, "", { baseLibraries });
+    const request = { op: "table", stableOnly: true, offset: 1, limit: 1 };
+    const [setup, active, lazy, malformed, ordinary, count] = run(
+      execute('reads <- 0L; ordinary <- data.frame(id=1:3); ' +
+        'makeActiveBinding("live", function() { reads <<- reads+1L; ordinary }, .GlobalEnv); ' +
+        'delayedAssign("deferred", { reads <- reads+1L; ordinary })'),
+      { ...request, name: "live" }, { ...request, name: "deferred" },
+      { ...request, name: "live", stableOnly: "true" }, { ...request, name: "ordinary" },
+      execute("print(reads)"),
+    );
+    assert.ok(setup.ok, setup.error);
+    for (const reply of [active, lazy]) {
+      assert.equal(reply.ok, false);
+      assert.match(reply.error, /Evaluate this binding first/);
+      assert.equal(reply.table, undefined);
+    }
+    assert.match(malformed.error, /boolean/);
+    assert.deepEqual(ordinary.table.rows, [["2"]]);
+    assert.match(count.output, /\[1\] 0\b/);
+  });
+}
+
 test("active bindings can change data between page requests without changing shape", t => {
   const { run } = fixture(t);
   const request = { op: "table", name: "live", sortColumn: 2, columnLimit: 1 };

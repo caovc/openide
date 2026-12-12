@@ -1513,12 +1513,16 @@ local({
   reply <- NULL
   hooks <- attach(NULL, name = "tools:openide")
   hooks$View <- function(x, title = deparse(substitute(x), nlines = 1L)) {
+    # Inspect the binding before even inherits() forces x. A getter can
+    # replace itself with an ordinary table during that very first read.
+    expr <- substitute(x)
+    named <- is.symbol(expr) && !as.character(expr) %in% system_names && identical(parent.frame(), .GlobalEnv) &&
+      exists(as.character(expr), envir = .GlobalEnv, inherits = FALSE) &&
+      !bindingIsActive(as.character(expr), .GlobalEnv)
     if (inherits(x, "htmlwidget")) {
       reply$widget <<- save_widget(x)
     } else if (is_table(x)) {
-      expr <- substitute(x)
-      if (is.symbol(expr) && !as.character(expr) %in% system_names && identical(parent.frame(), .GlobalEnv) &&
-          exists(as.character(expr), envir = .GlobalEnv, inherits = FALSE)) {
+      if (named) {
         view <- list(name = as.character(expr))
       } else {
         view <- list(name = as.character(title)[1L], previewID = as.character(reply$id))
@@ -1616,6 +1620,7 @@ local({
         reply$moreValues <<- result$more
       },
       table = {
+        stable <- flag(request[["stableOnly"]])
         # An active binding can mutate other tables, replace itself, or throw
         # during lookup. Decide whether to reuse an index before reading it.
         if ((length(path) || nzchar(label) || name %in% system_names) && !nzchar(preview_id)) {
@@ -1629,12 +1634,15 @@ local({
           pending_preview <<- list(id = request$previewID, value = value, name = request$name, environment = label)
           return(invisible(NULL))
         }
-        active <- !nzchar(preview_id) && bindingIsActive(name, .GlobalEnv)
+        active <- !stable && !nzchar(preview_id) && bindingIsActive(name, .GlobalEnv)
         if (active || !identical(name, index_cache$key$name) ||
             !identical(request$previewID, index_cache$key$previewID)) {
           index_cache <<- NULL
         }
-        reply$table <<- table_page(request, lookup(name, preview_id, label), cacheable = !active)
+        # Background pages, exports and agent reads must never invoke a
+        # getter or force a promise. Explicit fresh reads retain that option.
+        source <- if (stable && !nzchar(preview_id)) object_value(name, path, env) else lookup(name, preview_id, label)
+        reply$table <<- table_page(request, source, cacheable = !active)
       },
       packages = NULL,
       install = , update = , remove = , load = package_action(op, name, request),

@@ -78,7 +78,7 @@ func repositoryURL(raw string) (string, bool) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Host == "" ||
 		strings.HasSuffix(u.Host, ":") || strings.Contains(u.Host, "%") ||
-		strings.Contains(u.Path, "\\") || strings.IndexFunc(u.Path, unicode.IsControl) >= 0 {
+		!utf8.ValidString(u.Path) || strings.Contains(u.Path, "\\") || strings.IndexFunc(u.Path, unicode.IsControl) >= 0 {
 		return "", false
 	}
 	for part := range strings.SplitSeq(u.Path, "/") {
