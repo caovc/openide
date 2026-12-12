@@ -54,8 +54,6 @@ func (a *App) drawSciencePanels(c ui.C, p *project, pane string) {
 			a.scienceOutput(c, p, &s.panels.console, s.console, "", a.toolTitle(catalog[catalogIndex[itemScience]]), i18n.Shared(a.language(), "desktop.science.panels.emptyConsole"))
 			ui.Divider(c)
 			a.sciencePrompt(c, p)
-		case itemScienceLog:
-			a.scienceLog(c, p)
 		case itemScienceVariables:
 			a.scienceObjects(c, p)
 		case itemSciencePackages:
@@ -198,12 +196,21 @@ func (a *App) sciencePrompt(c ui.C, p *project) {
 			}
 			a.scienceHintButton(c, s)
 			a.scienceHistory(c, v)
-			a.scienceOutputActions(c, &v.console, &s.console)
+			a.scienceOutputActions(c, &v.console, &s.console, s.clearConsole)
 		})
 	})
 }
 
-func (a *App) scienceOutputActions(c ui.C, out *scienceTranscript, value *string) {
+func (s *scienceState) clearConsole() {
+	s.panels.console.clear(&s.console)
+	if s.active() == &integrations.R {
+		// The approved session_log tool must not expose previously cleared
+		// diagnostics. Never widen that tool to the full R transcript.
+		s.panels.log.clear(&s.log)
+	}
+}
+
+func (a *App) scienceOutputActions(c ui.C, out *scienceTranscript, value *string, clearOutput func()) {
 	if _, clicked := a.toolIconButton(c.Part("wrap"), a.text.Console.Wrap, icons.WrapText, out.wrap, false); clicked {
 		out.wrap = !out.wrap
 	}
@@ -211,24 +218,8 @@ func (a *App) scienceOutputActions(c ui.C, out *scienceTranscript, value *string
 		c.After(out.view.ScrollToEnd)
 	}
 	if _, clicked := a.toolIconButton(c.Part("clear"), i18n.Shared(a.language(), "ui.clear"), icons.Eraser, false, *value == ""); clicked {
-		c.After(func() { out.clear(value) })
+		c.After(clearOutput)
 	}
-}
-
-func (a *App) scienceLog(c ui.C, p *project) {
-	s := &p.science
-	v, lang := &s.panels, a.language()
-	ui.Row(c.Part("toolbar")).FillWidth().Height(logToolbarHeight).Shrink(0).PadX(8).Items(ui.Center).Gap(4).Children(func() {
-		label := i18n.Shared(lang, "desktop.science.panels.logSearch")
-		ui.TextField(c, &v.logFilter, label, label).Icon(icons.Search).Grow(1).MinWidth(0).MaxWidth(360)
-		ui.Spacer(c)
-		if _, clicked := a.toolIconButton(c.Part("copy"), a.text.Console.CopyAll, icons.Copy, false, s.log == ""); clicked {
-			c.After(func() { a.copyConsoleText(s.log) })
-		}
-		a.scienceOutputActions(c, &v.log, &s.log)
-	})
-	ui.Divider(c)
-	a.scienceOutput(c, p, &v.log, s.log, v.logFilter, a.text.Logs.Logs, i18n.Shared(lang, "desktop.science.panels.emptyLog"))
 }
 
 // textview lays out just the visible cells. The line index and horizontal
@@ -321,7 +312,7 @@ func (a *App) scienceOutput(c ui.C, p *project, out *scienceTranscript, value, f
 	box := out.view.Declare(c.Part("output"), spec).FillWidth().Grow(1).MinHeight(0)
 	if out == &p.science.panels.console && p.science.active() == &integrations.R && scienceClearShortcut(box) {
 		c.After(func() {
-			out.clear(&p.science.console)
+			p.science.clearConsole()
 			p.science.panels.focusConsole = true
 		})
 	}

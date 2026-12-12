@@ -28,10 +28,10 @@ func TestScienceProfileKeepsSessionAndRememberedPanes(t *testing.T) {
 	a.switchScienceProfile(p, &integrations.R)
 	a.setScienceProfileTool(p, itemScienceHelp, false)
 	a.setScienceProfileTool(p, itemTerminal, false)
-	a.reduceChrome(core.MoveChrome(itemScienceLog, core.ZoneBottomRight, ""))
-	a.selectScienceTool(p, itemScienceLog)
+	a.reduceChrome(core.MoveChrome(itemScienceHistory, core.ZoneBottomRight, ""))
+	a.selectScienceTool(p, itemScienceHistory)
 	a.layout.right = 389
-	p.scienceLayout.expanded = itemScienceLog
+	p.scienceLayout.expanded = itemScienceHistory
 	a.switchScienceProfile(p, &integrations.SAS)
 	if p.scienceLayout.expanded != "" || a.chrome.isHidden(catalogIndex[itemTerminal]) {
 		t.Fatal("expanded view or R tool selection leaked to SAS")
@@ -50,7 +50,7 @@ func TestScienceProfileKeepsSessionAndRememberedPanes(t *testing.T) {
 	a.layout.right = 318
 	a.switchScienceProfile(p, &integrations.R)
 	if a.layout.right != 389 || !a.chrome.isHidden(catalogIndex[itemScienceHelp]) || !a.chrome.isHidden(catalogIndex[itemTerminal]) ||
-		a.chrome.isHidden(catalogIndex[itemScienceViewer]) || a.chrome.open[slotBottomRight] != catalogIndex[itemScienceLog] ||
+		a.chrome.isHidden(catalogIndex[itemScienceViewer]) || a.chrome.open[slotBottomRight] != catalogIndex[itemScienceHistory] ||
 		s.panels.prompt.Text() != "draft <- 42" || s.console != "previous result" || s.client != client {
 		t.Fatal("returning to R did not restore the exact panel layout and session")
 	}

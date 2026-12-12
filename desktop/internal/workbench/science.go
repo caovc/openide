@@ -335,6 +335,8 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 			return
 		}
 	}
+	// The agent contract keeps messages separate from command output.
+	req.MergeConsole = p.science.active() == &integrations.R && req.AgentCall == ""
 	if req.Op == "table" && p.science.active() == &integrations.R && (req.ScrollRows || req.AgentCall != "") {
 		req.StableOnly = true
 	}
@@ -485,7 +487,12 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	}
 	scienceAppend(&s.log, r.Log, omitted)
 	scienceAppend(&s.log, r.Diagnostics, omitted)
-	if r.Log != "" || r.Diagnostics != "" {
+	if s.active() == &integrations.R {
+		// Merged responses already include messages in Output. Remaining
+		// streams are adapter diagnostics or separate agent responses.
+		scienceAppend(&s.console, r.Log, omitted)
+		scienceAppend(&s.console, r.Diagnostics, omitted)
+	} else if r.Log != "" || r.Diagnostics != "" {
 		s.panels.log.view.ScrollToEnd()
 	}
 	if err != nil {

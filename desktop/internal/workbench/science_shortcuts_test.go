@@ -35,8 +35,8 @@ func TestScienceRShortcutsConsole(t *testing.T) {
 	if s.console != "" || v.console.source != "" || v.console.lines != nil || v.console.code != nil {
 		t.Fatal("cleared console kept output or syntax spans")
 	}
-	if got := v.prompt.Text(); got != draft || s.log != "startup" || len(v.history) != 1 || s.client != nil {
-		t.Fatalf("clear changed the draft, log, history or interpreter: %q", got)
+	if got := v.prompt.Text(); got != draft || s.log != "" || len(v.history) != 1 || s.client != nil {
+		t.Fatalf("clear retained diagnostics or changed the draft, history or interpreter: %q", got)
 	}
 	s.console = "second result\n"
 	h.redraw()

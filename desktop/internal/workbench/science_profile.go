@@ -20,8 +20,33 @@ func (p *project) scienceProfile() *integrations.Provider {
 }
 
 func scienceProfileSupports(provider *integrations.Provider, id string) bool {
-	// SAS reports and graphics live in Results.
-	return provider != &integrations.SAS || (id != itemScienceHistory && id != itemSciencePlots)
+	return sciencePaneAvailable(provider == &integrations.SAS, id)
+}
+
+// The ordinary workspace and the R layout share the R console. Only SAS
+// has a separate log, and its reports and graphics live in Results.
+func sciencePaneAvailable(sas bool, id string) bool {
+	switch id {
+	case itemScienceLog:
+		return sas
+	case itemScienceHistory, itemSciencePlots:
+		return !sas
+	}
+	return true
+}
+
+// Older layouts could open a separate R log. Restore the console when
+// possible, letting an existing tab in its slot keep priority during Core
+// normalization. Never mutate a stored layout or open a deliberately closed dock.
+func restoreRConsole(layout core.ChromeLayout) core.ChromeLayout {
+	if !slices.Contains(layout.Open, itemScienceLog) {
+		return layout
+	}
+	layout.Open = slices.DeleteFunc(slices.Clone(layout.Open), func(id string) bool { return id == itemScienceLog })
+	if !slices.Contains(layout.Open, itemScience) {
+		layout.Open = append(layout.Open, itemScience)
+	}
+	return layout
 }
 
 func (a *App) canSwitchScienceProfile(p *project) bool {
@@ -96,6 +121,9 @@ func (a *App) installScienceProfile(p *project, provider *integrations.Provider,
 		return false
 	}
 	saved := core.ChromeLayout(record.Layout)
+	if provider == &integrations.R {
+		saved = restoreRConsole(saved)
+	}
 	ctx, cancel := context.WithTimeout(a.operationContext(context.Background()), kernelCallTimeout)
 	defer cancel()
 	layout, _, err := a.kernel.ReduceChromeLayout(ctx, a.chrome.coreItems, saved, core.NormalizeChrome())

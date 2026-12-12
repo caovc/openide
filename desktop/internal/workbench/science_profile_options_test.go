@@ -46,10 +46,15 @@ func TestScienceProfileOptions(t *testing.T) {
 	}
 	click("desktop.science.profile.options")
 	for _, id := range []string{
-		itemScience, itemScienceLog, itemScienceHistory, itemScienceVariables, itemSciencePackages, itemSciencePlots, itemScienceViewer, itemScienceHelp,
+		itemScience, itemScienceHistory, itemScienceVariables, itemSciencePackages, itemSciencePlots, itemScienceViewer, itemScienceHelp,
 		itemProject, itemFind, itemStructure, itemTerminal, itemGit, itemDebug, itemAgents, itemProblems,
 	} {
 		h.sciencePanelCheck(id)
+	}
+	for _, hit := range h.driver.Snapshot().Hits {
+		if hit.Role == gfx.RoleCheckbox && hit.Label == a.text.Tools.ScienceLog {
+			t.Fatal("R layout picker offered a separate log")
+		}
 	}
 	// Multiple changes and restoring a hidden panel must work without reopening.
 	toggle(itemSciencePlots)

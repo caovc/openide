@@ -25,7 +25,7 @@ func TestVisualSciencePanels(t *testing.T) {
 				s := &h.app.project.science
 				s.console = "> data <- iris\n> fit <- lm(Sepal.Width ~ Sepal.Length, data)\n> coef(fit)\n (Intercept) Sepal.Length\n  3.4189468   -0.0618848\n> print(y)\n! object 'y' not found\n"
 				s.panels.remember("coef(fit)")
-				s.log = "R version 4.5.1\nLoading required package: htmlwidgets\nAttaching package: dplyr\n"
+				s.console = "R version 4.5.1\nLoading required package: htmlwidgets\nAttaching package: dplyr\n" + s.console
 				s.objects = []datasession.Object{
 					{Name: "data", Type: "data.frame", Summary: "150 × 5", Table: true, Rows: 150, Columns: 5},
 					{Name: "fit", Type: "lm", Summary: "List of 12"},
@@ -41,8 +41,8 @@ func TestVisualSciencePanels(t *testing.T) {
 				}
 				s.panels.topic = "linear"
 				s.help = "stats::lm\tFitting Linear Models\nstats::glm\tFitting Generalized Linear Models\nstats::nls\tNonlinear Least Squares\n"
-				for _, tab := range []string{"console", "log", "variables", "packages", "help"} {
-					h.app.openToolWindow(map[string]string{"console": itemScience, "log": itemScienceLog, "variables": itemScienceVariables, "packages": itemSciencePackages, "help": itemScienceHelp}[tab])
+				for _, tab := range []string{"console", "variables", "packages", "help"} {
+					h.app.openToolWindow(map[string]string{"console": itemScience, "variables": itemScienceVariables, "packages": itemSciencePackages, "help": itemScienceHelp}[tab])
 					h.app.invalidator.Invalidate()
 					h.settleChain()
 					if err := window.Screenshot(filepath.Join(dir, "science-panels-"+tab+"-"+theme+"-"+lang+".png")); err != nil {

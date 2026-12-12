@@ -65,6 +65,12 @@ func TestScienceDesktopMenuCatalog(t *testing.T) {
 			}
 			for _, id := range scienceTools {
 				tool, ok := list[toolCommandPrefix+id]
+				if id == itemScienceLog {
+					if ok || counts[toolCommandPrefix+id] != 0 {
+						t.Fatal("R exposed a separate log command")
+					}
+					continue
+				}
 				if !ok || tool.runnable() == a.chrome.isOpen(catalogIndex[id]) {
 					t.Fatalf("wrong open state for %s", id)
 				}
@@ -78,6 +84,7 @@ func TestScienceDesktopMenuCatalog(t *testing.T) {
 				a.switchScienceProfile(p, &integrations.SAS)
 				sas := scienceDesktopActions(t, a)
 				if !sas["science.switchR"].runnable() || sas[toolCommandPrefix+itemScienceHistory].id != "" ||
+					sas[toolCommandPrefix+itemScienceLog].id == "" ||
 					sas[toolCommandPrefix+itemScienceVariables].title != a.text.Commands.ShowTool(h.shared("desktop.sasResults.libraries")) {
 					t.Fatal("SAS must use the library, task, result and flow panes")
 				}

@@ -560,7 +560,7 @@ func (c *chromeState) apply(layout core.ChromeLayout) {
 // is not.
 func (c *chromeState) present(index int) bool {
 	it := c.catalog[index]
-	if c.sasProfile && (it.id == itemSciencePlots || it.id == itemScienceHistory) {
+	if !sciencePaneAvailable(c.sasProfile, it.id) {
 		return false
 	}
 	if c.remote {
@@ -588,7 +588,7 @@ func (c *chromeState) zoneOf(index int) zone { return c.zones[index] }
 // kernel enforces the same rule; the drag asks it where the button may land.
 func (c *chromeState) allowed(index int, z zone) bool {
 	it := c.catalog[index]
-	return z.surface() == it.zone.surface() || it.stripes && z.surface() == surfaceStripes
+	return c.present(index) && (z.surface() == it.zone.surface() || it.stripes && z.surface() == surfaceStripes)
 }
 
 // isHidden reports whether the stripe button of catalog item index is hidden, by the user or
@@ -670,7 +670,7 @@ func (a *App) loadChrome() {
 		// A part a newer version stored in another shape runs on its default and is kept.
 		a.storedStateFailed("chrome_layout", unread)
 	}
-	saved := core.ChromeLayout(record.chromeLayoutFields)
+	saved := restoreRConsole(core.ChromeLayout(record.chromeLayoutFields))
 	a.chrome.saved = saved
 	a.chrome.scienceDefaults, a.chrome.closedScience = nil, record.ClosedScience
 	// Normalizing keeps the saved open list, and an empty one means every tool window
@@ -708,6 +708,11 @@ func (a *App) reduceChrome(action core.ChromeAction) {
 // applyChrome also serves project-local defaults, which use the kernel's
 // ordinary slot rules without writing a preference.
 func (a *App) applyChrome(action core.ChromeAction) bool {
+	// A queued action from a former SAS layout must not evict the R console
+	// by opening a panel that cannot be displayed in the current profile.
+	if !a.chrome.sasProfile && (action == core.ToggleChrome(itemScienceLog) || action == core.SetChromeOpen(itemScienceLog, true)) {
+		return false
+	}
 	ctx, cancel := context.WithTimeout(a.operationContext(context.Background()), kernelCallTimeout)
 	defer cancel()
 	layout, changed, err := a.kernel.ReduceChromeLayout(ctx, a.chrome.coreItems, a.chrome.layout, action)

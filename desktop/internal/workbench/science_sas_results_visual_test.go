@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
+	"github.com/caovc/openide/integrations"
 )
 
 func TestVisualSASResults(t *testing.T) {
@@ -24,6 +25,7 @@ func TestVisualSASResults(t *testing.T) {
 			a, p := h.app, h.app.project
 			const program = "data work.class;\n    set sashelp.class;\nrun;\n\nproc means data=work.class;\n    var height weight;\nrun;"
 			openAgentContextFile(t, h, "summary.sas", program)
+			a.switchScienceProfile(p, &integrations.SAS)
 			seedSASLibrary(&p.science)
 			a.receiveScience(p, datasession.Request{Op: "execute", Code: program}, datasession.Response{
 				OK: true, Log: "NOTE: There were 19 observations read from the data set SASHELP.CLASS.\nNOTE: The data set WORK.CLASS has 19 observations and 5 variables.\nNOTE: PROCEDURE MEANS used 0.01 seconds.\n",

@@ -50,7 +50,7 @@ func (a *App) scienceRShortcut(event gfx.KeyEvent) bool {
 			return false
 		}
 		if operator == "" {
-			v.console.clear(&s.console)
+			s.clearConsole()
 			return true
 		}
 		r := editor.Selection()
@@ -69,7 +69,7 @@ func (a *App) scienceRShortcut(event gfx.KeyEvent) bool {
 		if event.Modifiers != gfx.ModifierControl || p.scienceProfile() != s.active() || s.active() != &integrations.R {
 			return false
 		}
-		v.console.clear(&s.console)
+		s.clearConsole()
 		return true
 	}
 	if d.view.ReadOnly() {

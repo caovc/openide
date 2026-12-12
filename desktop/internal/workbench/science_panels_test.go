@@ -104,7 +104,7 @@ func TestSciencePanelsConsoleInput(t *testing.T) {
 	}
 }
 
-func TestSciencePanelsCatalogAndLog(t *testing.T) {
+func TestSciencePanelsCatalog(t *testing.T) {
 	h := newHarnessWithLanguages(t, &testKernel{Client: core.NewClient()}, []string{"en-US"})
 	h.open(t.TempDir())
 	s := &h.app.project.science
@@ -125,8 +125,37 @@ func TestSciencePanelsCatalogAndLog(t *testing.T) {
 	if len(s.panels.objects.indices) != 0 {
 		t.Fatal("stale variable after narrowing query")
 	}
+}
+
+func TestSciencePanelsRMessagesAndClear(t *testing.T) {
+	h, s := scienceConsoleHarness(t)
+	s.panels.remember("summary(iris)")
+	h.app.receiveScience(h.app.project, datasession.Request{Op: "execute"},
+		datasession.Response{Output: "result\n", Log: "warning\n", Diagnostics: "adapter\n", Error: "failed"}, nil)
+	h.app.invalidator.Invalidate()
+	h.settleChain()
+	const want = "result\nwarning\nadapter\n! failed\n"
+	if s.console != want || s.panels.console.source != want || h.app.chrome.isOpen(catalogIndex[itemScienceLog]) {
+		t.Fatalf("R messages should be displayed once in the console: %q", s.console)
+	}
+	scienceConsoleChord(t, h, gfx.ModifierControl, 'l')
+	if s.console != "" || s.log != "" || s.panels.console.source != "" || !slices.Contains(s.panels.history, "summary(iris)") {
+		t.Fatal("clearing the console left messages behind or removed command history")
+	}
+}
+
+func TestSciencePanelsSASLog(t *testing.T) {
+	h := newHarnessWithLanguages(t, &testKernel{Client: core.NewClient()}, []string{"en-US"})
+	h.open(t.TempDir())
+	p := h.app.project
+	s := &p.science
+	seedSASLibrary(s)
+	h.app.ensureScienceLayout(p)
+	h.app.receiveScience(p, datasession.Request{Op: "execute"}, datasession.Response{OK: true, Log: "first\r\nWarning: no data\nlast\n"}, nil)
+	if strings.Contains(s.console, "Warning: no data") {
+		t.Fatal("SAS log leaked into the console")
+	}
 	h.app.openToolWindow(itemScienceLog)
-	s.log = "first\r\nWarning: no data\nlast\n"
 	h.app.invalidator.Invalidate()
 	h.settleChain()
 	h.clickLabeled(h.shared("desktop.science.panels.logSearch"))

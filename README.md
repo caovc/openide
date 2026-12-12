@@ -16,7 +16,7 @@ OpenIDE is under active development on [feat/data-science-workbench](https://git
 | Syntax highlighting | Offline R, SAS and R Markdown highlighting, including R chunks in Quarto. The original Lithe grammars remain available. Java files keep plain text editing and syntax colors. |
 | R editing | Packaged builds install and enable the R plugin by default. In a trusted local project, starting R or opening an R script activates the R language service. Posit’s [Ark](https://github.com/posit-dev/ark) provides completion, hover help and diagnostics. The console and Ark run in separate R processes. |
 | R debugging | Set a gutter breakpoint in a project `.R` or `.Rscript` file and click the bug icon next to Run File. Step through functions, inspect the call stack and locals, and watch expressions in the native Debug window. Requires the [R plugin 0.2.0 or newer](./integrations/r/language/README.md). |
-| R sessions | Run code and inspect console output, logs, variables, help and package documentation. Manage packages and use `renv` to initialize a project, check its status, take a snapshot or restore dependencies. |
+| R sessions | Run code, read messages and warnings in the console, and inspect variables, help and package documentation. Manage packages and use `renv` to initialize a project, check its status, take a snapshot or restore dependencies. |
 | Data and output | Page or scroll continuously through data frames, sort, filter and copy rows. Browse plot history and view htmlwidgets. Use an external browser on platforms without an embedded web view. |
 | SAS | Windows only. Match the .NET service to the x64 or x86 COM registration. Browse libraries, build queries, organize program flows and inspect reports. Live SAS Workspace connectivity still needs verification on Windows. |
 | AI agents | Connect Codex or Claude Agent through the [Agent Client Protocol](https://agentclientprotocol.com/). Install the appropriate CLI and sign in separately. |
@@ -42,14 +42,14 @@ In a local project, click **R** or **SAS** in the title bar or select a layout i
 
 | Layout | Left | Below the editor | Top right | Bottom right |
 | --- | --- | --- | --- | --- |
-| R | Project | R Console, Log, History | Variables, Packages | Plots, Viewer, Help |
+| R | Project | R Console, History | Variables, Packages | Plots, Viewer, Help |
 | SAS | Project, Libraries | Log, SAS Console | Flow, Tasks | Results |
 
 [Choose R panels](./docs/screenshots/checks/science-profile-options-r-dark-en.png) · [Choose SAS panels](./docs/screenshots/checks/science-profile-options-sas-dark-en.png) · [SAS layout preview](./docs/screenshots/checks/science-profile-preview-light-zh-Hans.png)
 
 Click the panel icon beside **R / SAS** to choose analysis panels and workspace tools such as Terminal, Git and Agents. Drag a sidebar icon or choose **… → Move to** to dock a panel. Drag the dividers to resize it. Use the arrow to maximize a panel temporarily. **Reset this layout** affects only the selected preset. OpenIDE remembers the two arrangements separately and the last manual choice for each project. OpenIDE checks the project root for scripts and project files. SAS scripts without any R files there select the SAS layout. Mixed projects default to R.
 
-Changing the layout preserves the current session and draft. If the languages differ, return to the original layout or use Console or Log to switch sessions. **Stopping a session clears its in-memory objects.** Layout switching is unavailable during computation or a running flow. macOS and Linux can preview SAS layouts. Local SAS execution requires Windows.
+Changing the layout preserves the current session and draft. If the languages differ, return to the original layout or confirm the switch in the console or the SAS log. **Stopping a session clears its in-memory objects.** Layout switching is unavailable during computation or a running flow. macOS and Linux can preview SAS layouts. Local SAS execution requires Windows.
 
 Open a data frame or SAS table in an editor tab, then drag the tab into a split to compare data with code. Open up to eight data tabs. Temporary results reuse one preview tab. Drag a column boundary to resize it or double-click to fit. Combine up to eight filters and four sort keys. Row details reveal long cell values.
 

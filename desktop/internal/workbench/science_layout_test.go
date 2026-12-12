@@ -40,11 +40,11 @@ func TestScienceLayout(t *testing.T) {
 	}
 	check()
 	p.science.panels.prompt.SetText("unsent")
-	a.reduceChrome(core.MoveChrome(itemScienceLog, core.ZoneBottomRight, ""))
-	a.selectScienceTool(p, itemScienceLog)
+	a.reduceChrome(core.MoveChrome(itemScienceHistory, core.ZoneBottomRight, ""))
+	a.selectScienceTool(p, itemScienceHistory)
 	h.settleChain()
-	if !a.chrome.isOpen(catalogIndex[itemScienceLog]) || !a.chrome.isOpen(catalogIndex[itemScience]) {
-		t.Fatal("could not detach the log from console")
+	if !a.chrome.isOpen(catalogIndex[itemScienceHistory]) || !a.chrome.isOpen(catalogIndex[itemScience]) {
+		t.Fatal("could not detach history from the console")
 	}
 	a.restoreScienceLayout(p)
 	h.settleChain()
@@ -212,4 +212,84 @@ func TestScienceCancelExit(t *testing.T) {
 	}
 	a.closeScience(p)
 	h.settle()
+}
+
+func TestScienceLayoutLegacyLogBecomesRConsole(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	a := h.app
+	legacy := defaultLayout()
+	legacy.Open = []string{itemScienceLog}
+	legacy.Hidden = append(legacy.Hidden, itemScienceLog)
+	if err := h.store.Save(layoutFile, chromeLayoutRecord{chromeLayoutFields: chromeLayoutFields(legacy)}); err != nil {
+		t.Fatal(err)
+	}
+	a.loadChrome()
+	h.open(t.TempDir())
+	h.settleChain()
+	p := a.project
+	log, console := catalogIndex[itemScienceLog], catalogIndex[itemScience]
+	checkR := func() {
+		t.Helper()
+		if a.chrome.present(log) || a.chrome.allowed(log, zoneBottomRight) || a.chrome.isOpen(log) ||
+			slices.Contains(a.chrome.hidden, log) || slices.Contains(a.chrome.layout.Open, itemScienceLog) ||
+			!a.chrome.isOpen(console) {
+			t.Fatalf("retired R log still visible or console missing: open=%v hidden=%v", a.chrome.layout.Open, a.chrome.hidden)
+		}
+		for _, zone := range a.chrome.items {
+			if slices.Contains(zone, log) {
+				t.Fatal("R log still on a tool stripe")
+			}
+		}
+		for _, menu := range a.desktopMenus() {
+			for _, cmd := range menu.items {
+				if cmd.id == toolCommandPrefix+itemScienceLog {
+					t.Fatal("R log still in the desktop menu")
+				}
+			}
+		}
+	}
+	checkR()
+	legacy.Hidden = slices.DeleteFunc(legacy.Hidden, func(id string) bool { return id == itemScienceLog })
+	record := scienceProfileRecord{Layout: chromeLayoutFields(legacy)}
+	if err := h.store.Save(scienceProfileFile("r"), record); err != nil {
+		t.Fatal(err)
+	}
+	a.switchScienceProfile(p, &integrations.R)
+	if p.scienceLayout.profile != &integrations.R {
+		t.Fatal("did not load the saved R profile")
+	}
+	checkR()
+	a.switchScienceProfile(p, &integrations.SAS)
+	if !a.chrome.present(log) || !a.chrome.isOpen(log) || !a.chrome.allowed(log, zoneBottomRight) {
+		t.Fatal("SAS lost its independent log")
+	}
+	a.selectScienceTool(p, itemScience)
+	late := desktopMenuCommand(t, a, toolCommandPrefix+itemScienceLog)
+	if !late.runnable() {
+		t.Fatal("SAS log did not become available after selecting the console")
+	}
+	a.switchScienceProfile(p, &integrations.R)
+	a.runCommand(late, surfaceMenu)
+	a.openToolWindow(itemScienceLog)
+	a.setScienceProfileTool(p, itemScienceLog, true)
+	checkR()
+	if p.science.client != nil || p.science.busy {
+		t.Fatal("layout migration started a session")
+	}
+}
+
+func TestScienceLayoutRestoreRConsolePreservesChoices(t *testing.T) {
+	for _, tc := range []struct{ open, want []string }{
+		{[]string{}, []string{}},
+		{[]string{itemTerminal}, []string{itemTerminal}},
+		{[]string{itemScienceLog}, []string{itemScience}},
+		{[]string{itemScienceLog, itemScience, itemProject}, []string{itemScience, itemProject}},
+		{[]string{itemScienceLog, itemTerminal}, []string{itemTerminal, itemScience}},
+	} {
+		input := core.ChromeLayout{Open: slices.Clone(tc.open)}
+		got := restoreRConsole(input)
+		if !slices.Equal(got.Open, tc.want) || !slices.Equal(input.Open, tc.open) {
+			t.Fatalf("restoring %v produced %v, original now %v", tc.open, got.Open, input.Open)
+		}
+	}
 }
