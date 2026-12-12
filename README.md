@@ -135,7 +135,7 @@ Build the plugins you need from the repository root. Use Node.js 22+ for the fir
 
 [Data science icon reference](./docs/development/openide-science-icons.md) · [UI checks and screenshots](./docs/development/openide-ui-checks.md) · [R widget and Shiny checks](./docs/development/openide-widget-checks.md) · [Apple Silicon setup](./docs/development/macos-arm64.md)
 
-The [75 data viewer checks](./docs/development/openide-grid-gap.md), [R workflow checklist](./docs/development/openide-r-gap.md) and [SAS Enterprise Guide comparison](./docs/development/openide-sas-gap.md) track implementation gaps, priorities, test procedures and sources in Chinese.
+The [75 data viewer checks](./docs/development/openide-grid-gap.md), [PyCharm and JetBrains grid comparison](./docs/development/openide-jetbrains-grid-gap.md), [R workflow checklist](./docs/development/openide-r-gap.md) and [SAS Enterprise Guide comparison](./docs/development/openide-sas-gap.md) track implementation gaps, priorities, test procedures and sources in Chinese.
 
 ## Origins and license
 

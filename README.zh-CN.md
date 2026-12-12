@@ -135,7 +135,7 @@ plot(cars$wt, cars$mpg, xlab = "Weight", ylab = "MPG")
 
 [数据科学图标与功能对照表](./docs/development/openide-science-icons.md) · [界面检查与对比截图](./docs/development/openide-ui-checks.md) · [网页组件与 Shiny 实测](./docs/development/openide-widget-checks.md) · [Apple Silicon 安装说明](./docs/development/macos-arm64.md)
 
-[数据表查看器 75 项验收清单](./docs/development/openide-grid-gap.md)、[R 功能及交互对照](./docs/development/openide-r-gap.md)和 [SAS Enterprise Guide 对照](./docs/development/openide-sas-gap.md)列出当前实现、缺口、优先级、复测操作和资料来源。
+[数据表查看器 75 项验收清单](./docs/development/openide-grid-gap.md)、[PyCharm 与 JetBrains 表格对照](./docs/development/openide-jetbrains-grid-gap.md)、[R 功能及交互对照](./docs/development/openide-r-gap.md)和 [SAS Enterprise Guide 对照](./docs/development/openide-sas-gap.md)列出当前实现、缺口、优先级、复测操作和资料来源。
 
 ## 项目来源和许可
 

@@ -2,6 +2,8 @@
 
 这份清单把 [R 工作流](openide-r-gap.md) 的 R-016 至 R-024、R-048、R-050 和 [SAS 工作流](openide-sas-gap.md) 的 SAS-003、007 至 011、019、022 拆到具体查数操作。每行可以独立登记缺陷。**优先验证显示的数据来自哪张表、哪个版本、哪几行和哪几列。**
 
+另见 [PyCharm 与 JetBrains 通用表格的 21 项对照](openide-jetbrains-grid-gap.md)及[配套 R 样例](openide-jetbrains-grid-demo.R)。新增对照覆盖二维加载、固定业务列、保留行数的查找、选区聚合、单元格比较、格式、异常检测和质量检查，复用下文已有的 GRID 编号。
+
 ## 复测入口
 
 在仓库根目录的 R 会话中运行以下代码。脚本只构造数据并核对基线，打开哪张表由你选择。
@@ -47,6 +49,7 @@ View(demo_complex)
 | Positron [Data Grid][pos-data-explorer-data-grid] | 列名和类型、行标签、行列固定、长值提示、菜单键位、多列排序序号、矩形及整行整列复制。复制矩形时带列名。 |
 | Positron [Filter Bar][pos-data-explorer-filter-bar] 与 [Summary Panel][pos-data-explorer-summary-panel] | 按类型提供条件、闭区间、显示或隐藏条件、剩余行数与占比、筛选和排序转代码。摘要可搜索、排序、定位列，提供缺失比例、频数或直方图及加载提示。 |
 | RStudio [Data Viewer][rs-data-viewer] | 命名对象与表达式的刷新差异、列级 `label` 与表级 `variable.labels`、分块看列、直方图取范围、全表搜索叠加列筛选、列表取值路径。 |
+| PyCharm 与 JetBrains 通用表格 | [公开源码及证据边界](openide-jetbrains-grid-gap.md#参照来自哪里)区分 Python 调试视图、pandas 后端检查和通用网格动作。不能据此认定它们在某个发行版中全部可用。 |
 | JetBrains R 插件 | [右键按值筛选和导出范围][jb24]、[筛选写法][jb22]、[条件取交集][jb23]、[多键排序][jb25]、[界面分页][jb26]、[按 256 行加载][jb27]和[字段变化后的处理][jb28]。具体 DataSpell 版本和键位另按 R-051 实测。 |
 | SAS | [SAS 验收依据](openide-sas-gap.md#对照依据)中的 [EG 8.1 公开项目][eg] 可确认查询和任务对象。表格行为以 [OpenIDE SAS 会话][sas] 和[授权 Windows 验收脚本][com]为准。EG 菜单、快捷键与版本差异仍待实机对照。 |
 
