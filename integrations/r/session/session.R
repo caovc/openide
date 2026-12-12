@@ -523,6 +523,9 @@ local({
 
   column_header <- function(name, column, labels, j) {
     types <- class(column)
+    # The class vector itself can have methods for [ and !=. A schema
+    # request must not invoke them, even on a column outside the viewport.
+    if (is.object(types)) types <- unclass(types)
     if (inherits(column, "AsIs")) types <- types[types != "AsIs"]
     type <- header_text(types[1L], 100L)
     if (is.null(type)) {
@@ -955,15 +958,65 @@ local({
     positions[!matches]
   }
 
+  # Use the same source-wide metadata for a page and for the column
+  # navigator. Do not slice rows or dispatch custom dimnames/[[ methods
+  # when inspecting a schema, even for a zero-row or list-valued matrix.
+  table_layout <- function(x, width) {
+    matrix_type <- if (is_matrix(x)) typeof(x)
+    fields <- if (is.null(matrix_type)) attr(x, "names", exact = TRUE) else
+      .subset2(attr(x, "dimnames", exact = TRUE), 2L)
+    if (is.object(fields)) fields <- unclass(fields)
+    if (length(fields) != width) fields <- NULL
+    ambiguous <- is.na(fields) | !nzchar(fields) | duplicated(fields) | duplicated(fields, fromLast = TRUE)
+    labels <- attr(x, "variable.labels", exact = TRUE)
+    # A stale dictionary may refer to a column that was inserted or removed.
+    # Validate against the entire source, even when a page is narrower.
+    if (is.object(labels) || !typeof(labels) %in% c("character", "list") ||
+        !is.null(dim(labels)) || length(labels) != width) labels <- NULL
+    list(fields = fields, ambiguous = ambiguous, labels = labels, matrix_type = matrix_type)
+  }
+
+  table_header <- function(layout, j, column) {
+    name <- layout$fields[[j]]
+    if (!length(name) || is.na(name) || !nzchar(name)) name <- paste0("V", j)
+    if (is.null(layout$matrix_type)) {
+      header <- column_header(name, column, layout$labels, j)
+      nested <- nested_column(column)
+    } else {
+      header <- list(name = name, type = layout$matrix_type)
+      nested <- layout$matrix_type %in% c("list", "expression")
+    }
+    if (!length(layout$fields) || layout$ambiguous[[j]]) header$ambiguous <- TRUE
+    if (nested) header$nested <- TRUE
+    header
+  }
+
+  table_schema <- function(x) {
+    shape <- object_shape(x)
+    if (!is_table(x, shape)) stop("Expected a data frame or matrix")
+    width <- if (length(shape) == 2L) shape[[2L]] else object_length(x)
+    if (width > 4096L) stop("Table schema exceeds 4096 columns")
+    layout <- table_layout(x, width)
+    # Names are retained verbatim. Check their combined size before
+    # serializing, then include JSON escaping and all other metadata.
+    budget <- 4 * 1024^2
+    if (sum(nchar(layout$fields, "bytes"), na.rm = TRUE) > budget) stop("Table schema exceeds 4 MiB")
+    headers <- lapply(seq_len(width), function(j) {
+      column <- if (is.null(layout$matrix_type)) .subset2(x, j)
+      table_header(layout, j, column)
+    })
+    if (nchar(encode(headers), "bytes") > budget) stop("Table schema exceeds 4 MiB")
+    headers
+  }
+
   table_page <- function(request, x, cacheable = TRUE) {
     if (!is_table(x)) stop("Expected a data frame or matrix")
     offset <- index_field(request$offset)
     limit <- index_field(request$limit, 100L, 1000L)
     column_offset <- index_field(request$columnOffset)
     column_limit <- index_field(request$columnLimit, 30L, 256L)
-    fields <- colnames(x)
-    ambiguous <- is.na(fields) | !nzchar(fields) | duplicated(fields) | duplicated(fields, fromLast = TRUE)
-    rejected <- rejected_columns(request, x, fields, ambiguous)
+    layout <- table_layout(x, ncol(x))
+    rejected <- rejected_columns(request, x, layout$fields, layout$ambiguous)
     if (length(rejected)) {
       # Removing just one term would silently change a compound condition.
       # Keep the independent free-text search and return a fresh first page.
@@ -982,31 +1035,20 @@ local({
     page_cols <- column_offset + seq_len(min(ncol(x) - column_offset, column_limit))
     cell_count <- length(page_cols) * length(page_rows)
     if (cell_count > 25000L) stop("Please request a smaller page")
-    labels <- attr(x, "variable.labels", exact = TRUE)
-    # A stale dictionary may refer to a column that was inserted or removed.
-    # Validate against the entire source, even when this page is narrower.
-    if (is.object(labels) || !typeof(labels) %in% c("character", "list") ||
-        !is.null(dim(labels)) || length(labels) != ncol(x)) labels <- NULL
     columns <- values <- nested <- vector("list", length(page_cols))
     for (i in seq_along(page_cols)) {
       j <- page_cols[[i]]
-      name <- fields[[j]]
-      if (!length(name) || is.na(name) || !nzchar(name)) name <- paste0("V", j)
-      if (is_matrix(x)) {
-        columns[[i]] <- list(name = name, type = typeof(x))
+      if (!is.null(layout$matrix_type)) {
         column <- x[page_rows, j]
         selected <- NULL
       } else {
-        # Slice only after reading the original vector's attributes. Use its
-        # absolute position, since duplicate column names are legal in R.
+        # Read metadata before slicing, by position even for duplicate names.
         column <- x[[j]]
-        columns[[i]] <- column_header(name, column, labels, j)
         selected <- page_rows
       }
-      if (!length(fields) || ambiguous[[j]]) columns[[i]]$ambiguous <- TRUE
-      if (nested_column(column)) {
+      columns[[i]] <- table_header(layout, j, column)
+      if (isTRUE(columns[[i]]$nested)) {
         if (is.null(selected)) selected <- seq_along(page_rows)
-        columns[[i]]$nested <- TRUE
         nested[[i]] <- list(data = column, rows = selected)
         values[[i]] <- nested_rows(column, selected)
       } else {
@@ -1568,7 +1610,7 @@ local({
 
   dispatch <- function(request) {
     op <- text_field(request$op, required = TRUE)
-    if (op != "columnValues" && (op != "table" || flag(request$refresh))) index_cache <<- NULL
+    if (!op %in% c("columnValues", "schema") && (op != "table" || flag(request$refresh))) index_cache <<- NULL
     name <- text_field(request[["name"]])
     query <- text_field(request$query)
     path <- object_path(request[["objectPath"]])
@@ -1584,12 +1626,12 @@ local({
     if (!initialized && op != "stop") initialize_project()
     if (op %in% c("load", "execute")) resolved <<- list()
     if (nzchar(label) || op %in% c("environment", "resolveObject")) {
-      if (!op %in% c("environment", "resolveObject", "children", "inspect", "table", "columnValues", "widget")) {
+      if (!op %in% c("environment", "resolveObject", "children", "inspect", "table", "columnValues", "schema", "widget")) {
         stop("This operation does not accept a package environment")
       }
       pkg <- package_source(label)
       env <- pkg$env
-      if (op != "environment" && !(op %in% c("table", "columnValues") && nzchar(preview_id)) &&
+      if (op != "environment" && !(op %in% c("table", "columnValues", "schema") && nzchar(preview_id)) &&
           !name %in% pkg$members) stop("Expected an attached package object")
       reply$environment <<- label
     }
@@ -1613,6 +1655,14 @@ local({
       },
       children = reply$children <<- object_children(request, name, path, env),
       inspect = utils::str(object_value(name, path, env), max.level = 3L, list.len = 100L, vec.len = 12L),
+      schema = {
+        if (!flag(request[["stableOnly"]]) || length(path) ||
+            (!nzchar(preview_id) && (!nzchar(name) || nzchar(label)))) {
+          stop("Expected a stable named table or pinned preview")
+        }
+        source <- if (nzchar(preview_id)) lookup(name, preview_id, label) else object_value(name, path, env)
+        reply$schema <<- table_schema(source)
+      },
       columnValues = {
         source <- if (nzchar(preview_id)) lookup(name, preview_id, label) else object_value(name, path, env)
         result <- column_values(request, source)
@@ -1683,11 +1733,11 @@ local({
     sink(destination, type = "message")
     tryCatch({
       tryCatch(allowInterrupts(dispatch(request)), interrupt = function(e) {
-        index_cache <<- NULL
+        if (!identical(request$op, "schema")) index_cache <<- NULL
         reply$ok <<- FALSE
         reply$interrupted <<- TRUE
       }, error = function(e) {
-        if (!identical(request$op, "columnValues")) index_cache <<- NULL
+        if (!isTRUE(request$op %in% c("columnValues", "schema"))) index_cache <<- NULL
         reply$ok <<- FALSE
         reply$error <<- conditionMessage(e)
       })
@@ -1747,14 +1797,14 @@ local({
       id <- index_field(request$id)
       encode(process(request))
     }, error = function(e) {
-      index_cache <<- NULL
+      if (!is.list(request) || !identical(request$op, "schema")) index_cache <<- NULL
       pending_preview <<- NULL
       encode(list(id = id, ok = FALSE, error = conditionMessage(e)))
     })
     # Avoid losing an index update after a rejected oversized response.
     if (nchar(encoded, type = "bytes") > payload_limit) {
       console_path <- NULL
-      index_cache <- NULL
+      if (!is.list(request) || !identical(request$op, "schema")) index_cache <- NULL
       encoded <- encode(list(id = id, ok = FALSE, error = "Session result exceeds 16 MiB"))
     } else if (!is.null(pending_preview) && identical(reply$table$previewID, pending_preview$id)) {
       # Only the last visible View() can replace the previous temporary tab.

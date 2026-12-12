@@ -338,9 +338,146 @@ test("column metadata ignores value labels and malformed attributes and bounds h
   assert.equal(columns[9].label, "Subject name");
 });
 
+test("schema matches headers across a wide frame, unnamed matrices and empty tables", t => {
+  const { run } = fixture(t);
+  const schema = name => ({ op: "schema", name, stableOnly: true });
+  const [view, all, tail, matrix, matrixSchema, listMatrix, listSchema, empty] = run(
+    execute([
+      "x <- as.data.frame(matrix(1:560, nrow=2))",
+      'x[[260]] <- factor(c("a","b")); x[[261]] <- I(list(1:3, NULL))',
+      'attr(x[[259]], "label") <- "优先标签"; attr(x[[259]], "format.sas") <- "BEST."',
+      'attr(x, "variable.labels") <- paste("Column", seq_len(ncol(x)))',
+      'names(x)[c(1,257,258,259,280)] <- c("dup","",NA,"字段","dup")',
+      'empty <- data.frame()',
+      'View(x)',
+    ].join("\n")),
+    schema("x"), { op: "table", name: "x", columnOffset: 256 },
+    execute("m <- matrix(integer(), 0, 4); View(m)"), schema("m"),
+    execute('l <- matrix(list(1:3, NULL), 1, 2, dimnames=list(NULL, c("dup", "dup"))); View(l)'),
+    schema("l"), schema("empty"),
+  );
+  for (const reply of [view, all, tail, matrix, matrixSchema, listMatrix, listSchema, empty]) {
+    assert.ok(reply.ok, reply.error);
+  }
+  assert.equal(all.table, undefined);
+  assert.equal(all.schema.length, 280);
+  assert.deepEqual(all.schema.slice(0, 30), view.table.columns);
+  assert.deepEqual(all.schema.slice(256), tail.table.columns);
+  assert.ok(all.schema[0].ambiguous && all.schema[279].ambiguous);
+  assert.deepEqual(all.schema.slice(256, 261), [
+    { name: "V257", type: "integer", ambiguous: true, label: "Column 257" },
+    { name: "V258", type: "integer", ambiguous: true, label: "Column 258" },
+    { name: "字段", type: "integer", label: "优先标签", format: "BEST." },
+    { name: "V260", type: "factor", storage: "integer", label: "Column 260" },
+    { name: "V261", type: "list", storage: "list", nested: true, label: "Column 261" },
+  ]);
+  assert.deepEqual(matrixSchema.schema, matrix.table.columns);
+  assert.deepEqual(matrixSchema.schema[3], { name: "V4", type: "integer", ambiguous: true });
+  assert.deepEqual(listSchema.schema, listMatrix.table.columns);
+  assert.ok(listSchema.schema.every(column => column.nested && column.ambiguous));
+  assert.deepEqual(empty.schema, []);
+});
+
+test("schema inspects hidden column classes without dispatching methods on their metadata", t => {
+  const { run } = fixture(t);
+  const [view, schema] = run(
+    execute(`
+      z <- as.data.frame(matrix(1:96, nrow=3))
+      attr(z[[31]], "class") <- structure("abc", class="guarded")
+      attr(z[[32]], "class") <- structure(c("AsIs", "def"), class="guarded")
+      attr(z[[31]], "label") <- structure("hidden", class="guarded")
+      for (generic in c("[", "[[", "Ops", "length", "as.character")) {
+        registerS3method(generic, "guarded", function(...) stop("attempted metadata callback"), envir=baseenv())
+      }
+      View(z)`),
+    { op: "schema", name: "z", stableOnly: true },
+  );
+  assert.ok(view.ok, view.error);
+  assert.equal(view.table.columns.length, 30);
+  assert.ok(schema.ok, schema.error);
+  assert.deepEqual(schema.schema.slice(30), [
+    { name: "V31", type: "abc", storage: "integer" },
+    { name: "V32", type: "def", storage: "integer" },
+  ]);
+});
+
+test("schema does not read cells or disturb a cached sort or pinned object path", t => {
+  const { run } = fixture(t);
+  const schema = { op: "schema", name: "x", stableOnly: true };
+  const sorted = { op: "table", name: "x", sortColumn: 2, columnLimit: 1, limit: 1 };
+  const pinned = { ...schema, name: "branch[[1]]", previewID: "2" };
+  const [setup, preview, changed, first, named, saved, expired, wrong, next, page, guarded, matrix] = run(
+    execute(observedTable("data.frame(id=1:3, key=3:1)") + "branch <- list(data.frame(old=1:3))"),
+    { op: "table", name: "branch", objectPath: [1] },
+    execute([
+      "branch <- list(data.frame(new=4:6))",
+      'registerS3method("[", "guarded", function(...) stop("read cells"), envir=baseenv())',
+      'registerS3method("dimnames", "guarded", function(...) stop("read dimnames"), envir=baseenv())',
+      'mat <- structure(matrix(1:6, 2), class="guarded")',
+      'guard <- data.frame(id=1:3); guard$id <- structure(1:3, class="guarded")',
+    ].join("\n")),
+    sorted, schema, pinned, { ...schema, previewID: "expired" }, { ...pinned, name: "branch" },
+    { ...sorted, offset: 1 }, { ...pinned, op: "table", offset: 2 },
+    { ...schema, name: "guard" }, { ...schema, name: "mat" },
+  );
+  for (const reply of [setup, preview, changed, first, named, saved, next, page, guarded, matrix]) {
+    assert.ok(reply.ok, reply.error);
+  }
+  assert.match(first.output, /read 2/);
+  assert.equal(named.output, "");
+  assert.deepEqual(named.schema.map(c => c.name), ["id", "key"]);
+  assert.deepEqual(saved.schema, preview.table.columns);
+  assert.match(expired.error, /expired/);
+  assert.match(wrong.error, /expired/);
+  assert.equal(next.output, "");
+  assert.deepEqual(next.table.rows, [["2"]]);
+  assert.deepEqual(page.table.rows, [["3"]]);
+  assert.equal(guarded.schema[0].type, "guarded");
+  assert.equal(matrix.schema.length, 3);
+});
+
+test("schema rejects unsafe bindings without resolving them and respects a pinned View", t => {
+  const { run } = fixture(t);
+  const request = { op: "schema", name: "live", stableOnly: true };
+  const [view, live, promise, unsafe, unpinned, pinned, count] = run(
+    execute('reads <- 0L; makeActiveBinding("live", function() { reads <<- reads+1L; data.frame(id=1:3) }, .GlobalEnv); ' +
+      'delayedAssign("deferred", { reads <- reads+1L; data.frame(other=1:3) }); View(live)'),
+    request, { ...request, name: "deferred" }, { ...request, stableOnly: false },
+    { ...request, objectPath: [1] }, { ...request, previewID: "1" }, execute("print(reads)"),
+  );
+  assert.ok(view.ok, view.error);
+  for (const reply of [live, promise, unsafe, unpinned]) {
+    assert.equal(reply.ok, false);
+    assert.equal(reply.schema, undefined);
+  }
+  assert.deepEqual(pinned.schema, view.table.columns);
+  assert.match(count.output, /\[1\] 1\b/);
+});
+
+test("schema enforces column count and escaped payload limits without losing the preview", t => {
+  const { run } = fixture(t);
+  const schema = name => ({ op: "schema", name, stableOnly: true });
+  const [view, limit, width, escaped, saved] = run(
+    execute([
+      "x <- matrix(integer(), 0, 4096); wide <- matrix(integer(), 0, 4097)",
+      'big <- x; colnames(big) <- rep(strrep(intToUtf8(34L), 600L), 4096L)',
+      'View(data.frame(id=1:3), "saved")',
+    ].join("\n")),
+    schema("x"), schema("wide"), schema("big"), { ...schema("saved"), previewID: "1" },
+  );
+  assert.ok(limit.ok, limit.error);
+  assert.equal(limit.schema.length, 4096);
+  assert.equal(limit.schema[4095].name, "V4096");
+  assert.match(width.error, /4096 columns/);
+  assert.match(escaped.error, /4 MiB/);
+  assert.equal(width.schema, undefined);
+  assert.equal(escaped.schema, undefined);
+  assert.deepEqual(saved.schema, view.table.columns);
+});
+
 test("haven read_sas and labelled vectors retain imported formats, classes and raw cells", t => {
   const { run } = fixture(t);
-  const [result, page] = run(execute(`
+  const [result, page, schema] = run(execute(`
     if (!requireNamespace("haven", quietly=TRUE)) {
       cat("no haven")
     } else {
@@ -350,10 +487,12 @@ test("haven read_sas and labelled vectors retain imported formats, classes and r
       dat$other <- haven::labelled(c("a","b"), c(Alpha="a"))
       dat$stage <- haven::labelled_spss(c(1,2), c(Done=2), na_values=1, label="阶段")
       View(dat)
-    }`), { op: "table", name: "dat", columnOffset: 4, offset: 1 });
+    }`), { op: "table", name: "dat", columnOffset: 4, offset: 1 },
+    { op: "schema", name: "dat", stableOnly: true });
   assert.equal(result.ok, true, result.error);
   if (result.output === "no haven") return t.skip("optional haven package unavailable");
   const columns = result.table.columns;
+  assert.deepEqual(schema.schema, columns);
   assert.deepEqual(columns[0], { name: "Sepal_Length", type: "numeric", format: "BEST", label: "萼片长度" });
   assert.deepEqual(columns.slice(4), [
     { name: "Species", type: "character", format: "$" },
@@ -1210,7 +1349,7 @@ test("package variables are isolated, explicitly resolved and read from one tabl
   const source = { environment, name: "iris" };
   const pinned = { op: "table", name: "package:datasets::iris", previewID: "8", offset: 100, limit: 1 };
   const [setup, before, refused, resolved, after, columns, inspected, first, changed, next, foreign,
-    wrongName, unqualified, choices, global, base] = run(
+    wrongName, unqualified, choices, global, base, schema, wrongSchema] = run(
     execute('iris <- data.frame(x = -1:-150); marker <- 1'),
     { op: "environment", environment }, { op: "table", ...source },
     { op: "resolveObject", ...source }, { op: "environment", environment },
@@ -1221,6 +1360,8 @@ test("package variables are isolated, explicitly resolved and read from one tabl
     { op: "table", name: "iris", limit: 1 },
     { ...pinned, op: "columnValues", valueColumn: 5 },
     { op: "objects" }, { op: "environment", environment: "package:base" },
+    { ...pinned, op: "schema", stableOnly: true, environment },
+    { ...pinned, op: "schema", stableOnly: true, environment: "package:stats" },
   );
   for (const reply of [before, resolved, after, columns, inspected, first]) {
     assert.ok(reply.ok, reply.error);
@@ -1247,6 +1388,9 @@ test("package variables are isolated, explicitly resolved and read from one tabl
   assert.equal(wrongName.ok, false);
   assert.deepEqual(unqualified.table.rows, [["-201"]]);
   assert.deepEqual(choices.values, ["setosa", "versicolor", "virginica"]);
+  assert.equal(schema.environment, environment);
+  assert.deepEqual(schema.schema, first.table.columns);
+  assert.match(wrongSchema.error, /expired/);
   assert.deepEqual(global.objects, changed.objects);
   assert.ok(base.environmentObjects.some(x => x.name === "c" && x.builtin));
   assert.equal(base.objects, undefined);
