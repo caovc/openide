@@ -317,6 +317,84 @@ func TestScienceConsoleArkKeepsLanguageServiceItems(t *testing.T) {
 	}
 }
 
+func assertConsoleSignatureHighlight(t *testing.T, h *harness, usage, first, active string) {
+	t.Helper()
+	bounds := h.hitLabeled(h.shared("desktop.semantics.signatureHelp"))
+	var line []app.Label
+	for _, label := range h.driver.Snapshot().Labels {
+		if label.FontSize != 12 || label.Value == "" || !strings.Contains(usage, label.Value) {
+			continue
+		}
+		mid := center(label.Bounds)
+		if mid.X < bounds.X || mid.X >= bounds.Right() || mid.Y < bounds.Y || mid.Y >= bounds.Bottom() {
+			continue
+		}
+		line = append(line, label)
+	}
+	slices.SortFunc(line, func(a, b app.Label) int {
+		if a.Bounds.X < b.Bounds.X {
+			return -1
+		}
+		if a.Bounds.X > b.Bounds.X {
+			return 1
+		}
+		return 0
+	})
+	var text string
+	var bold []string
+	sawFirst := false
+	for _, label := range line {
+		text += label.Value
+		if label.Weight == gfx.WeightBold {
+			bold = append(bold, label.Value)
+			if label.Value == first {
+				t.Fatalf("the first parameter %q is the highlighted usage run", first)
+			}
+		} else if strings.Contains(label.Value, first) && label.Value != active {
+			sawFirst = true
+		}
+	}
+	if text != usage {
+		t.Fatalf("usage line %q, want %q", text, usage)
+	}
+	if active == "" {
+		if len(bold) != 0 {
+			t.Fatalf("no active parameter highlighted %q", bold)
+		}
+		return
+	}
+	if len(bold) != 1 || bold[0] != active {
+		t.Fatalf("highlighted %q, want only %q", bold, active)
+	}
+	if !sawFirst {
+		t.Fatalf("the first parameter %q is missing from the unhighlighted usage", first)
+	}
+	marked := line[0]
+	for _, label := range line {
+		if label.Value == active && label.Weight == gfx.WeightBold {
+			marked = label
+			break
+		}
+	}
+	if marked.Color != h.app.colors.Text || !signatureActiveFill(h, marked) {
+		t.Fatalf("active parameter %q is not drawn on the highlight fill", active)
+	}
+}
+
+func signatureActiveFill(h *harness, label app.Label) bool {
+	for _, primitive := range h.driver.Snapshot().Primitives {
+		if primitive.Kind != app.RectanglePrimitive || primitive.Radius <= 0 || primitive.Color != h.app.colors.Active {
+			continue
+		}
+		b := primitive.Bounds
+		if b.X < label.Bounds.Right() && label.Bounds.X < b.X+b.Width &&
+			b.Y < label.Bounds.Bottom() && label.Bounds.Y < b.Y+b.Height {
+			return true
+		}
+	}
+	return false
+}
+
 func TestScienceConsoleSignatureHelp(t *testing.T) {
 	h, k, server := fakeConsoleArk(t)
 	a, s := h.app, &h.app.project.science
@@ -324,7 +402,39 @@ func TestScienceConsoleSignatureHelp(t *testing.T) {
 	docs := server.session.Documents
 	const usage = "median(x, na.rm = FALSE)"
 	const helpText = "Sample median of a numeric vector."
-	result := json.RawMessage(`{"signatureHelp":{"signatures":[{"label":"` + usage + `","documentation":"` + helpText + `"}],"activeSignature":0}}`)
+	const firstParam = "x"
+	const secondParam = "na.rm = FALSE"
+	firstAt := strings.Index(usage, firstParam)
+	secondAt := strings.Index(usage, secondParam)
+	if firstAt < 0 || secondAt <= firstAt {
+		t.Fatalf("usage %q does not place %q before %q", usage, firstParam, secondParam)
+	}
+	firstEnd := firstAt + len(firstParam)
+	secondEnd := secondAt + len(secondParam)
+	parameters := []core.PluginSemanticParameterInfo{
+		{Label: firstParam, ByteStart: &firstAt, ByteEnd: &firstEnd},
+		{Label: secondParam, ByteStart: &secondAt, ByteEnd: &secondEnd},
+	}
+	payload := func(active *int) json.RawMessage {
+		t.Helper()
+		doc := helpText
+		raw, err := json.Marshal(struct {
+			SignatureHelp core.PluginSemanticSignatureHelp `json:"signatureHelp"`
+		}{core.PluginSemanticSignatureHelp{
+			ActiveSignature: 0,
+			ActiveParameter: active,
+			Signatures: []core.PluginSemanticSignatureInfo{{
+				Label: usage, Documentation: &doc, ActiveParameter: active, Parameters: parameters,
+			}},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	second := 1
+	plain := payload(nil)
+	activeSecond := payload(&second)
 
 	insert := func(prefix, text string) {
 		t.Helper()
@@ -353,7 +463,7 @@ func TestScienceConsoleSignatureHelp(t *testing.T) {
 			return core.PluginSemanticRequest{}
 		}
 	}
-	show := func(prefix, text string, line, column int) {
+	show := func(prefix, text string, line, column int, result json.RawMessage, active string) {
 		t.Helper()
 		if text != "(" && text != "," {
 			t.Fatalf("signature trigger %q", text)
@@ -377,9 +487,18 @@ func TestScienceConsoleSignatureHelp(t *testing.T) {
 			sig := v.suggestions.signature
 			return sig.pending == nil && sig.shown && sig.label == usage && sig.documentation == helpText && sig.draft == draft
 		})
-		if !h.shows(usage) || !h.shows(helpText) {
-			t.Fatalf("console hid the usage or short help for %q", draft)
+		if !h.shows(helpText) {
+			t.Fatalf("console hid the short help for %q", draft)
 		}
+		sig := v.suggestions.signature
+		if active == "" {
+			if !h.shows(usage) || sig.highlighted != "" || sig.prefix != "" || sig.suffix != "" {
+				t.Fatalf("missing active parameter stored a highlight %q %q %q or hid %q", sig.prefix, sig.highlighted, sig.suffix, usage)
+			}
+		} else if sig.highlighted != active || !strings.Contains(sig.prefix, firstParam) || sig.highlighted == firstParam || sig.prefix+sig.highlighted+sig.suffix != usage {
+			t.Fatalf("active parameter span = %q | %q | %q, want %q highlighted and %q left plain", sig.prefix, sig.highlighted, sig.suffix, active, firstParam)
+		}
+		assertConsoleSignatureHighlight(t, h, usage, firstParam, active)
 		if v.suggestionEnter() || a.semantics.signatureHelp.open || docs.IsOpen(req.URI) || len(v.history) != 0 {
 			t.Fatal("signature help took Enter, opened the editor popup, leaked the temporary document, or submitted the draft")
 		}
@@ -390,8 +509,9 @@ func TestScienceConsoleSignatureHelp(t *testing.T) {
 	if v.suggestions.signature.shown || v.suggestions.signature.pending != nil || v.prompt.Text() != "stats::median" {
 		t.Fatal("the function name alone opened a signature")
 	}
-	show("stats::median", "(", 0, utf16Length("stats::median("))
-	show("stats::median(x", ",", 0, utf16Length("stats::median(x,"))
+	show("stats::median", "(", 0, utf16Length("stats::median("), plain, "")
+	show("stats::median(x", ",", 0, utf16Length("stats::median(x,"), plain, "")
+	show("stats::median(x", ",", 0, utf16Length("stats::median(x,"), activeSecond, secondParam)
 
 	insert("mea", "n")
 	completion := recv()

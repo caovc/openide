@@ -179,8 +179,9 @@ func (a *App) requestConsoleArk(s *scienceState, p *project, server *pluginServe
 
 // requestConsoleSignature asks the attached language service for
 // textDocument/signatureHelp on the same temporary document completion uses.
-// The console shows the usage line and short help from that answer. It does
-// not compute parameters, and it shows nothing when the service is absent.
+// The console shows the usage line and short help from that answer, and
+// highlights the parameter the answer marks active. It does not compute
+// parameters, and it shows nothing when the service is absent.
 func (a *App) requestConsoleSignature(s *scienceState, trigger string) {
 	if !consoleSignatureTrigger(trigger) || s == nil {
 		return
@@ -214,7 +215,7 @@ func (a *App) requestConsoleSignature(s *scienceState, trigger string) {
 		help := r.signature(ctx, plugins, draft, caret, sigCtx, func() bool {
 			return p.trust.allowed() && a.isCurrentPluginServer(scienceArkID, server) && server.isReady()
 		})
-		label, documentation, ok := consoleSignatureText(help)
+		label, documentation, prefix, highlighted, suffix, ok := consoleSignatureText(help)
 		return func(a *App) {
 			if m.signature.pending != r {
 				return
@@ -229,26 +230,35 @@ func (a *App) requestConsoleSignature(s *scienceState, trigger string) {
 			m.signature.shown = true
 			m.signature.label = label
 			m.signature.documentation = documentation
+			m.signature.prefix = prefix
+			m.signature.highlighted = highlighted
+			m.signature.suffix = suffix
 			m.signature.draft = draft
 			m.signature.caret = runeCaret
 		}
 	})
 }
 
-func consoleSignatureText(help *core.PluginSemanticSignatureHelp) (label, documentation string, ok bool) {
+func consoleSignatureText(help *core.PluginSemanticSignatureHelp) (label, documentation, prefix, highlighted, suffix string, ok bool) {
 	if help == nil || len(help.Signatures) == 0 {
-		return "", "", false
+		return "", "", "", "", "", false
 	}
 	index := min(max(help.ActiveSignature, 0), len(help.Signatures)-1)
 	sig := help.Signatures[index]
-	label = truncateDisplayText(sig.Label, 500)
+	full := sig.Label
+	label = truncateDisplayText(full, 500)
 	if label == "" {
-		return "", "", false
+		return "", "", "", "", "", false
 	}
 	if sig.Documentation != nil {
 		documentation = truncateDisplayText(*sig.Documentation, 200)
 	}
-	return label, documentation, true
+	prefix, highlighted, suffix = signatureActiveSpan(full, signatureActiveIndex(help, sig), sig.Parameters)
+	// A trimmed usage line no longer matches the span, so it stays one run.
+	if highlighted == "" || prefix+highlighted+suffix != label {
+		return label, documentation, "", "", "", true
+	}
+	return label, documentation, prefix, highlighted, suffix, true
 }
 
 func (r *scienceConsoleArk) complete(ctx context.Context, plugins *pluginservice.Service, draft string, caret int, allowed func() bool) []core.PluginSemanticCompletionItem {

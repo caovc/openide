@@ -25,13 +25,17 @@ type scienceConsoleSuggestions struct {
 }
 
 // consoleSignature is one signatureHelp answer for the console draft that
-// requested it. Label and documentation are the service's text.
+// requested it. Label and documentation are the service's text. prefix,
+// highlighted and suffix split label on the parameter span that answer
+// already carried. They stay empty when the answer names no parameter, and
+// the popup then draws label as one line.
 type consoleSignature struct {
-	pending              *scienceConsoleArk
-	shown                bool
-	label, documentation string
-	draft                string
-	caret                int
+	pending                     *scienceConsoleArk
+	shown                       bool
+	label, documentation        string
+	prefix, highlighted, suffix string
+	draft                       string
+	caret                       int
 }
 
 func (m *scienceConsoleSuggestions) close() {
@@ -59,6 +63,9 @@ func (sig *consoleSignature) hide() {
 	sig.shown = false
 	sig.label = ""
 	sig.documentation = ""
+	sig.prefix = ""
+	sig.highlighted = ""
+	sig.suffix = ""
 	sig.draft = ""
 	sig.caret = 0
 }

@@ -317,6 +317,56 @@ func (a *App) signatureHelpKey(event gfx.KeyEvent) gfx.EventResult {
 	return gfx.EventResult{}
 }
 
+// signatureActiveIndex is the parameter index signature help already named.
+// An index on the signature wins over the one on the response. A missing
+// index stays missing: nothing here treats that as the first parameter.
+func signatureActiveIndex(help *core.PluginSemanticSignatureHelp, sig core.PluginSemanticSignatureInfo) *int {
+	if help == nil {
+		return sig.ActiveParameter
+	}
+	if sig.ActiveParameter != nil {
+		return sig.ActiveParameter
+	}
+	return help.ActiveParameter
+}
+
+// signatureActiveSpan splits label on the UTF-8 span stored for that
+// parameter. Without a usable span, highlighted is empty and prefix is label.
+func signatureActiveSpan(label string, active *int, params []core.PluginSemanticParameterInfo) (prefix, highlighted, suffix string) {
+	prefix = label
+	if active == nil || *active < 0 || *active >= len(params) {
+		return prefix, "", ""
+	}
+	param := params[*active]
+	if param.ByteStart == nil || param.ByteEnd == nil {
+		return prefix, "", ""
+	}
+	start, end := *param.ByteStart, *param.ByteEnd
+	if start < 0 || start > end || end > len(label) {
+		return prefix, "", ""
+	}
+	return label[:start], label[start:end], label[end:]
+}
+
+// drawSignatureParameter paints one usage line. The named parameter is bold
+// on the active fill, and the text around it stays secondary. Empty pieces
+// are skipped, so a label with no active span is a single secondary run.
+func (a *App) drawSignatureParameter(c ui.C, prefix, highlighted, suffix string) {
+	if prefix != "" {
+		ui.Text(c, prefix).Mono().FontSize(12).Color(a.colors.Subtle).Shrink(1).Ellipsis()
+	}
+	if highlighted != "" {
+		ui.Row(c.Part("active-param")).PadX(3).PadY(1).Radius(3).
+			Background(a.colors.Active).Shrink(0).Children(func() {
+			ui.Text(c, highlighted).Mono().FontSize(12).
+				Weight(gfx.WeightBold).Color(a.colors.Text)
+		})
+	}
+	if suffix != "" {
+		ui.Text(c, suffix).Mono().FontSize(12).Color(a.colors.Subtle).Shrink(1).Ellipsis()
+	}
+}
+
 func (a *App) signatureHelpPopup(c ui.C, completion gfx.Rect) {
 	st := &a.semantics.signatureHelp
 	if !st.open || st.help == nil || len(st.help.Signatures) == 0 {
@@ -334,26 +384,12 @@ func (a *App) signatureHelpPopup(c ui.C, completion gfx.Rect) {
 	}
 	sigIdx := min(max(st.activeSignature, 0), len(st.help.Signatures)-1)
 	sig := st.help.Signatures[sigIdx]
-	activeParam := st.help.ActiveParameter
-	if sig.ActiveParameter != nil {
-		activeParam = sig.ActiveParameter
-	}
-
-	var prefix, highlighted, suffix string
-	var paramDoc string
-	prefix = sig.Label
+	activeParam := signatureActiveIndex(st.help, sig)
+	prefix, highlighted, suffix := signatureActiveSpan(sig.Label, activeParam, sig.Parameters)
+	paramDoc := ""
 	if activeParam != nil && *activeParam >= 0 && *activeParam < len(sig.Parameters) {
-		param := sig.Parameters[*activeParam]
-		if param.Documentation != nil {
-			paramDoc = truncateDisplayText(*param.Documentation, 180)
-		}
-		if param.ByteStart != nil && param.ByteEnd != nil {
-			bs, be := *param.ByteStart, *param.ByteEnd
-			if bs >= 0 && bs <= be && be <= len(sig.Label) {
-				prefix = sig.Label[:bs]
-				highlighted = sig.Label[bs:be]
-				suffix = sig.Label[be:]
-			}
+		if doc := sig.Parameters[*activeParam].Documentation; doc != nil {
+			paramDoc = truncateDisplayText(*doc, 180)
 		}
 	}
 	sigDoc := ""
@@ -417,19 +453,7 @@ func (a *App) signatureHelpPopup(c ui.C, completion gfx.Rect) {
 			Children(func() {
 				ui.Row(sc).FillWidth().Height(headerHeight).Items(ui.Center).Gap(6).Children(func() {
 					ui.Row(sc).Grow(1).Shrink(1).MinWidth(0).Items(ui.Center).Gap(0).Clip().Children(func() {
-						if prefix != "" {
-							ui.Text(sc, prefix).Mono().FontSize(12).Color(a.colors.Subtle).Shrink(1).Ellipsis()
-						}
-						if highlighted != "" {
-							ui.Row(sc.Part("active-param")).PadX(3).PadY(1).Radius(3).
-								Background(a.colors.Active).Shrink(0).Children(func() {
-								ui.Text(c, highlighted).Mono().FontSize(12).
-									Weight(gfx.WeightBold).Color(a.colors.Text)
-							})
-						}
-						if suffix != "" {
-							ui.Text(sc, suffix).Mono().FontSize(12).Color(a.colors.Subtle).Shrink(1).Ellipsis()
-						}
+						a.drawSignatureParameter(sc, prefix, highlighted, suffix)
 					})
 					if len(st.help.Signatures) > 1 {
 						counter := i18n.SharedFormat(lang, "desktop.semantics.signatureOverload", map[string]string{

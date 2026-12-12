@@ -129,7 +129,9 @@ func consoleSuggestionChoice(lang i18n.Language, item integrations.ConsoleSugges
 }
 
 // scienceConsoleSignature shows the usage line and short help returned for this
-// draft. A missing language service leaves the popup closed.
+// draft. When that answer names the active parameter, the usage line highlights
+// it. A missing language service, or an answer with no active parameter, leaves
+// the usage line as one unhighlighted run.
 func (a *App) scienceConsoleSignature(c ui.C, s *scienceState, field ui.Box) {
 	v := &s.panels
 	sig := &v.suggestions.signature
@@ -151,7 +153,13 @@ func (a *App) scienceConsoleSignature(c ui.C, s *scienceState, field ui.Box) {
 		ui.Column(c).FillWidth().Gap(4).
 			HitWith(ui.ID(c.Part("signature-card")), title, gfx.HitOptions{Role: gfx.RoleGroup, SkipFocus: true}).
 			Children(func() {
-				ui.Text(c, sig.label).Mono().FontSize(12).Color(a.colors.Text)
+				if sig.highlighted == "" {
+					ui.Text(c, sig.label).Mono().FontSize(12).Color(a.colors.Text)
+				} else {
+					ui.Row(c).FillWidth().Items(ui.Center).Gap(0).Clip().Children(func() {
+						a.drawSignatureParameter(c, sig.prefix, sig.highlighted, sig.suffix)
+					})
+				}
 				if sig.documentation != "" {
 					ui.Wrap(c, sig.documentation).FillWidth().FontSize(11).LineHeight(16).Color(a.colors.Subtle)
 				}
