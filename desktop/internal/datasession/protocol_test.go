@@ -2,8 +2,30 @@ package datasession
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 )
+
+func TestColumnValuesProtocol(t *testing.T) {
+	req := Request{Op: "columnValues", ValueToken: 47, ValueColumn: 33, ValueSearch: "甲", PreviewID: "9",
+		Filters: []Filter{{Column: 3, Op: "in", Values: []string{"", "x,y"}}, {Column: 4, Op: "between", Value: "1", Upper: "2"}}}
+	data, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wire map[string]any
+	if err := json.Unmarshal(data, &wire); err != nil || len(wire) != 6 || wire["valueColumn"] != float64(33) || wire["valueSearch"] != "甲" {
+		t.Fatalf("lookup leaked private state or lost its column: %s (%v)", data, err)
+	}
+	var got Request
+	if err := json.Unmarshal(data, &got); err != nil || len(got.Filters) != 2 || got.Filters[1].Upper != "2" || !slices.Equal(got.Filters[0].Values, req.Filters[0].Values) {
+		t.Fatalf("filter values failed to round-trip: %s (%v)", data, err)
+	}
+	var reply Response
+	if err := json.Unmarshal([]byte(`{"values":["","甲"],"moreValues":true}`), &reply); err != nil || !reply.MoreValues || !slices.Equal(reply.Values, []string{"", "甲"}) || reply.Table != nil {
+		t.Fatalf("value list overwrote a page or lost the empty string: %+v (%v)", reply, err)
+	}
+}
 
 func TestSessionRoutingStaysInHost(t *testing.T) {
 	data, err := json.Marshal(Request{ID: 8, Op: "execute", HTML: true, FlowStep: "step", AgentCall: "token", Silent: true, Complete: true})

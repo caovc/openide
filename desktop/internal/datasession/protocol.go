@@ -9,37 +9,43 @@ type SortKey struct {
 }
 
 type Filter struct {
-	Column int    `json:"column"`
-	Op     string `json:"op"`
-	Value  string `json:"value,omitempty"`
+	Column int      `json:"column"`
+	Op     string   `json:"op"`
+	Value  string   `json:"value,omitempty"`
+	Upper  string   `json:"upper,omitempty"`
+	Values []string `json:"values,omitempty"`
 }
 
 type Request struct {
 	Complete bool `json:"-"`
 	// Desktop routing state must never be serialized to the interpreter.
-	FlowStep  string `json:"-"`
-	AgentCall string `json:"-"`
-	Silent    bool   `json:"-"`
-	ObjectKey int    `json:"-"`
+	FlowStep   string `json:"-"`
+	AgentCall  string `json:"-"`
+	Silent     bool   `json:"-"`
+	ObjectKey  int    `json:"-"`
+	ValueToken uint64 `json:"-"`
 	// One-based positions below Name. Never a user expression or a display label.
-	ObjectPath   []int     `json:"objectPath,omitempty"`
-	HTML         bool      `json:"html,omitempty"`
-	SortKeys     []SortKey `json:"sortKeys,omitempty"`
-	Filters      []Filter  `json:"filters,omitempty"`
-	Refresh      bool      `json:"refresh,omitempty"`
-	PreviewID    string    `json:"previewID,omitempty"`
-	ID           int       `json:"id"`
-	Op           string    `json:"op"`
-	Format       string    `json:"format,omitempty"`
-	Code         string    `json:"code,omitempty"`
-	Name         string    `json:"name,omitempty"`
-	Query        string    `json:"query,omitempty"`
-	Offset       int       `json:"offset,omitempty"`
-	Limit        int       `json:"limit,omitempty"`
-	ColumnOffset int       `json:"columnOffset,omitempty"`
-	ColumnLimit  int       `json:"columnLimit,omitempty"`
-	SortColumn   int       `json:"sortColumn,omitempty"`
-	Descending   bool      `json:"descending,omitempty"`
+	ObjectPath []int     `json:"objectPath,omitempty"`
+	HTML       bool      `json:"html,omitempty"`
+	SortKeys   []SortKey `json:"sortKeys,omitempty"`
+	Filters    []Filter  `json:"filters,omitempty"`
+	// A distinct-value lookup is independent of the row and column page.
+	ValueColumn  int    `json:"valueColumn,omitempty"`
+	ValueSearch  string `json:"valueSearch,omitempty"`
+	Refresh      bool   `json:"refresh,omitempty"`
+	PreviewID    string `json:"previewID,omitempty"`
+	ID           int    `json:"id"`
+	Op           string `json:"op"`
+	Format       string `json:"format,omitempty"`
+	Code         string `json:"code,omitempty"`
+	Name         string `json:"name,omitempty"`
+	Query        string `json:"query,omitempty"`
+	Offset       int    `json:"offset,omitempty"`
+	Limit        int    `json:"limit,omitempty"`
+	ColumnOffset int    `json:"columnOffset,omitempty"`
+	ColumnLimit  int    `json:"columnLimit,omitempty"`
+	SortColumn   int    `json:"sortColumn,omitempty"`
+	Descending   bool   `json:"descending,omitempty"`
 }
 
 type Library struct {
@@ -63,6 +69,8 @@ type Response struct {
 	Packages    []Package `json:"packages"`
 	Help        string    `json:"help"`
 	Table       *Table    `json:"table"`
+	Values      []string  `json:"values,omitempty"`
+	MoreValues  bool      `json:"moreValues,omitempty"`
 	Plots       []string  `json:"plots"`
 	// The keys are session-local PNG basenames, not user-selected paths.
 	VectorPlots       map[string][]string `json:"vectorPlots"`

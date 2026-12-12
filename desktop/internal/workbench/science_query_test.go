@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -143,7 +144,7 @@ func TestScienceQueryDialog(t *testing.T) {
 	click("desktop.scienceQuery.moveUp")
 	click("desktop.scienceQuery.apply")
 	if len(sent) != 1 || sent[0].Query != "accepted" || sent[0].SortColumn != 1 || !slices.Equal(sent[0].SortKeys, []datasession.SortKey{{Column: 2, Descending: true}}) ||
-		!slices.Equal(sent[0].Filters, []datasession.Filter{{Column: 1, Op: "contains", Value: "北京"}}) {
+		!reflect.DeepEqual(sent[0].Filters, []datasession.Filter{{Column: 1, Op: "contains", Value: "北京"}}) {
 		t.Fatalf("unexpected dialog request: %+v", sent)
 	}
 	if g.request.SortColumn != 2 || len(g.request.Filters) != 0 {
