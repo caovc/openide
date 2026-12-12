@@ -3,6 +3,7 @@ package workbench
 import (
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
@@ -15,8 +16,15 @@ func (a *App) drawSASFlow(c ui.C, p *project) {
 	v, lang := &p.science.sasFlowView, a.language()
 	n := len(v.steps)
 	locked := v.locked()
-	ui.Column(c.Part("sas-flow")).Fill().Background(a.colors.Editor).Children(func() {
-		ui.Row(c.Part("files")).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).PadX(6).Gap(2).Children(func() {
+	body := ui.Column(c.Part("sas-flow")).Fill().Clip().Background(a.colors.Editor)
+	body.Draw(func(dc *ui.DrawContext) {
+		// Reflow on a breakpoint crossing, never on every pixel of a resize.
+		if wide := dc.Rect.Width >= 680; wide != v.wide {
+			v.wide = wide
+			dc.Canvas.RequestFrame()
+		}
+	}).Children(func() {
+		sasFlowToolbar(c.Part("files"), 278, func() {
 			name := v.name
 			if name == "" {
 				name = i18n.Shared(lang, "desktop.sasFlow.untitled")
@@ -24,7 +32,7 @@ func (a *App) drawSASFlow(c ui.C, p *project) {
 			if v.dirty {
 				name = i18n.SharedFormat(lang, "desktop.sasFlow.modified", map[string]string{"name": name})
 			}
-			ui.Text(c, name).Grow(1).MinWidth(0).Ellipsis().PadX(4)
+			ui.Text(c, name).Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true).PadX(4)
 			if _, ok := a.toolIconButton(c.Part("new"), i18n.Shared(lang, "desktop.sasFlow.new"), icons.File, false, locked); ok {
 				c.After(func() { a.replaceSASFlow(p, "", nil) })
 			}
@@ -55,20 +63,20 @@ func (a *App) drawSASFlow(c ui.C, p *project) {
 				}
 			})
 		} else {
-			v.list.Label = func(i int) string { return v.steps[i].Title }
-			ui.List(c.Part("steps"), &v.list, n, func(row ui.ListRow) {
-				a.sasFlowRow(row, v)
-			}).Scrollbars().Label(i18n.Shared(lang, "desktop.sasFlow.title")).FillWidth().Grow(1).MinHeight(0)
-			// List.Select clamps to the previous frame's length. Reconcile after
-			// declaration so a newly appended step is immediately selectable.
-			if v.list.Changed() && v.list.Selected() >= 0 {
-				v.selected = v.list.Selected()
-			} else if v.list.Selected() != v.selected {
-				v.list.Select(v.selected)
+			a.sasFlowModes(c, v)
+			// Viva retains scroll bounds by container. Compact rows must not
+			// cap the scroll target of a taller diagram after a view switch.
+			workspace := "diagram-workspace"
+			if v.listView {
+				workspace = "list-workspace"
 			}
-			if i, ok := v.list.Submitted(); ok && !locked {
-				c.After(func() { v.edit(i) })
-			}
+			ui.Row(c.Part(workspace)).Fill().MinHeight(0).Children(func() {
+				a.sasFlowSteps(c, v)
+				if v.wide && v.selected >= 0 && v.selected < n {
+					ui.Divider(c).FillHeight()
+					a.sasFlowPreview(c, p)
+				}
+			})
 			ui.Divider(c)
 			a.sasFlowControls(c, p)
 		}
@@ -76,6 +84,109 @@ func (a *App) drawSASFlow(c ui.C, p *project) {
 	if v.editor != nil {
 		a.sasFlowEditor(c.Part("step-editor"), v)
 	}
+}
+
+func sasFlowToolbar(c ui.C, minimum float32, content func()) {
+	ui.Scroll(c).Sideways().Scrollbars().FillWidth().Height(logToolbarHeight).MinContentWidth(minimum).Shrink(0).Children(func() {
+		ui.Row(c).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).Gap(2).PadX(6).Children(content)
+	})
+}
+
+func (a *App) sasFlowModes(c ui.C, v *sasFlowView) {
+	lang := a.language()
+	ui.Row(c.Part("views")).FillWidth().Height(panelHeaderHeight).Shrink(0).Items(ui.Center).PadX(6).Gap(4).Children(func() {
+		mode := 0
+		if v.listView {
+			mode = 1
+		}
+		labels := []string{i18n.Shared(lang, "desktop.sasFlow.diagram"), i18n.Shared(lang, "desktop.sasFlow.list")}
+		a.toolTabsWith(c.Part("modes"), mode, labels, func(i int) { v.switchView(i == 1) })
+		ui.Button(c.Part("info"), i18n.Shared(lang, "native.moreInformation")).Icon(icons.Info).IconOnly().Ghost().Size(18, 18).
+			Tooltip(i18n.Shared(lang, "desktop.sasFlow.diagramHelp"))
+		ui.Spacer(c)
+		i := v.run.Index
+		var label string
+		color := a.colors.Accent
+		switch v.run.Status(i) {
+		case sasflow.Failed:
+			label = i18n.SharedFormat(lang, "desktop.sasFlow.locateFailure", map[string]string{"index": strconv.Itoa(i + 1)})
+			color = a.theme.Danger
+		case sasflow.Executing:
+			label = i18n.SharedFormat(lang, "desktop.sasFlow.locateRunning", map[string]string{"index": strconv.Itoa(i + 1)})
+		default:
+			return
+		}
+		if ui.Button(c.Part("locate"), label).Icon(icons.Locate).Small().Ghost().Color(color).Tooltip(v.steps[i].Title).Clicked() {
+			c.After(func() { v.selectStep(i) })
+		}
+	})
+}
+
+func (a *App) sasFlowSteps(c ui.C, v *sasFlowView) {
+	lang := a.language()
+	v.list.Label = func(i int) string { return v.steps[i].Title }
+	v.list.Name = func(i int) string {
+		_, _, status := a.sasFlowState(v.run.Status(i))
+		return i18n.SharedFormat(lang, "desktop.sasFlow.stepLabel", map[string]string{
+			"index": strconv.Itoa(i + 1), "name": v.steps[i].Title, "status": status,
+		})
+	}
+	v.list.Reorder = nil
+	if !v.locked() && len(v.steps) > 1 {
+		v.list.Reorder = v.reorder
+	}
+	v.list.RowWidth = 244
+	ui.List(c.Part("steps"), &v.list, len(v.steps), func(row ui.ListRow) {
+		a.sasFlowRow(row, v)
+	}).Scrollbars().Label(i18n.Shared(lang, "desktop.sasFlow.title")).FillHeight().Grow(1).Basis(0).MinWidth(0)
+	// List.Select clamps to the previous frame's length. Reconcile after
+	// declaration so a newly appended step is immediately selectable.
+	if v.list.Changed() && v.list.Selected() >= 0 {
+		v.selected = v.list.Selected()
+	} else if v.list.Selected() != v.selected {
+		v.list.Select(v.selected)
+	}
+	if i, ok := v.list.Submitted(); ok && !v.locked() {
+		c.After(func() { v.edit(i) })
+	}
+}
+
+// A large program stays in the step editor. Limit the read-only pane's
+// line index and text measurement when browsing or following a running flow.
+func (a *App) sasFlowPreview(c ui.C, p *project) {
+	const previewLimit = 4 << 10
+	v, lang := &p.science.sasFlowView, a.language()
+	step := v.steps[v.selected]
+	ui.Column(c.Part("preview")).FillHeight().Grow(1).Basis(0).MinWidth(0).Clip().Children(func() {
+		ui.Row(c).FillWidth().Height(panelHeaderHeight).Shrink(0).PadX(10).Items(ui.Center).Gap(6).Children(func() {
+			ui.Icon(c, icons.FileCode).Size(16, 16).Color(a.colors.Accent).Shrink(0)
+			ui.Text(c, step.Title).Weight(gfx.WeightMedium).Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+			if _, ok := a.toolIconButton(c.Part("copy"), i18n.Shared(lang, "desktop.sasTasks.copy"), icons.Copy, false, false); ok {
+				c.After(func() { a.copyMenuText(step.Code) })
+			}
+		})
+		ui.Divider(c)
+		source := step.Code
+		if len(source) > previewLimit {
+			source = sasFlowPrefix(source, previewLimit)
+			ui.Text(c, i18n.Shared(lang, "desktop.sasFlow.previewLimit")).FillWidth().PadX(10).PadY(4).Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
+		}
+		if source != v.preview.source {
+			v.preview.view.ScrollTo(0)
+		}
+		a.scienceOutput(c, p, &v.preview, source, "", i18n.Shared(lang, "desktop.sasFlow.code"), "")
+	})
+}
+
+// Step.Valid guarantees UTF-8. Only the cut can split a code point.
+func sasFlowPrefix(source string, limit int) string {
+	if len(source) <= limit {
+		return source
+	}
+	for limit > 0 && !utf8.RuneStart(source[limit]) {
+		limit--
+	}
+	return source[:limit]
 }
 
 func (a *App) sasFlowControls(c ui.C, p *project) {
@@ -89,7 +200,7 @@ func (a *App) sasFlowControls(c ui.C, p *project) {
 		}
 		ui.Text(c, hint).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).FillWidth().Ellipsis().PadX(8).PadY(3).Shrink(0)
 	}
-	ui.Row(c).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).Gap(2).PadX(6).Children(func() {
+	sasFlowToolbar(c.Part("actions"), 328, func() {
 		if _, ok := a.toolIconButton(c.Part("edit"), i18n.Shared(lang, "desktop.sasFlow.edit"), icons.Pencil, false, locked); ok {
 			c.After(func() { v.edit(i) })
 		}
@@ -104,7 +215,16 @@ func (a *App) sasFlowControls(c ui.C, p *project) {
 		}
 		if i >= 0 && i < n {
 			position := i18n.SharedFormat(lang, "desktop.sasFlow.position", map[string]string{"index": strconv.Itoa(i + 1), "total": strconv.Itoa(n)})
-			ui.Text(c, position).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().Grow(1).MinWidth(0).PadX(4)
+			ui.Text(c, position).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true).Grow(1).MinWidth(0).PadX(4)
+		}
+		if p.science.sasStepResult(i) >= 0 {
+			label, icon := i18n.Shared(lang, "desktop.sasFlow.showResult"), icons.FileText
+			if v.run.Status(i) == sasflow.Failed {
+				label, icon = i18n.Shared(lang, "desktop.sasFlow.showLog"), icons.ScrollText
+			}
+			if _, ok := a.toolIconButton(c.Part("result"), label, icon, false, false); ok {
+				c.After(func() { a.openSASStepResult(p, i) })
+			}
 		}
 		if _, ok := a.toolIconButton(c.Part("one"), i18n.Shared(lang, "desktop.sasFlow.run"), icons.Play, false, locked || p.science.busy); ok {
 			c.After(func() { a.runSASFlow(p, i, i+1) })
@@ -115,11 +235,10 @@ func (a *App) sasFlowControls(c ui.C, p *project) {
 	})
 }
 
-func (a *App) sasFlowRow(row ui.ListRow, v *sasFlowView) {
-	i, c, lang := row.Index, row.C, a.language()
-	step := v.steps[i]
+func (a *App) sasFlowState(status sasflow.Status) (gfx.Icon, gfx.Color, string) {
+	lang := a.language()
 	icon, color, state := icons.CircleDot, a.colors.Subtle, i18n.Shared(lang, "desktop.sasFlow.ready")
-	switch v.run.Status(i) {
+	switch status {
 	case sasflow.Queued:
 		icon, state = icons.Clock, i18n.Shared(lang, "desktop.sasFlow.queued")
 	case sasflow.Executing:
@@ -131,34 +250,59 @@ func (a *App) sasFlowRow(row ui.ListRow, v *sasFlowView) {
 	case sasflow.Skipped:
 		icon, state = icons.Pause, i18n.Shared(lang, "desktop.sasFlow.skipped")
 	}
-	box := row.Element.FillWidth().Height(52).PadX(10).Gap(8).Items(ui.Center)
-	if i == v.selected {
-		box = box.Background(a.colors.Selection)
-	} else {
-		box = box.Hover(ui.Look{}.Background(a.colors.Hover))
-	}
-	box.Children(func() {
-		ui.Column(c.Part("node")).Width(18).Shrink(0).Items(ui.Center).Children(func() {
-			segment := func(key string, visible bool) {
-				line := gfx.Color{}
-				if visible {
-					line = a.colors.Line
-				}
-				ui.Column(c.Part(key)).Width(1).Height(18).Shrink(0).Background(line)
-			}
-			segment("before", i > 0)
-			ui.Icon(c, icon).Size(16, 16).Shrink(0).Color(color)
-			segment("after", i+1 < len(v.steps))
-		})
-		ui.Column(c.Part("content")).Grow(1).MinWidth(0).Gap(3).Children(func() {
-			ui.Row(c).FillWidth().Items(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, strconv.Itoa(i+1)).Mono().Color(a.colors.Subtle).Shrink(0)
-				ui.Text(c, step.Title).Weight(gfx.WeightMedium).Ellipsis().Grow(1).MinWidth(0)
+	return icon, color, state
+}
+
+func (a *App) sasFlowRow(row ui.ListRow, v *sasFlowView) {
+	i, c := row.Index, row.C
+	step := v.steps[i]
+	status := v.run.Status(i)
+	icon, color, state := a.sasFlowState(status)
+	contents := func() {
+		if v.list.Reorder != nil {
+			ui.Icon(c, icons.GripVertical).Size(12, 12).Shrink(0).Color(a.colors.Subtle)
+		}
+		ui.Text(c, strconv.Itoa(i+1)).Mono().Color(a.colors.Subtle).Shrink(0)
+		ui.Column(c.Part("content")).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			ui.Row(c).FillWidth().Items(ui.Center).Gap(5).Children(func() {
+				ui.Text(c, step.Title).Weight(gfx.WeightMedium).Ellipsis().EllipsisTooltip(true).Grow(1).MinWidth(0)
+				ui.Icon(c, icon).Size(14, 14).Shrink(0).Color(color)
 				ui.Text(c, state).Color(color).FontSize(a.theme.Metrics.FontSizeS).Shrink(0)
 			})
-			preview := strings.ToValidUTF8(step.Code[:min(len(step.Code), 512)], "")
-			ui.Text(c, truncateDisplayText(preview, 120)).Mono().FillWidth().Ellipsis().FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
+			if !v.listView {
+				preview := sasFlowPrefix(step.Code, 512)
+				ui.Text(c, truncateDisplayText(preview, 120)).Mono().FillWidth().Ellipsis().FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
+			}
 		})
+	}
+	if v.listView {
+		a.scienceListRow(row).Children(contents)
+		return
+	}
+	row.Element.Column().FillWidth().Height(64).PadX(10).Items(ui.Center).Children(func() {
+		if i > 0 {
+			link := a.colors.Subtle
+			if v.run.Status(i-1) == sasflow.Completed {
+				link = a.colors.Success
+			}
+			ui.Icon(c, icons.ArrowDown).Size(16, 16).Shrink(0).Color(link)
+		} else {
+			ui.Column(c).Height(8).Shrink(0)
+		}
+		border, fill := a.theme.Border, a.colors.Ground
+		if status == sasflow.Failed || status == sasflow.Executing {
+			border = color
+		}
+		node := ui.Row(c.Part("node")).FillWidth().Height(48).Shrink(0).PadX(8).Gap(8).Items(ui.Center).Radius(6)
+		if i == v.selected {
+			fill = a.theme.Selection
+			if status != sasflow.Failed {
+				border = a.colors.Accent
+			}
+		} else {
+			node = node.StateFrom(row.Element).Hover(ui.Look{}.Background(a.colors.Hover))
+		}
+		node.Stroke(1, border).Background(fill).Children(contents)
 	})
 }
 

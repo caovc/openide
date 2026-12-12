@@ -14,7 +14,158 @@ import (
 	"github.com/caovc/openide/integrations"
 	"github.com/caovc/openide/integrations/sasflow"
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
 )
+
+func showSASFlow(t *testing.T, steps []sasflow.Step) *harness {
+	t.Helper()
+	h := newHarnessWithLanguages(t, &testKernel{Client: core.NewClient()}, []string{"en-US"})
+	h.open(t.TempDir())
+	a, p := h.app, h.app.project
+	p.science.provider = &integrations.SAS
+	a.ensureScienceLayout(p)
+	a.replaceSASFlow(p, "sample.json", steps)
+	p.scienceLayout.expanded = itemScienceHelp
+	a.openToolWindow(itemScienceHelp)
+	a.invalidator.Invalidate()
+	h.settleChain()
+	return h
+}
+
+func TestSASFlowDiagramSelectionAndReorder(t *testing.T) {
+	original := []sasflow.Step{
+		{Title: "Prepare", Code: "%put load;"},
+		{Title: "Prepare", Code: "%put sort;"},
+		{Title: "Report", Code: "%put report;"},
+	}
+	h := showSASFlow(t, slices.Clone(original))
+	p := h.app.project
+	v := &p.science.sasFlowView
+	row := func(index string, step sasflow.Step) gfx.Rect {
+		t.Helper()
+		return h.pageHit(h.format("desktop.sasFlow.stepLabel", map[string]string{
+			"index": index, "name": step.Title, "status": h.shared("desktop.sasFlow.ready"),
+		})).Bounds
+	}
+	h.click(center(row("2", original[1])))
+	if v.selected != 1 || v.preview.source != original[1].Code || v.editor != nil || v.dirty {
+		t.Fatalf("selection changed the document or showed another step: %d / %q", v.selected, v.preview.source)
+	}
+	h.clickNamed(h.shared("desktop.sasFlow.list"))
+	h.settleChain()
+	if !v.listView || v.list.Selected() != 1 || v.dirty || v.locked() {
+		t.Fatal("switching to the list lost the selection or changed the flow")
+	}
+	h.click(center(row("2", original[1])))
+	if err := h.driver.Key(gfx.KeyDown, gfx.ModifierAlt); err != nil {
+		t.Fatal(err)
+	}
+	h.settleChain()
+	if v.selected != 2 || v.steps[2] != original[1] || !v.dirty {
+		t.Fatalf("Alt+Down lost the selected step: %v, %d", v.steps, v.selected)
+	}
+	h.clickNamed(h.shared("desktop.sasFlow.diagram"))
+	h.settleChain()
+	from, to := center(row("3", original[1])), center(row("1", original[0]))
+	to.Y -= 6
+	h.drag(from, to)
+	h.settleChain()
+	want := []sasflow.Step{original[1], original[0], original[2]}
+	if v.listView || v.selected != 0 || !slices.Equal(v.steps, want) {
+		t.Fatalf("drag must preserve the order of the other steps: %v, %d", v.steps, v.selected)
+	}
+	h.clickNamed(h.shared("desktop.sasFlow.edit"))
+	if v.editor == nil || v.editor.code.Text() != original[1].Code || p.science.client != nil {
+		t.Fatal("editing a moved node targeted another program or started a session")
+	}
+}
+
+func TestSASFlowDiagramScrollAndTrust(t *testing.T) {
+	steps := make([]sasflow.Step, sasflow.MaxSteps)
+	for i := range steps {
+		steps[i] = sasflow.Step{Title: "Duplicate", Code: "%put sample;"}
+	}
+	steps[len(steps)-1].Code = strings.Repeat("样本", 2200)
+	h := showSASFlow(t, steps)
+	a, p := h.app, h.app.project
+	v := &p.science.sasFlowView
+	a.applyProjectTrust(p, false)
+	checkVisible := func(index int) {
+		t.Helper()
+		// The virtualized list requests more paints to measure new row
+		// heights after switching views. Pump alone leaves its clock still.
+		h.frames()
+		first, last := v.list.Visible()
+		if first <= 0 || index < first || index > last || v.list.Selected() != index {
+			t.Fatalf("list mode %t: visible %d..%d, selected %d, want %d", v.listView, first, last, v.list.Selected(), index)
+		}
+		if h.shows(h.shared("desktop.sasFlow.previewLimit")) != (index == len(steps)-1) {
+			t.Fatalf("list mode %t: preview does not match step %d", v.listView, index)
+		}
+	}
+	// Exercise both centering a near-end selection and pinning the final row.
+	for _, index := range []int{len(steps) - 2, len(steps) - 1} {
+		v.selectStep(index)
+		a.invalidator.Invalidate()
+		h.settleChain()
+		checkVisible(index)
+		for _, mode := range []string{"desktop.sasFlow.list", "desktop.sasFlow.diagram"} {
+			h.clickNamed(h.shared(mode))
+			h.settleChain()
+			checkVisible(index)
+		}
+	}
+	for _, action := range []string{"desktop.sasFlow.run", "desktop.sasFlow.from", "desktop.sasFlow.all"} {
+		h.clickNamed(h.shared(action))
+		if len(a.prompts.queue) != 1 || !p.trust.asking || v.run.Token != "" || p.science.client != nil {
+			t.Fatalf("%s bypassed the trust decision", action)
+		}
+		a.answerPrompt(nil)
+		a.invalidator.Invalidate()
+		h.settleChain()
+	}
+	if v.dirty || v.locked() || p.science.busy || p.science.client != nil || p.trust.allowed() {
+		t.Fatal("cancelling a run changed the flow or the project trust")
+	}
+}
+
+func TestSASFlowDiagramFailureOpensMatchingLog(t *testing.T) {
+	step := sasflow.Step{Title: "Prepare", Code: "%put sample;"}
+	h := showSASFlow(t, []sasflow.Step{step, step, step})
+	a, p := h.app, h.app.project
+	s := &p.science
+	v := &s.sasFlowView
+	s.client = &datasession.Client{}
+	defer func() { s.client = nil }()
+	v.client, v.trustRevision = s.client, p.trust.revision
+	v.run.Begin(3, 1, 3, "failed")
+	v.selectStep(2)
+	a.receiveScience(p, datasession.Request{Op: "execute", FlowStep: "failed", Code: step.Code},
+		datasession.Response{Log: "ERROR: missing table", Output: "partial listing"}, nil)
+	if v.selected != 1 || v.run.Status(1) != sasflow.Failed || v.run.Status(2) != sasflow.Skipped || s.busy {
+		t.Fatal("failure did not return to the failed node and stop dispatching")
+	}
+	s.sasResults.record(datasession.Request{Code: step.Code}, datasession.Response{OK: true, Output: "newer result"})
+	v.selectStep(0)
+	a.invalidator.Invalidate()
+	h.settleChain()
+	h.clickNamed(h.format("desktop.sasFlow.locateFailure", map[string]string{"index": "2"}))
+	if v.selected != 1 {
+		t.Fatal("could not navigate to the failure after browsing another step")
+	}
+	h.clickNamed(h.shared("desktop.sasFlow.showLog"))
+	h.settleChain()
+	if !a.chrome.isOpen(catalogIndex[itemScienceViewer]) || s.sasResults.selected != 1 || s.sasResults.tab != sasLog ||
+		!h.shows("ERROR: missing table") || s.busy || v.run.Token != "" {
+		t.Fatal("opening a step log replayed a program or opened a different submission")
+	}
+	for range 30 {
+		s.sasResults.record(datasession.Request{Code: step.Code}, datasession.Response{OK: true})
+	}
+	if s.sasStepResult(1) != -1 {
+		t.Fatal("an evicted submission must not resolve to a newer one")
+	}
+}
 
 func TestSASFlowExitWithoutInterpreter(t *testing.T) {
 	h := newHarnessWithLanguages(t, &testKernel{Client: core.NewClient()}, []string{"en-US"})

@@ -25,7 +25,8 @@
       "desktop/internal/workbench/science_sas_flow_test.go",
       "desktop/internal/workbench/science_sas_tasks_test.go",
       "desktop/internal/workbench/science_sas_results_test.go",
-      "integrations/sas/tests/OutputTests.cs"
+      "integrations/sas/tests/OutputTests.cs",
+      "desktop/internal/workbench/science_sas_flow_visual_test.go"
     ]
   },
   "linux": {

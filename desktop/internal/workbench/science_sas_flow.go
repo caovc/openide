@@ -18,6 +18,8 @@ import (
 type sasFlowView struct {
 	steps                   []sasflow.Step
 	list                    ui.ListState
+	listView, wide          bool
+	preview                 scienceTranscript
 	selected                int
 	name, revision, pending string
 	dirty                   bool
@@ -25,6 +27,7 @@ type sasFlowView struct {
 	chooseSavePath          func(app.SaveFileOptions) (string, error)
 
 	run           sasflow.Sequence
+	submissions   []string
 	client        *datasession.Client
 	trustRevision uint64
 }
@@ -47,6 +50,7 @@ func (v sasFlowView) stopped() sasFlowView {
 
 func (v *sasFlowView) resetRun() {
 	v.run = sasflow.Sequence{}
+	v.submissions = nil
 	v.client = nil
 	v.trustRevision = 0
 }
@@ -63,11 +67,19 @@ func (v *sasFlowView) selectStep(index int) {
 	}
 	v.selected = index
 	v.list.Select(index)
+	if index == len(v.steps)-1 {
+		// Switching from compact rows to nodes changes the content height.
+		// Follow the end while Viva measures it, even when the previous
+		// viewport would clamp a centered request to a much smaller offset.
+		v.list.ScrollToEnd()
+		return
+	}
 	v.list.ScrollTo(index, ui.ListCenter)
 }
 
 func (v *sasFlowView) changed(index int) {
 	v.resetRun()
+	v.preview = scienceTranscript{}
 	v.dirty = true
 	v.revision = core.NewOperation()
 	v.selectStep(index)
@@ -75,11 +87,33 @@ func (v *sasFlowView) changed(index int) {
 
 func (v *sasFlowView) move(index, delta int) {
 	to := index + delta
-	if v.locked() || index < 0 || index >= len(v.steps) || to < 0 || to >= len(v.steps) {
+	if v.locked() || index < 0 || index >= len(v.steps) || to < 0 || to >= len(v.steps) || index == to {
 		return
 	}
-	v.steps[index], v.steps[to] = v.steps[to], v.steps[index]
+	step := v.steps[index]
+	v.steps = slices.Insert(slices.Delete(v.steps, index, index+1), to, step)
 	v.changed(to)
+}
+
+// Viva reports the insertion gap before the original row at "to". Count
+// that gap after removing the dragged row, leaving all other steps in order.
+func (v *sasFlowView) reorder(rows []int, to int) {
+	if len(rows) != 1 {
+		return
+	}
+	if to > rows[0] {
+		to--
+	}
+	v.move(rows[0], to-rows[0])
+}
+
+func (v *sasFlowView) switchView(list bool) {
+	if v.listView != list {
+		v.listView = list
+		// Heights and scroll estimates belong to the old representation.
+		v.list = ui.ListState{}
+		v.selectStep(v.selected)
+	}
 }
 
 func (v *sasFlowView) put(index int, step sasflow.Step) bool {
@@ -187,6 +221,9 @@ func (a *App) dispatchSASFlow(p *project) {
 	a.sendScience(p, datasession.Request{Op: "execute", Code: v.steps[v.run.Index].Code, Complete: true, FlowStep: v.run.Token})
 	v.client = p.science.client
 	if !p.science.busy || v.client == nil {
+		if v.run.Index < len(v.submissions) {
+			v.submissions[v.run.Index] = ""
+		}
 		v.run.Finish(v.run.Token, false, "")
 		v.client = nil
 	}
@@ -206,9 +243,51 @@ func (a *App) sasFlowFinished(p *project, req datasession.Request, reply datases
 		return
 	}
 	ok := err == nil && reply.OK && reply.Error == ""
+	if len(v.submissions) != len(v.steps) {
+		v.submissions = make([]string, len(v.steps))
+	}
+	v.submissions[v.run.Index] = req.FlowStep
+	if !ok {
+		// A user may have browsed away while this request was in flight.
+		v.selectStep(v.run.Index)
+	}
 	if !v.run.Finish(req.FlowStep, ok, core.NewOperation()) {
 		v.client = nil
 		return
 	}
 	a.dispatchSASFlow(p)
+}
+
+// The bounded history can evict entries and may contain identical programs.
+// Only the matching dispatch can supply a step's report or diagnostics.
+func (s *scienceState) sasStepResult(index int) int {
+	v := &s.sasFlowView
+	if index < 0 || index >= len(v.submissions) || v.submissions[index] == "" {
+		return -1
+	}
+	if status := v.run.Status(index); status != sasflow.Completed && status != sasflow.Failed {
+		return -1
+	}
+	return slices.IndexFunc(s.sasResults.items, func(item sasSubmission) bool {
+		return item.flowStep == v.submissions[index]
+	})
+}
+
+func (a *App) openSASStepResult(p *project, index int) {
+	if !a.sasFlowProject(p) {
+		return
+	}
+	s := &p.science
+	at := s.sasStepResult(index)
+	if at < 0 {
+		return
+	}
+	r := &s.sasResults
+	r.selected, r.tab = at, r.items[at].defaultTab()
+	if s.sasFlowView.run.Status(index) == sasflow.Failed {
+		r.tab = sasLog
+	} else if r.tab == sasReport {
+		a.setScienceWidget(p, r.items[at].html)
+	}
+	a.selectScienceTool(p, itemScienceViewer)
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
 	"github.com/caovc/openide/integrations"
 	"github.com/caovc/openide/integrations/sasflow"
 )
@@ -56,7 +57,27 @@ func TestVisualSASFlow(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			capture("diagram")
+			h.clickNamed(h.shared("desktop.sasFlow.list"))
+			h.settleChain()
 			capture("steps")
+			h.clickNamed(h.shared("desktop.sasFlow.diagram"))
+			v.run.Begin(len(programs), 2, 4, "third")
+			v.client, v.trustRevision = &datasession.Client{}, p.trust.revision
+			p.science.client = v.client
+			a.receiveScience(p, datasession.Request{Op: "execute", FlowStep: "third", Code: programs[2]},
+				datasession.Response{Log: "ERROR: The variable HEIGHT was not found."}, nil)
+			p.science.client = nil
+			a.invalidator.Invalidate()
+			h.settleChain()
+			capture("failure")
+			p.scienceLayout.expanded = itemScienceHelp
+			a.invalidator.Invalidate()
+			h.settleChain()
+			if !v.wide || v.preview.source != programs[2] || v.run.Status(3) != sasflow.Skipped {
+				t.Fatal("the expanded flow did not show the failed program and its skipped successor")
+			}
+			capture("expanded")
 			h.clickLabeled(h.shared("desktop.sasFlow.edit"))
 			h.settleChain()
 			if v.editor == nil || v.editor.name != titles[2] {
