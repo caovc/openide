@@ -31,7 +31,8 @@ Check(responses[3] is { Ok: true, Log: "NOTE", Output: "listing", Objects.Count:
 Check(responses[4].Output == "Price\tnumeric\nCustomer\tcharacter", "Variable inspector.");
 var page = responses[5].Table!;
 Check(page is { Total: 3, TotalColumns: 2, Offset: 1, ColumnOffset: 1 }, "Page metadata.");
-Check(page.Columns is [{ Name: "Customer" }] && page.Rows is [["O'Brien"], [null]], "Nulls and column page.");
+Check(page.Columns is [{ Name: "Customer", Type: "character", Label: "", Length: 24, Format: "" }] &&
+    page.Rows is [["O'Brien"], [null]], "Nulls and column page.");
 Check(workspace.Fetch is { Offset: 1, Limit: 2 }, "Push down pagination.");
 var sql = workspace.Fetch.Sql;
 Check(sql.StartsWith("select 'Customer'n from WORK.'sales'n where ") &&
@@ -70,6 +71,7 @@ Check(schemas[5].Schema is [
     { Name: "Price", Type: "numeric", Label: "Price per unit", Length: 8, Format: "DOLLAR10.2" },
     { Name: "Customer", Type: "character", Label: "", Length: 24, Format: "" }
 ], "SAS variables in physical order, including labels, lengths and formats.");
+Check(responses[7].Table!.Columns.SequenceEqual(schemas[5].Schema!), "An empty page still has the full SAS variable metadata.");
 Console.WriteLine("PASS library catalog, SASHELP samples and variable metadata");
 
 var eof = new FakeWorkspace();
@@ -79,22 +81,44 @@ Console.WriteLine("PASS disconnect cleanup");
 OutputTests.Run();
 OdsTests.Run();
 
-// Request only the second column. Sorting and filtering must still use the full schema.
-static (Reply Reply, FakeWorkspace Workspace) Table(object options)
+// Default to just the second column. Sorting and filtering use the full schema.
+static (Reply Reply, FakeWorkspace Workspace) Table(object options, FakeWorkspace? workspace = null)
 {
     var message = JsonSerializer.SerializeToNode(options, JsonSerializerOptions.Web)!.AsObject();
     message["op"] = "table";
     message["id"] = 2;
-    message["name"] = "work.sales";
-    message["columnOffset"] = 1;
-    message["columnLimit"] = 1;
+    message["name"] ??= "work.sales";
+    message["columnOffset"] ??= 1;
+    message["columnLimit"] ??= 1;
     var input = "{\"op\":\"start\",\"id\":1}\n" + message.ToJsonString();
-    var workspace = new FakeWorkspace(wide: true);
+    workspace ??= new FakeWorkspace(wide: true);
     using var output = new StringWriter();
     Session.Run(new StringReader(input), output, () => workspace);
     var line = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)[1];
     return (JsonSerializer.Deserialize<Reply>(line, JsonSerializerOptions.Web)!, workspace);
 }
+
+var (slice, large) = Table(new {
+    name = "work.O'Brien &m %test", columnOffset = 2, columnLimit = 2, offset = 999998, limit = 2, sortColumn = 1
+}, new FakeWorkspace(wide: true) { TotalRows = 1000000, PageRows = [["Marie", "12345"], ["张", null]] });
+Check(slice is { Ok: true, Table: { Total: 1000000, Offset: 999998, TotalColumns: 5, ColumnOffset: 2,
+    Columns: [
+        { Name: "O'Neil", Type: "character", Label: "姓名 &m %put 'label'", Length: 30, Format: "$CHAR30." },
+        { Name: "Time", Type: "numeric", Label: "Timestamp", Length: 8, Format: "DATETIME20." }
+    ], Rows: [["Marie", "12345"], ["张", null]] } }, "Visible headers must match the requested slice and returned cells.");
+Check(large is { SchemaQueries: 1, BasicQueries: 0, CountQueries: 1, DataQueries: 1, Fetch: { Offset: 999998, Limit: 2 } } &&
+    large.SchemaSql.EndsWith("upcase('O''Brien &m %test') order by varnum") &&
+    large.Fetch.Sql == "select 'O''Neil'n, 'Time'n from WORK.'O''Brien &m %test'n order by missing('Price'n) asc, 'Price'n asc" &&
+    large.CountSql == "select count(*) from WORK.'O''Brien &m %test'n",
+    "One metadata query per page. Only validated names belong in SQL, never labels or formats.");
+var (basic, limited) = Table(new { sortColumn = 1 }, new FakeWorkspace { DetailsUnavailable = true });
+Check(basic is { Ok: true, Table.Columns: [{ Name: "Customer", Type: "character", Label: "", Length: 0, Format: "" }] } &&
+    limited is { SchemaQueries: 1, BasicQueries: 1, CountQueries: 1, DataQueries: 1 },
+    "An unavailable metadata projection may retry only the dictionary read.");
+var (failed, inaccessible) = Table(new { }, new FakeWorkspace { DetailsUnavailable = true, BasicUnavailable = true });
+Check(!failed.Ok && inaccessible is { BasicQueries: 1, CountQueries: 0, DataQueries: 0 },
+    "Do not guess ordinals or fetch records when the names and types cannot be read.");
+Console.WriteLine("PASS SAS page metadata, column offsets, bounded reads and dictionary fallback");
 
 var (filtered, source) = Table(new {
     refresh = true, query = "S&M", sortColumn = 1,
@@ -160,6 +184,13 @@ sealed class FakeWorkspace(bool wide = false) : IWorkspace
     public int SampleQueries { get; private set; }
     public List<bool> HtmlRequests { get; } = [];
     public int SchemaQueries { get; private set; }
+    public int BasicQueries { get; private set; }
+    public int CountQueries { get; private set; }
+    public int DataQueries { get; private set; }
+    public bool DetailsUnavailable { get; init; }
+    public bool BasicUnavailable { get; init; }
+    public int TotalRows { get; init; } = 3;
+    public List<string?[]> PageRows { get; init; } = [["O'Brien"], [null]];
     public string SchemaSql { get; private set; } = "";
     public (string Sql, int Offset, int Limit) Fetch { get; private set; }
 
@@ -189,19 +220,32 @@ sealed class FakeWorkspace(bool wide = false) : IWorkspace
         {
             SchemaQueries++;
             SchemaSql = sql;
-            return [["Price", "num", "Price per unit", "8", "DOLLAR10.2"], ["Customer", "char", null, "24", null]];
+            if (DetailsUnavailable) throw new InvalidOperationException("No access to detailed column properties.");
+            List<string?[]> fields = [["Price", "num", "Price per unit", "8", "DOLLAR10.2"], ["Customer", "char", null, "24", null]];
+            if (wide) fields.AddRange([
+                ["O'Neil", "char", "姓名 &m %put 'label'", "30", "$CHAR30."],
+                ["Time", "num", "Timestamp", "8", "DATETIME20."],
+                ["Region", "char", null, "8", null]
+            ]);
+            return fields;
         }
         if (sql.Contains("sashelp.vcolumn"))
+        {
+            BasicQueries++;
+            if (BasicUnavailable) throw new InvalidOperationException("No access to column names.");
             return wide
                 ? [["Price", "num"], ["Customer", "char"], ["O'Neil", "char"], ["Time", "num"], ["Region", "char"]]
                 : [["Price", "num"], ["Customer", "char"]];
+        }
         if (sql.StartsWith("select count(*)"))
         {
+            CountQueries++;
             CountSql = sql;
-            return [["3"]];
+            return [[TotalRows.ToString(System.Globalization.CultureInfo.InvariantCulture)]];
         }
+        DataQueries++;
         Fetch = (sql, offset, limit);
-        return [["O'Brien"], [null]];
+        return PageRows;
     }
 
     public void Dispose() => Disposed = true;

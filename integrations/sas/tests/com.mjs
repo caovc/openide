@@ -34,12 +34,13 @@ try {
         "proc print data=work.openide_missing; run;"
     },
     { op: "execute", code: "proc print data=work.demo(obs=1); run;" },
+    { op: "table", name: "WORK.DEMO", query: "Alfred", columnOffset: 2, columnLimit: 1 },
     { op: "stop" }
   ].map((msg, id) => JSON.stringify({ ...msg, id }) + "\n").join("");
   const replies = execFileSync(server, ["--session", scratch], {
     input, encoding: "utf8", timeout: 90000, maxBuffer: 16 << 20
   }).trim().split("\n").map(row => JSON.parse(row));
-  assert.equal(replies.length, 11);
+  assert.equal(replies.length, 12);
   for (const [id, reply] of replies.entries()) {
     assert.equal(reply.id, id);
     assert.equal(reply.ok, id !== 8, reply.error);
@@ -63,6 +64,10 @@ try {
   assert.equal(age.label, "Age in years");
   assert.ok(Number.isInteger(age.length) && age.length > 0);
   assert.match(age.format, /8\.2/);
+  assert.deepEqual(replies[3].table.columns, [replies[5].schema[0]]);
+  assert.equal(replies[10].table.columnOffset, 2);
+  assert.deepEqual(replies[10].table.columns, [age]);
+  assert.equal(Number(replies[10].table.rows[0][0]), 14);
   const report = replies[7];
   assert.match(report.output, /Alfred/);
   assert.ok(report.log.length > 0);

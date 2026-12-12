@@ -15,8 +15,7 @@ internal sealed record ColumnFilter(int Column, string Op, string? Value = null)
 
 internal sealed record DataSet(string Name, string Type, string Summary, long Rows, int Columns,
     bool Table = true, bool Widget = false);
-internal sealed record Column(string Name, string Type);
-internal sealed record Page(string Name, Column[] Columns, List<string?[]> Rows,
+internal sealed record Page(string Name, Variable[] Columns, List<string?[]> Rows,
     long Total, int TotalColumns, int Offset, int ColumnOffset);
 
 internal sealed record Reply(long Id, bool Ok = true, string? Error = null, string? Output = null,
@@ -100,18 +99,10 @@ internal static class Session
     {
         if (request.Op == "table") return new Reply(request.Id, Table: ReadTable(workspace, request));
         if (request.Op == "schema")
-        {
-            var variables = Columns(workspace, request.Name, details: true).Select(row =>
-            {
-                if (!int.TryParse(row[3], CultureInfo.InvariantCulture, out var length) || length is < 1 or > 32767)
-                    throw new InvalidDataException(Message("Invalid SAS column length.", "SAS 列长度无效。"));
-                return new Variable(row[0]!, ColumnType(row[1]), row[2] ?? "", length, row[4] ?? "");
-            });
-            return new Reply(request.Id, Schema: variables.ToArray());
-        }
+            return new Reply(request.Id, Schema: Catalog.Variables(workspace, DataSetName(request.Name), VariableDetails.Required));
         if (request.Op == "inspect")
         {
-            var fields = Schema(workspace, request.Name);
+            var fields = Catalog.Variables(workspace, DataSetName(request.Name), VariableDetails.Basic);
             return new Reply(request.Id, Output: string.Join('\n', fields.Select(f => $"{f.Name}\t{f.Type}")));
         }
 
@@ -151,35 +142,10 @@ internal static class Session
         return (parts[0].ToUpperInvariant(), parts[1]);
     }
 
-    private static string ColumnType(string? type) => type?.ToLowerInvariant() switch
-    {
-        "num" => "numeric",
-        "char" => "character",
-        _ => throw new InvalidDataException(Message("Invalid SAS column type.", "SAS 列类型无效。"))
-    };
-
-    private static List<string?[]> Columns(IWorkspace workspace, string? name, bool details)
-    {
-        var (library, member) = DataSetName(name);
-        var selection = details ? "name, type, label, length, format" : "name, type";
-        var sql = $"select {selection} from sashelp.vcolumn where libname={Literal(library)} " +
-                  $"and upcase(memname)=upcase({Literal(member)}) order by varnum";
-        var rows = workspace.Query(sql, 0, 32767);
-        if (rows.Count == 0)
-            throw new InvalidDataException(Message($"SAS table {name} has no visible columns.", $"SAS 数据表 {name} 没有可见的列。"));
-        if (rows.Any(row => row.Length != (details ? 5 : 2) || string.IsNullOrWhiteSpace(row[0]) ||
-            row[0]!.Length > 32 || row[0]!.Any(char.IsControl)))
-            throw new InvalidDataException(Message("Invalid SAS column metadata.", "SAS 列元数据无效。"));
-        return rows;
-    }
-
-    private static Column[] Schema(IWorkspace workspace, string? name) =>
-        Columns(workspace, name, details: false).Select(row => new Column(row[0]!, ColumnType(row[1]))).ToArray();
-
     private static InvalidDataException InvalidTableRequest() =>
         new(Message("Invalid SAS page, sort column or filter.", "SAS 分页、排序列或筛选条件无效。"));
 
-    private static string OrderBy(Column[] fields, Request request)
+    private static string OrderBy(Variable[] fields, Request request)
     {
         var secondary = request.SortKeys ?? [];
         if (secondary.Length > 3 || (request.SortColumn == 0 && secondary.Length != 0))
@@ -213,7 +179,7 @@ internal static class Session
         return number.ToString("R", CultureInfo.InvariantCulture);
     }
 
-    private static string Predicate(Column field, string op, string value)
+    private static string Predicate(Variable field, string op, string value)
     {
         var name = Identifier(field.Name);
         var present = $"missing({name})=0";
@@ -234,7 +200,7 @@ internal static class Session
         return $"({present} and {name} {comparison} {right})";
     }
 
-    private static string Where(Column[] fields, Request request)
+    private static string Where(Variable[] fields, Request request)
     {
         static bool Valid(string? value) => value is null || (value.Length <= 512 && !value.Any(char.IsControl));
         if (request.Filters is { Length: > 8 } || !Valid(request.Query)) throw InvalidTableRequest();
@@ -255,8 +221,8 @@ internal static class Session
 
     private static Page ReadTable(IWorkspace workspace, Request request)
     {
-        var (library, member) = DataSetName(request.Name);
-        var fields = Schema(workspace, request.Name);
+        var table = DataSetName(request.Name);
+        var fields = Catalog.Variables(workspace, table, VariableDetails.Optional);
         if (request.Offset < 0 || request.Limit is < 1 or > 500 ||
             request.ColumnOffset < 0 || request.ColumnOffset >= fields.Length ||
             request.ColumnLimit is < 1 or > 100)
@@ -264,7 +230,7 @@ internal static class Session
 
         // Resolve all ordinals against the full schema before selecting visible columns.
         var order = OrderBy(fields, request);
-        var from = $" from {library}.{Identifier(member)}" + Where(fields, request);
+        var from = $" from {table.Library}.{Identifier(table.Member)}" + Where(fields, request);
         var count = workspace.Query("select count(*)" + from, 0, 1);
         var total = long.Parse(count.Single()[0]!, CultureInfo.InvariantCulture);
         var columns = fields.Skip(request.ColumnOffset).Take(request.ColumnLimit).ToArray();
