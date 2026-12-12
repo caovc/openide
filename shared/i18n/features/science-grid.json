@@ -155,16 +155,6 @@
       }
     },
     {
-      "id": "desktop.scienceGrid.clearSort",
-      "description": "Restore the dataset's original row order",
-      "platforms": [
-        "desktop"
-      ],
-      "parameters": {
-        "index": "integer"
-      }
-    },
-    {
       "id": "desktop.scienceGrid.missing",
       "description": "Distinct display for a missing cell value",
       "platforms": [
@@ -177,6 +167,190 @@
       "platforms": [
         "desktop"
       ]
+    },
+    {
+      "id": "desktop.scienceGrid.resize",
+      "description": "Drag to resize, double-click to fit",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.columnFilter",
+      "description": "Filter column",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.details",
+      "description": "Row details",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.row",
+      "description": "Active result row in the details panel",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "row": "integer"
+      }
+    },
+    {
+      "id": "desktop.scienceGrid.close",
+      "description": "Close row details",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.fields",
+      "description": "Fields on this column page",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.copyCell",
+      "description": "Copy full cell value",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.previousPart",
+      "description": "Previous part of the value",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.nextPart",
+      "description": "Next part of the value",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.part",
+      "description": "Read one long field in contiguous parts",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "part": "integer",
+        "total": "integer"
+      }
+    },
+    {
+      "id": "desktop.scienceGrid.emptyString",
+      "description": "Empty string",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.missingValue",
+      "description": "Missing value",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.filename",
+      "description": "Suggested file name",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "extension": "string"
+      }
+    },
+    {
+      "id": "desktop.scienceGrid.exportCSV",
+      "description": "Save CSV",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.exportTSV",
+      "description": "Save TSV",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.exportFailed",
+      "description": "Selection export error",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "reason": "string"
+      }
+    },
+    {
+      "id": "desktop.scienceGrid.exported",
+      "description": "Number of records saved",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "integer"
+      }
+    },
+    {
+      "id": "desktop.scienceGrid.actions",
+      "description": "Copy, display and export options",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.fit",
+      "description": "Fit column widths",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.spacious",
+      "description": "Spacious rows",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.export",
+      "description": "Export selection on this page",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.omitHeaders",
+      "description": "Omit column names",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.raw",
+      "description": "Keep formula text unchanged",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.rawHint",
+      "description": "By default, a leading apostrophe keeps formula-like text from running in spreadsheets. Enable only for trusted data.",
+      "platforms": [
+        "desktop"
+      ]
     }
   ],
   "locales": {
@@ -186,7 +360,7 @@
       "desktop.scienceGrid.filter": "Filter rows and press Enter",
       "desktop.scienceGrid.apply": "Apply filter",
       "desktop.scienceGrid.clear": "Clear filter",
-      "desktop.scienceGrid.copy": "Copy selected rows as tab-separated text",
+      "desktop.scienceGrid.copy": "Copy selected rows as TSV",
       "desktop.scienceGrid.selected": "Selected {count}",
       "desktop.scienceGrid.rows": "Rows {first}–{last} of {total}",
       "desktop.scienceGrid.columns": "Columns {first}–{last} of {total}",
@@ -200,9 +374,32 @@
       "desktop.scienceGrid.jumpColumn": "Go to column",
       "desktop.scienceGrid.column": "{name}  ·  {type}",
       "desktop.scienceGrid.unnamed": "Column {index}",
-      "desktop.scienceGrid.clearSort": "Clear sort on column {index}",
       "desktop.scienceGrid.missing": "⟨NA⟩",
-      "desktop.scienceGrid.index": "#"
+      "desktop.scienceGrid.index": "#",
+      "desktop.scienceGrid.resize": "Drag to resize, double-click to fit",
+      "desktop.scienceGrid.columnFilter": "Filter column",
+      "desktop.scienceGrid.details": "Row details",
+      "desktop.scienceGrid.row": "Row {row}",
+      "desktop.scienceGrid.close": "Close row details",
+      "desktop.scienceGrid.fields": "Fields on this column page",
+      "desktop.scienceGrid.copyCell": "Copy full cell value",
+      "desktop.scienceGrid.previousPart": "Previous part of the value",
+      "desktop.scienceGrid.nextPart": "Next part of the value",
+      "desktop.scienceGrid.part": "Part {part} of {total}",
+      "desktop.scienceGrid.emptyString": "Empty string",
+      "desktop.scienceGrid.missingValue": "Missing value",
+      "desktop.scienceGrid.filename": "selection.{extension}",
+      "desktop.scienceGrid.exportCSV": "Save CSV",
+      "desktop.scienceGrid.exportTSV": "Save TSV",
+      "desktop.scienceGrid.exportFailed": "Could not save the selection. {reason}",
+      "desktop.scienceGrid.exported": "Saved {count} selected rows.",
+      "desktop.scienceGrid.actions": "Copy, display and export options",
+      "desktop.scienceGrid.fit": "Fit column widths",
+      "desktop.scienceGrid.spacious": "Spacious rows",
+      "desktop.scienceGrid.export": "Export selection on this page",
+      "desktop.scienceGrid.omitHeaders": "Omit column names",
+      "desktop.scienceGrid.raw": "Keep formula text unchanged",
+      "desktop.scienceGrid.rawHint": "By default, a leading apostrophe keeps formula-like text from running in spreadsheets. Enable only for trusted data."
     },
     "zh-CN": {
       "desktop.scienceGrid.choose": "从会话对象中打开数据表。",
@@ -210,7 +407,7 @@
       "desktop.scienceGrid.filter": "筛选行，按回车应用",
       "desktop.scienceGrid.apply": "应用筛选",
       "desktop.scienceGrid.clear": "清除筛选",
-      "desktop.scienceGrid.copy": "将选中行复制为制表符分隔的文本",
+      "desktop.scienceGrid.copy": "将选中行复制为 TSV",
       "desktop.scienceGrid.selected": "已选 {count} 行",
       "desktop.scienceGrid.rows": "第 {first}–{last} 行，共 {total} 行",
       "desktop.scienceGrid.columns": "第 {first}–{last} 列，共 {total} 列",
@@ -224,9 +421,32 @@
       "desktop.scienceGrid.jumpColumn": "转到列",
       "desktop.scienceGrid.column": "{name}  ·  {type}",
       "desktop.scienceGrid.unnamed": "第 {index} 列",
-      "desktop.scienceGrid.clearSort": "清除第 {index} 列的排序",
       "desktop.scienceGrid.missing": "⟨NA⟩",
-      "desktop.scienceGrid.index": "#"
+      "desktop.scienceGrid.index": "#",
+      "desktop.scienceGrid.resize": "拖动调整列宽，双击自适应",
+      "desktop.scienceGrid.columnFilter": "按列筛选",
+      "desktop.scienceGrid.details": "行详情",
+      "desktop.scienceGrid.row": "第 {row} 行",
+      "desktop.scienceGrid.close": "关闭行详情",
+      "desktop.scienceGrid.fields": "当前列页的字段",
+      "desktop.scienceGrid.copyCell": "复制单元格完整值",
+      "desktop.scienceGrid.previousPart": "上一段内容",
+      "desktop.scienceGrid.nextPart": "下一段内容",
+      "desktop.scienceGrid.part": "第 {part} 段，共 {total} 段",
+      "desktop.scienceGrid.emptyString": "空字符串",
+      "desktop.scienceGrid.missingValue": "缺失值",
+      "desktop.scienceGrid.filename": "选中数据.{extension}",
+      "desktop.scienceGrid.exportCSV": "保存 CSV",
+      "desktop.scienceGrid.exportTSV": "保存 TSV",
+      "desktop.scienceGrid.exportFailed": "无法保存选区。{reason}",
+      "desktop.scienceGrid.exported": "已保存 {count} 行选中数据。",
+      "desktop.scienceGrid.actions": "复制、显示和导出选项",
+      "desktop.scienceGrid.fit": "自动调整列宽",
+      "desktop.scienceGrid.spacious": "宽松行距",
+      "desktop.scienceGrid.export": "导出当前页选区",
+      "desktop.scienceGrid.omitHeaders": "不含列名",
+      "desktop.scienceGrid.raw": "原样保留公式文本",
+      "desktop.scienceGrid.rawHint": "默认在疑似公式的文本前加单引号，避免在电子表格中执行。仅对可信数据开启此选项。"
     }
   }
 }

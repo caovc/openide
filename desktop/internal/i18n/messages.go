@@ -118,26 +118,32 @@ type TitleMessages struct {
 
 // ToolMessages name the tool windows on the stripes.
 type ToolMessages struct {
-	Output        string
-	Project       string
-	Commit        string
-	Structure     string
-	Find          string
-	Git           string
-	GitHub        string
-	GitHubToggle  string
-	Terminal      string
-	Science       string
-	Problems      string
-	References    string
-	Run           string
-	Build         string
-	Agents        string
-	Tests         string
-	Security      string
-	Debug         string
-	Notifications string
-	Background    string
+	Output           string
+	Project          string
+	Commit           string
+	Structure        string
+	Find             string
+	Git              string
+	GitHub           string
+	GitHubToggle     string
+	Terminal         string
+	Science          string
+	ScienceLog       string
+	ScienceVariables string
+	SciencePackages  string
+	SciencePlots     string
+	ScienceViewer    string
+	ScienceHelp      string
+	Problems         string
+	References       string
+	Run              string
+	Build            string
+	Agents           string
+	Tests            string
+	Security         string
+	Debug            string
+	Notifications    string
+	Background       string
 	// Ports names the tool window of a remote workspace that lists the host's ports and forwards.
 	Ports string
 	// ToolWindows names the stripe button that lists the stripe buttons the user hid.

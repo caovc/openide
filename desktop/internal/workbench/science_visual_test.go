@@ -28,8 +28,7 @@ func scienceHarness(t *testing.T, theme, language string) (*harness, *headless.S
 		return session.Driver(), session.Close, nil
 	})
 	h.open(t.TempDir())
-	h.app.project.science.tab = "console"
-	h.app.openToolWindow(itemScience)
+	h.app.ensureScienceLayout(h.app.project)
 	h.settleChain()
 	return h, session
 }

@@ -19,16 +19,16 @@ import (
 // A workbench owns one active interpreter. Replacing the client invalidates
 // all in-flight replies, including a reply queued before trust was revoked.
 type scienceState struct {
-	provider                *integrations.Provider
-	client                  *datasession.Client
-	busy                    bool
-	tab, console, log, help string
-	objects                 []datasession.Object
-	packages                []datasession.Package
-	table                   *datasession.Table
-	tableRequest            datasession.Request
-	grid                    scienceGrid
-	panels                  sciencePanels
+	provider           *integrations.Provider
+	client             *datasession.Client
+	busy               bool
+	console, log, help string
+	objects            []datasession.Object
+	packages           []datasession.Package
+	table              *datasession.Table
+	tableRequest       datasession.Request
+	grid               scienceGrid
+	panels             sciencePanels
 	scienceViewers
 }
 
@@ -53,7 +53,8 @@ func (a *App) closeScience(p *project) {
 	if s := &p.science; s.client != nil {
 		a.stopScienceClient(s.client)
 	}
-	p.science = scienceState{tab: "console"}
+	a.closeScienceTable(p)
+	p.science = scienceState{}
 }
 
 func (a *App) changeScience(p *project, provider *integrations.Provider, after func()) {
@@ -159,7 +160,7 @@ func (a *App) runScience(p *project, d *document, whole bool) {
 		if strings.TrimSpace(code) == "" {
 			return
 		}
-		a.openToolWindow(itemScience)
+		a.ensureScienceLayout(p)
 		a.sendScience(p, datasession.Request{Op: "execute", Code: code})
 	}
 	a.requireProjectTrust(p, func() {
@@ -214,7 +215,7 @@ func (a *App) sendScience(p *project, req datasession.Request) {
 			scienceAppend(&s.console, "> "+strings.ReplaceAll(req.Code, "\n", "\n+ "), i18n.Shared(a.language(), "desktop.science.truncated"))
 		}
 		if req.Op == "execute" || req.Op == "inspect" || strings.HasPrefix(req.Op, "renv") {
-			s.tab = "console"
+			a.openToolWindow(itemScience)
 			s.panels.console.view.ScrollToEnd()
 		}
 		// Even inspecting a value may run user code. Cancelling an RPC would
@@ -246,6 +247,7 @@ func (a *App) receiveScience(p *project, req datasession.Request, r datasession.
 		provider := s.active()
 		a.stopScienceClient(s.client)
 		s.client = nil
+		a.closeScienceTable(p)
 		s.objects, s.packages, s.table = nil, nil, nil
 		s.scienceViewers = scienceViewers{}
 		s.grid = scienceGrid{}
@@ -257,7 +259,7 @@ func (a *App) receiveScience(p *project, req datasession.Request, r datasession.
 	if r.Error != "" {
 		scienceAppend(&s.console, "! "+r.Error, omitted)
 		scienceAppend(&s.log, r.Error, omitted)
-		s.tab = "console"
+		a.openToolWindow(itemScience)
 	}
 	if r.Objects != nil {
 		s.objects = r.Objects
@@ -275,25 +277,30 @@ func (a *App) receiveScience(p *project, req datasession.Request, r datasession.
 		s.help = r.Help
 	}
 	if r.Table != nil {
+		bringTable := req.Op != "table" || (!p.scienceTableOpen() && req.Name != s.tableRequest.Name) || req.Limit == 0
+
 		s.table = r.Table
 		if req.Op != "table" {
 			req = datasession.Request{Op: "table", Name: r.Table.Name}
 		}
 		s.tableRequest = req
+		if bringTable {
+			a.openScienceTable(p)
+		}
 	}
 	if !r.OK {
 		return
 	}
 	switch {
 	case r.Table != nil:
-		s.tab = "table"
+		// The active editor tab owns the table.
 	case r.Widget != "":
-		s.tab = "viewer"
+		a.openToolWindow(itemScienceViewer)
 	case r.Help != "":
-		s.tab = "help"
+		a.openToolWindow(itemScienceHelp)
 	case len(r.Plots) > 0:
-		s.tab = "plots"
-	case s.tab == "packages" && s.packages == nil && req.Op != "packages":
+		a.openToolWindow(itemSciencePlots)
+	case s.active().Packages && a.chrome.isOpen(catalogIndex[itemSciencePackages]) && s.packages == nil && req.Op != "packages":
 		a.sendScience(p, datasession.Request{Op: "packages"})
 	}
 }

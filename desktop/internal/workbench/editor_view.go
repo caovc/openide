@@ -150,6 +150,19 @@ func (a *App) groupBody(c ui.C, id string, doc *document) {
 		a.lspLogView(c)
 		return
 	}
+	if p := a.project; p.selectedScienceTable(id) {
+		grid := ui.Column(c.Part("science-table")).Fill().Clip().Children(func() {
+			a.drawScienceGrid(c, p)
+		})
+		// A split can gain focus through a table row or toolbar control
+		// directly, without a click on the tab strip.
+		if p.docs.group != id {
+			if _, row := c.Canvas().Focused().In(p.science.grid.state.Rows()); row || grid.StateWithin().Focused {
+				p.docs.group = id
+			}
+		}
+		return
+	}
 	if conversation := a.selectedAgentTab(id); conversation != nil {
 		a.agentChatBody(c, a.project, conversation, true)
 		return

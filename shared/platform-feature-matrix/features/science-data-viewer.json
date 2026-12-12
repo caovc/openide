@@ -1,0 +1,42 @@
+{
+  "id": "science-data-viewer",
+  "area": "数据科学",
+  "group": "数据表",
+  "capability": "在原生编辑器标签中分页查看数据，应用多列排序和组合筛选，展开记录与复制或导出选区。",
+  "owner": "OpenIDE",
+  "verification": "选中数据框，调整列宽，筛选数值和缺失值，跨列翻页后验证排序和条件，检查选区复制及导出。",
+  "notes": "仅加载当前数据页。R 与 SAS 按完整表格的列序号处理排序和筛选。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/science_table_tab.go",
+      "desktop/internal/workbench/science_grid_view.go",
+      "desktop/internal/workbench/science_grid_bench_test.go",
+      "desktop/internal/workbench/science_query_test.go",
+      "integrations/r/session/benchmark.mjs"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/science_table_tab.go",
+      "desktop/internal/workbench/science_grid_view.go",
+      "desktop/internal/workbench/science_grid_bench_test.go",
+      "desktop/internal/workbench/science_query_test.go",
+      "integrations/r/session/benchmark.mjs"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/science_table_tab.go",
+      "desktop/internal/workbench/science_grid_view.go",
+      "desktop/internal/workbench/science_grid_bench_test.go",
+      "desktop/internal/workbench/science_query_test.go",
+      "integrations/r/session/benchmark.mjs"
+    ]
+  }
+}

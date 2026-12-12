@@ -66,7 +66,7 @@ func TestSciencePanelsConsoleInput(t *testing.T) {
 	h := newHarness(t, &testKernel{Client: core.NewClient()})
 	h.open(t.TempDir())
 	s := &h.app.project.science
-	s.tab = "console"
+
 	s.panels.remember("mean(iris$Sepal.Length)")
 	h.app.openToolWindow(itemScience)
 	h.settleChain()
@@ -108,9 +108,9 @@ func TestSciencePanelsCatalogAndLog(t *testing.T) {
 	h := newHarnessWithLanguages(t, &testKernel{Client: core.NewClient()}, []string{"en-US"})
 	h.open(t.TempDir())
 	s := &h.app.project.science
-	s.tab = "variables"
+
 	s.objects = []datasession.Object{{Name: "a"}, {Name: "cars", Type: "data.frame", Table: true}, {Name: "xy", Widget: true}}
-	h.app.openToolWindow(itemScience)
+	h.app.openToolWindow(itemScienceVariables)
 	h.settleChain()
 	h.clickLabeled(h.shared("desktop.science.panels.tablesOnly"))
 	if !slices.Equal(s.panels.objects.indices, []int{1}) {
@@ -125,7 +125,8 @@ func TestSciencePanelsCatalogAndLog(t *testing.T) {
 	if len(s.panels.objects.indices) != 0 {
 		t.Fatal("stale variable after narrowing query")
 	}
-	s.tab, s.log = "log", "first\r\nWarning: no data\nlast\n"
+	h.app.openToolWindow(itemScienceLog)
+	s.log = "first\r\nWarning: no data\nlast\n"
 	h.app.invalidator.Invalidate()
 	h.settleChain()
 	h.clickLabeled(h.shared("desktop.science.panels.logSearch"))
@@ -143,9 +144,9 @@ func TestSciencePanelsPackageConfirmation(t *testing.T) {
 	h := newHarnessWithLanguages(t, &testKernel{Client: core.NewClient()}, []string{"en-US"})
 	h.open(t.TempDir())
 	s := &h.app.project.science
-	s.tab = "packages"
+
 	s.packages = []datasession.Package{{Name: "testpkg", Version: "1.2.3"}}
-	h.app.openToolWindow(itemScience)
+	h.app.openToolWindow(itemSciencePackages)
 	h.settleChain()
 	checkAndCancel := func(op, name string) {
 		t.Helper()

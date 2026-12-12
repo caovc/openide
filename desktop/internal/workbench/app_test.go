@@ -394,15 +394,14 @@ func TestWorkbenchDefaultLayout(t *testing.T) {
 	}})
 	h.open(t.TempDir())
 
-	// The split zones above the bottom groups start empty: the buttons at the end of each
-	// stripe open in the bottom area instead. References and Security start hidden, so the "…"
-	// button ends the top group.
+	// The analysis views occupy both right stripe groups. References and
+	// Security start hidden, so the ellipsis ends the upper left group.
 	want := map[zone][]string{
 		zoneLeftTop:     {itemProject, itemCommit, itemStructure, itemFind, itemGitHub, itemToolWindows},
 		zoneLeftBottom:  nil,
-		zoneBottomLeft:  {itemGit, itemTerminal, itemProblems, itemRun, itemTests, itemDebug},
-		zoneRightTop:    {itemBuild, itemAgents, itemNotifications},
-		zoneRightBottom: nil,
+		zoneBottomLeft:  {itemGit, itemScience, itemScienceLog, itemTerminal, itemProblems, itemRun, itemTests, itemDebug},
+		zoneRightTop:    {itemScienceVariables, itemSciencePackages, itemBuild, itemAgents, itemNotifications},
+		zoneRightBottom: {itemSciencePlots, itemScienceViewer, itemScienceHelp},
 		zoneBottomRight: {itemBackground},
 		zoneTitle:       {itemRunConfig, itemTitleRun, itemTitleDebug, itemTitleSearch, itemTitleSettings},
 		zoneStatus:      {itemCaret, itemLock, itemEncoding, itemIndent, itemEOL, itemLSP, itemVim, itemMemory, itemFPS, itemChanges, itemHealth},
@@ -611,7 +610,7 @@ func TestDetachedStripeDragTargetsDockAreasAndOtherStripeButtons(t *testing.T) {
 				area := h.app.dragDockAnchors(gfx.Size{Width: 1280, Height: 800})[dockAnchorRight].area
 				return gfx.Point{X: area.X + area.Width/2, Y: area.Y + 3*area.Height/4}
 			},
-			zone: zoneRightBottom,
+			zone: zoneRightBottom, before: itemSciencePlots,
 		},
 		{
 			name: "bottom right half",

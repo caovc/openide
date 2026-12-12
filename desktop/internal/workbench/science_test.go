@@ -61,11 +61,11 @@ func TestScienceProjectSession(t *testing.T) {
 		}
 	}
 	send(datasession.Request{Op: "table", Name: "cars", Limit: 3})
-	if s.tab != "table" || s.table == nil || s.table.Total != 11 || len(s.table.Rows) != 3 || s.grid.page != s.table {
+	if !p.scienceTableOpen() || s.table == nil || s.table.Total != 11 || len(s.table.Rows) != 3 || s.grid.page != s.table {
 		t.Fatal("table was not shown")
 	}
 	send(datasession.Request{Op: "help", Query: "mean"})
-	if s.tab != "help" || !strings.Contains(s.help, "mean") {
+	if !a.chrome.isOpen(catalogIndex[itemScienceHelp]) || !strings.Contains(s.help, "mean") {
 		t.Fatal("missing help")
 	}
 	send(datasession.Request{Op: "packages"})
@@ -73,11 +73,11 @@ func TestScienceProjectSession(t *testing.T) {
 		t.Fatal("no packages")
 	}
 	send(datasession.Request{Op: "execute", Code: "plot(cars$wt, cars$mpg)"})
-	if s.tab != "plots" || s.plotCanvas == nil || s.plotCanvas.state != canvasReady {
+	if !a.chrome.isOpen(catalogIndex[itemSciencePlots]) || s.plotCanvas == nil || s.plotCanvas.state != canvasReady {
 		t.Fatal("missing plot")
 	}
 	send(datasession.Request{Op: "execute", Code: "DT::datatable(cars)"})
-	if s.tab != "viewer" || s.widgetPreview == nil {
+	if !a.chrome.isOpen(catalogIndex[itemScienceViewer]) || s.widgetPreview == nil {
 		t.Fatal("missing widget")
 	}
 	a.applyProjectTrust(p, false)

@@ -34,20 +34,19 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 	ui.Column(c).Fill().Clip().Background(a.colors.Editor).Children(func() {
 		a.scienceGridToolbar(c, g, busy, send)
 		ui.Divider(c)
-		// The native table owns the viewport, both scrollbars, column-header
-		// actions, row selection, keyboard navigation and accessible labels.
-		table := ui.Table(c, &g.state, ui.TableSpec{
-			Source: g, Columns: g.columns, FrozenColumns: 1, FitHeadings: true, RowHeight: 24,
-			Scrollbar: ui.ID(c.Part("grid-rows")), HorizontalScrollbar: ui.ID(c.Part("grid-columns")),
-			ScrollbarLabel:           i18n.Shared(lang, "desktop.scienceGrid.rowsBar"),
-			HorizontalScrollbarLabel: i18n.Shared(lang, "desktop.scienceGrid.columnsBar"),
-		}).Label(g.page.Name).FillWidth().MinWidth(0).MinHeight(0).Grow(1).Shrink(1).EllipsisTooltip(true)
-		if column, clicked := table.HeaderClicked(); clicked && !busy {
-			send(g.sorted(column))
-		}
-		if _, focused := c.Canvas().Focused().In(g.state.Rows()); focused && ui.Shortcut(c, ui.Primary, "c") {
-			a.copyScienceRows(g)
-		}
+		ui.Row(c.Part("table-frame")).FillWidth().MinWidth(0).Grow(1).Shrink(1).MinHeight(0).Clip().
+			Draw(func(dc *ui.DrawContext) { g.viewport = dc.Rect.Width }).Children(func() {
+			inspector := g.inspecting && g.Len() > 0 && len(g.page.Columns) > 0
+			if !inspector || g.viewport >= 580 {
+				a.scienceGridTable(c.Part("data"), g, busy, send)
+				if inspector {
+					ui.Divider(c)
+				}
+			}
+			if inspector {
+				a.scienceGridDetail(c.Part("detail"), g)
+			}
+		})
 		if g.Len() == 0 {
 			label := i18n.Shared(lang, "desktop.scienceGrid.empty")
 			if g.request.Query != "" {
@@ -86,6 +85,7 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 	lang := a.language()
 	ui.Row(c).FillWidth().Height(logToolbarHeight).Items(ui.Center).PadX(8).Gap(4).Shrink(0).Children(func() {
 		ui.Text(c, g.page.Name).Bold().MaxWidthPercent(30).Shrink(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+		a.scienceQueryButton(c.Part("query"), g, busy, send)
 		ui.Spacer(c)
 		if busy {
 			ui.Spinner(c).Size(14, 14)
@@ -104,19 +104,18 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 		if !busy && (apply || field.Submitted()) {
 			send(g.filtered(g.filter.Text()))
 		}
-		if g.request.SortColumn != 0 {
-			label := i18n.SharedFormat(lang, "desktop.scienceGrid.clearSort", map[string]string{"index": strconv.Itoa(g.request.SortColumn)})
-			if _, clicked := a.toolIconButton(c.Part("clear-sort"), label, icons.ArrowUpDown, true, busy); clicked {
-				next := g.request
-				next.SortColumn, next.Descending, next.Offset = 0, false, 0
-				send(next)
+		if _, clicked := a.toolIconButton(c.Part("inspect"), i18n.Shared(lang, "desktop.scienceGrid.details"), icons.PanelRight, g.inspecting, g.Len() == 0 || len(g.page.Columns) == 0); clicked {
+			if g.inspecting {
+				g.inspecting = false
+			} else {
+				g.showDetail()
 			}
 		}
-		if _, clicked := a.toolIconButton(c.Part("copy"), i18n.Shared(lang, "desktop.scienceGrid.copy"), icons.Copy, false, g.selected.Len() == 0); clicked {
-			a.copyScienceRows(g)
-		}
+		a.scienceGridActions(c.Part("actions"), g)
 		if _, clicked := a.toolIconButton(c.Part("refresh"), i18n.Shared(lang, "ui.refresh"), icons.RefreshCw, false, busy); clicked {
-			send(g.request)
+			next := g.request
+			next.Refresh = true
+			send(next)
 		}
 	})
 }

@@ -1,7 +1,7 @@
 package workbench
 
 import (
-	"encoding/csv"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -14,6 +14,8 @@ import (
 // scienceGrid is a view of one accepted, bounded slice of a table. Querying the
 // session never changes a sort arrow or a page number until the query succeeds.
 type scienceGrid struct {
+	scienceQuery
+	gridPresentation
 	page                *datasession.Table
 	request             datasession.Request
 	state               ui.TableState
@@ -22,6 +24,8 @@ type scienceGrid struct {
 	rowJump, columnJump gridJump
 	language            i18n.Language
 	columns             []ui.TableColumn
+	titles              []string
+	previews            [][]string
 	missing             string
 }
 
@@ -36,12 +40,20 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		return
 	}
 	if page != g.page {
-		if g.page == nil || page.Name != g.page.Name || page.ColumnOffset != g.page.ColumnOffset {
+		if g.page == nil || page.Name != g.page.Name || page.PreviewID != g.page.PreviewID ||
+			page.ColumnOffset != g.page.ColumnOffset || !slices.Equal(page.Columns, g.page.Columns) {
 			g.state.Scroll.ScrollToX(0)
+			g.widths = nil
+			g.active = 0
+			g.export.raw = false
 		}
+		g.detail = gridDetail{}
+		g.scienceQuery = scienceQuery{}
+		g.resize = gridResize{}
 		g.page = page
 		g.request = request
 		g.request.PreviewID = page.PreviewID
+		g.request.Refresh = false
 		g.request.Op, g.request.Name = "table", page.Name
 		g.request.Offset, g.request.ColumnOffset = page.Offset, page.ColumnOffset
 		if g.request.Limit <= 0 {
@@ -69,9 +81,12 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		return
 	}
 	g.language = lang
+	g.measured = false
+	g.previews = make([][]string, len(page.Rows))
 	g.missing = i18n.Shared(lang, "desktop.scienceGrid.missing")
 	indexWidth := max(44, len(strconv.Itoa(page.Total))*8+18)
 	g.columns = []ui.TableColumn{{Title: i18n.Shared(lang, "desktop.scienceGrid.index"), Width: float32(indexWidth), Alignment: ui.TableAlignRight}}
+	g.titles = make([]string, len(page.Columns)+1)
 	for i, column := range page.Columns {
 		title := column.Name
 		if title == "" {
@@ -80,7 +95,8 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		if column.Type != "" {
 			title = i18n.SharedFormat(lang, "desktop.scienceGrid.column", map[string]string{"name": title, "type": column.Type})
 		}
-		col := ui.TableColumn{Title: gridText(title), Width: 150, Sortable: true}
+		col := ui.TableColumn{Title: gridText(title), Width: 150, Sortable: true, Filterable: true, Filtered: g.columnFiltered(i + 1)}
+		g.titles[i+1] = col.Title
 		switch strings.ToLower(column.Type) {
 		case "numeric", "integer", "double", "decimal", "float", "number":
 			col.Alignment = ui.TableAlignRight
@@ -93,6 +109,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 // orders the complete filtered result, even when just one page is visible.
 func (g *scienceGrid) sorted(column int) datasession.Request {
 	next := g.request
+	next.SortKeys = nil
 	order := g.state
 	order.SortBy(column)
 	next.Offset, next.SortColumn, next.Descending = 0, 0, false
@@ -114,14 +131,30 @@ func (g *scienceGrid) filtered(query string) datasession.Request {
 func (g *scienceGrid) Len() int { return len(g.page.Rows) }
 
 func (g *scienceGrid) Cell(row, column int) string {
-	if column == 0 {
-		return strconv.Itoa(g.page.Offset + row + 1)
+	if cached := g.previews[row]; cached != nil {
+		return cached[column]
 	}
-	values := g.page.Rows[row]
-	if column > len(values) || values[column-1] == nil {
-		return g.missing
+	// A pass with frozen columns can request the same cell twice. Build
+	// previews once per visible row and retain them only for this bounded page.
+	cells := make([]string, len(g.columns))
+	cells[0] = strconv.Itoa(g.page.Offset + row + 1)
+	for i := 1; i < len(cells); i++ {
+		value := g.raw(row, i)
+		if value == nil {
+			cells[i] = g.missing
+		} else {
+			cells[i] = gridText(*value)
+		}
 	}
-	return gridText(*values[column-1])
+	g.previews[row] = cells
+	return cells[column]
+}
+
+func (g *scienceGrid) raw(row, column int) *string {
+	if row < 0 || row >= g.Len() || column < 1 || column > len(g.page.Rows[row]) {
+		return nil
+	}
+	return g.page.Rows[row][column-1]
 }
 
 var gridWhitespace = strings.NewReplacer("\r\n", "↵", "\n", "↵", "\r", "↵", "\t", "⇥")
@@ -139,29 +172,4 @@ func gridText(text string) string {
 		return gridWhitespace.Replace(text)
 	}
 	return text
-}
-
-// Copy in displayed row order, not the order of the selection gesture. A
-// missing value becomes an empty field and a literal "NA" stays text.
-func (g *scienceGrid) selectionTSV() (string, error) {
-	var output strings.Builder
-	writer := csv.NewWriter(&output)
-	writer.Comma = '\t'
-	record := make([]string, len(g.page.Columns))
-	for row, values := range g.page.Rows {
-		if !g.selected.Has(row) {
-			continue
-		}
-		clear(record)
-		for column, value := range values {
-			if column < len(record) && value != nil {
-				record[column] = *value
-			}
-		}
-		if err := writer.Write(record); err != nil {
-			return "", err
-		}
-	}
-	writer.Flush()
-	return strings.TrimSuffix(output.String(), "\n"), writer.Error()
 }

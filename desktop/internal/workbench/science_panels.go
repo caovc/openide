@@ -38,21 +38,21 @@ type sciencePanels struct {
 	confirming                  bool
 }
 
-func (a *App) drawSciencePanels(c ui.C, p *project) {
+func (a *App) drawSciencePanels(c ui.C, p *project, pane string) {
 	s := &p.science
-	ui.Column(c.Key(s.tab)).Fill().Background(a.colors.Editor).Children(func() {
-		switch s.tab {
-		case "console":
+	ui.Column(c.Key(pane)).Fill().Background(a.colors.Editor).Children(func() {
+		switch pane {
+		case itemScience:
 			a.scienceOutput(c, p, &s.panels.console, s.console, "", i18n.Shared(a.language(), "desktop.science.console"), i18n.Shared(a.language(), "desktop.science.panels.emptyConsole"))
 			ui.Divider(c)
 			a.sciencePrompt(c, p)
-		case "log":
+		case itemScienceLog:
 			a.scienceLog(c, p)
-		case "variables":
+		case itemScienceVariables:
 			a.scienceObjects(c, p)
-		case "packages":
+		case itemSciencePackages:
 			a.sciencePackages(c, p)
-		case "help":
+		case itemScienceHelp:
 			a.scienceHelp(c, p)
 		}
 	})
@@ -119,7 +119,7 @@ func (a *App) submitSciencePrompt(p *project) {
 // is TextInsertLineBreak and reaches the editor; only a plain Return submits.
 func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextInput {
 	p := a.project
-	if p == nil || p.science.tab != "console" || id.IsZero() || p.science.panels.fieldID != id || original == nil || original.Editor == nil {
+	if p == nil || !a.chrome.isOpen(catalogIndex[itemScience]) || id.IsZero() || p.science.panels.fieldID != id || original == nil || original.Editor == nil {
 		return original
 	}
 	v := &p.science.panels
@@ -143,7 +143,7 @@ func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextI
 
 func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
 	p := a.project
-	if p == nil || p.science.tab != "console" || event.Release || event.Target.IsZero() {
+	if p == nil || !a.chrome.isOpen(catalogIndex[itemScience]) || event.Release || event.Target.IsZero() {
 		return gfx.EventResult{}
 	}
 	v := &p.science.panels

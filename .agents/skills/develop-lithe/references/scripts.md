@@ -19,6 +19,7 @@
 | `scripts/desktop/perf/` | Viva 桌面端的性能基线：编辑器基准和工作台基准的运行、记录、对比和报告；Lithe 与其他编辑器打开同一项目时的资源占用对比（`ide-compare.mjs` 和它的 macOS 采样器 `ide-compare-sampler-macos.c`）；Go 跳转、悬停、查找引用和打字的交互延迟对比（`ide-compare-latency.mjs`、按键与录屏驱动 `ide-compare-input-macos.swift`、记录编辑器与 gopls 之间消息的代理 `ide-compare-lsp-proxy.mjs`） |
 | `scripts/desktop/` | 只服务 Viva 桌面端（`desktop/`，Go）的构建、打包、验证和运行入口：构建它链接的 Lithe-core-rust 静态库，以及带 cgo 参数运行 `desktop/` 里的 go 命令 |
 | `scripts/install/` | 给用户运行的安装脚本，一行命令从更新源下载并安装发行版；只服务一个平台的脚本文件名带平台名（现有 `linux.sh`） |
+| `scripts/openide/` | OpenIDE 专用的云环境准备脚本，包括在 Debian 云工作区为当前用户安装 R 和分析依赖 |
 | `scripts/agent-notes/`、`i18n/`、`platform-feature-matrix/` | 跨平台领域的脚本，目录名就是领域名 |
 
 - 没有合适的目录时，新建一个以领域或作用命名的目录，并在同一次改动中更新上表。不得新建 `misc/`、`utils/`、`tools/` 这类不表达作用的目录。

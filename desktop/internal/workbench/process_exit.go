@@ -109,6 +109,9 @@ func (a *App) confirmationNames(ctx context.Context, lifecycleContext string, se
 // exitTerminals, because whether one is busy is read off the window thread.
 func (a *App) runningExitRecords(p *project) []exitRecord {
 	var records []exitRecord
+	if p.science.client != nil {
+		records = append(records, exitRecord{record: core.ProcessRecord{ID: "run:openide-session", Kind: "run", Ownership: "launched"}, label: i18n.SharedFormat(a.language(), "desktop.science.exit", map[string]string{"name": p.science.active().Name})})
+	}
 	for _, entry := range p.build.runs {
 		if entry.running {
 			records = append(records, exitRecord{record: core.ProcessRecord{ID: "run:" + entry.id, Kind: "run", Ownership: "launched"}, label: entry.label})

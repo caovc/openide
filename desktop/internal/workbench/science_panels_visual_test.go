@@ -42,7 +42,7 @@ func TestVisualSciencePanels(t *testing.T) {
 				s.panels.topic = "linear"
 				s.help = "stats::lm\tFitting Linear Models\nstats::glm\tFitting Generalized Linear Models\nstats::nls\tNonlinear Least Squares\n"
 				for _, tab := range []string{"console", "log", "variables", "packages", "help"} {
-					s.tab = tab
+					h.app.openToolWindow(map[string]string{"console": itemScience, "log": itemScienceLog, "variables": itemScienceVariables, "packages": itemSciencePackages, "help": itemScienceHelp}[tab])
 					h.app.invalidator.Invalidate()
 					h.settleChain()
 					if err := window.Screenshot(filepath.Join(dir, "science-panels-"+tab+"-"+theme+"-"+lang+".png")); err != nil {

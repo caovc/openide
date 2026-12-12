@@ -125,7 +125,7 @@ func TestSecondaryToolWindowsStartUnderTheEllipsis(t *testing.T) {
 	h.open(t.TempDir())
 	c := h.app.chrome
 	references, security := catalogIndex[itemReferences], catalogIndex[itemSecurity]
-	stripe := []string{itemGit, itemTerminal, itemProblems, itemRun, itemTests, itemDebug}
+	stripe := []string{itemGit, itemScience, itemScienceLog, itemTerminal, itemProblems, itemRun, itemTests, itemDebug}
 	if got := h.zoneItems(zoneBottomLeft); !slices.Equal(got, stripe) {
 		t.Fatalf("bottom stripe = %v, want %v", got, stripe)
 	}
@@ -151,7 +151,7 @@ func TestSecondaryToolWindowsStartUnderTheEllipsis(t *testing.T) {
 	h.rightClickAt(h.popupHit(referencesLabel))
 	h.click(center(h.popupHit(h.shared("mac.workbench.unhide"))))
 	h.settle()
-	want := []string{itemGit, itemTerminal, itemProblems, itemReferences, itemRun, itemTests, itemDebug}
+	want := []string{itemGit, itemScience, itemScienceLog, itemTerminal, itemProblems, itemReferences, itemRun, itemTests, itemDebug}
 	if got := h.zoneItems(zoneBottomLeft); !slices.Equal(got, want) || !c.isOpen(references) {
 		t.Fatalf("after Unhide the bottom stripe = %v, References open %v; want %v and open", got, c.isOpen(references), want)
 	}
@@ -356,8 +356,8 @@ func TestChromeStateKeepsTheZoneOfAHiddenButton(t *testing.T) {
 	if got := c.zoneOf(terminal); got != zoneRightBottom {
 		t.Fatalf("zone of the hidden terminal = %v, want right bottom", got)
 	}
-	if len(c.items[zoneRightBottom]) != 0 {
-		t.Fatalf("right bottom shows %v, want no buttons", c.items[zoneRightBottom])
+	if !slices.Equal(c.items[zoneRightBottom], []int{c.index[itemSciencePlots], c.index[itemScienceViewer], c.index[itemScienceHelp]}) {
+		t.Fatalf("expected only visible analysis buttons at right bottom, got %v", c.items[zoneRightBottom])
 	}
 	if c.open[slotRightBottom] != terminal || !c.hiddenOpen() {
 		t.Fatalf("open slots = %v, want the hidden terminal in the right bottom slot", c.open)
@@ -448,7 +448,7 @@ func TestTheEllipsisButtonMenuMovesItButCannotHideIt(t *testing.T) {
 	h.clickNamed(h.shared("desktop.tools.moveTo"))
 	h.clickNamed(stripeZoneMoveText(h.app.language(), zoneRightTop))
 	h.settleChain()
-	if got := h.zoneItems(zoneRightTop); !slices.Equal(got, []string{itemBuild, itemAgents, itemNotifications, itemToolWindows}) {
+	if got := h.zoneItems(zoneRightTop); !slices.Equal(got, []string{itemScienceVariables, itemSciencePackages, itemBuild, itemAgents, itemNotifications, itemToolWindows}) {
 		t.Fatalf("after Move To the top right zone holds %v, want the hidden tool windows button last", got)
 	}
 	h.app.post(func(a *App) { a.hideEntry(catalogIndex[itemToolWindows]) })

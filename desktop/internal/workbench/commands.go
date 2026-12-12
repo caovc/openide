@@ -105,6 +105,12 @@ func (a *App) commands() []command {
 		add("science.run", t.GroupEditor, i18n.Shared(a.language(), "desktop.science.run"), "", !p.science.busy, func() { a.runScience(p, d, false) })
 		add("science.runFile", t.GroupEditor, i18n.Shared(a.language(), "desktop.science.runFile"), "", !p.science.busy, func() { a.runScience(p, d, true) })
 	}
+	if p.remote == nil && !p.standalone {
+		add("science.restore", t.GroupView, i18n.Shared(a.language(), "desktop.science.restoreLayout"), "", true, func() { a.restoreScienceLayout(p) })
+		if p.science.table != nil {
+			add("science.table", t.GroupView, i18n.Shared(a.language(), "desktop.science.reopenTable"), "", true, func() { a.openScienceTable(p) })
+		}
+	}
 	add("editor.newScratch", t.GroupEditor, a.text.Commands.NewScratch, "", true, func() { a.newScratch(p) })
 	add("editor.scratchFiles", t.GroupEditor, a.text.Commands.ScratchFiles, "", true, a.openScratchList)
 	add("editor.recentFiles", t.GroupEditor, a.text.Commands.RecentFiles, "", true, func() { a.openRecentFiles(false) })

@@ -1,0 +1,181 @@
+package workbench
+
+import (
+	"slices"
+	"strconv"
+	"unicode"
+	"unicode/utf16"
+	"unicode/utf8"
+
+	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
+	"github.com/vivaui/viva/ui"
+)
+
+const (
+	queryMaxFilters = 8
+	queryMaxSort    = 4 // one primary and up to three secondary keys
+)
+
+var queryLimits = []int{50, 100, 250, 500}
+var queryOperators = []string{"contains", "eq", "ne", "gt", "ge", "lt", "le", "missing", "present"}
+
+// The dialog is a draft. Its indices are absolute, including rules for
+// columns on a different page. Only scienceGrid.accept changes the grid.
+type scienceQuery struct {
+	open    bool
+	source  *datasession.Table
+	columns []int
+	filters []datasession.Filter
+	order   []datasession.SortKey
+	limit   int
+}
+
+func (g *scienceGrid) columnFiltered(column int) bool {
+	if g.page == nil || column < 1 || column > len(g.page.Columns) {
+		return false
+	}
+	for _, rule := range g.request.Filters {
+		if rule.Column == g.page.ColumnOffset+column {
+			return true
+		}
+	}
+	return false
+}
+
+// Column zero opens the toolbar dialog without inserting a condition.
+func (g *scienceGrid) openColumnQuery(column int) {
+	page := g.page
+	if page == nil || column < 0 || column > len(page.Columns) {
+		return
+	}
+	r, q := g.request, &g.scienceQuery
+	*q = scienceQuery{open: true, source: page, limit: r.Limit, filters: slices.Clone(r.Filters)}
+	if !slices.Contains(queryLimits, q.limit) {
+		q.limit = 100
+	}
+	if r.SortColumn > 0 {
+		q.order = append(q.order, datasession.SortKey{Column: r.SortColumn, Descending: r.Descending})
+		q.order = append(q.order, r.SortKeys...)
+	}
+	for i := range page.Columns {
+		q.columns = append(q.columns, page.ColumnOffset+i+1)
+	}
+	addSaved := func(n int) {
+		if !slices.Contains(q.columns, n) {
+			q.columns = append(q.columns, n)
+		}
+	}
+	for _, rule := range q.filters {
+		addSaved(rule.Column)
+	}
+	for _, key := range q.order {
+		addSaved(key.Column)
+	}
+	if column > 0 && !g.columnFiltered(column) && len(q.filters) < queryMaxFilters {
+		q.filters = append(q.filters, datasession.Filter{Column: page.ColumnOffset + column, Op: "contains"})
+	}
+}
+
+func (q *scienceQuery) columnName(lang i18n.Language, n int) string {
+	i := n - q.source.ColumnOffset - 1
+	if i >= 0 && i < len(q.source.Columns) && q.source.Columns[i].Name != "" {
+		// Ordinals distinguish duplicate names and remain stable across pages.
+		return strconv.Itoa(n) + "  " + gridText(q.source.Columns[i].Name)
+	}
+	return i18n.SharedFormat(lang, "desktop.scienceGrid.unnamed", map[string]string{"index": strconv.Itoa(n)})
+}
+
+func (q *scienceQuery) nextSortColumn() int {
+	for _, column := range q.columns {
+		if !slices.ContainsFunc(q.order, func(key datasession.SortKey) bool { return key.Column == column }) {
+			return column
+		}
+	}
+	return 0
+}
+
+func queryHasValue(op string) bool { return op != "present" && op != "missing" }
+
+func validQueryText(value string) bool {
+	if len(value) > 3*512 || !utf8.ValidString(value) {
+		return false
+	}
+	units := 0
+	for _, r := range value {
+		units += utf16.RuneLen(r)
+		if units > 512 || unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func (q *scienceQuery) problem(lang i18n.Language) string {
+	if q.source == nil || len(q.order) > queryMaxSort || len(q.filters) > queryMaxFilters {
+		return i18n.Shared(lang, "desktop.scienceQuery.invalidColumn")
+	}
+	valid := func(n int) bool {
+		return n > 0 && n <= max(q.source.TotalColumns, q.source.ColumnOffset+len(q.source.Columns))
+	}
+	for _, rule := range q.filters {
+		if !valid(rule.Column) || !slices.Contains(queryOperators, rule.Op) {
+			return i18n.Shared(lang, "desktop.scienceQuery.invalidColumn")
+		}
+		if !queryHasValue(rule.Op) {
+			continue
+		}
+		if !validQueryText(rule.Value) {
+			return i18n.Shared(lang, "desktop.scienceQuery.invalidValue")
+		}
+		// Equality and inequality can match the empty string, distinct from NA.
+		if rule.Value == "" && rule.Op != "eq" && rule.Op != "ne" {
+			return i18n.Shared(lang, "desktop.scienceQuery.emptyValue")
+		}
+	}
+	for i, key := range q.order {
+		if !valid(key.Column) {
+			return i18n.Shared(lang, "desktop.scienceQuery.invalidColumn")
+		}
+		for _, prior := range q.order[:i] {
+			if prior.Column == key.Column {
+				return i18n.Shared(lang, "desktop.scienceQuery.duplicate")
+			}
+		}
+	}
+	return ""
+}
+
+func (q *scienceQuery) applied(base datasession.Request) datasession.Request {
+	base.Offset, base.Limit, base.Refresh = 0, q.limit, false
+	base.Filters = slices.Clone(q.filters)
+	for i := range base.Filters {
+		if !queryHasValue(base.Filters[i].Op) {
+			base.Filters[i].Value = ""
+		}
+	}
+	base.SortColumn, base.Descending, base.SortKeys = 0, false, nil
+	if len(q.order) > 0 {
+		base.SortColumn, base.Descending = q.order[0].Column, q.order[0].Descending
+		base.SortKeys = slices.Clone(q.order[1:])
+	}
+	return base
+}
+
+func (a *App) scienceQueryButton(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
+	q := &g.scienceQuery
+	title := i18n.Shared(a.language(), "desktop.scienceQuery.title")
+	active := len(g.request.Filters) > 0 || g.request.SortColumn > 0 || g.request.Limit != 100
+	if _, clicked := a.toolIconButton(c.Part("advanced"), title, icons.ArrowDownAZ, active || q.open, busy); clicked {
+		g.openColumnQuery(0)
+	}
+	if !q.open {
+		return
+	}
+	if q.source != g.page {
+		*q = scienceQuery{}
+		return
+	}
+	a.scienceQueryDialog(c.Part("dialog"), g, title, busy, send)
+}

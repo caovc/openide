@@ -1,0 +1,39 @@
+{
+  "id": "science-workspace",
+  "area": "数据科学",
+  "group": "工作台",
+  "capability": "打开分析项目后同时使用编辑器、控制台、会话变量和图表，按需调整各面板的停靠位置。",
+  "owner": "OpenIDE",
+  "verification": "打开带 .Rproj 的目录，确认三个分析区域同时可见。将日志移到右下区域，调整分隔条，恢复布局，检查未发送的输入仍存在。",
+  "notes": "单文件和远程工作区不启动本地计算会话。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/science_layout.go",
+      "desktop/internal/workbench/science_layout_test.go",
+      "desktop/internal/workbench/science_workspace_visual_test.go",
+      "desktop/internal/cli/launch.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/science_layout.go",
+      "desktop/internal/workbench/science_layout_test.go",
+      "desktop/internal/workbench/science_workspace_visual_test.go",
+      "desktop/internal/cli/launch.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/science_layout.go",
+      "desktop/internal/workbench/science_layout_test.go",
+      "desktop/internal/workbench/science_workspace_visual_test.go",
+      "desktop/internal/cli/launch.go"
+    ]
+  }
+}

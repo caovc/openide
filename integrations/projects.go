@@ -1,6 +1,7 @@
 package integrations
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -22,4 +23,29 @@ func ProjectFolder(path string) (string, bool) {
 		return filepath.Dir(path), true
 	}
 	return "", false
+}
+
+// AnalysisFolder inspects only the top-level names. No project code or
+// startup profiles are evaluated to select the initial tool windows.
+func AnalysisFolder(path string) bool {
+	dir, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer dir.Close()
+	for {
+		entries, err := dir.ReadDir(128)
+		for _, entry := range entries {
+			if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
+				continue
+			}
+			name := entry.Name()
+			if _, descriptor := ProjectFolder(name); descriptor || ForSource(name) != nil || name == "renv.lock" {
+				return true
+			}
+		}
+		if err != nil {
+			return false
+		}
+	}
 }

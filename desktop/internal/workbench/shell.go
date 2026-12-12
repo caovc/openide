@@ -93,6 +93,7 @@ const (
 // is the chosen size limited to the room there is (see arrange); the limit is never
 // written back, so a window made small and large again gets the panels it had.
 type layoutState struct {
+	science bool
 	// left, right and bottom are the chosen width of the left column, the chosen width
 	// of the right one and the chosen height of the bottom area.
 	left, right, bottom float32
@@ -147,6 +148,7 @@ func (l *layoutState) bottomFor(height float32) float32 {
 
 // shellPlan is one frame's division of the main column, in whole pixels.
 type shellPlan struct {
+	science bool
 	// width and height are the room of the main column.
 	width, height float32
 	// leftTop, leftBottom, rightTop, rightBottom, bottomLeft and bottomRight say which
@@ -236,8 +238,9 @@ func (l *layoutState) arrange(window gfx.Rect, open [slotCount]int) shellPlan {
 		bottomLeft:  open[slotBottomLeft] >= 0,
 		bottomRight: open[slotBottomRight] >= 0,
 	}
+	p.science = l.science
 	p.topMin = shellEditorHeightMin
-	if p.leftSplit() || p.rightSplit() {
+	if !p.science && (p.leftSplit() || p.rightSplit()) {
 		p.topMin = max(p.topMin, 2*shellPanelHeightMin+shellSplitter)
 	}
 	p.topH = p.height
@@ -248,13 +251,27 @@ func (l *layoutState) arrange(window gfx.Rect, open [slotCount]int) shellPlan {
 
 	// The lower tool window of a split column is the one that keeps its chosen height;
 	// the upper one fills what is left, as the editor does.
+	sideH := p.topH
+	left, right, lower := l.left, l.right, l.rightLower
+	if p.science {
+		sideH = p.height
+		if left == shellLeftDefault {
+			left = min(286, shellFloor(p.width*.195))
+		}
+		if right == shellRightDefault {
+			right = min(446, shellFloor(p.width*.31))
+		}
+		if lower == shellColumnLowerDefault {
+			lower = shellFloor(sideH * .5)
+		}
+	}
 	if p.leftSplit() {
-		p.leftLowerH = shellSnap(shellClamp(l.leftLower, shellPanelHeightMin, p.topH-shellSplitter-shellPanelHeightMin))
-		p.leftUpperH = p.topH - shellSplitter - p.leftLowerH
+		p.leftLowerH = shellSnap(shellClamp(l.leftLower, shellPanelHeightMin, sideH-shellSplitter-shellPanelHeightMin))
+		p.leftUpperH = sideH - shellSplitter - p.leftLowerH
 	}
 	if p.rightSplit() {
-		p.rightLowerH = shellSnap(shellClamp(l.rightLower, shellPanelHeightMin, p.topH-shellSplitter-shellPanelHeightMin))
-		p.rightUpperH = p.topH - shellSplitter - p.rightLowerH
+		p.rightLowerH = shellSnap(shellClamp(lower, shellPanelHeightMin, sideH-shellSplitter-shellPanelHeightMin))
+		p.rightUpperH = sideH - shellSplitter - p.rightLowerH
 	}
 
 	room := p.width
@@ -269,10 +286,10 @@ func (l *layoutState) arrange(window gfx.Rect, open [slotCount]int) shellPlan {
 		if p.right() {
 			keep += shellPanelMin
 		}
-		p.leftW = shellSnap(shellClamp(l.left, shellPanelMin, room-keep))
+		p.leftW = shellSnap(shellClamp(left, shellPanelMin, room-keep))
 	}
 	if p.right() {
-		p.rightW = shellSnap(shellClamp(l.right, shellPanelMin, room-shellEditorMin-p.leftW))
+		p.rightW = shellSnap(shellClamp(right, shellPanelMin, room-shellEditorMin-p.leftW))
 	}
 	p.editorW = room - p.leftW - p.rightW
 

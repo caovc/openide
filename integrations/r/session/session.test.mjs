@@ -369,7 +369,7 @@ test("documentation indexes and search hits resolve to qualified help topics", t
 test("PNG history, incremental drawing and htmlwidgets stay in session storage", t => {
   const { run, output } = fixture(t);
   const [plots, update, idle, widget, second] = run(
-    execute("plot(1:4); plot(2:5)"),
+    execute("par(las = 1); plot(1:4); plot(2:5)"),
     execute('lines(3:6, col = "red")'),
     execute("2 + 2"),
     execute("w <- DT::datatable(iris[1:4, ]); w"),

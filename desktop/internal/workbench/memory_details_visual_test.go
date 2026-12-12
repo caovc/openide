@@ -28,8 +28,8 @@ func TestVisualMemoryDetails(t *testing.T) {
 		Categories: []core.MemoryCategory{{Kind: core.MemoryHost, Bytes: 302 * mib, ProcessCount: 1}},
 	}
 	for _, look := range []struct{ theme, language, empty string }{
-		{"dark", "zh-Hans", "Lithe 目前没有启动其他进程。"},
-		{"light", "en", "Lithe has not started any other process."},
+		{"dark", "zh-Hans", "OpenIDE 目前没有启动其他进程。"},
+		{"light", "en", "OpenIDE has not started any other process."},
 	} {
 		for _, scene := range []struct {
 			id      string

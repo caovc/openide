@@ -1,8 +1,6 @@
 package workbench
 
 import (
-	"slices"
-
 	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
@@ -10,12 +8,10 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
-func (a *App) scienceHeader(c ui.C, p *project) {
+func (a *App) scienceSessionActions(c ui.C, p *project) {
 	s, lang := &p.science, a.language()
 	provider := s.active()
-	if s.tab == "" {
-		s.tab = "console"
-	}
+
 	if list := integrations.Providers(); len(list) > 1 {
 		for _, runtime := range list {
 			if ui.Button(c.Key(runtime.Name), runtime.Name).Ghost().Disabled(runtime == provider || s.busy).Clicked() {
@@ -57,51 +53,19 @@ func (a *App) scienceHeader(c ui.C, p *project) {
 			c.After(func() { a.changeScience(p, provider, nil) })
 		}
 	}
-	if _, clicked := a.toolIconButton(c.Part("plugins"), i18n.Shared(lang, "desktop.science.install"), icons.Settings, false, false); clicked {
-		c.After(func() { a.openPluginSettings(surfaceButton) })
-	}
 }
-
-func (a *App) drawScience(c ui.C, p *project) {
-	s, lang := &p.science, a.language()
-	provider := s.active()
-	tabs := []string{"console", "log", "variables", "table", "plots"}
-	labels := []string{i18n.Shared(lang, "desktop.science.console"), i18n.Shared(lang, "desktop.science.log"), i18n.Shared(lang, "desktop.science.variables"), i18n.Shared(lang, "desktop.science.table"), i18n.Shared(lang, "desktop.science.plots")}
-	if provider.Widgets {
-		tabs = append(tabs, "viewer")
-		labels = append(labels, i18n.Shared(lang, "desktop.science.viewer"))
+func (a *App) drawScience(c ui.C, p *project, id string) {
+	provider := p.science.active()
+	if (id == itemSciencePackages && !provider.Packages) || (id == itemScienceHelp && !provider.Help) || (id == itemScienceViewer && !provider.Widgets) {
+		a.panelMessage(c, i18n.Shared(a.language(), "desktop.science.unsupported"), a.colors.Subtle)
+		return
 	}
-	if provider.Packages {
-		tabs = append(tabs, "packages")
-		labels = append(labels, i18n.Shared(lang, "desktop.science.packages"))
+	switch id {
+	case itemSciencePlots:
+		a.drawSciencePlots(c, p)
+	case itemScienceViewer:
+		a.drawScienceWidget(c, p)
+	default:
+		a.drawSciencePanels(c, p, id)
 	}
-	if provider.Help {
-		tabs = append(tabs, "help")
-		labels = append(labels, i18n.Shared(lang, "desktop.science.help"))
-	}
-	ui.Row(c.Part("tabs")).FillWidth().Shrink(0).PadX(8).Children(func() {
-		a.toolTabsWith(c.Part("switch"), slices.Index(tabs, s.tab), labels, func(i int) {
-			s.tab = tabs[i]
-			s.panels.focusConsole = s.tab == "console"
-			if s.tab == "packages" && s.packages == nil && !s.busy {
-				a.sendScience(p, datasession.Request{Op: "packages"})
-			}
-			if s.tab == "variables" && s.objects == nil && !s.busy && s.client != nil {
-				a.sendScience(p, datasession.Request{Op: "objects"})
-			}
-		})
-	})
-	ui.Divider(c)
-	ui.Column(c.Part("content")).FillWidth().Grow(1).Shrink(1).MinHeight(0).Clip().Children(func() {
-		switch s.tab {
-		case "table":
-			a.drawScienceGrid(c.Part("table"), p)
-		case "plots":
-			a.drawSciencePlots(c.Part("plots"), p)
-		case "viewer":
-			a.drawScienceWidget(c.Part("widget"), p)
-		default:
-			a.drawSciencePanels(c.Part("panels"), p)
-		}
-	})
 }

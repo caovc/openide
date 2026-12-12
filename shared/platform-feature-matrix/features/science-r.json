@@ -1,0 +1,42 @@
+{
+  "id": "science-r",
+  "area": "数据科学",
+  "group": "R",
+  "capability": "使用 Posit Ark 编辑 R 脚本，在受信任项目内运行代码，管理包与 renv，浏览帮助、图表和 htmlwidgets。",
+  "owner": "OpenIDE",
+  "verification": "安装插件并检查补全、签名和定义跳转。运行分析脚本，查看会话对象、文档和图形，关闭项目时取消退出并核对对象仍存在。",
+  "notes": "语言服务和交互会话各使用独立的 R 进程。无法嵌入网页时提供系统浏览器入口。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "integrations/r/language/ark.test.mjs",
+      "integrations/r/session/session.test.mjs",
+      "desktop/internal/datasession/client.go",
+      "desktop/internal/workbench/science_test.go",
+      "desktop/internal/workbench/science_viewers_widget.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "integrations/r/language/ark.test.mjs",
+      "integrations/r/session/session.test.mjs",
+      "desktop/internal/datasession/client.go",
+      "desktop/internal/workbench/science_test.go",
+      "desktop/internal/workbench/science_viewers_widget.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "integrations/r/language/ark.test.mjs",
+      "integrations/r/session/session.test.mjs",
+      "desktop/internal/datasession/client.go",
+      "desktop/internal/workbench/science_test.go",
+      "desktop/internal/workbench/science_viewers_widget.go"
+    ]
+  }
+}

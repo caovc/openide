@@ -140,6 +140,17 @@ func TestScienceGridInteraction(t *testing.T) {
 	if copied != "sample\t12\nsample\t12" {
 		t.Fatalf("keyboard copy returned %q", copied)
 	}
+	if err := driver.Key(gfx.KeyRight, 0); err != nil {
+		t.Fatal(err)
+	}
+	pump()
+	if _, err := driver.ShortcutChord(primaryModifier()|gfx.ModifierShift, 'c'); err != nil {
+		t.Fatal(err)
+	}
+	pump()
+	if g.active != 2 || copied != "12" {
+		t.Fatalf("keyboard cell navigation landed on %d, copied %q", g.active, copied)
+	}
 	click(g.state.HeaderRect(2))
 	clickAction(i18n.Shared(a.language(), "desktop.scienceGrid.nextRows"))
 	clickAction(i18n.Shared(a.language(), "desktop.scienceGrid.nextColumns"))
@@ -162,5 +173,56 @@ func TestScienceGridInteraction(t *testing.T) {
 	if len(requests) != 5 || requests[0].SortColumn != 2 || requests[1].Offset != 100 || requests[2].ColumnOffset != 2 ||
 		requests[3].Offset != 41 || requests[4].Query != "sample" {
 		t.Fatalf("table requests: %+v", requests)
+	}
+	if err := driver.Resize(880, 390); err != nil {
+		t.Fatal(err)
+	}
+	pump()
+	heading, ok := g.state.HeaderRect(1)
+	if !ok {
+		t.Fatal("no heading to resize")
+	}
+	x, y := heading.X+heading.Width, center(heading).Y
+	if err := driver.Press(x, y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Move(x+60, y); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Release(x+60, y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	pump()
+	resized, ok := g.state.HeaderRect(1)
+	if !ok || resized.Width != heading.Width+60 || len(requests) != 5 {
+		t.Fatalf("dragging a heading separator should resize without sorting: %v -> %v", heading, resized)
+	}
+	if err := driver.DoubleClick(resized.X+resized.Width, y); err != nil {
+		t.Fatal(err)
+	}
+	pump()
+	if fitted, ok := g.state.HeaderRect(1); !ok || fitted.Width != heading.Width {
+		t.Fatalf("double clicking the separator failed to restore width: %v", fitted)
+	}
+	cell, ok := g.state.CellRect(0, 1)
+	if !ok {
+		t.Fatal("first row disappeared")
+	}
+	if err := driver.DoubleClick(center(cell).X, center(cell).Y); err != nil {
+		t.Fatal(err)
+	}
+	pump()
+	if !g.inspecting || g.active != 1 || len(g.detail.lines) == 0 || g.detail.lines[0] != "sample" {
+		t.Fatalf("detail did not follow the cell: open=%v column=%d lines=%q", g.inspecting, g.active, g.detail.lines)
+	}
+	clickAction(i18n.Shared(a.language(), "desktop.scienceGrid.copyCell"))
+	if copied != "sample" {
+		t.Fatalf("cell copy returned %q", copied)
+	}
+	clickAction(i18n.Shared(a.language(), "desktop.scienceGrid.close"))
+	clickAction(i18n.Shared(a.language(), "desktop.scienceGrid.actions"))
+	clickAction(i18n.Shared(a.language(), "desktop.scienceGrid.spacious"))
+	if !g.wideRows {
+		t.Fatal("row spacing checkbox had no effect")
 	}
 }

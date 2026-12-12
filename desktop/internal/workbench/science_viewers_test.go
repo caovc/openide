@@ -38,9 +38,9 @@ func TestScienceViewersPlotNavigation(t *testing.T) {
 	writePNG(t, first, 500, 260)
 	writePNG(t, last, 680, 340)
 	p := h.app.project
-	p.science.tab = "plots"
+
 	h.app.addSciencePlots(p, []string{first, last})
-	h.app.openToolWindow(itemScience)
+	h.app.openToolWindow(itemSciencePlots)
 	v := &p.science.scienceViewers
 	expect := func(width int) *imageCanvas {
 		t.Helper()
@@ -105,9 +105,9 @@ func TestScienceViewersWidgetSite(t *testing.T) {
 	next := scienceWidgetFixture(t, root, "widget-2")
 	h.open(root)
 	p := h.app.project
-	p.science.tab = "viewer"
+
 	h.app.setScienceWidget(p, first)
-	h.app.openToolWindow(itemScience)
+	h.app.openToolWindow(itemScienceViewer)
 	h.settleChain()
 	if len(*pages) != 1 {
 		t.Fatalf("opened %d pages for one widget", len(*pages))
@@ -154,9 +154,9 @@ func TestScienceViewersWidgetBrowser(t *testing.T) {
 	h.open(t.TempDir())
 	path := scienceWidgetFixture(t, t.TempDir(), "widget")
 	p := h.app.project
-	p.science.tab = "viewer"
+
 	h.app.setScienceWidget(p, path)
-	h.app.openToolWindow(itemScience)
+	h.app.openToolWindow(itemScienceViewer)
 	h.settleChain()
 	h.clickLabeled(h.shared("desktop.science.browser"))
 	h.await("widget file sent to browser", func() bool {

@@ -40,7 +40,8 @@ func TestVisualScienceGrid(t *testing.T) {
 				}
 				page.Rows[2][4] = nil
 				s := &h.app.project.science
-				s.tab, s.table = "table", page
+				s.table = page
+				h.app.openScienceTable(h.app.project)
 				s.tableRequest = datasession.Request{Op: "table", Name: page.Name, SortColumn: 3, ColumnLimit: len(page.Columns)}
 				h.app.invalidator.Invalidate()
 				h.settleChain()

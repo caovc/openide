@@ -487,7 +487,9 @@ local({
     grDevices::dev.copy(png_device, path)
     grDevices::dev.off()
     last_plot <<- current
-    plots[[length(plots) + 1L]] <<- path
+    # par() records graphics state before drawing. A copy of that state
+    # alone does not produce a PNG and must not invalidate the session.
+    if (file.exists(path)) plots[[length(plots) + 1L]] <<- path
   }
   setHook("before.plot.new", capture_plot)
   setHook("before.grid.newpage", capture_plot)

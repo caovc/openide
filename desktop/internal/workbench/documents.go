@@ -671,6 +671,9 @@ func (a *App) placeDocumentOf(p *project, path, name string, content editorview.
 	a.focusDocument(id)
 	p.touchDocument(id)
 	if !virtual {
+		if scienceSource(p, d) != nil {
+			a.ensureScienceLayout(p)
+		}
 		a.startDocumentSync(p, d)
 		a.scheduleEditorActions(p, d)
 		a.scheduleColorDecorations(p, d, 0)

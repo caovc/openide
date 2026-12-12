@@ -250,6 +250,7 @@ func (a *App) workbench(c ui.C) {
 	// The strip of project tabs, when the window has several projects, takes its height from
 	// the main column.
 	a.layout.insetH = titleBarHeight + statusBarHeight + a.sessions.stripHeight()
+	a.layout.science = a.scienceShell(open)
 	plan := a.layout.arrange(c.Bounds(), open)
 	// The hide button is only noted while the paint is declared and acted on at its end, so
 	// the stripes and the status bar are declared with the same state as the panels.

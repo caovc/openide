@@ -626,7 +626,8 @@ const (
 // keeps the pointer it started for and its result is dropped once a.project is a
 // different one (see App.background).
 type project struct {
-	science scienceState
+	science       scienceState
+	scienceLayout scienceLayout
 	// standalone owns documents and opt-in terminals; root is a location, never a workspace.
 	standalone bool
 	// root is the absolute, cleaned path of the project folder.
@@ -1839,6 +1840,10 @@ func (a *App) activate(index int) {
 	it := a.chrome.catalog[index]
 	switch {
 	case it.panel:
+		if isScienceItem(it.id) && !a.chrome.isOpen(index) {
+			a.selectScienceTool(a.project, it.id)
+			return
+		}
 		a.reduceChrome(core.ToggleChrome(it.id))
 		if it.id == itemFind && a.chrome.isOpen(index) {
 			a.searchView.focus = true
@@ -1964,6 +1969,7 @@ func (a *App) openProjectWithTrust(root string, trusted bool) {
 		a.openTerminals(p)
 		a.openingRoot = ""
 		a.project = p
+		a.detectScienceProject(p)
 		a.activeProjectMappings.Store(p.fileTypeMappings)
 		a.loadProjectFileTypeMappings(p, p.fileTypeMappings)
 		a.ideAPISetProject(p)

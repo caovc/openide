@@ -1,0 +1,281 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.scienceQuery.title",
+      "description": "Data table query dialog, Filters and sorting",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.filters",
+      "description": "Data table query dialog, Match all conditions",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.addFilter",
+      "description": "Data table query dialog, Add condition",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.dropFilter",
+      "description": "Data table query dialog, Remove condition",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.column",
+      "description": "Data table query dialog, Column",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.operator",
+      "description": "Data table query dialog, Condition",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.value",
+      "description": "Data table query dialog, Value",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.contains",
+      "description": "Data table query dialog, Contains",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.eq",
+      "description": "Data table query dialog, Equals",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.ne",
+      "description": "Data table query dialog, Does not equal",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.gt",
+      "description": "Data table query dialog, Greater than",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.ge",
+      "description": "Data table query dialog, At least",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.lt",
+      "description": "Data table query dialog, Less than",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.le",
+      "description": "Data table query dialog, At most",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.missing",
+      "description": "Data table query dialog, Is missing",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.present",
+      "description": "Data table query dialog, Is not missing",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.sorting",
+      "description": "Data table query dialog, Sort by priority",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.addSort",
+      "description": "Data table query dialog, Add sort key",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.dropSort",
+      "description": "Data table query dialog, Remove sort key",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.direction",
+      "description": "Data table query dialog, Sort direction",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.ascending",
+      "description": "Data table query dialog, Ascending",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.descending",
+      "description": "Data table query dialog, Descending",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.moveUp",
+      "description": "Data table query dialog, Increase priority",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.limit",
+      "description": "Data table query dialog, Rows per page",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.apply",
+      "description": "Data table query dialog, Apply",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.invalidValue",
+      "description": "Data table query dialog, Use up to 512 UTF-16 units and remove control characters.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.emptyValue",
+      "description": "Data table query dialog, Enter a comparison value.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.duplicate",
+      "description": "Data table query dialog, Choose each sort column only once.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.invalidColumn",
+      "description": "Data table query dialog, Choose a column in the table.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.scope",
+      "description": "Data table query dialog, Choose columns from this page. Rules apply to all rows.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.scienceQuery.title": "Filters and sorting",
+      "desktop.scienceQuery.filters": "Match all conditions",
+      "desktop.scienceQuery.addFilter": "Add condition",
+      "desktop.scienceQuery.dropFilter": "Remove condition",
+      "desktop.scienceQuery.column": "Column",
+      "desktop.scienceQuery.operator": "Condition",
+      "desktop.scienceQuery.value": "Value",
+      "desktop.scienceQuery.contains": "Contains",
+      "desktop.scienceQuery.eq": "Equals",
+      "desktop.scienceQuery.ne": "Does not equal",
+      "desktop.scienceQuery.gt": "Greater than",
+      "desktop.scienceQuery.ge": "At least",
+      "desktop.scienceQuery.lt": "Less than",
+      "desktop.scienceQuery.le": "At most",
+      "desktop.scienceQuery.missing": "Is missing",
+      "desktop.scienceQuery.present": "Is not missing",
+      "desktop.scienceQuery.sorting": "Sort by priority",
+      "desktop.scienceQuery.addSort": "Add sort key",
+      "desktop.scienceQuery.dropSort": "Remove sort key",
+      "desktop.scienceQuery.direction": "Sort direction",
+      "desktop.scienceQuery.ascending": "Ascending",
+      "desktop.scienceQuery.descending": "Descending",
+      "desktop.scienceQuery.moveUp": "Increase priority",
+      "desktop.scienceQuery.limit": "Rows per page",
+      "desktop.scienceQuery.apply": "Apply",
+      "desktop.scienceQuery.invalidValue": "Use up to 512 UTF-16 units and remove control characters.",
+      "desktop.scienceQuery.emptyValue": "Enter a comparison value.",
+      "desktop.scienceQuery.duplicate": "Choose each sort column only once.",
+      "desktop.scienceQuery.invalidColumn": "Choose a column in the table.",
+      "desktop.scienceQuery.scope": "Choose columns from this page. Rules apply to all rows."
+    },
+    "zh-CN": {
+      "desktop.scienceQuery.title": "筛选与排序",
+      "desktop.scienceQuery.filters": "满足全部条件",
+      "desktop.scienceQuery.addFilter": "添加条件",
+      "desktop.scienceQuery.dropFilter": "移除条件",
+      "desktop.scienceQuery.column": "列",
+      "desktop.scienceQuery.operator": "条件",
+      "desktop.scienceQuery.value": "比较值",
+      "desktop.scienceQuery.contains": "包含",
+      "desktop.scienceQuery.eq": "等于",
+      "desktop.scienceQuery.ne": "不等于",
+      "desktop.scienceQuery.gt": "大于",
+      "desktop.scienceQuery.ge": "大于或等于",
+      "desktop.scienceQuery.lt": "小于",
+      "desktop.scienceQuery.le": "小于或等于",
+      "desktop.scienceQuery.missing": "是缺失值",
+      "desktop.scienceQuery.present": "非缺失值",
+      "desktop.scienceQuery.sorting": "按优先级排序",
+      "desktop.scienceQuery.addSort": "添加排序列",
+      "desktop.scienceQuery.dropSort": "移除排序列",
+      "desktop.scienceQuery.direction": "排序方向",
+      "desktop.scienceQuery.ascending": "升序",
+      "desktop.scienceQuery.descending": "降序",
+      "desktop.scienceQuery.moveUp": "提高优先级",
+      "desktop.scienceQuery.limit": "每页行数",
+      "desktop.scienceQuery.apply": "应用",
+      "desktop.scienceQuery.invalidValue": "比较值不能超过 512 个 UTF-16 码元，且不能包含控制字符。",
+      "desktop.scienceQuery.emptyValue": "请输入比较值。",
+      "desktop.scienceQuery.duplicate": "排序列不能重复。",
+      "desktop.scienceQuery.invalidColumn": "请选择表中的列。",
+      "desktop.scienceQuery.scope": "可选择本页显示的列，条件对所有行生效。"
+    }
+  }
+}

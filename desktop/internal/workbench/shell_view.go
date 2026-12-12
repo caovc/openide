@@ -6,6 +6,7 @@ import (
 	"github.com/1lck/Lithe-IDEA/desktop/internal/shortcuts"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"slices"
 )
 
 // shellMain declares the column between the stripes: the top row, which holds the editor and
@@ -18,18 +19,38 @@ func (a *App) shellMain(c ui.C, plan shellPlan, open [slotCount]int, hidden *slo
 		a.layout.mainHook = func(d *ui.DrawContext) { a.layout.mainRect = d.Rect }
 	}
 	ui.Column(c).Fill().Draw(a.layout.mainHook).Children(func() {
+		if p := a.project; p != nil && p.scienceLayout.expanded != "" {
+			id := p.scienceLayout.expanded
+			if n := slices.Index(open[:], catalogIndex[id]); n >= 0 {
+				a.shellPanel(c, slot(n), open[n], hidden).Fill()
+				return
+			}
+			p.scienceLayout.expanded = ""
+		}
 		ui.Row(c).Fill().Children(func() {
 			if plan.left() {
 				a.shellColumn(c, open, hidden, slotLeftTop, slotLeftBottom, shellSplitLeftColumn, plan.leftUpperH).Width(plan.leftW).Shrink(0)
 				a.shellSplitter(c, shellSplitLeft).Mins(shellPanelMin, shellEditorMin)
 			}
-			a.editorArea(c)
+			if plan.science && plan.bottom() {
+				ui.Column(c).Fill().Children(func() {
+					a.editorArea(c)
+					a.shellSplitter(c, shellSplitBottom).Mins(plan.topMin, shellPanelHeightMin)
+					location := slotBottomLeft
+					if !plan.bottomLeft {
+						location = slotBottomRight
+					}
+					a.shellPanel(c, location, open[location], hidden).FillWidth().Height(plan.bottomH).Shrink(0)
+				})
+			} else {
+				a.editorArea(c)
+			}
 			if plan.right() {
 				a.shellSplitter(c, shellSplitRight).Mins(shellEditorMin, shellPanelMin)
 				a.shellColumn(c, open, hidden, slotRightTop, slotRightBottom, shellSplitRightColumn, plan.rightUpperH).Width(plan.rightW).Shrink(0)
 			}
 		})
-		if !plan.bottom() {
+		if plan.science || !plan.bottom() {
 			return
 		}
 		a.shellSplitter(c, shellSplitBottom).Mins(plan.topMin, shellPanelHeightMin)
@@ -102,7 +123,7 @@ func (a *App) shellPanel(c ui.C, s slot, index int, hidden *slot) ui.Box {
 	p := a.project
 	tabbed := tool.id == itemGit
 	header := float32(toolTitleHeight)
-	if tabbed || tool.id == itemScience || tool.id == itemTerminal || tool.id == itemCommit || tool.id == itemRun || tool.id == itemReferences || tool.id == itemProblems {
+	if tabbed || isScienceItem(tool.id) || tool.id == itemTerminal || tool.id == itemCommit || tool.id == itemRun || tool.id == itemReferences || tool.id == itemProblems {
 		header = panelHeaderHeight
 	}
 	if tool.id == itemFind && p != nil {
@@ -127,7 +148,9 @@ func (a *App) shellPanel(c ui.C, s slot, index int, hidden *slot) ui.Box {
 			// window shows its tabs without the title, which would only repeat it.
 			// The Agent tool window shows the switcher of its conversations in place of its name
 			// while one is shown.
-			if tool.id == itemCommit && p != nil {
+			if isScienceItem(tool.id) && p != nil {
+				a.scienceHeader(c.Part("science").Key(tool.id), p, tool.id)
+			} else if tool.id == itemCommit && p != nil {
 				a.commitTabs(c)
 			} else if tool.id != itemAgents || !a.agentsSwitcherShown(p) {
 				ui.Text(c, tool.label(a.text)).Color(a.colors.Text).Weight(gfx.WeightBold).Ellipsis()
@@ -136,8 +159,8 @@ func (a *App) shellPanel(c ui.C, s slot, index int, hidden *slot) ui.Box {
 				a.gitTabs(c)
 			}
 			switch {
-			case tool.id == itemScience && p != nil:
-				a.scienceHeader(c.Part("science"), p)
+			case isScienceItem(tool.id) && p != nil:
+				// Science controls share the tab row.
 			case tool.id == itemTerminal && p != nil:
 				// The tabs of the open project's terminals take the room a spacer would.
 				a.terminalTabs(c)
@@ -189,6 +212,10 @@ func (a *App) shellPanel(c ui.C, s slot, index int, hidden *slot) ui.Box {
 		})
 		ui.ContextMenu(hk, headerRow, func(menu *ui.MenuItems) {
 			menu.WidthRange(180, 280)
+			if isScienceItem(tool.id) {
+				a.stripeMoveMenu(c, menu, index, s.zone())
+				menu.Separator()
+			}
 			if menu.Item(i18n.SharedFormat(a.language(), "native.hideToolWindow", map[string]string{"arg1": title})).Clicked() {
 				c.After(func() {
 					a.performed("workbench.toolWindow.hide", surfaceContextMenu)
@@ -239,8 +266,8 @@ func (a *App) toolBody(c ui.C, tool item, p *project) {
 			default:
 				a.consolePageView(c)
 			}
-		case itemScience:
-			a.drawScience(c.Part("science-body"), p)
+		case itemScience, itemScienceLog, itemScienceVariables, itemSciencePackages, itemScienceHelp, itemSciencePlots, itemScienceViewer:
+			a.drawScience(c.Key(tool.id), p, tool.id)
 		case itemTerminal:
 			a.terminalToolBody(c, p)
 		case itemCommit:

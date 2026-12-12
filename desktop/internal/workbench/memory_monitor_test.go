@@ -135,7 +135,7 @@ func TestMemoryDetailsShowTheSummaryOfTheWholeInstance(t *testing.T) {
 	if !host {
 		t.Fatalf("the table of %d processes has no named row with memory and processor time for the host", len(request.Processes))
 	}
-	if got, want := h.app.memoryTooltip(), "内存：共 1.50 GB，其中 Lithe 主进程 302 MB。"; got != want {
+	if got, want := h.app.memoryTooltip(), "内存：共 1.50 GB，其中 OpenIDE 主进程 302 MB。"; got != want {
 		t.Fatalf("tooltip = %q, want %q", got, want)
 	}
 
@@ -143,7 +143,7 @@ func TestMemoryDetailsShowTheSummaryOfTheWholeInstance(t *testing.T) {
 	for _, want := range []string{
 		"1.50 GB", "压缩/换出 640 MB · 显存 96 MB · CPU 12.5% · GPU 3.0%",
 		"内存中", "压缩/换出", "CPU", "GPU",
-		"Lithe 主进程", "302 MB", "8.0%", "120 MB", "语言服务器", "1012 MB", "4.0%", "500 MB",
+		"OpenIDE 主进程", "302 MB", "8.0%", "120 MB", "语言服务器", "1012 MB", "4.0%", "500 MB",
 		"系统辅助进程", "3 个进程", "210 MB", "0.5%", "24 MB",
 		"其他子进程", "PageRenderer", "180 MB", "0.4%", "15 MB", "PageNetwork", "0.1%", "另有 2 项，共 12 MB",
 	} {
@@ -202,7 +202,7 @@ func TestMemoryDetailsHideTheFiguresWhileTheReadingFails(t *testing.T) {
 	}, nil)
 	// The next paint reads again without waiting for the interval.
 	h.app.post(func(a *App) { a.memory.sampledAt = time.Time{} })
-	h.await("a reading after the failure", func() bool { return h.shows("Lithe 目前没有启动其他进程。") })
+	h.await("a reading after the failure", func() bool { return h.shows("OpenIDE 目前没有启动其他进程。") })
 	if h.shows("无法读取进程内存。") || !h.shows("302 MB") || !h.shows("内存中") {
 		t.Fatal("the details do not show the reading that followed the failure")
 	}

@@ -272,6 +272,58 @@
       "platforms": [
         "desktop"
       ]
+    },
+    {
+      "id": "desktop.science.exit",
+      "description": "Analysis tool window: {name} session (in-memory objects will be lost)",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.maximize",
+      "description": "Analysis tool window: Maximize panel",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.restorePane",
+      "description": "Analysis tool window: Restore panel size",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.panelOptions",
+      "description": "Analysis tool window: Panel options",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.restoreLayout",
+      "description": "Analysis tool window: Restore data science layout",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.reopenTable",
+      "description": "Analysis tool window: Reopen data table",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.unsupported",
+      "description": "Analysis tool window: This panel requires an R session.",
+      "platforms": [
+        "desktop"
+      ]
     }
   ],
   "locales": {
@@ -312,7 +364,14 @@
       "desktop.science.truncated": "Earlier output omitted",
       "desktop.science.descriptor": "Open RStudio project…",
       "desktop.science.descriptorFile": "RStudio project",
-      "desktop.science.install": "Install a language or agent plugin from disk…"
+      "desktop.science.install": "Language and agent plugin settings…",
+      "desktop.science.exit": "{name} session (in-memory objects will be lost)",
+      "desktop.science.maximize": "Maximize panel",
+      "desktop.science.restorePane": "Restore panel size",
+      "desktop.science.panelOptions": "Panel options",
+      "desktop.science.restoreLayout": "Restore data science layout",
+      "desktop.science.reopenTable": "Reopen data table",
+      "desktop.science.unsupported": "This panel requires an R session."
     },
     "zh-CN": {
       "desktop.science.title": "数据科学",
@@ -351,7 +410,14 @@
       "desktop.science.truncated": "已省略较早的输出",
       "desktop.science.descriptor": "打开 RStudio 项目…",
       "desktop.science.descriptorFile": "RStudio 项目",
-      "desktop.science.install": "从磁盘安装语言或智能体插件…"
+      "desktop.science.install": "语言和智能体插件设置…",
+      "desktop.science.exit": "{name} 会话（内存中的对象将丢失）",
+      "desktop.science.maximize": "最大化面板",
+      "desktop.science.restorePane": "恢复面板大小",
+      "desktop.science.panelOptions": "面板选项",
+      "desktop.science.restoreLayout": "恢复数据科学布局",
+      "desktop.science.reopenTable": "重新打开数据表",
+      "desktop.science.unsupported": "此面板需要 R 会话。"
     }
   }
 }

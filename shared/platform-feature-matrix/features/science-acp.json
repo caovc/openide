@@ -1,0 +1,36 @@
+{
+  "id": "science-acp",
+  "area": "数据科学",
+  "group": "AI",
+  "capability": "在原生智能体面板通过 ACP 运行外部代码智能体，处理权限、流式回复与取消。",
+  "owner": "OpenIDE",
+  "verification": "安装插件，配置并登录 CLI，发送请求，检查工具调用明细，拒绝一项权限并取消后续任务。",
+  "notes": "外部智能体自行管理认证与模型访问。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "integrations/agents/main.go",
+      "integrations/agents/permissions.go",
+      "integrations/agents/main_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "integrations/agents/main.go",
+      "integrations/agents/permissions.go",
+      "integrations/agents/main_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "integrations/agents/main.go",
+      "integrations/agents/permissions.go",
+      "integrations/agents/main_test.go"
+    ]
+  }
+}

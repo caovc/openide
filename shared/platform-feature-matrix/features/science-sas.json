@@ -1,0 +1,36 @@
+{
+  "id": "science-sas",
+  "area": "数据科学",
+  "group": "SAS",
+  "capability": "通过 .NET 语言服务编辑 SAS，使用本机 Workspace COM 提交程序、读取日志和浏览数据。",
+  "owner": "OpenIDE",
+  "verification": "在已配置 SAS 的 Windows 机器上打开可信项目，检查语句和库名补全，运行 DATA 步并使用共享数据表检查结果。",
+  "notes": "SAS 的可执行服务仅用于 Windows，COM 位数必须匹配。",
+  "macos": {
+    "implementationStatus": "platform-specific",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "integrations/sas/Session.cs",
+      "integrations/sas/LanguageServer.cs",
+      "integrations/sas/tests/com.mjs"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "integrations/sas/Session.cs",
+      "integrations/sas/LanguageServer.cs",
+      "integrations/sas/tests/com.mjs"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "platform-specific",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "integrations/sas/Session.cs",
+      "integrations/sas/LanguageServer.cs",
+      "integrations/sas/tests/com.mjs"
+    ]
+  }
+}
