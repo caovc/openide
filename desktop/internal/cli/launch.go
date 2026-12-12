@@ -8,6 +8,7 @@ import (
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/installedpackage"
+	"github.com/caovc/openide/integrations"
 )
 
 // TargetKernel is the Core rule that gives an observed path its session policy.
@@ -30,6 +31,11 @@ func Target(ctx context.Context, kernel TargetKernel, path string) (string, bool
 		return "", false, err
 	}
 	file, err := Observe(ctx, kernel, abs)
+	if err == nil && file {
+		if dir, project := integrations.ProjectFolder(abs); project {
+			return dir, false, nil
+		}
+	}
 	return abs, file, err
 }
 

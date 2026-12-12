@@ -7,6 +7,7 @@ go 1.26.0
 toolchain go1.27.4
 
 require (
+	github.com/caovc/openide/integrations v0.0.0
 	github.com/creack/pty v1.1.24
 	github.com/tailscale/hujson v0.0.0-20260727124030-b80ff77dac4f
 	github.com/vivaui/viva v0.6.13-0.20261209152722-1714184d685e
@@ -23,3 +24,5 @@ require (
 )
 
 replace github.com/vivaui/viva => github.com/Lithe-IDEA/viva v0.6.13-0.20261210051922-4871f65e66f4
+
+replace github.com/caovc/openide/integrations => ../integrations

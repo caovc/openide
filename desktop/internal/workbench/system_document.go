@@ -5,10 +5,11 @@ import (
 	"path/filepath"
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/cli"
+	"github.com/caovc/openide/integrations"
 )
 
 // openSystemDocument receives Finder's Open With / default-app event. A file
-// never replaces a project, opens its parent folder or enters project services;
+// normally opens in single-file mode. Project descriptors open their workspace;
 // a folder opens as a project, as a handed launch does (launch_handoff.go).
 func (a *App) openSystemDocument(path string) {
 	a.performed("editor.systemFile.open", surfaceMenu)
@@ -17,6 +18,11 @@ func (a *App) openSystemDocument(path string) {
 		file := false
 		if err == nil {
 			file, err = cli.Observe(ctx, a.kernel, absolute)
+			if file && err == nil {
+				if root, ok := integrations.ProjectFolder(absolute); ok {
+					absolute, file = root, false
+				}
+			}
 		}
 		if err == nil {
 			err = ctx.Err()

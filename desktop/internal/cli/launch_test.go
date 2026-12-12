@@ -74,3 +74,27 @@ func TestHandOffArgsGiveALinkAsItsCanonicalHref(t *testing.T) {
 		t.Fatalf("handed %q", args)
 	}
 }
+
+func TestTargetOpensProjectDescriptorAsWorkspace(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"分析.Rproj", "analysis.rproj", "backup.Rproj.bak"} {
+		path := filepath.Join(root, name)
+		if err := os.WriteFile(path, []byte("Version: 1.0\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		got, file, err := Target(ctx, core.NewClient(), path)
+		if name == "backup.Rproj.bak" {
+			if err != nil || !file || got != path {
+				t.Fatalf("regular file: %q %v %v", got, file, err)
+			}
+		} else if err != nil || file || got != root {
+			t.Fatalf("descriptor: %q %v %v", got, file, err)
+		}
+	}
+}

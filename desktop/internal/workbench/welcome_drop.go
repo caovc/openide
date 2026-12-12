@@ -3,6 +3,8 @@ package workbench
 import (
 	"os"
 
+	"github.com/caovc/openide/integrations"
+
 	"github.com/vivaui/viva/gfx"
 )
 
@@ -23,7 +25,9 @@ func (a *App) fileDrop(event gfx.FileDropEvent) gfx.EventResult {
 				if info.IsDir() {
 					a.openProject(path)
 				} else if info.Mode().IsRegular() {
-					if a.project == nil {
+					if root, project := integrations.ProjectFolder(path); project {
+						a.openProject(root)
+					} else if a.project == nil {
 						a.openStandaloneFile(path)
 					} else {
 						a.openFile(a.project, path)
@@ -40,15 +44,24 @@ func (a *App) fileDrop(event gfx.FileDropEvent) gfx.EventResult {
 	return result
 }
 
-// welcomeFileDrop opens the first dropped folder as a project. Dropped files that are not folders
-// open nothing and say so.
+// welcomeFileDrop accepts either a directory or a recognized project descriptor.
 func (a *App) welcomeFileDrop(event gfx.FileDropEvent) gfx.EventResult {
 	if event.Phase != gfx.FileDropDrop {
 		return gfx.EventResult{}
 	}
 	folder := ""
 	for _, path := range event.Paths {
-		if info, err := os.Stat(path); err == nil && info.IsDir() {
+		info, err := os.Stat(path)
+		if err != nil {
+			continue
+		}
+		if info.Mode().IsRegular() {
+			if dir, ok := integrations.ProjectFolder(path); ok {
+				folder = dir
+				break
+			}
+		}
+		if info.IsDir() {
 			folder = path
 			break
 		}
