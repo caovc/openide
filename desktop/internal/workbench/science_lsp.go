@@ -3,6 +3,7 @@ package workbench
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
@@ -72,6 +73,12 @@ func (a *App) scienceRStarted(p *project) {
 	a.startPluginServer("r")
 }
 
+func (p *project) hasScienceREditor() bool {
+	return slices.ContainsFunc(p.docs.list, func(d *document) bool {
+		return d.languageID == "r" && !d.virtual && !d.scratch && !d.large
+	})
+}
+
 // Stopping the interpreter retires only its own LSP connection. Stopping
 // the language service by itself never calls this path or discards objects.
 func (a *App) releaseScienceArk(p *project, keepEditor bool) {
@@ -94,17 +101,13 @@ func (a *App) releaseScienceArk(p *project, keepEditor bool) {
 	if pending != nil {
 		a.dismissRuntimePreparationNotice(pending)
 	}
-	if keepEditor && !suppressed && p.trust.allowed() && !a.closingProject {
-		for _, d := range p.docs.list {
-			if d.languageID == "r" && !d.virtual && !d.scratch && !d.large {
-				if server != nil && server.project == p {
-					a.restartLSPServer(server)
-				} else {
-					a.startPluginServer("r")
-				}
-				return
-			}
+	if keepEditor && !suppressed && p.trust.allowed() && !a.closingProject && p.hasScienceREditor() {
+		if server != nil && server.project == p {
+			a.restartLSPServer(server)
+		} else {
+			a.startPluginServer("r")
 		}
+		return
 	}
 	if server != nil && server.project == p && !suppressed {
 		a.stopPluginServer(scienceArkID)
@@ -129,12 +132,9 @@ func (a *App) cancelPendingScienceR(p *project) {
 	pending.stop()
 	a.pluginServerMu.Unlock()
 	a.dismissRuntimePreparationNotice(pending)
-	for _, d := range p.docs.list {
-		if d.languageID == "r" && !d.virtual && !d.scratch && !d.large {
-			// Let Core re-plan an open editor with the new restrictions.
-			a.startPluginServer("r")
-			break
-		}
+	if p.hasScienceREditor() {
+		// Let Core re-plan an open editor with the new restrictions.
+		a.startPluginServer("r")
 	}
 }
 

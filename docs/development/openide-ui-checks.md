@@ -14,6 +14,8 @@
 
 对照 [SAS 布局](../screenshots/checks/science-profile-preview-light-zh-Hans.png)和[两倍缩放小窗口](../screenshots/checks/science-profile-switch-2x.png)。项目名变长时，标题栏应保留两个切换按钮和选择面板的入口，侧栏最后一个按钮应位于状态栏上方。SAS 设置分别检查 [Windows 界面样例](../screenshots/checks/science-settings-sas-light-default.png)和[其他平台说明](../screenshots/checks/science-settings-sas-platform-default.png)。
 
+[空白编辑区中的 R 控制台与 Ark 状态](../screenshots/checks/openide-r-console-ark.png)来自 Linux 桌面测试，采用两倍缩放。点开右下角的语言服务菜单，检查插件版本和就绪状态。按顺序输出的文字、警告、计算结果都应出现在控制台中。测试中的项目目录和包库为临时路径。
+
 1. 打开可信本地 R 项目，确认控制台自动启动、底栏语言服务就绪。关闭「自动启动 R 会话」后重新打开项目，确认只能手动启动控制台。重新开启并进入 R 布局，运行 `x <- 21`，在控制台输入 `x * 2`，暂时不要提交。切到 SAS，确认日志和逻辑库没有显示 R 的内容。R 布局仅用控制台显示输出、消息、警告和错误，面板选择和菜单均不应有日志入口。切回 R 后提交草稿，结果应为 42。
 2. 在 R 布局中移动历史、关闭包管理并调整右侧宽度，切换到 SAS 后单独隐藏结果。重新打开同一项目，应沿用最后选择的布局。只恢复当前布局，另一套布局及普通项目保持原样。
 3. 隐藏当前可见的分析页签，同组仍有页签时应自动显示其一。恢复终端按钮时，终端应保持关闭。执行计算或等待代理授权时，不允许更换布局。

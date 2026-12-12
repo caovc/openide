@@ -41,7 +41,7 @@ func (a *App) resumeScienceLanguage(p *project) {
 		return
 	}
 	p.scienceLayout.rLanguageWaiting = false
-	if !p.science.rStarted && p.trust.allowed() && !a.closingProject {
+	if !p.science.rStarted && p.trust.allowed() && !a.closingProject && p.hasScienceREditor() {
 		a.startPluginServer("r")
 	}
 }

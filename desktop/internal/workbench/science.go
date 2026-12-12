@@ -103,6 +103,11 @@ func (a *App) changeScienceIf(p *project, provider *integrations.Provider, valid
 		a.closeScience(p)
 		s.sasFlowView = flow
 		s.provider = provider
+		if current == &integrations.R && (after == nil || provider != &integrations.R) {
+			// A cancelled first handshake has no completion to wake up an
+			// editor that opened while the console was still starting.
+			a.resumeScienceLanguage(p)
+		}
 		if after != nil {
 			a.showScienceSessionProfile(p, provider)
 			after()

@@ -62,6 +62,30 @@ func TestScienceArkConsoleLifecycle(t *testing.T) {
 	}
 }
 
+func TestScienceArkStopDuringHandshake(t *testing.T) {
+	h, calls := scienceAutoStartHarness(t)
+	h.open(t.TempDir())
+	a, p := h.app, h.app.project
+	p.scienceLayout.rStartAttempted = true
+	p.science.provider = &integrations.R
+	p.science.client = datasession.New(p.ctx, &integrations.R, p.root)
+	p.science.busy = true
+	openAgentContextFile(t, h, "analysis.R", "mean(iris$Sepal.Length)\n")
+	if !p.scienceLayout.rLanguageWaiting || a.languageServerStarting("r") {
+		t.Fatal("the editor did not defer its request until the initial handshake")
+	}
+	a.changeScience(p, &integrations.R, nil)
+	yes := 1
+	a.answerPrompt(&yes)
+	if p.science.client != nil || p.scienceLayout.rLanguageWaiting || !a.languageServerStarting("r") {
+		t.Fatal("stopping the pending console did not release the editor request")
+	}
+	h.settleChain()
+	if calls.Load() != 0 || p.science.client != nil {
+		t.Fatal("an editor request restarted the stopped console")
+	}
+}
+
 func TestScienceArkStatus(t *testing.T) {
 	h := newHarnessWithOptions(t, Options{
 		Kernel: &testKernel{Client: core.NewClient()}, PluginKernel: &testKernel{Client: core.NewClient()},
