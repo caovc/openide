@@ -17,6 +17,12 @@ import (
 const pluginID = "io.github.caovc.openide-acp"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == mcpMode {
+		if len(os.Args) != 3 || runMCP(os.Args[2]) != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	backend := lithe.NewBackend("openide-acp").Version("0.1.0")
 	if err := backend.Function("acp.launch", launch); err != nil {
 		os.Exit(1)
@@ -293,9 +299,11 @@ func (s *session) response(f frame) error {
 			if !response.AgentCapabilities.LoadSession {
 				return s.fail(s.local("This agent cannot resume the conversation.", "此 Agent 不支持继续会话。"))
 			}
-			return s.open(acp.AgentMethodSessionLoad, acp.LoadSessionRequest{SessionId: acp.SessionId(*s.start.Resume), Cwd: s.start.Cwd})
+			return s.open(acp.AgentMethodSessionLoad, acp.LoadSessionRequest{
+				SessionId: acp.SessionId(*s.start.Resume), Cwd: s.start.Cwd, McpServers: mcpServers(s.start.Cwd),
+			})
 		}
-		return s.open(acp.AgentMethodSessionNew, acp.NewSessionRequest{Cwd: s.start.Cwd})
+		return s.open(acp.AgentMethodSessionNew, acp.NewSessionRequest{Cwd: s.start.Cwd, McpServers: mcpServers(s.start.Cwd)})
 
 	case acp.AgentMethodSessionNew, acp.AgentMethodSessionLoad:
 		var response acp.NewSessionResponse
