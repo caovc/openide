@@ -531,7 +531,7 @@ func (a *App) statusBar(c ui.C) {
 		a.statusPathView(c)
 		a.backgroundTasksStatus(c)
 		a.pluginWorkflowStatus(c)
-		zone := ui.Row(c).Items(ui.Center).Gap(chromeStatusGap).Children(func() {
+		zone := ui.Row(c).Shrink(1).MinWidth(0).Clip().Items(ui.Center).Gap(chromeStatusGap).Children(func() {
 			for _, i := range a.chrome.items[zoneStatus] {
 				if !a.vimStatusShown(i) {
 					continue
@@ -554,7 +554,23 @@ func (a *App) statusBar(c ui.C) {
 func (a *App) chromeStatusItem(c ui.C, i int) bool {
 	text := a.chromeStatusText(i)
 	k := c.KeyInt(i)
-	box := a.chromeBox(ui.Row(k).Height(chromeStatusItem).Shrink(0).Items(ui.Center).Gap(chromeGap).PadX(chromeStatusPad), ui.ID(k), i, false, text, false)
+	// Keep the end glyphs and the notification bell separate. When a task
+	// or a long language-server message takes space, shrink text inside its
+	// own hit target so the full reading remains available on hover.
+	pad := float32(chromeStatusPad)
+	if c.Bounds().Width < 800 {
+		pad /= 2
+	}
+	row := ui.Row(k).Height(chromeStatusItem).Items(ui.Center).Gap(chromeGap).PadX(pad)
+	switch id := a.chrome.catalog[i].id; {
+	case id == itemLock, id == itemHealth, id == itemFPS, id == itemEOL, id == itemMemory && memoryShowsIcon():
+		row = row.Shrink(0)
+	case id == itemLSP:
+		row = row.Shrink(1).MinWidth(2*pad + chromeDot + chromeGap + chromeMarkSize)
+	default:
+		row = row.Shrink(1).MinWidth(2*pad + chromeMarkSize)
+	}
+	box := a.chromeBox(row, ui.ID(k), i, false, text, false)
 	box.Children(func() {
 		switch a.chrome.catalog[i].id {
 		case itemLock:
@@ -586,7 +602,7 @@ func (a *App) chromeStatusItem(c ui.C, i int) bool {
 }
 
 func (a *App) chromeStatusLabel(c ui.C, text string) {
-	ui.Text(c, text).FontSize(a.theme.Metrics.FontSizeS).LineHeight(chromeLineHeight).Color(a.colors.Subtle)
+	ui.Text(c, text).Shrink(1).MinWidth(0).Ellipsis().FontSize(a.theme.Metrics.FontSizeS).LineHeight(chromeLineHeight).Color(a.colors.Subtle)
 }
 
 // chromeBranch declares the checked-out branch as the button that opens the branch popup, and

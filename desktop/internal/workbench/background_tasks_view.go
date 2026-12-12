@@ -46,12 +46,12 @@ func (a *App) backgroundTasksStatus(c ui.C) {
 		label = tasks[0].title
 	}
 
-	trigger := ui.Row(k).Height(chromeStatusItem).Shrink(0).Items(ui.Center).Gap(6).PadX(chromeStatusPad).
+	trigger := ui.Row(k).Height(chromeStatusItem).Shrink(1).MinWidth(backgroundTasksBarWidth+2*chromeStatusPad+20).Items(ui.Center).Gap(6).PadX(chromeStatusPad).
 		Radius(a.theme.Metrics.RadiusItem()).
 		HitWith(ui.ID(k), label, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand}).
 		Hover(ui.Look{}.Background(a.colors.Hover))
 	trigger.Children(func() {
-		ui.Text(c, label).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().MaxWidth(200)
+		ui.Text(c, label).Shrink(1).MinWidth(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().MaxWidth(200)
 		if !p.tasks.open {
 			if tasks[0].percent != nil {
 				ui.Progress(c.Part("bar"), *tasks[0].percent).Width(backgroundTasksBarWidth)

@@ -23,7 +23,9 @@ func (a *App) statusPathView(c ui.C) {
 	crumbs := a.statusPathCrumbs(p)
 	value := a.statusPathValue(p.name, crumbs)
 	k := c.Part("path")
-	ui.Row(k).Grow(1).Shrink(1).MinWidth(0).Height(chromeStatusItem).Items(ui.Center).Gap(chromeGap).Clip().
+	// Let the path consume leftover space. Measuring the full path as its
+	// flex basis would squeeze the readings even when the window is wide.
+	ui.Row(k).Basis(0).Grow(1).MinWidth(72).Height(chromeStatusItem).Items(ui.Center).Gap(chromeGap).Clip().
 		HitWith(ui.ID(k), a.text.Status.Path, gfx.HitOptions{Role: gfx.RoleStatus, Value: value, SkipFocus: true}).
 		Children(func() {
 			if crumbs.name != "" {
