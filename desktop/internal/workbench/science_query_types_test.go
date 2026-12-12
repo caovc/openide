@@ -48,6 +48,7 @@ func TestScienceQueryOperatorsByColumn(t *testing.T) {
 func TestScienceQueryTypedValues(t *testing.T) {
 	q := scienceQuery{source: &datasession.Table{Columns: []datasession.Column{
 		{Type: "numeric"}, {Type: "Date"}, {Type: "hms"}, {Type: "POSIXct"}, {Type: "logical"}, {Type: "character"},
+		{Type: "numeric", Format: "TIME8.", Length: 8},
 	}}}
 	for _, test := range []struct {
 		column           int
@@ -74,8 +75,17 @@ func TestScienceQueryTypedValues(t *testing.T) {
 		{2, "ge", "2025-2-01", "", false},
 		{3, "between", "00:00:00", "23:59:59", true},
 		{3, "eq", "1:05:00", "", false},
-		{3, "eq", "24:00:00", "", false},
-		{3, "eq", "00:00:00.1", "", false},
+		{3, "eq", "24:00:00", "", true},
+		{3, "eq", "00:00:00.1", "", true},
+		{3, "eq", "00:00:00.1234567890", "", false},
+		{3, "eq", "-25:60:00", "", false},
+		{3, "eq", "+01:00:60", "", false},
+		{3, "eq", strings.Repeat("9", 307) + ":00:00", "", false},
+		{3, "between", "24:00:00", "100:00:00", true},
+		{3, "between", "-101:00:00", "-24:00:00", true},
+		{3, "between", "-00:00:00.1", "-00:00:00.2", false},
+		{3, "between", "-00:00:00.000000001", "+00:00:00", true},
+		{3, "between", "00:00:00.000000001", "-00:00:00", false},
 		{4, "eq", "2025-01-02 03:04:05", "", true},
 		{4, "eq", "2025-01-02T03:04:05Z", "", false},
 		{5, "ne", "FALSE", "", true},
@@ -88,6 +98,10 @@ func TestScienceQueryTypedValues(t *testing.T) {
 		{6, "not_contains", "", "", false},
 		{6, "not_contains", "A", "", true},
 		{6, "between", "a", "b", false},
+		{7, "between", "00:00:00", "23:59:59", true},
+		{7, "eq", "24:00:00", "", false},
+		{7, "eq", "-01:00:00", "", false},
+		{7, "eq", "00:00:00.1", "", false},
 	} {
 		rule := datasession.Filter{Column: test.column, Op: test.op, Value: test.value, Upper: test.upper}
 		q.filters = []datasession.Filter{{Column: 1, Op: "missing"}, rule}
@@ -95,6 +109,56 @@ func TestScienceQueryTypedValues(t *testing.T) {
 		if (problem == "") != test.ok || problem != "" && !strings.Contains(problem, "2") {
 			t.Errorf("condition %+v valid=%t, got %q", rule, test.ok, problem)
 		}
+	}
+}
+
+func TestScienceQueryOffscreenColumnMetadata(t *testing.T) {
+	g := &scienceGrid{}
+	left := &datasession.Table{Name: "events", TotalColumns: 90, Columns: []datasession.Column{
+		{Name: "day", Type: "Date"}, {Name: "ok", Type: "logical"}, {Name: "elapsed", Type: "hms"},
+		{Name: "id", Type: "numeric"}, {Name: "other", Type: "character"},
+	}}
+	req := datasession.Request{Filters: []datasession.Filter{
+		{Column: 1, Op: "between", Value: "2024-01-01", Upper: "2024-01-05"},
+		{Column: 2, Op: "eq", Value: "TRUE"},
+	}, SortColumn: 3, SortKeys: []datasession.SortKey{{Column: 4}}}
+	g.accept(left, req, i18n.English)
+	for _, offset := range []int{30, 60} {
+		g.accept(&datasession.Table{Name: left.Name, TotalColumns: 90, ColumnOffset: offset, Columns: []datasession.Column{{Name: "other", Type: "character"}}}, req, i18n.English)
+	}
+	g.openColumnQuery(0)
+	q := &g.scienceQuery
+	if len(g.queryMetadata) != 4 || q.columnName(i18n.English, 1) != "1  day" || q.columnName(i18n.English, 4) != "4  id" ||
+		q.kind(3) != gridTime || q.kind(4) != gridNumber || q.kind(61) != gridTextual || q.problem(i18n.English) != "" {
+		t.Fatalf("lost filtered or sorted column metadata on a second page change, got %+v", g.queryMetadata)
+	}
+	if slices.Contains(q.operators(q.filters[1]), "between") || q.newFilter(2).Value != "TRUE" {
+		t.Fatal("offscreen logical condition offered ordered comparisons")
+	}
+	for _, upper := range []string{"2024-02-30", "2023-12-31"} {
+		q.filters[0].Upper = upper
+		if q.problem(i18n.English) == "" {
+			t.Errorf("accepted offscreen date range ending %q", upper)
+		}
+	}
+	q.filters = []datasession.Filter{{Column: 3, Op: "between", Value: "-50:00:00.1", Upper: "100:00:00"}}
+	if problem := q.problem(i18n.English); problem != "" {
+		t.Fatal(problem)
+	}
+	delete(q.metadata, 1)
+	g.openColumnQuery(0)
+	if q.kind(1) != gridDate || q.filters[0].Upper != "2024-01-05" {
+		t.Fatal("a discarded draft changed accepted conditions")
+	}
+	// Fresh metadata wins over the previous page, and removed rules lose their slots.
+	req = datasession.Request{Filters: []datasession.Filter{{Column: 1, Op: "contains", Value: "new"}}}
+	g.accept(&datasession.Table{Name: left.Name, TotalColumns: 90, Columns: []datasession.Column{{Name: "event", Type: "character"}}}, req, i18n.English)
+	if len(g.queryMetadata) != 1 || g.queryMetadata[1].Name != "event" {
+		t.Fatalf("stale columns retained %+v", g.queryMetadata)
+	}
+	g.accept(&datasession.Table{Name: left.Name, PreviewID: "new", TotalColumns: 90, ColumnOffset: 30}, req, i18n.English)
+	if len(g.queryMetadata) != 0 {
+		t.Fatal("a different preview inherited another table's metadata")
 	}
 }
 

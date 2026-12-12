@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,14 +31,7 @@ func cloneQueryFilters(filters []datasession.Filter) []datasession.Filter {
 }
 
 func (q *scienceQuery) kind(column int) gridColumnKind {
-	if q.source != nil {
-		if i := column - q.source.ColumnOffset - 1; i >= 0 && i < len(q.source.Columns) {
-			return gridKindOf(q.source.Columns[i])
-		}
-	}
-	// A saved condition can address a column on another page. Only the
-	// interpreter knows that column's type until the page is fetched.
-	return gridOther
+	return gridKindOf(q.queryColumn(column))
 }
 
 func queryOpsFor(kind gridColumnKind) []string {
@@ -126,12 +120,12 @@ func (q *scienceQuery) filterProblem(lang i18n.Language, rule datasession.Filter
 	if rule.Op == "contains" {
 		return "" // Also allowed on older numeric conditions.
 	}
-	kind := q.kind(rule.Column)
-	lo, problem := queryBound(lang, kind, rule.Value)
+	column := q.queryColumn(rule.Column)
+	lo, problem := queryBound(lang, column, rule.Value)
 	if problem != "" || rule.Op != "between" {
 		return problem
 	}
-	hi, problem := queryBound(lang, kind, rule.Upper)
+	hi, problem := queryBound(lang, column, rule.Upper)
 	if problem != "" {
 		return problem
 	}
@@ -141,10 +135,34 @@ func (q *scienceQuery) filterProblem(lang i18n.Language, rule datasession.Filter
 	return ""
 }
 
+// R hms is a signed duration. It may span days, unlike a time of day in
+// a SAS column. The R integration reads fractional seconds to nine digits.
+var queryDurationPattern = regexp.MustCompile(`^[+-]?[0-9]{2,}:[0-5][0-9]:[0-5][0-9]([.][0-9]{1,9})?$`)
+
+func queryDuration(value string) (float64, bool) {
+	if !queryDurationPattern.MatchString(value) {
+		return 0, false
+	}
+	parts := strings.Split(strings.TrimLeft(value, "+-"), ":")
+	hours, err := strconv.ParseFloat(parts[0], 64)
+	minutes, _ := strconv.ParseFloat(parts[1], 64)
+	seconds, _ := strconv.ParseFloat(parts[2], 64)
+	total := hours*3600 + minutes*60 + seconds
+	if strings.HasPrefix(value, "-") {
+		total = -total
+	}
+	return total, err == nil && !math.IsInf(total, 0)
+}
+
+func queryIsDuration(column datasession.Column) bool {
+	return strings.EqualFold(strings.TrimSpace(column.Type), "hms")
+}
+
 // ISO inputs have second precision. Compare their components in UTC, without
 // interpreting an unzoned wall time in the desktop's local time zone.
-func queryBound(lang i18n.Language, kind gridColumnKind, value string) (float64, string) {
+func queryBound(lang i18n.Language, column datasession.Column, value string) (float64, string) {
 	var layout, problem string
+	kind := gridKindOf(column)
 	switch kind {
 	case gridNumber:
 		value = strings.Trim(value, " ")
@@ -161,6 +179,12 @@ func queryBound(lang i18n.Language, kind gridColumnKind, value string) (float64,
 	case gridDate:
 		layout, problem = time.DateOnly, "desktop.scienceQuery.invalidDate"
 	case gridTime:
+		if queryIsDuration(column) {
+			if seconds, ok := queryDuration(value); ok {
+				return seconds, ""
+			}
+			return 0, i18n.Shared(lang, "desktop.scienceQuery.invalidDuration")
+		}
 		layout, problem = time.TimeOnly, "desktop.scienceQuery.invalidTime"
 	case gridDateTime:
 		layout, problem = time.DateTime, "desktop.scienceQuery.invalidDateTime"

@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"unicode"
@@ -21,17 +22,61 @@ const (
 var queryLimits = []int{50, 100, 250, 500}
 var queryOperators = []string{"contains", "eq", "ne", "gt", "ge", "lt", "le", "missing", "present"}
 
+// Retain metadata only for the absolute columns in the accepted request.
+// An unrelated horizontal page must not turn dates or booleans into text.
+type gridQueryMetadata map[int]datasession.Column
+
+func queryPageColumn(page *datasession.Table, n int) (datasession.Column, bool) {
+	if page != nil {
+		if i := n - page.ColumnOffset - 1; i >= 0 && i < len(page.Columns) {
+			return page.Columns[i], true
+		}
+	}
+	return datasession.Column{}, false
+}
+
+func (g *scienceGrid) acceptQueryMetadata(page *datasession.Table, request datasession.Request, differentSource bool) gridQueryMetadata {
+	if len(request.Filters) == 0 && request.SortColumn == 0 {
+		return nil
+	}
+	next := make(gridQueryMetadata)
+	keep := func(n int) {
+		if n < 1 || n > max(page.TotalColumns, page.ColumnOffset+len(page.Columns)) {
+			return
+		}
+		column, ok := queryPageColumn(page, n)
+		if !ok && !differentSource {
+			column, ok = queryPageColumn(g.page, n)
+			if !ok {
+				column, ok = g.queryMetadata[n]
+			}
+		}
+		if ok {
+			next[n] = column
+		}
+	}
+	for _, rule := range request.Filters {
+		keep(rule.Column)
+	}
+	keep(request.SortColumn)
+	for _, key := range request.SortKeys {
+		keep(key.Column)
+	}
+	return next
+}
+
 // The dialog is a draft. Its indices are absolute, including rules for
 // columns on a different page. Only scienceGrid.accept changes the grid.
 type scienceQuery struct {
-	open    bool
-	source  *datasession.Table
-	columns []int
-	filters []datasession.Filter
-	legacy  []datasession.Filter
-	values  *scienceQueryValues
-	order   []datasession.SortKey
-	limit   int
+	open     bool
+	source   *datasession.Table
+	metadata gridQueryMetadata
+	columns  []int
+	filters  []datasession.Filter
+	legacy   []datasession.Filter
+	values   *scienceQueryValues
+	order    []datasession.SortKey
+	limit    int
 }
 
 func (g *scienceGrid) columnFiltered(column int) bool {
@@ -53,7 +98,7 @@ func (g *scienceGrid) openColumnQuery(column int) {
 		return
 	}
 	r, q := g.request, &g.scienceQuery
-	*q = scienceQuery{open: true, source: page, limit: r.Limit, filters: cloneQueryFilters(r.Filters)}
+	*q = scienceQuery{open: true, source: page, metadata: maps.Clone(g.queryMetadata), limit: r.Limit, filters: cloneQueryFilters(r.Filters)}
 	if !slices.Contains(queryLimits, q.limit) {
 		q.limit = 100
 	}
@@ -85,11 +130,17 @@ func (g *scienceGrid) openColumnQuery(column int) {
 	}
 }
 
+func (q *scienceQuery) queryColumn(n int) datasession.Column {
+	if column, ok := queryPageColumn(q.source, n); ok {
+		return column
+	}
+	return q.metadata[n]
+}
+
 func (q *scienceQuery) columnName(lang i18n.Language, n int) string {
-	i := n - q.source.ColumnOffset - 1
-	if i >= 0 && i < len(q.source.Columns) && q.source.Columns[i].Name != "" {
+	if name := q.queryColumn(n).Name; name != "" {
 		// Ordinals distinguish duplicate names and remain stable across pages.
-		return strconv.Itoa(n) + "  " + gridText(q.source.Columns[i].Name)
+		return strconv.Itoa(n) + "  " + gridText(name)
 	}
 	return i18n.SharedFormat(lang, "desktop.scienceGrid.unnamed", map[string]string{"index": strconv.Itoa(n)})
 }

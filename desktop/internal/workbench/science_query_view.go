@@ -118,7 +118,7 @@ func (a *App) scienceConditionRow(c ui.C, q *scienceQuery, i int, columnLabel fu
 			}
 		})
 		if rule.Op == "between" {
-			submit = a.scienceConditionRange(c, rule, q.kind(rule.Column))
+			submit = a.scienceConditionRange(c, rule, q.queryColumn(rule.Column))
 		} else if narrow && queryHasValue(rule.Op) {
 			ui.Row(c.Part("operand")).FillWidth().Children(func() {
 				submit = a.scienceConditionValue(c, q, i, busy)
@@ -141,20 +141,20 @@ func (a *App) scienceConditionValue(c ui.C, q *scienceQuery, i int, busy bool) b
 		return false
 	}
 	label := i18n.Shared(lang, "desktop.scienceQuery.value")
-	kind := q.kind(rule.Column)
+	column := q.queryColumn(rule.Column)
 	if rule.Op == "contains" {
-		kind = gridTextual
+		column = datasession.Column{}
 	}
-	if kind == gridBoolean {
+	if gridKindOf(column) == gridBoolean {
 		ui.Select(c.Part("boolean"), &rule.Value, queryBooleans, nil).Label(label).Placeholder(label).Grow(1).MinWidth(0)
 		return false
 	}
-	return ui.TextField(c.Part("value"), &rule.Value, label, queryValueHint(lang, kind)).Grow(1).MinWidth(0).Submitted()
+	return ui.TextField(c.Part("value"), &rule.Value, label, queryValueHint(lang, column)).Grow(1).MinWidth(0).Submitted()
 }
 
-func (a *App) scienceConditionRange(c ui.C, rule *datasession.Filter, kind gridColumnKind) bool {
+func (a *App) scienceConditionRange(c ui.C, rule *datasession.Filter, column datasession.Column) bool {
 	lang := a.language()
-	hint := queryValueHint(lang, kind)
+	hint := queryValueHint(lang, column)
 	submit := false
 	bound := func(k ui.C, value *string, label string) {
 		ui.Text(k, label).Color(a.colors.Subtle).Shrink(0)
@@ -176,13 +176,16 @@ func (a *App) scienceConditionRange(c ui.C, rule *datasession.Filter, kind gridC
 	return submit
 }
 
-func queryValueHint(lang i18n.Language, kind gridColumnKind) string {
-	switch kind {
+func queryValueHint(lang i18n.Language, column datasession.Column) string {
+	switch gridKindOf(column) {
 	case gridNumber:
 		return i18n.Shared(lang, "desktop.scienceQuery.numberHint")
 	case gridDate:
 		return i18n.Shared(lang, "desktop.scienceQuery.dateHint")
 	case gridTime:
+		if queryIsDuration(column) {
+			return i18n.Shared(lang, "desktop.scienceQuery.durationHint")
+		}
 		return i18n.Shared(lang, "desktop.scienceQuery.timeHint")
 	case gridDateTime:
 		return i18n.Shared(lang, "desktop.scienceQuery.dateTimeHint")

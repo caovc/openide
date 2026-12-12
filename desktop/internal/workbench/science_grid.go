@@ -18,6 +18,7 @@ type scienceGrid struct {
 	gridPresentation
 	page                *datasession.Table
 	request             datasession.Request
+	queryMetadata       gridQueryMetadata
 	state               ui.TableState
 	selected            ui.Selection
 	filter              ui.Field
@@ -42,6 +43,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 	}
 	if page != g.page {
 		differentSource := g.page == nil || page.Name != g.page.Name || page.PreviewID != g.page.PreviewID
+		g.queryMetadata = g.acceptQueryMetadata(page, request, differentSource)
 		if differentSource {
 			g.export.includeRowNames, g.hideRowNames = false, false
 			g.mode = gridHeaderBoth
