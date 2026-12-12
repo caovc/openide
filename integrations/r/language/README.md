@@ -1,6 +1,6 @@
 # R (Posit Ark) for OpenIDE
 
-The plugin connects OpenIDE’s language client and native Debug window to R. It runs
+The plugin connects the R console, language client and native Debug window to Ark. It runs
 [Posit Ark](https://github.com/posit-dev/ark/releases/tag/0.1.252) locally.
 R scripts have completion, hover help, signature hints, diagnostics, definitions,
 references, rename, symbols and folding, subject to the editor’s LSP support.
@@ -12,9 +12,14 @@ Packaged OpenIDE includes this plugin. The first launch installs it into the
 user plugin directory. OpenIDE applies newer bundled patches to its own
 enabled, unmodified installation when the requested permissions and program
 declarations stay within the previous approval. Manual installs, disabled
-or removed plugins and competing R providers take precedence. Local development builds and manual upgrades use the ZIP below.
-Starting a console session in a trusted local project starts the R language service
-even with no source document open. Opening a script reuses that server.
+or removed plugins and competing R providers take precedence. The console requires the verified plugin included with this build (0.2.2).
+A manual install must match the bundled files. For a development build, run
+`./scripts/desktop/with-ark.sh run -tags dev ./cmd/openide` at the repo root.
+
+Entering the R layout in a trusted local project starts the R console and
+language service by default. Settings → Data Science → R lets you opt out.
+Opening a script reuses the live kernel. When a script already has an editor-only
+server, starting the console reconnects that editor to the active environment.
 Ordinary typing and Tab use the local runtime index. An explicit completion
 (Ctrl+Space or the braces button) can also query the local Ark server with
 a temporary, unsaved draft up to 16 KiB. Only identifier, function and
@@ -44,12 +49,13 @@ Go still needs the dependencies in `go.sum` available locally or via a proxy.
 
 The package includes Ark, the adapter and all syntax data. It does not require
 a separate Ark, Python, Jupyter installation or the R `languageserver` package.
-The LSP kernel starts with `--vanilla` and has a separate global environment
-from the console. Session-only objects and paths added by `.Rprofile`, including
-automatic renv activation, are not inherited. A shared library location can be
-specified in `R_LIBS_USER` before starting the editor.
+The console runs in an interactive Ark kernel with `--vanilla`. Install
+`jsonlite` into the selected R installation. The R bridge is sourced once into
+the kernel and implements object, table, package, plot and documentation
+operations there. A language server restart preserves session variables.
+Set `R_LIBS_USER` before launch to select a shared library directory.
 
-On macOS, version 0.2.1 of the adapter checks both `lib/libR.dylib` and
+On macOS, the adapter checks both `lib/libR.dylib` and
 `library/base/DESCRIPTION`. Homebrew exposes a library link in the package
 prefix, while the actual R home is usually under `lib/R`. If the log reports
 “Can't detect R version”, run `R RHOME` in Terminal and check any explicit
@@ -87,12 +93,15 @@ and remote targets are outside this adapter's launch mode.
 
 ## Protocol and checks
 
-The Go adapter starts a local Ark kernel using the Jupyter registration
-handshake. A temporary, user-private file in the host’s workspace state
-directory supplies a fresh signing key. The adapter checks signed messages,
-waits for `iopub_welcome`, opens the `lsp` comm and forwards LSP frames
-bidirectionally between stdio and Ark’s loopback socket. It requests kernel
-shutdown on disconnect and reaps the child process.
+The adapter starts the local kernel using Jupyter registration. In
+`--session` mode the desktop owns a private temporary directory for
+signed connection details, the dispatcher, bounded request and response
+files, and session artifacts. The language transport receives the directory
+for this workspace only after the package and workspace trust checks.
+It opens the `lsp` comm and forwards stdio frames to Ark over loopback.
+Disconnecting the language service leaves the console running. Stopping
+the session releases its process tree and temporary state. Installed
+application and plugin files stay read-only.
 
 After packaging, run the unit tests and the test against the real R installation
 
@@ -113,9 +122,9 @@ breakpoints it runs the script with `source()` in the private kernel.
 To test the full desktop path after building the plugin, run from the repository root
 
 ```sh
-OPENIDE_TEST_R_PLUGIN="$PWD/.artifacts/integrations/r-language/io.github.caovc.r" \
-  ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' \
-  -count=1 -run '^TestVisualScienceDebugR$' ./internal/workbench
+./scripts/desktop/with-ark.sh test -tags 'dev vivahead lithevisual' \
+  -count=1 -run '^Test(VisualScienceArk|VisualScienceDebugR|ScienceAutoStart|ArkSession)' \
+  ./internal/workbench ./internal/datasession
 ```
 
 ## Third-party files
