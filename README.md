@@ -23,9 +23,31 @@ OpenIDE is under active development on [feat/data-science-workbench](https://git
 
 Try the [grid examples](./docs/development/openide-grid-demo.R) to compare column names and labels, inspect nested cells, or review missing values and distributions **on the current page**. After a computation, refresh named tables before copying data. On Linux and macOS, interrupt a long R calculation with Esc in the console to keep the session. The [widget examples](./docs/development/openide-widgets-demo.R) can open in the viewer or a browser. The [Shiny example](./docs/development/openide-shiny-demo.R) runs in the current R session until stopped from the external browser.
 
+## Menus and session settings
+
+On macOS, open **OpenIDE → Settings** (⌘,). On Windows and Linux, use **… → File → Settings** in the top left. In a project window, use **Data Science** to open the R or SAS settings directly, run a line, selection or script, manage sessions, show panels or restore the layout.
+
+| Settings → Data Science | Options |
+| --- | --- |
+| [R](./docs/screenshots/checks/science-settings-r-light-default.png) | Choose `Rscript`, turn automatic console suggestions on or off, and select a pipe. Ctrl+Space still requests suggestions when automatic suggestions are off. |
+| [SAS](./docs/screenshots/checks/science-settings-sas-light-default.png) | On Windows, select the `OpenIDE.Sas.exe` build matching the local SAS COM architecture and choose whether to keep the current panel after execution. [Other platforms](./docs/screenshots/checks/science-settings-sas-platform-default.png) show the system requirement. |
+
+Choose an absolute path and click **Apply path**. New sessions for this user will use that executable. Clear the field and apply to restore automatic discovery. Changing the path leaves running sessions and the Ark and SAS language service settings intact.
+
 ## Arrange the workspace
 
-Open a local analysis project or script to put Console, Log and History below the editor. Variables and Packages sit above Plots, Viewer and Help on the right. Drag a sidebar icon to another dock area or use **… → Move to** in the pane header. Use the arrow to maximize a pane and **… → Restore data science layout** to reset the arrangement.
+In a local project, click **R** or **SAS** in the title bar or select a layout in the **Data Science** menu. Both layouts share the editor.
+
+| Layout | Left | Below the editor | Top right | Bottom right |
+| --- | --- | --- | --- | --- |
+| R | Project | Console, Log, History | Variables, Packages | Plots, Viewer, Help |
+| SAS | Project, Libraries | Log, Console | Flow, Tasks | Results |
+
+[Choose R panels](./docs/screenshots/checks/science-profile-options-r-dark-en.png) · [Choose SAS panels](./docs/screenshots/checks/science-profile-options-sas-dark-en.png) · [SAS layout preview](./docs/screenshots/checks/science-profile-preview-light-zh-Hans.png)
+
+Click the panel icon beside **R / SAS** to choose analysis panels and workspace tools such as Terminal, Git and Agents. Drag a sidebar icon or choose **… → Move to** to dock a panel. Drag the dividers to resize it. Use the arrow to maximize a panel temporarily. **Reset this layout** affects only the selected preset. OpenIDE remembers the two arrangements separately and the last manual choice for each project. SAS-only projects start with the SAS layout. Mixed projects default to R.
+
+Changing the layout preserves the current session and draft. If the languages differ, return to the original layout or use Console or Log to switch sessions. **Stopping a session clears its in-memory objects.** Layout switching is unavailable during computation or a running flow. macOS and Linux can preview SAS layouts. Local SAS execution requires Windows.
 
 Open a data frame or SAS table in an editor tab, then drag the tab into a split to compare data with code. Open up to eight data tabs. Temporary results reuse one preview tab. Drag a column boundary to resize it or double-click to fit. Combine up to eight filters and four sort keys. Row details reveal long cell values.
 
@@ -48,7 +70,7 @@ make build
 
 ### Run your first R analysis
 
-1. Install R and make `Rscript` available on the IDE’s PATH. In R, run `install.packages("jsonlite")`. Install `renv`, `htmlwidgets` and `DT` as needed.
+1. Install R and make `Rscript` available on the IDE’s PATH or choose it in R settings. In R, run `install.packages("jsonlite")`. Install `renv`, `htmlwidgets` and `DT` as needed.
 2. Open a trusted local project and create `analysis.R`. Select the following code and press **Ctrl+Enter** (**⌘+Enter** on macOS). With no selection, the shortcut runs the current line.
 3. Check the console below the editor. Open `cars` in Variables and inspect the scatter plot in Plots.
 
@@ -71,7 +93,7 @@ The console uses the editor’s syntax colors for drafts and submitted code. Aft
 | Insert `<-` in an R script or console | Alt+Minus | Option+Minus |
 | Insert a pipe | Ctrl+Shift+M | ⌘⇧M |
 
-Choose the native R pipe `|>` (default) or `%>%` under **Settings → Editor → R pipe operator** or in the console’s **…** menu. Load magrittr or tidyverse before running code that uses `%>%`.
+Choose the native R pipe `|>` (default) or `%>%` under **Settings → Data Science → R**, in the editor settings or in the console’s **…** menu. Load magrittr or tidyverse before running code that uses `%>%`.
 
 Browse and zoom plots, save the original PNG, export a lossless TIFF or use JPEG and BMP with a white background. Supported base R graphics can also be exported to PDF or SVG. SVG requires Cairo. Plots with raster images, grid graphics, ggplot2 or custom callbacks use raster export.
 

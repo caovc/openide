@@ -23,9 +23,31 @@ OpenIDE 是面向 **R 和 SAS 数据分析**的原生桌面 IDE。它沿用 Lith
 
 运行[数据表示例](./docs/development/openide-grid-demo.R)，切换列名和标签、查看嵌套对象，或在列概览里检查**当前页**的缺失值与分布。重新计算后请先刷新命名表。Linux 和 macOS 可在控制台按 Esc 中断耗时计算并保留 R 会话。[网页组件示例](./docs/development/openide-widgets-demo.R)可在查看器或外部浏览器打开。[Shiny 示例](./docs/development/openide-shiny-demo.R)会占用当前 R 会话，点击外部网页上的「停止应用」后才能继续执行命令。
 
+## 菜单与会话设置
+
+macOS 用 **OpenIDE → 设置**（⌘,），Windows 和 Linux 用左上角 **… → 文件 → 设置**。在项目窗口的 **数据科学** 菜单里，可以直接进入 R 或 SAS 设置，运行当前行、选区或整个脚本，管理会话，显示面板或恢复布局。
+
+| 设置 → 数据科学 | 可配置的行为 |
+| --- | --- |
+| [R](./docs/screenshots/checks/science-settings-r-dark-default.png) | 指定 `Rscript`，开关控制台自动补全，选择管道符。关闭自动补全后仍可用 Ctrl+空格手动请求候选。 |
+| [SAS](./docs/screenshots/checks/science-settings-sas-light-default.png) | Windows 上指定与本机 SAS COM 位数匹配的 `OpenIDE.Sas.exe`，设置执行后是否保持在当前面板。其他系统显示平台说明。 |
+
+为当前用户选择可执行文件的绝对路径并点 **应用路径**，下次启动会话时生效。清空路径并应用可恢复自动查找。修改路径不会中断当前会话，也不会更改 Ark 或 SAS 语言服务的插件配置。
+
 ## 工作台布局
 
-打开本地分析项目或脚本后，项目树在左侧，编辑器在中央，控制台、日志和历史在下方，变量与包在右上方，图表、查看器和帮助在右下方。拖动侧栏图标，或从窗格的 **… → 移动到** 选择停靠区。右上角的箭头可以最大化窗格。用 **… → 恢复数据科学布局** 还原默认排布。
+在本地项目的标题栏单击 **R** 或 **SAS** 即可切换，也可从 **数据科学** 菜单选择布局。两套布局共用编辑器。
+
+| 布局 | 左侧 | 编辑器下方 | 右上 | 右下 |
+| --- | --- | --- | --- | --- |
+| R | 项目 | 控制台、日志、历史 | 变量、包管理 | 图表、查看器、帮助 |
+| SAS | 项目、逻辑库 | 日志、控制台 | 流程、任务 | 结果 |
+
+[R 面板选择](./docs/screenshots/checks/science-profile-options-r-light-zh-Hans.png) · [SAS 面板选择](./docs/screenshots/checks/science-profile-options-sas-light-zh-Hans.png) · [SAS 布局预览](./docs/screenshots/checks/science-profile-preview-light-zh-Hans.png)
+
+点击 **R / SAS** 旁的分区图标，勾选分析面板和项目、终端、Git、AI 等工具。拖动侧栏图标或使用 **… → 移动到** 调整停靠区，拖动分隔条调整宽度和高度。面板的右上箭头可以临时最大化。**恢复此布局** 只重置当前预设。两套布局分别保存，每个项目单独记住上次手动选择。首次使用时，只有 SAS 脚本的分析项目采用 SAS 布局，混合项目优先采用 R 布局。
+
+切换布局会保留当前会话和草稿。新布局与会话语言不同时，可切回原布局，或在控制台或日志面板确认切换会话。**停止旧会话会清除内存中的对象**。计算或流程正在执行时，布局切换暂时不可用。macOS 和 Linux 可预览 SAS 布局，执行 SAS 需要 Windows。
 
 双击数据框或 SAS 表，在编辑器标签页中查看数据。可以同时打开最多 8 张表，临时表达式共用一个预览标签。可以拖动标签到另一个编辑器分栏，拖动列边界调整宽度、双击自适应，组合最多 8 条筛选条件和 4 个排序键。行详情可查看完整单元格。
 
@@ -50,7 +72,7 @@ make build
 
 ### 运行第一个 R 分析
 
-1. 安装 R，确保启动 IDE 的环境能找到 `Rscript`。在 R 中运行 `install.packages("jsonlite")`。按需安装 `renv`、`htmlwidgets` 和 `DT`。
+1. 安装 R，确保启动 IDE 的环境能找到 `Rscript`，或在 R 设置里指定路径。在 R 中运行 `install.packages("jsonlite")`。按需安装 `renv`、`htmlwidgets` 和 `DT`。
 2. 打开一个可信的本地项目，创建 `analysis.R`。在编辑器内选中下面的代码，按 **Ctrl+Enter**（macOS 用 **⌘+Enter**）。未选中代码时执行当前行。
 3. 在下方的控制台查看输出，打开“变量”中的 `cars` 检查数据，在“图表”里查看散点图。
 
@@ -71,7 +93,7 @@ plot(cars$wt, cars$mpg, xlab = "Weight", ylab = "MPG")
 | 在 R 编辑器或控制台插入 `<-` | Alt + 减号键 | Option + 减号键 |
 | 插入管道符 | Ctrl+Shift+M | ⌘⇧M |
 
-在「设置 → 编辑器 → R 管道符」或控制台的「…」菜单里可选 R 原生的 `|>`（默认）或 `%>%`。运行含 `%>%` 的代码前请加载 magrittr 或 tidyverse。
+在「设置 → 数据科学 → R」、编辑器设置或控制台的「…」菜单里可选 R 原生的 `|>`（默认）或 `%>%`。运行含 `%>%` 的代码前请加载 magrittr 或 tidyverse。
 
 图表面板可以浏览历史、缩放和导出。PNG 保留原图，TIFF 无损转换，JPEG 和 BMP 使用白色背景。支持重放的基础 R 图形还能导出为 PDF 和 SVG。SVG 需要 R 支持 Cairo。包含栅格、grid、ggplot2 或自定义绘图回调的图形仅提供位图格式。
 

@@ -13,7 +13,7 @@ node integrations/sas/scripts/package.mjs win-x64
 如果 SAS Integration Technologies Client、SAS IOM OLE DB Provider 只注册了 32 位 COM 接口，请把参数改为 `win-x86`。两个目标使用相同的输出目录，保留多个版本时分别复制产物。
 
 1. 在 IDE 的插件设置中选择从磁盘安装，打开 `.artifacts/integrations/sas/io.github.caovc.sas.zip`，核对并确认权限。插件包含 .NET 运行时。语言服务不要求本机有 SAS 许可证。
-2. 运行 SAS 代码需要同一台 Windows 电脑上的已授权 SAS 9.4、SAS Integration Technologies Client、SAS IOM OLE DB Provider 和 Windows ADO。把 `.artifacts/integrations/sas/` 中的 `OpenIDE.Sas.exe` 和许可文件复制到固定目录，将该目录加入当前用户的 PATH，重新启动 IDE。
+2. 运行 SAS 代码需要同一台 Windows 电脑上的已授权 SAS 9.4、SAS Integration Technologies Client、SAS IOM OLE DB Provider 和 Windows ADO。把 `.artifacts/integrations/sas/` 中的 `OpenIDE.Sas.exe` 和许可文件复制到固定目录，在「设置 → 数据科学 → SAS」选择该程序并点「应用路径」。也可以将该目录加入当前用户的 PATH，清空设置中的路径并应用，然后重新启动 IDE。修改程序路径只影响新会话。
 3. 在受信任的项目中打开 SAS 文件，选择 SAS 会话并执行代码。会话使用当前 Windows 身份通过本机 COM 协议创建 Workspace。一次会话内保留 WORK、宏和已分配的逻辑库。
 
 ```sas
@@ -27,7 +27,7 @@ proc sgplot data=work.demo;
 run;
 ```
 
-可在逻辑库中选择 `WORK.DEMO`，查看字段属性或在表格中筛选、排序和分页。
+可在逻辑库中选择 `WORK.DEMO`，查看字段属性或在表格中筛选、排序和分页。在 SAS 设置中可选择执行后保留当前面板。此时请主动打开日志与结果查看输出。
 
 ## 逻辑库和字段
 
