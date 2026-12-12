@@ -38,6 +38,10 @@ Entering the R layout in a trusted local project starts **one interactive Ark se
 
 `interactive()` returns `TRUE`. Messages, warnings and errors appear in the R console. Typing and Tab use the session index. Ctrl+Space or the braces button also requests completions from the same local Ark kernel using a temporary draft of up to 16 KiB. The draft stays unsaved and unexecuted. See the [Shiny example](docs/development/openide-widget-checks.md).
 
+During a long command, the console shows output as R writes it. Try `name <- readline("Name: ")`. Press Enter to reply or Esc to interrupt and keep the session. Replies stay out of command history. The default Ark password prompt masks typing. Only answer trusted R code, which can read and save your reply.
+
+Press ⌘F on macOS or Ctrl+F on Windows and Linux to search the R console output. Enter moves to the next match, Shift+Enter to the previous one, and Esc closes the search. Ctrl+R searches command history.
+
 ## Arrange the workspace
 
 In a local project, click **R** or **SAS** in the title bar or select a layout in the **Data Science** menu. Both layouts share the editor.
@@ -133,7 +137,7 @@ Install the [ACP plugin](./integrations/agents/README.md) and start or resume a 
 
 ### Plugin packages
 
-The desktop installer seeds Ark on first launch. It updates its own unmodified, enabled plugin to compatible patch releases. Manual installations, disabled or removed plugins and competing R providers take precedence. The interactive console requires the verified plugin shipped with this build (0.2.2). When upgrading a manual installation, use the matching ZIP from the same package. The development launcher above embeds the plugin and needs Node.js 20+, curl and the platform archive utilities.
+The desktop installer seeds Ark on first launch. It updates its own unmodified, enabled plugin to compatible patch releases. Manual installations, disabled or removed plugins and competing R providers take precedence. The interactive console requires the verified plugin shipped with this build (0.2.3). When upgrading a manual installation, use the matching ZIP from the same package. The development launcher above embeds the plugin and needs Node.js 20+, curl and the platform archive utilities.
 
 Build the plugins you need from the repository root. Use Node.js 22+ for the first two packaging scripts. Packaging the R plugin requires curl and either zip/unzip on Unix or tar.exe on Windows. The SAS build also requires the .NET 10 SDK. On Linux x86_64, run `bash scripts/openide/setup-cloud-dotnet.sh` and then `source .artifacts/integrations/dotnet/activate.sh` for the build SDK. In **Settings → Plugins**, choose **Install from Disk** and select the corresponding ZIP file under `.artifacts/integrations/`.
 

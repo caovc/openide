@@ -40,7 +40,35 @@
 
 [会话客户端](../../desktop/internal/datasession/ark.go)通过[适配器](../../integrations/r/language/console.go)向同一内核发送 Jupyter 请求。R 控制台、变量、表格、帮助、图表、包管理和授权的代理操作共享对象。编辑器和控制台补全通过 LSP 使用这个内核。[桌面验收](../../desktop/internal/workbench/science_lsp_visual_test.go)清空本地候选缓存后仅提供名称前缀，验证能补全之前执行的变量。另测先开脚本、后开控制台、执行中重启语言服务、停止控制台后继续编辑、撤销信任。调试脚本使用独立的 Ark 调试内核。
 
-Linux 下用 R 4.5.0 和 Ark 0.1.252 验证过 `interactive()` 返回 `TRUE`、赋值后跨命令读取、[同一 PID 内的中断与重连](../../integrations/r/language/console_integration_test.go)以及 [Shiny 本机浏览器](openide-widget-checks.md)。待补齐交互式标准输入、长任务实时输出，以及 Windows 端真实中断验收。
+Linux 下用 R 4.5.0 和 Ark 0.1.252 验证过 `interactive()` 返回 `TRUE`、赋值后跨命令读取、[同一 PID 内的中断与重连](../../integrations/r/language/console_integration_test.go)以及 [Shiny 本机浏览器](openide-widget-checks.md)。Windows 端仍需真机验证交互、中断及恢复。
+
+### R 控制台输入与进度
+
+用安装包内的 Ark 插件 0.2.3 启动 R。无需打开脚本。在控制台一次提交以下代码。
+
+```r
+for (i in 1:3) {
+  cat(sprintf("读取第 %d 批数据\n", i))
+  Sys.sleep(1)
+}
+answer <- readline("显示几行？ ")
+print(head(iris, as.integer(answer)))
+```
+
+1. [输出预览](../../desktop/internal/datasession/console_stream.go)约每 100 毫秒检查一次 R 已写出的内容。确认能逐条看到进度，最终结果只出现一次。单次最多读取前 256 KiB，超过时保留省略标记。未刷新的外部进程输出不会提前显示。
+2. [回答框](../../desktop/internal/workbench/science_interactive.go)出现时，输入 `3` 并按 Enter，应打印三行。按 Ctrl+L 可以清除已显示的内容，后续输出继续追加。回答不进入命令历史。切到其他面板或保留尚未发送的草稿后重复测试。
+3. 再次运行。输入时按 Esc，确认可以中断且先前的 `answer` 仍是 `"3"`。再次运行 `readline()`，直接按 Enter 应能提交空字符串。普通回答限一行、4094 个 UTF-8 字节。ACP 发起的命令无法请求控制台输入。
+4. 用 `key <- getOption("askpass")("演示密码")` 输入测试字符串。默认 Ark 密码框遮蔽字符，允许首尾空格，最多 4092 个 UTF-8 字节。检查控制台、历史和变量摘要都不自动显示该字符串。受保护的变量在本次会话中按名称隐藏预览。用户自定义的 askpass 回调保持原样。脚本仍可主动读取、输出、复制和保存密码，只对可信代码作答。
+
+[真实内核与桌面交互回归](../../desktop/internal/workbench/science_interactive_test.go)覆盖中文、连续提问、清屏、密码遮蔽和中断后的会话复用。[可视回归](../../desktop/internal/workbench/science_interactive_visual_test.go)同时核对同一语言服务仍可用。
+
+[会话测试](../../desktop/internal/datasession/ark_integration_test.go)还用同一内核依次回答 `menu()`、`askYesNo()` 和 `scan()`。Linux 双倍分辨率截图可对照[普通输入](../screenshots/checks/openide-r-interactive-input.png)和[密码遮蔽](../screenshots/checks/openide-r-interactive-password.png)。
+
+### 在 R 控制台查找输出
+
+在输出区选中一段文本，按 ⌘F（Windows 和 Linux 用 Ctrl+F）可带入选区。在输入框内也能打开查找。查找只读取已显示的控制台记录，不读取未执行的草稿或正在填写的回答。可选区分大小写、全词或正则表达式。面板宽度不足 300 点时，计数和导航按钮换到第二行。
+
+按 Enter 查找下一处，Shift+Enter 查找上一处，到首尾时循环。按 Esc 关闭查找，恢复原来的滚动位置或继续跟随最新输出。若此时 R 正在提问，焦点回到回答框。Ctrl+R 仍用于检索命令历史。
 
 ### R-008 后续计划
 
@@ -100,7 +128,7 @@ score(demo[["净 额"]])
 | R-012 · P1 · 部分 | [RStudio 参数补全][rs-console]显示函数帮助与形参。[本地候选][suggest]未查询运行时签名，不能保证当前命名空间或调试帧内的动态成员。 | 输入 `stats::median(` 时列出真实形参、来源和简短说明。切换参数高亮当前位置。旧请求晚到、对象被删除或提示符已改变时不覆盖新输入。禁止通过求值任意用户表达式生成候选。 |
 | R-013 · P0 · 已有 | [RStudio 历史][rs-console]支持前缀查找。OpenIDE [历史与输入][console]和[草稿状态][panels]按子串搜索，最多保留 100 条，跳过超 64 KiB 的命令。[独立历史窗口][history-pane]可以拖到其他停靠区。 | 输入草稿，在第一行按 ↑，在末行按 ↓ 回到草稿及原光标。Ctrl+R 或历史按钮检索，方向键和翻页键定位，Enter 取回整条，Tab 替换选区，均不执行。无匹配时 Enter 保持查询，Esc 返回提示符。拖动历史窗口，单击记录只预览。依次测试复制、插入、调回和运行，再检查清空历史的取消与确认。 |
 | R-014 · P0 · 已有 | [JB 插件回车处理][jb12]判断输入是否完整。[控制台按键][console]区分候选、历史和提交，[R 端][session]按请求整体解析。[续行](../../desktop/internal/workbench/science_console_continuation.go)在括号、字符串或运算符未结束时追加缩进与 + 提示，错误可取回修改。 | 末行输入 `mean(c(1,` 后按 Enter，应保留文本、缩进并显示续行提示。补齐后仅提交一次。Shift+Enter 手动换行。语法错误提供位置和取回入口，插入多行时不得自行执行。 |
-| R-015 · P1 · 部分 | [RStudio 输出查找][rs-console]支持匹配跳转。OpenIDE [R 控制台][panels]合并标准输出、消息、警告和错误，已有选择与增量更新，缺控制台正文的双向查找。 | 在输出区域按主键+F，输入“净 额”，显示当前序号和总数。Enter 前进、Shift+Enter 后退，可切换大小写，Esc 回原位置。新输出和头部截断后重算匹配，保持输入草稿及手动滚动位置。 |
+| R-015 · P1 · 已有 | [RStudio 输出查找][rs-console]支持匹配跳转。OpenIDE 的[查找栏](../../desktop/internal/workbench/science_console_find.go)在合并的输出、消息、警告和错误中按文本或正则表达式查找。达到匹配上限时会标明截断。 | 从输入框和选中的文本分别按主键+F，按 Enter 和 Shift+Enter 双向跳转。[交互测试](../../desktop/internal/workbench/science_console_find_test.go)检查中文、组合音标、超长行、追加输出、清屏、提问期间不误提交、关闭后恢复草稿和滚动位置。 |
 
 ## 变量、表格与导出
 

@@ -38,6 +38,10 @@ macOS 用 **OpenIDE → 设置**（⌘,），Windows 和 Linux 用左上角 **�
 
 `interactive()` 返回 `TRUE`。消息、警告和错误直接显示在 R 控制台。输入时的建议和 Tab 补全使用会话索引。Ctrl+空格或花括号按钮会把当前草稿（最多 16 KiB）临时发给同一个本机 Ark 内核请求补全，草稿不会保存或执行。参见 [Shiny 运行示例](docs/development/openide-widget-checks.md)。
 
+长任务运行时，R 写出的内容会陆续显示在控制台。试着运行 `name <- readline("姓名：")`，按 Enter 发送回答，按 Esc 中断并保留会话。回答不写入命令历史。默认密码提示会遮蔽输入内容。正在执行的 R 代码可以读取并保存回答，请只向可信代码提供密码。
+
+在 R 控制台按 ⌘F 或 Ctrl+F [查找输出](docs/development/openide-r-gap.md#在-r-控制台查找输出)。Enter 跳到下一处，Shift+Enter 跳到上一处，Esc 关闭。按 Ctrl+R 查找命令历史。
+
 ## 工作台布局
 
 在本地项目的标题栏单击 **R** 或 **SAS** 即可切换，也可从 **数据科学** 菜单选择布局。两套布局共用编辑器。
@@ -133,7 +137,7 @@ plot(cars$wt, cars$mpg, xlab = "Weight", ylab = "MPG")
 
 ### 插件安装包
 
-桌面安装包首次启动时默认安装并启用 Ark。仍启用且未经改动的内置插件会随应用更新兼容的补丁。手动安装、禁用、卸载的选择及其他 R 语言服务会保留。交互式控制台需要此构建自带的插件（0.2.2）通过验证。手动安装的用户请使用同一安装包附带的 ZIP 更新。上面的源码启动脚本会嵌入插件，需要 Node.js 20 及以上版本、curl 和系统归档工具。
+桌面安装包首次启动时默认安装并启用 Ark。仍启用且未经改动的内置插件会随应用更新兼容的补丁。手动安装、禁用、卸载的选择及其他 R 语言服务会保留。交互式控制台需要此构建自带的插件（0.2.3）通过验证。手动安装的用户请使用同一安装包附带的 ZIP 更新。上面的源码启动脚本会嵌入插件，需要 Node.js 20 及以上版本、curl 和系统归档工具。
 
 在仓库根目录按需执行下列命令。前两项打包脚本使用 Node.js 22+。R 插件打包还需要 curl 和 zip/unzip（Windows 上使用 tar.exe），SAS 构建需要 .NET 10 SDK。Linux x86_64 构建机可运行 `bash scripts/openide/setup-cloud-dotnet.sh`，再执行 `source .artifacts/integrations/dotnet/activate.sh` 激活 SDK。构建后在“设置 → 插件”中选择从磁盘安装，使用 `.artifacts/integrations/` 下对应的插件 ZIP 文件。
 
