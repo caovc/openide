@@ -165,6 +165,17 @@ func (a *App) selectScienceTool(p *project, id string) {
 }
 
 func (a *App) scienceHeader(c ui.C, p *project, id string) {
+	if id == itemScience {
+		a.scienceHeaderControls(c, p, id)
+		return
+	}
+	// Measure the room beside the shell's hide button. A docked pane can
+	// be much narrower than either its previous location or the window.
+	ui.Container(c.Part("controls")).Row().Grow(1).Basis(0).MinWidth(0).Height(panelHeaderHeight).
+		Items(ui.Center).Gap(shellHeaderGap).Children(func() { a.scienceHeaderControls(c, p, id) })
+}
+
+func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 	lang := a.language()
 	index := catalogIndex[id]
 	at := a.chrome.zoneOf(index)
@@ -183,24 +194,41 @@ func (a *App) scienceHeader(c ui.C, p *project, id string) {
 		peers = append(peers, id)
 		labels = append(labels, a.toolTitle(a.chrome.catalog[index]))
 	}
-	a.toolTabsWith(c.Part("tabs"), slices.Index(peers, id), labels, func(i int) { a.selectScienceTool(p, peers[i]) })
+	selected := slices.Index(peers, id)
+	reopen := id == itemScienceVariables && p.science.tables.recent != nil
+	const actionWidth = shellHideSize + shellHeaderGap
+	reserve := float32(2 * actionWidth)
+	if reopen {
+		reserve += actionWidth
+	}
+	compact := id != itemScience && !c.AtLeast(ui.Width(176))
+	picker := id != itemScience && len(peers) > 1 && !c.AtLeast(ui.Width(reserve+58*float32(len(peers))))
+	if picker {
+		title := labels[selected]
+		if ui.Select(c.Part("tabs"), &selected, indexRange(len(labels)), func(i int) string { return labels[i] }).
+			Label(title).Height(shellHideSize).Grow(1).Basis(0).MinWidth(0).Changed() {
+			c.After(func() { a.selectScienceTool(p, peers[selected]) })
+		}
+	} else {
+		a.toolTabsWith(c.Part("tabs"), selected, labels, func(i int) { a.selectScienceTool(p, peers[i]) })
+	}
 	if id == itemScience {
 		a.scienceSessionActions(c, p)
-	} else {
+	} else if !picker {
 		ui.Spacer(c)
 	}
-	if id == itemScienceVariables && p.science.tables.recent != nil {
-		if _, clicked := a.toolIconButton(c.Part("table"), i18n.Shared(lang, "desktop.science.reopenTable"), icons.LayoutGrid, false, false); clicked {
+	if reopen && !compact {
+		if _, clicked := a.toolIconButton(c.Part("table"), i18n.Shared(lang, "desktop.science.reopenTable"), icons.History, false, false); clicked {
 			c.After(func() { a.openScienceTable(p) })
 		}
 	}
 	l := &p.scienceLayout
 	expanded := l.expanded == id
-	icon, label := icons.ArrowUpRight, i18n.Shared(lang, "desktop.science.maximize")
+	icon, label := icons.Maximize2, i18n.Shared(lang, "desktop.science.maximize")
 	if expanded {
-		icon, label = icons.ArrowDownLeft, i18n.Shared(lang, "desktop.science.restorePane")
+		icon, label = icons.Minimize2, i18n.Shared(lang, "desktop.science.restorePane")
 	}
-	if _, clicked := a.toolIconButton(c.Part("expand"), label, icon, expanded, false); clicked {
+	toggleExpanded := func() {
 		c.After(func() {
 			if expanded {
 				l.expanded = ""
@@ -208,6 +236,11 @@ func (a *App) scienceHeader(c ui.C, p *project, id string) {
 				l.expanded = id
 			}
 		})
+	}
+	if !compact {
+		if _, clicked := a.toolIconButton(c.Part("expand"), label, icon, expanded, false); clicked {
+			toggleExpanded()
+		}
 	}
 	menuOpen := l.menu == id
 	anchor, clicked := a.toolIconButton(c.Part("options"), i18n.Shared(lang, "desktop.science.panelOptions"), icons.Ellipsis, menuOpen, false)
@@ -217,6 +250,15 @@ func (a *App) scienceHeader(c ui.C, p *project, id string) {
 	}
 	if menuOpen {
 		ui.Menu(c.Part("menu"), anchor, &menuOpen, func(menu *ui.MenuItems) {
+			if compact {
+				if reopen && menu.Item(i18n.Shared(lang, "desktop.science.reopenTable")).Icon(icons.History).Clicked() {
+					c.After(func() { a.openScienceTable(p) })
+				}
+				if menu.Item(label).Icon(icon).Clicked() {
+					toggleExpanded()
+				}
+				menu.Separator()
+			}
 			if id == itemScience && p.science.active() == &integrations.R {
 				a.sciencePipeMenu(c, menu)
 				menu.Separator()

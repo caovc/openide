@@ -71,10 +71,10 @@ func (a *App) drawScienceHistory(c ui.C, p *project) {
 	v, lang := &p.science.panels, a.language()
 	h := &v.historyPane
 	clearLabel := i18n.Shared(lang, "desktop.science.history.clear")
-	ui.Column(c.Part("history")).Fill().Clip().Background(a.colors.Editor).Children(func() {
+	ui.Container(c.Part("history")).Fill().Clip().Background(a.colors.Editor).Children(func() {
 		ui.Row(c.Part("filter-bar")).FillWidth().Height(logToolbarHeight).Shrink(0).PadX(8).Items(ui.Center).Gap(4).Children(func() {
 			search := i18n.Shared(lang, "desktop.science.console.historySearch")
-			ui.TextField(c.Part("filter"), &h.query, search, search).Icon(icons.Search).Width(360).MinWidth(0).Shrink(1)
+			ui.TextField(c.Part("filter"), &h.query, search, search).Icon(icons.Search).Tooltip(search).Width(360).MinWidth(0).Shrink(1)
 			if h.query != "" {
 				if _, clicked := a.toolIconButton(c.Part("reset"), i18n.Shared(lang, "ui.clear"), icons.X, false, false); clicked {
 					h.query = ""
@@ -109,18 +109,29 @@ func (a *App) drawScienceHistory(c ui.C, p *project) {
 		ui.Divider(c)
 		label := i18n.Shared(lang, "desktop.science.history.preview")
 		ui.Row(c.Part("actions")).FillWidth().Height(logToolbarHeight).PadX(8).Gap(4).Items(ui.Center).Shrink(0).Children(func() {
-			ui.Text(c, label).Color(a.colors.Subtle).Ellipsis().Grow(1).MinWidth(0).FontSize(a.theme.Metrics.FontSizeS)
+			if c.AtLeast(ui.Width(228)) {
+				ui.Text(c, label).Color(a.colors.Subtle).Ellipsis().Grow(1).MinWidth(0).FontSize(a.theme.Metrics.FontSizeS)
+			} else {
+				ui.Spacer(c)
+			}
 			if _, clicked := a.toolIconButton(c.Part("recall"), i18n.Shared(lang, "desktop.science.history.recall"), icons.SquareTerminal, false, false); clicked {
 				c.After(func() { a.editScienceHistory(p, depth, false) })
 			}
-			if _, clicked := a.toolIconButton(c.Part("insert"), i18n.Shared(lang, "desktop.science.history.insert"), icons.ArrowDownToLine, false, false); clicked {
+			if _, clicked := a.toolIconButton(c.Part("insert"), i18n.Shared(lang, "desktop.science.history.insert"), icons.TextCursorInput, false, false); clicked {
 				c.After(func() { a.editScienceHistory(p, depth, true) })
 			}
 			if _, clicked := a.toolIconButton(c.Part("copy"), i18n.Shared(lang, "desktop.science.history.copy"), icons.Copy, false, false); clicked {
 				a.performed("science.history.copy", surfaceButton)
 				c.After(func() { a.copyMenuText(code) })
 			}
-			if ui.Button(c.Part("run"), i18n.Shared(lang, "desktop.science.history.run")).Small().Ghost().Icon(icons.Play).Disabled(p.science.busy).Clicked() {
+			run := i18n.Shared(lang, "desktop.science.history.run")
+			button := ui.Button(c.Part("run"), run).Ghost().Icon(icons.Play).Shrink(0).Disabled(p.science.busy)
+			if c.AtLeast(ui.Width(404)) {
+				button.Small()
+			} else {
+				button.IconOnly().Size(shellHideSize, shellHideSize).Tooltip(run)
+			}
+			if button.Clicked() {
 				a.performed("science.history.run", surfaceButton)
 				c.After(func() {
 					a.requireProjectTrust(p, func() {

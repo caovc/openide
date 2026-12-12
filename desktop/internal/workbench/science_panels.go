@@ -272,7 +272,7 @@ func (a *App) scienceOutput(c ui.C, p *project, out *scienceTranscript, value, f
 	font := a.outputFont()
 	spec := textview.Spec{
 		Label: label, Source: out.lines, Revision: out.revision,
-		Scroll: true, Follow: !help, Wrap: help || out.wrap,
+		Scroll: true, Follow: out == &p.science.panels.console || out == &p.science.panels.log, Wrap: help || out.wrap,
 		Font: font.textStyle(), LineHeight: font.lineHeight(c.Canvas()), PadX: 10, PadY: 6,
 		Selection: a.terminalLook().Selection, Copy: a.copyConsoleText,
 	}

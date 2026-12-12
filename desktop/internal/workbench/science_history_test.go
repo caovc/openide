@@ -5,7 +5,60 @@ import (
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
 	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/gfx"
 )
+
+func TestScienceHistoryNarrowDock(t *testing.T) {
+	h, s := scienceConsoleHarness(t)
+	a, p := h.app, h.app.project
+	s.panels.remember("summary(iris)")
+	a.selectScienceTool(p, itemScienceHelp)
+	a.layout.right = shellPanelMin
+	h.redraw()
+	h.settleChain()
+	if topic := h.hitLabeled(h.shared("desktop.science.panels.topic")); topic.Width < 48 {
+		t.Fatalf("help field squeezed out of the dock, %+v", topic)
+	}
+	if lookup := h.hitLabeled(h.shared("desktop.science.panels.lookup")); lookup.Width != shellHideSize {
+		t.Fatalf("open topic is not an icon in the narrow dock, %+v", lookup)
+	}
+	a.reduceChrome(core.MoveChrome(itemScienceHistory, core.ZoneRightBottom, ""))
+	a.selectScienceTool(p, itemScienceHistory)
+	h.settleChain()
+	var previous gfx.Rect
+	for _, key := range []string{"recall", "insert", "copy", "run"} {
+		button := h.hitLabeled(h.shared("desktop.science.history." + key))
+		if button.Width != shellHideSize || previous.X+previous.Width > button.X {
+			t.Fatalf("history %s overlaps or was clipped, %+v after %+v", key, button, previous)
+		}
+		previous = button
+	}
+	var picker gfx.Rect
+	for _, hit := range h.driver.Snapshot().Hits {
+		if hit.Role == gfx.RoleCombobox && hit.Value == a.text.Tools.ScienceHistory && hit.Bounds.Width >= 64 {
+			picker = hit.Bounds
+			break
+		}
+	}
+	if picker.Width == 0 {
+		t.Fatal("narrow history dock has no usable tab picker")
+	}
+	h.click(center(picker))
+	h.settleChain()
+	// The stripe has a separate Help button with the same accessible
+	// name. Only an option in the open picker should receive this click.
+	for _, hit := range h.driver.Snapshot().Hits {
+		if hit.Role == gfx.RoleOption && hit.Label == a.text.Tools.ScienceHelp {
+			h.click(center(hit.Bounds))
+			h.settleChain()
+			if !a.chrome.isOpen(catalogIndex[itemScienceHelp]) || s.client != nil {
+				t.Fatalf("help selection left open tabs %v, started R=%v", a.chrome.open, s.client != nil)
+			}
+			return
+		}
+	}
+	t.Fatal("narrow tab picker did not offer Help")
+}
 
 func TestScienceHistoryPane(t *testing.T) {
 	h, s := scienceConsoleHarness(t)

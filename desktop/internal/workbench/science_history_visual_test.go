@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
 )
 
 func TestVisualScienceHistory(t *testing.T) {
@@ -26,6 +28,19 @@ func TestVisualScienceHistory(t *testing.T) {
 			h.app.selectScienceTool(p, itemScienceHistory)
 			h.settleChain()
 			if err := window.Screenshot(filepath.Join(dir, "science-history-"+mode.theme+"-"+mode.lang+".png")); err != nil {
+				t.Fatal(err)
+			}
+			h.app.layout.right = shellPanelMin
+			h.app.reduceChrome(core.MoveChrome(itemScienceHistory, core.ZoneRightBottom, ""))
+			h.app.selectScienceTool(p, itemScienceHistory)
+			h.settleChain()
+			if err := window.Screenshot(filepath.Join(dir, "science-history-narrow-"+mode.theme+"-"+mode.lang+".png")); err != nil {
+				t.Fatal(err)
+			}
+			p.science.panels.topic = "lm"
+			h.app.selectScienceTool(p, itemScienceHelp)
+			h.settleChain()
+			if err := window.Screenshot(filepath.Join(dir, "science-help-narrow-"+mode.theme+"-"+mode.lang+".png")); err != nil {
 				t.Fatal(err)
 			}
 		})
