@@ -267,6 +267,10 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	defer a.sasFlowFinished(p, req, r, err)
 	s, lang := &p.science, a.language()
 	s.busy = false
+	if req.Op == "columnValues" && err == nil {
+		a.receiveScienceValues(p, tab, req, r)
+		return
+	}
 	s.panels.objects.receive(req, r, err)
 	omitted := i18n.Shared(lang, "desktop.science.truncated")
 	scienceAppend(&s.console, r.Output, omitted)

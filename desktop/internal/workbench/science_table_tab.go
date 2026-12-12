@@ -142,6 +142,7 @@ func (a *App) closeScienceTable(p *project, tab *scienceTableTab) {
 	if !a.reduceTerminals(p, p.terms.bench, core.CloseEditor(group, tab.member, emptyPolicy(group), core.SelectAdjacent)) {
 		return
 	}
+	tab.grid.scienceQuery = scienceQuery{}
 	delete(p.science.tables.open, tab.member)
 	p.science.tables.recent = tab
 	if !active || a.project != p {

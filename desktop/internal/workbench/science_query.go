@@ -28,6 +28,8 @@ type scienceQuery struct {
 	source  *datasession.Table
 	columns []int
 	filters []datasession.Filter
+	legacy  []datasession.Filter
+	values  *scienceQueryValues
 	order   []datasession.SortKey
 	limit   int
 }
@@ -51,7 +53,7 @@ func (g *scienceGrid) openColumnQuery(column int) {
 		return
 	}
 	r, q := g.request, &g.scienceQuery
-	*q = scienceQuery{open: true, source: page, limit: r.Limit, filters: slices.Clone(r.Filters)}
+	*q = scienceQuery{open: true, source: page, limit: r.Limit, filters: cloneQueryFilters(r.Filters)}
 	if !slices.Contains(queryLimits, q.limit) {
 		q.limit = 100
 	}
@@ -69,12 +71,17 @@ func (g *scienceGrid) openColumnQuery(column int) {
 	}
 	for _, rule := range q.filters {
 		addSaved(rule.Column)
+		// An older query may have matched a formatted number as text.
+		// Preserve its operator without offering it on new conditions.
+		if slices.Contains(queryOperators, rule.Op) && !slices.Contains(queryOpsFor(q.kind(rule.Column)), rule.Op) {
+			q.legacy = append(q.legacy, datasession.Filter{Column: rule.Column, Op: rule.Op})
+		}
 	}
 	for _, key := range q.order {
 		addSaved(key.Column)
 	}
 	if column > 0 && !g.columnFiltered(column) && len(q.filters) < queryMaxFilters {
-		q.filters = append(q.filters, datasession.Filter{Column: page.ColumnOffset + column, Op: "contains"})
+		q.filters = append(q.filters, q.newFilter(page.ColumnOffset+column))
 	}
 }
 
@@ -119,19 +126,14 @@ func (q *scienceQuery) problem(lang i18n.Language) string {
 	valid := func(n int) bool {
 		return n > 0 && n <= max(q.source.TotalColumns, q.source.ColumnOffset+len(q.source.Columns))
 	}
-	for _, rule := range q.filters {
-		if !valid(rule.Column) || !slices.Contains(queryOperators, rule.Op) {
+	for i, rule := range q.filters {
+		if !valid(rule.Column) {
 			return i18n.Shared(lang, "desktop.scienceQuery.invalidColumn")
 		}
-		if !queryHasValue(rule.Op) {
-			continue
-		}
-		if !validQueryText(rule.Value) {
-			return i18n.Shared(lang, "desktop.scienceQuery.invalidValue")
-		}
-		// Equality and inequality can match the empty string, distinct from NA.
-		if rule.Value == "" && rule.Op != "eq" && rule.Op != "ne" {
-			return i18n.Shared(lang, "desktop.scienceQuery.emptyValue")
+		if problem := q.filterProblem(lang, rule); problem != "" {
+			return i18n.SharedFormat(lang, "desktop.scienceQuery.issue", map[string]string{
+				"index": strconv.Itoa(i + 1), "message": problem,
+			})
 		}
 	}
 	for i, key := range q.order {
@@ -149,11 +151,9 @@ func (q *scienceQuery) problem(lang i18n.Language) string {
 
 func (q *scienceQuery) applied(base datasession.Request) datasession.Request {
 	base.Offset, base.Limit, base.Refresh = 0, q.limit, false
-	base.Filters = slices.Clone(q.filters)
+	base.Filters = cloneQueryFilters(q.filters)
 	for i := range base.Filters {
-		if !queryHasValue(base.Filters[i].Op) {
-			base.Filters[i].Value = ""
-		}
+		trimQueryFilter(&base.Filters[i])
 	}
 	base.SortColumn, base.Descending, base.SortKeys = 0, false, nil
 	if len(q.order) > 0 {

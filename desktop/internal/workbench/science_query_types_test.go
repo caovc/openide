@@ -1,0 +1,236 @@
+package workbench
+
+import (
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/uistyle"
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
+)
+
+func TestScienceQueryOperatorsByColumn(t *testing.T) {
+	q := scienceQuery{source: &datasession.Table{ColumnOffset: 30, Columns: []datasession.Column{
+		{Type: "numeric"}, {Type: "Date"}, {Type: "hms"}, {Type: "POSIXct"}, {Type: "logical"},
+		{Type: "character"}, {Type: "factor"}, {Type: "numeric", Format: "DATE9.", Length: 8},
+	}}}
+	for _, test := range []struct {
+		column                         int
+		op, value, available, excluded string
+	}{
+		{31, "eq", "", "between", "contains"},
+		{32, "eq", "", "le", "starts"},
+		{33, "eq", "", "gt", "ends"},
+		{34, "eq", "", "in", "contains"},
+		{35, "eq", "TRUE", "ne", "between"},
+		{36, "contains", "", "starts", "between"},
+		{37, "contains", "", "not_in", "gt"},
+		{38, "eq", "", "between", "not_contains"},
+	} {
+		rule := q.newFilter(test.column)
+		ops := q.operators(rule)
+		if rule.Op != test.op || rule.Value != test.value || !slices.Contains(ops, test.available) || slices.Contains(ops, test.excluded) ||
+			!slices.Contains(ops, "missing") || !slices.Contains(ops, "present") {
+			t.Errorf("column %d got default %+v and operators %v", test.column, rule, ops)
+		}
+	}
+	if !slices.Equal(queryOperators, []string{"contains", "eq", "ne", "gt", "ge", "lt", "le", "missing", "present"}) {
+		t.Fatal("the standalone SAS task editor cannot represent range or list operands")
+	}
+}
+
+func TestScienceQueryTypedValues(t *testing.T) {
+	q := scienceQuery{source: &datasession.Table{Columns: []datasession.Column{
+		{Type: "numeric"}, {Type: "Date"}, {Type: "hms"}, {Type: "POSIXct"}, {Type: "logical"}, {Type: "character"},
+	}}}
+	for _, test := range []struct {
+		column           int
+		op, value, upper string
+		ok               bool
+	}{
+		{1, "eq", "", "", false},
+		{1, "ge", "  -2e-2 ", "", true},
+		{1, "between", ".5", "+3.", true},
+		{1, "between", "10", "2", false},
+		{1, "between", "2", "10", true},
+		{1, "between", "2", "2", true},
+		{1, "between", "1", "", false},
+		{1, "between", "1", "\n", false},
+		{1, "between", "1", "NaN", false},
+		{1, "eq", "+Inf", "", false},
+		{1, "eq", "1e999", "", false},
+		{1, "eq", "1_000", "", false},
+		{1, "eq", "0x1p3", "", false},
+		{1, "starts", "1", "", false},
+		{2, "between", "2024-02-29", "2024-03-01", true},
+		{2, "between", "2024-03-01", "2024-02-29", false},
+		{2, "eq", "2025-02-29", "", false},
+		{2, "ge", "2025-2-01", "", false},
+		{3, "between", "00:00:00", "23:59:59", true},
+		{3, "eq", "1:05:00", "", false},
+		{3, "eq", "24:00:00", "", false},
+		{3, "eq", "00:00:00.1", "", false},
+		{4, "eq", "2025-01-02 03:04:05", "", true},
+		{4, "eq", "2025-01-02T03:04:05Z", "", false},
+		{5, "ne", "FALSE", "", true},
+		{5, "eq", "true", "", false},
+		{5, "missing", "", "", true},
+		{6, "eq", "", "", true},
+		{6, "ne", "", "", true},
+		{6, "starts", "北京", "", true},
+		{6, "ends", "Z", "", true},
+		{6, "not_contains", "", "", false},
+		{6, "not_contains", "A", "", true},
+		{6, "between", "a", "b", false},
+	} {
+		rule := datasession.Filter{Column: test.column, Op: test.op, Value: test.value, Upper: test.upper}
+		q.filters = []datasession.Filter{{Column: 1, Op: "missing"}, rule}
+		problem := q.problem(i18n.English)
+		if (problem == "") != test.ok || problem != "" && !strings.Contains(problem, "2") {
+			t.Errorf("condition %+v valid=%t, got %q", rule, test.ok, problem)
+		}
+	}
+}
+
+func TestScienceQuerySavedOperands(t *testing.T) {
+	g := &scienceGrid{}
+	original := []datasession.Filter{
+		{Column: 1, Op: "in", Values: []string{"", "London"}},
+		{Column: 2, Op: "between", Value: "2", Upper: "10"},
+		{Column: 31, Op: "contains", Value: "."},
+	}
+	g.accept(&datasession.Table{Name: "sample", ColumnOffset: 30, TotalColumns: 31, Columns: []datasession.Column{{Type: "numeric"}}},
+		datasession.Request{Filters: original}, i18n.English)
+	g.openColumnQuery(0)
+	q := &g.scienceQuery
+	if problem := q.problem(i18n.English); problem != "" || !slices.Contains(q.operators(q.filters[2]), "contains") ||
+		slices.Contains(q.operators(q.newFilter(31)), "contains") {
+		t.Fatalf("legacy and offscreen operators were lost or offered on a new numeric rule, problem %q", problem)
+	}
+	q.filters[0].Values[1] = "Paris"
+	if original[0].Values[1] != "London" {
+		t.Fatal("editing a draft mutated the accepted values")
+	}
+	g.openColumnQuery(0)
+	if !reflect.DeepEqual(q.filters, original) {
+		t.Fatal("reopening a draft retained discarded changes")
+	}
+	q.filters[0].Op, q.filters[0].Value, q.filters[0].Upper = "not_in", "stale", "stale"
+	q.filters[1].Values = []string{"stale"}
+	q.filters[2] = datasession.Filter{Column: 31, Op: "missing", Values: []string{"stale"}, Value: "stale", Upper: "stale"}
+	next := q.applied(g.request)
+	want := []datasession.Filter{
+		{Column: 1, Op: "not_in", Values: []string{"", "London"}},
+		{Column: 2, Op: "between", Value: "2", Upper: "10"},
+		{Column: 31, Op: "missing"},
+	}
+	if !reflect.DeepEqual(next.Filters, want) {
+		t.Fatalf("unexpected operands %+v", next.Filters)
+	}
+	next.Filters[0].Values[0] = "changed"
+	if original[0].Values[0] != "" || q.filters[0].Values[0] != "" || q.filters[1].Values[0] != "stale" {
+		t.Fatal("sending a request changed the draft or accepted values")
+	}
+}
+
+func TestScienceQueryMembershipValidation(t *testing.T) {
+	q := scienceQuery{source: &datasession.Table{Columns: []datasession.Column{{Type: "numeric"}}}}
+	values := []string{"", "Inf"}
+	for i := len(values); i <= queryMaxValues; i++ {
+		values = append(values, strconv.Itoa(i))
+	}
+	for _, op := range []string{"in", "not_in"} {
+		rule := datasession.Filter{Column: 1, Op: op, Values: values[:queryMaxValues]}
+		if problem := q.filterProblem(i18n.English, rule); problem != "" {
+			t.Fatalf("valid display values rejected, %s", problem)
+		}
+		for _, bad := range [][]string{nil, values, {"same", "same"}, {"\n"}, {strings.Repeat("𐐀", 257)}} {
+			rule.Values = bad
+			if q.filterProblem(i18n.English, rule) == "" {
+				t.Errorf("accepted invalid list of %d values", len(bad))
+			}
+		}
+	}
+}
+
+func TestScienceQueryNarrowRangeAndBoolean(t *testing.T) {
+	a := &App{systemLanguage: i18n.English}
+	a.theme, a.colors = lightLook()
+	g := &scienceGrid{}
+	g.accept(&datasession.Table{Name: "samples", TotalColumns: 2, Columns: []datasession.Column{
+		{Name: "height", Type: "numeric"}, {Name: "flag", Type: "logical"},
+	}}, datasession.Request{}, i18n.English)
+	g.openColumnQuery(1)
+	var sent []datasession.Request
+	page := ui.NewPage(ui.PageConfig{Theme: &a.theme, BarStyle: uistyle.Bars, View: func(c ui.C) {
+		a.scienceGridPage(c, g, false, func(r datasession.Request) { sent = append(sent, r) })
+	}})
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 500, Height: 620}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	find := func(label string) gfx.Hit {
+		t.Helper()
+		hits := driver.Snapshot().Hits
+		for i := len(hits) - 1; i >= 0; i-- {
+			if hit := hits[i]; !hit.IsLabel && hit.Label == label {
+				return hit
+			}
+		}
+		t.Fatalf("missing query control %q", label)
+		return gfx.Hit{}
+	}
+	click := func(label string) {
+		t.Helper()
+		point := center(find(label).Bounds)
+		must(driver.Click(point.X, point.Y))
+		must(driver.Pump())
+	}
+	shared := func(key string) string { return i18n.Shared(a.language(), key) }
+	must(driver.Pump())
+	click(shared("desktop.scienceQuery.operator"))
+	click(shared("desktop.scienceQuery.between"))
+	lower, upper := shared("desktop.scienceQuery.lower"), shared("desktop.scienceQuery.upper")
+	apply := shared("desktop.scienceQuery.apply")
+	if find(lower).Bounds.Y >= find(upper).Bounds.Y || !find(apply).Disabled {
+		t.Fatal("the narrow dialog needs separate bounds and must block an incomplete condition")
+	}
+	click(lower)
+	must(driver.Type("1"))
+	must(driver.Key(gfx.KeyEnter, 0))
+	must(driver.Pump())
+	if !g.open || len(sent) != 0 || !find(apply).Disabled {
+		t.Fatal("Enter submitted a range without an upper bound")
+	}
+	click(upper)
+	must(driver.Type("20"))
+	must(driver.Pump())
+	if find(apply).Disabled || g.filters[0].Value != "1" || g.filters[0].Upper != "20" {
+		t.Fatalf("separate bounds not captured, %+v", g.filters)
+	}
+	click(shared("desktop.scienceQuery.column"))
+	click(g.columnName(i18n.English, 2))
+	value := shared("desktop.scienceQuery.value")
+	if hit := find(value); hit.Role != gfx.RoleCombobox || hit.Value != "TRUE" || g.filters[0].Upper != "" {
+		t.Fatalf("switch to a logical column kept the old operands, %+v", g.filters)
+	}
+	click(value)
+	click("FALSE")
+	click(apply)
+	if len(sent) != 1 || !reflect.DeepEqual(sent[0].Filters, []datasession.Filter{{Column: 2, Op: "eq", Value: "FALSE"}}) {
+		t.Fatalf("wrong logical request %+v", sent)
+	}
+}

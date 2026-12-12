@@ -1,0 +1,141 @@
+package workbench
+
+import (
+	"slices"
+	"sync/atomic"
+
+	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
+	"github.com/vivaui/viva/ui"
+)
+
+const queryMaxValues = 100
+
+// A new draft (even for the same column of the same page) must not inherit an
+// earlier lookup. Tokens stay on the desktop and never reach the interpreter.
+var scienceValueToken atomic.Uint64
+
+type scienceQueryValues struct {
+	rule, column                        int
+	selected, matches                   []string
+	search, submitted                   string
+	token                               uint64
+	started, more, failed, selectedOnly bool
+	list                                ui.ListState
+}
+
+func (q *scienceQuery) openQueryValues(i int) {
+	if !q.open || q.source == nil || i < 0 || i >= len(q.filters) {
+		return
+	}
+	rule := q.filters[i]
+	if rule.Op != "in" && rule.Op != "not_in" {
+		return
+	}
+	q.values = &scienceQueryValues{rule: i, column: rule.Column, selected: slices.Clone(rule.Values)}
+}
+
+func (q *scienceQuery) editingValues(v *scienceQueryValues) bool {
+	if v == nil || !q.open || q.values != v || v.rule < 0 || v.rule >= len(q.filters) {
+		return false
+	}
+	rule := q.filters[v.rule]
+	return rule.Column == v.column && (rule.Op == "in" || rule.Op == "not_in")
+}
+
+func (q *scienceQuery) useQueryValues(v *scienceQueryValues) {
+	if !q.editingValues(v) || len(v.selected) == 0 || len(v.selected) > queryMaxValues {
+		return
+	}
+	rule := &q.filters[v.rule]
+	rule.Value, rule.Upper, rule.Values = "", "", slices.Clone(v.selected)
+	q.values = nil
+}
+
+// Search the entire column in the accepted table, ignoring all predicates on
+// this column. Paging, sorting and uncommitted edits do not restrict choices.
+func (g *scienceGrid) queryValuesRequest() (datasession.Request, bool) {
+	v := g.values
+	if g.page == nil || g.source != g.page || !g.editingValues(v) || !validQueryText(v.search) {
+		return datasession.Request{}, false
+	}
+	v.started, v.failed, v.more, v.selectedOnly = true, false, false, false
+	v.submitted, v.token, v.matches = v.search, scienceValueToken.Add(1), nil
+	v.list = ui.ListState{}
+	req := datasession.Request{
+		Op: "columnValues", Silent: true, ValueToken: v.token,
+		Name: g.page.Name, PreviewID: g.page.PreviewID, Query: g.request.Query,
+		ValueColumn: v.column, ValueSearch: v.submitted,
+	}
+	for _, filter := range g.request.Filters {
+		if filter.Column != v.column {
+			filter.Values = slices.Clone(filter.Values)
+			req.Filters = append(req.Filters, filter)
+		}
+	}
+	return req, true
+}
+
+func (a *App) receiveScienceValues(p *project, tab *scienceTableTab, req datasession.Request, reply datasession.Response) {
+	if tab == nil || p.science.tables.open[tab.member] != tab || tab.page == nil || tab.page != tab.grid.page {
+		return
+	}
+	g := &tab.grid
+	v := g.values
+	if !g.editingValues(v) || g.source != tab.page || req.ValueToken == 0 || v.token != req.ValueToken ||
+		v.column != req.ValueColumn || v.submitted != req.ValueSearch || tab.page.Name != req.Name || tab.page.PreviewID != req.PreviewID {
+		return
+	}
+	if p != a.project || p.selectedScienceTable(p.docs.group) != tab {
+		// The lookup finished after focus moved. Returning to the table
+		// should reveal the unchanged rule, never a stranded loading state.
+		g.values = nil
+		return
+	}
+	v.token = 0
+	v.failed = !reply.OK || reply.Error != ""
+	if v.failed {
+		return
+	}
+	v.more = reply.MoreValues || len(reply.Values) > queryMaxValues
+	for _, value := range reply.Values[:min(len(reply.Values), queryMaxValues)] {
+		if !validQueryText(value) {
+			v.more = true
+			continue
+		}
+		if !slices.Contains(v.matches, value) {
+			v.matches = append(v.matches, value)
+		}
+	}
+}
+
+func (v *scienceQueryValues) toggle(value string) {
+	if i := slices.Index(v.selected, value); i >= 0 {
+		v.selected = slices.Delete(v.selected, i, i+1)
+		if len(v.selected) == 0 {
+			v.selectedOnly = false
+		}
+	} else if len(v.selected) < queryMaxValues && slices.Contains(v.matches, value) {
+		v.selected = append(v.selected, value)
+	}
+}
+
+func (v *scienceQueryValues) selectShown() {
+	for _, value := range v.matches {
+		if len(v.selected) == queryMaxValues {
+			break
+		}
+		if !slices.Contains(v.selected, value) {
+			v.selected = append(v.selected, value)
+		}
+	}
+}
+
+// send schedules work via c.After, so start the lookup in the event that
+// opened the picker. A subsequent paint alone must never issue a request.
+func (g *scienceGrid) loadQueryValues(send func(datasession.Request)) {
+	if g.values != nil && !g.values.started {
+		if request, ok := g.queryValuesRequest(); ok {
+			send(request)
+		}
+	}
+}

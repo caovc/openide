@@ -10,11 +10,17 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
+func scienceQuerySize() ui.ModalSpec { return ui.ModalSpec{Width: 688, Height: 492} }
+
 func (a *App) scienceQueryDialog(c ui.C, g *scienceGrid, title string, busy bool, send func(datasession.Request)) {
 	q, lang := &g.scienceQuery, a.language()
+	if q.values != nil {
+		a.scienceQueryValuesPage(c, g, title, busy, send)
+		return
+	}
 	submit, problem := false, ""
 	columnLabel := func(n int) string { return q.columnName(lang, n) }
-	ui.Modal(c, &q.open, title, ui.ModalSpec{Width: 624, Height: 456}, func() {
+	ui.Modal(c, &q.open, title, scienceQuerySize(), func() {
 		ui.Column(c.Part("body")).Fill().Gap(8).Children(func() {
 			ui.Row(c.Part("page")).FillWidth().Shrink(0).Gap(8).Items(ui.Center).Children(func() {
 				ui.Paragraph(c, i18n.Shared(lang, "desktop.scienceQuery.scope"), 2).Color(a.colors.Subtle).Grow(1).MinWidth(0)
@@ -36,11 +42,11 @@ func (a *App) scienceQueryDialog(c ui.C, g *scienceGrid, title string, busy bool
 				button(c.Part("filter-heading"), i18n.Shared(lang, "desktop.scienceQuery.filters"), i18n.Shared(lang, "desktop.scienceQuery.addFilter"),
 					len(q.filters) >= queryMaxFilters || len(g.page.Columns) == 0, func() {
 						local := min(max(1, g.active), len(g.page.Columns))
-						q.filters = append(q.filters, datasession.Filter{Column: g.page.ColumnOffset + local, Op: "contains"})
+						q.filters = append(q.filters, q.newFilter(g.page.ColumnOffset+local))
 					})
 				for i := range q.filters {
 					row := c.Key("condition-" + strconv.Itoa(i))
-					if a.scienceConditionRow(row, q, i, columnLabel) {
+					if a.scienceConditionRow(row, q, i, columnLabel, busy) {
 						submit = true
 					}
 				}
@@ -69,7 +75,9 @@ func (a *App) scienceQueryDialog(c ui.C, g *scienceGrid, title string, busy bool
 			submit = true
 		}
 	})
-	if q.open && submit && !busy && problem == "" {
+	if q.open && q.values != nil && !busy {
+		g.loadQueryValues(send)
+	} else if q.open && submit && !busy && problem == "" {
 		q.open = false
 		send(q.applied(g.request))
 	}
@@ -78,31 +86,117 @@ func (a *App) scienceQueryDialog(c ui.C, g *scienceGrid, title string, busy bool
 	}
 }
 
-func (a *App) scienceConditionRow(c ui.C, q *scienceQuery, i int, columnLabel func(int) string) bool {
+func (a *App) scienceConditionRow(c ui.C, q *scienceQuery, i int, columnLabel func(int) string, busy bool) bool {
 	lang, rule := a.language(), &q.filters[i]
 	submit := false
-	ui.Row(c).FillWidth().Shrink(0).Items(ui.Center).Gap(6).Children(func() {
-		ui.Select(c.Part("column"), &rule.Column, q.columns, columnLabel).Label(i18n.Shared(lang, "desktop.scienceQuery.column")).Width(200).MinWidth(80).Shrink(1)
-		ui.Select(c.Part("operator"), &rule.Op, queryOperators, func(op string) string { return scienceOperatorLabel(lang, op) }).
-			Label(i18n.Shared(lang, "desktop.scienceQuery.operator")).Width(152).MinWidth(96).Shrink(1)
-		if queryHasValue(rule.Op) {
-			label := i18n.Shared(lang, "desktop.scienceQuery.value")
-			submit = ui.TextField(c.Part("value"), &rule.Value, label, label).Grow(1).MinWidth(64).Submitted()
-		} else {
-			ui.Spacer(c)
-		}
-		if _, clicked := a.toolIconButton(c.Part("remove"), i18n.Shared(lang, "desktop.scienceQuery.dropFilter"), icons.X, false, false); clicked {
-			c.After(func() { q.filters = slices.Delete(q.filters, i, i+1) })
+	narrow := c.Bounds().Width < 700
+	ui.Column(c).FillWidth().Shrink(0).Gap(5).Children(func() {
+		ui.Row(c.Part("condition")).FillWidth().Items(ui.Center).Gap(6).Children(func() {
+			column := ui.Select(c.Part("column"), &rule.Column, q.columns, columnLabel).
+				Label(i18n.Shared(lang, "desktop.scienceQuery.column")).
+				ListMaxWidth(min(520, c.Bounds().Width-24)).Width(188).MinWidth(64).Shrink(1)
+			if column.Changed() {
+				*rule = q.newFilter(rule.Column)
+			}
+			kind := q.kind(rule.Column)
+			op := ui.Select(c.Part("operator"), &rule.Op, q.operators(*rule), func(op string) string { return scienceOperatorLabel(lang, op) }).
+				Label(i18n.Shared(lang, "desktop.scienceQuery.operator")).
+				Width(178).MinWidth(104).Shrink(1)
+			if op.Changed() {
+				trimQueryFilter(rule)
+				if kind == gridBoolean && queryHasValue(rule.Op) && !slices.Contains(queryBooleans, rule.Value) {
+					rule.Value = queryBooleans[0]
+				}
+			}
+			if narrow || rule.Op == "between" || !queryHasValue(rule.Op) {
+				column.Grow(1)
+			} else {
+				submit = a.scienceConditionValue(c, q, i, busy)
+			}
+			if _, clicked := a.toolIconButton(c.Part("remove"), i18n.Shared(lang, "desktop.scienceQuery.dropFilter"), icons.X, false, false); clicked {
+				c.After(func() { q.filters = slices.Delete(q.filters, i, i+1) })
+			}
+		})
+		if rule.Op == "between" {
+			submit = a.scienceConditionRange(c, rule, q.kind(rule.Column))
+		} else if narrow && queryHasValue(rule.Op) {
+			ui.Row(c.Part("operand")).FillWidth().Children(func() {
+				submit = a.scienceConditionValue(c, q, i, busy)
+			})
 		}
 	})
 	return submit
+}
+
+func (a *App) scienceConditionValue(c ui.C, q *scienceQuery, i int, busy bool) bool {
+	lang, rule := a.language(), &q.filters[i]
+	if rule.Op == "in" || rule.Op == "not_in" {
+		label := i18n.Shared(lang, "desktop.scienceQuery.pickValues")
+		if n := len(rule.Values); n > 0 {
+			label = i18n.SharedFormat(lang, "desktop.scienceQuery.pickedValues", map[string]string{"count": strconv.Itoa(n)})
+		}
+		if ui.Button(c.Part("pick-values"), label).Outline().Grow(1).MinWidth(0).Disabled(busy).Clicked() {
+			q.openQueryValues(i)
+		}
+		return false
+	}
+	label := i18n.Shared(lang, "desktop.scienceQuery.value")
+	kind := q.kind(rule.Column)
+	if rule.Op == "contains" {
+		kind = gridTextual
+	}
+	if kind == gridBoolean {
+		ui.Select(c.Part("boolean"), &rule.Value, queryBooleans, nil).Label(label).Placeholder(label).Grow(1).MinWidth(0)
+		return false
+	}
+	return ui.TextField(c.Part("value"), &rule.Value, label, queryValueHint(lang, kind)).Grow(1).MinWidth(0).Submitted()
+}
+
+func (a *App) scienceConditionRange(c ui.C, rule *datasession.Filter, kind gridColumnKind) bool {
+	lang := a.language()
+	hint := queryValueHint(lang, kind)
+	submit := false
+	bound := func(k ui.C, value *string, label string) {
+		ui.Text(k, label).Color(a.colors.Subtle).Shrink(0)
+		if ui.TextField(k, value, label, hint).Grow(1).MinWidth(0).Submitted() {
+			submit = true
+		}
+	}
+	lower := func() { bound(c.Part("lower"), &rule.Value, i18n.Shared(lang, "desktop.scienceQuery.lower")) }
+	upper := func() { bound(c.Part("upper"), &rule.Upper, i18n.Shared(lang, "desktop.scienceQuery.upper")) }
+	if c.Bounds().Width < 670 {
+		ui.Row(c.Part("from")).FillWidth().Items(ui.Center).Gap(6).Children(lower)
+		ui.Row(c.Part("to")).FillWidth().Items(ui.Center).Gap(6).Children(upper)
+	} else {
+		ui.Row(c.Part("range")).FillWidth().Items(ui.Center).Gap(6).Children(func() {
+			lower()
+			upper()
+		})
+	}
+	return submit
+}
+
+func queryValueHint(lang i18n.Language, kind gridColumnKind) string {
+	switch kind {
+	case gridNumber:
+		return i18n.Shared(lang, "desktop.scienceQuery.numberHint")
+	case gridDate:
+		return i18n.Shared(lang, "desktop.scienceQuery.dateHint")
+	case gridTime:
+		return i18n.Shared(lang, "desktop.scienceQuery.timeHint")
+	case gridDateTime:
+		return i18n.Shared(lang, "desktop.scienceQuery.dateTimeHint")
+	default:
+		return i18n.Shared(lang, "desktop.scienceQuery.value")
+	}
 }
 
 func (a *App) scienceOrderRow(c ui.C, q *scienceQuery, i int, columnLabel func(int) string) {
 	lang, key := a.language(), &q.order[i]
 	ui.Row(c).FillWidth().Shrink(0).Items(ui.Center).Gap(6).Children(func() {
 		ui.Text(c, strconv.Itoa(i+1)).Mono().Color(a.colors.Subtle).Width(18)
-		ui.Select(c.Part("column"), &key.Column, q.columns, columnLabel).Label(i18n.Shared(lang, "desktop.scienceQuery.column")).Grow(1).MinWidth(72)
+		ui.Select(c.Part("column"), &key.Column, q.columns, columnLabel).Label(i18n.Shared(lang, "desktop.scienceQuery.column")).
+			ListMaxWidth(min(520, c.Bounds().Width-24)).Grow(1).MinWidth(56)
 		ui.Select(c.Part("direction"), &key.Descending, []bool{false, true}, func(desc bool) string {
 			if desc {
 				return i18n.Shared(lang, "desktop.scienceQuery.descending")
@@ -120,6 +214,18 @@ func (a *App) scienceOrderRow(c ui.C, q *scienceQuery, i int, columnLabel func(i
 
 func scienceOperatorLabel(lang i18n.Language, op string) string {
 	switch op {
+	case "starts":
+		return i18n.Shared(lang, "desktop.scienceQuery.starts")
+	case "ends":
+		return i18n.Shared(lang, "desktop.scienceQuery.ends")
+	case "not_contains":
+		return i18n.Shared(lang, "desktop.scienceQuery.notContains")
+	case "in":
+		return i18n.Shared(lang, "desktop.scienceQuery.in")
+	case "not_in":
+		return i18n.Shared(lang, "desktop.scienceQuery.notIn")
+	case "between":
+		return i18n.Shared(lang, "desktop.scienceQuery.between")
 	case "eq":
 		return i18n.Shared(lang, "desktop.scienceQuery.eq")
 	case "ne":

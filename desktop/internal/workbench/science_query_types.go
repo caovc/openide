@@ -1,0 +1,175 @@
+package workbench
+
+import (
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+)
+
+// The first option is the default for a new rule. Leave queryOperators alone:
+// SAS tasks use that smaller set and only have one text field per condition.
+var (
+	queryTextOps    = []string{"contains", "not_contains", "starts", "ends", "eq", "ne", "in", "not_in", "missing", "present"}
+	queryOrderedOps = []string{"eq", "ne", "gt", "ge", "lt", "le", "between", "in", "not_in", "missing", "present"}
+	queryBooleanOps = []string{"eq", "ne", "missing", "present"}
+	queryOtherOps   = []string{"contains", "not_contains", "starts", "ends", "eq", "ne", "gt", "ge", "lt", "le", "between", "in", "not_in", "missing", "present"}
+	queryBooleans   = []string{"TRUE", "FALSE"}
+)
+
+func cloneQueryFilters(filters []datasession.Filter) []datasession.Filter {
+	out := slices.Clone(filters)
+	for i := range out {
+		out[i].Values = slices.Clone(out[i].Values)
+	}
+	return out
+}
+
+func (q *scienceQuery) kind(column int) gridColumnKind {
+	if q.source != nil {
+		if i := column - q.source.ColumnOffset - 1; i >= 0 && i < len(q.source.Columns) {
+			return gridKindOf(q.source.Columns[i])
+		}
+	}
+	// A saved condition can address a column on another page. Only the
+	// interpreter knows that column's type until the page is fetched.
+	return gridOther
+}
+
+func queryOpsFor(kind gridColumnKind) []string {
+	switch kind {
+	case gridNumber, gridDate, gridTime, gridDateTime:
+		return queryOrderedOps
+	case gridBoolean:
+		return queryBooleanOps
+	case gridTextual, gridCategory:
+		return queryTextOps
+	default:
+		return queryOtherOps
+	}
+}
+
+func (q *scienceQuery) operators(rule datasession.Filter) []string {
+	ops := queryOpsFor(q.kind(rule.Column))
+	for _, old := range q.legacy {
+		if old.Column == rule.Column && old.Op == rule.Op {
+			return append(slices.Clip(ops), rule.Op)
+		}
+	}
+	return ops
+}
+
+func (q *scienceQuery) newFilter(column int) datasession.Filter {
+	kind := q.kind(column)
+	rule := datasession.Filter{Column: column, Op: queryOpsFor(kind)[0]}
+	if kind == gridBoolean {
+		rule.Value = queryBooleans[0]
+	}
+	return rule
+}
+
+// A change between in and not_in preserves the user's choices. Other shapes
+// must not leak hidden operands into the next edit or the interpreter request.
+func trimQueryFilter(rule *datasession.Filter) {
+	if rule.Op != "between" {
+		rule.Upper = ""
+	}
+	if rule.Op == "in" || rule.Op == "not_in" {
+		rule.Value = ""
+	} else {
+		rule.Values = nil
+		if !queryHasValue(rule.Op) {
+			rule.Value = ""
+		}
+	}
+}
+
+func (q *scienceQuery) filterProblem(lang i18n.Language, rule datasession.Filter) string {
+	if !slices.Contains(q.operators(rule), rule.Op) {
+		return i18n.Shared(lang, "desktop.scienceQuery.invalidOperator")
+	}
+	switch rule.Op {
+	case "missing", "present":
+		return ""
+	case "in", "not_in":
+		if len(rule.Values) == 0 || len(rule.Values) > queryMaxValues {
+			return i18n.Shared(lang, "desktop.scienceQuery.invalidSelection")
+		}
+		// The lookup returns display strings. The empty string is distinct
+		// from a missing value, which has a separate operator.
+		seen := make(map[string]bool, len(rule.Values))
+		for _, value := range rule.Values {
+			if !validQueryText(value) {
+				return i18n.Shared(lang, "desktop.scienceQuery.invalidValue")
+			}
+			if seen[value] {
+				return i18n.Shared(lang, "desktop.scienceQuery.invalidSelection")
+			}
+			seen[value] = true
+		}
+		return ""
+	case "between":
+		if rule.Value == "" || rule.Upper == "" {
+			return i18n.Shared(lang, "desktop.scienceQuery.incompleteRange")
+		}
+	}
+	if !validQueryText(rule.Value) || rule.Op == "between" && !validQueryText(rule.Upper) {
+		return i18n.Shared(lang, "desktop.scienceQuery.invalidValue")
+	}
+	if rule.Value == "" && rule.Op != "eq" && rule.Op != "ne" {
+		return i18n.Shared(lang, "desktop.scienceQuery.emptyValue")
+	}
+	if rule.Op == "contains" {
+		return "" // Also allowed on older numeric conditions.
+	}
+	kind := q.kind(rule.Column)
+	lo, problem := queryBound(lang, kind, rule.Value)
+	if problem != "" || rule.Op != "between" {
+		return problem
+	}
+	hi, problem := queryBound(lang, kind, rule.Upper)
+	if problem != "" {
+		return problem
+	}
+	if hi < lo {
+		return i18n.Shared(lang, "desktop.scienceQuery.invertedRange")
+	}
+	return ""
+}
+
+// ISO inputs have second precision. Compare their components in UTC, without
+// interpreting an unzoned wall time in the desktop's local time zone.
+func queryBound(lang i18n.Language, kind gridColumnKind, value string) (float64, string) {
+	var layout, problem string
+	switch kind {
+	case gridNumber:
+		value = strings.Trim(value, " ")
+		n, err := strconv.ParseFloat(value, 64)
+		if err != nil || strings.ContainsAny(value, "xX_") || math.IsNaN(n) || math.IsInf(n, 0) {
+			return 0, i18n.Shared(lang, "desktop.scienceQuery.invalidNumber")
+		}
+		return n, ""
+	case gridBoolean:
+		if !slices.Contains(queryBooleans, value) {
+			return 0, i18n.Shared(lang, "desktop.scienceQuery.invalidBoolean")
+		}
+		return 0, ""
+	case gridDate:
+		layout, problem = time.DateOnly, "desktop.scienceQuery.invalidDate"
+	case gridTime:
+		layout, problem = time.TimeOnly, "desktop.scienceQuery.invalidTime"
+	case gridDateTime:
+		layout, problem = time.DateTime, "desktop.scienceQuery.invalidDateTime"
+	default:
+		return 0, ""
+	}
+	t, err := time.Parse(layout, value)
+	if err != nil || t.Format(layout) != value || kind != gridTime && t.Year() == 0 {
+		return 0, i18n.Shared(lang, problem)
+	}
+	return float64(t.Unix()), ""
+}
