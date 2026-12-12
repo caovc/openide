@@ -245,6 +245,103 @@ test("haven read_sas and labelled vectors retain imported formats, classes and r
   assert.deepEqual(page.table.rows, [["setosa", null, "b", "2"]]);
 });
 
+test("explicit row names follow original positions and variable.labels fills gaps by column position", t => {
+  const { run } = fixture(t);
+  const [setup, sorted, single, compact, auto, matrix, page] = run(
+    execute('x <- data.frame(a=c(30,10,20), b=c("Z","D","T"), c=1:3, row.names=c("甲","乙","丙")); ' +
+      'attr(x[[1]],"label") <- "Primary"; attr(x[[2]], "label") <- " "; ' +
+      'names(x) <- c("dup","dup","c"); attr(x,"variable.labels") <- c(a="Ignore",b="分类",c="标号"); View(x)'),
+    { op: "table", name: "x", columnOffset: 1, sortColumn: 1, filters: [{ column: 1, op: "ge", value: "20" }] },
+    { op: "table", name: "x", sortColumn: 1, limit: 1 },
+    execute("View(data.frame(x=1:3,row.names=1:3))"),
+    execute("View(data.frame(id=seq_len(1000000L)))"),
+    execute('m <- matrix(3:1, dimnames=list(c("",NA,"row three"),NULL)); View(m)'),
+    { op: "table", name: "m", sortColumn: 1, offset: 1 },
+  );
+  assert.deepEqual(setup.table.rowNames, ["甲", "乙", "丙"]);
+  assert.deepEqual(setup.table.columns.map(col => col.label), ["Primary", "分类", "标号"]);
+  assert.deepEqual(sorted.table.rowNames, ["丙", "甲"]);
+  assert.deepEqual(sorted.table.columns.map(col => col.label), ["分类", "标号"]);
+  assert.deepEqual(single.table.rowNames, ["乙"]);
+  assert.deepEqual(compact.table.rowNames, ["1", "2", "3"]);
+  assert.equal(auto.table.rowNames, undefined);
+  assert.deepEqual(matrix.table.rowNames, ["1", "2", "row three"]);
+  assert.deepEqual(page.table.rowNames, ["2", "1"]);
+});
+
+test("nested frames, matrices, lists and POSIXlt keep one cell per row and page-local structural details", t => {
+  const { run } = fixture(t);
+  const request = { op: "table", name: "x" };
+  const [view, next, choices, filter, byList, empty] = run(
+    execute('x <- data.frame(id=3:1, row.names=c("r3","r2","r1")); ' +
+      'x$pair <- data.frame(group=c("A","B","C"), score=11:13); ' +
+      'x$mat <- I(matrix(1:6,3,dimnames=list(NULL,c("lo","hi")))); ' +
+      'x$items <- I(list(list(name="Cleo", visits=1:20), data.frame(day=11:20, amount=21:30), matrix(1:9,3))); ' +
+      'x$when <- as.POSIXlt(as.POSIXct("2026-02-01",tz="UTC")+0:2); x$plain <- I(letters[1:3]); View(x)'),
+    { ...request, sortColumn: 1, offset: 1, limit: 1, columnOffset: 2, columnLimit: 2 },
+    { op: "columnValues", name: "x", valueColumn: 2, valueSearch: "b" },
+    { ...request, filters: [{ column: 4, op: "contains", value: "Cleo" }] },
+    { ...request, sortColumn: 2, descending: true, columnLimit: 1 },
+    { ...request, offset: 3 },
+  );
+  for (const result of [view, next, choices, filter, byList, empty]) assert.ok(result.ok, result.error);
+  assert.deepEqual(view.table.columns.map(col => !!col.nested), [false, true, true, true, false, false]);
+  assert.equal(view.table.columns[4].type, "POSIXlt");
+  assert.equal(view.table.rows[0][4], "2026-02-01 00:00:00");
+  assert.equal(view.table.rows[0][5], "a");
+  assert.match(view.table.rows[0][1], /group.*A.*score.*11/);
+  assert.match(view.table.rows[0][2], /1.*4/);
+  assert.match(view.table.rows[0][3], /Cleo/);
+  assert.deepEqual(next.table.rowNames, ["r2"]);
+  assert.deepEqual(next.table.rows[0], view.table.rows[1].slice(2, 4));
+  assert.deepEqual(next.table.cellDetails.map(({ row, column }) => [row, column]), [[1, 1], [1, 2]]);
+  assert.match(next.table.cellDetails[0].text, /lo.*2[\s\S]*hi.*5/);
+  assert.match(next.table.cellDetails[1].text, /data\.frame \[10 × 2\]\n.*day.*11.*amount.*21.*…/s);
+  assert.deepEqual(choices.values, [view.table.rows[1][1]]);
+  assert.deepEqual(filter.table.rowNames, ["r3"]);
+  assert.deepEqual(byList.table.rows, [["1"], ["2"], ["3"]]);
+  assert.deepEqual(empty.table.rows, []);
+  assert.equal(empty.table.cellDetails, undefined);
+});
+
+test("complex previews distinguish NULL, NA and NaN without invoking custom methods or environment bindings", t => {
+  const { run } = fixture(t);
+  const [result, values, missing, check] = run(
+    execute('hits <- 0L; trap <- function(...) {hits <<- hits + 1L; stop("method called")}; ' +
+      'box <- new.env(); makeActiveBinding("secret", trap, box); delayedAssign("lazy", trap(), assign.env=box); ' +
+      'x <- data.frame(id=1:7); x$payload <- I(list(NULL, NA_real_, NaN, "NA", box, ' +
+      'structure(list(safe="hello"),class="unsafe"), structure(1:5,class="unsafe"))); ' +
+      'for (fn in c("print","length","names","as.character","[","[[","format")) ' +
+      'registerS3method(fn, "unsafe", trap, envir=baseenv()); ' +
+      'registerS3method("str", "unsafe", trap, envir=asNamespace("utils")); View(x)'),
+    { op: "columnValues", name: "x", valueColumn: 2 },
+    { op: "table", name: "x", filters: [{ column: 2, op: "missing" }], columnLimit: 1 },
+    execute("hits"),
+  );
+  for (const answer of [result, values, missing, check]) assert.ok(answer.ok, answer.error);
+  const texts = result.table.rows.map(row => row[1]);
+  assert.deepEqual(texts.slice(0, 4), ["NULL", null, "NaN", '"NA"']);
+  assert.match(texts[4], /environment/);
+  assert.match(texts[5], /safe.*hello/);
+  assert.deepEqual(values.values, texts.slice(3));
+  assert.deepEqual(missing.table.rows, [["1"], ["2"], ["3"]]);
+  assert.doesNotMatch(JSON.stringify(result.table), /secret|lazy/);
+  assert.match(check.output, /\[1\] 0/);
+});
+
+test("structural previews are optional and bounded separately from ordinary cells", t => {
+  const { run } = fixture(t);
+  const [, page] = run(execute('x <- data.frame(id=1:1000); ' +
+    'x$large <- I(rep(list(list(a=rep(strrep("汉",1000),20), b=1:1000000)),1000))'),
+    { op: "table", name: "x", limit: 1000 });
+  assert.ok(page.ok, page.error);
+  assert.equal(page.table.rows.length, 1000);
+  assert.ok(page.table.cellDetails.length > 0 && page.table.cellDetails.length < 1000);
+  assert.ok(Buffer.byteLength(JSON.stringify(page.table.cellDetails)) <= 512 * 1024);
+  assert.match(page.table.cellDetails[0].text, /…/);
+  assert.ok(page.table.rows.every(row => row[1].length <= 200));
+});
+
 test("View pages keep the source of an expression or local variable with a global namesake", t => {
   const { run } = fixture(t);
   const page = { op: "table", name: "x", offset: 100, limit: 1 };
@@ -438,6 +535,23 @@ test("set, literal and closed interval filters handle missing values and typed c
     assert.ok(answer.ok, answer.error);
     assert.deepEqual(answer.table.rows.flat().map(Number), cases[i][1], JSON.stringify(cases[i][0]));
   }
+});
+
+test("hms range comparisons use signed seconds even across midnight and three-digit hours", t => {
+  const { run } = fixture(t);
+  const between = (value, upper) => ({ op: "table", name: "x", columnLimit: 1,
+    filters: [{ column: 2, op: "between", value, upper }] });
+  const [, day, negative, multi, values, invalid] = run(
+    execute('x <- data.frame(id=1:7); x$elapsed <- structure(c(0,86399,86400,360000,-1,-7200,-360000), ' +
+      'class=c("hms","difftime"), units="secs")'),
+    between("00:00:00", "23:59:59"), between("-100:00:00", "-02:00:00"),
+    between("24:00:00", "100:00:00"), { op: "columnValues", name: "x", valueColumn: 2 },
+    between("00:00:00", "23:60:00"));
+  assert.deepEqual(day.table.rows, [["1"], ["2"]]);
+  assert.deepEqual(negative.table.rows, [["6"], ["7"]]);
+  assert.deepEqual(multi.table.rows, [["3"], ["4"]]);
+  assert.deepEqual(values.values, ["00:00:00","23:59:59","24:00:00","100:00:00","-00:00:01","-02:00:00","-100:00:00"]);
+  assert.equal(invalid.ok, false);
 });
 
 test("columnValues validates positions and both requests reject malformed sets and ranges", t => {

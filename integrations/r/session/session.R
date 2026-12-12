@@ -259,15 +259,6 @@ local({
   }
 
   cell_text <- function(column) {
-    if (is.matrix(column)) {
-      return(apply(column, 1L, function(row) paste(row, collapse = ", ")))
-    }
-    if (is.list(column) && !inherits(column, "POSIXlt")) {
-      return(vapply(column, function(x) {
-        if (is.null(x)) return(NA_character_)
-        paste(utils::capture.output(utils::str(x, max.level = 0L, vec.len = 3L)), collapse = " ")
-      }, character(1L), USE.NAMES = FALSE))
-    }
     # POSIXt otherwise omits the time on midnight-only pages. hms chooses
     # padding and fractional digits across a vector. Both must be stable when
     # a value is listed, selected and displayed on different page boundaries.
@@ -286,12 +277,19 @@ local({
   }
 
   column_rows <- function(column, rows) {
+    if (nested_column(column)) {
+      text <- nested_rows(column, rows)
+      # Character scalars in list cells are quoted, so these markers cannot
+      # collide with literal strings. Keep them distinct on screen only.
+      text[text %in% c("NULL", "NaN")] <- NA_character_
+      return(text)
+    }
     if (is.null(rows)) return(column)
-    if (is.matrix(column)) column[rows, , drop = FALSE] else column[rows]
+    column[rows]
   }
 
   table_column <- function(x, j, rows = NULL) {
-    if (is.matrix(x)) return(if (is.null(rows)) x[, j] else x[rows, j])
+    if (is.matrix(x)) return(column_rows(if (is.null(rows)) x[, j] else x[rows, j], NULL))
     column_rows(x[[j]], rows)
   }
 
@@ -308,10 +306,17 @@ local({
     if (nzchar(value)) shorten(value, width)
   }
 
-  column_header <- function(name, column) {
-    type <- header_text(class(column)[1L], 100L)
+  column_header <- function(name, column, labels, j) {
+    types <- class(column)
+    if (inherits(column, "AsIs")) types <- types[types != "AsIs"]
+    type <- header_text(types[1L], 100L)
+    if (is.null(type) && is.matrix(column)) type <- "matrix"
     header <- list(name = name, type = if (is.null(type)) typeof(column) else type)
     header$label <- header_text(attr(column, "label", exact = TRUE), 256L)
+    if (is.null(header$label) && !is.object(labels) && typeof(labels) %in% c("character", "list") &&
+        j <= length(labels)) {
+      header$label <- header_text(.subset2(labels, j), 256L)
+    }
     for (key in c("format.sas", "format.spss", "format.stata")) {
       format <- header_text(attr(column, key, exact = TRUE), 128L)
       if (!is.null(format)) {
@@ -320,6 +325,152 @@ local({
       }
     }
     header
+  }
+
+  page_row_names <- function(x, rows) {
+    if (!length(rows)) return(NULL)
+    if (is.matrix(x)) {
+      labels <- attr(x, "dimnames", exact = TRUE)[[1L]]
+      if (is.null(labels)) return(NULL)
+    } else {
+      # A negative count denotes automatic row names. The positive compact
+      # form c(NA, n) represents explicitly supplied 1:n, even after sorting.
+      if (.row_names_info(x, 1L) <= 0L) return(NULL)
+      labels <- .row_names_info(x, 0L)
+      if (is.integer(labels) && length(labels) == 2L && is.na(labels[1L])) return(as.character(rows))
+    }
+    text <- as.character(.subset(labels, rows))
+    blank <- is.na(text) | !nzchar(text)
+    text[blank] <- as.character(rows[blank])
+    unname(text)
+  }
+
+  nested_column <- function(x) {
+    !is.null(attr(x, "dim", exact = TRUE)) ||
+      (typeof(x) %in% c("list", "expression") && !inherits(x, "POSIXlt"))
+  }
+
+  # Inspect only bounded positional slices. Never print, str(), enumerate
+  # bindings or dispatch user subscripting methods on an object inside a cell.
+  # A frame/matrix column contributes one row, a list column one element.
+  nested_text <- function(x, row = NULL, detail = FALSE, depth = 0L) {
+    if (!is.null(row) && !isS4(x) && !is.data.frame(x) && is.null(attr(x, "dim", exact = TRUE)) &&
+        typeof(x) %in% c("list", "expression") && !inherits(x, "POSIXlt")) {
+      x <- .subset2(x, row)
+      row <- NULL
+    }
+    if (is.null(x)) return("NULL")
+    type <- .subset2(class(x), 1L)
+    if (is.object(x)) type <- header_text(type, 60L)
+    if (is.null(type)) type <- typeof(x)
+    if (isS4(x) || !(is.atomic(x) || typeof(x) %in% c("list", "expression"))) {
+      return(paste0("<", type, ">"))
+    }
+    shape <- attr(x, "dim", exact = TRUE)
+    frame <- is.data.frame(x)
+    limit <- if (detail) 5L else 3L
+    indent <- if (detail) paste0("\n", strrep("  ", depth + 1L)) else " "
+    field <- NULL
+    if (frame || !is.null(shape)) {
+      if (frame) shape <- c(.row_names_info(x, 2L), object_length(x))
+      if (type == "AsIs") type <- if (frame) "data.frame" else "matrix"
+      shown <- shape
+      if (!is.null(row)) shown[1L] <- 1L
+      title <- paste0(type, " [", paste(shown, collapse = " × "), "]")
+      if (is.null(row)) {
+        if (!detail || depth >= 2L || !shape[1L]) return(title)
+        n <- shape[1L]
+        limit <- 3L
+        field <- function(i) paste0("[", i, "] ", nested_text(x, i, detail, depth + 1L))
+      } else {
+        n <- prod(shape[-1L])
+        labels <- if (frame) attr(x, "names", exact = TRUE) else if (length(shape) == 2L) {
+          attr(x, "dimnames", exact = TRUE)[[2L]]
+        }
+        child <- if (frame) {
+          function(i) nested_text(.subset2(x, i), row, detail, depth + 1L)
+        } else {
+          function(i) nested_text(.subset2(x, row + (i - 1L) * shape[1L]), NULL, detail, depth + 1L)
+        }
+      }
+    } else if (typeof(x) %in% c("list", "expression") && !inherits(x, "POSIXlt")) {
+      n <- object_length(x)
+      title <- paste0(type, " [", n, "]")
+      labels <- attr(x, "names", exact = TRUE)
+      child <- function(i) nested_text(.subset2(x, i), NULL, detail, depth + 1L)
+    } else {
+      n <- if (!is.null(row)) 1L else if (inherits(x, "POSIXlt")) object_length(.subset2(x, 1L)) else object_length(x)
+      indices <- if (is.null(row)) seq_len(min(n, limit)) else row
+      if (inherits(x, "POSIXlt")) {
+        # POSIXlt stores vectors of time components, not a list of rows.
+        parts <- lapply(1:6, function(i) .subset(.subset2(x, i), indices))
+        text <- sprintf("%04d-%02d-%02d %02d:%02d:%02d", parts[[6L]] + 1900L, parts[[5L]] + 1L,
+                        parts[[4L]], parts[[3L]], parts[[2L]], floor(parts[[1L]]))
+        text[is.na(parts[[1L]])] <- NA_character_
+      } else {
+        value <- .subset(x, indices)
+        if (inherits(x, "factor")) value <- .subset(attr(x, "levels", exact = TRUE), value)
+        if (inherits(x, "Date")) value <- as.Date.numeric(value, origin = "1970-01-01")
+        if (inherits(x, "POSIXct")) {
+          zone <- header_text(attr(x, "tzone", exact = TRUE), 100L)
+          value <- .POSIXct(value, if (is.null(zone)) "" else zone)
+        }
+        text <- shorten(cell_text(value), if (detail) 80L else 40L)
+        if (is.character(value)) text <- encodeString(text, quote = '"', na.encode = FALSE)
+      }
+      if (!detail && n == 1L) return(text)
+      title <- paste0(type, " [", n, "]")
+      if (n > limit) text <- c(text, "\u2026")
+      return(paste0(title, if (depth) " " else indent, paste(text, collapse = ", ")))
+    }
+    if (!n) return(title)
+    if (depth >= (if (detail) 3L else 1L)) return(paste0(title, " \u2026"))
+    if (is.null(field)) {
+      field <- function(i) {
+        label <- if (length(labels) >= i) header_text(.subset2(labels, i), 60L)
+        if (is.null(label)) label <- paste0("[[", i, "]]")
+        paste0(label, " = ", child(i))
+      }
+    }
+    fields <- vapply(seq_len(min(n, limit)), field, character(1L))
+    if (n > limit) fields <- c(fields, "\u2026")
+    paste0(title, indent, paste(fields, collapse = if (detail) indent else ", "))
+  }
+
+  nested_rows <- function(column, rows) {
+    if (is.null(rows)) {
+      shape <- attr(column, "dim", exact = TRUE)
+      count <- if (is.data.frame(column)) .row_names_info(column, 2L) else if (length(shape)) {
+        shape[1L]
+      } else object_length(column)
+      rows <- seq_len(count)
+    }
+    vapply(rows, function(row) {
+      tryCatch(shorten(nested_text(column, row), 200L), error = function(e) "<unavailable>")
+    }, character(1L), USE.NAMES = FALSE)
+  }
+
+  page_details <- function(nested, count, remaining) {
+    columns <- which(!vapply(nested, is.null, logical(1L)))
+    if (!length(columns) || !count) return(NULL)
+    budget <- min(512L * 1024L, remaining)
+    entries <- vector("list", count * length(columns))
+    used <- 0L
+    for (row in seq_len(count)) {
+      for (column in columns) {
+        source <- nested[[column]]
+        text <- tryCatch(shorten(nested_text(source$data, source$rows[row], TRUE), 1024L),
+                         error = function(e) NULL)
+        if (is.null(text) || !grepl("\n", text, fixed = TRUE)) next
+        # Reserve framing and worst-case escaping of printable preview text.
+        budget <- budget - 64L - 2L * nchar(text, type = "bytes")
+        if (budget < 0L) break
+        used <- used + 1L
+        entries[[used]] <- list(row = row, column = column, text = text)
+      }
+      if (budget < 0L) break
+    }
+    if (used) entries[seq_len(used)]
   }
 
   flag <- function(value) {
@@ -410,7 +561,18 @@ local({
         contains = grepl(target, text, fixed = TRUE),
         not_contains = !grepl(target, text, fixed = TRUE)))
     }
-    if (is.numeric(column)) {
+    if (inherits(column, "hms")) {
+      # Durations may be negative or have more than two hour digits.
+      # Comparing the formatted strings would put 100:00 before 24:00.
+      if (!all(grepl("^[+-]?[0-9]{2,}:[0-5][0-9]:[0-5][0-9]$", target))) {
+        stop("Expected a time in HH:MM:SS format")
+      }
+      parts <- strsplit(sub("^[+-]", "", target), ":", fixed = TRUE)
+      seconds <- vapply(parts, function(x) sum(as.numeric(x) * c(3600, 60, 1)), numeric(1L))
+      if (!all(is.finite(seconds))) stop("Expected a finite time")
+      target <- ifelse(startsWith(target, "-"), -seconds, seconds)
+      column <- as.numeric(column, units = "secs")
+    } else if (is.numeric(column)) {
       target <- trimws(target, whitespace = " ")
       decimal <- "^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
       if (!all(grepl(decimal, target, perl = TRUE)) || !all(is.finite(as.numeric(target)))) {
@@ -543,33 +705,46 @@ local({
     page_cols <- column_offset + seq_len(min(ncol(x) - column_offset, column_limit))
     cell_count <- length(page_cols) * length(page_rows)
     if (cell_count > 25000L) stop("Please request a smaller page")
-    columns <- values <- vector("list", length(page_cols))
+    labels <- attr(x, "variable.labels", exact = TRUE)
+    columns <- values <- nested <- vector("list", length(page_cols))
     for (i in seq_along(page_cols)) {
       j <- page_cols[[i]]
       name <- fields[[j]]
       if (!length(name) || is.na(name) || !nzchar(name)) name <- paste0("V", j)
       if (is.matrix(x)) {
         columns[[i]] <- list(name = name, type = typeof(x))
-        values[[i]] <- cell_text(x[page_rows, j])
+        column <- x[page_rows, j]
+        selected <- NULL
       } else {
         # Slice only after reading the original vector's attributes. Use its
         # absolute position, since duplicate column names are legal in R.
         column <- x[[j]]
-        columns[[i]] <- column_header(name, column)
-        values[[i]] <- cell_text(column_rows(column, page_rows))
+        columns[[i]] <- column_header(name, column, labels, j)
+        selected <- page_rows
+      }
+      if (nested_column(column)) {
+        if (is.null(selected)) selected <- seq_along(page_rows)
+        columns[[i]]$nested <- TRUE
+        nested[[i]] <- list(data = column, rows = selected)
+        values[[i]] <- nested_rows(column, selected)
+      } else {
+        values[[i]] <- cell_text(column_rows(column, selected))
       }
     }
     # Retain the entire cell for copy, including tabs, newlines and long
     # descriptions. Reject oversized windows instead of silently changing data.
     if (any(lengths(values) != length(page_rows))) stop("Invalid table column length")
     cells <- if (length(values)) unlist(values, use.names = FALSE) else character()
-    bytes <- sum(nchar(cells, type = "bytes"), na.rm = TRUE)
+    row_names <- page_row_names(x, page_rows)
+    bytes <- sum(nchar(cells, type = "bytes"), na.rm = TRUE) + sum(nchar(row_names, type = "bytes"))
     if (bytes > 8 * 1024^2) stop("Table data exceeds 8 MiB. Please request a smaller page")
     # jsonlite encodes a character matrix as an array of rows, even for one
     # column, without allocating and serializing a separate list per cell.
     rows <- matrix(cells, nrow = length(page_rows), ncol = length(page_cols))
     page <- list(name = request$name, columns = columns, rows = rows, total = total,
                  totalColumns = ncol(x), offset = offset, columnOffset = column_offset)
+    if (length(row_names)) page$rowNames <- as.list(row_names)
+    page$cellDetails <- page_details(nested, length(page_rows), 8 * 1024^2 - bytes)
     page$previewID <- request$previewID
     page
   }
