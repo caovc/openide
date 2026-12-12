@@ -83,6 +83,7 @@ func TestScienceIconsIdentifyData(t *testing.T) {
 		{datasession.Object{Table: true, Type: "custom_frame"}, icons.Sheet},
 		{datasession.Object{Table: true, Type: "matrix"}, icons.Grid3x3},
 		{datasession.Object{Widget: true, Type: "plotly"}, icons.AppWindow},
+		{datasession.Object{Binding: "private"}, icons.Lock},
 		{datasession.Object{Binding: "active"}, icons.Zap},
 		{datasession.Object{Binding: "lazy"}, icons.Clock},
 		{datasession.Object{Type: "list"}, icons.ListTree},

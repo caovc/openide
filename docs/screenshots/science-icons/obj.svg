@@ -148,4 +148,12 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">插入控制台</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">OBJ-16</text>
   </g>
+  <g transform="translate(588 220)" data-icon="Lock">
+    <title>OBJ-17 · 受保护的值</title>
+    <desc>输入密码后，变量面板隐藏受保护对象的值，不提供展开或详情预览。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 11 C20.1046 11 21 11.8954 21 13 L21 20 C21 21.1046 20.1046 22 19 22 L5 22 C3.89543 22 3 21.1046 3 20 L3 13 C3 11.8954 3.89543 11 5 11 Z M7 11 L7 7 C7 4.23858 9.23858 2 12 2 C14.7614 2 17 4.23858 17 7 L17 11"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">受保护的值</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">OBJ-17</text>
+  </g>
 </svg>

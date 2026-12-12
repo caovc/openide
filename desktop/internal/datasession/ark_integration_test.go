@@ -214,3 +214,36 @@ cat("done\n")`}
 		t.Fatalf("Ark failed after interrupting readline: %v", err)
 	}
 }
+
+// These base-R helpers use the same stdin channel in different ways. Menu
+// choices are printed separately from the prompt, scan requests more lines
+// and a blank response can be a meaningful default.
+func TestArkSessionInputHelpers(t *testing.T) {
+	adapter := os.Getenv("OPENIDE_TEST_ARK_ADAPTER")
+	if adapter == "" {
+		t.Skip("set OPENIDE_TEST_ARK_ADAPTER to a built openide-ark-lsp")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	c := arkTestClient(t, "", func(context.Context) (string, error) { return adapter, nil })
+	req := Request{Op: "execute", MergeConsole: true, Code: `idx <- utils::menu(c("first","second"), graphics = FALSE)
+proceed <- utils::askYesNo("Continue?", default = TRUE)
+values <- scan(what = integer(), quiet = TRUE)
+stopifnot(idx == 2, isTRUE(proceed), identical(values, c(1L, 3L, 5L)))
+cat("done")`}
+	interrupt := c.PrepareInterrupt(&req)
+	answers := []string{"2", "", "1 3 5", ""}
+	var sendErr error
+	reply, err := c.DoInteractive(ctx, req, func(string) {}, nil, func(in *InputRequest) {
+		if len(answers) == 0 || in.Password {
+			t.Error("unexpected additional input or password request")
+			sendErr = interrupt.Send(ctx)
+			return
+		}
+		sendErr = in.Reply(ctx, answers[0])
+		answers = answers[1:]
+	})
+	if err != nil || sendErr != nil || !reply.OK || len(answers) != 0 || !strings.Contains(reply.Output, "second") || !strings.HasSuffix(reply.Output, "done") {
+		t.Fatalf("failed to answer R menu, yes/no or scan: %v, %v, %s", err, sendErr, reply.Error)
+	}
+}

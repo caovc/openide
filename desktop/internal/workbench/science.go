@@ -37,6 +37,8 @@ type scienceState struct {
 	busy               bool
 	interrupt          *datasession.Interrupt
 	interrupting       bool
+	live               *scienceRExecution
+	inputSequence      int
 	console, log, help string
 	objects            []datasession.Object
 	consoleIndex       integrations.ConsoleIndex
@@ -64,6 +66,7 @@ func (a *App) stopScienceClient(client *datasession.Client) {
 }
 
 func (a *App) closeScience(p *project) {
+	p.science.dropRInput()
 	p.science.panels.suggestions.close()
 	p.science.panels.installer.stop()
 	p.science.scienceViewers.close()
@@ -156,7 +159,7 @@ func (a *App) scienceKey(event gfx.KeyEvent) gfx.EventResult {
 	if result := a.scienceGridKey(event); result.Handled {
 		return result
 	}
-	if a.scienceRShortcut(event) {
+	if a.scienceRInputKey(event) || a.scienceRShortcut(event) {
 		return gfx.EventResult{Handled: true, Repaint: true}
 	}
 	if result := a.scienceConsoleKey(event); result.Handled {
@@ -379,6 +382,11 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 		client := s.client
 		s.busy = true
 		s.interrupt = client.PrepareInterrupt(&req)
+		var live *scienceRExecution
+		if s.interrupt != nil && req.MergeConsole && !req.Silent {
+			live = &scienceRExecution{}
+		}
+		s.live = live
 		if req.Op == "resolveObject" {
 			// A package promise may change globals even if forcing it fails.
 			s.tables.markStale()
@@ -420,7 +428,7 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 					})
 				}
 			}
-			reply, err := client.DoWithStartup(ctx, req, onStart)
+			reply, err := a.runScienceRequest(ctx, p, client, req, onStart, live)
 			return func(a *App) {
 				if a.project != p || p.science.client != client {
 					return
@@ -443,6 +451,11 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	defer func() { a.scienceAgentFinished(p, req, r, err) }()
 	defer a.sasFlowFinished(p, req, r, err)
 	s, lang := &p.science, a.language()
+	if s.live != nil {
+		r.Output = s.live.finish(r.Output, err != nil || r.Interrupted || !r.OK)
+		s.dropRInput()
+		s.live = nil
+	}
 	s.busy = false
 	if server := s.arkRestart; server != nil {
 		s.arkRestart = nil

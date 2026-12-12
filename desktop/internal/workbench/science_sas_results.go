@@ -285,7 +285,7 @@ func (a *App) drawSASLog(c ui.C, p *project) {
 			if _, ok := a.toolIconButton(c.Part("copy"), a.text.Console.CopyAll, icons.Copy, false, s.log == ""); ok {
 				c.After(func() { a.copyConsoleText(strings.Join(s.panels.log.lines, "\n")) })
 			}
-			a.scienceOutputActions(c, &s.panels.log, &s.log, func() { s.panels.log.clear(&s.log) })
+			a.scienceOutputActions(c, &s.panels.log, s.log, func() { s.panels.log.clear(&s.log) })
 		})
 		ui.Divider(c)
 		a.scienceOutput(c, p, &s.panels.log, d.matching[d.level], s.panels.logFilter, a.text.Logs.Logs, i18n.Shared(lang, "desktop.science.panels.emptyLog"))

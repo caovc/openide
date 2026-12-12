@@ -51,7 +51,7 @@ func (a *App) drawSciencePanels(c ui.C, p *project, pane string) {
 	ui.Column(c.Key(pane)).Fill().Background(a.colors.Editor).Children(func() {
 		switch pane {
 		case itemScience:
-			a.scienceOutput(c, p, &s.panels.console, s.console, "", a.toolTitle(catalog[catalogIndex[itemScience]]), i18n.Shared(a.language(), "desktop.science.panels.emptyConsole"))
+			a.scienceOutput(c, p, &s.panels.console, s.displayConsole(), "", a.toolTitle(catalog[catalogIndex[itemScience]]), i18n.Shared(a.language(), "desktop.science.panels.emptyConsole"))
 			ui.Divider(c)
 			a.sciencePrompt(c, p)
 		case itemScienceVariables:
@@ -142,6 +142,10 @@ func (a *App) submitSciencePrompt(p *project) {
 
 func (a *App) sciencePrompt(c ui.C, p *project) {
 	s := &p.science
+	if s.live != nil && s.live.input != nil {
+		a.drawRInput(c.Part("r-stdin"), p, s.live.input)
+		return
+	}
 	v, lang := &s.panels, a.language()
 	fontSize := a.theme.Metrics.FontSizeM
 	line := fontSize + 7
@@ -196,13 +200,16 @@ func (a *App) sciencePrompt(c ui.C, p *project) {
 			}
 			a.scienceHintButton(c, s)
 			a.scienceHistory(c, v)
-			a.scienceOutputActions(c, &v.console, &s.console, s.clearConsole)
+			a.scienceOutputActions(c, &v.console, s.displayConsole(), s.clearConsole)
 		})
 	})
 }
 
 func (s *scienceState) clearConsole() {
 	s.panels.console.clear(&s.console)
+	if live := s.live; live != nil {
+		live.cleared, live.preview = live.latest, ""
+	}
 	if s.active() == &integrations.R {
 		// The approved session_log tool must not expose previously cleared
 		// diagnostics. Never widen that tool to the full R transcript.
@@ -210,14 +217,14 @@ func (s *scienceState) clearConsole() {
 	}
 }
 
-func (a *App) scienceOutputActions(c ui.C, out *scienceTranscript, value *string, clearOutput func()) {
+func (a *App) scienceOutputActions(c ui.C, out *scienceTranscript, value string, clearOutput func()) {
 	if _, clicked := a.toolIconButton(c.Part("wrap"), a.text.Console.Wrap, icons.WrapText, out.wrap, false); clicked {
 		out.wrap = !out.wrap
 	}
-	if _, clicked := a.toolIconButton(c.Part("end"), a.text.Console.ScrollToEnd, icons.ArrowDownToLine, false, *value == ""); clicked {
+	if _, clicked := a.toolIconButton(c.Part("end"), a.text.Console.ScrollToEnd, icons.ArrowDownToLine, false, value == ""); clicked {
 		c.After(out.view.ScrollToEnd)
 	}
-	if _, clicked := a.toolIconButton(c.Part("clear"), i18n.Shared(a.language(), "ui.clear"), icons.Eraser, false, *value == ""); clicked {
+	if _, clicked := a.toolIconButton(c.Part("clear"), i18n.Shared(a.language(), "ui.clear"), icons.Eraser, false, value == ""); clicked {
 		c.After(clearOutput)
 	}
 }

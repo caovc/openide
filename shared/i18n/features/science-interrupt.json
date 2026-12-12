@@ -35,6 +35,51 @@
       "platforms": [
         "desktop"
       ]
+    },
+    {
+      "id": "desktop.science.input.waiting",
+      "description": "Waiting for input",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.input.answer",
+      "description": "Reply to R",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.input.password",
+      "description": "Password for the running R code",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.input.submit",
+      "description": "Send to R (Enter) · Interrupt (Esc)",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.input.invalid",
+      "description": "Enter one line of up to {limit} UTF-8 bytes without null characters.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "limit": "string"
+      }
+    },
+    {
+      "id": "desktop.science.input.failed",
+      "description": "Could not send the reply. Interrupt the calculation or restart the R session.",
+      "platforms": [
+        "desktop"
+      ]
     }
   ],
   "locales": {
@@ -43,14 +88,26 @@
       "desktop.science.interruptHint": "Interrupt the current calculation and keep the R session open (Esc in the console)",
       "desktop.science.interrupting": "Interrupting…",
       "desktop.science.interrupted": "Calculation interrupted. The R session is still open.",
-      "desktop.science.interruptFailed": "Could not interrupt this calculation. You can wait or stop the session and lose its in-memory objects."
+      "desktop.science.interruptFailed": "Could not interrupt this calculation. You can wait or stop the session and lose its in-memory objects.",
+      "desktop.science.input.waiting": "Waiting for input",
+      "desktop.science.input.answer": "Reply to R",
+      "desktop.science.input.password": "Password for the running R code",
+      "desktop.science.input.submit": "Send to R (Enter) · Interrupt (Esc)",
+      "desktop.science.input.invalid": "Enter one line of up to {limit} UTF-8 bytes without null characters.",
+      "desktop.science.input.failed": "Could not send the reply. Interrupt the calculation or restart the R session."
     },
     "zh-CN": {
       "desktop.science.interrupt": "中断 R 计算",
       "desktop.science.interruptHint": "中断当前计算并保留 R 会话（控制台内按 Esc）",
       "desktop.science.interrupting": "正在中断…",
       "desktop.science.interrupted": "计算已中断，R 会话仍在运行。",
-      "desktop.science.interruptFailed": "无法中断当前计算。可继续等待，或停止会话并丢弃内存中的对象。"
+      "desktop.science.interruptFailed": "无法中断当前计算。可继续等待，或停止会话并丢弃内存中的对象。",
+      "desktop.science.input.waiting": "等待输入",
+      "desktop.science.input.answer": "回复 R",
+      "desktop.science.input.password": "密码将发送给正在运行的 R 代码",
+      "desktop.science.input.submit": "发送给 R（Enter） · 中断（Esc）",
+      "desktop.science.input.invalid": "请输入一行不含空字符的文本，最多 {limit} 个 UTF-8 字节。",
+      "desktop.science.input.failed": "回复发送失败。请中断计算或重启 R 会话。"
     }
   }
 }

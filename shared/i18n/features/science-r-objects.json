@@ -75,6 +75,20 @@
       "platforms": [
         "desktop"
       ]
+    },
+    {
+      "id": "desktop.science.objects.protected",
+      "description": "Protected",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.protectedValue",
+      "description": "Value hidden after a password prompt",
+      "platforms": [
+        "desktop"
+      ]
     }
   ],
   "locales": {
@@ -88,7 +102,9 @@
       "desktop.science.objects.range": "{first}–{last} of {total}",
       "desktop.science.objects.active": "Active binding",
       "desktop.science.objects.lazy": "Promise",
-      "desktop.science.objects.deferred": "Not evaluated"
+      "desktop.science.objects.deferred": "Not evaluated",
+      "desktop.science.objects.protected": "Protected",
+      "desktop.science.objects.protectedValue": "Value hidden after a password prompt"
     },
     "zh-CN": {
       "desktop.science.objects.collapse": "折叠所有变量",
@@ -100,7 +116,9 @@
       "desktop.science.objects.range": "第 {first}–{last} 项，共 {total} 项",
       "desktop.science.objects.active": "活动绑定",
       "desktop.science.objects.lazy": "延迟绑定",
-      "desktop.science.objects.deferred": "未求值"
+      "desktop.science.objects.deferred": "未求值",
+      "desktop.science.objects.protected": "受保护",
+      "desktop.science.objects.protectedValue": "输入密码后已隐藏该值"
     }
   }
 }

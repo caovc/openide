@@ -30,6 +30,8 @@ func (a *App) scienceToolIcon(id string) *gfx.Icon {
 // reopening a previous table are separate actions with their own glyphs.
 func (a *App) scienceObjectIcon(item *datasession.Object) (gfx.Icon, gfx.Color) {
 	switch {
+	case item.Binding == "private":
+		return icons.Lock, a.colors.Subtle
 	case item.Binding == "active":
 		return icons.Zap, a.colors.Subtle
 	case item.Binding != "":

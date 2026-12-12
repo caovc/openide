@@ -19,6 +19,8 @@ func (a *App) scienceSessionActions(c ui.C, p *project) {
 	status, color := i18n.Shared(lang, "desktop.science.notStarted"), a.colors.Subtle
 	if s.interrupting {
 		status, color = i18n.Shared(lang, "desktop.science.interrupting"), a.colors.Accent
+	} else if s.live != nil && s.live.input != nil && !s.live.input.sending {
+		status, color = i18n.Shared(lang, "desktop.science.input.waiting"), a.colors.Warning
 	} else if s.busy {
 		status, color = i18n.Shared(lang, "desktop.science.busy"), a.colors.Accent
 	} else if s.client != nil {
