@@ -219,7 +219,11 @@ func (a *App) runScienceAgent(p *project, c *scienceAgentCall) {
 			s.plotIndex = c.index - 1
 			s.plotCanvas = nil
 		}
-		a.openToolWindow(itemSciencePlots)
+		a.selectScienceTool(p, itemSciencePlots)
+		if !a.chrome.isOpen(catalogIndex[itemSciencePlots]) {
+			a.finishScienceAgent(p, c, nil, bridge.ErrUnavailable)
+			return
+		}
 		a.finishScienceAgent(p, c, map[string]any{"shown": true, "index": c.index, "total": len(s.plotPaths)}, nil)
 	default:
 		if s.client == nil {

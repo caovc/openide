@@ -182,6 +182,11 @@ func TestScienceAgentRSession(t *testing.T) {
 	if p.scienceProfile() != &integrations.R || !h.app.chrome.isOpen(catalogIndex[itemSciencePlots]) || s.client != client {
 		t.Fatal("approved plot request did not reveal the R plot in the same session")
 	}
+	p.scienceLayout.expanded = itemScience
+	if got := run("r_plot", "{}"); !strings.Contains(got, `"shown":true`) || p.scienceLayout.expanded != itemSciencePlots {
+		t.Fatal("an expanded console obscured an approved plot")
+	}
+	p.scienceLayout.expanded = ""
 	if got := run("r_objects", "{}"); !strings.Contains(got, `"name":"grid"`) {
 		t.Fatalf("missing live object: %s", got)
 	}

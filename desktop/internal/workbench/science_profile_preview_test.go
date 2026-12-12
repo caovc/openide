@@ -103,7 +103,10 @@ func TestScienceProfilePreviewStartRequiresTrust(t *testing.T) {
 	// A missing explicit launcher exercises the actual startup path without
 	// running any executable or relying on an R installation.
 	missing := filepath.Join(t.TempDir(), "absent-Rscript")
-	a.settings.Science.Rscript = missing
+	prefs := a.settings.Science
+	prefs.Rscript = missing
+	a.setSciencePreferences(a.settings.Science, prefs)
+	h.settleChain()
 	p.science.provider = &integrations.SAS
 	p.trust.codeAllowed.Store(false)
 	a.switchScienceProfile(p, &integrations.R)
@@ -120,8 +123,12 @@ func TestScienceProfilePreviewStartRequiresTrust(t *testing.T) {
 	p.trust.codeAllowed.Store(true)
 	a.invalidator.Invalidate()
 	h.settleChain()
+	if a.scienceLauncher(&integrations.R) != missing {
+		t.Fatal("the layout switch lost the configured R launcher")
+	}
 	h.clickNamed(start)
-	if p.science.active() != &integrations.R || p.science.client != nil || !strings.Contains(p.science.console, missing) {
-		t.Fatal("explicit start did not report the selected R launcher's failure")
+	h.await("R startup reply", func() bool { return !p.science.busy })
+	if p.science.active() != &integrations.R || p.science.client != nil || p.science.launcher != missing || !strings.Contains(p.science.console, missing) {
+		t.Fatalf("expected the configured R startup failure, got %s, launcher %q, console %q", p.science.active().Name, p.science.launcher, p.science.console)
 	}
 }
