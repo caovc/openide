@@ -15,7 +15,8 @@ local({
     stop("Expected the session output directory")
   }
   output_dir <- normalizePath(args[[1L]], winslash = "/")
-  Sys.unsetenv("OPENIDE_ARK_SESSION_DIR")
+  password_token <- if (ark) Sys.getenv("OPENIDE_ARK_PASSWORD_TOKEN", unset = "")
+  Sys.unsetenv(c("OPENIDE_ARK_SESSION_DIR", "OPENIDE_ARK_PASSWORD_TOKEN"))
   if (!requireNamespace("jsonlite", quietly = TRUE)) {
     stop("The R session requires the jsonlite package")
   }
@@ -247,7 +248,12 @@ local({
       substitute(item, frame)
     }, error = function(e) quote(item))
   }
+  # The browser, completion snapshot and agent listings share this guard.
+  # Keep names only, even after reassignment. Explicit user output and later
+  # transformations in R code cannot be controlled by the object browser.
+  private_names <- character()
   read_binding <- function(env, name, lazy = NULL) {
+    if (identical(env, .GlobalEnv) && name %in% private_names) return(list(binding = "private"))
     if (bindingIsActive(name, env)) return(list(binding = "active"))
     if (!is.null(lazy_bindings)) {
       if (is.null(lazy)) lazy <- lazy_bindings(env, name)
@@ -464,6 +470,7 @@ local({
       }
       return(preview$value)
     }
+    if (name %in% private_names) stop("Private binding")
     get(name, envir = .GlobalEnv, inherits = FALSE)
   }
 
@@ -1583,20 +1590,68 @@ local({
     invisible(NULL)
   }
 
+  # A helper can overwrite an existing global through <<- or assign(key, ...).
+  # Compare just the first four entries shown in character summaries. Use
+  # the browser's binding checks so getters and promises stay untouched.
+  # FALSE arms a single expression. Its first prompt captures the old preview
+  # and finally drops that snapshot, leaving only the affected names.
+  password_before <- NULL
+  password_snapshot <- function() {
+    keys <- ls(envir = .GlobalEnv, all.names = TRUE)
+    lazy <- if (!is.null(lazy_bindings) && length(keys)) lazy_bindings(.GlobalEnv, keys)
+    values <- lapply(seq_along(keys), function(i) {
+      x <- read_binding(.GlobalEnv, keys[i], lazy[i])[["value"]]
+      if (is.character(x) && !is.object(x)) .subset(x, seq_len(min(4L, length(x))))
+    })
+    structure(values, names = keys)
+  }
+  changed_password_bindings <- function() {
+    now <- password_snapshot()
+    old <- match(names(now), names(password_before))
+    changed <- vapply(seq_along(now), function(i) {
+      j <- old[i]
+      is.na(j) || (!is.null(now[[i]]) && !identical(now[[i]], password_before[[j]]))
+    }, logical(1L))
+    names(now)[changed]
+  }
+  # Also cover direct assignments of the same value and compound targets.
+  protect_assignments <- function(expr) {
+    if (!is.call(expr)) return()
+    op <- expr[[1L]]
+    if (is.symbol(op) && length(expr) >= 3L) {
+      name <- if (as.character(op) %in% c("<-", "<<-", "=")) {
+        all.vars(expr[[2L]])[1L]
+      } else if (identical(op, quote(assign)) && is.character(expr[[2L]])) expr[[2L]]
+      if (length(name) == 1L && !is.na(name) && nzchar(name)) {
+        private_names <<- union(private_names, name)
+      }
+    }
+    for (i in seq_along(expr)) if (is.call(expr[[i]])) protect_assignments(expr[[i]])
+  }
   execute <- function(code) {
     # A named View() can be followed by another assignment (even an error
     # after a partial write) in the same submission. Do not look up the name
     # again here: the binding may have been removed or replaced with a getter.
     terminal_view <- FALSE
     on.exit({
+      password_before <<- NULL
       if (!terminal_view && !is.null(reply$table) && is.null(reply$table$previewID)) {
         reply$table$stale <<- TRUE
       }
     }, add = TRUE)
     for (expr in parse(text = code, encoding = "UTF-8")) {
       terminal_view <- FALSE
-      value <- withVisible(eval(expr, envir = .GlobalEnv))
+      password_before <<- FALSE
+      value <- tryCatch(withVisible(eval(expr, envir = .GlobalEnv)), finally = {
+        if (is.list(password_before)) suspendInterrupts({
+          private_names <<- union(private_names, changed_password_bindings())
+          password_before <<- NULL
+          protect_assignments(expr)
+        })
+      })
       terminal_view <- is.call(expr) && identical(expr[[1L]], quote(View))
+      # Do not print or retain a password-bearing expression's result.
+      if (is.null(password_before)) next
       assign(".Last.value", value$value, envir = .GlobalEnv)
       if (!value$visible) next
       result <- value$value
@@ -1741,10 +1796,28 @@ local({
     })
   }
 
+  # The desktop reads a bounded prefix of the same sink while R is busy.
+  # This private pointer is optional. An existing file (including a symlink)
+  # must never be opened for writing or deleted by this request.
+  publish_stream <- function(id, path) {
+    marker <- file.path(output_dir, paste0("stream-", id, ".txt"))
+    created <- FALSE
+    tryCatch(suppressWarnings({
+      handle <- file(marker, open = "wx")
+      created <- TRUE
+      tryCatch(cat(basename(path), file = handle), finally = close(handle))
+    }), error = function(e) NULL)
+    if (created) marker
+  }
+
   process <- function(request) {
     reply <<- list(id = index_field(request$id), ok = TRUE)
     merge <- flag(request[["mergeConsole"]])
+    stream <- flag(request[["streamConsole"]]) && ark && merge && reply$id > 0L &&
+      identical(request[["op"]], "execute")
     request[["mergeConsole"]] <- NULL
+    request[["streamConsole"]] <- NULL
+    request[["interactiveInput"]] <- NULL
     plots <<- list()
     if (!ark && identical(request$op, "execute") && isTRUE(request[["interruptible"]]) && nzchar(reply_prefix)) {
       # Only the desktop opts into this extra frame. It must match both
@@ -1754,10 +1827,11 @@ local({
     }
     out <- tempfile("console-", output_dir)
     log <- if (!merge) tempfile("messages-", output_dir)
-    on.exit(unlink(c(out, log)), add = TRUE)
+    marker <- NULL
     # Keep user output and diagnostics off the JSON stream. Read only a bounded
     # prefix back from disk, even if a command prints millions of rows.
-    output <- file(out, open = "wt", encoding = "UTF-8")
+    output <- file(out, open = if (stream) "wx" else "wt", encoding = "UTF-8")
+    on.exit(unlink(c(marker, out, log), expand = FALSE), add = TRUE)
     # One open connection preserves interleaved writes, including partial
     # lines. Other callers (including ACP) still receive separate streams.
     destination <- if (merge) output else file(log, open = "wt", encoding = "UTF-8")
@@ -1768,6 +1842,7 @@ local({
     sink(output)
     sink(destination, type = "message")
     tryCatch({
+      if (stream) marker <- publish_stream(reply$id, out)
       tryCatch(allowInterrupts(if (merge) dispatch_console(request) else dispatch(request)), interrupt = function(e) {
         if (!identical(request$op, "schema")) index_cache <<- NULL
         reply$ok <<- FALSE
@@ -1873,15 +1948,33 @@ local({
   }
 
   if (ark) {
-    # Ark normally delegates both callbacks to Positron's UI comm. This
-    # console has no such comm. Route Shiny's standard loopback origins to
-    # the system browser and leave explicit settings and other URLs alone.
-    ark_callback <- function(fn, call) {
-      if (!is.function(fn) || !identical(names(formals(fn)), "url")) return(FALSE)
+    # Ark normally delegates these callbacks to Positron's UI comm. Only
+    # replace its built-in handlers, preserving user-defined functions.
+    ark_callback <- function(fn, call, argument = "url") {
+      if (!is.function(fn) || !identical(names(formals(fn)), argument)) return(FALSE)
       expr <- body(fn)
       is.call(expr) && length(expr) == 2L && identical(expr[[1L]], as.name("{")) &&
         identical(expr[[2L]], call)
     }
+    askpass <- getOption("askpass")
+    if (ark_callback(askpass, quote(.ps.ui.askForPassword(prompt)), "prompt") ||
+        ark_callback(askpass, quote(.ps.Call("ps_ui_ask_for_password", prompt)), "prompt")) {
+      options(askpass = function(prompt) {
+        if (!nzchar(password_token)) stop("Password input is unavailable")
+        # Keep the per-session marker at the beginning of one bounded line.
+        label <- gsub("[\r\n]+", " ", substr(text_field(prompt), 1L, 1000L))
+        if (identical(password_before, FALSE)) password_before <<- password_snapshot()
+        answer <- base::readline(paste0("[openide:password:", password_token, "]", label))
+        # The adapter adds one non-space byte at each end because readline()
+        # strips whitespace. An empty answer is "~~", distinct from no reply.
+        n <- nchar(answer, type = "bytes")
+        if (n < 2L || n > 4094L || !startsWith(answer, "~") || !endsWith(answer, "~")) {
+          stop("Password input is unavailable")
+        }
+        invisible(substr(answer, 2L, nchar(answer) - 1L))
+      })
+    }
+    # Shiny uses standard loopback origins. Leave other URLs to Ark.
     original_browser <- getOption("browser")
     if (ark_callback(original_browser, quote(.ps.Call("ps_browse_url", as.character(url))))) {
       options(browser = function(url) {

@@ -83,11 +83,156 @@ test("Rscript prefers its explicit directory to a stale Ark environment", t => {
   const result = spawnSync("Rscript", ["--vanilla", service, output], {
     cwd: project, encoding: "utf8", timeout: 30000,
     env: { ...process.env, OPENIDE_ARK_SESSION_DIR: project, OPENIDE_REPLY_PREFIX: "" },
-    input: JSON.stringify({ id: 1, ...execute('cat(Sys.getenv("OPENIDE_ARK_SESSION_DIR", unset="cleared"))') }) + "\n",
+    input: JSON.stringify({ id: 1, streamConsole: true, mergeConsole: true,
+      ...execute('stopifnot(!file.exists("../output/stream-1.txt")); cat(Sys.getenv("OPENIDE_ARK_SESSION_DIR", unset="cleared"))'),
+    }) + "\n",
   });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout).output, "cleared");
+});
+
+test("Ark publishes the active merged sink only during explicitly streamed execution", t => {
+  const { project, output } = fixture(t);
+  writeFileSync(join(output, "session.R"), readFileSync(service));
+  const script = String.raw`
+    local({
+      dir <- Sys.getenv("OPENIDE_ARK_SESSION_DIR")
+      base::source(file.path(dir, "session.R"), local = base::new.env(parent = base::baseenv()))
+      execute <- function(id, code, merge = TRUE, stream = TRUE) {
+        req <- list(id = id, op = "execute", code = paste(deparse(substitute(code)), collapse = "\n"))
+        if (merge) req$mergeConsole <- TRUE
+        if (stream) req$streamConsole <- TRUE
+        jsonlite::write_json(req, file.path(dir, "request.json"), auto_unbox = TRUE)
+        base::getOption("openide.ark.dispatch")()
+        jsonlite::read_json(file.path(dir, "response.json"))
+      }
+      clean <- function() !length(list.files(dir, "^(stream-|console-|messages-)"))
+      first <- execute(1, {
+        cat("progress\n")
+        message("进度")
+        cat("partial")
+        # Read via separate connections before execution can finish.
+        name <- readChar("../output/stream-1.txt", 128L, useBytes = TRUE)
+        stopifnot(grepl("^console-[0-9a-f]+$", name))
+        bytes <- readBin(file.path("../output", name), "raw", 1024L)
+        stopifnot(identical(gsub("\r\n", "\n", rawToChar(bytes)), "progress\n进度\npartial"))
+        options(warn = 0)
+        warning("deferred")
+      })
+      stopifnot(first$ok, first$log == "", startsWith(first$output, "progress"),
+                grepl("deferred", first$output), clean())
+      normal <- execute(2, stopifnot(!file.exists("../output/stream-2.txt")), stream = FALSE)
+      separate <- execute(3, {
+        stopifnot(!file.exists("../output/stream-3.txt"))
+        message("separate diagnostics")
+      }, merge = FALSE)
+      stopifnot(normal$ok, separate$ok, grepl("separate diagnostics", separate$log), clean())
+      interrupted <- execute(4, signalCondition(structure(list(), class = c("interrupt", "condition"))))
+      stopifnot(isTRUE(interrupted$interrupted), clean())
+      failed <- execute(5, stop("expected failure"))
+      stopifnot(!failed$ok, failed$error == "expected failure", clean())
+      marker <- file.path(dir, "stream-6.txt")
+      sentinel <- file.path(dir, "sentinel")
+      writeLines("unchanged", sentinel)
+      if (.Platform$OS.type == "unix") stopifnot(file.symlink(sentinel, marker)) else file.copy(sentinel, marker)
+      collision <- execute(6, cat("completed"))
+      stopifnot(collision$ok, collision$output == "completed", collision$log == "",
+                readLines(marker) == "unchanged", readLines(sentinel) == "unchanged")
+    }, envir = new.env(parent = baseenv()))
+  `;
+  writeFileSync(join(project, "kernel.R"), script);
+  const result = spawnSync("Rscript", ["--vanilla", "kernel.R"], {
+    cwd: project, encoding: "utf8", timeout: 30000,
+    env: { ...process.env, OPENIDE_ARK_SESSION_DIR: output },
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, "");
+});
+
+test("Ark askpass requests masked input without printing or retaining the result", t => {
+  const { project, output } = fixture(t);
+  writeFileSync(join(output, "session.R"), readFileSync(service));
+  const script = String.raw`
+    local({
+      dir <- Sys.getenv("OPENIDE_ARK_SESSION_DIR")
+      user <- function(prompt) "custom"
+      handler <- switch(Sys.getenv("TEST_HANDLER"),
+        ui = function(prompt) { .ps.ui.askForPassword(prompt) },
+        call = function(prompt) { .ps.Call("ps_ui_ask_for_password", prompt) },
+        user = user)
+      options(askpass = handler)
+      base::source(file.path(dir, "session.R"), local = base::new.env(parent = base::baseenv()))
+      if (identical(handler, user)) {
+        stopifnot(identical(getOption("askpass"), user))
+      } else {
+        # The stand-in exists only inside this Rscript child. Make the
+        # expression visible again, as a caller wrapping askpass() can do.
+        marker <- paste0("test-", basename(tempfile()))
+        unlockBinding("readline", baseenv())
+        assign("readline", function(prompt) {
+          stopifnot(startsWith(prompt, "[openide:password:isolated]"))
+          if (endsWith(prompt, "]empty")) return("~~")
+          if (endsWith(prompt, "]cancel")) return("")
+          stopifnot(endsWith(prompt, "]密码 please"))
+          paste0("~  ", marker, " 中 ~")
+        }, envir = baseenv())
+        lockBinding("readline", baseenv())
+        stopifnot(!nzchar(Sys.getenv("OPENIDE_ARK_PASSWORD_TOKEN")))
+        submit <- function(id, code = "", op = "execute", name = "") {
+          req <- list(id = id, op = op, name = name, code = code, mergeConsole = TRUE,
+                      streamConsole = TRUE, interactiveInput = TRUE)
+          jsonlite::write_json(req, file.path(dir, "request.json"), auto_unbox = TRUE)
+          base::getOption("openide.ark.dispatch")()
+          raw <- readLines(file.path(dir, "response.json"), warn = FALSE)
+          stopifnot(!grepl(marker, raw, fixed = TRUE))
+          jsonlite::parse_json(raw, simplifyVector = FALSE)
+        }
+        code <- paste('invisible(42L)', 'paste0(getOption("askpass")("密码\\nplease"))',
+                      'stopifnot(identical(.Last.value, 42L))', '43L', sep = "; ")
+        result <- submit(1, code)
+        stopifnot(result$ok, result$log == "", identical(trimws(result$output), "[1] 43"))
+        stored <- submit(2, 'token <- "old"; token <- getOption("askpass")("密码 please")')
+        stopifnot(stored$ok, identical(get("token", envir = .GlobalEnv), paste0("  ", marker, " 中 ")))
+        failed <- submit(3, '{ assign("other", getOption("askpass")("密码 please")); stop("abort") }')
+        stopifnot(!failed$ok, failed$error == "abort")
+        objects <- submit(4, op = "objects")$objects
+        stopifnot(length(objects) == 2L, all(vapply(objects, function(x) x$binding == "private", logical(1L))),
+                  !submit(5, op = "inspect", name = "token")$ok,
+                  submit(6, 'stopifnot(identical(getOption("askpass")("empty"), ""))')$ok,
+                  !submit(7, 'getOption("askpass")("cancel")')$ok)
+        setup <- paste('existing <- "old"; otherKey <- 7L; key <- "otherKey"; ordinary <- "public"',
+                       'reads <- 0L; makeActiveBinding("live", function() { reads <<- reads + 1L }, .GlobalEnv)',
+                       'delayedAssign("later", { reads <- reads + 1L; "lazy" })',
+                       'refresh <- function() existing <<- getOption("askpass")("密码 please")',
+                       sep = "; ")
+        stopifnot(submit(8, setup)$ok, submit(9, "refresh()")$ok,
+                  submit(10, 'assign(key, getOption("askpass")("密码 please"))')$ok)
+        renewal <- paste('creds <- c(user="A", password="")',
+                         'renew <- function() creds["password"] <<- getOption("askpass")("密码 please")',
+                         'renew()', sep = "; ")
+        stopifnot(submit(11, renewal)$ok)
+        listed <- submit(12, op = "objects")$objects
+        names(listed) <- vapply(listed, function(x) x$name, character(1L))
+        stopifnot(identical(listed$existing$binding, "private"), identical(listed$otherKey$binding, "private"),
+                  identical(listed$creds$binding, "private"), identical(listed$ordinary$summary, '"public"'),
+                  identical(listed$key$summary, '"otherKey"'), identical(listed$live$binding, "active"),
+                  identical(listed$later$binding, "lazy"), identical(listed$reads$summary, "0"),
+                  is.null(environment(getOption("askpass"))$password_before))
+      }
+    }, envir = new.env(parent = baseenv()))
+  `;
+  writeFileSync(join(project, "kernel.R"), script);
+  for (const handler of ["ui", "call", "user"]) {
+    const result = spawnSync("Rscript", ["--vanilla", "kernel.R"], {
+      cwd: project, encoding: "utf8", timeout: 30000,
+      env: { ...process.env, OPENIDE_ARK_SESSION_DIR: output, OPENIDE_ARK_PASSWORD_TOKEN: "isolated", TEST_HANDLER: handler },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, "");
+  }
 });
 
 test("Ark sends only Shiny loopback origins to the system browser and respects user settings", t => {
