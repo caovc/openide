@@ -44,9 +44,19 @@ func TestVisualDesktopMenusCompact(t *testing.T) {
 			h.settleChain()
 			h.clickNamed(h.shared("desktop.menu.open"))
 			h.popupClick(h.shared("desktop.science.title"))
-			h.popupHit(desktopMenuCommand(t, h.app, "science.settingsR").title)
+			for _, id := range []string{"science.settingsR", "science.settingsSAS"} {
+				bounds := h.popupHit(desktopMenuCommand(t, h.app, id).title)
+				if bounds.Y < 0 || bounds.Bottom() > 520 {
+					t.Fatalf("%s outside the compact menu: %v", id, bounds)
+				}
+			}
 			if err := session.Screenshot(filepath.Join(out, "compact-science-menu-"+look.theme+".png")); err != nil {
 				t.Fatal(err)
+			}
+			h.popupClick(h.shared("desktop.science.profile.analysis"))
+			h.popupClick(desktopMenuCommand(t, h.app, toolCommandPrefix+itemScienceHelp).title)
+			if h.app.title.menuOpen || !h.app.chrome.isOpen(catalogIndex[itemScienceHelp]) {
+				t.Fatal("choosing Help in the compact panel submenu must open it and dismiss the menus")
 			}
 		})
 	}

@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"runtime"
+	"strings"
 
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
@@ -64,6 +65,8 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 	open := true
 	lang := a.language()
 	help := i18n.Shared(lang, "desktop.menu.help")
+	science := i18n.Shared(lang, "desktop.science.title")
+	short := c.Bounds().Height < 620
 	ui.Menu(c, anchor, &open, func(menu *ui.MenuItems) {
 		// Leave room for both columns on narrow screens. Viva scrolls long
 		// submenus and handles left/right navigation and keyboard dismissal.
@@ -76,12 +79,8 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 			item := menu.Sub(section.title, func(sub *ui.MenuItems) {
 				sub.WidthRange(212, 360)
 				sub.RowHeight(24)
-				for _, cmd := range section.items {
-					if cmd.id == "" {
-						sub.Separator()
-						continue
-					}
-					row := sub.Item(cmd.title).Disabled(!cmd.runnable())
+				add := func(menu *ui.MenuItems, cmd command) {
+					row := menu.Item(cmd.title).Disabled(!cmd.runnable())
 					if cmd.id == "science.layoutR" || cmd.id == "science.layoutSAS" {
 						row = row.Chosen(a.scienceProfileChecked(cmd.id))
 					}
@@ -102,6 +101,33 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 						})
 					}
 				}
+				// On short screens the list of analysis tools can push the
+				// session settings below the window. Keep each row full size.
+				panel := func(cmd command) bool {
+					id, ok := strings.CutPrefix(cmd.id, toolCommandPrefix)
+					return ok && isScienceItem(id)
+				}
+				grouped := false
+				for _, cmd := range section.items {
+					switch {
+					case cmd.id == "":
+						sub.Separator()
+					case short && section.title == science && panel(cmd):
+						if !grouped {
+							grouped = true
+							sub.Sub(i18n.Shared(lang, "desktop.science.profile.analysis"), func(tools *ui.MenuItems) {
+								tools.RowHeight(24)
+								for _, tool := range section.items {
+									if panel(tool) {
+										add(tools, tool)
+									}
+								}
+							}).Icon(icons.PanelsTopLeft)
+						}
+					default:
+						add(sub, cmd)
+					}
+				}
 			})
 			switch section.title {
 			case i18n.Shared(lang, "desktop.menu.file"):
@@ -114,7 +140,7 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 				item.Icon(icons.Eye)
 			case a.text.Commands.GroupRun:
 				item.Icon(icons.Play)
-			case i18n.Shared(lang, "desktop.science.title"):
+			case science:
 				item.Icon(icons.ChartNoAxesColumn)
 			case a.text.Commands.GroupGit:
 				item.Icon(icons.GitBranch)

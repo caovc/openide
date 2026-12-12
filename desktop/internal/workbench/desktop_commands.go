@@ -110,7 +110,7 @@ func (a *App) desktopHelpCommands() []command {
 	const repo = "https://github.com/caovc/openide"
 	// The preview guide lives on the workbench branch. Pin the published
 	// revision so links keep working when the feature branch is retired.
-	const guide = repo + "/blob/90e68ac755802e807230a9256d924d60514b12af/"
+	const guide = repo + "/blob/3d43006480f72b3d4e89e576da5e2267fffaffcd/"
 	readme := "README.md"
 	if lang == i18n.Chinese {
 		readme = "README.zh-CN.md"
