@@ -34,7 +34,7 @@ func TestStatusBarFitsWindow(t *testing.T) {
 
 func checkStatusBarFits(t *testing.T, h *harness, width int) {
 	t.Helper()
-	c := &h.app.chrome
+	c := h.app.chrome
 	zone := c.zoneRects[zoneStatus]
 	label := h.shared("desktop.notifications.title")
 	if count := h.app.notifications.unread(); count > 0 {
