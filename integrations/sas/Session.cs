@@ -19,7 +19,8 @@ internal sealed record Page(string Name, Column[] Columns, List<string?[]> Rows,
     long Total, int TotalColumns, int Offset, int ColumnOffset);
 
 internal sealed record Reply(long Id, bool Ok = true, string? Error = null, string? Output = null,
-    string? Log = null, List<DataSet>? Objects = null, Page? Table = null, string[]? Plots = null);
+    string? Log = null, List<DataSet>? Objects = null, Page? Table = null, string[]? Plots = null,
+    List<Library>? Libraries = null, Variable[]? Schema = null);
 
 internal interface IWorkspace : IDisposable
 {
@@ -40,6 +41,7 @@ internal static class Session
     public static void Run(TextReader input, TextWriter output, Func<IWorkspace> create)
     {
         IWorkspace? workspace = null;
+        var catalog = new Catalog();
         try
         {
             while (input.ReadLine() is { } line)
@@ -61,7 +63,7 @@ internal static class Session
                         if (request.Op == "start") workspace ??= create();
                         if (workspace is null)
                             throw new InvalidOperationException(Message("Start the SAS session first.", "请先启动 SAS 会话。"));
-                        reply = Handle(workspace, request);
+                        reply = Handle(workspace, catalog, request);
                     }
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -93,9 +95,19 @@ internal static class Session
         }
     }
 
-    private static Reply Handle(IWorkspace workspace, Request request)
+    private static Reply Handle(IWorkspace workspace, Catalog catalog, Request request)
     {
         if (request.Op == "table") return new Reply(request.Id, Table: ReadTable(workspace, request));
+        if (request.Op == "schema")
+        {
+            var variables = Columns(workspace, request.Name, details: true).Select(row =>
+            {
+                if (!int.TryParse(row[3], CultureInfo.InvariantCulture, out var length) || length is < 1 or > 32767)
+                    throw new InvalidDataException(Message("Invalid SAS column length.", "SAS 列长度无效。"));
+                return new Variable(row[0]!, ColumnType(row[1]), row[2] ?? "", length, row[4] ?? "");
+            });
+            return new Reply(request.Id, Schema: variables.ToArray());
+        }
         if (request.Op == "inspect")
         {
             var fields = Schema(workspace, request.Name);
@@ -112,18 +124,7 @@ internal static class Session
         // Preserve the actual SAS output even if the metadata request subsequently fails.
         try
         {
-            var rows = workspace.Query("""
-                select libname, memname, memtype, memlabel, nobs, nvar from sashelp.vtable
-                where memtype in ('DATA','VIEW') and libname not in
-                  ('SASHELP','MAPS','MAPSGFK','MAPSSAS','SASUSER')
-                order by libname, memname
-                """, 0, 5001);
-            if (rows.Count > 5000)
-                throw new InvalidDataException(Message("More than 5000 SAS tables.", "SAS 数据表超过了 5000 张。"));
-            return reply with { Objects = rows.Select(row => new DataSet(
-                $"{row[0]}.{row[1]}", row[2]!, row[3] ?? "",
-                long.TryParse(row[4], CultureInfo.InvariantCulture, out var n) ? Math.Max(0, n) : 0,
-                int.Parse(row[5]!, CultureInfo.InvariantCulture))).ToList() };
+            return catalog.Refresh(workspace, reply);
         }
         catch (Exception ex) when (request.Op == "execute" && ex is not OutOfMemoryException)
         {
@@ -143,22 +144,36 @@ internal static class Session
             throw new InvalidDataException(error);
         var parts = name.Split('.', 2);
         if (parts.Length != 2 || parts[0].Length is < 1 or > 8 || parts[1].Length is < 1 or > 32 ||
-            !parts[0].All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
+            char.IsAsciiDigit(parts[0][0]) || !parts[0].All(c => char.IsAsciiLetterOrDigit(c) || c == '_') ||
+            string.IsNullOrWhiteSpace(parts[1]))
             throw new InvalidDataException(error);
         return (parts[0].ToUpperInvariant(), parts[1]);
     }
 
-    private static Column[] Schema(IWorkspace workspace, string? name)
+    private static string ColumnType(string? type) => type?.ToLowerInvariant() switch
+    {
+        "num" => "numeric",
+        "char" => "character",
+        _ => throw new InvalidDataException(Message("Invalid SAS column type.", "SAS 列类型无效。"))
+    };
+
+    private static List<string?[]> Columns(IWorkspace workspace, string? name, bool details)
     {
         var (library, member) = DataSetName(name);
-        var sql = $"select name, type from sashelp.vcolumn where libname={Literal(library)} " +
+        var selection = details ? "name, type, label, length, format" : "name, type";
+        var sql = $"select {selection} from sashelp.vcolumn where libname={Literal(library)} " +
                   $"and upcase(memname)=upcase({Literal(member)}) order by varnum";
         var rows = workspace.Query(sql, 0, 32767);
         if (rows.Count == 0)
             throw new InvalidDataException(Message($"SAS table {name} has no visible columns.", $"SAS 数据表 {name} 没有可见的列。"));
-        return rows.Select(row => new Column(row[0]!,
-            string.Equals(row[1], "num", StringComparison.OrdinalIgnoreCase) ? "numeric" : "character")).ToArray();
+        if (rows.Any(row => row.Length != (details ? 5 : 2) || string.IsNullOrWhiteSpace(row[0]) ||
+            row[0]!.Length > 32 || row[0]!.Any(char.IsControl)))
+            throw new InvalidDataException(Message("Invalid SAS column metadata.", "SAS 列元数据无效。"));
+        return rows;
     }
+
+    private static Column[] Schema(IWorkspace workspace, string? name) =>
+        Columns(workspace, name, details: false).Select(row => new Column(row[0]!, ColumnType(row[1]))).ToArray();
 
     private static InvalidDataException InvalidTableRequest() =>
         new(Message("Invalid SAS page, sort column or filter.", "SAS 分页、排序列或筛选条件无效。"));

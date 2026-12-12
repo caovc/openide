@@ -26,8 +26,8 @@ Session.Run(new StringReader(script), writer, () => workspace);
 var responses = writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)
     .Select(line => JsonSerializer.Deserialize<Reply>(line, JsonSerializerOptions.Web)!)
     .ToDictionary(reply => reply.Id);
-Check(!responses[1].Ok && responses[2].Objects?.Count == 0, "Session must be started before executing.");
-Check(responses[3] is { Ok: true, Log: "NOTE", Output: "listing", Objects.Count: 1 }, "Submit and refresh.");
+Check(!responses[1].Ok && responses[2].Objects is [{ Name: "SASHELP.CLASS" }], "Session must be started before executing.");
+Check(responses[3] is { Ok: true, Log: "NOTE", Output: "listing", Objects.Count: 2 }, "Submit and refresh.");
 Check(responses[4].Output == "Price\tnumeric\nCustomer\tcharacter", "Variable inspector.");
 var page = responses[5].Table!;
 Check(page is { Total: 3, TotalColumns: 2, Offset: 1, ColumnOffset: 1 }, "Page metadata.");
@@ -40,9 +40,36 @@ Check(sql.StartsWith("select 'Customer'n from WORK.'sales'n where ") &&
 Check(!responses[6].Ok && !responses[8].Ok, "Bad query recovery.");
 Check(responses[7].Table is { Offset: 3, Total: 3, Rows.Count: 0 }, "An expired page stays within bounds.");
 Check(responses[9] is { Ok: false, Error: "error", Log: "ERROR" }, "Failed submissions retain log.");
-Check(responses[10].Objects is [{ Name: "WORK.SALES", Table: true }], "Session persists after an error.");
+Check(responses[10].Objects is [{ Name: "WORK.SALES", Table: true }, { Name: "SASHELP.CLASS" }], "Session persists after an error.");
 Check(workspace.Disposed && responses[11].Ok && responses.Count == 11, "Stop closes the session and ends input.");
 Console.WriteLine("PASS session protocol and data viewer queries");
+
+foreach (var id in new[] { 2, 3, 9, 10 })
+    Check(responses[id].Libraries is [
+        { Name: "WORK", Engine: "V9", Path: "/work" }, { Name: "ARCHIVE" },
+        { Name: "SASHELP", Path: "/common | /local" }
+    ], "Start, execute and refresh all expose assigned and empty libraries.");
+Check(workspace.SampleQueries == 1, "Reuse the bounded SASHELP sample index during the session.");
+var schemaWorkspace = new FakeWorkspace();
+using var schemaWriter = new StringWriter();
+Session.Run(new StringReader("""
+    {"op":"start","id":1}
+    {"op":"schema","id":2,"name":"1bad.sales"}
+    {"op":"schema","id":3,"name":"work.bad\nname"}
+    {"op":"schema","id":4,"name":"work.  "}
+    {"op":"schema","id":5,"name":"work"}
+    {"op":"schema","id":6,"name":"work.O'Brien & Co"}
+    """), schemaWriter, () => schemaWorkspace);
+var schemas = schemaWriter.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)
+    .Select(line => JsonSerializer.Deserialize<Reply>(line, JsonSerializerOptions.Web)!).ToArray();
+Check(schemas.Skip(1).Take(4).All(response => !response.Ok), "Reject malformed library and member names.");
+Check(schemaWorkspace.SchemaQueries == 1 && schemaWorkspace.SchemaSql.Contains("libname='WORK'") &&
+      schemaWorkspace.SchemaSql.EndsWith("upcase('O''Brien & Co') order by varnum"), "Quote the member as data.");
+Check(schemas[5].Schema is [
+    { Name: "Price", Type: "numeric", Label: "Price per unit", Length: 8, Format: "DOLLAR10.2" },
+    { Name: "Customer", Type: "character", Label: "", Length: 24, Format: "" }
+], "SAS variables in physical order, including labels, lengths and formats.");
+Console.WriteLine("PASS library catalog, SASHELP samples and variable metadata");
 
 var eof = new FakeWorkspace();
 Session.Run(new StringReader("{\"id\":1,\"op\":\"start\"}"), TextWriter.Null, () => eof);
@@ -127,6 +154,9 @@ sealed class FakeWorkspace(bool wide = false) : IWorkspace
     private bool hasTable;
     public bool Disposed { get; private set; }
     public string CountSql { get; private set; } = "";
+    public int SampleQueries { get; private set; }
+    public int SchemaQueries { get; private set; }
+    public string SchemaSql { get; private set; } = "";
     public (string Sql, int Offset, int Limit) Fetch { get; private set; }
 
     public Reply Submit(long id, string code)
@@ -139,8 +169,23 @@ sealed class FakeWorkspace(bool wide = false) : IWorkspace
 
     public List<string?[]> Query(string sql, int offset, int limit)
     {
+        if (sql.Contains("sashelp.vlibnam"))
+            return [["ARCHIVE", "V9", "/archive"], ["SASHELP", "V9", "/common"],
+                ["SASHELP", "V9", "/local"], ["WORK", "V9", "/work"]];
+        if (sql.Contains("where libname='SASHELP' and memtype='DATA'"))
+        {
+            SampleQueries++;
+            if (limit != 100) throw new InvalidDataException("Unbounded sample query.");
+            return [["SASHELP", "CLASS", "DATA", "Student data", "19", "5"]];
+        }
         if (sql.Contains("sashelp.vtable"))
             return hasTable ? [["WORK", "SALES", "DATA", "", "3", "2"]] : [];
+        if (sql.Contains("label, length, format from sashelp.vcolumn"))
+        {
+            SchemaQueries++;
+            SchemaSql = sql;
+            return [["Price", "num", "Price per unit", "8", "DOLLAR10.2"], ["Customer", "char", null, "24", null]];
+        }
         if (sql.Contains("sashelp.vcolumn"))
             return wide
                 ? [["Price", "num"], ["Customer", "char"], ["O'Neil", "char"], ["Time", "num"], ["Region", "char"]]
