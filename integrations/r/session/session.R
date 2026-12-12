@@ -125,30 +125,92 @@ local({
 
   is_table <- function(x) is.data.frame(x) || is.matrix(x)
 
-  object_summary <- function(name) {
-    result <- list(name = name, type = "", summary = "", rows = 0L, columns = 0L,
-                   table = FALSE, widget = FALSE)
-    if (bindingIsActive(name, .GlobalEnv)) {
-      result$type <- "active binding"
-      return(result)
+  # Names and classes are display data. Only the root is looked up by name.
+  # Descendants use positions to preserve duplicate, blank and non-syntactic names.
+  object_depth <- 16L
+  object_path <- function(path) {
+    if (is.null(path)) return(integer())
+    if (!is.list(path) || !is.null(names(path)) || length(path) > object_depth) {
+      stop("Invalid object path")
     }
+    vapply(path, function(index) {
+      value <- index_field(index)
+      if (value == 0L) stop("Expected a one-based object position")
+      value
+    }, integer(1L))
+  }
+
+  # Base R has no public promise predicate. Keep jsonlite-only installations
+  # working and use rlang's non-forcing predicate when the package is available.
+  lazy_bindings <- if (requireNamespace("rlang", quietly = TRUE)) rlang::env_binding_are_lazy
+  deferred <- function(name, lazy) {
+    if (bindingIsActive(name, .GlobalEnv)) return("active")
+    if (isTRUE(lazy)) return("lazy")
+    ""
+  }
+
+  # Do not run a class's length, names, [[, [, dim or format methods while
+  # browsing. Most classed lists (including data frames) have a names vector.
+  object_length <- function(x) {
+    if (!is.object(x)) return(length(x))
+    labels <- attr(x, "names", exact = TRUE)
+    if (!is.null(labels)) return(length(labels))
+    length(unclass(x))
+  }
+
+  child_count <- function(x) {
+    if (isS4(x) || is.matrix(x)) return(0L)
+    if (typeof(x) == "list") return(object_length(x))
+    if (is.atomic(x) && !is.object(x) && is.null(attr(x, "dim"))) {
+      n <- length(x)
+      if (n > 1L && n <= .Machine$integer.max) return(n)
+    }
+    0L
+  }
+
+  object_value <- function(name, path) {
+    lazy <- !is.null(lazy_bindings) && lazy_bindings(.GlobalEnv, name)
+    if (nzchar(deferred(name, lazy))) stop("Evaluate this binding in the console first")
+    value <- get(name, envir = .GlobalEnv, inherits = FALSE)
+    for (i in path) {
+      if (i > child_count(value)) stop("Object changed. Refresh variables.")
+      value <- .subset2(value, i)
+    }
+    value
+  }
+
+  object_summary <- function(name, x, depth = 0L) {
+    result <- list(name = name, type = "", summary = "", rows = 0L, columns = 0L,
+                   table = FALSE, widget = FALSE, childCount = 0L)
     tryCatch({
-      x <- get(name, envir = .GlobalEnv, inherits = FALSE)
-      result$type <- class(x)[1L]
+      result$type <- shorten(.subset2(class(x), 1L), 100L)
+      if (isS4(x)) return(result)
       result$table <- is_table(x)
       result$widget <- inherits(x, "htmlwidget")
+      if (depth < object_depth) result$childCount <- child_count(x)
       if (result$table) {
-        result$rows <- nrow(x)
-        result$columns <- ncol(x)
-        result$summary <- paste(nrow(x), "\u00d7", ncol(x))
+        shape <- if (is.matrix(x)) attr(x, "dim") else c(.row_names_info(x, 2L), object_length(x))
+        result$rows <- shape[1L]
+        result$columns <- shape[2L]
+        result$summary <- paste(result$rows, "\u00d7", result$columns)
       } else if (is.function(x)) {
-        result$summary <- paste0("(", paste(names(formals(x)), collapse = ", "), ")")
-      } else if (is.atomic(x) && length(x) > 0L) {
-        preview <- as.character(x[seq_len(min(4L, length(x)))])
-        result$summary <- paste(shorten(preview, 50L), collapse = ", ")
-        if (length(x) > 4L) result$summary <- paste0(result$summary, " \u2026 [", length(x), "]")
-      } else {
-        result$summary <- paste0("[", length(x), "]")
+        parameters <- names(formals(x))
+        result$summary <- paste0("(", paste(utils::head(parameters, 12L), collapse = ", "),
+                                 if (length(parameters) > 12L) ", \u2026", ")")
+      } else if (is.null(x)) {
+        result$summary <- "NULL"
+      } else if (is.atomic(x) || typeof(x) == "list") {
+        n <- object_length(x)
+        result$summary <- paste0("[", n, "]")
+        if (is.atomic(x) && n > 0L) {
+          preview <- .subset(x, seq_len(min(4L, n)))
+          if (inherits(x, "factor")) preview <- .subset(attr(x, "levels"), preview)
+          if (identical(result$type, "Date")) preview <- as.Date.numeric(preview, origin = "1970-01-01")
+          text <- shorten(as.character(preview), 50L)
+          if (is.character(x)) text <- encodeString(text, quote = '"', na.encode = FALSE)
+          result$summary <- paste(text, collapse = ", ")
+          if (n > 4L) result$summary <- paste0(result$summary, " \u2026 [", n, "]")
+        }
       }
       result$summary <- shorten(result$summary, 200L)
       result
@@ -160,13 +222,34 @@ local({
 
   objects <- function() {
     names <- setdiff(ls(envir = .GlobalEnv, all.names = TRUE), c(".Last.value", ".Random.seed"))
-    lapply(names, object_summary)
+    lazy <- if (!is.null(lazy_bindings)) lazy_bindings(.GlobalEnv, names)
+    lapply(seq_along(names), function(i) {
+      name <- names[i]
+      binding <- deferred(name, lazy[i])
+      if (nzchar(binding)) return(list(name = name, type = binding, binding = binding))
+      object_summary(name, get(name, envir = .GlobalEnv, inherits = FALSE))
+    })
+  }
+
+  object_children <- function(request, name, path) {
+    if (length(path) >= object_depth) stop("Object path too deep")
+    offset <- index_field(request$offset)
+    limit <- index_field(request$limit, 50L, 100L)
+    x <- object_value(name, path)
+    n <- child_count(x)
+    labels <- attr(x, "names", exact = TRUE)
+    lapply(offset + seq_len(min(limit, max(n - offset, 0L))), function(i) {
+      label <- if (!is.null(labels)) .subset2(labels, i)
+      if (is.null(label) || is.na(label) || !nzchar(label)) label <- paste0("[[", i, "]]")
+      object_summary(shorten(label, 256L), .subset2(x, i), length(path) + 1L)
+    })
   }
 
   # Only the most recent expression or local variable is pinned. Each RPC
   # returns at most one preview, so its request ID identifies that preview.
   # Display titles may collide with each other or with a .GlobalEnv binding.
   preview <- NULL
+  pending_preview <- NULL
   lookup <- function(name, preview_id = "") {
     if (nzchar(preview_id)) {
       if (!identical(preview_id, preview$id)) stop("Table preview expired. Run View() again.")
@@ -513,12 +596,11 @@ local({
       if (is.symbol(expr) && identical(parent.frame(), .GlobalEnv) &&
           exists(as.character(expr), envir = .GlobalEnv, inherits = FALSE)) {
         view <- list(name = as.character(expr))
-        preview <<- NULL
       } else {
         view <- list(name = as.character(title)[1L], previewID = as.character(reply$id))
-        preview <<- list(id = view$previewID, value = x)
       }
       reply$table <<- table_page(view, x)
+      pending_preview <<- if (!is.null(view$previewID)) list(id = view$previewID, value = x)
     } else {
       utils::str(x)
     }
@@ -550,6 +632,7 @@ local({
     op <- text_field(request$op, required = TRUE)
     name <- text_field(request$name)
     query <- text_field(request$query)
+    path <- object_path(request[["objectPath"]])
     if (!initialized && op != "stop") initialize_project()
     switch(op,
       start = {
@@ -558,11 +641,22 @@ local({
       },
       execute = execute(text_field(request$code, required = TRUE)),
       objects = NULL,
-      inspect = utils::str(lookup(name), max.level = 3L, list.len = 100L, vec.len = 12L),
+      children = reply$children <<- object_children(request, name, path),
+      inspect = utils::str(object_value(name, path), max.level = 3L, list.len = 100L, vec.len = 12L),
       table = {
         # An active binding can mutate other tables, replace itself, or throw
         # during lookup. Decide whether to reuse an index before reading it.
         preview_id <- text_field(request$previewID)
+        if (length(path) && !nzchar(preview_id)) {
+          # Resolve a nested table once. Subsequent pages use the same
+          # snapshot even if the containing list changes between requests.
+          value <- object_value(name, path)
+          request$name <- paste0(name, paste0("[[", path, "]]", collapse = ""))
+          request$previewID <- as.character(reply$id)
+          reply$table <<- table_page(request, value)
+          pending_preview <<- list(id = request$previewID, value = value)
+          return(invisible(NULL))
+        }
         active <- !nzchar(preview_id) && bindingIsActive(name, .GlobalEnv)
         if (active || !identical(name, index_cache$key$name) ||
             !identical(request$previewID, index_cache$key$previewID)) {
@@ -575,7 +669,7 @@ local({
       renvStatus = , renvInit = , renvSnapshot = , renvRestore = renv_action(op),
       help = reply$help <<- documentation(name, query),
       search = reply$help <<- search_results(utils::help.search(query, agrep = FALSE)),
-      widget = reply$widget <<- save_widget(lookup(name)),
+      widget = reply$widget <<- save_widget(object_value(name, path)),
       stop = NULL,
       stop("Unknown session operation")
     )
@@ -642,12 +736,18 @@ local({
       encode(process(request))
     }, error = function(e) {
       index_cache <<- NULL
+      pending_preview <<- NULL
       encode(list(id = id, ok = FALSE, error = conditionMessage(e)))
     })
     if (nchar(encoded, type = "bytes") > payload_limit) {
       index_cache <- NULL
       encoded <- encode(list(id = id, ok = FALSE, error = "Session result exceeds 16 MiB"))
+    } else if (!is.null(pending_preview) && identical(reply$table$previewID, pending_preview$id)) {
+      # Only the last visible View() can replace the previous temporary tab.
+      # Keep its data intact when opening a named table or rejecting a page.
+      preview <- pending_preview
     }
+    pending_preview <- NULL
     # A subprocess or a user calling sink() can bypass output capture and
     # leave stdout mid-line. Always begin the response on a fresh line.
     cat("\n", reply_prefix, encoded, "\n", sep = "")

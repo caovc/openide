@@ -17,9 +17,12 @@ type Filter struct {
 type Request struct {
 	Complete bool `json:"-"`
 	// Desktop routing state must never be serialized to the interpreter.
-	FlowStep     string    `json:"-"`
-	AgentCall    string    `json:"-"`
-	Silent       bool      `json:"-"`
+	FlowStep  string `json:"-"`
+	AgentCall string `json:"-"`
+	Silent    bool   `json:"-"`
+	ObjectKey int    `json:"-"`
+	// One-based positions below Name. Never a user expression or a display label.
+	ObjectPath   []int     `json:"objectPath,omitempty"`
 	HTML         bool      `json:"html,omitempty"`
 	SortKeys     []SortKey `json:"sortKeys,omitempty"`
 	Filters      []Filter  `json:"filters,omitempty"`
@@ -55,6 +58,7 @@ type Response struct {
 	Output      string    `json:"output"`
 	Log         string    `json:"log"`
 	Objects     []Object  `json:"objects"`
+	Children    []Object  `json:"children"`
 	Packages    []Package `json:"packages"`
 	Help        string    `json:"help"`
 	Table       *Table    `json:"table"`
@@ -63,13 +67,15 @@ type Response struct {
 }
 
 type Object struct {
-	Name    string `json:"name"`
-	Type    string `json:"type"`
-	Summary string `json:"summary"`
-	Rows    int    `json:"rows"`
-	Columns int    `json:"columns"`
-	Table   bool   `json:"table"`
-	Widget  bool   `json:"widget"`
+	Name       string `json:"name"`
+	Type       string `json:"type"`
+	Summary    string `json:"summary"`
+	Rows       int    `json:"rows"`
+	Columns    int    `json:"columns"`
+	Table      bool   `json:"table"`
+	Widget     bool   `json:"widget"`
+	ChildCount int    `json:"childCount,omitempty"`
+	Binding    string `json:"binding,omitempty"`
 }
 
 type Package struct {

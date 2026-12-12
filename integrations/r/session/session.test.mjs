@@ -174,6 +174,33 @@ test("View pages keep the source of an expression or local variable with a globa
   assert.deepEqual(sorted.table.rows, [["450"]]);
 });
 
+test("only a new, visible temporary table replaces the pinned View page", t => {
+  const { run } = fixture(t);
+  const page = { op: "table", name: "slice", previewID: "1", offset: 100 };
+  const [first, named, oldPage, failed, afterFailure, lastNamed, stillPinned, next, newPage, stale] = run(
+    execute('df <- data.frame(i = 1:102); View(df[1:101,,drop=FALSE], "slice")'),
+    execute("View(df)"),
+    page,
+    execute('View(data.frame(x = strrep("a", 9 * 1024^2)))'),
+    page,
+    execute('View(data.frame(x = 0)); View(df)'),
+    page,
+    execute('View(data.frame(x = 1)); View(data.frame(x = 101:201), "slice")'),
+    { ...page, previewID: "8" },
+    page,
+  );
+  assert.equal(first.table.previewID, "1");
+  assert.equal(named.table.name, "df");
+  assert.equal(lastNamed.table.name, "df");
+  assert.match(failed.error, /8 MiB/);
+  for (const response of [oldPage, afterFailure, stillPinned]) {
+    assert.deepEqual(response.table?.rows, [["101"]]);
+  }
+  assert.equal(next.table.previewID, "8");
+  assert.deepEqual(newPage.table.rows, [["201"]]);
+  assert.match(stale.error, /expired/i);
+});
+
 test("four stable sort keys use absolute columns, independent directions and missing values last", t => {
   const { run } = fixture(t);
   const sorted = {
@@ -475,4 +502,68 @@ test("renv never mutates a shared library placed ahead of the project library", 
     assert.match(reply.error, /project library/);
   }
   assert.equal(readFileSync(marker, "utf8"), description);
+});
+
+test("variable tree reads bounded positional pages and pins a nested table for subsequent paging", t => {
+  const { run } = fixture(t);
+  const name = "数据\n']]; stop('oops') #";
+  const children = { op: "children", name };
+  const table = { op: "table", name, objectPath: [2, 1], limit: 1 };
+  const [setup, first, second, nested, fields, inspect, preview, , pinned] = run(
+    execute('assign(' + JSON.stringify(name) + ', structure(list(NULL, list(df=data.frame(a=2:1, b=factor(c("x","y")))), 17), names=c("","dup","dup")))'),
+    { ...children, limit: 2 }, { ...children, offset: 2 }, { ...children, objectPath: [2] },
+    { ...children, objectPath: [2, 1] }, { ...children, op: "inspect", objectPath: [3] },
+    table, execute("rm(list=ls())"),
+    { ...table, name: name + "[[2]][[1]]", previewID: "7", offset: 1 },
+  );
+  assert.equal(setup.objects[0].childCount, 3);
+  assert.equal(first.objects, undefined);
+  assert.deepEqual(first.children.map(x => x.name), ["[[1]]", "dup"]);
+  assert.equal(first.children[0].type, "NULL");
+  assert.equal(first.children[1].childCount, 1);
+  assert.equal(second.children[0].name, "dup");
+  assert.equal(second.children[0].summary, "17");
+  assert.equal(nested.children[0].table, true);
+  assert.equal(nested.children[0].summary, "2 × 2");
+  assert.equal(nested.children[0].childCount, 2);
+  assert.deepEqual(fields.children.map(x => [x.name, x.type, x.summary]), [["a", "integer", "2, 1"], ["b", "factor", "x, y"]]);
+  assert.match(inspect.output, /17/);
+  assert.equal(preview.table.previewID, "7");
+  assert.deepEqual(preview.table.rows, [["2", "x"]]);
+  assert.deepEqual(pinned.table.rows, [["1", "y"]]);
+});
+
+test("variable tree avoids active bindings, promises and class methods during automatic inspection", t => {
+  const { run } = fixture(t);
+  const [setup, children, active, lazy, checked] = run(
+    execute('hits <- 0L; makeActiveBinding("active", function() {hits <<- hits + 1L; list(1)}, .GlobalEnv); ' +
+      'delayedAssign("later", {hits <<- hits + 1L; list(1)}); ' +
+      'for (generic in c("names","length","dim","[[","[","as.character")) ' +
+      'registerS3method(generic, "side_effect", function(...) { hits <<- hits+1L; stop("method called") }, envir=baseenv()); ' +
+      'custom <- structure(list(field=structure(1:3, class="side_effect")),class="side_effect")'),
+    { op: "children", name: "custom" }, { op: "children", name: "active" },
+    { op: "children", name: "later" }, execute("print(hits)"),
+  );
+  assert.equal(setup.objects.find(x => x.name === "active").binding, "active");
+  assert.equal(setup.objects.find(x => x.name === "later").binding, "lazy");
+  assert.equal(children.children[0].summary, "1, 2, 3");
+  assert.equal(active.ok, false);
+  assert.equal(lazy.ok, false);
+  assert.match(checked.output, /^\[1\] 0\n$/);
+});
+
+test("variable tree rejects malformed and stale paths and bounds work on a large list", t => {
+  const { run } = fixture(t);
+  const children = { op: "children", name: "x" };
+  const invalid = [0, "x", [-1], [null], [1.5], [0], { "1": 1 }, [100001], [1,1], Array(17).fill(1)];
+  const [setup, ...results] = run(
+    execute("x <- as.list(seq_len(100000))"), ...invalid.map(objectPath => ({ ...children, objectPath })),
+    { ...children, limit: 101 }, { ...children, offset: 99998 }, { ...children, offset: 100000 },
+    children,
+  );
+  assert.equal(setup.objects[0].childCount, 100000);
+  assert.equal(results.pop().children.length, 50);
+  assert.deepEqual(results.pop().children, []);
+  assert.deepEqual(results.pop().children.map(x => x.name), ["[[99999]]", "[[100000]]"]);
+  for (const result of results) assert.equal(result.ok, false);
 });

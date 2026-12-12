@@ -26,3 +26,23 @@ func TestSessionSASCatalog(t *testing.T) {
 		t.Fatalf("lost SAS metadata: %+v", r)
 	}
 }
+
+func TestObjectChildPageProtocol(t *testing.T) {
+	const name = "数据\n[['x']]"
+	data, err := json.Marshal(Request{Op: "children", Name: name, ObjectPath: []int{2, 3}, ObjectKey: 42, Offset: 50, Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wire map[string]any
+	if err := json.Unmarshal(data, &wire); err != nil || len(wire) != 6 || wire["name"] != name || wire["op"] != "children" {
+		t.Fatalf("invalid child request: %s (%v)", data, err)
+	}
+	var req Request
+	if err := json.Unmarshal(data, &req); err != nil || len(req.ObjectPath) != 2 || req.ObjectPath[0] != 2 || req.ObjectPath[1] != 3 || req.ObjectKey != 0 {
+		t.Fatalf("lost positional identity: %s (%v)", data, err)
+	}
+	var response Response
+	if err := json.Unmarshal([]byte(`{"children":[{"name":"x","type":"list","childCount":2},{"name":"x","type":"integer","summary":"42"}]}`), &response); err != nil || len(response.Children) != 2 || response.Children[0].ChildCount != 2 || response.Objects != nil {
+		t.Fatalf("child page overwrote the root catalog: %+v (%v)", response, err)
+	}
+}
