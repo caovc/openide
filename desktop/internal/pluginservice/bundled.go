@@ -171,7 +171,7 @@ func bundledPatch(before, after string) bool {
 // An initial install, conversely, requires that the ID is entirely absent.
 func (s *Service) bundledCandidate(ctx context.Context, id, previous string, servers []string) (pluginpkg.Installed, bool, error) {
 	var base pluginpkg.Installed
-	entries, err := s.currentInstalledFor(ctx, id)
+	entries, err := s.currentInstalledForBundle(ctx, id)
 	if err != nil {
 		return base, false, err
 	}

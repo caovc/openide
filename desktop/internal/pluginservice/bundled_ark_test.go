@@ -221,6 +221,13 @@ func TestBundledArkAdapterBrokenNeighbor(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, broken, "not-semver"), 0700); err != nil {
 		t.Fatal(err)
 	}
+	// A stale, invalid version cannot override the service list of the
+	// valid 1.0.0 version, even if the stale one once handled R.
+	obsolete := filepath.Join(root, later, "not-semver")
+	if err := os.MkdirAll(obsolete, 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(later, "not-semver", `{"languageServers":[{"languageID":"r"}]}`)
 	// A damaged neighbor can predate both the first launch and a patch.
 	// Exercise both checks under the install locks before resolving Ark.
 	if err := s.seedPlugin(ctx, arkFixture(t, "0.2.1", "legacy", "")); err != nil {
