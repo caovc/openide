@@ -150,6 +150,101 @@ test("table paging preserves typed sorting, hidden-column filters and null cells
   assert.deepEqual(empty.table.columns, [{ name: "x", type: "numeric" }]);
 });
 
+test("table and View resolve metadata by position before slicing duplicate and typed columns", t => {
+  const { run } = fixture(t);
+  const [first, second, preview, empty, matrix] = run(
+    execute(`
+      dat <- data.frame(id=2:1, group=factor(c("A","B")), day=as.Date("2026-01-01")+0:1,
+                        seen=as.POSIXct("2026-01-01 00:00:00", tz="UTC")+0:1,
+                        rank=ordered(c("low","high")), code=c("A","B"))
+      names(dat)[1:2] <- c("dup", "dup")
+      attr(dat[[1]], "label") <- c(en="  Study\\r\\nID  ")
+      attr(dat[[1]], "format.sas") <- " BEST8. "
+      attr(dat[[1]], "format.spss") <- "F8.0"
+      attr(dat[[2]], "label") <- "组别"
+      attr(dat[[3]], "format.sas") <- "YYMMDD10."
+      attr(dat[[4]], "format.sas") <- "DATETIME20."
+      attr(dat[[5]], "format.spss") <- "F1.0"
+      attr(dat[[6]], "format.stata") <- "%9s"
+      View(dat)`),
+    { op: "table", name: "dat", columnOffset: 1, columnLimit: 2, sortColumn: 1, limit: 1 },
+    execute('View(identity(dat), "saved")'),
+    { op: "table", name: "saved", previewID: "3", offset: 2 },
+    execute('m <- matrix(1:4, 2, dimnames=list(NULL, c("dup","dup"))); attr(m,"label") <- "dataset"; View(m)'),
+  );
+  const expected = [
+    { name: "dup", type: "integer", label: "Study ID", format: "BEST8." },
+    { name: "dup", type: "factor", label: "组别" },
+    { name: "day", type: "Date", format: "YYMMDD10." },
+    { name: "seen", type: "POSIXct", format: "DATETIME20." },
+    { name: "rank", type: "ordered", format: "F1.0" },
+    { name: "code", type: "character", format: "%9s" },
+  ];
+  for (const reply of [first, preview, empty]) {
+    assert.equal(reply.ok, true, reply.error);
+    assert.deepEqual(reply.table.columns, expected);
+  }
+  assert.deepEqual(empty.table.rows, []);
+  assert.deepEqual(second.table.columns, expected.slice(1, 3));
+  assert.deepEqual(second.table.rows, [["B", "2026-01-02"]]);
+  assert.deepEqual(matrix.table.columns, Array(2).fill({ name: "dup", type: "integer" }));
+});
+
+test("column metadata ignores value labels and malformed attributes and bounds header text", t => {
+  const { run } = fixture(t);
+  const [result] = run(execute(`
+    x <- as.data.frame(matrix(1:10, nrow=1))
+    attr(x[[1]], "labels") <- c(Good=1L)
+    attr(x[[2]], "label") <- NA_character_
+    attr(x[[3]], "label") <- "  \\t\\n"
+    attr(x[[4]], "label") <- list("x")
+    attr(x[[5]], "label") <- c("x", "y")
+    attr(x[[6]], "label") <- 1000
+    attr(x[[7]], "label") <- structure("bad", class="trap")
+    registerS3method("as.character", "trap", function(...) stop("unexpected conversion"), envir=baseenv())
+    attr(x[[8]], "format.sas") <- NA_character_
+    attr(x[[8]], "format.spss") <- 3L
+    attr(x[[8]], "format.stata") <- ""
+    attr(x[[9]], "label") <- strrep("汉", 10000)
+    attr(x[[9]], "format.sas") <- strrep("Z", 10000)
+    attr(x[[10]], "labels") <- c(Ten=10L)
+    attr(x[[10]], "label") <- "  Subject\\tname  "
+    View(x)`));
+  assert.equal(result.ok, true, result.error);
+  const columns = result.table.columns;
+  for (let i = 0; i < 8; i++) assert.deepEqual(columns[i], { name: "V" + (i + 1), type: "integer" });
+  assert.equal(columns[8].label, "汉".repeat(255) + "…");
+  assert.equal(columns[8].format, "Z".repeat(127) + "…");
+  assert.equal(columns[9].label, "Subject name");
+});
+
+test("haven read_sas and labelled vectors retain imported formats, classes and raw cells", t => {
+  const { run } = fixture(t);
+  const [result, page] = run(execute(`
+    if (!requireNamespace("haven", quietly=TRUE)) {
+      cat("no haven")
+    } else {
+      dat <- haven::read_sas(system.file("examples", "iris.sas7bdat", package="haven"), n_max=2L)
+      attr(dat[[1]], "label") <- "萼片长度"
+      dat$code <- haven::labelled(c(1,NA), c(Yes=1), label="同意")
+      dat$other <- haven::labelled(c("a","b"), c(Alpha="a"))
+      dat$stage <- haven::labelled_spss(c(1,2), c(Done=2), na_values=1, label="阶段")
+      View(dat)
+    }`), { op: "table", name: "dat", columnOffset: 4, offset: 1 });
+  assert.equal(result.ok, true, result.error);
+  if (result.output === "no haven") return t.skip("optional haven package unavailable");
+  const columns = result.table.columns;
+  assert.deepEqual(columns[0], { name: "Sepal_Length", type: "numeric", format: "BEST", label: "萼片长度" });
+  assert.deepEqual(columns.slice(4), [
+    { name: "Species", type: "character", format: "$" },
+    { name: "code", type: "haven_labelled", label: "同意" },
+    { name: "other", type: "haven_labelled" },
+    { name: "stage", type: "haven_labelled_spss", label: "阶段" },
+  ]);
+  assert.deepEqual(page.table.columns, columns.slice(4));
+  assert.deepEqual(page.table.rows, [["setosa", null, "b", "2"]]);
+});
+
 test("View pages keep the source of an expression or local variable with a global namesake", t => {
   const { run } = fixture(t);
   const page = { op: "table", name: "x", offset: 100, limit: 1 };

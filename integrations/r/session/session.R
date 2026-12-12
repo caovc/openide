@@ -275,11 +275,41 @@ local({
     text
   }
 
-  table_column <- function(x, j, rows = NULL) {
-    if (is.matrix(x)) return(if (is.null(rows)) x[, j] else x[rows, j])
-    column <- x[[j]]
+  column_rows <- function(column, rows) {
     if (is.null(rows)) return(column)
     if (is.matrix(column)) column[rows, , drop = FALSE] else column[rows]
+  }
+
+  table_column <- function(x, j, rows = NULL) {
+    if (is.matrix(x)) return(if (is.null(rows)) x[, j] else x[rows, j])
+    column_rows(x[[j]], rows)
+  }
+
+  # Metadata is optional display text. Don't dispatch conversion methods on
+  # custom attributes, serialize named vectors as objects, or scan a whole
+  # value-label dictionary when looking for the singular variable label.
+  header_text <- function(value, width) {
+    if (typeof(value) != "character" || is.object(value) || length(value) != 1L ||
+        !is.null(dim(value))) return(NULL)
+    value <- .subset2(value, 1L)
+    if (is.na(value) || Encoding(value) == "bytes" || !validEnc(value)) return(NULL)
+    value <- substr(value, 1L, width * 4L)
+    value <- trimws(gsub("[[:cntrl:][:space:]\\p{Z}]+", " ", value, perl = TRUE))
+    if (nzchar(value)) shorten(value, width)
+  }
+
+  column_header <- function(name, column) {
+    type <- header_text(class(column)[1L], 100L)
+    header <- list(name = name, type = if (is.null(type)) typeof(column) else type)
+    header$label <- header_text(attr(column, "label", exact = TRUE), 256L)
+    for (key in c("format.sas", "format.spss", "format.stata")) {
+      format <- header_text(attr(column, key, exact = TRUE), 128L)
+      if (!is.null(format)) {
+        header$format <- format
+        break
+      }
+    }
+    header
   }
 
   flag <- function(value) {
@@ -434,13 +464,22 @@ local({
     page_cols <- column_offset + seq_len(min(ncol(x) - column_offset, column_limit))
     cell_count <- length(page_cols) * length(page_rows)
     if (cell_count > 25000L) stop("Please request a smaller page")
-    columns <- lapply(page_cols, function(j) {
-      label <- fields[j]
-      if (!length(label) || is.na(label) || !nzchar(label)) label <- paste0("V", j)
-      type <- if (is.matrix(x)) typeof(x) else class(x[[j]])[1L]
-      list(name = label, type = type)
-    })
-    values <- lapply(page_cols, function(j) cell_text(table_column(x, j, page_rows)))
+    columns <- values <- vector("list", length(page_cols))
+    for (i in seq_along(page_cols)) {
+      j <- page_cols[[i]]
+      name <- fields[[j]]
+      if (!length(name) || is.na(name) || !nzchar(name)) name <- paste0("V", j)
+      if (is.matrix(x)) {
+        columns[[i]] <- list(name = name, type = typeof(x))
+        values[[i]] <- cell_text(x[page_rows, j])
+      } else {
+        # Slice only after reading the original vector's attributes. Use its
+        # absolute position, since duplicate column names are legal in R.
+        column <- x[[j]]
+        columns[[i]] <- column_header(name, column)
+        values[[i]] <- cell_text(column_rows(column, page_rows))
+      }
+    }
     # Retain the entire cell for copy, including tabs, newlines and long
     # descriptions. Reject oversized windows instead of silently changing data.
     if (any(lengths(values) != length(page_rows))) stop("Invalid table column length")
