@@ -258,20 +258,27 @@ func BenchmarkWorkbenchTreeScroll(b *testing.B) {
 			h := perfHarness(b)
 			p, _ := perfOpenTree(b, h, scale.count)
 			at := center(h.treeRowHit("file00003.txt").Bounds)
+			first, _ := p.tree.view.Visible()
+			const steps = 100
 			b.ReportAllocs()
-			i := 0
-			for ; b.Loop(); i++ {
+			for i := 0; b.Loop(); i++ {
 				// Down for a while and back, so the view never rests against an end.
 				delta := float32(66)
-				if i%200 >= 100 {
+				if i%(2*steps) >= steps {
 					delta = -delta
 				}
 				if err := h.driver.Scroll(gfx.ScrollEvent{X: at.X, Y: at.Y, DeltaY: delta, Precise: true}); err != nil {
 					b.Fatal(err)
 				}
-			}
-			if first, _ := p.tree.view.Visible(); i >= 100 && first == 0 && i%200 != 0 {
-				b.Fatal("the wheel did not scroll the tree")
+				// Check both directions at each turn. A run can end one step from
+				// the top, where Visible still includes row zero due to overscan.
+				if (i+1)%steps == 0 {
+					next, _ := p.tree.view.Visible()
+					if (delta > 0 && next <= first) || (delta < 0 && next >= first) {
+						b.Fatalf("after %d wheel steps with delta %g, first row moved from %d to %d", steps, delta, first, next)
+					}
+					first = next
+				}
 			}
 		})
 	}

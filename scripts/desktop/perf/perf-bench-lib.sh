@@ -231,8 +231,10 @@ cmd_compare() {
     require_file "$base" 'Base file'
     require_file "$candidate" 'Candidate file'
 
+    # Validate both runs before perfhistory prints any comparisons.
+    local report base_path status=0
+    report="$(render_report "$candidate" "$base")"
     # The tool runs in desktop/, so a relative base path must be made absolute first.
-    local base_path status=0
     base_path="$(absolute_path "$base")"
     go -C "$ROOT_DIR/desktop" run github.com/vivaui/viva/tools/perfhistory compare \
         -threshold 0.15 -min-ns 20 "$base_path" < "$candidate" || status=$?
@@ -241,7 +243,7 @@ cmd_compare() {
     elif [[ "$status" -ne 0 ]]; then
         die "perfhistory failed with exit status $status"
     fi
-    render_report "$candidate" "$base"
+    printf '%s\n' "$report"
 }
 
 cmd_report() {
