@@ -33,8 +33,12 @@ type ColumnGuard struct {
 }
 
 type Request struct {
-	interrupt *Interrupt
-	Complete  bool `json:"-"`
+	ScrollRows   bool     `json:"-"`
+	ScrollKey    uint64   `json:"-"`
+	Names        []string `json:"names,omitempty"`
+	Repositories []string `json:"repositories,omitempty"`
+	interrupt    *Interrupt
+	Complete     bool `json:"-"`
 	// Desktop routing state must never be serialized to the interpreter.
 	FlowStep   string `json:"-"`
 	AgentCall  string `json:"-"`
@@ -45,11 +49,15 @@ type Request struct {
 	// always contains only the active subset consumed by the interpreter.
 	FilterDraft []Filter `json:"-"`
 	// One-based positions below Name. Never a user expression or a display label.
-	ObjectPath   []int         `json:"objectPath,omitempty"`
-	HTML         bool          `json:"html,omitempty"`
-	SortKeys     []SortKey     `json:"sortKeys,omitempty"`
-	Filters      []Filter      `json:"filters,omitempty"`
-	ColumnGuards []ColumnGuard `json:"columnGuards,omitempty"`
+	// Only the variables panel supplies an attached package environment.
+	// An empty name always means the global workspace.
+	Environment     string        `json:"environment,omitempty"`
+	ExpectedObjects []string      `json:"expectedObjects,omitempty"`
+	ObjectPath      []int         `json:"objectPath,omitempty"`
+	HTML            bool          `json:"html,omitempty"`
+	SortKeys        []SortKey     `json:"sortKeys,omitempty"`
+	Filters         []Filter      `json:"filters,omitempty"`
+	ColumnGuards    []ColumnGuard `json:"columnGuards,omitempty"`
 	// A distinct-value lookup is independent of the row and column page.
 	ValueColumn  int    `json:"valueColumn,omitempty"`
 	ValueSearch  string `json:"valueSearch,omitempty"`
@@ -79,22 +87,28 @@ type Response struct {
 	Interrupted  bool                       `json:"interrupted,omitempty"`
 	ConsoleIndex *integrations.ConsoleIndex `json:"consoleIndex,omitempty"`
 	// Unframed process output cannot be attributed to an approved tool call.
-	Diagnostics string    `json:"-"`
-	Libraries   []Library `json:"libraries"`
-	Schema      []Column  `json:"schema"`
-	ID          int       `json:"id"`
-	OK          bool      `json:"ok"`
-	Error       string    `json:"error"`
-	Output      string    `json:"output"`
-	Log         string    `json:"log"`
-	Objects     []Object  `json:"objects"`
-	Children    []Object  `json:"children"`
-	Packages    []Package `json:"packages"`
-	Help        string    `json:"help"`
-	Table       *Table    `json:"table"`
-	Values      []string  `json:"values,omitempty"`
-	MoreValues  bool      `json:"moreValues,omitempty"`
-	Plots       []string  `json:"plots"`
+	Diagnostics        string        `json:"-"`
+	Libraries          []Library     `json:"libraries"`
+	Schema             []Column      `json:"schema"`
+	ID                 int           `json:"id"`
+	OK                 bool          `json:"ok"`
+	Error              string        `json:"error"`
+	Output             string        `json:"output"`
+	Log                string        `json:"log"`
+	Objects            []Object      `json:"objects"`
+	BuiltinObjects     []Object      `json:"builtinObjects,omitempty"`
+	Environments       []string      `json:"environments,omitempty"`
+	Environment        string        `json:"environment,omitempty"`
+	EnvironmentObjects []Object      `json:"environmentObjects,omitempty"`
+	ResolvedObject     *Object       `json:"resolvedObject,omitempty"`
+	Children           []Object      `json:"children"`
+	Packages           []Package     `json:"packages"`
+	Document           *HelpDocument `json:"document,omitempty"`
+	Help               string        `json:"help"`
+	Table              *Table        `json:"table"`
+	Values             []string      `json:"values,omitempty"`
+	MoreValues         bool          `json:"moreValues,omitempty"`
+	Plots              []string      `json:"plots"`
 	// The keys are session-local PNG basenames, not user-selected paths.
 	VectorPlots       map[string][]string `json:"vectorPlots"`
 	VectorPlotReasons map[string]string   `json:"vectorPlotReasons"`
@@ -102,7 +116,39 @@ type Response struct {
 	Widget            string              `json:"widget"`
 }
 
+// Help is retained as plain text for non-graphical clients. Index entries
+// live there once, while topic links are resolved by the R session.
+type HelpDocument struct {
+	Kind        string        `json:"kind"`
+	Package     string        `json:"package"`
+	Topic       string        `json:"topic"`
+	Title       string        `json:"title"`
+	Version     string        `json:"version"`
+	Description string        `json:"description"`
+	Sections    []HelpSection `json:"sections"`
+	Links       []HelpLink    `json:"links"`
+}
+
+type HelpSection struct {
+	Kind  string     `json:"kind"`
+	Title string     `json:"title"`
+	Text  string     `json:"text"`
+	Items []HelpItem `json:"items"`
+}
+
+type HelpItem struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+}
+
+type HelpLink struct {
+	Package string `json:"package"`
+	Topic   string `json:"topic"`
+	Title   string `json:"title"`
+}
+
 type Object struct {
+	Builtin bool `json:"builtin,omitempty"`
 	// Kind is an optional base class hint for presentation. Type is the
 	// original class name. Actions are gated by Table, Widget and Binding.
 	Kind       string `json:"kind,omitempty"`

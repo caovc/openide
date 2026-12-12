@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const service = fileURLToPath(new URL("./session.R", import.meta.url));
 
-function fixture(t, replyPrefix = "") {
+function fixture(t, replyPrefix = "", { baseLibraries = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "openide-r-"));
   const sandbox = join(root, "sandbox");
   t.after(() => {
@@ -40,7 +40,10 @@ function fixture(t, replyPrefix = "") {
   function run(...requests) {
     const input = requests.concat({ op: "stop" })
       .map((request, i) => JSON.stringify({ id: i + 1, ...request }) + "\n").join("");
-    const result = spawnSync("Rscript", ["--vanilla", service, output], {
+    // Retain jsonlite but hide optional site packages for fallback coverage.
+    const entry = baseLibraries ? ["-e", 'invisible(loadNamespace("jsonlite")); ' +
+      '.libPaths(.Library, include.site=FALSE); source(' + JSON.stringify(service) + ')'] : [service];
+    const result = spawnSync("Rscript", ["--vanilla", ...entry, output], {
       cwd: project, env, input, encoding: "utf8", timeout: 30000, maxBuffer: 16 * 1024 * 1024,
     });
     assert.ifError(result.error);
@@ -1109,6 +1112,190 @@ test("variable tree rejects malformed and stale paths and bounds work on a large
   assert.deepEqual(results.pop().children, []);
   assert.deepEqual(results.pop().children.map(x => x.name), ["[[99999]]", "[[100000]]"]);
   for (const result of results) assert.equal(result.ok, false);
+});
+
+test("global snapshots separate system bindings and keep their table pages pinned", t => {
+  const { run } = fixture(t);
+  const [start, refresh, random, shown, updated, second, loaded, cleared, end] = run(
+    { op: "start" }, { op: "objects" },
+    execute("set.seed(42); x <- data.frame(i=1:150)"),
+    { op: "table", name: ".Last.value", limit: 1 },
+    execute("x <- data.frame(i=-1:-150)"),
+    { op: "table", name: ".Last.value", previewID: "4", offset: 100, limit: 1 },
+    { op: "load", name: "splines" }, { op: "clearObjects", expectedObjects: ["x"] },
+    execute('stopifnot(exists(".Random.seed", inherits=FALSE)); print(42)'),
+  );
+  for (const reply of [start, refresh, random, updated, loaded, cleared, end]) {
+    assert.ok(reply.ok, reply.error);
+    assert.ok(reply.environments.includes("package:base"));
+    assert.ok(reply.environments.includes("package:stats"));
+    assert.ok(reply.environments.every(x => x.startsWith("package:")));
+    assert.ok(reply.builtinObjects.every(x => x.builtin));
+    assert.ok(reply.objects.every(x => !x.builtin && ![".Last.value", ".Random.seed"].includes(x.name)));
+  }
+  assert.deepEqual(start.builtinObjects, []);
+  assert.deepEqual(refresh.builtinObjects, []);
+  assert.deepEqual(random.builtinObjects.map(x => x.name).sort(), [".Last.value", ".Random.seed"]);
+  assert.deepEqual(random.objects.map(x => x.name), ["x"]);
+  assert.equal(shown.table.previewID, "4");
+  assert.deepEqual(second.table.rows, [["101"]]);
+  assert.ok(loaded.environments.includes("package:splines"));
+  assert.deepEqual(cleared.objects, []);
+  assert.deepEqual(cleared.builtinObjects, updated.builtinObjects);
+  assert.match(end.output, /\[1\] 42/);
+});
+
+test("package variables are isolated, explicitly resolved and read from one table snapshot", t => {
+  const { run } = fixture(t);
+  const environment = "package:datasets";
+  const source = { environment, name: "iris" };
+  const pinned = { op: "table", name: "package:datasets::iris", previewID: "8", offset: 100, limit: 1 };
+  const [setup, before, refused, resolved, after, columns, inspected, first, changed, next, foreign,
+    wrongName, unqualified, choices, global, base] = run(
+    execute('iris <- data.frame(x = -1:-150); marker <- 1'),
+    { op: "environment", environment }, { op: "table", ...source },
+    { op: "resolveObject", ...source }, { op: "environment", environment },
+    { op: "children", ...source }, { op: "inspect", ...source, objectPath: [1] },
+    { op: "table", ...source, limit: 1 },
+    execute('iris <- data.frame(x = -201:-350)'), pinned,
+    { ...pinned, environment: "package:stats" }, { ...pinned, name: "iris" },
+    { op: "table", name: "iris", limit: 1 },
+    { ...pinned, op: "columnValues", valueColumn: 5 },
+    { op: "objects" }, { op: "environment", environment: "package:base" },
+  );
+  for (const reply of [before, resolved, after, columns, inspected, first]) {
+    assert.ok(reply.ok, reply.error);
+    assert.equal(reply.environment, environment);
+  }
+  assert.equal(before.objects, undefined);
+  assert.equal(before.consoleIndex, undefined);
+  assert.ok(before.environmentObjects.every(x => x.builtin));
+  assert.equal(before.environmentObjects.find(x => x.name === "iris").binding, "lazy");
+  assert.equal(refused.ok, false);
+  assert.deepEqual(resolved.objects, setup.objects);
+  assert.equal(resolved.resolvedObject.builtin, true);
+  assert.equal(resolved.resolvedObject.table, true);
+  assert.equal(resolved.resolvedObject.rows, 150);
+  assert.equal(after.environmentObjects.find(x => x.name === "iris").type, "data.frame");
+  assert.ok(columns.children.every(x => x.builtin));
+  assert.equal(columns.children[0].name, "Sepal.Length");
+  assert.match(inspected.output, /5\.1/);
+  assert.equal(first.table.name, pinned.name);
+  assert.equal(first.table.previewID, pinned.previewID);
+  assert.equal(first.table.rows[0][0], "5.1");
+  assert.equal(next.table.rows[0][0], "6.3");
+  assert.equal(foreign.ok, false);
+  assert.equal(wrongName.ok, false);
+  assert.deepEqual(unqualified.table.rows, [["-201"]]);
+  assert.deepEqual(choices.values, ["setosa", "versicolor", "virginica"]);
+  assert.deepEqual(global.objects, changed.objects);
+  assert.ok(base.environmentObjects.some(x => x.name === "c" && x.builtin));
+  assert.equal(base.objects, undefined);
+});
+
+test("only an explicit package resolution may force a lazy object and refresh global completions", t => {
+  const { run } = fixture(t);
+  const source = { environment: "package:datasets", name: "iris" };
+  const [setup, listed, children, inspect, widget, table, resolved, expanded, opened, checked, page] = run(
+    execute('hits <- 0L; pkg <- as.environment("package:datasets"); unlockBinding("iris", pkg); ' +
+      'delayedAssign("iris", {hits <<- hits+1L; created <<- list(field=123); ' +
+      'list(d=data.frame(i=1:125))}, assign.env=pkg); lockBinding("iris", pkg)'),
+    ...["environment", "children", "inspect", "widget", "table"].map(op => ({op, ...source})),
+    {op: "resolveObject", ...source}, {op: "children", ...source},
+    {op: "table", ...source, objectPath: [1]}, execute('print(hits)'),
+    {op: "table", name: "package:datasets::iris[[1]]", previewID: "9", offset: 120},
+  );
+  assert.ok(setup.ok, setup.error);
+  assert.equal(listed.environmentObjects.find(x => x.name === "iris").binding, "lazy");
+  for (const result of [children, inspect, widget, table]) assert.equal(result.ok, false);
+  assert.equal(resolved.resolvedObject.childCount, 1);
+  assert.ok(resolved.objects.some(x => x.name === "created"));
+  assert.deepEqual(resolved.consoleIndex.members.find(x => x.name === "created").fields, ["field"]);
+  assert.ok(expanded.children[0].table && expanded.children[0].builtin);
+  assert.equal(opened.table.name, "package:datasets::iris[[1]]");
+  assert.equal(opened.table.previewID, "9");
+  assert.equal(page.table.rows[0][0], "121");
+  assert.equal(checked.output, "[1] 1\n");
+});
+
+test("environment requests reject fake packages, hidden namespace names and global fallbacks", t => {
+  const { run } = fixture(t);
+  const invalid = [
+    ...[".GlobalEnv", "tools:openide", "base", "package:stats ", "package:jsonlite",
+      "package:unattached", "package:stats", "package:splines", "", null, [1]].map(environment => ({op: "environment", environment})),
+    {op: "environment"}, {op: "resolveObject", name: "shadow"},
+    {op: "resolveObject", environment: "package:utils", name: "shadow"},
+    ...["children", "inspect", "widget", "table", "columnValues"].map(op => ({
+      op, environment: "package:datasets", name: "shadow", valueColumn: 1,
+    })),
+  ];
+  const [setup, ...results] = run(
+    execute('shadow <- data.frame(value=1); hits <- 0L; ' +
+      'attach(NULL, name="package:stats"); attach(NULL, name="package:unattached"); ' +
+      'fake <- attach(NULL, name="package:jsonlite"); ' +
+      'makeActiveBinding("shadow",function() {hits <<- hits+1L; shadow},fake); lockEnvironment(fake)'),
+    ...invalid,
+    execute('detach("package:stats"); stopifnot(!isNamespaceLoaded("splines")); print(hits)'),
+    {op: "resolveObject", environment: "package:stats", name: ".__NAMESPACE__."},
+  );
+  assert.ok(setup.ok, setup.error);
+  for (const label of ["package:stats", "package:unattached", "package:jsonlite"]) assert.ok(!setup.environments.includes(label));
+  assert.equal(results.pop().ok, false);
+  const restored = results.pop();
+  assert.equal(restored.output, "[1] 0\n");
+  assert.ok(restored.environments.includes("package:stats"));
+  for (const result of results) assert.equal(result.ok, false);
+});
+
+test("clearObjects validates the entire unlocked global snapshot before removing any bindings", t => {
+  const { run } = fixture(t);
+  const expectedObjects = ["active", ".hidden", "later", "主 题", "locked"];
+  const clear = {op: "clearObjects", expectedObjects};
+  const invalid = [undefined, [], {}, "locked", [1], [null], [""], expectedObjects.slice(1),
+    expectedObjects.concat("active"), expectedObjects.concat(".Last.value")];
+  const [setup, locked, unlocked, ...results] = run(
+    execute('set.seed(1); .hidden <- 1; assign("主 题", 2); locked <- 3; ' +
+      'makeActiveBinding("active", function() stop("active forced"), .GlobalEnv); ' +
+      'delayedAssign("later", stop("lazy forced")); lockBinding("locked", .GlobalEnv)'),
+    clear, execute('unlockBinding("locked", .GlobalEnv)'),
+    ...invalid.map(expectedObjects => ({...clear, expectedObjects})),
+    {...clear, environment: "package:base"}, {...clear, environment: null}, {...clear, name:"locked"},
+    clear, {op:"objects"}, execute("print(6 * 7)"),
+  );
+  assert.ok(setup.ok, setup.error);
+  assert.equal(locked.ok, false);
+  assert.match(locked.error, /locked/);
+  assert.deepEqual(locked.objects, setup.objects);
+  assert.ok(unlocked.ok, unlocked.error);
+  const end = results.pop(), refreshed = results.pop(), cleared = results.pop();
+  for (const reply of results) {
+    assert.equal(reply.ok, false);
+    assert.deepEqual(reply.objects, unlocked.objects);
+  }
+  assert.ok(cleared.ok, cleared.error);
+  assert.deepEqual(cleared.objects, []);
+  assert.deepEqual(refreshed.objects, []);
+  assert.deepEqual(cleared.builtinObjects, unlocked.builtinObjects);
+  assert.deepEqual(cleared.consoleIndex.members, []);
+  assert.equal(end.output, "[1] 42\n");
+});
+
+test("jsonlite-only browsing preserves lazy global and package bindings", t => {
+  const { run } = fixture(t, "", {baseLibraries:true});
+  const source = {environment:"package:datasets", name:"iris"};
+  const [created, refreshed, list, resolved, fields, opened, checked] = run(
+    execute('hits <- 0L; x <- data.frame(a=1); delayedAssign("lazy", {hits <<- hits + 1; 2})'),
+    {op:"objects"}, {op:"environment", ...source}, {op:"resolveObject", ...source},
+    {op:"children", ...source}, {op:"table", ...source, limit:1}, execute("print(hits)"),
+  );
+  assert.ok(created.ok, created.error);
+  assert.equal(refreshed.objects.find(x => x.name === "x").table, true);
+  assert.equal(refreshed.objects.find(x => x.name === "lazy").binding, "lazy");
+  assert.equal(list.environmentObjects.find(x => x.name === "iris").binding, "lazy");
+  assert.equal(resolved.resolvedObject.rows, 150);
+  assert.equal(fields.children.length, 5);
+  assert.equal(opened.table.rows[0][0], "5.1");
+  assert.equal(checked.output, "[1] 0\n");
 });
 
 test("vector export keeps bounded native plot snapshots and rejects callback or raster content", t => {

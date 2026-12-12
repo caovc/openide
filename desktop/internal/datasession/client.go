@@ -352,6 +352,10 @@ func (c *Client) DoWithStartup(ctx context.Context, req Request, started func(st
 		}
 		if resp.Objects == nil {
 			resp.Objects = intro.Objects
+			resp.BuiltinObjects = intro.BuiltinObjects
+		}
+		if resp.Environments == nil {
+			resp.Environments = intro.Environments
 		}
 		if resp.ConsoleIndex == nil {
 			resp.ConsoleIndex = intro.ConsoleIndex

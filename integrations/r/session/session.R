@@ -172,13 +172,90 @@ local({
     }, integer(1L))
   }
 
-  # Base R has no public promise predicate. Keep jsonlite-only installations
-  # working and use rlang's non-forcing predicate when the package is available.
+  system_names <- c(".Last.value", ".Random.seed")
+  user_names <- function() setdiff(ls(envir = .GlobalEnv, all.names = TRUE), system_names)
+
+  # search() may also contain arbitrary environments named "package:...".
+  # Never load a namespace in response to a browser request. Reject aliases,
+  # duplicated names and anything other than the currently attached package.
+  attached_packages <- function() {
+    path <- search()
+    labels <- grep("^package:[A-Za-z][A-Za-z0-9.]*$", path, value = TRUE)
+    result <- list()
+    for (label in labels) {
+      positions <- which(path == label)
+      if (length(positions) != 1L) next
+      env <- as.environment(positions)
+      ns <- .getNamespace(substring(label, 9L))
+      if (is.null(ns) || !environmentIsLocked(env)) next
+      if (label == "package:base") {
+        if (!identical(env, baseenv())) next
+      } else if (!identical(attr(env, "path", exact = TRUE), getNamespaceInfo(ns, "path"))) next
+      result[[label]] <- list(env = env, namespace = ns)
+    }
+    result
+  }
+
+  package_source <- function(label) {
+    pkg <- attached_packages()[[label]]
+    if (is.null(pkg)) stop("Expected an attached package environment")
+    members <- ls(envir = pkg$env, all.names = TRUE)
+    if (!identical(pkg$env, baseenv())) {
+      # Lazy datasets (including iris) need not be namespace exports.
+      data <- getNamespaceInfo(pkg$namespace, "lazydata")
+      keys <- getNamespaceExports(pkg$namespace)
+      if (is.environment(data)) keys <- c(keys, ls(envir = data, all.names = TRUE))
+      members <- intersect(members, keys)
+    }
+    list(env = pkg$env, members = members)
+  }
+
+  clear_objects <- function(expected) {
+    if (!is.list(expected) || !is.null(names(expected)) || !length(expected)) {
+      stop("Expected a non-empty list of global object names")
+    }
+    keys <- vapply(expected, text_field, character(1L), required = TRUE)
+    if (anyDuplicated(keys) || !setequal(keys, user_names())) {
+      stop("Global objects changed. Refresh variables before clearing.")
+    }
+    if (environmentIsLocked(.GlobalEnv) || any(vapply(keys, bindingIsLocked, logical(1L), env = .GlobalEnv))) {
+      stop("Cannot clear locked global bindings")
+    }
+    # Remove bindings by name, including active and delayed bindings. Reading
+    # their values to construct a backup would itself run arbitrary code.
+    suspendInterrupts(rm(list = keys, envir = .GlobalEnv, inherits = FALSE))
+  }
+
+  # Base R has no public promise predicate. On jsonlite-only installations
+  # keep package bindings opaque until an explicit resolveObject request.
   lazy_bindings <- if (requireNamespace("rlang", quietly = TRUE)) rlang::env_binding_are_lazy
-  deferred <- function(name, lazy) {
-    if (bindingIsActive(name, .GlobalEnv)) return("active")
-    if (isTRUE(lazy)) return("lazy")
-    ""
+  resolved <- list()
+  global_snapshot <- function(name) {
+    # substitute() deliberately skips .GlobalEnv. Copy the binding, not its
+    # value, into a private frame using the same primitive as importIntoEnv.
+    # A promise yields its unevaluated expression. If the interpreter cannot
+    # copy it, treat it as opaque rather than trying get() as a fallback.
+    frame <- new.env(hash = FALSE, parent = emptyenv())
+    tryCatch({
+      .Internal(importIntoEnv(frame, "item", .GlobalEnv, name))
+      substitute(item, frame)
+    }, error = function(e) quote(item))
+  }
+  read_binding <- function(env, name, lazy = NULL) {
+    if (bindingIsActive(name, env)) return(list(binding = "active"))
+    if (!is.null(lazy_bindings)) {
+      if (is.null(lazy)) lazy <- lazy_bindings(env, name)
+      if (isTRUE(lazy)) return(list(binding = "lazy"))
+      return(list(value = get(name, envir = env, inherits = FALSE)))
+    }
+    if (!identical(env, .GlobalEnv)) {
+      saved <- resolved[[environmentName(env)]][[name]]
+      if (!is.null(saved)) return(saved)
+      return(list(binding = "lazy"))
+    }
+    value <- global_snapshot(name)
+    if ((is.call(value) || is.symbol(value)) && !is.object(value)) return(list(binding = "lazy"))
+    list(value = value)
   }
 
   # Do not run a class's length, names, [[, [, dim or format methods while
@@ -200,10 +277,10 @@ local({
     0L
   }
 
-  object_value <- function(name, path) {
-    lazy <- !is.null(lazy_bindings) && lazy_bindings(.GlobalEnv, name)
-    if (nzchar(deferred(name, lazy))) stop("Evaluate this binding in the console first")
-    value <- get(name, envir = .GlobalEnv, inherits = FALSE)
+  object_value <- function(name, path, env = .GlobalEnv) {
+    item <- read_binding(env, name)
+    if (!is.null(item$binding)) stop("Evaluate this binding first")
+    value <- item$value
     for (i in path) {
       if (i > child_count(value)) stop("Object changed. Refresh variables.")
       value <- .subset2(value, i)
@@ -335,32 +412,35 @@ local({
   }
 
 
-  objects <- function() {
-    console_members <<- list()
-    console_budget <<- 8192L
-    names <- setdiff(ls(envir = .GlobalEnv, all.names = TRUE), c(".Last.value", ".Random.seed"))
-    lazy <- if (!is.null(lazy_bindings)) lazy_bindings(.GlobalEnv, names)
-    lapply(seq_along(names), function(i) {
-      name <- names[i]
-      binding <- deferred(name, lazy[i])
-      if (nzchar(binding)) return(list(name = name, type = binding, binding = binding))
-      value <- get(name, envir = .GlobalEnv, inherits = FALSE)
-      remember_member(name, value)
-      object_summary(name, value)
+  objects <- function(env, keys, builtin = FALSE) {
+    lazy <- if (!is.null(lazy_bindings) && length(keys)) lazy_bindings(env, keys)
+    lapply(seq_along(keys), function(i) {
+      name <- keys[i]
+      item <- read_binding(env, name, lazy[i])
+      if (is.null(item$binding)) {
+        if (!builtin) remember_member(name, item$value)
+        result <- object_summary(name, item$value)
+      } else {
+        result <- list(name = name, type = item$binding, binding = item$binding)
+      }
+      if (builtin) result$builtin <- TRUE
+      result
     })
   }
 
-  object_children <- function(request, name, path) {
+  object_children <- function(request, name, path, env) {
     if (length(path) >= object_depth) stop("Object path too deep")
     offset <- index_field(request$offset)
     limit <- index_field(request$limit, 50L, 100L)
-    x <- object_value(name, path)
+    x <- object_value(name, path, env)
     n <- child_count(x)
     labels <- attr(x, "names", exact = TRUE)
     lapply(offset + seq_len(min(limit, max(n - offset, 0L))), function(i) {
       label <- if (!is.null(labels)) .subset2(labels, i)
       if (is.null(label) || is.na(label) || !nzchar(label)) label <- paste0("[[", i, "]]")
-      object_summary(shorten(label, 256L), .subset2(x, i), length(path) + 1L)
+      item <- object_summary(shorten(label, 256L), .subset2(x, i), length(path) + 1L)
+      if (!identical(env, .GlobalEnv) || name %in% system_names) item$builtin <- TRUE
+      item
     })
   }
 
@@ -369,9 +449,13 @@ local({
   # Display titles may collide with each other or with a .GlobalEnv binding.
   preview <- NULL
   pending_preview <- NULL
-  lookup <- function(name, preview_id = "") {
+  lookup <- function(name, preview_id = "", label = "") {
     if (nzchar(preview_id)) {
-      if (!identical(preview_id, preview$id)) stop("Table preview expired. Run View() again.")
+      if (!identical(preview_id, preview$id) ||
+          (!is.null(preview$name) && !identical(name, preview$name)) ||
+          (nzchar(label) && !identical(label, preview$environment))) {
+        stop("Table preview expired. Run View() again.")
+      }
       return(preview$value)
     }
     get(name, envir = .GlobalEnv, inherits = FALSE)
@@ -960,15 +1044,81 @@ local({
     })
   }
 
-  package_action <- function(action, name) {
-    if (!grepl("^[A-Za-z][A-Za-z0-9.]*$", name) || endsWith(name, ".")) {
+  repository_ipv4 <- function(host) {
+    octets <- strsplit(host, ".", fixed = TRUE)[[1L]]
+    length(octets) == 4L && !endsWith(host, ".") &&
+      all(grepl("^(0|[1-9][0-9]{0,2})$", octets)) && all(as.integer(octets) <= 255L)
+  }
+
+  repository_host <- function(host) {
+    if (startsWith(host, "[")) {
+      # A bracketed IPv6 literal can omit one run of zeroes and finish
+      # with a dotted IPv4 address. Zone identifiers are not URL hosts.
+      address <- substr(host, 2L, nchar(host) - 1L)
+      if (grepl(".", address, fixed = TRUE)) {
+        tail <- sub("^.*:", "", address)
+        if (!repository_ipv4(tail)) return(FALSE)
+        address <- paste0(substr(address, 1L, nchar(address) - nchar(tail)), "0:0")
+      }
+      if (grepl(":::|^:[^:]|[^:]:$", address) ||
+          length(gregexpr("::", address, fixed = TRUE)[[1L]]) > 1L) return(FALSE)
+      parts <- strsplit(address, ":", fixed = TRUE)[[1L]]
+      groups <- sum(nzchar(parts))
+      if (any(nchar(parts) > 4L)) return(FALSE)
+      return(if (grepl("::", address, fixed = TRUE)) groups < 8L else groups == 8L)
+    }
+    if (grepl("^[0-9.]+$", host)) return(repository_ipv4(host))
+    host <- sub("\\.$", "", host)
+    labels <- strsplit(host, ".", fixed = TRUE)[[1L]]
+    nchar(host) <= 253L && !endsWith(host, ".") &&
+      all(grepl("^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$", labels))
+  }
+
+  repository_url <- function(url) {
+    if (!is.character(url) || length(url) != 1L || is.na(url) || nchar(url, "bytes") > 2048L ||
+        grepl("[\\p{Z}\\p{Cc}?#<>\"{}|^\\x60\\\\]|%(?![0-9A-Fa-f]{2})|%([01].|7[Ff]|5[Cc])", url, perl = TRUE)) {
+      return(FALSE)
+    }
+    parts <- regmatches(url, regexec("^https://(\\[[0-9a-fA-F:.]+\\]|[A-Za-z0-9.-]+)(:([0-9]{1,5}))?(/.*)?$", url))[[1L]]
+    if (!length(parts) || !repository_host(parts[2L])) return(FALSE)
+    !nzchar(parts[4L]) || (as.integer(parts[4L]) >= 1L && as.integer(parts[4L]) <= 65535L)
+  }
+
+  package_repositories <- function(urls) {
+    if (!is.list(urls) || !is.null(names(urls)) || !length(urls) || length(urls) > 12L ||
+        !all(vapply(urls, repository_url, logical(1L)))) {
+      stop("Expected 1 to 12 HTTPS package repositories without credentials, query or fragment")
+    }
+    repos <- unlist(urls, use.names = FALSE)
+    keys <- "CRAN"
+    if (length(repos) > 1L) keys <- c(keys, paste0("OpenIDE", seq_len(length(repos) - 1L)))
+    names(repos) <- keys
+    repos
+  }
+
+  package_action <- function(action, name, request) {
+    if ("names" %in% names(request)) {
+      items <- request[["names"]]
+      if (action != "install" || nzchar(name) || !is.list(items) || !is.null(names(items)) ||
+          !length(items) || length(items) > 100L) stop("Expected 1 to 100 package names for installation")
+      name <- unique(vapply(items, text_field, character(1L), required = TRUE))
+    }
+    if (any(!grepl("^[A-Za-z][A-Za-z0-9.]*$", name) | endsWith(name, "."))) {
       stop("Invalid package name")
+    }
+    if ("repositories" %in% names(request)) {
+      if (!action %in% c("install", "update")) stop("Unexpected package repositories")
+      selected <- package_repositories(request[["repositories"]])
+      # renv::update() consults repos before calling install(), which can
+      # separately override those URLs. Scope both to this one operation.
+      old <- options(repos = selected, renv.config.repos.override = selected)
+      on.exit(options(old), add = TRUE)
     }
     if (action == "load") {
       library(name, character.only = TRUE)
       return(invisible(NULL))
     }
-    if (name %in% loadedNamespaces()) stop("Restart R before changing a loaded package")
+    if (any(name %in% loadedNamespaces())) stop("Restart R before changing a loaded package")
     if ("renv" %in% loadedNamespaces() && !is.null(renv::project())) {
       lib <- project_library()
       switch(action,
@@ -978,7 +1128,7 @@ local({
       )
       return(invisible(NULL))
     }
-    if (has_renv() && name != "renv") stop("Activate the project's renv library first")
+    if (has_renv() && !identical(name, "renv")) stop("Activate the project's renv library first")
     library_paths <- strsplit(Sys.getenv("R_LIBS_USER"), .Platform$path.sep, fixed = TRUE)[[1L]]
     if (!length(library_paths)) stop("Set R_LIBS_USER to a writable package library")
     lib <- path.expand(library_paths[1L])
@@ -996,43 +1146,176 @@ local({
     repos <- getOption("repos")
     repos[repos == "@CRAN@"] <- "https://cloud.r-project.org"
     available <- utils::available.packages(repos = repos)
-    if (!name %in% rownames(available)) stop("Package unavailable in the selected repositories")
+    if (!all(name %in% rownames(available))) stop("Package unavailable in the selected repositories")
     target <- package_version(available[name, "Version"])
     if (action == "update" && utils::packageVersion(name) >= target) return(invisible(NULL))
     utils::install.packages(name, lib = lib, repos = repos, available = available)
-    if (utils::packageVersion(name, lib.loc = lib) < target) stop("Package installation failed")
+    for (i in seq_along(name)) {
+      if (utils::packageVersion(name[i], lib.loc = lib) < target[i]) stop("Package installation failed")
+    }
   }
 
   # Search results and package indexes share a line format. The client can
   # follow a link using the qualified topic without interpreting R code.
   topic_index <- function(packages, topics, titles) {
+    if (!length(topics)) return("")
     lines <- paste0(packages, "::", topics, "\t", gsub("[\t\r\n]+", " ", titles))
-    paste(utils::head(unique(lines), 5000L), collapse = "\n")
+    lines <- utils::head(unique(lines), 5000L)
+    paste(lines[cumsum(nchar(lines, "bytes") + 1) <= 1024^2], collapse = "\n")
+  }
+
+  help_page <- function(kind, package = "", topic = "") {
+    list(kind = kind, package = package, topic = topic, title = topic, version = "",
+         description = "", sections = list(), links = list())
+  }
+
+  # Structured help is optional. Do not lose an otherwise readable page to
+  # unusual Rd, missing metadata, encoding errors or an oversized document.
+  publish_help <- function(text, document) {
+    reply$document <<- tryCatch({
+      if (nchar(encode(document), "bytes") <= 2 * 1024^2) document
+    }, error = function(e) NULL)
+    text
   }
 
   search_results <- function(search) {
     hits <- search$matches
-    if (!nrow(hits)) return("")
-    topic_index(hits[, "Package"], hits[, "Topic"], hits[, "Title"])
+    text <- topic_index(hits[, "Package"], hits[, "Topic"], hits[, "Title"])
+    publish_help(text, help_page("search", topic = search$pattern))
+  }
+
+  valid_help_package <- function(name) {
+    grepl("^[A-Za-z][A-Za-z0-9.]*$", name) && !endsWith(name, ".")
+  }
+
+  # Read installed help aliases only. An unqualified link can belong to a
+  # different package (e.g. base::mean links to stats::weighted.mean).
+  help_links <- function(rd, package) {
+    refs <- list()
+    visit <- function(node) {
+      if (!is.list(node) || length(refs) >= 128L) return()
+      tag <- attr(node, "Rd_tag")
+      if (isTRUE(tag %in% c("\\link", "\\linkS4class"))) {
+        label <- trimws(paste(unlist(node, use.names = FALSE), collapse = ""))
+        option <- attr(node, "Rd_option")
+        pkg <- ""
+        topic <- label
+        if (length(option)) {
+          if (startsWith(option, "=")) {
+            topic <- substring(option, 2L)
+          } else {
+            pkg <- sub(":.*$", "", option)
+            if (!valid_help_package(pkg)) return()
+            if (grepl(":", option, fixed = TRUE)) topic <- sub("^[^:]+:", "", option)
+          }
+        }
+        if (tag == "\\linkS4class") topic <- paste0(topic, "-class")
+        if (nzchar(topic) && nchar(topic, "bytes") <= 512L) {
+          refs[[length(refs) + 1L]] <<- list(package = pkg, topic = topic, title = label)
+        }
+      } else {
+        for (child in node) visit(child)
+      }
+    }
+    visit(rd)
+    if (!length(refs)) return(list())
+    packages <- vapply(refs, "[[", "", "package")
+    topics <- vapply(refs, "[[", "", "topic")
+    pending <- seq_along(refs)
+    # Scan each package index at most once per page, even on link-heavy Rd.
+    for (pkg in unique(c(package, loadedNamespaces(), packages))) {
+      if (!length(pending)) break
+      if (!nzchar(pkg)) next
+      requested <- pending[packages[pending] %in% c("", pkg)]
+      if (!length(requested)) next
+      aliases <- tryCatch(readRDS(file.path(find.package(pkg), "help", "aliases.rds")),
+                          error = function(e) NULL)
+      matches <- requested[topics[requested] %in% names(aliases)]
+      for (i in matches) refs[[i]]$package <- pkg
+      pending <- setdiff(pending, matches)
+    }
+    unique(refs[setdiff(seq_along(refs), pending)])
+  }
+
+  # Render fragments with R's own formatter so code, paragraphs and nested
+  # lists keep their layout. Do not evaluate render-time \Sexpr directives.
+  help_fragment <- function(nodes) {
+    utils::capture.output(tools::Rd2txt(
+      structure(nodes, class = "Rd"), fragment = TRUE, stages = character(),
+      options = list(underline_titles = FALSE, sectionIndent = 0, sectionExtra = 0)))
+  }
+
+  help_arguments <- function(node) {
+    items <- list()
+    for (entry in node) {
+      tag <- attr(entry, "Rd_tag")
+      if (identical(tag, "COMMENT") || (is.character(entry) && !nzchar(trimws(entry)))) next
+      # Keep the formatted section intact if a list also contains prose.
+      if (!identical(tag, "\\item") || length(entry) != 2L || length(items) >= 128L) return(list())
+      name <- trimws(paste(help_fragment(entry[[1L]]), collapse = " "))
+      text <- trimws(paste(help_fragment(entry[[2L]]), collapse = "\n"))
+      if (!nzchar(name)) return(list())
+      items[[length(items) + 1L]] <- list(name = name, text = text)
+    }
+    items
+  }
+
+  help_topic <- function(files, rd) {
+    directory <- dirname(dirname(files[[1L]]))
+    package <- basename(directory)
+    topic <- attr(files, "topic")
+    if (!length(topic)) topic <- basename(files[[1L]])
+    page <- help_page("topic", package, topic)
+    page$version <- utils::packageDescription(package, lib.loc = dirname(directory), fields = "Version")
+    for (node in rd) {
+      kind <- tolower(sub("^\\\\", "", attr(node, "Rd_tag")))
+      if (!kind %in% c("title", "description", "usage", "arguments", "value", "details", "section",
+                       "references", "examples", "seealso", "format", "source", "note", "author")) next
+      lines <- help_fragment(list(node))
+      if (!length(lines)) next
+      text <- trimws(paste(lines[-1L], collapse = "\n"))
+      if (!nzchar(text)) next
+      if (kind %in% c("title", "description")) {
+        page[[kind]] <- text
+      } else {
+        title <- sub(":$", "", trimws(lines[1L]))
+        items <- if (kind == "arguments") help_arguments(node) else list()
+        if (length(items)) text <- ""
+        section <- list(kind = kind, title = title, text = text, items = items)
+        page$sections[[length(page$sections) + 1L]] <- section
+      }
+    }
+    page$links <- tryCatch(help_links(rd, package), error = function(e) list())
+    page
   }
 
   help_text <- function(files) {
     if (!length(files)) stop("No documentation found")
     rd <- utils:::.getHelpFile(files[1L])
-    lines <- utils::capture.output(tools::Rd2txt(rd, options = list(underline_titles = FALSE)))
-    paste(lines, collapse = "\n")
+    lines <- utils::capture.output(tools::Rd2txt(rd, stages = character(), options = list(underline_titles = FALSE)))
+    keep <- cumsum(nchar(lines, "bytes") + 1) <= 1024^2
+    if (!all(keep)) return(publish_help(paste(c(lines[keep], "\u2026"), collapse = "\n"), NULL))
+    publish_help(paste(lines, collapse = "\n"), help_topic(files, rd))
   }
 
   documentation <- function(package, query) {
+    if (grepl("^[A-Za-z][A-Za-z0-9.]*::", query)) {
+      package <- sub("::.*$", "", query)
+      query <- substring(query, nchar(package) + 3L)
+      if (!nzchar(query)) stop("Expected a help topic")
+    }
+    if (nzchar(package) && !valid_help_package(package)) stop("Invalid package name")
     if (!nzchar(query)) {
       if (!nzchar(package)) stop("Expected a help topic or package")
       index <- readRDS(file.path(find.package(package), "Meta", "Rd.rds"))
-      return(topic_index(package, index$Name, index$Title))
-    }
-    parts <- strsplit(query, "::", fixed = TRUE)[[1L]]
-    if (length(parts) == 2L) {
-      package <- parts[1L]
-      query <- parts[2L]
+      return(publish_help(topic_index(package, index$Name, index$Title), {
+        info <- utils::packageDescription(package, fields = c("Title", "Version", "Description"))
+        page <- help_page("package", package)
+        page$title <- info$Title
+        page$description <- info$Description
+        page$version <- info$Version
+        page
+      }))
     }
     files <- if (nzchar(package)) utils::help(query, package = as.character(package)) else utils::help(query)
     help_text(files)
@@ -1197,7 +1480,7 @@ local({
       reply$widget <<- save_widget(x)
     } else if (is_table(x)) {
       expr <- substitute(x)
-      if (is.symbol(expr) && identical(parent.frame(), .GlobalEnv) &&
+      if (is.symbol(expr) && !as.character(expr) %in% system_names && identical(parent.frame(), .GlobalEnv) &&
           exists(as.character(expr), envir = .GlobalEnv, inherits = FALSE)) {
         view <- list(name = as.character(expr))
       } else {
@@ -1245,13 +1528,30 @@ local({
   dispatch <- function(request) {
     op <- text_field(request$op, required = TRUE)
     if (op != "columnValues" && (op != "table" || flag(request$refresh))) index_cache <<- NULL
-    name <- text_field(request$name)
+    name <- text_field(request[["name"]])
     query <- text_field(request$query)
     path <- object_path(request[["objectPath"]])
+    label <- text_field(request[["environment"]], required = "environment" %in% names(request))
+    env <- .GlobalEnv
+    preview_id <- text_field(request[["previewID"]])
     if (op == "exportPlot" && (!initialized || !all(names(request) %in% c("id", "op", "name", "format")))) {
       stop("Invalid plot export request")
     }
+    if (op == "clearObjects" && !all(names(request) %in% c("id", "op", "expectedObjects"))) {
+      stop("Expected only global object names")
+    }
     if (!initialized && op != "stop") initialize_project()
+    if (op %in% c("load", "execute")) resolved <<- list()
+    if (nzchar(label) || op %in% c("environment", "resolveObject")) {
+      if (!op %in% c("environment", "resolveObject", "children", "inspect", "table", "columnValues", "widget")) {
+        stop("This operation does not accept a package environment")
+      }
+      pkg <- package_source(label)
+      env <- pkg$env
+      if (op != "environment" && !(op %in% c("table", "columnValues") && nzchar(preview_id)) &&
+          !name %in% pkg$members) stop("Expected an attached package object")
+      reply$environment <<- label
+    }
     switch(op,
       start = {
         welcome()
@@ -1260,11 +1560,20 @@ local({
       execute = execute(text_field(request$code, required = TRUE)),
       exportPlot = reply$plotExport <<- export_plot(name, text_field(request[["format"]], required = TRUE)),
       objects = NULL,
-      children = reply$children <<- object_children(request, name, path),
-      inspect = utils::str(object_value(name, path), max.level = 3L, list.len = 100L, vec.len = 12L),
+      clearObjects = clear_objects(request[["expectedObjects"]]),
+      environment = reply$environmentObjects <<- objects(env, pkg$members, TRUE),
+      resolveObject = {
+        if (length(path) || bindingIsActive(name, env)) stop("Cannot resolve this binding")
+        value <- get(name, envir = env, inherits = FALSE)
+        if (is.null(lazy_bindings)) resolved[[environmentName(env)]][[name]] <<- list(value = value)
+        result <- object_summary(name, value)
+        result$builtin <- TRUE
+        reply$resolvedObject <<- result
+      },
+      children = reply$children <<- object_children(request, name, path, env),
+      inspect = utils::str(object_value(name, path, env), max.level = 3L, list.len = 100L, vec.len = 12L),
       columnValues = {
-        preview_id <- text_field(request$previewID)
-        source <- if (nzchar(preview_id)) lookup(name, preview_id) else object_value(name, path)
+        source <- if (nzchar(preview_id)) lookup(name, preview_id, label) else object_value(name, path, env)
         result <- column_values(request, source)
         reply$values <<- as.list(result$values)
         reply$moreValues <<- result$more
@@ -1272,15 +1581,15 @@ local({
       table = {
         # An active binding can mutate other tables, replace itself, or throw
         # during lookup. Decide whether to reuse an index before reading it.
-        preview_id <- text_field(request$previewID)
-        if (length(path) && !nzchar(preview_id)) {
+        if ((length(path) || nzchar(label) || name %in% system_names) && !nzchar(preview_id)) {
           # Resolve a nested table once. Subsequent pages use the same
           # snapshot even if the containing list changes between requests.
-          value <- object_value(name, path)
-          request$name <- paste0(name, paste0("[[", path, "]]", collapse = ""))
+          value <- object_value(name, path, env)
+          request$name <- if (nzchar(label)) paste0(label, "::", name) else name
+          if (length(path)) request$name <- paste0(request$name, paste0("[[", path, "]]", collapse = ""))
           request$previewID <- as.character(reply$id)
           reply$table <<- table_page(request, value)
-          pending_preview <<- list(id = request$previewID, value = value)
+          pending_preview <<- list(id = request$previewID, value = value, name = request$name, environment = label)
           return(invisible(NULL))
         }
         active <- !nzchar(preview_id) && bindingIsActive(name, .GlobalEnv)
@@ -1288,14 +1597,14 @@ local({
             !identical(request$previewID, index_cache$key$previewID)) {
           index_cache <<- NULL
         }
-        reply$table <<- table_page(request, lookup(name, preview_id), cacheable = !active)
+        reply$table <<- table_page(request, lookup(name, preview_id, label), cacheable = !active)
       },
       packages = NULL,
-      install = , update = , remove = , load = package_action(op, name),
+      install = , update = , remove = , load = package_action(op, name, request),
       renvStatus = , renvInit = , renvSnapshot = , renvRestore = renv_action(op),
       help = reply$help <<- documentation(name, query),
       search = reply$help <<- search_results(utils::help.search(query, agrep = FALSE)),
-      widget = reply$widget <<- save_widget(object_value(name, path)),
+      widget = reply$widget <<- save_widget(object_value(name, path, env)),
       stop = NULL,
       stop("Unknown session operation")
     )
@@ -1348,8 +1657,13 @@ local({
         reply$vectorPlotReasons <<- reasons
       }
       reply$plots <<- plots
-      if (isTRUE(request$op %in% c("start", "execute", "objects", "load"))) {
-        reply$objects <<- objects()
+      if (isTRUE(request$op %in% c("start", "execute", "objects", "load", "clearObjects", "resolveObject"))) {
+        console_members <<- list()
+        console_budget <<- 8192L
+        keys <- ls(envir = .GlobalEnv, all.names = TRUE)
+        reply$objects <<- objects(.GlobalEnv, setdiff(keys, system_names))
+        reply$builtinObjects <<- objects(.GlobalEnv, intersect(keys, system_names), TRUE)
+        reply$environments <<- as.list(names(attached_packages()))
         reply$consoleIndex <<- console_index()
       }
       if (isTRUE(request$op %in% c("packages", "install", "update", "remove", "load",
