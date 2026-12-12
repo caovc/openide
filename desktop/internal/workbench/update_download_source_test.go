@@ -312,7 +312,14 @@ func TestExplicitDownloadSourcePersistsAndRoutesDownloadsURL(t *testing.T) {
 
 func TestMarketplaceMirrorPolicyTracksUpdaterDownloadSource(t *testing.T) {
 	h := newUpdateHarness(t, &fakeUpdateSource{})
+	u := h.app.updates
+	u.mu.Lock()
+	u.status.Ready, u.status.Available = true, "0.8.0"
+	u.mu.Unlock()
 	h.app.setDownloadSource(buildinfo.DownloadSourceCNB)
+	if st := h.app.updateStatus(); !st.Ready || st.Available != "0.8.0" || st.Checking {
+		t.Fatalf("switching the plugin mirror discarded the ready desktop update: %+v", st)
+	}
 	opts := h.app.marketplaceMirrorOptions()
 	if opts.Mode != buildinfo.DownloadSourceCNB || opts.Preferred != buildinfo.DownloadSourceCNB {
 		t.Fatalf("mirror options = %+v, want CNB", opts)

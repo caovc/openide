@@ -622,7 +622,7 @@ func (a *App) checkFeedWithMirrors(ctx context.Context, open func(updateTarget) 
 // The caller holds u.mu.
 func (u *updater) useMirrors(channel string) bool {
 	return u.raceMirrors && u.downloadSource == buildinfo.DownloadSourceAuto && u.sources[channel] == "" &&
-		buildinfo.FeedURLForSource(channel, buildinfo.DownloadSourceCNB) != buildinfo.DefaultFeedURL(channel)
+		buildinfo.HasDesktopMirror(channel)
 }
 
 // checkForUpdates reads the feed, unless a step is under way. asked says the user started

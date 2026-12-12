@@ -201,10 +201,12 @@ func (a *App) setDownloadSource(mode string) {
 	}
 	u.downloadSource = mode
 	u.resolvedSource = mode
-	customFeed := u.sources[u.channel()] != ""
+	// Changing a plugin preference must not discard a staged desktop update.
+	channel := u.channel()
+	refreshFeed := u.sources[channel] == "" && buildinfo.HasDesktopMirror(channel)
 	configured := u.open != nil
 	stale := ""
-	if !customFeed {
+	if refreshFeed {
 		stale = u.forget()
 	}
 	u.mu.Unlock()
@@ -212,7 +214,7 @@ func (a *App) setDownloadSource(mode string) {
 	a.performed("updates.downloadSource", surfaceButton)
 	a.updatesChanged()
 	a.saveSettings()
-	if configured && !customFeed {
+	if configured && refreshFeed {
 		a.checkForUpdates(true)
 	}
 }

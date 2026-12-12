@@ -143,7 +143,7 @@ func downloadSourceName(language i18n.Language, origin string) string {
 }
 
 // downloadSourceEntry formats a download source option, showing the resolved origin when
-// automatic mode is active (or Detecting / Not detected yet before a check completes).
+// automatic mode is active. A desktop-only check never probes the plugin store.
 func downloadSourceEntry(language i18n.Language, mode string, status UpdateStatus) string {
 	switch buildinfo.KnownDownloadSource(mode) {
 	case buildinfo.DownloadSourceGitHub, buildinfo.DownloadSourceCNB:
@@ -154,7 +154,7 @@ func downloadSourceEntry(language i18n.Language, mode string, status UpdateStatu
 		switch {
 		case resolved != buildinfo.DownloadSourceAuto:
 			label = downloadSourceName(language, resolved)
-		case status.Checking:
+		case status.Checking && buildinfo.HasDesktopMirror(status.Channel):
 			label = i18n.Shared(language, "desktop.settings.updates.downloadSourceDetecting")
 		default:
 			label = i18n.Shared(language, "desktop.settings.updates.downloadSourceUnresolved")

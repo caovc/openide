@@ -113,6 +113,12 @@ func FeedURLForSource(channel, source string) string {
 	return DefaultFeedURL(channel)
 }
 
+// HasDesktopMirror reports whether choosing another built-in source changes
+// the desktop feed. Marketplace mirrors have independent distribution URLs.
+func HasDesktopMirror(channel string) bool {
+	return FeedURLForSource(channel, DownloadSourceCNB) != DefaultFeedURL(channel)
+}
+
 // DownloadsURLForSource returns the manual downloads page for the given download source.
 func DownloadsURLForSource(source string) string {
 	if KnownDownloadSource(source) == DownloadSourceCNB {

@@ -392,7 +392,7 @@
       "desktop.scienceGrid.exportCSV": "Save CSV",
       "desktop.scienceGrid.exportTSV": "Save TSV",
       "desktop.scienceGrid.exportFailed": "Could not save the selection. {reason}",
-      "desktop.scienceGrid.exported": "Saved {count} selected rows.",
+      "desktop.scienceGrid.exported": "Selected rows saved · {count}",
       "desktop.scienceGrid.actions": "Copy, display and export options",
       "desktop.scienceGrid.fit": "Fit column widths",
       "desktop.scienceGrid.spacious": "Spacious rows",

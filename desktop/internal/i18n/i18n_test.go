@@ -49,7 +49,7 @@ func TestApplicationVersionUsesSharedLanguage(t *testing.T) {
 		{Chinese, "1.2.3 预览版"},
 	} {
 		messages := For(test.language).App
-		if messages.Name != "Lithe" || messages.DevBadge != "Dev" || messages.Version("1.2.3", false) != test.preview || messages.Version("1.2.3", true) != "1.2.3" {
+		if messages.Name != "OpenIDE" || messages.DevBadge != "Dev" || messages.Version("1.2.3", false) != test.preview || messages.Version("1.2.3", true) != "1.2.3" {
 			t.Fatalf("language %s: application messages do not match the expected wording", test.language.Code())
 		}
 	}

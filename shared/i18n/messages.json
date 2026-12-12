@@ -18902,14 +18902,14 @@
     },
     {
       "id": "desktop.settings.updates.downloadSource",
-      "description": "Settings > Updates row: preferred download source for app updates and the community plugin store.",
+      "description": "Settings > Updates row for the community plugin marketplace download source.",
       "platforms": [
         "desktop"
       ]
     },
     {
       "id": "desktop.settings.updates.downloadSourceHelp",
-      "description": "Settings > Updates tooltip explaining how the download source affects app updates and plugin store downloads.",
+      "description": "Settings > Updates tooltip explaining automatic plugin source selection and the default desktop update source.",
       "platforms": [
         "desktop"
       ]
@@ -18947,7 +18947,7 @@
     },
     {
       "id": "desktop.settings.updates.downloadSourceUnresolved",
-      "description": "Resolved value shown inside Automatic ({source}) before any check has resolved a source.",
+      "description": "On-demand selection shown inside Automatic ({source}) until the plugin marketplace picks a source.",
       "platforms": [
         "desktop"
       ]

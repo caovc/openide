@@ -201,7 +201,7 @@ func TestUpdateSourceSavesAndResets(t *testing.T) {
 		d.typeText(address)
 		d.pump()
 	}
-	if !d.text(i18n.SharedFormat(i18n.English, "desktop.settings.updates.sourceDefault", map[string]string{"repo": "1lck/Lithe-IDEA"})) {
+	if !d.text(i18n.SharedFormat(i18n.English, "desktop.settings.updates.sourceDefault", map[string]string{"repo": "caovc/openide"})) {
 		t.Fatal("the default feed is not said to be the project's")
 	}
 	if d.has(reset) {
@@ -240,8 +240,17 @@ func TestViewChangesOpensTheUpdateDialog(t *testing.T) {
 	}
 }
 
-// TestDownloadSourceShowsEffectiveValueAndSwitches verifies that Automatic always displays its
-// resolved source and switching to CNB updates the displayed default feed URL.
+func TestDownloadSourceIgnoresDesktopOnlyChecks(t *testing.T) {
+	status := UpdateStatus{Checking: true, Channel: buildinfo.ChannelStable}
+	want := i18n.SharedFormat(i18n.English, "desktop.settings.updates.downloadSourceAuto", map[string]string{
+		"source": i18n.Shared(i18n.English, "desktop.settings.updates.downloadSourceUnresolved"),
+	})
+	if got := downloadSourceEntry(i18n.English, buildinfo.DownloadSourceAuto, status); got != want {
+		t.Fatalf("automatic marketplace source during a desktop check = %q, want %q", got, want)
+	}
+}
+
+// Switching the plugin marketplace to CNB keeps the desktop feed on OpenIDE.
 func TestDownloadSourceShowsEffectiveValueAndSwitches(t *testing.T) {
 	p, d := newUpdatesPage(t, "0.7.0", UpdateStatus{
 		Configured:             true,
@@ -261,11 +270,11 @@ func TestDownloadSourceShowsEffectiveValueAndSwitches(t *testing.T) {
 	if want := []string{buildinfo.DownloadSourceCNB}; !slices.Equal(p.downloadSources, want) {
 		t.Fatalf("downloadSources = %v, want %v", p.downloadSources, want)
 	}
-	if d.w.updates.source.Text() != buildinfo.CNBStableFeedURL {
-		t.Fatalf("feed field = %q, want %q", d.w.updates.source.Text(), buildinfo.CNBStableFeedURL)
+	if d.w.updates.source.Text() != buildinfo.StableFeedURL {
+		t.Fatalf("feed field = %q, want %q", d.w.updates.source.Text(), buildinfo.StableFeedURL)
 	}
-	if !d.text(i18n.SharedFormat(i18n.English, "desktop.settings.updates.sourceDefault", map[string]string{"repo": "cnb.cool"})) {
-		t.Fatal("expected default feed label to show cnb.cool")
+	if !d.text(i18n.SharedFormat(i18n.English, "desktop.settings.updates.sourceDefault", map[string]string{"repo": "caovc/openide"})) {
+		t.Fatal("expected the desktop feed to stay on caovc/openide")
 	}
 }
 
