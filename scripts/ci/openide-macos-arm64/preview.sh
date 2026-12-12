@@ -54,6 +54,23 @@ for binary in "$plugins/r-language/io.github.caovc.r/bin/ark" \
     test -x "$binary"
     lipo "$binary" -verify_arch arm64
 done
+# A Cellar prefix can expose lib/libR.dylib while only lib/R contains
+# library/base/DESCRIPTION. --version bypasses runtime discovery, so exercise
+# the packaged adapter with the Homebrew launcher and no inherited R_HOME.
+# macOS aliases /var/folders to /private/var/folders. Use the same
+# physical path for document URIs and runtime-resolved definitions.
+r_test_tmp="$(cd "$work" && pwd -P)"
+(cd integrations/r/language && TMPDIR="$r_test_tmp" go test -count=1 -run 'TestFindMacRHome|TestMacHomebrew|TestMacREnvironment' ./...)
+if [[ ! -x "$(brew --prefix)/opt/r/bin/R" ]]; then
+    HOMEBREW_NO_AUTO_UPDATE=1 brew install --formula r
+fi
+r_bin="$(brew --prefix r)/bin"
+real_home="$(env -u R_HOME "$r_bin/R" RHOME)"
+test -f "$real_home/library/base/DESCRIPTION"
+test -f "$real_home/lib/libR.dylib"
+printf 'Testing Ark %s with Homebrew R at %s\n' "$r_version" "$real_home"
+env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" node --test --test-name-pattern='Ark serves a real R document' \
+    integrations/r/language/ark.test.mjs
 cp "$plugins/r-language/io.github.caovc.r-$r_version-darwin-arm64.zip" "$out/Plugins/R-Posit-Ark.zip"
 # Check the actual signed Mach-O before uploading it. A separate, working
 # ZIP alone must not pass if the application was built without its default.
