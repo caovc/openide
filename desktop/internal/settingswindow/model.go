@@ -397,6 +397,7 @@ func pageKeywords(language i18n.Language, id pageID) string {
 		return i18n.Shared(language, "desktop.buildSettings.keywordsDebuggers")
 	case pageR:
 		return i18n.Shared(language, "desktop.science.preferences.rKeywords") + " " +
+			i18n.Shared(language, "desktop.science.preferences.autoStart") + " " +
 			i18n.Shared(language, "desktop.science.repositories.keywords") + " " +
 			i18n.Shared(language, "desktop.science.pipe.label") + " " +
 			RPipeLabel(language, false) + " " + RPipeLabel(language, true)

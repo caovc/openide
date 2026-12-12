@@ -26,11 +26,13 @@ func TestSciencePreferencesCrossWindowSave(t *testing.T) {
 		RRepositories:  "https://other.example.org/R\nhttps://third.example.org",
 		Rscript:        filepath.Join(t.TempDir(), "Rscript"),
 		SASExecutable:  filepath.Join(t.TempDir(), "OpenIDE.Sas.exe"),
-		KeepSASConsole: true, DisableRConsoleSuggestions: true,
+		KeepSASConsole: true, DisableRConsoleSuggestions: true, DisableRAutoStart: true,
 	}
 	// Both windows change distinct fields before either drains a publication.
 	first.app.setSciencePreferences(scienceprefs.Preferences{}, scienceprefs.Preferences{Rscript: want.Rscript, CRANMirror: want.CRANMirror, DisableRConsoleSuggestions: true})
-	second.app.setSciencePreferences(scienceprefs.Preferences{}, scienceprefs.Preferences{SASExecutable: want.SASExecutable, RRepositories: want.RRepositories, KeepSASConsole: true})
+	second.app.setSciencePreferences(scienceprefs.Preferences{}, scienceprefs.Preferences{
+		SASExecutable: want.SASExecutable, RRepositories: want.RRepositories, KeepSASConsole: true, DisableRAutoStart: true,
+	})
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	if err := first.app.queueSettingsSave().wait(ctx); err != nil {
@@ -104,7 +106,7 @@ func TestSciencePreferencesEditsDuringSave(t *testing.T) {
 			h.settleChain()
 			a := h.app
 			first := scienceprefs.Preferences{
-				Rscript: "A", SASExecutable: "original", DisableRConsoleSuggestions: true,
+				Rscript: "A", SASExecutable: "original", DisableRConsoleSuggestions: true, DisableRAutoStart: true,
 			}
 			external := scienceprefs.Preferences{Rscript: "B", SASExecutable: "external"}
 			want := external
@@ -242,12 +244,12 @@ func TestSciencePreferencesLauncherOnRestart(t *testing.T) {
 	h.settleChain()
 	client := s.client
 	absent := filepath.Join(t.TempDir(), "missing Rscript")
-	a.setSciencePreferences(scienceprefs.Preferences{}, scienceprefs.Preferences{Rscript: absent})
+	a.setSciencePreferences(scienceprefs.Preferences{}, scienceprefs.Preferences{Rscript: absent, DisableRAutoStart: true})
 	cmd.Code = "print(2 * x)"
 	a.sendScience(p, cmd)
 	h.settleChain()
 	if client == nil || client != s.client || !strings.Contains(s.console, "[1] 42") {
-		t.Fatal("changing launchers must not interrupt a session")
+		t.Fatal("changing launchers or disabling automatic startup must keep the current session running")
 	}
 	a.closeScience(p)
 	a.sendScience(p, cmd)

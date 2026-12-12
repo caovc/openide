@@ -53,6 +53,9 @@ func TestScienceSettingsNavigation(t *testing.T) {
 		query string
 	}{
 		{i18n.English, pageR, "Rscript"},
+		{i18n.English, pageR, "Ark"},
+		{i18n.English, pageR, "Start R automatically"},
+		{i18n.Chinese, pageR, "自动启动"},
 		{i18n.English, pageR, "CRAN"},
 		{i18n.Chinese, pageR, "包源"},
 		{i18n.English, pageSAS, "OpenIDE.Sas.exe"},
@@ -88,6 +91,40 @@ func TestScienceSettingsNavigation(t *testing.T) {
 				t.Fatalf("wrong settings destination %v, crumbs %v", w.sess.page, crumbs)
 			}
 		})
+	}
+}
+
+func TestScienceSettingsRAutoStart(t *testing.T) {
+	w := scienceSettingsWindow(i18n.English, "light", pageR)
+	var changes []scienceprefs.Preferences
+	w.ctrl.opts.SetScience = func(before, next scienceprefs.Preferences) { changes = append(changes, next) }
+	d := openWindow(t, w)
+	waitSettingsEffect(t, d, "R discovery", func() bool { return w.science.r.work == nil })
+	label := i18n.Shared(i18n.English, "desktop.science.preferences.autoStart")
+	if !d.hit(label).Checked || len(changes) != 0 || !d.text(i18n.Shared(i18n.English, "desktop.science.preferences.nextLayout")) {
+		t.Fatal("R startup should be enabled by default with the effective time visible")
+	}
+	d.click(i18n.Shared(i18n.English, "desktop.science.preferences.rTitle"))
+	d.typeText("draft")
+	d.click(label)
+	d.pump()
+	if d.hit(label).Checked || len(changes) != 1 || changes[0] != (scienceprefs.Preferences{DisableRAutoStart: true}) || w.science.r.input.Text() != "draft" {
+		t.Fatal("disabling automatic startup should preserve the unapplied path and change only that switch")
+	}
+	d.click(w.text.Settings.RestoreDefaults)
+	d.pump()
+	if !d.hit(label).Checked || len(changes) != 2 || changes[1] != (scienceprefs.Preferences{}) {
+		t.Fatal("restoring defaults should re-enable automatic R startup")
+	}
+	w.ctrl.ScienceChanged(scienceprefs.Preferences{DisableRAutoStart: true})
+	d.pump()
+	if d.hit(label).Checked || len(changes) != 2 {
+		t.Fatal("an external edit must update the switch without writing it back")
+	}
+	w.requestPage(pageSAS)
+	d.pump()
+	if d.has(label) {
+		t.Fatal("the R startup switch appeared on the SAS page")
 	}
 }
 

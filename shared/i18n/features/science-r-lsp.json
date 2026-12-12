@@ -38,7 +38,7 @@
     },
     {
       "id": "desktop.science.rUnavailableMac",
-      "description": "OpenIDE could not find Rscript. Install R or check that R_HOME points to an R installation containing bin/Rscript. Restart OpenIDE after changing the environment.",
+      "description": "Ark could not start R. Check the selected R installation and R_HOME. Restart OpenIDE after changing environment variables.",
       "platforms": [
         "desktop"
       ]
@@ -46,6 +46,20 @@
     {
       "id": "desktop.science.lsp.manage",
       "description": "Manage R (Posit Ark)",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.arkSessionUnavailable",
+      "description": "The R console requires the verified R (Posit Ark) plugin included with this build. In Settings → Plugins, check that it is installed and enabled. Restart OpenIDE after updating the plugin.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.arkJsonlite",
+      "description": "Install jsonlite in the R installation used by Ark with install.packages(\"jsonlite\"), then start the console again.",
       "platforms": [
         "desktop"
       ]
@@ -58,8 +72,10 @@
       "desktop.science.lsp.stopped": "Ark stopped",
       "desktop.science.lsp.start": "Start R language server",
       "desktop.science.lsp.runtime": "Check R 4.2+ and R_HOME",
-      "desktop.science.rUnavailableMac": "OpenIDE could not find Rscript. Install R or check that R_HOME points to an R installation containing bin/Rscript. Restart OpenIDE after changing the environment.",
-      "desktop.science.lsp.manage": "Manage R (Posit Ark)"
+      "desktop.science.rUnavailableMac": "Ark could not start R. Check the selected R installation and R_HOME. Restart OpenIDE after changing environment variables.",
+      "desktop.science.lsp.manage": "Manage R (Posit Ark)",
+      "desktop.science.arkSessionUnavailable": "The R console requires the verified R (Posit Ark) plugin included with this build. In Settings → Plugins, check that it is installed and enabled. Restart OpenIDE after updating the plugin.",
+      "desktop.science.arkJsonlite": "Install jsonlite in the R installation used by Ark with install.packages(\"jsonlite\"), then start the console again."
     },
     "zh-CN": {
       "desktop.science.lsp.missing": "Ark 未安装",
@@ -67,8 +83,10 @@
       "desktop.science.lsp.stopped": "Ark 未运行",
       "desktop.science.lsp.start": "启动 R 语言服务",
       "desktop.science.lsp.runtime": "检查 R 4.2 及以上版本和 R_HOME",
-      "desktop.science.rUnavailableMac": "未找到 Rscript。请安装 R。若已设置 R_HOME，请确认该目录下有可执行的 bin/Rscript。修改环境后请重启 OpenIDE。",
-      "desktop.science.lsp.manage": "管理 R (Posit Ark)"
+      "desktop.science.rUnavailableMac": "Ark 无法启动 R。请检查所选 R 安装和 R_HOME。修改环境变量后请重启 OpenIDE。",
+      "desktop.science.lsp.manage": "管理 R (Posit Ark)",
+      "desktop.science.arkSessionUnavailable": "R 控制台需要此版本自带并通过验证的 R (Posit Ark) 插件。请在「设置 → 插件」中检查是否已安装并启用。更新插件后请重启 OpenIDE。",
+      "desktop.science.arkJsonlite": "请在 Ark 所用的 R 环境中运行 install.packages(\"jsonlite\")，然后重新启动 R 控制台。"
     }
   }
 }

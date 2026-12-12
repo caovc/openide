@@ -43,6 +43,16 @@ func (w *window) sciencePage(c ui.C, page pageID) {
 		w.card(c.Part("console"), i18n.Shared(lang, "desktop.science.preferences.console"), "", func() {
 			prefs := w.sess.values.Science
 			if page == pageR {
+				start := i18n.Shared(lang, "desktop.science.preferences.autoStart")
+				w.settingsRow(c.Part("auto-start"), start, i18n.Shared(lang, "desktop.science.preferences.autoStartHelp"), func() {
+					enabled := !prefs.DisableRAutoStart
+					if ui.Switch(c.Part("auto-start-switch"), &enabled, "").Label(start).Disabled(disabled).Changed() {
+						prefs.DisableRAutoStart = !enabled
+						w.setScience(prefs)
+					}
+					ui.Text(c, i18n.Shared(lang, "desktop.science.preferences.nextLayout")).FontSize(w.theme.Metrics.FontSizeS).
+						Color(w.pal.muted).Grow(1).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
+				})
 				title := i18n.Shared(lang, "desktop.science.preferences.suggestions")
 				w.settingsRow(c.Part("suggestions"), title, i18n.Shared(lang, "desktop.science.preferences.suggestionsHelp"), func() {
 					enabled := !prefs.DisableRConsoleSuggestions

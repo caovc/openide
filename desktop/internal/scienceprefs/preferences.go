@@ -17,6 +17,7 @@ type Preferences struct {
 	CRANMirror                 string `json:"cranMirror,omitempty"`
 	RRepositories              string `json:"rRepositories,omitempty"`
 	SASExecutable              string `json:"sasExecutable,omitempty"`
+	DisableRAutoStart          bool   `json:"disableRAutoStart,omitempty"`
 	DisableRConsoleSuggestions bool   `json:"disableRConsoleSuggestions,omitempty"`
 	KeepSASConsole             bool   `json:"keepSASConsole,omitempty"`
 }

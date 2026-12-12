@@ -55,6 +55,20 @@ func TestVisualScienceSettings(t *testing.T) {
 			}
 			record("default")
 			if tc.page == pageR {
+				start := i18n.Shared(tc.language, "desktop.science.preferences.autoStart")
+				if !d.hit(start).Checked || !d.text(i18n.Shared(tc.language, "desktop.science.preferences.nextLayout")) {
+					t.Fatal("automatic startup or its timing is missing at minimum width")
+				}
+				d.click(start)
+				if err := session.Advance(time.Second); err != nil {
+					t.Fatal(err)
+				}
+				if d.hit(start).Checked {
+					t.Fatal("automatic startup did not turn off")
+				}
+				record("manual")
+				d.click(start)
+				d.pump()
 				d.click(i18n.Shared(tc.language, "desktop.science.preferences.rTitle"))
 				d.typeText("relative/path/with spaces/Rscript")
 				d.click(i18n.Shared(tc.language, "desktop.science.preferences.apply"))

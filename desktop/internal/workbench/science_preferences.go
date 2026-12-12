@@ -10,6 +10,7 @@ import (
 type scienceEdits struct {
 	cranMirror, rRepositories                  *string
 	rscript, sasExecutable                     *string
+	disableRAutoStart                          *bool
 	disableRConsoleSuggestions, keepSASConsole *bool
 }
 
@@ -25,6 +26,9 @@ func (e *scienceEdits) record(old, next scienceprefs.Preferences) {
 	}
 	if old.SASExecutable != next.SASExecutable {
 		e.sasExecutable = &next.SASExecutable
+	}
+	if old.DisableRAutoStart != next.DisableRAutoStart {
+		e.disableRAutoStart = &next.DisableRAutoStart
 	}
 	if old.DisableRConsoleSuggestions != next.DisableRConsoleSuggestions {
 		e.disableRConsoleSuggestions = &next.DisableRConsoleSuggestions
@@ -49,6 +53,9 @@ func (e *scienceEdits) acknowledge(saved scienceEdits) {
 	if e.sasExecutable == saved.sasExecutable {
 		e.sasExecutable = nil
 	}
+	if e.disableRAutoStart == saved.disableRAutoStart {
+		e.disableRAutoStart = nil
+	}
 	if e.disableRConsoleSuggestions == saved.disableRConsoleSuggestions {
 		e.disableRConsoleSuggestions = nil
 	}
@@ -69,6 +76,9 @@ func (e scienceEdits) apply(p *scienceprefs.Preferences) {
 	}
 	if e.sasExecutable != nil {
 		p.SASExecutable = *e.sasExecutable
+	}
+	if e.disableRAutoStart != nil {
+		p.DisableRAutoStart = *e.disableRAutoStart
 	}
 	if e.disableRConsoleSuggestions != nil {
 		p.DisableRConsoleSuggestions = *e.disableRConsoleSuggestions

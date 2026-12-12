@@ -25,6 +25,14 @@ func TestPreferencesJSON(t *testing.T) {
 	if err != nil || string(data) != saved {
 		t.Fatalf("settings did not round-trip: %s %v", data, err)
 	}
+	const optOut = `{"disableRAutoStart":true}`
+	var disabled Preferences
+	if err := json.Unmarshal([]byte(optOut), &disabled); err != nil || disabled != (Preferences{DisableRAutoStart: true}) {
+		t.Fatalf("automatic R startup opt-out was lost: %+v %v", disabled, err)
+	}
+	if data, err := json.Marshal(disabled); err != nil || string(data) != optOut {
+		t.Fatalf("automatic R startup opt-out did not round-trip: %s %v", data, err)
+	}
 }
 
 func TestValidateExecutable(t *testing.T) {
