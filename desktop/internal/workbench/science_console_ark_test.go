@@ -779,3 +779,121 @@ func TestScienceConsolePreview(t *testing.T) {
 		t.Fatal("column completion built a column list or reused the data frame preview")
 	}
 }
+
+func TestScienceConsoleArkKeepsRuntimeNames(t *testing.T) {
+	h, k, server := fakeConsoleArk(t)
+	a, s := h.app, &h.app.project.science
+	v := &s.panels
+	// The snapshot can complete this global name. It must not become a second
+	// list that replaces, or hides, names Ark returned from elsewhere.
+	s.objects = []datasession.Object{{Name: "runtime_global", Type: "numeric"}}
+	const (
+		frame     = "runtime_frame"
+		namespace = "runtime::ns_only"
+		prefix    = "ru"
+	)
+	ask := func() core.PluginSemanticRequest {
+		t.Helper()
+		v.prompt.SetText(prefix)
+		if v.editor == nil {
+			v.editor = v.prompt.GetEditor()
+		}
+		v.editor.MoveTo(utf8.RuneCountInString(prefix), false)
+		h.redraw()
+		v.editor.MoveTo(utf8.RuneCountInString(prefix), false)
+		if err := h.driver.Key(gfx.KeySpace, gfx.ModifierControl); err != nil {
+			t.Fatal(err)
+		}
+		if v.suggestions.ark == nil || !v.suggestions.ark.manual {
+			t.Fatal("completion did not ask the attached language service")
+		}
+		select {
+		case req := <-k.requests:
+			return req
+		case <-time.After(3 * time.Second):
+			t.Fatal("completion request did not start")
+			return core.PluginSemanticRequest{}
+		}
+	}
+	reply := func(req core.PluginSemanticRequest, items ...core.PluginSemanticCompletionItem) {
+		t.Helper()
+		a.applyPluginSemanticEvent(server, core.BackendEvent{
+			URI: req.URI, Method: pluginMethodCompletion, OperationID: req.OperationID, Result: completionResult(t, items...),
+		})
+	}
+	kept := func() bool {
+		items := v.suggestions.edits.Items
+		if len(items) != 2 {
+			return false
+		}
+		return items[0].Label == frame && items[0].Insert == frame && items[0].Detail == "Active binding" && items[0].Source == "Ark" &&
+			items[1].Label == namespace && items[1].Insert == namespace && items[1].Source == "Ark"
+	}
+
+	req := ask()
+	if req.Operation != string(pluginSemanticCompletion) || !scienceConsoleArkURI(req.URI) || v.prompt.Text() != prefix {
+		t.Fatalf("completion = %+v draft %q", req, v.prompt.Text())
+	}
+	reply(req,
+		core.PluginSemanticCompletionItem{Label: frame, InsertText: frame, Detail: "Active binding"},
+		core.PluginSemanticCompletionItem{Label: namespace, InsertText: namespace},
+		core.PluginSemanticCompletionItem{Label: "runtime_quit", InsertText: "runtime_quit(); quit()"},
+		core.PluginSemanticCompletionItem{Label: "runtime_leak", InsertText: "runtime_leak", AdditionalTextEdits: []core.PluginTextEdit{{NewText: "quit()"}}},
+	)
+	h.await("runtime names", func() bool {
+		m := &v.suggestions
+		return m.ark == nil && m.open && kept() && v.prompt.Text() == prefix
+	})
+	for _, item := range v.suggestions.edits.Items {
+		if item.Label == "runtime_global" || item.Label == "runtime_quit" || item.Label == "runtime_leak" {
+			t.Fatalf("kept a snapshot name or a rejected item: %+v", v.suggestions.edits.Items)
+		}
+	}
+	h.popupHit(frame)
+	h.popupHit(namespace)
+	if !h.shows("Active binding") {
+		t.Fatal("the debug-frame binding was kept but its Ark detail was not shown")
+	}
+	if h.shows("runtime_global") || h.shows("runtime_quit") || h.shows("runtime_leak") {
+		t.Fatal("the console showed the global snapshot, a second statement, or an additional edit")
+	}
+
+	req = ask()
+	reply(req)
+	h.await("empty Ark answer", func() bool { return v.suggestions.ark == nil && !v.suggestions.open })
+	h.redraw()
+	if h.shows(frame) || h.shows(namespace) || len(v.suggestions.edits.Items) != 0 {
+		t.Fatal("an empty Ark answer invented a debug-frame or namespace name")
+	}
+
+	s.rStarted = false
+	req = core.PluginSemanticRequest{}
+	v.prompt.SetText(prefix)
+	v.editor.MoveTo(utf8.RuneCountInString(prefix), false)
+	h.redraw()
+	if err := h.driver.Key(gfx.KeySpace, gfx.ModifierControl); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case req = <-k.requests:
+		t.Fatalf("detached console requested %s", req.Operation)
+	default:
+	}
+	if v.suggestions.ark != nil || !v.suggestions.open {
+		t.Fatal("detached console did not use the local snapshot")
+	}
+	for _, item := range v.suggestions.edits.Items {
+		if item.Label == frame || item.Label == namespace || item.Insert == frame || item.Insert == namespace {
+			t.Fatalf("detached console invented %+v", item)
+		}
+	}
+	if !slices.ContainsFunc(v.suggestions.edits.Items, func(item integrations.ConsoleSuggestion) bool {
+		return item.Label == "runtime_global"
+	}) {
+		t.Fatalf("detached console lost the global name: %+v", v.suggestions.edits.Items)
+	}
+	h.redraw()
+	if h.shows(frame) || h.shows(namespace) {
+		t.Fatal("detached console showed a debug-frame or namespace name")
+	}
+}

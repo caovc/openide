@@ -46,8 +46,10 @@ func (edits *ConsoleSuggestions) AppendArk(code string, caret int, label, insert
 	return edits.AppendArkCandidate(code, caret, ConsoleArkCandidate{Label: label, Insert: insert, Function: function})
 }
 
-// AppendArkCandidate keeps an Ark insertion that is a package name, pkg::name,
-// pkg:::name, a quoted name, "name = ", or a column name after "$" or "[[".
+// AppendArkCandidate keeps an Ark insertion that is an ordinary identifier, a
+// package name, pkg::name, pkg:::name, a quoted name, "name = ", or a column
+// name after "$" or "[[". It does not consult the global snapshot, so a
+// debug-frame local or a current-namespace binding survives in those forms.
 // A second statement is rejected. Detail and Documentation are copied from the
 // item and are not inferred.
 func (edits *ConsoleSuggestions) AppendArkCandidate(code string, caret int, in ConsoleArkCandidate) bool {

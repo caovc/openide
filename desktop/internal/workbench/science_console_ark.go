@@ -87,8 +87,9 @@ func (a *App) consoleArkService(p *project) *pluginServer {
 }
 
 // Ordinary typing and an explicit shortcut both ask the attached server.
-// The local snapshot is used only while that server is absent, and the two
-// lists are never merged.
+// That server already lists the selected environment, including the active
+// debug frame and its parent namespace. The local snapshot is used only
+// while the server is absent, and the two lists are never merged.
 func (a *App) refreshScienceSuggestions(s *scienceState, explicit bool) {
 	if s == nil {
 		return
@@ -113,6 +114,11 @@ const (
 	consoleLSPModule   = 9
 )
 
+// applyConsoleArkItems keeps the ordinary identifiers and pkg::name values Ark
+// returned. A debug-frame local and a current-namespace binding are not
+// dropped for being absent from the global object list. A second statement is
+// rejected by AppendArkCandidate, and an item that carries additional text
+// edits is skipped here.
 func applyConsoleArkItems(edits *integrations.ConsoleSuggestions, code string, caret int, items []core.PluginSemanticCompletionItem) {
 	for _, item := range items {
 		if len(item.AdditionalTextEdits) > 0 {
