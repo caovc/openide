@@ -30,6 +30,7 @@ type settingsSubscription struct {
 	// Shared by live native windows and project tabs using the same directory.
 	editorPreferences *editorPreferencesPublication
 	editorGeneration  uint64
+	magrittrPipe      *bool
 	recentRevision    uint64
 }
 

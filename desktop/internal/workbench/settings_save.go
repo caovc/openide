@@ -180,12 +180,16 @@ func (state *editorPreferencesPublication) writeSettings(dir string) {
 		batch := state.pendingSave
 		state.activeSave, state.pendingSave = batch, nil
 		editor, pendingEditor := state.latest, state.pendingEditor
+		var pipe *bool
+		if state.pendingPipe {
+			pipe = state.magrittrPipe
+		}
 		state.Unlock()
 
 		req := batch.request
 		var backup string
 		if err == nil {
-			backup, err = req.write(dir, editor.stored, pendingEditor, unlock)
+			backup, err = req.write(dir, editor.stored, pendingEditor, pipe, unlock)
 		}
 		if err != nil {
 			req.target.operationFailedIn(req.ctx, "settings_save", documentLogError(err))
@@ -195,6 +199,9 @@ func (state *editorPreferencesPublication) writeSettings(dir string) {
 			state.savedSerial = req.serial
 			if state.latest.generation == editor.generation {
 				state.pendingEditor = false
+			}
+			if state.magrittrPipe == pipe {
+				state.pendingPipe = false
 			}
 		}
 		state.Unlock()
@@ -224,7 +231,7 @@ func lockSettingsFile(dir string) (func() error, error) {
 	return filelock.Acquire(ctx, filepath.Join(dir, ".settings.lock"))
 }
 
-func (r settingsSaveRequest) write(dir string, editor core.EditorStoredPreferences, pendingEditor bool, unlock func() error) (backup string, err error) {
+func (r settingsSaveRequest) write(dir string, editor core.EditorStoredPreferences, pendingEditor bool, pipe *bool, unlock func() error) (backup string, err error) {
 	defer func() { err = errors.Join(err, unlock()) }()
 	// Reload under the OS lock to preserve keys written since startup and to
 	// move unreadable content aside before replacing it.
@@ -240,6 +247,11 @@ func (r settingsSaveRequest) write(dir string, editor core.EditorStoredPreferenc
 		next.EditorPreferences = editor
 	} else if found && loadErr == nil {
 		next.EditorPreferences = current.EditorPreferences
+	}
+	if pipe != nil {
+		next.UseMagrittrPipe = *pipe
+	} else if found && loadErr == nil {
+		next.UseMagrittrPipe = current.UseMagrittrPipe
 	}
 	if r.writer != nil {
 		return r.writer(disk, next)

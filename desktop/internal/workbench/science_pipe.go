@@ -20,7 +20,10 @@ func (a *App) setUseMagrittrPipe(enabled bool) {
 	if state.magrittrPipe != nil {
 		current = *state.magrittrPipe
 	}
-	state.magrittrPipe = &enabled
+	if current != enabled {
+		state.magrittrPipe = &enabled
+		state.pendingPipe = true
+	}
 	state.Unlock()
 	a.applyUseMagrittrPipe(enabled)
 	if current == enabled {

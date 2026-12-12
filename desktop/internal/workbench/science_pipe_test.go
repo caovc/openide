@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
 	"github.com/caovc/openide/integrations"
 )
 
@@ -72,5 +73,40 @@ func TestSciencePipeAcrossWindows(t *testing.T) {
 	}
 	if second.app.sciencePipeOperator() != "%>%" || other.app.sciencePipeOperator() != "|>" {
 		t.Fatal("the preference must reach only windows sharing the same user settings")
+	}
+}
+
+func TestSciencePipeExternalChangeSurvivesStaleWindowSave(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.settleChain()
+	// An independently launched process shares the file, without a common
+	// in-memory publication. Save locally before processing its notification.
+	external := store.At(h.store.Dir())
+	for _, enabled := range []bool{true, false} {
+		if err := external.Save(settingsFile, settings{UseMagrittrPipe: enabled}); err != nil {
+			t.Fatal(err)
+		}
+		h.app.settings.HideProjectColors = true
+		h.app.saveSettings()
+		h.settle()
+		var saved settings
+		if _, err := external.Load(settingsFile, &saved); err != nil {
+			t.Fatal(err)
+		}
+		if !saved.HideProjectColors || saved.UseMagrittrPipe != enabled {
+			t.Fatalf("unrelated save replaced the external pipe setting, want enabled=%t", enabled)
+		}
+		h.await("external pipe choice to reach the shortcut", func() bool {
+			return h.app.settings.UseMagrittrPipe == enabled
+		})
+	}
+}
+
+func TestSciencePipePendingChangeSurvivesExternalRead(t *testing.T) {
+	enabled := true
+	state := &editorPreferencesPublication{magrittrPipe: &enabled, pendingPipe: true}
+	state.completeEditorPreferencesRead(settings{}, core.EditorPreferences{}, 0, 0, nil)
+	if state.magrittrPipe != &enabled || !state.pendingPipe {
+		t.Fatal("a stale external read replaced an unsaved pipe change")
 	}
 }

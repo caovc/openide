@@ -103,7 +103,7 @@ func (a *App) drainEditorPreferencesWatch() {
 		// Publication ownership outlives the initiating App when another
 		// project/window still uses this directory. Complete the shared read
 		// before posting UI work, even if that initiating window has closed.
-		state.completeEditorPreferencesRead(next.EditorPreferences, resolved, generation, savedSerial, err)
+		state.completeEditorPreferencesRead(next, resolved, generation, savedSerial, err)
 		return func(a *App) {
 			if err != nil {
 				a.backgroundFailed("editor_preferences_reload", err)
@@ -112,7 +112,7 @@ func (a *App) drainEditorPreferencesWatch() {
 	})
 }
 
-func (state *editorPreferencesPublication) completeEditorPreferencesRead(stored core.EditorStoredPreferences, resolved core.EditorPreferences, generation, savedSerial uint64, err error) {
+func (state *editorPreferencesPublication) completeEditorPreferencesRead(next settings, resolved core.EditorPreferences, generation, savedSerial uint64, err error) {
 	state.Lock()
 	state.reading = false
 	if savedSerial != state.savedSerial {
@@ -120,8 +120,14 @@ func (state *editorPreferencesPublication) completeEditorPreferencesRead(stored 
 		// Read the source again before publishing any external preferences.
 		state.readAgain = true
 		state.watchDirty.Store(true)
-	} else if err == nil && generation == state.latest.generation && !state.pendingEditor && !reflect.DeepEqual(stored, state.latest.stored) {
-		state.latest = editorPreferencesSnapshot{stored, resolved, state.latest.generation + 1}
+	} else if err == nil {
+		if generation == state.latest.generation && !state.pendingEditor && !reflect.DeepEqual(next.EditorPreferences, state.latest.stored) {
+			state.latest = editorPreferencesSnapshot{next.EditorPreferences, resolved, state.latest.generation + 1}
+		}
+		if !state.pendingPipe && (state.magrittrPipe == nil || *state.magrittrPipe != next.UseMagrittrPipe) {
+			pipe := next.UseMagrittrPipe
+			state.magrittrPipe = &pipe
+		}
 	}
 	state.Unlock()
 	state.invalidate()
