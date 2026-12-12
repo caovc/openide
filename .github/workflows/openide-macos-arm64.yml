@@ -64,13 +64,19 @@ jobs:
         env:
           OPENIDE_PREVIEW_LIBRARY: ${{ runner.temp }}/openide-r-library
         run: ./scripts/ci/openide-macos-arm64/preview.sh adapter
-      - name: Test the desktop R console, grids and package discovery
-        timeout-minutes: 25
+      - name: Compile the desktop checks with the packaged Ark plugin
+        timeout-minutes: 18
         env:
-          OPENIDE_PREVIEW_LIBRARY: ${{ runner.temp }}/openide-r-library
+          OPENIDE_PREVIEW_TEST_DIR: ${{ runner.temp }}/openide-desktop-checks
           # Leave room for the OS and the linker on shared Apple Silicon.
           GOMAXPROCS: '2'
           GOMEMLIMIT: 5200MiB
+        run: ./scripts/ci/openide-macos-arm64/preview.sh compile
+      - name: Test the desktop R console, grids and package discovery
+        timeout-minutes: 12
+        env:
+          OPENIDE_PREVIEW_LIBRARY: ${{ runner.temp }}/openide-r-library
+          OPENIDE_PREVIEW_TEST_DIR: ${{ runner.temp }}/openide-desktop-checks
         run: ./scripts/ci/openide-macos-arm64/preview.sh desktop
       - uses: actions/upload-artifact@v7
         with:

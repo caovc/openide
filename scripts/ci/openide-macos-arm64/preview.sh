@@ -20,6 +20,7 @@ mkdir -p "$out/Plugins"
 phase="${1:-all}"
 case "$phase" in
     all|package|r-runtime|verify|adapter|desktop) ;;
+    compile) : "${OPENIDE_PREVIEW_TEST_DIR:?Set a shared directory for the desktop test binaries}" ;;
     *) printf 'Unexpected preview phase: %s\n' "$phase" >&2; exit 2 ;;
 esac
 r_version="$(node -p "require('./integrations/r/language/io.github.caovc.r/plugin.json').version")"
@@ -103,7 +104,7 @@ export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 r_library="${OPENIDE_PREVIEW_LIBRARY:-$r_test_tmp/library}"
 mkdir -p "$r_library" "$r_test_tmp/console"
 unzip -q "$out/Plugins/R-Posit-Ark.zip" -d "$r_test_tmp/console"
-if [[ "$phase" != desktop ]]; then
+if [[ "$phase" != desktop && "$phase" != compile ]]; then
     # A Cellar prefix can expose lib/libR.dylib while only lib/R contains
     # library/base/DESCRIPTION. --version bypasses runtime discovery, so exercise
     # the packaged adapter with the Homebrew launcher and no inherited R_HOME.
@@ -147,8 +148,24 @@ test ! -e "$seed.zip" && test ! -e "$seed.json" || exit 1
 trap 'rm -f -- "$seed.zip" "$seed.json"; rm -rf -- "$work"' EXIT
 cp "$r_test_tmp/console/io.github.caovc.r/plugin.json" "$seed.json"
 cp "$out/Plugins/R-Posit-Ark.zip" "$seed.zip"
-# Link the large workbench suite once, with the packaged plugin. Require
-# a PASS for every named test, including the grid's native Command bindings.
+# Separate compiler resource limits from the R sessions under test. Standalone
+# verification builds and runs in the same invocation. CI shares only the test
+# binaries across the two steps, outside the directory uploaded to users.
+checks="${OPENIDE_PREVIEW_TEST_DIR:-$work/checks}"
+packages=(./internal/workbench ./internal/datasession ./internal/pluginservice)
+if [[ "$phase" != desktop || -z "${OPENIDE_PREVIEW_TEST_DIR:-}" ]]; then
+    mkdir -p "$checks"
+    # Skip compiler optimizations only for the large headless workbench test
+    # package. The signed app was built with normal release optimizations.
+    ./scripts/desktop/desktop-go.sh test -c -p=1 -o "$checks/" \
+        -gcflags='github.com/caovc/openide/desktop/internal/workbench=-N -l -dwarf=false' \
+        -tags 'vivahead lithevisual openide_bundled_plugin' "${packages[@]}"
+    git rev-parse HEAD > "$checks/COMMIT.txt"
+    if [[ "$phase" == compile ]]; then exit 0; fi
+fi
+checks="$(cd "$checks" && pwd -P)"
+[[ "$(cat "$checks/COMMIT.txt")" == "$(git rev-parse HEAD)" ]]
+# Require a PASS for every named test, including the grid's native Command bindings.
 preview_tests=(
     TestVisualScienceArkConsole TestVisualScienceArkEditorFirst TestVisualScienceArkInteractive
     TestScienceInteractiveArk TestScienceInteractivePreview TestScienceInteractiveNarrow
@@ -167,12 +184,17 @@ preview_tests=(
     TestScienceGridCatalogOrdinal TestScienceGridCatalogRowNames
 )
 preview_pattern="$(IFS='|'; printf '^(%s)$' "${preview_tests[*]}")"
-if ! env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_library" \
-    OPENIDE_TEST_R=1 OPENIDE_TEST_R_PLUGIN="$r_test_tmp/console/io.github.caovc.r" \
-    OPENIDE_TEST_ARK_ADAPTER="$r_test_tmp/console/io.github.caovc.r/bin/openide-ark-lsp" \
-    ./scripts/desktop/desktop-go.sh test -p=1 -v -count=1 -timeout=300s \
-    -tags 'vivahead lithevisual openide_bundled_plugin' -run "$preview_pattern" \
-    ./internal/workbench ./internal/datasession ./internal/pluginservice 2>&1 | tee "$work/console.log"; then
+run_desktop_checks() {
+    local package
+    for package in "${packages[@]}"; do
+        # Match go test's package working directory and per-package deadline.
+        (cd "desktop/$package" && env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_library" \
+            OPENIDE_TEST_R=1 OPENIDE_TEST_R_PLUGIN="$r_test_tmp/console/io.github.caovc.r" \
+            OPENIDE_TEST_ARK_ADAPTER="$r_test_tmp/console/io.github.caovc.r/bin/openide-ark-lsp" \
+            "$checks/${package##*/}.test" -test.v -test.count=1 -test.timeout=300s -test.run="$preview_pattern") || return 1
+    done
+}
+if ! run_desktop_checks 2>&1 | tee "$work/console.log"; then
     grep -E -- '--- FAIL:|\.go:[0-9]+:|^panic:' "$work/console.log" | head -8 |
         while IFS= read -r line; do printf '::error title=R Console::%s\n' "${line//%/%25}"; done
     exit 1
