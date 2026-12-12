@@ -21,7 +21,7 @@ OpenIDE 是面向 **R 和 SAS 数据分析**的原生桌面 IDE。它沿用 Lith
 | SAS | Windows 专用的 .NET 语言服务和执行服务。按本机 COM 位数选择 x64 或 x86。可浏览逻辑库、生成查询和分析程序、组织流程、检查日志和报表。实际 COM 连接仍需 Windows 环境验证。 |
 | AI 智能体 | 通过 [ACP](https://agentclientprotocol.com/) 接入 Codex 或 Claude Agent。需要单独安装对应的命令行工具并完成登录。 |
 
-运行[数据表示例](./docs/development/openide-grid-demo.R)，切换列名和标签、查看嵌套对象，或在列概览里检查**当前页**的缺失值与分布。重新计算后请先刷新命名表。Linux 和 macOS 可在控制台按 Esc 中断耗时计算并保留 R 会话。[网页组件示例](./docs/development/openide-widgets-demo.R)可在查看器或外部浏览器打开。[Shiny 示例](./docs/development/openide-shiny-demo.R)会占用当前 R 会话，点击外部网页上的「停止应用」后才能继续执行命令。
+运行[数据表示例](./docs/development/openide-grid-demo.R)，切换列名和标签、查看嵌套对象，或在列概览里检查**当前页**的缺失值与分布。右键单元格可按值筛选或调整排序。在「筛选与排序」中可暂停、恢复单条条件。工具栏下方显示匹配数和排序顺序，导出菜单显示所选行列范围。重新计算后请先刷新命名表。Linux 和 macOS 可在控制台按 Esc 中断耗时计算并保留 R 会话。[网页组件示例](./docs/development/openide-widgets-demo.R)可在查看器或外部浏览器打开。[Shiny 示例](./docs/development/openide-shiny-demo.R)会占用当前 R 会话，点击外部网页上的「停止应用」后才能继续执行命令。
 
 ## 菜单与会话设置
 
@@ -40,8 +40,8 @@ macOS 用 **OpenIDE → 设置**（⌘,），Windows 和 Linux 用左上角 **�
 
 | 布局 | 左侧 | 编辑器下方 | 右上 | 右下 |
 | --- | --- | --- | --- | --- |
-| R | 项目 | 控制台、日志、历史 | 变量、包管理 | 图表、查看器、帮助 |
-| SAS | 项目、逻辑库 | 日志、控制台 | 流程、任务 | 结果 |
+| R | 项目 | R 控制台、日志、历史 | 变量、包管理 | 图表、查看器、帮助 |
+| SAS | 项目、逻辑库 | 日志、SAS 控制台 | 流程、任务 | 结果 |
 
 [R 面板选择](./docs/screenshots/checks/science-profile-options-r-light-zh-Hans.png) · [SAS 面板选择](./docs/screenshots/checks/science-profile-options-sas-light-zh-Hans.png) · [SAS 布局预览](./docs/screenshots/checks/science-profile-preview-light-zh-Hans.png)
 
@@ -109,13 +109,15 @@ plot(cars$wt, cars$mpg, xlab = "Weight", ylab = "MPG")
 
 在 Windows 上按 [SAS 配置说明](./integrations/sas/README.md) 准备本机 Workspace。打开 `.sas` 脚本并启动会话，在“逻辑库”里展开 `SASHELP.CLASS`，查看字段、类型与格式。从“任务”选择查询构建器、排序、描述统计、频数、图形、相关、回归、内容或 CSV 导入导出。核对预览代码和输出目标后，可以运行或加入“流程”。
 
+查询设计器支持一张附表、最多 8 对等值联接键、输出列别名，以及独立的输入和输出行数上限。「仅验证」只检查 SELECT。更改条件后应重新验证，确认目标后再写入。
+
 可以在列表和流程图之间切换，重排节点、逐步运行，在失败节点定位日志。流程按顺序执行，遇错停止，可保存为 JSON 文件后重新打开。结果面板保留本次会话近期提交的代码、日志、文本和报表。需要 ODS HTML5 时，在“结果”工具栏开启它，再运行完整文件、完整任务或完整的流程步骤。单行、选区和控制台输入保持原样。
 
 ![SAS 查询设计器使用示例表预览分组、筛选和排序代码](./docs/screenshots/sas-tasks-query-light-zh-Hans.png)
 
 ### 让智能体操作当前会话
 
-安装 [ACP 插件](./integrations/agents/README.md)，在受信任的本地项目中新建或恢复对话。插件通过 MCP 提供 13 个工具。可以让智能体“列出 R 对象，按 mpg 降序在编辑器打开 cars”，也可以让它“查看 SASHELP.CLASS 的字段，按第 3 列年龄降序显示前 10 行”。表格工具支持文本筛选与单列排序。切换语言前请先停止已运行的会话。每个工具调用都需要在 IDE 内单次授权。返回给智能体的结果可能由其模型服务处理，授权前请检查代码和所涉及的数据。
+安装 [ACP 插件](./integrations/agents/README.md)，在受信任的本地项目中新建或恢复对话。插件通过 MCP 提供 13 个工具。可以让智能体“列出 R 对象，按 mpg 降序在编辑器打开 cars”，也可以让它“查看 SASHELP.CLASS 的字段，按第 3 列年龄降序显示前 10 行”。表格工具支持全局文本搜索、最多 8 条列筛选和 4 级排序。智能体须明确传入条件，确认框会列出本次读取范围。切换语言前请先停止已运行的会话。每个工具调用都需要在 IDE 内单次授权。返回给智能体的结果可能由其模型服务处理，授权前请检查代码和所涉及的数据。
 
 ### 插件安装包
 

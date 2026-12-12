@@ -24,7 +24,7 @@ type sasTaskView struct {
 
 type sasTaskDraft struct {
 	open, browsing, confirmed bool
-	destination               string
+	destination, reviewedCode string
 	spec                      sascode.Task
 	partner                   string
 	labels                    []string
@@ -133,7 +133,11 @@ func (d *sasTaskDraft) acceptSchema(s *scienceState) {
 	}
 	if partner {
 		t.Join.Table = sascode.Table{Name: d.partner, Columns: columns}
-		t.Join.Left, t.Join.Right = 1, 1
+		if k, ok := d.nextJoinKey(); ok {
+			t.Join.Left, t.Join.Right = k.Left, k.Right
+		} else {
+			t.Join.Left, t.Join.Right = 1, 1
+		}
 		return
 	}
 	t.Source.Columns = columns
@@ -170,14 +174,18 @@ func (d *sasTaskDraft) discardPartner() {
 	d.columns, d.labels = d.columns[:count], d.labels[:count]
 	joined := func(n int) bool { return n > count }
 	d.numeric = slices.DeleteFunc(d.numeric, joined)
-	t.Columns = slices.DeleteFunc(t.Columns, joined)
+	for i := len(t.Columns) - 1; i >= 0; i-- {
+		if joined(t.Columns[i]) {
+			d.removeColumn(i)
+		}
+	}
 	t.Filters = slices.DeleteFunc(t.Filters, func(f sascode.Filter) bool { return joined(f.Column) })
 	t.Sort = slices.DeleteFunc(t.Sort, func(k sascode.SortKey) bool { return joined(k.Column) })
 	if joined(t.Measure) {
 		t.Measure = 0
 	}
 	if joined(t.Group) {
-		t.Group = 0
+		t.Group, t.GroupAlias = 0, ""
 	}
 	t.Join = sascode.Join{Kind: t.Join.Kind}
 }

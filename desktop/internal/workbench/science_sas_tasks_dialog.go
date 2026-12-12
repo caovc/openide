@@ -71,7 +71,11 @@ func sasTaskError(lang i18n.Language, err error) string {
 	case sascode.ErrColumn:
 		return i18n.Shared(lang, "desktop.sasTasks.invalidColumn")
 	case sascode.ErrJoin:
-		return i18n.Shared(lang, "desktop.sasTasks.invalidJoin")
+		return i18n.Shared(lang, "desktop.sasQueryAdvanced.invalidJoin")
+	case sascode.ErrAlias:
+		return i18n.Shared(lang, "desktop.sasQueryAdvanced.invalidAlias")
+	case sascode.ErrLimit:
+		return i18n.Shared(lang, "desktop.sasQueryAdvanced.invalidLimit")
 	case sascode.ErrNumeric:
 		return i18n.Shared(lang, "desktop.sasTasks.numeric")
 	case sascode.ErrFilter:
@@ -86,7 +90,9 @@ func (a *App) sasTaskDialog(c ui.C, p *project, d *sasTaskDraft) {
 	title := sasTaskLabel(lang, t.Mode)
 	busy := p.science.busy || d.browsing
 	var code string
-	ui.Modal(c, &d.open, title, ui.ModalSpec{Width: 936, Height: 570}, func() {
+	// Keep the system title bar controls outside the modal on short windows.
+	height := min(570, max(360, c.Bounds().Height-2*titleBarHeight))
+	ui.Modal(c, &d.open, title, ui.ModalSpec{Width: 936, Height: height}, func() {
 		ui.Row(c.Part("content")).Fill().Gap(14).Children(func() {
 			ui.Scroll(c.Part("configuration")).FillHeight().Grow(5).Basis(0).MinWidth(0).Scrollbars().Gap(10).PadX(3).Children(func() {
 				if t.Source.Name != "" {
@@ -113,9 +119,7 @@ func (a *App) sasTaskDialog(c ui.C, p *project, d *sasTaskDraft) {
 				if d.ready() {
 					code, err = t.Build()
 				}
-				if d.validation != nil && code != d.validation.preview {
-					d.validation = nil
-				}
+				d.review(code)
 				check := d.validation
 				hasLog := check != nil && check.log != ""
 				preview, log := i18n.Shared(lang, "desktop.sasTasks.preview"), i18n.Shared(lang, "desktop.sasTasks.validationLog")
@@ -137,7 +141,9 @@ func (a *App) sasTaskDialog(c ui.C, p *project, d *sasTaskDraft) {
 				ui.Column(c.Part("code")).FillWidth().Grow(1).MinHeight(0).Clip().Background(a.colors.Editor).Children(func() {
 					switch {
 					case err != nil:
-						a.panelMessage(c, sasTaskError(lang, err), a.colors.Subtle)
+						ui.Column(c).Fill().Center().PadX(shellContentPad).Children(func() {
+							ui.Paragraph(c, sasTaskError(lang, err), 6).FillWidth().TextCenter().Color(a.colors.Subtle)
+						})
 					case code == "":
 						a.panelMessage(c, i18n.Shared(lang, "desktop.sasTasks.emptySchema"), a.colors.Subtle)
 					default:
@@ -148,14 +154,15 @@ func (a *App) sasTaskDialog(c ui.C, p *project, d *sasTaskDraft) {
 					status, color := a.sasValidationStatus(p, d)
 					ui.Paragraph(c, status, 3).FillWidth().Shrink(0).Color(color)
 				}
-				if dst := t.Destination(); dst != d.destination {
-					d.destination, d.confirmed = dst, false
-				}
 				if d.destination != "" {
 					ui.Text(c, i18n.Shared(lang, "desktop.sasTasks.target")).Color(a.colors.Subtle)
 					ui.Text(c, d.destination).Mono().FillWidth().Ellipsis().EllipsisTooltip(true)
 					confirm := i18n.Shared(lang, "desktop.sasTasks.confirm")
-					ui.Checkbox(c.Part("acknowledge"), &d.confirmed, confirm).FillWidth().Tooltip(confirm)
+					// Keep the entire write acknowledgement legible in a narrow preview.
+					ui.Row(c.Part("review")).FillWidth().Shrink(0).Items(ui.Center).Gap(5).Children(func() {
+						check := ui.Checkbox(c.Part("acknowledge"), &d.confirmed, "").Label(confirm).Shrink(0).Disabled(code == "")
+						ui.Wrap(c, confirm).FontSize(a.theme.Metrics.FontSizeM).Shrink(1).MinWidth(0).LabelFor(check.N().ID)
+					})
 				}
 			})
 		})
@@ -164,7 +171,13 @@ func (a *App) sasTaskDialog(c ui.C, p *project, d *sasTaskDraft) {
 			d.open = false
 		}
 		ui.Spacer(c)
-		if ui.Button(c.Part("copy"), i18n.Shared(lang, "desktop.sasTasks.copy")).Icon(icons.Copy).Ghost().Disabled(code == "").Clicked() {
+		compact := c.Bounds().Width < 760
+		copyLabel := i18n.Shared(lang, "desktop.sasTasks.copy")
+		copyButton := ui.Button(c.Part("copy"), copyLabel).Icon(icons.Copy).Ghost().Disabled(code == "")
+		if compact {
+			copyButton = copyButton.IconOnly().Tooltip(copyLabel)
+		}
+		if copyButton.Clicked() {
 			c.After(func() { a.copyMenuText(code) })
 		}
 		if t.Mode == "query" && ui.Button(c.Part("validate"), i18n.Shared(lang, "desktop.sasTasks.validate")).
@@ -173,13 +186,16 @@ func (a *App) sasTaskDialog(c ui.C, p *project, d *sasTaskDraft) {
 			c.After(func() { a.validateSASQuery(p, d, code) })
 		}
 		disabled := busy || code == "" || d.destination != "" && !d.confirmed
-		if ui.Button(c.Part("step"), i18n.Shared(lang, "desktop.sasTasks.addStep")).Icon(icons.ListPlus).Outline().Disabled(disabled).Clicked() {
-			d.open = false
-			c.After(func() { a.addSASFlowStep(p, title, code) })
+		stepLabel := i18n.Shared(lang, "desktop.sasTasks.addStep")
+		add := ui.Button(c.Part("step"), stepLabel).Icon(icons.ListPlus).Outline().Disabled(disabled)
+		if compact {
+			add = add.IconOnly().Tooltip(stepLabel)
+		}
+		if add.Clicked() {
+			c.After(func() { a.submitSASTask(p, d, title, code, true) })
 		}
 		if ui.Button(c.Part("run"), i18n.Shared(lang, "workbench.run")).Icon(icons.Play).Disabled(disabled).Clicked() {
-			d.open = false
-			c.After(func() { a.sendScience(p, datasession.Request{Op: "execute", Code: code, Complete: true}) })
+			c.After(func() { a.submitSASTask(p, d, title, code, false) })
 		}
 	})
 }

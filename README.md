@@ -21,7 +21,7 @@ OpenIDE is under active development on [feat/data-science-workbench](https://git
 | SAS | Windows only. Match the .NET service to the x64 or x86 COM registration. Browse libraries, build queries, organize program flows and inspect reports. Live SAS Workspace connectivity still needs verification on Windows. |
 | AI agents | Connect Codex or Claude Agent through the [Agent Client Protocol](https://agentclientprotocol.com/). Install the appropriate CLI and sign in separately. |
 
-Try the [grid examples](./docs/development/openide-grid-demo.R) to compare column names and labels, inspect nested cells, or review missing values and distributions **on the current page**. After a computation, refresh named tables before copying data. On Linux and macOS, interrupt a long R calculation with Esc in the console to keep the session. The [widget examples](./docs/development/openide-widgets-demo.R) can open in the viewer or a browser. The [Shiny example](./docs/development/openide-shiny-demo.R) runs in the current R session until stopped from the external browser.
+Try the [grid examples](./docs/development/openide-grid-demo.R) to compare column names and labels, inspect nested cells, or review missing values and distributions **on the current page**. Right-click a cell to filter by its value or change sort priorities. Pause or resume individual conditions in the query dialog. The toolbar shows the match count and sort order. Check the selected row and column range in the export menu. After a computation, refresh named tables before copying data. On Linux and macOS, interrupt a long R calculation with Esc in the console to keep the session. The [widget examples](./docs/development/openide-widgets-demo.R) can open in the viewer or a browser. The [Shiny example](./docs/development/openide-shiny-demo.R) runs in the current R session until stopped from the external browser.
 
 ## Menus and session settings
 
@@ -40,8 +40,8 @@ In a local project, click **R** or **SAS** in the title bar or select a layout i
 
 | Layout | Left | Below the editor | Top right | Bottom right |
 | --- | --- | --- | --- | --- |
-| R | Project | Console, Log, History | Variables, Packages | Plots, Viewer, Help |
-| SAS | Project, Libraries | Log, Console | Flow, Tasks | Results |
+| R | Project | R Console, Log, History | Variables, Packages | Plots, Viewer, Help |
+| SAS | Project, Libraries | Log, SAS Console | Flow, Tasks | Results |
 
 [Choose R panels](./docs/screenshots/checks/science-profile-options-r-dark-en.png) · [Choose SAS panels](./docs/screenshots/checks/science-profile-options-sas-dark-en.png) · [SAS layout preview](./docs/screenshots/checks/science-profile-preview-light-zh-Hans.png)
 
@@ -109,13 +109,15 @@ During debugging, Ark runs the script from the project directory in a separate p
 
 Follow the [Windows setup instructions](./integrations/sas/README.md), open a `.sas` file and start a session. Expand `SASHELP.CLASS` in Libraries to inspect columns, types and formats. Tasks cover visual queries, sorting, summaries, frequencies, plots, contents, correlation, regression and CSV import and export. Check the generated program and destination before running it or adding it to a process flow.
 
+Query Builder joins two tables on up to eight pairs of matching columns. You can assign output aliases and set separate input and output row limits. Validate the SELECT before writing to a destination. Changing the query resets validation and write confirmation.
+
 Switch between list and diagram views, reorder steps, open the log of a failed step and save or reopen a sequence as JSON. A failed step stops the sequence. Results keeps recent code, logs, listings and reports for the current session. To produce ODS HTML5, enable it in Results and run a complete file, task or flow step. Single lines, selections and console input are sent unchanged.
 
 ![SAS query builder showing filters and aggregation for a sample table](./docs/screenshots/sas-tasks-query-dark-en.png)
 
 ### Let an agent work in your session
 
-Install the [ACP plugin](./integrations/agents/README.md) and start or resume a conversation in a trusted local project. It exposes 13 MCP tools. Try “List R objects and open cars sorted by mpg descending” or “Inspect SASHELP.CLASS and open the first 10 rows sorted by the third column in descending order.” Table tools support text filtering and a single sort key. Stop a running session before switching languages. OpenIDE requests approval for each call. Review the code and data before granting access because the agent may send results to its model provider.
+Install the [ACP plugin](./integrations/agents/README.md) and start or resume a conversation in a trusted local project. It exposes 13 MCP tools. Try “List R objects and open cars sorted by mpg descending” or “Inspect SASHELP.CLASS and open the first 10 rows sorted by the third column in descending order.” Table tools support text search, up to eight column conditions and four sort keys. The agent must specify the rules and requested page for approval. Stop a running session before switching languages. OpenIDE requests approval for each call. Review the code and data before granting access because the agent may send results to its model provider.
 
 ### Plugin packages
 

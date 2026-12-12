@@ -2,7 +2,7 @@
   "id": "science-sas",
   "area": "数据科学",
   "group": "SAS",
-  "capability": "通过 .NET 提供 SAS 编辑服务，使用本机 Workspace COM 浏览逻辑库、设计和验证查询、创建任务、执行流程、查看日志和 ODS 报表。",
+  "capability": "通过 .NET 提供 SAS 编辑服务，使用本机 Workspace COM 浏览逻辑库、设计和验证查询、创建任务、执行流程、查看日志和 ODS 报表。配置组合联接键、列别名与输入输出行数限制。",
   "owner": "OpenIDE",
   "verification": "在装有 SAS 的 Windows 上检查补全，浏览 SASHELP.CLASS，构建查询与流程，验证错误时停止、日志、ODS HTML5 和共享数据表。在设计器中仅验证 SELECT，检查草稿、验证日志及输出表未变。在两张表上测试多对联接键、列别名、每表输入和输出行数限制，比较仅验证的 SELECT 与正式执行。",
   "notes": "SAS 的可执行服务仅用于 Windows，COM 位数必须匹配。仅验证时不会创建结果表。缺少日志时无法确认结果。",
@@ -30,7 +30,9 @@
       "integrations/sascode/query_test.go",
       "desktop/internal/workbench/science_sas_tasks_validation_test.go",
       "integrations/sascode/query_advanced_test.go",
-      "integrations/sascode/query_output.go"
+      "integrations/sascode/query_output.go",
+      "desktop/internal/workbench/science_sas_tasks_query_test.go",
+      "desktop/internal/workbench/science_sas_tasks_query_visual_test.go"
     ]
   },
   "linux": {
