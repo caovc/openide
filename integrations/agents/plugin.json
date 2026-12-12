@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 0,
+  "pluginAPIVersion": 0,
+  "id": "io.github.caovc.openide-acp",
+  "displayName": "OpenIDE · ACP",
+  "version": "0.1.0",
+  "vendor": {
+    "id": "io.github.caovc",
+    "displayName": "OpenIDE",
+    "signatureRequirement": "none"
+  },
+  "repository": "https://github.com/caovc/openide",
+  "requires": {"agents": 0, "backend": 0, "toolDefinitions": 0},
+  "permissions": ["agents.native", "agents.run", "backend.launch"],
+  "activationEvents": ["onAgent:codex-acp", "onAgent:claude-agent-acp"],
+  "backend": {
+    "launch": {"kind": "packaged", "path": "bin/openide-acp"},
+    "arguments": []
+  },
+  "agents": [
+    {
+      "id": "codex-acp",
+      "displayName": "Codex (ACP)",
+      "tool": "io.github.caovc.openide-acp:codex-acp",
+      "native": {"function": "acp.launch"},
+      "install": {"url": "https://github.com/agentclientprotocol/codex-acp"}
+    },
+    {
+      "id": "claude-agent-acp",
+      "displayName": "Claude Agent (ACP)",
+      "tool": "io.github.caovc.openide-acp:claude-agent-acp",
+      "native": {"function": "acp.launch"},
+      "install": {"url": "https://github.com/agentclientprotocol/claude-agent-acp"}
+    }
+  ],
+  "requiresTools": [
+    "io.github.caovc.openide-acp:codex-acp",
+    "io.github.caovc.openide-acp:claude-agent-acp"
+  ],
+  "toolDefinitions": [
+    {
+      "id": "io.github.caovc.openide-acp:codex-acp",
+      "displayName": "Codex ACP",
+      "executableLayouts": [
+        {"path": "bin/codex-acp"},
+        {"path": "codex-acp"},
+        {"path": "codex-acp.exe", "platforms": ["windows"]},
+        {"path": "codex-acp.cmd", "platforms": ["windows"]},
+        {"path": "node_modules/@agentclientprotocol/codex-acp/dist/index.js"}
+      ],
+      "executables": [{"id": "path", "kind": "command", "command": "codex-acp"}],
+      "version": {"arguments": ["--version"], "pattern": "(\\d+(?:\\.\\d+)+)"},
+      "commands": ["codex-acp"],
+      "launch": ["${executable}", "${arguments}"]
+    },
+    {
+      "id": "io.github.caovc.openide-acp:claude-agent-acp",
+      "displayName": "Claude Agent ACP",
+      "executableLayouts": [
+        {"path": "bin/claude-agent-acp"},
+        {"path": "claude-agent-acp"},
+        {"path": "claude-agent-acp.exe", "platforms": ["windows"]},
+        {"path": "claude-agent-acp.cmd", "platforms": ["windows"]},
+        {"path": "node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js"}
+      ],
+      "executables": [{"id": "path", "kind": "command", "command": "claude-agent-acp"}],
+      "version": {"arguments": ["--version"], "pattern": "(\\d+(?:\\.\\d+)+)"},
+      "commands": ["claude-agent-acp"],
+      "launch": ["${executable}", "${arguments}"]
+    }
+  ]
+}
