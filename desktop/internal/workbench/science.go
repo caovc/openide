@@ -141,6 +141,9 @@ func scienceSource(p *project, d *document) *integrations.Provider {
 }
 
 func (a *App) scienceKey(event gfx.KeyEvent) gfx.EventResult {
+	if result := a.scienceGridKey(event); result.Handled {
+		return result
+	}
 	if a.scienceRShortcut(event) {
 		return gfx.EventResult{Handled: true, Repaint: true}
 	}

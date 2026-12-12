@@ -13,20 +13,35 @@ import (
 )
 
 func TestScienceGridCellRange(t *testing.T) {
-	a := &App{systemLanguage: i18n.English}
+	a := &App{systemLanguage: i18n.English, chrome: newChromeState()}
 	a.theme, a.colors = lightLook()
-	g := &scienceGrid{}
+	tab := &scienceTableTab{member: "observations"}
+	a.project = &project{}
+	a.project.science.tables.open = map[string]*scienceTableTab{tab.member: tab}
+	g := &tab.grid
 	name, a1, b1, a2, b2, b3 := "id", "one", "1", "two", "2", "3"
 	data := &datasession.Table{
 		Name: "observations", Offset: 20, Total: 23, ColumnOffset: 10, TotalColumns: 13,
 		Columns: []datasession.Column{{Name: "id"}, {Name: "value"}, {Name: "value", Type: "integer", Label: "Count", Length: 8, Format: "8."}},
 		Rows:    [][]*string{{&name, &a1, &b1}, {&name, &a2, &b2}, {&name, nil, &b3}},
 	}
+	tab.page = data
 	g.accept(data, datasession.Request{}, a.language())
 	page := ui.NewPage(ui.PageConfig{Theme: &a.theme, BarStyle: uistyle.Bars, View: func(c ui.C) {
 		a.scienceGridPage(c, g, false, func(datasession.Request) { t.Fatal("selection requested data") })
 	}})
-	d, err := app.NewDriver(ui.Configure(page, app.Config{Width: 660, Height: 470}), nil)
+	// Match the workbench's routing of key events before ui.Table.
+	config := ui.Configure(page, app.Config{Width: 660, Height: 470})
+	route := func(next func(gfx.KeyEvent) gfx.EventResult) func(gfx.KeyEvent) gfx.EventResult {
+		return func(event gfx.KeyEvent) gfx.EventResult {
+			if result := a.scienceKey(event); result.Handled {
+				return result
+			}
+			return next(event)
+		}
+	}
+	config.OnShortcut, config.OnKey = route(config.OnShortcut), route(config.OnKey)
+	d, err := app.NewDriver(config, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,6 +92,12 @@ func TestScienceGridCellRange(t *testing.T) {
 	}
 	click(cell(1, 3))
 	check("2")
+	click(cell(0, 3))
+	for range 2 {
+		must(d.Key(gfx.KeyEnd, ui.Shift))
+		check("1\n2\n3")
+	}
+	click(cell(1, 3))
 	must(d.Key(gfx.KeyDown, ui.Primary))
 	check("2")
 	if g.state.Selected() != 2 || g.selectedFields().first != 2 || g.selectedFields().end != 3 {
@@ -120,13 +141,22 @@ func TestScienceGridCellRange(t *testing.T) {
 	action(i18n.Shared(a.language(), "desktop.science.grid.overview"))
 	action(i18n.Shared(a.language(), "desktop.science.grid.selectColumn"))
 	check("1\n2\n3")
+	must(d.Key(gfx.KeyDown, ui.Shift))
+	check("2\n3")
+	must(d.Key(gfx.KeyDown, ui.Shift))
+	check("3")
+	must(d.Key(gfx.KeyHome, ui.Shift))
+	check("1\n2\n3")
 	shortcut('a')
 	check("id\tone\t1\nid\ttwo\t2\nid\t\t3")
 	next := *data
 	next.Rows = data.Rows[:1]
+	tab.page = &next
 	g.accept(&next, datasession.Request{}, a.language())
 	must(d.Paint())
 	click(cell(0, 2))
+	check("one")
+	must(d.Key(gfx.KeyDown, 0))
 	check("one")
 	shortcut('a')
 	check("id\tone\t1")

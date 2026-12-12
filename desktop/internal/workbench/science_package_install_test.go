@@ -88,6 +88,7 @@ func prepareSciencePackageInstall(t *testing.T, h *harness) *sciencePackageInsta
 	v := &s.panels.installer
 	v.fetch = scienceInstallFixture
 	a.openToolWindow(itemSciencePackages)
+	h.redraw()
 	h.settleChain()
 	h.clickLabeled(h.shared("desktop.science.panels.install"))
 	h.settleChain()

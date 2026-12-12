@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/gfx"
@@ -16,10 +17,6 @@ type gridCells struct {
 	row                     int
 	dragging                bool
 	menu                    *gridContext
-	// A full-height rectangle already covers every row, but Select All
-	// must still be able to expand it to every column. Keep the native
-	// full-row choice distinct until the next vertical gesture.
-	wholeRows ui.Selection
 }
 
 func (g *scienceGrid) currentRow() int {
@@ -74,6 +71,42 @@ func (g *scienceGrid) selectPage() {
 	for i := range g.Len() {
 		g.selected.Add(i)
 	}
+}
+
+// A row selection cannot distinguish Select All from extending a single
+// column to the last row. Handle the explicit chord before Viva's table.
+func (a *App) scienceGridKey(event gfx.KeyEvent) gfx.EventResult {
+	all := event.Modifiers == ui.Primary && strings.EqualFold(event.Text, "a")
+	if event.Release || event.Target.IsZero() || a.project == nil || !all && event.Modifiers != ui.Shift {
+		return gfx.EventResult{}
+	}
+	for _, tab := range a.project.science.tables.open {
+		g := &tab.grid
+		if g.page == nil || g.page != tab.page || g.stale || g.scrollBlocked() {
+			continue
+		}
+		if row, ok := event.Target.In(g.state.Rows()); !ok || row < 0 || row >= g.Len() {
+			continue
+		}
+		if all {
+			g.selectPage()
+			return gfx.EventResult{Handled: true, Repaint: true}
+		}
+		// macOS preserves rows outside Viva's last Shift range. A drag or
+		// a column chosen from the menu also selected rows outside it.
+		// Let Viva move focus, then contract the entire cell rectangle.
+		switch event.Key {
+		case gfx.KeyUp, gfx.KeyDown, gfx.KeyPageUp, gfx.KeyPageDown, gfx.KeyHome, gfx.KeyEnd:
+			if g.cells.anchorColumn != 0 {
+				result := g.state.Key(event)
+				if result.Handled {
+					g.extendCells(g.state.Selected(), g.active)
+				}
+				return result
+			}
+		}
+	}
+	return gfx.EventResult{}
 }
 
 func (g *scienceGrid) gridCellPointer(canvas *gfx.Canvas) {
@@ -185,11 +218,6 @@ func (a *App) gridSelectionInput(c ui.C, g *scienceGrid, table ui.Box) {
 		}
 	}
 	g.gridCellPointer(canvas)
-	nativeRows := g.state.Selection == &g.cells.wholeRows && g.cells.wholeRows.Len() > 0
-	if nativeRows {
-		g.selected, g.cells.wholeRows = g.cells.wholeRows, g.selected
-		g.cells.wholeRows.Clear()
-	}
 	if row, clicked := table.RowClicked(); clicked {
 		if g.cells.anchorColumn != 0 {
 			g.cells.row = row
@@ -197,19 +225,12 @@ func (a *App) gridSelectionInput(c ui.C, g *scienceGrid, table ui.Box) {
 		if info, ok := canvas.ClickInfo(); ok && info.DoubleClick() {
 			g.showDetail()
 		}
-	} else if nativeRows && g.state.Changed() && g.selected.Len() == g.Len() {
-		// Select All widens a full-height rectangle. A pointer click in
-		// a single-row result also covers every row, but selects one cell.
-		g.cells = gridCells{}
 	} else {
 		g.followTableRows()
 	}
 	g.state.Selection = &g.selected
 	if g.selected.Len() != 0 {
 		g.selectionDropped = false
-	}
-	if g.cells.anchorColumn != 0 && g.selected.Len() == g.Len() {
-		g.state.Selection = &g.cells.wholeRows
 	}
 	at, focused := canvas.Focused().In(g.state.Rows())
 	if !focused || at < 0 || at >= g.Len() {
