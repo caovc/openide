@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -170,11 +171,14 @@ func bundledPatch(before, after string) bool {
 // An initial install, conversely, requires that the ID is entirely absent.
 func (s *Service) bundledCandidate(ctx context.Context, id, previous string, servers []string) (pluginpkg.Installed, bool, error) {
 	var base pluginpkg.Installed
-	entries, err := s.CurrentInstalled(ctx)
+	entries, err := s.currentInstalledFor(ctx, id)
 	if err != nil {
 		return base, false, err
 	}
 	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return base, false, err
+		}
 		if entry.Installed.ID == id {
 			if previous == "" || !entry.Enabled || entry.Installed.Version != previous {
 				return base, false, nil
@@ -185,16 +189,23 @@ func (s *Service) bundledCandidate(ctx context.Context, id, previous string, ser
 		if !entry.Enabled || len(servers) == 0 {
 			continue
 		}
-		data, err := pluginpkg.ReadFile(entry.Installed.Path, []string{pluginpkg.ManifestFile}, plugininstall.MaxManifestBytes)
+		data, err := ReadInstalledManifest(entry.Installed)
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, pluginpkg.ErrReadTooLarge) {
+			// log-exempt: 同一次失败已经记录过：插件清单刷新报告缺失或超限的文件，它们无法提供语言服务。
+			continue
+		}
 		if err != nil {
 			return base, false, err
 		}
-		languages, _, err := pluginprofile.Inspect(bytes.NewReader(data))
-		if err != nil {
-			return base, false, err
+		// Check only the service IDs. Like provider discovery, skip unreadable
+		// declarations, but never let a broken activation event hide a claim.
+		var declaration languageServerDeclaration
+		if err := json.Unmarshal(data, &declaration); err != nil {
+			// log-exempt: 同一次失败已经记录过：插件清单刷新和语言服务发现报告无效声明。
+			continue
 		}
-		for _, language := range servers {
-			if slices.Contains(languages, language) {
+		for _, server := range declaration.LanguageServers {
+			if slices.Contains(servers, server.LanguageID) {
 				return base, false, nil
 			}
 		}

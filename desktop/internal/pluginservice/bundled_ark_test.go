@@ -190,6 +190,82 @@ func TestBundledArkAdapterApproval(t *testing.T) {
 	}
 }
 
+func TestBundledArkAdapterBrokenNeighbor(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	root := t.TempDir()
+	s, err := Open(core.NewClient(), store.At(t.TempDir()), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const broken, earlier, later = "dev.lithe.test.broken", "dev.lithe.test.other", "org.example.other"
+	installTxFixture(t, root, broken, earlier, later)
+	for _, id := range []string{broken, earlier, later} {
+		if err := s.Manager.SetEnabled(id, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(id, version, manifest string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, id, version, "plugin.json"), []byte(manifest), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(pkg bundledPlugin, want string) {
+		t.Helper()
+		if got, err := s.bundledArkAdapter(ctx, pkg); err != nil || got != want {
+			t.Fatalf("resolved adapter %q, error %v, want %q", got, err, want)
+		}
+	}
+	write(broken, "1.0.0", `{"id":`)
+	if err := os.MkdirAll(filepath.Join(root, broken, "not-semver"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	// A damaged neighbor can predate both the first launch and a patch.
+	// Exercise both checks under the install locks before resolving Ark.
+	if err := s.seedPlugin(ctx, arkFixture(t, "0.2.1", "legacy", "")); err != nil {
+		t.Fatal(err)
+	}
+	pkg := arkFixture(t, "0.2.2", "session", "")
+	if err := s.seedPlugin(ctx, pkg); err != nil {
+		t.Fatal(err)
+	}
+	path, err := s.bundledArkAdapter(ctx, pkg)
+	if err != nil || path == "" {
+		t.Fatalf("missing upgraded adapter: %q %v", path, err)
+	}
+	check(pkg, path)
+	// Equivalent files in a different ZIP force a cold release lookup.
+	check(arkFixture(t, "0.2.2", "session", "repacked"), path)
+	badManifest := filepath.Join(root, broken, "1.0.0", "plugin.json")
+	if err := os.Truncate(badManifest, MaxManifestBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	check(pkg, path)
+	if err := os.Remove(badManifest); err != nil {
+		t.Fatal(err)
+	}
+	check(pkg, path)
+
+	// Core resolves simultaneous claims in ID order. Respect its winner.
+	const provider = `{"languageServers":[{"languageID":"r"}]}`
+	write(later, "1.0.0", provider)
+	check(pkg, path)
+	write(earlier, "1.0.0", provider)
+	check(pkg, "")
+	write(earlier, "1.0.0", `{}`)
+	// With a damaged activation declaration the lifecycle cannot see this
+	// competitor, but language service discovery still sees its R server.
+	write(later, "1.0.0", `{"activationEvents":false,"languageServers":[{"languageID":"r"}]}`)
+	check(pkg, "")
+	if err := s.Manager.SetEnabled(later, false); err != nil {
+		t.Fatal(err)
+	}
+	check(pkg, path)
+	write(bundledArkID, "0.2.2", `{"id":`)
+	check(pkg, "")
+}
+
 func TestBundledArkAdapterDistribution(t *testing.T) {
 	if bundled.archive == "" {
 		t.Skip("run with openide_bundled_plugin and the packaged R plugin")

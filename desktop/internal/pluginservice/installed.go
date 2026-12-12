@@ -12,6 +12,10 @@ import (
 // CurrentInstalled returns Core's current version per plugin, including disabled
 // plugins for settings and inventory. A non-nil result may accompany diagnostics.
 func (s *Service) CurrentInstalled(ctx context.Context) ([]pluginmanager.Entry, error) {
+	return s.currentInstalledFor(ctx, "")
+}
+
+func (s *Service) currentInstalledFor(ctx context.Context, diagnosticID string) ([]pluginmanager.Entry, error) {
 	if s == nil || s.Manager == nil {
 		return nil, ErrAssembly
 	}
@@ -19,10 +23,17 @@ func (s *Service) CurrentInstalled(ctx context.Context) ([]pluginmanager.Entry, 
 	if err != nil {
 		return nil, err
 	}
-	return s.selectInstalled(ctx, entries, true)
+	return s.selectInstalledFor(ctx, entries, true, diagnosticID)
 }
 
 func (s *Service) selectInstalled(ctx context.Context, entries []pluginmanager.Entry, includeDisabled bool) ([]pluginmanager.Entry, error) {
+	return s.selectInstalledFor(ctx, entries, includeDisabled, "")
+}
+
+// A single package check still needs every selected competing provider.
+// Unrelated rejected versions are reported by the full inventory. Never
+// suppress a selection failure, or a rejected version of the target itself.
+func (s *Service) selectInstalledFor(ctx context.Context, entries []pluginmanager.Entry, includeDisabled bool, diagnosticID string) ([]pluginmanager.Entry, error) {
 	if s == nil || s.kernel == nil {
 		return nil, ErrAssembly
 	}
@@ -41,6 +52,9 @@ func (s *Service) selectInstalled(ctx context.Context, entries []pluginmanager.E
 	var rejected []error
 	for _, failure := range selection.Rejected {
 		entry := entries[failure.Index]
+		if diagnosticID != "" && entry.Installed.ID != diagnosticID {
+			continue
+		}
 		rejected = append(rejected, fmt.Errorf("plugin %s version %s: %s", entry.Installed.ID, entry.Installed.Version, failure.Code))
 	}
 	return selected, errors.Join(rejected...)
