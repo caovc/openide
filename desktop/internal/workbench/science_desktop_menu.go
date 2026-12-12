@@ -162,7 +162,11 @@ func (a *App) scienceMenuCommands() []command {
 			}
 		})
 	}
-	add("science.restore", i18n.Shared(lang, "desktop.science.restoreLayout"), true, func() { a.restoreScienceLayout(p) })
+	add("science.restore", i18n.Shared(lang, "desktop.science.restoreLayout"), a.canSwitchScienceProfile(p), func() {
+		if current() && p.scienceProfile() == profile {
+			a.restoreScienceLayout(p)
+		}
+	})
 	return list
 }
 

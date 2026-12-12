@@ -139,36 +139,17 @@ func (a *App) ensureScienceLayout(p *project) {
 }
 
 func (a *App) restoreScienceLayout(p *project) {
-	if p == nil || p != a.project || p.standalone || p.remote != nil {
+	if !a.canSwitchScienceProfile(p) {
 		return
 	}
-	if provider := p.scienceLayout.profile; provider != nil {
-		if a.canSwitchScienceProfile(p) && a.installScienceProfile(p, provider, a.defaultScienceProfile(provider)) {
-			a.saveCurrentScienceProfile(p)
-		}
-		return
+	// The first detected R workspace may still be borrowing the ordinary
+	// layout. Keep explicit resets in a profile regardless of the entry point.
+	provider := p.scienceProfile()
+	if p.scienceLayout.profile == nil {
+		a.switchScienceProfile(p, provider)
 	}
-	p.scienceLayout = scienceLayout{initialized: true}
-	for _, id := range scienceTools {
-		index := catalogIndex[id]
-		target := catalog[index].zone
-		if a.chrome.zoneOf(index) != target {
-			a.reduceChrome(core.MoveChrome(id, zoneNames[target], ""))
-		}
-		if a.chrome.isHidden(index) {
-			a.reduceChrome(core.SetChromeHidden(id, false))
-		}
-	}
-	a.layout.left, a.layout.right = shellLeftDefault, shellRightDefault
-	a.layout.bottom, a.layout.rightLower = 0, shellColumnLowerDefault
-	for _, id := range []string{itemProject, itemScienceVariables, itemSciencePlots, itemScience} {
-		a.openToolWindow(id)
-	}
-	// Explicitly restoring the layout also accepts any defaults which were
-	// already visible and therefore produced no open action.
-	if len(a.chrome.scienceDefaults)+len(a.chrome.closedScience) != 0 {
-		a.chrome.scienceDefaults, a.chrome.closedScience = nil, nil
-		a.saveChrome()
+	if p.scienceLayout.profile == provider && a.installScienceProfile(p, provider, a.defaultScienceProfile(provider)) {
+		a.saveCurrentScienceProfile(p)
 	}
 }
 
@@ -301,7 +282,7 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 			}
 			a.stripeMoveMenu(c, menu, index, at)
 			menu.Separator()
-			if menu.Item(i18n.Shared(lang, "desktop.science.restoreLayout")).Clicked() {
+			if menu.Item(i18n.Shared(lang, "desktop.science.restoreLayout")).Disabled(!a.canSwitchScienceProfile(p)).Clicked() {
 				c.After(func() { a.restoreScienceLayout(p) })
 			}
 			if menu.Item(i18n.Shared(lang, "desktop.science.install")).Clicked() {

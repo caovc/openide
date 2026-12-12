@@ -90,12 +90,7 @@ func (a *App) scienceProfileOptions(c ui.C, p *project) {
 				return
 			}
 			if reset {
-				if p.scienceLayout.profile == nil {
-					a.switchScienceProfile(p, provider)
-				}
-				if p.scienceLayout.profile == provider {
-					a.restoreScienceLayout(p)
-				}
+				a.restoreScienceLayout(p)
 			} else {
 				a.setScienceProfileTool(p, changed, visible)
 			}

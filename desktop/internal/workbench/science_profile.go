@@ -206,12 +206,37 @@ func (a *App) setScienceProfileTool(p *project, id string, visible bool) {
 		}
 		p.scienceLayout.menu = menu
 	}
-	if a.chrome.isHidden(i) == visible {
-		a.reduceChrome(core.SetChromeHidden(id, !visible))
+	if a.chrome.isHidden(i) != visible {
+		return
+	}
+	z := a.chrome.zoneOf(i)
+	wasOpen := a.chrome.isOpen(i)
+	if !a.applyChrome(core.SetChromeHidden(id, !visible)) {
+		return
+	}
+	// Fill empty slots only for analysis tabs. Restoring a workspace button
+	// such as Terminal must not start a process or move keyboard focus.
+	// Use layout actions here: activating Packages would query the interpreter.
+	reveal := ""
+	if slot, ok := z.slot(); ok && isScienceItem(id) && a.chrome.open[slot] < 0 {
+		if visible {
+			reveal = id
+		} else if wasOpen {
+			for _, peer := range a.chrome.items[z] {
+				if candidate := a.chrome.catalog[peer].id; isScienceItem(candidate) {
+					reveal = candidate
+					break
+				}
+			}
+		}
+	}
+	if reveal != "" && !a.applyChrome(core.SetChromeOpen(reveal, true)) {
+		reveal = ""
 	}
 	if !visible && p.scienceLayout.expanded == id {
-		p.scienceLayout.expanded = ""
+		p.scienceLayout.expanded = reveal
 	}
+	a.saveCurrentScienceProfile(p)
 }
 
 // User drags are saved once on leaving the profile. Do not write for each

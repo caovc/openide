@@ -155,3 +155,69 @@ func TestScienceProfileProtectsPendingInputAndNewPlugins(t *testing.T) {
 		t.Fatal("leaving a layout dropped a newly installed tool")
 	}
 }
+
+func TestScienceProfileRemovingFrontTabKeepsItsGroup(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(scienceLayoutProject(t))
+	h.settleChain()
+	a, p := h.app, h.app.project
+	a.setScienceProfileTool(p, itemScienceVariables, false)
+	if !a.chrome.isOpen(catalogIndex[itemSciencePackages]) || p.science.client != nil {
+		t.Fatal("hiding Variables must reveal Packages without a session request")
+	}
+	a.setScienceProfileTool(p, itemSciencePackages, false)
+	if a.chrome.open[slotRightTop] != -1 {
+		t.Fatal("removing the last science tab should close the slot")
+	}
+	a.setScienceProfileTool(p, itemScienceVariables, true)
+	a.setScienceProfileTool(p, itemSciencePackages, true)
+	if !a.chrome.isOpen(catalogIndex[itemScienceVariables]) || p.science.client != nil {
+		t.Fatal("adding an enabled tab stole another tool's position")
+	}
+}
+
+func TestScienceProfileRestoringTerminalButtonDoesNotOpenIt(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(scienceLayoutProject(t))
+	h.settleChain()
+	a, p := h.app, h.app.project
+	a.switchScienceProfile(p, &integrations.R)
+	a.setScienceProfileTool(p, itemTerminal, false)
+	a.reduceChrome(core.SetChromeOpen(itemScience, false))
+	h.settleChain()
+	if !a.chrome.isHidden(catalogIndex[itemTerminal]) || a.chrome.open[slotBottomLeft] != -1 {
+		t.Fatal("expected an empty dock and no Terminal button")
+	}
+	before := len(p.terms.list)
+	a.setScienceProfileTool(p, itemTerminal, true)
+	h.redraw()
+	h.settleChain()
+	if a.chrome.isHidden(catalogIndex[itemTerminal]) || a.chrome.open[slotBottomLeft] != -1 || len(p.terms.list) != before {
+		t.Fatal("restoring the Terminal button must not activate the terminal")
+	}
+}
+
+func TestScienceProfileFirstMenuResetIsLocalToR(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(scienceLayoutProject(t))
+	h.settleChain()
+	a, p := h.app, h.app.project
+	a.hidePanel(slotLeftTop)
+	a.hidePanel(slotRightTop)
+	restore := scienceDesktopActions(t, a)["science.restore"]
+	restore.run()
+	h.settleChain()
+	if p.scienceLayout.profile != &integrations.R || !a.chrome.isOpen(catalogIndex[itemProject]) || !a.chrome.isOpen(catalogIndex[itemScienceVariables]) {
+		t.Fatal("menu did not restore the R layout")
+	}
+	var global chromeLayoutRecord
+	if found, err := h.store.Load(layoutFile, &global); err != nil || !found || len(global.Open) != 0 || !slices.Contains(global.ClosedScience, itemScienceVariables) {
+		t.Fatalf("reset changed the ordinary layout: open=%v closed=%v err=%v", global.Open, global.ClosedScience, err)
+	}
+	a.switchScienceProfile(p, &integrations.SAS)
+	a.setScienceProfileTool(p, itemScienceVariables, false)
+	restore.run()
+	if !a.chrome.isHidden(catalogIndex[itemScienceVariables]) {
+		t.Fatal("stale R menu action reset SAS")
+	}
+}
