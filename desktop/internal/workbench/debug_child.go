@@ -5,7 +5,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // startChildDebug opens the child session an adapter asked for with a DAP

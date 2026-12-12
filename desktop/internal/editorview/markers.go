@@ -5,7 +5,7 @@ import (
 	"slices"
 	"unicode/utf8"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/rope"
+	"github.com/caovc/openide/desktop/internal/editor/rope"
 )
 
 // ProjectedMarkers is immutable display-cell geometry for one text revision.

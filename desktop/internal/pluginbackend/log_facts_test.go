@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // loggedFact is one fact the runner handed to its sink.

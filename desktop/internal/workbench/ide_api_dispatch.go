@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // This file serves the IDE API's tools. A tool call arrives on the broker's goroutine; the

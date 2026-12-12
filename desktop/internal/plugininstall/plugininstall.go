@@ -27,9 +27,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/plugintrust"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/pluginpkg"
+	"github.com/caovc/openide/desktop/internal/plugintrust"
 )
 
 const (

@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
 )
 
 // diskReadWorkbench delegates reads to the actual Core, with only the UI surface replaced.

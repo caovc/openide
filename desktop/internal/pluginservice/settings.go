@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginbackend"
+	"github.com/caovc/openide/desktop/internal/pluginbackend"
 )
 
 // LanguageConfigurationResult distinguishes a server without a declared

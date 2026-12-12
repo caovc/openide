@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // A click on a row of a list narrows the page to the group the row is, by the dimensions the list

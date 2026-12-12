@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )

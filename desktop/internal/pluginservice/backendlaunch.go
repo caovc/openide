@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginbackend"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/pluginbackend"
+	"github.com/caovc/openide/desktop/internal/pluginpkg"
 )
 
 // backendLaunch is a decoded backend-resolved launch and the directories it uses.

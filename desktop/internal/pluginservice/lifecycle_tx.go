@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/toolchain"
+	"github.com/caovc/openide/desktop/internal/toolchain"
 )
 
 const maxLifecycleLatestEntries = 4096

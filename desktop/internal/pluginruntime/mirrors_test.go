@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/marketplace"
+	"github.com/caovc/openide/desktop/internal/marketplace"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)

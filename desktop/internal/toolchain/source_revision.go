@@ -3,7 +3,7 @@ package toolchain
 import (
 	"context"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/configfile"
+	"github.com/caovc/openide/desktop/internal/configfile"
 )
 
 type sourceRevisionKernel interface {

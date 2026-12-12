@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/editorperf"
+	"github.com/caovc/openide/desktop/internal/editor/editorperf"
 )
 
 // frameWatch times frames twice: by the clock, and by the processor time of the thread that

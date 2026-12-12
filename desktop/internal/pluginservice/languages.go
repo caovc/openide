@@ -8,10 +8,10 @@ import (
 	"io"
 	"os"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/syntax"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginmanager"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/editor/syntax"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/pluginmanager"
 )
 
 // MaxManifestBytes bounds the manifest read from an installed package.

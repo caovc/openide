@@ -12,7 +12,7 @@ import (
 
 	"github.com/vivaui/viva/app"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/localshell"
+	"github.com/caovc/openide/desktop/internal/localshell"
 )
 
 // This file pastes a picture into a terminal (matrix id terminal-interaction). A paste that finds

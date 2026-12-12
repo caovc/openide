@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editorview"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/editorview"
 )
 
 // relocateDocumentBreakpoints moves the breakpoints of a file across one edit of it, so a line

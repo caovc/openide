@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/configfile"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/marketplace"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginsettings"
+	"github.com/caovc/openide/desktop/internal/configfile"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/marketplace"
+	"github.com/caovc/openide/desktop/internal/pluginservice"
+	"github.com/caovc/openide/desktop/internal/pluginsettings"
 	"github.com/vivaui/viva/app"
 )
 

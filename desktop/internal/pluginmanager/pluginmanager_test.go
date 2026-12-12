@@ -9,11 +9,11 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginstate"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/plugintrust"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/pluginpkg"
+	"github.com/caovc/openide/desktop/internal/pluginstate"
+	"github.com/caovc/openide/desktop/internal/plugintrust"
+	"github.com/caovc/openide/desktop/internal/store"
 )
 
 // newManager returns a manager over an empty plugin root.

@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
 )
 
 // viewCase is one case of the contract's view-results fixture.

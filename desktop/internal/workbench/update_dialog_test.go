@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/buildinfo"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/settingswindow"
+	"github.com/caovc/openide/desktop/internal/buildinfo"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/settingswindow"
 	"github.com/vivaui/viva/gfx"
 )
 

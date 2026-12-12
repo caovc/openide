@@ -3,7 +3,7 @@ package workbench
 import (
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/uistyle"
+	"github.com/caovc/openide/desktop/internal/uistyle"
 )
 
 // The workbench's tips are the client's shared tip in each look, the same one the settings

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // Search Everywhere also lists the symbols the project's language servers report through

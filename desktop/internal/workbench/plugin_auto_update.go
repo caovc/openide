@@ -8,14 +8,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/marketplace"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/plugininstall"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginmanager"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/plugintrust"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/marketplace"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/plugininstall"
+	"github.com/caovc/openide/desktop/internal/pluginmanager"
+	"github.com/caovc/openide/desktop/internal/pluginpkg"
+	"github.com/caovc/openide/desktop/internal/plugintrust"
 )
 
 const (

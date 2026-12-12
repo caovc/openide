@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginstate"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/pluginstate"
+	"github.com/caovc/openide/desktop/internal/store"
 )
 
 func TestOpenFileUsesPluginFirstLineLanguage(t *testing.T) {

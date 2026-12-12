@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // testDeadline bounds every wait in these tests, so a stuck kernel call fails the test with a

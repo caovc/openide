@@ -3,7 +3,7 @@ package aiwindow
 import (
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // holds says the filter keeps exactly the group of key in the dimensions split divides by, so a

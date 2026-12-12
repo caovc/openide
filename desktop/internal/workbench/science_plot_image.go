@@ -13,7 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/documentio"
+	"github.com/caovc/openide/desktop/internal/documentio"
 	"golang.org/x/image/bmp"
 	"golang.org/x/image/tiff"
 )

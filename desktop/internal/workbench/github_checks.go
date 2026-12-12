@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/githubapi"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/githubapi"
 )
 
 // github_checks.go is the checks and the review threads of the pull-request panel. The checks of a

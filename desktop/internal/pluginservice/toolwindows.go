@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginicons"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginmanager"
+	"github.com/caovc/openide/desktop/internal/pluginicons"
+	"github.com/caovc/openide/desktop/internal/pluginmanager"
 )
 
 // ToolWindow is one tool window a plugin declares under ui.toolWindows: a

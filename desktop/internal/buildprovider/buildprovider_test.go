@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginbackend"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/pluginbackend"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
 )
 
 const buildProviderHelperEnv = "LITHE_TEST_BUILD_PROVIDER"

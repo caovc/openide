@@ -3,8 +3,8 @@ package workbench
 import (
 	"context"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/ai"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/settingswindow"
+	"github.com/caovc/openide/desktop/internal/ai"
+	"github.com/caovc/openide/desktop/internal/settingswindow"
 )
 
 // This file keeps the provider and output choice of commit message generation and inline

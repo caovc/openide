@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/documentio"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/remoteplaceholder"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/documentio"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/remoteplaceholder"
 )
 
 // remoteHostGit stands in for Core's record of the remote workspaces' trust and for the host's

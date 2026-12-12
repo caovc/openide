@@ -11,8 +11,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/credentials"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/credentials"
 )
 
 // A password or key passphrase OpenSSH asks a saved connection for is remembered only when the

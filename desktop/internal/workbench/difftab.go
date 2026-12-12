@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/syntax"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editorview"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/editor/syntax"
+	"github.com/caovc/openide/desktop/internal/editorview"
+	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )

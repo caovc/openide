@@ -37,7 +37,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/installedpackage"
+	"github.com/caovc/openide/desktop/internal/installedpackage"
 )
 
 // copyEnv marks the copy of the test binary that Run starts.

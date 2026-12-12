@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/atomicfile"
+	"github.com/caovc/openide/desktop/internal/atomicfile"
 )
 
 // LedgerFile is the name of the ledger in the application's preferences directory.

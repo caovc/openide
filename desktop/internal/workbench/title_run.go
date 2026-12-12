@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/i18n"
 )
 
 // titleAction is a press on the title bar's Run or Debug button that waits for the project's

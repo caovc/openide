@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/store"
 )
 
 type buildWatchNotification struct {

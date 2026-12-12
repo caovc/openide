@@ -4,7 +4,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/textmate"
+	"github.com/caovc/openide/desktop/internal/editor/textmate"
 )
 
 // Rule gives the tokens in a TextMate scope a token name.

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // treeCostKernel is the real Core that also counts what the project tree asks of it.

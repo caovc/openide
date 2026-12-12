@@ -3,8 +3,8 @@ package workbench
 import (
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
+	"github.com/caovc/openide/desktop/internal/datasession"
+	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
 )

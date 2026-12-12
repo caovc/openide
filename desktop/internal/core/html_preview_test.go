@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
 )
 
 // TestHTMLPreviewSharedFixture: Core names the site of an HTML file and answers the site's

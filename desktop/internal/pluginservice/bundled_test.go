@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/plugininstall"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/plugintrust"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/plugininstall"
+	"github.com/caovc/openide/desktop/internal/plugintrust"
+	"github.com/caovc/openide/desktop/internal/store"
 )
 
 func TestBundledPluginFirstRun(t *testing.T) {

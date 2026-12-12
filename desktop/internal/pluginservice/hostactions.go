@@ -4,14 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
 )
 
 // Independent editor actions: a tool backend registers actions for the files it selects, and the

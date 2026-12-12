@@ -1,6 +1,6 @@
 package settingswindow
 
-import "github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+import "github.com/caovc/openide/desktop/internal/i18n"
 
 // A language's row in the Languages & Frameworks directory says the state of the language
 // server its first contributor runs. The row reads the state the window thread last recorded,

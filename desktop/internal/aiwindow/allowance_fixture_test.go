@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // allowanceFake is the allowance part of fakeSource: what reading an agent's allowance now answers,

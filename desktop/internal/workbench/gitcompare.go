@@ -3,8 +3,8 @@ package workbench
 import (
 	"context"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/i18n"
 )
 
 // This file holds the comparisons of the Log tab's buttons, as the macOS Log has them: the

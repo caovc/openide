@@ -4,8 +4,8 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginbackend"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/pluginbackend"
 )
 
 // A routed type without a binding field would be accepted and never called; a

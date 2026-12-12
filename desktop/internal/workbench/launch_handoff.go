@@ -6,8 +6,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/cli"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/cli"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // A later start of Lithe on the same user data hands its launch to the copy already running

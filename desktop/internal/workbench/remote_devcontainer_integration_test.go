@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/remoteserver"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/remoteserver"
 )
 
 // This opt-in integration uses the actual selected daemon and official CLI, including

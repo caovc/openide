@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // exportLimit is the most records an export holds, the kernel's own limit of a query.

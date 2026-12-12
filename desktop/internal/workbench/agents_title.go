@@ -6,8 +6,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
+	"github.com/caovc/openide/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/pluginservice"
 )
 
 // A conversation is named by the title its agent gives the session, which Claude Code and Codex

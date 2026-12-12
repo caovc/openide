@@ -1,6 +1,6 @@
 package termview
 
-import "github.com/1lck/Lithe-IDEA/desktop/internal/term"
+import "github.com/caovc/openide/desktop/internal/term"
 
 // Paste sends text to the live shell as a paste, the way the clipboard is pasted:
 // bracketed when the program asked for bracketed paste, so a shell inserts it at the

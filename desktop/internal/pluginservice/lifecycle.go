@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/plugininstall"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginmanager"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/plugininstall"
+	"github.com/caovc/openide/desktop/internal/pluginmanager"
+	"github.com/caovc/openide/desktop/internal/pluginpkg"
 )
 
 // DisplacedPlugin records a plugin turned off by Core when another plugin

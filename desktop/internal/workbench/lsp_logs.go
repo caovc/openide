@@ -8,10 +8,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/logstore"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/logstore"
+	"github.com/caovc/openide/desktop/internal/pluginservice"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )

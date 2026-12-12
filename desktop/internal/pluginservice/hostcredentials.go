@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/credentials"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/credentials"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
 )
 
 // The credential methods of protocol version 2. They are granted by the

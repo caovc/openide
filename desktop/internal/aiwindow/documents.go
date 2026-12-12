@@ -7,8 +7,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/i18n"
 )
 
 // Subagents, slash commands and rules: documents the user keeps once in the library, each of which

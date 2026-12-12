@@ -9,7 +9,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // A window closed with "Keep on Host" leaves its programs running in the host session, and the

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/buildprocess"
+	"github.com/caovc/openide/desktop/internal/buildprocess"
 )
 
 // debugLookupCommand asks the selected Apple developer directory only when PATH

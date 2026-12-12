@@ -5,8 +5,8 @@ import (
 
 	"github.com/vivaui/viva/app"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/settingswindow"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/termview"
+	"github.com/caovc/openide/desktop/internal/settingswindow"
+	"github.com/caovc/openide/desktop/internal/termview"
 )
 
 // The stored switches name the options every terminal takes; the zero value is the default of

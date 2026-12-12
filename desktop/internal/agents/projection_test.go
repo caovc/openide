@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
 )
 
 // Exercise the same two historical pages and live reply as the Rust projection.

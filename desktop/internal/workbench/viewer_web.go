@@ -1,7 +1,7 @@
 package workbench
 
 import (
-	"github.com/1lck/Lithe-IDEA/desktop/internal/webpreview"
+	"github.com/caovc/openide/desktop/internal/webpreview"
 )
 
 // Where the system has a web engine, a viewer tab shows an image or a PDF in a web view: an image

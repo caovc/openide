@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/buildprocess"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/processledger"
+	"github.com/caovc/openide/desktop/internal/buildprocess"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/processledger"
 	"github.com/vivaui/viva/ui"
 )
 

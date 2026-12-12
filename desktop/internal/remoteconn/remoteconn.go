@@ -14,8 +14,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/configfile"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/configfile"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // Kernel is the part of the Core client the saved connections use.

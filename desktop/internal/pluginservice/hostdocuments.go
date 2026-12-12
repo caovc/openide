@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
 )
 
 // The public document, editor, window and browser methods of protocol version 3.

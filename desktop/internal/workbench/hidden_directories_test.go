@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/fileicons"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginstate"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/fileicons"
+	"github.com/caovc/openide/desktop/internal/pluginstate"
+	"github.com/caovc/openide/desktop/internal/store"
 )
 
 // hiddenFoldersManifest is a fictional plugin whose build system, found by a fixture.build file,

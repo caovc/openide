@@ -3,7 +3,7 @@ package pluginservice
 import (
 	"context"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginbackend"
+	"github.com/caovc/openide/desktop/internal/pluginbackend"
 )
 
 // CancelLanguageOperation asks Core to cancel one pending semantic operation of

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/windowplace"
+	"github.com/caovc/openide/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/windowplace"
 )
 
 // quotaWindowsOf are windows of an allowance that differ in what is used and when they reset: a, b,

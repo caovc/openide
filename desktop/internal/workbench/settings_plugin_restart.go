@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/settingswindow"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/settingswindow"
 )
 
 func (a *App) pluginSettingsRuntime(id string) settingswindow.PluginRuntimeState {

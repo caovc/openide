@@ -1,6 +1,6 @@
 package workbench
 
-import "github.com/1lck/Lithe-IDEA/desktop/internal/core"
+import "github.com/caovc/openide/desktop/internal/core"
 
 // This file holds the Git actions of the project tree's context menu (matrix id
 // git-explorer-context-actions): staging a changed file and opening the Commit tool window

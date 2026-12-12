@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // Before an operation that may overwrite or remove many files at once — deleting from the

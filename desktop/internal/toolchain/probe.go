@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/buildprocess"
+	"github.com/caovc/openide/desktop/internal/buildprocess"
 )
 
 // probeTimeout bounds one version probe. Core's version rule reads bounded

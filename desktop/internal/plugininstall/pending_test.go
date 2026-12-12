@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/installedpackagetest"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/plugintrust"
+	"github.com/caovc/openide/desktop/internal/installedpackagetest"
+	"github.com/caovc/openide/desktop/internal/pluginpkg"
+	"github.com/caovc/openide/desktop/internal/plugintrust"
 )
 
 func TestStageUpdateLeavesInstalledPackageUnchanged(t *testing.T) {

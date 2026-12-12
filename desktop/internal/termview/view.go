@@ -21,9 +21,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/localshell"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/shellkind"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/term"
+	"github.com/caovc/openide/desktop/internal/localshell"
+	"github.com/caovc/openide/desktop/internal/shellkind"
+	"github.com/caovc/openide/desktop/internal/term"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 )

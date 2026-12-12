@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // debugTransportKernel is the part of Core that holds the byte-stream lifecycle

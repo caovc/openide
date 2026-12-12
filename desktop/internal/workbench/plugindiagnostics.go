@@ -6,10 +6,10 @@ import (
 	"sort"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editorview"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/plugindiag"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/editorview"
+	"github.com/caovc/openide/desktop/internal/plugindiag"
+	"github.com/caovc/openide/desktop/internal/pluginservice"
 )
 
 // pluginDiagnosticSet returns the storage of one plugin, making it on first use.

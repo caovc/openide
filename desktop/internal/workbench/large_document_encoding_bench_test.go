@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/editorperf"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/rope"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/editor/editorperf"
+	"github.com/caovc/openide/desktop/internal/editor/rope"
 )
 
 // BenchmarkLargeDocumentEncoding reads and writes a large document in another encoding: the

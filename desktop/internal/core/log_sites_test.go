@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
 )
 
 // TestEveryLoggedEventIsAcceptedByTheKernel reads every production call that reaches a log
@@ -1620,7 +1620,7 @@ func TestSpanSiteScannerCatchesInvalidSpanSites(t *testing.T) {
 import (
 	"context"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 func badEventID(ctx context.Context, e core.LogEmitter, err error) {

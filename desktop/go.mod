@@ -1,4 +1,4 @@
-module github.com/1lck/Lithe-IDEA/desktop
+module github.com/caovc/openide/desktop
 
 go 1.26.0
 

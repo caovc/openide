@@ -3,7 +3,7 @@ package aiwindow
 import (
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // instructionFileSpec is what an agent's instruction file holds in a scene, and whether the agent

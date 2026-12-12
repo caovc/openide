@@ -8,7 +8,7 @@ package localshell
 import (
 	"errors"
 	"fmt"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/shellkind"
+	"github.com/caovc/openide/desktop/internal/shellkind"
 	"github.com/vivaui/viva/leaks"
 	"io"
 	"strings"

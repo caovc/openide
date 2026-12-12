@@ -17,8 +17,8 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/i18n"
 )
 
 // attachmentPNG is a PNG of width by height pixels.

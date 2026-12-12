@@ -3,7 +3,7 @@ package workbench
 import (
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // The exception filters are what the debug adapter reports, and nothing makes it report each

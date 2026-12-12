@@ -4,7 +4,7 @@ import (
 	_ "embed"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/buildinfo"
+	"github.com/caovc/openide/desktop/internal/buildinfo"
 )
 
 //go:embed viva.toml

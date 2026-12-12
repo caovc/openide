@@ -4,8 +4,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/termview"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/workbench/terminalui"
+	"github.com/caovc/openide/desktop/internal/termview"
+	"github.com/caovc/openide/desktop/internal/workbench/terminalui"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )

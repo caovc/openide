@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
+	"github.com/caovc/openide/desktop/internal/store"
 )
 
 // approvedRequest is a marketplace request with one program and one permission.

@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editorview"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/winpath"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/editorview"
+	"github.com/caovc/openide/desktop/internal/winpath"
 	"github.com/vivaui/viva/gfx"
 )
 

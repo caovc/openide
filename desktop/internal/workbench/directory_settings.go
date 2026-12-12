@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/atomicfile"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/fileicons"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginicons"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/settingswindow"
+	"github.com/caovc/openide/desktop/internal/atomicfile"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/fileicons"
+	"github.com/caovc/openide/desktop/internal/pluginicons"
+	"github.com/caovc/openide/desktop/internal/settingswindow"
 	"github.com/vivaui/viva/gfx"
 )
 

@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/shortcuts"
+	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/caovc/openide/desktop/internal/shortcuts"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/keymap"
 	"github.com/vivaui/viva/ui"

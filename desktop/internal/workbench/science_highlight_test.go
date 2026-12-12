@@ -6,7 +6,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/syntax"
+	"github.com/caovc/openide/desktop/internal/editor/syntax"
 )
 
 func TestScienceEchoSyntaxSurvivesOutput(t *testing.T) {

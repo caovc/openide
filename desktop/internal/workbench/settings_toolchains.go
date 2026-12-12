@@ -6,12 +6,12 @@ import (
 	"os"
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginprofile"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginruntime"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/remoteconn"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/settingswindow"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/toolchain"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/pluginprofile"
+	"github.com/caovc/openide/desktop/internal/pluginruntime"
+	"github.com/caovc/openide/desktop/internal/remoteconn"
+	"github.com/caovc/openide/desktop/internal/settingswindow"
+	"github.com/caovc/openide/desktop/internal/toolchain"
 )
 
 func (s settingsToolchains) Inspect(ctx context.Context, snapshot toolchain.Snapshot, tool, home string) (selection core.ToolchainSelection, err error) {

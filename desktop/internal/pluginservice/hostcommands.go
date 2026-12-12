@@ -6,7 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
+	"github.com/caovc/openide/desktop/internal/pluginpkg"
 )
 
 // notifyCommandDidRun is lithe/host/commands/didRun, which every plugin-owned

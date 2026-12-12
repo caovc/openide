@@ -11,7 +11,7 @@ import (
 	"errors"
 	"os"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // Kernel is the part of the Core client this package uses. *core.Client

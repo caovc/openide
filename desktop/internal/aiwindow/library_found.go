@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // foundGroup is one item agents hold outside the library, once for all the agents that hold it:

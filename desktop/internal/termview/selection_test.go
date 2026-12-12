@@ -3,8 +3,8 @@ package termview
 import (
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/localshell"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/term"
+	"github.com/caovc/openide/desktop/internal/localshell"
+	"github.com/caovc/openide/desktop/internal/term"
 	"github.com/vivaui/viva/gfx"
 )
 

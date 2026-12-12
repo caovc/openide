@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // serversFake is the server checks and processes part of fakeSource: what a check of each library

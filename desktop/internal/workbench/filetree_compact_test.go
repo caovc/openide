@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // treeRows is the rows the project tree laid out, each as its label and indent, the root as

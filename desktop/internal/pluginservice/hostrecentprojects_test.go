@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
 )
 
 // list reaches the window and answers the list; a remote entry the window

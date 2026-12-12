@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/editorperf"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/rope"
+	"github.com/caovc/openide/desktop/internal/editor/editorperf"
+	"github.com/caovc/openide/desktop/internal/editor/rope"
 )
 
 func TestDecodeSemanticTokens(t *testing.T) {

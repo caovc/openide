@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/actionicons"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/fileapps"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/actionicons"
+	"github.com/caovc/openide/desktop/internal/fileapps"
+	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/ui"
 )
 

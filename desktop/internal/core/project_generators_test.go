@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
 )
 
 // projectGeneratorFixtures is a function, not a package variable: this test binary also runs as

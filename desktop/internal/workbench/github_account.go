@@ -9,11 +9,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/credentials"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/githubapi"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/settingswindow"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/credentials"
+	"github.com/caovc/openide/desktop/internal/githubapi"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/settingswindow"
 )
 
 // This file signs the client in to GitHub with the device flow (matrix id

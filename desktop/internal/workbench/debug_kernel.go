@@ -3,7 +3,7 @@ package workbench
 import (
 	"context"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // debugStateKernel is the part of Core the Debug tool window's variables,

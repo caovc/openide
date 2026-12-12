@@ -3,7 +3,7 @@ package workbench
 import (
 	"sync"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/bundledfont"
+	"github.com/caovc/openide/desktop/internal/bundledfont"
 	"github.com/vivaui/viva/app"
 )
 

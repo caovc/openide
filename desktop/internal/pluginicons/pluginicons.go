@@ -34,8 +34,8 @@ import (
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/tools/iconcompile"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/bgra"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
+	"github.com/caovc/openide/desktop/internal/bgra"
+	"github.com/caovc/openide/desktop/internal/pluginpkg"
 )
 
 // Limits from the plugin contract's UI icons.

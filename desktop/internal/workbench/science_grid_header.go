@@ -4,9 +4,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
+	"github.com/caovc/openide/desktop/internal/datasession"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/vivaui/viva/gfx"
 )
 

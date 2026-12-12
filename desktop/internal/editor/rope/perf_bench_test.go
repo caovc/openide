@@ -3,7 +3,7 @@ package rope
 import (
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/editorperf"
+	"github.com/caovc/openide/desktop/internal/editor/editorperf"
 )
 
 // This file is the rope's part of the editor performance baseline: the costs a user meets

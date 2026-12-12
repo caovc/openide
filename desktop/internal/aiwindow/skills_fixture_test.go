@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // skillsFake is the skills part of fakeSource: each library skill's SKILL.md and other files,

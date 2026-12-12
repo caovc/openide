@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // Use the linked Rust projection while reading a synthetic page. Native I/O is unnecessary.

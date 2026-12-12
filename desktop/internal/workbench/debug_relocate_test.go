@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/rope"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editorview"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/editor/rope"
+	"github.com/caovc/openide/desktop/internal/editorview"
 	"github.com/vivaui/viva/gfx"
 )
 

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
+	"github.com/caovc/openide/desktop/internal/datasession"
 )
 
 func TestScienceGridSingleColumnEmptyRecords(t *testing.T) {

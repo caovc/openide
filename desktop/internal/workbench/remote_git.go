@@ -9,8 +9,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/remoteplaceholder"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/remoteplaceholder"
 )
 
 // A trusted remote workspace runs Git on its host: Core runs every git.* request of the project

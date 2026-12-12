@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // Running the editor's selection in the terminal opens one more terminal, selected in the

@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginbackend"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/pluginbackend"
+	"github.com/caovc/openide/desktop/internal/pluginpkg"
+	"github.com/caovc/openide/desktop/internal/pluginservice"
+	"github.com/caovc/openide/desktop/internal/store"
 )
 
 type restartBoundaryKernel struct {

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // testSort is the order the Tests window lists a suite's cases in, and the suites among

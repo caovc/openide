@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/localshell/conpty"
+	"github.com/caovc/openide/desktop/internal/localshell/conpty"
 	"golang.org/x/sys/windows"
 )
 

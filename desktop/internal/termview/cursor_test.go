@@ -5,7 +5,7 @@ import (
 
 	"github.com/vivaui/viva/gfx"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/term"
+	"github.com/caovc/openide/desktop/internal/term"
 )
 
 // cursorRectangle is the rectangle of the cursor color the last paint drew from the cursor's

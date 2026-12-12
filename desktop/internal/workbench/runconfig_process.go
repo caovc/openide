@@ -13,14 +13,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/buildprocess"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/localshell"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/loginenv"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/processledger"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/shellkind"
+	"github.com/caovc/openide/desktop/internal/buildprocess"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/localshell"
+	"github.com/caovc/openide/desktop/internal/loginenv"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/processledger"
+	"github.com/caovc/openide/desktop/internal/shellkind"
 )
 
 // This file starts the built-in process runs: shell, PowerShell and batch scripts and

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/rope"
+	"github.com/caovc/openide/desktop/internal/editor/rope"
 )
 
 func TestHighlighterStopsOutsideRequestedRanges(t *testing.T) {

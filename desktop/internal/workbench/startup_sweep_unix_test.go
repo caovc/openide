@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/processledger"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/pluginservice"
+	"github.com/caovc/openide/desktop/internal/processledger"
 )
 
 // unplannedKernel is the real kernel except that it cannot plan process lifecycles.

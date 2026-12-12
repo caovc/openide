@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // groupKeyOf is the group a request falls in for kind, the way Core names it: days and hours by

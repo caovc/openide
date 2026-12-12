@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // A read owns its returned cursors until the window accepts its result or cleanup claims them.

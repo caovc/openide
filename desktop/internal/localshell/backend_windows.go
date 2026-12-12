@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/processledger"
+	"github.com/caovc/openide/desktop/internal/processledger"
 )
 
 // setConsoleCtrlHandler is kernel32!SetConsoleCtrlHandler. x/sys does not wrap

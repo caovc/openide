@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginicons"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginmanager"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/pluginicons"
+	"github.com/caovc/openide/desktop/internal/pluginmanager"
+	"github.com/caovc/openide/desktop/internal/pluginpkg"
 )
 
 type snapshotKernel struct {

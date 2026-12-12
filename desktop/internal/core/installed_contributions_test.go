@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
 )
 
 // The binding sends every case of Core's shared contribution catalog fixture and must decode

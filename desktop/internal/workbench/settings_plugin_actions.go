@@ -6,11 +6,11 @@ import (
 	"os"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/buildprovider"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/configfile"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginbackend"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
+	"github.com/caovc/openide/desktop/internal/buildprovider"
+	"github.com/caovc/openide/desktop/internal/configfile"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/pluginbackend"
+	"github.com/caovc/openide/desktop/internal/pluginservice"
 )
 
 func (s pluginSettingsSources) actionWorkspaceCheck(editor pluginservice.SettingsEditor) func() error {

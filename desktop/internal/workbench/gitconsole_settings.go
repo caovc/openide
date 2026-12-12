@@ -1,6 +1,6 @@
 package workbench
 
-import "github.com/1lck/Lithe-IDEA/desktop/internal/core"
+import "github.com/caovc/openide/desktop/internal/core"
 
 // This file applies the Git console switches of the Git settings (matrix id
 // git-history). They start as IntelliJ IDEA's console. The query switches say which kinds of

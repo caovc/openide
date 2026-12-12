@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // completionMergeTimeout bounds the Core call that chooses which candidates survive.

@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/syntax"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginbackend"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginlsp"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/editor/syntax"
+	"github.com/caovc/openide/desktop/internal/pluginbackend"
+	"github.com/caovc/openide/desktop/internal/pluginlsp"
+	"github.com/caovc/openide/desktop/internal/pluginservice"
 )
 
 func tokensResult(t *testing.T, start, length int) json.RawMessage {

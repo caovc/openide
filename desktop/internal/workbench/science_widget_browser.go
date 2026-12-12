@@ -5,8 +5,8 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/webpreview"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/webpreview"
 )
 
 // A browser tab outlives the embedded page. Retain its address while the

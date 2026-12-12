@@ -7,7 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/shortcuts"
+	"github.com/caovc/openide/desktop/internal/shortcuts"
 )
 
 const maxActions = 4096

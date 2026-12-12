@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/documentio"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/documentio"
 )
 
 // largeTestBudget is the whole-file budget the tests set, so that a file of a few kilobytes

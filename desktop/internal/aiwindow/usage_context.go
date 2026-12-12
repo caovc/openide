@@ -1,6 +1,6 @@
 package aiwindow
 
-import "github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+import "github.com/caovc/openide/desktop/internal/agents"
 
 // contextCurve is how full the context of the session the Requests tab is narrowed to was, request
 // by request: the requests of its main thread, oldest first, each with the prompt it sent. A

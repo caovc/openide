@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // A Git operation the user runs in Lithe — a rollback, checkout, reset or update — writes the

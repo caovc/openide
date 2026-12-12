@@ -6,10 +6,10 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/ai"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/githubapi"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/ai"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/githubapi"
+	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/ui"
 )
 

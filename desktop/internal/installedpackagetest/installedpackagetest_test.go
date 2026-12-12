@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/installedpackage"
+	"github.com/caovc/openide/desktop/internal/installedpackage"
 )
 
 // writingEnv makes TestWorkflowThatWritesIntoThePackage run; only

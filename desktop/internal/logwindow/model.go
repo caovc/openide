@@ -29,11 +29,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/logstore"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/sysinfo"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/windowplace"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/logstore"
+	"github.com/caovc/openide/desktop/internal/store"
+	"github.com/caovc/openide/desktop/internal/sysinfo"
+	"github.com/caovc/openide/desktop/internal/windowplace"
 	"github.com/vivaui/viva/ui"
 )
 

@@ -2,8 +2,8 @@ package editorview
 
 import (
 	"context"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/rope"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/syntax"
+	"github.com/caovc/openide/desktop/internal/editor/rope"
+	"github.com/caovc/openide/desktop/internal/editor/syntax"
 )
 
 // HighlightAnalysisRevision identifies the view's current bounded analysis request.

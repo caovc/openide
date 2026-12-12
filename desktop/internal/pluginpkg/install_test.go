@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/installedpackagetest"
+	"github.com/caovc/openide/desktop/internal/installedpackagetest"
 )
 
 // newStaging creates a staging directory that looks like an extracted package,

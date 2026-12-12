@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/i18n"
 )
 
 // A build model load shows in the Run window as one session, as IDEA's Build window shows a

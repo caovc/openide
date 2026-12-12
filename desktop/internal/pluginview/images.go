@@ -10,8 +10,8 @@ import (
 	"os"
 	"sync"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/bgra"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/bgra"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
 	"github.com/vivaui/viva/gfx"
 )
 

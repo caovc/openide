@@ -6,12 +6,12 @@ import (
 	"errors"
 	"os"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/configfile"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginmanager"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginprofile"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginsettings"
+	"github.com/caovc/openide/desktop/internal/configfile"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/pluginmanager"
+	"github.com/caovc/openide/desktop/internal/pluginpkg"
+	"github.com/caovc/openide/desktop/internal/pluginprofile"
+	"github.com/caovc/openide/desktop/internal/pluginsettings"
 )
 
 // SettingsEditor binds an editable snapshot to one installed package. Native

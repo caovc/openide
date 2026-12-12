@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/store"
 )
 
 // wakingKernel stands in for the kernel's fact queue: record queues a fact and calls the waker

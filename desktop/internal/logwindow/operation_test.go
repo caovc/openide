@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // termKernel writes a composed term the way the kernel does for an empty expression and

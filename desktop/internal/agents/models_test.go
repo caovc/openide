@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
 )
 
 // catalogFixture is the contract's fixture of an agent whose plugin lists its models, read from the

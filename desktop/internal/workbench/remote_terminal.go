@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/shellkind"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/termview"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/shellkind"
+	"github.com/caovc/openide/desktop/internal/termview"
 )
 
 // A terminal of a remote workspace runs on the host (#2231, R0, step 3): its program is the host

@@ -1,9 +1,9 @@
 package workbench
 
 import (
-	"github.com/1lck/Lithe-IDEA/desktop/internal/settingswindow"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/term"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/termview"
+	"github.com/caovc/openide/desktop/internal/settingswindow"
+	"github.com/caovc/openide/desktop/internal/term"
+	"github.com/caovc/openide/desktop/internal/termview"
 )
 
 // inheritedColorVariables are variables the window may have inherited (from a CI runner,

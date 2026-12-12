@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginstate"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/toolchain"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/pluginpkg"
+	"github.com/caovc/openide/desktop/internal/pluginstate"
+	"github.com/caovc/openide/desktop/internal/store"
+	"github.com/caovc/openide/desktop/internal/toolchain"
 )
 
 const (

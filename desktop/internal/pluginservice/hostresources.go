@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
 )
 
 // hostResource is something a backend holds in the host: a subscription, a

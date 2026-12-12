@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/remoteconn"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/remoteconn"
 )
 
 // remotePreferencesDocument is the remote workspace preference document kept under root, for a

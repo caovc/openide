@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // probedCall is a probe the window asked for: which one, of which agent, and what it carried.

@@ -2,8 +2,8 @@ package workbench
 
 import (
 	"context"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/shortcuts"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/shortcuts"
 )
 
 // Only the resolved preferences reach drawing; defaults and scheme migration live in Core.

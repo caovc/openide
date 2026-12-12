@@ -6,8 +6,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/buildprovider"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
+	"github.com/caovc/openide/desktop/internal/buildprovider"
+	"github.com/caovc/openide/desktop/internal/pluginservice"
 )
 
 // pluginLaunches owns native starts until they either publish a process or finish

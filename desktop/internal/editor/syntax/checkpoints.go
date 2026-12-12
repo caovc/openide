@@ -1,6 +1,6 @@
 package syntax
 
-import "github.com/1lck/Lithe-IDEA/desktop/internal/editor/textmate"
+import "github.com/caovc/openide/desktop/internal/editor/textmate"
 
 // segmentLines is how many lines apart the highlighter keeps tokenizer states. Lines between
 // two checkpoints are a segment: a line's tokens are recomputed from the checkpoint before it,

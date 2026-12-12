@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/assets"
+	"github.com/caovc/openide/desktop/assets"
 	"github.com/vivaui/viva/tools/appbundle"
 	"github.com/vivaui/viva/tools/linuxicon"
 	"github.com/vivaui/viva/tools/winpkg"

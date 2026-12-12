@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/credentials"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/logwindow"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/netproxy"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/settingswindow"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/credentials"
+	"github.com/caovc/openide/desktop/internal/logwindow"
+	"github.com/caovc/openide/desktop/internal/netproxy"
+	"github.com/caovc/openide/desktop/internal/settingswindow"
+	"github.com/caovc/openide/desktop/internal/store"
 	"github.com/vivaui/viva/ui"
 )
 

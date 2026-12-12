@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // moreProviders gives the synthetic providers what the Providers page's batch, fold, mask and

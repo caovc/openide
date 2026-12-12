@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
 )
 
 func TestManagedRuntimesBridgeUsesSharedContract(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 type githubRoundTrip func(*http.Request) (*http.Response, error)

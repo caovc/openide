@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
 )
 
 // TestGitHubListReleasesByTagPrefix covers listReleases for one plugin of a repository that

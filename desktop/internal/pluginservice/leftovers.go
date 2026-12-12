@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/processledger"
+	"github.com/caovc/openide/desktop/internal/processledger"
 )
 
 // StartupLeftovers are the processes an earlier run of the app left behind that are still running

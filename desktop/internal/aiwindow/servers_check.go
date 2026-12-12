@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/i18n"
 )
 
 // Core checks a library MCP server the way an agent connects to it, and lists and ends the

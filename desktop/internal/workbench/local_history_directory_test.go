@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // TestDirectoryLocalHistoryListsBatchesFiltersDeletedAndRestoresDeletedFile deletes a folder

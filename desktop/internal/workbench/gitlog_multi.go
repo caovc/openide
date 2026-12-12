@@ -5,7 +5,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // This file is the Git log that walks several repositories of the project folder at once (matrix

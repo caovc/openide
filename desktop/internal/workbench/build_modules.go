@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // unloadBuildModel removes the instance's contribution to the Project tree before it reloads.

@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
 )
 
 // The shared fixtures run through the real kernel, so a bridge type that drifted from the JSON

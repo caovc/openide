@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
 )
 
 // consoleLifecycleFixture is Lithe-core-rust rust/fixtures/git/console-lifecycle-v1.json, which every host's

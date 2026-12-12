@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
 )
 
 func TestPluginDocumentSymbolsSharedFixtures(t *testing.T) {

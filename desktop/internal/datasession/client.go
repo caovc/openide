@@ -16,9 +16,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/buildprocess"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/loginenv"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/toolchain"
+	"github.com/caovc/openide/desktop/internal/buildprocess"
+	"github.com/caovc/openide/desktop/internal/loginenv"
+	"github.com/caovc/openide/desktop/internal/toolchain"
 	"github.com/caovc/openide/integrations"
 	"github.com/caovc/openide/integrations/r/rhome"
 )

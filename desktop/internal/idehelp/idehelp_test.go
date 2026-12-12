@@ -6,8 +6,8 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/installedpackagetest"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
+	"github.com/caovc/openide/desktop/internal/installedpackagetest"
+	"github.com/caovc/openide/desktop/internal/store"
 )
 
 func withBytes(t *testing.T, data []byte) {

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/loginenv"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/toolchain"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/loginenv"
+	"github.com/caovc/openide/desktop/internal/toolchain"
 )
 
 // buildExecution is the executable and environment Core's candidate order

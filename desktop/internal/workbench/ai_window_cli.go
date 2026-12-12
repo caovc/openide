@@ -8,11 +8,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/aiwindow"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/buildprocess"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/commandinstall"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginruntime"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/processledger"
+	"github.com/caovc/openide/desktop/internal/aiwindow"
+	"github.com/caovc/openide/desktop/internal/buildprocess"
+	"github.com/caovc/openide/desktop/internal/commandinstall"
+	"github.com/caovc/openide/desktop/internal/pluginruntime"
+	"github.com/caovc/openide/desktop/internal/processledger"
 )
 
 // This file is what the AI management window's Agents page asks of the host to know the agents'

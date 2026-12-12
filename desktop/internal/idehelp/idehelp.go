@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/atomicfile"
+	"github.com/caovc/openide/desktop/internal/atomicfile"
 )
 
 // ErrNotBundled means this build has no embedded helper: development builds without the

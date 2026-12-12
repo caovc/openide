@@ -6,7 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/rope"
+	"github.com/caovc/openide/desktop/internal/editor/rope"
 )
 
 // The rows of a wrapped document of millions of lines are too many for the frames to count in

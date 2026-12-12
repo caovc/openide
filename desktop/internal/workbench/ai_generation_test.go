@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/settingswindow"
+	"github.com/caovc/openide/desktop/internal/settingswindow"
 )
 
 func TestAIGenerationSourcesFollowTheChosenProvider(t *testing.T) {

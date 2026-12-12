@@ -1,7 +1,7 @@
 package aiwindow
 
 import (
-	"github.com/1lck/Lithe-IDEA/desktop/internal/uistyle"
+	"github.com/caovc/openide/desktop/internal/uistyle"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )

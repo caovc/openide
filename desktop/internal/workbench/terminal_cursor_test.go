@@ -3,9 +3,9 @@ package workbench
 import (
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/settingswindow"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/term"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/termview"
+	"github.com/caovc/openide/desktop/internal/settingswindow"
+	"github.com/caovc/openide/desktop/internal/term"
+	"github.com/caovc/openide/desktop/internal/termview"
 )
 
 // The stored cursor names the cursor the terminals draw; a value the Terminal page does not

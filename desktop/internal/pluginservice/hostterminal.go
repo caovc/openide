@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
 )
 
 // Plugin-owned native terminals (function protocol 3). The plugin chooses the

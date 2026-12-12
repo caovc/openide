@@ -10,9 +10,9 @@ import (
 	"runtime"
 	"unicode/utf8"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/documentio"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/rope"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editorview"
+	"github.com/caovc/openide/desktop/internal/documentio"
+	"github.com/caovc/openide/desktop/internal/editor/rope"
+	"github.com/caovc/openide/desktop/internal/editorview"
 )
 
 // Large documents in other encodings than plain UTF-8.

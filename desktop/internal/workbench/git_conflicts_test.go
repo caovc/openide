@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editorview"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/editorview"
 )
 
 const twoGitConflicts = "heading\n<<<<<<< ours\nleft\n=======\nright\n>>>>>>> theirs\nbetween\n<<<<<<< ours\na\n||||||| base\nb\n=======\nc\n>>>>>>> theirs\n"

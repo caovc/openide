@@ -4,8 +4,8 @@ import (
 	"context"
 	"path/filepath"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/syntax"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editorview"
+	"github.com/caovc/openide/desktop/internal/editor/syntax"
+	"github.com/caovc/openide/desktop/internal/editorview"
 )
 
 // This file keeps the documents that have no tab (matrix id git-diff-review). The right side of a

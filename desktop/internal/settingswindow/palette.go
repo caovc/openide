@@ -1,8 +1,8 @@
 package settingswindow
 
 import (
-	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/uistyle"
+	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/caovc/openide/desktop/internal/uistyle"
 	"github.com/vivaui/viva/gfx"
 )
 

@@ -29,7 +29,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/atomicfile"
+	"github.com/caovc/openide/desktop/internal/atomicfile"
 )
 
 // ErrUnavailable means this build carries no ConPTY: only the Windows builds for amd64 and

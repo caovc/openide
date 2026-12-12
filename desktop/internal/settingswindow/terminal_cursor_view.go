@@ -3,7 +3,7 @@ package settingswindow
 import (
 	"github.com/vivaui/viva/ui"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/i18n"
 )
 
 // The terminal cursor shapes Values.TerminalCursorShape holds. The empty string is the block a

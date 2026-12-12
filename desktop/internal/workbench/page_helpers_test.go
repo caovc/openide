@@ -1,6 +1,6 @@
 package workbench
 
-import "github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+import "github.com/caovc/openide/desktop/internal/i18n"
 
 // clickShared clicks the control a page declares with the shared text id.
 func (h *harness) clickShared(id string) {

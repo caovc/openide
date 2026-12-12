@@ -3,7 +3,7 @@ package workbench
 import (
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editorview"
+	"github.com/caovc/openide/desktop/internal/editorview"
 )
 
 // The debugger in the editor's gutter, as the earlier client's editor showed it: a file's line

@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/documentio"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/editorperf"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/rope"
+	"github.com/caovc/openide/desktop/internal/documentio"
+	"github.com/caovc/openide/desktop/internal/editor/editorperf"
+	"github.com/caovc/openide/desktop/internal/editor/rope"
 )
 
 // BenchmarkLargeDocument measures what a large document costs against a real file: reading it

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"sync/atomic"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/bgra"
+	"github.com/caovc/openide/desktop/internal/bgra"
 	"github.com/vivaui/viva/gfx"
 )
 

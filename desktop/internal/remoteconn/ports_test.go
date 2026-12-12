@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // testPorts is a PortsKernel that keeps one workspace's records as the JSON of

@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 const crashedSession = "2026-11-08T09-00-00_0123abcd"

@@ -3,7 +3,7 @@ package aiwindow
 import (
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // usageCalendar sends offset changes, rather than one request per run of local days.

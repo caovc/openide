@@ -5,7 +5,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // The subagents, commands and rules of the synthetic data. Alpha keeps subagents (with a model and

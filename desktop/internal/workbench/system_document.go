@@ -3,7 +3,7 @@ package workbench
 import (
 	"context"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/cli"
+	"github.com/caovc/openide/desktop/internal/cli"
 )
 
 // openSystemDocument receives Finder's Open With / default-app event. A file

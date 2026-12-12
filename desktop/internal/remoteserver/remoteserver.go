@@ -25,7 +25,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/atomicfile"
+	"github.com/caovc/openide/desktop/internal/atomicfile"
 )
 
 // ManifestFile is the manifest's file name, in the stage of build-remote-server.sh and in this

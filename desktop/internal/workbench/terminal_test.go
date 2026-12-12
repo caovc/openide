@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/termview"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/termview"
 )
 
 // levelLog records the level, event and fields of each event the window logs.

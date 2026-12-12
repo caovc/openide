@@ -3,8 +3,8 @@ package syntax
 import (
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/editorperf"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/rope"
+	"github.com/caovc/openide/desktop/internal/editor/editorperf"
+	"github.com/caovc/openide/desktop/internal/editor/rope"
 )
 
 // BenchmarkEditorSyntaxCandidates measures an edit, incremental catch-up and the background

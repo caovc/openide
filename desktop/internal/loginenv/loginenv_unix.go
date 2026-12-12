@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/atomicfile"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/atomicfile"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 var errIncompleteLoginEnv = errors.New("login shell environment output missing delimiters")

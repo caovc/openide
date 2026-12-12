@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/localshell"
+	"github.com/caovc/openide/desktop/internal/localshell"
 )
 
 func terminalWindow(t *testing.T, stored string, changed *[]string) (*window, *windowDriver) {

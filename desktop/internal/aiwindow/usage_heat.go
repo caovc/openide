@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // heatWeeks is how many weeks the activity calendar shows: the week of today and the 52 before it.

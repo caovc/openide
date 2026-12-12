@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
+	"github.com/caovc/openide/desktop/internal/pluginservice"
 )
 
 // pausedDebugSession starts the fixture adapter and waits until the debuggee is

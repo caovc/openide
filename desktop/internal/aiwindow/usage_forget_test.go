@@ -3,7 +3,7 @@ package aiwindow
 import (
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // coreForgets is what Core does when the user takes an agent's consent back: its recorded

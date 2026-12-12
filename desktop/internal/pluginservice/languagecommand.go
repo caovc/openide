@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // ExecuteLanguageCommand sends workspace/executeCommand to a running language

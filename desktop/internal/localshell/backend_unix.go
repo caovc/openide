@@ -4,7 +4,7 @@ package localshell
 
 import (
 	"errors"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/processledger"
+	"github.com/caovc/openide/desktop/internal/processledger"
 	"os"
 	"os/exec"
 	"path/filepath"

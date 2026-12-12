@@ -3,7 +3,7 @@ package aiwindow
 import (
 	"context"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // statsPage is the state of a page that shows one answer of agentSessions.stats over the last

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/buildprovider"
+	"github.com/caovc/openide/desktop/internal/buildprovider"
 )
 
 // closingBuildProviders retains native owners across project close. The

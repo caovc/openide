@@ -3,9 +3,9 @@ package workbench
 import (
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/buildinfo"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/marketplace"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/settingswindow"
+	"github.com/caovc/openide/desktop/internal/buildinfo"
+	"github.com/caovc/openide/desktop/internal/marketplace"
+	"github.com/caovc/openide/desktop/internal/settingswindow"
 	appupdate "github.com/vivaui/viva/update"
 )
 

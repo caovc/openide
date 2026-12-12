@@ -8,10 +8,10 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/webpreview"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/winpath"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/store"
+	"github.com/caovc/openide/desktop/internal/webpreview"
+	"github.com/caovc/openide/desktop/internal/winpath"
 )
 
 func standaloneMarkdownReferenceHarness(t *testing.T, path string) *harness {

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 var agentStreamClock = time.Date(2026, 12, 10, 14, 26, 0, 0, time.UTC)

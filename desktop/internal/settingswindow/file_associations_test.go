@@ -7,7 +7,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/fileassociations"
+	"github.com/caovc/openide/desktop/internal/fileassociations"
 )
 
 func TestFileAssociationsCancellationKeepsFailures(t *testing.T) {

@@ -3,16 +3,16 @@ package workbench
 import (
 	"bytes"
 	"context"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/shortcuts"
+	"github.com/caovc/openide/desktop/internal/shortcuts"
 	"slices"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginview"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/toolicons"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/caovc/openide/desktop/internal/pluginservice"
+	"github.com/caovc/openide/desktop/internal/pluginview"
+	"github.com/caovc/openide/desktop/internal/toolicons"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )

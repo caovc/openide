@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/logstore"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/logstore"
 )
 
 // The window asks its log sink for a plugin's ${logDir} by a type assertion, which would

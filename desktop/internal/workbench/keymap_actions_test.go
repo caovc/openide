@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/keymapimport"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/shortcuts"
+	"github.com/caovc/openide/desktop/internal/keymapimport"
+	"github.com/caovc/openide/desktop/internal/shortcuts"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/keymap"
 )

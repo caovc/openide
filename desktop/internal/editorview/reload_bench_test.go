@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/editorperf"
+	"github.com/caovc/openide/desktop/internal/editor/editorperf"
 	"github.com/vivaui/viva/gfx"
 )
 

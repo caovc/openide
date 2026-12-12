@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // This file is the Pull dialog of the log tab (IDEA's Pull). It picks a repository, a remote

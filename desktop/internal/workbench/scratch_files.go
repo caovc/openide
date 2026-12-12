@@ -8,10 +8,10 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/documentio"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/draftstore"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editorview"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/documentio"
+	"github.com/caovc/openide/desktop/internal/draftstore"
+	"github.com/caovc/openide/desktop/internal/editorview"
+	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/ui"
 )

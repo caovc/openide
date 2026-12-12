@@ -4,7 +4,7 @@ import (
 	"context"
 	"sort"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // debugExceptions is the user's exception breakpoint selection. It belongs to

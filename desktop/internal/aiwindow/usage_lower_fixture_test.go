@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // yearOfUsage gives the synthetic data a year of history behind the recent days: most days of the 53

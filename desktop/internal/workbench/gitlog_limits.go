@@ -1,6 +1,6 @@
 package workbench
 
-import "github.com/1lck/Lithe-IDEA/desktop/internal/settingswindow"
+import "github.com/caovc/openide/desktop/internal/settingswindow"
 
 // This file applies the Git Log card of the Git settings (matrix id git-history):
 // the most commits the log reads of one repository, and of several merged by date. Core reads a

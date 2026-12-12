@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/documentio"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/gitmetadata"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/documentio"
+	"github.com/caovc/openide/desktop/internal/gitmetadata"
 )
 
 func TestRecentBranchReadsNormalAndWorktreeMetadata(t *testing.T) {

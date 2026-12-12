@@ -3,7 +3,7 @@ package appicon
 import (
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/assets"
+	"github.com/caovc/openide/desktop/assets"
 	"github.com/vivaui/viva/app/iconpng"
 	"github.com/vivaui/viva/gfx"
 )

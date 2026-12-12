@@ -5,7 +5,7 @@ import (
 	"runtime"
 	"sync"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/buildprocess"
+	"github.com/caovc/openide/desktop/internal/buildprocess"
 	"github.com/caovc/openide/integrations"
 )
 

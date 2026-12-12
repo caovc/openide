@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/shortcuts"
+	"github.com/caovc/openide/desktop/internal/shortcuts"
 )
 
 func xmlAttributes(tag xml.StartElement) (map[string]string, error) {

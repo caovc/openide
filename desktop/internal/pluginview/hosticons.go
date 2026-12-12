@@ -1,8 +1,8 @@
 package pluginview
 
 import (
-	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/toolicons"
+	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/caovc/openide/desktop/internal/toolicons"
 	"github.com/vivaui/viva/gfx"
 )
 

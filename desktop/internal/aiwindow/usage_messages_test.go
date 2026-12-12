@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/i18n"
 )
 
 // The Overview's snapshot and the calendar ask Core for the messages only while the filter narrows

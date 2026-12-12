@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/loginenv"
+	"github.com/caovc/openide/desktop/internal/loginenv"
 )
 
 // Provider discovery: the endpoint, model and key the user's own Codex or Claude configuration

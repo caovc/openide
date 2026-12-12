@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/documentio"
+	"github.com/caovc/openide/desktop/internal/documentio"
 )
 
 // The fake returns known Core answers; it does not interpret Git metadata.

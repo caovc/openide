@@ -1,6 +1,6 @@
 package termview
 
-import "github.com/1lck/Lithe-IDEA/desktop/internal/term"
+import "github.com/caovc/openide/desktop/internal/term"
 
 // CursorThickness is how thick the thin cursors draw: the bar's width and the underline's
 // height. The block cursor fills its cell whatever it is. Ported from motty 8a7476b6.

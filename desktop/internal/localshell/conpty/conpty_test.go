@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/installedpackagetest"
+	"github.com/caovc/openide/desktop/internal/installedpackagetest"
 )
 
 // noticeRow is one row of the table in NOTICE.md: a file of this folder, its path in the

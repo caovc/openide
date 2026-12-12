@@ -4,7 +4,7 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/syntax"
+	"github.com/caovc/openide/desktop/internal/editor/syntax"
 	"github.com/vivaui/viva/gfx"
 )
 

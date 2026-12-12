@@ -5,7 +5,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/i18n"
 )
 
 // The system title of the window names what it shows, so the task switcher, the taskbar

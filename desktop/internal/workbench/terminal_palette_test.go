@@ -4,9 +4,9 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/nativeterm"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/termview"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/nativeterm"
+	"github.com/caovc/openide/desktop/internal/termview"
 	"github.com/vivaui/viva/gfx"
 )
 

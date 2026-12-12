@@ -3,7 +3,7 @@ package aiwindow
 import (
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // sceneModelAgent is Alpha as an agent whose plugin lists seven synthetic models over three of its

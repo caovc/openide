@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // These builders describe rows and header values drawn by synthetic UI scenarios.

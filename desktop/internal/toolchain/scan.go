@@ -3,7 +3,7 @@ package toolchain
 import (
 	"context"
 	"errors"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/loginenv"
+	"github.com/caovc/openide/desktop/internal/loginenv"
 	"os"
 	"os/exec"
 	"path"
@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // workspace holds the native facts one load may read. It is confined to the

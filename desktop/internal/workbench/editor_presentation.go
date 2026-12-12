@@ -1,6 +1,6 @@
 package workbench
 
-import "github.com/1lck/Lithe-IDEA/desktop/internal/editorview"
+import "github.com/caovc/openide/desktop/internal/editorview"
 
 // editorPresentation keeps full-source document views and editable previews on the same settings.
 func (a *App) editorPresentation() editorview.Presentation {

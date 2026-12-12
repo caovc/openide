@@ -12,7 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/textmate/internal/regexp2"
+	"github.com/caovc/openide/desktop/internal/editor/textmate/internal/regexp2"
 )
 
 // RawGrammar is a TextMate grammar as its JSON file has it. Only what tokenizing reads is

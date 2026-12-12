@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/filelock"
+	"github.com/caovc/openide/desktop/internal/filelock"
 )
 
 const (

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/toolchain"
+	"github.com/caovc/openide/desktop/internal/toolchain"
 	"github.com/vivaui/viva/ui"
 )
 

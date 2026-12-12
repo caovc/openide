@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"unicode/utf8"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/documentio"
+	"github.com/caovc/openide/desktop/internal/documentio"
 )
 
 // MetadataLimit is the input limit of Core's checkout-metadata commands.

@@ -5,7 +5,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/term"
+	"github.com/caovc/openide/desktop/internal/term"
 	"github.com/vivaui/viva/gfx"
 )
 

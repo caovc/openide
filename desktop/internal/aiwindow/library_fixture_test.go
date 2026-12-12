@@ -3,8 +3,8 @@ package aiwindow
 import (
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
+	"github.com/caovc/openide/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/vivaui/viva/gfx"
 )
 

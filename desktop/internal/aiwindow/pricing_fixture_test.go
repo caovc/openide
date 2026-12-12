@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // pricingFake is the usage settings part of fakeSource: what Core keeps of the currency, the

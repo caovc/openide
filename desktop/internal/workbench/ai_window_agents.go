@@ -1,8 +1,8 @@
 package workbench
 
 import (
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/i18n"
 )
 
 // The command the AI management window's Agents page asks of the workbench for an agent's CLI:

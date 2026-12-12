@@ -3,8 +3,8 @@ package syntax
 import (
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/editorperf"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/rope"
+	"github.com/caovc/openide/desktop/internal/editor/editorperf"
+	"github.com/caovc/openide/desktop/internal/editor/rope"
 )
 
 // This file is the syntax highlighter's part of the editor performance baseline: what coloring

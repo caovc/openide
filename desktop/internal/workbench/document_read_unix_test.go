@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/documentio"
+	"github.com/caovc/openide/desktop/internal/documentio"
 	"golang.org/x/sys/unix"
 )
 

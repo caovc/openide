@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/aiwindow"
+	"github.com/caovc/openide/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/aiwindow"
 )
 
 func TestAgentCLIRecoveryRequiresTheProjectedCompatibilityNotice(t *testing.T) {

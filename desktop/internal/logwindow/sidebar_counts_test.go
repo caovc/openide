@@ -3,8 +3,8 @@ package logwindow
 import (
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/logstore"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/logstore"
 )
 
 // errorsOnly is what Core answers for the records fillRecords loads when only ERROR is shown:

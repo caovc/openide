@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginmanager"
+	"github.com/caovc/openide/desktop/internal/pluginmanager"
 )
 
 // ToolCommand is one command a plugin declares under ui.commands. Core validated the

@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editorview"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/editorview"
 )
 
 // Default folding: when a document first gets folding ranges from its language server or a

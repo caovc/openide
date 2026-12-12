@@ -1,8 +1,8 @@
 package workbench
 
 import (
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/pluginservice"
 )
 
 // buildRowHeight is the height of a row of the build tree and of the Run window's tree.

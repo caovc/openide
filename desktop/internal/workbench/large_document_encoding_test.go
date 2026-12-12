@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // encodedLargeText is text of more than three segments: the first is nothing but ASCII, so the

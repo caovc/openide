@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // ErrDeviceExpired reports that the device code expired before the user authorized it.

@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // originSource is the fake that also keeps the origin of every change the window sent.

@@ -12,7 +12,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/installedpackagetest"
+	"github.com/caovc/openide/desktop/internal/installedpackagetest"
 )
 
 const (

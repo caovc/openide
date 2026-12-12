@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/filelock"
+	"github.com/caovc/openide/desktop/internal/filelock"
 )
 
 // ErrRuntimeBusy reports a stop still owning a plugin's files. A new approved

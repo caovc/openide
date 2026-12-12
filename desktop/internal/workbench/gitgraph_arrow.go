@@ -3,7 +3,7 @@ package workbench
 import (
 	"math"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )

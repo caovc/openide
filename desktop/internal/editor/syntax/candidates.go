@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/rope"
+	"github.com/caovc/openide/desktop/internal/editor/rope"
 )
 
 // CandidateSnapshot holds a bounded set of analyzed source ranges. Reasons describe why the remaining suffix

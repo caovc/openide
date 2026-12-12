@@ -3,7 +3,7 @@ package editorview
 import (
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/rope"
+	"github.com/caovc/openide/desktop/internal/editor/rope"
 )
 
 // PreparedEdit is an immutable native text replacement laid out on a worker.

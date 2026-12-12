@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/i18n"
 )
 
 // TestAboutFactsSayWhatThisCopyIs checks the facts the About page reads: the platform as a

@@ -5,7 +5,7 @@ import (
 
 	"encoding/json"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginmanager"
+	"github.com/caovc/openide/desktop/internal/pluginmanager"
 )
 
 // ToolchainPlugin is one enabled plugin's manifest as the shared toolchain

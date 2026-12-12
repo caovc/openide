@@ -3,7 +3,7 @@ package aiwindow
 import (
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // fieldKind is how a row's model, effort, speed, provider or profile is shown.

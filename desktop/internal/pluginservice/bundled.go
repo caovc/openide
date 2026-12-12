@@ -10,10 +10,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/filelock"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/plugininstall"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginprofile"
+	"github.com/caovc/openide/desktop/internal/filelock"
+	"github.com/caovc/openide/desktop/internal/plugininstall"
+	"github.com/caovc/openide/desktop/internal/pluginpkg"
+	"github.com/caovc/openide/desktop/internal/pluginprofile"
 )
 
 // A distribution may seed a plugin once. Only the linked application can

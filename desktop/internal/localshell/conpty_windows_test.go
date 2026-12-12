@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/term"
+	"github.com/caovc/openide/desktop/internal/term"
 	"golang.org/x/sys/windows"
 )
 

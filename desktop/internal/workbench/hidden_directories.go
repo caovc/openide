@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/fileicons"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/fileicons"
+	"github.com/caovc/openide/desktop/internal/pluginservice"
 )
 
 // This file hands Core the folder names the enabled plugins hide (workspace.configureVisibility).

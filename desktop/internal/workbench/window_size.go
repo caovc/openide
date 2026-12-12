@@ -3,7 +3,7 @@ package workbench
 import (
 	"math"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/windowplace"
+	"github.com/caovc/openide/desktop/internal/windowplace"
 	"github.com/vivaui/viva/gfx"
 )
 

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/shellkind"
+	"github.com/caovc/openide/desktop/internal/shellkind"
 )
 
 // This file sends a command the client issues to a terminal (matrix id terminal-long-command-input).

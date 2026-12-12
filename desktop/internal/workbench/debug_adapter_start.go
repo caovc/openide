@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // A debug adapter is a declarative contribution: no plugin process reports its start, so the

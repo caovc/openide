@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/configfile"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/installedpackage"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/installedpackagetest"
+	"github.com/caovc/openide/desktop/internal/configfile"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/installedpackage"
+	"github.com/caovc/openide/desktop/internal/installedpackagetest"
 )
 
 // Creating in an empty workspace publishes standard JSON and rereads it through Core.

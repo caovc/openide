@@ -5,7 +5,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // ideAPIBuildConfigure sets one declared Build option of an instance through the same local-document edit

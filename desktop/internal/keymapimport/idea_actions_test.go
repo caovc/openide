@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/shortcuts"
+	"github.com/caovc/openide/desktop/internal/shortcuts"
 )
 
 func TestIDEANavigationAndDebugActionsImport(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/textmate/internal/regexp2"
+	"github.com/caovc/openide/desktop/internal/editor/textmate/internal/regexp2"
 )
 
 // backtrackLimit bounds one search of one pattern. A pattern that backtracks without end on a

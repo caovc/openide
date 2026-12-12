@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // fixedDirectoryMarks serves one snapshot and keeps what is saved.

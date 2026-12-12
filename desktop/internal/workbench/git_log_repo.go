@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // This file keeps which repository the Git log walks (matrix id git-multi-repository-references).

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/rope"
+	"github.com/caovc/openide/desktop/internal/editor/rope"
 )
 
 func TestRainbowBracketsUseGrammarScopesAndUTF8Offsets(t *testing.T) {

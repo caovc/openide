@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/textmate/internal/regexp2/syntax"
+	"github.com/caovc/openide/desktop/internal/editor/textmate/internal/regexp2/syntax"
 )
 
 // TestFindRunesSpansAgreesWithMatch checks the Lithe allocation-free search against the

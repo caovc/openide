@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/windowplace"
+	"github.com/caovc/openide/desktop/internal/windowplace"
 )
 
 // The choices of the Usage page outlive the window: the last hours and the period, the refresh,

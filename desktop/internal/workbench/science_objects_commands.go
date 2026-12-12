@@ -1,8 +1,8 @@
 package workbench
 
 import (
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"

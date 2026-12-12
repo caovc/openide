@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // A conversation shows in the Agent tool window or in an editor tab, and moves between them both

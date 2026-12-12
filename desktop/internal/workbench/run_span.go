@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // isStopped reports whether stop() has been requested on op. Selecting on the closed

@@ -10,12 +10,12 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/draftstore"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/remoteconn"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/remoteplaceholder"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/remoteserver"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/draftstore"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/remoteconn"
+	"github.com/caovc/openide/desktop/internal/remoteplaceholder"
+	"github.com/caovc/openide/desktop/internal/remoteserver"
 	"github.com/vivaui/viva/ui"
 )
 

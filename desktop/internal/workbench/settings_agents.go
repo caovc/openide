@@ -6,8 +6,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/settingswindow"
+	"github.com/caovc/openide/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/settingswindow"
 )
 
 // agentSettingsBridge lets the Agents settings page read, from its own thread, which plugins

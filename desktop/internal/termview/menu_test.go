@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/localshell"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/shellkind"
+	"github.com/caovc/openide/desktop/internal/localshell"
+	"github.com/caovc/openide/desktop/internal/shellkind"
 )
 
 // newShellMenuView is a started view running a shell of the given kind the way the shell

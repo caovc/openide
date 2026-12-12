@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/processledger"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/term"
+	"github.com/caovc/openide/desktop/internal/processledger"
+	"github.com/caovc/openide/desktop/internal/term"
 	"github.com/vivaui/viva/gfx"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"

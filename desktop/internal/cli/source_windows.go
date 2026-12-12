@@ -6,7 +6,7 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/configfile"
+	"github.com/caovc/openide/desktop/internal/configfile"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )

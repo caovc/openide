@@ -1,6 +1,6 @@
 package marketplace
 
-import "github.com/1lck/Lithe-IDEA/desktop/internal/core"
+import "github.com/caovc/openide/desktop/internal/core"
 
 // NewerOffered uses the release order already validated by Core. It does not
 // infer ordering from version strings, which may contain prerelease identifiers.

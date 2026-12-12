@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/credentials"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/credentials"
 )
 
 // cappedStore is a keptStore that refuses a secret longer than limit as the Windows store does.

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
+	"github.com/caovc/openide/desktop/internal/datasession"
 )
 
 // Capture the integrated native layout from a real interpreter, including

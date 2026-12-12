@@ -3,8 +3,8 @@ package workbench
 import (
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/documentio"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/documentio"
+	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/gfx"
 )
 

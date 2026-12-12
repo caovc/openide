@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
 )
 
 // The save and file-change methods of API-11. documents.save grants the first three and

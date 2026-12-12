@@ -3,7 +3,7 @@ package workbench
 import (
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/settingswindow"
+	"github.com/caovc/openide/desktop/internal/settingswindow"
 )
 
 // The editor keeps at most the user's number of file tabs open (Settings › Editor; 30

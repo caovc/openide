@@ -3,7 +3,7 @@ package workbench
 import (
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 // The tree colors exactly the paths the repository reports, rebased onto the project

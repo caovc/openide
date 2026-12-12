@@ -3,7 +3,7 @@ package pluginservice
 import (
 	"sync"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
 )
 
 type viewRefreshBinding struct {

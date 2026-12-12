@@ -6,7 +6,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginmanager"
+	"github.com/caovc/openide/desktop/internal/pluginmanager"
 )
 
 // DebugPlugin is one enabled plugin's debug-adapter declaration catalog.

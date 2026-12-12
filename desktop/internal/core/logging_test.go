@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
 )
 
 // TestLoggingRoundTrip encodes a session's first lines with the real kernel, queries them back

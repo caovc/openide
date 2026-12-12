@@ -78,16 +78,16 @@ func TestLogPanicStackStartsAtThePanickingFrame(t *testing.T) {
 func TestLogPanicStackReadsACrashReport(t *testing.T) {
 	report := "panic: boom [recovered]\n\tpanic: boom\n\n" +
 		"goroutine 7 [running]:\n" +
-		"github.com/1lck/Lithe-IDEA/desktop/internal/workbench.(*App).draw.func1()\n" +
+		"github.com/caovc/openide/desktop/internal/workbench.(*App).draw.func1()\n" +
 		"\t/Users/someone/src/desktop/internal/workbench/app.go:910 +0x5c\n" +
 		"panic({0x1006c8e40?, 0x1400012a0b0?})\n" +
 		"\t/usr/local/go/src/runtime/panic.go:787 +0x124\n" +
-		"github.com/1lck/Lithe-IDEA/desktop/internal/workbench.parse[...](...)\n" +
+		"github.com/caovc/openide/desktop/internal/workbench.parse[...](...)\n" +
 		"\tC:/Users/someone/src/desktop/internal/workbench/parse.go:12\n" +
-		"github.com/1lck/Lithe-IDEA/desktop/internal/workbench.(*App).draw(0x14000156000, {0x1, 0x2})\n" +
+		"github.com/caovc/openide/desktop/internal/workbench.(*App).draw(0x14000156000, {0x1, 0x2})\n" +
 		"\t/Users/someone/src/desktop/internal/workbench/app.go:905 +0x30\n" +
 		"...additional frames elided...\n" +
-		"created by github.com/1lck/Lithe-IDEA/desktop/internal/workbench.(*App).Run in goroutine 1\n" +
+		"created by github.com/caovc/openide/desktop/internal/workbench.(*App).Run in goroutine 1\n" +
 		"\t/Users/someone/src/desktop/internal/workbench/app.go:840 +0x88\n" +
 		"\n" +
 		"goroutine 1 [chan receive]:\n" +

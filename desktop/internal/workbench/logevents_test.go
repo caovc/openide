@@ -9,8 +9,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/documentio"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/documentio"
 )
 
 // TestLogEventsMatchCatalog encodes the failure events of the editor, the project tree and

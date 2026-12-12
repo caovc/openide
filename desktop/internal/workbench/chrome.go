@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/encodingname"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/gitmetadata"
+	"github.com/caovc/openide/desktop/internal/encodingname"
+	"github.com/caovc/openide/desktop/internal/gitmetadata"
 )
 
 // gearMenuWidth is the width of the settings button's menu, which holds five short items

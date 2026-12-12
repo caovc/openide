@@ -1,8 +1,8 @@
 package pluginservice
 
 import (
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/plugindiag"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/plugindiag"
 )
 
 // Resolver maps a document URI to the identity the problems list uses: the

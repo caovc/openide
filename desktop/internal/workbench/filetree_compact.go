@@ -1,6 +1,6 @@
 package workbench
 
-import "github.com/1lck/Lithe-IDEA/desktop/internal/core"
+import "github.com/caovc/openide/desktop/internal/core"
 
 // Compact folders (matrix id workspace-tree-compact-folders): as IntelliJ IDEA's "Compact
 // Middle Packages" and VS Code's explorer.compactFolders, a folder other than the root that

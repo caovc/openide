@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/cli"
+	"github.com/caovc/openide/desktop/internal/cli"
 	"github.com/vivaui/viva/gfx"
 )
 

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
+	"github.com/caovc/openide/desktop/internal/pluginhost"
 )
 
 const methodDebugStart = pluginhost.MethodPrefix + "debug/start"

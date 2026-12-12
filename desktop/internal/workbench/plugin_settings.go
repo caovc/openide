@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginsettings"
+	"github.com/caovc/openide/desktop/internal/pluginsettings"
 )
 
 // loadPluginPreferenceSources supplies one operation's real native layers to

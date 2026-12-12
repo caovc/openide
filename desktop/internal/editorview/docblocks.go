@@ -8,7 +8,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/syntax"
+	"github.com/caovc/openide/desktop/internal/editor/syntax"
 	"github.com/vivaui/viva/base"
 	"github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"

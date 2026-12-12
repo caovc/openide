@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/buildinfo"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
+	"github.com/caovc/openide/desktop/internal/buildinfo"
+	"github.com/caovc/openide/desktop/internal/store"
 )
 
 // The two channels share one settings file. Moving to the other channel keeps the settings as

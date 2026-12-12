@@ -7,9 +7,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/logstore"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/logstore"
+	"github.com/caovc/openide/desktop/internal/store"
 )
 
 // The window finds the detailed-diagnostics switch by a type assertion on its log sink, which

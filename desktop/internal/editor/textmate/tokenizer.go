@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editor/textmate/internal/regexp2"
+	"github.com/caovc/openide/desktop/internal/editor/textmate/internal/regexp2"
 )
 
 // ScopeStack is the scopes a token is in, outermost first, as a persistent list: each stack

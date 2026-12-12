@@ -3,8 +3,8 @@ package workbench
 import (
 	"strconv"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/datasession"
+	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )

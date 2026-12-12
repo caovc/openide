@@ -6,7 +6,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
+	"github.com/caovc/openide/desktop/internal/store"
 )
 
 // approvalsFile is the preference file holding every approval record.

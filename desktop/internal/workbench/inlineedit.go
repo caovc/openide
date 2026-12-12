@@ -5,8 +5,8 @@ import (
 	"errors"
 	"regexp"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/ai"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/editorview"
+	"github.com/caovc/openide/desktop/internal/ai"
+	"github.com/caovc/openide/desktop/internal/editorview"
 	"github.com/vivaui/viva/ui"
 )
 

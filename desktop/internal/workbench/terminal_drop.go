@@ -7,8 +7,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/shellkind"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/wslpath"
+	"github.com/caovc/openide/desktop/internal/shellkind"
+	"github.com/caovc/openide/desktop/internal/wslpath"
 	"github.com/vivaui/viva/gfx"
 )
 

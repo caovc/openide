@@ -4,8 +4,8 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/credentials"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/credentials"
+	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/ui"
 )
 

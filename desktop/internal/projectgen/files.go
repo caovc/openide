@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/atomicfile"
+	"github.com/caovc/openide/desktop/internal/atomicfile"
 )
 
 // errEscape reports a plan path that is not a plain relative path below the

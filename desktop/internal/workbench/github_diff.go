@@ -5,9 +5,9 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/githubapi"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/githubapi"
+	"github.com/caovc/openide/desktop/internal/i18n"
 )
 
 // openPullRequestDiff opens the remote snapshot in the same read-only editor

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/remoteserver"
+	"github.com/caovc/openide/desktop/internal/remoteserver"
 )
 
 // The acceptance tests below run only against a real host the environment names, with the server

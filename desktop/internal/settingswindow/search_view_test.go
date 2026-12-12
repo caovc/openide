@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/searchprefs"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/searchprefs"
 )
 
 // Observe the page-owned effect through frame wakes; no real user preferences are touched.

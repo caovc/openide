@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/installedpackagetest"
+	"github.com/caovc/openide/desktop/internal/installedpackagetest"
 )
 
 // Ensure creates an empty read-only anchor, keeps it on the next call, and a placeholder below it

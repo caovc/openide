@@ -7,7 +7,7 @@ import (
 
 	"github.com/vivaui/viva/gfx"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/i18n"
 )
 
 // fakeAgentSessions is the workbench side of the Agents page: it records each choice and

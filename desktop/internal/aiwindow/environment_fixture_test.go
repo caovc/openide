@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/agents"
 )
 
 // The environment variables of the synthetic data. The library keeps API_TOKEN with a value, on

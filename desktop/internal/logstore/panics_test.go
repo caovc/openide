@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/core"
 )
 
 const panicEvent = "app.runtime.panic_interrupted"

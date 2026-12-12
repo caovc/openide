@@ -1,6 +1,6 @@
 package workbench
 
-import "github.com/1lck/Lithe-IDEA/desktop/internal/core"
+import "github.com/caovc/openide/desktop/internal/core"
 
 // This file adds the repositories nested in the project folder to a commit of the project's
 // staged changes (matrix id git-workspace-staged-commit). The window hands Core's discovery list

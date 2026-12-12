@@ -10,8 +10,8 @@ import (
 	// run the same on a machine that has none.
 	_ "time/tzdata"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
+	"github.com/caovc/openide/desktop/internal/agents"
+	"github.com/caovc/openide/desktop/internal/contractfixture"
 )
 
 // newYork is a place whose clock changes twice a year: the offset is -5 hours in winter and -4 in

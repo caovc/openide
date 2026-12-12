@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/atomicfile"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
+	"github.com/caovc/openide/desktop/internal/atomicfile"
+	"github.com/caovc/openide/desktop/internal/pluginpkg"
 )
 
 // Plugin web pages (`ui` 2) reach a plugin's backend and keep a small state

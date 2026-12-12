@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
+	"github.com/caovc/openide/desktop/internal/datasession"
 )
 
 func TestVisualScienceQueryValues(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginmanager"
+	"github.com/caovc/openide/desktop/internal/pluginmanager"
 )
 
 // VcsPlugin is one enabled plugin's VCS provider declaration. Core validates
