@@ -135,6 +135,19 @@ func (g *scienceGrid) followTableRows() {
 	if s.anchorColumn == 0 || !g.state.Changed() {
 		return
 	}
+	// Primary+vertical navigation moves the native focus without changing
+	// the selected rows. Keep both axes of the rectangle, even when that
+	// focus leaves the rectangle or returns to its endpoint.
+	lo, hi := min(s.anchorRow, s.row), max(s.anchorRow, s.row)
+	if g.selected.Len() == hi-lo+1 {
+		i := lo
+		for i <= hi && g.selected.Has(i) {
+			i++
+		}
+		if i > hi {
+			return
+		}
+	}
 	if row == s.row || !g.selected.Has(row) {
 		g.cells = gridCells{}
 		return
@@ -172,7 +185,8 @@ func (a *App) gridSelectionInput(c ui.C, g *scienceGrid, table ui.Box) {
 		}
 	}
 	g.gridCellPointer(canvas)
-	if g.state.Selection == &g.cells.wholeRows && g.cells.wholeRows.Len() > 0 {
+	nativeRows := g.state.Selection == &g.cells.wholeRows && g.cells.wholeRows.Len() > 0
+	if nativeRows {
 		g.selected, g.cells.wholeRows = g.cells.wholeRows, g.selected
 		g.cells.wholeRows.Clear()
 	}
@@ -183,6 +197,10 @@ func (a *App) gridSelectionInput(c ui.C, g *scienceGrid, table ui.Box) {
 		if info, ok := canvas.ClickInfo(); ok && info.DoubleClick() {
 			g.showDetail()
 		}
+	} else if nativeRows && g.state.Changed() && g.selected.Len() == g.Len() {
+		// Select All widens a full-height rectangle. A pointer click in
+		// a single-row result also covers every row, but selects one cell.
+		g.cells = gridCells{}
 	} else {
 		g.followTableRows()
 	}

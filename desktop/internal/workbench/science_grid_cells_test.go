@@ -77,9 +77,20 @@ func TestScienceGridCellRange(t *testing.T) {
 	}
 	click(cell(1, 3))
 	check("2")
+	must(d.Key(gfx.KeyDown, ui.Primary))
+	check("2")
+	if g.state.Selected() != 2 || g.selectedFields().first != 2 || g.selectedFields().end != 3 {
+		t.Fatal("moving the cursor outside one cell changed the export columns or failed to move focus")
+	}
+	must(d.Key(gfx.KeyUp, ui.Primary))
+	check("2")
 	must(d.Key(gfx.KeyUp, ui.Shift))
 	check("1\n2")
 	must(d.Key(gfx.KeyLeft, ui.Shift))
+	check("one\t1\ntwo\t2")
+	must(d.Key(gfx.KeyEnd, ui.Primary))
+	check("one\t1\ntwo\t2")
+	must(d.Key(gfx.KeyHome, ui.Primary))
 	check("one\t1\ntwo\t2")
 	must(d.Key(gfx.KeyDown, ui.Shift))
 	check("two\t2")
