@@ -95,3 +95,39 @@ func TestConsoleSuggestionsBoundsAndProvider(t *testing.T) {
 		t.Fatalf("expected bounded manual suggestions including mean(): %v", empty)
 	}
 }
+
+func TestConsoleFunctionParameterHint(t *testing.T) {
+	const staticFormals = "formula, family, data, subset, weights, na.action"
+	hint := func(scope ConsoleScope, code string) ConsoleSuggestion {
+		t.Helper()
+		got := R.ConsoleSuggestions(code, len(code), false, scope)
+		for _, item := range got.Items {
+			if item.Kind == ConsoleFunction && item.Label == code+"()" {
+				return item
+			}
+		}
+		t.Fatalf("%q produced no function candidate: %+v", code, got.Items)
+		return ConsoleSuggestion{}
+	}
+	if got := hint(ConsoleScope{}, "glm"); got.Detail != staticFormals || got.Documentation != "" {
+		t.Fatalf("static formals = %+v", got)
+	}
+	if got := hint(ConsoleScope{}, "summary"); got.Detail != "" {
+		t.Fatalf("summary invented a signature: %+v", got)
+	}
+	custom := ConsoleScope{Index: ConsoleIndex{Members: []ConsoleMember{{Name: "glm", Arguments: []string{"custom"}}}}}
+	if got := hint(custom, "glm"); got.Detail != "custom" {
+		t.Fatalf("session arguments = %+v", got)
+	}
+	user := ConsoleScope{Variables: func(yield func(string, string) bool) { yield("zebra", "function") }}
+	partial := R.ConsoleSuggestions("zeb", 3, false, user)
+	var zebra ConsoleSuggestion
+	for _, item := range partial.Items {
+		if item.Kind == ConsoleFunction && item.Label == "zebra()" {
+			zebra = item
+		}
+	}
+	if zebra.Label == "" || zebra.Detail != "" {
+		t.Fatalf("unknown function = %+v in %+v", zebra, partial.Items)
+	}
+}

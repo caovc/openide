@@ -133,7 +133,10 @@ func (p *Provider) ConsoleSuggestions(code string, caret int, explicit bool, sco
 		if call {
 			insert += "()"
 		}
-		add(ConsoleSuggestion{Kind: ConsoleFunction, Label: name + "()", Source: source, Insert: insert, InsideCall: call})
+		add(ConsoleSuggestion{
+			Kind: ConsoleFunction, Label: name + "()", Source: source, Insert: insert, InsideCall: call,
+			Detail: scope.parameterHint(name),
+		})
 	}
 	if member {
 		owner = strings.TrimRight(strings.TrimSuffix(left, "$"), " \t")

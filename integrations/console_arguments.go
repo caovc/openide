@@ -93,6 +93,36 @@ func (scope ConsoleScope) arguments(call string) (string, []string) {
 	return "", nil
 }
 
+// parameterHint is the parameter list already stored for name. Arguments on a
+// session member win. The static table is only the fallback used when no
+// language server is attached; it is not a runtime signature.
+func (scope ConsoleScope) parameterHint(name string) string {
+	if name == "" {
+		return ""
+	}
+	for _, member := range scope.Index.Members[:min(len(scope.Index.Members), consoleMaxNames)] {
+		if member.Name == name && len(member.Arguments) > 0 {
+			return joinConsoleParameters(member.Arguments)
+		}
+	}
+	for _, formals := range rConsoleFormals {
+		if formals.name == name {
+			return joinConsoleParameters(formals.params)
+		}
+	}
+	return ""
+}
+
+func joinConsoleParameters(params []string) string {
+	kept := make([]string, 0, len(params))
+	for _, name := range params {
+		if name != "" {
+			kept = append(kept, name)
+		}
+	}
+	return strings.Join(kept, ", ")
+}
+
 func rConsoleFunctionPackage(name string) string {
 	switch name {
 	case "head", "tail", "str", "read.csv", "read.table", "write.csv", "help":

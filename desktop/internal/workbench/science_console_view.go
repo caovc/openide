@@ -71,9 +71,11 @@ func (a *App) scienceSuggestions(c ui.C, s *scienceState, field ui.Box) {
 			keys = i18n.Shared(lang, "desktop.science.console.manualKeys")
 		}
 		ui.Column(c).FillWidth().Children(func() {
+			attached := a.consoleArkService(a.project) != nil
 			preview := consoleSnapshotPreviewFor(lang, s, m.edits.Items, m.list.Selected())
+			preview = consoleCandidateHintPreview(attached, preview, m.edits.Items, m.list.Selected(), m.signature)
 			a.scienceConsoleChoices(c, &m.list, len(m.edits.Items), label, keys, func(i int) (gfx.Icon, string, string) {
-				item := m.edits.Items[i]
+				item := candidateForDisplay(attached, m.edits.Items[i], m.signature)
 				source := item.Source
 				if source == "" {
 					source = i18n.Shared(lang, "desktop.science.console.global")
@@ -138,6 +140,11 @@ func (a *App) scienceConsoleSignature(c ui.C, s *scienceState, field ui.Box) {
 	if !sig.shown || sig.label == "" {
 		return
 	}
+	// The open completion list already shows this answer on the selected
+	// candidate. A second popover would compete with that list for focus.
+	if v.suggestions.open {
+		return
+	}
 	if !sig.current(v.editor) || a.consoleArkService(a.project) == nil {
 		sig.hide()
 		return
@@ -195,6 +202,55 @@ func consoleSnapshotPreviewFor(lang i18n.Language, s *scienceState, items []inte
 		return consoleSnapshotPreview{}
 	}
 	return consoleObjectPreview(lang, object)
+}
+
+// candidateForDisplay keeps a language-server note. While Ark is attached, a
+// signatureHelp answer replaces the parameter hint, and a local candidate
+// does not show the static formals string in its place.
+func candidateForDisplay(attached bool, item integrations.ConsoleSuggestion, sig consoleSignature) integrations.ConsoleSuggestion {
+	if !attached || item.Kind != integrations.ConsoleFunction {
+		return item
+	}
+	name := strings.TrimSuffix(item.Label, "()")
+	if sig.shown && sig.candidate == name && sig.label != "" {
+		item.Detail = sig.label
+		if sig.documentation != "" {
+			item.Documentation = sig.documentation
+		}
+		return item
+	}
+	if item.Source != "Ark" {
+		item.Detail = ""
+	}
+	return item
+}
+
+// consoleCandidateHintPreview shows the selected function's parameter hint
+// when the object snapshot has nothing to preview. Attached sessions show the
+// signatureHelp usage and its short help. Detached sessions show the static
+// formals string already stored on the candidate.
+func consoleCandidateHintPreview(attached bool, preview consoleSnapshotPreview, items []integrations.ConsoleSuggestion, selected int, sig consoleSignature) consoleSnapshotPreview {
+	if preview.typeName != "" || preview.value != "" || len(items) == 0 {
+		return preview
+	}
+	if selected < 0 || selected >= len(items) {
+		selected = 0
+	}
+	item := items[selected]
+	if item.Kind != integrations.ConsoleFunction {
+		return preview
+	}
+	name := strings.TrimSuffix(item.Label, "()")
+	if attached {
+		if sig.shown && sig.candidate == name && sig.label != "" {
+			return consoleSnapshotPreview{typeName: sig.documentation, value: sig.label}
+		}
+		return preview
+	}
+	if item.Source != "Ark" && item.Detail != "" {
+		return consoleSnapshotPreview{value: item.Detail}
+	}
+	return preview
 }
 
 func consoleSuggestionObjectName(item integrations.ConsoleSuggestion) string {

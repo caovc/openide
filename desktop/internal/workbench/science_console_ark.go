@@ -173,6 +173,7 @@ func (a *App) requestConsoleArk(s *scienceState, p *project, server *pluginServe
 			m.list.Select(0)
 			m.list.ScrollTo(0, ui.ListStart)
 			m.open, m.acceptEnter, m.edits = true, explicit, edits
+			a.requestSelectedCandidateSignature(s)
 		}
 	})
 }
@@ -237,6 +238,119 @@ func (a *App) requestConsoleSignature(s *scienceState, trigger string) {
 			m.signature.caret = runeCaret
 		}
 	})
+}
+
+// requestSelectedCandidateSignature asks the attached service for the
+// signature of the selected function candidate. Completion notes stay as the
+// service sent them. A missing answer does not fall back to the static
+// formals table, and the question is not repeated for that candidate.
+func (a *App) requestSelectedCandidateSignature(s *scienceState) {
+	if s == nil || a.project == nil || s != &a.project.science || a.consoleArkService(a.project) == nil {
+		return
+	}
+	m := &s.panels.suggestions
+	if !m.open {
+		return
+	}
+	index := m.list.Selected()
+	if index < 0 {
+		index = 0
+	}
+	if index >= len(m.edits.Items) {
+		return
+	}
+	name, ok := consoleCandidateFunction(m.edits.Items[index])
+	if !ok {
+		if m.signature.shown || m.signature.pending != nil {
+			m.clearSignature()
+		}
+		return
+	}
+	if m.signature.miss == name {
+		return
+	}
+	if m.signature.candidate == name && (m.signature.shown || m.signature.pending != nil) {
+		return
+	}
+	a.requestCandidateSignature(s, name)
+}
+
+// requestCandidateSignature reads signatureHelp for name+"(" without closing
+// the completion list or changing the draft. The usage and short help come
+// only from that answer.
+func (a *App) requestCandidateSignature(s *scienceState, name string) {
+	p := a.project
+	if p == nil || s != &p.science || name == "" {
+		return
+	}
+	server := a.consoleArkService(p)
+	m, editor := &s.panels.suggestions, s.panels.editor
+	if server == nil || editor == nil || !m.open || !m.matches(editor) {
+		return
+	}
+	call := name + "("
+	if len(call) > 16<<10 || strings.ContainsAny(call, "\r\x00") {
+		return
+	}
+	m.clearSignature()
+	draft := editor.String()
+	runeCaret := editor.Caret()
+	id := consoleArkPrefix + strconv.FormatUint(consoleArkSequence.Add(1), 10)
+	r := &scienceConsoleArk{
+		server: server, id: id, uri: "untitled:" + id + ".R",
+		reply: make(chan core.BackendEvent, 1),
+	}
+	m.signature.pending = r
+	m.signature.candidate = name
+	sigCtx := a.buildSignatureHelpContext(1, "", false, nil)
+	plugins, trust := a.plugins, p.trust.revision
+	r.cancel = a.background(p, 7*time.Second, func(ctx context.Context) func(*App) {
+		help := r.signature(ctx, plugins, call, len(call), sigCtx, func() bool {
+			return p.trust.allowed() && a.isCurrentPluginServer(scienceArkID, server) && server.isReady()
+		})
+		label, documentation, prefix, highlighted, suffix, ok := consoleSignatureText(help)
+		return func(a *App) {
+			if m.signature.pending != r {
+				return
+			}
+			m.signature.pending = nil
+			editor := s.panels.editor
+			selected, _ := selectedCandidateFunction(m)
+			stale := !ok || selected != name || p.trust.revision != trust || a.consoleArkService(p) != server ||
+				s.panels.search.open || !m.open || editor == nil || !m.matches(editor) ||
+				editor.String() != draft || editor.Caret() != runeCaret
+			if stale {
+				if !ok && selected == name && m.open && editor != nil && m.matches(editor) && editor.String() == draft {
+					m.signature.miss = name
+				}
+				m.signature.candidate = ""
+				return
+			}
+			m.signature.shown = true
+			m.signature.label = label
+			m.signature.documentation = documentation
+			m.signature.prefix = prefix
+			m.signature.highlighted = highlighted
+			m.signature.suffix = suffix
+			m.signature.candidate = name
+			m.signature.draft = draft
+			m.signature.caret = runeCaret
+		}
+	})
+}
+
+func selectedCandidateFunction(m *scienceConsoleSuggestions) (string, bool) {
+	if m == nil || !m.open {
+		return "", false
+	}
+	index := m.list.Selected()
+	if index < 0 {
+		index = 0
+	}
+	if index >= len(m.edits.Items) {
+		return "", false
+	}
+	return consoleCandidateFunction(m.edits.Items[index])
 }
 
 func consoleSignatureText(help *core.PluginSemanticSignatureHelp) (label, documentation, prefix, highlighted, suffix string, ok bool) {

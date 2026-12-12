@@ -24,11 +24,13 @@ type scienceConsoleSuggestions struct {
 	signature consoleSignature
 }
 
-// consoleSignature is one signatureHelp answer for the console draft that
-// requested it. Label and documentation are the service's text. prefix,
-// highlighted and suffix split label on the parameter span that answer
-// already carried. They stay empty when the answer names no parameter, and
-// the popup then draws label as one line.
+// consoleSignature is one signatureHelp answer. Label and documentation are
+// the service's text. prefix, highlighted and suffix split label on the
+// parameter span that answer already carried. They stay empty when the
+// answer names no parameter, and the popup then draws label as one line.
+// candidate is the function the answer belongs to. miss is a function that
+// was asked and returned no signature, so the static formals table is not
+// substituted and the question is not repeated for this list.
 type consoleSignature struct {
 	pending                     *scienceConsoleArk
 	shown                       bool
@@ -36,6 +38,7 @@ type consoleSignature struct {
 	prefix, highlighted, suffix string
 	draft                       string
 	caret                       int
+	candidate, miss             string
 }
 
 func (m *scienceConsoleSuggestions) close() {
@@ -44,6 +47,7 @@ func (m *scienceConsoleSuggestions) close() {
 		m.ark = nil
 	}
 	m.clearSignature()
+	m.signature.miss = ""
 	m.open, m.acceptEnter = false, false
 	m.edits = integrations.ConsoleSuggestions{}
 	m.draft = ""
@@ -68,6 +72,7 @@ func (sig *consoleSignature) hide() {
 	sig.suffix = ""
 	sig.draft = ""
 	sig.caret = 0
+	sig.candidate = ""
 }
 
 func (sig *consoleSignature) current(editor *text.Editor) bool {
@@ -79,6 +84,26 @@ func (sig *consoleSignature) current(editor *text.Editor) bool {
 // "(" and "," ask for signature help. Any other insert stays on completion.
 func consoleSignatureTrigger(text string) bool {
 	return text == "(" || text == ","
+}
+
+// consoleCandidateFunction is the callable name of a function candidate.
+// Names that are not plain identifiers, or pkg::name, are left alone: this
+// does not parse formals or invent a call.
+func consoleCandidateFunction(item integrations.ConsoleSuggestion) (string, bool) {
+	if item.Kind != integrations.ConsoleFunction {
+		return "", false
+	}
+	name := strings.TrimSuffix(item.Label, "()")
+	if name == "" || len(name) > 512 || !utf8.ValidString(name) {
+		return "", false
+	}
+	for _, r := range name {
+		if r == ':' || r == '.' || r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) {
+			continue
+		}
+		return "", false
+	}
+	return name, true
 }
 
 func (m *scienceConsoleSuggestions) current(editor *text.Editor) bool {
@@ -379,6 +404,7 @@ func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
 	case event.Modifiers == 0 && event.Key == gfx.KeyEnter && v.suggestionEnter():
 	case m.open && event.Modifiers == 0 && scienceConsoleNavigate(event.Key, &m.list, len(m.edits.Items)):
 		m.acceptEnter = true
+		a.requestSelectedCandidateSignature(&p.science)
 	case event.Key == gfx.KeyEnter && event.Modifiers == ui.Shift && p.science.active() == &integrations.R:
 		v.insertConsoleBreak(false)
 	case event.Key == gfx.KeyEnter && (event.Modifiers == 0 || event.Modifiers == ui.Primary):

@@ -157,6 +157,7 @@ func TestScienceConsoleArkRequest(t *testing.T) {
 	if len(items) != 2 || items[0].Insert != "mean()" || items[0].Source != "Ark" || items[1].Insert != "mean.custom()" || items[1].Source != "Ark" || docs.IsOpen(r.URI) {
 		t.Fatalf("unexpected list or leaked document: %+v", items)
 	}
+	answerCandidateSignature(t, h, k, server, json.RawMessage(`{"signatureHelp":{"signatures":[]}}`))
 	h.key(gfx.KeyEscape)
 	next := trigger()
 	a.applyPluginSemanticEvent(server, event)
@@ -381,6 +382,26 @@ func assertConsoleSignatureHighlight(t *testing.T, h *harness, usage, first, act
 	}
 }
 
+func answerCandidateSignature(t *testing.T, h *harness, k *consoleArkKernel, server *pluginServer, result json.RawMessage) core.PluginSemanticRequest {
+	t.Helper()
+	var req core.PluginSemanticRequest
+	select {
+	case req = <-k.requests:
+	case <-time.After(3 * time.Second):
+		t.Fatal("selected function did not ask for signatureHelp")
+	}
+	if req.Operation != string(pluginSemanticSignatureHelp) || !scienceConsoleArkURI(req.URI) {
+		t.Fatalf("signature request = %+v", req)
+	}
+	h.app.applyPluginSemanticEvent(server, core.BackendEvent{
+		URI: req.URI, Method: pluginMethodSignatureHelp, OperationID: req.OperationID, Result: result,
+	})
+	h.await("candidate signature", func() bool {
+		return h.app.project.science.panels.suggestions.signature.pending == nil
+	})
+	return req
+}
+
 func signatureActiveFill(h *harness, label app.Label) bool {
 	for _, primitive := range h.driver.Snapshot().Primitives {
 		if primitive.Kind != app.RectanglePrimitive || primitive.Radius <= 0 || primitive.Color != h.app.colors.Active {
@@ -532,6 +553,108 @@ func TestScienceConsoleSignatureHelp(t *testing.T) {
 	case req := <-k.requests:
 		t.Fatalf("detached console requested %s", req.Operation)
 	default:
+	}
+}
+
+func TestScienceConsoleArkRuntimeSignature(t *testing.T) {
+	h, k, server := fakeConsoleArk(t)
+	a, s := h.app, &h.app.project.science
+	v := &s.panels
+	const staticFormals = "formula, family, data, subset, weights, na.action"
+	const usage = "glm(formula, family = gaussian)"
+	const helpText = "Fit a generalized linear model."
+	if len(s.consoleIndex.Members) != 0 || len(s.objects) != 0 {
+		t.Fatal("glm already has a session signature")
+	}
+	visible := func(value string) bool {
+		t.Helper()
+		return h.shows(value) || h.showsWrapped(value)
+	}
+	kind := consoleLSPFunction
+	v.prompt.SetText("gl")
+	if v.editor == nil {
+		v.editor = v.prompt.GetEditor()
+	}
+	v.editor.MoveTo(utf8.RuneCountInString("gl"), false)
+	h.redraw()
+	v.editor.MoveTo(utf8.RuneCountInString("gl"), false)
+	input := a.scienceConsoleInput(v.fieldID, &app.TextInput{Editor: v.editor})
+	if input == nil || input.OnEvent == nil {
+		t.Fatal("no console input handler")
+	}
+	if _, err := input.OnEvent(app.TextEvent{Kind: app.TextInsert, Text: "m"}); err != nil {
+		t.Fatal(err)
+	}
+	var completion core.PluginSemanticRequest
+	select {
+	case completion = <-k.requests:
+	case <-time.After(3 * time.Second):
+		t.Fatal("completion request did not start")
+	}
+	if completion.Operation != string(pluginSemanticCompletion) || !scienceConsoleArkURI(completion.URI) || v.prompt.Text() != "glm" {
+		t.Fatalf("completion = %+v draft %q", completion, v.prompt.Text())
+	}
+	a.applyPluginSemanticEvent(server, core.BackendEvent{
+		URI: completion.URI, Method: pluginMethodCompletion, OperationID: completion.OperationID,
+		Result: completionResult(t, core.PluginSemanticCompletionItem{Label: "glm", InsertText: "glm", Kind: &kind}),
+	})
+	h.await("glm completion", func() bool {
+		m := &v.suggestions
+		return m.ark == nil && m.open && len(m.edits.Items) == 1 && m.edits.Items[0].Label == "glm()" && m.edits.Items[0].Detail == ""
+	})
+	if visible(staticFormals) {
+		t.Fatal("attached console showed the static formals before signatureHelp")
+	}
+	doc := helpText
+	raw, err := json.Marshal(struct {
+		SignatureHelp core.PluginSemanticSignatureHelp `json:"signatureHelp"`
+	}{core.PluginSemanticSignatureHelp{
+		Signatures: []core.PluginSemanticSignatureInfo{{Label: usage, Documentation: &doc}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := answerCandidateSignature(t, h, k, server, raw)
+	if req.Position == nil || req.Position.Line != 0 || req.Position.UTF16Column != len("glm(") ||
+		!strings.Contains(string(req.SignatureHelpContext), `"triggerKind":1`) ||
+		strings.Contains(string(req.SignatureHelpContext), `"triggerCharacter"`) {
+		t.Fatalf("signature request = %+v context=%s", req, req.SignatureHelpContext)
+	}
+	h.redraw()
+	sig := v.suggestions.signature
+	if !sig.shown || sig.label != usage || sig.documentation != helpText || sig.candidate != "glm" {
+		t.Fatalf("signature = %+v", sig)
+	}
+	if !visible(usage) || !visible(helpText) {
+		t.Fatal("attached console hid the signatureHelp usage")
+	}
+	if visible(staticFormals) {
+		t.Fatal("attached console showed the static formals string")
+	}
+	if v.suggestionEnter() || v.prompt.Text() != "glm" || len(v.history) != 0 || s.client == nil {
+		t.Fatal("the signature changed completion or submitted the draft")
+	}
+
+	v.suggestions.close()
+	s.rStarted = false
+	v.prompt.SetText("")
+	if editor := v.prompt.GetEditor(); editor != nil {
+		v.editor = editor
+		editor.MoveTo(0, false)
+	}
+	h.redraw()
+	if visible(usage) || visible(helpText) {
+		t.Fatal("detached console kept the runtime signature")
+	}
+	h.typeText("glm")
+	if v.prompt.Text() != "glm" || !v.suggestions.open {
+		t.Fatalf("detached completion = %q open=%v", v.prompt.Text(), v.suggestions.open)
+	}
+	if !visible(staticFormals) {
+		t.Fatal("detached console hid the static formals")
+	}
+	if visible(usage) || visible(helpText) || v.suggestions.signature.shown || v.suggestions.signature.pending != nil {
+		t.Fatal("detached console invented a runtime signature")
 	}
 }
 
