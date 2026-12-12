@@ -388,6 +388,10 @@ name = "OpenIDE .pyw"
 extensions = ["pyw"]
 
 [[app.file_types]]
+name = "OpenIDE .qmd"
+extensions = ["qmd"]
+
+[[app.file_types]]
 name = "OpenIDE .r"
 extensions = ["r"]
 
@@ -400,8 +404,24 @@ name = "OpenIDE .rbx"
 extensions = ["rbx"]
 
 [[app.file_types]]
+name = "OpenIDE .rhistory"
+extensions = ["rhistory"]
+
+[[app.file_types]]
 name = "OpenIDE .rjs"
 extensions = ["rjs"]
+
+[[app.file_types]]
+name = "OpenIDE .rmarkdown"
+extensions = ["rmarkdown"]
+
+[[app.file_types]]
+name = "OpenIDE .rmd"
+extensions = ["rmd"]
+
+[[app.file_types]]
+name = "OpenIDE .rprofile"
+extensions = ["rprofile"]
 
 [[app.file_types]]
 name = "OpenIDE .rproj"
@@ -418,6 +438,10 @@ extensions = ["rs"]
 [[app.file_types]]
 name = "OpenIDE .rscript"
 extensions = ["rscript"]
+
+[[app.file_types]]
+name = "OpenIDE .rt"
+extensions = ["rt"]
 
 [[app.file_types]]
 name = "OpenIDE .sas"

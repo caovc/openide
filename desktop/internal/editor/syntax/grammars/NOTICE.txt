@@ -115,3 +115,10 @@ algorithm, MIT: internal/editor/textmate/LICENSE.vscode-textmate.md.
 Its Oniguruma-compatible regular expressions come from a modified copy of
 github.com/dlclark/regexp2 v1.12.0, MIT: internal/editor/textmate/internal/regexp2/LICENSE;
 the changes are listed in internal/editor/textmate/internal/regexp2/NOTICE.md.
+
+OpenIDE analysis languages
+
+- r.tmLanguage.json and rmd.tmLanguage.json: REditorSupport/vscode-R-syntax,
+  syntaxes at a7ee93b24cf3d1c49814ca686b4f8fbf151fdcd4, MIT (LICENSE.r-syntax.txt).
+  The R grammar also recognizes an Rscript shebang.
+- sas.tmLanguage.json: OpenIDE contributors, Apache-2.0.

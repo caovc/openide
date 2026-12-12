@@ -1,0 +1,36 @@
+{
+  "id": "science-highlighting",
+  "area": "数据科学",
+  "group": "编辑器",
+  "capability": "使用内置的 TextMate 语法高亮 R、SAS 和包含 R 代码块的 R Markdown、Quarto 文件。",
+  "owner": "OpenIDE",
+  "verification": "禁用语言插件后打开 R、Rmd、Qmd 和 SAS 文件，核对多行注释、字符串、宏变量、关键字、R 代码块和原有语言的颜色。",
+  "notes": "高亮不依赖解释器或项目执行权限。SAS 代码高亮也可在 Windows 以外的平台使用。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/editor/syntax/science_test.go",
+      "desktop/internal/editor/syntax/language_test.go",
+      "desktop/internal/editor/syntax/languages.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/editor/syntax/science_test.go",
+      "desktop/internal/editor/syntax/language_test.go",
+      "desktop/internal/editor/syntax/languages.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/editor/syntax/science_test.go",
+      "desktop/internal/editor/syntax/language_test.go",
+      "desktop/internal/editor/syntax/languages.go"
+    ]
+  }
+}

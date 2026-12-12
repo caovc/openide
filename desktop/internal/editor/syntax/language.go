@@ -46,8 +46,10 @@ var bundledGrammars = map[string]string{
 	"source.powershell":         "grammars/powershell.tmLanguage.json",
 	"source.proto":              "grammars/proto3.tmLanguage.json",
 	"source.python":             "grammars/MagicPython.tmLanguage.json",
+	"source.r":                  "grammars/r.tmLanguage.json",
 	"source.ruby":               "grammars/ruby.tmLanguage.json",
 	"source.rust":               "grammars/rust.tmLanguage.json",
+	"source.sas":                "grammars/sas.tmLanguage.json",
 	"source.shell":              "grammars/shell-unix-bash.tmLanguage.json",
 	"source.sql":                "grammars/sql.tmLanguage.json",
 	"source.swift":              "grammars/swift.tmLanguage.json",
@@ -66,6 +68,8 @@ var bundledGrammars = map[string]string{
 	"text.html.markdown":        "grammars/markdown.tmLanguage.json",
 	"text.html.php":             "grammars/php-html.tmLanguage.json",
 	"text.xml":                  "grammars/xml.tmLanguage.json",
+
+	"text.html.markdown.rmarkdown": "grammars/rmd.tmLanguage.json",
 }
 
 // hasBundledGrammar and loadBundledGrammar are the library of every Registry: a bundled
