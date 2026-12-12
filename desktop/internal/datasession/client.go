@@ -175,9 +175,20 @@ func (c *Client) command() (buildprocess.Spec, error) {
 	// A saved launcher may have moved or lost its permissions. Do not
 	// silently start a different installation from PATH in that case.
 	if err := scienceprefs.ValidateExecutable(c.executable); err != nil {
-		return buildprocess.Spec{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return buildprocess.Spec{}, launcherFailure(err)
 	}
 	return buildprocess.Spec{Executable: c.executable, Environment: make(map[string]string)}, nil
+}
+
+// The workbench already knows which launcher to show in its local prompt.
+// Keep paths from Stat, LookPath and process creation out of diagnostic logs.
+func launcherFailure(err error) error {
+	for _, reason := range []error{os.ErrNotExist, os.ErrPermission, os.ErrInvalid} {
+		if errors.Is(err, reason) {
+			return fmt.Errorf("%w: %w", ErrUnavailable, reason)
+		}
+	}
+	return ErrUnavailable
 }
 
 func (c *Client) start() error {
@@ -232,6 +243,9 @@ func (c *Client) start() error {
 		in.Close()
 		reader.Close()
 		writer.Close()
+		if c.executable != "" {
+			return launcherFailure(err)
+		}
 		return err
 	}
 	c.in, c.process, c.reader = in, process, reader

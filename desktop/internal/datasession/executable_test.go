@@ -67,6 +67,9 @@ func TestSessionInvalidExecutableNeverFallsBack(t *testing.T) {
 	if !errors.Is(err, ErrUnavailable) || !errors.Is(err, os.ErrNotExist) || c.process != nil || c.dir != "" {
 		t.Fatalf("invalid launcher fell back to a different runtime: %v", err)
 	}
+	if strings.Contains(err.Error(), dir) || strings.Contains(err.Error(), filepath.Base(selected)) {
+		t.Fatal("session diagnosis exposed a user-selected file path")
+	}
 	if err := c.Wait(ctx); err != nil {
 		t.Fatal(err)
 	}
