@@ -19,6 +19,13 @@ import (
 // A workbench owns one active interpreter. Replacing the client invalidates
 // all in-flight replies, including a reply queued before trust was revoked.
 type scienceState struct {
+	sasLibraryView
+	sasTaskView
+	sasFlowView
+	sasResults
+	libraries          []datasession.Library
+	schemaName         string
+	schema             []datasession.Column
 	provider           *integrations.Provider
 	client             *datasession.Client
 	busy               bool
@@ -50,6 +57,7 @@ func (a *App) stopScienceClient(client *datasession.Client) {
 }
 
 func (a *App) closeScience(p *project) {
+	a.cancelScienceAgentCall(p)
 	if s := &p.science; s.client != nil {
 		a.stopScienceClient(s.client)
 	}
@@ -62,12 +70,18 @@ func (a *App) changeScience(p *project, provider *integrations.Provider, after f
 		return
 	}
 	s := &p.science
+	if s.sasFlowView.editor != nil || s.sasFlowView.pending != "" {
+		a.notify(i18n.Shared(a.language(), "desktop.sasFlow.finishEdit"))
+		return
+	}
 	client := s.client
 	apply := func() {
 		if a.project != p || s.client != client {
 			return
 		}
+		flow := s.sasFlowView.stopped()
 		a.closeScience(p)
+		s.sasFlowView = flow
 		s.provider = provider
 		if after != nil {
 			after()
@@ -161,7 +175,7 @@ func (a *App) runScience(p *project, d *document, whole bool) {
 			return
 		}
 		a.ensureScienceLayout(p)
-		a.sendScience(p, datasession.Request{Op: "execute", Code: code})
+		a.sendScience(p, datasession.Request{Op: "execute", Code: code, Complete: whole})
 	}
 	a.requireProjectTrust(p, func() {
 		if provider != p.science.active() {
@@ -211,10 +225,15 @@ func (a *App) sendScience(p *project, req datasession.Request) {
 		client := s.client
 		s.busy = true
 		if req.Op == "execute" {
+			if s.active() == &integrations.SAS {
+				// Wrapping arbitrary selections in ODS statements can corrupt
+				// DATALINES and unfinished macros. Only opt in for complete submissions.
+				req.HTML = s.sasResults.htmlEnabled && req.Complete
+			}
 			s.panels.remember(req.Code)
 			scienceAppend(&s.console, "> "+strings.ReplaceAll(req.Code, "\n", "\n+ "), i18n.Shared(a.language(), "desktop.science.truncated"))
 		}
-		if req.Op == "execute" || req.Op == "inspect" || strings.HasPrefix(req.Op, "renv") {
+		if req.FlowStep == "" && !req.Silent && (req.Op == "execute" || req.Op == "inspect" || strings.HasPrefix(req.Op, "renv")) {
 			a.openToolWindow(itemScience)
 			s.panels.console.view.ScrollToEnd()
 		}
@@ -234,12 +253,15 @@ func (a *App) sendScience(p *project, req datasession.Request) {
 }
 
 func (a *App) receiveScience(p *project, req datasession.Request, r datasession.Response, err error) {
+	defer a.scienceAgentFinished(p, req, r, err)
+	defer a.sasFlowFinished(p, req, r, err)
 	s, lang := &p.science, a.language()
 	s.busy = false
 	omitted := i18n.Shared(lang, "desktop.science.truncated")
 	scienceAppend(&s.console, r.Output, omitted)
 	scienceAppend(&s.log, r.Log, omitted)
-	if r.Log != "" {
+	scienceAppend(&s.log, r.Diagnostics, omitted)
+	if r.Log != "" || r.Diagnostics != "" {
 		s.panels.log.view.ScrollToEnd()
 	}
 	if err != nil {
@@ -250,6 +272,9 @@ func (a *App) receiveScience(p *project, req datasession.Request, r datasession.
 		a.closeScienceTable(p)
 		s.objects, s.packages, s.table = nil, nil, nil
 		s.scienceViewers = scienceViewers{}
+		s.libraries, s.schema, s.schemaName = nil, nil, ""
+		s.sasLibraryView = sasLibraryView{}
+		s.sasResults.clearHTML()
 		s.grid = scienceGrid{}
 		r.Error = i18n.SharedFormat(lang, "desktop.science.failed", map[string]string{"reason": err.Error()})
 		if errors.Is(err, datasession.ErrUnavailable) {
@@ -259,13 +284,39 @@ func (a *App) receiveScience(p *project, req datasession.Request, r datasession.
 	if r.Error != "" {
 		scienceAppend(&s.console, "! "+r.Error, omitted)
 		scienceAppend(&s.log, r.Error, omitted)
-		a.openToolWindow(itemScience)
+		if req.FlowStep == "" && !req.Silent {
+			a.openToolWindow(itemScience)
+		}
+	}
+	if s.active() == &integrations.SAS && req.Op == "execute" {
+		s.sasResults.record(req, r)
+		if req.FlowStep == "" && !req.Silent {
+			if r.OK && err == nil {
+				a.openToolWindow(itemScienceViewer)
+			} else {
+				a.openToolWindow(itemScienceLog)
+			}
+		}
+	}
+	if err != nil {
+		return
+	}
+	if r.Libraries != nil {
+		s.libraries = r.Libraries
+	}
+	if req.Op == "schema" && r.OK {
+		s.schemaName, s.schema = req.Name, r.Schema
+	} else if req.Op == "execute" || req.Op == "objects" && r.OK {
+		s.schemaName, s.schema = "", nil
 	}
 	if r.Objects != nil {
 		s.objects = r.Objects
 	}
 	if r.Packages != nil {
 		s.packages = r.Packages
+	}
+	if req.Silent {
+		return
 	}
 	if len(r.Plots) > 0 {
 		a.addSciencePlots(p, r.Plots)
@@ -277,18 +328,19 @@ func (a *App) receiveScience(p *project, req datasession.Request, r datasession.
 		s.help = r.Help
 	}
 	if r.Table != nil {
-		bringTable := req.Op != "table" || (!p.scienceTableOpen() && req.Name != s.tableRequest.Name) || req.Limit == 0
+		bringTable := req.AgentCall != "" || req.Op != "table" || (!p.scienceTableOpen() && req.Name != s.tableRequest.Name) || req.Limit == 0
 
 		s.table = r.Table
 		if req.Op != "table" {
 			req = datasession.Request{Op: "table", Name: r.Table.Name}
 		}
+		req.AgentCall, req.FlowStep = "", ""
 		s.tableRequest = req
 		if bringTable {
 			a.openScienceTable(p)
 		}
 	}
-	if !r.OK {
+	if !r.OK || req.FlowStep != "" {
 		return
 	}
 	switch {

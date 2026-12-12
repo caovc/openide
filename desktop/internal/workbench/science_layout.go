@@ -21,8 +21,59 @@ type scienceLayout struct {
 }
 
 var scienceTools = []string{itemScience, itemScienceLog, itemScienceVariables, itemSciencePackages, itemSciencePlots, itemScienceViewer, itemScienceHelp}
+var defaultScienceTools = []string{itemScienceVariables, itemSciencePlots, itemScience}
 
 func isScienceItem(id string) bool { return slices.Contains(scienceTools, id) }
+
+func (c *chromeState) isScienceDefault(id string) bool {
+	return slices.Contains(c.scienceDefaults, id)
+}
+
+// The same window can open another local project without reloading chrome.
+// Discard just the panes it opened on detection, preserving subsequent edits.
+func (c *chromeState) clearScienceDefaults() {
+	if len(c.scienceDefaults) == 0 {
+		return
+	}
+	layout := c.layout
+	layout.Open = slices.DeleteFunc(slices.Clone(layout.Open), c.isScienceDefault)
+	c.scienceDefaults = nil
+	c.apply(layout)
+}
+
+func (c *chromeState) rememberScienceAction(action core.ChromeAction) {
+	if action == core.ResetChrome() {
+		c.scienceDefaults, c.closedScience = nil, nil
+		return
+	}
+	// A moved default is now an explicit placement. A replaced one is no
+	// longer temporary, even if its user later opens it again by hand.
+	c.scienceDefaults = slices.DeleteFunc(c.scienceDefaults, func(id string) bool {
+		i := catalogIndex[id]
+		return !c.isOpen(i) || c.zoneOf(i) != catalog[i].zone
+	})
+	// Only a direct close opts out. Opening a terminal in the console's
+	// slot, for example, should not disable the console in other projects.
+	for _, id := range scienceTools {
+		if action != core.ToggleChrome(id) && action != core.SetChromeOpen(id, false) && action != core.SetChromeOpen(id, true) {
+			continue
+		}
+		for _, pane := range defaultScienceTools {
+			if catalog[catalogIndex[pane]].zone != catalog[catalogIndex[id]].zone {
+				continue
+			}
+			at := slices.Index(c.closedScience, pane)
+			if c.isOpen(catalogIndex[id]) {
+				if at >= 0 {
+					c.closedScience = slices.Delete(c.closedScience, at, at+1)
+				}
+			} else if at < 0 {
+				c.closedScience = append(c.closedScience, pane)
+			}
+			return
+		}
+	}
+}
 
 func (a *App) detectScienceProject(p *project) {
 	if p.standalone || p.remote != nil {
@@ -42,17 +93,23 @@ func (a *App) ensureScienceLayout(p *project) {
 		return
 	}
 	p.scienceLayout.initialized = true
-	// Don't undo a saved rearrangement or reopen a panel the user closed.
-	for _, id := range scienceTools {
+	// A saved Results or Help pane only occupies its own slot. Refill the
+	// other default slots without disturbing moved, hidden or closed panes.
+	for _, id := range defaultScienceTools {
 		idx := catalogIndex[id]
-		if a.chrome.isOpen(idx) || a.chrome.zoneOf(idx) != catalog[idx].zone || a.chrome.isHidden(idx) {
-			return
+		if a.chrome.isOpen(idx) || a.chrome.zoneOf(idx) != catalog[idx].zone ||
+			a.chrome.isHidden(idx) || slices.Contains(a.chrome.closedScience, id) {
+			continue
 		}
-	}
-	for _, id := range []string{itemScienceVariables, itemSciencePlots, itemScience} {
-		s, _ := a.chrome.zoneOf(catalogIndex[id]).slot()
-		if a.chrome.open[s] < 0 {
-			a.openToolWindow(id)
+		// Check the kernel layout, which also remembers remote panels such
+		// as Ports that are not visible in a local project's slots.
+		at := a.chrome.zoneOf(catalogIndex[id])
+		occupied := slices.ContainsFunc(a.chrome.layout.Open, func(other string) bool {
+			i, known := a.chrome.index[other]
+			return known && a.chrome.zoneOf(i) == at
+		})
+		if !occupied && a.applyChrome(core.SetChromeOpen(id, true)) {
+			a.chrome.scienceDefaults = append(a.chrome.scienceDefaults, id)
 		}
 	}
 }
@@ -77,6 +134,12 @@ func (a *App) restoreScienceLayout(p *project) {
 	for _, id := range []string{itemProject, itemScienceVariables, itemSciencePlots, itemScience} {
 		a.openToolWindow(id)
 	}
+	// Explicitly restoring the layout also accepts any defaults which were
+	// already visible and therefore produced no open action.
+	if len(a.chrome.scienceDefaults)+len(a.chrome.closedScience) != 0 {
+		a.chrome.scienceDefaults, a.chrome.closedScience = nil, nil
+		a.saveChrome()
+	}
 }
 
 func (a *App) selectScienceTool(p *project, id string) {
@@ -88,6 +151,10 @@ func (a *App) selectScienceTool(p *project, id string) {
 		p.scienceLayout.expanded = id
 	}
 	a.openToolWindow(id)
+	if i := slices.Index(a.chrome.scienceDefaults, id); i >= 0 {
+		a.chrome.scienceDefaults = slices.Delete(a.chrome.scienceDefaults, i, i+1)
+		a.saveChrome()
+	}
 	s := &p.science
 	if id == itemScience {
 		s.panels.focusConsole = true
@@ -106,16 +173,16 @@ func (a *App) scienceHeader(c ui.C, p *project, id string) {
 		it := a.chrome.catalog[other]
 		if isScienceItem(it.id) {
 			peers = append(peers, it.id)
-			labels = append(labels, it.label(a.text))
+			labels = append(labels, a.toolTitle(it))
 		}
 	}
 	if !slices.Contains(peers, id) {
 		peers = append(peers, id)
-		labels = append(labels, a.chrome.catalog[index].label(a.text))
+		labels = append(labels, a.toolTitle(a.chrome.catalog[index]))
 	}
 	a.toolTabsWith(c.Part("tabs"), slices.Index(peers, id), labels, func(i int) { a.selectScienceTool(p, peers[i]) })
 	if id == itemScience {
-		a.scienceSessionActions(c.Part("runtime"), p)
+		a.scienceSessionActions(c, p)
 	} else {
 		ui.Spacer(c)
 	}

@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.sasLibrary.collapseAll",
+      "description": "Collapse the SAS library tree without affecting other panes",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.sasLibrary.search",
+      "description": "Filter SAS libraries and data sets by name or label",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.sasLibrary.server",
+      "description": "Root of the library tree for the local SAS session",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.sasLibrary.empty",
+      "description": "Prompt when the library list has not been loaded",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.sasLibrary.fields",
+      "description": "Toggle the columns of a SAS table in the tree",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.sasLibrary.query",
+      "description": "Open the query builder for the selected data set",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.sasLibrary.summary",
+      "description": "Open the summary statistics task with the selected data set",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.sasLibrary.shape",
+      "description": "Dimensions of the selected SAS data set",
+      "platforms": ["desktop"],
+      "parameters": {
+        "rows": "string",
+        "columns": "string"
+      }
+    },
+    {
+      "id": "desktop.sasLibrary.number",
+      "description": "Numeric SAS column type",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.sasLibrary.character",
+      "description": "Character SAS column type",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.sasLibrary.properties",
+      "description": "Data type, storage length and format of the selected SAS column",
+      "platforms": ["desktop"],
+      "parameters": {
+        "type": "string",
+        "length": "string",
+        "format": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.sasLibrary.collapseAll": "Collapse all SAS libraries",
+      "desktop.sasLibrary.search": "Search libraries and tables",
+      "desktop.sasLibrary.server": "Local SAS server",
+      "desktop.sasLibrary.empty": "Refresh to list SAS libraries.",
+      "desktop.sasLibrary.fields": "Show or hide columns",
+      "desktop.sasLibrary.query": "Query builder",
+      "desktop.sasLibrary.summary": "Summary statistics",
+      "desktop.sasLibrary.shape": "Rows {rows}   ·   Columns {columns}",
+      "desktop.sasLibrary.number": "Numeric",
+      "desktop.sasLibrary.character": "Character",
+      "desktop.sasLibrary.properties": "{type}   Length {length}   Format {format}"
+    },
+    "zh-CN": {
+      "desktop.sasLibrary.collapseAll": "折叠所有 SAS 逻辑库",
+      "desktop.sasLibrary.search": "搜索库和数据表",
+      "desktop.sasLibrary.server": "本地 SAS 服务器",
+      "desktop.sasLibrary.empty": "点击刷新以列出 SAS 库。",
+      "desktop.sasLibrary.fields": "显示或隐藏字段",
+      "desktop.sasLibrary.query": "查询设计器",
+      "desktop.sasLibrary.summary": "汇总统计",
+      "desktop.sasLibrary.shape": "{rows} 行   {columns} 列",
+      "desktop.sasLibrary.number": "数值型",
+      "desktop.sasLibrary.character": "字符型",
+      "desktop.sasLibrary.properties": "{type}   长度 {length}   格式 {format}"
+    }
+  }
+}

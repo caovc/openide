@@ -141,7 +141,9 @@ func (a *App) continueConversation(p *project, conversation *agentConversation, 
 	if record != nil && record.viewer {
 		reader = &record.view
 	}
+	ensureScienceAgent := a.prepareScienceAgent(p)
 	a.background(p, agentStartTimeout, func(ctx context.Context) func(*App) {
+		ensureScienceAgent(ctx)
 		previous := oldID
 		var session, path string
 		var probe uint64

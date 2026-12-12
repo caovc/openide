@@ -23,7 +23,7 @@ func (a *App) scienceQueryDialog(c ui.C, g *scienceGrid, title string, busy bool
 				ui.Select(c.Part("limit"), &q.limit, queryLimits, strconv.Itoa).Label(label).Width(84).Shrink(0)
 			})
 			ui.Divider(c)
-			ui.Scroll(c.Part("rules")).Scrollbars().FillWidth().Grow(1).MinHeight(0).Gap(8).Children(func() {
+			ui.Scroll(c.Part("rules")).Scrollbars().FillWidth().Grow(1).MinHeight(0).Pad(3).Gap(8).Children(func() {
 				button := func(k ui.C, heading, action string, off bool, add func()) {
 					ui.Row(k).FillWidth().Shrink(0).Items(ui.Center).Children(func() {
 						ui.Text(k, heading).Bold()

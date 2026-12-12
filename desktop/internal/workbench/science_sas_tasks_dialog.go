@@ -1,0 +1,194 @@
+package workbench
+
+import (
+	"context"
+	"errors"
+
+	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
+	"github.com/caovc/openide/integrations/sascode"
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/ui"
+)
+
+func sasTaskLabel(lang i18n.Language, value string) string {
+	switch value {
+	case "query":
+		return i18n.Shared(lang, "desktop.sasTasks.query")
+	case "summary":
+		return i18n.Shared(lang, "desktop.sasTasks.summary")
+	case "frequency":
+		return i18n.Shared(lang, "desktop.sasTasks.frequency")
+	case "sort":
+		return i18n.Shared(lang, "desktop.sasTasks.sort")
+	case "chart":
+		return i18n.Shared(lang, "desktop.sasTasks.chart")
+	case "contents":
+		return i18n.Shared(lang, "desktop.sasTasks.contents")
+	case "correlation":
+		return i18n.Shared(lang, "desktop.sasTasks.correlation")
+	case "regression":
+		return i18n.Shared(lang, "desktop.sasTasks.regression")
+	case "import":
+		return i18n.Shared(lang, "desktop.sasTasks.import")
+	case "export":
+		return i18n.Shared(lang, "desktop.sasTasks.export")
+	case "left":
+		return i18n.Shared(lang, "desktop.sasTasks.left")
+	case "inner":
+		return i18n.Shared(lang, "desktop.sasTasks.inner")
+	case "count":
+		return i18n.Shared(lang, "desktop.sasTasks.count")
+	case "sum":
+		return i18n.Shared(lang, "desktop.sasTasks.sum")
+	case "mean":
+		return i18n.Shared(lang, "desktop.sasTasks.mean")
+	case "min":
+		return i18n.Shared(lang, "desktop.sasTasks.min")
+	case "max":
+		return i18n.Shared(lang, "desktop.sasTasks.max")
+	case "histogram":
+		return i18n.Shared(lang, "desktop.sasTasks.histogram")
+	case "bar":
+		return i18n.Shared(lang, "desktop.sasTasks.bar")
+	case "scatter":
+		return i18n.Shared(lang, "desktop.sasTasks.scatter")
+	case "line":
+		return i18n.Shared(lang, "desktop.sasTasks.line")
+	}
+	return i18n.Shared(lang, "desktop.sasTasks.none")
+}
+
+func sasTaskError(lang i18n.Language, err error) string {
+	switch err {
+	case sascode.ErrTable:
+		return i18n.Shared(lang, "desktop.sasTasks.invalidTable")
+	case sascode.ErrTarget:
+		return i18n.Shared(lang, "desktop.sasTasks.invalidTarget")
+	case sascode.ErrPath:
+		return i18n.Shared(lang, "desktop.sasTasks.invalidPath")
+	case sascode.ErrColumn:
+		return i18n.Shared(lang, "desktop.sasTasks.invalidColumn")
+	case sascode.ErrJoin:
+		return i18n.Shared(lang, "desktop.sasTasks.invalidJoin")
+	case sascode.ErrNumeric:
+		return i18n.Shared(lang, "desktop.sasTasks.numeric")
+	case sascode.ErrFilter:
+		return i18n.Shared(lang, "desktop.sasTasks.invalidFilter")
+	default:
+		return i18n.Shared(lang, "desktop.sasTasks.invalidTask")
+	}
+}
+
+func (a *App) sasTaskDialog(c ui.C, p *project, d *sasTaskDraft) {
+	lang, t := a.language(), &d.spec
+	title := sasTaskLabel(lang, t.Mode)
+	busy := p.science.busy || d.browsing
+	var code string
+	ui.Modal(c, &d.open, title, ui.ModalSpec{Width: 936, Height: 570}, func() {
+		ui.Row(c.Part("content")).Fill().Gap(14).Children(func() {
+			ui.Scroll(c.Part("configuration")).FillHeight().Grow(5).Basis(0).MinWidth(0).Scrollbars().Gap(10).PadX(3).Children(func() {
+				if t.Source.Name != "" {
+					ui.Text(c, t.Source.Name).Mono().Bold().Color(a.colors.Accent).FillWidth().Ellipsis().EllipsisTooltip(true)
+				}
+				if !d.ready() {
+					if busy {
+						ui.Spinner(c)
+					} else {
+						ui.Paragraph(c, i18n.Shared(lang, "desktop.sasTasks.emptySchema"), 3).Color(a.colors.Subtle)
+						if ui.Button(c.Part("read"), i18n.Shared(lang, "desktop.sasTasks.load")).Outline().Clicked() {
+							c.After(func() { a.sendScience(p, datasession.Request{Op: "schema", Name: t.Source.Name}) })
+						}
+					}
+					return
+				}
+				a.sasTaskSettings(c.Part("roles"), p, d)
+			})
+			ui.Divider(c).FillHeight()
+			ui.Column(c.Part("program")).FillHeight().Grow(4).Basis(0).MinWidth(0).Gap(8).Children(func() {
+				label := i18n.Shared(lang, "desktop.sasTasks.preview")
+				ui.Text(c, label).Bold()
+				var err error
+				if d.ready() {
+					code, err = t.Build()
+				}
+				ui.Column(c.Part("code")).FillWidth().Grow(1).MinHeight(0).Clip().Background(a.colors.Editor).Children(func() {
+					switch {
+					case err != nil:
+						a.panelMessage(c, sasTaskError(lang, err), a.colors.Subtle)
+					case code == "":
+						a.panelMessage(c, i18n.Shared(lang, "desktop.sasTasks.emptySchema"), a.colors.Subtle)
+					default:
+						a.scienceOutput(c, p, &d.preview, code, "", label, "")
+					}
+				})
+				if dst := t.Destination(); dst != d.destination {
+					d.destination, d.confirmed = dst, false
+				}
+				if d.destination != "" {
+					ui.Text(c, i18n.Shared(lang, "desktop.sasTasks.target")).Color(a.colors.Subtle)
+					ui.Text(c, d.destination).Mono().FillWidth().Ellipsis().EllipsisTooltip(true)
+					ui.Checkbox(c.Part("acknowledge"), &d.confirmed, i18n.Shared(lang, "desktop.sasTasks.confirm")).FillWidth()
+				}
+			})
+		})
+	}, func() {
+		if ui.Button(c.Part("cancel"), i18n.Shared(lang, "ui.cancel")).Outline().Clicked() {
+			d.open = false
+		}
+		ui.Spacer(c)
+		if ui.Button(c.Part("copy"), i18n.Shared(lang, "desktop.sasTasks.copy")).Icon(icons.Copy).Ghost().Disabled(code == "").Clicked() {
+			c.After(func() { a.copyMenuText(code) })
+		}
+		disabled := busy || code == "" || d.destination != "" && !d.confirmed
+		if ui.Button(c.Part("step"), i18n.Shared(lang, "desktop.sasTasks.addStep")).Icon(icons.Plus).Outline().Disabled(disabled).Clicked() {
+			d.open = false
+			c.After(func() { a.addSASFlowStep(p, title, code) })
+		}
+		if ui.Button(c.Part("run"), i18n.Shared(lang, "workbench.run")).Icon(icons.Play).Disabled(disabled).Clicked() {
+			d.open = false
+			c.After(func() { a.sendScience(p, datasession.Request{Op: "execute", Code: code, Complete: true}) })
+		}
+	})
+}
+
+// The file panel only selects a path. SAS performs the transfer when the
+// confirmed code is run, under the same trust check as an editor selection.
+func (a *App) sasTaskFile(p *project, d *sasTaskDraft) {
+	if d.browsing {
+		return
+	}
+	d.browsing = true
+	save := d.spec.Mode == "export"
+	title := i18n.Shared(a.language(), "desktop.sasTasks.browse")
+	filters := []app.FileFilter{{Name: i18n.Shared(a.language(), "desktop.sasTasks.file"), Pattern: "*.csv"}}
+	a.background(p, 0, func(ctx context.Context) func(*App) {
+		var path string
+		var err error
+		if save {
+			path, err = app.SaveFile(app.SaveFileOptions{Title: title, DefaultExtension: "csv", Filters: filters})
+		} else {
+			var paths []string
+			paths, err = app.OpenFiles(app.OpenFileOptions{Title: title, Filters: filters})
+			if len(paths) > 0 {
+				path = paths[0]
+			}
+		}
+		return func(a *App) {
+			if p.science.sasTaskView.task != d {
+				return
+			}
+			d.browsing = false
+			if errors.Is(err, app.ErrCanceled) || errors.Is(err, context.Canceled) {
+				return
+			}
+			if err != nil {
+				a.operationFailed("sas_task_csv", documentLogError(err))
+				a.notifyError(i18n.Shared(a.language(), "desktop.sasTasks.openFailed"))
+			} else if path != "" {
+				d.spec.File = path
+			}
+		}
+	})
+}

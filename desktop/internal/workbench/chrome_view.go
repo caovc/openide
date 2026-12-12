@@ -26,7 +26,7 @@ import (
 // bare number.
 func (a *App) chromeBox(row ui.Box, id gfx.ID, i int, open bool, value string, iconOnly bool) ui.Box {
 	it := a.chrome.catalog[i]
-	label := it.label(a.text)
+	label := a.toolTitle(it)
 	if it.id == itemChanges {
 		// The label of the changes item is a fixed "No changes"; the reading says how many.
 		label = value
@@ -495,7 +495,7 @@ func (a *App) hiddenToolWindowList(c ui.C, anchor ui.Box, z zone) {
 // is marked as selected. It returns the row, for its context menu, and whether it was clicked.
 func (a *App) hiddenToolWindowRow(c ui.C, i int) (ui.Box, bool) {
 	it := a.chrome.catalog[i]
-	label := it.label(a.text)
+	label := a.toolTitle(it)
 	open := a.chrome.isOpen(i)
 	row := ui.Row(c).FillWidth().Height(chromeMenuRow).Shrink(0).Items(ui.Center).Gap(chromeMenuGap).PadX(chromeEdge).
 		Radius(a.theme.Metrics.RadiusItem()).
@@ -891,7 +891,7 @@ func (a *App) stripeButtonMenu(c ui.C, i int, at zone) func(*ui.MenuItems) {
 		language := a.language()
 		id := a.chrome.catalog[i].id
 		if a.chrome.isOpen(i) {
-			label := a.chrome.catalog[i].label(a.text)
+			label := a.toolTitle(a.chrome.catalog[i])
 			if menu.Item(i18n.SharedFormat(language, "native.hideToolWindow", map[string]string{"arg1": label})).Clicked() {
 				c.After(func() {
 					a.performed("workbench.toolWindow.hide", surfaceContextMenu)

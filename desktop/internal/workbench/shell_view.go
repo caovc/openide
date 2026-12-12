@@ -140,7 +140,7 @@ func (a *App) shellPanel(c ui.C, s slot, index int, hidden *slot) ui.Box {
 		// The header is a target of its own so a right-click on it offers to hide the tool
 		// window, as the earlier client's tool window headers did.
 		hk := c.Part("header")
-		title := tool.label(a.text)
+		title := a.toolTitle(tool)
 		headerRow := ui.Row(hk).FillWidth().Height(header).Shrink(0).Items(ui.Center).Gap(shellHeaderGap).PadSides(0, 8, 0, 12).
 			HitWith(ui.ID(hk), i18n.Shared(a.language(), "desktop.panel.header"), gfx.HitOptions{Value: title, SkipFocus: true})
 		headerRow.Children(func() {
@@ -153,7 +153,7 @@ func (a *App) shellPanel(c ui.C, s slot, index int, hidden *slot) ui.Box {
 			} else if tool.id == itemCommit && p != nil {
 				a.commitTabs(c)
 			} else if tool.id != itemAgents || !a.agentsSwitcherShown(p) {
-				ui.Text(c, tool.label(a.text)).Color(a.colors.Text).Weight(gfx.WeightBold).Ellipsis()
+				ui.Text(c, title).Color(a.colors.Text).Weight(gfx.WeightBold).Ellipsis()
 			}
 			if tabbed {
 				a.gitTabs(c)

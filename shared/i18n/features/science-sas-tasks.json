@@ -1,0 +1,614 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.sasTasks.source",
+      "description": "SAS task builder, Source table",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.choose",
+      "description": "SAS task builder, Select a table",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.prepare",
+      "description": "SAS task builder, Query and prepare",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.analyze",
+      "description": "SAS task builder, Analyze",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.transfer",
+      "description": "SAS task builder, Import and export",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.query",
+      "description": "SAS task builder, Query builder",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.summary",
+      "description": "SAS task builder, Summary statistics",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.frequency",
+      "description": "SAS task builder, Frequency tables",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.sort",
+      "description": "SAS task builder, Sort data",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.chart",
+      "description": "SAS task builder, Charts",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.contents",
+      "description": "SAS task builder, Table attributes",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.correlation",
+      "description": "SAS task builder, Correlation",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.regression",
+      "description": "SAS task builder, Linear regression",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.import",
+      "description": "SAS task builder, Import CSV",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.export",
+      "description": "SAS task builder, Export CSV",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.preview",
+      "description": "SAS task builder, SAS code",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.copy",
+      "description": "SAS task builder, Copy code",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.addStep",
+      "description": "SAS task builder, Add to flow",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.output",
+      "description": "SAS task builder, Output table",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.optional",
+      "description": "SAS task builder, Leave blank to list up to 100 rows",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.file",
+      "description": "SAS task builder, CSV file",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.browse",
+      "description": "SAS task builder, Choose CSV file",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.load",
+      "description": "SAS task builder, Read columns",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.join",
+      "description": "SAS task builder, Join",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.other",
+      "description": "SAS task builder, Second table",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.inner",
+      "description": "SAS task builder, Inner join",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.left",
+      "description": "SAS task builder, Left join",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.none",
+      "description": "SAS task builder, None",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.leftKey",
+      "description": "SAS task builder, Left key",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.rightKey",
+      "description": "SAS task builder, Right key",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.columns",
+      "description": "SAS task builder, Columns",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.predictors",
+      "description": "SAS task builder, Predictors",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.addColumn",
+      "description": "SAS task builder, Add column",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.removeColumn",
+      "description": "SAS task builder, Remove column",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.all",
+      "description": "SAS task builder, All columns in the source table",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.allNumeric",
+      "description": "SAS task builder, All numeric columns",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.group",
+      "description": "SAS task builder, Group by",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.measure",
+      "description": "SAS task builder, Measure",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.aggregate",
+      "description": "SAS task builder, Aggregation",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.count",
+      "description": "SAS task builder, Row count",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.sum",
+      "description": "SAS task builder, Sum",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.mean",
+      "description": "SAS task builder, Mean",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.min",
+      "description": "SAS task builder, Minimum",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.max",
+      "description": "SAS task builder, Maximum",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.chartType",
+      "description": "SAS task builder, Chart type",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.histogram",
+      "description": "SAS task builder, Histogram",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.bar",
+      "description": "SAS task builder, Bar chart",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.scatter",
+      "description": "SAS task builder, Scatter plot",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.line",
+      "description": "SAS task builder, Line chart",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.x",
+      "description": "SAS task builder, X variable",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.y",
+      "description": "SAS task builder, Y variable",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.response",
+      "description": "SAS task builder, Response",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.frequencyColumn",
+      "description": "SAS task builder, Frequency variable",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.confirm",
+      "description": "SAS task builder, I confirm that SAS may create or replace this destination.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.target",
+      "description": "SAS task builder, Destination",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.invalidTable",
+      "description": "SAS task builder, Choose a valid SAS table in LIBRARY.TABLE form.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.invalidTarget",
+      "description": "SAS task builder, Enter LIBRARY.TABLE with a new name different from the inputs.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.invalidColumn",
+      "description": "SAS task builder, Choose the required columns without duplicates.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.numeric",
+      "description": "SAS task builder, Choose numeric columns for this analysis.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.invalidFilter",
+      "description": "SAS task builder, Check the filter operator, value and column type.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.invalidJoin",
+      "description": "SAS task builder, Load the second table and select two keys of the same type.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.invalidPath",
+      "description": "SAS task builder, Choose an absolute Windows path ending in .csv.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.invalidTask",
+      "description": "SAS task builder, Check the task settings.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.emptySchema",
+      "description": "SAS task builder, Read the source table’s columns to configure this task.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.openFailed",
+      "description": "SAS task builder, Could not select a CSV file.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.statistic",
+      "description": "SAS task builder, Aggregate result",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.missing",
+      "description": "SAS task builder, Include missing values",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.sasTasks.source": "Source table",
+      "desktop.sasTasks.choose": "Select a table",
+      "desktop.sasTasks.prepare": "Query and prepare",
+      "desktop.sasTasks.analyze": "Analyze",
+      "desktop.sasTasks.transfer": "Import and export",
+      "desktop.sasTasks.query": "Query builder",
+      "desktop.sasTasks.summary": "Summary statistics",
+      "desktop.sasTasks.frequency": "Frequency tables",
+      "desktop.sasTasks.sort": "Sort data",
+      "desktop.sasTasks.chart": "Charts",
+      "desktop.sasTasks.contents": "Table attributes",
+      "desktop.sasTasks.correlation": "Correlation",
+      "desktop.sasTasks.regression": "Linear regression",
+      "desktop.sasTasks.import": "Import CSV",
+      "desktop.sasTasks.export": "Export CSV",
+      "desktop.sasTasks.preview": "SAS code",
+      "desktop.sasTasks.copy": "Copy code",
+      "desktop.sasTasks.addStep": "Add to flow",
+      "desktop.sasTasks.output": "Output table",
+      "desktop.sasTasks.optional": "Leave blank to list up to 100 rows",
+      "desktop.sasTasks.file": "CSV file",
+      "desktop.sasTasks.browse": "Choose CSV file",
+      "desktop.sasTasks.load": "Read columns",
+      "desktop.sasTasks.join": "Join",
+      "desktop.sasTasks.other": "Second table",
+      "desktop.sasTasks.inner": "Inner join",
+      "desktop.sasTasks.left": "Left join",
+      "desktop.sasTasks.none": "None",
+      "desktop.sasTasks.leftKey": "Left key",
+      "desktop.sasTasks.rightKey": "Right key",
+      "desktop.sasTasks.columns": "Columns",
+      "desktop.sasTasks.predictors": "Predictors",
+      "desktop.sasTasks.addColumn": "Add column",
+      "desktop.sasTasks.removeColumn": "Remove column",
+      "desktop.sasTasks.all": "All columns in the source table",
+      "desktop.sasTasks.allNumeric": "All numeric columns",
+      "desktop.sasTasks.group": "Group by",
+      "desktop.sasTasks.measure": "Measure",
+      "desktop.sasTasks.aggregate": "Aggregation",
+      "desktop.sasTasks.count": "Row count",
+      "desktop.sasTasks.sum": "Sum",
+      "desktop.sasTasks.mean": "Mean",
+      "desktop.sasTasks.min": "Minimum",
+      "desktop.sasTasks.max": "Maximum",
+      "desktop.sasTasks.chartType": "Chart type",
+      "desktop.sasTasks.histogram": "Histogram",
+      "desktop.sasTasks.bar": "Bar chart",
+      "desktop.sasTasks.scatter": "Scatter plot",
+      "desktop.sasTasks.line": "Line chart",
+      "desktop.sasTasks.x": "X variable",
+      "desktop.sasTasks.y": "Y variable",
+      "desktop.sasTasks.response": "Response",
+      "desktop.sasTasks.frequencyColumn": "Frequency variable",
+      "desktop.sasTasks.confirm": "I confirm that SAS may create or replace this destination.",
+      "desktop.sasTasks.target": "Destination",
+      "desktop.sasTasks.invalidTable": "Choose a valid SAS table in LIBRARY.TABLE form.",
+      "desktop.sasTasks.invalidTarget": "Enter LIBRARY.TABLE with a new name different from the inputs.",
+      "desktop.sasTasks.invalidColumn": "Choose the required columns without duplicates.",
+      "desktop.sasTasks.numeric": "Choose numeric columns for this analysis.",
+      "desktop.sasTasks.invalidFilter": "Check the filter operator, value and column type.",
+      "desktop.sasTasks.invalidJoin": "Load the second table and select two keys of the same type.",
+      "desktop.sasTasks.invalidPath": "Choose an absolute Windows path ending in .csv.",
+      "desktop.sasTasks.invalidTask": "Check the task settings.",
+      "desktop.sasTasks.emptySchema": "Read the source table’s columns to configure this task.",
+      "desktop.sasTasks.openFailed": "Could not select a CSV file.",
+      "desktop.sasTasks.statistic": "Aggregate result",
+      "desktop.sasTasks.missing": "Include missing values"
+    },
+    "zh-CN": {
+      "desktop.sasTasks.source": "源数据表",
+      "desktop.sasTasks.choose": "选择数据表",
+      "desktop.sasTasks.prepare": "查询与处理",
+      "desktop.sasTasks.analyze": "分析",
+      "desktop.sasTasks.transfer": "导入与导出",
+      "desktop.sasTasks.query": "查询设计器",
+      "desktop.sasTasks.summary": "汇总统计",
+      "desktop.sasTasks.frequency": "频数表",
+      "desktop.sasTasks.sort": "数据排序",
+      "desktop.sasTasks.chart": "图形",
+      "desktop.sasTasks.contents": "表属性",
+      "desktop.sasTasks.correlation": "相关分析",
+      "desktop.sasTasks.regression": "线性回归",
+      "desktop.sasTasks.import": "导入 CSV",
+      "desktop.sasTasks.export": "导出 CSV",
+      "desktop.sasTasks.preview": "SAS 代码",
+      "desktop.sasTasks.copy": "复制代码",
+      "desktop.sasTasks.addStep": "加入流程",
+      "desktop.sasTasks.output": "输出表",
+      "desktop.sasTasks.optional": "留空则最多显示 100 行结果",
+      "desktop.sasTasks.file": "CSV 文件",
+      "desktop.sasTasks.browse": "选择 CSV 文件",
+      "desktop.sasTasks.load": "读取列信息",
+      "desktop.sasTasks.join": "联接",
+      "desktop.sasTasks.other": "第二张表",
+      "desktop.sasTasks.inner": "内联接",
+      "desktop.sasTasks.left": "左联接",
+      "desktop.sasTasks.none": "无",
+      "desktop.sasTasks.leftKey": "左表联接列",
+      "desktop.sasTasks.rightKey": "右表联接列",
+      "desktop.sasTasks.columns": "选择列",
+      "desktop.sasTasks.predictors": "自变量",
+      "desktop.sasTasks.addColumn": "添加列",
+      "desktop.sasTasks.removeColumn": "移除列",
+      "desktop.sasTasks.all": "默认使用源表的全部列",
+      "desktop.sasTasks.allNumeric": "默认使用全部数值列",
+      "desktop.sasTasks.group": "分组列",
+      "desktop.sasTasks.measure": "统计列",
+      "desktop.sasTasks.aggregate": "汇总方式",
+      "desktop.sasTasks.count": "行数",
+      "desktop.sasTasks.sum": "合计",
+      "desktop.sasTasks.mean": "均值",
+      "desktop.sasTasks.min": "最小值",
+      "desktop.sasTasks.max": "最大值",
+      "desktop.sasTasks.chartType": "图形类型",
+      "desktop.sasTasks.histogram": "直方图",
+      "desktop.sasTasks.bar": "条形图",
+      "desktop.sasTasks.scatter": "散点图",
+      "desktop.sasTasks.line": "折线图",
+      "desktop.sasTasks.x": "X 轴变量",
+      "desktop.sasTasks.y": "Y 轴变量",
+      "desktop.sasTasks.response": "因变量",
+      "desktop.sasTasks.frequencyColumn": "频数变量",
+      "desktop.sasTasks.confirm": "我确认 SAS 可以创建或覆盖此目标。",
+      "desktop.sasTasks.target": "写入目标",
+      "desktop.sasTasks.invalidTable": "请选择有效的 SAS 数据表，格式为逻辑库.表名。",
+      "desktop.sasTasks.invalidTarget": "请填写与输入表不同的目标表名，格式为逻辑库.表名。",
+      "desktop.sasTasks.invalidColumn": "请选择所需的列，并避免重复。",
+      "desktop.sasTasks.numeric": "该分析需要数值列。",
+      "desktop.sasTasks.invalidFilter": "请检查筛选操作、比较值与列类型。",
+      "desktop.sasTasks.invalidJoin": "请读取第二张表的列信息，并选择两个同类型的联接列。",
+      "desktop.sasTasks.invalidPath": "请选择以 .csv 结尾的 Windows 绝对路径。",
+      "desktop.sasTasks.invalidTask": "请检查任务设置。",
+      "desktop.sasTasks.emptySchema": "读取源表的列信息后即可配置任务。",
+      "desktop.sasTasks.openFailed": "无法选择 CSV 文件。",
+      "desktop.sasTasks.statistic": "汇总值",
+      "desktop.sasTasks.missing": "包含缺失值"
+    }
+  }
+}

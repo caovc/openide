@@ -1,0 +1,435 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.sasFlow.title",
+      "description": "SAS program flow, Program flow",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.untitled",
+      "description": "SAS program flow, Untitled flow",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.modified",
+      "description": "SAS program flow, {name} •",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.sasFlow.new",
+      "description": "SAS program flow, New flow",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.open",
+      "description": "SAS program flow, Open flow",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.save",
+      "description": "SAS program flow, Save flow as…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.file",
+      "description": "SAS program flow, SAS flow (JSON)",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.filename",
+      "description": "SAS program flow, flow.json",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.replace",
+      "description": "SAS program flow, Replace flow file?",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.replaceText",
+      "description": "SAS program flow, Replace the existing file {path} with this flow?",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "path": "string"
+      }
+    },
+    {
+      "id": "desktop.sasFlow.replaceButton",
+      "description": "SAS program flow, Replace",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.closeTitle",
+      "description": "SAS program flow, Save changes to the SAS flow?",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.closeText",
+      "description": "SAS program flow, Closing without saving will discard the changes to “{name}”.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.sasFlow.finishEdit",
+      "description": "SAS program flow, Finish editing or saving the SAS flow before closing.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.discard",
+      "description": "SAS program flow, Discard unsaved flow changes?",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.discardText",
+      "description": "SAS program flow, Save the current flow first if you want to keep your changes.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.discardButton",
+      "description": "SAS program flow, Discard",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.openFailed",
+      "description": "SAS program flow, Could not open the flow. Check the JSON format and file permissions.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.saveFailed",
+      "description": "SAS program flow, Could not save the flow. Check for changes on disk and try again.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.saved",
+      "description": "SAS program flow, Saved {name}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.sasFlow.review",
+      "description": "SAS program flow, Review the SAS code before running this file.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.empty",
+      "description": "SAS program flow, Add SAS code or open a saved flow. Steps run in order in the same session.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.add",
+      "description": "SAS program flow, Add step",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.edit",
+      "description": "SAS program flow, Edit step",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.remove",
+      "description": "SAS program flow, Remove step",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.removeText",
+      "description": "SAS program flow, Remove “{name}” from the flow?",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.sasFlow.name",
+      "description": "SAS program flow, Step name",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.code",
+      "description": "SAS program flow, SAS code",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.apply",
+      "description": "SAS program flow, Apply",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.up",
+      "description": "SAS program flow, Move step up",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.down",
+      "description": "SAS program flow, Move step down",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.invalid",
+      "description": "SAS program flow, Use a single-line name up to 256 characters and 1 byte to 4 MiB of SAS code.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.limit",
+      "description": "SAS program flow, The flow limit is 256 steps and 16 MiB of JSON.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.run",
+      "description": "SAS program flow, Run step",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.from",
+      "description": "SAS program flow, Run from here",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.all",
+      "description": "SAS program flow, Run all",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.stop",
+      "description": "SAS program flow, Stop after this step",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.stopping",
+      "description": "SAS program flow, Stopping after this step",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.ready",
+      "description": "SAS program flow, Ready",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.queued",
+      "description": "SAS program flow, Queued",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.running",
+      "description": "SAS program flow, Running",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.success",
+      "description": "SAS program flow, Completed",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.failed",
+      "description": "SAS program flow, Failed",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.skipped",
+      "description": "SAS program flow, Skipped",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.position",
+      "description": "SAS program flow, Step {index} of {total}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "index": "integer",
+        "total": "integer"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.sasFlow.title": "Program flow",
+      "desktop.sasFlow.untitled": "Untitled flow",
+      "desktop.sasFlow.modified": "{name} •",
+      "desktop.sasFlow.new": "New flow",
+      "desktop.sasFlow.open": "Open flow",
+      "desktop.sasFlow.save": "Save flow as…",
+      "desktop.sasFlow.file": "SAS flow (JSON)",
+      "desktop.sasFlow.filename": "flow.json",
+      "desktop.sasFlow.replace": "Replace flow file?",
+      "desktop.sasFlow.replaceText": "Replace the existing file {path} with this flow?",
+      "desktop.sasFlow.replaceButton": "Replace",
+      "desktop.sasFlow.closeTitle": "Save changes to the SAS flow?",
+      "desktop.sasFlow.closeText": "Closing without saving will discard the changes to “{name}”.",
+      "desktop.sasFlow.finishEdit": "Finish editing or saving the SAS flow before closing.",
+      "desktop.sasFlow.discard": "Discard unsaved flow changes?",
+      "desktop.sasFlow.discardText": "Save the current flow first if you want to keep your changes.",
+      "desktop.sasFlow.discardButton": "Discard",
+      "desktop.sasFlow.openFailed": "Could not open the flow. Check the JSON format and file permissions.",
+      "desktop.sasFlow.saveFailed": "Could not save the flow. Check for changes on disk and try again.",
+      "desktop.sasFlow.saved": "Saved {name}",
+      "desktop.sasFlow.review": "Review the SAS code before running this file.",
+      "desktop.sasFlow.empty": "Add SAS code or open a saved flow. Steps run in order in the same session.",
+      "desktop.sasFlow.add": "Add step",
+      "desktop.sasFlow.edit": "Edit step",
+      "desktop.sasFlow.remove": "Remove step",
+      "desktop.sasFlow.removeText": "Remove “{name}” from the flow?",
+      "desktop.sasFlow.name": "Step name",
+      "desktop.sasFlow.code": "SAS code",
+      "desktop.sasFlow.apply": "Apply",
+      "desktop.sasFlow.up": "Move step up",
+      "desktop.sasFlow.down": "Move step down",
+      "desktop.sasFlow.invalid": "Use a single-line name up to 256 characters and 1 byte to 4 MiB of SAS code.",
+      "desktop.sasFlow.limit": "The flow limit is 256 steps and 16 MiB of JSON.",
+      "desktop.sasFlow.run": "Run step",
+      "desktop.sasFlow.from": "Run from here",
+      "desktop.sasFlow.all": "Run all",
+      "desktop.sasFlow.stop": "Stop after this step",
+      "desktop.sasFlow.stopping": "Stopping after this step",
+      "desktop.sasFlow.ready": "Ready",
+      "desktop.sasFlow.queued": "Queued",
+      "desktop.sasFlow.running": "Running",
+      "desktop.sasFlow.success": "Completed",
+      "desktop.sasFlow.failed": "Failed",
+      "desktop.sasFlow.skipped": "Skipped",
+      "desktop.sasFlow.position": "Step {index} of {total}"
+    },
+    "zh-CN": {
+      "desktop.sasFlow.title": "程序流程",
+      "desktop.sasFlow.untitled": "未命名流程",
+      "desktop.sasFlow.modified": "{name} •",
+      "desktop.sasFlow.new": "新建流程",
+      "desktop.sasFlow.open": "打开流程",
+      "desktop.sasFlow.save": "流程另存为…",
+      "desktop.sasFlow.file": "SAS 流程 (JSON)",
+      "desktop.sasFlow.filename": "流程.json",
+      "desktop.sasFlow.replace": "替换流程文件？",
+      "desktop.sasFlow.replaceText": "要用当前流程替换已有文件 {path} 吗？",
+      "desktop.sasFlow.replaceButton": "替换",
+      "desktop.sasFlow.closeTitle": "保存 SAS 流程的更改？",
+      "desktop.sasFlow.closeText": "直接关闭将丢失“{name}”中未保存的更改。",
+      "desktop.sasFlow.finishEdit": "请先完成 SAS 流程的编辑或保存，再关闭项目。",
+      "desktop.sasFlow.discard": "放弃未保存的流程更改？",
+      "desktop.sasFlow.discardText": "如需保留更改，请先保存当前流程。",
+      "desktop.sasFlow.discardButton": "放弃更改",
+      "desktop.sasFlow.openFailed": "无法打开流程，请检查 JSON 格式和文件权限。",
+      "desktop.sasFlow.saveFailed": "未能保存流程，请检查磁盘上的文件是否已更改，然后重试。",
+      "desktop.sasFlow.saved": "已保存 {name}",
+      "desktop.sasFlow.review": "请先检查文件中的 SAS 代码，再运行流程。",
+      "desktop.sasFlow.empty": "添加 SAS 代码或打开已保存的流程。步骤将在同一会话中按顺序运行。",
+      "desktop.sasFlow.add": "添加步骤",
+      "desktop.sasFlow.edit": "编辑步骤",
+      "desktop.sasFlow.remove": "删除步骤",
+      "desktop.sasFlow.removeText": "要从流程中删除“{name}”吗？",
+      "desktop.sasFlow.name": "步骤名称",
+      "desktop.sasFlow.code": "SAS 代码",
+      "desktop.sasFlow.apply": "应用",
+      "desktop.sasFlow.up": "上移步骤",
+      "desktop.sasFlow.down": "下移步骤",
+      "desktop.sasFlow.invalid": "步骤名称请使用不超过 256 个字符的单行文本，SAS 代码大小限 1 字节至 4 MiB。",
+      "desktop.sasFlow.limit": "流程最多可含 256 个步骤，JSON 文件最大 16 MiB。",
+      "desktop.sasFlow.run": "运行步骤",
+      "desktop.sasFlow.from": "从此处运行",
+      "desktop.sasFlow.all": "全部运行",
+      "desktop.sasFlow.stop": "当前步骤完成后停止",
+      "desktop.sasFlow.stopping": "当前步骤完成后停止",
+      "desktop.sasFlow.ready": "就绪",
+      "desktop.sasFlow.queued": "等待中",
+      "desktop.sasFlow.running": "运行中",
+      "desktop.sasFlow.success": "已完成",
+      "desktop.sasFlow.failed": "失败",
+      "desktop.sasFlow.skipped": "已跳过",
+      "desktop.sasFlow.position": "第 {index} 步，共 {total} 步"
+    }
+  }
+}

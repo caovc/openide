@@ -56,6 +56,25 @@ func (a *App) scienceSessionActions(c ui.C, p *project) {
 }
 func (a *App) drawScience(c ui.C, p *project, id string) {
 	provider := p.science.active()
+	if provider == &integrations.SAS {
+		switch id {
+		case itemScienceVariables:
+			a.drawSASLibraries(c, p)
+			return
+		case itemSciencePackages:
+			a.drawSASTasks(c, p)
+			return
+		case itemScienceHelp:
+			a.drawSASFlow(c, p)
+			return
+		case itemScienceViewer:
+			a.drawSASResults(c, p)
+			return
+		case itemScienceLog:
+			a.drawSASLog(c, p)
+			return
+		}
+	}
 	if (id == itemSciencePackages && !provider.Packages) || (id == itemScienceHelp && !provider.Help) || (id == itemScienceViewer && !provider.Widgets) {
 		a.panelMessage(c, i18n.Shared(a.language(), "desktop.science.unsupported"), a.colors.Subtle)
 		return

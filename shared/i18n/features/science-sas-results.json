@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.sasResults.libraries",
+      "description": "SAS results and log panel — Libraries",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.tasks",
+      "description": "SAS results and log panel — Tasks",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.results",
+      "description": "SAS results and log panel — Results",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.flow",
+      "description": "SAS results and log panel — Process Flow",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.history",
+      "description": "SAS results and log panel — Submission history",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.add",
+      "description": "SAS results and log panel — Add submitted code to the process flow",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.ods",
+      "description": "SAS results and log panel — Generate ODS HTML5 for complete programs",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.empty",
+      "description": "SAS results and log panel — Run a SAS program to see its results here",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.listing",
+      "description": "SAS results and log panel — Listing",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.source",
+      "description": "SAS results and log panel — Code",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.noOutput",
+      "description": "SAS results and log panel — No text output for this submission",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.all",
+      "description": "SAS results and log panel — All",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.errors",
+      "description": "SAS results and log panel — Errors",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.warnings",
+      "description": "SAS results and log panel — Warnings",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.notes",
+      "description": "SAS results and log panel — Notes",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.sasResults.libraries": "Libraries",
+      "desktop.sasResults.tasks": "Tasks",
+      "desktop.sasResults.results": "Results",
+      "desktop.sasResults.flow": "Process Flow",
+      "desktop.sasResults.history": "Submission history",
+      "desktop.sasResults.add": "Add submitted code to the process flow",
+      "desktop.sasResults.ods": "Generate ODS HTML5 for complete programs",
+      "desktop.sasResults.empty": "Run a SAS program to see its results here",
+      "desktop.sasResults.listing": "Listing",
+      "desktop.sasResults.source": "Code",
+      "desktop.sasResults.noOutput": "No text output for this submission",
+      "desktop.sasResults.all": "All",
+      "desktop.sasResults.errors": "Errors",
+      "desktop.sasResults.warnings": "Warnings",
+      "desktop.sasResults.notes": "Notes"
+    },
+    "zh-CN": {
+      "desktop.sasResults.libraries": "逻辑库",
+      "desktop.sasResults.tasks": "任务",
+      "desktop.sasResults.results": "结果",
+      "desktop.sasResults.flow": "流程",
+      "desktop.sasResults.history": "提交历史",
+      "desktop.sasResults.add": "将已提交的代码加入流程",
+      "desktop.sasResults.ods": "为完整程序生成 ODS HTML5 报表",
+      "desktop.sasResults.empty": "运行 SAS 程序后在此查看结果",
+      "desktop.sasResults.listing": "文本输出",
+      "desktop.sasResults.source": "代码",
+      "desktop.sasResults.noOutput": "本次提交没有文本输出",
+      "desktop.sasResults.all": "全部",
+      "desktop.sasResults.errors": "错误",
+      "desktop.sasResults.warnings": "警告",
+      "desktop.sasResults.notes": "说明"
+    }
+  }
+}

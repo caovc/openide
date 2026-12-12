@@ -671,7 +671,10 @@ func (a *App) placeDocumentOf(p *project, path, name string, content editorview.
 	a.focusDocument(id)
 	p.touchDocument(id)
 	if !virtual {
-		if scienceSource(p, d) != nil {
+		if provider := scienceSource(p, d); provider != nil {
+			if p.science.client == nil && p.science.provider == nil {
+				p.science.provider = provider
+			}
 			a.ensureScienceLayout(p)
 		}
 		a.startDocumentSync(p, d)

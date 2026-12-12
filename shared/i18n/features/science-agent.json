@@ -1,0 +1,187 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.scienceAgent.title",
+      "description": "Native dialog title for one agent tool request",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceAgent.body",
+      "description": "Identify the project and explain the effect of a single request",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "project": "string",
+        "tool": "string",
+        "action": "string"
+      }
+    },
+    {
+      "id": "desktop.scienceAgent.allow",
+      "description": "Approve this one call without changing any ongoing trust settings",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceAgent.deny",
+      "description": "Reject a tool request and return no session data",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceAgent.status",
+      "description": "Permission to inspect the current local session",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceAgent.log",
+      "description": "Permission to send a bounded portion of the session log",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "lines": "string"
+      }
+    },
+    {
+      "id": "desktop.scienceAgent.execute",
+      "description": "Review an entire program submitted by an agent",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "language": "string"
+      }
+    },
+    {
+      "id": "desktop.scienceAgent.objects",
+      "description": "Permission to inspect the R environment",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceAgent.libraries",
+      "description": "Permission to inspect SAS session metadata",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceAgent.table",
+      "description": "Permission for one agent table read",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "language": "string"
+      }
+    },
+    {
+      "id": "desktop.scienceAgent.showTable",
+      "description": "Permission for one agent table read with visible editor changes",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "language": "string"
+      }
+    },
+    {
+      "id": "desktop.scienceAgent.packages",
+      "description": "Permission to share installed R package metadata",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceAgent.help",
+      "description": "Permission to search R help",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceAgent.widget",
+      "description": "Permission to display a session widget",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceAgent.plot",
+      "description": "Permission to show a selected R plot",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "index": "string"
+      }
+    },
+    {
+      "id": "desktop.scienceAgent.columns",
+      "description": "Permission to retrieve column metadata",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceAgent.start",
+      "description": "Inform the user when the tool will create an interpreter",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "language": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.scienceAgent.title": "Allow this agent request?",
+      "desktop.scienceAgent.body": "Project {project} · {tool}\n\n{action}\n\nThe result will be shared with the agent.",
+      "desktop.scienceAgent.allow": "Allow once",
+      "desktop.scienceAgent.deny": "Deny",
+      "desktop.scienceAgent.status": "Read the current session status and object counts.",
+      "desktop.scienceAgent.log": "Read the end of the session log (line limit {lines}). It may contain sensitive information.",
+      "desktop.scienceAgent.execute": "Run the following {language} code and share its output and logs. It can modify data, files and the local computer.",
+      "desktop.scienceAgent.objects": "Read R object names, types, sizes and value previews.",
+      "desktop.scienceAgent.libraries": "List SAS libraries and data sets in the current workspace.",
+      "desktop.scienceAgent.table": "Read a page of this {language} table, including cell values.",
+      "desktop.scienceAgent.showTable": "Read a page of this {language} table, including cell values, and show it in the editor.",
+      "desktop.scienceAgent.packages": "List installed R packages and versions.",
+      "desktop.scienceAgent.help": "Look up an R topic and read its documentation.",
+      "desktop.scienceAgent.widget": "Open this R widget in the IDE viewer. This can run widget scripts. Share only its display status.",
+      "desktop.scienceAgent.plot": "Show R plot {index} in the IDE and share its position in the plot history.",
+      "desktop.scienceAgent.columns": "Read the column definitions of this SAS data set.",
+      "desktop.scienceAgent.start": "This will start a new {language} session."
+    },
+    "zh-CN": {
+      "desktop.scienceAgent.title": "允许此次代理请求吗？",
+      "desktop.scienceAgent.body": "项目 {project} · {tool}\n\n{action}\n\n结果将发送给代理。",
+      "desktop.scienceAgent.allow": "仅允许一次",
+      "desktop.scienceAgent.deny": "拒绝",
+      "desktop.scienceAgent.status": "读取当前会话状态和对象数量。",
+      "desktop.scienceAgent.log": "读取最近最多 {lines} 行会话日志，其中可能包含敏感信息。",
+      "desktop.scienceAgent.execute": "执行以下 {language} 代码并分享输出和日志。代码可以修改数据、文件和本机环境。",
+      "desktop.scienceAgent.objects": "读取 R 对象的名称、类型、大小和预览值。",
+      "desktop.scienceAgent.libraries": "列出当前工作区的 SAS 逻辑库和数据集。",
+      "desktop.scienceAgent.table": "读取此 {language} 表格的一页数据，包括单元格内容。",
+      "desktop.scienceAgent.showTable": "读取此 {language} 表格的一页数据，包括单元格内容，并在编辑器中打开。",
+      "desktop.scienceAgent.packages": "列出已安装的 R 包及其版本。",
+      "desktop.scienceAgent.help": "查找 R 帮助主题并读取文档。",
+      "desktop.scienceAgent.widget": "在 IDE 查看器中打开此 R 控件，过程中可能运行控件脚本。仅分享显示状态。",
+      "desktop.scienceAgent.plot": "在 IDE 中显示第 {index} 张 R 图，并分享它在图形历史中的位置。",
+      "desktop.scienceAgent.columns": "读取此 SAS 数据集的列定义。",
+      "desktop.scienceAgent.start": "本次操作会启动新的 {language} 会话。"
+    }
+  }
+}

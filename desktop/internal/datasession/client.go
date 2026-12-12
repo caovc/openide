@@ -181,7 +181,11 @@ func (c *Client) Do(ctx context.Context, req Request) (resp Response, err error)
 	stop := context.AfterFunc(ctx, c.Close)
 	defer func() {
 		stop()
-		resp.Log += c.takeLog()
+		if req.AgentCall != "" {
+			resp.Diagnostics = c.takeLog()
+		} else {
+			resp.Log += c.takeLog()
+		}
 		if err != nil {
 			c.Close()
 			if ctx.Err() != nil {

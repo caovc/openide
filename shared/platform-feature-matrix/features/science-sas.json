@@ -2,9 +2,9 @@
   "id": "science-sas",
   "area": "数据科学",
   "group": "SAS",
-  "capability": "通过 .NET 语言服务编辑 SAS，使用本机 Workspace COM 提交程序、读取日志和浏览数据。",
+  "capability": "通过 .NET 提供 SAS 编辑服务，使用本机 Workspace COM 浏览逻辑库、创建查询与任务、执行流程、查看日志和 ODS 报表。",
   "owner": "OpenIDE",
-  "verification": "在已配置 SAS 的 Windows 机器上打开可信项目，检查语句和库名补全，运行 DATA 步并使用共享数据表检查结果。",
+  "verification": "在装有 SAS 的 Windows 上检查补全，浏览 SASHELP.CLASS，构建查询与流程，验证错误时停止、日志、ODS HTML5 和共享数据表。",
   "notes": "SAS 的可执行服务仅用于 Windows，COM 位数必须匹配。",
   "macos": {
     "implementationStatus": "platform-specific",
@@ -21,7 +21,11 @@
     "evidence": [
       "integrations/sas/Session.cs",
       "integrations/sas/LanguageServer.cs",
-      "integrations/sas/tests/com.mjs"
+      "integrations/sas/tests/com.mjs",
+      "desktop/internal/workbench/science_sas_flow_test.go",
+      "desktop/internal/workbench/science_sas_tasks_test.go",
+      "desktop/internal/workbench/science_sas_results_test.go",
+      "integrations/sas/tests/OutputTests.cs"
     ]
   },
   "linux": {

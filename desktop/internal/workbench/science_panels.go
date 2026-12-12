@@ -185,7 +185,7 @@ func (a *App) sciencePrompt(c ui.C, p *project) {
 			v.focusConsole = false
 		}
 		ui.TextArea(c, &v.prompt, i18n.Shared(lang, "desktop.science.panels.input"), i18n.Shared(lang, "desktop.science.panels.hint"), ui.WithID(v.fieldID)).
-			Grow(1).MinWidth(0).AutoGrow(4).MinHeight(28).MaxHeight(96).Mono().PadSides(6, 6, 6, 6).
+			Grow(1).MinWidth(0).AutoGrow(4).MinHeight(28).MaxHeight(96).PadSides(6, 6, 6, 6).
 			Border(0, gfx.Color{}).Background(gfx.Color{}).Shadow(gfx.ShadowNone)
 		disabled := s.busy || strings.TrimSpace(v.prompt.Text()) == ""
 		if _, clicked := a.toolIconButton(c.Part("run"), i18n.Shared(lang, "workbench.run"), icons.Play, false, disabled); clicked {
@@ -322,8 +322,12 @@ func (a *App) scienceOutputSpans(_ int, line string, dst []textview.Span) []text
 	switch {
 	case strings.HasPrefix(line, "> "), strings.HasPrefix(line, "+ "):
 		color = a.colors.Accent
-	case strings.HasPrefix(line, "! "):
+	case sasMessageLevel(line) == 1:
 		color = a.theme.Danger
+	case sasMessageLevel(line) == 2:
+		color = a.colors.Warning
+	case sasMessageLevel(line) == 3:
+		color = a.colors.Subtle
 	default:
 		return dst
 	}

@@ -807,7 +807,9 @@ func (a *App) startConversationIn(p *project, agent agents.CatalogAgent, resume 
 	key := agentResumeKey(agent.PluginID, agent.AgentID, resume)
 	warm := resume != "" && v.warmPending && v.warmKey == key
 	v.beginStart(key, warm)
+	ensureScienceAgent := a.prepareScienceAgent(p)
 	a.background(p, agentStartTimeout, func(ctx context.Context) func(*App) {
+		ensureScienceAgent(ctx)
 		history := readResumeHistory(ctx, kernel, service, agent, resume)
 		session, probe, path, err := a.startAgentSession(ctx, kernel, service, agent, root, resume, "", base)
 		// Until the window takes ownership, closing the project releases a start

@@ -45,19 +45,21 @@ type Library struct {
 }
 
 type Response struct {
-	Libraries []Library `json:"libraries"`
-	Schema    []Column  `json:"schema"`
-	ID        int       `json:"id"`
-	OK        bool      `json:"ok"`
-	Error     string    `json:"error"`
-	Output    string    `json:"output"`
-	Log       string    `json:"log"`
-	Objects   []Object  `json:"objects"`
-	Packages  []Package `json:"packages"`
-	Help      string    `json:"help"`
-	Table     *Table    `json:"table"`
-	Plots     []string  `json:"plots"`
-	Widget    string    `json:"widget"`
+	// Unframed process output cannot be attributed to an approved tool call.
+	Diagnostics string    `json:"-"`
+	Libraries   []Library `json:"libraries"`
+	Schema      []Column  `json:"schema"`
+	ID          int       `json:"id"`
+	OK          bool      `json:"ok"`
+	Error       string    `json:"error"`
+	Output      string    `json:"output"`
+	Log         string    `json:"log"`
+	Objects     []Object  `json:"objects"`
+	Packages    []Package `json:"packages"`
+	Help        string    `json:"help"`
+	Table       *Table    `json:"table"`
+	Plots       []string  `json:"plots"`
+	Widget      string    `json:"widget"`
 }
 
 type Object struct {

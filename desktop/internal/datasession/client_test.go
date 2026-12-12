@@ -72,6 +72,10 @@ func TestSessionTransport(t *testing.T) {
 	if !strings.Contains(raw.Log, "progress") || !strings.Contains(raw.Log, "partial") {
 		t.Fatalf("lost raw output: %+v", raw)
 	}
+	agent := do(Request{Op: "execute", AgentCall: "approved", Code: `message("owned"); sink(); cat("unframed output")`})
+	if strings.Contains(agent.Log, "unframed") || !strings.Contains(agent.Log, "owned") || !strings.Contains(agent.Diagnostics, "unframed output") {
+		t.Fatalf("mixed asynchronous output with the approved response: %+v", agent)
+	}
 	if len(do(Request{Op: "objects"}).Objects) == 0 {
 		t.Fatal("lost workspace after unsolicited JSON")
 	}

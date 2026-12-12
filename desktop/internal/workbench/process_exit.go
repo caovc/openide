@@ -140,7 +140,10 @@ func (a *App) confirmProcessExit(p *project, lifecycleContext string, proceed fu
 	a.confirmProcessExitWithCancel(p, lifecycleContext, proceed, nil)
 }
 
-func (a *App) confirmProcessExitWithCancel(p *project, lifecycleContext string, proceed, cancelled func()) {
+func (a *App) confirmProcessExitWithCancel(p *project, lifecycleContext string, closeProject, cancelled func()) {
+	// A SAS flow is an editable project document even after stopping the
+	// interpreter or switching to R. Check it on every approved exit path.
+	proceed := func() { a.confirmSASFlowExit(p, closeProject, cancelled) }
 	records := a.runningExitRecords(p)
 	terminals := a.exitTerminals(p)
 	if len(records) == 0 && len(terminals) == 0 {

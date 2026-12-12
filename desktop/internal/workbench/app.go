@@ -627,6 +627,7 @@ const (
 // different one (see App.background).
 type project struct {
 	science       scienceState
+	scienceAgent  scienceAgentState
 	scienceLayout scienceLayout
 	// standalone owns documents and opt-in terminals; root is a location, never a workspace.
 	standalone bool
@@ -2079,6 +2080,7 @@ func (a *App) finishCloseProject(p *project, after func()) {
 // disposeProject releases a project after close approval or after the window
 // loop has returned. It does not ask questions or switch tabs.
 func (a *App) disposeProject(p *project) {
+	a.closeScienceAgent(p)
 	a.closeScience(p)
 	for _, tab := range p.pullRequestTabs.list {
 		tab.dispose()
@@ -2148,6 +2150,7 @@ func (a *App) disposeProject(p *project) {
 	a.gitProject.Store(nil)
 	a.publishWorkspaceBuildOptions(nil)
 	a.activeProjectMappings.Store(nil)
+	a.chrome.clearScienceDefaults()
 	a.project = nil
 	a.chrome.setRemote(false)
 	a.ideAPISetProject(nil)

@@ -338,6 +338,9 @@ type chromeState struct {
 	// places the tool windows of plugins that are not enabled now, so they come back where
 	// the user left them.
 	saved core.ChromeLayout
+	// scienceDefaults are open only in the current project. closedScience is
+	// the user's explicit choice to omit individual panes on future opens.
+	scienceDefaults, closedScience []string
 	// items lists the catalog indices of the shown buttons of each zone in display order. The
 	// "…" button (itemToolWindows) is among them only while a button is hidden, because it is
 	// shown only then.
@@ -408,11 +411,12 @@ func (c *chromeState) setItems(items []item) {
 // or hidden. Plugin tool windows are never hidden by default, so none of them is in Shown.
 func (c *chromeState) withAbsent(layout core.ChromeLayout) core.ChromeLayout {
 	merged := core.ChromeLayout{
-		Placements: append([]core.Placement(nil), layout.Placements...),
-		Open:       append([]string(nil), layout.Open...),
-		Hidden:     append([]string(nil), layout.Hidden...),
-		Shown:      append([]string(nil), layout.Shown...),
+		Placements: append([]core.Placement{}, layout.Placements...),
+		Open:       append([]string{}, layout.Open...),
+		Hidden:     append([]string{}, layout.Hidden...),
+		Shown:      append([]string{}, layout.Shown...),
 	}
+	merged.Open = slices.DeleteFunc(merged.Open, c.isScienceDefault)
 	for _, placement := range c.saved.Placements {
 		if _, known := c.index[placement.ID]; !known && isPluginItem(placement.ID) {
 			merged.Placements = append(merged.Placements, placement)
@@ -444,6 +448,8 @@ func (c *chromeState) restated() core.ChromeLayout {
 		Hidden:     append([]string(nil), c.saved.Hidden...),
 		Shown:      append([]string(nil), c.saved.Shown...),
 	}
+	// Refreshing plugins must keep this project's temporary panels visible.
+	restated.Open = append(restated.Open, c.scienceDefaults...)
 	saved := make(map[string]bool, len(c.saved.Placements))
 	for _, placement := range c.saved.Placements {
 		saved[placement.ID] = true
@@ -624,6 +630,15 @@ func (c *chromeState) placeZone(z zone, box ui.Box) { box.Draw(c.zoneHooks[z]) }
 // alone and the default layout applies.
 const layoutFile = "workbench-layout-v2.json"
 
+// Keep the existing flat file format. A named copy avoids promoting the
+// kernel type's MarshalJSON, which would drop the desktop-only preference.
+type chromeLayoutFields core.ChromeLayout
+
+type chromeLayoutRecord struct {
+	chromeLayoutFields
+	ClosedScience []string `json:"closedScience,omitempty"`
+}
+
 // kernelCallTimeout bounds the kernel's pure computations, which answer in well under a
 // millisecond; it only guards against a wedged kernel.
 const kernelCallTimeout = 2 * time.Second
@@ -639,17 +654,19 @@ func (a *App) loadChrome() {
 		a.chrome.apply(layout)
 		return
 	}
-	var saved core.ChromeLayout
-	found, err := a.store.Load(layoutFile, &saved)
+	var record chromeLayoutRecord
+	found, err := a.store.Load(layoutFile, &record)
 	if err != nil {
 		a.storedStateFailed("chrome_layout", err)
 		a.notifyError(a.text.Errors.Core(err.Error()))
-		saved, found = core.ChromeLayout{}, false
+		record, found = chromeLayoutRecord{}, false
 	} else if unread := a.store.Unread(layoutFile); unread != nil {
 		// A part a newer version stored in another shape runs on its default and is kept.
 		a.storedStateFailed("chrome_layout", unread)
 	}
+	saved := core.ChromeLayout(record.chromeLayoutFields)
 	a.chrome.saved = saved
+	a.chrome.scienceDefaults, a.chrome.closedScience = nil, record.ClosedScience
 	// Normalizing keeps the saved open list, and an empty one means every tool window
 	// is closed. With nothing saved the kernel's defaults apply, open windows included.
 	action := core.NormalizeChrome()
@@ -671,13 +688,23 @@ func (a *App) loadChrome() {
 // reduceChrome sends one layout action to the kernel, shows the result and saves it
 // when it changed. A failure leaves the arrangement as it was and is reported.
 func (a *App) reduceChrome(action core.ChromeAction) {
+	if !a.applyChrome(action) || a.documentOnly {
+		return
+	}
+	a.chrome.rememberScienceAction(action)
+	a.saveChrome()
+}
+
+// applyChrome also serves project-local defaults, which use the kernel's
+// ordinary slot rules without writing a preference.
+func (a *App) applyChrome(action core.ChromeAction) bool {
 	ctx, cancel := context.WithTimeout(a.operationContext(context.Background()), kernelCallTimeout)
 	defer cancel()
 	layout, changed, err := a.kernel.ReduceChromeLayout(ctx, a.chrome.coreItems, a.chrome.layout, action)
 	if err != nil {
 		a.operationFailed("chrome_layout_reduce", err)
 		a.notifyError(a.text.Errors.Core(err.Error()))
-		return
+		return false
 	}
 	a.chrome.apply(layout)
 	if a.project != nil && !a.chrome.isOpen(catalogIndex[itemFind]) {
@@ -693,11 +720,13 @@ func (a *App) reduceChrome(action core.ChromeAction) {
 	if !a.chrome.isOpen(catalogIndex[itemProblems]) {
 		a.resetProblems()
 	}
-	if !changed || a.documentOnly {
-		return
-	}
-	saved := a.chrome.withAbsent(layout)
-	if err := a.store.Save(layoutFile, saved); err != nil {
+	return changed
+}
+
+func (a *App) saveChrome() {
+	saved := a.chrome.withAbsent(a.chrome.layout)
+	record := chromeLayoutRecord{chromeLayoutFields: chromeLayoutFields(saved), ClosedScience: a.chrome.closedScience}
+	if err := a.store.Save(layoutFile, record); err != nil {
 		a.operationFailed("chrome_layout_save", documentLogError(err))
 		a.notifyError(a.text.Errors.SaveFailed(err.Error()))
 		return
