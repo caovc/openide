@@ -12,6 +12,8 @@ import (
 
 type gridOverview struct {
 	open    bool
+	profile *gridProfileView
+	refocus bool
 	fields  ui.ListState
 	search  ui.Field
 	query   string
@@ -59,7 +61,8 @@ func (o *gridOverview) navigate(event gfx.KeyEvent) gfx.EventResult {
 	return gfx.EventResult{Handled: true, Repaint: true}
 }
 
-// The overview reads the schema only, so it also works on empty results.
+// Looking through the schema never scans cells. Only opening the selected
+// column's statistics reads that column of the current page.
 func (a *App) scienceGridOverview(c ui.C, g *scienceGrid) {
 	o, lang := &g.overview, g.language
 	title := i18n.Shared(lang, "desktop.science.grid.overview")
@@ -67,6 +70,7 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid) {
 	if clicked {
 		o.open = !o.open
 		if o.open {
+			o.profile, o.refocus = nil, false
 			o.search.SetText("")
 		}
 	}
@@ -76,10 +80,21 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid) {
 	bounds := c.Bounds()
 	searchID := ui.ID(c.Part("search"))
 	spec := ui.PopoverSpec{Width: min(364, max(1, bounds.Width-16)), Align: ui.End, Padding: 6, InitialFocusID: searchID}
+	if o.profile != nil {
+		spec.InitialFocusID = gfx.ID{}
+	}
 	ui.Popover(c, trigger, &o.open, spec, func() {
+		if o.profile != nil {
+			a.scienceGridProfile(c, g, bounds.Height)
+			return
+		}
 		ui.Column(c).FillWidth().Gap(5).Children(func() {
 			search := i18n.Shared(lang, "desktop.science.grid.searchColumns")
 			field := ui.TextField(c, &o.search, search, search, ui.WithID(searchID)).FillWidth().Icon(icons.Search).OnKey(o.navigate)
+			if o.refocus {
+				c.Canvas().RequestFocusOnce(searchID)
+				o.refocus = false
+			}
 			if o.search.Text() != "" && field.Action(icons.X, i18n.Shared(lang, "ui.clear")).ActionClicked() {
 				o.search.SetText("")
 				c.Canvas().RequestFocusOnce(searchID)
@@ -93,7 +108,7 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid) {
 				o.fields.ScrollIntoView(initial)
 			}
 			o.fields.Label = func(i int) string { return g.titles[o.matches[i]+1] }
-			visible := min(len(o.matches), 8, max(1, int((bounds.Height-194)/28)))
+			visible := min(len(o.matches), 8, max(1, int((bounds.Height-228)/28)))
 			ui.List(c.Part("columns"), &o.fields, len(o.matches), func(row ui.ListRow) {
 				index := o.matches[row.Index]
 				col := g.page.Columns[index]
@@ -128,21 +143,14 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid) {
 			index := o.matches[selected]
 			ui.Divider(c)
 			a.scienceColumnDetails(c, g, index)
+			profile := i18n.Shared(lang, "desktop.science.grid.profile.open")
+			if a.gridOverviewAction(c.Part("statistics"), profile, icons.ChartColumn, icons.ChevronRight, false) {
+				o.showProfile(g, index)
+			}
 			pick := i18n.Shared(lang, "desktop.science.grid.selectColumn")
-			button := ui.ButtonBase(c.Part("select-column"), pick).Height(28).FillWidth().PadX(6).Items(ui.Center).Gap(7).
-				Radius(a.theme.Metrics.RadiusItem()).Disabled(g.Len() == 0).
-				Hover(ui.Look{}.Background(a.colors.Hover)).Pressed(ui.Look{}.Background(a.colors.Active))
-			button.Children(func() {
-				ink := a.colors.Text
-				if g.Len() == 0 {
-					ink = a.colors.Subtle
-				}
-				ui.Icon(c, icons.Columns2).Size(16, 16).Color(ink)
-				ui.Text(c, pick).Color(ink).Grow(1).Shrink(1).MinWidth(0).Ellipsis()
-				ui.Icon(c, icons.CornerDownRight).Size(14, 14).Color(a.colors.Subtle)
-			})
+			chosen := a.gridOverviewAction(c.Part("select-column"), pick, icons.Columns2, icons.CornerDownRight, g.Len() == 0)
 			_, submitted := o.fields.Submitted()
-			if g.Len() > 0 && (button.Clicked() || submitted || field.Submitted()) {
+			if g.Len() > 0 && (chosen || submitted || field.Submitted()) {
 				o.open = false
 				if g.viewport < 580 {
 					g.inspecting = false
@@ -154,6 +162,22 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid) {
 			}
 		})
 	})
+}
+
+func (a *App) gridOverviewAction(c ui.C, label string, icon, trailing gfx.Icon, disabled bool) bool {
+	button := ui.ButtonBase(c, label).Height(28).FillWidth().PadX(6).Items(ui.Center).Gap(7).
+		Radius(a.theme.Metrics.RadiusItem()).Disabled(disabled).
+		Hover(ui.Look{}.Background(a.colors.Hover)).Pressed(ui.Look{}.Background(a.colors.Active))
+	button.Children(func() {
+		ink := a.colors.Text
+		if disabled {
+			ink = a.colors.Subtle
+		}
+		ui.Icon(c, icon).Size(16, 16).Color(ink)
+		ui.Text(c, label).Color(ink).Grow(1).Shrink(1).MinWidth(0).Ellipsis()
+		ui.Icon(c, trailing).Size(14, 14).Color(a.colors.Subtle)
+	})
+	return button.Clicked()
 }
 
 func (a *App) scienceColumnDetails(c ui.C, g *scienceGrid, index int) {
