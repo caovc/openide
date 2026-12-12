@@ -205,8 +205,14 @@ func (c *Client) Do(ctx context.Context, req Request) (resp Response, err error)
 		}
 
 		resp, err = c.exchange(req)
-		resp.Output = intro.Output + resp.Output
-		resp.Log = intro.Log + resp.Log
+		// Startup text includes local workspace and library paths.
+		if req.AgentCall == "" {
+			resp.Output = intro.Output + resp.Output
+			resp.Log = intro.Log + resp.Log
+		}
+		if resp.Libraries == nil {
+			resp.Libraries = intro.Libraries
+		}
 		if resp.Objects == nil {
 			resp.Objects = intro.Objects
 		}

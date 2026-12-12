@@ -15,6 +15,12 @@ type Filter struct {
 }
 
 type Request struct {
+	Complete bool `json:"-"`
+	// Desktop routing state must never be serialized to the interpreter.
+	FlowStep     string    `json:"-"`
+	AgentCall    string    `json:"-"`
+	Silent       bool      `json:"-"`
+	HTML         bool      `json:"html,omitempty"`
 	SortKeys     []SortKey `json:"sortKeys,omitempty"`
 	Filters      []Filter  `json:"filters,omitempty"`
 	Refresh      bool      `json:"refresh,omitempty"`
@@ -32,18 +38,26 @@ type Request struct {
 	Descending   bool      `json:"descending,omitempty"`
 }
 
+type Library struct {
+	Name   string `json:"name"`
+	Engine string `json:"engine"`
+	Path   string `json:"path"`
+}
+
 type Response struct {
-	ID       int       `json:"id"`
-	OK       bool      `json:"ok"`
-	Error    string    `json:"error"`
-	Output   string    `json:"output"`
-	Log      string    `json:"log"`
-	Objects  []Object  `json:"objects"`
-	Packages []Package `json:"packages"`
-	Help     string    `json:"help"`
-	Table    *Table    `json:"table"`
-	Plots    []string  `json:"plots"`
-	Widget   string    `json:"widget"`
+	Libraries []Library `json:"libraries"`
+	Schema    []Column  `json:"schema"`
+	ID        int       `json:"id"`
+	OK        bool      `json:"ok"`
+	Error     string    `json:"error"`
+	Output    string    `json:"output"`
+	Log       string    `json:"log"`
+	Objects   []Object  `json:"objects"`
+	Packages  []Package `json:"packages"`
+	Help      string    `json:"help"`
+	Table     *Table    `json:"table"`
+	Plots     []string  `json:"plots"`
+	Widget    string    `json:"widget"`
 }
 
 type Object struct {
@@ -64,8 +78,11 @@ type Package struct {
 }
 
 type Column struct {
-	Name string `json:"name"`
-	Type string `json:"type"`
+	Label  string `json:"label"`
+	Format string `json:"format"`
+	Length int    `json:"length"`
+	Name   string `json:"name"`
+	Type   string `json:"type"`
 }
 
 type Table struct {
