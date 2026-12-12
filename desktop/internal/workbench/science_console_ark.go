@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -41,16 +42,24 @@ func (a *App) receiveScienceConsoleArk(server *pluginServer, event core.BackendE
 		return false
 	}
 	if a.project != nil {
-		r := a.project.science.panels.suggestions.ark
-		if r != nil && r.server == server && event.OperationID == r.id && event.Method == pluginMethodCompletion &&
-			(event.URI == "" || event.URI == r.uri) {
-			select {
-			case r.reply <- event:
-			default:
-			}
-		}
+		m := &a.project.science.panels.suggestions
+		deliverConsoleArk(m.ark, server, event, pluginMethodCompletion)
+		deliverConsoleArk(m.signature.pending, server, event, pluginMethodSignatureHelp)
 	}
 	return true
+}
+
+func deliverConsoleArk(r *scienceConsoleArk, server *pluginServer, event core.BackendEvent, method string) {
+	if r == nil || r.server != server || event.OperationID != r.id || event.Method != method {
+		return
+	}
+	if event.URI != "" && event.URI != r.uri {
+		return
+	}
+	select {
+	case r.reply <- event:
+	default:
+	}
 }
 
 func (a *App) scienceConsoleArkServer(p *project) *pluginServer {
@@ -168,9 +177,108 @@ func (a *App) requestConsoleArk(s *scienceState, p *project, server *pluginServe
 	})
 }
 
+// requestConsoleSignature asks the attached language service for
+// textDocument/signatureHelp on the same temporary document completion uses.
+// The console shows the usage line and short help from that answer. It does
+// not compute parameters, and it shows nothing when the service is absent.
+func (a *App) requestConsoleSignature(s *scienceState, trigger string) {
+	if !consoleSignatureTrigger(trigger) || s == nil {
+		return
+	}
+	p := a.project
+	if p == nil || s != &p.science {
+		return
+	}
+	server := a.consoleArkService(p)
+	m, editor := &s.panels.suggestions, s.panels.editor
+	m.close()
+	if server == nil || editor == nil || editor.CompositionActive() || editor.Selection().Start != editor.Selection().End {
+		return
+	}
+	draft := editor.String()
+	runeCaret := editor.Caret()
+	caret := editor.ByteOffset(runeCaret)
+	if len(draft) > 16<<10 || caret < 0 || caret > len(draft) || !utf8.ValidString(draft) || strings.ContainsAny(draft, "\r\x00") ||
+		(caret < len(draft) && !utf8.RuneStart(draft[caret])) {
+		return
+	}
+	id := consoleArkPrefix + strconv.FormatUint(consoleArkSequence.Add(1), 10)
+	r := &scienceConsoleArk{
+		server: server, id: id, uri: "untitled:" + id + ".R",
+		reply: make(chan core.BackendEvent, 1),
+	}
+	m.signature.pending = r
+	sigCtx := a.buildSignatureHelpContext(2, trigger, false, nil)
+	plugins, trust := a.plugins, p.trust.revision
+	r.cancel = a.background(p, 7*time.Second, func(ctx context.Context) func(*App) {
+		help := r.signature(ctx, plugins, draft, caret, sigCtx, func() bool {
+			return p.trust.allowed() && a.isCurrentPluginServer(scienceArkID, server) && server.isReady()
+		})
+		label, documentation, ok := consoleSignatureText(help)
+		return func(a *App) {
+			if m.signature.pending != r {
+				return
+			}
+			m.signature.pending = nil
+			editor := s.panels.editor
+			if !ok || p.trust.revision != trust || a.consoleArkService(p) != server || s.panels.search.open ||
+				editor == nil || editor.CompositionActive() || editor.Selection().Start != editor.Selection().End ||
+				editor.Caret() != runeCaret || editor.String() != draft {
+				return
+			}
+			m.signature.shown = true
+			m.signature.label = label
+			m.signature.documentation = documentation
+			m.signature.draft = draft
+			m.signature.caret = runeCaret
+		}
+	})
+}
+
+func consoleSignatureText(help *core.PluginSemanticSignatureHelp) (label, documentation string, ok bool) {
+	if help == nil || len(help.Signatures) == 0 {
+		return "", "", false
+	}
+	index := min(max(help.ActiveSignature, 0), len(help.Signatures)-1)
+	sig := help.Signatures[index]
+	label = truncateDisplayText(sig.Label, 500)
+	if label == "" {
+		return "", "", false
+	}
+	if sig.Documentation != nil {
+		documentation = truncateDisplayText(*sig.Documentation, 200)
+	}
+	return label, documentation, true
+}
+
 func (r *scienceConsoleArk) complete(ctx context.Context, plugins *pluginservice.Service, draft string, caret int, allowed func() bool) []core.PluginSemanticCompletionItem {
-	if ctx.Err() != nil || !allowed() {
+	event, ok := r.exchange(ctx, plugins, draft, caret, allowed, pluginSemanticCompletion, completionTriggerContext(), nil)
+	if !ok {
 		return nil
+	}
+	items, _, err := core.PluginSemanticCompletions(event)
+	if err != nil {
+		return nil
+	}
+	return items[:min(len(items), 8192)]
+}
+
+func (r *scienceConsoleArk) signature(ctx context.Context, plugins *pluginservice.Service, draft string, caret int, sigCtx json.RawMessage, allowed func() bool) *core.PluginSemanticSignatureHelp {
+	event, ok := r.exchange(ctx, plugins, draft, caret, allowed, string(pluginSemanticSignatureHelp), nil, sigCtx)
+	if !ok {
+		return nil
+	}
+	help, err := core.PluginSemanticSignatureHelpFromEvent(event)
+	// An unreadable answer is not a signature. The console does not invent one.
+	if err != nil || help == nil || len(help.Signatures) == 0 {
+		return nil
+	}
+	return help
+}
+
+func (r *scienceConsoleArk) exchange(ctx context.Context, plugins *pluginservice.Service, draft string, caret int, allowed func() bool, operation string, completion, signature json.RawMessage) (core.BackendEvent, bool) {
+	if ctx.Err() != nil || !allowed() {
+		return core.BackendEvent{}, false
 	}
 	session := r.server.session
 	docs := session.Documents
@@ -180,7 +288,7 @@ func (r *scienceConsoleArk) complete(ctx context.Context, plugins *pluginservice
 	uri, err := docs.Open(openCtx, pluginlsp.Document{URI: r.uri, LanguageID: "r", Text: draft})
 	finish()
 	if err != nil {
-		return nil
+		return core.BackendEvent{}, false
 	}
 	defer func() {
 		closeCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -189,31 +297,28 @@ func (r *scienceConsoleArk) complete(ctx context.Context, plugins *pluginservice
 		_ = docs.Close(closeCtx, uri)
 	}()
 	if uri != r.uri || ctx.Err() != nil || !allowed() {
-		return nil
+		return core.BackendEvent{}, false
 	}
 	before := draft[:caret]
 	position := core.PluginDocumentPosition{Line: strings.Count(before, "\n"), UTF16Column: utf16Length(before[strings.LastIndexByte(before, '\n')+1:])}
 	op, err := plugins.RequestLanguageSession(ctx, session, core.PluginSemanticRequest{
-		Operation: pluginSemanticCompletion, OperationID: r.id, URI: uri, Position: &position, CompletionContext: completionTriggerContext(),
+		Operation: operation, OperationID: r.id, URI: uri, Position: &position,
+		CompletionContext: completion, SignatureHelpContext: signature,
 	})
 	if err != nil || op != r.id {
-		return nil
+		return core.BackendEvent{}, false
 	}
 	select {
 	case event := <-r.reply:
 		if ctx.Err() != nil || len(event.Result) > 8<<20 || len(event.Error) != 0 && string(event.Error) != "null" {
-			return nil
+			return core.BackendEvent{}, false
 		}
-		items, _, err := core.PluginSemanticCompletions(event)
-		if err != nil {
-			return nil
-		}
-		return items[:min(len(items), 8192)]
+		return event, true
 	case <-ctx.Done():
 		cancelCtx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
 		// log-exempt: 过期请求已从控制台移除，会话退出时无须再报告取消失败。
 		_ = plugins.CancelLanguageOperation(cancelCtx, session, op)
-		return nil
+		return core.BackendEvent{}, false
 	}
 }

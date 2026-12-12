@@ -44,6 +44,7 @@ func (a *App) scienceConsoleChoices(c ui.C, list *ui.ListState, count int, label
 
 func (a *App) scienceSuggestions(c ui.C, s *scienceState, field ui.Box) {
 	v, lang := &s.panels, a.language()
+	a.scienceConsoleSignature(c, s, field)
 	m := &v.suggestions
 	if !m.open && m.ark == nil {
 		return
@@ -118,6 +119,39 @@ func consoleSuggestionChoice(lang i18n.Language, item integrations.ConsoleSugges
 			detail = i18n.Shared(lang, "desktop.science.console.variable")
 		}
 		return icons.Variable, item.Label, source + " · " + detail
+	}
+}
+
+// scienceConsoleSignature shows the usage line and short help returned for this
+// draft. A missing language service leaves the popup closed.
+func (a *App) scienceConsoleSignature(c ui.C, s *scienceState, field ui.Box) {
+	v := &s.panels
+	sig := &v.suggestions.signature
+	if !sig.shown || sig.label == "" {
+		return
+	}
+	if !sig.current(v.editor) || a.consoleArkService(a.project) == nil {
+		sig.hide()
+		return
+	}
+	if !(field.State().Focused || c.Canvas().FocusRequest() == v.fieldID) {
+		return
+	}
+	lang := a.language()
+	title := i18n.Shared(lang, "desktop.semantics.signatureHelp")
+	width := min(signatureHelpMaxWidth, max(signatureHelpMinWidth, c.Bounds().Width-24))
+	spec := ui.PopoverSpec{Side: components.PopoverTop, Align: ui.Start, Offset: 4, Width: width, Padding: 8, Instant: true, KeepOpenOnAnchor: true}
+	if ui.Popover(c.Part("signature"), field, &sig.shown, spec, func() {
+		ui.Column(c).FillWidth().Gap(4).
+			HitWith(ui.ID(c.Part("signature-card")), title, gfx.HitOptions{Role: gfx.RoleGroup, SkipFocus: true}).
+			Children(func() {
+				ui.Text(c, sig.label).Mono().FontSize(12).Color(a.colors.Text)
+				if sig.documentation != "" {
+					ui.Wrap(c, sig.documentation).FillWidth().FontSize(11).LineHeight(16).Color(a.colors.Subtle)
+				}
+			})
+	}) {
+		sig.hide()
 	}
 }
 

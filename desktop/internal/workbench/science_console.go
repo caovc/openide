@@ -19,6 +19,19 @@ type scienceConsoleSuggestions struct {
 	edits             integrations.ConsoleSuggestions
 	draft             string
 	caret             int
+	// signature is the usage line returned for this draft. It is empty when
+	// the language service is not attached.
+	signature consoleSignature
+}
+
+// consoleSignature is one signatureHelp answer for the console draft that
+// requested it. Label and documentation are the service's text.
+type consoleSignature struct {
+	pending              *scienceConsoleArk
+	shown                bool
+	label, documentation string
+	draft                string
+	caret                int
 }
 
 func (m *scienceConsoleSuggestions) close() {
@@ -26,9 +39,39 @@ func (m *scienceConsoleSuggestions) close() {
 		m.ark.cancel()
 		m.ark = nil
 	}
+	m.clearSignature()
 	m.open, m.acceptEnter = false, false
 	m.edits = integrations.ConsoleSuggestions{}
 	m.draft = ""
+}
+
+func (m *scienceConsoleSuggestions) clearSignature() {
+	if m.signature.pending != nil {
+		if cancel := m.signature.pending.cancel; cancel != nil {
+			cancel()
+		}
+		m.signature.pending = nil
+	}
+	m.signature.hide()
+}
+
+func (sig *consoleSignature) hide() {
+	sig.shown = false
+	sig.label = ""
+	sig.documentation = ""
+	sig.draft = ""
+	sig.caret = 0
+}
+
+func (sig *consoleSignature) current(editor *text.Editor) bool {
+	return editor != nil && !editor.CompositionActive() &&
+		editor.Selection().Start == editor.Selection().End &&
+		editor.Caret() == sig.caret && editor.String() == sig.draft
+}
+
+// "(" and "," ask for signature help. Any other insert stays on completion.
+func consoleSignatureTrigger(text string) bool {
+	return text == "(" || text == ","
 }
 
 func (m *scienceConsoleSuggestions) current(editor *text.Editor) bool {
@@ -249,8 +292,17 @@ func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextI
 			if changed && !editor.CompositionActive() {
 				v.depth, v.draft = 0, ""
 			}
-			if changed && !a.settings.Science.DisableRConsoleSuggestions && (event.Kind == app.TextInsert && !strings.ContainsAny(event.Text, "\r\n") || command && event.Command == app.TextDeleteBackward && m.open) {
-				a.refreshScienceSuggestions(&p.science, false)
+			inserted := event.Kind == app.TextInsert && !strings.ContainsAny(event.Text, "\r\n")
+			backspace := command && event.Command == app.TextDeleteBackward && m.open
+			if changed && !a.settings.Science.DisableRConsoleSuggestions && (inserted || backspace) {
+				// "(" and "," ask the attached service for signature help.
+				// Other inserts still ask for completion. With no service,
+				// signature help stays closed.
+				if inserted && consoleSignatureTrigger(event.Text) && a.consoleArkService(p) != nil {
+					a.requestConsoleSignature(&p.science, event.Text)
+				} else {
+					a.refreshScienceSuggestions(&p.science, false)
+				}
 			} else {
 				m.close()
 			}
@@ -314,7 +366,7 @@ func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
 		v.openHistory()
 	case event.Modifiers == gfx.ModifierControl && (event.Key == gfx.KeySpace || event.Text == " ") && p.science.active() == &integrations.R:
 		a.manualScienceSuggestions(&p.science)
-	case (m.open || m.ark != nil) && event.Modifiers == 0 && event.Key == gfx.KeyEscape:
+	case (m.open || m.ark != nil || m.signature.shown || m.signature.pending != nil) && event.Modifiers == 0 && event.Key == gfx.KeyEscape:
 		m.close()
 	case event.Modifiers == 0 && event.Key == gfx.KeyTab && p.science.consoleTab(a):
 	case event.Modifiers == 0 && event.Key == gfx.KeyEnter && v.suggestionEnter():

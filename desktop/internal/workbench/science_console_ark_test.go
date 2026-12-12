@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -313,5 +314,103 @@ func TestScienceConsoleArkKeepsLanguageServiceItems(t *testing.T) {
 	}
 	if got := completionFootnote([2]string{"label", "detail"}, "  "); got != [2]string{"label", "detail"} {
 		t.Fatalf("blank documentation changed the footnote: %#v", got)
+	}
+}
+
+func TestScienceConsoleSignatureHelp(t *testing.T) {
+	h, k, server := fakeConsoleArk(t)
+	a, s := h.app, &h.app.project.science
+	v := &s.panels
+	docs := server.session.Documents
+	const usage = "median(x, na.rm = FALSE)"
+	const helpText = "Sample median of a numeric vector."
+	result := json.RawMessage(`{"signatureHelp":{"signatures":[{"label":"` + usage + `","documentation":"` + helpText + `"}],"activeSignature":0}}`)
+
+	insert := func(prefix, text string) {
+		t.Helper()
+		v.prompt.SetText(prefix)
+		if v.editor == nil {
+			v.editor = v.prompt.GetEditor()
+		}
+		v.editor.MoveTo(utf8.RuneCountInString(prefix), false)
+		h.redraw()
+		v.editor.MoveTo(utf8.RuneCountInString(prefix), false)
+		input := a.scienceConsoleInput(v.fieldID, &app.TextInput{Editor: v.editor})
+		if input == nil || input.OnEvent == nil {
+			t.Fatal("no console input handler")
+		}
+		if _, err := input.OnEvent(app.TextEvent{Kind: app.TextInsert, Text: text}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recv := func() core.PluginSemanticRequest {
+		t.Helper()
+		select {
+		case req := <-k.requests:
+			return req
+		case <-time.After(3 * time.Second):
+			t.Fatal("language service request did not start")
+			return core.PluginSemanticRequest{}
+		}
+	}
+	show := func(prefix, text string, line, column int) {
+		t.Helper()
+		if text != "(" && text != "," {
+			t.Fatalf("signature trigger %q", text)
+		}
+		insert(prefix, text)
+		draft := prefix + text
+		if v.prompt.Text() != draft || v.suggestions.ark != nil || v.suggestions.signature.pending == nil {
+			t.Fatalf("typing %q did not ask for signature help on %q (ark=%v pending=%v)", text, v.prompt.Text(), v.suggestions.ark != nil, v.suggestions.signature.pending != nil)
+		}
+		req := recv()
+		if req.Operation != string(pluginSemanticSignatureHelp) || !scienceConsoleArkURI(req.URI) || !docs.IsOpen(req.URI) ||
+			req.Position == nil || req.Position.Line != line || req.Position.UTF16Column != column ||
+			!strings.Contains(string(req.SignatureHelpContext), `"triggerKind":2`) ||
+			!strings.Contains(string(req.SignatureHelpContext), `"triggerCharacter":"`+text+`"`) {
+			t.Fatalf("signatureHelp request = %+v context=%s", req, req.SignatureHelpContext)
+		}
+		a.applyPluginSemanticEvent(server, core.BackendEvent{
+			URI: req.URI, Method: pluginMethodSignatureHelp, OperationID: req.OperationID, Result: result,
+		})
+		h.await("console signature", func() bool {
+			sig := v.suggestions.signature
+			return sig.pending == nil && sig.shown && sig.label == usage && sig.documentation == helpText && sig.draft == draft
+		})
+		if !h.shows(usage) || !h.shows(helpText) {
+			t.Fatalf("console hid the usage or short help for %q", draft)
+		}
+		if v.suggestionEnter() || a.semantics.signatureHelp.open || docs.IsOpen(req.URI) || len(v.history) != 0 {
+			t.Fatal("signature help took Enter, opened the editor popup, leaked the temporary document, or submitted the draft")
+		}
+	}
+
+	v.prompt.SetText("stats::median")
+	h.redraw()
+	if v.suggestions.signature.shown || v.suggestions.signature.pending != nil || v.prompt.Text() != "stats::median" {
+		t.Fatal("the function name alone opened a signature")
+	}
+	show("stats::median", "(", 0, utf16Length("stats::median("))
+	show("stats::median(x", ",", 0, utf16Length("stats::median(x,"))
+
+	insert("mea", "n")
+	completion := recv()
+	if completion.Operation != string(pluginSemanticCompletion) || !scienceConsoleArkURI(completion.URI) || v.prompt.Text() != "mean" {
+		t.Fatalf("ordinary typing requested %+v for %q", completion, v.prompt.Text())
+	}
+	a.applyPluginSemanticEvent(server, core.BackendEvent{
+		URI: completion.URI, Method: pluginMethodCompletion, OperationID: completion.OperationID, Result: json.RawMessage(`{"items":[]}`),
+	})
+	h.await("typed completion", func() bool { return v.suggestions.ark == nil })
+
+	s.rStarted = false
+	insert("stats::median", "(")
+	if v.suggestions.signature.pending != nil || v.suggestions.signature.shown || v.suggestions.signature.label != "" || v.prompt.Text() != "stats::median(" {
+		t.Fatal("a detached console invented a signature")
+	}
+	select {
+	case req := <-k.requests:
+		t.Fatalf("detached console requested %s", req.Operation)
+	default:
 	}
 }
