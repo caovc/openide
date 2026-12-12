@@ -13,7 +13,9 @@ OpenIDE 是面向 **R 和 SAS 数据分析**的原生桌面 IDE。它沿用 Lith
 | 功能 | 用法与边界 |
 | --- | --- |
 | R 项目 | 打开项目文件夹或 `.Rproj`，检查信任提示中的目录。R 会话使用项目目录作为工作目录。 |
+| 内置高亮 | 支持 R、SAS、R Markdown 和 Quarto 中的 R 代码块。保留 Lithe 原有语法高亮，包括 `.java`。Java 文件仅用于文本编辑和高亮。 |
 | R 编辑 | 安装 R 插件，使用 Posit 开源的 [Ark](https://github.com/posit-dev/ark) 获取代码补全、悬停帮助和诊断。语言服务与交互式 R 控制台各自运行，控制台里临时创建的对象不会自动同步到 Ark。 |
+| R 调试 | 在项目内的 `.R` 或 `.Rscript` 脚本左侧设置断点，点击运行文件旁的调试按钮。使用原生调试窗口查看调用栈和变量、监视表达式和单步执行。需要 [R 插件 0.2.0](./integrations/r/language/README.md)。 |
 | R 会话 | 在数据科学工具窗口执行代码，查看控制台、日志、变量、帮助和包文档。可加载和管理包，使用 `renv` 初始化环境、检查状态、生成快照和还原项目依赖。 |
 | 数据与输出 | 分页查看数据框，按列排序、筛选和复制数据。查看图表历史和 htmlwidgets，缺少内嵌网页支持时可用浏览器打开。 |
 | SAS | Windows 专用的 .NET 语言服务和执行服务。按本机 COM 位数选择 x64 或 x86。可浏览逻辑库、生成查询和分析程序、组织流程、检查日志和报表。实际 COM 连接仍需 Windows 环境验证。 |
@@ -21,9 +23,11 @@ OpenIDE 是面向 **R 和 SAS 数据分析**的原生桌面 IDE。它沿用 Lith
 
 ## 工作台布局
 
-打开本地分析项目或脚本后，项目树在左侧，编辑器在中央，控制台和日志在下方，变量与包在右上方，图表、查看器和帮助在右下方。拖动侧栏图标，或从窗格的 **… → 移动到** 选择停靠区。右上角的箭头可以最大化窗格。用 **… → 恢复数据科学布局** 还原默认排布。
+打开本地分析项目或脚本后，项目树在左侧，编辑器在中央，控制台、日志和历史在下方，变量与包在右上方，图表、查看器和帮助在右下方。拖动侧栏图标，或从窗格的 **… → 移动到** 选择停靠区。右上角的箭头可以最大化窗格。用 **… → 恢复数据科学布局** 还原默认排布。
 
-双击数据框或 SAS 表，在编辑器标签页中查看数据。可以拖动标签到另一个编辑器分栏，拖动列边界调整宽度、双击自适应，组合最多 8 条筛选条件和 4 个排序键。行详情可查看完整单元格。CSV、TSV 导出仅包含当前页选区和当前列页，默认防止电子表格执行公式。缺失值和空字符串都会导出为空字段。用 R 读回单列数据时，设置 `blank.lines.skip = FALSE` 保留空白记录。
+双击数据框或 SAS 表，在编辑器标签页中查看数据。可以同时打开最多 8 张表，临时表达式共用一个预览标签。可以拖动标签到另一个编辑器分栏，拖动列边界调整宽度、双击自适应，组合最多 8 条筛选条件和 4 个排序键。行详情可查看完整单元格。
+
+拖动或按 Shift 加方向键扩展矩形选区，单击行号选整行，从列概览选择整列。按 Ctrl+C 复制选区，Ctrl+Shift+C 复制当前值，Ctrl+A 选中本页。macOS 上用 ⌘ 代替 Ctrl。CSV、TSV 导出选中行在当前列页的所有列，默认防止电子表格执行公式。缺失值和空字符串都会导出为空字段。用 R 读回单列数据时，设置 `blank.lines.skip = FALSE` 保留空白记录。
 
 ## 从源码启动
 
@@ -35,6 +39,8 @@ cd openide
 make build
 ./scripts/desktop/desktop-go.sh run ./cmd/openide
 ```
+
+[macOS Apple Silicon 预览包安装与校验](./docs/development/macos-arm64.md)
 
 ### 运行第一个 R 分析
 
@@ -48,19 +54,38 @@ summary(cars$mpg)
 plot(cars$wt, cars$mpg, xlab = "Weight", ylab = "MPG")
 ```
 
+控制台输入和已提交的代码沿用编辑器的语法配色。在变量面板展开列表和数据框，可按需加载子项。将「历史」标签移到其他停靠区，就能一边写代码，一边搜索、预览和复制最近 100 条命令。单击记录仅预览。调回控制台、插入光标处和执行是独立操作。重启会话会清空这份历史。
+
+| 操作 | Windows / Linux | macOS |
+| --- | --- | --- |
+| 执行输入或换行 | Enter 或 Shift+Enter | Enter 或 Shift+Enter |
+| 补全对象、表字段、函数与历史 | Ctrl+空格 | Ctrl+空格 |
+| 搜索历史，Enter 调回，Tab 插入，Esc 取消 | Ctrl+R | Ctrl+R |
+| 清空输出，保留历史和草稿 | Ctrl+L | Ctrl+L，控制台中也可用 ⌘L |
+| 在 R 编辑器或控制台插入 `<-` | Alt + 减号键 | Option + 减号键 |
+| 插入管道符 | Ctrl+Shift+M | ⌘⇧M |
+
+在「设置 → 编辑器 → R 管道符」或控制台的「…」菜单里可选 R 原生的 `|>`（默认）或 `%>%`。运行含 `%>%` 的代码前请加载 magrittr 或 tidyverse。
+
+图表面板可以浏览历史、缩放和导出。PNG 保留原图，TIFF 无损转换，JPEG 和 BMP 使用白色背景。支持重放的基础 R 图形还能导出为 PDF 和 SVG。SVG 需要 R 支持 Cairo。包含栅格、grid、ggplot2 或自定义绘图回调的图形仅提供位图格式。
+
+调试时，脚本从项目目录在独立的 Ark 进程中执行。请在脚本里加载包和数据，按需激活 `renv`。交互式控制台现有的对象不会随调试启动或结束而改变。
+
 会话在本机以当前用户权限运行。请只执行可信代码。停止或重启会话会丢弃内存中的对象。执行 `renv` 还原前请检查项目的 `renv.lock`。
+
+[查看历史面板](./docs/screenshots/openide-r-history.png) · [查看断点、调用栈与监视表达式](./docs/screenshots/openide-r-debug.png)
 
 ### SAS 分析与自动化
 
 在 Windows 上按 [SAS 配置说明](./integrations/sas/README.md) 准备本机 Workspace。打开 `.sas` 脚本并启动会话，在“逻辑库”里展开 `SASHELP.CLASS`，查看字段、类型与格式。从“任务”选择查询构建器、排序、描述统计、频数、图形、相关、回归、内容或 CSV 导入导出。核对预览代码和输出目标后，可以运行或加入“流程”。
 
-流程是可以保存和重新打开的 JSON 文件，支持重排、逐步运行和遇错停止。结果面板保留本次会话近期提交的代码、日志、文本和报表。需要 ODS HTML5 时，在“结果”工具栏开启它，再运行完整文件、完整任务或完整的流程步骤。单行、选区和控制台输入保持原样。
+可以在列表和流程图之间切换，重排节点、逐步运行，在失败节点定位日志。流程按顺序执行，遇错停止，可保存为 JSON 文件后重新打开。结果面板保留本次会话近期提交的代码、日志、文本和报表。需要 ODS HTML5 时，在“结果”工具栏开启它，再运行完整文件、完整任务或完整的流程步骤。单行、选区和控制台输入保持原样。
 
 ![SAS 查询设计器使用示例表预览分组、筛选和排序代码](./docs/screenshots/sas-tasks-query-light-zh-Hans.png)
 
 ### 让智能体操作当前会话
 
-安装 [ACP 插件](./integrations/agents/README.md)，在受信任的本地项目中新建或恢复对话。插件通过 MCP 提供 13 个工具。可以让智能体“列出 R 对象，按 mpg 降序在编辑器打开 cars”，也可以让它“查看 SASHELP.CLASS 的字段，按年龄筛选并显示前 20 行”。每个工具调用都需要在 IDE 内单次授权。返回给智能体的结果可能由其模型服务处理，授权前请检查代码和所涉及的数据。
+安装 [ACP 插件](./integrations/agents/README.md)，在受信任的本地项目中新建或恢复对话。插件通过 MCP 提供 13 个工具。可以让智能体“列出 R 对象，按 mpg 降序在编辑器打开 cars”，也可以让它“查看 SASHELP.CLASS 的字段，按第 3 列年龄降序显示前 10 行”。表格工具支持文本筛选与单列排序。切换语言前请先停止已运行的会话。每个工具调用都需要在 IDE 内单次授权。返回给智能体的结果可能由其模型服务处理，授权前请检查代码和所涉及的数据。
 
 ### 安装可选插件
 
@@ -68,9 +93,13 @@ plot(cars$wt, cars$mpg, xlab = "Weight", ylab = "MPG")
 
 | 插件 | 构建命令 | 启动 IDE 前的准备 |
 | --- | --- | --- |
-| R 语言服务 | `node integrations/r/language/package.mjs` | 安装 R 并设置 `R_HOME`。插件已内置 Ark。 |
+| R 语言服务与调试 | `node integrations/r/language/package.mjs` | 安装 R 并设置 `R_HOME`。插件已内置 Ark。 |
 | SAS | `node integrations/sas/scripts/package.mjs win-x64` | 把生成的 `OpenIDE.Sas.exe` 所在目录加入 PATH，并配置本机 SAS。 |
 | AI | `bash integrations/agents/build.sh` | 准备 [codex-acp](https://github.com/agentclientprotocol/codex-acp) 或 [claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp)。 |
+
+## 开发与验收
+
+[R 功能及交互对照](./docs/development/openide-r-gap.md)和 [SAS Enterprise Guide 对照](./docs/development/openide-sas-gap.md)列出当前实现、缺口、优先级、复测操作和资料来源。
 
 ## 项目来源和许可
 

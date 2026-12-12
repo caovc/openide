@@ -13,7 +13,9 @@ OpenIDE is under active development on [feat/data-science-workbench](https://git
 | Feature | What to expect |
 | --- | --- |
 | R projects | Open a folder or an `.Rproj` file. Check the directory in the workspace trust prompt. The R process starts in that directory. |
+| Syntax highlighting | Offline R, SAS and R Markdown highlighting, including R chunks in Quarto. The original Lithe grammars remain available. Java files keep plain text editing and syntax colors. |
 | R editing | Install the R plugin for completion, hover help and diagnostics from Posit’s open-source [Ark](https://github.com/posit-dev/ark). Ark runs separately from the interactive R session. Objects created only in the console do not automatically appear in Ark. |
+| R debugging | Set a gutter breakpoint in a project `.R` or `.Rscript` file and click the bug icon next to Run File. Step through functions, inspect the call stack and locals, and watch expressions in the native Debug window. Requires the [R plugin 0.2.0](./integrations/r/language/README.md). |
 | R sessions | Run code and inspect console output, logs, variables, help and package documentation. Manage packages and use `renv` to initialize a project, check its status, take a snapshot or restore dependencies. |
 | Data and output | Page through data frames, sort, filter and copy rows. Browse plot history and view htmlwidgets. Use an external browser on platforms without an embedded web view. |
 | SAS | Windows only. Match the .NET service to the x64 or x86 COM registration. Browse libraries, build queries, organize program flows and inspect reports. Live SAS Workspace connectivity still needs verification on Windows. |
@@ -21,9 +23,11 @@ OpenIDE is under active development on [feat/data-science-workbench](https://git
 
 ## Arrange the workspace
 
-Open a local analysis project or script to put the console below the editor. Variables and Packages sit above Plots, Viewer and Help on the right. Drag a sidebar icon to another dock area or use **… → Move to** in the pane header. Use the arrow to maximize a pane and **… → Restore data science layout** to reset the arrangement.
+Open a local analysis project or script to put Console, Log and History below the editor. Variables and Packages sit above Plots, Viewer and Help on the right. Drag a sidebar icon to another dock area or use **… → Move to** in the pane header. Use the arrow to maximize a pane and **… → Restore data science layout** to reset the arrangement.
 
-Open a data frame or SAS table in an editor tab, then drag the tab into a split to compare data with code. Drag a column boundary to resize it or double-click to fit. Combine up to eight filters and four sort keys. Row details reveal long cell values. CSV and TSV export includes the selected rows and columns on the current page. Formula protection is on by default. Missing values and empty strings both export as empty fields. When importing single-column files in R, set `blank.lines.skip = FALSE` to keep blank records.
+Open a data frame or SAS table in an editor tab, then drag the tab into a split to compare data with code. Open up to eight data tabs. Temporary results reuse one preview tab. Drag a column boundary to resize it or double-click to fit. Combine up to eight filters and four sort keys. Row details reveal long cell values.
+
+Drag or use Shift and the arrow keys to extend a rectangular selection. Click a row number to select a row or choose a column from the overview. Use Ctrl+C to copy the selection, Ctrl+Shift+C to copy the active cell and Ctrl+A to select the current page. On macOS use ⌘ in place of Ctrl. CSV and TSV exports include every column on the current column page for selected rows. Formula protection is on by default. Missing values and empty strings both export as empty fields. When importing single-column files in R, set `blank.lines.skip = FALSE` to keep blank records.
 
 ## Build and run
 
@@ -50,17 +54,36 @@ plot(cars$wt, cars$mpg, xlab = "Weight", ylab = "MPG")
 
 Sessions run locally with your user permissions. Only run code you trust. Stopping or restarting a session discards its in-memory objects. Review `renv.lock` before restoring dependencies.
 
+The console uses the editor’s syntax colors for drafts and submitted code. Expand objects in Variables to load children on demand. Dock History alongside the console to search and preview the most recent 100 commands. Select a command to preview it, then choose whether to recall, insert, copy or run it. Restarting the session clears this history.
+
+| Action | Windows / Linux | macOS |
+| --- | --- | --- |
+| Run a command or start a new line | Enter or Shift+Enter | Enter or Shift+Enter |
+| Suggest objects, table columns, functions and recent commands | Ctrl+Space | Ctrl+Space |
+| Search history, then Enter to recall, Tab to insert or Esc to cancel | Ctrl+R | Ctrl+R |
+| Clear output and keep the draft and history | Ctrl+L | Ctrl+L or ⌘L in the console |
+| Insert `<-` in an R script or console | Alt+Minus | Option+Minus |
+| Insert a pipe | Ctrl+Shift+M | ⌘⇧M |
+
+Choose the native R pipe `|>` (default) or `%>%` under **Settings → Editor → R pipe operator** or in the console’s **…** menu. Load magrittr or tidyverse before running code that uses `%>%`.
+
+Browse and zoom plots, save the original PNG, export a lossless TIFF or use JPEG and BMP with a white background. Supported base R graphics can also be exported to PDF or SVG. SVG requires Cairo. Plots with raster images, grid graphics, ggplot2 or custom callbacks use raster export.
+
+During debugging, Ark runs the script from the project directory in a separate process. Load data, packages and any `renv` environment in the script. Your interactive R console keeps its own objects.
+
+[View command history](./docs/screenshots/openide-r-history.png) · [View breakpoints, stack frames and watches](./docs/screenshots/openide-r-debug.png)
+
 ### Work with SAS
 
 Follow the [Windows setup instructions](./integrations/sas/README.md), open a `.sas` file and start a session. Expand `SASHELP.CLASS` in Libraries to inspect columns, types and formats. Tasks cover visual queries, sorting, summaries, frequencies, plots, contents, correlation, regression and CSV import and export. Check the generated program and destination before running it or adding it to a process flow.
 
-Save a flow as JSON, reopen it, reorder its steps or run them in sequence. A failed step stops the sequence. Results keeps recent code, logs, listings and reports for the current session. To produce ODS HTML5, enable it in Results and run a complete file, task or flow step. Single lines, selections and console input are sent unchanged.
+Switch between list and diagram views, reorder steps, open the log of a failed step and save or reopen a sequence as JSON. A failed step stops the sequence. Results keeps recent code, logs, listings and reports for the current session. To produce ODS HTML5, enable it in Results and run a complete file, task or flow step. Single lines, selections and console input are sent unchanged.
 
 ![SAS query builder showing filters and aggregation for a sample table](./docs/screenshots/sas-tasks-query-dark-en.png)
 
 ### Let an agent work in your session
 
-Install the [ACP plugin](./integrations/agents/README.md) and start or resume a conversation in a trusted local project. It exposes 13 MCP tools. Try “List R objects and open cars sorted by mpg descending” or “Inspect SASHELP.CLASS, filter by age and show the first 20 rows.” OpenIDE requests approval for each call. Review the code and data before granting access because the agent may send results to its model provider.
+Install the [ACP plugin](./integrations/agents/README.md) and start or resume a conversation in a trusted local project. It exposes 13 MCP tools. Try “List R objects and open cars sorted by mpg descending” or “Inspect SASHELP.CLASS and open the first 10 rows sorted by the third column in descending order.” Table tools support text filtering and a single sort key. Stop a running session before switching languages. OpenIDE requests approval for each call. Review the code and data before granting access because the agent may send results to its model provider.
 
 ### Optional plugins
 
@@ -68,9 +91,13 @@ Build the plugins you need from the repository root. Use Node.js 22+ for the fir
 
 | Plugin | Build command | Runtime setup |
 | --- | --- | --- |
-| R language service | `node integrations/r/language/package.mjs` | Install R and set `R_HOME`. The plugin bundles Ark. |
+| R language service and debugger | `node integrations/r/language/package.mjs` | Install R and set `R_HOME`. The plugin bundles Ark. |
 | SAS | `node integrations/sas/scripts/package.mjs win-x64` | Add the directory containing the generated `OpenIDE.Sas.exe` to PATH and configure local SAS. |
 | AI | `bash integrations/agents/build.sh` | Install [codex-acp](https://github.com/agentclientprotocol/codex-acp) or [claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp). |
+
+## Development and verification
+
+The [R workflow checklist](./docs/development/openide-r-gap.md) and [SAS Enterprise Guide comparison](./docs/development/openide-sas-gap.md) track implementation gaps, priorities, test procedures and sources in Chinese.
 
 ## Origins and license
 

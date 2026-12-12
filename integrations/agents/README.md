@@ -30,7 +30,7 @@ claude-agent-acp --version
 
 在受信任的本地项目中新建或继续对话时，插件会寻找与项目对应的桌面窗口。发现唯一可用窗口后，插件在 ACP 的 `session/new` 或 `session/load` 中注册 `openide` 工具服务。Agent 通过标准输入输出启动插件自身的 `--openide-mcp` 模式。无需单独安装或配置 MCP 服务。
 
-可以让 Agent “用 OpenIDE 查看当前会话和 R 对象，打开 iris 前 20 行”，或者在 Windows 的 SAS 会话中让它“查看 SASHELP.CLASS 的列，按第 3 列倒序显示前 10 行”。每次读取或执行都需要在 IDE 中单独批准。请检查目标项目、工具、代码和数据范围。允许执行的代码可以读写文件、访问网络或更改会话，返回的数据会交给所选 Agent。
+可以让 Agent “用 OpenIDE 查看当前会话，运行 `iris_df <- datasets::iris`，在表格查看器打开 iris_df 前 20 行”，或者在 Windows 的 SAS 会话中让它“查看 SASHELP.CLASS 的列，按第 3 列倒序显示前 10 行”。每次读取或执行都需要在 IDE 中单独批准。请检查目标项目、工具、代码和数据范围。允许执行的代码可以读写文件、访问网络或更改会话，返回的数据会交给所选 Agent。
 
 | 工具 | 参数与行为 |
 | --- | --- |

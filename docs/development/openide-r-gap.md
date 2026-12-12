@@ -1,0 +1,288 @@
+# OpenIDE 的 R 工作流差距与验收清单
+
+核对日期为 2026-12-12。范围是 OpenIDE 桌面端 `feat/data-science-workbench` 分支在 [4c4a620][base] 之后的本轮改动。仓库内的相对链接指向当前检出的实现或测试。验收时另记实际提交、操作系统、主题、语言、R 版本和测试数据。编号一经分配不再复用，变更状态时保留原编号。
+
+先走通 **R-001 → R-004 → R-011 → R-016 → R-018 → R-020 → R-022 → R-025 → R-030 → R-006**。先后检查项目、脚本、控制台、变量、数据、图形和帮助，最后重启会话。再单独复测多行表达式、中断和恢复等未完成项。
+
+- **P0** 涉及执行目标、数据正确性、用户内容或会话恢复。**P1** 涉及日常分析和迁移效率。**P2** 涉及额外运行环境或需要单独确定的产品范围。
+- **已有** 表示所列范围有实现和入口。**部分** 表示能完成其中一些操作。**缺失** 表示在对应的 R 工作流里未找到该入口。**待实测** 表示需要指定产品版本、实际平台或运行环境判断。状态不代表本轮测试已经通过。
+- 各表的“目标与复测”列是 OpenIDE 的验收设计，包含尚未实现的操作。参考产品的按键只在对照列生效。目标中的“主键”在 macOS 指 ⌘，在 Windows 和 Linux 指 Ctrl。明确写出的 Ctrl 在 macOS 仍指 Control。所有弹窗都要验证 Esc 的作用范围和关闭后的焦点。
+
+## 证据与版本
+
+| 来源 | 可核实的范围 |
+| --- | --- |
+| Positron 官方网站仓库 [860f1ec][pos-version] | 2026-12-11 的文档快照。下文引用对应提交的 Quarto 原文，涵盖 R、调试、数据探索和笔记本。 |
+| RStudio 官方仓库 [e07bc05][rs-version] | 2026-12-11 的 IDE User Guide 源文件。本文采用桌面端可用的操作，服务端作业和共享权限另行判断。两份文档快照都不限定某个二进制发行版。 |
+| DataSpell [帮助入口][jb0]、JetBrains SDK [产品代码][jb1]及 [LSP API][jb2] | 本次访问帮助站在 CONNECT 阶段返回 403。可确认 DataSpell 的产品代码 DS 及平台 LSP API，具体 R 功能、内置插件和菜单均待 R-051 实测。 |
+| JetBrains [R 插件][jb3] | 2026-10-28 的 `c3571b9a0806`。下文“JB 插件”引用该提交的实现或资源。其[帮助提供者][jb4]指向 PyCharm。插件默认键位、行为及安装条件不能直接归入 DataSpell。 |
+| JupyterLab [ba621d8][jb40]、IRkernel [124f234][jb39]、[Ark 0.1.252][jb43] | 分别用于核对文档与内核生命周期、R 内核注册和语言服务进程。有关 DataSpell 的结论仍需单独取证。 |
+
+## 容易混淆的操作
+
+下表按 Windows 默认键位对照。DataSpell 复测时另记实际键位方案，尤其检查 IDE 和插件是否注册了同一个快捷键。
+
+| 任务 | Positron | RStudio | JB 插件 | OpenIDE 复测重点 |
+| --- | --- | --- | --- | --- |
+| 执行下一段 | [Ctrl+Enter 运行当前语句][pos-keyboard-shortcuts]，脚本中 [Shift+Enter 运行单元并前进][pos-code-cells]。 | [Ctrl+Enter 运行行或选区][rs-execution]，Ctrl+Shift+Enter 在脚本中执行全文，在文档中运行当前块。 | [Ctrl+Enter 运行表达式][jb9]，[Ctrl+Shift+Enter 运行文件][jb10]。 | R-004、005、043。分别把焦点放在脚本、单元和控制台，多行草稿里的 Shift+Enter 应换行。 |
+| 查帮助后回到代码 | [F1 打开帮助][pos-help-pane]，Ctrl+K 后按 [F 或 V][pos-keyboard-shortcuts] 分别聚焦控制台或变量窗。 | [F1 查光标处函数][rs-shortcuts]，[Ctrl+1 和 Ctrl+2][rs-console]切到源码和控制台。 | [F1][jb10]及[文档工具窗与浮窗切换][jb21]。 | R-003、030、031。记录原文档、光标和草稿，区分主题查找、页内检索与代码补全弹窗。 |
+| 从表格定位异常值 | [Shift+F10 打开单元格菜单][pos-data-explorer-data-grid]，Ctrl+Shift+F10 打开列菜单，复制矩形包含列名。 | [Filter 打开各列筛选器][rs-data-viewer]，数值可按直方图选范围，底部显示筛选前后的记录数。 | [右键按值过滤][jb24]，[下划线与感叹号加下划线][jb22]分别筛选缺失和非缺失值。 | R-019 至 024。区分整页、整行和矩形，核对筛选后行数、列名、空值与导出范围。 |
+| 从静态图转到网页 | [绘图窗][pos-plots-pane]提供图形历史和源代码导航，[应用][pos-develop-data-apps]另有启动流程。 | [Plots 与 Viewer][rs-ui-panes]分为两个标签，前者管理静态图，后者显示网页、Shiny 与小部件。 | [图形导出][jb33]与 [HTML 查看器][jb34]独立。 | R-025 至 029。分别验证 PNG 和 DT，切换网页不能改变所选图形或导出目标。 |
+| 启动调试 | [脚本断点][pos-guide-r-debugging]经求值或加载后激活，修改脚本会使原断点失效。 | [编辑器断点、browser() 和错误停止][rs-debugging]有不同入口。 | [Ctrl+Alt+Enter 调试选区，Ctrl+Alt+Shift+Enter 调试文件][jb10]。 | R-037 至 040。验证已保存文件、调试进程、暂停位置和栈帧，区分普通控制台与调试求值。 |
+
+## 控制台补充验收
+
+在 [R 脚本和控制台][r-shortcuts]分别测试 Alt 加减号键输入 `<-`，Ctrl+Shift+M 输入管道符。macOS 使用 Option 加减号键及 ⌘⇧M。切换 [R 管道设置][r-pipe]，确认重启后仍记住原生 `|>` 或 magrittr 的 `%>%`。输入中文、粘贴长脚本、撤销和切换明暗主题时，核实[提示符配色][r-colors]与原始文本一致。Ctrl+L 应保留草稿、历史和 R 对象。超长草稿及超长回显可回退为普通文本。
+
+## 复测准备
+
+1. 在一次性本机目录中创建下方的 `demo.R`，新建同名项目文件如 `demo.Rproj`，内容为两行 `Version: 1.0` 和 `Encoding: UTF-8`。使用带 `jsonlite` 的 R 和 PATH 中可找到的 `Rscript`。先以未信任状态打开目录，再授权启动。独立文件、远程目录和另一个本机项目作为负例。
+2. 按需准备 [Ark 插件][ark]、`DT`、`htmlwidgets`、`renv` 和独立可写的测试包库。记录缺少的依赖。安装、快照、恢复和删除只在一次性目录操作。初始脚本只用基础 R。
+3. 分别使用鼠标和键盘走关键步骤。保留窄栏、正常宽度、中文输入法组合中、浅色英文和深色中文的复测结果。失败时记下当前焦点、最后一个成功请求以及切回项目后的可见内容。
+
+```r
+demo <- data.frame(
+  id = 1:120,
+  group = rep(c("A", "B", "C"), 40),
+  "净 额" = rep(c(10, NA, 30, 10), 30),
+  check.names = FALSE
+)
+other <- head(demo, 3)
+nested <- list(a = list(data = demo), a = other, "无名" = list(1, 2))
+score <- function(x) {
+  y <- mean(x, na.rm = TRUE)
+  round(y, 2)
+}
+score(demo[["净 额"]])
+```
+
+基准值为 120 行、30 个缺失值、均值 16.67。按 group 等于 A 且净额非缺失筛选得到 30 行。降序排列净额、再升序排列 id 时，首个 id 为 7。另存导出时同时校验行数和原始值。
+
+2026-12-12 在 Linux 的 R 4.5.0 上，用[仓库内的 R 会话脚本][session]直接复测了上述数据。均值、筛选行数和首行 id 符合基准，按位置访问两个同名节点分别得到 120 行和 3 行。`stats::median` 返回帮助正文，三次增量绘图各产生一张 PNG，DT 生成 HTML。此记录只覆盖会话返回值与文件生成，按键、图像显示和网页交互需在桌面端另测。
+
+## 打开项目、执行和恢复
+
+| 编号与状态 | 对照与 OpenIDE 证据 | 目标与复测 |
+| --- | --- | --- |
+| R-001 · P0 · 已有 | [RStudio 项目][rs-projects]管理工作目录和启动状态。[Positron 迁移说明][pos-migrate-rstudio-rproj]采用工作区。[项目识别][projects]与[会话初始化][session]识别根目录和项目编码。 | 从目录打开 demo，检查项目路径、R 版本、库路径及 `getwd()`。拒绝信任后不得启动。切到同名文件的另一个项目后，变量和输出不能串到新项目。 |
+| R-002 · P1 · 部分 | [RStudio 项目][rs-projects]可设置历史、工作区恢复等。[Positron 会话钩子][pos-guide-r-session-hooks]区分启动与重连。[本机会话][session]以 `--vanilla` 启动，读取 .Rproj 的 Encoding，其他项目选项未完整映射。 | 打开两个 .Rproj 并存的目录，列出选中的文件、已采用和忽略的字段。损坏的编码条目可定位到文件。提供明确的恢复选项，未授权时不执行项目配置脚本。 |
+| R-003 · P1 · 部分 | [Positron 布局][pos-layout]提供布局预设和重置。[OpenIDE 布局测试][layout-tests]覆盖工具窗位置、显式关闭和重开。 | 切换编辑器、下方控制台、右侧变量及图形，最大化后还原。移动工具窗、关闭变量再切项目，原布局应保留。为脚本和笔记本提供可恢复预设及焦点命令，窄栏应能从溢出菜单找到操作。 |
+| R-004 · P0 · 已有 | [RStudio 脚本执行][rs-execution]支持行、选区及整份源文件。OpenIDE [runScience][science]发送当前编辑缓冲区中的物理行、选区或全文，单次代码上限 4 MiB。 | 选中多行按主键+Enter，只有选区执行。无选区执行单行后光标下移。未保存修改后运行全文应得到 16.67。超限、忙碌或拒绝授权时不执行，选区和文档保持不变。 |
+| R-005 · P0 · 部分 | [Positron 执行命令][pos-keyboard-shortcuts]及 JB 插件的[选区][jb8]和[语法范围][jb9]支持完整语句。当前 [runScience][science]无选区时按换行符取范围。 | 在 `score` 函数体中间、跨行管道和分号连接的语句上分别按主键+Enter。显示即将运行的范围，一次执行一个完整表达式，滚动到下一处。空行、注释和未闭合括号不应误送半条命令。 |
+| R-006 · P0 · 已有 | [Positron 解释器管理][pos-managing-interpreters]区分忙碌和停止。[OpenIDE 会话][science]按本机项目持有活动客户端，停止、重启或切换前确认。 | 建立变量后运行短暂的 `Sys.sleep(2)`，再次执行应提示忙碌。取消重启仍能读取 demo，确认重启后旧结果标签和对象失效。延迟到达的旧响应不得重建它们。 |
+| R-007 · P0 · 缺失 | [RStudio 控制台][rs-console]有中断按钮和 Esc。JB 插件[区分选择与中断][jb13]。[当前停止路径][science]会关闭客户端，缺少保留对象的中断。 | 运行 `Sys.sleep(15)`，点击中断，显示请求中并防止重复点击。返回提示符后仍能取 `nrow(demo)`。有选择时复制优先，弹窗和输入法先处理 Esc。中断超时再提供明确丢失状态的强制停止。 |
+| R-008 · P1 · 缺失 | [Positron 解释器][pos-managing-interpreters]和 [JB 插件控制台管理][jb15]支持选择多个会话。当前 [scienceState][science]只有一个活动客户端。 | 选择两个不同 R，显示可执行路径、版本、会话名、运行状态和最后输出。对同一变量赋不同值，切换后执行位置、变量、补全和历史须同步。关闭当前会话时说明将终止哪个进程。 |
+
+## 编辑、控制台与历史
+
+| 编号与状态 | 对照与 OpenIDE 证据 | 目标与复测 |
+| --- | --- | --- |
+| R-009 · P1 · 部分 | [JB 插件编辑支持][jb7]覆盖函数签名、跳转及检查。OpenIDE 有[内置高亮测试][syntax]与可选 [Ark 集成测试][ark-tests]。Ark 使用独立 R 环境。 | 关闭插件检查 R、Rprofile、R Markdown 和 Quarto 着色。安装后在脚本试补全、悬停、签名、跳转和语法错误回收。关闭当前项目的诊断不影响另一项目。说明编辑器与控制台可见对象的差异。 |
+| R-010 · P1 · 部分 | [Positron R][pos-guide-r]支持赋值、可选管道和包开发命令，[Air][pos-guide-r-air]提供格式化。JB 插件有[默认操作][jb10]。当前 [R 编辑插件][ark]提供语言能力，缺少整套专用命令。 | 在 R 代码中用 Alt/⌥+减号插入带空格的赋值，主键+Shift+M 插入选定的原生或 magrittr 管道。多光标操作一次撤销。格式化保留 UTF-8、注释与光标。文本、字符串和输入法组合中不抢键。 |
+| R-011 · P0 · 已有 | [RStudio 控制台][rs-console]有补全列表。OpenIDE [候选生成][suggest]和[键鼠测试][console-tests]使用本机会话对象、打开的命名表与最近保留页的列、历史和常用函数。 | 先运行 `View(demo)`，输入 `demo$` 后选“净 额”。检查自动加反引号，鼠标、Tab 或 Enter 只插入，主键+Z 一次撤销。输入 mea 接受 mean 后光标在括号内。Ctrl+Space 主动请求，Esc 关闭。其他表、注释、字符串和输入法组字不得误选。 |
+| R-012 · P1 · 部分 | [RStudio 参数补全][rs-console]显示函数帮助与形参。[本地候选][suggest]未查询运行时签名，不能保证当前命名空间或调试帧内的动态成员。 | 输入 `stats::median(` 时列出真实形参、来源和简短说明。切换参数高亮当前位置。旧请求晚到、对象被删除或提示符已改变时不覆盖新输入。禁止通过求值任意用户表达式生成候选。 |
+| R-013 · P0 · 已有 | [RStudio 历史][rs-console]支持前缀查找。OpenIDE [历史与输入][console]和[草稿状态][panels]按子串搜索，最多保留 100 条，跳过超 64 KiB 的命令。[独立历史窗口][history-pane]可以拖到其他停靠区。 | 输入草稿，在第一行按 ↑，在末行按 ↓ 回到草稿及原光标。Ctrl+R 或历史按钮检索，方向键和翻页键定位，Enter 取回整条，Tab 替换选区，均不执行。无匹配时 Enter 保持查询，Esc 返回提示符。拖动历史窗口，单击记录只预览。依次测试复制、插入、调回和运行，再检查清空历史的取消与确认。 |
+| R-014 · P0 · 部分 | [JB 插件回车处理][jb12]判断输入是否完整。[控制台按键][console]区分候选、历史和提交，[R 端][session]按请求整体解析。 | 末行输入 `mean(c(1,` 后按 Enter，应保留文本、缩进并显示续行提示。补齐后仅提交一次。Shift+Enter 手动换行。语法错误提供位置和取回入口，插入多行时不得自行执行。 |
+| R-015 · P1 · 部分 | [RStudio 输出查找][rs-console]支持匹配跳转。OpenIDE [日志过滤与输出][panels]已有过滤、选择与增量更新，缺控制台正文的双向查找。 | 在输出区域按主键+F，输入“净 额”，显示当前序号和总数。Enter 前进、Shift+Enter 后退，可切换大小写，Esc 回原位置。新输出和头部截断后重算匹配，保持输入草稿及手动滚动位置。 |
+
+## 变量、表格与导出
+
+| 编号与状态 | 对照与 OpenIDE 证据 | 目标与复测 |
+| --- | --- | --- |
+| R-016 · P0 · 已有 | [Positron 变量窗][pos-variables-pane]区分数据与其他对象。OpenIDE [变量树][objects-view]有名称、类型、摘要、只看表格和对象检查，[测试][objects-tests]覆盖子页和刷新。 | 按名称、类型筛选，展开 nested 的两个 a，确认首个内含 120 行表，另一个只有 3 行。用左右键展开收起，打开子表后修改根对象，已打开的快照不能跳到另一个同名节点。 |
+| R-017 · P0 · 部分 | [Positron 对象浏览器][pos-object-explorer]保留命中项的父路径并能复制取值代码。当前[树模型][objects]每支 50 项、保留 32 个展开分支。[R 端][session]按位置寻址，识别活动绑定，延迟绑定检测依赖 rlang。 | 创建 120 项列表，搜索末页叶子值，显示祖先、命中数与搜索范围。Esc 恢复展开位置。复制第二个 a 应得到 `nested[[2]]`，送往控制台只插入。对于活动绑定和不能安全判断的延迟对象，显示未求值原因并验证浏览无副作用。 |
+| R-018 · P0 · 已有 | [RStudio 数据查看器][rs-data-viewer]区分命名对象与表达式。OpenIDE [表格标签][tabs]最多同时打开 8 个表格标签，表达式和嵌套表共用一个预览位置。 | 依次运行 `View(demo)`、`View(other)`，拖到不同编辑器组，改变各自列宽、选区与页码。两次 `View(head(demo))` 只替换预览。翻页请求期间关闭标签，响应不得重开。达到上限应提示且保留现有页面。 |
+| R-019 · P0 · 部分 | [RStudio 命名表刷新][rs-data-viewer]跟踪对象变化。JB 插件[重映射规则][jb28]。OpenIDE [表格请求][tabs]关联原标签，[查询条件][query]按绝对列号保存。 | 改变 demo 行数后显示待刷新状态，刷新保留有效条件。交换列、删除列、改成重名列后，提示哪些条件失效，禁止静默套到同号新列。删除对象应显示失效来源，匿名预览标注快照。 |
+| R-020 · P0 · 已有 | [Positron 筛选栏][pos-data-explorer-filter-bar]按类型构建条件，JB 插件[按列组合][jb23]并支持[三键排序][jb25]。OpenIDE [查询框][query]支持 8 条与条件、4 个排序键、每页 50/100/250/500 行。 | 对照基准值组合过滤和二级排序，核对缺失与非缺失、方向和优先级。改成非法数字或取消对话框，已接受的结果、条件、页码不变。清空条件、只保留排序再翻页，检查跨页无重项。 |
+| R-021 · P1 · 部分 | [Positron 网格][pos-data-explorer-data-grid]有可固定行列和上下文菜单，[筛选栏][pos-data-explorer-filter-bar]可生成代码。当前[表格交互][grid-table]有列宽和选列，[查询][query]主要依赖对话框。 | 鼠标右键或 Shift+F10 打开单元格菜单，显示按当前值过滤、复制、固定列和添加排序。滚动后验证固定项。可隐藏条件栏但保留生效数。预览筛选代码时正确引用中文、空格与 NA，复制到新会话复现基准结果。 |
+| R-022 · P0 · 已有 | [Positron 网格][pos-data-explorer-data-grid]和 [JB 插件表格][jb24]支持单元格选区。OpenIDE [选区实现][cells]和[测试][cells-tests]区分矩形和整行。 | 先点单元格，用 Shift+方向键扩展，再反向收缩，校验状态栏行列数。主键+C 复制选区，主键+Shift+C 复制当前单元格，双击或 Enter 查完整值。对含换行、制表符、双引号和超长中文的字段比对原值。 |
+| R-023 · P0 · 部分 | [JB 插件导出][jb24]按视图或选区处理。OpenIDE [导出实现][export]从已接受页取数据，提供 CSV、TSV、表头和电子表格安全选项，缺跨页全结果导出。 | 存盘前显示范围、列数和行数。导出 2 行 2 列选区，切页后文件仍对应原选区。覆盖空字段、负数、以等号开头的文本。新增“全部筛选结果”应跨页验证 120 行，取消或写满磁盘时不损坏原文件。 |
+| R-024 · P1 · 部分 | [Positron 列摘要][pos-data-explorer-summary-panel]有缺失占比、频数和直方图。[当前列概览][overview]读取本页列名、序号、类型和可用元数据。 | 零行结果仍能查列。选中“净 额”应定位该列。新增统计明确区分全表、筛选结果和采样范围，原表缺失率应为 25%。搜索或排序概览不得改动主表列顺序，取消旧请求后不能串列。 |
+
+## 图形、Viewer 与帮助
+
+| 编号与状态 | 对照与 OpenIDE 证据 | 目标与复测 |
+| --- | --- | --- |
+| R-025 · P0 · 已有 | [Positron 图形历史][pos-plots-pane]和 [JB 插件绘图窗][jb32]支持历史、放大和清理。[R 图形设备][session]跨提交保留设备，[图形工具栏][viewers-ui]和[历史][viewers]管理快照。 | 分三次执行 `plot(1:5)`、`lines(1:5)`、`hist(demo$id)`。在宽栏与窄栏前后浏览、跳选、适应窗口、放大、删除单张与清空，核对序号、边界按钮及空状态。检查图形操作不清空 Viewer。 |
+| R-026 · P1 · 部分 | [Positron 图形][pos-plots-pane]可回源、复制、导出 SVG/PDF。[JB 插件导出][jb33]有比例锁和 DPI。OpenIDE [导出][plot-export]支持 PNG、JPEG、TIFF、BMP，部分基础 R 图形支持 PDF 和 SVG。SVG 要求 Cairo。grid、ggplot2、自定义回调及栅格图仅提供位图。[测试][plot-tests]校验源文件替换。 | 打开导出后切换图形，确认仍写入先前选中的原图。核对透明度、扩展名和不可用原因。仍需新增尺寸、比例、DPI 和预览。回源前校验文档版本，找不到源时保留图像，禁止自动重跑绘图代码。 |
+| R-027 · P0 · 已有 | [HTML Widgets][jb44]输出交互网页。JB 插件有[网页查看面板][jb34]。OpenIDE [Viewer][widgets]和[历史测试][widget-tests]覆盖独立历史、切换加载、失败重试和外部浏览器入口。 | 执行 `DT::datatable(demo)`，再执行 `DT::datatable(other)`。在加载中切换历史，检查两个 index.html 按各自目录取资源。缺文件、超限、没有内嵌引擎分别给出可恢复状态，重试不覆盖后来选中的页面。 |
+| R-028 · P0 · 待实测 | [Viewer 生命周期测试][widget-life]能覆盖替换隐藏页，[平台预览相关用例][viewer-tests]只覆盖部分分支。 | 各目标系统实际打开 DT，验证搜索、排序、Tab 入页及返回编辑器、缩放与外部打开。隐藏、恢复、重启、关项目后检查旧网页、临时目录和进程释放。分别记录内嵌引擎及外部浏览器版本。 |
+| R-029 · P2 · 缺失 | [Positron 数据应用][pos-develop-data-apps]及[R 调试][pos-guide-r-debugging]覆盖 Shiny。当前 [R 端][session]保存 htmlwidget 文件，未提供独立应用生命周期。 | 从应用目录运行最小 Shiny 项目，显示启动中、地址、打开位置、刷新与停止。端口冲突或依赖缺失能回到日志，停止后原会话可用。未授权时不向外网暴露服务。 |
+| R-030 · P0 · 已有 | [Positron 帮助][pos-help-pane]支持 R 主题。[OpenIDE 帮助面板][catalog]和[链接测试][panels-tests]提供主题、关键词、包索引和后退，R 端从已安装的 Rd 提取文本。 | 输入 `stats::median` 回车，搜索 median 并点击限定主题链接，再后退。试 `?paste0` 和不存在的包，失败后可重试。文档中的示例文本不得自行执行，滚动和选择不能改变控制台草稿。 |
+| R-031 · P1 · 部分 | [Positron 帮助][pos-help-pane]有 F1、页内检索和前进后退，JB 插件有[本地文档提供者][jb20]。当前[帮助栏][catalog]没有完整双向导航和页内检索。 | 光标停在 `stats::median` 上按 F1，直接定位限定主题。未限定且重名时列出包名与摘要。页内主键+F 查找，Esc 返回原位置。后退后改查另一主题应清除旧前进分支。 |
+
+## 安装包、项目依赖与后台任务
+
+| 编号与状态 | 对照与 OpenIDE 证据 | 目标与复测 |
+| --- | --- | --- |
+| R-032 · P0 · 已有 | [Positron 包窗][pos-packages-pane]区分已附加与依赖加载。[包界面][catalog]与 [package_action][session]支持搜索、加载、安装、逐包更新和删除。 | 在一次性包库中安装测试包，核对版本、帮助及附加状态。仅加载命名空间时不可误标已附加。已加载时尝试修改应提示重启。取消删除、只读库、离线和包不存在时不得显示成功。 |
+| R-033 · P1 · 部分 | [RStudio 仓库管理][rs-packages]、[Positron 更新筛选][pos-packages-pane]和 [JB 插件任务进度][jb38]覆盖仓库、过期包或批处理。[当前实现][session]读取 repos 和用户库或活动项目库。 | 过滤已附加、可升级包。批量变更前列出当前与目标版本、来源和写入路径。试一项成功一项失败，保留逐项结果且只重试失败项。离线时标明元数据时间，项目配置的只读来源需解释。 |
+| R-034 · P0 · 已有 | [RStudio renv][rs-renv]描述项目自动激活。[OpenIDE 初始化][session]直接调用已安装的 renv，支持初始化、状态、快照与非清理式恢复。[面板测试][panels-tests]覆盖确认。 | 在一次性项目初始化并快照，对比 renv.lock 和实际库。重启后运行 `setwd(tempdir())`，检查仍指向原项目。缺锁文件、缺 renv、库顺序被改时给出修复路径，不能误写全局库或自动联网引导安装。 |
+| R-035 · P1 · 缺失 | [Positron R 命令][pos-guide-r]提供加载、构建、测试、检查和生成文档。当前[集成命令][runtime]和[包面板][catalog]覆盖脚本与已安装包。 | 打开含 DESCRIPTION 的包项目，显示实际包根目录。区分加载到会话和独立构建进程。测试失败条目可回文件行号，保留日志。缺 devtools 或构建工具时提示依赖，不自行安装。 |
+| R-036 · P1 · 缺失 | [RStudio 后台作业][rs-jobs]和 [JB 插件作业动作][jb17]允许指定目录及带入、带回环境。当前[活动会话][science]运行期间不并行接受下一次执行。 | 独立运行长脚本，同时用前台查询 demo。显示作业名、耗时、进度、日志及重跑。缺省不改前台对象，导入结果须选择目标并预览冲突。取消作业、关项目或脚本报错均释放子进程。 |
+
+## 调试与调用栈
+
+| 编号与状态 | 对照与 OpenIDE 证据 | 目标与复测 |
+| --- | --- | --- |
+| R-037 · P0 · 部分 | [RStudio 断点][rs-debugging]和 [Positron 调试][pos-guide-r-debugging]可从源码暂停。OpenIDE [R 文件入口][debug]选择专用适配器，[入口测试][debug-tests]覆盖缺插件与信任，[Ark DAP][dap]从工作区内的脚本启动。 | 保存 demo.R，在 round 行设断点，从编辑器右键菜单或“运行文件”旁的调试按钮启动独立 Ark 内核，核对命中行、局部 y、单步、继续和退出。未保存修改须说明执行版本。拒绝信任、无适配器、项目外路径不能启动或误选其他语言。 |
+| R-038 · P1 · 部分 | [Positron 断点][pos-guide-r-debugging]区分灰色待激活、有效、编辑失效和不可命中。[通用断点][breakpoints]及 [R 适配器][dap]已有断点请求。 | 在空行、闭括号和多行调用中设点。状态以运行时确认行号为准，悬停或键盘聚焦可读原因。修改已设点的文件应标为待重新加载，复跑后校准行号，避免显示错误的当前行。 |
+| R-039 · P0 · 部分 | 切栈帧时 [Positron][pos-guide-r-debugging]会切换控制台、变量和补全，[RStudio][rs-debugging]保留原控制台环境。OpenIDE [监视][watch]使用调试求值，[普通控制台][science]与 [DAP][dap]各有进程。 | 新建外层函数调用 score，两个函数中设置同名局部变量。切帧时源码、调试变量、求值框和监视必须标明当前帧并只显示该帧结果。普通控制台保留原会话并显示区别。恢复执行后清掉过期值，保留监视表达式。 |
+| R-040 · P1 · 待实测 | [Positron 调试][pos-guide-r-debugging]支持错误、警告、中断条件与暂停。[DAP 请求分发][dap]有条件断点设置和 pause 分支，仅凭转发不能确定内核支持的选项。 | 按协商能力展示开关。分别触发 warning、stop 和长计算，记录能否定位用户帧、查看条件文本、继续传播及退出。拒绝或超时时保留终止操作，不能假装已暂停。 |
+
+## 数据导入、连接与可复现文档
+
+| 编号与状态 | 对照与 OpenIDE 证据 | 目标与复测 |
+| --- | --- | --- |
+| R-041 · P1 · 缺失 | [RStudio 本地导入][rs-data-local]和 [Positron 导入][pos-import-data]有预览与可复制代码，JB 插件有 [CSV][jb30] 和 [Excel][jb31] 设置。当前 [R 运行入口][runtime]可执行手写导入语句。 | 从文件树与变量窗启动同一向导。CSV 修改分隔、编码、标题、列类型与缺失标记，Excel 选择工作表和范围。预览标注采样数，代码同步变化。复制不执行，导入前确认同名对象，失败保留配置。 |
+| R-042 · P2 · 缺失 | [Positron 连接面板][pos-connections-pane]与 [RStudio 数据连接][rs-data-connections]支持连接和模式浏览。当前 [R 请求分发][session]没有 R 连接目录。 | 用临时 SQLite 库从 R 建连接，展开表与列，限行预览、复制带引用的查询、断开后清空关联预览。慢请求可取消，重连不可复用旧结果或记录明文凭据。 |
+| R-043 · P1 · 缺失 | [Positron 脚本单元][pos-code-cells]支持 `# %%`、`# +` 及运行上方单元。[RStudio 章节][rs-code-sections]支持标题导航和折叠。当前 [runScience][science]取行、选区或全文。 | 写两段单元和章节标题，显示当前单元范围及运行、运行上方、运行后前进。Shift+Enter 只执行当前单元并移至下一段。注释字符串、空段和最后一段不应误执行相邻代码。 |
+| R-044 · P1 · 部分 | [Positron Quarto][pos-quarto]区分源码、可视编辑、预览和 R Markdown 渲染。[RStudio 可视编辑器][rs-visual-editor]支持文档编辑。[内置语法][syntax]覆盖 .Rmd 和 .qmd，[执行类型][runtime]只接收 R 脚本。 | 在同一文档混排 R、普通 Markdown 和其他语言围栏。工具栏可插入、运行当前块、运行上方和清空输出。展示实际渲染引擎、格式与路径。缺 Quarto 或 rmarkdown 时保留源码，错误能跳回相应块。 |
+| R-045 · P1 · 缺失 | [Positron 行内输出][pos-quarto-inline-output]使用每文档独立会话、文档目录和可选配对控制台，并列出 `readline()` 限制。OpenIDE [会话][science]目前按项目维护。 | 同时打开不同子目录的两份 .qmd，各设 x 为不同值，核对相对路径和结果归属。改动后旧输出标为过期。折叠、清空、重新执行图表块时焦点留在文档，交互式读入不应卡住进程。 |
+| R-046 · P1 · 缺失 | [Positron 笔记本][pos-jupyter-notebooks]整合变量与帮助。[IRkernel][jb39]和 [Ark][jb43]都能注册 R 内核。OpenIDE [Ark 适配器][ark]有 Jupyter 通信，未见 .ipynb 的 R 单元执行界面。 | 从新建或打开 .ipynb 开始，区分同名不同路径的内核。主键+Enter 运行并留在本格，Shift+Enter 前进。乱序执行核对计数，保存后重开保留文本、错误和图像。未信任时不自动运行活动输出。 |
+| R-047 · P1 · 缺失 | [Positron 解释器][pos-managing-interpreters]的笔记本会话随文档关闭，[JupyterLab 运行列表][jb42]允许关文档后保留内核。当前 [R 会话关闭][science]按项目管理。 | 标明文档、控制台和内核对应关系。关闭最后一个关联文档时明确询问是否保留内核，有持续任务时可返回文档。重连需验证内核标识，重启后清空计数和过期变量，不能误关项目控制台。 |
+
+## 性能、权限与外部产品复测
+
+| 编号与状态 | 对照与 OpenIDE 证据 | 目标与复测 |
+| --- | --- | --- |
+| R-048 · P0 · 部分 | [Positron 网格][pos-data-explorer-data-grid]面向大型数据集。JB 插件将[加载块][jb27]和[界面分页][jb26]分开。[OpenIDE 基准][grid-bench]测量预览和滚动，[R 端][session]限制单页最多 1000 行、256 列、25000 个单元格、8 MiB 值数据。 | 在同机基线与候选版本各运行多轮。使用 100 万行、25 列数值表，分别记录首次取页、重复翻页、过滤排序后翻页的中位数和 P95。滚动另记每帧耗时和分配量。超限页需提示缩小范围且保留上页。模拟总行数的界面基准不能代替真实 R 查询。 |
+| R-049 · P0 · 部分 | [输出组件][panels]追加时复用已有行。[R 端][session]单次读取每个输出流最多 256 KiB，[工作台][science]保留约 1 MiB 尾部，[客户端][client]帧上限 16 MiB。 | 连续打印含 emoji、中文、空行及长行的输出。校验截断提示、UTF-8 边界、手动向上滚动和恢复跟随。连续重启 10 次，记录进程数、内存、临时文件数及输入延迟。若持续增长，分开检查进程回收与缓存留存。 |
+| R-050 · P0 · 已有 | [Positron Assistant 上下文][pos-assistant-chat-context]包括解释器、数据和当前图形。OpenIDE [工具解析][agent]与[授权测试][agent-tests]校验对象名、请求字段及用户同意。 | 分别请求读取表、图形、日志和执行 R 代码。核对预览中的项目、范围、代码与实际请求。拒绝授权、授权后切项目、撤回信任及会话忙碌时均不应向另一会话发送请求。 |
+| R-051 · P1 · 待实测 | [DataSpell 帮助][jb0]待核实。[JB 插件说明][jb3]、[插件键位表][jb10]和 [JupyterLab 内核管理][jb41]只提供对照线索。 | 在指定 DataSpell 构建中记录 About、系统、键位方案、插件名称与版本、内置或另装、R 路径及内核列表。先打开 .R 试运行选区、变量、表格和调试，再独立用 .ipynb 选 R 内核执行。采集菜单路径、禁用原因、快捷键、截图和帮助链接。缺插件、缺内核、产品不支持分开记录，不互相推断。 |
+
+## 记录与回归
+
+在仓库根目录使用已配置的桌面开发环境。真实会话测试需在当前环境可访问 R、jsonlite、DT 和相关依赖。未设置 `OPENIDE_TEST_R` 时跳过的用例需单列。[真实 R 调试测试][debug-real]还需要按 [Ark 说明][ark]构建插件并设置 `OPENIDE_TEST_R_PLUGIN`，单独运行 `TestVisualScienceDebugR`。图形快照与内嵌网页真机复测分开记录。
+
+```sh
+./scripts/desktop/desktop-go.sh test -run '^TestConsoleSuggestions' github.com/caovc/openide/integrations
+OPENIDE_TEST_R=1 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' -count=1 -v \
+  -run '^TestScience(ProjectSession|Console|Panels|Layout|Objects|Table|Grid|Query|Plot|Viewers|Widget|Debug|Agent|Transcript)' ./internal/workbench
+./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' -run '^$' \
+  -bench '^BenchmarkScienceGrid' -benchmem -count=6 ./internal/workbench
+```
+
+按编号留存一条复测记录，包含提交、环境、样例变化、执行步骤、实际输出、预期差异、失败日志或截图、通过或阻塞原因。复现数据相关缺陷时同时附上所选页、行列范围和原始 R 结果。性能记录附上相同机器、相同参数的基线，分别报告 UI 绘制和内核耗时。
+
+[base]: https://github.com/caovc/openide/blob/4c4a6201f6fd3472b678b94a93b3081b5455b7fd/README.zh-CN.md
+[pos-version]: https://github.com/posit-dev/positron-website/commit/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03
+[pos-assistant-chat-context]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/assistant-chat-context.qmd
+[pos-code-cells]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/code-cells.qmd
+[pos-connections-pane]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/connections-pane.qmd
+[pos-data-explorer-data-grid]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/data-explorer-data-grid.qmd
+[pos-data-explorer-filter-bar]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/data-explorer-filter-bar.qmd
+[pos-data-explorer-summary-panel]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/data-explorer-summary-panel.qmd
+[pos-develop-data-apps]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/develop-data-apps.qmd
+[pos-guide-r-air]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/guide-r-air.qmd
+[pos-guide-r-debugging]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/guide-r-debugging.qmd
+[pos-guide-r-session-hooks]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/guide-r-session-hooks.qmd
+[pos-guide-r]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/guide-r.qmd
+[pos-help-pane]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/help-pane.qmd
+[pos-import-data]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/import-data.qmd
+[pos-jupyter-notebooks]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/jupyter-notebooks.qmd
+[pos-keyboard-shortcuts]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/keyboard-shortcuts.qmd
+[pos-layout]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/layout.qmd
+[pos-managing-interpreters]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/managing-interpreters.qmd
+[pos-migrate-rstudio-rproj]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/migrate-rstudio-rproj.qmd
+[pos-object-explorer]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/object-explorer.qmd
+[pos-packages-pane]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/packages-pane.qmd
+[pos-plots-pane]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/plots-pane.qmd
+[pos-quarto-inline-output]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/quarto-inline-output.qmd
+[pos-quarto]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/quarto.qmd
+[pos-variables-pane]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/variables-pane.qmd
+[rs-version]: https://github.com/rstudio/rstudio/commit/e07bc05196c8faa79aa08c42a42441f1ab4e0138
+[rs-code-sections]: https://github.com/rstudio/rstudio/blob/e07bc05196c8faa79aa08c42a42441f1ab4e0138/docs/user/rstudio/ide/guide/code/code-sections.qmd
+[rs-console]: https://github.com/rstudio/rstudio/blob/e07bc05196c8faa79aa08c42a42441f1ab4e0138/docs/user/rstudio/ide/guide/code/console.qmd
+[rs-data-connections]: https://github.com/rstudio/rstudio/blob/e07bc05196c8faa79aa08c42a42441f1ab4e0138/docs/user/rstudio/ide/guide/data/data-connections.qmd
+[rs-data-local]: https://github.com/rstudio/rstudio/blob/e07bc05196c8faa79aa08c42a42441f1ab4e0138/docs/user/rstudio/ide/guide/data/data-local.qmd
+[rs-data-viewer]: https://github.com/rstudio/rstudio/blob/e07bc05196c8faa79aa08c42a42441f1ab4e0138/docs/user/rstudio/ide/guide/data/data-viewer.qmd
+[rs-debugging]: https://github.com/rstudio/rstudio/blob/e07bc05196c8faa79aa08c42a42441f1ab4e0138/docs/user/rstudio/ide/guide/code/debugging.qmd
+[rs-execution]: https://github.com/rstudio/rstudio/blob/e07bc05196c8faa79aa08c42a42441f1ab4e0138/docs/user/rstudio/ide/guide/code/execution.qmd
+[rs-jobs]: https://github.com/rstudio/rstudio/blob/e07bc05196c8faa79aa08c42a42441f1ab4e0138/docs/user/rstudio/ide/guide/tools/jobs.qmd
+[rs-packages]: https://github.com/rstudio/rstudio/blob/e07bc05196c8faa79aa08c42a42441f1ab4e0138/docs/user/rstudio/ide/guide/environments/r/packages.qmd
+[rs-projects]: https://github.com/rstudio/rstudio/blob/e07bc05196c8faa79aa08c42a42441f1ab4e0138/docs/user/rstudio/ide/guide/code/projects.qmd
+[rs-renv]: https://github.com/rstudio/rstudio/blob/e07bc05196c8faa79aa08c42a42441f1ab4e0138/docs/user/rstudio/ide/guide/environments/r/renv.qmd
+[rs-shortcuts]: https://github.com/rstudio/rstudio/blob/e07bc05196c8faa79aa08c42a42441f1ab4e0138/docs/user/rstudio/ide/reference/shortcuts.qmd
+[rs-ui-panes]: https://github.com/rstudio/rstudio/blob/e07bc05196c8faa79aa08c42a42441f1ab4e0138/docs/user/rstudio/ide/guide/ui/ui-panes.qmd
+[rs-visual-editor]: https://github.com/rstudio/rstudio/blob/e07bc05196c8faa79aa08c42a42441f1ab4e0138/docs/user/rstudio/ide/guide/documents/visual-editor.qmd
+[jb0]: https://www.jetbrains.com/help/dataspell/
+[jb1]: https://github.com/JetBrains/intellij-sdk-docs/blob/f14ee662d203df47791dd1e1d3f0d7dd89f2c78f/topics/appendix/tools/intellij_platform_gradle_plugin/tools_intellij_platform_gradle_plugin_types.md#L101
+[jb2]: https://github.com/JetBrains/intellij-sdk-docs/blob/f14ee662d203df47791dd1e1d3f0d7dd89f2c78f/topics/reference_guide/custom_language_support/language_server_protocol.md#L27-L36
+[jb3]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/README.md
+[jb4]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/help/RWebHelpProvider.kt#L11-L19
+[jb7]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/docs/editor_support.md
+[jb8]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/actions/RunSelection.kt#L41-L65
+[jb9]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/actions/REditorActionUtil.kt#L36-L141
+[jb10]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/resources/META-INF/rplugin-common.xml#L95-L277
+[jb12]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/console/RConsoleEnterHandler.kt#L29-L96
+[jb13]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/console/RConsoleViewImpl.kt#L214-L242
+[jb15]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/console/RConsoleManagerImpl.kt#L44-L134
+[jb17]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/psi/resources/messages/RPluginBundle.properties#L497-L526
+[jb20]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/documentation/RDocumentationProvider.kt#L121-L244
+[jb21]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/documentation/RDocToolWindowManager.kt#L22-L56
+[jb22]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/resources/visualizer/TableViewFilterTooltip.html
+[jb23]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/run/visualize/RDataFrameFiltersHandler.kt#L35-L46
+[jb24]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/run/visualize/RDataFrameTablePage.kt#L117-L290
+[jb25]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/run/visualize/RDataFrameRowSorter.kt#L55-L152
+[jb26]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/run/visualize/RDataFrameTablePaginator.kt#L36-L98
+[jb27]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/run/visualize/RDataFrameViewerImpl.kt
+[jb28]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/run/visualize/RDataFrameTablePage.kt#L377-L424
+[jb30]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/run/visualize/RImportCsvDataDialog.kt#L20-L47
+[jb31]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/run/visualize/RImportExcelDataDialog.kt#L24-L80
+[jb32]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/run/graphics/ui/RGraphicsToolWindow.kt#L179-L271
+[jb33]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/run/graphics/ui/RGraphicsExportDialog.kt#L80-L200
+[jb34]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/psi/src/com/intellij/r/psi/run/viewer/ui/RViewerPanel.kt#L37-L82
+[jb38]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/psi/resources/messages/RPluginBundle.properties#L528-L555
+[jb39]: https://github.com/IRkernel/IRkernel/blob/124f2347f15cfadeabc6738868e05e6087f4c456/README.md
+[jb40]: https://github.com/jupyterlab/jupyterlab/blob/ba621d8f7928c5fcc43020c4f207208ff4fb7e3d/docs/source/user/notebook.md
+[jb41]: https://github.com/jupyterlab/jupyterlab/blob/ba621d8f7928c5fcc43020c4f207208ff4fb7e3d/docs/source/user/documents_kernels.md
+[jb42]: https://github.com/jupyterlab/jupyterlab/blob/ba621d8f7928c5fcc43020c4f207208ff4fb7e3d/docs/source/user/running.md
+[jb43]: https://github.com/posit-dev/ark/blob/0.1.252/README.md
+[jb44]: https://github.com/ramnathv/htmlwidgets/blob/08ad901d46f53e24f66ec9ca59ed06efe94d02eb/README.md
+[ark]: ../../integrations/r/language/README.md
+[projects]: ../../integrations/projects.go
+[session]: ../../integrations/r/session/session.R
+[syntax]: ../../desktop/internal/editor/syntax/science_test.go
+[suggest]: ../../integrations/console.go
+[runtime]: ../../integrations/runtimes.go
+[client]: ../../desktop/internal/datasession/client.go
+[dap]: ../../integrations/r/language/dap.go
+[ark-tests]: ../../integrations/r/language/ark.test.mjs
+[layout-tests]: ../../desktop/internal/workbench/science_layout_test.go
+[science]: ../../desktop/internal/workbench/science.go
+[history-pane]: ../../desktop/internal/workbench/science_history.go
+[r-shortcuts]: ../../desktop/internal/workbench/science_shortcuts.go
+[r-pipe]: ../../desktop/internal/workbench/science_pipe.go
+[r-colors]: ../../desktop/internal/workbench/science_highlight.go
+[console-tests]: ../../desktop/internal/workbench/science_console_test.go
+[console]: ../../desktop/internal/workbench/science_console.go
+[panels]: ../../desktop/internal/workbench/science_panels.go
+[objects-view]: ../../desktop/internal/workbench/science_objects_view.go
+[objects-tests]: ../../desktop/internal/workbench/science_objects_test.go
+[objects]: ../../desktop/internal/workbench/science_objects.go
+[tabs]: ../../desktop/internal/workbench/science_table_tab.go
+[query]: ../../desktop/internal/workbench/science_query.go
+[grid-table]: ../../desktop/internal/workbench/science_grid_table.go
+[cells]: ../../desktop/internal/workbench/science_grid_cells.go
+[cells-tests]: ../../desktop/internal/workbench/science_grid_cells_test.go
+[export]: ../../desktop/internal/workbench/science_grid_export.go
+[overview]: ../../desktop/internal/workbench/science_grid_overview.go
+[viewers-ui]: ../../desktop/internal/workbench/science_viewers_view.go
+[viewers]: ../../desktop/internal/workbench/science_viewers.go
+[plot-export]: ../../desktop/internal/workbench/science_plot_export.go
+[plot-tests]: ../../desktop/internal/workbench/science_plot_export_test.go
+[widgets]: ../../desktop/internal/workbench/science_viewers_widget.go
+[widget-tests]: ../../desktop/internal/workbench/science_widget_history_test.go
+[widget-life]: ../../desktop/internal/workbench/science_viewers_lifecycle_test.go
+[viewer-tests]: ../../desktop/internal/workbench/science_viewers_test.go
+[catalog]: ../../desktop/internal/workbench/science_panels_catalog.go
+[panels-tests]: ../../desktop/internal/workbench/science_panels_test.go
+[debug]: ../../desktop/internal/workbench/science_debug.go
+[debug-tests]: ../../desktop/internal/workbench/science_debug_test.go
+[debug-real]: ../../desktop/internal/workbench/science_debug_visual_test.go
+[breakpoints]: ../../desktop/internal/workbench/debug_breakpoints.go
+[watch]: ../../desktop/internal/workbench/debug_watch.go
+[grid-bench]: ../../desktop/internal/workbench/science_grid_bench_test.go
+[agent]: ../../desktop/internal/workbench/science_agent_tools.go
+[agent-tests]: ../../desktop/internal/workbench/science_agent_test.go
