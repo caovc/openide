@@ -18,6 +18,11 @@ plist="$app/Contents/Info.plist"
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")" == openide ]]
 lipo "$app/Contents/MacOS/openide" -verify_arch arm64
 codesign --verify --deep --strict "$app"
+# Exercise the actual app executable on its target architecture, including
+# loading its linked native libraries, without opening a window or a project.
+version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
+[[ -n "$version" && "$("$app/Contents/MacOS/openide" --version)" == "$version" ]]
+printf 'OpenIDE %s on %s\n' "$version" "$(uname -m)"
 hdiutil verify "$work"/*.dmg
 codesign --verify --strict "$work"/*.dmg
 cp "$work"/*.dmg "$out/OpenIDE-arm64.dmg"

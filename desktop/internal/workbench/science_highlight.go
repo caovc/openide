@@ -34,7 +34,11 @@ func scienceCodeTokens(ctx context.Context, registry *syntax.Registry, language,
 		return nil
 	}
 	src := rope.FromString(code)
-	h := syntax.NewHighlighter(grammar, src, syntax.HighlighterOptions{})
+	// Interactive editor painting budgets only 20 ms per line. Here a cold
+	// grammar may be descheduled while compiling its first rules, and the
+	// completed snapshot will not be re-tokenized on the next frame. Allow
+	// more time per line within the caller's cancellable two-second job.
+	h := syntax.NewHighlighter(grammar, src, syntax.HighlighterOptions{LineLimit: 250 * time.Millisecond})
 	defer h.Close()
 	lines := make([][]syntax.Token, src.LineCount())
 	for i := range lines {
