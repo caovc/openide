@@ -78,3 +78,30 @@ func TestEditorGutterTogglesBreakpointsAndShowsThePausedLine(t *testing.T) {
 		t.Fatalf("the gutter still shows %+v", d.debugGutter.shown)
 	}
 }
+
+func TestEditorGutterTracksRenamedRDocument(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	a, p := h.app, h.app.project
+	d := openAgentContextFile(t, h, "first.R", "x <- 1\nprint(x)\n")
+	a.applyDebugGutter(p, d)
+	click := d.debugGutter.click
+	old := d.path
+	d.path = filepath.Join(p.root, "renamed.R")
+	click(1)
+	a.applyDebugGutter(p, d)
+	if len(p.debug.breakpoints[old]) != 0 || len(p.debug.breakpoints[d.path]) != 1 || len(d.debugGutter.shown) != 1 {
+		t.Fatal("gutter added a breakpoint under the old path")
+	}
+	d.languageID = "java"
+	a.applyDebugGutter(p, d)
+	click(0)
+	if len(d.debugGutter.shown) != 0 || len(p.debug.breakpoints[d.path]) != 1 {
+		t.Fatal("syntax-only language should hide marks and ignore stale clicks")
+	}
+	d.languageID = "r"
+	a.applyDebugGutter(p, d)
+	if len(d.debugGutter.shown) != 1 {
+		t.Fatal("changing the file type lost a saved breakpoint")
+	}
+}

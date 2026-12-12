@@ -1,0 +1,168 @@
+//go:build vivahead && lithevisual
+
+package workbench
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginstate"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/headless"
+)
+
+// Exercise the same packaged plugin and native Debug surface as the desktop.
+// The fixture is copied into an isolated plugin root. No installed plugin or
+// user preference is modified, even if a debugger or a language server fails.
+func TestVisualScienceDebugR(t *testing.T) {
+	plugin := os.Getenv("OPENIDE_TEST_R_PLUGIN")
+	if plugin == "" {
+		t.Skip("set OPENIDE_TEST_R_PLUGIN to the unpacked R plugin directory")
+	}
+	raw, err := os.ReadFile(filepath.Join(plugin, "plugin.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct{ ID, Version string }
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if manifest.ID == "" || manifest.Version == "" {
+		t.Fatal("incomplete plugin metadata")
+	}
+	prefs, root := store.At(t.TempDir()), t.TempDir()
+	if err := prefs.Save(settingsFile, settings{Theme: themeChoice("dark"), Language: "zh-Hans"}); err != nil {
+		t.Fatal(err)
+	}
+	pluginRoot := t.TempDir()
+	if err := os.CopyFS(filepath.Join(pluginRoot, manifest.ID, manifest.Version), os.DirFS(plugin)); err != nil {
+		t.Fatal(err)
+	}
+	if err := pluginstate.New(prefs).SetEnabled(manifest.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	options := Options{
+		Kernel:       &testKernel{Client: core.NewClient()},
+		PluginKernel: &testKernel{Client: core.NewClient()},
+		PluginRoot:   pluginRoot, Store: prefs, Languages: []string{"zh-Hans"},
+	}
+	var window *headless.Session
+	h := newHarnessWithDriver(t, options, func(config app.Config) (*app.Driver, func(), error) {
+		config.Width, config.Height = 1440, 900
+		var err error
+		window, err = headless.Open(config, nil, headless.Options{})
+		if err != nil {
+			return nil, nil, err
+		}
+		return window.Driver(), window.Close, nil
+	})
+	h.open(root)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	d := openAgentContextFile(t, h, "分析 ' budget.R", `add <- function(p, q) {
+  result <- p + q
+  result
+}
+
+calculate <- function(x) {
+  y <- 2
+  z <- add(x, y)
+  print(z * 2)
+}
+calculate(3)
+cat("complete!\n")
+`)
+	// The packaged language server must start in parallel. A working DAP
+	// connection must not hide a failed LSP launch in the same plugin.
+	awaitStateWithin(t, h, 30*time.Second, "Ark to synchronize the R document", func() bool {
+		server, ok := a.semanticServer(d)
+		return ok && server.isReady() && d.sync.opened
+	})
+	const breakpoint = 7 // first statement inside calculate
+	a.toggleBreakpointAt(p, d.path, breakpoint)
+	// The live LSP connection keeps one tracked task until project close.
+	// Pump real window events and wait only for each DAP transition.
+	pump := func() {
+		t.Helper()
+		if err := h.driver.Pump(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click := func(label string) {
+		t.Helper()
+		pump()
+		at := center(h.pageHit(label).Bounds)
+		if err := h.driver.Click(at.X, at.Y); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click(h.shared("desktop.science.debug"))
+	state := &p.debug
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("state %s, failure %s, console %q, stack %+v", state.state, state.failure, state.output, state.frames)
+		}
+	})
+	wait := func(what string, predicate func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 30*time.Second, what, func() bool {
+			if state.failure != "" {
+				t.Fatalf("%s: %s", what, state.failure)
+			}
+			return predicate()
+		})
+	}
+	stopped := func(line int64, local string, value string) bool {
+		if state.state != "paused" || len(state.frames) == 0 || state.frames[0].SourcePath != d.path || state.frames[0].Line != line {
+			return false
+		}
+		for _, node := range state.vars.flatten() {
+			if node.name == local && strings.Contains(node.value, value) {
+				return true
+			}
+		}
+		return false
+	}
+	wait("R breakpoint with local x", func() bool { return stopped(breakpoint, "x", "3") })
+	click(a.text.Debug.StepOver)
+	wait("R step over", func() bool { return stopped(breakpoint+1, "y", "2") })
+	state.watch.input = "x + y"
+	a.addDebugWatch(p)
+	wait("R watch value", func() bool {
+		return len(state.watch.entries) == 1 && state.watch.entries[0].value == "5"
+	})
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		pump()
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-debug.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click(a.text.Debug.StepInto)
+	wait("R step into add", func() bool {
+		return state.state == "paused" && len(state.frames) > 1 && strings.Contains(state.frames[0].Name, "add") && state.frames[0].SourcePath == d.path
+	})
+	click(a.text.Debug.StepOut)
+	wait("R step out to calculate", func() bool { return stopped(breakpoint+2, "z", "5") })
+	click(a.text.Debug.Continue)
+	wait("R program exit and output", func() bool {
+		return state.activeSession() == nil && strings.Contains(strings.Join(state.output, ""), "complete!")
+	})
+	a.rerunDebug(p)
+	wait("R breakpoint after rerun", func() bool { return stopped(breakpoint, "x", "3") })
+	a.applyProjectTrust(p, false)
+	if state.activeSession() != nil || len(state.breakpoints[d.path]) != 1 {
+		t.Fatal("revoking trust must end the debugger without discarding breakpoints")
+	}
+	if p.science.client != nil {
+		t.Fatal("debugger unexpectedly started the interactive console")
+	}
+}

@@ -31,20 +31,28 @@ type debugGutter struct {
 // changed, and lets a press on a line number toggle a breakpoint in a file that can have one.
 func (a *App) applyDebugGutter(p *project, d *document) {
 	g := &d.debugGutter
-	if d.virtual || p.standalone || d.syntaxOnly() {
+	syntaxOnly := d.syntaxOnly()
+	if d.virtual || p.standalone || syntaxOnly {
 		d.view.SetBreakpointClick(nil)
 	} else {
 		if g.click == nil {
-			path := d.path
 			g.click = func(line int) {
+				// A rename keeps this document and its gutter alive.
+				if d.syntaxOnly() || d.virtual || p.standalone {
+					return
+				}
 				a.performed("debug.gutter.toggleBreakpoint", surfaceButton)
-				a.toggleBreakpointAt(p, path, int64(line+1))
+				a.toggleBreakpointAt(p, d.path, int64(line+1))
 			}
 		}
 		d.view.SetBreakpointClick(g.click)
 	}
 	g.next = g.next[:0]
-	for _, point := range p.debug.breakpoints[d.path] {
+	points := p.debug.breakpoints[d.path]
+	if syntaxOnly {
+		points = nil
+	}
+	for _, point := range points {
 		g.next = append(g.next, editorview.Breakpoint{
 			Line:        int(point.line - 1),
 			Disabled:    point.disabled || p.debug.muted,
@@ -56,7 +64,10 @@ func (a *App) applyDebugGutter(p *project, d *document) {
 		g.shown, g.next = g.next, g.shown
 		d.view.SetBreakpoints(g.shown)
 	}
-	execution := debugExecutionLine(&p.debug, d.path)
+	execution := -1
+	if !syntaxOnly {
+		execution = debugExecutionLine(&p.debug, d.path)
+	}
 	if g.executionSet && execution == g.execution {
 		return
 	}

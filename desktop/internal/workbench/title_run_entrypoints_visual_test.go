@@ -12,7 +12,7 @@ import (
 	"github.com/vivaui/viva/headless"
 )
 
-// TestVisualRunOnCurrentFile captures Run on Current File: the Run window after Main.java's
+// TestVisualRunOnCurrentFile captures Run on Current File: the Run window after Main.fixture's
 // main class ran, with the saved Main configuration chosen in the title bar, and the run
 // configuration menu that lists it. It needs only LITHE_VISUAL_OUTPUT_DIR; the dark captures
 // are in Chinese and the light ones in English.
@@ -52,7 +52,7 @@ func TestVisualRunOnCurrentFile(t *testing.T) {
 			awaitStateWithin(t, h, time.Minute, "the provider model", func() bool {
 				return len(p.build.instances) == 1 && p.build.instances[0].modelLoaded && p.runConfigsSettled()
 			})
-			openSource(t, h, p, filepath.Join(root, "src", "Main.java"))
+			openSource(t, h, p, filepath.Join(root, "src", "Main.fixture"))
 			h.app.post(func(a *App) {
 				a.chooseTitleConfiguration(p, "")
 				a.titleRun(p)

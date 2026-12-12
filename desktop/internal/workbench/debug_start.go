@@ -122,6 +122,10 @@ func (a *App) startDebug(p *project) {
 	adapter := p.debug.adapters[p.debug.selectedAdapter]
 	p.debug.remote = nil
 	start := debugStart{adapter: adapter, request: "launch"}
+	if adapter.Declaration.Serves("launch") && p.selectedDocument(p.docs.group).syntaxOnly() {
+		p.debug.failure = i18n.Shared(a.language(), "desktop.title.currentFileNotRunnable")
+		return
+	}
 	if !adapter.Declaration.Serves("launch") {
 		target, err := a.attachTargetFromFields()
 		if err != nil {
@@ -142,12 +146,17 @@ func (a *App) startDebug(p *project) {
 // session from starting. Nothing to settle when every document is already on disk, which also
 // keeps the session from waiting on a save batch that has no work.
 func (a *App) saveAndBeginDebug(p *project, start debugStart) {
+	if p.safeMode() && start.request == "launch" {
+		a.requireProjectTrust(p, func() { a.saveAndBeginDebug(p, start) })
+		return
+	}
 	if !a.projectHasPendingWrites(p) {
 		a.beginDebug(p, start)
 		return
 	}
+	revision := p.trust.revision
 	a.saveProjectDocuments(p, func(ok bool) {
-		if ok {
+		if ok && a.project == p && p.trust.revision == revision && (start.request != "launch" || !p.safeMode()) {
 			a.beginDebug(p, start)
 		}
 	})

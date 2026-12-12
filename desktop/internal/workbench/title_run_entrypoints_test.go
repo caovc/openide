@@ -89,8 +89,8 @@ func entrypointOptions(t *testing.T, theme, language string) Options {
 	}
 }
 
-// entrypointWorkspace is the fixture workspace: src/Main.java holds the entrypoint the
-// provider finds, src/Util.java none.
+// entrypointWorkspace is the fixture workspace: src/Main.fixture holds the entrypoint the
+// provider finds, src/Util.fixture none.
 func entrypointWorkspace(t *testing.T) string {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "EntrypointDemo")
@@ -103,8 +103,9 @@ func entrypointWorkspace(t *testing.T) string {
 		}
 	}
 	sources := map[string]string{
-		"Main.java": "package example;\n\npublic final class Main {\n    public static void main(String[] args) {\n        System.out.println(\"entrypoint ran\");\n    }\n}\n",
-		"Util.java": "package example;\n\nfinal class Util {\n}\n",
+		"Main.java":    "class Main {}\n",
+		"Main.fixture": "package example;\n\npublic final class Main {\n    public static void main(String[] args) {\n        System.out.println(\"entrypoint ran\");\n    }\n}\n",
+		"Util.fixture": "package example;\n\nfinal class Util {\n}\n",
 	}
 	for name, text := range sources {
 		if err := os.WriteFile(filepath.Join(root, "src", name), []byte(text), 0o600); err != nil {
@@ -135,7 +136,7 @@ func TestRunOnCurrentFileStartsTheEntrypointAndSavesItsConfiguration(t *testing.
 	}
 
 	notRunnable := i18n.Shared(h.app.language(), "desktop.title.currentFileNotRunnable")
-	openSource(t, h, p, filepath.Join(root, "src", "Util.java"))
+	openSource(t, h, p, filepath.Join(root, "src", "Util.fixture"))
 	h.app.post(func(a *App) {
 		a.chooseTitleConfiguration(p, "")
 		a.titleRun(p)
@@ -147,7 +148,20 @@ func TestRunOnCurrentFileStartsTheEntrypointAndSavesItsConfiguration(t *testing.
 		t.Fatalf("a file without an entrypoint saved %+v or started a run", p.runConfigs.list)
 	}
 
+	// Even a provider willing to run this file cannot activate Java tooling.
 	openSource(t, h, p, filepath.Join(root, "src", "Main.java"))
+	h.app.chooseTitleConfiguration(p, "")
+	h.app.titleRun(p)
+	h.app.toggleBreakpoint(p)
+	doc := p.selectedDocument(p.docs.group)
+	if !doc.syntaxOnly() || doc.debugGutter.click != nil || len(p.debug.breakpoints[doc.path]) != 0 {
+		t.Fatal("syntax-only source received debugger actions")
+	}
+	if p.runConfigs.findingEntrypoint || len(p.runConfigs.list) != 0 || p.build.active() {
+		t.Fatal("syntax-only file started entrypoint discovery")
+	}
+
+	openSource(t, h, p, filepath.Join(root, "src", "Main.fixture"))
 	h.app.post(func(a *App) { a.titleRun(p) })
 	first := awaitProcessRun(t, h, p, "Main", nil)
 	if !strings.Contains(first.output.all(), "entrypoint ran") {

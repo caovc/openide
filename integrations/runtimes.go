@@ -16,13 +16,14 @@ var rService string
 // into private, writable storage only when the user starts the session.
 type Provider struct {
 	Name, Executable, Script, ScriptName string
+	DebugAdapterID                       string
 	Arguments                            []string
 	Extensions                           []string
 	Framed, Packages, Help, Widgets      bool
 }
 
 var R = Provider{
-	Name: "R", Executable: "Rscript", Arguments: []string{"--vanilla"},
+	Name: "R", DebugAdapterID: "r", Executable: "Rscript", Arguments: []string{"--vanilla"},
 	Extensions: []string{".r", ".rscript"},
 	Framed:     true, Script: rService, ScriptName: "session.R", Packages: true, Help: true, Widgets: true,
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
 )
 
@@ -42,6 +43,12 @@ func (a *App) performCurrentFileAction(p *project, action titleAction) {
 	if a.refuseRemote(p, "run_current_file") {
 		return
 	}
+	doc := p.selectedDocument(p.docs.group)
+	if doc.syntaxOnly() {
+		a.operationRejected("title_run_current_file", "no_entrypoint")
+		a.notifyInfo(i18n.Shared(a.language(), "desktop.title.currentFileNotRunnable"))
+		return
+	}
 	if p.safeMode() {
 		a.askToTrustProject(p, func() { a.performCurrentFileAction(p, action) })
 		return
@@ -50,7 +57,9 @@ func (a *App) performCurrentFileAction(p *project, action titleAction) {
 	if s.findingEntrypoint {
 		return
 	}
-	doc := p.selectedDocument(p.docs.group)
+	if action == titleActionDebug && a.debugScienceFile(p, doc) {
+		return
+	}
 	if doc == nil || doc.path == "" {
 		a.runCurrentFileEditorAction(p, doc, action, nil)
 		return
