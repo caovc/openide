@@ -41,6 +41,7 @@ type Client struct {
 	dir         string
 	in          *os.File
 	process     *buildprocess.Process
+	reader      *io.PipeReader
 	out         *bufio.Scanner
 	done        chan struct{}
 	cleanupErr  error
@@ -60,6 +61,10 @@ func New(parent context.Context, provider *integrations.Provider, root string) *
 		defer c.mu.Unlock()
 		if c.in == nil {
 			close(c.done)
+		} else {
+			// A natural exit can leave an unsolicited stdout write waiting
+			// for another Do. Let the current Do finish its last frame first.
+			c.reader.Close()
 		}
 	})
 	return c
@@ -67,6 +72,10 @@ func New(parent context.Context, provider *integrations.Provider, root string) *
 
 // Close is non-blocking, including during startup or a blocked evaluation.
 func (c *Client) Close() { c.cancel() }
+
+// ArtifactContext ends with the interpreter, even if it exits while idle
+// and the desktop has no pending request to observe the failure.
+func (c *Client) ArtifactContext() context.Context { return c.ctx }
 
 // Wait closes the session and joins its process tree and artifact cleanup.
 // It is only called from background tasks with a bounded shutdown context.
@@ -188,7 +197,7 @@ func (c *Client) start() error {
 		writer.Close()
 		return err
 	}
-	c.in, c.process = in, process
+	c.in, c.process, c.reader = in, process, reader
 	stop := context.AfterFunc(c.ctx, func() {
 		reader.Close()
 		go in.Close()
@@ -201,10 +210,18 @@ func (c *Client) start() error {
 		}
 	})
 	go func() {
-		err := process.Wait()
+		// Expire previews as soon as the interpreter exits. Disarm the
+		// explicit shutdown path so it cannot cut off a final stop reply.
+		<-process.Exited()
 		stop()
+		c.cancel()
+		err := process.Wait()
 		in.Close()
 		writer.CloseWithError(err)
+		// Closing the writer also releases Do when the child sent no reply.
+		// Keep artifacts available until any final validation has finished.
+		c.mu.Lock()
+		defer c.mu.Unlock()
 		c.cleanupErr = os.RemoveAll(dir)
 		close(c.done)
 	}()

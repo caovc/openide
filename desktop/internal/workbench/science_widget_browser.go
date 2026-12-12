@@ -39,6 +39,15 @@ func (a *App) openWidgetBrowser(p *project, w *scienceWidgetPreview) {
 	if !slices.Contains(v.widgetPaths, path) {
 		return
 	}
+	parent := p.ctx
+	if client := p.science.client; client != nil {
+		parent = client.ArtifactContext()
+	}
+	if parent.Err() != nil {
+		v.closeWidgetBrowser(path)
+		a.notifyError(i18n.Shared(a.language(), "desktop.science.widgetSiteFailed"))
+		return
+	}
 	if site := v.widgetBrowsers[path]; site != nil {
 		if site.url != "" {
 			a.launchWidgetBrowser(site.url)
@@ -50,7 +59,7 @@ func (a *App) openWidgetBrowser(p *project, w *scienceWidgetPreview) {
 	}
 	// The lifetime belongs to the project and widget, not the background
 	// operation that prepares the address. Clear and stop also cancel startup.
-	ctx, cancel := context.WithCancel(p.ctx)
+	ctx, cancel := context.WithCancel(parent)
 	site := &scienceBrowserSite{cancel: cancel}
 	v.widgetBrowsers[path] = site
 	a.background(p, 0, func(context.Context) func(*App) {

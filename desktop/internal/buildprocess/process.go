@@ -79,6 +79,7 @@ type Process struct {
 	stdout   *os.File
 	stderr   *os.File
 	readers  sync.WaitGroup
+	exited   chan struct{}
 	done     chan struct{}
 	err      error
 	// stopping is set by the first Stop, StopAfterRequest or Kill, so repeated
@@ -137,6 +138,7 @@ func Start(ctx context.Context, spec Spec, observe func(Stream, string)) (*Proce
 		platform: platform,
 		stdout:   stdoutRead,
 		stderr:   stderrRead,
+		exited:   make(chan struct{}),
 		done:     make(chan struct{}),
 	}
 	if err := platform.adopt(command.Process); err != nil {
@@ -161,6 +163,7 @@ func Start(ctx context.Context, spec Spec, observe func(Stream, string)) (*Proce
 	}
 	go func() {
 		process.err = command.Wait()
+		close(process.exited)
 		untrack()
 		process.drain()
 		close(process.done)
@@ -192,6 +195,10 @@ func (p *Process) Interrupt() error {
 	}
 	return p.command.Process.Signal(os.Interrupt)
 }
+
+// Exited closes when the root has exited, before the final output callbacks
+// have necessarily returned. Wait still joins those callbacks and the tree.
+func (p *Process) Exited() <-chan struct{} { return p.exited }
 
 // Wait blocks until the root exited, its inherited output pipes were drained or
 // bounded, and the process tree was released.

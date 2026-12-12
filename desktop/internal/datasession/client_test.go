@@ -132,3 +132,73 @@ func TestSessionWaitInterruptedProcess(t *testing.T) {
 		t.Fatal("session files survived shutdown")
 	}
 }
+
+// A clean interpreter exit between UI requests is still the end of its
+// artifact lifetime. No further Do call should be needed to revoke access.
+func TestSessionArtifactsExpireWithR(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("OPENIDE_TEST_R=1 runs the R process")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	defer cancel()
+	c := New(ctx, &integrations.R, t.TempDir())
+	defer c.Close()
+	artifacts := c.ArtifactContext()
+	reply, err := c.Do(ctx, Request{Op: "stop"})
+	if err != nil || !reply.OK {
+		t.Fatalf("stop interpreter through its protocol: %v %s", err, reply.Error)
+	}
+	select {
+	case <-artifacts.Done():
+		if ctx.Err() != nil {
+			t.Fatal("preview lasted until project shutdown")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("interpreter exited but browser previews remain active")
+	}
+	if err := c.Wait(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Release the child only after Do has returned. Its final diagnostic must
+// arrive on an idle pipe, never in the scanner buffer with the start frame.
+func TestSessionIdleExitWithTrailingOutput(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("OPENIDE_TEST_R=1 runs the R process")
+	}
+	provider := integrations.R
+	provider.Script = `
+input <- file("stdin", "r")
+invisible(readLines(input, n = 1L))
+cat(Sys.getenv("OPENIDE_REPLY_PREFIX"), '{"id":1,"ok":true}\n', sep = "")
+flush(stdout())
+invisible(readLines(input, n = 1L))
+cat("idle diagnostic without a newline")
+flush(stdout())
+quit(save = "no", status = 7L)
+`
+	c := interruptClient(t, &provider)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if r, err := c.Do(ctx, Request{Op: "start"}); err != nil || !r.OK {
+		t.Fatalf("starting idle interpreter: %v %+v", err, r)
+	}
+	artifacts := c.ArtifactContext()
+	if _, err := c.in.WriteString("exit\n"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-artifacts.Done():
+	case <-time.After(4 * time.Second):
+		t.Fatal("unread idle output kept the preview active after R exited")
+	}
+	select {
+	case <-c.done:
+	case <-ctx.Done():
+		t.Fatal("session never finished draining idle output")
+	}
+	if _, err := os.Stat(c.dir); !os.IsNotExist(err) {
+		t.Fatalf("idle session directory survived cleanup: %v", err)
+	}
+}
