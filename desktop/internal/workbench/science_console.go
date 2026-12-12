@@ -100,7 +100,7 @@ func (s *scienceState) suggest(explicit bool) {
 // A Darwin input client can deliver Tab as either a key or an editing
 // command. Only consume it for a completion. Empty prompts, indentation,
 // selections and composition retain Viva's normal text behavior.
-func (s *scienceState) consoleTab() bool {
+func (s *scienceState) consoleTab(a *App) bool {
 	v := &s.panels
 	m, editor := &v.suggestions, v.editor
 	if s.active() != &integrations.R || editor == nil || editor.CompositionActive() || editor.Selection().Start != editor.Selection().End {
@@ -115,19 +115,19 @@ func (s *scienceState) consoleTab() bool {
 	if !unicode.IsLetter(last) && !unicode.IsDigit(last) && last != '.' && last != '_' && last != '$' && !strings.HasSuffix(before, "::") {
 		return false
 	}
-	s.suggest(true)
-	return m.open
+	a.refreshScienceSuggestions(s, true)
+	return m.open || m.ark != nil
 }
 
-// Plain Return belongs to a manual completion, even while Ark is the only
-// source and its first result hasn't arrived. Never replay a waiting Return.
+// Manual Return accepts the selected candidate, including while that request
+// is still waiting. An automatic list leaves Return to run the draft.
 func (v *sciencePanels) suggestionEnter() bool {
 	m := &v.suggestions
 	if m.acceptEnter && m.current(v.editor) {
 		v.insertSuggestion(m.list.Selected())
 		return true
 	}
-	return m.ark != nil && m.matches(v.editor)
+	return m.ark != nil && m.ark.manual && m.matches(v.editor)
 }
 
 func (v *sciencePanels) insertSuggestion(index int) {
@@ -137,8 +137,16 @@ func (v *sciencePanels) insertSuggestion(index int) {
 		return
 	}
 	item := m.edits.Items[index]
+	start, end := m.edits.Start, m.edits.End
+	if item.ReplaceSpan {
+		start, end = item.ReplaceFrom, item.ReplaceTo
+	}
+	current := editor.String()
+	if start < 0 || end < start || end > len(current) {
+		return
+	}
 	// ReplaceRange preserves the pre-edit caret in Viva's native undo record.
-	target := text.Range{Start: editor.RuneIndex(m.edits.Start), End: editor.RuneIndex(m.edits.End)}
+	target := text.Range{Start: editor.RuneIndex(start), End: editor.RuneIndex(end)}
 	editor.ReplaceRange(target, item.Insert)
 	if item.InsideCall {
 		editor.MoveTo(editor.Caret()-1, false)
@@ -227,7 +235,7 @@ func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextI
 		m := &v.suggestions
 		command := event.Kind == app.TextCommandEvent && !editor.CompositionActive()
 		switch {
-		case command && event.Command == app.TextInsertTab && p.science.consoleTab():
+		case command && event.Command == app.TextInsertTab && p.science.consoleTab(a):
 		case command && event.Command == app.TextInsertNewline:
 			if !v.suggestionEnter() {
 				a.submitSciencePrompt(p)
@@ -242,7 +250,7 @@ func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextI
 				v.depth, v.draft = 0, ""
 			}
 			if changed && !a.settings.Science.DisableRConsoleSuggestions && (event.Kind == app.TextInsert && !strings.ContainsAny(event.Text, "\r\n") || command && event.Command == app.TextDeleteBackward && m.open) {
-				p.science.suggest(false)
+				a.refreshScienceSuggestions(&p.science, false)
 			} else {
 				m.close()
 			}
@@ -308,7 +316,7 @@ func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
 		a.manualScienceSuggestions(&p.science)
 	case (m.open || m.ark != nil) && event.Modifiers == 0 && event.Key == gfx.KeyEscape:
 		m.close()
-	case event.Modifiers == 0 && event.Key == gfx.KeyTab && p.science.consoleTab():
+	case event.Modifiers == 0 && event.Key == gfx.KeyTab && p.science.consoleTab(a):
 	case event.Modifiers == 0 && event.Key == gfx.KeyEnter && v.suggestionEnter():
 	case m.open && event.Modifiers == 0 && scienceConsoleNavigate(event.Key, &m.list, len(m.edits.Items)):
 		m.acceptEnter = true

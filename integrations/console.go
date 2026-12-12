@@ -35,7 +35,13 @@ const (
 type ConsoleSuggestion struct {
 	Kind                        ConsoleKind
 	Label, Type, Insert, Source string
-	InsideCall                  bool
+	// Detail and Documentation are the language server's own notes.
+	Detail, Documentation string
+	InsideCall            bool
+	// ReplaceSpan selects a byte range wider than the shared token, such as a
+	// qualifier already written before the caret.
+	ReplaceSpan            bool
+	ReplaceFrom, ReplaceTo int
 }
 
 // Start and End are UTF-8 byte offsets in the unmodified draft.

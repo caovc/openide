@@ -3,18 +3,72 @@ package integrations
 import (
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
-// AppendArk accepts only plain R identifiers, calls and parameter names.
-// Reconstruct a local edit instead of interpreting a server snippet. The
-// console has no facility for commands, tab stops or other document edits.
+// ConsoleArkCandidate is one completion item already returned by the language
+// server. AppendArkCandidate keeps that text; it does not invent names.
+type ConsoleArkCandidate struct {
+	Label, Insert, Detail, Documentation string
+	Function, Package, Column            bool
+}
+
+// ConsoleArkRange is the identifier the console replaces. It stays on the
+// name after ":::", "::", "$" or "[[", where the local snapshot has no items.
+// The characters themselves are not a completion list.
+func ConsoleArkRange(code string, caret int) (start, end int, ok bool) {
+	if len(code) > consoleMaxDraft || caret < 0 || caret > len(code) ||
+		(caret < len(code) && !utf8.RuneStart(code[caret])) {
+		return 0, 0, false
+	}
+	start, end = caret, caret
+	for start > 0 {
+		r, n := utf8.DecodeLastRuneInString(code[:start])
+		if !rConsoleRune(r) {
+			break
+		}
+		start -= n
+	}
+	for end < len(code) {
+		r, n := utf8.DecodeRuneInString(code[end:])
+		if !rConsoleRune(r) {
+			break
+		}
+		end += n
+	}
+	return start, end, true
+}
+
+// AppendArk accepts a plain identifier, call or parameter name. Prefer
+// AppendArkCandidate when the server also sent notes or a qualified name.
 func (edits *ConsoleSuggestions) AppendArk(code string, caret int, label, insert string, function bool) bool {
+	return edits.AppendArkCandidate(code, caret, ConsoleArkCandidate{Label: label, Insert: insert, Function: function})
+}
+
+// AppendArkCandidate keeps an Ark insertion that is a package name, pkg::name,
+// pkg:::name, a quoted name, "name = ", or a column name after "$" or "[[".
+// A second statement is rejected. Detail and Documentation are copied from the
+// item and are not inferred.
+func (edits *ConsoleSuggestions) AppendArkCandidate(code string, caret int, in ConsoleArkCandidate) bool {
 	if len(edits.Items) >= consoleMaxSuggestions || edits.Start < 0 || edits.Start > caret ||
-		caret > edits.End || edits.End > len(code) || !validConsoleName(label) || len(insert) > consoleMaxName+8 {
+		caret > edits.End || edits.End > len(code) {
+		return false
+	}
+	if edits.appendPlainArk(code, caret, in) {
+		return true
+	}
+	return edits.appendRelaxedArk(code, caret, in)
+}
+
+func (edits *ConsoleSuggestions) appendPlainArk(code string, caret int, in ConsoleArkCandidate) bool {
+	label, insert := in.Label, in.Insert
+	if !validConsoleName(label) || len(insert) > consoleMaxName+8 {
 		return false
 	}
 	name := strings.TrimSuffix(label, " =")
 	prefix := code[edits.Start:caret]
+	function := in.Function
 	if !validConsoleName(name) || rConsoleName(name) != name || len(name) < len(prefix) ||
 		!strings.EqualFold(name[:len(prefix)], prefix) {
 		return false
@@ -40,12 +94,253 @@ func (edits *ConsoleSuggestions) AppendArk(code string, caret int, label, insert
 			item.Insert += "()"
 		}
 	}
-	if item.Insert == code[edits.Start:edits.End] || slices.ContainsFunc(edits.Items, func(existing ConsoleSuggestion) bool {
+	item.noteArk(in)
+	item.contextArk(code, edits.Start, in)
+	return edits.keepArk(code, edits.Start, edits.End, name, item)
+}
+
+func (edits *ConsoleSuggestions) appendRelaxedArk(code string, caret int, in ConsoleArkCandidate) bool {
+	text := in.Insert
+	if text == "" {
+		text = in.Label
+	}
+	if text == "" || len(text) > consoleMaxName*2+16 || !utf8.ValidString(text) ||
+		strings.IndexFunc(text, unicode.IsControl) >= 0 || consoleArkAnotherStatement(text) {
+		return false
+	}
+	call := false
+	switch {
+	case strings.HasSuffix(text, "($0)"):
+		text, call = strings.TrimSuffix(text, "($0)"), true
+	case strings.HasSuffix(text, "(${0})"):
+		text, call = strings.TrimSuffix(text, "(${0})"), true
+	case strings.HasSuffix(text, "()"):
+		text, call = strings.TrimSuffix(text, "()"), true
+	}
+	if strings.ContainsAny(text, "()") {
+		return false
+	}
+	prefix := code[edits.Start:caret]
+	from, to := edits.Start, edits.End
+	item := ConsoleSuggestion{Source: "Ark"}
+	if body, ok := consoleArkQuoted(text); ok && quotedBodyOK(body) {
+		if from > 0 && code[from-1] == text[0] {
+			from--
+		}
+		if to < len(code) && code[to] == text[0] {
+			to++
+		}
+		typed := code[edits.Start:caret]
+		if !hasFoldPrefix(body, typed) && !hasFoldPrefix(text, code[from:caret]) {
+			return false
+		}
+		item.Kind, item.Label, item.Insert = ConsoleExport, text, text
+	} else if strings.Contains(text, "::") {
+		span, end, ok := edits.qualifiedSpan(code, caret, text)
+		if !ok {
+			return false
+		}
+		from, to = span, end
+		item.Kind, item.Label, item.Insert = ConsoleExport, text, text
+		if call {
+			item.Kind, item.Label = ConsoleFunction, text+"()"
+			after := strings.TrimLeft(code[edits.End:], " \t")
+			if strings.HasPrefix(after, "(") {
+				item.Insert = text
+			} else {
+				item.Insert, item.InsideCall = text+"()", true
+			}
+		}
+	} else if strings.HasSuffix(text, " = ") || strings.HasSuffix(text, " =") {
+		name := strings.TrimSuffix(text, " = ")
+		name = strings.TrimSuffix(name, " =")
+		if !consoleArkIdent(name) {
+			return false
+		}
+		body := name
+		if quoted, ok := consoleArkQuoted(name); ok {
+			body = quoted
+		}
+		if !hasFoldPrefix(body, prefix) && !hasFoldPrefix(name, prefix) {
+			return false
+		}
+		item.Kind, item.Label, item.Insert = ConsoleArgument, name+" =", name
+		if !strings.HasPrefix(strings.TrimLeft(code[edits.End:], " \t"), "=") {
+			item.Insert += " = "
+		}
+		text = name
+	} else if consoleArkIdent(text) {
+		if !hasFoldPrefix(text, prefix) {
+			return false
+		}
+		item.Kind, item.Label, item.Insert = ConsoleExport, text, text
+		if in.Function {
+			item.Kind, item.Label = ConsoleFunction, text+"()"
+			after := strings.TrimLeft(code[edits.End:], " \t")
+			if strings.HasPrefix(after, "(") {
+				item.Insert = text
+			} else {
+				item.Insert, item.InsideCall = text+"()", true
+			}
+		}
+	} else {
+		return false
+	}
+	item.noteArk(in)
+	item.contextArk(code, from, in)
+	return edits.keepArk(code, from, to, text, item)
+}
+
+func (edits *ConsoleSuggestions) qualifiedSpan(code string, caret int, text string) (from, to int, ok bool) {
+	pkg, name, sep, ok := splitQualified(text)
+	if !ok {
+		return 0, 0, false
+	}
+	from, to = edits.Start, edits.End
+	if caret < from || caret > to || to > len(code) {
+		return 0, 0, false
+	}
+	head := pkg + sep
+	body := name
+	if quoted, quotedOK := consoleArkQuoted(name); quotedOK {
+		body = quoted
+	}
+	// A qualifier already on the line belongs to this insertion. An empty
+	// name after ":::" still matches, so the replacement does not repeat it.
+	if from >= len(head) && strings.EqualFold(code[from-len(head):from], head) && hasFoldPrefix(body, code[from:caret]) {
+		return from - len(head), to, true
+	}
+	if hasFoldPrefix(text, code[from:caret]) {
+		return from, to, true
+	}
+	return 0, 0, false
+}
+
+func (item *ConsoleSuggestion) noteArk(in ConsoleArkCandidate) {
+	item.Detail = consoleArkNote(in.Detail)
+	item.Documentation = consoleArkNote(in.Documentation)
+}
+
+func (item *ConsoleSuggestion) contextArk(code string, start int, in ConsoleArkCandidate) {
+	if item.Kind == ConsoleExport && (in.Column || consoleArkColumn(code, start)) {
+		item.Kind = ConsoleColumn
+	} else if in.Package && item.Kind == ConsoleExport {
+		item.Kind = ConsolePackageName
+	}
+}
+
+func (edits *ConsoleSuggestions) keepArk(code string, from, to int, name string, item ConsoleSuggestion) bool {
+	if item.Insert == "" || from < 0 || to < from || to > len(code) {
+		return false
+	}
+	if item.Insert == code[from:to] || slices.ContainsFunc(edits.Items, func(existing ConsoleSuggestion) bool {
 		return existing.Insert == item.Insert || strings.TrimSuffix(existing.Label, "()") == item.Label ||
 			existing.Label == item.Label || existing.Label == name
 	}) {
 		return false
 	}
+	if from != edits.Start || to != edits.End {
+		item.ReplaceSpan = true
+		item.ReplaceFrom, item.ReplaceTo = from, to
+	}
 	edits.Items = append(edits.Items, item)
 	return true
+}
+
+func consoleArkNote(s string) string {
+	if s == "" || !utf8.ValidString(s) || strings.ContainsRune(s, 0) {
+		return ""
+	}
+	const max = 4096
+	if len(s) <= max {
+		return s
+	}
+	s = s[:max]
+	for s != "" && !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
+func consoleArkAnotherStatement(text string) bool {
+	var quote rune
+	for _, r := range text {
+		if quote != 0 {
+			if r == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch r {
+		case '"', '\'', '`':
+			quote = r
+		case ';':
+			return true
+		}
+	}
+	return false
+}
+
+func consoleArkColumn(code string, start int) bool {
+	if start < 0 || start > len(code) {
+		return false
+	}
+	left := strings.TrimRight(code[:start], " \t")
+	if strings.HasSuffix(left, "$") || strings.HasSuffix(left, "[[") {
+		return true
+	}
+	if left == "" {
+		return false
+	}
+	last, size := utf8.DecodeLastRuneInString(left)
+	if last != '"' && last != '\'' && last != '`' {
+		return false
+	}
+	left = strings.TrimRight(left[:len(left)-size], " \t")
+	return strings.HasSuffix(left, "$") || strings.HasSuffix(left, "[[")
+}
+
+func splitQualified(s string) (pkg, name, sep string, ok bool) {
+	sep = "::"
+	if strings.Contains(s, ":::") {
+		sep = ":::"
+	}
+	if strings.Count(s, sep) != 1 {
+		return "", "", "", false
+	}
+	pkg, name, ok = strings.Cut(s, sep)
+	if !ok || strings.Contains(pkg, ":") || strings.Contains(name, ":") || !consoleArkIdent(pkg) || !consoleArkIdent(name) {
+		return "", "", "", false
+	}
+	return pkg, name, sep, true
+}
+
+func consoleArkIdent(s string) bool {
+	if body, ok := consoleArkQuoted(s); ok {
+		return quotedBodyOK(body)
+	}
+	return validConsoleName(s) && rConsoleName(s) == s
+}
+
+func consoleArkQuoted(s string) (string, bool) {
+	if len(s) < 2 {
+		return "", false
+	}
+	q := s[0]
+	if (q != '"' && q != '\'' && q != '`') || s[len(s)-1] != q {
+		return "", false
+	}
+	body := s[1 : len(s)-1]
+	if strings.ContainsRune(body, rune(q)) {
+		return "", false
+	}
+	return body, true
+}
+
+func quotedBodyOK(body string) bool {
+	return body != "" && utf8.ValidString(body) && strings.IndexFunc(body, unicode.IsControl) < 0
+}
+
+func hasFoldPrefix(text, prefix string) bool {
+	return len(text) >= len(prefix) && strings.EqualFold(text[:len(prefix)], prefix)
 }

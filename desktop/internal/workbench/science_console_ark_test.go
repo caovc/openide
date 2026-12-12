@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/pluginbackend"
 	"github.com/caovc/openide/desktop/internal/pluginlsp"
 	"github.com/caovc/openide/desktop/internal/pluginservice"
@@ -96,6 +97,8 @@ func fakeConsoleArk(t *testing.T) (*harness, *consoleArkKernel, *pluginServer) {
 	server := &pluginServer{project: p, buildReady: true, session: &pluginservice.LanguageSession{
 		PluginID: scienceArkID, LanguageID: "r", Documents: docs, Session: pluginbackend.Session{ID: "console-test"},
 	}}
+	client := datasession.New(context.Background(), &integrations.R, t.TempDir())
+	s.client, s.rStarted = client, true
 	a.pluginServerMu.Lock()
 	servers, languages := a.pluginServers, a.pluginServerLanguages
 	a.pluginServers = map[string]*pluginServer{scienceArkID: server}
@@ -103,6 +106,8 @@ func fakeConsoleArk(t *testing.T) (*harness, *consoleArkKernel, *pluginServer) {
 	a.pluginServerMu.Unlock()
 	t.Cleanup(func() {
 		v.suggestions.close()
+		client.Close()
+		s.client, s.rStarted = nil, false
 		a.pluginServerMu.Lock()
 		a.pluginServers, a.pluginServerLanguages = servers, languages
 		a.pluginServerMu.Unlock()
@@ -124,8 +129,8 @@ func TestScienceConsoleArkRequest(t *testing.T) {
 		if err := h.driver.Key(gfx.KeySpace, gfx.ModifierControl); err != nil {
 			t.Fatal(err)
 		}
-		if !v.suggestions.open || v.suggestions.ark == nil || v.suggestions.edits.Items[0].Insert != "mean()" {
-			t.Fatal("Ark must not delay the local list")
+		if v.suggestions.open || v.suggestions.ark == nil || !v.suggestions.ark.manual {
+			t.Fatal("attached console must ask Ark without the local snapshot")
 		}
 		select {
 		case req := <-k.requests:
@@ -148,7 +153,7 @@ func TestScienceConsoleArkRequest(t *testing.T) {
 	a.applyPluginSemanticEvent(server, event)
 	h.await("Ark merge", func() bool { return v.suggestions.ark == nil })
 	items := v.suggestions.edits.Items
-	if len(items) != 2 || items[1].Insert != "mean.custom()" || items[1].Source != "Ark" || docs.IsOpen(r.URI) {
+	if len(items) != 2 || items[0].Insert != "mean()" || items[0].Source != "Ark" || items[1].Insert != "mean.custom()" || items[1].Source != "Ark" || docs.IsOpen(r.URI) {
 		t.Fatalf("unexpected list or leaked document: %+v", items)
 	}
 	h.key(gfx.KeyEscape)
@@ -171,6 +176,7 @@ func TestScienceConsoleArkRequest(t *testing.T) {
 func TestScienceConsoleArkPendingEnter(t *testing.T) {
 	h, k, server := fakeConsoleArk(t)
 	s := &h.app.project.science
+	client := s.client
 	v := &s.panels
 	// An incomplete expression would receive a continuation if Return
 	// leaked into submission. No real interpreter is required even on failure.
@@ -203,7 +209,7 @@ func TestScienceConsoleArkPendingEnter(t *testing.T) {
 	if _, err := input.OnEvent(app.TextEvent{Kind: app.TextCommandEvent, Command: app.TextInsertNewline}); err != nil {
 		t.Fatal(err)
 	}
-	if v.prompt.Text() != draft || v.suggestions.ark == nil || len(v.history) != 0 || s.client != nil {
+	if v.prompt.Text() != draft || v.suggestions.ark == nil || len(v.history) != 0 || s.client != client || s.busy {
 		t.Fatal("ordinary Return submitted a draft while waiting for Ark")
 	}
 	h.key(gfx.KeyEscape)
@@ -219,8 +225,93 @@ func TestScienceConsoleArkPendingEnter(t *testing.T) {
 	}
 	trigger("list(mea")
 	h.key(gfx.KeyEnter)
-	h.settleChain()
-	if v.prompt.Text() != "list(mean()" || v.suggestions.ark != nil || s.client != nil {
-		t.Fatal("a local suggestion must be accepted immediately")
+	// Do not settle the in-flight request. settle waits until its deadline,
+	// and that timeout clears a still-pending manual completion.
+	if v.prompt.Text() != "list(mea" || v.suggestions.ark == nil || v.suggestions.acceptEnter || s.busy || s.client != client {
+		t.Fatalf("manual Return must wait for Ark instead of inserting the local snapshot: text=%q ark=%v", v.prompt.Text(), v.suggestions.ark != nil)
+	}
+}
+
+func TestScienceConsoleArkAutomaticEnterRunsTheDraft(t *testing.T) {
+	var v sciencePanels
+	v.suggestions.ark = &scienceConsoleArk{}
+	if v.suggestionEnter() {
+		t.Fatal("an automatic Ark request must leave Enter to run the draft")
+	}
+	v.suggestions.acceptEnter = false
+	v.suggestions.open = true
+	v.suggestions.ark = nil
+	if v.suggestionEnter() {
+		t.Fatal("an automatic list must leave Enter to run the draft")
+	}
+}
+
+func TestScienceConsoleArkKeepsLanguageServiceItems(t *testing.T) {
+	kind := func(v int) *int {
+		p := v
+		return &p
+	}
+	code := "s"
+	edits := integrations.ConsoleSuggestions{Start: 0, End: len(code)}
+	applyConsoleArkItems(&edits, code, len(code), []core.PluginSemanticCompletionItem{
+		{Label: "stats: The R Stats Package", InsertText: "stats", Kind: kind(consoleLSPModule), Detail: "package", Documentation: "Base statistical functions"},
+		{Label: "stats:::sd", InsertText: "stats:::sd", Detail: "function", Documentation: "Standard deviation"},
+		{Label: "stats::sd", InsertText: "stats::sd"},
+		{Label: "size", InsertText: "size = ", Documentation: "Sample size"},
+		{Label: "sleep", InsertText: "sleep", Detail: "data.frame", Documentation: "Student's sleep data"},
+		{Label: "sqrt", TextEdit: &core.PluginTextEdit{NewText: "sqrt"}, Detail: "function", Documentation: "Square root"},
+		{Label: "stop", InsertText: "stop(); quit()"},
+		{Label: "leak", InsertText: "leak", AdditionalTextEdits: []core.PluginTextEdit{{NewText: "quit()"}}},
+	})
+	if len(edits.Items) != 6 {
+		t.Fatalf("kept %d items: %+v", len(edits.Items), edits.Items)
+	}
+	want := []integrations.ConsoleSuggestion{
+		{Kind: integrations.ConsolePackageName, Label: "stats", Insert: "stats", Source: "Ark", Detail: "package", Documentation: "Base statistical functions"},
+		{Kind: integrations.ConsoleExport, Label: "stats:::sd", Insert: "stats:::sd", Source: "Ark", Detail: "function", Documentation: "Standard deviation"},
+		{Kind: integrations.ConsoleExport, Label: "stats::sd", Insert: "stats::sd", Source: "Ark"},
+		{Kind: integrations.ConsoleArgument, Label: "size =", Insert: "size = ", Source: "Ark", Documentation: "Sample size"},
+		{Kind: integrations.ConsoleExport, Label: "sleep", Insert: "sleep", Source: "Ark", Detail: "data.frame", Documentation: "Student's sleep data"},
+		{Kind: integrations.ConsoleExport, Label: "sqrt", Insert: "sqrt", Source: "Ark", Detail: "function", Documentation: "Square root"},
+	}
+	for i, item := range want {
+		got := edits.Items[i]
+		if got.Kind != item.Kind || got.Label != item.Label || got.Insert != item.Insert || got.Source != item.Source ||
+			got.Detail != item.Detail || got.Documentation != item.Documentation {
+			t.Fatalf("item %d = %+v, want %+v", i, got, item)
+		}
+	}
+	column := `df[["se`
+	start := strings.Index(column, "se")
+	columns := integrations.ConsoleSuggestions{Start: start, End: len(column)}
+	applyConsoleArkItems(&columns, column, len(column), []core.PluginSemanticCompletionItem{
+		{Label: "sepal width", InsertText: `"sepal width"`, Kind: kind(consoleLSPField), Detail: "numeric", Documentation: "Sepal width"},
+	})
+	if len(columns.Items) != 1 {
+		t.Fatalf("column items: %+v", columns.Items)
+	}
+	col := columns.Items[0]
+	from, to := columns.Start, columns.End
+	if col.ReplaceSpan {
+		from, to = col.ReplaceFrom, col.ReplaceTo
+	}
+	if got := column[:from] + col.Insert + column[to:]; got != `df[["sepal width"` || col.Kind != integrations.ConsoleColumn ||
+		col.Detail != "numeric" || col.Documentation != "Sepal width" {
+		t.Fatalf("column = %+v, text %q", col, column[:from]+col.Insert+column[to:])
+	}
+	if note := withConsoleNote("Ark · data.frame", "Student's sleep data"); note != "Ark · data.frame · Student's sleep data" {
+		t.Fatalf("row note = %q", note)
+	}
+	if note := withConsoleNote("Ark", ""); note != "Ark" {
+		t.Fatalf("empty note changed the row: %q", note)
+	}
+	if got := completionFootnote([2]string{}, "Square root"); got != [2]string{"", "Square root"} {
+		t.Fatalf("footnote = %#v", got)
+	}
+	if got := completionFootnote([2]string{"label", "detail"}, "docs"); got[1] != "detail\ndocs" {
+		t.Fatalf("clipped footnote = %#v", got)
+	}
+	if got := completionFootnote([2]string{"label", "detail"}, "  "); got != [2]string{"label", "detail"} {
+		t.Fatalf("blank documentation changed the footnote: %#v", got)
 	}
 }

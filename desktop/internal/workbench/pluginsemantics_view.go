@@ -209,6 +209,7 @@ func (a *App) completionPopup(c ui.C) gfx.Rect {
 	} else if selectedRow.moreDetail || selectedRow.detailWidth > 0 && selectedRow.nameWidth+semanticRowGap+selectedRow.detailWidth > textWidth {
 		preview[1] = selected.Detail
 	}
+	preview = completionFootnote(preview, selected.Documentation)
 
 	previewHeight := completionPreviewHeight(canvas, preview, textWidth)
 	height := popupInsets + float32(last-first)*rowStep - semanticListGap
@@ -268,6 +269,21 @@ func (a *App) completionPopup(c ui.C) gfx.Rect {
 		c.After(func() { a.acceptPluginCompletion(chosen) })
 	}
 	return gfx.Rect{X: x, Y: y, Width: width, Height: height}
+}
+
+// completionFootnote adds the server's documentation to the existing preview.
+// An empty note leaves the clipped label and detail unchanged.
+func completionFootnote(preview [2]string, documentation string) [2]string {
+	note := strings.TrimSpace(documentation)
+	if note == "" {
+		return preview
+	}
+	if preview[1] == "" {
+		preview[1] = note
+	} else {
+		preview[1] += "\n" + note
+	}
+	return preview
 }
 
 func completionPreviewHeight(canvas *gfx.Canvas, text [2]string, width float32) float32 {

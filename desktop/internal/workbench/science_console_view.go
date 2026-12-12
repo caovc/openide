@@ -71,34 +71,66 @@ func (a *App) scienceSuggestions(c ui.C, s *scienceState, field ui.Box) {
 				if source == "" {
 					source = i18n.Shared(lang, "desktop.science.console.global")
 				}
-				detail := item.Type
-				switch item.Kind {
-				case integrations.ConsoleColumn:
-					if detail == "" {
-						detail = i18n.Shared(lang, "desktop.science.console.column")
-					}
-					return icons.Columns2, item.Label, source + " · " + detail
-				case integrations.ConsoleFunction:
-					return icons.SquareFunction, item.Label, source + " · " + i18n.Shared(lang, "desktop.science.console.function")
-				case integrations.ConsoleArgument:
-					return icons.Variable, item.Label, source + " · " + i18n.Shared(lang, "desktop.science.console.argument")
-				case integrations.ConsoleExport:
-					return icons.Variable, item.Label, source
-				case integrations.ConsolePackageName:
-					return icons.Package, item.Label, i18n.Shared(lang, "desktop.science.console.package")
-				case integrations.ConsoleHistory:
-					return icons.History, item.Label, i18n.Shared(lang, "desktop.science.console.recent")
-				default:
-					if detail == "" {
-						detail = i18n.Shared(lang, "desktop.science.console.variable")
-					}
-					return icons.Variable, item.Label, source + " · " + detail
-				}
+				icon, name, detail := consoleSuggestionChoice(lang, item, source)
+				return icon, name, withConsoleNote(detail, item.Documentation)
 			}, v.insertSuggestion)
 		})
 	}) {
 		m.close()
 	}
+}
+
+func consoleSuggestionChoice(lang i18n.Language, item integrations.ConsoleSuggestion, source string) (gfx.Icon, string, string) {
+	detail := item.Type
+	if detail == "" {
+		detail = item.Detail
+	}
+	switch item.Kind {
+	case integrations.ConsoleColumn:
+		if detail == "" {
+			detail = i18n.Shared(lang, "desktop.science.console.column")
+		}
+		return icons.Columns2, item.Label, source + " · " + detail
+	case integrations.ConsoleFunction:
+		text := source + " · " + i18n.Shared(lang, "desktop.science.console.function")
+		if item.Detail != "" {
+			text += " · " + item.Detail
+		}
+		return icons.SquareFunction, item.Label, text
+	case integrations.ConsoleArgument:
+		text := source + " · " + i18n.Shared(lang, "desktop.science.console.argument")
+		if item.Detail != "" {
+			text += " · " + item.Detail
+		}
+		return icons.Variable, item.Label, text
+	case integrations.ConsoleExport:
+		text := source
+		if detail != "" {
+			text += " · " + detail
+		}
+		return icons.Variable, item.Label, text
+	case integrations.ConsolePackageName:
+		return icons.Package, item.Label, i18n.Shared(lang, "desktop.science.console.package")
+	case integrations.ConsoleHistory:
+		return icons.History, item.Label, i18n.Shared(lang, "desktop.science.console.recent")
+	default:
+		if detail == "" {
+			detail = i18n.Shared(lang, "desktop.science.console.variable")
+		}
+		return icons.Variable, item.Label, source + " · " + detail
+	}
+}
+
+// withConsoleNote puts the language server's documentation at the end of a row.
+func withConsoleNote(detail, documentation string) string {
+	note := truncateDisplayText(documentation, 180)
+	if note == "" {
+		return detail
+	}
+	if detail == "" {
+		return note
+	}
+	return detail + " · " + note
 }
 
 func (a *App) scienceHistory(c ui.C, v *sciencePanels) {

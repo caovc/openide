@@ -2,7 +2,6 @@ package workbench
 
 import (
 	"context"
-	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -32,6 +31,9 @@ type scienceConsoleArk struct {
 	id, uri string
 	cancel  context.CancelFunc
 	reply   chan core.BackendEvent
+	// manual is an explicit request. Return accepts that list; an automatic
+	// list leaves Return to run the draft.
+	manual bool
 }
 
 func (a *App) receiveScienceConsoleArk(server *pluginServer, event core.BackendEvent) bool {
@@ -65,51 +67,103 @@ func (a *App) scienceConsoleArkServer(p *project) *pluginServer {
 	return server
 }
 
-// The local list is immediately usable. Only the explicit shortcut or button
-// shares a draft with Ark. Ordinary typing and Tab stay local.
+// consoleArkService is the language server attached to the running console
+// kernel. The editor asks that same server for textDocument/completion.
+// Until the kernel is running, the console keeps its local snapshot.
+func (a *App) consoleArkService(p *project) *pluginServer {
+	if p == nil || !p.science.rStarted || p.science.client == nil {
+		return nil
+	}
+	return a.scienceConsoleArkServer(p)
+}
+
+// Ordinary typing and an explicit shortcut both ask the attached server.
+// The local snapshot is used only while that server is absent, and the two
+// lists are never merged.
+func (a *App) refreshScienceSuggestions(s *scienceState, explicit bool) {
+	if s == nil {
+		return
+	}
+	p := a.project
+	if p != nil && s == &p.science {
+		if server := a.consoleArkService(p); server != nil {
+			a.requestConsoleArk(s, p, server, explicit)
+			return
+		}
+	}
+	s.suggest(explicit)
+}
+
 func (a *App) manualScienceSuggestions(s *scienceState) {
-	s.suggest(true)
-	m, p := &s.panels.suggestions, a.project
-	if p == nil || s != &p.science || m.edits.End == 0 || len(m.draft) > 16<<10 ||
-		!m.matches(s.panels.editor) || !utf8.ValidString(m.draft) || strings.ContainsAny(m.draft, "\r\x00") {
+	a.refreshScienceSuggestions(s, true)
+}
+
+const (
+	consoleLSPFunction = 3
+	consoleLSPField    = 5
+	consoleLSPModule   = 9
+)
+
+func applyConsoleArkItems(edits *integrations.ConsoleSuggestions, code string, caret int, items []core.PluginSemanticCompletionItem) {
+	for _, item := range items {
+		if len(item.AdditionalTextEdits) > 0 {
+			continue
+		}
+		insert := item.InsertText
+		if item.TextEdit != nil && item.TextEdit.NewText != "" {
+			insert = item.TextEdit.NewText
+		}
+		kind := 0
+		if item.Kind != nil {
+			kind = *item.Kind
+		}
+		edits.AppendArkCandidate(code, caret, integrations.ConsoleArkCandidate{
+			Label: item.Label, Insert: insert, Detail: item.Detail, Documentation: item.Documentation,
+			Function: kind == consoleLSPFunction, Package: kind == consoleLSPModule, Column: kind == consoleLSPField,
+		})
+	}
+}
+
+func (a *App) requestConsoleArk(s *scienceState, p *project, server *pluginServer, explicit bool) {
+	m, editor := &s.panels.suggestions, s.panels.editor
+	m.close()
+	if editor == nil || editor.CompositionActive() || editor.Selection().Start != editor.Selection().End {
 		return
 	}
-	server := a.scienceConsoleArkServer(p)
-	if server == nil {
+	draft := editor.String()
+	caret := editor.ByteOffset(editor.Caret())
+	if len(draft) > 16<<10 || !utf8.ValidString(draft) || strings.ContainsAny(draft, "\r\x00") {
 		return
 	}
-	draft, caret := m.draft, s.panels.editor.ByteOffset(m.caret)
+	start, end, ok := integrations.ConsoleArkRange(draft, caret)
+	if !ok {
+		return
+	}
 	id := consoleArkPrefix + strconv.FormatUint(consoleArkSequence.Add(1), 10)
-	r := &scienceConsoleArk{server: server, id: id, uri: "untitled:" + id + ".R", reply: make(chan core.BackendEvent, 1)}
-	m.ark = r
-	edits := m.edits
-	edits.Items = slices.Clone(edits.Items)
+	r := &scienceConsoleArk{
+		server: server, id: id, uri: "untitled:" + id + ".R", manual: explicit,
+		reply: make(chan core.BackendEvent, 1),
+	}
+	m.ark, m.draft, m.caret = r, draft, editor.Caret()
+	edits := integrations.ConsoleSuggestions{Start: start, End: end}
 	plugins, trust := a.plugins, p.trust.revision
 	r.cancel = a.background(p, 7*time.Second, func(ctx context.Context) func(*App) {
 		items := r.complete(ctx, plugins, draft, caret, func() bool {
 			return p.trust.allowed() && a.isCurrentPluginServer(scienceArkID, server) && server.isReady()
 		})
-		before := len(edits.Items)
-		for _, item := range items {
-			if item.TextEdit != nil || len(item.AdditionalTextEdits) > 0 {
-				continue
-			}
-			edits.AppendArk(draft, caret, item.Label, item.InsertText, item.Kind != nil && *item.Kind == 3)
-		}
+		applyConsoleArkItems(&edits, draft, caret, items)
 		return func(a *App) {
 			if m.ark != r {
 				return
 			}
 			m.ark = nil
-			if len(edits.Items) == before || p.trust.revision != trust || a.scienceConsoleArkServer(p) != server ||
+			if len(edits.Items) == 0 || p.trust.revision != trust || a.consoleArkService(p) != server ||
 				s.panels.search.open || !m.matches(s.panels.editor) {
 				return
 			}
-			if !m.open {
-				m.list.Select(0)
-				m.list.ScrollTo(0, ui.ListStart)
-			}
-			m.open, m.acceptEnter, m.edits = true, true, edits
+			m.list.Select(0)
+			m.list.ScrollTo(0, ui.ListStart)
+			m.open, m.acceptEnter, m.edits = true, explicit, edits
 		}
 	})
 }
