@@ -87,6 +87,34 @@ print("Verified that OpenIDE contains the matching R plugin archive")
 PY
 cp "$plugins/agents.zip" "$out/Plugins/OpenIDE-ACP.zip"
 node scripts/desktop/science-icon-preview.mjs --check --html "$out/OpenIDE-Icons.html"
+# Check real package discovery without requiring a mirror to be online.
+# Report an offline skip separately from a successful lookup.
+OPENIDE_TEST_CRAN=1 ./scripts/desktop/desktop-go.sh test -count=1 -v -run '^TestLiveCRAN$' ./internal/cranindex | tee "$work/cran.log"
+if grep -q -- '^--- PASS: TestLiveCRAN ' "$work/cran.log"; then
+    grep 'packages, map' "$work/cran.log" > "$out/CRAN.txt"
+elif grep -q -- '^--- SKIP: TestLiveCRAN ' "$work/cran.log"; then
+    printf '%s\n' 'Skipped live CRAN verification. No mirror was reachable.' > "$out/CRAN.txt"
+else
+    printf '%s\n' 'No CRAN test result.' >&2
+    exit 1
+fi
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    cat "$out/CRAN.txt" >> "$GITHUB_STEP_SUMMARY"
+fi
+cp docs/development/openide-jetbrains-grid-demo.R "$out/OpenIDE-Grid-Checks.R"
+env -u R_HOME TMPDIR="$r_test_tmp" "$r_bin/Rscript" --vanilla "$out/OpenIDE-Grid-Checks.R"
+cp docs/development/openide-session-demo.R "$out/OpenIDE-Session-Demo.R"
+# Exercise the exact copy shipped with the preview, using the same Homebrew R as Ark.
+env -u R_HOME TMPDIR="$r_test_tmp" python3 - "$r_bin/Rscript" "$out/OpenIDE-Session-Demo.R" <<'PY'
+import os
+import subprocess
+import sys
+import tempfile
+
+with tempfile.TemporaryDirectory() as home:
+    subprocess.run([sys.argv[1], "--vanilla", sys.argv[2]], check=True, timeout=30,
+                   cwd=home, env=dict(os.environ, HOME=home, R_USER=home))
+PY
 cp docs/development/openide-grid-demo.R "$out/OpenIDE-Grid-Demo.R"
 cp docs/development/openide-widgets-demo.R "$out/OpenIDE-Widgets-Demo.R"
 cp docs/development/openide-shiny-demo.R "$out/OpenIDE-Shiny-Demo.R"
@@ -97,7 +125,8 @@ printf '%s\n' "$version" > "$out/VERSION.txt"
     cd "$out"
     unzip -tq Plugins/R-Posit-Ark.zip
     unzip -tq Plugins/OpenIDE-ACP.zip
-    shasum -a 256 OpenIDE-arm64.dmg Plugins/*.zip OpenIDE-Icons.html OpenIDE-Grid-Demo.R \
-        OpenIDE-Widgets-Demo.R OpenIDE-Shiny-Demo.R README.md COMMIT.txt VERSION.txt > SHA256SUMS.txt
+    shasum -a 256 OpenIDE-arm64.dmg Plugins/*.zip OpenIDE-Icons.html OpenIDE-Session-Demo.R \
+        OpenIDE-Grid-Demo.R OpenIDE-Grid-Checks.R OpenIDE-Widgets-Demo.R OpenIDE-Shiny-Demo.R \
+        README.md CRAN.txt COMMIT.txt VERSION.txt > SHA256SUMS.txt
     shasum -a 256 -c SHA256SUMS.txt
 )
