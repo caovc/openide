@@ -576,7 +576,7 @@ func (a *App) servePluginServer(server *pluginServer, ctx context.Context) {
 // project and session that received it. A retired server must not repopulate a
 // diagnostics list after a project switch or a restart.
 func (a *App) applyServerDiagnostics(server *pluginServer, event core.PluginDiagnosticsEvent) {
-	if server == nil || server.session == nil {
+	if server == nil || server.session == nil || scienceConsoleArkURI(event.URI) {
 		return
 	}
 	if a.project != server.project || !a.isCurrentPluginServer(server.session.PluginID, server) {

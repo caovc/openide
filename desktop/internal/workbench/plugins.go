@@ -289,6 +289,9 @@ func (a *App) applyPluginLifecycleChange(reload bool) {
 						tab.requestPluginServer(d.languageID, true)
 					}
 				}
+				if p.science.rStarted && !languages["r"] && p.trust.allowed() {
+					tab.requestPluginServer("r", true)
+				}
 			}
 		}
 	}

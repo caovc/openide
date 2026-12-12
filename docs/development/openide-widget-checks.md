@@ -31,6 +31,14 @@ openide_widget("dt")
 
 ## Shiny 的启动和停止
 
+控制台使用 `Rscript --vanilla` 运行会话脚本，`interactive()` 返回 `FALSE`。直接输入 `interactive` 会打印函数定义。R 帮助中用 `if (interactive())` 包起来的示例会跳过。已安装 shiny 时，可以直接执行下列命令。这里显式请求浏览器，避免依赖交互式会话的默认值。
+
+```r
+shiny::runExample("01_hello", host = "127.0.0.1", launch.browser = TRUE)
+```
+
+使用 Linux 上的 OpenIDE 会话脚本和 shiny 1.10.0 实测，Chromium 收到本机页面，改变分箱滑块后直方图更新。中断命令后端口关闭，原来的对象仍可用于计算。这个例子不会自动在内嵌 HTML 查看器中显示。
+
 在已安装 shiny 的 R 会话中执行以下命令。项目工作目录应为仓库根目录。
 
 ```r

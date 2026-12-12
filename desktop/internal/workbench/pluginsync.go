@@ -58,12 +58,19 @@ func (s *documentSync) reset() {
 // documentSyncServer is the language server that serves a document, if it is
 // running. An empty language or provider means nothing serves it.
 func (a *App) documentSyncServer(d *document) (*pluginServer, string) {
-	if d == nil || d.languageID == "" {
+	if d == nil {
+		return nil, ""
+	}
+	return a.languageSyncServer(d.languageID)
+}
+
+func (a *App) languageSyncServer(languageID string) (*pluginServer, string) {
+	if languageID == "" {
 		return nil, ""
 	}
 	a.pluginServerMu.Lock()
 	defer a.pluginServerMu.Unlock()
-	pluginID := a.pluginServerLanguages[d.languageID]
+	pluginID := a.pluginServerLanguages[languageID]
 	if pluginID == "" {
 		return nil, ""
 	}

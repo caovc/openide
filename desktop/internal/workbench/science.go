@@ -31,6 +31,7 @@ type scienceState struct {
 	schema             []datasession.Column
 	provider           *integrations.Provider
 	client             *datasession.Client
+	rStarted           bool
 	launcher           string
 	busy               bool
 	interrupt          *datasession.Interrupt
@@ -62,6 +63,7 @@ func (a *App) stopScienceClient(client *datasession.Client) {
 }
 
 func (a *App) closeScience(p *project) {
+	p.science.panels.suggestions.close()
 	p.science.panels.installer.stop()
 	p.science.scienceViewers.close()
 	a.cancelScienceAgentCall(p)
@@ -392,6 +394,7 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 						if a.project != p || p.science.client != client {
 							return
 						}
+						a.scienceRStarted(p)
 						omitted := i18n.Shared(a.language(), "desktop.science.truncated")
 						scienceAppend(&p.science.console, banner, omitted)
 						a.echoScienceCode(p, req.Code, omitted)
@@ -401,8 +404,11 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 			}
 			reply, err := client.DoWithStartup(ctx, req, onStart)
 			return func(a *App) {
-				if p.science.client != client {
+				if a.project != p || p.science.client != client {
 					return
+				}
+				if err == nil {
+					a.scienceRStarted(p)
 				}
 				a.receiveScienceFor(p, req, reply, err, tab)
 			}
@@ -487,6 +493,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		provider := s.active()
 		a.stopScienceClient(s.client)
 		s.client = nil
+		s.rStarted = false
 		a.closeScienceTables(p)
 		s.objects, s.packages = nil, nil
 		s.consoleIndex = integrations.ConsoleIndex{}

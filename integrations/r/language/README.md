@@ -13,8 +13,12 @@ user plugin directory. OpenIDE applies newer bundled patches to its own
 enabled, unmodified installation when the requested permissions and program
 declarations stay within the previous approval. Manual installs, disabled
 or removed plugins and competing R providers take precedence. Local development builds and manual upgrades use the ZIP below.
-Open a trusted local project and an R script to start the language service.
-The interactive console has its own runtime completion index.
+Starting a console session in a trusted local project starts the R language service
+even with no source document open. Opening a script reuses that server.
+Ordinary typing and Tab use the local runtime index. An explicit completion
+(Ctrl+Space or the braces button) can also query the local Ark server with
+a temporary, unsaved draft up to 16 KiB. Only identifier, function and
+argument suggestions are accepted. No draft is evaluated or saved.
 
 Use Go 1.26 or later, Node.js 20 or later and curl. On Unix install zip and
 unzip. On Windows the build uses the system tar.exe. From the repository root run

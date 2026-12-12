@@ -1157,6 +1157,9 @@ func (a *App) applyPluginSemanticEvent(server *pluginServer, event core.BackendE
 	if a.project == nil || server == nil || server.session == nil {
 		return
 	}
+	if a.receiveScienceConsoleArk(server, event) {
+		return
+	}
 	pending := a.matchPending(server, event)
 	if pending == nil {
 		a.queueEarlySemanticResult(server, event)

@@ -52,14 +52,13 @@ func (a *App) recordServerEvent(server *pluginServer, event core.BackendEvent) {
 	}
 }
 
-// lspStatusServer is the server the status bar item reads: the selected document's, or while
-// the LSP Logs tab is selected the one it shows; nil when none.
+// lspStatusServer follows the selected editor or log, then a console-only R session.
 func (a *App) lspStatusServer() *pluginServer {
 	p := a.project
 	if p == nil {
 		return nil
 	}
-	server, _ := a.documentSyncServer(p.selectedDocument(p.docs.group))
+	server, _ := a.languageSyncServer(p.lspStatusLanguage())
 	if server == nil && p.selectedLSPLog(p.docs.group) {
 		server = lspLogServer(a.lspServers(), a.editor.lsp.plugin)
 	}
@@ -73,9 +72,9 @@ func (a *App) lspStatusFailedServer() *failedPluginServer {
 	if p == nil {
 		return nil
 	}
-	if d := p.selectedDocument(p.docs.group); d != nil && d.languageID != "" {
+	if language := p.lspStatusLanguage(); language != "" {
 		a.pluginServerMu.Lock()
-		failed := a.pluginServerFailed[d.languageID]
+		failed := a.pluginServerFailed[language]
 		a.pluginServerMu.Unlock()
 		if failed != nil && failed.project == p {
 			return failed
@@ -225,9 +224,9 @@ func (a *App) lspStatusPreparation() *pluginServerPreparation {
 	if p == nil {
 		return nil
 	}
-	if d := p.selectedDocument(p.docs.group); d != nil {
+	if language := p.lspStatusLanguage(); language != "" {
 		a.pluginServerMu.Lock()
-		preparation := a.pluginServerPreparations[d.languageID]
+		preparation := a.pluginServerPreparations[language]
 		a.pluginServerMu.Unlock()
 		if preparation != nil && preparation.project == p {
 			return preparation

@@ -45,13 +45,16 @@ func (a *App) scienceConsoleChoices(c ui.C, list *ui.ListState, count int, label
 func (a *App) scienceSuggestions(c ui.C, s *scienceState, field ui.Box) {
 	v, lang := &s.panels, a.language()
 	m := &v.suggestions
-	if !m.open {
+	if !m.open && m.ark == nil {
 		return
 	}
 	// A click on the completion button first focuses that button. The
 	// prompt's focus request is applied only at the end of this paint.
-	if !(field.State().Focused || c.Canvas().FocusRequest() == v.fieldID) || !m.current(v.editor) {
+	if !(field.State().Focused || c.Canvas().FocusRequest() == v.fieldID) || !m.matches(v.editor) {
 		m.close()
+		return
+	}
+	if !m.open {
 		return
 	}
 	spec := ui.PopoverSpec{Side: components.PopoverTop, Align: ui.Start, Offset: 4, Width: min(420, max(220, c.Bounds().Width-24)), Padding: 2, Instant: true, KeepOpenOnAnchor: true}
@@ -138,7 +141,7 @@ func (a *App) scienceHintButton(c ui.C, s *scienceState) {
 			v.editor = v.prompt.GetEditor()
 			v.search.open = false
 			v.focusConsole = true
-			s.suggest(true)
+			a.manualScienceSuggestions(s)
 		})
 	}
 }

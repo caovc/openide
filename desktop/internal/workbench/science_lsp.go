@@ -4,10 +4,59 @@ import (
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/desktop/internal/pluginmanager"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/ui"
 )
 
 const scienceArkID = "io.github.caovc.r"
+
+// A console can be the first R surface in a workspace. Only a successful
+// handshake activates the language provider. Subsequent commands must not
+// undo an explicit Stop or retry a failed launch on every submission.
+func (a *App) scienceRStarted(p *project) {
+	if p == nil || a.project != p || p.remote != nil || p.standalone || !p.trust.allowed() ||
+		p.science.rStarted || p.science.client == nil || p.science.provider != &integrations.R {
+		return
+	}
+	p.science.rStarted = true
+	a.startPluginServer("r")
+}
+
+// An in-flight start was planned with the previous trust decision. Remove
+// its identity so even a late successful process is disposed on arrival.
+// Existing live servers follow the usual workspace trust policy.
+func (a *App) cancelPendingScienceR(p *project) {
+	a.pluginServerMu.Lock()
+	pending := a.pluginServerPreparations["r"]
+	if pending == nil || pending.project != p {
+		a.pluginServerMu.Unlock()
+		return
+	}
+	delete(a.pluginServerPreparations, "r")
+	delete(a.pluginServerStarting, "r")
+	pending.stop()
+	a.pluginServerMu.Unlock()
+	a.dismissRuntimePreparationNotice(pending)
+	for _, d := range p.docs.list {
+		if d.languageID == "r" && !d.virtual && !d.scratch && !d.large {
+			// Let Core re-plan an open editor with the new restrictions.
+			a.startPluginServer("r")
+			break
+		}
+	}
+}
+
+// Preserve the selected editor and the log tab's own language. With no
+// source selected (including a table tab), show the active R session.
+func (p *project) lspStatusLanguage() string {
+	if d := p.selectedDocument(p.docs.group); d != nil {
+		return d.languageID
+	}
+	if p.science.rStarted && p.scienceProfile() == &integrations.R && !p.selectedLSPLog(p.docs.group) {
+		return "r"
+	}
+	return ""
+}
 
 type scienceArkState uint8
 
@@ -54,9 +103,11 @@ func (a *App) scienceArkStatus() scienceArkState {
 	if a.plugins == nil || p == nil || p.remote != nil || p.standalone {
 		return arkUnknown
 	}
-	d := a.selectedEditorDocument()
-	if d == nil || d.languageID != "r" || d.virtual || d.scratch || d.large ||
-		a.languageServerStarting("r") || a.lspStatusServer() != nil || a.lspStatusFailedServer() != nil {
+	if p.lspStatusLanguage() != "r" || a.languageServerStarting("r") ||
+		a.lspStatusServer() != nil || a.lspStatusFailedServer() != nil {
+		return arkUnknown
+	}
+	if d := p.selectedDocument(p.docs.group); d != nil && (d.virtual || d.scratch || d.large) && !p.science.rStarted {
 		return arkUnknown
 	}
 	state := a.editor.lsp.ark

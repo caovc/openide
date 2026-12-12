@@ -17,35 +17,37 @@ import (
 	"github.com/vivaui/viva/headless"
 )
 
-// Exercise the same packaged plugin and native Debug surface as the desktop.
-// The fixture is copied into an isolated plugin root. No installed plugin or
-// user preference is modified, even if a debugger or a language server fails.
-func TestVisualScienceDebugR(t *testing.T) {
-	plugin := os.Getenv("OPENIDE_TEST_R_PLUGIN")
-	if plugin == "" {
-		t.Skip("set OPENIDE_TEST_R_PLUGIN to the unpacked R plugin directory")
-	}
-	raw, err := os.ReadFile(filepath.Join(plugin, "plugin.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var manifest struct{ ID, Version string }
-	if err := json.Unmarshal(raw, &manifest); err != nil {
-		t.Fatal(err)
-	}
-	if manifest.ID == "" || manifest.Version == "" {
-		t.Fatal("incomplete plugin metadata")
-	}
+// Use an isolated plugin root. The preview test exercises the seed in the
+// packaged binary. Ordinary development tests copy an enabled installation.
+func scienceArkHarness(t *testing.T, bundled bool) (*harness, *headless.Session) {
+	t.Helper()
 	prefs, root := store.At(t.TempDir()), t.TempDir()
 	if err := prefs.Save(settingsFile, settings{Theme: themeChoice("dark"), Language: "zh-Hans"}); err != nil {
 		t.Fatal(err)
 	}
 	pluginRoot := t.TempDir()
-	if err := os.CopyFS(filepath.Join(pluginRoot, manifest.ID, manifest.Version), os.DirFS(plugin)); err != nil {
-		t.Fatal(err)
-	}
-	if err := pluginstate.New(prefs).SetEnabled(manifest.ID, true); err != nil {
-		t.Fatal(err)
+	if !bundled {
+		plugin := os.Getenv("OPENIDE_TEST_R_PLUGIN")
+		if plugin == "" {
+			t.Skip("set OPENIDE_TEST_R_PLUGIN to the unpacked R plugin directory")
+		}
+		raw, err := os.ReadFile(filepath.Join(plugin, "plugin.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var manifest struct{ ID, Version string }
+		if err := json.Unmarshal(raw, &manifest); err != nil {
+			t.Fatal(err)
+		}
+		if manifest.ID == "" || manifest.Version == "" {
+			t.Fatal("incomplete plugin metadata")
+		}
+		if err := os.CopyFS(filepath.Join(pluginRoot, manifest.ID, manifest.Version), os.DirFS(plugin)); err != nil {
+			t.Fatal(err)
+		}
+		if err := pluginstate.New(prefs).SetEnabled(manifest.ID, true); err != nil {
+			t.Fatal(err)
+		}
 	}
 	options := Options{
 		Kernel:       &testKernel{Client: core.NewClient()},
@@ -62,7 +64,18 @@ func TestVisualScienceDebugR(t *testing.T) {
 		}
 		return window.Driver(), window.Close, nil
 	})
+	if bundled {
+		// The harness constructs a driver without calling App.Run.
+		h.app.startPluginInventory()
+		h.settleChain()
+	}
 	h.open(root)
+	return h, window
+}
+
+// Exercise the same packaged plugin and native Debug surface as the desktop.
+func TestVisualScienceDebugR(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
 	a, p := h.app, h.app.project
 	a.ensureScienceLayout(p)
 	d := openAgentContextFile(t, h, "分析 ' budget.R", `add <- function(p, q) {

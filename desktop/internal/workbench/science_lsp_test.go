@@ -1,14 +1,65 @@
 package workbench
 
 import (
+	"context"
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/pluginmanager"
 	"github.com/caovc/openide/desktop/internal/pluginpkg"
 	"github.com/caovc/openide/desktop/internal/settingswindow"
 	"github.com/caovc/openide/desktop/internal/store"
+	"github.com/caovc/openide/integrations"
 )
+
+func TestScienceArkConsoleLifecycle(t *testing.T) {
+	h := newHarnessWithOptions(t, Options{
+		Kernel: &testKernel{Client: core.NewClient()}, PluginKernel: &testKernel{Client: core.NewClient()},
+		PluginRoot: t.TempDir(), Store: store.At(t.TempDir()), Languages: []string{"en-US"},
+	})
+	h.open(t.TempDir())
+	a, p := h.app, h.app.project
+	s := &p.science
+	a.scienceRStarted(p)
+	s.client = datasession.New(p.ctx, &integrations.R, p.root)
+	s.provider = &integrations.SAS
+	a.scienceRStarted(p)
+	s.provider = &integrations.R
+	p.trust.codeAllowed.Store(false)
+	a.scienceRStarted(p)
+	if s.rStarted || a.languageServerStarting("r") || p.lspStatusLanguage() != "" {
+		t.Fatal("a missing, untrusted or SAS client requested an R language server")
+	}
+	p.trust.codeAllowed.Store(true)
+	a.scienceRStarted(p)
+	if !a.languageServerStarting("r") || a.lspStatusPreparation() == nil || a.lspStatusText() != h.shared("desktop.status.lspStarting") {
+		t.Fatal("the console did not own the pending language service")
+	}
+	h.settleChain()
+	if a.scienceArkStatus() != arkMissing {
+		t.Fatalf("missing provider in a console-only project: %s", a.lspStatusText())
+	}
+	a.pluginState.Store(&map[string]settingswindow.PluginState{scienceArkID: {Installed: true}})
+	if a.scienceArkStatus() != arkDisabled {
+		t.Fatal("a disabled plugin must remain disabled")
+	}
+	a.pluginState.Store(&map[string]settingswindow.PluginState{scienceArkID: {Installed: true, Enabled: true}})
+	a.stopPluginServer(scienceArkID)
+	a.scienceRStarted(p)
+	if a.languageServerStarting("r") || a.scienceArkStatus() != arkStopped {
+		t.Fatal("a subsequent command restarted the stopped server")
+	}
+	p.scienceLayout.profile = &integrations.SAS
+	if p.lspStatusLanguage() != "" {
+		t.Fatal("an inactive R console took over the SAS layout")
+	}
+	p.scienceLayout.profile = &integrations.R
+	a.closeScience(p)
+	if p.lspStatusLanguage() != "" || a.scienceArkStatus() != arkUnknown {
+		t.Fatal("a stopped console retained its language status")
+	}
+}
 
 func TestScienceArkStatus(t *testing.T) {
 	h := newHarnessWithOptions(t, Options{
@@ -48,6 +99,25 @@ func TestScienceArkStatus(t *testing.T) {
 	h.settleChain()
 	if a.scienceArkStatus() != arkUnknown {
 		t.Fatal("unrelated file reported an R plugin status")
+	}
+}
+
+func TestScienceArkRevokeDuringPreparation(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	a, p := h.app, h.app.project
+	ctx, cancel := context.WithCancel(p.ctx)
+	t.Cleanup(cancel)
+	pending := &pluginServerPreparation{project: p, cancel: cancel, pluginID: scienceArkID}
+	a.pluginServerPreparations = map[string]*pluginServerPreparation{"r": pending}
+	a.pluginServerStarting = map[string]bool{"r": true}
+	a.applyProjectTrust(p, false)
+	if ctx.Err() != context.Canceled || a.languageServerStarting("r") || a.pluginServerPreparations["r"] != nil {
+		t.Fatal("a trusted start survived revocation")
+	}
+	a.finishPluginServerPreparation(pending, "r", scienceArkID, "", nil, context.Canceled)
+	if a.pluginServerFailed["r"] != nil || a.languageServerStarting("r") {
+		t.Fatal("late startup affected the untrusted workspace")
 	}
 }
 

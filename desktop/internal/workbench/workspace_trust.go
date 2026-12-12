@@ -280,6 +280,7 @@ func (a *App) applyProjectTrust(p *project, trusted bool) {
 	p.build.savedMarkerStamps = nil
 	p.build.watchMarkerStamps = nil
 	if !trusted {
+		a.cancelPendingScienceR(p)
 		a.stopScienceDebug(p)
 		a.closeScienceAgent(p)
 		flow, provider := p.science.sasFlowView.stopped(), p.science.provider

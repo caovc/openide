@@ -14,7 +14,7 @@ OpenIDE is under active development on [feat/data-science-workbench](https://git
 | --- | --- |
 | R projects | Open a folder or an `.Rproj` file. Check the directory in the workspace trust prompt. The R process starts in that directory. |
 | Syntax highlighting | Offline R, SAS and R Markdown highlighting, including R chunks in Quarto. The original Lithe grammars remain available. Java files keep plain text editing and syntax colors. |
-| R editing | Packaged builds install and enable the R plugin by default. In a trusted project, open an R script for completion, hover help and diagnostics from Posit’s open-source [Ark](https://github.com/posit-dev/ark). Ark runs separately from the interactive R session. Objects created only in the console do not automatically appear in Ark. |
+| R editing | Packaged builds install and enable the R plugin by default. In a trusted local project, starting R or opening an R script activates the R language service. Posit’s [Ark](https://github.com/posit-dev/ark) provides completion, hover help and diagnostics. The console and Ark run in separate R processes. |
 | R debugging | Set a gutter breakpoint in a project `.R` or `.Rscript` file and click the bug icon next to Run File. Step through functions, inspect the call stack and locals, and watch expressions in the native Debug window. Requires the [R plugin 0.2.0 or newer](./integrations/r/language/README.md). |
 | R sessions | Run code and inspect console output, logs, variables, help and package documentation. Manage packages and use `renv` to initialize a project, check its status, take a snapshot or restore dependencies. |
 | Data and output | Page or scroll continuously through data frames, sort, filter and copy rows. Browse plot history and view htmlwidgets. Use an external browser on platforms without an embedded web view. |
@@ -33,6 +33,8 @@ On macOS, open **OpenIDE → Settings** (⌘,). On Windows and Linux, use **… 
 | [SAS](./docs/screenshots/checks/science-settings-sas-light-default.png) | On Windows, select the `OpenIDE.Sas.exe` build matching the local SAS COM architecture and choose whether to keep the current panel after execution. [Other platforms](./docs/screenshots/checks/science-settings-sas-platform-default.png) show the system requirement. |
 
 Choose an absolute path and click **Apply path**. New sessions for this user will use that executable. Clear the field and apply to restore automatic discovery. Changing the path leaves running sessions and the Ark and SAS language service settings intact.
+
+The console uses `Rscript --vanilla`, so `interactive()` returns `FALSE`. Typing and Tab use the local session index. Ctrl+Space or the braces button also sends the current draft (up to 16 KiB) to the ready local Ark process for completion. This does not save or execute it. See the [Shiny example](docs/development/openide-widget-checks.md).
 
 ## Arrange the workspace
 

@@ -14,7 +14,7 @@ OpenIDE 是面向 **R 和 SAS 数据分析**的原生桌面 IDE。它沿用 Lith
 | --- | --- |
 | R 项目 | 打开项目文件夹或 `.Rproj`，检查信任提示中的目录。R 会话使用项目目录作为工作目录。 |
 | 内置高亮 | 支持 R、SAS、R Markdown 和 Quarto 中的 R 代码块。保留 Lithe 原有语法高亮，包括 `.java`。Java 文件仅用于文本编辑和高亮。 |
-| R 编辑 | 安装包默认安装并启用 R 插件。在受信任的项目中打开 R 脚本，使用 Posit 开源的 [Ark](https://github.com/posit-dev/ark) 获取代码补全、悬停帮助和诊断。语言服务与交互式 R 控制台各自运行，控制台里临时创建的对象不会自动同步到 Ark。 |
+| R 编辑 | 安装包默认安装并启用 R 插件。在受信任的本地项目中启动 R 会话或打开 R 脚本均可启动语言服务。Posit 开源的 [Ark](https://github.com/posit-dev/ark) 提供代码补全、悬停帮助和诊断。控制台和 Ark 各用一个 R 进程。 |
 | R 调试 | 在项目内的 `.R` 或 `.Rscript` 脚本左侧设置断点，点击运行文件旁的调试按钮。使用原生调试窗口查看调用栈和变量、监视表达式和单步执行。需要 [R 插件 0.2.0 或更高版本](./integrations/r/language/README.md)。 |
 | R 会话 | 在数据科学工具窗口执行代码，查看控制台、日志、变量、帮助和包文档。可加载和管理包，使用 `renv` 初始化环境、检查状态、生成快照和还原项目依赖。 |
 | 数据与输出 | 分页或连续滚动查看数据框，按列排序、筛选和复制数据。查看图表历史和 htmlwidgets，缺少内嵌网页支持时可用浏览器打开。 |
@@ -33,6 +33,8 @@ macOS 用 **OpenIDE → 设置**（⌘,），Windows 和 Linux 用左上角 **�
 | [SAS](./docs/screenshots/checks/science-settings-sas-light-default.png) | Windows 上指定与本机 SAS COM 位数匹配的 `OpenIDE.Sas.exe`，设置执行后是否保持在当前面板。其他系统显示平台说明。 |
 
 为当前用户选择可执行文件的绝对路径并点 **应用路径**，下次启动会话时生效。清空路径并应用可恢复自动查找。修改路径不会中断当前会话，也不会更改 Ark 或 SAS 语言服务的插件配置。
+
+控制台通过 `Rscript --vanilla` 执行代码，`interactive()` 返回 `FALSE`。输入时的建议和 Tab 补全使用本地会话索引。按 Ctrl+空格或点花括号按钮还会将当前草稿（最多 16 KiB）临时发给就绪的本机 Ark 请求补全，不保存也不执行草稿。参见 [Shiny 运行示例](docs/development/openide-widget-checks.md)。
 
 ## 工作台布局
 

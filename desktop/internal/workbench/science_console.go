@@ -13,6 +13,7 @@ import (
 )
 
 type scienceConsoleSuggestions struct {
+	ark               *scienceConsoleArk
 	open, acceptEnter bool
 	list              ui.ListState
 	edits             integrations.ConsoleSuggestions
@@ -21,13 +22,21 @@ type scienceConsoleSuggestions struct {
 }
 
 func (m *scienceConsoleSuggestions) close() {
+	if m.ark != nil {
+		m.ark.cancel()
+		m.ark = nil
+	}
 	m.open, m.acceptEnter = false, false
 	m.edits = integrations.ConsoleSuggestions{}
 	m.draft = ""
 }
 
 func (m *scienceConsoleSuggestions) current(editor *text.Editor) bool {
-	return m.open && editor != nil && !editor.CompositionActive() &&
+	return m.open && m.matches(editor)
+}
+
+func (m *scienceConsoleSuggestions) matches(editor *text.Editor) bool {
+	return editor != nil && !editor.CompositionActive() &&
 		editor.Selection().Start == editor.Selection().End &&
 		editor.Caret() == m.caret && editor.String() == m.draft
 }
@@ -80,9 +89,9 @@ func (s *scienceState) suggest(explicit bool) {
 	}
 	draft, caret := editor.String(), editor.Caret()
 	edits := s.active().ConsoleSuggestions(draft, editor.ByteOffset(caret), explicit, scope)
-	if len(edits.Items) > 0 {
-		m.open, m.draft, m.caret, m.edits = true, draft, caret, edits
-		m.acceptEnter = explicit
+	if len(edits.Items) > 0 || explicit && edits.End > 0 {
+		m.open, m.draft, m.caret, m.edits = len(edits.Items) > 0, draft, caret, edits
+		m.acceptEnter = explicit && m.open
 		m.list.Select(0)
 		m.list.ScrollTo(0, ui.ListStart)
 	}
@@ -108,6 +117,17 @@ func (s *scienceState) consoleTab() bool {
 	}
 	s.suggest(true)
 	return m.open
+}
+
+// Plain Return belongs to a manual completion, even while Ark is the only
+// source and its first result hasn't arrived. Never replay a waiting Return.
+func (v *sciencePanels) suggestionEnter() bool {
+	m := &v.suggestions
+	if m.acceptEnter && m.current(v.editor) {
+		v.insertSuggestion(m.list.Selected())
+		return true
+	}
+	return m.ark != nil && m.matches(v.editor)
 }
 
 func (v *sciencePanels) insertSuggestion(index int) {
@@ -208,10 +228,10 @@ func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextI
 		command := event.Kind == app.TextCommandEvent && !editor.CompositionActive()
 		switch {
 		case command && event.Command == app.TextInsertTab && p.science.consoleTab():
-		case command && event.Command == app.TextInsertNewline && m.acceptEnter && m.current(editor):
-			v.insertSuggestion(m.list.Selected())
 		case command && event.Command == app.TextInsertNewline:
-			a.submitSciencePrompt(p)
+			if !v.suggestionEnter() {
+				a.submitSciencePrompt(p)
+			}
 		case command && event.Command == app.TextInsertLineBreak && p.science.active() == &integrations.R:
 			v.insertConsoleBreak(false)
 		default:
@@ -285,12 +305,11 @@ func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
 	case event.Modifiers == gfx.ModifierControl && strings.EqualFold(event.Text, "r") && len(v.history) > 0:
 		v.openHistory()
 	case event.Modifiers == gfx.ModifierControl && (event.Key == gfx.KeySpace || event.Text == " ") && p.science.active() == &integrations.R:
-		p.science.suggest(true)
-	case m.open && event.Modifiers == 0 && event.Key == gfx.KeyEscape:
+		a.manualScienceSuggestions(&p.science)
+	case (m.open || m.ark != nil) && event.Modifiers == 0 && event.Key == gfx.KeyEscape:
 		m.close()
 	case event.Modifiers == 0 && event.Key == gfx.KeyTab && p.science.consoleTab():
-	case event.Modifiers == 0 && event.Key == gfx.KeyEnter && m.acceptEnter && m.current(v.editor):
-		v.insertSuggestion(m.list.Selected())
+	case event.Modifiers == 0 && event.Key == gfx.KeyEnter && v.suggestionEnter():
 	case m.open && event.Modifiers == 0 && scienceConsoleNavigate(event.Key, &m.list, len(m.edits.Items)):
 		m.acceptEnter = true
 	case event.Key == gfx.KeyEnter && event.Modifiers == ui.Shift && p.science.active() == &integrations.R:
