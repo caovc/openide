@@ -121,6 +121,18 @@ Check(!failed.Ok && inaccessible is { BasicQueries: 1, CountQueries: 0, DataQuer
     "Do not guess ordinals or fetch records when the names and types cannot be read.");
 Console.WriteLine("PASS SAS page metadata, column offsets, bounded reads and dictionary fallback");
 
+var (blanks, pageSource) = Table(new { columnOffset = 2, columnLimit = 3, offset = 1, limit = 4 },
+    new FakeWorkspace(wide: true) { TotalRows = 5, PageRows = [
+        ["", "", "   "], [" ", "  ", null], [" \t ", "0", "\u00a0"], [" A ", null, "\r\n"]
+    ] });
+Check(blanks is { Ok: true, Table: { Total: 5, Offset: 1, TotalColumns: 5, ColumnOffset: 2,
+    Columns: [{ Name: "O'Neil", Type: "character", Length: 30, Format: "$CHAR30." },
+              { Name: "Time", Type: "numeric", Format: "DATETIME20." }, { Name: "Region", Type: "character" }],
+    Rows: [[null, "", null], [null, "  ", null], [" \t ", "0", "\u00a0"], [" A ", null, "\r\n"]] } } &&
+    pageSource is { SchemaQueries: 1, CountQueries: 1, DataQueries: 1, Fetch: { Offset: 1, Limit: 4 } },
+    "Only empty or space-padded character cells are SAS missing values, using the visible column types.");
+Console.WriteLine("PASS SAS character missing values on a mixed, horizontally paged table");
+
 var (filtered, source) = Table(new {
     refresh = true, query = "S&M", sortColumn = 1,
     sortKeys = new[] { new SortKey(2, true), new SortKey(3), new SortKey(4, true) },

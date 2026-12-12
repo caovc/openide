@@ -342,6 +342,14 @@ internal static class Session
         var offset = (int)Math.Min(request.Offset, total);
         var limit = (int)Math.Min(request.Limit, total - offset);
         var rows = limit == 0 ? [] : workspace.Query($"select {select}{from}{order}", offset, limit);
+        // SAS treats a blank character value as missing. COM may already have
+        // stripped all ASCII padding, leaving an empty string in its place.
+        foreach (var row in rows)
+        {
+            for (var i = 0; i < Math.Min(row.Length, columns.Length); i++)
+                if (columns[i].Type == "character" && row[i] is string value && value.AsSpan().Trim(' ').IsEmpty)
+                    row[i] = null;
+        }
         return new Page(request.Name!, columns, rows, total, fields.Length, offset, request.ColumnOffset, rejected);
     }
 }
