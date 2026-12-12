@@ -8,6 +8,12 @@ R Markdown and Quarto get syntax highlighting only.
 
 ## Build and install
 
+Packaged OpenIDE includes this plugin. The first launch installs it into the
+user plugin directory. Disabling or uninstalling the plugin persists across
+launches. Local development builds and manual upgrades use the ZIP below.
+Open a trusted local project and an R script to start the language service.
+The interactive console has its own runtime completion index.
+
 Use Go 1.26 or later, Node.js 20 or later and curl. On Unix install zip and
 unzip. On Windows the build uses the system tar.exe. From the repository root run
 

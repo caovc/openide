@@ -1,0 +1,262 @@
+# OpenIDE 数据表查看器的交互缺口与验收清单
+
+这份清单把 [R 工作流](openide-r-gap.md) 的 R-016 至 R-024、R-048、R-050 和 [SAS 工作流](openide-sas-gap.md) 的 SAS-003、007 至 011、019、022 拆到具体查数操作。每行可以独立登记缺陷。**优先验证显示的数据来自哪张表、哪个版本、哪几行和哪几列。**
+
+## 复测入口
+
+在仓库根目录的 R 会话中运行以下代码。脚本只构造数据并核对基线，打开哪张表由你选择。
+
+```r
+source("docs/development/openide-grid-demo.R", encoding = "UTF-8")
+View(demo_named)
+View(wide_dup)
+View(demo_complex)
+```
+
+[演示数据](openide-grid-demo.R)在纯 R 环境可用。安装 haven 后可额外验证带来源格式和变量标签的 SAS 文件。打开[图标对照表](openide-science-icons.md)可以逐项定位入口。
+
+| 对照步骤 | 本轮看到的结果 | 仍需验证 |
+| --- | --- | --- |
+| GRID-008、013、020 | 真正的 R 4.5 会话按序号保留行名、同名字段标签和嵌套单元格来源。复杂值使用有限结构预览。 | 后续还需交互下钻、回到上次位置和大对象逐级加载。 |
+| GRID-023 至 027 | 在 4,096 行扫描边界之后仍能命中稀有值。A 或 B 组与 id 在 101 至 120 的交集为 13 行。 | SAS 查询逻辑已有自动化测试，需在有许可的 Windows 工作区核对格式与返回值。 |
+| GRID-054、055 | 正向和反向框选按矩形导出，显式行名可单独勾选。 | 另存对话框、表格软件导入和文件权限仍需在各系统复测。 |
+
+## 如何使用
+
+| 查数任务 | 推荐顺序 | 最后回答的问题 |
+| --- | --- | --- |
+| 从脚本追查异常记录 | GRID-001 → 008 → 023 → 036 → 048 → 051 | 这条记录的原始标识、完整值和命中条件是什么？ |
+| 在宽表找变量并核对字典 | GRID-010 → 011 → 014 → 018 → 019 → 020 | 同名、同标签或跨列页时能否确认取的是正确字段？ |
+| 过滤人群并核对样本量 | GRID-022 → 025 → 027 → 032 → 037 → 040 → 061 | 候选值来自哪里？过滤后有多少行？缺失率用哪个分母？ |
+| 对比两份数据、复现并交付 | GRID-002 → 005 → 042 → 045 → 054 → 056 → 058 | 两个视图是否独立？交付物实际包含哪些记录？ |
+| 排查大表卡顿或过期结果 | GRID-006 → 029 → 064 → 066 → 067 → 069 → 071 | 耗时发生在查询、传输还是绘制？旧请求能否污染新页面？ |
+
+以 `c1894a2` 的表头为起点，已补入 `031996b` 的类型筛选、`e9e6fdc` 的行名和结构预览、`6e96390` 的矩形导出与 `5ce2d76` 的列标签校验。覆盖 [SAS 列查询][sas-values]、[R 列查询][r-tests]和[原生表头][header]。**已有**指列出的范围有代码入口，**部分**指还缺表内指定的能力，**缺失**指尚未找到对应入口，**待验**指正在开发或依赖真机的操作。右两列是目标与复测条件，含尚未实现的行为。仅看到协议、测试代码、截图或参考产品文档都不能记为通过。
+
+- **P0** 优先保护结果正确性、来源、选择范围、权限与基本可用性。未提供的 P0 入口在开放前须通过对应验证。
+- **P1** 改善高频探索、键盘效率和分析复现。**P2** 涉及额外产品决策或可选的高级功能。
+- 主键在 macOS 指 ⌘，在 Windows 和 Linux 指 Ctrl。明确写出的 Ctrl 在 macOS 仍指 Control。键位目标需验证应用实际绑定和系统冲突。
+
+### 产品证据与边界
+
+| 依据 | 可核实的交互 |
+| --- | --- |
+| Positron [Data Grid][pos-data-explorer-data-grid] | 列名和类型、行标签、行列固定、长值提示、菜单键位、多列排序序号、矩形及整行整列复制。复制矩形时带列名。 |
+| Positron [Filter Bar][pos-data-explorer-filter-bar] 与 [Summary Panel][pos-data-explorer-summary-panel] | 按类型提供条件、闭区间、显示或隐藏条件、剩余行数与占比、筛选和排序转代码。摘要可搜索、排序、定位列，提供缺失比例、频数或直方图及加载提示。 |
+| RStudio [Data Viewer][rs-data-viewer] | 命名对象与表达式的刷新差异、列级 `label` 与表级 `variable.labels`、分块看列、直方图取范围、全表搜索叠加列筛选、列表取值路径。 |
+| JetBrains R 插件 | [右键按值筛选和导出范围][jb24]、[筛选写法][jb22]、[条件取交集][jb23]、[多键排序][jb25]、[界面分页][jb26]、[按 256 行加载][jb27]和[字段变化后的处理][jb28]。具体 DataSpell 版本和键位另按 R-051 实测。 |
+| SAS | [SAS 验收依据](openide-sas-gap.md#对照依据)中的 [EG 8.1 公开项目][eg] 可确认查询和任务对象。表格行为以 [OpenIDE SAS 会话][sas] 和[授权 Windows 验收脚本][com]为准。EG 菜单、快捷键与版本差异仍待实机对照。 |
+
+下文的全列取值、多选后联动、来源失效保护、导出范围和性能测量是 OpenIDE 的验收设计。公共文档没有说明的细节均按产品目标记录。
+
+### 统一样例与核对数字
+
+- **R 基表**沿用 [R 复测准备](openide-r-gap.md#复测准备) 中的 `demo`、`other`、`nested`。每项开始前恢复原样。默认取 100 行、30 列。界面从 1 计数，协议行列偏移从 0 计数，筛选和排序列号从 1 计数。
+- **SAS 基表**沿用 [SAS 验收环境](openide-sas-gap.md#验收环境与数据) 的 `WORK.DEMO`。只在有许可的 Windows SAS 环境验证 COM。模拟工作区只验请求、返回值和 UI。
+- **补充数据**均使用副本。宽表用 120 行、65 列，列名 c1 至 c65，第 i 行第 j 列为 1000 × j + i。将其中两列改为同名时另存副本。含特殊值的样例只在相应条目中添加。
+
+| 操作 | 预期结果 |
+| --- | --- |
+| R 原表，单看“净 额” | 120 行。10 有 60 个，30 有 30 个，缺失 30 个。非缺失均值约 16.67。 |
+| R 取 group 等于 A，再限定“净 额”非缺失 | 40 行缩到 30 行，占原表 25%。按“净 额”降序、id 升序，首个 id 为 7。 |
+| R 取 group 属于 A、B，再限定 id 从 101 到 120，含端点 | 80 行缩到 13 行。首末 id 为 101、119。结果全部在原表第二页。 |
+| SAS 取 Age 等于 14 且 Name 包含 R，按 Sex 升序、Name 降序 | 共 3 行，依次是 Carol、Henry、Alfred。单搜 Alfred 后第 3 列 Age 的值为 14。 |
+
+## 打开、对照与刷新
+
+对应 R-016 至 019、SAS-003、007。参考 [RStudio 命名对象][rs-data-viewer]、[Positron 数据变化][pos-data-explorer-data-grid]和 [JB 插件重映射][jb28]。
+
+| 编号与现状 | 操作 | 通过条件与边界 |
+| --- | --- | --- |
+| GRID-001 · P0 · 已有 [变量树][objects-view]、[逻辑库][library] | 先从变量树打开 demo，再运行 `View(demo)`。在 SAS 双击 WORK.DEMO。 | 同一命名表复用标签，表名、行列数与会话一致。SAS 要能区分两个库里的同名表。 |
+| GRID-002 · P0 · 已有 [表格标签][tabs] | 打开 demo、other，拖入左右编辑器组。左侧翻页，右侧调列宽，再分别点网格和工具栏。 | 左页与右页的筛选、选区、列宽和焦点互不影响。主键+C 和关闭标签只作用于当前组。 |
+| GRID-003 · P0 · 已有 [预览][session]、[标签测试][tabs-test] | 依次打开命名表、`View(head(demo))`、同标题的另一表达式及 nested 子表。让一次表达式失败。 | 只有成功返回的新预览替换原临时页。失败不抹掉原预览。同标题的全局对象不能接收预览翻页请求。 |
+| GRID-004 · P0 · 已有 [标签测试][tabs-test] | 打开 8 张不同的表，尝试第 9 张，再重新访问第 1 张。关闭一张后立即重新打开。 | 上限提示不驱逐已有页。原页可聚焦，刚关闭的页可恢复。关闭会话后不可恢复旧数据。 |
+| GRID-005 · P0 · 部分 [刷新][grid-view]、[查询][query] | 筛选后修改 demo 一行，分别保留和改变总行数，刷新。另开表达式快照作对照。 | 命名对象变化应有待刷新提示，成功后显示新值并保留有效条件。快照明确标记静态来源。当前有手动刷新，缺变化提示。 |
+| GRID-006 · P0 · 部分 [列号规则][query] | 对第 3 列设筛选，再交换第 2、3 列，依次测试改名、改类型、删除、重名和整表移除。 | 无法唯一确认的条件、排序和选择应暂停并标出原列。不能按旧序号筛另一个变量。原页可标为过期，禁止当作已刷新结果导出。 |
+| GRID-007 · P0 · 已有 [回包路由][science]、[标签][tabs] | 翻页中切到另一个标签，随后测试关闭原页、停止解释器、重启后创建同名表。 | 首次响应只更新原标签，关闭后迟到的结果不得重开、抢焦点或进入新会话。 |
+| GRID-008 · P0 · 已有 [页模型][protocol]、[行号][grid] | R 先保留自动行号，再设行名 r001 至 r120。按 id 降序，翻到第 2 页，再仅保留 group A。 | 明确区分结果位置与源行名。降序首行是 id 120，第二页首行是 id 20，显式行名应分别为 r120、r020。桌面端已预留行名字段，需核对后端映射与隐藏行名后的序号。 |
+| GRID-009 · P0 · 待验 [R 表转换][session] | 查看有行列名、无维名、重复行名的矩阵，再看单行、单列、零行矩阵。测试过滤、排序、复制。 | 有行名按原顺序映射，无行名明确显示自动编号，未命名列保留 V1、V2。重复行名不能合并记录。行号不应挤占第一个排序列。默认复制不附行名。 |
+
+## 列字典、类型与复杂值
+
+对应 R-016、017、019、024、SAS-007、008。参考 [RStudio 标签与列表][rs-data-viewer]和 [Positron 摘要与定位][pos-data-explorer-summary-panel]。
+
+| 编号与现状 | 操作 | 通过条件与边界 |
+| --- | --- | --- |
+| GRID-010 · P0 · 已有 [R 元数据测试][r-tests] | 同名的两列分别加“研究编号”和“组别”标签。用 factor、ordered、Date、POSIXct 和带 SAS 来源格式的数值列测列偏移与零匹配。 | 先读原列属性再切片。名称、类型、标签、来源格式逐一对应，0 行仍有列头。矩阵级标签不扩散到每列。 |
+| GRID-011 · P0 · 待验 [SAS 目录][catalog]、[COM 用例][com] | 对照逻辑库字典，筛选 Alfred，仅请求 `columnOffset=2`、`columnLimit=1`。再测 0 行、属性权限不足。 | 第 3 列为 Age，类型 numeric，标签 Age in years，格式 8.2，长度与 schema 字节数一致。附加字段失败仅重查基本定义，缺列名或类型则不读数据。 |
+| GRID-012 · P0 · 已有 [元数据测试][r-tests] | 让一列同时有 `label`、`labels` 和三个来源格式。另测换行、多值、NA、超长中文标签及带自定义类的属性。 | 仅用单个变量标签。格式按 SAS、SPSS、Stata 顺序取首个有效值。标签最多 256 字符，格式最多 128 字符，无效值回退，不能调用属性的自定义字符串方法。 |
+| GRID-013 · P1 · 已有 [R 列读取][session] | 仅给数据框设置 `variable.labels`，再为单列设不同 `label`，重排并制造重名。 | 列自身的 label 优先。表级属性须和列数一致，按原始列号补缺，重名也能分开。长度不符时忽略表级标签，不借用相邻列。 |
+| GRID-014 · P0 · 部分 [表头][header]、[菜单][export] | 同一表切换列名、列标签、列名和标签。混入空标签、同标签不同列名、超长中英文，拖窄列宽。 | 空标签回退列名。悬停或键盘聚焦可确认原始列名、类型与标签，超长元数据应明确截断。切换不查数据、不改顺序、排序、筛选、导出字段名。 |
+| GRID-015 · P1 · 待验 [列概览][overview] | 搜索列名和标签的不同片段，按上下键及 Enter 定位第 2 个重名列。测试清空、无结果、中文输入法确认与 Esc。 | 命中保留原序号。定位和选中本页此列应区分，搜索不重排数据。0 行仍可查属性，禁止虚构选区。 |
+| GRID-016 · P1 · 部分 [列概览][overview]、[页协议][protocol] | 宽表首屏搜索 c65，按名称或类型排列概览，跳到 c65 再回 c1。 | 当前概览使用本列页。目标可跨 65 列查找并跳页，保留主表排序与筛选。仅检索本页时必须显式说明范围。 |
+| GRID-017 · P0 · 部分 [值转换][session]、[详情][detail] | 并排核对 R 缺失、字符串 NA、空串、空格、NaN、正负无穷、TRUE 和 FALSE。SAS 单测字符空白和数值缺失。 | 文字 NA 与真正缺失可区分。分别记录原值、显示、匹配及复制结果。R 的 is.na 包含 NaN，不能把所有显示为 NaN 的值当作普通字符串筛选。 |
+| GRID-018 · P0 · 部分 [数据类型][session]、[SAS 查询][sas] | 对照数字 2、10、文本 02、10，显式设置次序的因子、跨午夜的 UTC 时间及 SAS 日期列。排序、比较、复制。 | 数值按数值排序。因子顺序、字符比较、时区和格式须说明规则。SAS 日期保留 numeric 与格式。缺少类型化比较时提示实际比较方式。 |
+| GRID-019 · P1 · 部分 [haven 用例][r-tests] | 给数值 1 设值标签 Yes，给字段设变量标签“同意”。再测试 SPSS 用户定义缺失码和无标签代码。 | 当前展示变量标签和原始文本。需能对照代码与值标签，注明缺失定义。切换标签不能把数字条件、复制原值或导出代码替成 Yes。 |
+| GRID-020 · P0 · 已有 [复杂单元格][session]、[详情][detail] | 构造列表列，单元格依次为 NULL、空向量、多元素向量、子表和嵌套列表。再加一个矩阵列，检查第 1 行和末行。 | 列表用结构摘要，矩阵列按行拼接。另验[结构预览][detail]与普通复制独立。应标清摘要、形状和源位置，不能把摘要称为完整原值。含逗号、空值、嵌套矩阵时不串行、不展开成额外观测。 |
+| GRID-021 · P1 · 部分 [对象路径][objects]、[R 会话][session] | 展开 nested 两个名为 a 的分支，再从已筛选排序的列表列进入子表，返回父表。 | 树上按位置区分 120 行和 3 行子表。网格尚缺下钻，目标保留父表位置和筛选，显示源行及取值路径。源已变更时要求刷新，不跟随同名对象。 |
+
+## 全列取值与组合条件
+
+对应 R-020、021、SAS-008。参考 [Positron 类型条件][pos-data-explorer-filter-bar]、[RStudio 搜索和筛选][rs-data-viewer]和 [JB 插件交集规则][jb23]。新[桌面协议][protocol]有 `columnValues`、`valueColumn`、`valueSearch`、`moreValues`、`upper`、`values`。以下区分**全列查找**、**当前显示的候选**、**已勾选的值**和**已应用的条件**，需要在 R 与 SAS 分别验收。
+
+| 编号与现状 | 操作 | 通过条件与边界 |
+| --- | --- | --- |
+| GRID-022 · P0 · 已有 [条件编辑][query-view] | 依次从文本、数值、日期、逻辑和类别列的表头添加条件。换字段，再从菜单重开。 | 预选实际列。文本可按包含、开头和结尾筛选，数值有上下界，逻辑有真假与缺失。切换操作符不应提交隐藏的旧上界或旧值集。 |
+| GRID-023 · P0 · 已有 [候选协议][protocol] | 留在 demo 第一页，打开 id 的取值清单，搜索 119 并确认。再从宽表第二个列页搜索 c31 的 31119。 | 两次都应命中原表第 119 行。取值不附加可见页偏移。第二次请求使用绝对列 31。只查候选时不改变主表。 |
+| GRID-024 · P0 · 待验 [R 端][session]、[SAS 端][sas] | 对含 99、100、101 个不同值的列分别打开清单。再对高基数列搜末尾特有值。 | 每次最多显示 100 个不同值，超限或省略时提示缩小搜索。不能把 100 当作全列基数。按集合比对，允许两端返回不同顺序。 |
+| GRID-025 · P0 · 待验 [请求条件][query] | 应用 group=A 和 id 在 1 至 2 之间。重新编辑 group，先在另一条件草稿里把上界改成 3，暂不应用。 | 已显示数据只有 id 1。取 group 候选时去掉本列条件，保留其他已应用条件，得到 A、B。应用上界 3 后才出现 C。全局搜索也要参与。 |
+| GRID-026 · P0 · 部分 [值集][protocol] | 手动勾 A，换关键词搜 B 并勾选。切到“仅看已选”，取消 A，再清空搜索。点击“使用所选值”后取消外层对话框。 | 搜索不丢勾选，计数应依次 1、2、1。内层操作只改草稿。取消外层后主表、页码和已应用条件完全不变。 |
+| GRID-027 · P0 · 待验 [R 筛选][session]、[SAS 筛选][sas] | 先选择 group 属于 A、B，再叠加 id 闭区间 101 至 120。依次移除区间、改为不属于、清空。 | 结果总数依次为 80、13、80、40、120。组内任一值即可，跨条件取交集。“不属于”不应额外纳入缺失。 |
+| GRID-028 · P0 · 待验 [边界输入][query-test] | 在 120 个不同 id 上“全选可见值”，再搜索未勾选的值。尝试超出 100 个，取消 1 个再加，最后取消全部。 | 全选只追加当前清单中的值，原有选择去重保留。满额有提示，已选仍可取消。0 个值不能生成空集合条件。 |
+| GRID-029 · P0 · 待验 [回包路由][science] | 慢查询期间关取值框再打开同一列，改关键词、切表或换表达式预览。模拟失败再重试。 | 旧响应须同时核对标签、会话、预览、列和请求令牌。离开后不能串入新清单，失败、空结果和仍在加载有不同反馈，重绘不重复查询。 |
+| GRID-030 · P0 · 待验 [序列化测试][protocol-test] | 在 R 列放空串、空格、缺失、文字 NA、逗号、单双引号和中文。SAS 另放 O'Brien、百分号、下划线、宏触发符。 | 空串单独可识别，真正缺失用缺失条件。逗号不能拆值，字符按字面量传输，SAS 空白遵循其缺失规则。过长值提示省略，不能截断后当原值匹配。 |
+| GRID-031 · P0 · 待验 [比较实现][session]、[SQL 生成][sas] | 对 2、10、100 与负数测闭区间、相同上下界、科学计数、缺少上界、上下倒置、无穷和非法数字。 | 2 至 10 只命中 2、10。相同上下界等同等值。非法输入标明字段和原因，不应把未通过校验的草稿提交为 0 行。 |
+| GRID-032 · P0 · 待验 [SAS 日期][temporal]、[R 时间][session] | 取闰日 2024-02-29、非法日 2023-02-29、午夜和当天最后一秒。用 R Date、POSIXct 与 SAS DATE、TIME、DATETIME 分开测。 | 显示接受的格式和时区。上下界包含端点，非法日期就地纠错。跨时区复测不能偏一天。按候选值筛选后应找回产生该值的记录。 |
+| GRID-033 · P0 · 待验 [R 文本][session]、[SAS 文本][sas] | 用 Alpha、alphabet、xAlpha、a.b、a*b 和缺失测开头、结尾、不包含、精确等值。 | 忽略大小写的开头 Alpha 命中前两项，结尾命中第 1、3 项。包含点号只命中 a.b。否定条件不带回缺失。等值按实际提供程序规则单独记录。 |
+| GRID-034 · P0 · 已有 [条件限制][query]、[测试][query-test] | 同列添加上下界，再增加条件至 8 条。试第 9 条、粘贴控制字符、512 与 513 个 UTF-16 码元。 | 保留同列多个条件，超额禁用添加。文本上限包括代理对。无效输入不得覆盖已接受页，修正后可再次应用。 |
+| GRID-035 · P1 · 缺失 [查询结构][query] | 需要“group=A 或净额缺失”时尝试建组，再给整个组加 id 不大于 12 的条件。 | 现有平铺条件仅取交集。未来分组应显示括号和层级，第一步得 60 行，再得 6 行。移除组或切换与、或前能预览影响。 |
+
+## 搜索、筛选反馈、排序与复现
+
+对应 R-019 至 021、SAS-008 至 010。对照 [Positron 筛选栏][pos-data-explorer-filter-bar]和 [JB 插件按值操作][jb24]。表格筛选应保持只读，SAS 查询设计器创建结果表需要独立确认。
+
+| 编号与现状 | 操作 | 通过条件与边界 |
+| --- | --- | --- |
+| GRID-036 · P0 · 已有 [全局筛选][grid-view] | 在宽表显示 c1 至 c30 时全局搜索 65119 并按 Enter，再清空。对 demo 设 group=A，再搜 119。 | 宽表应命中第 119 行，尽管目标列不可见。demo 返回 0 行。清掉搜索后仍有 group=A 的 40 行。输入草稿不能改变已显示行数。 |
+| GRID-037 · P0 · 部分 [筛选标志][query]、[分页栏][grid-view] | 应用 group=A 和净额非缺失，缩窄窗口，翻到含其他列的列页，再收起筛选控件。 | 当前有列标志和分页。目标常显生效条件数、30 / 120 和 25%，收起不清空。源总数未知时明确显示未知，不能用本页长度反推。 |
+| GRID-038 · P1 · 部分 [条件窗][query-view] | 按顺序编辑、暂停、恢复、删除一条条件，再清空所有条件，单独清空排序。 | 各条件应可读出列、操作符和值。删除净额条件应回到 40 行。取消编辑恢复原状态。批量清空前区分列筛选、全局搜索和排序。 |
+| GRID-039 · P0 · 部分 [空结果][grid-view] | 先查看 0 行表，再对非空表制造 0 匹配、非法条件和服务不可用。 | 四种状态有不同反馈。无匹配保留表头及清空条件入口，不显示虚构的第 1 行。失败时保留上次有效页或明确会话已断开。 |
+| GRID-040 · P0 · 已有 [多键查询][query]、[SAS 用例][com] | 执行两份基准排序，交换两键顺序。另测第 4 键、重复键和缺失值。 | R 首行 id 7，SAS 顺序为 Carol、Henry、Alfred。排序在全部匹配记录上进行，升降序缺失均置后。跨页核对时追加唯一键以消除同值歧义。 |
+| GRID-041 · P1 · 部分 [表头排序][grid] | 点击同一表头三次，再在对话框追加次排序，翻到看不到主键的列页，尝试单独取消次键。 | 当前单击按升、降、清除轮转，并重置次键。[表头][paint]已有箭头与优先级，还需页外排序摘要，明确单列替换与追加排序的区别。 |
+| GRID-042 · P1 · 缺失 [单元格操作][cells] | 右键一个未选中单元格，选择“只看此值”或“排除此值”。再测缺失、字符串 NA、带逗号的文本和长值。 | 用右击目标的完整值和原列号预填条件，缺失转为专用条件。显示会替换还是叠加已有规则。Esc 不生效，取消回到原单元格。 |
+| GRID-043 · P1 · 缺失 [类型查询][query] | 对“净 额”按分布选 10 到 30，随后手工把下界改成 30。 | 范围手柄、数值输入和命中数同步，对应 90 和 30 行。全缺失、常数列、负数及键盘微调时仍有可解释结果。 |
+| GRID-044 · P2 · 缺失 [JB 写法][jb22]、[现有条件][query] | 用星号、问号、下划线和正则样式文本核对默认查询。若增加高级表达式，显式切换模式再输入非法模式。 | 默认保持字面搜索。高级模式应标清匹配规则、错误位置、时间限制和取消方式，禁止直接执行任意输入。 |
+| GRID-045 · P1 · 缺失 [R 会话][session]、[SAS 查询设计器][designer] | 将基准筛选、排序转换为代码，检查中文列名、同名列、缺失、单引号和页外条件。复制到已有相同数据的新会话运行。 | 预览和复制不执行代码、不写表。复现全结果的行数与排序键。表达式快照缺引用时提示先命名。现有 SAS 任务生成与网格当前条件尚未自动关联。 |
+
+## 键鼠、定位与选择
+
+对应 R-021 至 023、SAS-008。参考 [Positron 行列菜单、固定与选择][pos-data-explorer-data-grid]和 [JB 插件表格操作][jb24]。
+
+| 编号与现状 | 操作 | 通过条件与边界 |
+| --- | --- | --- |
+| GRID-046 · P0 · 已有 [单元格输入][cells]、[驱动测试][cells-tests] | 单击第 2 行第 2 列，拖到第 3 行第 3 列。反向拖选，再从原点用 Shift+方向键扩展和收缩。 | 三种方式的 2 × 2 选区一致。反向选择不颠倒数据，状态栏同步行列数。普通方向键恢复单格焦点。 |
+| GRID-047 · P0 · 已有 [选区测试][cells-tests] | 在网格按主键+A，再在搜索输入框按同一组合。到第二页重复，最后在列概览中选择一列。 | 网格只选本页已加载单元格，demo 首次 100 × 3，末页 20 × 3。输入框只选文本。列选择限定本页，空结果不可选。 |
+| GRID-048 · P0 · 已有 [复制逻辑][grid-view]、[选区编码][export] | 复制第 2 至 3 行的 group 和净额，再用主键+Shift+C 复制当前单元格，菜单复制整行。 | 默认矩形为无列名 TSV，内容为 `B\t\nC\t30`。单格只取当前值，整行含本列页的 id。缺失单格的显示标记与多格中的空字段要分别核对。 |
+| GRID-049 · P1 · 缺失 [选择模型][cells] | 用 Shift 单击列标签选连续多列，主键单击两列选不连续列，再取消中间一列。 | 当前可选矩形和本页单列。目标能独立选多列，明确列头点击是排序还是选择，复制与导出列次序可预期。跨页无法保留时提示选择范围。 |
+| GRID-050 · P1 · 部分 [表格工具栏][grid-view] | 分别鼠标右击和在单元格按 Shift+F10、Ctrl+Shift+F10、Alt+Shift+F10，macOS 第三个用 Option。 | 目标依次打开单元格、列、行菜单。空白处不沿用上次命中。方向键移动，Enter 确认，Esc 只关闭当前层并返回来源。工具栏菜单与上下文菜单分开验收。 |
+| GRID-051 · P0 · 已有 [详情][detail]、[分片测试][values-tests] | 双击或 Enter 打开含 emoji、制表符、真实换行和超过 16 KiB 中文的字段，前后翻段，再复制整值。 | 网格可缩略，详情分段无乱码、重叠和漏字。普通文本复制与源值一致。切换到短字段回到起始段，窄窗可返回数据。 |
+| GRID-052 · P1 · 部分 [列宽与滚动][grid-table] | 调窄、加宽、恢复自适应，切换行密度。横滚比对首列，纵滚定位基准行，尝试固定列与行。 | 当前固定索引列，行翻页保留列宽，换列页会重测。目标可独立固定业务列和参照行，取消后恢复原顺序。排序后不能让固定行悄悄改指另一条记录。 |
+| GRID-053 · P1 · 待验 [布局][grid-view]、[列概览][overview] | 左右分屏，宽度依次经过 580、500、480、300，验证浅色英文、深色中文、1× 与 2× 缩放、键盘和中文输入法。 | 紧凑布局下页码和选区仍可读，工具栏不遮盖首行，菜单不出屏。缩放后冻结列、表头、拖拽命中区对齐。焦点、缺失和排序不能只靠颜色区分。 |
+
+## 复制、导出与保护原文件
+
+对应 R-022、023、SAS-019。参考 [JB 插件的导出范围][jb24]。分别核实“选区”“所选行”“本页”“全部筛选结果”。SAS 任务导出一张表和桌面导出当前选择是两条路径。
+
+| 编号与现状 | 操作 | 通过条件与边界 |
+| --- | --- | --- |
+| GRID-054 · P0 · 部分 [文件导出][export] | 仅选择 demo 中间 2 × 2 区域，分别复制、导出 CSV 和 TSV。再在宽表第 2 个列页重复。 | 复制和文件导出均只包含选中 2 × 2 的值，可按设置加列名、行名。另测反向拖动并重新解析文件。还需在另存前明确展示选区行列范围。 |
+| GRID-055 · P0 · 待验 [菜单测试][menu-test]、[编码器][export]、[空行测试][export-test] | 切换行名显示、附带行名、列标题和省略表头，分别导出排序后的两行。测单列空串、缺失、中文、引号、制表符、换行。 | 默认不附带行名。启用后只多一个原始行名字段。显示标签不改变字段名。用 CSV、TSV 解析器回读，单列空记录不被吞掉，空串与缺失若同编码须说明有损边界。 |
+| GRID-056 · P0 · 已有 [导出快照][export]、[文件测试][values-tests] | 打开另存为后切换选择，模拟取消、目标被修改、目录只读或空间不足。 | 完成的文件以发起时的选择为准。取消不产生成功提示。文件保护基线取自选择路径后，读入基线后再改写的目标不能被无提示覆盖。 |
+| GRID-057 · P0 · 已有 [表格文本保护][export] | 放入以等号、加号、减号、@、制表符和空格加等号开头的文本，另放 -12.5。分别用默认导出、原始导出和剪贴板查看文本。 | 默认文件对公式样式文本加保护，负数保留数值。原始模式和剪贴板保留原文。只用文本读取结果，确认“原始”风险提示与实际作用范围。 |
+| GRID-058 · P1 · 缺失 [当前导出范围][export] | 每页 50 行，全部导出 demo，再只导出 group 属于 A、B 的筛选结果。中途取消或更新源表。 | 目标分别为 120 和 80 条，不含重复标题。保留多键排序、页外列及稳定来源。大结果分批写入，失效或取消不能留下标为成功的半份文件。 |
+| GRID-059 · P0 · 部分 [SAS 任务][sas-task]、[网格导出][export] | SAS 网格仅选 Alfred，另在任务中选择原 WORK.DEMO 导出。核对两个路径的确认内容。 | 前者按本地已选范围，后者按生成的程序及源表。网格的临时条件不应暗中改变任务。显示目标、范围及覆盖影响，取消不提交任务。 |
+
+## 列统计与数据质量
+
+对应 R-024、SAS-007、011。参考 [Positron 统计与缺失图][pos-data-explorer-summary-panel]。SAS 任务能生成独立分析报告，网格内统计仍要按当前视图单独核对。
+
+| 编号与现状 | 操作 | 通过条件与边界 |
+| --- | --- | --- |
+| GRID-060 · P1 · 部分 [列概览][overview] | 在“净 额”上展开统计，比较第一页与全表，切换列页后回到原列。 | 当前有元数据，缺统计范围。原表有效 90、缺失 30，最小 10、最大 30、均值约 16.67。第一页有效 75、缺失 25。仅看相同百分比无法发现取样错误。 |
+| GRID-061 · P0 · 缺失 [页总数][protocol] | 分别查看原表、group=A、group=A 且净额非缺失、0 匹配和全缺失列。 | 一旦提供统计，必须注明分母。缺失分别为 30/120、10/40、0/30、无可用分母和 100%。0 行不能显示为 0% 缺失或均值 0。 |
+| GRID-062 · P1 · 缺失 [列概览][overview] | 展开数值直方图、group 频数，再测极端值、常数、稀有类别、未出现的因子水平以及高基数 id。 | 数值频数合计 90，缺失另列。A、B、C 各 40。悬停或键盘聚焦可读边界、频数和占比。截断、合并、采样都需可见。 |
+| GRID-063 · P1 · 缺失 [请求路由][science] | 慢速计算时切列、筛选、排序、切表和关闭摘要，尝试从图中点选类别。 | 只为可见列按需加载。旧统计响应不得覆盖新条件。图中选择先预览条件，取消不改网格，失败可重试。 |
+
+## 翻页、长宽表与性能
+
+对应 R-018、020、048 和 SAS-008。对照 [RStudio 宽表分块][rs-data-viewer]、[JB 界面分页][jb26]和[后台加载块][jb27]。面向用户的每页行数、后端每批扫描的行数、网格实际绘制行数分别记录。
+
+| 编号与现状 | 操作 | 通过条件与边界 |
+| --- | --- | --- |
+| GRID-064 · P0 · 已有 [分页控件][grid-view] | 宽表按默认行列窗口翻两次列页和一次行页，再分别跳转到第 120 行、第 65 列。输入 0、负数、非整数与越界位置。 | 行范围为 1–100、101–120，列范围为 1–30、31–60、61–65。右下角值 65120。跳列不能改变行偏移，跳行保留列页。非法位置不可提交。 |
+| GRID-065 · P0 · 已有 [请求与回包][grid]、[查询测试][query-test] | 在末页把每页行数依次改为 50、100、250、500。保留 c31 的筛选和 c1 的排序，再切列页申请错误条件。 | 应用新条件时回第一行。翻列页仍按绝对列号查询。仅接受成功回包后才更新页码、选区与箭头，失败不提前改变显示。 |
+| GRID-066 · P0 · 部分 [R 往返基准][r-bench]、[R 索引][session] | 用脚本的 100 万行、6 列混合表跑首屏、深页、重建排序、重建筛选、组合和重复翻页。另按 R-048 加 25 列数值样本。 | 逐页比对唯一 id、条件和顺序。普通跳页无需全表排序。相同查询重复翻页可复用最近的行索引。手动刷新和修改源表后必须重新计算。 |
+| GRID-067 · P0 · 已有 [预览与滚动基准][grid-bench]、[可见行测试][grid-test] | 用 100 × 25 和 1000 × 25 的已接受页滚动，比较 500 个单元格的直接格式化和缓存命中。 | 页内滚动不触发新查询。记录每次耗时、字节和分配次数。基准中的总行数为模拟值，不能用其推断百万行 R 查询或 SAS 读取耗时。 |
+| GRID-068 · P0 · 部分 [值清单][session]、[SAS DISTINCT][sas] | 在 R 表第 4096、4097 和最后一行放稀有值，限定其他列再查找。SAS 用大表找只在末尾出现的分类。 | 未满候选上限时能跨分块命中，重复值不重复列出。只加载限定数量的候选。分别记录短路、无匹配全扫、带条件全扫耗时。SAS 限制返回数不能证明数据库没扫描全表。 |
+| GRID-069 · P0 · 已有 [R 窗口][session]、[SAS 读取][sas]、[客户端][client] | 协议层测试 R 的 1000 × 25 和 1000 × 26、257 列、超过 8 MiB 的值。SAS 测 501 行、101 列及大字段。 | R 限 1000 行、256 列、25000 格和 8 MiB 值数据，SAS 限 500 行、100 列。超限返回明确错误，缩小后可继续。16 MiB 通信帧另计，不能把字符数当字节数。 |
+| GRID-070 · P1 · 部分 [SAS 取数][com-workspace]、[模拟测试][sas-tests] | 先用模拟工作区请求第 999999 行的两个记录，再用 Windows 真表对照浅页和深页。 | 模拟测试只证明传入 offset 和 limit。真机单独计字典、计数、排序查询、记录集移动及返回耗时。不能把 ADO 的 Move 等同于后端常量时间定位。 |
+| GRID-071 · P0 · 部分 [会话生命周期][science]、[标签][tabs] | 大表查询期间切换编辑器，关闭或重新打开标签。重复打开 8 张表、换页、关闭并重启会话 10 轮。 | UI 能继续输入和关闭。记录进程、驻留内存、延迟和残留页数。关闭标签不等于取消解释器任务。停止会话须明确工作区影响并清除旧数据。 |
+
+## 信任、自动化与可复测性
+
+对应 R-050、SAS-003、019、022。只在一次性项目中检查。测试记录不要附真实客户数据、凭据或完整业务表。
+
+| 编号与现状 | 操作 | 通过条件与边界 |
+| --- | --- | --- |
+| GRID-072 · P0 · 已有 [信任检查][science]、[R 对象读取][session] | 在未信任项目打开表，拒绝授权。对带读取计数器的活动绑定检查变量树与候选查询，等待中撤销信任。 | 拒绝后不启动解释器。浏览变量和取候选不触发活动绑定。已授权显式执行与被动浏览分开记录，撤销后不再写入旧结果。 |
+| GRID-073 · P0 · 已有 [工具解析][agent]、[批准测试][agent-tests] | 分别请求 `r_table`、`sas_table` 的一个有限窗口。核对项目、表名、行列范围、搜索、排序和是否展示。拒绝一次，批准一次。 | 获批后只返回指定页。静默读取不打开标签，展示请求只打开对应表。拒绝、项目切换、会话忙或关闭时不能误发到其他解释器。 |
+| GRID-074 · P1 · 部分 [工具参数][agent]、[协议][protocol] | 对带多值、区间和多级排序的视图，请求 Agent 读取同一筛选结果。 | 当前工具已预览搜索和主排序等参数。扩展前须明确提示不支持的条件，不能把未过滤数据冒充当前视图。扩展后逐个核对预览、授权范围和实际返回 id。 |
+| GRID-075 · P0 · 待验 [会话客户端][client]、[SAS 元数据][catalog] | 模拟少一格、多一列、负偏移、超过总数的页和与行数不匹配的行名。再测标签中有单引号、& 和 % 的列。 | 结构损坏时拒绝显示错位值。可选属性缺失按契约回退。SAS 标签和格式只能作显示或受控类型判断，不能拼作字段标识符或任意 SQL。 |
+
+### 记录方法
+
+1. 一条记录对应一个 GRID 编号和一个提供程序。记下提交、系统、缩放、语言、主题、R 或 SAS 版本及样例变动。分别标记通过、失败、受阻和未测。保留操作前后行列范围、筛选、排序、选区、预期值和实际值。
+2. **结果核对**使用独立 R 计算或获许可 SAS 的对照查询，逐个比对 id 序列、缺失和字段顺序。统计与导出另核对分母和解析后行数。模拟、无头、真实会话、原生窗口、Windows COM 的结论各自记录。
+3. **性能核对**在同机同数据下比较基线与候选。分开记录冷启动、首屏、缓存命中、重建索引、取候选与绘制。报告样本数和中位数。测 P95 时保留至少 20 个同类原始样本并注明口径。现有 R 基准输出中位数、最小值和最大值，单次首屏没有 P95。
+4. 回归入口见 [R 回归步骤](openide-r-gap.md#记录与回归)与 [SAS 回归步骤](openide-sas-gap.md#回归入口与交付记录)。真实查看器还要复测原生剪贴板、另存为、输入法、跨屏缩放和系统快捷键。自动化通过不替代这些记录。
+
+[agent]: ../../desktop/internal/workbench/science_agent_tools.go
+[agent-tests]: ../../desktop/internal/workbench/science_agent_test.go
+[catalog]: ../../integrations/sas/Catalog.cs
+[cells]: ../../desktop/internal/workbench/science_grid_cells.go
+[cells-tests]: ../../desktop/internal/workbench/science_grid_cells_test.go
+[client]: ../../desktop/internal/datasession/client.go
+[com]: ../../integrations/sas/tests/com.mjs
+[com-workspace]: ../../integrations/sas/ComWorkspace.cs
+[designer]: ../../integrations/sascode/query.go
+[detail]: ../../desktop/internal/workbench/science_grid_detail.go
+[eg]: https://github.com/cjdinger/source_control_with_saseg/blob/master/NetflixHistory81.egp
+[export]: ../../desktop/internal/workbench/science_grid_export.go
+[export-test]: ../../desktop/internal/workbench/science_grid_export_test.go
+[grid]: ../../desktop/internal/workbench/science_grid.go
+[grid-bench]: ../../desktop/internal/workbench/science_grid_bench_test.go
+[grid-table]: ../../desktop/internal/workbench/science_grid_table.go
+[grid-test]: ../../desktop/internal/workbench/science_grid_test.go
+[grid-view]: ../../desktop/internal/workbench/science_grid_view.go
+[jb22]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/resources/visualizer/TableViewFilterTooltip.html
+[jb23]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/run/visualize/RDataFrameFiltersHandler.kt#L35-L46
+[jb24]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/run/visualize/RDataFrameTablePage.kt#L117-L290
+[jb25]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/run/visualize/RDataFrameRowSorter.kt#L55-L152
+[jb26]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/run/visualize/RDataFrameTablePaginator.kt#L36-L98
+[jb27]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/run/visualize/RDataFrameViewerImpl.kt
+[jb28]: https://github.com/JetBrains/Rplugin/blob/c3571b9a0806406d565b8d195d42374a541b4f4e/src/org/jetbrains/r/run/visualize/RDataFrameTablePage.kt#L377-L424
+[library]: ../../desktop/internal/workbench/science_sas_library_view.go
+[objects]: ../../desktop/internal/workbench/science_objects.go
+[objects-view]: ../../desktop/internal/workbench/science_objects_view.go
+[overview]: ../../desktop/internal/workbench/science_grid_overview.go
+[pos-data-explorer-data-grid]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/data-explorer-data-grid.qmd
+[pos-data-explorer-filter-bar]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/data-explorer-filter-bar.qmd
+[pos-data-explorer-summary-panel]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/data-explorer-summary-panel.qmd
+[protocol]: ../../desktop/internal/datasession/protocol.go
+[protocol-test]: ../../desktop/internal/datasession/protocol_test.go
+[query]: ../../desktop/internal/workbench/science_query.go
+[query-test]: ../../desktop/internal/workbench/science_query_test.go
+[query-view]: ../../desktop/internal/workbench/science_query_view.go
+[r-bench]: ../../integrations/r/session/benchmark.mjs
+[r-tests]: ../../integrations/r/session/session.test.mjs
+[rs-data-viewer]: https://github.com/rstudio/rstudio/blob/e07bc05196c8faa79aa08c42a42441f1ab4e0138/docs/user/rstudio/ide/guide/data/data-viewer.qmd
+[sas]: ../../integrations/sas/Session.cs
+[sas-task]: ../../integrations/sascode/task.go
+[sas-tests]: ../../integrations/sas/tests/Program.cs
+[science]: ../../desktop/internal/workbench/science.go
+[session]: ../../integrations/r/session/session.R
+[tabs]: ../../desktop/internal/workbench/science_table_tab.go
+[tabs-test]: ../../desktop/internal/workbench/science_table_tab_test.go
+[values-tests]: ../../desktop/internal/workbench/science_grid_values_test.go
+[header]: ../../desktop/internal/workbench/science_grid_header.go
+[paint]: ../../desktop/internal/workbench/science_grid_paint.go
+[menu-test]: ../../desktop/internal/workbench/science_grid_menu_test.go
+[sas-values]: ../../integrations/sas/tests/ColumnValueTests.cs
+[temporal]: ../../integrations/sas/SasTemporal.cs

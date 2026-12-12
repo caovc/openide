@@ -14,7 +14,7 @@ OpenIDE is under active development on [feat/data-science-workbench](https://git
 | --- | --- |
 | R projects | Open a folder or an `.Rproj` file. Check the directory in the workspace trust prompt. The R process starts in that directory. |
 | Syntax highlighting | Offline R, SAS and R Markdown highlighting, including R chunks in Quarto. The original Lithe grammars remain available. Java files keep plain text editing and syntax colors. |
-| R editing | Install the R plugin for completion, hover help and diagnostics from Posit’s open-source [Ark](https://github.com/posit-dev/ark). Ark runs separately from the interactive R session. Objects created only in the console do not automatically appear in Ark. |
+| R editing | Packaged builds install and enable the R plugin by default. In a trusted project, open an R script for completion, hover help and diagnostics from Posit’s open-source [Ark](https://github.com/posit-dev/ark). Ark runs separately from the interactive R session. Objects created only in the console do not automatically appear in Ark. |
 | R debugging | Set a gutter breakpoint in a project `.R` or `.Rscript` file and click the bug icon next to Run File. Step through functions, inspect the call stack and locals, and watch expressions in the native Debug window. Requires the [R plugin 0.2.0](./integrations/r/language/README.md). |
 | R sessions | Run code and inspect console output, logs, variables, help and package documentation. Manage packages and use `renv` to initialize a project, check its status, take a snapshot or restore dependencies. |
 | Data and output | Page through data frames, sort, filter and copy rows. Browse plot history and view htmlwidgets. Use an external browser on platforms without an embedded web view. |
@@ -27,7 +27,11 @@ Open a local analysis project or script to put Console, Log and History below th
 
 Open a data frame or SAS table in an editor tab, then drag the tab into a split to compare data with code. Open up to eight data tabs. Temporary results reuse one preview tab. Drag a column boundary to resize it or double-click to fit. Combine up to eight filters and four sort keys. Row details reveal long cell values.
 
-Drag or use Shift and the arrow keys to extend a rectangular selection. Click a row number to select a row or choose a column from the overview. Use Ctrl+C to copy the selection, Ctrl+Shift+C to copy the active cell and Ctrl+A to select the current page. On macOS use ⌘ in place of Ctrl. CSV and TSV exports include every column on the current column page for selected rows. Formula protection is on by default. Missing values and empty strings both export as empty fields. When importing single-column files in R, set `blank.lines.skip = FALSE` to keep blank records.
+Hover over a column icon for its type and source metadata. In **… → Column headers**, choose names, labels or both. Unlabelled columns keep their names. R row names can be hidden or included in exports. Double-click a list, matrix or nested data-frame cell for a bounded structure preview.
+
+Use a column’s filter to select a numeric or date range, match text, test for missing values or check multiple distinct values. Search runs across the column and respects applied filters on other columns. Each lookup returns up to 100 choices. Narrow the search to find more.
+
+Drag or use Shift and the arrow keys to extend a rectangular selection. Click a row number to select a row or choose a column from the overview. Use Ctrl+C to copy the selection, Ctrl+Shift+C to copy the active cell and Ctrl+A to select the current page. On macOS use ⌘ in place of Ctrl. CSV and TSV exports use the selected rectangle on the current page. Click row numbers to include all visible columns. Formula protection is on by default. Missing values and empty strings both export as empty fields. When importing single-column files in R, set `blank.lines.skip = FALSE` to keep blank records.
 
 ## Build and run
 
@@ -54,12 +58,12 @@ plot(cars$wt, cars$mpg, xlab = "Weight", ylab = "MPG")
 
 Sessions run locally with your user permissions. Only run code you trust. Stopping or restarting a session discards its in-memory objects. Review `renv.lock` before restoring dependencies.
 
-The console uses the editor’s syntax colors for drafts and submitted code. Expand objects in Variables to load children on demand. Dock History alongside the console to search and preview the most recent 100 commands. Select a command to preview it, then choose whether to recall, insert, copy or run it. Restarting the session clears this history.
+The console uses the editor’s syntax colors for drafts and submitted code. After running `df <- iris`, type `df$` for columns or `stats::rn` for exports. The braces button requests suggestions. Tab accepts a suggestion. With automatic suggestions, Enter still evaluates the draft until you navigate the list. Expand objects in Variables to load children on demand. Dock History alongside the console to search and preview the most recent 100 commands. Select a command to preview it, then choose whether to recall, insert, copy or run it. Restarting the session clears this history.
 
 | Action | Windows / Linux | macOS |
 | --- | --- | --- |
 | Run a command or start a new line | Enter or Shift+Enter | Enter or Shift+Enter |
-| Suggest objects, table columns, functions and recent commands | Ctrl+Space | Ctrl+Space |
+| Request console completions | Ctrl+Space or Tab after a prefix | Ctrl+Space or Tab after a prefix |
 | Search history, then Enter to recall, Tab to insert or Esc to cancel | Ctrl+R | Ctrl+R |
 | Clear output and keep the draft and history | Ctrl+L | Ctrl+L or ⌘L in the console |
 | Insert `<-` in an R script or console | Alt+Minus | Option+Minus |
@@ -85,7 +89,9 @@ Switch between list and diagram views, reorder steps, open the log of a failed s
 
 Install the [ACP plugin](./integrations/agents/README.md) and start or resume a conversation in a trusted local project. It exposes 13 MCP tools. Try “List R objects and open cars sorted by mpg descending” or “Inspect SASHELP.CLASS and open the first 10 rows sorted by the third column in descending order.” Table tools support text filtering and a single sort key. Stop a running session before switching languages. OpenIDE requests approval for each call. Review the code and data before granting access because the agent may send results to its model provider.
 
-### Optional plugins
+### Plugin packages
+
+The desktop installer seeds Ark on first launch. An existing R plugin, a disabled plugin or a competing language provider takes precedence. Use the archive below for development builds, a manual update or reinstallation.
 
 Build the plugins you need from the repository root. Use Node.js 22+ for the first two packaging scripts. Packaging the R plugin requires curl and either zip/unzip on Unix or tar.exe on Windows. The SAS build also requires the .NET 10 SDK. On Linux x86_64, run `bash scripts/openide/setup-cloud-dotnet.sh` and then `source .artifacts/integrations/dotnet/activate.sh` for the build SDK. In **Settings → Plugins**, choose **Install from Disk** and select the corresponding ZIP file under `.artifacts/integrations/`.
 
@@ -97,7 +103,9 @@ Build the plugins you need from the repository root. Use Node.js 22+ for the fir
 
 ## Development and verification
 
-The [R workflow checklist](./docs/development/openide-r-gap.md) and [SAS Enterprise Guide comparison](./docs/development/openide-sas-gap.md) track implementation gaps, priorities, test procedures and sources in Chinese.
+[Data science icon reference](./docs/development/openide-science-icons.md) · [UI checks and screenshots](./docs/development/openide-ui-checks.md)
+
+The [75 data viewer checks](./docs/development/openide-grid-gap.md), [R workflow checklist](./docs/development/openide-r-gap.md) and [SAS Enterprise Guide comparison](./docs/development/openide-sas-gap.md) track implementation gaps, priorities, test procedures and sources in Chinese.
 
 ## Origins and license
 
