@@ -71,6 +71,54 @@ type profileKernel struct {
 	normalized json.RawMessage
 }
 
+func TestProfilePendingUpdatesPreserveHiddenBaseOnly(t *testing.T) {
+	root := t.TempDir()
+	s, err := Open(&fakeKernel{}, store.At(t.TempDir()), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const hidden, disabled, gone = "dev.lithe.test.hidden", "dev.lithe.test.disabled", "dev.lithe.test.gone"
+	const index = "https://example.test/plugins.json"
+	installTxFixture(t, root, hidden, disabled)
+	manifest := []byte(`{"languages":[{"id":"java"}]}`)
+	if err := os.WriteFile(filepath.Join(root, hidden, "1.0.0", pluginpkg.ManifestFile), manifest, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Manager.SetEnabled(disabled, false); err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{hidden, disabled, gone}
+	for _, id := range ids {
+		stage, err := pluginpkg.NewStaging(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// All staged manifests look excluded. Only the installed base counts.
+		if err := os.WriteFile(filepath.Join(stage, pluginpkg.ManifestFile), manifest, 0600); err != nil {
+			t.Fatal(err)
+		}
+		previous := plugintrust.Record{PluginID: id, Version: "1.0.0", Source: plugintrust.Marketplace, MarketplaceIndexURL: index}
+		if err := s.Installer.StageAutomatic(plugininstall.Plan{Root: root, Staging: stage, ID: id, Version: "2.0.0",
+			Source: plugintrust.Marketplace, MarketplaceIndexURL: index}, previous); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.ActivatePendingUpdates(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if pending, err := s.Installer.HasPending(root, id); err != nil || pending != (id == hidden) {
+			t.Fatalf("pending %s = %v, %v", id, pending, err)
+		}
+	}
+	if _, found, err := s.Manager.Approval(hidden, "2.0.0"); found || err != nil {
+		t.Fatalf("approval created for hidden update: %v, %v", found, err)
+	}
+	if entries, err := s.CurrentInstalled(t.Context()); err != nil || len(entries) != 1 || entries[0].Installed.ID != disabled || entries[0].Enabled {
+		t.Fatalf("inventory changed: %+v, %v", entries, err)
+	}
+}
+
 func (k *profileKernel) ValidatePluginManifest(context.Context, json.RawMessage, map[string][]int) (json.RawMessage, error) {
 	return k.normalized, nil
 }

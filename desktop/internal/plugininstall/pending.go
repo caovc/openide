@@ -90,9 +90,18 @@ func (s *Service) StageAutomatic(plan Plan, previous plugintrust.Record) (err er
 	return os.Rename(candidate, filepath.Join(targetRoot, plan.ID))
 }
 
+// PendingBase distinguishes a package hidden by this edition from a plugin
+// the user disabled or removed. Hidden packages belong to another host.
+type PendingBase struct {
+	Version string
+	Hidden  bool
+}
+
+type pendingLookup func(context.Context, string, string) (PendingBase, error)
+
 // ActivatePending is called once before a new process exposes plugin inventory.
 // An intervening manual upgrade, uninstall or disable abandons the pending update.
-func (s *Service) ActivatePending(ctx context.Context, root string, begin func(context.Context, string) (context.Context, func() error, error), active func(context.Context, string) (string, error)) error {
+func (s *Service) ActivatePending(ctx context.Context, root string, begin func(context.Context, string) (context.Context, func() error, error), active pendingLookup) error {
 	dir := filepath.Join(root, pendingDirectory)
 	entries, err := os.ReadDir(dir)
 	// log-exempt: 预期的缺失：用户从未暂存过自动更新。
@@ -117,7 +126,7 @@ func (s *Service) ActivatePending(ctx context.Context, root string, begin func(c
 	return errors.Join(failures...)
 }
 
-func (s *Service) activatePending(ctx context.Context, root, id string, begin func(context.Context, string) (context.Context, func() error, error), current func(context.Context, string) (string, error)) (err error) {
+func (s *Service) activatePending(ctx context.Context, root, id string, begin func(context.Context, string) (context.Context, func() error, error), current pendingLookup) (err error) {
 	if err := pluginpkg.CheckIdentity("plugin ID", id); err != nil {
 		return err
 	}
@@ -140,10 +149,14 @@ func (s *Service) activatePending(ctx context.Context, root, id string, begin fu
 	if err := json.Unmarshal(raw, &receipt); err != nil {
 		return errors.Join(err, os.RemoveAll(dir))
 	}
-	active, err := current(ctx, id)
+	selected, err := current(ctx, id, receipt.BaseVersion)
 	if err != nil {
 		return err
 	}
+	if selected.Hidden {
+		return nil
+	}
+	active := selected.Version
 	if active == "" || active != receipt.BaseVersion || active == receipt.Target.Version {
 		return os.RemoveAll(dir)
 	}

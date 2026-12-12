@@ -87,6 +87,30 @@ func TestMarketplaceSourceSelectorLoadsTheChosenIndex(t *testing.T) {
 	}
 }
 
+func TestMarketplaceNarrowSourceAndSortSelectors(t *testing.T) {
+	for _, language := range []i18n.Language{i18n.English, i18n.Chinese} {
+		fetch := func(context.Context) (marketplace.Snapshot, error) { return marketplace.Snapshot{}, nil }
+		w := newWindow(NewController(Options{
+			Language:    func() i18n.Language { return language },
+			Marketplace: fetch, MarketplaceOfficial: fetch,
+		}), Values{MarketplaceWidth: marketMinWidth})
+		w.sess.page = pagePlugins
+		w.pluginTab = pluginTabMarketplace
+		d := openWindow(t, w)
+		source := i18n.Shared(language, "native.pluginRepository")
+		r := d.hit(source).Bounds
+		order := d.hit(i18n.Shared(language, "native.sortPlugins")).Bounds
+		edge := d.hit(i18n.Shared(language, "settings.resizePlugins")).Bounds.X
+		if order.Y < r.Y+r.Height || r.X+r.Width > edge || order.X+order.Width > edge {
+			t.Fatalf("selectors overlap in narrow list: source %+v, sort %+v, edge %v", r, order, edge)
+		}
+		d.click(source)
+		official := i18n.Shared(language, "desktop.marketplace.officialSource")
+		d.click(official)
+		d.until("official label", func() bool { return w.market.source == 1 && d.textContaining(official) })
+	}
+}
+
 func TestMarketplaceSourceSelectorRemainsAvailableWhileLoading(t *testing.T) {
 	started, stopped := make(chan struct{}), make(chan struct{})
 	w := newWindow(NewController(Options{

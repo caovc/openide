@@ -166,17 +166,30 @@ type Service struct {
 
 // ActivatePendingUpdates moves fully approved packages into the installed inventory at startup.
 func (s *Service) ActivatePendingUpdates(ctx context.Context) error {
-	return s.Installer.ActivatePending(ctx, s.Root, s.BeginRuntimeInstallation, func(ctx context.Context, id string) (string, error) {
+	return s.Installer.ActivatePending(ctx, s.Root, s.BeginRuntimeInstallation, func(ctx context.Context, id, base string) (plugininstall.PendingBase, error) {
 		entries, err := s.CurrentInstalled(ctx)
 		if err != nil {
-			return "", err
+			return plugininstall.PendingBase{}, err
 		}
 		for _, entry := range entries {
-			if entry.Installed.ID == id && entry.Enabled {
-				return entry.Installed.Version, nil
+			if entry.Installed.ID == id {
+				if entry.Enabled {
+					return plugininstall.PendingBase{Version: entry.Installed.Version}, nil
+				}
+				return plugininstall.PendingBase{}, nil
 			}
 		}
-		return "", nil
+		// Inventory omits unsupported versions. Only an explicit exclusion
+		// of the installed base can preserve another edition's staged update.
+		// Never infer policy from the staged package or an untrusted path.
+		if pluginpkg.CheckIdentity("version", base) == nil {
+			raw, err := pluginpkg.ReadFile(s.Root, []string{id, base, pluginpkg.ManifestFile}, plugininstall.MaxManifestBytes)
+			if err == nil {
+				_, visible, err := pluginprofile.Inspect(bytes.NewReader(raw))
+				return plugininstall.PendingBase{Hidden: err == nil && !visible}, nil
+			}
+		}
+		return plugininstall.PendingBase{}, nil
 	})
 }
 

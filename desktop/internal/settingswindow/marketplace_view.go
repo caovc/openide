@@ -296,28 +296,39 @@ func (w *window) marketSidebar(c ui.C, language i18n.Language) {
 			ui.TextField(c, &w.marketQuery, search, search).Icon(icons.Search).FillWidth().Height(30)
 		})
 	}
-	ui.Row(c).FillWidth().Shrink(0).PadX(8).PadBottom(8).Gap(8).Items(ui.Center).Children(func() {
-		if choices := w.repositoryChoices(); len(choices) > 1 {
+	choices := w.repositoryChoices()
+	// Keep the two selectors readable down to the minimum sidebar width.
+	const sourceWidth, sortWidth = 164, 120
+	stacked := len(choices) > 1 && w.marketApplied < sourceWidth+sortWidth+16+2*8
+	controls := func() {
+		if len(choices) > 1 {
 			w.marketSourcePick = m.source
-			ui.Select(c, &w.marketSourcePick, choices, w.marketSourceLabel).Width(132).Label(i18n.Shared(language, "native.pluginRepository"))
+			ui.Select(c, &w.marketSourcePick, choices, w.marketSourceLabel).Width(sourceWidth).Label(i18n.Shared(language, "native.pluginRepository"))
 			if w.marketSourcePick != m.source {
 				m.chooseSource(w.marketSourcePick)
 				m.list.ScrollTo(0, ui.ListStart)
 			}
 		}
-		ui.Spacer(c)
+		if !stacked {
+			ui.Spacer(c)
+		}
 		sort := m.sort
 		ui.Select(c, &sort, []int{marketSortName, marketSortUpdated}, func(order int) string {
 			if order == marketSortUpdated {
 				return i18n.Shared(language, "native.sortByLastUpdated")
 			}
 			return i18n.Shared(language, "native.sortByName")
-		}).Width(120).Label(i18n.Shared(language, "native.sortPlugins"))
+		}).Width(sortWidth).Label(i18n.Shared(language, "native.sortPlugins"))
 		if sort != m.sort {
 			m.sort = sort
 			m.list.ScrollTo(0, ui.ListStart)
 		}
-	})
+	}
+	if stacked {
+		ui.Column(c).FillWidth().Shrink(0).PadX(8).PadBottom(8).Gap(4).Children(controls)
+	} else {
+		ui.Row(c).FillWidth().Shrink(0).PadX(8).PadBottom(8).Gap(8).Items(ui.Center).Children(controls)
+	}
 	for _, failure := range m.failures {
 		name := failure.name
 		switch name {
@@ -327,10 +338,12 @@ func (w *window) marketSidebar(c ui.C, language i18n.Language) {
 			name = i18n.Shared(language, "desktop.marketplace.officialSource")
 		}
 		message := i18n.SharedFormat(language, "desktop.marketplace.sourceUnavailable", map[string]string{"source": name})
-		if failure.err != nil {
-			message += ": " + failure.err.Error()
-		}
-		ui.Wrap(c, message).FontSize(11).Color(w.pal.danger).PadX(12).PadBottom(6)
+		ui.Column(c).FillWidth().Shrink(0).PadX(12).PadBottom(6).Gap(2).Children(func() {
+			ui.Wrap(c, message).FontSize(11).Color(w.pal.danger)
+			if failure.err != nil {
+				ui.Wrap(c, failure.err.Error()).FontSize(11).Color(w.pal.muted)
+			}
+		})
 	}
 	ui.Row(c).FillWidth().Height(1).Shrink(0).Background(w.pal.line)
 	plugins := m.snapshot.Index.Plugins
