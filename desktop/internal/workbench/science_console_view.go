@@ -23,9 +23,9 @@ func (a *App) scienceConsoleChoices(c ui.C, list *ui.ListState, count int, label
 		box.HitWith(box.N().ID, name, gfx.HitOptions{Role: gfx.RoleButton, SkipFocus: true})
 		box.Children(func() {
 			ui.Icon(row.C, icon).Color(a.colors.Subtle).Size(treelist.Icon, treelist.Icon).Shrink(0)
-			ui.Text(row.C, name).Mono().Ellipsis().Grow(1).MinWidth(0).Color(a.colors.Text)
+			ui.Text(row.C, name).Mono().Ellipsis().EllipsisTooltip(true).Grow(1).MinWidth(0).Color(a.colors.Text)
 			if detail != "" {
-				ui.Text(row.C, detail).FontSize(a.theme.Metrics.FontSizeS).Ellipsis().MaxWidth(120).Color(a.colors.Subtle)
+				ui.Text(row.C, detail).FontSize(a.theme.Metrics.FontSizeS).Ellipsis().EllipsisTooltip(true).MaxWidthPercent(42).Shrink(1).Color(a.colors.Subtle)
 			}
 		})
 		if box.Clicked() {
@@ -38,7 +38,7 @@ func (a *App) scienceConsoleChoices(c ui.C, list *ui.ListState, count int, label
 	ui.Divider(c)
 	ui.Row(c).FillWidth().Items(ui.Center).PadSides(5, 10, 5, 10).Children(func() {
 		ui.Text(c, label).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().Grow(1).MinWidth(0)
-		ui.Text(c, keys).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().Shrink(0)
+		ui.Text(c, keys).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true).MaxWidthPercent(95).Shrink(0)
 	})
 }
 
@@ -48,33 +48,48 @@ func (a *App) scienceSuggestions(c ui.C, s *scienceState, field ui.Box) {
 	if !m.open {
 		return
 	}
-	if !field.State().Focused || !m.current(v.editor) {
+	// A click on the completion button first focuses that button. The
+	// prompt's focus request is applied only at the end of this paint.
+	if !(field.State().Focused || c.Canvas().FocusRequest() == v.fieldID) || !m.current(v.editor) {
 		m.close()
 		return
 	}
-	spec := ui.PopoverSpec{Side: components.PopoverTop, Align: ui.Start, Offset: 4, Width: 360, Padding: 2, Instant: true, KeepOpenOnAnchor: true}
+	spec := ui.PopoverSpec{Side: components.PopoverTop, Align: ui.Start, Offset: 4, Width: min(420, max(220, c.Bounds().Width-24)), Padding: 2, Instant: true, KeepOpenOnAnchor: true}
 	if ui.Popover(c.Part("suggestions"), field, &m.open, spec, func() {
 		label := i18n.Shared(lang, "desktop.science.console.suggestions")
 		keys := i18n.Shared(lang, "desktop.science.console.suggestionKeys")
+		if m.acceptEnter {
+			keys = i18n.Shared(lang, "desktop.science.console.manualKeys")
+		}
 		ui.Column(c).FillWidth().Children(func() {
 			a.scienceConsoleChoices(c, &m.list, len(m.edits.Items), label, keys, func(i int) (gfx.Icon, string, string) {
 				item := m.edits.Items[i]
+				source := item.Source
+				if source == "" {
+					source = i18n.Shared(lang, "desktop.science.console.global")
+				}
 				detail := item.Type
 				switch item.Kind {
 				case integrations.ConsoleColumn:
 					if detail == "" {
 						detail = i18n.Shared(lang, "desktop.science.console.column")
 					}
-					return icons.Columns2, item.Label, detail
+					return icons.Columns2, item.Label, source + " · " + detail
 				case integrations.ConsoleFunction:
-					return icons.Braces, item.Label, i18n.Shared(lang, "desktop.science.console.function")
+					return icons.Braces, item.Label, source + " · " + i18n.Shared(lang, "desktop.science.console.function")
+				case integrations.ConsoleArgument:
+					return icons.Variable, item.Label, source + " · " + i18n.Shared(lang, "desktop.science.console.argument")
+				case integrations.ConsoleExport:
+					return icons.Variable, item.Label, source
+				case integrations.ConsolePackageName:
+					return icons.BookOpen, item.Label, i18n.Shared(lang, "desktop.science.console.package")
 				case integrations.ConsoleHistory:
 					return icons.History, item.Label, i18n.Shared(lang, "desktop.science.console.recent")
 				default:
 					if detail == "" {
 						detail = i18n.Shared(lang, "desktop.science.console.variable")
 					}
-					return icons.Variable, item.Label, detail
+					return icons.Variable, item.Label, source + " · " + detail
 				}
 			}, v.insertSuggestion)
 		})
@@ -109,4 +124,21 @@ func (a *App) scienceHistory(c ui.C, v *sciencePanels) {
 			}
 		})
 	})
+}
+
+func (a *App) scienceHintButton(c ui.C, s *scienceState) {
+	if s.active() != &integrations.R {
+		return
+	}
+	v, lang := &s.panels, a.language()
+	label := i18n.Shared(lang, "desktop.science.console.hintButton")
+	tooltip := label + "   " + i18n.Shared(lang, "desktop.science.console.hintShortcut")
+	if _, clicked := a.iconButtonWithTooltip(c.Part("complete"), label, tooltip, icons.Braces, v.suggestions.open, false); clicked {
+		c.After(func() {
+			v.editor = v.prompt.GetEditor()
+			v.search.open = false
+			v.focusConsole = true
+			s.suggest(true)
+		})
+	}
 }

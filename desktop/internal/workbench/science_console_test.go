@@ -54,6 +54,10 @@ func TestScienceConsoleKeyboardAndNativeUndo(t *testing.T) {
 		t.Fatal("dismissal changed the draft or reopened")
 	}
 	h.typeText(" + mea")
+	if err := h.driver.Key(gfx.KeySpace, gfx.ModifierControl); err != nil {
+		t.Fatal(err)
+	}
+	h.popupHit("mean()")
 	h.key(gfx.KeyEnter)
 	h.typeText("x")
 	if got := v.prompt.Text(); got != "结果 <- flo + mean(x)" || len(v.history) != 0 || s.client != nil {

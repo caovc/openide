@@ -220,6 +220,11 @@ func (c *Client) Do(ctx context.Context, req Request) (resp Response, err error)
 		if resp.Objects == nil {
 			resp.Objects = intro.Objects
 		}
+		if resp.ConsoleIndex == nil {
+			resp.ConsoleIndex = intro.ConsoleIndex
+		} else if resp.ConsoleIndex.Packages == nil && intro.ConsoleIndex != nil {
+			resp.ConsoleIndex.Packages = intro.ConsoleIndex.Packages
+		}
 		return resp, err
 	}
 	return c.exchange(req)

@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.packages.version",
+      "description": "Version",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.packages.description",
+      "description": "Description",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.packages.status",
+      "description": "Status",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.panels.actions",
+      "description": "Actions",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.packages.version": "Version",
+      "desktop.science.packages.description": "Description",
+      "desktop.science.packages.status": "Status",
+      "desktop.science.panels.actions": "Actions"
+    },
+    "zh-CN": {
+      "desktop.science.packages.version": "版本",
+      "desktop.science.packages.description": "描述",
+      "desktop.science.packages.status": "状态",
+      "desktop.science.panels.actions": "操作"
+    }
+  }
+}

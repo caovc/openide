@@ -31,6 +31,7 @@ type scienceState struct {
 	busy               bool
 	console, log, help string
 	objects            []datasession.Object
+	consoleIndex       integrations.ConsoleIndex
 	packages           []datasession.Package
 	tables             scienceTables
 	panels             sciencePanels
@@ -267,6 +268,10 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	defer a.sasFlowFinished(p, req, r, err)
 	s, lang := &p.science, a.language()
 	s.busy = false
+	if err == nil && r.ConsoleIndex != nil && s.active() == &integrations.R {
+		s.consoleIndex.Update(r.ConsoleIndex)
+		s.panels.suggestions.close()
+	}
 	if req.Op == "columnValues" && err == nil {
 		a.receiveScienceValues(p, tab, req, r)
 		return
@@ -286,6 +291,8 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		s.client = nil
 		a.closeScienceTables(p)
 		s.objects, s.packages = nil, nil
+		s.consoleIndex = integrations.ConsoleIndex{}
+		s.panels.suggestions.close()
 		s.scienceViewers.close()
 		s.libraries, s.schema, s.schemaName = nil, nil, ""
 		s.sasLibraryView = sasLibraryView{}

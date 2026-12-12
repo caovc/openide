@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
 )
 
@@ -49,6 +50,15 @@ func TestVisualScienceConsole(t *testing.T) {
   subset(flowers, Species == "setosa" & Sepal.Length > 5.2)
 }`)
 			shot("input")
+			s.panels.prompt.SetText("")
+			h.redraw()
+			s.consoleIndex.Packages = []integrations.ConsolePackage{{
+				Name: "stats", Attached: true, Exports: []string{"predict", "predict.glm", "predict.lm", "printCoefmat", "profile", "proj", "promax"},
+			}}
+			h.typeText("stats::pr")
+			h.popupHit("predict.lm")
+			shot("namespace")
+			h.key(gfx.KeyEscape)
 			s.panels.prompt.SetText("")
 			h.redraw()
 			h.typeText("mean(flowers$")

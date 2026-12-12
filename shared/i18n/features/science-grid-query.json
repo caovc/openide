@@ -175,6 +175,20 @@
       "platforms": [
         "desktop"
       ]
+    },
+    {
+      "id": "desktop.scienceQuery.durationHint",
+      "description": "±HH:MM:SS[.fffffffff]",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.invalidDuration",
+      "description": "Enter a duration such as -26:30:00.5 with up to 9 fractional digits.",
+      "platforms": [
+        "desktop"
+      ]
     }
   ],
   "locales": {
@@ -202,7 +216,9 @@
       "desktop.scienceQuery.numberHint": "Number",
       "desktop.scienceQuery.dateHint": "YYYY-MM-DD",
       "desktop.scienceQuery.timeHint": "HH:MM:SS",
-      "desktop.scienceQuery.dateTimeHint": "YYYY-MM-DD HH:MM:SS"
+      "desktop.scienceQuery.dateTimeHint": "YYYY-MM-DD HH:MM:SS",
+      "desktop.scienceQuery.durationHint": "±HH:MM:SS[.fffffffff]",
+      "desktop.scienceQuery.invalidDuration": "Enter a duration such as -26:30:00.5 with up to 9 fractional digits."
     },
     "zh-CN": {
       "desktop.scienceQuery.starts": "开头是",
@@ -228,7 +244,9 @@
       "desktop.scienceQuery.numberHint": "数值",
       "desktop.scienceQuery.dateHint": "YYYY-MM-DD",
       "desktop.scienceQuery.timeHint": "HH:MM:SS",
-      "desktop.scienceQuery.dateTimeHint": "YYYY-MM-DD HH:MM:SS"
+      "desktop.scienceQuery.dateTimeHint": "YYYY-MM-DD HH:MM:SS",
+      "desktop.scienceQuery.durationHint": "±HH:MM:SS[.fffffffff]",
+      "desktop.scienceQuery.invalidDuration": "请输入时长，如 -26:30:00.5，秒数最多保留 9 位小数。"
     }
   }
 }

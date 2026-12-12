@@ -2,6 +2,8 @@
 // Its interface contains only data and paths, never UI callbacks or shell commands.
 package datasession
 
+import "github.com/caovc/openide/integrations"
+
 // Column numbers on the wire are one-based across the full table.
 type SortKey struct {
 	Column     int  `json:"column"`
@@ -55,6 +57,7 @@ type Library struct {
 }
 
 type Response struct {
+	ConsoleIndex *integrations.ConsoleIndex `json:"consoleIndex,omitempty"`
 	// Unframed process output cannot be attributed to an approved tool call.
 	Diagnostics string    `json:"-"`
 	Libraries   []Library `json:"libraries"`

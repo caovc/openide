@@ -180,6 +180,7 @@ func (a *App) sciencePrompt(c ui.C, p *project) {
 			if _, clicked := a.iconButtonWithTooltip(c.Part("run"), run, run+"   "+hint, icons.Play, false, disabled); clicked {
 				c.After(func() { a.submitSciencePrompt(p) })
 			}
+			a.scienceHintButton(c, s)
 			a.scienceHistory(c, v)
 			a.scienceOutputActions(c, &v.console, &s.console)
 		})

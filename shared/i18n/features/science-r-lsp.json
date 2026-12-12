@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.lsp.missing",
+      "description": "Ark not installed",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.lsp.disabled",
+      "description": "Ark disabled",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.lsp.stopped",
+      "description": "Ark stopped",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.lsp.start",
+      "description": "Start R language server",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.lsp.runtime",
+      "description": "Check R 4.2+ and R_HOME",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.lsp.missing": "Ark not installed",
+      "desktop.science.lsp.disabled": "Ark disabled",
+      "desktop.science.lsp.stopped": "Ark stopped",
+      "desktop.science.lsp.start": "Start R language server",
+      "desktop.science.lsp.runtime": "Check R 4.2+ and R_HOME"
+    },
+    "zh-CN": {
+      "desktop.science.lsp.missing": "Ark 未安装",
+      "desktop.science.lsp.disabled": "Ark 已禁用",
+      "desktop.science.lsp.stopped": "Ark 未运行",
+      "desktop.science.lsp.start": "启动 R 语言服务",
+      "desktop.science.lsp.runtime": "检查 R 4.2 及以上版本和 R_HOME"
+    }
+  }
+}

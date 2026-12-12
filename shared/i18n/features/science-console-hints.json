@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.console.hintButton",
+      "description": "Show completions",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.console.hintShortcut",
+      "description": "Type a prefix and press Tab, or press Ctrl+Space.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.console.manualKeys",
+      "description": "Tab / Enter Insert   Esc Close",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.console.argument",
+      "description": "Argument",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.console.global",
+      "description": "Global",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.console.package",
+      "description": "Package",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.console.hintButton": "Show completions",
+      "desktop.science.console.hintShortcut": "Type a prefix and press Tab, or press Ctrl+Space.",
+      "desktop.science.console.manualKeys": "Tab / Enter Insert   Esc Close",
+      "desktop.science.console.argument": "Argument",
+      "desktop.science.console.global": "Global",
+      "desktop.science.console.package": "Package"
+    },
+    "zh-CN": {
+      "desktop.science.console.hintButton": "显示补全建议",
+      "desktop.science.console.hintShortcut": "输入前缀后按 Tab，或按 Ctrl+Space。",
+      "desktop.science.console.manualKeys": "Tab / Enter 插入   Esc 关闭",
+      "desktop.science.console.argument": "参数",
+      "desktop.science.console.global": "全局",
+      "desktop.science.console.package": "包"
+    }
+  }
+}

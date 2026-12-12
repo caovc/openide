@@ -14,6 +14,7 @@ type ConsoleNames = iter.Seq2[string, string]
 // ConsoleScope reads only metadata the session has already returned. Looking up
 // a binding in the live interpreter could evaluate user code during typing.
 type ConsoleScope struct {
+	Index     ConsoleIndex
 	Variables ConsoleNames
 	Tables    iter.Seq2[string, ConsoleNames] // object name, columns on its current page
 	History   []string                        // oldest first
@@ -26,12 +27,15 @@ const (
 	ConsoleColumn
 	ConsoleFunction
 	ConsoleHistory
+	ConsoleArgument
+	ConsoleExport
+	ConsolePackageName
 )
 
 type ConsoleSuggestion struct {
-	Kind                ConsoleKind
-	Label, Type, Insert string
-	InsideCall          bool
+	Kind                        ConsoleKind
+	Label, Type, Insert, Source string
+	InsideCall                  bool
 }
 
 // Start and End are UTF-8 byte offsets in the unmodified draft.
@@ -53,10 +57,15 @@ var rConsoleFunctions = [...]string{
 	"min", "max", "sd", "var", "cor", "quantile", "range", "lm", "glm",
 	"predict", "coef", "hist", "boxplot", "is.na", "na.omit", "complete.cases",
 	"seq", "rep", "sample", "set.seed", "paste", "paste0", "library", "help",
+	"abs", "exp", "log", "sqrt", "round", "as.integer", "is.null", "is.numeric",
+	"all", "any", "lengths", "dimnames", "strsplit", "grepl", "grep", "gsub",
+	"sprintf", "substr", "toupper", "tolower", "trimws", "readLines", "writeLines",
+	"getwd", "setwd", "file.path", "list.files", "source", "c", "replicate",
+	"numeric", "character", "Sys.time",
 }
 
 const (
-	consoleMaxSuggestions = 48
+	consoleMaxSuggestions = 96
 	consoleMaxNames       = 4096
 	consoleMaxDraft       = 64 << 10
 	consoleMaxName        = 1024
@@ -67,7 +76,7 @@ const (
 func (p *Provider) ConsoleSuggestions(code string, caret int, explicit bool, scope ConsoleScope) ConsoleSuggestions {
 	var result ConsoleSuggestions
 	if p != &R || len(code) > consoleMaxDraft || caret < 0 || caret > len(code) ||
-		(caret < len(code) && !utf8.RuneStart(code[caret])) || !rConsoleCode(code[:caret]) {
+		(caret < len(code) && !utf8.RuneStart(code[caret])) {
 		return result
 	}
 	start, end := caret, caret
@@ -88,14 +97,22 @@ func (p *Provider) ConsoleSuggestions(code string, caret int, explicit bool, sco
 	prefix := code[start:caret]
 	left := strings.TrimRight(code[:start], " \t")
 	member := strings.HasSuffix(left, "$")
-	if !member && (strings.HasSuffix(left, "@") || strings.HasSuffix(left, "::") ||
-		!explicit && utf8.RuneCountInString(prefix) < 2) {
+	namespace := strings.HasSuffix(left, "::")
+	if strings.HasSuffix(left, "@") || strings.HasSuffix(left, ":::") {
+		return result
+	}
+	call, valid := rConsoleContext(code[:start])
+	if !valid {
+		return result
+	}
+	owner, arguments := scope.arguments(call)
+	if !explicit && !member && !namespace && len(arguments) == 0 && utf8.RuneCountInString(prefix) < 2 {
 		return result
 	}
 	result.Start, result.End = start, end
 	matches := func(name string) bool {
 		return len(name) >= len(prefix) && len(name) <= consoleMaxName &&
-			strings.EqualFold(name[:len(prefix)], prefix)
+			strings.EqualFold(name[:len(prefix)], prefix) && validConsoleName(name)
 	}
 	add := func(item ConsoleSuggestion) {
 		if len(result.Items) < consoleMaxSuggestions && item.Insert != code[start:end] &&
@@ -103,62 +120,158 @@ func (p *Provider) ConsoleSuggestions(code string, caret int, explicit bool, sco
 			result.Items = append(result.Items, item)
 		}
 	}
-	names, kind := scope.Variables, ConsoleVariable
+	after := strings.TrimLeft(code[end:], " \t")
+	function := func(name, source string) {
+		insert := rConsoleName(name)
+		call := !strings.HasPrefix(after, "(")
+		if call {
+			insert += "()"
+		}
+		add(ConsoleSuggestion{Kind: ConsoleFunction, Label: name + "()", Source: source, Insert: insert, InsideCall: call})
+	}
 	if member {
-		// A table page can only supply its own columns. Never guess for a
-		// similarly named object, an expression preview or a nested member.
-		owner := strings.TrimRight(strings.TrimSuffix(left, "$"), " \t")
-		names, kind = nil, ConsoleColumn
-		if scope.Tables != nil {
-			for table, columns := range scope.Tables {
-				if table != "" && len(table) <= consoleMaxName && rConsoleOwner(owner, table) {
-					names = columns
+		owner = strings.TrimRight(strings.TrimSuffix(left, "$"), " \t")
+		table, names := scope.fields(owner)
+		if names != nil {
+			scanned := 0
+			for name, typ := range names {
+				if scanned == consoleMaxNames || len(result.Items) == consoleMaxSuggestions {
 					break
+				}
+				scanned++
+				if matches(name) {
+					insert := rConsoleName(name)
+					if !explicit && insert == code[start:end] {
+						return ConsoleSuggestions{}
+					}
+					add(ConsoleSuggestion{Kind: ConsoleColumn, Label: name, Type: typ, Source: table, Insert: insert})
 				}
 			}
 		}
+		return result
 	}
-	if names != nil {
+	if namespace {
+		owner := strings.TrimRight(strings.TrimSuffix(left, "::"), " \t")
+		for _, pkg := range scope.packages() {
+			if validConsoleName(pkg.Name) && rConsoleOwner(owner, pkg.Name) {
+				for _, name := range pkg.Exports[:min(len(pkg.Exports), consoleMaxNames)] {
+					if len(result.Items) == consoleMaxSuggestions {
+						break
+					}
+					if matches(name) {
+						if rConsoleFunctionPackage(name) == pkg.Name && slices.Contains(rConsoleFunctions[:], name) {
+							function(name, pkg.Name)
+						} else {
+							add(ConsoleSuggestion{Kind: ConsoleExport, Label: name, Source: pkg.Name, Insert: rConsoleName(name)})
+						}
+					}
+				}
+				break
+			}
+		}
+		return result
+	}
+	for _, name := range arguments[:min(len(arguments), consoleMaxNames)] {
+		if name != "..." && matches(name) {
+			insert := rConsoleName(name)
+			if !strings.HasPrefix(after, "=") {
+				insert += " = "
+			}
+			add(ConsoleSuggestion{Kind: ConsoleArgument, Label: name + " =", Source: owner, Insert: insert})
+		}
+	}
+	if scope.Variables != nil {
 		scanned := 0
-		for name, typ := range names {
+		for name, typ := range scope.Variables {
 			if scanned == consoleMaxNames || len(result.Items) == consoleMaxSuggestions {
 				break
 			}
 			scanned++
-			if name == "" || !matches(name) || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+			if !matches(name) {
 				continue
 			}
 			insert := rConsoleName(name)
-			if !explicit && insert == code[start:end] {
-				// Enter on a complete variable still evaluates it.
+			if !explicit && insert == code[start:end] && len(arguments) == 0 {
 				return ConsoleSuggestions{}
 			}
-			add(ConsoleSuggestion{Kind: kind, Label: name, Type: typ, Insert: insert})
+			if typ == "function" || typ == "closure" {
+				function(name, "")
+			} else {
+				add(ConsoleSuggestion{Kind: ConsoleVariable, Label: name, Type: typ, Insert: insert})
+			}
 		}
-	}
-	if member {
-		return result
 	}
 	for _, name := range rConsoleFunctions {
 		if matches(name) {
-			insert := name
-			call := !strings.HasPrefix(strings.TrimLeft(code[end:], " \t"), "(")
-			if call {
-				insert += "()"
-			}
-			add(ConsoleSuggestion{Kind: ConsoleFunction, Label: name + "()", Insert: insert, InsideCall: call})
+			function(name, rConsoleFunctionPackage(name))
 		}
 	}
 	// Only a whole-prompt match can insert a previous command. Keep long
 	// scripts and multiline submissions in the dedicated history search.
 	if start == 0 && caret == len(code) && prefix != "" {
 		for _, command := range slices.Backward(scope.History) {
-			if matches(command) && !strings.ContainsAny(command, "\r\n") {
+			if matches(command) {
 				add(ConsoleSuggestion{Kind: ConsoleHistory, Label: command, Insert: command})
 			}
 		}
 	}
+	budget := 16000
+	for _, pkg := range scope.packages() {
+		if !validConsoleName(pkg.Name) {
+			continue
+		}
+		if matches(pkg.Name) {
+			name := rConsoleName(pkg.Name)
+			if !strings.HasPrefix(after, "::") {
+				name += "::"
+			}
+			add(ConsoleSuggestion{Kind: ConsolePackageName, Label: pkg.Name + "::", Insert: name})
+		}
+		if !pkg.Attached {
+			continue
+		}
+		exports := pkg.Exports[:min(len(pkg.Exports), consoleMaxNames, budget)]
+		budget -= len(exports)
+		for _, name := range exports {
+			if len(result.Items) == consoleMaxSuggestions {
+				return result
+			}
+			if matches(name) && !slices.Contains(rConsoleFunctions[:], name) {
+				add(ConsoleSuggestion{Kind: ConsoleExport, Label: name, Source: pkg.Name, Insert: rConsoleName(name)})
+			}
+		}
+	}
 	return result
+}
+
+func validConsoleName(name string) bool {
+	return name != "" && len(name) <= consoleMaxName && utf8.ValidString(name) && strings.IndexFunc(name, unicode.IsControl) < 0
+}
+
+func (scope ConsoleScope) packages() []ConsolePackage {
+	return scope.Index.Packages[:min(len(scope.Index.Packages), 256)]
+}
+
+func (scope ConsoleScope) fields(owner string) (string, ConsoleNames) {
+	for _, member := range scope.Index.Members[:min(len(scope.Index.Members), consoleMaxNames)] {
+		if validConsoleName(member.Name) && rConsoleOwner(owner, member.Name) {
+			return member.Name, func(yield func(string, string) bool) {
+				for _, field := range member.Fields {
+					if !yield(field, "") {
+						return
+					}
+				}
+			}
+		}
+	}
+	if scope.Tables != nil {
+		for table, columns := range scope.Tables {
+			if validConsoleName(table) && rConsoleOwner(owner, table) {
+				return table, columns
+			}
+		}
+	}
+	return "", nil
 }
 
 func rConsoleRune(r rune) bool {
@@ -166,6 +279,9 @@ func rConsoleRune(r rune) bool {
 }
 
 func rConsoleOwner(left, table string) bool {
+	if !strings.HasSuffix(left, table) && !strings.HasSuffix(left, "`") {
+		return false
+	}
 	before, ok := strings.CutSuffix(left, rConsoleName(table))
 	if !ok {
 		return false
@@ -186,30 +302,4 @@ func rConsoleName(name string) string {
 		return name
 	}
 	return "`" + strings.ReplaceAll(strings.ReplaceAll(name, "\\", "\\\\"), "`", "\\`") + "`"
-}
-
-// Suppress suggestions inside quoted text, backticks and comments. The
-// console leaves validation of the resulting expression to the interpreter.
-func rConsoleCode(before string) bool {
-	var quote rune
-	escaped := false
-	for _, r := range before {
-		switch {
-		case quote == '#':
-			if r == '\n' {
-				quote = 0
-			}
-		case escaped:
-			escaped = false
-		case quote != 0:
-			if r == '\\' {
-				escaped = true
-			} else if r == quote {
-				quote = 0
-			}
-		case r == '#' || r == '"' || r == '\'' || r == '`':
-			quote = r
-		}
-	}
-	return quote == 0
 }

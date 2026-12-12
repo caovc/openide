@@ -220,14 +220,69 @@ local({
     })
   }
 
+  # Completion is a snapshot. Typing in the UI must never evaluate a draft,
+  # force a promise or run a user-defined names(), $ or [[ method. Reuse the
+  # values already inspected by objects() and bound both names and payload.
+  console_budget <- 0L
+  console_members <- list()
+  console_path <- NULL
+  console_names <- function(labels, maximum) {
+    if (!is.character(labels) || is.object(labels) || !length(labels)) return(character())
+    labels <- .subset(labels, seq_len(min(length(labels), maximum)))
+    keep <- !is.na(labels) & nzchar(labels) & nchar(labels, "bytes") <= 256L &
+            Encoding(labels) != "bytes" & validEnc(labels)
+    labels <- labels[keep]
+    labels[!grepl("[[:cntrl:]]", labels)]
+  }
+  remember_member <- function(name, value) {
+    if (console_budget <= 0L || length(console_members) >= 512L || isS4(value)) return()
+    if (is.function(value)) {
+      keys <- console_names(names(formals(value)), min(100L, console_budget))
+      item <- list(name = name, arguments = as.list(keys))
+    } else if (typeof(value) == "list") {
+      keys <- console_names(attr(value, "names", exact = TRUE), min(4096L, console_budget))
+      if (!length(keys)) return()
+      item <- list(name = name, fields = as.list(keys))
+    } else return()
+    console_members[[length(console_members) + 1L]] <<- item
+    console_budget <<- console_budget - length(keys)
+  }
+
+  console_index <- function() {
+    index <- list(members = console_members)
+    attached <- sub("^package:", "", grep("^package:", search(), value = TRUE))
+    loaded <- sort(loadedNamespaces(), method = "radix")
+    signature <- list(attached, loaded)
+    if (identical(signature, console_path)) return(index)
+    # Enumerate names only. Do not load packages or force exported objects.
+    remaining <- 16000L
+    packages <- list()
+    for (pkg in utils::head(unique(c(attached, loaded)), 128L)) {
+      if (!remaining) break
+      if (!pkg %in% loaded) next
+      exports <- sort(getNamespaceExports(pkg), method = "radix")
+      exports <- console_names(exports, min(4096L, remaining))
+      packages[[length(packages) + 1L]] <- list(name = pkg, attached = pkg %in% attached, exports = I(exports))
+      remaining <- remaining - length(exports)
+    }
+    index$packages <- packages
+    console_path <<- signature
+    index
+  }
+
+
   objects <- function() {
+    console_members <<- list()
+    console_budget <<- 8192L
     names <- setdiff(ls(envir = .GlobalEnv, all.names = TRUE), c(".Last.value", ".Random.seed"))
     lazy <- if (!is.null(lazy_bindings)) lazy_bindings(.GlobalEnv, names)
     lapply(seq_along(names), function(i) {
       name <- names[i]
       binding <- deferred(name, lazy[i])
       if (nzchar(binding)) return(list(name = name, type = binding, binding = binding))
-      object_summary(name, get(name, envir = .GlobalEnv, inherits = FALSE))
+      value <- get(name, envir = .GlobalEnv, inherits = FALSE)
+      remember_member(name, value)
+      object_summary(name, value)
     })
   }
 
@@ -1143,7 +1198,10 @@ local({
         reply$vectorPlotReasons <<- reasons
       }
       reply$plots <<- plots
-      if (isTRUE(request$op %in% c("start", "execute", "objects"))) reply$objects <<- objects()
+      if (isTRUE(request$op %in% c("start", "execute", "objects", "load"))) {
+        reply$objects <<- objects()
+        reply$consoleIndex <<- console_index()
+      }
       if (isTRUE(request$op %in% c("packages", "install", "update", "remove", "load",
                                   "renvInit", "renvSnapshot", "renvRestore"))) {
         reply$packages <<- package_list()
@@ -1179,7 +1237,9 @@ local({
       pending_preview <<- NULL
       encode(list(id = id, ok = FALSE, error = conditionMessage(e)))
     })
+    # Avoid losing an index update after a rejected oversized response.
     if (nchar(encoded, type = "bytes") > payload_limit) {
+      console_path <- NULL
       index_cache <- NULL
       encoded <- encode(list(id = id, ok = FALSE, error = "Session result exceeds 16 MiB"))
     } else if (!is.null(pending_preview) && identical(reply$table$previewID, pending_preview$id)) {

@@ -2,6 +2,8 @@ package workbench
 
 import (
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/app"
@@ -11,15 +13,15 @@ import (
 )
 
 type scienceConsoleSuggestions struct {
-	open  bool
-	list  ui.ListState
-	edits integrations.ConsoleSuggestions
-	draft string
-	caret int
+	open, acceptEnter bool
+	list              ui.ListState
+	edits             integrations.ConsoleSuggestions
+	draft             string
+	caret             int
 }
 
 func (m *scienceConsoleSuggestions) close() {
-	m.open = false
+	m.open, m.acceptEnter = false, false
 	m.edits = integrations.ConsoleSuggestions{}
 	m.draft = ""
 }
@@ -65,6 +67,7 @@ func (s *scienceState) suggest(explicit bool) {
 		return
 	}
 	scope := integrations.ConsoleScope{
+		Index:   s.consoleIndex,
 		History: v.history,
 		Tables:  s.tables.consoleTables,
 		Variables: func(yield func(string, string) bool) {
@@ -79,9 +82,32 @@ func (s *scienceState) suggest(explicit bool) {
 	edits := s.active().ConsoleSuggestions(draft, editor.ByteOffset(caret), explicit, scope)
 	if len(edits.Items) > 0 {
 		m.open, m.draft, m.caret, m.edits = true, draft, caret, edits
+		m.acceptEnter = explicit
 		m.list.Select(0)
 		m.list.ScrollTo(0, ui.ListStart)
 	}
+}
+
+// A Darwin input client can deliver Tab as either a key or an editing
+// command. Only consume it for a completion. Empty prompts, indentation,
+// selections and composition retain Viva's normal text behavior.
+func (s *scienceState) consoleTab() bool {
+	v := &s.panels
+	m, editor := &v.suggestions, v.editor
+	if s.active() != &integrations.R || editor == nil || editor.CompositionActive() || editor.Selection().Start != editor.Selection().End {
+		return false
+	}
+	if m.current(editor) {
+		v.insertSuggestion(m.list.Selected())
+		return true
+	}
+	before := editor.String()[:editor.ByteOffset(editor.Caret())]
+	last, _ := utf8.DecodeLastRuneInString(before)
+	if !unicode.IsLetter(last) && !unicode.IsDigit(last) && last != '.' && last != '_' && last != '$' && !strings.HasSuffix(before, "::") {
+		return false
+	}
+	s.suggest(true)
+	return m.open
 }
 
 func (v *sciencePanels) insertSuggestion(index int) {
@@ -181,7 +207,8 @@ func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextI
 		m := &v.suggestions
 		command := event.Kind == app.TextCommandEvent && !editor.CompositionActive()
 		switch {
-		case command && m.open && (event.Command == app.TextInsertNewline || event.Command == app.TextInsertTab):
+		case command && event.Command == app.TextInsertTab && p.science.consoleTab():
+		case command && event.Command == app.TextInsertNewline && m.acceptEnter && m.current(editor):
 			v.insertSuggestion(m.list.Selected())
 		case command && event.Command == app.TextInsertNewline:
 			a.submitSciencePrompt(p)
@@ -259,9 +286,11 @@ func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
 		p.science.suggest(true)
 	case m.open && event.Modifiers == 0 && event.Key == gfx.KeyEscape:
 		m.close()
-	case m.open && event.Modifiers == 0 && (event.Key == gfx.KeyEnter || event.Key == gfx.KeyTab):
+	case event.Modifiers == 0 && event.Key == gfx.KeyTab && p.science.consoleTab():
+	case event.Modifiers == 0 && event.Key == gfx.KeyEnter && m.acceptEnter && m.current(v.editor):
 		v.insertSuggestion(m.list.Selected())
 	case m.open && event.Modifiers == 0 && scienceConsoleNavigate(event.Key, &m.list, len(m.edits.Items)):
+		m.acceptEnter = true
 	case event.Key == gfx.KeyEnter && (event.Modifiers == 0 || event.Modifiers == ui.Primary):
 		a.submitSciencePrompt(p)
 	case event.Modifiers == 0 && (event.Key == gfx.KeyUp || event.Key == gfx.KeyDown):

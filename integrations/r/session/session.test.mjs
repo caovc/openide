@@ -932,3 +932,29 @@ test("date comparisons reject impossible calendar dates and reversed bounds even
   const [, ...replies] = run(execute('x <- data.frame(day=as.Date("2025-03-01"), a=1)'), ...requests);
   for (const reply of replies) assert.equal(reply.ok, false);
 });
+
+test("console index follows packages and members without evaluating user code", t => {
+  const {run} = fixture(t);
+  const [start, created, refreshed, removed, changed] = run(
+    {op:"start"},
+    execute(`df <- data.frame("odd name"=1, check.names=FALSE)
+      f <- function(abc, z = stop("no forcing")) abc
+      x <- list(key=1, "字段"=2)
+      names.sneaky <- function(x) stop("no names dispatch")
+      class(x) <- "sneaky"
+      makeActiveBinding("danger", function() stop("active binding"), .GlobalEnv)`),
+    {op:"objects"}, execute("rm(df, f)"), execute("library(splines)")
+  );
+  for (const reply of [start,created,refreshed,removed,changed]) {
+    assert.ok(reply.ok,reply.error);
+    assert.ok(Array.isArray(reply.consoleIndex.members));
+  }
+  assert.ok(start.consoleIndex.packages.find(p => p.name === "stats" && p.attached).exports.includes("rnorm"));
+  assert.deepEqual(created.consoleIndex.members.find(x => x.name === "df").fields, ["odd name"]);
+  assert.deepEqual(created.consoleIndex.members.find(x => x.name === "f").arguments, ["abc","z"]);
+  assert.deepEqual(created.consoleIndex.members.find(x => x.name === "x").fields, ["key","字段"]);
+  assert.equal(created.consoleIndex.members.some(x => x.name === "danger"), false);
+  assert.equal(refreshed.consoleIndex.packages, undefined);
+  assert.equal(removed.consoleIndex.members.some(x => x.name === "df" || x.name === "f"), false);
+  assert.ok(changed.consoleIndex.packages.find(p => p.name === "splines" && p.attached).exports.includes("bs"));
+});
