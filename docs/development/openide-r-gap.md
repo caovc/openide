@@ -66,9 +66,34 @@ print(head(iris, as.integer(answer)))
 
 ### 在 R 控制台查找输出
 
-在输出区选中一段文本，按 ⌘F（Windows 和 Linux 用 Ctrl+F）可带入选区。在输入框内也能打开查找。查找只读取已显示的控制台记录，不读取未执行的草稿或正在填写的回答。可选区分大小写、全词或正则表达式。面板宽度不足 300 点时，计数和导航按钮换到第二行。
+在输出区选中单行文本（最多 4096 个 UTF-8 字节），按 ⌘F（Windows 和 Linux 用 Ctrl+F）可带入选区。在输入框内也能打开查找。查找只读取已显示的控制台记录，不读取未执行的草稿或正在填写的回答。可选区分大小写、全词或正则表达式。面板宽度不足 300 点时，计数和导航按钮换到第二行。
 
-按 Enter 查找下一处，Shift+Enter 查找上一处，到首尾时循环。按 Esc 关闭查找，恢复原来的滚动位置或继续跟随最新输出。若此时 R 正在提问，焦点回到回答框。Ctrl+R 仍用于检索命令历史。
+按 Enter 查找下一处，Shift+Enter 查找上一处，到首尾时循环。按 Esc 关闭查找，恢复原来的滚动位置或继续跟随最新输出。若此时 R 正在提问，焦点回到回答框。在 R 命令输入框按 Ctrl+R 仍可检索命令历史。
+
+### R-049 单会话重启与长输出实测
+
+2026-12-12 在 Linux x86-64、R 4.5.0、Ark 0.1.252 上，用 [8c8fca8](https://github.com/caovc/openide/commit/8c8fca8) 的会话客户端和内置适配器连续启动、关闭 10 次。每次使用同一项目和新会话，先检查上次的对象不存在，再赋值、回答中文 `readline()`、打印超过 256 KiB 的中文和 emoji。关闭前采样进程常驻内存，关闭后等待客户端回收并检查两个进程及临时目录。测量涵盖客户端到内核的往返，不含窗口绘制。
+
+| 操作 | 中位数 | 范围 |
+| --- | ---: | ---: |
+| 创建会话到第一条取 PID 的命令完成 | 1,427 ms | 1,067–1,672 ms |
+| 发送下一条命令到收到提问 | 156.5 ms | 130–166 ms |
+| 回答到收到最终输出 | 7.5 ms | 5–34 ms |
+| 关闭到会话目录清理完毕 | 18 ms | 13–23 ms |
+
+每轮都确认旧变量未继承，长输出保留空行、完整字符和省略号。内核常驻内存 116.8–117.4 MiB，适配器 6.8–7.1 MiB。每轮结束后两个 PID 均已退出，专用临时目录中没有剩余文件。另用[边界测试](../../integrations/r/session/session.test.mjs)核对切在汉字、emoji 和重音字符中间、刚好填满上限、超出 Unicode 范围的字节以及后续命令。10 轮采样不能证明长期使用无泄漏，Windows 真机仍待复测。
+
+### 通用工作台性能
+
+在相同 Linux 云主机上对 [8b2706e](https://github.com/caovc/openide/commit/8b2706e) 运行 `scripts/desktop/perf/workbench-bench.sh run --count 6`。下表与本分支开发早期的同机基线对照，覆盖多个批次的变更。通用运行窗口的测量不计入 Ark 的计算和传输时间。
+
+| 已有 4,000 行输出 | 基线 | 本轮 | 本轮每次分配 |
+| --- | ---: | ---: | ---: |
+| 追加单行 | 1.99 ms | 1.16 ms | 56.9 KiB |
+| 追加 64 KiB | 16.8 ms | 5.29 ms | 1.08 MiB |
+| 滚动一步 | 2.12 ms | 1.01 ms | 53.4 KiB |
+
+28 个场景中 18 项符合预算，7 项因机器差异未判定，3 项超出预算。项目树展开的规模比为 11.03 倍，热搜索为 4.08 倍，两项在原基线也超限。两万行项目树滚动每步分配从 49.7 KiB 增至 122 KiB，超过 64 KiB 预算，需继续定位大树滚动的分配来源。对比工具另标记 16 处分配次数增加，包含单行追加和滚动。各项计量范围见[工作台基准](../../desktop/internal/workbench/perf_bench_test.go)。
 
 ### R-008 后续计划
 
@@ -210,9 +235,9 @@ Shiny 单独复测。示例在外部 Chromium 中从 40 更新到 42，点击“
 ```sh
 ./scripts/desktop/desktop-go.sh test -run '^TestConsoleSuggestions' github.com/caovc/openide/integrations
 ./scripts/desktop/with-ark.sh test -tags 'dev vivahead lithevisual' -count=1 -v \
-  -run '^Test(Ark|InterruptScope|SessionRInterrupt)' ./internal/datasession
+  -run '^Test(Ark|InterruptScope|SessionRInterrupt)' -timeout 300s ./internal/datasession
 ./scripts/desktop/with-ark.sh test -tags 'dev vivahead lithevisual' -count=1 -v \
-  -run '^TestScience(AutoStart|Ark|ProjectSession|Interrupt|Console|Panels|Layout|Objects|Table|Grid|Query|Plot|Viewers|Widget|Debug|Agent|Transcript)' ./internal/workbench
+  -run '^TestScience(AutoStart|Ark|ProjectSession|Interrupt|Interactive|Console|Panels|Layout|Objects|Table|Grid|Query|Plot|Viewers|Widget|Debug|Agent|Transcript)' ./internal/workbench
 OPENIDE_TEST_WIDGETS=1 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' -count=1 -v \
   -run '^TestWidgetInteractions$' ./internal/webpreview
 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' -run '^$' \
