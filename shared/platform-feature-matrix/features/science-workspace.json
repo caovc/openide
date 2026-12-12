@@ -4,7 +4,7 @@
   "group": "工作台",
   "capability": "在标题栏一键切换 R 和 SAS 布局，分别配置面板、停靠位置与分隔条，按本地项目记住手动选择。",
   "owner": "OpenIDE",
-  "verification": "在 R 项目中移动日志、隐藏帮助、调整右栏宽度并保留控制台草稿。切换 SAS 布局，核对逻辑库、流程与任务、结果和日志。修改布局并切回 R，重开项目，检查两个布局互不覆盖。验证关闭项目后普通布局和插件位置不变。",
+  "verification": "在 R 项目中移动日志、隐藏帮助、调整右栏宽度并保留控制台草稿。切换 SAS 布局，核对逻辑库、流程与任务、结果和日志。修改布局并切回 R，重开项目，检查两个布局互不覆盖。验证关闭项目后普通布局和插件位置不变。同时激活帮助面板和背景弹窗，检查侧栏间距、选中样式和较矮窗口的滚动与拖放。",
   "notes": "切换布局本身不执行脚本或终止当前进程。只有 Windows 能启动本地 SAS 会话。单文件和远程工作区不提供布局切换。",
   "macos": {
     "implementationStatus": "implemented",
@@ -24,7 +24,9 @@
       "desktop/internal/workbench/science_profile_options_test.go",
       "desktop/internal/workbench/science_profile_switch_test.go",
       "desktop/internal/workbench/science_profile_store_test.go",
-      "desktop/internal/workbench/science_profile_preview_test.go"
+      "desktop/internal/workbench/science_profile_preview_test.go",
+      "desktop/internal/workbench/chrome_stripe_spacing_test.go",
+      "desktop/internal/workbench/chrome_stripe_spacing_visual_test.go"
     ]
   },
   "windows": {
@@ -45,7 +47,9 @@
       "desktop/internal/workbench/science_profile_options_test.go",
       "desktop/internal/workbench/science_profile_switch_test.go",
       "desktop/internal/workbench/science_profile_store_test.go",
-      "desktop/internal/workbench/science_profile_preview_test.go"
+      "desktop/internal/workbench/science_profile_preview_test.go",
+      "desktop/internal/workbench/chrome_stripe_spacing_test.go",
+      "desktop/internal/workbench/chrome_stripe_spacing_visual_test.go"
     ]
   },
   "linux": {
@@ -66,7 +70,9 @@
       "desktop/internal/workbench/science_profile_options_test.go",
       "desktop/internal/workbench/science_profile_switch_test.go",
       "desktop/internal/workbench/science_profile_store_test.go",
-      "desktop/internal/workbench/science_profile_preview_test.go"
+      "desktop/internal/workbench/science_profile_preview_test.go",
+      "desktop/internal/workbench/chrome_stripe_spacing_test.go",
+      "desktop/internal/workbench/chrome_stripe_spacing_visual_test.go"
     ]
   }
 }

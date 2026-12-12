@@ -62,7 +62,7 @@ func (a *App) chromeBox(row ui.Box, id gfx.ID, i int, open bool, value string, i
 		// The open look is the one of the buttons around it: a title bar button that sits on a
 		// stripe opens like the stripe's buttons.
 		fill := a.colors.Active
-		if a.chrome.zoneOf(i).surface() == surfaceStripes {
+		if a.chrome.zoneOf(i).surface() == surfaceStripes && it.id != itemBackground {
 			fill = a.theme.Primary
 		}
 		row = row.Background(fill)
@@ -323,39 +323,54 @@ func (a *App) stripe(c ui.C, left bool) {
 	// group on the SAS stripe. Condense spacing before reducing hit areas.
 	// A long list of plugin tools can still scroll in a very short window.
 	height := c.Bounds().Height - titleBarHeight - statusBarHeight - 2*chromeToolInset
-	buttons, gaps := 0, 0
+	buttons, emptyTargets := 0, 0
 	for _, z := range [...]zone{top, split, end} {
 		n := len(a.chrome.items[z])
 		if n == 0 && dragging {
-			height -= chromeToolButton
+			emptyTargets++
 		}
 		buttons += n
-		gaps += max(0, n-1)
 	}
+	// Count the boundaries between groups, too. During a drag an empty
+	// group keeps a full-sized drop target, even on a compact stripe.
+	height -= chromeToolButton * float32(emptyTargets)
+	gaps := float32(max(0, buttons+emptyTargets-1))
 	layout := stripeGlyph(left)
 	gap := float32(chromeToolGap)
 	if gaps > 0 {
-		gap = shellClamp(shellFloor((height-layout.side*float32(buttons))/float32(gaps)), 0, gap)
+		gap = shellClamp(shellFloor((height-layout.side*float32(buttons))/gaps), 2, gap)
 	}
+	height -= gaps * gap
 	if buttons > 0 {
 		layout.side = min(layout.side, max(24, shellFloor(height/float32(buttons))))
 	}
+	occupied := func(z zone) bool { return dragging || len(a.chrome.items[z]) > 0 }
+	// Divide the visible gap between the two drop zones. Their rectangles
+	// still touch, so even a drop between buttons has an unambiguous target.
+	var splitPad, endPad float32
+	if occupied(split) && occupied(end) {
+		splitPad = shellFloor(gap / 2)
+		endPad = gap - splitPad
+	}
 	clicked := -1
 	groups := func() {
-		if i := a.stripeZone(c, top, layout, gap, dragging); i >= 0 {
+		if i := a.stripeZone(c, top, layout, gap, 0, 0, dragging); i >= 0 {
 			clicked = i
 		}
-		ui.Spacer(c)
-		if i := a.stripeZone(c, split, layout, gap, dragging); i >= 0 {
+		space := ui.Spacer(c)
+		if occupied(top) && (occupied(split) || occupied(end)) {
+			space.MinHeight(gap)
+		}
+		if i := a.stripeZone(c, split, layout, gap, 0, splitPad, dragging); i >= 0 {
 			clicked = i
 		}
-		if i := a.stripeZone(c, end, layout, gap, dragging); i >= 0 {
+		if i := a.stripeZone(c, end, layout, gap, endPad, 0, dragging); i >= 0 {
 			clicked = i
 		}
 	}
 	ui.Column(c).Width(stripeWidth).FillHeight().Shrink(0).Background(a.chromeFill()).Pad(chromeToolInset).Children(func() {
 		if float32(buttons)*layout.side > height {
-			ui.Scroll(c.Part("stripe-scroll").KeyInt(int(top))).Fill().Children(groups)
+			ui.Scroll(c.Part("stripe-scroll").KeyInt(int(top))).Scrollbars().Fill().Children(groups)
 		} else {
 			groups()
 		}
@@ -374,15 +389,14 @@ func (a *App) stripe(c ui.C, left bool) {
 }
 
 // stripeZone declares one zone of the left stripe (left) or the right one and returns the
-// catalog index of the button clicked in it, or -1. Each zone is as high as its buttons; the
-// spacer in stripe pushes the
+// catalog index of the button clicked in it, or -1. The spacer in stripe pushes the
 // split and bottom groups to the stripe's end. While a tool button is dragged, every zone is
 // at least one button high, which makes an empty zone a place the button can be dropped.
-func (a *App) stripeZone(c ui.C, z zone, layout glyphLayout, gap float32, dragging bool) int {
+func (a *App) stripeZone(c ui.C, z zone, layout glyphLayout, gap, before, after float32, dragging bool) int {
 	clicked := -1
-	column := ui.Column(c).Items(ui.Center).Gap(gap)
+	column := ui.Column(c).Items(ui.Center).Gap(gap).PadSides(before, 0, after, 0).Shrink(0)
 	if dragging && len(a.chrome.items[z]) == 0 {
-		column = column.MinHeight(chromeToolButton)
+		column = column.MinHeight(chromeToolButton + before + after)
 	}
 	column = column.Children(func() {
 		for _, i := range a.chrome.items[z] {
@@ -402,13 +416,13 @@ func (a *App) stripeZone(c ui.C, z zone, layout glyphLayout, gap float32, draggi
 			case settings:
 				open = a.title.gearOpen
 			}
-			rest := a.colors.Subtle
-			if open {
-				rest = a.theme.PrimaryForeground
-			}
-			hover := a.colors.Text
-			if open {
-				hover = a.theme.PrimaryForeground
+			rest, hover := a.colors.Subtle, a.colors.Text
+			if open && background {
+				// The image picker is transient. Keep the active tool window
+				// distinct while its neighbouring popover is open.
+				rest, hover = a.colors.Accent, a.colors.Accent
+			} else if open {
+				rest, hover = a.theme.PrimaryForeground, a.theme.PrimaryForeground
 			}
 			box, hit := a.chromeGlyph(c, i, layout, rest, hover, open)
 			switch {
