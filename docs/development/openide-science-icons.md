@@ -34,14 +34,16 @@
 | NAV-07 | 网页查看器 | `AppWindow` | 在 IDE 内查看 HTML 小组件。外部浏览器另有跳转按钮。 |
 | NAV-08 | R 帮助 | `BookOpen` | 查阅函数或包的文档。 |
 | NAV-09 | SAS 数据源 | `Database` | 切换到 SAS 后，变量入口显示服务器、逻辑库和数据集。 |
-| NAV-10 | SAS 任务 | `ListChecks` | 在包管理的停靠位置打开查询、统计和导入导出任务。 |
+| NAV-10 | SAS 任务 | `ListChecks` | 在 SAS 工作区和流程共用右上停靠区，提供查询、统计和导入导出任务。 |
 | NAV-11 | SAS 结果 | `FileChartColumn` | 查看提交结果、源程序、报告或日志。 |
-| NAV-12 | SAS 流程 | `Workflow` | 在帮助的停靠位置管理和运行步骤。 |
+| NAV-12 | SAS 流程 | `Workflow` | 在 SAS 工作区右上方管理和运行步骤。 |
 | NAV-13 | 最大化 | `Maximize2` | 扩大当前面板。窄栏时移入面板菜单。 |
 | NAV-14 | 还原 | `Minimize2` | 恢复原有停靠布局。 |
 | NAV-15 | 面板选项 | `Ellipsis` | 打开面板菜单，可调整停靠位置。窄栏额外收纳快捷操作。 |
+| NAV-16 | 选择布局面板 | `PanelsTopLeft` | 点击标题栏 R / SAS 旁的分区图标，分别勾选分析面板和工作区工具。 |
+| NAV-17 | 恢复此布局 | `RotateCcw` | 恢复当前布局，保留另一套布局的配置。 |
 
-[侧栏默认项](../../desktop/internal/workbench/catalog.go) · [按会话切换](../../desktop/internal/workbench/science_icons.go) · [面板标题](../../desktop/internal/workbench/science_sas_results.go) · [停靠和窄栏](../../desktop/internal/workbench/science_layout.go)
+[布局切换](../../desktop/internal/workbench/science_profile_switch.go) · [面板配置](../../desktop/internal/workbench/science_profile_options.go) · [侧栏默认项](../../desktop/internal/workbench/catalog.go) · [按布局切换](../../desktop/internal/workbench/science_icons.go) · [面板标题](../../desktop/internal/workbench/science_sas_results.go) · [停靠和窄栏](../../desktop/internal/workbench/science_layout.go)
 
 ## 变量树与对象操作
 

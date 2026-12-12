@@ -672,7 +672,7 @@ func (a *App) placeDocumentOf(p *project, path, name string, content editorview.
 	p.touchDocument(id)
 	if !virtual {
 		if provider := scienceSource(p, d); provider != nil {
-			if p.science.client == nil && p.science.provider == nil {
+			if p.science.provider == nil && p.scienceLayout.profile == nil && p.science.unused() {
 				p.science.provider = provider
 			}
 			a.ensureScienceLayout(p)

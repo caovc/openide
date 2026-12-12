@@ -2,10 +2,10 @@
   "id": "science-workspace",
   "area": "数据科学",
   "group": "工作台",
-  "capability": "打开分析项目后同时使用编辑器、控制台、会话变量和图表，按需调整各面板的停靠位置。",
+  "capability": "在标题栏一键切换 R 和 SAS 布局，分别配置面板、停靠位置与分隔条，按本地项目记住手动选择。",
   "owner": "OpenIDE",
-  "verification": "打开带 .Rproj 的目录，确认三个分析区域同时可见。将日志移到右下区域，调整分隔条，恢复布局，检查未发送的输入仍存在。",
-  "notes": "单文件和远程工作区不启动本地计算会话。",
+  "verification": "在 R 项目中移动日志、隐藏帮助、调整右栏宽度并保留控制台草稿。切换 SAS 布局，核对逻辑库、流程与任务、结果和日志。修改布局并切回 R，重开项目，检查两个布局互不覆盖。验证关闭项目后普通布局和插件位置不变。",
+  "notes": "切换布局本身不执行脚本或终止当前进程。只有 Windows 能启动本地 SAS 会话。单文件和远程工作区不提供布局切换。",
   "macos": {
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
@@ -14,7 +14,17 @@
       "desktop/internal/workbench/science_layout_test.go",
       "desktop/internal/workbench/science_workspace_visual_test.go",
       "desktop/internal/cli/launch.go",
-      "desktop/internal/workbench/science_history_visual_test.go"
+      "desktop/internal/workbench/science_history_visual_test.go",
+      "desktop/internal/workbench/science_profile.go",
+      "desktop/internal/workbench/science_profile_switch.go",
+      "desktop/internal/workbench/science_profile_options.go",
+      "desktop/internal/workbench/science_profile_store.go",
+      "desktop/internal/workbench/science_profile_preview.go",
+      "desktop/internal/workbench/science_profile_test.go",
+      "desktop/internal/workbench/science_profile_options_test.go",
+      "desktop/internal/workbench/science_profile_switch_test.go",
+      "desktop/internal/workbench/science_profile_store_test.go",
+      "desktop/internal/workbench/science_profile_preview_test.go"
     ]
   },
   "windows": {
@@ -25,7 +35,17 @@
       "desktop/internal/workbench/science_layout_test.go",
       "desktop/internal/workbench/science_workspace_visual_test.go",
       "desktop/internal/cli/launch.go",
-      "desktop/internal/workbench/science_history_visual_test.go"
+      "desktop/internal/workbench/science_history_visual_test.go",
+      "desktop/internal/workbench/science_profile.go",
+      "desktop/internal/workbench/science_profile_switch.go",
+      "desktop/internal/workbench/science_profile_options.go",
+      "desktop/internal/workbench/science_profile_store.go",
+      "desktop/internal/workbench/science_profile_preview.go",
+      "desktop/internal/workbench/science_profile_test.go",
+      "desktop/internal/workbench/science_profile_options_test.go",
+      "desktop/internal/workbench/science_profile_switch_test.go",
+      "desktop/internal/workbench/science_profile_store_test.go",
+      "desktop/internal/workbench/science_profile_preview_test.go"
     ]
   },
   "linux": {
@@ -36,7 +56,17 @@
       "desktop/internal/workbench/science_layout_test.go",
       "desktop/internal/workbench/science_workspace_visual_test.go",
       "desktop/internal/cli/launch.go",
-      "desktop/internal/workbench/science_history_visual_test.go"
+      "desktop/internal/workbench/science_history_visual_test.go",
+      "desktop/internal/workbench/science_profile.go",
+      "desktop/internal/workbench/science_profile_switch.go",
+      "desktop/internal/workbench/science_profile_options.go",
+      "desktop/internal/workbench/science_profile_store.go",
+      "desktop/internal/workbench/science_profile_preview.go",
+      "desktop/internal/workbench/science_profile_test.go",
+      "desktop/internal/workbench/science_profile_options_test.go",
+      "desktop/internal/workbench/science_profile_switch_test.go",
+      "desktop/internal/workbench/science_profile_store_test.go",
+      "desktop/internal/workbench/science_profile_preview_test.go"
     ]
   }
 }

@@ -85,9 +85,9 @@ func (a *App) changeScienceIf(p *project, provider *integrations.Provider, valid
 		a.notify(i18n.Shared(a.language(), "desktop.sasFlow.finishEdit"))
 		return
 	}
-	client := s.client
+	client, current, draft := s.client, s.active(), s.panels.prompt.Text()
 	apply := func() {
-		if a.project != p || s.client != client || valid != nil && !valid() {
+		if a.project != p || s.client != client || s.active() != current || s.panels.prompt.Text() != draft || valid != nil && !valid() {
 			return
 		}
 		flow := s.sasFlowView.stopped()
@@ -95,12 +95,13 @@ func (a *App) changeScienceIf(p *project, provider *integrations.Provider, valid
 		s.sasFlowView = flow
 		s.provider = provider
 		if after != nil {
+			a.showScienceSessionProfile(p, provider)
 			after()
 		} else {
 			s.console = i18n.Shared(a.language(), "desktop.science.stopped") + "\n"
 		}
 	}
-	if client == nil {
+	if client == nil && draft == "" {
 		apply()
 		return
 	}
@@ -110,6 +111,14 @@ func (a *App) changeScienceIf(p *project, provider *integrations.Provider, valid
 		title, msg = i18n.Shared(lang, "desktop.science.restart"), i18n.Shared(lang, "desktop.science.confirmRestart")
 		if s.active() != provider {
 			title = i18n.SharedFormat(lang, "desktop.science.switch", map[string]string{"name": provider.Name})
+		}
+	}
+	if draft != "" {
+		warning := i18n.SharedFormat(lang, "desktop.science.profilePreview.discard", map[string]string{"name": current.Name})
+		if client == nil {
+			msg = warning
+		} else {
+			msg += "\n" + warning
 		}
 	}
 	a.prompts.queue = append(a.prompts.queue, &pluginPrompt{
@@ -220,6 +229,7 @@ func (a *App) runScience(p *project, d *document, whole bool) {
 			d.view.SetSelection(next, next)
 		}
 		code, _ := snapshot.Substring(from, to)
+		a.showScienceSessionProfile(p, provider)
 		a.ensureScienceLayout(p)
 		a.sendScience(p, datasession.Request{Op: "execute", Code: code, Complete: whole})
 	}
@@ -390,7 +400,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		s.sasResults.record(req, r)
 		if req.FlowStep == "" && !req.Silent && !a.settings.Science.KeepSASConsole {
 			if r.OK && err == nil {
-				a.openToolWindow(itemScienceViewer)
+				a.selectScienceTool(p, itemScienceViewer)
 			} else {
 				a.openToolWindow(itemScienceLog)
 			}
@@ -441,12 +451,12 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		// The active editor tab owns the table.
 	case r.Widget != "" && s.active().Widgets:
 		// SAS reports follow the per-submission routing above.
-		a.openToolWindow(itemScienceViewer)
+		a.selectScienceTool(p, itemScienceViewer)
 	case r.Help != "":
-		a.openToolWindow(itemScienceHelp)
+		a.selectScienceTool(p, itemScienceHelp)
 	case len(r.Plots) > 0:
-		a.openToolWindow(itemSciencePlots)
-	case s.active().Packages && a.chrome.isOpen(catalogIndex[itemSciencePackages]) && s.packages == nil && req.Op != "packages":
+		a.selectScienceTool(p, itemSciencePlots)
+	case p.scienceProfile() == s.active() && s.active().Packages && a.chrome.isOpen(catalogIndex[itemSciencePackages]) && s.packages == nil && req.Op != "packages":
 		a.sendScience(p, datasession.Request{Op: "packages"})
 	}
 }

@@ -186,7 +186,7 @@ func (v *sciencePanels) pickHistory(index int, insert bool) {
 // can deliver Return as a text command instead of a key event.
 func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextInput {
 	p := a.project
-	if p == nil || !a.chrome.isOpen(catalogIndex[itemScience]) || id.IsZero() || original == nil || original.Editor == nil {
+	if p == nil || p.scienceProfile() != p.science.active() || !a.chrome.isOpen(catalogIndex[itemScience]) || id.IsZero() || original == nil || original.Editor == nil {
 		return original
 	}
 	v := &p.science.panels
@@ -255,7 +255,7 @@ func scienceConsoleNavigate(key gfx.Key, list *ui.ListState, count int) bool {
 
 func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
 	p := a.project
-	if p == nil || !a.chrome.isOpen(catalogIndex[itemScience]) || event.Release || event.Target.IsZero() {
+	if p == nil || p.scienceProfile() != p.science.active() || !a.chrome.isOpen(catalogIndex[itemScience]) || event.Release || event.Target.IsZero() {
 		return gfx.EventResult{}
 	}
 	v := &p.science.panels

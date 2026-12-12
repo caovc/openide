@@ -46,7 +46,7 @@ func (a *App) scienceRShortcut(event gfx.KeyEvent) bool {
 	v := &s.panels
 	if event.Target == v.fieldID && a.chrome.isOpen(catalogIndex[itemScience]) {
 		editor := v.editor
-		if s.active() != &integrations.R || editor == nil || editor.CompositionActive() {
+		if p.scienceProfile() != s.active() || s.active() != &integrations.R || editor == nil || editor.CompositionActive() {
 			return false
 		}
 		if operator == "" {
@@ -66,7 +66,7 @@ func (a *App) scienceRShortcut(event gfx.KeyEvent) bool {
 		return false
 	}
 	if operator == "" {
-		if event.Modifiers != gfx.ModifierControl || s.active() != &integrations.R {
+		if event.Modifiers != gfx.ModifierControl || p.scienceProfile() != s.active() || s.active() != &integrations.R {
 			return false
 		}
 		v.console.clear(&s.console)

@@ -32,6 +32,8 @@ type nativeMenuState struct {
 	resumed, preparing                        bool
 
 	provider                                        *integrations.Provider
+	profile                                         *integrations.Provider
+	canSwitchProfile                                bool
 	connected, busy, interrupt, interrupting, table bool
 	flowLocked, flowEditing                         bool
 
@@ -82,6 +84,9 @@ func (a *App) nativeMenuState(code *nativeMenuCode) nativeMenuState {
 		next.resumed = p.debug.resumedThreads[*thread]
 	}
 	s := &p.science
+	if scienceProfileVisible(p) {
+		next.profile, next.canSwitchProfile = p.scienceProfile(), a.canSwitchScienceProfile(p)
+	}
 	next.provider, next.connected, next.busy = s.provider, s.client != nil, s.busy
 	next.interrupt, next.interrupting, next.table = s.interrupt != nil, s.interrupting, s.tables.recent != nil
 	next.flowLocked = s.sasFlowView.locked()

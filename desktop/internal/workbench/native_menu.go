@@ -131,6 +131,8 @@ func (a *App) nativeMenuItem(c command) nativeMenuItem {
 		item.checked = a.fullscreen
 	case "editor.vimMode":
 		item.checked = a.settings.VimMode
+	case "science.layoutR", "science.layoutSAS":
+		item.checked = a.scienceProfileChecked(c.id)
 	}
 	if mods, key := desktopEditorChord(c.id); key != "" {
 		// A search field, console or terminal may own the keyboard while a

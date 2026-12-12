@@ -145,7 +145,7 @@ func (a *App) checkScienceAgent(p *project, c *scienceAgentCall) error {
 		(p.scienceAgent.pending != nil && p.scienceAgent.pending != c) {
 		return bridge.ErrBusy
 	}
-	if c.provider != nil && s.client != nil && c.provider != s.active() {
+	if c.provider != nil && c.provider != s.active() && (s.client != nil || s.panels.prompt.Text() != "" || s.sasFlowView.locked()) {
 		return bridge.ErrUnavailable
 	}
 	return nil
@@ -208,6 +208,13 @@ func (a *App) runScienceAgent(p *project, c *scienceAgentCall) {
 			a.finishScienceAgent(p, c, nil, bridge.ErrUnavailable)
 			return
 		}
+		// An approved request to show an R plot should reveal the R view,
+		// even when the user is currently previewing the SAS workspace.
+		a.showScienceSessionProfile(p, &integrations.R)
+		if p.scienceProfile() != &integrations.R || s.active() != &integrations.R {
+			a.finishScienceAgent(p, c, nil, bridge.ErrUnavailable)
+			return
+		}
 		if s.plotIndex != c.index-1 {
 			s.plotIndex = c.index - 1
 			s.plotCanvas = nil
@@ -216,11 +223,18 @@ func (a *App) runScienceAgent(p *project, c *scienceAgentCall) {
 		a.finishScienceAgent(p, c, map[string]any{"shown": true, "index": c.index, "total": len(s.plotPaths)}, nil)
 	default:
 		if s.client == nil {
-			if s.active() != c.provider && (s.sasFlowView.editor != nil || s.sasFlowView.pending != "") {
+			if s.active() != c.provider && (s.panels.prompt.Text() != "" || s.sasFlowView.locked()) {
 				a.finishScienceAgent(p, c, nil, bridge.ErrUnavailable)
 				return
 			}
 			s.provider = c.provider
+		}
+		if c.request.Op == "execute" || c.request.Op == "help" || c.request.Op == "widget" {
+			a.showScienceSessionProfile(p, c.provider)
+			if p.scienceProfile() != c.provider {
+				a.finishScienceAgent(p, c, nil, bridge.ErrUnavailable)
+				return
+			}
 		}
 		a.sendScience(p, c.request)
 		if !s.busy || s.client == nil {

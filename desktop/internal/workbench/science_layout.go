@@ -16,6 +16,10 @@ import (
 // in that zone, so a move never duplicates a console or loses its draft.
 type scienceLayout struct {
 	initialized bool
+	profile     *integrations.Provider
+	base        scienceProfileRecord
+	baseClosed  []string
+	sizes       scienceProfileSizes
 	menu        string
 	expanded    string
 }
@@ -79,17 +83,37 @@ func (a *App) detectScienceProject(p *project) {
 	if p.standalone || p.remote != nil {
 		return
 	}
+	if provider := a.preferredScienceProfile(p); provider != nil && a.loadScienceProfile(p, provider, false) {
+		return
+	}
 	root := p.root
 	a.background(p, 0, func(ctx context.Context) func(*App) {
-		if !integrations.AnalysisFolder(root) || ctx.Err() != nil {
+		provider := integrations.AnalysisProfile(root)
+		if provider == nil || ctx.Err() != nil {
 			return nil
 		}
-		return func(a *App) { a.ensureScienceLayout(p) }
+		return func(a *App) {
+			if p != a.project || p.scienceLayout.initialized {
+				return
+			}
+			if provider == &integrations.SAS {
+				a.loadScienceProfile(p, provider, false)
+				return
+			}
+			a.ensureScienceLayout(p)
+		}
 	})
 }
 
 func (a *App) ensureScienceLayout(p *project) {
 	if p == nil || p != a.project || p.standalone || p.remote != nil || p.scienceLayout.initialized {
+		return
+	}
+	provider := p.scienceProfile()
+	if record, ok := a.loadScienceProfileRecord(p, provider); ok && a.installScienceProfile(p, provider, record) {
+		return
+	}
+	if provider == &integrations.SAS && a.loadScienceProfile(p, provider, false) {
 		return
 	}
 	p.scienceLayout.initialized = true
@@ -116,6 +140,12 @@ func (a *App) ensureScienceLayout(p *project) {
 
 func (a *App) restoreScienceLayout(p *project) {
 	if p == nil || p != a.project || p.standalone || p.remote != nil {
+		return
+	}
+	if provider := p.scienceLayout.profile; provider != nil {
+		if a.canSwitchScienceProfile(p) && a.installScienceProfile(p, provider, a.defaultScienceProfile(provider)) {
+			a.saveCurrentScienceProfile(p)
+		}
 		return
 	}
 	p.scienceLayout = scienceLayout{initialized: true}
@@ -147,6 +177,9 @@ func (a *App) selectScienceTool(p *project, id string) {
 		return
 	}
 	a.ensureScienceLayout(p)
+	if !scienceProfileSupports(p.scienceProfile(), id) {
+		return
+	}
 	if p.scienceLayout.expanded != "" {
 		p.scienceLayout.expanded = id
 	}
@@ -156,6 +189,9 @@ func (a *App) selectScienceTool(p *project, id string) {
 		a.saveChrome()
 	}
 	s := &p.science
+	if p.scienceProfile() != s.active() {
+		return
+	}
 	if id == itemScience {
 		s.panels.focusConsole = true
 	}
@@ -182,7 +218,7 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 	var peers, labels []string
 	for _, other := range a.chrome.items[at] {
 		it := a.chrome.catalog[other]
-		if it.id == itemScienceHistory && p.science.active() != &integrations.R {
+		if !scienceProfileSupports(p.scienceProfile(), it.id) {
 			continue
 		}
 		if isScienceItem(it.id) {
@@ -195,7 +231,7 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 		labels = append(labels, a.toolTitle(a.chrome.catalog[index]))
 	}
 	selected := slices.Index(peers, id)
-	reopen := id == itemScienceVariables && p.science.tables.recent != nil
+	reopen := id == itemScienceVariables && p.scienceProfile() == p.science.active() && p.science.tables.recent != nil
 	const actionWidth = shellHideSize + shellHeaderGap
 	reserve := float32(2 * actionWidth)
 	if reopen {
@@ -259,7 +295,7 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 				}
 				menu.Separator()
 			}
-			if id == itemScience && p.science.active() == &integrations.R {
+			if id == itemScience && p.science.active() == &integrations.R && p.scienceProfile() == &integrations.R {
 				a.sciencePipeMenu(c, menu)
 				menu.Separator()
 			}

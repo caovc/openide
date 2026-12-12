@@ -10,7 +10,7 @@ import (
 )
 
 // SAS reuses four dock slots. Match the titles in toolTitle without mutating
-// the shared catalog when a second project has a different active provider.
+// the shared catalog when a second project has a different layout.
 var sasStripeIcons = map[string]*gfx.Icon{
 	itemScienceVariables: stripeLucide(icons.Database),
 	itemSciencePackages:  stripeLucide(icons.ListChecks),
@@ -19,7 +19,7 @@ var sasStripeIcons = map[string]*gfx.Icon{
 }
 
 func (a *App) scienceToolIcon(id string) *gfx.Icon {
-	if icon := sasStripeIcons[id]; icon != nil && a.project != nil && a.project.science.active() == &integrations.SAS {
+	if icon := sasStripeIcons[id]; icon != nil && a.project != nil && a.project.scienceProfile() == &integrations.SAS {
 		return icon
 	}
 	return nil

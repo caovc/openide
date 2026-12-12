@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.profile.saveFailed",
+      "description": "Could not save the panel layout. Check write access to your settings folder.",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.profile.saveFailed": "Could not save the panel layout. Check write access to your settings folder."
+    },
+    "zh-CN": {
+      "desktop.science.profile.saveFailed": "无法保存面板布局，请检查设置目录的写入权限。"
+    }
+  }
+}

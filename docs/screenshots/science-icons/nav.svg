@@ -94,7 +94,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   </g>
   <g transform="translate(444 116)" data-icon="ListChecks">
     <title>NAV-10 · SAS 任务</title>
-    <desc>在包管理的停靠位置打开查询、统计和导入导出任务。</desc>
+    <desc>在 SAS 工作区和流程共用右上停靠区，提供查询、统计和导入导出任务。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
     <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 17 L5 19 L9 15 M3 7 L5 9 L9 5 M13 6 L21 6 M13 12 L21 12 M13 18 L21 18"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">SAS 任务</text>
@@ -110,7 +110,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   </g>
   <g transform="translate(732 116)" data-icon="Workflow">
     <title>NAV-12 · SAS 流程</title>
-    <desc>在帮助的停靠位置管理和运行步骤。</desc>
+    <desc>在 SAS 工作区右上方管理和运行步骤。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
     <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 3 C10.1046 3 11 3.89543 11 5 L11 9 C11 10.1046 10.1046 11 9 11 L5 11 C3.89543 11 3 10.1046 3 9 L3 5 C3 3.89543 3.89543 3 5 3 Z M7 11 L7 15 C7 16.1046 7.89543 17 9 17 L13 17 M19 13 C20.1046 13 21 13.8954 21 15 L21 19 C21 20.1046 20.1046 21 19 21 L15 21 C13.8954 21 13 20.1046 13 19 L13 15 C13 13.8954 13.8954 13 15 13 Z"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">SAS 流程</text>
@@ -139,5 +139,21 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M13 12 C13 12.5523 12.5523 13 12 13 C11.4477 13 11 12.5523 11 12 C11 11.4477 11.4477 11 12 11 C12.5523 11 13 11.4477 13 12 Z M20 12 C20 12.5523 19.5523 13 19 13 C18.4477 13 18 12.5523 18 12 C18 11.4477 18.4477 11 19 11 C19.5523 11 20 11.4477 20 12 Z M6 12 C6 12.5523 5.55228 13 5 13 C4.44772 13 4 12.5523 4 12 C4 11.4477 4.44772 11 5 11 C5.55228 11 6 11.4477 6 12 Z"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">面板选项</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">NAV-15</text>
+  </g>
+  <g transform="translate(444 220)" data-icon="PanelsTopLeft">
+    <title>NAV-16 · 选择布局面板</title>
+    <desc>点击标题栏 R / SAS 旁的分区图标，分别勾选分析面板和工作区工具。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 3 C20.1046 3 21 3.89543 21 5 L21 19 C21 20.1046 20.1046 21 19 21 L5 21 C3.89543 21 3 20.1046 3 19 L3 5 C3 3.89543 3.89543 3 5 3 Z M3 9 L21 9 M9 21 L9 9"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">选择布局面板</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">NAV-16</text>
+  </g>
+  <g transform="translate(588 220)" data-icon="RotateCcw">
+    <title>NAV-17 · 恢复此布局</title>
+    <desc>恢复当前布局，保留另一套布局的配置。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12 C3 16.9706 7.02944 21 12 21 C16.9706 21 21 16.9706 21 12 C21 7.02944 16.9706 3 12 3 C9.48395 3.00947 7.06897 3.99122 5.26 5.74 L3 8 M3 3 L3 8 L8 8"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">恢复此布局</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">NAV-17</text>
   </g>
 </svg>

@@ -13,6 +13,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/datasession"
+	"github.com/caovc/openide/integrations"
 	"github.com/caovc/openide/integrations/bridge"
 )
 
@@ -171,8 +172,15 @@ func TestScienceAgentRSession(t *testing.T) {
 	if client == nil || !strings.Contains(got, "[1] 10") || len(s.plotPaths) == 0 || strings.Contains(got, p.root) {
 		t.Fatalf("unexpected execution result %s", got)
 	}
+	h.app.switchScienceProfile(p, &integrations.SAS)
+	if p.scienceProfile() != &integrations.SAS {
+		t.Fatal("SAS preview did not open before plot request")
+	}
 	if got := run("r_plot", "{}"); !strings.Contains(got, `"shown":true`) || strings.Contains(got, ".png") {
 		t.Fatalf("unexpected plot result %s", got)
+	}
+	if p.scienceProfile() != &integrations.R || !h.app.chrome.isOpen(catalogIndex[itemSciencePlots]) || s.client != client {
+		t.Fatal("approved plot request did not reveal the R plot in the same session")
 	}
 	if got := run("r_objects", "{}"); !strings.Contains(got, `"name":"grid"`) {
 		t.Fatalf("missing live object: %s", got)

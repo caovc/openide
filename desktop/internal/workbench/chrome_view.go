@@ -142,6 +142,12 @@ func (a *App) titleBar(c ui.C) {
 	// them. The window answers for itself: zero in full screen, where macOS hides the
 	// traffic lights, and under a system titlebar.
 	leading, trailing := c.TitlebarInsets()
+	available := c.Bounds().Width - leading - trailing
+	labelWidth := float32(chromeProjectMax)
+	local := scienceProfileVisible(a.project)
+	if local {
+		labelWidth = scienceProfileLabelWidth(available, len(a.chrome.items[zoneTitle]))
+	}
 	clicked := -1
 	ui.Row(c).FillWidth().Height(titleBarHeight).Shrink(0).Background(a.chromeFill()).
 		Items(ui.Center).Gap(chromeGap).PadSides(0, trailing+chromeEdge, 0, leading+chromeEdge).
@@ -151,13 +157,16 @@ func (a *App) titleBar(c ui.C) {
 			// The open menu takes the place of the project and branch controls, the way the old
 			// Windows menu bar turned into the open menu's title.
 			a.remoteStatus(c)
-			a.chromeProject(c)
+			a.chromeProject(c, labelWidth)
 			a.chromeBranch(c)
 		}
 		ui.Spacer(c)
+		if local {
+			a.scienceProfileSwitch(c.Part("science-profile"), a.project, available)
+		}
 		zone := ui.Row(c).Shrink(0).Items(ui.Center).Gap(chromeGap).Children(func() {
 			for _, i := range a.chrome.items[zoneTitle] {
-				if a.chromeTitleButton(c, i) {
+				if a.chromeTitleButton(c, i, labelWidth) {
 					clicked = i
 				}
 			}
@@ -182,11 +191,12 @@ func (a *App) chromeHover(box ui.Box) ui.Box {
 
 // chromeProject declares the project's badge and name with the chevron that opens its menu,
 // and the menu while it is open.
-func (a *App) chromeProject(c ui.C) {
+func (a *App) chromeProject(c ui.C, labelWidth float32) {
 	open := a.title.projectOpen
 	row := a.welcome.row(a.project.root, len(a.recent))
 	k := c.Part("project")
-	button := ui.Row(k).Height(chromeIconButton).Shrink(0).Items(ui.Center).Gap(chromeTitleGap).PadX(chromeEdge).
+	const minWidth = chromeAvatarTitle + chromeMarkSize + 2*(chromeTitleGap+chromeEdge)
+	button := ui.Row(k).Height(chromeIconButton).Shrink(1).MinWidth(minWidth).Items(ui.Center).Gap(chromeTitleGap).PadX(chromeEdge).
 		Radius(a.theme.Metrics.RadiusItem()).
 		HitWith(ui.ID(k), a.text.Title.ProjectMenu, gfx.HitOptions{
 			Role:        gfx.RoleButton,
@@ -204,8 +214,8 @@ func (a *App) chromeProject(c ui.C) {
 	}
 	button.Children(func() {
 		projectAvatar(k, row.identity, chromeAvatarTitle)
-		ui.Text(c, a.project.name).Bold().Color(a.colors.Text).LineHeight(chromeLineHeight).Ellipsis().MaxWidth(chromeProjectMax)
-		ui.Icon(c, icons.ChevronDown).Size(chromeMarkSize, chromeMarkSize).Color(a.colors.Subtle)
+		ui.Text(c, a.project.name).Bold().Color(a.colors.Text).LineHeight(chromeLineHeight).MinWidth(0).Ellipsis().EllipsisTooltip(true).MaxWidth(labelWidth)
+		ui.Icon(c, icons.ChevronDown).Size(chromeMarkSize, chromeMarkSize).Shrink(0).Color(a.colors.Subtle)
 	})
 	clicked := button.Clicked()
 	if a.title.projectOpen {
@@ -219,7 +229,7 @@ func (a *App) chromeProject(c ui.C) {
 // chromeTitleButton declares the title bar button of catalog item i and reports a click on
 // it. The settings button's menu hangs off it. The buttons that may also sit on the stripes
 // get a context menu that moves them there (titleButtonMenu).
-func (a *App) chromeTitleButton(c ui.C, i int) bool {
+func (a *App) chromeTitleButton(c ui.C, i int, labelWidth float32) bool {
 	switch a.chrome.catalog[i].id {
 	case itemRunConfig:
 		k := c.KeyInt(i)
@@ -227,7 +237,7 @@ func (a *App) chromeTitleButton(c ui.C, i int) bool {
 		box := a.chromeBox(ui.Row(k).Height(chromeIconButton).Shrink(0).Items(ui.Center).Gap(chromeGap).PadX(chromeEdge), ui.ID(k), i, wasOpen, "", false)
 		box.Children(func() {
 			ui.Icon(c, *a.chrome.catalog[i].icon).Size(chromeIconSize, chromeIconSize).Color(a.colors.Subtle)
-			ui.Text(c, a.titleRunLabel()).Color(a.colors.Text).LineHeight(chromeLineHeight).Ellipsis().MaxWidth(chromeProjectMax)
+			ui.Text(c, a.titleRunLabel()).Color(a.colors.Text).LineHeight(chromeLineHeight).Ellipsis().EllipsisTooltip(true).MaxWidth(labelWidth)
 			ui.Icon(c, icons.ChevronDown).Size(chromeMarkSize, chromeMarkSize).Color(a.colors.Subtle)
 		})
 		clicked := box.Clicked()
@@ -309,18 +319,45 @@ func (a *App) stripe(c ui.C, left bool) {
 		// The last hidden button came back, and the list went with the "…" button.
 		a.hiddenListOpen = false
 	}
-	// As in the title bar, a click is acted on once the stripe is declared.
+	// Leave room for every visible button, including the extra Libraries
+	// group on the SAS stripe. Condense spacing before reducing hit areas.
+	// A long list of plugin tools can still scroll in a very short window.
+	height := c.Bounds().Height - titleBarHeight - statusBarHeight - 2*chromeToolInset
+	buttons, gaps := 0, 0
+	for _, z := range [...]zone{top, split, end} {
+		n := len(a.chrome.items[z])
+		if n == 0 && dragging {
+			height -= chromeToolButton
+		}
+		buttons += n
+		gaps += max(0, n-1)
+	}
+	layout := stripeGlyph(left)
+	gap := float32(chromeToolGap)
+	if gaps > 0 {
+		gap = shellClamp(shellFloor((height-layout.side*float32(buttons))/float32(gaps)), 0, gap)
+	}
+	if buttons > 0 {
+		layout.side = min(layout.side, max(24, shellFloor(height/float32(buttons))))
+	}
 	clicked := -1
-	ui.Column(c).Width(stripeWidth).FillHeight().Shrink(0).Background(a.chromeFill()).Pad(chromeToolInset).Children(func() {
-		if i := a.stripeZone(c, top, left, dragging); i >= 0 {
+	groups := func() {
+		if i := a.stripeZone(c, top, layout, gap, dragging); i >= 0 {
 			clicked = i
 		}
 		ui.Spacer(c)
-		if i := a.stripeZone(c, split, left, dragging); i >= 0 {
+		if i := a.stripeZone(c, split, layout, gap, dragging); i >= 0 {
 			clicked = i
 		}
-		if i := a.stripeZone(c, end, left, dragging); i >= 0 {
+		if i := a.stripeZone(c, end, layout, gap, dragging); i >= 0 {
 			clicked = i
+		}
+	}
+	ui.Column(c).Width(stripeWidth).FillHeight().Shrink(0).Background(a.chromeFill()).Pad(chromeToolInset).Children(func() {
+		if float32(buttons)*layout.side > height {
+			ui.Scroll(c.Part("stripe-scroll").KeyInt(int(top))).Fill().Children(groups)
+		} else {
+			groups()
 		}
 		// The line on the editor's side is out of the flow, so the buttons sit in the middle
 		// of the stripe.
@@ -341,11 +378,10 @@ func (a *App) stripe(c ui.C, left bool) {
 // spacer in stripe pushes the
 // split and bottom groups to the stripe's end. While a tool button is dragged, every zone is
 // at least one button high, which makes an empty zone a place the button can be dropped.
-func (a *App) stripeZone(c ui.C, z zone, left, dragging bool) int {
+func (a *App) stripeZone(c ui.C, z zone, layout glyphLayout, gap float32, dragging bool) int {
 	clicked := -1
-	layout := stripeGlyph(left)
-	column := ui.Column(c).Gap(chromeToolGap)
-	if dragging {
+	column := ui.Column(c).Items(ui.Center).Gap(gap)
+	if dragging && len(a.chrome.items[z]) == 0 {
 		column = column.MinHeight(chromeToolButton)
 	}
 	column = column.Children(func() {

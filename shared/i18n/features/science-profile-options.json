@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.profile.options",
+      "description": "Choose layout panels",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.profile.analysis",
+      "description": "Analysis panels",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.profile.workspace",
+      "description": "Workspace tools",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.profile.reset",
+      "description": "Reset this layout",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.profile.done",
+      "description": "Done",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.profile.options": "Choose layout panels",
+      "desktop.science.profile.analysis": "Analysis panels",
+      "desktop.science.profile.workspace": "Workspace tools",
+      "desktop.science.profile.reset": "Reset this layout",
+      "desktop.science.profile.done": "Done"
+    },
+    "zh-CN": {
+      "desktop.science.profile.options": "选择布局面板",
+      "desktop.science.profile.analysis": "分析面板",
+      "desktop.science.profile.workspace": "工作区工具",
+      "desktop.science.profile.reset": "恢复此布局",
+      "desktop.science.profile.done": "完成"
+    }
+  }
+}

@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.profilePreview.noSession",
+      "description": "No {name} session",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.profilePreview.windowsOnly",
+      "description": "Local SAS sessions require Windows.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.profilePreview.backToR",
+      "description": "Back to R layout",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.profilePreview.active",
+      "description": "Switching sessions will stop {name}.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.profilePreview.start",
+      "description": "Start {name} to use these panels.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.profilePreview.switchTo",
+      "description": "Switch to {name}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.profilePreview.discard",
+      "description": "Switching sessions will discard the unsent code in the {name} console.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.profilePreview.libraries",
+      "description": "Connect to SAS to browse libraries.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.profilePreview.tasks",
+      "description": "Connect to SAS to configure tasks.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.profilePreview.flow",
+      "description": "Connect to SAS to build a process flow.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.profilePreview.results",
+      "description": "Connect to SAS to view reports.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.profilePreview.objects",
+      "description": "Start R to inspect objects.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.profilePreview.packages",
+      "description": "Start R to manage packages.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.profilePreview.plots",
+      "description": "Start R to view plots.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.profilePreview.viewer",
+      "description": "Start R to view interactive content.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.profilePreview.help",
+      "description": "Start R to look up documentation.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.profilePreview.history",
+      "description": "Start R to review past commands.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.profilePreview.noSession": "No {name} session",
+      "desktop.science.profilePreview.windowsOnly": "Local SAS sessions require Windows.",
+      "desktop.science.profilePreview.backToR": "Back to R layout",
+      "desktop.science.profilePreview.active": "Switching sessions will stop {name}.",
+      "desktop.science.profilePreview.start": "Start {name} to use these panels.",
+      "desktop.science.profilePreview.switchTo": "Switch to {name}",
+      "desktop.science.profilePreview.discard": "Switching sessions will discard the unsent code in the {name} console.",
+      "desktop.science.profilePreview.libraries": "Connect to SAS to browse libraries.",
+      "desktop.science.profilePreview.tasks": "Connect to SAS to configure tasks.",
+      "desktop.science.profilePreview.flow": "Connect to SAS to build a process flow.",
+      "desktop.science.profilePreview.results": "Connect to SAS to view reports.",
+      "desktop.science.profilePreview.objects": "Start R to inspect objects.",
+      "desktop.science.profilePreview.packages": "Start R to manage packages.",
+      "desktop.science.profilePreview.plots": "Start R to view plots.",
+      "desktop.science.profilePreview.viewer": "Start R to view interactive content.",
+      "desktop.science.profilePreview.help": "Start R to look up documentation.",
+      "desktop.science.profilePreview.history": "Start R to review past commands."
+    },
+    "zh-CN": {
+      "desktop.science.profilePreview.noSession": "尚未连接 {name} 会话",
+      "desktop.science.profilePreview.windowsOnly": "本地 SAS 会话仅支持 Windows。",
+      "desktop.science.profilePreview.backToR": "返回 R 布局",
+      "desktop.science.profilePreview.active": "切换会话将停止当前的 {name} 会话。",
+      "desktop.science.profilePreview.start": "启动 {name} 会话后即可使用这些面板。",
+      "desktop.science.profilePreview.switchTo": "切换至 {name}",
+      "desktop.science.profilePreview.discard": "切换会话将丢弃 {name} 控制台中尚未发送的代码。",
+      "desktop.science.profilePreview.libraries": "连接 SAS 后可浏览逻辑库。",
+      "desktop.science.profilePreview.tasks": "连接 SAS 后可配置任务。",
+      "desktop.science.profilePreview.flow": "连接 SAS 后可编排流程。",
+      "desktop.science.profilePreview.results": "连接 SAS 后可查看报表。",
+      "desktop.science.profilePreview.objects": "启动 R 后可查看环境中的对象。",
+      "desktop.science.profilePreview.packages": "启动 R 后可管理软件包。",
+      "desktop.science.profilePreview.plots": "启动 R 后可查看图形。",
+      "desktop.science.profilePreview.viewer": "启动 R 后可查看交互内容。",
+      "desktop.science.profilePreview.help": "启动 R 后可查阅帮助文档。",
+      "desktop.science.profilePreview.history": "启动 R 后可查阅命令历史。"
+    }
+  }
+}

@@ -2094,6 +2094,7 @@ func (a *App) finishCloseProject(p *project, after func()) {
 // disposeProject releases a project after close approval or after the window
 // loop has returned. It does not ask questions or switch tabs.
 func (a *App) disposeProject(p *project) {
+	a.leaveScienceProfile(p)
 	a.closeScienceAgent(p)
 	a.closeScience(p)
 	for _, tab := range p.pullRequestTabs.list {

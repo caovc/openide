@@ -26,8 +26,15 @@ func (a *App) scienceMenuCommands() []command {
 		{id: "science.settingsR", group: group, title: i18n.Shared(lang, "desktop.science.menu.settingsR"), enabled: true, runFrom: a.openRSettings},
 		{id: "science.settingsSAS", group: group, title: sasSettings, enabled: true, runFrom: a.openSASSettings},
 	}
-	if p == nil || p.standalone || p.remote != nil {
+	if !scienceProfileVisible(p) {
 		return list
+	}
+	// Choosing a panel layout is local UI state. It requires neither a
+	// running interpreter nor a runtime supported by this operating system.
+	for _, option := range scienceProfileChoices {
+		title, _ := scienceProfileChoiceText(lang, option.provider)
+		list = append(list, command{id: option.id, group: group, title: title,
+			enabled: a.canSwitchScienceProfile(p), runFrom: func(actionSurface) { a.applyScienceProfileChoice(p, option.provider) }})
 	}
 	s := &p.science
 	provider, client := s.active(), s.client
@@ -87,22 +94,32 @@ func (a *App) scienceMenuCommands() []command {
 
 	// Ask for trust before changing providers. changeScience retains the
 	// normal confirmation for replacing a session with in-memory objects.
+	profile := p.scienceProfile()
 	start := func(target *integrations.Provider) {
-		if !current() || !ready() {
+		valid := func() bool {
+			return current() && ready() && p.scienceProfile() == profile
+		}
+		if !valid() {
 			return
 		}
 		a.requireProjectTrust(p, func() {
-			if !current() || !ready() || !p.trust.allowed() {
+			if !valid() || !p.trust.allowed() {
 				return
 			}
 			open := func() {
+				if p.scienceProfile() != target || s.active() != target {
+					return
+				}
 				a.selectScienceTool(p, itemScience)
 				a.sendScience(p, datasession.Request{Op: "start"})
 			}
 			if client == nil && provider == target {
+				// No interpreter change is needed, but the menu may have
+				// been opened while previewing the other layout.
+				a.showScienceSessionProfile(p, target)
 				open()
 			} else {
-				a.changeScience(p, target, open)
+				a.changeScienceIf(p, target, valid, open)
 			}
 		})
 	}
@@ -124,22 +141,23 @@ func (a *App) scienceMenuCommands() []command {
 		}
 	}
 
-	// SAS uses the same slots for Libraries, Tasks, Results and Flow.
+	// The visible panes follow the chosen layout, even when another
+	// interpreter is still active in the console.
 	for _, id := range scienceTools {
-		if id == itemScienceHistory && provider != &integrations.R {
+		if !scienceProfileSupports(profile, id) {
 			continue
 		}
 		index := catalogIndex[id]
 		title := a.text.Commands.ShowTool(a.toolTitle(catalog[index]))
 		add(toolCommandPrefix+id, title, !a.chrome.isOpen(index), func() {
-			if current() {
+			if current() && p.scienceProfile() == profile {
 				a.selectScienceTool(p, id)
 			}
 		})
 	}
-	if tab := s.tables.recent; tab != nil {
+	if tab := s.tables.recent; tab != nil && profile == provider {
 		add("science.table", i18n.Shared(lang, "desktop.science.reopenTable"), true, func() {
-			if current() && s.tables.recent == tab {
+			if current() && p.scienceProfile() == provider && s.tables.recent == tab {
 				a.openScienceTable(p)
 			}
 		})

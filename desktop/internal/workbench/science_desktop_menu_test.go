@@ -75,13 +75,18 @@ func TestScienceDesktopMenuCatalog(t *testing.T) {
 			}
 			p.science.provider = &integrations.SAS
 			if runtime.GOOS == "windows" {
+				a.switchScienceProfile(p, &integrations.SAS)
 				sas := scienceDesktopActions(t, a)
 				if !sas["science.switchR"].runnable() || sas[toolCommandPrefix+itemScienceHistory].id != "" ||
 					sas[toolCommandPrefix+itemScienceVariables].title != a.text.Commands.ShowTool(h.shared("desktop.sasResults.libraries")) {
 					t.Fatal("SAS must use the library, task, result and flow panes")
 				}
 			} else {
-				settingsOnly()
+				available := scienceDesktopActions(t, a)
+				if len(available) != 4 || !available["science.settingsR"].runnable() || !available["science.settingsSAS"].runnable() ||
+					!available["science.layoutR"].runnable() || !available["science.layoutSAS"].runnable() {
+					t.Fatal("an unavailable interpreter must leave the two settings and both layouts accessible")
+				}
 			}
 		})
 	}
@@ -229,7 +234,18 @@ func TestScienceDesktopMenuRSession(t *testing.T) {
 		a.runCommand(cmd, surfaceMenu)
 		h.await(id, func() bool { return !s.busy })
 	}
+	// A previously used R console stays attached to its language even on
+	// Windows, where a blank console can adopt the SAS preset's runtime.
+	s.console = "> 1 + 1\n[1] 2\n"
+	run("science.layoutSAS")
+	if p.scienceProfile() != &integrations.SAS || s.active() != &integrations.R || s.client != nil {
+		t.Fatal("previewing the SAS layout changed the R console")
+	}
 	run("science.start")
+	if p.scienceProfile() != &integrations.R || s.active() != &integrations.R || s.client == nil ||
+		!a.chrome.isOpen(catalogIndex[itemScience]) {
+		t.Fatal("Start R from the SAS preview did not reveal the active R console")
+	}
 	d.view.SetSelection(0, len("x <- 21"))
 	run("science.run")
 	d.view.SetSelection(len(script), len(script))

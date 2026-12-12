@@ -94,7 +94,7 @@ func (r sasSubmission) defaultTab() int {
 }
 
 func (a *App) toolTitle(it item) string {
-	if p := a.project; p != nil && p.science.active() == &integrations.SAS {
+	if p := a.project; p != nil && p.scienceProfile() == &integrations.SAS {
 		lang := a.language()
 		switch it.id {
 		case itemScienceVariables:

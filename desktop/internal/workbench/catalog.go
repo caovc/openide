@@ -343,6 +343,7 @@ type chromeState struct {
 	// scienceDefaults are open only in the current project. closedScience is
 	// the user's explicit choice to omit individual panes on future opens.
 	scienceDefaults, closedScience []string
+	sasProfile                     bool
 	// items lists the catalog indices of the shown buttons of each zone in display order. The
 	// "…" button (itemToolWindows) is among them only while a button is hidden, because it is
 	// shown only then.
@@ -559,6 +560,9 @@ func (c *chromeState) apply(layout core.ChromeLayout) {
 // is not.
 func (c *chromeState) present(index int) bool {
 	it := c.catalog[index]
+	if c.sasProfile && (it.id == itemSciencePlots || it.id == itemScienceHistory) {
+		return false
+	}
 	if c.remote {
 		return !it.local
 	}
@@ -690,6 +694,10 @@ func (a *App) loadChrome() {
 // reduceChrome sends one layout action to the kernel, shows the result and saves it
 // when it changed. A failure leaves the arrangement as it was and is reported.
 func (a *App) reduceChrome(action core.ChromeAction) {
+	if p := a.project; p != nil && p.scienceLayout.profile != nil && action == core.ResetChrome() {
+		a.restoreScienceLayout(p)
+		return
+	}
 	if !a.applyChrome(action) || a.documentOnly {
 		return
 	}
@@ -726,6 +734,10 @@ func (a *App) applyChrome(action core.ChromeAction) bool {
 }
 
 func (a *App) saveChrome() {
+	if p := a.project; p != nil && p.scienceLayout.profile != nil {
+		a.saveCurrentScienceProfile(p)
+		return
+	}
 	saved := a.chrome.withAbsent(a.chrome.layout)
 	record := chromeLayoutRecord{chromeLayoutFields: chromeLayoutFields(saved), ClosedScience: a.chrome.closedScience}
 	if err := a.store.Save(layoutFile, record); err != nil {

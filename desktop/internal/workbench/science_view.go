@@ -10,16 +10,11 @@ import (
 
 func (a *App) scienceSessionActions(c ui.C, p *project) {
 	s, lang := &p.science, a.language()
-	provider := s.active()
-
-	if list := integrations.Providers(); len(list) > 1 {
-		for _, runtime := range list {
-			if ui.Button(c.Key(runtime.Name), runtime.Name).Ghost().Disabled(runtime == provider || s.busy).Clicked() {
-				c.After(func() { a.changeScience(p, runtime, func() { a.sendScience(p, datasession.Request{Op: "start"}) }) })
-			}
-		}
-	} else {
-		ui.Text(c, provider.Name).Color(a.colors.Accent).Shrink(0)
+	provider := p.scienceProfile()
+	ui.Text(c, provider.Name).Color(a.colors.Accent).Shrink(0)
+	if provider != s.active() {
+		ui.Spacer(c)
+		return
 	}
 	status, color := i18n.Shared(lang, "desktop.science.notStarted"), a.colors.Subtle
 	if s.interrupting {
@@ -62,8 +57,13 @@ func (a *App) scienceSessionActions(c ui.C, p *project) {
 		}
 	}
 }
+
 func (a *App) drawScience(c ui.C, p *project, id string) {
-	provider := p.science.active()
+	provider := p.scienceProfile()
+	if provider != p.science.active() {
+		a.drawScienceProfilePreview(c, p, id, provider)
+		return
+	}
 	if id == itemScienceHistory {
 		if provider == &integrations.R {
 			a.drawScienceHistory(c, p)

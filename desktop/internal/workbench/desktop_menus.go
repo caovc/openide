@@ -97,6 +97,7 @@ func (a *App) desktopMenus() []desktopMenu {
 		[]string{shortcuts.Continue, shortcuts.Pause, shortcuts.Stop, shortcuts.StepOver, shortcuts.StepInto, shortcuts.StepOut},
 		group(t.GroupRun))
 	add(science,
+		[]string{"science.layoutR", "science.layoutSAS"},
 		[]string{"science.run", "science.runFile", "science.interrupt"},
 		[]string{"science.start", "science.restart", "science.stop", "science.switchR", "science.switchSAS"},
 		[]string{toolCommandPrefix + itemScience, toolCommandPrefix + itemScienceLog, toolCommandPrefix + itemScienceHistory,

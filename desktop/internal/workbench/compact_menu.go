@@ -82,6 +82,9 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 						continue
 					}
 					row := sub.Item(cmd.title).Disabled(!cmd.runnable())
+					if cmd.id == "science.layoutR" || cmd.id == "science.layoutSAS" {
+						row = row.Chosen(a.scienceProfileChecked(cmd.id))
+					}
 					if mods, key := desktopEditorChord(cmd.id); key != "" {
 						row = row.Keys(mods, key)
 					} else if cmd.id == "science.run" {

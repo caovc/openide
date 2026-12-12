@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.profile.layoutR",
+      "description": "R layout",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.profile.layoutSAS",
+      "description": "SAS layout",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.profile.layoutRHint",
+      "description": "Arrange panels for R. The current session stays connected.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.profile.layoutSASHint",
+      "description": "Arrange panels for SAS. The current session stays connected.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.profile.layoutR": "R layout",
+      "desktop.science.profile.layoutSAS": "SAS layout",
+      "desktop.science.profile.layoutRHint": "Arrange panels for R. The current session stays connected.",
+      "desktop.science.profile.layoutSASHint": "Arrange panels for SAS. The current session stays connected."
+    },
+    "zh-CN": {
+      "desktop.science.profile.layoutR": "R 布局",
+      "desktop.science.profile.layoutSAS": "SAS 布局",
+      "desktop.science.profile.layoutRHint": "切换到 R 面板布局，保留当前会话。",
+      "desktop.science.profile.layoutSASHint": "切换到 SAS 面板布局，保留当前会话。"
+    }
+  }
+}
