@@ -15,12 +15,14 @@ const output = join(artifacts, "integrations", "r-language");
 const id = "io.github.caovc.r";
 const windows = process.platform === "win32";
 const suffix = windows ? ".exe" : "";
-const target = `${windows ? "windows" : process.platform}-${process.arch}`;
+// The desktop packs both Apple Silicon and Intel builds on a single host.
+const arch = (process.env.OPENIDE_ARK_ARCH || process.arch).replace(/^amd64$/, "x64");
+const target = `${windows ? "windows" : process.platform}-${arch}`;
 const { version, sha256 } = JSON.parse(readFileSync(join(source, "ark.lock.json")));
 if (!sha256[target]) throw new Error(`Unsupported Ark platform ${target}`);
 
 function installArk(stage, plugin) {
-  const local = process.env.OPENIDE_ARK_ZIP || join(artifacts, "r-env", "ark.zip");
+  const local = process.env.OPENIDE_ARK_ZIP || join(artifacts, "r-env", arch === process.arch ? "ark.zip" : `ark-${target}.zip`);
   const archive = existsSync(local) ? resolve(local) : join(stage, "ark.zip");
   if (archive !== resolve(local)) {
     if (process.env.OPENIDE_ARK_ZIP) throw new Error(`Cannot find ${local}`);
@@ -64,7 +66,7 @@ try {
       ...process.env,
       CGO_ENABLED: "0",
       GOOS: windows ? "windows" : process.platform,
-      GOARCH: process.arch === "x64" ? "amd64" : process.arch,
+      GOARCH: arch === "x64" ? "amd64" : arch,
     },
   });
   go(["build", "-mod=readonly", "-trimpath", "-o", join(plugin, launch.path), "."]);

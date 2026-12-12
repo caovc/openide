@@ -207,16 +207,28 @@ node "$ROOT_DIR/scripts/desktop/verify/verify-remote-server-artifacts.mjs" --sta
 EMBED_FILE="$ROOT_DIR/desktop/internal/idehelp/lithe-mcp.bin"
 PACKAGE_INFO_FILE="$ROOT_DIR/desktop/internal/buildinfo/package_info.go"
 SERVER_EMBED_DIR="$ROOT_DIR/desktop/internal/remoteserver"
+PLUGIN_EMBED_DIR="$ROOT_DIR/desktop/internal/pluginservice"
 # Every generated file is removed when packaging ends, also after a failed copy; *.bin of the server
 # directory is only ever generated here, so a build an interrupted run left is never embedded.
 remove_generated() {
     rm -f -- "$EMBED_FILE" "$PACKAGE_INFO_FILE" "$SERVER_EMBED_DIR/remote-server-manifest.json" \
-        "$SERVER_EMBED_DIR"/*.bin
+        "$SERVER_EMBED_DIR"/*.bin "$PLUGIN_EMBED_DIR/bundled-plugin.zip" "$PLUGIN_EMBED_DIR/bundled-plugin.json"
 }
 trap remove_generated EXIT
 remove_generated
 mkdir -p "$(dirname "$EMBED_FILE")" "$SERVER_EMBED_DIR"
 cp -- "$HELPER_SOURCE" "$EMBED_FILE"
+
+# Build a pinned, architecture-matched Ark archive ahead of signing. The
+# default plugin is linked into the executable, not copied into a signed
+# installation at runtime. Local non-package builds do not need the archive.
+OPENIDE_ARK_ARCH="$ARCH" node "$ROOT_DIR/integrations/r/language/package.mjs"
+plugin_stage="$ROOT_DIR/.artifacts/integrations/r-language"
+plugin_manifest="$plugin_stage/io.github.caovc.r/plugin.json"
+plugin_version="$(node -p 'require(process.argv[1]).version' "$plugin_manifest")"
+plugin_target="$GOOS-${ARCH/amd64/x64}"
+cp -- "$plugin_manifest" "$PLUGIN_EMBED_DIR/bundled-plugin.json"
+cp -- "$plugin_stage/io.github.caovc.r-$plugin_version-$plugin_target.zip" "$PLUGIN_EMBED_DIR/bundled-plugin.zip"
 # The builds are copied from bytes checked once more against the manifest, so a stage that changed
 # after the check above is refused here rather than by the client. The check above accepted exactly
 # the targets of the verify script, each at <target>/lithe-remote-server.
@@ -257,7 +269,7 @@ fs.writeFileSync(path.join(embed, "remote-server-manifest.json"), manifest);
 # The macOS client's fonts (desktop/internal/bundledfont/fonts, tracked in Git) are compiled into the
 # executable under the lithe_bundled_fonts build tag, so the app bundle gets no font files and the
 # client never reads its own installation for them. Other platforms ignore the tag.
-BUILD_TAGS="lithe_bundled_helper,lithe_bundled_fonts,lithe_bundled_remote_server,lithe_package_info"
+BUILD_TAGS="lithe_bundled_helper,lithe_bundled_fonts,lithe_bundled_remote_server,lithe_package_info,openide_bundled_plugin"
 # --stable, which only the Desktop Release passes for the commit of its desktop-v<version> tag, adds
 # the lithe_stable build tag: the client then shows the plain version. Any other package, the daily
 # AutoBuild or a local one, shows the version as a preview.

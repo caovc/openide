@@ -25,6 +25,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginhost"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
@@ -140,6 +141,25 @@ func (s *Service) Prepare(ctx context.Context, request Request) (plan Plan, err 
 	if err := checkRequest(request); err != nil {
 		return Plan{}, err
 	}
+	return s.prepare(ctx, request, "")
+}
+
+// PrepareBundled reads immutable bytes supplied by the desktop executable.
+// No path, project file, preference or environment variable selects these
+// bytes. Use the same archive limits, Core review and manifest validation
+// as disk installs. Prepare never accepts Bundled as a disk source.
+func (s *Service) PrepareBundled(ctx context.Context, root, id, version, archive string) (Plan, error) {
+	if archive == "" || !filepath.IsAbs(root) || id == "" || version == "" {
+		return Plan{}, ErrRequest
+	}
+	hash := sha256.New()
+	if err := hashFile(hash, strings.NewReader(archive)); err != nil {
+		return Plan{}, err
+	}
+	return s.prepare(ctx, Request{Root: root, ExpectedID: id, ExpectedVersion: version, Source: plugintrust.Bundled, ArchiveSHA256: hex.EncodeToString(hash.Sum(nil))}, archive)
+}
+
+func (s *Service) prepare(ctx context.Context, request Request, archive string) (plan Plan, err error) {
 	if s.validator == nil || s.reviewer == nil || s.approvals == nil {
 		return Plan{}, errors.New("plugininstall: the service is missing a collaborator")
 	}
@@ -153,7 +173,12 @@ func (s *Service) Prepare(ctx context.Context, request Request) (plan Plan, err 
 			err = errors.Join(err, os.RemoveAll(staging))
 		}
 	}()
-	extracted, err := extractVerified(ctx, request, staging)
+	var extracted pluginpkg.Package
+	if request.Source == plugintrust.Bundled {
+		extracted, err = pluginpkg.ExtractFrom(ctx, strings.NewReader(archive), int64(len(archive)), staging)
+	} else {
+		extracted, err = extractVerified(ctx, request, staging)
+	}
 	if err != nil {
 		return Plan{}, err
 	}

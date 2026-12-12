@@ -27,6 +27,9 @@ const (
 	// Disk is a package the user picked themselves. It is confirmed every time,
 	// including when it replaces the same version with identical bytes.
 	Disk Source = "disk"
+	// Bundled is an archive linked into the application at build time. This
+	// provenance cannot authorize installing an archive selected at runtime.
+	Bundled Source = "bundled"
 )
 
 // Review is the part of Core's install review this package decides on. It is a
@@ -84,6 +87,9 @@ type Decision struct {
 // reuse an approval only when every fact the user saw is unchanged; anything
 // else falls back to asking.
 func Decide(record Record, found bool, req Request) Decision {
+	if req.Source == Bundled || record.Source == Bundled {
+		return Decision{Reason: "bundled packages never share approval with external archives"}
+	}
 	if req.Source == Disk {
 		return Decision{Reason: "a package chosen on disk is confirmed every time"}
 	}
@@ -140,7 +146,7 @@ func (r Record) Validate() error {
 		return fmt.Errorf("%w: the plugin version is empty", ErrInvalidRecord)
 	}
 	switch r.Source {
-	case Marketplace, Disk:
+	case Marketplace, Disk, Bundled:
 	default:
 		return fmt.Errorf("%w: unknown source %q", ErrInvalidRecord, r.Source)
 	}

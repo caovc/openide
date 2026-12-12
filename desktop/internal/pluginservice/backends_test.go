@@ -42,8 +42,8 @@ func TestLanguageServerProviderFindsAnEnabledPlugin(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	entry := serverPackage(t, "1.0.0", true, "java")
-	found, ok, err := service.LanguageServerProvider(context.Background(), []pluginmanager.Entry{entry}, "java")
+	entry := serverPackage(t, "1.0.0", true, "r")
+	found, ok, err := service.LanguageServerProvider(context.Background(), []pluginmanager.Entry{entry}, "r")
 	if err != nil {
 		t.Fatalf("provider: %v", err)
 	}
@@ -57,8 +57,8 @@ func TestLanguageServerProviderSkipsDisabledPlugins(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	entry := serverPackage(t, "1.0.0", false, "java")
-	if _, ok, err := service.LanguageServerProvider(context.Background(), []pluginmanager.Entry{entry}, "java"); ok || err != nil {
+	entry := serverPackage(t, "1.0.0", false, "r")
+	if _, ok, err := service.LanguageServerProvider(context.Background(), []pluginmanager.Entry{entry}, "r"); ok || err != nil {
 		t.Fatalf("ok = %v, err = %v", ok, err)
 	}
 }
@@ -68,8 +68,8 @@ func TestLanguageServerProviderIgnoresUndeclaredLanguages(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	entry := serverPackage(t, "1.0.0", true, "java")
-	if _, ok, err := service.LanguageServerProvider(context.Background(), []pluginmanager.Entry{entry}, "kotlin"); ok || err != nil {
+	entry := serverPackage(t, "1.0.0", true, "r")
+	if _, ok, err := service.LanguageServerProvider(context.Background(), []pluginmanager.Entry{entry}, "sas"); ok || err != nil {
 		t.Fatalf("ok = %v, err = %v", ok, err)
 	}
 	if _, ok, err := service.LanguageServerProvider(context.Background(), []pluginmanager.Entry{entry}, ""); ok || err != nil {
@@ -83,9 +83,9 @@ func TestLanguageServerProviderUsesTheNewestVersion(t *testing.T) {
 		t.Fatalf("open: %v", err)
 	}
 	// Both versions are installed and enabled; the newer one must answer.
-	older := serverPackage(t, "1.0.0", true, "java")
-	newer := serverPackage(t, "1.1.0", true, "java")
-	found, ok, err := service.LanguageServerProvider(context.Background(), []pluginmanager.Entry{older, newer}, "java")
+	older := serverPackage(t, "1.0.0", true, "r")
+	newer := serverPackage(t, "1.1.0", true, "r")
+	found, ok, err := service.LanguageServerProvider(context.Background(), []pluginmanager.Entry{older, newer}, "r")
 	if err != nil {
 		t.Fatalf("provider: %v", err)
 	}
@@ -103,8 +103,8 @@ func TestLanguageServerProviderReportsABrokenPackage(t *testing.T) {
 		Installed: pluginpkg.Installed{ID: "broken", Version: "1.0.0", Path: filepath.Join(t.TempDir(), "absent")},
 		Enabled:   true,
 	}
-	healthy := serverPackage(t, "1.0.0", true, "java")
-	found, ok, err := service.LanguageServerProvider(context.Background(), []pluginmanager.Entry{broken, healthy}, "java")
+	healthy := serverPackage(t, "1.0.0", true, "r")
+	found, ok, err := service.LanguageServerProvider(context.Background(), []pluginmanager.Entry{broken, healthy}, "r")
 	if !errors.Is(err, ErrPackageRead) {
 		t.Fatalf("err = %v", err)
 	}
@@ -132,5 +132,18 @@ func TestLanguageServerProviderSelectsNumericNewestVersionIndependentlyOfDirecto
 				t.Fatalf("numeric newest version not selected: version=%q, found=%v, error=%v", selected.Installed.Version, ok, err)
 			}
 		})
+	}
+}
+
+func TestLanguageServerProviderLeavesJavaToHighlighting(t *testing.T) {
+	service, err := Open(&fakeKernel{}, store.At(t.TempDir()), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := serverPackage(t, "1.0.0", true, "java", "r")
+	for _, language := range []string{"java", "Java", " JAVA "} {
+		if _, ok, err := service.LanguageServerProvider(context.Background(), []pluginmanager.Entry{entry}, language); ok || err != nil {
+			t.Fatalf("unexpected Java server for %q, ok=%v err=%v", language, ok, err)
+		}
 	}
 }
