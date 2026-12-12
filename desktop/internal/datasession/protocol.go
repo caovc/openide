@@ -1,0 +1,63 @@
+// Package datasession owns a workspace's private, long-running analysis process.
+// Its interface contains only data and paths, never UI callbacks or shell commands.
+package datasession
+
+type Request struct {
+	ID           int    `json:"id"`
+	Op           string `json:"op"`
+	Code         string `json:"code,omitempty"`
+	Name         string `json:"name,omitempty"`
+	Query        string `json:"query,omitempty"`
+	Offset       int    `json:"offset,omitempty"`
+	Limit        int    `json:"limit,omitempty"`
+	ColumnOffset int    `json:"columnOffset,omitempty"`
+	ColumnLimit  int    `json:"columnLimit,omitempty"`
+	SortColumn   int    `json:"sortColumn,omitempty"`
+	Descending   bool   `json:"descending,omitempty"`
+}
+
+type Response struct {
+	ID       int       `json:"id"`
+	OK       bool      `json:"ok"`
+	Error    string    `json:"error"`
+	Output   string    `json:"output"`
+	Log      string    `json:"log"`
+	Objects  []Object  `json:"objects"`
+	Packages []Package `json:"packages"`
+	Help     string    `json:"help"`
+	Table    *Table    `json:"table"`
+	Plots    []string  `json:"plots"`
+	Widget   string    `json:"widget"`
+}
+
+type Object struct {
+	Name    string `json:"name"`
+	Type    string `json:"type"`
+	Summary string `json:"summary"`
+	Rows    int    `json:"rows"`
+	Columns int    `json:"columns"`
+	Table   bool   `json:"table"`
+	Widget  bool   `json:"widget"`
+}
+
+type Package struct {
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	Loaded      bool   `json:"loaded"`
+	Description string `json:"description"`
+}
+
+type Column struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+type Table struct {
+	Name         string      `json:"name"`
+	Columns      []Column    `json:"columns"`
+	Rows         [][]*string `json:"rows"`
+	Total        int         `json:"total"`
+	TotalColumns int         `json:"totalColumns"`
+	Offset       int         `json:"offset"`
+	ColumnOffset int         `json:"columnOffset"`
+}

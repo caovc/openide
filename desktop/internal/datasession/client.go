@@ -1,0 +1,253 @@
+package datasession
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/1lck/Lithe-IDEA/desktop/internal/buildprocess"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/toolchain"
+	"github.com/caovc/openide/integrations"
+)
+
+const maxFrame = 16 << 20
+const maxLog = 256 << 10
+
+var ErrUnavailable = errors.New("session executable unavailable")
+
+// Client starts lazily on its first request. A client never silently respawns:
+// a new process would have lost the workspace objects shown in the UI.
+type Client struct {
+	ctx         context.Context
+	cancel      context.CancelFunc
+	provider    *integrations.Provider
+	root        string
+	mu          sync.Mutex
+	next        int
+	dir         string
+	in          *os.File
+	out         *bufio.Scanner
+	done        chan struct{}
+	diagnostics struct {
+		sync.Mutex
+		text strings.Builder
+	}
+}
+
+func New(parent context.Context, provider *integrations.Provider, root string) *Client {
+	ctx, cancel := context.WithCancel(parent)
+	return &Client{ctx: ctx, cancel: cancel, provider: provider, root: root, done: make(chan struct{})}
+}
+
+// Close is non-blocking, including during startup or a blocked evaluation.
+func (c *Client) Close() { c.cancel() }
+
+func (c *Client) log(s string) {
+	c.diagnostics.Lock()
+	defer c.diagnostics.Unlock()
+	c.diagnostics.text.WriteString(s[:min(len(s), maxLog-c.diagnostics.text.Len())])
+}
+
+func (c *Client) takeLog() string {
+	c.diagnostics.Lock()
+	defer c.diagnostics.Unlock()
+	text := c.diagnostics.text.String()
+	c.diagnostics.text.Reset()
+	return strings.ToValidUTF8(text, "�")
+}
+
+func (c *Client) start() error {
+	provider := c.provider
+	executable, err := toolchain.LookupCommand(provider.Executable)
+	if err != nil || !filepath.IsAbs(executable) {
+		return fmt.Errorf("%w: %s", ErrUnavailable, provider.Executable)
+	}
+	dir, err := os.MkdirTemp("", "openide-session-")
+	if err != nil {
+		return err
+	}
+	c.dir = dir
+	defer func() {
+		if c.in == nil {
+			os.RemoveAll(dir)
+		}
+	}()
+	args := append([]string(nil), provider.Arguments...)
+	if provider.Script != "" {
+		script := filepath.Join(dir, provider.ScriptName)
+		if err := os.WriteFile(script, []byte(provider.Script), 0600); err != nil {
+			return err
+		}
+		args = append(args, script)
+	}
+	input, in, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	defer input.Close()
+	reader, writer := io.Pipe()
+	c.out = bufio.NewScanner(reader)
+	c.out.Buffer(make([]byte, 64<<10), maxFrame)
+	spec := buildprocess.Spec{Executable: executable, Arguments: append(args, dir), WorkingDirectory: c.root, Stdin: input}
+	// EOF allows an idle workspace to release COM objects on its owning thread.
+	// Force termination of the process tree if an evaluation prevents shutdown.
+	process, err := buildprocess.Start(context.WithoutCancel(c.ctx), spec, func(stream buildprocess.Stream, chunk string) {
+		if stream == buildprocess.Stdout {
+			_, _ = io.WriteString(writer, chunk)
+		} else {
+			c.log(chunk)
+		}
+	})
+	if err != nil {
+		in.Close()
+		reader.Close()
+		writer.Close()
+		return err
+	}
+	c.in = in
+	stop := context.AfterFunc(c.ctx, func() {
+		reader.Close()
+		go in.Close()
+		timer := time.NewTimer(time.Second)
+		defer timer.Stop()
+		select {
+		case <-c.done:
+		case <-timer.C:
+			process.Kill()
+		}
+	})
+	go func() {
+		err := process.Wait()
+		stop()
+		in.Close()
+		writer.CloseWithError(err)
+		os.RemoveAll(dir)
+		close(c.done)
+	}()
+	return nil
+}
+
+// Do must run off the window thread. Serialize startup, the optional handshake
+// and evaluation so no reply can be applied to a different request.
+func (c *Client) Do(ctx context.Context, req Request) (resp Response, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return Response{}, err
+	}
+	if err := c.ctx.Err(); err != nil {
+		return Response{}, err
+	}
+	stop := context.AfterFunc(ctx, c.Close)
+	defer func() {
+		stop()
+		resp.Log += c.takeLog()
+		if err != nil {
+			c.Close()
+			if ctx.Err() != nil {
+				err = ctx.Err()
+			}
+		}
+	}()
+	if c.in == nil {
+		if err = c.start(); err != nil {
+			return Response{}, err
+		}
+		if req.Op != "start" {
+			intro, e := c.exchange(Request{Op: "start"})
+			if e != nil || !intro.OK {
+				return intro, e
+			}
+			resp, err = c.exchange(req)
+			resp.Output = intro.Output + resp.Output
+			resp.Log = intro.Log + resp.Log
+			if resp.Objects == nil {
+				resp.Objects = intro.Objects
+			}
+			return resp, err
+		}
+	}
+	return c.exchange(req)
+}
+
+func (c *Client) exchange(req Request) (Response, error) {
+	c.next++
+	req.ID = c.next
+	if err := json.NewEncoder(c.in).Encode(req); err != nil {
+		return Response{}, err
+	}
+	for c.out.Scan() {
+		line := c.out.Bytes()
+		var reply Response
+		// Programs invoked by a session can write directly to its stdout.
+		// Keep incidental diagnostics, but never consume an unrelated reply.
+		if !bytes.HasPrefix(line, []byte("{")) || json.Unmarshal(line, &reply) != nil || reply.ID == 0 {
+			c.log(string(line) + "\n")
+			continue
+		}
+		if reply.ID != req.ID {
+			return Response{}, errors.New("unexpected session response ID")
+		}
+		if err := validate(c.dir, &reply); err != nil {
+			return Response{}, err
+		}
+		return reply, nil
+	}
+	if err := c.out.Err(); err != nil {
+		return Response{}, err
+	}
+	return Response{}, io.ErrUnexpectedEOF
+}
+
+func validate(dir string, reply *Response) error {
+	if t := reply.Table; t != nil {
+		if t.Offset < 0 || t.Total < t.Offset || t.Total-t.Offset < len(t.Rows) || t.ColumnOffset < 0 || t.TotalColumns < t.ColumnOffset || t.TotalColumns-t.ColumnOffset < len(t.Columns) || len(t.Rows) > 1000 || len(t.Columns) > 256 {
+			return errors.New("invalid table dimensions")
+		}
+		for _, r := range t.Rows {
+			if len(r) != len(t.Columns) {
+				return errors.New("invalid row width")
+			}
+		}
+	}
+	if len(reply.Plots) == 0 && reply.Widget == "" {
+		return nil
+	}
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return err
+	}
+	check := func(path, ext string) (string, error) {
+		resolved, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			return "", err
+		}
+		rel, err := filepath.Rel(root, resolved)
+		if err != nil || !filepath.IsLocal(rel) || filepath.Ext(resolved) != ext {
+			return "", errors.New("unexpected session artifact path")
+		}
+		info, err := os.Stat(resolved)
+		if err != nil || !info.Mode().IsRegular() {
+			return "", errors.New("invalid session artifact")
+		}
+		return resolved, nil
+	}
+	for i, path := range reply.Plots {
+		if reply.Plots[i], err = check(path, ".png"); err != nil {
+			return err
+		}
+	}
+	if reply.Widget != "" {
+		reply.Widget, err = check(reply.Widget, ".html")
+	}
+	return err
+}

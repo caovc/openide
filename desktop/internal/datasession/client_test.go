@@ -1,0 +1,84 @@
+package datasession
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/caovc/openide/integrations"
+)
+
+func TestSessionValidation(t *testing.T) {
+	dir := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "plot.png")
+	if err := os.WriteFile(outside, []byte("outside"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, reply := range []Response{
+		{Widget: outside}, {Plots: []string{outside}},
+		{Table: &Table{Total: 1, Rows: [][]*string{{nil}}}},
+		{Table: &Table{Offset: -1}},
+		{Table: &Table{TotalColumns: 1, Columns: []Column{{}, {}}}},
+	} {
+		if validate(dir, &reply) == nil {
+			t.Fatal("invalid response accepted")
+		}
+	}
+	path := filepath.Join(dir, "plot.png")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := validate(dir, &Response{Plots: []string{path}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "link.png")); err == nil {
+		if validate(dir, &Response{Plots: []string{filepath.Join(dir, "link.png")}}) == nil {
+			t.Fatal("followed symlink outside session")
+		}
+	}
+}
+
+func TestSessionTransport(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("OPENIDE_TEST_R=1 runs the bundled service with a local R installation")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	defer cancel()
+	c := New(ctx, &integrations.R, t.TempDir())
+	defer c.Close()
+	do := func(req Request) Response {
+		t.Helper()
+		reply, err := c.Do(ctx, req)
+		if err != nil || !reply.OK {
+			t.Fatalf("%s: %v %+v", req.Op, err, reply)
+		}
+		return reply
+	}
+	r := do(Request{Op: "execute", Code: "d <- data.frame(x=c(3, NA, 2)); print(nrow(d)); plot(1:3)"})
+	if len(r.Objects) != 1 || len(r.Plots) != 1 || !strings.Contains(r.Output, "[1] 3") {
+		t.Fatalf("%+v", r)
+	}
+	page := do(Request{Op: "table", Name: "d", SortColumn: 1}).Table
+	if page == nil || len(page.Rows) != 3 || page.Rows[0][0] == nil || *page.Rows[0][0] != "2" || page.Rows[2][0] != nil {
+		t.Fatalf("%+v", page)
+	}
+	if reply, err := c.Do(ctx, Request{Op: "execute", Code: "stop('sample')"}); err != nil || reply.OK || !strings.Contains(reply.Error, "sample") {
+		t.Fatalf("%+v %v", reply, err)
+	}
+	do(Request{Op: "objects"})
+	c.Close()
+	select {
+	case <-c.done:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if _, err := os.Stat(c.dir); !os.IsNotExist(err) {
+		t.Fatalf("session storage leaked: %v", err)
+	}
+	if _, err := c.Do(ctx, Request{Op: "objects"}); err == nil {
+		t.Fatal("closed session respawned")
+	}
+}
