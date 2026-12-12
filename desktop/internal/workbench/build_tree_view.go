@@ -96,6 +96,7 @@ func (a *App) buildToolView(c ui.C, p *project) {
 	if !b.loaded && !b.loading {
 		a.loadBuildSystems(p)
 	}
+	a.ensureScienceBuild(p)
 	ui.Column(c).Fill().Children(func() {
 		a.runConfigList(c, p)
 		// The filter field and the tree, or the notice that stands for them, are one pane, the
@@ -114,6 +115,13 @@ func (a *App) buildToolView(c ui.C, p *project) {
 // the tree, or why there is none.
 func (a *App) buildSystemsPane(c ui.C, p *project) {
 	b, t, language := &p.build, a.text.Build, a.language()
+	if r := b.rPackage; r != nil && r.pkg.name != "" {
+		only := b.loaded && !b.loading && len(b.instances) == 0 && (b.failed == "" || b.failed == t.PluginsUnavailable)
+		a.scienceBuildPane(c.Part("r-package"), p, r, only)
+		if only {
+			return
+		}
+	}
 	switch {
 	case b.loading || !b.loaded:
 		a.buildNotice(c, t.LoadingModel, "", func() {

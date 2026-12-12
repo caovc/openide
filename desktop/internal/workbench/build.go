@@ -50,9 +50,11 @@ var runPreparationTimeout = buildRequestTimeout
 // read and written on the window thread; provider and process objects may be
 // used from background goroutines but their own operations are synchronized.
 type buildState struct {
-	loaded  bool
-	loading bool
-	failed  string
+	// rPackage is populated on first opening Build for a local project.
+	rPackage *scienceBuildState
+	loaded   bool
+	loading  bool
+	failed   string
 	// options is the Build options dialog (build_options.go) and optionsSessions counts its openings.
 	options         buildOptionsEditor
 	optionsSessions int
@@ -841,6 +843,7 @@ func (a *App) loadBuildSystems(p *project) {
 	if p == nil || p.build.loading {
 		return
 	}
+	p.build.rPackage = nil
 	if p.remote != nil {
 		// log-exempt: 远程工作区的构建工具要在主机上运行，现在还不支持：本机的占位文件夹里没有项目，不探测构建系统；
 		// 运行配置菜单用 failed 说明这一点，内置的程序和脚本运行照常从 Core 读出、在主机上启动（remote_run.go）。

@@ -185,6 +185,23 @@
       "platforms": [
         "desktop"
       ]
+    },
+    {
+      "id": "desktop.science.build.renvUnavailable",
+      "description": "R package build. Could not verify the renv library for this R version. Check the selected Rscript, installed renv and existing project library. Custom external libraries are unsupported. No restore was attempted.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.renvLibrary",
+      "description": "R package build. Using renv project library {path}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "path": "string"
+      }
     }
   ],
   "locales": {
@@ -213,7 +230,9 @@
       "desktop.science.build.launcher": "R build tools are unavailable. In R settings, select the Rscript installed alongside R.",
       "desktop.science.build.missingArchive": "R did not create the expected source archive. Check the build output.",
       "desktop.science.build.devtools": "Requires devtools",
-      "desktop.science.build.unsafeLibrary": "Choose a library outside the source tree. The package folder must be absent or contain a verified installation of the same R package."
+      "desktop.science.build.unsafeLibrary": "Choose a library outside the source tree. Avoid wildcards, repeated spaces and nextArg in the path. The target folder must be absent or contain an installation of the same R package.",
+      "desktop.science.build.renvUnavailable": "Could not verify the renv library for this R version. Check the selected Rscript, installed renv and existing project library. Custom profiles and external libraries are unsupported. No restore was attempted.",
+      "desktop.science.build.renvLibrary": "Using renv project library {path}"
     },
     "zh-CN": {
       "desktop.science.build.title": "R 包",
@@ -240,7 +259,9 @@
       "desktop.science.build.launcher": "找不到 R 构建工具。请在 R 设置中选择与 R 位于同一目录的 Rscript。",
       "desktop.science.build.missingArchive": "R 未生成预期的源码包，请检查构建输出。",
       "desktop.science.build.devtools": "需要 devtools",
-      "desktop.science.build.unsafeLibrary": "请选择源码目录外的库。目标包目录必须尚未创建，或包含已核实的同名 R 包安装。"
+      "desktop.science.build.unsafeLibrary": "请选择源码目录外的库，路径中请避开通配符、连续空格和 nextArg。目标包目录必须尚未创建，或仅用于安装同名 R 包。",
+      "desktop.science.build.renvUnavailable": "无法核实此 R 版本对应的 renv 项目库。请检查所选 Rscript、已安装的 renv 和已有项目库。暂不支持自定义配置档和外部库，未自动恢复依赖。",
+      "desktop.science.build.renvLibrary": "使用 renv 项目库 {path}"
     }
   }
 }

@@ -144,6 +144,9 @@ func (a *App) reloadBuildForSavedFileWithStamp(p *project, path string, stamp bu
 		return
 	}
 	name := filepath.Base(relative)
+	if relative == "DESCRIPTION" {
+		p.build.rPackage = nil
+	}
 	for index := range p.build.instances {
 		instance := &p.build.instances[index]
 		root := strings.Trim(filepath.ToSlash(filepath.Clean(filepath.FromSlash(instance.Root))), "/")

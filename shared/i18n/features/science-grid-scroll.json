@@ -3,7 +3,7 @@
   "messages": [
     {
       "id": "desktop.science.grid.scroll.failed",
-      "description": "Could not load more rows. Retry or refresh the table.",
+      "description": "Could not load more rows.",
       "platforms": [
         "desktop"
       ]
@@ -64,7 +64,7 @@
   ],
   "locales": {
     "en-US": {
-      "desktop.science.grid.scroll.failed": "Could not load more rows. Retry or refresh the table.",
+      "desktop.science.grid.scroll.failed": "Could not load more rows.",
       "desktop.science.grid.scroll.selectAll": "Select all loaded cells",
       "desktop.science.grid.scroll.selectColumn": "Select loaded rows in this column",
       "desktop.science.grid.scroll.export": "Export selected loaded cells",
@@ -74,7 +74,7 @@
       "desktop.science.grid.scroll.none": "All loaded values are missing."
     },
     "zh-CN": {
-      "desktop.science.grid.scroll.failed": "加载更多行失败。请重试或刷新表格。",
+      "desktop.science.grid.scroll.failed": "无法加载更多行。",
       "desktop.science.grid.scroll.selectAll": "全选已加载的单元格",
       "desktop.science.grid.scroll.selectColumn": "选中此列已加载的行",
       "desktop.science.grid.scroll.export": "导出已加载的选区",
