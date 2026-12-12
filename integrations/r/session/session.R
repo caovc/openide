@@ -1768,20 +1768,33 @@ local({
 
   read_stream <- function(path) {
     limit <- 256L * 1024L
-    # The live preview waits for a complete character at its byte cap.
-    # Read one extra byte here so the final reply ends at the same boundary.
-    bytes <- readBin(path, "raw", n = limit + 1L)
+    # Look ahead by up to three bytes, the longest possible UTF-8 tail.
+    # Drop only a character that actually straddles the preview boundary.
+    # A stray continuation byte just past the cap must not eat valid text.
+    bytes <- readBin(path, "raw", n = limit + 3L)
+    bytes[bytes == as.raw(0)] <- charToRaw("?")
     truncated <- length(bytes) > limit
     if (truncated) {
       end <- limit
-      # A UTF-8 character has at most three continuation bytes (10xxxxxx).
-      while (end > limit - 3L && bitwAnd(as.integer(bytes[end + 1L]), 192L) == 128L) {
-        end <- end - 1L
+      for (i in (limit - 2L):limit) {
+        lead <- as.integer(bytes[i])
+        if (lead < 0xc2 || lead > 0xf4) next
+        last <- i + if (lead < 0xe0) 1L else if (lead < 0xf0) 2L else 3L
+        if (last > limit && last <= length(bytes) && validUTF8(rawToChar(bytes[i:last]))) {
+          end <- i - 1L
+          break
+        }
       }
       bytes <- bytes[seq_len(end)]
     }
-    bytes[bytes == as.raw(0)] <- charToRaw("?")
     value <- iconv(rawToChar(bytes), from = "UTF-8", to = "UTF-8", sub = "?")
+    # Some iconv implementations accept sequences above U+10FFFF when
+    # converting UTF-8 to itself. Ark requires a valid UTF-8 JSON frame.
+    if (!validUTF8(value)) {
+      value <- gsub("(?:\\xF4[\\x90-\\xBF]|[\\xF5-\\xFF])[\\x80-\\xBF]*",
+                    "?", value, perl = TRUE, useBytes = TRUE)
+      Encoding(value) <- "UTF-8"
+    }
     if (truncated) paste0(value, "\n\u2026") else value
   }
 

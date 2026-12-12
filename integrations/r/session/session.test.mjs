@@ -105,7 +105,9 @@ test("Ark publishes the active merged sink only during explicitly streamed execu
         if (stream) req$streamConsole <- TRUE
         jsonlite::write_json(req, file.path(dir, "request.json"), auto_unbox = TRUE)
         base::getOption("openide.ark.dispatch")()
-        jsonlite::read_json(file.path(dir, "response.json"))
+        path <- file.path(dir, "response.json")
+        stopifnot(validUTF8(rawToChar(readBin(path, "raw", n = file.size(path)))))
+        jsonlite::read_json(path)
       }
       clean <- function() !length(list.files(dir, "^(stream-|console-|messages-)"))
       first <- execute(1, {
@@ -139,6 +141,21 @@ test("Ark publishes the active merged sink only during explicitly streamed execu
       collision <- execute(6, cat("completed"))
       stopifnot(collision$ok, collision$output == "completed", collision$log == "",
                 readLines(marker) == "unchanged", readLines(sentinel) == "unchanged")
+      stopifnot(unlink(marker) == 0L)
+      # Write exact bytes into the active sink, independent of libc's handling
+      # of malformed text in cat(). The protocol must stay usable afterwards.
+      malformed <- execute(7, {
+        file <- readLines("../output/stream-7.txt", warn = FALSE)
+        writeBin(c(charToRaw("前"), as.raw(c(0xf4, 0x90, 0x80, 0x80, 0xf8, 0x88, 0x80, 0x80, 0x80)),
+                   charToRaw("🙂后")), file.path("../output", file))
+      })
+      stopifnot(malformed$ok, startsWith(malformed$output, "前"), endsWith(malformed$output, "🙂后"))
+      boundary <- execute(8, {
+        file <- readLines("../output/stream-8.txt", warn = FALSE)
+        writeBin(c(charToRaw(strrep("a", 262140)), charToRaw("🙂"), as.raw(0x80)),
+                 file.path("../output", file))
+      })
+      stopifnot(boundary$ok, endsWith(boundary$output, "🙂\n…"), clean())
     }, envir = new.env(parent = baseenv()))
   `;
   writeFileSync(join(project, "kernel.R"), script);
