@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, relative } from "node:path";
+import { basename, delimiter, dirname, join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -566,4 +566,34 @@ test("variable tree rejects malformed and stale paths and bounds work on a large
   assert.deepEqual(results.pop().children, []);
   assert.deepEqual(results.pop().children.map(x => x.name), ["[[99999]]", "[[100000]]"]);
   for (const result of results) assert.equal(result.ok, false);
+});
+
+test("vector export keeps bounded native plot snapshots and rejects callback or raster content", t => {
+  const { run, output } = fixture(t);
+  const [plots, invalid, forged, large, raster, custom, grid, idle] = run(
+    execute('for (i in 1:26) plot(1:3, type="l", main=as.character(i))'),
+    { op: "exportPlot", name: "../plot-invalid.png", format: "svg" },
+    { op: "exportPlot", name: "current.png", format: "pdf", code: "injected <- TRUE" },
+    execute('plot(seq_len(180000), type="l")'),
+    execute('plot(1:5); rasterImage(matrix("red", 2, 2), 1, 1, 2, 2)'),
+    execute('plot(1:3); recordGraphics(points(2,2), list(), .GlobalEnv)'),
+    execute('grid::grid.newpage(); grid::grid.text("grid")'),
+    execute('stopifnot(!exists("injected")); cat("still alive")'),
+  );
+  assert.equal(plots.plots.length, 26);
+  assert.equal(Object.keys(plots.vectorPlots).length, 25);
+  assert.deepEqual(plots.vectorPlotReasons, {});
+  assert.equal(plots.vectorPlots[basename(plots.plots[0])], undefined);
+  assert.ok(plots.vectorPlots[basename(plots.plots.at(-1))].includes("pdf"));
+  assert.equal(invalid.ok, false);
+  assert.equal(forged.ok, false);
+  for (const [reply, reason] of [[large, "size"], [raster, "raster"], [custom, "unsupported"], [grid, "unsupported"]]) {
+    assert.ok(reply.ok, reply.error);
+    const key = basename(reply.plots.at(-1));
+    assert.equal(reply.vectorPlots[key], undefined);
+    assert.equal(reply.vectorPlotReasons[key], reason);
+  }
+  assert.equal(idle.output, "still alive");
+  assert.deepEqual(idle.vectorPlots, grid.vectorPlots);
+  assert.equal(readdirSync(output).some(file => /\.(pdf|svg)$/.test(file)), false);
 });

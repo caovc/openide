@@ -272,12 +272,18 @@ func validate(dir string, reply *Response) error {
 			}
 		}
 	}
-	if len(reply.Plots) == 0 && reply.Widget == "" {
+	if len(reply.Plots) == 0 && reply.Widget == "" && reply.PlotExport == "" {
 		return nil
 	}
 	root, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return err
+	}
+	if path := reply.PlotExport; path != "" {
+		ext := filepath.Ext(path)
+		if (ext != ".svg" && ext != ".pdf") || !plotFile(root, path, "vector-", ext) {
+			return errInvalidPlot
+		}
 	}
 	check := func(path, ext string) (string, error) {
 		resolved, err := filepath.EvalSymlinks(path)

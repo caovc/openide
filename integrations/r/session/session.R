@@ -562,6 +562,115 @@ local({
     last_plot <<- NULL
   })
 
+  # Reuse the display list already captured for the PNG. replayPlot() can
+  # also execute recordGraphics expressions and grid grob methods. Only keep
+  # known native base-graphics operations with ordinary data arguments.
+  vector_formats <- if (isTRUE(capabilities("cairo"))) c("pdf", "svg") else "pdf"
+  vector_cache <- list()
+  vector_symbols <- c(
+    "C_plot_new", "C_plot_window", "C_plotXY", "C_axis", "C_box", "C_title",
+    "C_abline", "C_arrows", "C_clip", "C_layout", "C_mtext", "C_par", "C_path",
+    "C_polygon", "C_rect", "C_segments", "C_strHeight", "C_strWidth",
+    "C_symbols", "C_text", "C_xspline"
+  )
+  plain_plot_argument <- function(x, depth = 0L) {
+    if (is.null(x)) return(TRUE)
+    if (depth > 3L || is.object(x) || isS4(x)) return(FALSE)
+    attrs <- attributes(x)
+    if (!is.null(attrs)) {
+      if (!all(names(attrs) %in% c("names", "dim"))) return(FALSE)
+      if (any(vapply(attrs, function(a) !is.null(attributes(a)), logical(1L)))) return(FALSE)
+    }
+    if (typeof(x) == "list") {
+      return(length(x) <= 64L && all(vapply(x, plain_plot_argument, logical(1L), depth + 1L)))
+    }
+    typeof(x) %in% c("logical", "integer", "double", "character")
+  }
+
+  vector_reason <- function(plot) {
+    plot <- unclass(plot)
+    if (length(plot) < 2L || length(plot) > 3L || !is.raw(plot[[2L]]) ||
+        !identical(attr(plot[[2L]], "pkgName"), "graphics")) return("unsupported")
+    if (length(plot) == 3L) {
+      # A loaded but unused grid namespace adds two NULL slots.
+      grid <- plot[[3L]]
+      if (!identical(attr(grid, "pkgName"), "grid") || length(grid) != 2L ||
+          !is.null(grid[[1L]]) || !is.null(grid[[2L]])) return("unsupported")
+    }
+    operations <- plot[[1L]]
+    if (length(operations) > 512L) return("size")
+    for (op in operations) {
+      fn <- op[[1L]]
+      if (!(identical(fn, .External.graphics) || identical(fn, .External2) ||
+            identical(fn, .Call.graphics))) return("unsupported")
+      args <- as.list(op[[2L]])
+      symbol <- args[[1L]]
+      if (typeof(symbol) != "list") return("unsupported")
+      id <- .subset2(symbol, "name")
+      if (!is.character(id) || length(id) != 1L) return("unsupported")
+      if (id %in% c("C_raster", "C_image")) return("raster")
+      expected <- if (identical(id, "palette2")) {
+        get("C_palette2", envir = asNamespace("grDevices"), inherits = FALSE)
+      } else if (id %in% vector_symbols) {
+        get(id, envir = asNamespace("graphics"), inherits = FALSE)
+      }
+      if (!identical(symbol, expected) ||
+          !all(vapply(args[-1L], plain_plot_argument, logical(1L)))) return("unsupported")
+    }
+    ""
+  }
+
+  remember_plot <- function(path, plot) {
+    reason <- tryCatch(vector_reason(plot), error = function(e) "unsupported")
+    bytes <- 0
+    if (!nzchar(reason)) {
+      bytes <- unclass(utils::object.size(plot))
+      if (bytes > 2 * 1024^2) reason <- "size"
+    }
+    # Bound retained data independently of the number of PNGs the user made.
+    entry <- if (nzchar(reason)) list(reason = reason, bytes = 0) else list(plot = plot, bytes = bytes)
+    vector_cache[[basename(path)]] <<- entry
+    while (length(vector_cache) > 25L ||
+           sum(vapply(vector_cache, function(x) x$bytes, numeric(1L))) > 32 * 1024^2) {
+      vector_cache[[1L]] <<- NULL
+    }
+  }
+
+  export_plot <- function(name, format) {
+    if (!format %in% vector_formats || !name %in% names(vector_cache)) stop("Unknown plot or format")
+    plot <- vector_cache[[name]]$plot
+    if (is.null(plot)) stop("Plot cannot be exported as vectors")
+    # Only a session-owned temporary file is writable here. The desktop
+    # validates and consumes it before offering a user-selected destination.
+    path <- tempfile("vector-", output_dir, fileext = paste0(".", format))
+    old <- grDevices::dev.cur()
+    target <- NULL
+    complete <- FALSE
+    on.exit({
+      if (!is.null(target) && target %in% grDevices::dev.list()) grDevices::dev.off(target)
+      if (old > 1L && old != grDevices::dev.cur() && old %in% grDevices::dev.list()) {
+        grDevices::dev.set(old)
+      }
+      if (!complete) unlink(path)
+    })
+    # Match the 1080 x 720, 120 dpi recording device in physical units.
+    if (format == "svg") {
+      grDevices::svg(path, width = 9, height = 6, onefile = TRUE)
+    } else if (isTRUE(capabilities("cairo"))) {
+      grDevices::cairo_pdf(path, width = 9, height = 6, onefile = TRUE)
+    } else {
+      grDevices::pdf(path, width = 9, height = 6, paper = "special", onefile = TRUE)
+    }
+    target <- grDevices::dev.cur()
+    grDevices::replayPlot(plot)
+    grDevices::dev.off(target)
+    target <- NULL
+    size <- file.size(path)
+    if (is.na(size) || size <= 0 || size > 64 * 1024^2) stop("Invalid vector plot size")
+    complete <- TRUE
+    path
+  }
+
   capture_plot <- function() {
     if (!identical(device, grDevices::dev.cur())) return(invisible(NULL))
     current <- grDevices::recordPlot()
@@ -572,7 +681,10 @@ local({
     last_plot <<- current
     # par() records graphics state before drawing. A copy of that state
     # alone does not produce a PNG and must not invalidate the session.
-    if (file.exists(path)) plots[[length(plots) + 1L]] <<- path
+    if (file.exists(path)) {
+      plots[[length(plots) + 1L]] <<- path
+      remember_plot(path, current)
+    }
   }
   setHook("before.plot.new", capture_plot)
   setHook("before.grid.newpage", capture_plot)
@@ -633,6 +745,9 @@ local({
     name <- text_field(request$name)
     query <- text_field(request$query)
     path <- object_path(request[["objectPath"]])
+    if (op == "exportPlot" && (!initialized || !all(names(request) %in% c("id", "op", "name", "format")))) {
+      stop("Invalid plot export request")
+    }
     if (!initialized && op != "stop") initialize_project()
     switch(op,
       start = {
@@ -640,6 +755,7 @@ local({
         project_info()
       },
       execute = execute(text_field(request$code, required = TRUE)),
+      exportPlot = reply$plotExport <<- export_plot(name, text_field(request[["format"]], required = TRUE)),
       objects = NULL,
       children = reply$children <<- object_children(request, name, path),
       inspect = utils::str(object_value(name, path), max.level = 3L, list.len = 100L, vec.len = 12L),
@@ -701,7 +817,16 @@ local({
         reply$ok <<- FALSE
         reply$error <<- conditionMessage(e)
       })
-      if (identical(request$op, "execute")) capture_plot()
+      if (identical(request$op, "execute")) {
+        capture_plot()
+        available <- reasons <- structure(list(), names = character())
+        for (key in names(vector_cache)) {
+          item <- vector_cache[[key]]
+          if (is.null(item$plot)) reasons[[key]] <- item$reason else available[[key]] <- as.list(vector_formats)
+        }
+        reply$vectorPlots <<- available
+        reply$vectorPlotReasons <<- reasons
+      }
       reply$plots <<- plots
       if (isTRUE(request$op %in% c("start", "execute", "objects"))) reply$objects <<- objects()
       if (isTRUE(request$op %in% c("packages", "install", "update", "remove", "load",

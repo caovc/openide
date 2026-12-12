@@ -30,6 +30,7 @@ type Request struct {
 	PreviewID    string    `json:"previewID,omitempty"`
 	ID           int       `json:"id"`
 	Op           string    `json:"op"`
+	Format       string    `json:"format,omitempty"`
 	Code         string    `json:"code,omitempty"`
 	Name         string    `json:"name,omitempty"`
 	Query        string    `json:"query,omitempty"`
@@ -63,7 +64,11 @@ type Response struct {
 	Help        string    `json:"help"`
 	Table       *Table    `json:"table"`
 	Plots       []string  `json:"plots"`
-	Widget      string    `json:"widget"`
+	// The keys are session-local PNG basenames, not user-selected paths.
+	VectorPlots       map[string][]string `json:"vectorPlots"`
+	VectorPlotReasons map[string]string   `json:"vectorPlotReasons"`
+	PlotExport        string              `json:"plotExport"`
+	Widget            string              `json:"widget"`
 }
 
 type Object struct {
