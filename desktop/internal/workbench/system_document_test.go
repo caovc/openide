@@ -8,6 +8,32 @@ import (
 	"github.com/vivaui/viva/gfx"
 )
 
+func TestLinkedProjectDescriptorOpensTargetFolder(t *testing.T) {
+	for _, route := range []string{"system", "drop"} {
+		t.Run(route, func(t *testing.T) {
+			h, project, desktop := newTabsHarness(t)
+			project = resolvedPath(t, project)
+			descriptor := filepath.Join(project, "analysis.Rproj")
+			if err := os.WriteFile(descriptor, []byte("Version: 1.0\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			shortcut := filepath.Join(desktop, "shortcut.Rproj")
+			if err := os.Symlink(descriptor, shortcut); err != nil {
+				t.Skipf("file symlinks unavailable: %v", err)
+			}
+			if route == "system" {
+				h.app.openSystemDocument(shortcut)
+			} else {
+				h.app.fileDrop(gfx.FileDropEvent{Phase: gfx.FileDropDrop, Paths: []string{shortcut}})
+			}
+			h.await("project descriptor", func() bool { return h.app.project != nil })
+			if h.app.project.root != project || h.app.documentOnly {
+				t.Fatalf("opened %q, want descriptor's folder %q", h.app.project.root, project)
+			}
+		})
+	}
+}
+
 func TestSystemDocumentsPreserveProjectAndReuseIsolatedSession(t *testing.T) {
 	h, alpha, beta := newTabsHarness(t)
 	h.open(alpha)

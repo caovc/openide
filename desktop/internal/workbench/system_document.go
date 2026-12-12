@@ -2,10 +2,8 @@ package workbench
 
 import (
 	"context"
-	"path/filepath"
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/cli"
-	"github.com/caovc/openide/integrations"
 )
 
 // openSystemDocument receives Finder's Open With / default-app event. A file
@@ -14,16 +12,7 @@ import (
 func (a *App) openSystemDocument(path string) {
 	a.performed("editor.systemFile.open", surfaceMenu)
 	a.background(nil, kernelCallTimeout, func(ctx context.Context) func(*App) {
-		absolute, err := filepath.Abs(path)
-		file := false
-		if err == nil {
-			file, err = cli.Observe(ctx, a.kernel, absolute)
-			if file && err == nil {
-				if root, ok := integrations.ProjectFolder(absolute); ok {
-					absolute, file = root, false
-				}
-			}
-		}
+		absolute, file, err := cli.DocumentTarget(ctx, a.kernel, path)
 		if err == nil {
 			err = ctx.Err()
 		}

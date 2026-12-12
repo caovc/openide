@@ -1,76 +1,86 @@
 package workbench
 
 import (
-	"os"
+	"context"
+	"slices"
 
-	"github.com/caovc/openide/integrations"
-
+	"github.com/1lck/Lithe-IDEA/desktop/internal/cli"
 	"github.com/vivaui/viva/gfx"
 )
 
-// fileDrop routes files dropped on the window. The start screen opens a dropped folder as a
-// project; with a project open, files dropped on a terminal are typed into it.
+// The terminal takes precedence over the single-file editor. Project windows
+// accept files on a terminal only.
 func (a *App) fileDrop(event gfx.FileDropEvent) gfx.EventResult {
 	if a.documentOnly {
 		if result, handled := a.terminalFileDrop(event); handled {
 			return result
 		}
 		if event.Phase == gfx.FileDropDrop {
-			for _, path := range event.Paths {
-				info, err := os.Stat(path)
-				if err != nil {
-					a.operationFailed("single_file_drop", documentLogError(err))
-					continue
-				}
-				if info.IsDir() {
-					a.openProject(path)
-				} else if info.Mode().IsRegular() {
-					if root, project := integrations.ProjectFolder(path); project {
-						a.openProject(root)
-					} else if a.project == nil {
-						a.openStandaloneFile(path)
-					} else {
-						a.openFile(a.project, path)
-					}
-				}
-			}
+			a.openExternalPaths(event.Paths)
 		}
 		return gfx.EventResult{Handled: true, Repaint: true}
 	}
-	if a.project == nil {
-		return a.welcomeFileDrop(event)
+	if a.project != nil {
+		result, _ := a.terminalFileDrop(event)
+		return result
 	}
-	result, _ := a.terminalFileDrop(event)
-	return result
-}
-
-// welcomeFileDrop accepts either a directory or a recognized project descriptor.
-func (a *App) welcomeFileDrop(event gfx.FileDropEvent) gfx.EventResult {
 	if event.Phase != gfx.FileDropDrop {
 		return gfx.EventResult{}
 	}
-	folder := ""
-	for _, path := range event.Paths {
-		info, err := os.Stat(path)
-		if err != nil {
-			continue
+	a.openExternalPaths(event.Paths)
+	return gfx.EventResult{Handled: true, Repaint: true}
+}
+
+// Resolve drops and single-file picker results off the UI thread. The start
+// screen opens only the first project. The single-file editor opens each
+// target in order, sending projects to their own windows.
+func (a *App) openExternalPaths(paths []string) {
+	paths = slices.Clone(paths)
+	welcome := !a.documentOnly
+	a.background(nil, kernelCallTimeout, func(ctx context.Context) func(*App) {
+		type target struct {
+			path string
+			file bool
 		}
-		if info.Mode().IsRegular() {
-			if dir, ok := integrations.ProjectFolder(path); ok {
-				folder = dir
+		var targets []target
+		for _, path := range paths {
+			name, file, err := cli.DocumentTarget(ctx, a.kernel, path)
+			if ctx.Err() != nil {
+				a.backgroundFailedIn(ctx, "system_document_open", ctx.Err())
+				return nil
+			}
+			if err != nil {
+				a.backgroundFailedIn(ctx, "system_document_open", documentLogError(err))
+				continue
+			}
+			if welcome && file {
+				continue
+			}
+			targets = append(targets, target{name, file})
+			if welcome {
 				break
 			}
 		}
-		if info.IsDir() {
-			folder = path
-			break
+		return func(a *App) {
+			if welcome {
+				if a.project != nil || a.openingRoot != "" {
+					return
+				}
+				if len(targets) == 0 {
+					a.notifyInfo(a.text.Welcome.DropFolderOnly)
+					return
+				}
+				a.performed("workspace.drop.open", surfaceDragDrop)
+			}
+			for _, item := range targets {
+				if !item.file {
+					a.openProject(item.path)
+				} else if a.project == nil {
+					a.openStandaloneFile(item.path)
+				} else {
+					a.openFile(a.project, item.path)
+				}
+			}
 		}
-	}
-	if folder == "" {
-		a.notifyInfo(a.text.Welcome.DropFolderOnly)
-		return gfx.EventResult{Handled: true, Repaint: true}
-	}
-	a.performed("workspace.drop.open", surfaceDragDrop)
-	a.openProject(folder)
-	return gfx.EventResult{Handled: true, Repaint: true}
+	})
 }

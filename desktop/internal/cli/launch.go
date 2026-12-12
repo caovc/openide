@@ -39,6 +39,21 @@ func Target(ctx context.Context, kernel TargetKernel, path string) (string, bool
 	return abs, file, err
 }
 
+// DocumentTarget uses the same resolved project root as a launch, including
+// for links to project descriptors. Keep the chosen name of an ordinary file
+// so opening it again still finds its existing editor tab.
+func DocumentTarget(ctx context.Context, kernel TargetKernel, path string) (string, bool, error) {
+	if path == "" {
+		return "", false, os.ErrInvalid
+	}
+	target, file, err := Target(ctx, kernel, path)
+	if err != nil || !file {
+		return target, file, err
+	}
+	name, err := filepath.Abs(path)
+	return name, true, err
+}
+
 // Observe reads the native type of path and lets Core choose its session: file reports an
 // isolated document session, otherwise a project. Core refuses anything but a regular file
 // or a folder.

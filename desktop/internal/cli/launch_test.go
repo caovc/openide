@@ -98,3 +98,37 @@ func TestTargetOpensProjectDescriptorAsWorkspace(t *testing.T) {
 		}
 	}
 }
+
+func TestDocumentTargetClassifiesResolvedFileAndKeepsOrdinaryAlias(t *testing.T) {
+	project, desktop := t.TempDir(), t.TempDir()
+	root, err := filepath.EvalSymlinks(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	for _, tc := range []struct {
+		target, alias string
+		file          bool
+	}{
+		{"data.Rproj", "shortcut", false},
+		{"notes.txt", "shortcut.Rproj", true},
+	} {
+		path := filepath.Join(project, tc.target)
+		link := filepath.Join(desktop, tc.alias)
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(path, link); err != nil {
+			t.Skipf("file symlinks unavailable: %v", err)
+		}
+		want := root
+		if tc.file {
+			want = link
+		}
+		got, file, err := DocumentTarget(ctx, core.NewClient(), link)
+		if err != nil || got != want || file != tc.file {
+			t.Fatalf("%q resolved to %q, file=%v, err=%v; want %q, file=%v", tc.alias, got, file, err, want, tc.file)
+		}
+	}
+}

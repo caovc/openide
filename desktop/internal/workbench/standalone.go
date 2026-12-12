@@ -9,7 +9,6 @@ import (
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
-	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/ui"
 )
@@ -139,15 +138,7 @@ func (a *App) chooseStandaloneFile() {
 				a.notifyError(a.text.Errors.OpenFailed(err.Error()))
 				return
 			}
-			for _, path := range paths {
-				if dir, project := integrations.ProjectFolder(path); project {
-					a.openProject(dir)
-				} else if a.project == nil {
-					a.openStandaloneFile(path)
-				} else {
-					a.openFile(a.project, path)
-				}
-			}
+			a.openExternalPaths(paths)
 		}
 	})
 }
