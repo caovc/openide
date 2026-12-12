@@ -93,6 +93,7 @@ func (a *App) sessionConfig() app.Config {
 		EllipsisTooltips: true,
 	})
 	config := ui.Configure(a.root, base)
+	config.WindowBorderColor = windowcontrols.BorderColor()
 	// Composer acceptance precedes the page's textarea navigation. The native
 	// text service still owns composition and all ordinary editing commands.
 	pageKey, pageShortcut, pageText := config.OnKey, config.OnShortcut, config.TextInput

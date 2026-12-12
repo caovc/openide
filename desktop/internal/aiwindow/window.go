@@ -353,6 +353,7 @@ func (w *window) config() app.Config {
 		OnFrameChange:  w.placement.Framed,
 		OnMaximize:     func(maximized bool) { w.placement.Maximized = maximized },
 	})
+	config.WindowBorderColor = windowcontrols.BorderColor()
 	w.placement.Apply(&config, windowWidth, windowHeight)
 	// The language and the appearance can change between two paints: the palette and the theme
 	// that follows it are chosen again before the page reads them.

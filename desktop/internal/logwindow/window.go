@@ -283,6 +283,7 @@ func (w *window) config() app.Config {
 		OnMaximize:     func(maximized bool) { w.model.prefs.Window.Maximized = maximized },
 		OnClosed:       w.closed,
 	})
+	config.WindowBorderColor = windowcontrols.BorderColor()
 	w.model.prefs.Window.Apply(&config, 1100, 720)
 	// The language and the appearance can change between two paints: the palette and the
 	// theme that follows it are chosen again before the page reads them.

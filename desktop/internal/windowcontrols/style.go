@@ -8,6 +8,8 @@
 package windowcontrols
 
 import (
+	"runtime"
+
 	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
@@ -39,4 +41,18 @@ func Style(ink gfx.Color, text *i18n.Messages) app.WindowControlsStyle {
 		style.CloseName = text.Window.Close
 	}
 	return style
+}
+
+// BorderColor leaves frame styling to the platform. On macOS Viva draws a
+// one-point inner stroke using ClearColor by default. Hiding only that stroke
+// preserves the window background, native shadow and traffic lights.
+func BorderColor() func() app.Color {
+	return borderColorFor(runtime.GOOS)
+}
+
+func borderColorFor(platform string) func() app.Color {
+	if platform != "darwin" {
+		return nil
+	}
+	return func() app.Color { return app.Color{} }
 }

@@ -49,3 +49,15 @@ func TestStyleLeavesToVivaWhatItIsNotGiven(t *testing.T) {
 		t.Fatalf("style without ink or catalog = %+v, want the zero style", style)
 	}
 }
+
+func TestBorderColorHidesOnlyTheMacOSInnerStroke(t *testing.T) {
+	border := borderColorFor("darwin")
+	if border == nil || border().Alpha != 0 {
+		t.Fatal("macOS needs an explicitly transparent inner stroke")
+	}
+	for _, platform := range []string{"windows", "linux"} {
+		if borderColorFor(platform) != nil {
+			t.Errorf("%s should retain Viva's default border", platform)
+		}
+	}
+}
