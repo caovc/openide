@@ -2,6 +2,23 @@
 
 2026-12-12 在 Linux 环境用 Viva 无头工作台采集。重点检查相同数据在不同宽度、语言和主题下能否看清、辨认和操作。图标编号见[对照表](openide-science-icons.md)，表格中的数据正确性另按[验收清单](openide-grid-gap.md)核对。
 
+## 布局、菜单与会话设置
+
+| 检查场景 | 浅色 | 深色 |
+| --- | --- | --- |
+| R 预设，单独隐藏包管理，保留变量 | [中文](../screenshots/checks/science-profile-options-r-light-zh-Hans.png) | [英文](../screenshots/checks/science-profile-options-r-dark-en.png) |
+| SAS 预设，单独隐藏任务，保留流程 | [中文](../screenshots/checks/science-profile-options-sas-light-zh-Hans.png) | [英文](../screenshots/checks/science-profile-options-sas-dark-en.png) |
+| 640 × 520 的数据科学菜单，两个设置入口都能直接看到 | [英文](../screenshots/checks/compact-science-menu-light.png) | [中文](../screenshots/checks/compact-science-menu-dark.png) |
+| R 设置，实际查找程序、自动补全和管道选择 | [默认](../screenshots/checks/science-settings-r-light-default.png) | [默认](../screenshots/checks/science-settings-r-dark-default.png) |
+| R 路径校验，错误信息和按钮不能重叠 | [无效路径](../screenshots/checks/science-settings-r-light-invalid.png) | [无效路径](../screenshots/checks/science-settings-r-dark-invalid.png) |
+
+对照 [SAS 布局](../screenshots/checks/science-profile-preview-light-zh-Hans.png)和[两倍缩放小窗口](../screenshots/checks/science-profile-switch-2x.png)。项目名变长时，标题栏应保留两个切换按钮和选择面板的入口，侧栏最后一个按钮应位于状态栏上方。SAS 设置分别检查 [Windows 界面样例](../screenshots/checks/science-settings-sas-light-default.png)和[其他平台说明](../screenshots/checks/science-settings-sas-platform-default.png)。
+
+1. 打开本地 R 项目，运行 `x <- 21`，在控制台输入 `x * 2`，暂时不要提交。切到 SAS，确认日志和逻辑库没有显示 R 的内容。切回 R 后提交草稿，结果应为 42。
+2. 在 R 布局中移动日志、关闭包管理并调整右侧宽度，切换到 SAS 后单独隐藏结果。重新打开同一项目，应沿用最后选择的布局。只恢复当前布局，另一套布局及普通项目保持原样。
+3. 隐藏当前可见的分析页签，同组仍有页签时应自动显示其一。恢复终端按钮时，终端应保持关闭。执行计算或等待代理授权时，不允许更换布局。
+4. 保存 `Rscript` 或 SAS 服务的绝对路径后检查当前会话及下次启动。清空路径并点「应用路径」可恢复自动查找。关闭 R 自动补全后按 Ctrl+空格应仍有提示。在 Windows 的 SAS 设置中开启「保持当前面板」，运行脚本后焦点应留在原面板。
+
 ## 包管理和变量
 
 | 同一工作台场景 | 调整前 | 调整后 |
@@ -24,6 +41,8 @@
 
 ## 数据查看和分析
 
+- [浅色列概览](../screenshots/checks/science-grid-profile-light-zh-Hans.png)和[深色列概览](../screenshots/checks/science-grid-profile-dark-en.png)基于当前页。检查缺失值、数值分布和样本范围的标注。
+- [会话对象](../screenshots/checks/science-objects-dark-zh-Hans.png)、[运行中的 R 控制台](../screenshots/checks/science-interrupt-busy-dark-zh-Hans.png)和 [SAS 任务校验](../screenshots/checks/sas-tasks-validation-light-zh-Hans.png)分别检查对象层级、中断入口和校验反馈。
 - [表头模式](../screenshots/openide-grid-headers.png)与[筛选值清单](../screenshots/openide-grid-values.png)分别检查两行文本和跨搜索勾选。列图标、排序方向、过滤按钮与调整列宽的边界需要分开命中。
 - [图表导出菜单](../screenshots/checks/science-viewers-formats-dark.png)检查下拉菜单及格式选择。图形适配窗口、在编辑器中查看和在外部浏览器打开使用不同图形。
 - [SAS 查询设计器](../screenshots/sas-tasks-query-light-zh-Hans.png)、[流程图及代码](../screenshots/checks/sas-flow-expanded-light-zh-Hans.png)与[窄窗口结果页](../screenshots/checks/openide-sas-narrow-light.png)检查长文件名、操作可达性及首行代码。日志面板单独测试 160、280 和 800 三种宽度，最窄时级别、搜索、操作各占一行。
@@ -43,13 +62,17 @@ export OPENIDE_TEST_R_PLUGIN="$PWD/.artifacts/integrations/r-language/io.github.
 export LITHE_VISUAL_OUTPUT_DIR="$PWD/.artifacts/science-ui"
 mkdir -p "$LITHE_VISUAL_OUTPUT_DIR"
 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' \
-  -count=1 -v -timeout 15m -run '^Test(Science|SAS|VisualScience|VisualSAS)' ./internal/workbench
+  -count=1 -v -timeout 15m -run '^Test(Science|SAS|VisualScience|VisualSAS|DesktopMenus|VisualDesktopMenus|NativeMenu|StatusBar|VisualStatusBar|VisualStatusPath)' ./internal/workbench
+./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' \
+  -count=1 -v -run '^Test(Visual)?ScienceSettings' ./internal/settingswindow
 ```
 
-[包与变量对齐测试](../../desktop/internal/workbench/science_catalog_columns_test.go)检查实际文本和按钮的坐标、悬停信息与输入。另有[对象和字段类型映射](../../desktop/internal/workbench/science_icons_test.go)、[窄栏切换](../../desktop/internal/workbench/science_history_test.go)与 [SAS 窄栏测试](../../desktop/internal/workbench/science_sas_layout_test.go)。调试器相关用例另需真实的 R 和 Ark。右键菜单、快捷键、焦点、系统对话框和辅助功能仍需在目标平台实际操作。
+[包与变量对齐测试](../../desktop/internal/workbench/science_catalog_columns_test.go)检查实际文本和按钮的坐标、悬停信息与输入。另有[对象和字段类型映射](../../desktop/internal/workbench/science_icons_test.go)、[窄栏切换](../../desktop/internal/workbench/science_history_test.go)与 [SAS 窄栏测试](../../desktop/internal/workbench/science_sas_layout_test.go)。调试器相关用例另需真实的 R 和 Ark。
 
 ## 验证范围
 
-本轮桌面代码与 [9a86755](https://github.com/caovc/openide/commit/9a86755) 一致。上述工作台用例共通过 138 项顶层测试，其中有 18 项视觉测试，生成 117 张截图，没有跳过项。截图用于抽查，布局测试另行检查坐标和操作。R 4.5.0 运行 `node --test integrations/r/session/session.test.mjs` 通过 38 项，包括 haven 数据、对象元数据和绑定识别。离线图册的 242 个完整编号逐项搜索都只显示对应条目。
+本轮在 Linux 上分批执行回归和视觉用例，按顶层测试名去重，工作台共通过 304 项，无跳过项。其中 200 项属于数据科学和 SAS，其余覆盖菜单、项目、终端、代理历史、状态栏和设置保存等功能。上面的命令可复测与界面直接相关的部分。包含两倍缩放检查在内，共 27 项工作台测试生成了 157 张截图。设置窗口另有 6 张截图。本文列出供复核的代表场景。布局测试另行检查按钮坐标、选中状态和点击结果。
 
-截图以固定样例覆盖长短文本和空状态，另用真实 R 会话验证取数、对象、控制台与帮助。SAS 工作台截图取自模拟工作区，需在装有 SAS 的 Windows 机器检验 COM 和实际字段格式。AI 对话、附件、命令菜单和历史页做了抽样检查。这里没有把未检查过的插件、所有字体组合或 macOS 原生窗口行为列为通过。
+R 4.5.0 运行 `node --test integrations/r/session/session.test.mjs` 通过 42 项，包括 haven 数据、对象元数据和绑定识别。离线图册的 254 个完整编号逐项搜索都只显示对应条目。网页组件和 Shiny 的实测方式及适用边界见[浏览器测试记录](openide-widget-checks.md)。
+
+截图以固定样例覆盖长短文本和空状态。真实 R 会话用于验证取数、对象、控制台、帮助和切换布局后的对象与草稿保留。SAS 界面使用模拟工作区，COM 和实际字段格式仍需在装有 SAS 的 Windows 机器上验证。Apple Silicon 预览构建另用 [AppKit 测试程序](../../desktop/internal/macmenu/testdata/menu_check.m)检查原生菜单和命令派发。原生窗口的键盘、焦点、弹窗和辅助功能需要在目标系统手工验收。
