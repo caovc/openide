@@ -12,7 +12,6 @@ import (
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginservice"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
 	"github.com/vivaui/viva/app"
-	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/headless"
 )
 
@@ -99,6 +98,12 @@ func TestSkippedCase(t *testing.T) {
 			{StartLine: 18, EndLine: 20},
 			{StartLine: 22, EndLine: 24},
 		})
+		// Keep the open-file debounce from replacing this test's provider
+		// actions while the headless renderer captures the hover frame.
+		if d.actionTimer != nil {
+			d.actionTimer.Stop()
+			d.actionTimer = nil
+		}
 		a.clearEditorActions(d)
 		snapshot := editorActionSnapshot{documentID: d.id, version: d.view.Revision(), collection: d.actionCollection}
 		actions := []pluginservice.EditorAction{
@@ -153,7 +158,13 @@ func TestSkippedCase(t *testing.T) {
 
 	// Open the popup menu on line 8 (TestVersionMatchesMakefileVersion) to inspect colored menu icons.
 	cell := findGutterIconCell(t, d, 7, 0)
-	h.click(gfx.Point{X: cell.X + 6, Y: cell.Y + cell.Height/2})
+	// The hit target can be offset inside its cell. Move off the hover
+	// tooltip before clicking the center of the actual line action.
+	if err := h.driver.Move(center(cell).X, center(cell).Y); err != nil {
+		t.Fatal(err)
+	}
+	h.settle()
+	h.click(center(cell))
 	h.settle()
 	if !d.actionPanel.menuOpen {
 		t.Fatal("gutter action menu did not open")
