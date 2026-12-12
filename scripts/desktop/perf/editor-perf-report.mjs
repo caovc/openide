@@ -537,7 +537,12 @@ function readInput(path, what) {
 }
 
 function readBenchFile(path, what) {
-  const parsed = parseBenchOutput(readInput(path, what));
+  const text = readInput(path, what);
+  // With -count, a later successful sample can leave the package marked PASS.
+  // A failed sample may also share a line with the benchmark name.
+  const failure = /(?:^|[ \t])--- FAIL: (Benchmark\S+)/m.exec(text);
+  if (failure) throw new Error(`${what} ${path} contains a failed sample for ${failure[1]}`);
+  const parsed = parseBenchOutput(text);
   if (parsed.results.size === 0) throw new Error(`${what} ${path} contains no benchmark results`);
   return parsed;
 }

@@ -213,11 +213,12 @@ cmd_record() {
     local out
     out="$PERF_OUT_DIR/record-$(timestamp).txt"
     run_benchmarks "$PERF_DEFAULT_BENCH" 6 500ms "$large_bytes" "$out"
+    # Reject incomplete samples before appending to the machine's history.
+    write_report "$out" ''
     mkdir -p "$PERF_HISTORY_DIR"
     go -C "$ROOT_DIR/desktop" run github.com/vivaui/viva/tools/perfhistory record \
         -machine "$machine" -kind "$kind" -dir "$PERF_HISTORY_DIR" < "$out"
     printf 'Appended the run to %s/%s.jsonl\n' "$PERF_HISTORY_DIR" "$machine" >&2
-    write_report "$out" ''
 }
 
 cmd_compare() {

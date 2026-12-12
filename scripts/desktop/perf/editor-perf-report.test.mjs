@@ -432,6 +432,24 @@ test('the shipped workbench budget file is valid, unshadowed and covers every sc
   }
 });
 
+test('the command line rejects a failed sample even when the last repetition passed', (t) => {
+  const dir = tempDir(t);
+  const budgets = join(dir, 'budgets.json');
+  const valid = join(dir, 'valid.txt');
+  const partial = join(dir, 'partial.txt');
+  const sample = benchLine(SMALL, 1000, 0, 0);
+  writeFileSync(budgets, JSON.stringify(budgetsOf({ pattern: '^Benchmark', nsMax: 2000 })));
+  writeFileSync(valid, sample);
+  writeFileSync(partial, sample + SMALL + '-10\t--- FAIL: ' + SMALL + '\n' + sample + 'PASS\n');
+
+  for (const args of [[partial], ['--base', partial, valid]]) {
+    const run = runCli(['--budgets', budgets, ...args]);
+    assert.equal(run.status, 1, run.stderr);
+    assert.match(run.stderr, /partial\.txt contains a failed sample for Benchmark/);
+    assert.equal(run.stdout, '');
+  }
+});
+
 test('the command line titles the report as asked', (t) => {
   const dir = tempDir(t);
   const budgets = join(dir, 'budgets.json');
