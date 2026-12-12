@@ -1,0 +1,6 @@
+OpenIDE SAS uses a condensed reference generated from server/pubsdata in
+https://github.com/sassoftware/vscode-sas-extension at
+fe5e65e3c00cf8cbdf2656bbb7b8d6b46be7b4f0.
+Copyright SAS Institute Inc. Distributed under the Apache License, Version 2.0.
+See SAS-LICENSE.txt. The reference is filtered and reorganized for the .NET
+language server. This package is independent of SAS Institute.

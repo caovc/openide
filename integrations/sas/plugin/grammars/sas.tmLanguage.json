@@ -1,0 +1,20 @@
+{
+  "scopeName": "source.sas",
+  "name": "SAS",
+  "patterns": [
+    { "name": "comment.block.sas", "begin": "/\\*", "end": "\\*/" },
+    { "name": "comment.line.sas", "begin": "(?:^\\s*\\*|%\\*)", "end": ";" },
+    { "name": "string.quoted.single.sas", "begin": "'", "end": "'(?!')", "patterns": [{ "match": "''", "name": "constant.character.escape.sas" }] },
+    { "name": "string.quoted.double.sas", "begin": "\"", "end": "\"(?!\")", "patterns": [{ "match": "\"\"", "name": "constant.character.escape.sas" }, { "include": "#macro" }] },
+    { "name": "string.unquoted.sas", "begin": "(?i)\\b(?:datalines|cards|lines)4\\s*;", "end": "^;;;;" },
+    { "name": "string.unquoted.sas", "begin": "(?i)\\b(?:datalines|cards|lines)\\s*;", "end": "^;" },
+    { "include": "#macro" },
+    { "name": "entity.name.function.sas", "match": "(?i)\\bproc\\s+[a-z_]\\w*" },
+    { "name": "keyword.control.sas", "match": "(?i)\\b(data|run|quit|if|then|else|do|to|by|end|until|while|set|merge|keep|retain|array|length|put|input|output|format|informat|where|var|options|select|from|as|group|having|join|on|order|class|tables|model|libname|filename|ods|title|drop|rename|label|call|delete|return|stop)\\b" },
+    { "name": "support.function.sas", "match": "(?i)\\b[a-z_]\\w*(?=\\s*\\()" },
+    { "name": "constant.numeric.sas", "match": "(?i)\\b[0-9]+(?:\\.[0-9]+)?(?:e[-+]?[0-9]+)?\\b" }
+  ],
+  "repository": {
+    "macro": { "name": "variable.other.sas", "match": "(?i)(?:&+|%)[a-z_]\\w*\\.?" }
+  }
+}

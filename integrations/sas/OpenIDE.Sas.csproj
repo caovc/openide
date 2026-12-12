@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Version>0.1.0</Version>
+    <DebugType>embedded</DebugType>
+    <ReferenceDir>$(BaseIntermediateOutputPath)reference/</ReferenceDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="tests/**/*.cs" />
+    <InternalsVisibleTo Include="OpenIDE.Sas.Tests" />
+    <EmbeddedResource Include="$(ReferenceDir)catalog.json" LogicalName="catalog.json" />
+    <Content Include="$(ReferenceDir)SAS-LICENSE.txt" Link="SAS-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="plugin/**/*" Link="%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="BuildReference" BeforeTargets="PrepareForBuild"
+          Inputs="scripts/catalog.mjs" Outputs="$(ReferenceDir)catalog.json;$(ReferenceDir)SAS-LICENSE.txt">
+    <Exec Command="node scripts/catalog.mjs" />
+  </Target>
+
+  <Target Name="ZipPlugin" AfterTargets="Publish" Condition="'$(SasPluginZip)' != ''">
+    <ItemGroup>
+      <RuntimeLicense Include="%(ResolvedRuntimePack.PackageDirectory)/LICENSE.TXT;%(ResolvedRuntimePack.PackageDirectory)/THIRD-PARTY-NOTICES.TXT"
+                      Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
+    </ItemGroup>
+    <Error Condition="'@(RuntimeLicense)' == ''" Text="Missing .NET runtime license." />
+    <Copy SourceFiles="@(RuntimeLicense)" DestinationFolder="$(PublishDir)" />
+    <ZipDirectory SourceDirectory="$(PublishDir)" DestinationFile="$(SasPluginZip)" Overwrite="true" />
+  </Target>
+</Project>

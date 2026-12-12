@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 0,
+  "pluginAPIVersion": 0,
+  "id": "io.github.caovc.sas",
+  "displayName": "OpenIDE SAS",
+  "version": "0.1.0",
+  "vendor": {
+    "id": "io.github.caovc",
+    "displayName": "OpenIDE",
+    "signatureRequirement": "none"
+  },
+  "requires": { "languages": 0, "languageServers": 1 },
+  "permissions": ["languageServer.launch"],
+  "activationEvents": ["onLanguage:sas"],
+  "languages": [{
+    "id": "sas",
+    "displayName": "SAS",
+    "fileExtensions": ["sas"],
+    "grammar": { "kind": "textmate", "path": "grammars/sas.tmLanguage.json" },
+    "configuration": {
+      "blockComment": ["/*", "*/"],
+      "brackets": [["(", ")"], ["[", "]"]],
+      "autoClosingPairs": [["(", ")"], ["[", "]"], ["\"", "\""], ["'", "'"]]
+    }
+  }],
+  "languageServers": [{
+    "languageID": "sas",
+    "languageIdentifier": "sas",
+    "launch": { "kind": "packaged", "path": "OpenIDE.Sas.exe" },
+    "arguments": ["--lsp"],
+    "validationArguments": ["--version"],
+    "executesProjectCode": false,
+    "remote": "unsupported"
+  }]
+}
