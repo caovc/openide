@@ -6,6 +6,18 @@
 extern void openide_arrange_menu(const char *, const char *, const char *,
                                  const char *, const char *, const char *);
 
+@interface MenuProbe : NSObject
+@property(nonatomic) NSInteger calls;
+- (void)openSettings:(NSMenuItem *)sender;
+@end
+
+@implementation MenuProbe
+- (void)openSettings:(NSMenuItem *)sender {
+    assert(sender.tag == 42);
+    self.calls++;
+}
+@end
+
 static NSMenu *addMenu(NSMenu *bar, NSString *name) {
     NSMenu *menu = [[NSMenu alloc] initWithTitle:name];
     // Viva supplies a titled submenu on an initially untitled item.
@@ -33,6 +45,9 @@ static void checkMenus(BOOL chinese) {
     action(file, @"Save", @"s");
     [file addItem:[NSMenuItem separatorItem]];
     NSMenuItem *settings = action(file, chinese ? @"设置" : @"Settings", @",");
+    MenuProbe *probe = [[MenuProbe alloc] init];
+    settings.target = probe;
+    settings.action = @selector(openSettings:);
     settings.tag = 42;
     NSMenu *help = addMenu(bar, chinese ? @"帮助" : @"Help");
     help.autoenablesItems = NO;
@@ -55,14 +70,20 @@ static void checkMenus(BOOL chinese) {
         assert(application.itemArray.firstObject == about);
         assert([application itemAtIndex:1] == updates && !updates.enabled);
         assert([application itemAtIndex:3] == settings);
-        assert([settings.keyEquivalent isEqualToString:@","] && settings.target == NSApp);
-        assert(settings.tag == 42 && settings.action == @selector(orderFrontStandardAboutPanel:));
+        assert([settings.keyEquivalent isEqualToString:@","] && settings.target == probe);
+        assert(settings.enabled && settings.action == @selector(openSettings:));
+        assert([NSApp sendAction:settings.action to:settings.target from:settings]);
+        assert(probe.calls == i + 1);
         assert(application.itemArray.lastObject == quit);
         assert(NSApp.servicesMenu && NSApp.windowsMenu == window && NSApp.helpMenu == help);
         assert(bar.itemArray.lastObject.submenu == help);
         assert(file.numberOfItems == 1 && help.numberOfItems >= 1);
         assert(!help.itemArray.lastObject.isSeparatorItem);
     }
+    settings.target = nil;
+#if !__has_feature(objc_arc)
+    [probe release];
+#endif
 }
 
 int main(void) {

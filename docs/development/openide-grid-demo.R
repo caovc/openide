@@ -2,6 +2,7 @@
 # 在一次性项目中从仓库根目录运行，重复执行会重新创建同名样例对象。
 # Rscript --vanilla docs/development/openide-grid-demo.R
 # 在 R 控制台运行 source("docs/development/openide-grid-demo.R", encoding = "UTF-8")
+# 使用预览包时把脚本复制到项目根目录，运行 source("OpenIDE-Grid-Demo.R", encoding = "UTF-8")
 # 然后逐条运行 View(demo)、View(other) 或 View(head(demo))。
 
 # GRID-001 至 008、021、027、040、048、060 至 062
