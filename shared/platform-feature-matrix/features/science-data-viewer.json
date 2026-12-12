@@ -5,7 +5,7 @@
   "capability": "在原生编辑器标签中分页或连续滚动查看数据，应用多列排序和组合筛选，刷新命名表，查看已加载范围的列统计和记录，复制或导出选区，导出全部筛选结果。",
   "owner": "OpenIDE",
   "verification": "同时打开两张表，切换、拆分和关闭标签。验证范围选择、复制、行列分页、列概览、排序、筛选及 CSV 和 TSV 导出。调整列顺序后刷新，确认旧条件失效、旧页无法导出。核对当前页缺失分母、直方图和分类频数。跨列页刷新含暂停条件的筛选，核对列变化和源行数未知的情况。测试按值筛选的右键菜单、Shift+F10、条件暂停与恢复、跨列页排序摘要、零匹配清除筛选和导出绝对范围。以百万行真实 R 数据验证反向滚动、重试、换列和旧选区清理。以 65 列数据覆盖按条件全量导出，核对跨批次行序、取消、源变化、目标冲突及 SAS 单次读取上限。",
-  "notes": "连续滚动按需加载相邻行，最多保留 1500 行，列仍按窗口读取。R 与 SAS 按完整表格的列序号处理排序和筛选。统计使用已加载范围的显示值。执行代码后，命名表需要刷新，表达式快照保持静态。R 返回源行数。SAS 筛选后只统计匹配行数，源行数未知时不估算。暂停的条件只在本地保留，刷新时仍校验引用列身份。SAS 全结果导出限单次查询可读的 500 行、100 列。",
+  "notes": "连续滚动时 R 按需加载相邻行，最多保留 1500 行。SAS 每次读取最多 500 行的完整窗口，重叠字段变化时提示刷新。列仍按窗口读取。R 与 SAS 按完整表格的列序号处理排序和筛选。统计使用已加载范围的显示值。执行代码后，命名表需要刷新，表达式快照保持静态。R 返回源行数。SAS 筛选后只统计匹配行数，源行数未知时不估算。暂停的条件只在本地保留，刷新时仍校验引用列身份。SAS 全结果导出限单次查询可读的 500 行、100 列。",
   "macos": {
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
@@ -59,7 +59,8 @@
       "desktop/internal/workbench/science_grid_scroll_session_test.go",
       "desktop/internal/workbench/science_grid_scroll_view_visual_test.go",
       "desktop/internal/workbench/science_grid_export_all_test.go",
-      "desktop/internal/workbench/science_grid_export_job_test.go"
+      "desktop/internal/workbench/science_grid_export_job_test.go",
+      "desktop/internal/workbench/science_grid_scroll_sas_test.go"
     ]
   },
   "linux": {

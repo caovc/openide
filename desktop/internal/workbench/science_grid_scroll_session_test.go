@@ -76,7 +76,7 @@ func TestScienceGridScrollRSession(t *testing.T) {
 	}
 }
 
-// At -benchtime=4000x each subbenchmark traverses a million rows forward
+// At -benchtime=8500x each subbenchmark traverses a million rows forward
 // and back. Supply fresh provider blocks so retention regressions cannot
 // hide behind aliases to one immutable fixture. No live interpreter is used.
 func BenchmarkScienceGridScrollWindow(b *testing.B) {
@@ -130,11 +130,11 @@ func BenchmarkScienceGridScrollWindow(b *testing.B) {
 					g.Cell(top-g.page.Offset+i, 1)
 				}
 				req, ok := g.nextScrollRows()
-				if !ok || req.Limit != block {
+				if !ok || provider == "SAS" && !g.prepareSASWindow(&req) || req.Limit != block {
 					b.Fatal("read stalled at", top)
 				}
 				tab.receiveScrollRows(req, datasession.Response{OK: true, Table: fetch(req.Offset)})
-				if g.scrollTopRow() != top || g.Len() > 3*block || len(g.previews) != g.Len() || g.scrollError != "" ||
+				if g.scrollTopRow() != top || g.Len() > 3*block || provider == "SAS" && g.Len() > block || len(g.previews) != g.Len() || g.scrollError != "" ||
 					*g.raw(0, 1) != strconv.Itoa(g.page.Offset+1) || *g.raw(g.Len()-1, 1) != strconv.Itoa(g.page.Offset+g.Len()) {
 					b.Fatal("unbounded or discontinuous window at", top)
 				}

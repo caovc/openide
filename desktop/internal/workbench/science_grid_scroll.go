@@ -6,6 +6,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -13,6 +14,7 @@ import (
 // including retries of the same offset. Pages are immutable after acceptance.
 type gridScroll struct {
 	continuous, selectionDropped bool
+	sasWindow                    bool
 	scrollError                  string
 	scrollKey                    uint64
 	pendingRows                  *gridScrollRead
@@ -23,6 +25,7 @@ type gridScrollRead struct {
 	page                    *datasession.Table
 	key                     uint64
 	offset, limit, capacity int
+	replace                 bool
 }
 
 func (g *scienceGrid) resetScroll() {
@@ -73,14 +76,18 @@ func (g *scienceGrid) nextScrollRows() (datasession.Request, bool) {
 	first := g.scrollTopRow() - start
 	below := max(0, n-first-visible)
 	margin := max(1, min(step/3, visible*2, 40))
+	// A short configured page may be smaller than the viewport. Leave
+	// enough room for both margins to avoid alternating reads at rest.
+	capacity := min(1500, max(step*3, visible+step+margin*2+1))
+	if g.sasWindow {
+		capacity = min(capacity, 500)
+		margin = min(margin, max(0, (capacity-visible)/2-1))
+	}
 	up := first <= margin && start > 0
 	down := below <= margin && n < g.page.Total-start
 	if !up && !down {
 		return req, false
 	}
-	// A short configured page may be smaller than the viewport. Leave
-	// enough room for both margins to avoid alternating reads at rest.
-	capacity := min(1500, max(step*3, visible+step+margin*2+1))
 	if n >= capacity && first <= margin && below <= margin {
 		return req, false
 	}
@@ -128,12 +135,55 @@ func (a *App) postScienceScroll(p *project, tab *scienceTableTab, req datasessio
 			return
 		}
 		if p.science.client != nil && p.trust.allowed() {
+			if p.science.active() == &integrations.SAS && !g.prepareSASWindow(&req) {
+				return
+			}
 			a.sendScienceTo(p, req, tab)
 		}
 		if !p.science.busy && g.scrollMatches(req) {
 			g.scrollFailed()
 		}
 	})
+}
+
+// SAS runs each page as a separate query. A non-unique ORDER BY (or no
+// ordering) can put equal keys in a different order on the next call.
+// Request the entire next window at once, keeping the viewport near its
+// center and clipping to the bridge's 500-row limit at both ends.
+func (g *scienceGrid) prepareSASWindow(req *datasession.Request) bool {
+	r := g.pendingRows
+	g.sasWindow = true
+	size := min(r.capacity, 500, g.page.Total)
+	top := g.scrollTopRow()
+	visible := min(size, int(math.Ceil(float64(g.state.Scroll.Viewport/g.rowHeight())))+1)
+	start := min(max(0, top-(size-visible)/2), g.page.Total-size)
+	if start == g.page.Offset && size == g.Len() {
+		// The viewport moved back before this request was dispatched, or
+		// the entire fetch budget is already visible.
+		g.pendingRows = nil
+		return false
+	}
+	r.replace, r.offset, r.limit = true, start, size
+	req.Offset, req.Limit = start, size
+	return true
+}
+
+// Compare the complete overlap, including non-key fields and missing
+// values. A single changed row invalidates coordinates in the old result.
+func sameGridOverlap(old, next *datasession.Table) bool {
+	first := max(old.Offset, next.Offset)
+	end := min(old.Offset+len(old.Rows), next.Offset+len(next.Rows))
+	if first >= end {
+		return false
+	}
+	for i := first; i < end; i++ {
+		left, right := i-old.Offset, i-next.Offset
+		if len(old.RowNames) > 0 && old.RowNames[left] != next.RowNames[right] ||
+			!slices.EqualFunc(old.Rows[left], next.Rows[right], gridResultCellEqual) {
+			return false
+		}
+	}
+	return true
 }
 
 func (r *gridScrollRead) valid(part *datasession.Table) bool {
@@ -190,8 +240,11 @@ func (tab *scienceTableTab) receiveScrollRows(req datasession.Request, r datases
 		return
 	}
 	old := read.page
-	start, end := min(old.Offset, part.Offset), max(old.Offset+len(old.Rows), part.Offset+len(part.Rows))
-	if end-start > read.capacity {
+	start, end := part.Offset, part.Offset+len(part.Rows)
+	if !read.replace {
+		start, end = min(old.Offset, start), max(old.Offset+len(old.Rows), end)
+	}
+	if !read.replace && end-start > read.capacity {
 		if part.Offset < old.Offset {
 			end = start + read.capacity
 		} else {
@@ -203,6 +256,15 @@ func (tab *scienceTableTab) receiveScrollRows(req datasession.Request, r datases
 	top := g.scrollTopRow()
 	bottom := old.Offset + min(len(old.Rows), int(math.Ceil(float64((g.state.Scroll.Offset+g.state.Scroll.Viewport)/g.rowHeight()))))
 	if start > top || end < bottom {
+		return
+	}
+	if read.replace {
+		if !sameGridOverlap(old, part) {
+			tab.markStale()
+			return
+		}
+		g.detail = gridDetail{}
+		tab.acceptScrollWindow(part, make([][]string, len(part.Rows)))
 		return
 	}
 
@@ -231,13 +293,19 @@ func (tab *scienceTableTab) receiveScrollRows(req datasession.Request, r datases
 			}
 		}
 	}
-	g.page, g.previews = &merged, previews
-	g.request.Offset = start
+	tab.acceptScrollWindow(&merged, previews)
+}
+
+func (tab *scienceTableTab) acceptScrollWindow(page *datasession.Table, previews [][]string) {
+	g := &tab.grid
+	delta := g.page.Offset - page.Offset
+	g.page, g.previews = page, previews
+	g.request.Offset = page.Offset
 	tab.page, tab.request = g.page, g.request
 	g.rowJump, g.status = gridJump{}, gridStatus{}
 	g.detail.structures = nil
 	g.overview.profile = nil
-	g.rebaseRows(old.Offset - start)
+	g.rebaseRows(delta)
 }
 
 // A selection is a snapshot of specific rows, including Ctrl+A. It never
@@ -261,10 +329,15 @@ func (g *scienceGrid) rebaseRows(delta int) {
 	// Control+arrows can move the cursor independently of the selection.
 	// Losing only that cursor must not discard a retained selection.
 	if current >= 0 && !valid(current) {
-		g.cells, g.detail = gridCells{}, gridDetail{}
-		g.inspecting, g.active = false, 0
-		g.state.Select(-1)
-		current = -1
+		if g.cells.anchorColumn > 0 {
+			current = g.cells.anchorRow
+			g.state.Select(current)
+		} else {
+			g.cells, g.detail = gridCells{}, gridDetail{}
+			g.inspecting, g.active = false, 0
+			g.state.Select(-1)
+			current = -1
+		}
 	}
 	if delta == 0 {
 		return
