@@ -75,11 +75,12 @@ cp docs/development/openide-widgets-demo.R "$out/OpenIDE-Widgets-Demo.R"
 cp docs/development/openide-shiny-demo.R "$out/OpenIDE-Shiny-Demo.R"
 cp docs/development/macos-arm64.md "$out/README.md"
 git rev-parse HEAD > "$out/COMMIT.txt"
+printf '%s\n' "$version" > "$out/VERSION.txt"
 (
     cd "$out"
     unzip -tq Plugins/R-Posit-Ark.zip
     unzip -tq Plugins/OpenIDE-ACP.zip
     shasum -a 256 OpenIDE-arm64.dmg Plugins/*.zip OpenIDE-Icons.html OpenIDE-Grid-Demo.R \
-        OpenIDE-Widgets-Demo.R OpenIDE-Shiny-Demo.R README.md COMMIT.txt > SHA256SUMS.txt
+        OpenIDE-Widgets-Demo.R OpenIDE-Shiny-Demo.R README.md COMMIT.txt VERSION.txt > SHA256SUMS.txt
     shasum -a 256 -c SHA256SUMS.txt
 )
