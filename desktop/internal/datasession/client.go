@@ -18,6 +18,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/buildprocess"
 	"github.com/caovc/openide/desktop/internal/loginenv"
+	"github.com/caovc/openide/desktop/internal/scienceprefs"
 	"github.com/caovc/openide/desktop/internal/toolchain"
 	"github.com/caovc/openide/integrations"
 	"github.com/caovc/openide/integrations/r/rhome"
@@ -34,6 +35,7 @@ type Client struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 	provider    *integrations.Provider
+	executable  string
 	root        string
 	mu          sync.Mutex
 	next        int
@@ -52,8 +54,15 @@ type Client struct {
 }
 
 func New(parent context.Context, provider *integrations.Provider, root string) *Client {
+	return NewWithExecutable(parent, provider, root, "")
+}
+
+// NewWithExecutable snapshots the selected launcher for this session only.
+// Keep the provider identity for protocol handling and R interrupt support.
+// An empty launcher uses the same discovery as New.
+func NewWithExecutable(parent context.Context, provider *integrations.Provider, root, executable string) *Client {
 	ctx, cancel := context.WithCancel(parent)
-	c := &Client{ctx: ctx, cancel: cancel, provider: provider, root: root, done: make(chan struct{})}
+	c := &Client{ctx: ctx, cancel: cancel, provider: provider, root: root, executable: executable, done: make(chan struct{})}
 	// A successful start transfers ownership of done to the process waiter.
 	// Cover cancellation before or during a failed start as well.
 	context.AfterFunc(ctx, func() {
@@ -103,6 +112,22 @@ func (c *Client) takeLog() string {
 	return strings.ToValidUTF8(text, "�")
 }
 
+// DiscoverExecutable reports the default launcher without opening a session.
+// Run off the UI thread. macOS discovery may query a version manager for RHOME.
+func DiscoverExecutable(ctx context.Context, provider *integrations.Provider) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if provider == nil {
+		return "", ErrUnavailable
+	}
+	spec, err := sessionCommand(ctx, provider, runtime.GOOS, rhome.MacDefaults())
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	return spec.Executable, err
+}
+
 // Explicit commands always win. For the default macOS R launcher, honor
 // R_HOME like Ark, then the normal toolchain lookup. Finder can start the
 // app with no Rscript on PATH even when CRAN's R is installed.
@@ -143,9 +168,21 @@ func sessionCommand(ctx context.Context, provider *integrations.Provider, platfo
 	return spec, fmt.Errorf("%w: %s", ErrUnavailable, provider.Executable)
 }
 
+func (c *Client) command() (buildprocess.Spec, error) {
+	if c.executable == "" {
+		return sessionCommand(c.ctx, c.provider, runtime.GOOS, rhome.MacDefaults())
+	}
+	// A saved launcher may have moved or lost its permissions. Do not
+	// silently start a different installation from PATH in that case.
+	if err := scienceprefs.ValidateExecutable(c.executable); err != nil {
+		return buildprocess.Spec{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	return buildprocess.Spec{Executable: c.executable, Environment: make(map[string]string)}, nil
+}
+
 func (c *Client) start() error {
 	provider := c.provider
-	spec, err := sessionCommand(c.ctx, provider, runtime.GOOS, rhome.MacDefaults())
+	spec, err := c.command()
 	if err != nil {
 		return err
 	}
