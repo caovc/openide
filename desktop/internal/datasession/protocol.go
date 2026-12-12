@@ -21,11 +21,12 @@ type Filter struct {
 // ColumnGuard identifies a field used by a saved sort or filter. On refresh
 // both interpreters check it against the full source, before applying rules.
 type ColumnGuard struct {
-	Column int    `json:"column"`
-	Name   string `json:"name"`
-	Type   string `json:"type"`
-	Format string `json:"format,omitempty"`
-	Nested bool   `json:"nested,omitempty"`
+	Storage string `json:"storage,omitempty"`
+	Column  int    `json:"column"`
+	Name    string `json:"name"`
+	Type    string `json:"type"`
+	Format  string `json:"format,omitempty"`
+	Nested  bool   `json:"nested,omitempty"`
 }
 
 type Request struct {
@@ -116,6 +117,7 @@ type Package struct {
 }
 
 type Column struct {
+	Storage   string `json:"storage,omitempty"`
 	Ambiguous bool   `json:"ambiguous,omitempty"`
 	Nested    bool   `json:"nested,omitempty"`
 	Label     string `json:"label"`
@@ -134,6 +136,8 @@ type CellDetail struct {
 }
 
 type Table struct {
+	// Code following View(name) in the same submission may have changed it.
+	Stale bool `json:"stale,omitempty"`
 	// RejectedColumns contains the original ordinals that could not be
 	// verified. The returned page has no column filters or ordering applied.
 	RejectedColumns []int        `json:"rejectedColumns,omitempty"`

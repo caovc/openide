@@ -417,6 +417,9 @@ local({
       if (length(shape)) type <- shape_kind(shape)
     }
     header <- list(name = name, type = if (is.null(type)) typeof(column) else type)
+    # A class such as ts or haven_labelled can hold text or numbers. Its
+    # name alone cannot tell whether an old comparison is still meaningful.
+    if (is.object(column)) header$storage <- typeof(column)
     header$label <- header_text(attr(column, "label", exact = TRUE), 256L)
     if (is.null(header$label) && !is.null(labels)) {
       header$label <- header_text(.subset2(labels, j), 256L)
@@ -824,11 +827,13 @@ local({
       if (j > ncol(x) || !length(fields) || ambiguous[[j]] ||
           !identical(g[["name"]], fields[[j]])) return(FALSE)
       if (is_matrix(x)) {
-        return(identical(g[["type"]], typeof(x)) && !flag(g[["nested"]]) && !nzchar(text_field(g[["format"]])))
+        return(identical(g[["type"]], typeof(x)) && !flag(g[["nested"]]) &&
+               is.null(g[["storage"]]) && !nzchar(text_field(g[["format"]])))
       }
       column <- x[[j]]
       header <- column_header(fields[[j]], column, NULL, j)
-      identical(g[["type"]], header$type) && identical(g[["format"]], header$format) &&
+      identical(g[["type"]], header$type) && identical(g[["storage"]], header$storage) &&
+        identical(g[["format"]], header$format) &&
         identical(flag(g[["nested"]]), nested_column(column))
     }, logical(1L))
     positions[!matches]
@@ -1174,8 +1179,19 @@ local({
   }
 
   execute <- function(code) {
+    # A named View() can be followed by another assignment (even an error
+    # after a partial write) in the same submission. Do not look up the name
+    # again here: the binding may have been removed or replaced with a getter.
+    terminal_view <- FALSE
+    on.exit({
+      if (!terminal_view && !is.null(reply$table) && is.null(reply$table$previewID)) {
+        reply$table$stale <<- TRUE
+      }
+    }, add = TRUE)
     for (expr in parse(text = code, encoding = "UTF-8")) {
+      terminal_view <- FALSE
       value <- withVisible(eval(expr, envir = .GlobalEnv))
+      terminal_view <- is.call(expr) && identical(expr[[1L]], quote(View))
       assign(".Last.value", value$value, envir = .GlobalEnv)
       if (!value$visible) next
       result <- value$value

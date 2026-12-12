@@ -174,10 +174,10 @@ test("table and View resolve metadata by position before slicing duplicate and t
   );
   const expected = [
     { name: "dup", type: "integer", label: "Study ID", format: "BEST8.", ambiguous: true },
-    { name: "dup", type: "factor", label: "组别", ambiguous: true },
-    { name: "day", type: "Date", format: "YYMMDD10." },
-    { name: "seen", type: "POSIXct", format: "DATETIME20." },
-    { name: "rank", type: "ordered", format: "F1.0" },
+    { name: "dup", type: "factor", storage: "integer", label: "组别", ambiguous: true },
+    { name: "day", type: "Date", storage: "double", format: "YYMMDD10." },
+    { name: "seen", type: "POSIXct", storage: "double", format: "DATETIME20." },
+    { name: "rank", type: "ordered", storage: "integer", format: "F1.0" },
     { name: "code", type: "character", format: "%9s" },
   ];
   for (const reply of [first, preview, empty]) {
@@ -188,6 +188,39 @@ test("table and View resolve metadata by position before slicing duplicate and t
   assert.deepEqual(second.table.columns, expected.slice(1, 3));
   assert.deepEqual(second.table.rows, [["B", "2026-01-02"]]);
   assert.deepEqual(matrix.table.columns, Array(2).fill({ name: "dup", type: "integer", ambiguous: true }));
+});
+
+test("named View results warn about later statements without resolving the binding again", t => {
+  const { run } = fixture(t);
+  const [normal, changed, removed, block, snapshot] = run(
+    execute("d <- data.frame(id=1:2); View(d)"),
+    execute("View(d); d$id <- 2:3"),
+    execute("View(d); rm(d); stop('removed')"),
+    execute("{ d <- data.frame(id=4:5); View(d); d$id <- 5:6 }"),
+    execute("View(head(d)); rm(d)"),
+  );
+  assert.equal(normal.table.stale, undefined);
+  assert.equal(changed.table.stale, true);
+  assert.deepEqual(changed.table.rows, [["1"], ["2"]]);
+  assert.equal(removed.ok, false);
+  assert.equal(removed.table.stale, true);
+  assert.equal(block.table.stale, true);
+  assert.equal(snapshot.table.stale, undefined);
+  assert.ok(snapshot.table.previewID);
+});
+
+test("guarded refresh detects a numeric to character change behind the same R class", t => {
+  const { run } = fixture(t);
+  const req = { op: "table", name: "x", refresh: true, filters: [{ column: 1, op: "ge", value: "10" }],
+    columnGuards: [{ column: 1, name: "score", type: "ts", storage: "double" }] };
+  const [view, initial, , changed] = run(
+    execute("x <- data.frame(score=1:3); x$score <- ts(c(2,10,20)); View(x)"), req,
+    execute('x$score <- ts(c("2","10","20"))'), req,
+  );
+  assert.equal(view.table.columns[0].storage, "double");
+  assert.deepEqual(initial.table.rows, [["10"], ["20"]]);
+  assert.deepEqual(changed.table.rejectedColumns, [1]);
+  assert.equal(changed.table.columns[0].storage, "character");
 });
 
 test("guarded refresh checks the full schema before using old sort and filter ordinals", t => {
@@ -267,9 +300,9 @@ test("haven read_sas and labelled vectors retain imported formats, classes and r
   assert.deepEqual(columns[0], { name: "Sepal_Length", type: "numeric", format: "BEST", label: "萼片长度" });
   assert.deepEqual(columns.slice(4), [
     { name: "Species", type: "character", format: "$" },
-    { name: "code", type: "haven_labelled", label: "同意" },
-    { name: "other", type: "haven_labelled" },
-    { name: "stage", type: "haven_labelled_spss", label: "阶段" },
+    { name: "code", type: "haven_labelled", storage: "double", label: "同意" },
+    { name: "other", type: "haven_labelled", storage: "character" },
+    { name: "stage", type: "haven_labelled_spss", storage: "double", label: "阶段" },
   ]);
   assert.deepEqual(page.table.columns, columns.slice(4));
   assert.deepEqual(page.table.rows, [["setosa", null, "b", "2"]]);
