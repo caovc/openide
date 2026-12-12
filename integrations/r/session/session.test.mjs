@@ -247,12 +247,15 @@ test("haven read_sas and labelled vectors retain imported formats, classes and r
 
 test("explicit row names follow original positions and variable.labels fills gaps by column position", t => {
   const { run } = fixture(t);
-  const [setup, sorted, single, compact, auto, matrix, page] = run(
+  const [setup, sorted, single, short, long, partial, compact, auto, matrix, page] = run(
     execute('x <- data.frame(a=c(30,10,20), b=c("Z","D","T"), c=1:3, row.names=c("甲","乙","丙")); ' +
       'attr(x[[1]],"label") <- "Primary"; attr(x[[2]], "label") <- " "; ' +
       'names(x) <- c("dup","dup","c"); attr(x,"variable.labels") <- c(a="Ignore",b="分类",c="标号"); View(x)'),
     { op: "table", name: "x", columnOffset: 1, sortColumn: 1, filters: [{ column: 1, op: "ge", value: "20" }] },
     { op: "table", name: "x", sortColumn: 1, limit: 1 },
+    execute('attr(x, "variable.labels") <- c("old id", "old group"); View(x)'),
+    execute('attr(x, "variable.labels") <- list("old id", "old group", "old code", "extra"); View(x)'),
+    { op: "table", name: "x", columnOffset: 1, columnLimit: 1 },
     execute("View(data.frame(x=1:3,row.names=1:3))"),
     execute("View(data.frame(id=seq_len(1000000L)))"),
     execute('m <- matrix(3:1, dimnames=list(c("",NA,"row three"),NULL)); View(m)'),
@@ -263,6 +266,11 @@ test("explicit row names follow original positions and variable.labels fills gap
   assert.deepEqual(sorted.table.rowNames, ["丙", "甲"]);
   assert.deepEqual(sorted.table.columns.map(col => col.label), ["分类", "标号"]);
   assert.deepEqual(single.table.rowNames, ["乙"]);
+  for (const reply of [short, long]) {
+    assert.deepEqual(reply.table.columns.map(col => col.name), ["dup", "dup", "c"]);
+    assert.deepEqual(reply.table.columns.map(col => col.label), ["Primary", undefined, undefined]);
+  }
+  assert.deepEqual(partial.table.columns, [{ name: "dup", type: "character" }]);
   assert.deepEqual(compact.table.rowNames, ["1", "2", "3"]);
   assert.equal(auto.table.rowNames, undefined);
   assert.deepEqual(matrix.table.rowNames, ["1", "2", "row three"]);

@@ -374,8 +374,7 @@ local({
     if (is.null(type) && is.matrix(column)) type <- "matrix"
     header <- list(name = name, type = if (is.null(type)) typeof(column) else type)
     header$label <- header_text(attr(column, "label", exact = TRUE), 256L)
-    if (is.null(header$label) && !is.object(labels) && typeof(labels) %in% c("character", "list") &&
-        j <= length(labels)) {
+    if (is.null(header$label) && !is.null(labels)) {
       header$label <- header_text(.subset2(labels, j), 256L)
     }
     for (key in c("format.sas", "format.spss", "format.stata")) {
@@ -776,6 +775,10 @@ local({
     cell_count <- length(page_cols) * length(page_rows)
     if (cell_count > 25000L) stop("Please request a smaller page")
     labels <- attr(x, "variable.labels", exact = TRUE)
+    # A stale dictionary may refer to a column that was inserted or removed.
+    # Validate against the entire source, even when this page is narrower.
+    if (is.object(labels) || !typeof(labels) %in% c("character", "list") ||
+        !is.null(dim(labels)) || length(labels) != ncol(x)) labels <- NULL
     columns <- values <- nested <- vector("list", length(page_cols))
     for (i in seq_along(page_cols)) {
       j <- page_cols[[i]]
