@@ -336,9 +336,7 @@ func (a *App) knownArkReplacement(id string) bool {
 	}
 	for _, fact := range *facts {
 		if fact.ID == id {
-			return slices.ContainsFunc(fact.Capabilities, func(cap settingswindow.PluginCapability) bool {
-				return cap.Kind == settingswindow.CapabilityLanguageServer && cap.ID == "r"
-			})
+			return fact.DeclaresRServer()
 		}
 	}
 	return false
@@ -586,13 +584,14 @@ func installedPluginFacts(ctx context.Context, service *pluginservice.Service, e
 	for _, row := range rows {
 		summary := row.Summary
 		item := settingswindow.PluginFacts{
-			ID:          row.Entry.Installed.ID,
-			Name:        summary.Name,
-			Vendor:      summary.Vendor,
-			Version:     row.Entry.Installed.Version,
-			Permissions: summary.Permissions,
-			Settings:    summary.Settings,
-			Path:        row.Entry.Installed.Path,
+			ID:              row.Entry.Installed.ID,
+			Name:            summary.Name,
+			Vendor:          summary.Vendor,
+			Version:         row.Entry.Installed.Version,
+			Permissions:     summary.Permissions,
+			Settings:        summary.Settings,
+			FallbackRServer: slices.Contains(row.FallbackServerIDs, "r"),
+			Path:            row.Entry.Installed.Path,
 		}
 		for _, capability := range summary.Capabilities {
 			item.Capabilities = append(item.Capabilities, settingswindow.PluginCapability(capability))

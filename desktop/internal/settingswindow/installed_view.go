@@ -650,9 +650,7 @@ func (w *window) installedActions(c ui.C, language i18n.Language, fact PluginFac
 				}
 			}
 		} else if ui.Button(c, i18n.Shared(language, "desktop.marketplace.enable")).Small().Clicked() {
-			if opts.RSessionPluginID != "" && fact.ID != opts.RSessionPluginID && slices.ContainsFunc(fact.Capabilities, func(cap PluginCapability) bool {
-				return cap.Kind == CapabilityLanguageServer && cap.ID == "r"
-			}) {
+			if opts.RSessionPluginID != "" && fact.ID != opts.RSessionPluginID && fact.DeclaresRServer() {
 				w.askPluginStop(fact.ID, installedName(fact), pluginReplaceArk)
 			} else {
 				opts.SetPluginEnabled(fact.ID, true)

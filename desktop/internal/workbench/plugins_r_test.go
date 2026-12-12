@@ -15,8 +15,9 @@ func TestPluginRGeneratorDependency(t *testing.T) {
 		{ID: scienceArkID, Capabilities: server},
 		{ID: "example.other", Capabilities: []settingswindow.PluginCapability{{Kind: settingswindow.CapabilityToolWindow, ID: "r"}}},
 		{ID: "example.r", Capabilities: server},
+		{ID: "example.incomplete", FallbackRServer: true},
 	})
-	if a.knownArkReplacement(scienceArkID) || a.knownArkReplacement("example.other") || !a.knownArkReplacement("example.r") {
+	if a.knownArkReplacement(scienceArkID) || a.knownArkReplacement("example.other") || !a.knownArkReplacement("example.r") || !a.knownArkReplacement("example.incomplete") {
 		t.Fatal("only a competing R server should redirect to the installed plugin page")
 	}
 }

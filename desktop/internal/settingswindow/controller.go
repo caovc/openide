@@ -918,6 +918,8 @@ type PluginFacts struct {
 	Permissions []string
 	// Capabilities are what the plugin provides, in the order the detail lists them.
 	Capabilities []PluginCapability
+	// An incomplete manifest can still claim R in lifecycle planning.
+	FallbackRServer bool
 	// Settings counts the settings and setting actions the manifest declares.
 	Settings int
 	// Source is where the package came from, PluginSourceDisk or PluginSourceMarketplace, and
@@ -929,6 +931,16 @@ type PluginFacts struct {
 	Programs []string
 	// Path is the installed package's directory.
 	Path string
+}
+
+// DeclaresRServer is only for the warning before replacing a live R session.
+func (p PluginFacts) DeclaresRServer() bool {
+	for _, c := range p.Capabilities {
+		if c.Kind == CapabilityLanguageServer && c.ID == "r" {
+			return true
+		}
+	}
+	return p.FallbackRServer
 }
 
 // PluginReleaseSource names the releases a plugin's changelog lists: those of Repository, and,

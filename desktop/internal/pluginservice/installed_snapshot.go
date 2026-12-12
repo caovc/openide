@@ -1,6 +1,7 @@
 package pluginservice
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -227,6 +228,20 @@ func parseHex4(b []byte) (uint16, bool) {
 type InstalledSummary struct {
 	Entry   pluginmanager.Entry
 	Summary core.PluginSummary
+	// A damaged plugin can still displace another provider. Retain its
+	// lifecycle claims for warnings only, never to authorize a launch.
+	FallbackServerIDs []string
+}
+
+func installedSummaryOf(m installedManifest, summary core.PluginSummary) InstalledSummary {
+	row := InstalledSummary{Entry: m.entry, Summary: summary}
+	if summary.Name == "" && len(summary.Capabilities) == 0 && len(m.manifest) > 0 {
+		// InstalledSummaries already reports the rejected manifest.
+		if servers, supported, err := pluginprofile.Inspect(bytes.NewReader(m.manifest)); err == nil && supported {
+			row.FallbackServerIDs = servers
+		}
+	}
+	return row
 }
 
 // InstalledSummaries reads the manifest of every entry, disabled ones included, and returns the
@@ -252,8 +267,8 @@ func (s *Service) InstalledSummaries(ctx context.Context, entries []pluginmanage
 	failures = append(failures, err)
 	rows := make([]InstalledSummary, 0, len(entries))
 	if len(catalog.Summaries) != len(entries) {
-		for _, entry := range entries {
-			rows = append(rows, InstalledSummary{Entry: entry, Summary: core.PluginSummary{PluginID: entry.Installed.ID}})
+		for _, manifest := range manifests {
+			rows = append(rows, installedSummaryOf(manifest, core.PluginSummary{PluginID: manifest.entry.Installed.ID}))
 		}
 		slices.SortStableFunc(rows, func(left, right InstalledSummary) int {
 			return strings.Compare(left.Summary.PluginID, right.Summary.PluginID)
@@ -261,7 +276,7 @@ func (s *Service) InstalledSummaries(ctx context.Context, entries []pluginmanage
 		return rows, errors.Join(failures...)
 	}
 	for _, summary := range catalog.Summaries {
-		rows = append(rows, InstalledSummary{Entry: entries[summary.PluginIndex], Summary: summary})
+		rows = append(rows, installedSummaryOf(manifests[summary.PluginIndex], summary))
 	}
 	return rows, errors.Join(failures...)
 }

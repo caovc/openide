@@ -293,6 +293,12 @@ func TestBundledArkKeepsUserProvider(t *testing.T) {
 			if err := s.Manager.SetEnabled(other, true); err != nil {
 				t.Fatal(err)
 			}
+			// The settings warning must survive a failed capabilities
+			// projection, without presenting the broken plugin as usable.
+			row := installedSummaryOf(installedManifest{manifest: []byte(badLaunch)}, core.PluginSummary{PluginID: other})
+			if len(row.FallbackServerIDs) != 1 || row.FallbackServerIDs[0] != "r" || len(row.Summary.Capabilities) != 0 {
+				t.Fatalf("lost lifecycle claim or restored a rejected capability: %+v", row)
+			}
 			if err := s.seedPlugin(t.Context(), arkFixture(t, "0.2.2", "session", "")); err != nil {
 				t.Fatal(err)
 			}
