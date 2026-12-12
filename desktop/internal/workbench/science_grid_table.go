@@ -1,6 +1,8 @@
 package workbench
 
 import (
+	"strconv"
+
 	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
 	"github.com/vivaui/viva/gfx"
@@ -8,7 +10,7 @@ import (
 )
 
 const (
-	gridWidthMin = 88
+	gridWidthMin = 102
 	gridWidthMax = 640
 )
 
@@ -16,6 +18,9 @@ const (
 // discard the user's widths. A different schema or a column page does.
 type gridPresentation struct {
 	wideRows, inspecting, actionsOpen bool
+	mode                              gridHeaderMode
+	labelled, hideRowNames            bool
+	headings                          []gridHeading
 	active                            int // local column, 0 for the row number
 	cells                             gridCells
 	status                            gridStatus
@@ -35,8 +40,11 @@ type gridResize struct {
 }
 
 func (g *scienceGrid) fitColumn(canvas *gfx.Canvas, font float32, column int) float32 {
-	// Reserve the native sort arrow and filter affordance, even when idle.
-	width := canvas.TextWidthWeight(g.titles[column], font, gfx.WeightMedium) + 60
+	title, label := g.headerText(column)
+	width := canvas.TextWidthWeight(title, font, gfx.WeightMedium) + gridHeaderInset + 24
+	if label != "" {
+		width = max(width, canvas.TextWidth(label, font)+gridHeaderInset)
+	}
 	// Sample across the loaded page. Keep shaping bounded for unusually
 	// wide values and avoid filling the preview cache for offscreen rows.
 	n := min(12, g.Len())
@@ -48,26 +56,36 @@ func (g *scienceGrid) fitColumn(canvas *gfx.Canvas, font float32, column int) fl
 	return min(max(width, gridWidthMin), 320)
 }
 
-// Viva aligns headers and cells together but overlays the filter button on
-// the right. Reserve two ems in numeric headers to keep values right aligned.
 func (g *scienceGrid) setColumnWidth(c ui.C, column int, width float32) {
-	col := &g.columns[column]
-	col.Width = width
-	font := c.Theme().Metrics.FontSizeM
-	col.Title = c.Canvas().FitLine(g.titles[column], font, gfx.WeightMedium, width-56)
-	if col.Alignment == ui.TableAlignRight {
-		col.Title += "\u2003\u2003"
-	}
+	g.columns[column].Width = width
+	h := &g.headings[column]
+	m := c.Theme().Metrics
+	g.fitHeaderText(c.Canvas(), column, h, width, m.FontSizeM, m.FontSizeS)
 }
 
-func (g *scienceGrid) fitColumns(c ui.C) {
+func (a *App) fitGridColumns(c ui.C, g *scienceGrid) {
 	if g.measured {
 		return
+	}
+	g.columns[0].Width = float32(max(44, len(strconv.Itoa(g.page.Total))*8+18))
+	g.columns[0].Alignment = ui.TableAlignRight
+	g.headings[0].title = i18n.Shared(g.language, "desktop.scienceGrid.index")
+	if !g.hideRowNames && len(g.page.RowNames) > 0 {
+		g.columns[0].Alignment = ui.TableAlignLeft
+		g.headings[0].title = i18n.Shared(g.language, "desktop.science.grid.rowNames")
+		font := c.Theme().Metrics.FontSizeM
+		width := c.Canvas().TextWidth(g.headings[0].title, font) + 22
+		n := min(g.Len(), 32)
+		for i := 0; i < n && width < 184; i++ {
+			width = max(width, c.Canvas().TextWidth(g.rowTitle(i*g.Len()/n), font)+26)
+		}
+		g.columns[0].Width = min(184, max(84, width))
 	}
 	if len(g.widths) != len(g.columns) {
 		g.widths = make([]float32, len(g.columns))
 	}
 	for column := 1; column < len(g.columns); column++ {
+		g.prepareHeading(a, column)
 		width := g.widths[column]
 		if width == 0 {
 			width = g.fitColumn(c.Canvas(), c.Theme().Metrics.FontSizeM, column)
@@ -103,7 +121,7 @@ func (g *scienceGrid) focusColumn(column int, reveal bool) {
 	if !reveal {
 		return
 	}
-	rect, ok := g.state.HeaderRect(column)
+	rect, ok := g.headerRect(column)
 	if !ok {
 		return
 	}
@@ -149,65 +167,33 @@ func (g *scienceGrid) resizeColumns(c ui.C, scope gfx.Scope) {
 	c.Canvas().Consume()
 }
 
-// Use Viva's painted geometry for the handles and active-cell outline. No
-// per-cell hits are needed and the frozen row-number strip stays untouched.
-func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, scope gfx.Scope, resizeLabel string) {
-	g.body = dc.Rect
-	canvas := dc.Canvas
-	band := dc.Rect
-	band.X += g.columns[0].Width
-	band.Width -= g.columns[0].Width
-	if band.Width <= 0 {
-		return
-	}
-	canvas.Clip(band)
-	defer canvas.Unclip()
-	for column := 1; column < len(g.columns); column++ {
-		header, ok := g.state.HeaderRect(column)
-		if !ok {
-			continue
-		}
-		right := header.X + header.Width
-		if right <= band.X || right > band.X+band.Width {
-			continue
-		}
-		id := scope.At(column)
-		canvas.HitWithOptions(id, gfx.Rect{X: right - 3, Y: header.Y, Width: 6, Height: header.Height}, resizeLabel, gfx.HitOptions{
-			Role: gfx.RoleSeparator, Cursor: gfx.PointerCursorResizeHorizontal, SkipFocus: true,
-			Description: g.titles[column],
-		})
-		line := a.colors.Line
-		if canvas.StateOf(id).Hovered || g.resize.column == column {
-			line = a.colors.Accent
-		}
-		canvas.Fill(gfx.Rect{X: right - 1, Y: header.Y, Width: 1, Height: dc.Rect.Height}, dc.Fade(line))
-	}
-	a.drawGridCells(dc, g, band)
-}
-
+// The body retains Viva's virtualized rows, frozen index and scrollbars.
+// An independent header can grow a label line without making every row taller.
 func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
-	lang := a.language()
-	g.fitColumns(c)
-	handle := ui.ID(c.Part("width-handles"))
-	scope := c.Canvas().Tree().Sub(handle.Scope(), handle.Name())
-	g.resizeColumns(c, scope)
-	height := float32(24)
-	if g.wideRows {
-		height = 32
+	a.fitGridColumns(c, g)
+	scope := func(id gfx.ID) gfx.Scope { return c.Canvas().Tree().Sub(id.Scope(), id.Name()) }
+	controls := gridControls{
+		width:       scope(ui.ID(c.Part("width-handles"))),
+		sort:        scope(ui.ID(c.Part("sort-column"))),
+		filter:      scope(ui.ID(c.Part("filter-column"))),
+		resizeLabel: i18n.Shared(g.language, "desktop.scienceGrid.resize"),
+		filterLabel: i18n.Shared(g.language, "desktop.scienceGrid.columnFilter"),
 	}
-	resizeLabel := i18n.Shared(lang, "desktop.scienceGrid.resize")
-	table := ui.Table(c, &g.state, ui.TableSpec{
-		Source: g, Columns: g.columns, FrozenColumns: 1, RowHeight: height,
-		Scrollbar: ui.ID(c.Part("grid-rows")), HorizontalScrollbar: ui.ID(c.Part("grid-columns")),
-		ScrollbarLabel:           i18n.Shared(lang, "desktop.scienceGrid.rowsBar"),
-		HorizontalScrollbarLabel: i18n.Shared(lang, "desktop.scienceGrid.columnsBar"),
-		FilterLabel:              i18n.Shared(lang, "desktop.scienceGrid.columnFilter"),
-	}).Label(g.page.Name).FillHeight().MinWidth(0).MinHeight(0).Grow(1).Shrink(1).EllipsisTooltip(true).
-		DrawOver(func(dc *ui.DrawContext) { a.drawGridMarks(dc, g, scope, resizeLabel) })
-	if column, clicked := table.FilterClicked(); clicked && !busy {
+	g.resizeColumns(c, controls.width)
+	if column, clicked := c.Canvas().ClickedIn(controls.filter); clicked && !busy {
 		g.openColumnQuery(column)
-	} else if column, clicked := table.HeaderClicked(); clicked && !busy {
+	} else if column, clicked := c.Canvas().ClickedIn(controls.sort); clicked && !busy && column > 0 && column < len(g.columns) {
 		send(g.sorted(column))
 	}
-	a.gridSelectionInput(c, g, table)
+	ui.Column(c.Part("grid")).FillHeight().MinWidth(0).Grow(1).Shrink(1).MinHeight(0).Clip().
+		DrawOver(func(dc *ui.DrawContext) { a.drawGridMarks(dc, g, controls) }).Children(func() {
+		ui.Row(c.Part("header")).FillWidth().Height(g.headerHeight()).Shrink(0)
+		table := ui.Table(c, &g.state, ui.TableSpec{
+			Source: g, Columns: g.columns, FrozenColumns: 1, RowHeight: g.rowHeight(),
+			Scrollbar: ui.ID(c.Part("grid-rows")), HorizontalScrollbar: ui.ID(c.Part("grid-columns")),
+			ScrollbarLabel:           i18n.Shared(g.language, "desktop.scienceGrid.rowsBar"),
+			HorizontalScrollbarLabel: i18n.Shared(g.language, "desktop.scienceGrid.columnsBar"),
+		}).Label(g.page.Name).FillWidth().MinWidth(0).MinHeight(0).Grow(1).Shrink(1).EllipsisTooltip(true)
+		a.gridSelectionInput(c, g, table)
+	})
 }

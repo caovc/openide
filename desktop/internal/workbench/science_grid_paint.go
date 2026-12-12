@@ -1,0 +1,167 @@
+package workbench
+
+import (
+	"math"
+	"strconv"
+
+	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
+)
+
+const (
+	gridHeaderStart = 28 // leading inset, type glyph and gap
+	gridHeaderEnd   = 30 // gap, filter button and resizing grip
+	gridHeaderInset = gridHeaderStart + gridHeaderEnd
+)
+
+type gridControls struct {
+	sort, filter, width      gfx.Scope
+	filterLabel, resizeLabel string
+}
+
+func (g *scienceGrid) prepareHeading(a *App, column int) {
+	h := &g.headings[column]
+	h.hint = a.scienceColumnTooltip(g.page.Columns[column-1])
+	h.direction = g.state.GetSortDirection(column)
+	h.rank = ""
+	if len(g.request.SortKeys) == 0 {
+		return
+	}
+	absolute := column + g.page.ColumnOffset
+	if g.request.SortColumn == absolute {
+		h.rank = "1"
+	}
+	for n, key := range g.request.SortKeys {
+		if key.Column == absolute {
+			h.rank = strconv.Itoa(n + 2)
+			h.direction = gfx.SortAscending
+			if key.Descending {
+				h.direction = gfx.SortDescending
+			}
+			break
+		}
+	}
+	if h.rank != "" {
+		h.hint += "\n" + i18n.SharedFormat(g.language, "desktop.science.grid.sortKey", map[string]string{"index": h.rank})
+	}
+}
+
+func (h *gridHeading) sortWidth() float32 {
+	if h.rank != "" {
+		return 24
+	}
+	if h.direction != gfx.SortNone {
+		return 16
+	}
+	return 0
+}
+
+// Cache line fitting on page, preference or width changes, not scroll events.
+func (g *scienceGrid) fitHeaderText(canvas *gfx.Canvas, column int, h *gridHeading, width, font, small float32) {
+	title, label := g.headerText(column)
+	h.title = canvas.FitLine(title, font, gfx.WeightMedium, width-gridHeaderInset-h.sortWidth())
+	h.label = canvas.FitLine(label, small, gfx.WeightRegular, width-gridHeaderInset)
+}
+
+// Share the fixed column widths and snapped horizontal scroll used by Viva.
+// Keep bounds even for zero-row results and off-screen selection endpoints.
+func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridControls) {
+	canvas := dc.Canvas
+	g.body = dc.Rect
+	header := dc.Rect
+	header.Height = g.headerHeight()
+	wash := a.colors.Hover
+	wash.Alpha *= 0.52
+	canvas.Fill(header, dc.Fade(wash))
+	index := header
+	index.Width = g.columns[0].Width
+	g.headings[0].rect = index
+	canvas.LabelCenter(g.headings[0].title, index, gfx.TextStyle{Size: a.theme.Metrics.FontSizeM, Weight: gfx.WeightMedium, Color: dc.Fade(a.colors.Subtle)})
+	canvas.Fill(gfx.Rect{X: header.X, Y: header.Y + header.Height - 1, Width: header.Width, Height: 1}, dc.Fade(a.theme.Border))
+	band := dc.Rect
+	band.X += index.Width
+	band.Width -= index.Width
+	if band.Width <= 0 {
+		return
+	}
+	canvas.Fill(gfx.Rect{X: band.X - 1, Y: band.Y, Width: 1, Height: band.Height}, dc.Fade(a.theme.Border))
+	canvas.Clip(band)
+	defer canvas.Unclip()
+	x := band.X - float32(math.Round(float64(g.state.Scroll.OffsetX)))
+	for column := 1; column < len(g.columns); column++ {
+		rect := gfx.Rect{X: x, Y: header.Y, Width: g.columns[column].Width, Height: header.Height}
+		g.headings[column].rect = rect
+		x += rect.Width
+		if x <= band.X || rect.X >= band.X+band.Width {
+			continue
+		}
+		a.drawColumnHeader(dc, g, column, controls)
+		if x > band.X+band.Width {
+			continue
+		}
+		id := controls.width.At(column)
+		canvas.HitWithOptions(id, gfx.Rect{X: x - 3, Y: rect.Y, Width: 6, Height: rect.Height}, controls.resizeLabel, gfx.HitOptions{
+			Role: gfx.RoleSeparator, Cursor: gfx.PointerCursorResizeHorizontal, SkipFocus: true, Description: g.titles[column],
+		})
+		line := a.theme.Border
+		if canvas.StateOf(id).Hovered || g.resize.column == column {
+			line = a.colors.Accent
+		}
+		canvas.Fill(gfx.Rect{X: x - 1, Y: rect.Y, Width: 1, Height: dc.Rect.Height}, dc.Fade(line))
+	}
+	a.drawGridCells(dc, g, band)
+}
+
+func (a *App) drawColumnHeader(dc *ui.DrawContext, g *scienceGrid, column int, controls gridControls) {
+	h := &g.headings[column]
+	canvas := dc.Canvas
+	rect := h.rect
+	m := a.theme.Metrics
+	center := rect.Y + rect.Height/2
+	if rect.Height > 32 {
+		center = rect.Y + 14
+	}
+	right := rect.X + rect.Width
+	sort := controls.sort.At(column)
+	target := gfx.Rect{X: rect.X + 3, Y: rect.Y, Width: rect.Width - gridHeaderEnd, Height: rect.Height - 1}
+	canvas.HitWithOptions(sort, target, g.titles[column], gfx.HitOptions{Role: gfx.RoleColumnHeader, Description: h.hint, Sort: h.direction})
+	canvas.HoverHint(0, target, h.hint, sort)
+	if canvas.Hovered() == sort {
+		canvas.Fill(target, dc.Fade(a.colors.Hover))
+	}
+	icon, color := a.scienceColumnIcon(g.page.Columns[column-1])
+	canvas.DrawIcon(icon, gfx.Rect{X: rect.X + 8, Y: center - 7, Width: 14, Height: 14}, dc.Fade(color))
+	text := gfx.Rect{X: rect.X + gridHeaderStart, Y: center - 10, Width: rect.Width - gridHeaderInset - h.sortWidth(), Height: 20}
+	canvas.Label(h.title, text, gfx.TextStyle{Color: dc.Fade(a.colors.Text), Size: m.FontSizeM, Weight: gfx.WeightMedium})
+	if h.label != "" {
+		canvas.Label(h.label, gfx.Rect{X: text.X, Y: rect.Y + 23, Width: rect.Width - gridHeaderInset, Height: 18}, gfx.TextStyle{Size: m.FontSizeS, Color: dc.Fade(a.colors.Subtle)})
+	}
+	if h.direction != gfx.SortNone {
+		arrow := icons.ArrowUp
+		if h.direction == gfx.SortDescending {
+			arrow = icons.ArrowDown
+		}
+		x := right - gridHeaderEnd - h.sortWidth() + 2
+		canvas.DrawIcon(arrow, gfx.Rect{X: x, Y: center - 6, Width: 12, Height: 12}, dc.Fade(a.colors.Accent))
+		if h.rank != "" {
+			canvas.LabelCenter(h.rank, gfx.Rect{X: x + 12, Y: center - 8, Width: 9, Height: 16}, gfx.TextStyle{Color: dc.Fade(a.colors.Accent), Size: m.FontSizeS, Weight: gfx.WeightMedium})
+		}
+	}
+	filter := controls.filter.At(column)
+	filtered := g.columns[column].Filtered
+	button := gfx.Rect{X: right - 26, Y: center - 11, Width: 22, Height: 22}
+	canvas.HitWithOptions(filter, button, controls.filterLabel, gfx.HitOptions{Role: gfx.RoleButton, Description: g.titles[column], Selected: filtered})
+	canvas.HoverHint(0, button, controls.filterLabel, filter)
+	ink := a.colors.Subtle
+	if filtered || canvas.Hovered() == filter {
+		tint := a.colors.Active
+		if filtered {
+			ink = a.colors.Accent
+			tint = a.colors.Selection
+		}
+		canvas.Rounded(button, 4, dc.Fade(tint))
+	}
+	canvas.DrawIcon(icons.Filter, gfx.Rect{X: button.X + 5, Y: center - 6, Width: 12, Height: 12}, dc.Fade(ink))
+}

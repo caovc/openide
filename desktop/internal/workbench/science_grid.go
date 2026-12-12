@@ -89,21 +89,20 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 	g.measured = false
 	g.previews = make([][]string, len(page.Rows))
 	g.missing = i18n.Shared(lang, "desktop.scienceGrid.missing")
+	g.labelled = false
+	g.headings = make([]gridHeading, len(page.Columns)+1)
 	indexWidth := max(44, len(strconv.Itoa(page.Total))*8+18)
-	g.columns = []ui.TableColumn{{Title: i18n.Shared(lang, "desktop.scienceGrid.index"), Width: float32(indexWidth), Alignment: ui.TableAlignRight}}
+	g.columns = []ui.TableColumn{{Width: float32(indexWidth), Alignment: ui.TableAlignRight}}
 	g.titles = make([]string, len(page.Columns)+1)
 	for i, column := range page.Columns {
 		title := column.Name
 		if title == "" {
 			title = i18n.SharedFormat(lang, "desktop.scienceGrid.unnamed", map[string]string{"index": strconv.Itoa(page.ColumnOffset + i + 1)})
 		}
-		if column.Type != "" {
-			title = i18n.SharedFormat(lang, "desktop.scienceGrid.column", map[string]string{"name": title, "type": column.Type})
-		}
-		col := ui.TableColumn{Title: gridText(title), Width: 150, Sortable: true, Filterable: true, Filtered: g.columnFiltered(i + 1)}
-		g.titles[i+1] = col.Title
-		switch strings.ToLower(column.Type) {
-		case "numeric", "integer", "double", "decimal", "float", "number":
+		g.labelled = g.labelled || strings.TrimSpace(column.Label) != ""
+		g.titles[i+1] = gridText(title)
+		col := ui.TableColumn{Width: 150, Filtered: g.columnFiltered(i + 1)}
+		if gridKindOf(column) == gridNumber || strings.EqualFold(column.Type, "complex") {
 			col.Alignment = ui.TableAlignRight
 		}
 		g.columns = append(g.columns, col)
@@ -142,7 +141,7 @@ func (g *scienceGrid) Cell(row, column int) string {
 	// A pass with frozen columns can request the same cell twice. Build
 	// previews once per visible row and retain them only for this bounded page.
 	cells := make([]string, len(g.columns))
-	cells[0] = strconv.Itoa(g.page.Offset + row + 1)
+	cells[0] = g.rowTitle(row)
 	for i := 1; i < len(cells); i++ {
 		value := g.raw(row, i)
 		if value == nil {
@@ -177,4 +176,23 @@ func gridText(text string) string {
 		return gridWhitespace.Replace(text)
 	}
 	return text
+}
+
+// A row name is display metadata, never a synthetic data column. The
+// original row still has the same source index for sorts and selections.
+func (g *scienceGrid) rowName(row int) string {
+	if row < 0 || row >= len(g.page.RowNames) {
+		return ""
+	}
+	return g.page.RowNames[row]
+}
+
+func (g *scienceGrid) rowTitle(row int) string {
+	n := strconv.Itoa(g.page.Offset + row + 1)
+	if !g.hideRowNames {
+		if s := g.rowName(row); s != "" {
+			return n + "  " + gridText(s)
+		}
+	}
+	return n
 }

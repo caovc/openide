@@ -17,20 +17,25 @@ import (
 )
 
 type gridExport struct {
-	omitHeaders, raw bool
-	pending          *gridSelection
+	omitHeaders, raw, includeRowNames bool
+	pending                           *gridSelection
 }
 
 // Retain the immutable accepted page while a native save dialog is open.
 // A later selection, filter, or page request must not change the export.
 type gridSelection struct {
-	page       *datasession.Table
-	rows       []int
-	first, end int // zero-based columns, end exclusive, zero end means whole rows
+	page            *datasession.Table
+	rows            []int
+	first, end      int // zero-based columns, end exclusive, zero end means whole rows
+	includeRowNames bool
+}
+
+func (g *scienceGrid) includeRowNames() bool {
+	return g.export.includeRowNames && len(g.page.RowNames) > 0
 }
 
 func (g *scienceGrid) selection() *gridSelection {
-	s := &gridSelection{page: g.page, rows: make([]int, 0, g.selected.Len())}
+	s := &gridSelection{page: g.page, rows: make([]int, 0, g.selected.Len()), includeRowNames: g.includeRowNames()}
 	for row := range g.page.Rows {
 		if g.selected.Has(row) {
 			s.rows = append(s.rows, row)
@@ -62,7 +67,13 @@ func (s *gridSelection) encode(ctx context.Context, delimiter rune, headers, saf
 	if end == 0 {
 		end = len(s.page.Columns)
 	}
-	record := make([]string, end-s.first)
+	// Row names are page-relative metadata. They never change the column
+	// offsets of a selected rectangle, nor depend on the visible index.
+	prefix := 0
+	if s.includeRowNames {
+		prefix = 1
+	}
+	record := make([]string, prefix+end-s.first)
 	write := func() error {
 		if safe {
 			for i, value := range record {
@@ -82,8 +93,11 @@ func (s *gridSelection) encode(ctx context.Context, delimiter rune, headers, saf
 		return writer.Write(record)
 	}
 	if headers {
+		if s.includeRowNames {
+			record[0] = "row.names"
+		}
 		for i, column := range s.page.Columns[s.first:end] {
-			record[i] = column.Name
+			record[prefix+i] = column.Name
 		}
 		if err := write(); err != nil {
 			return "", err
@@ -94,10 +108,13 @@ func (s *gridSelection) encode(ctx context.Context, delimiter rune, headers, saf
 			return "", err
 		}
 		clear(record)
+		if s.includeRowNames && row < len(s.page.RowNames) {
+			record[0] = s.page.RowNames[row]
+		}
 		values := s.page.Rows[row]
 		for i := s.first; i < min(end, len(values)); i++ {
 			if values[i] != nil {
-				record[i-s.first] = *values[i]
+				record[prefix+i-s.first] = *values[i]
 			}
 		}
 		if err := write(); err != nil {
@@ -189,53 +206,82 @@ func (a *App) exportScienceRows(g *scienceGrid, delimiter rune) {
 
 func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
 	lang := a.language()
-	trigger, clicked := a.toolIconButton(c, i18n.Shared(lang, "desktop.scienceGrid.actions"), icons.Ellipsis, g.actionsOpen, false)
+	label := i18n.Shared(lang, "desktop.scienceGrid.actions")
+	hint := label
+	if g.export.raw {
+		hint += "\n" + i18n.Shared(lang, "desktop.scienceGrid.rawHint")
+	}
+	trigger, clicked := a.iconButtonWithTooltip(c, label, hint, icons.Ellipsis, g.actionsOpen, false)
 	if clicked {
 		g.actionsOpen = !g.actionsOpen
 	}
-	ui.Popover(c, trigger, &g.actionsOpen, ui.PopoverSpec{Width: 274, Align: ui.End}, func() {
-		ui.Column(c).FillWidth().Pad(6).Gap(4).Children(func() {
-			if ui.Button(c.Part("copy-selection"), i18n.Shared(lang, "desktop.science.grid.copySelection")).Ghost().Icon(icons.Copy).FillWidth().Disabled(g.selected.Len() == 0).Clicked() {
-				g.actionsOpen = false
-				a.copyScienceSelection(g)
-			}
-			_, cell := g.currentCell()
-			if ui.Button(c.Part("copy-cell"), i18n.Shared(lang, "desktop.scienceGrid.copyCell")).Ghost().Icon(icons.Copy).FillWidth().Disabled(!cell).Clicked() {
-				g.actionsOpen = false
-				a.copyScienceCell(g)
-			}
-			if ui.Button(c.Part("copy"), i18n.Shared(lang, "desktop.scienceGrid.copy")).Ghost().Icon(icons.Copy).FillWidth().Disabled(g.selected.Len() == 0).Clicked() {
-				g.actionsOpen = false
-				a.copyGridText(g.selection().tsv())
-			}
-			if ui.Button(c.Part("select-page"), i18n.Shared(lang, "desktop.science.grid.selectPage")).Ghost().FillWidth().Disabled(g.Len() == 0).Clicked() {
-				g.actionsOpen = false
-				g.selectPage()
-				canvas := c.Canvas()
-				canvas.RequestFocusOnce(g.state.Rows().At(max(g.currentRow(), 0)))
-			}
-			ui.Divider(c)
-			if ui.Button(c.Part("fit"), i18n.Shared(lang, "desktop.scienceGrid.fit")).Ghost().Icon(icons.Columns2).FillWidth().Clicked() {
-				g.actionsOpen = false
-				g.widths = nil
-				g.measured = false
-			}
-			ui.Checkbox(c.Part("density"), &g.wideRows, i18n.Shared(lang, "desktop.scienceGrid.spacious"))
-			ui.Divider(c)
-			ui.Text(c, i18n.Shared(lang, "desktop.scienceGrid.export")).Bold().PadX(4)
-			ui.Checkbox(c.Part("omit-header"), &g.export.omitHeaders, i18n.Shared(lang, "desktop.scienceGrid.omitHeaders"))
-			ui.Checkbox(c.Part("raw"), &g.export.raw, i18n.Shared(lang, "desktop.scienceGrid.raw")).Tooltip(i18n.Shared(lang, "desktop.scienceGrid.rawHint"))
-			ui.Row(c).FillWidth().Gap(4).Children(func() {
-				disabled := g.export.pending != nil || g.selected.Len() == 0
-				if ui.Button(c.Part("csv"), i18n.Shared(lang, "desktop.scienceGrid.exportCSV")).Icon(icons.Download).Outline().Grow(1).Disabled(disabled).Clicked() {
-					g.actionsOpen = false
-					c.After(func() { a.exportScienceRows(g, ',') })
+	ui.Menu(c, trigger, &g.actionsOpen, func(menu *ui.MenuItems) {
+		width := min(float32(328), max(128, c.Bounds().Width-16))
+		menu.WidthRange(min(width, 240), width)
+		selected := g.selected.Len() != 0
+		_, cell := g.currentCell()
+		if menu.Item(i18n.Shared(lang, "desktop.science.grid.copySelection")).Icon(icons.Copy).Keys(ui.Primary, "c").Disabled(!selected).Clicked() {
+			a.copyScienceSelection(g)
+		}
+		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.copyCell")).Icon(icons.FileText).Keys(ui.Primary|ui.Shift, "c").Disabled(!cell).Clicked() {
+			a.copyScienceCell(g)
+		}
+		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.copy")).Icon(icons.ScrollText).Disabled(!selected).Clicked() {
+			a.copyGridText(g.selection().tsv())
+		}
+		if menu.Item(i18n.Shared(lang, "desktop.science.grid.selectPage")).Icon(icons.LayoutGrid).Keys(ui.Primary, "a").Disabled(g.Len() == 0).Clicked() {
+			g.selectPage()
+			c.Canvas().RequestFocusOnce(g.state.Rows().At(max(g.currentRow(), 0)))
+		}
+
+		menu.Separator()
+		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.fit")).Icon(icons.ArrowLeftRight).Disabled(len(g.page.Columns) == 0).Clicked() {
+			g.widths = nil
+			g.measured = false
+		}
+		if g.hasColumnLabels() {
+			menu.Sub(i18n.Shared(lang, "desktop.science.grid.headers"), func(sub *ui.MenuItems) {
+				sub.WidthRange(164, 248)
+				mode := g.headerMode()
+				if sub.Item(i18n.Shared(lang, "desktop.science.grid.headerNames")).Chosen(mode == gridHeaderNames).Clicked() {
+					g.setHeaderMode(gridHeaderNames)
 				}
-				if ui.Button(c.Part("tsv"), i18n.Shared(lang, "desktop.scienceGrid.exportTSV")).Icon(icons.Download).Outline().Grow(1).Disabled(disabled).Clicked() {
-					g.actionsOpen = false
-					c.After(func() { a.exportScienceRows(g, '\t') })
+				if sub.Item(i18n.Shared(lang, "desktop.science.grid.headerLabels")).Chosen(mode == gridHeaderLabels).Clicked() {
+					g.setHeaderMode(gridHeaderLabels)
 				}
-			})
-		})
+				if sub.Item(i18n.Shared(lang, "desktop.science.grid.headerBoth")).Chosen(mode == gridHeaderBoth).Clicked() {
+					g.setHeaderMode(gridHeaderBoth)
+				}
+			}).Icon(icons.Tag)
+		}
+		hasRowNames := len(g.page.RowNames) > 0
+		if hasRowNames && menu.Item(i18n.Shared(lang, "desktop.science.grid.showRowNames")).Checked(!g.hideRowNames).Toggled() {
+			g.hideRowNames = !g.hideRowNames
+			g.measured = false
+			g.previews = make([][]string, g.Len())
+		}
+		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.spacious")).Checked(g.wideRows).Toggled() {
+			g.wideRows = !g.wideRows
+		}
+
+		menu.Separator()
+		menu.Label(i18n.Shared(lang, "desktop.scienceGrid.export"))
+		pending := g.export.pending != nil
+		if hasRowNames && menu.Item(i18n.Shared(lang, "desktop.science.grid.includeRowNames")).Checked(g.export.includeRowNames).Disabled(pending).Toggled() {
+			g.export.includeRowNames = !g.export.includeRowNames
+		}
+		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.omitHeaders")).Checked(g.export.omitHeaders).Disabled(pending).Toggled() {
+			g.export.omitHeaders = !g.export.omitHeaders
+		}
+		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.raw")).Description(i18n.Shared(lang, "desktop.science.grid.trustedOnly")).
+			Checked(g.export.raw).Disabled(pending).Toggled() {
+			g.export.raw = !g.export.raw
+		}
+		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.exportCSV")).Icon(icons.Download).Disabled(pending || !selected).Clicked() {
+			c.After(func() { a.exportScienceRows(g, ',') })
+		}
+		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.exportTSV")).Icon(icons.Download).Disabled(pending || !selected).Clicked() {
+			c.After(func() { a.exportScienceRows(g, '\t') })
+		}
 	})
 }

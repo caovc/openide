@@ -75,7 +75,7 @@ func (a *App) copyScienceSelection(g *scienceGrid) {
 	if g.selected.Len() == 0 {
 		return
 	}
-	if g.selected.Len() == 1 && g.cells.anchorColumn > 0 && g.cells.anchorColumn == g.active {
+	if !g.includeRowNames() && g.selected.Len() == 1 && g.cells.anchorColumn > 0 && g.cells.anchorColumn == g.active {
 		a.copyScienceCell(g)
 		return
 	}
@@ -93,22 +93,30 @@ func (a *App) copyGridText(value string, err error) {
 
 func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
 	lang := a.language()
-	ui.Row(c).FillWidth().Height(logToolbarHeight).Items(ui.Center).PadX(8).Gap(4).Shrink(0).Children(func() {
-		// The first paint measures the viewport. Keep the query button
-		// anchored while the name and filter adapt to that measurement.
+	width := g.viewport
+	if width == 0 {
+		width = c.Bounds().Width
+	}
+	compact, narrow := width < 500, width < 300
+	toolbar := ui.Row(c).FillWidth().Height(logToolbarHeight).Items(ui.Center).PadX(8).Gap(4).Shrink(0)
+	if narrow {
+		toolbar.PadX(4).Gap(2)
+	}
+	toolbar.Children(func() {
 		a.scienceQueryButton(c.Part("query"), g, busy, send)
-		compact := g.viewport > 0 && g.viewport < 490
 		if !compact {
-			ui.Text(c, g.page.Name).Bold().MaxWidthPercent(30).Shrink(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+			ui.Text(c, g.page.Name).Bold().MaxWidthPercent(30).Shrink(1).MinWidth(0).PadX(4).Ellipsis().EllipsisTooltip(true)
 			ui.Spacer(c)
-		}
-		if busy {
-			ui.Spinner(c).Size(14, 14)
 		}
 		label := i18n.Shared(lang, "desktop.scienceGrid.filter")
 		g.filter.Disabled = busy
-		field := ui.TextField(c.Part("filter"), &g.filter, label, label).Icon(icons.Search).
-			Action(icons.X, i18n.Shared(lang, "desktop.scienceGrid.clear")).Width(228).MinWidth(0).Shrink(1)
+		field := ui.TextField(c.Part("filter"), &g.filter, label, label).Width(228).MinWidth(0).Shrink(1)
+		if !narrow {
+			field.Icon(icons.Search)
+		}
+		if g.filter.Text() != "" {
+			field.Action(icons.X, i18n.Shared(lang, "desktop.scienceGrid.clear"))
+		}
 		if compact {
 			field.Grow(1)
 		}
@@ -118,9 +126,13 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 				send(g.filtered(""))
 			}
 		}
-		_, apply := a.toolIconButton(c.Part("apply"), i18n.Shared(lang, "desktop.scienceGrid.apply"), icons.ListFilter, g.request.Query != "", busy || g.filter.Text() == g.request.Query)
-		if !busy && (apply || field.Submitted()) {
+		dirty := g.filter.Text() != g.request.Query
+		_, apply := a.toolIconButton(c.Part("apply"), i18n.Shared(lang, "desktop.scienceGrid.apply"), icons.ListFilter, g.request.Query != "", busy || !dirty)
+		if !busy && dirty && (apply || field.Submitted()) {
 			send(g.filtered(g.filter.Text()))
+		}
+		if !narrow {
+			ui.Divider(c).Height(16)
 		}
 		a.scienceGridOverview(c.Part("overview"), g)
 		if _, clicked := a.toolIconButton(c.Part("inspect"), i18n.Shared(lang, "desktop.scienceGrid.details"), icons.PanelRight, g.inspecting, g.Len() == 0 || len(g.page.Columns) == 0); clicked {
@@ -130,12 +142,16 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 				g.showDetail()
 			}
 		}
-		a.scienceGridActions(c.Part("actions"), g)
-		if _, clicked := a.toolIconButton(c.Part("refresh"), i18n.Shared(lang, "ui.refresh"), icons.RefreshCw, false, busy); clicked {
+		if busy {
+			ui.Row(c).Size(shellHideSize, shellHideSize).Center().Children(func() {
+				ui.Spinner(c).Size(14, 14)
+			})
+		} else if _, clicked := a.toolIconButton(c.Part("refresh"), i18n.Shared(lang, "ui.refresh"), icons.RefreshCw, false, false); clicked {
 			next := g.request
 			next.Refresh = true
 			send(next)
 		}
+		a.scienceGridActions(c.Part("actions"), g)
 	})
 }
 

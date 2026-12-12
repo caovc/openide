@@ -12,11 +12,29 @@ import (
 )
 
 type gridDetail struct {
+	structures  map[[2]int]string
 	fields      ui.ListState
 	view        textview.View
 	lines       textview.Strings
 	row, column int
 	start, end  int
+}
+
+// The row inspector is the only consumer of the structural previews. Build
+// the sparse index on first inspection and let accept invalidate it by page.
+func (g *scienceGrid) structure(row, column int) string {
+	if len(g.page.CellDetails) == 0 {
+		return ""
+	}
+	if g.detail.structures == nil {
+		g.detail.structures = make(map[[2]int]string, len(g.page.CellDetails))
+		for _, v := range g.page.CellDetails {
+			if v.Row >= 1 && v.Row <= g.Len() && v.Column >= 1 && v.Column < len(g.columns) {
+				g.detail.structures[[2]int{v.Row - 1, v.Column}] = v.Text
+			}
+		}
+	}
+	return g.detail.structures[[2]int{row, column}]
 }
 
 func (g *scienceGrid) showDetail() {
@@ -85,7 +103,10 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid) {
 	right.Children(func() {
 		ui.Row(c).FillWidth().Height(28).Shrink(0).PadX(8).Gap(4).Items(ui.Center).Background(a.colors.Hover).Children(func() {
 			title := i18n.SharedFormat(lang, "desktop.scienceGrid.row", map[string]string{"row": strconv.Itoa(g.page.Offset + row + 1)})
-			ui.Text(c, title).Bold().Grow(1).Shrink(1).Ellipsis()
+			if name := g.rowName(row); name != "" {
+				title += "  " + gridText(name)
+			}
+			ui.Text(c, title).Bold().Grow(1).Shrink(1).Ellipsis().EllipsisTooltip(true)
 			if _, clicked := a.toolIconButton(c.Part("close"), i18n.Shared(lang, "desktop.scienceGrid.close"), icons.X, false, false); clicked {
 				g.inspecting = false
 			}
@@ -100,11 +121,10 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid) {
 				box = box.Hover(ui.Look{}.Background(a.colors.Hover))
 			}
 			box.Children(func() {
-				name := g.page.Columns[line.Index].Name
-				if name == "" {
-					name = g.titles[column]
-				}
-				ui.Text(line.C, gridText(name)).WidthPercent(45).Shrink(1).Ellipsis().EllipsisTooltip(true)
+				name, _ := g.headerText(column)
+				icon, ink := a.scienceColumnIcon(g.page.Columns[line.Index])
+				ui.Icon(line.C, icon).Size(14, 14).Color(ink).Shrink(0)
+				ui.Text(line.C, name).WidthPercent(40).Shrink(1).Ellipsis().EllipsisTooltip(true)
 				text := ui.Text(line.C, g.Cell(row, column)).MinWidth(0).Grow(1).Shrink(1).Ellipsis().EllipsisTooltip(true)
 				if g.raw(row, column) == nil {
 					text.Color(a.colors.Subtle)
@@ -119,13 +139,24 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid) {
 		if !ok {
 			return
 		}
+		structure := g.structure(row, g.active)
+		if structure != "" {
+			value = structure
+		}
 		if d.lines == nil || d.column != g.active || d.row != row {
 			d.row, d.column = row, g.active
 			d.load(value, 0)
 		}
-		label := g.titles[g.active]
+		label, _ := g.headerText(g.active)
 		ui.Row(c).FillWidth().Height(28).Shrink(0).PadX(8).Items(ui.Center).Gap(4).Children(func() {
 			ui.Text(c, label).Bold().MinWidth(0).Grow(1).Shrink(1).Ellipsis().EllipsisTooltip(true)
+			if structure != "" {
+				ui.Text(c, i18n.Shared(lang, "desktop.science.grid.structure")).Color(a.colors.Subtle).Shrink(0)
+				if _, clicked := a.toolIconButton(c.Part("copy-structure"), i18n.Shared(lang, "desktop.science.grid.copyStructure"), icons.Copy, false, false); clicked {
+					a.copyMenuText(value)
+				}
+				return
+			}
 			if _, clicked := a.toolIconButton(c.Part("copy-cell"), i18n.Shared(lang, "desktop.scienceGrid.copyCell"), icons.Copy, false, false); clicked {
 				a.copyScienceCell(g)
 			}
@@ -143,7 +174,7 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid) {
 				}
 			})
 		}
-		if value == "" || g.raw(row, g.active) == nil {
+		if value == "" || structure == "" && g.raw(row, g.active) == nil {
 			message := i18n.Shared(lang, "desktop.scienceGrid.emptyString")
 			if value != "" {
 				message = i18n.Shared(lang, "desktop.scienceGrid.missingValue")

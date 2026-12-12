@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.typeHint",
+      "description": "Type · {kind}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "kind": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.nameHint",
+      "description": "Name · {name}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.labelHint",
+      "description": "Label · {label}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "label": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.formatHint",
+      "description": "Format · {format}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "format": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.bytesHint",
+      "description": "Storage · {length} bytes",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "length": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.sortKey",
+      "description": "Sort priority {index}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "index": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.rowNames",
+      "description": "Row name",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.structure",
+      "description": "Structure preview",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.copyStructure",
+      "description": "Copy structure preview",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.typeHint": "Type · {kind}",
+      "desktop.science.grid.nameHint": "Name · {name}",
+      "desktop.science.grid.labelHint": "Label · {label}",
+      "desktop.science.grid.formatHint": "Format · {format}",
+      "desktop.science.grid.bytesHint": "Storage · {length} bytes",
+      "desktop.science.grid.sortKey": "Sort priority {index}",
+      "desktop.science.grid.rowNames": "Row name",
+      "desktop.science.grid.structure": "Structure preview",
+      "desktop.science.grid.copyStructure": "Copy structure preview"
+    },
+    "zh-CN": {
+      "desktop.science.grid.typeHint": "类型 · {kind}",
+      "desktop.science.grid.nameHint": "列名 · {name}",
+      "desktop.science.grid.labelHint": "列标签 · {label}",
+      "desktop.science.grid.formatHint": "格式 · {format}",
+      "desktop.science.grid.bytesHint": "存储长度 · {length} 字节",
+      "desktop.science.grid.sortKey": "排序优先级 {index}",
+      "desktop.science.grid.rowNames": "行名",
+      "desktop.science.grid.structure": "结构预览",
+      "desktop.science.grid.copyStructure": "复制结构预览"
+    }
+  }
+}

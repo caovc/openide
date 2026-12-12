@@ -106,7 +106,7 @@ func (g *scienceGrid) gridCellPointer(canvas *gfx.Canvas) {
 		}
 		// Pointer capture stays on the pressed row. Use its painted origin
 		// and the fixed row height, including partially scrolled rows.
-		y := max(g.body.Y+start.Height, min(event.Y, g.body.Y+g.body.Height-1))
+		y := max(g.body.Y+g.headerHeight(), min(event.Y, g.body.Y+g.body.Height-1))
 		end := min(max(int((y-start.Y)/start.Height+float32(row)), 0), g.Len()-1)
 		x := max(g.body.X+g.columns[0].Width, min(event.X, g.body.X+g.body.Width-1))
 		column := g.columnAt(row, x)
@@ -234,15 +234,14 @@ func (g *scienceGrid) formatSelectionLabel() string {
 }
 
 // One clipped rectangle even when both endpoints are outside the viewport.
-// HeaderRect keeps the scrolled X coordinates under the frozen index. Viva
-// uses RowHeight for both the header and body.
+// The pinned header and compact data rows have independent heights.
 func (a *App) drawGridCells(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect) {
 	if g.cells.anchorColumn == 0 || g.active == 0 {
 		return
 	}
 	left, right := g.cellColumns()
-	first, ok := g.state.HeaderRect(left)
-	last, endOK := g.state.HeaderRect(right)
+	first, ok := g.headerRect(left)
+	last, endOK := g.headerRect(right)
 	if !ok || !endOK || band.Height <= first.Height {
 		return
 	}
@@ -261,7 +260,7 @@ func (a *App) drawGridCells(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect) {
 	canvas.Clip(band)
 	defer canvas.Unclip()
 	top := min(g.cells.anchorRow, g.cells.row)
-	rect := gfx.Rect{X: first.X, Y: band.Y + float32(top)*first.Height - g.state.Scroll.Offset, Width: width, Height: float32(g.selected.Len()) * first.Height}
+	rect := gfx.Rect{X: first.X, Y: band.Y + float32(top)*g.rowHeight() - g.state.Scroll.Offset, Width: width, Height: float32(g.selected.Len()) * g.rowHeight()}
 	canvas.Fill(rect, tint)
 	canvas.RoundedOutline(rect, 0, 1.5, ink)
 	if left != right || g.selected.Len() > 1 {

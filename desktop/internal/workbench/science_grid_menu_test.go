@@ -1,0 +1,194 @@
+package workbench
+
+import (
+	"testing"
+
+	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/uistyle"
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
+)
+
+func scienceGridMenuPage() *datasession.Table {
+	one, two, three, four := "001", "002", "003", "004"
+	name1, name2, name3, name4 := "Aspen", "Maple", "Birch", "Cedar"
+	height1, height2, height3, height4 := "7.1", "5.4", "6.2", "8.0"
+	age, active := "12", "TRUE"
+	return &datasession.Table{
+		Name: "trees", Total: 4, TotalColumns: 5,
+		RowNames: []string{"Plot A", "Plot B", "Plot C", "Plot D"},
+		Columns: []datasession.Column{
+			{Name: "id", Type: "character"},
+			{Name: "species", Type: "factor", Label: "Common name"},
+			{Name: "ht_m", Type: "numeric", Label: "Tree height (m)", Length: 8, Format: "8.1"},
+			{Name: "age", Type: "integer", Label: "Tree age (years)"},
+			{Name: "active", Type: "logical"},
+		},
+		Rows: [][]*string{
+			{&one, &name1, &height1, &age, &active},
+			{&two, &name2, &height2, &age, &active},
+			{&three, &name3, &height3, &age, &active},
+			{&four, &name4, &height4, &age, &active},
+		},
+	}
+}
+
+func TestScienceGridMenu(t *testing.T) {
+	a := &App{systemLanguage: i18n.English}
+	a.theme, a.colors = lightLook()
+	g := &scienceGrid{}
+	g.accept(scienceGridMenuPage(), datasession.Request{}, a.language())
+	page := ui.NewPage(ui.PageConfig{Theme: &a.theme, BarStyle: uistyle.Bars, View: func(c ui.C) {
+		a.scienceGridPage(c, g, false, func(datasession.Request) { t.Fatal("local display action requested data") })
+	}})
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 760, Height: 500}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	pump := func() { t.Helper(); must(driver.Pump()) }
+	hit := func(key string) gfx.Hit {
+		t.Helper()
+		label := i18n.Shared(a.language(), key)
+		for _, h := range driver.Snapshot().Hits {
+			if !h.IsLabel && h.Label == label {
+				return h
+			}
+		}
+		t.Fatalf("missing action %q", label)
+		return gfx.Hit{}
+	}
+	click := func(key string) {
+		t.Helper()
+		point := center(hit(key).Bounds)
+		must(driver.Click(point.X, point.Y))
+		pump()
+	}
+	key := func(k gfx.Key) { t.Helper(); must(driver.Key(k, 0)); pump() }
+	const actions = "desktop.scienceGrid.actions"
+	const overview = "desktop.science.grid.overview"
+	pump()
+	click(actions)
+	for _, name := range []string{"desktop.science.grid.copySelection", "desktop.scienceGrid.copyCell", "desktop.scienceGrid.copy", "desktop.scienceGrid.exportCSV", "desktop.scienceGrid.exportTSV"} {
+		if row := hit(name); !row.Disabled || row.Role != gfx.RoleMenuItem {
+			t.Fatalf("empty selection should disable %s", name)
+		}
+	}
+	if !hit("desktop.science.grid.showRowNames").Checked || hit("desktop.science.grid.includeRowNames").Checked {
+		t.Fatal("row names should be visible and omitted from exports by default")
+	}
+	click("desktop.science.grid.includeRowNames")
+	if !g.includeRowNames() || g.hideRowNames {
+		t.Fatal("exporting row names changed their display")
+	}
+	click("desktop.science.grid.showRowNames")
+	if !g.hideRowNames || !g.includeRowNames() {
+		t.Fatal("hiding row names changed their export")
+	}
+	click("desktop.scienceGrid.omitHeaders")
+	click("desktop.scienceGrid.spacious")
+	if !g.actionsOpen || !g.export.omitHeaders || !g.wideRows || !hit("desktop.scienceGrid.spacious").Checked {
+		t.Fatal("toggling a display or export option dismissed the menu or lost its check mark")
+	}
+	click("desktop.science.grid.headers")
+	if !hit("desktop.science.grid.headerBoth").Selected {
+		t.Fatal("labeled columns should show names and labels by default")
+	}
+	click("desktop.science.grid.headerLabels")
+	if g.actionsOpen || g.headerMode() != gridHeaderLabels {
+		t.Fatal("the column label mode was not selected")
+	}
+	click(overview)
+	must(driver.Type("HT_M"))
+	pump()
+	if got := g.overview.matches; len(got) != 1 || got[0] != 2 {
+		t.Fatalf("column name search in label mode: %v", got)
+	}
+	key(gfx.KeyEnter)
+	if g.overview.open || g.active != 3 || g.selected.Len() != g.Len() {
+		t.Fatal("Enter did not select the filtered column")
+	}
+	click(actions)
+	click("desktop.science.grid.headers")
+	click("desktop.science.grid.headerNames")
+	if g.headerMode() != gridHeaderNames {
+		t.Fatal("name-only mode was not selected")
+	}
+	click(overview)
+	must(driver.Type("TREE"))
+	pump()
+	if got := g.overview.matches; len(got) != 2 || got[0] != 2 || got[1] != 3 {
+		t.Fatalf("column label search in name mode: %v", got)
+	}
+	key(gfx.KeyDown)
+	key(gfx.KeyEnter)
+	if g.active != 4 || g.selected.Len() != 4 {
+		t.Fatalf("filtered row index was mistaken for column index: active=%d", g.active)
+	}
+	g.export.pending = g.selection()
+	must(driver.Resize(280, 500))
+	pump()
+	click(actions)
+	for _, name := range []string{"desktop.scienceGrid.raw", "desktop.scienceGrid.omitHeaders", "desktop.scienceGrid.exportCSV", "desktop.scienceGrid.exportTSV"} {
+		row := hit(name)
+		if !row.Disabled || row.Bounds.X < 0 || row.Bounds.X+row.Bounds.Width > 280 {
+			t.Fatalf("pending export option %s unavailable or out of bounds: %+v", name, row)
+		}
+	}
+	key(gfx.KeyEscape)
+	if g.actionsOpen {
+		t.Fatal("Escape left the action menu open")
+	}
+	g.export.pending = nil
+	plain := scienceGridMenuPage()
+	plain.RowNames = nil
+	for i := range plain.Columns {
+		plain.Columns[i].Label = ""
+	}
+	g.accept(plain, datasession.Request{}, a.language())
+	must(driver.Paint())
+	click(actions)
+	for _, name := range []string{"desktop.science.grid.headers", "desktop.science.grid.showRowNames", "desktop.science.grid.includeRowNames"} {
+		for _, row := range driver.Snapshot().Hits {
+			if row.Label == i18n.Shared(a.language(), name) {
+				t.Fatalf("offered %s on a page without names or labels", name)
+			}
+		}
+	}
+}
+
+func TestScienceGridMenuRowNames(t *testing.T) {
+	table := scienceGridMenuPage()
+	table.Offset, table.Total = 20, 24
+	table.RowNames = []string{"A", "=1+2", "田,三", "D"}
+	g := &scienceGrid{}
+	g.accept(table, datasession.Request{}, i18n.English)
+	g.startCells(1, 2, false)
+	g.extendCells(2, 3)
+	if got, err := g.selectionTSV(); err != nil || got != "Maple\t5.4\nBirch\t6.2" {
+		t.Fatalf("default clipboard unexpectedly included row names: %q, %v", got, err)
+	}
+	g.export.includeRowNames = true
+	if got, err := g.selectionTSV(); err != nil || got != "=1+2\tMaple\t5.4\n田,三\tBirch\t6.2" {
+		t.Fatalf("named rectangular clipboard: %q, %v", got, err)
+	}
+	selection := g.selection()
+	g.export.includeRowNames = false
+	got, err := selection.encode(t.Context(), ',', true, true)
+	want := "row.names,id,species,ht_m,age,active\n'=1+2,002,Maple,5.4,12,TRUE\n\"田,三\",003,Birch,6.2,12,TRUE\n"
+	if err != nil || got != want {
+		t.Fatalf("CSV snapshot did not retain protected row names: %q, %v", got, err)
+	}
+	got, err = selection.encode(t.Context(), '\t', false, false)
+	if err != nil || got != "=1+2\t002\tMaple\t5.4\t12\tTRUE\n田,三\t003\tBirch\t6.2\t12\tTRUE\n" {
+		t.Fatalf("raw TSV without headers: %q, %v", got, err)
+	}
+}

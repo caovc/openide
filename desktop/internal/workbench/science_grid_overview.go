@@ -2,84 +2,147 @@ package workbench
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
 type gridOverview struct {
-	open   bool
-	fields ui.ListState
+	open    bool
+	fields  ui.ListState
+	search  ui.Field
+	query   string
+	matches []int // local column indices on the accepted page
 }
 
-// The overview is available on empty results as well. Read only the schema
-// returned with this page, including optional metadata from the provider.
+// The matches remain in schema order even with duplicate labels. Header
+// preferences never hide the column's other name from search.
+func (o *gridOverview) filter(g *scienceGrid, opening bool) int {
+	query := strings.TrimSpace(o.search.Text())
+	if !opening && o.query == query && o.matches != nil {
+		return -1
+	}
+	o.query, o.matches = query, o.matches[:0]
+	query = strings.ToLower(query)
+	selected := 0
+	for index, col := range g.page.Columns {
+		if query != "" && !strings.Contains(strings.ToLower(col.Name), query) &&
+			!strings.Contains(strings.ToLower(col.Label), query) {
+			continue
+		}
+		if index+1 == g.active {
+			selected = len(o.matches)
+		}
+		o.matches = append(o.matches, index)
+	}
+	return selected
+}
+
+func (o *gridOverview) navigate(event gfx.KeyEvent) gfx.EventResult {
+	if event.Release || event.Modifiers != 0 || len(o.matches) == 0 || o.search.GetEditor().CompositionActive() {
+		return gfx.EventResult{}
+	}
+	index := o.fields.Selected()
+	switch event.Key {
+	case gfx.KeyDown:
+		index = min(index+1, len(o.matches)-1)
+	case gfx.KeyUp:
+		index = max(index-1, 0)
+	default:
+		return gfx.EventResult{}
+	}
+	o.fields.Select(index)
+	o.fields.ScrollIntoView(index)
+	return gfx.EventResult{Handled: true, Repaint: true}
+}
+
+// The overview reads the schema only, so it also works on empty results.
 func (a *App) scienceGridOverview(c ui.C, g *scienceGrid) {
 	o, lang := &g.overview, g.language
 	title := i18n.Shared(lang, "desktop.science.grid.overview")
 	trigger, clicked := a.toolIconButton(c, title, icons.Columns2, o.open, len(g.page.Columns) == 0)
 	if clicked {
 		o.open = !o.open
+		if o.open {
+			o.search.SetText("")
+		}
 	}
-	ui.Popover(c, trigger, &o.open, ui.PopoverSpec{Width: 300, Align: ui.End}, func() {
-		ui.Column(c).FillWidth().Gap(6).Pad(8).Children(func() {
-			ui.Text(c, title).Bold().PadX(4)
-			initial := -1
-			if clicked || o.fields.Selected() < 0 {
-				initial = max(0, g.active-1)
+	if !o.open {
+		return
+	}
+	bounds := c.Bounds()
+	searchID := ui.ID(c.Part("search"))
+	spec := ui.PopoverSpec{Width: min(364, max(1, bounds.Width-16)), Align: ui.End, Padding: 6, InitialFocusID: searchID}
+	ui.Popover(c, trigger, &o.open, spec, func() {
+		ui.Column(c).FillWidth().Gap(5).Children(func() {
+			search := i18n.Shared(lang, "desktop.science.grid.searchColumns")
+			field := ui.TextField(c, &o.search, search, search, ui.WithID(searchID)).FillWidth().Icon(icons.Search).OnKey(o.navigate)
+			if o.search.Text() != "" && field.Action(icons.X, i18n.Shared(lang, "ui.clear")).ActionClicked() {
+				o.search.SetText("")
+				c.Canvas().RequestFocusOnce(searchID)
+			}
+			initial := o.filter(g, clicked)
+			if len(o.matches) == 0 {
+				ui.Text(c, i18n.Shared(lang, "native.noMatches")).Color(a.colors.Subtle).Pad(8)
+				return
+			}
+			if initial >= 0 {
 				o.fields.ScrollIntoView(initial)
 			}
-			o.fields.Label = func(index int) string { return g.titles[index+1] }
-			ui.List(c.Part("columns"), &o.fields, len(g.page.Columns), func(row ui.ListRow) {
-				col := g.page.Columns[row.Index]
-				box := row.Element.FillWidth().Height(24).Items(ui.Center).PadX(6).Gap(8)
+			o.fields.Label = func(i int) string { return g.titles[o.matches[i]+1] }
+			visible := min(len(o.matches), 8, max(1, int((bounds.Height-194)/28)))
+			ui.List(c.Part("columns"), &o.fields, len(o.matches), func(row ui.ListRow) {
+				index := o.matches[row.Index]
+				col := g.page.Columns[index]
+				box := row.Element.FillWidth().Height(28).Items(ui.Center).PadX(6).Gap(7).
+					Radius(a.theme.Metrics.RadiusItem()).Tooltip(a.scienceColumnTooltip(col))
 				if row.Index == initial || initial < 0 && row.Index == o.fields.Selected() {
 					box = box.Background(a.theme.Selection)
 				} else {
 					box = box.Hover(ui.Look{}.Background(a.colors.Hover))
 				}
 				box.Children(func() {
-					ui.Text(row.C, strconv.Itoa(g.page.ColumnOffset+row.Index+1)).Width(36).Color(a.colors.Subtle)
-					name := col.Name
-					if name == "" {
-						name = i18n.SharedFormat(lang, "desktop.scienceGrid.unnamed", map[string]string{"index": strconv.Itoa(g.page.ColumnOffset + row.Index + 1)})
+					icon, color := a.scienceColumnIcon(col)
+					ui.Icon(row.C, icon).Size(16, 16).Shrink(0).Color(color)
+					name := ui.Text(row.C, g.titles[index+1]).MinWidth(0).Shrink(1).Ellipsis()
+					if col.Label != "" && col.Label != col.Name {
+						name.MaxWidthPercent(48)
+						ui.Text(row.C, gridText(col.Label)).Color(a.colors.Subtle).Grow(1).Shrink(1).MinWidth(0).Ellipsis()
+					} else {
+						name.Grow(1)
 					}
-					ui.Text(row.C, gridText(name)).Grow(1).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
-					ui.Text(row.C, gridText(col.Type)).MaxWidthPercent(40).Shrink(1).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
+					ui.Text(row.C, strconv.Itoa(g.page.ColumnOffset+index+1)).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Shrink(0)
 				})
-			}).Label(title).FillWidth().Height(float32(24 * min(7, len(g.page.Columns)))).Scrollbars()
+			}).Label(title).FillWidth().Height(float32(28 * visible)).Scrollbars()
 			// Select clamps to the row count established by the first List call.
 			if initial >= 0 {
 				o.fields.Select(initial)
 			}
-			index := o.fields.Selected()
-			if index < 0 || index >= len(g.page.Columns) {
+			selected := o.fields.Selected()
+			if selected < 0 || selected >= len(o.matches) {
 				return
 			}
+			index := o.matches[selected]
 			ui.Divider(c)
-			col := g.page.Columns[index]
-			ordinal := i18n.SharedFormat(lang, "desktop.science.grid.ordinal", map[string]string{"index": strconv.Itoa(g.page.ColumnOffset + index + 1)})
-			ui.Row(c).FillWidth().Gap(8).Items(ui.Center).Children(func() {
-				ui.Text(c, ordinal).Color(a.colors.Subtle)
-				ui.Text(c, g.titles[index+1]).Bold().Grow(1).Shrink(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+			a.scienceColumnDetails(c, g, index)
+			pick := i18n.Shared(lang, "desktop.science.grid.selectColumn")
+			button := ui.ButtonBase(c.Part("select-column"), pick).Height(28).FillWidth().PadX(6).Items(ui.Center).Gap(7).
+				Radius(a.theme.Metrics.RadiusItem()).Disabled(g.Len() == 0).
+				Hover(ui.Look{}.Background(a.colors.Hover)).Pressed(ui.Look{}.Background(a.colors.Active))
+			button.Children(func() {
+				ink := a.colors.Text
+				if g.Len() == 0 {
+					ink = a.colors.Subtle
+				}
+				ui.Icon(c, icons.Columns2).Size(16, 16).Color(ink)
+				ui.Text(c, pick).Color(ink).Grow(1).Shrink(1).MinWidth(0).Ellipsis()
+				ui.Icon(c, icons.CornerDownRight).Size(14, 14).Color(a.colors.Subtle)
 			})
-			if col.Label != "" {
-				ui.Text(c, gridText(col.Label)).FillWidth().Ellipsis().EllipsisTooltip(true)
-			}
-			if col.Format != "" || col.Length > 0 {
-				ui.Row(c).FillWidth().Gap(8).Items(ui.Center).Children(func() {
-					if col.Format != "" {
-						ui.Text(c, i18n.Shared(lang, "desktop.science.grid.format")).Color(a.colors.Subtle)
-						ui.Text(c, gridText(col.Format)).Grow(1).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
-					}
-					if col.Length > 0 {
-						ui.Text(c, i18n.Shared(lang, "desktop.science.grid.length")).Color(a.colors.Subtle)
-						ui.Text(c, strconv.Itoa(col.Length))
-					}
-				})
-			}
-			if ui.Button(c.Part("select-column"), i18n.Shared(lang, "desktop.science.grid.selectColumn")).FillWidth().Outline().Disabled(g.Len() == 0).Clicked() {
+			_, submitted := o.fields.Submitted()
+			if g.Len() > 0 && (button.Clicked() || submitted || field.Submitted()) {
 				o.open = false
 				if g.viewport < 580 {
 					g.inspecting = false
@@ -91,4 +154,31 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid) {
 			}
 		})
 	})
+}
+
+func (a *App) scienceColumnDetails(c ui.C, g *scienceGrid, index int) {
+	col, lang := g.page.Columns[index], g.language
+	ordinal := i18n.SharedFormat(lang, "desktop.science.grid.ordinal", map[string]string{"index": strconv.Itoa(g.page.ColumnOffset + index + 1)})
+	ui.Row(c).FillWidth().PadX(6).Gap(8).Items(ui.Center).Children(func() {
+		ui.Text(c, ordinal).Color(a.colors.Subtle).Shrink(0)
+		ui.Text(c, g.titles[index+1]).Bold().Grow(1).Shrink(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+		if col.Type != "" {
+			ui.Text(c, gridText(col.Type)).MaxWidthPercent(36).Shrink(1).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
+		}
+	})
+	if col.Label != "" && col.Label != col.Name {
+		ui.Text(c, gridText(col.Label)).PadX(6).FillWidth().Ellipsis().EllipsisTooltip(true)
+	}
+	if col.Format != "" || col.Length > 0 {
+		ui.Row(c).FillWidth().PadX(6).Gap(8).Items(ui.Center).Children(func() {
+			if col.Format != "" {
+				ui.Text(c, i18n.Shared(lang, "desktop.science.grid.format")).Color(a.colors.Subtle)
+				ui.Text(c, gridText(col.Format)).Grow(1).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
+			}
+			if col.Length > 0 {
+				ui.Text(c, i18n.Shared(lang, "desktop.science.grid.length")).Color(a.colors.Subtle)
+				ui.Text(c, strconv.Itoa(col.Length))
+			}
+		})
+	}
 }

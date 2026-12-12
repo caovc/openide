@@ -1,0 +1,234 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.scienceQuery.starts",
+      "description": "Starts with",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.ends",
+      "description": "Ends with",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.notContains",
+      "description": "Does not contain",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.in",
+      "description": "Is one of",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.notIn",
+      "description": "Is not one of",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.between",
+      "description": "Between (inclusive)",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.lower",
+      "description": "Lower bound",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.upper",
+      "description": "Upper bound",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.pickValues",
+      "description": "Choose values…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.pickedValues",
+      "description": "Edit selection ({count})",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "integer"
+      }
+    },
+    {
+      "id": "desktop.scienceQuery.invalidSelection",
+      "description": "Select 1 to 100 distinct values.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.incompleteRange",
+      "description": "Enter both bounds. The range includes both endpoints.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.invertedRange",
+      "description": "The upper bound must be at least the lower bound.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.invalidNumber",
+      "description": "Enter a finite number such as -1.25 or 3e4.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.invalidDate",
+      "description": "Use a valid date in YYYY-MM-DD format.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.invalidTime",
+      "description": "Use a valid time in HH:MM:SS format.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.invalidDateTime",
+      "description": "Use a valid date and time in YYYY-MM-DD HH:MM:SS format.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.invalidBoolean",
+      "description": "Choose TRUE or FALSE.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.invalidOperator",
+      "description": "Choose a condition for this column type.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.issue",
+      "description": "Condition {index} · {message}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "index": "integer",
+        "message": "string"
+      }
+    },
+    {
+      "id": "desktop.scienceQuery.numberHint",
+      "description": "Number",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.dateHint",
+      "description": "YYYY-MM-DD",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.timeHint",
+      "description": "HH:MM:SS",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.dateTimeHint",
+      "description": "YYYY-MM-DD HH:MM:SS",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.scienceQuery.starts": "Starts with",
+      "desktop.scienceQuery.ends": "Ends with",
+      "desktop.scienceQuery.notContains": "Does not contain",
+      "desktop.scienceQuery.in": "Is one of",
+      "desktop.scienceQuery.notIn": "Is not one of",
+      "desktop.scienceQuery.between": "Between (inclusive)",
+      "desktop.scienceQuery.lower": "Lower bound",
+      "desktop.scienceQuery.upper": "Upper bound",
+      "desktop.scienceQuery.pickValues": "Choose values…",
+      "desktop.scienceQuery.pickedValues": "Edit selection ({count})",
+      "desktop.scienceQuery.invalidSelection": "Select 1 to 100 distinct values.",
+      "desktop.scienceQuery.incompleteRange": "Enter both bounds. The range includes both endpoints.",
+      "desktop.scienceQuery.invertedRange": "The upper bound must be at least the lower bound.",
+      "desktop.scienceQuery.invalidNumber": "Enter a finite number such as -1.25 or 3e4.",
+      "desktop.scienceQuery.invalidDate": "Use a valid date in YYYY-MM-DD format.",
+      "desktop.scienceQuery.invalidTime": "Use a valid time in HH:MM:SS format.",
+      "desktop.scienceQuery.invalidDateTime": "Use a valid date and time in YYYY-MM-DD HH:MM:SS format.",
+      "desktop.scienceQuery.invalidBoolean": "Choose TRUE or FALSE.",
+      "desktop.scienceQuery.invalidOperator": "Choose a condition for this column type.",
+      "desktop.scienceQuery.issue": "Condition {index} · {message}",
+      "desktop.scienceQuery.numberHint": "Number",
+      "desktop.scienceQuery.dateHint": "YYYY-MM-DD",
+      "desktop.scienceQuery.timeHint": "HH:MM:SS",
+      "desktop.scienceQuery.dateTimeHint": "YYYY-MM-DD HH:MM:SS"
+    },
+    "zh-CN": {
+      "desktop.scienceQuery.starts": "开头是",
+      "desktop.scienceQuery.ends": "结尾是",
+      "desktop.scienceQuery.notContains": "不包含",
+      "desktop.scienceQuery.in": "属于",
+      "desktop.scienceQuery.notIn": "不属于",
+      "desktop.scienceQuery.between": "介于两值之间（含）",
+      "desktop.scienceQuery.lower": "下限",
+      "desktop.scienceQuery.upper": "上限",
+      "desktop.scienceQuery.pickValues": "选择值…",
+      "desktop.scienceQuery.pickedValues": "编辑已选值（{count}）",
+      "desktop.scienceQuery.invalidSelection": "请选择 1 至 100 个不同的值。",
+      "desktop.scienceQuery.incompleteRange": "请输入上下限，筛选范围包含两个端点。",
+      "desktop.scienceQuery.invertedRange": "上限不能小于下限。",
+      "desktop.scienceQuery.invalidNumber": "请输入有限数值，如 -1.25 或 3e4。",
+      "desktop.scienceQuery.invalidDate": "请输入有效日期，格式为 YYYY-MM-DD。",
+      "desktop.scienceQuery.invalidTime": "请输入有效时间，格式为 HH:MM:SS。",
+      "desktop.scienceQuery.invalidDateTime": "请输入有效日期时间，格式为 YYYY-MM-DD HH:MM:SS。",
+      "desktop.scienceQuery.invalidBoolean": "请选择 TRUE 或 FALSE。",
+      "desktop.scienceQuery.invalidOperator": "请选择适用于该列类型的条件。",
+      "desktop.scienceQuery.issue": "第 {index} 个条件 · {message}",
+      "desktop.scienceQuery.numberHint": "数值",
+      "desktop.scienceQuery.dateHint": "YYYY-MM-DD",
+      "desktop.scienceQuery.timeHint": "HH:MM:SS",
+      "desktop.scienceQuery.dateTimeHint": "YYYY-MM-DD HH:MM:SS"
+    }
+  }
+}

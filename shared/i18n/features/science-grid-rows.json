@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.showRowNames",
+      "description": "Show row names",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.includeRowNames",
+      "description": "Copy and export row names",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.showRowNames": "Show row names",
+      "desktop.science.grid.includeRowNames": "Copy and export row names"
+    },
+    "zh-CN": {
+      "desktop.science.grid.showRowNames": "显示行名",
+      "desktop.science.grid.includeRowNames": "复制或导出时包含行名"
+    }
+  }
+}

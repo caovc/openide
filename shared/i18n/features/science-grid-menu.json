@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.headers",
+      "description": "Column headers",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.headerNames",
+      "description": "Column names",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.headerLabels",
+      "description": "Column labels",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.headerBoth",
+      "description": "Names and labels",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.searchColumns",
+      "description": "Search names and labels",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.trustedOnly",
+      "description": "Only for trusted data",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.headers": "Column headers",
+      "desktop.science.grid.headerNames": "Column names",
+      "desktop.science.grid.headerLabels": "Column labels",
+      "desktop.science.grid.headerBoth": "Names and labels",
+      "desktop.science.grid.searchColumns": "Search names and labels",
+      "desktop.science.grid.trustedOnly": "Only for trusted data"
+    },
+    "zh-CN": {
+      "desktop.science.grid.headers": "列标题",
+      "desktop.science.grid.headerNames": "列名",
+      "desktop.science.grid.headerLabels": "列标签",
+      "desktop.science.grid.headerBoth": "列名和标签",
+      "desktop.science.grid.searchColumns": "搜索列名或标签",
+      "desktop.science.grid.trustedOnly": "仅适用于可信数据"
+    }
+  }
+}

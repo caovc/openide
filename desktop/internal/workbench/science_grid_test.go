@@ -153,7 +153,7 @@ func TestScienceGridInteraction(t *testing.T) {
 	if g.active != 2 || copied != "12" {
 		t.Fatalf("keyboard cell navigation landed on %d, copied %q", g.active, copied)
 	}
-	click(g.state.HeaderRect(2))
+	click(g.headerRect(2))
 	clickAction(i18n.Shared(a.language(), "desktop.scienceGrid.nextRows"))
 	clickAction(i18n.Shared(a.language(), "desktop.scienceGrid.nextColumns"))
 	clickAction(i18n.SharedFormat(a.language(), "desktop.scienceGrid.rows", map[string]string{"first": "1", "last": "100", "total": "10000"}))
@@ -180,7 +180,7 @@ func TestScienceGridInteraction(t *testing.T) {
 		t.Fatal(err)
 	}
 	pump()
-	heading, ok := g.state.HeaderRect(1)
+	heading, ok := g.headerRect(1)
 	if !ok {
 		t.Fatal("no heading to resize")
 	}
@@ -195,7 +195,7 @@ func TestScienceGridInteraction(t *testing.T) {
 		t.Fatal(err)
 	}
 	pump()
-	resized, ok := g.state.HeaderRect(1)
+	resized, ok := g.headerRect(1)
 	if !ok || resized.Width != heading.Width+60 || len(requests) != 5 {
 		t.Fatalf("dragging a heading separator should resize without sorting: %v -> %v", heading, resized)
 	}
@@ -203,7 +203,7 @@ func TestScienceGridInteraction(t *testing.T) {
 		t.Fatal(err)
 	}
 	pump()
-	if fitted, ok := g.state.HeaderRect(1); !ok || fitted.Width != heading.Width {
+	if fitted, ok := g.headerRect(1); !ok || fitted.Width != heading.Width {
 		t.Fatalf("double clicking the separator failed to restore width: %v", fitted)
 	}
 	cell, ok := g.state.CellRect(0, 1)

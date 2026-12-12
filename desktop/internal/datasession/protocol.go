@@ -99,6 +99,7 @@ type Package struct {
 }
 
 type Column struct {
+	Nested bool   `json:"nested,omitempty"`
 	Label  string `json:"label"`
 	Format string `json:"format"`
 	Length int    `json:"length"`
@@ -106,13 +107,23 @@ type Column struct {
 	Type   string `json:"type"`
 }
 
+// Structural previews are sparse and page-relative. They never replace a
+// cell's ordinary clipboard value or participate in sorting.
+type CellDetail struct {
+	Row    int    `json:"row"`
+	Column int    `json:"column"`
+	Text   string `json:"text"`
+}
+
 type Table struct {
-	PreviewID    string      `json:"previewID,omitempty"`
-	Name         string      `json:"name"`
-	Columns      []Column    `json:"columns"`
-	Rows         [][]*string `json:"rows"`
-	Total        int         `json:"total"`
-	TotalColumns int         `json:"totalColumns"`
-	Offset       int         `json:"offset"`
-	ColumnOffset int         `json:"columnOffset"`
+	RowNames     []string     `json:"rowNames,omitempty"`
+	CellDetails  []CellDetail `json:"cellDetails,omitempty"`
+	PreviewID    string       `json:"previewID,omitempty"`
+	Name         string       `json:"name"`
+	Columns      []Column     `json:"columns"`
+	Rows         [][]*string  `json:"rows"`
+	Total        int          `json:"total"`
+	TotalColumns int          `json:"totalColumns"`
+	Offset       int          `json:"offset"`
+	ColumnOffset int          `json:"columnOffset"`
 }
