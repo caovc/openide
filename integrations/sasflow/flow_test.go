@@ -1,11 +1,30 @@
 package sasflow
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
 	"testing"
 )
+
+func TestJSONTextBytesMatchesEncoding(t *testing.T) {
+	// Cover short escapes, control bytes, HTML escaping, line separators
+	// and code points that encoding/json preserves verbatim.
+	var text strings.Builder
+	for r := rune(0); r <= 0xff; r++ {
+		text.WriteRune(r)
+	}
+	text.WriteString("中文😀\u2028\u2029\ufffd")
+	value := text.String()
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := jsonTextBytes(value) + 2; got != len(encoded) {
+		t.Fatalf("estimated %d bytes, encoded %d", got, len(encoded))
+	}
+}
 
 func TestFlowRoundTrip(t *testing.T) {
 	steps := []Step{{"输入", "data work.a;\n  a=1;\nrun;"}, {"Print", "proc print data=work.a; run;"}}
@@ -30,6 +49,47 @@ func TestFlowRoundTrip(t *testing.T) {
 	}
 	if Fits(make([]Step, MaxSteps), MaxSteps, steps[0]) || (Step{Title: "name", Code: strings.Repeat("x", MaxCodeBytes+1)}).Valid() {
 		t.Fatal("missing size guard")
+	}
+}
+
+func TestFlowEscapingCannotMakeAcceptedStepsUnsavable(t *testing.T) {
+	oversize := Step{Title: "job", Code: strings.Repeat("&", 3<<20)}
+	if !oversize.Valid() {
+		t.Fatal("fixture must fit the per-step limit")
+	}
+	original := []Step{{Title: "keep", Code: "run;"}}
+	if Fits(nil, 0, oversize) || Fits(original, 0, oversize) || Fits(original, 1, oversize) {
+		t.Error("accepted an edit that would exceed the JSON file limit")
+	}
+	if original[0].Title != "keep" {
+		t.Error("checking a replacement mutated the saved step")
+	}
+	// A compact document from another application can be much smaller
+	// than the indented, HTML-escaped version saved by the workbench.
+	raw := []byte(`{"version":1,"steps":[{"title":"job","code":"` + oversize.Code + `"}]}`)
+	if _, err := Decode(raw); !errors.Is(err, ErrLimit) {
+		t.Fatalf("accepted an unsavable document: %v", err)
+	}
+}
+
+func TestFlowFitsIncludesIndentationAndFinalNewline(t *testing.T) {
+	step := Step{Title: "A < B", Code: "run;\n"}
+	body, err := Encode([]Step{step})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Each ampersand occupies six bytes in the encoded file.
+	padding := MaxFileBytes - len(body)
+	step.Code += strings.Repeat("&", padding/6) + strings.Repeat("x", padding%6)
+	if !Fits(nil, 0, step) {
+		t.Fatal("exactly MaxFileBytes should fit")
+	}
+	if data, err := Encode([]Step{step}); err != nil || len(data) != MaxFileBytes {
+		t.Fatalf("encoded size = %d, error = %v", len(data), err)
+	}
+	step.Code += "x"
+	if Fits(nil, 0, step) {
+		t.Fatal("accepted a document one byte over the limit")
 	}
 }
 

@@ -24,7 +24,7 @@ func TestJoinedQuery(t *testing.T) {
 		"  from WORK.'Sales'n as a\n" +
 		"  left join REF.'Rates'n as b\n" +
 		"    on a.'region'n = b.'region'n\n" +
-		"  where index(upcase(a.'region'n), upcase('O''Brien & %let a=1;')) > 0\n" +
+		"  where (not missing(a.'region'n) and index(upcase(a.'region'n), upcase('O''Brien & %let a=1;')) > 0)\n" +
 		"    and (not missing(a.'amount'n) and a.'amount'n >= -12.5e2)\n" +
 		"    and not missing(b.'rate'n)\n" +
 		"  group by a.'region'n\n" +
@@ -41,6 +41,23 @@ func TestJoinedQuery(t *testing.T) {
 	q.Join.Right = 2
 	if _, err = q.Build(); err != ErrJoin {
 		t.Fatal("accepted mismatched join keys")
+	}
+}
+
+func TestContainsExcludesMissingSourceBeforeFormatting(t *testing.T) {
+	for _, tt := range []struct {
+		column      int
+		value, want string
+	}{
+		{2, ".", "(not missing('amount'n) and index(upcase(strip(put('amount'n, best32.))), upcase('.')) > 0)"},
+		{1, " ", "(not missing('region'n) and index(upcase('region'n), upcase(' ')) > 0)"},
+		{1, "", "not missing('region'n)"},
+	} {
+		task := Task{Mode: "summary", Source: sales(), Filters: []Filter{{Column: tt.column, Op: "contains", Value: tt.value}}}
+		code, err := task.Build()
+		if err != nil || !strings.Contains(code, "where "+tt.want+";") {
+			t.Errorf("contains %q: %v\n%s", tt.value, err, code)
+		}
 	}
 }
 

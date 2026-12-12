@@ -19,15 +19,21 @@ func (t Task) predicate(f Filter) (string, error) {
 	case "present":
 		return "not missing(" + x + ")", nil
 	}
+	if f.Op == "contains" && f.Value == "" {
+		return "not missing(" + x + ")", nil
+	}
 	if !text(f.Value, 512) || f.Value == "" {
 		return "", ErrFilter
 	}
 	value := literal(f.Value)
 	if f.Op == "contains" {
+		// Test missingness on the original field. BEST32. turns missing
+		// numeric values into searchable text such as ".".
+		formatted := x
 		if col.Numeric {
-			x = "strip(put(" + x + ", best32.))"
+			formatted = "strip(put(" + x + ", best32.))"
 		}
-		return "index(upcase(" + x + "), upcase(" + value + ")) > 0", nil
+		return "(not missing(" + x + ") and index(upcase(" + formatted + "), upcase(" + value + ")) > 0)", nil
 	}
 	op := map[string]string{"eq": "=", "ne": "ne", "lt": "<", "le": "<=", "gt": ">", "ge": ">="}[f.Op]
 	if op == "" {

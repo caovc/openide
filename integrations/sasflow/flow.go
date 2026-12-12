@@ -49,44 +49,70 @@ func Decode(data []byte) ([]Step, error) {
 	if !utf8.Valid(data) || !json.Valid(data) || reader.Decode(&d) != nil || d.Version != 1 || d.Steps == nil {
 		return nil, ErrInvalid
 	}
-	if len(d.Steps) > MaxSteps {
-		return nil, ErrLimit
-	}
-	for _, step := range d.Steps {
-		if !step.Valid() {
-			return nil, ErrInvalid
-		}
+	// A compact input must also fit when it is saved in the editor's format.
+	if err := validate(d.Steps); err != nil {
+		return nil, err
 	}
 	return d.Steps, nil
 }
 
-// Fits checks a prospective edit or insertion without copying other steps.
+// Fits checks an edit or append without changing the current flow or copying
+// its source strings.
 func Fits(steps []Step, index int, next Step) bool {
-	if index < 0 || index > len(steps) || index == len(steps) && index >= MaxSteps {
+	if index < 0 || index > len(steps) || max(len(steps), index+1) > MaxSteps {
 		return false
 	}
-	size := len(next.Title) + len(next.Code)
-	for i, step := range steps {
-		if i != index {
-			size += len(step.Title) + len(step.Code)
+	candidate := make([]Step, max(len(steps), index+1))
+	copy(candidate, steps)
+	candidate[index] = next
+	return validate(candidate) == nil
+}
+
+// jsonTextBytes measures the contents of a valid UTF-8 JSON string with
+// encoding/json's default HTML escaping, without allocating the escaped code.
+func jsonTextBytes(s string) int {
+	n := len(s)
+	for _, r := range s {
+		switch r {
+		case '"', '\\', '\b', '\f', '\n', '\r', '\t':
+			n++
+		case '\u2028', '\u2029':
+			n += 3 // three UTF-8 bytes become six ASCII bytes
+		default:
+			if r < 0x20 || r == '&' || r == '<' || r == '>' {
+				n += 5
+			}
 		}
 	}
-	return size <= MaxFileBytes
+	return n
+}
+
+func validate(steps []Step) error {
+	if len(steps) > MaxSteps {
+		return ErrLimit
+	}
+	// Let the encoder count the scaffolding, including indentation and the
+	// quotes around each (empty) string. Reserve the final newline as well.
+	skeleton, err := json.MarshalIndent(document{Version: 1, Steps: make([]Step, len(steps))}, "", "  ")
+	if err != nil {
+		return err
+	}
+	total := len(skeleton) + 1
+	for _, step := range steps {
+		if !step.Valid() {
+			return ErrInvalid
+		}
+		total += jsonTextBytes(step.Title) + jsonTextBytes(step.Code)
+		if total > MaxFileBytes {
+			return ErrLimit
+		}
+	}
+	return nil
 }
 
 func Encode(steps []Step) ([]byte, error) {
-	if len(steps) > MaxSteps {
-		return nil, ErrLimit
-	}
-	total := 0
-	for _, step := range steps {
-		if !step.Valid() {
-			return nil, ErrInvalid
-		}
-		total += len(step.Title) + len(step.Code)
-		if total > MaxFileBytes {
-			return nil, ErrLimit
-		}
+	if err := validate(steps); err != nil {
+		return nil, err
 	}
 	if steps == nil {
 		steps = []Step{}
