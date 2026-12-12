@@ -45,6 +45,12 @@ ICONS=(
     arrow-right panel-left zap list-checks gauge chart-no-axes-column book-open message-square
     webhook folder-input user layers bot-message-square square-slash scroll-text
     grip-vertical corner-down-right hash type calendar-days calendar-clock toggle-left filter
+    sheet grid-3x3 square-dashed-mouse-pointer square-function text-cursor-input
+    chart-scatter chart-line chart-column sigma trending-up list-plus list-video
+    package package-open package-plus circle-arrow-up app-window file-chart-column
+    database workflow maximize-2 minimize-2 scan file-input file-output save
+    table-properties percent banknote timer binary box boxes component parentheses
+    square-sigma flask-conical list-ordered
 )
 
 RAW_URL="https://raw.githubusercontent.com/lucide-icons/lucide/$LUCIDE_VERSION"
