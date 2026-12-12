@@ -51,7 +51,7 @@ func TestFetchValidatesIndexThroughCore(t *testing.T) {
 
 func TestFetchCurrentOfficialEmptyIndex(t *testing.T) {
 	if OfficialIndexURL != "https://raw.githubusercontent.com/1lck/Lithe-IDEA/HEAD/Plugins/marketplace/index.json" {
-		t.Fatalf("official index is not the current main repository: %s", OfficialIndexURL)
+		t.Fatalf("unexpected Lithe-IDEA official index: %s", OfficialIndexURL)
 	}
 	index, err := os.ReadFile("../../../Plugins/marketplace/index.json")
 	if err != nil {
@@ -75,10 +75,16 @@ func TestFetchCurrentOfficialEmptyIndex(t *testing.T) {
 	}
 }
 
-// The published official URL points into this repository's default branch.
-// Deleting that file from the replacement client would make it return 404
-// after the branch containing the deletion reaches the default branch.
-func TestPublishedOfficialIndexExistsInRepository(t *testing.T) {
+func TestOpenIDEKeepsUpstreamPluginStore(t *testing.T) {
+	if CommunityRepositoryURL != "https://github.com/Lithe-IDEA/Lithe-store" ||
+		CommunityCanonicalIndexURL != "https://raw.githubusercontent.com/Lithe-IDEA/Lithe-store/HEAD/lithe-plugin-index.json" {
+		t.Fatal("OpenIDE must retain the community plugin store and its installed-plugin identity")
+	}
+}
+
+// Keep a local example of the upstream protocol for deterministic validation.
+// The deployed URL is independent of the default branch of this repository.
+func TestOfficialIndexFixture(t *testing.T) {
 	data, err := os.ReadFile("../../../Plugins/marketplace/index.json")
 	if err != nil {
 		t.Fatalf("official marketplace endpoint has no repository source: %v", err)

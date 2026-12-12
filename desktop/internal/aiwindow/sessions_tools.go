@@ -204,7 +204,7 @@ func exportFileName(session agents.RecordedSession) string {
 	if name == "" {
 		name = "session"
 	}
-	return "lithe-" + name + ".md"
+	return "openide-" + name + ".md"
 }
 
 // writeTextFile writes text to path whole or not at all: through a private file beside it that

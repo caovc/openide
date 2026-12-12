@@ -473,7 +473,7 @@
   ],
   "locales": {
     "en-US": {
-      "desktop.agents.settings.versionsHelp": "When the Agents page of the AI management window opens, Lithe asks each agent's plugin which version of its CLI is the newest, at most once in a few hours. The plugin may ask the CLI's release source over the network. When this is off, nothing is asked on opening; the page shows the last answer, and Check for updates still asks.",
+      "desktop.agents.settings.versionsHelp": "When the Agents page of the AI management window opens, OpenIDE asks each agent's plugin which version of its CLI is the newest, at most once in a few hours. The plugin may ask the CLI's release source over the network. When this is off, nothing is asked on opening; the page shows the last answer, and Check for updates still asks.",
       "desktop.agents.settings.versionsSwitch": "Check for newer Agent CLI versions",
       "desktop.agents.settings.versionsTitle": "Agent CLI updates",
       "desktop.aiWindow.agents.checkNow": "Check for updates",
@@ -495,7 +495,7 @@
       "desktop.aiWindow.agents.detail.staleTag": "Earlier check",
       "desktop.aiWindow.agents.detail.updateTag": "Update available",
       "desktop.aiWindow.agents.install": "Install",
-      "desktop.aiWindow.agents.install.manual": "Lithe cannot install this CLI. Install it yourself, then choose Check for updates to look for it again.",
+      "desktop.aiWindow.agents.install.manual": "OpenIDE cannot install this CLI. Install it yourself, then choose Check for updates to look for it again.",
       "desktop.aiWindow.agents.install.missing": "{tool} was not found on this computer.",
       "desktop.aiWindow.agents.install.page": "Open install page",
       "desktop.aiWindow.agents.install.run": "Install",
@@ -535,7 +535,7 @@
       "desktop.aiWindow.error.cli.userActionRequired": "Checking now has to start from your own click."
     },
     "zh-CN": {
-      "desktop.agents.settings.versionsHelp": "打开 AI 管理窗口的 Agents 页时，Lithe 会请每个 Agent 的插件查询它的 CLI 的最新版本，几个小时内最多问一次；插件可能会通过网络访问该 CLI 的发布源。关闭后，打开页面时不再查询，页面只显示上一次的结果，点“检查更新”仍会查询。",
+      "desktop.agents.settings.versionsHelp": "打开 AI 管理窗口的 Agents 页时，OpenIDE 会请每个 Agent 的插件查询它的 CLI 的最新版本，几个小时内最多问一次；插件可能会通过网络访问该 CLI 的发布源。关闭后，打开页面时不再查询，页面只显示上一次的结果，点“检查更新”仍会查询。",
       "desktop.agents.settings.versionsSwitch": "打开 Agents 页时检查 Agent CLI 的新版本",
       "desktop.agents.settings.versionsTitle": "Agent CLI 更新检查",
       "desktop.aiWindow.agents.checkNow": "检查更新",
@@ -557,7 +557,7 @@
       "desktop.aiWindow.agents.detail.staleTag": "较早检查",
       "desktop.aiWindow.agents.detail.updateTag": "有更新",
       "desktop.aiWindow.agents.install": "安装",
-      "desktop.aiWindow.agents.install.manual": "Lithe 无法安装此 CLI。请自行安装，然后点“检查更新”重新查找。",
+      "desktop.aiWindow.agents.install.manual": "OpenIDE 无法安装此 CLI。请自行安装，然后点“检查更新”重新查找。",
       "desktop.aiWindow.agents.install.missing": "这台电脑上没有找到 {tool}。",
       "desktop.aiWindow.agents.install.page": "打开安装页面",
       "desktop.aiWindow.agents.install.run": "安装",

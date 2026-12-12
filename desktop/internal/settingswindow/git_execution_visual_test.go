@@ -37,10 +37,10 @@ func (visualGitExecutionSource) Inspect(_ context.Context, scope core.GitIdentit
 	}{Tags: core.GitResolvedTagBehavior{Value: "reachable", Basis: "git"}}
 	for _, field := range fields {
 		if len(field.ConfiguredValues) != 0 {
-			state.Entries = append(state.Entries, core.GitExecutionEntry{Key: field.Key, Value: field.ConfiguredValues[0], Effective: true, Scope: "local", Origin: "file:/Users/dev/Lithe-IDEA/.git/config"})
+			state.Entries = append(state.Entries, core.GitExecutionEntry{Key: field.Key, Value: field.ConfiguredValues[0], Effective: true, Scope: "local", Origin: "file:/Users/dev/openide/.git/config"})
 		}
 	}
-	return GitExecutionSnapshot{Policy: state, Target: GitExecutionTarget{Root: "/Users/dev/Lithe-IDEA", File: "/Users/dev/Lithe-IDEA/.git/config", IsRepository: true}}, nil
+	return GitExecutionSnapshot{Policy: state, Target: GitExecutionTarget{Root: "/Users/dev/openide", File: "/Users/dev/openide/.git/config", IsRepository: true}}, nil
 }
 func (visualGitExecutionSource) Configure(context.Context, GitExecutionTarget, core.GitExecutionConfigureRequest) (GitExecutionSnapshot, error) {
 	panic("visual capture must remain read-only")

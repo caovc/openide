@@ -70,8 +70,8 @@ func TestAboutFactsSayWhatThisCopyIs(t *testing.T) {
 }
 
 // TestAboutPageShowsThePreviewAndCopiesTheFacts opens the About page of a preview build: it
-// shows the version with its preview label, its links open their pages (the community's, the
-// project's, its Rust core's and Viva's upstream), and Copy puts the facts on the clipboard
+// shows the version with its preview label, its links open the repository, the
+// issue tracker, Rust core and Viva, and Copy puts the facts on the clipboard
 // and says so, or says why it could not and reports the failure.
 func TestAboutPageShowsThePreviewAndCopiesTheFacts(t *testing.T) {
 	saved := copyText
@@ -103,11 +103,11 @@ func TestAboutPageShowsThePreviewAndCopiesTheFacts(t *testing.T) {
 	if !d.text("0.7.0 Preview") {
 		t.Fatal("the About page does not show the version as 0.7.0 Preview")
 	}
-	d.click(text("desktop.settings.about.qq"))
+	d.click(text("desktop.settings.about.repo"))
 	d.click(text("desktop.settings.about.issues"))
 	d.click(text("desktop.settings.about.core"))
 	d.click(text("desktop.settings.about.viva"))
-	if want := []string{aboutQQURL, aboutIssuesURL, aboutCoreURL, aboutVivaURL}; !slices.Equal(opened, want) {
+	if want := []string{"https://github.com/caovc/openide", "https://github.com/caovc/openide/issues", aboutCoreURL, aboutVivaURL}; !slices.Equal(opened, want) {
 		t.Fatalf("opened %q, want %q", opened, want)
 	}
 

@@ -138,7 +138,7 @@ func TestStartDevicePlansWebRequestAndParsesCode(t *testing.T) {
 	if captured.method != http.MethodPost || captured.path != "/login/device/code" {
 		t.Fatalf("request = %s %s, want POST /login/device/code", captured.method, captured.path)
 	}
-	if captured.accept != "application/vnd.github+json" || captured.apiVer != "2022-11-28" || captured.ua != "Lithe" || captured.ct != "application/json" {
+	if captured.accept != "application/vnd.github+json" || captured.apiVer != "2022-11-28" || captured.ua != "OpenIDE" || captured.ct != "application/json" {
 		t.Fatalf("unexpected headers: %+v", captured)
 	}
 	if captured.auth != "" {

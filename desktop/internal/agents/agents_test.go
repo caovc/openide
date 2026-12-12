@@ -150,8 +150,8 @@ func TestGrantedPermissionsWithholdSessionsUntilConsent(t *testing.T) {
 
 func TestLaunchEnvironmentKeepsWhatCoreTakes(t *testing.T) {
 	base := []string{"PATH=/usr/bin", "HOME=/h", "BROKEN", "=empty", "NUL=a\x00b", "BIG=" + strings.Repeat("x", 33<<10), "HOME=/later"}
-	env, dropped := LaunchEnvironment(base, map[string]string{"TERM_PROGRAM": "Lithe", "PATH": "/tool/bin:/usr/bin"})
-	if env["PATH"] != "/tool/bin:/usr/bin" || env["HOME"] != "/later" || env["TERM_PROGRAM"] != "Lithe" || len(env) != 3 {
+	env, dropped := LaunchEnvironment(base, map[string]string{"TERM_PROGRAM": "OpenIDE", "PATH": "/tool/bin:/usr/bin"})
+	if env["PATH"] != "/tool/bin:/usr/bin" || env["HOME"] != "/later" || env["TERM_PROGRAM"] != "OpenIDE" || len(env) != 3 {
 		t.Fatalf("env = %v", env)
 	}
 	// BROKEN, =empty, NUL, BIG and the first HOME.

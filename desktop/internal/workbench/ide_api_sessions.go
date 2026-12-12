@@ -18,7 +18,7 @@ import (
 // This file serves the IDE API's two session tools, which let the MCP clients of a project's
 // connection search and read the local session records of the user's agents (API-45). A
 // connection declares them only while the user turned on "Allow MCP clients to search local
-// sessions" and allowed Lithe to read at least one agent's sessions; every call checks both
+// sessions" and allowed OpenIDE to read at least one agent's sessions; every call checks both
 // again on the window thread. Answers carry no file path, working directory or account, and
 // the log records only the tool, the number of results and the duration.
 
@@ -177,7 +177,7 @@ func (a *App) ideAPISessionAccess(ctx context.Context, conn *ideAPIConnection, a
 func (a *App) ideAPISessionGate(p *project, agent string) any {
 	switch {
 	case !a.settings.AgentSessionsMCPSearch:
-		return ideAPIFailure("NOT_SUPPORTED", "Session search is turned off in Lithe's Agents settings")
+		return ideAPIFailure("NOT_SUPPORTED", "Session search is turned off in OpenIDE's Agents settings")
 	case p.remote != nil:
 		return ideAPIFailure("NOT_AVAILABLE", "Agent sessions are not available in a remote workspace")
 	case a.agentKernel == nil:
@@ -193,9 +193,9 @@ func (a *App) ideAPISessionGate(p *project, agent string) any {
 		return scope
 	}
 	if agent != "" {
-		return ideAPIFailure("PERMISSION_DENIED", "The user has not allowed Lithe to read this agent's sessions")
+		return ideAPIFailure("PERMISSION_DENIED", "The user has not allowed OpenIDE to read this agent's sessions")
 	}
-	return ideAPIFailure("NOT_AVAILABLE", "The user has not allowed Lithe to read any agent's sessions")
+	return ideAPIFailure("NOT_AVAILABLE", "The user has not allowed OpenIDE to read any agent's sessions")
 }
 
 // ensureBackend starts the plugin backend that parses an agent's session files, once per call.
@@ -230,7 +230,7 @@ func (a *App) ideAPISessionsSearch(ctx context.Context, conn *ideAPIConnection, 
 	}
 	hits, err := scope.kernel.Search(ctx, agents.SearchQuery{Text: query, Agents: scope.keys(), Limit: ideAPISessionHits + 1})
 	if err != nil {
-		return ideAPISessionFailure(ctx, "Lithe could not search the session records"), 0
+		return ideAPISessionFailure(ctx, "OpenIDE could not search the session records"), 0
 	}
 	truncated := len(hits) > ideAPISessionHits
 	hits = hits[:min(len(hits), ideAPISessionHits)]
@@ -306,7 +306,7 @@ func (a *App) ideAPISessionsRead(ctx context.Context, conn *ideAPIConnection, se
 	}
 	sessions, err := scope.kernel.List(ctx, agents.ListQuery{Agents: scope.keys(), SessionID: sessionID, Limit: 2, Titles: true})
 	if err != nil {
-		return ideAPISessionFailure(ctx, "Lithe could not list the session records"), 0
+		return ideAPISessionFailure(ctx, "OpenIDE could not list the session records"), 0
 	}
 	switch {
 	case len(sessions) == 0 || sessions[0].SessionID != sessionID:
@@ -332,7 +332,7 @@ func (a *App) ideAPISessionsRead(ctx context.Context, conn *ideAPIConnection, se
 	}
 	page := readSessionPage(ctx, scope.kernel, session.Agent, session.Path, start, session.ReadBytes)
 	if page.err != nil {
-		return ideAPISessionFailure(ctx, "Lithe could not read the session"), 0
+		return ideAPISessionFailure(ctx, "OpenIDE could not read the session"), 0
 	}
 	hasMore := !page.changed && !page.tooLong && page.next < session.ReadBytes
 	result := map[string]any{

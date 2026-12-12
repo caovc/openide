@@ -814,7 +814,7 @@
   "locales": {
     "en-US": {
       "desktop.remote.ports.title": "Ports",
-      "desktop.remote.ports.help": "A forwarded port listens only on this computer's loopback address (127.0.0.1). Every program on this computer can connect to it, not just Lithe. The host cannot reach this computer through it.",
+      "desktop.remote.ports.help": "A forwarded port listens only on this computer's loopback address (127.0.0.1). Every program on this computer can connect to it, not just OpenIDE. The host cannot reach this computer through it.",
       "desktop.remote.ports.columnRemote": "Remote Port",
       "desktop.remote.ports.columnLocal": "Local Address",
       "desktop.remote.ports.columnProcess": "Process",
@@ -915,12 +915,12 @@
       "desktop.remote.ports.ruleStart": "Start…",
       "desktop.remote.ports.ruleForget": "Forget Rule",
       "desktop.remote.ports.recordsFailed": "The ports and rules of this workspace could not be remembered: {reason}",
-      "desktop.remote.ports.recordsDamaged": "The saved ports and rules of remote workspaces cannot be read, so they are not restored and changes are not saved. The file in the Lithe settings folder is left as it is.",
+      "desktop.remote.ports.recordsDamaged": "The saved ports and rules of remote workspaces cannot be read, so they are not restored and changes are not saved. The file in the OpenIDE settings folder is left as it is.",
       "desktop.remote.ports.restoreFailed": "Forwards not restored after reconnecting: {count}. See the affected rows for details."
     },
     "zh-CN": {
       "desktop.remote.ports.title": "端口",
-      "desktop.remote.ports.help": "转发的端口只监听本机的回环地址（127.0.0.1）。本机上的所有程序都能连接，不只是 Lithe；主机无法通过它反向访问本机。",
+      "desktop.remote.ports.help": "转发的端口只监听本机的回环地址（127.0.0.1）。本机上的所有程序都能连接，不只是 OpenIDE；主机无法通过它反向访问本机。",
       "desktop.remote.ports.columnRemote": "远端端口",
       "desktop.remote.ports.columnLocal": "本机地址",
       "desktop.remote.ports.columnProcess": "进程",
@@ -1021,7 +1021,7 @@
       "desktop.remote.ports.ruleStart": "启动…",
       "desktop.remote.ports.ruleForget": "忘记规则",
       "desktop.remote.ports.recordsFailed": "无法保存这个工作区的端口和规则：{reason}",
-      "desktop.remote.ports.recordsDamaged": "已保存的远程工作区端口和规则无法读取，因此不会恢复，改动也不会保存。Lithe 设置目录中的文件保持原样。",
+      "desktop.remote.ports.recordsDamaged": "已保存的远程工作区端口和规则无法读取，因此不会恢复，改动也不会保存。OpenIDE 设置目录中的文件保持原样。",
       "desktop.remote.ports.restoreFailed": "重新连接后有 {count} 个转发无法恢复，原因见对应行。"
     }
   }

@@ -77,7 +77,7 @@ type updateFeedSpec struct {
 func TestUpdateArrowShowsTheChangesBeforeAnyDownload(t *testing.T) {
 	h, source := availableHarness(t, &updateFeedSpec{
 		version:  "0.8.0",
-		notesURL: "https://github.com/1lck/Lithe-IDEA/releases/tag/desktop-v0.8.0",
+		notesURL: "https://github.com/caovc/openide/releases/tag/desktop-v0.8.0",
 		notes:    "## Fixed\n\n- Faster start\n",
 	})
 	a := h.app
@@ -97,7 +97,7 @@ func TestUpdateArrowShowsTheChangesBeforeAnyDownload(t *testing.T) {
 	}
 
 	h.clickLabeled(h.shared("desktop.updates.dialog.fullNotes"))
-	if want := []string{"https://github.com/1lck/Lithe-IDEA/releases/tag/desktop-v0.8.0"}; !slices.Equal(*opened, want) {
+	if want := []string{"https://github.com/caovc/openide/releases/tag/desktop-v0.8.0"}; !slices.Equal(*opened, want) {
 		t.Fatalf("Full Notes opened %v, want %v", *opened, want)
 	}
 

@@ -160,7 +160,7 @@ func TestSessionsExportSavesTheMarkdown(t *testing.T) {
 	if err != nil || !strings.Contains(string(written), "## 用户") {
 		t.Fatalf("file = %q, %v", written, err)
 	}
-	if !reflect.DeepEqual(suggested, []string{"lithe-alpha-a-1.md"}) || m.sessions.export.running {
+	if !reflect.DeepEqual(suggested, []string{"openide-alpha-a-1.md"}) || m.sessions.export.running {
 		t.Fatalf("suggested %v, running %v", suggested, m.sessions.export.running)
 	}
 	wantActions(t, log, "aiWindow.sessions.export")
@@ -226,9 +226,9 @@ func TestWriteTextFileIsWholeOrNothing(t *testing.T) {
 
 func TestExportFileNameKeepsOnlySafeCharacters(t *testing.T) {
 	for session, want := range map[agents.RecordedSession]string{
-		{AgentID: "codex", SessionID: "019a2b3c-4d5e-6f70-8192-a3b4c5d6e7f8"}: "lithe-codex-019a2b3c-4d5.md",
-		{AgentID: "x/../y", SessionID: "a b"}:                                 "lithe-x..y-ab.md",
-		{AgentID: "", SessionID: "///"}:                                       "lithe-session.md",
+		{AgentID: "codex", SessionID: "019a2b3c-4d5e-6f70-8192-a3b4c5d6e7f8"}: "openide-codex-019a2b3c-4d5.md",
+		{AgentID: "x/../y", SessionID: "a b"}:                                 "openide-x..y-ab.md",
+		{AgentID: "", SessionID: "///"}:                                       "openide-session.md",
 	} {
 		if got := exportFileName(session); got != want {
 			t.Errorf("exportFileName(%q, %q) = %q, want %q", session.AgentID, session.SessionID, got, want)

@@ -255,7 +255,7 @@ func TestRemoteWorkspaceTerminalRunsOnTheHost(t *testing.T) {
 	if run.session != p.remote.session || run.open.Cwd != remoteTestHome+"/project" || len(run.open.Argv) != 0 {
 		t.Fatalf("the terminal ran in session %v, argv %d, cwd matched %v", run.session == p.remote.session, len(run.open.Argv), run.open.Cwd == remoteTestHome+"/project")
 	}
-	if run.open.Env["TERM_PROGRAM"] != "Lithe" || run.open.Columns == 0 || run.open.Rows == 0 {
+	if run.open.Env["TERM_PROGRAM"] != "OpenIDE" || run.open.Columns == 0 || run.open.Rows == 0 {
 		t.Fatalf("the terminal started with env %v and %dx%d cells", slices.Sorted(mapKeys(run.open.Env)), run.open.Columns, run.open.Rows)
 	}
 	if label := run.open.Label; label == nil || label.Kind != "terminal" || label.Name != remoteTestHost {

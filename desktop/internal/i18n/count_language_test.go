@@ -121,8 +121,8 @@ func TestCountNoticesUseNumberNeutralEnglish(t *testing.T) {
 		{"remote import motty many", "desktop.remote.import.mottyFound", map[string]string{"hosts": "5", "groups": "2", "format": "v2"}, "Hosts found: 5 · Groups: 2 · data format v2"},
 
 		// Plugins, Settings, Run & Process Lifecycle
-		{"marketplace auto updated one plugin", "desktop.marketplace.autoUpdated", map[string]string{"count": "1"}, "Automatically updated plugins: 1. Restart Lithe to finish updating."},
-		{"marketplace auto updated many plugins", "desktop.marketplace.autoUpdated", map[string]string{"count": "3"}, "Automatically updated plugins: 3. Restart Lithe to finish updating."},
+		{"marketplace auto updated one plugin", "desktop.marketplace.autoUpdated", map[string]string{"count": "1"}, "Automatically updated plugins: 1. Restart OpenIDE to finish updating."},
+		{"marketplace auto updated many plugins", "desktop.marketplace.autoUpdated", map[string]string{"count": "3"}, "Automatically updated plugins: 3. Restart OpenIDE to finish updating."},
 		{"credentials import legacy one each", "desktop.credentials.importLegacyDone", map[string]string{"imported": "1", "kept": "1", "failed": "1"}, "Plugin credentials — imported: 1; kept existing: 1; unreadable: 1."},
 		{"credentials import legacy zero failed", "desktop.credentials.importLegacyDone", map[string]string{"imported": "2", "kept": "0", "failed": "0"}, "Plugin credentials — imported: 2; kept existing: 0; unreadable: 0."},
 		{"keymap import summary ones", "desktop.keymapImport.summary", map[string]string{"imported": "1", "skipped": "1", "conflicts": "1"}, "Actions to import: 1 · Rules skipped: 1 · Conflicts: 1"},
@@ -141,9 +141,9 @@ func TestCountNoticesUseNumberNeutralEnglish(t *testing.T) {
 		{"debug port timeout many seconds", "desktop.build.debugPortTimeout", map[string]string{"seconds": "15"}, "The run did not wait for a debugger within the 15 s timeout, so it was stopped. See the Run window for its output."},
 		{"command install timeout one second", "desktop.plugins.commandInstallTimedOut", map[string]string{"seconds": "1"}, "The installation did not finish within the 1 s timeout and was stopped."},
 		{"command install timeout many seconds", "desktop.plugins.commandInstallTimedOut", map[string]string{"seconds": "300"}, "The installation did not finish within the 300 s timeout and was stopped."},
-		{"startup sweep one process", "desktop.startupSweep.body", map[string]string{"arg1": "1"}, "Processes still running from an earlier Lithe session: 1. Choosing End stops what is listed below."},
-		{"startup sweep many processes", "desktop.startupSweep.body", map[string]string{"arg1": "2"}, "Processes still running from an earlier Lithe session: 2. Choosing End stops what is listed below."},
-		{"exit body one process", "desktop.exit.body", map[string]string{"processes": "• Run “app”"}, "Programs started by Lithe (stopped on close):\n• Run “app”"},
+		{"startup sweep one process", "desktop.startupSweep.body", map[string]string{"arg1": "1"}, "Processes still running from an earlier OpenIDE session: 1. Choosing End stops what is listed below."},
+		{"startup sweep many processes", "desktop.startupSweep.body", map[string]string{"arg1": "2"}, "Processes still running from an earlier OpenIDE session: 2. Choosing End stops what is listed below."},
+		{"exit body one process", "desktop.exit.body", map[string]string{"processes": "• Run “app”"}, "Programs started by OpenIDE (stopped on close):\n• Run “app”"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -207,7 +207,7 @@ func TestNumberNeutralEnglishKeepsExistingChineseTranslations(t *testing.T) {
 		{"desktop.remote.import.footer", map[string]string{"count": "1"}, "将导入 1 个连接"},
 		{"desktop.remote.import.footerGroups", map[string]string{"count": "1", "groupCount": "1", "groups": "Prod"}, "将导入 1 个连接、新建 1 个分组（Prod）"},
 		{"desktop.remote.import.mottyFound", map[string]string{"hosts": "1", "groups": "1", "format": "v2"}, "找到 1 台主机、1 个分组 · 数据格式 v2"},
-		{"desktop.marketplace.autoUpdated", map[string]string{"count": "1"}, "已自动更新 1 个插件。重启 Lithe 后生效。"},
+		{"desktop.marketplace.autoUpdated", map[string]string{"count": "1"}, "已自动更新 1 个插件。重启 OpenIDE 后生效。"},
 		{"desktop.credentials.importLegacyDone", map[string]string{"imported": "1", "kept": "1", "failed": "1"}, "已导入 1 项插件凭据；保留 1 项已有凭据；1 项无法读取。"},
 		{"desktop.keymapImport.summary", map[string]string{"imported": "1", "skipped": "1", "conflicts": "1"}, "可导入 1 项操作 · 跳过 1 条规则 · 1 处冲突"},
 		{"desktop.sourceSettings.fileCount", map[string]string{"count": "1"}, "1 项"},
@@ -217,8 +217,8 @@ func TestNumberNeutralEnglishKeepsExistingChineseTranslations(t *testing.T) {
 		{"desktop.title.hiddenRunConfigurations", map[string]string{"count": "1"}, "已隐藏 1 条无法运行的已保存配置"},
 		{"desktop.build.debugPortTimeout", map[string]string{"seconds": "1"}, "运行在 1 秒内没有等待调试器连接，已停止。输出见运行窗口。"},
 		{"desktop.plugins.commandInstallTimedOut", map[string]string{"seconds": "1"}, "安装超过 1 秒仍未完成，已停止。"},
-		{"desktop.startupSweep.body", map[string]string{"arg1": "1"}, "上次运行 Lithe 启动的 1 个进程仍在运行。结束它们会停止这些进程。"},
-		{"desktop.exit.body", map[string]string{"processes": "• 运行“app”"}, "关闭后将结束下列由 Lithe 启动的程序：\n• 运行“app”"},
+		{"desktop.startupSweep.body", map[string]string{"arg1": "1"}, "上次运行 OpenIDE 启动的 1 个进程仍在运行。结束它们会停止这些进程。"},
+		{"desktop.exit.body", map[string]string{"processes": "• 运行“app”"}, "关闭后将结束下列由 OpenIDE 启动的程序：\n• 运行“app”"},
 	} {
 		if got := SharedFormat(Chinese, tc.key, tc.values); got != tc.want {
 			t.Fatalf("Chinese %s: got %q, want %q", tc.key, got, tc.want)

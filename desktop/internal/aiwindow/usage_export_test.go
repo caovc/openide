@@ -77,7 +77,7 @@ func TestUsageExportWritesTheShownRequestsAsCSV(t *testing.T) {
 	if panel.asked != 1 || e.phase != exportSaved || e.rows != int(calls) || e.total != calls || e.truncated() {
 		t.Fatalf("asked %d times, export = %+v (want %d rows)", panel.asked, e, calls)
 	}
-	if panel.suggested != "lithe-usage-20261123-20261129.csv" || panel.title == "" {
+	if panel.suggested != "openide-usage-20261123-20261129.csv" || panel.title == "" {
 		t.Fatalf("the panel was asked for %q, %q", panel.title, panel.suggested)
 	}
 
@@ -138,7 +138,7 @@ func TestUsageExportKeepsTheFiltersAndThePeriodOfTheOverview(t *testing.T) {
 		query.Limit != agents.MaxCallsPage || query.Offset != 0 {
 		t.Fatalf("calls query = %+v", query)
 	}
-	if panel.suggested != "lithe-usage-20261124-20261127.csv" {
+	if panel.suggested != "openide-usage-20261124-20261127.csv" {
 		t.Fatalf("suggested name = %q", panel.suggested)
 	}
 	want, _ := countCalls(novDay(24).UnixMilli(), novDay(28).UnixMilli(), func(row agents.CallRow) bool { return row.Call.Provider == "second-provider" })
@@ -271,10 +271,10 @@ func TestUsageExportNameIsTheDaysOfThePeriod(t *testing.T) {
 		from, until int64
 		want        string
 	}{
-		{0, 0, "lithe-usage-all.csv"},
-		{novDay(23).UnixMilli(), 0, "lithe-usage-20261123-20261129.csv"},
-		{novDay(23).UnixMilli(), novDay(27).UnixMilli(), "lithe-usage-20261123-20261126.csv"},
-		{novDay(29).UnixMilli(), novDay(30).UnixMilli(), "lithe-usage-20261129-20261129.csv"},
+		{0, 0, "openide-usage-all.csv"},
+		{novDay(23).UnixMilli(), 0, "openide-usage-20261123-20261129.csv"},
+		{novDay(23).UnixMilli(), novDay(27).UnixMilli(), "openide-usage-20261123-20261126.csv"},
+		{novDay(29).UnixMilli(), novDay(30).UnixMilli(), "openide-usage-20261129-20261129.csv"},
 	} {
 		if got := exportName(test.from, test.until, testNow); got != test.want {
 			t.Errorf("exportName(%d, %d) = %q, want %q", test.from, test.until, got, test.want)

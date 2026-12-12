@@ -17,7 +17,7 @@ var inheritedColorVariables = []string{"NO_COLOR", "FORCE_COLOR", "CLICOLOR_FORC
 // version is known), the look as COLORFGBG (light 0;15, dark 15;0) so a TUI picks its
 // colors without asking, and CLICOLOR.
 func (a *App) terminalEnvironment() []string {
-	env := []string{"TERM_PROGRAM=Lithe", "CLICOLOR=1"}
+	env := []string{"TERM_PROGRAM=OpenIDE", "CLICOLOR=1"}
 	if a.version != "" {
 		env = append(env, "TERM_PROGRAM_VERSION="+a.version)
 	}

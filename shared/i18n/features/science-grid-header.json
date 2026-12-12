@@ -43,7 +43,7 @@
     },
     {
       "id": "desktop.science.grid.bytesHint",
-      "description": "Storage · {length} bytes",
+      "description": "Storage in bytes · {length}",
       "platforms": [
         "desktop"
       ],
@@ -89,7 +89,7 @@
       "desktop.science.grid.nameHint": "Name · {name}",
       "desktop.science.grid.labelHint": "Label · {label}",
       "desktop.science.grid.formatHint": "Format · {format}",
-      "desktop.science.grid.bytesHint": "Storage · {length} bytes",
+      "desktop.science.grid.bytesHint": "Storage in bytes · {length}",
       "desktop.science.grid.sortKey": "Sort priority {index}",
       "desktop.science.grid.rowNames": "Row name",
       "desktop.science.grid.structure": "Structure preview",

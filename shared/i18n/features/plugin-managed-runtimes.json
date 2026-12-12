@@ -205,7 +205,7 @@
       "desktop.toolchains.preparingRuntime": "正在准备运行环境…",
       "desktop.buildSettings.sourceManaged": "受管运行时",
       "desktop.toolchains.managedDirectory": "目录",
-      "desktop.toolchains.managedOnlyNote": "由 Lithe 为 {plugin} 自动下载并校验完整性。如文件缺失或损坏，可在此校验并修复。",
+      "desktop.toolchains.managedOnlyNote": "由 OpenIDE 为 {plugin} 自动下载并校验完整性。如文件缺失或损坏，可在此校验并修复。",
       "desktop.toolchains.verifyRuntime": "校验并修复"
     }
   }

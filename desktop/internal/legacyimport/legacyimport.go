@@ -78,7 +78,7 @@ func (f Found) Empty() bool {
 }
 
 // ErrNotFound says this machine has no earlier client's preferences.
-var ErrNotFound = errors.New("no earlier Lithe preferences were found")
+var ErrNotFound = errors.New("no preferences from the legacy app were found")
 
 // Read reads the earlier client's preferences on this platform. It returns ErrNotFound
 // when there are none, and never changes them.

@@ -81,7 +81,7 @@ func TestVisualGitSettingsPage(t *testing.T) {
 					{Format: "openpgp", KeyID: "4F92A81E0C7B1234", Label: "4F92A81E0C7B1234 · Yao Jingxi <yao@lithe.dev>"},
 					{Format: "ssh", KeyID: "/Users/dev/.ssh/id_ed25519.pub", Label: "id_ed25519.pub · yao@lithe.dev"},
 				},
-				localFile:  "/Users/dev/Lithe-IDEA/.git/config",
+				localFile:  "/Users/dev/openide/.git/config",
 				globalFile: "/Users/dev/.gitconfig",
 			}
 			w := newWindow(NewController(Options{

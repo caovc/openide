@@ -29,7 +29,7 @@ const (
 	// requestTimeout bounds one request, including reading its body.
 	requestTimeout = 30 * time.Second
 	// userAgent names the client to GitHub; it carries no user information.
-	userAgent = "Lithe"
+	userAgent = "OpenIDE"
 )
 
 // ErrNotSignedIn is returned for a request that needs the account's token when there is none.

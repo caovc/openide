@@ -66,7 +66,7 @@ const (
 const (
 	// exportFolder is the folder of a bundle: the staging directory holds it and the
 	// archive has it at its root.
-	exportFolder = "Lithe Diagnostics"
+	exportFolder = "OpenIDE Diagnostics"
 	// exportStagingFolder is the staging directories' parent in the cache directory.
 	exportStagingFolder = "diagnostics-export"
 	// exportRecentSessions is how many sessions "Last 3 sessions" covers.
@@ -434,7 +434,7 @@ func (m *Model) confirmExport() {
 	}
 	e.choosing = true
 	token := e.generation
-	suggested := "lithe-logs-" + m.now().Format("2006-01-02-150405") + ".zip"
+	suggested := "openide-logs-" + m.now().Format("2006-01-02-150405") + ".zip"
 	m.spawn(func() {
 		destination, err := m.opts.SaveFile(suggested)
 		m.post(func() {

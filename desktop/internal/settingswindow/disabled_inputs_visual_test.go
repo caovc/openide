@@ -43,7 +43,7 @@ func TestVisualGitIdentityBusyDisabledInputs(t *testing.T) {
 				isRepo:       true,
 				globalName:   strPtr("Yao Jingxi"),
 				globalEmail:  strPtr("yao@lithe.dev"),
-				localFile:    "/Users/dev/Lithe-IDEA/.git/config",
+				localFile:    "/Users/dev/openide/.git/config",
 				globalFile:   "/Users/dev/.gitconfig",
 				localGpgSign: strPtr("false"),
 			})

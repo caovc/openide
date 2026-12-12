@@ -17522,44 +17522,6 @@
       ]
     },
     {
-      "id": "desktop.settings.about.community",
-      "description": "Desktop settings About page: version facts, community and project links.",
-      "platforms": [
-        "desktop"
-      ]
-    },
-    {
-      "id": "desktop.settings.about.qq",
-      "description": "Desktop settings About page: version facts, community and project links.",
-      "platforms": [
-        "desktop"
-      ]
-    },
-    {
-      "id": "desktop.settings.about.qqHelp",
-      "description": "Desktop settings About page: version facts, community and project links.",
-      "platforms": [
-        "desktop"
-      ],
-      "parameters": {
-        "number": "string"
-      }
-    },
-    {
-      "id": "desktop.settings.about.wechat",
-      "description": "Desktop settings About page: version facts, community and project links.",
-      "platforms": [
-        "desktop"
-      ]
-    },
-    {
-      "id": "desktop.settings.about.wechatHelp",
-      "description": "Desktop settings About page: version facts, community and project links.",
-      "platforms": [
-        "desktop"
-      ]
-    },
-    {
       "id": "desktop.settings.about.project",
       "description": "Desktop settings About page: version facts, community and project links.",
       "platforms": [

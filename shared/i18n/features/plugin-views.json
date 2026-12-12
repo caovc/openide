@@ -55,7 +55,7 @@
     "en-US": {
       "desktop.pluginView.failed": "The plugin could not update this view.",
       "desktop.pluginView.timedOut": "The plugin took too long to update this view.",
-      "desktop.pluginView.invalid": "The plugin returned a view Lithe cannot show.",
+      "desktop.pluginView.invalid": "The plugin returned a view OpenIDE cannot show.",
       "desktop.pluginView.zoom": "Canvas zoom",
       "desktop.pluginView.resetZoom": "Reset zoom to 100%",
       "desktop.pluginView.resetZoomHint": "Reset zoom",

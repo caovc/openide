@@ -22,11 +22,11 @@ import (
 var visualUpdateNotes = map[string]string{
 	"zh-CN": "## 新功能\n\n- 更新面板支持 AutoBuild 与正式版两个渠道，每个渠道可以单独设置更新源\n" +
 		"- 标题栏右上角新增绿色下载箭头，先看更新内容，再决定下载、跳过或稍后\n\n" +
-		"## 修复\n\n- 设置文件保存时不再丢弃旧版本不认识的配置项（[#1913](https://github.com/1lck/Lithe-IDEA/issues/1913)）\n" +
+		"## 修复\n\n- 设置文件保存时不再丢弃旧版本不认识的配置项（[问题反馈](https://github.com/caovc/openide/issues)）\n" +
 		"- 增量更新失败时自动改为下载完整安装包\n- 切换渠道时可以选择恢复上次离开该渠道时的设置\n",
 	"en-US": "## New\n\n- Updates come from two channels, AutoBuild and Stable, each with its own feed\n" +
 		"- A green arrow at the top right of the title bar shows what changed before you download, skip or wait\n\n" +
-		"## Fixed\n\n- Saving settings no longer drops entries an older version does not know ([#1913](https://github.com/1lck/Lithe-IDEA/issues/1913))\n" +
+		"## Fixed\n\n- Saving settings no longer drops entries an older version does not know ([GitHub Issues](https://github.com/caovc/openide/issues))\n" +
 		"- A patch that cannot be applied falls back to the full archive\n- Switching channel can bring back the settings you had there\n",
 }
 
@@ -105,7 +105,7 @@ func visualUpdateHarness(t *testing.T, theme, language, state string) (*harness,
 		})
 	a := h.app
 	a.version = "0.7.0"
-	stable := visualFeed("0.8.0", "https://github.com/1lck/Lithe-IDEA/releases/tag/desktop-v0.8.0")
+	stable := visualFeed("0.8.0", "https://github.com/caovc/openide/releases/tag/desktop-v0.8.0")
 	stable.Latest.Assets[0].Patches = []appupdate.Patch{{
 		FromVersion: "0.7.0", URL: "https://example.invalid/lithe.patch", Size: 3_400_000, SHA256: stable.Latest.Assets[0].SHA256,
 	}}

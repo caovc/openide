@@ -267,7 +267,7 @@ func TestAgentGroupLabelAndHomePath(t *testing.T) {
 		{"", "No directory"},
 		{home, "~"},
 		{home + "/", "~"},
-		{home + "/Dev/Lithe-IDEA/desktop", "Lithe-IDEA/desktop"},
+		{home + "/Dev/openide/desktop", "openide/desktop"},
 		{"/srv", "srv"},
 		{`C:\Users\someone\repo`, "someone/repo"},
 	} {

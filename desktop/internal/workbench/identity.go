@@ -36,7 +36,7 @@ var identityGradients = [...][2]uint32{
 
 const (
 	// identityFallback is what a name with no letter or digit in it shows.
-	identityFallback = "LI"
+	identityFallback = "OI"
 
 	// The 64-bit FNV-1a hash of a path picks its gradient. The hash is spelled out, and
 	// not taken from hash/fnv, because it runs for every recent project on the frame the
@@ -90,7 +90,7 @@ func identityColorIndex(path string) int {
 }
 
 // identityInitials are the first characters of the first two words of name, upper case.
-// A word is a run of letters and digits, so "lithe-idea" is two words and "LI" its
+// A word is a run of letters and digits, so "open-ide" is two words and "OI" its
 // initials. A name with no word shows identityFallback.
 func identityInitials(name string) string {
 	var initials [2]rune

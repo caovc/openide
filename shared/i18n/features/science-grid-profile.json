@@ -17,7 +17,7 @@
     },
     {
       "id": "desktop.science.grid.profile.scope",
-      "description": "Current page · {rows} rows · displayed values",
+      "description": "Current page · Rows {rows} · Displayed values",
       "platforms": [
         "desktop"
       ],
@@ -114,7 +114,7 @@
     },
     {
       "id": "desktop.science.grid.profile.histogram",
-      "description": "Histogram · % of {count} valid values",
+      "description": "Histogram · % of valid values (n = {count})",
       "platforms": [
         "desktop"
       ],
@@ -124,7 +124,7 @@
     },
     {
       "id": "desktop.science.grid.profile.frequencies",
-      "description": "{distinct} distinct · % of {count} valid values",
+      "description": "Distinct {distinct} · % of valid values (n = {count})",
       "platforms": [
         "desktop"
       ],
@@ -155,7 +155,7 @@
     "en-US": {
       "desktop.science.grid.profile.open": "Page statistics",
       "desktop.science.grid.profile.back": "Back to columns",
-      "desktop.science.grid.profile.scope": "Current page · {rows} rows · displayed values",
+      "desktop.science.grid.profile.scope": "Current page · Rows {rows} · Displayed values",
       "desktop.science.grid.profile.empty": "This page has no rows. The missing rate is undefined.",
       "desktop.science.grid.profile.incomplete": "Some cells were not returned. Statistics are unavailable.",
       "desktop.science.grid.profile.nested": "Nested previews may omit data. Statistics are unavailable.",
@@ -168,8 +168,8 @@
       "desktop.science.grid.profile.minimum": "Min",
       "desktop.science.grid.profile.mean": "Mean",
       "desktop.science.grid.profile.maximum": "Max",
-      "desktop.science.grid.profile.histogram": "Histogram · % of {count} valid values",
-      "desktop.science.grid.profile.frequencies": "{distinct} distinct · % of {count} valid values",
+      "desktop.science.grid.profile.histogram": "Histogram · % of valid values (n = {count})",
+      "desktop.science.grid.profile.frequencies": "Distinct {distinct} · % of valid values (n = {count})",
       "desktop.science.grid.profile.other": "Other ({count})",
       "desktop.science.grid.profile.shortened": "Long labels are shortened. Counts use full values."
     },

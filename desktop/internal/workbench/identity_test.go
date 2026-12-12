@@ -12,7 +12,7 @@ func TestIdentityInitials(t *testing.T) {
 		name, want string
 	}{
 		// Two words give one letter each.
-		{"lithe-idea", "LI"},
+		{"open-ide", "OI"},
 		{"我的 项目", "我项"},
 		{"hello_world", "HW"},
 		{"  spaced   out  ", "SO"},
@@ -27,9 +27,9 @@ func TestIdentityInitials(t *testing.T) {
 		// A combining mark stays with its letter and does not start another word.
 		{"e\u0301cole", "E"},
 		// Nothing to take a letter from shows the fallback.
-		{"---", "LI"},
-		{"._ ", "LI"},
-		{"", "LI"},
+		{"---", "OI"},
+		{"._ ", "OI"},
+		{"", "OI"},
 	}
 	for _, c := range cases {
 		if got := identityInitials(c.name); got != c.want {
@@ -40,7 +40,7 @@ func TestIdentityInitials(t *testing.T) {
 
 func TestIdentityColorIndexIsStableAndInRange(t *testing.T) {
 	paths := []string{
-		"", "/", "/Users/ann/Dev/lithe", "/Users/ann/Dev/lithe/", `C:\Users\ann\lithe`,
+		"", "/", "/Users/ann/Dev/openide", "/Users/ann/Dev/openide/", `C:\Users\ann\openide`,
 		"/Users/ann/项目", "/tmp/a", "/tmp/b",
 	}
 	for _, path := range paths {
@@ -57,7 +57,7 @@ func TestIdentityColorIndexIsStableAndInRange(t *testing.T) {
 // TestIdentityColorIndexIsFNV1a pins the hash, because the macOS client computes the same
 // one and a project must have the same color in both.
 func TestIdentityColorIndexIsFNV1a(t *testing.T) {
-	for _, path := range []string{"", "a", "/Users/ann/Dev/lithe", "/Users/ann/项目"} {
+	for _, path := range []string{"", "a", "/Users/ann/Dev/openide", "/Users/ann/项目"} {
 		hasher := fnv.New64a()
 		hasher.Write([]byte(path))
 		want := int(hasher.Sum64() % uint64(len(identityGradients)))
@@ -68,16 +68,16 @@ func TestIdentityColorIndexIsFNV1a(t *testing.T) {
 }
 
 func TestIdentityOf(t *testing.T) {
-	path := "/Users/ann/Dev/lithe-idea"
-	got := identityOf(path, "lithe-idea")
+	path := "/Users/ann/Dev/open-ide"
+	got := identityOf(path, "open-ide")
 	gradient := identityGradients[identityColorIndex(path)]
-	if got.initials != "LI" {
-		t.Errorf("initials = %q, want LI", got.initials)
+	if got.initials != "OI" {
+		t.Errorf("initials = %q, want OI", got.initials)
 	}
 	if got.start != gfx.RGB24(gradient[0]) || got.end != gfx.RGB24(gradient[1]) {
 		t.Errorf("gradient = %v to %v, want the entry %v of the palette", got.start, got.end, gradient)
 	}
-	if again := identityOf(path, "lithe-idea"); again != got {
+	if again := identityOf(path, "open-ide"); again != got {
 		t.Errorf("identityOf is not stable: %v then %v", got, again)
 	}
 }
@@ -90,9 +90,9 @@ func TestIdentityFontFitsTheBadge(t *testing.T) {
 		mono     bool
 	}{
 		// Latin initials keep the macOS proportion, 13 on 20, and stay monospaced.
-		{"LI", 20, 13, true},
+		{"OI", 20, 13, true},
 		{"M", 28, 18, true},
-		{"LI", 32, 20, true},
+		{"OI", 32, 20, true},
 		// One Chinese character fits at the full size; two do not and are made smaller.
 		{"我", 20, 13, false},
 		{"我项", 20, 9, false},

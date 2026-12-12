@@ -39,7 +39,7 @@ func TestVisualUpdatesPage(t *testing.T) {
 				}
 				switch state {
 				case "available":
-					status.Available, status.NotesURL = "0.8.0", "https://github.com/1lck/Lithe-IDEA/releases/tag/desktop-v0.8.0"
+					status.Available, status.NotesURL = "0.8.0", "https://github.com/caovc/openide/releases/tag/desktop-v0.8.0"
 					status.Delta, status.DeltaSize, status.FullSize = true, 3_400_000, 96_000_000
 					status.ResolvedDownloadSource = buildinfo.DownloadSourceCNB
 				case "to-stable":

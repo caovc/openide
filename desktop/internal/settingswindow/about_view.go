@@ -17,14 +17,9 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
-// The About page's links. The groups and the repository are the ones the project's README
-// gives, so the page and the README send people to the same places. The Rust core is the
-// repository the clients' shared core is developed in, and Viva the upstream repository of
-// the framework the client is drawn with, not the fork go.mod pins it to.
+// OpenIDE hosts project support and source. The component links lead to
+// the upstream Rust core and Viva projects.
 const (
-	aboutQQGroup   = "163027877"
-	aboutQQURL     = "https://qm.qq.com/cgi-bin/qm/qr?k=&group_code=" + aboutQQGroup
-	aboutWeChatURL = "https://gcnctzuuwe9u.feishu.cn/wiki/HJFbwZ0hZirAPnkWF3xcPWkCnid?from=from_copylink"
 	aboutRepoURL   = "https://github.com/caovc/openide"
 	aboutIssuesURL = aboutRepoURL + "/issues"
 	aboutCoreURL   = "https://github.com/Lithe-IDEA/Lithe-core-rust"
@@ -45,8 +40,6 @@ const (
 // its name is read. The glyph on them is white in both looks. The Rust core's chip is the
 // colour of rust; Viva's is white, as on its organisation's avatar, under its own red mark.
 var (
-	aboutQQColor     = gfx.RGB24(0x12b7f5)
-	aboutWeChatColor = gfx.RGB24(0x07c160)
 	aboutIssuesColor = gfx.RGB24(0xc0554e)
 	aboutRepoColor   = gfx.RGB24(0x24292f)
 	aboutCoreColor   = gfx.RGB24(0xb7410e)
@@ -173,7 +166,7 @@ func (w *window) facts() *aboutFacts {
 }
 
 // aboutPage is the About page, the last of the sidebar: what this copy of OpenIDE is, its
-// updates and how they are checked for, and where its community and code are.
+// updates and how they are checked for, and where to find the code or report an issue.
 func (w *window) aboutPage(c ui.C) {
 	language := w.marketLanguage()
 	facts := w.facts()
@@ -205,19 +198,6 @@ func (w *window) aboutPage(c ui.C) {
 		if w.ctrl.opts.UpdateStatus != nil {
 			w.updateCard(c)
 		}
-		w.card(c, i18n.Shared(language, "desktop.settings.about.community"), "", func() {
-			ui.Column(c).FillWidth().PadY(3).Children(func() {
-				w.aboutPair(c,
-					func(c ui.C) {
-						w.aboutLink(c, icons.MessageCircle, aboutQQColor, i18n.Shared(language, "desktop.settings.about.qq"),
-							i18n.SharedFormat(language, "desktop.settings.about.qqHelp", map[string]string{"number": aboutQQGroup}), aboutQQURL)
-					},
-					func(c ui.C) {
-						w.aboutLink(c, icons.MessagesSquare, aboutWeChatColor, i18n.Shared(language, "desktop.settings.about.wechat"),
-							i18n.Shared(language, "desktop.settings.about.wechatHelp"), aboutWeChatURL)
-					})
-			})
-		})
 		w.card(c, i18n.Shared(language, "desktop.settings.about.project"), "", func() {
 			ui.Column(c).FillWidth().Gap(4).PadY(3).Children(func() {
 				w.aboutPair(c,

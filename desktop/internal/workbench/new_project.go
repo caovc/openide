@@ -152,7 +152,7 @@ func (a *App) openNewProject(surface actionSurface) {
 	n.open, n.busy, n.git, n.cancelling = true, false, false, false
 	n.err, n.created = "", ""
 	n.name = i18n.Shared(a.language(), "desktop.newProject.defaultName")
-	n.parent = filepath.Join("~", "LitheProjects")
+	n.parent = filepath.Join("~", "OpenIDEProjects")
 	n.search = ""
 	n.choice = emptyProjectKey
 	n.choices = []projectChoice{{key: emptyProjectKey, name: i18n.Shared(a.language(), "desktop.newProject.empty"), section: "project"}}

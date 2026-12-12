@@ -60,7 +60,7 @@ func download(ctx context.Context, client *http.Client, address, destination str
 	if err != nil {
 		return err
 	}
-	request.Header.Set("User-Agent", "Lithe-IDE project generator")
+	request.Header.Set("User-Agent", "OpenIDE project generator")
 	response, err := limited.Do(request)
 	if err != nil {
 		return err

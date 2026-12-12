@@ -29,8 +29,8 @@ func TestVisualProjectTreeOpenIn(t *testing.T) {
 	apps := []fileapps.App{
 		{ID: "/System/Applications/TextEdit.app", Name: "TextEdit", Default: true},
 		{ID: "/Applications/Visual Studio Code.app", Name: "Visual Studio Code"},
-		{ID: "/Applications/Lithe.app", Name: "Lithe"},
-		{ID: "/Users/me/Applications/Lithe.app", Name: "Lithe"},
+		{ID: "/Applications/OpenIDE.app", Name: "OpenIDE"},
+		{ID: "/Users/me/Applications/OpenIDE.app", Name: "OpenIDE"},
 		{ID: "/Applications/Xcode.app", Name: "Xcode"},
 	}
 	for _, look := range []struct{ theme, language string }{{"dark", "zh-Hans"}, {"light", "en"}} {

@@ -24,7 +24,7 @@
     },
     {
       "id": "desktop.science.objects.matches",
-      "description": "{matches} matches in {loaded} loaded items",
+      "description": "Matches {matches} · Loaded {loaded}",
       "platforms": [
         "desktop"
       ],
@@ -39,7 +39,7 @@
       "desktop.science.objects.copyExpression": "Copy R expression",
       "desktop.science.objects.insertExpression": "Insert into R console",
       "desktop.science.objects.searchLoaded": "Search loaded names, types and values",
-      "desktop.science.objects.matches": "{matches} matches in {loaded} loaded items"
+      "desktop.science.objects.matches": "Matches {matches} · Loaded {loaded}"
     },
     "zh-CN": {
       "desktop.science.objects.copyExpression": "复制 R 表达式",

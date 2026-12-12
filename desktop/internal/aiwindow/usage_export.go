@@ -54,14 +54,14 @@ var exportCSVHeader = []string{
 // exportName is the file name the save panel suggests: the days of the period.
 func exportName(from, until int64, now time.Time) string {
 	if from == 0 {
-		return "lithe-usage-all.csv"
+		return "openide-usage-all.csv"
 	}
 	last := now
 	if until > 0 {
 		last = time.UnixMilli(until - 1)
 	}
 	location := now.Location()
-	return "lithe-usage-" + time.UnixMilli(from).In(location).Format("20060102") + "-" + last.In(location).Format("20060102") + ".csv"
+	return "openide-usage-" + time.UnixMilli(from).In(location).Format("20060102") + "-" + last.In(location).Format("20060102") + ".csv"
 }
 
 // exportCSV writes the requests the Overview sums to a file the user chooses: the shown period

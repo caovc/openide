@@ -35,7 +35,7 @@
     },
     {
       "id": "desktop.scienceQuery.values.scope",
-      "description": "Showing {count} distinct values. Other applied filters still apply. Missing values are excluded.",
+      "description": "Distinct values shown · {count}. Other filters still apply. Missing values are excluded.",
       "platforms": [
         "desktop"
       ],
@@ -45,7 +45,7 @@
     },
     {
       "id": "desktop.scienceQuery.values.more",
-      "description": "Showing {count} values. Some values were omitted. Narrow your search to find others.",
+      "description": "Values shown · {count}. Narrow your search to find omitted values.",
       "platforms": [
         "desktop"
       ],
@@ -55,7 +55,7 @@
     },
     {
       "id": "desktop.scienceQuery.values.full",
-      "description": "You can select up to {limit} values. Remove some to select others.",
+      "description": "Selection limit · {limit}. Remove some values to select others.",
       "platforms": [
         "desktop"
       ],
@@ -98,9 +98,9 @@
       "desktop.scienceQuery.values.search": "Search",
       "desktop.scienceQuery.values.selectAll": "Select shown",
       "desktop.scienceQuery.values.selected": "Selected only ({count}/{limit})",
-      "desktop.scienceQuery.values.scope": "Showing {count} distinct values. Other applied filters still apply. Missing values are excluded.",
-      "desktop.scienceQuery.values.more": "Showing {count} values. Some values were omitted. Narrow your search to find others.",
-      "desktop.scienceQuery.values.full": "You can select up to {limit} values. Remove some to select others.",
+      "desktop.scienceQuery.values.scope": "Distinct values shown · {count}. Other filters still apply. Missing values are excluded.",
+      "desktop.scienceQuery.values.more": "Values shown · {count}. Narrow your search to find omitted values.",
+      "desktop.scienceQuery.values.full": "Selection limit · {limit}. Remove some values to select others.",
       "desktop.scienceQuery.values.pending": "Press Enter or click Search to update the list.",
       "desktop.scienceQuery.values.failed": "Could not load values. Click Search to retry.",
       "desktop.scienceQuery.values.empty": "(empty string)",
