@@ -103,6 +103,8 @@ r_bin="$(brew --prefix r)/bin"
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 r_library="${OPENIDE_PREVIEW_LIBRARY:-$r_test_tmp/library}"
 mkdir -p "$r_library" "$r_test_tmp/console"
+# The adapter and each desktop suite run from different package directories.
+r_library="$(cd "$r_library" && pwd -P)"
 unzip -q "$out/Plugins/R-Posit-Ark.zip" -d "$r_test_tmp/console"
 if [[ "$phase" != desktop && "$phase" != compile ]]; then
     # A Cellar prefix can expose lib/libR.dylib while only lib/R contains
@@ -153,8 +155,9 @@ cp "$out/Plugins/R-Posit-Ark.zip" "$seed.zip"
 # binaries across the two steps, outside the directory uploaded to users.
 checks="${OPENIDE_PREVIEW_TEST_DIR:-$work/checks}"
 packages=(./internal/workbench ./internal/datasession ./internal/pluginservice)
+mkdir -p "$checks"
+checks="$(cd "$checks" && pwd -P)"
 if [[ "$phase" != desktop || -z "${OPENIDE_PREVIEW_TEST_DIR:-}" ]]; then
-    mkdir -p "$checks"
     # Skip compiler optimizations only for the large headless workbench test
     # package. The signed app was built with normal release optimizations.
     ./scripts/desktop/desktop-go.sh test -c -p=1 -o "$checks/" \
@@ -163,7 +166,6 @@ if [[ "$phase" != desktop || -z "${OPENIDE_PREVIEW_TEST_DIR:-}" ]]; then
     git rev-parse HEAD > "$checks/COMMIT.txt"
     if [[ "$phase" == compile ]]; then exit 0; fi
 fi
-checks="$(cd "$checks" && pwd -P)"
 [[ "$(cat "$checks/COMMIT.txt")" == "$(git rev-parse HEAD)" ]]
 # Require a PASS for every named test, including the grid's native Command bindings.
 preview_tests=(
@@ -195,6 +197,16 @@ run_desktop_checks() {
     done
 }
 if ! run_desktop_checks 2>&1 | tee "$work/console.log"; then
+    # Go's timeout panic names the running test on a separate line. Include
+    # its last start and test source frames in the check summary.
+    if grep -q '^panic: test timed out' "$work/console.log"; then
+        awk '/^=== RUN / { test = $3 }
+             /_test\.go:[0-9]+/ && /openide\/desktop\/internal\// && count++ < 6 {
+                 fields = split($1, path, "/")
+                 location = location " " path[fields]
+             }
+             END { print "::error title=Desktop test timeout::Last test " test location }' "$work/console.log"
+    fi
     grep -E -- '--- FAIL:|\.go:[0-9]+:|^panic:' "$work/console.log" | head -8 |
         while IFS= read -r line; do printf '::error title=R Console::%s\n' "${line//%/%25}"; done
     exit 1

@@ -10,15 +10,11 @@ import (
 	"github.com/caovc/openide/desktop/internal/pluginmanager"
 	"github.com/caovc/openide/desktop/internal/pluginpkg"
 	"github.com/caovc/openide/desktop/internal/settingswindow"
-	"github.com/caovc/openide/desktop/internal/store"
 	"github.com/caovc/openide/integrations"
 )
 
 func TestScienceArkConsoleLifecycle(t *testing.T) {
-	h := newHarnessWithOptions(t, Options{
-		Kernel: &testKernel{Client: core.NewClient()}, PluginKernel: &testKernel{Client: core.NewClient()},
-		PluginRoot: t.TempDir(), Store: store.At(t.TempDir()), Languages: []string{"en-US"},
-	})
+	h := sciencePluginHarness(t)
 	h.open(t.TempDir())
 	a, p := h.app, h.app.project
 	s := &p.science
@@ -87,10 +83,7 @@ func TestScienceArkStopDuringHandshake(t *testing.T) {
 }
 
 func TestScienceArkStatus(t *testing.T) {
-	h := newHarnessWithOptions(t, Options{
-		Kernel: &testKernel{Client: core.NewClient()}, PluginKernel: &testKernel{Client: core.NewClient()},
-		PluginRoot: t.TempDir(), Store: store.At(t.TempDir()), Languages: []string{"en-US"},
-	})
+	h := sciencePluginHarness(t)
 	h.open(t.TempDir())
 	a, p := h.app, h.app.project
 	a.settings.Science.DisableRAutoStart = true

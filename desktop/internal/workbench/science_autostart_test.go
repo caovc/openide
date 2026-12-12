@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
-	"github.com/caovc/openide/desktop/internal/store"
 	"github.com/caovc/openide/integrations"
 )
 
@@ -53,12 +52,19 @@ func TestScienceAutoStartLayout(t *testing.T) {
 	}
 }
 
+func sciencePluginHarness(t *testing.T) *harness {
+	t.Helper()
+	// An unset theme asks AppKit for the system appearance before the
+	// headless driver exists. These tests have no native event loop.
+	return newHarnessWithOptions(t, Options{
+		Kernel: &testKernel{Client: core.NewClient()}, PluginKernel: &testKernel{Client: core.NewClient()},
+		PluginRoot: t.TempDir(), Store: newTestDarkStore(t), Languages: []string{"en-US"},
+	})
+}
+
 func scienceAutoStartHarness(t *testing.T) (*harness, *atomic.Int32) {
 	t.Helper()
-	h := newHarnessWithOptions(t, Options{
-		Kernel: &testKernel{Client: core.NewClient()}, PluginKernel: &testKernel{Client: core.NewClient()},
-		PluginRoot: t.TempDir(), Store: store.At(t.TempDir()), Languages: []string{"en-US"},
-	})
+	h := sciencePluginHarness(t)
 	calls := new(atomic.Int32)
 	h.app.arkAdapter = func(context.Context) (string, error) { calls.Add(1); return "", nil }
 	return h, calls
