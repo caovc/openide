@@ -231,9 +231,11 @@ func TestScienceObjectsSession(t *testing.T) {
 	a.sendScience(p, datasession.Request{Op: "execute", Code: "x <- structure(list(data.frame(id=1:120), as.list(1:52)),names=c('dup','dup'))"})
 	h.settleChain()
 	a.openToolWindow(itemScienceVariables)
-	h.settleChain()
+	// A direct layout change has no mouse event to schedule the frame that
+	// builds the tree. Do not depend on another background task waking it.
+	h.redraw()
 	if len(v.rows) != 1 || v.rows[0].item.ChildCount != 2 {
-		t.Fatalf("initial catalog: %s %s", s.console, s.log)
+		t.Fatalf("initial catalog: %d objects, %d rows, %s %s", len(s.objects), len(v.rows), s.console, s.log)
 	}
 	toggle := func(i int) {
 		t.Helper()
