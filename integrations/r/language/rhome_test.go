@@ -10,17 +10,24 @@ import (
 	"testing"
 )
 
-func TestFindMacRHome(t *testing.T) {
-	framework := filepath.Join(t.TempDir(), "R.framework", "Resources")
-	selected := filepath.Join(t.TempDir(), "R 4.5")
-	for _, home := range []string{framework, selected} {
-		if err := os.MkdirAll(filepath.Join(home, "lib"), 0755); err != nil {
+func makeMacRHome(t *testing.T, home string) {
+	t.Helper()
+	for _, rel := range []string{"lib/libR.dylib", "library/base/DESCRIPTION"} {
+		path := filepath.Join(home, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(home, "lib", "libR.dylib"), nil, 0644); err != nil {
+		if err := os.WriteFile(path, nil, 0644); err != nil {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestFindMacRHome(t *testing.T) {
+	framework := filepath.Join(t.TempDir(), "R.framework", "Resources")
+	selected := filepath.Join(t.TempDir(), "R 4.5")
+	makeMacRHome(t, framework)
+	makeMacRHome(t, selected)
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("R_HOME", "")
 	defaults := []string{t.TempDir(), framework}
@@ -65,6 +72,47 @@ func TestFindMacRHome(t *testing.T) {
 	}
 	t.Setenv("PATH", links)
 	check(selected)
+}
+
+func TestMacHomebrewPrefixIsNotRHome(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX launchers and symlinks")
+	}
+	prefix := filepath.Join(t.TempDir(), "Cellar", "r", "4.6.2")
+	home := filepath.Join(prefix, "lib", "R")
+	makeMacRHome(t, home)
+	if err := os.Symlink(filepath.Join(home, "lib", "libR.dylib"), filepath.Join(prefix, "lib", "libR.dylib")); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(prefix, "bin")
+	if err := os.MkdirAll(bin, 0755); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(t.TempDir(), "R.framework", "Resources")
+	makeMacRHome(t, other)
+	t.Setenv("R_HOME", "")
+	t.Setenv("REAL_R_HOME", home)
+	for _, name := range []string{"R", "Rscript"} {
+		links := t.TempDir()
+		t.Setenv("PATH", links)
+		path := filepath.Join(bin, name)
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n[ \"$1\" = RHOME ] && echo \"$REAL_R_HOME\"\n"), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(path, filepath.Join(links, name)); err != nil {
+			t.Fatal(err)
+		}
+		got, err := findMacRHome(t.Context(), []string{other})
+		real, _ := filepath.EvalSymlinks(home)
+		if err != nil || got != home && got != real {
+			t.Fatalf("%s selected %q, %v, expected %q", name, got, err, home)
+		}
+	}
+	// An explicit typo must not silently switch to a different installation.
+	t.Setenv("R_HOME", prefix)
+	if _, err := findMacRHome(t.Context(), []string{other}); err == nil || !strings.Contains(err.Error(), "library/base/DESCRIPTION") || !strings.Contains(err.Error(), "R RHOME") {
+		t.Fatalf("incomplete R_HOME did not name the missing file: %v", err)
+	}
 }
 
 func TestMacREnvironmentIsLocalToKernel(t *testing.T) {

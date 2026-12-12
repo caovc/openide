@@ -39,8 +39,12 @@ func MacHomes(ctx context.Context, configured string, defaults []string) iter.Se
 			if err != nil || !filepath.IsAbs(path) {
 				continue
 			}
-			if resolved, err := filepath.EvalSymlinks(path); err == nil && !yield(filepath.Dir(filepath.Dir(resolved))) {
-				return
+			var prefix string
+			if resolved, err := filepath.EvalSymlinks(path); err == nil {
+				prefix = filepath.Dir(filepath.Dir(resolved))
+				if !yield(prefix) {
+					return
+				}
 			}
 			if name == "R" {
 				// Version managers can supply a launcher instead of a link.
@@ -50,9 +54,15 @@ func MacHomes(ctx context.Context, configured string, defaults []string) iter.Se
 				cmd.WaitDelay = 500 * time.Millisecond
 				value, err := cmd.Output()
 				cancel()
-				if home := strings.TrimSpace(string(value)); err == nil && filepath.IsAbs(home) && !yield(home) {
+				if home := strings.TrimSpace(string(value)); err == nil && filepath.IsAbs(home) && home != prefix && !yield(home) {
 					return
 				}
+			}
+			// Homebrew exposes PREFIX/bin/{R,Rscript} and PREFIX/lib/libR.dylib
+			// even though the runtime lives under PREFIX/lib/R. Rscript alone
+			// cannot answer RHOME, and the launcher may be unavailable.
+			if prefix != "" && !yield(filepath.Join(prefix, "lib", "R")) {
+				return
 			}
 		}
 		for _, home := range defaults {

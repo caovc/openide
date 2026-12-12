@@ -41,6 +41,8 @@ plot(cars4$wt, cars4$mpg, xlab = "Weight", ylab = "MPG")
 
 打开脚本后，观察底部的语言服务状态。输入 `mea` 试补全，悬停在 `mean` 上看帮助。若状态显示 Ark 未安装或已禁用，点击状态栏进入插件设置。若启动失败，查看语言服务日志。应用会查找常用的 R.framework 和 Homebrew 路径。自定义安装可以指定 `R_HOME`。
 
+如果日志提示 `Can't detect R version`，且找不到 `Cellar/r/…/library/base/DESCRIPTION`，请检查「设置 → 插件」中的 R 插件版本。0.2.1 起会核对 R 的基础包与共享库。手动安装过旧版插件时，可从磁盘安装本包的 `Plugins/R-Posit-Ark.zip`，再重启语言服务。在终端执行 `R RHOME` 可查看真实运行目录，Homebrew 通常指向 `…/lib/R`。手工设置过 `R_HOME` 时应与它一致。
+
 在第二行左侧点击设置断点，使用调试按钮启动新进程，查看第一行生成的对象。控制台、语言服务和调试器各有自己的 R 环境。若无法启动，请在终端确认 `R RHOME` 和 `Rscript --version` 正常，并确保应用可找到 R，然后重新启动 OpenIDE。
 
 ## 控制台和快捷键

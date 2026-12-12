@@ -43,6 +43,14 @@ from the console. Session-only objects and paths added by `.Rprofile`, including
 automatic renv activation, are not inherited. A shared library location can be
 specified in `R_LIBS_USER` before starting the editor.
 
+On macOS, version 0.2.1 of the adapter checks both `lib/libR.dylib` and
+`library/base/DESCRIPTION`. Homebrew exposes a library link in the package
+prefix, while the actual R home is usually under `lib/R`. If the log reports
+“Can't detect R version”, run `R RHOME` in Terminal and check any explicit
+`R_HOME` override. A custom value must name that runtime directory. To
+upgrade a manually installed plugin, install the new ZIP from disk and
+restart the R language server.
+
 ## Debug an R script
 
 Save a script as `.R` or `.Rscript` inside a trusted local project.
