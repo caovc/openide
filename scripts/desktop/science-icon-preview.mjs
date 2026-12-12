@@ -140,6 +140,7 @@ ${cards.join("\n")}
 // browser may only run this fixed filter, even when opened as a local file.
 function html(groups, notice) {
   const filter = `const query = document.querySelector("input");
+const ids = new Set(Array.from(document.querySelectorAll("code"), code => code.textContent.toLowerCase()));
 function update() {
   const terms = query.value.trim().toLowerCase().split(/\\s+/);
   let total = 0;
@@ -147,8 +148,9 @@ function update() {
     const before = total;
     const title = section.querySelector("h2").textContent;
     for (const card of section.querySelectorAll("article")) {
+      const id = card.querySelector("code").textContent.toLowerCase();
       const text = (title + " " + card.dataset.icon + " " + card.textContent).toLowerCase();
-      card.hidden = !terms.every(term => text.includes(term));
+      card.hidden = !terms.every(term => ids.has(term) ? id === term : text.includes(term));
       if (!card.hidden) total++;
     }
     section.hidden = before === total;

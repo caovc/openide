@@ -11,6 +11,11 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/openide-preview.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
 out="$PWD/dist/desktop/preview-darwin-arm64"
 mkdir -p "$out/Plugins"
+# Keep the packaged guide in sync with both families of desktop glyphs.
+./scripts/desktop/generate-desktop-file-icons.sh --science-only
+git diff --exit-code -- desktop/internal/fileicons/icons_science.go
+node scripts/desktop/science-icon-preview.mjs --check
+node scripts/desktop/science-icon-preview.mjs --html "$out/OpenIDE-Icons.html"
 ./scripts/desktop/package-desktop.sh --arch arm64 --format app,dmg --out "$work" --ad-hoc-sign
 app="$work/OpenIDE.app"
 plist="$app/Contents/Info.plist"
@@ -52,8 +57,7 @@ with open(sys.argv[1], "rb") as binary, mmap.mmap(binary.fileno(), 0, access=mma
 print("Verified that OpenIDE contains the matching R plugin archive")
 PY
 cp "$plugins/agents.zip" "$out/Plugins/OpenIDE-ACP.zip"
-node scripts/desktop/science-icon-preview.mjs --check
-node scripts/desktop/science-icon-preview.mjs --html "$out/OpenIDE-Icons.html"
+node scripts/desktop/science-icon-preview.mjs --check --html "$out/OpenIDE-Icons.html"
 cp docs/development/macos-arm64.md "$out/README.md"
 git rev-parse HEAD > "$out/COMMIT.txt"
 (

@@ -1,6 +1,10 @@
 # OpenIDE 数据科学图标对照表
 
-在本页搜索功能名、编号或图标名即可定位。每个编号标记一个用途，替换图形时保留原编号。工作台图标取自应用使用的 Lucide 矢量路径（`icons.*`），文件图标取自 OpenIDE 的双色主题图形（`fileicons.*`）。实际尺寸、颜色、选中态和省略方式请看[工作台截图](openide-ui-checks.md)。
+每个编号标记一个用途，替换图形时保留原编号。可在本页搜索功能名、编号或图标名。macOS 预览包中的 `OpenIDE-Icons.html` 还支持离线组合搜索，输入 `SAS 日期` 可以同时找到日期和日期时间。
+
+**按类型查找**　[R 数据类型与对象](#r-数据类型与对象) · [SAS 类型、格式与目录对象](#sas-数据类型格式与目录对象) · [共用列类型](#r-对象与-rsas-共用的列类型) · [脚本与文件](#脚本项目和数据文件)
+
+**按界面查找**　[侧栏](#侧栏与停靠区) · [变量](#变量树与对象操作) · [数据表](#r-与-sas-共用数据表) · [包与帮助](#r-包管理renv-与帮助) · [控制台与历史](#会话控制台与命令历史) · [调试](#r-调试工具栏) · [图表与查看器](#图表和-html-查看器) · [SAS 数据源与任务](#sas-数据源和任务) · [SAS 流程与结果](#sas-流程结果和日志)
 
 ## 先看截图里的四处入口
 
@@ -13,7 +17,7 @@
 
 **反馈示例**　“把 OBJ-02 换成带表格的漏斗，保留 GRID-04 的普通漏斗。”如果希望跨入口统一，可指明“同步修改 OBJ-01、GRID-01、TYPE-09、SAS-04”。同一形状可用于多个入口，编号能把它们区分开。
 
-**阅读范围**　NAV 对应侧栏，OBJ 和 TYPE 对应变量和通用类型，RT 与 ST 分别列出 R 和 SAS 的详细类型，GRID 对应表格，PKG 对应包与帮助，RUN 和 DBG 对应执行与调试，PLOT 对应图表与查看器，SAS 和 FLOW 对应 SAS 的数据、任务、结果和流程。FILE 对应脚本、项目与数据文件。只记录有图形的入口和状态。文字选项及系统文件对话框沿用平台控件。
+工作台图标取自应用使用的 Lucide 矢量路径（`icons.*`），文件图标取自 OpenIDE 的浅色和深色主题图形（`fileicons.*`）。实际尺寸、颜色、选中态和省略方式请看[工作台截图](openide-ui-checks.md)。
 
 ## 侧栏与停靠区
 
@@ -87,6 +91,8 @@
 
 ## R 数据类型与对象
 
+对照[浅色变量树](../screenshots/checks/science-types-light-zh-Hans.png)和[深色变量树](../screenshots/checks/science-types-dark-en.png)时，先看左侧图标判断结构，再看类型列确认实际类名。例如 `data.frame`、`tbl_df` 和 `data.table` 都能在数据表中打开，使用相同的表格轮廓。自定义类继承 `glm` 时保留类名，并显示回归模型图标。
+
 ![预览](../screenshots/science-icons/rt.svg)
 
 | 编号 | 功能 | 图标 | 交互与状态 |
@@ -127,9 +133,23 @@
 | RT-34 | 延迟求值 | `Clock` | 会话可识别的 lazy binding。在控制台求值前不提供预览动作。 |
 | RT-35 | 未知对象 | `Braces` | 优先采用已有的基类提示。没有匹配项时保留原始类名，并显示中性图形。 |
 
-[R 元数据](../../desktop/internal/workbench/science_icons.go) · [按类名分配图形](../../desktop/internal/workbench/science_grid_header.go) · [对象展示](../../desktop/internal/workbench/science_objects_view.go)
+在新 R 会话里运行下面的例子。展开 `icon_examples`，依次对照 RT-16、RT-20、RT-21、RT-09 和 RT-26。双击第一项打开数据框，第二项打开矩阵。更多列类型和行名示例见[表格样例](openide-grid-demo.R)。
+
+```r
+icon_examples <- list(
+  frame = head(iris),
+  matrix = as.matrix(iris[1:6, 1:4]),
+  array = array(1:8, dim = c(2, 2, 2)),
+  grade = ordered(c("A", "B", "C")),
+  fit = lm(Sepal.Length ~ Petal.Length, data = iris)
+)
+```
+
+[R 元数据](../../integrations/r/session/session.R) · [对象图标](../../desktop/internal/workbench/science_icons.go) · [按类名分配图形](../../desktop/internal/workbench/science_grid_header.go) · [对象展示](../../desktop/internal/workbench/science_objects_view.go)
 
 ## SAS 数据类型、格式与目录对象
+
+在[逻辑库示例](../screenshots/checks/science-sas-library-light-zh-Hans.png)中，先区分 DATA 和 VIEW，再展开查看字段。字段的类型、格式、标签和存储长度各自独立。数值字段带有可识别的显示格式和有效存储长度时，图形会提示该字段代表的含义。
 
 ![预览](../screenshots/science-icons/st.svg)
 
@@ -148,10 +168,9 @@
 | ST-11 | 金额 | `Banknote` | DOLLAR、DOLLARX、EURO、EUROX、NLDOLLAR 或 NLMNY。图形不推断货币单位或汇率。 |
 | ST-12 | 自定义格式 | `Hash` | 未识别的数值格式保留数值图形和原格式名。字符格式继续用文本图形。 |
 
-[目录和字段](../../desktop/internal/workbench/science_sas_library_view.go) · [SAS 格式判定](../../desktop/internal/workbench/science_grid_header.go) · [成员类型](../../desktop/internal/workbench/science_icons.go)
+**同一份 SAS 数据在 R 中显示什么图标？** 例如 SAS 中带 `DOLLAR12.2` 格式的数值字段显示 ST-11 金额图标。用 haven 导入后，若 R 列为普通 `numeric`，显示 RT-02 数值图标。若带值标签并归类为 `haven_labelled`，则显示 RT-10。原始 `format.sas` 可在提示中查看，不会改变数值或筛选单位。
 
-
-图形依据[会话中的原始类和基类提示](../../integrations/r/session/session.R)及 [SAS 目录](../../integrations/sas/Catalog.cs)。字段的类型、标签、格式和长度各自独立。SAS 的日期、百分比和金额都可能存为数值。R 通过 haven 读入的 `format.sas` 仅作来源说明，不触发 SAS 数值换算。缺失值、行名、单元格标签、是否可以展开和是否允许打开预览也分别判断。
+[SAS 目录元数据](../../integrations/sas/Catalog.cs) · [目录和字段](../../desktop/internal/workbench/science_sas_library_view.go) · [SAS 格式判定](../../desktop/internal/workbench/science_grid_header.go) · [成员类型](../../desktop/internal/workbench/science_icons.go)
 
 ## R 与 SAS 共用数据表
 
