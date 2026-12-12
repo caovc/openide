@@ -1,0 +1,60 @@
+{
+  "id": "macos-bundled-default-ui-font",
+  "area": "界面",
+  "group": "全局字体",
+  "capability": "macOS 安装包自带默认界面、编辑器和终端字体",
+  "owner": "macOS UI",
+  "verification": "在未安装随包字体的 macOS 上打开发行包，检查欢迎页、工作台、设置及菜单的界面字体，编辑器与终端的默认等宽字体和中文回退；修改字体后检查选择生效。",
+  "notes": "字体只在带嵌入标签的 macOS 构建中携带；开发构建、Windows 和 Linux 使用系统字体及用户设置。运行时注册临时字体位于用户缓存，不修改安装资源。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/bundledfont/embedded.go",
+      "desktop/internal/bundledfont/bundledfont.go",
+      "desktop/internal/workbench/fonts_bundled.go",
+      "desktop/internal/workbench/fonts.go",
+      "scripts/desktop/package-desktop.sh"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "platform-specific",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/bundledfont/embedded_none.go",
+      "desktop/internal/workbench/fonts.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "platform-specific",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/bundledfont/embedded_none.go",
+      "desktop/internal/workbench/fonts.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Theme/LitheTheme.swift",
+        "macos/Sources/Lithe/Platform/MacOS/UI/MacBundledFontRegistry.swift",
+        "macos/Resources/Fonts",
+        "macos/Sources/Lithe/LitheApp.swift",
+        "macos/Sources/Lithe/Platform/MacOS/MonacoWorkbenchEditor.swift",
+        "macos/EditorFrontend/index.html",
+        "scripts/macos/verify/verify-macos-package.sh",
+        "macos/Tests/LitheTests/BundledUIFontTests.swift"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "platform-specific",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "windows/tauri/src"
+      ]
+    }
+  }
+}

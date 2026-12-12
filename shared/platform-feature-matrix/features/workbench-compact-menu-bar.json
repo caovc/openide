@@ -1,0 +1,57 @@
+{
+  "id": "workbench-compact-menu-bar",
+  "area": "工作台",
+  "group": "命令与布局",
+  "capability": "从标题栏紧凑菜单按分组访问工作台命令",
+  "owner": "Workbench",
+  "verification": "在 Windows 或 Linux 点击标题栏菜单，展开各命令分组并执行动作；打开项目文件后检查文件分组中有关闭标签页，设置项排在前面且带快捷键；点击外部或按退出键检查关闭。",
+  "notes": "Windows 和 Linux 使用分组弹出菜单，未实现标题栏内完整水平展开及窄窗口横向滚动；macOS 不显示此紧凑菜单。",
+  "macos": {
+    "implementationStatus": "platform-specific",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/workbench/compact_menu.go",
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/commands.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/compact_menu.go",
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/commands.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/compact_menu.go",
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/commands.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/LitheApp.swift"
+      ],
+      "implementationStatus": "platform-specific",
+      "verificationStatus": "not-applicable"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/window/components/title-bar/title-bar.tsx",
+        "windows/tauri/src/features/window/components/title-bar/title-project-menu.tsx",
+        "windows/tauri/src/features/window/components/window-menu-bar.tsx",
+        "windows/tauri/src/features/window/hooks/use-compact-menu-bar-dismissal.ts",
+        "windows/tauri/src/features/window/hooks/use-compact-menu-bar-dismissal.test.tsx"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    }
+  }
+}

@@ -1,0 +1,62 @@
+name: Resolve the pinned desktop Core
+description: >-
+  Reads the Lithe-core-rust revision that scripts/desktop/build-desktop-core.sh builds and names the
+  C library of a Linux build environment. Desktop CI, Desktop Core cache, Desktop AutoBuild,
+  Desktop Release and the remote server workflow build their Core cache keys from these outputs, so
+  the keys of one workflow match the keys of another.
+
+inputs:
+  linux-glibc:
+    description: >-
+      Optional glibc baseline override (e.g. "2.28") when Linux Core builds run inside a pinned
+      build container rather than against the runner host's glibc.
+    required: false
+    default: ''
+
+outputs:
+  revision:
+    description: The PINNED_CORE_REVISION commit of scripts/desktop/build-desktop-core.sh.
+    value: ${{ steps.resolve.outputs.revision }}
+  libc:
+    description: >-
+      "glibc<version>-" on a Linux runner, such as "glibc2.28-", and empty on macOS and Windows.
+      A Core built against a newer glibc does not run where only an older glibc is installed, so
+      every Linux Core cache key names the glibc it was built against. Linux release packages
+      build inside an AlmaLinux 8.10 container (glibc 2.28); a Core cached from a newer runner image
+      never reaches them.
+    value: ${{ steps.resolve.outputs.libc }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve pinned Core revision
+      id: resolve
+      shell: bash
+      env:
+        INPUT_LINUX_GLIBC: ${{ inputs.linux-glibc }}
+      run: |
+        rev="$(sed -n 's/^PINNED_CORE_REVISION="\([0-9a-f]\{40\}\)"$/\1/p' scripts/desktop/build-desktop-core.sh)"
+        if [[ -z "$rev" ]]; then
+          printf '%s\n' 'Could not read PINNED_CORE_REVISION from scripts/desktop/build-desktop-core.sh.' >&2
+          exit 1
+        fi
+        libc=''
+        if [[ "$RUNNER_OS" == 'Linux' ]]; then
+          if [[ -n "$INPUT_LINUX_GLIBC" ]]; then
+            if [[ ! "$INPUT_LINUX_GLIBC" =~ ^[0-9]+\.[0-9]+$ ]]; then
+              printf 'Invalid linux-glibc override: %s\n' "$INPUT_LINUX_GLIBC" >&2
+              exit 1
+            fi
+            libc="glibc${INPUT_LINUX_GLIBC}-"
+          else
+            # getconf prints "glibc 2.35".
+            libc="$(getconf GNU_LIBC_VERSION | tr -d ' ')"
+            if [[ ! "$libc" =~ ^glibc[0-9]+\.[0-9]+$ ]]; then
+              printf 'Could not read the glibc version of this runner: %s\n' "$libc" >&2
+              exit 1
+            fi
+            libc+='-'
+          fi
+        fi
+        printf 'revision=%s\n' "$rev" >> "$GITHUB_OUTPUT"
+        printf 'libc=%s\n' "$libc" >> "$GITHUB_OUTPUT"

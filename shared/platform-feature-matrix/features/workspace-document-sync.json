@@ -1,0 +1,76 @@
+{
+  "id": "workspace-document-sync",
+  "area": "工作区",
+  "group": "工作区生命周期",
+  "capability": "显示未保存状态，受保护地保存文档并处理外部修改和删除",
+  "owner": "Workspace",
+  "verification": "编辑文件并触发保存、自动保存及重启恢复；外部修改干净文件应重读，脏文件应提示冲突。覆盖外部删除后的重建或丢弃、硬链接保存选择、写入失败及保存中继续编辑，确认新正文不丢失。",
+  "notes": "Linux 保存保留权限、所有权和扩展属性，失败时拒绝替换；新建使用排他改名。macOS 使用平台元数据复制；Windows 采用独立替换和重试路径。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/documents.go",
+      "desktop/internal/workbench/document_observation.go",
+      "desktop/internal/workbench/document_autosave.go",
+      "desktop/internal/documentio/write.go",
+      "desktop/internal/documentio/native_unix.go",
+      "desktop/internal/documentio/native_darwin.go",
+      "desktop/internal/workbench/document_observation_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/documents.go",
+      "desktop/internal/workbench/document_observation.go",
+      "desktop/internal/workbench/document_autosave.go",
+      "desktop/internal/documentio/write.go",
+      "desktop/internal/documentio/native_windows.go",
+      "desktop/internal/workbench/document_observation_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/documents.go",
+      "desktop/internal/workbench/document_observation.go",
+      "desktop/internal/workbench/document_autosave.go",
+      "desktop/internal/documentio/write.go",
+      "desktop/internal/documentio/native_unix.go",
+      "desktop/internal/documentio/native_linux.go",
+      "desktop/internal/workbench/document_observation_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Models/Editor",
+        "macos/Sources/Lithe/Application/Features/DocumentFeatureModel.swift",
+        "macos/Sources/Lithe/Services/Workspace",
+        "macos/Sources/Lithe/Platform/MacOS/FileSystem/MacWorkspaceFileOperations.swift",
+        "macos/Sources/Lithe/Platform/MacOS/UI/MacPlatformUI.swift",
+        "macos/Tests/LitheTests/DocumentHardLinkTests.swift",
+        "macos/Tests/LitheTests/DocumentOpenAndHardLinkWorkflowTests.swift",
+        "macos/Sources/Lithe/Services/Remote/RemoteWorkspaceRouting.swift",
+        "macos/Tests/LitheTests/RemoteConnectionsTests.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/editor",
+        "windows/tauri/src/features/file-system",
+        "windows/tauri/src/features/editor/stores/editor-app.store.ts",
+        "windows/tauri/src/features/editor/stores/editor-app.store.test.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "notes": "Windows 延迟自动保存对齐 macOS 的“写入成功但仍有更晚输入就继续保存”语义：写入进行中到期的那次自动保存不再被丢弃，而是在被等待的写入成功结束后继续保存最新正文；该写入失败或冲突时按 operationId 取消续存，每次领取前重读实时自动保存开关，关闭即取消，请求被更晚编辑取代或文档关闭时停止，失败与冲突不重试。被等待的写入若在领取被拒与重读之间结束，则只按其 lifecycle savedRevision 是否前进（即是否真的落盘）决定继续还是丢弃，不再仅凭 dirty 续写。共享生命周期状态机不变，前端回归改为注入手动计时器验证成功续存、写入失败、关闭自动保存、手动保存失败，以及领取拒绝窗口内写入成功/失败两条路径；完整产品实机验收仍为 pending。 macOS #1419：硬链接文本允许打开和编辑，保存时逐次确认“保存为独立文件 / 更新所有硬链接 / 取消”；自动保存暂停并提示手动选择；显式保存若已在等待该自动检查，则按自己的编码与确认策略接续保存，重新检查取消、会话、文档归属和位置，不重试普通 I/O 失败或冲突，确认后继续校验底层对象身份、链接数和字节基线，原地写明确不保证原子性，回撤仍拒绝多链接对象。打开失败区分缺失、权限、目录、大小、解码、符号链接、特殊文件与真正非文本，成功解码的非文本可探测二进制查看器，解码失败只接受明确二进制签名，不凭扩展名吞掉编码错误；其他读取失败不走查看器。本地/远程路由转发本地授权、拒绝用本地对象授权写远程文件，原地写后即使失败也主动核对打开的别名，保护别名中的未保存输入。Windows 保持既有硬链接策略，未声称两端一致。 Windows 自动保存防抖为 1 秒（与 VS Code 默认值一致），失焦时立即写入；每次写入都会触发语言服务重新加载文件，所以不能在单词间隙写入。"
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "id": "git-multi-repository-references",
+  "area": "版本控制",
+  "group": "Git",
+  "capability": "按仓库浏览分支和标签，混排提交历史并操作共同分支",
+  "owner": "Git",
+  "verification": "打开含两个仓库的项目，切换各仓库引用，确认写操作只作用于该仓库；选择多个仓库检查混排日志与仓库列。对共同分支检出和新建，制造失败并检查回滚确认。",
+  "notes": "共同分支仅接入检出和新建，尚无共同分支批量合并、变基及删除；各仓库仍可单独执行相应操作。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/nested_refs.go",
+      "desktop/internal/workbench/branch.go",
+      "desktop/internal/workbench/branch_common.go",
+      "desktop/internal/workbench/gitlog_multi.go",
+      "desktop/internal/workbench/gitlog_root_column.go",
+      "desktop/internal/core/git_workspace_branches.go",
+      "desktop/internal/workbench/branch_common_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/nested_refs.go",
+      "desktop/internal/workbench/branch.go",
+      "desktop/internal/workbench/branch_common.go",
+      "desktop/internal/workbench/gitlog_multi.go",
+      "desktop/internal/workbench/gitlog_root_column.go",
+      "desktop/internal/core/git_workspace_branches.go",
+      "desktop/internal/workbench/branch_common_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/nested_refs.go",
+      "desktop/internal/workbench/branch.go",
+      "desktop/internal/workbench/branch_common.go",
+      "desktop/internal/workbench/gitlog_multi.go",
+      "desktop/internal/workbench/gitlog_root_column.go",
+      "desktop/internal/core/git_workspace_branches.go",
+      "desktop/internal/workbench/branch_common_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Git",
+        "macos/Sources/LitheGitModule/Application/GitFeatureModel.swift",
+        "macos/Tests/LitheGitModuleTests/GitModuleTests.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/git",
+        "windows/tauri/src/features/git/components/log/git-reference-tree.tsx",
+        "windows/tauri/src/features/git/components/git-branch-manager.tsx",
+        ".agents/notes/implemented/feature/2026-09-24-windows-git-log-multi-repository-groups.md",
+        "windows/tauri/src/features/git/hooks/use-git-log-tag-deletion.ts",
+        "windows/tauri/src/features/git/hooks/use-git-log-tag-deletion.test.tsx"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "verified"
+    },
+    "notes": "2026-10-06：用户确认 PR #1083 涉及的 Windows 功能改动均已完成实机测试，未发现问题；实机验收依据为用户反馈。"
+  }
+}

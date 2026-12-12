@@ -1,0 +1,56 @@
+{
+  "id": "window-title-active-file",
+  "area": "工作台",
+  "group": "窗口管理",
+  "capability": "系统窗口标题标识当前项目，单文件窗口显示文件名",
+  "owner": "Workbench",
+  "verification": "打开项目并切换文件、终端或空编辑组，核对系统任务切换器中的标题；打开同名项目和单文件窗口检查可区分；检查异常文件名不会使标题停止更新。",
+  "notes": "macOS 项目窗口标题只显示项目名；Windows 和 Linux 还显示当前文件名。单文件窗口显示文件名与应用名，非法文本会被替换。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/window_title.go",
+      "desktop/internal/workbench/root.go",
+      "desktop/internal/workbench/window_title_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/window_title.go",
+      "desktop/internal/workbench/root.go",
+      "desktop/internal/workbench/window_title_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/window_title.go",
+      "desktop/internal/workbench/root.go",
+      "desktop/internal/workbench/window_title_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/App/RootView.swift"
+      ],
+      "implementationStatus": "platform-specific",
+      "verificationStatus": "not-applicable"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/window/components/native-window-title-host.tsx",
+        "windows/tauri/src/features/window/utils/window-title.ts",
+        "windows/tauri/src/workbench-app.tsx"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "notes": "macOS 原生标题由 RootView 单独推导（工作区名或独立文件名），不采用「项目 – 文件」组合形式。Windows 侧文件名取当前活动缓冲区；终端、搜索、欢迎页等工具标签视为未打开文件，仅显示项目名；项目段复用标题栏项目菜单的显示名（含别名后缀）。标题以字符串选择器订阅，缓冲区高频编辑不会触发工作台重渲染或重复 IPC。依赖 capabilities/main.json 中的 core:window:allow-set-title 权限。"
+  }
+}

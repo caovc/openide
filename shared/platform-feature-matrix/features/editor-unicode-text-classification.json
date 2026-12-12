@@ -1,0 +1,57 @@
+{
+  "id": "editor-unicode-text-classification",
+  "area": "编辑器",
+  "group": "文本编辑",
+  "capability": "将中文和未知扩展名文本作为可编辑文档打开并保存",
+  "owner": "Editor",
+  "verification": "打开高中文比例的属性文件和未知扩展名文本，编辑中文与表情并保存重开；再打开含空字节或二进制控制字符的文件，检查拒绝文本编辑及错误说明。",
+  "notes": "文本分类由共享核心完成，非标准编码另走编码识别；内容分类不等同于保证某种语言的专属高亮。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/documents.go",
+      "desktop/internal/workbench/documents.go",
+      "desktop/internal/workbench/documents_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/documents.go",
+      "desktop/internal/workbench/documents.go",
+      "desktop/internal/workbench/documents_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/documents.go",
+      "desktop/internal/workbench/documents.go",
+      "desktop/internal/workbench/documents_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Core/Rust/RustTextContentPolicy.swift",
+        "macos/Tests/LitheTests/TextContentPolicyTests.swift",
+        "frontend/editor/src/language-contributions.ts"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "windows/tauri/src/features/file-system/controllers/workspace-session-restore.ts",
+        "windows/tauri/src/features/file-system/controllers/workspace-session-restore.test.ts",
+        "frontend/editor/src/language-contributions.ts"
+      ]
+    }
+  }
+}

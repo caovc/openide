@@ -1,0 +1,83 @@
+{
+  "id": "shared-i18n",
+  "area": "设置",
+  "group": "语言与本地化",
+  "capability": "宿主界面使用共享中英文词条，语言设置支持即时切换",
+  "owner": "Settings",
+  "verification": "在设置切换中文和英文，检查欢迎页、工作台、设置、日志及菜单随之更新，重启后保留；触发带参数的提示，检查占位符替换和缺词回退。自动化（#2956）：desktop/internal/i18n/count_language_test.go 通过 TestDesktopSharedCatalogHasNoUnguardedCountPluralMismatches 与 TestFindMissingCatalogKeys 校验复数白名单键在共享词库中的存在性并清理历史残留键。2026-12-12 清理共享词库与复数白名单中全仓零引用的 git.conflictedFile / git.conflictedFiles（#2975），通过 generate-i18n.mjs --check、verify-app-language-localization.mjs、test-i18n.mjs 与 internal/i18n 无头测试验证。",
+  "notes": "插件自带内容由插件提供翻译；上游诊断、用户内容和外部返回文本不由宿主改写。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "shared/i18n/README.md",
+      "shared/i18n/manifest.json",
+      "desktop/internal/i18n/shared.generated.go",
+      "desktop/internal/i18n/i18n.go",
+      "desktop/internal/i18n/count_language_test.go",
+      "desktop/internal/workbench/settings.go",
+      "scripts/i18n/verify-app-language-localization.mjs",
+      "scripts/i18n/go-localization-ast.mjs",
+      "scripts/i18n/test-i18n.mjs"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "shared/i18n/README.md",
+      "shared/i18n/manifest.json",
+      "desktop/internal/i18n/shared.generated.go",
+      "desktop/internal/i18n/i18n.go",
+      "desktop/internal/i18n/count_language_test.go",
+      "desktop/internal/workbench/settings.go",
+      "scripts/i18n/verify-app-language-localization.mjs",
+      "scripts/i18n/go-localization-ast.mjs",
+      "scripts/i18n/test-i18n.mjs"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "shared/i18n/README.md",
+      "shared/i18n/manifest.json",
+      "desktop/internal/i18n/shared.generated.go",
+      "desktop/internal/i18n/i18n.go",
+      "desktop/internal/i18n/count_language_test.go",
+      "desktop/internal/workbench/settings.go",
+      "scripts/i18n/verify-app-language-localization.mjs",
+      "scripts/i18n/go-localization-ast.mjs",
+      "scripts/i18n/test-i18n.mjs"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "shared/i18n",
+        "scripts/i18n/generate-i18n.mjs",
+        "scripts/macos/package/package-macos-localizations.sh",
+        "macos/Sources/Lithe/Models/Settings/AppLanguage.generated.swift",
+        "macos/Tests/LitheTests/SharedI18nTests.swift",
+        "macos/Tests/LitheTests/LocalizationPackagingTests.swift",
+        "macos/Sources/LitheModuleAPI/Localization/InterfaceLanguage.swift",
+        "scripts/i18n/verify-app-language-localization.mjs"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "shared/i18n",
+        "windows/tauri/src/i18n/locale.ts",
+        "windows/tauri/src/i18n/shared.generated.ts",
+        "windows/tauri/src/i18n/shared-i18n.test.ts",
+        "windows/tauri/src/features/settings/components/settings-panels.tsx"
+      ]
+    },
+    "notes": "全部自有语言资源已迁入shared/i18n，删除Windows旧字典并迁出95处原生页面双语表达式。未把上游消息、用户内容或搜索同义词当作翻译改写；原先缺译的文案保留英文回退，无运行时语言包。 本地证据：macOS原生资源与日志页中英文深浅渲染通过；Windows VM生成器、53项前端回归、完整类型检查与生产前端构建通过。全工作台手工巡检及Windows原生安装包尚未验证，故整机verificationStatus仍为pending。 已同步preview 3a8e94d08新增的293条原生词条与122条Windows词条（含Hook字典），共享源共9078条；原生en 2174条、zh-Hans 3926条和Windows每语言5089条基线逐项比对一致。 视图之外的 macOS 文案（错误、弹窗、状态）统一经 L10n.string 按应用语言取词，不再随系统语言；verify-app-language-localization.mjs 拒绝裸 String(localized:)、缺词条的 key 与 errorDescription/NSAlert 裸英文，并要求 SwiftUI 文案字面量在共享词条中存在（Issue #1494）。系统语言与应用语言不一致的真实界面尚未逐页验收。"
+  }
+}

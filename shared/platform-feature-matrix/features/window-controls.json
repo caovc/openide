@@ -1,0 +1,67 @@
+{
+  "id": "window-controls",
+  "area": "工作台",
+  "group": "窗口管理",
+  "capability": "控制窗口最小化、最大化或全屏、关闭，并恢复上次窗口布局",
+  "owner": "Workbench",
+  "verification": "在工作台使用系统窗口按钮检查最小化、关闭及支持的最大化，通过动作切换全屏；移动并调整窗口后关闭再打开，检查布局恢复和屏幕边界；设置与日志等独立窗口分别调整后重新打开检查布局。",
+  "notes": "macOS 使用系统窗口按钮和原生全屏；Windows 和 Linux 由标题栏适配提供窗口控制。最大化状态仅在 Windows 和 Linux 恢复，位置恢复取决于桌面系统允许的窗口定位能力。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/root.go",
+      "desktop/internal/workbench/commands.go",
+      "desktop/internal/workbench/window_sessions.go",
+      "desktop/internal/workbench/window_size.go",
+      "desktop/internal/windowplace/windowplace.go",
+      "desktop/internal/windowcontrols/style.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/root.go",
+      "desktop/internal/workbench/commands.go",
+      "desktop/internal/workbench/window_sessions.go",
+      "desktop/internal/workbench/window_size.go",
+      "desktop/internal/windowplace/windowplace.go",
+      "desktop/internal/windowcontrols/style.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/root.go",
+      "desktop/internal/workbench/commands.go",
+      "desktop/internal/workbench/window_sessions.go",
+      "desktop/internal/workbench/window_size.go",
+      "desktop/internal/windowplace/windowplace.go",
+      "desktop/internal/windowcontrols/style.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/LitheApp.swift",
+        "macos/Sources/Lithe/Views/App/RootView.swift",
+        "macos/Tests/LitheTests/LitheCoreLogicTests.swift",
+        "macos/Tests/LitheTests/WindowFullScreenCapabilityGuardTests.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/window/components/title-bar/window-controls.tsx",
+        "windows/tauri/src/features/command-palette/constants/window-actions.tsx",
+        "windows/tauri/src/features/window/utils/window-actions.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    }
+  }
+}

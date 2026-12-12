@@ -1,0 +1,64 @@
+{
+  "id": "debug-variable-json-view",
+  "area": "运行与调试",
+  "group": "调试器",
+  "capability": "调试变量可在树形与结构化文本视图之间切换。",
+  "owner": "Debug",
+  "verification": "用合成适配器暂停并展开部分变量，在工具栏更多菜单切换树形和结构化文本，检查数组、标量及未展开容器，并确认切换不额外请求变量。",
+  "notes": "默认显示树形。结构化文本仅映射已加载变量，未展开容器保留适配器摘要，不会递归请求全部变量。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/debug_json.go",
+      "desktop/internal/workbench/debug_sections_view.go",
+      "desktop/internal/workbench/debug_view.go",
+      "desktop/internal/workbench/debug_json_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/debug_json.go",
+      "desktop/internal/workbench/debug_sections_view.go",
+      "desktop/internal/workbench/debug_view.go",
+      "desktop/internal/workbench/debug_json_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/debug_json.go",
+      "desktop/internal/workbench/debug_sections_view.go",
+      "desktop/internal/workbench/debug_view.go",
+      "desktop/internal/workbench/debug_json_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/LitheDebugModule/Application/DebugVariableJSONSnapshot.swift",
+        "macos/Sources/LitheDebugModule/Application/GenericDebugFeatureModel.swift",
+        "macos/Sources/Lithe/Views/Debug/DebugVariableJSONView.swift",
+        "macos/Sources/Lithe/Views/Debug/GenericDebugView.swift",
+        "macos/Tests/LitheDebugModuleTests/DebugVariableJSONSnapshotTests.swift",
+        ".agents/notes/implemented/feature/2026-10-14-debug-variable-json-view.md",
+        "macos/Tests/LitheTests/DebugJSONFoldingTests.swift",
+        "macos/Sources/Lithe/Views/Debug/DebugToolbarPresentation.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/debugger"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable"
+    },
+    "notes": "复用DAP变量请求与已有共享字体、高亮器、图标按钮，不执行目标序列化或toString，不写运行时资源；JSON是带诊断标记的有界调试快照，不等同业务序列化。演示和单元测试不提升真实JVM全流程验收状态。 调用栈使用单行Regular共享列表样式，不固定显示普通帧图标；线程选择器右侧共享菜单切换源码名称，默认开启，开启后同一行居右显示灰色源码名称，左侧方法/类名为主文字色。移除Variables标题底线。 Variables/Watches共享纵向分隔器支持拖动和独立滚动；监视表达式表单相对窗口居中，Console背景跟随共享表面。 JSON折叠按钮按行hover显隐，固定占位、隐藏时禁用指针命中，键盘聚焦保留可操作；分隔条拖动期间隐藏。 移除工具栏跟随所选栈帧变化的位置文字，保留调用栈源码定位。 调用栈方法/行号使用共享编辑器语法色，右侧源码保持灰色；只去掉与可见Java源文件完全同名的尾部类名，关闭源码名称时恢复完整标签。"
+  }
+}

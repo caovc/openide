@@ -1,0 +1,38 @@
+{
+  "id": "settings-about-page",
+  "area": "设置",
+  "group": "应用配置",
+  "capability": "关于页显示版本、平台和构建信息，提供复制与更新设置",
+  "owner": "Settings",
+  "verification": "打开关于页，核对当前版本及正式版或预览版标识、平台和构建信息；复制后检查剪贴板内容；修改更新渠道与发布源并回读，点击检查更新查看结果。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/settingswindow/about_view.go",
+      "desktop/internal/settingswindow/updates_view.go",
+      "desktop/internal/settingswindow/window_view.go",
+      "desktop/internal/buildinfo/buildinfo.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/settingswindow/about_view.go",
+      "desktop/internal/settingswindow/updates_view.go",
+      "desktop/internal/settingswindow/window_view.go",
+      "desktop/internal/buildinfo/buildinfo.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/settingswindow/about_view.go",
+      "desktop/internal/settingswindow/updates_view.go",
+      "desktop/internal/settingswindow/window_view.go",
+      "desktop/internal/buildinfo/buildinfo.go"
+    ]
+  }
+}

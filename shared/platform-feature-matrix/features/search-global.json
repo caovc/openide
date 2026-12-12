@@ -1,0 +1,91 @@
+{
+  "id": "search-global",
+  "area": "搜索",
+  "group": "搜索与导航",
+  "capability": "统一搜索项目文件、类型、符号、正文和操作，预览后用键盘或鼠标打开结果。",
+  "owner": "Search",
+  "verification": "双按上档键打开搜索，逐页检查文件、类型、符号、操作和正文；用合成语言服务返回符号，检查分页、来源筛选、脏文档预览、文件名加行号定位，以及回车和双击打开。",
+  "notes": "类型与符号仅列语言服务报告的项目内结果，不包含外部依赖；语言服务结果最多一千项。操作可打开设置入口，但不能逐项搜索全部设置值；远程工作区不启动本机语言服务查询。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/search_everywhere.go",
+      "desktop/internal/workbench/search_everywhere_view.go",
+      "desktop/internal/workbench/search_everywhere_lsp.go",
+      "desktop/internal/workbench/search_everywhere_gesture.go",
+      "desktop/internal/workbench/search_everywhere_test.go",
+      "desktop/internal/workbench/search_idea_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/search_everywhere.go",
+      "desktop/internal/workbench/search_everywhere_view.go",
+      "desktop/internal/workbench/search_everywhere_lsp.go",
+      "desktop/internal/workbench/search_everywhere_gesture.go",
+      "desktop/internal/workbench/search_everywhere_test.go",
+      "desktop/internal/workbench/search_idea_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/search_everywhere.go",
+      "desktop/internal/workbench/search_everywhere_view.go",
+      "desktop/internal/workbench/search_everywhere_lsp.go",
+      "desktop/internal/workbench/search_everywhere_gesture.go",
+      "desktop/internal/workbench/search_everywhere_test.go",
+      "desktop/internal/workbench/search_idea_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Search",
+        "macos/Tests/LitheTests/SearchEverywhereAppearanceTests.swift",
+        ".agents/notes/implemented/simplification/2026-09-30-macos-shared-dropdown-style.md",
+        "macos/Sources/Lithe/Views/Components/LitheCenteredPopup.swift",
+        "macos/Tests/LitheTests/SearchEverywhereBehaviorTests.swift",
+        "rust/crates/project/src/name_matching.rs",
+        "shared/fixtures/search/name-matching.json",
+        "shared/fixtures/search/exclusions.json",
+        "rust/crates/project/src/search_index.rs",
+        "macos/Sources/Lithe/Application/Features/DocumentFeatureModel.swift",
+        "shared/fixtures/search/path-fallback.json",
+        "macos/Sources/LitheSearchModule/Application/SearchFeatureModel.swift",
+        "shared/fixtures/search/unicode-contiguous.json",
+        "macos/Sources/Lithe/Views/Components/LitheSplitPaneView.swift",
+        "macos/Tests/LitheTests/LitheSplitPaneCollapseTests.swift",
+        "rust/crates/project/src/files/search.rs",
+        "macos/Sources/Lithe/Core/Rust/RustWorkspaceOperations.swift",
+        "macos/Tests/LitheSearchModuleTests/SearchModuleTests.swift",
+        "rust/crates/project/src/search_paging.rs",
+        "macos/Sources/Lithe/Views/Components/LitheScrollLoadTrigger.swift",
+        "macos/Sources/Lithe/Core/Rust/RustCoreBridge+ActionSearch.swift",
+        "rust/crates/core-rules/src/action_search.rs",
+        "shared/fixtures/search/actions-v1.json",
+        "macos/Tests/LitheTests/WorkbenchContributionHostTests.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/global-search",
+        "windows/tauri/src/features/command-palette",
+        "rust/crates/project/src/search_index.rs",
+        "rust/crates/project/src/files/search.rs",
+        "rust/crates/project/src/search_paging.rs",
+        "windows/tauri/src/features/file-search/lib/file-search-api.test.ts",
+        "windows/tauri/src/features/global-search/services/provider-content-search.test.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    }
+  }
+}

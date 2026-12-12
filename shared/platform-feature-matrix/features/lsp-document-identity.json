@@ -1,0 +1,64 @@
+{
+  "id": "lsp-document-identity",
+  "area": "语言智能",
+  "group": "语言服务器",
+  "capability": "含空格和非英文字符的文档能保持语言服务路径身份，诊断只落在所属工作区。",
+  "owner": "Language Intelligence",
+  "verification": "用合成语言服务返回含空格、非英文字符和本机文件地址的诊断，核对文件定位；重开同名文档、相邻目录与越界地址不应错投，Windows 另查盘符和网络共享路径。",
+  "notes": "归属校验是词法路径校验，不授予符号链接访问权限；Windows 处理盘符和网络共享地址，macOS、Linux 采用本机绝对路径语义。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/plugin_documents.go",
+      "desktop/internal/core/plugin_documents_test.go",
+      "desktop/internal/workbench/plugindiagnostics.go",
+      "desktop/internal/pluginservice/fileuri.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/plugin_documents.go",
+      "desktop/internal/core/plugin_documents_test.go",
+      "desktop/internal/workbench/plugindiagnostics.go",
+      "desktop/internal/pluginservice/fileuri.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/plugin_documents.go",
+      "desktop/internal/core/plugin_documents_test.go",
+      "desktop/internal/workbench/plugindiagnostics.go",
+      "desktop/internal/pluginservice/fileuri.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Core/Rust/RustCoreBridge.swift",
+        "macos/Tests/LitheTests/LanguageServerSyncBridgeTests.swift",
+        "macos/Tests/LitheTests/RustLanguageServerLaunchTests.swift",
+        "rust/crates/document-uri/src"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "windows/tauri/src/platform/lsp-core-adapter.ts",
+        "windows/tauri/src/platform/lsp-core-adapter.test.ts",
+        "rust/crates/lsp-client/src/tests.rs",
+        "shared/fixtures/lsp/document-uri-v1.json",
+        "rust/crates/document-uri/src"
+      ]
+    },
+    "notes": "两端在原有语言服务器请求中传递本机路径，Core 转换为 URI 并区分编码后的保留字符与分隔符；虚拟 URI 保持原样。 导航命令在各自协议边界解析路径，通用 URI 转换器不依赖具体语言。"
+  }
+}

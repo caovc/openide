@@ -1,0 +1,42 @@
+{
+  "id": "plugin-first-line-language",
+  "area": "扩展",
+  "group": "插件与主题",
+  "capability": "按无后缀文件首行选择插件语言、高亮与语言服务，并使用该语言的编辑配置。",
+  "owner": "Extensions",
+  "verification": "用合成语言插件声明首行规则，打开无后缀脚本并核对语法、语言服务和编辑规则；切换启用状态，检查普通打开、预览与差异编辑侧的语言选择。",
+  "notes": "首行匹配读取有界文本并按已启用语言的注册顺序选择；已有路径匹配优先，独立首行元数据可保留已有高亮。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/languages.go",
+      "desktop/internal/editor/syntax/language.go",
+      "desktop/internal/workbench/document_language.go",
+      "desktop/internal/workbench/document_language_test.go",
+      "desktop/internal/pluginservice/installed_snapshot.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/languages.go",
+      "desktop/internal/editor/syntax/language.go",
+      "desktop/internal/workbench/document_language.go",
+      "desktop/internal/workbench/document_language_test.go",
+      "desktop/internal/pluginservice/installed_snapshot.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/languages.go",
+      "desktop/internal/editor/syntax/language.go",
+      "desktop/internal/workbench/document_language.go",
+      "desktop/internal/workbench/document_language_test.go",
+      "desktop/internal/pluginservice/installed_snapshot.go"
+    ]
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "id": "plugin-debug-start-and-adapter-features",
+  "area": "运行与调试",
+  "group": "调试器",
+  "capability": "插件后端可发起启动或附加调试，并声明默认参数、步进过滤和代码变更能力。",
+  "owner": "Debug / Extensions",
+  "verification": "用合成插件后端请求启动与附加，检查配置校验、适配器归属、会话编号与按会话停止；声明步进过滤默认值，检查设置页回显和下次启动参数；确认其他插件不能停止该会话。",
+  "notes": "后端只能引用自己声明的适配器；协议保留的配置键会被校验拒绝。核心可消费代码变更声明，但宿主调试工具栏尚无应用代码变更按钮。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/debug_start.go",
+      "desktop/internal/pluginservice/debug_start_test.go",
+      "desktop/internal/workbench/debug_start.go",
+      "desktop/internal/workbench/debug_state_test.go",
+      "desktop/internal/core/run_start.go",
+      "desktop/internal/core/debug_state.go",
+      "desktop/internal/settingswindow/stepping_view.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/debug_start.go",
+      "desktop/internal/pluginservice/debug_start_test.go",
+      "desktop/internal/workbench/debug_start.go",
+      "desktop/internal/workbench/debug_state_test.go",
+      "desktop/internal/core/run_start.go",
+      "desktop/internal/core/debug_state.go",
+      "desktop/internal/settingswindow/stepping_view.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/debug_start.go",
+      "desktop/internal/pluginservice/debug_start_test.go",
+      "desktop/internal/workbench/debug_start.go",
+      "desktop/internal/workbench/debug_state_test.go",
+      "desktop/internal/core/run_start.go",
+      "desktop/internal/core/debug_state.go",
+      "desktop/internal/settingswindow/stepping_view.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "shared/contracts/plugins/v1/README.md",
+        "shared/contracts/plugins/v1/fixtures/debug-adapters/debug-start.json",
+        "shared/contracts/plugins/v1/fixtures/debug-adapters/debug-adapter-features.plugin.json",
+        "rust/crates/debug/src/backend_start.rs",
+        "rust/crates/debug/src/adapters.rs",
+        "rust/crates/debug/src/engine.rs",
+        "rust/crates/core/src/tests/plugin_run_debug.rs",
+        "macos/Sources/LitheCoreContracts/Debug/DebugAdapterDeclaredBehavior.swift",
+        "macos/Sources/LitheDebugModule/Application/GenericDebugFeatureModel.swift",
+        "macos/Sources/LitheDebugModule/Runtime/CoreDebugAdapterProtocolSession.swift",
+        "macos/Sources/Lithe/Application/Features/PluginRunHostService.swift",
+        "macos/Sources/Lithe/Models/AppModel/AppModel+PluginRun.swift",
+        "macos/Sources/Lithe/Views/Debug/GenericDebugView.swift",
+        "macos/Tests/LitheTests/PluginRunHostServiceTests.swift",
+        "macos/Tests/LitheTests/PluginDebugAdapterTests.swift",
+        "macos/Tests/LitheTests/DeclarativeDebugAdapterConsoleTests.swift",
+        "macos/Tests/LitheDebugModuleTests/DebugModuleTests.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "rust/crates/debug/src/backend_start.rs",
+        "shared/contracts/plugins/v1/fixtures/debug-adapters/debug-start.json",
+        "shared/contracts/plugins/v1/fixtures/debug-adapters/debug-adapter-features.plugin.json"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable"
+    },
+    "notes": "debug/start 与 run/start 的 debug.target launch（适配器自己启动进程）宿主暂不支持，返回 plugin.host.unsupportedOption。热代码替换目前只保存文档并发送声明的请求，没有宿主侧的构建或准备钩子，后续可用 features.hotCodeReplace.prepareFunction 补上。内置 java 适配器的会话工厂未改动，Java 专用特例由 Java 迁移 PR 删除。"
+  }
+}

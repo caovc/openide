@@ -1,0 +1,42 @@
+{
+  "id": "workbench-tool-stripe-icons",
+  "area": "工作台",
+  "group": "工作台布局",
+  "capability": "工具窗口栏显示统一的主题图标，并支持插件声明的工具图标",
+  "owner": "Workbench",
+  "verification": "在明暗主题检查工具窗口栏、隐藏入口列表和拖动预览的图标一致；通过合成插件声明图标检查主题切换，图标不可用时检查通用图标回退。",
+  "notes": "包内图标支持受限制的矢量图读取和缓存；不支持的图标使用通用图标并记录降级，位图包图标尚不支持。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/toolicons/icons.go",
+      "desktop/internal/workbench/catalog.go",
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/plugintools.go",
+      "desktop/internal/pluginservice/toolwindows.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/toolicons/icons.go",
+      "desktop/internal/workbench/catalog.go",
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/plugintools.go",
+      "desktop/internal/pluginservice/toolwindows.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/toolicons/icons.go",
+      "desktop/internal/workbench/catalog.go",
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/plugintools.go",
+      "desktop/internal/pluginservice/toolwindows.go"
+    ]
+  }
+}

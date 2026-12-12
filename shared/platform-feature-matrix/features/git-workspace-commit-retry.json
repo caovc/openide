@@ -1,0 +1,76 @@
+{
+  "id": "git-workspace-commit-retry",
+  "area": "版本控制",
+  "group": "Git",
+  "capability": "失败后复核并重试尚未完成的工作区提交步骤",
+  "owner": "Git",
+  "verification": "在多仓库提交中使后一个仓库失败，检查已成功结果保留；修复后点击重试，确认复核原计划仓库及范围，成功仓库不重复提交。",
+  "notes": "重试传回失败会话，保留原说明、作者和范围；提交完成后的独立推送窗口维护自己的结果，尚无统一的提交与推送重试入口。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/commit.go",
+      "desktop/internal/workbench/commit_nested.go",
+      "desktop/internal/core/gitcommit.go",
+      "desktop/internal/workbench/commit_view.go",
+      "desktop/internal/workbench/gitpush_workspace.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/commit.go",
+      "desktop/internal/workbench/commit_nested.go",
+      "desktop/internal/core/gitcommit.go",
+      "desktop/internal/workbench/commit_view.go",
+      "desktop/internal/workbench/gitpush_workspace.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/commit.go",
+      "desktop/internal/workbench/commit_nested.go",
+      "desktop/internal/core/gitcommit.go",
+      "desktop/internal/workbench/commit_view.go",
+      "desktop/internal/workbench/gitpush_workspace.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/LitheGitModule/Application/GitFeatureModel+WorkspaceCommit.swift",
+        "macos/Sources/Lithe/Views/Git/CommitAreaView.swift",
+        "macos/Tests/LitheGitModuleTests/GitModuleTests.swift",
+        "rust/crates/git/src/commit_state.rs",
+        "rust/crates/core/src/tests/git_workspace_commit.rs",
+        "rust/crates/git/src/workspace_commit.rs",
+        "rust/crates/git/src/workspace_commit/tests.rs",
+        "shared/fixtures/git/workspace-commit-workflow-v1.json"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "windows/tauri/src/features/git/components/status/git-status-panel.tsx",
+        "windows/tauri/src/features/git/components/git-commit-panel.tsx",
+        "windows/tauri/src/features/git/components/git-workspace-commit-review.tsx",
+        "windows/tauri/src/features/git/services/git-workspace-commit-workflow.ts",
+        "windows/tauri/src/features/git/services/git-workspace-commit-workflow.test.ts",
+        "windows/tauri/src/features/git/components/status/git-workspace-status-panel.test.tsx",
+        "windows/tauri/src-tauri/src/platform.rs",
+        "shared/fixtures/git/workspace-commit-workflow-v1.json",
+        "windows/tauri/src/features/git/runtime/git-workspace-commit-host.tsx",
+        "windows/tauri/src/features/git/runtime/git-workspace-commit-host.test.tsx"
+      ]
+    },
+    "notes": "两端直接消费共享 Rust Core 的计划、依赖排序、执行结果与重试。平台负责真实暂存勾选、确认与结果界面、认证取消和项目生命周期。原生界面实测待平台验收。"
+  }
+}

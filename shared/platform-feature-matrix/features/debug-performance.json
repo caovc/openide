@@ -1,0 +1,80 @@
+{
+  "id": "debug-performance",
+  "area": "运行与调试",
+  "group": "调试器",
+  "capability": "运行时显示目标进程树的处理器和内存曲线，可折叠并记住显示偏好。",
+  "owner": "Debug",
+  "verification": "用合成运行提供者启动含子进程的任务，等待采样后检查曲线和摘要；折叠后重开窗口检查偏好，停止任务后确认采样结束。",
+  "notes": "采样接入已报告进程号的插件运行会话；调试与测试目标尚无独立采样入口。使用原生 sysinfo.Processes 与 Core processMemory.summarize 统计目标进程树的内存中占用（与状态栏内存监控口径一致）及单核基线 CPU 占用率，不启动 ps 或 PowerShell 子进程。每两秒采样，最多保留一百五十个样本。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/run_performance.go",
+      "desktop/internal/workbench/memory_monitor.go",
+      "desktop/internal/workbench/runs.go",
+      "desktop/internal/workbench/run_view.go",
+      "desktop/internal/core/process_memory.go",
+      "desktop/internal/sysinfo/process.go",
+      "desktop/internal/sysinfo/process_darwin.go",
+      "desktop/internal/workbench/run_performance_test.go",
+      "desktop/internal/workbench/run_panels_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/run_performance.go",
+      "desktop/internal/workbench/memory_monitor.go",
+      "desktop/internal/workbench/runs.go",
+      "desktop/internal/workbench/run_view.go",
+      "desktop/internal/core/process_memory.go",
+      "desktop/internal/sysinfo/process.go",
+      "desktop/internal/sysinfo/process_windows.go",
+      "desktop/internal/workbench/run_performance_test.go",
+      "desktop/internal/workbench/run_panels_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/run_performance.go",
+      "desktop/internal/workbench/memory_monitor.go",
+      "desktop/internal/workbench/runs.go",
+      "desktop/internal/workbench/run_view.go",
+      "desktop/internal/core/process_memory.go",
+      "desktop/internal/sysinfo/process.go",
+      "desktop/internal/sysinfo/process_linux.go",
+      "desktop/internal/workbench/run_performance_test.go",
+      "desktop/internal/workbench/run_panels_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Debug/DebugPerformancePane.swift",
+        "macos/Sources/Lithe/Application/Features/DebugPerformanceFeatureModel.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Debug/MacDebugPerformanceSampler.swift",
+        "macos/Tests/LitheTests/DebugPerformanceChartTests.swift",
+        "macos/Tests/LitheTests/DebugPerformanceSamplingTests.swift",
+        ".agents/notes/implemented/feature/2026-10-14-local-jvm-performance-monitoring.md",
+        "macos/Sources/Lithe/Platform/MacOS/Debug/MacProcessTreePerformanceSampler.swift",
+        "macos/Tests/LitheTests/ProcessTreePerformanceTests.swift",
+        "docs/screenshots/test-panel-review"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/debugger"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable"
+    },
+    "notes": "复用OpenJDK jstat与原生目标进程CPU计数，支持已知本地Java目标；无对应采集能力时明确提示。图表复用系统Swift Charts与Lithe共享配色、字体、分隔线和Git Log收起条。公开Community未找到该面板源码，按用户同意的OpenJDK路线独立接入；Test已接入JDK JFR录制及Show Results热点/分配文本报告，Debug当前仅实时图表。组件渲染/时间域可独立验证，完整JVM流程及交互验收保持pending。 审查补齐采集生命周期与真实JVM集成测试，原生流只缓冲最新一条，避免UI繁忙时累积；测试通过不提升完整用户项目验收状态。 Test复用同一图表与采样生命周期，独立进程树CPU/RSS源明确标注驻留内存，Debug继续使用目标JVM堆源。 内置Gradle测试已通过预启动兼容daemon后的真实worker归属集成；新建Gradle项目在完整应用导入后测试提供方不可用，产品入口端到端仍待验收，不据此提升verificationStatus。"
+  }
+}

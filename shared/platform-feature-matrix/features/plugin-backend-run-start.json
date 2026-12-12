@@ -1,0 +1,76 @@
+{
+  "id": "plugin-backend-run-start",
+  "area": "扩展",
+  "group": "插件与主题",
+  "capability": "插件后端在运行窗口启动、停止和再次运行程序，并接收所属运行的退出通知。",
+  "owner": "Extensions / Run",
+  "verification": "用合成后端按工具声明或包内程序发起运行，核对输出、临时文件、退出通知、停止和再次运行；尝试停止另一插件的运行应被拒绝，并验证声明适配器的启动与连接式调试。",
+  "notes": "工具由工作区工具链解析，工作目录限本地工作区；停止与退出通知限定于发起运行的插件会话。调试需本插件声明可用适配器。每次插件运行通过 Runs.Logs（工作台接入 a.logSink）记录 run.process.execution span 事件（涵盖启动失败、正常退出、非零退出及 run/stop 取消）。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/runs.go",
+      "desktop/internal/pluginservice/runs_test.go",
+      "desktop/internal/core/run_start.go",
+      "desktop/internal/core/log_span.go",
+      "desktop/internal/workbench/runs.go",
+      "desktop/internal/workbench/debug_start.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/runs.go",
+      "desktop/internal/pluginservice/runs_test.go",
+      "desktop/internal/core/run_start.go",
+      "desktop/internal/core/log_span.go",
+      "desktop/internal/workbench/runs.go",
+      "desktop/internal/workbench/debug_start.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/runs.go",
+      "desktop/internal/pluginservice/runs_test.go",
+      "desktop/internal/core/run_start.go",
+      "desktop/internal/core/log_span.go",
+      "desktop/internal/workbench/runs.go",
+      "desktop/internal/workbench/debug_start.go",
+      "desktop/internal/buildprocess/process_unix.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "shared/contracts/plugins/v1/README.md",
+        "shared/contracts/plugins/v1/fixtures/run/run-start.json",
+        "shared/contracts/plugins/v1/fixtures/run/tool-reference-launch.plugin.json",
+        "rust/crates/build/src/run_start.rs",
+        "rust/crates/core/src/tests/plugin_run_debug.rs",
+        "rust/crates/toolchain/src/lib.rs",
+        "macos/Sources/Lithe/Core/Ports/PluginRunDecoding.swift",
+        "macos/Sources/Lithe/Core/Rust/RustPluginRunOperations.swift",
+        "macos/Sources/Lithe/Application/Features/PluginRunHostService.swift",
+        "macos/Sources/Lithe/Models/AppModel/AppModel+PluginRun.swift",
+        "macos/Sources/LitheExecutionModule/Services/RunService.swift",
+        "macos/Sources/Lithe/Platform/MacOS/MacServiceContainer.swift",
+        "macos/Tests/LitheTests/PluginRunHostServiceTests.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "shared/contracts/plugins/v1/README.md"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable"
+    },
+    "notes": "serverProcess 4 暂未在 macOS 的 hostCapabilities 中声明：语言服务器启动和 runSelectedRuntime 还不解析工具定义 ID，需随 Java 等插件迁移把 serverProcess 一并声明为 [1,2,3,4]；在此之前声明 requires.serverProcess 4 的插件会被 Core 的能力闸门拒绝。同一时间一个插件只有一个 Run 条目；需要 ${entry} 的工具定义不能经 run/start 的工具 ID 运行；Stop 不报告退出信息。"
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "id": "workbench-context-menus",
+  "area": "工作台",
+  "group": "命令与布局",
+  "capability": "编辑器、项目树、标签、终端和版本记录通过分组右键菜单执行常用操作",
+  "owner": "Workbench",
+  "verification": "分别右键编辑器、行号栏、项目树多选项、标签、终端和版本记录；检查图标、子菜单和禁用状态，执行复制路径、拆分、关闭标签及复制输出，核对操作对象正确。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/editor_menu.go",
+      "desktop/internal/workbench/filetree_menu.go",
+      "desktop/internal/workbench/tab_menu.go",
+      "desktop/internal/workbench/terminal_menu.go",
+      "desktop/internal/workbench/git_history_view.go",
+      "desktop/internal/workbench/menu_support.go",
+      "desktop/internal/workbench/context_menu_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/editor_menu.go",
+      "desktop/internal/workbench/filetree_menu.go",
+      "desktop/internal/workbench/tab_menu.go",
+      "desktop/internal/workbench/terminal_menu.go",
+      "desktop/internal/workbench/git_history_view.go",
+      "desktop/internal/workbench/menu_support.go",
+      "desktop/internal/workbench/context_menu_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/editor_menu.go",
+      "desktop/internal/workbench/filetree_menu.go",
+      "desktop/internal/workbench/tab_menu.go",
+      "desktop/internal/workbench/terminal_menu.go",
+      "desktop/internal/workbench/git_history_view.go",
+      "desktop/internal/workbench/menu_support.go",
+      "desktop/internal/workbench/context_menu_test.go"
+    ]
+  }
+}

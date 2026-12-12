@@ -1,0 +1,71 @@
+{
+  "id": "terminal-shell",
+  "area": "工作台",
+  "group": "终端",
+  "capability": "发现并选择本地 Shell，配置默认 Shell 和终端回滚行数",
+  "owner": "Terminal",
+  "verification": "在终端设置选择自动或已发现的 Shell，核对显示的实际路径；从新建菜单启动不同 Shell；修改回滚行数后创建新终端并输出足量内容检查上限。",
+  "notes": "Unix 从系统 Shell 列表、常见路径和环境路径发现并按实际文件去重；Windows 按 Shell 家族列出。回滚行数对新会话生效。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/localshell/discovery.go",
+      "desktop/internal/localshell/discovery_other.go",
+      "desktop/internal/settingswindow/terminal_view.go",
+      "desktop/internal/workbench/terminal_shells.go",
+      "desktop/internal/workbench/terminal_env.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/localshell/discovery.go",
+      "desktop/internal/localshell/discovery_windows.go",
+      "desktop/internal/settingswindow/terminal_view.go",
+      "desktop/internal/workbench/terminal_shells.go",
+      "desktop/internal/workbench/terminal_env.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/localshell/discovery.go",
+      "desktop/internal/localshell/discovery_other.go",
+      "desktop/internal/settingswindow/terminal_view.go",
+      "desktop/internal/workbench/terminal_shells.go",
+      "desktop/internal/workbench/terminal_env.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Terminal",
+        "macos/Sources/Lithe/Views/App/SettingsView.swift",
+        "macos/Sources/Lithe/Views/App/SettingsSearchVocabulary.swift",
+        "macos/Sources/Lithe/Services",
+        "macos/Sources/Lithe/Models/Settings/AppSettings.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Terminal/MacTerminalTransport.swift",
+        "macos/Tests/LitheTests/TerminalScrollbackSettingsTests.swift",
+        "macos/Tests/LitheTests/SettingsSearchVocabularyTests.swift",
+        "macos/Sources/LitheTerminalModule/Runtime/TerminalSession.swift",
+        "macos/Tests/LitheTerminalModuleTests/TerminalModuleTests.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/terminal",
+        "windows/tauri/src/features/settings/components/settings-panels.tsx",
+        "windows/tauri/src/features/settings/lib/default-shell-options.ts",
+        "windows/tauri/src-tauri"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    }
+  }
+}

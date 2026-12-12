@@ -1,0 +1,124 @@
+{
+  "id": "editor-global-appearance",
+  "area": "编辑器",
+  "group": "排版",
+  "capability": "全局调整编辑器字体、行间距、行号、空白、光标和彩虹配色",
+  "owner": "Editor / Settings",
+  "verification": "在设置中修改字体、行号、空白字符、光标样式和彩虹配色，检查多个项目、分栏及源码预览即时更新；重启并从另一窗口保存无关设置，确认选择保留。",
+  "notes": "已有彩虹括号、变量和参考线配色编辑；未发现独立的完整语法高亮配色方案选择入口。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/settingswindow/fonts_view.go",
+      "desktop/internal/settingswindow/window_view.go",
+      "desktop/internal/fontprefs/fontprefs.go",
+      "desktop/internal/settingswindow/editor_preferences_view.go",
+      "desktop/internal/editorview/presentation.go",
+      "desktop/internal/settingswindow/editor_essentials_test.go",
+      "desktop/internal/settingswindow/editor_rainbow_brackets_view.go",
+      "desktop/internal/editor/syntax/rainbow_brackets.go",
+      "desktop/internal/workbench/color_decorations_test.go",
+      "desktop/internal/workbench/editor_preferences_publication.go",
+      "desktop/internal/workbench/editor_preferences_publication_test.go",
+      "desktop/internal/settingswindow/editor_preferences_publication_test.go",
+      "desktop/internal/workbench/source_preview_rainbow_test.go",
+      "desktop/internal/editor/syntax/rainbow_variables_test.go",
+      "desktop/internal/workbench/editor_preferences_watch.go",
+      "desktop/internal/workbench/source_preview_rainbow_visual_test.go",
+      "desktop/internal/editorview/paint.go",
+      "desktop/internal/editorview/paint_test.go",
+      "desktop/internal/editorview/wrap_test.go",
+      "desktop/internal/editorview/perf_bench_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/settingswindow/fonts_view.go",
+      "desktop/internal/settingswindow/window_view.go",
+      "desktop/internal/fontprefs/fontprefs.go",
+      "desktop/internal/settingswindow/editor_preferences_view.go",
+      "desktop/internal/editorview/presentation.go",
+      "desktop/internal/settingswindow/editor_essentials_test.go",
+      "desktop/internal/settingswindow/editor_rainbow_brackets_view.go",
+      "desktop/internal/editor/syntax/rainbow_brackets.go",
+      "desktop/internal/workbench/color_decorations_test.go",
+      "desktop/internal/workbench/editor_preferences_publication.go",
+      "desktop/internal/workbench/editor_preferences_publication_test.go",
+      "desktop/internal/settingswindow/editor_preferences_publication_test.go",
+      "desktop/internal/workbench/source_preview_rainbow_test.go",
+      "desktop/internal/editor/syntax/rainbow_variables_test.go",
+      "desktop/internal/workbench/editor_preferences_watch.go",
+      "desktop/internal/workbench/source_preview_rainbow_visual_test.go",
+      "desktop/internal/editorview/paint.go",
+      "desktop/internal/editorview/paint_test.go",
+      "desktop/internal/editorview/wrap_test.go",
+      "desktop/internal/editorview/perf_bench_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/settingswindow/fonts_view.go",
+      "desktop/internal/settingswindow/window_view.go",
+      "desktop/internal/fontprefs/fontprefs.go",
+      "desktop/internal/settingswindow/editor_preferences_view.go",
+      "desktop/internal/editorview/presentation.go",
+      "desktop/internal/settingswindow/editor_essentials_test.go",
+      "desktop/internal/settingswindow/editor_rainbow_brackets_view.go",
+      "desktop/internal/editor/syntax/rainbow_brackets.go",
+      "desktop/internal/workbench/color_decorations_test.go",
+      "desktop/internal/workbench/editor_preferences_publication.go",
+      "desktop/internal/workbench/editor_preferences_publication_test.go",
+      "desktop/internal/settingswindow/editor_preferences_publication_test.go",
+      "desktop/internal/workbench/source_preview_rainbow_test.go",
+      "desktop/internal/editor/syntax/rainbow_variables_test.go",
+      "desktop/internal/workbench/editor_preferences_watch.go",
+      "desktop/internal/workbench/source_preview_rainbow_visual_test.go",
+      "desktop/internal/editorview/paint.go",
+      "desktop/internal/editorview/paint_test.go",
+      "desktop/internal/editorview/wrap_test.go",
+      "desktop/internal/editorview/perf_bench_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Models/Settings/EditorAppearanceSettings.swift",
+        "macos/Sources/Lithe/Models/Settings/AppSettings.swift",
+        "macos/Sources/Lithe/Views/App/SettingsView.swift",
+        "macos/Sources/Lithe/Platform/MacOS/MonacoWorkbenchEditor.swift",
+        "frontend/editor/src/theme.ts",
+        "frontend/editor/src/workbench.ts",
+        "macos/Tests/LitheTests/AppSettingsTests.swift",
+        "macos/Tests/LitheTests/MonacoWorkbenchThemeTests.swift",
+        "macos/Experiments/Monaco/workbench.integration.ts",
+        "frontend/editor/themes/vscode.json",
+        "frontend/editor/themes/idea.json",
+        "frontend/editor/src/textmate-grammar.ts",
+        "frontend/editor/src/semantic-tokens.ts",
+        "frontend/editor/src/language-token-roles.ts",
+        "frontend/editor/src/language.ts"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "partial",
+      "verificationStatus": "pending",
+      "evidence": [
+        "windows/tauri/src/features/settings/types/settings.types.ts",
+        "windows/tauri/src/features/settings/components/tabs/editor-settings.tsx",
+        "windows/tauri/src/features/editor/engines/monaco/use-monaco-editor-settings.ts",
+        "windows/tauri/src/extensions/themes/theme-loader.ts",
+        "frontend/editor/themes/github.json",
+        "frontend/editor/themes/one.json"
+      ]
+    },
+    "notes": "macOS 在既有字体、字号、软换行、缩略图设置上增加独立 Lithe/GitHub/One 高亮方案、注释斜体、字体连字、行间距、绝对/相对/隐藏行号、空白符模式、缩进引导线、当前行高亮、括号着色、固定作用域标题、滚动及光标偏好。配色自动适配界面明暗但不改界面主题。行间距为字号倍数，0 保留 Monaco 自动值；新字段逐项回退，旧设置保持默认渲染。作用于主编辑器、分栏、独立文件窗口和完整源码预览。原生 Diff、SQL 控制台、终端和结果行片段保留各自排版。本次不实现外部 IDE 检测和配置导入。Windows 已有多数选项与主题体系，尚未对齐独立源码配色选择；GitHub/One JSON 仅移到共享编辑器目录，Windows 内容与行为不变。 macOS 隐藏行号仅隐藏数字，保留断点图标与空白行的可点击断点区域，已有及新建分栏一致。Git 作者栏保留相对或隐藏行号，样式变更重新安装作者栏，关闭作者栏和切换标签后恢复所选行号模式。 新增 VS Code 当前默认 Dark/Light 2026 与 IntelliJ IDEA Islands Dark/Light 代码配色，按官方固定提交映射通用词法和语义角色，保留声明/调用差异；不加载外部配置。 彩色配对括号归属语法高亮方案，移除手动开关及旧持久化覆盖；IDEA 关闭，其余内置方案启用。语法高亮分组只读显示方案状态。IDEA 的 Java 词法方法名使用正文色，语义层保留 declaration/static 标记，区分普通声明、调用与静态方法。 IDEA YAML 按 Community 固定源码区分键名、普通/块标量、引号字符串、数字和锚点，覆盖 Islands Dark 与 Light 的覆盖规则；其他方案继承原 YAML token 样式。该适配不等于所有语言的完整 IDEA 解析和高亮兼容。 SQL 明确覆盖 Monaco 的字符串、预定义词和运算符专属色，区分逻辑运算词与普通符号，COLLATE 使用关键字色；工作台按显式方案修正遗留括号着色。此范围为词法显示，不承诺 SQL 方言语义分析兼容。 IDEA 按最近父角色覆盖 Monaco 自带专属前景色，并细化 HTML/XML、Python、Markdown、TOML 和 Java 文档注释/转义/注解；修复 protobuf 到 proto 的注册 ID 映射。模板语言、properties/INI、dotenv/Shell 等解析兼容仍有边界，不能将基础着色验收当作完整 IDEA 语义一致。"
+  }
+}

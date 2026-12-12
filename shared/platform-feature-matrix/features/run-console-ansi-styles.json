@@ -1,0 +1,48 @@
+{
+  "id": "run-console-ansi-styles",
+  "area": "运行与调试",
+  "group": "运行输出",
+  "capability": "运行、构建和测试控制台显示输出中的颜色与文字样式，并隐藏颜色控制序列。",
+  "owner": "Run",
+  "verification": "用内置脚本或合成提供者分块输出标准色、扩展色、真彩色及文字样式，检查三类控制台显示、主题适配、复制纯文本和跨块状态。",
+  "notes": "控制台只呈现文本与样式，不具备交互式终端的光标移动或屏幕重绘语义；调试控制台不在此输出解码通路中。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/output_style.go",
+      "desktop/internal/workbench/output_style.go",
+      "desktop/internal/workbench/outputlinks_view.go",
+      "desktop/internal/termview/palette.go",
+      "desktop/internal/workbench/runs.go",
+      "desktop/internal/workbench/build.go",
+      "desktop/internal/workbench/tests.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/output_style.go",
+      "desktop/internal/workbench/output_style.go",
+      "desktop/internal/workbench/outputlinks_view.go",
+      "desktop/internal/termview/palette.go",
+      "desktop/internal/workbench/runs.go",
+      "desktop/internal/workbench/build.go",
+      "desktop/internal/workbench/tests.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/output_style.go",
+      "desktop/internal/workbench/output_style.go",
+      "desktop/internal/workbench/outputlinks_view.go",
+      "desktop/internal/termview/palette.go",
+      "desktop/internal/workbench/runs.go",
+      "desktop/internal/workbench/build.go",
+      "desktop/internal/workbench/tests.go"
+    ]
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "id": "editor-inline-git-blame",
+  "area": "编辑器",
+  "group": "Git 变更",
+  "capability": "可在光标所在行末显示作者、提交时间和提交摘要",
+  "owner": "Editor / Git",
+  "verification": "开启行末注释并移动光标，检查作者与提交摘要；保存、提交及切换分支后应刷新，单独改写暂存区索引时不应重复刷新，读取期间保留旧注释。",
+  "notes": "默认关闭，仅显示光标所在行；未提交行显示本地化提示，大型文档模式不提供。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/git_gutter.go",
+      "desktop/internal/editorview/gutter.go",
+      "desktop/internal/workbench/editor_view.go",
+      "desktop/internal/workbench/git_blame_inline.go",
+      "desktop/internal/workbench/git_observation.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/git_gutter.go",
+      "desktop/internal/editorview/gutter.go",
+      "desktop/internal/workbench/editor_view.go",
+      "desktop/internal/workbench/git_blame_inline.go",
+      "desktop/internal/workbench/git_observation.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/git_gutter.go",
+      "desktop/internal/editorview/gutter.go",
+      "desktop/internal/workbench/editor_view.go",
+      "desktop/internal/workbench/git_blame_inline.go",
+      "desktop/internal/workbench/git_observation.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Platform/MacOS/MonacoWorkbenchEditor.swift"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/git/stores/git-blame.store.ts",
+        "windows/tauri/src/features/git/hooks/use-git-blame.ts",
+        "windows/tauri/src/features/git/runtime/git-metadata-watch-host.tsx",
+        "windows/tauri/crates/project/src/git_watcher.rs",
+        "windows/tauri/src/features/settings/config/default-settings.ts",
+        "windows/tauri/src/features/git/stores/git-blame.store.test.ts",
+        "windows/tauri/src/features/git/hooks/use-git-blame.test.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "notes": "macOS 没有行尾 Blame，只有行号区菜单入口（见 editor-git-blame-menu）。"
+  }
+}

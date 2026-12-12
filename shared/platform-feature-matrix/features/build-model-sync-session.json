@@ -1,0 +1,45 @@
+{
+  "id": "build-model-sync-session",
+  "area": "运行与调试",
+  "group": "运行输出",
+  "capability": "加载构建模型时显示独立的同步日志、状态和耗时，并支持停止与重试。",
+  "owner": "Run",
+  "verification": "用合成构建提供者加载模型并持续输出日志，检查同步标签和构建行的最新输出；停止后确认不自动重载，再次运行可重试，且不抢占其他运行标签。",
+  "notes": "同步标签不主动切到前台；用户停止后需手动重新加载。命令标准输出作为模型时，标准错误仅进入控制台。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/build_sync.go",
+      "desktop/internal/workbench/build.go",
+      "desktop/internal/workbench/build_tree_view.go",
+      "desktop/internal/workbench/title_run_view.go",
+      "desktop/internal/workbench/build_sync_test.go",
+      "desktop/internal/workbench/build_command_record_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/build_sync.go",
+      "desktop/internal/workbench/build.go",
+      "desktop/internal/workbench/build_tree_view.go",
+      "desktop/internal/workbench/title_run_view.go",
+      "desktop/internal/workbench/build_sync_test.go",
+      "desktop/internal/workbench/build_command_record_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/build_sync.go",
+      "desktop/internal/workbench/build.go",
+      "desktop/internal/workbench/build_tree_view.go",
+      "desktop/internal/workbench/title_run_view.go",
+      "desktop/internal/workbench/build_sync_test.go",
+      "desktop/internal/workbench/build_command_record_test.go"
+    ]
+  }
+}

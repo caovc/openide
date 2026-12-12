@@ -1,0 +1,67 @@
+{
+  "id": "plugin-cross-plugin-function-calls",
+  "area": "扩展",
+  "group": "插件与主题",
+  "capability": "插件发现并调用其他插件显式导出的函数，支持权限校验、取消和调用链隔离。",
+  "owner": "Extensions",
+  "verification": "用两个合成插件声明函数导出和调用，核对发现、按需启动、结果及进度；验证未声明调用、版本不匹配、循环、取消与停用后拒绝。",
+  "notes": "调用中转与调用链规则由共享核心执行；调用方声明不会替代被调方的独立程序授权。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/activation.go",
+      "desktop/internal/pluginservice/backendhost.go",
+      "desktop/internal/core/plugin_session.go",
+      "desktop/internal/pluginservice/activation_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/activation.go",
+      "desktop/internal/pluginservice/backendhost.go",
+      "desktop/internal/core/plugin_session.go",
+      "desktop/internal/pluginservice/activation_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/activation.go",
+      "desktop/internal/pluginservice/backendhost.go",
+      "desktop/internal/core/plugin_session.go",
+      "desktop/internal/pluginservice/activation_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "partial",
+      "verificationStatus": "pending",
+      "evidence": [
+        "rust/crates/plugin-function-relay/src/lib.rs",
+        "rust/crates/lsp-engine/src/relay_hub.rs",
+        "rust/crates/plugin-functions/src/lib.rs",
+        "shared/contracts/plugins/v1/README.md",
+        "shared/contracts/plugins/v1/fixtures/backend/function-protocol.json",
+        "shared/contracts/plugins/v1/fixtures/backend/plugin-functions-exporter.plugin.json",
+        "shared/contracts/plugins/v1/fixtures/backend/plugin-functions-caller.plugin.json",
+        "macos/Sources/Lithe/Platform/MacOS/Plugins/MacPluginBackendSessions.swift",
+        "macos/Sources/Lithe/Application/Features/PluginHostServiceDispatch.swift",
+        "macos/Tests/LitheTests/MacPluginBackendSessionsTests.swift",
+        "macos/Tests/LitheTests/PluginPublicHostAPITests.swift"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "shared/contracts/plugins/v1/README.md"
+      ]
+    },
+    "notes": "本条是 API-35 的第一阶段，只解决两个已安装、已启用的插件之间调用被明确导出的函数；不含安装期依赖解析、版本冲突、依赖闭包、跨包资源租约或会启动程序的导出，见提议 Note 2026-10-25-plugin-dependencies-and-exports。没有新增权限项：调用方的 calls 与被调方的 exports 是双方的同意。macOS 尚未做原生验收，所以验证状态为待验证。带后端的插件在 macOS 上仍只在启动时注册，新安装或更新的后端插件要重启后才出现在发现结果里，禁用、启用、替换和卸载是即时的，免重启激活属于 #1515 的后续工作。中转使用单个工作线程，被调方管道被写满时后续中转调用会排队等到各自截止。Windows/Tauri 尚无插件后端宿主，不广告 pluginFunctions，所以声明它的插件在 Windows 上会被拒绝，Windows 行为不变；Core 中转逻辑与平台无关，以后接入后端宿主即可复用。"
+  }
+}

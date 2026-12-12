@@ -1,0 +1,76 @@
+{
+  "id": "ai-inline-edit",
+  "area": "AI",
+  "group": "编辑器",
+  "capability": "为选区或当前行生成修改，预览差异后接受，并支持撤销。",
+  "owner": "AI",
+  "verification": "选中代码或将光标放在非空行，按命令键或控制键加 K，选择供应商来源并输入指令；检查差异、接受与撤销，再修改原文确认过期结果不能应用，取消不改文件。",
+  "notes": "可选择已发现的供应商来源，支持用户本机配置中的 http:// 与 https:// 端点，未提供任意模型与密钥输入；使用本机配置中的模型与凭据。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/inlineedit.go",
+      "desktop/internal/workbench/inlineedit_view.go",
+      "desktop/internal/workbench/inlinediff.go",
+      "desktop/internal/ai/inline_edit.go",
+      "desktop/internal/ai/provider.go",
+      "desktop/internal/ai/http_test.go",
+      "desktop/internal/workbench/ai_generation.go",
+      "desktop/internal/workbench/disabled_inputs_test.go",
+      "desktop/internal/workbench/disabled_inputs_visual_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/inlineedit.go",
+      "desktop/internal/workbench/inlineedit_view.go",
+      "desktop/internal/workbench/inlinediff.go",
+      "desktop/internal/ai/inline_edit.go",
+      "desktop/internal/ai/provider.go",
+      "desktop/internal/ai/http_test.go",
+      "desktop/internal/workbench/ai_generation.go",
+      "desktop/internal/workbench/disabled_inputs_test.go",
+      "desktop/internal/workbench/disabled_inputs_visual_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/inlineedit.go",
+      "desktop/internal/workbench/inlineedit_view.go",
+      "desktop/internal/workbench/inlinediff.go",
+      "desktop/internal/ai/inline_edit.go",
+      "desktop/internal/ai/provider.go",
+      "desktop/internal/ai/http_test.go",
+      "desktop/internal/workbench/ai_generation.go",
+      "desktop/internal/workbench/disabled_inputs_test.go",
+      "desktop/internal/workbench/disabled_inputs_visual_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "platform-specific",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "shared/contracts/ai-generation-requests.md"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "rust/crates/ai/src/inline_edit.rs",
+        "shared/fixtures/ai/inline-edit-v1.json",
+        "windows/tauri/src/features/editor/services/editor-inline-edit-service.ts",
+        "windows/tauri/src/features/editor/inline-edit/use-inline-edit.ts",
+        "windows/tauri/src/features/ai/services/providers/ai-provider-interface.ts"
+      ]
+    },
+    "notes": "macOS 没有行内编辑功能，Core 接口与契约已就绪。行为变化：请求改为非流式；输出因达到上限被截断时报错而不再把半截代码写入选区；HTTP 失败只显示状态码，不再显示服务商返回的错误正文；未配置服务商时不再静默回退到 OpenRouter；错误文案改走 i18n。"
+  }
+}

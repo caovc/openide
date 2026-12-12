@@ -1,0 +1,84 @@
+{
+  "id": "markdown-preview-outline",
+  "area": "编辑器",
+  "group": "Markdown",
+  "capability": "从文档预览目录查看标题层级并跳转到对应章节",
+  "owner": "Editor",
+  "verification": "在预览中打开目录，点击或回车跳转标题；macOS 和 Windows 网页预览检查层级折叠、当前章节跟随及宽窄布局，Linux 原生预览检查缩进列表和选择后关闭。",
+  "notes": "Linux 发行构建提供原生弹出目录，不具备网页目录的常驻栏、层级折叠和当前章节跟随；大型文档的目录仅含当前渲染窗口标题。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/markdown_preview.go",
+      "desktop/internal/workbench/markdown_web.go",
+      "desktop/internal/webpreview/webpreview.go",
+      "desktop/internal/webpreview/assets/markdown.html",
+      "desktop/internal/webpreview/assets/markdown.js",
+      "desktop/internal/webpreview/assets/markdown.css",
+      "desktop/internal/workbench/markdown_preview_test.go",
+      "desktop/internal/workbench/markdown_web_test.go",
+      "desktop/internal/workbench/pluginpages.go",
+      "desktop/internal/workbench/workbench_background_test.go",
+      "desktop/internal/workbench/preview_pages.go",
+      "scripts/desktop/package-desktop.sh",
+      "desktop/go.mod"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/markdown_preview.go",
+      "desktop/internal/workbench/markdown_web.go",
+      "desktop/internal/webpreview/webpreview.go",
+      "desktop/internal/webpreview/assets/markdown.html",
+      "desktop/internal/webpreview/assets/markdown.js",
+      "desktop/internal/webpreview/assets/markdown.css",
+      "desktop/internal/workbench/markdown_preview_test.go",
+      "desktop/internal/workbench/markdown_web_test.go",
+      "desktop/internal/workbench/pluginpages.go",
+      "desktop/internal/workbench/workbench_background_test.go",
+      "desktop/internal/workbench/preview_pages.go",
+      "scripts/desktop/package-desktop.sh",
+      "desktop/go.mod"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/markdown_preview.go",
+      "desktop/internal/workbench/markdown_web.go",
+      "desktop/internal/webpreview/webpreview.go",
+      "desktop/internal/webpreview/assets/markdown.html",
+      "desktop/internal/webpreview/assets/markdown.js",
+      "desktop/internal/webpreview/assets/markdown.css",
+      "desktop/internal/workbench/markdown_preview_test.go",
+      "desktop/internal/workbench/markdown_web_test.go",
+      "desktop/internal/workbench/pluginpages.go",
+      "desktop/internal/workbench/workbench_background_test.go",
+      "desktop/internal/workbench/preview_pages.go",
+      "scripts/desktop/package-desktop.sh",
+      "desktop/go.mod"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Resources/MarkdownPreview/preview.js",
+        "macos/Sources/Lithe/Resources/MarkdownPreview/preview.css"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/editor/markdown/markdown-preview.tsx"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable"
+    }
+  }
+}

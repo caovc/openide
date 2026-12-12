@@ -1,0 +1,114 @@
+{
+  "id": "declarative-native-plugin-ui",
+  "area": "插件",
+  "group": "插件界面",
+  "capability": "在插件工具窗口中显示表单、表格、树和交互画布，并把操作交给插件处理。",
+  "owner": "Plugin Platform",
+  "verification": "用合成视图函数返回控件、分页树和画布，核对点击、编辑、展开、分页、缩放与刷新；关闭窗口或停用插件，确认取消调用并拒绝迟到结果。",
+  "notes": "画布支持包内图片和路径渐变；图片透明度、触控板捏合缩放等仍有降级，图片按不透明绘制。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/plugin_view.go",
+      "desktop/internal/core/plugin_view_test.go",
+      "desktop/internal/pluginview/render.go",
+      "desktop/internal/pluginview/render_test.go",
+      "desktop/internal/pluginview/session.go",
+      "desktop/internal/pluginview/session_test.go",
+      "desktop/internal/pluginview/canvas.go",
+      "desktop/internal/pluginview/canvas_test.go",
+      "desktop/internal/pluginview/images.go",
+      "desktop/internal/pluginview/images_test.go",
+      "desktop/internal/pluginview/node_test.go",
+      "desktop/internal/pluginview/view_visual_test.go",
+      "desktop/internal/pluginservice/hostview.go",
+      "desktop/internal/pluginservice/hostviewrefresh.go",
+      "desktop/internal/pluginservice/hostview_test.go",
+      "desktop/internal/workbench/plugin_view.go",
+      "desktop/internal/workbench/plugin_view_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/plugin_view.go",
+      "desktop/internal/core/plugin_view_test.go",
+      "desktop/internal/pluginview/render.go",
+      "desktop/internal/pluginview/render_test.go",
+      "desktop/internal/pluginview/session.go",
+      "desktop/internal/pluginview/session_test.go",
+      "desktop/internal/pluginview/canvas.go",
+      "desktop/internal/pluginview/canvas_test.go",
+      "desktop/internal/pluginview/images.go",
+      "desktop/internal/pluginview/images_test.go",
+      "desktop/internal/pluginview/node_test.go",
+      "desktop/internal/pluginview/view_visual_test.go",
+      "desktop/internal/pluginservice/hostview.go",
+      "desktop/internal/pluginservice/hostviewrefresh.go",
+      "desktop/internal/pluginservice/hostview_test.go",
+      "desktop/internal/workbench/plugin_view.go",
+      "desktop/internal/workbench/plugin_view_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/plugin_view.go",
+      "desktop/internal/core/plugin_view_test.go",
+      "desktop/internal/pluginview/render.go",
+      "desktop/internal/pluginview/render_test.go",
+      "desktop/internal/pluginview/session.go",
+      "desktop/internal/pluginview/session_test.go",
+      "desktop/internal/pluginview/canvas.go",
+      "desktop/internal/pluginview/canvas_test.go",
+      "desktop/internal/pluginview/images.go",
+      "desktop/internal/pluginview/images_test.go",
+      "desktop/internal/pluginview/node_test.go",
+      "desktop/internal/pluginview/view_visual_test.go",
+      "desktop/internal/pluginservice/hostview.go",
+      "desktop/internal/pluginservice/hostviewrefresh.go",
+      "desktop/internal/pluginservice/hostview_test.go",
+      "desktop/internal/workbench/plugin_view.go",
+      "desktop/internal/workbench/plugin_view_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Views/Workbench/PluginNativeToolWindowView.swift",
+        "macos/Sources/Lithe/Application/Features/PluginNativeUIFeature.swift",
+        "macos/Tests/LitheTests/PluginNativeUITests.swift",
+        "shared/contracts/plugins/v1/fixtures/ui/native-panel.plugin.json",
+        "macos/Sources/Lithe/Views/Components/LitheTreeList.swift",
+        "macos/Tests/Fixtures/native-ui-lab/plugin.json",
+        "macos/Tests/Fixtures/native-ui-lab/README.md",
+        "macos/Tests/Fixtures/native-ui-lab/native-ui-lab.test.mjs",
+        "macos/Sources/Lithe/Views/Components/LitheToolWindowHeader.swift",
+        "macos/Sources/Lithe/Views/Components/LitheToolWindowTabStyle.swift",
+        "shared/contracts/plugins/v1/fixtures/ui/native-form.plugin.json",
+        "macos/Sources/Lithe/Views/Components/LitheSettingsControls.swift",
+        "macos/Sources/Lithe/Views/Components/LitheFormGrid.swift",
+        "macos/Tests/LitheTests/LitheFormGridTests.swift",
+        "macos/Sources/Lithe/Views/Components/LitheInfoTip.swift",
+        "macos/Sources/Lithe/Views/Components/LitheSearchField.swift",
+        "macos/Sources/Lithe/Views/Components/LitheActionButtonStyle.swift",
+        "shared/contracts/plugins/v1/fixtures/ui/native-controls.plugin.json",
+        "macos/Sources/Lithe/Views/Components/LitheTextInput.swift",
+        "macos/Tests/LitheTests/LitheTextInputTests.swift"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "shared/contracts/plugins/v1/README.md"
+      ]
+    }
+  }
+}

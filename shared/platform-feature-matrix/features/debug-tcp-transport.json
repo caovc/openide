@@ -1,0 +1,80 @@
+{
+  "id": "debug-tcp-transport",
+  "area": "运行与调试",
+  "group": "调试器",
+  "capability": "连接语言服务器托管或自行报告端口的调试适配器，并在超时、断线和停止时清理连接。",
+  "owner": "Debug",
+  "verification": "用合成适配器分别覆盖语言服务器提供端口和进程输出端口；检查分块协议、发现或连接超时、对端断开、写入阻塞和用户停止时的断开请求与有界清理。",
+  "notes": "当前连接已声明的环回端点；直接连接用户指定的远程适配器端点和固定端口传输尚未接入。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/debug_transport.go",
+      "desktop/internal/workbench/debug_start.go",
+      "desktop/internal/workbench/debug_announced.go",
+      "desktop/internal/core/debug_transport.go",
+      "desktop/internal/workbench/debug_transport_test.go",
+      "desktop/internal/workbench/debug_tcp_test.go",
+      "desktop/internal/workbench/debug_announced_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/debug_transport.go",
+      "desktop/internal/workbench/debug_start.go",
+      "desktop/internal/workbench/debug_announced.go",
+      "desktop/internal/core/debug_transport.go",
+      "desktop/internal/workbench/debug_transport_test.go",
+      "desktop/internal/workbench/debug_tcp_test.go",
+      "desktop/internal/workbench/debug_announced_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/debug_transport.go",
+      "desktop/internal/workbench/debug_start.go",
+      "desktop/internal/workbench/debug_announced.go",
+      "desktop/internal/core/debug_transport.go",
+      "desktop/internal/workbench/debug_transport_test.go",
+      "desktop/internal/workbench/debug_tcp_test.go",
+      "desktop/internal/workbench/debug_announced_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Platform/MacOS/Debug/MacTCPDebugAdapterTransport.swift",
+        "macos/Sources/Lithe/Core/Rust/RustDebugTransportCore.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Debug/MacExternalDebugAdapterTransport.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Debug/MacHostedPortDebugAdapterTransport.swift",
+        "macos/Sources/Lithe/Views/Debug/ExternalDebugAdapterView.swift",
+        "macos/Sources/Lithe/Application/Features/ExternalDebugAdapterConfiguration.swift",
+        "macos/Sources/Lithe/Models/AppModel/AppModel+Debugging.swift",
+        "macos/Sources/LitheDebugModule/Runtime/DebugAdapterSessionManager.swift",
+        "macos/Tests/LitheTests/TCPDebugAdapterTests.swift",
+        "macos/Tests/LitheDebugModuleTests/DebugModuleTests.swift",
+        ".agents/notes/implemented/architecture/2026-10-27-debug-tcp-transport-lifecycle.md",
+        "macos/Sources/Lithe/Application/Features/ExternalDebugAdapterConnection.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "rust/crates/debug/src/endpoint.rs",
+        "rust/crates/debug/src/transport_lifecycle.rs",
+        "shared/fixtures/debug/adapter-endpoints-v1.json",
+        "shared/fixtures/debug/transport-lifecycle-v1.json"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable"
+    },
+    "notes": "复用 Apple Network 与 Rust DAP 引擎；连接生命周期（状态、代次、期限、队列预算、单个在途写入）由 Rust Core 的独立状态机持有，macOS 只做 NWConnection、解析与系统计时器并执行 Core 返回的效果，Windows 接入时复用同一状态机与 fixture 但尚无宿主 TCP 实现；用户端点独立于 attach 目标。入口复用当前文件的提供方索引，尚不发现仅附加或非文件型插件。仅直连，有可替换的连接工厂但没有代理、SSH、转发、凭据、自动重连、持久化配置或 tcpPort/tcpAnnounced 托管进程支持。运行时不写发行资源。 外部连接表单等待有界 DAP 初始化结果，取消按会话 ID 清理；send 桥接故障立即关闭连接，释放 Core 后换用新登记 ID，隔离旧代次和计时器回调。"
+  }
+}

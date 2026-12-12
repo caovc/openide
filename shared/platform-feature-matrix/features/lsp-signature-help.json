@@ -1,0 +1,36 @@
+{
+  "id": "lsp-signature-help",
+  "area": "编辑器",
+  "group": "语言服务",
+  "capability": "显示函数签名、当前参数和参数文档",
+  "owner": "Editor / Language Tooling",
+  "verification": "用合成语言服务提供多组签名，执行参数信息命令及输入声明的触发字符，检查当前参数、签名切换和文档；与补全同时出现时不遮挡光标，退出或切换文档后关闭。",
+  "notes": "签名信息和自动触发字符来自语言服务声明。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/signature_help.go",
+      "desktop/internal/workbench/lsp_actions_test.go",
+      "desktop/internal/core/plugin_semantics.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/signature_help.go",
+      "desktop/internal/workbench/lsp_actions_test.go",
+      "desktop/internal/core/plugin_semantics.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/signature_help.go",
+      "desktop/internal/workbench/lsp_actions_test.go",
+      "desktop/internal/core/plugin_semantics.go"
+    ]
+  }
+}

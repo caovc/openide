@@ -1,0 +1,83 @@
+{
+  "id": "plugin-editor-providers",
+  "area": "扩展",
+  "group": "插件与主题",
+  "capability": "插件为文档提供导航、悬停、补全、折叠、行间操作、语义着色、链接和独立颜色层。",
+  "owner": "Extensions",
+  "verification": "用合成提供者注册各类语言功能和颜色层，核对编辑器呈现、跳转及与语言服务器的优先级；修改、重命名、重载或撤回注册后确认过期结果不再应用。",
+  "notes": "语言服务器优先处理对应语言功能，独立颜色层可组合；提供者调用受文档版本、注册所有权和时间预算约束。注册 ID、函数 ID、选择器数量、路由类型与 semanticTokens legend 上限仅由必需的 Core 解码器（DecodeEditorProviders）校验，格式错误在查验会话函数之前即以参数错误拒绝，Core 返回的 not_supported 映射为 plugin.host.unsupportedOption（携带 details.option）。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/hostproviders.go",
+      "desktop/internal/workbench/pluginsemantics.go",
+      "desktop/internal/workbench/folding.go",
+      "desktop/internal/workbench/color_decorations.go",
+      "desktop/internal/pluginservice/hostdocumentlinks.go",
+      "desktop/internal/pluginservice/hostcodelens.go",
+      "desktop/internal/pluginservice/hostcodelens_test.go",
+      "desktop/internal/workbench/editoractions_test.go",
+      "desktop/internal/pluginservice/hostregistration_ids_test.go",
+      "desktop/internal/pluginservice/hostregistration_decoders_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/hostproviders.go",
+      "desktop/internal/workbench/pluginsemantics.go",
+      "desktop/internal/workbench/folding.go",
+      "desktop/internal/workbench/color_decorations.go",
+      "desktop/internal/pluginservice/hostdocumentlinks.go",
+      "desktop/internal/pluginservice/hostcodelens.go",
+      "desktop/internal/pluginservice/hostcodelens_test.go",
+      "desktop/internal/workbench/editoractions_test.go",
+      "desktop/internal/pluginservice/hostregistration_ids_test.go",
+      "desktop/internal/pluginservice/hostregistration_decoders_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/hostproviders.go",
+      "desktop/internal/workbench/pluginsemantics.go",
+      "desktop/internal/workbench/folding.go",
+      "desktop/internal/workbench/color_decorations.go",
+      "desktop/internal/pluginservice/hostdocumentlinks.go",
+      "desktop/internal/pluginservice/hostcodelens.go",
+      "desktop/internal/pluginservice/hostcodelens_test.go",
+      "desktop/internal/workbench/editoractions_test.go",
+      "desktop/internal/pluginservice/hostregistration_ids_test.go",
+      "desktop/internal/pluginservice/hostregistration_decoders_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "partial",
+      "verificationStatus": "pending",
+      "evidence": [
+        "rust/crates/plugin-editor/src/providers.rs",
+        "macos/Sources/Lithe/Application/Features/PluginEditorProviderHostService.swift",
+        "macos/Sources/Lithe/Models/AppModel/AppModel+PluginDefinitions.swift",
+        "macos/Sources/Lithe/Platform/MacOS/MonacoPluginEditorProviders.swift",
+        "frontend/editor/src/plugin-editor-providers.ts",
+        "frontend/editor/src/plugin-editor-provider-rules.ts",
+        "macos/Tests/LitheTests/PluginEditorProviderTests.swift",
+        "shared/contracts/plugins/v1/fixtures/editor/editor-providers.json",
+        "shared/contracts/plugins/v1/fixtures/editor/editor-providers.plugin.json"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "shared/contracts/plugins/v1/README.md"
+      ]
+    },
+    "notes": "当前仅 macOS 接线，真机和完整用户流程仍待验证。需要 editor.providers 权限，每个插件最多 32 个注册；诊断（API-26）、符号、格式化、重命名、Code Action、签名帮助、内联提示未做，对应类型返回 unsupportedOption。共享校验通过不代表 Windows 已实现。"
+  }
+}

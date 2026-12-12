@@ -1,0 +1,102 @@
+{
+  "id": "history-snapshots",
+  "area": "工作台",
+  "group": "本地历史",
+  "capability": "查看文件快照及差异，设置本地历史容量和忽略规则",
+  "owner": "Local History",
+  "verification": "保存不同版本后打开文件本地历史，分别与上一条、当前未保存内容比较；在常规设置修改容量和忽略规则，测试路径并确认清空历史后的结果。",
+  "notes": "没有独立的隐藏路径设置；手动创建标记条目未接入。目录和项目级操作时间线由 history-operation-snapshots 记录。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/history.go",
+      "desktop/internal/core/history_test.go",
+      "desktop/internal/workbench/local_history.go",
+      "desktop/internal/workbench/local_history_view.go",
+      "desktop/internal/workbench/local_history_settings.go",
+      "desktop/internal/workbench/local_history_test.go",
+      "desktop/internal/workbench/local_history_settings_test.go",
+      "desktop/internal/workbench/local_history_review_test.go",
+      "desktop/internal/workbench/local_history_snapshot_test.go",
+      "desktop/internal/workbench/local_history_actor_test.go",
+      "desktop/internal/workbench/local_history_host_write_test.go",
+      "desktop/internal/settingswindow/local_history_view.go",
+      "desktop/internal/settingswindow/local_history_view_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/history.go",
+      "desktop/internal/core/history_test.go",
+      "desktop/internal/workbench/local_history.go",
+      "desktop/internal/workbench/local_history_view.go",
+      "desktop/internal/workbench/local_history_settings.go",
+      "desktop/internal/workbench/local_history_test.go",
+      "desktop/internal/workbench/local_history_settings_test.go",
+      "desktop/internal/workbench/local_history_review_test.go",
+      "desktop/internal/workbench/local_history_snapshot_test.go",
+      "desktop/internal/workbench/local_history_actor_test.go",
+      "desktop/internal/workbench/local_history_host_write_test.go",
+      "desktop/internal/settingswindow/local_history_view.go",
+      "desktop/internal/settingswindow/local_history_view_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/history.go",
+      "desktop/internal/core/history_test.go",
+      "desktop/internal/workbench/local_history.go",
+      "desktop/internal/workbench/local_history_view.go",
+      "desktop/internal/workbench/local_history_settings.go",
+      "desktop/internal/workbench/local_history_test.go",
+      "desktop/internal/workbench/local_history_settings_test.go",
+      "desktop/internal/workbench/local_history_review_test.go",
+      "desktop/internal/workbench/local_history_snapshot_test.go",
+      "desktop/internal/workbench/local_history_actor_test.go",
+      "desktop/internal/workbench/local_history_host_write_test.go",
+      "desktop/internal/settingswindow/local_history_view.go",
+      "desktop/internal/settingswindow/local_history_view_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/History",
+        "macos/Sources/Lithe/Services",
+        "macos/Sources/LitheLocalHistoryModule",
+        "macos/Tests/LitheLocalHistoryModuleTests/LocalHistoryModuleTests.swift",
+        "rust/crates/project/src/history.rs",
+        "macos/Sources/Lithe/Views/App/LocalHistorySettingsControl.swift",
+        "macos/Tests/LitheTests/LocalHistoryIgnoreRulesTests.swift",
+        "macos/Sources/Lithe/Application/Features/LocalHistoryStorageSettingsModel.swift",
+        "macos/Tests/LitheTests/LocalHistorySettingsTests.swift",
+        "rust/crates/core/src/tests/project.rs",
+        "shared/fixtures/history/relocation-v1.json",
+        "macos/Tests/LitheTests/LitheCoreLogicTests.swift",
+        "shared/fixtures/history/event-plan-v1.json",
+        "macos/Sources/Lithe/Core/Rust/RustCoreBridge+HistoryEvents.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/local-history",
+        "windows/tauri/src/features/local-history/components/project-local-history.tsx",
+        "windows/tauri/src/features/local-history/utils/history-metadata.ts",
+        "shared/fixtures/history/event-plan-v1.json",
+        "rust/crates/project/src/history.rs",
+        "windows/tauri/src/features/local-history/api/local-history-api.test.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "notes": "Windows 新增项目历史聚合入口与路径筛选，可进入既有单文件时间线比较和恢复；存储改按规范化工作区哈希隔离，Core 秒级时间转换为界面毫秒。项目历史入口只对原生本地工作区开放，WSL 与远程 provider 路径不会展示或调用不支持的 Core 查询。旧全局历史不含可靠工作区归属，原样保留但不自动归入新时间线。每个项目的本地历史上限 100MB（按 4KB 分配块计），其中项目基线最多 50MB；node_modules、.venv、target、.claude 等依赖、缓存和构建输出文件夹作为内置通配符忽略规则（`**/名称/`），基线和编辑都不记录；基线另外跳过嵌套 Git 仓库。超限时在下次保存时按基线、普通编辑、带标签条目的顺序从旧到新淘汰，两端共用 Core 行为。macOS 设置 › 通用 › 本地历史可配置只作用于本地历史的忽略规则（通配符或正则，每行一条，应用后生效），项目树仍显示这些文件；测试路径实时显示被哪条规则忽略，无效正则提示行号并跳过；显示本项目占用/上限，可确认后清空本项目历史。通配符忽略规则和隐藏路径都以文本框列出内置项，删掉一行即关闭该内置项（保存为 `!条目`，后续版本新增的内置项仍会生效）；用量按二进制单位显示（100 MB）。每个项目的上限可在「已用」旁用步进器调整（50–5000 MB，默认 100 MB），保存时按新上限淘汰；上限也可直接输入数值；测试路径旁有 ⓘ 说明，结果分两行显示本地历史是否记录、Git 是否忽略（仅作对照，本地历史不跟随 .gitignore）。Windows 暂无忽略规则与上限设置，但 Core 的 history.record 已支持 ignoreRules。"
+  }
+}

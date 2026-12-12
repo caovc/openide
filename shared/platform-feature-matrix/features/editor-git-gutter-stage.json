@@ -1,0 +1,60 @@
+{
+  "id": "editor-git-gutter-stage",
+  "area": "编辑器",
+  "group": "Git 变更",
+  "capability": "从编辑器行变更预览暂存单处修改",
+  "owner": "Editor / Git",
+  "verification": "在同一文件制造两处修改并保存，只暂存其中一处，检查暂存区和另一处标记；未保存时按钮应禁用，磁盘或暂存区变化后旧操作应拒绝。",
+  "notes": "有未保存修改时不能暂存；磁盘或暂存区变化使原变更快照失效。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/git_gutter.go",
+      "desktop/internal/editorview/gutter.go",
+      "desktop/internal/workbench/editor_view.go",
+      "desktop/internal/core/git_review.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/git_gutter.go",
+      "desktop/internal/editorview/gutter.go",
+      "desktop/internal/workbench/editor_view.go",
+      "desktop/internal/core/git_review.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/git_gutter.go",
+      "desktop/internal/editorview/gutter.go",
+      "desktop/internal/workbench/editor_view.go",
+      "desktop/internal/core/git_review.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Platform/MacOS/MonacoWorkbenchEditor.swift",
+        "frontend/editor/src/workbench.ts"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "windows/tauri/src/features/git/services/git-gutter-actions.ts",
+        "windows/tauri/src/features/git/api/git-diff-block-api.ts",
+        "rust/crates/git/src/diff_blocks.rs",
+        "windows/tauri/src/features/git/utils/git-gutter-changes.test.ts"
+      ]
+    }
+  }
+}

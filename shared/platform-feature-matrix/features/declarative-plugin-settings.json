@@ -1,0 +1,84 @@
+{
+  "id": "declarative-plugin-settings",
+  "area": "插件",
+  "group": "插件管理",
+  "capability": "编辑插件的全局和项目设置，查看真实来源，并在明确保存后回读生效值。",
+  "owner": "Plugin Platform",
+  "verification": "用合成声明编辑文本、枚举、布尔、多选与路径设置，核对全局继承、项目覆盖、取消和冲突保护；打开来源表单修改条目顺序，保存后回读，切换语言与窗口确认草稿和发布同步。",
+  "notes": "工具专属配置语义由插件提供；读取项目工具需要用户显式操作，来源发布后若回读失败需重新加载。来源文件的元数据保留由各平台适配。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/settings_editor.go",
+      "desktop/internal/pluginsettings/store.go",
+      "desktop/internal/pluginsettings/sources.go",
+      "desktop/internal/settingswindow/plugin_settings_model.go",
+      "desktop/internal/settingswindow/source_settings_view.go",
+      "desktop/internal/workbench/settings_plugin_sources.go",
+      "desktop/internal/settingswindow/disabled_inputs_test.go",
+      "desktop/internal/settingswindow/disabled_inputs_visual_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/settings_editor.go",
+      "desktop/internal/pluginsettings/store.go",
+      "desktop/internal/pluginsettings/sources.go",
+      "desktop/internal/settingswindow/plugin_settings_model.go",
+      "desktop/internal/settingswindow/source_settings_view.go",
+      "desktop/internal/workbench/settings_plugin_sources.go",
+      "desktop/internal/settingswindow/disabled_inputs_test.go",
+      "desktop/internal/settingswindow/disabled_inputs_visual_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/settings_editor.go",
+      "desktop/internal/pluginsettings/store.go",
+      "desktop/internal/pluginsettings/sources.go",
+      "desktop/internal/settingswindow/plugin_settings_model.go",
+      "desktop/internal/settingswindow/source_settings_view.go",
+      "desktop/internal/workbench/settings_plugin_sources.go",
+      "desktop/internal/settingswindow/disabled_inputs_test.go",
+      "desktop/internal/settingswindow/disabled_inputs_visual_test.go",
+      "desktop/internal/configfile/metadata_linux.go",
+      "desktop/internal/configfile/open_unix.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "rust/crates/plugin-manifest/src/settings.rs",
+        "macos/Sources/LitheCoreContracts/Plugins/DeclarativePluginContracts.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Plugins/MacPluginSettingsStore.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Plugins/MacPluginLanguageServerLaunchResolver.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Plugins/MacPluginManager.swift",
+        "macos/Sources/Lithe/Views/App/PluginSettingsSection.swift",
+        "macos/Tests/LitheTests/PluginSettingsTests.swift",
+        "shared/contracts/plugins/v1/fixtures/languages/node-runtime.plugin.json",
+        "macos/Sources/Lithe/Application/Features/PluginSettingsRegistry.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src-tauri/src/plugin_host/settings.rs",
+        "windows/tauri/src-tauri/src/plugin_host/tests.rs",
+        "windows/tauri/src/features/plugins/declarative-plugin-settings-editor.tsx",
+        "shared/contracts/plugins/v1/fixtures/settings/settings.plugin.json",
+        "windows/tauri/src/features/editor/lsp/resolve-editor-lsp-launch.ts",
+        "windows/tauri/src/platform/lsp-core-adapter.ts",
+        "windows/tauri/src/platform/lsp-core-adapter.test.ts"
+      ],
+      "implementationStatus": "partial",
+      "verificationStatus": "pending"
+    }
+  }
+}

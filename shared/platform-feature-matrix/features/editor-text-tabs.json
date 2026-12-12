@@ -1,0 +1,86 @@
+{
+  "id": "editor-text-tabs",
+  "area": "编辑器",
+  "group": "文本编辑",
+  "capability": "打开、编辑、保存和关闭文本标签，并在标签组间切换与移动",
+  "owner": "Editor",
+  "verification": "打开多个文件并输入、保存、关闭，检查脏状态与未保存确认；拖动重排和分栏后检查内容、撤销与焦点，关闭命令应作用于当前文件、差异、查看器或日志标签。",
+  "notes": "关闭标签默认快捷键仅在 macOS 绑定命令键加 W，Windows 和 Linux 可在快捷键设置中自行绑定。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/tabstrip.go",
+      "desktop/internal/workbench/editorgroups.go",
+      "desktop/internal/workbench/documents.go",
+      "desktop/internal/workbench/commands.go",
+      "desktop/internal/workbench/root.go",
+      "desktop/internal/shortcuts/shortcuts.go",
+      "desktop/internal/workbench/close_tab_shortcut_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/tabstrip.go",
+      "desktop/internal/workbench/editorgroups.go",
+      "desktop/internal/workbench/documents.go",
+      "desktop/internal/workbench/commands.go",
+      "desktop/internal/workbench/root.go",
+      "desktop/internal/shortcuts/shortcuts.go",
+      "desktop/internal/workbench/close_tab_shortcut_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/tabstrip.go",
+      "desktop/internal/workbench/editorgroups.go",
+      "desktop/internal/workbench/documents.go",
+      "desktop/internal/workbench/commands.go",
+      "desktop/internal/workbench/root.go",
+      "desktop/internal/shortcuts/shortcuts.go",
+      "desktop/internal/workbench/close_tab_shortcut_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Editor",
+        "macos/Sources/Lithe/Models/Editor",
+        "macos/Tests/LitheTests/EditorTabOrderFeatureModelTests.swift",
+        "macos/Sources/Lithe/Application/Features/EditorGroupLayout.swift",
+        "macos/Sources/Lithe/Views/Editor/EditorGroupContainer.swift",
+        "macos/Tests/LitheTests/MonacoWorkbenchSessionLifetimeTests.swift",
+        "macos/Sources/Lithe/Views/Components/LitheToolWindowTabStyle.swift",
+        "macos/Tests/LitheTests/EditorTabColorTests.swift",
+        "macos/Tests/LitheTests/EditorTabLayoutTests.swift",
+        ".agents/notes/implemented/architecture/2026-10-12-editor-tab-split-docking.md",
+        "macos/Sources/LitheGitModule/Models/GitRepositoryDiffSession.swift",
+        "macos/Sources/Lithe/Views/Diff/RepositoryDiffSessionView.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/editor",
+        "windows/tauri/src/features/tabs",
+        "windows/tauri/src/features/tabs/components/tab-context-menu.tsx",
+        "windows/tauri/src/features/tabs/components/tab-context-menu.test.ts",
+        "windows/tauri/src/ui/tab-bar.tsx",
+        "windows/tauri/src/features/tabs/components/tab-bar-item.tsx",
+        "windows/tauri/src/features/panes/components/pane-container.tsx",
+        "windows/tauri/src/features/editor/config/constants.ts",
+        "windows/tauri/src/features/editor/notebook/notebook-code-cell-editor.tsx",
+        "windows/tauri/src/features/editor/stores/buffer.store.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "notes": "Windows 编辑器标签按 IntelliJ Islands IslandsTabPainter 绘制：28px 圆角块、6px 圆角、选中填充加 1px 边框、标签间距 8px、无宽度上限；是否置灰按焦点是否位于该标签组判断（对应 EditorTabbedContainer 的 isFocusAncestor）。标签栏不提供前进/后退按钮（IntelliJ 新 UI 同样没有）。Islands 精确色值只写在 Lithe 主题中，其他主题由自身主色、前景和边框色推导。 macOS 仓库 Diff 不再在根编辑区覆盖标签栏；采用带 UUID 的独立 repositoryDiff 标签及 GitRepositoryDiffSession：不同文件、提交、目录和引用比较可以并存，同一比较复用已有标签，服务与写入工作流仍由 GitFeatureModel 共享。EditorTabOrderFeatureModelTests 在深浅主题覆盖八种入口的实际原生分组、切换、分屏与关闭，GitModuleTests 覆盖异步结果隔离；Windows 现有 working-tree/commit-file-preview 已走普通标签，仅核对源码，完整两端工作区验收仍 pending。"
+  }
+}

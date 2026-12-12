@@ -1,0 +1,98 @@
+{
+  "id": "debug-breakpoints",
+  "area": "运行与调试",
+  "group": "调试器",
+  "capability": "在源码与调试窗口管理源码、方法、数据和指令断点，支持条件、日志点和静音。",
+  "owner": "Debug",
+  "verification": "用合成调试适配器检查行号区增删断点、编辑后重定位、条件与命中次数、日志点和启禁用；在变量菜单添加数据断点、反汇编行添加指令断点，静音后恢复并检查各类断点重发。",
+  "notes": "断点类型与条件是否有效由适配器能力决定；行号区断点悬停预览尚无界面入口。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/debug_breakpoints.go",
+      "desktop/internal/workbench/debug_gutter.go",
+      "desktop/internal/workbench/debug_relocate.go",
+      "desktop/internal/workbench/debug_mute.go",
+      "desktop/internal/workbench/debug_sections_view.go",
+      "desktop/internal/editorview/breakpoints.go",
+      "desktop/internal/workbench/debug_gutter_test.go",
+      "desktop/internal/workbench/debug_relocate_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/debug_breakpoints.go",
+      "desktop/internal/workbench/debug_gutter.go",
+      "desktop/internal/workbench/debug_relocate.go",
+      "desktop/internal/workbench/debug_mute.go",
+      "desktop/internal/workbench/debug_sections_view.go",
+      "desktop/internal/editorview/breakpoints.go",
+      "desktop/internal/workbench/debug_gutter_test.go",
+      "desktop/internal/workbench/debug_relocate_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/debug_breakpoints.go",
+      "desktop/internal/workbench/debug_gutter.go",
+      "desktop/internal/workbench/debug_relocate.go",
+      "desktop/internal/workbench/debug_mute.go",
+      "desktop/internal/workbench/debug_sections_view.go",
+      "desktop/internal/editorview/breakpoints.go",
+      "desktop/internal/workbench/debug_gutter_test.go",
+      "desktop/internal/workbench/debug_relocate_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Debug",
+        "shared/fixtures/debug",
+        "macos/EditorFrontend/main.ts",
+        "frontend/editor/src/workbench.ts",
+        "macos/Sources/Lithe/Platform/MacOS/MonacoWorkbenchEditor.swift",
+        "macos/Resources/IDEAIcons/expui/breakpoints",
+        "macos/Experiments/Monaco/workbench.integration.ts",
+        "macos/Sources/LitheDebugModule/Application/DebugBreakpointLocationValidator.swift",
+        "macos/Sources/LitheDebugModule/Application/GenericDebugFeatureModel.swift",
+        "shared/fixtures/debug/breakpoint-binding-v1.json",
+        "macos/Sources/Lithe/Views/Workbench/WorkbenchView.swift",
+        "macos/Sources/Lithe/Views/Workbench/WorkbenchModuleUIComposition.swift",
+        "macos/Tests/LitheTests/DebugToolbarPresentationTests.swift",
+        "macos/Sources/Lithe/Models/AppModel/AppModel+Debugging.swift",
+        "macos/Sources/LitheDebugModule/Runtime/DebugAdapterSessionManager.swift",
+        "macos/Tests/LitheDebugModuleTests/DebugModuleTests.swift",
+        "macos/Tests/LitheTests/DebugBreakpointPersistenceTests.swift",
+        "macos/Tests/LitheTests/RunConfigurationIntegrationTests.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/debugger",
+        "shared/fixtures/debug",
+        "windows/tauri/src/features/debugger/services/debug-session-actions.test.ts",
+        "windows/tauri/src/features/debugger/services/monaco-debug-decorations.test.ts",
+        "windows/tauri/src/features/maven/services/maven-module-debug.test.ts",
+        "windows/tauri/src/features/debugger/utils/debug-source-path.ts",
+        "windows/tauri/src/features/debugger/stores/debugger-breakpoints.test.ts",
+        ".github/workflows/ci-windows.yml",
+        "windows/tauri/src/features/debugger/services/breakpoint-relocation.ts",
+        "windows/tauri/src/features/debugger/services/breakpoint-relocation.test.ts",
+        "windows/tauri/src/features/debugger/services/breakpoint-relocation.integration.test.ts",
+        "frontend/editor/src/source-text.test.ts",
+        "shared/fixtures/debug/breakpoint-relocation-v1.json"
+      ],
+      "implementationStatus": "partial",
+      "verificationStatus": "pending"
+    },
+    "notes": "Windows 真实调试产品链路仍在 #466 跟进。 本次Windows改动保留Core/JDT的DAP及Java目标所有权，仅修复前端事件、请求和资源生命周期；完整界面及跨平台验收保持pending。 路径键复用既有装饰规则，不等同于原生文件句柄/符号链接身份，不全量迁移用户断点。 macOS 内置 Python（debugpy）和 Rust（lldb-dap）stdio 调试器已移除，只保留 Java，其余语言由语言插件提供调试适配器（#1210）。"
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "id": "plugin-native-terminals",
+  "area": "扩展",
+  "group": "插件与主题",
+  "capability": "确认插件请求后在终端面板启动程序，显示、关闭或重开，并订阅每次运行的退出状态。",
+  "owner": "Extensions / Terminal",
+  "verification": "用合成后端创建终端，核对程序、参数与目录确认，再显示、关闭、重开和释放；检查保留文本不进入新进程输入，退出事件每代仅一次，关闭项目清理句柄与进程。",
+  "notes": "每个插件的终端句柄和保留文本有上限；Linux、macOS 使用伪终端，Windows 使用本机控制台适配，仍分别需要运行验收。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/hostterminal.go",
+      "desktop/internal/workbench/pluginterminals.go",
+      "desktop/internal/pluginservice/hostworkbench_test.go",
+      "desktop/internal/termview/pluginterm_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/hostterminal.go",
+      "desktop/internal/workbench/pluginterminals.go",
+      "desktop/internal/pluginservice/hostworkbench_test.go",
+      "desktop/internal/termview/pluginterm_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/hostterminal.go",
+      "desktop/internal/workbench/pluginterminals.go",
+      "desktop/internal/pluginservice/hostworkbench_test.go",
+      "desktop/internal/termview/pluginterm_test.go",
+      "desktop/internal/localshell/backend_unix.go",
+      "desktop/internal/localshell/input_mode_linux.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Application/Features/PluginTerminalHostService.swift",
+        "macos/Sources/Lithe/Models/AppModel/AppModel+PluginTerminal.swift",
+        "macos/Sources/LitheTerminalModule/Ports/TerminalTransport.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Terminal/MacTerminalTransport.swift",
+        "macos/Tests/LitheTests/PluginTerminalHostServiceTests.swift",
+        "macos/Tests/LitheTests/PluginTerminalNativeTests.swift",
+        "macos/Sources/Lithe/Views/Workbench/PluginHostMessageDetailsView.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Process/MacStoppedChildProcessReaper.swift"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "shared/contracts/plugins/v1/README.md"
+      ]
+    },
+    "notes": "首版本机 macOS，复用现有终端 owner；终端权限要求 backend:2，方法由函数协议 3 能力发现。未开放 sendText/输出读取。close 保留内存句柄和默认 16 KiB（最多 256 KiB）显示上下文，reopen 启动新进程，dispose 或会话/工作区结束彻底释放；不跨重启持久化。 后台创建不改变当前选择；关闭与自然退出都先清理并释放原生缓冲区，再发送退出事件。执行确认的完整详情使用原生文本视口。 show:false 不挂载原生标签，显式 show 后才注册标签并选择，避免仅有编辑器终端时工具面板默认展示后台会话。 新增 terminal.create 权限。Core-only 测试宿主明确返回原生窗口不可用，不作为 GUI 运行证据。"
+  }
+}

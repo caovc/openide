@@ -1,0 +1,65 @@
+{
+  "id": "macos-shared-scrollbar-style",
+  "area": "工作台",
+  "group": "界面样式",
+  "capability": "工作台、设置、日志、编辑器和终端使用一致的滚动条几何样式",
+  "owner": "Workbench",
+  "verification": "在明暗主题分别滚动项目树、设置、日志、长文档和终端历史；悬停、拖动滑块并点击轨道，检查几何一致且滚动位置正确。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/uistyle/uistyle.go",
+      "desktop/internal/workbench/root.go",
+      "desktop/internal/settingswindow/window.go",
+      "desktop/internal/logwindow/window.go",
+      "desktop/internal/editorview/scrollbar.go",
+      "desktop/internal/termview/scrollbar.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/uistyle/uistyle.go",
+      "desktop/internal/workbench/root.go",
+      "desktop/internal/settingswindow/window.go",
+      "desktop/internal/logwindow/window.go",
+      "desktop/internal/editorview/scrollbar.go",
+      "desktop/internal/termview/scrollbar.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/uistyle/uistyle.go",
+      "desktop/internal/workbench/root.go",
+      "desktop/internal/settingswindow/window.go",
+      "desktop/internal/logwindow/window.go",
+      "desktop/internal/editorview/scrollbar.go",
+      "desktop/internal/termview/scrollbar.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Components/LitheScrollViewChrome.swift",
+        "macos/Sources/Lithe/Views/Diff/DiffScrollSynchronization.swift",
+        "macos/Sources/Lithe/Views/Diff/DiffHorizontalScrollSupport.swift",
+        "macos/Tests/LitheTests/LitheScrollBarStyleTests.swift",
+        ".agents/notes/implemented/feature/2026-10-02-macos-shared-scrollbar.md"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/styles/scrollbars.css"
+      ],
+      "implementationStatus": "platform-specific",
+      "verificationStatus": "not-applicable"
+    }
+  }
+}

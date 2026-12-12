@@ -1,0 +1,45 @@
+{
+  "id": "search-settings",
+  "area": "搜索",
+  "group": "搜索与导航",
+  "capability": "分别配置搜索与替换的文件大小上限，查看实际生效值并显式保存或恢复默认。",
+  "owner": "Search",
+  "verification": "打开搜索设置，分别修改大小上限并应用，重新打开检查回显；让来源文件同时变化，检查冲突保护；恢复默认后检查替换继承搜索上限，超限文件被排除。",
+  "notes": "默认搜索上限为十六兆字节，可设一至六十四兆字节；替换未单独设置时继承搜索上限。打开页面不写配置。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/settingswindow/search_view.go",
+      "desktop/internal/searchprefs/source.go",
+      "desktop/internal/workbench/search_preferences.go",
+      "desktop/internal/settingswindow/search_view_test.go",
+      "desktop/internal/settingswindow/disabled_inputs_test.go",
+      "desktop/internal/settingswindow/disabled_inputs_visual_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/settingswindow/search_view.go",
+      "desktop/internal/searchprefs/source.go",
+      "desktop/internal/workbench/search_preferences.go",
+      "desktop/internal/settingswindow/search_view_test.go",
+      "desktop/internal/settingswindow/disabled_inputs_test.go",
+      "desktop/internal/settingswindow/disabled_inputs_visual_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/settingswindow/search_view.go",
+      "desktop/internal/searchprefs/source.go",
+      "desktop/internal/workbench/search_preferences.go",
+      "desktop/internal/settingswindow/search_view_test.go",
+      "desktop/internal/settingswindow/disabled_inputs_test.go",
+      "desktop/internal/settingswindow/disabled_inputs_visual_test.go"
+    ]
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "id": "viva-debug-tool-window-layout",
+  "area": "运行与调试",
+  "group": "调试器",
+  "capability": "调试窗口集中提供控制工具栏、线程栈帧、求值监视、变量、控制台、反汇编与内存页。",
+  "owner": "Debug",
+  "verification": "用合成适配器暂停目标，检查工具栏启用状态及快捷键提示、适配器选择、线程和栈帧切换、求值监视与更多菜单；检查反汇编分页、重试和只读内存地址及显示格式切换。",
+  "notes": "尚无布局切换、异步调用栈和包名列；监视表达式以独立行显示。内存只接受地址，不支持表达式；反汇编向前加载时近似保持可见位置。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/debug_view.go",
+      "desktop/internal/workbench/debug_sections_view.go",
+      "desktop/internal/workbench/debug_watch.go",
+      "desktop/internal/workbench/debug_threads.go",
+      "desktop/internal/workbench/debug_menus.go",
+      "desktop/internal/workbench/debug_disassembly.go",
+      "desktop/internal/workbench/debug_memory.go",
+      "desktop/internal/workbench/debug_toolbar_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/debug_view.go",
+      "desktop/internal/workbench/debug_sections_view.go",
+      "desktop/internal/workbench/debug_watch.go",
+      "desktop/internal/workbench/debug_threads.go",
+      "desktop/internal/workbench/debug_menus.go",
+      "desktop/internal/workbench/debug_disassembly.go",
+      "desktop/internal/workbench/debug_memory.go",
+      "desktop/internal/workbench/debug_toolbar_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/debug_view.go",
+      "desktop/internal/workbench/debug_sections_view.go",
+      "desktop/internal/workbench/debug_watch.go",
+      "desktop/internal/workbench/debug_threads.go",
+      "desktop/internal/workbench/debug_menus.go",
+      "desktop/internal/workbench/debug_disassembly.go",
+      "desktop/internal/workbench/debug_memory.go",
+      "desktop/internal/workbench/debug_toolbar_test.go"
+    ]
+  }
+}

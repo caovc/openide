@@ -1,0 +1,65 @@
+{
+  "id": "terminal-extended-keyboard",
+  "area": "工作台",
+  "group": "终端",
+  "capability": "终端按程序协商的键盘协议传递带修饰键的按键",
+  "owner": "Terminal",
+  "verification": "在协商扩展键盘协议的终端程序中输入 Shift+Enter、Control+Enter 和 Alt+Enter，检查按键区分及释放事件；退出程序后确认普通 Shell 输入恢复。",
+  "notes": "程序需主动协商所支持的键盘协议；Windows 另有系统伪终端输入模式，传递结果还取决于 Shell 和程序。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/term/keyboard.go",
+      "desktop/internal/termview/input.go",
+      "desktop/internal/termview/session.go",
+      "desktop/internal/localshell/backend_unix.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/term/keyboard.go",
+      "desktop/internal/term/win32input.go",
+      "desktop/internal/termview/input.go",
+      "desktop/internal/localshell/backend_windows.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/term/keyboard.go",
+      "desktop/internal/termview/input.go",
+      "desktop/internal/termview/session.go",
+      "desktop/internal/localshell/backend_unix.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "Package.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Terminal/MacTerminalTransport.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/terminal/utils/terminal-keyboard.ts",
+        "windows/tauri/src/features/terminal/utils/terminal-keyboard.test.ts",
+        "windows/tauri/src/features/terminal/utils/terminal-keyboard-protocol.ts",
+        "windows/tauri/src/features/terminal/utils/terminal-keyboard-protocol.test.ts",
+        "windows/tauri/src/features/terminal/hooks/use-terminal-connection.ts",
+        "windows/tauri/src-tauri/build.rs",
+        "scripts/windows/prepare/prepare-conpty.ps1",
+        "third_party/conpty/manifest.json",
+        "windows/tauri/src-tauri/tauri.jdtls.conf.json"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    }
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "id": "git-local-changelists",
+  "area": "版本控制",
+  "group": "Git",
+  "capability": "持久化本地变更列表，移动文件分组并限定暂存和提交范围",
+  "owner": "Git",
+  "verification": "创建、重命名、切换及删除变更列表，将单项、多选和目录内变更移入列表；暂存当前列表并提交，范围外已有暂存文件时应拒绝。重开项目检查分组，检查设置中的列表显示开关。",
+  "notes": "变更列表按仓库保存在应用数据目录；启用列表范围时提交限定于项目自身仓库，其他仓库的批量提交见多仓库条目。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/changelists.go",
+      "desktop/internal/workbench/changelists_view.go",
+      "desktop/internal/workbench/changelists_settings.go",
+      "desktop/internal/workbench/filetree_batch.go",
+      "desktop/internal/workbench/commit.go",
+      "desktop/internal/core/changelists.go",
+      "desktop/internal/workbench/changelists_test.go",
+      "desktop/internal/settingswindow/version_control_view.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/changelists.go",
+      "desktop/internal/workbench/changelists_view.go",
+      "desktop/internal/workbench/changelists_settings.go",
+      "desktop/internal/workbench/filetree_batch.go",
+      "desktop/internal/workbench/commit.go",
+      "desktop/internal/core/changelists.go",
+      "desktop/internal/workbench/changelists_test.go",
+      "desktop/internal/settingswindow/version_control_view.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/changelists.go",
+      "desktop/internal/workbench/changelists_view.go",
+      "desktop/internal/workbench/changelists_settings.go",
+      "desktop/internal/workbench/filetree_batch.go",
+      "desktop/internal/workbench/commit.go",
+      "desktop/internal/core/changelists.go",
+      "desktop/internal/workbench/changelists_test.go",
+      "desktop/internal/settingswindow/version_control_view.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Views/Git/GitChangelistBar.swift",
+        "macos/Sources/Lithe/Views/Git/ChangesSidebarView.swift",
+        "macos/Sources/LitheGitModule/Application/GitFeatureModel+Changelists.swift",
+        "macos/Sources/LitheGitModule/Application/GitFeatureModel+WorkspaceCommit.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Storage/MacGitChangelistStorage.swift",
+        "macos/Tests/LitheGitModuleTests/GitLocalChangelistsTests.swift",
+        "macos/Tests/LitheGitModuleTests/GitModuleTests.swift",
+        "macos/Tests/LitheTests/MacGitChangelistStorageTests.swift",
+        "shared/fixtures/git/local-changelist-scope-v1.json",
+        "macos/Sources/Lithe/Application/Composition/CommitWorkflowComposition.swift",
+        "macos/Sources/Lithe/Application/Features/CommitWorkflowCoordinator.swift",
+        "macos/Tests/LitheTests/CommitWorkflowChangelistTests.swift",
+        "macos/Tests/LitheTests/ContextMenuCoverageTests.swift",
+        "macos/Sources/Lithe/Views/Components/LitheCenteredPopup.swift",
+        "macos/Tests/LitheTests/LitheCenteredPopupTests.swift",
+        "macos/Sources/Lithe/Views/Components/LitheCommitDialogStyle.swift"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "windows/tauri/src/features/git/components/git-changelist-bar.tsx",
+        "windows/tauri/src/features/git/components/status/git-status-panel.tsx",
+        "windows/tauri/src/features/git/stores/git-changelists.store.ts",
+        "windows/tauri/src/features/git/utils/git-changelists.ts",
+        "rust/crates/git/src/workspace_commit/path_scope.rs",
+        "shared/fixtures/git/local-changelist-scope-v1.json",
+        "windows/tauri/src/features/git/stores/git-changelists.store.test.ts",
+        "rust/crates/core/src/tests/git_workspace_commit.rs",
+        "windows/tauri/src/features/git/api/git-changelist-storage.ts",
+        "windows/tauri/src/features/git/components/git-changelist-bar.test.tsx",
+        "windows/tauri/src/features/git/components/status/git-workspace-status-panel.test.tsx",
+        "windows/tauri/src/features/settings/components/tabs/git-settings.tsx"
+      ]
+    },
+    "notes": "双端均已接入本地分组、持久化及共享 Core pathScope 提交保护。分组按完整文件路径，不支持单文件内按 hunk 拆分；不自动重写暂存区。macOS 使用偏好存储 adapter，Windows 使用按工作区独立键保存的 WebView 本地存储。两端原生构建和交互验收均待目标平台验证。 Windows 与 macOS 一样将普通提交范围说明放到 ChangeList 选择器的悬停提示中，不再常驻占用列表高度；配置不可用仍显示错误，暂存与提交范围保护不变。 Windows 父仓库引用选项移到 ChangeList 栏并由共同父组件持有；选择器使用线框填充样式，默认列表名称与 Swift 相同，文件不再按 tracked/untracked 拆开同一 ChangeList。 Windows 提交面板与提交历史文件树的同级排序对齐 intellij-community 的 TreeModelBuilder：目录节点先于文件节点，文件名按 FileNameComparator 语义自然排序（数字按数值、忽略大小写、大小写仅作平级决断、'-' 与 '_' 等价）；项目树等其他视图保持原排序。"
+  }
+}

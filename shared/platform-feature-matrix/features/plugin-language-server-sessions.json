@@ -1,0 +1,79 @@
+{
+  "id": "plugin-language-server-sessions",
+  "area": "扩展",
+  "group": "插件与主题",
+  "capability": "插件解析语言服务启动计划，转发所属会话的请求与通知，并显示准备状态。",
+  "owner": "Extensions",
+  "verification": "用合成后端与语言服务替身解析启动计划，核对选择的工具、请求通知、状态和虚拟文档；取消、重开项目和停用插件后拒绝旧会话访问并释放进程与临时目录。",
+  "notes": "本地工作区接入会话和独立可写状态目录；未见远程插件会话与工作区状态保留清理的完整接入，不能把创建目录视为已具备清理策略。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/backendlaunch.go",
+      "desktop/internal/pluginservice/languagesession.go",
+      "desktop/internal/pluginservice/hostmethods.go",
+      "desktop/internal/pluginservice/backends.go",
+      "desktop/internal/pluginservice/hostmethods_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/backendlaunch.go",
+      "desktop/internal/pluginservice/languagesession.go",
+      "desktop/internal/pluginservice/hostmethods.go",
+      "desktop/internal/pluginservice/backends.go",
+      "desktop/internal/pluginservice/hostmethods_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/backendlaunch.go",
+      "desktop/internal/pluginservice/languagesession.go",
+      "desktop/internal/pluginservice/hostmethods.go",
+      "desktop/internal/pluginservice/backends.go",
+      "desktop/internal/pluginservice/hostmethods_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "rust/crates/plugin-server-policy/src/lib.rs",
+        "rust/crates/plugin-rpc/src",
+        "rust/crates/plugin-language-servers/src/lib.rs",
+        "rust/crates/plugin-content-providers/src/lib.rs",
+        "rust/crates/core/src/tests/language_server_sessions.rs",
+        "shared/contracts/plugins/v1/README.md",
+        "shared/contracts/plugins/v1/fixtures/languages/language-server-backend-launch.plugin.json",
+        "shared/contracts/plugins/v1/fixtures/languages/language-server-launch-resolution.json",
+        "macos/Sources/Lithe/Application/Features/PluginLanguageServerHostService.swift",
+        "macos/Sources/Lithe/Application/Features/PluginContentProviderHostService.swift",
+        "macos/Sources/Lithe/Models/AppModel/AppModel+PluginLanguageServers.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Plugins/MacPluginBackendLaunchPreparer.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Plugins/MacPluginLanguageServerWorkspaceState.swift",
+        "macos/Sources/LitheLanguageIntelligenceModule/Services/PluginLanguageServerRelay.swift",
+        "macos/Sources/Lithe/Views/Workbench/PluginServerStatusView.swift",
+        "macos/Tests/LitheTests/PluginLanguageServerHostServiceTests.swift",
+        "macos/Tests/LitheTests/PluginBackendLaunchTests.swift",
+        "macos/Tests/LitheTests/PluginContentProviderTests.swift",
+        "macos/Tests/LitheTests/MacPluginLanguageServerWorkspaceStateTests.swift",
+        "macos/Tests/LitheLanguageIntelligenceModuleTests/PluginLanguageServerRelayTests.swift"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "shared/contracts/plugins/v1/README.md"
+      ]
+    },
+    "notes": "本条覆盖 #1495 计划的 API-25，并包含 API-12（内容提供者）、API-20（按工作区的服务器状态与回收）和 API-22（准备状态）。宿主只做 I/O：请求白名单、门控、超时与排队由 Core 的会话策略执行，状态目录的回收由 Core 的 plugins.languageServers.stateRetention 决定、Swift 只列目录并删除 Core 点名的目录。setStatus 不复用 lithe/function/progress，因为准备过程比任何一次调用都长；动作按钮（actions）与 done/total 进度暂未提供，只有 percentage。内容提供者的答案上限是 1 MiB。远程工作区暂不支持由后端启动的服务器。宿主附带的 tools 参数尚未发送。没有面向用户的“重置语言服务器状态”入口，只有引擎路径（rebuildWorkspaceState）。旧的 hostIntegration 路径与 Java 专属的 JDT 代码仍在，由后续 E1 与 Windows 的 W2 移除。Windows/Tauri 尚无插件后端宿主，仍走旧路径。"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "id": "editor-pointer-selection",
+  "area": "编辑器",
+  "group": "文本编辑",
+  "capability": "通过点击、双击选词、三击选行和拖动扩展文本选区",
+  "owner": "Editor",
+  "verification": "分别检查单击定位、双击选词、三击选行及对应拖选；用换挡键点击扩选、换挡键加选项键增加光标、选项键拖出列选区，松开后移动鼠标不应继续扩选。",
+  "notes": "拖动用于选择文本；当前输入路径未提供把已选文字拖到其他位置的编辑操作。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/editorview/input.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/editorview/input.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/editorview/input.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/EditorFrontend/main.ts",
+        "macos/EditorFrontend/mouse-input.ts",
+        "macos/Experiments/Monaco/mouse-input.integration.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/editor/components/monaco-editor.tsx"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "notes": "macOS 在宿主修正 WebKit 零按钮按下事件，保留 Monaco 选择语义。Linux Chromium 真实 Monaco 控制事件回放通过，仍待 macOS 微信输入法与 Windows WebView2 实机验证。"
+  }
+}

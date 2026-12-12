@@ -1,0 +1,107 @@
+{
+  "id": "plugin-debug-adapters",
+  "area": "运行与调试",
+  "group": "调试器",
+  "capability": "通过插件适配器启动或附加调试，控制执行并查看栈帧与调试输出。",
+  "owner": "Debug",
+  "verification": "使用合成插件声明标准输入输出和环回网络适配器，检查选择适配器、启动与附加、源码断点、暂停继续、栈帧和输出；切换适配器确认只影响下次启动，停用或卸载后列表刷新；取消和失败后检查进程清理。",
+  "notes": "当前支持标准输入输出、语言服务器托管网络连接及进程报告端口。调试控制台只显示适配器输出，没有独立提示符与补全；表达式求值在变量区。macOS 查找命令可额外使用系统开发工具定位，Windows 验证程序类型，其他平台检查执行权限。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/debug.go",
+      "desktop/internal/workbench/debug.go",
+      "desktop/internal/workbench/debug_start.go",
+      "desktop/internal/workbench/debug_launch.go",
+      "desktop/internal/workbench/debug_view.go",
+      "desktop/internal/core/debug.go",
+      "desktop/internal/workbench/debug_launch_test.go",
+      "desktop/internal/workbench/debug_adapter_test.go",
+      "desktop/internal/workbench/debug_lookup_darwin.go",
+      "desktop/internal/pluginhost/executable_other.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/debug.go",
+      "desktop/internal/workbench/debug.go",
+      "desktop/internal/workbench/debug_start.go",
+      "desktop/internal/workbench/debug_launch.go",
+      "desktop/internal/workbench/debug_view.go",
+      "desktop/internal/core/debug.go",
+      "desktop/internal/workbench/debug_launch_test.go",
+      "desktop/internal/workbench/debug_adapter_test.go",
+      "desktop/internal/workbench/debug_lookup_other.go",
+      "desktop/internal/pluginhost/executable_windows.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/debug.go",
+      "desktop/internal/workbench/debug.go",
+      "desktop/internal/workbench/debug_start.go",
+      "desktop/internal/workbench/debug_launch.go",
+      "desktop/internal/workbench/debug_view.go",
+      "desktop/internal/core/debug.go",
+      "desktop/internal/workbench/debug_launch_test.go",
+      "desktop/internal/workbench/debug_adapter_test.go",
+      "desktop/internal/workbench/debug_lookup_other.go",
+      "desktop/internal/pluginhost/executable_other.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "shared/contracts/plugins/v1/fixtures/debug-adapters/debug-adapter.plugin.json",
+        "shared/contracts/plugins/v1/fixtures/debug-adapters/debug-adapter-language-server.plugin.json",
+        "shared/contracts/plugins/v1/fixtures/debug-adapters/debug-adapter-remote-attach.plugin.json",
+        "shared/contracts/plugins/v1/fixtures/debug-adapters/debug-adapter-rejections.json",
+        "rust/crates/debug/src/adapters.rs",
+        "macos/Sources/LitheCoreContracts/Plugins/DeclarativePluginContracts.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Plugins/MacLivePluginRegistry.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Plugins/MacPluginLanguageServerLaunchResolver.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Plugins/MacPluginDebugExecutableResolver.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Debug/MacPluginDebugAdapterTransport.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Debug/MacHostedPortDebugAdapterTransport.swift",
+        "macos/Sources/LitheLanguageIntelligenceModule/Services/LanguageToolingSessionManager.swift",
+        "macos/Sources/Lithe/Platform/MacOS/MacServiceContainer.swift",
+        "macos/Sources/LitheDebugModule/Runtime/CoreDebugAdapterProtocolSession.swift",
+        "macos/Sources/LitheDebugModule/Runtime/DebugAdapterSessionManager.swift",
+        "macos/Sources/LitheDebugModule/Application/DebugConsoleCompletion.swift",
+        "macos/Tests/LitheTests/PluginLiveActivationTests.swift",
+        "macos/Tests/LitheTests/PluginDebugAdapterTests.swift",
+        "macos/Tests/LitheTests/MacBuildProviderSessionsTests.swift",
+        "macos/Tests/LitheTests/DebugExecutableResolverTests.swift",
+        "macos/Tests/LitheDebugModuleTests/DebugModuleTests.swift",
+        "shared/fixtures/debug/adapter-selection-v1.json",
+        "macos/Sources/LitheCoreContracts/Debug/DebugAdapterContracts.swift",
+        "macos/Sources/LitheCoreContracts/Debug/DebugProviderDescriptor.swift",
+        "rust/crates/build/src/debug_preparation.rs",
+        "macos/Sources/Lithe/Platform/MacOS/Debug/MacBuildDebugLaunchResolver.swift",
+        "macos/Tests/LitheLanguageIntelligenceModuleTests/LanguageIntelligenceModuleTests.swift",
+        "macos/Tests/LitheTests/MacNativeProviderDebugIntegrationTests.swift",
+        "rust/crates/debug/src/engine.rs",
+        "shared/logging/events/debug.json"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "rust/crates/debug/src/adapters.rs",
+        "shared/contracts/plugins/v1/fixtures/debug-adapters/debug-adapter.plugin.json",
+        "shared/contracts/plugins/v1/fixtures/debug-adapters/debug-adapter-language-server.plugin.json",
+        "shared/contracts/plugins/v1/fixtures/debug-adapters/debug-adapter-remote-attach.plugin.json"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable"
+    },
+    "notes": "普通 TCP 生命周期与用户显式 DAP 端点入口见 debug-tcp-transport；不放宽插件 tcpLanguageServer 回环约束，tcpPort/tcpAnnounced 托管模式仍拒绝。 Windows 已接服务连接调试的原生注册表规划、目标入口和 Run/DAP 生命周期；尚未开放完整插件准入或文件型/原生程序 Registry 调试。"
+  }
+}

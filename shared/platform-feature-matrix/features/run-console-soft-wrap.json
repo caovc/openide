@@ -1,0 +1,39 @@
+{
+  "id": "run-console-soft-wrap",
+  "area": "运行与调试",
+  "group": "运行输出",
+  "capability": "运行控制台可切换自动换行或横向滚动，以查看长行的完整内容。",
+  "owner": "Run",
+  "verification": "输出长行，切换自动换行并调整窗口宽度，检查折行、横向滚动、选区和复制；在其他运行标签检查开关一致。",
+  "notes": "开关在应用内共享，尚未持久化到设置。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/run_view.go",
+      "desktop/internal/workbench/outputlinks_view.go",
+      "desktop/internal/workbench/output_style.go",
+      "desktop/internal/workbench/run_panels_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/run_view.go",
+      "desktop/internal/workbench/outputlinks_view.go",
+      "desktop/internal/workbench/output_style.go",
+      "desktop/internal/workbench/run_panels_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/run_view.go",
+      "desktop/internal/workbench/outputlinks_view.go",
+      "desktop/internal/workbench/output_style.go",
+      "desktop/internal/workbench/run_panels_test.go"
+    ]
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "id": "workspace-tree-batch-files",
+  "area": "工作区",
+  "group": "工作区生命周期",
+  "capability": "在项目树多选和范围选择，批量复制、剪切、删除或操作版本控制变更",
+  "owner": "Workspace",
+  "verification": "用主修饰键增减选择、Shift 选择范围，右键批量复制或剪切并粘贴；覆盖父子去重、重名副本和取消删除。批量删除前保存相关文档，操作期间拒绝重叠写入；多选变更可暂存、回滚及移动变更列表。",
+  "notes": "批量拖动移动和批量生成副本尚未接入；拖动只移动当前条目。Linux 剪切使用项目私有状态，复制可使用系统文件剪贴板；废纸篓依赖系统回收命令。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/filetree_batch.go",
+      "desktop/internal/workbench/filetree_view.go",
+      "desktop/internal/workbench/filetree_clipboard.go",
+      "desktop/internal/workbench/filetree_dnd.go",
+      "desktop/internal/workbench/filetree_duplicate.go",
+      "desktop/internal/workbench/filetree_clipboard_test.go",
+      "desktop/internal/fileclipboard/revision_darwin.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/filetree_batch.go",
+      "desktop/internal/workbench/filetree_view.go",
+      "desktop/internal/workbench/filetree_clipboard.go",
+      "desktop/internal/workbench/filetree_dnd.go",
+      "desktop/internal/workbench/filetree_duplicate.go",
+      "desktop/internal/workbench/filetree_clipboard_test.go",
+      "desktop/internal/fileclipboard/revision_windows.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/filetree_batch.go",
+      "desktop/internal/workbench/filetree_view.go",
+      "desktop/internal/workbench/filetree_clipboard.go",
+      "desktop/internal/workbench/filetree_dnd.go",
+      "desktop/internal/workbench/filetree_duplicate.go",
+      "desktop/internal/workbench/filetree_clipboard_test.go",
+      "desktop/internal/fileclipboard/revision_other.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Views/Workspace/ProjectSidebarView.swift",
+        "macos/Sources/Lithe/Views/Workspace/ProjectTreeSelection.swift",
+        "macos/Sources/LitheWorkspaceModule/Application/WorkspaceFeatureModel.swift",
+        "macos/Sources/Lithe/Platform/MacOS/UI/ProjectTreeKeyboardCommands.swift",
+        "macos/Sources/Lithe/Platform/MacOS/UI/ProjectTreeRowInteraction.swift",
+        "macos/Tests/LitheTests/ProjectTreeSelectionTests.swift",
+        "macos/Tests/LitheTests/ProjectTreeBatchFileWorkflowTests.swift",
+        "macos/Tests/LitheTests/LitheCoreLogicTests.swift",
+        ".agents/notes/implemented/bug-fix/2026-10-05-project-tree-selection-and-moves.md"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "windows/tauri/src/features/file-system"
+      ]
+    }
+  }
+}

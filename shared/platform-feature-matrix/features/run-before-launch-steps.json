@@ -1,0 +1,45 @@
+{
+  "id": "run-before-launch-steps",
+  "area": "运行与调试",
+  "group": "运行配置",
+  "capability": "按顺序执行运行配置的启动前任务，全部成功后启动，失败或停止时中止。",
+  "owner": "Run",
+  "verification": "为配置添加内置运行和合成插件声明的启动前任务，调整顺序并运行；检查输出在同一控制台、失败不启动目标、停止会结束当前步骤；修改项目共享步骤后确认再次要求授权。",
+  "notes": "项目共享步骤首次执行前需要确认，确认按步骤及命令指纹存入用户目录；步骤引用必须可解析且不能形成循环。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/runconfig_before_launch.go",
+      "desktop/internal/workbench/runconfig_steps.go",
+      "desktop/internal/workbench/runconfig_form_view.go",
+      "desktop/internal/workbench/runconfig_edit.go",
+      "desktop/internal/core/run_before_launch.go",
+      "desktop/internal/workbench/runconfig_before_launch_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/runconfig_before_launch.go",
+      "desktop/internal/workbench/runconfig_steps.go",
+      "desktop/internal/workbench/runconfig_form_view.go",
+      "desktop/internal/workbench/runconfig_edit.go",
+      "desktop/internal/core/run_before_launch.go",
+      "desktop/internal/workbench/runconfig_before_launch_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/runconfig_before_launch.go",
+      "desktop/internal/workbench/runconfig_steps.go",
+      "desktop/internal/workbench/runconfig_form_view.go",
+      "desktop/internal/workbench/runconfig_edit.go",
+      "desktop/internal/core/run_before_launch.go",
+      "desktop/internal/workbench/runconfig_before_launch_test.go"
+    ]
+  }
+}

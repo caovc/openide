@@ -1,0 +1,48 @@
+{
+  "id": "editor-unsaved-recovery",
+  "area": "编辑器",
+  "group": "文档编辑",
+  "capability": "恢复未保存内容，并在磁盘改变或缺失时等待明确处理冲突",
+  "owner": "Editor / Core",
+  "verification": "编辑后等待草稿检查点写入，再重新打开项目检查恢复；分别在磁盘内容改变和文件缺失时恢复，确认监听及保存不会自动覆盖，明确选择保留编辑器内容后再保存。",
+  "notes": "大型文档模式不写恢复草稿；恢复冲突必须明确选择后才能继续保存。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/editor_recovery.go",
+      "desktop/internal/draftstore/store.go",
+      "desktop/internal/draftstore/store_test.go",
+      "desktop/internal/atomicfile/atomicfile.go",
+      "desktop/internal/atomicfile/atomicfile_test.go",
+      "desktop/internal/workbench/editor_essentials_test.go",
+      "desktop/internal/workbench/editor_essentials_visual_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/editor_recovery.go",
+      "desktop/internal/draftstore/store.go",
+      "desktop/internal/draftstore/store_test.go",
+      "desktop/internal/atomicfile/atomicfile.go",
+      "desktop/internal/atomicfile/atomicfile_test.go",
+      "desktop/internal/workbench/editor_essentials_test.go",
+      "desktop/internal/workbench/editor_essentials_visual_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/editor_recovery.go",
+      "desktop/internal/draftstore/store.go",
+      "desktop/internal/draftstore/store_test.go",
+      "desktop/internal/atomicfile/atomicfile.go",
+      "desktop/internal/atomicfile/atomicfile_test.go",
+      "desktop/internal/workbench/editor_essentials_test.go",
+      "desktop/internal/workbench/editor_essentials_visual_test.go"
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "id": "plugin-auto-update",
+  "area": "扩展",
+  "group": "插件与主题",
+  "capability": "启用插件自动更新后后台检查已批准的新版本，下载暂存并在重启时复核激活。",
+  "owner": "Extensions",
+  "verification": "用本地市场快照开启自动更新，核对前台检查、同源批准复用、权限变化拒绝、补丁失败回退和重启激活；关闭自动更新或卸载插件后确认在途准备停止。",
+  "notes": "默认关闭；窗口非活动时暂缓检查，自动更新不热替换正在运行的插件。缺少历史来源批准的插件需先手动更新建立来源。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/plugin_auto_update.go",
+      "desktop/internal/plugininstall/pending.go",
+      "desktop/internal/plugintrust/auto_update_test.go",
+      "desktop/internal/marketplace/delta.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/plugin_auto_update.go",
+      "desktop/internal/plugininstall/pending.go",
+      "desktop/internal/plugintrust/auto_update_test.go",
+      "desktop/internal/marketplace/delta.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/plugin_auto_update.go",
+      "desktop/internal/plugininstall/pending.go",
+      "desktop/internal/plugintrust/auto_update_test.go",
+      "desktop/internal/marketplace/delta.go",
+      "desktop/internal/filelock/lock_unix.go"
+    ]
+  }
+}

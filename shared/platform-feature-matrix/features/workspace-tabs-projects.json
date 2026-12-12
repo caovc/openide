@@ -1,0 +1,80 @@
+{
+  "id": "workspace-tabs-projects",
+  "area": "工作区",
+  "group": "工作区生命周期",
+  "capability": "在单窗口切换多个项目，使用多文件标签和分屏，并恢复本地会话",
+  "owner": "Workspace",
+  "verification": "在当前窗口打开两个项目，分别编辑文件、分屏并切换，确认文档和布局独立；关闭活动项目应显示相邻项目，重启无参数启动检查本地项目及激活标签恢复。单文件窗口不出现重复项目标签栏。",
+  "notes": "自动恢复记录本地项目；远程工作区由最近项目连接入口重开，需重新建立会话。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/window_sessions.go",
+      "desktop/internal/workbench/editorgroups.go",
+      "desktop/internal/workbench/tabstrip.go",
+      "desktop/internal/workbench/workspace_session.go",
+      "desktop/internal/workbench/editor_session.go",
+      "desktop/internal/core/workspace_session.go",
+      "desktop/internal/workbench/window_sessions_test.go",
+      "desktop/internal/workbench/workspace_session_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/window_sessions.go",
+      "desktop/internal/workbench/editorgroups.go",
+      "desktop/internal/workbench/tabstrip.go",
+      "desktop/internal/workbench/workspace_session.go",
+      "desktop/internal/workbench/editor_session.go",
+      "desktop/internal/core/workspace_session.go",
+      "desktop/internal/workbench/window_sessions_test.go",
+      "desktop/internal/workbench/workspace_session_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/window_sessions.go",
+      "desktop/internal/workbench/editorgroups.go",
+      "desktop/internal/workbench/tabstrip.go",
+      "desktop/internal/workbench/workspace_session.go",
+      "desktop/internal/workbench/editor_session.go",
+      "desktop/internal/core/workspace_session.go",
+      "desktop/internal/workbench/window_sessions_test.go",
+      "desktop/internal/workbench/workspace_session_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Workspace",
+        "macos/Sources/Lithe/Views/Editor",
+        "macos/Sources/Lithe/Views/Workbench/WorkbenchView.swift",
+        "macos/Sources/Lithe/Views/Workbench/WorkbenchToolWindowDock.swift",
+        "macos/Tests/LitheTests/ToolWindowDockingTests.swift",
+        "macos/Sources/Lithe/Views/Workbench/WorkbenchToolWindowsMenu.swift",
+        "macos/Tests/LitheTests/WorkbenchContributionHostTests.swift",
+        "macos/Tests/LitheTests/ContextMenuCoverageTests.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/workspace",
+        "windows/tauri/src/features/tabs",
+        "windows/tauri/src-tauri/src/project_windows.rs",
+        "windows/tauri/src-tauri/src/project_window_registry.rs",
+        "windows/tauri/src/features/window/services/project-window-router.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "notes": "本次菜单分组仅调整 macOS 呈现，沿用现有移动、排序和显示动作；Windows 的完整工具窗口停靠及恢复菜单尚未对齐，本次未修改或进行 Windows 实机验收。 2026-11-03：本次源码通过 Swift 6.3.3 构建并启动原生预览，用户确认已看到菜单效果并同意提交 PR；此反馈只覆盖本次菜单外观，整项多项目能力仍保持 pending。"
+  }
+}

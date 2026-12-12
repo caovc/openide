@@ -1,0 +1,122 @@
+{
+  "id": "remote-workspace",
+  "area": "工作区",
+  "group": "远程开发",
+  "capability": "在远程主机或容器中编辑文件、使用终端、搜索、版本控制、运行与端口转发",
+  "owner": "Remote",
+  "verification": "从连接或主机选择器打开远程文件夹并确认信任，依次检查文件保存及外部冲突、终端、搜索替换、版本控制和工作树、程序及脚本运行、正反向端口转发；断线重连检查运行输出接续和转发恢复，关闭时选择结束或保留进程，最后清理本次会话。覆盖两种处理器架构的 Linux 主机、跳板连接及本机和远端容器；Windows 另验本机子系统。",
+  "notes": "发布包仅嵌入两种处理器架构的 Linux 远端服务，尚不包含远程 Mac 服务。Windows 另有本机子系统入口。插件构建、插件运行和调试等缺少远程接入的操作会拒绝执行；工作区外文件只读。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/remote_workspace.go",
+      "desktop/internal/workbench/remote_host_switcher.go",
+      "desktop/internal/workbench/remote_documents.go",
+      "desktop/internal/workbench/remote_terminal.go",
+      "desktop/internal/workbench/remote_search.go",
+      "desktop/internal/workbench/remote_git.go",
+      "desktop/internal/workbench/remote_worktree.go",
+      "desktop/internal/workbench/remote_run.go",
+      "desktop/internal/workbench/remote_ports.go",
+      "desktop/internal/workbench/remote_close.go",
+      "desktop/internal/core/remote_session.go",
+      "desktop/internal/remoteserver/bundled_server.go",
+      "scripts/desktop/package-desktop.sh",
+      "scripts/desktop/build-remote-server.sh",
+      ".github/workflows/desktop-release.yml",
+      "desktop/internal/workbench/remote_container.go",
+      "desktop/internal/workbench/remote_wsl.go",
+      "desktop/internal/workbench/disabled_inputs_test.go",
+      "desktop/internal/workbench/disabled_inputs_visual_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/remote_workspace.go",
+      "desktop/internal/workbench/remote_host_switcher.go",
+      "desktop/internal/workbench/remote_documents.go",
+      "desktop/internal/workbench/remote_terminal.go",
+      "desktop/internal/workbench/remote_search.go",
+      "desktop/internal/workbench/remote_git.go",
+      "desktop/internal/workbench/remote_worktree.go",
+      "desktop/internal/workbench/remote_run.go",
+      "desktop/internal/workbench/remote_ports.go",
+      "desktop/internal/workbench/remote_close.go",
+      "desktop/internal/core/remote_session.go",
+      "desktop/internal/remoteserver/bundled_server.go",
+      "scripts/desktop/package-desktop.sh",
+      "scripts/desktop/build-remote-server.sh",
+      ".github/workflows/desktop-release.yml",
+      "desktop/internal/workbench/remote_container.go",
+      "desktop/internal/workbench/remote_wsl.go",
+      "desktop/internal/workbench/disabled_inputs_test.go",
+      "desktop/internal/workbench/disabled_inputs_visual_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/remote_workspace.go",
+      "desktop/internal/workbench/remote_host_switcher.go",
+      "desktop/internal/workbench/remote_documents.go",
+      "desktop/internal/workbench/remote_terminal.go",
+      "desktop/internal/workbench/remote_search.go",
+      "desktop/internal/workbench/remote_git.go",
+      "desktop/internal/workbench/remote_worktree.go",
+      "desktop/internal/workbench/remote_run.go",
+      "desktop/internal/workbench/remote_ports.go",
+      "desktop/internal/workbench/remote_close.go",
+      "desktop/internal/core/remote_session.go",
+      "desktop/internal/remoteserver/bundled_server.go",
+      "scripts/desktop/package-desktop.sh",
+      "scripts/desktop/build-remote-server.sh",
+      ".github/workflows/desktop-release.yml",
+      "desktop/internal/workbench/remote_container.go",
+      "desktop/internal/workbench/remote_wsl.go",
+      "desktop/internal/workbench/disabled_inputs_test.go",
+      "desktop/internal/workbench/disabled_inputs_visual_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "desktop/internal/workbench/welcome_recent_test.go",
+        "macos/Sources/Lithe/Services/Remote/RemoteWorkspaceRouting.swift",
+        "macos/Sources/Lithe/Views/Workspace/RemoteConnectionsView.swift",
+        "macos/Tests/LitheTests/RemoteConnectionsTests.swift",
+        "macos/Sources/Lithe/Services/Remote/RemoteDirectoryObservation.swift",
+        "macos/Tests/LitheTests/RemoteDirectoryObservationTests.swift",
+        "macos/Tests/LitheTests/RemoteBuildExecutionTests.swift",
+        "macos/Tests/LitheTests/RemotePluginDeploymentTests.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Remote/MacRemoteBuildCommandRunner.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Remote/MacRemotePluginPackageDeployer.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Remote/MacRemotePluginLaunchPreparer.swift",
+        "macos/Tests/LitheTests/RemotePluginLaunchPreparerTests.swift",
+        "rust/crates/remote/src/server/connection/tests.rs",
+        "rust/crates/remote/src/server/run_directory.rs",
+        "rust/crates/remote/tests/run_directories.rs",
+        "rust/crates/remote/src/server/upload/tests.rs",
+        "rust/crates/remote/src/server/daemon.rs",
+        "rust/crates/remote/tests/persistence.rs",
+        "rust/crates/core/src/tests/remote_sessions.rs",
+        "macos/Sources/Lithe/Core/Rust/RustWorkspaceOperations.swift"
+      ],
+      "implementationStatus": "partial",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "desktop/internal/workbench/welcome_recent_test.go",
+        "windows/tauri/src/features/remote",
+        "windows/tauri/src/features/file-system"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    }
+  }
+}

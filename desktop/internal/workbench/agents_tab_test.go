@@ -1,0 +1,231 @@
+package workbench
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/1lck/Lithe-IDEA/desktop/internal/agents"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/store"
+)
+
+// Opening a recorded history session in an editor tab shows it without starting a CLI,
+// closing a dormant history tab removes it directly, and sending a prompt with attachments
+// wakes and resumes the exact same editor tab in place.
+func TestAgentHistoryOpensInEditorTabAndContinuesInPlace(t *testing.T) {
+	conversation := sampleAgentConversation()
+	conversation.transcript.Session = "agent-existing"
+	h, fake := showAgentConversationWith(t, conversation)
+	agent := conversation.agent
+	agent.Modes, agent.ReadsSessions, agent.MayReadSessions = []string{"native"}, true, true
+	h.app.agentsView.catalog = []agents.CatalogAgent{agent}
+	fake.mu.Lock()
+	fake.answers = resumeHistoryAnswers()
+	fake.mu.Unlock()
+	h.app.toolchainResolve = func(context.Context, string, string, string, string) (core.ToolchainSelection, error) {
+		return core.ToolchainSelection{Executable: "/usr/bin/true"}, nil
+	}
+	h.app.agentsView.pumping = true
+
+	session := agents.RecordedSession{
+		Agent: agent.Key(), PluginID: agent.PluginID, AgentID: agent.AgentID,
+		SessionID: "recorded-1", Path: "/s1.jsonl", ReadBytes: 100, Title: "Earlier work", Cwd: h.app.project.root,
+	}
+	h.app.openHistorySession(h.app.project, session, true)
+	h.settleUntil("dormant history tab page loaded", func() bool {
+		conv := h.app.findSessionConversation(agent.PluginID, agent.AgentID, "recorded-1")
+		return conv != nil && len(conv.transcript.Entries) == 2
+	})
+	dormant := h.app.findSessionConversation(agent.PluginID, agent.AgentID, "recorded-1")
+	if dormant == nil || dormant.tab == 0 || !dormant.isDormantHistory() {
+		t.Fatalf("dormant conversation = %+v, want dormant history in editor tab", dormant)
+	}
+	if fake.count("agents.start") != 0 {
+		t.Fatalf("opening history in editor tab started CLI eagerly: %d", fake.count("agents.start"))
+	}
+	if h.app.agentsView.tab == agentsTabHistory {
+		t.Fatal("opening history from editor rail switched the sidebar to History")
+	}
+
+	// Closing a dormant history editor tab removes it instead of docking a dead viewer to sidebar.
+	tabs, _ := h.app.groupTabs(h.app.project.terms.bench.GroupOf(agentMember(dormant.tab)).ID)
+	at := slices.IndexFunc(tabs, func(s shownTab) bool { return s.agent == dormant })
+	if at < 0 {
+		t.Fatal("dormant history tab not found in tab strip")
+	}
+	h.app.closeTab(tabs[at])
+	h.settle()
+	if h.app.findSessionConversation(agent.PluginID, agent.AgentID, "recorded-1") != nil {
+		t.Fatal("closing a dormant history editor tab left it in conversations")
+	}
+
+	// Re-open in an editor tab, attach a file, type a follow-up prompt, and continue in place.
+	h.app.openHistorySession(h.app.project, session, true)
+	h.settleUntil("reopened history page", func() bool {
+		conv := h.app.findSessionConversation(agent.PluginID, agent.AgentID, "recorded-1")
+		return conv != nil && len(conv.transcript.Entries) == 2
+	})
+	dormant = h.app.findSessionConversation(agent.PluginID, agent.AgentID, "recorded-1")
+	tabID := dormant.tab
+	notePath := filepath.Join(h.app.project.root, "note.txt")
+	if err := os.WriteFile(notePath, []byte("context\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dormant.prompt = "Continue in editor tab"
+	// A picked text file becomes an inline mention once its preview read classifies it; Send
+	// waits for that, so the prompt is continued only after it.
+	h.app.addAttachments(dormant, []string{notePath})
+	h.settleUntil("the attached file mentioned inline", func() bool {
+		return len(dormant.composer.pendingFiles) == 0 && strings.Contains(dormant.prompt, "@note.txt")
+	})
+	h.app.continueConversation(h.app.project, dormant, surfaceShortcut)
+	h.settleUntil("resumed prompt delivered", func() bool { return fake.count("agents.prompt") == 1 && !dormant.busy })
+
+	if !dormant.transcript.Live() || dormant.tab != tabID || dormant.isDormantHistory() {
+		t.Fatalf("after continue: live=%v tab=%d (want %d) dormant=%v", dormant.transcript.Live(), dormant.tab, tabID, dormant.isDormantHistory())
+	}
+	var started agents.StartRequest
+	if requests := fake.sent("agents.start"); len(requests) != 1 || json.Unmarshal(requests[0], &started) != nil || started.PreviousView != "history-view" || started.Resume != session.SessionID {
+		t.Fatalf("resume did not carry the loaded history view: %s", requests)
+	}
+	if entries := dormant.transcript.Entries; len(entries) < 2 || entries[0].Text != "Earlier question" || entries[1].Text != "Earlier answer" {
+		t.Fatalf("resumed history: %+v", entries)
+	}
+	var sentPrompt struct {
+		Session     string                   `json:"session"`
+		Text        string                   `json:"text"`
+		Attachments []agents.InputAttachment `json:"attachments"`
+	}
+	if sent := fake.sent("agents.prompt"); json.Unmarshal(sent[0], &sentPrompt) != nil ||
+		sentPrompt.Session != "agent-1" || sentPrompt.Text != "Continue in editor tab @note.txt" ||
+		len(sentPrompt.Attachments) != 1 || sentPrompt.Attachments[0].Path != notePath {
+		t.Fatalf("prompt payload = %s", sent)
+	}
+}
+
+// When every open conversation has moved into editor tabs, the sidebar keeps its header switcher
+// and lists those editor conversations with jump and dock-back controls.
+func TestAgentSidebarKeepsSwitcherAndEditorSessionsOverviewWhenAllInTabs(t *testing.T) {
+	conversation := sampleAgentConversation()
+	conversation.title = "Refactor parser"
+	h, _ := showAgentConversationWith(t, conversation)
+	p := h.app.project
+	lang := h.app.language()
+
+	h.app.openAgentTab(p, conversation)
+	h.redraw()
+	h.settle()
+	if !h.app.agentsSwitcherShown(p) {
+		t.Fatal("sidebar hid conversation switcher while an editor conversation is open")
+	}
+	h.shownText(i18n.Shared(lang, "desktop.agents.editorList.heading"))
+	h.shownText("Refactor parser")
+
+	// Docking back via the sidebar's dock button restores it into the sidebar.
+	h.clickNamed(i18n.Shared(lang, "desktop.agents.editorList.dockBack"))
+	h.settle()
+	if conversation.tab != 0 || h.app.sidebarConversation() != conversation {
+		t.Fatalf("after docking back from sidebar list: tab=%d sidebar=%v", conversation.tab, h.app.sidebarConversation())
+	}
+}
+
+// Editor tab inspector widths stay within their supported bounds.
+func TestAgentTabInspectorWidthClamps(t *testing.T) {
+	conversation := sampleAgentConversation()
+	fixturePrompt(conversation.transcript, "Work on feature")
+	fixtureAccepted(conversation.transcript, 1)
+	h, _ := showAgentConversationWith(t, conversation)
+	h.app.openAgentTab(h.app.project, conversation)
+
+	v := &h.app.agentsView
+	v.inspectorWidth = 900
+	v.inspectorBodyWidth = 960
+	v.inspectorSplit.Pos = 800
+	v.adoptAgentInspector()
+	if v.inspectorWidth < agentInspectorMinWidth || v.inspectorWidth > agentInspectorMaxWidth {
+		t.Fatalf("inspectorWidth = %v, out of [%v, %v]", v.inspectorWidth, agentInspectorMinWidth, agentInspectorMaxWidth)
+	}
+}
+
+// Floating session overview renders singular reviewValueOne for 1 changed file and reviewValue
+// for 2+ changed files (#2953).
+func TestAgentOverviewReviewCountSingularAndPlural(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		langCode string
+		files    int
+		want     string
+		forbid   string
+	}{
+		{name: "en-one", langCode: "en", files: 1, want: "1 file ›", forbid: "1 files ›"},
+		{name: "en-two", langCode: "en", files: 2, want: "2 files ›"},
+		{name: "zh-one", langCode: "zh-Hans", files: 1, want: "1 文件 ›"},
+		{name: "zh-two", langCode: "zh-Hans", files: 2, want: "2 文件 ›"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prefs := store.At(t.TempDir())
+			if err := prefs.Save(settingsFile, settings{Theme: themeDark, Language: tc.langCode, DisableAutoSave: true}); err != nil {
+				t.Fatal(err)
+			}
+			h := newHarnessWithOptions(t, Options{
+				Kernel: &testKernel{Client: core.NewClient()}, Store: prefs, Languages: []string{tc.langCode},
+				AgentKernel: agents.NewClient(&agentCore{}),
+			})
+			root := t.TempDir()
+			h.open(root)
+			if err := h.driver.Resize(1440, 900); err != nil {
+				t.Fatal(err)
+			}
+			agent := agents.CatalogAgent{
+				PluginID: "dev.lithe.test.agent", AgentID: "sample", DisplayName: "Sample",
+				Forms: []string{"conversation"}, MayRun: true,
+			}
+			conversation := liveConversation("agent-1")
+			conversation.agent = agent
+			conversation.transcript = agents.NewTranscript("agent-1", agent.PluginID, agent.AgentID)
+			fixturePrompt(conversation.transcript, "Fix issue")
+			fixtureAccepted(conversation.transcript, 1)
+			for i := range tc.files {
+				path := filepath.Join(root, "file"+string(rune('a'+i))+".go")
+				fixtureEvent(conversation.transcript, agents.Event{
+					Kind: "toolCall", Turn: 1, ToolCallID: "edit-" + string(rune('a'+i)), ToolKind: "edit", Status: "completed",
+					Locations: []agents.ToolLocation{{Path: path}},
+				})
+			}
+			fixtureEvent(conversation.transcript, agents.Event{Kind: "turnEnded", Turn: 1, Reason: "completed"})
+
+			v := &h.app.agentsView
+			v.catalog = []agents.CatalogAgent{agent}
+			v.configured = true
+			v.conversations = []*agentConversation{conversation}
+			h.app.openAgentTab(h.app.project, conversation)
+			if h.app.chrome.isOpen(catalogIndex[itemProject]) {
+				h.app.reduceChrome(core.ToggleChrome(itemProject))
+			}
+			if h.app.chrome.isOpen(catalogIndex[itemAgents]) {
+				h.app.reduceChrome(core.ToggleChrome(itemAgents))
+			}
+			v.inspectorOpen = false
+			h.redraw()
+			h.redraw()
+			h.settleChain()
+
+			var painted []string
+			for _, text := range h.driver.Snapshot().Texts {
+				painted = append(painted, text.Value)
+			}
+			if !slices.Contains(painted, tc.want) {
+				t.Fatalf("missing expected overview value %q; painted=%q", tc.want, strings.Join(painted, " | "))
+			}
+			if tc.forbid != "" && slices.Contains(painted, tc.forbid) {
+				t.Fatalf("unexpected plural overview value %q rendered for 1 file", tc.forbid)
+			}
+		})
+	}
+}

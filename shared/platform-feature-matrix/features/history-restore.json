@@ -1,0 +1,71 @@
+{
+  "id": "history-restore",
+  "area": "工作台",
+  "group": "本地历史",
+  "capability": "恢复文件历史版本、修改快照标签或删除快照，并在重启后保留历史",
+  "owner": "Local History",
+  "verification": "在文件本地历史中恢复一条快照，核对编辑器内容并撤销；修改另一条标签、删除一条快照，重启后重新打开历史确认结果。",
+  "notes": "历史保存在用户数据目录中，按项目隔离；恢复现有文件作为可撤销编辑，已删除文件恢复会重新创建目录和文件。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/history.go",
+      "desktop/internal/core/history_test.go",
+      "desktop/internal/workbench/local_history.go",
+      "desktop/internal/workbench/local_history_view.go",
+      "desktop/internal/workbench/local_history_test.go",
+      "desktop/internal/workbench/local_history_review_test.go",
+      "desktop/internal/workbench/local_history_settings_test.go",
+      "desktop/internal/workbench/local_history_directory_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/history.go",
+      "desktop/internal/core/history_test.go",
+      "desktop/internal/workbench/local_history.go",
+      "desktop/internal/workbench/local_history_view.go",
+      "desktop/internal/workbench/local_history_test.go",
+      "desktop/internal/workbench/local_history_review_test.go",
+      "desktop/internal/workbench/local_history_settings_test.go",
+      "desktop/internal/workbench/local_history_directory_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/history.go",
+      "desktop/internal/core/history_test.go",
+      "desktop/internal/workbench/local_history.go",
+      "desktop/internal/workbench/local_history_view.go",
+      "desktop/internal/workbench/local_history_test.go",
+      "desktop/internal/workbench/local_history_review_test.go",
+      "desktop/internal/workbench/local_history_settings_test.go",
+      "desktop/internal/workbench/local_history_directory_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/History"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/local-history",
+        "windows/tauri/src/features/local-history/components/project-local-history.tsx",
+        "windows/tauri/src/features/local-history/utils/history-metadata.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "notes": "Windows 新增项目历史聚合入口与路径筛选，可进入既有单文件时间线比较和恢复；存储改按规范化工作区哈希隔离，Core 秒级时间转换为界面毫秒。项目历史入口只对原生本地工作区开放，WSL 与远程 provider 路径不会展示或调用不支持的 Core 查询。旧全局历史不含可靠工作区归属，原样保留但不自动归入新时间线。"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "id": "readonly-text-selection",
+  "area": "工作台",
+  "group": "只读文本",
+  "capability": "在运行输出和版本记录等只读文本中选择、复制并滚动选区",
+  "owner": "Workbench",
+  "verification": "在运行控制台、提交详情及版本控制台拖选跨行文字，双击选词、三击选行，使用全选、复制和取消选择；拖到边缘检查自动滚动，确认无法编辑原输出。",
+  "notes": "非换行输出支持横向滚动；版本控制台折叠行可能省略长文本，选择基于当前展示的内容。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/outputlinks_view.go",
+      "desktop/internal/workbench/run_view.go",
+      "desktop/internal/workbench/gitlog_details_view.go",
+      "desktop/internal/workbench/gitconsole_view.go",
+      "desktop/internal/workbench/console_selection_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/outputlinks_view.go",
+      "desktop/internal/workbench/run_view.go",
+      "desktop/internal/workbench/gitlog_details_view.go",
+      "desktop/internal/workbench/gitconsole_view.go",
+      "desktop/internal/workbench/console_selection_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/outputlinks_view.go",
+      "desktop/internal/workbench/run_view.go",
+      "desktop/internal/workbench/gitlog_details_view.go",
+      "desktop/internal/workbench/gitconsole_view.go",
+      "desktop/internal/workbench/console_selection_test.go"
+    ]
+  }
+}

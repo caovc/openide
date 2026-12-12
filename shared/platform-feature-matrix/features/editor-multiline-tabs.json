@@ -1,0 +1,64 @@
+{
+  "id": "editor-multiline-tabs",
+  "area": "编辑器",
+  "group": "文本编辑",
+  "capability": "切换单行滚动、挤压或多行标签，并从隐藏标签列表导航",
+  "owner": "Editor",
+  "verification": "打开多个长名称文件，切换单行滚动、挤压和多行模式；检查滚轮、活动标签自动显露、隐藏列表选择与关闭，重启后配置保留，并验证跨行拖动落点。",
+  "notes": "Viva 编辑器组标签栏：默认一行，放不下时横向滚动，顶部细滚动条显示位置，所选标签自动滚入视野；纵向滚轮在标签栏上转为横向滚动；右端 ⌄ 按钮列出部分或完全不可见的标签（图标、名称、未保存标记、关闭按钮；点关闭只关该标签、列表保持打开；超过 360 高时在列表内滚动），Esc 或点击外部关闭。设置 > 编辑器 > 标签页参照 IDEA：一行（滚动标签页面板 / 挤压标签页，挤压时标签最窄 72 并截断名称）或多行（按宽度换行，按钮在第一行右端）；设置写入 desktop 设置文件的 editorTabRows/editorTabOverflow，未知值回到默认。拖动终端标签的插入位置按行计算。macOS 和 Windows 原生窗口、触控板手感及与旧版逐像素对照待验收。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/tabstrip.go",
+      "desktop/internal/workbench/tabstrip_test.go",
+      "desktop/internal/workbench/editorgroups.go",
+      "desktop/internal/workbench/editorgroups_test.go",
+      "desktop/internal/settingswindow/window.go",
+      "desktop/internal/settingswindow/editor_view_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/tabstrip.go",
+      "desktop/internal/workbench/tabstrip_test.go",
+      "desktop/internal/workbench/editorgroups.go",
+      "desktop/internal/workbench/editorgroups_test.go",
+      "desktop/internal/settingswindow/window.go",
+      "desktop/internal/settingswindow/editor_view_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/tabstrip.go",
+      "desktop/internal/workbench/tabstrip_test.go",
+      "desktop/internal/workbench/editorgroups.go",
+      "desktop/internal/workbench/editorgroups_test.go",
+      "desktop/internal/settingswindow/window.go",
+      "desktop/internal/settingswindow/editor_view_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Editor",
+        "macos/Tests/LitheTests/EditorTabOrderFeatureModelTests.swift",
+        "macos/Sources/Lithe/Views/Editor/EditorTabFrameStore.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/tabs"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    }
+  }
+}

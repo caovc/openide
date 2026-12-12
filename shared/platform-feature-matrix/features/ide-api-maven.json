@@ -1,0 +1,68 @@
+{
+  "id": "ide-api-maven",
+  "area": "AI",
+  "group": "IDE MCP",
+  "capability": "通过 IDE 连接查询、重新加载、配置和执行插件声明的构建任务。",
+  "owner": "Agent",
+  "verification": "为合成构建实例开启 IDE 连接，查询实例、修改选项并回读，再重新加载和执行任务；核对忙碌、未就绪、参数无效与权限拒绝，不发布具体构建工具专属方法。",
+  "notes": "构建选项修改复用构建窗口的保存和回读路径。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/ide_api_dispatch.go",
+      "desktop/internal/workbench/ide_api_build.go",
+      "desktop/internal/workbench/ide_api_dispatch_test.go",
+      "desktop/internal/workbench/build.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/ide_api_dispatch.go",
+      "desktop/internal/workbench/ide_api_build.go",
+      "desktop/internal/workbench/ide_api_dispatch_test.go",
+      "desktop/internal/workbench/build.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/ide_api_dispatch.go",
+      "desktop/internal/workbench/ide_api_build.go",
+      "desktop/internal/workbench/ide_api_dispatch_test.go",
+      "desktop/internal/workbench/build.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Application/Features/IdeCapabilitiesFeatureModel.swift",
+        "macos/Sources/Lithe/Views/App/McpSettingsView.swift",
+        "macos/Tests/LitheTests/IdeCapabilitiesTests.swift",
+        "rust/crates/ide-host/src/lib.rs",
+        "macos/Sources/LitheExecutionModule/Services/BuildSystemService.swift",
+        "macos/Tests/LitheExecutionModuleTests/BuildSystemServiceTests.swift",
+        "shared/contracts/ide-api/v1.md",
+        "shared/fixtures/ide-api/host-tool-exposure.json",
+        "rust/crates/ide-host/src/catalog.rs",
+        "macos/Sources/Lithe/Application/Features/RuntimeSettingsFeatureModel.swift"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "windows/tauri/src/features/host-api/ide-capabilities.ts",
+        "windows/tauri/src/features/host-api/mcp-settings.tsx",
+        "windows/tauri/src/features/host-api/ide-capabilities.test.ts",
+        "rust/crates/ide-host/src/lib.rs"
+      ]
+    }
+  }
+}

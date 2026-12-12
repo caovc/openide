@@ -1,0 +1,58 @@
+{
+  "id": "macos-shared-hover-tooltip-style",
+  "area": "界面",
+  "group": "全局共享控件",
+  "capability": "工作台、设置和日志窗口使用一致的明暗主题悬停提示",
+  "owner": "macOS UI",
+  "verification": "切换浅色和深色主题，分别悬停工作台按钮、设置说明图标和日志窗口说明；检查背景、文字与无描边样式一致，移开后消失。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/uistyle/uistyle.go",
+      "desktop/internal/workbench/theme.go",
+      "desktop/internal/settingswindow/palette.go",
+      "desktop/internal/logwindow/window.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/uistyle/uistyle.go",
+      "desktop/internal/workbench/theme.go",
+      "desktop/internal/settingswindow/palette.go",
+      "desktop/internal/logwindow/window.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/uistyle/uistyle.go",
+      "desktop/internal/workbench/theme.go",
+      "desktop/internal/settingswindow/palette.go",
+      "desktop/internal/logwindow/window.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Theme/LitheTheme.swift",
+        "macos/Sources/Lithe/Views/Workbench/WorkbenchHoverTooltip.swift",
+        "macos/Tests/LitheTests/WorkbenchHoverTooltipTests.swift",
+        ".agents/notes/implemented/simplification/2026-09-30-macos-shared-dropdown-style.md"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "platform-specific",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "windows/tauri/src/ui"
+      ]
+    }
+  }
+}

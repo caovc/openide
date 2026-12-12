@@ -1,0 +1,70 @@
+{
+  "id": "plugin-output-link-matchers",
+  "area": "扩展",
+  "group": "插件与主题",
+  "capability": "按插件声明把构建、运行和测试输出中的位置变成链接，点击后打开对应文件。",
+  "owner": "Extensions / Run",
+  "verification": "用合成输出匹配器验证直接捕获路径和后端解析两种链接，点击核对行列；不存在、越界与停用来源不应产生可用跳转，取消迟到解析不能打开文件。",
+  "notes": "匹配与位置校验交给共享核心，后端解析只在点击时调用且有期限；构建输出入口依赖已检测的构建实例。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/output_links.go",
+      "desktop/internal/pluginservice/outputlinks.go",
+      "desktop/internal/workbench/outputlinks.go",
+      "desktop/internal/workbench/outputlinks_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/output_links.go",
+      "desktop/internal/pluginservice/outputlinks.go",
+      "desktop/internal/workbench/outputlinks.go",
+      "desktop/internal/workbench/outputlinks_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/output_links.go",
+      "desktop/internal/pluginservice/outputlinks.go",
+      "desktop/internal/workbench/outputlinks.go",
+      "desktop/internal/workbench/outputlinks_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "shared/contracts/plugins/v1/README.md",
+        "shared/contracts/plugins/v1/fixtures/run/output-link-matchers.json",
+        "rust/crates/plugin-output-links/src/lib.rs",
+        "rust/crates/core/src/tests/plugin_run_debug.rs",
+        "macos/Sources/Lithe/Core/Ports/PluginRunDecoding.swift",
+        "macos/Sources/Lithe/Core/Rust/RustPluginRunOperations.swift",
+        "macos/Sources/Lithe/Application/Features/PluginOutputLinkService.swift",
+        "macos/Sources/Lithe/Models/AppModel/AppModel+PluginOutputLinks.swift",
+        "macos/Sources/Lithe/Views/Workbench/OutputTextView+PluginLinks.swift",
+        "macos/Sources/Lithe/Views/Workbench/OutputTextView.swift",
+        "macos/Sources/Lithe/Views/Run/RunView.swift",
+        "macos/Sources/Lithe/Views/Language/LanguageTestsView.swift",
+        "macos/Sources/LitheCoreContracts/Plugins/DeclarativePluginContracts.swift",
+        "macos/Tests/LitheTests/PluginOutputLinkTests.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "shared/contracts/plugins/v1/README.md"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable"
+    },
+    "notes": "链接按每次渲染的文本块匹配；完整替换输出时重新扫描全部输出，没有行数上限。插件的 ask 链接不参与上一处/下一处堆栈导航。热激活依赖 MacPluginBackendSessions.register 在插件稍后安装时被调用，目前只在启动时调用。"
+  }
+}

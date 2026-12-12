@@ -1,0 +1,39 @@
+{
+  "id": "git-conflict-navigation",
+  "area": "版本控制",
+  "group": "Git",
+  "capability": "从冲突文件列表打开文件并定位、切换冲突标记",
+  "owner": "Git",
+  "verification": "制造含冲突标记的合并冲突，打开冲突对话框，选择文件并前后跳转冲突；编辑保存后刷新，检查未解决文件与已暂存标记。",
+  "notes": "提供冲突列表和编辑定位，尚无三栏自动合并界面。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/git_conflict.go",
+      "desktop/internal/workbench/git_conflicts.go",
+      "desktop/internal/workbench/git_conflicts_view.go",
+      "desktop/internal/workbench/git_conflicts_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/git_conflict.go",
+      "desktop/internal/workbench/git_conflicts.go",
+      "desktop/internal/workbench/git_conflicts_view.go",
+      "desktop/internal/workbench/git_conflicts_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/git_conflict.go",
+      "desktop/internal/workbench/git_conflicts.go",
+      "desktop/internal/workbench/git_conflicts_view.go",
+      "desktop/internal/workbench/git_conflicts_test.go"
+    ]
+  }
+}

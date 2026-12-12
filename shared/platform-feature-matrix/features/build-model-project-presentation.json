@@ -1,0 +1,60 @@
+{
+  "id": "build-model-project-presentation",
+  "area": "扩展",
+  "group": "插件与主题",
+  "capability": "在搜索结果中显示构建模块归属，在项目树标识模块根，并隔离过期模型。",
+  "owner": "Extensions",
+  "verification": "加载含嵌套模块的合成构建模型，在全局搜索核对最深模块标签和项目树模块根；重新加载或制造加载失败，确认旧模型标签不再使用。",
+  "notes": "模块归属与模块根已接入；编辑器测试源角色未见消费构建模型的入口。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/build_modules.go",
+      "desktop/internal/workbench/search_everywhere_view.go",
+      "desktop/internal/workbench/filetree_view.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/build_modules.go",
+      "desktop/internal/workbench/search_everywhere_view.go",
+      "desktop/internal/workbench/filetree_view.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/build_modules.go",
+      "desktop/internal/workbench/search_everywhere_view.go",
+      "desktop/internal/workbench/filetree_view.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/LitheExecutionModule/Application/BuildProjectPresentation.swift",
+        "macos/Sources/LitheExecutionModule/Application/BuildSystemsFeatureModel.swift",
+        "macos/Sources/Lithe/Models/Editor/EditorDocument.swift",
+        "macos/Sources/Lithe/Views/Editor/EditorAreaView.swift",
+        "macos/Sources/Lithe/Views/Workbench/WorkbenchView.swift",
+        "macos/Tests/LitheExecutionModuleTests/BuildProjectPresentationTests.swift",
+        "macos/Tests/LitheTests/EditorTabLayoutTests.swift"
+      ]
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src-tauri/src/plugin_host/mod.rs"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable"
+    },
+    "notes": "Windows 通用 Build 入口增加按工作区/模块的声明任务、模型任务分类与显式参数确认，参数逐项保留边界；依赖仅展示 Core/Provider 节点，最多四份内存快照，输入失效/取消拒绝晚到解码。模型事实与进度分别通知，原生配置保存撤销模型后任务树立即清空；目标/Run/Agent/Java、旧数据与正式 Windows 准入仍待完成，不据前端回归标为实机 verified。 Windows 后续基础设施可展示 Core 规范诊断/测试报告及精确模块用例，结果/清单各只保留四份快照，大报告虚拟化且输出不复制报告。Core watch 与执行前指纹核对撤销过期模型，源码编辑撤销发现清单；团队文件变化合并只读检测。外部原生来源文件观察、Run/Java/Agent 与旧数据迁移仍未完成，Build 能力准入保持关闭。"
+  }
+}

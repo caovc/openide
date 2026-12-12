@@ -1,0 +1,84 @@
+{
+  "id": "macos-shared-product-dropdowns",
+  "area": "界面",
+  "group": "全局共享控件",
+  "capability": "通过下拉菜单和弹出列表选择项目、分支及工作台操作",
+  "owner": "macOS UI",
+  "verification": "分别打开项目菜单、分支列表和编辑器右键菜单；检查选中、禁用、子菜单、键盘选择、点击外部关闭及明暗主题显示。",
+  "notes": "项目与分支列表保留各自的固定宽度和内容布局；并非所有产品弹出列表都使用同一外框和内容宽度。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/chrome.go",
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/branch_view.go",
+      "desktop/internal/workbench/editor_menu.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/chrome.go",
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/branch_view.go",
+      "desktop/internal/workbench/editor_menu.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/chrome.go",
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/branch_view.go",
+      "desktop/internal/workbench/editor_menu.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Views/Components/LitheDropdown.swift",
+        "macos/Sources/Lithe/Views/Components/LitheContextMenu.swift",
+        "macos/Sources/Lithe/Views/Components/LitheSettingsControls.swift",
+        "macos/Sources/Lithe/Theme/LitheTheme.swift",
+        "macos/Sources/Lithe/Views/Git/GitLogView.swift",
+        "macos/Sources/Lithe/Views/Workspace/ProjectSidebarView.swift",
+        "macos/Sources/Lithe/Views/Workbench/WorkbenchView.swift",
+        "macos/Sources/Lithe/Views/Agent/AgentSessionSelectors.swift",
+        "macos/Sources/Lithe/Views/Debug/GenericDebugView.swift",
+        "macos/Tests/LitheTests/ContextMenuCoverageTests.swift",
+        "macos/Tests/LitheTests/WorkbenchRenderingSafetyTests.swift",
+        ".agents/skills/develop-lithe/SKILL.md",
+        ".agents/notes/implemented/simplification/2026-09-30-macos-shared-dropdown-style.md",
+        "macos/EditorFrontend/context-menu.ts",
+        "macos/Sources/Lithe/Views/Editor/MonacoEditorContextMenu.swift",
+        "macos/Tests/LitheTests/MonacoEditorContextMenuTests.swift",
+        "macos/Experiments/Monaco/context-menu.integration.ts",
+        "macos/Sources/Lithe/Views/Workspace/ProjectSwitcherPopover.swift",
+        "macos/Sources/Lithe/Views/Git/BranchSwitcherPopover.swift",
+        "macos/Sources/Lithe/Views/Workspace/ProjectIdentityAppearance.swift",
+        "macos/Tests/LitheTests/BundledUIFontTests.swift",
+        "macos/Sources/Lithe/Views/Agent/AgentPanelStyle.swift",
+        "macos/Tests/LitheTests/AgentMavenAppearanceTests.swift",
+        "macos/Tests/LitheTests/SettingsSelectPopupGeometryTests.swift",
+        "macos/Tests/LitheTests/AgentSessionSelectorLayoutTests.swift",
+        "macos/Tests/LitheTests/AgentSessionSelectorInteractionTests.swift",
+        "macos/Tests/LitheTests/AgentActivityPresentationTests.swift",
+        "macos/Tests/LitheTests/LitheActionMenuFocusTests.swift"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "platform-specific",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "windows/tauri/src/ui"
+      ]
+    },
+    "notes": "顶部分支菜单的 Recent/Local/Remote/Tags 支持点击折叠，Recent 按命名空间分组；搜索覆盖全部引用，清空后保留各组折叠状态。分支动作在右侧按触发行对齐，屏幕边缘自动向左展开。 搜索框共用 Git Log 的控件尺寸、占位、IME 和焦点外框，按上游 SearchFieldWithExtension 显式使用弹窗背景；弹出时焦点留在面板，直接输入或 ⌘F 才进入编辑器。 共享弹窗显式观察应用 colorScheme，内容与外框继承同一环境，原生面板同步明暗外观；应用外观与系统外观不同时不再出现黑色搜索框和浅色文字。 见 #1138：已确认原生布局递归栈溢出，具体触发控件未确定；当前验证覆盖同步反馈风险的防护，不代表原始崩溃已经完整复现。"
+  }
+}

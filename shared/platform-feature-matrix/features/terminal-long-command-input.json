@@ -1,0 +1,58 @@
+{
+  "id": "terminal-long-command-input",
+  "area": "工作台",
+  "group": "终端",
+  "capability": "将编辑器选中文本送入新终端，部分 Shell 的长命令改用临时脚本执行",
+  "owner": "Terminal",
+  "verification": "选中一条命令，执行“在终端运行选中内容”；在命令提示符或 PowerShell 中选择超过单行阈值的命令，核对执行结果；关闭终端检查临时脚本清理。",
+  "notes": "仅命令提示符和 PowerShell 的长命令使用用户缓存中的临时脚本；其他 Shell 原样发送选中文本，不承诺绕过所有 Shell 的输入限制。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/terminal_commands.go",
+      "desktop/internal/workbench/commands.go",
+      "desktop/internal/workbench/terminals.go",
+      "desktop/internal/shellkind"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/terminal_commands.go",
+      "desktop/internal/workbench/commands.go",
+      "desktop/internal/workbench/terminals.go",
+      "desktop/internal/shellkind"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/terminal_commands.go",
+      "desktop/internal/workbench/commands.go",
+      "desktop/internal/workbench/terminals.go",
+      "desktop/internal/shellkind"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Terminal"
+      ],
+      "implementationStatus": "platform-specific",
+      "verificationStatus": "not-applicable"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/crates/terminal/src/connection.rs",
+        "windows/tauri/src-tauri/src/terminal.rs"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "notes": "仅在 IDE 后端为 cmd.exe/PowerShell 的超长多行文本创建一次性脚本；不修改系统 Shell 配置。"
+  }
+}

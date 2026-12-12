@@ -1,0 +1,110 @@
+{
+  "id": "git-diff-review",
+  "area": "版本控制",
+  "group": "Git",
+  "capability": "查看并排或统一差异，查找内容并按修改块暂存、取消暂存或回退",
+  "owner": "Git",
+  "verification": "从变更列表打开差异，切换并排和统一视图，查找、展开折叠行、跳转差异并忽略空白；逐块暂存及回退，检查确认期间目标变化会拒绝执行，覆盖不同换行格式。 #2793：TestDiffTabFindKeepsTheSelectionWhileTheSideIsEdited 覆盖工作副本侧键入后光标不动及编辑后 Next/Previous 的落点（Linux 无头 + -race + 稳定性计时通过）；原生窗口未执行，verificationStatus 保持 pending。同一测试覆盖在工作副本侧末尾键入后 Next 回绕到左侧首个匹配、Previous 落在右侧最后一个匹配。",
+  "notes": "有修改块计划时工作副本侧只读；无块计划且关联可编辑文档时才可编辑。远端拉取请求差异只读。 #2793：Diff 查找栏有查询时，在可编辑的工作副本侧键入只刷新标记与计数，不再自动选中第一个匹配（以前会移动光标，下一次键入覆盖匹配）；只有查询或被搜索的侧编辑器变化时才定位匹配，编辑后按 Next 落在聚焦侧光标后的第一个匹配。光标在该侧最后一个匹配之后时，Next/Previous 按两侧合并顺序回绕，不在单侧内回绕。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/git_review.go",
+      "desktop/internal/workbench/difftab.go",
+      "desktop/internal/workbench/difftab_view.go",
+      "desktop/internal/workbench/difftab_edit.go",
+      "desktop/internal/workbench/difftab_whitespace.go",
+      "desktop/internal/workbench/diff_find.go",
+      "desktop/internal/workbench/gitreview_actions.go",
+      "desktop/internal/workbench/difftab_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/git_review.go",
+      "desktop/internal/workbench/difftab.go",
+      "desktop/internal/workbench/difftab_view.go",
+      "desktop/internal/workbench/difftab_edit.go",
+      "desktop/internal/workbench/difftab_whitespace.go",
+      "desktop/internal/workbench/diff_find.go",
+      "desktop/internal/workbench/gitreview_actions.go",
+      "desktop/internal/workbench/difftab_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/git_review.go",
+      "desktop/internal/workbench/difftab.go",
+      "desktop/internal/workbench/difftab_view.go",
+      "desktop/internal/workbench/difftab_edit.go",
+      "desktop/internal/workbench/difftab_whitespace.go",
+      "desktop/internal/workbench/diff_find.go",
+      "desktop/internal/workbench/gitreview_actions.go",
+      "desktop/internal/workbench/difftab_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Git",
+        "macos/Sources/Lithe/Views/Diff",
+        "macos/Sources/Lithe/Theme/LitheTheme.swift",
+        "macos/Tests/LitheTests/DiffAppearanceTests.swift",
+        "macos/Sources/Lithe/Views/Diff/DiffScrollSynchronization.swift",
+        "macos/Sources/Lithe/Views/Diff/DiffUnifiedPaneView.swift",
+        "macos/Tests/LitheTests/DiffScrollSynchronizationTests.swift",
+        "macos/Sources/Lithe/Models/Diff/DiffSplitLayout.swift",
+        "macos/Sources/LitheGitModule/Application/GitFeatureModel.swift",
+        "macos/Sources/Lithe/Models/AppModel/AppModel+WorkbenchClose.swift",
+        "macos/Tests/LitheTests/EditorTabOrderFeatureModelTests.swift",
+        "macos/Sources/Lithe/Views/Components/LitheCenteredPopup.swift",
+        "macos/Tests/LitheTests/LitheCenteredPopupTests.swift",
+        "macos/Tests/LitheGitModuleTests/GitModuleTests.swift",
+        ".agents/notes/implemented/architecture/2026-10-12-editor-tab-split-docking.md",
+        "macos/Sources/LitheGitModule/Models/GitRepositoryDiffSession.swift",
+        "macos/Sources/Lithe/Views/Diff/RepositoryDiffSessionView.swift",
+        "macos/Sources/Lithe/Models/AppModel/AppModel+VcsProviders.swift",
+        "macos/Sources/Lithe/Views/Vcs/VcsProviderHistoryAndDiffViews.swift",
+        "macos/Tests/LitheTests/VcsProviderHostTests.swift",
+        ".agents/notes/implemented/feature/2026-10-29-commit-file-context-actions.md"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "notes": "工作树更改详情可打开选中checkout的工作区Diff，不隐式切换活动仓库；已有整文件与块级暂存/取消暂存/回滚后刷新对应inspection，保留已加载历史与cursor，Diff文件仍有变更时更新、变干净后关闭。正常主仓库刷新优先从对应工作树inspection解析所选文件，不因主仓库同名文件缺失而清空linked-worktree Diff。 macOS Commit 右键在新标签页中显示差异允许同文件创建独立比较；普通显示仍去重。插件 VCS 比较复用普通 repositoryDiff 标签及分屏，不激活 Git；占位标签拥有异步任务，关闭标签/工作区取消并清理，迟到成功/失败不复活或抢焦点。"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/git",
+        "windows/tauri/src/features/viewer",
+        "windows/tauri/src/features/git/utils/diff-buffer-label.ts",
+        "windows/tauri/src/features/git/api/git-diff-api.ts",
+        "windows/tauri/src/features/git/utils/git-diff-helpers.ts",
+        "windows/tauri/src/features/git/api/git-status-api.test.ts",
+        ".agents/notes/implemented/feature/2026-10-04-windows-commit-file-diff-preview.md",
+        "windows/tauri/src/features/git/hooks/use-commit-diff-review.ts",
+        "windows/tauri/src/features/git/services/commit-diff-review.ts",
+        "rust/crates/core/src/tests/git_diff_blocks.rs",
+        "windows/tauri/src/features/git/components/diff/monaco-commit-block-controls.ts",
+        "windows/tauri/src/features/tabs/utils/tab-chrome-buffer.ts",
+        "windows/tauri/src/features/git/hooks/use-git-diff-actions.test.tsx",
+        "windows/tauri/src/features/git/hooks/use-commit-diff-review.test.tsx",
+        "rust/crates/git/src/diff.rs",
+        "rust/crates/core/src/tests/git.rs",
+        "windows/tauri/src/features/git/components/diff/commit-file-diff-toolbar.tsx",
+        "windows/tauri/src/features/git/components/status/git-status-panel.tsx",
+        "windows/tauri/src/features/git/components/status/git-workspace-status-panel.test.tsx",
+        "windows/tauri/src/features/git/components/diff/independent-commit-diff-surface.test.ts",
+        "windows/tauri/src/platform/core-result-adapter.diff.test.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "verified"
+    },
+    "notes": "Windows Commit 单文件预览复用 Repository Diff 的新页面：中央行号、动态连接带、独立轨道与对应行同步，右侧块级包含框、左侧回退双箭头和手动/事件刷新。点击文件保持 HEAD 到工作区的完整比较，块包含通过真实暂存/取消暂存同步到文件列表；提交只使用已包含块的暂存内容。相邻修改不因 Git hunk 上下文合并而一起包含。回退只撤销未暂存部分并保留已有包含内容，点击双箭头按「丢弃前确认」设置执行（2026-10-17 规则变更，此前为直接执行），写入前重新验证快照；块写入期间提交保护，刷新保留滚动位置。核对新增/删除单标题、没有外圈与增删符号、轨道背景色一致、明暗主题和统一 gutter widget；真实临时仓库与有界组件回归已覆盖，完整 WebView2 的勾选、刷新及提交视觉/原生验收仍 pending。gutter 入口的整文件差异保持原标签。 修复状态映射备用入口和旧预览缺少工作区目标导致块控件缺失；按原显示路径解析嵌套仓库并补全元数据，迟到解析不得覆盖新比较。中央行号取消重复内边距并固定按钮左缘，关闭只读整行光标底色及内容宿主 title 气泡。真实 Chromium 中加载生产 React/Monaco，核对 Commit/Log 字体与色值、恢复缺失目标、块包含/取消/回退和滚动时控件及连接带位置；IPC 使用可控返回，不替代原生 WebView2 验收。 修复原生 Git 监听与只读快照的刷新循环：快照索引改用系统临时目录，不再创建 .git 子目录；保留外部变更监听与快照失效保护。真实 Git 回归检查读取前后仓库元数据目录时间及真实索引字节不变。 2026-10-05 完整原生 WebView2 独立配置验收通过 Commit 文件点击显示块框/双箭头、部分包含同步文件列表、回退保留索引及实际提交只包含勾选块；完整主题/长文件/快捷键验收仍 pending。 Windows Diff 取消默认上下文折叠，中央行号增加留白及主题边界竖线，Commit 每侧额外预留块控件宽度；双箭头与勾选框放在各自行号列的图标区，距外侧竖线保留对称留白、与数字保持间隔，不贴代码边缘。整文件新增保持无外圈。 行号与图标间距进一步收紧，方框水平居中于右侧行号和外侧竖线之间，左侧双箭头与行号镜像对齐，图标两侧等距；控件按首个改动行垂直居中；Commit 单文件预览保留轻量文件顺序，下箭头到最后差异后按需进入下一文件并定位首个改动，同一标签不循环。块包含、手动及事件刷新保留导航顺序，切换或关闭使迟到读取失效。 审核修复：EOF/CRLF 有损显示标识阻止新旧 Diff 的块写入，保留整文件入口；HEAD 到磁盘为空时显示真实暂存区内容并标注版本，显示回退不改变写入身份。整文件三态直接读取 staged/worktree，覆盖二进制、重命名及没有安全块的情况。新旧 Diff 块级双箭头 2026-10-17 起与文件/整仓库的丢弃确认统一遵守设置，设置描述已同步更新范围。Unix 临时索引目录在创建时设置 0700，保持原子占有及错误/正常销毁清理；Windows 保持用户临时目录继承权限。 Windows 两处单文件 Diff 共用工具栏：显示选项移到左侧，右端显示 IDEA 差异统计及 Commit included 数；英文文案、单复数和空白符稳定开关名参考 Community 源码。组件回归覆盖统计及开关行为，原生视觉验收 pending。 Windows 上下差异箭头补齐双向跨文件导航；Commit 列表从活动工作区预览的仓库/路径同步行选择和一次性虚拟滚动，沿用原有加载代次保护。组件回归覆盖双向边界、嵌套仓库、折叠展开、刷新及焦点/include 保持，完整原生验收 pending。 2026-10-06：用户确认 PR #1083 涉及的 Windows 功能改动均已完成实机测试，未发现问题；实机验收依据为用户反馈。 2026-10-22：Windows 单文件并排预览在 Git 连续变更块内部增加仅显示的 IDEA 式子块拆分（参考 Community ByWord.compareAndSplit / LineFragmentSplitter）：按块内行词元相似度配对，完全相同的行按上下文不绘制，仅单侧存在的行恢复新增绿/删除灰，其余相似行保持修改蓝；无共享词元的相邻子块仍合并为修改块，超预算回退为整个 Git 块。Git 脚本、差异计数、块包含、回退与导航不变，单个 Git 块的控件只绘制一次。真实 17_menus.jsonl 的 115/113 行单块被拆出第 2、3 行新增子块；完整 WebView2 像素验收仍 pending。 2026-10-22 起文件导航按用户看到的列表顺序：Commit 面板单文件/批量 Diff 使用仓库→changelist→文件夹树或状态分组的行顺序，Git Log 提交预览、完整提交、范围与离散多选 Diff 使用提交文件树顺序；未跟踪目录汇总行不参与导航，重复路径稳定相邻。展示顺序由 orderGitStatusFilesForDisplay 与 gitFileTreeOrder 共用，面板和导航不再各自排序；组件回归覆盖混合状态与重复路径。 复用标签标题随当前选中比较更新：Git Log 预览箭头切换文件后，标签栏比较选中文件名而不是只看虚拟路径。 macOS 仓库 Diff 不再在根编辑区覆盖标签栏；采用带 UUID 的独立 repositoryDiff 标签及 GitRepositoryDiffSession：不同文件、提交、目录和引用比较可以并存，同一比较复用已有标签，服务与写入工作流仍由 GitFeatureModel 共享。EditorTabOrderFeatureModelTests 在深浅主题覆盖八种入口的实际原生分组、切换、分屏与关闭，GitModuleTests 覆盖异步结果隔离；Windows 现有 working-tree/commit-file-preview 已走普通标签，仅核对源码，完整两端工作区验收仍 pending。 Windows 普通 Diff 直接呈现 Core 的逐文件结构及保真 hunk；无效 UTF-8 不允许块写入，真实 Windows 界面验收 pending。"
+  }
+}

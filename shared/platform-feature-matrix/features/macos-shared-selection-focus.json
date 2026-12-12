@@ -1,0 +1,57 @@
+{
+  "id": "macos-shared-selection-focus",
+  "area": "工作台",
+  "group": "界面样式",
+  "capability": "列表选中行随窗口激活或失焦切换颜色，并保留选择",
+  "owner": "Workbench",
+  "verification": "在项目树和版本记录文件列表选中一项，切换到其他窗口再返回；明暗主题下检查选中颜色随窗口焦点变化且选择不丢失；再在同窗不同列表之间切换。",
+  "notes": "工作台按窗口焦点统一切换选中色；没有覆盖所有列表之间独立焦点转移的统一失焦样式。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/theme.go",
+      "desktop/internal/workbench/window_sessions.go",
+      "desktop/internal/treelist/treelist.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/theme.go",
+      "desktop/internal/workbench/window_sessions.go",
+      "desktop/internal/treelist/treelist.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/theme.go",
+      "desktop/internal/workbench/window_sessions.go",
+      "desktop/internal/treelist/treelist.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Theme/LitheTheme.swift",
+        "macos/Sources/Lithe/Views/Components/LitheToolWindowTabStyle.swift",
+        "macos/Tests/LitheTests/LitheTreeRowStyleTests.swift",
+        "macos/Tests/LitheTests/EditorTabOrderFeatureModelTests.swift",
+        ".agents/notes/implemented/simplification/2026-09-30-macos-shared-dropdown-style.md"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/file-explorer/styles/file-explorer-tree.css"
+      ],
+      "implementationStatus": "platform-specific",
+      "verificationStatus": "not-applicable"
+    }
+  }
+}

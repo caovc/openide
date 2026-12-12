@@ -1,0 +1,89 @@
+{
+  "id": "terminal-interaction",
+  "area": "工作台",
+  "group": "终端",
+  "capability": "终端支持文本和图片粘贴、选区复制与搜索、块选择及光标设置",
+  "owner": "Terminal",
+  "verification": "在终端拖选复制、块选择并按选中文字搜索，粘贴文本和剪贴板图片，调整面板大小；修改光标形状和粗细；Windows 有选区时按 Ctrl+C 复制，无选区时检查中断命令。",
+  "notes": "macOS 使用 Command 复制粘贴，可设置 Option 作为 Meta，并优先选择可用图标字体；Linux 使用 Ctrl+Shift 复制粘贴，普通 Ctrl+C 始终交给程序；Windows 普通 Ctrl+C 仅在有选区时复制。图片粘贴仅本地终端，写入用户缓存后粘贴路径。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/termview/input.go",
+      "desktop/internal/termview/selection.go",
+      "desktop/internal/termview/find.go",
+      "desktop/internal/termview/paint.go",
+      "desktop/internal/workbench/terminal_paste_image.go",
+      "desktop/internal/workbench/terminal_env.go",
+      "desktop/internal/workbench/fonts.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/termview/input.go",
+      "desktop/internal/termview/selection.go",
+      "desktop/internal/termview/find.go",
+      "desktop/internal/termview/paint.go",
+      "desktop/internal/workbench/terminal_paste_image.go",
+      "desktop/internal/workbench/terminal_env.go",
+      "desktop/internal/workbench/fonts.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/termview/input.go",
+      "desktop/internal/termview/selection.go",
+      "desktop/internal/termview/find.go",
+      "desktop/internal/termview/paint.go",
+      "desktop/internal/workbench/terminal_paste_image.go",
+      "desktop/internal/workbench/terminal_env.go",
+      "desktop/internal/workbench/fonts.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Terminal",
+        "macos/Sources/Lithe/Platform/MacOS/Terminal/MacTerminalTransport.swift",
+        "macos/Tests/LitheTests/BundledUIFontTests.swift",
+        "macos/Sources/Lithe/Platform/MacOS/UI/MacBundledFontRegistry.swift",
+        "macos/Tests/LitheTests/TerminalPlacementFeatureModelTests.swift",
+        "macos/Sources/Lithe/Views/Workbench/WorkbenchToolWindowDock.swift",
+        "macos/Tests/LitheTests/WorkbenchSurfaceBackgroundTests.swift",
+        "macos/Sources/Lithe/Platform/MacOS/UI/MacShortcutDetector.swift",
+        "macos/Tests/LitheTests/TerminalShortcutInputPolicyTests.swift",
+        "macos/Sources/Lithe/Views/Workbench/SplitHandleView.swift",
+        "macos/Sources/Lithe/Views/Components/LitheSplitPaneView.swift",
+        "macos/Tests/LitheTests/GitLogReferenceResizeTests.swift",
+        "macos/Tests/LitheTests/SplitHandleHitTestTests.swift",
+        "macos/Tests/LitheTests/DiffScrollSynchronizationTests.swift",
+        "macos/Sources/Lithe/Core/Rust/RustTerminalLinks.swift",
+        "shared/fixtures/terminal/link-target-v1.json",
+        "macos/Tests/LitheTests/KeymapTerminalCoreFixtureTests.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/terminal",
+        "windows/tauri/src/features/terminal/hooks/use-terminal-addons.ts",
+        ".agents/notes/implemented/simplification/2026-10-08-windows-terminal-direct-web-links.md",
+        "windows/tauri/src/features/terminal/utils/terminal-keyboard.ts",
+        "windows/tauri/src/features/terminal/utils/terminal-keyboard.test.ts",
+        "rust/crates/terminal/src/link.rs",
+        "shared/fixtures/terminal/link-target-v1.json",
+        "windows/tauri/src/features/terminal/utils/terminal-file-links.ts",
+        "windows/tauri/src/features/terminal/utils/terminal-file-links.test.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    }
+  }
+}

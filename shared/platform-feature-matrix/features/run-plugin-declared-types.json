@@ -1,0 +1,51 @@
+{
+  "id": "run-plugin-declared-types",
+  "area": "运行与调试",
+  "group": "运行配置",
+  "capability": "运行配置对话框展示插件声明的类型、图标和表单，保存后可从统一入口启动。",
+  "owner": "Run",
+  "verification": "用合成插件声明两种运行类型及文本、选择、复选、路径和参数字段，检查类型菜单、明暗图标、字段条件与校验；保存后从标题栏和配置列表运行。",
+  "notes": "类型及字段语义由插件与核心提供；未启用或不兼容的插件配置不能运行。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/runconfig_types.go",
+      "desktop/internal/workbench/runconfig_form.go",
+      "desktop/internal/workbench/runconfig_form_view.go",
+      "desktop/internal/workbench/runconfig_dialog.go",
+      "desktop/internal/workbench/runconfig.go",
+      "desktop/internal/core/run_config.go",
+      "desktop/internal/pluginicons/pluginicons.go",
+      "desktop/internal/workbench/runconfig_types_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/runconfig_types.go",
+      "desktop/internal/workbench/runconfig_form.go",
+      "desktop/internal/workbench/runconfig_form_view.go",
+      "desktop/internal/workbench/runconfig_dialog.go",
+      "desktop/internal/workbench/runconfig.go",
+      "desktop/internal/core/run_config.go",
+      "desktop/internal/pluginicons/pluginicons.go",
+      "desktop/internal/workbench/runconfig_types_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/runconfig_types.go",
+      "desktop/internal/workbench/runconfig_form.go",
+      "desktop/internal/workbench/runconfig_form_view.go",
+      "desktop/internal/workbench/runconfig_dialog.go",
+      "desktop/internal/workbench/runconfig.go",
+      "desktop/internal/core/run_config.go",
+      "desktop/internal/pluginicons/pluginicons.go",
+      "desktop/internal/workbench/runconfig_types_test.go"
+    ]
+  }
+}

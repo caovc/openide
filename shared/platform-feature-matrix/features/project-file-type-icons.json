@@ -1,0 +1,63 @@
+{
+  "id": "project-file-type-icons",
+  "area": "工作台",
+  "group": "项目侧边栏",
+  "capability": "项目树、标签页和搜索结果按文件类型显示专用图标",
+  "owner": "Workbench",
+  "verification": "打开包含文本、代码、构建描述及锁文件的项目，核对项目树、编辑器标签和全局搜索中的文件图标一致；切换明暗主题检查图标可见。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/fileicons/fileicons.go",
+      "desktop/internal/workbench/filetree_view.go",
+      "desktop/internal/workbench/tabstrip.go",
+      "desktop/internal/workbench/search_everywhere_view.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/fileicons/fileicons.go",
+      "desktop/internal/workbench/filetree_view.go",
+      "desktop/internal/workbench/tabstrip.go",
+      "desktop/internal/workbench/search_everywhere_view.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/fileicons/fileicons.go",
+      "desktop/internal/workbench/filetree_view.go",
+      "desktop/internal/workbench/tabstrip.go",
+      "desktop/internal/workbench/search_everywhere_view.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Theme/LitheIcons.swift",
+        "macos/Resources/IDEAIcons/fileTypes",
+        "macos/Tests/LitheTests/LitheCoreLogicTests.swift",
+        "macos/Tests/LitheTests/FileTypeIconResourceTests.swift"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "windows/tauri/scripts/idea-file-icon-mappings.json",
+        "windows/tauri/scripts/generate-idea-file-icons.ts",
+        "windows/tauri/scripts/lithe-file-icons",
+        "windows/tauri/src/extensions/bundled/icon-themes/idea/extension.json",
+        "windows/tauri/src/extensions/bundled-extension-manifests.test.ts"
+      ]
+    }
+  },
+  "notes": "Viva：fileicons/fileicons.go 的 fileKind 覆盖 .gitignore/.gitattributes、go.mod/go.sum、Makefile 与 *.mk、package.json、*.lock（含 bun.lock、Cargo.lock）、README、LICENSE、*.java（svg/java.svg 与 java_dark.svg 取自旧版 macOS 客户端 IDEAIcons/expui/fileTypes）；项目树、标签页和 Search Everywhere 调用 ForFile。NOTICE 不在分类中，仍显示文本图标。 2026-11-17（#2112）：graphql 与 protoFile 取自 JetBrains（intellij-community expui/fileTypes 与 intellij-plugins protobuf newui，Apache 2.0，带深色版本）；lua.svg 是 vscode-icons 绘制的官方 Lua 标志（Lua.org 标志条款，只把具名颜色改成十六进制）；zig.svg 改编自 ziglang/logo 的官方 zig-mark（CC BY-SA 4.0）；cmake.svg 取 vscode-cmake-tools 标志里的 CMake 三角（MIT，去掉扳手）。这三个品牌图标保持官方配色，深色主题共用同一张。来源与修改见 fileicons/NOTICE。 2026-12-08（#2820）：清理 fileicons/fileicons.go 中从未被包外调用的 ForType、ForSymbol 函数及 kindTypeSymbol、kindSymbol 映射与对应测试（fileicons_test.go），并修正包注释；保留 Class、ClassDark、Variable 图标资源供后续符号图标复用，文件与目录图标行为及两端验证状态不变。"
+}

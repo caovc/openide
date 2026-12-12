@@ -1,0 +1,548 @@
+package workbench
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"time"
+
+	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/vivaui/viva/app"
+)
+
+// This file watches the Git metadata of the open project: the repository's git directory,
+// the common directory that linked worktrees share, and its refs tree (local branches and
+// remote-tracking refs). Native watches only report paths; Core decides what a path means
+// (a context change, an ignore rule, a metadata write, or an index-only write), and the
+// window refreshes the status from that answer. Idle watches hold no timer, and closing the
+// project releases them.
+//
+// An edit to a file of the working tree writes no Git metadata, so these watches never see it.
+// The watch of the project folder and the editor's saves report such changes
+// (observeWorktreeChange), whether the window is in front or not, and activating the window reads
+// the status once more for a change a watch missed (resumeGitObservation).
+// Note: 工作区变化的读取节奏见 .agents/notes/implemented/bug-fix/2026-12-08-git-status-follows-working-tree.md
+
+const (
+	// gitObserveDebounce coalesces the burst of writes one Git command makes.
+	gitObserveDebounce = 150 * time.Millisecond
+	// gitObserveMaxPaths is the most changed paths kept for one classification. Beyond it the
+	// change is handled as a full rescan.
+	gitObserveMaxPaths = 512
+	// gitWorktreeQuiet is how long the working tree stays unchanged before its change is read: a
+	// save, or the burst of files one tool writes, is read once and at once.
+	gitWorktreeQuiet = 200 * time.Millisecond
+	// gitWorktreeInterval is the least time between two reads of working-tree changes, and the
+	// longest a change waits for a tree that never goes quiet. A build or a running program can
+	// write without pause or every few hundred milliseconds, and each read runs Git over the whole
+	// repository and the reads that follow a status (gitStatusPublished). Metadata changes are not
+	// held by it.
+	gitWorktreeInterval = 2 * time.Second
+)
+
+// worktreePace is how reads of working-tree changes are paced: quiet is gitWorktreeQuiet and
+// interval is gitWorktreeInterval.
+type worktreePace struct{ quiet, interval time.Duration }
+
+var defaultWorktreePace = worktreePace{quiet: gitWorktreeQuiet, interval: gitWorktreeInterval}
+
+// deadline is the latest a read of working-tree changes waiting since start begins: a tree that
+// never goes quiet is read one interval after the wait began, and not sooner than earliest.
+func (w worktreePace) deadline(start, earliest int64) int64 {
+	return max(start+int64(w.interval), earliest)
+}
+
+// due is when a read of working-tree changes begins: once the tree has been quiet since its last
+// change, no sooner than earliest and no later than deadline.
+func (w worktreePace) due(last, earliest, deadline int64) int64 {
+	return min(max(last+int64(w.quiet), earliest), deadline)
+}
+
+// gitObserveEpoch is the origin of the monotonic times the working-tree wait compares.
+var gitObserveEpoch = time.Now()
+
+// gitObserveNow is the monotonic time since gitObserveEpoch, in nanoseconds.
+func gitObserveNow() int64 { return int64(time.Since(gitObserveEpoch)) }
+
+// gitObserveKernel is what the metadata observation asks of the kernel.
+type gitObserveKernel interface {
+	GitWatchContextOf(ctx context.Context, root string) (core.GitWatchContext, bool, error)
+	GitClassifyMetadataChanges(ctx context.Context, metadata core.GitMetadataContext, paths []string) ([]core.GitMetadataEvent, error)
+}
+
+// gitObservation is the Git metadata watch of the open project.
+type gitObservation struct {
+	// gen counts the starts; a resolution answered for an older start is dropped.
+	gen      int
+	metadata *core.GitMetadataContext
+	watches  map[string]*documentWatch
+	// paths are changed paths waiting for classification; full asks for a rescan whatever
+	// the paths say.
+	paths   []string
+	full    bool
+	running bool
+	// revision counts the changes that can move history (commits, refs, HEAD or config), so
+	// a consumer such as the inline blame refreshes on it and not on index writes.
+	revision int
+	// remote are a remote workspace's host watches of its metadata folders, in place of watches
+	// (remote_git.go).
+	remote map[string]*remoteGitWatch
+	// worktree asks for a status read after a file of the working tree changed. It stays set
+	// until a status read starts, which covers every change reported before it.
+	worktree bool
+	// worktreeAt is when the working tree last changed (gitObserveNow). Only the window thread
+	// stores it; a read waiting for a quiet working tree loads it in the background.
+	worktreeAt atomic.Int64
+	// readAt is when the last status read of the project ended (gitObserveNow, gitReadFinished),
+	// from which the next read of a working-tree change keeps gitWorktreeInterval: a read that
+	// takes longer than the interval still leaves the interval free of reads.
+	readAt int64
+	// hurry is closed to end the wait of a running read for a quiet working tree when a metadata
+	// change arrives: that read reads nothing and the next one takes both. nil while no read waits.
+	hurry chan struct{}
+	// refsTooLarge records that watching the shared refs directory exceeded the platform
+	// tree-watch limit and fell back to refs/heads + refs/remotes.
+	refsTooLarge bool
+	// refsPending deduplicates background stat checks when a late-created refs directory appears.
+	refsPending bool
+	// openWatch overrides native directory/tree watch creation in deterministic package tests.
+	openWatch func(dir string, tree bool, wake func()) (documentDirectoryWatch, error)
+}
+
+// gitWatchTarget is one local Git metadata directory to observe. When tree is true,
+// subdirectories are observed recursively (for refs, covering nested local branches
+// and refs/remotes/<remote>/...); otherwise only direct entries of dir are watched.
+type gitWatchTarget struct {
+	dir  string
+	tree bool
+}
+
+func gitCommonDirectory(metadata *core.GitMetadataContext) string {
+	if metadata == nil {
+		return ""
+	}
+	if metadata.GitCommonDirectory != "" {
+		return metadata.GitCommonDirectory
+	}
+	return metadata.GitDirectory
+}
+
+// localGitWatchTargets returns the metadata directories to observe for a local repository.
+// Watching the shared refs directory as a tree covers both local branches (refs/heads/...)
+// and remote-tracking refs (refs/remotes/<remote>/...) without watching objects, logs, or
+// other worktrees.
+func localGitWatchTargets(watch core.GitWatchContext) []gitWatchTarget {
+	targets := []gitWatchTarget{{dir: watch.GitDirectory}}
+	common := watch.GitCommonDirectory
+	if common == "" {
+		common = watch.GitDirectory
+	}
+	if common != watch.GitDirectory {
+		targets = append(targets, gitWatchTarget{dir: common})
+	}
+	if common != "" {
+		refs := filepath.Join(common, "refs")
+		if info, err := os.Stat(refs); err == nil && info.IsDir() {
+			targets = append(targets, gitWatchTarget{dir: refs, tree: true})
+		}
+	}
+	return targets
+}
+
+func openGitDirectoryWatch(dir string, tree bool, wake func()) (documentDirectoryWatch, error) {
+	var (
+		watch *app.DirectoryWatch
+		err   error
+	)
+	if tree {
+		watch, err = app.WatchTree(dir, nil, wake)
+	} else {
+		watch, err = app.WatchDirectory(dir, wake)
+	}
+	if watch == nil {
+		return nil, err
+	}
+	return watch, err
+}
+
+// startGitObservation resolves the metadata roots of the project in the background and
+// installs their watches. The first answer rescans the status once. Finding the roots runs Git,
+// so a project in safe mode is observed once it is trusted (applyProjectTrust). A remote
+// workspace's Git runs on its host, which watches the metadata too, so it is observed while it
+// has a session (remote_git.go).
+func (a *App) startGitObservation(p *project) {
+	a.startGitObservationWithFallback(p, false)
+}
+
+func (a *App) startGitObservationWithFallback(p *project, refreshWithoutWatch bool) {
+	if p.safeMode() || p.observe.metadata != nil || p.observe.watches != nil || p.observe.remote != nil {
+		return
+	}
+	remote := p.remote != nil
+	if remote && (p.remote.closed || p.remote.session == "") {
+		return
+	}
+	kernel, ok := a.kernel.(gitObserveKernel)
+	if !ok {
+		if refreshWithoutWatch {
+			a.loadGit(p)
+		}
+		return
+	}
+	p.observe.gen++
+	gen, root := p.observe.gen, p.root
+	statusGen := p.gitStatusGeneration.Load()
+	a.background(p, gitTimeout, func(ctx context.Context) func(*App) {
+		watch, found, err := kernel.GitWatchContextOf(core.AutomaticRefresh(ctx), root)
+		var (
+			remoteDirs []string
+			targets    []gitWatchTarget
+		)
+		if remote && found && err == nil {
+			remoteDirs = remoteGitDirectories(watch)
+		} else if found && err == nil {
+			targets = localGitWatchTargets(watch)
+		}
+		return func(a *App) {
+			o := &p.observe
+			if a.project != p || o.gen != gen {
+				return
+			}
+			if err != nil {
+				a.backgroundFailed("git_metadata_watch", p.logError(documentLogError(err)))
+			}
+			if err != nil || !found {
+				if refreshWithoutWatch && statusGen == p.gitStatusGeneration.Load() {
+					a.loadGit(p)
+				}
+				return
+			}
+			o.metadata = &core.GitMetadataContext{
+				RepositoryRoot:     watch.RepositoryRoot,
+				GitDirectory:       watch.GitDirectory,
+				GitCommonDirectory: watch.GitCommonDirectory,
+				WorkspaceRoot:      p.root,
+			}
+			if remote {
+				a.startRemoteGitWatches(p, remoteDirs)
+			} else {
+				o.watches = make(map[string]*documentWatch, len(targets))
+				for _, target := range targets {
+					a.startGitWatch(p, target)
+				}
+			}
+			o.full = true
+			a.scheduleGitObservation(p)
+		}
+	})
+}
+
+// startGitWatch installs the native watch of one metadata directory.
+func (a *App) startGitWatch(p *project, target gitWatchTarget) {
+	o := &p.observe
+	if o.watches == nil {
+		o.watches = make(map[string]*documentWatch)
+	}
+	if _, ok := o.watches[target.dir]; ok {
+		return
+	}
+	open := o.openWatch
+	if open == nil {
+		open = openGitDirectoryWatch
+	}
+	slot := &documentWatch{}
+	o.watches[target.dir] = slot
+	a.tasks.running.Add(1)
+	wake := func() {
+		a.post(func(a *App) { a.drainGitWatch(p, target, slot) })
+	}
+	go func() {
+		defer a.tasks.running.Done()
+		watch, err := open(target.dir, target.tree, wake)
+		slot.finish(watch, err)
+		wake()
+	}()
+}
+
+// drainGitWatch takes the names a metadata directory reported and schedules their
+// classification.
+func (a *App) drainGitWatch(p *project, target gitWatchTarget, slot *documentWatch) {
+	if a.project != p || p.observe.watches[target.dir] != slot {
+		return
+	}
+	watch, ready, err := slot.state()
+	if ready {
+		// The watch was installed after the last status: one rescan covers the gap.
+		p.observe.full = true
+		if err != nil {
+			a.backgroundFailed("git_metadata_watch", documentLogError(err))
+			if target.tree && errors.Is(err, app.ErrWatchTooLarge) {
+				if common := gitCommonDirectory(p.observe.metadata); common != "" && target.dir == filepath.Join(common, "refs") {
+					p.observe.refsTooLarge = true
+					slot.close()
+					delete(p.observe.watches, target.dir)
+					a.startGitRefFallbackWatches(p, target.dir)
+				}
+			}
+		}
+	}
+	if watch != nil {
+		changes := watch.Changes(nil)
+		if changes.Resync {
+			// Events were dropped or the directory was replaced: rescan and watch again.
+			p.observe.full = true
+			slot.close()
+			delete(p.observe.watches, target.dir)
+			a.startGitWatch(p, target)
+		} else {
+			for _, name := range changes.Names {
+				a.addGitPath(p, filepath.Join(target.dir, filepath.FromSlash(name)))
+				if !target.tree && !p.observe.refsTooLarge && !p.observe.refsPending && name == "refs" {
+					if common := gitCommonDirectory(p.observe.metadata); common != "" && target.dir == common {
+						refsDir := filepath.Join(common, "refs")
+						if _, ok := p.observe.watches[refsDir]; !ok {
+							a.startGitRefTreeIfDir(p, refsDir)
+						}
+					}
+				}
+			}
+		}
+	}
+	a.scheduleGitObservation(p)
+}
+
+// startGitRefFallbackWatches narrows watching to refs/heads (non-recursive) and refs/remotes
+// when watching the entire refs directory exceeds the platform tree-watch limit (for example
+// a repository with thousands of tag directories on Linux).
+func (a *App) startGitRefFallbackWatches(p *project, refsDir string) {
+	gen := p.observe.gen
+	headsDir := filepath.Join(refsDir, "heads")
+	remotesDir := filepath.Join(refsDir, "remotes")
+	a.background(p, gitTimeout, func(ctx context.Context) func(*App) {
+		var targets []gitWatchTarget
+		if info, err := os.Stat(headsDir); err == nil && info.IsDir() {
+			targets = append(targets, gitWatchTarget{dir: headsDir})
+		}
+		if info, err := os.Stat(remotesDir); err == nil && info.IsDir() {
+			targets = append(targets, gitWatchTarget{dir: remotesDir, tree: true})
+		}
+		return func(a *App) {
+			if a.project != p || p.observe.gen != gen || p.observe.watches == nil {
+				return
+			}
+			for _, target := range targets {
+				a.startGitWatch(p, target)
+			}
+		}
+	})
+}
+
+// startGitRefTreeIfDir installs the recursive refs tree watch when a repository that had no
+// refs directory at open time creates one later.
+func (a *App) startGitRefTreeIfDir(p *project, refsDir string) {
+	o := &p.observe
+	o.refsPending = true
+	gen := o.gen
+	a.background(p, gitTimeout, func(ctx context.Context) func(*App) {
+		info, err := os.Stat(refsDir)
+		isDir := err == nil && info.IsDir()
+		return func(a *App) {
+			if a.project != p || p.observe.gen != gen {
+				return
+			}
+			p.observe.refsPending = false
+			if isDir && p.observe.watches != nil && !p.observe.refsTooLarge {
+				a.startGitWatch(p, gitWatchTarget{dir: refsDir, tree: true})
+			}
+		}
+	})
+}
+
+// addGitPath keeps one changed path, or marks a full rescan when the flood is too large.
+func (a *App) addGitPath(p *project, path string) {
+	o := &p.observe
+	if len(o.paths) >= gitObserveMaxPaths {
+		o.full = true
+		o.paths = o.paths[:0]
+		return
+	}
+	o.paths = append(o.paths, path)
+}
+
+// scheduleGitObservation starts one debounced classification of the waiting paths, or, when
+// only the working tree changed, one status read once the tree is quiet. Changes that arrive
+// meanwhile wait for the next one; a metadata change ends the wait for a quiet working tree.
+func (a *App) scheduleGitObservation(p *project) {
+	o := &p.observe
+	kernel, ok := a.kernel.(gitObserveKernel)
+	if !ok || a.project != p || o.metadata == nil {
+		return
+	}
+	if o.running {
+		if o.hurry != nil && (o.full || len(o.paths) > 0) {
+			close(o.hurry)
+			o.hurry = nil
+		}
+		return
+	}
+	// A working-tree change waits for the status read that runs; its end schedules the change
+	// (gitReadFinished).
+	if !o.full && len(o.paths) == 0 && (!o.worktree || p.gitRead.generation != 0) {
+		return
+	}
+	paths, full, worktree := o.paths, o.full, o.worktree
+	o.paths, o.full, o.running = nil, false, true
+	metadata := *o.metadata
+	var hurry chan struct{}
+	if !full && len(paths) == 0 {
+		hurry = make(chan struct{})
+		o.hurry = hurry
+	}
+	pace, changed := a.worktreePace, &o.worktreeAt
+	var earliest int64
+	if o.readAt != 0 {
+		earliest = o.readAt + int64(pace.interval)
+	}
+	a.background(p, gitTimeout, func(ctx context.Context) func(*App) {
+		cancelled := func(a *App) { p.observe.running, p.observe.hurry = false, nil }
+		if hurry != nil {
+			if !waitForQuietWorktree(ctx, pace, changed, earliest, hurry) {
+				if ctx.Err() != nil {
+					return cancelled
+				}
+				return func(a *App) { a.finishGitObservation(p, gitChangeScope{}) }
+			}
+			return func(a *App) { a.finishGitObservation(p, gitChangeScope{status: true}) }
+		}
+		timer := time.NewTimer(gitObserveDebounce)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return cancelled
+		case <-timer.C:
+		}
+		if full {
+			return func(a *App) { a.finishGitObservation(p, gitScopeOf(nil, nil)) }
+		}
+		events, err := kernel.GitClassifyMetadataChanges(ctx, metadata, paths)
+		scope := gitScopeOf(events, err)
+		scope.status = scope.status || worktree
+		return func(a *App) { a.finishGitObservation(p, scope) }
+	})
+}
+
+// waitForQuietWorktree waits for the time pace gives a read of working-tree changes, from changed,
+// the last change, and earliest. It reports false, with no read to follow, when hurry is closed or
+// ctx ends.
+func waitForQuietWorktree(ctx context.Context, pace worktreePace, changed *atomic.Int64, earliest int64, hurry <-chan struct{}) bool {
+	deadline := pace.deadline(gitObserveNow(), earliest)
+	timer := time.NewTimer(0)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-hurry:
+			return false
+		case <-timer.C:
+		}
+		wait := pace.due(changed.Load(), earliest, deadline) - gitObserveNow()
+		if wait <= 0 {
+			return true
+		}
+		timer.Reset(time.Duration(wait))
+	}
+}
+
+// observeWorktreeChange asks for one status read after files of the working tree changed, which
+// the metadata watches cannot see.
+func (a *App) observeWorktreeChange(p *project) {
+	o := &p.observe
+	if a.project != p || o.metadata == nil {
+		return
+	}
+	o.worktree = true
+	o.worktreeAt.Store(gitObserveNow())
+	a.scheduleGitObservation(p)
+}
+
+// resumeGitObservation reads the Git status of the project shown once more as the window is
+// activated: a watch can miss changes, for example on a network volume.
+func (a *App) resumeGitObservation() {
+	if p := a.project; p != nil {
+		a.observeWorktreeChange(p)
+	}
+}
+
+// gitChangeScope is what a classification means for the window: the status must be read
+// again, the history (commits, refs, HEAD, config) moved, or the repository was replaced and
+// must be resolved again.
+type gitChangeScope struct {
+	status, history, restart bool
+}
+
+// gitScopeOf maps Core's classification to a scope. A nil events slice is a full rescan
+// request; a classification failure also rescans, as Core asks. An index-only write refreshes
+// the status (staging changes it) but not the history.
+func gitScopeOf(events []core.GitMetadataEvent, err error) gitChangeScope {
+	if events == nil || err != nil {
+		return gitChangeScope{status: true, history: true}
+	}
+	var scope gitChangeScope
+	for _, e := range events {
+		switch e.Kind {
+		case "context":
+			scope.restart = true
+		case "ignoreRule", "metadata":
+			scope.status = true
+			if !e.IndexOnly {
+				scope.history = true
+			}
+		}
+	}
+	return scope
+}
+
+// finishGitObservation applies the scope of a classification, or of a working-tree change, to
+// the window.
+func (a *App) finishGitObservation(p *project, scope gitChangeScope) {
+	o := &p.observe
+	o.running, o.hurry = false, nil
+	if a.project != p {
+		return
+	}
+	if scope.restart {
+		// The repository itself moved: resolve it again and watch its new roots.
+		a.closeGitObservation(p)
+		a.startGitObservation(p)
+		return
+	}
+	if scope.history {
+		o.revision++
+		// The blame of a saved file follows HEAD: a commit, checkout or ref move changes it,
+		// while an index write does not.
+		a.refreshInlineBlames(p)
+		a.refreshBlameAnnotates(p)
+	}
+	if scope.status {
+		// The read starts after every working-tree change reported so far, or follows the read
+		// that runs (loadGit).
+		o.worktree = false
+		a.loadGit(p)
+	}
+	a.scheduleGitObservation(p)
+}
+
+// closeGitObservation releases the metadata watches of the project.
+func (a *App) closeGitObservation(p *project) {
+	o := &p.observe
+	for _, slot := range o.watches {
+		slot.close()
+	}
+	stopRemoteGitWatches(p)
+	o.gen++
+	o.watches, o.metadata, o.paths, o.full = nil, nil, nil, false
+	o.worktree, o.refsTooLarge, o.refsPending = false, false, false
+}

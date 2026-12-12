@@ -1,0 +1,42 @@
+{
+  "id": "console-output-encoding",
+  "area": "运行与调试",
+  "group": "运行输出",
+  "capability": "运行、构建和测试输出支持自动识别或固定编码，并保留颜色、复制与链接。",
+  "owner": "Run",
+  "verification": "输出分块的多字节中文及带颜色的日志，在运行、构建和测试控制台检查显示、复制和链接；切换固定编码并新建控制台，使用合成插件声明编码检查优先级。",
+  "notes": "自动模式默认使用 UTF-8，只有 Windows 增加 GBK 回退；不读取系统代码页。编码设置只影响新控制台。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/console_encoding.go",
+      "desktop/internal/workbench/output_style.go",
+      "desktop/internal/core/output_style.go",
+      "desktop/internal/settingswindow/console_view.go",
+      "desktop/internal/workbench/console_encoding_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/console_encoding.go",
+      "desktop/internal/workbench/output_style.go",
+      "desktop/internal/core/output_style.go",
+      "desktop/internal/settingswindow/console_view.go",
+      "desktop/internal/workbench/console_encoding_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/console_encoding.go",
+      "desktop/internal/workbench/output_style.go",
+      "desktop/internal/core/output_style.go",
+      "desktop/internal/settingswindow/console_view.go",
+      "desktop/internal/workbench/console_encoding_test.go"
+    ]
+  }
+}

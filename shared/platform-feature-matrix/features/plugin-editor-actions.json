@@ -1,0 +1,70 @@
+{
+  "id": "plugin-editor-actions",
+  "area": "扩展",
+  "group": "插件与主题",
+  "capability": "在编辑器行首和菜单执行插件提供的多种动作，选择备选操作并跳转结果位置。",
+  "owner": "Extensions",
+  "verification": "用合成动作提供者为同一行返回多图标和备选项，核对行首与右键菜单执行；修改文档后点击旧动作应拒绝，撤回注册或关闭上下文后不再调用。",
+  "notes": "动作绑定文档版本与插件会话；文本变化后可暂留图标，但过期动作不能执行。注册 ID、函数 ID、选择器数量与动作消息校验仅由必需的 Core 解码器（DecodeEditorActions）执行，格式错误在查验会话函数之前即以参数错误拒绝，Go 侧不再保留回退分支。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/hostactions.go",
+      "desktop/internal/core/editor_actions.go",
+      "desktop/internal/workbench/editor_actions.go",
+      "desktop/internal/editorview/lineicons.go",
+      "desktop/internal/pluginservice/hostregistration_ids_test.go",
+      "desktop/internal/pluginservice/hostregistration_decoders_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/hostactions.go",
+      "desktop/internal/core/editor_actions.go",
+      "desktop/internal/workbench/editor_actions.go",
+      "desktop/internal/editorview/lineicons.go",
+      "desktop/internal/pluginservice/hostregistration_ids_test.go",
+      "desktop/internal/pluginservice/hostregistration_decoders_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/hostactions.go",
+      "desktop/internal/core/editor_actions.go",
+      "desktop/internal/workbench/editor_actions.go",
+      "desktop/internal/editorview/lineicons.go",
+      "desktop/internal/pluginservice/hostregistration_ids_test.go",
+      "desktop/internal/pluginservice/hostregistration_decoders_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "partial",
+      "verificationStatus": "pending",
+      "evidence": [
+        "rust/crates/plugin-editor/src/actions.rs",
+        "macos/Sources/Lithe/Application/Features/PluginEditorActionHostService.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Plugins/PluginEditorHostOptions+macOS.swift",
+        "frontend/editor/src/plugin-editor-actions.ts",
+        "frontend/editor/src/plugin-editor-action-rules.ts",
+        "macos/Tests/LitheTests/PluginEditorActionTests.swift",
+        "shared/contracts/plugins/v1/fixtures/editor/editor-actions.plugin.json",
+        "shared/contracts/plugins/v1/fixtures/editor/editor-actions.json"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "shared/contracts/plugins/v1/README.md"
+      ]
+    },
+    "notes": "当前仅 macOS 接线；真机和完整用户流程仍待验证。共享校验通过不代表 Windows 已实现。"
+  }
+}

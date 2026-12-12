@@ -1,0 +1,125 @@
+{
+  "id": "editor-language-basics",
+  "area": "编辑器",
+  "group": "文本编辑",
+  "capability": "识别常见文件类型并提供可随编辑、滚动和分栏更新的语法高亮",
+  "owner": "Editor",
+  "verification": "打开常见源码、配置、无扩展名文件及普通文本，检查语言识别与基础着色；重命名已打开文件（如无后缀改为源码后缀或改回纯文本）确认语法高亮与语言服务同步更新；编辑、切换和关闭文件，折叠大片代码并远距离滚动，检查各分栏独立更新且不应用旧结果。",
+  "notes": "高亮按可见范围和有界预取维护；超长单行只对前 20000 字节着色，远跳后的多行词法状态可能近似，不进行空闲全文纠正。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/editor/syntax/languages.go",
+      "desktop/internal/editor/textmate",
+      "desktop/internal/workbench/semantic_tokens.go",
+      "desktop/internal/editor/syntax/grammars",
+      "desktop/internal/editor/syntax/language_test.go",
+      "desktop/internal/editor/textmate/injection.go",
+      "desktop/internal/editorview/undo_test.go",
+      "desktop/internal/editor/syntax/highlighter.go",
+      "desktop/internal/editor/syntax/async_test.go",
+      "desktop/internal/editor/syntax/highlighter_test.go",
+      "desktop/internal/editor/textmate/range_cache_test.go",
+      "desktop/internal/editorview/highlighting_test.go",
+      "desktop/internal/workbench/document_language_views_test.go",
+      "desktop/internal/editor/syntax/viewport.go",
+      "desktop/internal/editor/syntax/viewport_test.go",
+      "desktop/internal/workbench/color_decorations_test.go",
+      "desktop/internal/workbench/source_preview_rainbow_test.go",
+      "desktop/internal/workbench/filetree_move_language_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/editor/syntax/languages.go",
+      "desktop/internal/editor/textmate",
+      "desktop/internal/workbench/semantic_tokens.go",
+      "desktop/internal/editor/syntax/grammars",
+      "desktop/internal/editor/syntax/language_test.go",
+      "desktop/internal/editor/textmate/injection.go",
+      "desktop/internal/editorview/undo_test.go",
+      "desktop/internal/editor/syntax/highlighter.go",
+      "desktop/internal/editor/syntax/async_test.go",
+      "desktop/internal/editor/syntax/highlighter_test.go",
+      "desktop/internal/editor/textmate/range_cache_test.go",
+      "desktop/internal/editorview/highlighting_test.go",
+      "desktop/internal/workbench/document_language_views_test.go",
+      "desktop/internal/editor/syntax/viewport.go",
+      "desktop/internal/editor/syntax/viewport_test.go",
+      "desktop/internal/workbench/color_decorations_test.go",
+      "desktop/internal/workbench/source_preview_rainbow_test.go",
+      "desktop/internal/workbench/filetree_move_language_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/editor/syntax/languages.go",
+      "desktop/internal/editor/textmate",
+      "desktop/internal/workbench/semantic_tokens.go",
+      "desktop/internal/editor/syntax/grammars",
+      "desktop/internal/editor/syntax/language_test.go",
+      "desktop/internal/editor/textmate/injection.go",
+      "desktop/internal/editorview/undo_test.go",
+      "desktop/internal/editor/syntax/highlighter.go",
+      "desktop/internal/editor/syntax/async_test.go",
+      "desktop/internal/editor/syntax/highlighter_test.go",
+      "desktop/internal/editor/textmate/range_cache_test.go",
+      "desktop/internal/editorview/highlighting_test.go",
+      "desktop/internal/workbench/document_language_views_test.go",
+      "desktop/internal/editor/syntax/viewport.go",
+      "desktop/internal/editor/syntax/viewport_test.go",
+      "desktop/internal/workbench/color_decorations_test.go",
+      "desktop/internal/workbench/source_preview_rainbow_test.go",
+      "desktop/internal/workbench/filetree_move_language_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Editor",
+        "macos/Sources/Lithe/Models/Editor",
+        "macos/Sources/Lithe/Platform/MacOS/MonacoWorkbenchEditor.swift",
+        "macos/Sources/Lithe/Platform/MacOS/MonacoDocumentMessage.swift",
+        "macos/Experiments/Monaco/workbench.integration.ts",
+        "frontend/editor/src/word-highlight-lifecycle.ts",
+        "macos/Sources/Lithe/Views/Editor/CodeEditorPalette.swift",
+        "macos/Sources/Lithe/Views/Editor/EditorAreaView.swift",
+        "macos/Sources/Lithe/Models/Editor/EditorDocument.swift",
+        "macos/EditorFrontend/index.html",
+        "macos/EditorFrontend/main.ts",
+        "macos/Resources/IDEAIcons/expui/actions/runAll.svg",
+        "macos/Tests/LitheTests/EditorTabLayoutTests.swift",
+        "macos/Resources/IDEAIcons/expui/nodes/junitTestMark.svg",
+        "macos/Tests/LitheTests/EditorSyntaxHighlighterTests.swift",
+        "frontend/editor/src/basic-file-associations.ts",
+        "frontend/editor/src/basic-textmate.ts",
+        "shared/fixtures/editor/basic-file-highlighting-v1.json"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/editor",
+        "frontend/editor",
+        "windows/tauri/src/features/editor/engines/monaco/theme.ts",
+        "frontend/editor/src/word-highlight-lifecycle.ts",
+        "windows/tauri/src/features/editor/engines/monaco/model-position-resolver.ts",
+        "windows/tauri/src/features/editor/engines/monaco/model-position-resolver.test.ts",
+        "frontend/editor/src/basic-file-associations.ts",
+        "frontend/editor/src/basic-textmate.ts",
+        "shared/fixtures/editor/basic-file-highlighting-v1.json",
+        "windows/tauri/src/features/editor/engines/monaco/monaco-environment.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "notes": "macOS 对已关闭文档的过期焦点、光标和工具请求返回取消，避免锁住其他文档；文本增量、保存和缺失 ID 的非法消息仍失败。原生 WKWebView 回归直接编译生产消息策略，覆盖主视图与分屏的关闭顺序，Windows 独立宿主不改；完整产品与 Windows 实机验收仍 pending。 共享高亮生命周期钩子绑定上游实例的原模型，模型关闭或切换后不再执行旧回调；保持上游符号计算、同步失败保护与完整验收 pending。 Windows 编辑器表面复用时，浮层位置解析按调用时当前绑定的模型读取，覆盖初次加载、模型切换及解绑；自动回归不替代 WebView2 产品验收。 内置补齐 Makefile/CMake/Groovy/Gradle/PowerShell/Batch，Shell 启动文件、.zsh、.env.*、Containerfile/Dockerfile.* 共用两端关联；.gradle.kts 使用 Kotlin。Make/CMake/Groovy 复用固定上游 TextMate 语法和现有有界 worker，其余复用 Monaco，插件优先。Windows WebView2 实机与完整产品视觉验收仍 pending。 Windows Monaco 环境注入统一的本地语法资源 URL，覆盖首次直接打开差异视图；Makefile.* 保留既有识别。 插件先启用再首次打开同名语言时，撤回会恢复现有模型的内置语法；在途 TextMate 注册重新核验插件归属，被取代时释放 worker/registry 并移除安装缓存。"
+  }
+}

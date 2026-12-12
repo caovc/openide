@@ -1,0 +1,55 @@
+{
+  "id": "project-sidebar-tree-disclosure-icons",
+  "area": "工作台",
+  "group": "项目侧边栏",
+  "capability": "项目树按明暗主题显示统一的目录展开和折叠箭头",
+  "owner": "Workbench",
+  "verification": "在明暗主题展开和折叠多层目录，分别点击箭头和目录名称，检查箭头随状态切换、层级对齐且连续行距稳定。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/filetree_view.go",
+      "desktop/internal/fileicons/fileicons.go",
+      "desktop/internal/fileicons/icons_tree.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/filetree_view.go",
+      "desktop/internal/fileicons/fileicons.go",
+      "desktop/internal/fileicons/icons_tree.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/filetree_view.go",
+      "desktop/internal/fileicons/fileicons.go",
+      "desktop/internal/fileicons/icons_tree.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Views/Workspace/ProjectSidebarView.swift",
+        "macos/Sources/Lithe/Theme/LitheTheme.swift",
+        "macos/Resources/IDEAIcons/expui/general/chevronRight.svg",
+        "macos/Resources/IDEAIcons/expui/general/chevronDown.svg"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "platform-specific",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "windows/tauri/src/features/panes"
+      ]
+    }
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "id": "editor-line-operations",
+  "area": "编辑器",
+  "group": "编辑操作",
+  "capability": "切换行注释、复制行、删除行和上下移动行",
+  "owner": "Editor",
+  "verification": "用快捷键和右键菜单操作单行、多行、空行及行首结束的选区，检查中文、表情、不同换行符和撤销重做；操作期间继续编辑或关闭文件，旧结果不得覆盖新内容。",
+  "notes": "注释符号来自内置语言或插件的语言配置；只读文件和输入法组合期间拒绝修改。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/line_edit.go",
+      "desktop/internal/editorview/lineedit.go",
+      "desktop/internal/editorview/lineedit_test.go",
+      "desktop/internal/workbench/lineedit.go",
+      "desktop/internal/workbench/lineedit_test.go",
+      "desktop/internal/editor/syntax/language.go",
+      "desktop/internal/editor/syntax/language_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/line_edit.go",
+      "desktop/internal/editorview/lineedit.go",
+      "desktop/internal/editorview/lineedit_test.go",
+      "desktop/internal/workbench/lineedit.go",
+      "desktop/internal/workbench/lineedit_test.go",
+      "desktop/internal/editor/syntax/language.go",
+      "desktop/internal/editor/syntax/language_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/line_edit.go",
+      "desktop/internal/editorview/lineedit.go",
+      "desktop/internal/editorview/lineedit_test.go",
+      "desktop/internal/workbench/lineedit.go",
+      "desktop/internal/workbench/lineedit_test.go",
+      "desktop/internal/editor/syntax/language.go",
+      "desktop/internal/editor/syntax/language_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "unassessed",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Core/Ports/EditorLineEditing.swift",
+        "macos/Sources/Lithe/Core/Rust/RustCoreBridge+EditorLineEditing.swift",
+        "frontend/editor/src/editor-commands.ts",
+        "macos/Experiments/Monaco/workbench.integration.ts"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "windows/tauri/src/features/editor/utils/comment-toggle.ts",
+        "windows/tauri/src/features/editor/utils/line-operations.ts"
+      ]
+    },
+    "notes": "旧 macOS 有 Core 适配器，也有 Monaco 行操作及其集成测试；源码搜索尚未证明该 Core 适配器连接到产品入口，旧 macOS 的具体使用链路待核实。旧 Windows 的编辑器 API 和菜单使用本地行操作。"
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "id": "network-proxy-settings",
+  "area": "通用",
+  "group": "网络",
+  "capability": "配置应用请求的代理、认证和排除列表，并测试连接",
+  "owner": "Settings",
+  "verification": "打开网络设置，切换跟随环境、不走代理和自定义代理；填写地址、认证和排除项后测试连接，检查失败原因与无效排除项；保存后核对新的应用请求采用设置。",
+  "notes": "“跟随系统”实际读取代理环境变量，不读取桌面系统代理配置；HTTP 认证仅提供基本认证。Linux 密码存储依赖可用的密钥服务。保存代理设置通过 settings.network.save 操作串联凭据保存、凭据读取降级（network_credentials_load）与代理策略请求日志。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/network.go",
+      "desktop/internal/workbench/settings.go",
+      "desktop/internal/netproxy/netproxy.go",
+      "desktop/internal/core/network.go",
+      "desktop/internal/settingswindow/network_view.go",
+      "desktop/internal/core/network_test.go",
+      "desktop/internal/netproxy/netproxy_test.go",
+      "desktop/internal/settingswindow/network_view_test.go",
+      "desktop/internal/workbench/network_check_test.go",
+      "desktop/internal/workbench/network_test.go",
+      "desktop/internal/workbench/logevents_test.go",
+      "desktop/internal/credentials/backend_darwin.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/network.go",
+      "desktop/internal/workbench/settings.go",
+      "desktop/internal/netproxy/netproxy.go",
+      "desktop/internal/core/network.go",
+      "desktop/internal/settingswindow/network_view.go",
+      "desktop/internal/core/network_test.go",
+      "desktop/internal/netproxy/netproxy_test.go",
+      "desktop/internal/settingswindow/network_view_test.go",
+      "desktop/internal/workbench/network_check_test.go",
+      "desktop/internal/workbench/network_test.go",
+      "desktop/internal/workbench/logevents_test.go",
+      "desktop/internal/credentials/backend_other.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/network.go",
+      "desktop/internal/workbench/settings.go",
+      "desktop/internal/netproxy/netproxy.go",
+      "desktop/internal/core/network.go",
+      "desktop/internal/settingswindow/network_view.go",
+      "desktop/internal/core/network_test.go",
+      "desktop/internal/netproxy/netproxy_test.go",
+      "desktop/internal/settingswindow/network_view_test.go",
+      "desktop/internal/workbench/network_check_test.go",
+      "desktop/internal/workbench/network_test.go",
+      "desktop/internal/workbench/logevents_test.go",
+      "desktop/internal/credentials/backend_other.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Models/Settings/NetworkProxyPreferences.swift",
+        "macos/Sources/Lithe/Models/Settings/AppSettings.swift",
+        "macos/Sources/Lithe/Core/Ports/NetworkProxyChecking.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Network/MacNetworkSessionProvider.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Network/MacNetworkProxyTester.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Plugins/MacPluginPackageDownloader.swift",
+        "macos/Sources/Lithe/Platform/MacOS/GitHub/MacGitHubHTTPTransport.swift",
+        "macos/Sources/Lithe/Platform/MacOS/AI/MacURLSessionTransport.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Updates/MacStableRollback.swift",
+        "macos/Sources/Lithe/Models/AppModel/AppModel+NetworkSettings.swift",
+        "macos/Sources/Lithe/Views/App/NetworkSettingsView.swift",
+        "macos/Tests/LitheTests/NetworkProxySettingsTests.swift",
+        "macos/Tests/LitheTests/MacNetworkSessionProviderTests.swift",
+        "macos/Tests/LitheTests/MacNetworkProxyTesterTests.swift",
+        "rust/crates/network/src/tests.rs"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "platform-specific",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "windows/tauri/src/features/settings"
+      ]
+    },
+    "notes": "设置模型（模式/类型/地址/端口/用户名/排除列表）走 AppSettings 的 KeyValueStore 端口持久化；密码不入偏好存储，由组合根经 MacKeychainSecureStore 加载并推入 NetworkProxyPreferences 线程安全快照，保存走 AppModel 的 SecureStore 端口。MacNetworkSessionProvider 按快照缓存会话；配置变化时只替换缓存，覆盖完整请求和流消费的租约释放后才 finishTasksAndInvalidate 旧会话；稳定版回滚通过 makeSession 复用代理与认证装配，同时保留自带超时；三个 URLSession 传输（插件市场、GitHub、AI HTTPS）改为按请求解析 sessionProvider，故设置变化对新请求生效、无需重建服务。自定义未填完整地址/端口时按跟随系统处理，不静默断网。认证质询由 MacProxySessionDelegate 应答（Basic/Digest/NTLM，previousFailureCount 为 0 时），错误凭据不会循环重试。排除列表映射 kCFNetworkProxiesExceptionsList；SOCKS5 使用独立字典键。测试连接经端口 NetworkProxyChecking 由 MacNetworkProxyTester 实现，HEAD https://github.com、10 秒超时、不抛错只回结果。明确不接管：Sparkle 更新（SPUDownloader 写死 defaultSessionConfiguration 且无注入 API，天然跟随系统代理，跟随系统档行为不变）、AI 明文 HTTP 的 NWConnection 分支、Agent/git CLI 子进程、JVM 依赖下载。Windows 是独立的 Tauri/reqwest 网络栈，本条目标记平台专属，由后续 PR 接入。 2026-10-30 评审修复：钥匙串将代理身份与密码原子保存，Rust 校验身份后才复用已存密码；旧版无身份密码要求重新输入。三个传输改用覆盖完整响应消费的会话租约，最后拥有者释放才退役；稳定版回滚使用同一工厂装配认证并保留独立超时。测试连接增加资源总超时与视图取消/过期结果隔离。"
+  }
+}

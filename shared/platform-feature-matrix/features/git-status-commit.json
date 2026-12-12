@@ -1,0 +1,122 @@
+{
+  "id": "git-status-commit",
+  "area": "版本控制",
+  "group": "Git",
+  "capability": "查看仓库状态、暂存修改并提交，支持作者、签署和修订选项",
+  "owner": "Git",
+  "verification": "在提交窗口刷新状态、逐项和全部暂存或取消暂存，切换目录和平铺视图；检查工具栏刷新、回滚和首项差异入口，状态读取较慢时点击刷新应立即重新读取并显示最新状态；工具栏回滚依次取已暂存文件、行选择、当前列表全部，选择失效时回退到全部。输入说明与作者、签署及修订选项后提交，检查空说明禁用、复核和结果。",
+  "notes": "暂存写入串行合并，状态读取按请求代次发布，同一项目同时只运行一次读取：自动刷新在读取期间合并为结束后一次补读，工具栏刷新停止正在运行的读取并重新读取；当前条目覆盖项目自身仓库，多仓库提交与失败重试分别记录。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/commit.go",
+      "desktop/internal/workbench/commit_view.go",
+      "desktop/internal/workbench/commit_page.go",
+      "desktop/internal/core/gitcommit.go",
+      "desktop/internal/workbench/commit_test.go",
+      "desktop/internal/workbench/commit_files_view.go",
+      "desktop/internal/workbench/git_order_test.go",
+      "desktop/internal/workbench/changelists_select.go",
+      "desktop/internal/core/git_rollback_targets_test.go",
+      "desktop/internal/workbench/disabled_inputs_test.go",
+      "desktop/internal/workbench/disabled_inputs_visual_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/commit.go",
+      "desktop/internal/workbench/commit_view.go",
+      "desktop/internal/workbench/commit_page.go",
+      "desktop/internal/core/gitcommit.go",
+      "desktop/internal/workbench/commit_test.go",
+      "desktop/internal/workbench/commit_files_view.go",
+      "desktop/internal/workbench/git_order_test.go",
+      "desktop/internal/workbench/changelists_select.go",
+      "desktop/internal/core/git_rollback_targets_test.go",
+      "desktop/internal/workbench/disabled_inputs_test.go",
+      "desktop/internal/workbench/disabled_inputs_visual_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/commit.go",
+      "desktop/internal/workbench/commit_view.go",
+      "desktop/internal/workbench/commit_page.go",
+      "desktop/internal/core/gitcommit.go",
+      "desktop/internal/workbench/commit_test.go",
+      "desktop/internal/workbench/commit_files_view.go",
+      "desktop/internal/workbench/git_order_test.go",
+      "desktop/internal/workbench/changelists_select.go",
+      "desktop/internal/core/git_rollback_targets_test.go",
+      "desktop/internal/workbench/disabled_inputs_test.go",
+      "desktop/internal/workbench/disabled_inputs_visual_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Git",
+        "macos/Sources/Lithe/Services",
+        "macos/Sources/LitheGitModule/Application/GitFeatureModel.swift",
+        "macos/Tests/LitheGitModuleTests/GitModuleTests.swift",
+        "macos/Tests/LitheTests/GitStatusObservationTests.swift",
+        ".agents/notes/implemented/feature/2026-09-27-workspace-git-commit-plans.md",
+        "macos/Sources/Lithe/Views/Git/GitRollbackDialog.swift",
+        "macos/Sources/LitheGitModule/Models/GitRollbackSelection.swift",
+        "macos/Tests/LitheGitModuleTests/GitRollbackSelectionTests.swift",
+        "macos/Tests/LitheTests/GitRollbackDialogTests.swift",
+        ".agents/notes/implemented/feature/2026-10-29-git-rollback-confirmation.md",
+        "macos/Sources/Lithe/Application/Features/CommitFileDeletionFeatureModel.swift",
+        "macos/Sources/Lithe/Views/Git/CommitFileDeletionPresentation.swift",
+        "macos/Tests/LitheTests/CommitFileDeletionTests.swift",
+        "macos/Tests/LitheTests/CommitDraftFeatureModelTests.swift",
+        ".agents/notes/implemented/feature/2026-10-29-commit-file-context-actions.md",
+        "macos/Sources/LitheWorkspaceModule/Application/WorkspaceFeatureModel.swift",
+        "macos/Tests/LitheTests/LitheCoreLogicTests.swift",
+        "rust/crates/git/src/workspace_status.rs",
+        "macos/Sources/Lithe/Views/Git/ChangesSidebarView.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "notes": "macOS 现有弯箭头打开 IDEA 式回滚确认文件树：当前 ChangeList 已暂存文件优先默认纳入，可独立增减文件、分组勾选，关闭不写入；确认恢复已暂存与未暂存内容，新增文件默认保留本地副本，显式选择才删除。Worktrees 使用固定 checkout 模型复用流程；忙时阻止暂存/提交交错，首错停止，取消/重置拒绝后续写入。Windows 保留原有按行选择、受确认设置控制的回滚入口，本次未同步该确认树。 macOS Commit 右键补齐提交文件、回滚、普通/新标签差异、删除与添加到 VCS。提交文件显式准备实际索引并聚焦原草稿，不直接提交；所选已部分暂存文件保持原索引，其它已暂存文件被排除。删除先确认确切文件，排空编辑器输入并拒绝脏文档，使用废纸篓且重新检查嵌套仓库；取消、重置及过期同意不能重放。 删除后仅清理确认已消失的所选新增索引记录（含复制目标及部分失败），普通跟踪删除和无关/部分暂存保持。暂存、取消暂存、删除与回滚先读取并发布涉及根的真实状态，再由工作区持有的任务刷新项目树及服务，不等待同级仓库、Stash或历史；同根和全局过期读取、重置后迟到结果被拒绝，读取失败保留未确认状态。 普通外部文件事件与写入后的非等待式恢复分别调度Git和项目内容刷新，慢速项目导入、搜索或后续事件取消不会阻塞已打开Commit面板；恢复扫描先确认监听配置及快照，再读Git，项目服务在后。工作区代次与独立刷新身份隔离旧任务，取消期间的新请求保留补读。后台全量只读查询不再禁用回滚，暂存待确认与真实写操作仍互斥，较早查询不能恢复已回滚行。"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/git",
+        "shared/contracts/application-boundary.md",
+        "windows/tauri/src/features/git/api/git-repository-path.ts",
+        "rust/lithe-core/tests/git_path_roundtrip.rs",
+        "shared/fixtures/git/windows-paths.json",
+        "windows/tauri/src/features/git/hooks/use-git-commit-area-resize.ts",
+        "windows/tauri/src/features/git/stores/git-commit-panel-preferences.store.ts",
+        "windows/tauri/src/features/git/components/status/git-status-panel.tsx",
+        "windows/tauri/src/features/sidebar/components/sidebar-tree.tsx",
+        "windows/tauri/src/features/git/utils/idea-control-styles.ts",
+        "windows/tauri/src/features/git/hooks/use-git-commit-picker.ts",
+        "windows/tauri/src/features/git/hooks/use-git-commit-picker.test.tsx",
+        "windows/tauri/src/features/git/hooks/use-commit-diff-review.ts",
+        "windows/tauri/src/features/git/services/commit-diff-review.ts",
+        "windows/tauri/src/features/git/utils/commit-diff-blocks.ts",
+        "rust/crates/core/src/tests/git_diff_blocks.rs",
+        "windows/tauri/src/features/git/hooks/use-git-commit-area-resize.test.tsx",
+        "windows/tauri/src/features/git/components/status/git-workspace-status-panel.test.tsx",
+        "windows/tauri/src/features/git/components/stash/git-saved-changes.tsx",
+        "windows/tauri/src/features/git/services/git-shelf-workflow.ts",
+        "windows/tauri/src/features/git/components/git-commit-panel.css",
+        "windows/tauri/src/features/git/components/git-changelist-bar.tsx",
+        "windows/tauri/src/features/git/components/git-changelist-bar.test.tsx",
+        "rust/crates/git/src/workspace_status.rs",
+        "windows/tauri/src/features/git/api/git-status-api.test.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "notes": "Windows Commit Diff 增加块级包含：复选框来自真实 Git 暂存区，支持相邻块独立包含/取消、部分包含三态、暂存插入后的索引坐标；Commit 仅提交已包含块，文件列表部分包含不会退回整文件暂存。包含/回退及刷新持有提交保护，关闭预览后等待已发出的写入结束才释放；回退沿用未暂存修改契约。验证两个相邻修改只勾选一块后实际提交、随后取消/继续包含、另仓库事件隔离与回退校验期间文件变化；双箭头回退对应未包含块并保留已包含内容，2026-10-17 起同样遵守「丢弃前确认」设置。新增/删除使用整文件块，重命名/二进制等保留整文件操作。目标产品端到端验收仍 pending。 Commit 单文件比较保留文件顺序，末个差异后下箭头按需打开下一文件，块包含和刷新不丢失导航；同时收紧中央行号/图标留白并使块方框居中。 审核修复：EOF/CRLF 有损显示标识阻止新旧 Diff 的块写入，保留整文件入口；HEAD 到磁盘为空时显示真实暂存区内容并标注版本，显示回退不改变写入身份。整文件三态直接读取 staged/worktree，覆盖二进制、重命名及没有安全块的情况。新旧 Diff 块级双箭头 2026-10-17 起与文件/整仓库的丢弃确认统一遵守设置，设置描述已同步更新范围。Unix 临时索引目录在创建时设置 0700，保持原子占有及错误/正常销毁清理；Windows 保持用户临时目录继承权限。 Windows 上下差异箭头补齐双向跨文件导航；Commit 列表从活动工作区预览的仓库/路径同步行选择和一次性虚拟滚动，沿用原有加载代次保护。组件回归覆盖双向边界、嵌套仓库、折叠展开、刷新及焦点/include 保持，完整原生验收 pending。 Windows 提交面板提供 Commit/Shelf 页签，Amend 默认关闭。切换页签保留提交草稿；无文件或说明为空时按钮禁用，快捷键保留校验提示。变更行支持 Ctrl/Shift 范围选择，选中与包含状态独立。Shelf 和 Stash 写操作互斥于提交、暂存和 changelist 操作。 Windows Commit 与保存改动树正文使用共同的 ui-text-sm 字号；相关 Git 刷新入口复用 RefreshIcon 对应的 IDEA refresh.svg，保持重做图标原有映射。 按当前 Swift 源码重排：41px 圆角页签标题栏、40px 操作栏在 ChangeList 之前；父仓库选项由 GitView 持有并移到选择器下方；文件按 ChangeList 统一分组，新配置默认平铺。底部包含带历史图标的 Amend last commit、11px 线框 AI、12px 暂存计数和 50px 默认等宽说明框；窄侧栏只对顶部控件有序换行，两个提交按钮与设置同行。用户原有布局偏好保留，原生视觉验收 pending。 仓库标题使用普通树行、仓库名和前置三态框；窄面板隐藏父路径。首项预览独立于行点击偏好，始终打开完整 Diff。宽度测量保留隐藏描述的零文字宽度，避免空 flex 槽触发无限扩宽。 GIT-11：共享 Core 计划成功、保留与未知三种状态；宿主按工作区版本原子发布，并以失败根限定已确认状态。两端提示可能过期，工作区关闭后不保留快照。"
+  }
+}

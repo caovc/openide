@@ -1,0 +1,61 @@
+{
+  "id": "macos-shared-tree-list-control",
+  "area": "工作台",
+  "group": "公共控件",
+  "capability": "项目树和版本记录文件列表共用行样式及键盘导航",
+  "owner": "Workbench UI",
+  "verification": "在项目树和版本记录改动文件列表使用方向键、首页末页键与回车；检查悬停、选择、展开箭头和明暗主题样式；项目树定位屏外文件应自动滚动到可见位置。",
+  "notes": "共享入口提供行几何和焦点查询，各列表仍自行接入交互；项目树已有范围多选，不能将其视为所有树、列表和插件视图均已统一。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/treelist/treelist.go",
+      "desktop/internal/workbench/filetree_view.go",
+      "desktop/internal/workbench/gitlog_view.go",
+      "desktop/internal/workbench/filetree_batch.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/treelist/treelist.go",
+      "desktop/internal/workbench/filetree_view.go",
+      "desktop/internal/workbench/gitlog_view.go",
+      "desktop/internal/workbench/filetree_batch.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/treelist/treelist.go",
+      "desktop/internal/workbench/filetree_view.go",
+      "desktop/internal/workbench/gitlog_view.go",
+      "desktop/internal/workbench/filetree_batch.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Views/Components/LitheTreeList.swift",
+        "macos/Tests/LitheTests/LitheTreeListTests.swift",
+        "macos/Tests/LitheTests/LitheTreeRowStyleTests.swift",
+        "macos/Sources/Lithe/Views/Workspace/ProjectSidebarView.swift",
+        "macos/Sources/Lithe/Views/Workbench/PluginNativeToolWindowView.swift",
+        ".agents/notes/implemented/simplification/2026-09-30-macos-shared-dropdown-style.md"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "windows/tauri/src/ui"
+      ]
+    }
+  }
+}

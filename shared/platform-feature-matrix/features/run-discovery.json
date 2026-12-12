@@ -1,0 +1,132 @@
+{
+  "id": "run-discovery",
+  "area": "运行与调试",
+  "group": "运行配置",
+  "capability": "从已加载构建模型和保存文件汇总运行配置，并支持编辑参数、入口与工具选择。",
+  "owner": "Run",
+  "verification": "用合成构建提供者声明多个运行目标，打开项目检查默认选择；编辑程序及运行时参数、入口、工具、环境和工作目录，分别保存到项目或本机层并重开回显；停用插件后检查配置列表刷新。",
+  "notes": "自动配置只来自已启用提供者的声明和已加载模型；宿主没有语言或构建工具专属的自动发现。未加载模型的实例不能生成可运行配置。运行/调试配置对话框保存链（d.saving）期间，构建提供者编辑器同步禁用所有输入、选择、选项覆盖与启动前控件（#2949，macOS 无头行为与视觉回归覆盖）。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/run_discovery.go",
+      "desktop/internal/workbench/runconfig.go",
+      "desktop/internal/workbench/runconfig_edit.go",
+      "desktop/internal/workbench/runconfig_view.go",
+      "desktop/internal/workbench/runconfig_dialog_view.go",
+      "desktop/internal/workbench/build.go",
+      "desktop/internal/workbench/plugins.go",
+      "desktop/internal/workbench/title_run_view.go",
+      "desktop/internal/workbench/runconfig_edit_test.go",
+      "desktop/internal/workbench/runconfig_disabled_inputs_test.go",
+      "desktop/internal/workbench/runconfig_disabled_inputs_visual_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/run_discovery.go",
+      "desktop/internal/workbench/runconfig.go",
+      "desktop/internal/workbench/runconfig_edit.go",
+      "desktop/internal/workbench/runconfig_view.go",
+      "desktop/internal/workbench/runconfig_dialog_view.go",
+      "desktop/internal/workbench/build.go",
+      "desktop/internal/workbench/plugins.go",
+      "desktop/internal/workbench/title_run_view.go",
+      "desktop/internal/workbench/runconfig_edit_test.go",
+      "desktop/internal/workbench/runconfig_disabled_inputs_test.go",
+      "desktop/internal/workbench/runconfig_disabled_inputs_visual_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/run_discovery.go",
+      "desktop/internal/workbench/runconfig.go",
+      "desktop/internal/workbench/runconfig_edit.go",
+      "desktop/internal/workbench/runconfig_view.go",
+      "desktop/internal/workbench/runconfig_dialog_view.go",
+      "desktop/internal/workbench/build.go",
+      "desktop/internal/workbench/plugins.go",
+      "desktop/internal/workbench/title_run_view.go",
+      "desktop/internal/workbench/runconfig_edit_test.go",
+      "desktop/internal/workbench/runconfig_disabled_inputs_test.go",
+      "desktop/internal/workbench/runconfig_disabled_inputs_visual_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Run",
+        "macos/Tests/LitheTests/RunConsolePresentationTests.swift",
+        "shared/fixtures/run-configuration",
+        "macos/Sources/LitheExecutionModule/Services/RunService.swift",
+        "macos/Tests/LitheExecutionModuleTests/ExecutionModuleTests.swift",
+        "rust/crates/execution/src/workspace_scan.rs",
+        "rust/crates/execution/src/configuration.rs",
+        "rust/crates/execution/src/generated_layer.rs",
+        "macos/Sources/Lithe/Platform/MacOS/RunConfiguration/MacRunConfigurationStore.swift",
+        "rust/crates/core/src/tests/run_configuration.rs",
+        "rust/crates/execution/src/provider_runs.rs",
+        "macos/Sources/LitheExecutionModule/Services/BuildSystemService.swift",
+        "macos/Tests/LitheExecutionModuleTests/BuildSystemServiceTests.swift",
+        "rust/crates/execution/src/provider_run_options.rs",
+        "shared/fixtures/run-configuration/build-provider-options.json",
+        "shared/fixtures/run-configuration/build-provider-stable-identities.json",
+        "shared/fixtures/run-configuration/argument-text.json",
+        "macos/Sources/LitheCoreContracts/Execution/RunConfigurationContracts.swift",
+        "macos/Sources/Lithe/Services/Debug/DebugLaunchSourceResolver.swift",
+        "macos/Tests/LitheTests/RunConfigurationIntegrationTests.swift",
+        "rust/crates/execution/src/context_selection.rs",
+        "shared/fixtures/run-configuration/context-selection.json"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/run",
+        "windows/tauri/crates/lithe-legacy-tooling/src/maven/mod.rs",
+        "windows/tauri/src/features/run/components/run-configuration-browser.tsx",
+        "windows/tauri/src/features/run/components/run-configuration-browser.test.tsx",
+        "windows/tauri/src/features/run/components/run-configuration-list-split.tsx",
+        "windows/tauri/src/features/run/utils/run-configuration-list-layout.test.ts",
+        "windows/tauri/src/features/run/utils/run-configuration-language.ts",
+        "windows/tauri/src/features/run/utils/run-output-selection.test.ts",
+        "windows/tauri/src/features/run/components/run-pane.test.tsx",
+        "windows/tauri/src/features/run/components/run-configuration-list.tsx",
+        "windows/tauri/src/features/run/components/run-configuration-list.test.tsx",
+        "windows/tauri/src/features/run/utils/run-configuration-presentation.ts",
+        "windows/tauri/src/features/run/utils/run-configuration-presentation.test.tsx",
+        "shared/fixtures/run-configuration",
+        "windows/tauri/src/features/run/services/java-context-entrypoint.ts",
+        "windows/tauri/src/features/run/services/java-main-launch.test.ts",
+        "rust/crates/lsp-engine/src/lib.rs",
+        "rust/crates/execution/src/workspace_scan.rs",
+        "rust/crates/execution/src/configuration.rs",
+        "rust/crates/execution/src/generated_layer.rs",
+        "windows/tauri/src/features/run/stores/run-project-load.test.ts",
+        "rust/crates/core/src/tests/run_configuration.rs",
+        "windows/tauri/src/features/run/stores/run-prelaunch.test.ts",
+        "windows/tauri/src/features/host-api/ide-capabilities.test.ts",
+        "windows/tauri/src/features/maven/services/maven-module-debug.test.ts",
+        "windows/tauri/src/features/run/services/java-main-launch.ts",
+        "rust/crates/execution/src/context_selection.rs",
+        "shared/fixtures/run-configuration/context-selection.json",
+        "windows/tauri/src/features/run-actions/hooks/use-run-action-discovery.ts",
+        "windows/tauri/src/features/run-actions/utils/run-action-discovery.ts",
+        "windows/tauri/src/extensions/run/extension-run-discovery.test.ts",
+        "windows/tauri/crates/lithe-legacy-tooling/src/java_run_markers.rs",
+        "windows/tauri/crates/lithe-legacy-tooling/src/run_sources.rs",
+        "windows/tauri/crates/lithe-legacy-tooling/src/tests/maven.rs"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "notes": "Windows 休眠的 Run Actions 已移除宿主自写的 manifest 扫描和命令拼接；扩展发现、自定义动作和 Core 运行配置保持各自现有路径。重新启用前应接入 Core 或插件能力。 Windows普通Java文件的main入口在工作区搜索遗漏时，先保存并让JDT对当前文件确认，再生成命名运行配置；拒绝过期入口、准备失败和工作区切换结果。Java入口源码按容错UTF-8读取（非法字节替换为占位符），GBK项目不再因单个非UTF-8文件导致整个运行列表生成失败，Spring Boot注解等ASCII分类标记不受影响。 macOS 运行就绪要求匹配快照且工具链和配置选择加载完成，加载中的清单不可作为启动许可；受控工具链与快照测试验证完成前后状态，以及 Current File 不被迟到的默认配置覆盖。 远程工作区尚未接入运行配置发现：Core 对 runConfig.inspect 返回 NotSupported，仅 runConfig.selectJava 可用；共享扫描的远程契约与进度见 remote-development-workspace。 识别结果只保存在 Core 进程内存中，宿主不再写入工作区的 .lithe/run/generated.json、.lithe/toolchains/requirements.json、.lithe/project.json 和 .lithe/.gitignore；上次的 Java 入口缓存在应用缓存目录（run-configurations/），旧版本留下的 generated.json 只作只读的上次入口来源。本进程尚未识别的工作区在加载时自动识别（只读扫描、不启动进程），自动识别不提示入口数量；未写 defaultRunConfiguration 时由 Core 优先选声明为 service 的入口。识别前 JDK 选择从 pom.xml、.java-version 与 Maven Wrapper 推导最低版本。 保存过构建任务的工作区重启后仍按 Core requiresGeneration 标记自动识别，保留用户任务并恢复其他检测入口；同一进程完成识别后不重复生成。 macOS 的新运行发现使用独立 providerRuns 快照，Core 删除 mavenRunProvider 框架投影；Windows 仍使用旧生成路径。旧 Maven 用户配置和 reactor/Wrapper/工具需求迁移仍待完成。 新的通用选项保存在 extensions.build-run，复用 v10；完整旧格式迁移仍待完成。 已实现旧 Run v1/v2 与活动偏好的受限转换；自定义工具路径仍等待通用工具接入；v1/v2、可确认的活动偏好和空目标列表已经转换，模块不受支持的运行时选择交给提供者拒绝。转换器与退役偏好回滚记录按稳定 N+2 窗口删除。 两端 Provider 路径只接受完整选择器，Windows 数字端口旧调用拒绝冒充注册表调试。编辑器往返精确 argv 与通用选项，首次偏好文档保留 Java 配置，活动来源修改会回滚且保留外部新字节。 #1558 预集成后续删除归属投影的 mavenReactorPath：当前引用记录四元组并进入完整快照指纹，原生 Java 准备按四元组从同一启用模型取得导入输入。Java 的主类、模块和源码事实保留在 java 命名空间；已有 Java 用户层旧扩展继续按兼容规则读取，属于后续 Java 消费者迁移。首轮 Windows CI 41307483413 的前端通过，两条 Rust/JDT lane 均被同一 Unix 专用工具路径 fixture 阻断，已修正为原生路径并等待重跑；不能标记 Windows 验证通过。 #1478 拆分（Core）：javaEntrypoints 不再向 JDT 传作用域 URI，JDT 列出全部入口（含 invisible project 里的普通 Java 文件夹），Core 只保留当前工作区拥有的源文件。java.main 带 javaLaunch 时直接用 JDT 给出的类路径和模块路径启动，不再单文件重编译；Maven 只在缺少 buildPrepared 回执时补资源步骤。macOS 只在 Java 项目准备时发送 javaLaunch 且总带 buildPrepared，因此 Maven 行为不变，Gradle 的 java.main 改走 JDT 路径。真实 JDT 1.61.0 在 macOS 上通过 real_jdtls_lists_entrypoints_in_a_plain_java_folder；macOS UI 未复验。"
+  }
+}

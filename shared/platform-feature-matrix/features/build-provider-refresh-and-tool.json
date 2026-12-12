@@ -1,0 +1,68 @@
+{
+  "id": "build-provider-refresh-and-tool",
+  "area": "扩展",
+  "group": "插件与主题",
+  "capability": "重新加载构建模型或依赖时通知提供者刷新，并传入解析后的构建工具和环境。",
+  "owner": "Extensions",
+  "verification": "用合成提供者记录首次加载、重新加载与构建文件保存后的请求，核对刷新标记、工具路径和环境；暂存选项未应用时保存文件，确认待应用选项保留。",
+  "notes": "显式工具解析失败时加载失败，不会静默省略工具继续请求；网页桥接未提供构建刷新方法。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/build.go",
+      "desktop/internal/workbench/build_dependencies.go",
+      "desktop/internal/workbench/build_modules.go",
+      "desktop/internal/workbench/build_settings_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/build.go",
+      "desktop/internal/workbench/build_dependencies.go",
+      "desktop/internal/workbench/build_modules.go",
+      "desktop/internal/workbench/build_settings_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/build.go",
+      "desktop/internal/workbench/build_dependencies.go",
+      "desktop/internal/workbench/build_modules.go",
+      "desktop/internal/workbench/build_settings_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "rust/crates/build/src/plans.rs",
+        "shared/contracts/plugins/v1/fixtures/build-systems/build-plans.json",
+        "shared/contracts/plugins/v1/README.md",
+        "macos/Sources/Lithe/Core/Rust/RustBuildSystemOperations.swift",
+        "macos/Sources/LitheCoreContracts/Execution/BuildSystemContracts.swift",
+        "macos/Sources/LitheExecutionModule/Services/BuildSystemService.swift",
+        "macos/Sources/Lithe/Views/Run/BuildSystemToolWindowView.swift",
+        "macos/Sources/Lithe/Application/Features/PluginWebBridge.swift",
+        "macos/Tests/LitheExecutionModuleTests/BuildSystemServiceTests.swift",
+        "macos/Tests/LitheTests/MacBuildProviderSessionsTests.swift",
+        "macos/Tests/LitheTests/PluginWebBridgeTests.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "rust/crates/build/src/plans.rs",
+        "shared/contracts/plugins/v1/fixtures/build-systems/build-plans.json"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable"
+    },
+    "notes": "Windows 后续基础设施可展示 Core 规范诊断/测试报告及精确模块用例，结果/清单各只保留四份快照，大报告虚拟化且输出不复制报告。Core watch 与执行前指纹核对撤销过期模型，源码编辑撤销发现清单；团队文件变化合并只读检测。外部原生来源文件观察、Run/Java/Agent 与旧数据迁移仍未完成，Build 能力准入保持关闭。 Windows 基础设施复用窗口文档 watcher 观察原生配置来源及链接目标；缺失父目录只观察最近现存祖先，注册不创建用户目录。版本检查只返回路径和一致性，不传 XML；模型发布和执行前检查原生版本，外部变化撤销模型/草稿，自己的保存与回读不误取消。插件撤销等待来源读取排空。Run/Java/Agent 与旧数据迁移和实机验收仍未完成，产品能力准入保持关闭。"
+  }
+}

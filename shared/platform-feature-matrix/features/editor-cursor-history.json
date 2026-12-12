@@ -1,0 +1,78 @@
+{
+  "id": "editor-cursor-history",
+  "area": "编辑器",
+  "group": "文本编辑",
+  "capability": "键盘移动后优先撤销光标，并支持独立光标撤销与重做",
+  "owner": "Editor",
+  "verification": "输入文字后按方向键，首次撤销恢复光标，第二次撤销文字；分别执行光标撤销、重做和文本重做，检查多光标、只读文件及切换分栏后的归属。",
+  "notes": "编辑、鼠标移动选区和外部选区设置会清空光标历史；普通撤销只优先恢复一次光标。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/navigation_history.go",
+      "desktop/internal/core/navigation_history_test.go",
+      "desktop/internal/workbench/navigation_history.go",
+      "desktop/internal/workbench/navigation_history_test.go",
+      "desktop/internal/editorview/cursor_history.go",
+      "desktop/internal/editorview/cursor_history_test.go",
+      "desktop/internal/editorview/input.go",
+      "desktop/internal/editorview/view.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/navigation_history.go",
+      "desktop/internal/core/navigation_history_test.go",
+      "desktop/internal/workbench/navigation_history.go",
+      "desktop/internal/workbench/navigation_history_test.go",
+      "desktop/internal/editorview/cursor_history.go",
+      "desktop/internal/editorview/cursor_history_test.go",
+      "desktop/internal/editorview/input.go",
+      "desktop/internal/editorview/view.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/navigation_history.go",
+      "desktop/internal/core/navigation_history_test.go",
+      "desktop/internal/workbench/navigation_history.go",
+      "desktop/internal/workbench/navigation_history_test.go",
+      "desktop/internal/editorview/cursor_history.go",
+      "desktop/internal/editorview/cursor_history_test.go",
+      "desktop/internal/editorview/input.go",
+      "desktop/internal/editorview/view.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "partial",
+      "verificationStatus": "pending",
+      "evidence": [
+        "frontend/editor/src/editor-commands.ts",
+        "frontend/editor/src/workbench.ts"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "frontend/editor/src/editor-commands.ts",
+        "windows/tauri/src/features/editor/engines/monaco/cursor-aware-undo.ts",
+        "windows/tauri/src/features/editor/engines/monaco/cursor-aware-undo.test.ts",
+        "windows/tauri/src/features/editor/components/monaco-editor.tsx",
+        "windows/tauri/src/features/keymaps/commands/editor-command-actions.ts",
+        "windows/tauri/src/features/keymaps/commands/command-registry.ts",
+        "windows/tauri/src/features/keymaps/defaults/default-keymaps.ts",
+        "windows/tauri/src/features/keymaps/hooks/use-keymaps.integration.test.tsx",
+        "windows/tauri/src/features/command-palette/constants/navigation-actions.tsx"
+      ]
+    },
+    "notes": "复用固定 Monaco 0.55.1 的 cursorUndo/cursorRedo；Windows 在键盘移动后第一次 Ctrl+Z 恢复最近一次光标移动，第二次撤销代码，光标恢复后可直接重做移动。文本或模型变化、鼠标/API 移动和视图失活清除待恢复状态。另提供命令面板、快捷键设置和 Ctrl+U/Ctrl+Shift+U 独立入口。macOS 已加载 Monaco 原生能力与共享动作映射，但未接入该策略和宿主命令入口，保持部分实现。"
+  }
+}

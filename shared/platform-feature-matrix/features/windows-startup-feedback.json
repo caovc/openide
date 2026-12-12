@@ -1,0 +1,61 @@
+{
+  "id": "windows-startup-feedback",
+  "area": "工作台",
+  "group": "窗口管理",
+  "capability": "窗口在首帧使用保存的主题底色，减少启动时的颜色闪烁",
+  "owner": "Windows Shell",
+  "verification": "切换明暗主题后退出并重新启动，检查首帧底色；再打开新窗口，检查绘制前后的背景衔接；移除保存颜色或模拟读取失败时检查默认底色和错误记录。",
+  "notes": "三个平台共用背景颜色保存与读取；没有保存颜色时使用深色默认底色。Windows 的无控制台子进程标志由各进程适配器处理，独立于本项。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/window_background.go",
+      "desktop/internal/workbench/root.go",
+      "desktop/internal/workbench/stored_state_failures_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/window_background.go",
+      "desktop/internal/workbench/root.go",
+      "desktop/internal/workbench/stored_state_failures_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/window_background.go",
+      "desktop/internal/workbench/root.go",
+      "desktop/internal/workbench/stored_state_failures_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Workbench/WorkbenchView.swift"
+      ],
+      "implementationStatus": "platform-specific",
+      "verificationStatus": "not-applicable"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src-tauri/src/window_background.rs",
+        "windows/tauri/src-tauri/src/main.rs",
+        "windows/tauri/src-tauri/src/host.rs",
+        "windows/tauri/src/features/window/utils/native-window-background.ts",
+        "windows/tauri/src/features/settings/lib/settings-effects.ts",
+        "rust/lithe-agent-host/src/environment.rs",
+        "rust/lithe-agent-host/src/subscription.rs",
+        "rust/lithe-agent-host/src/mcp_probe.rs"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "notes": "不采用先隐藏窗口再显示的方案：window-state 插件恢复最大化时 tao 会调用 ShowWindow(SW_MAXIMIZE)，隐藏的窗口会被直接显示。改为原生窗口创建时即使用上次保存的主题背景色。macOS 原生窗口没有 WebView2 白底问题。"
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "id": "git-large-untracked-directories",
+  "area": "版本控制",
+  "group": "Git",
+  "capability": "汇总未跟踪目录，按需逐层展开并暂存其中条目",
+  "owner": "Git",
+  "verification": "在仓库中新建含多层文件的大目录，从提交窗口打开目录汇总，进入子目录再返回，暂存单个文件后检查状态刷新；关闭对话框后旧读取结果不得恢复。",
+  "notes": "目录按层按需读取，不预先展开整棵未跟踪树。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/git_untracked.go",
+      "desktop/internal/workbench/gitreview.go",
+      "desktop/internal/workbench/gitreview_actions.go",
+      "desktop/internal/workbench/gitreview_diff_view.go",
+      "desktop/internal/workbench/gitreview_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/git_untracked.go",
+      "desktop/internal/workbench/gitreview.go",
+      "desktop/internal/workbench/gitreview_actions.go",
+      "desktop/internal/workbench/gitreview_diff_view.go",
+      "desktop/internal/workbench/gitreview_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/git_untracked.go",
+      "desktop/internal/workbench/gitreview.go",
+      "desktop/internal/workbench/gitreview_actions.go",
+      "desktop/internal/workbench/gitreview_diff_view.go",
+      "desktop/internal/workbench/gitreview_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "rust/crates/git/src/untracked_directories.rs",
+        "rust/crates/core/src/tests/git_untracked_directories.rs",
+        "macos/Sources/Lithe/Views/Git/ChangesSidebarView.swift",
+        "macos/Sources/Lithe/Views/Git/GitChangeSectionsCache.swift",
+        "macos/Sources/LitheGitModule/Application/GitFeatureModel.swift",
+        "macos/Sources/LitheGitModule/Models/GitModels.swift",
+        "macos/Tests/LitheTests/GitChangeSectionsCacheTests.swift",
+        "macos/Tests/LitheGitModuleTests/GitModuleTests.swift",
+        ".agents/notes/implemented/bug-fix/2026-10-21-git-large-untracked-directories.md"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "rust/crates/git/src/untracked_directories.rs",
+        "windows/tauri/src/features/git/api/git-status-api.ts",
+        "windows/tauri/src/features/git/services/git-untracked-directory-expansions.ts",
+        "windows/tauri/src/features/git/utils/git-untracked-directories.ts",
+        "windows/tauri/src/features/git/components/status/git-status-panel.tsx",
+        "windows/tauri/src/features/git/utils/git-status-model.ts",
+        "windows/tauri/src/features/git/utils/git-changelists.ts",
+        "windows/tauri/src/features/file-explorer/lib/file-tree-git-status.ts",
+        "windows/tauri/src/features/git/utils/git-untracked-directories.test.ts",
+        "windows/tauri/src/features/git/components/status/git-workspace-status-panel.test.tsx",
+        "rust/crates/core/src/tests/git_untracked_directories.rs"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "notes": "#1385：Core 的 git.status 新增 summarizeUntrackedDirectories，使用 Git 的 normal 未跟踪视图，只汇总不含嵌套仓库的整目录；git.untrackedDirectory 按层列出。macOS 变更列表改为扁平行直接交给 LazyVStack，只构建可见行。Windows 由写入 repositoryStatuses 的状态读取开启汇总，展开内容在同一次读取中列出并发布，Shelf 等一次性读取保持逐文件；状态列表原本已虚拟化。 共享Core回滚查询仅扫描字面所选路径，复用porcelain v2解析消费重命名源记录，状态和clean按路径预算分批；不再按每个文件枚举全库未跟踪目录。macOS局部发布只清理已确认根的展开状态，过期子项读取不能恢复旧行或折叠较新展开。"
+  }
+}

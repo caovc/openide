@@ -1,0 +1,42 @@
+{
+  "id": "plugin-workspace-recommendations",
+  "area": "扩展",
+  "group": "插件与主题",
+  "capability": "打开项目时汇总推荐尚未安装的适用插件，可查看市场或永久关闭对应推荐。",
+  "owner": "Extensions",
+  "verification": "用合成推荐索引和项目文件触发单项、多项推荐，点击查看插件核对搜索条件；安装或覆盖后不再推荐，选择不再提示后重开项目确认持久化，越界和符号链接不参与扫描。",
+  "notes": "扫描深度与条目数有界，目录结果按工作区去重，市场推荐目录短期缓存；具体匹配规则来自市场索引，宿主不内置插件与语言映射。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "verified",
+    "evidence": [
+      "desktop/internal/workbench/plugin_recommendations.go",
+      "desktop/internal/workbench/plugin_recommendations_test.go",
+      "desktop/internal/workbench/notifications.go",
+      "desktop/internal/marketplace/service.go",
+      "desktop/internal/core/marketplace.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/plugin_recommendations.go",
+      "desktop/internal/workbench/plugin_recommendations_test.go",
+      "desktop/internal/workbench/notifications.go",
+      "desktop/internal/marketplace/service.go",
+      "desktop/internal/core/marketplace.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/plugin_recommendations.go",
+      "desktop/internal/workbench/plugin_recommendations_test.go",
+      "desktop/internal/workbench/notifications.go",
+      "desktop/internal/marketplace/service.go",
+      "desktop/internal/core/marketplace.go"
+    ]
+  }
+}

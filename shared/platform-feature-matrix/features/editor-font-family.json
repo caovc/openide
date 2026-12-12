@@ -1,0 +1,85 @@
+{
+  "id": "editor-font-family",
+  "area": "编辑器",
+  "group": "排版",
+  "capability": "选择编辑器等宽字体、字号和行间距，并即时应用和保存",
+  "owner": "Editor / Settings",
+  "verification": "打开字体设置并勾选编辑器，修改字体族、字号、行间距后保存，检查所有已打开编辑器和分栏；重开设置检查持久化，选择已卸载字体检查提示与回退，取消草稿不应写入。",
+  "notes": "已选字体不可用时保留族名并回退到系统等宽字体。macOS 发行构建未选字体时使用内嵌默认字体，Windows 和 Linux 使用系统等宽字体；字号范围为 6–72。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/fontprefs/fontprefs.go",
+      "desktop/internal/settingswindow/fonts_view.go",
+      "desktop/internal/workbench/fonts.go",
+      "desktop/internal/workbench/fonts_bundled.go",
+      "desktop/internal/bundledfont/embedded.go",
+      "desktop/internal/bundledfont/embedded_none.go",
+      "desktop/internal/editorview/font.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/fontprefs/fontprefs.go",
+      "desktop/internal/settingswindow/fonts_view.go",
+      "desktop/internal/workbench/fonts.go",
+      "desktop/internal/workbench/fonts_bundled.go",
+      "desktop/internal/bundledfont/embedded.go",
+      "desktop/internal/bundledfont/embedded_none.go",
+      "desktop/internal/editorview/font.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/fontprefs/fontprefs.go",
+      "desktop/internal/settingswindow/fonts_view.go",
+      "desktop/internal/workbench/fonts.go",
+      "desktop/internal/workbench/fonts_bundled.go",
+      "desktop/internal/bundledfont/embedded.go",
+      "desktop/internal/bundledfont/embedded_none.go",
+      "desktop/internal/editorview/font.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Views/App/SettingsView.swift",
+        "macos/Sources/Lithe/Platform/MacOS/UI/MacEditorFontCatalog.swift",
+        "macos/Sources/Lithe/Models/Settings/EditorFontDefaults.swift",
+        "macos/Sources/Lithe/Models/Settings/EditorFontCoverage.swift",
+        "macos/Sources/Lithe/Models/Settings/AppSettings.swift",
+        "macos/Sources/Lithe/Views/Components/LitheSettingsControls.swift",
+        "macos/Sources/Lithe/Platform/MacOS/MonacoWorkbenchEditor.swift",
+        "macos/Sources/Lithe/Views/Diff/RepositoryDiffView.swift",
+        "macos/Sources/Lithe/Views/History/LocalHistoryView.swift",
+        "macos/Sources/Lithe/Views/Git/BranchComparisonView.swift",
+        "macos/Sources/Lithe/Views/App/SettingsSearchVocabulary.swift",
+        "macos/Tests/LitheTests/EditorFontFamilyTests.swift",
+        "macos/Tests/LitheTests/SettingsSearchVocabularyTests.swift",
+        "macos/Tests/LitheTests/SearchableSettingsSelectTests.swift"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "windows/tauri/src/features/settings/components/tabs/editor-settings.tsx",
+        "windows/tauri/src/features/settings/components/font-selector.tsx",
+        "windows/tauri/src/features/settings/stores/font.store.ts",
+        "windows/tauri/src/features/settings/lib/font-family-resolution.ts",
+        "windows/tauri/src/features/settings/config/typography-defaults.ts",
+        "windows/tauri/src/features/window/hooks/use-font-loading.ts",
+        "windows/tauri/src-tauri/src/host.rs"
+      ]
+    },
+    "notes": "macOS 只列出等宽字体族，是否等宽只按实测 `i`/`W`/`0` 的字宽判断，不信任字体声明的 monoSpace trait（兰亭黑 Lantinghei TC 声明了该 trait 但拉丁字形是比例宽度），默认是随包分发的 JetBrains Mono，因此未改过设置的用户与旧版本渲染一致；终端、Output 工具窗、提交信息输入框和搜索结果里的 Before/After 小片段继续使用打包字体，与 IDEA 的 Editor/Console 字体分工一致；搜索的完整源码预览会跟随所选族，Agent 上报 Diff 弹窗因宿主刻意不依赖环境而保留打包字体。所选字族缺字时打包字族是第一回退：网页侧发 `\"所选族\", \"JetBrains Mono\", monospace` 字体栈，原生侧给非打包字族加打包字体描述符开头的级联表；打包字体也没有的字形继续走系统级联。设置页在所选字族缺少界面所需字符组时给出提示（打包默认字族豁免，要求集按界面语言取基本拉丁字母+界面标点，中文界面额外要求中文）。族名一律用带默认值的参数逐层传入，不给叶子 Diff 视图新增必需的环境对象。等宽限定同时保证原生 Diff 的单字符宽度度量仍然成立。存储值只保存族名，字体被卸载或重命名时由字体目录回退到默认族，设置项仍显示用户原值以便重新安装后恢复；字体枚举只在进程内内存中缓存且不失效，故新增字体需重启应用，不写入已签名安装包。Windows 默认等宽字体仍是 Geist Mono，并通过 validate_font 校验配置值；Windows 另外随包分发 JetBrains Mono 作为可选的内置等宽字体族（web 字体、选择器内置列表、无桥回退目录），默认族不变。"
+  }
+}

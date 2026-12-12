@@ -1,0 +1,59 @@
+{
+  "id": "build-provider-readonly-model-inputs",
+  "area": "扩展",
+  "group": "插件与主题",
+  "capability": "让插件显式共享只读构建模型，并在来源变化时撤销旧输入。",
+  "owner": "Extensions",
+  "verification": "静态核对宿主能力声明与安装校验拒绝未支持的模型输入要求；接入后再用合成生产者和消费者核对快照边界、失效与迟到回复隔离。",
+  "notes": "宿主未声明只读构建模型输入能力，也未接入模型共享快照与撤销流程。",
+  "macos": {
+    "implementationStatus": "missing",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/pluginhost/pluginhost.go",
+      "desktop/internal/pluginhost/pluginhost_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "missing",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/pluginhost/pluginhost.go",
+      "desktop/internal/pluginhost/pluginhost_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "missing",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/pluginhost/pluginhost.go",
+      "desktop/internal/pluginhost/pluginhost_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "rust/crates/build/src/model_inputs.rs",
+        "rust/crates/core/src/tests/build_systems.rs",
+        "shared/contracts/plugins/v1/fixtures/build-systems/build-model-producer.plugin.json",
+        "shared/contracts/plugins/v1/fixtures/build-systems/build-model-consumer.plugin.json",
+        "macos/Sources/LitheExecutionModule/Services/BuildSystemService.swift",
+        "macos/Sources/Lithe/Core/Rust/RustBuildSystemOperations.swift",
+        "macos/Tests/LitheExecutionModuleTests/BuildSystemServiceTests.swift",
+        "macos/Tests/LitheTests/RustBuildSystemOperationsTests.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "rust/crates/build/src/model_inputs.rs",
+        "shared/contracts/plugins/v1/plugin-manifest.schema.json"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable"
+    },
+    "notes": "Windows 基础设施复用窗口文档 watcher 观察原生配置来源及链接目标；缺失父目录只观察最近现存祖先，注册不创建用户目录。版本检查只返回路径和一致性，不传 XML；模型发布和执行前检查原生版本，外部变化撤销模型/草稿，自己的保存与回读不误取消。插件撤销等待来源读取排空。Run/Java/Agent 与旧数据迁移和实机验收仍未完成，产品能力准入保持关闭。 Windows 原生来源只读版本检查与保存端口独立，模型及已保存 Run 准备无需写入权限。每个 Run 直接准备自己的模型，停止一个服务只排空自己的读取，不依赖默认模型；准备交接前重新检查工具与完整模型/来源版本。仍未开放产品能力。 Windows 每次 Run 的模型和原生来源租约与默认模型/草稿独立，Core 分别核对默认和临时选项指纹；沿用 reactor 工具选择并由 Core 合并该 Run 的明确路径覆盖；空值继承 reactor，默认工具无效不阻断显式有效覆盖。临时模型在启动确认后释放，关闭不停止工作区共享后端；真实跨平台 Maven 集成验证不同入口、默认模型保持及后续共享任务。Windows 实机仍未验收。"
+  }
+}

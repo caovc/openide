@@ -1,0 +1,54 @@
+{
+  "id": "workbench-activity-rail-window-edge",
+  "area": "工作台",
+  "group": "工作台布局",
+  "capability": "工作台左右工具窗口栏贴合窗口外沿",
+  "owner": "Workbench",
+  "verification": "打开项目并调整窗口大小，检查左右工具窗口栏位于窗口边缘，按钮居中；打开和收起两侧及底部面板，检查工具栏没有被面板挤入内容区。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/catalog.go",
+      "desktop/internal/workbench/shell_view.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/catalog.go",
+      "desktop/internal/workbench/shell_view.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/catalog.go",
+      "desktop/internal/workbench/shell_view.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Workbench/WorkbenchView.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/layout/components/main-layout.tsx",
+        "windows/tauri/src/features/layout/components/plugin-activity-rail.tsx",
+        "windows/tauri/src/features/layout/components/sidebar/main-sidebar.tsx"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    }
+  }
+}

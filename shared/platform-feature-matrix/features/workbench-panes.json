@@ -1,0 +1,90 @@
+{
+  "id": "workbench-panes",
+  "area": "工作台",
+  "group": "命令与布局",
+  "capability": "拆分编辑区并拖动标签在分组间移动，调整各面板大小",
+  "owner": "Workbench",
+  "verification": "打开多个文档，用标签菜单向右或向下拆分并拖动标签换组；拖动分隔条调整大小，关闭空组并检查其他文档和终端会话保持；固定标签后检查批量关闭保留它。",
+  "notes": "标签固定已接入；未找到独立的预览标签生命周期，编辑器分组和面板受各自最小尺寸约束。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/editorgroups.go",
+      "desktop/internal/workbench/tabstrip.go",
+      "desktop/internal/workbench/tab_menu.go",
+      "desktop/internal/workbench/shell.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/editorgroups.go",
+      "desktop/internal/workbench/tabstrip.go",
+      "desktop/internal/workbench/tab_menu.go",
+      "desktop/internal/workbench/shell.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/editorgroups.go",
+      "desktop/internal/workbench/tabstrip.go",
+      "desktop/internal/workbench/tab_menu.go",
+      "desktop/internal/workbench/shell.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Workbench",
+        "macos/Sources/Lithe/Application/Features/WorkbenchFeatureModel.swift",
+        "macos/Sources/Lithe/Views/Components/LitheToolWindowHeader.swift",
+        "macos/Sources/Lithe/Views/Workspace/ProjectSidebarView.swift",
+        "macos/Sources/Lithe/Views/Components/LitheSplitPaneView.swift",
+        "macos/Sources/Lithe/Services/Workbench/WorkbenchLayoutStore.swift",
+        "macos/Sources/Lithe/Views/App/RootView.swift",
+        "macos/Sources/Lithe/LitheApp.swift",
+        "macos/Sources/Lithe/Theme/LitheTheme.swift",
+        "macos/Resources/IDEAIcons/expui",
+        "macos/Resources/IDEAIcons/terminal",
+        "macos/Tests/LitheTests/WorkbenchContributionHostTests.swift",
+        "macos/Tests/LitheTests/WorkbenchModuleUIRegistryTests.swift",
+        "shared/fixtures/modules/built-in-v1.json",
+        "macos/Sources/LitheApplicationKernel/Lifecycle/ModuleRuntime.swift",
+        "macos/Sources/Lithe/Views/Components/WorkbenchSurfaceBackground.swift",
+        "macos/Sources/Lithe/Views/Workbench/OutputTextView.swift",
+        "macos/Tests/LitheTests/ConsoleInlineInputTests.swift",
+        "macos/Tests/LitheTests/LitheToolWindowHoverTests.swift",
+        "macos/Tests/LitheTests/CommitActionButtonStyleTests.swift",
+        ".agents/notes/implemented/architecture/2026-09-13-resizable-ui-performance-boundaries.md",
+        "macos/Tests/LitheTests/LitheSplitPaneCollapseTests.swift",
+        "macos/Tests/LitheTests/WorkbenchRightPaneLayoutTests.swift",
+        "macos/Sources/Lithe/Application/Features/EditorTabOrderFeatureModel.swift",
+        "macos/Sources/Lithe/Core/Rust/RustEditorWorkbenchState.swift",
+        "macos/Tests/LitheTests/EditorWorkbenchStateCoreTests.swift",
+        "shared/fixtures/editor/workbench-state-v1.json"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "notes": "macOS 无已保存布局的工作区侧栏默认 360pt，上半区默认高度比例 0.72，使中文修订提交保持一行、底部工具窗初始更矮；主布局及停靠预览共用常量，已有布局和手动拖动尺寸优先，不提高最小宽高。LSP-16：编辑器分组的标签归属、选中项收敛、空组移除和移动后的状态由 Core 的 editor.workbenchState.reduce（rust/crates/core-rules）提供，EditorTabOrderFeatureModel 只把 items、placements 和 groupSelections 转成规范状态并写回，EditorGroupLayout 只保留树结构；macOS 没有 MRU、固定和预览标签，这三项始终传空值，选中项离开分组时回落到第一个标签（selectionFallback first）。"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/panes",
+        "windows/tauri/src/features/layout",
+        "windows/tauri/src/features/panes/utils/workbench-state.ts",
+        "windows/tauri/src/features/panes/utils/pane-tree.test.ts",
+        "windows/tauri/src/features/panes/stores/pane.store.test.ts",
+        "shared/fixtures/editor/workbench-state-v1.json"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "notes": "LSP-16：pane 组的成员去重、打开/关闭/移动/固定/预览后的选中项与 MRU、空组判定由 Core 的 editor.workbenchState.reduce 提供，pane.store 在 zustand set() 里经 wasm 同步调用，每个动作一次调用；pane-tree.ts 只保留布局树结构、拆分方向和比例，并按 Core 返回的 removedGroupIds 修剪被移除的组。关闭选中标签时仍选中滑入原位置的相邻标签（selectionFallback adjacent）。"
+    },
+    "notes": " 工作台共享表面向后代传递背景图片状态，原生输出视图使用同一状态控制滚动视图底色，防止局部不透明背景遮挡；同样覆盖既有共享输出调用者。"
+  }
+}

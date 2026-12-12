@@ -1,0 +1,39 @@
+{
+  "id": "workbench-status-bar-navigation-path",
+  "area": "工作台",
+  "group": "工作台布局",
+  "capability": "状态栏显示最近聚焦的编辑器、项目树或问题条目的导航路径",
+  "owner": "Workbench",
+  "verification": "依次聚焦编辑器、项目树文件或目录和问题条目，检查状态栏路径随来源更新；焦点移到终端后保持；缩窄窗口检查末项省略且右侧状态不被挤出。",
+  "notes": "路径目前只呈现文本；点击分段弹出同级项、文档符号以及其他工具窗口来源尚未接入。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/status_path.go",
+      "desktop/internal/workbench/status_path_view.go",
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/status_path_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/status_path.go",
+      "desktop/internal/workbench/status_path_view.go",
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/status_path_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/status_path.go",
+      "desktop/internal/workbench/status_path_view.go",
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/status_path_test.go"
+    ]
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "id": "git-metadata-observation",
+  "area": "版本控制",
+  "group": "Git",
+  "capability": "观察仓库元数据和工作区文件变化，自动刷新状态与历史",
+  "owner": "Git",
+  "verification": "在外部暂存、提交、切换分支以及在外部推送/拉取更新 refs/remotes，检查状态、领先/落后计数与日志刷新；持续修改工作区文件时确认刷新合并，窗口重新激活后补读。关闭项目后监听释放，旧结果不得恢复。",
+  "notes": "本地仓库按树监听共享 refs 目录以覆盖嵌套本地分支与 refs/remotes（当触发平台树监听数量上限时降级为 refs/heads 与 refs/remotes）；工作区写入按节奏合并刷新，间隔从上一次读取结束算起，读取进行中到达的变化合并为结束后一次补读；元数据变化不受该间隔限制；仓库位于打开目录之上时，目录外工作副本改动主要依赖窗口激活补读。Linux 的项目树目录监听有 128 个上限。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/git_observation.go",
+      "desktop/internal/workbench/git_observation_test.go",
+      "desktop/internal/workbench/git_worktree_observation_test.go",
+      "desktop/internal/core/git_metadata.go",
+      "desktop/internal/workbench/filetree_watch.go",
+      "desktop/internal/workbench/remote_watch.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/git_observation.go",
+      "desktop/internal/workbench/git_observation_test.go",
+      "desktop/internal/workbench/git_worktree_observation_test.go",
+      "desktop/internal/core/git_metadata.go",
+      "desktop/internal/workbench/filetree_watch.go",
+      "desktop/internal/workbench/remote_watch.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/git_observation.go",
+      "desktop/internal/workbench/git_observation_test.go",
+      "desktop/internal/workbench/git_worktree_observation_test.go",
+      "desktop/internal/core/git_metadata.go",
+      "desktop/internal/workbench/filetree_watch.go",
+      "desktop/internal/workbench/remote_watch.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Platform/MacOS/FileWatching/MacDirectoryWatcher.swift",
+        "macos/Sources/Lithe/Services/Remote/RemoteDirectoryObservation.swift",
+        "macos/Tests/LitheTests/GitMetadataClassificationTests.swift",
+        "macos/Tests/LitheTests/RemoteDirectoryObservationTests.swift",
+        "shared/fixtures/git/metadata-classification-v1.json"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "windows/tauri/crates/project/src/git_watcher.rs",
+        "windows/tauri/src/features/git/runtime/git-metadata-watch-host.tsx",
+        "rust/crates/git/src/metadata_watch.rs",
+        "shared/fixtures/git/metadata-classification-v1.json"
+      ]
+    },
+    "notes": "Git 路径分类由 Core 统一；原生宿主管理事件丢失、监听生命周期与工作区可见性；仅 index 变更不会额外重拉历史与 worktree 列表；macOS 状态读取仍附带 stash 等查询，混入其他事件升级为完整元数据刷新。"
+  }
+}

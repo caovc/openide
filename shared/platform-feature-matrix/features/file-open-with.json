@@ -1,0 +1,65 @@
+{
+  "id": "file-open-with",
+  "area": "工作区",
+  "group": "项目浏览",
+  "capability": "选择系统推荐应用或其他外部应用打开项目文件",
+  "owner": "Workspace",
+  "verification": "右键本地文件进入“打开于”的“打开方式”，检查系统应用与默认标识，选择应用打开；再用“其他…”选择可执行程序，取消不得打开。Linux 检查仅提供“其他…”。",
+  "notes": "macOS 和 Windows 枚举系统关联应用；Linux 不枚举关联应用，只能通过“其他…”选择外部程序。远程文件不提供本机打开方式。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/fileapps/fileapps.go",
+      "desktop/internal/workbench/filetree_openin.go",
+      "desktop/internal/workbench/filetree_open.go",
+      "desktop/internal/workbench/filetree_openin_test.go",
+      "desktop/internal/fileapps/fileapps_darwin.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/fileapps/fileapps.go",
+      "desktop/internal/workbench/filetree_openin.go",
+      "desktop/internal/workbench/filetree_open.go",
+      "desktop/internal/workbench/filetree_openin_test.go",
+      "desktop/internal/fileapps/fileapps_windows.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/fileapps/fileapps.go",
+      "desktop/internal/workbench/filetree_openin.go",
+      "desktop/internal/workbench/filetree_open.go",
+      "desktop/internal/workbench/filetree_openin_test.go",
+      "desktop/internal/fileapps/fileapps_other.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Views/Workspace/ProjectSidebarView.swift",
+        "macos/Sources/Lithe/Views/Workspace/ProjectFileOpenWithMenu.swift",
+        "macos/Sources/Lithe/Views/Components/LitheSystemContextMenu.swift",
+        "macos/Sources/Lithe/Models/AppModel/AppModel+ExternalFiles.swift",
+        "macos/Sources/Lithe/Platform/MacOS/UI/MacExternalFileApplications.swift",
+        "macos/Tests/LitheTests/ExternalFileApplicationsTests.swift",
+        ".agents/notes/implemented/feature/2026-11-03-macos-open-with.md"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "windows/tauri/src/features/file-explorer"
+      ]
+    }
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "id": "plugin-editor-grammars",
+  "area": "扩展",
+  "group": "插件与主题",
+  "capability": "启用语言插件后按文件匹配显示语法高亮、注释与括号规则，停用后撤回。",
+  "owner": "Extensions",
+  "verification": "用合成语言声明和包内语法文件安装启用，打开匹配文件检查高亮、注释和括号；停用后重开确认撤回，损坏语法与越界资源应被拒绝。",
+  "notes": "语法文件采用受支持的文本语法格式；没有自带语法时可按文件名回退内置高亮。语法内局部注入可用，跨语法注入未接入。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/languages.go",
+      "desktop/internal/pluginservice/pluginservice_test.go",
+      "desktop/internal/editor/syntax/language.go",
+      "desktop/internal/editor/textmate/grammar.go",
+      "desktop/internal/workbench/plugins.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/languages.go",
+      "desktop/internal/pluginservice/pluginservice_test.go",
+      "desktop/internal/editor/syntax/language.go",
+      "desktop/internal/editor/textmate/grammar.go",
+      "desktop/internal/workbench/plugins.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/languages.go",
+      "desktop/internal/pluginservice/pluginservice_test.go",
+      "desktop/internal/editor/syntax/language.go",
+      "desktop/internal/editor/textmate/grammar.go",
+      "desktop/internal/workbench/plugins.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "partial",
+      "verificationStatus": "pending",
+      "evidence": [
+        "rust/crates/plugin-grammar/src/lib.rs",
+        "frontend/editor/src/plugin-languages.ts",
+        "frontend/editor/src/plugin-grammar-tokenizer.ts",
+        "macos/Sources/Lithe/Platform/MacOS/Plugins/MacPluginEditorLanguages.swift",
+        "macos/Tests/LitheTests/PluginEditorLanguagesTests.swift"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "shared/contracts/plugins/v1/README.md"
+      ]
+    },
+    "notes": "当前仅 macOS 接线，只接受清单与包内 JSON 静态资源，grammar.kind 仅支持 monarch；没有运行期传 JSON 注册/替换/释放高亮 Provider 的公共方法，补全、悬浮、跳转等语言功能的普通函数绑定见 plugin-editor-providers，它们补充语言服务器而不替代 grammar。静态插件生命周期即时更新不等于动态注册 API。高亮超过 128 Ki UTF-16 单位或 10,000 行时保持普通文本，嵌入语言按普通文本处理；SDK 新能力封装/发布和真实插件完整安装验收仍待完成。共享校验通过不代表 Windows 已实现。"
+  }
+}

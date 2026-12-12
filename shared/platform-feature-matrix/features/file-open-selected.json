@@ -1,0 +1,72 @@
+{
+  "id": "file-open-selected",
+  "area": "工作区",
+  "group": "项目浏览",
+  "capability": "按快捷键打开项目树所选文件或搜索结果位置",
+  "owner": "Workspace",
+  "verification": "在项目树选择文件按 F4，目录不误开；在搜索结果列表选中匹配后按 F4，检查行列和列表选择保留。改绑后旧键失效、新键生效，禁用后不打开。",
+  "notes": "快捷键作用于项目树和搜索结果列表；查询输入框内的无修饰按键仍由输入框处理。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/shortcuts/shortcuts.go",
+      "desktop/internal/workbench/filetree_open.go",
+      "desktop/internal/workbench/filetree_view.go",
+      "desktop/internal/workbench/filetree_actions_test.go",
+      "desktop/internal/workbench/search_view.go",
+      "desktop/internal/workbench/search_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/shortcuts/shortcuts.go",
+      "desktop/internal/workbench/filetree_open.go",
+      "desktop/internal/workbench/filetree_view.go",
+      "desktop/internal/workbench/filetree_actions_test.go",
+      "desktop/internal/workbench/search_view.go",
+      "desktop/internal/workbench/search_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/shortcuts/shortcuts.go",
+      "desktop/internal/workbench/filetree_open.go",
+      "desktop/internal/workbench/filetree_view.go",
+      "desktop/internal/workbench/filetree_actions_test.go",
+      "desktop/internal/workbench/search_view.go",
+      "desktop/internal/workbench/search_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "missing",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Platform/MacOS/UI/ProjectTreeKeyboardCommands.swift"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "windows/tauri/src/features/keymaps/hooks/use-file-open-target.ts",
+        "windows/tauri/src/features/keymaps/commands/command-registry.ts",
+        "windows/tauri/src/features/keymaps/defaults/default-keymaps.ts",
+        "windows/tauri/src/features/file-explorer/components/file-explorer-tree.tsx",
+        "windows/tauri/src/features/file-explorer/components/file-navigator-sidebar.tsx",
+        "windows/tauri/src/features/global-search/components/global-search-buffer.tsx",
+        "windows/tauri/src/features/global-search/components/search-excerpt-results.tsx",
+        "windows/tauri/src/features/global-search/components/search-excerpt-code.tsx",
+        "windows/tauri/src/features/file-explorer/components/file-explorer-selection.test.tsx",
+        "windows/tauri/src/features/global-search/components/f4-file-navigation.integration.test.tsx",
+        ".agents/notes/implemented/bug-fix/2026-10-05-project-tree-selection-and-moves.md"
+      ]
+    }
+  }
+}

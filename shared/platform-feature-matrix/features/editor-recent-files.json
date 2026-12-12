@@ -1,0 +1,36 @@
+{
+  "id": "editor-recent-files",
+  "area": "编辑器",
+  "group": "文档编辑",
+  "capability": "查看和过滤最近打开与最近编辑的文件，并恢复光标位置",
+  "owner": "Editor / Core",
+  "verification": "依次打开和编辑不同文件，检查访问与编辑列表各自顺序；过滤后用键盘和点击打开，重启项目确认记录及位置保留。",
+  "notes": "工作区外的路径不记入项目最近文件列表。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/recent_files.go",
+      "desktop/internal/workbench/editor_essentials_test.go",
+      "desktop/internal/workbench/editor_essentials_visual_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/recent_files.go",
+      "desktop/internal/workbench/editor_essentials_test.go",
+      "desktop/internal/workbench/editor_essentials_visual_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/recent_files.go",
+      "desktop/internal/workbench/editor_essentials_test.go",
+      "desktop/internal/workbench/editor_essentials_visual_test.go"
+    ]
+  }
+}

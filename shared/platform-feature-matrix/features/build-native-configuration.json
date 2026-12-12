@@ -1,0 +1,61 @@
+{
+  "id": "build-native-configuration",
+  "area": "扩展",
+  "group": "插件与主题",
+  "capability": "通过构建提供者读取原生配置并确认写回实际来源。",
+  "owner": "Plugin Platform / Build",
+  "verification": "先静态确认宿主仍未接入构建提供者原生配置入口；接入后再用合成提供者验证来源回显、明确保存、冲突拒绝与保存后回读。",
+  "notes": "宿主未接入构建提供者的原生配置协议。现有来源表单属于通用插件设置动作，不能作为该协议已实现的证据。",
+  "macos": {
+    "implementationStatus": "missing",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/pluginhost/pluginhost.go",
+      "desktop/internal/workbench/settings_plugin_sources.go",
+      "desktop/internal/settingswindow/source_settings_view.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "missing",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/pluginhost/pluginhost.go",
+      "desktop/internal/workbench/settings_plugin_sources.go",
+      "desktop/internal/settingswindow/source_settings_view.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "missing",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/pluginhost/pluginhost.go",
+      "desktop/internal/workbench/settings_plugin_sources.go",
+      "desktop/internal/settingswindow/source_settings_view.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "rust/crates/build/src/configuration.rs",
+        "shared/contracts/plugins/v1/fixtures/build-providers/build-configuration.json",
+        "macos/Sources/LitheExecutionModule/Services/BuildNativeConfigurationCoordinator.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Build/MacBuildNativeConfigurationStore.swift",
+        "macos/Sources/Lithe/Views/App/ContributedBuildConfigurationSection.swift",
+        "macos/Tests/LitheTests/BuildNativeConfigurationTests.swift",
+        "macos/Tests/LitheExecutionModuleTests/BuildSystemServiceTests.swift",
+        "macos/Tests/LitheTests/MacBuildProviderSessionsTests.swift"
+      ]
+    },
+    "windows": {
+      "evidence": [
+        "rust/crates/build/src/configuration.rs"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable"
+    },
+    "notes": "Windows 基础设施复用窗口文档 watcher 观察原生配置来源及链接目标；缺失父目录只观察最近现存祖先，注册不创建用户目录。版本检查只返回路径和一致性，不传 XML；模型发布和执行前检查原生版本，外部变化撤销模型/草稿，自己的保存与回读不误取消。插件撤销等待来源读取排空。Run/Java/Agent 与旧数据迁移和实机验收仍未完成，产品能力准入保持关闭。"
+  }
+}

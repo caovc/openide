@@ -1,0 +1,62 @@
+{
+  "id": "plugin-detail-tabs",
+  "area": "插件",
+  "group": "插件管理",
+  "capability": "在插件详情查看概览、功能、设置、权限与程序、版本来源和更新日志，并筛选已安装插件。",
+  "owner": "Plugin Platform",
+  "verification": "打开合成已安装插件，切换六个详情页，展开并复制程序声明；调整窗口宽度、筛选启用状态和能力，核对更新日志加载、无来源提示与失败重试。",
+  "notes": "更新日志依赖市场记录中的发布仓库；没有来源时显示原因，不能将本地包视为自带发布记录。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/settingswindow/installed_view.go",
+      "desktop/internal/settingswindow/installed_changelog.go",
+      "desktop/internal/settingswindow/plugin_settings_view.go",
+      "desktop/internal/settingswindow/installed_view_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/settingswindow/installed_view.go",
+      "desktop/internal/settingswindow/installed_changelog.go",
+      "desktop/internal/settingswindow/plugin_settings_view.go",
+      "desktop/internal/settingswindow/installed_view_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/settingswindow/installed_view.go",
+      "desktop/internal/settingswindow/installed_changelog.go",
+      "desktop/internal/settingswindow/plugin_settings_view.go",
+      "desktop/internal/settingswindow/installed_view_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/App/PluginDetailView.swift",
+        "macos/Sources/Lithe/Views/App/PluginManagementView.swift",
+        "macos/Sources/Lithe/Application/Features/PluginManagement.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Plugins/MacPluginManager.swift",
+        "macos/Tests/LitheTests/PluginManagementPresentationTests.swift",
+        "macos/Tests/LitheTests/PluginManagerTests.swift",
+        "macos/Tests/LitheTests/PluginDetailLayoutTests.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/settings"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable"
+    }
+  }
+}

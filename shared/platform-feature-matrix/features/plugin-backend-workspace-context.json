@@ -1,0 +1,92 @@
+{
+  "id": "plugin-backend-workspace-context",
+  "area": "扩展",
+  "group": "插件与主题",
+  "capability": "插件后端按需激活（含 onWorkspaceOpen、onCommand 与检测到 onBuildSystem:<id> 时启动），查询工作区和可用宿主服务，并在关闭后释放所属订阅。",
+  "owner": "Extensions",
+  "verification": "用合成后端验证打开工作区、命令与 onBuildSystem:<id> 构建系统激活（运行 scripts/desktop/desktop-go.sh test -race ./internal/core -run 'TestBuildDetectBackendActivationsFixture|TestEveryLoggedEventIsAcceptedByTheKernel'、./internal/pluginservice -run 'TestActivateBuildBackends|TestFirstHostRequestAfterInitialize'、./internal/workbench -run 'TestBuildBackend|TestBuildMarker|TestBuildReloadBuildModelWhileAppliedReloadInFlight'），核对查询上下文、目录与可用方法、安全模式免启动、原生文件监听增量探测与保存去重；重开工作区确认旧上下文失效，检查变更通知、订阅撤销和后端退出。",
+  "notes": "工作区根标识按插件隔离，可用方法以真实注册结果为准；#2628 接入由 Core build.detect 投影的去重 backendActivations，在受信任的本地非独立工作区检测到匹配构建系统（含空目录后建标记、移入目录与 .lithe/build/options.json 变更）时按需启动插件后端；未提供统一环境与执行授权接口。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/backendhost.go",
+      "desktop/internal/pluginservice/contexts.go",
+      "desktop/internal/pluginservice/hostmethods.go",
+      "desktop/internal/pluginservice/hostresources.go",
+      "desktop/internal/pluginservice/activation.go",
+      "desktop/internal/pluginservice/activation_test.go",
+      "desktop/internal/core/build.go",
+      "desktop/internal/core/build_test.go",
+      "desktop/internal/workbench/plugin_workflow.go",
+      "desktop/internal/workbench/build_backend_activation.go",
+      "desktop/internal/workbench/build_backend_activation_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/backendhost.go",
+      "desktop/internal/pluginservice/contexts.go",
+      "desktop/internal/pluginservice/hostmethods.go",
+      "desktop/internal/pluginservice/hostresources.go",
+      "desktop/internal/pluginservice/activation.go",
+      "desktop/internal/pluginservice/activation_test.go",
+      "desktop/internal/core/build.go",
+      "desktop/internal/core/build_test.go",
+      "desktop/internal/workbench/plugin_workflow.go",
+      "desktop/internal/workbench/build_backend_activation.go",
+      "desktop/internal/workbench/build_backend_activation_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/backendhost.go",
+      "desktop/internal/pluginservice/contexts.go",
+      "desktop/internal/pluginservice/hostmethods.go",
+      "desktop/internal/pluginservice/hostresources.go",
+      "desktop/internal/pluginservice/activation.go",
+      "desktop/internal/pluginservice/activation_test.go",
+      "desktop/internal/core/build.go",
+      "desktop/internal/core/build_test.go",
+      "desktop/internal/workbench/plugin_workflow.go",
+      "desktop/internal/workbench/build_backend_activation.go",
+      "desktop/internal/workbench/build_backend_activation_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "partial",
+      "verificationStatus": "pending",
+      "evidence": [
+        "rust/crates/plugin-rpc/src",
+        "rust/crates/plugin-rpc/src/host_api.rs",
+        "shared/fixtures/plugins/host-api-v1.json",
+        "rust/crates/lsp-engine/src/lib.rs",
+        "rust/crates/plugin-backend/src/lib.rs",
+        "shared/contracts/plugins/v1/README.md",
+        "shared/contracts/plugins/v1/fixtures/backend/function-protocol.json",
+        "shared/contracts/plugins/v1/fixtures/backend/backend-workspace.plugin.json",
+        "macos/Sources/Lithe/Platform/MacOS/Plugins/MacPluginBackendSessions.swift",
+        "macos/Sources/Lithe/Application/Features/PluginHostServiceDispatch.swift",
+        "macos/Sources/Lithe/Application/Features/PluginWorkspaceContexts.swift",
+        "macos/Tests/LitheTests/PluginHostServiceDispatchTests.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Plugins/MacPluginRootIDSecret.swift",
+        "macos/Tests/LitheTests/MacPluginBackendSessionsTests.swift",
+        "macos/Tests/LitheTests/PluginPublicHostAPITests.swift"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "shared/contracts/plugins/v1/README.md"
+      ]
+    },
+    "notes": "本条覆盖 #1548 计划的 API-01、API-05、API-40、API-41（M0）以及 PR #1595 评审补充（宿主通知、错误码细分与 details、换工作区发新 contextID、按插件的 rootID、listContexts 不建目录、能力表只列有 handler 的服务）。macOS 已有 Core 共享测试与宿主单测，尚未做原生验收，所以验证状态为待验证。新安装带后端的包仍需重启才能激活；启动预算未定。工作区信任暂不引入。Windows/Tauri 尚无插件后端宿主。协议 3 内只增不改：新的宿主服务、选项和错误码靠 getCapabilities 发现，不再升协议版本；v3 请求里不认识的字段回 plugin.host.unsupportedOption（-32018）并在 details.option 写明。 本轮增加 ui:4 纯后端命令、初始化中排队与崩溃后再激活、后台两路启动、逐方法授权、128 项通知队列、发送 watchdog、会话 token 隔离和 context 关闭时取消。宿主授权目录和方法判定改由共享 Core 提供；macOS 仍核验会话、上下文和资源归属。"
+  }
+}

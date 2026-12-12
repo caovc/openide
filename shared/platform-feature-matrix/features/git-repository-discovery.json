@@ -1,0 +1,68 @@
+{
+  "id": "git-repository-discovery",
+  "area": "版本控制",
+  "group": "Git",
+  "capability": "自动发现工作区仓库并按隐藏、忽略和索引排除规则过滤",
+  "owner": "Git",
+  "verification": "在普通目录、点目录、工作树目录、被忽略目录及手动排除目录内创建测试仓库，打开项目检查发现结果；切换忽略规则后刷新，已跟踪子模块应保留。",
+  "notes": "宿主不内置各工具的构建缓存名称；额外隐藏目录由插件通用声明提供。工作树目录允许发现，被忽略的独立子仓库会剪枝。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/workspace.go",
+      "desktop/internal/workbench/hidden_directories.go",
+      "desktop/internal/workbench/nested_repos.go",
+      "desktop/internal/workbench/directory_exclusions.go",
+      "desktop/internal/core/repository_discovery_test.go",
+      "desktop/internal/workbench/workspace_repositories_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/workspace.go",
+      "desktop/internal/workbench/hidden_directories.go",
+      "desktop/internal/workbench/nested_repos.go",
+      "desktop/internal/workbench/directory_exclusions.go",
+      "desktop/internal/core/repository_discovery_test.go",
+      "desktop/internal/workbench/workspace_repositories_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/workspace.go",
+      "desktop/internal/workbench/hidden_directories.go",
+      "desktop/internal/workbench/nested_repos.go",
+      "desktop/internal/workbench/directory_exclusions.go",
+      "desktop/internal/core/repository_discovery_test.go",
+      "desktop/internal/workbench/workspace_repositories_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "rust/crates/git/src/repository.rs",
+        "rust/crates/core/src/tests/git_repository_discovery.rs",
+        "macos/Sources/Lithe/Core/Rust/RustGitOperations.swift"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "rust/crates/git/src/repository.rs",
+        "rust/crates/core/src/tests/git_repository_discovery.rs",
+        "windows/tauri/src-tauri/src/platform.rs",
+        "windows/tauri/src/features/git/api/git-repo-api.ts"
+      ]
+    },
+    "notes": "两端复用共享扫描规则和 fixture；Linux Core 集成验证不能代替 macOS、Windows 原生界面验收。"
+  }
+}

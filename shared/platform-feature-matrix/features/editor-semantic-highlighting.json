@@ -1,0 +1,72 @@
+{
+  "id": "editor-semantic-highlighting",
+  "area": "编辑器",
+  "group": "文本编辑",
+  "capability": "按语言服务提供的符号类型叠加语义高亮，并可在设置中开关",
+  "owner": "Editor / Language Tooling",
+  "verification": "用合成语言服务声明语义令牌与图例，检查同步、编辑及刷新后着色；关闭开关应清除并停止请求，重新启用恢复；切换文档、重启服务及延迟回复不得应用旧结果。",
+  "notes": "超过 4 MiB 的文档仅保留基础高亮；虚拟只读文档不请求语义令牌。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/plugin_symbols.go",
+      "desktop/internal/editorview/semantics.go",
+      "desktop/internal/workbench/semantic_tokens.go",
+      "desktop/internal/workbench/semantic_tokens_test.go",
+      "desktop/internal/editor/syntax/semantic.go",
+      "desktop/internal/settingswindow/window_view.go",
+      "desktop/internal/settingswindow/editor_view_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/plugin_symbols.go",
+      "desktop/internal/editorview/semantics.go",
+      "desktop/internal/workbench/semantic_tokens.go",
+      "desktop/internal/workbench/semantic_tokens_test.go",
+      "desktop/internal/editor/syntax/semantic.go",
+      "desktop/internal/settingswindow/window_view.go",
+      "desktop/internal/settingswindow/editor_view_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/plugin_symbols.go",
+      "desktop/internal/editorview/semantics.go",
+      "desktop/internal/workbench/semantic_tokens.go",
+      "desktop/internal/workbench/semantic_tokens_test.go",
+      "desktop/internal/editor/syntax/semantic.go",
+      "desktop/internal/settingswindow/window_view.go",
+      "desktop/internal/settingswindow/editor_view_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Models/AppModel/AppModel+LanguageEditing.swift",
+        "macos/Sources/LitheLanguageIntelligenceModule/Runtime/LanguageServerSession.swift",
+        "frontend/editor/src/semantic-tokens.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/platform/lsp-core-adapter.ts",
+        "windows/tauri/src/features/editor/lsp/lsp-client.ts",
+        "windows/tauri/src/features/editor/engines/monaco/semantic-token-provider.ts",
+        "windows/tauri/src/features/editor/engines/monaco/semantic-token-provider.test.ts",
+        "windows/tauri/src/platform/lsp-core-adapter.test.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "notes": "Windows 复用 Core semanticTokens 和共享 fixture，修复 #675；Linux 上的适配器与模型测试不替代 Windows WebView2/JDTLS 实机验收。"
+  }
+}

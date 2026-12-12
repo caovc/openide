@@ -1,0 +1,65 @@
+{
+  "id": "search-replace",
+  "area": "搜索",
+  "group": "搜索与导航",
+  "capability": "项目替换先预览并确认，可排除文件；打开文档支持撤销，磁盘变更冲突时跳过。",
+  "owner": "Search",
+  "verification": "搜索后打开替换预览，取消确认应不改文件；选择部分文件应用，检查打开文档未自动保存且可撤销，关闭文件保持编码、字节顺序标记和换行；预览后外部修改文件应被跳过并提示。",
+  "notes": "替换不是跨文件原子事务；打开文档仅修改编辑缓冲，关闭文件按预览身份与当前字节校验后写入。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/search_replace.go",
+      "desktop/internal/workbench/search_replace_view.go",
+      "desktop/internal/workbench/search.go",
+      "desktop/internal/documentio/write.go",
+      "desktop/internal/workbench/search_replace_menu_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/search_replace.go",
+      "desktop/internal/workbench/search_replace_view.go",
+      "desktop/internal/workbench/search.go",
+      "desktop/internal/documentio/write.go",
+      "desktop/internal/workbench/search_replace_menu_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/search_replace.go",
+      "desktop/internal/workbench/search_replace_view.go",
+      "desktop/internal/workbench/search.go",
+      "desktop/internal/documentio/write.go",
+      "desktop/internal/workbench/search_replace_menu_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Search",
+        "macos/Sources/Lithe/Services/Language",
+        "macos/Sources/Lithe/Views/Workspace/ProjectSidebarView.swift",
+        "macos/Sources/Lithe/Models/AppModel/AppModel+SearchModule.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/file-search",
+        "rust/crates/project/src/files/replace.rs",
+        "windows/tauri/src/features/global-search/utils/source-replace.ts",
+        "windows/tauri/src/features/editor/stores/editor-app.store.test.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    }
+  }
+}

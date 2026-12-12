@@ -1,0 +1,115 @@
+{
+  "id": "workspace-files",
+  "area": "工作区",
+  "group": "工作区生命周期",
+  "capability": "在项目树新建、重命名、复制、剪切、移动和删除文件或目录",
+  "owner": "Workspace",
+  "verification": "新建文件及目录，重命名、复制粘贴、生成副本并拖动到目录；重名时不得覆盖，成功移动后打开标签跟随路径。删除前检查保存保护，分别移入废纸篓和永久删除；核对文件管理器定位和终端入口。",
+  "notes": "拖动每次移动一个条目。Linux 废纸篓依赖系统回收命令；剪切保留项目内部状态，不发布系统剪切。远程文件不提供本机文件管理器和打开方式。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/file_changes.go",
+      "desktop/internal/core/file_changes_test.go",
+      "desktop/internal/workbench/filetree_menu.go",
+      "desktop/internal/workbench/filetree_dnd.go",
+      "desktop/internal/workbench/filetree_clipboard.go",
+      "desktop/internal/workbench/filetree_duplicate.go",
+      "desktop/internal/workbench/filetree_batch.go",
+      "desktop/internal/workbench/filetree_openin.go",
+      "desktop/internal/workbench/filetree_clipboard_test.go",
+      "desktop/internal/workbench/filetree_create_duplicate_test.go",
+      "desktop/internal/workbench/filetree_new_project_disabled_inputs_test.go",
+      "desktop/internal/workbench/filetree_new_project_disabled_inputs_visual_test.go",
+      "desktop/internal/fileclipboard/revision_darwin.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/file_changes.go",
+      "desktop/internal/core/file_changes_test.go",
+      "desktop/internal/workbench/filetree_menu.go",
+      "desktop/internal/workbench/filetree_dnd.go",
+      "desktop/internal/workbench/filetree_clipboard.go",
+      "desktop/internal/workbench/filetree_duplicate.go",
+      "desktop/internal/workbench/filetree_batch.go",
+      "desktop/internal/workbench/filetree_openin.go",
+      "desktop/internal/workbench/filetree_clipboard_test.go",
+      "desktop/internal/workbench/filetree_create_duplicate_test.go",
+      "desktop/internal/workbench/filetree_new_project_disabled_inputs_test.go",
+      "desktop/internal/workbench/filetree_new_project_disabled_inputs_visual_test.go",
+      "desktop/internal/fileclipboard/revision_windows.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/file_changes.go",
+      "desktop/internal/core/file_changes_test.go",
+      "desktop/internal/workbench/filetree_menu.go",
+      "desktop/internal/workbench/filetree_dnd.go",
+      "desktop/internal/workbench/filetree_clipboard.go",
+      "desktop/internal/workbench/filetree_duplicate.go",
+      "desktop/internal/workbench/filetree_batch.go",
+      "desktop/internal/workbench/filetree_openin.go",
+      "desktop/internal/workbench/filetree_clipboard_test.go",
+      "desktop/internal/workbench/filetree_create_duplicate_test.go",
+      "desktop/internal/workbench/filetree_new_project_disabled_inputs_test.go",
+      "desktop/internal/workbench/filetree_new_project_disabled_inputs_visual_test.go",
+      "desktop/internal/fileclipboard/revision_other.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Workspace",
+        "macos/Sources/Lithe/Views/Components/LitheCenteredPopup.swift",
+        "macos/Sources/Lithe/Models/Workspace/ProjectTreeLoader.swift",
+        "macos/Sources/LitheWorkspaceModule/Application/WorkspaceFeatureModel.swift",
+        "macos/Tests/LitheTests/ProjectTreeLoaderTests.swift",
+        "macos/Tests/LitheTests/LazyProjectTreeInventoryTests.swift",
+        "macos/Sources/Lithe/Platform/MacOS/UI/ProjectTreeRowInteraction.swift",
+        "macos/Tests/LitheTests/ProjectTreeSelectionTests.swift",
+        "macos/Sources/LitheGitModule/Models/GitModels.swift",
+        "macos/Tests/LitheGitModuleTests/GitModuleTests.swift",
+        "macos/Sources/Lithe/Theme/LitheIcons.swift",
+        "macos/Tests/LitheTests/ProjectTreeLayoutMetricsTests.swift",
+        "macos/Tests/LitheTests/IDEAIconRasterizationTests.swift",
+        "macos/Sources/LitheCoreContracts/Workspace/FileVisibilityRules.swift",
+        "rust/crates/project/src/files.rs",
+        "rust/crates/core/src/tests/project.rs",
+        ".agents/notes/implemented/feature/2026-10-29-skip-python-environments-in-workspace-scans.md",
+        "macos/Tests/LitheTests/LitheCoreLogicTests.swift",
+        "rust/crates/project/src/file_operations.rs",
+        "rust/crates/project/src/directory_actions.rs",
+        "shared/fixtures/workspace/file-copy-names-v1.json",
+        "shared/fixtures/workspace/directory-rules-v1.json"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/file-system",
+        "windows/tauri/src/features/file-search/lib/file-search-api.ts",
+        "windows/tauri/src/features/file-search/lib/file-search-api.test.ts",
+        "rust/crates/project/src/files.rs",
+        "rust/crates/core/src/tests/project.rs",
+        ".agents/notes/implemented/feature/2026-10-29-skip-python-environments-in-workspace-scans.md",
+        "rust/crates/project/src/file_operations.rs",
+        "rust/crates/project/src/directory_actions.rs",
+        "shared/fixtures/workspace/file-copy-names-v1.json",
+        "shared/fixtures/workspace/directory-rules-v1.json",
+        "windows/tauri/src/features/file-system/utils/copy-names.test.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "notes": "复制名由 Core 的 workspace.planDuplicate/planPaste 决定（此前 macOS 和 Windows 宿主用 ` copy`，Windows 前端用 `_copy` 且只查内存树）；Windows 本地复制和剪切粘贴在宿主里以 create_new 或 MoveFileEx 不替换方式创建，SSH 与 WSL 复制先用 ssh_read_directory/wsl_read_directory 读出目标目录实际存在的名字再交给 Core 规划，不再依赖内存树；后端返回 destination_exists 时加入已知事实后重新规划。当前仓库内没有注册 ssh_copy_path/wsl_copy_path 的 Rust 实现，其是否不覆盖由后端决定；读目录与创建之间仍有一个竞态窗口（取决于一次远程目录读取加一次复制的耗时），后端不报 destination_exists 时无法发现。"
+  }
+}

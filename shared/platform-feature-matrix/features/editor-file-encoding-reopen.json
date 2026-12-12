@@ -1,0 +1,61 @@
+{
+  "id": "editor-file-encoding-reopen",
+  "area": "编辑器",
+  "group": "文本编辑",
+  "capability": "按指定编码重新打开文本文件",
+  "owner": "Editor",
+  "verification": "打开不同编码的文本，点击状态栏编码并选择按编码重新打开；检查中文、字节序标记和编码显示，错误编码应提示替换字符，有未保存修改时应拒绝重开。",
+  "notes": "有未保存修改时需先保存或放弃；错误解码允许显示替换字符并提示。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/file_encoding.go",
+      "desktop/internal/core/file_encoding_test.go",
+      "desktop/internal/workbench/encoding.go",
+      "desktop/internal/workbench/documents_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/file_encoding.go",
+      "desktop/internal/core/file_encoding_test.go",
+      "desktop/internal/workbench/encoding.go",
+      "desktop/internal/workbench/documents_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/file_encoding.go",
+      "desktop/internal/core/file_encoding_test.go",
+      "desktop/internal/workbench/encoding.go",
+      "desktop/internal/workbench/documents_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Workbench/WorkbenchView.swift",
+        "macos/Sources/Lithe/Views/Editor/StandaloneEditorView.swift",
+        "macos/Sources/Lithe/Application/Features/DocumentFeatureModel.swift",
+        "macos/Sources/Lithe/Platform/MacOS/FileSystem/MacDocumentEncoding.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/command-palette/components/encoding-picker.tsx",
+        "windows/tauri/src/features/editor/services/document-encoding-workflow.ts",
+        "windows/tauri/crates/project/src/document_file.rs"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    }
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "id": "vim-mode",
+  "area": "编辑器",
+  "group": "编辑模式",
+  "capability": "启用模态编辑，切换普通、插入、可视和替换模式并查看状态",
+  "owner": "Editor",
+  "verification": "在设置中启用模态编辑，检查移动、操作符、文本对象、搜索、重复修改及撤销；执行保存和退出命令，检查状态栏模式与快捷键归属，重启后开关保留。",
+  "notes": "提供常用模态编辑命令；搜索按输入文字匹配，不支持正则表达式。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/vim_mode.go",
+      "desktop/internal/editorview/vim.go",
+      "desktop/internal/editorview/vim_motion.go",
+      "desktop/internal/editorview/vim_op.go",
+      "desktop/internal/editorview/vim_search.go",
+      "desktop/internal/editorview/vim_block.go",
+      "desktop/internal/editorview/vim_ex.go",
+      "desktop/internal/editorview/vim_reg.go",
+      "desktop/internal/settingswindow/vim_view.go",
+      "desktop/internal/editorview/vim_test.go",
+      "desktop/internal/editorview/vim_block_test.go",
+      "desktop/internal/workbench/vim_mode_test.go",
+      "desktop/internal/settingswindow/vim_view_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/vim_mode.go",
+      "desktop/internal/editorview/vim.go",
+      "desktop/internal/editorview/vim_motion.go",
+      "desktop/internal/editorview/vim_op.go",
+      "desktop/internal/editorview/vim_search.go",
+      "desktop/internal/editorview/vim_block.go",
+      "desktop/internal/editorview/vim_ex.go",
+      "desktop/internal/editorview/vim_reg.go",
+      "desktop/internal/settingswindow/vim_view.go",
+      "desktop/internal/editorview/vim_test.go",
+      "desktop/internal/editorview/vim_block_test.go",
+      "desktop/internal/workbench/vim_mode_test.go",
+      "desktop/internal/settingswindow/vim_view_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/vim_mode.go",
+      "desktop/internal/editorview/vim.go",
+      "desktop/internal/editorview/vim_motion.go",
+      "desktop/internal/editorview/vim_op.go",
+      "desktop/internal/editorview/vim_search.go",
+      "desktop/internal/editorview/vim_block.go",
+      "desktop/internal/editorview/vim_ex.go",
+      "desktop/internal/editorview/vim_reg.go",
+      "desktop/internal/settingswindow/vim_view.go",
+      "desktop/internal/editorview/vim_test.go",
+      "desktop/internal/editorview/vim_block_test.go",
+      "desktop/internal/workbench/vim_mode_test.go",
+      "desktop/internal/settingswindow/vim_view_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Editor"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/vim",
+        "windows/tauri/src/features/editor"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    }
+  }
+}

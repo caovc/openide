@@ -1,0 +1,119 @@
+{
+  "id": "lsp-status-logs",
+  "area": "编辑器",
+  "group": "语言服务",
+  "capability": "从状态栏查看和控制语言服务器，并按服务器浏览与筛选日志",
+  "owner": "Language Tooling",
+  "verification": "用合成服务切换启动、就绪、失败和停止状态；点击状态栏查看日志、停止与重启服务，检查唯一日志标签中的服务器选择、最低级别筛选、Core 表达式过滤、错误提示、清空视图水位隔离、实时批次增量追加、换行和自动跟随，关闭重开保留已收集的 v2 诊断日志。",
+  "notes": "通过 Core 的 diagnostics.resolveEngineLogSubject、diagnostics.queryLogsV2、diagnostics.parseLogFilter 和 logstore 订阅读取脱敏 v2 诊断日志；清空视图仅更新当前服务器的 AfterSequences 水位，不影响磁盘文件与其他服务器。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/logging.go",
+      "desktop/internal/core/logging_test.go",
+      "desktop/internal/pluginbackend/pluginbackend.go",
+      "desktop/internal/pluginservice/backends.go",
+      "desktop/internal/workbench/lsp_logs.go",
+      "desktop/internal/workbench/lsp_status.go",
+      "desktop/internal/workbench/lsp_status_test.go",
+      "desktop/internal/workbench/lsp_log_visual_test.go",
+      "desktop/internal/workbench/catalog.go",
+      "desktop/internal/workbench/chrome.go",
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/tabstrip.go",
+      "desktop/internal/workbench/editor_view.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/logging.go",
+      "desktop/internal/core/logging_test.go",
+      "desktop/internal/pluginbackend/pluginbackend.go",
+      "desktop/internal/pluginservice/backends.go",
+      "desktop/internal/workbench/lsp_logs.go",
+      "desktop/internal/workbench/lsp_status.go",
+      "desktop/internal/workbench/lsp_status_test.go",
+      "desktop/internal/workbench/lsp_log_visual_test.go",
+      "desktop/internal/workbench/catalog.go",
+      "desktop/internal/workbench/chrome.go",
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/tabstrip.go",
+      "desktop/internal/workbench/editor_view.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/logging.go",
+      "desktop/internal/core/logging_test.go",
+      "desktop/internal/pluginbackend/pluginbackend.go",
+      "desktop/internal/pluginservice/backends.go",
+      "desktop/internal/workbench/lsp_logs.go",
+      "desktop/internal/workbench/lsp_status.go",
+      "desktop/internal/workbench/lsp_status_test.go",
+      "desktop/internal/workbench/lsp_log_visual_test.go",
+      "desktop/internal/workbench/catalog.go",
+      "desktop/internal/workbench/chrome.go",
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/tabstrip.go",
+      "desktop/internal/workbench/editor_view.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Workbench/LanguageServerStatusView.swift",
+        "macos/Sources/Lithe/Application/Features/LanguageToolingFeatureModel.swift",
+        "macos/Sources/Lithe/Application/Features/LSPControlCenterPresentation.swift",
+        "macos/Sources/Lithe/Models/AppModel/AppModel+LanguageServerRuntime.swift",
+        "macos/Tests/LitheTests/LanguageServerStatusTests.swift",
+        ".agents/notes/implemented/architecture/2026-09-13-language-tooling-and-lsp-runtime-ownership.md",
+        "macos/Sources/Lithe/Platform/MacOS/Plugins/MacPluginManager.swift",
+        "macos/Tests/LitheTests/PluginManagerTests.swift",
+        "macos/Sources/LitheLanguageIntelligenceModule/Runtime/LanguageServerSession.swift",
+        "macos/Sources/LitheLanguageIntelligenceModule/Services/LanguageToolingSessionManager.swift",
+        "macos/Tests/LitheTests/MacBuildProviderSessionsTests.swift",
+        "rust/crates/lsp-engine/src/logging.rs",
+        "rust/crates/diagnostics/src/core_events.rs",
+        "shared/fixtures/diagnostics/engine-logging-v2.json",
+        "macos/Sources/LitheModuleAPI/Logging/CoreLogRecord.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Logging/MacLogStore.swift",
+        "macos/Tests/LitheTests/RustLanguageServerLaunchTests.swift",
+        "macos/Sources/Lithe/Views/Diagnostics/LogWindowView.swift",
+        "macos/Sources/Lithe/Views/Diagnostics/LogWindowTable.swift",
+        "macos/Sources/Lithe/Application/Features/LogWindowModel.swift",
+        "macos/Tests/LitheTests/LogWindowTests.swift",
+        "macos/Tests/LitheTests/DiagnosticsExportV2Tests.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Diagnostics/MacCrashReportCollector.swift",
+        "macos/Sources/Lithe/Application/Features/WorkbenchNotificationFeatureModel.swift",
+        "macos/Tests/LitheTests/PluginLanguageServerLaunchResolverTests.swift",
+        "macos/Sources/Lithe/Views/Diagnostics/LogWindowPalette.swift",
+        "macos/Sources/Lithe/Views/Diagnostics/LogWindowPresentation.swift",
+        "macos/Tests/LitheTests/DiagnosticsWorkflowTests.swift",
+        "scripts/macos/probe/probe-macos-logging-ui.sh",
+        "macos/Sources/Lithe/Application/Features/LanguageServerLogsModel.swift",
+        "macos/Sources/Lithe/Views/Language/LanguageServerLogsView.swift",
+        "macos/Sources/Lithe/Views/Editor/EditorAreaView.swift",
+        "macos/Tests/LitheTests/LogWindowReviewTests.swift",
+        "rust/crates/lsp-client/src/plugin_logging.rs",
+        "shared/contracts/plugins/v1/fixtures/backend/plugin-logging.json",
+        "macos/Sources/Lithe/Views/Language/LanguageServerLogText.swift",
+        "macos/Tests/LitheTests/LanguageServerLogTextTests.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/editor/lsp"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "pending"
+    }
+  }
+}

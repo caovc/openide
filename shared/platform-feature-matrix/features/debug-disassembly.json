@@ -1,0 +1,96 @@
+{
+  "id": "debug-disassembly",
+  "area": "运行与调试",
+  "group": "调试器",
+  "capability": "按适配器能力查看反汇编、寄存器与只读内存，执行指令步进并设置指令断点。",
+  "owner": "Debug",
+  "verification": "用合成适配器暂停在有指令指针的栈帧，检查反汇编双向分页、失败重试、居中与指令断点；执行指令步进，展开寄存器，输入内存地址并切换每行字节数及进制。",
+  "notes": "依赖适配器声明的相应能力；内存只读，仅接受地址，不能输入表达式。尚无反汇编符号跳转入口。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/debug_disassembly.go",
+      "desktop/internal/workbench/debug_sections_view.go",
+      "desktop/internal/workbench/debug_registers.go",
+      "desktop/internal/workbench/debug_memory.go",
+      "desktop/internal/workbench/debug_breakpoints.go",
+      "desktop/internal/core/debug_state.go",
+      "desktop/internal/workbench/debug_state_test.go",
+      "desktop/internal/workbench/debug_memory_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/debug_disassembly.go",
+      "desktop/internal/workbench/debug_sections_view.go",
+      "desktop/internal/workbench/debug_registers.go",
+      "desktop/internal/workbench/debug_memory.go",
+      "desktop/internal/workbench/debug_breakpoints.go",
+      "desktop/internal/core/debug_state.go",
+      "desktop/internal/workbench/debug_state_test.go",
+      "desktop/internal/workbench/debug_memory_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/debug_disassembly.go",
+      "desktop/internal/workbench/debug_sections_view.go",
+      "desktop/internal/workbench/debug_registers.go",
+      "desktop/internal/workbench/debug_memory.go",
+      "desktop/internal/workbench/debug_breakpoints.go",
+      "desktop/internal/core/debug_state.go",
+      "desktop/internal/workbench/debug_state_test.go",
+      "desktop/internal/workbench/debug_memory_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "rust/crates/debug/src/types.rs",
+        "rust/crates/debug/src/capabilities.rs",
+        "rust/crates/debug/src/engine/inspection.rs",
+        "rust/crates/core/src/protocol/command.rs",
+        "rust/crates/core/src/runtime/dispatcher.rs",
+        "macos/Sources/LitheCoreContracts/Debug/DebugAdapterContracts.swift",
+        "macos/Sources/LitheCoreContracts/Debug/DebugProtocolCore.swift",
+        "macos/Sources/Lithe/Core/Rust/RustDebugProtocolCore.swift",
+        "macos/Sources/LitheDebugModule/Runtime/CoreDebugAdapterProtocolSession.swift",
+        "macos/Sources/LitheDebugModule/Runtime/DebugAdapterSessionManager.swift",
+        "macos/Sources/LitheDebugModule/Application/GenericDebugFeatureModel.swift",
+        "macos/Sources/LitheDebugModule/Application/GenericDebugDisassemblyModel.swift",
+        "macos/Sources/LitheDebugModule/Application/GenericDebugMemoryDisplay.swift",
+        "macos/Sources/Lithe/Views/Debug/GenericDebugView.swift",
+        "macos/Sources/Lithe/Views/Debug/GenericDebugDisassemblyView.swift",
+        "macos/Sources/Lithe/Views/Debug/DebugVariableJSONView.swift",
+        "macos/Sources/Lithe/Views/Debug/DebugJSONSyntax.swift",
+        "macos/Tests/LitheDebugModuleTests/DebugModuleTests.swift",
+        "macos/Tests/LitheTests/DebugJSONSyntaxTests.swift",
+        "shared/fixtures/debug/projection-v2-examples.json",
+        "macos/Tests/LitheTests/DebugDisassemblyLayoutTests.swift",
+        "rust/crates/debug/src/disassembly_paging.rs",
+        "macos/Sources/LitheCoreContracts/Debug/DebugPagingContracts.swift",
+        "macos/Sources/Lithe/Core/Rust/RustRunDebugReducers.swift",
+        "macos/Tests/LitheDebugModuleTests/LinkedCoreDebugPaging.swift",
+        "shared/fixtures/debug/disassembly-paging-v1.json"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "rust/crates/debug/src/engine/inspection.rs",
+        "rust/crates/debug/src/capabilities.rs",
+        "rust/crates/debug/src/disassembly_paging.rs",
+        "shared/fixtures/debug/disassembly-paging-v1.json"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable"
+    }
+  }
+}

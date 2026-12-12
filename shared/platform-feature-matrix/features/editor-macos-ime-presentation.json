@@ -1,0 +1,62 @@
+{
+  "id": "editor-macos-ime-presentation",
+  "area": "编辑器",
+  "group": "文本编辑",
+  "capability": "在 macOS 组合输入中文时为候选文字留出空间，避免与原文重叠",
+  "owner": "Editor",
+  "verification": "在 macOS 使用系统拼音输入法，在中英文混排行中输入、删减和确认候选，再撤销；覆盖明暗主题、背景图、分栏与内联提示，检查原文不与候选重叠且候选位置跟随光标。",
+  "notes": "组合期间正文为候选文字让位，隐藏普通光标，并拒绝外部编辑；本条仅盘点 macOS 的输入法呈现。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/editorview/paint.go",
+      "desktop/internal/editorview/input.go",
+      "desktop/internal/editorview/hostedit.go",
+      "desktop/internal/editorview/view.go",
+      "desktop/go.mod"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "platform-specific",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/editorview/paint.go",
+      "desktop/internal/editorview/input.go",
+      "desktop/internal/editorview/hostedit.go",
+      "desktop/internal/editorview/view.go",
+      "desktop/go.mod"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "platform-specific",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/editorview/paint.go",
+      "desktop/internal/editorview/input.go",
+      "desktop/internal/editorview/hostedit.go",
+      "desktop/internal/editorview/view.go",
+      "desktop/go.mod"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/EditorFrontend/ime-input.css",
+        "macos/EditorFrontend/main.ts",
+        "macos/Experiments/Monaco/ime-input.integration.ts"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "platform-specific",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "windows/tauri/src/features/editor/components/monaco-editor.tsx"
+      ]
+    },
+    "notes": "修正 macOS 原生主题半透明当前行底色作为 Monaco 输入法覆盖层底色时的字形透出。Linux Chromium 的真实 Monaco 组合事件样式回归通过；macOS 原生输入法及删除键实机验证待完成。Windows 不加载此 macOS 样式。"
+  }
+}

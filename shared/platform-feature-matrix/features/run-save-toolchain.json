@@ -1,0 +1,101 @@
+{
+  "id": "run-save-toolchain",
+  "area": "运行与调试",
+  "group": "运行配置",
+  "capability": "运行和调试前先保存文档，并按工具选择解析程序、环境变量与命令搜索路径。",
+  "owner": "Run",
+  "verification": "修改多个文档后启动内置运行、合成提供者运行及调试，检查先保存且保存失败不启动；选择不同工具安装，检查运行时参数、环境导出与搜索路径顺序，取消编辑不改配置。",
+  "notes": "工具解析使用声明的通用候选与用户选择，不含特定运行时的目录规则。工具目录在搜索路径前置并去重；Windows 环境变量与路径合并忽略键名大小写。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/toolchains.go",
+      "desktop/internal/workbench/runconfig.go",
+      "desktop/internal/workbench/runconfig_process.go",
+      "desktop/internal/workbench/runconfig_edit.go",
+      "desktop/internal/workbench/runconfig_view.go",
+      "desktop/internal/workbench/debug_start.go",
+      "desktop/internal/core/run_discovery.go",
+      "desktop/internal/workbench/toolchains_test.go",
+      "desktop/internal/workbench/debug_save_test.go",
+      "desktop/internal/workbench/runconfig_disabled_inputs_test.go",
+      "desktop/internal/workbench/runconfig_disabled_inputs_visual_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/toolchains.go",
+      "desktop/internal/workbench/runconfig.go",
+      "desktop/internal/workbench/runconfig_process.go",
+      "desktop/internal/workbench/runconfig_edit.go",
+      "desktop/internal/workbench/runconfig_view.go",
+      "desktop/internal/workbench/debug_start.go",
+      "desktop/internal/core/run_discovery.go",
+      "desktop/internal/workbench/toolchains_test.go",
+      "desktop/internal/workbench/debug_save_test.go",
+      "desktop/internal/workbench/runconfig_disabled_inputs_test.go",
+      "desktop/internal/workbench/runconfig_disabled_inputs_visual_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/toolchains.go",
+      "desktop/internal/workbench/runconfig.go",
+      "desktop/internal/workbench/runconfig_process.go",
+      "desktop/internal/workbench/runconfig_edit.go",
+      "desktop/internal/workbench/runconfig_view.go",
+      "desktop/internal/workbench/debug_start.go",
+      "desktop/internal/core/run_discovery.go",
+      "desktop/internal/workbench/toolchains_test.go",
+      "desktop/internal/workbench/debug_save_test.go",
+      "desktop/internal/workbench/runconfig_disabled_inputs_test.go",
+      "desktop/internal/workbench/runconfig_disabled_inputs_visual_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Run",
+        "macos/Sources/Lithe/Application/Features/DocumentSaveBatch.swift",
+        "shared/fixtures/documents/save-batch-v1.json",
+        "macos/Tests/LitheExecutionModuleTests/ExecutionModuleTests.swift",
+        "rust/crates/execution/src/configuration.rs",
+        "macos/Sources/LitheExecutionModule/Services/RunService.swift",
+        "macos/Sources/LitheLanguageIntelligenceModule/Services/LanguageToolingSessionManager.swift",
+        "macos/Tests/LitheLanguageIntelligenceModuleTests/LanguageIntelligenceModuleTests.swift",
+        "rust/crates/execution/src/environment.rs",
+        "shared/fixtures/execution/launch-environment-v1.json",
+        "macos/Sources/Lithe/Views/Run/ProviderRunOptionsEditor.swift",
+        "macos/Sources/LitheCoreContracts/Execution/ExecutionContracts.swift",
+        "macos/Tests/LitheTests/RunConfigurationIntegrationTests.swift",
+        "macos/Sources/Lithe/Services/Runtime"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/run",
+        "windows/tauri/src/features/maven",
+        "rust/crates/execution/src/configuration.rs",
+        "windows/tauri/src/features/run/stores/run-prelaunch.test.ts",
+        "windows/tauri/src-tauri/src/run.rs",
+        "windows/tauri/src/platform/lsp-core-adapter.ts",
+        "windows/tauri/src/platform/lsp-core-adapter.test.ts",
+        "rust/crates/execution/src/environment.rs",
+        "shared/fixtures/execution/launch-environment-v1.json",
+        "shared/fixtures/run-configuration/argument-text.json",
+        "windows/tauri/src/features/run/services/resolve-run-project.test.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "notes": "同一本机 Run 文档开始支持通用 consumer preferences；省略字段的旧保存保持其原值，显式空 v1 文档重置，两端运行前重新解析继承。现有设置页与旧 Maven 默认的一次性转换尚未完成。"
+  }
+}

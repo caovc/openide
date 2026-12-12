@@ -1,0 +1,92 @@
+{
+  "id": "plugin-host-editor-file-window-services",
+  "area": "扩展",
+  "group": "插件与主题",
+  "capability": "插件按授权读写文档和工作区文件，使用搜索监听、预览、窗口交互、剪贴板与有界网络请求。",
+  "owner": "Extensions",
+  "verification": "用合成后端核对文档快照、版本化编辑与撤销、保存、文件操作、搜索监听、预览、选择输入和网络请求；拒绝只读、越界和旧版本操作，关闭上下文后释放监听与界面资源。",
+  "notes": "文档操作受版本和只读状态限制；文件读写与搜索受工作区边界及预算约束。网页预览依赖本机网页引擎，不能在不可用窗口中打开。内容提供者回答（hostcontent.go）仅由 Core DecodePluginContent 校验，移除 Go 侧回退逻辑。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/hostdocuments.go",
+      "desktop/internal/pluginservice/hostfilechanges.go",
+      "desktop/internal/pluginservice/hostworkspaceread.go",
+      "desktop/internal/pluginservice/hostworkspacewatch.go",
+      "desktop/internal/pluginservice/hostworkflow.go",
+      "desktop/internal/pluginservice/hostcontent.go",
+      "desktop/internal/workbench/plugin_workflow.go",
+      "desktop/internal/pluginservice/hostregistration_decoders_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/hostdocuments.go",
+      "desktop/internal/pluginservice/hostfilechanges.go",
+      "desktop/internal/pluginservice/hostworkspaceread.go",
+      "desktop/internal/pluginservice/hostworkspacewatch.go",
+      "desktop/internal/pluginservice/hostworkflow.go",
+      "desktop/internal/pluginservice/hostcontent.go",
+      "desktop/internal/workbench/plugin_workflow.go",
+      "desktop/internal/pluginservice/hostregistration_decoders_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/pluginservice/hostdocuments.go",
+      "desktop/internal/pluginservice/hostfilechanges.go",
+      "desktop/internal/pluginservice/hostworkspaceread.go",
+      "desktop/internal/pluginservice/hostworkspacewatch.go",
+      "desktop/internal/pluginservice/hostworkflow.go",
+      "desktop/internal/pluginservice/hostcontent.go",
+      "desktop/internal/workbench/plugin_workflow.go",
+      "desktop/internal/pluginservice/hostregistration_decoders_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "partial",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Application/Features/EditorDocumentService.swift",
+        "macos/Sources/Lithe/Models/AppModel/AppModel+EditorDocumentService.swift",
+        "frontend/editor/src/plugin-edits.ts",
+        "macos/Sources/Lithe/Platform/MacOS/FileSystem/MacPluginWorkspaceFileService.swift",
+        "macos/Sources/Lithe/Platform/MacOS/FileSystem/MacWorkspaceSecurePath.swift",
+        "macos/Sources/Lithe/Application/Features/PluginHostEditorService.swift",
+        "macos/Sources/Lithe/Application/Features/PluginHostPreviewService.swift",
+        "macos/Sources/Lithe/Application/Features/PluginHostBrowserService.swift",
+        "macos/Sources/Lithe/Application/Features/PluginHostMessageService.swift",
+        "macos/Tests/LitheTests/EditorTextEditPlannerTests.swift",
+        "macos/Tests/LitheTests/EditorDocumentServiceTests.swift",
+        "macos/Tests/LitheTests/PluginWorkspaceFileServiceTests.swift",
+        "macos/Tests/LitheTests/PluginHostEditorServiceTests.swift",
+        "macos/Tests/LitheTests/PluginHostBrowserServiceTests.swift",
+        "macos/Tests/LitheTests/PluginHostMessageServiceTests.swift",
+        "macos/Tests/LitheTests/HTMLPreviewBridgeIsolationTests.swift",
+        "macos/Sources/Lithe/Application/Features/PluginDocumentHostService.swift",
+        "macos/Sources/Lithe/Application/Features/PluginFileHostService.swift",
+        "macos/Sources/Lithe/Application/Features/PluginWindowHostService.swift",
+        "macos/Tests/LitheTests/PluginPublicHostAPITests.swift",
+        "macos/Experiments/Monaco/workbench.integration.ts",
+        "macos/Tests/LitheTests/PluginHostProcessIntegrationTests.swift",
+        "rust/crates/editor/src/text_edit_plan.rs",
+        "shared/fixtures/editor/text-edit-plan-v1.json"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "docs/development/macos-plugin-api-plan.md"
+      ]
+    },
+    "notes": "公共方法已注册到 Core 与 Mac dispatcher；新增权限生成逐方法授权，不扩大 workspace.metadata。窗口入口统一解析 PluginWorkspaceContext，内部类型仅为 owner 适配值。HTML 预览显式设置呈现模式，支持 previewOnly；editor.open 返回 documentID/version。文件 lease 绑定 contextID，不用稳定 rootID 作为关闭边界。findText 的上游只给行号，range 如实为 null；纯命令通过 ui:4 开放。不含 Windows 实现。保留 pending，直到完成真实安装插件的整机验收。 纯命令入口同时修复命令面板鼠标点击禁用行仍执行的问题；回归由现有 PluginUIIconTests 覆盖。 文档编辑计划（行索引、范围/代理对/重叠校验、稳定顺序与换行规范化）改由 Core 的 editor.planTextEdits 统一实现，并与 lsp.applyTextEdits 共用行索引、排序与重叠规则（CR/LF/CRLF 均为换行；同位置插入保留调用顺序；替换范围起点的插入按相邻处理，与批内顺序无关）；macOS 删除 Swift 私有规划器，Windows 尚无文档编辑插件 API，接入时复用同一命令与 fixture。"
+  }
+}

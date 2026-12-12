@@ -1,0 +1,82 @@
+{
+  "id": "plugin-project-generators",
+  "area": "工作区",
+  "group": "项目",
+  "capability": "通过通用项目生成器表单创建项目，显示进度并支持取消",
+  "owner": "Plugin Platform",
+  "verification": "用合成生成器声明普通、高级及工具选择字段，检查默认值、校验、说明与必需能力提示；分别生成文件、运行命令和解压归档，取消或失败应清理临时目录，成功后打开声明文件。",
+  "notes": "模板内容由插件提供；宿主先在相邻临时目录生成，完成后整体移动。后续初始化失败保留已创建目录。生成器自带图标尚未显示，命令入口按环境路径解析。新建项目弹窗在输入同步后触发搜索、路径预检与生成器表单校验（#2943），并已补齐无头回归。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/new_project.go",
+      "desktop/internal/workbench/new_project_view.go",
+      "desktop/internal/workbench/new_project_form.go",
+      "desktop/internal/projectgen/run.go",
+      "desktop/internal/projectgen/files.go",
+      "desktop/internal/core/project_generators.go",
+      "desktop/internal/workbench/new_project_test.go",
+      "desktop/internal/workbench/filetree_new_project_disabled_inputs_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/new_project.go",
+      "desktop/internal/workbench/new_project_view.go",
+      "desktop/internal/workbench/new_project_form.go",
+      "desktop/internal/projectgen/run.go",
+      "desktop/internal/projectgen/files.go",
+      "desktop/internal/core/project_generators.go",
+      "desktop/internal/workbench/new_project_test.go",
+      "desktop/internal/workbench/filetree_new_project_disabled_inputs_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/new_project.go",
+      "desktop/internal/workbench/new_project_view.go",
+      "desktop/internal/workbench/new_project_form.go",
+      "desktop/internal/projectgen/run.go",
+      "desktop/internal/projectgen/files.go",
+      "desktop/internal/core/project_generators.go",
+      "desktop/internal/workbench/new_project_test.go",
+      "desktop/internal/workbench/filetree_new_project_disabled_inputs_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "rust/crates/project-generators/src/",
+        "shared/contracts/plugins/v1/fixtures/project-generators/project-generator.plugin.json",
+        "shared/contracts/plugins/v1/fixtures/project-generators/project-plans.json",
+        "shared/contracts/plugins/v1/fixtures/project-generators/project-generator-tool-field.plugin.json",
+        "macos/Sources/Lithe/Views/Workspace/NewProjectView.swift",
+        "macos/Sources/Lithe/Application/Features/NewProjectFeatureModel.swift",
+        "macos/Sources/Lithe/Services/ProjectGeneration/ProjectGenerationService.swift",
+        "macos/Sources/Lithe/Platform/MacOS/ProjectGeneration/MacProjectGenerationPlatform.swift",
+        "macos/Sources/Lithe/Platform/MacOS/ProjectGeneration/MacProjectToolInstallations.swift",
+        "macos/Sources/Lithe/Platform/MacOS/ProjectGeneration/MacProjectToolPins.swift",
+        "macos/Tests/LitheTests/ProjectGenerationTests.swift",
+        "macos/Tests/LitheTests/ProjectToolAdaptersTests.swift",
+        "rust/crates/project-generators/src/archive.rs",
+        "macos/Sources/Lithe/Models/ProjectGeneration/ProjectGenerationModels.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "shared/contracts/plugins/v1/README.md"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable"
+    },
+    "notes": "#1478 拆分（Core）：生成器归档解压先预检全部条目（条目数、展开字节、目录深度 64 层、路径总字节 16 MiB），只经过真实目录（不跟随符号链接，Windows 还拒绝 reparse point），按 32 KiB 分块复制并在块间检查取消；违反约定报 plugin.project.archiveInvalid，取消或超时作为 Core 错误返回且不再写入。Windows 额外拒绝设备名、ADS 和非法字符。macOS 的 project.extractArchive 没有取消作用域，只受预检和上限影响。"
+  }
+}

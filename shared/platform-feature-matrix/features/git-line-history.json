@@ -1,0 +1,64 @@
+{
+  "id": "git-line-history",
+  "area": "版本控制",
+  "group": "Git",
+  "capability": "查询光标行或所选行的修改历史，并打开相关提交差异",
+  "owner": "Git",
+  "verification": "在已提交文件内选择行范围后查询行历史；覆盖未保存的插入与改写、行首结束选区及重命名，检查未映射行和截断提示；点击结果定位相关提交差异。",
+  "notes": "查询使用当前编辑器快照并沿首父链追踪；新插入行与无法可靠映射的改写行分别提示。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/git_blame.go",
+      "desktop/internal/workbench/gitlinehistory.go",
+      "desktop/internal/workbench/gitlinehistory_view.go",
+      "desktop/internal/workbench/editor_menu.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/git_blame.go",
+      "desktop/internal/workbench/gitlinehistory.go",
+      "desktop/internal/workbench/gitlinehistory_view.go",
+      "desktop/internal/workbench/editor_menu.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/git_blame.go",
+      "desktop/internal/workbench/gitlinehistory.go",
+      "desktop/internal/workbench/gitlinehistory_view.go",
+      "desktop/internal/workbench/editor_menu.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "rust/crates/git/src/line_history.rs",
+        "shared/contracts/rust-core-api.md"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/git/api/git-line-history-api.ts",
+        "windows/tauri/src/features/git/api/git-line-history-api.test.ts",
+        "windows/tauri/src/features/git/components/git-line-history-popup.tsx",
+        "windows/tauri/src/features/git/utils/line-history-selection.ts",
+        "windows/tauri/src/features/git/utils/line-history-selection.test.ts",
+        "windows/tauri/src/features/editor/context-menu/editor-context-menu-items.tsx",
+        "windows/tauri/src/features/editor/components/monaco-editor.tsx",
+        "rust/crates/core/src/tests/git.rs"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    }
+  }
+}

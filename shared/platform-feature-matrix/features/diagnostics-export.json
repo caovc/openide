@@ -1,0 +1,104 @@
+{
+  "id": "diagnostics-export",
+  "area": "可观测性",
+  "group": "诊断与日志",
+  "capability": "按会话、级别、时间和表达式筛选日志，并导出脱敏的诊断快照压缩包。",
+  "owner": "Diagnostics",
+  "verification": "在日志窗口筛选多会话记录，打开诊断导出并选择会话范围、当前筛选和环境摘要；预览后追加日志，检查导出仍是该快照，取消或完成后暂存目录被清理，压缩包包含清单与采集状态。",
+  "notes": "导出范围受文件数和保留预算限制，遗漏或采集失败写入采集状态；快照预览超过五分钟会重新采集。暂存目录位于用户缓存。详细诊断开启十五分钟后自动关闭。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/logwindow/export.go",
+      "desktop/internal/logwindow/model.go",
+      "desktop/internal/logstore/collect.go",
+      "desktop/internal/logstore/store.go",
+      "desktop/internal/core/log_waker.go",
+      "desktop/internal/logwindow/export_test.go",
+      "desktop/internal/logstore/dir_darwin.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/logwindow/export.go",
+      "desktop/internal/logwindow/model.go",
+      "desktop/internal/logstore/collect.go",
+      "desktop/internal/logstore/store.go",
+      "desktop/internal/core/log_waker.go",
+      "desktop/internal/logwindow/export_test.go",
+      "desktop/internal/logstore/dir_windows.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/logwindow/export.go",
+      "desktop/internal/logwindow/model.go",
+      "desktop/internal/logstore/collect.go",
+      "desktop/internal/logstore/store.go",
+      "desktop/internal/core/log_waker.go",
+      "desktop/internal/logwindow/export_test.go",
+      "desktop/internal/logstore/dir_other.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Diagnostics/DiagnosticsExportSheet.swift",
+        "macos/Sources/Lithe/Services/Diagnostics",
+        "macos/Sources/Lithe/Platform/MacOS/Logging/MacLogStore.swift",
+        "macos/Sources/Lithe/Views/Diagnostics/LogWindowView.swift",
+        "macos/Tests/LitheTests/DiagnosticsWorkflowTests.swift",
+        "macos/Sources/LitheModuleAPI/Logging/LogSink.swift",
+        "macos/Tests/LitheTests/MacLogStoreTests.swift",
+        "shared/logging/events/",
+        "rust/crates/git/src/command_trace.rs",
+        "rust/crates/core/src/runtime/request_trace.rs",
+        "rust/crates/core/src/tests/core_request_traces.rs",
+        "macos/Sources/LitheModuleAPI/Logging/UserActionTrace.swift",
+        "macos/Tests/LitheTests/CoreRequestTraceTests.swift",
+        "macos/Tests/LitheTests/UserActionTraceTests.swift",
+        "macos/Tests/LitheTests/MonacoFreezeLogTests.swift",
+        "macos/Sources/LitheModuleAPI/Logging",
+        "rust/crates/diagnostics/src/channel.rs",
+        "rust/crates/diagnostics/src/record.rs",
+        "rust/crates/diagnostics/src/query_v2.rs",
+        "rust/crates/diagnostics/src/retention.rs",
+        "shared/fixtures/diagnostics/logging-v2.json",
+        "rust/crates/diagnostics/src/collection.rs",
+        "macos/Tests/LitheTests/DiagnosticsExportV2Tests.swift",
+        "macos/Sources/Lithe/Platform/MacOS/Diagnostics/MacCrashReportCollector.swift",
+        "macos/Sources/Lithe/Application/Features/WorkbenchNotificationFeatureModel.swift",
+        "macos/Sources/Lithe/Views/Diagnostics/LogWindowPalette.swift",
+        "macos/Sources/Lithe/Views/Diagnostics/LogWindowPresentation.swift",
+        "scripts/macos/probe/probe-macos-logging-ui.sh",
+        "macos/Sources/Lithe/Views/Diagnostics/LogTimeRangePicker.swift",
+        "macos/Sources/Lithe/Views/Diagnostics/LogWindowTable.swift",
+        "macos/Sources/Lithe/Platform/MacOS/UI/MacWindowFindTarget.swift",
+        "macos/Tests/LitheTests/LogWindowTests.swift",
+        "macos/Sources/Lithe/Views/Diagnostics/LogChannelList.swift",
+        "rust/crates/lsp-client/src/plugin_logging.rs",
+        "shared/contracts/plugins/v1/fixtures/backend/plugin-logging.json",
+        "rust/crates/diagnostics/src/plugin_operations.rs",
+        "macos/Tests/LitheTests/Support/RecordedPluginOperations.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src-tauri/src/logging.rs",
+        "windows/tauri/src-tauri/src/diagnostics.rs",
+        "windows/tauri/src/features/settings/components/log-settings-panel.tsx",
+        "windows/tauri/src/features/settings/components/log-settings-panel.test.tsx"
+      ],
+      "implementationStatus": "missing",
+      "verificationStatus": "pending"
+    }
+  }
+}

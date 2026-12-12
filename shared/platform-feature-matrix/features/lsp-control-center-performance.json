@@ -1,0 +1,60 @@
+{
+  "id": "lsp-control-center-performance",
+  "area": "语言支持",
+  "group": "语言服务",
+  "capability": "在大型工作区中后台识别语言服务，并复用设置页快照和取消过期等待。",
+  "owner": "LanguageToolingFeatureModel / LSP 设置页",
+  "verification": "静态核对语言目录状态行仅读取已记录状态；后台识别和共享快照接入后，再验证大工作区进入、离开、取消和缓存复用。",
+  "notes": "当前状态行不等待服务器，但未找到本条要求的后台识别、共享工作区快照和可取消页面等待机制；是否继续规划需人工确认。",
+  "macos": {
+    "implementationStatus": "missing",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/settingswindow/language_status_view.go",
+      "desktop/internal/settingswindow/settings_surfaces.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "missing",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/settingswindow/language_status_view.go",
+      "desktop/internal/settingswindow/settings_surfaces.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "missing",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/settingswindow/language_status_view.go",
+      "desktop/internal/settingswindow/settings_surfaces.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Application/Features/LSPProjectUsage.swift",
+        "macos/Sources/Lithe/Application/Features/LanguageToolingFeatureModel.swift",
+        "macos/Sources/Lithe/Views/Language/LSPControlCenterView.swift",
+        "macos/Tests/LitheTests/LSPProjectUsageTests.swift",
+        "macos/Sources/Lithe/Views/Diagnostics/SettingsPageLatencyProbe.swift",
+        "macos/Sources/Lithe/Views/Components/LitheSplitPaneView.swift",
+        "macos/Tests/LitheTests/SettingsPageLatencyTraceTests.swift",
+        "macos/Tests/LitheTests/LitheSplitPaneCollapseTests.swift",
+        "macos/Tests/LitheTests/AppModelSettingsChangesTests.swift",
+        "macos/Tests/LitheTests/WorkspaceLanguageServerPreferencesTests.swift",
+        ".agents/notes/implemented/bug-fix/2026-10-28-lsp-project-usage-cancellation.md"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "platform-specific",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "windows/tauri/src/features/editor/lsp"
+      ]
+    }
+  }
+}

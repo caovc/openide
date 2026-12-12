@@ -1,0 +1,58 @@
+{
+  "id": "run-output-snapshot",
+  "area": "运行与调试",
+  "group": "运行输出",
+  "capability": "把当前运行输出冻结为固定的只读编辑器标签，后续输出不改变快照。",
+  "owner": "Run",
+  "verification": "在运行输出右键创建快照，检查只读且标签已固定；继续输出直到原缓冲淘汰旧行，确认快照保持不变。",
+  "notes": "快照仅包含创建时仍在缓冲区内的文本，不包含已淘汰的输出。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/runs.go",
+      "desktop/internal/workbench/run_view.go",
+      "desktop/internal/workbench/run_output_snapshot_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/runs.go",
+      "desktop/internal/workbench/run_view.go",
+      "desktop/internal/workbench/run_output_snapshot_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/runs.go",
+      "desktop/internal/workbench/run_view.go",
+      "desktop/internal/workbench/run_output_snapshot_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "macos/Sources/Lithe/Views/Workbench/OutputTextView.swift"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "windows/tauri/src/features/run/components/run-pane.tsx",
+        "windows/tauri/src/features/run/components/run-output-text.tsx",
+        "windows/tauri/src/features/run/utils/run-output-snapshot.ts",
+        "windows/tauri/src/features/run/utils/run-output-snapshot.test.ts",
+        "windows/tauri/src/features/run/components/run-output-text.test.tsx"
+      ]
+    },
+    "notes": " Windows Native Run 输出与退出事件携带执行 ID，只有匹配当前执行才追加输出或完成会话；同步重启后不能被旧退出解除工作区绑定。Provider 准备进度使用有界输出与单调偏移追加现有面板，不重复复制模型/报告。前端回归通过，Windows 原生验收仍 pending。"
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "id": "file-explorer-copy-path-for-terminal",
+  "area": "工作区",
+  "group": "项目浏览",
+  "capability": "复制项目条目路径或将文件拖入集成终端",
+  "owner": "Workspace",
+  "verification": "在项目树复制绝对路径后粘贴到终端；将含空格、单引号及命令替换字符的条目拖入终端，确认按当前终端的命令解释器引用路径且不会执行命令。外部文件拖入同样检查。",
+  "notes": "拖入会按命令解释器引用并追加空格；复制路径得到普通文本，粘贴文本不会自动补引号。复制文件列表不等同于复制路径。Windows 子系统盘符转换采用默认挂载位置。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/terminal_drop.go",
+      "desktop/internal/workbench/filetree_menu.go",
+      "desktop/internal/workbench/terminal_menu.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/terminal_drop.go",
+      "desktop/internal/workbench/filetree_menu.go",
+      "desktop/internal/workbench/terminal_menu.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/terminal_drop.go",
+      "desktop/internal/workbench/filetree_menu.go",
+      "desktop/internal/workbench/terminal_menu.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "missing",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "shared/contracts/application-boundary.md"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "windows/tauri/src/features/file-explorer/lib/clipboard-entry-paths.ts",
+        "windows/tauri/src/features/file-explorer/lib/clipboard-entry-paths.test.ts",
+        "windows/tauri/src/features/terminal/utils/file-clipboard-paste.ts",
+        "windows/tauri/src/features/terminal/utils/terminal-file-drop.ts",
+        "windows/tauri/src/features/terminal/utils/terminal-file-drop.test.ts",
+        "windows/tauri/src/features/file-system/utils/file-system-drop-controller.ts",
+        "windows/tauri/src/features/file-system/utils/file-system-drop-controller.test.ts",
+        "windows/tauri/src/features/file-explorer/hooks/use-file-explorer-drag-drop.ts",
+        "windows/tauri/src/features/terminal/components/terminal.tsx",
+        "windows/tauri/src/i18n/locale.ts",
+        "windows/tauri/src-tauri/src/host.rs",
+        "windows/tauri/src-tauri/Cargo.toml"
+      ]
+    }
+  }
+}

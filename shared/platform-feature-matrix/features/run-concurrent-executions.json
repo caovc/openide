@@ -1,0 +1,45 @@
+{
+  "id": "run-concurrent-executions",
+  "area": "运行与调试",
+  "group": "运行输出",
+  "capability": "不同运行配置可并行执行，同一配置可选择多实例或先停止再重新运行。",
+  "owner": "Run",
+  "verification": "用两个内置配置或合成构建提供者启动不同目标，确认独立标签与停止按钮；再次运行同一配置检查先停止再启动，开启允许多个实例后检查并行实例。",
+  "notes": "模型加载和构建任务操作仍有各自的独占约束；运行并发不代表同一项目可同时启动多个主调试会话。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/runconfig.go",
+      "desktop/internal/workbench/runconfig_process.go",
+      "desktop/internal/workbench/build.go",
+      "desktop/internal/workbench/runs.go",
+      "desktop/internal/workbench/run_view.go",
+      "desktop/internal/workbench/build_concurrent_runs_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/runconfig.go",
+      "desktop/internal/workbench/runconfig_process.go",
+      "desktop/internal/workbench/build.go",
+      "desktop/internal/workbench/runs.go",
+      "desktop/internal/workbench/run_view.go",
+      "desktop/internal/workbench/build_concurrent_runs_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/runconfig.go",
+      "desktop/internal/workbench/runconfig_process.go",
+      "desktop/internal/workbench/build.go",
+      "desktop/internal/workbench/runs.go",
+      "desktop/internal/workbench/run_view.go",
+      "desktop/internal/workbench/build_concurrent_runs_test.go"
+    ]
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "id": "viva-title-run-debug",
+  "area": "运行与调试",
+  "group": "运行配置",
+  "capability": "从标题栏选择运行配置或当前文件，启动运行与调试，并在对应工具窗口查看结果。",
+  "owner": "Run",
+  "verification": "用合成构建提供者列出运行配置，检查默认选择与运行；声明公共调试类型后使用另一合成插件的附加适配器，检查端口等待、停止联动和无匹配或多匹配时的拒绝；模型失败和信任受限时检查入口提示。",
+  "notes": "准备阶段有时限，已启动的常驻运行不因该时限结束。忙碌操作不排队；按公共配置类型连接的运行调试在单项目中限一个会话。同包适配器的提供者调试暂不携带运行配置启动选项。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/title_run.go",
+      "desktop/internal/workbench/title_run_view.go",
+      "desktop/internal/workbench/runconfig.go",
+      "desktop/internal/workbench/title_run_entrypoints.go",
+      "desktop/internal/workbench/build_connection_debug.go",
+      "desktop/internal/workbench/plugins.go",
+      "desktop/internal/workbench/debug_start.go",
+      "desktop/internal/workbench/title_run_test.go",
+      "desktop/internal/workbench/build_connection_debug_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/title_run.go",
+      "desktop/internal/workbench/title_run_view.go",
+      "desktop/internal/workbench/runconfig.go",
+      "desktop/internal/workbench/title_run_entrypoints.go",
+      "desktop/internal/workbench/build_connection_debug.go",
+      "desktop/internal/workbench/plugins.go",
+      "desktop/internal/workbench/debug_start.go",
+      "desktop/internal/workbench/title_run_test.go",
+      "desktop/internal/workbench/build_connection_debug_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/title_run.go",
+      "desktop/internal/workbench/title_run_view.go",
+      "desktop/internal/workbench/runconfig.go",
+      "desktop/internal/workbench/title_run_entrypoints.go",
+      "desktop/internal/workbench/build_connection_debug.go",
+      "desktop/internal/workbench/plugins.go",
+      "desktop/internal/workbench/debug_start.go",
+      "desktop/internal/workbench/title_run_test.go",
+      "desktop/internal/workbench/build_connection_debug_test.go"
+    ]
+  }
+}

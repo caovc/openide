@@ -1,0 +1,55 @@
+{
+  "id": "editor-scrollbar-style",
+  "area": "编辑器",
+  "group": "界面样式",
+  "capability": "编辑器提供细圆头的横向和纵向滚动条",
+  "owner": "Editor",
+  "verification": "在明暗主题打开长行和多行文件，检查横纵滑块、悬停与按下反馈、拖动和轨道翻页；切换换行及分栏后确认滚动范围与点击区域正确。",
+  "notes": "编辑器自绘滚动条，文件树和列表使用另一套滚动容器，不能据此保证两者所有样式参数完全一致。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/editorview/scrollbar.go",
+      "desktop/internal/editorview/paint.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/editorview/scrollbar.go",
+      "desktop/internal/editorview/paint.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/editorview/scrollbar.go",
+      "desktop/internal/editorview/paint.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "platform-specific",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        ".agents/notes/implemented/feature/2026-10-02-macos-shared-scrollbar.md"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "verified",
+      "evidence": [
+        "windows/tauri/src/features/editor/components/monaco-editor.tsx",
+        "windows/tauri/src/features/editor/notebook/notebook-code-cell-editor.tsx",
+        "windows/tauri/src/features/editor/styles/monaco-editor.css",
+        "windows/tauri/src/features/editor/config/constants.ts",
+        "windows/tauri/src/styles/scrollbars.css"
+      ]
+    },
+    "notes": "macOS 编辑器滚动条走 WebKit/Monaco 默认外观及 macOS 共享滚动条体系（见 macos-shared-scrollbar-style），不随本条目对齐。"
+  }
+}

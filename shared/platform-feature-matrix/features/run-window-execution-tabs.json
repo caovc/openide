@@ -1,0 +1,57 @@
+{
+  "id": "run-window-execution-tabs",
+  "area": "运行与调试",
+  "group": "运行输出",
+  "capability": "在运行窗口分组查看执行记录，可拖动分离、合并和排序，并查看状态、输出及监听端口。",
+  "owner": "Run",
+  "verification": "用合成提供者启动多个运行和输出通道，检查执行树切换、折叠、标签拖动分离合并与排序；启动本机监听服务检查端口标记，分别停止、重跑和关闭记录。",
+  "notes": "监听端口仅在可取得目标进程号且系统允许读取时显示；Linux 通过进程文件描述符关联网络套接字。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/run_view.go",
+      "desktop/internal/workbench/run_drag.go",
+      "desktop/internal/workbench/runs.go",
+      "desktop/internal/workbench/runpanels.go",
+      "desktop/internal/workbench/run_ports.go",
+      "desktop/internal/sysinfo/ports.go",
+      "desktop/internal/core/process_ports.go",
+      "desktop/internal/workbench/plugin_workflow.go",
+      "desktop/internal/workbench/run_ports_test.go",
+      "desktop/internal/sysinfo/ports_darwin.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/run_view.go",
+      "desktop/internal/workbench/run_drag.go",
+      "desktop/internal/workbench/runs.go",
+      "desktop/internal/workbench/runpanels.go",
+      "desktop/internal/workbench/run_ports.go",
+      "desktop/internal/sysinfo/ports.go",
+      "desktop/internal/core/process_ports.go",
+      "desktop/internal/workbench/plugin_workflow.go",
+      "desktop/internal/workbench/run_ports_test.go",
+      "desktop/internal/sysinfo/ports_windows.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/run_view.go",
+      "desktop/internal/workbench/run_drag.go",
+      "desktop/internal/workbench/runs.go",
+      "desktop/internal/workbench/runpanels.go",
+      "desktop/internal/workbench/run_ports.go",
+      "desktop/internal/sysinfo/ports.go",
+      "desktop/internal/core/process_ports.go",
+      "desktop/internal/workbench/plugin_workflow.go",
+      "desktop/internal/workbench/run_ports_test.go",
+      "desktop/internal/sysinfo/ports_linux.go"
+    ]
+  }
+}

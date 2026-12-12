@@ -1,0 +1,105 @@
+{
+  "id": "lsp-navigation-edits",
+  "area": "编辑器",
+  "group": "语言服务",
+  "capability": "通过语言服务跳转定义、实现和引用，并重命名与格式化代码",
+  "owner": "Language Tooling",
+  "verification": "用合成语言服务返回定义、实现和引用，检查菜单、位置选择和后退；返回跨文件重命名与格式化编辑，检查未保存内容、磁盘冲突及撤销；用合成内容提供者检查只读目标。",
+  "notes": "非文件地址需要注册对应内容提供者，未提供的目标会被过滤；实现或父声明导航受服务声明和导航提供者支持范围限制。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/pluginsemantics.go",
+      "desktop/internal/workbench/pluginedits.go",
+      "desktop/internal/workbench/pluginrename.go",
+      "desktop/internal/workbench/pluginsemantics_view.go",
+      "desktop/internal/workbench/editor_menu.go",
+      "desktop/internal/workbench/document_links.go",
+      "desktop/internal/workbench/pluginsemantics_test.go",
+      "desktop/internal/workbench/pluginsemantics_e2e_test.go",
+      "desktop/internal/workbench/navigation_gutter_visual_test.go",
+      "desktop/internal/core/plugin_semantics.go",
+      "desktop/internal/workbench/declaration_usages_test.go",
+      "desktop/internal/workbench/link_hover_test.go",
+      "desktop/internal/workbench/disabled_inputs_test.go",
+      "desktop/internal/workbench/disabled_inputs_visual_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/pluginsemantics.go",
+      "desktop/internal/workbench/pluginedits.go",
+      "desktop/internal/workbench/pluginrename.go",
+      "desktop/internal/workbench/pluginsemantics_view.go",
+      "desktop/internal/workbench/editor_menu.go",
+      "desktop/internal/workbench/document_links.go",
+      "desktop/internal/workbench/pluginsemantics_test.go",
+      "desktop/internal/workbench/pluginsemantics_e2e_test.go",
+      "desktop/internal/workbench/navigation_gutter_visual_test.go",
+      "desktop/internal/core/plugin_semantics.go",
+      "desktop/internal/workbench/declaration_usages_test.go",
+      "desktop/internal/workbench/link_hover_test.go",
+      "desktop/internal/workbench/disabled_inputs_test.go",
+      "desktop/internal/workbench/disabled_inputs_visual_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/pluginsemantics.go",
+      "desktop/internal/workbench/pluginedits.go",
+      "desktop/internal/workbench/pluginrename.go",
+      "desktop/internal/workbench/pluginsemantics_view.go",
+      "desktop/internal/workbench/editor_menu.go",
+      "desktop/internal/workbench/document_links.go",
+      "desktop/internal/workbench/pluginsemantics_test.go",
+      "desktop/internal/workbench/pluginsemantics_e2e_test.go",
+      "desktop/internal/workbench/navigation_gutter_visual_test.go",
+      "desktop/internal/core/plugin_semantics.go",
+      "desktop/internal/workbench/declaration_usages_test.go",
+      "desktop/internal/workbench/link_hover_test.go",
+      "desktop/internal/workbench/disabled_inputs_test.go",
+      "desktop/internal/workbench/disabled_inputs_visual_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Core/Language",
+        "shared/contracts/rust-core-api.md",
+        "frontend/editor/src/workbench.ts",
+        "macos/Sources/Lithe/Models/AppModel/AppModel+CodeNavigation.swift",
+        "macos/Tests/LitheTests/LanguageNavigationCoordinatorTests.swift",
+        "macos/Experiments/Monaco/workbench.integration.ts",
+        "macos/EditorFrontend/main.ts",
+        "macos/Tests/LitheTests/MonacoWorkbenchThemeTests.swift",
+        "macos/Tests/LitheTests/ContextMenuCoverageTests.swift",
+        "macos/Tests/LitheTests/AppModelSettingsChangesTests.swift",
+        "macos/Tests/LitheTests/PluginSettingsTests.swift",
+        "macos/Sources/Lithe/Views/Language/LanguageReferencesView.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features",
+        "shared/fixtures/lsp",
+        "windows/tauri/src/features/editor/engines/monaco/definition-link.test.ts",
+        "windows/tauri/src/features/editor/engines/monaco/definition-link-scheduler.test.ts",
+        "windows/tauri/src/features/editor/lsp/workspace-edit.ts",
+        "windows/tauri/src/features/editor/lsp/text-edit-core.integration.test.ts",
+        "windows/tauri/src/features/editor/stores/editor-app.store.test.ts",
+        "shared/fixtures/lsp/text-edits-v1.json",
+        "windows/tauri/src/features/keymaps/commands/navigation-command-actions.references.test.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    }
+  }
+}

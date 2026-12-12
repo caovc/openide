@@ -1,0 +1,67 @@
+{
+  "id": "search-project",
+  "area": "搜索",
+  "group": "搜索与导航",
+  "capability": "在项目、模块、目录或自定义范围查找文本，支持正则、筛选、分页和源码跳转。",
+  "owner": "Search",
+  "verification": "准备多文件及未保存文档，按项目、已加载模块、目录、自定义路径和文件模式查找；切换大小写、整词和正则，检查分组、完整计数、续页、取消过期查询及源码跳转。",
+  "notes": "默认排除规则仍生效，可临时包含忽略文件、生成目录和内部链接；外部链接边界不放开。大文件是否参与由搜索大小设置控制。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/search.go",
+      "desktop/internal/workbench/search_scope_view.go",
+      "desktop/internal/workbench/search_presentation.go",
+      "desktop/internal/core/workspace.go",
+      "desktop/internal/workbench/search_test.go",
+      "desktop/internal/workbench/search_idea_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/search.go",
+      "desktop/internal/workbench/search_scope_view.go",
+      "desktop/internal/workbench/search_presentation.go",
+      "desktop/internal/core/workspace.go",
+      "desktop/internal/workbench/search_test.go",
+      "desktop/internal/workbench/search_idea_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/search.go",
+      "desktop/internal/workbench/search_scope_view.go",
+      "desktop/internal/workbench/search_presentation.go",
+      "desktop/internal/core/workspace.go",
+      "desktop/internal/workbench/search_test.go",
+      "desktop/internal/workbench/search_idea_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Search",
+        "macos/Sources/Lithe/Services/Language",
+        "macos/Sources/Lithe/Theme/LitheTheme.swift",
+        "macos/Tests/LitheTests/LitheSearchFieldStyleTests.swift",
+        "macos/Sources/Lithe/Views/Workspace/ProjectSidebarView.swift",
+        "macos/Sources/Lithe/Models/AppModel/AppModel+SearchModule.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/file-search"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    }
+  }
+}

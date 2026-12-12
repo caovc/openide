@@ -1,0 +1,68 @@
+{
+  "id": "terminal-native-palette",
+  "area": "工作台",
+  "group": "终端",
+  "capability": "macOS 终端优先采用系统终端描述文件中对比度合格的颜色",
+  "owner": "Terminal",
+  "verification": "在 macOS 系统终端默认描述文件设置可区分的颜色，重新启动 Lithe 后输出标准颜色样例；检查合格颜色被采用，低对比度颜色回退，切换明暗主题后仍可辨读。",
+  "notes": "只读取 macOS 系统终端默认描述文件；Windows 和 Linux 使用宿主内置颜色表。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/nativeterm/nativeterm_darwin.go",
+      "desktop/internal/nativeterm/nativeterm.go",
+      "desktop/internal/termview/palette.go",
+      "desktop/internal/workbench/terminal.go",
+      "desktop/internal/nativeterm/nativeterm_test.go",
+      "desktop/internal/nativeterm/nativeterm_darwin_test.go",
+      "desktop/internal/termview/palette_test.go",
+      "desktop/internal/termview/look_test.go",
+      "desktop/internal/workbench/terminal_palette_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "platform-specific",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/nativeterm/nativeterm_other.go",
+      "desktop/internal/termview/palette.go",
+      "desktop/internal/nativeterm/nativeterm_test.go",
+      "desktop/internal/nativeterm/nativeterm_other_test.go",
+      "desktop/internal/termview/palette_test.go",
+      "desktop/internal/termview/look_test.go",
+      "desktop/internal/workbench/terminal_palette_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "platform-specific",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/nativeterm/nativeterm_other.go",
+      "desktop/internal/termview/palette.go",
+      "desktop/internal/nativeterm/nativeterm_test.go",
+      "desktop/internal/nativeterm/nativeterm_other_test.go",
+      "desktop/internal/termview/palette_test.go",
+      "desktop/internal/termview/look_test.go",
+      "desktop/internal/workbench/terminal_palette_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Platform/MacOS/Terminal/MacTerminalTransport.swift",
+        "macos/Tests/LitheTests/TerminalInputFocusTests.swift"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "platform-specific",
+      "verificationStatus": "not-applicable",
+      "evidence": [
+        "windows/tauri/src/features/terminal"
+      ]
+    }
+  }
+}

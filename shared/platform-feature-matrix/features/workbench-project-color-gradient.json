@@ -1,0 +1,70 @@
+{
+  "id": "workbench-project-color-gradient",
+  "area": "工作台",
+  "group": "外观",
+  "capability": "项目头像和窗口渐变色用于区分项目，可在外观设置关闭项目颜色",
+  "owner": "Workbench",
+  "verification": "打开两个项目，检查标题栏、项目菜单和欢迎页的头像；检查窗口顶部及面板缝隙的渐变随项目变化，重开同一路径保持颜色；关闭项目颜色后确认渐变消失。",
+  "notes": "渐变绘制在面板下方，不覆盖不透明内容；独立文件窗口不显示项目渐变。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/identity.go",
+      "desktop/internal/workbench/project_gradient.go",
+      "desktop/internal/workbench/root.go",
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/welcome_view.go",
+      "desktop/internal/settingswindow/window_view.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/identity.go",
+      "desktop/internal/workbench/project_gradient.go",
+      "desktop/internal/workbench/root.go",
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/welcome_view.go",
+      "desktop/internal/settingswindow/window_view.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/identity.go",
+      "desktop/internal/workbench/project_gradient.go",
+      "desktop/internal/workbench/root.go",
+      "desktop/internal/workbench/chrome_view.go",
+      "desktop/internal/workbench/welcome_view.go",
+      "desktop/internal/settingswindow/window_view.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Workspace/ProjectIdentityAppearance.swift",
+        "macos/Sources/Lithe/Views/Workbench/WorkbenchView.swift"
+      ],
+      "implementationStatus": "partial",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/styles/project-gradient.css",
+        "windows/tauri/src/features/window/hooks/use-project-gradient.ts",
+        "windows/tauri/src/features/window/utils/project-gradient.ts",
+        "windows/tauri/src/features/settings/lib/settings-effects.ts",
+        "windows/tauri/src/features/settings/components/tabs/appearance-settings.tsx",
+        "windows/tauri/src/features/window/components/project-avatar.tsx",
+        "windows/tauri/src/features/window/utils/project-avatar.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "verified"
+    },
+    "notes": "两端都用项目路径的 64 位 FNV-1a 哈希从 IntelliJ Islands 的 9 种 RecentProject 颜色中取色（不存储、不可自定义），并以 0.85 混入窗口底色；Windows 额外忽略路径大小写与分隔符差异。Windows 提供“用颜色区分项目”开关（默认开启，对应 IntelliJ differentiateProjects），仅在 Lithe 主题且关闭窗口透明时绘制，窗口失焦时按 0.56 减弱；macOS 无开关与失焦减弱。 两端深色项目色相同；macOS 浅色项目色沿用旧版 IntelliJ New UI（expUI_light_with_light_header）的取值，Windows 浅色使用 ManyIslandsLight 的取值，两者略有差异。"
+  }
+}

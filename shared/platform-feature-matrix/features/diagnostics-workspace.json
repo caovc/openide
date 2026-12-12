@@ -1,0 +1,76 @@
+{
+  "id": "diagnostics-workspace",
+  "area": "可观测性",
+  "group": "诊断与日志",
+  "capability": "在问题面板按文件和严重程度浏览诊断，筛选后预览并跳转到源码。",
+  "owner": "Diagnostics",
+  "verification": "由合成语言服务报告项目内多个文件的诊断，检查项目与当前文件分页、严重程度筛选、分组折叠和共享文档预览；双击或回车跳到诊断位置。",
+  "notes": "问题面板尚无快速修复灯泡与更多操作菜单；诊断内容来自语言服务或其他通用提供者。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/problems.go",
+      "desktop/internal/workbench/problems.go",
+      "desktop/internal/workbench/problems_view.go",
+      "desktop/internal/workbench/problems_preview.go",
+      "desktop/internal/workbench/source_preview.go",
+      "desktop/internal/workbench/problems_test.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/problems.go",
+      "desktop/internal/workbench/problems.go",
+      "desktop/internal/workbench/problems_view.go",
+      "desktop/internal/workbench/problems_preview.go",
+      "desktop/internal/workbench/source_preview.go",
+      "desktop/internal/workbench/problems_test.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/problems.go",
+      "desktop/internal/workbench/problems.go",
+      "desktop/internal/workbench/problems_view.go",
+      "desktop/internal/workbench/problems_preview.go",
+      "desktop/internal/workbench/source_preview.go",
+      "desktop/internal/workbench/problems_test.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Application/Features/DiagnosticsFeatureModel.swift",
+        "macos/Tests/LitheTests/ProblemsPanelPresentationTests.swift",
+        "macos/Tests/LitheTests/MonacoWorkbenchSessionLifetimeTests.swift",
+        "macos/Experiments/Monaco/workbench.integration.ts",
+        "macos/Sources/Lithe/Platform/MacOS/ProblemsDemo.swift",
+        "macos/Sources/Lithe/Models/Editor/ProblemsQuery.swift",
+        "rust/crates/lsp-policy/src/problems.rs",
+        "shared/fixtures/lsp/problems-query-v1.json",
+        "macos/Sources/Lithe/Views/Language/ProblemsView.swift"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/features/diagnostics",
+        "windows/tauri/src/features/logging",
+        "windows/tauri/src/ui/dialog.tsx",
+        "windows/tauri/src/features/diagnostics/utils/problems-query.ts",
+        "windows/tauri/src/features/diagnostics/utils/problems-query.test.ts",
+        "rust/crates/lsp-policy/src/problems.rs",
+        "shared/fixtures/lsp/problems-query-v1.json"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    }
+  }
+}

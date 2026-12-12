@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 5,
+  "lastReviewed": "2026-12-09",
+  "review": {
+    "status": "viva-client-reviewed",
+    "method": "2026-12-09 按 desktop/ 当前代码和产品接入逐项复核 macOS、Windows、Linux 三个平台：删除已不存在、与其他条目重复或属于具体插件的条目，按代码改正能力描述、状态和证据；历史状态只保留在 legacy，不能作为当前实现证据。",
+    "nextStep": "按各能力的 verification 在三个平台实机验证，把验证状态改为 verified；补齐 partial 与 missing 项。"
+  },
+  "statusDefinitions": {
+    "implementation": {
+      "implemented": {
+        "label": "已实现",
+        "icon": "✅",
+        "description": "代码入口和产品接入均已存在。"
+      },
+      "partial": {
+        "label": "部分实现",
+        "icon": "🟡",
+        "description": "已有实现，但范围、入口、平台能力或用户体验仍不完全一致。"
+      },
+      "missing": {
+        "label": "未实现",
+        "icon": "❌",
+        "description": "当前没有足够的实现入口或产品接入证据。"
+      },
+      "platform-specific": {
+        "label": "平台专属",
+        "icon": "🧩",
+        "description": "刻意只属于某个平台，不以跨平台对齐为目标。"
+      },
+      "unassessed": {
+        "label": "尚未盘点",
+        "icon": "❔",
+        "description": "当前客户端尚未逐项核实，不能推断为已实现或未实现。"
+      }
+    },
+    "verification": {
+      "verified": {
+        "label": "已验证",
+        "icon": "✔️",
+        "description": "已按该能力点的验证方式完成运行时验证。"
+      },
+      "pending": {
+        "label": "待验证",
+        "icon": "🔍",
+        "description": "静态代码无法替代运行时验证，仍需按验证方式确认。"
+      },
+      "not-applicable": {
+        "label": "不适用",
+        "icon": "—",
+        "description": "当前没有可运行的实现入口，暂不适用运行时验证。"
+      }
+    }
+  }
+}

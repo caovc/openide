@@ -1,0 +1,59 @@
+{
+  "id": "ide-api-environment",
+  "area": "AI",
+  "group": "IDE MCP",
+  "capability": "通过 IDE 连接查询和修改项目默认工具链，并返回实际生效选择。",
+  "owner": "Agent",
+  "verification": "静态核对 IDE 连接工具清单未发布工具链查询和修改；接入后再验证读取、保存、实际启动选择、权限撤销与项目切换。",
+  "notes": "设置页已有工具链读取与保存，但 IDE 连接尚无对应工具；不得把设置页能力计为连接接口已实现。",
+  "macos": {
+    "implementationStatus": "missing",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/workbench/ide_api_dispatch.go",
+      "desktop/internal/workbench/ide_api_test.go",
+      "desktop/internal/workbench/settings_toolchains.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "missing",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/workbench/ide_api_dispatch.go",
+      "desktop/internal/workbench/ide_api_test.go",
+      "desktop/internal/workbench/settings_toolchains.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "missing",
+    "verificationStatus": "not-applicable",
+    "evidence": [
+      "desktop/internal/workbench/ide_api_dispatch.go",
+      "desktop/internal/workbench/ide_api_test.go",
+      "desktop/internal/workbench/settings_toolchains.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "macos/Sources/Lithe/Application/Features/IdeCapabilitiesFeatureModel.swift",
+        "macos/Sources/Lithe/Views/App/McpSettingsView.swift",
+        "macos/Tests/LitheTests/IdeCapabilitiesTests.swift",
+        "rust/crates/ide-host/src/lib.rs"
+      ]
+    },
+    "windows": {
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending",
+      "evidence": [
+        "windows/tauri/src/features/host-api/ide-capabilities.ts",
+        "windows/tauri/src/features/host-api/mcp-settings.tsx",
+        "windows/tauri/src/features/host-api/ide-capabilities.test.ts",
+        "rust/crates/ide-host/src/lib.rs"
+      ]
+    }
+  }
+}

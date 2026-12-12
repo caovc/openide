@@ -1,0 +1,65 @@
+{
+  "id": "git-status-colors-idea-alignment",
+  "area": "版本控制",
+  "group": "Git",
+  "capability": "在项目树、变更列表和编辑器边栏用颜色区分版本控制状态",
+  "owner": "Git",
+  "verification": "准备修改、新增、重命名、删除、未跟踪和冲突文件，在明暗主题检查项目树、提交列表、日志文件列表及编辑器边栏；检查暂存修改与未暂存修改的颜色。",
+  "notes": "提交列表删除文件名使用灰色，差异删除内容和删除计数保留红色；忽略文件的半透明呈现尚未接入。",
+  "macos": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/theme.go",
+      "desktop/internal/workbench/commit_view.go",
+      "desktop/internal/workbench/gitlog_details_view.go",
+      "desktop/internal/workbench/filetree_status.go",
+      "desktop/internal/workbench/git_gutter.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/theme.go",
+      "desktop/internal/workbench/commit_view.go",
+      "desktop/internal/workbench/gitlog_details_view.go",
+      "desktop/internal/workbench/filetree_status.go",
+      "desktop/internal/workbench/git_gutter.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "partial",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/workbench/theme.go",
+      "desktop/internal/workbench/commit_view.go",
+      "desktop/internal/workbench/gitlog_details_view.go",
+      "desktop/internal/workbench/filetree_status.go",
+      "desktop/internal/workbench/git_gutter.go"
+    ]
+  },
+  "legacy": {
+    "revision": "5a54c41aa37a4e6e6b68918a4b05765b9dd07a36",
+    "macos": {
+      "evidence": [
+        "macos/Sources/Lithe/Views/Workspace/ProjectSidebarView.swift"
+      ],
+      "implementationStatus": "platform-specific",
+      "verificationStatus": "not-applicable"
+    },
+    "windows": {
+      "evidence": [
+        "windows/tauri/src/extensions/themes/builtin/lithe.json",
+        "windows/tauri/src/styles/theme.css",
+        "windows/tauri/src/features/file-explorer/lib/file-tree-git-status.ts",
+        "windows/tauri/src/features/editor/styles/monaco-editor.css",
+        "windows/tauri/src/features/git/components/git-operation-banner.tsx",
+        "windows/tauri/src/features/git/utils/git-file-status-visuals.ts"
+      ],
+      "implementationStatus": "implemented",
+      "verificationStatus": "pending"
+    },
+    "notes": "对齐 IntelliJ IDEA 新 UI 的 FILESTATUS 与 *_LINES_COLOR（来源 intellij-community expUI_lightScheme/expUI_darkScheme）：modified 与 renamed #0033B3/#70AEFF、added #067D17/#73BD79、deleted 文件 #6C707E/#6F737A（新增可选 token git-file-deleted）、untracked #B23247/#E88F89；编辑器 gutter 使用可选 token git-gutter-added/modified/deleted（#7FC784/#88ADF7/#767A8A，暗色 #549159/#375FAD/#868A91）。git-deleted 保持红色，继续用于 diff 删除行与删除计数；git-modified-staged 为蓝色浅化派生。其他主题未定义新 token 时回退到 git-deleted/git-added/git-modified。原误用 text-git-modified 作为警告色的 rebase/patch/历史改写对话框与操作横幅改回 text-warning。变更列表与提交文件树不再使用 text-info/灰色/红色临时映射，统一走 git-* token。macOS 项目树配色体系不同（modified 用 accent），不属于本行对齐范围。"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "id": "git-authentication-prompts",
+  "area": "版本控制",
+  "group": "Git",
+  "capability": "在窗口中回答版本控制操作的用户名、密码、口令和重试询问",
+  "owner": "Git",
+  "verification": "对需要认证的测试仓库发起克隆、拉取或推送，依次回答用户名和密码；检查取消、口令隐藏与失败后重试。后台状态刷新不得弹出认证窗口。",
+  "notes": "仅用户发起的 Git 操作接入认证询问；其他版本控制提供者的认证不在此范围。",
+  "macos": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/gitauth.go",
+      "desktop/internal/workbench/git_auth.go",
+      "desktop/internal/workbench/git_auth_test.go",
+      "desktop/cmd/lithe/main.go"
+    ]
+  },
+  "windows": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/gitauth.go",
+      "desktop/internal/workbench/git_auth.go",
+      "desktop/internal/workbench/git_auth_test.go",
+      "desktop/cmd/lithe/main.go"
+    ]
+  },
+  "linux": {
+    "implementationStatus": "implemented",
+    "verificationStatus": "pending",
+    "evidence": [
+      "desktop/internal/core/gitauth.go",
+      "desktop/internal/workbench/git_auth.go",
+      "desktop/internal/workbench/git_auth_test.go",
+      "desktop/cmd/lithe/main.go"
+    ]
+  }
+}
