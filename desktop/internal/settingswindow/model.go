@@ -44,6 +44,10 @@ const (
 	pageBuild
 	pageToolchains
 	pageDebuggers
+	// Local analysis sessions are available independently of plugin settings.
+	pageDataScience
+	pageR
+	pageSAS
 	// pageLanguages is "Languages & Frameworks", a top-level page with no static pages
 	// under it: the pages plugins contribute to it make it a group, and its own page is the
 	// directory of them.
@@ -88,6 +92,9 @@ var parents = [pageCount]pageID{
 	pageBuild:              noPage,
 	pageToolchains:         pageBuild,
 	pageDebuggers:          pageBuild,
+	pageDataScience:        noPage,
+	pageR:                  pageDataScience,
+	pageSAS:                pageDataScience,
 	pageLanguages:          noPage,
 	pageTools:              noPage,
 	pageTerminal:           pageTools,
@@ -167,6 +174,12 @@ func titleOf(messages *i18n.SettingsMessages, id pageID) string {
 		return messages.Toolchains
 	case pageDebuggers:
 		return messages.Debuggers
+	case pageDataScience:
+		return messages.DataScience
+	case pageR:
+		return messages.R
+	case pageSAS:
+		return messages.SAS
 	case pageConsole:
 		return messages.Console
 	case pageTrustedLocations:
@@ -382,6 +395,12 @@ func pageKeywords(language i18n.Language, id pageID) string {
 		return i18n.Shared(language, "desktop.buildSettings.keywordsToolchains")
 	case pageDebuggers:
 		return i18n.Shared(language, "desktop.buildSettings.keywordsDebuggers")
+	case pageR:
+		return i18n.Shared(language, "desktop.science.preferences.rKeywords") + " " +
+			i18n.Shared(language, "desktop.science.pipe.label") + " " +
+			RPipeLabel(language, false) + " " + RPipeLabel(language, true)
+	case pageSAS:
+		return i18n.Shared(language, "desktop.science.preferences.sasKeywords")
 	case pageConsole:
 		return i18n.Shared(language, "desktop.consoleSettings.keywords")
 	case pageTrustedLocations:

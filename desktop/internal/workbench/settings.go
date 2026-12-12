@@ -19,6 +19,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/marketplace"
 	"github.com/caovc/openide/desktop/internal/pluginhost"
 	"github.com/caovc/openide/desktop/internal/pluginicons"
+	"github.com/caovc/openide/desktop/internal/scienceprefs"
 	"github.com/caovc/openide/desktop/internal/settingswindow"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
@@ -256,6 +257,9 @@ func (a *App) settingsWindowOptions() settingswindow.Options {
 		},
 		SetDisableAutoCompletion: func(value bool) {
 			a.post(func(a *App) { a.setDisableAutoCompletion(value) })
+		},
+		SetScience: func(before, next scienceprefs.Preferences) {
+			a.post(func(a *App) { a.setSciencePreferences(before, next) })
 		},
 		SetUseMagrittrPipe: func(value bool) {
 			a.post(func(a *App) { a.setUseMagrittrPipe(value) })
@@ -524,6 +528,9 @@ const (
 	// settingsMarketplacePlugin is the Marketplace tab on one plugin of the community store, whose
 	// ID is the query; a lithe://plugins/ link leads there.
 	settingsMarketplacePlugin
+	settingsR
+	settingsSAS
+	settingsAbout
 )
 
 func (a *App) openSettingsPage(surface actionSurface, page settingsPage) {
@@ -614,6 +621,7 @@ func (a *App) openSettingsPageWith(surface actionSurface, page settingsPage, que
 			DisableSemanticHighlight: a.settings.DisableSemanticHighlight,
 			DisableAutoCompletion:    a.settings.DisableAutoCompletion,
 			UseMagrittrPipe:          a.settings.UseMagrittrPipe,
+			Science:                  a.settings.Science,
 			VimMode:                  a.settings.VimMode,
 			DisableAutoSave:          a.settings.DisableAutoSave,
 			MarkdownNativePreview:    a.settings.MarkdownNativePreview,
@@ -630,6 +638,12 @@ func (a *App) openSettingsPageWith(surface actionSurface, page settingsPage, que
 		}
 		var err error
 		switch page {
+		case settingsR:
+			err = a.settingsWindow.OpenR(a.application, current)
+		case settingsSAS:
+			err = a.settingsWindow.OpenSAS(a.application, current)
+		case settingsAbout:
+			err = a.settingsWindow.OpenAbout(a.application, current)
 		case settingsPlugins:
 			err = a.settingsWindow.OpenPlugins(a.application, current)
 		case settingsMarketplace:

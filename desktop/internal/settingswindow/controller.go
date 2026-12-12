@@ -26,6 +26,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/pluginruntime"
 	"github.com/caovc/openide/desktop/internal/pluginservice"
 	"github.com/caovc/openide/desktop/internal/pluginsettings"
+	"github.com/caovc/openide/desktop/internal/scienceprefs"
 	"github.com/caovc/openide/desktop/internal/toolchain"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
@@ -133,6 +134,8 @@ type Values struct {
 	DisableAutoCompletion bool
 	// UseMagrittrPipe selects %>% for the R pipe shortcut in all projects.
 	UseMagrittrPipe bool
+	// Science configures local R and SAS sessions across projects.
+	Science scienceprefs.Preferences
 	// VimMode turns on the Vim keys of the editor (Normal, Insert and Visual modes); off by default.
 	VimMode bool
 	// DisableAutoSave stops saving changed files a moment after typing stops; auto-save is
@@ -612,6 +615,9 @@ type Options struct {
 	// SetDisableAutoCompletion hands a change of Values.DisableAutoCompletion to the settings owner.
 	SetDisableAutoCompletion func(bool)
 	SetUseMagrittrPipe       func(bool)
+	// SetScience receives the last observed preferences and the edited copy.
+	// This lets the owner merge only the edited fields across windows.
+	SetScience func(before, next scienceprefs.Preferences)
 	// SetVimMode hands a change of Values.VimMode to the settings owner, like
 	// SetDisableSemanticHighlight.
 	SetVimMode func(bool)
@@ -741,6 +747,21 @@ func (c *Controller) OpenMarketplacePlugin(application *app.Application, current
 // already open: that window switches to the page and is raised, keeping its other values.
 func (c *Controller) OpenTerminal(application *app.Application, current Values) error {
 	return c.open(application, current, pageTerminal)
+}
+
+// OpenR shows the built-in R session preferences under Data Science.
+func (c *Controller) OpenR(application *app.Application, current Values) error {
+	return c.open(application, current, pageR)
+}
+
+// OpenSAS shows the SAS session preferences, including platform availability.
+func (c *Controller) OpenSAS(application *app.Application, current Values) error {
+	return c.open(application, current, pageSAS)
+}
+
+// OpenAbout shows the About page from the Help menu.
+func (c *Controller) OpenAbout(application *app.Application, current Values) error {
+	return c.open(application, current, pageAbout)
 }
 
 // OpenKeymap shows the window on the Keymap page, where the gear menu's Keymap item leads.

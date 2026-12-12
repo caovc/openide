@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 
 	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/scienceprefs"
 )
 
 // A live subscription owns the latest immutable preferences for its native
@@ -18,6 +19,8 @@ type editorPreferencesPublication struct {
 	latest                  editorPreferencesSnapshot
 	magrittrPipe            *bool
 	pendingPipe             bool
+	science                 *scienceprefs.Preferences
+	pendingScience          scienceEdits
 	pendingEditor           bool
 	watch                   *documentWatch
 	watchDirty              atomic.Bool
@@ -94,8 +97,12 @@ func (a *App) drainEditorPreferences() {
 	state := sub.editorPreferences
 	state.Lock()
 	next := state.latest
-	pipe := state.magrittrPipe
+	pipe, science := state.magrittrPipe, state.science
 	state.Unlock()
+	if science != nil && science != sub.science {
+		sub.science = science
+		a.applySciencePreferences(*science)
+	}
 	if pipe != nil && pipe != sub.magrittrPipe {
 		sub.magrittrPipe = pipe
 		a.applyUseMagrittrPipe(*pipe)

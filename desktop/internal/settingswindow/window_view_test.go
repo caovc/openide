@@ -19,8 +19,8 @@ func TestSidebarTilesAndTitlesLineUp(t *testing.T) {
 			tiles = append(tiles, p.Bounds.X)
 		}
 	}
-	if len(tiles) != 8 {
-		t.Fatalf("the sidebar paints %d tiles, want one for each of the 8 top-level rows", len(tiles))
+	if len(tiles) != 9 {
+		t.Fatalf("the sidebar paints %d tiles, want one for each of the 9 top-level rows", len(tiles))
 	}
 	for _, x := range tiles[1:] {
 		if math.Abs(float64(x-tiles[0])) > 0.5 {
@@ -40,7 +40,7 @@ func TestSidebarTilesAndTitlesLineUp(t *testing.T) {
 		return 0
 	}
 	group := titleX(pageAppearance)
-	for _, page := range []pageID{pageGeneral, pageKeymap, pagePlugins, pageTools, pageAbout} {
+	for _, page := range []pageID{pageGeneral, pageKeymap, pagePlugins, pageDataScience, pageTools, pageAbout} {
 		if x := titleX(page); math.Abs(float64(x-group)) > 0.5 {
 			t.Fatalf("%q starts at %v, the group's title at %v", titleOf(english(), page), x, group)
 		}

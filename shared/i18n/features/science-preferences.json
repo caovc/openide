@@ -1,0 +1,323 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.preferences.group",
+      "description": "Data Science",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.r",
+      "description": "R",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.sas",
+      "description": "SAS",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.rKeywords",
+      "description": "R console Rscript R_HOME executable runtime path suggestions autocomplete completion pipe magrittr tidyverse",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.sasKeywords",
+      "description": "SAS console OpenIDE.Sas.exe bridge path executable session log results",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.rTitle",
+      "description": "Rscript executable",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.sasTitle",
+      "description": "SAS session bridge",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.rHelp",
+      "description": "Applies to new R console sessions in all projects. Ark uses its own R settings. Clear the path and apply to find Rscript on PATH. An invalid custom path stops startup.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.rHelpMac",
+      "description": "Applies to new R console sessions in all projects. Ark uses its own R settings. Clear the path and apply to use R_HOME, then Rscript or R on PATH, the R framework and Homebrew. An invalid custom path or R_HOME stops startup.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.sasHelp",
+      "description": "Select OpenIDE.Sas.exe for new local SAS sessions in all projects. Clear the path and apply to find the bridge on PATH. An invalid custom path stops startup.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.path",
+      "description": "Absolute path",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.browse",
+      "description": "Browse…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.chooseR",
+      "description": "Choose Rscript",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.chooseSAS",
+      "description": "Choose OpenIDE.Sas.exe",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.clear",
+      "description": "Clear path for automatic detection",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.retry",
+      "description": "Check executable again",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.apply",
+      "description": "Apply path",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.discard",
+      "description": "Discard changes",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.pending",
+      "description": "Checking executable…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.auto",
+      "description": "Automatic ({path})",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "path": "string"
+      }
+    },
+    {
+      "id": "desktop.science.preferences.missing",
+      "description": "Automatic (not found)",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.failed",
+      "description": "Automatic (search failed)",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.configured",
+      "description": "Configured ({path})",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "path": "string"
+      }
+    },
+    {
+      "id": "desktop.science.preferences.invalid",
+      "description": "Enter the absolute path to an executable file, or clear the field to use automatic detection.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.invalidWin",
+      "description": "Enter the absolute path to an .exe file, or clear the field to use automatic detection.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.dialogFailed",
+      "description": "Could not open the file picker. Enter the path manually.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.conflict",
+      "description": "The saved path changed in another window. Apply your draft or discard it to use the new path.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.nextSession",
+      "description": "Path changes take effect in the next session.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.windowsOnly",
+      "description": "Local SAS sessions require Windows. These settings are unavailable on this system.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.console",
+      "description": "Console",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.suggestions",
+      "description": "Automatic suggestions",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.suggestionsHelp",
+      "description": "Show suggestions as you type in the R console. You can still request suggestions with Ctrl+Space when this is off.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.stay",
+      "description": "Keep current panel",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.preferences.stayHelp",
+      "description": "After running SAS code, keep the current panel open. You can still open the log or results manually.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.preferences.group": "Data Science",
+      "desktop.science.preferences.r": "R",
+      "desktop.science.preferences.sas": "SAS",
+      "desktop.science.preferences.rKeywords": "R console Rscript R_HOME executable runtime path suggestions autocomplete completion pipe magrittr tidyverse",
+      "desktop.science.preferences.sasKeywords": "SAS console OpenIDE.Sas.exe bridge path executable session log results",
+      "desktop.science.preferences.rTitle": "Rscript executable",
+      "desktop.science.preferences.sasTitle": "SAS session bridge",
+      "desktop.science.preferences.rHelp": "Applies to new R console sessions in all projects. Ark uses its own R settings. Clear the path and apply to find Rscript on PATH. An invalid custom path stops startup.",
+      "desktop.science.preferences.rHelpMac": "Applies to new R console sessions in all projects. Ark uses its own R settings. Clear the path and apply to use R_HOME, then Rscript or R on PATH, the R framework and Homebrew. An invalid custom path or R_HOME stops startup.",
+      "desktop.science.preferences.sasHelp": "Select OpenIDE.Sas.exe for new local SAS sessions in all projects. Clear the path and apply to find the bridge on PATH. An invalid custom path stops startup.",
+      "desktop.science.preferences.path": "Absolute path",
+      "desktop.science.preferences.browse": "Browse…",
+      "desktop.science.preferences.chooseR": "Choose Rscript",
+      "desktop.science.preferences.chooseSAS": "Choose OpenIDE.Sas.exe",
+      "desktop.science.preferences.clear": "Clear path for automatic detection",
+      "desktop.science.preferences.retry": "Check executable again",
+      "desktop.science.preferences.apply": "Apply path",
+      "desktop.science.preferences.discard": "Discard changes",
+      "desktop.science.preferences.pending": "Checking executable…",
+      "desktop.science.preferences.auto": "Automatic ({path})",
+      "desktop.science.preferences.missing": "Automatic (not found)",
+      "desktop.science.preferences.failed": "Automatic (search failed)",
+      "desktop.science.preferences.configured": "Configured ({path})",
+      "desktop.science.preferences.invalid": "Enter the absolute path to an executable file, or clear the field to use automatic detection.",
+      "desktop.science.preferences.invalidWin": "Enter the absolute path to an .exe file, or clear the field to use automatic detection.",
+      "desktop.science.preferences.dialogFailed": "Could not open the file picker. Enter the path manually.",
+      "desktop.science.preferences.conflict": "The saved path changed in another window. Apply your draft or discard it to use the new path.",
+      "desktop.science.preferences.nextSession": "Path changes take effect in the next session.",
+      "desktop.science.preferences.windowsOnly": "Local SAS sessions require Windows. These settings are unavailable on this system.",
+      "desktop.science.preferences.console": "Console",
+      "desktop.science.preferences.suggestions": "Automatic suggestions",
+      "desktop.science.preferences.suggestionsHelp": "Show suggestions as you type in the R console. You can still request suggestions with Ctrl+Space when this is off.",
+      "desktop.science.preferences.stay": "Keep current panel",
+      "desktop.science.preferences.stayHelp": "After running SAS code, keep the current panel open. You can still open the log or results manually."
+    },
+    "zh-CN": {
+      "desktop.science.preferences.group": "数据科学",
+      "desktop.science.preferences.r": "R",
+      "desktop.science.preferences.sas": "SAS",
+      "desktop.science.preferences.rKeywords": "R 控制台 Rscript R_HOME 可执行文件 解释器 路径 补全 自动建议 管道 magrittr tidyverse",
+      "desktop.science.preferences.sasKeywords": "SAS 控制台 OpenIDE.Sas.exe 桥接程序 路径 可执行文件 会话 日志 结果",
+      "desktop.science.preferences.rTitle": "Rscript 可执行文件",
+      "desktop.science.preferences.sasTitle": "SAS 会话桥接程序",
+      "desktop.science.preferences.rHelp": "适用于所有项目的新 R 控制台会话。Ark 的 R 配置独立。清空路径并应用后，从 PATH 查找 Rscript。自定义路径无效时无法启动会话。",
+      "desktop.science.preferences.rHelpMac": "适用于所有项目的新 R 控制台会话。Ark 的 R 配置独立。清空路径并应用后，依次查找 R_HOME、PATH 中的 Rscript 或 R、R 框架和 Homebrew。自定义路径或显式指定的 R_HOME 无效时无法启动会话。",
+      "desktop.science.preferences.sasHelp": "为所有项目的新本地 SAS 会话选择 OpenIDE.Sas.exe。清空路径并应用后，从 PATH 查找桥接程序。自定义路径无效时无法启动会话。",
+      "desktop.science.preferences.path": "绝对路径",
+      "desktop.science.preferences.browse": "浏览…",
+      "desktop.science.preferences.chooseR": "选择 Rscript",
+      "desktop.science.preferences.chooseSAS": "选择 OpenIDE.Sas.exe",
+      "desktop.science.preferences.clear": "清空路径以自动查找",
+      "desktop.science.preferences.retry": "重新检测可执行文件",
+      "desktop.science.preferences.apply": "应用路径",
+      "desktop.science.preferences.discard": "放弃修改",
+      "desktop.science.preferences.pending": "正在检测可执行文件…",
+      "desktop.science.preferences.auto": "自动（{path}）",
+      "desktop.science.preferences.missing": "自动（未找到）",
+      "desktop.science.preferences.failed": "自动（查找失败）",
+      "desktop.science.preferences.configured": "已设置（{path}）",
+      "desktop.science.preferences.invalid": "请输入可执行文件的绝对路径，或清空输入框以自动查找。",
+      "desktop.science.preferences.invalidWin": "请输入 .exe 文件的绝对路径，或清空输入框以自动查找。",
+      "desktop.science.preferences.dialogFailed": "无法打开文件选择器，请手动输入路径。",
+      "desktop.science.preferences.conflict": "其他窗口已更改保存的路径。应用当前草稿，或放弃修改以使用新路径。",
+      "desktop.science.preferences.nextSession": "路径更改将在下次启动会话时生效。",
+      "desktop.science.preferences.windowsOnly": "本地 SAS 会话需要 Windows，当前系统无法使用这些设置。",
+      "desktop.science.preferences.console": "控制台",
+      "desktop.science.preferences.suggestions": "自动建议",
+      "desktop.science.preferences.suggestionsHelp": "在 R 控制台输入时自动显示建议。关闭后仍可按 Ctrl+空格键手动请求建议。",
+      "desktop.science.preferences.stay": "保持当前面板",
+      "desktop.science.preferences.stayHelp": "执行 SAS 代码后保留当前面板。仍可手动打开日志或结果。"
+    }
+  }
+}

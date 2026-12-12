@@ -29,6 +29,7 @@ type scienceState struct {
 	schema             []datasession.Column
 	provider           *integrations.Provider
 	client             *datasession.Client
+	launcher           string
 	busy               bool
 	interrupt          *datasession.Interrupt
 	interrupting       bool
@@ -69,6 +70,12 @@ func (a *App) closeScience(p *project) {
 }
 
 func (a *App) changeScience(p *project, provider *integrations.Provider, after func()) {
+	a.changeScienceIf(p, provider, nil, after)
+}
+
+// Revalidate a pending script before closing an existing session. A file
+// reload or changed selection can invalidate the action while a prompt is up.
+func (a *App) changeScienceIf(p *project, provider *integrations.Provider, valid func() bool, after func()) {
 	if p == nil || p != a.project || p.remote != nil || p.standalone {
 		return
 	}
@@ -79,7 +86,7 @@ func (a *App) changeScience(p *project, provider *integrations.Provider, after f
 	}
 	client := s.client
 	apply := func() {
-		if a.project != p || s.client != client {
+		if a.project != p || s.client != client || valid != nil && !valid() {
 			return
 		}
 		flow := s.sasFlowView.stopped()
@@ -157,7 +164,9 @@ func (a *App) runScience(p *project, d *document, whole bool) {
 		return
 	}
 	snapshot := d.view.TextSnapshot()
-	from, to := d.view.Selection()
+	revision, path := d.view.Revision(), d.path
+	start, end := d.view.Selection()
+	from, to := start, end
 	next := -1
 	if whole {
 		from, to = 0, snapshot.Len()
@@ -172,10 +181,16 @@ func (a *App) runScience(p *project, d *document, whole bool) {
 		a.notify(i18n.Shared(a.language(), "desktop.science.tooLarge"))
 		return
 	}
-	run := func() {
-		if a.project != p || p.docs.find(d.id) != d || p.science.busy {
-			return
+	valid := func() bool {
+		if a.project != p || !p.trust.allowed() || p.science.busy || a.selectedEditorDocument() != d ||
+			p.docs.find(d.id) != d || d.path != path || scienceSource(p, d) != provider ||
+			d.view.Revision() != revision || d.view.IsComposing() || d.large {
+			return false
 		}
+		left, right := d.view.Selection()
+		return whole || start == left && end == right
+	}
+	run := func() {
 		if next >= 0 {
 			d.view.SetSelection(next, next)
 		}
@@ -187,8 +202,11 @@ func (a *App) runScience(p *project, d *document, whole bool) {
 		a.sendScience(p, datasession.Request{Op: "execute", Code: code, Complete: whole})
 	}
 	a.requireProjectTrust(p, func() {
+		if !valid() {
+			return
+		}
 		if provider != p.science.active() {
-			a.changeScience(p, provider, run)
+			a.changeScienceIf(p, provider, valid, run)
 		} else {
 			run()
 		}
@@ -218,6 +236,10 @@ func (a *App) sendScience(p *project, req datasession.Request) {
 	a.sendScienceTo(p, req, nil)
 }
 
+func (a *App) keepSASPanel(s *scienceState, req datasession.Request) bool {
+	return req.Op == "execute" && s.active() == &integrations.SAS && a.settings.Science.KeepSASConsole
+}
+
 func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTableTab) {
 	if p == nil || p != a.project || p.standalone || p.remote != nil || p.science.busy {
 		return
@@ -233,7 +255,8 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 		s := &p.science
 		if s.client == nil {
 			s.provider = s.active()
-			s.client = datasession.New(p.ctx, s.provider, p.root)
+			s.launcher = a.scienceLauncher(s.provider)
+			s.client = datasession.NewWithExecutable(p.ctx, s.provider, p.root, s.launcher)
 		}
 		client := s.client
 		s.busy = true
@@ -250,7 +273,7 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 			s.panels.remember(req.Code)
 			a.echoScienceCode(p, req.Code, i18n.Shared(a.language(), "desktop.science.truncated"))
 		}
-		if req.FlowStep == "" && !req.Silent && (req.Op == "execute" || req.Op == "inspect" || strings.HasPrefix(req.Op, "renv")) {
+		if req.FlowStep == "" && !req.Silent && !a.keepSASPanel(s, req) && (req.Op == "execute" || req.Op == "inspect" || strings.HasPrefix(req.Op, "renv")) {
 			a.openToolWindow(itemScience)
 			s.panels.console.view.ScrollToEnd()
 		}
@@ -319,7 +342,9 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		s.sasResults.clearHTML()
 		r.Error = i18n.SharedFormat(lang, "desktop.science.failed", map[string]string{"reason": err.Error()})
 		if errors.Is(err, datasession.ErrUnavailable) {
-			if runtime.GOOS == "darwin" && provider == &integrations.R && provider.Executable == "Rscript" {
+			if s.launcher != "" {
+				r.Error = i18n.SharedFormat(lang, "desktop.science.configuredUnavailable", map[string]string{"program": s.launcher})
+			} else if runtime.GOOS == "darwin" && provider == &integrations.R && provider.Executable == "Rscript" {
 				r.Error = i18n.Shared(lang, "desktop.science.rUnavailableMac")
 			} else {
 				r.Error = i18n.SharedFormat(lang, "desktop.science.unavailable", map[string]string{"program": provider.Executable})
@@ -330,14 +355,18 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		scienceAppend(&s.console, "! "+r.Error, omitted)
 		scienceAppend(&s.log, r.Error, omitted)
 		if req.FlowStep == "" && !req.Silent {
-			a.openToolWindow(itemScience)
+			if a.keepSASPanel(s, req) {
+				a.notifyError(r.Error)
+			} else {
+				a.openToolWindow(itemScience)
+			}
 		}
 	}
 	validating := s.active() == &integrations.SAS && s.sasTaskView.validating(req)
 	if s.active() == &integrations.SAS && req.Op == "execute" {
 		s.sasTaskView.receiveValidation(req, r, err)
 		s.sasResults.record(req, r)
-		if req.FlowStep == "" && !req.Silent {
+		if req.FlowStep == "" && !req.Silent && !a.settings.Science.KeepSASConsole {
 			if r.OK && err == nil {
 				a.openToolWindow(itemScienceViewer)
 			} else {
@@ -388,7 +417,8 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	switch {
 	case r.Table != nil:
 		// The active editor tab owns the table.
-	case r.Widget != "":
+	case r.Widget != "" && s.active().Widgets:
+		// SAS reports follow the per-submission routing above.
 		a.openToolWindow(itemScienceViewer)
 	case r.Help != "":
 		a.openToolWindow(itemScienceHelp)

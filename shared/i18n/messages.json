@@ -42617,9 +42617,10 @@
     },
     {
       "id": "menu.quit",
-      "description": "Windows UI: menu.quit",
+      "description": "Quit the application after resolving unsaved changes.",
       "platforms": [
-        "windows"
+        "windows",
+        "desktop"
       ]
     },
     {

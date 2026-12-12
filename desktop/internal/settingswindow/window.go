@@ -91,6 +91,7 @@ type window struct {
 	editorPrefsError         string
 	editorPreferencesChanged atomic.Pointer[editorPreferencesUpdate]
 	magrittrPipeChanged      atomic.Pointer[bool]
+	science                  scienceSettings
 	rainbowLight             rainbowPaletteEditor
 	rainbowDark              rainbowPaletteEditor
 	scheme                   schemeDraft
@@ -290,7 +291,7 @@ type windowSize struct {
 
 // newWindow returns a window whose values start from the settings in force.
 func newWindow(c *Controller, current Values) *window {
-	w := &window{ctrl: c, sess: newSession(current)}
+	w := &window{ctrl: c, sess: newSession(current), science: newScienceSettings()}
 	width := current.MarketplaceWidth
 	if width <= 0 {
 		width = marketListWidth
@@ -465,6 +466,7 @@ func (w *window) takeQuery() (string, bool) {
 // takes a page request and what the plugin registry and the settings sources changed.
 func (w *window) wake() {
 	w.takeEditorPreferences()
+	w.syncScience()
 	if value := w.magrittrPipeChanged.Swap(nil); value != nil {
 		w.sess.values.UseMagrittrPipe = *value
 	}
@@ -628,6 +630,7 @@ func (w *window) collect() {
 	w.takeKeymapImport()
 	w.takeSearchPreferences()
 	w.takeGitExecutable()
+	w.takeScience()
 	w.takeGitIdentity()
 	w.takeGitExecution()
 	w.takeFileTypeMappings()
@@ -668,6 +671,7 @@ func (w *window) reportMarket(ended bool, kept error) {
 // of the declaration, so a request made while the page was declared starts in the same
 // paint, and in every paint, so leaving a page does not cancel what it asked for.
 func (w *window) declareWork(c ui.C) {
+	w.science.declare(c)
 	w.declareCLI(c)
 	w.declareAssociations(c)
 	if d := &w.searchDraft; d.effect != nil && d.work != nil {

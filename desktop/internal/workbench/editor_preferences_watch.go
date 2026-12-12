@@ -124,6 +124,10 @@ func (state *editorPreferencesPublication) completeEditorPreferencesRead(next se
 		if generation == state.latest.generation && !state.pendingEditor && !reflect.DeepEqual(next.EditorPreferences, state.latest.stored) {
 			state.latest = editorPreferencesSnapshot{next.EditorPreferences, resolved, state.latest.generation + 1}
 		}
+		if state.pendingScience == (scienceEdits{}) && (state.science == nil || *state.science != next.Science) {
+			value := next.Science
+			state.science = &value
+		}
 		if !state.pendingPipe && (state.magrittrPipe == nil || *state.magrittrPipe != next.UseMagrittrPipe) {
 			pipe := next.UseMagrittrPipe
 			state.magrittrPipe = &pipe

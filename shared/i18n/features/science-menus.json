@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.menu.file",
+      "description": "File menu heading",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.menu.edit",
+      "description": "Edit menu heading",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.menu.help",
+      "description": "Help menu heading",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.menu.undo",
+      "description": "Undo the last editor action",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.menu.redo",
+      "description": "Redo the last editor action",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.menu.about",
+      "description": "Show the application information page",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.menu.docs",
+      "description": "Open the project guide in the browser",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.menu.issues",
+      "description": "Open the public issue tracker in the browser",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.menu.file": "File",
+      "desktop.menu.edit": "Edit",
+      "desktop.menu.help": "Help",
+      "desktop.menu.undo": "Undo",
+      "desktop.menu.redo": "Redo",
+      "desktop.menu.about": "About OpenIDE",
+      "desktop.menu.docs": "OpenIDE Guide",
+      "desktop.menu.issues": "Report an Issue…"
+    },
+    "zh-CN": {
+      "desktop.menu.file": "文件",
+      "desktop.menu.edit": "编辑",
+      "desktop.menu.help": "帮助",
+      "desktop.menu.undo": "撤销",
+      "desktop.menu.redo": "重做",
+      "desktop.menu.about": "关于 OpenIDE",
+      "desktop.menu.docs": "OpenIDE 使用指南",
+      "desktop.menu.issues": "反馈问题…"
+    }
+  }
+}

@@ -398,6 +398,8 @@ func (w *window) content(c ui.C) {
 			w.toolchainsPage(c)
 		case w.sess.page == pageDebuggers:
 			w.debuggersPage(c)
+		case w.sess.page == pageR || w.sess.page == pageSAS:
+			w.sciencePage(c, w.sess.page)
 		case w.sess.page == pageConsole:
 			w.consolePage(c)
 		case w.sess.page == pageTrustedLocations && (w.toolchains.locations.available() || w.toolchains.remote.available()):
@@ -759,6 +761,7 @@ func (w *window) footer(c ui.C) {
 			w.setDisableSemanticHighlight(false, true)
 			w.setDisableAutoCompletion(false)
 			w.setUseMagrittrPipe(false)
+			w.resetScience()
 			w.setVimMode(false, true)
 			w.resetEditorPresentation()
 			w.setProcessTermination(ProcessTermination{}, true)

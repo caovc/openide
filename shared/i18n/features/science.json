@@ -151,6 +151,16 @@
       }
     },
     {
+      "id": "desktop.science.configuredUnavailable",
+      "description": "The configured session program cannot be started. Check {program} in Data Science settings.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "program": "string"
+      }
+    },
+    {
       "id": "desktop.science.busy",
       "description": "Analysis tool window: Session busy",
       "platforms": [
@@ -361,7 +371,8 @@
       "desktop.science.runFile": "Run entire script",
       "desktop.science.failed": "Session failed: {reason}",
       "desktop.science.switch": "Switch session to {name}",
-      "desktop.science.unavailable": "Install {program} and add it to PATH, then start the session again.",
+      "desktop.science.configuredUnavailable": "Cannot start {program}. Check the program path in Settings → Data Science.",
+    "desktop.science.unavailable": "Install {program} and add it to PATH, then start the session again.",
       "desktop.science.busy": "Session busy",
       "desktop.science.running": "Session running",
       "desktop.science.notStarted": "Session not started",
@@ -409,7 +420,8 @@
       "desktop.science.runFile": "执行整个脚本",
       "desktop.science.failed": "会话失败：{reason}",
       "desktop.science.switch": "切换至 {name} 会话",
-      "desktop.science.unavailable": "请安装 {program} 并将其加入 PATH，然后重新启动会话。",
+      "desktop.science.configuredUnavailable": "无法启动 {program}。请在「设置 → 数据科学」中检查程序路径。",
+    "desktop.science.unavailable": "请安装 {program} 并将其加入 PATH，然后重新启动会话。",
       "desktop.science.busy": "会话正在运行",
       "desktop.science.running": "会话已启动",
       "desktop.science.notStarted": "会话尚未启动",

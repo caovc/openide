@@ -8,6 +8,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/pluginservice"
+	"github.com/caovc/openide/desktop/internal/scienceprefs"
 )
 
 // Live native windows own subscriptions. There is no background polling or
@@ -31,6 +32,7 @@ type settingsSubscription struct {
 	editorPreferences *editorPreferencesPublication
 	editorGeneration  uint64
 	magrittrPipe      *bool
+	science           *scienceprefs.Preferences
 	recentRevision    uint64
 }
 

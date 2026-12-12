@@ -1,4 +1,4 @@
-// Package workbench is the window of the Lithe desktop client: the start screen and the
+// Package workbench is the window of the OpenIDE desktop client: the start screen and the
 // workbench of an open project, painted with Viva. The settings and the logs open in windows
 // of their own (packages settingswindow and logwindow).
 //
@@ -47,6 +47,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/projectgen"
 	"github.com/caovc/openide/desktop/internal/remoteconn"
 	"github.com/caovc/openide/desktop/internal/remoteserver"
+	"github.com/caovc/openide/desktop/internal/scienceprefs"
 	"github.com/caovc/openide/desktop/internal/settingswindow"
 	"github.com/caovc/openide/desktop/internal/store"
 	"github.com/caovc/openide/desktop/internal/toolchain"
@@ -511,6 +512,8 @@ type settings struct {
 	DisableSemanticHighlight bool `json:"disableSemanticHighlight,omitempty"`
 	// DisableAutoCompletion suppresses completions while typing. They are on by default.
 	DisableAutoCompletion bool `json:"disableAutoCompletion,omitempty"`
+	// Science controls interactive sessions. Language services have independent plugin settings.
+	Science scienceprefs.Preferences `json:"science,omitzero"`
 	// UseMagrittrPipe selects %>% for the R pipe shortcut. It defaults to |>.
 	UseMagrittrPipe bool `json:"useMagrittrPipe,omitempty"`
 	// VimMode turns on the Vim keys of every editor; off by default (vim_mode.go).

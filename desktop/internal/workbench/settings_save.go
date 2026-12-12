@@ -23,6 +23,7 @@ type settingsSaveRequest struct {
 	next         settings
 	geometry     settingsGeometry
 	geometryOnly bool
+	science      scienceEdits
 	serial       uint64
 	writer       func(*store.Store, settings) (string, error)
 }
@@ -133,6 +134,9 @@ func (a *App) enqueueSettingsSave(geometryOnly bool, settingsWindow *settingswin
 	if state.magrittrPipe != nil {
 		request.next.UseMagrittrPipe = *state.magrittrPipe
 	}
+	if state.science != nil {
+		request.next.Science = *state.science
+	}
 	if state.pendingSave == nil {
 		state.pendingSave = &settingsSaveBatch{done: make(chan struct{})}
 	} else {
@@ -180,6 +184,8 @@ func (state *editorPreferencesPublication) writeSettings(dir string) {
 		batch := state.pendingSave
 		state.activeSave, state.pendingSave = batch, nil
 		editor, pendingEditor := state.latest, state.pendingEditor
+		science := state.science
+		batch.request.science = state.pendingScience
 		var pipe *bool
 		if state.pendingPipe {
 			pipe = state.magrittrPipe
@@ -199,6 +205,9 @@ func (state *editorPreferencesPublication) writeSettings(dir string) {
 			state.savedSerial = req.serial
 			if state.latest.generation == editor.generation {
 				state.pendingEditor = false
+			}
+			if state.science == science {
+				state.pendingScience = scienceEdits{}
 			}
 			if state.magrittrPipe == pipe {
 				state.pendingPipe = false
@@ -253,6 +262,11 @@ func (r settingsSaveRequest) write(dir string, editor core.EditorStoredPreferenc
 	} else if found && loadErr == nil {
 		next.UseMagrittrPipe = current.UseMagrittrPipe
 	}
+	// Preserve unrelated R/SAS edits from independent OpenIDE processes.
+	if found && loadErr == nil {
+		next.Science = current.Science
+	}
+	r.science.apply(&next.Science)
 	if r.writer != nil {
 		return r.writer(disk, next)
 	}

@@ -588,6 +588,9 @@ type SettingsMessages struct {
 	DirectoryMarks     string
 	ProcessTermination string
 	Plugins            string
+	DataScience        string
+	R                  string
+	SAS                string
 	VersionControl     string
 	Git                string
 	GitHub             string

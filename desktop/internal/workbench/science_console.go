@@ -219,7 +219,7 @@ func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextI
 			if changed && !editor.CompositionActive() {
 				v.depth, v.draft = 0, ""
 			}
-			if changed && (event.Kind == app.TextInsert || command && event.Command == app.TextDeleteBackward && m.open) {
+			if changed && !a.settings.Science.DisableRConsoleSuggestions && (event.Kind == app.TextInsert || command && event.Command == app.TextDeleteBackward && m.open) {
 				p.science.suggest(false)
 			} else {
 				m.close()

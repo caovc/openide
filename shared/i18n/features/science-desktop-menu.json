@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.menu.settingsR",
+      "description": "R settings…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.menu.settingsSAS",
+      "description": "SAS settings…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.menu.settingsSASWindows",
+      "description": "SAS settings (runs on Windows only)…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.menu.runLine",
+      "description": "Run current line in {name}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.menu.runSelection",
+      "description": "Run {name} selection",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.menu.runFile",
+      "description": "Run entire {name} script",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.menu.start",
+      "description": "Start {name} session",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.menu.restart",
+      "description": "Restart {name} session…",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.menu.stop",
+      "description": "Stop {name} session…",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.menu.settingsR": "R settings…",
+      "desktop.science.menu.settingsSAS": "SAS settings…",
+      "desktop.science.menu.settingsSASWindows": "SAS settings (runs on Windows only)…",
+      "desktop.science.menu.runLine": "Run current line in {name}",
+      "desktop.science.menu.runSelection": "Run {name} selection",
+      "desktop.science.menu.runFile": "Run entire {name} script",
+      "desktop.science.menu.start": "Start {name} session",
+      "desktop.science.menu.restart": "Restart {name} session…",
+      "desktop.science.menu.stop": "Stop {name} session…"
+    },
+    "zh-CN": {
+      "desktop.science.menu.settingsR": "R 设置…",
+      "desktop.science.menu.settingsSAS": "SAS 设置…",
+      "desktop.science.menu.settingsSASWindows": "SAS 设置（仅支持在 Windows 运行）…",
+      "desktop.science.menu.runLine": "执行 {name} 脚本当前行",
+      "desktop.science.menu.runSelection": "执行选中的 {name} 代码",
+      "desktop.science.menu.runFile": "执行整个 {name} 脚本",
+      "desktop.science.menu.start": "启动 {name} 会话",
+      "desktop.science.menu.restart": "重启 {name} 会话…",
+      "desktop.science.menu.stop": "结束 {name} 会话…"
+    }
+  }
+}

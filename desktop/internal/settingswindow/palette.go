@@ -113,6 +113,7 @@ var tiles = [pageCount]tile{
 	pagePlugins:        {color: gfx.RGB24(0xe16f24), icon: icons.Cpu},
 	pageVersionControl: {color: gfx.RGB24(0xcf222e), icon: icons.GitBranch},
 	pageBuild:          {color: gfx.RGB24(0x2da44e), icon: icons.Play},
+	pageDataScience:    {color: gfx.RGB24(0x147f9f), icon: icons.ChartColumn},
 	pageLanguages:      {color: gfx.RGB24(0x2f81f7), icon: icons.FileCode},
 	pageTools:          {color: gfx.RGB24(0x6e7681), icon: icons.Settings},
 	pageAI:             {color: gfx.RGB24(0x8957e5), icon: icons.Sparkles},
