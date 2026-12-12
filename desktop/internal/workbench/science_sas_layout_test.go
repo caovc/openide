@@ -85,15 +85,20 @@ func TestSASPaneLayout(t *testing.T) {
 				t.Fatalf("%s at %.0f: missing %q, controls %v", panel, width, label, visible)
 				return gfx.Rect{}
 			}
-			for _, w := range []float32{280, 800} {
+			for _, w := range []float32{shellPanelMin, 280, 800} {
 				show(itemScienceLog, w)
 				levels := control(h.shared("desktop.sasResults.all"))
 				search := control(h.shared("desktop.science.panels.logSearch"))
 				copyAll := control(a.text.Console.CopyAll)
-				if search.Width < 110 || search.X+search.Width > copyAll.X ||
-					(w == 280 && levels.Y+levels.Height > search.Y) ||
+				if search.Width < 110 || w == shellPanelMin && search.Y+search.Height > copyAll.Y ||
+					(w != shellPanelMin && search.X+search.Width > copyAll.X) ||
+					(w <= 280 && levels.Y+levels.Height > search.Y) ||
 					(w == 800 && (levels.Y > center(search).Y || levels.Y+levels.Height < center(search).Y || search.Width < 260)) {
 					t.Fatalf("log filters at %.0f: levels=%+v search=%+v copy=%+v", w, levels, search, copyAll)
+				}
+				if w == shellPanelMin {
+					control(a.text.Console.ScrollToEnd)
+					continue
 				}
 				show(itemScienceHelp, w)
 				control(h.shared("desktop.sasFlow.all"))

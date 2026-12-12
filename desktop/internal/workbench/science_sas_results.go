@@ -255,20 +255,31 @@ func (a *App) drawSASLog(c ui.C, p *project) {
 	ui.Container(c.Part("sas-log")).Fill().Clip().Background(a.colors.Editor).Children(func() {
 		// Reserve the search box, four action buttons and their gutters.
 		compact := !c.AtLeast(ui.Width(width + 168 + 4*shellHideSize + 40))
+		stack := !c.AtLeast(ui.Width(216))
 		if compact {
 			ui.Scroll(c.Part("categories")).Sideways().Scrollbars().FillWidth().Height(panelHeaderHeight).
 				MinContentWidth(width + 16).Shrink(0).Children(func() {
 				ui.Row(c).FillWidth().Height(panelHeaderHeight).Items(ui.Center).PadX(8).Children(tabs)
 			})
 		}
-		ui.Row(c.Part("filters")).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).PadX(8).Gap(4).Children(func() {
-			if !compact {
-				tabs()
-			}
+		search := func() {
 			label := i18n.Shared(lang, "desktop.science.panels.logSearch")
 			ui.Row(c.Part("search")).Grow(1).Basis(0).MinWidth(0).Items(ui.Center).Children(func() {
 				ui.TextField(c, &s.panels.logFilter, label, label).Icon(icons.Search).FillWidth().MaxWidth(360).Tooltip(label)
 			})
+		}
+		if stack {
+			ui.Row(c.Part("query")).FillWidth().Height(panelHeaderHeight).Shrink(0).Items(ui.Center).PadX(8).Children(search)
+		}
+		ui.Row(c.Part("filters")).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).PadX(8).Gap(4).Children(func() {
+			if !compact {
+				tabs()
+			}
+			if stack {
+				ui.Spacer(c)
+			} else {
+				search()
+			}
 			if _, ok := a.toolIconButton(c.Part("copy"), a.text.Console.CopyAll, icons.Copy, false, s.log == ""); ok {
 				c.After(func() { a.copyConsoleText(strings.Join(s.panels.log.lines, "\n")) })
 			}
