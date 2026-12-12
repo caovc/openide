@@ -127,9 +127,11 @@ func (s *session) tool(id acp.ToolCallId, title string, status acp.ToolCallStatu
 	case acp.ToolKindSwitchMode:
 		event["toolKind"] = "other"
 	}
-	if kind == acp.ToolKindExecute && s.start.ToolCommands {
+	// A partial update can carry the command without repeating the tool kind.
+	if (kind == acp.ToolKindExecute || kind == "") && s.start.ToolCommands {
 		var input struct{ Command string }
 		if json.Unmarshal(rawInput, &input) == nil && input.Command != "" && len(input.Command) <= 1<<20 {
+			event["toolKind"] = acp.ToolKindExecute
 			event["command"] = input.Command
 		}
 	}

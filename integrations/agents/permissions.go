@@ -107,6 +107,12 @@ func (s *session) askPermission(f frame) error {
 		}
 		choices = append(choices, object{"id": "acp-cancel", "label": s.local("Cancel", "取消"), "optionKind": "rejectOnce"})
 	}
+	// The native card looks up the tool by turn and ID. Some agents provide
+	// commands, locations or a diff only here. Core merges this patch with
+	// any earlier tool_call before presenting the permission.
+	if err := s.permissionTool(p.ToolCall); err != nil {
+		return errors.Join(err, s.permissionResponse(f.ID, ""))
+	}
 	s.sequence++
 	key := fmt.Sprintf("permission-%d", s.sequence)
 	event := object{"kind": "permissionRequested", "turn": s.turn, "permission": key, "title": title, "toolCallID": p.ToolCall.ToolCallId, "options": choices}
@@ -115,6 +121,22 @@ func (s *session) askPermission(f frame) error {
 	}
 	s.permissions[key] = pendingPermission{id: f.ID, options: offered}
 	return nil
+}
+
+func (s *session) permissionTool(c acp.ToolCallUpdate) error {
+	content, _ := c.Content.Value()
+	locations, _ := c.Locations.Value()
+	input, _ := c.RawInput.Value()
+	if len(content) == 0 && len(locations) == 0 && len(input) == 0 {
+		return nil
+	}
+	kind, _ := c.Kind.Value()
+	status, ok := c.Status.Value()
+	if !ok {
+		status = acp.ToolCallStatusPending
+	}
+	// The title belongs on the card. Keep any earlier tool title intact.
+	return s.tool(c.ToolCallId, "", status, kind, content, locations, input)
 }
 
 func (s *session) DecidePermission(turn uint64, permission, option string) error {

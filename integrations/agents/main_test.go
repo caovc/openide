@@ -120,6 +120,43 @@ func TestFirstPromptBeforeHandshakeStreamsInOrder(t *testing.T) {
 	}
 }
 
+func TestPermissionOnlyToolDetailsReachCardBeforeDecision(t *testing.T) {
+	s, h := startTest(t)
+	check(t, s.Output([]string{initialized, opened}))
+	check(t, s.Prompt(1, "data"))
+	h.events = nil
+	const details = `"title":"Run script","kind":"execute","rawInput":{"command":"Rscript data.r"},"locations":[{"path":"/data/data.r","line":2}],"content":[{"type":"diff","path":"/data/out.csv","oldText":"1","newText":"2"}]`
+	request := strings.Replace(permission, `"title":"Read file"`, details, 1)
+	check(t, s.Output([]string{request}))
+	if len(h.frames) != 3 || len(h.events) != 2 {
+		t.Fatalf("unexpected responses or events: %v %v", h.frames, h.events)
+	}
+	tool, card := h.events[0], h.events[1]
+	if tool["kind"] != "toolCall" || tool["status"] != "pending" || tool["command"] != "Rscript data.r" ||
+		tool["locations"].([]any)[0].(object)["path"] != "/data/data.r" || tool["diff"].(object)["newText"] != "2" ||
+		card["kind"] != "permissionRequested" || card["toolCallID"] != tool["toolCallID"] || card["turn"] != tool["turn"] {
+		t.Fatalf("incomplete permission card: %v", h.events)
+	}
+}
+
+func TestPermissionPatchesExistingToolByID(t *testing.T) {
+	s, h := startTest(t)
+	check(t, s.Output([]string{initialized, opened}))
+	check(t, s.Prompt(1, "data"))
+	h.events = nil
+	start := updateFrame(`{"sessionUpdate":"tool_call","toolCallId":"t","title":"Analyze data","kind":"execute","locations":[{"path":"/data/data.r"}]}`)
+	request := strings.Replace(permission, `"title":"Read file"`, `"title":"Confirm","rawInput":{"command":"Rscript data.r"}`, 1)
+	check(t, s.Output([]string{start, request}))
+	if len(h.events) != 3 {
+		t.Fatalf("unexpected event count: %v", h.events)
+	}
+	first, patch := h.events[0], h.events[1]
+	if patch["toolCallID"] != first["toolCallID"] || patch["turn"] != first["turn"] || patch["command"] != "Rscript data.r" ||
+		patch["title"] != nil || patch["locations"] != nil || h.events[2]["kind"] != "permissionRequested" {
+		t.Fatalf("patch must preserve earlier tool fields: %v", h.events)
+	}
+}
+
 func TestPermissionRequiresCurrentExplicitDecision(t *testing.T) {
 	s, h := startTest(t)
 	check(t, s.Output([]string{initialized, opened}))
