@@ -1768,10 +1768,21 @@ local({
 
   read_stream <- function(path) {
     limit <- 256L * 1024L
-    bytes <- readBin(path, "raw", n = limit)
+    # The live preview waits for a complete character at its byte cap.
+    # Read one extra byte here so the final reply ends at the same boundary.
+    bytes <- readBin(path, "raw", n = limit + 1L)
+    truncated <- length(bytes) > limit
+    if (truncated) {
+      end <- limit
+      # A UTF-8 character has at most three continuation bytes (10xxxxxx).
+      while (end > limit - 3L && bitwAnd(as.integer(bytes[end + 1L]), 192L) == 128L) {
+        end <- end - 1L
+      }
+      bytes <- bytes[seq_len(end)]
+    }
     bytes[bytes == as.raw(0)] <- charToRaw("?")
     value <- iconv(rawToChar(bytes), from = "UTF-8", to = "UTF-8", sub = "?")
-    if (file.size(path) > limit) paste0(value, "\n\u2026") else value
+    if (truncated) paste0(value, "\n\u2026") else value
   }
 
   # The entire session runs inside one top-level repeat. With warn=0 R

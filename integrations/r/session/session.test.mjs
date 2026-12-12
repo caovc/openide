@@ -491,6 +491,31 @@ test("mergeConsole respects user sinks and recovers after a stream bypasses capt
   assert.match(final.log, /^log\r?\n$/);
 });
 
+test("console truncation keeps complete UTF-8 characters and later replies", t => {
+  const { run } = fixture(t);
+  const gui = code => ({ ...execute(code), mergeConsole: true });
+  const [exact, chinese, emoji, split, next] = run(
+    gui('cat(strrep("a", 262140), "🙂", sep="")'),
+    gui('cat(strrep("a", 262142), "汉字", sep="")'),
+    gui('cat(strrep("a", 262141), "🙂", sep="")'),
+    execute('cat(strrep("a", 262143), "é", sep=""); message(strrep("b", 262140), "中🙂")'),
+    gui('cat("下一条")'),
+  );
+  for (const reply of [exact, chinese, emoji, split, next]) assert.ok(reply.ok, reply.error);
+  // Check the suffix first so a broken boundary never dumps 256 KiB into CI.
+  for (const [text, size, suffix, fill = "a"] of [
+    [exact.output, 262140, "🙂"],
+    [chinese.output, 262142, "\n…"],
+    [emoji.output, 262141, "\n…"],
+    [split.output, 262143, "\n…"],
+    [split.log, 262140, "中\n…", "b"],
+  ]) {
+    assert.equal(text.slice(size), suffix);
+    assert.ok(text.startsWith(fill.repeat(size)));
+  }
+  assert.equal(next.output, "下一条");
+});
+
 test("mergeConsole includes project initialization warnings before the R welcome", t => {
   const { run, project } = fixture(t, "", { baseLibraries: true });
   writeFileSync(join(project, "renv.lock"), "{}");
