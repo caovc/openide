@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.scroll.toggle",
+      "description": "Toggle automatic loading of adjacent rows in this data tab",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.scroll.on",
+      "description": "Explanation when the adjacent row loader is enabled",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.scroll.off",
+      "description": "Explanation when the grid uses manual pages",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.scroll.loaded",
+      "description": "Loaded range and filtered total in continuous mode",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "first": "integer",
+        "last": "integer",
+        "total": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.scroll.compact",
+      "description": "Loaded range in a narrow grid",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "first": "integer",
+        "last": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.scroll.retry",
+      "description": "Retry the failed request for adjacent rows",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.scroll.selectionCleared",
+      "description": "An earlier selection no longer fits in the loaded rows",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.scroll.toggle": "Continuous scrolling",
+      "desktop.science.grid.scroll.on": "Turn off continuous scrolling. Select All and Copy apply only to loaded rows.",
+      "desktop.science.grid.scroll.off": "Turn on continuous scrolling to load rows as you scroll.",
+      "desktop.science.grid.scroll.loaded": "Loaded rows {first}–{last} of {total}",
+      "desktop.science.grid.scroll.compact": "Loaded {first}–{last}",
+      "desktop.science.grid.scroll.retry": "Retry",
+      "desktop.science.grid.scroll.selectionCleared": "Selection cleared. Some selected rows are no longer loaded."
+    },
+    "zh-CN": {
+      "desktop.science.grid.scroll.toggle": "连续滚动",
+      "desktop.science.grid.scroll.on": "关闭连续滚动。全选和复制仅限已加载的行。",
+      "desktop.science.grid.scroll.off": "开启连续滚动，滚动时自动加载相邻行。",
+      "desktop.science.grid.scroll.loaded": "已加载第 {first}–{last} 行，共 {total} 行",
+      "desktop.science.grid.scroll.compact": "已加载 {first}–{last}",
+      "desktop.science.grid.scroll.retry": "重试",
+      "desktop.science.grid.scroll.selectionCleared": "原选区已清除，部分行已移出加载范围。"
+    }
+  }
+}

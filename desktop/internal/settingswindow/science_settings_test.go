@@ -53,6 +53,8 @@ func TestScienceSettingsNavigation(t *testing.T) {
 		query string
 	}{
 		{i18n.English, pageR, "Rscript"},
+		{i18n.English, pageR, "CRAN"},
+		{i18n.Chinese, pageR, "包源"},
 		{i18n.English, pageSAS, "OpenIDE.Sas.exe"},
 		{i18n.Chinese, pageR, "自动建议"},
 		{i18n.Chinese, pageSAS, "桥接程序"},

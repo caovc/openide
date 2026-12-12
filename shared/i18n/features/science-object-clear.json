@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.objects.clearGlobal",
+      "description": "Tooltip for clearing the R global environment.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.objects.clearTitle",
+      "description": "Title of the global environment confirmation dialog.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.objects.clearNotice",
+      "description": "Scope of an irreversible R global environment clear. Count includes filtered objects.",
+      "platforms": ["desktop"],
+      "parameters": {"count": "string"}
+    },
+    {
+      "id": "desktop.science.objects.clearConfirm",
+      "description": "Confirm removing every user binding from the R global environment.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.objects.clearChanged",
+      "description": "The confirmed snapshot is no longer valid.",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.objects.clearGlobal": "Clear Global Environment",
+      "desktop.science.objects.clearTitle": "Clear the R global environment?",
+      "desktop.science.objects.clearNotice": "This will delete all user objects in the global environment ({count} in total), including those hidden by the current search or filters. You cannot undo this action.\n\nR will keep .Last.value and .Random.seed. Your console history will stay intact.",
+      "desktop.science.objects.clearConfirm": "Delete all user objects",
+      "desktop.science.objects.clearChanged": "The session or object list changed. Nothing was deleted. Refresh the list and try again."
+    },
+    "zh-CN": {
+      "desktop.science.objects.clearGlobal": "清空全局环境",
+      "desktop.science.objects.clearTitle": "清空 R 全局环境？",
+      "desktop.science.objects.clearNotice": "将删除全局环境中的全部 {count} 个用户对象，包括当前搜索或筛选条件下隐藏的对象。此操作无法撤销。\n\nR 会保留 .Last.value 和 .Random.seed，控制台历史记录也会保留。",
+      "desktop.science.objects.clearConfirm": "删除全部用户对象",
+      "desktop.science.objects.clearChanged": "会话或对象列表已变化，未删除任何对象。请刷新列表后重试。"
+    }
+  }
+}

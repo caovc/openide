@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.helpIndex.filter",
+      "description": "Filter topics",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpIndex.topics",
+      "description": "Help topics",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpIndex.search",
+      "description": "Search results",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpIndex.results",
+      "description": "Search results for “{query}”",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "query": "string"
+      }
+    },
+    {
+      "id": "desktop.science.helpIndex.count",
+      "description": "{shown} of {total}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "shown": "integer",
+        "total": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.helpIndex.empty",
+      "description": "No help topics found.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.helpIndex.filter": "Filter topics",
+      "desktop.science.helpIndex.topics": "Help topics",
+      "desktop.science.helpIndex.search": "Search results",
+      "desktop.science.helpIndex.results": "Search results for “{query}”",
+      "desktop.science.helpIndex.count": "{shown} of {total}",
+      "desktop.science.helpIndex.empty": "No help topics found."
+    },
+    "zh-CN": {
+      "desktop.science.helpIndex.filter": "筛选主题",
+      "desktop.science.helpIndex.topics": "帮助主题",
+      "desktop.science.helpIndex.search": "搜索结果",
+      "desktop.science.helpIndex.results": "“{query}”的搜索结果",
+      "desktop.science.helpIndex.count": "{shown} / {total}",
+      "desktop.science.helpIndex.empty": "未找到帮助主题。"
+    }
+  }
+}

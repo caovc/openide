@@ -1,0 +1,243 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.helpTopic.sections",
+      "description": "Section navigation for an R help topic",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.top",
+      "description": "Scroll to the beginning of the topic",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.package",
+      "description": "Link to the R package documentation home",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "package": "string"
+      }
+    },
+    {
+      "id": "desktop.science.helpTopic.copyUsage",
+      "description": "Copy an R usage block without evaluating it",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.copyExamples",
+      "description": "Copy R examples without evaluating them",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.related",
+      "description": "Links to other R help topics",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.description",
+      "description": "Standard R documentation section",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.usage",
+      "description": "Standard R documentation section",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.arguments",
+      "description": "Standard R documentation section",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.details",
+      "description": "Standard R documentation section",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.value",
+      "description": "Standard R documentation section",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.examples",
+      "description": "Standard R documentation section",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.seealso",
+      "description": "Standard R documentation section",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.references",
+      "description": "Standard R documentation section",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.author",
+      "description": "Standard R documentation section",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.note",
+      "description": "Standard R documentation section",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.format",
+      "description": "Standard R documentation section",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.source",
+      "description": "Standard R documentation section",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.find",
+      "description": "Toggle the local search in a help topic",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.findText",
+      "description": "Search the visible help topic without contacting the R session",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.previous",
+      "description": "Move to the previous occurrence in an R help topic",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.next",
+      "description": "Move to the next occurrence in an R help topic",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.closeFind",
+      "description": "Close the local find bar and clear its highlights",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.helpTopic.matchCount",
+      "description": "Current occurrence and total matches in this help topic",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "current": "integer",
+        "total": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.helpTopic.noMatch",
+      "description": "No occurrences found in this help topic",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.helpTopic.sections": "On this page",
+      "desktop.science.helpTopic.top": "Back to top",
+      "desktop.science.helpTopic.package": "Open help for {package}",
+      "desktop.science.helpTopic.copyUsage": "Copy usage",
+      "desktop.science.helpTopic.copyExamples": "Copy examples",
+      "desktop.science.helpTopic.related": "Related topics",
+      "desktop.science.helpTopic.description": "Description",
+      "desktop.science.helpTopic.usage": "Usage",
+      "desktop.science.helpTopic.arguments": "Arguments",
+      "desktop.science.helpTopic.details": "Details",
+      "desktop.science.helpTopic.value": "Value",
+      "desktop.science.helpTopic.examples": "Examples",
+      "desktop.science.helpTopic.seealso": "See also",
+      "desktop.science.helpTopic.references": "References",
+      "desktop.science.helpTopic.author": "Author",
+      "desktop.science.helpTopic.note": "Note",
+      "desktop.science.helpTopic.format": "Format",
+      "desktop.science.helpTopic.source": "Source",
+      "desktop.science.helpTopic.find": "Find on this page",
+      "desktop.science.helpTopic.findText": "Find in this topic",
+      "desktop.science.helpTopic.previous": "Previous match",
+      "desktop.science.helpTopic.next": "Next match",
+      "desktop.science.helpTopic.closeFind": "Close find bar",
+      "desktop.science.helpTopic.matchCount": "{current} / {total}",
+      "desktop.science.helpTopic.noMatch": "No matches"
+    },
+    "zh-CN": {
+      "desktop.science.helpTopic.sections": "页面目录",
+      "desktop.science.helpTopic.top": "返回顶部",
+      "desktop.science.helpTopic.package": "查看 {package} 包文档",
+      "desktop.science.helpTopic.copyUsage": "复制用法",
+      "desktop.science.helpTopic.copyExamples": "复制示例",
+      "desktop.science.helpTopic.related": "相关主题",
+      "desktop.science.helpTopic.description": "说明",
+      "desktop.science.helpTopic.usage": "用法",
+      "desktop.science.helpTopic.arguments": "参数",
+      "desktop.science.helpTopic.details": "详细说明",
+      "desktop.science.helpTopic.value": "返回值",
+      "desktop.science.helpTopic.examples": "示例",
+      "desktop.science.helpTopic.seealso": "另见",
+      "desktop.science.helpTopic.references": "参考资料",
+      "desktop.science.helpTopic.author": "作者",
+      "desktop.science.helpTopic.note": "注意事项",
+      "desktop.science.helpTopic.format": "格式",
+      "desktop.science.helpTopic.source": "来源",
+      "desktop.science.helpTopic.find": "页内查找",
+      "desktop.science.helpTopic.findText": "查找正文",
+      "desktop.science.helpTopic.previous": "上一处匹配",
+      "desktop.science.helpTopic.next": "下一处匹配",
+      "desktop.science.helpTopic.closeFind": "关闭页内查找",
+      "desktop.science.helpTopic.matchCount": "{current} / {total}",
+      "desktop.science.helpTopic.noMatch": "未找到匹配项"
+    }
+  }
+}

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/headless"
@@ -59,6 +60,29 @@ func TestVisualScienceSettings(t *testing.T) {
 				d.click(i18n.Shared(tc.language, "desktop.science.preferences.apply"))
 				waitSettingsEffect(t, d, "invalid executable feedback", func() bool { return w.science.r.invalid })
 				record("invalid")
+				d.click(i18n.Shared(tc.language, "desktop.science.preferences.discard"))
+				d.pump()
+				label := func(key string) string { return i18n.Shared(tc.language, "desktop.science.repositories."+key) }
+				d.click(label("mirror"))
+				if err := session.Advance(time.Second); err != nil {
+					t.Fatal(err)
+				}
+				if !d.has(label("custom")) {
+					t.Fatal("missing custom HTTPS mirror choice")
+				}
+				record("mirrors")
+				d.click(label("tuna"))
+				if err := session.Advance(time.Second); err != nil {
+					t.Fatal(err)
+				}
+				d.click(label("extra"))
+				d.typeText("https://r.example.org/analytics\nhttps://r.example.org/biology")
+				d.pump()
+				record("repositories")
+				d.click(label("extra"))
+				d.typeText("?")
+				d.pump()
+				record("repository-invalid")
 			}
 		})
 	}

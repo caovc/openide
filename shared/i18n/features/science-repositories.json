@@ -1,0 +1,227 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.repositories.title",
+      "description": "Package repositories",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.help",
+      "description": "These settings affect package suggestions, installs and updates in every OpenIDE project. Leave both fields empty to keep the R session’s repositories and use CRAN Cloud for suggestions. OpenIDE does not edit .Rprofile.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.mirror",
+      "description": "CRAN mirror",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.mirrorHelp",
+      "description": "Choose a mirror or enter its HTTPS root URL. If only additional repositories are set, CRAN Cloud comes first.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.mirrorURL",
+      "description": "CRAN mirror URL",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.inherit",
+      "description": "Use R session repositories",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.cloud",
+      "description": "CRAN Cloud",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.autoCloud",
+      "description": "CRAN Cloud (default)",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.tuna",
+      "description": "Tsinghua University (TUNA)",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.ustc",
+      "description": "University of Science and Technology of China",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.custom",
+      "description": "Custom mirror",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.clear",
+      "description": "Clear mirror URL",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.extra",
+      "description": "Additional repositories",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.extraHelp",
+      "description": "Enter an HTTPS base URL for each trusted R package repository, one per line. Put CRAN first and add up to 11 more repositories. Use URLs without credentials, queries or fragments.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.extraHint",
+      "description": "One HTTPS URL per line",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.apply",
+      "description": "Apply repositories",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.discard",
+      "description": "Discard changes",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.clearAll",
+      "description": "Reset repositories",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.scope",
+      "description": "All OpenIDE projects",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.invalid",
+      "description": "Enter a valid HTTPS repository URL of up to 2,048 bytes without credentials, a query or a fragment.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.limit",
+      "description": "Use at most 12 repositories including the CRAN mirror.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.hidden",
+      "description": "Invalid saved URLs are hidden. Enter trusted URLs or apply empty fields to use the R session’s repositories.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.conflict",
+      "description": "Repository settings changed elsewhere. Discard your draft to reload the current values.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.repositories.keywords",
+      "description": "CRAN mirror repositories package install sources",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.repositories.title": "Package repositories",
+      "desktop.science.repositories.help": "These settings affect package suggestions, installs and updates in every OpenIDE project. Leave both fields empty to keep the R session’s repositories and use CRAN Cloud for suggestions. OpenIDE does not edit .Rprofile.",
+      "desktop.science.repositories.mirror": "CRAN mirror",
+      "desktop.science.repositories.mirrorHelp": "Choose a mirror or enter its HTTPS root URL. If only additional repositories are set, CRAN Cloud comes first.",
+      "desktop.science.repositories.mirrorURL": "CRAN mirror URL",
+      "desktop.science.repositories.inherit": "Use R session repositories",
+      "desktop.science.repositories.cloud": "CRAN Cloud",
+      "desktop.science.repositories.autoCloud": "CRAN Cloud (default)",
+      "desktop.science.repositories.tuna": "Tsinghua University (TUNA)",
+      "desktop.science.repositories.ustc": "University of Science and Technology of China",
+      "desktop.science.repositories.custom": "Custom mirror",
+      "desktop.science.repositories.clear": "Clear mirror URL",
+      "desktop.science.repositories.extra": "Additional repositories",
+      "desktop.science.repositories.extraHelp": "Enter an HTTPS base URL for each trusted R package repository, one per line. Put CRAN first and add up to 11 more repositories. Use URLs without credentials, queries or fragments.",
+      "desktop.science.repositories.extraHint": "One HTTPS URL per line",
+      "desktop.science.repositories.apply": "Apply repositories",
+      "desktop.science.repositories.discard": "Discard changes",
+      "desktop.science.repositories.clearAll": "Reset repositories",
+      "desktop.science.repositories.scope": "All OpenIDE projects",
+      "desktop.science.repositories.invalid": "Enter a valid HTTPS repository URL of up to 2,048 bytes without credentials, a query or a fragment.",
+      "desktop.science.repositories.limit": "Use at most 12 repositories including the CRAN mirror.",
+      "desktop.science.repositories.hidden": "Invalid saved URLs are hidden. Enter trusted URLs or apply empty fields to use the R session’s repositories.",
+      "desktop.science.repositories.conflict": "Repository settings changed elsewhere. Discard your draft to reload the current values.",
+      "desktop.science.repositories.keywords": "CRAN mirror repositories package install sources"
+    },
+    "zh-CN": {
+      "desktop.science.repositories.title": "R 包源",
+      "desktop.science.repositories.help": "应用到所有 OpenIDE 项目的包名提示、安装和更新。两项都留空时，安装和更新沿用 R 会话的包源，包名提示使用 CRAN Cloud。OpenIDE 不会改写 .Rprofile。",
+      "desktop.science.repositories.mirror": "CRAN 镜像",
+      "desktop.science.repositories.mirrorHelp": "可选择镜像或填写 HTTPS 根地址。仅设置附加包源时，CRAN Cloud 会排在首位。",
+      "desktop.science.repositories.mirrorURL": "CRAN 镜像地址",
+      "desktop.science.repositories.inherit": "沿用 R 会话包源",
+      "desktop.science.repositories.cloud": "CRAN Cloud",
+      "desktop.science.repositories.autoCloud": "CRAN Cloud（默认）",
+      "desktop.science.repositories.tuna": "清华大学（TUNA）",
+      "desktop.science.repositories.ustc": "中国科学技术大学",
+      "desktop.science.repositories.custom": "自定义镜像",
+      "desktop.science.repositories.clear": "清空镜像地址",
+      "desktop.science.repositories.extra": "附加包源",
+      "desktop.science.repositories.extraHelp": "每行填写一个可信 R 包源的 HTTPS 根地址。CRAN 在首位，最多再添加 11 个包源。地址中不能含账号密码、查询参数或片段。",
+      "desktop.science.repositories.extraHint": "每行一个 HTTPS 地址",
+      "desktop.science.repositories.apply": "应用包源",
+      "desktop.science.repositories.discard": "放弃更改",
+      "desktop.science.repositories.clearAll": "重置包源",
+      "desktop.science.repositories.scope": "所有 OpenIDE 项目",
+      "desktop.science.repositories.invalid": "请填写有效的 HTTPS 包源地址。每个地址最长 2,048 字节，不能含账号密码、查询参数或片段。",
+      "desktop.science.repositories.limit": "含 CRAN 镜像在内，最多可配置 12 个包源。",
+      "desktop.science.repositories.hidden": "保存的无效地址已隐藏。可重新输入可信地址，或留空并应用以恢复 R 会话包源。",
+      "desktop.science.repositories.conflict": "包源已在其他窗口更改。请放弃草稿以重新加载当前值。",
+      "desktop.science.repositories.keywords": "CRAN 镜像 包源 仓库 安装包"
+    }
+  }
+}

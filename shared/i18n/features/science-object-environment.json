@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.objects.environmentMismatch",
+      "description": "R could not verify the selected environment. Refresh Variables and try again.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.objects.environmentMismatch": "R could not verify the selected environment. Refresh Variables and try again."
+    },
+    "zh-CN": {
+      "desktop.science.objects.environmentMismatch": "R 无法确认所选环境，请刷新变量后重试。"
+    }
+  }
+}

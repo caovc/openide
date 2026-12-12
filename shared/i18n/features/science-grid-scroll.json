@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.scroll.failed",
+      "description": "Could not load more rows. Retry or refresh the table.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.scroll.selectAll",
+      "description": "Select all loaded cells",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.scroll.selectColumn",
+      "description": "Select loaded rows in this column",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.scroll.export",
+      "description": "Export selected loaded cells",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.scroll.profile",
+      "description": "Loaded row statistics",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.scroll.scope",
+      "description": "Loaded rows {first}–{last} · Displayed values only",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "first": "integer",
+        "last": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.scroll.empty",
+      "description": "No rows loaded. The missing rate is undefined.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.scroll.none",
+      "description": "All loaded values are missing.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.scroll.failed": "Could not load more rows. Retry or refresh the table.",
+      "desktop.science.grid.scroll.selectAll": "Select all loaded cells",
+      "desktop.science.grid.scroll.selectColumn": "Select loaded rows in this column",
+      "desktop.science.grid.scroll.export": "Export selected loaded cells",
+      "desktop.science.grid.scroll.profile": "Loaded row statistics",
+      "desktop.science.grid.scroll.scope": "Loaded rows {first}–{last} · Displayed values only",
+      "desktop.science.grid.scroll.empty": "No rows loaded. The missing rate is undefined.",
+      "desktop.science.grid.scroll.none": "All loaded values are missing."
+    },
+    "zh-CN": {
+      "desktop.science.grid.scroll.failed": "加载更多行失败。请重试或刷新表格。",
+      "desktop.science.grid.scroll.selectAll": "全选已加载的单元格",
+      "desktop.science.grid.scroll.selectColumn": "选中此列已加载的行",
+      "desktop.science.grid.scroll.export": "导出已加载的选区",
+      "desktop.science.grid.scroll.profile": "已加载行统计",
+      "desktop.science.grid.scroll.scope": "仅统计已加载的第 {first}–{last} 行的显示值",
+      "desktop.science.grid.scroll.empty": "未加载数据行，无法计算缺失率。",
+      "desktop.science.grid.scroll.none": "此列已加载的值全部缺失。"
+    }
+  }
+}

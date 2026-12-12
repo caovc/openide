@@ -1,0 +1,246 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.build.title",
+      "description": "R package build panel. R package",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.source",
+      "description": "R package build panel. Build source package",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.sourceTip",
+      "description": "R package build panel. R CMD build · Create a source archive from the saved package files",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.binary",
+      "description": "R package build panel. Build binary package",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.binaryTip",
+      "description": "R package build panel. R CMD INSTALL --build · Compile the source archive in a temporary library",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.check",
+      "description": "R package build panel. Check package",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.checkTip",
+      "description": "R package build panel. R CMD check --no-manual · Include tests and examples, skip the PDF manual",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.install",
+      "description": "R package build panel. Install into library…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.installTip",
+      "description": "R package build panel. R CMD INSTALL · Choose the destination library and confirm installation",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.test",
+      "description": "R package build panel. Run tests",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.testTip",
+      "description": "R package build panel. devtools::test() · Requires devtools and testthat",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.document",
+      "description": "R package build panel. Update documentation…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.documentTip",
+      "description": "R package build panel. devtools::document() · Update man/ and NAMESPACE with roxygen2",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.output",
+      "description": "R package build panel. Show latest build folder",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.outputPath",
+      "description": "R package build panel. Build folder · {path}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "path": "string"
+      }
+    },
+    {
+      "id": "desktop.science.build.library",
+      "description": "R package build panel. Choose an R library for this package",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.confirmInstall",
+      "description": "R package build panel. Install {package} into this library?\n\n{path}\n\nInstallation runs package code and can replace an existing copy of the same package.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "package": "string",
+        "path": "string"
+      }
+    },
+    {
+      "id": "desktop.science.build.confirmDocument",
+      "description": "R package build panel. Run devtools::document() for {package}? This executes package code and can rewrite files in man/ and NAMESPACE.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "package": "string"
+      }
+    },
+    {
+      "id": "desktop.science.build.acceptInstall",
+      "description": "R package build panel. Install package",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.acceptDocument",
+      "description": "R package build panel. Update documentation",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.packageChanged",
+      "description": "R package build panel. DESCRIPTION changed. Review the package and try again.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.launcher",
+      "description": "R package build panel. R build tools are unavailable. In R settings, select the Rscript installed alongside R.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.missingArchive",
+      "description": "R package build panel. R did not create the expected source archive. Check the build output.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.devtools",
+      "description": "R package build panel. Optional actions requiring devtools.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.unsafeLibrary",
+      "description": "The selected R library might overwrite source files.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.build.title": "R package",
+      "desktop.science.build.source": "Build source package",
+      "desktop.science.build.sourceTip": "R CMD build · Create a source archive from the saved package files",
+      "desktop.science.build.binary": "Build binary package",
+      "desktop.science.build.binaryTip": "R CMD INSTALL --build · Compile the source archive in a temporary library",
+      "desktop.science.build.check": "Check package",
+      "desktop.science.build.checkTip": "R CMD check --no-manual · Include tests and examples, skip the PDF manual",
+      "desktop.science.build.install": "Install into library…",
+      "desktop.science.build.installTip": "R CMD INSTALL · Choose the destination library and confirm installation",
+      "desktop.science.build.test": "Run tests",
+      "desktop.science.build.testTip": "devtools::test() · Requires devtools and testthat",
+      "desktop.science.build.document": "Update documentation…",
+      "desktop.science.build.documentTip": "devtools::document() · Update man/ and NAMESPACE with roxygen2",
+      "desktop.science.build.output": "Show latest build folder",
+      "desktop.science.build.outputPath": "Build folder · {path}",
+      "desktop.science.build.library": "Choose an R library for this package",
+      "desktop.science.build.confirmInstall": "Install {package} into this library?\n\n{path}\n\nInstallation runs package code and can replace an existing copy of the same package.",
+      "desktop.science.build.confirmDocument": "Run devtools::document() for {package}? This executes package code and can rewrite files in man/ and NAMESPACE.",
+      "desktop.science.build.acceptInstall": "Install package",
+      "desktop.science.build.acceptDocument": "Update documentation",
+      "desktop.science.build.packageChanged": "DESCRIPTION changed. Review the package and try again.",
+      "desktop.science.build.launcher": "R build tools are unavailable. In R settings, select the Rscript installed alongside R.",
+      "desktop.science.build.missingArchive": "R did not create the expected source archive. Check the build output.",
+      "desktop.science.build.devtools": "Requires devtools",
+      "desktop.science.build.unsafeLibrary": "Choose a library outside the source tree. The package folder must be absent or contain a verified installation of the same R package."
+    },
+    "zh-CN": {
+      "desktop.science.build.title": "R 包",
+      "desktop.science.build.source": "构建源码包",
+      "desktop.science.build.sourceTip": "R CMD build · 将已保存的包文件打包为源码归档",
+      "desktop.science.build.binary": "编译二进制包",
+      "desktop.science.build.binaryTip": "R CMD INSTALL --build · 在临时库中编译源码包",
+      "desktop.science.build.check": "检查包",
+      "desktop.science.build.checkTip": "R CMD check --no-manual · 运行测试和示例，跳过 PDF 手册",
+      "desktop.science.build.install": "安装到指定库…",
+      "desktop.science.build.installTip": "R CMD INSTALL · 选择目标库并确认安装",
+      "desktop.science.build.test": "运行测试",
+      "desktop.science.build.testTip": "devtools::test() · 需要 devtools 和 testthat",
+      "desktop.science.build.document": "更新文档…",
+      "desktop.science.build.documentTip": "devtools::document() · 使用 roxygen2 更新 man/ 和 NAMESPACE",
+      "desktop.science.build.output": "显示上次构建的目录",
+      "desktop.science.build.outputPath": "构建目录为 {path}",
+      "desktop.science.build.library": "选择用于安装此包的 R 库目录",
+      "desktop.science.build.confirmInstall": "要将 {package} 安装到以下库目录吗？\n\n{path}\n\n安装会执行包代码，并可能替换库中已有的同名包。",
+      "desktop.science.build.confirmDocument": "对 {package} 运行 devtools::document() 吗？此操作会执行包代码，并可能改写 man/ 下的文件和 NAMESPACE。",
+      "desktop.science.build.acceptInstall": "安装此包",
+      "desktop.science.build.acceptDocument": "更新文档",
+      "desktop.science.build.packageChanged": "DESCRIPTION 已更改，请核对包信息后重试。",
+      "desktop.science.build.launcher": "找不到 R 构建工具。请在 R 设置中选择与 R 位于同一目录的 Rscript。",
+      "desktop.science.build.missingArchive": "R 未生成预期的源码包，请检查构建输出。",
+      "desktop.science.build.devtools": "需要 devtools",
+      "desktop.science.build.unsafeLibrary": "请选择源码目录外的库。目标包目录必须尚未创建，或包含已核实的同名 R 包安装。"
+    }
+  }
+}

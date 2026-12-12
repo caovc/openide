@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.objectPicker.environment",
+      "description": "Accessible name for the searchable R environment selector",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objectPicker.global",
+      "description": "The user's workspace in R",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objectPicker.shortGlobal",
+      "description": "Short name of the R workspace in a narrow pane",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objectPicker.readOnly",
+      "description": "An attached package environment is not editable",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objectPicker.objects",
+      "description": "Number of loaded top-level objects in the selected R environment",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.objectPicker.noMatches",
+      "description": "No R environment matches the search query",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objectPicker.globalHint",
+      "description": "Localized R workspace name with the searchable environment identifier",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.objectPicker.environment": "R environment",
+      "desktop.science.objectPicker.global": "Global Environment",
+      "desktop.science.objectPicker.shortGlobal": "Global",
+      "desktop.science.objectPicker.readOnly": "Read-only",
+      "desktop.science.objectPicker.objects": "Objects {count}",
+      "desktop.science.objectPicker.noMatches": "No matching environments",
+      "desktop.science.objectPicker.globalHint": "Global Environment · .GlobalEnv"
+    },
+    "zh-CN": {
+      "desktop.science.objectPicker.environment": "R 环境",
+      "desktop.science.objectPicker.global": "全局环境",
+      "desktop.science.objectPicker.shortGlobal": "全局",
+      "desktop.science.objectPicker.readOnly": "只读",
+      "desktop.science.objectPicker.objects": "{count} 个对象",
+      "desktop.science.objectPicker.noMatches": "未找到匹配的环境",
+      "desktop.science.objectPicker.globalHint": "全局环境 · .GlobalEnv"
+    }
+  }
+}

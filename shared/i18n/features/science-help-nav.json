@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.docs.forward",
+      "description": "Forward",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.docs.noMatch",
+      "description": "No matching help topics. Try another search.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.docs.forward": "Forward",
+      "desktop.science.docs.noMatch": "No matching help topics. Try another search."
+    },
+    "zh-CN": {
+      "desktop.science.docs.forward": "前进",
+      "desktop.science.docs.noMatch": "未找到匹配的帮助主题，请更换搜索词。"
+    }
+  }
+}

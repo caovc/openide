@@ -1,0 +1,207 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.install.prompt",
+      "description": "Separate names with commas or spaces. Select a suggestion to add it. Confirm to install all packages and their dependencies in the current library.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.hint",
+      "description": "e.g. ggplot2, dplyr, tidyr",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.sourceDefault",
+      "description": "Suggestions use CRAN Cloud. Installation follows your R session.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.invalidSource",
+      "description": "Check the repository URLs in R settings.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.list",
+      "description": "Available R packages",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.loading",
+      "description": "Loading package index…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.retry",
+      "description": "Refresh package index",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.offline",
+      "description": "Index unavailable. You can still enter package names.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.stale",
+      "description": "Refresh failed. Showing the previous index.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.partial",
+      "description": "Some repositories are unavailable. Showing {count} packages.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string"
+      }
+    },
+    {
+      "id": "desktop.science.install.total",
+      "description": "{count} of {total} packages",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string",
+        "total": "string"
+      }
+    },
+    {
+      "id": "desktop.science.install.invalid",
+      "description": "Invalid package name: {name}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.install.limit",
+      "description": "Install up to 100 packages at once.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.selected",
+      "description": "{count} selected",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string"
+      }
+    },
+    {
+      "id": "desktop.science.install.noMatches",
+      "description": "No matches in this index. You can enter a name manually.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.installed",
+      "description": "Installed",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.settings",
+      "description": "R repository settings",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.installMany",
+      "description": "Install {count} packages",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string"
+      }
+    },
+    {
+      "id": "desktop.science.install.changed",
+      "description": "Package sources changed. Check the new settings before installing.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.candidate",
+      "description": "Source index for reference. R or renv chooses the installation version and repository.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.install.prompt": "Separate names with commas or spaces. Select a suggestion to add it. Confirm to install all packages and their dependencies in the current library.",
+      "desktop.science.install.hint": "e.g. ggplot2, dplyr, tidyr",
+      "desktop.science.install.sourceDefault": "Suggestions use CRAN Cloud. Installation follows your R session.",
+      "desktop.science.install.invalidSource": "Check the repository URLs in R settings.",
+      "desktop.science.install.list": "Available R packages",
+      "desktop.science.install.loading": "Loading package index…",
+      "desktop.science.install.retry": "Refresh package index",
+      "desktop.science.install.offline": "Index unavailable. You can still enter package names.",
+      "desktop.science.install.stale": "Refresh failed. Showing the previous index.",
+      "desktop.science.install.partial": "Some repositories are unavailable. Showing {count} packages.",
+      "desktop.science.install.total": "{count} of {total} packages",
+      "desktop.science.install.invalid": "Invalid package name: {name}",
+      "desktop.science.install.limit": "Install up to 100 packages at once.",
+      "desktop.science.install.selected": "{count} selected",
+      "desktop.science.install.noMatches": "No matches in this index. You can enter a name manually.",
+      "desktop.science.install.installed": "Installed",
+      "desktop.science.install.settings": "R repository settings",
+      "desktop.science.install.installMany": "Install {count} packages",
+      "desktop.science.install.changed": "Package sources changed. Check the new settings before installing.",
+      "desktop.science.install.candidate": "Source index for reference. R or renv chooses the installation version and repository."
+    },
+    "zh-CN": {
+      "desktop.science.install.prompt": "用逗号或空格分隔包名，选择候选项可添加到列表。确认后将这些包及依赖安装到当前库。",
+      "desktop.science.install.hint": "例如 ggplot2, dplyr, tidyr",
+      "desktop.science.install.sourceDefault": "使用 CRAN Cloud 提示包名，安装时沿用当前 R 会话的包源。",
+      "desktop.science.install.invalidSource": "请在 R 设置中检查包源地址。",
+      "desktop.science.install.list": "可安装的 R 包",
+      "desktop.science.install.loading": "正在获取包清单…",
+      "desktop.science.install.retry": "刷新包清单",
+      "desktop.science.install.offline": "暂时无法获取包清单，仍可手动输入包名。",
+      "desktop.science.install.stale": "刷新失败，仍显示上次获取的清单。",
+      "desktop.science.install.partial": "部分包源暂不可用，共显示 {count} 个包。",
+      "desktop.science.install.total": "匹配 {count} 个，共 {total} 个包",
+      "desktop.science.install.invalid": "包名无效：{name}",
+      "desktop.science.install.limit": "一次最多安装 100 个包。",
+      "desktop.science.install.selected": "已选 {count} 个包",
+      "desktop.science.install.noMatches": "清单中没有匹配项，仍可手动输入包名。",
+      "desktop.science.install.installed": "已安装",
+      "desktop.science.install.settings": "R 包源设置",
+      "desktop.science.install.installMany": "安装 {count} 个包",
+      "desktop.science.install.changed": "包源已更改，请核对新设置后再安装。",
+      "desktop.science.install.candidate": "此处为源码索引，安装版本和包源由 R 或 renv 确定。"
+    }
+  }
+}

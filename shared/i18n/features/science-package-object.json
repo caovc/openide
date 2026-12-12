@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.objects.resolve",
+      "description": "Load this package object (evaluates its lazy binding)",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.objects.resolve": "Load this package object (evaluates its lazy binding)"
+    },
+    "zh-CN": {
+      "desktop.science.objects.resolve": "加载此包对象（将求值其延迟绑定）"
+    }
+  }
+}

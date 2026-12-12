@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.objects.filter.button",
+      "description": "Filter variables",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.filter.types",
+      "description": "Object types",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.filter.all",
+      "description": "All types",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.filter.tables",
+      "description": "Tables and matrices",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.filter.vectors",
+      "description": "Vectors and arrays",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.filter.lists",
+      "description": "Lists",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.filter.functions",
+      "description": "Functions",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.filter.environments",
+      "description": "Environments",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.filter.models",
+      "description": "Models and tests",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.filter.plots",
+      "description": "Plots and widgets",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.filter.other",
+      "description": "Other types",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.filter.classes",
+      "description": "R class",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.filter.selectedClass",
+      "description": "R class · {type}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "type": "string"
+      }
+    },
+    {
+      "id": "desktop.science.objects.filter.visibility",
+      "description": "Visibility",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.filter.hidden",
+      "description": "Hidden names (.) · {mode}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "mode": "string"
+      }
+    },
+    {
+      "id": "desktop.science.objects.filter.builtin",
+      "description": "Built-in objects · {mode}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "mode": "string"
+      }
+    },
+    {
+      "id": "desktop.science.objects.filter.show",
+      "description": "Show",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.filter.only",
+      "description": "Show only",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.filter.hide",
+      "description": "Hide",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.filter.reset",
+      "description": "Reset filters",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.objects.filter.button": "Filter variables",
+      "desktop.science.objects.filter.types": "Object types",
+      "desktop.science.objects.filter.all": "All types",
+      "desktop.science.objects.filter.tables": "Tables and matrices",
+      "desktop.science.objects.filter.vectors": "Vectors and arrays",
+      "desktop.science.objects.filter.lists": "Lists",
+      "desktop.science.objects.filter.functions": "Functions",
+      "desktop.science.objects.filter.environments": "Environments",
+      "desktop.science.objects.filter.models": "Models and tests",
+      "desktop.science.objects.filter.plots": "Plots and widgets",
+      "desktop.science.objects.filter.other": "Other types",
+      "desktop.science.objects.filter.classes": "R class",
+      "desktop.science.objects.filter.selectedClass": "R class · {type}",
+      "desktop.science.objects.filter.visibility": "Visibility",
+      "desktop.science.objects.filter.hidden": "Hidden names (.) · {mode}",
+      "desktop.science.objects.filter.builtin": "Built-in objects · {mode}",
+      "desktop.science.objects.filter.show": "Show",
+      "desktop.science.objects.filter.only": "Show only",
+      "desktop.science.objects.filter.hide": "Hide",
+      "desktop.science.objects.filter.reset": "Reset filters"
+    },
+    "zh-CN": {
+      "desktop.science.objects.filter.button": "筛选变量",
+      "desktop.science.objects.filter.types": "对象类型",
+      "desktop.science.objects.filter.all": "全部类型",
+      "desktop.science.objects.filter.tables": "数据表和矩阵",
+      "desktop.science.objects.filter.vectors": "向量和数组",
+      "desktop.science.objects.filter.lists": "列表",
+      "desktop.science.objects.filter.functions": "函数",
+      "desktop.science.objects.filter.environments": "环境",
+      "desktop.science.objects.filter.models": "模型和检验",
+      "desktop.science.objects.filter.plots": "图表和组件",
+      "desktop.science.objects.filter.other": "其他类型",
+      "desktop.science.objects.filter.classes": "R 类",
+      "desktop.science.objects.filter.selectedClass": "R 类 · {type}",
+      "desktop.science.objects.filter.visibility": "可见性",
+      "desktop.science.objects.filter.hidden": "隐藏名称（. 开头）· {mode}",
+      "desktop.science.objects.filter.builtin": "内置对象 · {mode}",
+      "desktop.science.objects.filter.show": "显示",
+      "desktop.science.objects.filter.only": "仅显示",
+      "desktop.science.objects.filter.hide": "隐藏",
+      "desktop.science.objects.filter.reset": "重置筛选条件"
+    }
+  }
+}

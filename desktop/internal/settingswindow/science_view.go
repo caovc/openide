@@ -63,6 +63,9 @@ func (w *window) sciencePage(c ui.C, page pageID) {
 				})
 			}
 		})
+		if page == pageR {
+			w.scienceRepositoryCard(c.Part("repositories"), lang, disabled)
+		}
 	})
 }
 

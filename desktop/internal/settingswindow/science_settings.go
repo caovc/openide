@@ -18,6 +18,7 @@ import (
 // draft and task so checking one never publishes the other page's draft.
 type scienceSettings struct {
 	changed atomic.Pointer[scienceprefs.Preferences]
+	repos   scienceRepositories
 	r, sas  sciencePath
 	windows bool
 	browse  func(app.OpenFileOptions) ([]string, error)
@@ -77,6 +78,7 @@ func (w *window) syncScience() {
 	}
 	before := w.sess.values.Science
 	w.sess.values.Science = *value
+	w.science.repos.sync(before, *value)
 	for _, page := range [...]pageID{pageR, pageSAS} {
 		d := w.science.draft(page)
 		old, next := scienceExecutable(before, page), scienceExecutable(*value, page)
@@ -112,6 +114,7 @@ func (w *window) resetScience() {
 		return
 	}
 	w.science.r, w.science.sas = sciencePath{}, sciencePath{}
+	w.science.repos = scienceRepositories{}
 	w.setScience(scienceprefs.Preferences{})
 }
 
