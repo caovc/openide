@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -163,6 +164,90 @@ func TestCacheOutsideProjectAndPrivate(t *testing.T) {
 	}
 	if _, err := Discover(ctx, root); err != ErrUnavailable {
 		t.Error("symlink descriptor accepted")
+	}
+}
+
+func writeCacheEntry(t *testing.T, dir, name string, data []byte) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func addCandidate(t *testing.T, dir string, d descriptor) string {
+	t.Helper()
+	d.Instance = randomHex(16)
+	data, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return writeCacheEntry(t, dir, d.Instance+".json", data)
+}
+
+func TestDiscoverySurvivesAbandonedPublications(t *testing.T) {
+	ctx, root := isolate(t)
+	s := startBridge(t, ctx, root, func(context.Context, Call) (any, error) { return "live", nil })
+	d := readEndpoint(t, s)
+	dir := filepath.Dir(s.path)
+	old := time.Now().Add(-2 * lifetime)
+	d.Expires = old
+	var expired, keep []string
+	for i := range maxInstances + 1 {
+		expired = append(expired, addCandidate(t, dir, d))
+		keep = append(keep, writeCacheEntry(t, dir, publishingPrefix+strconv.Itoa(i), nil))
+	}
+	abandoned := writeCacheEntry(t, dir, publishingPrefix+"4294967295", nil)
+	expired = append(expired, abandoned)
+	unrelated := writeCacheEntry(t, dir, publishingPrefix+"notes", nil)
+	keep = append(keep, unrelated, writeCacheEntry(t, dir, randomHex(16)+".json", []byte("not a descriptor")))
+	for _, path := range []string{abandoned, unrelated} {
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if runtime.GOOS != "windows" {
+		link := filepath.Join(dir, publishingPrefix+"9999")
+		if err := os.Symlink(unrelated, link); err != nil {
+			t.Fatal(err)
+		}
+		keep = append(keep, link)
+	}
+	target, err := Discover(ctx, root)
+	if err != nil || target != d.Workspace+"."+d.Instance {
+		t.Fatal("stale files hid the live endpoint", err)
+	}
+	for _, path := range expired {
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Error("expired cache entry retained")
+		}
+	}
+	for _, path := range keep {
+		if _, err := os.Lstat(path); err != nil {
+			t.Error("removed active or unrelated entry", err)
+		}
+	}
+	data, err := Invoke(ctx, target, status())
+	if err != nil || string(data) != `"live"` {
+		t.Error("unrelated cache entries blocked a call", err)
+	}
+}
+
+func TestDiscoveryRejectsTooManyUnexpiredCandidates(t *testing.T) {
+	ctx, root := isolate(t)
+	s := startBridge(t, ctx, root, func(context.Context, Call) (any, error) { return nil, nil })
+	d := readEndpoint(t, s)
+	dir := filepath.Dir(s.path)
+	for range maxInstances - 1 {
+		addCandidate(t, dir, d)
+	}
+	if got, err := candidates(ctx, d.Workspace); err != nil || len(got) != maxInstances {
+		t.Fatal("unexpected candidate limit", len(got), err)
+	}
+	addCandidate(t, dir, d)
+	if got, err := candidates(ctx, d.Workspace); err != ErrUnavailable || got != nil {
+		t.Fatal("selected from a partial scan")
 	}
 }
 

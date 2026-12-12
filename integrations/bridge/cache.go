@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -10,14 +11,16 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
 
 const (
-	lifetime     = 24 * time.Hour
-	cacheName    = "openide-bridge-v1"
-	maxInstances = 64
+	lifetime         = 24 * time.Hour
+	cacheName        = "openide-bridge-v1"
+	maxInstances     = 64
+	publishingPrefix = ".publishing-"
 )
 
 // The descriptor stays in the OS user's cache. ACP sees only the workspace
@@ -129,7 +132,7 @@ func (d *descriptor) publish(root string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	f, err := os.CreateTemp(dir, ".publishing-*")
+	f, err := os.CreateTemp(dir, publishingPrefix+"*")
 	if err != nil {
 		return "", ErrUnavailable
 	}
@@ -146,6 +149,67 @@ func (d *descriptor) publish(root string) (string, error) {
 	return path, nil
 }
 
+// Count only valid, unexpired candidates. A crash can leave both expired
+// descriptors and unfinished publishes. Bound memory and honor the discovery
+// deadline even in a large cache, and never select from a partial scan.
+func candidates(ctx context.Context, workspace string) ([]descriptor, error) {
+	dir, err := directory(workspace, "")
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil, ErrUnavailable
+	}
+	defer f.Close()
+	var result []descriptor
+	for ctx.Err() == nil {
+		names, err := f.Readdirnames(maxInstances)
+		if err != nil && err != io.EOF {
+			return nil, ErrUnavailable
+		}
+		for _, name := range names {
+			if ctx.Err() != nil {
+				return nil, ErrUnavailable
+			}
+			instance, ok := strings.CutSuffix(name, ".json")
+			if !ok || !validHex(instance, 16) {
+				removeAbandonedPublish(dir, name)
+				continue
+			}
+			d, ok := readDescriptor(dir, workspace, instance)
+			if !ok {
+				continue
+			}
+			if len(result) == maxInstances {
+				return nil, ErrUnavailable
+			}
+			result = append(result, d)
+		}
+		if err == io.EOF {
+			return result, nil
+		}
+	}
+	return nil, ErrUnavailable
+}
+
+func removeAbandonedPublish(dir, name string) {
+	suffix, ok := strings.CutPrefix(name, publishingPrefix)
+	if !ok {
+		return
+	}
+	// Only reclaim our numeric os.CreateTemp names after a full bridge
+	// lifetime. Never follow a symlink or disturb a current publication.
+	if _, err := strconv.ParseUint(suffix, 10, 32); err != nil {
+		return
+	}
+	path := filepath.Join(dir, name)
+	info, err := os.Lstat(path)
+	if err == nil && info.Mode().IsRegular() && private(path, info) && time.Since(info.ModTime()) > lifetime {
+		_ = os.Remove(path)
+	}
+}
+
 func readDescriptor(dir, workspace, instance string) (descriptor, bool) {
 	var d descriptor
 	path := filepath.Join(dir, instance+".json")
@@ -157,14 +221,24 @@ func readDescriptor(dir, workspace, instance string) (descriptor, bool) {
 	if err != nil {
 		return d, false
 	}
-	defer f.Close()
 	if got, err := f.Stat(); err != nil || !os.SameFile(info, got) {
+		f.Close()
 		return d, false
 	}
 	b, err := io.ReadAll(io.LimitReader(f, 8193))
+	f.Close()
 	if err != nil || len(b) > 8192 || json.Unmarshal(b, &d) != nil {
 		return d, false
 	}
-	return d, d.Workspace == workspace && d.Instance == instance && validHex(d.Token, 32) &&
-		d.Port > 0 && d.Port <= 65535 && !d.Expires.After(time.Now().Add(lifetime))
+	if d.Workspace != workspace || d.Instance != instance || !validHex(d.Token, 32) ||
+		d.Port < 1 || d.Port > 65535 || d.Expires.IsZero() || d.Expires.After(time.Now().Add(lifetime)) {
+		return d, false
+	}
+	if !time.Now().Before(d.Expires) {
+		if current, err := os.Lstat(path); err == nil && os.SameFile(info, current) {
+			_ = os.Remove(path)
+		}
+		return d, false
+	}
+	return d, true
 }

@@ -9,6 +9,8 @@ import (
 	"io"
 	"math"
 	"strings"
+	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -42,35 +44,41 @@ type definition struct {
 }
 
 var (
-	nameArg   = argument{"name", "string", "Exact session object or data set name (up to 512 UTF-8 bytes).", 1, 512, true}
-	codeArg   = argument{"code", "string", "Source to execute in the active session (up to 64 KiB of UTF-8).", 1, 64 << 10, true}
-	tableArgs = []argument{
+	nameArg  = argument{"name", "string", "Exact session object or data set name (up to 512 UTF-8 bytes).", 1, 512, true}
+	codeArg  = argument{"code", "string", "Source to execute in the active session (up to 64 KiB of UTF-8).", 1, 64 << 10, true}
+	rQuery   = argument{"query", "string", "Case-insensitive literal across all columns (up to 4096 UTF-8 bytes).", 0, 4096, false}
+	sasQuery = argument{"query", "string", "Case-insensitive literal across all columns (up to 512 UTF-16 code units, no control characters).", 0, 512, false}
+)
+
+func tableArgs(query argument) []argument {
+	return []argument{
 		nameArg,
 		{"offset", "integer", "Zero-based row offset.", 0, math.MaxInt32, false},
 		{"limit", "integer", "Maximum rows in this page.", 1, 500, false},
 		{"columnOffset", "integer", "Zero-based column offset.", 0, math.MaxInt32, false},
 		{"columnLimit", "integer", "Maximum columns in this page.", 1, 100, false},
-		{"query", "string", "Case-insensitive literal across all columns (up to 4096 UTF-8 bytes).", 0, 4096, false},
+		query,
 		{"sortColumn", "integer", "One-based absolute column index, or zero for no sorting.", 0, math.MaxInt32, false},
 		{"descending", "boolean", "Reverse sort order.", 0, 0, false},
 		{"show", "boolean", "Open this table in the IDE viewer.", 0, 0, false},
 	}
-	definitions = []definition{
-		{"session_status", "Inspect the IDE's current R or SAS session.", nil},
-		{"r_objects", "List objects in the R session.", nil},
-		{"sas_libraries", "List SAS libraries and data sets.", nil},
-		{"r_execute", "Run R code in the IDE. Code may change data and files.", []argument{codeArg}},
-		{"sas_execute", "Run SAS code in the IDE. Code may change data and files.", []argument{codeArg}},
-		{"r_table", "Read a page of an R data frame. Request at most 25,000 cells.", tableArgs},
-		{"sas_table", "Read a page of a SAS data set named LIBRARY.MEMBER.", tableArgs},
-		{"r_help", "Look up an R help topic.", []argument{{"query", "string", "R help topic (up to 4096 UTF-8 bytes).", 1, 4096, true}}},
-		{"r_packages", "List installed R packages.", nil},
-		{"r_plot", "Show an R plot in the IDE and return its metadata.", []argument{{"index", "integer", "One-based plot index. Omit for the current plot.", 1, math.MaxInt32, false}}},
-		{"r_widget", "Open an existing R htmlwidget object in the IDE.", []argument{nameArg}},
-		{"sas_columns", "Describe the columns of a SAS data set named LIBRARY.MEMBER.", []argument{nameArg}},
-		{"session_log", "Read recent IDE session log lines.", []argument{{"lines", "integer", "Maximum lines, default 100.", 1, 1000, false}}},
-	}
-)
+}
+
+var definitions = []definition{
+	{"session_status", "Inspect the IDE's current R or SAS session.", nil},
+	{"r_objects", "List objects in the R session.", nil},
+	{"sas_libraries", "List SAS libraries and data sets.", nil},
+	{"r_execute", "Run R code in the IDE. Code may change data and files.", []argument{codeArg}},
+	{"sas_execute", "Run SAS code in the IDE. Code may change data and files.", []argument{codeArg}},
+	{"r_table", "Read a page of an R data frame. Request at most 25,000 cells.", tableArgs(rQuery)},
+	{"sas_table", "Read a page of a SAS data set named LIBRARY.MEMBER.", tableArgs(sasQuery)},
+	{"r_help", "Look up an R help topic.", []argument{{"query", "string", "R help topic (up to 4096 UTF-8 bytes).", 1, 4096, true}}},
+	{"r_packages", "List installed R packages.", nil},
+	{"r_plot", "Show an R plot in the IDE and return its metadata.", []argument{{"index", "integer", "One-based plot index. Omit for the current plot.", 1, math.MaxInt32, false}}},
+	{"r_widget", "Open an existing R htmlwidget object in the IDE.", []argument{nameArg}},
+	{"sas_columns", "Describe the columns of a SAS data set named LIBRARY.MEMBER.", []argument{nameArg}},
+	{"session_log", "Read recent IDE session log lines.", []argument{{"lines", "integer", "Maximum lines, default 100.", 1, 1000, false}}},
+}
 
 // Tool describes an MCP tool without adding the MCP SDK to the desktop.
 type Tool struct {
@@ -90,6 +98,9 @@ func Tools() []Tool {
 			switch a.kind {
 			case "string":
 				p["minLength"], p["maxLength"] = a.min, a.max
+				if a == sasQuery {
+					p["pattern"] = `^[^\x00-\x1f\x7f-\x9f]*$`
+				}
 			case "integer":
 				p["minimum"], p["maximum"] = a.min, a.max
 			}
@@ -114,6 +125,21 @@ func Validate(call Call) error {
 		}
 	}
 	return ErrInvalid
+}
+
+func (a argument) validString(s string) bool {
+	if a != sasQuery {
+		return len(s) <= a.max && !strings.ContainsRune(s, 0) && (!a.required || strings.TrimSpace(s) != "")
+	}
+	// Match SAS Session.cs String.Length and Char.IsControl before approval.
+	units := 0
+	for _, r := range s {
+		units += utf16.RuneLen(r)
+		if units > a.max || unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
 }
 
 func (d definition) validate(raw json.RawMessage) error {
@@ -145,7 +171,7 @@ func (d definition) validate(raw json.RawMessage) error {
 		switch a.kind {
 		case "string":
 			s, ok := token.(string)
-			if !ok || len(s) > a.max || strings.ContainsRune(s, 0) || (a.required && strings.TrimSpace(s) == "") {
+			if !ok || !a.validString(s) {
 				return ErrInvalid
 			}
 		case "integer":

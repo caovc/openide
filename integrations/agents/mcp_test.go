@@ -187,6 +187,7 @@ func TestACPToMCPChildAndDesktopBridge(t *testing.T) {
 	call("session_status", object{}, bridge.ErrFailed.Error(), true)
 	call("r_help", object{"query": "unlisted"}, "topic missing", true)
 	call("r_table", object{"name": "df", "show": "true"}, bridge.ErrInvalid.Error(), true)
+	call("sas_table", object{"name": "WORK.PETS", "query": strings.Repeat("🐈", 256) + "x"}, bridge.ErrInvalid.Error(), true)
 	send("cancel-me", "tools/call", object{"name": "session_log", "arguments": object{}})
 	select {
 	case <-waiting:

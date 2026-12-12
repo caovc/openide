@@ -50,3 +50,42 @@ func TestInvalidArgumentsNeverReachApproval(t *testing.T) {
 		}
 	}
 }
+
+func TestTableQueryMatchesRuntimeLimits(t *testing.T) {
+	for _, tool := range Tools() {
+		if tool.Name != "sas_table" && tool.Name != "r_table" {
+			continue
+		}
+		query := tool.InputSchema["properties"].(map[string]any)["query"].(map[string]any)
+		if tool.Name == "sas_table" {
+			if query["maxLength"] != 512 || query["pattern"] == nil || !strings.Contains(query["description"].(string), "UTF-16") {
+				t.Error("SAS schema does not advertise the runtime query restrictions")
+			}
+		} else if query["maxLength"] != 4096 || query["pattern"] != nil {
+			t.Error("R schema unexpectedly inherited the SAS restrictions")
+		}
+	}
+	for _, tc := range []struct {
+		name, query string
+		want        error
+	}{
+		{"sas_table", "", nil},
+		{"sas_table", strings.Repeat("猫", 512), nil},
+		{"sas_table", strings.Repeat("🐈", 256), nil},
+		{"sas_table", strings.Repeat("x", 513), ErrInvalid},
+		{"sas_table", strings.Repeat("🐈", 256) + "x", ErrInvalid},
+		{"sas_table", "line\nbreak", ErrInvalid},
+		{"sas_table", "cat\tname", ErrInvalid},
+		{"sas_table", "a\u0085", ErrInvalid},
+		{"r_table", strings.Repeat("🐈", 1024), nil},
+		{"r_table", strings.Repeat("🐈", 1024) + "x", ErrInvalid},
+	} {
+		raw, err := json.Marshal(map[string]string{"name": "WORK.T", "query": tc.query})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := Validate(Call{tc.name, raw}); err != tc.want {
+			t.Errorf("%s query (%d bytes) got %v, want %v", tc.name, len(tc.query), err, tc.want)
+		}
+	}
+}

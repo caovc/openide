@@ -44,7 +44,7 @@ claude-agent-acp --version
 | `r_widget` | `name` 为当前 R 会话已有的 htmlwidget 对象名 |
 | `sas_columns` | `name` 为 SAS 的 `库名.表名`，返回列信息 |
 
-表格参数 `offset`、`columnOffset` 从 0 开始。`limit` 默认 100 行，上限 500 行。`columnLimit` 默认 30 列，上限 100 列。R 单页最多 25,000 个单元格。`query` 按文本在全部列中搜索，忽略大小写。`sortColumn` 是从 1 开始的绝对列号，0 表示不排序。`descending` 控制降序。单次工具返回值最多 256 KiB JSON，数据过大时请缩小范围。
+表格参数 `offset`、`columnOffset` 从 0 开始。`limit` 默认 100 行，上限 500 行。`columnLimit` 默认 30 列，上限 100 列。R 单页最多 25,000 个单元格。`query` 按文本在全部列中搜索，忽略大小写。R 搜索词上限为 4,096 个 UTF-8 字节，SAS 搜索词上限为 512 个 UTF-16 码元，且不能包含控制字符。`sortColumn` 是从 1 开始的绝对列号，0 表示不排序。`descending` 控制降序。单次工具返回值最多 256 KiB JSON，数据过大时请缩小范围。
 
 工具请求有 120 秒时限，同一项目同时只处理一个请求。取消会关闭尚未确认的请求。已经批准并开始执行的代码可能继续运行，需要在 IDE 中明确停止解释器。SAS 需要 Windows 和可用的本地 SAS COM 环境。
 

@@ -9,8 +9,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -57,32 +55,11 @@ func unique(ctx context.Context, workspace string) (descriptor, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	var live descriptor
-	dir, err := directory(workspace, "")
+	instances, err := candidates(ctx, workspace)
 	if err != nil {
 		return live, err
 	}
-	f, err := os.Open(dir)
-	if err != nil {
-		return live, ErrUnavailable
-	}
-	files, err := f.Readdirnames(maxInstances + 1)
-	f.Close()
-	if err != nil || len(files) > maxInstances {
-		return live, ErrUnavailable
-	}
-	for _, name := range files {
-		instance, ok := strings.CutSuffix(name, ".json")
-		if !ok || !validHex(instance, 16) {
-			continue
-		}
-		d, ok := readDescriptor(dir, workspace, instance)
-		if !ok {
-			continue
-		}
-		if !time.Now().Before(d.Expires) {
-			_ = os.Remove(filepath.Join(dir, name))
-			continue
-		}
+	for _, d := range instances {
 		if _, err := d.post(ctx, pingPath, nil); err == nil {
 			if live.Instance != "" {
 				return descriptor{}, ErrUnavailable
