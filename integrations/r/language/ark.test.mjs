@@ -1,8 +1,8 @@
 // Integration test of the actual packaged stdio server and a local R runtime.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -11,6 +11,34 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const bin = fileURLToPath(new URL(
   "../../../.artifacts/integrations/r-language/io.github.caovc.r/bin/", import.meta.url,
 ));
+
+test("The archived R plugin matches the installed console and language adapter", { timeout: 20000 }, t => {
+  const windows = process.platform === "win32";
+  const target = (windows ? "windows" : process.platform) + "-" + process.arch;
+  const source = JSON.parse(readFileSync(new URL("io.github.caovc.r/plugin.json", import.meta.url)));
+  const archive = join(bin, "..", "..", source.id + "-" + source.version + "-" + target + ".zip");
+  const manifest = JSON.parse(readFileSync(join(bin, "..", "plugin.json")));
+  const entry = source.id + "/plugin.json";
+  const archived = windows
+    ? execFileSync("tar.exe", ["-xOf", archive, entry], { timeout: 5000 })
+    : execFileSync("unzip", ["-p", archive, entry], { timeout: 5000 });
+  assert.deepEqual(JSON.parse(archived), manifest);
+  assert.equal(manifest.id, source.id);
+  assert.equal(manifest.version, source.version);
+  const adapter = windows ? "openide-ark-lsp.exe" : "openide-ark-lsp";
+  assert.equal(manifest.languageServers[0].launch.path, "bin/" + adapter);
+  assert.equal(manifest.debugAdapters[0].launch.process.launch.path, "bin/" + adapter);
+  // Exercise session argument handling without creating a kernel or using
+  // a real project's credentials. Old adapters only understand --dap.
+  const root = mkdtempSync(join(tmpdir(), "openide-ark-release-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const probe = spawnSync(join(bin, adapter), ["--session", join(root, "missing")],
+    { cwd: root, timeout: 5000, encoding: "utf8" });
+  assert.ifError(probe.error);
+  assert.equal(probe.status, 1);
+  assert.match(probe.stderr, /private .*session directory/);
+  assert.deepEqual(readdirSync(root), []);
+});
 
 async function* messages(output) {
   let bytes = Buffer.alloc(0);

@@ -1,4 +1,4 @@
-// openide-ark-lsp exposes Posit Ark to an editor that speaks LSP or DAP over stdio.
+// openide-ark-lsp exposes Posit Ark's console, language server and debugger over stdio.
 package main
 
 import (
@@ -40,8 +40,9 @@ func run(ctx context.Context) error {
 		ark += ".exe"
 	}
 	debug := len(os.Args) == 3 && os.Args[1] == "--dap"
-	if !debug && len(os.Args) != 2 {
-		return errors.New("expected [--dap] workspace-state-directory or --version")
+	console := len(os.Args) == 3 && os.Args[1] == "--session"
+	if !debug && !console && len(os.Args) != 2 {
+		return errors.New("expected [--dap] workspace-state-directory, --session private-directory or --version")
 	}
 	if os.Args[1] == "--version" {
 		cmd := exec.CommandContext(ctx, ark, "--version")
@@ -52,7 +53,13 @@ func run(ctx context.Context) error {
 	if !filepath.IsAbs(state) {
 		return errors.New("workspace state directory must be absolute")
 	}
-	if err := os.MkdirAll(state, 0700); err != nil {
+	if console {
+		if err := checkConsoleDirectory(state); err != nil {
+			return err
+		}
+	} else if dir := os.Getenv("OPENIDE_ARK_ATTACH"); !debug && dir != "" {
+		return attachConsole(ctx, dir)
+	} else if err := os.MkdirAll(state, 0700); err != nil {
 		return err
 	}
 	env := os.Environ()
@@ -87,7 +94,7 @@ func run(ctx context.Context) error {
 	}
 	cmd := exec.Command(ark, "--connection_file", file, "--session-mode", mode,
 		"--default-repos", "none", "--", "--interactive", "--vanilla")
-	cmd.Env = append(env, "RUST_LOG=error")
+	cmd.Env = kernelEnvironment(env, state, console)
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("cannot start the bundled Ark executable. Check its permissions and CPU architecture: %w", err)
@@ -112,7 +119,12 @@ func run(ctx context.Context) error {
 	if debug {
 		return s.debug(ctx, boot, p, done)
 	}
-	conn, err := s.connect(boot, p)
+	if console {
+		// The registration reply is queued asynchronously. Keep its socket
+		// alive through the first successful kernel exchange.
+		return s.console(lifetime, boot, p, state)
+	}
+	conn, err := s.connect(boot, p, false)
 	if err != nil {
 		return fmt.Errorf("opening Ark language service: %w", err)
 	}

@@ -69,7 +69,9 @@ try {
       GOARCH: arch === "x64" ? "amd64" : arch,
     },
   });
-  go(["build", "-mod=readonly", "-trimpath", "-o", join(plugin, launch.path), "."]);
+  // Unrelated desktop commits must not change the bytes of a released
+  // adapter. The desktop verifies the installed package against its own ZIP.
+  go(["build", "-mod=readonly", "-trimpath", "-buildvcs=false", "-o", join(plugin, launch.path), "."]);
   for (const mod of ["github.com/go-zeromq/zmq4", "golang.org/x/sync", "golang.org/x/text"]) {
     const dir = go(["list", "-mod=readonly", "-m", "-f", "{{.Dir}}", mod], "pipe").toString().trim();
     cpSync(join(dir, "LICENSE"), join(plugin, mod.split("/").at(-1) + "-LICENSE"));

@@ -39,8 +39,12 @@ func (s session) sign(frames [][]byte) []byte {
 }
 
 func (s session) send(sock zmq4.Socket, kind string, parent []byte, content any) error {
+	return s.sendID(sock, rand.Text(), kind, parent, content)
+}
+
+func (s session) sendID(sock zmq4.Socket, id, kind string, parent []byte, content any) error {
 	header, err := json.Marshal(map[string]string{
-		"msg_id": rand.Text(), "msg_type": kind, "session": s.id, "version": "5.3",
+		"msg_id": id, "msg_type": kind, "session": s.id, "version": "5.3",
 		"username": "openide", "date": time.Now().UTC().Format(time.RFC3339Nano),
 	})
 	if err != nil {
@@ -63,6 +67,16 @@ type message struct {
 	header  []byte
 	parent  []byte
 	content []byte
+}
+
+func (m message) parentID() string {
+	var parent struct {
+		ID string `json:"msg_id"`
+	}
+	if json.Unmarshal(m.parent, &parent) != nil {
+		return ""
+	}
+	return parent.ID
 }
 
 func (s session) receive(sock zmq4.Socket) (message, error) {
@@ -118,15 +132,19 @@ func (s session) subscribe(events zmq4.Socket, port uint16) error {
 	}
 }
 
-func (s session) connect(ctx context.Context, p ports) (net.Conn, error) {
+func (s session) connect(ctx context.Context, p ports, shared bool) (net.Conn, error) {
 	events := zmq4.NewSub(ctx)
 	defer events.Close()
-	if err := s.subscribe(events, p.IOPub); err != nil {
-		return nil, err
-	}
 	shell := zmq4.NewDealer(ctx)
 	defer shell.Close()
 	if err := shell.Dial(endpoint(p.Shell)); err != nil {
+		return nil, err
+	}
+	if shared {
+		if err := s.subscribeConsole(ctx, events, shell, p.IOPub); err != nil {
+			return nil, err
+		}
+	} else if err := s.subscribe(events, p.IOPub); err != nil {
 		return nil, err
 	}
 	commID := rand.Text()
