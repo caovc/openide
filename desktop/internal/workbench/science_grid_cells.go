@@ -15,6 +15,7 @@ type gridCells struct {
 	anchorRow, anchorColumn int
 	row                     int
 	dragging                bool
+	menu                    *gridContext
 	// A full-height rectangle already covers every row, but Select All
 	// must still be able to expand it to every column. Keep the native
 	// full-row choice distinct until the next vertical gesture.
@@ -152,6 +153,9 @@ func (a *App) gridSelectionInput(c ui.C, g *scienceGrid, table ui.Box) {
 		// Viva can change row selection during its own keyboard pass.
 		g.selected.Clear()
 		g.state.Select(-1)
+		return
+	}
+	if g.cells.menu != nil {
 		return
 	}
 	canvas := c.Canvas()

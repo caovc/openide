@@ -27,6 +27,21 @@ var queryOperators = []string{"contains", "eq", "ne", "gt", "ge", "lt", "le", "m
 // An unrelated horizontal page must not turn dates or booleans into text.
 type gridQueryMetadata map[int]datasession.Column
 
+// The dialog keeps paused rules in their original positions. Only active
+// predicates are sent to value pickers, live table queries and the agent.
+func gridSavedFilters(req datasession.Request) []datasession.Filter {
+	if req.FilterDraft != nil {
+		return req.FilterDraft
+	}
+	return req.Filters
+}
+
+func gridActiveColumn(req datasession.Request, column int) bool {
+	return req.SortColumn == column ||
+		slices.ContainsFunc(req.SortKeys, func(k datasession.SortKey) bool { return k.Column == column }) ||
+		slices.ContainsFunc(req.Filters, func(f datasession.Filter) bool { return f.Column == column })
+}
+
 // A refresh may re-read a different object under the same name. Verify every
 // saved ordinal, including keys from column pages no longer on screen.
 func gridRuleColumns(req datasession.Request) []int {
@@ -36,7 +51,7 @@ func gridRuleColumns(req datasession.Request) []int {
 			columns = append(columns, column)
 		}
 	}
-	for _, rule := range req.Filters {
+	for _, rule := range gridSavedFilters(req) {
 		add(rule.Column)
 	}
 	if req.SortColumn != 0 {
@@ -49,6 +64,7 @@ func gridRuleColumns(req datasession.Request) []int {
 }
 
 func clearGridRules(req *datasession.Request) {
+	req.FilterDraft = nil
 	req.Filters, req.SortKeys, req.ColumnGuards = nil, nil, nil
 	req.SortColumn, req.Descending = 0, false
 	req.Offset, req.ColumnOffset = 0, 0
@@ -84,6 +100,7 @@ func (g *scienceGrid) refreshColumns() (guards []datasession.ColumnGuard, reject
 			continue
 		}
 		guards = append(guards, datasession.ColumnGuard{
+			Paused: !gridActiveColumn(g.request, n),
 			Column: n, Name: col.Name, Type: col.Type, Storage: col.Storage, Format: col.Format, Nested: col.Nested,
 		})
 	}
@@ -113,7 +130,7 @@ func queryPageColumn(page *datasession.Table, n int) (datasession.Column, bool) 
 }
 
 func (g *scienceGrid) acceptQueryMetadata(page *datasession.Table, request datasession.Request, differentSource bool) gridQueryMetadata {
-	if len(request.Filters) == 0 && request.SortColumn == 0 {
+	if len(gridSavedFilters(request)) == 0 && request.SortColumn == 0 {
 		return nil
 	}
 	next := make(gridQueryMetadata)
@@ -132,7 +149,7 @@ func (g *scienceGrid) acceptQueryMetadata(page *datasession.Table, request datas
 			next[n] = column
 		}
 	}
-	for _, rule := range request.Filters {
+	for _, rule := range gridSavedFilters(request) {
 		keep(rule.Column)
 	}
 	keep(request.SortColumn)
@@ -154,6 +171,7 @@ type scienceQuery struct {
 	values   *scienceQueryValues
 	order    []datasession.SortKey
 	limit    int
+	query    string
 }
 
 func (g *scienceGrid) columnFiltered(column int) bool {
@@ -175,7 +193,8 @@ func (g *scienceGrid) openColumnQuery(column int) {
 		return
 	}
 	r, q := g.request, &g.scienceQuery
-	*q = scienceQuery{open: true, source: page, metadata: maps.Clone(g.queryMetadata), limit: r.Limit, filters: cloneQueryFilters(r.Filters)}
+	*q = scienceQuery{open: true, source: page, metadata: maps.Clone(g.queryMetadata), limit: r.Limit, filters: cloneQueryFilters(gridSavedFilters(r))}
+	q.query = r.Query
 	if !slices.Contains(queryLimits, q.limit) {
 		q.limit = 100
 	}
@@ -202,7 +221,9 @@ func (g *scienceGrid) openColumnQuery(column int) {
 	for _, key := range q.order {
 		addSaved(key.Column)
 	}
-	if column > 0 && !g.columnFiltered(column) && len(q.filters) < queryMaxFilters {
+	if column > 0 && len(q.filters) < queryMaxFilters && !slices.ContainsFunc(q.filters, func(f datasession.Filter) bool {
+		return f.Column == page.ColumnOffset+column
+	}) {
 		q.filters = append(q.filters, q.newFilter(page.ColumnOffset+column))
 	}
 }
@@ -258,6 +279,9 @@ func (q *scienceQuery) problem(lang i18n.Language) string {
 		if !valid(rule.Column) {
 			return i18n.Shared(lang, "desktop.scienceQuery.invalidColumn")
 		}
+		if rule.Paused {
+			continue
+		}
 		if problem := q.filterProblem(lang, rule); problem != "" {
 			return i18n.SharedFormat(lang, "desktop.scienceQuery.issue", map[string]string{
 				"index": strconv.Itoa(i + 1), "message": problem,
@@ -279,9 +303,16 @@ func (q *scienceQuery) problem(lang i18n.Language) string {
 
 func (q *scienceQuery) applied(base datasession.Request) datasession.Request {
 	base.Offset, base.Limit, base.Refresh = 0, q.limit, false
-	base.Filters = cloneQueryFilters(q.filters)
-	for i := range base.Filters {
-		trimQueryFilter(&base.Filters[i])
+	base.Query = q.query
+	base.Filters, base.FilterDraft = nil, nil
+	draft := cloneQueryFilters(q.filters)
+	for i := range draft {
+		trimQueryFilter(&draft[i])
+		if draft[i].Paused {
+			base.FilterDraft = draft
+		} else {
+			base.Filters = append(base.Filters, draft[i])
+		}
 	}
 	base.SortColumn, base.Descending, base.SortKeys = 0, false, nil
 	if len(q.order) > 0 {
@@ -294,7 +325,7 @@ func (q *scienceQuery) applied(base datasession.Request) datasession.Request {
 func (a *App) scienceQueryButton(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
 	q := &g.scienceQuery
 	title := i18n.Shared(a.language(), "desktop.scienceQuery.title")
-	active := len(g.request.Filters) > 0 || g.request.SortColumn > 0 || g.request.Limit != 100
+	active := len(gridSavedFilters(g.request)) > 0 || g.request.SortColumn > 0 || g.request.Limit != 100
 	if _, clicked := a.toolIconButton(c.Part("advanced"), title, icons.ArrowDownAZ, active || q.open, busy); clicked {
 		g.openColumnQuery(0)
 	}

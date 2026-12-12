@@ -4,7 +4,7 @@
   "group": "数据表",
   "capability": "在原生编辑器标签中分页查看数据，应用多列排序和组合筛选，刷新命名表，查看本页列统计、展开记录与复制或导出选区。",
   "owner": "OpenIDE",
-  "verification": "同时打开两张表，切换、拆分和关闭标签。验证范围选择、复制、行列分页、列概览、排序、筛选及 CSV 和 TSV 导出。调整列顺序后刷新，确认旧条件失效、旧页无法导出。核对当前页缺失分母、直方图和分类频数。跨列页刷新含暂停条件的筛选，核对列变化和源行数未知的情况。",
+  "verification": "同时打开两张表，切换、拆分和关闭标签。验证范围选择、复制、行列分页、列概览、排序、筛选及 CSV 和 TSV 导出。调整列顺序后刷新，确认旧条件失效、旧页无法导出。核对当前页缺失分母、直方图和分类频数。跨列页刷新含暂停条件的筛选，核对列变化和源行数未知的情况。测试按值筛选的右键菜单、Shift+F10、条件暂停与恢复、跨列页排序摘要、零匹配清除筛选和导出绝对范围。",
   "notes": "仅加载当前数据页。R 与 SAS 按完整表格的列序号处理排序和筛选。统计使用当前页显示值。执行代码后，命名表需要刷新，表达式快照保持静态。R 返回源行数。SAS 筛选后只统计匹配行数，源行数未知时不估算。暂停的条件只在本地保留，刷新时仍校验引用列身份。",
   "macos": {
     "implementationStatus": "implemented",
@@ -23,7 +23,10 @@
       "desktop/internal/workbench/science_grid_overview_profile_test.go",
       "desktop/internal/datasession/client_test.go",
       "integrations/r/session/session.test.mjs",
-      "integrations/sas/tests/Program.cs"
+      "integrations/sas/tests/Program.cs",
+      "desktop/internal/workbench/science_grid_context_test.go",
+      "desktop/internal/workbench/science_grid_status_test.go",
+      "desktop/internal/workbench/science_grid_status_visual_test.go"
     ]
   },
   "windows": {
@@ -43,7 +46,10 @@
       "desktop/internal/workbench/science_grid_overview_profile_test.go",
       "desktop/internal/datasession/client_test.go",
       "integrations/r/session/session.test.mjs",
-      "integrations/sas/tests/Program.cs"
+      "integrations/sas/tests/Program.cs",
+      "desktop/internal/workbench/science_grid_context_test.go",
+      "desktop/internal/workbench/science_grid_status_test.go",
+      "desktop/internal/workbench/science_grid_status_visual_test.go"
     ]
   },
   "linux": {
@@ -63,7 +69,10 @@
       "desktop/internal/workbench/science_grid_overview_profile_test.go",
       "desktop/internal/datasession/client_test.go",
       "integrations/r/session/session.test.mjs",
-      "integrations/sas/tests/Program.cs"
+      "integrations/sas/tests/Program.cs",
+      "desktop/internal/workbench/science_grid_context_test.go",
+      "desktop/internal/workbench/science_grid_status_test.go",
+      "desktop/internal/workbench/science_grid_status_visual_test.go"
     ]
   }
 }

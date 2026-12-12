@@ -40,6 +40,31 @@ type gridSelection struct {
 	includeRowNames bool
 }
 
+// Absolute coordinates in the current result, excluding an optional row-name
+// field. Do not describe a disjoint selection as one contiguous interval.
+func (s *gridSelection) rangeLabel(lang i18n.Language) string {
+	if len(s.rows) == 0 || len(s.page.Columns) == 0 {
+		return i18n.Shared(lang, "desktop.scienceGrid.export")
+	}
+	span := func(first, last int) string {
+		if first == last {
+			return strconv.Itoa(first)
+		}
+		return strconv.Itoa(first) + "–" + strconv.Itoa(last)
+	}
+	end := s.end
+	if end == 0 {
+		end = len(s.page.Columns)
+	}
+	cols := span(s.page.ColumnOffset+s.first+1, s.page.ColumnOffset+end)
+	first, last := s.rows[0], s.rows[len(s.rows)-1]
+	if last-first+1 != len(s.rows) {
+		return i18n.SharedFormat(lang, "desktop.science.grid.exportGaps", map[string]string{"count": strconv.Itoa(len(s.rows)), "cols": cols})
+	}
+	rows := span(s.page.Offset+first+1, s.page.Offset+last+1)
+	return i18n.SharedFormat(lang, "desktop.science.grid.exportSpan", map[string]string{"rows": rows, "cols": cols})
+}
+
 func (g *scienceGrid) includeRowNames() bool {
 	return g.export.includeRowNames && len(g.page.RowNames) > 0
 }
@@ -193,7 +218,7 @@ func (a *App) exportScienceRows(g *scienceGrid, delimiter rune) {
 		extension = "tsv"
 		title = i18n.Shared(lang, "desktop.scienceGrid.exportTSV")
 	}
-	options := app.SaveFileOptions{Title: title, DefaultExtension: extension,
+	options := app.SaveFileOptions{Title: title + " · " + s.rangeLabel(lang), DefaultExtension: extension,
 		SuggestedName: i18n.SharedFormat(lang, "desktop.scienceGrid.filename", map[string]string{"extension": extension}),
 		Filters:       []app.FileFilter{{Name: title, Pattern: "*." + extension}}}
 	writeCtx, cancel := context.WithCancel(a.project.ctx)
@@ -283,7 +308,11 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
 		}
 
 		menu.Separator()
-		menu.Label(i18n.Shared(lang, "desktop.scienceGrid.export"))
+		if selected {
+			menu.Label(g.selectedFields().rangeLabel(lang))
+		} else {
+			menu.Label(i18n.Shared(lang, "desktop.scienceGrid.export"))
+		}
 		pending := g.export.pending != nil
 		if hasRowNames && menu.Item(i18n.Shared(lang, "desktop.science.grid.includeRowNames")).Checked(g.export.includeRowNames).Disabled(pending).Toggled() {
 			g.export.includeRowNames = !g.export.includeRowNames

@@ -31,7 +31,6 @@ func (a *App) drawScienceGrid(c ui.C, p *project, tab *scienceTableTab) {
 }
 
 func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(datasession.Request)) {
-	lang := a.language()
 	page := g.page
 	send := func(request datasession.Request) {
 		c.After(func() {
@@ -43,6 +42,7 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 	ui.Column(c).Fill().Clip().Background(a.colors.Editor).Children(func() {
 		if !g.stale {
 			a.scienceGridToolbar(c, g, busy, send)
+			a.scienceGridSummary(c.Part("summary"), g, busy, send)
 		}
 		if g.stale || g.rejected != "" {
 			a.scienceGridNotice(c.Part("notice"), g, busy, send)
@@ -62,12 +62,8 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 				a.scienceGridDetail(c.Part("detail"), g)
 			}
 		})
-		if g.Len() == 0 {
-			label := i18n.Shared(lang, "desktop.scienceGrid.empty")
-			if g.request.Query != "" {
-				label = i18n.Shared(lang, "native.noMatches")
-			}
-			ui.Text(c, label).FillWidth().TextCenter().PadY(6).Color(a.colors.Subtle)
+		if g.Len() == 0 && !g.stale {
+			a.scienceGridEmpty(c.Part("empty"), g, busy, send)
 		}
 		ui.Divider(c)
 		ui.Row(c).FillWidth().Height(panelHeaderHeight).PadX(6).Gap(4).Items(ui.Center).Shrink(0).Children(func() {

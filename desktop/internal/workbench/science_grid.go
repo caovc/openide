@@ -21,6 +21,7 @@ type scienceGrid struct {
 	stale, refreshFailed bool
 	rejected             string
 	queryMetadata        gridQueryMetadata
+	summary              gridQuerySummary
 	state                ui.TableState
 	selected             ui.Selection
 	filter               ui.Field
@@ -94,6 +95,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 	g.language = lang
 	g.rowJump.label, g.columnJump.label = "", ""
 	g.status = gridStatus{}
+	g.summary = g.querySummary(lang)
 	g.measured = false
 	g.previews = make([][]string, len(page.Rows))
 	g.missing = i18n.Shared(lang, "desktop.scienceGrid.missing")

@@ -185,8 +185,9 @@ func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send func(data
 	} else if column, clicked := c.Canvas().ClickedIn(controls.sort); clicked && !busy && column > 0 && column < len(g.columns) {
 		send(g.sorted(column))
 	}
-	ui.Column(c.Part("grid")).FillHeight().MinWidth(0).Grow(1).Shrink(1).MinHeight(0).Clip().
-		DrawOver(func(dc *ui.DrawContext) { a.drawGridMarks(dc, g, controls) }).Children(func() {
+	grid := ui.Column(c.Part("grid")).FillHeight().MinWidth(0).Grow(1).Shrink(1).MinHeight(0).Clip().
+		DrawOver(func(dc *ui.DrawContext) { a.drawGridMarks(dc, g, controls) })
+	grid.Children(func() {
 		ui.Row(c.Part("header")).FillWidth().Height(g.headerHeight()).Shrink(0)
 		table := ui.Table(c, &g.state, ui.TableSpec{
 			Source: g, Columns: g.columns, FrozenColumns: 1, RowHeight: g.rowHeight(),
@@ -196,4 +197,7 @@ func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send func(data
 		}).Label(g.page.Name).FillWidth().MinWidth(0).MinHeight(0).Grow(1).Shrink(1).EllipsisTooltip(true)
 		a.gridSelectionInput(c, g, table)
 	})
+	// Table owns individual row hits. Only its container supports LabelFor,
+	// which links the menu to the invoking row or column header.
+	a.gridContextMenu(c, g, grid, controls, busy, send)
 }

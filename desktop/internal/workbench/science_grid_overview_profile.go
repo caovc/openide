@@ -38,11 +38,16 @@ type gridColumnProfile struct {
 	bins                     []gridProfileBin
 }
 
-// Count only the requested column of the accepted page. Numeric input is
-// the provider's text, before the grid shortens long cells for rendering.
 // R's cell_text keeps double NaN visible, although is.na includes it.
 // Complex NA/NaN already arrive as nil. Never infer missingness from
 // literal strings such as "", "NA" or "NaN" in a character or factor column.
+func gridRDouble(col datasession.Column) bool {
+	return col.Length == 0 && (col.Storage == "double" ||
+		col.Storage == "" && (col.Type == "numeric" || col.Type == "double"))
+}
+
+// Count only the requested column of the accepted page. Numeric input is
+// the provider's text, before the grid shortens long cells for rendering.
 func profileGridColumn(page *datasession.Table, index int, mode gridProfileMode) *gridColumnProfile {
 	col := page.Columns[index]
 	p := &gridColumnProfile{column: index, rows: len(page.Rows), mode: mode, nested: col.Nested}
@@ -58,10 +63,7 @@ func profileGridColumn(page *datasession.Table, index int, mode gridProfileMode)
 		groups = make(map[string]int)
 	}
 	integer64 := strings.EqualFold(col.Type, "integer64")
-	// Classed R columns supply their storage type. Plain doubles use
-	// "numeric" for a data frame and "double" for a matrix.
-	rDouble := col.Length == 0 && (col.Storage == "double" ||
-		col.Storage == "" && (col.Type == "numeric" || col.Type == "double"))
+	rDouble := gridRDouble(col)
 	for _, row := range page.Rows {
 		if index >= len(row) {
 			// A short row supplies no evidence of a missing value.
