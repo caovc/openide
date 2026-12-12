@@ -180,6 +180,7 @@ func (a *App) settingsWindowOptions() settingswindow.Options {
 		InstallPluginFromFile: func(path string, feedback settingswindow.PluginInstallFeedback) {
 			a.post(func(a *App) { a.installPluginFromFile(path, feedback) })
 		},
+		RSessionPluginID: scienceArkID,
 		SetPluginEnabled: func(id string, enabled bool) {
 			a.post(func(a *App) { a.setPluginEnabled(id, enabled) })
 		},

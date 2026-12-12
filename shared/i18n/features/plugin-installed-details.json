@@ -7,13 +7,41 @@
       "platforms": [
         "desktop"
       ]
+    },
+    {
+      "id": "desktop.marketplace.disableRTitle",
+      "description": "Confirmation title before disabling the R session plugin",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.marketplace.disableR",
+      "description": "Confirm disabling the R session plugin",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.marketplace.uninstallR",
+      "description": "Confirm uninstalling the R session plugin",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.marketplace.stopRSessions",
+      "description": "Warn that disabling or removing the R plugin stops sessions across windows",
+      "platforms": ["desktop"]
     }
   ],
   "locales": {
     "en-US": {
+      "desktop.marketplace.disableRTitle": "Disable the R plugin?",
+      "desktop.marketplace.disableR": "Disable R plugin",
+      "desktop.marketplace.uninstallR": "Uninstall R plugin",
+      "desktop.marketplace.stopRSessions": "If any R sessions are running or starting, OpenIDE will stop them in all windows. Unsaved objects in those R workspaces will be lost. Save your data before continuing.",
       "desktop.marketplace.programsSettingsHelp": "Setting values only fill the places the program templates reserve for them, so changing a setting never changes the programs listed here and needs no new review."
     },
     "zh-CN": {
+      "desktop.marketplace.disableRTitle": "禁用 R 插件？",
+      "desktop.marketplace.disableR": "禁用 R 插件",
+      "desktop.marketplace.uninstallR": "卸载 R 插件",
+      "desktop.marketplace.stopRSessions": "如果有正在运行或启动的 R 会话，所有窗口的 R 会话都将停止，工作区中尚未保存的内存对象将丢失。请先保存所需的数据。",
       "desktop.marketplace.programsSettingsHelp": "设置值只会填入程序模板预留的位置，不会改变这里列出的程序，所以修改设置不需要重新审查。"
     }
   }

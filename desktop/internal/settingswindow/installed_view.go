@@ -52,11 +52,12 @@ type installedState struct {
 	// programThemeDark names; see declarationTheme.
 	programTheme     *syntax.Theme
 	programThemeDark bool
-	// uninstallOpen says the confirmation of an uninstall is shown, for the plugin
-	// uninstallID named uninstallName. Both tabs ask through it.
+	// Both tabs share this confirmation. The R session plugin also requires
+	// confirmation when disabling it without uninstalling it.
 	uninstallOpen bool
 	uninstallID   string
 	uninstallName string
+	disableOnly   bool
 }
 
 // installedRow is one row of the Installed list: a group's heading, or a plugin.
@@ -634,7 +635,11 @@ func (w *window) installedActions(c ui.C, language i18n.Language, fact PluginFac
 	if opts.SetPluginEnabled != nil {
 		if w.pluginState(fact.ID).Enabled {
 			if ui.Button(c, i18n.Shared(language, "native.disable")).Small().Clicked() {
-				opts.SetPluginEnabled(fact.ID, false)
+				if fact.ID != "" && fact.ID == opts.RSessionPluginID {
+					w.askPluginStop(fact.ID, installedName(fact), true)
+				} else {
+					opts.SetPluginEnabled(fact.ID, false)
+				}
 			}
 		} else if ui.Button(c, i18n.Shared(language, "desktop.marketplace.enable")).Small().Clicked() {
 			opts.SetPluginEnabled(fact.ID, true)
@@ -655,24 +660,54 @@ func (w *window) installedActions(c ui.C, language i18n.Language, fact PluginFac
 
 // askUninstall opens the confirmation of removing the plugin id, named name.
 func (w *window) askUninstall(id, name string) {
-	s := &w.installed
-	s.uninstallID, s.uninstallName, s.uninstallOpen = id, name, true
+	w.askPluginStop(id, name, false)
 }
 
-// uninstallModal asks before a plugin is removed; both tabs open it.
+func (w *window) askPluginStop(id, name string, disableOnly bool) {
+	s := &w.installed
+	if s.uninstallOpen {
+		return
+	}
+	s.uninstallID, s.uninstallName, s.disableOnly, s.uninstallOpen = id, name, disableOnly, true
+}
+
+// Keep the warning in the foreground settings window. A session can start
+// in a different window before dispatch, so don't rely on a local LSP snapshot.
 func (w *window) uninstallModal(c ui.C, language i18n.Language) {
 	s := &w.installed
 	if !s.uninstallOpen {
 		return
 	}
 	title := i18n.SharedFormat(language, "native.uninstall", map[string]string{"arg1": s.uninstallName})
-	ui.Modal(c.Part("uninstall"), &s.uninstallOpen, title, ui.ModalSpec{Width: 400}, nil, func() {
-		if ui.Button(c, i18n.Shared(language, "ui.cancel")).Outline().Clicked() {
-			s.uninstallOpen = false
+	action := i18n.Shared(language, "desktop.marketplace.uninstall")
+	var body func()
+	if s.uninstallID != "" && s.uninstallID == w.ctrl.opts.RSessionPluginID {
+		if s.disableOnly {
+			title = i18n.Shared(language, "desktop.marketplace.disableRTitle")
+			action = i18n.Shared(language, "desktop.marketplace.disableR")
+		} else {
+			action = i18n.Shared(language, "desktop.marketplace.uninstallR")
 		}
-		if ui.Button(c, i18n.Shared(language, "desktop.marketplace.uninstall")).Destructive().Clicked() {
+		body = func() {
+			ui.Wrap(c, i18n.Shared(language, "desktop.marketplace.stopRSessions")).FillWidth()
+		}
+	}
+	ui.Modal(c.Part("uninstall"), &s.uninstallOpen, title, ui.ModalSpec{Width: 400}, body, func() {
+		cancel := ui.Button(c, i18n.Shared(language, "ui.cancel")).Outline()
+		if body != nil {
+			cancel.AutoFocus()
+		}
+		if cancel.Clicked() {
 			s.uninstallOpen = false
-			if w.ctrl.opts.UninstallPlugin != nil {
+			return
+		}
+		if ui.Button(c, action).Destructive().Clicked() && s.uninstallOpen {
+			s.uninstallOpen = false
+			if s.disableOnly {
+				if set := w.ctrl.opts.SetPluginEnabled; set != nil {
+					set(s.uninstallID, false)
+				}
+			} else if w.ctrl.opts.UninstallPlugin != nil {
 				w.ctrl.opts.UninstallPlugin(s.uninstallID)
 			}
 		}

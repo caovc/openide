@@ -443,6 +443,9 @@ type Options struct {
 	InstallPlugin func(plugin core.MarketplacePlugin, feedback PluginInstallFeedback)
 	// SetPluginEnabled turns an installed plugin on or off.
 	SetPluginEnabled func(id string, enabled bool)
+	// RSessionPluginID identifies the plugin whose removal or deactivation
+	// stops R sessions across all windows sharing the installation.
+	RSessionPluginID string
 	// InstalledPlugins reports every installed plugin in name order: what its manifest declares
 	// and what the user approved when it was installed. It is read while painting, so it answers
 	// from memory. Nil shows the Installed tab empty.
