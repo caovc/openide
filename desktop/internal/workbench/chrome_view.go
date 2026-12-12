@@ -310,67 +310,33 @@ func (a *App) titleButtonMenu(c ui.C, i int, box ui.Box) {
 // hidden ones (hiddenToolWindowsButton); it starts after the left stripe's top group and moves
 // like the other buttons.
 func (a *App) stripe(c ui.C, left bool) {
-	top, split, end := zoneLeftTop, zoneLeftBottom, zoneBottomLeft
+	side := stripeLeft
 	if !left {
-		top, split, end = zoneRightTop, zoneRightBottom, zoneBottomRight
+		side = stripeRight
 	}
 	dragging := a.draggingToolButton()
 	if len(a.chrome.hidden) == 0 {
 		// The last hidden button came back, and the list went with the "…" button.
 		a.hiddenListOpen = false
 	}
-	// Leave room for every visible button, including the extra Libraries
-	// group on the SAS stripe. Condense spacing before reducing hit areas.
-	// A long list of plugin tools can still scroll in a very short window.
-	height := c.Bounds().Height - titleBarHeight - statusBarHeight - 2*chromeToolInset
-	buttons, emptyTargets := 0, 0
-	for _, z := range [...]zone{top, split, end} {
-		n := len(a.chrome.items[z])
-		if n == 0 && dragging {
-			emptyTargets++
-		}
-		buttons += n
-	}
-	// Count the boundaries between groups, too. During a drag an empty
-	// group keeps a full-sized drop target, even on a compact stripe.
-	height -= chromeToolButton * float32(emptyTargets)
-	gaps := float32(max(0, buttons+emptyTargets-1))
+	dimensions := a.chrome.stripeDimensions(c.Bounds().Height, dragging)
+	zones, space, scroll := dimensions.groups(a.chrome, side, dragging)
 	layout := stripeGlyph(left)
-	gap := float32(chromeToolGap)
-	if gaps > 0 {
-		gap = shellClamp(shellFloor((height-layout.side*float32(buttons))/gaps), 2, gap)
-	}
-	height -= gaps * gap
-	if buttons > 0 {
-		layout.side = min(layout.side, max(24, shellFloor(height/float32(buttons))))
-	}
-	occupied := func(z zone) bool { return dragging || len(a.chrome.items[z]) > 0 }
-	// Divide the visible gap between the two drop zones. Their rectangles
-	// still touch, so even a drop between buttons has an unambiguous target.
-	var splitPad, endPad float32
-	if occupied(split) && occupied(end) {
-		splitPad = shellFloor(gap / 2)
-		endPad = gap - splitPad
-	}
+	layout.side = dimensions.side
 	clicked := -1
 	groups := func() {
-		if i := a.stripeZone(c, top, layout, gap, 0, 0, dragging); i >= 0 {
-			clicked = i
-		}
-		space := ui.Spacer(c)
-		if occupied(top) && (occupied(split) || occupied(end)) {
-			space.MinHeight(gap)
-		}
-		if i := a.stripeZone(c, split, layout, gap, 0, splitPad, dragging); i >= 0 {
-			clicked = i
-		}
-		if i := a.stripeZone(c, end, layout, gap, endPad, 0, dragging); i >= 0 {
-			clicked = i
+		for index, group := range zones {
+			if index == 1 {
+				ui.Row(c).Height(space).Shrink(0)
+			}
+			if i := a.stripeZone(c, group, layout, dimensions.gap); i >= 0 {
+				clicked = i
+			}
 		}
 	}
 	ui.Column(c).Width(stripeWidth).FillHeight().Shrink(0).Background(a.chromeFill()).Pad(chromeToolInset).Children(func() {
-		if float32(buttons)*layout.side > height {
-			ui.Scroll(c.Part("stripe-scroll").KeyInt(int(top))).Scrollbars().Fill().Children(groups)
+		if scroll {
+			ui.Scroll(c.Part("stripe-scroll").KeyInt(int(zones[0].zone))).Scrollbars().Fill().Children(groups)
 		} else {
 			groups()
 		}
@@ -392,12 +358,11 @@ func (a *App) stripe(c ui.C, left bool) {
 // catalog index of the button clicked in it, or -1. The spacer in stripe pushes the
 // split and bottom groups to the stripe's end. While a tool button is dragged, every zone is
 // at least one button high, which makes an empty zone a place the button can be dropped.
-func (a *App) stripeZone(c ui.C, z zone, layout glyphLayout, gap, before, after float32, dragging bool) int {
+func (a *App) stripeZone(c ui.C, group stripeGroup, layout glyphLayout, gap float32) int {
 	clicked := -1
-	column := ui.Column(c).Items(ui.Center).Gap(gap).PadSides(before, 0, after, 0).Shrink(0)
-	if dragging && len(a.chrome.items[z]) == 0 {
-		column = column.MinHeight(chromeToolButton + before + after)
-	}
+	z := group.zone
+	column := ui.Column(c).FillWidth().Height(group.height).Items(ui.Center).Gap(gap).
+		PadSides(group.before, 0, group.after, 0).Shrink(0)
 	column = column.Children(func() {
 		for _, i := range a.chrome.items[z] {
 			if a.chrome.catalog[i].id == itemToolWindows {

@@ -228,7 +228,7 @@ func (a *App) dragLocate(item int, source zone, point gfx.Point, viewport gfx.Si
 			return a.dragDetachedTarget(item, source, point, viewport)
 		}
 	}
-	target.before, target.mark = a.dragInsertion(item, target.zone, point.X, point.Y)
+	target.before, target.mark = a.dragInsertion(item, target.zone, point.X, point.Y, viewport.Height)
 	return target, true
 }
 
@@ -241,7 +241,7 @@ func (a *App) dragDetachedTarget(item int, source zone, point gfx.Point, viewpor
 	if !ok {
 		return dragTarget{}, false
 	}
-	before, mark := a.dragInsertion(item, z, point.X, point.Y)
+	before, mark := a.dragInsertion(item, z, point.X, point.Y, viewport.Height)
 	return dragTarget{zone: z, before: before, mark: mark, preview: preview}, true
 }
 
@@ -254,7 +254,7 @@ func (a *App) dragDetachedTarget(item int, source zone, point gfx.Point, viewpor
 // As in motty, the line crosses the whole zone (a vertical line in a bar, a horizontal
 // one in a stripe), so it reads as the place between two buttons rather than as part of
 // either.
-func (a *App) dragInsertion(item int, z zone, x, y float32) (string, gfx.Rect) {
+func (a *App) dragInsertion(item int, z zone, x, y, windowHeight float32) (string, gfx.Rect) {
 	vertical := z.vertical()
 	zr := a.chrome.zoneRects[z]
 	// position is where the line starts along the zone; before is the button it precedes.
@@ -264,7 +264,7 @@ func (a *App) dragInsertion(item int, z zone, x, y float32) (string, gfx.Rect) {
 		gap = chromeStatusGap
 	}
 	if vertical {
-		gap = chromeToolGap
+		gap = a.chrome.stripeDimensions(windowHeight, a.draggingToolButton()).gap
 		position = zr.Y + dragMarkLead
 		if z == zoneBottomLeft || z == zoneBottomRight {
 			// The empty bottom group sits at the stripe's end, so its mark belongs there.
