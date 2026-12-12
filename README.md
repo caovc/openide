@@ -15,7 +15,7 @@ OpenIDE is under active development on [feat/data-science-workbench](https://git
 | R projects | Open a folder or an `.Rproj` file. Check the directory in the workspace trust prompt. The R process starts in that directory. |
 | Syntax highlighting | Offline R, SAS and R Markdown highlighting, including R chunks in Quarto. The original Lithe grammars remain available. Java files keep plain text editing and syntax colors. |
 | R editing | Packaged builds install and enable the R plugin by default. In a trusted project, open an R script for completion, hover help and diagnostics from Posit’s open-source [Ark](https://github.com/posit-dev/ark). Ark runs separately from the interactive R session. Objects created only in the console do not automatically appear in Ark. |
-| R debugging | Set a gutter breakpoint in a project `.R` or `.Rscript` file and click the bug icon next to Run File. Step through functions, inspect the call stack and locals, and watch expressions in the native Debug window. Requires the [R plugin 0.2.0](./integrations/r/language/README.md). |
+| R debugging | Set a gutter breakpoint in a project `.R` or `.Rscript` file and click the bug icon next to Run File. Step through functions, inspect the call stack and locals, and watch expressions in the native Debug window. Requires the [R plugin 0.2.0 or newer](./integrations/r/language/README.md). |
 | R sessions | Run code and inspect console output, logs, variables, help and package documentation. Manage packages and use `renv` to initialize a project, check its status, take a snapshot or restore dependencies. |
 | Data and output | Page through data frames, sort, filter and copy rows. Browse plot history and view htmlwidgets. Use an external browser on platforms without an embedded web view. |
 | SAS | Windows only. Match the .NET service to the x64 or x86 COM registration. Browse libraries, build queries, organize program flows and inspect reports. Live SAS Workspace connectivity still needs verification on Windows. |
@@ -115,7 +115,7 @@ Install the [ACP plugin](./integrations/agents/README.md) and start or resume a 
 
 ### Plugin packages
 
-The desktop installer seeds Ark on first launch. An existing R plugin, a disabled plugin or a competing language provider takes precedence. Use the archive below for development builds, a manual update or reinstallation.
+The desktop installer seeds Ark on first launch. It updates its own unmodified, enabled plugin to compatible patch releases. Manual installations, disabled or removed plugins and competing R providers take precedence. Homebrew users should check for R plugin 0.2.1 or newer. Use the archive below for development builds, a manual update or reinstallation.
 
 Build the plugins you need from the repository root. Use Node.js 22+ for the first two packaging scripts. Packaging the R plugin requires curl and either zip/unzip on Unix or tar.exe on Windows. The SAS build also requires the .NET 10 SDK. On Linux x86_64, run `bash scripts/openide/setup-cloud-dotnet.sh` and then `source .artifacts/integrations/dotnet/activate.sh` for the build SDK. In **Settings → Plugins**, choose **Install from Disk** and select the corresponding ZIP file under `.artifacts/integrations/`.
 

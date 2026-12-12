@@ -31,7 +31,7 @@ OpenIDE 从 0.1.0 开始独立编号。若安装过显示 0.8.32 的旧预览版
 ## 启动 R 和调试器
 
 1. 安装 [Apple Silicon 版 R](https://cran.r-project.org/bin/macosx/) 4.2 或更高版本，保留共享库。打开 R，运行 `install.packages("jsonlite")`。按需安装 `renv`、`DT` 和 `htmlwidgets`。
-2. 首次启动时，应用会从自身内置的归档安装并启用 **R (Posit Ark)**。已有的安装、手动禁用和其他已启用的 R 语言服务会保留。卸载后不会在下次启动自动恢复。要重新安装或替换旧版，请用齿轮打开「设置 → 插件 → 从磁盘安装」，选择随包的 `Plugins/R-Posit-Ark.zip` 并审核权限。
+2. 首次启动时，应用会从自身内置的归档安装并启用 **R (Posit Ark)**。上次由应用安装、仍启用且文件未改动的插件，可在同一主次版本内自动更新补丁。其他 R 语言服务优先，手动安装、禁用和卸载的选择都会保留。卸载后不会在下次启动自动恢复。要重新安装或替换旧版，请用齿轮打开「设置 → 插件 → 从磁盘安装」，选择随包的 `Plugins/R-Posit-Ark.zip` 并审核权限。
 3. 打开一个可信的本地目录或 `.Rproj`。在项目中新建 `analysis.R`，将下面的代码保存到文件。选中两行，按 ⌘ Enter。双击变量面板中的 cars4 可以查看表格，图表面板可导出散点图。
 
 ```r
@@ -41,7 +41,7 @@ plot(cars4$wt, cars4$mpg, xlab = "Weight", ylab = "MPG")
 
 打开脚本后，观察底部的语言服务状态。输入 `mea` 试补全，悬停在 `mean` 上看帮助。若状态显示 Ark 未安装或已禁用，点击状态栏进入插件设置。若启动失败，查看语言服务日志。应用会查找常用的 R.framework 和 Homebrew 路径。自定义安装可以指定 `R_HOME`。
 
-如果日志提示 `Can't detect R version`，且找不到 `Cellar/r/…/library/base/DESCRIPTION`，请检查「设置 → 插件」中的 R 插件版本。0.2.1 起会核对 R 的基础包与共享库。手动安装过旧版插件时，可从磁盘安装本包的 `Plugins/R-Posit-Ark.zip`，再重启语言服务。在终端执行 `R RHOME` 可查看真实运行目录，Homebrew 通常指向 `…/lib/R`。手工设置过 `R_HOME` 时应与它一致。
+如果日志提示 `Can't detect R version`，且找不到 `Cellar/r/…/library/base/DESCRIPTION`，请检查「设置 → 插件」中的 R 插件版本。0.2.1 起会核对 R 的基础包与共享库。换包后若仍显示 0.2.0 或更早版本，可从磁盘安装本包的 `Plugins/R-Posit-Ark.zip`，再重启语言服务。在终端执行 `R RHOME` 可查看真实运行目录，Homebrew 通常指向 `…/lib/R`。手工设置过 `R_HOME` 时应与它一致。
 
 在第二行左侧点击设置断点，使用调试按钮启动新进程，查看第一行生成的对象。控制台、语言服务和调试器各有自己的 R 环境。若无法启动，请在终端确认 `R RHOME` 和 `Rscript --version` 正常，并确保应用可找到 R，然后重新启动 OpenIDE。
 

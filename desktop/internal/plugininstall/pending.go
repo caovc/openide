@@ -173,7 +173,7 @@ func (s *Service) activatePending(ctx context.Context, root, id string, begin fu
 		return errors.Join(errors.New("pending plugin update no longer matches its approval"), os.RemoveAll(dir))
 	}
 	packageDir := filepath.Join(dir, pendingPackageDirectory)
-	digest, err := pendingContentDigest(ctx, packageDir)
+	digest, err := PackageContentDigest(ctx, packageDir)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -205,9 +205,9 @@ func (s *Service) activatePending(ctx context.Context, root, id string, begin fu
 	return os.RemoveAll(dir)
 }
 
-// pendingContentDigest checks what will actually execute after a restart. It
-// walks only the staging tree and applies the same input and size limits as a ZIP.
-func pendingContentDigest(ctx context.Context, root string) (string, error) {
+// PackageContentDigest checks a staged or installed package against its
+// approval. It applies the same input and size limits as an extracted ZIP.
+func PackageContentDigest(ctx context.Context, root string) (string, error) {
 	var files []pluginpkg.File
 	var total int64
 	entries := 0

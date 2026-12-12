@@ -9,8 +9,10 @@ R Markdown and Quarto get syntax highlighting only.
 ## Build and install
 
 Packaged OpenIDE includes this plugin. The first launch installs it into the
-user plugin directory. Disabling or uninstalling the plugin persists across
-launches. Local development builds and manual upgrades use the ZIP below.
+user plugin directory. OpenIDE applies newer bundled patches to its own
+enabled, unmodified installation when the requested permissions and program
+declarations stay within the previous approval. Manual installs, disabled
+or removed plugins and competing R providers take precedence. Local development builds and manual upgrades use the ZIP below.
 Open a trusted local project and an R script to start the language service.
 The interactive console has its own runtime completion index.
 

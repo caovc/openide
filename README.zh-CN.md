@@ -15,7 +15,7 @@ OpenIDE 是面向 **R 和 SAS 数据分析**的原生桌面 IDE。它沿用 Lith
 | R 项目 | 打开项目文件夹或 `.Rproj`，检查信任提示中的目录。R 会话使用项目目录作为工作目录。 |
 | 内置高亮 | 支持 R、SAS、R Markdown 和 Quarto 中的 R 代码块。保留 Lithe 原有语法高亮，包括 `.java`。Java 文件仅用于文本编辑和高亮。 |
 | R 编辑 | 安装包默认安装并启用 R 插件。在受信任的项目中打开 R 脚本，使用 Posit 开源的 [Ark](https://github.com/posit-dev/ark) 获取代码补全、悬停帮助和诊断。语言服务与交互式 R 控制台各自运行，控制台里临时创建的对象不会自动同步到 Ark。 |
-| R 调试 | 在项目内的 `.R` 或 `.Rscript` 脚本左侧设置断点，点击运行文件旁的调试按钮。使用原生调试窗口查看调用栈和变量、监视表达式和单步执行。需要 [R 插件 0.2.0](./integrations/r/language/README.md)。 |
+| R 调试 | 在项目内的 `.R` 或 `.Rscript` 脚本左侧设置断点，点击运行文件旁的调试按钮。使用原生调试窗口查看调用栈和变量、监视表达式和单步执行。需要 [R 插件 0.2.0 或更高版本](./integrations/r/language/README.md)。 |
 | R 会话 | 在数据科学工具窗口执行代码，查看控制台、日志、变量、帮助和包文档。可加载和管理包，使用 `renv` 初始化环境、检查状态、生成快照和还原项目依赖。 |
 | 数据与输出 | 分页查看数据框，按列排序、筛选和复制数据。查看图表历史和 htmlwidgets，缺少内嵌网页支持时可用浏览器打开。 |
 | SAS | Windows 专用的 .NET 语言服务和执行服务。按本机 COM 位数选择 x64 或 x86。可浏览逻辑库、生成查询和分析程序、组织流程、检查日志和报表。实际 COM 连接仍需 Windows 环境验证。 |
@@ -117,7 +117,7 @@ plot(cars$wt, cars$mpg, xlab = "Weight", ylab = "MPG")
 
 ### 插件安装包
 
-桌面安装包首次启动时默认安装并启用 Ark。已有的安装、禁用选择或其他已启用的 R 语言服务会保留。源码开发、手动更新和卸载后重新安装时可使用下列命令。
+桌面安装包首次启动时默认安装并启用 Ark。仍启用且未经改动的内置插件会随应用更新兼容的补丁。手动安装、禁用、卸载的选择及其他 R 语言服务会保留。使用 Homebrew R 时，请确认 R 插件为 0.2.1 或更高版本。源码开发、手动更新和卸载后重新安装时可使用下列命令。
 
 在仓库根目录按需执行下列命令。前两项打包脚本使用 Node.js 22+。R 插件打包还需要 curl 和 zip/unzip（Windows 上使用 tar.exe），SAS 构建需要 .NET 10 SDK。Linux x86_64 构建机可运行 `bash scripts/openide/setup-cloud-dotnet.sh`，再执行 `source .artifacts/integrations/dotnet/activate.sh` 激活 SDK。构建后在“设置 → 插件”中选择从磁盘安装，使用 `.artifacts/integrations/` 下对应的插件 ZIP 文件。
 
