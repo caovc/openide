@@ -414,3 +414,125 @@ func TestScienceConsoleSignatureHelp(t *testing.T) {
 	default:
 	}
 }
+
+func TestScienceConsolePreview(t *testing.T) {
+	h, k, server := fakeConsoleArk(t)
+	a, s := h.app, &h.app.project.science
+	v := &s.panels
+	const (
+		frameType     = "data.frame"
+		frameShape    = "150 \u00d7 5"
+		vectorPreview = "1, 2, 3, 4 \u2026 [10]"
+	)
+	s.objects = []datasession.Object{
+		{Name: "flowers", Type: frameType, Summary: frameShape, Table: true, Rows: 150, Columns: 5},
+		{Name: "counts", Type: "integer", Summary: vectorPreview},
+	}
+	s.tables.open = map[string]*scienceTableTab{
+		"flowers": {member: "flowers", page: &datasession.Table{
+			Name: "flowers", Columns: []datasession.Column{{Name: "NotFromArk", Type: "numeric"}},
+		}},
+	}
+	colliding := consoleSnapshotPreviewFor(h.app.language(), s, []integrations.ConsoleSuggestion{{
+		Kind: integrations.ConsoleColumn, Label: "flowers",
+	}}, 0)
+	if colliding.typeName != "" || colliding.value != "" {
+		t.Fatal("a column after $ or [[ must keep Ark's name instead of an object preview")
+	}
+
+	ask := func(draft string) core.PluginSemanticRequest {
+		t.Helper()
+		v.prompt.SetText(draft)
+		if v.editor == nil {
+			v.editor = v.prompt.GetEditor()
+		}
+		v.editor.MoveTo(utf8.RuneCountInString(draft), false)
+		h.redraw()
+		v.editor.MoveTo(utf8.RuneCountInString(draft), false)
+		if err := h.driver.Key(gfx.KeySpace, gfx.ModifierControl); err != nil {
+			t.Fatal(err)
+		}
+		if v.suggestions.ark == nil || !v.suggestions.ark.manual {
+			t.Fatal("completion did not ask the language service")
+		}
+		select {
+		case req := <-k.requests:
+			return req
+		case <-time.After(3 * time.Second):
+			t.Fatal("completion request did not start")
+			return core.PluginSemanticRequest{}
+		}
+	}
+	reply := func(req core.PluginSemanticRequest, items ...core.PluginSemanticCompletionItem) {
+		t.Helper()
+		a.applyPluginSemanticEvent(server, core.BackendEvent{
+			URI: req.URI, Method: pluginMethodCompletion, OperationID: req.OperationID, Result: completionResult(t, items...),
+		})
+	}
+	visible := func(what, value string) {
+		t.Helper()
+		if h.shows(value) {
+			return
+		}
+		shown := make([]string, 0, len(h.driver.Snapshot().Labels))
+		for _, label := range h.driver.Snapshot().Labels {
+			if strings.TrimSpace(label.Value) != "" {
+				shown = append(shown, label.Value)
+			}
+		}
+		t.Fatalf("%s: console hid %q\nvisible: %q", what, value, shown)
+	}
+
+	req := ask("")
+	reply(req,
+		core.PluginSemanticCompletionItem{Label: "flowers", InsertText: "flowers"},
+		core.PluginSemanticCompletionItem{Label: "counts", InsertText: "counts"},
+	)
+	h.await("object completions", func() bool {
+		m := &v.suggestions
+		items := m.edits.Items
+		return m.ark == nil && m.open && m.list.Selected() == 0 && len(items) == 2 &&
+			items[0].Label == "flowers" && items[1].Label == "counts" && v.prompt.Text() == ""
+	})
+	h.popupHit("flowers")
+	visible("selected data frame", frameType)
+	visible("selected data frame", frameShape)
+	if h.shows(vectorPreview) {
+		t.Fatal("the unselected vector preview was shown")
+	}
+	if len(v.history) != 0 {
+		t.Fatal("showing a preview submitted the draft")
+	}
+	select {
+	case extra := <-k.requests:
+		t.Fatalf("selecting a candidate requested %s", extra.Operation)
+	default:
+	}
+
+	h.key(gfx.KeyDown)
+	if v.suggestions.list.Selected() != 1 || v.prompt.Text() != "" {
+		t.Fatalf("vector selection changed the draft or landed on %d", v.suggestions.list.Selected())
+	}
+	h.popupHit("counts")
+	visible("selected vector", vectorPreview)
+	if h.shows(frameShape) || h.shows(frameType) {
+		t.Fatal("the data frame preview stayed after selecting the vector")
+	}
+
+	field := consoleLSPField
+	req = ask("flowers$")
+	reply(req, core.PluginSemanticCompletionItem{
+		Label: "Sepal.Width", InsertText: "Sepal.Width", Kind: &field, Detail: "numeric",
+	})
+	h.await("column completion", func() bool {
+		m := &v.suggestions
+		items := m.edits.Items
+		return m.ark == nil && m.open && len(items) == 1 && items[0].Kind == integrations.ConsoleColumn &&
+			items[0].Label == "Sepal.Width" && v.prompt.Text() == "flowers$"
+	})
+	h.popupHit("Sepal.Width")
+	visible("Ark column", "Sepal.Width")
+	if h.shows("NotFromArk") || h.shows(frameShape) {
+		t.Fatal("column completion built a column list or reused the data frame preview")
+	}
+}

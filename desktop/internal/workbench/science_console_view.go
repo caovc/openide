@@ -1,6 +1,10 @@
 package workbench
 
 import (
+	"strconv"
+	"strings"
+
+	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/desktop/internal/treelist"
@@ -12,7 +16,7 @@ import (
 
 const scienceConsoleVisibleRows = 7
 
-func (a *App) scienceConsoleChoices(c ui.C, list *ui.ListState, count int, label, keys string, item func(int) (gfx.Icon, string, string), pick func(int)) {
+func (a *App) scienceConsoleChoices(c ui.C, list *ui.ListState, count int, label, keys string, item func(int) (gfx.Icon, string, string), pick func(int), preview consoleSnapshotPreview) {
 	if count == 0 {
 		ui.Text(c, a.text.Console.NoMatches).Color(a.colors.Subtle).Pad(10)
 		return
@@ -35,6 +39,7 @@ func (a *App) scienceConsoleChoices(c ui.C, list *ui.ListState, count int, label
 	if list.Selected() < 0 {
 		list.Select(0)
 	}
+	a.scienceConsoleObjectPreview(c, preview)
 	ui.Divider(c)
 	ui.Row(c).FillWidth().Items(ui.Center).PadSides(5, 10, 5, 10).Children(func() {
 		ui.Text(c, label).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().Grow(1).MinWidth(0)
@@ -66,6 +71,7 @@ func (a *App) scienceSuggestions(c ui.C, s *scienceState, field ui.Box) {
 			keys = i18n.Shared(lang, "desktop.science.console.manualKeys")
 		}
 		ui.Column(c).FillWidth().Children(func() {
+			preview := consoleSnapshotPreviewFor(lang, s, m.edits.Items, m.list.Selected())
 			a.scienceConsoleChoices(c, &m.list, len(m.edits.Items), label, keys, func(i int) (gfx.Icon, string, string) {
 				item := m.edits.Items[i]
 				source := item.Source
@@ -74,7 +80,7 @@ func (a *App) scienceSuggestions(c ui.C, s *scienceState, field ui.Box) {
 				}
 				icon, name, detail := consoleSuggestionChoice(lang, item, source)
 				return icon, name, withConsoleNote(detail, item.Documentation)
-			}, v.insertSuggestion)
+			}, v.insertSuggestion, preview)
 		})
 	}) {
 		m.close()
@@ -155,6 +161,94 @@ func (a *App) scienceConsoleSignature(c ui.C, s *scienceState, field ui.Box) {
 	}
 }
 
+// consoleSnapshotPreview is the variable-panel text already stored for the
+// highlighted completion. A data-frame-like object contributes its type and
+// its stored dimensions; any other object contributes its short summary.
+type consoleSnapshotPreview struct {
+	typeName, value string
+}
+
+// consoleSnapshotPreviewFor reads the current object snapshot. It does not
+// evaluate the draft, and a column after "$" or "[[" keeps the name Ark
+// already returned.
+func consoleSnapshotPreviewFor(lang i18n.Language, s *scienceState, items []integrations.ConsoleSuggestion, selected int) consoleSnapshotPreview {
+	if s == nil || len(items) == 0 {
+		return consoleSnapshotPreview{}
+	}
+	if selected < 0 || selected >= len(items) {
+		selected = 0
+	}
+	name := consoleSuggestionObjectName(items[selected])
+	if name == "" {
+		return consoleSnapshotPreview{}
+	}
+	object, ok := consoleSnapshotObject(s, name)
+	if !ok {
+		return consoleSnapshotPreview{}
+	}
+	return consoleObjectPreview(lang, object)
+}
+
+func consoleSuggestionObjectName(item integrations.ConsoleSuggestion) string {
+	switch item.Kind {
+	case integrations.ConsoleColumn, integrations.ConsoleHistory, integrations.ConsoleArgument, integrations.ConsolePackageName:
+		return ""
+	}
+	name := item.Label
+	if item.Kind == integrations.ConsoleFunction {
+		name = strings.TrimSuffix(name, "()")
+	}
+	if name == "" || strings.Contains(name, "::") || strings.Contains(name, "$") || strings.Contains(name, "[") {
+		return ""
+	}
+	return name
+}
+
+func consoleSnapshotObject(s *scienceState, name string) (datasession.Object, bool) {
+	if object, ok := consoleObjectNamed(s.objects, name); ok {
+		return object, true
+	}
+	return consoleObjectNamed(s.panels.objects.builtins, name)
+}
+
+func consoleObjectNamed(objects []datasession.Object, name string) (datasession.Object, bool) {
+	for i := range objects {
+		if objects[i].Name == name {
+			return objects[i], true
+		}
+	}
+	return datasession.Object{}, false
+}
+
+func consoleObjectPreview(lang i18n.Language, object datasession.Object) consoleSnapshotPreview {
+	if object.Table {
+		dims := object.Summary
+		if dims == "" {
+			dims = i18n.SharedFormat(lang, "desktop.science.grid.size", map[string]string{
+				"rows":    strconv.Itoa(object.Rows),
+				"columns": strconv.Itoa(object.Columns),
+			})
+		}
+		return consoleSnapshotPreview{typeName: object.Type, value: dims}
+	}
+	return consoleSnapshotPreview{value: object.Summary}
+}
+
+func (a *App) scienceConsoleObjectPreview(c ui.C, preview consoleSnapshotPreview) {
+	if preview.typeName == "" && preview.value == "" {
+		return
+	}
+	small := a.theme.Metrics.FontSizeS
+	ui.Column(c).FillWidth().PadX(10).PadY(4).Gap(2).Children(func() {
+		if preview.typeName != "" {
+			ui.Wrap(c, preview.typeName).FillWidth().FontSize(small).LineHeight(16).Color(a.colors.Subtle)
+		}
+		if preview.value != "" {
+			ui.Wrap(c, preview.value).FillWidth().FontSize(small).LineHeight(16).Color(a.colors.Text)
+		}
+	})
+}
+
 // withConsoleNote puts the language server's documentation at the end of a row.
 func withConsoleNote(detail, documentation string) string {
 	note := truncateDisplayText(documentation, 180)
@@ -187,7 +281,7 @@ func (a *App) scienceHistory(c ui.C, v *sciencePanels) {
 			v.filterHistory()
 			a.scienceConsoleChoices(c, &h.list, len(h.depths), title, keys, func(i int) (gfx.Icon, string, string) {
 				return icons.History, truncateDisplayText(v.history[len(v.history)-h.depths[i]], 96), ""
-			}, func(i int) { v.pickHistory(i, false) })
+			}, func(i int) { v.pickHistory(i, false) }, consoleSnapshotPreview{})
 			if field.Submitted() {
 				c.After(func() { v.pickHistory(h.list.Selected(), false) })
 			}
