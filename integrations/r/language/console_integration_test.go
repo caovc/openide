@@ -81,7 +81,7 @@ func TestConsoleArkReattachIntegration(t *testing.T) {
 			var m map[string]any
 			data, tagged := strings.CutPrefix(scanner.Text(), "tag:")
 			if !tagged || json.Unmarshal([]byte(data), &m) != nil || m["id"] != float64(id) || (m["ok"] == true) != ok {
-				t.Fatalf("unexpected frame for request %d: %.160s", id, data)
+				t.Fatalf("unexpected frame for request %d", id)
 			}
 			return m
 		}
@@ -116,8 +116,9 @@ func TestConsoleArkReattachIntegration(t *testing.T) {
 		t.Fatal("interruption replaced the kernel")
 	}
 	check()
-	send(`{"id":5,"op":"stop"}`)
-	receive(5, true)
+	checkConsoleInput(t, send, receive, pid)
+	send(`{"id":10,"op":"stop"}`)
+	receive(10, true)
 	stop()
 	for _, name := range []string{consoleConnection, "request.json", "response.json"} {
 		if _, err := os.Lstat(filepath.Join(dir, name)); !os.IsNotExist(err) {

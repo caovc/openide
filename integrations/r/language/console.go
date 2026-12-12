@@ -26,36 +26,48 @@ const (
 )
 
 type consoleRequest struct {
-	ID            int    `json:"id"`
-	Op            string `json:"op"`
-	Interruptible bool   `json:"interruptible"`
-	data          []byte
+	ID               int     `json:"id"`
+	Op               string  `json:"op"`
+	Interruptible    bool    `json:"interruptible"`
+	InteractiveInput bool    `json:"interactiveInput"`
+	Token            string  `json:"token"`
+	Value            *string `json:"value"`
+	data             []byte
 }
 
 type console struct {
 	session
-	dir, prefix    string
-	out            io.Writer
-	shell, control zmq4.Socket
-	incoming       chan message
-	failures       chan error
-	requests       chan consoleRequest
-	next           *consoleRequest
+	dir, prefix           string
+	passwordPrefix        string
+	out                   io.Writer
+	shell, control, stdin zmq4.Socket
+	incoming              chan message
+	failures              chan error
+	requests              chan consoleRequest
+	next                  *consoleRequest
 }
 
-func (s session) console(ctx, boot context.Context, p ports, dir string) error {
+func (s session) console(ctx, boot context.Context, p ports, dir, passwordTag string) error {
+	if p.Stdin == 0 {
+		return errors.New("missing Ark stdin port")
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	// Jupyter routes input requests to the DEALER with the same identity
+	// as the shell that sent the execute_request.
+	identity := zmq4.WithID(zmq4.SocketIdentity(s.id))
 	c := console{session: s, dir: dir, prefix: os.Getenv("OPENIDE_REPLY_PREFIX"), out: os.Stdout,
-		shell: zmq4.NewDealer(ctx), control: zmq4.NewDealer(ctx),
-		incoming: make(chan message), failures: make(chan error, 4), requests: make(chan consoleRequest)}
+		passwordPrefix: "[openide:password:" + passwordTag + "]",
+		shell:          zmq4.NewDealer(ctx, identity), stdin: zmq4.NewDealer(ctx, identity), control: zmq4.NewDealer(ctx),
+		incoming: make(chan message), failures: make(chan error, 5), requests: make(chan consoleRequest)}
+	defer c.stdin.Close()
+	defer c.control.Close()
+	defer c.shell.Close()
 	if len(c.prefix) > 256 || strings.ContainsAny(c.prefix, "\r\n") {
 		return errors.New("invalid console reply marker")
 	}
 	events := zmq4.NewSub(ctx)
 	defer events.Close()
-	defer c.control.Close()
-	defer c.shell.Close()
 	stop := context.AfterFunc(boot, cancel)
 	defer stop()
 	if err := s.subscribe(events, p.IOPub); err != nil {
@@ -67,9 +79,13 @@ func (s session) console(ctx, boot context.Context, p ports, dir string) error {
 	if err := c.control.Dial(endpoint(p.Control)); err != nil {
 		return err
 	}
+	if err := c.stdin.Dial(endpoint(p.Stdin)); err != nil {
+		return err
+	}
 	go c.readKernel(ctx, events, "status")
 	go c.readKernel(ctx, c.shell, "execute_reply")
 	go c.readKernel(ctx, c.control, "interrupt_reply")
+	go c.readKernel(ctx, c.stdin, "input_request")
 	go c.readInput(ctx, os.Stdin)
 	if err := c.execute(ctx, consoleRequest{}, consoleBootstrap); err != nil {
 		if errors.Is(err, errConsoleJSONLite) {
@@ -118,7 +134,7 @@ func (c *console) nextRequest(ctx context.Context) (consoleRequest, error) {
 			return consoleRequest{}, err
 		case <-c.incoming: // Ignore status from the attached language service.
 		case req := <-c.requests:
-			if req.Op != "arkInterrupt" {
+			if req.Op != "arkInterrupt" && req.Op != "arkInputReply" {
 				return req, nil // A closed stdin returns the zero ID.
 			}
 		}
@@ -129,10 +145,21 @@ func (c *console) readInput(ctx context.Context, r io.Reader) {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 64<<10), maxConsoleFrame+2)
 	for scanner.Scan() {
-		req := consoleRequest{data: bytes.Clone(scanner.Bytes())}
-		if !utf8.Valid(req.data) || json.Unmarshal(req.data, &req) != nil || req.ID < 1 || req.Op == "" {
+		line := scanner.Bytes()
+		var req consoleRequest
+		if !utf8.Valid(line) || json.Unmarshal(line, &req) != nil || req.ID < 1 || req.Op == "" {
 			c.failures <- errors.New("invalid console request")
 			return
+		}
+		if req.Op == "arkInputReply" {
+			// stdin values must never be copied into the dispatch file.
+			clear(line)
+		} else if req.Token != "" || req.Value != nil {
+			clear(line)
+			c.failures <- errors.New("unexpected console input payload")
+			return
+		} else {
+			req.data = bytes.Clone(line)
 		}
 		select {
 		case c.requests <- req:
@@ -186,6 +213,9 @@ func (c *console) exchange(ctx context.Context, req consoleRequest) error {
 		return err
 	}
 	runErr := c.execute(ctx, req, consoleDispatch)
+	if errors.Is(runErr, errConsoleInputDenied) {
+		return c.reply([]byte(fmt.Sprintf(`{"id":%d,"ok":false,"error":"Interactive input is not available for this request"}`, req.ID)))
+	}
 	if runErr != nil && !errors.Is(runErr, errEarlyInterrupt) {
 		return runErr
 	}
@@ -201,8 +231,9 @@ func (c *console) exchange(ctx context.Context, req consoleRequest) error {
 		ID           int
 		OK           *bool
 		ExecutingPID int
+		InputRequest json.RawMessage
 	}
-	if !utf8.Valid(data) || bytes.ContainsAny(data, "\r\n") || json.Unmarshal(data, &frame) != nil || frame.ID != req.ID || frame.OK == nil || frame.ExecutingPID != 0 {
+	if !utf8.Valid(data) || bytes.ContainsAny(data, "\r\n") || json.Unmarshal(data, &frame) != nil || frame.ID != req.ID || frame.OK == nil || frame.ExecutingPID != 0 || frame.InputRequest != nil {
 		return errors.New("invalid Ark console response")
 	}
 	return c.reply(data)
@@ -215,8 +246,9 @@ var errConsoleJSONLite = errors.New("The R session requires the jsonlite package
 // can arrive in any order, including after an unrelated LSP comm message.
 func (c *console) execute(ctx context.Context, req consoleRequest, code string) error {
 	id := rand.Text()
+	allowInput := code == consoleDispatch && req.Op == "execute" && req.Interruptible && req.InteractiveInput
 	if err := c.sendID(c.shell, id, "execute_request", nil, map[string]any{
-		"code": code, "silent": true, "store_history": false, "allow_stdin": false,
+		"code": code, "silent": true, "store_history": false, "allow_stdin": allowInput,
 		"user_expressions": struct{}{}, "stop_on_error": false,
 	}); err != nil {
 		return err
@@ -229,6 +261,26 @@ func (c *console) execute(ctx context.Context, req consoleRequest, code string) 
 	var failed error
 	var controlID string
 	var ack, drain, eof <-chan time.Time
+	var prompt consolePrompt
+	interrupt := func() error {
+		if interrupted {
+			return nil
+		}
+		if prompt.token != "" {
+			prompt = consolePrompt{}
+			drain = time.After(5 * time.Second)
+		}
+		interrupted, controlID = true, rand.Text()
+		ack = time.After(5 * time.Second)
+		return c.sendID(c.control, controlID, "interrupt_request", nil, struct{}{})
+	}
+	arm := func() error {
+		if armed || replied || idle || req.Op != "execute" || !req.Interruptible {
+			return nil
+		}
+		armed = true
+		return c.reply([]byte(fmt.Sprintf(`{"id":%d,"executingPID":%d}`, req.ID, os.Getpid())))
+	}
 	for !idle || !replied || controlID != "" {
 		select {
 		case <-ctx.Done():
@@ -247,18 +299,39 @@ func (c *console) execute(ctx context.Context, req consoleRequest, code string) 
 				input, eof = nil, time.After(2*time.Second)
 				continue
 			}
+			if next.Op == "arkInputReply" {
+				if interrupted || replied || idle || next.ID != req.ID || prompt.token == "" || next.Token != prompt.token {
+					continue
+				}
+				value, valid := prompt.value(next.Value)
+				if !valid {
+					if err := interrupt(); err != nil {
+						return err
+					}
+					continue
+				}
+				if err := c.send(c.stdin, "input_reply", prompt.header, map[string]string{"value": value}); err != nil {
+					return err
+				}
+				prompt = consolePrompt{}
+				continue
+			}
 			if next.Op != "arkInterrupt" {
 				c.next, input = &next, nil
+				if prompt.token != "" && !replied && !idle {
+					// A queued stop must not strand the kernel at readline().
+					if err := interrupt(); err != nil {
+						return err
+					}
+				}
 				continue
 			}
 			if !armed || interrupted || replied || idle || next.ID != req.ID {
 				continue
 			}
-			interrupted, controlID = true, rand.Text()
-			if err := c.sendID(c.control, controlID, "interrupt_request", nil, struct{}{}); err != nil {
+			if err := interrupt(); err != nil {
 				return err
 			}
-			ack = time.After(5 * time.Second)
 		case m := <-c.incoming:
 			parent := m.parentID()
 			if m.Kind == "interrupt_reply" && controlID != "" && parent == controlID {
@@ -266,6 +339,38 @@ func (c *console) execute(ctx context.Context, req consoleRequest, code string) 
 				continue
 			}
 			if parent != id {
+				continue
+			}
+			if m.Kind == "input_request" {
+				if replied || idle {
+					continue
+				}
+				if interrupted {
+					// Input may cross an earlier control message on the wire.
+					// Never keep waiting indefinitely for a cancelled prompt.
+					if drain == nil {
+						drain = time.After(5 * time.Second)
+					}
+					continue
+				}
+				// Ark may send a request even with allow_stdin=false. Keep the
+				// policy at the host boundary, including noninteractive jobs.
+				if !allowInput || prompt.token != "" || input == nil {
+					failed = errConsoleInputDenied
+					drain = time.After(5 * time.Second)
+					if err := interrupt(); err != nil {
+						return err
+					}
+					continue
+				}
+				if err := arm(); err != nil {
+					return err
+				}
+				var err error
+				prompt, err = c.ask(req.ID, m)
+				if err != nil {
+					return err
+				}
 				continue
 			}
 			var result struct {
@@ -285,9 +390,8 @@ func (c *console) execute(ctx context.Context, req consoleRequest, code string) 
 			case "status":
 				if result.State == "idle" {
 					idle = true
-				} else if result.State == "busy" && !armed && !replied && !idle && req.Op == "execute" && req.Interruptible {
-					armed = true
-					if err := c.reply([]byte(fmt.Sprintf(`{"id":%d,"executingPID":%d}`, req.ID, os.Getpid()))); err != nil {
+				} else if result.State == "busy" {
+					if err := arm(); err != nil {
 						return err
 					}
 				}
@@ -297,7 +401,7 @@ func (c *console) execute(ctx context.Context, req consoleRequest, code string) 
 			}
 		}
 	}
-	if interrupted {
+	if interrupted && code == consoleDispatch {
 		// Ark acknowledges sending the interrupt, not its delivery on R's
 		// main thread. If the expression had just finished, consume the
 		// pending interrupt before accepting another desktop command.
@@ -305,6 +409,9 @@ func (c *console) execute(ctx context.Context, req consoleRequest, code string) 
 		defer cancel()
 		if err := c.execute(drainCtx, consoleRequest{}, consoleDrain); err != nil {
 			return err
+		}
+		if failed != nil {
+			return failed
 		}
 		if !ok {
 			return errEarlyInterrupt

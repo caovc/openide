@@ -12,7 +12,7 @@ Packaged OpenIDE includes this plugin. The first launch installs it into the
 user plugin directory. OpenIDE applies newer bundled patches to its own
 enabled, unmodified installation when the requested permissions and program
 declarations stay within the previous approval. Manual installs, disabled
-or removed plugins and competing R providers take precedence. The console requires the verified plugin included with this build (0.2.2).
+or removed plugins and competing R providers take precedence. The console requires the verified plugin included with this build (0.2.3).
 A manual install must match the bundled files. For a development build, run
 `./scripts/desktop/with-ark.sh run -tags dev ./cmd/openide` at the repo root.
 
@@ -54,6 +54,15 @@ The console runs in an interactive Ark kernel with `--vanilla`. Install
 the kernel and implements object, table, package, plot and documentation
 operations there. A language server restart preserves session variables.
 Set `R_LIBS_USER` before launch to select a shared library directory.
+
+For interactive submissions, the adapter uses the kernel's signed Jupyter
+stdin channel. It correlates each reply with a single prompt and execution.
+Press Enter to answer `readline()` or Esc to interrupt the calculation.
+The desktop keeps answers out of command history. The default Ark
+`askpass` callback requests a masked field and preserves surrounding spaces.
+The running R code receives your answer and may store or print it. Only
+supply secrets to code you trust. Agent calls and background requests
+cannot open an input prompt.
 
 On macOS, the adapter checks both `lib/libR.dylib` and
 `library/base/DESCRIPTION`. Homebrew exposes a library link in the package

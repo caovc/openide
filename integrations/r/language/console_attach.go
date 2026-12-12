@@ -22,7 +22,7 @@ func kernelEnvironment(env []string, dir string, console bool) []string {
 	for _, kv := range env {
 		key, _, _ := strings.Cut(kv, "=")
 		switch strings.ToUpper(key) {
-		case "OPENIDE_REPLY_PREFIX", "OPENIDE_ARK_ATTACH", "OPENIDE_ARK_SESSION_DIR":
+		case "OPENIDE_REPLY_PREFIX", "OPENIDE_ARK_ATTACH", "OPENIDE_ARK_SESSION_DIR", "OPENIDE_ARK_PASSWORD_TOKEN":
 			continue
 		}
 		filtered = append(filtered, kv)

@@ -95,6 +95,13 @@ func run(ctx context.Context) error {
 	cmd := exec.Command(ark, "--connection_file", file, "--session-mode", mode,
 		"--default-repos", "none", "--", "--interactive", "--vanilla")
 	cmd.Env = kernelEnvironment(env, state, console)
+	var passwordTag string
+	if console {
+		// Distinguish this session's askpass wrapper from a plain readline
+		// prompt. The tag is independent of all protocol credentials.
+		passwordTag = rand.Text()
+		cmd.Env = append(cmd.Env, "OPENIDE_ARK_PASSWORD_TOKEN="+passwordTag)
+	}
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("cannot start the bundled Ark executable. Check its permissions and CPU architecture: %w", err)
@@ -122,7 +129,7 @@ func run(ctx context.Context) error {
 	if console {
 		// The registration reply is queued asynchronously. Keep its socket
 		// alive through the first successful kernel exchange.
-		return s.console(lifetime, boot, p, state)
+		return s.console(lifetime, boot, p, state, passwordTag)
 	}
 	conn, err := s.connect(boot, p, false)
 	if err != nil {

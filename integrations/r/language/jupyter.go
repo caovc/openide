@@ -26,6 +26,7 @@ type ports struct {
 	Shell   uint16 `json:"shell_port"`
 	IOPub   uint16 `json:"iopub_port"`
 	Control uint16 `json:"control_port"`
+	Stdin   uint16 `json:"stdin_port,omitempty"`
 }
 
 const delimiter = "<IDS|MSG>"
