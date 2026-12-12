@@ -168,7 +168,20 @@ func (t Task) selection() (fields, group, alias string, err error) {
 	return fields + " as " + alias, group, alias, nil
 }
 
-func (t Task) sql(src, out string) (string, error) {
+// BuildValidation checks the structured query and asks PROC SQL to validate
+// only its SELECT. Never rewrite an executable program or accept raw SQL.
+func (t Task) BuildValidation() (string, error) {
+	if t.Mode != "query" {
+		return "", ErrTask
+	}
+	src, _, err := t.tables()
+	if err != nil {
+		return "", err
+	}
+	return t.sql(src, "", true)
+}
+
+func (t Task) sql(src, out string, validate bool) (string, error) {
 	join, err := t.join()
 	if err != nil {
 		return "", err
@@ -186,12 +199,15 @@ func (t Task) sql(src, out string) (string, error) {
 		return "", err
 	}
 	var b strings.Builder
-	if out == "" {
-		b.WriteString("proc sql outobs=100;\n")
-	} else {
-		b.WriteString("proc sql;\n  create table " + out + " as\n")
+	switch {
+	case validate:
+		b.WriteString("proc sql;\n  validate ")
+	case out == "":
+		b.WriteString("proc sql outobs=100;\n  ")
+	default:
+		b.WriteString("proc sql;\n  create table " + out + " as\n  ")
 	}
-	b.WriteString("  select " + fields + "\n  from " + src + " as a")
+	b.WriteString("select " + fields + "\n  from " + src + " as a")
 	if join != "" {
 		b.WriteString("\n" + strings.TrimSuffix(join, "\n"))
 	}

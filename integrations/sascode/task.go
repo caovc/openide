@@ -170,23 +170,32 @@ func (t Task) names(numeric bool) ([]string, error) {
 	return names, nil
 }
 
-// Build returns no partial program on validation failure.
-func (t Task) Build() (string, error) {
-	var src, out, file string
-	var err error
+// Check the same source and destination names when previewing, validating
+// and running a task, even when a validation program will omit the target.
+func (t Task) tables() (src, out string, err error) {
 	if t.Mode != "import" {
 		if src, err = tableName(t.Source.Name, false); err != nil {
-			return "", err
+			return "", "", err
 		}
 	}
 	if t.Mode == "sort" || t.Mode == "import" || t.Mode == "query" && t.Target != "" {
 		if out, err = tableName(t.Target, true); err != nil {
-			return "", err
+			return "", "", err
 		}
 		if strings.EqualFold(t.Target, t.Source.Name) || t.Join.Kind != "" && strings.EqualFold(t.Target, t.Join.Table.Name) {
-			return "", ErrTarget
+			return "", "", ErrTarget
 		}
 	}
+	return src, out, nil
+}
+
+// Build returns no partial program on validation failure.
+func (t Task) Build() (string, error) {
+	src, out, err := t.tables()
+	if err != nil {
+		return "", err
+	}
+	var file string
 	if t.Mode == "import" || t.Mode == "export" {
 		if file, err = csvFile(t.File); err != nil {
 			return "", err
@@ -200,7 +209,7 @@ func (t Task) Build() (string, error) {
 	case "contents":
 		return fmt.Sprintf("proc contents data=%s varnum;\nrun;\n", src), nil
 	case "query":
-		return t.sql(src, out)
+		return t.sql(src, out, false)
 	}
 	where, err := t.where()
 	if err != nil {
