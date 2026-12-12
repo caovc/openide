@@ -132,6 +132,89 @@ test("console persists values, separates diagnostics, and survives parse and eva
   assert.match(final.output, /42/);
 });
 
+test("mergeConsole keeps stdout, messages and warnings in order without changing other callers", t => {
+  const { run, diagnostics, output } = fixture(t, "merged-reply:");
+  const gui = code => ({ ...execute(code), mergeConsole: true });
+  const [first, split, fail, again, bad, clear] = run(
+    gui('x <- 40; cat("a"); message("乙"); cat("c\\n"); warning("notice", call.=FALSE); x + 2'),
+    execute('cat("a"); message("separate"); warning("log only", call.=FALSE); cat("b")'),
+    gui('message("before"); cat("failure"); stop("boom")'),
+    gui('message("after"); x + 1'),
+    { ...execute("injected <- TRUE"), mergeConsole: "yes" },
+    { op: "clearObjects", expectedObjects: ["x"], mergeConsole: true },
+  );
+  for (const reply of [first, split, again, clear]) assert.ok(reply.ok, reply.error);
+  assert.match(first.output, /^a乙\r?\nc\r?\n.*notice\r?\n\[1\] 42\r?\n$/);
+  assert.equal(first.log, "");
+  assert.equal(split.output, "ab");
+  assert.match(split.log, /separate[\s\S]*log only/);
+  assert.equal(fail.ok, false);
+  assert.equal(fail.error, "boom");
+  assert.match(fail.output, /^before\r?\nfailure$/);
+  assert.equal(fail.log, "");
+  assert.match(again.output, /^after\r?\n\[1\] 41\r?\n$/);
+  assert.equal(bad.ok, false);
+  assert.deepEqual(clear.objects, []);
+  assert.deepEqual(diagnostics, []);
+  assert.ok(!readdirSync(output).some(name => /^(console|messages)-/.test(name)));
+});
+
+test("mergeConsole respects suppressed, deferred and escalated R warning settings", t => {
+  const { run } = fixture(t);
+  const gui = code => ({ ...execute(code), mergeConsole: true });
+  const [deferred, after, handled, hidden, escalated, next] = run(
+    gui('options(warn=0); warning("deferred", call.=FALSE); suppressWarnings(warning("muted")); cat("tail\\n")'),
+    gui('cat(getOption("warn")); message("next")'),
+    gui('withCallingHandlers(warning("custom"), warning=function(w) invokeRestart("muffleWarning")); cat("ok")'),
+    gui('options(warn=-1); warning("hidden"); cat("quiet")'),
+    gui('options(warn=2); message("before"); warning("escalated")'),
+    gui('cat(getOption("warn")); options(warn=1); message("restored")'),
+  );
+  for (const reply of [deferred, after, handled, hidden, next]) assert.ok(reply.ok, reply.error);
+  assert.match(deferred.output, /^tail\r?\n[\s\S]*deferred/);
+  assert.equal(deferred.output.split("deferred").length, 2);
+  assert.doesNotMatch(deferred.output, /muted/);
+  assert.match(after.output, /^0next\r?\n$/);
+  assert.equal(handled.output, "ok");
+  assert.equal(hidden.output, "quiet");
+  assert.equal(escalated.ok, false);
+  assert.match(escalated.error, /escalated/);
+  assert.match(escalated.output, /^before\r?\n$/);
+  assert.match(next.output, /^2restored\r?\n$/);
+});
+
+test("mergeConsole respects user sinks and recovers after a stream bypasses capture", t => {
+  const { run, project, diagnostics } = fixture(t, "sink-reply:");
+  const gui = code => ({ ...execute(code), mergeConsole: true });
+  const [redirected, escaped, next, large, final] = run(
+    gui('sink("saved.txt"); cat("redirected"); message("visible"); sink(); cat("back")'),
+    gui('sink(); cat("unframed"); message("still captured")'),
+    gui('cat("restored"); message("!"); 42'),
+    gui('cat(strrep("a", 262140)); message("abcdefgh")'),
+    execute('cat("out"); message("log")'),
+  );
+  for (const reply of [redirected, escaped, next, large, final]) assert.ok(reply.ok, reply.error);
+  assert.equal(readFileSync(join(project, "saved.txt"), "utf8"), "redirected");
+  assert.match(redirected.output, /^visible\r?\nback$/);
+  assert.deepEqual(diagnostics, ["unframed"]);
+  assert.match(escaped.output, /^still captured\r?\n$/);
+  assert.match(next.output, /^restored!\r?\n\[1\] 42\r?\n$/);
+  assert.equal(large.output, "a".repeat(262140) + "abcd\n…");
+  assert.equal(large.log, "");
+  assert.equal(final.output, "out");
+  assert.match(final.log, /^log\r?\n$/);
+});
+
+test("mergeConsole includes project initialization warnings before the R welcome", t => {
+  const { run, project } = fixture(t, "", { baseLibraries: true });
+  writeFileSync(join(project, "renv.lock"), "{}");
+  const [start, next] = run({ op: "start", mergeConsole: true }, { ...execute("1 + 1"), mergeConsole: true });
+  assert.ok(start.ok, start.error);
+  assert.match(start.output, /This project uses renv[\s\S]*R version[\s\S]*Project: [\s\S]*Library: /);
+  assert.equal(start.log, "");
+  assert.match(next.output, /^\[1\] 2\r?\n$/);
+});
+
 test("unterminated stdout after sink removal cannot swallow the current or next response", t => {
   const { run, diagnostics } = fixture(t);
   const [first, next] = run(execute('sink(); cat("progress")'), execute("21 * 2"));

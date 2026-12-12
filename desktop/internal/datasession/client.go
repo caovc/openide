@@ -325,7 +325,7 @@ func (c *Client) DoWithStartup(ctx context.Context, req Request, started func(st
 		if err = c.start(); err != nil {
 			return Response{}, err
 		}
-		intro, e := c.exchange(Request{Op: "start"})
+		intro, e := c.exchange(Request{Op: "start", MergeConsole: req.MergeConsole})
 		if e != nil {
 			return intro, e
 		}

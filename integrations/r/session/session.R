@@ -1713,8 +1713,30 @@ local({
     if (file.size(path) > limit) paste0(value, "\n\u2026") else value
   }
 
+  # The entire session runs inside one top-level repeat. With warn=0 R
+  # would otherwise flush deferred warnings only after the session ends.
+  # Give each desktop submission a boundary without changing the option
+  # or interfering with inner handlers, custom warning expressions or errors.
+  dispatch_console <- function(request) {
+    pending <- list()
+    on.exit(if (length(pending)) print.warnings(pending))
+    withCallingHandlers(dispatch(request), warning = function(w) {
+      if (!isTRUE(getOption("warn") == 0L) || !is.null(getOption("warning.expression")) ||
+          !inherits(w, "simpleWarning")) return()
+      restart <- findRestart("muffleWarning", w)
+      if (is.null(restart)) return()
+      if (length(pending) < min(50L, getOption("nwarnings", 50L))) {
+        text <- substr(conditionMessage(w), 1L, getOption("warning.length", 1000L))
+        pending <<- c(pending, structure(list(conditionCall(w)), names = text))
+      }
+      invokeRestart(restart)
+    })
+  }
+
   process <- function(request) {
     reply <<- list(id = index_field(request$id), ok = TRUE)
+    merge <- flag(request[["mergeConsole"]])
+    request[["mergeConsole"]] <- NULL
     plots <<- list()
     if (identical(request$op, "execute") && isTRUE(request[["interruptible"]]) && nzchar(reply_prefix)) {
       # Only the desktop opts into this extra frame. It must match both
@@ -1723,16 +1745,18 @@ local({
       flush(stdout())
     }
     out <- tempfile("console-", output_dir)
-    log <- tempfile("messages-", output_dir)
+    log <- if (!merge) tempfile("messages-", output_dir)
     on.exit(unlink(c(out, log)), add = TRUE)
     # Keep user output and diagnostics off the JSON stream. Read only a bounded
     # prefix back from disk, even if a command prints millions of rows.
-    destination <- file(log, open = "wt", encoding = "UTF-8")
     output <- file(out, open = "wt", encoding = "UTF-8")
+    # One open connection preserves interleaved writes, including partial
+    # lines. Other callers (including ACP) still receive separate streams.
+    destination <- if (merge) output else file(log, open = "wt", encoding = "UTF-8")
     sink(output)
     sink(destination, type = "message")
     tryCatch({
-      tryCatch(allowInterrupts(dispatch(request)), interrupt = function(e) {
+      tryCatch(allowInterrupts(if (merge) dispatch_console(request) else dispatch(request)), interrupt = function(e) {
         if (!identical(request$op, "schema")) index_cache <<- NULL
         reply$ok <<- FALSE
         reply$interrupted <<- TRUE
@@ -1768,11 +1792,11 @@ local({
     }, finally = {
       sink(type = "message")
       while (sink.number() > 0L) sink()
-      close(destination)
+      if (!merge) close(destination)
       close(output)
     })
     reply$output <<- read_stream(out)
-    reply$log <<- read_stream(log)
+    reply$log <<- if (merge) "" else read_stream(log)
     reply
   }
 
