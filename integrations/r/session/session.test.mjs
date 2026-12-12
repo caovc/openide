@@ -173,8 +173,8 @@ test("table and View resolve metadata by position before slicing duplicate and t
     execute('m <- matrix(1:4, 2, dimnames=list(NULL, c("dup","dup"))); attr(m,"label") <- "dataset"; View(m)'),
   );
   const expected = [
-    { name: "dup", type: "integer", label: "Study ID", format: "BEST8." },
-    { name: "dup", type: "factor", label: "组别" },
+    { name: "dup", type: "integer", label: "Study ID", format: "BEST8.", ambiguous: true },
+    { name: "dup", type: "factor", label: "组别", ambiguous: true },
     { name: "day", type: "Date", format: "YYMMDD10." },
     { name: "seen", type: "POSIXct", format: "DATETIME20." },
     { name: "rank", type: "ordered", format: "F1.0" },
@@ -187,7 +187,37 @@ test("table and View resolve metadata by position before slicing duplicate and t
   assert.deepEqual(empty.table.rows, []);
   assert.deepEqual(second.table.columns, expected.slice(1, 3));
   assert.deepEqual(second.table.rows, [["B", "2026-01-02"]]);
-  assert.deepEqual(matrix.table.columns, Array(2).fill({ name: "dup", type: "integer" }));
+  assert.deepEqual(matrix.table.columns, Array(2).fill({ name: "dup", type: "integer", ambiguous: true }));
+});
+
+test("guarded refresh checks the full schema before using old sort and filter ordinals", t => {
+  const { run } = fixture(t);
+  const id = { column: 1, name: "id", type: "integer" };
+  const score = { column: 3, name: "score", type: "numeric" };
+  const req = { op: "table", name: "x", refresh: true, columnLimit: 1, columnOffset: 1,
+    sortColumn: 1, descending: true, filters: [{ column: 3, op: "ge", value: "10" }],
+    query: "keep", columnGuards: [id, score] };
+  const [, initial, incomplete, , reordered, , deleted, , duplicate, , changed, , ambiguous, , format] = run(
+    execute('x <- data.frame(id=1:4, text=c("keep", "skip", "keep 2", "keep 3"), score=c(0,30,10,20))'),
+    req, { ...req, columnGuards: [id] },
+    execute("old <- x; x <- x[c(1,3,2)]"), { ...req, offset: 1 },
+    execute("x <- old[1:2]"), { ...req, columnOffset: 2 },
+    execute('x <- old; x$another <- 1; names(x)[4] <- "score"'), req,
+    execute("x <- old; x$score <- as.integer(x$score)"), req,
+    execute('x <- old; names(x)[1] <- ""'), req,
+    execute('x <- old; attr(x$score,"format.sas") <- "DATE9."'), req,
+  );
+  assert.equal(initial.table.rejectedColumns, undefined);
+  assert.deepEqual(initial.table.rows, [["keep 3"], ["keep 2"]]);
+  assert.equal(incomplete.ok, false);
+  for (const reply of [reordered, deleted, duplicate, changed, ambiguous, format]) {
+    assert.ok(reply.ok, reply.error);
+    assert.deepEqual(reply.table.rejectedColumns, [reply === ambiguous ? 1 : 3]);
+    assert.equal(reply.table.offset, 0);
+    assert.equal(reply.table.columnOffset, 0);
+    assert.deepEqual(reply.table.rows, [["1"], ["3"], ["4"]]);
+  }
+  assert.equal(ambiguous.table.columns[0].ambiguous, true);
 });
 
 test("column metadata ignores value labels and malformed attributes and bounds header text", t => {
@@ -270,7 +300,7 @@ test("explicit row names follow original positions and variable.labels fills gap
     assert.deepEqual(reply.table.columns.map(col => col.name), ["dup", "dup", "c"]);
     assert.deepEqual(reply.table.columns.map(col => col.label), ["Primary", undefined, undefined]);
   }
-  assert.deepEqual(partial.table.columns, [{ name: "dup", type: "character" }]);
+  assert.deepEqual(partial.table.columns, [{ name: "dup", type: "character", ambiguous: true }]);
   assert.deepEqual(compact.table.rowNames, ["1", "2", "3"]);
   assert.equal(auto.table.rowNames, undefined);
   assert.deepEqual(matrix.table.rowNames, ["1", "2", "row three"]);

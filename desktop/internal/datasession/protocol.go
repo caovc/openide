@@ -18,6 +18,16 @@ type Filter struct {
 	Values []string `json:"values,omitempty"`
 }
 
+// ColumnGuard identifies a field used by a saved sort or filter. On refresh
+// both interpreters check it against the full source, before applying rules.
+type ColumnGuard struct {
+	Column int    `json:"column"`
+	Name   string `json:"name"`
+	Type   string `json:"type"`
+	Format string `json:"format,omitempty"`
+	Nested bool   `json:"nested,omitempty"`
+}
+
 type Request struct {
 	Complete bool `json:"-"`
 	// Desktop routing state must never be serialized to the interpreter.
@@ -27,10 +37,11 @@ type Request struct {
 	ObjectKey  int    `json:"-"`
 	ValueToken uint64 `json:"-"`
 	// One-based positions below Name. Never a user expression or a display label.
-	ObjectPath []int     `json:"objectPath,omitempty"`
-	HTML       bool      `json:"html,omitempty"`
-	SortKeys   []SortKey `json:"sortKeys,omitempty"`
-	Filters    []Filter  `json:"filters,omitempty"`
+	ObjectPath   []int         `json:"objectPath,omitempty"`
+	HTML         bool          `json:"html,omitempty"`
+	SortKeys     []SortKey     `json:"sortKeys,omitempty"`
+	Filters      []Filter      `json:"filters,omitempty"`
+	ColumnGuards []ColumnGuard `json:"columnGuards,omitempty"`
 	// A distinct-value lookup is independent of the row and column page.
 	ValueColumn  int    `json:"valueColumn,omitempty"`
 	ValueSearch  string `json:"valueSearch,omitempty"`
@@ -105,12 +116,13 @@ type Package struct {
 }
 
 type Column struct {
-	Nested bool   `json:"nested,omitempty"`
-	Label  string `json:"label"`
-	Format string `json:"format"`
-	Length int    `json:"length"`
-	Name   string `json:"name"`
-	Type   string `json:"type"`
+	Ambiguous bool   `json:"ambiguous,omitempty"`
+	Nested    bool   `json:"nested,omitempty"`
+	Label     string `json:"label"`
+	Format    string `json:"format"`
+	Length    int    `json:"length"`
+	Name      string `json:"name"`
+	Type      string `json:"type"`
 }
 
 // Structural previews are sparse and page-relative. They never replace a
@@ -122,14 +134,17 @@ type CellDetail struct {
 }
 
 type Table struct {
-	RowNames     []string     `json:"rowNames,omitempty"`
-	CellDetails  []CellDetail `json:"cellDetails,omitempty"`
-	PreviewID    string       `json:"previewID,omitempty"`
-	Name         string       `json:"name"`
-	Columns      []Column     `json:"columns"`
-	Rows         [][]*string  `json:"rows"`
-	Total        int          `json:"total"`
-	TotalColumns int          `json:"totalColumns"`
-	Offset       int          `json:"offset"`
-	ColumnOffset int          `json:"columnOffset"`
+	// RejectedColumns contains the original ordinals that could not be
+	// verified. The returned page has no column filters or ordering applied.
+	RejectedColumns []int        `json:"rejectedColumns,omitempty"`
+	RowNames        []string     `json:"rowNames,omitempty"`
+	CellDetails     []CellDetail `json:"cellDetails,omitempty"`
+	PreviewID       string       `json:"previewID,omitempty"`
+	Name            string       `json:"name"`
+	Columns         []Column     `json:"columns"`
+	Rows            [][]*string  `json:"rows"`
+	Total           int          `json:"total"`
+	TotalColumns    int          `json:"totalColumns"`
+	Offset          int          `json:"offset"`
+	ColumnOffset    int          `json:"columnOffset"`
 }

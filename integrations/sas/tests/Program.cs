@@ -150,6 +150,36 @@ Check(limits.Workspace.CountSql.EndsWith("where (missing('Price'n)=0 and 'Price'
     "An empty substring matches all nonmissing values.");
 Console.WriteLine("PASS multi-column sort and typed filters");
 
+var price = new ColumnGuard(1, "price", "numeric", "DOLLAR10.2");
+var customer = new ColumnGuard(2, "Customer", "character");
+var guarded = new { sortColumn = 1, columnGuards = new[] { price, customer }, offset = 1,
+    query = "check", filters = new[] { new ColumnFilter(2, "eq", "old") } };
+var (matched, same) = Table(guarded);
+Check(matched.Table is { Offset: 1, ColumnOffset: 1, RejectedColumns: null } &&
+    same.Fetch.Sql.Contains("order by") && same.CountSql.Contains("'old'"), "Keep unchanged rules.");
+foreach (var guard in new[] {
+    price with { Name = "Amount" }, price with { Type = "character" },
+    price with { Format = "DATE9." }, price with { Nested = true }
+})
+{
+    var (changed, current) = Table(guarded with { columnGuards = new[] { guard, customer } });
+    Check(changed.Table is { RejectedColumns: [1], Offset: 0, ColumnOffset: 0 } &&
+        !current.Fetch.Sql.Contains("order by") && !current.CountSql.Contains("'old'") &&
+        current.CountSql.Contains("'check'"), "An invalid rule must suspend the entire set before SQL runs.");
+}
+var (removed, _) = Table(new { sortColumn = 7, columnOffset = 6,
+    columnGuards = new[] { new ColumnGuard(7, "removed", "numeric") } });
+Check(removed.Table is { RejectedColumns: [7], ColumnOffset: 0 }, "Dropped fields reset obsolete column offsets.");
+var (duplicates, _) = Table(guarded, new FakeWorkspace { VariableRows = [
+    ["Price", "num", null, "8", "DOLLAR10.2"], ["Customer", "char", null, "20", null],
+    ["PRICE", "num", null, "8", null]
+] });
+Check(duplicates.Table is { RejectedColumns: [1], Columns: [{ Ambiguous: true }] },
+    "The visible column is ambiguous even if its duplicate is on another page.");
+Reject(guarded with { columnGuards = new[] { price } });
+Reject(guarded with { columnGuards = new[] { price, price, customer } });
+Console.WriteLine("PASS guarded SAS refresh across changed, dropped and duplicate variables");
+
 static void Reject(object options)
 {
     var (reply, workspace) = Table(options);

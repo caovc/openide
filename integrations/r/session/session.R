@@ -801,6 +801,39 @@ local({
     rows
   }
 
+  # A refresh can follow arbitrary changes in the console. Verify saved
+  # ordinals before sorting or filtering, including rules on invisible pages.
+  rejected_columns <- function(request, x, fields, ambiguous) {
+    guards <- request[["columnGuards"]]
+    if (is.null(guards)) return(integer())
+    if (!is.list(guards) || !is.null(names(guards)) || !length(guards) || length(guards) > 12L) {
+      stop("Invalid column guards")
+    }
+    # Old ordinals may now exceed ncol(x). Resolve them only after checking
+    # the old rules against the supplied identities.
+    rules <- table_rules(request, .Machine$integer.max)
+    required <- unique(c(rules$columns, vapply(rules$filters, function(f) f$column, integer(1L))))
+    positions <- vapply(guards, function(g) {
+      if (!is.list(g)) stop("Invalid column guard")
+      index_field(g[["column"]])
+    }, integer(1L))
+    if (anyDuplicated(positions) || !setequal(positions, required)) stop("Incomplete column guards")
+    matches <- vapply(seq_along(guards), function(i) {
+      j <- positions[[i]]
+      g <- guards[[i]]
+      if (j > ncol(x) || !length(fields) || ambiguous[[j]] ||
+          !identical(g[["name"]], fields[[j]])) return(FALSE)
+      if (is_matrix(x)) {
+        return(identical(g[["type"]], typeof(x)) && !flag(g[["nested"]]) && !nzchar(text_field(g[["format"]])))
+      }
+      column <- x[[j]]
+      header <- column_header(fields[[j]], column, NULL, j)
+      identical(g[["type"]], header$type) && identical(g[["format"]], header$format) &&
+        identical(flag(g[["nested"]]), nested_column(column))
+    }, logical(1L))
+    positions[!matches]
+  }
+
   table_page <- function(request, x, cacheable = TRUE) {
     if (!is_table(x)) stop("Expected a data frame or matrix")
     offset <- index_field(request$offset)
@@ -808,6 +841,15 @@ local({
     column_offset <- index_field(request$columnOffset)
     column_limit <- index_field(request$columnLimit, 30L, 256L)
     fields <- colnames(x)
+    ambiguous <- is.na(fields) | !nzchar(fields) | duplicated(fields) | duplicated(fields, fromLast = TRUE)
+    rejected <- rejected_columns(request, x, fields, ambiguous)
+    if (length(rejected)) {
+      # Removing just one term would silently change a compound condition.
+      # Keep the independent free-text search and return a fresh first page.
+      request[c("sortColumn", "sortKeys", "descending", "filters")] <- NULL
+      offset <- column_offset <- 0L
+      index_cache <<- NULL
+    }
     indices <- table_index(request, x, cacheable)
     total <- if (is.null(indices)) nrow(x) else length(indices)
     # A table can shrink after the viewer requests a page, e.g. on a new filter.
@@ -839,6 +881,7 @@ local({
         columns[[i]] <- column_header(name, column, labels, j)
         selected <- page_rows
       }
+      if (!length(fields) || ambiguous[[j]]) columns[[i]]$ambiguous <- TRUE
       if (nested_column(column)) {
         if (is.null(selected)) selected <- seq_along(page_rows)
         columns[[i]]$nested <- TRUE
@@ -863,6 +906,7 @@ local({
     if (length(row_names)) page$rowNames <- as.list(row_names)
     page$cellDetails <- page_details(nested, length(page_rows), 8 * 1024^2 - bytes)
     page$previewID <- request$previewID
+    if (length(rejected)) page$rejectedColumns <- as.list(rejected)
     page
   }
 

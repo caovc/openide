@@ -4,7 +4,7 @@ using static OpenIDE.Sas.Program;
 namespace OpenIDE.Sas;
 
 internal sealed record Library(string Name, string Engine, string Path);
-internal sealed record Variable(string Name, string Type, string Label, int Length, string Format);
+internal sealed record Variable(string Name, string Type, string Label, int Length, string Format, bool? Ambiguous = null);
 internal enum VariableDetails { Basic, Optional, Required }
 
 // The installed sample library is stable between submissions. Keep its index
@@ -43,7 +43,7 @@ internal sealed class Catalog
             var name = $"{table.Library}.{table.Member}";
             throw new InvalidDataException(Message($"SAS table {name} has no visible columns.", $"SAS 数据表 {name} 没有可见的列。"));
         }
-        return rows.Select(row =>
+        var fields = rows.Select(row =>
         {
             if (row.Length != (full ? 5 : 2) || string.IsNullOrWhiteSpace(row[0]) ||
                 row[0]!.Length > 32 || row[0]!.Any(char.IsControl))
@@ -63,6 +63,16 @@ internal sealed class Catalog
             }
             return new Variable(row[0]!, type, row[2] ?? "", length, row[4] ?? "");
         }).ToArray();
+        // A page may hide the second occurrence of an ambiguous name.
+        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < fields.Length; i++)
+        {
+            if (seen.TryAdd(fields[i].Name, i)) continue;
+            var first = seen[fields[i].Name];
+            fields[first] = fields[first] with { Ambiguous = true };
+            fields[i] = fields[i] with { Ambiguous = true };
+        }
+        return fields;
     }
 
     public Reply Refresh(IWorkspace workspace, Reply reply)

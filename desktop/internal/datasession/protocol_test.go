@@ -49,6 +49,28 @@ func TestSessionSASCatalog(t *testing.T) {
 	}
 }
 
+func TestColumnGuardsProtocol(t *testing.T) {
+	req := Request{Op: "table", Name: "x", Refresh: true, SortColumn: 42,
+		ColumnGuards: []ColumnGuard{{Column: 42, Name: "日期", Type: "numeric", Format: "DATE9."}}}
+	data, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wire struct {
+		Guards []ColumnGuard `json:"columnGuards"`
+	}
+	if err := json.Unmarshal(data, &wire); err != nil || !slices.Equal(wire.Guards, req.ColumnGuards) {
+		t.Fatalf("refresh lost its original field identity: %s (%v)", data, err)
+	}
+	var reply Response
+	const raw = `{"table":{"columns":[{"name":"V1","type":"integer","ambiguous":true}],"rejectedColumns":[42]}}`
+	if err := json.Unmarshal([]byte(raw), &reply); err != nil || reply.Table == nil ||
+		!slices.Equal(reply.Table.RejectedColumns, []int{42}) ||
+		len(reply.Table.Columns) != 1 || !reply.Table.Columns[0].Ambiguous {
+		t.Fatalf("refresh result did not preserve column warnings: %+v (%v)", reply.Table, err)
+	}
+}
+
 func TestObjectChildPageProtocol(t *testing.T) {
 	const name = "数据\n[['x']]"
 	data, err := json.Marshal(Request{Op: "children", Name: name, ObjectPath: []int{2, 3}, ObjectKey: 42, Offset: 50, Limit: 50})

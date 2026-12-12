@@ -8,15 +8,16 @@ namespace OpenIDE.Sas;
 internal sealed record Request(long Id, string Op, string? Code, string? Name, string? Query,
     int Offset = 0, int Limit = 100, int ColumnOffset = 0, int ColumnLimit = 30,
     int SortColumn = 0, bool Descending = false, SortKey[]? SortKeys = null, ColumnFilter[]? Filters = null,
-    bool Html = false, int ValueColumn = 0, string? ValueSearch = null);
+    bool Html = false, int ValueColumn = 0, string? ValueSearch = null, ColumnGuard[]? ColumnGuards = null);
 
+internal sealed record ColumnGuard(int Column, string Name, string Type, string? Format = null, bool Nested = false);
 internal sealed record SortKey(int Column, bool Descending = false);
 internal sealed record ColumnFilter(int Column, string Op, string? Value = null, string? Upper = null, string[]? Values = null);
 
 internal sealed record DataSet(string Name, string Type, string Summary, long Rows, int Columns,
     bool Table = true, bool Widget = false);
 internal sealed record Page(string Name, Variable[] Columns, List<string?[]> Rows,
-    long Total, int TotalColumns, int Offset, int ColumnOffset);
+    long Total, int TotalColumns, int Offset, int ColumnOffset, int[]? RejectedColumns = null);
 
 internal sealed record Reply(long Id, bool Ok = true, string? Error = null, string? Output = null,
     string? Log = null, List<DataSet>? Objects = null, Page? Table = null, string[]? Plots = null,
@@ -290,10 +291,40 @@ internal static class Session
         return new Reply(request.Id, Values: values.ToArray(), MoreValues: more);
     }
 
+    // An ordinal can refer to a different variable after a program recreates
+    // the table. Resolve against the complete current dictionary, never SQL
+    // identifiers supplied by the caller. A changed date format matters too.
+    private static int[]? RejectedColumns(Variable[] fields, Request request)
+    {
+        if (request.ColumnGuards is not { } guards) return null;
+        if (guards.Length is < 1 or > 12 || request.Filters is { Length: > 8 } ||
+            request.SortKeys is { Length: > 3 }) throw InvalidTableRequest();
+        var required = new HashSet<int>();
+        if (request.SortColumn != 0) required.Add(request.SortColumn);
+        foreach (var key in request.SortKeys ?? []) required.Add(key?.Column ?? throw InvalidTableRequest());
+        foreach (var filter in request.Filters ?? []) required.Add(filter?.Column ?? throw InvalidTableRequest());
+        var rejected = new List<int>();
+        foreach (var guard in guards)
+        {
+            if (guard is null || guard.Column <= 0 || !required.Remove(guard.Column)) throw InvalidTableRequest();
+            var field = guard.Column <= fields.Length ? fields[guard.Column - 1] : null;
+            if (field is null || field.Ambiguous == true || guard.Nested ||
+                !string.Equals(field.Name, guard.Name, StringComparison.OrdinalIgnoreCase) ||
+                field.Type != guard.Type || field.Format != (guard.Format ?? ""))
+                rejected.Add(guard.Column);
+        }
+        if (required.Count > 0) throw InvalidTableRequest();
+        return rejected.Count > 0 ? rejected.ToArray() : null;
+    }
+
     private static Page ReadTable(IWorkspace workspace, Request request)
     {
         var table = DataSetName(request.Name);
         var fields = Catalog.Variables(workspace, table, VariableDetails.Optional);
+        var rejected = RejectedColumns(fields, request);
+        if (rejected != null)
+            request = request with { Offset = 0, ColumnOffset = 0, SortColumn = 0, Descending = false,
+                SortKeys = null, Filters = null };
         if (request.Offset < 0 || request.Limit is < 1 or > 500 ||
             request.ColumnOffset < 0 || request.ColumnOffset >= fields.Length ||
             request.ColumnLimit is < 1 or > 100)
@@ -311,6 +342,6 @@ internal static class Session
         var offset = (int)Math.Min(request.Offset, total);
         var limit = (int)Math.Min(request.Limit, total - offset);
         var rows = limit == 0 ? [] : workspace.Query($"select {select}{from}{order}", offset, limit);
-        return new Page(request.Name!, columns, rows, total, fields.Length, offset, request.ColumnOffset);
+        return new Page(request.Name!, columns, rows, total, fields.Length, offset, request.ColumnOffset, rejected);
     }
 }
