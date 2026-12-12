@@ -84,7 +84,7 @@ func (a *App) scienceArkMenu(c ui.C, menu *ui.MenuItems, p *project) bool {
 	label := state.label(a.language())
 	switch state {
 	case arkMissing, arkDisabled:
-		if menu.Item("R (Posit Ark)").Description(label).Icon(icons.Settings).Clicked() {
+		if menu.Item(i18n.Shared(a.language(), "desktop.science.lsp.manage")).Description(label).Icon(icons.Settings).Clicked() {
 			c.After(func() { a.openPluginSettings(surfaceMenu) })
 		}
 	case arkStopped, arkSafeMode:

@@ -374,7 +374,7 @@
     },
     {
       "id": "desktop.sasTasks.confirm",
-      "description": "SAS task builder, I confirm that SAS may create or replace this destination.",
+      "description": "SAS task builder, Allow SAS to create or replace this destination.",
       "platforms": [
         "desktop"
       ]
@@ -526,7 +526,7 @@
       "desktop.sasTasks.y": "Y variable",
       "desktop.sasTasks.response": "Response",
       "desktop.sasTasks.frequencyColumn": "Frequency variable",
-      "desktop.sasTasks.confirm": "I confirm that SAS may create or replace this destination.",
+      "desktop.sasTasks.confirm": "Allow SAS to create or replace this destination.",
       "desktop.sasTasks.target": "Destination",
       "desktop.sasTasks.invalidTable": "Choose a valid SAS table in LIBRARY.TABLE form.",
       "desktop.sasTasks.invalidTarget": "Enter LIBRARY.TABLE with a new name different from the inputs.",

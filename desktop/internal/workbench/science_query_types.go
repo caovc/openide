@@ -177,7 +177,7 @@ func queryBound(lang i18n.Language, column datasession.Column, value string) (fl
 		}
 		return 0, ""
 	case gridDate:
-		layout, problem = time.DateOnly, "desktop.scienceQuery.invalidDate"
+		layout, problem = time.DateOnly, i18n.Shared(lang, "desktop.scienceQuery.invalidDate")
 	case gridTime:
 		if queryIsDuration(column) {
 			if seconds, ok := queryDuration(value); ok {
@@ -185,15 +185,15 @@ func queryBound(lang i18n.Language, column datasession.Column, value string) (fl
 			}
 			return 0, i18n.Shared(lang, "desktop.scienceQuery.invalidDuration")
 		}
-		layout, problem = time.TimeOnly, "desktop.scienceQuery.invalidTime"
+		layout, problem = time.TimeOnly, i18n.Shared(lang, "desktop.scienceQuery.invalidTime")
 	case gridDateTime:
-		layout, problem = time.DateTime, "desktop.scienceQuery.invalidDateTime"
+		layout, problem = time.DateTime, i18n.Shared(lang, "desktop.scienceQuery.invalidDateTime")
 	default:
 		return 0, ""
 	}
 	t, err := time.Parse(layout, value)
 	if err != nil || t.Format(layout) != value || kind != gridTime && t.Year() == 0 {
-		return 0, i18n.Shared(lang, problem)
+		return 0, problem
 	}
 	return float64(t.Unix()), ""
 }
