@@ -268,7 +268,17 @@ local({
         paste(utils::capture.output(utils::str(x, max.level = 0L, vec.len = 3L)), collapse = " ")
       }, character(1L), USE.NAMES = FALSE))
     }
-    text <- as.character(column)
+    # POSIXt otherwise omits the time on midnight-only pages. hms chooses
+    # padding and fractional digits across a vector. Both must be stable when
+    # a value is listed, selected and displayed on different page boundaries.
+    text <- if (inherits(column, "POSIXt")) {
+      format(column, "%Y-%m-%d %H:%M:%S", usetz = FALSE)
+    } else if (inherits(column, "hms")) {
+      seconds <- as.numeric(column, units = "secs")
+      whole <- floor(abs(seconds))
+      paste0(ifelse(seconds < 0, "-", ""), sprintf("%02.0f:%02.0f:%02.0f",
+        whole %/% 3600, (whole %/% 60) %% 60, whole %% 60))
+    } else as.character(column)
     missing <- is.na(column)
     if (is.double(column)) missing <- missing & !is.nan(column)
     text[missing] <- NA_character_
@@ -318,6 +328,24 @@ local({
     value
   }
 
+  filter_issue <- function(value) {
+    too_long <- "Filter value exceeds 512 UTF-16 code units"
+    if (nchar(value, type = "bytes") > 1536L) return(too_long)
+    points <- utf8ToInt(value)
+    if (length(points) + sum(points > 65535L) > 512L) return(too_long)
+    if (any(points < 32L | (points >= 127L & points < 160L))) {
+      return("Control characters are not allowed in a filter")
+    }
+    NULL
+  }
+
+  filter_text <- function(value, required = FALSE) {
+    text <- text_field(value, required)
+    issue <- filter_issue(text)
+    if (!is.null(issue)) stop(issue)
+    text
+  }
+
   table_rules <- function(request, width) {
     entries <- function(items, maximum) {
       if (is.null(items)) return(list())
@@ -341,17 +369,21 @@ local({
     descending <- vapply(keys, function(item) flag(item[["descending"]]), logical(1L))
     filters <- lapply(entries(request$filters, 8L), function(item) {
       op <- text_field(item[["op"]], required = TRUE)
-      if (!op %in% c("contains", "eq", "ne", "gt", "ge", "lt", "le", "missing", "present")) {
+      if (!op %in% c("contains", "not_contains", "starts", "ends", "in", "not_in",
+                     "eq", "ne", "gt", "ge", "lt", "le", "between", "missing", "present")) {
         stop("Unknown column filter")
       }
-      value <- text_field(item[["value"]])
-      if (nchar(value) > 512L) stop("Filter value exceeds 512 UTF-16 code units")
-      points <- utf8ToInt(value)
-      if (length(points) + sum(points > 65535L) > 512L) {
-        stop("Filter value exceeds 512 UTF-16 code units")
-      }
-      if (any(points < 32L | (points >= 127L & points < 160L))) {
-        stop("Control characters are not allowed in a filter")
+      value <- filter_text(item[["value"]], required = op == "between")
+      if (op == "between") value <- c(value, filter_text(item[["upper"]], required = TRUE))
+      if (op %in% c("in", "not_in")) {
+        choices <- item[["values"]]
+        if (!is.list(choices) || !is.null(names(choices)) || !length(choices) || length(choices) > 100L) {
+          stop("Expected 1 to 100 filter values")
+        }
+        value <- vapply(choices, function(choice) {
+          if (is.null(choice)) stop("Expected a string")
+          filter_text(choice)
+        }, character(1L))
       }
       list(column = column(item), op = op, value = value)
     })
@@ -366,14 +398,22 @@ local({
     if (op == "missing") return(!present)
     if (op == "present") return(present)
     target <- filter$value
-    if (op == "contains") {
-      if (!nzchar(target)) return(present)
-      return(present & grepl(tolower(target), tolower(cell_text(column)), fixed = TRUE))
+    if (op %in% c("in", "not_in")) {
+      selected <- cell_text(column) %in% target
+      return(present & if (op == "in") selected else !selected)
+    }
+    if (op %in% c("contains", "not_contains", "starts", "ends")) {
+      if (!nzchar(target)) return(present & op != "not_contains")
+      text <- tolower(cell_text(column))
+      target <- tolower(target)
+      return(present & switch(op, starts = startsWith(text, target), ends = endsWith(text, target),
+        contains = grepl(target, text, fixed = TRUE),
+        not_contains = !grepl(target, text, fixed = TRUE)))
     }
     if (is.numeric(column)) {
       target <- trimws(target, whitespace = " ")
       decimal <- "^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
-      if (!grepl(decimal, target, perl = TRUE) || !is.finite(as.numeric(target))) {
+      if (!all(grepl(decimal, target, perl = TRUE)) || !all(is.finite(as.numeric(target)))) {
         stop("Expected a finite decimal number")
       }
       target <- as.numeric(target)
@@ -387,15 +427,13 @@ local({
         target <- match(target, levels)
       }
     }
-    present & switch(op, eq = column == target, ne = column != target,
+    present & switch(op, between = column >= target[1L] & column <= target[2L],
+                     eq = column == target, ne = column != target,
                      gt = column > target, ge = column >= target,
                      lt = column < target, le = column <= target)
   }
 
-  # NULL denotes the identity order. No whole-table copy or row index is
-  # needed to jump to an arbitrary page until the user filters or sorts.
-  build_index <- function(x, rules) {
-    rows <- NULL
+  matching_rows <- function(x, rules, rows = NULL) {
     for (filter in rules$filters) {
       matches <- filter_matches(table_column(x, filter$column, rows), filter)
       rows <- if (is.null(rows)) which(matches, useNames = FALSE) else rows[matches]
@@ -409,6 +447,13 @@ local({
       }
       rows <- if (is.null(rows)) which(matches, useNames = FALSE) else rows[matches]
     }
+    rows
+  }
+
+  # NULL denotes the identity order. No whole-table copy or row index is
+  # needed to jump to an arbitrary page until the user filters or sorts.
+  build_index <- function(x, rules) {
+    rows <- matching_rows(x, rules)
     if (length(rules$columns)) {
       keys <- lapply(rules$columns, function(j) {
         values <- table_column(x, j, rows)
@@ -423,6 +468,40 @@ local({
       rows <- if (is.null(rows)) positions else rows[positions]
     }
     rows
+  }
+
+  # The picker is independent of the current page and sort order. Scan
+  # bounded row blocks, stopping as soon as another distinct choice exists.
+  column_values <- function(request, x) {
+    if (!is_table(x)) stop("Expected a data frame or matrix")
+    j <- index_field(request[["valueColumn"]], maximum = ncol(x))
+    if (!j) stop("Expected a one-based column number")
+    search <- tolower(filter_text(request[["valueSearch"]]))
+    rules <- table_rules(request, ncol(x))
+    values <- character()
+    more <- FALSE
+    offset <- 0L
+    total <- nrow(x)
+    while (offset < total) {
+      rows <- offset + seq_len(min(4096L, total - offset))
+      offset <- offset + length(rows)
+      rows <- matching_rows(x, rules, rows)
+      if (!length(rows)) next
+      column <- table_column(x, j, rows)
+      if (is.list(column) || is.matrix(column)) column <- cell_text(column)
+      choices <- cell_text(column)[!is.na(column)]
+      choices <- setdiff(choices, values)
+      if (nzchar(search)) choices <- choices[grepl(search, tolower(choices), fixed = TRUE)]
+      for (choice in choices) {
+        if (length(values) >= 100L) return(list(values = values, more = TRUE))
+        if (!is.null(filter_issue(choice))) {
+          more <- TRUE
+        } else {
+          values <- c(values, choice)
+        }
+      }
+    }
+    list(values = values, more = more)
   }
 
   # Keep only the most recent row index, capped at 32 MiB plus a small key.
@@ -779,8 +858,8 @@ local({
   }
 
   dispatch <- function(request) {
-    if (!identical(request$op, "table") || flag(request$refresh)) index_cache <<- NULL
     op <- text_field(request$op, required = TRUE)
+    if (op != "columnValues" && (op != "table" || flag(request$refresh))) index_cache <<- NULL
     name <- text_field(request$name)
     query <- text_field(request$query)
     path <- object_path(request[["objectPath"]])
@@ -798,6 +877,13 @@ local({
       objects = NULL,
       children = reply$children <<- object_children(request, name, path),
       inspect = utils::str(object_value(name, path), max.level = 3L, list.len = 100L, vec.len = 12L),
+      columnValues = {
+        preview_id <- text_field(request$previewID)
+        source <- if (nzchar(preview_id)) lookup(name, preview_id) else object_value(name, path)
+        result <- column_values(request, source)
+        reply$values <<- as.list(result$values)
+        reply$moreValues <<- result$more
+      },
       table = {
         # An active binding can mutate other tables, replace itself, or throw
         # during lookup. Decide whether to reuse an index before reading it.
@@ -852,7 +938,7 @@ local({
     sink(destination, type = "message")
     tryCatch({
       tryCatch(dispatch(request), error = function(e) {
-        index_cache <<- NULL
+        if (!identical(request$op, "columnValues")) index_cache <<- NULL
         reply$ok <<- FALSE
         reply$error <<- conditionMessage(e)
       })

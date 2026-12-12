@@ -346,6 +346,119 @@ test("typed filters combine with AND, exclude missing values and accept literal 
   });
 });
 
+test("columnValues scans matching rows, preserves full text and leaves previews and sort indices alone", t => {
+  const { run } = fixture(t);
+  const options = { op: "columnValues", name: "x", valueColumn: 3 };
+  const sorted = { op: "table", name: "x", columnLimit: 1, sortColumn: 2, limit: 1 };
+  const [setup, first, values, search, none, preview, expired, second, set, backup] = run(
+    execute(observedTable('data.frame(id=1:8, key=8:1, text=c("X","",NA,"a.*","A.*","X","a.*","b"))') +
+      'View(data.frame(id=1:2, key=1:2, text=c("saved",NA)), "x")'),
+    sorted, options,
+    { ...options, valueSearch: "A.*", query: "a", filters: [{ column: 1, op: "between", value: "4", upper: "5" }] },
+    { ...options, valueSearch: "absent" },
+    { ...options, previewID: "1" },
+    { ...options, previewID: "expired" },
+    { ...sorted, offset: 1 },
+    { ...sorted, limit: 8, filters: [{ column: 3, op: "in", values: ["", "a.*"] }] },
+    { ...sorted, previewID: "1" },
+  );
+  assert.ok(setup.ok, setup.error);
+  assert.equal(first.output, "read 2\n");
+  assert.deepEqual(values.values, ["X", "", "a.*", "A.*", "b"]);
+  assert.equal(values.moreValues, false);
+  assert.deepEqual(search.values, ["a.*", "A.*"]);
+  assert.deepEqual(none.values, []);
+  assert.deepEqual(preview.values, ["saved"]);
+  assert.match(expired.error, /expired/);
+  assert.equal(second.output, "");
+  assert.deepEqual(second.table.rows, [["7"]]);
+  assert.deepEqual(set.table.rows, [["7"], ["4"], ["2"]]);
+  assert.deepEqual(backup.table.rows, [["1"]]);
+});
+
+test("columnValues caps distinct valid choices, scans beyond one block and never truncates a value", t => {
+  const { run } = fixture(t);
+  const options = { op: "columnValues", name: "x", valueColumn: 1 };
+  const [setup, ids, invalid, exact, last, number, selection, matrix] = run(
+    execute(`
+      x <- data.frame(id=1:10000, text=c("bad\\nline", strrep("🙂",257), strrep("🙂",256),
+                       rep("same",9996), "tail"), n=rep(c(NA,NaN,Inf,3.5), 2500))
+      m <- matrix(c(1,2,1,3),nrow=2)`),
+    options, { ...options, valueColumn: 2 },
+    { ...options, filters: [{ column: 1, op: "le", value: "100" }] },
+    { ...options, valueColumn: 2, valueSearch: "TAil" },
+    { ...options, valueColumn: 3 },
+    { ...options, filters: [{ column: 2, op: "in", values: ["tail", "🙂".repeat(256)] }] },
+    { ...options, name: "m", valueColumn: 2 });
+  assert.ok(setup.ok, setup.error);
+  assert.equal(ids.values.length, 100);
+  assert.equal(ids.moreValues, true);
+  assert.deepEqual(invalid.values, ["🙂".repeat(256), "same", "tail"]);
+  assert.equal(invalid.moreValues, true);
+  assert.deepEqual(exact.values, ids.values);
+  assert.equal(exact.moreValues, false);
+  assert.deepEqual(last.values, ["tail"]);
+  assert.equal(last.moreValues, false);
+  assert.deepEqual(number.values, ["Inf", "3.5"]);
+  assert.deepEqual(selection.values, ["3", "10000"]);
+  assert.deepEqual(matrix.values, ["1", "3"]);
+});
+
+test("set, literal and closed interval filters handle missing values and typed cells consistently", t => {
+  const { run } = fixture(t);
+  const request = { op: "table", name: "x", columnLimit: 1 };
+  const cases = [
+    [{ column: 2, op: "not_in", values: ["alpha", ""] }, [1, 3, 6]],
+    [{ column: 2, op: "starts", value: "AL" }, [1, 2, 3]],
+    [{ column: 2, op: "ends", value: ".*" }, [3, 6]],
+    [{ column: 2, op: "not_contains", value: "a.*" }, [1, 2, 4]],
+    [{ column: 2, op: "between", value: "ALPHA", upper: "Alpha" }, [1, 3]],
+    [{ column: 3, op: "between", value: "2e0", upper: "10" }, [1, 2]],
+    [{ column: 3, op: "not_in", values: ["2", "Inf"] }, [2, 3]],
+    [{ column: 4, op: "between", value: "2026-04-02", upper: "2026-04-03" }, [2, 3]],
+    [{ column: 5, op: "in", values: ["2026-04-01 00:00:00"] }, [1]],
+    [{ column: 6, op: "in", values: ["FALSE"] }, [2, 5]],
+    [{ column: 7, op: "between", value: "00:01:00", upper: "02:00:00" }, [2, 3]],
+    [{ column: 8, op: "between", value: "2", upper: "3" }, [2, 3]],
+  ];
+  const [, day, time, flag, clock, ...answers] = run(
+    execute(`x <- data.frame(id=1:6, f=factor(c("Alpha","alpha","ALpha.*","",NA,"a.*")),
+      n=c(2,10,-1,NA,NaN,Inf), day=as.Date("2026-04-01")+0:5,
+      seen=as.POSIXct("2026-04-01",tz="UTC")+0:5, flag=rep(c(TRUE,FALSE,NA),2))
+      x$clock <- structure(c(0,60,3600.5,NA,59,86399), units="secs", class=c("hms","difftime"))
+      x$raw <- structure(1:6, format.sas="DATE9.")`),
+    ...[4,5,6,7].map(valueColumn => ({ op: "columnValues", name: "x", valueColumn })),
+    ...cases.map(([filter]) => ({ ...request, filters: [filter] })),
+  );
+  assert.equal(day.values[0], "2026-04-01");
+  assert.equal(time.values[0], "2026-04-01 00:00:00");
+  assert.deepEqual(flag.values, ["TRUE", "FALSE"]);
+  assert.deepEqual(clock.values, ["00:00:00", "00:01:00", "01:00:00", "00:00:59", "23:59:59"]);
+  for (const [i, answer] of answers.entries()) {
+    assert.ok(answer.ok, answer.error);
+    assert.deepEqual(answer.table.rows.flat().map(Number), cases[i][1], JSON.stringify(cases[i][0]));
+  }
+});
+
+test("columnValues validates positions and both requests reject malformed sets and ranges", t => {
+  const { run } = fixture(t);
+  const options = { op: "columnValues", name: "x", valueColumn: 1 };
+  const invalid = [
+    { valueColumn: 0 }, { valueColumn: 2 }, { valueColumn: 1.5 }, { valueSearch: "bad\n" },
+    { valueSearch: "🙂".repeat(257) },
+    ...["table", "columnValues"].flatMap(op => [
+      ...[undefined, [], "a", [null], [7], ["\t"], ["🙂".repeat(257)], Array(101).fill("x")].map(
+        values => ({ op, filters: [{ column: 1, op: "in", values }] })),
+      ...[{}, { value: "1" }, { upper: "2" }, { value: "1", upper: "2\n" }].map(
+        patch => ({ op, filters: [{ column: 1, op: "between", ...patch }] })),
+    ]),
+  ];
+  const [, ...answers] = run(execute("x <- data.frame(id=1:2)"),
+    ...invalid.map(patch => ({ ...options, ...patch })), options);
+  assert.deepEqual(answers.pop().values, ["1", "2"]);
+  answers.forEach((answer, i) => assert.equal(answer.ok, false, JSON.stringify(invalid[i])));
+});
+
 test("malformed table options fail one request and leave later matrix pages usable", t => {
   const { run } = fixture(t);
   const table = { op: "table", name: "m", sortColumn: 1 };
