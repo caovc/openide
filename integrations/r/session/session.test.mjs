@@ -515,6 +515,8 @@ test("set, literal and closed interval filters handle missing values and typed c
     [{ column: 4, op: "between", value: "2026-04-02", upper: "2026-04-03" }, [2, 3]],
     [{ column: 5, op: "in", values: ["2026-04-01 00:00:00"] }, [1]],
     [{ column: 6, op: "in", values: ["FALSE"] }, [2, 5]],
+    [{ column: 7, op: "eq", value: "01:00:00.5" }, [3]],
+    [{ column: 7, op: "in", values: ["01:00:00.5"] }, [3]],
     [{ column: 7, op: "between", value: "00:01:00", upper: "02:00:00" }, [2, 3]],
     [{ column: 8, op: "between", value: "2", upper: "3" }, [2, 3]],
   ];
@@ -530,7 +532,7 @@ test("set, literal and closed interval filters handle missing values and typed c
   assert.equal(day.values[0], "2026-04-01");
   assert.equal(time.values[0], "2026-04-01 00:00:00");
   assert.deepEqual(flag.values, ["TRUE", "FALSE"]);
-  assert.deepEqual(clock.values, ["00:00:00", "00:01:00", "01:00:00", "00:00:59", "23:59:59"]);
+  assert.deepEqual(clock.values, ["00:00:00", "00:01:00", "01:00:00.5", "00:00:59", "23:59:59"]);
   for (const [i, answer] of answers.entries()) {
     assert.ok(answer.ok, answer.error);
     assert.deepEqual(answer.table.rows.flat().map(Number), cases[i][1], JSON.stringify(cases[i][0]));
@@ -918,4 +920,15 @@ test("vector export keeps bounded native plot snapshots and rejects callback or 
   assert.equal(idle.output, "still alive");
   assert.deepEqual(idle.vectorPlots, grid.vectorPlots);
   assert.equal(readdirSync(output).some(file => /\.(pdf|svg)$/.test(file)), false);
+});
+
+test("date comparisons reject impossible calendar dates and reversed bounds even on another page", t => {
+  const { run } = fixture(t);
+  const requests = [
+    { op: "between", value: "2025-02-29", upper: "2025-03-01" },
+    { op: "gt", value: "2025-04-31" },
+    { op: "between", value: "2025-03-02", upper: "2025-03-01" }
+  ].map(filter => ({ op: "table", name: "x", columnOffset: 1, filters: [{ column: 1, ...filter }] }));
+  const [, ...replies] = run(execute('x <- data.frame(day=as.Date("2025-03-01"), a=1)'), ...requests);
+  for (const reply of replies) assert.equal(reply.ok, false);
 });

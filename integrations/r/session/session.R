@@ -265,10 +265,16 @@ local({
     text <- if (inherits(column, "POSIXt")) {
       format(column, "%Y-%m-%d %H:%M:%S", usetz = FALSE)
     } else if (inherits(column, "hms")) {
-      seconds <- as.numeric(column, units = "secs")
+      seconds <- round(as.numeric(column, units = "secs"), 9L)
       whole <- floor(abs(seconds))
-      paste0(ifelse(seconds < 0, "-", ""), sprintf("%02.0f:%02.0f:%02.0f",
+      result <- paste0(ifelse(seconds < 0, "-", ""), sprintf("%02.0f:%02.0f:%02.0f",
         whole %/% 3600, (whole %/% 60) %% 60, whole %% 60))
+      partial <- which(is.finite(seconds) & abs(seconds) > whole)
+      if (length(partial)) {
+        fraction <- sprintf("%09.0f", (abs(seconds[partial]) - whole[partial]) * 1e9)
+        result[partial] <- paste0(result[partial], ".", sub("0+$", "", fraction))
+      }
+      result
     } else as.character(column)
     missing <- is.na(column)
     if (is.double(column)) missing <- missing & !is.nan(column)
@@ -543,7 +549,7 @@ local({
   }
 
   filter_matches <- function(column, filter) {
-    if (is.matrix(column) || is.list(column)) column <- cell_text(column)
+    if (is.matrix(column) || (is.list(column) && !inherits(column, "POSIXlt"))) column <- cell_text(column)
     present <- !is.na(column)
     op <- filter$op
     if (op == "missing") return(!present)
@@ -564,14 +570,23 @@ local({
     if (inherits(column, "hms")) {
       # Durations may be negative or have more than two hour digits.
       # Comparing the formatted strings would put 100:00 before 24:00.
-      if (!all(grepl("^[+-]?[0-9]{2,}:[0-5][0-9]:[0-5][0-9]$", target))) {
+      if (!all(grepl("^[+-]?[0-9]{2,}:[0-5][0-9]:[0-5][0-9]([.][0-9]{1,9})?$", target))) {
         stop("Expected a time in HH:MM:SS format")
       }
       parts <- strsplit(sub("^[+-]", "", target), ":", fixed = TRUE)
       seconds <- vapply(parts, function(x) sum(as.numeric(x) * c(3600, 60, 1)), numeric(1L))
       if (!all(is.finite(seconds))) stop("Expected a finite time")
       target <- ifelse(startsWith(target, "-"), -seconds, seconds)
-      column <- as.numeric(column, units = "secs")
+      target <- round(target, 9L)
+      column <- round(as.numeric(column, units = "secs"), 9L)
+    } else if (inherits(column, "Date") || inherits(column, "POSIXt")) {
+      # A saved rule can refer to a column no longer on the visible page.
+      # Calendar inputs have to be valid independently of desktop validation.
+      pattern <- if (inherits(column, "Date")) "%Y-%m-%d" else "%Y-%m-%d %H:%M:%S"
+      parsed <- strptime(target, pattern, tz = "UTC")
+      if (anyNA(parsed) || any(format(parsed, pattern) != target)) stop("Invalid date or time")
+      if (op == "between" && parsed[1L] > parsed[2L]) stop("Reversed date or time interval")
+      column <- cell_text(column)
     } else if (is.numeric(column)) {
       target <- trimws(target, whitespace = " ")
       decimal <- "^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
