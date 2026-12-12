@@ -8,6 +8,8 @@ import (
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
 )
 
@@ -63,6 +65,151 @@ func TestScienceObjectsBranchBudget(t *testing.T) {
 	}
 	if len(v.rows) != len(items)+scienceOpenBranches || v.rows[0].count != 0 || v.rows[len(v.rows)-1].item.Name != "x" {
 		t.Fatal("open branch budget exceeded or last request lost")
+	}
+}
+
+func TestScienceObjectsLoadedSearch(t *testing.T) {
+	v := &scienceObjectCatalog{}
+	items := []datasession.Object{{Name: "nested", ChildCount: 2}, {Name: "unrelated", ChildCount: 1}}
+	v.sync(items, false)
+	v.pending = v.rows[0].key
+	v.receive(v.rows[0].request("children"), datasession.Response{OK: true, Children: []datasession.Object{
+		{Name: "a", ChildCount: 1}, {Name: "a", ChildCount: 120},
+	}}, nil)
+	parent := v.rows[2]
+	page := parent.request("children")
+	page.Offset = 100
+	v.pending = parent.key
+	v.receive(page, datasession.Response{OK: true, Children: []datasession.Object{
+		{Name: "[[101]]", Summary: "skip"}, {Name: "[[102]]", Summary: "Needle"},
+	}}, nil)
+	v.sync(items, false)
+	v.selected = v.rows[1].key
+	v.query.SetText("NEEDLE")
+	v.sync(items, false)
+	if !slices.Equal(v.indices, []int{0, 2, 4}) || v.matches != 1 || !slices.Equal(v.visible(2).path, []int{2, 102}) {
+		t.Fatalf("wrong search projection: %v, %d matches", v.indices, v.matches)
+	}
+	v.selected = v.visible(2).key
+	v.query.SetText("absent")
+	v.sync(items, false)
+	if len(v.indices) != 0 || v.matches != 0 || len(v.rows) != 6 {
+		t.Fatal("no-match query discarded a page")
+	}
+	v.query.SetText("")
+	v.sync(items, false)
+	if len(v.indices) != 6 || v.visible(2).key != parent.key || v.visible(2).offset != 100 || v.selected != v.rows[1].key {
+		t.Fatal("clearing search failed to restore the branch and selection")
+	}
+}
+
+func TestScienceObjectsCopyInsertAndEscape(t *testing.T) {
+	h, s := scienceConsoleHarness(t)
+	a, v := h.app, &s.panels.objects
+	s.panels.prompt.SetText("mean(, na.rm = TRUE)")
+	s.panels.prompt.Select(5, 5)
+	s.objects = []datasession.Object{{Name: "nested", Type: "list", ChildCount: 2}, {Name: "later", Binding: "lazy"}}
+	v.sync(s.objects, false)
+	v.pending = v.rows[0].key
+	v.receive(v.rows[0].request("children"), datasession.Response{OK: true, Children: []datasession.Object{
+		{Name: "a", Summary: "one"}, {Name: "a", Summary: "unique value"},
+	}}, nil)
+	a.openToolWindow(itemScienceVariables)
+	h.settleChain()
+	h.click(center(h.hit(v.tree.RowID(1))))
+	h.settleChain()
+	h.clickLabeled(h.shared("desktop.science.panels.variables"))
+	h.typeText("UNIQUE")
+	h.settleChain()
+	if len(v.indices) != 2 || v.matches != 1 || v.visible(1).path[0] != 2 {
+		t.Fatalf("filtered duplicate: %v", v.indices)
+	}
+	h.key(gfx.KeyEscape)
+	h.settleChain()
+	if len(v.indices) != 4 || v.selected != v.rows[1].key {
+		t.Fatal("Esc did not restore the original branch and selection")
+	}
+	original := treeCopyText
+	t.Cleanup(func() { treeCopyText = original })
+	var copied string
+	treeCopyText = func(value string) error { copied = value; return nil }
+	h.rightClickAt(h.hit(v.tree.RowID(2)))
+	h.click(center(h.popupHit(h.shared("desktop.science.objects.copyExpression"))))
+	h.settleChain()
+	if copied != "nested[[2]]" || s.panels.prompt.Text() != "mean(, na.rm = TRUE)" {
+		t.Fatalf("copy used another row or changed the draft: %q", copied)
+	}
+	h.click(center(h.hit(v.tree.RowID(2))))
+	h.settleChain()
+	h.clickShared("desktop.science.objects.insertExpression")
+	h.settleChain()
+	if s.panels.prompt.Text() != "mean(nested[[2]], na.rm = TRUE)" || !a.chrome.isOpen(catalogIndex[itemScience]) || s.client != nil || len(s.panels.history) != 0 {
+		t.Fatalf("insert changed more than the draft: %q", s.panels.prompt.Text())
+	}
+	if !s.panels.prompt.GetEditor().Undo() || s.panels.prompt.Text() != "mean(, na.rm = TRUE)" {
+		t.Fatal("insertion must undo as a single edit")
+	}
+	a.openToolWindow(itemScienceVariables)
+	h.settleChain()
+	h.click(center(h.hit(v.tree.RowID(3))))
+	h.settleChain()
+	h.clickShared("desktop.science.objects.copyExpression")
+	if copied != "later" || s.client != nil {
+		t.Fatal("copying a lazy binding must not touch the interpreter")
+	}
+}
+
+func TestScienceObjectsInsertPreservesDraftAndComposition(t *testing.T) {
+	h, s := scienceConsoleHarness(t)
+	a, p, v := h.app, h.app.project, &s.panels
+	row := scienceObjectRow{root: "x"}
+	v.remember("old()")
+	v.prompt.SetText("值 <- ")
+	v.recall(1)
+	a.useScienceObjectReference(p, row, true, surfaceButton)
+	if v.prompt.Text() != "值 <- x" || v.depth != 0 || len(v.history) != 1 {
+		t.Fatalf("insertion discarded draft during recall: %q", v.prompt.Text())
+	}
+	v.prompt.Select(0, 1)
+	a.useScienceObjectReference(p, row, true, surfaceButton)
+	if v.prompt.Text() != "值x <- x" {
+		t.Fatal("insertion replaced selected text")
+	}
+	h.redraw()
+	if err := h.driver.Compose("数"); err != nil {
+		t.Fatal(err)
+	}
+	h.redraw()
+	before := v.prompt.Text()
+	a.useScienceObjectReference(p, row, true, surfaceButton)
+	if !v.prompt.GetEditor().CompositionActive() || before != v.prompt.Text() || s.client != nil {
+		t.Fatal("insertion disturbed marked text")
+	}
+	s.provider = &integrations.SAS
+	a.useScienceObjectReference(p, row, true, surfaceButton)
+	if v.prompt.Text() != before {
+		t.Fatal("R expression leaked into SAS")
+	}
+}
+
+func TestScienceObjectsNarrowReferenceBar(t *testing.T) {
+	f := newScienceCatalogFrame(t, itemScienceVariables, shellPanelMin, i18n.Chinese)
+	// The only table is a child row. Locate it by its accessible action
+	// because the name itself is ellipsized at this width.
+	view := f.buttons("desktop.science.panels.viewTable", 1)
+	point := center(view)
+	point.X = view.X / 2
+	if err := f.driver.Click(point.X, point.Y); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.driver.Pump(); err != nil {
+		t.Fatal(err)
+	}
+	f.snap = f.driver.Snapshot()
+	copyButton := f.buttons("desktop.science.objects.copyExpression", 1)
+	insert := f.buttons("desktop.science.objects.insertExpression", 1)
+	if copyButton.Width != shellHideSize || insert.Width != shellHideSize || copyButton.Right() > insert.X || insert.Right() > shellPanelMin {
+		t.Fatalf("clipped reference controls at minimum width: %+v, %+v", copyButton, insert)
 	}
 }
 

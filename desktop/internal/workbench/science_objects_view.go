@@ -3,11 +3,14 @@ package workbench
 import (
 	"strconv"
 
+	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/fileicons"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/icons"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/treelist"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/components"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -38,20 +41,62 @@ func (a *App) scienceObjects(c ui.C, p *project) {
 	})
 }
 
-func (a *App) scienceObjectList(c ui.C, p *project, columns scienceCatalogColumns) {
+func (a *App) scienceObjectBar(c ui.C, p *project) {
 	s, lang := &p.science, a.language()
 	v := &s.panels.objects
-	a.scienceCatalogBar(c, p, &v.query, i18n.Shared(lang, "desktop.science.panels.variables"), "objects", func() {
-		if _, clicked := a.toolIconButton(c.Part("collapse"), i18n.Shared(lang, "desktop.science.objects.collapse"), icons.ChevronsDownUp, false, len(v.rows) == len(v.indices)); clicked {
+	bar := func(k ui.C) ui.Box {
+		return ui.Row(k).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).Gap(6).PadX(8)
+	}
+	search := func() {
+		label := i18n.Shared(lang, "desktop.science.panels.variables")
+		id := ui.ID(c.Part("filter"))
+		field := ui.TextField(c, &v.query, label, label, ui.WithID(id)).Icon(icons.Search).
+			Tooltip(i18n.Shared(lang, "desktop.science.objects.searchLoaded")).Grow(1).Basis(0).MinWidth(0).MaxWidth(360)
+		field.OnKey(func(event gfx.KeyEvent) gfx.EventResult {
+			if !event.Release && event.Modifiers == 0 && event.Key == gfx.KeyEscape && v.query.Text() != "" && !v.query.GetEditor().CompositionActive() {
+				v.query.SetText("")
+				return gfx.EventResult{Handled: true, Repaint: true}
+			}
+			return gfx.EventResult{}
+		})
+		if v.query.Text() != "" && field.Action(icons.X, i18n.Shared(lang, "ui.clear")).ActionClicked() {
+			v.query.SetText("")
+			c.Canvas().RequestFocusOnce(id)
+		}
+	}
+	controls := func() {
+		if _, clicked := a.toolIconButton(c.Part("collapse"), i18n.Shared(lang, "desktop.science.objects.collapse"), icons.ChevronsDownUp, false, len(v.rows) == len(v.snapshot)); clicked {
 			a.performed("science.objects.collapseAll", surfaceButton)
 			v.collapseAll()
 		}
 		if _, clicked := a.toolIconButton(c.Part("tables"), i18n.Shared(lang, "desktop.science.panels.tablesOnly"), icons.Filter, s.panels.tablesOnly, false); clicked {
 			s.panels.tablesOnly = !s.panels.tablesOnly
 		}
-	})
+		if _, clicked := a.toolIconButton(c.Part("refresh"), i18n.Shared(lang, "ui.refresh"), icons.RefreshCw, false, s.busy); clicked {
+			c.After(func() { a.sendScience(p, datasession.Request{Op: "objects"}) })
+		}
+	}
+	if c.AtLeast(ui.Width(222)) {
+		bar(c.Part("toolbar")).Children(func() { search(); controls() })
+	} else {
+		bar(c.Part("search")).Children(search)
+		bar(c.Part("toolbar")).Height(shellHideSize + 4).Justify(ui.End).Children(controls)
+	}
 	v.sync(s.objects, s.panels.tablesOnly)
-	if len(v.rows) == 0 {
+	if v.applied != "" {
+		message := i18n.SharedFormat(lang, "desktop.science.objects.matches", map[string]string{
+			"matches": strconv.Itoa(v.matches), "loaded": strconv.Itoa(len(v.rows)),
+		})
+		ui.Text(c, message).PadX(8).PadY(3).FillWidth().MinWidth(0).Ellipsis().EllipsisTooltip(true).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
+	}
+	ui.Divider(c)
+}
+
+func (a *App) scienceObjectList(c ui.C, p *project, columns scienceCatalogColumns) {
+	s, lang := &p.science, a.language()
+	v := &s.panels.objects
+	a.scienceObjectBar(c, p)
+	if len(v.indices) == 0 {
 		a.scienceListEmpty(c, s.busy, len(s.objects), i18n.Shared(lang, "desktop.science.panels.emptyObjects"))
 		return
 	}
@@ -75,39 +120,49 @@ func (a *App) scienceObjectList(c ui.C, p *project, columns scienceCatalogColumn
 	tree := &v.tree
 	tree.DisplayDepth = func(depth int) int { return min(depth, depthLimit) }
 	if tree.Node == nil {
-		tree.Label = func(i int) string { return v.rows[i].item.Name }
-		tree.Key = func(i int) int { return v.rows[i].key }
+		tree.Label = func(i int) string { return v.visible(i).item.Name }
+		tree.Key = func(i int) int { return v.visible(i).key }
 		tree.RowHeight, tree.Indent = treelist.RowHeight+4, objectIndent
 		tree.Node = func(i int) ui.TreeNode {
-			row := v.rows[i]
+			row := v.visible(i)
 			return ui.TreeNode{Depth: len(row.path), Branch: row.item.ChildCount > 0, Expanded: row.count > 0, Selected: row.key == v.selected, Loading: row.key == v.pending}
 		}
 	}
 	if focused := c.Canvas().Focused(); focused != v.focus {
 		v.focus = focused
-		if i, ok := treelist.FocusedRow(tree, len(v.rows), focused); ok {
-			v.selected = v.rows[i].key
+		if i, ok := treelist.FocusedRow(tree, len(v.indices), focused); ok {
+			v.selected = v.visible(i).key
 		}
 	}
 	tree.SelectedColor = a.colors.Selection
 	tree.Disclosure = &components.TreeDisclosure{Collapsed: fileicons.TreeChevron(false, a.colors.Dark), Expanded: fileicons.TreeChevron(true, a.colors.Dark), Size: treelist.Icon}
-	ui.Tree(c.Part("objects"), tree, len(v.rows), tree.Label, func(i int) {
+	ui.Tree(c.Part("objects"), tree, len(v.indices), tree.Label, func(i int) {
 		a.drawScienceObject(c, p, i, columns)
 	}).Scrollbars().Label(i18n.Shared(lang, "desktop.science.variables")).FillWidth().Grow(1).MinHeight(0).PadY(treelist.PadY)
 	if i, ok := tree.Toggled(); ok {
 		c.Canvas().RequestFocus(tree.RowID(i))
-		c.After(func() { a.toggleScienceObject(p, i) })
+		index := v.indices[i]
+		c.After(func() { a.toggleScienceObject(p, index) })
 	}
 	if i, ok := tree.Chosen(); ok {
-		row := v.rows[i]
+		index := v.indices[i]
+		row := v.rows[index]
 		c.Canvas().RequestFocus(tree.RowID(i))
 		v.selected = row.key
 		if info, clicked := c.Canvas().ClickInfo(); !clicked || info.Clicks >= 2 {
 			op := scienceObjectAction(*row.item).Op
 			if op == "inspect" && row.item.ChildCount > 0 {
-				c.After(func() { a.toggleScienceObject(p, i) })
+				c.After(func() { a.toggleScienceObject(p, index) })
 			} else if !s.busy && row.item.Binding == "" {
 				c.After(func() { a.openScienceObject(p, row, op) })
+			}
+		}
+	}
+	if v.selected != 0 && s.active() == &integrations.R {
+		for _, index := range v.indices {
+			if row := v.rows[index]; row.key == v.selected {
+				a.scienceObjectReferenceBar(c, p, row)
+				break
 			}
 		}
 	}
@@ -146,7 +201,7 @@ func (a *App) openScienceObject(p *project, row scienceObjectRow, op string) {
 func (a *App) drawScienceObject(c ui.C, p *project, i int, columns scienceCatalogColumns) {
 	s, lang := &p.science, a.language()
 	v := &s.panels.objects
-	row := v.rows[i]
+	row := v.visible(i)
 	item := row.item
 	indent := float32(v.tree.DisplayDepth(len(row.path)) * objectIndent)
 	var slot float32
@@ -167,7 +222,10 @@ func (a *App) drawScienceObject(c ui.C, p *project, i int, columns scienceCatalo
 	ui.Row(c).FillWidth().MinWidth(0).Shrink(1).PadLeft(slot).Gap(catalogGap).Items(ui.Center).Children(func() {
 		icon, tint := a.scienceObjectIcon(item)
 		ui.Icon(c, icon).Size(objectIconSize, objectIconSize).Shrink(0).Color(tint).OverflowTooltip(kind)
-		columns.nameText(c, indent, item.Name, kind, summary).LabelFor(v.tree.RowID(i)).Color(treelist.Text(a.colors.Dark))
+		name := columns.nameText(c, indent, item.Name, kind, summary).LabelFor(v.tree.RowID(i)).Color(treelist.Text(a.colors.Dark))
+		if s.active() == &integrations.R {
+			a.scienceObjectMenu(c, p, name, row)
+		}
 		if columns.second > 0 {
 			scienceCatalogText(c, kind).Width(columns.second).Shrink(0).Color(a.colors.Subtle)
 		}
