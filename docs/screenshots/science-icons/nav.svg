@@ -20,12 +20,12 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 -->
   <title>侧栏与停靠区</title>
   <rect width="100%" height="100%" rx="14" fill="#f3f6fa"/>
-  <g transform="translate(12 12)" data-icon="SquareTerminal">
-    <title>NAV-01 · 控制台</title>
-    <desc>打开当前语言的交互控制台。会话状态单独显示在面板内。</desc>
+  <g transform="translate(12 12)" data-icon="RConsole">
+    <title>NAV-01 · R 控制台</title>
+    <desc>进入 R 交互会话。侧栏和数据科学菜单使用同一个 R 标识，系统终端另有独立入口。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
-    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 11 L9 9 L7 7 M11 13 L15 13 M19 3 C20.1046 3 21 3.89543 21 5 L21 19 C21 20.1046 20.1046 21 19 21 L5 21 C3.89543 21 3 20.1046 3 19 L3 5 C3 3.89543 3.89543 3 5 3 Z"/>
-    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">控制台</text>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5.5 16.25 C3.35 15 2 13 2 10.5 C2 6.5 6.5 3.25 12 3.25 C17.5 3.25 22 6.5 22 10.5 C22 12 21.4 13.45 20.5 14.5 M9 21 L9 8 L14 8 C19.25 8 19.25 15 14 15 L9 15 M13.5 15 L18.5 21"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">R 控制台</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">NAV-01</text>
   </g>
   <g transform="translate(156 12)" data-icon="ScrollText">
@@ -155,5 +155,13 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12 C3 16.9706 7.02944 21 12 21 C16.9706 21 21 16.9706 21 12 C21 7.02944 16.9706 3 12 3 C9.48395 3.00947 7.06897 3.99122 5.26 5.74 L3 8 M3 3 L3 8 L8 8"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">恢复此布局</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">NAV-17</text>
+  </g>
+  <g transform="translate(732 220)" data-icon="SquareTerminal">
+    <title>NAV-18 · SAS 控制台</title>
+    <desc>SAS 布局中的独立控制台入口。切换布局时，标题和图标一起切换。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 11 L9 9 L7 7 M11 13 L15 13 M19 3 C20.1046 3 21 3.89543 21 5 L21 19 C21 20.1046 20.1046 21 19 21 L5 21 C3.89543 21 3 20.1046 3 19 L3 5 C3 3.89543 3.89543 3 5 3 Z"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">SAS 控制台</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">NAV-18</text>
   </g>
 </svg>

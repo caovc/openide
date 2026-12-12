@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.console.continuationKeys",
+      "description": "R console keyboard help for evaluating and continuing a draft.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.console.recover",
+      "description": "Restore the failed console command for editing without running it.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.console.errorLocation",
+      "description": "Location reported by the R parser for a failed console command.",
+      "platforms": ["desktop"],
+      "parameters": {"line": "string", "column": "string"}
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.console.continuationKeys": "Enter runs complete code or continues the expression. Shift+Enter inserts a line. Tab or Ctrl+Space shows suggestions.",
+      "desktop.science.console.recover": "Edit failed command",
+      "desktop.science.console.errorLocation": "Line {line}, column {column}"
+    },
+    "zh-CN": {
+      "desktop.science.console.continuationKeys": "Enter 运行完整代码或继续输入未完成的表达式。Shift+Enter 换行。Tab 或 Ctrl+空格显示补全。",
+      "desktop.science.console.recover": "取回出错命令",
+      "desktop.science.console.errorLocation": "第 {line} 行，第 {column} 列"
+    }
+  }
+}

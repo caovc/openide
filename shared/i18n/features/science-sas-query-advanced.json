@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.sasQueryAdvanced.previewOnly",
+      "description": "Placeholder for queries without an output table",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasQueryAdvanced.joinKeys",
+      "description": "Heading for equality conditions applied together",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasQueryAdvanced.addKey",
+      "description": "Add an equality condition to a join",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasQueryAdvanced.removeKey",
+      "description": "Remove one join condition",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasQueryAdvanced.alias",
+      "description": "Optional output name for a selected column",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasQueryAdvanced.groupAlias",
+      "description": "Optional output name for the grouping column",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasQueryAdvanced.resultAlias",
+      "description": "Optional output name for the summary statistic",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasQueryAdvanced.aliasHint",
+      "description": "Rules for user-defined SAS column aliases",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasQueryAdvanced.inputRows",
+      "description": "PROC SQL INOBS limit for each input table",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasQueryAdvanced.outputRows",
+      "description": "PROC SQL OUTOBS limit for output rows",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasQueryAdvanced.unlimited",
+      "description": "Placeholder for a blank row limit",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasQueryAdvanced.defaultRows",
+      "description": "Automatic limit for a query without a target table",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasQueryAdvanced.invalidJoin",
+      "description": "Join key count, type and uniqueness rules",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasQueryAdvanced.invalidAlias",
+      "description": "Output alias validity and duplicate column name error",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasQueryAdvanced.invalidLimit",
+      "description": "Input and output row limit validation",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.sasQueryAdvanced.previewOnly": "Leave blank to display results only",
+      "desktop.sasQueryAdvanced.joinKeys": "Join keys (AND)",
+      "desktop.sasQueryAdvanced.addKey": "Add key pair",
+      "desktop.sasQueryAdvanced.removeKey": "Remove key pair",
+      "desktop.sasQueryAdvanced.alias": "Output alias",
+      "desktop.sasQueryAdvanced.groupAlias": "Group alias",
+      "desktop.sasQueryAdvanced.resultAlias": "Statistic alias",
+      "desktop.sasQueryAdvanced.aliasHint": "Optional. Use up to 32 English letters, digits or underscores. Start with a letter or underscore.",
+      "desktop.sasQueryAdvanced.inputRows": "Input rows per table",
+      "desktop.sasQueryAdvanced.outputRows": "Result row limit",
+      "desktop.sasQueryAdvanced.unlimited": "No limit",
+      "desktop.sasQueryAdvanced.defaultRows": "100 by default",
+      "desktop.sasQueryAdvanced.invalidJoin": "Load the second table and match 1 to 8 pairs of columns of the same type. Use each column only once.",
+      "desktop.sasQueryAdvanced.invalidAlias": "Output names must be unique. Use up to 32 English letters, digits or underscores for each alias. The first character cannot be a digit.",
+      "desktop.sasQueryAdvanced.invalidLimit": "Enter a whole number from 1 to 2147483647 for each row limit or leave it blank."
+    },
+    "zh-CN": {
+      "desktop.sasQueryAdvanced.previewOnly": "留空则仅显示结果",
+      "desktop.sasQueryAdvanced.joinKeys": "联接键（全部匹配）",
+      "desktop.sasQueryAdvanced.addKey": "添加联接键",
+      "desktop.sasQueryAdvanced.removeKey": "移除联接键",
+      "desktop.sasQueryAdvanced.alias": "输出别名",
+      "desktop.sasQueryAdvanced.groupAlias": "分组列别名",
+      "desktop.sasQueryAdvanced.resultAlias": "统计值别名",
+      "desktop.sasQueryAdvanced.aliasHint": "可留空。最多 32 个英文字母、数字或下划线，首字符须为字母或下划线。",
+      "desktop.sasQueryAdvanced.inputRows": "每表输入行数上限",
+      "desktop.sasQueryAdvanced.outputRows": "结果行数上限",
+      "desktop.sasQueryAdvanced.unlimited": "不限",
+      "desktop.sasQueryAdvanced.defaultRows": "默认 100 行",
+      "desktop.sasQueryAdvanced.invalidJoin": "请读取第二张表的列信息，选择 1 至 8 对类型匹配的联接列。每列只能选用一次。",
+      "desktop.sasQueryAdvanced.invalidAlias": "输出列名不能重复。别名限 32 个英文字母、数字或下划线，首字符不能是数字。",
+      "desktop.sasQueryAdvanced.invalidLimit": "行数上限须为 1 至 2147483647 的整数，也可留空。"
+    }
+  }
+}

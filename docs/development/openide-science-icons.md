@@ -17,7 +17,7 @@
 
 **反馈示例**　“把 OBJ-02 换成带表格的漏斗，保留 GRID-04 的普通漏斗。”如果希望跨入口统一，可指明“同步修改 OBJ-01、GRID-01、TYPE-09、SAS-04”。同一形状可用于多个入口，编号能把它们区分开。
 
-工作台图标取自应用使用的 Lucide 矢量路径（`icons.*`），文件图标取自 OpenIDE 的浅色和深色主题图形（`fileicons.*`）。实际尺寸、颜色、选中态和省略方式请看[工作台截图](openide-ui-checks.md)。
+R 控制台使用 OpenIDE 绘制的[椭圆弧与 R 字标](../../desktop/internal/icons/r_console.go)。其他工作台图标取自应用使用的 Lucide 矢量路径（`icons.*`），文件图标取自 OpenIDE 的浅色和深色主题图形（`fileicons.*`）。实际尺寸、颜色、选中态和省略方式请看[工作台截图](openide-ui-checks.md)。
 
 ## 侧栏与停靠区
 
@@ -25,7 +25,7 @@
 
 | 编号 | 功能 | 图标 | 交互与状态 |
 | --- | --- | --- | --- |
-| NAV-01 | 控制台 | `SquareTerminal` | 打开当前语言的交互控制台。会话状态单独显示在面板内。 |
+| NAV-01 | R 控制台 | `RConsole` | 进入 R 交互会话。侧栏和数据科学菜单使用同一个 R 标识，系统终端另有独立入口。 |
 | NAV-02 | 日志 | `ScrollText` | 查看会话日志，SAS 还支持按级别筛选。 |
 | NAV-03 | R 历史 | `History` | 打开 R 命令历史面板，可先预览再决定是否执行。 |
 | NAV-04 | R 变量 | `Variable` | 查看当前会话中的对象，按名称或类型搜索。 |
@@ -42,6 +42,7 @@
 | NAV-15 | 面板选项 | `Ellipsis` | 打开面板菜单，可调整停靠位置。窄栏额外收纳快捷操作。 |
 | NAV-16 | 选择布局面板 | `PanelsTopLeft` | 点击标题栏 R / SAS 旁的分区图标，分别勾选分析面板和工作区工具。 |
 | NAV-17 | 恢复此布局 | `RotateCcw` | 恢复当前布局，保留另一套布局的配置。 |
+| NAV-18 | SAS 控制台 | `SquareTerminal` | SAS 布局中的独立控制台入口。切换布局时，标题和图标一起切换。 |
 
 [布局切换](../../desktop/internal/workbench/science_profile_switch.go) · [面板配置](../../desktop/internal/workbench/science_profile_options.go) · [侧栏默认项](../../desktop/internal/workbench/catalog.go) · [按布局切换](../../desktop/internal/workbench/science_icons.go) · [面板标题](../../desktop/internal/workbench/science_sas_results.go) · [停靠和窄栏](../../desktop/internal/workbench/science_layout.go)
 
@@ -242,7 +243,7 @@ icon_examples <- list(
 | 编号 | 功能 | 图标 | 交互与状态 |
 | --- | --- | --- | --- |
 | RUN-01 | 会话状态 | `CircleDot` | 结合状态文字区分是否已启动或正在忙。语言服务状态另见底栏。 |
-| RUN-02 | 启动会话 | `SquareTerminal` | 启动当前语言的解释器。 |
+| RUN-02 | 启动 R 会话 | `RConsole` | 在 R 控制台内启动 R 会话。 |
 | RUN-03 | 重启会话 | `RotateCcw` | 重建会话。内存对象和会话内命令历史会重置。 |
 | RUN-04 | 停止会话 | `Square` | 终止当前会话，与清空输出区分。 |
 | RUN-05 | 运行代码 | `Play` | 工具栏执行选区或当前代码，控制台执行输入，历史页执行所选记录。 |
@@ -257,7 +258,7 @@ icon_examples <- list(
 | RUN-14 | 自动换行 | `WrapText` | 切换控制台或日志的长行显示。 |
 | RUN-15 | 跟随输出 | `ArrowDownToLine` | 跳到输出末尾并继续跟随新增内容。 |
 | RUN-16 | 清空输出 | `Eraser` | 只清当前输出区。历史面板使用独立的清空确认。 |
-| RUN-17 | 调回命令 | `SquareTerminal` | 将选中命令带回输入区，留待检查或修改。 |
+| RUN-17 | 调回命令 | `RConsole` | 将选中命令带回 R 控制台输入区，留待检查或修改。 |
 | RUN-18 | 在光标插入 | `TextCursorInput` | 将选中历史命令插到草稿中，不执行。 |
 | RUN-19 | 复制文本 | `Copy` | 历史页复制选中命令，R 日志页复制全部日志。 |
 | RUN-20 | 查找记录 | `Search` | 按文本缩小历史或日志显示范围。 |
@@ -265,6 +266,7 @@ icon_examples <- list(
 | RUN-22 | 语言服务 | `Settings` | 在 R 语言服务菜单进入相关设置，启动项使用播放键。 |
 | RUN-23 | 中断 R 计算 | `CircleSlash` | macOS 和 Linux 上执行代码时可用。控制台输入框中也可按 Esc。保留会话，已执行的修改不会回滚。 |
 | RUN-24 | 正在中断 | `LoaderCircle` | 等待 R 返回提示符，期间禁用重复中断。 |
+| RUN-25 | 启动 SAS 会话 | `SquareTerminal` | 在 SAS 控制台内连接本机 SAS 会话。 |
 
 [会话](../../desktop/internal/workbench/science_view.go) · [控制台与日志](../../desktop/internal/workbench/science_panels.go) · [补全和快速历史](../../desktop/internal/workbench/science_console_view.go) · [历史面板](../../desktop/internal/workbench/science_history.go) · [语言服务](../../desktop/internal/workbench/science_lsp.go)
 
@@ -416,7 +418,7 @@ icon_examples <- list(
 ## 如何调整和复核
 
 1. 反馈时给出编号、所在面板和希望表达的动作。例如“PKG-06 在小尺寸下看不清，换一个更简单的加载图形”。如果只在某个主题或宽度下出现，请一并说明。
-2. 修改实现时，优先从[现有图标](../../desktop/internal/icons/icons.go)选取。如果需要新图标，在[生成脚本](../../scripts/desktop/generate-desktop-icons.sh)的 `ICONS` 列表补充名字并运行脚本。原始图形来自 [Lucide 0.469.0](https://github.com/lucide-icons/lucide/tree/0.469.0/icons)，见[许可声明](../../desktop/internal/icons/NOTICE)。
+2. 修改实现时，优先从[现有图标](../../desktop/internal/icons/icons.go)选取。如需新的 Lucide 图标，在[生成脚本](../../scripts/desktop/generate-desktop-icons.sh)的 `ICONS` 列表补充名字并运行脚本。原始图形来自 [Lucide 0.469.0](https://github.com/lucide-icons/lucide/tree/0.469.0/icons)，见[许可声明](../../desktop/internal/icons/NOTICE)。R 控制台字标单独维护在 [r_console.go](../../desktop/internal/icons/r_console.go)，预览脚本直接读取同一组路径。
 3. 同步更新上表。编号随用途保留，新增用途用本节下一个空号，删除的编号不再复用。执行 `node scripts/desktop/science-icon-preview.mjs` 刷新图集，执行 `node scripts/desktop/science-icon-preview.mjs --check` 核对路径和编号。
 4. 在实际面板中复核浅色和深色、中英文、紧凑宽度、悬停提示、选中态和禁用态。图集便于比对轮廓，点击行为和对齐以工作台用例为准。
 

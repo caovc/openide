@@ -1,0 +1,199 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.clearSearch",
+      "description": "Clear global search",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.clearColumns",
+      "description": "Clear column filters",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.clearSort",
+      "description": "Clear sorting",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.clearAll",
+      "description": "Clear search, column filters and sorting",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.pause",
+      "description": "Pause condition",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.resume",
+      "description": "Resume condition",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.paused",
+      "description": "Paused",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.pausedCount",
+      "description": "{count} paused",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.filteredCount",
+      "description": "{count} filters",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.filteredOne",
+      "description": "1 filter",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.unknownCount",
+      "description": "{count} matches · source size unknown",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.clearFilters",
+      "description": "Clear filters",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.noRows",
+      "description": "No rows match these filters",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.noRowsUnknown",
+      "description": "No matches · source size unknown",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.emptyPage",
+      "description": "This page is empty",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.firstPage",
+      "description": "First page",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.exportSpan",
+      "description": "Rows {rows} · Columns {cols}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "rows": "string",
+        "cols": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.exportGaps",
+      "description": "{count} separate rows · Columns {cols}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string",
+        "cols": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.oldBridge",
+      "description": "Update OpenIDE.Sas.exe before applying filters or sorting by multiple columns. The last accepted page has been kept.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.clearSearch": "Clear global search",
+      "desktop.science.grid.clearColumns": "Clear column filters",
+      "desktop.science.grid.clearSort": "Clear sorting",
+      "desktop.science.grid.clearAll": "Clear search, column filters and sorting",
+      "desktop.science.grid.pause": "Pause condition",
+      "desktop.science.grid.resume": "Resume condition",
+      "desktop.science.grid.paused": "Paused",
+      "desktop.science.grid.pausedCount": "{count} paused",
+      "desktop.science.grid.filteredCount": "{count} filters",
+      "desktop.science.grid.filteredOne": "1 filter",
+      "desktop.science.grid.unknownCount": "{count} matches · source size unknown",
+      "desktop.science.grid.clearFilters": "Clear filters",
+      "desktop.science.grid.noRows": "No rows match these filters",
+      "desktop.science.grid.noRowsUnknown": "No matches · source size unknown",
+      "desktop.science.grid.emptyPage": "This page is empty",
+      "desktop.science.grid.firstPage": "First page",
+      "desktop.science.grid.exportSpan": "Rows {rows} · Columns {cols}",
+      "desktop.science.grid.exportGaps": "{count} separate rows · Columns {cols}",
+      "desktop.science.grid.oldBridge": "Update OpenIDE.Sas.exe before applying filters or sorting by multiple columns. The last accepted page has been kept."
+    },
+    "zh-CN": {
+      "desktop.science.grid.clearSearch": "清除全局搜索",
+      "desktop.science.grid.clearColumns": "清除列筛选",
+      "desktop.science.grid.clearSort": "清除排序",
+      "desktop.science.grid.clearAll": "清除搜索、列筛选与排序",
+      "desktop.science.grid.pause": "暂停条件",
+      "desktop.science.grid.resume": "恢复条件",
+      "desktop.science.grid.paused": "已暂停",
+      "desktop.science.grid.pausedCount": "已暂停 {count} 项",
+      "desktop.science.grid.filteredCount": "筛选 {count} 项",
+      "desktop.science.grid.filteredOne": "筛选 1 项",
+      "desktop.science.grid.unknownCount": "匹配 {count} 行 · 源行数未知",
+      "desktop.science.grid.clearFilters": "清除筛选",
+      "desktop.science.grid.noRows": "没有匹配筛选条件的行",
+      "desktop.science.grid.noRowsUnknown": "无匹配行 · 源行数未知",
+      "desktop.science.grid.emptyPage": "当前页没有数据",
+      "desktop.science.grid.firstPage": "返回首页",
+      "desktop.science.grid.exportSpan": "行 {rows} · 列 {cols}",
+      "desktop.science.grid.exportGaps": "{count} 行（不连续）· 列 {cols}",
+      "desktop.science.grid.oldBridge": "请更新 OpenIDE.Sas.exe 后再使用列筛选或多列排序。已保留上次成功加载的数据。"
+    }
+  }
+}

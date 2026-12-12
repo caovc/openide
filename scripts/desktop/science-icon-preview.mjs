@@ -17,7 +17,7 @@ const directory = join(root, "docs/screenshots/science-icons");
 const read = (file) => readFileSync(file, "utf8").replaceAll("\r\n", "\n");
 const escape = (text) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
-// Accept only the Lucide subset emitted by the pinned Viva compiler. Even a
+// Accept only the path subset used by the compiled icons and R monogram. A
 // syntactically valid Go expression in a coordinate is not a path literal.
 function parseIcons(source) {
   const icons = new Map();
@@ -201,7 +201,9 @@ function main() {
   const { values } = parseArgs({ options: { check: { type: "boolean" }, html: { type: "string" } } });
   const notice = read(join(root, "desktop/internal/icons/NOTICE")).trimEnd();
   if (!notice.includes("Lucide") || notice.includes("--")) throw new Error("Invalid Lucide NOTICE for an SVG comment");
-  const icons = parseIcons(read(join(root, "desktop/internal/icons/icons.go")));
+  // The OpenIDE R monogram uses the same monochrome vector format.
+  const icons = parseIcons(["icons.go", "r_console.go"].map((file) =>
+    read(join(root, "desktop/internal/icons", file))).join("\n"));
   const fileNotice = read(join(files, "NOTICE")).trimEnd();
   if (!fileNotice.includes("OpenIDE") || fileNotice.includes("--")) throw new Error("Invalid OpenIDE file icon NOTICE");
   const glyphs = { RScript: "r-script", SasScript: "sas-script", RProject: "r-project", DataSet: "data-set" };

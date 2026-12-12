@@ -1,0 +1,176 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.rExecution.runExpression",
+      "description": "Run R expression",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rExecution.runCell",
+      "description": "Run current R cell",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rExecution.runAbove",
+      "description": "Run R cells above",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rExecution.runNext",
+      "description": "Run R cell and advance",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rExecution.expression",
+      "description": "Expression",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rExecution.selection",
+      "description": "Selection",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rExecution.cell",
+      "description": "Cell",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rExecution.above",
+      "description": "Run above",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rExecution.advance",
+      "description": "Run and advance",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rExecution.incomplete",
+      "description": "Finish the R expression or check its delimiters before running it.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rExecution.empty",
+      "description": "No code here",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rExecution.emptyCell",
+      "description": "Empty cell",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rExecution.scanning",
+      "description": "Finding R expressions…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rExecution.markers",
+      "description": "Use # %% or # + to separate R cells.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rExecution.location",
+      "description": "{start}–{end}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "start": "string",
+        "end": "string"
+      }
+    },
+    {
+      "id": "desktop.science.rExecution.actionRange",
+      "description": "{action} · {range}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "action": "string",
+        "range": "string"
+      }
+    },
+    {
+      "id": "desktop.science.rExecution.actionKeys",
+      "description": "{action}  {keys}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "action": "string",
+        "keys": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.rExecution.runExpression": "Run R expression",
+      "desktop.science.rExecution.runCell": "Run current R cell",
+      "desktop.science.rExecution.runAbove": "Run R cells above",
+      "desktop.science.rExecution.runNext": "Run R cell and advance",
+      "desktop.science.rExecution.expression": "Expression",
+      "desktop.science.rExecution.selection": "Selection",
+      "desktop.science.rExecution.cell": "Cell",
+      "desktop.science.rExecution.above": "Run above",
+      "desktop.science.rExecution.advance": "Run and advance",
+      "desktop.science.rExecution.incomplete": "Finish the R expression or check its delimiters before running it.",
+      "desktop.science.rExecution.empty": "No code here",
+      "desktop.science.rExecution.emptyCell": "Empty cell",
+      "desktop.science.rExecution.scanning": "Finding R expressions…",
+      "desktop.science.rExecution.markers": "Use # %% or # + to separate R cells.",
+      "desktop.science.rExecution.location": "{start}–{end}",
+      "desktop.science.rExecution.actionRange": "{action} · {range}",
+      "desktop.science.rExecution.actionKeys": "{action}  {keys}"
+    },
+    "zh-CN": {
+      "desktop.science.rExecution.runExpression": "运行 R 表达式",
+      "desktop.science.rExecution.runCell": "运行当前 R 单元",
+      "desktop.science.rExecution.runAbove": "运行上方 R 单元",
+      "desktop.science.rExecution.runNext": "运行 R 单元并前进",
+      "desktop.science.rExecution.expression": "表达式",
+      "desktop.science.rExecution.selection": "选区",
+      "desktop.science.rExecution.cell": "单元",
+      "desktop.science.rExecution.above": "运行上方",
+      "desktop.science.rExecution.advance": "运行并前进",
+      "desktop.science.rExecution.incomplete": "请补全 R 表达式或检查括号和引号后再运行。",
+      "desktop.science.rExecution.empty": "此处没有代码",
+      "desktop.science.rExecution.emptyCell": "空单元",
+      "desktop.science.rExecution.scanning": "正在识别 R 表达式…",
+      "desktop.science.rExecution.markers": "使用 # %% 或 # + 分隔 R 单元。",
+      "desktop.science.rExecution.location": "{start}–{end}",
+      "desktop.science.rExecution.actionRange": "{action} · {range}",
+      "desktop.science.rExecution.actionKeys": "{action}  {keys}"
+    }
+  }
+}

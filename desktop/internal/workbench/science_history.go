@@ -114,7 +114,7 @@ func (a *App) drawScienceHistory(c ui.C, p *project) {
 			} else {
 				ui.Spacer(c)
 			}
-			if _, clicked := a.toolIconButton(c.Part("recall"), i18n.Shared(lang, "desktop.science.history.recall"), icons.SquareTerminal, false, false); clicked {
+			if _, clicked := a.toolIconButton(c.Part("recall"), i18n.Shared(lang, "desktop.science.history.recall"), icons.RConsole, false, false); clicked {
 				c.After(func() { a.editScienceHistory(p, depth, false) })
 			}
 			if _, clicked := a.toolIconButton(c.Part("insert"), i18n.Shared(lang, "desktop.science.history.insert"), icons.TextCursorInput, false, false); clicked {

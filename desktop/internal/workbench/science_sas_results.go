@@ -97,6 +97,8 @@ func (a *App) toolTitle(it item) string {
 	if p := a.project; p != nil && p.scienceProfile() == &integrations.SAS {
 		lang := a.language()
 		switch it.id {
+		case itemScience:
+			return i18n.Shared(lang, "desktop.science.sasConsole")
 		case itemScienceVariables:
 			return i18n.Shared(lang, "desktop.sasResults.libraries")
 		case itemSciencePackages:

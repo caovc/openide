@@ -17,7 +17,7 @@
     },
     {
       "id": "desktop.science.history.recall",
-      "description": "Recall in console",
+      "description": "Recall in R Console",
       "platforms": [
         "desktop"
       ]
@@ -69,7 +69,7 @@
     "en-US": {
       "desktop.science.history.title": "History",
       "desktop.science.history.empty": "Commands you run in the R console will appear here.",
-      "desktop.science.history.recall": "Recall in console",
+      "desktop.science.history.recall": "Recall in R Console",
       "desktop.science.history.insert": "Insert at cursor",
       "desktop.science.history.run": "Run selected command",
       "desktop.science.history.copy": "Copy selected command",
@@ -80,7 +80,7 @@
     "zh-CN": {
       "desktop.science.history.title": "历史",
       "desktop.science.history.empty": "在 R 控制台运行的命令会显示在这里。",
-      "desktop.science.history.recall": "调回控制台",
+      "desktop.science.history.recall": "调回 R 控制台",
       "desktop.science.history.insert": "插入光标处",
       "desktop.science.history.run": "运行所选命令",
       "desktop.science.history.copy": "复制所选命令",

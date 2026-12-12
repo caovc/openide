@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.scienceAgent.tableScope",
+      "description": "The page includes headers, row labels where available, the matching row count and total column count. Offsets start at 0 and rule columns at 1. Search covers all columns. All filters must match.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceAgent.tableMismatch",
+      "description": "The returned table does not match the approved request. No data was shared with the agent.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.scienceAgent.tableScope": "The page includes headers, row labels where available, the matching row count and total column count. Offsets start at 0 and rule columns at 1. Search covers all columns. All filters must match.",
+      "desktop.scienceAgent.tableMismatch": "The table could not be verified. No data was shared. For SAS, check the bridge version."
+    },
+    "zh-CN": {
+      "desktop.scienceAgent.tableScope": "返回内容还包括列标题、可用的行名、匹配行数和总列数。偏移量从 0 开始，筛选和排序列号从 1 开始。搜索覆盖所有列，并且所有筛选条件都必须满足。",
+      "desktop.scienceAgent.tableMismatch": "无法核实返回的表格是否符合请求，未向代理共享数据。使用 SAS 时请检查桥接程序的版本。"
+    }
+  }
+}

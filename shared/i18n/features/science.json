@@ -10,7 +10,14 @@
     },
     {
       "id": "desktop.science.console",
-      "description": "Analysis tool window: Console",
+      "description": "R interactive console tool window",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sasConsole",
+      "description": "SAS interactive console tool window",
       "platforms": [
         "desktop"
       ]
@@ -353,7 +360,8 @@
   "locales": {
     "en-US": {
       "desktop.science.title": "Data Science",
-      "desktop.science.console": "Console",
+      "desktop.science.console": "R Console",
+      "desktop.science.sasConsole": "SAS Console",
       "desktop.science.log": "Log",
       "desktop.science.variables": "Variables",
       "desktop.science.packages": "Packages",
@@ -402,7 +410,8 @@
     },
     "zh-CN": {
       "desktop.science.title": "数据科学",
-      "desktop.science.console": "控制台",
+      "desktop.science.console": "R 控制台",
+      "desktop.science.sasConsole": "SAS 控制台",
       "desktop.science.log": "日志",
       "desktop.science.variables": "变量",
       "desktop.science.packages": "包管理",

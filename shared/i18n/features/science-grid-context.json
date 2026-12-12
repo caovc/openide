@@ -1,0 +1,198 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.context.only",
+      "description": "Show only this value…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.exclude",
+      "description": "Exclude this value…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.missing",
+      "description": "Show only missing values…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.present",
+      "description": "Exclude missing values…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.and",
+      "description": "Add to current filters",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.limit",
+      "description": "Filter limit reached",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.tooLong",
+      "description": "Value exceeds filter limits",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.unsupported",
+      "description": "Value cannot be filtered",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.sortLimit",
+      "description": "Sort key limit reached",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.sortAsc",
+      "description": "Sort ascending",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.sortDesc",
+      "description": "Sort descending",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.primaryAsc",
+      "description": "Sort by this column first, ascending",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.primaryDesc",
+      "description": "Sort by this column first, descending",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.copyColumn",
+      "description": "Copy column name",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.fit",
+      "description": "Fit this column",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.copyRow",
+      "description": "Copy row as TSV",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.copyRowName",
+      "description": "Copy row name",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.selectRow",
+      "description": "Select whole row",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.row",
+      "description": "Row {n}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "n": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.context.cell",
+      "description": "{column}  ·  {value}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "column": "string",
+        "value": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.context.only": "Show only this value…",
+      "desktop.science.grid.context.exclude": "Exclude this value…",
+      "desktop.science.grid.context.missing": "Show only missing values…",
+      "desktop.science.grid.context.present": "Exclude missing values…",
+      "desktop.science.grid.context.and": "Add to current filters",
+      "desktop.science.grid.context.limit": "Filter limit reached",
+      "desktop.science.grid.context.tooLong": "Value exceeds filter limits",
+      "desktop.science.grid.context.unsupported": "Value cannot be filtered",
+      "desktop.science.grid.context.sortLimit": "Sort key limit reached",
+      "desktop.science.grid.context.sortAsc": "Sort ascending",
+      "desktop.science.grid.context.sortDesc": "Sort descending",
+      "desktop.science.grid.context.primaryAsc": "Sort by this column first, ascending",
+      "desktop.science.grid.context.primaryDesc": "Sort by this column first, descending",
+      "desktop.science.grid.context.copyColumn": "Copy column name",
+      "desktop.science.grid.context.fit": "Fit this column",
+      "desktop.science.grid.context.copyRow": "Copy row as TSV",
+      "desktop.science.grid.context.copyRowName": "Copy row name",
+      "desktop.science.grid.context.selectRow": "Select whole row",
+      "desktop.science.grid.context.row": "Row {n}",
+      "desktop.science.grid.context.cell": "{column}  ·  {value}"
+    },
+    "zh-CN": {
+      "desktop.science.grid.context.only": "只看此值…",
+      "desktop.science.grid.context.exclude": "排除此值…",
+      "desktop.science.grid.context.missing": "只看缺失值…",
+      "desktop.science.grid.context.present": "排除缺失值…",
+      "desktop.science.grid.context.and": "与已有筛选条件叠加",
+      "desktop.science.grid.context.limit": "筛选条件已达上限",
+      "desktop.science.grid.context.tooLong": "值过长或包含控制字符",
+      "desktop.science.grid.context.unsupported": "此值无法直接筛选",
+      "desktop.science.grid.context.sortLimit": "排序列数已达上限",
+      "desktop.science.grid.context.sortAsc": "升序排序",
+      "desktop.science.grid.context.sortDesc": "降序排序",
+      "desktop.science.grid.context.primaryAsc": "优先按此列升序排序",
+      "desktop.science.grid.context.primaryDesc": "优先按此列降序排序",
+      "desktop.science.grid.context.copyColumn": "复制列名",
+      "desktop.science.grid.context.fit": "自动调整此列宽度",
+      "desktop.science.grid.context.copyRow": "将此行复制为 TSV",
+      "desktop.science.grid.context.copyRowName": "复制行名",
+      "desktop.science.grid.context.selectRow": "选中整行",
+      "desktop.science.grid.context.row": "第 {n} 行",
+      "desktop.science.grid.context.cell": "{column}  ·  {value}"
+    }
+  }
+}

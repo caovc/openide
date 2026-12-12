@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/integrations"
@@ -21,7 +22,7 @@ func TestScienceIconsFollowProvider(t *testing.T) {
 		{itemSciencePackages, icons.Package, icons.ListChecks},
 		{itemScienceHelp, icons.BookOpen, icons.Workflow},
 		{itemScienceViewer, icons.AppWindow, icons.FileChartColumn},
-		{itemScience, icons.SquareTerminal, icons.SquareTerminal},
+		{itemScience, icons.RConsole, icons.SquareTerminal},
 	} {
 		i := catalogIndex[tc.id]
 		state.provider = &integrations.SAS
@@ -32,6 +33,43 @@ func TestScienceIconsFollowProvider(t *testing.T) {
 		if !reflect.DeepEqual(a.chromeItemIcon(i), stripeLucide(tc.r)) {
 			t.Errorf("%s did not return to the R tool", tc.id)
 		}
+	}
+}
+
+func TestScienceIconsConsoleTitles(t *testing.T) {
+	for _, tc := range []struct{ lang, r, sas string }{{"en-US", "R Console", "SAS Console"}, {"zh-Hans", "R 控制台", "SAS 控制台"}} {
+		t.Run(tc.lang, func(t *testing.T) {
+			h := newHarnessWithLanguages(t, &testKernel{Client: core.NewClient()}, []string{tc.lang})
+			h.open(t.TempDir())
+			a, p := h.app, h.app.project
+			terminal := a.toolTitle(catalog[catalogIndex[itemTerminal]])
+			check := func(name string) {
+				t.Helper()
+				a.selectScienceTool(p, itemScience)
+				h.settleChain()
+				if got := a.toolTitle(catalog[catalogIndex[itemScience]]); got != name || got == terminal {
+					t.Fatalf("console title %q, want %q, terminal %q", got, name, terminal)
+				}
+				if got := scienceDesktopActions(t, a)[toolCommandPrefix+itemScience].title; got != a.text.Commands.ShowTool(name) {
+					t.Fatalf("inconsistent menu title %q for %q", got, name)
+				}
+				tab := h.tabHit(name)
+				for _, label := range h.driver.Snapshot().Labels {
+					y := center(label.Bounds).Y
+					if y >= tab.Y && y < tab.Bottom() && label.Value == p.scienceProfile().Name {
+						t.Fatalf("console header repeats %q", label.Value)
+					}
+				}
+				if a.toolTitle(catalog[catalogIndex[itemTerminal]]) != terminal || p.science.client != nil {
+					t.Fatal("switching views changed the terminal or launched an interpreter")
+				}
+			}
+			check(tc.r)
+			a.switchScienceProfile(p, &integrations.SAS)
+			check(tc.sas)
+			a.switchScienceProfile(p, &integrations.R)
+			check(tc.r)
+		})
 	}
 }
 

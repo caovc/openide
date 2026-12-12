@@ -9,9 +9,10 @@ import (
 	"github.com/vivaui/viva/gfx"
 )
 
-// SAS reuses four dock slots. Match the titles in toolTitle without mutating
+// SAS reuses five dock slots. Match the titles in toolTitle without mutating
 // the shared catalog when a second project has a different layout.
 var sasStripeIcons = map[string]*gfx.Icon{
+	itemScience:          stripeLucide(icons.SquareTerminal),
 	itemScienceVariables: stripeLucide(icons.Database),
 	itemSciencePackages:  stripeLucide(icons.ListChecks),
 	itemScienceViewer:    stripeLucide(icons.FileChartColumn),
