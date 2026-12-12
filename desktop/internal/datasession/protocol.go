@@ -30,7 +30,8 @@ type ColumnGuard struct {
 }
 
 type Request struct {
-	Complete bool `json:"-"`
+	interrupt *Interrupt
+	Complete  bool `json:"-"`
 	// Desktop routing state must never be serialized to the interpreter.
 	FlowStep   string `json:"-"`
 	AgentCall  string `json:"-"`
@@ -69,6 +70,7 @@ type Library struct {
 }
 
 type Response struct {
+	Interrupted  bool                       `json:"interrupted,omitempty"`
 	ConsoleIndex *integrations.ConsoleIndex `json:"consoleIndex,omitempty"`
 	// Unframed process output cannot be attributed to an approved tool call.
 	Diagnostics string    `json:"-"`

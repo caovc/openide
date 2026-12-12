@@ -183,6 +183,16 @@ func (p *Process) Pid() int {
 	return p.command.Process.Pid
 }
 
+// Interrupt sends SIGINT to the owned root only. Keep the original Process
+// handle so a concurrent Wait cannot redirect the signal to a reused PID.
+// This does not enter shutdown or schedule a subsequent kill.
+func (p *Process) Interrupt() error {
+	if p == nil || p.command == nil || p.command.Process == nil || p.stopping.Load() {
+		return os.ErrProcessDone
+	}
+	return p.command.Process.Signal(os.Interrupt)
+}
+
 // Wait blocks until the root exited, its inherited output pipes were drained or
 // bounded, and the process tree was released.
 func (p *Process) Wait() error {

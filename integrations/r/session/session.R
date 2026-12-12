@@ -1279,6 +1279,12 @@ local({
   process <- function(request) {
     reply <<- list(id = index_field(request$id), ok = TRUE)
     plots <<- list()
+    if (identical(request$op, "execute") && isTRUE(request[["interruptible"]]) && nzchar(reply_prefix)) {
+      # Only the desktop opts into this extra frame. It must match both
+      # the submitted request and the host-owned process before SIGINT.
+      cat("\n", reply_prefix, encode(list(id = reply$id, executingPID = Sys.getpid())), "\n", sep = "")
+      flush(stdout())
+    }
     out <- tempfile("console-", output_dir)
     log <- tempfile("messages-", output_dir)
     on.exit(unlink(c(out, log)), add = TRUE)
@@ -1289,7 +1295,11 @@ local({
     sink(output)
     sink(destination, type = "message")
     tryCatch({
-      tryCatch(dispatch(request), error = function(e) {
+      tryCatch(allowInterrupts(dispatch(request)), interrupt = function(e) {
+        index_cache <<- NULL
+        reply$ok <<- FALSE
+        reply$interrupted <<- TRUE
+      }, error = function(e) {
         if (!identical(request$op, "columnValues")) index_cache <<- NULL
         reply$ok <<- FALSE
         reply$error <<- conditionMessage(e)
@@ -1330,9 +1340,14 @@ local({
 
   # Include the host's marker and both line breaks, reserving CRLF on Windows.
   payload_limit <- 16 * 1024^2 - nchar(reply_prefix, type = "bytes") - 4L
-  repeat {
+  # Protect the frame reader, sinks, bookkeeping and reply writer even if
+  # evaluation finishes just as the host sends its signal. The host retires
+  # the previous interrupt handle before writing another request. Run R's
+  # event check with zero delay to consume a pending signal before arming it.
+  suspendInterrupts(repeat {
     line <- readLines(input, n = 1L, warn = FALSE)
     if (!length(line)) break
+    tryCatch(allowInterrupts(Sys.sleep(0)), interrupt = function(e) NULL)
     request <- NULL
     id <- 0L
     encoded <- tryCatch({
@@ -1360,6 +1375,6 @@ local({
     cat("\n", reply_prefix, encoded, "\n", sep = "")
     flush(stdout())
     if (is.list(request) && identical(request$op, "stop")) break
-  }
+  })
   close(input)
 }, envir = new.env(parent = baseenv()))

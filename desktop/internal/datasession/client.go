@@ -40,6 +40,7 @@ type Client struct {
 	prefix      string
 	dir         string
 	in          *os.File
+	process     *buildprocess.Process
 	out         *bufio.Scanner
 	done        chan struct{}
 	cleanupErr  error
@@ -187,7 +188,7 @@ func (c *Client) start() error {
 		writer.Close()
 		return err
 	}
-	c.in = in
+	c.in, c.process = in, process
 	stop := context.AfterFunc(c.ctx, func() {
 		reader.Close()
 		go in.Close()
@@ -215,6 +216,15 @@ func (c *Client) start() error {
 func (c *Client) Do(ctx context.Context, req Request) (resp Response, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if t := req.interrupt; t != nil {
+		// finish runs before this lock is released. Reusing a request or
+		// sending a copy to another client cannot rearm its old handle.
+		if t.client != c || t.finished || req.Op != "execute" {
+			req.interrupt = nil
+		} else {
+			defer t.finish()
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return Response{}, err
 	}
@@ -276,7 +286,11 @@ func (c *Client) Do(ctx context.Context, req Request) (resp Response, err error)
 func (c *Client) exchange(req Request) (Response, error) {
 	c.next++
 	req.ID = c.next
-	if err := json.NewEncoder(c.in).Encode(req); err != nil {
+	frame := struct {
+		Request
+		Interruptible bool `json:"interruptible,omitempty"`
+	}{req, req.interrupt != nil}
+	if err := json.NewEncoder(c.in).Encode(frame); err != nil {
 		return Response{}, err
 	}
 	for c.out.Scan() {
@@ -284,7 +298,10 @@ func (c *Client) exchange(req Request) (Response, error) {
 		if len(line) == 0 {
 			continue
 		}
-		var reply Response
+		var result struct {
+			Response
+			ExecutingPID int `json:"executingPID"`
+		}
 		// Programs invoked by a session can write directly to its stdout.
 		// Keep incidental diagnostics, but never consume an unrelated reply.
 		data, marked := bytes.CutPrefix(line, []byte(c.prefix))
@@ -292,16 +309,23 @@ func (c *Client) exchange(req Request) (Response, error) {
 			c.log(string(line) + "\n")
 			continue
 		}
-		if err := json.Unmarshal(data, &reply); err != nil {
+		if err := json.Unmarshal(data, &result); err != nil {
 			return Response{}, err
 		}
-		if reply.ID != req.ID {
+		if result.ID != req.ID {
 			return Response{}, errors.New("unexpected session response ID")
 		}
-		if err := validate(c.dir, &reply); err != nil {
+		if result.ExecutingPID != 0 && req.interrupt != nil {
+			req.interrupt.arm(result.ExecutingPID)
+			continue
+		}
+		if req.interrupt != nil {
+			req.interrupt.finish()
+		}
+		if err := validate(c.dir, &result.Response); err != nil {
 			return Response{}, err
 		}
-		return reply, nil
+		return result.Response, nil
 	}
 	if err := c.out.Err(); err != nil {
 		return Response{}, err
