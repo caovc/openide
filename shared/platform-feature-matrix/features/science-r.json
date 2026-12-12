@@ -2,10 +2,10 @@
   "id": "science-r",
   "area": "数据科学",
   "group": "R",
-  "capability": "使用 Posit Ark 编辑和调试 R 脚本，运行代码，浏览命令历史与嵌套对象，管理包与 renv，查看文档、图表和 htmlwidgets。",
+  "capability": "使用 Posit Ark 编辑和调试 R 脚本，运行代码，浏览历史，搜索已加载的对象并插入取值表达式，管理包与 renv，查看文档、图表和 htmlwidgets。",
   "owner": "OpenIDE",
-  "verification": "检查补全、历史预览和回填、赋值与管道快捷键、清屏保留草稿、对象展开、图表导出。用真实脚本验证断点、单步、监视、重跑及撤销信任。",
-  "notes": "语言服务、调试和交互会话各使用独立进程。部分基础图形支持矢量导出。无法嵌入网页时提供系统浏览器入口。",
+  "verification": "检查补全、历史预览和回填、赋值与管道快捷键、清屏保留草稿、对象展开、图表导出。用真实脚本验证断点、单步、监视、重跑及撤销信任。在同名子项上复制和插入取值表达式。在 macOS 和 Linux 中断计算后继续读取原有对象。",
+  "notes": "语言服务、调试和交互会话各使用独立进程。部分基础图形支持矢量导出。无法嵌入网页时提供系统浏览器入口。保留会话的中断按钮和 Esc 仅在 macOS 和 Linux 可用。",
   "macos": {
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
@@ -21,7 +21,10 @@
       "desktop/internal/workbench/science_shortcuts_test.go",
       "desktop/internal/workbench/science_pipe_test.go",
       "desktop/internal/workbench/science_plot_image_test.go",
-      "desktop/internal/workbench/science_objects_test.go"
+      "desktop/internal/workbench/science_objects_test.go",
+      "desktop/internal/workbench/science_objects_expression_test.go",
+      "desktop/internal/datasession/interrupt_test.go",
+      "desktop/internal/workbench/science_interrupt_test.go"
     ]
   },
   "windows": {
@@ -39,7 +42,8 @@
       "desktop/internal/workbench/science_shortcuts_test.go",
       "desktop/internal/workbench/science_pipe_test.go",
       "desktop/internal/workbench/science_plot_image_test.go",
-      "desktop/internal/workbench/science_objects_test.go"
+      "desktop/internal/workbench/science_objects_test.go",
+      "desktop/internal/workbench/science_objects_expression_test.go"
     ]
   },
   "linux": {
@@ -57,7 +61,10 @@
       "desktop/internal/workbench/science_shortcuts_test.go",
       "desktop/internal/workbench/science_pipe_test.go",
       "desktop/internal/workbench/science_plot_image_test.go",
-      "desktop/internal/workbench/science_objects_test.go"
+      "desktop/internal/workbench/science_objects_test.go",
+      "desktop/internal/workbench/science_objects_expression_test.go",
+      "desktop/internal/datasession/interrupt_test.go",
+      "desktop/internal/workbench/science_interrupt_test.go"
     ]
   }
 }

@@ -2,10 +2,10 @@
   "id": "science-sas",
   "area": "数据科学",
   "group": "SAS",
-  "capability": "通过 .NET 提供 SAS 编辑服务，使用本机 Workspace COM 浏览逻辑库、创建查询与任务、执行流程、查看日志和 ODS 报表。",
+  "capability": "通过 .NET 提供 SAS 编辑服务，使用本机 Workspace COM 浏览逻辑库、设计和验证查询、创建任务、执行流程、查看日志和 ODS 报表。",
   "owner": "OpenIDE",
-  "verification": "在装有 SAS 的 Windows 上检查补全，浏览 SASHELP.CLASS，构建查询与流程，验证错误时停止、日志、ODS HTML5 和共享数据表。",
-  "notes": "SAS 的可执行服务仅用于 Windows，COM 位数必须匹配。",
+  "verification": "在装有 SAS 的 Windows 上检查补全，浏览 SASHELP.CLASS，构建查询与流程，验证错误时停止、日志、ODS HTML5 和共享数据表。在设计器中仅验证 SELECT，检查草稿、验证日志及输出表未变。",
+  "notes": "SAS 的可执行服务仅用于 Windows，COM 位数必须匹配。仅验证时不会创建结果表。缺少日志时无法确认结果。",
   "macos": {
     "implementationStatus": "platform-specific",
     "verificationStatus": "not-applicable",
@@ -26,7 +26,9 @@
       "desktop/internal/workbench/science_sas_tasks_test.go",
       "desktop/internal/workbench/science_sas_results_test.go",
       "integrations/sas/tests/OutputTests.cs",
-      "desktop/internal/workbench/science_sas_flow_visual_test.go"
+      "desktop/internal/workbench/science_sas_flow_visual_test.go",
+      "integrations/sascode/query_test.go",
+      "desktop/internal/workbench/science_sas_tasks_validation_test.go"
     ]
   },
   "linux": {

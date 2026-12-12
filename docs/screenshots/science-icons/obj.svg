@@ -62,7 +62,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   </g>
   <g transform="translate(732 12)" data-icon="Search">
     <title>OBJ-06 · 对象搜索</title>
-    <desc>按名称或类型筛选。清除输入后恢复全部匹配项。</desc>
+    <desc>按名称、类型或值搜索已加载的对象，保留命中项的祖先。按 Esc 清除搜索。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
     <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 11 C19 15.4183 15.4183 19 11 19 C6.58172 19 3 15.4183 3 11 C3 6.58172 6.58172 3 11 3 C15.4183 3 19 6.58172 19 11 Z M21 21 L16.7 16.7"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">对象搜索</text>
@@ -131,5 +131,21 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 4 C21.1046 4 22 4.89543 22 6 L22 18 C22 19.1046 21.1046 20 20 20 L4 20 C2.89543 20 2 19.1046 2 18 L2 6 C2 4.89543 2.89543 4 4 4 Z M10 4 L10 8 M2 8 L22 8 M6 4 L6 8"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">网页组件</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">OBJ-14</text>
+  </g>
+  <g transform="translate(300 220)" data-icon="Copy">
+    <title>OBJ-15 · 复制取值表达式</title>
+    <desc>选中对象后从底栏或右键菜单复制。在列表中按位置取值，重名第二项可得到 `nested[[2]]`。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 8 C21.1046 8 22 8.89543 22 10 L22 20 C22 21.1046 21.1046 22 20 22 L10 22 C8.89543 22 8 21.1046 8 20 L8 10 C8 8.89543 8.89543 8 10 8 Z M4 16 C2.9 16 2 15.1 2 14 L2 4 C2 2.9 2.9 2 4 2 L14 2 C15.1 2 16 2.9 16 4"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">复制取值表达式</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">OBJ-15</text>
+  </g>
+  <g transform="translate(444 220)" data-icon="TextCursorInput">
+    <title>OBJ-16 · 插入控制台</title>
+    <desc>在 R 控制台光标处插入取值表达式，保留草稿，等待用户执行。输入法组字期间禁用。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 4 L6 4 C7.65685 4 9 5.34315 9 7 C9 5.34315 10.3431 4 12 4 L13 4 M13 20 L12 20 C10.3431 20 9 18.6569 9 17 C9 18.6569 7.65685 20 6 20 L5 20 M5 16 L4 16 C2.89543 16 2 15.1046 2 14 L2 10 C2 8.89543 2.89543 8 4 8 L5 8 M13 8 L20 8 C21.1046 8 22 8.89543 22 10 L22 14 C22 15.1046 21.1046 16 20 16 L13 16 M9 7 L9 17"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">插入控制台</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">OBJ-16</text>
   </g>
 </svg>

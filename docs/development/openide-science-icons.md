@@ -54,7 +54,7 @@
 | OBJ-03 | 打开预览 | `Eye` | 打开表格或 HTML 小组件，具体动作由提示区分。SAS 表格用同一手势。 |
 | OBJ-04 | 重开上表 | `History` | 从变量面板标题栏找回最近的数据表。窄栏时移入更多菜单。 |
 | OBJ-05 | 对象详情 | `Info` | 查看对象结构和摘要。与打开数据表分开。 |
-| OBJ-06 | 对象搜索 | `Search` | 按名称或类型筛选。清除输入后恢复全部匹配项。 |
+| OBJ-06 | 对象搜索 | `Search` | 按名称、类型或值搜索已加载的对象，保留命中项的祖先。按 Esc 清除搜索。 |
 | OBJ-07 | 清空搜索 | `X` | 只重置搜索词，保留“仅看表格”的状态。 |
 | OBJ-08 | 全部折叠 | `ChevronsDownUp` | 收起展开的子树，没有展开项时不可用。 |
 | OBJ-09 | 刷新对象 | `RefreshCw` | 从当前会话重新获取对象。 |
@@ -63,6 +63,8 @@
 | OBJ-12 | 活动绑定 | `Zap` | 只标记活动绑定，浏览对象列表时不调用绑定函数。 |
 | OBJ-13 | 延迟绑定 | `Clock` | 标记尚未求值的绑定，浏览时保留其状态。 |
 | OBJ-14 | 网页组件 | `AppWindow` | 表示可以在查看器中显示的 htmlwidget。 |
+| OBJ-15 | 复制取值表达式 | `Copy` | 选中对象后从底栏或右键菜单复制。在列表中按位置取值，重名第二项可得到 `nested[[2]]`。 |
+| OBJ-16 | 插入控制台 | `TextCursorInput` | 在 R 控制台光标处插入取值表达式，保留草稿，等待用户执行。输入法组字期间禁用。 |
 
 [变量树](../../desktop/internal/workbench/science_objects_view.go) · [对象图形](../../desktop/internal/workbench/science_icons.go) · [共用搜索栏](../../desktop/internal/workbench/science_panels_catalog.go) · [重新打开](../../desktop/internal/workbench/science_layout.go)
 
@@ -203,6 +205,11 @@ icon_examples <- list(
 | GRID-23 | 添加条件 | `Plus` | 在条件、排序编辑区中增加一项，达到上限后禁用。 |
 | GRID-24 | 提高优先级 | `ArrowUp` | 在编辑器内上移条件或排序键。与列头的升序标记分属不同位置。 |
 | GRID-25 | 移除或关闭 | `X` | 按所在区域清空输入、移除一条规则或关闭详情，不会删除底层数据。 |
+| GRID-26 | 本页统计 | `ChartColumn` | 在列概览中查看当前页显示值的缺失数、频数或直方图。嵌套预览不参与统计。 |
+| GRID-27 | 返回列概览 | `ChevronLeft` | 从统计详情回到列列表，保留列搜索。 |
+| GRID-28 | 待刷新或规则失效 | `CircleAlert` | 命名表可能已变更时暂停操作。刷新后若无法核对原列，提示已清除列筛选与排序。 |
+| GRID-29 | 刷新来源 | `RefreshCw` | 从提示栏重新读取命名表。失败时保留旧页和警示，禁止把旧页当作新结果导出。 |
+| GRID-30 | 关闭规则提示 | `X` | 关闭失效列的提示，已清除的规则不会恢复。待刷新的提示需成功刷新才能解除。 |
 
 [标签](../../desktop/internal/workbench/tabstrip.go) · [工具栏与分页](../../desktop/internal/workbench/science_grid_view.go) · [表头](../../desktop/internal/workbench/science_grid_paint.go) · [条件编辑](../../desktop/internal/workbench/science_query_view.go) · [列概览](../../desktop/internal/workbench/science_grid_overview.go) · [记录详情](../../desktop/internal/workbench/science_grid_detail.go) · [菜单和导出](../../desktop/internal/workbench/science_grid_export.go)
 
@@ -254,6 +261,8 @@ icon_examples <- list(
 | RUN-20 | 查找记录 | `Search` | 按文本缩小历史或日志显示范围。 |
 | RUN-21 | 清空查找 | `X` | 清空历史面板的搜索词，保留历史记录。 |
 | RUN-22 | 语言服务 | `Settings` | 在 R 语言服务菜单进入相关设置，启动项使用播放键。 |
+| RUN-23 | 中断 R 计算 | `CircleSlash` | macOS 和 Linux 上执行代码时可用。控制台输入框中也可按 Esc。保留会话，已执行的修改不会回滚。 |
+| RUN-24 | 正在中断 | `LoaderCircle` | 等待 R 返回提示符，期间禁用重复中断。 |
 
 [会话](../../desktop/internal/workbench/science_view.go) · [控制台与日志](../../desktop/internal/workbench/science_panels.go) · [补全和快速历史](../../desktop/internal/workbench/science_console_view.go) · [历史面板](../../desktop/internal/workbench/science_history.go) · [语言服务](../../desktop/internal/workbench/science_lsp.go)
 
@@ -339,6 +348,7 @@ icon_examples <- list(
 | SAS-31 | 复制代码 | `Copy` | 复制生成的完整程序。没有有效预览时禁用。 |
 | SAS-32 | 加入流程 | `ListPlus` | 把预览程序追加为流程步骤，留待之后执行。有写入目标时需先确认。 |
 | SAS-33 | 运行任务 | `Play` | 提交预览程序。会话忙、程序无效或写入目标尚未确认时禁用。 |
+| SAS-34 | 仅验证 | `ListChecks` | 验证查询设计器生成的 SELECT，不创建输出表。保留草稿并显示 SAS 验证日志，缺少日志时结果未知。 |
 
 [来源](../../desktop/internal/workbench/science_sas_library_view.go) · [任务目录](../../desktop/internal/workbench/science_sas_tasks.go) · [任务配置](../../desktop/internal/workbench/science_sas_tasks_fields.go) · [程序预览](../../desktop/internal/workbench/science_sas_tasks_dialog.go)
 

@@ -284,4 +284,12 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">运行任务</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">SAS-33</text>
   </g>
+  <g transform="translate(444 532)" data-icon="ListChecks">
+    <title>SAS-34 · 仅验证</title>
+    <desc>验证查询设计器生成的 SELECT，不创建输出表。保留草稿并显示 SAS 验证日志，缺少日志时结果未知。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 17 L5 19 L9 15 M3 7 L5 9 L9 5 M13 6 L21 6 M13 12 L21 12 M13 18 L21 18"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">仅验证</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">SAS-34</text>
+  </g>
 </svg>

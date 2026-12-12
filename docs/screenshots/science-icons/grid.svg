@@ -220,4 +220,44 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">移除或关闭</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">GRID-25</text>
   </g>
+  <g transform="translate(156 428)" data-icon="ChartColumn">
+    <title>GRID-26 · 本页统计</title>
+    <desc>在列概览中查看当前页显示值的缺失数、频数或直方图。嵌套预览不参与统计。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 3 L3 19 C3 20.1046 3.89543 21 5 21 L21 21 M18 17 L18 9 M13 17 L13 5 M8 17 L8 14"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">本页统计</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">GRID-26</text>
+  </g>
+  <g transform="translate(300 428)" data-icon="ChevronLeft">
+    <title>GRID-27 · 返回列概览</title>
+    <desc>从统计详情回到列列表，保留列搜索。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15 18 L9 12 L15 6"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">返回列概览</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">GRID-27</text>
+  </g>
+  <g transform="translate(444 428)" data-icon="CircleAlert">
+    <title>GRID-28 · 待刷新或规则失效</title>
+    <desc>命名表可能已变更时暂停操作。刷新后若无法核对原列，提示已清除列筛选与排序。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 12 C22 17.5228 17.5228 22 12 22 C6.47715 22 2 17.5228 2 12 C2 6.47715 6.47715 2 12 2 C17.5228 2 22 6.47715 22 12 Z M12 8 L12 12 M12 16 L12.01 16"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">待刷新或规则失效</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">GRID-28</text>
+  </g>
+  <g transform="translate(588 428)" data-icon="RefreshCw">
+    <title>GRID-29 · 刷新来源</title>
+    <desc>从提示栏重新读取命名表。失败时保留旧页和警示，禁止把旧页当作新结果导出。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12 C3 7.02944 7.02944 3 12 3 C14.516 3.00947 16.931 3.99122 18.74 5.74 L21 8 M21 3 L21 8 L16 8 M21 12 C21 16.9706 16.9706 21 12 21 C9.48395 20.9905 7.06897 20.0088 5.26 18.26 L3 16 M8 16 L3 16 L3 21"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">刷新来源</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">GRID-29</text>
+  </g>
+  <g transform="translate(732 428)" data-icon="X">
+    <title>GRID-30 · 关闭规则提示</title>
+    <desc>关闭失效列的提示，已清除的规则不会恢复。待刷新的提示需成功刷新才能解除。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M18 6 L6 18 M6 6 L18 18"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">关闭规则提示</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">GRID-30</text>
+  </g>
 </svg>

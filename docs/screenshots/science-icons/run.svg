@@ -196,4 +196,20 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">语言服务</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">RUN-22</text>
   </g>
+  <g transform="translate(588 324)" data-icon="CircleSlash">
+    <title>RUN-23 · 中断 R 计算</title>
+    <desc>macOS 和 Linux 上执行代码时可用。控制台输入框中也可按 Esc。保留会话，已执行的修改不会回滚。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 12 C22 17.5228 17.5228 22 12 22 C6.47715 22 2 17.5228 2 12 C2 6.47715 6.47715 2 12 2 C17.5228 2 22 6.47715 22 12 Z M9 15 L15 9"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">中断 R 计算</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">RUN-23</text>
+  </g>
+  <g transform="translate(732 324)" data-icon="LoaderCircle">
+    <title>RUN-24 · 正在中断</title>
+    <desc>等待 R 返回提示符，期间禁用重复中断。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 12 C20.9998 15.899 18.4891 19.3544 14.7809 20.5592 C11.0727 21.7639 7.01048 20.4439 4.71876 17.2895 C2.42705 14.1351 2.42708 9.86384 4.71884 6.7095 C7.0106 3.55516 11.0728 2.23521 14.781 3.44"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">正在中断</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">RUN-24</text>
+  </g>
 </svg>
