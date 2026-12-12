@@ -1,6 +1,6 @@
 # OpenIDE for macOS · Apple Silicon
 
-此预览版适用于配备 Apple 芯片、运行 macOS 13 或更新系统的 Mac。应用包含 Posit Ark 语言服务和 R 调试器，另附可选的 ACP 插件。SAS COM 服务仅适用于 Windows。
+此预览版适用于配备 Apple 芯片、运行 macOS 13 或更新系统的 Mac。应用包含 Posit Ark 交互式 R 控制台、语言服务和 R 调试器，另附可选的 ACP 插件。SAS COM 服务仅适用于 Windows。
 
 OpenIDE 从 0.1.0 开始独立编号。若安装过显示 0.8.32 的旧预览版，请先退出应用，再手动替换。更新检查不会将较小的版本号视为升级。OpenIDE 的应用更新来自 caovc/openide，插件市场仍用 Lithe-IDEA 官方索引和 Lithe Store。为兼容已有配置，当前版本与原客户端共用 `~/Library/Application Support/Lithe Desktop` 中的配置和插件。两者并用时请先备份该目录。
 
@@ -14,7 +14,7 @@ OpenIDE 从 0.1.0 开始独立编号。若安装过显示 0.8.32 的旧预览版
 
 在 macOS 菜单栏点「OpenIDE → 设置」或按 ⌘,。这里也可以查看版本、使用系统服务或退出。此预览包没有配置自动更新签名密钥，「检查更新」不可用。新版预览包请从 [GitHub Actions](https://github.com/caovc/openide/actions/workflows/openide-macos-arm64.yml) 获取。用「窗口」菜单管理窗口，用「帮助」菜单打开文档或报告问题。
 
-在「设置 → 数据科学 → R」可切换管道符和控制台自动补全，也可直接从「数据科学」菜单进入 R 或 SAS 设置。需要指定 R 版本时，选择本机 `Rscript` 的绝对路径，例如 `/Library/Frameworks/R.framework/Resources/bin/Rscript`，再点「应用路径」。清空路径并应用可恢复自动查找。修改路径只影响下次启动的会话，当前对象会保留。该路径不会修改 Ark 的语言服务或调试配置。关闭自动补全后仍可按 Control+空格手动请求提示，系统输入法可能占用该快捷键。
+在「设置 → 数据科学 → R」可切换管道符和控制台自动补全，也可直接从「数据科学」菜单进入 R 或 SAS 设置。需要指定 R 版本时，选择本机 `Rscript` 的绝对路径，例如 `/Library/Frameworks/R.framework/Resources/bin/Rscript`，再点「应用路径」。清空路径并应用可恢复自动查找。修改路径只影响下次启动的会话，当前对象会保留。控制台和语言服务共享同一个 Ark 内核。「自动启动 R 会话」默认开启，关闭后可用控制台的启动按钮启动。关闭自动补全后仍可按 Control+空格手动请求提示，系统输入法可能占用该快捷键。
 
 在本地项目里，从「数据科学」菜单可以运行当前行、选区或整个脚本，管理会话并打开变量、包管理、图表等面板。SAS 设置在 Mac 上显示平台说明，连接 SAS 需要 Windows。
 
@@ -31,8 +31,9 @@ OpenIDE 从 0.1.0 开始独立编号。若安装过显示 0.8.32 的旧预览版
 ## 启动 R 和调试器
 
 1. 安装 [Apple Silicon 版 R](https://cran.r-project.org/bin/macosx/) 4.2 或更高版本，保留共享库。打开 R，运行 `install.packages("jsonlite")`。按需安装 `renv`、`DT` 和 `htmlwidgets`。
-2. 首次启动时，应用会从自身内置的归档安装并启用 **R (Posit Ark)**。上次由应用安装、仍启用且文件未改动的插件，可在同一主次版本内自动更新补丁。其他 R 语言服务优先，手动安装、禁用和卸载的选择都会保留。卸载后不会在下次启动自动恢复。要重新安装或替换旧版，请用齿轮打开「设置 → 插件 → 从磁盘安装」，选择随包的 `Plugins/R-Posit-Ark.zip` 并审核权限。
-3. 打开一个可信的本地目录或 `.Rproj`。在项目中新建 `analysis.R`，将下面的代码保存到文件。选中两行，按 ⌘ Enter。双击变量面板中的 cars4 可以查看表格，图表面板可导出散点图。
+2. 首次启动时，应用会从自身内置的归档安装并启用 **R (Posit Ark)**。上次由应用安装、仍启用且文件未改动的插件，可在同一主次版本内自动更新补丁。控制台要求启用此构建自带或与之完全匹配的插件（0.2.2）。手动安装、禁用、卸载和其他 R 语言服务的选择都会保留。卸载后不会在下次启动自动恢复。要重新安装或替换旧版，请用齿轮打开「设置 → 插件 → 从磁盘安装」，选择随包的 `Plugins/R-Posit-Ark.zip` 并审核权限。
+3. 打开可信的本地 R 项目或 `.Rproj`，也可以在普通项目中选择 R 布局。R 会话默认自动启动，无需打开脚本。等底栏显示「LSP 就绪」，点开可查看插件和语言服务日志。R 消息和警告显示在 R 控制台。会话重启图标用蓝色，停止用红色。执行期间可用琥珀色中断按钮保留会话。禁用的按钮灰显。
+4. 在控制台执行 `interactive()`，应得到 `TRUE`。在项目中新建 `analysis.R`，将下面的代码保存到文件。选中两行，按 ⌘ Enter。双击变量面板中的 cars4 可以查看表格，图表面板可导出散点图。
 
 ```r
 cars4 <- subset(mtcars, cyl == 4)
@@ -41,15 +42,16 @@ plot(cars4$wt, cars4$mpg, xlab = "Weight", ylab = "MPG")
 
 打开脚本后，观察底部的语言服务状态。输入 `mea` 试补全，悬停在 `mean` 上看帮助。若状态显示 Ark 未安装或已禁用，点击状态栏进入插件设置。若启动失败，查看语言服务日志。应用会查找常用的 R.framework 和 Homebrew 路径。自定义安装可以指定 `R_HOME`。
 
-如果日志提示 `Can't detect R version`，且找不到 `Cellar/r/…/library/base/DESCRIPTION`，请检查「设置 → 插件」中的 R 插件版本。0.2.1 起会核对 R 的基础包与共享库。换包后若仍显示 0.2.0 或更早版本，可从磁盘安装本包的 `Plugins/R-Posit-Ark.zip`，再重启语言服务。在终端执行 `R RHOME` 可查看真实运行目录，Homebrew 通常指向 `…/lib/R`。手工设置过 `R_HOME` 时应与它一致。
+如果日志提示 `Can't detect R version`，且找不到 `Cellar/r/…/library/base/DESCRIPTION`，请检查「设置 → 插件」中的 R 插件版本。0.2.1 起会核对 R 的基础包与共享库。交互式控制台需要 0.2.2。换包后若仍显示旧版本，可先保存工作区内需要的数据，再从磁盘安装本包的 `Plugins/R-Posit-Ark.zip` 并重启会话。在终端执行 `R RHOME` 可查看真实运行目录，Homebrew 通常指向 `…/lib/R`。手工设置过 `R_HOME` 时应与它一致。
 
-在第二行左侧点击设置断点，使用调试按钮启动新进程，查看第一行生成的对象。控制台、语言服务和调试器各有自己的 R 环境。若无法启动，请在终端确认 `R RHOME` 和 `Rscript --version` 正常，并确保应用可找到 R，然后重新启动 OpenIDE。
+在第二行左侧点击设置断点，使用调试按钮启动新进程，查看第一行生成的对象。控制台与语言服务共用同一个 Ark 内核。调试器会启动独立的 Ark 进程，脚本需自行加载所需对象。若无法启动，请在终端确认 `R RHOME` 和 `Rscript --version` 正常，并确保应用可找到 R，然后重新启动 OpenIDE。
 
 脚本中没有选区时，⌘ Enter 运行光标处的 R 表达式。用 `# %%` 或 `# +` 分隔单元，Shift+Enter 执行当前单元并前进。运行前可在编辑器中查看范围。
 
 ## 控制台和快捷键
 
-左侧 R 字标打开「R 控制台」，系统终端使用单独的命令行图标。启动 R 时会显示当前解释器的欢迎语、项目和包库路径。在控制台执行 `df <- iris`，输入 `df$` 查看列名。输入 `stats::rn` 可查找 stats 包的导出名。按 Tab 接受候选。按 Ctrl+空格或点击输入区右侧的花括号按钮可以手动请求补全。自动弹出的候选不会拦截 Enter 执行命令。
+每个项目当前有一个活动 R 会话。可在「设置 → 数据科学 → R」中关闭「自动启动 R 会话」。关闭开关不影响运行中的会话。手动停止后，切换面板不会再次自动启动。禁用或卸载插件前会提示确认，继续会终止所有窗口的 R 会话。
+左侧 R 字标打开「R 控制台」，系统终端使用单独的命令行图标。启动 R 时会显示当前解释器的欢迎语、项目和包库路径。在控制台执行 `df <- iris`，输入 `df$` 查看列名。输入 `stats::rn` 可查找 stats 包的导出名。按 Tab 接受候选。按 Ctrl+空格或点击输入区右侧的花括号按钮可以手动请求补全。自动弹出的候选不会拦截 Enter 执行命令。输入时和 Tab 使用会话索引。手动补全还会查询就绪的本机 Ark，临时发送当前草稿（最多 16 KiB）。例如在同一份草稿中用 Shift+Enter 分两行输入 `estimate_rate <- function(x) mean(x)` 和 `estimate_ra`，再点花括号，应能看到来自 Ark 的 `estimate_rate()`，不需要执行第一行。
 
 - 按 Enter 提交，表达式未完成时自动续行和缩进。Shift+Enter 手动换行。按 Ctrl+L 清空输出，保留输入草稿和命令历史。
 - 在 R 编辑器或控制台按 Option 加减号键输入 `<-`，按 ⌘⇧M 输入管道。可在编辑器设置中切换 `|>` 和 `%>%`。运行后者前需要加载 magrittr 或 tidyverse。
@@ -85,6 +87,8 @@ plot(cars4$wt, cars4$mpg, xlab = "Weight", ylab = "MPG")
 6. 在空白会话运行 `OpenIDE-Grid-Checks.R`，分别执行 `View(jb)` 和 `View(jb_wide)`。前者 8 行评分的均值为 16，后者有两个同名 score 列，切到第 65 列应显示标签“随访分数”，末行值为 65008。样例的其他检查目标见[JetBrains 表格功能对照](https://github.com/caovc/openide/blob/feat/data-science-workbench/docs/development/openide-jetbrains-grid-gap.md)。
 
 ## 试用网页组件和 Shiny
+
+在 R 控制台执行 `interactive()` 应得到 `TRUE`。安装 shiny 后执行 `shiny::runExample("01_hello")`，在系统浏览器里调节直方图分箱数。应用运行期间会占用当前 R 会话。关闭标签页不会停止服务，结束时在控制台点中断即可保留工作区。
 
 把 `OpenIDE-Widgets-Demo.R` 和 `OpenIDE-Shiny-Demo.R` 复制到项目根目录，确认 R 的工作目录指向这里。示例不会自动安装依赖。
 

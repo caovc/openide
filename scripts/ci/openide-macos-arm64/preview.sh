@@ -44,7 +44,7 @@ printf 'OpenIDE %s on %s\n' "$version" "$(uname -m)"
 # Check the platform's real Command modifier and the grid's copy bounds
 # without launching a window, changing the clipboard or requiring a project.
 if ! LITHE_DESKTOP_CORE_PROFILE=release ./scripts/desktop/desktop-go.sh test -count=1 -timeout=120s -tags 'vivahead lithevisual' \
-    -run '^TestScienceGrid(CellRange|RangeRetainsOriginalFields|ScrollWheel|ScrollSASTies|ExportAllGuarded)$' \
+    -run '^TestScienceGrid(CellRange|RangeRetainsOriginalFields|ScrollWheel|ScrollSASTies|ExportAllGuarded|FindNavigation|FindLongPrefix|AggregateLargeIntegers|KeepKeys|CompareDialog|CatalogOrdinal|CatalogRowNames)$' \
     ./internal/workbench 2>&1 | tee "$work/grid.log"; then
     grep -E -- '--- FAIL:|science_grid.*\.go:[0-9]+:|^panic:' "$work/grid.log" | head -8 |
         while IFS= read -r line; do printf '::error title=Grid::%s\n' "${line//%/%25}"; done
@@ -81,6 +81,43 @@ printf 'Testing Ark %s with Homebrew R at %s\n' "$r_version" "$real_home"
 env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" node --test --test-name-pattern='Ark serves a real R document' \
     integrations/r/language/ark.test.mjs
 cp "$plugins/r-language/io.github.caovc.r-$r_version-darwin-arm64.zip" "$out/Plugins/R-Posit-Ark.zip"
+# Link the same immutable seed into the workbench test after the packaging
+# script has cleaned its inputs. Never write into the signed application.
+mkdir -p "$r_test_tmp/library" "$r_test_tmp/console"
+unzip -q "$out/Plugins/R-Posit-Ark.zip" -d "$r_test_tmp/console"
+seed=desktop/internal/pluginservice/bundled-plugin
+test ! -e "$seed.zip" && test ! -e "$seed.json" || exit 1
+trap 'rm -f -- "$seed.zip" "$seed.json"; rm -rf -- "$work"' EXIT
+cp "$r_test_tmp/console/io.github.caovc.r/plugin.json" "$seed.json"
+cp "$out/Plugins/R-Posit-Ark.zip" "$seed.zip"
+env -u R_HOME R_LIBS_USER="$r_test_tmp/library" "$r_bin/Rscript" --vanilla -e '
+    if (!requireNamespace("jsonlite", quietly = TRUE)) {
+        install.packages("jsonlite", lib = Sys.getenv("R_LIBS_USER"), repos = "https://cloud.r-project.org",
+                         dependencies = FALSE, type = "source")
+    }
+    stopifnot(requireNamespace("jsonlite", quietly = TRUE))'
+(cd integrations/r/language && env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_test_tmp/library" \
+    OPENIDE_TEST_ARK_ADAPTER="$r_test_tmp/console/io.github.caovc.r/bin/openide-ark-lsp" \
+    go test -v -count=1 -timeout=120s -run '^TestConsoleArkReattachIntegration$' .) 2>&1 | tee "$work/reattach.log"
+grep -q '^--- PASS: TestConsoleArkReattachIntegration ' "$work/reattach.log"
+env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_test_tmp/library" \
+    node --test --test-reporter=tap --test-name-pattern='Ark sends only Shiny' integrations/r/session/session.test.mjs \
+    | tee "$work/opener.log"
+grep -Eq '^ok [0-9]+ - Ark sends only Shiny.*settings$' "$work/opener.log"
+if ! env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_test_tmp/library" \
+    OPENIDE_TEST_R=1 OPENIDE_TEST_R_PLUGIN="$r_test_tmp/console/io.github.caovc.r" \
+    OPENIDE_TEST_ARK_ADAPTER="$r_test_tmp/console/io.github.caovc.r/bin/openide-ark-lsp" \
+    LITHE_DESKTOP_CORE_PROFILE=release ./scripts/desktop/desktop-go.sh test -v -count=1 -timeout=300s \
+    -tags 'vivahead lithevisual openide_bundled_plugin' -run '^Test(VisualScienceArkConsole|VisualScienceArkEditorFirst|PluginReplacesArk|PluginRGeneratorDependency|ScienceAutoStartLayout|ScienceAutoStartTrustAndSupersededLayout|ScienceArkNoFallback|ScienceArkStopDuringHandshake|ScienceArkConsoleLifecycle|ScienceArkRevokeDuringPreparation|ScienceConsoleArkRequest|ScienceConsoleArkPendingEnter|SciencePanelsRMessagesAndClear|SciencePanelsSASLog|ScienceRFirstExecutionWelcome|ArkSessionIntegration|ArkSessionInterruptIntegration|BundledArkAdapterBrokenNeighbor|BundledArkKeepsUserProvider|BundledArkAdapterDistribution)$' \
+    ./internal/workbench ./internal/datasession ./internal/pluginservice 2>&1 | tee "$work/console.log"; then
+    grep -E -- '--- FAIL:|\.go:[0-9]+:|^panic:' "$work/console.log" | head -8 |
+        while IFS= read -r line; do printf '::error title=R Console::%s\n' "${line//%/%25}"; done
+    exit 1
+fi
+for test_name in TestVisualScienceArkConsole TestVisualScienceArkEditorFirst TestPluginReplacesArk TestPluginRGeneratorDependency TestArkSessionIntegration TestArkSessionInterruptIntegration TestScienceArkStopDuringHandshake TestBundledArkKeepsUserProvider TestBundledArkAdapterBrokenNeighbor TestBundledArkAdapterDistribution; do
+    grep -q "^--- PASS: $test_name " "$work/console.log"
+done
+printf '%s\n' '::notice title=R Console::Verified interactive Ark, interrupt, live completion, log routing and editor reuse on Apple Silicon.'
 # Check the actual signed Mach-O before uploading it. A separate, working
 # ZIP alone must not pass if the application was built without its default.
 python3 - "$app/Contents/MacOS/openide" "$out/Plugins/R-Posit-Ark.zip" <<'PY'
