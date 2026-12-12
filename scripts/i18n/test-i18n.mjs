@@ -15,15 +15,19 @@ import {
 import { verifyLocalization } from "./verify-app-language-localization.mjs";
 import { analyzeGoLocalization } from "./go-localization-ast.mjs";
 
+async function copyVerifierScripts(root) {
+  await mkdir(path.join(root, "scripts/i18n"), { recursive: true });
+  for (const name of ["generate-i18n.mjs", "go-localization-ast.mjs", "verify-app-language-localization.mjs"])
+    await cp(path.join(ROOT, "scripts/i18n", name), path.join(root, "scripts/i18n", name));
+}
+
 async function fixture(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), "lithe-i18n-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(path.join(root, "shared"), { recursive: true });
   await cp(path.join(ROOT, "shared/i18n"), path.join(root, "shared/i18n"), { recursive: true });
   await mkdir(path.join(root, "desktop/internal/i18n"), { recursive: true });
-  await mkdir(path.join(root, "scripts/i18n"), { recursive: true });
-  for (const name of ["generate-i18n.mjs", "go-localization-ast.mjs", "verify-app-language-localization.mjs"])
-    await cp(path.join(ROOT, "scripts/i18n", name), path.join(root, "scripts/i18n", name));
+  await copyVerifierScripts(root);
   await generate(root);
   return root;
 }
@@ -82,6 +86,21 @@ function featureCatalog(id = "fixture.feature") {
 async function writeFeature(root, name, feature) {
   await mkdir(path.join(root, "shared/i18n/features"), { recursive: true });
   await writeFile(path.join(root, `shared/i18n/features/${name}.json`), JSON.stringify(feature));
+}
+
+// Each snippet runs the CLI in a fresh process, which reloads the catalog.
+async function goSnippetFixture(t) {
+  const root = await featureFixture(t);
+  await writeFeature(root, "menu", {
+    schemaVersion: 1,
+    messages: [{ id: "menu.settings", description: "Settings menu item.", platforms: ["desktop"] }],
+    locales: {
+      "en-US": { "menu.settings": "Settings" },
+      "zh-CN": { "menu.settings": "设置" },
+    },
+  });
+  await copyVerifierScripts(root);
+  return root;
 }
 
 test("source trees without a features directory preserve their generated output", { timeout: 15000 }, async (t) => {
@@ -172,9 +191,7 @@ test("feature JSON rejects duplicate keys including escaped spellings", { timeou
 test("desktop lookups use feature declarations with unchanged parameter checks", { timeout: 15000 }, async (t) => {
   const root = await featureFixture(t);
   await writeFeature(root, "feature", featureCatalog());
-  await mkdir(path.join(root, "scripts/i18n"), { recursive: true });
-  for (const name of ["generate-i18n.mjs", "go-localization-ast.mjs", "verify-app-language-localization.mjs"])
-    await cp(path.join(ROOT, "scripts/i18n", name), path.join(root, "scripts/i18n", name));
+  await copyVerifierScripts(root);
   const sample = path.join(root, "desktop/internal/i18n/sample.go");
   const verify = () => spawnSync(process.execPath, [path.join(root, "scripts/i18n/verify-app-language-localization.mjs")], { encoding: "utf8", timeout: 5000 });
   await writeFile(sample, 'package i18n\nvar s = SharedFormat(language, "fixture.feature", map[string]string{"dependency": value})\n');
@@ -542,7 +559,7 @@ test("desktop localization verifier rejects unregistered keys", { timeout: 15000
 });
 
 test("desktop localization verifier rejects handwritten catalog and visible UI text", { timeout: 15000 }, async (t) => {
-  const root = await fixture(t);
+  const root = await goSnippetFixture(t);
   const catalog = path.join(root, "desktop/internal/i18n/en.go");
   const verify = () => spawnSync(process.execPath, [path.join(root, "scripts/i18n/verify-app-language-localization.mjs")], { encoding: "utf8", timeout: 5000 });
   await writeFile(catalog, 'package i18n\nvar c = Catalog{\n Title: "Settings",\n}\n');
@@ -587,7 +604,7 @@ test("desktop localization verifier resolves filesystem roots with spaces and Un
 });
 
 test("desktop localization verifier rejects modern Viva UI calls and uncovered UI packages", { timeout: 15000 }, async (t) => {
-  const root = await fixture(t);
+  const root = await goSnippetFixture(t);
   const verify = () => spawnSync(process.execPath, [path.join(root, "scripts/i18n/verify-app-language-localization.mjs")], { encoding: "utf8", timeout: 5000 });
 
   for (const [pkg, importUI, stmt] of [
@@ -633,7 +650,7 @@ test("desktop localization verifier rejects modern Viva UI calls and uncovered U
 });
 
 test("desktop localization verifier tracks indirect variables, concat, and fmt.Sprintf without false positives", { timeout: 15000 }, async (t) => {
-  const root = await fixture(t);
+  const root = await goSnippetFixture(t);
   const dir = path.join(root, "desktop/internal/workbench");
   await mkdir(dir, { recursive: true });
   const file = path.join(dir, "indirect.go");
@@ -729,7 +746,7 @@ test("desktop localization verifier parses shared lookup edge cases and rejects 
 });
 
 test("desktop localization verifier checks all catalog files in desktop/internal/i18n", { timeout: 15000 }, async (t) => {
-  const root = await fixture(t);
+  const root = await goSnippetFixture(t);
   const msgFile = path.join(root, "desktop/internal/i18n/ai_messages.go");
   const verify = () => spawnSync(process.execPath, [path.join(root, "scripts/i18n/verify-app-language-localization.mjs")], { encoding: "utf8", timeout: 5000 });
 
@@ -744,7 +761,7 @@ test("desktop localization verifier checks all catalog files in desktop/internal
 });
 
 test("desktop localization verifier enforces strict closed i18n-exempt policy", { timeout: 15000 }, async (t) => {
-  const root = await fixture(t);
+  const root = await goSnippetFixture(t);
   const dir = path.join(root, "desktop/internal/workbench");
   await mkdir(dir, { recursive: true });
   const ui = path.join(dir, "exempt.go");
@@ -804,7 +821,7 @@ func draw(c ui.C) {
 });
 
 test("desktop localization verifier handles control-flow composite headers, collections, Toast/Dialog APIs, and catalog indirection", { timeout: 15000 }, async (t) => {
-  const root = await fixture(t);
+  const root = await goSnippetFixture(t);
   const wbDir = path.join(root, "desktop/internal/workbench");
   const appOnlyDir = path.join(root, "desktop/internal/customui");
   await mkdir(wbDir, { recursive: true });
@@ -887,7 +904,7 @@ func draw(c ui.C, n int) {
 });
 
 test("desktop localization verifier handles control header semicolons, func interface{}/struct{} return types, pointer slices, append, labels, and catalog unused exemptions", { timeout: 15000 }, async (t) => {
-  const root = await fixture(t);
+  const root = await goSnippetFixture(t);
   const wbDir = path.join(root, "desktop/internal/workbench");
   await mkdir(wbDir, { recursive: true });
   const wbFile = path.join(wbDir, "syntax_cases.go");

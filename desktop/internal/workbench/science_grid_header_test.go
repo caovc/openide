@@ -48,7 +48,7 @@ func TestScienceGridHeaderModes(t *testing.T) {
 		t.Fatal("paging or localizing lost user preference")
 	}
 	a := &App{systemLanguage: i18n.English}
-	for _, v := range []string{"numeric", "8.2", "水深 (米)", "depth", "8 bytes"} {
+	for _, v := range []string{"numeric", "8.2", "水深 (米)", "depth", "Storage in bytes · 8"} {
 		if !strings.Contains(a.scienceColumnTooltip(page.Columns[0]), v) {
 			t.Fatalf("tooltip missing %q", v)
 		}
