@@ -41,6 +41,15 @@ actual="$("$app/Contents/MacOS/openide" --version)"
 manifest_version="$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' desktop/viva.toml)"
 [[ -n "$version" && "$actual" == "$version" && "$version" == "$manifest_version" ]]
 printf 'OpenIDE %s on %s\n' "$version" "$(uname -m)"
+# Check the platform's real Command modifier and the grid's copy bounds
+# without launching a window, changing the clipboard or requiring a project.
+if ! LITHE_DESKTOP_CORE_PROFILE=release ./scripts/desktop/desktop-go.sh test -count=1 -timeout=120s -tags 'vivahead lithevisual' \
+    -run '^TestScienceGrid(CellRange|RangeRetainsOriginalFields|ScrollWheel|ScrollSASTies|ExportAllGuarded)$' \
+    ./internal/workbench 2>&1 | tee "$work/grid.log"; then
+    grep -E -- '--- FAIL:|science_grid.*\.go:[0-9]+:|^panic:' "$work/grid.log" | head -8 |
+        while IFS= read -r line; do printf '::error title=Grid::%s\n' "${line//%/%25}"; done
+    exit 1
+fi
 hdiutil verify "$work"/*.dmg
 codesign --verify --strict "$work"/*.dmg
 cp "$work"/*.dmg "$out/OpenIDE-arm64.dmg"
