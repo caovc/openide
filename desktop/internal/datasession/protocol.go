@@ -83,6 +83,9 @@ type Response struct {
 }
 
 type Object struct {
+	// Kind is an optional base class hint for presentation. Type is the
+	// original class name. Actions are gated by Table, Widget and Binding.
+	Kind       string `json:"kind,omitempty"`
 	Name       string `json:"name"`
 	Type       string `json:"type"`
 	Summary    string `json:"summary"`

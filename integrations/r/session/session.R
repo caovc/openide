@@ -179,14 +179,46 @@ local({
     value
   }
 
+  # The first class remains the display type. An extra icon hint can use
+  # an inherited class or storage type without opening slots or bindings.
+  known_classes <- c("lm", "glm", "nls", "ggplot", "ggplot2::ggplot", "recordedplot",
+                     "htest", "formula", "ts", "xts", "zoo", "ordered", "factor",
+                     "Date", "POSIXct", "POSIXlt", "hms", "difftime",
+                     "haven_labelled", "haven_labelled_spss")
+  object_kind <- function(x) {
+    if (is.environment(x)) {
+      return(if (inherits(x, c("R6", "R6ClassGenerator"))) "r6" else "environment")
+    }
+    if (is.function(x)) return("function")
+    if (is.matrix(x)) return("matrix")
+    if (is.array(x)) return("array")
+    # Prefer the earliest recognized class, e.g. glm before its parent lm.
+    positions <- inherits(x, known_classes, which = TRUE)
+    matches <- which(positions > 0L)
+    if (length(matches)) {
+      kind <- known_classes[matches[which.min(positions[matches])]]
+      return(if (kind == "ggplot2::ggplot") "ggplot" else kind)
+    }
+    storage <- typeof(x)
+    if (storage == "double") return("numeric")
+    if (storage %in% c("integer", "character", "logical", "complex", "raw", "list", "expression")) storage
+  }
+
   object_summary <- function(name, x, depth = 0L) {
     result <- list(name = name, type = "", summary = "", rows = 0L, columns = 0L,
                    table = FALSE, widget = FALSE, childCount = 0L)
     tryCatch({
       result$type <- shorten(.subset2(class(x), 1L), 100L)
-      if (isS4(x)) return(result)
+      if (isS4(x)) {
+        result$kind <- "s4"
+        return(result)
+      }
       result$table <- is_table(x)
       result$widget <- inherits(x, "htmlwidget")
+      if (is.object(x) && !result$widget && !is.data.frame(x)) {
+        kind <- object_kind(x)
+        if (!is.null(kind) && !identical(kind, result$type)) result$kind <- kind
+      }
       if (depth < object_depth) result$childCount <- child_count(x)
       if (result$table) {
         shape <- if (is.matrix(x)) attr(x, "dim") else c(.row_names_info(x, 2L), object_length(x))

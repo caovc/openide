@@ -865,6 +865,71 @@ test("variable tree reads bounded positional pages and pins a nested table for s
   assert.deepEqual(pinned.table.rows, [["1", "y"]]);
 });
 
+test("variable tree preserves the first class and reports compact kinds for S3, R6 and S4 objects", t => {
+  const { run } = fixture(t);
+  const [setup, expanded, checked] = run(
+    execute(`
+      hits <- 0L
+      trap <- function(...) { hits <<- hits + 1L; stop("unexpected inspection") }
+      box <- new.env(parent=emptyenv())
+      makeActiveBinding("secret", trap, box)
+      delayedAssign("delayed", trap(), assign.env=box)
+      class(box) <- "custom"
+      counter <- new.env(parent=emptyenv())
+      class(counter) <- c("Counter", "R6")
+      methods::setClass("SummaryFixture", slots=c(value="numeric"))
+      sample_s4 <- methods::new("SummaryFixture", value=42)
+      for (generic in c("length", "names", "dim", "[", "[[", "$", "as.character", "print"))
+        registerS3method(generic, "custom", trap, envir=baseenv())
+      child <- function(x) structure(x, class="custom")
+      varied <- list(
+        fit=structure(list(), class=c("survey", "glm", "lm")),
+        nonlinear=structure(list(), class=c("fit", "nls")),
+        plot=structure(list(), class=c("chart", "ggplot2::ggplot", "ggplot")),
+        recorded=structure(list(), class=c("saved", "recordedplot")),
+        test=structure(list(), class=c("result", "htest")),
+        formula=structure(y~x, class=c("equation", "formula")),
+        series=structure(1:3, class=c("sequence", "ts")),
+        index=structure(1:3, class=c("prices", "xts", "zoo")),
+        dates=structure(1:3, class=c("irregular", "zoo")),
+        rank=ordered(c("first", "second")),
+        grade=structure(1:2, levels=c("low", "high"), class=c("grade", "ordered", "factor")),
+        day=structure(1, class=c("day", "Date")),
+        frame=structure(data.frame(id=1), class=c("sample", "data.frame")),
+        widget=structure(list(), class=c("chart", "htmlwidget")),
+        matrix=child(matrix(1:4,2)), array=child(array(1:8,c(2,2,2))),
+        n=child(3), i=child(1L), text=child("A"), flag=child(TRUE),
+        bytes=child(as.raw(1)), z=child(1i), items=child(list(1)),
+        code=child(expression(trap())), f=child(function(arg=trap()) arg),
+        s4=sample_s4, env=box, r6=counter, plain=1, known=structure(list(), class="lm")
+      )`),
+    { op: "children", name: "varied" }, execute("print(hits)"),
+  );
+  assert.ok(setup.ok, setup.error);
+  assert.ok(expanded.ok, expanded.error);
+  const roots = Object.fromEntries(setup.objects.map(obj => [obj.name, obj]));
+  assert.deepEqual([roots.box.type, roots.box.kind], ["custom", "environment"]);
+  assert.deepEqual([roots.counter.type, roots.counter.kind], ["Counter", "r6"]);
+  assert.deepEqual([roots.sample_s4.type, roots.sample_s4.kind], ["SummaryFixture", "s4"]);
+  assert.equal(roots.sample_s4.childCount, 0);
+  const nodes = Object.fromEntries(expanded.children.map(obj => [obj.name, obj]));
+  assert.equal(nodes.fit.type, "survey");
+  assert.equal(nodes.rank.type, "ordered");
+  assert.equal(nodes.rank.kind, undefined);
+  assert.equal(nodes.frame.table, true);
+  assert.equal(nodes.widget.widget, true);
+  assert.equal(nodes.matrix.table, true);
+  assert.deepEqual(Object.fromEntries(expanded.children.filter(obj => obj.kind).map(obj => [obj.name, obj.kind])), {
+    fit: "glm", nonlinear: "nls", plot: "ggplot", recorded: "recordedplot", test: "htest",
+    formula: "formula", series: "ts", index: "xts", dates: "zoo", grade: "ordered", day: "Date",
+    matrix: "matrix", array: "array", n: "numeric", i: "integer", text: "character", flag: "logical",
+    bytes: "raw", z: "complex", items: "list", code: "expression", f: "function", s4: "s4",
+    env: "environment", r6: "r6",
+  });
+  assert.doesNotMatch(JSON.stringify(expanded.children), /secret|delayed|ggplot2::ggplot/);
+  assert.match(checked.output, /^\[1\] 0\n$/);
+});
+
 test("variable tree avoids active bindings, promises and class methods during automatic inspection", t => {
   const { run } = fixture(t);
   const [setup, children, active, lazy, checked] = run(
