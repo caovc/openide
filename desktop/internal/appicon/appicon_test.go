@@ -5,6 +5,7 @@ import (
 
 	"github.com/1lck/Lithe-IDEA/desktop/assets"
 	"github.com/vivaui/viva/app/iconpng"
+	"github.com/vivaui/viva/gfx"
 )
 
 func TestWindowIcon(t *testing.T) {
@@ -15,28 +16,34 @@ func TestWindowIcon(t *testing.T) {
 	if got, want := len(icon.RGBA), icon.Size*icon.Size*4; got != want {
 		t.Fatalf("RGBA length = %d, want %d for size %d", got, want, icon.Size)
 	}
-	if icon.Size < 512 {
-		t.Fatalf("icon size = %d, want at least 512", icon.Size)
+	if icon.Size != 1024 {
+		t.Fatalf("icon size = %d, want 1024", icon.Size)
 	}
 }
 
 func TestWelcomeIconIsRetainedAndPremultiplied(t *testing.T) {
-	icon, again := Welcome(), Welcome()
-	if icon.Width != 64 || icon.Height != 64 || icon.Stride != 64*4 || len(icon.Pix) != 64*64*4 {
-		t.Fatalf("welcome icon has unexpected geometry: %dx%d stride %d, %d bytes", icon.Width, icon.Height, icon.Stride, len(icon.Pix))
+	if Welcome().ID == About().ID {
+		t.Fatal("two icon sizes must not share a renderer cache key")
 	}
-	if icon.ID == 0 || icon.ID != again.ID || &icon.Pix[0] != &again.Pix[0] {
-		t.Fatal("welcome icon was not retained between calls")
-	}
-	if icon.Pix[3] != 0 || icon.Pix[(32*64+32)*4+3] == 0 {
-		t.Fatal("welcome icon does not have transparent rounded corners and a visible center")
-	}
-	for i := 0; i < len(icon.Pix); i += 4 {
-		alpha := icon.Pix[i+3]
-		if icon.Pix[i] > alpha || icon.Pix[i+1] > alpha || icon.Pix[i+2] > alpha {
-			t.Fatalf("pixel %d is not premultiplied", i/4)
+	for side, load := range map[int]func() gfx.Bitmap{128: Welcome, 256: About} {
+		icon, again := load(), load()
+		if icon.Width != side || icon.Height != side || icon.Stride != side*4 || len(icon.Pix) != side*side*4 {
+			t.Fatalf("unexpected size for %d px icon: %dx%d", side, icon.Width, icon.Height)
+		}
+		if icon.ID == 0 || icon.ID != again.ID || &icon.Pix[0] != &again.Pix[0] {
+			t.Fatal("welcome icon was not retained between calls")
+		}
+		if icon.Pix[3] != 0 || icon.Pix[(side/2*side+side/2)*4+3] == 0 {
+			t.Fatal("welcome icon does not have transparent rounded corners and a visible center")
+		}
+		for i := 0; i < len(icon.Pix); i += 4 {
+			alpha := icon.Pix[i+3]
+			if icon.Pix[i] > alpha || icon.Pix[i+1] > alpha || icon.Pix[i+2] > alpha {
+				t.Fatalf("pixel %d is not premultiplied", i/4)
+			}
 		}
 	}
+
 }
 
 // The welcome page's icon is shrunk from the window icon's pixels, so the picture is decoded

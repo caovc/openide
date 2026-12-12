@@ -25,7 +25,7 @@ const (
 	aboutQQGroup   = "163027877"
 	aboutQQURL     = "https://qm.qq.com/cgi-bin/qm/qr?k=&group_code=" + aboutQQGroup
 	aboutWeChatURL = "https://gcnctzuuwe9u.feishu.cn/wiki/HJFbwZ0hZirAPnkWF3xcPWkCnid?from=from_copylink"
-	aboutRepoURL   = "https://github.com/1lck/Lithe-IDEA"
+	aboutRepoURL   = "https://github.com/caovc/openide"
 	aboutIssuesURL = aboutRepoURL + "/issues"
 	aboutCoreURL   = "https://github.com/Lithe-IDEA/Lithe-core-rust"
 	aboutVivaURL   = "https://github.com/vivaui/viva"
@@ -131,9 +131,9 @@ func readAboutFacts(in aboutInputs) aboutFacts {
 	}
 	var copy strings.Builder
 	if in.stable {
-		fmt.Fprintf(&copy, "Lithe %s\n", in.version)
+		fmt.Fprintf(&copy, "OpenIDE %s\n", in.version)
 	} else {
-		fmt.Fprintf(&copy, "Lithe %s (preview)\n", in.version)
+		fmt.Fprintf(&copy, "OpenIDE %s (preview)\n", in.version)
 	}
 	fmt.Fprintf(&copy, "platform: %s\n", aboutPlatform(strings.TrimSpace(in.osName+" "+in.osVersion), in.arch))
 	if facts.build != "" {
@@ -172,7 +172,7 @@ func (w *window) facts() *aboutFacts {
 	return w.aboutFacts
 }
 
-// aboutPage is the About page, the last of the sidebar: what this copy of Lithe is, its
+// aboutPage is the About page, the last of the sidebar: what this copy of OpenIDE is, its
 // updates and how they are checked for, and where its community and code are.
 func (w *window) aboutPage(c ui.C) {
 	language := w.marketLanguage()
@@ -243,13 +243,13 @@ func (w *window) aboutPage(c ui.C) {
 	})
 }
 
-// aboutHeader is the head of the page: the logo, the name and what Lithe is for, with the
+// aboutHeader is the head of the page: the logo, the name and what OpenIDE is for, with the
 // button that copies the facts for an issue.
 func (w *window) aboutHeader(c ui.C, language i18n.Language, facts *aboutFacts) {
 	p := &w.pal
 	ui.Column(c).FillWidth().Shrink(0).MinWidth(0).Pad(16).Gap(8).Radius(cardRadius).Background(p.card).Stroke(0.5, p.line).Children(func() {
 		ui.Row(c).FillWidth().Gap(14).Items(ui.Center).Children(func() {
-			ui.Image(c, appicon.Welcome()).Size(aboutIconSize, aboutIconSize).Shrink(0)
+			ui.Image(c, appicon.About()).Size(aboutIconSize, aboutIconSize).Shrink(0)
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
 				ui.Text(c, w.text.App.Name).FontSize(18).Weight(gfx.WeightSemibold).Color(p.text).Ellipsis()
 				ui.Wrap(c, i18n.Shared(language, "desktop.settings.about.tagline")).FontSize(12).Color(p.muted)

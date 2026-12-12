@@ -6,13 +6,12 @@
 # not match it, so a release changes it here first.
 [app]
 name = "OpenIDE"
-# A separate identity from the SwiftUI client (app.lithe.desktop), so both can be installed
-# while this client grows.
-id = "app.lithe.viva"
+# Keep packaged resources, file associations and running instances independent of Lithe.
+id = "io.github.caovc.openide"
 version = "0.8.32"
 executable = "openide"
 package = "./cmd/openide"
-# The full-bleed square of the SwiftUI client's icon; viva package shapes it into the macOS tile.
+# OpenIDE's 1024 px master. Viva generates platform-specific package resources.
 icon = "assets/icon.png"
 # lithe:// links open the app. macOS delivers them to the running app (workbench Run, OnOpenURL);
 # Windows and Linux start it with the link as its argument, which Core plans (application.cli).
@@ -526,19 +525,19 @@ extensions = ["zsh"]
 # scripts/desktop/desktop-go.sh builds the program and the core for macOS 13.0.
 min_system = "13.0"
 category = "public.app-category.developer-tools"
-copyright = "Copyright 2026 Lithe contributors"
+copyright = "Copyright 2026 OpenIDE and Lithe contributors"
 
 [windows]
-publisher = "Lithe contributors"
+publisher = "OpenIDE contributors"
 scope = "user"
-url = "https://github.com/1lck/Lithe-IDEA"
+url = "https://github.com/caovc/openide"
 
 [linux]
 category = "Development"
-comment = "Native code editor and project workbench."
-maintainer = "Lithe contributors <noreply@github.com>"
-homepage = "https://github.com/1lck/Lithe-IDEA"
-keywords = ["code", "editor", "development", "IDE"]
+comment = "Data science IDE for R and SAS."
+maintainer = "OpenIDE contributors <noreply@github.com>"
+homepage = "https://github.com/caovc/openide"
+keywords = ["code", "editor", "development", "IDE", "data science", "R", "SAS"]
 # Viva adds Vulkan, base XCB and Cairo dependencies; these packages provide its remaining dlopen libraries.
 depends = [
   "libfontconfig1",

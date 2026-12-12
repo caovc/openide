@@ -1,7 +1,4 @@
-// Package appicon is the Lithe icon of the client's windows. A client started outside an .app
-// bundle, as make run starts it, has no icon of its own, and macOS shows a generic one in the
-// Dock; giving every window this icon shows Lithe's instead. A packaged client has the same
-// image in its bundle.
+// Package appicon supplies one OpenIDE mark for native windows and in-app branding.
 package appicon
 
 import (
@@ -33,26 +30,30 @@ func Preload() { go windowIcon() }
 // Window returns the decoded application icon shared by every native window.
 func Window() app.WindowIcon { return windowIcon() }
 
-// welcomeSide is the side of the welcome page's copy of the icon, in pixels.
-const welcomeSide = 64
+// Welcome and About draw at 28 and 56 logical pixels respectively.
+// Retain a separate texture for each, with enough pixels for 4x displays.
+const (
+	welcomeSide = 128
+	aboutSide   = 256
+)
 
-// welcomeIcon is a small premultiplied BGRA copy for the welcome page, kept so that no frame
-// allocates it or draws from the full-size picture. It is shrunk from the pixels of the window
-// icon: the picture is decoded once for both.
-var welcomeIcon = sync.OnceValue(func() gfx.Bitmap {
-	rgba := shrink(windowIcon(), welcomeSide)
+var welcomeIcon = sync.OnceValue(func() gfx.Bitmap { return tile(welcomeSide) })
+var aboutIcon = sync.OnceValue(func() gfx.Bitmap { return tile(aboutSide) })
+
+func tile(side int) gfx.Bitmap {
+	rgba := shrink(windowIcon(), side)
 	pix := make([]byte, len(rgba))
 	for i := 0; i < len(pix); i += 4 {
 		index := i / 4
-		coverage := welcomeIconCoverage(index%welcomeSide, index/welcomeSide, welcomeSide)
+		coverage := welcomeIconCoverage(index%side, index/side, side)
 		alpha := (uint16(rgba[i+3])*coverage + 8) / 16
 		pix[i] = byte((uint16(rgba[i+2])*alpha + 127) / 255)
 		pix[i+1] = byte((uint16(rgba[i+1])*alpha + 127) / 255)
 		pix[i+2] = byte((uint16(rgba[i])*alpha + 127) / 255)
 		pix[i+3] = byte(alpha)
 	}
-	return gfx.Bitmap{Pix: pix, Width: welcomeSide, Height: welcomeSide, Stride: welcomeSide * 4, ID: 0x4c6974686549636f, Version: 1}
-})
+	return gfx.Bitmap{Pix: pix, Width: side, Height: side, Stride: side * 4, ID: 0x4f70656e49440000 | uint64(side), Version: 1}
+}
 
 // shrink returns icon as side x side straight-alpha RGBA pixels. A picture whose side is a
 // multiple of side is averaged block by block, each pixel weighing in by its alpha so that a
@@ -119,3 +120,6 @@ func welcomeIconCoverage(x, y, side int) uint16 {
 
 // Welcome returns the immutable image used in the welcome sidebar.
 func Welcome() gfx.Bitmap { return welcomeIcon() }
+
+// About returns the larger immutable mark used in Settings.
+func About() gfx.Bitmap { return aboutIcon() }

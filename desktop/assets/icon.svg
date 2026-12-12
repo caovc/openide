@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>OpenIDE</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2=".88" y2="1">
+      <stop stop-color="#2d99f4"/>
+      <stop offset=".53" stop-color="#3476e9"/>
+      <stop offset="1" stop-color="#3c52ce"/>
+    </linearGradient>
+  </defs>
+  <!-- The native packagers apply their own platform-specific corner masks. -->
+  <path fill="url(#sky)" d="M0 0h1024v1024H0z"/>
+  <path fill="#fff" d="M710.6 246.8A331.3 331.3 0 1 0 817.0 382.7Q772 411.5 712.4 414.2A223 223 0 1 1 645.7 333.5Q665 281 710.6 246.8Z"/>
+  <circle fill="#b0ffe4" cx="739" cy="335" r="56"/>
+  <rect fill="#c4e8ff" x="392" y="510" width="62" height="110" rx="24"/>
+  <rect fill="#88f9ff" x="481" y="460" width="62" height="160" rx="24"/>
+  <rect fill="#a1ffda" x="570" y="406" width="62" height="214" rx="24"/>
+</svg>

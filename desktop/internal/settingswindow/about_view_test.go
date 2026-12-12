@@ -29,14 +29,14 @@ func TestAboutFactsSayWhatThisCopyIs(t *testing.T) {
 			in: aboutInputs{version: "0.7.0", osName: "macOS", osVersion: "26.1", arch: "arm64",
 				goVersion: "go1.26.1", settings: recorded},
 			facts: aboutFacts{platform: "macOS · arm64", build: "0123456 · 2026-11-13", runtime: "go1.26.1",
-				copy: "Lithe 0.7.0 (preview)\nplatform: macOS 26.1 · arm64\nbuild: 0123456 · 2026-11-13\nruntime: go1.26.1\n"},
+				copy: "OpenIDE 0.7.0 (preview)\nplatform: macOS 26.1 · arm64\nbuild: 0123456 · 2026-11-13\nruntime: go1.26.1\n"},
 		},
 		{
 			name: "stable",
 			in: aboutInputs{version: "0.7.0", stable: true, osName: "Windows", osVersion: "11", arch: "amd64",
 				goVersion: "go1.26.1", settings: recorded},
 			facts: aboutFacts{platform: "Windows · x86-64", build: "0123456 · 2026-11-13", runtime: "go1.26.1",
-				copy: "Lithe 0.7.0\nplatform: Windows 11 · x86-64\nbuild: 0123456 · 2026-11-13\nruntime: go1.26.1\n"},
+				copy: "OpenIDE 0.7.0\nplatform: Windows 11 · x86-64\nbuild: 0123456 · 2026-11-13\nruntime: go1.26.1\n"},
 		},
 		{
 			// A packaged build names the commit and time packaging wrote into it, not the
@@ -45,14 +45,14 @@ func TestAboutFactsSayWhatThisCopyIs(t *testing.T) {
 			in: aboutInputs{version: "0.7.0", stable: true, osName: "macOS", osVersion: "26.1", arch: "arm64",
 				goVersion: "go1.26.1", commit: "fedcba9876543210", buildTime: "2026-11-17T23:30:00Z", settings: recorded},
 			facts: aboutFacts{platform: "macOS · arm64", build: "fedcba9 · 2026-11-17", runtime: "go1.26.1",
-				copy: "Lithe 0.7.0\nplatform: macOS 26.1 · arm64\nbuild: fedcba9 · 2026-11-17\nruntime: go1.26.1\n"},
+				copy: "OpenIDE 0.7.0\nplatform: macOS 26.1 · arm64\nbuild: fedcba9 · 2026-11-17\nruntime: go1.26.1\n"},
 		},
 		{
 			// go run and go test record no commit; the page says so rather than a blank.
 			name: "unrecorded",
 			in:   aboutInputs{version: "0.7.0", arch: "386", goVersion: "go1.26.1"},
 			facts: aboutFacts{platform: "x86", runtime: "go1.26.1",
-				copy: "Lithe 0.7.0 (preview)\nplatform: x86\nruntime: go1.26.1\n"},
+				copy: "OpenIDE 0.7.0 (preview)\nplatform: x86\nruntime: go1.26.1\n"},
 		},
 		{
 			// A commit without a readable time keeps the commit alone.
@@ -60,7 +60,7 @@ func TestAboutFactsSayWhatThisCopyIs(t *testing.T) {
 			in: aboutInputs{version: "0.7.0", stable: true, osName: "Linux", arch: "riscv64", goVersion: "go1.26.1",
 				settings: []debug.BuildSetting{{Key: "vcs.revision", Value: "abc"}, {Key: "vcs.time", Value: "yesterday"}}},
 			facts: aboutFacts{platform: "Linux · riscv64", build: "abc", runtime: "go1.26.1",
-				copy: "Lithe 0.7.0\nplatform: Linux · riscv64\nbuild: abc\nruntime: go1.26.1\n"},
+				copy: "OpenIDE 0.7.0\nplatform: Linux · riscv64\nbuild: abc\nruntime: go1.26.1\n"},
 		},
 	} {
 		if got := readAboutFacts(tc.in); got != tc.facts {
