@@ -28,7 +28,7 @@ function installArk(stage, plugin) {
     if (process.env.OPENIDE_ARK_ZIP) throw new Error(`Cannot find ${local}`);
     const url = `https://github.com/posit-dev/ark/releases/download/${version}/ark-${version}-${target}.zip`;
     execFileSync("curl", ["--fail", "--location", "--silent", "--show-error",
-      "--retry", "2", "--output", archive, url], { stdio: "inherit" });
+      "--connect-timeout", "20", "--max-time", "180", "--retry", "2", "--output", archive, url], { stdio: "inherit" });
   }
   const digest = createHash("sha256").update(readFileSync(archive)).digest("hex");
   if (digest !== sha256[target]) {

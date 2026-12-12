@@ -51,10 +51,17 @@ jobs:
         with:
           name: remote-server-linux-musl
           path: .artifacts/desktop/remote-server/
-      - name: Build and verify the Mac preview
+      - name: Prepare Homebrew R
+        timeout-minutes: 8
+        run: ./scripts/ci/openide-macos-arm64/preview.sh r-runtime
+      - name: Package and verify the signed app, DMG and embedded Ark
+        timeout-minutes: 28
         run: |
           chmod 0755 "$LITHE_REMOTE_SERVER_STAGE"/*/lithe-remote-server
-          ./scripts/ci/openide-macos-arm64/preview.sh
+          ./scripts/ci/openide-macos-arm64/preview.sh package
+      - name: Test Ark, the R console, grids and package discovery
+        timeout-minutes: 20
+        run: ./scripts/ci/openide-macos-arm64/preview.sh verify
       - uses: actions/upload-artifact@v7
         with:
           name: OpenIDE-macOS-arm64
