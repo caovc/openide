@@ -114,6 +114,64 @@ test("package and search pages keep the tab-separated index once, including an e
   }
 });
 
+test("an unqualified name in several packages lists each package and title", t => {
+  const { run } = fixture(t);
+  const [ambiguous, shorthand, graphics, baseTopic, split, triple, qualified, operator, missing] = run(
+    { op: "help", query: "plot" },
+    execute("?plot"),
+    { op: "help", name: "graphics", query: "plot" },
+    { op: "help", name: "base", query: "plot" },
+    { op: "help", name: "stats", query: "median" },
+    { op: "help", query: "stats:::median" },
+    { op: "help", query: "stats::median" },
+    { op: "help", query: "base:::::" },
+    { op: "help", query: "openideMissingTopic76726" },
+  );
+  function choice(help, key) {
+    const line = help.split("\n").find(entry => entry.startsWith(key + "\t"));
+    assert.ok(line, help);
+    assert.equal(line.split("\t").length, 2);
+    const title = line.slice(key.length + 1).trim();
+    assert.match(title, /\S\s+\S/);
+    return title;
+  }
+  for (const reply of [ambiguous, shorthand]) {
+    const page = document(reply, "search");
+    assert.equal(page.topic, "plot");
+    assert.equal(page.package, "");
+    assert.deepEqual(page.sections, []);
+    assert.deepEqual(page.links, []);
+    assert.notEqual(choice(reply.help, "graphics::plot"), choice(reply.help, "base::plot"));
+    for (const line of reply.help.split("\n")) {
+      assert.match(line, /^[A-Za-z][A-Za-z0-9.]*::[^\t]+\t[^\t]+$/);
+    }
+    assert.doesNotMatch(reply.help, /y = NULL/);
+  }
+  assert.equal(shorthand.help, ambiguous.help);
+  assert.deepEqual(shorthand.document, ambiguous.document);
+  const graphicsPage = document(graphics, "topic");
+  assert.equal(graphicsPage.package, "graphics");
+  assert.equal(graphicsPage.topic, "plot");
+  assert.match(graphics.help, /y = NULL/);
+  const basePage = document(baseTopic, "topic");
+  assert.equal(basePage.package, "base");
+  assert.equal(basePage.topic, "plot");
+  assert.notEqual(baseTopic.help, graphics.help);
+  for (const reply of [split, triple, qualified]) {
+    const page = document(reply, "topic");
+    assert.equal(page.package, "stats");
+    assert.equal(page.topic, "median");
+    assert.match(reply.help, /median\(x/);
+  }
+  assert.equal(triple.help, split.help);
+  assert.equal(qualified.help, split.help);
+  assert.equal(document(operator, "topic").package, "base");
+  assert.equal(operator.document.topic, ":::");
+  assert.equal(missing.ok, false);
+  assert.match(missing.error, /No documentation found/);
+  assert.equal(missing.document, undefined);
+});
+
 test("documentation does not evaluate requests, load a package or run Rd render code and examples", t => {
   const { root, marker, run } = fixture(t);
   const source = join(root, "docFixture");

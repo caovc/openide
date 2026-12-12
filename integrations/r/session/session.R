@@ -1381,8 +1381,44 @@ local({
     page
   }
 
+  # One alias can resolve to a different file in each package. The installed
+  # Rd index supplies the title; rendering a file would also show its examples.
+  help_choice_titles <- function(files) {
+    directories <- dirname(dirname(files))
+    titles <- character(length(files))
+    for (directory in unique(directories)) {
+      index <- tryCatch(readRDS(file.path(directory, "Meta", "Rd.rds")), error = function(e) NULL)
+      rows <- which(directories == directory)
+      if (!is.data.frame(index) || is.null(index$Title)) next
+      fileNames <- basename(files[rows])
+      hit <- match(paste0(fileNames, ".Rd"), index$File)
+      missed <- is.na(hit)
+      if (any(missed)) hit[missed] <- match(fileNames[missed], index$Name)
+      found <- !is.na(hit)
+      picked <- as.character(index$Title[hit[found]])
+      picked[!nzchar(picked) | is.na(picked)] <- ""
+      titles[rows[found]] <- picked
+    }
+    titles
+  }
+
+  help_choices <- function(files) {
+    paths <- as.character(files)
+    topic <- attr(files, "topic")
+    packages <- basename(dirname(dirname(paths)))
+    topics <- if (length(topic) == 1L && is.character(topic) && nzchar(topic)) {
+      rep(topic, length(paths))
+    } else basename(paths)
+    titles <- help_choice_titles(paths)
+    blank <- !nzchar(titles)
+    titles[blank] <- topics[blank]
+    label <- if (length(topic) == 1L && is.character(topic)) topic else ""
+    publish_help(topic_index(packages, topics, titles), help_page("search", topic = label))
+  }
+
   help_text <- function(files) {
     if (!length(files)) stop("No documentation found")
+    if (length(files) > 1L) return(help_choices(files))
     rd <- utils:::.getHelpFile(files[1L])
     lines <- utils::capture.output(tools::Rd2txt(rd, stages = character(), options = list(underline_titles = FALSE)))
     keep <- cumsum(nchar(lines, "bytes") + 1) <= 1024^2
@@ -1391,9 +1427,15 @@ local({
   }
 
   documentation <- function(package, query) {
+    # stats::median and stats:::median already arrive as a package plus the
+    # topic. A combined query still has to accept both operators. Splitting
+    # only on the first "::" would leave the topic ":median". A topic that is
+    # itself "::" or ":::" is written with extra colons (base::::, base:::::)
+    # and stays on the two-colon split.
     if (grepl("^[A-Za-z][A-Za-z0-9.]*::", query)) {
       package <- sub("::.*$", "", query)
-      query <- substring(query, nchar(package) + 3L)
+      rest <- substring(query, nchar(package) + 1L)
+      query <- if (startsWith(rest, ":::") && !grepl("^:::+$", rest)) substring(rest, 4L) else substring(rest, 3L)
       if (!nzchar(query)) stop("Expected a help topic")
     }
     if (nzchar(package) && !valid_help_package(package)) stop("Invalid package name")
