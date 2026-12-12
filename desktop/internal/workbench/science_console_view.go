@@ -76,13 +76,13 @@ func (a *App) scienceSuggestions(c ui.C, s *scienceState, field ui.Box) {
 					}
 					return icons.Columns2, item.Label, source + " · " + detail
 				case integrations.ConsoleFunction:
-					return icons.Braces, item.Label, source + " · " + i18n.Shared(lang, "desktop.science.console.function")
+					return icons.SquareFunction, item.Label, source + " · " + i18n.Shared(lang, "desktop.science.console.function")
 				case integrations.ConsoleArgument:
 					return icons.Variable, item.Label, source + " · " + i18n.Shared(lang, "desktop.science.console.argument")
 				case integrations.ConsoleExport:
 					return icons.Variable, item.Label, source
 				case integrations.ConsolePackageName:
-					return icons.BookOpen, item.Label, i18n.Shared(lang, "desktop.science.console.package")
+					return icons.Package, item.Label, i18n.Shared(lang, "desktop.science.console.package")
 				case integrations.ConsoleHistory:
 					return icons.History, item.Label, i18n.Shared(lang, "desktop.science.console.recent")
 				default:

@@ -65,6 +65,9 @@ func (a *App) chromeItemIcon(i int) *gfx.Icon {
 			return &icon
 		}
 	}
+	if glyph := a.scienceToolIcon(it.id); glyph != nil {
+		return glyph
+	}
 	return it.icon
 }
 

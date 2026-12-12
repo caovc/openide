@@ -686,7 +686,7 @@ func (a *App) tabIcon(t shownTab) gfx.Icon {
 	case t.lsp:
 		return icons.FileText
 	case t.table != nil:
-		return icons.LayoutGrid
+		return icons.Sheet
 	case t.agent != nil:
 		return a.agentIcon(t.agent.agent.Key())
 	case t.pr != nil:

@@ -235,7 +235,7 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
 		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.copy")).Icon(icons.ScrollText).Disabled(!selected).Clicked() {
 			a.copyGridText(g.selection().tsv())
 		}
-		if menu.Item(i18n.Shared(lang, "desktop.science.grid.selectPage")).Icon(icons.LayoutGrid).Keys(ui.Primary, "a").Disabled(g.Len() == 0).Clicked() {
+		if menu.Item(i18n.Shared(lang, "desktop.science.grid.selectPage")).Icon(icons.SquareDashedMousePointer).Keys(ui.Primary, "a").Disabled(g.Len() == 0).Clicked() {
 			g.selectPage()
 			c.Canvas().RequestFocusOnce(g.state.Rows().At(max(g.currentRow(), 0)))
 		}

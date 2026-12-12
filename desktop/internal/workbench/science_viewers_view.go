@@ -150,11 +150,11 @@ func (a *App) sciencePlotToolbar(c ui.C, p *project, path string, canvas *imageC
 		fit := i18n.Shared(lang, "desktop.science.viewer.fit")
 		if wide {
 			v.plotMoreOpen = false
-			if a.viewerIconButtonDisabled(c.Part("fit"), fit, icons.RotateCcw, !ready) {
+			if a.viewerIconButtonDisabled(c.Part("fit"), fit, icons.Scan, !ready) {
 				a.performed("science.fitPlot", surfaceButton)
 				canvas.zoomTo(zoomRequest{})
 			}
-			if a.viewerIconButton(c.Part("editor"), edit, icons.ExternalLink) {
+			if a.viewerIconButton(c.Part("editor"), edit, icons.PanelsTopLeft) {
 				c.After(func() { a.openViewer(p, path, viewerImage) })
 			}
 			if a.viewerIconButton(c.Part("remove"), remove, icons.Trash2) {
@@ -185,12 +185,12 @@ func (a *App) sciencePlotToolbar(c ui.C, p *project, path string, canvas *imageC
 					a.performed("science.actualSize", surfaceMenu)
 					canvas.zoomTo(zoomRequest{to: 1})
 				}
-				if menu.Item(fit).Icon(icons.RotateCcw).Disabled(!ready).Clicked() {
+				if menu.Item(fit).Icon(icons.Scan).Disabled(!ready).Clicked() {
 					a.performed("science.fitPlot", surfaceMenu)
 					canvas.zoomTo(zoomRequest{})
 				}
 				menu.Separator()
-				if menu.Item(edit).Icon(icons.ExternalLink).Clicked() {
+				if menu.Item(edit).Icon(icons.PanelsTopLeft).Clicked() {
 					c.After(func() { a.openViewer(p, path, viewerImage) })
 				}
 				if menu.Item(remove).Icon(icons.Trash2).Clicked() {

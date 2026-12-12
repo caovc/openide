@@ -60,9 +60,13 @@ func gridKindOf(col datasession.Column) gridColumnKind {
 	return gridOther
 }
 
+// Remove the field width and precision only, keeping the 8601 prefix.
+func gridSASFormatName(format string) string {
+	return strings.TrimRight(strings.ToUpper(strings.TrimSpace(format)), "0123456789.")
+}
+
 func gridSASNumericKind(format string) gridColumnKind {
-	// Remove the field width and precision only, keeping the 8601 prefix.
-	base := strings.TrimRight(strings.ToUpper(strings.TrimSpace(format)), "0123456789.")
+	base := gridSASFormatName(format)
 	switch base {
 	case "DATE", "DAY", "DOWNAME", "JULDAY", "JULIAN", "MONNAME", "MONTH", "MONYY", "QTR", "QTRR", "WEEKDATE", "WEEKDATX", "WEEKDAY", "WEEKU", "WEEKV", "WEEKW", "WORDDATE", "WORDDATX", "YEAR", "YYMON", "E8601DA", "B8601DA", "IS8601DA", "NLDATE":
 		return gridDate
@@ -86,12 +90,25 @@ func (a *App) scienceColumnIcon(col datasession.Column) (gfx.Icon, gfx.Color) {
 	}
 	switch gridKindOf(col) {
 	case gridNumber:
+		// Display formats decorate native SAS numbers without changing the
+		// comparison units or interpreting imported R format attributes.
+		if col.Length > 0 {
+			switch gridSASFormatName(col.Format) {
+			case "PERCENT", "PERCENTN":
+				return icons.Percent, a.colors.Accent
+			case "DOLLAR", "DOLLARX", "EURO", "EUROX", "NLDOLLAR", "NLMNY":
+				return icons.Banknote, a.colors.Accent
+			}
+		}
 		return icons.Hash, a.colors.Accent
 	case gridTextual:
 		return icons.Type, a.colors.Success
 	case gridBoolean:
 		return icons.ToggleLeft, violet
 	case gridCategory:
+		if strings.EqualFold(col.Type, "ordered") {
+			return icons.ListOrdered, violet
+		}
 		return icons.Tag, violet
 	case gridDate:
 		return icons.CalendarDays, a.colors.Warning
@@ -100,9 +117,39 @@ func (a *App) scienceColumnIcon(col datasession.Column) (gfx.Icon, gfx.Color) {
 	case gridTime:
 		return icons.Clock, a.colors.Warning
 	}
-	switch strings.ToLower(col.Type) {
-	case "matrix", "data.frame", "tbl_df", "array":
-		return icons.LayoutGrid, a.colors.Accent
+	switch strings.ToLower(strings.TrimSpace(col.Type)) {
+	case "matrix":
+		return icons.Grid3x3, a.colors.Accent
+	case "array":
+		return icons.Box, a.colors.Accent
+	case "null":
+		return icons.CircleSlash, a.colors.Subtle
+	case "raw":
+		return icons.Binary, a.colors.Subtle
+	case "difftime":
+		return icons.Timer, a.colors.Warning
+	case "ts", "mts", "xts", "zoo":
+		return icons.ChartLine, a.colors.Accent
+	case "lm", "glm", "mlm", "nls":
+		return icons.TrendingUp, a.colors.Accent
+	case "htest":
+		return icons.FlaskConical, violet
+	case "ggplot", "ggplot2::ggplot", "recordedplot":
+		return icons.ChartColumn, a.colors.Accent
+	case "r6":
+		return icons.Boxes, violet
+	case "s4":
+		return icons.Component, violet
+	case "expression", "call", "language", "name", "symbol":
+		return icons.Parentheses, violet
+	case "formula":
+		return icons.SquareSigma, violet
+	case "data.frame", "tbl_df", "tbl", "data.table":
+		return icons.Sheet, a.colors.Accent
+	case "function", "closure", "builtin", "special":
+		return icons.SquareFunction, a.colors.Subtle
+	case "environment":
+		return icons.Layers, a.colors.Subtle
 	case "list", "asis", "pairlist":
 		return icons.ListTree, violet
 	case "complex":
