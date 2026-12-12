@@ -299,6 +299,13 @@ func (c *Client) Do(ctx context.Context, req Request) (resp Response, err error)
 // The callback runs on the worker thread while the session is locked and
 // must only enqueue output. It never sees an explicit start or a later call.
 func (c *Client) DoWithStartup(ctx context.Context, req Request, started func(string)) (resp Response, err error) {
+	return c.DoInteractive(ctx, req, started, nil, nil)
+}
+
+// DoInteractive optionally delivers cumulative console snapshots and stdin
+// prompts during a local, interruptible Ark execution. Callbacks must enqueue
+// work without waiting for the UI. No callback outlives the current request.
+func (c *Client) DoInteractive(ctx context.Context, req Request, started, output func(string), input func(*InputRequest)) (resp Response, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if t := req.interrupt; t != nil {
@@ -352,7 +359,7 @@ func (c *Client) DoWithStartup(ctx context.Context, req Request, started func(st
 		if started != nil {
 			started(intro.Output)
 		}
-		resp, err = c.exchange(req)
+		resp, err = c.exchangeInteractive(req, output, input)
 		// Startup text includes local workspace and library paths.
 		if req.AgentCall == "" {
 			if started == nil {
@@ -377,18 +384,35 @@ func (c *Client) DoWithStartup(ctx context.Context, req Request, started func(st
 		}
 		return resp, err
 	}
-	return c.exchange(req)
+	return c.exchangeInteractive(req, output, input)
 }
 
 func (c *Client) exchange(req Request) (Response, error) {
+	return c.exchangeInteractive(req, nil, nil)
+}
+
+func (c *Client) exchangeInteractive(req Request, output func(string), input func(*InputRequest)) (Response, error) {
 	c.next++
 	req.ID = c.next
+	if c.ark == nil || req.interrupt == nil || req.Op != "execute" || !req.MergeConsole || req.AgentCall != "" {
+		output, input = nil, nil
+	}
+	var preview *consolePreview
+	if output != nil {
+		preview = prepareConsolePreview(c.dir, req.ID)
+	}
 	frame := struct {
 		Request
-		Interruptible bool `json:"interruptible,omitempty"`
-	}{req, req.interrupt != nil}
+		Interruptible    bool `json:"interruptible,omitempty"`
+		InteractiveInput bool `json:"interactiveInput,omitempty"`
+		StreamConsole    bool `json:"streamConsole,omitempty"`
+	}{req, req.interrupt != nil, input != nil, preview != nil}
 	if err := json.NewEncoder(c.in).Encode(frame); err != nil {
 		return Response{}, err
+	}
+	if preview != nil {
+		stop := preview.watch(c, output)
+		defer stop()
 	}
 	for c.out.Scan() {
 		line := c.out.Bytes()
@@ -397,7 +421,8 @@ func (c *Client) exchange(req Request) (Response, error) {
 		}
 		var result struct {
 			Response
-			ExecutingPID int `json:"executingPID"`
+			ExecutingPID int         `json:"executingPID"`
+			InputRequest *inputFrame `json:"inputRequest"`
 		}
 		// Programs invoked by a session can write directly to its stdout.
 		// Keep incidental diagnostics, but never consume an unrelated reply.
@@ -411,6 +436,25 @@ func (c *Client) exchange(req Request) (Response, error) {
 		}
 		if result.ID != req.ID {
 			return Response{}, errors.New("unexpected session response ID")
+		}
+		if prompt := result.InputRequest; prompt != nil {
+			if input == nil || result.ExecutingPID != 0 {
+				return Response{}, errInputFrame
+			}
+			request, err := req.interrupt.prompt(prompt)
+			if err != nil {
+				return Response{}, err
+			}
+			if request != nil {
+				if preview != nil {
+					preview.callbacks.Lock()
+				}
+				input(request)
+				if preview != nil {
+					preview.callbacks.Unlock()
+				}
+			}
+			continue
 		}
 		if result.ExecutingPID != 0 && req.interrupt != nil {
 			req.interrupt.arm(result.ExecutingPID)

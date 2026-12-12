@@ -19,6 +19,8 @@ type Interrupt struct {
 	mu                    sync.Mutex
 	process               *buildprocess.Process
 	requestID             int
+	pending               *InputRequest
+	inputTokens           map[string]struct{}
 	armed, sent, finished bool
 }
 
@@ -59,6 +61,7 @@ func (t *Interrupt) finish() {
 		close(t.ready)
 	}
 	t.finished, t.process = true, nil
+	t.pending, t.inputTokens = nil, nil
 }
 
 // Send waits off the UI thread for the matching execution to start. A
@@ -98,5 +101,6 @@ func (t *Interrupt) Send(ctx context.Context) error {
 		return err
 	}
 	t.sent = true
+	t.pending = nil
 	return nil
 }

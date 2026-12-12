@@ -124,3 +124,93 @@ cat("after\n")`})
 ark_ready <- 6L * 7L
 stopifnot(ark_ready == 42L)`)
 }
+
+// Hold each readline until its preceding output has reached the host. This
+// exercises streaming without assuming how long a command or a disk write takes.
+func TestArkSessionInteractiveIntegration(t *testing.T) {
+	adapter := os.Getenv("OPENIDE_TEST_ARK_ADAPTER")
+	if adapter == "" {
+		t.Skip("set OPENIDE_TEST_ARK_ADAPTER to a built openide-ark-lsp")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	c := arkTestClient(t, "", func(context.Context) (string, error) { return adapter, nil })
+	req := Request{Op: "execute", MergeConsole: true, Code: `cat("first:")
+message("notice")
+stopifnot(identical(readline("Name?"), "测试"))
+cat("second\n")
+stopifnot(nchar(getOption("askpass")("Secret?")) == 8L)
+cat("done\n")`}
+	if c.PrepareInterrupt(&req) == nil {
+		t.Fatal("missing Ark interrupt")
+	}
+	type result struct {
+		reply Response
+		err   error
+	}
+	output := make(chan string, 8)
+	prompts := make(chan *InputRequest, 2)
+	complete := make(chan result, 1)
+	go func() {
+		r, err := c.DoInteractive(ctx, req, func(string) {},
+			func(s string) { output <- strings.ReplaceAll(s, "\r\n", "\n") },
+			func(in *InputRequest) { prompts <- in })
+		complete <- result{r, err}
+	}()
+	respond := func(prompt string, password bool, want, value string) {
+		t.Helper()
+		var in *InputRequest
+		var preview string
+		for in == nil || preview != want {
+			select {
+			case in = <-prompts:
+				if in.Prompt != prompt || in.Password != password {
+					t.Fatal("incorrect input prompt or password flag")
+				}
+			case preview = <-output:
+				if !strings.HasPrefix(want, preview) {
+					t.Fatal("expected cumulative output without input echo")
+				}
+			case r := <-complete:
+				t.Fatalf("Ark returned before %s: %v %s", prompt, r.err, r.reply.Error)
+			case <-ctx.Done():
+				t.Fatalf("timed out waiting for %s and its preceding console output", prompt)
+			}
+		}
+		if err := in.Reply(ctx, value); err != nil {
+			t.Fatal(err)
+		}
+		if err := in.Reply(ctx, "duplicate"); err != os.ErrClosed {
+			t.Fatal("input token was reusable")
+		}
+	}
+	respond("Name?", false, "first:notice\n", "测试")
+	respond("Secret?", true, "first:notice\nsecond\n", " opaque ")
+	select {
+	case r := <-complete:
+		if r.err != nil || !r.reply.OK || strings.ReplaceAll(r.reply.Output, "\r\n", "\n") != "first:notice\nsecond\ndone\n" ||
+			strings.Contains(r.reply.Log, "opaque") || strings.Contains(r.reply.Error, "opaque") {
+			t.Fatalf("unexpected final console response: %v, success=%t", r.err, r.reply.OK)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	req = Request{Op: "execute", MergeConsole: true, Code: `interrupted_value <- readline("Cancel?")`}
+	token := c.PrepareInterrupt(&req)
+	var late *InputRequest
+	var sendErr error
+	reply, err := c.DoInteractive(ctx, req, nil, nil, func(r *InputRequest) {
+		late = r
+		sendErr = token.Send(ctx)
+	})
+	if err != nil || sendErr != nil || late == nil || reply.OK || !reply.Interrupted {
+		t.Fatalf("interrupt while awaiting input: %v, %v, interrupted=%t", err, sendErr, reply.Interrupted)
+	}
+	if late.Reply(ctx, "expired") != os.ErrClosed {
+		t.Fatal("accepted a reply after interrupt")
+	}
+	next, err := c.Do(ctx, Request{Op: "execute", Code: `stopifnot(!exists("interrupted_value", inherits = FALSE)); cat(42)`})
+	if err != nil || !next.OK || next.Output != "42" {
+		t.Fatalf("Ark failed after interrupting readline: %v", err)
+	}
+}
