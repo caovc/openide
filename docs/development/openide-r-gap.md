@@ -8,7 +8,7 @@
 - **已有** 表示所列范围有实现和入口。**部分** 表示能完成其中一些操作。**缺失** 表示在对应的 R 工作流里未找到该入口。**待实测** 表示需要指定产品版本、实际平台或运行环境判断。状态不代表本轮测试已经通过。
 - 各表的“目标与复测”列是 OpenIDE 的验收设计，包含尚未实现的操作。参考产品的按键只在对照列生效。目标中的“主键”在 macOS 指 ⌘，在 Windows 和 Linux 指 Ctrl。明确写出的 Ctrl 在 macOS 仍指 Control。所有弹窗都要验证 Esc 的作用范围和关闭后的焦点。
 
-数据查看按[表格交互的 75 项验收条件](openide-grid-gap.md)复测。交互网页的依赖、操作和平台边界见 [htmlwidgets 与 Shiny 验证](openide-widget-checks.md)。界面入口见[图标对照表](openide-science-icons.md)。
+数据查看按[表格交互的 75 项验收条件](openide-grid-gap.md)及 [PyCharm 和通用表格对照](openide-jetbrains-grid-gap.md)复测。交互网页的依赖、操作和平台边界见 [htmlwidgets 与 Shiny 验证](openide-widget-checks.md)。界面入口见[图标对照表](openide-science-icons.md)。
 
 ## 证据与版本
 
@@ -91,15 +91,15 @@ score(demo[["净 额"]])
 
 | 编号与状态 | 对照与 OpenIDE 证据 | 目标与复测 |
 | --- | --- | --- |
-| R-016 · P0 · 已有 | [Positron 变量窗][pos-variables-pane]区分数据与其他对象。OpenIDE [变量树][objects-view]有[类型图标](openide-science-icons.md)、名称、类型、摘要、只看表格和对象检查，[测试][objects-tests]覆盖子页和刷新。 | 按名称、类型筛选，展开 nested 的两个 a，确认首个内含 120 行表，另一个只有 3 行。用左右键展开收起，打开子表后修改根对象，已打开的快照不能跳到另一个同名节点。 |
-| R-017 · P0 · 部分 | [Positron 对象浏览器][pos-object-explorer]保留命中项的父路径并能复制取值代码。OpenIDE [变量树][objects]按已加载的名称、类型和摘要搜索，保留祖先并显示匹配数和加载数。每支只保留当前页 50 项，最多展开 32 支。未加载的子页不参与搜索。[R 端][session]识别延迟绑定依赖 rlang。 | 给 120 项列表的末项起唯一名称，翻到末页后再搜索，核对范围。在搜索框按 Esc 清空查询，确认恢复原选中项和滚动位置。从右键菜单或底栏[复制或插入][object-commands]第二个 a，表达式应为 `nested[[2]]`。浏览历史时先恢复原草稿，再在光标处插入，不执行。复制活动绑定的表达式不得触发取值。 |
+| R-016 · P0 · 已有 | [Positron 变量窗][pos-variables-pane]区分数据与其他对象。OpenIDE [变量树][objects-view]有[类型图标](openide-science-icons.md)、名称、类型、摘要、只看表格和对象检查，[测试][objects-tests]覆盖子页和刷新。可用[环境选择器](../../desktop/internal/workbench/science_objects_environment.go)查看已附加包，按类型、类名、隐藏或内置状态过滤。[清空操作](../../desktop/internal/workbench/science_objects_clear.go)只适用于全局用户对象，确认时核对完整清单。 | 用全局和 package:datasets 下的同名 iris 验证来源。在过滤状态下取消清空，检查未命中对象仍在。再按名称、类型筛选，展开 nested 的两个 a，确认首个内含 120 行表，另一个只有 3 行。用左右键展开收起，打开子表后修改根对象，已打开的快照不能跳到另一个同名节点。 |
+| R-017 · P0 · 部分 | [Positron 对象浏览器][pos-object-explorer]保留命中项的父路径并能复制取值代码。OpenIDE [变量树][objects]按已加载的名称、类型和摘要搜索，保留祖先并显示匹配数和加载数。每支只保留当前页 50 项，最多展开 32 支。未加载的子页不参与搜索。[R 端][session]优先使用 rlang。没有 rlang 时，先保留未解析的包绑定，显式操作才读取。 | 给 120 项列表的末项起唯一名称，翻到末页后再搜索，核对范围。在搜索框按 Esc 清空查询，确认恢复原选中项和滚动位置。从右键菜单或底栏[复制或插入][object-commands]第二个 a，表达式应为 `nested[[2]]`。浏览历史时先恢复原草稿，再在光标处插入，不执行。复制活动绑定的表达式不得触发取值。 |
 | R-018 · P0 · 已有 | [RStudio 数据查看器][rs-data-viewer]区分命名对象与表达式。OpenIDE [表格标签][tabs]最多同时打开 8 个表格标签，表达式和嵌套表共用一个预览位置。 | 依次运行 `View(demo)`、`View(other)`，拖到不同编辑器组，改变各自列宽、选区与页码。两次 `View(head(demo))` 只替换预览。翻页请求期间关闭标签，响应不得重开。达到上限应提示且保留现有页面。 |
 | R-019 · P0 · 部分 | [RStudio 命名表刷新][rs-data-viewer]跟踪对象变化。JB 插件有[重映射规则][jb28]。OpenIDE 每次提交 R 代码时将[命名表][tabs]标为待刷新，清除选区，暂停查询和导出。匿名快照独立保留。用户刷新时，[R 端][session]核对规则引用列的位置、唯一名称、类型、存储、格式和嵌套属性。暂无自动刷新或跨位置重映射。 | [实测命名表][table-session]时先原位改值，列结构未变应保留条件。再试列重排、删列和重名列。只要有一列无法核实，就[提示原列并整组清除筛选和排序][table-stale]，保留文本搜索。`rm(demo)` 后刷新失败，旧页仍标为过期。另测同一次提交中先 `View(demo)` 再修改对象。 |
 | R-020 · P0 · 已有 | [Positron 筛选栏][pos-data-explorer-filter-bar]按类型构建条件，JB 插件[按列组合][jb23]并支持[三键排序][jb25]。OpenIDE [查询框][query]支持按类型比较、闭区间、搜索值清单、8 条与条件、4 个排序键、每页 50/100/250/500 行。 | 对照基准值组合过滤和二级排序，核对缺失与非缺失、方向和优先级。改成非法数字或取消对话框，已接受的结果、条件、页码不变。清空条件、只保留排序再翻页，检查跨页无重项。 |
 | R-021 · P1 · 部分 | [Positron 网格][pos-data-explorer-data-grid]有可固定行列和上下文菜单，[筛选栏][pos-data-explorer-filter-bar]可生成代码。[单元格菜单](../../desktop/internal/workbench/science_grid_context.go)支持按值筛选、复制及多键排序。[查询][query]可暂停、恢复条件。固定列、固定行与筛选代码生成仍待补齐。 | 鼠标右键或 Shift+F10 打开单元格菜单，显示按当前值过滤、复制、固定列和添加排序。滚动后验证固定项。可隐藏条件栏但保留生效数。预览筛选代码时正确引用中文、空格与 NA，复制到新会话复现基准结果。 |
 | R-022 · P0 · 已有 | [Positron 网格][pos-data-explorer-data-grid]和 [JB 插件表格][jb24]支持单元格选区。OpenIDE [选区实现][cells]和[测试][cells-tests]区分矩形和整行。 | 先点单元格，用 Shift+方向键扩展，再反向收缩，校验状态栏行列数。主键+C 复制选区，主键+Shift+C 复制当前单元格，双击或 Enter 查完整值。对含换行、制表符、双引号和超长中文的字段比对原值。 |
-| R-023 · P0 · 部分 | [JB 插件导出][jb24]按视图或选区处理。OpenIDE [导出实现][export]从已接受页取数据，提供 CSV、TSV、表头和电子表格安全选项，缺跨页全结果导出。 | 存盘前显示范围、列数和行数。导出 2 行 2 列选区，切页后文件仍对应原选区。覆盖空字段、负数、以等号开头的文本。新增“全部筛选结果”应跨页验证 120 行，取消或写满磁盘时不损坏原文件。 |
-| R-024 · P1 · 部分 | [Positron 列摘要][pos-data-explorer-summary-panel]有缺失占比、频数和直方图。OpenIDE [列概览][overview]的[本页统计][profile]仅计算展开列的当前页显示值，不跨页扫描。缺失率以本页行数为分母，直方图和频数占比以有效值数为分母。数值列还显示最小值、均值和最大值。 | 每页 100 行，核对“净 额”首页有效 75、缺失 25/100、均值约 16.67，次页有效 15、缺失 5/20。零行不报缺失率，全缺失报 100%。[与缺失筛选对照][table-session]时，数值 NaN 计入缺失，Inf 从数值汇总排除，字符 `"NaN"`、`"NA"` 和空串保留。嵌套预览不推算统计。 |
+| R-023 · P0 · 部分 | [JB 插件导出][jb24]按视图或选区处理。OpenIDE [导出实现][export]支持本地选区和[全部筛选结果](../../desktop/internal/workbench/science_grid_export_all.go)分批导出，提供 CSV、TSV、表头和电子表格安全选项。仍缺无损区分空串和缺失值的模式。 | 存盘前显示范围、列数和行数。导出 2 行 2 列选区，切页后文件仍对应原选区。覆盖空字段、负数、以等号开头的文本。“导出全部结果”跨页验证 120 行和筛选后的 80 行，取消或写满磁盘时不损坏原文件。 |
+| R-024 · P1 · 部分 | [Positron 列摘要][pos-data-explorer-summary-panel]有缺失占比、频数和直方图。OpenIDE [列概览][overview]的[本页统计][profile]仅计算展开列的当前页或连续滚动已加载区域，不扫描所有匹配行。缺失率以本页行数为分母，直方图和频数占比以有效值数为分母。数值列还显示最小值、均值和最大值。 | 每页 100 行，核对“净 额”首页有效 75、缺失 25/100、均值约 16.67，次页有效 15、缺失 5/20。零行不报缺失率，全缺失报 100%。[与缺失筛选对照][table-session]时，数值 NaN 计入缺失，Inf 从数值汇总排除，字符 `"NaN"`、`"NA"` 和空串保留。嵌套预览不推算统计。 |
 
 ## 图形、Viewer 与帮助
 
@@ -110,17 +110,17 @@ score(demo[["净 额"]])
 | R-027 · P0 · 已有 | [HTML Widgets][jb44]输出交互网页。JB 插件有[网页查看面板][jb34]。OpenIDE 将可见的 htmlwidget 返回值、`View(w)` 或变量面板打开的组件保存到独立目录。[Viewer][widgets]保留最近 25 项。点击[在浏览器中打开][widget-external]后才启动该组件的本机预览服务。 | 逐条运行[组件示例][widgets-demo]，在加载中[切换历史并重试][widget-tests]，确认[每页只读取自己的资源][viewer-tests]且不重跑 R。切换后，已打开的外部网页仍可刷新。历史项被淘汰、清空历史或停止会话后，[检查原地址失效][widget-revoke]。不要在日志中记录带令牌的地址。 |
 | R-028 · P0 · 部分 | [集成测试][widget-integration]用真实 R 生成 DT、Plotly、ggplotly、dygraphs 和 networkD3 页面。[Chromium 脚本][widget-driver]分别通过 Viewer 的资源处理路径和外部浏览器的本机服务验证页面交互。原生控件焦点、系统浏览器启动与平台差异仍待真机复测。 | 按[网页验证步骤](openide-widget-checks.md)检查中文搜索、排序、翻页、行选择、悬停、缩放、日期范围、节点拖动和窗口尺寸变化。各目标系统另测 Tab 进入网页再返回编辑器、无内嵌引擎时的外部打开，以及[隐藏、恢复、替换和关闭][widget-life]后的页面状态与资源释放。 |
 | R-029 · P2 · 部分 | [Positron 数据应用][pos-develop-data-apps]及 [R 调试][pos-guide-r-debugging]覆盖 Shiny。OpenIDE 的 [Shiny 示例][shiny-demo]由 `shiny::runApp()` 监听本机空闲端口并请求打开外部浏览器。它持续占用启动它的 R 会话，不进入 Viewer 历史。工作台尚无独立的应用启动、状态和停止面板。 | 将 20 改成 21，结果应从 40 变成 42。点击网页的“停止应用”，确认同一控制台恢复。仅关闭网页不会停止应用。页面不可用时按 R-007 处理中断或停止。若需同时使用项目控制台，可在独立终端运行 `Rscript docs/development/openide-shiny-demo.R`，该进程独占自己的 R 会话。 |
-| R-030 · P0 · 已有 | [Positron 帮助][pos-help-pane]支持 R 主题。[OpenIDE 帮助面板][catalog]和[链接测试][panels-tests]提供主题、关键词、包索引和后退，R 端从已安装的 Rd 提取文本。 | 输入 `stats::median` 回车，搜索 median 并点击限定主题链接，再后退。试 `?paste0` 和不存在的包，失败后可重试。文档中的示例文本不得自行执行，滚动和选择不能改变控制台草稿。 |
-| R-031 · P1 · 部分 | [Positron 帮助][pos-help-pane]有 F1、页内检索和前进后退，JB 插件有[本地文档提供者][jb20]。当前[帮助栏][catalog]没有完整双向导航和页内检索。 | 光标停在 `stats::median` 上按 F1，直接定位限定主题。未限定且重名时列出包名与摘要。页内主键+F 查找，Esc 返回原位置。后退后改查另一主题应清除旧前进分支。 |
+| R-030 · P0 · 已有 | [Positron 帮助][pos-help-pane]支持 R 主题。[OpenIDE 帮助面板][catalog]和[链接测试][panels-tests]提供主题、关键词、包索引、前进后退和[结构化文档](../../desktop/internal/workbench/science_help_topic.go)，R 端从已安装的 Rd 提取用法、参数、示例和链接。 | 输入 `stats::median` 回车，搜索 median 并点击限定主题链接，再后退。试 `?paste0` 和不存在的包，失败后可重试。文档中的示例文本不得自行执行，滚动和选择不能改变控制台草稿。 |
+| R-031 · P1 · 部分 | [Positron 帮助][pos-help-pane]有 F1、页内检索和前进后退，JB 插件有[本地文档提供者][jb20]。当前[帮助栏](../../desktop/internal/workbench/science_help_browser.go)已有双向导航与[页内检索](../../desktop/internal/workbench/science_help_topic_find.go)，编辑器 F1 定位和重名消歧仍需补齐。 | 光标停在 `stats::median` 上按 F1，直接定位限定主题。未限定且重名时列出包名与摘要。页内主键+F 查找，Esc 返回原位置。后退后改查另一主题应清除旧前进分支。 |
 
 ## 安装包、项目依赖与后台任务
 
 | 编号与状态 | 对照与 OpenIDE 证据 | 目标与复测 |
 | --- | --- | --- |
-| R-032 · P0 · 已有 | [Positron 包窗][pos-packages-pane]区分已附加与依赖加载。[包界面][catalog]与 [package_action][session]支持搜索、加载、安装、逐包更新和删除。 | 在一次性包库中安装测试包，核对版本、帮助及附加状态。仅加载命名空间时不可误标已附加。已加载时尝试修改应提示重启。取消删除、只读库、离线和包不存在时不得显示成功。 |
-| R-033 · P1 · 部分 | [RStudio 仓库管理][rs-packages]、[Positron 更新筛选][pos-packages-pane]和 [JB 插件任务进度][jb38]覆盖仓库、过期包或批处理。[当前实现][session]读取 repos 和用户库或活动项目库。 | 过滤已附加、可升级包。批量变更前列出当前与目标版本、来源和写入路径。试一项成功一项失败，保留逐项结果且只重试失败项。离线时标明元数据时间，项目配置的只读来源需解释。 |
+| R-032 · P0 · 已有 | [Positron 包窗][pos-packages-pane]区分已附加与依赖加载。[包界面][catalog]与 [package_action][session]支持搜索、加载、[安装候选和批量安装](../../desktop/internal/workbench/science_package_install.go)、逐包更新和删除。 | 在一次性包库中安装测试包，核对版本、帮助及附加状态。仅加载命名空间时不可误标已附加。已加载时尝试修改应提示重启。取消删除、只读库、离线和包不存在时不得显示成功。 |
+| R-033 · P1 · 部分 | [RStudio 仓库管理][rs-packages]、[Positron 更新筛选][pos-packages-pane]和 [JB 插件任务进度][jb38]覆盖仓库、过期包或批处理。[R 设置](../../desktop/internal/scienceprefs/repositories.go)可指定 CRAN 和其他包源，索引按源顺序去重，批量安装上限 100 个不同包。安装和更新临时使用配置，保留用户会话的 repos。缺过期包一览、批量升级和失败项重试。 | 过滤已附加、可升级包。批量变更前列出当前与目标版本、来源和写入路径。试一项成功一项失败，保留逐项结果且只重试失败项。离线时标明元数据时间，项目配置的只读来源需解释。 |
 | R-034 · P0 · 已有 | [RStudio renv][rs-renv]描述项目自动激活。[OpenIDE 初始化][session]直接调用已安装的 renv，支持初始化、状态、快照与非清理式恢复。[面板测试][panels-tests]覆盖确认。 | 在一次性项目初始化并快照，对比 renv.lock 和实际库。重启后运行 `setwd(tempdir())`，检查仍指向原项目。缺锁文件、缺 renv、库顺序被改时给出修复路径，不能误写全局库或自动联网引导安装。 |
-| R-035 · P1 · 缺失 | [Positron R 命令][pos-guide-r]提供加载、构建、测试、检查和生成文档。当前[集成命令][runtime]和[包面板][catalog]覆盖脚本与已安装包。 | 打开含 DESCRIPTION 的包项目，显示实际包根目录。区分加载到会话和独立构建进程。测试失败条目可回文件行号，保留日志。缺 devtools 或构建工具时提示依赖，不自行安装。 |
+| R-035 · P1 · 部分 | [Positron R 命令][pos-guide-r]提供加载、构建、测试、检查和生成文档。[包构建](../../desktop/internal/workbench/science_build_runner.go)支持源码包、二进制包、R CMD check --no-manual、确认安装和可选 devtools 测试与文档。识别标准 renv 库。向当前控制台 load_all、定制 renv 配置及错误到源码的完整跳转待补。 | 打开含 DESCRIPTION 的包项目，显示实际包根目录。区分加载到会话和独立构建进程。测试失败条目可回文件行号，保留日志。缺 devtools 或构建工具时提示依赖，不自行安装。 |
 | R-036 · P1 · 缺失 | [RStudio 后台作业][rs-jobs]和 [JB 插件作业动作][jb17]允许指定目录及带入、带回环境。当前[活动会话][science]运行期间不并行接受下一次执行。 | 独立运行长脚本，同时用前台查询 demo。显示作业名、耗时、进度、日志及重跑。缺省不改前台对象，导入结果须选择目标并预览冲突。取消作业、关项目或脚本报错均释放子进程。 |
 
 ## 调试与调用栈
@@ -148,7 +148,7 @@ score(demo[["净 额"]])
 
 | 编号与状态 | 对照与 OpenIDE 证据 | 目标与复测 |
 | --- | --- | --- |
-| R-048 · P0 · 部分 | [Positron 网格][pos-data-explorer-data-grid]面向大型数据集。JB 插件将[加载块][jb27]和[界面分页][jb26]分开。[OpenIDE 基准][grid-bench]测量预览和滚动，[R 端][session]限制单页最多 1000 行、256 列、25000 个单元格、8 MiB 值数据。 | 在同机基线与候选版本各运行多轮。使用 100 万行、25 列数值表，分别记录首次取页、重复翻页、过滤排序后翻页的中位数和 P95。滚动另记每帧耗时和分配量。超限页需提示缩小范围且保留上页。模拟总行数的界面基准不能代替真实 R 查询。 |
+| R-048 · P0 · 部分 | [Positron 网格][pos-data-explorer-data-grid]面向大型数据集。JB 插件将[加载块][jb27]和[界面分页][jb26]分开。[OpenIDE 基准][grid-bench]测量预览和滚动，[连续滚动](../../desktop/internal/workbench/science_grid_scroll_session_test.go)覆盖百万行表筛选后双向预取与切列。[R 端][session]限制单页最多 1000 行、256 列、25000 个单元格、8 MiB 值数据。 | 在同机基线与候选版本各运行多轮。使用 100 万行、25 列数值表，分别记录首次取页、重复翻页、过滤排序后翻页的中位数和 P95。滚动另记每帧耗时和分配量。超限页需提示缩小范围且保留上页。模拟总行数的界面基准不能代替真实 R 查询。 |
 | R-049 · P0 · 部分 | [输出组件][panels]追加时复用已有行。[R 端][session]单次读取每个输出流最多 256 KiB，[工作台][science]保留约 1 MiB 尾部，[客户端][client]帧上限 16 MiB。 | 连续打印含 emoji、中文、空行及长行的输出。校验截断提示、UTF-8 边界、手动向上滚动和恢复跟随。连续重启 10 次，记录进程数、内存、临时文件数及输入延迟。若持续增长，分开检查进程回收与缓存留存。 |
 | R-050 · P0 · 已有 | [Positron Assistant 上下文][pos-assistant-chat-context]包括解释器、数据和当前图形。OpenIDE [工具解析][agent]与[授权测试][agent-tests]校验对象名、请求字段及用户同意。 | 分别请求读取表、图形、日志和执行 R 代码。核对预览中的项目、范围、代码与实际请求。拒绝授权、授权后切项目、撤回信任及会话忙碌时均不应向另一会话发送请求。 |
 | R-051 · P1 · 待实测 | [DataSpell 帮助][jb0]待核实。[JB 插件说明][jb3]、[插件键位表][jb10]和 [JupyterLab 内核管理][jb41]只提供对照线索。 | 在指定 DataSpell 构建中记录 About、系统、键位方案、插件名称与版本、内置或另装、R 路径及内核列表。先打开 .R 试运行选区、变量、表格和调试，再独立用 .ipynb 选 R 内核执行。采集菜单路径、禁用原因、快捷键、截图和帮助链接。缺插件、缺内核、产品不支持分开记录，不互相推断。 |

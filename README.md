@@ -17,11 +17,11 @@ OpenIDE is under active development on [feat/data-science-workbench](https://git
 | R editing | Packaged builds install and enable the R plugin by default. In a trusted project, open an R script for completion, hover help and diagnostics from Posit’s open-source [Ark](https://github.com/posit-dev/ark). Ark runs separately from the interactive R session. Objects created only in the console do not automatically appear in Ark. |
 | R debugging | Set a gutter breakpoint in a project `.R` or `.Rscript` file and click the bug icon next to Run File. Step through functions, inspect the call stack and locals, and watch expressions in the native Debug window. Requires the [R plugin 0.2.0 or newer](./integrations/r/language/README.md). |
 | R sessions | Run code and inspect console output, logs, variables, help and package documentation. Manage packages and use `renv` to initialize a project, check its status, take a snapshot or restore dependencies. |
-| Data and output | Page through data frames, sort, filter and copy rows. Browse plot history and view htmlwidgets. Use an external browser on platforms without an embedded web view. |
+| Data and output | Page or scroll continuously through data frames, sort, filter and copy rows. Browse plot history and view htmlwidgets. Use an external browser on platforms without an embedded web view. |
 | SAS | Windows only. Match the .NET service to the x64 or x86 COM registration. Browse libraries, build queries, organize program flows and inspect reports. Live SAS Workspace connectivity still needs verification on Windows. |
 | AI agents | Connect Codex or Claude Agent through the [Agent Client Protocol](https://agentclientprotocol.com/). Install the appropriate CLI and sign in separately. |
 
-Try the [grid examples](./docs/development/openide-grid-demo.R) to compare column names and labels, inspect nested cells, or review missing values and distributions **on the current page**. Right-click a cell to filter by its value or change sort priorities. Pause or resume individual conditions in the query dialog. The toolbar shows the match count and sort order. Check the selected row and column range in the export menu. After a computation, refresh named tables before copying data. On Linux and macOS, interrupt a long R calculation with Esc in the console to keep the session. The [widget examples](./docs/development/openide-widgets-demo.R) can open in the viewer or a browser. The [Shiny example](./docs/development/openide-shiny-demo.R) runs in the current R session until stopped from the external browser.
+Try the [grid examples](./docs/development/openide-grid-demo.R) to compare column names and labels, inspect nested cells, or review missing values and distributions **on the current page or in the loaded window**. Right-click a cell to filter by its value or change sort priorities. Pause or resume individual conditions in the query dialog. The toolbar shows the match count and sort order. Check the selected row and column range in the export menu. After a computation, refresh named tables before copying data. On Linux and macOS, interrupt a long R calculation with Esc in the console to keep the session. The [widget examples](./docs/development/openide-widgets-demo.R) can open in the viewer or a browser. The [Shiny example](./docs/development/openide-shiny-demo.R) runs in the current R session until stopped from the external browser.
 
 ## Menus and session settings
 
@@ -29,7 +29,7 @@ On macOS, open **OpenIDE → Settings** (⌘,). On Windows and Linux, use **… 
 
 | Settings → Data Science | Options |
 | --- | --- |
-| [R](./docs/screenshots/checks/science-settings-r-light-default.png) | Choose `Rscript`, turn automatic console suggestions on or off, and select a pipe. Ctrl+Space still requests suggestions when automatic suggestions are off. |
+| [R](./docs/screenshots/checks/science-settings-r-light-default.png) | Choose `Rscript`, a CRAN mirror and additional package repositories, turn automatic console suggestions on or off, and select a pipe. Ctrl+Space still requests suggestions when automatic suggestions are off. |
 | [SAS](./docs/screenshots/checks/science-settings-sas-light-default.png) | On Windows, select the `OpenIDE.Sas.exe` build matching the local SAS COM architecture and choose whether to keep the current panel after execution. [Other platforms](./docs/screenshots/checks/science-settings-sas-platform-default.png) show the system requirement. |
 
 Choose an absolute path and click **Apply path**. New sessions for this user will use that executable. Clear the field and apply to restore automatic discovery. Changing the path leaves running sessions and the Ark and SAS language service settings intact.
@@ -55,7 +55,15 @@ Hover over a column icon for its type and source metadata. In **… → Column h
 
 Use a column’s filter to select a numeric or date range, match text, test for missing values or check multiple distinct values. Search runs across the column and respects applied filters on other columns. Each lookup returns up to 100 choices. Narrow the search to find more.
 
-Drag or use Shift and the arrow keys to extend a rectangular selection. Click a row number to select a row or choose a column from the overview. Use Ctrl+C to copy the selection, Ctrl+Shift+C to copy the active cell and Ctrl+A to select the current page. On macOS use ⌘ in place of Ctrl. CSV and TSV exports use the selected rectangle on the current page. Click row numbers to include all visible columns. Formula protection is on by default. Missing values and empty strings both export as empty fields. When importing single-column files in R, set `blank.lines.skip = FALSE` to keep blank records.
+Drag or use Shift and the arrow keys to extend a rectangular selection. Click a row number to select a row or choose a column from the overview. Use Ctrl+C to copy the selection, Ctrl+Shift+C to copy the active cell and Ctrl+A to select the loaded rows and columns. On macOS use ⌘ in place of Ctrl. Turn on **Continuous scrolling** at the bottom to fetch adjacent rows. If selected rows leave the loaded window, the selection clears with a notice.
+
+Save a selection as CSV or TSV, or use **… → Export all results** to keep the active filters and sort order. Exporting all results reserves the current session until completion or cancellation. A SAS result must fit in a single read of up to 500 rows and 100 columns. Formula protection is on by default. Missing values and empty strings both export as empty fields. When importing single-column files in R, set `blank.lines.skip = FALSE` to keep blank records.
+
+### R objects, packages and help
+
+- In **Variables**, switch between the global environment and read-only attached packages. Filter by type, class, hidden or built-in status. Clearing the global environment asks for confirmation and includes user objects hidden by the current filters.
+- In **Packages**, enter up to 100 distinct package names separated by commas or spaces. Choosing a suggestion from CRAN or a configured repository only fills the name. Package help includes an index, links, navigation history and search within a topic.
+- **Build** detects a package with a root `DESCRIPTION`. Build a source or binary package, run `R CMD check --no-manual` or confirm installation. Tests and documentation generation need devtools. Native code requires a compiler. The build uses existing standard renv libraries and leaves dependency restoration to you.
 
 ## Build and run
 
