@@ -192,40 +192,160 @@ local({
     text
   }
 
+  table_column <- function(x, j, rows = NULL) {
+    if (is.matrix(x)) return(if (is.null(rows)) x[, j] else x[rows, j])
+    column <- x[[j]]
+    if (is.null(rows)) return(column)
+    if (is.matrix(column)) column[rows, , drop = FALSE] else column[rows]
+  }
+
+  flag <- function(value) {
+    if (is.null(value)) return(FALSE)
+    if (!isTRUE(value) && !isFALSE(value)) stop("Expected a boolean")
+    value
+  }
+
+  table_rules <- function(request, width) {
+    entries <- function(items, maximum) {
+      if (is.null(items)) return(list())
+      if (!is.list(items) || !is.null(names(items)) || length(items) > maximum ||
+          !all(vapply(items, function(item) is.list(item) && !is.null(names(item)), logical(1L)))) {
+        stop("Expected an array of at most ", maximum, " table rules")
+      }
+      items
+    }
+    column <- function(item) {
+      i <- index_field(item[["column"]], maximum = width)
+      if (i == 0L) stop("Expected a one-based column number")
+      i
+    }
+    primary <- index_field(request$sortColumn, maximum = width)
+    keys <- entries(request$sortKeys, 3L)
+    if (length(keys) && !primary) stop("Secondary sort requires a primary column")
+    if (primary) keys <- c(list(list(column = primary, descending = request$descending)), keys)
+    columns <- vapply(keys, column, integer(1L))
+    if (anyDuplicated(columns)) stop("Duplicate sort column")
+    descending <- vapply(keys, function(item) flag(item[["descending"]]), logical(1L))
+    filters <- lapply(entries(request$filters, 8L), function(item) {
+      op <- text_field(item[["op"]], required = TRUE)
+      if (!op %in% c("contains", "eq", "ne", "gt", "ge", "lt", "le", "missing", "present")) {
+        stop("Unknown column filter")
+      }
+      value <- text_field(item[["value"]])
+      if (nchar(value) > 512L) stop("Filter value exceeds 512 UTF-16 code units")
+      points <- utf8ToInt(value)
+      if (length(points) + sum(points > 65535L) > 512L) {
+        stop("Filter value exceeds 512 UTF-16 code units")
+      }
+      if (any(points < 32L | (points >= 127L & points < 160L))) {
+        stop("Control characters are not allowed in a filter")
+      }
+      list(column = column(item), op = op, value = value)
+    })
+    list(columns = columns, descending = descending, filters = filters,
+         query = tolower(text_field(request$query)))
+  }
+
+  filter_matches <- function(column, filter) {
+    if (is.matrix(column) || is.list(column)) column <- cell_text(column)
+    present <- !is.na(column)
+    op <- filter$op
+    if (op == "missing") return(!present)
+    if (op == "present") return(present)
+    target <- filter$value
+    if (op == "contains") {
+      if (!nzchar(target)) return(present)
+      return(present & grepl(tolower(target), tolower(cell_text(column)), fixed = TRUE))
+    }
+    if (is.numeric(column)) {
+      target <- trimws(target, whitespace = " ")
+      decimal <- "^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
+      if (!grepl(decimal, target, perl = TRUE) || !is.finite(as.numeric(target))) {
+        stop("Expected a finite decimal number")
+      }
+      target <- as.numeric(target)
+    } else {
+      column <- enc2utf8(cell_text(column))
+      target <- enc2utf8(target)
+      if (op != "eq" && op != "ne") {
+        # Use the same byte order as radix sorting regardless of LC_COLLATE.
+        levels <- sort(unique(c(column, target)), method = "radix")
+        column <- match(column, levels)
+        target <- match(target, levels)
+      }
+    }
+    present & switch(op, eq = column == target, ne = column != target,
+                     gt = column > target, ge = column >= target,
+                     lt = column < target, le = column <= target)
+  }
+
+  # NULL denotes the identity order. No whole-table copy or row index is
+  # needed to jump to an arbitrary page until the user filters or sorts.
+  build_index <- function(x, rules) {
+    rows <- NULL
+    for (filter in rules$filters) {
+      matches <- filter_matches(table_column(x, filter$column, rows), filter)
+      rows <- if (is.null(rows)) which(matches, useNames = FALSE) else rows[matches]
+    }
+    if (nzchar(rules$query)) {
+      matches <- logical(if (is.null(rows)) nrow(x) else length(rows))
+      for (j in seq_len(ncol(x))) {
+        values <- tolower(cell_text(table_column(x, j, rows)))
+        matches <- matches | grepl(rules$query, values, fixed = TRUE)
+        if (all(matches)) break
+      }
+      rows <- if (is.null(rows)) which(matches, useNames = FALSE) else rows[matches]
+    }
+    if (length(rules$columns)) {
+      keys <- lapply(rules$columns, function(j) {
+        values <- table_column(x, j, rows)
+        if (is.list(values) || is.matrix(values) || is.raw(values) || is.complex(values)) {
+          values <- cell_text(values)
+        }
+        if (is.character(values)) enc2utf8(values) else values
+      })
+      positions <- do.call(order, c(keys, list(
+        method = "radix", decreasing = rules$descending, na.last = TRUE
+      )))
+      rows <- if (is.null(rows)) positions else rows[positions]
+    }
+    rows
+  }
+
+  # Keep only the most recent row index, capped at 32 MiB plus a small key.
+  # No references to the source table, full columns or cell text are retained.
+  index_cache <- NULL
+  table_index <- function(request, x) {
+    rules <- table_rules(request, ncol(x))
+    if (!length(rules$columns) && !length(rules$filters) && !nzchar(rules$query)) return(NULL)
+    name <- text_field(request$name)
+    key <- list(name = name, previewID = request$previewID, shape = dim(x), rules = rules)
+    cacheable <- nchar(name, type = "bytes") <= 4096L &&
+      nchar(rules$query, type = "bytes") <= 4096L &&
+      (nzchar(text_field(request$previewID)) || !bindingIsActive(name, .GlobalEnv))
+    if (cacheable && identical(key, index_cache$key)) return(index_cache$rows)
+    index_cache <<- NULL
+    rows <- build_index(x, rules)
+    if (cacheable && is.integer(rows) && length(rows) <= 8L * 1024L^2L) {
+      index_cache <<- list(key = key, rows = rows)
+    }
+    rows
+  }
+
   table_page <- function(request, x) {
     if (!is_table(x)) stop("Expected a data frame or matrix")
     offset <- index_field(request$offset)
     limit <- index_field(request$limit, 100L, 1000L)
     column_offset <- index_field(request$columnOffset)
     column_limit <- index_field(request$columnLimit, 30L, 256L)
-    sort_column <- index_field(request$sortColumn, maximum = ncol(x))
-    query <- tolower(text_field(request$query))
     fields <- colnames(x)
-    field <- function(j) {
-      if (is.matrix(x)) x[, j] else x[[j]]
-    }
-    # Without a search or sort, only extract the requested window, even
-    # for matrices (whose columns would otherwise be copied in full).
-    indices <- seq_len(nrow(x))
-    if (nzchar(query)) {
-      matches <- logical(nrow(x))
-      for (j in seq_len(ncol(x))) {
-        values <- tolower(cell_text(field(j)))
-        matches <- matches | grepl(query, values, fixed = TRUE)
-        if (all(matches)) break
-      }
-      indices <- which(matches)
-    }
-    if (sort_column > 0L) {
-      key <- field(sort_column)
-      if (is.list(key) || is.matrix(key)) key <- cell_text(key)
-      indices <- indices[order(key[indices], decreasing = isTRUE(request$descending), na.last = TRUE)]
-    }
-    total <- length(indices)
+    indices <- table_index(request, x)
+    total <- if (is.null(indices)) nrow(x) else length(indices)
     # A table can shrink after the viewer requests a page, e.g. on a new filter.
     offset <- min(offset, total)
     column_offset <- min(column_offset, ncol(x))
-    page_rows <- indices[offset + seq_len(min(total - offset, limit))]
+    page_rows <- offset + seq_len(min(total - offset, limit))
+    if (!is.null(indices)) page_rows <- indices[page_rows]
     page_cols <- column_offset + seq_len(min(ncol(x) - column_offset, column_limit))
     cell_count <- length(page_cols) * length(page_rows)
     if (cell_count > 25000L) stop("Please request a smaller page")
@@ -235,25 +355,16 @@ local({
       type <- if (is.matrix(x)) typeof(x) else class(x[[j]])[1L]
       list(name = label, type = type)
     })
-    values <- lapply(page_cols, function(j) {
-      if (is.matrix(x)) {
-        column <- x[page_rows, j]
-      } else {
-        column <- x[[j]]
-        column <- if (is.matrix(column)) column[page_rows, , drop = FALSE] else column[page_rows]
-      }
-      cell_text(column)
-    })
+    values <- lapply(page_cols, function(j) cell_text(table_column(x, j, page_rows)))
     # Retain the entire cell for copy, including tabs, newlines and long
     # descriptions. Reject oversized windows instead of silently changing data.
-    bytes <- sum(vapply(values, function(values) {
-      sum(nchar(values, type = "bytes"), na.rm = TRUE)
-    }, numeric(1L)))
+    if (any(lengths(values) != length(page_rows))) stop("Invalid table column length")
+    cells <- if (length(values)) unlist(values, use.names = FALSE) else character()
+    bytes <- sum(nchar(cells, type = "bytes"), na.rm = TRUE)
     if (bytes > 8 * 1024^2) stop("Table data exceeds 8 MiB. Please request a smaller page")
-    rows <- lapply(seq_along(page_rows), function(i) {
-      # An unnamed list preserves one-column rows under JSON auto_unbox.
-      lapply(values, function(column) unname(column[[i]]))
-    })
+    # jsonlite encodes a character matrix as an array of rows, even for one
+    # column, without allocating and serializing a separate list per cell.
+    rows <- matrix(cells, nrow = length(page_rows), ncol = length(page_cols))
     page <- list(name = request$name, columns = columns, rows = rows, total = total,
                  totalColumns = ncol(x), offset = offset, columnOffset = column_offset)
     page$previewID <- request$previewID
@@ -431,6 +542,7 @@ local({
   }
 
   dispatch <- function(request) {
+    if (!identical(request$op, "table") || flag(request$refresh)) index_cache <<- NULL
     op <- text_field(request$op, required = TRUE)
     name <- text_field(request$name)
     query <- text_field(request$query)
@@ -502,6 +614,8 @@ local({
     jsonlite::toJSON(response, auto_unbox = TRUE, na = "null", null = "null")
   }
 
+  # Include the host's marker and both line breaks, reserving CRLF on Windows.
+  payload_limit <- 16 * 1024^2 - nchar(reply_prefix, type = "bytes") - 4L
   repeat {
     line <- readLines(input, n = 1L, warn = FALSE)
     if (!length(line)) break
@@ -510,10 +624,11 @@ local({
     encoded <- tryCatch({
       request <- jsonlite::parse_json(line, simplifyVector = FALSE)
       id <- index_field(request$id)
-      result <- encode(process(request))
-      if (nchar(result, type = "bytes") >= 16 * 1024^2) stop("Session result exceeds 16 MiB")
-      result
+      encode(process(request))
     }, error = function(e) encode(list(id = id, ok = FALSE, error = conditionMessage(e))))
+    if (nchar(encoded, type = "bytes") > payload_limit) {
+      encoded <- encode(list(id = id, ok = FALSE, error = "Session result exceeds 16 MiB"))
+    }
     # A subprocess or a user calling sink() can bypass output capture and
     # leave stdout mid-line. Always begin the response on a fresh line.
     cat("\n", reply_prefix, encoded, "\n", sep = "")

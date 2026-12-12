@@ -2,19 +2,34 @@
 // Its interface contains only data and paths, never UI callbacks or shell commands.
 package datasession
 
+// Column numbers on the wire are one-based across the full table.
+type SortKey struct {
+	Column     int  `json:"column"`
+	Descending bool `json:"descending,omitempty"`
+}
+
+type Filter struct {
+	Column int    `json:"column"`
+	Op     string `json:"op"`
+	Value  string `json:"value,omitempty"`
+}
+
 type Request struct {
-	PreviewID    string `json:"previewID,omitempty"`
-	ID           int    `json:"id"`
-	Op           string `json:"op"`
-	Code         string `json:"code,omitempty"`
-	Name         string `json:"name,omitempty"`
-	Query        string `json:"query,omitempty"`
-	Offset       int    `json:"offset,omitempty"`
-	Limit        int    `json:"limit,omitempty"`
-	ColumnOffset int    `json:"columnOffset,omitempty"`
-	ColumnLimit  int    `json:"columnLimit,omitempty"`
-	SortColumn   int    `json:"sortColumn,omitempty"`
-	Descending   bool   `json:"descending,omitempty"`
+	SortKeys     []SortKey `json:"sortKeys,omitempty"`
+	Filters      []Filter  `json:"filters,omitempty"`
+	Refresh      bool      `json:"refresh,omitempty"`
+	PreviewID    string    `json:"previewID,omitempty"`
+	ID           int       `json:"id"`
+	Op           string    `json:"op"`
+	Code         string    `json:"code,omitempty"`
+	Name         string    `json:"name,omitempty"`
+	Query        string    `json:"query,omitempty"`
+	Offset       int       `json:"offset,omitempty"`
+	Limit        int       `json:"limit,omitempty"`
+	ColumnOffset int       `json:"columnOffset,omitempty"`
+	ColumnLimit  int       `json:"columnLimit,omitempty"`
+	SortColumn   int       `json:"sortColumn,omitempty"`
+	Descending   bool      `json:"descending,omitempty"`
 }
 
 type Response struct {

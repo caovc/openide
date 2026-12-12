@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const service = fileURLToPath(new URL("./session.R", import.meta.url));
 
-function fixture(t) {
+function fixture(t, replyPrefix = "") {
   const root = mkdtempSync(join(tmpdir(), "openide-r-"));
   const sandbox = join(root, "sandbox");
   t.after(() => {
@@ -29,6 +29,7 @@ function fixture(t) {
   for (const dir of [project, output, library]) mkdirSync(dir);
   const env = {
     ...process.env,
+    OPENIDE_REPLY_PREFIX: replyPrefix,
     R_LIBS: [process.env.R_LIBS, process.env.R_LIBS_USER].filter(Boolean).join(delimiter),
     R_LIBS_USER: library,
     RENV_PATHS_ROOT: join(root, "cache"),
@@ -47,7 +48,7 @@ function fixture(t) {
     const replies = [];
     for (const line of result.stdout.split(/\r?\n/)) {
       if (!line) continue;
-      if (line.startsWith("{")) replies.push(JSON.parse(line));
+      if (line.startsWith(replyPrefix + "{")) replies.push(JSON.parse(line.slice(replyPrefix.length)));
       else diagnostics.push(line);
     }
     assert.equal(replies.length, requests.length + 1, result.stderr);
@@ -92,6 +93,18 @@ test("unterminated stdout after sink removal cannot swallow the current or next 
   const [first, next] = run(execute('sink(); cat("progress")'), execute("21 * 2"));
   assert.deepEqual(diagnostics, ["progress"]);
   assert.equal(first.ok, true);
+  assert.match(next.output, /42/);
+});
+
+test("the frame limit includes the reply prefix and terminator even for escaped table text", t => {
+  const { run } = fixture(t, "p".repeat(2048));
+  const [, rejected, next] = run(
+    execute('x <- data.frame(v = strrep("\\n", 8 * 1024^2 - 800))'),
+    { op: "table", name: "x" },
+    execute("42"),
+  );
+  assert.equal(rejected.ok, false);
+  assert.match(rejected.error, /16 MiB/);
   assert.match(next.output, /42/);
 });
 
@@ -148,6 +161,141 @@ test("View pages keep the source of an expression or local variable with a globa
   assert.equal(stale.ok, false);
   assert.match(stale.error, /expired/i);
   assert.deepEqual(sorted.table.rows, [["450"]]);
+});
+
+test("four stable sort keys use absolute columns, independent directions and missing values last", t => {
+  const { run } = fixture(t);
+  const sorted = {
+    op: "table", name: "x", columnLimit: 1, sortColumn: 2,
+    sortKeys: [{ column: 3, descending: true }, { column: 4 }, { column: 5, descending: true }],
+  };
+  const [, all, page, subset] = run(
+    execute('x <- data.frame(id=1:8, group=c("a","a","b","a","b","a","a",NA), ' +
+      'score=c(2,10,2,10,NA,10,10,99), tag=c("Z","B","q","A","r","A","A","x"), n=c(1,2,1,2,2,3,2,1))'),
+    sorted,
+    { ...sorted, offset: 1, limit: 3 },
+    { ...sorted, filters: [{ column: 3, op: "ge", value: "10" }], query: "a" },
+  );
+  assert.deepEqual(all.table.rows.flat(), ["6", "4", "7", "2", "1", "3", "5", "8"]);
+  assert.deepEqual(page.table.rows, all.table.rows.slice(1, 4));
+  assert.deepEqual(subset.table.rows.flat(), ["6", "4", "7", "2"]);
+  assert.equal(subset.table.total, 4);
+});
+
+test("typed filters combine with AND, exclude missing values and accept literal substrings", t => {
+  const { run } = fixture(t);
+  const request = { op: "table", name: "x", columnLimit: 1 };
+  const cases = [
+    [2, "eq", " 2e0 ", [1]], [2, "ne", "2", [2, 3, 6, 7, 8]],
+    [2, "gt", "2", [2, 6, 8]], [2, "ge", "2", [1, 2, 6, 8]],
+    [2, "lt", "+2.", [3, 7]], [2, "le", "2", [1, 3, 7]],
+    [2, "contains", "2", [1, 6]], [2, "missing", undefined, [4, 5]],
+    [2, "present", undefined, [1, 2, 3, 6, 7, 8]],
+    [3, "contains", "a.*", [3]], [3, "eq", "alpha", [2]],
+    [3, "lt", "B", [1, 3, 4, 7]], [3, "eq", "", [4]],
+    [3, "contains", undefined, [1, 2, 3, 4, 6, 7, 8]], [3, "missing", "", [5]],
+    [3, "eq", "🙂".repeat(256), []],
+  ];
+  const [, range, ...answers] = run(
+    execute('x <- data.frame(id=1:8, n=c(2,10,-1,NA,NaN,2.5,0,Inf), ' +
+      'label=c("Alpha","alpha","A.*","",NA,"B2","2","NaN"))'),
+    { ...request, filters: [
+      { column: 2, op: "ge", value: "2" },
+      { column: 2, op: "lt", value: "10" },
+      { column: 3, op: "contains", value: "b" },
+    ] },
+    ...cases.map(([column, op, value]) => ({ ...request, filters: [{ column, op, value }] })),
+  );
+  assert.deepEqual(range.table.rows, [["6"]]);
+  answers.forEach((reply, i) => {
+    assert.ok(reply.ok, reply.error);
+    assert.deepEqual(reply.table.rows.flat().map(Number), cases[i][3], JSON.stringify(cases[i]));
+  });
+});
+
+test("malformed table options fail one request and leave later matrix pages usable", t => {
+  const { run } = fixture(t);
+  const table = { op: "table", name: "m", sortColumn: 1 };
+  const filter = { column: 2, op: "ge", value: "2" };
+  const invalid = [
+    { sortColumn: 0, sortKeys: [{ column: 2 }] },
+    { sortKeys: [{ column: 1 }] }, { sortKeys: [{ column: 2 }, { column: 2 }] },
+    { sortKeys: [{ column: 2, descending: 1 }] }, { sortKeys: [{ column: 6 }] },
+    { sortKeys: [2, 3, 4, 5].map(column => ({ column })) },
+    { filters: filter }, { filters: Array(9).fill(filter) },
+    ...[{ column: 0 }, { column: 6 }, { column: 1.1 }, { op: "GE" }, { op: "regex" },
+      { value: 2 }, { value: "Inf" }, { value: "NaN" }, { value: "0x01" }, { value: "1e500" },
+      { value: "1\n" }, { op: "contains", value: "🙂".repeat(257) }].map(
+      patch => ({ filters: [{ ...filter, ...patch }] })),
+  ];
+  const [, ...answers] = run(
+    execute("m <- matrix(1:10, nrow = 2)"),
+    ...invalid.map(options => ({ ...table, ...options })),
+    { ...table, descending: true, filters: Array(8).fill(filter), columnLimit: 1 },
+  );
+  assert.deepEqual(answers.pop().table.rows, [["2"], ["1"]]);
+  answers.forEach((reply, i) => assert.equal(reply.ok, false, JSON.stringify(invalid[i])));
+});
+
+test("page changes reuse the index, while refresh, other operations and preview changes invalidate it", t => {
+  const { run } = fixture(t);
+  const table = { op: "table", name: "x", sortColumn: 2, columnLimit: 1, limit: 1,
+    filters: [{ column: 3, op: "present" }] };
+  // Only reading a hidden key or filter can emit these markers. This checks
+  // cache hits independently of process speed and timing.
+  const [view, first, next, refresh, , reset, preview, global, , changed] = run(
+    execute('registerS3method("[[", "observed_table", function(x,i,...) { ' +
+      'if(i>1L) cat("read", i, "\\n"); NextMethod() }, envir=baseenv()); ' +
+      'x <- data.frame(id=1:3,k=3:1,p=1); class(x) <- c("observed_table","data.frame"); ' +
+      'View(data.frame(id=1:3,k=1:3,p=1),"x")'),
+    table,
+    { ...table, offset: 1, limit: 2 },
+    { ...table, refresh: true },
+    { op: "objects" },
+    table,
+    { ...table, previewID: "1" },
+    table,
+    execute("x$k <- 1:3"),
+    table,
+  );
+  assert.ok(view.ok, view.error);
+  for (const reply of [first, refresh, reset, global, changed]) {
+    assert.ok(reply.ok, reply.error);
+    assert.match(reply.output, /read 2/);
+    assert.match(reply.output, /read 3/);
+  }
+  assert.equal(next.output, "");
+  assert.deepEqual(next.table.rows, [["2"], ["1"]]);
+  assert.deepEqual(preview.table.rows, [["1"]]);
+  assert.deepEqual(global.table.rows, [["3"]]);
+  assert.deepEqual(changed.table.rows, [["1"]]);
+});
+
+test("active bindings can change data between page requests without changing shape", t => {
+  const { run } = fixture(t);
+  const request = { op: "table", name: "live", sortColumn: 2, columnLimit: 1 };
+  const [setup, first, second] = run(
+    execute('makeActiveBinding("live", local({ i <- 0L; function() { ' +
+      'i <<- i + 1L; data.frame(id=1:2, k=if (i %% 2L) 2:1 else 1:2) } }), .GlobalEnv)'),
+    request, request,
+  );
+  assert.ok(setup.ok, setup.error);
+  assert.deepEqual(first.table.rows, [["2"], ["1"]]);
+  assert.deepEqual(second.table.rows, [["1"], ["2"]]);
+});
+
+test("wide pages retain row order and enforce the cell budget before serialization", t => {
+  const { run } = fixture(t);
+  const request = { op: "table", name: "wide", columnLimit: 250 };
+  const [, max, oversized, edge] = run(
+    execute("wide <- matrix(1:25100, nrow=100)"),
+    request, { ...request, columnLimit: 251 }, { ...request, columnOffset: 251, limit: 2 },
+  );
+  assert.equal(max.table.rows.length, 100);
+  assert.equal(max.table.rows[0].length, 250);
+  assert.equal(max.table.rows[99][249], "25000");
+  assert.equal(oversized.ok, false);
+  assert.deepEqual(edge.table.rows, [[], []]);
 });
 
 test("documentation indexes and search hits resolve to qualified help topics", t => {
