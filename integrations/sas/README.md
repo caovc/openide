@@ -27,7 +27,16 @@ proc sgplot data=work.demo;
 run;
 ```
 
-可在对象列表中选择 `WORK.DEMO`，在表格中筛选、排序和分页。列表默认显示 WORK 及用户分配的库，省略系统库。筛选对整表执行，字符列使用原值，数值列使用 BEST32. 表示。单页最多 500 行、100 列。图形使用会话输出目录中的 ODS Listing PNG，用户代码可以改变 ODS 目的地。
+可在对象列表中选择 `WORK.DEMO`，在表格中筛选、排序和分页。列表默认显示 WORK 及用户分配的库，省略系统库。图形使用会话输出目录中的 ODS Listing PNG，用户代码可以改变 ODS 目的地。
+
+## 表格查询
+
+SAS 对整张表执行筛选和排序，随后读取指定行列。每页最多 500 行、100 列。会话协议中的列号从 1 开始，指向原表中的列，翻页后保持不变。每次查询都重新读取数据。
+
+- `sortColumn` 和 `descending` 指定主排序列及方向。`sortKeys` 可按优先级追加最多 3 个排序列，每项使用 `column` 和 `descending`。各列不能重复，升序和降序都将缺失值放在最后。
+- `filters` 最多包含 8 项，每项使用 `column`、`op` 和 `value`。所有条件必须同时满足，同一列可设置多个条件。例如对 `WORK.DEMO` 第 3 列 Age 同时指定 `ge` 和 `le`，就能选择一个年龄区间。
+- `eq`、`ne`、`gt`、`ge`、`lt`、`le` 按列类型比较。数字接受有限十进制数和科学记数法，字符使用 SAS 的排序规则，区分大小写。`contains` 和全表搜索 `query` 均忽略大小写，按字面匹配，数值列使用 BEST32. 转为文本。全表搜索只需任一列匹配。
+- 普通比较和搜索会跳过缺失值。用 `missing` 或 `present` 单独筛选缺失或非缺失项，省略 `value`。SAS 将全空格的字符值视为缺失值。筛选值与搜索词各限 512 个 UTF-16 代码单元，不允许控制字符。
 
 ## 验证
 
@@ -36,7 +45,7 @@ dotnet run --project integrations/sas/tests -c Release
 node --test integrations/sas/tests/lsp.test.mjs
 ```
 
-Windows 上安装 SAS 并完成打包后，用 `node integrations/sas/tests/com.mjs` 启动一次真实会话，检查日志、输出、对象元数据和行列读取。它只在新会话的 WORK 库里建立测试表。
+Windows 上安装 SAS 并完成打包后，用 `node integrations/sas/tests/com.mjs` 启动一次真实会话，检查日志、输出、对象元数据、组合筛选和多列排序。它只在新会话的 WORK 库里建立测试表。
 
 | 能力 | 范围 | 验证入口 |
 | --- | --- | --- |

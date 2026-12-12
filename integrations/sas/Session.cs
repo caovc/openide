@@ -7,7 +7,10 @@ namespace OpenIDE.Sas;
 
 internal sealed record Request(long Id, string Op, string? Code, string? Name, string? Query,
     int Offset = 0, int Limit = 100, int ColumnOffset = 0, int ColumnLimit = 30,
-    int SortColumn = 0, bool Descending = false);
+    int SortColumn = 0, bool Descending = false, SortKey[]? SortKeys = null, ColumnFilter[]? Filters = null);
+
+internal sealed record SortKey(int Column, bool Descending = false);
+internal sealed record ColumnFilter(int Column, string Op, string? Value = null);
 
 internal sealed record DataSet(string Name, string Type, string Summary, long Rows, int Columns,
     bool Table = true, bool Widget = false);
@@ -27,7 +30,10 @@ internal interface IWorkspace : IDisposable
 // One synchronous reader owns a single workspace and all its COM objects on the STA.
 internal static class Session
 {
+    private sealed record Envelope(long Id);
+
     private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web) {
+        NumberHandling = JsonNumberHandling.Strict,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
@@ -60,7 +66,15 @@ internal static class Session
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
-                    reply = new Reply(request?.Id ?? 0, false, ex.Message);
+                    // A malformed filter can fail typed deserialization. The desktop
+                    // still needs the request ID to associate the error with its page.
+                    long id = request?.Id ?? 0;
+                    if (request is null)
+                    {
+                        try { id = JsonSerializer.Deserialize<Envelope>(line, Wire)?.Id ?? 0; }
+                        catch (JsonException) { }
+                    }
+                    reply = new Reply(id, false, ex.Message);
                 }
                 var json = JsonSerializer.Serialize(reply, Wire);
                 // System.Text.Json's default encoder escapes non-ASCII characters.
@@ -146,33 +160,99 @@ internal static class Session
             string.Equals(row[1], "num", StringComparison.OrdinalIgnoreCase) ? "numeric" : "character")).ToArray();
     }
 
+    private static InvalidDataException InvalidTableRequest() =>
+        new(Message("Invalid SAS page, sort column or filter.", "SAS 分页、排序列或筛选条件无效。"));
+
+    private static string OrderBy(Column[] fields, Request request)
+    {
+        var secondary = request.SortKeys ?? [];
+        if (secondary.Length > 3 || (request.SortColumn == 0 && secondary.Length != 0))
+            throw InvalidTableRequest();
+        if (request.SortColumn == 0) return "";
+
+        var used = new HashSet<int>();
+        var order = new List<string>();
+        void Add(int column, bool descending)
+        {
+            if (column < 1 || column > fields.Length || !used.Add(column)) throw InvalidTableRequest();
+            var name = Identifier(fields[column - 1].Name);
+            // SAS sorts missing values first by default. Put them last in either direction.
+            order.Add($"missing({name}) asc, {name} {(descending ? "desc" : "asc")}");
+        }
+        Add(request.SortColumn, request.Descending);
+        foreach (var key in secondary)
+        {
+            if (key is null) throw InvalidTableRequest();
+            Add(key.Column, key.Descending);
+        }
+        return " order by " + string.Join(", ", order);
+    }
+
+    private static string NumericLiteral(string value)
+    {
+        const NumberStyles styles = NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent | NumberStyles.AllowLeadingSign;
+        if (!double.TryParse(value.Trim(' '), styles, CultureInfo.InvariantCulture, out var number) || !double.IsFinite(number))
+            throw new InvalidDataException(Message("Expected a finite number in the SAS filter.", "SAS 数值列筛选需要有限数值。"));
+        // Emit a canonical numeric token. No part of the original expression is copied into SQL.
+        return number.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    private static string Predicate(Column field, string op, string value)
+    {
+        var name = Identifier(field.Name);
+        var present = $"missing({name})=0";
+        if (op == "missing") return $"missing({name})=1";
+        if (op == "present") return present;
+        if (op == "contains")
+        {
+            if (value.Length == 0) return present;
+            var text = field.Type == "numeric" ? $"strip(put({name},best32.))" : name;
+            return $"({present} and index(upcase({text}),upcase({Literal(value)}))>0)";
+        }
+        var comparison = op switch
+        {
+            "eq" => "=", "ne" => "<>", "gt" => ">", "ge" => ">=", "lt" => "<", "le" => "<=",
+            _ => throw InvalidTableRequest()
+        };
+        var right = field.Type == "numeric" ? NumericLiteral(value) : Literal(value);
+        return $"({present} and {name} {comparison} {right})";
+    }
+
+    private static string Where(Column[] fields, Request request)
+    {
+        static bool Valid(string? value) => value is null || (value.Length <= 512 && !value.Any(char.IsControl));
+        if (request.Filters is { Length: > 8 } || !Valid(request.Query)) throw InvalidTableRequest();
+        var conditions = new List<string>();
+        foreach (var filter in request.Filters ?? [])
+        {
+            if (filter is null || filter.Column < 1 || filter.Column > fields.Length || !Valid(filter.Value))
+                throw InvalidTableRequest();
+            conditions.Add(Predicate(fields[filter.Column - 1], filter.Op, filter.Value ?? ""));
+        }
+        if (!string.IsNullOrEmpty(request.Query))
+        {
+            var matches = fields.Select(field => Predicate(field, "contains", request.Query));
+            conditions.Add("(" + string.Join(" or ", matches) + ")");
+        }
+        return conditions.Count == 0 ? "" : " where " + string.Join(" and ", conditions);
+    }
+
     private static Page ReadTable(IWorkspace workspace, Request request)
     {
         var (library, member) = DataSetName(request.Name);
         var fields = Schema(workspace, request.Name);
         if (request.Offset < 0 || request.Limit is < 1 or > 500 ||
             request.ColumnOffset < 0 || request.ColumnOffset >= fields.Length ||
-            request.ColumnLimit is < 1 or > 100 || request.SortColumn < 0 || request.SortColumn > fields.Length ||
-            request.Query is { Length: > 512 } || request.Query?.Any(char.IsControl) == true)
-            throw new InvalidDataException(Message("Invalid SAS page, sort column or filter.", "SAS 分页、排序列或筛选条件无效。"));
+            request.ColumnLimit is < 1 or > 100)
+            throw InvalidTableRequest();
 
-        string from = $" from {library}.{Identifier(member)}";
-        if (!string.IsNullOrEmpty(request.Query))
-        {
-            string Match(Column field)
-            {
-                var text = Identifier(field.Name);
-                if (field.Type == "numeric") text = $"strip(put({text},best32.))";
-                return $"index(upcase({text}),upcase({Literal(request.Query)}))>0";
-            }
-            from += " where " + string.Join(" or ", fields.Select(Match));
-        }
+        // Resolve all ordinals against the full schema before selecting visible columns.
+        var order = OrderBy(fields, request);
+        var from = $" from {library}.{Identifier(member)}" + Where(fields, request);
         var count = workspace.Query("select count(*)" + from, 0, 1);
         var total = long.Parse(count.Single()[0]!, CultureInfo.InvariantCulture);
         var columns = fields.Skip(request.ColumnOffset).Take(request.ColumnLimit).ToArray();
         var select = string.Join(", ", columns.Select(c => Identifier(c.Name)));
-        var order = request.SortColumn == 0 ? "" :
-            " order by " + Identifier(fields[request.SortColumn - 1].Name) + (request.Descending ? " desc" : " asc");
         // A user can replace the data set between page requests. Keep even an
         // empty trailing page within the dimensions advertised to the desktop.
         var offset = (int)Math.Min(request.Offset, total);

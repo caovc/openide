@@ -36,7 +36,7 @@ Check(workspace.Fetch is { Offset: 1, Limit: 2 }, "Push down pagination.");
 var sql = workspace.Fetch.Sql;
 Check(sql.StartsWith("select 'Customer'n from WORK.'sales'n where ") &&
       sql.Contains("upcase('O''Brien & %')") && sql.Contains("put('Price'n,best32.)") &&
-      sql.EndsWith("order by 'Price'n desc"), "SQL literal quoting and one-based sorting on a hidden column.");
+      sql.EndsWith("order by missing('Price'n) asc, 'Price'n desc"), "SQL literal quoting and one-based sorting on a hidden column.");
 Check(!responses[6].Ok && !responses[8].Ok, "Bad query recovery.");
 Check(responses[7].Table is { Offset: 3, Total: 3, Rows.Count: 0 }, "An expired page stays within bounds.");
 Check(responses[9] is { Ok: false, Error: "error", Log: "ERROR" }, "Failed submissions retain log.");
@@ -49,10 +49,84 @@ Session.Run(new StringReader("{\"id\":1,\"op\":\"start\"}"), TextWriter.Null, ()
 Check(eof.Disposed, "EOF also closes the workspace.");
 Console.WriteLine("PASS disconnect cleanup");
 
-sealed class FakeWorkspace : IWorkspace
+// Request only the second column. Sorting and filtering must still use the full schema.
+static (Reply Reply, FakeWorkspace Workspace) Table(object options)
+{
+    var message = JsonSerializer.SerializeToNode(options, JsonSerializerOptions.Web)!.AsObject();
+    message["op"] = "table";
+    message["id"] = 2;
+    message["name"] = "work.sales";
+    message["columnOffset"] = 1;
+    message["columnLimit"] = 1;
+    var input = "{\"op\":\"start\",\"id\":1}\n" + message.ToJsonString();
+    var workspace = new FakeWorkspace(wide: true);
+    using var output = new StringWriter();
+    Session.Run(new StringReader(input), output, () => workspace);
+    var line = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)[1];
+    return (JsonSerializer.Deserialize<Reply>(line, JsonSerializerOptions.Web)!, workspace);
+}
+
+var (filtered, source) = Table(new {
+    refresh = true, query = "S&M", sortColumn = 1,
+    sortKeys = new[] { new SortKey(2, true), new SortKey(3), new SortKey(4, true) },
+    filters = new[] {
+        new ColumnFilter(1, "ge", " +1.25E1 "), new ColumnFilter(1, "lt", "30"),
+        new ColumnFilter(2, "contains", "O'Brien & %"), new ColumnFilter(2, "ne", "x'; %let a=1; '"),
+        new ColumnFilter(3, "eq", "abc"), new ColumnFilter(3, "gt", "A"),
+        new ColumnFilter(4, "missing"), new ColumnFilter(5, "present")
+    }
+});
+Check(filtered is { Id: 2, Ok: true, Table.Total: 3, Table.Columns: [{ Name: "Customer" }] }, "Full table query.");
+const string order = " order by missing('Price'n) asc, 'Price'n asc, missing('Customer'n) asc, 'Customer'n desc, " +
+                     "missing('O''Neil'n) asc, 'O''Neil'n asc, missing('Time'n) asc, 'Time'n desc";
+var from = source.CountSql["select count(*)".Length..];
+Check(source.Fetch.Sql == "select 'Customer'n" + from + order, "Page and count predicates match. Mixed directions and nulls last.");
+Check(from.StartsWith(" from WORK.'sales'n where (missing('Price'n)=0 and 'Price'n >= 12.5) and " +
+    "(missing('Price'n)=0 and 'Price'n < 30) and (missing('Customer'n)=0 and index(upcase('Customer'n),upcase('O''Brien & %'))>0) and " +
+    "(missing('Customer'n)=0 and 'Customer'n <> 'x''; %let a=1; ''') and (missing('O''Neil'n)=0 and 'O''Neil'n = 'abc') and " +
+    "(missing('O''Neil'n)=0 and 'O''Neil'n > 'A') and missing('Time'n)=1 and missing('Region'n)=0 and " +
+    "((missing('Price'n)=0 and index(upcase(strip(put('Price'n,best32.))),upcase('S&M'))>0) or ") &&
+    from.EndsWith("(missing('Region'n)=0 and index(upcase('Region'n),upcase('S&M'))>0))"),
+    "AND across columns and numeric bounds, literal quoting, OR across the full-text search.");
+var limits = Table(new { filters = new object[] {
+    new { column = 1, op = "le", value = "-.25" }, new { column = 2, op = "contains" }
+} });
+Check(limits.Workspace.CountSql.EndsWith("where (missing('Price'n)=0 and 'Price'n <= -0.25) and missing('Customer'n)=0"),
+    "An empty substring matches all nonmissing values.");
+Console.WriteLine("PASS multi-column sort and typed filters");
+
+static void Reject(object options)
+{
+    var (reply, workspace) = Table(options);
+    Check(reply is { Ok: false, Id: 2, Error.Length: > 0 } && workspace.CountSql == "" && workspace.Fetch.Sql == null,
+        "Malformed table request reached a data query: " + JsonSerializer.Serialize(options));
+}
+Reject(new { sortColumn = -1 });
+Reject(new { sortKeys = new[] { new SortKey(1) } });
+Reject(new { sortColumn = 1, sortKeys = new[] { new SortKey(1) } });
+Reject(new { sortColumn = 1, sortKeys = new[] { new SortKey(2), new SortKey(2) } });
+Reject(new { sortColumn = 1, sortKeys = new[] { new SortKey(0) } });
+Reject(new { sortColumn = 1, sortKeys = new[] { new SortKey(6) } });
+Reject(new { sortColumn = 1, sortKeys = new[] { new SortKey(2), new SortKey(3), new SortKey(4), new SortKey(5) } });
+Reject(new { sortColumn = 1, sortKeys = new[] { new { column = 2, descending = "yes" } } });
+Reject(new { filters = Enumerable.Repeat(new ColumnFilter(1, "present"), 9) });
+Reject(new { filters = new object?[] { null } });
+Reject(new { filters = new[] { new { column = "2", op = "present" } } });
+Reject(new { filters = new[] { new { column = 1, op = "eq", value = 5 } } });
+foreach (var bad in new[] {
+    new ColumnFilter(0, "present"), new ColumnFilter(6, "eq", "abc"), new ColumnFilter(2, "EQ", "x"),
+    new ColumnFilter(2, "like", "x"), new ColumnFilter(2, "eq or", "x"),
+    new ColumnFilter(2, "contains", new string('x', 513)), new ColumnFilter(2, "missing", "bad\nvalue")
+}) Reject(new { filters = new[] { bad } });
+foreach (var value in new[] { "", ".", "-Inf", "NaN", "1e999", "1,234", "1=1", "42; run;", "1\0" })
+    Reject(new { filters = new[] { new ColumnFilter(1, "ge", value) } });
+Console.WriteLine("PASS malformed sort keys and unsafe filter rejection");
+
+sealed class FakeWorkspace(bool wide = false) : IWorkspace
 {
     private bool hasTable;
     public bool Disposed { get; private set; }
+    public string CountSql { get; private set; } = "";
     public (string Sql, int Offset, int Limit) Fetch { get; private set; }
 
     public Reply Submit(long id, string code)
@@ -67,8 +141,15 @@ sealed class FakeWorkspace : IWorkspace
     {
         if (sql.Contains("sashelp.vtable"))
             return hasTable ? [["WORK", "SALES", "DATA", "", "3", "2"]] : [];
-        if (sql.Contains("sashelp.vcolumn")) return [["Price", "num"], ["Customer", "char"]];
-        if (sql.StartsWith("select count(*)")) return [["3"]];
+        if (sql.Contains("sashelp.vcolumn"))
+            return wide
+                ? [["Price", "num"], ["Customer", "char"], ["O'Neil", "char"], ["Time", "num"], ["Region", "char"]]
+                : [["Price", "num"], ["Customer", "char"]];
+        if (sql.StartsWith("select count(*)"))
+        {
+            CountSql = sql;
+            return [["3"]];
+        }
         Fetch = (sql, offset, limit);
         return [["O'Brien"], [null]];
     }
