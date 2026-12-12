@@ -1,0 +1,203 @@
+package sascode
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+var decimal = regexp.MustCompile("^[+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)(?:[eE][+-]?[0-9]+)?$")
+
+func (t Task) predicate(f Filter) (string, error) {
+	col, x, err := t.field(f.Column)
+	if err != nil {
+		return "", err
+	}
+	switch f.Op {
+	case "missing":
+		return "missing(" + x + ")", nil
+	case "present":
+		return "not missing(" + x + ")", nil
+	}
+	if !text(f.Value, 512) || f.Value == "" {
+		return "", ErrFilter
+	}
+	value := literal(f.Value)
+	if f.Op == "contains" {
+		if col.Numeric {
+			x = "strip(put(" + x + ", best32.))"
+		}
+		return "index(upcase(" + x + "), upcase(" + value + ")) > 0", nil
+	}
+	op := map[string]string{"eq": "=", "ne": "ne", "lt": "<", "le": "<=", "gt": ">", "ge": ">="}[f.Op]
+	if op == "" {
+		return "", ErrFilter
+	}
+	if col.Numeric {
+		value = strings.TrimSpace(f.Value)
+		if !decimal.MatchString(value) {
+			return "", ErrFilter
+		}
+		if _, err := strconv.ParseFloat(value, 64); err != nil {
+			return "", ErrFilter
+		}
+	}
+	return "(not missing(" + x + ") and " + x + " " + op + " " + value + ")", nil
+}
+
+func (t Task) where() (string, error) {
+	if len(t.Filters) > 8 {
+		return "", ErrFilter
+	}
+	clauses := make([]string, 0, len(t.Filters))
+	for _, filter := range t.Filters {
+		clause, err := t.predicate(filter)
+		if err != nil {
+			return "", err
+		}
+		clauses = append(clauses, clause)
+	}
+	return strings.Join(clauses, "\n    and "), nil
+}
+
+func (t Task) order(aggregate string) (string, error) {
+	if len(t.Sort) > 4 {
+		return "", ErrColumn
+	}
+	var terms []string
+	seen := make(map[int]bool)
+	for _, key := range t.Sort {
+		if seen[key.Column] {
+			return "", ErrColumn
+		}
+		seen[key.Column] = true
+		var x string
+		if aggregate != "" && key.Column == 0 {
+			x = "calculated " + aggregate
+		} else {
+			if aggregate != "" && key.Column != t.Group {
+				return "", ErrColumn
+			}
+			var err error
+			x, err = t.role(key.Column, false)
+			if err != nil {
+				return "", err
+			}
+		}
+		if key.Descending {
+			if t.Mode == "sort" {
+				x = "descending " + x
+			} else {
+				x += " desc"
+			}
+		}
+		terms = append(terms, x)
+	}
+	if t.Mode == "sort" {
+		return strings.Join(terms, " "), nil
+	}
+	return strings.Join(terms, ", "), nil
+}
+
+func (t Task) join() (string, error) {
+	j := t.Join
+	if j.Kind == "" {
+		return "", nil
+	}
+	if (j.Kind != "left" && j.Kind != "inner") || j.Left < 1 || j.Left > len(t.Source.Columns) || j.Right < 1 || j.Right > len(j.Table.Columns) {
+		return "", ErrJoin
+	}
+	name, err := tableName(j.Table.Name, false)
+	if err != nil {
+		return "", ErrJoin
+	}
+	left, x, err := t.field(j.Left)
+	if err != nil {
+		return "", ErrJoin
+	}
+	right, y, err := t.field(len(t.Source.Columns) + j.Right)
+	if err != nil || left.Numeric != right.Numeric {
+		return "", ErrJoin
+	}
+	return "  " + j.Kind + " join " + name + " as b\n    on " + x + " = " + y + "\n", nil
+}
+
+func (t Task) selection() (fields, group, alias string, err error) {
+	if t.Aggregate == "" {
+		if len(t.Columns) == 0 {
+			return "a.*", "", "", nil
+		}
+		names, err := t.names(false)
+		return strings.Join(names, ",\n         "), "", "", err
+	}
+	alias = "task_value"
+	if t.Group != 0 {
+		col, x, err := t.field(t.Group)
+		if err != nil {
+			return "", "", "", err
+		}
+		group = x
+		fields = group + ",\n         "
+		if strings.EqualFold(col.Name, alias) {
+			alias = "task_result"
+		}
+	}
+	switch t.Aggregate {
+	case "count":
+		fields += "count(*)"
+	case "mean", "sum", "min", "max":
+		measure, err := t.role(t.Measure, true)
+		if err != nil {
+			return "", "", "", err
+		}
+		// AVG has unambiguous aggregate semantics in PROC SQL.
+		op := t.Aggregate
+		if op == "mean" {
+			op = "avg"
+		}
+		fields += op + "(" + measure + ")"
+	default:
+		return "", "", "", ErrTask
+	}
+	return fields + " as " + alias, group, alias, nil
+}
+
+func (t Task) sql(src, out string) (string, error) {
+	join, err := t.join()
+	if err != nil {
+		return "", err
+	}
+	fields, group, alias, err := t.selection()
+	if err != nil {
+		return "", err
+	}
+	where, err := t.where()
+	if err != nil {
+		return "", err
+	}
+	order, err := t.order(alias)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	if out == "" {
+		b.WriteString("proc sql outobs=100;\n")
+	} else {
+		b.WriteString("proc sql;\n  create table " + out + " as\n")
+	}
+	b.WriteString("  select " + fields + "\n  from " + src + " as a")
+	if join != "" {
+		b.WriteString("\n" + strings.TrimSuffix(join, "\n"))
+	}
+	if where != "" {
+		b.WriteString("\n  where " + where)
+	}
+	if group != "" {
+		b.WriteString("\n  group by " + group)
+	}
+	if order != "" {
+		b.WriteString("\n  order by " + order)
+	}
+	b.WriteString(";\nquit;\n")
+	return b.String(), nil
+}
