@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.aggregate.open",
+      "description": "Selection statistics",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.aggregate.scope",
+      "description": "Displayed values in the selection",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.aggregate.count",
+      "description": "Count",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.aggregate.valid",
+      "description": "Valid",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.aggregate.excluded",
+      "description": "Excluded",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.aggregate.sum",
+      "description": "Sum",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.aggregate.median",
+      "description": "Median",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.aggregate.copy",
+      "description": "Copy {metric}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "metric": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.aggregate.pin",
+      "description": "Show {metric} in the status bar",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "metric": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.aggregate.unpin",
+      "description": "Restore default statistics",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.aggregate.previous",
+      "description": "Previous selected column",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.aggregate.next",
+      "description": "Next selected column",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.aggregate.unusable",
+      "description": "Excluded non-finite values, unsupported formats and integers beyond safe precision.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.aggregate.noNumbers",
+      "description": "No valid numbers in this selection.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.aggregate.open": "Selection statistics",
+      "desktop.science.grid.aggregate.scope": "Displayed values in the selection",
+      "desktop.science.grid.aggregate.count": "Count",
+      "desktop.science.grid.aggregate.valid": "Valid",
+      "desktop.science.grid.aggregate.excluded": "Excluded",
+      "desktop.science.grid.aggregate.sum": "Sum",
+      "desktop.science.grid.aggregate.median": "Median",
+      "desktop.science.grid.aggregate.copy": "Copy {metric}",
+      "desktop.science.grid.aggregate.pin": "Show {metric} in the status bar",
+      "desktop.science.grid.aggregate.unpin": "Restore default statistics",
+      "desktop.science.grid.aggregate.previous": "Previous selected column",
+      "desktop.science.grid.aggregate.next": "Next selected column",
+      "desktop.science.grid.aggregate.unusable": "Excluded non-finite values, unsupported formats and integers beyond safe precision.",
+      "desktop.science.grid.aggregate.noNumbers": "No valid numbers in this selection."
+    },
+    "zh-CN": {
+      "desktop.science.grid.aggregate.open": "选区统计",
+      "desktop.science.grid.aggregate.scope": "仅统计选区内的显示值",
+      "desktop.science.grid.aggregate.count": "计数",
+      "desktop.science.grid.aggregate.valid": "有效",
+      "desktop.science.grid.aggregate.excluded": "已排除",
+      "desktop.science.grid.aggregate.sum": "合计",
+      "desktop.science.grid.aggregate.median": "中位数",
+      "desktop.science.grid.aggregate.copy": "复制{metric}",
+      "desktop.science.grid.aggregate.pin": "在状态栏显示{metric}",
+      "desktop.science.grid.aggregate.unpin": "恢复默认统计项",
+      "desktop.science.grid.aggregate.previous": "选区上一列",
+      "desktop.science.grid.aggregate.next": "选区下一列",
+      "desktop.science.grid.aggregate.unusable": "已排除非有限数值、无法识别的格式和超出安全精度的整数。",
+      "desktop.science.grid.aggregate.noNumbers": "选区内没有有效数值。"
+    }
+  }
+}

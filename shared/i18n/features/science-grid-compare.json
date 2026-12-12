@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.compare.title",
+      "description": "Compare cell text",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.compare.location",
+      "description": "Row {row} · Column {column}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "row": "string",
+        "column": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.compare.same",
+      "description": "The session returned identical text.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.compare.different",
+      "description": "The session returned different text.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.compare.nested",
+      "description": "Only summaries are available for nested objects. Object equality is unknown.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.compare.bounded",
+      "description": "Long text is shortened. Copy the cell for the full text returned by the session.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.compare.line",
+      "description": "Line {line}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "line": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.compare.previous",
+      "description": "Previous differing line",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.compare.next",
+      "description": "Next differing line",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.compare.close",
+      "description": "Close",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.compare.title": "Compare cell text",
+      "desktop.science.grid.compare.location": "Row {row} · Column {column}",
+      "desktop.science.grid.compare.same": "The session returned identical text.",
+      "desktop.science.grid.compare.different": "The session returned different text.",
+      "desktop.science.grid.compare.nested": "Only summaries are available for nested objects. Object equality is unknown.",
+      "desktop.science.grid.compare.bounded": "Long text is shortened. Copy the cell for the full text returned by the session.",
+      "desktop.science.grid.compare.line": "Line {line}",
+      "desktop.science.grid.compare.previous": "Previous differing line",
+      "desktop.science.grid.compare.next": "Next differing line",
+      "desktop.science.grid.compare.close": "Close"
+    },
+    "zh-CN": {
+      "desktop.science.grid.compare.title": "比较单元格文本",
+      "desktop.science.grid.compare.location": "第 {row} 行 · 第 {column} 列",
+      "desktop.science.grid.compare.same": "会话返回的单元格文本相同。",
+      "desktop.science.grid.compare.different": "会话返回的单元格文本不同。",
+      "desktop.science.grid.compare.nested": "嵌套对象仅显示摘要，无法判断对象是否相同。",
+      "desktop.science.grid.compare.bounded": "长文本仅显示片段。复制单元格可获取会话返回的完整文本。",
+      "desktop.science.grid.compare.line": "第 {line} 行",
+      "desktop.science.grid.compare.previous": "上一处差异",
+      "desktop.science.grid.compare.next": "下一处差异",
+      "desktop.science.grid.compare.close": "关闭"
+    }
+  }
+}

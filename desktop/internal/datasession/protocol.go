@@ -42,11 +42,12 @@ type Request struct {
 	interrupt    *Interrupt
 	Complete     bool `json:"-"`
 	// Desktop routing state must never be serialized to the interpreter.
-	FlowStep   string `json:"-"`
-	AgentCall  string `json:"-"`
-	Silent     bool   `json:"-"`
-	ObjectKey  int    `json:"-"`
-	ValueToken uint64 `json:"-"`
+	FlowStep     string `json:"-"`
+	AgentCall    string `json:"-"`
+	Silent       bool   `json:"-"`
+	ObjectKey    int    `json:"-"`
+	ValueToken   uint64 `json:"-"`
+	CatalogToken uint64 `json:"-"` // Only the requesting grid can accept a schema or column jump.
 	// The ordered draft is needed only while some rules are paused. Filters
 	// always contains only the active subset consumed by the interpreter.
 	FilterDraft []Filter `json:"-"`

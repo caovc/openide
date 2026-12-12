@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.find.toggle",
+      "description": "Toggle the local table find bar",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.find.input",
+      "description": "Literal case-insensitive search of the current data window",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.find.hint",
+      "description": "Find scope and navigation keys",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.find.scope",
+      "description": "The current row and column window is the search scope",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.find.count",
+      "description": "Current and total matching cells",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "current": "integer",
+        "total": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.find.location",
+      "description": "One-based absolute coordinates of the current matching cell",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "row": "integer",
+        "column": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.find.previous",
+      "description": "Move to previous cell containing the search text",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.find.next",
+      "description": "Move to next cell containing the search text",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.find.clear",
+      "description": "Clear find highlights and restore the previous selection",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.find.close",
+      "description": "Close the find bar and restore the previous selection",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.find.toggle": "Find in table",
+      "desktop.science.grid.find.input": "Find in loaded cells",
+      "desktop.science.grid.find.hint": "Find in loaded cells without filtering rows. Enter moves forward and Shift+Enter moves back.",
+      "desktop.science.grid.find.scope": "Loaded cells only",
+      "desktop.science.grid.find.count": "{current} / {total}",
+      "desktop.science.grid.find.location": "Row {row} · Column {column}",
+      "desktop.science.grid.find.previous": "Previous matching cell",
+      "desktop.science.grid.find.next": "Next matching cell",
+      "desktop.science.grid.find.clear": "Clear table search",
+      "desktop.science.grid.find.close": "Close table search"
+    },
+    "zh-CN": {
+      "desktop.science.grid.find.toggle": "表内查找",
+      "desktop.science.grid.find.input": "查找已加载的单元格",
+      "desktop.science.grid.find.hint": "仅查找已加载的单元格，保留所有行。按 Enter 查找下一处，按 Shift+Enter 查找上一处。",
+      "desktop.science.grid.find.scope": "仅查找已加载的单元格",
+      "desktop.science.grid.find.count": "{current} / {total}",
+      "desktop.science.grid.find.location": "第 {row} 行 · 第 {column} 列",
+      "desktop.science.grid.find.previous": "上一个匹配单元格",
+      "desktop.science.grid.find.next": "下一个匹配单元格",
+      "desktop.science.grid.find.clear": "清空表内查找",
+      "desktop.science.grid.find.close": "关闭表内查找"
+    }
+  }
+}

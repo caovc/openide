@@ -46,6 +46,8 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 	ui.Column(c).Fill().Clip().Background(a.colors.Editor).Children(func() {
 		if !g.stale {
 			a.scienceGridToolbar(c, g, busy, send)
+			a.scienceGridFindBar(c.Part("find-bar"), g)
+			a.scienceGridCompare(c.Part("compare-values"), g)
 			a.gridResultProgress(c, g)
 			a.scienceGridSummary(c.Part("summary"), g, busy, send)
 			if g.continuous && g.scrollError != "" {
@@ -150,9 +152,6 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 		label := i18n.Shared(lang, "desktop.scienceGrid.filter")
 		g.filter.Disabled = busy
 		field := ui.TextField(c.Part("filter"), &g.filter, label, label).Width(228).MinWidth(0).Shrink(1)
-		if !narrow {
-			field.Icon(icons.Search)
-		}
 		if g.filter.Text() != "" {
 			field.Action(icons.X, i18n.Shared(lang, "desktop.scienceGrid.clear"))
 		}
@@ -173,7 +172,8 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 		if !narrow {
 			ui.Divider(c).Height(16)
 		}
-		a.scienceGridOverview(c.Part("overview"), g)
+		a.scienceGridFindButton(c.Part("find-in-grid"), g)
+		a.scienceGridOverview(c.Part("overview"), g, busy, send)
 		if _, clicked := a.toolIconButton(c.Part("inspect"), i18n.Shared(lang, "desktop.scienceGrid.details"), icons.PanelRight, g.inspecting, g.Len() == 0 || len(g.page.Columns) == 0); clicked {
 			if g.inspecting {
 				g.inspecting = false

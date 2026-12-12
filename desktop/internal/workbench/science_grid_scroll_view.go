@@ -38,6 +38,7 @@ func (a *App) scienceGridFooter(c ui.C, g *scienceGrid, locked bool, send func(d
 				ui.Text(c, label).Color(color).FontSize(a.theme.Metrics.FontSizeS).
 					MinWidth(0).MaxWidthPercent(maxWidth).Shrink(1).Ellipsis().EllipsisTooltip(true)
 			}
+			a.scienceGridAggregate(c, g)
 		}
 		if stacked {
 			line(rows)

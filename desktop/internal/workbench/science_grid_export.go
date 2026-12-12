@@ -273,6 +273,9 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
 		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.copy")).Icon(icons.ScrollText).Disabled(!selected).Clicked() {
 			a.copyGridText(g.selection().tsv())
 		}
+		if menu.Item(i18n.Shared(lang, "desktop.science.grid.compare.title")).Icon(icons.GitCompare).Disabled(!g.canCompareValues()).Clicked() {
+			g.openComparison()
+		}
 		selectAll := i18n.Shared(lang, "desktop.science.grid.selectPage")
 		if g.continuous {
 			selectAll = i18n.Shared(lang, "desktop.science.grid.scroll.selectAll")

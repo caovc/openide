@@ -25,6 +25,10 @@ type scienceGrid struct {
 	summary              gridQuerySummary
 	state                ui.TableState
 	selected             ui.Selection
+	catalog              gridCatalog
+	find                 gridFind
+	aggregate            gridAggregate
+	compare              gridCompare
 	filter               ui.Field
 	rowJump, columnJump  gridJump
 	language             i18n.Language
@@ -32,6 +36,12 @@ type scienceGrid struct {
 	titles               []string
 	previews             [][]string
 	missing              string
+}
+
+func (g *scienceGrid) resetSelectionTools() {
+	g.find = gridFind{}
+	g.aggregate.reset()
+	g.compare = gridCompare{}
 }
 
 type gridJump struct {
@@ -47,6 +57,10 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 	}
 	if page != g.page {
 		g.resetScroll()
+		g.resetSelectionTools()
+		if g.catalog.arrival != page {
+			g.catalog = gridCatalog{}
+		}
 		differentSource := g.page == nil || page.Name != g.page.Name || page.PreviewID != g.page.PreviewID
 		g.queryMetadata = g.acceptQueryMetadata(page, request, differentSource)
 		if differentSource {
@@ -121,6 +135,14 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 			col.Alignment = ui.TableAlignRight
 		}
 		g.columns = append(g.columns, col)
+	}
+	if g.catalog.arrival == page {
+		g.catalog.arrival = nil
+		g.active = 1
+		if g.Len() > 0 {
+			g.state.Scroll.ScrollTo(g.catalog.top)
+			g.startCells(min(int(g.catalog.top/g.rowHeight()), g.Len()-1), 1, false)
+		}
 	}
 }
 

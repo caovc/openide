@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.keep.only",
+      "description": "Data grid selection filter. Keep matching rows…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.keep.exclude",
+      "description": "Data grid selection filter. Exclude matches and missing values…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.keep.dropMissing",
+      "description": "Data grid selection filter. Exclude missing values…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.keep.scope",
+      "description": "Selection filter across all results. Count is the number of distinct nonmissing cell texts returned by the session.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.keep.missing",
+      "description": "Data grid selection filter. All results · Only missing selected",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.keep.mixed",
+      "description": "Data grid selection filter. Cannot keep a mix with missing values",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.keep.column",
+      "description": "Data grid selection filter. Select cells in one column",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.keep.type",
+      "description": "Data grid selection filter. Type does not support value lists",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.keep.bridge",
+      "description": "Data grid selection filter. Update the session to filter by selection",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.keep.limit",
+      "description": "Data grid selection filter. Select up to {count} distinct text values",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.keep.only": "Keep matching rows…",
+      "desktop.science.grid.keep.exclude": "Exclude matches and missing values…",
+      "desktop.science.grid.keep.dropMissing": "Exclude missing values…",
+      "desktop.science.grid.keep.scope": "Filter all rows by returned text · {count} distinct",
+      "desktop.science.grid.keep.missing": "All results · Only missing selected",
+      "desktop.science.grid.keep.mixed": "Cannot keep a mix with missing values",
+      "desktop.science.grid.keep.column": "Select cells in one column",
+      "desktop.science.grid.keep.type": "Type does not support value lists",
+      "desktop.science.grid.keep.bridge": "Update the session to filter by selection",
+      "desktop.science.grid.keep.limit": "Select up to {count} distinct text values"
+    },
+    "zh-CN": {
+      "desktop.science.grid.keep.only": "仅保留匹配行…",
+      "desktop.science.grid.keep.exclude": "排除匹配项及缺失值…",
+      "desktop.science.grid.keep.dropMissing": "排除缺失值…",
+      "desktop.science.grid.keep.scope": "全部结果 · 按返回文本筛选（去重后 {count} 项）",
+      "desktop.science.grid.keep.missing": "全部结果 · 所选单元格均为缺失值",
+      "desktop.science.grid.keep.mixed": "无法同时保留缺失值与非缺失值",
+      "desktop.science.grid.keep.column": "请在同一列选择多个单元格",
+      "desktop.science.grid.keep.type": "此列类型不支持多值筛选",
+      "desktop.science.grid.keep.bridge": "请更新会话工具以按选区筛选",
+      "desktop.science.grid.keep.limit": "最多选择 {count} 种不同的返回文本"
+    }
+  }
+}

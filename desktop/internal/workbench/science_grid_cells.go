@@ -77,16 +77,21 @@ func (g *scienceGrid) selectPage() {
 // column to the last row. Handle the explicit chord before Viva's table.
 func (a *App) scienceGridKey(event gfx.KeyEvent) gfx.EventResult {
 	all := event.Modifiers == ui.Primary && strings.EqualFold(event.Text, "a")
-	if event.Release || event.Target.IsZero() || a.project == nil || !all && event.Modifiers != ui.Shift {
+	find := event.Modifiers == ui.Primary && strings.EqualFold(event.Text, "f")
+	if event.Release || event.Target.IsZero() || a.project == nil || !all && !find && event.Modifiers != ui.Shift {
 		return gfx.EventResult{}
 	}
 	for _, tab := range a.project.science.tables.open {
 		g := &tab.grid
-		if g.page == nil || g.page != tab.page || g.stale || g.scrollBlocked() {
+		if g.page == nil || g.page != tab.page || g.stale || g.gridInteractionBlocked() {
 			continue
 		}
 		if row, ok := event.Target.In(g.state.Rows()); !ok || row < 0 || row >= g.Len() {
 			continue
+		}
+		if find {
+			g.toggleFind()
+			return gfx.EventResult{Handled: true, Repaint: true}
 		}
 		if all {
 			g.selectPage()

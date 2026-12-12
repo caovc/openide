@@ -111,7 +111,49 @@ func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridCon
 		}
 		canvas.Fill(gfx.Rect{X: x - 1, Y: rect.Y, Width: 1, Height: dc.Rect.Height}, dc.Fade(line))
 	}
+	if g.find.open {
+		a.drawGridMatches(dc, g, band)
+	}
 	a.drawGridCells(dc, g, band)
+}
+
+// Draw only visible matches over the table body. Never tint the pinned
+// row index, headers or text outside the current column window.
+func (a *App) drawGridMatches(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect) {
+	band.Y += g.headerHeight()
+	band.Height -= g.headerHeight()
+	if band.Height <= 0 || g.Len() == 0 {
+		return
+	}
+	canvas := dc.Canvas
+	canvas.Clip(band)
+	defer canvas.Unclip()
+	first := max(0, int(g.state.Scroll.Offset/g.rowHeight()))
+	end := min(g.Len(), first+int(band.Height/g.rowHeight())+2)
+	for col := 1; col < len(g.columns); col++ {
+		rect := g.headings[col].rect
+		if rect.Right() <= band.X || rect.X >= band.Right() {
+			continue
+		}
+		for row := first; row < end; row++ {
+			found, active := g.findHit(row, col)
+			if !found {
+				continue
+			}
+			cell, ok := g.state.CellRect(row, col)
+			if !ok {
+				continue
+			}
+			wash := dc.Fade(a.colors.Warning)
+			if active {
+				canvas.RoundedOutline(cell, 0, 2, wash)
+				wash.Alpha *= 0.31
+			} else {
+				wash.Alpha *= 0.16
+			}
+			canvas.Fill(cell, wash)
+		}
+	}
 }
 
 func (a *App) drawColumnHeader(dc *ui.DrawContext, g *scienceGrid, column int, controls gridControls) {

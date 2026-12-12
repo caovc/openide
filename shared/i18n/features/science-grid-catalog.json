@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.catalog.all",
+      "description": "All {total} columns · Find by name, label or #",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "total": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.catalog.load",
+      "description": "Search all {total} columns",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "total": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.catalog.limit",
+      "description": "Over 4,096 columns · Searching this window only",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.catalog.jump",
+      "description": "Go to column {column}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "column": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.catalog.failed",
+      "description": "Column lookup failed. Retry or refresh the table.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.catalog.duplicate",
+      "description": "Duplicate",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.catalog.all": "All {total} columns · Find by name, label or #",
+      "desktop.science.grid.catalog.load": "Search all {total} columns",
+      "desktop.science.grid.catalog.limit": "Over 4,096 columns · Searching this window only",
+      "desktop.science.grid.catalog.jump": "Go to column {column}",
+      "desktop.science.grid.catalog.failed": "Column lookup failed. Retry or refresh the table.",
+      "desktop.science.grid.catalog.duplicate": "Duplicate"
+    },
+    "zh-CN": {
+      "desktop.science.grid.catalog.all": "全部 {total} 列 · 可按列名、标签或 #序号查找",
+      "desktop.science.grid.catalog.load": "搜索全部 {total} 列",
+      "desktop.science.grid.catalog.limit": "超过 4096 列，仅搜索当前列页",
+      "desktop.science.grid.catalog.jump": "转到第 {column} 列",
+      "desktop.science.grid.catalog.failed": "列信息读取失败，请重试或刷新数据表。",
+      "desktop.science.grid.catalog.duplicate": "同名"
+    }
+  }
+}

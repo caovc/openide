@@ -51,6 +51,13 @@ func (g *scienceGrid) scrollFailed() {
 }
 
 func (g *scienceGrid) scrollBlocked() bool {
+	return g.find.open || g.gridInteractionBlocked()
+}
+
+func (g *scienceGrid) gridInteractionBlocked() bool {
+	if g.aggregate.open || g.compare.open || g.catalog.token != 0 {
+		return true
+	}
 	return g.open || g.actionsOpen || g.overview.open || g.rowJump.open || g.columnJump.open ||
 		g.cells.menu != nil || g.cells.dragging || g.state.Scroll.Dragging() || g.resize.column != 0
 }
@@ -305,6 +312,7 @@ func (tab *scienceTableTab) acceptScrollWindow(page *datasession.Table, previews
 	g.rowJump, g.status = gridJump{}, gridStatus{}
 	g.detail.structures = nil
 	g.overview.profile = nil
+	g.resetSelectionTools()
 	g.rebaseRows(delta)
 }
 

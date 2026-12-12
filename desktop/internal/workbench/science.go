@@ -434,6 +434,12 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		a.receiveScienceValues(p, tab, req, r)
 		return
 	}
+	if req.CatalogToken != 0 && err == nil {
+		if tab != nil && s.tables.open[tab.member] == tab {
+			tab.receiveCatalog(req, r)
+		}
+		return
+	}
 	if req.Op == "table" && err == nil && r.OK {
 		switch {
 		case s.active() == &integrations.SAS && (len(req.Filters) > 0 || len(req.SortKeys) > 0) && (r.Table == nil || r.Table.QueryVersion != 1):

@@ -15,6 +15,15 @@ import (
 // a character column is a literal and an absent field in a short row is
 // insufficient evidence of a missing observation.
 func (g *scienceGrid) gridValueRule(row, column int) (datasession.Filter, string) {
+	return g.gridValueRuleFor(row, column, false)
+}
+
+func gridFilterMissing(col datasession.Column, raw *string, sas bool) bool {
+	return raw == nil || !sas && gridRDouble(col) && *raw == "NaN" ||
+		(sas || col.Length > 0) && col.Type == "character" && strings.Trim(*raw, " ") == ""
+}
+
+func (g *scienceGrid) gridValueRuleFor(row, column int, sas bool) (datasession.Filter, string) {
 	lang := g.language
 	if g.stale || g.page == nil || row < 0 || row >= g.Len() || column < 1 || column > len(g.page.Columns) ||
 		column > len(g.page.Rows[row]) || g.page.Columns[column-1].Nested {
@@ -25,8 +34,7 @@ func (g *scienceGrid) gridValueRule(row, column int) (datasession.Filter, string
 	}
 	col, raw := g.page.Columns[column-1], g.raw(row, column)
 	rule := datasession.Filter{Column: g.page.ColumnOffset + column, Op: "missing"}
-	if raw == nil || gridRDouble(col) && *raw == "NaN" ||
-		col.Length > 0 && col.Type == "character" && strings.Trim(*raw, " ") == "" {
+	if gridFilterMissing(col, raw, sas) {
 		return rule, ""
 	}
 	if !validQueryText(*raw) {

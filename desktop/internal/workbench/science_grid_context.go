@@ -18,6 +18,8 @@ type gridContext struct {
 	at          gfx.Point
 	focus       gfx.ID
 	open        bool
+	source      *datasession.Table
+	keep        *gridKeepSelection
 }
 
 func (g *scienceGrid) selectGridRow(row int) {
@@ -126,7 +128,15 @@ func (a *App) gridContextMenu(c ui.C, g *scienceGrid, grid ui.Box, controls grid
 		if m == nil {
 			return
 		}
+		m.source = g.page
+		if m.row >= 0 && m.column > 0 && g.selected.Has(m.row) &&
+			(g.selected.Len() > 1 || g.cells.anchorColumn != 0 && g.cells.anchorColumn != g.active) {
+			m.keep = g.gridKeepRule(m, a.gridUsingSAS())
+		}
 		g.cells.menu = m
+	} else if m.source != g.page {
+		g.cells.menu = nil
+		return
 	} else if !m.open {
 		// Dismissal, including cancellation of a filter draft, returns to
 		// the invoking row or header instead of the first row of the page.
@@ -146,7 +156,7 @@ func (a *App) gridContextMenu(c ui.C, g *scienceGrid, grid ui.Box, controls grid
 		case m.row < 0:
 			a.gridColumnMenu(c, menu, g, m.column)
 		default:
-			a.gridCellMenu(menu, g, m)
+			a.gridCellMenu(c, menu, g, m, width)
 		}
 		if m.column > 0 {
 			g.gridSortMenu(menu, m.column, send)
@@ -210,7 +220,7 @@ func (a *App) gridColumnMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, column 
 	}
 }
 
-func (a *App) gridCellMenu(menu *ui.MenuItems, g *scienceGrid, m *gridContext) {
+func (a *App) gridCellMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, m *gridContext, width float32) {
 	lang := g.language
 	if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.copyCell")).Icon(icons.Copy).Disabled(m.column > len(g.page.Rows[m.row])).Clicked() {
 		if value := g.raw(m.row, m.column); value != nil {
@@ -227,7 +237,11 @@ func (a *App) gridCellMenu(menu *ui.MenuItems, g *scienceGrid, m *gridContext) {
 		g.showDetail()
 	}
 	menu.Separator()
-	rule, issue := g.gridValueRule(m.row, m.column)
+	if m.keep != nil {
+		a.gridKeepMenu(c, menu, g, m, width)
+		menu.Separator()
+	}
+	rule, issue := g.gridValueRuleFor(m.row, m.column, a.gridUsingSAS())
 	if issue != "" {
 		menu.Label(issue)
 	} else if len(g.request.Filters) > 0 || g.request.Query != "" {

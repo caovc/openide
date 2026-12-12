@@ -1,0 +1,67 @@
+//go:build vivahead && lithevisual
+
+package workbench
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/vivaui/viva/headless"
+)
+
+func TestVisualScienceGridFind(t *testing.T) {
+	dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR")
+	if dir == "" {
+		t.Skip("set LITHE_VISUAL_OUTPUT_DIR")
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name  string
+		lang  i18n.Language
+		dark  bool
+		width int
+	}{
+		{"light-en", i18n.English, false, 840},
+		{"dark-zh", i18n.Chinese, true, 640},
+		{"narrow-en", i18n.English, true, 260},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, config := gridFindPage(t, tc.lang, tc.dark, 8, tc.width)
+			window, err := headless.Open(config, nil, headless.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(window.Close)
+			d := window.Driver()
+			must := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			click := func(key string) { t.Helper(); gridFindClick(t, d, i18n.Shared(tc.lang, key)) }
+			must(d.Pump())
+			click("desktop.science.grid.find.toggle")
+			must(d.Type("上海"))
+			must(d.Pump())
+			if g.find.total != 2 || g.currentRow() != 4 || g.Len() != 8 {
+				t.Fatal("expected two matching cells in an unchanged eight-row table")
+			}
+			click("desktop.science.grid.find.next")
+			if g.currentRow() != 5 || g.active != 2 || g.request.Query != "" {
+				t.Fatal("next match changed the filter or the wrong cell")
+			}
+			must(window.Screenshot(filepath.Join(dir, "science-grid-find-"+tc.name+".png")))
+			must(d.Type("x"))
+			must(d.Pump())
+			if g.find.total != 0 || g.Len() != 8 {
+				t.Fatal("empty search results changed the table")
+			}
+			must(window.Screenshot(filepath.Join(dir, "science-grid-find-"+tc.name+"-empty.png")))
+		})
+	}
+}

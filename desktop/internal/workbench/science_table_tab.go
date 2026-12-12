@@ -43,6 +43,8 @@ func (tab *scienceTableTab) markStale() {
 	}
 	g := &tab.grid
 	g.resetScroll()
+	g.resetSelectionTools()
+	g.catalog = gridCatalog{}
 	g.stale, g.refreshFailed = true, false
 	g.export.invalidate()
 	g.scienceQuery = scienceQuery{}
@@ -219,6 +221,8 @@ func (a *App) closeScienceTable(p *project, tab *scienceTableTab) {
 		return
 	}
 	tab.grid.resetScroll()
+	tab.grid.resetSelectionTools()
+	tab.grid.overview, tab.grid.catalog = gridOverview{}, gridCatalog{}
 	tab.grid.scienceQuery = scienceQuery{}
 	tab.grid.export.invalidate()
 	delete(p.science.tables.open, tab.member)
