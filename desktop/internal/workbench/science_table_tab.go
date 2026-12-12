@@ -26,6 +26,68 @@ type scienceTables struct {
 	recent *scienceTableTab
 }
 
+// Arbitrary R or SAS code can mutate an object in place or fail after a
+// partial assignment. The object list and dimensions cannot prove freshness.
+func (v *scienceTables) markStale() {
+	for _, tab := range v.open {
+		tab.markStale()
+	}
+	if tab := v.recent; tab != nil && v.open[tab.member] != tab {
+		tab.markStale()
+	}
+}
+
+func (tab *scienceTableTab) markStale() {
+	if tab.page == nil || tab.page.PreviewID != "" {
+		return
+	}
+	g := &tab.grid
+	g.stale, g.refreshFailed = true, false
+	g.export.invalidate()
+	g.scienceQuery = scienceQuery{}
+	g.actionsOpen, g.inspecting = false, false
+	g.rowJump.open, g.columnJump.open = false, false
+	g.overview, g.detail = gridOverview{}, gridDetail{}
+	g.cells, g.active = gridCells{}, 0
+	g.selected.Clear()
+	g.state.Selection = &g.selected
+	g.state.Select(-1)
+}
+
+// Only an accepted reply can make a named page current. A hidden tab may
+// first paint a previously accepted page after a subsequent execution.
+func (tab *scienceTableTab) receivePage(page *datasession.Table, req datasession.Request) {
+	g := &tab.grid
+	g.stale, g.refreshFailed, g.rejected = false, false, ""
+	if req.Refresh && page.PreviewID == "" {
+		rejected := page.RejectedColumns
+		if len(rejected) == 0 && len(req.Filters) == 0 && req.SortColumn == 0 {
+			// An ambiguous or missing original field stopped the rules locally.
+			_, rejected = g.refreshColumns()
+		}
+		if len(rejected) > 0 {
+			g.rejected = g.rejectedNames(rejected)
+			clearGridRules(&req)
+		}
+	}
+	req.ColumnGuards = nil
+	tab.page, tab.request = page, req
+	if page.Stale {
+		tab.markStale()
+	}
+}
+
+func (v *scienceTables) noteReply(req datasession.Request, tab *scienceTableTab, r datasession.Response) {
+	if tab == nil || v.open[tab.member] != tab || !req.Refresh || req.Op != "table" ||
+		tab.page == nil || tab.page.PreviewID != "" || req.Name != tab.page.Name {
+		return
+	}
+	if !r.OK || r.Table == nil {
+		tab.markStale()
+		tab.grid.refreshFailed = true
+	}
+}
+
 func (p *project) scienceTableOpen() bool {
 	return p != nil && len(p.science.tables.open) != 0
 }
@@ -65,10 +127,11 @@ func (a *App) showScienceTable(p *project, target *scienceTableTab, page *datase
 	req.AgentCall, req.FlowStep = "", ""
 	req.Name, req.PreviewID = page.Name, page.PreviewID
 	if target != nil {
-		if v.open[target.member] != target || page.Name != target.page.Name || page.PreviewID != target.page.PreviewID {
+		if v.open[target.member] != target || page.Name != target.page.Name || page.PreviewID != target.page.PreviewID ||
+			target.grid.stale && !req.Refresh {
 			return false
 		}
-		target.page, target.request = page, req
+		target.receivePage(page, req)
 		return true
 	}
 	tab := v.find(page)
@@ -80,7 +143,7 @@ func (a *App) showScienceTable(p *project, target *scienceTableTab, page *datase
 		v.next++
 		tab = &scienceTableTab{member: scienceTableMember + strconv.FormatUint(v.next, 10)}
 	}
-	tab.page, tab.request = page, req
+	tab.receivePage(page, req)
 	return a.presentScienceTable(p, tab)
 }
 
@@ -143,6 +206,7 @@ func (a *App) closeScienceTable(p *project, tab *scienceTableTab) {
 		return
 	}
 	tab.grid.scienceQuery = scienceQuery{}
+	tab.grid.export.invalidate()
 	delete(p.science.tables.open, tab.member)
 	p.science.tables.recent = tab
 	if !active || a.project != p {

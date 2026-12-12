@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -25,6 +26,82 @@ var queryOperators = []string{"contains", "eq", "ne", "gt", "ge", "lt", "le", "m
 // Retain metadata only for the absolute columns in the accepted request.
 // An unrelated horizontal page must not turn dates or booleans into text.
 type gridQueryMetadata map[int]datasession.Column
+
+// A refresh may re-read a different object under the same name. Verify every
+// saved ordinal, including keys from column pages no longer on screen.
+func gridRuleColumns(req datasession.Request) []int {
+	var columns []int
+	add := func(column int) {
+		if !slices.Contains(columns, column) {
+			columns = append(columns, column)
+		}
+	}
+	for _, rule := range req.Filters {
+		add(rule.Column)
+	}
+	if req.SortColumn != 0 {
+		add(req.SortColumn)
+	}
+	for _, key := range req.SortKeys {
+		add(key.Column)
+	}
+	return columns
+}
+
+func clearGridRules(req *datasession.Request) {
+	req.Filters, req.SortKeys, req.ColumnGuards = nil, nil, nil
+	req.SortColumn, req.Descending = 0, false
+	req.Offset, req.ColumnOffset = 0, 0
+}
+
+func (g *scienceGrid) refreshRequest() datasession.Request {
+	req := g.request
+	req.Refresh, req.ColumnGuards = true, nil
+	if req.PreviewID != "" {
+		return req
+	}
+	if g.stale {
+		// Both axes can shrink independently after code runs.
+		req.Offset, req.ColumnOffset = 0, 0
+	}
+	guards, rejected := g.refreshColumns()
+	if len(rejected) > 0 {
+		// An unidentified key cannot be sent even as part of a larger
+		// query. Keep only the table-wide text search and page sizes.
+		clearGridRules(&req)
+	} else {
+		req.ColumnGuards = guards
+	}
+	return req
+}
+
+func (g *scienceGrid) refreshColumns() (guards []datasession.ColumnGuard, rejected []int) {
+	q := scienceQuery{source: g.page, metadata: g.queryMetadata}
+	for _, n := range gridRuleColumns(g.request) {
+		col := q.queryColumn(n)
+		if n < 1 || col.Name == "" || col.Type == "" || col.Ambiguous {
+			rejected = append(rejected, n)
+			continue
+		}
+		guards = append(guards, datasession.ColumnGuard{
+			Column: n, Name: col.Name, Type: col.Type, Storage: col.Storage, Format: col.Format, Nested: col.Nested,
+		})
+	}
+	return guards, rejected
+}
+
+func (g *scienceGrid) rejectedNames(ordinals []int) string {
+	q := scienceQuery{source: g.page, metadata: g.queryMetadata}
+	names := make([]string, 0, len(ordinals))
+	for _, n := range ordinals {
+		label := "#" + strconv.Itoa(n)
+		if name := q.queryColumn(n).Name; name != "" {
+			label += " " + gridText(name)
+		}
+		names = append(names, label)
+	}
+	return strings.Join(names, ", ")
+}
 
 func queryPageColumn(page *datasession.Table, n int) (datasession.Column, bool) {
 	if page != nil {
@@ -94,7 +171,7 @@ func (g *scienceGrid) columnFiltered(column int) bool {
 // Column zero opens the toolbar dialog without inserting a condition.
 func (g *scienceGrid) openColumnQuery(column int) {
 	page := g.page
-	if page == nil || column < 0 || column > len(page.Columns) {
+	if g.stale || page == nil || column < 0 || column > len(page.Columns) {
 		return
 	}
 	r, q := g.request, &g.scienceQuery

@@ -16,18 +16,20 @@ import (
 type scienceGrid struct {
 	scienceQuery
 	gridPresentation
-	page                *datasession.Table
-	request             datasession.Request
-	queryMetadata       gridQueryMetadata
-	state               ui.TableState
-	selected            ui.Selection
-	filter              ui.Field
-	rowJump, columnJump gridJump
-	language            i18n.Language
-	columns             []ui.TableColumn
-	titles              []string
-	previews            [][]string
-	missing             string
+	page                 *datasession.Table
+	request              datasession.Request
+	stale, refreshFailed bool
+	rejected             string
+	queryMetadata        gridQueryMetadata
+	state                ui.TableState
+	selected             ui.Selection
+	filter               ui.Field
+	rowJump, columnJump  gridJump
+	language             i18n.Language
+	columns              []ui.TableColumn
+	titles               []string
+	previews             [][]string
+	missing              string
 }
 
 type gridJump struct {

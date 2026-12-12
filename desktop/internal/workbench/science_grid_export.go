@@ -19,6 +19,16 @@ import (
 type gridExport struct {
 	omitHeaders, raw, includeRowNames bool
 	pending                           *gridSelection
+	cancel                            context.CancelFunc
+}
+
+// A native save dialog can outlive execution in the console. Cancel the
+// write independently of the dialog and ignore its eventual completion.
+func (e *gridExport) invalidate() {
+	if e.cancel != nil {
+		e.cancel()
+	}
+	e.pending, e.cancel = nil, nil
 }
 
 // Retain the immutable accepted page while a native save dialog is open.
@@ -171,7 +181,7 @@ func (s *gridSelection) save(ctx context.Context, path string, delimiter rune, h
 }
 
 func (a *App) exportScienceRows(g *scienceGrid, delimiter rune) {
-	if g.export.pending != nil || g.selected.Len() == 0 {
+	if g.stale || g.export.pending != nil || g.selected.Len() == 0 {
 		return
 	}
 	s := g.selectedFields()
@@ -186,17 +196,19 @@ func (a *App) exportScienceRows(g *scienceGrid, delimiter rune) {
 	options := app.SaveFileOptions{Title: title, DefaultExtension: extension,
 		SuggestedName: i18n.SharedFormat(lang, "desktop.scienceGrid.filename", map[string]string{"extension": extension}),
 		Filters:       []app.FileFilter{{Name: title, Pattern: "*." + extension}}}
-	g.export.pending = s
-	a.background(a.project, 0, func(ctx context.Context) func(*App) {
+	writeCtx, cancel := context.WithCancel(a.project.ctx)
+	g.export.pending, g.export.cancel = s, cancel
+	a.background(a.project, 0, func(context.Context) func(*App) {
+		defer cancel()
 		path, err := app.SaveFile(options)
 		if err == nil && path != "" {
-			err = s.save(ctx, path, delimiter, headers, safe)
+			err = s.save(writeCtx, path, delimiter, headers, safe)
 		}
 		return func(a *App) {
 			if g.export.pending != s {
 				return
 			}
-			g.export.pending = nil
+			g.export.pending, g.export.cancel = nil, nil
 			if errors.Is(err, app.ErrCanceled) || errors.Is(err, context.Canceled) || err == nil && path == "" {
 				return
 			}

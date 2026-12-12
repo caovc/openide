@@ -24,7 +24,7 @@ func (a *App) drawScienceGrid(c ui.C, p *project, tab *scienceTableTab) {
 		return
 	}
 	a.scienceGridPage(c, g, s.busy, func(request datasession.Request) {
-		if p.science.tables.open[tab.member] == tab {
+		if p.science.tables.open[tab.member] == tab && tab.page == g.page {
 			a.sendScienceTo(p, request, tab)
 		}
 	})
@@ -32,17 +32,28 @@ func (a *App) drawScienceGrid(c ui.C, p *project, tab *scienceTableTab) {
 
 func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(datasession.Request)) {
 	lang := a.language()
+	page := g.page
 	send := func(request datasession.Request) {
-		c.After(func() { dispatch(request) })
+		c.After(func() {
+			if g.page == page && (!g.stale || request.Op == "table" && request.Refresh) {
+				dispatch(request)
+			}
+		})
 	}
 	ui.Column(c).Fill().Clip().Background(a.colors.Editor).Children(func() {
-		a.scienceGridToolbar(c, g, busy, send)
+		if !g.stale {
+			a.scienceGridToolbar(c, g, busy, send)
+		}
+		if g.stale || g.rejected != "" {
+			a.scienceGridNotice(c.Part("notice"), g, busy, send)
+		}
+		locked := busy || g.stale
 		ui.Divider(c)
 		ui.Row(c.Part("table-frame")).FillWidth().MinWidth(0).Grow(1).Shrink(1).MinHeight(0).Clip().
 			Draw(func(dc *ui.DrawContext) { g.viewport = dc.Rect.Width }).Children(func() {
 			inspector := g.inspecting && g.Len() > 0 && len(g.page.Columns) > 0
 			if !inspector || g.viewport >= 580 {
-				a.scienceGridTable(c.Part("data"), g, busy, send)
+				a.scienceGridTable(c.Part("data"), g, locked, send)
 				if inspector {
 					ui.Divider(c)
 				}
@@ -60,9 +71,9 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 		}
 		ui.Divider(c)
 		ui.Row(c).FillWidth().Height(panelHeaderHeight).PadX(6).Gap(4).Items(ui.Center).Shrink(0).Children(func() {
-			a.scienceGridPager(c.Part("rows"), g, false, busy, send)
+			a.scienceGridPager(c.Part("rows"), g, false, locked, send)
 			ui.Divider(c).Height(16)
-			a.scienceGridPager(c.Part("columns"), g, true, busy, send)
+			a.scienceGridPager(c.Part("columns"), g, true, locked, send)
 			ui.Spacer(c)
 			if g.selected.Len() > 0 {
 				ui.Text(c, g.selectionLabel()).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
@@ -71,8 +82,36 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 	})
 }
 
+func (a *App) scienceGridNotice(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
+	lang := a.language()
+	message := i18n.Shared(lang, "desktop.science.grid.stale")
+	if g.refreshFailed {
+		message = i18n.Shared(lang, "desktop.science.grid.unavailable")
+	} else if !g.stale {
+		message = i18n.SharedFormat(lang, "desktop.science.grid.rejected", map[string]string{"columns": g.rejected})
+	}
+	ui.Row(c).FillWidth().Height(logToolbarHeight).Items(ui.Center).PadX(8).Gap(6).Shrink(0).Background(a.colors.Panel).Children(func() {
+		ui.Icon(c, icons.CircleAlert).Size(15, 15).Color(a.colors.Warning).Shrink(0)
+		ui.Text(c, message).Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+		if g.stale {
+			refresh := i18n.Shared(lang, "ui.refresh")
+			button := ui.Button(c.Part("refresh"), refresh).Icon(icons.RefreshCw).Ghost().Disabled(busy).Shrink(0)
+			if g.viewport >= 420 {
+				button.Small()
+			} else {
+				button.IconOnly().Size(shellHideSize, shellHideSize).Tooltip(refresh)
+			}
+			if button.Clicked() {
+				send(g.refreshRequest())
+			}
+		} else if _, clicked := a.toolIconButton(c.Part("dismiss"), i18n.Shared(lang, "desktop.science.grid.dismiss"), icons.X, false, false); clicked {
+			g.rejected = ""
+		}
+	})
+}
+
 func (a *App) copyScienceSelection(g *scienceGrid) {
-	if g.selected.Len() == 0 {
+	if g.stale || g.selected.Len() == 0 {
 		return
 	}
 	if !g.includeRowNames() && g.selected.Len() == 1 && g.cells.anchorColumn > 0 && g.cells.anchorColumn == g.active {
@@ -104,6 +143,10 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 	}
 	toolbar.Children(func() {
 		a.scienceQueryButton(c.Part("query"), g, busy, send)
+		if g.page.PreviewID != "" {
+			ui.Text(c, i18n.Shared(lang, "desktop.science.grid.snapshot")).FontSize(a.theme.Metrics.FontSizeS).
+				Color(a.colors.Subtle).Shrink(0).PadX(4)
+		}
 		if !compact {
 			ui.Text(c, g.page.Name).Bold().MaxWidthPercent(30).Shrink(1).MinWidth(0).PadX(4).Ellipsis().EllipsisTooltip(true)
 			ui.Spacer(c)
@@ -147,9 +190,7 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 				ui.Spinner(c).Size(14, 14)
 			})
 		} else if _, clicked := a.toolIconButton(c.Part("refresh"), i18n.Shared(lang, "ui.refresh"), icons.RefreshCw, false, false); clicked {
-			next := g.request
-			next.Refresh = true
-			send(next)
+			send(g.refreshRequest())
 		}
 		a.scienceGridActions(c.Part("actions"), g)
 	})

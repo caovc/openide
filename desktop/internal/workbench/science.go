@@ -239,6 +239,9 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 		s.busy = true
 		s.interrupt = client.PrepareInterrupt(&req)
 		if req.Op == "execute" {
+			if s.active() != &integrations.SAS || !s.sasTaskView.validating(req) {
+				s.tables.markStale()
+			}
 			if s.active() == &integrations.SAS {
 				// Wrapping arbitrary selections in ODS statements can corrupt
 				// DATALINES and unfinished macros. Only opt in for complete submissions.
@@ -274,18 +277,28 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	defer a.sasFlowFinished(p, req, r, err)
 	s, lang := &p.science, a.language()
 	s.busy = false
+	s.interrupt, s.interrupting = nil, false
 	if err == nil && r.ConsoleIndex != nil && s.active() == &integrations.R {
 		s.consoleIndex.Update(r.ConsoleIndex)
 		s.panels.suggestions.close()
-	s.interrupt, s.interrupting = nil, false
 	}
 	if req.Op == "columnValues" && err == nil {
 		a.receiveScienceValues(p, tab, req, r)
 		return
 	}
+	if err == nil {
+		s.tables.noteReply(req, tab, r)
+	}
+	if req.Op == "table" && !r.OK {
+		// An incomplete reply cannot make a stale page current.
+		r.Table = nil
+	}
 	s.panels.objects.receive(req, r, err)
 	omitted := i18n.Shared(lang, "desktop.science.truncated")
 	scienceAppend(&s.console, r.Output, omitted)
+	if err == nil && r.Interrupted {
+		r.Error = i18n.Shared(lang, "desktop.science.interrupted")
+	}
 	scienceAppend(&s.log, r.Log, omitted)
 	scienceAppend(&s.log, r.Diagnostics, omitted)
 	if r.Log != "" || r.Diagnostics != "" {
@@ -296,9 +309,6 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		provider := s.active()
 		a.stopScienceClient(s.client)
 		s.client = nil
-	if err == nil && r.Interrupted {
-		r.Error = i18n.Shared(lang, "desktop.science.interrupted")
-	}
 		a.closeScienceTables(p)
 		s.objects, s.packages = nil, nil
 		s.consoleIndex = integrations.ConsoleIndex{}
@@ -323,7 +333,9 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 			a.openToolWindow(itemScience)
 		}
 	}
+	validating := s.active() == &integrations.SAS && s.sasTaskView.validating(req)
 	if s.active() == &integrations.SAS && req.Op == "execute" {
+		s.sasTaskView.receiveValidation(req, r, err)
 		s.sasResults.record(req, r)
 		if req.FlowStep == "" && !req.Silent {
 			if r.OK && err == nil {
@@ -333,9 +345,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 			}
 		}
 	}
-	validating := s.active() == &integrations.SAS && s.sasTaskView.validating(req)
 	if err != nil {
-		s.sasTaskView.receiveValidation(req, r, err)
 		return
 	}
 	if r.Libraries != nil {

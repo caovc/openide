@@ -148,6 +148,12 @@ func (g *scienceGrid) followTableRows() {
 }
 
 func (a *App) gridSelectionInput(c ui.C, g *scienceGrid, table ui.Box) {
+	if g.stale {
+		// Viva can change row selection during its own keyboard pass.
+		g.selected.Clear()
+		g.state.Select(-1)
+		return
+	}
 	canvas := c.Canvas()
 	g.gridCellPointer(canvas)
 	if g.state.Selection == &g.cells.wholeRows && g.cells.wholeRows.Len() > 0 {
