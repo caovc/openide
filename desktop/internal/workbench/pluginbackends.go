@@ -31,7 +31,8 @@ type pluginServerPreparation struct {
 	pluginID             string
 	revision             uint64
 	retryWithoutProvider bool
-	// noticeToast and noticeTab are read and written only on the UI thread.
+	// These fields are read and written only on the UI thread.
+	ark         scienceArkState
 	noticeToast ui.ToastID
 	noticeTab   *App
 }
@@ -273,6 +274,9 @@ func (a *App) requestPluginServer(languageID string, providersChanged bool) {
 		}
 		session, err := a.plugins.StartLanguageServer(ctx, entries, languageID, request)
 		return func(a *App) {
+			if languageID == "r" {
+				preparation.ark = scienceArkInstallation(entries)
+			}
 			a.finishPluginServerPreparation(preparation, languageID, failedPluginID, failedVersion, session, err)
 		}
 	})
@@ -392,6 +396,9 @@ func (a *App) finishPluginServerPreparation(preparation *pluginServerPreparation
 		// result reaches this window. It must still dispose that late session.
 		a.stopPluginSession(session)
 		session, err = nil, context.Canceled
+	}
+	if languageID == "r" && a.project == preparation.project {
+		a.editor.lsp.ark = preparation.ark
 	}
 	a.finishPluginServerStart(preparation.project, languageID, pluginID, version, session, err)
 	if retryWithoutProvider && session == nil && err == nil && a.project == preparation.project {

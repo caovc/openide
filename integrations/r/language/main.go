@@ -55,6 +55,14 @@ func run(ctx context.Context) error {
 	if err := os.MkdirAll(state, 0700); err != nil {
 		return err
 	}
+	env := os.Environ()
+	if runtime.GOOS == "darwin" {
+		home, err := findMacRHome(ctx, macRHomes)
+		if err != nil {
+			return err
+		}
+		env = macREnvironment(home)
+	}
 	lifetime, cancel := context.WithCancel(ctx)
 	defer cancel()
 	boot, stop := context.WithTimeout(lifetime, 20*time.Second)
@@ -79,10 +87,10 @@ func run(ctx context.Context) error {
 	}
 	cmd := exec.Command(ark, "--connection_file", file, "--session-mode", mode,
 		"--default-repos", "none", "--", "--interactive", "--vanilla")
-	cmd.Env = append(os.Environ(), "RUST_LOG=error")
+	cmd.Env = append(env, "RUST_LOG=error")
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
-		return err
+		return fmt.Errorf("cannot start the bundled Ark executable. Check its permissions and CPU architecture: %w", err)
 	}
 	done := make(chan int, 1)
 	go func() {
@@ -96,7 +104,7 @@ func run(ctx context.Context) error {
 	p, err = s.register(registration)
 	if err != nil {
 		if lifetime.Err() != nil {
-			return errors.New("Ark stopped during startup. Check R_HOME and the R installation")
+			return errors.New("Ark stopped during startup. Check that R_HOME contains a shared R library for the same CPU architecture as Ark")
 		}
 		return fmt.Errorf("registering Ark: %w", err)
 	}

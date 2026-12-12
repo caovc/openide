@@ -113,7 +113,7 @@ func (a *App) lspStatusText() string {
 		}
 		return i18n.Shared(a.language(), "desktop.status.lspFailed")
 	}
-	return ""
+	return a.scienceArkStatus().label(a.language())
 }
 
 // lspPhase is what a server is doing, as the status bar and its menu say it.
@@ -367,7 +367,7 @@ func (a *App) lspStatusMenu(c ui.C, anchor ui.Box) {
 		menu.Above()
 		menu.WidthRange(240, 380)
 		menu.Label(i18n.Shared(language, "native.languageServices"))
-		if len(servers) == 0 && len(failed) == 0 && len(preparations) == 0 {
+		if !a.scienceArkMenu(c, menu, p) && len(servers) == 0 && len(failed) == 0 && len(preparations) == 0 {
 			menu.Item(i18n.Shared(language, "native.noRegisteredLanguageServers")).Disabled(true)
 		}
 		for _, preparation := range preparations {
@@ -415,6 +415,8 @@ func (a *App) lspStatusMenu(c ui.C, anchor ui.Box) {
 			description, icon := failedText, icons.CircleX
 			if entry.untrusted {
 				description, icon = i18n.Shared(language, "desktop.status.lspSafeMode"), icons.Lock
+			} else if entry.pluginID == scienceArkID {
+				description += " · " + i18n.Shared(language, "desktop.science.lsp.runtime")
 			}
 			if entry.version != "" {
 				description += " · " + entry.version

@@ -88,6 +88,8 @@ func (s *lspLogClearedSet) contains(rec core.LogRecord) bool {
 
 // lspLogState is the state of the LSP Logs tab and of the status bar's server menu.
 type lspLogState struct {
+	// ark records the plugin inventory seen when resolving R for this workspace.
+	ark scienceArkState
 	// plugin is the server whose log is shown; empty selects the first.
 	plugin string
 	// minLevel is the minimum severity queried from Core; empty defaults to DEBUG.
