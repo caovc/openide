@@ -100,6 +100,11 @@ func TestLanguageServerReadsActualPluginPreferenceLayersBeforePlanning(t *testin
 			if !errors.Is(err, errSettingsPlanCaptured) {
 				t.Fatalf("plan boundary: %v", err)
 			}
+			state := kernel.directories.WorkspaceStateDirectory
+			want := filepath.Join(pluginpkg.VersionStateRoot(plugins, entry.Installed.ID, entry.Installed.Version), "workspaces", WorkspaceKey(workspace))
+			if info, statErr := os.Stat(state); statErr != nil || !info.IsDir() || state != want {
+				t.Fatalf("workspace state %q, want a writable directory at %q: %v", state, want, statErr)
+			}
 			if string(kernel.directories.Settings["flag"]) != "false" || string(kernel.directories.ProjectSettings["flag"]) != "true" {
 				t.Fatalf("actual settings were ignored: global=%s project=%s", kernel.directories.Settings["flag"], kernel.directories.ProjectSettings["flag"])
 			}

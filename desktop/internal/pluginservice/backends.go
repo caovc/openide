@@ -178,6 +178,14 @@ func (s *Service) StartLanguageServer(ctx context.Context, entries []pluginmanag
 		start.WorkspaceStateDirectory = resolved.directories.workspaceState
 		temporary = resolved.directories.temporary
 		launch = resolved.configuration
+	} else if workspaceContext.Path != "" {
+		// A declarative server can also reference ${workspaceStateDir}.
+		// Keep it with the writable state of this installed version. A digest
+		// separates workspaces without appending a project path to the package.
+		start.WorkspaceStateDirectory = filepath.Join(stateDirectory, "workspaces", WorkspaceKey(workspaceContext.Path))
+		if stateErr := os.MkdirAll(start.WorkspaceStateDirectory, 0o700); stateErr != nil {
+			return fail(stateErr)
+		}
 	}
 	if _, contextErr := s.workspaceForBackend(ctx, request); contextErr != nil {
 		removeTemporary(temporary)
@@ -318,7 +326,7 @@ func removeTemporary(directory string) {
 // The error summarises plugins whose manifests could not be read; the others are
 // still searched, so one broken package does not hide a working provider.
 func (s *Service) LanguageServerProvider(ctx context.Context, entries []pluginmanager.Entry, languageID string) (pluginmanager.Entry, bool, error) {
-	if s == nil || languageID == "" {
+	if s == nil || languageID == "" || pluginprofile.SyntaxOnly(languageID) {
 		return pluginmanager.Entry{}, false, nil
 	}
 	var failures []error
