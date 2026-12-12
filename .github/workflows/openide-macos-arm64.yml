@@ -59,9 +59,19 @@ jobs:
         run: |
           chmod 0755 "$LITHE_REMOTE_SERVER_STAGE"/*/lithe-remote-server
           ./scripts/ci/openide-macos-arm64/preview.sh package
-      - name: Test Ark, the R console, grids and package discovery
-        timeout-minutes: 20
-        run: ./scripts/ci/openide-macos-arm64/preview.sh verify
+      - name: Validate Homebrew R, the Ark adapter and UTF-8 output
+        timeout-minutes: 7
+        env:
+          OPENIDE_PREVIEW_LIBRARY: ${{ runner.temp }}/openide-r-library
+        run: ./scripts/ci/openide-macos-arm64/preview.sh adapter
+      - name: Test the desktop R console, grids and package discovery
+        timeout-minutes: 25
+        env:
+          OPENIDE_PREVIEW_LIBRARY: ${{ runner.temp }}/openide-r-library
+          # Leave room for the OS and the linker on shared Apple Silicon.
+          GOMAXPROCS: '2'
+          GOMEMLIMIT: 5200MiB
+        run: ./scripts/ci/openide-macos-arm64/preview.sh desktop
       - uses: actions/upload-artifact@v7
         with:
           name: OpenIDE-macOS-arm64

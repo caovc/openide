@@ -19,7 +19,7 @@ mkdir -p "$out/Plugins"
 # the script without arguments still produces and verifies the full preview.
 phase="${1:-all}"
 case "$phase" in
-    all|package|r-runtime|verify) ;;
+    all|package|r-runtime|verify|adapter|desktop) ;;
     *) printf 'Unexpected preview phase: %s\n' "$phase" >&2; exit 2 ;;
 esac
 r_version="$(node -p "require('./integrations/r/language/io.github.caovc.r/plugin.json').version")"
@@ -96,52 +96,57 @@ fi
 
 # The verify step must use the application and ZIP built at this commit.
 [[ "$(cat "$out/COMMIT.txt")" == "$(git rev-parse HEAD)" ]]
-# A Cellar prefix can expose lib/libR.dylib while only lib/R contains
-# library/base/DESCRIPTION. --version bypasses runtime discovery, so exercise
-# the packaged adapter with the Homebrew launcher and no inherited R_HOME.
-# macOS aliases /var/folders to /private/var/folders. Use the same
-# physical path for document URIs and runtime-resolved definitions.
 r_test_tmp="$(cd "$work" && pwd -P)"
-(cd integrations/r/language && TMPDIR="$r_test_tmp" go test -count=1 -run 'TestFindMacRHome|TestMacHomebrew|TestMacREnvironment' ./...)
 r_bin="$(brew --prefix r)/bin"
 # Exercise multibyte replies even on a runner without a login locale.
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
-real_home="$(env -u R_HOME "$r_bin/R" RHOME)"
-test -f "$real_home/library/base/DESCRIPTION"
-test -f "$real_home/lib/libR.dylib"
-printf 'Testing Ark %s with Homebrew R at %s\n' "$r_version" "$real_home"
-env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" node --test --test-name-pattern='Ark serves a real R document' \
-    integrations/r/language/ark.test.mjs
+r_library="${OPENIDE_PREVIEW_LIBRARY:-$r_test_tmp/library}"
+mkdir -p "$r_library" "$r_test_tmp/console"
+unzip -q "$out/Plugins/R-Posit-Ark.zip" -d "$r_test_tmp/console"
+if [[ "$phase" != desktop ]]; then
+    # A Cellar prefix can expose lib/libR.dylib while only lib/R contains
+    # library/base/DESCRIPTION. --version bypasses runtime discovery, so exercise
+    # the packaged adapter with the Homebrew launcher and no inherited R_HOME.
+    # macOS aliases /var/folders to /private/var/folders. Use the same
+    # physical path for document URIs and runtime-resolved definitions.
+    (cd integrations/r/language && TMPDIR="$r_test_tmp" go test -count=1 -run 'TestFindMacRHome|TestMacHomebrew|TestMacREnvironment' ./...)
+    real_home="$(env -u R_HOME "$r_bin/R" RHOME)"
+    test -f "$real_home/library/base/DESCRIPTION"
+    test -f "$real_home/lib/libR.dylib"
+    printf 'Testing Ark %s with Homebrew R at %s\n' "$r_version" "$real_home"
+    env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" node --test --test-name-pattern='Ark serves a real R document' \
+        integrations/r/language/ark.test.mjs
+    env -u R_HOME R_LIBS_USER="$r_library" "$r_bin/Rscript" --vanilla -e '
+        options(timeout = 90, Ncpus = 2)
+        if (!requireNamespace("jsonlite", quietly = TRUE)) {
+            install.packages("jsonlite", lib = Sys.getenv("R_LIBS_USER"), repos = "https://cloud.r-project.org",
+                             dependencies = FALSE, type = "source")
+        }
+        stopifnot(requireNamespace("jsonlite", quietly = TRUE), isTRUE(l10n_info()[["UTF-8"]]))'
+    if ! (cd integrations/r/language && env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_library" \
+        OPENIDE_TEST_ARK_ADAPTER="$r_test_tmp/console/io.github.caovc.r/bin/openide-ark-lsp" \
+        go test -v -count=1 -timeout=120s -run '^TestConsoleArkReattachIntegration$' .) 2>&1 | tee "$work/reattach.log"; then
+        grep -E -- '--- FAIL:|\.go:[0-9]+:|^panic:' "$work/reattach.log" | head -8 |
+            while IFS= read -r line; do printf '::error title=Ark adapter::%s\n' "${line//%/%25}"; done
+        exit 1
+    fi
+    grep -q '^--- PASS: TestConsoleArkReattachIntegration ' "$work/reattach.log"
+    env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_library" \
+        node --test --test-reporter=tap --test-name-pattern='Ark (sends only Shiny|publishes the active merged sink|askpass requests masked input)|console truncation keeps' integrations/r/session/session.test.mjs \
+        | tee "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - Ark sends only Shiny.*settings$' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - Ark publishes the active merged sink.*execution$' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - Ark askpass requests masked input.*result$' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - console truncation keeps.*replies$' "$work/opener.log"
+    if [[ "$phase" == adapter ]]; then exit 0; fi
+fi
 # Link the same immutable seed into the workbench test after the packaging
 # script has cleaned its inputs. Never write into the signed application.
-mkdir -p "$r_test_tmp/library" "$r_test_tmp/console"
-unzip -q "$out/Plugins/R-Posit-Ark.zip" -d "$r_test_tmp/console"
 seed=desktop/internal/pluginservice/bundled-plugin
 test ! -e "$seed.zip" && test ! -e "$seed.json" || exit 1
 trap 'rm -f -- "$seed.zip" "$seed.json"; rm -rf -- "$work"' EXIT
 cp "$r_test_tmp/console/io.github.caovc.r/plugin.json" "$seed.json"
 cp "$out/Plugins/R-Posit-Ark.zip" "$seed.zip"
-env -u R_HOME R_LIBS_USER="$r_test_tmp/library" "$r_bin/Rscript" --vanilla -e '
-    options(timeout = 90, Ncpus = 2)
-    if (!requireNamespace("jsonlite", quietly = TRUE)) {
-        install.packages("jsonlite", lib = Sys.getenv("R_LIBS_USER"), repos = "https://cloud.r-project.org",
-                         dependencies = FALSE, type = "source")
-    }
-    stopifnot(requireNamespace("jsonlite", quietly = TRUE), isTRUE(l10n_info()[["UTF-8"]]))'
-if ! (cd integrations/r/language && env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_test_tmp/library" \
-    OPENIDE_TEST_ARK_ADAPTER="$r_test_tmp/console/io.github.caovc.r/bin/openide-ark-lsp" \
-    go test -v -count=1 -timeout=120s -run '^TestConsoleArkReattachIntegration$' .) 2>&1 | tee "$work/reattach.log"; then
-    grep -E -- '--- FAIL:|\.go:[0-9]+:|^panic:' "$work/reattach.log" | head -8 |
-        while IFS= read -r line; do printf '::error title=Ark adapter::%s\n' "${line//%/%25}"; done
-    exit 1
-fi
-grep -q '^--- PASS: TestConsoleArkReattachIntegration ' "$work/reattach.log"
-env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_test_tmp/library" \
-    node --test --test-reporter=tap --test-name-pattern='Ark (sends only Shiny|publishes the active merged sink|askpass requests masked input)' integrations/r/session/session.test.mjs \
-    | tee "$work/opener.log"
-grep -Eq '^ok [0-9]+ - Ark sends only Shiny.*settings$' "$work/opener.log"
-grep -Eq '^ok [0-9]+ - Ark publishes the active merged sink.*execution$' "$work/opener.log"
-grep -Eq '^ok [0-9]+ - Ark askpass requests masked input.*result$' "$work/opener.log"
 # Link the large workbench suite once, with the packaged plugin. Require
 # a PASS for every named test, including the grid's native Command bindings.
 preview_tests=(
@@ -162,10 +167,10 @@ preview_tests=(
     TestScienceGridCatalogOrdinal TestScienceGridCatalogRowNames
 )
 preview_pattern="$(IFS='|'; printf '^(%s)$' "${preview_tests[*]}")"
-if ! env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_test_tmp/library" \
+if ! env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_library" \
     OPENIDE_TEST_R=1 OPENIDE_TEST_R_PLUGIN="$r_test_tmp/console/io.github.caovc.r" \
     OPENIDE_TEST_ARK_ADAPTER="$r_test_tmp/console/io.github.caovc.r/bin/openide-ark-lsp" \
-    ./scripts/desktop/desktop-go.sh test -v -count=1 -timeout=300s \
+    ./scripts/desktop/desktop-go.sh test -p=1 -v -count=1 -timeout=300s \
     -tags 'vivahead lithevisual openide_bundled_plugin' -run "$preview_pattern" \
     ./internal/workbench ./internal/datasession ./internal/pluginservice 2>&1 | tee "$work/console.log"; then
     grep -E -- '--- FAIL:|\.go:[0-9]+:|^panic:' "$work/console.log" | head -8 |
