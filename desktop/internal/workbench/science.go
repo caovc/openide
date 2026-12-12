@@ -39,9 +39,19 @@ func (s *scienceState) active() *integrations.Provider {
 	return integrations.Providers()[0]
 }
 
+func (a *App) stopScienceClient(client *datasession.Client) {
+	client.Close()
+	a.background(nil, 5*time.Second, func(ctx context.Context) func(*App) {
+		if err := client.Wait(ctx); err != nil {
+			a.backgroundFailedIn(ctx, "science_shutdown", documentLogError(err))
+		}
+		return nil
+	})
+}
+
 func (a *App) closeScience(p *project) {
 	if s := &p.science; s.client != nil {
-		s.client.Close()
+		a.stopScienceClient(s.client)
 	}
 	p.science = scienceState{tab: "console"}
 }
@@ -207,14 +217,10 @@ func (a *App) sendScience(p *project, req datasession.Request) {
 			s.tab = "console"
 			s.panels.console.view.ScrollToEnd()
 		}
-		// Evaluations and package operations may run for a long time. Stop is
-		// always available. Bound metadata and setup requests independently.
-		timeout := time.Minute
-		switch req.Op {
-		case "execute", "install", "load", "remove", "update", "renvInit", "renvRestore", "renvSnapshot", "renvStatus":
-			timeout = 0
-		}
-		a.background(p, timeout, func(ctx context.Context) func(*App) {
+		// Even inspecting a value may run user code. Cancelling an RPC would
+		// discard the whole workspace, so only an explicit stop or project
+		// teardown can interrupt an active interpreter.
+		a.background(p, 0, func(ctx context.Context) func(*App) {
 			reply, err := client.Do(ctx, req)
 			return func(a *App) {
 				if p.science.client != client {
@@ -238,7 +244,7 @@ func (a *App) receiveScience(p *project, req datasession.Request, r datasession.
 	if err != nil {
 		a.operationFailed("data_session", err)
 		provider := s.active()
-		s.client.Close()
+		a.stopScienceClient(s.client)
 		s.client = nil
 		s.objects, s.packages, s.table = nil, nil, nil
 		s.scienceViewers = scienceViewers{}

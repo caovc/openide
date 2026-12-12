@@ -39,6 +39,7 @@ type Client struct {
 	in          *os.File
 	out         *bufio.Scanner
 	done        chan struct{}
+	cleanupErr  error
 	diagnostics struct {
 		sync.Mutex
 		text strings.Builder
@@ -47,11 +48,33 @@ type Client struct {
 
 func New(parent context.Context, provider *integrations.Provider, root string) *Client {
 	ctx, cancel := context.WithCancel(parent)
-	return &Client{ctx: ctx, cancel: cancel, provider: provider, root: root, done: make(chan struct{})}
+	c := &Client{ctx: ctx, cancel: cancel, provider: provider, root: root, done: make(chan struct{})}
+	// A successful start transfers ownership of done to the process waiter.
+	// Cover cancellation before or during a failed start as well.
+	context.AfterFunc(ctx, func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.in == nil {
+			close(c.done)
+		}
+	})
+	return c
 }
 
 // Close is non-blocking, including during startup or a blocked evaluation.
 func (c *Client) Close() { c.cancel() }
+
+// Wait closes the session and joins its process tree and artifact cleanup.
+// It is only called from background tasks with a bounded shutdown context.
+func (c *Client) Wait(ctx context.Context) error {
+	c.Close()
+	select {
+	case <-c.done:
+		return c.cleanupErr
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
 
 func (c *Client) log(s string) {
 	c.diagnostics.Lock()
@@ -98,13 +121,14 @@ func (c *Client) start() error {
 	defer input.Close()
 	reader, writer := io.Pipe()
 	c.out = bufio.NewScanner(reader)
-	c.out.Buffer(make([]byte, 64<<10), maxFrame)
+
 	spec := buildprocess.Spec{Executable: executable, Arguments: append(args, dir), WorkingDirectory: c.root, Stdin: input}
 	// A session may run child commands that also write JSON to stdout.
 	if provider.Framed {
 		c.prefix = "OPENIDE-" + rand.Text() + ":"
 		spec.Environment = map[string]string{"OPENIDE_REPLY_PREFIX": c.prefix}
 	}
+	c.out.Buffer(make([]byte, 64<<10), maxFrame+len(c.prefix)+2)
 	// EOF allows an idle workspace to release COM objects on its owning thread.
 	// Force termination of the process tree if an evaluation prevents shutdown.
 	process, err := buildprocess.Start(context.WithoutCancel(c.ctx), spec, func(stream buildprocess.Stream, chunk string) {
@@ -137,7 +161,7 @@ func (c *Client) start() error {
 		stop()
 		in.Close()
 		writer.CloseWithError(err)
-		os.RemoveAll(dir)
+		c.cleanupErr = os.RemoveAll(dir)
 		close(c.done)
 	}()
 	return nil

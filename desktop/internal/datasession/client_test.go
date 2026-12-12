@@ -88,3 +88,43 @@ func TestSessionTransport(t *testing.T) {
 		t.Fatal("closed session respawned")
 	}
 }
+
+func TestSessionWaitBeforeStart(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	for _, started := range []bool{false, true} {
+		c := New(ctx, &integrations.Provider{Executable: "openide-absent-runtime-for-test"}, t.TempDir())
+		if started {
+			if _, err := c.Do(ctx, Request{Op: "start"}); err == nil {
+				t.Fatal("unexpected successful launch")
+			}
+		}
+		if err := c.Wait(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestSessionWaitInterruptedProcess(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("OPENIDE_TEST_R=1 runs the bundled service with a local R installation")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	c := New(ctx, &integrations.R, t.TempDir())
+	defer c.Close()
+	if _, err := c.Do(ctx, Request{Op: "start"}); err != nil {
+		t.Fatal(err)
+	}
+	interrupted, stop := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer stop()
+	if _, err := c.Do(interrupted, Request{Op: "execute", Code: "Sys.sleep(60)"}); err == nil {
+		t.Fatal("expected cancellation")
+	}
+	if err := c.Wait(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(c.dir); !os.IsNotExist(err) {
+		t.Fatal("session files survived shutdown")
+	}
+}
