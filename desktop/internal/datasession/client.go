@@ -187,6 +187,9 @@ func (c *Client) exchange(req Request) (Response, error) {
 	}
 	for c.out.Scan() {
 		line := c.out.Bytes()
+		if len(line) == 0 {
+			continue
+		}
 		var reply Response
 		// Programs invoked by a session can write directly to its stdout.
 		// Keep incidental diagnostics, but never consume an unrelated reply.

@@ -35,6 +35,7 @@ function fixture(t) {
     RENV_PATHS_SANDBOX: sandbox,
     RENV_CONFIG_REPOS_OVERRIDE: pathToFileURL(join(root, "repo")).href,
   };
+  const diagnostics = [];
   function run(...requests) {
     const input = requests.concat({ op: "stop" })
       .map((request, i) => JSON.stringify({ id: i + 1, ...request }) + "\n").join("");
@@ -43,7 +44,12 @@ function fixture(t) {
     });
     assert.ifError(result.error);
     assert.equal(result.status, 0, result.stderr);
-    const replies = result.stdout.trimEnd().split(/\r?\n/).map(line => JSON.parse(line));
+    const replies = [];
+    for (const line of result.stdout.split(/\r?\n/)) {
+      if (!line) continue;
+      if (line.startsWith("{")) replies.push(JSON.parse(line));
+      else diagnostics.push(line);
+    }
     assert.equal(replies.length, requests.length + 1, result.stderr);
     for (const [index, reply] of replies.entries()) {
       assert.equal(reply.id, index + 1);
@@ -53,7 +59,7 @@ function fixture(t) {
     assert.equal(replies.pop().ok, true);
     return replies;
   }
-  return { project, output, run };
+  return { project, output, run, diagnostics };
 }
 
 function execute(code) {
@@ -81,6 +87,14 @@ test("console persists values, separates diagnostics, and survives parse and eva
   assert.match(final.output, /42/);
 });
 
+test("unterminated stdout after sink removal cannot swallow the current or next response", t => {
+  const { run, diagnostics } = fixture(t);
+  const [first, next] = run(execute('sink(); cat("progress")'), execute("21 * 2"));
+  assert.deepEqual(diagnostics, ["progress"]);
+  assert.equal(first.ok, true);
+  assert.match(next.output, /42/);
+});
+
 test("table paging preserves typed sorting, hidden-column filters and null cells", t => {
   const { run } = fixture(t);
   const table = { op: "table", name: "dat" };
@@ -88,7 +102,7 @@ test("table paging preserves typed sorting, hidden-column filters and null cells
     execute('dat <- data.frame(a = c(10, 2, NA), b = c("A.*", "a.*", "NA")); View(dat)'),
     { ...table, sortColumn: 1, limit: 2, offset: 1, columnOffset: 1 },
     { ...table, query: "A.*", columnLimit: 1, sortColumn: 1, descending: true },
-    { ...table, offset: 100 },
+    { ...table, offset: 100, columnOffset: 100 },
     { ...table, sortColumn: 3 },
     execute('View(matrix(1:6, 2, 3), "sample")'),
     { op: "table", name: "sample", columnOffset: 2 },
@@ -101,6 +115,8 @@ test("table paging preserves typed sorting, hidden-column filters and null cells
   assert.deepEqual(filtered.table.rows, [["10"], ["2"]]);
   assert.equal(filtered.table.total, 2);
   assert.deepEqual(outside.table.rows, []);
+  assert.equal(outside.table.offset, outside.table.total);
+  assert.equal(outside.table.columnOffset, outside.table.totalColumns);
   assert.equal(invalid.ok, false);
   assert.equal(matrix.table.name, "sample");
   assert.deepEqual(page.table.rows, [["5"], ["6"]]);

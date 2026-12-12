@@ -207,8 +207,11 @@ local({
       indices <- indices[order(key[indices], decreasing = isTRUE(request$descending), na.last = TRUE)]
     }
     total <- length(indices)
-    page_rows <- indices[offset + seq_len(max(0L, min(total - offset, limit)))]
-    page_cols <- column_offset + seq_len(max(0L, min(ncol(x) - column_offset, column_limit)))
+    # A table can shrink after the viewer requests a page, e.g. on a new filter.
+    offset <- min(offset, total)
+    column_offset <- min(column_offset, ncol(x))
+    page_rows <- indices[offset + seq_len(min(total - offset, limit))]
+    page_cols <- column_offset + seq_len(min(ncol(x) - column_offset, column_limit))
     cell_count <- length(page_cols) * length(page_rows)
     if (cell_count > 25000L) stop("Please request a smaller page")
     columns <- lapply(page_cols, function(j) {
@@ -492,7 +495,9 @@ local({
       if (nchar(result, type = "bytes") >= 16 * 1024^2) stop("Session result exceeds 16 MiB")
       result
     }, error = function(e) encode(list(id = id, ok = FALSE, error = conditionMessage(e))))
-    cat(encoded, "\n", sep = "")
+    # A subprocess or a user calling sink() can bypass output capture and
+    # leave stdout mid-line. Always begin the response on a fresh line.
+    cat("\n", encoded, "\n", sep = "")
     flush(stdout())
     if (is.list(request) && identical(request$op, "stop")) break
   }
