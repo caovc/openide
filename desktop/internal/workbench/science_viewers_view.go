@@ -29,6 +29,7 @@ func (a *App) drawSciencePlots(c ui.C, p *project) {
 			a.imageCanvasView(c, i18n.Shared(lang, "desktop.science.plots"), canvas)
 		}
 	})
+	a.drawSciencePlotExportDialog(c, p)
 }
 
 func (a *App) drawScienceWidget(c ui.C, p *project) {

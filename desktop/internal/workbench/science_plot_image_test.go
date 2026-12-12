@@ -140,7 +140,7 @@ func TestSciencePlotSnapshotMatchesDisplayedPNG(t *testing.T) {
 	}
 	red := color.NRGBA{R: 255, A: 255}
 	save(red)
-	display, digest, err := decodeSciencePlot(source, limit, 64)
+	display, _, digest, err := decodeSciencePlot(source, limit, 64)
 	if err != nil || color.NRGBAModel.Convert(display.At(0, 0)) != red {
 		t.Fatalf("preview: %v", err)
 	}
@@ -148,7 +148,7 @@ func TestSciencePlotSnapshotMatchesDisplayedPNG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := decodeSciencePlot(source, limit, 63); !errors.Is(err, documentio.ErrTooLarge) {
+	if _, _, _, err := decodeSciencePlot(source, limit, 63); !errors.Is(err, documentio.ErrTooLarge) {
 		t.Fatalf("pixel limit: %v", err)
 	}
 	save(color.NRGBA{B: 255, A: 255})

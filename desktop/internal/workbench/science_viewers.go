@@ -10,6 +10,10 @@ import (
 	"github.com/vivaui/viva/gfx"
 )
 
+// sciencePlotPreviewID is the texture id of the export dialog's preview.
+// It stays distinct from the plot pane so a later chart cannot replace it.
+const sciencePlotPreviewID uint64 = 0x5072657600000001
+
 // Paths belong to the session. Dropping a plot here leaves the file available
 // to any editor tab that is still displaying it.
 type scienceViewers struct {
@@ -17,9 +21,11 @@ type scienceViewers struct {
 	plotIndex                     int
 	plotCanvas, plotLoading       *imageCanvas
 	plotDigest                    [sha256.Size]byte
+	plotPNG                       []byte
 	plotHistoryOpen, plotMoreOpen bool
 	plotExportOpen                bool
 	plotExport                    *sciencePlotExport
+	plotDialog                    *sciencePlotDialog
 	vectorPlots                   map[string][]string
 	vectorPlotReasons             map[string]string
 	widgetPaths                   []string
@@ -58,6 +64,9 @@ func (v *scienceViewers) close() {
 func (v *scienceViewers) selectPlot(index int) {
 	v.plotIndex, v.plotCanvas = index, nil
 	v.plotDigest = [sha256.Size]byte{}
+	v.plotPNG = nil
+	// An open export dialog keeps the plot it pinned. Switching history,
+	// including a plot that arrives while the dialog is up, must not retarget it.
 	v.plotHistoryOpen, v.plotMoreOpen, v.plotExportOpen = false, false, false
 }
 
@@ -98,7 +107,7 @@ func (a *App) sciencePlotCanvas(p *project, path string) *imageCanvas {
 	a.makeImageCanvas(canvas)
 	v.plotCanvas, v.plotLoading = canvas, canvas
 	a.background(p, 0, func(ctx context.Context) func(*App) {
-		decoded, digest, err := decodeSciencePlot(path, viewerImageBytes, viewerImagePixels)
+		decoded, raw, digest, err := decodeSciencePlot(path, viewerImageBytes, viewerImagePixels)
 		var bitmap gfx.Bitmap
 		if err == nil {
 			bitmap = bgra.Bitmap(decoded, 0x506c6f7400000000)
@@ -118,8 +127,20 @@ func (a *App) sciencePlotCanvas(p *project, path string) *imageCanvas {
 			}
 			bitmap.Version = sciencePlotVersion.Add(1)
 			v.plotDigest = digest
+			v.plotPNG = raw
 			canvas.bitmap, canvas.state = bitmap, canvasReady
 		}
 	})
 	return canvas
+}
+
+func cloneSciencePlotBitmap(b gfx.Bitmap) gfx.Bitmap {
+	pix := make([]byte, len(b.Pix))
+	copy(pix, b.Pix)
+	b.Pix = pix
+	b.ID = sciencePlotPreviewID
+	if b.Version == 0 {
+		b.Version = 1
+	}
+	return b
 }

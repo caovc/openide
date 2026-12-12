@@ -244,6 +244,90 @@
       "platforms": [
         "desktop"
       ]
+    },
+    {
+      "id": "desktop.science.viewer.exportSize",
+      "description": "Size and preview…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.exportWidth",
+      "description": "Width",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.exportHeight",
+      "description": "Height",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.exportDPI",
+      "description": "DPI",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.exportAspect",
+      "description": "Lock aspect ratio",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.exportAspectHelp",
+      "description": "Changing the width or height keeps the plot's recorded shape.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.exportDPIHelp",
+      "description": "Resolution stored in the file. The pixel size changes only when the width or height changes.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.exportPreview",
+      "description": "{width} × {height} pixels at {dpi} DPI ({widthIn} × {heightIn} in).",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "width": "integer",
+        "height": "integer",
+        "dpi": "integer",
+        "widthIn": "string",
+        "heightIn": "string"
+      }
+    },
+    {
+      "id": "desktop.science.viewer.exportSizeInvalid",
+      "description": "Enter a width, height, and DPI greater than zero.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.vectorPage",
+      "description": "PDF and SVG keep the recorded page size. Use an image format to change the size or DPI.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.sourceKept",
+      "description": "The plot file is gone. This export keeps the image from when export was opened and does not run the plotting code again.",
+      "platforms": [
+        "desktop"
+      ]
     }
   ],
   "locales": {
@@ -280,7 +364,18 @@
       "desktop.science.viewer.vectorNoCairo": "This R installation needs Cairo for SVG.",
       "desktop.science.viewer.vectorFailed": "R could not export this plot. Try PNG.",
       "desktop.science.viewer.invalidExtension": "Use the extension for the selected format.",
-      "desktop.science.viewer.conversionLimit": "The image is too large to convert. Use PNG."
+      "desktop.science.viewer.conversionLimit": "The image is too large to convert. Use PNG.",
+      "desktop.science.viewer.exportSize": "Size and preview…",
+      "desktop.science.viewer.exportWidth": "Width",
+      "desktop.science.viewer.exportHeight": "Height",
+      "desktop.science.viewer.exportDPI": "DPI",
+      "desktop.science.viewer.exportAspect": "Lock aspect ratio",
+      "desktop.science.viewer.exportAspectHelp": "Changing the width or height keeps the plot's recorded shape.",
+      "desktop.science.viewer.exportDPIHelp": "Resolution stored in the file. The pixel size changes only when the width or height changes.",
+      "desktop.science.viewer.exportPreview": "{width} × {height} pixels at {dpi} DPI ({widthIn} × {heightIn} in).",
+      "desktop.science.viewer.exportSizeInvalid": "Enter a width, height, and DPI greater than zero.",
+      "desktop.science.viewer.vectorPage": "PDF and SVG keep the recorded page size. Use an image format to change the size or DPI.",
+      "desktop.science.viewer.sourceKept": "The plot file is gone. This export keeps the image from when export was opened and does not run the plotting code again."
     },
     "zh-CN": {
       "desktop.science.viewer.plotHistory": "图表历史",
@@ -315,7 +410,18 @@
       "desktop.science.viewer.vectorNoCairo": "此 R 环境需安装 Cairo 才能导出 SVG。",
       "desktop.science.viewer.vectorFailed": "R 无法导出此图表。请尝试 PNG 格式。",
       "desktop.science.viewer.invalidExtension": "请使用与所选格式匹配的扩展名。",
-      "desktop.science.viewer.conversionLimit": "图片过大，无法转换。请使用 PNG 格式。"
+      "desktop.science.viewer.conversionLimit": "图片过大，无法转换。请使用 PNG 格式。",
+      "desktop.science.viewer.exportSize": "尺寸和预览…",
+      "desktop.science.viewer.exportWidth": "宽度",
+      "desktop.science.viewer.exportHeight": "高度",
+      "desktop.science.viewer.exportDPI": "DPI",
+      "desktop.science.viewer.exportAspect": "锁定宽高比",
+      "desktop.science.viewer.exportAspectHelp": "更改宽度或高度时，保持图表记录时的形状。",
+      "desktop.science.viewer.exportDPIHelp": "写入文件的分辨率。只有更改宽度或高度时，像素尺寸才会改变。",
+      "desktop.science.viewer.exportPreview": "{width} × {height} 像素，{dpi} DPI（{widthIn} × {heightIn} 英寸）。",
+      "desktop.science.viewer.exportSizeInvalid": "请输入大于零的宽度、高度和 DPI。",
+      "desktop.science.viewer.vectorPage": "PDF 和 SVG 保持记录时的页面尺寸。要更改尺寸或 DPI，请使用图片格式。",
+      "desktop.science.viewer.sourceKept": "找不到绘图文件。本次导出保留打开导出时的图像，不会重新运行绘图代码。"
     }
   }
 }

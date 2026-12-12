@@ -105,6 +105,136 @@
       "platforms": [
         "desktop"
       ]
+    },
+    {
+      "id": "desktop.sasResults.runFlow",
+      "description": "SAS results and log panel — Flow",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.runStep",
+      "description": "SAS results and log panel — Step",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.runNumber",
+      "description": "SAS results and log panel — Run",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.runRecord",
+      "description": "SAS results and log panel — Run {run} of {step} in {flow}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "run": "string",
+        "step": "string",
+        "flow": "string"
+      }
+    },
+    {
+      "id": "desktop.sasResults.runPlain",
+      "description": "SAS results and log panel — Run {run}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "run": "string"
+      }
+    },
+    {
+      "id": "desktop.sasResults.export",
+      "description": "SAS results and log panel — Export selected records",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.exportFailed",
+      "description": "SAS results and log panel — The selected records could not be exported ({reason}). The original records are unchanged.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "reason": "string"
+      }
+    },
+    {
+      "id": "desktop.sasResults.exported",
+      "description": "SAS results and log panel — Exported the selected records.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.openLine",
+      "description": "SAS results and log panel — Open the matching source line",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.staleSource",
+      "description": "SAS results and log panel — The source has changed, so the old line was not opened.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.clearTitle",
+      "description": "SAS results and log panel — Choose what to clear",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.clearWarning",
+      "description": "SAS results and log panel — This cannot be undone.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.clearSession",
+      "description": "SAS results and log panel — Clear the current session log",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.clearSelected",
+      "description": "SAS results and log panel — Clear the selected records",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.clearRuns",
+      "description": "SAS results and log panel — Clear all retained runs",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.logFile",
+      "description": "SAS results and log panel — SAS log",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasResults.logName",
+      "description": "SAS results and log panel — sas-log.txt",
+      "platforms": [
+        "desktop"
+      ]
     }
   ],
   "locales": {
@@ -123,7 +253,24 @@
       "desktop.sasResults.all": "All",
       "desktop.sasResults.errors": "Errors",
       "desktop.sasResults.warnings": "Warnings",
-      "desktop.sasResults.notes": "Notes"
+      "desktop.sasResults.notes": "Notes",
+      "desktop.sasResults.runFlow": "Flow",
+      "desktop.sasResults.runStep": "Step",
+      "desktop.sasResults.runNumber": "Run",
+      "desktop.sasResults.runRecord": "Run {run} of {step} in {flow}",
+      "desktop.sasResults.runPlain": "Run {run}",
+      "desktop.sasResults.export": "Export selected records",
+      "desktop.sasResults.exportFailed": "The selected records could not be exported ({reason}). The original records are unchanged.",
+      "desktop.sasResults.exported": "Exported the selected records.",
+      "desktop.sasResults.openLine": "Open the matching source line",
+      "desktop.sasResults.staleSource": "The source has changed, so the old line was not opened.",
+      "desktop.sasResults.clearTitle": "Choose what to clear",
+      "desktop.sasResults.clearWarning": "This cannot be undone.",
+      "desktop.sasResults.clearSession": "Clear the current session log",
+      "desktop.sasResults.clearSelected": "Clear the selected records",
+      "desktop.sasResults.clearRuns": "Clear all retained runs",
+      "desktop.sasResults.logFile": "SAS log",
+      "desktop.sasResults.logName": "sas-log.txt"
     },
     "zh-CN": {
       "desktop.sasResults.libraries": "逻辑库",
@@ -140,7 +287,24 @@
       "desktop.sasResults.all": "全部",
       "desktop.sasResults.errors": "错误",
       "desktop.sasResults.warnings": "警告",
-      "desktop.sasResults.notes": "说明"
+      "desktop.sasResults.notes": "说明",
+      "desktop.sasResults.runFlow": "流程",
+      "desktop.sasResults.runStep": "步骤",
+      "desktop.sasResults.runNumber": "运行",
+      "desktop.sasResults.runRecord": "流程 {flow} 中步骤 {step} 的第 {run} 次运行",
+      "desktop.sasResults.runPlain": "第 {run} 次运行",
+      "desktop.sasResults.export": "导出所选记录",
+      "desktop.sasResults.exportFailed": "所选记录未能导出（{reason}）。原记录仍保留。",
+      "desktop.sasResults.exported": "已导出所选记录。",
+      "desktop.sasResults.openLine": "打开对应的源代码行",
+      "desktop.sasResults.staleSource": "源代码已变化，因此未打开原来的行。",
+      "desktop.sasResults.clearTitle": "选择要清除的范围",
+      "desktop.sasResults.clearWarning": "此操作无法撤销。",
+      "desktop.sasResults.clearSession": "清除当前会话日志",
+      "desktop.sasResults.clearSelected": "清除所选记录",
+      "desktop.sasResults.clearRuns": "清除全部保留的运行",
+      "desktop.sasResults.logFile": "SAS 日志",
+      "desktop.sasResults.logName": "sas-log.txt"
     }
   }
 }
