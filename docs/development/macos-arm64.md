@@ -81,7 +81,7 @@ plot(cars4$wt, cars4$mpg, xlab = "Weight", ylab = "MPG")
 2. 单独执行 `View(demo_named)`，按 id 降序查看行名。通过「… → 列标题」切换列名和标签。执行 `View(demo_complex)` 后双击嵌套单元格查看结构。
 3. 单独执行 `View(demo)`，打开列概览的「净 额 → 本页统计」。默认第一页有 100 行，缺失 25 个值。全表有 120 行，缺失 30 个值。两个比例均为 25%，请留意分母。
 4. 在「净 额」设置筛选，然后执行 `demo <- demo[c(1, 3, 2)]`。旧页会提示刷新。刷新后原第 3 列已变化，应看到列筛选和排序已清除的提示。可重新运行样例文件还原对象。
-5. 还原 `demo` 后在表格底部开启连续滚动，滚到第 120 行再返回。对 group 选择 A 和 B，选择「… → 导出全部结果」，应保存 80 条记录及一行标题。另测只选两格导出，确认范围不同。
+5. 还原 `demo` 后在表格底部开启连续滚动，滚到第 120 行再返回。对 group 选择 A 和 B，选择「… → 导出全部结果」，应保存 80 条记录及一行标题。另测只选两格导出，确认范围不同。单击 id 列中的编号后按 ⌘↓ 移动焦点，再按 ⌘C。确认只复制原来选中的一格，未带出同一行的其他字段。
 6. 在空白会话运行 `OpenIDE-Grid-Checks.R`，分别执行 `View(jb)` 和 `View(jb_wide)`。前者 8 行评分的均值为 16，后者有两个同名 score 列，切到第 65 列应显示标签“随访分数”，末行值为 65008。样例的其他检查目标见[JetBrains 表格功能对照](https://github.com/caovc/openide/blob/feat/data-science-workbench/docs/development/openide-jetbrains-grid-gap.md)。
 
 ## 试用网页组件和 Shiny

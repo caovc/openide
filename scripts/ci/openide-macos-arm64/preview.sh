@@ -92,8 +92,13 @@ node scripts/desktop/science-icon-preview.mjs --check --html "$out/OpenIDE-Icons
 OPENIDE_TEST_CRAN=1 ./scripts/desktop/desktop-go.sh test -count=1 -v -run '^TestLiveCRAN$' ./internal/cranindex | tee "$work/cran.log"
 if grep -q -- '^--- PASS: TestLiveCRAN ' "$work/cran.log"; then
     grep 'packages, map' "$work/cran.log" > "$out/CRAN.txt"
+    count="$(sed -nE 's/^.*: ([0-9]+) packages, map.*/\1/p' "$out/CRAN.txt")"
+    if [[ "$count" =~ ^[0-9]+$ ]]; then
+        printf '::notice title=CRAN::Verified %s packages including ggplot2, dplyr and data.table.\n' "$count"
+    fi
 elif grep -q -- '^--- SKIP: TestLiveCRAN ' "$work/cran.log"; then
     printf '%s\n' 'Skipped live CRAN verification. No mirror was reachable.' > "$out/CRAN.txt"
+    printf '%s\n' '::notice title=CRAN::Live check skipped because no public mirror was reachable.'
 else
     printf '%s\n' 'No CRAN test result.' >&2
     exit 1
@@ -102,20 +107,21 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     cat "$out/CRAN.txt" >> "$GITHUB_STEP_SUMMARY"
 fi
 cp docs/development/openide-jetbrains-grid-demo.R "$out/OpenIDE-Grid-Checks.R"
-env -u R_HOME TMPDIR="$r_test_tmp" "$r_bin/Rscript" --vanilla "$out/OpenIDE-Grid-Checks.R"
+cp docs/development/openide-grid-demo.R "$out/OpenIDE-Grid-Demo.R"
 cp docs/development/openide-session-demo.R "$out/OpenIDE-Session-Demo.R"
-# Exercise the exact copy shipped with the preview, using the same Homebrew R as Ark.
-env -u R_HOME TMPDIR="$r_test_tmp" python3 - "$r_bin/Rscript" "$out/OpenIDE-Session-Demo.R" <<'PY'
+# Run each packaged dataset in a fresh session with the same Homebrew R as Ark.
+env -u R_HOME TMPDIR="$r_test_tmp" python3 - "$r_bin/Rscript" "$out/OpenIDE-Session-Demo.R" \
+    "$out/OpenIDE-Grid-Demo.R" "$out/OpenIDE-Grid-Checks.R" <<'PY'
 import os
 import subprocess
 import sys
 import tempfile
 
-with tempfile.TemporaryDirectory() as home:
-    subprocess.run([sys.argv[1], "--vanilla", sys.argv[2]], check=True, timeout=30,
-                   cwd=home, env=dict(os.environ, HOME=home, R_USER=home))
+for sample in sys.argv[2:]:
+    with tempfile.TemporaryDirectory() as home:
+        subprocess.run([sys.argv[1], "--vanilla", sample], check=True, timeout=30,
+                       cwd=home, env=dict(os.environ, HOME=home, R_USER=home))
 PY
-cp docs/development/openide-grid-demo.R "$out/OpenIDE-Grid-Demo.R"
 cp docs/development/openide-widgets-demo.R "$out/OpenIDE-Widgets-Demo.R"
 cp docs/development/openide-shiny-demo.R "$out/OpenIDE-Shiny-Demo.R"
 cp docs/development/macos-arm64.md "$out/README.md"
