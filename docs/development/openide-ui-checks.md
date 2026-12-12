@@ -19,7 +19,14 @@
 3. 隐藏当前可见的分析页签，同组仍有页签时应自动显示其一。恢复终端按钮时，终端应保持关闭。执行计算或等待代理授权时，不允许更换布局。
 4. 保存 `Rscript` 或 SAS 服务的绝对路径后检查当前会话及下次启动。清空路径并点「应用路径」可恢复自动查找。关闭 R 自动补全后按 Ctrl+空格应仍有提示。在 Windows 的 SAS 设置中开启「保持当前面板」，运行脚本后焦点应留在原面板。
 
+[紧凑窗口中的 SAS 逻辑库和 Git](../screenshots/checks/chrome-stripe-sas-git-light-compact.png)可同时选中。检查蓝色背景的间距、键盘焦点、滚动可达性以及拖放位置。右侧帮助和背景弹窗按相同规则复测。
+
 ## 包管理和变量
+
+- [多类型筛选](../screenshots/checks/science-objects-filter-light-zh-Hans.png)应显示环境、类别和命中数。确认清空全局用户对象时检查完整范围，包环境不可执行清空操作。
+- [批量安装候选](../screenshots/checks/science-install-light-zh-Hans.png)使用离线测试索引。核对分隔符前的包名仍在，候选名、版本和来源对齐。选择候选只能补全，安装由底部按钮提交。
+- [文档页内查找](../screenshots/checks/science-help-topic-dark-zh-find.png)检查命中计数、换行和示例代码高亮。复制示例时检查原始文本。
+- [包项目构建](../screenshots/checks/science-build-light-zh-Hans.png)检查通用运行配置与包任务可同时访问，构建输出保留在底部。
 
 | 同一工作台场景 | 调整前 | 调整后 |
 | --- | --- | --- |
@@ -40,6 +47,8 @@
 | 控制台，区分字段、函数和命名空间候选 | [包导出名](../screenshots/checks/science-console-namespace-light-en.png) | [数据框字段](../screenshots/checks/science-console-columns-dark-zh-Hans.png) |
 
 ## 数据查看和分析
+
+对照[列概览、连续滚动和矩形选区的当前界面](openide-jetbrains-grid-gap.md#对照当前界面)，确认加载范围与匹配行数各自可读。
 
 - [浅色列概览](../screenshots/checks/science-grid-profile-light-zh-Hans.png)和[深色列概览](../screenshots/checks/science-grid-profile-dark-en.png)基于当前页。检查缺失值、数值分布和样本范围的标注。
 - [会话对象](../screenshots/checks/science-objects-dark-zh-Hans.png)、[运行中的 R 控制台](../screenshots/checks/science-interrupt-busy-dark-zh-Hans.png)和 [SAS 任务校验](../screenshots/checks/sas-tasks-validation-light-zh-Hans.png)分别检查对象层级、中断入口和校验反馈。
@@ -62,7 +71,7 @@ export OPENIDE_TEST_R_PLUGIN="$PWD/.artifacts/integrations/r-language/io.github.
 export LITHE_VISUAL_OUTPUT_DIR="$PWD/.artifacts/science-ui"
 mkdir -p "$LITHE_VISUAL_OUTPUT_DIR"
 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' \
-  -count=1 -v -timeout 15m -run '^Test(Science|SAS|VisualScience|VisualSAS|DesktopMenus|VisualDesktopMenus|NativeMenu|StatusBar|VisualStatusBar|VisualStatusPath)' ./internal/workbench
+  -count=1 -v -timeout 15m -run '^Test(Science|SAS|VisualScience|VisualSAS|DesktopMenus|VisualDesktopMenus|NativeMenu|StatusBar|VisualStatusBar|VisualStatusPath|ChromeStripe|VisualChromeStripe)' ./internal/workbench
 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' \
   -count=1 -v -run '^Test(Visual)?ScienceSettings' ./internal/settingswindow
 ```
