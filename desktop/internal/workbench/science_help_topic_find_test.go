@@ -120,3 +120,106 @@ func TestScienceHelpTopicFindNavigation(t *testing.T) {
 		})
 	}
 }
+
+func TestScienceHelpTopicFindReturn(t *testing.T) {
+	doc := scienceHelpTopicSample()
+	for i := 0; i < 30; i++ {
+		doc.Sections = append(doc.Sections, datasession.HelpSection{Kind: "note", Title: "Note", Text: "anchor " + strconv.Itoa(i)})
+	}
+	a, page := scienceHelpTopicPage(doc, i18n.English, false)
+	const draft = "结果 <- iris"
+	a.project.science.panels.prompt.SetText(draft)
+	d, err := app.NewDriver(ui.Configure(page, app.Config{Width: 420, Height: 280}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(d.Pump())
+	v := &a.project.science.panels.docs.topicState
+	// Pump does not paint a scroll made outside input. Row heights above the
+	// viewport stay estimated until those rows are shown, and a later paint
+	// then reports a different first row for the same ScrollTo.
+	settle := func() int {
+		t.Helper()
+		first, same := -1, 0
+		for range 8 {
+			must(d.Paint())
+			next, _ := v.list.Visible()
+			if next == first {
+				same++
+				if same == 2 {
+					return next
+				}
+				continue
+			}
+			first, same = next, 0
+		}
+		return first
+	}
+	show := func(row int) int {
+		t.Helper()
+		v.list.ScrollTo(row, ui.ListStart)
+		return settle()
+	}
+	// Visit the rows above the target so their heights are known. A jump
+	// leaves those rows estimated, and Escape then reports a different first row.
+	for _, row := range []int{0, 8, 16, 24} {
+		show(row)
+	}
+	origin := show(24)
+	if origin < 8 {
+		t.Fatalf("the topic did not leave the top, first row %d", origin)
+	}
+	scienceHelpTopicClick(t, d, "Find on this page")
+	must(d.Type("Fitting"))
+	must(d.Pump())
+	moved, _ := v.list.Visible()
+	if !v.find.visible || v.find.active != 0 || moved >= origin {
+		t.Fatalf("search stayed at row %d, match %d", moved, v.find.active)
+	}
+	must(d.Key(gfx.KeyEscape, 0))
+	back := settle()
+	if v.find.visible || back != origin || a.project.science.panels.prompt.Text() != draft ||
+		a.project.science.client != nil || len(a.project.science.panels.history) != 0 || a.project.trust.asking {
+		t.Fatalf("Escape returned to row %d, want %d", back, origin)
+	}
+}
+
+func TestScienceHelpTopicFindShortcut(t *testing.T) {
+	h, s := scienceConsoleHarness(t)
+	a, p := h.app, h.app.project
+	d := openAgentContextFile(t, h, "analysis.R", "median(x)\n")
+	a.layout.right, a.layout.rightLower = 448, 420
+	s.receiveHelp(datasession.Request{Op: "help", Query: "lm"}, datasession.Response{Help: "lm text", Document: scienceHelpTopicSample()})
+	const draft = "结果 <- iris"
+	s.panels.prompt.SetText(draft)
+	a.selectScienceTool(p, itemScienceHelp)
+	h.redraw()
+	h.settleChain()
+	h.clickLabeled("Fitting Linear Models")
+	ok, err := h.driver.ShortcutChord(primaryModifier(), 'f')
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.settleChain()
+	v := &s.panels.docs.topicState
+	if !v.find.visible || d.find.open {
+		t.Fatalf("Primary+F handled=%v topicFind=%v editorFind=%v", ok, v.find.visible, d.find.open)
+	}
+	h.typeText("speed")
+	h.settleChain()
+	if v.find.total == 0 || s.panels.prompt.Text() != draft || len(s.panels.history) != 0 || s.client != nil || documentText(d) != "median(x)\n" {
+		t.Fatal("page find executed an example or changed the console draft")
+	}
+	h.key(gfx.KeyEscape)
+	h.settleChain()
+	if v.find.visible || s.panels.prompt.Text() != draft || s.client != nil {
+		t.Fatal("Escape left the page find open or changed the draft")
+	}
+}

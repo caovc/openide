@@ -20,6 +20,8 @@ type scienceHelpTopicFind struct {
 	language               i18n.Language
 	matches                []scienceHelpTopicMatch
 	current, active, total int
+	origin                 int
+	saved                  bool
 }
 
 type scienceHelpTopicMatch struct {
@@ -31,6 +33,43 @@ func (f *scienceHelpTopicFind) close() {
 	f.field.SetText("")
 	f.query, f.count, f.matches = "", "", nil
 	f.current, f.total, f.active = 0, 0, -1
+	f.origin, f.saved = 0, false
+}
+
+// Remember the row that was on screen before matches moved it. Esc, the close
+// button and the find toggle all return there.
+func (v *scienceHelpTopicState) scienceHelpEditorOpenFind() {
+	if !v.find.visible {
+		first, _ := v.list.Visible()
+		if first < 0 {
+			first = 0
+		}
+		if !v.find.saved {
+			v.find.origin, v.find.saved = first, true
+		}
+		v.find.visible = true
+	}
+	v.find.focus = true
+}
+
+func (v *scienceHelpTopicState) scienceHelpEditorDismissFind() {
+	row, saved := v.find.origin, v.find.saved
+	v.find.close()
+	if saved {
+		// Visible().First includes rows laid out above the viewport. ScrollTo
+		// puts its row at the top, so restoring First itself stops short.
+		v.list.ScrollTo(scienceHelpTopicScrollRow(row), ui.ListStart)
+	}
+}
+
+// scienceHelpTopicScrollRow is the row ScrollTo aligns with the top so that
+// Visible reports first again. A Viva list lays out two rows above the viewport.
+func scienceHelpTopicScrollRow(first int) int {
+	const laidOutAbove = 2
+	if first <= 0 {
+		return 0
+	}
+	return first + laidOutAbove
 }
 
 func (v *scienceHelpTopicState) search(lang i18n.Language) {
@@ -82,7 +121,7 @@ func (v *scienceHelpTopicState) findKey(event gfx.KeyEvent) gfx.EventResult {
 	}
 	switch {
 	case event.Key == gfx.KeyEscape && event.Modifiers == 0:
-		v.find.close()
+		v.scienceHelpEditorDismissFind()
 	case event.Key == gfx.KeyEnter && event.Modifiers == ui.Shift, event.Key == gfx.KeyUp && event.Modifiers == 0:
 		v.moveMatch(-1)
 	case (event.Key == gfx.KeyEnter || event.Key == gfx.KeyDown) && event.Modifiers == 0:
@@ -122,7 +161,7 @@ func (a *App) scienceHelpTopicFindBar(c ui.C, v *scienceHelpTopicState) {
 			c.Canvas().RequestFocusOnce(id)
 		}
 		if _, clicked := a.toolIconButton(c.Part("close"), i18n.Shared(lang, "desktop.science.helpTopic.closeFind"), icons.X, false, false); clicked {
-			f.close()
+			v.scienceHelpEditorDismissFind()
 		}
 	}
 	line := func() ui.Box {

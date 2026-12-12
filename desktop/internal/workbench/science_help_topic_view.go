@@ -28,6 +28,9 @@ func (a *App) scienceHelpTopic(c ui.C, p *project, doc *datasession.HelpDocument
 		ui.Divider(c)
 		wide := c.AtLeast(ui.Width(355))
 		lang := a.language()
+		// The row is the clickable text. Its name is the words the reader sees,
+		// so a title and an example can be focused without becoming actions.
+		v.list.Name = func(i int) string { return scienceHelpTopicRowName(v, i, lang) }
 		needle := v.find.query
 		// Native highlighting checks each drawn glyph against the needle.
 		// Long pasted passages still get the matching row and its count.
@@ -89,6 +92,30 @@ func (a *App) scienceHelpTopic(c ui.C, p *project, doc *datasession.HelpDocument
 	})
 }
 
+func scienceHelpTopicRowName(v *scienceHelpTopicState, index int, lang i18n.Language) string {
+	if v == nil || index < 0 || index >= len(v.rows) {
+		return ""
+	}
+	text := v.rowText(index, lang)
+	switch v.rows[index].kind {
+	case helpTopicHeading:
+		if text[1] != "" {
+			return text[1]
+		}
+		return text[0]
+	case helpTopicSection, helpTopicContinuation:
+		if text[1] != "" {
+			return text[1]
+		}
+		return text[0]
+	default:
+		if text[0] != "" {
+			return text[0]
+		}
+		return text[1]
+	}
+}
+
 func (a *App) scienceHelpTopicNavigation(c ui.C, p *project, v *scienceHelpTopicState) {
 	doc, lang := v.document, a.language()
 	ui.Row(c).FillWidth().Height(panelHeaderHeight).Shrink(0).Items(ui.Center).Gap(5).PadX(6).Children(func() {
@@ -104,9 +131,9 @@ func (a *App) scienceHelpTopicNavigation(c ui.C, p *project, v *scienceHelpTopic
 		ui.Spacer(c)
 		if _, clicked := a.toolIconButton(c.Part("find"), i18n.Shared(lang, "desktop.science.helpTopic.find"), icons.Search, v.find.visible, false); clicked {
 			if v.find.visible {
-				v.find.close()
+				v.scienceHelpEditorDismissFind()
 			} else {
-				v.find.visible, v.find.focus = true, true
+				v.scienceHelpEditorOpenFind()
 			}
 		}
 		label := i18n.Shared(lang, "desktop.science.helpTopic.sections")

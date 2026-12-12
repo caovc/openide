@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
@@ -140,5 +141,61 @@ func TestScienceHelpTopicCopyAndNavigate(t *testing.T) {
 	a.scienceHelpTopicNavigate(p, v, scienceHelpTopicSample(), "stats", "lm")
 	if p.science.client != nil || p.science.busy || p.trust.asking {
 		t.Fatal("invalid or stale links escaped the topic")
+	}
+}
+
+func TestScienceHelpTopicExampleDraft(t *testing.T) {
+	doc := scienceHelpTopicSample()
+	doc.Sections[4].Text += "\nstop('never run documentation')\n"
+	a, page := scienceHelpTopicPage(doc, i18n.English, false)
+	const draft = "结果 <- iris"
+	a.project.science.panels.prompt.SetText(draft)
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 420, Height: 320}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+	if err := driver.Pump(); err != nil {
+		t.Fatal(err)
+	}
+	v := &a.project.science.panels.docs.topicState
+	row := -1
+	for i, item := range v.rows {
+		if strings.Contains(item.body, "stop('never run documentation')") {
+			row = i
+			break
+		}
+	}
+	if row < 0 {
+		t.Fatal("the example was not kept as its own text")
+	}
+	v.list.ScrollTo(row, ui.ListStart)
+	v.list.Select(row)
+	// The example row is below the first screen. Paint applies ScrollTo;
+	// Pump does not repaint a change made outside an event.
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	clicked := false
+	for _, hit := range driver.Snapshot().Hits {
+		if strings.Contains(hit.Label, "stop('never run documentation')") && !hit.Disabled {
+			at := center(hit.Bounds)
+			if err := driver.Click(at.X, at.Y); err != nil {
+				t.Fatal(err)
+			}
+			clicked = true
+			break
+		}
+	}
+	if !clicked {
+		t.Fatal("example text was not clickable")
+	}
+	if err := driver.Pump(); err != nil {
+		t.Fatal(err)
+	}
+	p := a.project
+	if p.science.panels.prompt.Text() != draft || len(p.science.panels.history) != 0 || p.science.client != nil ||
+		p.science.busy || p.trust.asking {
+		t.Fatal("scrolling or selecting an example changed the console draft or ran it")
 	}
 }

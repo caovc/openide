@@ -25,11 +25,18 @@ func scienceClearShortcut(box ui.Box) bool {
 	return clear
 }
 
-// Handle only these exact chords before the window and editor keymaps. The
-// editor keeps Command-L for Go to Line on macOS.
+// Handle these chords before the window and editor keymaps. The editor keeps
+// Command-L for Go to Line on macOS. F1 looks up R help and does not insert text.
 func (a *App) scienceRShortcut(event gfx.KeyEvent) bool {
 	p := a.project
-	if event.Release || event.Target.IsZero() || p == nil || event.Text == "" {
+	if event.Release || event.Target.IsZero() || p == nil {
+		return false
+	}
+	// F1 has no text. The assignment and pipe chords below are unchanged.
+	if event.Key == gfx.KeyF1 && event.Modifiers == 0 {
+		return a.scienceHelpEditorKey(p, event)
+	}
+	if event.Text == "" {
 		return false
 	}
 	operator := ""

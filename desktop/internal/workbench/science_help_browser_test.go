@@ -137,3 +137,31 @@ func TestScienceHelpBrowserR(t *testing.T) {
 		t.Fatal("failed lookups must not add a history entry")
 	}
 }
+
+func TestScienceHelpBrowserRForwardBranch(t *testing.T) {
+	s := &scienceState{}
+	page := func(pkg, topic, text string) datasession.Response {
+		return datasession.Response{Help: text, Document: &datasession.HelpDocument{Kind: "topic", Package: pkg, Topic: topic}}
+	}
+	s.receiveHelp(datasession.Request{Op: "help", Query: "mean"}, page("base", "mean", "mean text"))
+	s.receiveHelp(datasession.Request{Op: "help", Name: "stats", Query: "median"}, page("stats", "median", "median text"))
+	docs := &s.panels.docs
+	if len(docs.back) != 1 || len(docs.forward) != 0 || docs.scienceHelpPage.document.Topic != "median" {
+		t.Fatalf("second topic did not replace the page, back=%d forward=%d", len(docs.back), len(docs.forward))
+	}
+	s.navigateHelp(false)
+	if docs.scienceHelpPage.document.Topic != "mean" || len(docs.forward) != 1 || docs.forward[0].document.Topic != "median" {
+		t.Fatal("back did not keep the newer topic as the forward page")
+	}
+	s.receiveHelp(datasession.Request{Op: "help", Query: "lm"}, page("stats", "lm", "lm text"))
+	if len(docs.forward) != 0 || docs.scienceHelpPage.document.Topic != "lm" || docs.scienceHelpPage.text != "lm text" {
+		t.Fatal("looking up a different topic kept the old forward branch")
+	}
+	if len(docs.back) == 0 || docs.back[len(docs.back)-1].document.Topic != "mean" {
+		t.Fatal("the page shown before the new lookup was not kept behind it")
+	}
+	s.navigateHelp(true)
+	if docs.scienceHelpPage.document.Topic != "lm" || len(s.panels.history) != 0 {
+		t.Fatal("an empty forward branch moved the page or ran console code")
+	}
+}
