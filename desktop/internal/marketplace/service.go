@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/buildinfo"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginprofile"
 )
 
 const (
@@ -143,6 +145,7 @@ func (s *Service) Fetch(ctx context.Context, input string, kind core.Marketplace
 	if err != nil {
 		return Snapshot{}, err
 	}
+	index.Plugins = slices.DeleteFunc(index.Plugins, pluginprofile.HiddenListing)
 	if input == CommunityRepositoryURL {
 		s.rememberIcons(index.Plugins)
 	}

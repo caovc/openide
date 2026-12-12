@@ -75,6 +75,17 @@ type Manager struct {
 	root      string
 	approvals *plugintrust.Store
 	state     *pluginstate.Store
+	inspect   ManifestInspector
+}
+
+// ManifestInspector projects language servers and package visibility in one
+// bounded read. The caller installs it during assembly, before any operations.
+type ManifestInspector func(io.Reader) (servers []string, visible bool, err error)
+
+// WithManifestInspector limits this manager to the host's supported inventory.
+func (m *Manager) WithManifestInspector(inspect ManifestInspector) *Manager {
+	m.inspect = inspect
+	return m
 }
 
 // New returns a manager for the plugin root root.
@@ -336,9 +347,17 @@ func (m *Manager) plan(ctx context.Context, action core.PluginLifecycleAction, i
 		return nil, core.PluginLifecycle{}, err
 	}
 	request := core.PluginLifecycleRequest{Action: action, PluginID: id}
+	visible := installed[:0]
 	for _, entry := range installed {
+		servers, supported := m.inspectPackage(entry.Path)
+		// Leave hidden versions and user preferences untouched. An explicit
+		// uninstall can still remove all versions of the requested plugin.
+		if !supported && !(action == core.PluginUninstall && id == entry.ID) {
+			continue
+		}
+		visible = append(visible, entry)
 		request.Installed = append(request.Installed, core.PluginInstalledVersion{
-			PluginID: entry.ID, Version: entry.Version, LanguageServers: languageServers(entry.Path),
+			PluginID: entry.ID, Version: entry.Version, LanguageServers: servers,
 		})
 	}
 	for _, choice := range choices {
@@ -348,7 +367,7 @@ func (m *Manager) plan(ctx context.Context, action core.PluginLifecycleAction, i
 	if err != nil {
 		return nil, core.PluginLifecycle{}, fmt.Errorf("plan the plugin lifecycle: %w", err)
 	}
-	return installed, plan, nil
+	return visible, plan, nil
 }
 
 // Approval reports what the user approved when this version was installed: where
@@ -358,31 +377,42 @@ func (m *Manager) Approval(id, version string) (plugintrust.Record, bool, error)
 	return m.approvals.Record(id, version)
 }
 
-// languageServers is the languageID of every language server the manifest in
-// directory declares, in declaration order.
+// inspectPackage reads the manifest once for inventory and displacement.
 //
 // A manifest that cannot be read or decoded serves nothing: the host cannot start
 // that version's server either, and the paths that load the manifest to start it
 // or register its languages report the failure.
-func languageServers(directory string) []string {
+func (m *Manager) inspectPackage(directory string) ([]string, bool) {
 	file, err := os.Open(filepath.Join(directory, pluginpkg.ManifestFile))
 	if err != nil {
 		// log-exempt: 同一次失败已经记录过：启动语言服务器与注册语言时读取同一份清单并报告失败
-		return nil
+		return nil, true
 	}
 	defer file.Close()
+	inspect := m.inspect
+	if inspect == nil {
+		inspect = languageServers
+	}
+	servers, visible, err := inspect(io.LimitReader(file, maxManifestBytes))
+	if err != nil {
+		// log-exempt: 同一次失败已经记录过：注册语言时读取同一份清单并报告失败
+		return nil, true
+	}
+	return servers, visible
+}
+
+func languageServers(reader io.Reader) ([]string, bool, error) {
 	var manifest struct {
 		LanguageServers []struct {
 			LanguageID string `json:"languageID"`
 		} `json:"languageServers"`
 	}
-	if err := json.NewDecoder(io.LimitReader(file, maxManifestBytes)).Decode(&manifest); err != nil {
-		// log-exempt: 同一次失败已经记录过：启动语言服务器与注册语言时读取同一份清单并报告失败
-		return nil
+	if err := json.NewDecoder(reader).Decode(&manifest); err != nil {
+		return nil, false, err
 	}
 	languages := make([]string, 0, len(manifest.LanguageServers))
 	for _, server := range manifest.LanguageServers {
 		languages = append(languages, server.LanguageID)
 	}
-	return languages
+	return languages, true, nil
 }

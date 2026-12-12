@@ -10,6 +10,7 @@
 package pluginservice
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,6 +27,7 @@ import (
 	"github.com/1lck/Lithe-IDEA/desktop/internal/plugininstall"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginmanager"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginprofile"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginsettings"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginstate"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/plugintrust"
@@ -223,8 +225,8 @@ func open(kernel Kernel, preferences *store.Store, root string, first bool) (*Se
 		startupLeftovers:  leftovers,
 		Root:              root,
 		normalizedRoot:    NormalizeRoot(root),
-		Manager:           pluginmanager.New(kernel, root, approvals, state),
-		Installer:         plugininstall.New(kernel, NewReviewer(kernel), approvals, pluginhost.Declared()),
+		Manager:           pluginmanager.New(kernel, root, approvals, state).WithManifestInspector(pluginprofile.Inspect),
+		Installer:         plugininstall.New(installValidator{kernel}, NewReviewer(kernel), approvals, pluginhost.Declared()),
 		Backend:           pluginbackend.New(kernel, hostServices),
 		Commands:          &pluginhost.CommandStore{State: filepath.Join(root, pluginpkg.StateDirectory)},
 		Settings:          pluginsettings.New(kernel, preferences.Dir()),
@@ -265,6 +267,25 @@ func open(kernel Kernel, preferences *store.Store, root string, first bool) (*Se
 // Capabilities reports the contract capabilities the installer validates against.
 func (s *Service) Capabilities() pluginhost.Capabilities {
 	return pluginhost.Declared()
+}
+
+// installValidator covers manual installs, marketplace downloads and staged
+// updates. Review and approval always see Core's unchanged normalized bytes.
+type installValidator struct{ pluginhost.ManifestValidator }
+
+func (v installValidator) ValidatePluginManifest(ctx context.Context, manifest json.RawMessage, capabilities map[string][]int) (json.RawMessage, error) {
+	validated, err := v.ManifestValidator.ValidatePluginManifest(ctx, manifest, capabilities)
+	if err != nil {
+		return nil, err
+	}
+	_, allowed, err := pluginprofile.Inspect(bytes.NewReader(validated))
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, pluginprofile.ErrUnavailable
+	}
+	return validated, nil
 }
 
 // Reviewer adapts Core's install review to the shape plugintrust and

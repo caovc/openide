@@ -14,6 +14,7 @@ import (
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginlsp"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginmanager"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginprofile"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginruntime"
 )
 
@@ -93,6 +94,9 @@ func LanguageServerProviderIDForWorkspace(pluginID, workspaceID string) string {
 // It returns a nil session and no error when nothing serves the language: that is
 // the ordinary case for most files, not a failure.
 func (s *Service) StartLanguageServer(ctx context.Context, entries []pluginmanager.Entry, languageID string, request BackendRequest) (*LanguageSession, error) {
+	if pluginprofile.SyntaxOnly(languageID) {
+		return nil, nil
+	}
 	entry, ok, err := s.LanguageServerProvider(ctx, entries, languageID)
 	if !ok {
 		return nil, err

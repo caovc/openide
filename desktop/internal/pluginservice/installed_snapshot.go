@@ -12,6 +12,7 @@ import (
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginmanager"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginprofile"
 )
 
 // InstalledSnapshot owns the manifests read for one operation and the
@@ -133,6 +134,7 @@ func (s *Service) installedContributions(ctx context.Context, manifests []instal
 		installed := manifests[rejected.Index].entry.Installed
 		failures = append(failures, fmt.Errorf("%s@%s: %w: %w", installed.ID, installed.Version, ErrPackageRead, rejected.Err(installed.ID)))
 	}
+	pluginprofile.RestrictContributions(&catalog)
 	return catalog, errors.Join(failures...)
 }
 

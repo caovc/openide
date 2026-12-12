@@ -10,6 +10,7 @@ import (
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginmanager"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginpkg"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginprofile"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/pluginsettings"
 )
 
@@ -103,6 +104,7 @@ func (s *Service) LoadSettingsEditor(ctx context.Context, id, workspace, languag
 	if err != nil {
 		return SettingsEditor{}, err
 	}
+	pluginprofile.SettingsForm(&snapshot.State)
 	return SettingsEditor{Snapshot: snapshot, entry: entry, directory: info, workspaceIdentity: workspaceIdentity, manifest: manifest.Bytes()}, nil
 }
 
@@ -265,7 +267,7 @@ func (s *Service) SettingsPages(ctx context.Context, language string) ([]core.Se
 	}
 	pages, err := kernel.SettingsPages(ctx, contributions, language)
 	if err != nil || language == "" {
-		return pages, errors.Join(append(failures, err)...)
+		return pluginprofile.SettingsPages(pages), errors.Join(append(failures, err)...)
 	}
 	// A plugin contributes to several pages with one translation, so its report is read once.
 	plans := make(map[string]core.PluginSettingsLocalization)
@@ -277,7 +279,7 @@ func (s *Service) SettingsPages(ctx context.Context, language string) ([]core.Se
 		}
 	}
 	if len(plans) == 0 {
-		return pages, errors.Join(failures...)
+		return pluginprofile.SettingsPages(pages), errors.Join(failures...)
 	}
 	for index := range contributions {
 		id := contributions[index].Owner.PluginID
@@ -289,13 +291,13 @@ func (s *Service) SettingsPages(ctx context.Context, language string) ([]core.Se
 		// settings form reads the same files and reports them when it loads.
 		files, _, readErr := pluginsettings.ReadTranslations(ctx, directories[id], plan)
 		if readErr != nil {
-			return pages, errors.Join(append(failures, readErr)...)
+			return pluginprofile.SettingsPages(pages), errors.Join(append(failures, readErr)...)
 		}
 		// A read that found no file is an empty map, so Core does not ask for it again.
 		contributions[index].Localizations = files
 	}
 	pages, err = kernel.SettingsPages(ctx, contributions, language)
-	return pages, errors.Join(append(failures, err)...)
+	return pluginprofile.SettingsPages(pages), errors.Join(append(failures, err)...)
 }
 
 // PlanSettingsDelivery captures native identities off the UI thread and delegates
