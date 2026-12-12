@@ -118,7 +118,9 @@ internal sealed class ComWorkspace : IWorkspace
                     for (int j = 0; j < row.Length; j++)
                     {
                         var cell = values.GetValue(j + values.GetLowerBound(0), i + values.GetLowerBound(1));
-                        row[j] = cell is null or DBNull ? null : Convert.ToString(cell, CultureInfo.InvariantCulture)?.TrimEnd();
+                        // SAS pads character data with spaces. Keep other trailing
+                        // characters so value filters can reject unsafe controls.
+                        row[j] = cell is null or DBNull ? null : Convert.ToString(cell, CultureInfo.InvariantCulture)?.TrimEnd(' ');
                         characters += row[j]?.Length ?? 0;
                         if (characters > 8_000_000)
                             throw new InvalidDataException(Message("Request a smaller SAS page.", "请减少每页读取的 SAS 数据量。"));

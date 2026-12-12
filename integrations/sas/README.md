@@ -64,9 +64,23 @@ SAS 对整张表执行筛选和排序，随后读取指定行列。每页最多 
 ### 排序与筛选
 
 - `sortColumn` 和 `descending` 指定主排序列及方向。`sortKeys` 可按优先级追加最多 3 个排序列，每项使用 `column` 和 `descending`。各列不能重复，升序和降序都将缺失值放在最后。
-- `filters` 最多包含 8 项，每项使用 `column`、`op` 和 `value`。所有条件必须同时满足，同一列可设置多个条件。例如对 `WORK.DEMO` 第 3 列 Age 同时指定 `ge` 和 `le`，就能选择一个年龄区间。
-- `eq`、`ne`、`gt`、`ge`、`lt`、`le` 按列类型比较。数字接受有限十进制数和科学记数法，字符使用 SAS 的排序规则，区分大小写。`contains` 和全表搜索 `query` 均忽略大小写，按字面匹配，数值列使用 BEST32. 转为文本。全表搜索只需任一列匹配。
+- `filters` 最多包含 8 项，每项指定 `column`、`op` 和相应参数。所有条件必须同时满足，同一列可设置多个条件。
+- `eq`、`ne`、`gt`、`ge`、`lt`、`le` 按列类型比较 `value`。`between` 使用非空的 `value` 和 `upper`，包含两端。`in` 和 `not_in` 用 `values` 数组指定 1 至 100 个值。数字接受有限十进制数和科学记数法，字符使用 SAS 的排序规则，区分大小写。
+- `contains`、`not_contains`、`starts`、`ends` 和全表搜索 `query` 忽略大小写，按字面匹配，百分号和下划线也按普通文字处理。普通数值列使用 BEST32. 转为文本。全表搜索只需任一列匹配。
 - 普通比较和搜索会跳过缺失值。用 `missing` 或 `present` 单独筛选缺失或非缺失项，省略 `value`。SAS 将全空格的字符值视为缺失值。筛选值与搜索词各限 512 个 UTF-16 代码单元，不允许控制字符。
+
+### 列值与时间
+
+`columnValues` 根据原表列号 `valueColumn` 查询不同的非缺失值。传入全表搜索词 `query` 和其他列的 `filters`，可用 `valueSearch` 在候选值内继续做不区分大小写的子串搜索。例如先取得 14 至 15 岁学生的姓名候选，再按选中的姓名筛选。
+
+```json
+{"id":3,"op":"columnValues","name":"WORK.DEMO","valueColumn":1,"valueSearch":"re","filters":[{"column":3,"op":"between","value":"14","upper":"15"}]}
+{"id":4,"op":"table","name":"WORK.DEMO","filters":[{"column":3,"op":"between","value":"14","upper":"15"},{"column":1,"op":"in","values":["Alfred"]}]}
+```
+
+服务端在 SAS 中执行 `DISTINCT` 和排序，读取最多 101 条，响应顶层的 `values` 数组最多包含 100 个可直接回填的完整值。超过上限或跳过超长、含控制字符等无法回填的值时，`moreValues` 为 `true`。候选查询不会取回整张表，SAS 仍可能需要扫描数据或排序。
+
+已识别的数值格式支持输入日期 `YYYY-MM-DD`、时间 `HH:MM:SS` 和日期时间 `YYYY-MM-DD HH:MM:SS`。例如 `DATE9.`、`YYMMDD10.`、`TIME8.`、`DATETIME20.` 和 `E8601DT26.6`，完整列表见 [SasTemporal.cs](SasTemporal.cs)。SAS 日期以 1960 年 1 月 1 日为第 0 天，日期时间以该日午夜为第 0 秒，时间以当天午夜为第 0 秒。非整日、非整秒和超出显示范围的值保留数值，重新选择时不会因舍入而改变筛选结果。自定义和带时区的格式可直接输入 SAS 数值。
 
 ## 验证
 
@@ -81,7 +95,7 @@ Windows 上安装 SAS 并完成打包后，用 `node integrations/sas/tests/com.
 | --- | --- | --- |
 | 语法高亮、注释、括号 | Windows 插件 | `plugin/plugin.json`、`plugin/grammars`，在 Lithe 中打开 SAS 文件 |
 | 上下文补全、悬停、函数签名、文档符号、当前文件定义跳转和语法诊断 | Windows 插件，协议测试可在 Linux 运行 | `tests/lsp.test.mjs` |
-| 会话、输出、日志、对象、筛选与分页 | Windows 本机 COM | `tests/Program.cs` 使用可控的 Workspace，`tests/com.mjs` 使用真实 SAS |
+| 会话、输出、日志、对象、筛选与分页 | Windows 本机 COM | `tests/Program.cs` 和 `tests/ColumnValueTests.cs` 使用可控的 Workspace，`tests/com.mjs` 使用真实 SAS |
 | ODS HTML5 和 PNG 图形 | Windows 本机 COM | `tests/OdsTests.cs` 模拟目的地生命周期，`tests/com.mjs` 检查真实报表与图形 |
 
 语言服务按源文件文本工作。括号、引号、注释等诊断只覆盖一部分语法，宏展开和实际执行结果以 SAS 日志为准。语言服务诊断支持中文和英文，函数及过程说明沿用 SAS 的英文参考资料。

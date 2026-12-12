@@ -80,6 +80,7 @@ Check(eof.Disposed, "EOF also closes the workspace.");
 Console.WriteLine("PASS disconnect cleanup");
 OutputTests.Run();
 OdsTests.Run();
+ColumnValueTests.Run();
 
 // Default to just the second column. Sorting and filtering use the full schema.
 static (Reply Reply, FakeWorkspace Workspace) Table(object options, FakeWorkspace? workspace = null)
@@ -191,6 +192,7 @@ sealed class FakeWorkspace(bool wide = false) : IWorkspace
     public bool BasicUnavailable { get; init; }
     public int TotalRows { get; init; } = 3;
     public List<string?[]> PageRows { get; init; } = [["O'Brien"], [null]];
+    public List<string?[]>? VariableRows { get; init; }
     public string SchemaSql { get; private set; } = "";
     public (string Sql, int Offset, int Limit) Fetch { get; private set; }
 
@@ -221,6 +223,7 @@ sealed class FakeWorkspace(bool wide = false) : IWorkspace
             SchemaQueries++;
             SchemaSql = sql;
             if (DetailsUnavailable) throw new InvalidOperationException("No access to detailed column properties.");
+            if (VariableRows != null) return VariableRows;
             List<string?[]> fields = [["Price", "num", "Price per unit", "8", "DOLLAR10.2"], ["Customer", "char", null, "24", null]];
             if (wide) fields.AddRange([
                 ["O'Neil", "char", "姓名 &m %put 'label'", "30", "$CHAR30."],

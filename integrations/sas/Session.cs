@@ -8,10 +8,10 @@ namespace OpenIDE.Sas;
 internal sealed record Request(long Id, string Op, string? Code, string? Name, string? Query,
     int Offset = 0, int Limit = 100, int ColumnOffset = 0, int ColumnLimit = 30,
     int SortColumn = 0, bool Descending = false, SortKey[]? SortKeys = null, ColumnFilter[]? Filters = null,
-    bool Html = false);
+    bool Html = false, int ValueColumn = 0, string? ValueSearch = null);
 
 internal sealed record SortKey(int Column, bool Descending = false);
-internal sealed record ColumnFilter(int Column, string Op, string? Value = null);
+internal sealed record ColumnFilter(int Column, string Op, string? Value = null, string? Upper = null, string[]? Values = null);
 
 internal sealed record DataSet(string Name, string Type, string Summary, long Rows, int Columns,
     bool Table = true, bool Widget = false);
@@ -20,7 +20,8 @@ internal sealed record Page(string Name, Variable[] Columns, List<string?[]> Row
 
 internal sealed record Reply(long Id, bool Ok = true, string? Error = null, string? Output = null,
     string? Log = null, List<DataSet>? Objects = null, Page? Table = null, string[]? Plots = null,
-    List<Library>? Libraries = null, Variable[]? Schema = null, string? Widget = null);
+    List<Library>? Libraries = null, Variable[]? Schema = null, string? Widget = null,
+    string[]? Values = null, bool? MoreValues = null);
 
 internal interface IWorkspace : IDisposable
 {
@@ -98,6 +99,7 @@ internal static class Session
     private static Reply Handle(IWorkspace workspace, Catalog catalog, Request request)
     {
         if (request.Op == "table") return new Reply(request.Id, Table: ReadTable(workspace, request));
+        if (request.Op == "columnValues") return ReadColumnValues(workspace, request);
         if (request.Op == "schema")
             return new Reply(request.Id, Schema: Catalog.Variables(workspace, DataSetName(request.Name), VariableDetails.Required));
         if (request.Op == "inspect")
@@ -170,8 +172,15 @@ internal static class Session
         return " order by " + string.Join(", ", order);
     }
 
-    private static string NumericLiteral(string value)
+    private const int MaxChoices = 100;
+
+    private static bool ValidText(string? text) => text is null || (text.Length <= 512 && !text.Any(char.IsControl));
+
+    private static string FilterLiteral(Variable field, string value)
     {
+        if (field.Type == "character") return Literal(value);
+        if (SasTemporal.TryParse(field.Format, value, out var secondsOrDays))
+            return secondsOrDays.ToString(CultureInfo.InvariantCulture);
         const NumberStyles styles = NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent | NumberStyles.AllowLeadingSign;
         if (!double.TryParse(value.Trim(' '), styles, CultureInfo.InvariantCulture, out var number) || !double.IsFinite(number))
             throw new InvalidDataException(Message("Expected a finite number in the SAS filter.", "SAS 数值列筛选需要有限数值。"));
@@ -179,44 +188,106 @@ internal static class Session
         return number.ToString("R", CultureInfo.InvariantCulture);
     }
 
-    private static string Predicate(Variable field, string op, string value)
+    private static string Predicate(Variable field, string op, string value, string? upper = null, string[]? values = null)
     {
         var name = Identifier(field.Name);
         var present = $"missing({name})=0";
         if (op == "missing") return $"missing({name})=1";
         if (op == "present") return present;
-        if (op == "contains")
+        if (op is "in" or "not_in")
         {
-            if (value.Length == 0) return present;
-            var text = field.Type == "numeric" ? $"strip(put({name},best32.))" : name;
-            return $"({present} and index(upcase({text}),upcase({Literal(value)}))>0)";
+            if (values is not { Length: >= 1 and <= MaxChoices }) throw InvalidTableRequest();
+            var items = string.Join(", ", values.Select(item => FilterLiteral(field, item)));
+            var membership = op == "in" ? "in" : "not in";
+            return $"({present} and {name} {membership} ({items}))";
+        }
+        if (op == "between")
+        {
+            if (value.Length == 0 || string.IsNullOrEmpty(upper)) throw InvalidTableRequest();
+            return $"({present} and {name} >= {FilterLiteral(field, value)} and {name} <= {FilterLiteral(field, upper)})";
+        }
+        if (op is "contains" or "not_contains" or "starts" or "ends")
+        {
+            if (value.Length == 0) return op == "not_contains" ? "0=1" : present;
+            var text = field.Type == "numeric" ? SasTemporal.SearchText(field.Format, name) : name;
+            var needle = Literal(value);
+            if (op == "ends")
+            {
+                // SAS character columns are space-padded. Measure the content
+                // before taking the suffix and keep %, _ and & literal.
+                var size = $"lengthc({needle})";
+                return $"({present} and lengthn({text}) >= {size} and " +
+                    $"upcase(substrn({text},lengthn({text})-{size}+1,{size}))=upcase({needle}))";
+            }
+            var match = op switch { "starts" => "=1", "not_contains" => "=0", _ => ">0" };
+            return $"({present} and index(upcase({text}),upcase({needle})){match})";
         }
         var comparison = op switch
         {
             "eq" => "=", "ne" => "<>", "gt" => ">", "ge" => ">=", "lt" => "<", "le" => "<=",
             _ => throw InvalidTableRequest()
         };
-        var right = field.Type == "numeric" ? NumericLiteral(value) : Literal(value);
-        return $"({present} and {name} {comparison} {right})";
+        return $"({present} and {name} {comparison} {FilterLiteral(field, value)})";
     }
 
-    private static string Where(Variable[] fields, Request request)
+    private static string Where(Variable[] fields, Request request, string? extra = null)
     {
-        static bool Valid(string? value) => value is null || (value.Length <= 512 && !value.Any(char.IsControl));
-        if (request.Filters is { Length: > 8 } || !Valid(request.Query)) throw InvalidTableRequest();
+        if (request.Filters is { Length: > 8 } || !ValidText(request.Query)) throw InvalidTableRequest();
         var conditions = new List<string>();
         foreach (var filter in request.Filters ?? [])
         {
-            if (filter is null || filter.Column < 1 || filter.Column > fields.Length || !Valid(filter.Value))
+            if (filter is null || filter.Column < 1 || filter.Column > fields.Length ||
+                !ValidText(filter.Value) || !ValidText(filter.Upper) || filter.Values is { Length: > MaxChoices } ||
+                filter.Values?.Any(item => item is null || !ValidText(item)) == true)
                 throw InvalidTableRequest();
-            conditions.Add(Predicate(fields[filter.Column - 1], filter.Op, filter.Value ?? ""));
+            conditions.Add(Predicate(fields[filter.Column - 1], filter.Op, filter.Value ?? "", filter.Upper, filter.Values));
         }
         if (!string.IsNullOrEmpty(request.Query))
         {
             var matches = fields.Select(field => Predicate(field, "contains", request.Query));
             conditions.Add("(" + string.Join(" or ", matches) + ")");
         }
+        if (extra != null) conditions.Add(extra);
         return conditions.Count == 0 ? "" : " where " + string.Join(" and ", conditions);
+    }
+
+    private static Reply ReadColumnValues(IWorkspace workspace, Request request)
+    {
+        if (request.ValueColumn < 1 || !ValidText(request.ValueSearch)) throw InvalidTableRequest();
+        var table = DataSetName(request.Name);
+        var fields = Catalog.Variables(workspace, table, VariableDetails.Optional);
+        if (request.ValueColumn > fields.Length) throw InvalidTableRequest();
+        var field = fields[request.ValueColumn - 1];
+        var name = Identifier(field.Name);
+        var filter = Predicate(field, "contains", request.ValueSearch ?? "");
+        var where = Where(fields, request, filter);
+        // A numeric expression avoids OLE DB converting formatted SAS numbers
+        // to localized dates or rounding them to the display precision.
+        var projection = field.Type == "numeric" ? $"({name} + 0)" : name;
+        var sql = $"select distinct {projection} from {table.Library}.{Identifier(table.Member)}{where} order by 1";
+        var rows = workspace.Query(sql, 0, MaxChoices + 1);
+        var values = new List<string>();
+        var more = rows.Count > MaxChoices;
+        foreach (var row in rows)
+        {
+            if (values.Count == MaxChoices) break;
+            if (row is not [string value] || value.AsSpan().Trim(' ').IsEmpty || !ValidText(value))
+            {
+                more = true;
+                continue;
+            }
+            if (field.Type == "numeric")
+            {
+                if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) || !double.IsFinite(number))
+                {
+                    more = true;
+                    continue;
+                }
+                value = SasTemporal.Choice(field.Format, number);
+            }
+            values.Add(value);
+        }
+        return new Reply(request.Id, Values: values.ToArray(), MoreValues: more);
     }
 
     private static Page ReadTable(IWorkspace workspace, Request request)

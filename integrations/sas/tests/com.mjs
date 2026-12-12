@@ -11,7 +11,8 @@ const scratch = mkdtempSync(join(tmpdir(), "openide-sas-"));
 try {
   const input = [
     { op: "start" },
-    { op: "execute", code: "data work.demo; set sashelp.class; label Age='Age in years'; format Age 8.2; run; proc print data=work.demo(obs=1); run;" },
+    { op: "execute", code: "data work.demo; set sashelp.class; label Age='Age in years'; " +
+      "stamp=dhms(Age,12,34,56); format Age 8.2 stamp datetime20.; run; proc print data=work.demo(obs=1); run;" },
     { op: "inspect", name: "WORK.DEMO" },
     { op: "table", name: "WORK.DEMO", sortColumn: 1, descending: true, columnLimit: 1, query: "Alfred" },
     {
@@ -35,12 +36,29 @@ try {
     },
     { op: "execute", code: "proc print data=work.demo(obs=1); run;" },
     { op: "table", name: "WORK.DEMO", query: "Alfred", columnOffset: 2, columnLimit: 1 },
+    {
+      op: "columnValues", name: "WORK.DEMO", valueColumn: 6, valueSearch: "1960-01",
+      filters: [{ column: 3, op: "between", value: "14", upper: "14" }]
+    },
+    {
+      op: "columnValues", name: "WORK.DEMO", valueColumn: 1, valueSearch: "RE",
+      filters: [
+        { column: 1, op: "starts", value: "a" }, { column: 1, op: "ends", value: "D" },
+        { column: 1, op: "not_contains", value: "Z" }, { column: 2, op: "not_in", values: ["F"] }
+      ]
+    },
+    {
+      op: "table", name: "WORK.DEMO", columnLimit: 1, filters: [
+        { column: 6, op: "in", values: ["1960-01-15 12:34:56"] },
+        { column: 1, op: "in", values: ["Alfred", "Alice"] }
+      ]
+    },
     { op: "stop" }
   ].map((msg, id) => JSON.stringify({ ...msg, id }) + "\n").join("");
   const replies = execFileSync(server, ["--session", scratch], {
     input, encoding: "utf8", timeout: 90000, maxBuffer: 16 << 20
   }).trim().split("\n").map(row => JSON.parse(row));
-  assert.equal(replies.length, 12);
+  assert.equal(replies.length, 15);
   for (const [id, reply] of replies.entries()) {
     assert.equal(reply.id, id);
     assert.equal(reply.ok, id !== 8, reply.error);
@@ -68,6 +86,11 @@ try {
   assert.equal(replies[10].table.columnOffset, 2);
   assert.deepEqual(replies[10].table.columns, [age]);
   assert.equal(Number(replies[10].table.rows[0][0]), 14);
+  assert.deepEqual(replies[11].values, ["1960-01-15 12:34:56"]);
+  assert.equal(replies[11].moreValues, false);
+  assert.deepEqual(replies[12].values, ["Alfred"]);
+  assert.equal(replies[12].moreValues, false);
+  assert.deepEqual(replies[13].table.rows, [["Alfred"]]);
   const report = replies[7];
   assert.match(report.output, /Alfred/);
   assert.ok(report.log.length > 0);
