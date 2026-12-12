@@ -5,24 +5,23 @@ package workbench
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
 )
 
-// Follow the actual console toolbar entry point without creating a source
-// file, then open a script and require the same server to synchronize it.
+// Enter the R layout with no document or manual start, then open a script
+// and require the same server to synchronize it.
 func TestVisualScienceArkConsole(t *testing.T) {
 	if os.Getenv("OPENIDE_TEST_R") == "" {
 		t.Skip("set OPENIDE_TEST_R with Rscript and jsonlite available")
 	}
-	h, window := scienceArkHarness(t, os.Getenv("OPENIDE_TEST_BUNDLED_R") == "1")
+	h, window := scienceArkHarness(t, true)
 	a, p := h.app, h.app.project
-	a.ensureScienceLayout(p)
-	a.openToolWindow(itemScience)
-	h.redraw()
 	if p.selectedDocument(p.docs.group) != nil || len(a.lspServers()) > 0 || a.languageServerStarting("r") {
 		t.Fatal("a blank project must not run a language server")
 	}
@@ -32,14 +31,17 @@ func TestVisualScienceArkConsole(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	click(center(h.pageHit(h.shared("desktop.science.start")).Bounds))
+	a.switchScienceProfile(p, &integrations.R)
+	if !p.scienceLayout.rStartQueued || p.science.client != nil {
+		t.Fatal("expected an automatic R startup after layout initialization")
+	}
 	waitReady := func() *pluginServer {
 		t.Helper()
 		awaitStateWithin(t, h, 30*time.Second, "the R console and Ark without a script", func() bool {
 			if failed := a.lspStatusFailedServer(); failed != nil {
 				t.Fatalf("Ark startup failed: %s", failed.message)
 			}
-			if !p.science.busy && p.science.client == nil {
+			if !p.scienceLayout.rStartQueued && !p.science.busy && p.science.client == nil {
 				t.Fatalf("R session did not start: %s", p.science.console)
 			}
 			if state := a.scienceArkStatus(); state == arkMissing || state == arkDisabled {
@@ -55,6 +57,7 @@ func TestVisualScienceArkConsole(t *testing.T) {
 		return s
 	}
 	server := waitReady()
+	assertScienceArkKernel(t, h)
 	click(center(h.button(itemLSP)))
 	awaitStateWithin(t, h, 5*time.Second, "the running Ark menu", func() bool { return h.shows(scienceArkID) })
 	if h.shows(h.shared("native.noRegisteredLanguageServers")) {
@@ -90,5 +93,90 @@ func TestVisualScienceArkConsole(t *testing.T) {
 	awaitStateWithin(t, h, 20*time.Second, "didOpen on the existing Ark connection", func() bool { return d.sync.opened })
 	if a.lspStatusServer() != server || len(a.lspServers()) != 1 {
 		t.Fatal("opening an R editor launched another server")
+	}
+}
+
+// Clear local candidates so an identifier absent from every document must
+// come from the live Ark environment, not the desktop's completion cache.
+func assertScienceArkKernel(t *testing.T, h *harness) {
+	t.Helper()
+	a, p := h.app, h.app.project
+	s := &p.science
+	if p.scienceArkDirectory() == "" || a.chrome.isOpen(catalogIndex[itemScienceLog]) {
+		t.Fatal("expected an Ark console without an R log panel")
+	}
+	a.sendScience(p, datasession.Request{Op: "execute", Code: `openide_kernel_symbol_9246 <- 41L
+cat("interactive=", interactive(), "\n", sep="")
+message("middle")
+warning("last", call.=FALSE)
+print(openide_kernel_symbol_9246 + 1L)`})
+	awaitStateWithin(t, h, 30*time.Second, "interactive R with messages", func() bool { return !s.busy })
+	if !strings.Contains(s.console, "interactive=TRUE\nmiddle\n") || !strings.Contains(s.console, "last\n[1] 42") {
+		t.Fatalf("unexpected console transcript: %s", s.console)
+	}
+	objects, index := s.objects, s.consoleIndex
+	s.objects, s.consoleIndex = nil, integrations.ConsoleIndex{}
+	defer func() { s.objects, s.consoleIndex = objects, index }()
+	assertScienceArkAnswer(t, h, "openide_kernel_sym", "openide_kernel_symbol_9246")
+	if err := h.driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
+	s.panels.prompt.SetText("")
+	h.app.invalidator.Invalidate()
+	if err := h.driver.Pump(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestVisualScienceArkEditorFirst(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") == "" {
+		t.Skip("requires R and the packaged Ark plugin")
+	}
+	h, _ := scienceArkHarness(t, true)
+	a, p := h.app, h.app.project
+	a.settings.Science.DisableRAutoStart = true
+	a.ensureScienceLayout(p)
+	d := openAgentContextFile(t, h, "analysis.R", "mean(iris$Sepal.Length)\n")
+	wait := func(old *pluginServer) *pluginServer {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, "R editor synchronization", func() bool {
+			s, _ := a.languageSyncServer("r")
+			return s != nil && s != old && s.isReady() && d.sync.opened && !p.science.busy
+		})
+		s, _ := a.languageSyncServer("r")
+		return s
+	}
+	first := wait(nil)
+	if p.science.client != nil || p.scienceLayout.rStartAttempted {
+		t.Fatal("the opt-out must leave the console stopped")
+	}
+	a.openToolWindow(itemScience)
+	a.sendScience(p, datasession.Request{Op: "start"})
+	shared := wait(first)
+	assertScienceArkKernel(t, h)
+	client := p.science.client
+	a.sendScience(p, datasession.Request{Op: "execute", Code: "print(openide_kernel_symbol_9246)"})
+	a.restartLSPServer(shared)
+	if p.science.arkRestart != shared {
+		t.Fatal("a busy Ark session must defer language server restart")
+	}
+	rebound := wait(shared)
+	awaitStateWithin(t, h, 20*time.Second, "reading the previous session", func() bool { return !p.science.busy })
+	if client != p.science.client || !strings.Contains(p.science.console, "[1] 41") {
+		t.Fatalf("LSP restart discarded live R objects: %s", p.science.console)
+	}
+	a.changeScience(p, &integrations.R, nil)
+	yes := 1
+	a.answerPrompt(&yes)
+	editorOnly := wait(rebound)
+	if p.science.client != nil || client.ArkDirectory() != "" {
+		t.Fatal("stopping the console retained its live session")
+	}
+	a.sendScience(p, datasession.Request{Op: "start"})
+	wait(editorOnly)
+	client = p.science.client
+	a.applyProjectTrust(p, false)
+	if p.science.client != nil || client.ArkDirectory() != "" || a.scienceConsoleArkServer(p) != nil {
+		t.Fatal("revoking trust left the R kernel accessible")
 	}
 }

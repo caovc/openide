@@ -14,7 +14,7 @@ OpenIDE is under active development on [feat/data-science-workbench](https://git
 | --- | --- |
 | R projects | Open a folder or an `.Rproj` file. Check the directory in the workspace trust prompt. The R process starts in that directory. |
 | Syntax highlighting | Offline R, SAS and R Markdown highlighting, including R chunks in Quarto. The original Lithe grammars remain available. Java files keep plain text editing and syntax colors. |
-| R editing | Packaged builds install and enable the R plugin by default. In a trusted local project, starting R or opening an R script activates the R language service. Posit’s [Ark](https://github.com/posit-dev/ark) provides completion, hover help and diagnostics. The console and Ark run in separate R processes. |
+| R editing | Packaged builds install and enable the R plugin by default. In a trusted local project, starting R or opening an R script activates the R language service. Posit’s [Ark](https://github.com/posit-dev/ark) provides completion, hover help and diagnostics. R Console, the editor and the object viewer share one live Ark environment. |
 | R debugging | Set a gutter breakpoint in a project `.R` or `.Rscript` file and click the bug icon next to Run File. Step through functions, inspect the call stack and locals, and watch expressions in the native Debug window. Requires the [R plugin 0.2.0 or newer](./integrations/r/language/README.md). |
 | R sessions | Run code, read messages and warnings in the console, and inspect variables, help and package documentation. Manage packages and use `renv` to initialize a project, check its status, take a snapshot or restore dependencies. |
 | Data and output | Page or scroll continuously through data frames, sort, filter and copy rows. Browse plot history and view htmlwidgets. Use an external browser on platforms without an embedded web view. |
@@ -32,9 +32,11 @@ On macOS, open **OpenIDE → Settings** (⌘,). On Windows and Linux, use **… 
 | [R](./docs/screenshots/checks/science-settings-r-light-default.png) | Choose `Rscript`, a CRAN mirror and additional package repositories, turn automatic console suggestions on or off, and select a pipe. Ctrl+Space still requests suggestions when automatic suggestions are off. |
 | [SAS](./docs/screenshots/checks/science-settings-sas-light-default.png) | On Windows, select the `OpenIDE.Sas.exe` build matching the local SAS COM architecture and choose whether to keep the current panel after execution. [Other platforms](./docs/screenshots/checks/science-settings-sas-platform-default.png) show the system requirement. |
 
-Choose an absolute path and click **Apply path**. New sessions for this user will use that executable. Clear the field and apply to restore automatic discovery. Changing the path leaves running sessions and the Ark and SAS language service settings intact.
+Choose an absolute path and click **Apply path**. Clear the field and apply to restore automatic discovery. For R, the selected `Rscript` identifies the installation that Ark will load for the next session. Running sessions keep their objects.
 
-The console uses `Rscript --vanilla`, so `interactive()` returns `FALSE`. Typing and Tab use the local session index. Ctrl+Space or the braces button also sends the current draft (up to 16 KiB) to the ready local Ark process for completion. This does not save or execute it. See the [Shiny example](docs/development/openide-widget-checks.md).
+Entering the R layout in a trusted local project starts **one interactive Ark session** by default. You can clear **Settings → Data Science → R → Start R automatically**. A manual stop lasts until you start R again or reopen the project. Switching layouts preserves the current session. Each project has one R console and one selected R version at a time.
+
+`interactive()` returns `TRUE`. Messages, warnings and errors appear in the R console. Typing and Tab use the session index. Ctrl+Space or the braces button also requests completions from the same local Ark kernel using a temporary draft of up to 16 KiB. The draft stays unsaved and unexecuted. See the [Shiny example](docs/development/openide-widget-checks.md).
 
 ## Arrange the workspace
 
@@ -75,7 +77,7 @@ Install Git, Make, the [pinned Go toolchain](./desktop/go.mod), Rust/Cargo and n
 git clone -b feat/data-science-workbench https://github.com/caovc/openide.git
 cd openide
 make build
-./scripts/desktop/desktop-go.sh run ./cmd/openide
+./scripts/desktop/with-ark.sh run -tags dev ./cmd/openide
 ```
 
 ### Run your first R analysis
@@ -131,7 +133,7 @@ Install the [ACP plugin](./integrations/agents/README.md) and start or resume a 
 
 ### Plugin packages
 
-The desktop installer seeds Ark on first launch. It updates its own unmodified, enabled plugin to compatible patch releases. Manual installations, disabled or removed plugins and competing R providers take precedence. Homebrew users should check for R plugin 0.2.1 or newer. Use the archive below for development builds, a manual update or reinstallation.
+The desktop installer seeds Ark on first launch. It updates its own unmodified, enabled plugin to compatible patch releases. Manual installations, disabled or removed plugins and competing R providers take precedence. The interactive console requires the verified plugin shipped with this build (0.2.2). When upgrading a manual installation, use the matching ZIP from the same package. The development launcher above embeds the plugin and needs Node.js 20+, curl and the platform archive utilities.
 
 Build the plugins you need from the repository root. Use Node.js 22+ for the first two packaging scripts. Packaging the R plugin requires curl and either zip/unzip on Unix or tar.exe on Windows. The SAS build also requires the .NET 10 SDK. On Linux x86_64, run `bash scripts/openide/setup-cloud-dotnet.sh` and then `source .artifacts/integrations/dotnet/activate.sh` for the build SDK. In **Settings → Plugins**, choose **Install from Disk** and select the corresponding ZIP file under `.artifacts/integrations/`.
 

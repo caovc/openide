@@ -15,13 +15,14 @@ import (
 // Every pane has its own native stripe placement. Tabs mirror neighbours
 // in that zone, so a move never duplicates a console or loses its draft.
 type scienceLayout struct {
-	initialized bool
-	profile     *integrations.Provider
-	base        scienceProfileRecord
-	baseClosed  []string
-	sizes       scienceProfileSizes
-	menu        string
-	expanded    string
+	initialized                                     bool
+	rStartQueued, rStartAttempted, rLanguageWaiting bool
+	profile                                         *integrations.Provider
+	base                                            scienceProfileRecord
+	baseClosed                                      []string
+	sizes                                           scienceProfileSizes
+	menu                                            string
+	expanded                                        string
 }
 
 var scienceTools = []string{itemScience, itemScienceLog, itemScienceHistory, itemScienceVariables, itemSciencePackages, itemSciencePlots, itemScienceViewer, itemScienceHelp}
@@ -109,6 +110,7 @@ func (a *App) ensureScienceLayout(p *project) {
 	if p == nil || p != a.project || p.standalone || p.remote != nil || p.scienceLayout.initialized {
 		return
 	}
+	defer a.queueScienceRStart(p)
 	provider := p.scienceProfile()
 	if record, ok := a.loadScienceProfileRecord(p, provider); ok && a.installScienceProfile(p, provider, record) {
 		return

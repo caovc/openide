@@ -11,7 +11,7 @@ import (
 
 // A profile controls the visible tools. The session retains ownership of
 // objects, console input, tables and background requests until an explicit
-// interpreter change. In particular, choosing a layout never runs code.
+// interpreter change. An unused R layout can start its first session.
 func (p *project) scienceProfile() *integrations.Provider {
 	if provider := p.scienceLayout.profile; provider != nil {
 		return provider
@@ -164,6 +164,7 @@ func (a *App) installScienceProfile(p *project, provider *integrations.Provider,
 		a.resetProblems()
 	}
 	a.invalidator.Invalidate()
+	a.queueScienceRStart(p)
 	return true
 }
 

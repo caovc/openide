@@ -32,6 +32,7 @@ type scienceState struct {
 	provider           *integrations.Provider
 	client             *datasession.Client
 	rStarted           bool
+	arkRestart         *pluginServer
 	launcher           string
 	busy               bool
 	interrupt          *datasession.Interrupt
@@ -68,6 +69,7 @@ func (a *App) closeScience(p *project) {
 	p.science.scienceViewers.close()
 	a.cancelScienceAgentCall(p)
 	if s := &p.science; s.client != nil {
+		a.releaseScienceArk(p, false)
 		a.stopScienceClient(s.client)
 	}
 	a.closeScienceTables(p)
@@ -95,6 +97,9 @@ func (a *App) changeScienceIf(p *project, provider *integrations.Provider, valid
 			return
 		}
 		flow := s.sasFlowView.stopped()
+		if after == nil || provider != &integrations.R {
+			a.releaseScienceArk(p, true)
+		}
 		a.closeScience(p)
 		s.sasFlowView = flow
 		s.provider = provider
@@ -359,7 +364,12 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 		if s.client == nil {
 			s.provider = s.active()
 			s.launcher = a.scienceLauncher(s.provider)
-			s.client = datasession.NewWithExecutable(p.ctx, s.provider, p.root, s.launcher)
+			if s.provider == &integrations.R {
+				p.scienceLayout.rStartAttempted = true
+				s.client = datasession.NewWithArk(p.ctx, p.root, s.launcher, a.scienceArkResolver(p))
+			} else {
+				s.client = datasession.NewWithExecutable(p.ctx, s.provider, p.root, s.launcher)
+			}
 		}
 		client := s.client
 		s.busy = true
@@ -396,7 +406,8 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 						if a.project != p || p.science.client != client {
 							return
 						}
-						a.scienceRStarted(p)
+						// A running command owns Ark's shell. Attach the LSP
+						// after its reply, even if the greeting arrives early.
 						omitted := i18n.Shared(a.language(), "desktop.science.truncated")
 						scienceAppend(&p.science.console, banner, omitted)
 						a.echoScienceCode(p, req.Code, omitted)
@@ -413,6 +424,7 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 					a.scienceRStarted(p)
 				}
 				a.receiveScienceFor(p, req, reply, err, tab)
+				a.resumeScienceLanguage(p)
 			}
 		})
 	})
@@ -427,6 +439,12 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	defer a.sasFlowFinished(p, req, r, err)
 	s, lang := &p.science, a.language()
 	s.busy = false
+	if server := s.arkRestart; server != nil {
+		s.arkRestart = nil
+		if err == nil && a.isCurrentPluginServer(scienceArkID, server) && p.trust.allowed() {
+			a.restartLSPServer(server)
+		}
+	}
 	if err == nil && r.OK && req.Environment != "" && (req.Environment != r.Environment ||
 		req.Op == "table" && (r.Table == nil || r.Table.PreviewID == "") ||
 		req.Op == "environment" && r.EnvironmentObjects == nil) {
@@ -498,6 +516,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	if err != nil {
 		a.operationFailed("data_session", err)
 		provider := s.active()
+		a.releaseScienceArk(p, true)
 		a.stopScienceClient(s.client)
 		s.client = nil
 		s.rStarted = false
@@ -510,7 +529,11 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		s.sasLibraryView = sasLibraryView{}
 		s.sasResults.clearHTML()
 		r.Error = i18n.SharedFormat(lang, "desktop.science.failed", map[string]string{"reason": err.Error()})
-		if errors.Is(err, datasession.ErrUnavailable) {
+		if provider == &integrations.R && r.ErrorCode == "missingJSONLite" {
+			r.Error = i18n.Shared(lang, "desktop.science.arkJsonlite")
+		} else if errors.Is(err, errScienceArkUnavailable) {
+			r.Error = i18n.Shared(lang, "desktop.science.arkSessionUnavailable")
+		} else if errors.Is(err, datasession.ErrUnavailable) {
 			if s.launcher != "" {
 				r.Error = i18n.SharedFormat(lang, "desktop.science.configuredUnavailable", map[string]string{"program": s.launcher})
 			} else if runtime.GOOS == "darwin" && provider == &integrations.R && provider.Executable == "Rscript" {

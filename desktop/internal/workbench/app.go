@@ -892,6 +892,9 @@ type App struct {
 	// plugins is the plugin stack, nil when the window was built without a plugin
 	// kernel or without a writable plugin root.
 	plugins *pluginservice.Service
+	// Resolved on the session worker. Only the verified distribution may
+	// provide a console adapter, independent of a workspace's PATH.
+	arkAdapter func(context.Context) (string, error)
 	// pluginIcons are the icons read from installed packages: read off the window thread,
 	// looked up while drawing.
 	pluginIcons pluginicons.Cache
@@ -1330,6 +1333,7 @@ func (a *App) openPlugins(options Options) {
 		return
 	}
 	a.plugins = service
+	a.arkAdapter = service.BundledArkAdapter
 	cache, cacheErr := marketplace.UserArchiveCache()
 	if cacheErr != nil {
 		a.backgroundFailed("plugin_archive_cache", cacheErr)

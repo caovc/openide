@@ -722,6 +722,10 @@ func (a *App) applyChrome(action core.ChromeAction) bool {
 		return false
 	}
 	a.chrome.apply(layout)
+	if changed && (action == core.ToggleChrome(itemScience) || action == core.SetChromeOpen(itemScience, true)) &&
+		a.chrome.isOpen(catalogIndex[itemScience]) {
+		a.queueScienceRStart(a.project)
+	}
 	if a.project != nil && !a.chrome.isOpen(catalogIndex[itemFind]) {
 		a.cancelProjectSearch(a.project)
 	}

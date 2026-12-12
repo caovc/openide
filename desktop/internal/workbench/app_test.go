@@ -121,6 +121,20 @@ func newHarnessWithDriver(t testing.TB, options Options, open func(app.Config) (
 		options.networkCredentials = credentials.New(&memoryCredentialBackend{}, nil)
 	}
 	h.app = New(options)
+	if h.app.plugins == nil {
+		// Pure panel tests do not install a plugin stack. Use the same
+		// packaged adapter as the desktop for their optional real R tests.
+		path := os.Getenv("OPENIDE_TEST_ARK_ADAPTER")
+		if dir := os.Getenv("OPENIDE_TEST_R_PLUGIN"); path == "" && dir != "" {
+			path = filepath.Join(dir, "bin", "openide-ark-lsp")
+			if filepath.Ext(os.Args[0]) == ".exe" {
+				path += ".exe"
+			}
+		}
+		if path != "" {
+			h.app.arkAdapter = func(context.Context) (string, error) { return path, nil }
+		}
+	}
 	// Kept host sessions are remembered in memory, never in this computer's secret store.
 	h.app.remoteSecretStore = &memorySecrets{}
 	h.config = h.app.Config()

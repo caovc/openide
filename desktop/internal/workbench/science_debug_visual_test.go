@@ -64,6 +64,10 @@ func scienceArkHarness(t *testing.T, bundled bool) (*harness, *headless.Session)
 		}
 		return window.Driver(), window.Close, nil
 	})
+	if !bundled {
+		// The DAP-only fixture has no installed console approval.
+		h.app.settings.Science.DisableRAutoStart = true
+	}
 	if bundled {
 		// The harness constructs a driver without calling App.Run.
 		h.app.startPluginInventory()

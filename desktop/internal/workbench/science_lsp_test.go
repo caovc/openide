@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
@@ -68,6 +69,7 @@ func TestScienceArkStatus(t *testing.T) {
 	})
 	h.open(t.TempDir())
 	a, p := h.app, h.app.project
+	a.settings.Science.DisableRAutoStart = true
 	d := openAgentContextFile(t, h, "analysis.R", "mea\n")
 	h.settleChain()
 	if d.languageID != "r" || a.editor.lsp.ark != arkMissing || a.lspStatusText() != h.shared("desktop.science.lsp.missing") {
@@ -118,6 +120,17 @@ func TestScienceArkRevokeDuringPreparation(t *testing.T) {
 	a.finishPluginServerPreparation(pending, "r", scienceArkID, "", nil, context.Canceled)
 	if a.pluginServerFailed["r"] != nil || a.languageServerStarting("r") {
 		t.Fatal("late startup affected the untrusted workspace")
+	}
+}
+
+func TestScienceArkNoFallback(t *testing.T) {
+	h, s := scienceConsoleHarness(t)
+	a, p := h.app, h.app.project
+	a.arkAdapter = func(context.Context) (string, error) { return "", nil }
+	a.sendScience(p, datasession.Request{Op: "execute", Code: "stop('no approved console')"})
+	h.settleChain()
+	if s.client != nil || s.rStarted || !strings.Contains(s.console, h.shared("desktop.science.arkSessionUnavailable")) {
+		t.Fatalf("missing Ark must report the plugin requirement without running Rscript: %q", s.console)
 	}
 }
 

@@ -36,16 +36,25 @@
 
 在 [R 脚本和控制台][r-shortcuts]分别测试 Alt 加减号键输入 `<-`，Ctrl+Shift+M 输入管道符。macOS 使用 Option 加减号键及 ⌘⇧M。切换 [R 管道设置][r-pipe]，确认重启后仍记住原生 `|>` 或 magrittr 的 `%>%`。输入中文、粘贴长脚本、撤销和切换明暗主题时，核实[提示符配色][r-colors]与原始文本一致。Ctrl+L 应保留草稿、历史和 R 对象。超长草稿及超长回显可回退为普通文本。
 
-**控制台与 Ark 共享会话 · 待实现。** 当前 [Rscript 会话](../../integrations/runtimes.go) 的 `interactive()` 返回 `FALSE`，可直接[请求外部浏览器运行 Shiny](openide-widget-checks.md)。控制台会话索引和 Ark 的内存文档能分别提供建议，但 Ark 看不到只在控制台执行过的对象。语言服务和调试器的启动均不改变该值。
+**单项目共享 Ark 内核已接入。** 进入受信任的本地 R 布局时[默认启动](../../desktop/internal/workbench/science_autostart.go)一个交互式会话。关闭「自动启动 R 会话」后可按需启动。普通目录的默认语言、SAS 布局、独立文件和未授权的工作区都不能触发隐式执行。手动停止后切换标签不应重新启动。R 输出、警告和消息进入控制台，SAS 日志独立。
 
-2026-12-12 在 Linux 用 R 4.5.0 和内置同版 Ark 0.1.252 做独立验证。保持 Jupyter shell 和 IOPub 通道，使用 console 模式，在同一内核中发执行请求并通过 `comm_open` 建立 LSP 连接。`interactive()` 返回 `TRUE`。将整数 41 赋给新变量，下一条命令加 1 得 42。仅给 LSP 提供名称前缀，赋值前、赋值后、删除后的精确匹配数分别是 0、1、0。这个验证没有替换桌面应用中的会话。
+[会话客户端](../../desktop/internal/datasession/ark.go)通过[适配器](../../integrations/r/language/console.go)向同一内核发送 Jupyter 请求。R 控制台、变量、表格、帮助、图表、包管理和授权的代理操作共享对象。编辑器和控制台补全通过 LSP 使用这个内核。[桌面验收](../../desktop/internal/workbench/science_lsp_visual_test.go)清空本地候选缓存后仅提供名称前缀，验证能补全之前执行的变量。另测先开脚本、后开控制台、执行中重启语言服务、停止控制台后继续编辑、撤销信任。调试脚本使用独立的 Ark 调试内核。
 
-迁移验收需覆盖保留进程中的对象、表格分页与快照、帮助和包环境、绘图与网页组件、renv、标准输入与中断、项目切换和信任撤销。手动停止或重启语言服务时必须保护未保存的控制台对象。
+Linux 下用 R 4.5.0 和 Ark 0.1.252 验证过 `interactive()` 返回 `TRUE`、赋值后跨命令读取、[同一 PID 内的中断与重连](../../integrations/r/language/console_integration_test.go)以及 [Shiny 本机浏览器](openide-widget-checks.md)。待补齐交互式标准输入、长任务实时输出，以及 Windows 端真实中断验收。
+
+### R-008 后续计划
+
+当前交付范围为一个项目一个活动 R 会话。后续在同一项目内支持多会话与多个 R 版本，按以下操作验收。
+
+1. 在控制台选择「新建会话」，选择已检测的 R 安装或浏览到其他路径。可并行创建两个同版本会话和一个其他版本会话，显示名称、版本、路径、忙闲和启动失败原因。
+2. 分别定义同名对象并打印不同值，切换后核对控制台输出、未提交草稿、历史、对象、表格、图表和浏览器记录。编辑器运行目标和 Ark 补全跟随当前会话。旧回调只能更新原会话。
+3. 在会话 A 运行 Shiny，在 B 继续分析。中断、重启和停止只作用于指定会话。关闭前提示目标名称、未提交草稿和内存对象。代理请求绑定到审批时的会话，切换目标需重新授权。
+4. 关闭项目或撤销信任时结束该项目所有内核并释放临时文件。重新打开项目只恢复配置，明确说明未持久化的对象不会恢复。
 
 ## 复测准备
 
 1. 在一次性本机目录中创建下方的 `demo.R`，新建同名项目文件如 `demo.Rproj`，内容为两行 `Version: 1.0` 和 `Encoding: UTF-8`。使用装有 `jsonlite` 的 R。在 PATH 中提供 `Rscript` 或在「设置 → 数据科学 → R」选择可执行文件并应用。先以未信任状态打开目录，再授权启动。独立文件、远程目录和另一个本机项目作为负例。
-2. 安装包首次启动会安装并启用 [Ark 插件][ark]。源码开发时需单独安装。按需准备 `DT`、`htmlwidgets`、`renv` 和独立可写的测试包库。记录缺少的依赖。安装、快照、恢复和删除只在一次性目录操作。初始脚本只用基础 R。
+2. 安装包首次启动会安装并启用 [Ark 插件][ark]。源码运行使用 `scripts/desktop/with-ark.sh` 嵌入匹配的插件。按需准备 `DT`、`htmlwidgets`、`renv` 和独立可写的测试包库。记录缺少的依赖。安装、快照、恢复和删除只在一次性目录操作。初始脚本只用基础 R。
 3. 分别使用鼠标和键盘走关键步骤。保留窄栏、正常宽度、中文输入法组合中、浅色英文和深色中文的复测结果。失败时记下当前焦点、最后一个成功请求以及切回项目后的可见内容。
 
 ```r
@@ -78,14 +87,14 @@ score(demo[["净 额"]])
 | R-004 · P0 · 已有 | [RStudio 脚本执行][rs-execution]支持行、选区及整份源文件。OpenIDE [数据科学菜单](../../desktop/internal/workbench/science_desktop_menu.go)与快捷键通过 [runScience][science] 发送当前编辑缓冲区中的物理行、选区或全文，单次代码上限 4 MiB。 | 选中多行按主键+Enter，只有选区执行。无选区执行单行后光标下移。未保存修改后运行全文应得到 16.67。超限、忙碌或拒绝授权时不执行，选区和文档保持不变。 |
 | R-005 · P0 · 已有 | [Positron 执行命令][pos-keyboard-shortcuts]及 JB 插件的[选区][jb8]和[语法范围][jb9]支持完整语句。当前[编辑器执行](../../desktop/internal/workbench/science_r_execution.go)以[词法扫描](../../integrations/rcode/expression.go)识别当前表达式，优先执行选区。工具栏预览行列范围。完整语法仍由 R 校验。 | 在 `score` 函数体中间、跨行管道和分号连接的语句上分别按主键+Enter。显示即将运行的范围，一次执行一个完整表达式，滚动到下一处。空行、注释和未闭合括号不应误送半条命令。 |
 | R-006 · P0 · 已有 | [Positron 解释器管理][pos-managing-interpreters]区分忙碌和停止。[OpenIDE 会话][science]按本机项目持有活动客户端，停止、重启或切换前确认。[R 设置](../screenshots/checks/science-settings-r-dark-default.png)可指定新会话的 Rscript，清空并应用恢复自动查找。 | 建立变量后运行短暂的 `Sys.sleep(2)`，再次执行应提示忙碌。取消重启仍能读取 demo，确认重启后旧结果标签和对象失效。延迟到达的旧响应不得重建它们。更改路径后当前会话仍可读到对象。重启时必须使用新路径，无效路径不能悄悄改用其他 R。 |
-| R-007 · P0 · 部分 | [RStudio 控制台][rs-console]有中断按钮和 Esc。JB 插件[区分选择与中断][jb13]。OpenIDE 在 macOS 和 Linux 支持从[控制台][interrupt]中断当前 R 代码执行。[客户端][interrupt-client]只向与本次执行匹配的 R 进程发送 SIGINT。Windows 暂无保留会话的中断入口。 | 执行 `Sys.sleep(15)`，分别用中断按钮和输入框内的 Esc 复测。[中断测试][interrupt-tests]检查防重复、草稿及会话保留。补全、历史、弹窗和输入法组字优先处理 Esc。中断后 `nrow(demo)` 仍应为 120。若计算不响应，仍可确认停止整个会话，内存对象会丢失。 |
+| R-007 · P0 · 部分 | [RStudio 控制台][rs-console]有中断按钮和 Esc。JB 插件[区分选择与中断][jb13]。OpenIDE 在 macOS 和 Linux 支持从[控制台][interrupt]中断当前 R 代码执行。[客户端][interrupt-client]按本次执行编号发送签名中断请求，等待 Ark 恢复空闲。Windows 端有协议实现，仍需真机验收。 | 执行 `Sys.sleep(15)`，分别用中断按钮和输入框内的 Esc 复测。[中断测试][interrupt-tests]检查防重复、草稿及会话保留。补全、历史、弹窗和输入法组字优先处理 Esc。中断后 `nrow(demo)` 仍应为 120。若计算不响应，仍可确认停止整个会话，内存对象会丢失。 |
 | R-008 · P1 · 缺失 | [Positron 解释器][pos-managing-interpreters]和 [JB 插件控制台管理][jb15]支持选择多个会话。当前 [scienceState][science] 每个项目只有一个活动客户端。指定下次启动的路径不会创建第二个并行会话。 | 选择两个不同 R，显示可执行路径、版本、会话名、运行状态和最后输出。对同一变量赋不同值，切换后执行位置、变量、补全和历史须同步。关闭当前会话时说明将终止哪个进程。 |
 
 ## 编辑、控制台与历史
 
 | 编号与状态 | 对照与 OpenIDE 证据 | 目标与复测 |
 | --- | --- | --- |
-| R-009 · P1 · 部分 | [JB 插件编辑支持][jb7]覆盖函数签名、跳转及检查。OpenIDE 有[内置高亮测试][syntax]与[Ark 集成测试][ark-tests]。[工作台测试](../../desktop/internal/workbench/science_lsp_visual_test.go)从空白项目启动 R 控制台，核对 Ark 就绪、草稿补全，再打开脚本复用连接。Ark 使用独立 R 环境。 | 关闭插件检查 R、Rprofile、R Markdown 和 Quarto 着色。安装后在脚本试补全、悬停、签名、跳转和语法错误回收。关闭当前项目的诊断不影响另一项目。说明编辑器与控制台可见对象的差异。 |
+| R-009 · P1 · 部分 | [JB 插件编辑支持][jb7]覆盖函数签名、跳转及检查。OpenIDE 有[内置高亮测试][syntax]与[Ark 集成测试][ark-tests]。[工作台测试](../../desktop/internal/workbench/science_lsp_visual_test.go)从空白项目启动 R 控制台，核对 Ark 就绪、草稿补全，再打开脚本复用连接。语言服务与活动 R 控制台共用 Ark 内核。 | 关闭插件检查 R、Rprofile、R Markdown 和 Quarto 着色。安装后在脚本试补全、悬停、签名、跳转和语法错误回收。关闭当前项目的诊断不影响另一项目。说明编辑器与控制台可见对象的差异。 |
 | R-010 · P1 · 部分 | [Positron R][pos-guide-r]支持赋值、可选管道和包开发命令，[Air][pos-guide-r-air]提供格式化。JB 插件有[默认操作][jb10]。当前 [R 编辑插件][ark]提供语言能力，缺少整套专用命令。 | 在 R 代码中用 Alt/⌥+减号插入带空格的赋值，主键+Shift+M 插入选定的原生或 magrittr 管道。多光标操作一次撤销。格式化保留 UTF-8、注释与光标。文本、字符串和输入法组合中不抢键。 |
 | R-011 · P0 · 已有 | [RStudio 控制台][rs-console]有补全列表。OpenIDE [候选生成][suggest]和[键鼠测试][console-tests]使用会话快照中的对象、字段、已加载命名空间的导出、函数参数和命令历史。手动补全还可查询 [Ark 的临时文档](../../desktop/internal/workbench/science_console_ark.go)。 | 创建 demo 后直接输入 `demo$`，选择“净 额”。检查反引号和撤销。鼠标或 Tab 接受候选。自动补全未移动选项时 Enter 仍提交草稿，主动请求或移动后才接受候选。另测 `stats::rn`。输入 mea 接受 mean 后光标在括号内。在 R 设置中关闭自动建议，继续输入应无弹窗。Ctrl+Space 主动请求，Esc 关闭。其他表、注释、字符串和输入法组字不得误选。 |
 | R-012 · P1 · 部分 | [RStudio 参数补全][rs-console]显示函数帮助与形参。[本地候选][suggest]未查询运行时签名，不能保证当前命名空间或调试帧内的动态成员。 | 输入 `stats::median(` 时列出真实形参、来源和简短说明。切换参数高亮当前位置。旧请求晚到、对象被删除或提示符已改变时不覆盖新输入。禁止通过求值任意用户表达式生成候选。 |
@@ -172,10 +181,10 @@ Shiny 单独复测。示例在外部 Chromium 中从 40 更新到 42，点击“
 
 ```sh
 ./scripts/desktop/desktop-go.sh test -run '^TestConsoleSuggestions' github.com/caovc/openide/integrations
-OPENIDE_TEST_R=1 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' -count=1 -v \
-  -run '^Test(InterruptScope|SessionRInterrupt)' ./internal/datasession
-OPENIDE_TEST_R=1 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' -count=1 -v \
-  -run '^TestScience(ProjectSession|Interrupt|Console|Panels|Layout|Objects|Table|Grid|Query|Plot|Viewers|Widget|Debug|Agent|Transcript)' ./internal/workbench
+./scripts/desktop/with-ark.sh test -tags 'dev vivahead lithevisual' -count=1 -v \
+  -run '^Test(Ark|InterruptScope|SessionRInterrupt)' ./internal/datasession
+./scripts/desktop/with-ark.sh test -tags 'dev vivahead lithevisual' -count=1 -v \
+  -run '^TestScience(AutoStart|Ark|ProjectSession|Interrupt|Console|Panels|Layout|Objects|Table|Grid|Query|Plot|Viewers|Widget|Debug|Agent|Transcript)' ./internal/workbench
 OPENIDE_TEST_WIDGETS=1 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' -count=1 -v \
   -run '^TestWidgetInteractions$' ./internal/webpreview
 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' -run '^$' \

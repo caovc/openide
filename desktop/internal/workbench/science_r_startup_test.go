@@ -27,8 +27,12 @@ func TestScienceRFirstExecutionWelcome(t *testing.T) {
 			}
 			verify := func(code, result string, welcome bool) {
 				t.Helper()
-				h.await("R execution", func() bool { return !s.busy })
+				// The first command includes Ark registration and package loading.
+				// Join the submitted worker and flush its greeting and response.
 				h.settleChain()
+				if s.busy {
+					t.Fatal("R execution still pending after worker completion")
+				}
 				prompt := "> " + code
 				start := strings.Index(s.console, prompt)
 				if start < 0 || strings.Index(s.console, result) <= start || strings.Count(s.console, prompt) != 1 {

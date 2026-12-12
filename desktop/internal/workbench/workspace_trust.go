@@ -11,6 +11,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/desktop/internal/toolchain"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
@@ -281,6 +282,10 @@ func (a *App) applyProjectTrust(p *project, trusted bool) {
 	p.build.watchMarkerStamps = nil
 	if !trusted {
 		a.cancelPendingScienceR(p)
+		p.scienceLayout.rLanguageWaiting = false
+		if p.science.client != nil && p.science.active() == &integrations.R {
+			p.scienceLayout.rStartAttempted = false
+		}
 		a.stopScienceDebug(p)
 		a.closeScienceAgent(p)
 		flow, provider := p.science.sasFlowView.stopped(), p.science.provider
@@ -308,6 +313,7 @@ func (a *App) applyProjectTrust(p *project, trusted bool) {
 	}
 	a.loadTitleRunConfigs(p)
 	a.activatePluginBuildBackends(p)
+	a.queueScienceRStart(p)
 	a.retryFailedPluginServers()
 }
 

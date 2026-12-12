@@ -31,10 +31,10 @@ openide_widget("dt")
 
 ## Shiny 的启动和停止
 
-控制台使用 `Rscript --vanilla` 运行会话脚本，`interactive()` 返回 `FALSE`。直接输入 `interactive` 会打印函数定义。R 帮助中用 `if (interactive())` 包起来的示例会跳过。已安装 shiny 时，可以直接执行下列命令。这里显式请求浏览器，避免依赖交互式会话的默认值。
+进入可信的 R 布局后，等待 Ark 就绪。执行 `interactive()` 应看到 `TRUE`，直接输入 `interactive` 会打印函数定义。安装 shiny 后执行包文档中的示例。默认回调会把 Shiny 的本机地址交给系统浏览器，显式设置 `launch.browser = FALSE` 会关闭这一行为。
 
 ```r
-shiny::runExample("01_hello", host = "127.0.0.1", launch.browser = TRUE)
+if (interactive()) shiny::runExample("01_hello")
 ```
 
 使用 Linux 上的 OpenIDE 会话脚本和 shiny 1.10.0 实测，Chromium 收到本机页面，改变分箱滑块后直方图更新。中断命令后端口关闭，原来的对象仍可用于计算。这个例子不会自动在内嵌 HTML 查看器中显示。
@@ -47,7 +47,7 @@ source("docs/development/openide-shiny-demo.R", encoding = "UTF-8")
 
 [Shiny 示例](openide-shiny-demo.R)在当前 R 会话中运行，监听 127.0.0.1 的空闲端口，将页面交给外部浏览器。使用 shiny 1.10.0 测试时，浏览器首次显示输入 20、输出 40。把输入改为 21 后，结果变为 [42](../screenshots/checks/widget-shiny.png)。点「停止应用」后原会话可以继续计算，服务端口已释放。
 
-运行期间该会话被占用。只关闭标签页不会停止服务。可重新打开页面停止应用，或在支持中断的系统上中断 R 计算。当前工作台尚未实现内嵌 Shiny 服务管理、后台独立会话或自动重连。
+运行期间该会话被占用，捕获的控制台消息在命令结束时返回。如需手动访问，请指定固定端口。只关闭标签页不会停止服务。可重新打开页面停止应用，或在支持中断的系统上中断 R 计算。当前工作台尚未实现内嵌 Shiny 服务管理、后台独立会话或自动重连。
 
 ## 重跑网页组件测试
 

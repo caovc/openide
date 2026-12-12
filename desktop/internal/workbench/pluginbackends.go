@@ -16,6 +16,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/pluginprofile"
 	"github.com/caovc/openide/desktop/internal/pluginruntime"
 	"github.com/caovc/openide/desktop/internal/pluginservice"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -32,9 +33,10 @@ type pluginServerPreparation struct {
 	revision             uint64
 	retryWithoutProvider bool
 	// These fields are read and written only on the UI thread.
-	ark         scienceArkState
-	noticeToast ui.ToastID
-	noticeTab   *App
+	ark          scienceArkState
+	arkDirectory string
+	noticeToast  ui.ToastID
+	noticeTab    *App
 }
 
 func (p *pluginServerPreparation) stop() {
@@ -210,6 +212,11 @@ func (a *App) requestPluginServer(languageID string, providersChanged bool) {
 		// 信任远程文件夹后也不在本机运行任何项目代码。
 		return
 	}
+	if p := a.project; languageID == "r" && p != nil && p.trust.allowed() && !p.science.rStarted &&
+		(p.scienceLayout.rStartQueued || p.science.busy && p.science.active() == &integrations.R) {
+		p.scienceLayout.rLanguageWaiting = true
+		return
+	}
 	a.pluginServerMu.Lock()
 	if a.pluginServers == nil {
 		a.pluginServers = make(map[string]*pluginServer)
@@ -244,6 +251,10 @@ func (a *App) requestPluginServer(languageID string, providersChanged bool) {
 	a.pluginServerPreparations[languageID] = preparation
 	a.pluginServerMu.Unlock()
 	request := a.pluginBackendRequest()
+	if languageID == "r" {
+		preparation.arkDirectory = p.scienceArkDirectory()
+		request.ArkDirectory = preparation.arkDirectory
+	}
 	request.RuntimeProgress = func(progress pluginruntime.Progress) {
 		a.reportRuntimePreparationProgress(preparation, languageID, progress)
 	}
@@ -401,6 +412,13 @@ func (a *App) finishPluginServerPreparation(preparation *pluginServerPreparation
 		a.editor.lsp.ark = preparation.ark
 	}
 	a.finishPluginServerStart(preparation.project, languageID, pluginID, version, session, err)
+	if languageID == "r" && owner == scienceArkID && a.project == preparation.project &&
+		preparation.arkDirectory == "" && a.project.scienceArkDirectory() != "" && !preparation.cancelled.Load() {
+		// A console finished booting while a file-only server was starting.
+		// The old transport must release its documents before reconnecting.
+		a.restartSettingsPlugin(scienceArkID, version, "project", a.project.root)
+		return
+	}
 	if retryWithoutProvider && session == nil && err == nil && a.project == preparation.project {
 		a.startPluginServer(languageID)
 	}

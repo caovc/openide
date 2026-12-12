@@ -22,6 +22,11 @@ import (
 // completion cannot make the real Ark smoke test pass.
 func assertScienceConsoleArk(t *testing.T, h *harness) {
 	t.Helper()
+	assertScienceArkAnswer(t, h, "estimate_rate <- function(x) mean(x)\nestimate_ra", "estimate_rate()")
+}
+
+func assertScienceArkAnswer(t *testing.T, h *harness, draft, want string) {
+	t.Helper()
 	pt := center(h.pageHit(h.shared("desktop.science.panels.input")).Bounds)
 	if err := h.driver.Click(pt.X, pt.Y); err != nil {
 		t.Fatal(err)
@@ -33,7 +38,6 @@ func assertScienceConsoleArk(t *testing.T, h *harness) {
 	s := &h.app.project.science
 	v := &s.panels
 	client, history := s.client, len(v.history)
-	const draft = "estimate_rate <- function(x) mean(x)\nestimate_ra"
 	v.prompt.SetText(draft)
 	v.editor.MoveTo(utf8.RuneCountInString(draft), false)
 	h.app.invalidator.Invalidate()
@@ -46,11 +50,11 @@ func assertScienceConsoleArk(t *testing.T, h *harness) {
 	m := &v.suggestions
 	awaitStateWithin(t, h, 12*time.Second, "Ark console completion", func() bool { return m.ark == nil })
 	if !m.current(v.editor) || !slices.ContainsFunc(m.edits.Items, func(item integrations.ConsoleSuggestion) bool {
-		return item.Source == "Ark" && item.Insert == "estimate_rate()" && item.InsideCall
+		return item.Source == "Ark" && item.Insert == want && item.InsideCall == strings.HasSuffix(want, "()")
 	}) || v.prompt.Text() != draft || s.client != client || len(v.history) != history {
 		t.Fatalf("missing Ark-only answer or submitted draft: ready=%v open=%v completions=%d", h.app.scienceConsoleArkServer(h.app.project) != nil, m.open, len(m.edits.Items))
 	}
-	h.popupHit("estimate_rate()")
+	h.popupHit(want)
 }
 
 type consoleArkKernel struct {

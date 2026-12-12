@@ -1,6 +1,9 @@
 package workbench
 
 import (
+	"context"
+	"errors"
+
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/desktop/internal/pluginmanager"
@@ -9,6 +12,38 @@ import (
 )
 
 const scienceArkID = "io.github.caovc.r"
+
+var errScienceArkUnavailable = errors.New("R console adapter unavailable")
+
+// Capture the resolver before leaving the window thread. A console without
+// a verified adapter must never start an unrelated R interpreter.
+func (a *App) scienceArkResolver(p *project) func(context.Context) (string, error) {
+	resolve := a.arkAdapter
+	return func(ctx context.Context) (string, error) {
+		if ctx.Err() != nil || !p.trust.allowed() {
+			return "", context.Canceled
+		}
+		if resolve == nil {
+			return "", errScienceArkUnavailable
+		}
+		path, err := resolve(ctx)
+		if ctx.Err() != nil || !p.trust.allowed() {
+			return "", context.Canceled
+		}
+		if path == "" || err != nil {
+			return "", errors.Join(errScienceArkUnavailable, err)
+		}
+		return path, nil
+	}
+}
+
+func (p *project) scienceArkDirectory() string {
+	if p == nil || p.standalone || p.remote != nil || !p.trust.allowed() || !p.science.rStarted ||
+		p.science.provider != &integrations.R || p.science.client == nil {
+		return ""
+	}
+	return p.science.client.ArkDirectory()
+}
 
 // A console can be the first R surface in a workspace. Only a successful
 // handshake activates the language provider. Subsequent commands must not
@@ -19,7 +54,64 @@ func (a *App) scienceRStarted(p *project) {
 		return
 	}
 	p.science.rStarted = true
+	if p.scienceArkDirectory() != "" {
+		// An editor may have opened an isolated LSP before the user started
+		// R. Reuse the ordinary restart path to drain and resync its files.
+		a.pluginServerMu.Lock()
+		server := a.pluginServers[scienceArkID]
+		suppressed := a.pluginServerSuppressed[scienceArkID]
+		a.pluginServerMu.Unlock()
+		if suppressed {
+			return
+		}
+		if server != nil && server.project == p {
+			a.restartLSPServer(server)
+			return
+		}
+	}
 	a.startPluginServer("r")
+}
+
+// Stopping the interpreter retires only its own LSP connection. Stopping
+// the language service by itself never calls this path or discards objects.
+func (a *App) releaseScienceArk(p *project, keepEditor bool) {
+	if !p.science.rStarted || a.project != p || a.plugins == nil {
+		return
+	}
+	p.science.rStarted = false
+	a.pluginServerMu.Lock()
+	pending := a.pluginServerPreparations["r"]
+	if pending != nil && pending.project == p && pending.arkDirectory != "" {
+		delete(a.pluginServerPreparations, "r")
+		delete(a.pluginServerStarting, "r")
+		pending.stop()
+	} else {
+		pending = nil
+	}
+	server := a.pluginServers[scienceArkID]
+	suppressed := a.pluginServerSuppressed[scienceArkID]
+	a.pluginServerMu.Unlock()
+	if pending != nil {
+		a.dismissRuntimePreparationNotice(pending)
+	}
+	if keepEditor && !suppressed && p.trust.allowed() && !a.closingProject {
+		for _, d := range p.docs.list {
+			if d.languageID == "r" && !d.virtual && !d.scratch && !d.large {
+				if server != nil && server.project == p {
+					a.restartLSPServer(server)
+				} else {
+					a.startPluginServer("r")
+				}
+				return
+			}
+		}
+	}
+	if server != nil && server.project == p && !suppressed {
+		a.stopPluginServer(scienceArkID)
+		a.pluginServerMu.Lock()
+		delete(a.pluginServerSuppressed, scienceArkID)
+		a.pluginServerMu.Unlock()
+	}
 }
 
 // An in-flight start was planned with the previous trust decision. Remove

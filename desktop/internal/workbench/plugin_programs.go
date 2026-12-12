@@ -8,6 +8,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/buildprovider"
 	"github.com/caovc/openide/desktop/internal/pluginservice"
+	"github.com/caovc/openide/integrations"
 )
 
 // pluginLaunches owns native starts until they either publish a process or finish
@@ -377,6 +378,16 @@ func (a *App) detachLocalPluginPrograms(id string) (*pluginservice.LanguageSessi
 		stops = append(stops, tab.pluginDiscoveryLaunches.stop(id))
 		stops = append(stops, tab.buildProviderLaunches.stop(id))
 		if p := tab.project; p != nil {
+			if client := p.science.client; id == scienceArkID && client != nil && p.science.provider == &integrations.R {
+				// An active or still starting kernel owns files in this plugin.
+				// Stop it before the package can be replaced on disk.
+				draft := p.science.panels.prompt.Text()
+				tab.closeScience(p)
+				if p.trust.allowed() && draft != "" {
+					p.science.panels.prompt.SetText(draft)
+				}
+				stops = append(stops, client.Wait)
+			}
 			p.revokePluginBuildTests(id)
 			stops = append(stops, p.buildSessions.detachPlugin(id))
 			stops = append(stops, p.vcs.runtime().detachPlugin(id))

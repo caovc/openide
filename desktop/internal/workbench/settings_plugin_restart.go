@@ -62,6 +62,13 @@ func (a *App) restartSettingsPlugin(id, version, scope, workspace string) {
 		a.pluginServerMu.Unlock()
 		return
 	}
+	if id == scienceArkID && p.science.rStarted && p.science.busy {
+		// The Ark shell cannot open a comm while executing user code.
+		// Rebind after this reply, provided the same server still owns R.
+		p.science.arkRestart = server
+		a.pluginServerMu.Unlock()
+		return
+	}
 	if a.pluginServerRestarting == nil {
 		a.pluginServerRestarting = make(map[string]*pluginServer)
 	}
