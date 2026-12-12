@@ -67,6 +67,14 @@ function execute(code) {
   return { op: "execute", code };
 }
 
+// Reading a hidden column emits a marker, so tests can verify that a key
+// was rebuilt without relying on elapsed time or exposing test-only RPCs.
+function observedTable(expression) {
+  return 'registerS3method("[[", "observed_table", function(x,i,...) { ' +
+    'if(i>1L) cat("read ", i, "\\n", sep=""); NextMethod() }, envir=baseenv()); ' +
+    'x <- ' + expression + '; class(x) <- c("observed_table","data.frame"); ';
+}
+
 test("console persists values, separates diagnostics, and survives parse and evaluation errors", t => {
   const { run } = fixture(t);
   const [start, first, parse, failure, inspect, final] = run(
@@ -98,13 +106,16 @@ test("unterminated stdout after sink removal cannot swallow the current or next 
 
 test("the frame limit includes the reply prefix and terminator even for escaped table text", t => {
   const { run } = fixture(t, "p".repeat(2048));
-  const [, rejected, next] = run(
-    execute('x <- data.frame(v = strrep("\\n", 8 * 1024^2 - 800))'),
-    { op: "table", name: "x" },
+  const table = { op: "table", name: "x", sortColumn: 2 };
+  const [, rejected, rebuilt, next] = run(
+    execute(observedTable('data.frame(id=1, k=1, v=strrep("\\n", 8 * 1024^2 - 800))')),
+    table,
+    { ...table, columnLimit: 1 },
     execute("42"),
   );
   assert.equal(rejected.ok, false);
   assert.match(rejected.error, /16 MiB/);
+  assert.equal(rebuilt.output, "read 2\n");
   assert.match(next.output, /42/);
 });
 
@@ -241,12 +252,8 @@ test("page changes reuse the index, while refresh, other operations and preview 
   const { run } = fixture(t);
   const table = { op: "table", name: "x", sortColumn: 2, columnLimit: 1, limit: 1,
     filters: [{ column: 3, op: "present" }] };
-  // Only reading a hidden key or filter can emit these markers. This checks
-  // cache hits independently of process speed and timing.
   const [view, first, next, refresh, , reset, preview, global, , changed] = run(
-    execute('registerS3method("[[", "observed_table", function(x,i,...) { ' +
-      'if(i>1L) cat("read", i, "\\n"); NextMethod() }, envir=baseenv()); ' +
-      'x <- data.frame(id=1:3,k=3:1,p=1); class(x) <- c("observed_table","data.frame"); ' +
+    execute(observedTable("data.frame(id=1:3,k=3:1,p=1)") +
       'View(data.frame(id=1:3,k=1:3,p=1),"x")'),
     table,
     { ...table, offset: 1, limit: 2 },
@@ -282,6 +289,51 @@ test("active bindings can change data between page requests without changing sha
   assert.ok(setup.ok, setup.error);
   assert.deepEqual(first.table.rows, [["2"], ["1"]]);
   assert.deepEqual(second.table.rows, [["1"], ["2"]]);
+});
+
+test("plain and failed reads of an active binding cannot leave another table's stale index", t => {
+  const { run } = fixture(t);
+  const filtered = { op: "table", name: "x", filters: [{ column: 1, op: "eq", value: "1" }] };
+  const [setup, before, live, afterLive, failed, afterFailure] = run(
+    execute('x <- data.frame(a = 1:3); ' +
+      'makeActiveBinding("live", function() { x <<- data.frame(a = 3:1); data.frame(b = 1:2) }, .GlobalEnv); ' +
+      'makeActiveBinding("broken", function() { x <<- data.frame(a = 1:3); stop("read failed") }, .GlobalEnv)'),
+    filtered, { op: "table", name: "live" }, filtered, { op: "table", name: "broken" }, filtered,
+  );
+  assert.ok(setup.ok, setup.error);
+  assert.deepEqual(live.table.rows, [["1"], ["2"]]);
+  assert.equal(failed.error, "read failed");
+  for (const reply of [before, afterLive, afterFailure]) {
+    assert.deepEqual(reply.table.rows, [["1"]]);
+  }
+});
+
+test("only consecutive successful pages with the same rules may reuse a hidden sort key", t => {
+  const { run } = fixture(t);
+  const page = { op: "table", name: "x", sortColumn: 2, columnLimit: 1, limit: 1 };
+  const transitions = [
+    [{ op: "table", name: "x", columnLimit: 1 }, true],
+    [{ op: "table", name: "y" }, true],
+    [{ ...page, previewID: "expired" }, false],
+    [{ ...page, refresh: "yes" }, false],
+    [{ ...page, sortColumn: 300 }, false],
+    [{ ...page, columnLimit: 251, limit: 100 }, false],
+    [{ op: "table", name: "missing" }, false],
+  ];
+  const [setup, first, ...answers] = run(
+    execute(observedTable("as.data.frame(matrix(1:25100, nrow=100))") + "y <- data.frame(b=1:2)"),
+    page,
+    ...transitions.flatMap(([interruption]) => [interruption, page, { ...page, offset: 1 }]),
+  );
+  assert.ok(setup.ok, setup.error);
+  assert.equal(first.output, "read 2\n");
+  transitions.forEach(([interruption, ok], i) => {
+    const [transition, rebuilt, cached] = answers.slice(3 * i, 3 * i + 3);
+    assert.equal(transition.ok, ok, JSON.stringify(interruption));
+    assert.equal(rebuilt.output, "read 2\n", JSON.stringify(interruption));
+    assert.equal(cached.output, "");
+    assert.deepEqual(cached.table.rows, [["2"]]);
+  });
 });
 
 test("wide pages retain row order and enforce the cell budget before serialization", t => {

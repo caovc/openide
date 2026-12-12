@@ -315,14 +315,16 @@ local({
   # Keep only the most recent row index, capped at 32 MiB plus a small key.
   # No references to the source table, full columns or cell text are retained.
   index_cache <- NULL
-  table_index <- function(request, x) {
+  table_index <- function(request, x, cacheable) {
     rules <- table_rules(request, ncol(x))
-    if (!length(rules$columns) && !length(rules$filters) && !nzchar(rules$query)) return(NULL)
+    if (!length(rules$columns) && !length(rules$filters) && !nzchar(rules$query)) {
+      index_cache <<- NULL
+      return(NULL)
+    }
     name <- text_field(request$name)
     key <- list(name = name, previewID = request$previewID, shape = dim(x), rules = rules)
-    cacheable <- nchar(name, type = "bytes") <= 4096L &&
-      nchar(rules$query, type = "bytes") <= 4096L &&
-      (nzchar(text_field(request$previewID)) || !bindingIsActive(name, .GlobalEnv))
+    cacheable <- cacheable && nchar(name, type = "bytes") <= 4096L &&
+      nchar(rules$query, type = "bytes") <= 4096L
     if (cacheable && identical(key, index_cache$key)) return(index_cache$rows)
     index_cache <<- NULL
     rows <- build_index(x, rules)
@@ -332,14 +334,14 @@ local({
     rows
   }
 
-  table_page <- function(request, x) {
+  table_page <- function(request, x, cacheable = TRUE) {
     if (!is_table(x)) stop("Expected a data frame or matrix")
     offset <- index_field(request$offset)
     limit <- index_field(request$limit, 100L, 1000L)
     column_offset <- index_field(request$columnOffset)
     column_limit <- index_field(request$columnLimit, 30L, 256L)
     fields <- colnames(x)
-    indices <- table_index(request, x)
+    indices <- table_index(request, x, cacheable)
     total <- if (is.null(indices)) nrow(x) else length(indices)
     # A table can shrink after the viewer requests a page, e.g. on a new filter.
     offset <- min(offset, total)
@@ -555,7 +557,17 @@ local({
       execute = execute(text_field(request$code, required = TRUE)),
       objects = NULL,
       inspect = utils::str(lookup(name), max.level = 3L, list.len = 100L, vec.len = 12L),
-      table = reply$table <<- table_page(request, lookup(name, text_field(request$previewID))),
+      table = {
+        # An active binding can mutate other tables, replace itself, or throw
+        # during lookup. Decide whether to reuse an index before reading it.
+        preview_id <- text_field(request$previewID)
+        active <- !nzchar(preview_id) && bindingIsActive(name, .GlobalEnv)
+        if (active || !identical(name, index_cache$key$name) ||
+            !identical(request$previewID, index_cache$key$previewID)) {
+          index_cache <<- NULL
+        }
+        reply$table <<- table_page(request, lookup(name, preview_id), cacheable = !active)
+      },
       packages = NULL,
       install = , update = , remove = , load = package_action(op, name),
       renvStatus = , renvInit = , renvSnapshot = , renvRestore = renv_action(op),
@@ -589,6 +601,7 @@ local({
     sink(destination, type = "message")
     tryCatch({
       tryCatch(dispatch(request), error = function(e) {
+        index_cache <<- NULL
         reply$ok <<- FALSE
         reply$error <<- conditionMessage(e)
       })
@@ -625,8 +638,12 @@ local({
       request <- jsonlite::parse_json(line, simplifyVector = FALSE)
       id <- index_field(request$id)
       encode(process(request))
-    }, error = function(e) encode(list(id = id, ok = FALSE, error = conditionMessage(e))))
+    }, error = function(e) {
+      index_cache <<- NULL
+      encode(list(id = id, ok = FALSE, error = conditionMessage(e)))
+    })
     if (nchar(encoded, type = "bytes") > payload_limit) {
+      index_cache <- NULL
       encoded <- encode(list(id = id, ok = FALSE, error = "Session result exceeds 16 MiB"))
     }
     # A subprocess or a user calling sink() can bypass output capture and
