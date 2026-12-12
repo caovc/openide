@@ -18,6 +18,8 @@ var (
 	ErrNumeric = errors.New("numeric column required")
 	ErrFilter  = errors.New("invalid filter")
 	ErrJoin    = errors.New("invalid join")
+	ErrAlias   = errors.New("invalid or conflicting output column name")
+	ErrLimit   = errors.New("invalid row limit")
 	ErrPath    = errors.New("invalid CSV file name")
 	ErrTask    = errors.New("invalid task settings")
 )
@@ -42,26 +44,37 @@ type SortKey struct {
 	Descending bool
 }
 
-// Join keys are one-based within their respective tables.
+// JoinKey indexes columns within their own tables, starting at one.
+type JoinKey struct{ Left, Right int }
+
+// Join combines its original key and any additional pairs with AND.
 type Join struct {
 	Kind        string
 	Table       Table
 	Left, Right int
+	Additional  []JoinKey
 }
 
 // Task column references are one-based, with joined fields following the
 // source fields. Zero omits an optional role or sorts by an aggregate result.
 type Task struct {
-	Mode                 string
-	Source               Table
-	Target, File         string
-	Join                 Join
-	Columns              []int
-	Filters              []Filter
-	Sort                 []SortKey
-	Aggregate, Chart     string
-	Group, Measure, X, Y int
-	Missing              bool
+	Mode         string
+	Source       Table
+	Target, File string
+	Join         Join
+	Columns      []int
+	// Aliases follow the selected output columns, independently of the
+	// optional grouping and statistic names in an aggregate query.
+	Aliases                 []string
+	GroupAlias, ResultAlias string
+	// Raw form input is validated before any SQL is produced. Blank means
+	// the existing default. Neither an invalid number nor zero means all.
+	InputRows, OutputRows string
+	Filters               []Filter
+	Sort                  []SortKey
+	Aggregate, Chart      string
+	Group, Measure, X, Y  int
+	Missing               bool
 }
 
 var (
@@ -182,7 +195,7 @@ func (t Task) tables() (src, out string, err error) {
 		if out, err = tableName(t.Target, true); err != nil {
 			return "", "", err
 		}
-		if strings.EqualFold(t.Target, t.Source.Name) || t.Join.Kind != "" && strings.EqualFold(t.Target, t.Join.Table.Name) {
+		if strings.EqualFold(t.Target, strings.TrimRight(t.Source.Name, " ")) || t.Join.Kind != "" && strings.EqualFold(t.Target, strings.TrimRight(t.Join.Table.Name, " ")) {
 			return "", "", ErrTarget
 		}
 	}

@@ -105,36 +105,48 @@ func (t Task) order(aggregate string) (string, error) {
 	return strings.Join(terms, ", "), nil
 }
 
+const MaxJoinKeys = 8
+
 func (t Task) join() (string, error) {
 	j := t.Join
-	if j.Kind == "" {
+	if j.Kind == "" && len(j.Additional) == 0 {
 		return "", nil
 	}
-	if (j.Kind != "left" && j.Kind != "inner") || j.Left < 1 || j.Left > len(t.Source.Columns) || j.Right < 1 || j.Right > len(j.Table.Columns) {
+	if j.Kind != "left" && j.Kind != "inner" || len(j.Additional) >= MaxJoinKeys {
 		return "", ErrJoin
 	}
 	name, err := tableName(j.Table.Name, false)
 	if err != nil {
 		return "", ErrJoin
 	}
-	left, x, err := t.field(j.Left)
-	if err != nil {
-		return "", ErrJoin
+	seen := make(map[int]bool)
+	pairs := make([]string, 0, len(j.Additional)+1)
+	for _, k := range append([]JoinKey{{Left: j.Left, Right: j.Right}}, j.Additional...) {
+		if k.Left < 1 || k.Left > len(t.Source.Columns) || k.Right < 1 || k.Right > len(j.Table.Columns) {
+			return "", ErrJoin
+		}
+		rightIndex := len(t.Source.Columns) + k.Right
+		if seen[k.Left] || seen[rightIndex] {
+			return "", ErrJoin
+		}
+		left, x, err := t.field(k.Left)
+		if err != nil {
+			return "", ErrJoin
+		}
+		right, y, err := t.field(rightIndex)
+		if err != nil || left.Numeric != right.Numeric {
+			return "", ErrJoin
+		}
+		seen[k.Left], seen[rightIndex] = true, true
+		pairs = append(pairs, x+" = "+y)
 	}
-	right, y, err := t.field(len(t.Source.Columns) + j.Right)
-	if err != nil || left.Numeric != right.Numeric {
-		return "", ErrJoin
-	}
-	return "  " + j.Kind + " join " + name + " as b\n    on " + x + " = " + y + "\n", nil
+	return "  " + j.Kind + " join " + name + " as b\n    on " + strings.Join(pairs, "\n   and "), nil
 }
 
 func (t Task) selection() (fields, group, alias string, err error) {
 	if t.Aggregate == "" {
-		if len(t.Columns) == 0 {
-			return "a.*", "", "", nil
-		}
-		names, err := t.names(false)
-		return strings.Join(names, ",\n         "), "", "", err
+		fields, err = t.outputColumns()
+		return fields, "", "", err
 	}
 	alias = "task_value"
 	if t.Group != 0 {
@@ -143,10 +155,25 @@ func (t Task) selection() (fields, group, alias string, err error) {
 			return "", "", "", err
 		}
 		group = x
-		fields = group + ",\n         "
-		if strings.EqualFold(col.Name, alias) {
+		output, name, err := outputField(x, col.Name, t.GroupAlias)
+		if err != nil {
+			return "", "", "", err
+		}
+		fields = output + ",\n         "
+		if strings.EqualFold(name, alias) {
 			alias = "task_result"
 		}
+		if t.ResultAlias != "" && strings.EqualFold(name, t.ResultAlias) {
+			return "", "", "", ErrAlias
+		}
+	} else if t.GroupAlias != "" {
+		return "", "", "", ErrAlias
+	}
+	if t.ResultAlias != "" {
+		if !member.MatchString(t.ResultAlias) {
+			return "", "", "", ErrAlias
+		}
+		alias = variable(t.ResultAlias)
 	}
 	switch t.Aggregate {
 	case "count":
@@ -198,18 +225,20 @@ func (t Task) sql(src, out string, validate bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	options, err := t.rowOptions(!validate && out == "")
+	if err != nil {
+		return "", err
+	}
 	var b strings.Builder
-	switch {
-	case validate:
-		b.WriteString("proc sql;\n  validate ")
-	case out == "":
-		b.WriteString("proc sql outobs=100;\n  ")
-	default:
-		b.WriteString("proc sql;\n  create table " + out + " as\n  ")
+	b.WriteString("proc sql" + options + ";\n  ")
+	if validate {
+		b.WriteString("validate ")
+	} else if out != "" {
+		b.WriteString("create table " + out + " as\n  ")
 	}
 	b.WriteString("select " + fields + "\n  from " + src + " as a")
 	if join != "" {
-		b.WriteString("\n" + strings.TrimSuffix(join, "\n"))
+		b.WriteString("\n" + join)
 	}
 	if where != "" {
 		b.WriteString("\n  where " + where)
