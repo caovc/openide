@@ -63,3 +63,39 @@ func TestScienceTableGuardedRSession(t *testing.T) {
 		t.Fatal("removing the source left the old result available as a current table")
 	}
 }
+
+// Exercise the actual R page encoder, column kind inference and missing filter
+// together. A displayed NaN can be either a missing number or literal text.
+func TestScienceGridProfileRMissingSession(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("OPENIDE_TEST_R=1 checks page statistics against R filters")
+	}
+	h := newHarnessWithLanguages(t, &testKernel{Client: core.NewClient()}, []string{"en-US"})
+	h.open(t.TempDir())
+	a, p := h.app, h.app.project
+	t.Cleanup(func() { a.closeScience(p) })
+	a.sendScience(p, datasession.Request{Op: "execute", Code: "sample_na <- data.frame(n=c(NA_real_,NaN,Inf,1), label=c('NaN','',NA_character_,'NA'), stringsAsFactors=FALSE)"})
+	h.settleChain()
+	check := func(filtered bool, column, rows, missing, valid, excluded int) {
+		t.Helper()
+		req := datasession.Request{Op: "table", Name: "sample_na"}
+		if filtered {
+			req.Filters = []datasession.Filter{{Column: column, Op: "missing"}}
+		}
+		a.sendScience(p, req)
+		h.settleChain()
+		tab := p.science.tables.recent
+		if tab == nil || tab.page == nil || tab.grid.page != tab.page || tab.page.Total != rows || len(tab.page.Columns) != 2 {
+			t.Fatalf("unexpected R result for column %d filtered=%v: %s", column, filtered, p.science.console)
+		}
+		tab.grid.overview.showProfile(&tab.grid, column-1)
+		stats := tab.grid.overview.profile
+		if stats.rows != rows || stats.valid != valid || stats.missing != missing || stats.excluded != excluded {
+			t.Fatalf("column %d filtered=%v disagrees with is.na: %+v", column, filtered, stats.gridColumnProfile)
+		}
+	}
+	check(false, 1, 4, 2, 1, 1)
+	check(false, 2, 4, 1, 3, 0)
+	check(true, 1, 2, 2, 0, 0)
+	check(true, 2, 1, 1, 0, 0)
+}

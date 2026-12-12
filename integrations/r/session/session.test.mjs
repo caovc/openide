@@ -632,6 +632,19 @@ test("hms range comparisons use signed seconds even across midnight and three-di
   assert.equal(invalid.ok, false);
 });
 
+test("hms keeps NaN and infinities distinct while missing filters follow is.na", t => {
+  const { run } = fixture(t);
+  const page = { op: "table", name: "x" };
+  const [, full, missing, values] = run(
+    execute('x <- data.frame(label=c("NaN", "", NA, "NA", "0")); ' +
+      'x$time <- structure(c(NaN,NA,Inf,-Inf,0), class=c("hms","difftime"), units="secs")'),
+    page, { ...page, filters: [{ column: 2, op: "missing" }] },
+    { op: "columnValues", name: "x", valueColumn: 2 });
+  assert.deepEqual(full.table.rows, [["NaN", "NaN"], ["", null], [null, "Inf"], ["NA", "-Inf"], ["0", "00:00:00"]]);
+  assert.deepEqual(missing.table.rows, [["NaN", "NaN"], ["", null]]);
+  assert.deepEqual(values.values, ["Inf", "-Inf", "00:00:00"]);
+});
+
 test("columnValues validates positions and both requests reject malformed sets and ranges", t => {
   const { run } = fixture(t);
   const options = { op: "columnValues", name: "x", valueColumn: 1 };

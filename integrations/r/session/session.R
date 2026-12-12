@@ -362,6 +362,11 @@ local({
       format(column, "%Y-%m-%d %H:%M:%S", usetz = FALSE)
     } else if (inherits(column, "hms")) {
       seconds <- round(as.numeric(column, units = "secs"), 9L)
+      # Missing times have no clock representation. Keep the same tokens as
+      # numeric columns so is.na(), value filters and page statistics agree.
+      special <- which(!is.finite(seconds))
+      tokens <- as.character(seconds[special])
+      seconds[special] <- 0
       whole <- floor(abs(seconds))
       result <- paste0(ifelse(seconds < 0, "-", ""), sprintf("%02.0f:%02.0f:%02.0f",
         whole %/% 3600, (whole %/% 60) %% 60, whole %% 60))
@@ -370,6 +375,7 @@ local({
         fraction <- sprintf("%09.0f", (abs(seconds[partial]) - whole[partial]) * 1e9)
         result[partial] <- paste0(result[partial], ".", sub("0+$", "", fraction))
       }
+      result[special] <- tokens
       result
     } else as.character(column)
     missing <- is.na(column)

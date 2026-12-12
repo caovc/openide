@@ -81,7 +81,7 @@ func TestScienceGridProfileNumbers(t *testing.T) {
 		}
 	}
 	p = profile("4", "4", "4", "NaN", "-Inf", "Inf", "0x1p1", "08:30", "$42")
-	if p.valid != 3 || p.excluded != 6 || p.missing != 0 || p.mean != 4 || len(p.bins) != 1 || p.bins[0].count != 3 {
+	if p.valid != 3 || p.excluded != 5 || p.missing != 1 || p.mean != 4 || len(p.bins) != 1 || p.bins[0].count != 3 {
 		t.Fatalf("constant/non-finite values: %+v", p)
 	}
 	high := profileNumberText(math.MaxFloat64)
@@ -97,6 +97,52 @@ func TestScienceGridProfileNumbers(t *testing.T) {
 	p = profile("9007199254740993")
 	if p.excluded != 1 || len(p.bins) > 0 {
 		t.Fatal("lossy integer reported as a measured value")
+	}
+}
+
+func TestScienceGridProfileRMissing(t *testing.T) {
+	// Wire form of c(NA_real_, NaN, Inf, 1). R keeps NaN visible, but
+	// missing and present filters select it as a missing observation.
+	nan, inf, one := "NaN", "Inf", "1"
+	page := &datasession.Table{Columns: []datasession.Column{{Type: "numeric"}}, Rows: [][]*string{{nil}, {&nan}, {&inf}, {&one}}}
+	p := profileGridColumn(page, 0, gridProfileNumbers)
+	if p.missing != 2 || p.excluded != 1 || p.valid != 1 || p.mean != 1 || gridProfilePercent(p.missing, p.rows) != "50%" {
+		t.Fatalf("numeric NA, NaN and infinity: %+v", p)
+	}
+	page.Rows = page.Rows[:2]
+	for _, tc := range []struct {
+		col     datasession.Column
+		mode    gridProfileMode
+		literal bool
+	}{
+		{datasession.Column{Type: "numeric"}, gridProfileNumbers, false},
+		{datasession.Column{Type: "double"}, gridProfileNumbers, false},
+		{datasession.Column{Type: "Date", Storage: "double"}, gridProfileValues, false},
+		{datasession.Column{Type: "POSIXct", Storage: "double"}, gridProfileValues, false},
+		{datasession.Column{Type: "hms", Storage: "double"}, gridProfileValues, false},
+		{datasession.Column{Type: "difftime", Storage: "double"}, gridProfileCounts, false},
+		{datasession.Column{Type: "haven_labelled", Storage: "double"}, gridProfileValues, false},
+		{datasession.Column{Type: "haven_labelled", Storage: "character"}, gridProfileValues, true},
+		{datasession.Column{Type: "character"}, gridProfileValues, true},
+		{datasession.Column{Type: "factor", Storage: "integer"}, gridProfileValues, true},
+	} {
+		page.Columns[0] = tc.col
+		p = profileGridColumn(page, 0, tc.mode)
+		if tc.literal {
+			if p.valid != 1 || p.missing != 1 || len(p.bins) != 1 || p.bins[0].label != `"NaN"` {
+				t.Fatalf("%+v lost a literal NaN: %+v", tc.col, p)
+			}
+		} else if p.missing != 2 || p.valid != 0 || p.excluded != 0 || len(p.bins) != 0 || gridProfilePercent(p.missing, p.rows) != "100%" {
+			t.Fatalf("%+v disagrees with R's missing filter: %+v", tc.col, p)
+		}
+	}
+	// Complex observations with a NaN in either component arrive as null.
+	z := "1+2i"
+	page.Columns[0] = datasession.Column{Type: "complex"}
+	page.Rows = [][]*string{{nil}, {nil}, {&z}}
+	p = profileGridColumn(page, 0, gridProfileCounts)
+	if p.missing != 2 || p.valid != 1 || len(p.bins) != 0 {
+		t.Fatalf("complex missingness: %+v", p)
 	}
 }
 
