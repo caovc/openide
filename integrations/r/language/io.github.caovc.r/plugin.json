@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 0,
+  "id": "io.github.caovc.r",
+  "displayName": "R (Posit Ark)",
+  "version": "0.1.0",
+  "pluginAPIVersion": 0,
+  "requires": {
+    "languages": 0,
+    "languageServers": 0,
+    "settings": 0
+  },
+  "vendor": {
+    "id": "io.github.caovc",
+    "displayName": "caovc",
+    "signatureRequirement": "none"
+  },
+  "repository": "https://github.com/caovc/openide",
+  "permissions": ["languageServer.launch"],
+  "activationEvents": ["onLanguage:r"],
+  "languages": [
+    {
+      "id": "r",
+      "displayName": "R",
+      "fileExtensions": ["r", "rscript"],
+      "fileNames": [".Rprofile", "Rprofile.site"],
+      "grammar": {
+        "kind": "textmate",
+        "path": "grammars/r.tmLanguage.json"
+      },
+      "configuration": {
+        "lineComment": "#",
+        "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
+        "autoClosingPairs": [["{", "}"], ["[", "]"], ["(", ")"], ["\"", "\""], ["'", "'"], ["`", "`"]]
+      }
+    },
+    {
+      "id": "rmd",
+      "displayName": "R Markdown",
+      "fileExtensions": ["rmd", "rmarkdown", "qmd"],
+      "grammar": {
+        "kind": "textmate",
+        "path": "grammars/rmd.tmLanguage.json"
+      }
+    }
+  ],
+  "languageServers": [
+    {
+      "languageID": "r",
+      "languageIdentifier": "r",
+      "launch": {
+        "kind": "packaged",
+        "path": "bin/openide-ark-lsp"
+      },
+      "arguments": ["${workspaceStateDir}"],
+      "validationArguments": ["--version"],
+      "workspaceConfiguration": {
+        "positron": {
+          "r": {
+            "diagnostics": { "enabled": "${setting:diagnostics}" }
+          }
+        },
+        "oak": {
+          "sourceFetching": { "enabled": false }
+        }
+      }
+    }
+  ],
+  "settings": [
+    {
+      "id": "diagnostics",
+      "type": "boolean",
+      "title": "R diagnostics",
+      "description": "Report problems in R code as you type.",
+      "default": true,
+      "scope": "project",
+      "effect": "immediate",
+      "page": { "languageID": "r" }
+    }
+  ]
+}

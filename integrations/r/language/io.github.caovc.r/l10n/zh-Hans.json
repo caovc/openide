@@ -1,0 +1,8 @@
+{
+  "settings": {
+    "diagnostics": {
+      "title": "R 诊断",
+      "description": "在编辑时报告 R 代码中的问题。"
+    }
+  }
+}
