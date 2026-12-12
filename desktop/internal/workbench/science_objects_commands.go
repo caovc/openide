@@ -33,7 +33,7 @@ func (a *App) useScienceObjectReference(p *project, row scienceObjectRow, insert
 	}
 	// History navigation temporarily replaces the draft. Restore its caret
 	// before inserting, and leave any selected text intact as well.
-	if v.depth != 0 && v.draft != "" {
+	if v.depth != 0 {
 		v.recall(0)
 	}
 	pos := editor.Caret()

@@ -164,11 +164,16 @@ func TestScienceObjectsInsertPreservesDraftAndComposition(t *testing.T) {
 	a, p, v := h.app, h.app.project, &s.panels
 	row := scienceObjectRow{root: "x"}
 	v.remember("old()")
-	v.prompt.SetText("值 <- ")
-	v.recall(1)
-	a.useScienceObjectReference(p, row, true, surfaceButton)
-	if v.prompt.Text() != "值 <- x" || v.depth != 0 || len(v.history) != 1 {
-		t.Fatalf("insertion discarded draft during recall: %q", v.prompt.Text())
+	for _, draft := range []string{"", "   ", "值 <- "} {
+		v.prompt.SetText(draft)
+		v.recall(1)
+		if v.prompt.Text() != "old()" {
+			t.Fatal("expected the recalled command before insertion")
+		}
+		a.useScienceObjectReference(p, row, true, surfaceButton)
+		if v.prompt.Text() != draft+"x" || v.depth != 0 || !slices.Equal(v.history, []string{"old()"}) {
+			t.Fatalf("insertion discarded draft %q during recall: %q", draft, v.prompt.Text())
+		}
 	}
 	v.prompt.Select(0, 1)
 	a.useScienceObjectReference(p, row, true, surfaceButton)
