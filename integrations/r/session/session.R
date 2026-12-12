@@ -1,0 +1,500 @@
+# Rscript --vanilla session.R OUTPUT_DIR
+# The host owns the lifetime of this private directory and the subprocess.
+# Keep protocol helpers outside .GlobalEnv so rm(list = ls()) in the console
+# cannot discard them, and user functions named "get" or "print" cannot mask them.
+local({
+  args <- commandArgs(trailingOnly = TRUE)
+  if (length(args) != 1L || !dir.exists(args[[1L]])) {
+    stop("Expected the session output directory")
+  }
+  if (!requireNamespace("jsonlite", quietly = TRUE)) {
+    stop("The R session requires the jsonlite package")
+  }
+  output_dir <- normalizePath(args[[1L]], winslash = "/")
+  input <- file("stdin", open = "r", encoding = "UTF-8")
+  options(warn = 1, max.print = 2000, help_type = "text", menu.graphics = FALSE)
+
+  # The desktop passes a trusted project root as cwd. Never search outside
+  # that root for profiles, and keep it fixed even after a console setwd().
+  project <- getwd()
+  project_file <- NULL
+  initialized <- FALSE
+  has_renv <- function() {
+    any(file.exists(file.path(project, c("renv.lock", "renv/activate.R", "renv/settings.json"))))
+  }
+
+  active_project <- function() {
+    if (!"renv" %in% loadedNamespaces() || is.null(renv::project())) return(FALSE)
+    identical(normalizePath(renv::project()), normalizePath(project))
+  }
+
+  project_info <- function() {
+    cat("Project: ", if (is.null(project_file)) project else project_file, "\n", sep = "")
+    cat("Library: ", .libPaths()[1L], "\n", sep = "")
+    if (active_project()) {
+      lock <- renv::paths$lockfile(project = project)
+      cat("renv: ", if (file.exists(lock)) lock else "active, no lockfile", "\n", sep = "")
+    }
+  }
+
+  initialize_project <- function() {
+    files <- list.files(project, pattern = "\\.Rproj$", ignore.case = TRUE, full.names = TRUE)
+    if (length(files)) {
+      preferred <- file.path(project, paste0(basename(project), ".Rproj"))
+      project_file <<- if (preferred %in% files) preferred else files[1L]
+      # .Rproj records are separated by blank lines, so a field can live
+      # in any row of the DCF table.
+      tryCatch({
+        settings <- read.dcf(project_file, fields = "Encoding")
+        encoding <- stats::na.omit(settings[, "Encoding"])
+        if (length(encoding) && encoding[1L] %in% iconvlist()) options(encoding = encoding[1L])
+      }, error = function(e) warning(conditionMessage(e)))
+    }
+    if (has_renv()) {
+      # Use the installed renv directly. Sourcing activate.R can bootstrap
+      # packages from the network before the user has asked for a restore.
+      if (requireNamespace("renv", quietly = TRUE)) {
+        renv::load(project = project, quiet = TRUE)
+      } else {
+        warning("This project uses renv. Install the renv package and restart R.")
+      }
+    }
+    initialized <<- TRUE
+  }
+
+  renv_action <- function(action) {
+    if (!requireNamespace("renv", quietly = TRUE)) {
+      stop("Install the renv package and restart R.")
+    }
+    if (action == "renvInit") {
+      if (has_renv() || active_project()) stop("This project already uses renv")
+      # A package project normally prompts for its dependency discovery
+      # strategy. Use DESCRIPTION in that case and never prompt on stdin.
+      snapshot_type <- if (file.exists(file.path(project, "DESCRIPTION"))) "explicit" else "implicit"
+      renv::init(project = project, bare = TRUE, restart = FALSE,
+                 settings = list(snapshot.type = snapshot_type))
+    } else if (action == "renvStatus") {
+      renv::status(project = project)
+    } else {
+      if (!active_project()) stop("Initialize renv for this project first")
+      if (action == "renvSnapshot") {
+        renv::snapshot(project = project, prompt = FALSE)
+      } else {
+        if (!file.exists(renv::paths$lockfile(project = project))) stop("Missing renv.lock")
+        renv::restore(project = project, prompt = FALSE, clean = FALSE)
+      }
+    }
+    project_info()
+  }
+
+  text_field <- function(value, required = FALSE) {
+    if (is.null(value) && !required) return("")
+    if (!is.character(value) || length(value) != 1L || (required && !nzchar(value))) {
+      stop("Expected a string")
+    }
+    value
+  }
+
+  index_field <- function(value, default = 0L, maximum = .Machine$integer.max) {
+    if (is.null(value)) return(default)
+    if (!is.numeric(value) || length(value) != 1L || !is.finite(value) ||
+        value < 0 || value > maximum || value != floor(value)) {
+      stop("Invalid index or page size")
+    }
+    if (value == 0) default else as.integer(value)
+  }
+
+  shorten <- function(x, width) {
+    long <- !is.na(x) & nchar(x) > width
+    x[long] <- paste0(substr(x[long], 1L, width - 1L), "\u2026")
+    x
+  }
+
+  is_table <- function(x) is.data.frame(x) || is.matrix(x)
+
+  object_summary <- function(name) {
+    result <- list(name = name, type = "", summary = "", rows = 0L, columns = 0L,
+                   table = FALSE, widget = FALSE)
+    if (bindingIsActive(name, .GlobalEnv)) {
+      result$type <- "active binding"
+      return(result)
+    }
+    tryCatch({
+      x <- get(name, envir = .GlobalEnv, inherits = FALSE)
+      result$type <- class(x)[1L]
+      result$table <- is_table(x)
+      result$widget <- inherits(x, "htmlwidget")
+      if (result$table) {
+        result$rows <- nrow(x)
+        result$columns <- ncol(x)
+        result$summary <- paste(nrow(x), "\u00d7", ncol(x))
+      } else if (is.function(x)) {
+        result$summary <- paste0("(", paste(names(formals(x)), collapse = ", "), ")")
+      } else if (is.atomic(x) && length(x) > 0L) {
+        preview <- as.character(x[seq_len(min(4L, length(x)))])
+        result$summary <- paste(shorten(preview, 50L), collapse = ", ")
+        if (length(x) > 4L) result$summary <- paste0(result$summary, " \u2026 [", length(x), "]")
+      } else {
+        result$summary <- paste0("[", length(x), "]")
+      }
+      result$summary <- shorten(result$summary, 200L)
+      result
+    }, error = function(e) {
+      result$summary <- shorten(conditionMessage(e), 200L)
+      result
+    })
+  }
+
+  objects <- function() {
+    names <- setdiff(ls(envir = .GlobalEnv, all.names = TRUE), c(".Last.value", ".Random.seed"))
+    lapply(names, object_summary)
+  }
+
+  # View(expression) pins only the most recent anonymous table. Named tables
+  # are looked up afresh so edits in later console commands are visible.
+  preview <- NULL
+  lookup <- function(name) {
+    if (identical(name, preview$name) && !exists(name, envir = .GlobalEnv, inherits = FALSE)) {
+      return(preview$value)
+    }
+    get(name, envir = .GlobalEnv, inherits = FALSE)
+  }
+
+  cell_text <- function(column) {
+    if (is.matrix(column)) {
+      return(apply(column, 1L, function(row) paste(row, collapse = ", ")))
+    }
+    if (is.list(column) && !inherits(column, "POSIXlt")) {
+      return(vapply(column, function(x) {
+        if (is.null(x)) return(NA_character_)
+        paste(utils::capture.output(utils::str(x, max.level = 0L, vec.len = 3L)), collapse = " ")
+      }, character(1L), USE.NAMES = FALSE))
+    }
+    text <- as.character(column)
+    missing <- is.na(column)
+    if (is.double(column)) missing <- missing & !is.nan(column)
+    text[missing] <- NA_character_
+    text
+  }
+
+  table_page <- function(request, x) {
+    if (!is_table(x)) stop("Expected a data frame or matrix")
+    offset <- index_field(request$offset)
+    limit <- index_field(request$limit, 100L, 1000L)
+    column_offset <- index_field(request$columnOffset)
+    column_limit <- index_field(request$columnLimit, 30L, 256L)
+    sort_column <- index_field(request$sortColumn, maximum = ncol(x))
+    query <- tolower(text_field(request$query))
+    fields <- colnames(x)
+    field <- function(j) {
+      if (is.matrix(x)) x[, j] else x[[j]]
+    }
+    # Without a search or sort, only extract the requested window, even
+    # for matrices (whose columns would otherwise be copied in full).
+    indices <- seq_len(nrow(x))
+    if (nzchar(query)) {
+      matches <- logical(nrow(x))
+      for (j in seq_len(ncol(x))) {
+        values <- tolower(cell_text(field(j)))
+        matches <- matches | grepl(query, values, fixed = TRUE)
+        if (all(matches)) break
+      }
+      indices <- which(matches)
+    }
+    if (sort_column > 0L) {
+      key <- field(sort_column)
+      if (is.list(key) || is.matrix(key)) key <- cell_text(key)
+      indices <- indices[order(key[indices], decreasing = isTRUE(request$descending), na.last = TRUE)]
+    }
+    total <- length(indices)
+    page_rows <- indices[offset + seq_len(max(0L, min(total - offset, limit)))]
+    page_cols <- column_offset + seq_len(max(0L, min(ncol(x) - column_offset, column_limit)))
+    cell_count <- length(page_cols) * length(page_rows)
+    if (cell_count > 25000L) stop("Please request a smaller page")
+    columns <- lapply(page_cols, function(j) {
+      label <- fields[j]
+      if (!length(label) || is.na(label) || !nzchar(label)) label <- paste0("V", j)
+      type <- if (is.matrix(x)) typeof(x) else class(x[[j]])[1L]
+      list(name = label, type = type)
+    })
+    values <- lapply(page_cols, function(j) {
+      if (is.matrix(x)) {
+        column <- x[page_rows, j]
+      } else {
+        column <- x[[j]]
+        column <- if (is.matrix(column)) column[page_rows, , drop = FALSE] else column[page_rows]
+      }
+      cell_text(column)
+    })
+    # Retain the entire cell for copy, including tabs, newlines and long
+    # descriptions. Reject oversized windows instead of silently changing data.
+    bytes <- sum(vapply(values, function(values) {
+      sum(nchar(values, type = "bytes"), na.rm = TRUE)
+    }, numeric(1L)))
+    if (bytes > 8 * 1024^2) stop("Table data exceeds 8 MiB. Please request a smaller page")
+    rows <- lapply(seq_along(page_rows), function(i) {
+      # An unnamed list preserves one-column rows under JSON auto_unbox.
+      lapply(values, function(column) unname(column[[i]]))
+    })
+    list(name = request$name, columns = columns, rows = rows, total = total,
+         totalColumns = ncol(x), offset = offset, columnOffset = column_offset)
+  }
+
+  package_list <- function() {
+    entries <- utils::installed.packages(fields = "Title", noCache = TRUE)
+    entries <- entries[!duplicated(entries[, "Package"]), , drop = FALSE]
+    attached <- search()
+    lapply(order(entries[, "Package"]), function(i) {
+      name <- unname(entries[i, "Package"])
+      list(name = name, version = unname(entries[i, "Version"]),
+           loaded = paste0("package:", name) %in% attached,
+           description = unname(entries[i, "Title"]))
+    })
+  }
+
+  package_action <- function(action, name) {
+    if (!grepl("^[A-Za-z][A-Za-z0-9.]*$", name) || endsWith(name, ".")) {
+      stop("Invalid package name")
+    }
+    if (action == "load") {
+      library(name, character.only = TRUE)
+      return(invisible(NULL))
+    }
+    if (name %in% loadedNamespaces()) stop("Restart R before changing a loaded package")
+    if (active_project()) {
+      switch(action,
+        install = renv::install(name, project = project, prompt = FALSE),
+        update = renv::update(name, project = project, prompt = FALSE),
+        remove = renv::remove(name, project = project)
+      )
+      return(invisible(NULL))
+    }
+    if (has_renv() && name != "renv") stop("Activate the project's renv library first")
+    library_paths <- strsplit(Sys.getenv("R_LIBS_USER"), .Platform$path.sep, fixed = TRUE)[[1L]]
+    if (!length(library_paths)) stop("Set R_LIBS_USER to a writable package library")
+    lib <- path.expand(library_paths[1L])
+    if (!dir.exists(lib)) dir.create(lib, recursive = TRUE)
+    if (!dir.exists(lib) || file.access(lib, 2L) != 0L) stop("Cannot write to ", lib)
+    .libPaths(c(lib, .libPaths()))
+    if (action == "remove") {
+      if (!length(find.package(name, lib.loc = lib, quiet = TRUE))) {
+        stop("Package is not installed in the user library")
+      }
+      utils::remove.packages(name, lib = lib)
+      if (length(find.package(name, lib.loc = lib, quiet = TRUE))) stop("Package removal failed")
+      return(invisible(NULL))
+    }
+    repos <- getOption("repos")
+    repos[repos == "@CRAN@"] <- "https://cloud.r-project.org"
+    available <- utils::available.packages(repos = repos)
+    if (!name %in% rownames(available)) stop("Package unavailable in the selected repositories")
+    target <- package_version(available[name, "Version"])
+    if (action == "update" && utils::packageVersion(name) >= target) return(invisible(NULL))
+    utils::install.packages(name, lib = lib, repos = repos, available = available)
+    if (utils::packageVersion(name, lib.loc = lib) < target) stop("Package installation failed")
+  }
+
+  # Search results and package indexes share a line format. The client can
+  # follow a link using the qualified topic without interpreting R code.
+  topic_index <- function(packages, topics, titles) {
+    lines <- paste0(packages, "::", topics, "\t", gsub("[\t\r\n]+", " ", titles))
+    paste(utils::head(unique(lines), 5000L), collapse = "\n")
+  }
+
+  search_results <- function(search) {
+    hits <- search$matches
+    if (!nrow(hits)) return("")
+    topic_index(hits[, "Package"], hits[, "Topic"], hits[, "Title"])
+  }
+
+  help_text <- function(files) {
+    if (!length(files)) stop("No documentation found")
+    rd <- utils:::.getHelpFile(files[1L])
+    lines <- utils::capture.output(tools::Rd2txt(rd, options = list(underline_titles = FALSE)))
+    paste(lines, collapse = "\n")
+  }
+
+  documentation <- function(package, query) {
+    if (!nzchar(query)) {
+      if (!nzchar(package)) stop("Expected a help topic or package")
+      index <- readRDS(file.path(find.package(package), "Meta", "Rd.rds"))
+      return(topic_index(package, index$Name, index$Title))
+    }
+    parts <- strsplit(query, "::", fixed = TRUE)[[1L]]
+    if (length(parts) == 2L) {
+      package <- parts[1L]
+      query <- parts[2L]
+    }
+    files <- if (nzchar(package)) utils::help(query, package = as.character(package)) else utils::help(query)
+    help_text(files)
+  }
+
+  # Keep the device open across submissions: lines(), points(), and other
+  # incremental drawing operations all need the previous plot's coordinates.
+  device <- NULL
+  last_plot <- NULL
+  plots <- list()
+  png_device <- function(path, ...) {
+    grDevices::png(path, width = 1080, height = 720, res = 120, ...)
+  }
+
+  options(device = function(...) {
+    png_device(file.path(output_dir, "current.png"), ...)
+    grDevices::dev.control(displaylist = "enable")
+    device <<- grDevices::dev.cur()
+    last_plot <<- NULL
+  })
+
+  capture_plot <- function() {
+    if (!identical(device, grDevices::dev.cur())) return(invisible(NULL))
+    current <- grDevices::recordPlot()
+    if (identical(current, last_plot) || is.null(current[[1L]])) return(invisible(NULL))
+    path <- tempfile("plot-", output_dir, fileext = ".png")
+    grDevices::dev.copy(png_device, path)
+    grDevices::dev.off()
+    last_plot <<- current
+    plots[[length(plots) + 1L]] <<- path
+  }
+  setHook("before.plot.new", capture_plot)
+  setHook("before.grid.newpage", capture_plot)
+
+  save_widget <- function(x) {
+    if (!inherits(x, "htmlwidget")) stop("Expected an htmlwidget object")
+    dir <- tempfile("widget-", output_dir)
+    if (!dir.create(dir)) stop("Cannot create a widget directory")
+    path <- file.path(dir, "index.html")
+    htmlwidgets::saveWidget(x, path, selfcontained = FALSE)
+    path
+  }
+
+  reply <- NULL
+  hooks <- attach(NULL, name = "tools:openide")
+  hooks$View <- function(x, title = deparse(substitute(x), nlines = 1L)) {
+    if (inherits(x, "htmlwidget")) {
+      reply$widget <<- save_widget(x)
+    } else if (is_table(x)) {
+      expr <- substitute(x)
+      if (is.symbol(expr) && exists(as.character(expr), envir = .GlobalEnv, inherits = FALSE)) {
+        name <- as.character(expr)
+        preview <<- NULL
+      } else {
+        name <- as.character(title)[1L]
+        preview <<- list(name = name, value = x)
+      }
+      reply$table <<- table_page(list(name = name), x)
+    } else {
+      utils::str(x)
+    }
+    invisible(NULL)
+  }
+
+  execute <- function(code) {
+    for (expr in parse(text = code, encoding = "UTF-8")) {
+      value <- withVisible(eval(expr, envir = .GlobalEnv))
+      assign(".Last.value", value$value, envir = .GlobalEnv)
+      if (!value$visible) next
+      result <- value$value
+      if (inherits(result, "htmlwidget")) {
+        reply$widget <<- save_widget(result)
+      } else if (inherits(result, "packageInfo")) {
+        reply$help <<- documentation(result$name, "")
+      } else if (inherits(result, "help_files_with_topic")) {
+        reply$help <<- help_text(result)
+      } else if (inherits(result, "hsearch")) {
+        reply$help <<- search_results(result)
+      } else {
+        print(result)
+      }
+    }
+  }
+
+  dispatch <- function(request) {
+    op <- text_field(request$op, required = TRUE)
+    name <- text_field(request$name)
+    query <- text_field(request$query)
+    if (!initialized && op != "stop") initialize_project()
+    switch(op,
+      start = {
+        cat(R.version.string, "\n", sep = "")
+        project_info()
+      },
+      execute = execute(text_field(request$code, required = TRUE)),
+      objects = NULL,
+      inspect = utils::str(lookup(name), max.level = 3L, list.len = 100L, vec.len = 12L),
+      table = reply$table <<- table_page(request, lookup(name)),
+      packages = NULL,
+      install = , update = , remove = , load = package_action(op, name),
+      renvStatus = , renvInit = , renvSnapshot = , renvRestore = renv_action(op),
+      help = reply$help <<- documentation(name, query),
+      search = reply$help <<- search_results(utils::help.search(query, agrep = FALSE)),
+      widget = reply$widget <<- save_widget(lookup(name)),
+      stop = NULL,
+      stop("Unknown session operation")
+    )
+  }
+
+  read_stream <- function(path) {
+    limit <- 256L * 1024L
+    bytes <- readBin(path, "raw", n = limit)
+    bytes[bytes == as.raw(0)] <- charToRaw("?")
+    value <- iconv(rawToChar(bytes), from = "UTF-8", to = "UTF-8", sub = "?")
+    if (file.size(path) > limit) paste0(value, "\n\u2026") else value
+  }
+
+  process <- function(request) {
+    reply <<- list(id = index_field(request$id), ok = TRUE)
+    plots <<- list()
+    out <- tempfile("console-", output_dir)
+    log <- tempfile("messages-", output_dir)
+    on.exit(unlink(c(out, log)), add = TRUE)
+    # Keep user output and diagnostics off the JSON stream. Read only a bounded
+    # prefix back from disk, even if a command prints millions of rows.
+    destination <- file(log, open = "wt", encoding = "UTF-8")
+    output <- file(out, open = "wt", encoding = "UTF-8")
+    sink(output)
+    sink(destination, type = "message")
+    tryCatch({
+      tryCatch(dispatch(request), error = function(e) {
+        reply$ok <<- FALSE
+        reply$error <<- conditionMessage(e)
+      })
+      if (identical(request$op, "execute")) capture_plot()
+      reply$plots <<- plots
+      if (isTRUE(request$op %in% c("start", "execute", "objects"))) reply$objects <<- objects()
+      if (isTRUE(request$op %in% c("packages", "install", "update", "remove", "load",
+                                  "renvInit", "renvSnapshot", "renvRestore"))) {
+        reply$packages <<- package_list()
+      }
+    }, finally = {
+      sink(type = "message")
+      while (sink.number() > 0L) sink()
+      close(destination)
+      close(output)
+    })
+    reply$output <<- read_stream(out)
+    reply$log <<- read_stream(log)
+    reply
+  }
+
+  encode <- function(response) {
+    jsonlite::toJSON(response, auto_unbox = TRUE, na = "null", null = "null")
+  }
+
+  repeat {
+    line <- readLines(input, n = 1L, warn = FALSE)
+    if (!length(line)) break
+    request <- NULL
+    id <- 0L
+    encoded <- tryCatch({
+      request <- jsonlite::parse_json(line, simplifyVector = FALSE)
+      id <- index_field(request$id)
+      result <- encode(process(request))
+      if (nchar(result, type = "bytes") >= 16 * 1024^2) stop("Session result exceeds 16 MiB")
+      result
+    }, error = function(e) encode(list(id = id, ok = FALSE, error = conditionMessage(e))))
+    cat(encoded, "\n", sep = "")
+    flush(stdout())
+    if (is.list(request) && identical(request$op, "stop")) break
+  }
+  close(input)
+}, envir = new.env(parent = baseenv()))
