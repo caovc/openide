@@ -144,6 +144,9 @@ type CellDetail struct {
 }
 
 type Table struct {
+	// Version 1 confirms the provider understands compound filters and
+	// secondary ordering. Older bridges silently ignored either argument.
+	QueryVersion int `json:"queryVersion,omitempty"`
 	// Code following View(name) in the same submission may have changed it.
 	Stale bool `json:"stale,omitempty"`
 	// RejectedColumns contains the original ordinals that could not be

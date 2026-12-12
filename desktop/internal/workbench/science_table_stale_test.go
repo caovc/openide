@@ -10,6 +10,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/uistyle"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/ui"
 )
@@ -192,5 +193,31 @@ func TestScienceGridStaleToolbar(t *testing.T) {
 	}
 	if !clicked || len(sent) != 1 || !sent[0].Refresh || len(sent[0].ColumnGuards) != 1 || !g.stale {
 		t.Fatalf("refresh must wait for a guarded reply: %+v", sent)
+	}
+}
+
+func TestScienceTableOldSASBridgeCannotReplacePage(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	a, p := h.app, h.app.project
+	p.science.provider = &integrations.SAS
+	original := scienceGridMenuPage()
+	req := datasession.Request{Op: "table", Name: original.Name}
+	if !a.showScienceTable(p, nil, original, req) {
+		t.Fatal("failed to display initial page")
+	}
+	tab := p.science.tables.recent
+	next := scienceGridMenuPage()
+	req.Filters = []datasession.Filter{{Column: 1, Op: "present"}}
+	a.receiveScienceFor(p, req, datasession.Response{OK: true, Table: next}, nil, tab)
+	h.settleChain()
+	if tab.page != original || len(tab.request.Filters) > 0 {
+		t.Fatal("legacy SAS page was incorrectly shown as filtered")
+	}
+	next.QueryVersion = 1
+	a.receiveScienceFor(p, req, datasession.Response{OK: true, Table: next}, nil, tab)
+	h.settleChain()
+	if tab.page != next || len(tab.request.Filters) != 1 {
+		t.Fatal("a supported bridge could not retry the query")
 	}
 }

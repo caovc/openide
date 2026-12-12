@@ -46,6 +46,25 @@ claude-agent-acp --version
 
 表格参数 `offset`、`columnOffset` 从 0 开始。`limit` 默认 100 行，上限 500 行。`columnLimit` 默认 30 列，上限 100 列。R 单页最多 25,000 个单元格。`query` 按文本在全部列中搜索，忽略大小写。R 搜索词上限为 4,096 个 UTF-8 字节，SAS 搜索词上限为 512 个 UTF-16 码元，且不能包含控制字符。`sortColumn` 是从 1 开始的绝对列号，0 表示不排序。`descending` 控制降序。单次工具返回值最多 256 KiB JSON，数据过大时请缩小范围。
 
+列筛选 `filters` 最多 8 项，按 AND 合并，`column` 从 1 开始且按全表编号。区间用 `between` 配合 `value` 与 `upper`，多选用 `in` 或 `not_in` 配合最多 100 项的 `values`，缺失判断用 `missing` 或 `present`。先指定 `sortColumn`，再用 `sortKeys` 追加最多 3 个互不重复的排序键。例如，按 iris 的 Species 和 Sepal.Length 筛选两类记录，并按两列排序。
+
+```json
+{
+  "name": "iris",
+  "filters": [
+    {"column": 5, "op": "in", "values": ["setosa", "versicolor"]},
+    {"column": 1, "op": "between", "value": "4.9", "upper": "5.4"}
+  ],
+  "sortColumn": 1,
+  "descending": true,
+  "sortKeys": [{"column": 2}],
+  "limit": 10,
+  "show": true
+}
+```
+
+调用时须传入具体条件。工具不会自动复制活动标签的草稿或读取已暂停的条件。确认框展示实际范围和条件。返回内容含所选页的列头、可用行名、匹配行数与总列数。复杂单元格的展开明细和过滤前的源总行数保留在 IDE。旧版 SAS 桥无法确认筛选或排序能力时，操作会失败，请更新 `OpenIDE.Sas.exe`。
+
 工具请求有 120 秒时限，同一项目同时只处理一个请求。取消会关闭尚未确认的请求。已经批准并开始执行的代码可能继续运行，需要在 IDE 中明确停止解释器。SAS 需要 Windows 和可用的本地 SAS COM 环境。
 
 ## 工作区隔离

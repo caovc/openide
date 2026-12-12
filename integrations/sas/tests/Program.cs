@@ -144,7 +144,7 @@ var (filtered, source) = Table(new {
     }
 });
 Check(filtered is { Id: 2, Ok: true, Table.Total: 3, Table.Columns: [{ Name: "Customer" }] }, "Full table query.");
-Check(filtered.Table?.SourceTotal == null && source.CountQueries == 1, "Filtered counts must not invent a denominator or scan twice.");
+Check(filtered.Table is { QueryVersion: 1, SourceTotal: null } && source.CountQueries == 1, "Filtered counts must not invent a denominator or scan twice.");
 const string order = " order by missing('Price'n) asc, 'Price'n asc, missing('Customer'n) asc, 'Customer'n desc, " +
                      "missing('O''Neil'n) asc, 'O''Neil'n asc, missing('Time'n) asc, 'Time'n desc";
 var from = source.CountSql["select count(*)".Length..];

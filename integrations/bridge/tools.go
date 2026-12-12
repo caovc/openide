@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf16"
@@ -59,7 +60,9 @@ func tableArgs(query argument) []argument {
 		{"columnLimit", "integer", "Maximum columns in this page.", 1, 100, false},
 		query,
 		{"sortColumn", "integer", "One-based absolute column index, or zero for no sorting.", 0, math.MaxInt32, false},
-		{"descending", "boolean", "Reverse sort order.", 0, 0, false},
+		{"descending", "boolean", "Reverse the primary sort. Requires a nonzero sortColumn when true.", 0, 0, false},
+		{"sortKeys", "array", "Secondary sorts in priority order. Requires sortColumn. Use a different absolute column for each key.", 1, 3, false},
+		{"filters", "array", "All filters and the global query must match. Use absolute column numbers, including columns outside the page.", 1, 8, false},
 		{"show", "boolean", "Open this table in the IDE viewer.", 0, 0, false},
 	}
 }
@@ -103,6 +106,8 @@ func Tools() []Tool {
 				}
 			case "integer":
 				p["minimum"], p["maximum"] = a.min, a.max
+			case "array":
+				p["minItems"], p["maxItems"], p["items"] = a.min, a.max, tableRuleSchema(a.name)
 			}
 			properties[a.name] = p
 			if a.required {
@@ -153,6 +158,9 @@ func (d definition) validate(raw json.RawMessage) error {
 		remaining[a.name] = a
 	}
 	limit, columns := int64(100), int64(30)
+	var primary int64
+	var descending bool
+	var secondary []int64
 	for dec.More() {
 		key, err := dec.Token()
 		name, ok := key.(string)
@@ -188,11 +196,23 @@ func (d definition) validate(raw json.RawMessage) error {
 				limit = n
 			case "columnLimit":
 				columns = n
+			case "sortColumn":
+				primary = n
 			}
 		case "boolean":
-			if _, ok := token.(bool); !ok {
+			flag, ok := token.(bool)
+			if !ok {
 				return ErrInvalid
 			}
+			if name == "descending" {
+				descending = flag
+			}
+		case "array":
+			if token != json.Delim('[') || !a.tableRules(dec, &secondary) {
+				return ErrInvalid
+			}
+		default:
+			return ErrInvalid
 		}
 	}
 	if last, err := dec.Token(); err != nil || last != json.Delim('}') {
@@ -205,6 +225,9 @@ func (d definition) validate(raw json.RawMessage) error {
 		if a.required {
 			return ErrInvalid
 		}
+	}
+	if primary == 0 && (descending || len(secondary) > 0) || slices.Contains(secondary, primary) {
+		return ErrInvalid
 	}
 	if d.name == "r_table" && limit*columns > 25000 {
 		return ErrInvalid

@@ -4,8 +4,8 @@
   "group": "AI",
   "capability": "原生智能体通过 ACP 对话，经 MCP 逐次授权读取和操作当前项目的 R、SAS 会话。",
   "owner": "OpenIDE",
-  "verification": "安装插件并登录 CLI，确认 13 项工具，拒绝一次操作，批准 R 表格查看，撤销项目授权后确认旧调用失效。",
-  "notes": "外部智能体自行管理认证与模型访问。",
+  "verification": "安装插件并登录 CLI，确认 13 项工具，拒绝一次操作，批准 R 表格查看，撤销项目授权后确认旧调用失效。逐项核对复合列筛选、次级排序、范围和核准回包。旧 SAS 桥未声明版本时，拒绝多条件读取，不展示或分享错误数据。",
+  "notes": "外部智能体自行管理认证与模型访问。嵌套单元格只返回页面预览，不传递展开明细、源总行数或解释器原始报错。",
   "macos": {
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
@@ -15,7 +15,9 @@
       "integrations/agents/main_test.go",
       "integrations/agents/mcp_test.go",
       "integrations/bridge/server_test.go",
-      "desktop/internal/workbench/science_agent_test.go"
+      "desktop/internal/workbench/science_agent_test.go",
+      "desktop/internal/workbench/science_agent_table_test.go",
+      "integrations/bridge/tools_table_test.go"
     ]
   },
   "windows": {
@@ -27,7 +29,9 @@
       "integrations/agents/main_test.go",
       "integrations/agents/mcp_test.go",
       "integrations/bridge/server_test.go",
-      "desktop/internal/workbench/science_agent_test.go"
+      "desktop/internal/workbench/science_agent_test.go",
+      "desktop/internal/workbench/science_agent_table_test.go",
+      "integrations/bridge/tools_table_test.go"
     ]
   },
   "linux": {
@@ -39,7 +43,9 @@
       "integrations/agents/main_test.go",
       "integrations/agents/mcp_test.go",
       "integrations/bridge/server_test.go",
-      "desktop/internal/workbench/science_agent_test.go"
+      "desktop/internal/workbench/science_agent_test.go",
+      "desktop/internal/workbench/science_agent_table_test.go",
+      "integrations/bridge/tools_table_test.go"
     ]
   }
 }

@@ -341,6 +341,16 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		a.receiveScienceValues(p, tab, req, r)
 		return
 	}
+	if req.Op == "table" && err == nil && r.OK {
+		switch {
+		case s.active() == &integrations.SAS && (len(req.Filters) > 0 || len(req.SortKeys) > 0) && (r.Table == nil || r.Table.QueryVersion != 1):
+			// Older external SAS bridges silently ignore unsupported fields.
+			// Do not present or export those rows as filtered results.
+			r.OK, r.Error = false, i18n.Shared(lang, "desktop.science.grid.oldBridge")
+		case req.AgentCall != "" && !validScienceAgentPage(req, r.Table):
+			r.OK, r.Error = false, i18n.Shared(lang, "desktop.scienceAgent.tableMismatch")
+		}
+	}
 	if err == nil {
 		s.tables.noteReply(req, tab, r)
 	}

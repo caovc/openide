@@ -19,7 +19,7 @@ internal sealed record DataSet(string Name, string Type, string Summary, long Ro
     bool Table = true, bool Widget = false);
 internal sealed record Page(string Name, Variable[] Columns, List<string?[]> Rows,
     long Total, int TotalColumns, int Offset, int ColumnOffset, int[]? RejectedColumns = null,
-    long? SourceTotal = null);
+    long? SourceTotal = null, int QueryVersion = 0);
 
 internal sealed record Reply(long Id, bool Ok = true, string? Error = null, string? Output = null,
     string? Log = null, List<DataSet>? Objects = null, Page? Table = null, string[]? Plots = null,
@@ -359,6 +359,6 @@ internal static class Session
         // COUNT(*) on filtered rows tells us nothing about the unfiltered
         // view. Avoid an additional full scan or stale catalog estimates.
         return new Page(request.Name!, columns, rows, total, fields.Length, offset, request.ColumnOffset, rejected,
-            SourceTotal: where.Length == 0 ? total : null);
+            SourceTotal: where.Length == 0 ? total : null, QueryVersion: 1);
     }
 }

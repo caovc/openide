@@ -24,7 +24,7 @@ type scienceAgentTool struct {
 }
 
 // Validate against the same closed schema advertised to MCP. Only session
-// identifiers and documented paging fields are accepted, never file paths.
+// identifiers and documented table rules are accepted, never file paths.
 func parseScienceAgentTool(call bridge.Call) (scienceAgentTool, error) {
 	var t scienceAgentTool
 	if err := bridge.Validate(call); err != nil {
@@ -77,24 +77,11 @@ func parseScienceAgentTool(call bridge.Call) (scienceAgentTool, error) {
 		r.Op = "execute"
 		t.details = r.Code
 	case "r_table", "sas_table":
-		r.Op = "table"
-		if r.Limit == 0 {
-			r.Limit = 100
-		}
-		if r.ColumnLimit == 0 {
-			r.ColumnLimit = 30
-		}
-		r.Silent = !args.Show
-		details, err := json.MarshalIndent(map[string]any{
-			"name": r.Name, "query": r.Query,
-			"offset": r.Offset, "limit": r.Limit,
-			"columnOffset": r.ColumnOffset, "columnLimit": r.ColumnLimit,
-			"sortColumn": r.SortColumn, "descending": r.Descending, "show": args.Show,
-		}, "", "  ")
+		details, err := prepareScienceAgentTable(r, args.Show)
 		if err != nil {
-			return t, bridge.ErrInvalid
+			return t, err
 		}
-		t.details = string(details)
+		t.details = details
 	case "r_help":
 		if strings.ContainsAny(strings.ReplaceAll(r.Query, "::", ""), "/\\:") || strings.IndexFunc(r.Query, unicode.IsControl) >= 0 {
 			return t, bridge.ErrInvalid
@@ -169,6 +156,9 @@ func (t *scienceAgentTool) action(lang i18n.Language) string {
 
 func (c *scienceAgentCall) approval(lang i18n.Language, projectName string) string {
 	action := c.action(lang)
+	if c.request.Op == "table" {
+		action += "\n" + i18n.Shared(lang, "desktop.scienceAgent.tableScope")
+	}
 	if c.provider != nil && c.client == nil {
 		action += "\n" + i18n.SharedFormat(lang, "desktop.scienceAgent.start", map[string]string{"language": c.provider.Name})
 	}
@@ -225,6 +215,11 @@ func (t *scienceAgentTool) result(r datasession.Response) any {
 		return out
 	}
 	if !r.OK {
+		// Errors from a table expression or bridge may contain private
+		// cell values or paths outside the approved projection.
+		if t.tool == "r_table" || t.tool == "sas_table" {
+			return out
+		}
 		out["error"] = scienceAgentText(r.Error, 4096)
 		if t.request.Op != "execute" {
 			return out
@@ -260,8 +255,12 @@ func (t *scienceAgentTool) result(r datasession.Response) any {
 		out["plots"] = len(r.Plots)
 		out["widget"] = r.Widget != ""
 	case "r_table", "sas_table":
-		out["table"] = r.Table
-		out["shown"] = !t.request.Silent && r.Table != nil
+		if !validScienceAgentPage(t.request, r.Table) {
+			out["ok"] = false
+			return out
+		}
+		out["table"] = scienceAgentPageResult(r.Table)
+		out["shown"] = !t.request.Silent
 	case "r_help":
 		out["help"] = scienceAgentText(r.Help, 64<<10)
 		out["truncated"] = len(r.Help) > 64<<10

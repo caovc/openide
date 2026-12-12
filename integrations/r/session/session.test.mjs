@@ -172,6 +172,7 @@ test("table paging preserves typed sorting, hidden-column filters and null cells
   assert.equal(sorted.table.totalColumns, 2);
   assert.deepEqual(filtered.table.rows, [["10"], ["2"]]);
   assert.equal(filtered.table.total, 2);
+  assert.equal(filtered.table.queryVersion, 1);
   assert.equal(filtered.table.sourceTotal, 3);
   assert.equal(page.table.sourceTotal, 2);
   assert.equal(empty.table.sourceTotal, 0);

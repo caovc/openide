@@ -939,7 +939,7 @@ local({
     # jsonlite encodes a character matrix as an array of rows, even for one
     # column, without allocating and serializing a separate list per cell.
     rows <- matrix(cells, nrow = length(page_rows), ncol = length(page_cols))
-    page <- list(name = request$name, columns = columns, rows = rows, total = total, sourceTotal = source_total,
+    page <- list(name = request$name, columns = columns, rows = rows, total = total, sourceTotal = source_total, queryVersion = 1L,
                  totalColumns = ncol(x), offset = offset, columnOffset = column_offset)
     if (length(row_names)) page$rowNames <- as.list(row_names)
     page$cellDetails <- page_details(nested, length(page_rows), 8 * 1024^2 - bytes)

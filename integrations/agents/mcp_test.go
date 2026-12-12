@@ -77,6 +77,8 @@ func TestACPToMCPChildAndDesktopBridge(t *testing.T) {
 			return nil, errors.New("private runtime details")
 		case "r_help":
 			return object{"ok": false, "error": "topic missing"}, nil
+		case "r_table", "sas_table":
+			return c.Arguments, nil
 		case "session_log":
 			close(waiting)
 			<-ctx.Done()
@@ -186,6 +188,16 @@ func TestACPToMCPChildAndDesktopBridge(t *testing.T) {
 	call("sas_execute", object{"code": "proc print; run;"}, bridge.ErrDenied.Error(), true)
 	call("session_status", object{}, bridge.ErrFailed.Error(), true)
 	call("r_help", object{"query": "unlisted"}, "topic missing", true)
+	for _, name := range []string{"r_table", "sas_table"} {
+		// Both tool projections must carry the complete nested payload over stdio.
+		query := object{"name": "WORK.PETS", "query": "pet", "sortColumn": 3, "sortKeys": []object{{"column": 1, "descending": true}},
+			"filters": []object{{"column": 2, "op": "in", "values": []string{"", "猫"}}, {"column": 3, "op": "between", "value": "2", "upper": "9"}}}
+		encoded, err := json.Marshal(query)
+		check(t, err)
+		call(name, query, string(encoded), false)
+		query["filters"] = []object{{"column": 1, "op": "present", "code": "hidden"}}
+		call(name, query, bridge.ErrInvalid.Error(), true)
+	}
 	call("r_table", object{"name": "df", "show": "true"}, bridge.ErrInvalid.Error(), true)
 	call("sas_table", object{"name": "WORK.PETS", "query": strings.Repeat("🐈", 256) + "x"}, bridge.ErrInvalid.Error(), true)
 	send("cancel-me", "tools/call", object{"name": "session_log", "arguments": object{}})
@@ -202,7 +214,7 @@ func TestACPToMCPChildAndDesktopBridge(t *testing.T) {
 	}
 	check(t, s.Close())
 	call("r_objects", object{}, bridge.ErrUnavailable.Error(), true)
-	if calls.Load() != 5 {
+	if calls.Load() != 7 {
 		t.Fatalf("unexpected desktop call count %d", calls.Load())
 	}
 	check(t, in.Close())
