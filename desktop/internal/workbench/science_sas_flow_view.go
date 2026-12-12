@@ -45,14 +45,17 @@ func (a *App) drawSASFlow(c ui.C, p *project) {
 				c.After(func() { v.edit(n) })
 			}
 			runAll := i18n.Shared(lang, "desktop.sasFlow.all")
-			run := ui.Button(c.Part("all"), runAll).Icon(icons.ListVideo).Small().Ghost().Shrink(0)
+			disabled := locked || n == 0 || p.science.busy
+			var run bool
 			if v.compact {
-				run = run.IconOnly().Size(shellHideSize, shellHideSize).Tooltip(runAll)
+				run = a.runToolButton(c.Part("all"), runAll, icons.ListVideo, a.colors.Success, disabled)
+			} else {
+				run = ui.Button(c.Part("all"), runAll).Icon(icons.ListVideo).Small().Ghost().Shrink(0).Disabled(disabled).Clicked()
 			}
-			if run.Disabled(locked || n == 0 || p.science.busy).Clicked() {
+			if run {
 				c.After(func() { a.runSASFlow(p, 0, n) })
 			}
-			if _, ok := a.toolIconButton(c.Part("stop"), i18n.Shared(lang, "desktop.sasFlow.stop"), icons.Square, false, v.run.Token == "" || v.run.Stopping); ok {
+			if a.runToolButton(c.Part("stop"), i18n.Shared(lang, "desktop.sasFlow.stop"), icons.Square, a.theme.Danger, v.run.Token == "" || v.run.Stopping) {
 				c.After(func() { v.run.Stop() })
 			}
 		})
@@ -251,7 +254,7 @@ func (a *App) sasFlowControls(c ui.C, p *project) {
 				c.After(func() { a.openSASStepResult(p, i) })
 			}
 		}
-		if _, ok := a.toolIconButton(c.Part("one"), i18n.Shared(lang, "desktop.sasFlow.run"), icons.Play, false, locked || p.science.busy); ok {
+		if a.runToolButton(c.Part("one"), i18n.Shared(lang, "desktop.sasFlow.run"), icons.Play, a.colors.Success, locked || p.science.busy) {
 			c.After(func() { a.runSASFlow(p, i, i+1) })
 		}
 		from := i18n.Shared(lang, "desktop.sasFlow.from")

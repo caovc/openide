@@ -114,7 +114,7 @@ func (a *App) remotePortIdleRuleRow(c ui.C, p *project, rule core.RemotePortRule
 			ui.Text(c, status).Color(a.colors.Subtle).Ellipsis()
 		})
 		ui.Row(c.Part("actions")).Width(remotePortsActionWidth).Shrink(0).Items(ui.Center).Justify(ui.End).Gap(2).Children(func() {
-			if _, clicked := a.toolIconButton(c.Part("start"), i18n.Shared(language, "desktop.remote.ports.ruleStart"), icons.Play, false, unavailable); clicked {
+			if a.runToolButton(c.Part("start"), i18n.Shared(language, "desktop.remote.ports.ruleStart"), icons.Play, a.colors.Success, unavailable) {
 				c.After(func() { a.startRememberedRule(p, rule, surfaceButton) })
 			}
 			if _, clicked := a.toolIconButton(c.Part("forget"), i18n.Shared(language, "desktop.remote.ports.ruleForget"), icons.Trash2, false, false); clicked {
@@ -198,7 +198,7 @@ func (a *App) remotePortRuleRow(c ui.C, p *project, rule core.RemoteForward) {
 			ui.Text(c, status).Color(statusColor).Ellipsis()
 		})
 		ui.Row(c.Part("actions")).Width(remotePortsActionWidth).Shrink(0).Items(ui.Center).Justify(ui.End).Gap(2).Children(func() {
-			if _, clicked := a.toolIconButton(c.Part("stop"), i18n.Shared(language, "desktop.remote.ports.stop"), icons.Square, false, busy); clicked {
+			if a.runToolButton(c.Part("stop"), i18n.Shared(language, "desktop.remote.ports.stop"), icons.Square, a.theme.Danger, busy) {
 				c.After(func() { a.stopRemotePortRule(p, rule.ID, surfaceButton) })
 			}
 		})

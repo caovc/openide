@@ -81,7 +81,7 @@ func (a *App) drawConsoleToolbar(c ui.C) {
 		if a.gitIconButton(c, t.ScrollToEnd, icons.ArrowDownToLine, false, empty) {
 			c.After(a.consoleScrollToEnd)
 		}
-		if a.gitIconButton(c, t.Stop, icons.Square, false, !v.snapshot.Running) {
+		if a.runToolButton(c, t.Stop, icons.Square, a.theme.Danger, !v.snapshot.Running) {
 			c.After(a.stopConsole)
 		}
 		if a.gitIconButton(c, t.Clear, icons.Eraser, false, empty) {

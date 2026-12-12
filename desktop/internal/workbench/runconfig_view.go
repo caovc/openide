@@ -209,13 +209,13 @@ func (a *App) drawRunConfigRow(p *project, row ui.ListRow, selected bool) {
 		language := a.language()
 		if running != nil {
 			ui.Text(c, i18n.Shared(language, "native.running")).FontSize(small).Color(a.colors.Subtle).Shrink(0)
-			if a.gitIconButton(c.Part("stop"), runStopLabel(language, running), icons.Square, false, false) {
+			if a.runToolButton(c.Part("stop"), runStopLabel(language, running), icons.Square, a.theme.Danger, false) {
 				c.After(func() { a.stopOperation(p, running) })
 			}
 			return
 		}
 		disabled := !p.runConfigurationReady(configuration)
-		if a.gitIconButton(c.Part("run"), i18n.Shared(language, "desktop.runConfig.run"), icons.Play, false, disabled) {
+		if a.runToolButton(c.Part("run"), i18n.Shared(language, "desktop.runConfig.run"), icons.Play, a.colors.Success, disabled) {
 			c.After(func() {
 				a.performed("run.configuration.run", surfaceButton)
 				a.runConfiguration(p, configuration.ID)

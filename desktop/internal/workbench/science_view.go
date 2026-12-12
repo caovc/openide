@@ -36,30 +36,30 @@ func (a *App) scienceSessionActions(c ui.C, p *project) {
 			hint = preview.labels(lang).expressionHint
 			disabled = disabled || !preview.available(scienceRunExpression) || d.view.IsComposing()
 		}
-		if _, clicked := a.iconButtonWithTooltip(c.Part("run-line"), label, hint, icons.Play, false, disabled); clicked {
+		if a.runToolButtonWithHint(c.Part("run-line"), label, hint, icons.Play, a.colors.Success, disabled) {
 			c.After(func() { a.runScience(p, d, false) })
 		}
-		if _, clicked := a.toolIconButton(c.Part("run-file"), i18n.Shared(lang, "desktop.science.runFile"), icons.FileCode, false, s.busy); clicked {
+		if a.runToolButton(c.Part("run-file"), i18n.Shared(lang, "desktop.science.runFile"), icons.FileCode, a.colors.Success, s.busy) {
 			c.After(func() { a.runScience(p, d, true) })
 		}
 		if canDebugScienceFile(p, d) {
-			if _, clicked := a.toolIconButton(c.Part("debug-file"), i18n.Shared(lang, "desktop.science.debug"), icons.Bug, false, p.debug.activeSession() != nil || p.debug.preparing); clicked {
+			if a.runToolButton(c.Part("debug-file"), i18n.Shared(lang, "desktop.science.debug"), icons.Bug, a.colors.Success, p.debug.activeSession() != nil || p.debug.preparing) {
 				c.After(func() { a.debugScienceFile(p, d) })
 			}
 		}
 	}
 	if s.client == nil {
-		if _, clicked := a.toolIconButton(c.Part("start"), i18n.Shared(lang, "desktop.science.start"), *a.chromeItemIcon(catalogIndex[itemScience]), false, s.busy); clicked {
+		if a.runToolButton(c.Part("start"), i18n.Shared(lang, "desktop.science.start"), *a.chromeItemIcon(catalogIndex[itemScience]), a.colors.Success, s.busy) {
 			c.After(func() { a.sendScience(p, datasession.Request{Op: "start"}) })
 		}
 	} else {
 		a.scienceInterruptButton(c.Part("interrupt"), p)
-		if _, clicked := a.toolIconButton(c.Part("restart"), i18n.Shared(lang, "desktop.science.restart"), icons.RotateCcw, false, s.busy); clicked {
+		if a.runToolButton(c.Part("restart"), i18n.Shared(lang, "desktop.science.restart"), icons.RotateCcw, a.colors.Accent, s.busy) {
 			c.After(func() {
 				a.changeScience(p, provider, func() { a.sendScience(p, datasession.Request{Op: "start"}) })
 			})
 		}
-		if _, clicked := a.toolIconButton(c.Part("stop"), i18n.Shared(lang, "desktop.science.stop"), icons.Square, false, false); clicked {
+		if a.runToolButton(c.Part("stop"), i18n.Shared(lang, "desktop.science.stop"), icons.Square, a.theme.Danger, false) {
 			c.After(func() { a.changeScience(p, provider, nil) })
 		}
 	}

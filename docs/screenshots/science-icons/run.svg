@@ -32,7 +32,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <title>RUN-02 · 启动 R 会话</title>
     <desc>在 R 控制台内启动 R 会话。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
-    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5.5 16.25 C3.35 15 2 13 2 10.5 C2 6.5 6.5 3.25 12 3.25 C17.5 3.25 22 6.5 22 10.5 C22 12 21.4 13.45 20.5 14.5 M9 21 L9 8 L14 8 C19.25 8 19.25 15 14 15 L9 15 M13.5 15 L18.5 21"/>
+    <path transform="translate(56 12)" fill="none" stroke="#208a3c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5.5 16.25 C3.35 15 2 13 2 10.5 C2 6.5 6.5 3.25 12 3.25 C17.5 3.25 22 6.5 22 10.5 C22 12 21.4 13.45 20.5 14.5 M9 21 L9 8 L14 8 C19.25 8 19.25 15 14 15 L9 15 M13.5 15 L18.5 21"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">启动 R 会话</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">RUN-02</text>
   </g>
@@ -40,7 +40,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <title>RUN-03 · 重启会话</title>
     <desc>重建会话。内存对象和会话内命令历史会重置。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
-    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12 C3 16.9706 7.02944 21 12 21 C16.9706 21 21 16.9706 21 12 C21 7.02944 16.9706 3 12 3 C9.48395 3.00947 7.06897 3.99122 5.26 5.74 L3 8 M3 3 L3 8 L8 8"/>
+    <path transform="translate(56 12)" fill="none" stroke="#3574f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12 C3 16.9706 7.02944 21 12 21 C16.9706 21 21 16.9706 21 12 C21 7.02944 16.9706 3 12 3 C9.48395 3.00947 7.06897 3.99122 5.26 5.74 L3 8 M3 3 L3 8 L8 8"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">重启会话</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">RUN-03</text>
   </g>
@@ -48,7 +48,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <title>RUN-04 · 停止会话</title>
     <desc>终止当前会话，与清空输出区分。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
-    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 3 C20.1046 3 21 3.89543 21 5 L21 19 C21 20.1046 20.1046 21 19 21 L5 21 C3.89543 21 3 20.1046 3 19 L3 5 C3 3.89543 3.89543 3 5 3 Z"/>
+    <path transform="translate(56 12)" fill="none" stroke="#e7000b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 3 C20.1046 3 21 3.89543 21 5 L21 19 C21 20.1046 20.1046 21 19 21 L5 21 C3.89543 21 3 20.1046 3 19 L3 5 C3 3.89543 3.89543 3 5 3 Z"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">停止会话</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">RUN-04</text>
   </g>
@@ -56,7 +56,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <title>RUN-05 · 运行代码</title>
     <desc>工具栏执行选区或当前代码，控制台执行输入，历史页执行所选记录。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
-    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 3 L20 12 L6 21 L6 3 Z"/>
+    <path transform="translate(56 12)" fill="none" stroke="#208a3c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 3 L20 12 L6 21 L6 3 Z"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">运行代码</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">RUN-05</text>
   </g>
@@ -64,7 +64,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <title>RUN-06 · 运行文件</title>
     <desc>把活动脚本作为文件运行。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
-    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M10 12.5 L8 15 L10 17.5 M14 12.5 L16 15 L14 17.5 M14 2 L14 6 C14 7.10457 14.8954 8 16 8 L20 8 M15 2 L6 2 C4.89543 2 4 2.89543 4 4 L4 20 C4 21.1046 4.89543 22 6 22 L18 22 C19.1046 22 20 21.1046 20 20 L20 7 Z"/>
+    <path transform="translate(56 12)" fill="none" stroke="#208a3c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M10 12.5 L8 15 L10 17.5 M14 12.5 L16 15 L14 17.5 M14 2 L14 6 C14 7.10457 14.8954 8 16 8 L20 8 M15 2 L6 2 C4.89543 2 4 2.89543 4 4 L4 20 C4 21.1046 4.89543 22 6 22 L18 22 C19.1046 22 20 21.1046 20 20 L20 7 Z"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">运行文件</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">RUN-06</text>
   </g>
@@ -72,13 +72,13 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <title>RUN-07 · 调试文件</title>
     <desc>在支持调试的 R 脚本上进入调试流程。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
-    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 2 L9.88 3.88 M14.12 3.88 L16 2 M9 7.13 L9 6.13 C8.95062 5.0262 9.51138 3.98444 10.4599 3.41779 C11.4085 2.85114 12.5915 2.85114 13.5401 3.41779 C14.4886 3.98444 15.0494 5.0262 15 6.13 L15 7.13 M12 20 C8.7 20 6 17.3 6 14 L6 11 C6 8.79086 7.79086 7 10 7 L14 7 C16.2091 7 18 8.79086 18 11 L18 14 C18 17.3 15.3 20 12 20 M12 20 L12 11 M6.53 9 C4.6 8.8 3 7.1 3 5 M6 13 L2 13 M3 21 C3 18.9 4.7 17.1 6.8 17 M20.97 5 C20.97 7.1 19.37 8.8 17.47 9 M22 13 L18 13 M17.2 17 C19.3 17.1 21 18.9 21 21"/>
+    <path transform="translate(56 12)" fill="none" stroke="#208a3c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 2 L9.88 3.88 M14.12 3.88 L16 2 M9 7.13 L9 6.13 C8.95062 5.0262 9.51138 3.98444 10.4599 3.41779 C11.4085 2.85114 12.5915 2.85114 13.5401 3.41779 C14.4886 3.98444 15.0494 5.0262 15 6.13 L15 7.13 M12 20 C8.7 20 6 17.3 6 14 L6 11 C6 8.79086 7.79086 7 10 7 L14 7 C16.2091 7 18 8.79086 18 11 L18 14 C18 17.3 15.3 20 12 20 M12 20 L12 11 M6.53 9 C4.6 8.8 3 7.1 3 5 M6 13 L2 13 M3 21 C3 18.9 4.7 17.1 6.8 17 M20.97 5 C20.97 7.1 19.37 8.8 17.47 9 M22 13 L18 13 M17.2 17 C19.3 17.1 21 18.9 21 21"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">调试文件</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">RUN-07</text>
   </g>
   <g transform="translate(156 116)" data-icon="Braces">
     <title>RUN-08 · 请求补全</title>
-    <desc>打开候选列表，也可用 Ctrl+Space。Tab 接受候选。</desc>
+    <desc>打开候选列表，也可用 Ctrl+Space。手动请求会同时查找本地索引和已就绪的 Ark 候选。Tab 接受候选。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
     <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 3 L7 3 C5.89543 3 5 3.89543 5 5 L5 10 C5 11.1046 4.10457 12 3 12 C4.10457 12 5 12.8954 5 14 L5 19 C5 20.1 5.9 21 7 21 L8 21 M16 21 L17 21 C18.1046 21 19 20.1046 19 19 L19 14 C19 12.9 19.9 12 21 12 C19.8954 12 19 11.1046 19 10 L19 5 C19 3.89543 18.1046 3 17 3 L16 3"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">请求补全</text>
@@ -166,7 +166,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   </g>
   <g transform="translate(12 324)" data-icon="Copy">
     <title>RUN-19 · 复制文本</title>
-    <desc>历史页复制选中命令，R 日志页复制全部日志。</desc>
+    <desc>历史页复制选中命令，SAS 日志页复制全部日志。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
     <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 8 C21.1046 8 22 8.89543 22 10 L22 20 C22 21.1046 21.1046 22 20 22 L10 22 C8.89543 22 8 21.1046 8 20 L8 10 C8 8.89543 8.89543 8 10 8 Z M4 16 C2.9 16 2 15.1 2 14 L2 4 C2 2.9 2.9 2 4 2 L14 2 C15.1 2 16 2.9 16 4"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">复制文本</text>
@@ -200,7 +200,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <title>RUN-23 · 中断 R 计算</title>
     <desc>macOS 和 Linux 上执行代码时可用。控制台输入框中也可按 Esc。保留会话，已执行的修改不会回滚。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
-    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 12 C22 17.5228 17.5228 22 12 22 C6.47715 22 2 17.5228 2 12 C2 6.47715 6.47715 2 12 2 C17.5228 2 22 6.47715 22 12 Z M9 15 L15 9"/>
+    <path transform="translate(56 12)" fill="none" stroke="#c27d04" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 12 C22 17.5228 17.5228 22 12 22 C6.47715 22 2 17.5228 2 12 C2 6.47715 6.47715 2 12 2 C17.5228 2 22 6.47715 22 12 Z M9 15 L15 9"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">中断 R 计算</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">RUN-23</text>
   </g>
@@ -216,7 +216,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <title>RUN-25 · 启动 SAS 会话</title>
     <desc>在 SAS 控制台内连接本机 SAS 会话。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
-    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 11 L9 9 L7 7 M11 13 L15 13 M19 3 C20.1046 3 21 3.89543 21 5 L21 19 C21 20.1046 20.1046 21 19 21 L5 21 C3.89543 21 3 20.1046 3 19 L3 5 C3 3.89543 3.89543 3 5 3 Z"/>
+    <path transform="translate(56 12)" fill="none" stroke="#208a3c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 11 L9 9 L7 7 M11 13 L15 13 M19 3 C20.1046 3 21 3.89543 21 5 L21 19 C21 20.1046 20.1046 21 19 21 L5 21 C3.89543 21 3 20.1046 3 19 L3 5 C3 3.89543 3.89543 3 5 3 Z"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">启动 SAS 会话</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">RUN-25</text>
   </g>

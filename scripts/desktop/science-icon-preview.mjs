@@ -89,7 +89,15 @@ function parseGuide(source, icons) {
   return groups;
 }
 
-const stroke = 'fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
+// Mirror the light toolbar in the white preview cards. Map by action so
+// neutral uses of the same glyph (for example Reset) keep their own color.
+const tints = new Map([
+  ...["RUN-02", "RUN-05", "RUN-06", "RUN-07", "RUN-25", "DBG-01", "DBG-02", "DBG-04", "FLOW-05", "FLOW-22"].map(id => [id, "#208a3c"]),
+  ...["RUN-04", "DBG-03", "FLOW-06"].map(id => [id, "#e7000b"]),
+  ...["RUN-23", "DBG-05"].map(id => [id, "#c27d04"]),
+  ["RUN-03", "#3574f0"],
+]);
+const stroke = id => `fill="none" stroke="${tints.get(id) ?? "#203f66"}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`;
 const font = "system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif";
 
 // Only accept the three filled paths used by our 16px file glyphs. Never
@@ -120,7 +128,7 @@ function sheet({ title, rows }, notice) {
     <title>${id} · ${label}</title>
     <desc>${effect}</desc>
     <rect x=".5" y=".5" width="${width - 1}" height="${height - 1}" rx="10" fill="#fff" stroke="#dce4ef"/>
-    ${id.startsWith("FILE-") ? `<g transform="translate(${width / 2 - 30} 10)">${path}</g>` : `<path transform="translate(${width / 2 - 12} 12)" ${stroke} d="${path}"/>`}
+    ${id.startsWith("FILE-") ? `<g transform="translate(${width / 2 - 30} 10)">${path}</g>` : `<path transform="translate(${width / 2 - 12} 12)" ${stroke(id)} d="${path}"/>`}
     <text x="${width / 2}" y="59" font-size="${size}" font-weight="600" fill="#1e293b">${label}</text>
     <text x="${width / 2}" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">${id}</text>
   </g>`;
@@ -162,7 +170,7 @@ update();`;
   const hash = createHash("sha256").update(filter).digest("base64");
   const panels = Array.from(groups.values(), ({ title, rows }) => {
     const cards = rows.map(({ id, label, icon, effect, path }) => `<article data-icon="${icon}" title="${icon}">
-  ${id.startsWith("FILE-") ? `<svg width="60" height="28" viewBox="0 0 60 28" aria-label="浅色和深色">${path}</svg>` : `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path ${stroke} d="${path}"/></svg>`}
+  ${id.startsWith("FILE-") ? `<svg width="60" height="28" viewBox="0 0 60 28" aria-label="浅色和深色">${path}</svg>` : `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path ${stroke(id)} d="${path}"/></svg>`}
   <strong>${label}</strong><code>${id}</code><small>${icon}</small><p>${effect}</p>
 </article>`);
     return `<section><h2>${escape(title)}</h2><div>${cards.join("\n")}</div></section>`;

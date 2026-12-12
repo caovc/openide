@@ -28,14 +28,14 @@ func (a *App) buildToolActions(c ui.C, p *project) {
 		if !ok {
 			label = t.ChooseTask
 		}
-		if _, hit := a.toolIconButton(c.Part("run"), label, icons.Play, false, !ok || b.taskID != "" && b.operation != nil); hit {
+		if a.runToolButton(c.Part("run"), label, icons.Play, a.colors.Success, !ok || b.taskID != "" && b.operation != nil) {
 			c.After(func() {
 				a.performed("build.runChosen", surfaceButton)
 				run()
 				a.showBuildConsole(p)
 			})
 		}
-		if _, hit := a.toolIconButton(c.Part("stop"), runStopLabel(language, b.latest()), icons.Square, false, !b.active()); hit {
+		if a.runToolButton(c.Part("stop"), runStopLabel(language, b.latest()), icons.Square, a.theme.Danger, !b.active()) {
 			c.After(func() {
 				a.performed("build.stop", surfaceButton)
 				a.stopBuildOperation(p)

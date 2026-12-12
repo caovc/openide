@@ -29,11 +29,11 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">NAV-01</text>
   </g>
   <g transform="translate(156 12)" data-icon="ScrollText">
-    <title>NAV-02 · 日志</title>
-    <desc>查看会话日志，SAS 还支持按级别筛选。</desc>
+    <title>NAV-02 · SAS 日志</title>
+    <desc>SAS 布局提供独立日志，可按级别筛选。R 的消息、警告和错误直接显示在 R 控制台。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
     <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15 12 L10 12 M15 8 L10 8 M19 17 L19 5 C19 3.89543 18.1046 3 17 3 L4 3 M8 21 L20 21 C21.1046 21 22 20.1046 22 19 L22 18 C22 17.4477 21.5523 17 21 17 L11 17 C10.4477 17 10 17.4477 10 18 L10 19 C10 20.1046 9.10457 21 8 21 C6.89543 21 6 20.1046 6 19 L6 5 C6 3.89543 5.10457 3 4 3 C2.89543 3 2 3.89543 2 5 L2 7 C2 7.55228 2.44772 8 3 8 L6 8"/>
-    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">日志</text>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">SAS 日志</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">NAV-02</text>
   </g>
   <g transform="translate(300 12)" data-icon="History">

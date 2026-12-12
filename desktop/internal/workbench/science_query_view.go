@@ -113,7 +113,7 @@ func (a *App) scienceConditionRow(c ui.C, q *scienceQuery, i int, columnLabel fu
 	}
 	if rule.Paused {
 		ui.Row(c.Part("paused")).FillWidth().Shrink(0).Items(ui.Center).Gap(6).Children(func() {
-			if _, clicked := a.toolIconButton(c.Part("resume"), i18n.Shared(lang, "desktop.science.grid.resume"), icons.Play, false, false); clicked {
+			if a.runToolButton(c.Part("resume"), i18n.Shared(lang, "desktop.science.grid.resume"), icons.Play, a.colors.Success, false) {
 				rule.Paused = false
 			}
 			ui.Text(c, i18n.Shared(lang, "desktop.science.grid.paused")).Color(a.colors.Subtle).Shrink(0)
@@ -124,7 +124,7 @@ func (a *App) scienceConditionRow(c ui.C, q *scienceQuery, i int, columnLabel fu
 	}
 	ui.Column(c).FillWidth().Shrink(0).Gap(5).Children(func() {
 		ui.Row(c.Part("condition")).FillWidth().Items(ui.Center).Gap(6).Children(func() {
-			if _, clicked := a.toolIconButton(c.Part("pause"), i18n.Shared(lang, "desktop.science.grid.pause"), icons.Pause, false, false); clicked {
+			if a.runToolButton(c.Part("pause"), i18n.Shared(lang, "desktop.science.grid.pause"), icons.Pause, a.colors.Warning, false) {
 				rule.Paused = true
 			}
 			column := ui.Select(c.Part("column"), &rule.Column, q.columns, columnLabel).

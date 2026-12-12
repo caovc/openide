@@ -193,7 +193,7 @@ func (a *App) sciencePrompt(c ui.C, p *project) {
 		ui.Row(c.Part("actions")).Height(first).Items(ui.Center).Gap(2).Shrink(0).Children(func() {
 			disabled := s.busy || strings.TrimSpace(v.prompt.Text()) == ""
 			run := i18n.Shared(lang, "workbench.run")
-			if _, clicked := a.iconButtonWithTooltip(c.Part("run"), run, run+"   "+hint, icons.Play, false, disabled); clicked {
+			if a.runToolButtonWithHint(c.Part("run"), run, run+"   "+hint, icons.Play, a.colors.Success, disabled) {
 				c.After(func() { a.submitSciencePrompt(p) })
 			}
 			a.scienceHintButton(c, s)

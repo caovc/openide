@@ -24,7 +24,7 @@ func (a *App) scienceInterruptButton(c ui.C, p *project) {
 	if s.interrupting {
 		hint, icon = i18n.Shared(lang, "desktop.science.interrupting"), icons.LoaderCircle
 	}
-	if _, clicked := a.iconButtonWithTooltip(c, i18n.Shared(lang, "desktop.science.interrupt"), hint, icon, false, s.interrupting); clicked {
+	if a.runToolButtonWithHint(c, i18n.Shared(lang, "desktop.science.interrupt"), hint, icon, a.colors.Warning, s.interrupting) {
 		c.After(func() { a.interruptScience(p, handle, surfaceButton) })
 	}
 }

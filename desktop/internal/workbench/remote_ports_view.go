@@ -41,7 +41,7 @@ func (a *App) remotePortsActions(c ui.C, p *project) {
 		c.After(func() { a.openRemotePortRule(p, nil, surfaceToolbar) })
 	}
 	disabled := r.session == "" || len(r.ports.forwards) == 0 || r.ports.stoppingAll
-	if _, clicked := a.toolIconButton(c.Part("ports-stop-all"), i18n.Shared(language, "desktop.remote.ports.stopAll"), icons.Square, false, disabled); clicked {
+	if a.runToolButton(c.Part("ports-stop-all"), i18n.Shared(language, "desktop.remote.ports.stopAll"), icons.Square, a.theme.Danger, disabled) {
 		c.After(func() { a.stopAllRemotePorts(p, surfaceToolbar) })
 	}
 }
@@ -362,7 +362,7 @@ func (a *App) remotePortsRowActions(c ui.C, p *project, row remotePortRow, busy 
 	if _, clicked := a.toolIconButton(c.Part("copy"), i18n.Shared(language, "desktop.remote.ports.copyAddress"), icons.Copy, false, false); clicked {
 		c.After(func() { a.copyRemotePort(row, surfaceButton) })
 	}
-	if _, clicked := a.toolIconButton(c.Part("stop"), i18n.Shared(language, "desktop.remote.ports.stop"), icons.Square, false, busy); clicked {
+	if a.runToolButton(c.Part("stop"), i18n.Shared(language, "desktop.remote.ports.stop"), icons.Square, a.theme.Danger, busy) {
 		c.After(func() { a.stopRemotePort(p, row.key, forward.ID, surfaceButton) })
 	}
 }

@@ -24,7 +24,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <title>DBG-01 · 开始调试</title>
     <desc>发起调试。可用动作由调试适配器和当前状态决定。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
-    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 2 L9.88 3.88 M14.12 3.88 L16 2 M9 7.13 L9 6.13 C8.95062 5.0262 9.51138 3.98444 10.4599 3.41779 C11.4085 2.85114 12.5915 2.85114 13.5401 3.41779 C14.4886 3.98444 15.0494 5.0262 15 6.13 L15 7.13 M12 20 C8.7 20 6 17.3 6 14 L6 11 C6 8.79086 7.79086 7 10 7 L14 7 C16.2091 7 18 8.79086 18 11 L18 14 C18 17.3 15.3 20 12 20 M12 20 L12 11 M6.53 9 C4.6 8.8 3 7.1 3 5 M6 13 L2 13 M3 21 C3 18.9 4.7 17.1 6.8 17 M20.97 5 C20.97 7.1 19.37 8.8 17.47 9 M22 13 L18 13 M17.2 17 C19.3 17.1 21 18.9 21 21"/>
+    <path transform="translate(56 12)" fill="none" stroke="#208a3c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 2 L9.88 3.88 M14.12 3.88 L16 2 M9 7.13 L9 6.13 C8.95062 5.0262 9.51138 3.98444 10.4599 3.41779 C11.4085 2.85114 12.5915 2.85114 13.5401 3.41779 C14.4886 3.98444 15.0494 5.0262 15 6.13 L15 7.13 M12 20 C8.7 20 6 17.3 6 14 L6 11 C6 8.79086 7.79086 7 10 7 L14 7 C16.2091 7 18 8.79086 18 11 L18 14 C18 17.3 15.3 20 12 20 M12 20 L12 11 M6.53 9 C4.6 8.8 3 7.1 3 5 M6 13 L2 13 M3 21 C3 18.9 4.7 17.1 6.8 17 M20.97 5 C20.97 7.1 19.37 8.8 17.47 9 M22 13 L18 13 M17.2 17 C19.3 17.1 21 18.9 21 21"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">开始调试</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">DBG-01</text>
   </g>
@@ -32,7 +32,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <title>DBG-02 · 重新调试</title>
     <desc>用当前配置再次启动。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
-    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12 C3 16.9706 7.02944 21 12 21 C16.9706 21 21 16.9706 21 12 C21 7.02944 16.9706 3 12 3 C9.48395 3.00947 7.06897 3.99122 5.26 5.74 L3 8 M3 3 L3 8 L8 8"/>
+    <path transform="translate(56 12)" fill="none" stroke="#208a3c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12 C3 16.9706 7.02944 21 12 21 C16.9706 21 21 16.9706 21 12 C21 7.02944 16.9706 3 12 3 C9.48395 3.00947 7.06897 3.99122 5.26 5.74 L3 8 M3 3 L3 8 L8 8"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">重新调试</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">DBG-02</text>
   </g>
@@ -40,7 +40,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <title>DBG-03 · 停止调试</title>
     <desc>结束调试会话。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
-    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 3 C20.1046 3 21 3.89543 21 5 L21 19 C21 20.1046 20.1046 21 19 21 L5 21 C3.89543 21 3 20.1046 3 19 L3 5 C3 3.89543 3.89543 3 5 3 Z"/>
+    <path transform="translate(56 12)" fill="none" stroke="#e7000b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 3 C20.1046 3 21 3.89543 21 5 L21 19 C21 20.1046 20.1046 21 19 21 L5 21 C3.89543 21 3 20.1046 3 19 L3 5 C3 3.89543 3.89543 3 5 3 Z"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">停止调试</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">DBG-03</text>
   </g>
@@ -48,7 +48,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <title>DBG-04 · 继续运行</title>
     <desc>从暂停处继续运行。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
-    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 3 L20 12 L6 21 L6 3 Z"/>
+    <path transform="translate(56 12)" fill="none" stroke="#208a3c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 3 L20 12 L6 21 L6 3 Z"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">继续运行</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">DBG-04</text>
   </g>
@@ -56,7 +56,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <title>DBG-05 · 请求暂停</title>
     <desc>向调试适配器请求暂停，需适配器支持。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
-    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M17 4 C17.5523 4 18 4.44772 18 5 L18 19 C18 19.5523 17.5523 20 17 20 L15 20 C14.4477 20 14 19.5523 14 19 L14 5 C14 4.44772 14.4477 4 15 4 Z M9 4 C9.55229 4 10 4.44772 10 5 L10 19 C10 19.5523 9.55229 20 9 20 L7 20 C6.44772 20 6 19.5523 6 19 L6 5 C6 4.44772 6.44772 4 7 4 Z"/>
+    <path transform="translate(56 12)" fill="none" stroke="#c27d04" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M17 4 C17.5523 4 18 4.44772 18 5 L18 19 C18 19.5523 17.5523 20 17 20 L15 20 C14.4477 20 14 19.5523 14 19 L14 5 C14 4.44772 14.4477 4 15 4 Z M9 4 C9.55229 4 10 4.44772 10 5 L10 19 C10 19.5523 9.55229 20 9 20 L7 20 C6.44772 20 6 19.5523 6 19 L6 5 C6 4.44772 6.44772 4 7 4 Z"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">请求暂停</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">DBG-05</text>
   </g>

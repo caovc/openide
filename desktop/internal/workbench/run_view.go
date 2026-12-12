@@ -264,12 +264,14 @@ func (a *App) runStopLabel(run *runEntry) string {
 	return a.text.Build.Stop
 }
 
-// runToolButton declares an action of the Run window's toolbars: its icon in tint, as IDEA tints
-// rerun and stop, dimmed and inert while disabled, and naming the action when the pointer rests
-// on it. It reports a click. Viva's icon buttons draw their icon in the text color, so the
-// toolbars draw their own.
+// Execution actions share a theme tint across tool windows. Callers choose
+// by action because e.g. a square can also mean a neutral diff layout.
 func (a *App) runToolButton(c ui.C, label string, icon gfx.Icon, tint gfx.Color, disabled bool) bool {
-	return a.runToolIcon(c, label, icon, tint, false, disabled, gfx.HitOptions{Role: gfx.RoleButton, Disabled: disabled})
+	return a.runToolButtonWithHint(c, label, label, icon, tint, disabled)
+}
+
+func (a *App) runToolButtonWithHint(c ui.C, label, hint string, icon gfx.Icon, tint gfx.Color, disabled bool) bool {
+	return a.runToolIconWithHint(c, label, hint, icon, tint, false, disabled, gfx.HitOptions{Role: gfx.RoleButton, Disabled: disabled})
 }
 
 // runToolToggle declares a switch of the Run window's toolbars, which keeps the background the
@@ -280,11 +282,15 @@ func (a *App) runToolToggle(c ui.C, label string, icon gfx.Icon, on bool) bool {
 
 // runToolIcon declares the button runToolButton and runToolToggle share.
 func (a *App) runToolIcon(c ui.C, label string, icon gfx.Icon, tint gfx.Color, on, disabled bool, options gfx.HitOptions) bool {
+	return a.runToolIconWithHint(c, label, label, icon, tint, on, disabled, options)
+}
+
+func (a *App) runToolIconWithHint(c ui.C, label, hint string, icon gfx.Icon, tint gfx.Color, on, disabled bool, options gfx.HitOptions) bool {
 	if !disabled {
 		options.Cursor = gfx.PointerCursorHand
 	}
 	button := ui.Row(c).Size(shellHideSize, shellHideSize).Shrink(0).Center().Radius(a.theme.Metrics.RadiusItem()).
-		HitWith(ui.ID(c), label, options).Tooltip(label)
+		HitWith(ui.ID(c), label, options).Tooltip(hint)
 	if on {
 		button = button.Background(a.colors.Active)
 	}

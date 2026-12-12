@@ -56,7 +56,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <title>FLOW-05 · 全部运行</title>
     <desc>通过项目信任检查后，从第一步依次执行，遇到失败即停止后续步骤。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
-    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 12 L3 12 M16 6 L3 6 M12 18 L3 18 M16 12 L21 15 L16 18 L16 12 Z"/>
+    <path transform="translate(56 12)" fill="none" stroke="#208a3c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 12 L3 12 M16 6 L3 6 M12 18 L3 18 M16 12 L21 15 L16 18 L16 12 Z"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">全部运行</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">FLOW-05</text>
   </g>
@@ -64,7 +64,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <title>FLOW-06 · 停止流程</title>
     <desc>等待当前步骤结束，停止派发后续步骤。请求停止后按钮禁用。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
-    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 3 C20.1046 3 21 3.89543 21 5 L21 19 C21 20.1046 20.1046 21 19 21 L5 21 C3.89543 21 3 20.1046 3 19 L3 5 C3 3.89543 3.89543 3 5 3 Z"/>
+    <path transform="translate(56 12)" fill="none" stroke="#e7000b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 3 C20.1046 3 21 3.89543 21 5 L21 19 C21 20.1046 20.1046 21 19 21 L5 21 C3.89543 21 3 20.1046 3 19 L3 5 C3 3.89543 3.89543 3 5 3 Z"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">停止流程</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">FLOW-06</text>
   </g>
@@ -192,7 +192,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <title>FLOW-22 · 运行步骤</title>
     <desc>仅提交选中的步骤，结束后停在该步。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
-    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 3 L20 12 L6 21 L6 3 Z"/>
+    <path transform="translate(56 12)" fill="none" stroke="#208a3c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 3 L20 12 L6 21 L6 3 Z"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">运行步骤</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">FLOW-22</text>
   </g>

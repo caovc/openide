@@ -74,25 +74,25 @@ func (a *App) debugToolbar(c ui.C, p *project) {
 	lang := a.language()
 	session := d.activeSession()
 	ui.Row(c).FillWidth().Height(panelHeaderHeight).Shrink(0).Items(ui.Center).Gap(2).PadX(6).Children(func() {
-		if _, clicked := a.toolIconButton(c.Part("rerun"), i18n.Shared(lang, "native.rerun"), icons.RotateCcw, false, d.rerun == nil || d.preparing); clicked {
+		if a.runToolButton(c.Part("rerun"), i18n.Shared(lang, "native.rerun"), icons.RotateCcw, a.colors.Success, d.rerun == nil || d.preparing) {
 			c.After(func() { a.rerunDebug(p) })
 		}
 		if session == nil {
-			if _, clicked := a.toolIconButtonWithShortcut(c.Part("start"), t.Start, "debug.start", icons.Bug, false, len(d.adapters) == 0 || d.preparing); clicked {
+			if a.runToolButtonWithHint(c.Part("start"), t.Start, a.actionTooltip(t.Start, "debug.start"), icons.Bug, a.colors.Success, len(d.adapters) == 0 || d.preparing) {
 				c.After(func() {
 					a.performed("debug.start", surfaceButton)
 					a.startDebug(p)
 				})
 			}
-		} else if _, clicked := a.toolIconButtonWithShortcut(c.Part("stop"), t.Stop, shortcuts.Stop, icons.Square, false, false); clicked {
+		} else if a.runToolButtonWithHint(c.Part("stop"), t.Stop, a.actionTooltip(t.Stop, shortcuts.Stop), icons.Square, a.theme.Danger, false) {
 			c.After(func() { a.stopDebugByUser(p) })
 		}
 		a.debugToolbarDivider(c)
 		paused := session != nil && d.state == "paused"
-		if _, clicked := a.toolIconButtonWithShortcut(c.Part("continue"), t.Continue, shortcuts.Continue, icons.Play, false, !paused); clicked {
+		if a.runToolButtonWithHint(c.Part("continue"), t.Continue, a.actionTooltip(t.Continue, shortcuts.Continue), icons.Play, a.colors.Success, !paused) {
 			c.After(func() { a.continueDebug(p) })
 		}
-		if _, clicked := a.toolIconButtonWithShortcut(c.Part("pause"), t.Pause, shortcuts.Pause, icons.Pause, false, session == nil || d.state != "running"); clicked {
+		if a.runToolButtonWithHint(c.Part("pause"), t.Pause, a.actionTooltip(t.Pause, shortcuts.Pause), icons.Pause, a.colors.Warning, session == nil || d.state != "running") {
 			c.After(func() { a.pauseDebug(p) })
 		}
 		// Steps need a stopped debuggee and a stopped thread to step; the adapter decides
