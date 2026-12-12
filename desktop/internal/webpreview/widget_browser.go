@@ -39,7 +39,7 @@ func OpenWidgetBrowser(ctx context.Context, path string) (*WidgetBrowser, error)
 	}
 	// Pin the entry file and its dependency directory separately. In particular,
 	// even an in-tree link from index_files back to a sibling cannot expose it.
-	root, err := openWidgetRoot(dir)
+	root, err := openWidgetRoot(nil, dir)
 	if err != nil {
 		return nil, err
 	}
@@ -49,17 +49,9 @@ func OpenWidgetBrowser(ctx context.Context, path string) (*WidgetBrowser, error)
 		return nil, err
 	}
 	site := &widgetSite{index: index, size: size, prefix: "/" + rand.Text() + "/"}
-	// A standalone widget may have no local dependencies.
+	site.assets, err = openWidgetRoot(root, "index_files")
 	// log-exempt: 预期的缺失：没有外部资源的组件没有 index_files 目录。
-	if info, err := root.Lstat("index_files"); err == nil {
-		if !info.IsDir() {
-			return nil, errors.Join(errNotRegular, index.Close())
-		}
-		site.assets, err = root.OpenRoot("index_files")
-		if err != nil {
-			return nil, errors.Join(err, index.Close())
-		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, errors.Join(err, index.Close())
 	}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp4", "127.0.0.1:0")
@@ -68,12 +60,13 @@ func OpenWidgetBrowser(ctx context.Context, path string) (*WidgetBrowser, error)
 	}
 	site.host = ln.Addr().String()
 	server := &http.Server{
-		Handler:           site,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       30 * time.Second,
-		MaxHeaderBytes:    32 << 10,
+		Handler:                      site,
+		DisableGeneralOptionsHandler: true,
+		ReadHeaderTimeout:            5 * time.Second,
+		ReadTimeout:                  10 * time.Second,
+		WriteTimeout:                 30 * time.Second,
+		IdleTimeout:                  30 * time.Second,
+		MaxHeaderBytes:               32 << 10,
 		// Never let net/http send request or token details to stderr.
 		ErrorLog: log.New(io.Discard, "", 0),
 	}
@@ -89,7 +82,7 @@ func OpenWidgetBrowser(ctx context.Context, path string) (*WidgetBrowser, error)
 		defer close(b.done)
 		err := server.Serve(ln)
 		cancel()
-		// log-exempt: 用户取消：切换组件或结束会话时主动停止监听。
+		// log-exempt: 用户取消：移除组件或结束会话时主动停止监听。
 		if errors.Is(err, http.ErrServerClosed) {
 			err = nil
 		}
@@ -121,15 +114,19 @@ func (s *widgetSite) close() error {
 	return err
 }
 
-func openWidgetRoot(dir string) (*os.Root, error) {
-	info, err := os.Lstat(dir)
+func openWidgetRoot(parent *os.Root, dir string) (*os.Root, error) {
+	lstat, open := os.Lstat, os.OpenRoot
+	if parent != nil {
+		lstat, open = parent.Lstat, parent.OpenRoot
+	}
+	info, err := lstat(dir)
 	if err != nil {
 		return nil, err
 	}
 	if !info.IsDir() {
 		return nil, errNotRegular
 	}
-	root, err := os.OpenRoot(dir)
+	root, err := open(dir)
 	if err != nil {
 		return nil, err
 	}

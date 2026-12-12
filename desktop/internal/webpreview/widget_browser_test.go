@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -186,6 +187,16 @@ func TestWidgetBrowserConfinesLinks(t *testing.T) {
 		b.Close()
 		t.Fatal("accepted a linked dependency root")
 	}
+	third := filepath.Join(t.TempDir(), "widget-entry")
+	widgetFile(t, third, "other.html", "private")
+	entry := filepath.Join(third, "index.html")
+	if err := os.Symlink("other.html", entry); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := OpenWidgetBrowser(t.Context(), entry); err == nil {
+		b.Close()
+		t.Fatal("accepted a linked entry file")
+	}
 }
 
 func TestWidgetBrowserLifetime(t *testing.T) {
@@ -194,11 +205,27 @@ func TestWidgetBrowserLifetime(t *testing.T) {
 	defer cancel()
 	b := widgetBrowser(t, ctx, path)
 	widgetRequest(t, b.URL, "GET", "", nil, 200)
+	u, _ := url.Parse(b.URL)
+	// A partially sent request cannot keep the listener alive on session stop.
+	conn, err := net.DialTimeout("tcp4", u.Host, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(conn, "GET / HTTP/1.1\r\n"); err != nil {
+		t.Fatal(err)
+	}
 	cancel()
 	select {
 	case <-b.done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("cancellation did not stop the listener")
+	}
+	if _, err := conn.Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("pending request remained connected: %v", err)
 	}
 	if _, err := OpenWidgetBrowser(ctx, path); !errors.Is(err, context.Canceled) {
 		t.Fatalf("starting after cancellation: %v", err)
