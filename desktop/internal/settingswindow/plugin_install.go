@@ -33,6 +33,9 @@ type PluginInstallFeedback struct {
 	Preparing func()
 	// RuntimeProgress keeps dependency preparation inside the installation's cancellable flow.
 	RuntimeProgress func(pluginruntime.Progress)
+	// WarnArkReplacement marks this package before Review if the verified
+	// manifest declares a language server that can displace Ark.
+	WarnArkReplacement func()
 	// Review accepts a verified reusable approval, or publishes the complete
 	// review and waits for the user's decision.
 	Review func(version string, review plugintrust.Review, reused bool) bool
@@ -46,6 +49,15 @@ type pluginInstallReview struct {
 	version     string
 	permissions []string
 	programs    []string
+	replaceArk  bool
+}
+
+func newPluginInstallReview(version string, review plugintrust.Review, replaceArk bool) *pluginInstallReview {
+	programs := make([]string, len(review.Programs))
+	for index, program := range review.Programs {
+		programs[index] = plugintrust.CompactProgram(program)
+	}
+	return &pluginInstallReview{version: version, permissions: review.Permissions, programs: programs, replaceArk: replaceArk}
 }
 
 type pluginInstallProgress struct {
@@ -102,6 +114,7 @@ func (w *window) startPluginInstall(name string, fromMarketplace bool) PluginIns
 		name: name, marketplace: fromMarketplace, open: true, cancel: cancel, approved: make(chan struct{}),
 	}
 	w.install = dialog
+	var replaceArk atomic.Bool
 	return PluginInstallFeedback{
 		Context: ctx,
 		Progress: func(progress marketplace.ArchiveProgress) {
@@ -116,20 +129,17 @@ func (w *window) startPluginInstall(name string, fromMarketplace bool) PluginIns
 			dialog.progress.Store(&pluginInstallProgress{runtime: &progress})
 			w.inv.Invalidate()
 		},
+		WarnArkReplacement: func() { replaceArk.Store(true) },
 		Review: func(version string, review plugintrust.Review, reused bool) bool {
 			if ctx.Err() != nil {
 				return false
 			}
-			if fromMarketplace && reused {
+			if fromMarketplace && reused && !replaceArk.Load() {
 				close(dialog.approved)
 				w.inv.Invalidate()
 				return true
 			}
-			programs := make([]string, len(review.Programs))
-			for index, program := range review.Programs {
-				programs[index] = plugintrust.CompactProgram(program)
-			}
-			dialog.review.Store(&pluginInstallReview{version, review.Permissions, programs})
+			dialog.review.Store(newPluginInstallReview(version, review, replaceArk.Load()))
 			w.inv.Invalidate()
 			select {
 			case <-dialog.approved:
@@ -239,7 +249,7 @@ func (w *window) pluginInstallModal(c ui.C) {
 			if dialog.download != nil {
 				downloadConfirmed = ui.Button(c, i18n.Shared(language, "native.download")).AutoFocus().Clicked()
 			} else if review != nil && !committing {
-				confirmed = ui.Button(c, i18n.Shared(language, "desktop.marketplace.confirmInstall")).AutoFocus().Clicked()
+				confirmed = confirmPluginInstall(c, language, review)
 			}
 		})
 	switch {
@@ -305,7 +315,17 @@ func renderPluginInstallProgress(c ui.C, language i18n.Language, progress *plugi
 	})
 }
 
+func confirmPluginInstall(c ui.C, language i18n.Language, review *pluginInstallReview) bool {
+	if review.replaceArk {
+		return ui.Button(c.Part("replace-ark"), i18n.Shared(language, "desktop.marketplace.installRServer")).Destructive().Clicked()
+	}
+	return ui.Button(c, i18n.Shared(language, "desktop.marketplace.confirmInstall")).AutoFocus().Clicked()
+}
+
 func renderPluginInstallReviewConsent(c ui.C, language i18n.Language, expanded *bool, details *ui.ListState, review *pluginInstallReview) {
+	if review.replaceArk {
+		ui.Wrap(c, i18n.Shared(language, "desktop.marketplace.replaceArkWarning")).FillWidth().Bold()
+	}
 	ui.Wrap(c, i18n.Shared(language, "desktop.marketplace.reviewConsent"))
 	shown := *review
 	if len(review.programs) > 0 {

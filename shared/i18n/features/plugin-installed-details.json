@@ -24,6 +24,27 @@
       "platforms": ["desktop"]
     },
     {
+      "id": "desktop.marketplace.replaceArkTitle",
+      "description": "Confirmation title before enabling a competing R language server",
+      "platforms": ["desktop"],
+      "parameters": {"plugin": "string"}
+    },
+    {
+      "id": "desktop.marketplace.replaceArk",
+      "description": "Confirm enabling another R language server",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.marketplace.installRServer",
+      "description": "Confirm installing a competing R language server",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.marketplace.replaceArkWarning",
+      "description": "Data loss warning before a competing R language server can displace Ark",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.marketplace.stopRSessions",
       "description": "Warn that disabling or removing the R plugin stops sessions across windows",
       "platforms": ["desktop"]
@@ -34,6 +55,10 @@
       "desktop.marketplace.disableRTitle": "Disable the R plugin?",
       "desktop.marketplace.disableR": "Disable R plugin",
       "desktop.marketplace.uninstallR": "Uninstall R plugin",
+      "desktop.marketplace.replaceArkTitle": "Enable {plugin} instead of Ark?",
+      "desktop.marketplace.replaceArk": "Enable and replace Ark",
+      "desktop.marketplace.installRServer": "Install R language server",
+      "desktop.marketplace.replaceArkWarning": "Enabling this R language server disables Ark. Any R sessions running or starting in all windows will stop. Unsaved workspace objects will be lost. Save your data first.",
       "desktop.marketplace.stopRSessions": "If any R sessions are running or starting, OpenIDE will stop them in all windows. Unsaved objects in those R workspaces will be lost. Save your data before continuing.",
       "desktop.marketplace.programsSettingsHelp": "Setting values only fill the places the program templates reserve for them, so changing a setting never changes the programs listed here and needs no new review."
     },
@@ -41,6 +66,10 @@
       "desktop.marketplace.disableRTitle": "禁用 R 插件？",
       "desktop.marketplace.disableR": "禁用 R 插件",
       "desktop.marketplace.uninstallR": "卸载 R 插件",
+      "desktop.marketplace.replaceArkTitle": "启用 {plugin} 并替换 Ark？",
+      "desktop.marketplace.replaceArk": "启用并替换 Ark",
+      "desktop.marketplace.installRServer": "安装 R 语言服务",
+      "desktop.marketplace.replaceArkWarning": "启用此 R 语言服务将禁用 Ark。所有窗口中正在运行或启动的 R 会话都将停止，工作区中尚未保存的内存对象将丢失。请先保存所需的数据。",
       "desktop.marketplace.stopRSessions": "如果有正在运行或启动的 R 会话，所有窗口的 R 会话都将停止，工作区中尚未保存的内存对象将丢失。请先保存所需的数据。",
       "desktop.marketplace.programsSettingsHelp": "设置值只会填入程序模板预留的位置，不会改变这里列出的程序，所以修改设置不需要重新审查。"
     }

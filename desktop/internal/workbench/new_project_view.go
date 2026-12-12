@@ -545,6 +545,12 @@ func (a *App) requirementNotices(c ui.C, language i18n.Language, form *generator
 			if disabled != nil {
 				ui.Text(c, i18n.SharedFormat(language, "desktop.newProject.requiresPlugin", map[string]string{"name": disabled.PluginName})).Grow(1)
 				if ui.Button(c, i18n.Shared(language, "desktop.marketplace.enable")).Outline().Clicked() {
+					// Let the Installed page ask for workspace consent before
+					// enabling a generator dependency that would displace Ark.
+					if a.knownArkReplacement(disabled.PluginID) {
+						a.openInstalledPluginSettings(surfaceButton, disabled.PluginID)
+						return
+					}
 					a.setPluginEnabled(disabled.PluginID, true)
 					a.newProject.revision++
 				}

@@ -109,6 +109,7 @@ func (w *window) startNextUpdateAll() {
 		decision: make(chan bool, 1),
 	}
 	batch.step = step
+	var replaceArk atomic.Bool
 	feedback := PluginInstallFeedback{
 		Context:                ctx,
 		ReuseInstalledApproval: true,
@@ -124,20 +125,17 @@ func (w *window) startNextUpdateAll() {
 			step.progress.Store(&pluginInstallProgress{runtime: &progress})
 			w.inv.Invalidate()
 		},
+		WarnArkReplacement: func() { replaceArk.Store(true) },
 		Review: func(version string, review plugintrust.Review, reused bool) bool {
 			if ctx.Err() != nil {
 				return false
 			}
-			if reused {
+			if reused && !replaceArk.Load() {
 				step.committing.Store(true)
 				w.inv.Invalidate()
 				return true
 			}
-			programs := make([]string, len(review.Programs))
-			for index, program := range review.Programs {
-				programs[index] = plugintrust.CompactProgram(program)
-			}
-			step.review.Store(&pluginInstallReview{version, review.Permissions, programs})
+			step.review.Store(newPluginInstallReview(version, review, replaceArk.Load()))
 			w.inv.Invalidate()
 			select {
 			case approved := <-step.decision:
@@ -319,7 +317,7 @@ func (w *window) pluginUpdateAllRunningModal(c ui.C, language i18n.Language, bat
 			cancelledAll = ui.Button(c, i18n.Shared(language, "desktop.marketplace.updateAllCancelAll")).Outline().Clicked()
 			if review != nil && !committing {
 				skipped = ui.Button(c, i18n.Shared(language, "desktop.marketplace.updateAllSkip")).Outline().Clicked()
-				confirmed = ui.Button(c, i18n.Shared(language, "desktop.marketplace.confirmInstall")).AutoFocus().Clicked()
+				confirmed = confirmPluginInstall(c, language, review)
 			}
 		})
 

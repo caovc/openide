@@ -1,10 +1,12 @@
 package workbench
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/caovc/openide/desktop/internal/core"
@@ -12,6 +14,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/plugininstall"
 	"github.com/caovc/openide/desktop/internal/pluginmanager"
 	"github.com/caovc/openide/desktop/internal/pluginpkg"
+	"github.com/caovc/openide/desktop/internal/pluginprofile"
 	"github.com/caovc/openide/desktop/internal/pluginservice"
 	"github.com/caovc/openide/desktop/internal/plugintrust"
 	"github.com/caovc/openide/desktop/internal/settingswindow"
@@ -176,9 +179,16 @@ func (a *App) preparePluginInstall(feedback settingswindow.PluginInstallFeedback
 		ctx := core.WithOrigin(feedback.Context, origin)
 		finishStaging, err := pluginpkg.ProtectStaging(ctx, a.plugins.Root)
 		var plan plugininstall.Plan
+		var replaceArk bool
 		if err == nil {
 			defer func() { a.recordPluginInstallCleanup(work, finishStaging()) }()
 			plan, err = prepare(ctx)
+			if err == nil {
+				replaceArk, err = pluginReplacesArk(plan)
+				if err != nil {
+					a.recordPluginInstallCleanup(work, a.plugins.Installer.Discard(plan))
+				}
+			}
 		}
 		if err != nil {
 			// log-exempt: 用户取消：关闭审查窗口取消未完成的安装。
@@ -197,7 +207,12 @@ func (a *App) preparePluginInstall(feedback settingswindow.PluginInstallFeedback
 		}
 		// The worker holds staging until the originating window accepts the
 		// verified package; a cancelled window discards it before installation.
-		if !feedback.Review(plan.Version, plan.Review, plan.Decision.Reuse) {
+		// A reusable grant covers program declarations, not loss of the
+		// user's R workspace. Always require an explicit decision here.
+		if replaceArk && feedback.WarnArkReplacement != nil {
+			feedback.WarnArkReplacement()
+		}
+		if !feedback.Review(plan.Version, plan.Review, plan.Decision.Reuse && !replaceArk) {
 			a.recordPluginInstallCleanup(work, a.plugins.Installer.Discard(plan))
 			return nil
 		}
@@ -207,6 +222,16 @@ func (a *App) preparePluginInstall(feedback settingswindow.PluginInstallFeedback
 		defer stop()
 		return a.commitPluginInstall(commitCtx, plan, feedback)
 	})
+}
+
+// Use the same language-server declarations as the plugin lifecycle. A
+// marketplace listing or a syntax-only R contribution cannot establish this.
+func pluginReplacesArk(plan plugininstall.Plan) (bool, error) {
+	if plan.ID == scienceArkID {
+		return false, nil
+	}
+	servers, _, err := pluginprofile.Inspect(bytes.NewReader(plan.Manifest))
+	return slices.Contains(servers, "r"), err
 }
 
 // preparePlugin checks and unpacks a package for review, within pluginPrepareTimeout.
@@ -302,6 +327,21 @@ func (a *App) recordPluginRuntimeIssue(ctx context.Context, err error) {
 	fields := core.LogErrorFields(err)
 	fields["stage"] = "plugin_runtime_repair"
 	a.emitIn(ctx, core.LevelWarn, "app.storage.maintenance_failed", fields)
+}
+
+func (a *App) knownArkReplacement(id string) bool {
+	facts := a.pluginFacts.Load()
+	if id == scienceArkID || facts == nil {
+		return false
+	}
+	for _, fact := range *facts {
+		if fact.ID == id {
+			return slices.ContainsFunc(fact.Capabilities, func(cap settingswindow.PluginCapability) bool {
+				return cap.Kind == settingswindow.CapabilityLanguageServer && cap.ID == "r"
+			})
+		}
+	}
+	return false
 }
 
 // setPluginEnabled turns an installed plugin on or off.
