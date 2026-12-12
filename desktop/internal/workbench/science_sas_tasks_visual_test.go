@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/1lck/Lithe-IDEA/desktop/internal/datasession"
 	"github.com/caovc/openide/integrations/sascode"
 )
 
@@ -52,6 +53,19 @@ func TestVisualScienceSASTask(t *testing.T) {
 			}
 			h.settleChain()
 			capture("query-narrow")
+			req, ok := d.beginValidation(d.preview.source)
+			if !ok {
+				t.Fatal("valid query should allow validation before output confirmation")
+			}
+			a.receiveScience(p, req, datasession.Response{
+				Log: "ERROR: Column units could not be found in the table/view identified with the correlation name A.\nNOTE: PROC SQL set option NOEXEC.",
+			}, nil)
+			h.redraw()
+			h.settleChain()
+			if d.validation == nil || d.validation.tab != 1 || !d.validation.failed || d.confirmed || p.science.client != nil {
+				t.Fatal("validation error did not preserve the unconfirmed query")
+			}
+			capture("validation")
 		})
 	}
 }

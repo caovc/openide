@@ -109,17 +109,31 @@ func (a *App) sasTaskDialog(c ui.C, p *project, d *sasTaskDraft) {
 			})
 			ui.Divider(c).FillHeight()
 			ui.Column(c.Part("program")).FillHeight().Grow(4).Basis(0).MinWidth(0).Gap(8).Children(func() {
-				label := i18n.Shared(lang, "desktop.sasTasks.preview")
-				ui.Row(c.Part("heading")).FillWidth().Height(shellHideSize).Shrink(0).Items(ui.Center).Gap(4).Children(func() {
-					ui.Text(c, label).Bold().Grow(1).Basis(0).MinWidth(0).Ellipsis().EllipsisTooltip(true)
-					if _, clicked := a.toolIconButton(c.Part("wrap"), a.text.Console.Wrap, icons.WrapText, d.preview.wrap, false); clicked {
-						d.preview.wrap = !d.preview.wrap
-					}
-				})
 				var err error
 				if d.ready() {
 					code, err = t.Build()
 				}
+				if d.validation != nil && code != d.validation.preview {
+					d.validation = nil
+				}
+				check := d.validation
+				hasLog := check != nil && check.log != ""
+				preview, log := i18n.Shared(lang, "desktop.sasTasks.preview"), i18n.Shared(lang, "desktop.sasTasks.validationLog")
+				label, value, out := preview, code, &d.preview
+				if hasLog && check.tab == 1 {
+					label, value, out = log, check.log, &check.output
+				}
+				ui.Row(c.Part("heading")).FillWidth().Height(shellHideSize).Shrink(0).Items(ui.Center).Gap(4).Children(func() {
+					if hasLog {
+						a.toolTabsWith(c.Part("views"), check.tab, []string{preview, log}, func(i int) { check.tab = i })
+						ui.Spacer(c)
+					} else {
+						ui.Text(c, label).Bold().Grow(1).Basis(0).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+					}
+					if _, clicked := a.toolIconButton(c.Part("wrap"), a.text.Console.Wrap, icons.WrapText, out.wrap, false); clicked {
+						out.wrap = !out.wrap
+					}
+				})
 				ui.Column(c.Part("code")).FillWidth().Grow(1).MinHeight(0).Clip().Background(a.colors.Editor).Children(func() {
 					switch {
 					case err != nil:
@@ -127,9 +141,13 @@ func (a *App) sasTaskDialog(c ui.C, p *project, d *sasTaskDraft) {
 					case code == "":
 						a.panelMessage(c, i18n.Shared(lang, "desktop.sasTasks.emptySchema"), a.colors.Subtle)
 					default:
-						a.sasDocument(c, p, &d.preview, code, label, "")
+						a.sasDocument(c, p, out, value, label, "")
 					}
 				})
+				if t.Mode == "query" && code != "" {
+					status, color := a.sasValidationStatus(p, d)
+					ui.Paragraph(c, status, 3).FillWidth().Shrink(0).Color(color)
+				}
 				if dst := t.Destination(); dst != d.destination {
 					d.destination, d.confirmed = dst, false
 				}
@@ -148,6 +166,11 @@ func (a *App) sasTaskDialog(c ui.C, p *project, d *sasTaskDraft) {
 		ui.Spacer(c)
 		if ui.Button(c.Part("copy"), i18n.Shared(lang, "desktop.sasTasks.copy")).Icon(icons.Copy).Ghost().Disabled(code == "").Clicked() {
 			c.After(func() { a.copyMenuText(code) })
+		}
+		if t.Mode == "query" && ui.Button(c.Part("validate"), i18n.Shared(lang, "desktop.sasTasks.validate")).
+			Icon(icons.ListChecks).Outline().Tooltip(i18n.Shared(lang, "desktop.sasTasks.validateHint")).
+			Disabled(busy || code == "").Clicked() {
+			c.After(func() { a.validateSASQuery(p, d, code) })
 		}
 		disabled := busy || code == "" || d.destination != "" && !d.confirmed
 		if ui.Button(c.Part("step"), i18n.Shared(lang, "desktop.sasTasks.addStep")).Icon(icons.ListPlus).Outline().Disabled(disabled).Clicked() {

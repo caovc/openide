@@ -333,7 +333,9 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 			}
 		}
 	}
+	validating := s.active() == &integrations.SAS && s.sasTaskView.validating(req)
 	if err != nil {
+		s.sasTaskView.receiveValidation(req, r, err)
 		return
 	}
 	if r.Libraries != nil {
@@ -341,7 +343,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	}
 	if req.Op == "schema" && r.OK {
 		s.schemaName, s.schema = req.Name, r.Schema
-	} else if req.Op == "execute" || req.Op == "objects" && r.OK {
+	} else if req.Op == "execute" && !validating || req.Op == "objects" && r.OK {
 		s.schemaName, s.schema = "", nil
 	}
 	if r.Objects != nil {

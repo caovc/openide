@@ -30,6 +30,7 @@ type sasTaskDraft struct {
 	labels                    []string
 	columns, numeric, right   []int
 	preview                   scienceTranscript
+	validation                *sasQueryValidation
 }
 
 type sasTaskChoice struct {
