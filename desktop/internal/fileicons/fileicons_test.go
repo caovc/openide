@@ -12,6 +12,26 @@ func TestFileKind(t *testing.T) {
 		name string
 		want kind
 	}{
+		{"analysis.R", kindRScript},
+		{"script.r", kindRScript},
+		{"start.Rscript", kindRScript},
+		{".Rprofile", kindRScript},
+		{"analysis.Rproj", kindRProject},
+		{"summary.SAS", kindSASScript},
+		{"summary.sass", kindCSS},
+		{"analysis.rmd", kindMarkdown},
+		{"study.QuArTo.qmd", kindMarkdown},
+		{"renv.lock", kindLock},
+		{".Renviron", kindProperties},
+		{".Rhistory", kindText},
+		{".RData", kindDatabase},
+		{"model.RDS", kindDatabase},
+		{"workspace.rda", kindDatabase},
+		{"patient.sas7bdat", kindDataSet},
+		{"report.sas7bvew", kindDataSet},
+		{"visit.XPT", kindDataSet},
+		{"lab.parquet", kindDataSet},
+		{"daily.feather", kindDataSet},
 		{"a.jsonl", kindJSON},
 		{"a.jsonlines", kindJSON},
 		{"a.ndjson", kindJSON},
@@ -193,6 +213,14 @@ func TestForFileUsesDarkVariant(t *testing.T) {
 		dark bool
 		want *gfx.Icon
 	}{
+		{"main.R", false, &RScript},
+		{"main.R", true, &RScriptDark},
+		{"summary.sas", false, &SasScript},
+		{"summary.sas", true, &SasScriptDark},
+		{"study.Rproj", false, &RProject},
+		{"study.Rproj", true, &RProjectDark},
+		{"sample.sas7bdat", false, &DataSet},
+		{"sample.sas7bdat", true, &DataSetDark},
 		{"a.json", true, &JsonDark},
 		{"a.json", false, &Json},
 		{"main.go", true, &Go},

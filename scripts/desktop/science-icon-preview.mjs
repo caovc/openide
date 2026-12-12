@@ -92,8 +92,23 @@ function parseGuide(source, icons) {
 const stroke = 'fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
 const font = "system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif";
 
+// Only accept the three filled paths used by our 16px file glyphs. Never
+// interpolate arbitrary source SVG markup into the standalone viewer.
+const files = join(root, "desktop/internal/fileicons/svg/science");
+function filePair(base) {
+  return ["", "-dark"].map((suffix, index) => {
+    const name = join(files, base + suffix + ".svg");
+    const svg = read(name).trim().split("\n");
+    const paths = svg.slice(1, -1);
+    if (paths.length !== 3 || !paths.every(line => /^  <path fill="#[a-f0-9]{6}" d="[MLQCHVZ0-9. ]+"\/>$/i.test(line))) {
+      throw new Error(`Unsupported file glyph: ${name}`);
+    }
+    return `<g transform="translate(${index * 32} 0)"><rect width="28" height="28" rx="5" fill="${index ? "#252932" : "#edf1f6"}"/><g transform="translate(4 4) scale(1.25)">${paths.join("")}</g></g>`;
+  }).join("");
+}
+
 function sheet({ title, rows }, notice) {
-  const columns = 6, width = 136, height = 96, gap = 8, inset = 12;
+  const columns = Math.min(6, rows.length), width = 136, height = 96, gap = 8, inset = 12;
   const extent = (size, count) => inset * 2 + count * (size + gap) - gap;
   const w = extent(width, columns), h = extent(height, Math.ceil(rows.length / columns));
   const cards = rows.map(({ id, label, icon, effect, path }, i) => {
@@ -105,7 +120,7 @@ function sheet({ title, rows }, notice) {
     <title>${id} · ${label}</title>
     <desc>${effect}</desc>
     <rect x=".5" y=".5" width="${width - 1}" height="${height - 1}" rx="10" fill="#fff" stroke="#dce4ef"/>
-    <path transform="translate(${width / 2 - 12} 12)" ${stroke} d="${path}"/>
+    ${id.startsWith("FILE-") ? `<g transform="translate(${width / 2 - 30} 10)">${path}</g>` : `<path transform="translate(${width / 2 - 12} 12)" ${stroke} d="${path}"/>`}
     <text x="${width / 2}" y="59" font-size="${size}" font-weight="600" fill="#1e293b">${label}</text>
     <text x="${width / 2}" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">${id}</text>
   </g>`;
@@ -145,7 +160,7 @@ update();`;
   const hash = createHash("sha256").update(filter).digest("base64");
   const panels = Array.from(groups.values(), ({ title, rows }) => {
     const cards = rows.map(({ id, label, icon, effect, path }) => `<article data-icon="${icon}" title="${icon}">
-  <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path ${stroke} d="${path}"/></svg>
+  ${id.startsWith("FILE-") ? `<svg width="60" height="28" viewBox="0 0 60 28" aria-label="浅色和深色">${path}</svg>` : `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path ${stroke} d="${path}"/></svg>`}
   <strong>${label}</strong><code>${id}</code><small>${icon}</small><p>${effect}</p>
 </article>`);
     return `<section><h2>${escape(title)}</h2><div>${cards.join("\n")}</div></section>`;
@@ -185,12 +200,21 @@ function main() {
   const notice = read(join(root, "desktop/internal/icons/NOTICE")).trimEnd();
   if (!notice.includes("Lucide") || notice.includes("--")) throw new Error("Invalid Lucide NOTICE for an SVG comment");
   const icons = parseIcons(read(join(root, "desktop/internal/icons/icons.go")));
+  const fileNotice = read(join(files, "NOTICE")).trimEnd();
+  if (!fileNotice.includes("OpenIDE") || fileNotice.includes("--")) throw new Error("Invalid OpenIDE file icon NOTICE");
+  const glyphs = { RScript: "r-script", SasScript: "sas-script", RProject: "r-project", DataSet: "data-set" };
+  for (const [name, base] of Object.entries(glyphs)) icons.set(name, filePair(base));
   const groups = parseGuide(read(join(root, guide)), icons);
+  for (const [key, { rows }] of groups) {
+    for (const { id, icon } of rows) {
+      if ((key === "file") !== Object.hasOwn(glyphs, icon)) throw new Error(`${id}: wrong icon family for ${icon}`);
+    }
+  }
   const outputs = new Map();
-  for (const [key, group] of groups) outputs.set(join(directory, key + ".svg"), sheet(group, notice));
+  for (const [key, group] of groups) outputs.set(join(directory, key + ".svg"), sheet(group, key === "file" ? fileNotice : notice));
   if (values.html !== undefined) {
     if (!/\.html?$/i.test(values.html)) throw new Error("--html expects an HTML file path");
-    outputs.set(resolve(values.html), html(groups, notice));
+    outputs.set(resolve(values.html), html(groups, notice + "\n" + fileNotice));
   }
   if (values.check) {
     const stale = [];

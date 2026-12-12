@@ -2,11 +2,12 @@
 # Regenerates the compiled IntelliJ icons of the Viva desktop client:
 #
 #   desktop/internal/fileicons/icons.go       file-type and folder icons, from fileicons/svg/
+#   desktop/internal/fileicons/icons_science.go  OpenIDE data science files, from fileicons/svg/science/
 #   desktop/internal/fileicons/icons_tree.go  disclosure icons, from fileicons/svg/tree/
 #   desktop/internal/toolicons/icons.go       tool window stripe icons, from toolicons/svg/
 #   desktop/internal/actionicons/icons.go     context menu action icons, from actionicons/svg/
 #
-# With no argument the script regenerates all four. Pass --tree-only to regenerate the
+# With no argument the script regenerates all five. Use --science-only for the OpenIDE glyphs. Pass --tree-only to regenerate the
 # disclosure icons alone, --tools-only to regenerate the tool window icons alone, or
 # --actions-only to regenerate the action icons alone; the other vectors stay as they are.
 #
@@ -50,6 +51,22 @@ VIVA_DIR="$(go -C "$ROOT_DIR/desktop" list -m -f '{{.Dir}}' github.com/vivaui/vi
 ICON_DIR="$ROOT_DIR/desktop/internal/fileicons"
 OUT_FILE="$ICON_DIR/icons.go"
 TREE_OUT_FILE="$ICON_DIR/icons_tree.go"
+SCIENCE_OUT_FILE="$ICON_DIR/icons_science.go"
+# OpenIDE supplies colored, filled paths. The Viva compiler consumes them
+# directly without the outline conversion needed for the upstream icons.
+compile_science_icons() {
+    go -C "$VIVA_DIR" run ./cmd/viva icons -o "$SCIENCE_OUT_FILE" -pkg fileicons \
+        -license "$ICON_DIR/svg/science/NOTICE" "$ICON_DIR"/svg/science/*.svg
+}
+if [[ $# == 1 && "${1:-}" == "--science-only" ]]; then
+    compile_science_icons
+    if [[ -n "$(gofmt -l "$SCIENCE_OUT_FILE")" ]]; then
+        print -u2 -- "gofmt reports that the generated file is not formatted: $SCIENCE_OUT_FILE"
+        exit 1
+    fi
+    print -r -- "$SCIENCE_OUT_FILE"
+    exit 0
+fi
 NOTICE_FILE="$ICON_DIR/NOTICE"
 TOOL_DIR="$ROOT_DIR/desktop/internal/toolicons"
 TOOL_OUT_FILE="$TOOL_DIR/icons.go"
@@ -63,7 +80,7 @@ elif [[ $# == 1 && "${1:-}" == "--tools-only" ]]; then
 elif [[ $# == 1 && "${1:-}" == "--actions-only" ]]; then
     MODE=actions
 elif [[ $# != 0 ]]; then
-    print -u2 -- "Usage: $0 [--tree-only | --tools-only | --actions-only]"
+    print -u2 -- "Usage: $0 [--tree-only | --tools-only | --actions-only | --science-only]"
     exit 2
 fi
 
@@ -173,7 +190,8 @@ compile_tool_icons() {
 OUTPUTS=()
 if [[ "$MODE" == all ]]; then
     compile_icons "$ICON_DIR/svg" "$OUT_FILE" fileicons "$NOTICE_FILE"
-    OUTPUTS+=("$OUT_FILE")
+    compile_science_icons
+    OUTPUTS+=("$OUT_FILE" "$SCIENCE_OUT_FILE")
 fi
 if [[ "$MODE" == all || "$MODE" == tree ]]; then
     compile_icons "$ICON_DIR/svg/tree" "$TREE_OUT_FILE" fileicons "$NOTICE_FILE"

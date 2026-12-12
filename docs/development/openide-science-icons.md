@@ -1,6 +1,6 @@
 # OpenIDE 数据科学图标对照表
 
-在本页搜索功能名、编号或图标名即可定位。每个编号标记一个用途，替换图形时保留原编号。表格里的图标名与 Go 代码里的 `icons.*` 一致。图集直接取自应用使用的 Lucide 矢量路径，统一放大预览。实际尺寸、颜色、选中态和省略方式请看[工作台截图](openide-ui-checks.md)。
+在本页搜索功能名、编号或图标名即可定位。每个编号标记一个用途，替换图形时保留原编号。工作台图标取自应用使用的 Lucide 矢量路径（`icons.*`），文件图标取自 OpenIDE 的双色主题图形（`fileicons.*`）。实际尺寸、颜色、选中态和省略方式请看[工作台截图](openide-ui-checks.md)。
 
 ## 先看截图里的四处入口
 
@@ -13,7 +13,7 @@
 
 **反馈示例**　“把 OBJ-02 换成带表格的漏斗，保留 GRID-04 的普通漏斗。”如果希望跨入口统一，可指明“同步修改 OBJ-01、GRID-01、TYPE-09、SAS-04”。同一形状可用于多个入口，编号能把它们区分开。
 
-**阅读范围**　NAV 对应侧栏，OBJ 和 TYPE 对应变量和通用类型，RT 与 ST 分别列出 R 和 SAS 的详细类型，GRID 对应表格，PKG 对应包与帮助，RUN 和 DBG 对应执行与调试，PLOT 对应图表与查看器，SAS 和 FLOW 对应 SAS 的数据、任务、结果和流程。只记录有图形的入口和状态。文字选项及系统文件对话框沿用平台控件。
+**阅读范围**　NAV 对应侧栏，OBJ 和 TYPE 对应变量和通用类型，RT 与 ST 分别列出 R 和 SAS 的详细类型，GRID 对应表格，PKG 对应包与帮助，RUN 和 DBG 对应执行与调试，PLOT 对应图表与查看器，SAS 和 FLOW 对应 SAS 的数据、任务、结果和流程。FILE 对应脚本、项目与数据文件。只记录有图形的入口和状态。文字选项及系统文件对话框沿用平台控件。
 
 ## 侧栏与停靠区
 
@@ -364,6 +364,23 @@
 | FLOW-33 | 空流程 | `ListChecks` | 流程中没有步骤时显示，提示添加步骤或打开已保存的流程。 |
 
 [来源](../../desktop/internal/workbench/science_sas_flow_view.go) · [流程运行](../../desktop/internal/workbench/science_sas_flow.go) · [流程文件](../../desktop/internal/workbench/science_sas_flow_files.go) · [结果和日志](../../desktop/internal/workbench/science_sas_results.go)
+
+## 脚本、项目和数据文件
+
+![预览](../screenshots/science-icons/file.svg)
+
+每项左侧为浅色主题，右侧为深色主题。项目树、编辑器标签、路径栏和搜索结果使用同一套分类。文件图标按文件名识别，打开数据后按变量的实际类型显示 RT 或 ST 图标。
+
+| 编号 | 功能 | 图标 | 文件名和识别规则 |
+| --- | --- | --- | --- |
+| FILE-01 | R 脚本 | `RScript` | 蓝色 R 文档，适用于 .R、.Rscript 和 .Rprofile。 |
+| FILE-02 | SAS 程序 | `SasScript` | 青色 S 文档，适用于 .sas。样式文件 .sass 仍沿用原有图标。 |
+| FILE-03 | RStudio 项目 | `RProject` | 蓝色 R 文件夹，适用于 .Rproj 项目文件。 |
+| FILE-04 | 表格数据文件 | `DataSet` | 绿色表格，适用于 .sas7bdat、.sas7bvew、.xpt、.parquet 和 .feather。 |
+
+沿用已有图形的文件包括 Markdown 文档（`.Rmd`、`.qmd`）、数据存储（`.rds`、`.rda`、`.RData`）、分隔文本（`.csv`、`.tsv`）、配置（`.Renviron`）、命令历史（`.Rhistory`）和依赖锁（`renv.lock`）。
+
+[文件分类规则](../../desktop/internal/fileicons/fileicons.go) · [浅色和深色 SVG 源文件](../../desktop/internal/fileicons/svg/science) · [生成脚本](../../scripts/desktop/generate-desktop-file-icons.sh)（运行时加 `--science-only`）
 
 ## 如何调整和复核
 

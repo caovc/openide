@@ -1,6 +1,6 @@
 // Package fileicons provides file, folder, Build tool window, and debugger breakpoint icons for the
 // desktop client. File and folder names follow the classification rules of the previous macOS client.
-// icons.go and icons_tree.go are generated from svg/ by
+// icons.go, icons_tree.go and icons_science.go are generated from svg/ by
 // scripts/desktop/generate-desktop-file-icons.sh; see NOTICE.
 package fileicons
 
@@ -24,6 +24,10 @@ const (
 	kindFolder
 	// kindExcludedFolder identifies a directory excluded from the project tree.
 	kindExcludedFolder
+	kindRScript
+	kindRProject
+	kindSASScript
+	kindDataSet
 	// kindSwift identifies a Swift file.
 	kindSwift
 	// kindJava identifies a Java source file.
@@ -137,6 +141,10 @@ var kindIcons = [kindCount][2]*gfx.Icon{
 	kindUnknown:        {&Unknown, &UnknownDark},
 	kindFolder:         {&Folder, &FolderDark},
 	kindExcludedFolder: {&ExcludeRoot, &ExcludeRootDark},
+	kindRScript:        {&RScript, &RScriptDark},
+	kindRProject:       {&RProject, &RProjectDark},
+	kindSASScript:      {&SasScript, &SasScriptDark},
+	kindDataSet:        {&DataSet, &DataSetDark},
 	kindSwift:          {&SwiftLang, &SwiftLangDark},
 	kindJava:           {&Java, &JavaDark},
 	kindKotlin:         {&Kotlin, nil},
@@ -368,6 +376,17 @@ func ForBuildNode(node BuildNode, dark bool) gfx.Icon {
 // fileKind selects the icon family for a file basename.
 func fileKind(name string) kind {
 	lowerName := strings.ToLower(name)
+	// These names begin with a dot and therefore have no extension.
+	switch lowerName {
+	case ".rprofile":
+		return kindRScript
+	case ".renviron":
+		return kindProperties
+	case ".rhistory":
+		return kindText
+	case ".rdata":
+		return kindDatabase
+	}
 	if lowerName == ".gitignore" || lowerName == ".gitattributes" || lowerName == ".dockerignore" {
 		return kindGitignore
 	}
@@ -412,6 +431,16 @@ func fileKind(name string) kind {
 		return kindLock
 	case "mk", "mak":
 		return kindMakefile
+	case "r", "rscript", "rprofile":
+		return kindRScript
+	case "rproj":
+		return kindRProject
+	case "sas":
+		return kindSASScript
+	case "rda", "rdata", "rds":
+		return kindDatabase
+	case "sas7bdat", "sas7bvew", "xpt", "parquet", "feather":
+		return kindDataSet
 	case "swift":
 		return kindSwift
 	case "java":
@@ -481,7 +510,7 @@ func fileKind(name string) kind {
 		return kindJSON
 	case "db", "sqlite", "sqlite3", "sql", "mv":
 		return kindDatabase
-	case "md", "markdown", "rst", "adoc":
+	case "md", "markdown", "rst", "adoc", "rmd", "qmd":
 		return kindMarkdown
 	case "txt", "log":
 		return kindText
