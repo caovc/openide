@@ -45,6 +45,11 @@ func TestVisualStatusPath(t *testing.T) {
 			if err := os.MkdirAll(folder, 0700); err != nil {
 				t.Fatal(err)
 			}
+			// Keep src independently selectable with default folder compaction.
+			// A lone main subtree becomes the single row src/main/java/shop.
+			if err := os.MkdirAll(filepath.Join(root, "src", "test", "java"), 0700); err != nil {
+				t.Fatal(err)
+			}
 			service := filepath.Join(folder, "OrderService.java")
 			order := filepath.Join(folder, "Order.java")
 			files := map[string]string{
