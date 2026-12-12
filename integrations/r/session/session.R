@@ -1081,6 +1081,11 @@ local({
     }
     parts <- regmatches(url, regexec("^https://(\\[[0-9a-fA-F:.]+\\]|[A-Za-z0-9.-]+)(:([0-9]{1,5}))?(/.*)?$", url))[[1L]]
     if (!length(parts) || !repository_host(parts[2L])) return(FALSE)
+    # Validate one decoded path, including any escaped separators. Pass
+    # the original URL through to R so valid escapes keep their meaning.
+    path <- utils::URLdecode(parts[5L])
+    if (!validUTF8(path) || grepl("[\\p{Cc}?#]", path, perl = TRUE) ||
+        any(strsplit(path, "/", fixed = TRUE)[[1L]] %in% c(".", ".."))) return(FALSE)
     !nzchar(parts[4L]) || (as.integer(parts[4L]) >= 1L && as.integer(parts[4L]) <= 65535L)
   }
 
@@ -1118,8 +1123,19 @@ local({
       library(name, character.only = TRUE)
       return(invisible(NULL))
     }
-    if (any(name %in% loadedNamespaces())) stop("Restart R before changing a loaded package")
+    loaded <- intersect(name, loadedNamespaces())
+    if (length(loaded)) {
+      stop("Restart R before changing a loaded package (", paste(loaded, collapse = ", "),
+           "). You can also update these packages in a separate R session before loading them.")
+    }
     if ("renv" %in% loadedNamespaces() && !is.null(renv::project())) {
+      # renv can resolve archive-like names as local paths. This UI only
+      # authorizes repository installs, including after a console setwd().
+      if (action %in% c("install", "update") &&
+          (any(grepl("\\.(zip|tgz|tar\\.gz)$", name, ignore.case = TRUE)) ||
+           any(file.exists(name)) || any(file.exists(file.path(project, name))))) {
+        stop("Ambiguous local package path. Choose a repository package name.")
+      }
       lib <- project_library()
       switch(action,
         install = renv::install(name, project = project, library = lib, prompt = FALSE),
@@ -1145,14 +1161,35 @@ local({
     }
     repos <- getOption("repos")
     repos[repos == "@CRAN@"] <- "https://cloud.r-project.org"
-    available <- utils::available.packages(repos = repos)
-    if (!all(name %in% rownames(available))) stop("Package unavailable in the selected repositories")
-    target <- package_version(available[name, "Version"])
-    if (action == "update" && utils::packageVersion(name) >= target) return(invisible(NULL))
-    utils::install.packages(name, lib = lib, repos = repos, available = available)
-    for (i in seq_along(name)) {
-      if (utils::packageVersion(name[i], lib.loc = lib) < target[i]) stop("Package installation failed")
+    # With pkgType="both", available.packages() defaults to the source
+    # index but install.packages(available=...) switches to the platform
+    # binary type. Pass a matching type and index to every installation.
+    type <- getOption("pkgType", .Platform$pkgType)
+    both <- identical(type, "both")
+    if (identical(type, "binary") && .Platform$pkgType == "source") {
+      stop("Binary packages are not available on this platform")
     }
+    if (both || identical(type, "binary")) type <- .Platform$pkgType
+    available <- utils::available.packages(repos = repos, type = type)
+    missing <- setdiff(name, rownames(available))
+    # Preflight the entire selection before changing the library. A mirror
+    # can publish a new package for source before building its binaries.
+    if (length(missing)) {
+      if (!both || type == "source") stop("Package unavailable in the selected repositories")
+      source <- utils::available.packages(repos = repos, type = "source")
+      if (!all(missing %in% rownames(source))) stop("Package unavailable in the selected repositories")
+    }
+    install <- function(packages, type, index) {
+      if (!length(packages)) return()
+      target <- package_version(index[packages, "Version"])
+      if (action == "update" && utils::packageVersion(packages) >= target) return()
+      utils::install.packages(packages, lib = lib, repos = repos, available = index, type = type)
+      for (i in seq_along(packages)) {
+        if (utils::packageVersion(packages[i], lib.loc = lib) < target[i]) stop("Package installation failed")
+      }
+    }
+    install(setdiff(name, missing), type, available)
+    if (length(missing)) install(missing, "source", source)
   }
 
   # Search results and package indexes share a line format. The client can
