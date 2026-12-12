@@ -59,7 +59,12 @@ core:
 	$(SCRIPTS)/desktop-go.sh --print-core-stage
 
 build:
+ifeq ($(shell go env GOOS),windows)
+# Viva embeds the manifest's icon and version in the PE, including for dev builds.
+	$(SCRIPTS)/desktop-go.sh --exec "$$($(SCRIPTS)/build-viva-tool.sh)" build --debug --cgo -tags dev -o $(BIN) ./cmd/openide
+else
 	$(SCRIPTS)/desktop-go.sh build -tags dev -o $(BIN) ./cmd/openide
+endif
 
 run: build
 	$(BIN)

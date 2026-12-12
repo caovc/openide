@@ -29,7 +29,7 @@ export function verifyFeed(bytes, signature, keys) {
   });
   if (!valid) throw new Error('Invalid AutoBuild feed signature');
   const feed = JSON.parse(bytes);
-  if (feed.app !== 'app.lithe.viva' || feed.channel !== 'autobuild' || !pattern.test(feed.latest?.version)) {
+  if (feed.app !== 'io.github.caovc.openide' || feed.channel !== 'autobuild' || !pattern.test(feed.latest?.version)) {
     throw new Error('Unexpected AutoBuild feed identity');
   }
   return feed;

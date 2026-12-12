@@ -11,10 +11,10 @@ import { runProcess } from '../../.agents/skills/write-stable-tests/scripts/test
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repository = path.resolve(here, '../..');
 const script = path.join(here, 'linux.sh');
-const feedURL = 'https://github.com/1lck/Lithe-IDEA/releases/download/desktop-update-feed/stable.json';
+const feedURL = 'https://github.com/caovc/openide/releases/download/desktop-update-feed/stable.json';
 const version = '9.9.9';
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
-const releaseURL = (file) => `https://github.com/1lck/Lithe-IDEA/releases/download/desktop-v${version}/${file}`;
+const releaseURL = (file) => `https://github.com/caovc/openide/releases/download/desktop-v${version}/${file}`;
 
 // Every library the installer looks for, as ldconfig -p lists them.
 const allLibraries = [
@@ -60,7 +60,7 @@ cat "$FIXTURE_ROOT/ldconfig"
 `,
   'dpkg-query': `#!/bin/sh
 if [ "\${FAKE_DPKG:-}" = installed ]; then printf 'install ok installed'; exit 0; fi
-echo "dpkg-query: no packages found matching lithe" >&2
+echo "dpkg-query: no packages found matching openide" >&2
 exit 1
 `,
   rpm: `#!/bin/sh
@@ -71,11 +71,11 @@ exit 1
 // The archive's install.sh records how it was called instead of installing.
 const bundledInstaller = `#!/bin/sh
 printf '%s\\n' "$@" > "$FIXTURE_ROOT/install-args"
-echo "installed lithe in $3"
+echo "installed openide in $3"
 `;
 
 function asset(osName, arch, format, archive) {
-  const file = `lithe-${version}-${osName}-${arch}.${format}`;
+  const file = `openide-${version}-${osName}-${arch}.${format}`;
   return {
     os: osName, arch, format, url: releaseURL(file), size: archive.length, sha256: sha256(archive),
     patches: [{ from_version: '9.9.8', url: releaseURL(`${file}.9.9.8.patch`), size: 3, sha256: sha256('patch') }],
@@ -83,11 +83,11 @@ function asset(osName, arch, format, archive) {
 }
 
 async function writeArchive(root, arch) {
-  const name = `lithe-${version}-linux-${arch}`;
+  const name = `openide-${version}-linux-${arch}`;
   const source = path.join(root, arch);
   await mkdir(path.join(source, name), { recursive: true });
   await writeFile(path.join(source, name, 'install.sh'), bundledInstaller, { mode: 0o755 });
-  await writeFile(path.join(source, name, 'lithe'), `lithe ${arch}\n`, { mode: 0o755 });
+  await writeFile(path.join(source, name, 'openide'), `openide ${arch}\n`, { mode: 0o755 });
   const archive = path.join(root, `${name}.tar.gz`);
   const result = spawnSync('tar', ['-czf', archive, '-C', source, name],
     { env: { ...process.env, COPYFILE_DISABLE: '1' }, timeout: 10000 });
@@ -100,7 +100,7 @@ let archiveRoot;
 let archives;
 function packedArchives() {
   archives ??= (async () => {
-    archiveRoot = await mkdtemp(path.join(os.tmpdir(), 'lithe-linux-archives-'));
+    archiveRoot = await mkdtemp(path.join(os.tmpdir(), 'openide-linux-archives-'));
     return { amd64: await writeArchive(archiveRoot, 'amd64'), arm64: await writeArchive(archiveRoot, 'arm64') };
   })();
   return archives;
@@ -115,7 +115,7 @@ function www(root, url) {
 // so picking the wrong entry or a patch's address shows up in the download log.
 async function fixture({ feed: edit = (feed) => feed, minified = false, libraries = allLibraries,
   osRelease = 'ID=ubuntu\nID_LIKE=debian\n', corrupt = false } = {}) {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'lithe-linux-install-'));
+  const root = await mkdtemp(path.join(os.tmpdir(), 'openide-linux-install-'));
   try {
     await mkdir(path.join(root, 'bin'));
     for (const [name, text] of Object.entries(executables)) {
@@ -128,7 +128,7 @@ async function fixture({ feed: edit = (feed) => feed, minified = false, librarie
     await writeFile(path.join(root, 'os-release'), osRelease);
     const { amd64, arm64 } = await packedArchives();
     const feed = edit({
-      schema: 1, app: 'app.lithe.viva', channel: 'stable',
+      schema: 1, app: 'io.github.caovc.openide', channel: 'stable',
       latest: {
         version, date: '2026-11-22T00:00:00Z', notes_url: releaseURL('notes'),
         assets: [asset('darwin', 'arm64', 'zip', Buffer.from('mac')), asset('linux', 'amd64', 'tar.gz', amd64),
@@ -136,8 +136,8 @@ async function fixture({ feed: edit = (feed) => feed, minified = false, librarie
       },
     });
     const files = new Map([[feedURL, JSON.stringify(feed, null, minified ? undefined : 2)],
-      [releaseURL(`lithe-${version}-linux-amd64.tar.gz`), corrupt ? Buffer.from('not the archive') : amd64],
-      [releaseURL(`lithe-${version}-linux-arm64.tar.gz`), arm64]]);
+      [releaseURL(`openide-${version}-linux-amd64.tar.gz`), corrupt ? Buffer.from('not the archive') : amd64],
+      [releaseURL(`openide-${version}-linux-arm64.tar.gz`), arm64]]);
     for (const [url, data] of files) {
       await mkdir(path.dirname(www(root, url)), { recursive: true });
       await writeFile(www(root, url), data);
@@ -152,9 +152,9 @@ async function fixture({ feed: edit = (feed) => feed, minified = false, librarie
 async function run(root, args = [], env = {}, { pipe = false } = {}) {
   const home = path.join(root, 'home');
   const environment = {
-    // Only the system directories after the fakes, so a Lithe on the developer's PATH stays out.
+    // Only the system directories after the fakes, so a OpenIDE on the developer's PATH stays out.
     PATH: `${path.join(root, 'bin')}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: home, TMPDIR: path.join(root, 'tmp'),
-    FIXTURE_ROOT: root, LITHE_INSTALL_OS_RELEASE: path.join(root, 'os-release'),
+    FIXTURE_ROOT: root, OPENIDE_INSTALL_OS_RELEASE: path.join(root, 'os-release'),
     XDG_DATA_DIRS: '/usr/local/share:/usr/share', ...env,
   };
   // Through a pipe the script arrives on standard input, as with curl | sh.
@@ -182,9 +182,9 @@ test('installs the x86_64 tar.gz from the feed under ~/.local', { timeout: 30000
   withFixture({}, async (root) => {
     const result = await run(root);
     assert.equal(result.code, 0, result.stderr);
-    assert.deepEqual(result.downloads, [feedURL, releaseURL(`lithe-${version}-linux-amd64.tar.gz`)]);
+    assert.deepEqual(result.downloads, [feedURL, releaseURL(`openide-${version}-linux-amd64.tar.gz`)]);
     assert.deepEqual(result.installArgs, ['install', '--prefix', `${result.home}/.local`]);
-    assert.match(result.stdout, /Lithe 9\.9\.9 is installed/);
+    assert.match(result.stdout, /OpenIDE 9\.9\.9 is installed/);
     assert.match(result.stdout, /\| sh -s -- uninstall\n/);
     assert.equal(result.stderr, '');
     assert.deepEqual(result.leftovers, []);
@@ -194,7 +194,7 @@ test('picks the arm64 tar.gz on aarch64 and reads a minified feed', { timeout: 3
   withFixture({ minified: true }, async (root) => {
     const result = await run(root, [], { FAKE_UNAME_M: 'aarch64' });
     assert.equal(result.code, 0, result.stderr);
-    assert.deepEqual(result.downloads, [feedURL, releaseURL(`lithe-${version}-linux-arm64.tar.gz`)]);
+    assert.deepEqual(result.downloads, [feedURL, releaseURL(`openide-${version}-linux-arm64.tar.gz`)]);
   }));
 
 test('runs from a pipe and warns when the prefix is outside the menu directories', { timeout: 30000 }, () =>
@@ -203,7 +203,7 @@ test('runs from a pipe and warns when the prefix is outside the menu directories
     const result = await run(root, ['--prefix', prefix], {}, { pipe: true });
     assert.equal(result.code, 0, result.stderr);
     assert.deepEqual(result.installArgs, ['install', '--prefix', prefix]);
-    assert.match(result.stderr, /does not read .*\/opt\/share\/applications, so Lithe is not in the application menu/);
+    assert.match(result.stderr, /does not read .*\/opt\/share\/applications, so OpenIDE is not in the application menu/);
     assert.match(result.stdout, new RegExp(`uninstall --prefix ${prefix}\\n`));
   }));
 
@@ -216,14 +216,14 @@ test('a prefix listed in XDG_DATA_DIRS gets no menu warning', { timeout: 30000 }
     assert.equal(result.stderr, '');
   }));
 
-test('warns when another lithe comes first in PATH', { timeout: 30000 }, () =>
+test('warns when another openide comes first in PATH', { timeout: 30000 }, () =>
   withFixture({}, async (root) => {
     const other = path.join(root, 'other');
     await mkdir(other);
-    await writeFile(path.join(other, 'lithe'), '#!/bin/sh\n', { mode: 0o755 });
+    await writeFile(path.join(other, 'openide'), '#!/bin/sh\n', { mode: 0o755 });
     const result = await run(root, [], { PATH: `${path.join(root, 'bin')}:${other}:/usr/bin:/bin:/usr/sbin:/sbin` });
     assert.equal(result.code, 0, result.stderr);
-    assert.match(result.stderr, new RegExp(`${other}/lithe comes before ${result.home}/\\.local/bin/lithe in PATH`));
+    assert.match(result.stderr, new RegExp(`${other}/openide comes before ${result.home}/\\.local/bin/openide in PATH`));
   }));
 
 test('stops without installing when the checksum differs from the feed', { timeout: 30000 }, () =>
@@ -238,9 +238,9 @@ test('stops without installing when the checksum differs from the feed', { timeo
 test('refuses before downloading anything', { timeout: 60000 }, async (t) => {
   const cases = [
     ['root', [], { FAKE_UID: '0' }, /run this as your own user, without sudo/],
-    ['a DEB install', [], { FAKE_DPKG: 'installed' }, /Remove it with "sudo apt remove lithe"/],
-    ['an RPM install', [], { FAKE_RPM: 'installed' }, /Remove it with "sudo dnf remove lithe"/],
-    ['another architecture', [], { FAKE_UNAME_M: 'riscv64' }, /no Lithe build for riscv64/],
+    ['a DEB install', [], { FAKE_DPKG: 'installed' }, /Remove it with "sudo apt remove openide"/],
+    ['an RPM install', [], { FAKE_RPM: 'installed' }, /Remove it with "sudo dnf remove openide"/],
+    ['another architecture', [], { FAKE_UNAME_M: 'riscv64' }, /no OpenIDE build for riscv64/],
     ['another system', [], { FAKE_UNAME_S: 'Darwin' }, /this installer is for Linux/],
     ['a relative prefix', ['--prefix', 'opt'], {}, /must be an absolute path/],
     ['a prefix with a space', ['--prefix', '/opt/my apps'], {}, /may only contain letters/],
@@ -261,7 +261,7 @@ test('names the zypper command for an RPM install on openSUSE', { timeout: 30000
   withFixture({ osRelease: 'ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"\n' }, async (root) => {
     const result = await run(root, [], { FAKE_RPM: 'installed' });
     assert.equal(result.code, 1);
-    assert.match(result.stderr, /Remove it with "sudo zypper remove lithe"/);
+    assert.match(result.stderr, /Remove it with "sudo zypper remove openide"/);
   }));
 
 test('uninstall runs the archive installer even next to a DEB install', { timeout: 30000 }, () =>
@@ -301,7 +301,14 @@ test('names the packages for missing libraries but still installs', { timeout: 6
 
 test('refuses a feed it cannot use', { timeout: 60000 }, async (t) => {
   const cases = [
-    ['another app', (feed) => ({ ...feed, app: 'app.example.other' }), /not Lithe's/],
+    ['upstream Lithe', (feed) => ({ ...feed, app: 'app.lithe.viva' }), /not OpenIDE's/],
+    ['AutoBuild', (feed) => ({ ...feed, channel: 'autobuild' }), /stable OpenIDE update channel/],
+    ['unexpected version', (feed) => ({ ...feed, latest: { ...feed.latest, version: '1.0.0-preview' } }), /invalid stable/],
+    ['upstream archive', (feed) => {
+      const asset = feed.latest.assets[1];
+      asset.url = asset.url.replace('caovc/openide', '1lck/Lithe-IDEA');
+      return feed;
+    }, /outside the expected OpenIDE release/],
     ['another schema', (feed) => ({ ...feed, schema: 2 }), /format this installer does not know/],
     ['no Linux amd64 archive', (feed) => ({ ...feed, latest: { ...feed.latest,
       assets: feed.latest.assets.filter((entry) => entry.arch !== 'amd64' || entry.os !== 'linux') } }),
@@ -327,6 +334,9 @@ test('matches the feed address, feed identity and DEB dependencies of the deskto
   assert.ok(installer.includes(`\nfeed_url=${feedURL}\n`));
   const appID = buildinfo.match(/UpdateApp\s*=\s*"([^"]+)"/)?.[1];
   assert.ok(installer.includes(`\napp_id=${appID}\n`), `app_id should be ${appID}`);
+  assert.equal(manifest.match(/^id = "([^"]+)"/m)?.[1], appID);
+  const executable = manifest.match(/^executable = "([^"]+)"/m)?.[1];
+  assert.ok(installer.includes(`\napp=${executable}\n`), `app should be ${executable}`);
   const depends = manifest.match(/^\[linux\][\s\S]*?^depends = \[([\s\S]*?)\]/m)?.[1].match(/"([^"]+)"/g)
     .map((name) => name.slice(1, -1));
   assert.ok(depends?.length > 0, 'desktop/viva.toml has [linux] depends');

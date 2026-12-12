@@ -2,7 +2,7 @@ package buildinfo
 
 import "strings"
 
-// Lithe updates from one of two channels: the stable releases, which go through the release
+// OpenIDE updates from one of two channels: the stable releases, which go through the release
 // process, and AutoBuild, built from main every day. Each has its own signed feed. The channel a
 // build was packaged for, when and from which commit, and the keys the feeds are signed with are
 // set by package_info.go, which scripts/desktop/package-desktop.sh generates for the
@@ -16,8 +16,8 @@ const (
 // Channels are the update channels, in the order the settings list them.
 var Channels = []string{ChannelStable, ChannelAutoBuild}
 
-// DownloadSource selects which built-in distribution host Lithe uses for desktop updates and the
-// community plugin store: automatic selection (empty), GitHub, or the CNB mirror.
+// DownloadSource is shared by desktop updates and the community plugin store.
+// Each can have its own mirror. An empty preference means automatic selection.
 const (
 	DownloadSourceAuto   = ""
 	DownloadSourceGitHub = "github"
@@ -40,21 +40,19 @@ var (
 	// commas, so a key can be rotated. Both channels and every feed address the user sets are
 	// checked against them.
 	UpdatePublicKeys string
-	// StableFeedURL and AutoBuildFeedURL are the default feeds of the channels, on the official
-	// repository's desktop-update-feed release. A fork that signs its own feeds sets them.
-	StableFeedURL    = "https://github.com/1lck/Lithe-IDEA/releases/download/desktop-update-feed/stable.json"
-	AutoBuildFeedURL = "https://github.com/1lck/Lithe-IDEA/releases/download/desktop-update-feed/autobuild.json"
-	// CNBStableFeedURL and CNBAutoBuildFeedURL are the CNB mirror feeds signed with the same keys.
-	CNBStableFeedURL    = "https://cnb.cool/lithe-idea/Lithe-IDEA/-/releases/download/desktop-update-feed/stable.json"
-	CNBAutoBuildFeedURL = "https://cnb.cool/lithe-idea/Lithe-IDEA/-/releases/download/desktop-update-feed/autobuild.json"
-	// DownloadsURL is where a user downloads Lithe by hand, for an installation that cannot
-	// update itself. CNBDownloadsURL is its CNB mirror counterpart.
-	DownloadsURL    = "https://github.com/1lck/Lithe-IDEA/releases"
-	CNBDownloadsURL = "https://cnb.cool/lithe-idea/Lithe-IDEA/-/releases"
+	// Both feeds belong to OpenIDE and require the public keys embedded at packaging time.
+	StableFeedURL    = "https://github.com/caovc/openide/releases/download/desktop-update-feed/stable.json"
+	AutoBuildFeedURL = "https://github.com/caovc/openide/releases/download/desktop-update-feed/autobuild.json"
+	DownloadsURL     = "https://github.com/caovc/openide/releases"
+	// No OpenIDE desktop mirror is configured. Keep the user's plugin store preference
+	// while using the same OpenIDE release for all desktop download modes.
+	CNBStableFeedURL    = StableFeedURL
+	CNBAutoBuildFeedURL = AutoBuildFeedURL
+	CNBDownloadsURL     = DownloadsURL
 )
 
 // UpdateApp is the identifier the feed and the installed application carry.
-const UpdateApp = "app.lithe.viva"
+const UpdateApp = "io.github.caovc.openide"
 
 // InstalledChannel is the channel the running build was packaged for, empty for a development
 // or local build, which does not update.

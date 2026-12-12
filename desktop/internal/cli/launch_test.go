@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/1lck/Lithe-IDEA/desktop/internal/buildinfo"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
 )
 
@@ -43,6 +44,9 @@ func TestTargetClassifiesActualFileAndFolder(t *testing.T) {
 func TestInstanceIDSeparatesUserDataAndDevelopmentBuilds(t *testing.T) {
 	data := filepath.Join(t.TempDir(), "Lithe")
 	installed := InstanceID(data, "")
+	if installed != buildinfo.UpdateApp+"\x00"+filepath.Clean(data) {
+		t.Fatalf("installed instance ID %q does not identify OpenIDE", installed)
+	}
 	if InstanceID(data+string(filepath.Separator), "") != installed {
 		t.Fatal("the same folder written with a trailing separator is another instance")
 	}

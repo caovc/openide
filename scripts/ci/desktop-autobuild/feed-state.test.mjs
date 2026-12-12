@@ -10,7 +10,7 @@ import { packageNames } from '../common/desktop-packages.mjs';
 const version = '0.8.27-autobuild.20261206090000';
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const key = publicKey.export({ format: 'jwk' }).x;
-const body = Buffer.from(JSON.stringify({ app: 'app.lithe.viva', channel: 'autobuild', latest: { version } }));
+const body = Buffer.from(JSON.stringify({ app: 'io.github.caovc.openide', channel: 'autobuild', latest: { version } }));
 const signature = Buffer.from(sign(null, body, privateKey).toString('base64'));
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const base = 'https://updates.example.test';
@@ -36,6 +36,8 @@ test('verification covers the exact bytes, trusted key, application and channel'
   assert.throws(() => verifyFeed(body, signature.toString(), Buffer.alloc(32).toString('base64')));
   const stable = Buffer.from(body.toString().replace('"autobuild"', '"stable"'));
   assert.throws(() => verifyFeed(stable, sign(null, stable, privateKey).toString('base64'), key));
+  const upstream = Buffer.from(body.toString().replace('io.github.caovc.openide', 'app.lithe.viva'));
+  assert.throws(() => verifyFeed(upstream, sign(null, upstream, privateKey).toString('base64'), key), /identity/);
 });
 
 for (const missing of ['json', 'sig', 'mismatched-sig']) {

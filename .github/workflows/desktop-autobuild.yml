@@ -26,6 +26,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  CNB_MIRROR_REPO: ${{ vars.CNB_MIRROR_REPO }}
   RELEASE_TAG: desktop-AutoBuild
   SOURCE_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.source_branch || 'main' }}
 
@@ -82,7 +83,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           LITHE_UPDATE_PUBLIC_KEYS: ${{ vars.LITHE_UPDATE_PUBLIC_KEYS }}
-          MIRROR_ENABLED: ${{ secrets.CNB_TOKEN != '' }}
+          MIRROR_ENABLED: ${{ secrets.CNB_TOKEN != '' && vars.CNB_MIRROR_REPO != '' }}
         run: |
           sha="$(git rev-parse HEAD)"
           version="$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' desktop/viva.toml)"
@@ -96,7 +97,7 @@ jobs:
           skip=false
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             bases=("https://github.com/$GITHUB_REPOSITORY/releases/download")
-            if [[ "$MIRROR_ENABLED" == true ]]; then bases+=("https://cnb.cool/lithe-idea/Lithe-IDEA/-/releases/download"); fi
+            if [[ "$MIRROR_ENABLED" == true ]]; then bases+=("https://cnb.cool/$CNB_MIRROR_REPO/-/releases/download"); fi
             published="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha 2>/dev/null || true)"
             if [[ "$published" == "$sha" ]] && [[ "$(node scripts/ci/desktop-autobuild/feed-state.mjs complete "$sha" "${bases[@]}")" == complete ]]; then
               skip=true
@@ -440,13 +441,13 @@ jobs:
           BUILD_TIMESTAMP: ${{ needs.prepare.outputs.timestamp }}
           NOTES_FILE: dist/autobuild-notes.md
         run: |
-          if [[ -z "${CNB_TOKEN:-}" ]]; then
-            printf '%s\n' 'CNB_TOKEN is not set; skipping CNB mirror.'
+          if [[ -z "${CNB_TOKEN:-}" || -z "$CNB_MIRROR_REPO" ]]; then
+            printf '%s\n' 'CNB_TOKEN or CNB_MIRROR_REPO is missing. Skipping CNB mirror.'
             exit 0
           fi
           built_at="${BUILD_TIMESTAMP/T/ }"
           built_at="${built_at%Z} UTC"
-          title="Lithe Desktop AutoBuild — 构建自 $built_at"
+          title="OpenIDE Desktop AutoBuild — 构建自 $built_at"
           shopt -s nullglob
           files=(dist/autobuild/* "$CNB_FEED_OUT_DIR"/patches/*)
           shopt -u nullglob
@@ -456,11 +457,11 @@ jobs:
           fi
           # Keep every file the current mirror feed can serve, even if it is several builds behind.
           node scripts/ci/desktop-autobuild/feed-state.mjs protect "$DESKTOP_VERSION" \
-            "https://cnb.cool/lithe-idea/Lithe-IDEA/-/releases/download" > dist/protected-cnb.txt
+            "https://cnb.cool/$CNB_MIRROR_REPO/-/releases/download" > dist/protected-cnb.txt
           keep=()
           while IFS= read -r asset; do keep+=(--keep-asset "$asset"); done < dist/protected-cnb.txt
           node scripts/ci/common/sync-cnb-release.mjs \
-            --repo lithe-idea/Lithe-IDEA \
+            --repo "$CNB_MIRROR_REPO" \
             --tag "$RELEASE_TAG" \
             --title "$title" \
             --notes-file "$NOTES_FILE" \
@@ -470,8 +471,8 @@ jobs:
             --prune-assets "${keep[@]}" --files "${files[@]}"
           if [[ -s "$CNB_FEED_OUT_DIR/autobuild.json.sig" ]]; then
             node scripts/ci/common/sync-cnb-release.mjs \
-              --repo lithe-idea/Lithe-IDEA --tag desktop-update-feed \
-              --title "Lithe Desktop update feeds" --notes "Lithe Desktop signed update feeds." \
+              --repo "$CNB_MIRROR_REPO" --tag desktop-update-feed \
+              --title "OpenIDE Desktop update feeds" --notes "OpenIDE Desktop signed update feeds." \
               --prerelease true --make-latest false \
               --files "$CNB_FEED_OUT_DIR/autobuild.notes.md" "$CNB_FEED_OUT_DIR/autobuild.json" "$CNB_FEED_OUT_DIR/autobuild.json.sig"
           fi

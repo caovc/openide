@@ -39,7 +39,8 @@ FEED_TAG="desktop-update-feed"
 NOTES_SOURCE="$ROOT_DIR/docs/releases/v$VERSION.md"
 STATE="$ROOT_DIR/scripts/ci/desktop-autobuild/feed-state.mjs"
 GH_NOTES="https://github.com/$GITHUB_REPOSITORY/releases/tag/$RELEASE_TAG"
-CNB_NOTES="https://cnb.cool/${CNB_MIRROR_REPO:-lithe-idea/Lithe-IDEA}/-/releases/tag/$RELEASE_TAG"
+CNB_REPO="${CNB_MIRROR_REPO:-}"
+CNB_NOTES="https://cnb.cool/$CNB_REPO/-/releases/tag/$RELEASE_TAG"
 if [[ "$FEED_NAME" == autobuild ]]; then
     NOTES_SOURCE="${AUTOBUILD_NOTES_OUT:?}"
     GH_NOTES="https://github.com/$GITHUB_REPOSITORY/commit/${SOURCE_SHA:?}"
@@ -201,7 +202,7 @@ if [[ -n "$PREVIOUS" ]]; then
 fi
 
 CNB_OUT="${CNB_FEED_OUT_DIR:-}"
-CNB_REPO="${CNB_MIRROR_REPO:-lithe-idea/Lithe-IDEA}"
+if [[ -z "$CNB_REPO" ]]; then CNB_OUT=""; fi
 if [[ -n "$CNB_OUT" ]]; then
     mkdir -p "$WORK/cnb-archives" "$CNB_OUT/patches"
     cp -a "$WORK/archives/"* "$WORK/cnb-archives/"
@@ -311,10 +312,10 @@ if [[ -n "$CNB_OUT" ]]; then
 fi
 
 if [[ "$FEED_RELEASE" != true ]]; then
-    gh release create "$FEED_TAG" --repo "$GITHUB_REPOSITORY" --title "Lithe Desktop update feeds" \
-        --notes "Lithe 桌面端的更新源，由 Desktop Release 和 Desktop AutoBuild 工作流维护，应用内更新读取这里的文件。请从各版本的 release 下载安装包。
+    gh release create "$FEED_TAG" --repo "$GITHUB_REPOSITORY" --title "OpenIDE Desktop update feeds" \
+        --notes "OpenIDE 桌面端的更新源，由 Desktop Release 和 Desktop AutoBuild 工作流维护，应用内更新读取这里的文件。请从各版本的 release 下载安装包。
 
-The update feeds of Lithe Desktop, kept by the Desktop Release and Desktop AutoBuild workflows for the in-app updater. Download the packages from each version's release." \
+The update feeds of OpenIDE Desktop, kept by the Desktop Release and Desktop AutoBuild workflows for the in-app updater. Download the packages from each version's release." \
         --prerelease --latest=false ${GITHUB_SHA:+--target "$GITHUB_SHA"} >/dev/null || \
         gh release view "$FEED_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
 fi

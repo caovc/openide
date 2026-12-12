@@ -50,7 +50,7 @@ COMMIT_URL="$SERVER_URL/$GITHUB_REPOSITORY/commit/$SOURCE_SHA"
 SHORT_SHA="${SOURCE_SHA:0:12}"
 BUILT_AT="${BUILD_TIMESTAMP/T/ }"
 BUILT_AT="${BUILT_AT%Z} UTC"
-TITLE="Lithe Desktop AutoBuild — 构建自 $BUILT_AT"
+TITLE="OpenIDE Desktop AutoBuild — 构建自 $BUILT_AT"
 V="$DESKTOP_VERSION"
 NATIVE_VERSION="${V/-autobuild./~autobuild.}"
 
@@ -67,7 +67,7 @@ cat > "$NOTES" <<EOF
 
 ## 中文
 
-这是 Lithe Desktop 的最新自动构建。每次发布都会更新下面的下载链接。
+这是 OpenIDE Desktop 的最新自动构建。每次发布都会更新下面的下载链接。
 
 - 源码：\`$SOURCE_BRANCH\` 分支，提交 [\`$SHORT_SHA\`]($COMMIT_URL)
 - 版本：$V，构建号 $BUILD_NUMBER
@@ -94,7 +94,7 @@ cat > "$NOTES" <<EOF
 
 ## English
 
-This is the latest automatic build of Lithe Desktop. The links below follow the latest build.
+This is the latest automatic build of OpenIDE Desktop. The links below follow the latest build.
 
 - Source: the \`$SOURCE_BRANCH\` branch at commit [\`$SHORT_SHA\`]($COMMIT_URL)
 - Version: $V, build $BUILD_NUMBER

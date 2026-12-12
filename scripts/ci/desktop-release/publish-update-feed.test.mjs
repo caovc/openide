@@ -95,7 +95,7 @@ const previousArchives = (previous = '0.8.2') => [`openide-${previous}-darwin-ar
 
 // A stable feed offering version; for the previous release it lists that release's archives'
 // digests, all right but the Linux arm64 one, and for another version patches from 0.8.2.
-function stableFeed(version, app = 'app.lithe.viva', previous = version === '0.9.0' || version === '1.0.0' ? '0.8.2' : version) {
+function stableFeed(version, app = 'io.github.caovc.openide', previous = version === '0.9.0' || version === '1.0.0' ? '0.8.2' : version) {
   const assets = previousArchives(previous).map((name) => {
     const [, os, arch] = /-(darwin|windows|linux)-(amd64|arm64)\./.exec(name);
     const digest = name.includes('linux-arm64') ? '0'.repeat(64) : sha256(name);
@@ -107,7 +107,7 @@ function stableFeed(version, app = 'app.lithe.viva', previous = version === '0.9
   return JSON.stringify({ schema: 1, app, channel: 'stable', latest: { version, assets } });
 }
 
-async function publish({ feed, key = 'c2VjcmV0', viewError, previous = '0.8.2', cnbOut = false } = {}) {
+async function publish({ feed, key = 'c2VjcmV0', viewError, previous = '0.8.2', cnbOut = false, mirror = '' } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'lithe-update-feed-'));
   try {
     for (const dir of ['scripts/ci/desktop-release', 'scripts/ci/common', 'scripts/desktop', 'desktop', 'docs/releases',
@@ -117,7 +117,7 @@ async function publish({ feed, key = 'c2VjcmV0', viewError, previous = '0.8.2', 
     await copyFile(new URL('../common/publish-desktop-feed.sh', import.meta.url), path.join(root, 'scripts/ci/common/publish-desktop-feed.sh'));
     await copyFile(new URL('./publish-update-feed.sh', import.meta.url), path.join(root, 'scripts/ci/desktop-release/publish-update-feed.sh'));
     await copyFile(new URL('../common/desktop-packages.mjs', import.meta.url), path.join(root, 'scripts/ci/common/desktop-packages.mjs'));
-    await writeFile(path.join(root, 'desktop/viva.toml'), '[app]\nname = "Lithe"\nid = "app.lithe.viva"\nversion = "0.9.0"\n');
+    await writeFile(path.join(root, 'desktop/viva.toml'), '[app]\nname = "OpenIDE"\nid = "io.github.caovc.openide"\nversion = "0.9.0"\n');
     await writeFile(path.join(root, 'docs/releases/v0.9.0.md'), '## 中文\n\n新功能。\n\n## English\n\nNew things.\n');
     for (const [file, content] of Object.entries(executables)) {
       await writeFile(path.join(root, file), content);
@@ -136,7 +136,7 @@ async function publish({ feed, key = 'c2VjcmV0', viewError, previous = '0.8.2', 
     if (viewError) env.FIXTURE_VIEW_ERROR = viewError;
     if (cnbOut) {
       env.CNB_FEED_OUT_DIR = path.join(root, 'cnb-out');
-      env.CNB_MIRROR_REPO = 'lithe-idea/Lithe-IDEA';
+      env.CNB_MIRROR_REPO = mirror;
     }
     const result = await runProcess({ command: 'bash', args: ['scripts/ci/desktop-release/publish-update-feed.sh', 'dist'],
       cwd: root, env, timeoutMs: 15000, maxCapturedBytes: 65536 });
@@ -258,12 +258,19 @@ for (const [name, options] of [
   }));
 }
 
+test('an unconfigured mirror never signs a feed for the upstream repository', { timeout: 30000 },
+  () => check({ cnbOut: true }, async (run) => {
+    assert.equal(run.code, 0, run.stderr);
+    assert.doesNotMatch(await run.read('viva-args'), /cnb\.cool/);
+    assert.equal(await run.exists('cnb-out/stable.json'), false);
+  }));
+
 test('CNB_FEED_OUT_DIR writes a separately signed CNB feed, notes, patches and previous version', { timeout: 30000 },
-  () => check({ feed: stableFeed('0.8.2'), cnbOut: true }, async (run) => {
+  () => check({ feed: stableFeed('0.8.2'), cnbOut: true, mirror: 'example/openide' }, async (run) => {
     assert.equal(run.code, 0, run.stderr);
     const args = await run.read('viva-args');
-    assert.match(args, /^-base-url\nhttps:\/\/cnb\.cool\/lithe-idea\/Lithe-IDEA\/-\/releases\/download\/desktop-v0\.9\.0$/m);
-    assert.match(args, /^-notes\nhttps:\/\/cnb\.cool\/lithe-idea\/Lithe-IDEA\/-\/releases\/tag\/desktop-v0\.9\.0$/m);
+    assert.match(args, /^-base-url\nhttps:\/\/cnb\.cool\/example\/openide\/-\/releases\/download\/desktop-v0\.9\.0$/m);
+    assert.match(args, /^-notes\nhttps:\/\/cnb\.cool\/example\/openide\/-\/releases\/tag\/desktop-v0\.9\.0$/m);
     assert.equal(await run.exists('cnb-out/stable.json'), true);
     assert.equal(await run.exists('cnb-out/stable.json.sig'), true);
     assert.equal(await run.read('cnb-out/stable.notes.md'),

@@ -2,6 +2,21 @@ package buildinfo
 
 import "testing"
 
+func TestOpenIDEFeeds(t *testing.T) {
+	const releases = "https://github.com/caovc/openide/releases"
+	for _, source := range DownloadSources {
+		if got := DownloadsURLForSource(source); got != releases {
+			t.Errorf("downloads for %q = %q, want OpenIDE releases", source, got)
+		}
+		for _, channel := range Channels {
+			want := releases + "/download/desktop-update-feed/" + channel + ".json"
+			if got := FeedURLForSource(channel, source); got != want {
+				t.Errorf("%s feed for %q = %q, want %q", channel, source, got, want)
+			}
+		}
+	}
+}
+
 func TestDownloadSourceHelpers(t *testing.T) {
 	if got := KnownDownloadSource("  CNB "); got != DownloadSourceCNB {
 		t.Fatalf("KnownDownloadSource(CNB) = %q, want %q", got, DownloadSourceCNB)

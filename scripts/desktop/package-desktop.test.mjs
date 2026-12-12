@@ -41,6 +41,7 @@ case "$1" in
         printf '%s\\n' '#!/usr/bin/env bash' 'set -euo pipefail' \\
             '[[ " $* " == *" --cgo "* ]] || { echo "packaging must retain the native core bridge" >&2; exit 1; }' \\
             'printf "%s\\n" "$@" > "$FIXTURE_ROOT/viva-args.txt"' \\
+            'if [[ "$1" == build ]]; then exit 0; fi' \\
             'cp internal/idehelp/lithe-mcp.bin "$FIXTURE_ROOT/embedded-helper.txt"' \\
             'cp internal/buildinfo/package_info.go "$FIXTURE_ROOT/package-info.go"' \\
             'rm -rf "$FIXTURE_ROOT/embedded-remote-server"' \\
@@ -362,6 +363,17 @@ for (const [goos, binary] of [['linux', 'openide'], ['windows', 'openide.exe']])
     });
   });
 }
+
+test('make build on Windows uses the pinned Viva resource builder with the debug core', { timeout: 70000 }, async () => {
+  await withFixture({ goos: 'windows', goarch: 'amd64', rustHost: 'x86_64-pc-windows-msvc' }, async ({ root, run, coreBuilds }) => {
+    await run('make', ['-s', '--no-print-directory', '-C', 'desktop', 'build']);
+    const args = await readFile(path.join(root, 'viva-args.txt'), 'utf8');
+    assert.deepEqual(args.trim().split('\n'), [
+      'build', '--debug', '--cgo', '-tags', 'dev', '-o', '../.artifacts/desktop/bin/openide.exe', './cmd/openide',
+    ]);
+    assert.deepEqual(await coreBuilds(), ['x86_64-pc-windows-gnu --debug']);
+  });
+});
 
 test('make core stages the GNU core on Windows', async () => {
   await withFixture({ goos: 'windows', goarch: 'amd64', rustHost: 'x86_64-pc-windows-msvc' }, async ({ root, run, coreBuilds }) => {

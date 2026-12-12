@@ -617,6 +617,14 @@ func (a *App) checkFeedWithMirrors(ctx context.Context, open func(updateTarget) 
 	return updateCandidate{}, nil, errors.Join(first.err, second.err)
 }
 
+// useMirrors allows parallel checks and download retries only for distinct desktop
+// feeds. A plugin store mirror alone never warrants a second desktop request.
+// The caller holds u.mu.
+func (u *updater) useMirrors(channel string) bool {
+	return u.raceMirrors && u.downloadSource == buildinfo.DownloadSourceAuto && u.sources[channel] == "" &&
+		buildinfo.FeedURLForSource(channel, buildinfo.DownloadSourceCNB) != buildinfo.DefaultFeedURL(channel)
+}
+
 // checkForUpdates reads the feed, unless a step is under way. asked says the user started
 // it: only then does a failure show on the page, and only a check nobody asked for gives a
 // notice.
@@ -625,8 +633,7 @@ func (a *App) checkForUpdates(asked bool) {
 	u.mu.Lock()
 	open, target := u.open, u.wanted(a.version)
 	mode := u.downloadSource
-	custom := u.sources[target.channel] != ""
-	race := u.raceMirrors && !custom && mode == buildinfo.DownloadSourceAuto
+	race := u.useMirrors(target.channel)
 	grace := u.raceGrace
 	busy := u.status.Checking || u.status.Downloading || u.status.Installing
 	u.mu.Unlock()
@@ -871,9 +878,9 @@ func (a *App) downloadUpdate() {
 	u := a.updates
 	u.mu.Lock()
 	source, feed, asset := u.source, u.feed, u.asset
-	target, open, mode, raceMirrors := u.target, u.open, u.downloadSource, u.raceMirrors
+	target, open := u.target, u.open
 	resolvedOrigin := u.resolvedOrigin
-	customFeed := u.sources[target.channel] != ""
+	raceMirrors := u.useMirrors(target.channel)
 	fallbackOrigin, fallbackSource, fallbackFeed, fallbackAsset := u.fallbackOrigin, u.fallbackSource, u.fallbackFeed, u.fallbackAsset
 	var patch appupdate.Patch
 	delta, fellBack := false, false
@@ -922,7 +929,7 @@ func (a *App) downloadUpdate() {
 		if err == nil && payload == "" {
 			artifact, err = source.Download(ctx, asset, dir, a.updateProgress())
 		}
-		if err != nil && ctx.Err() == nil && !errors.Is(err, context.Canceled) && raceMirrors && !customFeed && mode == buildinfo.DownloadSourceAuto && resolvedOrigin != "" {
+		if err != nil && ctx.Err() == nil && !errors.Is(err, context.Canceled) && raceMirrors && resolvedOrigin != "" {
 			a.backgroundFailedIn(ctx, updateDownloadFallbackOperation, err)
 			if fallbackSource == nil && open != nil {
 				altOrigin := alternateBuiltInOrigin(resolvedOrigin)

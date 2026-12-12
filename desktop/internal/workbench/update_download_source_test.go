@@ -64,7 +64,28 @@ func setupMirrorRaceHarness(t *testing.T, installed, version string, grace time.
 	return h, logger
 }
 
+func TestOpenIDEDesktopDoesNotRaceTheSameFeed(t *testing.T) {
+	u := newUpdater(settings{})
+	u.raceMirrors = true
+	for _, channel := range buildinfo.Channels {
+		if u.useMirrors(channel) {
+			t.Fatalf("unexpected second desktop source for %s", channel)
+		}
+	}
+}
+
+func useTestDesktopMirror(t *testing.T) {
+	t.Helper()
+	feed, downloads := buildinfo.CNBStableFeedURL, buildinfo.CNBDownloadsURL
+	buildinfo.CNBStableFeedURL = "https://mirror.example.test/openide/stable.json"
+	buildinfo.CNBDownloadsURL = "https://mirror.example.test/openide/releases"
+	t.Cleanup(func() {
+		buildinfo.CNBStableFeedURL, buildinfo.CNBDownloadsURL = feed, downloads
+	})
+}
+
 func TestAutoRaceFasterCNBWinsAndUpdatesNotes(t *testing.T) {
+	useTestDesktopMirror(t)
 	ghCancelled := make(chan struct{})
 	var cancelOnce sync.Once
 	sources := map[string]updateSource{
@@ -103,7 +124,7 @@ func TestAutoRaceFasterCNBWinsAndUpdatesNotes(t *testing.T) {
 	if st.ResolvedDownloadSource != buildinfo.DownloadSourceCNB {
 		t.Fatalf("ResolvedDownloadSource = %q, want %q", st.ResolvedDownloadSource, buildinfo.DownloadSourceCNB)
 	}
-	if wantNotes := "https://cnb.cool/lithe-idea/Lithe-IDEA/-/releases/download/desktop-update-feed/stable.notes.md"; notesURL != wantNotes {
+	if wantNotes := "https://mirror.example.test/openide/stable.notes.md"; notesURL != wantNotes {
 		t.Fatalf("notesURL = %q, want %q", notesURL, wantNotes)
 	}
 	if events := loggedEvents(logger, backgroundFailedEvent); len(events) != 0 {
@@ -112,6 +133,7 @@ func TestAutoRaceFasterCNBWinsAndUpdatesNotes(t *testing.T) {
 }
 
 func TestAutoRaceNewerVersionWithinGraceWins(t *testing.T) {
+	useTestDesktopMirror(t)
 	ghChecked := make(chan struct{})
 	cnbRelease := make(chan struct{})
 	t.Cleanup(func() {
@@ -159,6 +181,7 @@ func TestAutoRaceNewerVersionWithinGraceWins(t *testing.T) {
 }
 
 func TestAutoRaceLogsFallbackWhenOneMirrorFails(t *testing.T) {
+	useTestDesktopMirror(t)
 	sources := map[string]updateSource{
 		buildinfo.DefaultFeedURL(buildinfo.ChannelStable): &gatedUpdateSource{
 			checkErr: errors.New("github unreachable"),
@@ -181,6 +204,7 @@ func TestAutoRaceLogsFallbackWhenOneMirrorFails(t *testing.T) {
 }
 
 func TestAutoDownloadFallsBackToAlternateMirror(t *testing.T) {
+	useTestDesktopMirror(t)
 	ghArchive := filepath.Join(t.TempDir(), "lithe-0.8.0.zip")
 	if err := os.WriteFile(ghArchive, []byte("zip"), 0o600); err != nil {
 		t.Fatal(err)
@@ -238,6 +262,7 @@ func TestAutoDownloadFallsBackToAlternateMirror(t *testing.T) {
 }
 
 func TestExplicitDownloadSourcePersistsAndRoutesDownloadsURL(t *testing.T) {
+	useTestDesktopMirror(t)
 	var seen []string
 	sources := map[string]updateSource{
 		buildinfo.CNBStableFeedURL: &gatedUpdateSource{

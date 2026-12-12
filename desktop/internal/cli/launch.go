@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/1lck/Lithe-IDEA/desktop/internal/buildinfo"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/installedpackage"
 	"github.com/caovc/openide/integrations"
@@ -78,7 +79,7 @@ func Observe(ctx context.Context, kernel TargetKernel, path string) (bool, error
 // (DevelopmentBuild): such a build never meets the installed app, and a binary rebuilt while
 // the earlier one still runs opens its own window instead of handing the launch to old code.
 func InstanceID(dataDir, build string) string {
-	id := "app.lithe.viva\x00" + filepath.Clean(dataDir)
+	id := buildinfo.UpdateApp + "\x00" + filepath.Clean(dataDir)
 	if build != "" {
 		id += "\x00dev\x00" + build
 	}

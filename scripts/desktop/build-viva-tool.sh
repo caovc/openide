@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the viva command the desktop client is packaged and its update feeds are signed with, and
+# Builds the viva command for Windows dev resources, desktop packaging and update signing, and
 # prints its path:
 #
 # Usage: scripts/desktop/build-viva-tool.sh
@@ -39,8 +39,8 @@ VIVA_VERSION="$(go -C "$ROOT_DIR/desktop" list -m -f '{{if .Replace}}{{.Replace.
 printf 'Viva CLI source: %s %s\n' "$replacement" "$VIVA_VERSION" >&2
 
 # This versioned host-tool cache is writable build state owned by the worktree; it remains until the
-# worktree or .artifacts/desktop/tools is removed. Viva uses it only while packaging or signing a
-# feed; it is never copied into the app bundle or installed app, so it cannot affect code signing or
+# worktree or .artifacts/desktop/tools is removed. This build-time tool is never copied into
+# the app bundle or installed app, so it cannot affect code signing or
 # the base of an update patch.
 if [[ -n "$VIVA_VERSION" ]]; then
     VIVA_BIN_DIR="$ROOT_DIR/.artifacts/desktop/tools/viva-$VIVA_VERSION"

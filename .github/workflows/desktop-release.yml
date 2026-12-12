@@ -31,6 +31,9 @@ concurrency:
   group: desktop-release-${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref }}
   cancel-in-progress: false
 
+env:
+  CNB_MIRROR_REPO: ${{ vars.CNB_MIRROR_REPO }}
+
 jobs:
   prepare:
     name: Resolve release version
@@ -416,7 +419,7 @@ jobs:
           fi
           release_args=(
             --repo "$GITHUB_REPOSITORY"
-            --title "Lithe Desktop $DESKTOP_VERSION"
+            --title "OpenIDE Desktop $DESKTOP_VERSION"
             --notes-file "docs/releases/v$DESKTOP_VERSION.md"
             --prerelease=false
             --latest="$latest"
@@ -507,8 +510,8 @@ jobs:
           DESKTOP_VERSION: ${{ needs.prepare.outputs.version }}
           CNB_FEED_DIR: ${{ runner.temp }}/cnb-feed
         run: |
-          if [[ -z "${CNB_TOKEN:-}" ]]; then
-            printf '%s\n' 'CNB_TOKEN is not set; skipping CNB mirror.'
+          if [[ -z "${CNB_TOKEN:-}" || -z "$CNB_MIRROR_REPO" ]]; then
+            printf '%s\n' 'CNB_TOKEN or CNB_MIRROR_REPO is missing. Skipping CNB mirror.'
             exit 0
           fi
           newest=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
@@ -527,9 +530,9 @@ jobs:
           fi
 
           node scripts/ci/common/sync-cnb-release.mjs \
-            --repo lithe-idea/Lithe-IDEA \
+            --repo "$CNB_MIRROR_REPO" \
             --tag "$RELEASE_TAG" \
-            --title "Lithe Desktop $DESKTOP_VERSION" \
+            --title "OpenIDE Desktop $DESKTOP_VERSION" \
             --notes-file "docs/releases/v$DESKTOP_VERSION.md" \
             --prerelease false \
             --make-latest "$make_latest" \
@@ -538,10 +541,10 @@ jobs:
 
           if [[ -s "$CNB_FEED_DIR/stable.json" && -s "$CNB_FEED_DIR/stable.json.sig" ]]; then
             node scripts/ci/common/sync-cnb-release.mjs \
-              --repo lithe-idea/Lithe-IDEA \
+              --repo "$CNB_MIRROR_REPO" \
               --tag desktop-update-feed \
-              --title "Lithe Desktop update feeds" \
-              --notes "Lithe 桌面端的更新源，由 Desktop Release 和 Desktop AutoBuild 工作流维护，应用内更新读取这里的文件。请从各版本的 release 下载安装包。" \
+              --title "OpenIDE Desktop update feeds" \
+              --notes "OpenIDE 桌面端的更新源，由 Desktop Release 和 Desktop AutoBuild 工作流维护，应用内更新读取这里的文件。请从各版本的 release 下载安装包。" \
               --prerelease true \
               --make-latest false \
               --ensure-mirror-repo \
@@ -556,7 +559,7 @@ jobs:
             fi
           fi
           node scripts/ci/common/sync-cnb-release.mjs \
-            --repo lithe-idea/Lithe-IDEA \
+            --repo "$CNB_MIRROR_REPO" \
             --prune-releases-prefix desktop-v \
             --keep-releases 8 \
             "${protect_args[@]}"

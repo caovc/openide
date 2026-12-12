@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"unsafe"
 
+	"github.com/1lck/Lithe-IDEA/desktop/internal/buildinfo"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/installedpackage"
 	"github.com/vivaui/viva/app"
@@ -20,7 +21,7 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-const applicationID = "app.lithe.viva"
+const applicationID = buildinfo.UpdateApp
 const capabilitiesKey = `Software\` + applicationID + `\Capabilities`
 const registeredApplicationsKey = `Software\RegisteredApplications`
 
@@ -55,16 +56,16 @@ func registrationValues(executable, extension, menuLabel string) []registryValue
 		{class + `\shell\open\command`, "", command},
 		{`Software\Classes\` + extension + `\OpenWithProgids`, progID(extension), ""},
 		{capabilitiesKey + `\FileAssociations`, extension, progID(extension)},
-		{class + `\shell\Lithe`, "", menuLabel},
-		{class + `\shell\Lithe`, "Icon", icon},
-		{class + `\shell\Lithe\command`, "", command},
+		{class + `\shell\OpenIDE`, "", menuLabel},
+		{class + `\shell\OpenIDE`, "Icon", icon},
+		{class + `\shell\OpenIDE\command`, "", command},
 	}
 }
 
 func readRegistryValue(path, name string) (text string, exists bool, kind uint32, err error) {
 	key, err := registry.OpenKey(registry.CURRENT_USER, path, registry.QUERY_VALUE)
 	if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
-		// log-exempt: 预期的缺失：尚未注册的格式没有 Lithe 注册表项。
+		// log-exempt: 预期的缺失：尚未注册的格式没有 OpenIDE 注册表项。
 		return "", false, 0, nil
 	}
 	if err != nil {
@@ -73,7 +74,7 @@ func readRegistryValue(path, name string) (text string, exists bool, kind uint32
 	defer func() { err = errors.Join(err, key.Close()) }()
 	value, kind, err := key.GetValue(name, nil)
 	if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
-		// log-exempt: 预期的缺失：已存在的键可以尚未包含 Lithe 的值。
+		// log-exempt: 预期的缺失：已存在的键可以尚未包含 OpenIDE 的值。
 		return "", false, 0, nil
 	}
 	if err != nil {
