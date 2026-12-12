@@ -396,7 +396,7 @@ var bundledLanguages = []Language{
 	{ID: "python", Scope: "source.python", Rules: CodeRules, Extensions: []string{".py", ".rpy", ".pyw", ".cpy", ".gyp", ".gypi"},
 		Comments: Comments{Line: "#", Block: Pair{"'''", "'''"}}, Brackets: cBrackets, AutoClosing: cAutoClosing},
 	{ID: "r", Scope: "source.r", Extensions: []string{".r", ".rscript", ".rhistory", ".rprofile", ".rt"}, FileNames: []string{".rprofile", "rprofile.site", ".rhistory"}, Comments: hashComments, Brackets: cBrackets, AutoClosing: scriptClosing},
-	{ID: "rmd", Scope: "text.html.markdown.rmarkdown", Rules: MarkdownRules, Extensions: []string{".rmd", ".rmarkdown", ".qmd"}, Comments: markupBlock, Brackets: cBrackets, AutoClosing: cAutoClosing},
+	{ID: "rmd", Scope: "text.html.markdown.rmarkdown", Rules: MarkdownRules, Extensions: []string{".rmd", ".rmarkdown", ".qmd"}, Comments: Comments{Line: "#", Block: markupBlock.Block}, Brackets: cBrackets, AutoClosing: cAutoClosing},
 	{ID: "ruby", Scope: "source.ruby", Rules: CodeRules, Extensions: []string{".rb", ".rbx", ".rjs", ".gemspec", ".pp"}, FileNames: []string{"rakefile", "gemfile"},
 		Comments: Comments{Line: "#", Block: Pair{"=begin", "=end"}}, Brackets: cBrackets, AutoClosing: cAutoClosing},
 	{Candidates: &CandidateRules{ExcludedNames: []string{"_"}, IdentifierPrefixes: []string{"r#"}}, ID: "rust", Scope: "source.rust", Rules: CodeRules, Extensions: []string{".rs", ".rlib"}, Comments: cComments, DocComments: DocCommentDialects{Block: "markdown-html", Line: "markdown-html"}, Brackets: cBrackets,
