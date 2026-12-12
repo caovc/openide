@@ -24,6 +24,10 @@ func (a *App) drawScienceGrid(c ui.C, p *project, tab *scienceTableTab) {
 		return
 	}
 	a.scienceGridPage(c, g, s.busy, func(request datasession.Request) {
+		if request.ScrollRows {
+			a.postScienceScroll(p, tab, request)
+			return
+		}
 		if p.science.tables.open[tab.member] == tab && tab.page == g.page {
 			a.sendScienceTo(p, request, tab)
 		}
@@ -42,7 +46,11 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 	ui.Column(c).Fill().Clip().Background(a.colors.Editor).Children(func() {
 		if !g.stale {
 			a.scienceGridToolbar(c, g, busy, send)
+			a.gridResultProgress(c, g)
 			a.scienceGridSummary(c.Part("summary"), g, busy, send)
+			if g.continuous && g.scrollError != "" {
+				a.scienceGridScrollNotice(c.Part("scroll-error"), g, busy)
+			}
 		}
 		if g.stale || g.rejected != "" {
 			a.scienceGridNotice(c.Part("notice"), g, busy, send)
@@ -53,7 +61,7 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 			Draw(func(dc *ui.DrawContext) { g.viewport = dc.Rect.Width }).Children(func() {
 			inspector := g.inspecting && g.Len() > 0 && len(g.page.Columns) > 0
 			if !inspector || g.viewport >= 580 {
-				a.scienceGridTable(c.Part("data"), g, locked, send)
+				a.scienceGridTable(c.Part("data"), g, locked, send, dispatch)
 				if inspector {
 					ui.Divider(c)
 				}
@@ -66,15 +74,7 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 			a.scienceGridEmpty(c.Part("empty"), g, busy, send)
 		}
 		ui.Divider(c)
-		ui.Row(c).FillWidth().Height(panelHeaderHeight).PadX(6).Gap(4).Items(ui.Center).Shrink(0).Children(func() {
-			a.scienceGridPager(c.Part("rows"), g, false, locked, send)
-			ui.Divider(c).Height(16)
-			a.scienceGridPager(c.Part("columns"), g, true, locked, send)
-			ui.Spacer(c)
-			if g.selected.Len() > 0 {
-				ui.Text(c, g.selectionLabel()).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
-			}
-		})
+		a.scienceGridFooter(c.Part("pager"), g, locked, send)
 	})
 }
 
@@ -181,7 +181,7 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 				g.showDetail()
 			}
 		}
-		if busy {
+		if busy || g.scrollPending() {
 			ui.Row(c).Size(shellHideSize, shellHideSize).Center().Children(func() {
 				ui.Spinner(c).Size(14, 14)
 			})
@@ -216,31 +216,46 @@ func (a *App) scienceGridPager(c ui.C, g *scienceGrid, columns, busy bool, send 
 		if columns {
 			jump.label = i18n.SharedFormat(lang, "desktop.scienceGrid.columns", map[string]string{"first": strconv.Itoa(first), "last": strconv.Itoa(last), "total": strconv.Itoa(total)})
 			jump.compact = i18n.SharedFormat(lang, "desktop.science.grid.columnsCompact", map[string]string{"first": strconv.Itoa(first), "last": strconv.Itoa(last)})
+		} else if g.continuous {
+			jump.label = i18n.SharedFormat(lang, "desktop.science.grid.scroll.loaded", map[string]string{"first": strconv.Itoa(first), "last": strconv.Itoa(last), "total": strconv.Itoa(total)})
+			jump.compact = i18n.SharedFormat(lang, "desktop.science.grid.scroll.compact", map[string]string{"first": strconv.Itoa(first), "last": strconv.Itoa(last)})
 		} else {
 			jump.label = i18n.SharedFormat(lang, "desktop.scienceGrid.rows", map[string]string{"first": strconv.Itoa(first), "last": strconv.Itoa(last), "total": strconv.Itoa(total)})
 			jump.compact = i18n.SharedFormat(lang, "desktop.science.grid.rowsCompact", map[string]string{"first": strconv.Itoa(first), "last": strconv.Itoa(last)})
 		}
 	}
 	label, display := jump.label, jump.label
-	if g.viewport < 480 {
+	if !c.AtLeast(ui.Width(480)) || g.continuous && g.selectionDropped && !c.AtLeast(ui.Width(780)) {
 		display = jump.compact
 	}
+	// With every row in memory a jump is still useful, but needs neither
+	// a new query nor page arrows. Leave manual-page navigation unchanged.
+	localJump := g.continuous && !columns && offset == 0 && count == total && count > 1
 	change := func(start int) {
+		if localJump {
+			g.state.Scroll.ScrollTo(float32(start) * g.rowHeight())
+			return
+		}
 		request := g.request
 		if columns {
 			request.ColumnOffset = start
+			if g.continuous {
+				request.Offset = g.scrollTopRow()
+			}
 		} else {
 			request.Offset = start
 		}
 		send(request)
 	}
 	ui.Row(c).Items(ui.Center).MinWidth(0).Shrink(1).Children(func() {
-		if offset == 0 && total <= count {
-			ui.Text(c, display).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).PadX(4).Shrink(1).Ellipsis()
+		if offset == 0 && total <= count && !localJump {
+			ui.Text(c, display).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).PadX(4).Shrink(1).Ellipsis().EllipsisTooltip(true)
 			return
 		}
-		if _, clicked := a.toolIconButton(c.Part("previous"), previous, icons.ChevronLeft, false, busy || offset == 0); clicked {
-			change(max(0, offset-step))
+		if !localJump {
+			if _, clicked := a.toolIconButton(c.Part("previous"), previous, icons.ChevronLeft, false, busy || offset == 0); clicked {
+				change(max(0, offset-step))
+			}
 		}
 		key := c.Part("range")
 		anchor := ui.Row(key).Height(24).Shrink(1).MinWidth(0).PadX(4).Items(ui.Center).
@@ -250,14 +265,16 @@ func (a *App) scienceGridPager(c ui.C, g *scienceGrid, columns, busy bool, send 
 				Expandable: true, Expanded: jump.open,
 			}).Tooltip(prompt).Disabled(busy).Hover(ui.Look{}.Background(a.colors.Hover)).Pressed(ui.Look{}.Background(a.colors.Active))
 		anchor.Children(func() {
-			ui.Text(c, display).FontSize(a.theme.Metrics.FontSizeS).Shrink(1).Ellipsis()
+			ui.Text(c, display).FontSize(a.theme.Metrics.FontSizeS).Shrink(1).Ellipsis().EllipsisTooltip(true)
 		})
 		if anchor.Clicked() {
 			jump.open = !jump.open
 			jump.input = ""
 		}
-		if _, clicked := a.toolIconButton(c.Part("next"), next, icons.ChevronRight, false, busy || count == 0 || last >= total); clicked {
-			change(last)
+		if !localJump {
+			if _, clicked := a.toolIconButton(c.Part("next"), next, icons.ChevronRight, false, busy || count == 0 || last >= total); clicked {
+				change(last)
+			}
 		}
 		ui.Popover(c, anchor, &jump.open, ui.PopoverSpec{Width: 220, Align: ui.Start}, func() {
 			ui.Column(c).FillWidth().Gap(6).Pad(8).Children(func() {

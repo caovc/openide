@@ -17,6 +17,7 @@ import (
 )
 
 type gridExport struct {
+	result                            *gridResultJob
 	omitHeaders, raw, includeRowNames bool
 	pending                           *gridSelection
 	cancel                            context.CancelFunc
@@ -28,7 +29,7 @@ func (e *gridExport) invalidate() {
 	if e.cancel != nil {
 		e.cancel()
 	}
-	e.pending, e.cancel = nil, nil
+	e.pending, e.cancel, e.result = nil, nil, nil
 }
 
 // Retain the immutable accepted page while a native save dialog is open.
@@ -206,7 +207,7 @@ func (s *gridSelection) save(ctx context.Context, path string, delimiter rune, h
 }
 
 func (a *App) exportScienceRows(g *scienceGrid, delimiter rune) {
-	if g.stale || g.export.pending != nil || g.selected.Len() == 0 {
+	if g.stale || g.export.pending != nil || g.export.result != nil || g.selected.Len() == 0 {
 		return
 	}
 	s := g.selectedFields()
@@ -272,7 +273,11 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
 		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.copy")).Icon(icons.ScrollText).Disabled(!selected).Clicked() {
 			a.copyGridText(g.selection().tsv())
 		}
-		if menu.Item(i18n.Shared(lang, "desktop.science.grid.selectPage")).Icon(icons.SquareDashedMousePointer).Keys(ui.Primary, "a").Disabled(g.Len() == 0).Clicked() {
+		selectAll := i18n.Shared(lang, "desktop.science.grid.selectPage")
+		if g.continuous {
+			selectAll = i18n.Shared(lang, "desktop.science.grid.scroll.selectAll")
+		}
+		if menu.Item(selectAll).Icon(icons.SquareDashedMousePointer).Keys(ui.Primary, "a").Disabled(g.Len() == 0).Clicked() {
 			g.selectPage()
 			c.Canvas().RequestFocusOnce(g.state.Rows().At(max(g.currentRow(), 0)))
 		}
@@ -310,10 +315,12 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
 		menu.Separator()
 		if selected {
 			menu.Label(g.selectedFields().rangeLabel(lang))
+		} else if g.continuous {
+			menu.Label(i18n.Shared(lang, "desktop.science.grid.scroll.export"))
 		} else {
 			menu.Label(i18n.Shared(lang, "desktop.scienceGrid.export"))
 		}
-		pending := g.export.pending != nil
+		pending := g.export.pending != nil || g.export.result != nil
 		if hasRowNames && menu.Item(i18n.Shared(lang, "desktop.science.grid.includeRowNames")).Checked(g.export.includeRowNames).Disabled(pending).Toggled() {
 			g.export.includeRowNames = !g.export.includeRowNames
 		}
@@ -330,5 +337,6 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
 		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.exportTSV")).Icon(icons.Download).Disabled(pending || !selected).Clicked() {
 			c.After(func() { a.exportScienceRows(g, '\t') })
 		}
+		a.gridResultMenu(c, menu, g, pending)
 	})
 }

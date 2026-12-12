@@ -1,7 +1,6 @@
 package workbench
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
@@ -185,7 +184,7 @@ func (a *App) sciencePackageList(c ui.C, p *project, columns scienceCatalogColum
 			button.IconOnly().Size(shellHideSize, shellHideSize).Tooltip(install)
 		}
 		if button.Clicked() {
-			s.panels.pending = datasession.Request{Op: "install", Name: strings.TrimSpace(v.query)}
+			a.startSciencePackageInstall(p, strings.TrimSpace(v.query))
 		}
 		a.scienceEnvironmentMenu(c.Part("environment"), p)
 	})
@@ -328,16 +327,16 @@ func (a *App) sciencePackageConfirmation(c ui.C, p *project) {
 	if request.Op == "" {
 		return
 	}
+	if request.Op == "install" {
+		a.scienceInstallDialog(c, p)
+		return
+	}
 	title, prompt := sciencePackagePrompt(lang, *request)
 	submit := false
 	// The pointer identifies this dialog and keeps focus on the install field
 	// across paints while the user types its name.
 	s.panels.confirming = true
 	ui.Modal(c, &s.panels.confirming, title, ui.ModalSpec{Description: prompt, Width: 440}, func() {
-		if request.Op == "install" {
-			label := i18n.Shared(lang, "desktop.science.panels.packageName")
-			submit = ui.TextField(c, &request.Name, label, label).FillWidth().Submitted()
-		}
 	}, func() {
 		if ui.Button(c, i18n.Shared(lang, "ui.cancel")).Outline().Clicked() {
 			s.panels.confirming = false
@@ -346,7 +345,7 @@ func (a *App) sciencePackageConfirmation(c ui.C, p *project) {
 		if request.Op == "remove" {
 			action.Destructive()
 		}
-		if action.Disabled(s.busy || request.Op == "install" && strings.TrimSpace(request.Name) == "").Clicked() {
+		if action.Disabled(s.busy).Clicked() {
 			submit = true
 		}
 	})
@@ -354,7 +353,7 @@ func (a *App) sciencePackageConfirmation(c ui.C, p *project) {
 		*request = datasession.Request{}
 		return
 	}
-	if submit && !s.busy && (request.Op != "install" || strings.TrimSpace(request.Name) != "") {
+	if submit && !s.busy {
 		accepted := *request
 		accepted.Name = strings.TrimSpace(accepted.Name)
 		c.After(func() {
@@ -363,55 +362,6 @@ func (a *App) sciencePackageConfirmation(c ui.C, p *project) {
 			a.sendScience(p, accepted)
 		})
 	}
-}
-
-func (a *App) requestScienceHelp(p *project, request datasession.Request) {
-	if p.science.busy {
-		return
-	}
-	v := &p.science.panels
-	if v.doc.Op != "" && (v.doc.Query != request.Query || v.doc.Name != request.Name || v.doc.Op != request.Op) {
-		if len(v.back) >= 32 {
-			v.back = slices.Delete(v.back, 0, 1)
-		}
-		v.back = append(v.back, v.doc)
-	}
-	v.doc, v.topic = request, request.Query
-	v.help.view.Selection.Clear()
-	v.help.view.ScrollTo(0)
-	a.sendScience(p, request)
-}
-
-func (a *App) scienceHelp(c ui.C, p *project) {
-	s, lang := &p.science, a.language()
-	v := &s.panels
-	ui.Container(c.Part("help-search")).Row().FillWidth().Height(logToolbarHeight).Items(ui.Center).Gap(6).PadX(8).Shrink(0).Children(func() {
-		if _, clicked := a.toolIconButton(c.Part("back"), i18n.Shared(lang, "desktop.science.panels.back"), icons.ChevronLeft, false, s.busy || len(v.back) == 0); clicked {
-			c.After(func() {
-				n := len(v.back) - 1
-				last := v.back[n]
-				v.back, v.doc = v.back[:n], datasession.Request{}
-				a.requestScienceHelp(p, last)
-			})
-		}
-		label := i18n.Shared(lang, "desktop.science.panels.topic")
-		field := ui.TextField(c.Part("topic"), &v.topic, label, label).Tooltip(label).Grow(1).Basis(0).MinWidth(0).MaxWidth(360)
-		query := strings.TrimSpace(v.topic)
-		disabled := query == "" || s.busy
-		lookup := i18n.Shared(lang, "desktop.science.panels.lookup")
-		open := ui.Button(c.Part("lookup"), lookup).Ghost().Disabled(disabled).Shrink(0)
-		if !c.AtLeast(ui.Width(272)) {
-			open.Icon(icons.BookOpen).IconOnly().Size(shellHideSize, shellHideSize).Tooltip(lookup)
-		}
-		if open.Clicked() || field.Submitted() && !disabled {
-			c.After(func() { a.requestScienceHelp(p, datasession.Request{Op: "help", Query: query}) })
-		}
-		if _, clicked := a.toolIconButton(c.Part("search"), i18n.Shared(lang, "desktop.science.panels.search"), icons.Search, false, disabled); clicked {
-			c.After(func() { a.requestScienceHelp(p, datasession.Request{Op: "search", Query: query}) })
-		}
-	})
-	ui.Divider(c)
-	a.scienceOutput(c, p, &v.help, s.help, "", i18n.Shared(lang, "desktop.science.help"), i18n.Shared(lang, "desktop.science.panels.emptyHelp"))
 }
 
 // Help indexes and search responses give each topic a qualified lookup key

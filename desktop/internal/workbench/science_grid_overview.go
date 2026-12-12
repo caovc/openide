@@ -66,7 +66,7 @@ func (o *gridOverview) navigate(event gfx.KeyEvent) gfx.EventResult {
 func (a *App) scienceGridOverview(c ui.C, g *scienceGrid) {
 	o, lang := &g.overview, g.language
 	title := i18n.Shared(lang, "desktop.science.grid.overview")
-	trigger, clicked := a.toolIconButton(c, title, icons.Columns2, o.open, len(g.page.Columns) == 0)
+	trigger, clicked := a.toolIconButton(c, title, icons.ListOrdered, o.open, len(g.page.Columns) == 0)
 	if clicked {
 		o.open = !o.open
 		if o.open {
@@ -143,11 +143,11 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid) {
 			index := o.matches[selected]
 			ui.Divider(c)
 			a.scienceColumnDetails(c, g, index)
-			profile := i18n.Shared(lang, "desktop.science.grid.profile.open")
+			profile := g.profileLabel()
 			if a.gridOverviewAction(c.Part("statistics"), profile, icons.ChartColumn, icons.ChevronRight, false) {
 				o.showProfile(g, index)
 			}
-			pick := i18n.Shared(lang, "desktop.science.grid.selectColumn")
+			pick := g.selectColumnLabel()
 			chosen := a.gridOverviewAction(c.Part("select-column"), pick, icons.Columns2, icons.CornerDownRight, g.Len() == 0)
 			_, submitted := o.fields.Submitted()
 			if g.Len() > 0 && (chosen || submitted || field.Submitted()) {

@@ -159,6 +159,18 @@ func (a *App) gridSelectionInput(c ui.C, g *scienceGrid, table ui.Box) {
 		return
 	}
 	canvas := c.Canvas()
+	if delta := g.focusShift; delta != 0 {
+		g.focusShift = 0
+		// A row identity in Viva is local to the loaded window. Move only
+		// focus already owned by this table, never a sibling or search field.
+		if row, focused := canvas.Focused().In(g.state.Rows()); focused {
+			row += delta
+			if row < 0 || row >= g.Len() {
+				row = g.scrollTopRow() - g.page.Offset
+			}
+			canvas.RequestFocusOnce(g.state.Rows().At(row))
+		}
+	}
 	g.gridCellPointer(canvas)
 	if g.state.Selection == &g.cells.wholeRows && g.cells.wholeRows.Len() > 0 {
 		g.selected, g.cells.wholeRows = g.cells.wholeRows, g.selected
@@ -175,6 +187,9 @@ func (a *App) gridSelectionInput(c ui.C, g *scienceGrid, table ui.Box) {
 		g.followTableRows()
 	}
 	g.state.Selection = &g.selected
+	if g.selected.Len() != 0 {
+		g.selectionDropped = false
+	}
 	if g.cells.anchorColumn != 0 && g.selected.Len() == g.Len() {
 		g.state.Selection = &g.cells.wholeRows
 	}

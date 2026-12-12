@@ -16,6 +16,7 @@ import (
 type scienceGrid struct {
 	scienceQuery
 	gridPresentation
+	gridScroll
 	page                 *datasession.Table
 	request              datasession.Request
 	stale, refreshFailed bool
@@ -45,6 +46,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		return
 	}
 	if page != g.page {
+		g.resetScroll()
 		differentSource := g.page == nil || page.Name != g.page.Name || page.PreviewID != g.page.PreviewID
 		g.queryMetadata = g.acceptQueryMetadata(page, request, differentSource)
 		if differentSource {
@@ -93,6 +95,9 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		return
 	}
 	g.language = lang
+	if g.scrollError != "" {
+		g.scrollFailed()
+	}
 	g.rowJump.label, g.columnJump.label = "", ""
 	g.status = gridStatus{}
 	g.summary = g.querySummary(lang)

@@ -64,16 +64,37 @@ func (a *App) scienceObjectBar(c ui.C, p *project) {
 			c.Canvas().RequestFocusOnce(id)
 		}
 	}
+	isR := s.active() == &integrations.R
+	refresh := func() {
+		if _, clicked := a.toolIconButton(c.Part("refresh"), i18n.Shared(lang, "ui.refresh"), icons.RefreshCw, false, s.busy); clicked {
+			c.After(func() {
+				if v.environment != "" {
+					a.selectScienceEnvironment(p, v.environment)
+				} else {
+					a.sendScience(p, datasession.Request{Op: "objects"})
+				}
+			})
+		}
+	}
+	if isR {
+		bar(c.Part("environment-bar")).Children(func() {
+			a.scienceObjectPicker(c, p)
+			a.scienceObjectClearButton(c, p)
+			refresh()
+		})
+	}
 	controls := func() {
-		if _, clicked := a.toolIconButton(c.Part("collapse"), i18n.Shared(lang, "desktop.science.objects.collapse"), icons.ChevronsDownUp, false, len(v.rows) == len(v.snapshot)); clicked {
+		if _, clicked := a.toolIconButton(c.Part("collapse"), i18n.Shared(lang, "desktop.science.objects.collapse"), icons.ChevronsDownUp, false, !v.expanded); clicked {
 			a.performed("science.objects.collapseAll", surfaceButton)
 			v.collapseAll()
 		}
-		if _, clicked := a.toolIconButton(c.Part("tables"), i18n.Shared(lang, "desktop.science.panels.tablesOnly"), icons.Filter, s.panels.tablesOnly, false); clicked {
-			s.panels.tablesOnly = !s.panels.tablesOnly
+		if _, clicked := a.toolIconButton(c.Part("tables"), i18n.Shared(lang, "desktop.science.panels.tablesOnly"), icons.Sheet, s.panels.tablesOnly, false); clicked {
+			v.setTablesOnly(&s.panels.tablesOnly, !s.panels.tablesOnly)
 		}
-		if _, clicked := a.toolIconButton(c.Part("refresh"), i18n.Shared(lang, "ui.refresh"), icons.RefreshCw, false, s.busy); clicked {
-			c.After(func() { a.sendScience(p, datasession.Request{Op: "objects"}) })
+		if isR {
+			a.scienceObjectFilterButton(c.Part("filters"), p)
+		} else {
+			refresh()
 		}
 	}
 	if c.AtLeast(ui.Width(222)) {
@@ -82,8 +103,8 @@ func (a *App) scienceObjectBar(c ui.C, p *project) {
 		bar(c.Part("search")).Children(search)
 		bar(c.Part("toolbar")).Height(shellHideSize + 4).Justify(ui.End).Children(controls)
 	}
-	v.sync(s.objects, s.panels.tablesOnly)
-	if v.applied != "" {
+	v.sync(v.items(s), s.panels.tablesOnly)
+	if v.filtering() {
 		message := i18n.SharedFormat(lang, "desktop.science.objects.matches", map[string]string{
 			"matches": strconv.Itoa(v.matches), "loaded": strconv.Itoa(len(v.rows)),
 		})
@@ -97,7 +118,7 @@ func (a *App) scienceObjectList(c ui.C, p *project, columns scienceCatalogColumn
 	v := &s.panels.objects
 	a.scienceObjectBar(c, p)
 	if len(v.indices) == 0 {
-		a.scienceListEmpty(c, s.busy, len(s.objects), i18n.Shared(lang, "desktop.science.panels.emptyObjects"))
+		a.scienceListEmpty(c, s.busy, len(v.rows), i18n.Shared(lang, "desktop.science.panels.emptyObjects"))
 		return
 	}
 	// Give every row the same leading slot. Only the name can shrink with
@@ -170,6 +191,9 @@ func (a *App) scienceObjectList(c ui.C, p *project, columns scienceCatalogColumn
 
 func (a *App) toggleScienceObject(p *project, i int) {
 	v := &p.science.panels.objects
+	if i < 0 || i >= len(v.rows) {
+		return
+	}
 	row := v.rows[i]
 	v.selected = row.key
 	if row.count > 0 {
@@ -181,7 +205,7 @@ func (a *App) toggleScienceObject(p *project, i int) {
 }
 
 func (a *App) pageScienceObject(p *project, row scienceObjectRow, offset int) {
-	if p.science.busy {
+	if p.science.busy || !p.science.panels.objects.currentRow(row) {
 		return
 	}
 	a.performed("science.objects.expand", surfaceButton)
@@ -194,6 +218,9 @@ func (a *App) pageScienceObject(p *project, row scienceObjectRow, offset int) {
 }
 
 func (a *App) openScienceObject(p *project, row scienceObjectRow, op string) {
+	if p.science.busy || !p.science.panels.objects.currentRow(row) {
+		return
+	}
 	a.performed("science.objects.open", surfaceButton)
 	a.sendScience(p, row.request(op))
 }
@@ -248,6 +275,7 @@ func (a *App) drawScienceObject(c ui.C, p *project, i int, columns scienceCatalo
 				return
 			}
 			if item.Binding != "" {
+				a.scienceResolveObjectButton(c, p, row)
 				return
 			}
 			if item.Table || item.Widget {

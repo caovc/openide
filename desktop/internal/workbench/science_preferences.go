@@ -8,6 +8,7 @@ import (
 // Keep a per-field change until the writer has taken the settings file lock.
 // Nil means leave that field alone, even when a different window just saved it.
 type scienceEdits struct {
+	cranMirror, rRepositories                  *string
 	rscript, sasExecutable                     *string
 	disableRConsoleSuggestions, keepSASConsole *bool
 }
@@ -15,6 +16,12 @@ type scienceEdits struct {
 func (e *scienceEdits) record(old, next scienceprefs.Preferences) {
 	if old.Rscript != next.Rscript {
 		e.rscript = &next.Rscript
+	}
+	if old.CRANMirror != next.CRANMirror {
+		e.cranMirror = &next.CRANMirror
+	}
+	if old.RRepositories != next.RRepositories {
+		e.rRepositories = &next.RRepositories
 	}
 	if old.SASExecutable != next.SASExecutable {
 		e.sasExecutable = &next.SASExecutable
@@ -33,6 +40,12 @@ func (e *scienceEdits) acknowledge(saved scienceEdits) {
 	if e.rscript == saved.rscript {
 		e.rscript = nil
 	}
+	if e.cranMirror == saved.cranMirror {
+		e.cranMirror = nil
+	}
+	if e.rRepositories == saved.rRepositories {
+		e.rRepositories = nil
+	}
 	if e.sasExecutable == saved.sasExecutable {
 		e.sasExecutable = nil
 	}
@@ -47,6 +60,12 @@ func (e *scienceEdits) acknowledge(saved scienceEdits) {
 func (e scienceEdits) apply(p *scienceprefs.Preferences) {
 	if e.rscript != nil {
 		p.Rscript = *e.rscript
+	}
+	if e.cranMirror != nil {
+		p.CRANMirror = *e.cranMirror
+	}
+	if e.rRepositories != nil {
+		p.RRepositories = *e.rRepositories
 	}
 	if e.sasExecutable != nil {
 		p.SASExecutable = *e.sasExecutable
@@ -79,10 +98,16 @@ func (a *App) setSciencePreferences(old, next scienceprefs.Preferences) {
 }
 
 func (a *App) applySciencePreferences(next scienceprefs.Preferences) {
-	if a.settings.Science == next {
+	before := a.settings.Science
+	if before == next {
 		return
 	}
 	a.settings.Science = next
+	if before.CRANMirror != next.CRANMirror || before.RRepositories != next.RRepositories {
+		// A second settings window can replace the sources while the
+		// install dialog still owns an in-flight index request.
+		a.refreshSciencePackageIndex(a.project, false)
+	}
 	if p := a.project; p != nil && next.DisableRConsoleSuggestions {
 		p.science.panels.suggestions.close()
 	}

@@ -190,7 +190,7 @@ icon_examples <- list(
 | GRID-05 | 筛选与排序 | `ArrowDownAZ` | 打开高级条件编辑，最多八个同时成立的条件和四个排序键。 |
 | GRID-06 | 升序 | `ArrowUp` | 标在已排序的列头。多列排序时同时标出优先级。 |
 | GRID-07 | 降序 | `ArrowDown` | 与升序使用相同位置，方向相反。 |
-| GRID-08 | 列概览 | `Columns2` | 浏览当前列页。可按名称、标签或类型查找，再定位到列。 |
+| GRID-08 | 列概览 | `ListOrdered` | 按列序号浏览当前列页，与右侧的行详情按钮区分。可按名称、标签或类型查找，再定位到列。 |
 | GRID-09 | 列标签 | `CornerDownRight` | 在概览中提示第二行是该列的注释或标签。 |
 | GRID-10 | 行详情 | `PanelRight` | 展开或收起记录与单元格详情。空表禁用。 |
 | GRID-11 | 更多操作 | `Ellipsis` | 打开复制、列宽、标题、行名和导出选项。 |
@@ -208,11 +208,14 @@ icon_examples <- list(
 | GRID-23 | 添加条件 | `Plus` | 在条件、排序编辑区中增加一项，达到上限后禁用。 |
 | GRID-24 | 提高优先级 | `ArrowUp` | 在编辑器内上移条件或排序键。与列头的升序标记分属不同位置。 |
 | GRID-25 | 移除或关闭 | `X` | 按所在区域清空输入、移除一条规则或关闭详情，不会删除底层数据。 |
-| GRID-26 | 本页统计 | `ChartColumn` | 在列概览中查看当前页显示值的缺失数、频数或直方图。嵌套预览不参与统计。 |
+| GRID-26 | 本页统计 | `ChartColumn` | 在列概览中查看当前页或连续滚动已加载范围的缺失数、频数或直方图。嵌套预览不参与统计。 |
 | GRID-27 | 返回列概览 | `ChevronLeft` | 从统计详情回到列列表，保留列搜索。 |
 | GRID-28 | 待刷新或规则失效 | `CircleAlert` | 命名表可能已变更时暂停操作。刷新后若无法核对原列，提示已清除列筛选与排序。 |
 | GRID-29 | 刷新来源 | `RefreshCw` | 从提示栏重新读取命名表。失败时保留旧页和警示，禁止把旧页当作新结果导出。 |
 | GRID-30 | 关闭规则提示 | `X` | 关闭失效列的提示，已清除的规则不会恢复。待刷新的提示需成功刷新才能解除。 |
+| GRID-31 | 连续滚动 | `ChevronsUpDown` | 底部切换分页和双向滚动，窄窗保留图标与提示。 |
+| GRID-32 | 导出全部结果 | `Sheet` | 显示全部匹配行数与总列数，按已应用的筛选与排序导出。 |
+| GRID-33 | 取消导出 | `X` | 在导出进度栏取消，当前会话请求完成后停止。 |
 
 [标签](../../desktop/internal/workbench/tabstrip.go) · [工具栏与分页](../../desktop/internal/workbench/science_grid_view.go) · [表头](../../desktop/internal/workbench/science_grid_paint.go) · [条件编辑](../../desktop/internal/workbench/science_query_view.go) · [列概览](../../desktop/internal/workbench/science_grid_overview.go) · [记录详情](../../desktop/internal/workbench/science_grid_detail.go) · [菜单和导出](../../desktop/internal/workbench/science_grid_export.go)
 

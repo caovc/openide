@@ -105,6 +105,14 @@ func (t *scienceAgentTool) prepare(s *scienceState) error {
 		return bridge.ErrUnavailable
 	}
 	switch t.tool {
+	case "r_table":
+		// Browsing a same-named package value never authorizes forcing
+		// an active or lazy binding in the global environment.
+		if slices.ContainsFunc(s.objects, func(o datasession.Object) bool {
+			return o.Name == t.request.Name && o.Binding != ""
+		}) {
+			return bridge.ErrInvalid
+		}
 	case "r_plot":
 		if t.index == 0 {
 			t.index = s.plotIndex + 1

@@ -1,0 +1,266 @@
+package workbench
+
+import (
+	"cmp"
+	"context"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+
+	"github.com/caovc/openide/desktop/internal/cranindex"
+	"github.com/caovc/openide/desktop/internal/datasession"
+	"github.com/caovc/openide/desktop/internal/scienceprefs"
+	"github.com/vivaui/viva/ui"
+)
+
+const installBatchLimit = 100
+
+type sciencePackageEntry struct {
+	cranindex.Package
+	folded, source string
+}
+
+type sciencePackageIndex struct {
+	entries     []sciencePackageEntry
+	unavailable int
+}
+
+type sciencePackageInstaller struct {
+	// Only immutable, public repository metadata crosses the worker boundary.
+	// Keystrokes, installed packages, project paths and the active R session
+	// are never sent to the repository.
+	repositories []string
+	index        *sciencePackageIndex
+	updated      time.Time
+	ticket       *bool
+	cancel       context.CancelFunc
+	fetch        func(context.Context, string) ([]cranindex.Package, error)
+	input        ui.Field
+	list         ui.ListState
+	filtered     *sciencePackageIndex
+	applied      string
+	matches      []int
+	installed    map[string]bool
+}
+
+func packageSeparators(r rune) bool {
+	return unicode.IsSpace(r) || strings.ContainsRune(",;，、；", r)
+}
+
+// Validate the entire input before creating a single install request. A
+// missing index is not an error: projects can have their own private repos.
+func scienceInstallNames(input string) (names []string, bad string, over bool) {
+	if len(input) > 32<<10 {
+		return nil, "", true
+	}
+	seen := make(map[string]bool)
+	for _, name := range strings.FieldsFunc(input, packageSeparators) {
+		if !validSciencePackageEnvironment("package:" + name) {
+			return nil, name, false
+		}
+		if !seen[name] {
+			if len(names) == installBatchLimit {
+				return nil, "", true
+			}
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	return names, "", false
+}
+
+func scienceInstallRequest(input string, repositories []string) (datasession.Request, bool) {
+	names, _, _ := scienceInstallNames(input)
+	if len(names) == 0 {
+		return datasession.Request{}, false
+	}
+	req := datasession.Request{Op: "install", Repositories: repositories}
+	if len(names) == 1 {
+		req.Name = names[0]
+	} else {
+		req.Names = names
+	}
+	return req, true
+}
+
+func scienceIndexSources(repos []string) []string {
+	if len(repos) == 0 {
+		return []string{scienceprefs.DefaultCRAN}
+	}
+	return repos
+}
+
+func (v *sciencePackageInstaller) stop() {
+	v.ticket = nil
+	if v.cancel != nil {
+		v.cancel()
+		v.cancel = nil
+	}
+}
+
+// Keep the first copy of each case-sensitive name in repository order. This
+// is a source index for discovery. R resolves platform versions on install.
+func fetchSciencePackageIndex(ctx context.Context, repos []string, fetch func(context.Context, string) ([]cranindex.Package, error)) *sciencePackageIndex {
+	results := make([][]cranindex.Package, len(repos))
+	var wg sync.WaitGroup
+	semaphore := make(chan struct{}, 3)
+	for i, repo := range repos {
+		wg.Go(func() {
+			select {
+			case semaphore <- struct{}{}:
+				defer func() { <-semaphore }()
+			case <-ctx.Done():
+				return
+			}
+			if pkgs, err := fetch(ctx, repo); err == nil {
+				results[i] = pkgs
+			}
+		})
+	}
+	wg.Wait()
+	out := &sciencePackageIndex{}
+	seen := make(map[string]bool)
+	for i, items := range results {
+		if len(items) == 0 {
+			out.unavailable++
+			continue
+		}
+		source, _ := url.Parse(repos[i])
+		for _, item := range items {
+			if seen[item.Name] {
+				continue
+			}
+			seen[item.Name] = true
+			out.entries = append(out.entries, sciencePackageEntry{Package: item, folded: strings.ToLower(item.Name), source: source.Host})
+		}
+	}
+	slices.SortFunc(out.entries, func(a, b sciencePackageEntry) int {
+		if c := cmp.Compare(a.folded, b.folded); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.Name, b.Name)
+	})
+	return out
+}
+
+func (a *App) refreshSciencePackageIndex(p *project, force bool) {
+	if p == nil || a.project != p || !p.trust.allowed() || p.ctx == nil || p.ctx.Err() != nil ||
+		p.science.panels.pending.Op != "install" {
+		return
+	}
+	v := &p.science.panels.installer
+	repos, err := a.settings.Science.Repositories()
+	if err != nil {
+		v.stop()
+		v.index = nil
+		v.repositories = nil
+		return
+	}
+	repos = scienceIndexSources(repos)
+	if !slices.Equal(repos, v.repositories) {
+		v.stop()
+		v.index = nil
+		v.repositories = repos
+	} else if v.cancel != nil || !force && v.index != nil && len(v.index.entries) > 0 && time.Since(v.updated) < 30*time.Minute {
+		return
+	}
+	fetch := v.fetch
+	if fetch == nil {
+		fetch = cranindex.Fetch
+	}
+	token := new(bool)
+	v.ticket = token
+	v.cancel = a.background(p, 45*time.Second, func(ctx context.Context) func(*App) {
+		index := fetchSciencePackageIndex(ctx, repos, fetch)
+		return func(a *App) {
+			if v.ticket != token || v.cancel == nil || p.science.panels.pending.Op != "install" || !slices.Equal(repos, v.repositories) {
+				return
+			}
+			v.cancel = nil
+			if len(index.entries) == 0 && v.index != nil && len(v.index.entries) > 0 {
+				index.entries = v.index.entries
+			} else {
+				v.updated = time.Now()
+			}
+			v.index = index
+		}
+	})
+}
+
+func (a *App) startSciencePackageInstall(p *project, draft string) {
+	v := &p.science.panels.installer
+	v.stop()
+	v.input = ui.Field{}
+	v.input.SetText(draft)
+	v.installed = make(map[string]bool, len(p.science.packages))
+	for _, pkg := range p.science.packages {
+		v.installed[pkg.Name] = true
+	}
+	v.filtered, v.applied, v.matches = nil, "", nil
+	v.list = ui.ListState{}
+	v.list.Key = func(i int) int { return v.matches[i] }
+	v.list.Name = func(i int) string {
+		if v.index == nil || i < 0 || i >= len(v.matches) {
+			return ""
+		}
+		return v.index.entries[v.matches[i]].Name
+	}
+	v.list.Label = v.list.Name
+	p.science.panels.pending = datasession.Request{Op: "install", Name: draft}
+	a.refreshSciencePackageIndex(p, false)
+}
+
+func scienceInstallFragment(text string) (string, string) {
+	i := strings.LastIndexFunc(text, packageSeparators)
+	if i < 0 {
+		return "", text
+	}
+	// Skip the whole separator, including Chinese punctuation.
+	tail := strings.TrimLeftFunc(text[i:], packageSeparators)
+	return text[:len(text)-len(tail)], tail
+}
+
+func (v *sciencePackageInstaller) filter() {
+	input := v.input.Text()
+	if v.filtered == v.index && v.applied == input && (v.index != nil || len(v.matches) == 0) {
+		return
+	}
+	v.filtered, v.applied = v.index, input
+	v.matches = v.matches[:0]
+	v.list.Select(-1)
+	v.list.ScrollTo(0, ui.ListStart)
+	if v.index == nil || len(input) > 32<<10 {
+		return
+	}
+	prefix, query := scienceInstallFragment(input)
+	selected := make(map[string]bool)
+	for _, name := range strings.FieldsFunc(prefix, packageSeparators) {
+		selected[name] = true
+	}
+	needle := strings.ToLower(query)
+	var contains []int
+	for i, e := range v.index.entries {
+		if selected[e.Name] {
+			continue
+		}
+		if strings.HasPrefix(e.folded, needle) {
+			v.matches = append(v.matches, i)
+		} else if strings.Contains(e.folded, needle) {
+			contains = append(contains, i)
+		}
+	}
+	v.matches = append(v.matches, contains...)
+}
+
+func (v *sciencePackageInstaller) choose(i int) bool {
+	if v.index == nil || v.index != v.filtered || i < 0 || i >= len(v.matches) || v.input.Text() != v.applied {
+		return false
+	}
+	prefix, _ := scienceInstallFragment(v.applied)
+	name := v.index.entries[v.matches[i]].Name
+	v.input.SetText(prefix + name + ", ")
+	return true
+}

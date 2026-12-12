@@ -145,6 +145,7 @@ func TestSciencePanelsPackageConfirmation(t *testing.T) {
 	h.open(t.TempDir())
 	s := &h.app.project.science
 
+	s.panels.installer.fetch = scienceInstallFixture
 	s.packages = []datasession.Package{{Name: "testpkg", Version: "1.2.3"}}
 	h.app.openToolWindow(itemSciencePackages)
 	h.settleChain()

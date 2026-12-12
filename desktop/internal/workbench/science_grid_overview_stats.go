@@ -42,7 +42,7 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32) {
 				c.Canvas().RequestFocusOnce(back.N().ID)
 				p.focus = false
 			}
-			ui.Text(c, i18n.Shared(lang, "desktop.science.grid.profile.open")).Bold().Shrink(0)
+			ui.Text(c, g.profileLabel()).Bold().Shrink(0)
 			name := strconv.Itoa(g.page.ColumnOffset+p.column+1) + "  " + g.titles[p.column+1]
 			ui.Text(c, name).Grow(1).MinWidth(0).Shrink(1).TextEnd().Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
 		})
@@ -51,7 +51,17 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32) {
 			note := func(text string) {
 				ui.Paragraph(c, text, 0).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
 			}
-			note(i18n.SharedFormat(lang, "desktop.science.grid.profile.scope", map[string]string{"rows": strconv.Itoa(p.rows)}))
+			if g.continuous {
+				if p.rows == 0 {
+					note(i18n.Shared(lang, "desktop.science.grid.scroll.empty"))
+					return
+				}
+				note(i18n.SharedFormat(lang, "desktop.science.grid.scroll.scope", map[string]string{
+					"first": strconv.Itoa(g.page.Offset + 1), "last": strconv.Itoa(g.page.Offset + p.rows),
+				}))
+			} else {
+				note(i18n.SharedFormat(lang, "desktop.science.grid.profile.scope", map[string]string{"rows": strconv.Itoa(p.rows)}))
+			}
 			switch {
 			case p.rows == 0:
 				note(i18n.Shared(lang, "desktop.science.grid.profile.empty"))
@@ -79,6 +89,8 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32) {
 				note(i18n.SharedFormat(lang, "desktop.science.grid.profile.excluded", map[string]string{"count": strconv.Itoa(p.excluded)}))
 			}
 			switch {
+			case p.missing == p.rows && g.continuous:
+				note(i18n.Shared(lang, "desktop.science.grid.scroll.none"))
 			case p.missing == p.rows:
 				note(i18n.Shared(lang, "desktop.science.grid.profile.none"))
 			case p.mode == gridProfileCounts:

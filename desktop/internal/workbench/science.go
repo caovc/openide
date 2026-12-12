@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -61,6 +62,7 @@ func (a *App) stopScienceClient(client *datasession.Client) {
 }
 
 func (a *App) closeScience(p *project) {
+	p.science.panels.installer.stop()
 	p.science.scienceViewers.close()
 	a.cancelScienceAgentCall(p)
 	if s := &p.science; s.client != nil {
@@ -310,6 +312,27 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 	if p == nil || p != a.project || p.standalone || p.remote != nil || p.science.busy {
 		return
 	}
+	if req.Op == "install" || req.Op == "update" {
+		repos, err := a.settings.Science.Repositories()
+		if err != nil {
+			a.notifyError(i18n.Shared(a.language(), "desktop.science.install.invalidSource"))
+			return
+		}
+		req.Repositories = repos
+	}
+	if req.Op == "clearObjects" && !a.canClearScienceObjects(p) {
+		return
+	}
+	if req.Environment != "" || req.Op == "environment" || req.Op == "resolveObject" {
+		if req.Environment == "" || p.science.active() != &integrations.R || p.science.client == nil || !p.trust.allowed() ||
+			!slices.Contains(p.science.panels.objects.environments, req.Environment) ||
+			req.Op != "environment" && req.Environment != p.science.panels.objects.environment {
+			return
+		}
+	}
+	if req.Op == "table" && p.science.active() == &integrations.R && (req.ScrollRows || req.AgentCall != "") {
+		req.StableOnly = true
+	}
 	if len(req.Code) > scienceCodeLimit {
 		a.notify(i18n.Shared(a.language(), "desktop.science.tooLarge"))
 		return
@@ -317,6 +340,12 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 	a.requireProjectTrust(p, func() {
 		if p != a.project || p.science.busy || !p.trust.allowed() {
 			return
+		}
+		if req.Op == "install" || req.Op == "update" {
+			if repos, err := a.settings.Science.Repositories(); err != nil || !slices.Equal(repos, req.Repositories) {
+				a.notifyError(i18n.Shared(a.language(), "desktop.science.install.changed"))
+				return
+			}
 		}
 		s := &p.science
 		firstRun := s.client == nil && s.active() == &integrations.R && req.Op == "execute"
@@ -328,6 +357,10 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 		client := s.client
 		s.busy = true
 		s.interrupt = client.PrepareInterrupt(&req)
+		if req.Op == "resolveObject" {
+			// A package promise may change globals even if forcing it fails.
+			s.tables.markStale()
+		}
 		if req.Op == "execute" {
 			if s.active() != &integrations.SAS || !s.sasTaskView.validating(req) {
 				s.tables.markStale()
@@ -383,6 +416,11 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	defer a.sasFlowFinished(p, req, r, err)
 	s, lang := &p.science, a.language()
 	s.busy = false
+	if err == nil && r.OK && req.Environment != "" && (req.Environment != r.Environment ||
+		req.Op == "table" && (r.Table == nil || r.Table.PreviewID == "") ||
+		req.Op == "environment" && r.EnvironmentObjects == nil) {
+		r = datasession.Response{Error: i18n.Shared(lang, "desktop.science.objects.environmentMismatch")}
+	}
 	s.noteConsoleReply(req, r, err)
 	s.interrupt, s.interrupting = nil, false
 	if err == nil && r.ConsoleIndex != nil && s.active() == &integrations.R {
@@ -403,6 +441,12 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 			r.OK, r.Error = false, i18n.Shared(lang, "desktop.scienceAgent.tableMismatch")
 		}
 	}
+	if err == nil && req.ScrollRows {
+		if tab != nil && s.tables.open[tab.member] == tab {
+			tab.receiveScrollRows(req, r)
+		}
+		return
+	}
 	if err == nil {
 		s.tables.noteReply(req, tab, r)
 	}
@@ -410,7 +454,15 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		// An incomplete reply cannot make a stale page current.
 		r.Table = nil
 	}
-	s.panels.objects.receive(req, r, err)
+	objects := &s.panels.objects
+	previousEnvironment := objects.environment
+	objects.receive(req, r, err)
+	if previousEnvironment != objects.environment {
+		s.panels.tablesOnly = false
+	}
+	if err == nil && r.OK && req.Op == "clearObjects" {
+		s.tables.markStale()
+	}
 	omitted := i18n.Shared(lang, "desktop.science.truncated")
 	scienceAppend(&s.console, r.Output, omitted)
 	if err == nil && r.Interrupted {
@@ -486,6 +538,12 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		s.packages = r.Packages
 	}
 	s.updatePlotVectors(r.VectorPlots, r.VectorPlotReasons)
+	// Code can detach and reattach a different environment with the same
+	// name. Refresh that tree without replacing the global catalog or taking focus.
+	if name := objects.environment; name != "" && (req.Op == "execute" || req.Op == "load") {
+		objects.switchEnvironment(name, nil)
+		a.sendScience(p, datasession.Request{Op: "environment", Environment: name, Silent: true})
+	}
 	if req.Silent {
 		return
 	}
@@ -495,8 +553,9 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	if r.Widget != "" {
 		a.setScienceWidget(p, r.Widget)
 	}
-	if r.Help != "" {
-		s.help = r.Help
+	hasHelp := r.OK && (r.Document != nil || r.Help != "" || req.Op == "search" || req.Op == "help")
+	if hasHelp {
+		s.receiveHelp(req, r)
 	}
 	if r.Table != nil && !a.showScienceTable(p, tab, r.Table, req) {
 		// Keep the agent response accurate if the open-tab limit was hit.
@@ -514,7 +573,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	case r.Widget != "" && s.active().Widgets:
 		// SAS reports follow the per-submission routing above.
 		a.selectScienceTool(p, itemScienceViewer)
-	case r.Help != "":
+	case hasHelp:
 		a.selectScienceTool(p, itemScienceHelp)
 	case len(r.Plots) > 0:
 		a.selectScienceTool(p, itemSciencePlots)

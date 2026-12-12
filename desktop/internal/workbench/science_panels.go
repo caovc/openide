@@ -22,8 +22,7 @@ import (
 type sciencePanels struct {
 	console, log, help scienceTranscript
 	logFilter, topic   string
-	back               []datasession.Request
-	doc                datasession.Request
+	docs               scienceHelpBrowser
 
 	prompt       ui.Field
 	promptColors *scienceConsoleHighlight
@@ -41,6 +40,7 @@ type sciencePanels struct {
 
 	objects                     scienceObjectCatalog
 	packages                    scienceCatalog[datasession.Package]
+	installer                   sciencePackageInstaller
 	tablesOnly, environmentMenu bool
 	pending                     datasession.Request
 	confirming                  bool

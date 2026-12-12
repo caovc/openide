@@ -195,7 +195,7 @@ func (a *App) gridColumnMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, column 
 	if menu.Item(i18n.Shared(lang, "desktop.science.grid.context.copyColumn")).Icon(icons.Copy).Disabled(name == "").Clicked() {
 		a.copyMenuText(name)
 	}
-	if menu.Item(i18n.Shared(lang, "desktop.science.grid.selectColumn")).Icon(icons.Columns2).Disabled(g.Len() == 0).Clicked() {
+	if menu.Item(g.selectColumnLabel()).Icon(icons.Columns2).Disabled(g.Len() == 0).Clicked() {
 		g.startCells(g.Len()-1, column, true)
 		g.extendCells(0, column)
 		g.state.Scroll.ScrollTo(0)

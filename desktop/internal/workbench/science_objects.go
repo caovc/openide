@@ -17,10 +17,14 @@ const (
 )
 
 type scienceObjectCatalog struct {
+	scienceEnvironment
 	snapshot                   []datasession.Object
 	query                      ui.Field
 	applied                    string
-	onlyTables, dirty          bool
+	filter, appliedFilter      scienceObjectFilter
+	filterOpen, builtinRows    bool
+	classes                    []string
+	dirty, expanded            bool
 	indices                    []int // Visible rows within the loaded branches.
 	matches                    int
 	savedFirst, savedSelection int
@@ -31,6 +35,7 @@ type scienceObjectCatalog struct {
 }
 
 type scienceObjectRow struct {
+	environment   string
 	item          *datasession.Object
 	root          string
 	path          []int
@@ -39,12 +44,12 @@ type scienceObjectRow struct {
 }
 
 func (r scienceObjectRow) request(op string) datasession.Request {
-	return datasession.Request{Op: op, Name: r.root, ObjectPath: r.path, ObjectKey: r.key}
+	return datasession.Request{Op: op, Environment: r.environment, Name: r.root, ObjectPath: r.path, ObjectKey: r.key}
 }
 
 func (v *scienceObjectCatalog) newRow(root string, path []int, item *datasession.Object) scienceObjectRow {
 	v.nextKey++
-	return scienceObjectRow{key: v.nextKey, root: root, path: path, item: item}
+	return scienceObjectRow{environment: v.environment, key: v.nextKey, root: root, path: path, item: item}
 }
 
 func (v *scienceObjectCatalog) sync(items []datasession.Object, tables bool) {
@@ -53,44 +58,31 @@ func (v *scienceObjectCatalog) sync(items []datasession.Object, tables bool) {
 		v.collapseAll()
 	}
 	needle := strings.ToLower(strings.TrimSpace(v.query.Text()))
-	changed := needle != v.applied || tables != v.onlyTables
+	filter := v.objectFilter(tables)
+	changed := needle != v.applied || filter != v.appliedFilter
 	if !changed && !v.dirty {
 		return
 	}
-	filtered := needle != "" || tables
-	if changed && filtered && v.applied == "" && !v.onlyTables {
+	if changed && !v.filtering() {
 		v.savedSelection = v.selected
-		if first, last := v.tree.Visible(); first >= 0 && first <= last && first < len(v.rows) {
-			v.savedFirst = v.rows[first].key
+		if first, last := v.tree.Visible(); first >= 0 && first <= last && first < len(v.indices) && v.indices[first] < len(v.rows) {
+			v.savedFirst = v.visible(first).key
 		}
 	}
-	v.applied, v.onlyTables, v.dirty = needle, tables, false
+	v.syncBuiltinRows()
+	if v.dirty {
+		v.classes = nil
+	}
+	v.applied, v.appliedFilter, v.dirty = needle, filter, false
 	v.matches, v.indices = 0, v.indices[:0]
-	// Walk the flat tree backwards. Every match retains its chain of
-	// ancestors without copying rows or changing their absolute R paths.
-	depth := 0
-	for i := len(v.rows) - 1; i >= 0; i-- {
-		row := &v.rows[i]
-		item := row.item
-		match := (!tables || item.Table) && (needle == "" ||
-			strings.Contains(strings.ToLower(item.Name), needle) ||
-			strings.Contains(strings.ToLower(item.Type), needle) ||
-			strings.Contains(strings.ToLower(item.Summary), needle))
-		if match {
-			v.matches++
-		}
-		if match || len(row.path) < depth {
-			v.indices = append(v.indices, i)
-			depth = len(row.path)
-		}
-	}
-	slices.Reverse(v.indices)
+	v.filterRows()
+	v.expanded = v.hasBranches()
 	if changed {
 		first := 0
-		if !filtered {
+		if !v.filtering() {
 			v.selected = v.savedSelection
 			if v.savedFirst != 0 {
-				first = max(0, slices.IndexFunc(v.rows, func(row scienceObjectRow) bool { return row.key == v.savedFirst }))
+				first = max(0, slices.IndexFunc(v.indices, func(i int) bool { return v.rows[i].key == v.savedFirst }))
 			}
 			v.savedSelection, v.savedFirst = 0, 0
 		}
@@ -105,9 +97,14 @@ func (v *scienceObjectCatalog) visible(i int) scienceObjectRow {
 func (v *scienceObjectCatalog) collapseAll() {
 	v.selected, v.pending = 0, 0
 	v.savedFirst, v.savedSelection, v.dirty = 0, 0, true
+	v.indices = v.indices[:0]
+	v.builtinRows = v.environment != "" || v.showBuiltinRoots()
 	v.rows = make([]scienceObjectRow, 0, len(v.snapshot))
 	for i := range v.snapshot {
 		item := &v.snapshot[i]
+		if item.Builtin && !v.builtinRows {
+			continue
+		}
 		v.rows = append(v.rows, v.newRow(item.Name, nil, item))
 	}
 	v.tree.ScrollTo(0, ui.ListStart)
@@ -124,10 +121,24 @@ func (v *scienceObjectCatalog) collapse(i int) {
 }
 
 func (v *scienceObjectCatalog) receive(req datasession.Request, r datasession.Response, err error) {
-	if err != nil || r.Objects != nil || req.Op == "execute" || req.Op == "objects" {
-		v.snapshot, v.rows, v.indices = nil, nil, nil
-		v.pending, v.selected = 0, 0
-		v.savedFirst, v.savedSelection, v.dirty = 0, 0, true
+	if err != nil {
+		v.resetEnvironment()
+	}
+	if err == nil && r.Environments != nil {
+		v.environments = r.Environments
+		if v.environment != "" && !slices.Contains(v.environments, v.environment) {
+			v.switchEnvironment("", nil)
+		}
+	}
+	if err == nil && r.Objects != nil {
+		v.builtins, v.combined, v.combinedSource = r.BuiltinObjects, nil, nil
+	}
+	if err == nil && (req.Op == "environment" || req.Op == "resolveObject") {
+		v.acceptEnvironment(req, r)
+		return
+	}
+	if err != nil || v.environment == "" && (r.Objects != nil || req.Op == "execute" || req.Op == "objects" || req.Op == "clearObjects") {
+		v.invalidateRows()
 		return
 	}
 	if req.Op != "children" || req.ObjectKey == 0 || req.ObjectKey != v.pending {
@@ -142,7 +153,7 @@ func (v *scienceObjectCatalog) receive(req datasession.Request, r datasession.Re
 		return
 	}
 	parent := v.rows[i]
-	if parent.root != req.Name || !slices.Equal(parent.path, req.ObjectPath) {
+	if parent.environment != req.Environment || parent.root != req.Name || !slices.Equal(parent.path, req.ObjectPath) {
 		return
 	}
 	v.collapse(i)

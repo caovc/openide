@@ -42,6 +42,7 @@ func (tab *scienceTableTab) markStale() {
 		return
 	}
 	g := &tab.grid
+	g.resetScroll()
 	g.stale, g.refreshFailed = true, false
 	g.export.invalidate()
 	g.scienceQuery = scienceQuery{}
@@ -58,6 +59,7 @@ func (tab *scienceTableTab) markStale() {
 // first paint a previously accepted page after a subsequent execution.
 func (tab *scienceTableTab) receivePage(page *datasession.Table, req datasession.Request) {
 	g := &tab.grid
+	g.resetScroll()
 	g.stale, g.refreshFailed, g.rejected = false, false, ""
 	if req.Refresh && page.PreviewID == "" {
 		rejected := page.RejectedColumns
@@ -121,11 +123,16 @@ func (a *App) showScienceTable(p *project, target *scienceTableTab, page *datase
 		return false
 	}
 	v := &p.science.tables
+	interactive := req.AgentCall == "" && !req.Silent
 	if req.Op != "table" {
 		req = datasession.Request{Op: "table"}
 	}
 	req.AgentCall, req.FlowStep = "", ""
 	req.Name, req.PreviewID = page.Name, page.PreviewID
+	if page.PreviewID != "" {
+		// Continue paging a pinned value even after leaving its package.
+		req.Environment, req.ObjectPath, req.ObjectKey = "", nil, 0
+	}
 	if target != nil {
 		if v.open[target.member] != target || page.Name != target.page.Name || page.PreviewID != target.page.PreviewID ||
 			target.grid.stale && !req.Refresh {
@@ -142,6 +149,12 @@ func (a *App) showScienceTable(p *project, target *scienceTableTab, page *datase
 		}
 		v.next++
 		tab = &scienceTableTab{member: scienceTableMember + strconv.FormatUint(v.next, 10)}
+		if interactive && v.recent != nil {
+			tab.grid.continuous = v.recent.grid.continuous
+		}
+	} else if !interactive {
+		// Agent-approved reads must stay within their requested bounds.
+		tab.grid.setContinuous(false)
 	}
 	tab.receivePage(page, req)
 	return a.presentScienceTable(p, tab)
@@ -205,6 +218,7 @@ func (a *App) closeScienceTable(p *project, tab *scienceTableTab) {
 	if !a.reduceTerminals(p, p.terms.bench, core.CloseEditor(group, tab.member, emptyPolicy(group), core.SelectAdjacent)) {
 		return
 	}
+	tab.grid.resetScroll()
 	tab.grid.scienceQuery = scienceQuery{}
 	tab.grid.export.invalidate()
 	delete(p.science.tables.open, tab.member)

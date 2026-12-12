@@ -169,7 +169,7 @@ func (g *scienceGrid) resizeColumns(c ui.C, scope gfx.Scope) {
 
 // The body retains Viva's virtualized rows, frozen index and scrollbars.
 // An independent header can grow a label line without making every row taller.
-func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
+func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send, prefetch func(datasession.Request)) {
 	a.fitGridColumns(c, g)
 	scope := func(id gfx.ID) gfx.Scope { return c.Canvas().Tree().Sub(id.Scope(), id.Name()) }
 	controls := gridControls{
@@ -185,8 +185,21 @@ func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send func(data
 	} else if column, clicked := c.Canvas().ClickedIn(controls.sort); clicked && !busy && column > 0 && column < len(g.columns) {
 		send(g.sorted(column))
 	}
-	grid := ui.Column(c.Part("grid")).FillHeight().MinWidth(0).Grow(1).Shrink(1).MinHeight(0).Clip().
-		DrawOver(func(dc *ui.DrawContext) { a.drawGridMarks(dc, g, controls) })
+	grid := ui.Column(c.Part("grid")).FillHeight().MinWidth(0).Grow(1).Shrink(1).MinHeight(0).Clip()
+	if !busy && g.continuous && g.scrollError == "" {
+		// A viewport can approach a boundary without a click. Dispatch
+		// directly so the paint callback never retains the event handler.
+		grid.DrawOver(func(dc *ui.DrawContext) {
+			a.drawGridMarks(dc, g, controls)
+			if req, ok := g.nextScrollRows(); ok {
+				prefetch(req)
+			} else if g.scrollError != "" {
+				dc.Canvas.RequestFrame()
+			}
+		})
+	} else {
+		grid.DrawOver(func(dc *ui.DrawContext) { a.drawGridMarks(dc, g, controls) })
+	}
 	grid.Children(func() {
 		ui.Row(c.Part("header")).FillWidth().Height(g.headerHeight()).Shrink(0)
 		table := ui.Table(c, &g.state, ui.TableSpec{

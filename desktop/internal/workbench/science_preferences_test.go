@@ -22,13 +22,15 @@ func TestSciencePreferencesCrossWindowSave(t *testing.T) {
 	second := newHarnessWithOptions(t, Options{Kernel: &testKernel{Client: core.NewClient()}, Store: first.store})
 	other := newHarness(t, &testKernel{Client: core.NewClient()})
 	want := scienceprefs.Preferences{
+		CRANMirror:     "https://mirror.example.org/CRAN",
+		RRepositories:  "https://other.example.org/R\nhttps://third.example.org",
 		Rscript:        filepath.Join(t.TempDir(), "Rscript"),
 		SASExecutable:  filepath.Join(t.TempDir(), "OpenIDE.Sas.exe"),
 		KeepSASConsole: true, DisableRConsoleSuggestions: true,
 	}
 	// Both windows change distinct fields before either drains a publication.
-	first.app.setSciencePreferences(scienceprefs.Preferences{}, scienceprefs.Preferences{Rscript: want.Rscript, DisableRConsoleSuggestions: true})
-	second.app.setSciencePreferences(scienceprefs.Preferences{}, scienceprefs.Preferences{SASExecutable: want.SASExecutable, KeepSASConsole: true})
+	first.app.setSciencePreferences(scienceprefs.Preferences{}, scienceprefs.Preferences{Rscript: want.Rscript, CRANMirror: want.CRANMirror, DisableRConsoleSuggestions: true})
+	second.app.setSciencePreferences(scienceprefs.Preferences{}, scienceprefs.Preferences{SASExecutable: want.SASExecutable, RRepositories: want.RRepositories, KeepSASConsole: true})
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	if err := first.app.queueSettingsSave().wait(ctx); err != nil {
