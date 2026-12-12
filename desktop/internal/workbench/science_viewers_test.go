@@ -11,6 +11,7 @@ import (
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/core"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/webpreview"
+	"github.com/caovc/openide/integrations"
 )
 
 func TestScienceViewersPlotLimit(t *testing.T) {
@@ -149,12 +150,13 @@ func TestScienceViewersWidgetSite(t *testing.T) {
 	}
 }
 
-func TestScienceViewersWidgetBrowser(t *testing.T) {
+func TestScienceViewersSASBrowser(t *testing.T) {
 	h := newHarness(t, &testKernel{Client: core.NewClient()})
 	h.open(t.TempDir())
 	path := scienceWidgetFixture(t, t.TempDir(), "widget")
 	p := h.app.project
 
+	p.science.provider = &integrations.SAS
 	h.app.setScienceWidget(p, path)
 	h.app.openToolWindow(itemScienceViewer)
 	h.settleChain()

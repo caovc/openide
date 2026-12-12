@@ -324,6 +324,20 @@
       "platforms": [
         "desktop"
       ]
+    },
+    {
+      "id": "desktop.science.widgetSiteFailed",
+      "description": "Could not start a local preview. Reopen the widget in the R session and try again.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.widgetBrowserFailed",
+      "description": "Could not open the widget. Check your default browser and try again.",
+      "platforms": [
+        "desktop"
+      ]
     }
   ],
   "locales": {
@@ -371,7 +385,9 @@
       "desktop.science.panelOptions": "Panel options",
       "desktop.science.restoreLayout": "Restore data science layout",
       "desktop.science.reopenTable": "Reopen data table",
-      "desktop.science.unsupported": "This panel requires an R session."
+      "desktop.science.unsupported": "This panel requires an R session.",
+      "desktop.science.widgetSiteFailed": "Could not start a local preview. Reopen the widget in the R session and try again.",
+      "desktop.science.widgetBrowserFailed": "Could not open the widget. Check your default browser and try again."
     },
     "zh-CN": {
       "desktop.science.title": "数据科学",
@@ -417,7 +433,9 @@
       "desktop.science.panelOptions": "面板选项",
       "desktop.science.restoreLayout": "恢复数据科学布局",
       "desktop.science.reopenTable": "重新打开数据表",
-      "desktop.science.unsupported": "此面板需要 R 会话。"
+      "desktop.science.unsupported": "此面板需要 R 会话。",
+      "desktop.science.widgetSiteFailed": "无法启动本机预览。请在 R 会话中重新打开组件后重试。",
+      "desktop.science.widgetBrowserFailed": "无法打开网页组件。请检查默认浏览器后重试。"
     }
   }
 }

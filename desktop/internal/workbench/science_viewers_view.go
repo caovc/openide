@@ -244,7 +244,11 @@ func (a *App) scienceWidgetToolbar(c ui.C, p *project, w *scienceWidgetPreview, 
 		if browser.Clicked() {
 			c.After(func() {
 				if p.science.widgetPreview == w {
-					a.browserOpen(w.path, surfaceButton)
+					if p.science.active().Widgets {
+						a.openWidgetBrowser(p, w)
+					} else {
+						a.browserOpen(w.path, surfaceButton)
+					}
 				}
 			})
 		}

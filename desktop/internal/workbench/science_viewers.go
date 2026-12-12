@@ -26,6 +26,7 @@ type scienceViewers struct {
 	widgetIndex                   int
 	widgetHistoryOpen             bool
 	widgetPreview                 *scienceWidgetPreview
+	widgetBrowsers                map[string]*scienceBrowserSite
 }
 
 const (
@@ -50,6 +51,7 @@ func (v *scienceViewers) close() {
 		v.plotExport.cancel()
 	}
 	v.replaceWidget("")
+	v.closeWidgetBrowsers()
 	*v = scienceViewers{}
 }
 

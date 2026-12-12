@@ -31,12 +31,17 @@ func (a *App) setScienceWidget(p *project, path string) {
 	if !p.science.active().Widgets || path == "" {
 		// SAS selects HTML through the submission list, which can also
 		// select a listing with no HTML. It has no separate widget history.
+		v.closeWidgetBrowsers()
 		v.widgetPaths, v.widgetIndex = nil, 0
 		v.replaceWidget(path)
 		return
 	}
 	if len(v.widgetPaths) == scienceWidgetLimit {
+		oldest := v.widgetPaths[0]
 		v.widgetPaths = slices.Delete(v.widgetPaths, 0, 1)
+		if oldest != path && !slices.Contains(v.widgetPaths, oldest) {
+			v.closeWidgetBrowser(oldest)
+		}
 	}
 	v.widgetPaths = append(v.widgetPaths, path)
 	v.selectWidget(len(v.widgetPaths) - 1)
