@@ -35,6 +35,13 @@
       "platforms": [
         "desktop"
       ]
+    },
+    {
+      "id": "desktop.science.rUnavailableMac",
+      "description": "OpenIDE could not find Rscript. Install R or check that R_HOME points to an R installation containing bin/Rscript. Restart OpenIDE after changing the environment.",
+      "platforms": [
+        "desktop"
+      ]
     }
   ],
   "locales": {
@@ -43,14 +50,16 @@
       "desktop.science.lsp.disabled": "Ark disabled",
       "desktop.science.lsp.stopped": "Ark stopped",
       "desktop.science.lsp.start": "Start R language server",
-      "desktop.science.lsp.runtime": "Check R 4.2+ and R_HOME"
+      "desktop.science.lsp.runtime": "Check R 4.2+ and R_HOME",
+      "desktop.science.rUnavailableMac": "OpenIDE could not find Rscript. Install R or check that R_HOME points to an R installation containing bin/Rscript. Restart OpenIDE after changing the environment."
     },
     "zh-CN": {
       "desktop.science.lsp.missing": "Ark 未安装",
       "desktop.science.lsp.disabled": "Ark 已禁用",
       "desktop.science.lsp.stopped": "Ark 未运行",
       "desktop.science.lsp.start": "启动 R 语言服务",
-      "desktop.science.lsp.runtime": "检查 R 4.2 及以上版本和 R_HOME"
+      "desktop.science.lsp.runtime": "检查 R 4.2 及以上版本和 R_HOME",
+      "desktop.science.rUnavailableMac": "未找到 Rscript。请安装 R。若已设置 R_HOME，请确认该目录下有可执行的 bin/Rscript。修改环境后请重启 OpenIDE。"
     }
   }
 }

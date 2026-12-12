@@ -11,13 +11,16 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/buildprocess"
+	"github.com/1lck/Lithe-IDEA/desktop/internal/loginenv"
 	"github.com/1lck/Lithe-IDEA/desktop/internal/toolchain"
 	"github.com/caovc/openide/integrations"
+	"github.com/caovc/openide/integrations/r/rhome"
 )
 
 const maxFrame = 16 << 20
@@ -90,11 +93,51 @@ func (c *Client) takeLog() string {
 	return strings.ToValidUTF8(text, "�")
 }
 
+// Explicit commands always win. For the default macOS R launcher, honor
+// R_HOME like Ark, then the normal toolchain lookup. Finder can start the
+// app with no Rscript on PATH even when CRAN's R is installed.
+func sessionCommand(ctx context.Context, provider *integrations.Provider, platform string, defaults []string) (buildprocess.Spec, error) {
+	spec := buildprocess.Spec{Environment: make(map[string]string)}
+	macR := platform == "darwin" && provider == &integrations.R && provider.Executable == "Rscript"
+	var configured string
+	if macR {
+		// Use the same environment as buildprocess, including a login
+		// profile's R_HOME if the application did not inherit one.
+		for _, entry := range loginenv.Environ() {
+			if value, ok := strings.CutPrefix(entry, "R_HOME="); ok {
+				configured = value
+				break
+			}
+		}
+	}
+	if configured == "" {
+		if exe, err := toolchain.LookupCommand(provider.Executable); err == nil && filepath.IsAbs(exe) {
+			spec.Executable = exe
+			return spec, nil
+		}
+	}
+	if macR {
+		for home := range rhome.MacHomes(ctx, configured, defaults) {
+			path := filepath.Join(home, "bin", provider.Executable)
+			if exe, err := toolchain.LookupCommand(path); err == nil && filepath.IsAbs(exe) {
+				spec.Executable = exe
+				spec.Environment["R_HOME"] = home
+				spec.Environment["PATH"] = rhome.BinPath(home, os.Getenv("PATH"))
+				return spec, nil
+			}
+		}
+		if configured != "" {
+			return spec, fmt.Errorf("%w: R_HOME must be absolute and contain an executable bin/Rscript", ErrUnavailable)
+		}
+	}
+	return spec, fmt.Errorf("%w: %s", ErrUnavailable, provider.Executable)
+}
+
 func (c *Client) start() error {
 	provider := c.provider
-	executable, err := toolchain.LookupCommand(provider.Executable)
-	if err != nil || !filepath.IsAbs(executable) {
-		return fmt.Errorf("%w: %s", ErrUnavailable, provider.Executable)
+	spec, err := sessionCommand(c.ctx, provider, runtime.GOOS, rhome.MacDefaults())
+	if err != nil {
+		return err
 	}
 	dir, err := os.MkdirTemp("", "openide-session-")
 	if err != nil {
@@ -122,11 +165,11 @@ func (c *Client) start() error {
 	reader, writer := io.Pipe()
 	c.out = bufio.NewScanner(reader)
 
-	spec := buildprocess.Spec{Executable: executable, Arguments: append(args, dir), WorkingDirectory: c.root, Stdin: input}
+	spec.Arguments, spec.WorkingDirectory, spec.Stdin = append(args, dir), c.root, input
 	// A session may run child commands that also write JSON to stdout.
 	if provider.Framed {
 		c.prefix = "OPENIDE-" + rand.Text() + ":"
-		spec.Environment = map[string]string{"OPENIDE_REPLY_PREFIX": c.prefix}
+		spec.Environment["OPENIDE_REPLY_PREFIX"] = c.prefix
 	}
 	c.out.Buffer(make([]byte, 64<<10), maxFrame+len(c.prefix)+2)
 	// EOF allows an idle workspace to release COM objects on its owning thread.

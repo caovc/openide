@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -299,7 +300,11 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		s.sasResults.clearHTML()
 		r.Error = i18n.SharedFormat(lang, "desktop.science.failed", map[string]string{"reason": err.Error()})
 		if errors.Is(err, datasession.ErrUnavailable) {
-			r.Error = i18n.SharedFormat(lang, "desktop.science.unavailable", map[string]string{"program": provider.Executable})
+			if runtime.GOOS == "darwin" && provider == &integrations.R && provider.Executable == "Rscript" {
+				r.Error = i18n.Shared(lang, "desktop.science.rUnavailableMac")
+			} else {
+				r.Error = i18n.SharedFormat(lang, "desktop.science.unavailable", map[string]string{"program": provider.Executable})
+			}
 		}
 	}
 	if r.Error != "" {
