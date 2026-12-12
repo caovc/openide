@@ -9,6 +9,42 @@ import (
 	"github.com/vivaui/viva/keymap"
 )
 
+func TestFindPluginChanges(t *testing.T) {
+	const id = "plugin.test-action"
+	t.Cleanup(func() { SetPluginActions(nil) })
+	actions := []Action{{ID: id, Group: GroupToolWindows}}
+	SetPluginActions(actions)
+	actions[0].ID = "changed-by-caller"
+	if got, ok := Find(id); !ok || got.ID != id || got.Group != GroupToolWindows {
+		t.Fatal("plugin action did not retain its registered value")
+	}
+	SetPluginActions([]Action{{ID: id, Group: GroupEditor}})
+	if got, ok := Find(id); !ok || got.Group != GroupEditor {
+		t.Fatal("plugin action was not replaced")
+	}
+	SetPluginActions(nil)
+	if _, ok := Find(id); ok {
+		t.Fatal("removed plugin action is still present")
+	}
+	if got, ok := Find("search.files"); !ok || got.ID != "search.files" {
+		t.Fatal("plugin changes removed a built-in action")
+	}
+}
+
+func BenchmarkFind(b *testing.B) {
+	const plugin = "plugin.test-action"
+	SetPluginActions([]Action{{ID: plugin}})
+	b.Cleanup(func() { SetPluginActions(nil) })
+	for _, id := range []string{"search.files", plugin, "missing.action"} {
+		b.Run(id, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				Find(id)
+			}
+		})
+	}
+}
+
 // Keycaps' glyph set comes from the build target of the viva keymap package, so each CI
 // runner checks the expectation for its own platform.
 func TestKeycapsOnThisPlatform(t *testing.T) {

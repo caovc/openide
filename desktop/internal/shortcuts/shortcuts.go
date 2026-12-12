@@ -249,9 +249,20 @@ func All() []Action {
 
 // Find is the catalog action with id, plugin commands included.
 func Find(id string) (Action, bool) {
-	for _, action := range All() {
-		if action.ID == id {
-			return action, true
+	// Labels are resolved during every paint. The built-in catalog is fixed
+	// after init, so a single lookup need not copy it or lock the plugin list.
+	if action, ok := findAction(Catalog, id); ok {
+		return action, true
+	}
+	pluginMu.RLock()
+	defer pluginMu.RUnlock()
+	return findAction(pluginActions, id)
+}
+
+func findAction(actions []Action, id string) (Action, bool) {
+	for i := range actions {
+		if actions[i].ID == id {
+			return actions[i], true
 		}
 	}
 	return Action{}, false
