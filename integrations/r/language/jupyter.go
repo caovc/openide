@@ -16,7 +16,7 @@ import (
 )
 
 // Ark offers its LSP at a loopback TCP port through a Jupyter comm. The
-// adapter only needs the registration handshake and that single comm.
+// debugger uses the same signed registration and the Jupyter debug protocol.
 type session struct {
 	id  string
 	key []byte
@@ -61,6 +61,7 @@ func (s session) send(sock zmq4.Socket, kind string, parent []byte, content any)
 type message struct {
 	Kind    string `json:"msg_type"`
 	header  []byte
+	parent  []byte
 	content []byte
 }
 
@@ -78,7 +79,7 @@ func (s session) receive(sock zmq4.Socket) (message, error) {
 	if len(f) < 6 || !hmac.Equal(f[1], s.sign(f[2:6])) {
 		return message{}, errors.New("invalid Jupyter envelope or signature")
 	}
-	m := message{header: f[2], content: f[5]}
+	m := message{header: f[2], parent: f[3], content: f[5]}
 	if err := json.Unmarshal(m.header, &m); err != nil {
 		return message{}, err
 	}
@@ -101,24 +102,27 @@ func endpoint(port uint16) string {
 	return fmt.Sprintf("tcp://127.0.0.1:%d", port)
 }
 
+// Wait for JEP 65 before asking for a service or the first debugger event.
+func (s session) subscribe(events zmq4.Socket, port uint16) error {
+	if err := events.Dial(endpoint(port)); err != nil {
+		return err
+	}
+	if err := events.SetOption(zmq4.OptionSubscribe, ""); err != nil {
+		return err
+	}
+	for {
+		m, err := s.receive(events)
+		if err != nil || m.Kind == "iopub_welcome" {
+			return err
+		}
+	}
+}
+
 func (s session) connect(ctx context.Context, p ports) (net.Conn, error) {
 	events := zmq4.NewSub(ctx)
 	defer events.Close()
-	if err := events.Dial(endpoint(p.IOPub)); err != nil {
+	if err := s.subscribe(events, p.IOPub); err != nil {
 		return nil, err
-	}
-	if err := events.SetOption(zmq4.OptionSubscribe, ""); err != nil {
-		return nil, err
-	}
-	// Wait for JEP 65 before sending comm_open to avoid losing server_started.
-	for {
-		m, err := s.receive(events)
-		if err != nil {
-			return nil, err
-		}
-		if m.Kind == "iopub_welcome" {
-			break
-		}
 	}
 	shell := zmq4.NewDealer(ctx)
 	defer shell.Close()

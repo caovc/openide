@@ -2,10 +2,11 @@
   "schemaVersion": 0,
   "id": "io.github.caovc.r",
   "displayName": "R (Posit Ark)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "pluginAPIVersion": 0,
   "requires": {
     "languages": 0,
+    "debugAdapters": 0,
     "languageServers": 0,
     "settings": 0
   },
@@ -15,8 +16,8 @@
     "signatureRequirement": "none"
   },
   "repository": "https://github.com/caovc/openide",
-  "permissions": ["languageServer.launch"],
-  "activationEvents": ["onLanguage:r"],
+  "permissions": ["languageServer.launch", "debug.launch"],
+  "activationEvents": ["onLanguage:r", "onDebug:r"],
   "languages": [
     {
       "id": "r",
@@ -35,6 +36,7 @@
     },
     {
       "id": "rmd",
+      "configuration": { "lineComment": "#", "blockComment": ["<!--", "-->"] },
       "displayName": "R Markdown",
       "fileExtensions": ["rmd", "rmarkdown", "qmd"],
       "grammar": {
@@ -62,6 +64,31 @@
         "oak": {
           "sourceFetching": { "enabled": false }
         }
+      }
+    }
+  ],
+  "debugAdapters": [
+    {
+      "id": "r",
+      "displayName": "R (Posit Ark)",
+      "adapterID": "r",
+      "requests": ["launch"],
+      "selectors": [{ "targetKinds": ["file"], "languageIDs": ["r"] }],
+      "configurations": {
+        "launch": {
+          "arguments": { "stopOnEntry": false },
+          "targetBindings": {
+            "program": "target.path",
+            "cwd": "target.workingDirectory"
+          }
+        }
+      },
+      "launch": {
+        "process": {
+          "launch": { "kind": "packaged", "path": "bin/openide-ark-lsp" },
+          "arguments": ["--dap", "${workspaceStateDir}"]
+        },
+        "transport": "stdio"
       }
     }
   ],

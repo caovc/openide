@@ -1,4 +1,4 @@
-// openide-ark-lsp exposes Posit Ark to an editor that speaks LSP over stdio.
+// openide-ark-lsp exposes Posit Ark to an editor that speaks LSP or DAP over stdio.
 package main
 
 import (
@@ -39,15 +39,16 @@ func run(ctx context.Context) error {
 	if runtime.GOOS == "windows" {
 		ark += ".exe"
 	}
-	if len(os.Args) != 2 {
-		return errors.New("expected a workspace state directory or --version")
+	debug := len(os.Args) == 3 && os.Args[1] == "--dap"
+	if !debug && len(os.Args) != 2 {
+		return errors.New("expected [--dap] workspace-state-directory or --version")
 	}
 	if os.Args[1] == "--version" {
 		cmd := exec.CommandContext(ctx, ark, "--version")
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 		return cmd.Run()
 	}
-	state := os.Args[1]
+	state := os.Args[len(os.Args)-1]
 	if !filepath.IsAbs(state) {
 		return errors.New("workspace state directory must be absolute")
 	}
@@ -70,17 +71,23 @@ func run(ctx context.Context) error {
 		return err
 	}
 	defer os.Remove(file)
-	// Never load workspace profiles or saved images into the LSP kernel.
-	cmd := exec.Command(ark, "--connection_file", file, "--session-mode", "console",
+	// Ark exposes signed debug_request messages only in notebook mode.
+	// Each debugger gets its own kernel, independent of the LSP and console.
+	mode := "console"
+	if debug {
+		mode = "notebook"
+	}
+	cmd := exec.Command(ark, "--connection_file", file, "--session-mode", mode,
 		"--default-repos", "none", "--", "--interactive", "--vanilla")
 	cmd.Env = append(os.Environ(), "RUST_LOG=error")
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	done := make(chan struct{})
+	done := make(chan int, 1)
 	go func() {
 		_ = cmd.Wait()
+		done <- cmd.ProcessState.ExitCode()
 		close(done)
 		cancel()
 	}()
@@ -94,6 +101,9 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("registering Ark: %w", err)
 	}
 	_ = os.Remove(file)
+	if debug {
+		return s.debug(ctx, boot, p, done)
+	}
 	conn, err := s.connect(boot, p)
 	if err != nil {
 		return fmt.Errorf("opening Ark language service: %w", err)
@@ -123,7 +133,7 @@ func (s session) connectionFile(dir string, port int) (string, error) {
 	return f.Name(), nil
 }
 
-func (s session) shutdown(port uint16, process *os.Process, done <-chan struct{}) {
+func (s session) shutdown(port uint16, process *os.Process, done <-chan int) {
 	select {
 	case <-done:
 		return

@@ -55,6 +55,7 @@ try {
   const manifest = JSON.parse(readFileSync(manifestPath));
   const launch = manifest.languageServers[0].launch;
   launch.path += suffix;
+  manifest.debugAdapters[0].launch.process.launch.path = launch.path;
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
   const go = (args, stdio = "inherit") => execFileSync("go", args, {
     cwd: source,

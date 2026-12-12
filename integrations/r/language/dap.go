@@ -1,0 +1,466 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-zeromq/zmq4"
+)
+
+const maxDAPFrame = 8 << 20
+
+type dapMessage = map[string]any
+
+// The debugger owns stdin and stdout. No kernel output, including text
+// printed by an R script, can reach stdout without a DAP envelope.
+func readDAP(in *bufio.Reader) (dapMessage, error) {
+	size := -1
+	for n := 0; ; {
+		line, err := in.ReadSlice('\n')
+		if err != nil {
+			return nil, err
+		}
+		n += len(line)
+		if n > 8192 {
+			return nil, errors.New("DAP headers too large")
+		}
+		if string(line) == "\r\n" {
+			break
+		}
+		key, value, ok := strings.Cut(string(line), ":")
+		if !ok {
+			return nil, errors.New("malformed DAP header")
+		}
+		if strings.EqualFold(key, "Content-Length") {
+			length, err := strconv.Atoi(strings.TrimSpace(value))
+			if err != nil || size != -1 || length <= 0 || length > maxDAPFrame {
+				return nil, errors.New("invalid DAP length")
+			}
+			size = length
+		}
+	}
+	if size < 0 {
+		return nil, errors.New("missing DAP length")
+	}
+	buf := make([]byte, size)
+	if _, err := io.ReadFull(in, buf); err != nil {
+		return nil, err
+	}
+	var msg dapMessage
+	if err := json.Unmarshal(buf, &msg); err != nil || msg["type"] != "request" {
+		return nil, errors.New("invalid DAP request")
+	}
+	seq, ok := msg["seq"].(float64)
+	command, _ := msg["command"].(string)
+	if !ok || seq < 0 || seq != float64(int32(seq)) || command == "" {
+		return nil, errors.New("invalid DAP sequence or command")
+	}
+	return msg, nil
+}
+
+type debugger struct {
+	session
+	root                          string
+	control, shell                zmq4.Socket
+	out                           io.Writer
+	seq                           int
+	code                          string
+	attached, configured, running bool
+	idle, complete                bool
+	exitCode                      int
+	drain                         <-chan time.Time
+	program, original             string
+}
+
+func (d *debugger) emit(msg dapMessage) error {
+	d.seq++
+	msg["seq"] = d.seq
+	data, err := json.Marshal(msg)
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(d.out, "Content-Length: %d\r\n\r\n", len(data)); err != nil {
+		return err
+	}
+	_, err = d.out.Write(data)
+	return err
+}
+
+func (d *debugger) event(name string, body dapMessage) error {
+	return d.emit(dapMessage{"type": "event", "event": name, "body": body})
+}
+
+// The host starts the adapter at the workspace root. Resolve both paths
+// before comparing them, including a symlinked root, and refuse special files.
+func (d *debugger) resolve(raw any, dir bool) (string, bool) {
+	name, ok := raw.(string)
+	if !ok || !filepath.IsAbs(name) {
+		return "", false
+	}
+	path, err := filepath.EvalSymlinks(name)
+	if err != nil {
+		return "", false
+	}
+	rel, err := filepath.Rel(d.root, path)
+	if err != nil || !filepath.IsLocal(rel) {
+		return "", false
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", false
+	}
+	if dir {
+		return path, info.IsDir()
+	}
+	isScript := func(name string) bool {
+		ext := strings.ToLower(filepath.Ext(name))
+		return ext == ".r" || ext == ".rscript"
+	}
+	return path, info.Mode().IsRegular() && isScript(name) && isScript(path)
+}
+
+func (d *debugger) request(msg dapMessage) error {
+	command, _ := msg["command"].(string)
+	args, _ := msg["arguments"].(dapMessage)
+	reply := func(success bool, reason string) error {
+		return d.emit(dapMessage{"type": "response", "request_seq": msg["seq"], "command": command, "success": success, "message": reason})
+	}
+	switch command {
+	case "launch":
+		program, ok := d.resolve(args["program"], false)
+		if d.code != "" || !ok {
+			return reply(false, "Expected an R script inside the workspace")
+		}
+		cwd := d.root
+		if args["cwd"] != nil {
+			cwd, ok = d.resolve(args["cwd"], true)
+			if !ok {
+				return reply(false, "Expected a working directory inside the workspace")
+			}
+		}
+		// Quote file paths as R strings, never as executable input. Ark
+		// instruments source() to resolve file breakpoints and source refs.
+		d.program, d.original = program, args["program"].(string)
+		d.code = "setwd(" + strconv.Quote(filepath.ToSlash(cwd)) + ")\nsource(" + strconv.Quote(filepath.ToSlash(program)) + ")"
+		msg["command"], msg["arguments"] = "attach", dapMessage{}
+	case "setBreakpoints":
+		source, _ := args["source"].(dapMessage)
+		path, ok := d.resolve(source["path"], false)
+		if !ok {
+			return reply(false, "Expected an R source inside the workspace")
+		}
+		source["path"] = path
+	case "stackTrace", "continue", "next", "stepIn", "stepOut", "pause":
+		// Ark's single console thread is -1. DAP clients require positive IDs.
+		if args == nil {
+			args = dapMessage{}
+			msg["arguments"] = args
+		}
+		args["threadId"] = -1
+	case "threads":
+		// This no-argument command is a unit variant in Ark's DAP codec.
+		delete(msg, "arguments")
+	case "evaluate":
+		if !d.running || d.complete {
+			return reply(false, "No active R script")
+		}
+	case "initialize", "configurationDone", "setExceptionBreakpoints", "scopes", "variables":
+	case "terminate", "disconnect":
+		if err := reply(true, ""); err != nil {
+			return err
+		}
+		return d.finish(0)
+	default:
+		return reply(false, "Unsupported R debug command")
+	}
+	return d.send(d.control, "debug_request", nil, msg)
+}
+
+// Ark reports file URIs even for a client negotiating native paths.
+// Keep the spelling of the launched file (including a symlinked project)
+// so the editor can reveal its existing document.
+func (d *debugger) frameSource(frame dapMessage) {
+	source, _ := frame["source"].(dapMessage)
+	raw, _ := source["path"].(string)
+	path := localSourcePath(raw)
+	if path == "" {
+		// Keep the frame name and ID for selection. Ark does not expose
+		// the source text for its generated ark: debug frames.
+		delete(frame, "source")
+		return
+	}
+	if path == d.program || (runtime.GOOS == "windows" && strings.EqualFold(path, d.program)) {
+		path = d.original
+	}
+	source["name"], source["path"] = filepath.Base(path), path
+}
+
+func localSourcePath(raw string) string {
+	// A native Windows drive letter looks like a URL scheme.
+	if !filepath.IsAbs(raw) {
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme != "file" || (u.Host != "" && !strings.EqualFold(u.Host, "localhost")) ||
+			u.User != nil || u.Fragment != "" || u.RawQuery != "" {
+			return ""
+		}
+		raw = u.Path
+		if runtime.GOOS == "windows" && len(raw) >= 3 && raw[0] == '/' && raw[2] == ':' {
+			raw = raw[1:]
+		}
+	}
+	if !filepath.IsAbs(raw) || strings.HasPrefix(filepath.ToSlash(raw), "//") || strings.ContainsRune(raw, '\x00') {
+		return ""
+	}
+	return filepath.FromSlash(raw)
+}
+
+func (d *debugger) fromKernel(m message) error {
+	var msg dapMessage
+	switch m.Kind {
+	case "debug_reply", "debug_event", "execute_reply", "stream", "error", "execute_result", "status":
+		if err := json.Unmarshal(m.content, &msg); err != nil {
+			return errors.New("invalid debugger payload")
+		}
+	default:
+		return nil
+	}
+	switch m.Kind {
+	case "execute_reply":
+		// Output and the execution reply travel on two sockets. Wait for
+		// the matching idle marker so the last console write is delivered.
+		d.complete = true
+		if msg["status"] != "ok" {
+			d.exitCode = 1
+		}
+		if d.idle {
+			return d.finish(d.exitCode)
+		}
+		d.drain = time.After(2 * time.Second)
+		return nil
+	case "status":
+		var parent struct {
+			Kind string `json:"msg_type"`
+		}
+		if json.Unmarshal(m.parent, &parent) == nil && parent.Kind == "execute_request" {
+			d.idle = msg["execution_state"] == "idle"
+			if d.idle && d.complete {
+				return d.finish(d.exitCode)
+			}
+		}
+		return nil
+	case "stream", "error", "execute_result":
+		text, _ := msg["text"].(string)
+		category := "stdout"
+		if msg["name"] == "stderr" || m.Kind == "error" {
+			category = "stderr"
+		}
+		if m.Kind == "error" {
+			text, _ = msg["evalue"].(string)
+			text += "\n"
+		}
+		if m.Kind == "execute_result" {
+			data, _ := msg["data"].(dapMessage)
+			text, _ = data["text/plain"].(string)
+			text += "\n"
+		}
+		if text == "" {
+			return nil
+		}
+		return d.event("output", dapMessage{"category": category, "output": text})
+	}
+	body, _ := msg["body"].(dapMessage)
+	if body["threadId"] != nil {
+		body["threadId"] = 1
+	}
+	if msg["event"] == "initialized" {
+		// IOPub and control can arrive in either order. Announce readiness
+		// once the private kernel acknowledged our launch, before configuration.
+		return nil
+	}
+	if msg["success"] == true {
+		switch msg["command"] {
+		case "initialize":
+			if body == nil {
+				return errors.New("missing Ark debug capabilities")
+			}
+			body["supportsRestartRequest"], body["supportsTerminateRequest"] = false, true
+		case "threads":
+			threads, _ := body["threads"].([]any)
+			for _, thread := range threads {
+				if row, ok := thread.(dapMessage); ok {
+					row["id"] = 1
+				}
+			}
+		case "stackTrace":
+			frames, _ := body["stackFrames"].([]any)
+			for _, value := range frames {
+				frame, _ := value.(dapMessage)
+				d.frameSource(frame)
+			}
+		case "configurationDone":
+			d.configured = true
+		}
+	}
+	if msg["command"] == "attach" {
+		msg["command"] = "launch"
+		d.attached = msg["success"] == true
+		if !d.attached {
+			d.code = ""
+		}
+	}
+	if err := d.emit(msg); err != nil {
+		return err
+	}
+	if msg["command"] == "launch" && d.attached {
+		if err := d.event("initialized", dapMessage{}); err != nil {
+			return err
+		}
+	}
+	if d.attached && d.configured && !d.running {
+		d.running = true
+		return d.send(d.shell, "execute_request", nil, dapMessage{
+			"code": d.code, "silent": false, "store_history": false,
+			"user_expressions": dapMessage{}, "allow_stdin": false, "stop_on_error": true,
+		})
+	}
+	return nil
+}
+
+var errDAPDone = errors.New("debug session ended")
+
+func (d *debugger) finish(code int) error {
+	if err := d.event("exited", dapMessage{"exitCode": code}); err != nil {
+		return err
+	}
+	if err := d.event("terminated", dapMessage{}); err != nil {
+		return err
+	}
+	return errDAPDone
+}
+
+func (s session) debug(ctx, boot context.Context, p ports, done <-chan int) error {
+	root, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	events := zmq4.NewSub(ctx)
+	defer events.Close()
+	d := debugger{session: s, root: root, out: os.Stdout, control: zmq4.NewDealer(ctx), shell: zmq4.NewDealer(ctx)}
+	defer d.control.Close()
+	defer d.shell.Close()
+	stop := context.AfterFunc(boot, cancel)
+	defer stop()
+	if err := s.subscribe(events, p.IOPub); err != nil {
+		return err
+	}
+	if err := d.control.Dial(endpoint(p.Control)); err != nil {
+		return err
+	}
+	if err := d.shell.Dial(endpoint(p.Shell)); err != nil {
+		return err
+	}
+	if !stop() {
+		return context.DeadlineExceeded
+	}
+
+	// Only the event loop writes DAP frames or acts on lifecycle changes.
+	// Independent readers keep terminate available even if R is busy.
+	requests := make(chan dapMessage)
+	incoming := make(chan message)
+	failures := make(chan error, 4)
+	go func() {
+		in := bufio.NewReader(os.Stdin)
+		for {
+			req, err := readDAP(in)
+			if errors.Is(err, io.EOF) {
+				close(requests)
+				return
+			}
+			if err != nil {
+				failures <- err
+				return
+			}
+			select {
+			case requests <- req:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	sockets := []zmq4.Socket{events, d.control, d.shell}
+	readers := len(sockets)
+	for _, sock := range sockets {
+		go func() {
+			for {
+				m, err := s.receive(sock)
+				if err != nil {
+					failures <- err
+					return
+				}
+				select {
+				case incoming <- m:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}()
+	}
+	for {
+		var err error
+		select {
+		case req := <-requests:
+			if req == nil {
+				return nil
+			}
+			err = d.request(req)
+		case m := <-incoming:
+			err = d.fromKernel(m)
+		case err = <-failures:
+			if d.running && errors.Is(err, io.EOF) {
+				// quit(status = ...) bypasses execute_reply. The sockets and
+				// the process can close in any order. Drain any pending output.
+				readers--
+				err = nil
+				if d.drain == nil {
+					d.exitCode, d.drain = 1, time.After(time.Second)
+				}
+			}
+		case <-d.drain:
+			err = d.finish(d.exitCode)
+		case code := <-done:
+			if !d.running {
+				return errors.New("Ark stopped before R execution")
+			}
+			done = nil
+			d.exitCode, d.drain = code, time.After(time.Second)
+		case <-ctx.Done():
+			return errors.New("Ark debugger stopped")
+		}
+		if err == nil && readers == 0 && done == nil {
+			err = d.finish(d.exitCode)
+		}
+		if errors.Is(err, errDAPDone) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+}

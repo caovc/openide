@@ -21,7 +21,7 @@ async function* messages(output) {
       if (headerEnd < 0) break;
       const header = bytes.subarray(0, headerEnd).toString("ascii");
       const match = /^Content-Length:\s*(\d+)/im.exec(header);
-      assert.ok(match, "expected LSP message on stdout");
+      assert.ok(match, "expected protocol message on stdout");
       const end = headerEnd + 4 + Number(match[1]);
       if (bytes.length < end) break;
       yield JSON.parse(bytes.subarray(headerEnd + 4, end));
@@ -30,15 +30,9 @@ async function* messages(output) {
   }
 }
 
-test("Ark serves a real R document over stdio", { timeout: 30_000 }, async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "openide-ark-"));
-  const state = join(root, "state");
-  const path = join(root, "数据.R");
-  const text = "my_fun <- function(x) x + 1\nmy_fun(2)\nmean(c(1, 2))\nmea\n";
-  const doc = { uri: pathToFileURL(path).href };
-  writeFileSync(path, text);
+function startAdapter(t, root, args) {
   const exe = process.platform === "win32" ? "openide-ark-lsp.exe" : "openide-ark-lsp";
-  const proc = spawn(join(bin, exe), [state], { cwd: root, stdio: ["pipe", "pipe", "inherit"] });
+  const proc = spawn(join(bin, exe), args, { cwd: root, stdio: ["pipe", "pipe", "inherit"] });
   const closed = once(proc, "close");
   async function waitForClose(ms) {
     let timer;
@@ -62,10 +56,21 @@ test("Ark serves a real R document over stdio", { timeout: 30_000 }, async (t) =
     }
   });
   const send = (message) => {
-    const body = JSON.stringify({ jsonrpc: "2.0", ...message });
+    const body = JSON.stringify(message);
     proc.stdin.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
   };
-  const inbox = messages(proc.stdout);
+  return { proc, send, waitForClose, inbox: messages(proc.stdout) };
+}
+
+test("Ark serves a real R document over stdio", { timeout: 30_000 }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "openide-ark-"));
+  const state = join(root, "state");
+  const path = join(root, "数据.R");
+  const text = "my_fun <- function(x) x + 1\nmy_fun(2)\nmean(c(1, 2))\nmea\n";
+  const doc = { uri: pathToFileURL(path).href };
+  writeFileSync(path, text);
+  const { proc, send: write, waitForClose, inbox } = startAdapter(t, root, [state]);
+  const send = message => write({ jsonrpc: "2.0", ...message });
   async function receive(matches) {
     while (true) {
       const { value: message, done } = await inbox.next();
@@ -126,4 +131,146 @@ test("Ark serves a real R document over stdio", { timeout: 30_000 }, async (t) =
   send({ method: "exit" });
   proc.stdin.end();
   assert.deepEqual(await waitForClose(5000), [0, null]);
+});
+
+// IOPub events may race their control replies. Wait for the requested DAP
+// message without losing an earlier stop, breakpoint verification or output.
+async function debugScript(t, code) {
+  const root = mkdtempSync(join(tmpdir(), "openide-ark-dap-"));
+  const state = join(root, "state");
+  const program = join(root, process.platform === "win32" ? "分析 ' sample.R" : '分析 "sample" \' study.R');
+  writeFileSync(program, code);
+  const { send, inbox, waitForClose } = startAdapter(t, root, ["--dap", state]);
+  let seq = 0, received = 0;
+  const pending = [];
+  const output = { stdout: "", stderr: "" };
+  async function receive(matches, label) {
+    const index = pending.findIndex(matches);
+    if (index >= 0) return pending.splice(index, 1)[0];
+    for (let count = 0; count < 100; count++) {
+      let timer;
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("DAP timeout waiting for " + label)), 20000);
+      });
+      const { value: msg, done } = await Promise.race([inbox.next(), timeout]).finally(() => clearTimeout(timer));
+      assert.ok(!done, "DAP exited while waiting for " + label);
+      assert.equal(msg.seq, ++received);
+      if (msg.event === "output") output[msg.body.category] += msg.body.output;
+      else if (matches(msg)) return msg;
+      else pending.push(msg);
+    }
+    assert.fail("too many messages before " + label);
+  }
+  async function request(command, args = {}, expected = true) {
+    const id = ++seq;
+    send({ type: "request", seq: id, command, arguments: args });
+    const reply = await receive(x => x.type === "response" && x.request_seq === id, command);
+    assert.equal(reply.command, command);
+    assert.equal(reply.success, expected, reply.message);
+    return reply.body;
+  }
+  const event = async (name) => (await receive(x => x.event === name, name)).body;
+  const capabilities = await request("initialize", {
+    adapterID: "r", linesStartAt1: true, columnsStartAt1: true, pathFormat: "path", supportsVariableType: true,
+  });
+  assert.ok(capabilities.supportsConfigurationDoneRequest);
+  assert.ok(capabilities.supportsTerminateRequest);
+  assert.equal(capabilities.supportsRestartRequest, false);
+  assert.deepEqual(readdirSync(state), []);
+  const launch = async (line) => {
+    await request("launch", { program, cwd: root });
+    await event("initialized");
+    if (line) {
+      const { breakpoints } = await request("setBreakpoints", {
+        source: { path: program }, breakpoints: [{ line }],
+      });
+      assert.equal(breakpoints[0].line, line);
+    }
+    await request("configurationDone");
+  };
+  const finish = async (exitCode) => {
+    assert.equal((await event("exited")).exitCode, exitCode);
+    await event("terminated");
+    assert.deepEqual(await waitForClose(5000), [0, null]);
+    assert.deepEqual(readdirSync(state), []);
+  };
+  return { event, request, launch, finish, output, program, root };
+}
+
+test("DAP steps through a real R script, inspects locals and watches, and flushes output", { timeout: 60000 }, async t => {
+  const script = [
+    "add <- function(p, q) {",
+    "  result <- p + q",
+    "  result",
+    "}",
+    "run <- function(x) {",
+    "  y <- 2",
+    "  z <- add(x, y)",
+    "  print(z * 2)",
+    "}",
+    "run(3)",
+    'message("message marker")',
+    'cat("stderr marker\\n", file = stderr())',
+    'cat("stdout marker\\n")',
+    "",
+  ].join("\n");
+  const { event, request, launch, finish, output, program } = await debugScript(t, script);
+  await launch(6);
+  assert.equal((await event("breakpoint")).breakpoint.verified, true);
+  async function stopped() {
+    assert.equal((await event("stopped")).threadId, 1);
+    const { stackFrames } = await request("stackTrace", { threadId: 1 });
+    assert.equal(stackFrames[0].source.path, program);
+    assert.ok(stackFrames.every(f => !f.source?.path || !f.source.path.startsWith("ark:")));
+    return stackFrames[0];
+  }
+  let frame = await stopped();
+  assert.equal(frame.line, 6);
+  assert.equal((await request("threads")).threads[0].id, 1);
+  const { scopes } = await request("scopes", { frameId: frame.id });
+  const { variables } = await request("variables", { variablesReference: scopes[0].variablesReference });
+  assert.equal(variables.find(v => v.name === "x").value, "3");
+  await request("next", { threadId: 1 });
+  frame = await stopped();
+  assert.equal(frame.line, 7);
+  const watch = await request("evaluate", { expression: "x + y", frameId: frame.id, context: "watch" });
+  assert.equal(watch.result, "5");
+  await request("stepIn", { threadId: 1 });
+  assert.match((await stopped()).name, /add/);
+  await request("stepOut", { threadId: 1 });
+  assert.equal((await stopped()).line, 8);
+  await request("continue", { threadId: 1 });
+  await finish(0);
+  assert.match(output.stdout, /10[\s\S]*stdout marker/);
+  assert.match(output.stderr, /stderr marker/);
+  assert.match(output.stdout + output.stderr, /message marker/);
+});
+
+test("DAP rejects invalid targets and can terminate a paused script", { timeout: 45000 }, async t => {
+  const { request, launch, event, finish, root, output } = await debugScript(t,
+    'a <- 1\nb <- a + 2\ncat("should never execute")\n');
+  const other = join(root, "not-r.txt");
+  writeFileSync(other, 'stop("not an R file")');
+  await request("launch", { program: other, cwd: root }, false);
+  await request("attach", {}, false);
+  await request("evaluate", { expression: "1 + 2", context: "watch" }, false);
+  await launch(2);
+  await event("stopped");
+  await request("terminate");
+  await finish(0);
+  assert.doesNotMatch(output.stdout, /should never execute/);
+});
+
+test("DAP preserves final stdout and reports R evaluation errors and nonzero exit status", { timeout: 45000 }, async t => {
+  const { launch, finish, output } = await debugScript(t, 'cat("before error\\n")\nstop("bad data")\n');
+  await launch();
+  await finish(1);
+  assert.match(output.stdout, /before error/);
+  assert.match(output.stderr, /bad data/);
+});
+
+test("DAP reports an explicit R quit status even without an execute reply", { timeout: 45000 }, async t => {
+  const { launch, finish } = await debugScript(t, 'quit(save = "no", status = 7)\n');
+  await launch();
+  await finish(7);
 });
