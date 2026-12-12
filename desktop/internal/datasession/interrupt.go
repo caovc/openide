@@ -2,6 +2,7 @@ package datasession
 
 import (
 	"context"
+	"encoding/json"
 	"runtime"
 	"sync"
 
@@ -17,13 +18,17 @@ type Interrupt struct {
 	ready                 chan struct{}
 	mu                    sync.Mutex
 	process               *buildprocess.Process
+	requestID             int
 	armed, sent, finished bool
 }
 
 // PrepareInterrupt opts this execute request into the R readiness handshake.
-// Windows has no equivalent of SIGINT targeted at one owned Rscript process.
+// Ark accepts a control frame on every platform. Legacy Rscript requires SIGINT.
 func (c *Client) PrepareInterrupt(req *Request) *Interrupt {
-	if (runtime.GOOS != "linux" && runtime.GOOS != "darwin") || c.provider != &integrations.R || req.Op != "execute" || c.ctx.Err() != nil {
+	if c.provider != &integrations.R || req.Op != "execute" || c.ctx.Err() != nil {
+		return nil
+	}
+	if c.ark == nil && runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		return nil
 	}
 	req.interrupt = &Interrupt{client: c, ready: make(chan struct{})}
@@ -40,6 +45,8 @@ func (t *Interrupt) arm(pid int) {
 	// supplied over the wire to select a target, or signal the launcher.
 	if p := t.client.process; pid > 0 && p.Pid() == pid {
 		t.process = p
+		// exchange has validated the response ID and still owns client.mu.
+		t.requestID = t.client.next
 	}
 	t.armed = true
 	close(t.ready)
@@ -76,7 +83,18 @@ func (t *Interrupt) Send(ctx context.Context) error {
 	if t.process == nil {
 		return ErrUnavailable
 	}
-	if err := t.process.Interrupt(); err != nil {
+	if t.client.ark != nil {
+		// The execution frame was fully written before readiness. finish
+		// takes this lock before the next exchange can write to stdin.
+		control := struct {
+			Op string `json:"op"`
+			ID int    `json:"id"`
+		}{"arkInterrupt", t.requestID}
+		if err := json.NewEncoder(t.client.in).Encode(control); err != nil {
+			t.client.Close() // Never reuse a pipe after a partial control frame.
+			return err
+		}
+	} else if err := t.process.Interrupt(); err != nil {
 		return err
 	}
 	t.sent = true

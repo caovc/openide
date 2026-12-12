@@ -35,6 +35,7 @@ type Client struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 	provider    *integrations.Provider
+	ark         *arkSession
 	executable  string
 	root        string
 	mu          sync.Mutex
@@ -169,6 +170,9 @@ func sessionCommand(ctx context.Context, provider *integrations.Provider, platfo
 }
 
 func (c *Client) command() (buildprocess.Spec, error) {
+	if c.ark != nil {
+		return c.arkCommand()
+	}
 	if c.executable == "" {
 		return sessionCommand(c.ctx, c.provider, runtime.GOOS, rhome.MacDefaults())
 	}
@@ -197,7 +201,10 @@ func (c *Client) start() error {
 	if err != nil {
 		return err
 	}
-	dir, err := os.MkdirTemp("", "openide-session-")
+	if err := c.ctx.Err(); err != nil {
+		return err
+	}
+	dir, err := c.sessionDirectory()
 	if err != nil {
 		return err
 	}
@@ -214,6 +221,9 @@ func (c *Client) start() error {
 			return err
 		}
 		args = append(args, script)
+	}
+	if c.ark != nil {
+		args = []string{"--session"}
 	}
 	input, in, err := os.Pipe()
 	if err != nil {
@@ -332,6 +342,9 @@ func (c *Client) DoWithStartup(ctx context.Context, req Request, started func(st
 		if !intro.OK {
 			return intro, fmt.Errorf("session startup: %s", intro.Error)
 		}
+		if c.ark != nil {
+			c.ark.ready.Store(true)
+		}
 		if req.Op == "start" {
 			return intro, nil
 		}
@@ -408,6 +421,9 @@ func (c *Client) exchange(req Request) (Response, error) {
 		}
 		if err := validate(c.dir, &result.Response); err != nil {
 			return Response{}, err
+		}
+		if c.ark != nil && req.Op == "stop" && result.OK {
+			c.ark.ready.Store(false)
 		}
 		return result.Response, nil
 	}

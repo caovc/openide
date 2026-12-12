@@ -97,6 +97,7 @@ type Response struct {
 	ID                 int           `json:"id"`
 	OK                 bool          `json:"ok"`
 	Error              string        `json:"error"`
+	ErrorCode          string        `json:"errorCode,omitempty"`
 	Output             string        `json:"output"`
 	Log                string        `json:"log"`
 	Objects            []Object      `json:"objects"`
