@@ -8,7 +8,7 @@ export const FORMS = Object.freeze([
     label: "issue-form:bug",
     template: "bug_report.yml",
     title: "Bug 报告 / Bug report",
-    requiredHeadings: ["Platform / 平台", "Area / 模块", "Lithe version / Lithe 版本", "Priority / 优先级"],
+    requiredHeadings: ["Platform / 平台", "Area / 模块", "OpenIDE version / OpenIDE 版本", "Priority / 优先级"],
   }),
   Object.freeze({
     label: "issue-form:feature",
@@ -78,7 +78,9 @@ export function formField(body, heading) {
 export function usedForm(issue) {
   const labels = labelNames(issue.labels);
   if (FORMS.some((form) => labels.includes(form.label))) return true;
-  const body = issue.body ?? "";
+  // Older issues may have lost their form label. Recognize their original
+  // version heading so a scheduled sweep still accepts those reports.
+  const body = (issue.body ?? "").replace(/^###\s+Lithe version \/ Lithe 版本\s*$/im, "### OpenIDE version / OpenIDE 版本");
   return FORMS.some((form) => form.requiredHeadings.every((heading) =>
     new RegExp(`^###\\s+${escapeRegExp(heading)}\\s*$`, "im").test(body)));
 }

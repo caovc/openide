@@ -11,8 +11,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for helping shape Lithe.
-        感谢你参与 Lithe 的功能设计。
+        Thanks for helping shape OpenIDE.
+        感谢你参与 OpenIDE 的功能设计。
 
   - type: textarea
     id: problem
@@ -29,8 +29,8 @@ body:
       label: Proposed solution / 建议方案
       description: Describe the behavior or workflow you would like to see. / 请描述希望看到的行为或操作流程。
       placeholder: |
-        I would like Lithe to ...
-        我希望 Lithe 能够……
+        I would like OpenIDE to ...
+        我希望 OpenIDE 能够……
     validations:
       required: true
 

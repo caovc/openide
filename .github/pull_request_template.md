@@ -66,7 +66,7 @@
 
 ### 多平台对齐
 
-Lithe 的目标是 macOS、Windows 与 Linux 能力对齐。必须选下面一项：
+OpenIDE 的目标是 macOS、Windows 与 Linux 能力对齐。必须选下面一项：
 
 - [ ] **三个平台都具备**：合入后 macOS、Windows 与 Linux 都具备该能力（本 PR 同时实现，或本 PR 补齐其余平台）
 - [ ] **只实现了部分平台**：已实现：　　；已为未实现的平台提交跟进 Issue：#
@@ -257,4 +257,4 @@ Windows 目前仍使用 v1 日志，Windows 改动沿用现有写法，并在此
 - [ ] 分支从最新的 `main` 创建；目标分支：feat、fix、docs 为 `main`，release 以发布流程要求为准
 - [ ] 以 Draft 提交，本地验证通过后才标记 ready
 - [ ] 没有无关改动，没有提交 `.build/`、`target/`、`dist/`、`.artifacts/` 等产物，没有凭据、个人路径和未脱敏的日志或截图
-- [ ] 本次构建、测试或预览启动的 Lithe 应用和子进程已全部关闭，没有进程残留
+- [ ] 本次构建、测试或预览启动的 OpenIDE 应用和子进程已全部关闭，没有进程残留

@@ -304,9 +304,9 @@ test('refuses a feed it cannot use', { timeout: 60000 }, async (t) => {
     ['upstream Lithe', (feed) => ({ ...feed, app: 'app.lithe.viva' }), /not OpenIDE's/],
     ['AutoBuild', (feed) => ({ ...feed, channel: 'autobuild' }), /stable OpenIDE update channel/],
     ['unexpected version', (feed) => ({ ...feed, latest: { ...feed.latest, version: '1.0.0-preview' } }), /invalid stable/],
-    ['upstream archive', (feed) => {
+    ['archive from another repository', (feed) => {
       const asset = feed.latest.assets[1];
-      asset.url = asset.url.replace('caovc/openide', '1lck/Lithe-IDEA');
+      asset.url = asset.url.replace('caovc/openide', 'example/unrelated-project');
       return feed;
     }, /outside the expected OpenIDE release/],
     ['another schema', (feed) => ({ ...feed, schema: 2 }), /format this installer does not know/],

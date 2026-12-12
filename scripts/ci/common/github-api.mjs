@@ -35,7 +35,7 @@ export function createGitHubClient({
       accept: "application/vnd.github+json",
       authorization: `Bearer ${token}`,
       "x-github-api-version": "2022-11-28",
-      "user-agent": "lithe-issue-automation",
+      "user-agent": "openide-issue-automation",
     };
     const init = {
       method,

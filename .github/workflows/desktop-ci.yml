@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 env:
-  # Use the release Core in CI too: Lithe-IDEA tests Go code against a pinned Core revision,
+  # OpenIDE tests Go code against a pinned release Core revision,
   # so sharing the ~13 MiB staged release Core across CI, AutoBuild and Release eliminates the
   # 700+ MiB debug staticlib, speeds up cgo linking, and pre-warms release caches for free.
   LITHE_DESKTOP_CORE_PROFILE: release

@@ -115,17 +115,29 @@ if (feed.app !== app || feed.channel !== channel) {
   throw new Error(`the published feed is for ${feed.app} ${feed.channel}, not ${app} ${channel}`);
 }
 const latest = feed.latest || {};
-const [a, b] = [parse(latest.version), parse(version)];
-const order = a.findIndex((n, i) => n !== b[i]);
+const compare = (a, b) => {
+  const index = a.findIndex((n, i) => n !== b[i]);
+  return index < 0 ? 0 : a[index] - b[index];
+};
+const target = parse(version);
+const order = compare(parse(latest.version), target);
 const assets = latest.assets || [];
-if (order >= 0 && a[order] > b[order]) {
+if (order > 0) {
   console.log(`newer ${latest.version}`);
-} else if (order >= 0) {
-  console.log(`base ${latest.version}`);
-  for (const asset of assets) console.log(`digest ${decodeURIComponent(asset.url.split("/").pop())} ${asset.sha256}`);
 } else {
-  const from = assets.flatMap((asset) => asset.patches || []).map((patch) => patch.from_version).find(Boolean);
-  console.log(`base ${from || ""}`);
+  const from = order < 0 ? latest.version :
+    assets.flatMap((asset) => asset.patches || []).map((patch) => patch.from_version).find(Boolean);
+  // OpenIDE stable starts at 0.1.0. The first release and retries have no earlier
+  // OpenIDE packages to patch from, even if a stale feed names an older archive.
+  if (!from || (channel === "stable" &&
+      (compare(parse(from), parse("0.1.0")) < 0 || compare(parse(from), target) >= 0))) {
+    console.log("base");
+  } else {
+    console.log(`base ${from}`);
+    if (order < 0) {
+      for (const asset of assets) console.log(`digest ${decodeURIComponent(asset.url.split("/").pop())} ${asset.sha256}`);
+    }
+  }
 }
 ' "$CURRENT" "$VERSION" "$(sed -n 's/^id = "\([^"]*\)"$/\1/p' "$ROOT_DIR/desktop/viva.toml" | head -n 1)" "$FEED_NAME"
 }
@@ -144,30 +156,6 @@ if [[ -n "$CURRENT" ]]; then
     sed -n 's/^digest //p' "$WORK/feed-read" > "$FEED_DIGESTS"
 fi
 
-# The first version whose Windows client installs a patch. Lithe 0.8.0 and 0.8.1 delete the
-# application a patch rebuilt once they quit, before Viva's helper has read it, so a patch quits
-# them without updating them (vivaui/viva#334); a client of those versions gets the full
-# installer instead. 0.8.1 installs it; 0.8.0 cannot update itself on Windows at all, because its
-# helper is started detached and exits before it runs (fixed by vivaui/viva 10c5b92 in 0.8.1),
-# so its users install a later version by hand. The version is the one the client runs, the
-# version the published feed offers, so the rule applies for as long as anyone still runs them.
-WINDOWS_PATCH_FROM="0.8.2"
-
-# Succeeds when MAJOR.MINOR.PATCH $1 is earlier than $2.
-version_before() {
-    local -a a b
-    local i
-    IFS=. read -ra a <<< "$1"
-    IFS=. read -ra b <<< "$2"
-    for i in 0 1 2; do
-        if ((a[i] != b[i])); then
-            ((a[i] < b[i]))
-            return
-        fi
-    done
-    return 1
-}
-
 PATCH_ARGS=()
 PATCHED=()
 if [[ -n "$PREVIOUS" ]]; then
@@ -178,10 +166,6 @@ if [[ -n "$PREVIOUS" ]]; then
             continue
         fi
         os="${BASH_REMATCH[1]}" arch="${BASH_REMATCH[2]}" ext="${BASH_REMATCH[3]}"
-        if [[ "$FEED_NAME" == stable && "$os" == windows ]] && version_before "$PREVIOUS" "$WINDOWS_PATCH_FROM"; then
-            printf '%s\n' "::notice::No delta update for $os/$arch from $PREVIOUS: its client cannot install a Windows patch, so it downloads the full installer."
-            continue
-        fi
         old="openide-$PREVIOUS-$os-$arch.$ext"
         mkdir -p "$WORK/previous/$os-$arch"
         if ! gh release download "$previous_tag" --repo "$GITHUB_REPOSITORY" --pattern "$old" \

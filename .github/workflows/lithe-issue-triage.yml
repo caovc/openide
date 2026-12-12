@@ -1,4 +1,4 @@
-name: Lithe issue triage
+name: OpenIDE issue triage
 
 on:
   issues:

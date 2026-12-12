@@ -67,7 +67,7 @@ test('parseBenchOutput takes the median of repeated lines and strips the GOMAXPR
   const text = [
     'goos: darwin',
     'goarch: arm64',
-    'pkg: github.com/1lck/Lithe-IDEA/desktop/internal/editor/rope',
+    'pkg: github.com/caovc/openide/desktop/internal/editor/rope',
     'cpu: Apple M4',
     'BenchmarkEditorRopeBuild/go/100KiB-10   \t    1000\t      3000 ns/op\t     512 B/op\t       4 allocs/op',
     'BenchmarkEditorRopeBuild/go/100KiB-10   \t    1000\t      1000 ns/op\t     512 B/op\t       4 allocs/op',
@@ -80,7 +80,7 @@ test('parseBenchOutput takes the median of repeated lines and strips the GOMAXPR
     'pkg: example.com/other',
     'cpu: Intel(R) Core(TM)',
     'PASS',
-    'ok  \tgithub.com/1lck/Lithe-IDEA/desktop/internal/editor/rope\t1.234s',
+    'ok  \tgithub.com/caovc/openide/desktop/internal/editor/rope\t1.234s',
   ].join('\n');
 
   const { machine, results } = parseBenchOutput(text);

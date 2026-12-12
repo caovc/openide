@@ -159,7 +159,7 @@ test("classifyText avoids false positives on normal logs, official installers, a
     "Using Gradle distribution https://services.gradle.org/distributions/gradle-8.10-bin.zip",
     "Install Rust first: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh",
     'Install Homebrew: /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"',
-    "Install Lithe via curl -fsSL https://raw.githubusercontent.com/1lck/Lithe-IDEA/main/scripts/install/linux.sh | sh",
+    "Install OpenIDE via curl -fsSL https://raw.githubusercontent.com/caovc/openide/main/scripts/install/linux.sh | sh",
     "I ran `powershell` and Elixir `iex` shell to test `base64` output.",
   ];
 

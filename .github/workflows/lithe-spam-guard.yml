@@ -1,4 +1,4 @@
-name: Lithe spam guard
+name: OpenIDE spam guard
 
 on:
   issue_comment:

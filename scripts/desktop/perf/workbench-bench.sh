@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the Lithe workbench performance baseline (the ^BenchmarkWorkbench benchmarks of the
+# Runs the OpenIDE workbench performance baseline (the ^BenchmarkWorkbench benchmarks of the
 # workbench package: start, opening a project, the project tree, Find in Files, console output,
 # an agent's streamed reply and typing in a file opened through the window) and reports the
 # results against desktop/benchmarks/workbench-budgets.json.

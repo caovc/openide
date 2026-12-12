@@ -494,7 +494,7 @@ test("desktop catalogs use declared shared translations and detect stale output"
   const file = path.join(root, "desktop/internal/i18n/shared.generated.go");
   const source = await readFile(file, "utf8");
   assert.match(source, /editor\.externalConflict/);
-  assert.match(source, /该文件已在 Lithe 外部更改/);
+  assert.match(source, /该文件已在 OpenIDE 外部更改/);
   assert.match(source, /desktop\.settings\.followSystemEffective/);
   assert.match(source, /Follow System \(\{effective\}\)/);
   await writeFile(file, `${source}// stale\n`);
@@ -657,7 +657,7 @@ test("desktop localization verifier tracks indirect variables, concat, and fmt.S
   await writeFile(file, `package workbench
 import (
 	"fmt"
-	"github.com/1lck/Lithe-IDEA/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/ui"
 )
 var title = "Should be shadowed"
@@ -683,15 +683,15 @@ test("desktop localization verifier parses shared lookup edge cases and rejects 
   const sample = path.join(sampleDir, "edge.go");
 
   // 1. Aliased import with bad key must still be caught.
-  await writeFile(sample, 'package sample\nimport tr "github.com/1lck/Lithe-IDEA/desktop/internal/i18n"\nvar s = tr.Shared(lang, "editor.notRegistered")\n');
+  await writeFile(sample, 'package sample\nimport tr "github.com/caovc/openide/desktop/internal/i18n"\nvar s = tr.Shared(lang, "editor.notRegistered")\n');
   assert.match(verify().stderr, /desktop key missing from shared\/i18n/);
 
   // 2. Dot import with bad key.
-  await writeFile(sample, 'package sample\nimport . "github.com/1lck/Lithe-IDEA/desktop/internal/i18n"\nvar s = Shared(lang, "editor.notRegistered")\n');
+  await writeFile(sample, 'package sample\nimport . "github.com/caovc/openide/desktop/internal/i18n"\nvar s = Shared(lang, "editor.notRegistered")\n');
   assert.match(verify().stderr, /desktop key missing from shared\/i18n/);
 
   // 3. Passing i18n.Shared as a bare function value.
-  await writeFile(sample, 'package sample\nimport "github.com/1lck/Lithe-IDEA/desktop/internal/i18n"\nvar fn = i18n.Shared\n');
+  await writeFile(sample, 'package sample\nimport "github.com/caovc/openide/desktop/internal/i18n"\nvar fn = i18n.Shared\n');
   assert.match(verify().stderr, /desktop shared lookup cannot be aliased or passed as a function value/);
 
   // 4. SharedFormat on parameterless key.
@@ -964,12 +964,12 @@ test("desktop localization verifier covers expanded UI structs, exemption scopin
     ["aliased textview.Spec", 'package custom\nimport tv "github.com/vivaui/viva/ui/textview"\nfunc f() {\n\t_ = tv.Spec{Label: "Console"}\n}\n', {}],
     ["dot-imported textview.Spec", 'package custom\nimport . "github.com/vivaui/viva/ui/textview"\nfunc f() {\n\t_ = Spec{Label: "Console"}\n}\n', {}],
     ["app.Config", 'package custom\nimport "github.com/vivaui/viva/app"\nfunc f() {\n\t_ = app.Config{Title: "Settings"}\n}\n', {}],
-    ["editorview.Config", 'package custom\nimport "github.com/1lck/Lithe-IDEA/desktop/internal/editorview"\nfunc f() {\n\t_ = editorview.Config{Label: "Untitled"}\n}\n', {}],
-    ["editorview.Messages", 'package custom\nimport "github.com/1lck/Lithe-IDEA/desktop/internal/editorview"\nfunc f() {\n\t_ = editorview.Messages{HideMinimap: "Hide Minimap"}\n}\n', {}],
+    ["editorview.Config", 'package custom\nimport "github.com/caovc/openide/desktop/internal/editorview"\nfunc f() {\n\t_ = editorview.Config{Label: "Untitled"}\n}\n', {}],
+    ["editorview.Messages", 'package custom\nimport "github.com/caovc/openide/desktop/internal/editorview"\nfunc f() {\n\t_ = editorview.Messages{HideMinimap: "Hide Minimap"}\n}\n', {}],
     ["components.AreaChart", 'package custom\nimport "github.com/vivaui/viva/components"\nfunc f() {\n\t_ = components.AreaChart{Label: "Usage"}\n}\n', {}],
     ["components.BarChart", 'package custom\nimport "github.com/vivaui/viva/components"\nfunc f() {\n\t_ = components.BarChart{Label: "Requests"}\n}\n', {}],
-    ["termview.Messages Label", 'package custom\nimport "github.com/1lck/Lithe-IDEA/desktop/internal/termview"\nfunc f() {\n\t_ = termview.Messages{Label: "Terminal"}\n}\n', {}],
-    ["termview.Messages ScrollbarLabel", 'package custom\nimport "github.com/1lck/Lithe-IDEA/desktop/internal/termview"\nfunc f() {\n\t_ = termview.Messages{ScrollbarLabel: "Scroll"}\n}\n', {}],
+    ["termview.Messages Label", 'package custom\nimport "github.com/caovc/openide/desktop/internal/termview"\nfunc f() {\n\t_ = termview.Messages{Label: "Terminal"}\n}\n', {}],
+    ["termview.Messages ScrollbarLabel", 'package custom\nimport "github.com/caovc/openide/desktop/internal/termview"\nfunc f() {\n\t_ = termview.Messages{ScrollbarLabel: "Scroll"}\n}\n', {}],
     ["hovercard.Card", 'package custom\nimport "github.com/vivaui/viva/ui/hovercard"\nfunc f() {\n\t_ = hovercard.Card{Title: "Details", Description: "More info"}\n}\n', {}],
   ]) {
     const res = analyzeGoLocalization(src, opts);

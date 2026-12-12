@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Times how fast Lithe and other editors answer Go code navigation and typing on macOS, the way a
+// Times how fast OpenIDE and other editors answer Go code navigation and typing on macOS, the way a
 // user sees it: from the key press to the frame on the display. It goes with ide-compare.mjs, which
-// compares the resources they use, and sets every editor up the same way (--go: Lithe with the Go
+// compares the resources they use, and sets every editor up the same way (--go: OpenIDE with the Go
 // plugin --lithe-plugin names, Zed with its built-in Go support, GoLand as it ships, each in a new
 // profile).
 //
@@ -23,7 +23,7 @@
 //         ("first response") and to the last change before the window stayed still for a second
 //         ("settled"; for typing a short pause is enough).
 //
-//         Hover is the pointer's in every editor, because Lithe has no other key for it than F1, and
+//         Hover is the pointer's in every editor, because OpenIDE has no other key for it than F1, and
 //         F1 can belong to another application. To find the word on screen, the caret, put inside
 //         it, is moved one character right and back with the arrow keys, which changes nothing in
 //         the file: the character it crossed is where the window changed, above the status bar. The
@@ -34,12 +34,12 @@
 //         includes the delay each editor waits before it shows a hover (HOVER_DELAYS). When the
 //         caret cannot be found three times running, that round is recorded as failed, with a
 //         picture of the window, and the next round goes on.
-//         Lithe and Zed start gopls through ide-compare-lsp-proxy.mjs, which logs every message,
+//         OpenIDE and Zed start gopls through ide-compare-lsp-proxy.mjs, which logs every message,
 //         so the time gopls itself took for each request is reported next to the screen time, with
 //         the requests each editor sent over the session and the settings it gave gopls. The proxy
-//         is a script in the profile: Zed is told its path in its settings, and Lithe finds it first
+//         is a script in the profile: Zed is told its path in its settings, and OpenIDE finds it first
 //         on PATH (with LITHE_SKIP_SHELL_ENV=1 and this script's PATH and Go variables, because
-//         Lithe would otherwise put the login shell's PATH, with the real gopls, in front).
+//         OpenIDE would otherwise put the login shell's PATH, with the real gopls, in front).
 //
 // The terminal running this script needs Accessibility (System Settings → Privacy & Security →
 // Accessibility) to press keys and Screen Recording to record the window. The keyboard input
@@ -89,7 +89,7 @@ const TYPED = 'lithebench';
 // Where each operation is pressed: the first line containing `find`, with the caret inside `word`
 // (or at the end of the line for typing, which is in a comment so the code stays valid).
 const DEFAULT_TARGETS = {
-  'Lithe-IDEA': {
+  'OpenIDE': {
     file: 'desktop/internal/workbench/app.go',
     definition: { find: 'core.NewOperation()', word: 'NewOperation' },
     hover: { find: 'a.logSink.Emit(', word: 'Emit' },
@@ -213,8 +213,8 @@ function parseOptions(args) {
   const unknown = options.ides.filter((id) => !KEYMAPS[id]);
   if (unknown.length > 0) throw new Error(`no key bindings for ${unknown.join(', ')}; known: ${Object.keys(KEYMAPS).join(', ')}`);
   if (!options.goFile) throw new Error('--go FILE is required');
-  if (options.ides.includes('lithe') && !options.plugin) throw new Error('--lithe-plugin ID is required with Lithe: the ID of the Go plugin installed in Lithe');
-  options.name ??= options.source === ROOT_DIR ? 'Lithe-IDEA' : path.basename(options.source);
+  if (options.ides.includes('lithe') && !options.plugin) throw new Error('--lithe-plugin ID is required with OpenIDE: the ID of the Go plugin installed in OpenIDE');
+  options.name ??= options.source === ROOT_DIR ? 'OpenIDE' : path.basename(options.source);
   options.targets ??= DEFAULT_TARGETS[options.name];
   if (!options.targets) throw new Error(`no targets for ${options.name}; give --targets FILE`);
   if (options.targets.file !== options.goFile) throw new Error(`the targets are in ${options.targets.file}, not ${options.goFile}`);
@@ -451,7 +451,7 @@ async function waitReady(ide, profile, project, lines, readyTimeoutSeconds) {
 
 // front brings the editor's window to the front by its process, as a click on the window would;
 // `open -a` could bring another running copy of the same application instead (the user's own
-// Lithe, when the measured one is a build of it).
+// OpenIDE, when the measured one is a build of it).
 async function front(driver, pid) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const now = await driver.send({ op: 'frontmost' });
@@ -750,7 +750,7 @@ function renderReport(results) {
     `- 项目：${results.project.repository} @ ${results.project.revision.slice(0, 12)}，文件 ${results.targets.file}`,
     `- Go：${results.go.go ?? '—'}；gopls：${results.go.gopls ?? '—'}`,
     `- 每个操作 ${results.settings.reps} 次，每次先用编辑器的文件搜索打开文件、用“跳到行”放好光标；时间从按键到屏幕上第一帧变化（首次响应），以及到画面静止 ${results.settings.settledQuietMs} ms 前的最后一次变化（稳定）`,
-    `- 悬停：三个编辑器都用鼠标指针停在词上触发（Lithe 除 F1 外没有悬停快捷键，F1 可能被其他应用占用，所以都不按键）。为了找到词在屏幕上的位置，把放在词里的光标用方向键右移一格再移回（不改文件），光标经过的那个字符就是指针的落点（状态栏不算）；指针平时停在标题栏中间，悬停时像真实鼠标一样沿着这一行从左边过来：先在左边两个字符处停 ${VIA_MS} ms（短于所有编辑器的悬停等待），再落到这个字符上；时间从指针落到字符上算起，包含编辑器自己的悬停等待：${Object.keys(results.ides).map((id) => `${results.ides[id].label} ${HOVER_DELAYS[id]?.ms ?? '?'} ms（${HOVER_DELAYS[id]?.source ?? '—'}）`).join('，')}`,
+    `- 悬停：三个编辑器都用鼠标指针停在词上触发（OpenIDE 除 F1 外没有悬停快捷键，F1 可能被其他应用占用，所以都不按键）。为了找到词在屏幕上的位置，把放在词里的光标用方向键右移一格再移回（不改文件），光标经过的那个字符就是指针的落点（状态栏不算）；指针平时停在标题栏中间，悬停时像真实鼠标一样沿着这一行从左边过来：先在左边两个字符处停 ${VIA_MS} ms（短于所有编辑器的悬停等待），再落到这个字符上；时间从指针落到字符上算起，包含编辑器自己的悬停等待：${Object.keys(results.ides).map((id) => `${results.ides[id].label} ${HOVER_DELAYS[id]?.ms ?? '?'} ms（${HOVER_DELAYS[id]?.source ?? '—'}）`).join('，')}`,
     `- 目标：${OPS.map((op) => `${op} ${results.targets[op].word}（第 ${results.targets[op].line} 行）`).join('，')}；打字在第 ${results.targets.typing.line} 行注释末尾`,
     '',
   ];

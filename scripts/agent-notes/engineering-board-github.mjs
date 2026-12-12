@@ -86,7 +86,7 @@ async function graphql(token, query, { fetchImpl = fetch, sleep = wait } = {}) {
                 headers: {
                     authorization: `bearer ${token}`,
                     "content-type": "application/json",
-                    "user-agent": "lithe-engineering-board",
+                    "user-agent": "openide-engineering-board",
                 },
                 body: JSON.stringify({ query }),
                 signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),

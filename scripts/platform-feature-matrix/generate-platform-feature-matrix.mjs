@@ -165,9 +165,9 @@ const csv = [csvHeader, ...csvRows].map((row) => row.map(escapeCsv).join(",")).j
 // Escape every source string: PR-controlled capability text must remain inert in published HTML.
 const escapeHtml = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const renderPlatformHtml = (entry) => `<strong>${escapeHtml(implementationDefinitions[entry.implementationStatus].label)}</strong><br>${escapeHtml(verificationDefinitions[entry.verificationStatus].label)}<details><summary>证据路径</summary><pre>${escapeHtml(entry.evidence.join("\n"))}</pre></details>`;
-const html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lithe 功能矩阵</title>
+const html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenIDE 功能矩阵</title>
 <style>body{font:16px system-ui;margin:2rem;line-height:1.6}table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:.5rem;text-align:left;vertical-align:top}pre{white-space:pre-wrap;overflow-wrap:anywhere}td{min-width:8rem}small{overflow-wrap:anywhere}.table{overflow-x:auto}</style>
-<h1>Lithe 功能矩阵</h1><p>数据版本：${escapeHtml(process.env.GITHUB_SHA ?? "本地工作树")}</p>
+<h1>OpenIDE 功能矩阵</h1><p>数据版本：${escapeHtml(process.env.GITHUB_SHA ?? "本地工作树")}</p>
 <p><a href="platform-parity-matrix.md">Markdown</a> · <a href="platform-parity-matrix.csv">CSV</a> · <a href="platform-feature-matrix.json">JSON</a></p>
 ${platforms.map(([platform, label]) => `<p>${label}：${escapeHtml(renderCounts(platform))}</p>`).join("")}
 <p>实现状态与运行验证相互独立；代码存在不代表已通过实机验收。</p>

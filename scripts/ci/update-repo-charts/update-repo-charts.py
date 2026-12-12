@@ -27,7 +27,7 @@ STAR_HISTORY_START_DATE = date(2026, 8, 2)
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo", required=True, help="Repository name, for example 1lck/Lithe-IDEA")
+    parser.add_argument("--repo", required=True, help="Repository name, for example caovc/openide")
     parser.add_argument("--stargazers", type=Path, required=True)
     parser.add_argument("--merged-pull-requests", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -149,7 +149,7 @@ def avatar_data_uri(url: str) -> str | None:
     try:
         avatar_request = request.Request(
             add_query_parameter(url, "s", "136"),
-            headers={"User-Agent": "Lithe-IDEA chart generator"},
+            headers={"User-Agent": "OpenIDE chart generator"},
         )
         with request.urlopen(avatar_request, timeout=10) as response:
             content_type = response.headers.get_content_type()

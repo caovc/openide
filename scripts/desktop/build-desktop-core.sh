@@ -234,7 +234,7 @@ PINNED_CORE_REPOSITORY="https://github.com/Lithe-IDEA/Lithe-core-rust.git"
 # main: outputStyle.decode turns console output with ANSI escapes into plain lines and styled
 # ranges, carrying each console's state from chunk to chunk, for the colors of the Run, Build and
 # Test consoles. It is on top of #43, squash-merged into main: processMemory.summarize
-# sorts the native process table into the parts of a Lithe instance (main process, language
+# sorts the native process table into the parts of an OpenIDE instance (main process, language
 # servers, plugin services, their child processes and the system helpers macOS holds the main
 # process responsible for) for the memory details of the status bar. It is on top of #42,
 # squash-merged into main: htmlPreview.site names the folder an HTML file is previewed from as a
@@ -456,7 +456,7 @@ PINNED_CORE_REPOSITORY="https://github.com/Lithe-IDEA/Lithe-core-rust.git"
 # Core main at 362cb813 (#260, on top of #251 and #259): #251's final daily usage overview,
 # #259's project-tree rules for compact folders, and #260's backups before the library rewrites an
 # agent's MCP, hooks and instruction files, with agentLibrary.read carrying each agent's backup and
-# agentProviders.restore putting back every file Lithe changed, with or without providers.
+# agentProviders.restore putting back every file OpenIDE changed, with or without providers.
 # Core main at e8ffcf73 (#261, on top of #260): the library writes only its own block in an
 # agent's instruction file, every instruction set has its own on switch and the agents it applies
 # to, agentLibrary.save answers what each following agent's file got, agentLibrary.apply imports
@@ -473,8 +473,8 @@ PINNED_CORE_REPOSITORY="https://github.com/Lithe-IDEA/Lithe-core-rust.git"
 # Core main at b6957ad6 (#279, on top of f3795c8b): the session cache writes each call again,
 # which #267 and #276 together broke for every scan; the AI window's Agents page uses #274's plans.
 # Core main at ff281f4f (#281, on top of b6957ad6): agentLibrary.serverProcesses no longer hides
-# what Core's own process started, so the AI window lists and ends the MCP servers of the agents
-# Lithe runs, whose Core runs in Lithe's process.
+# what Core's own process started, so the AI window lists and ends the MCP servers of agents
+# launched through the Core embedded in OpenIDE.
 # Core main at ca8ad216 (#286, on top of #283-#285): workspace.repositories prunes
 # .gitignore-ignored and manually excluded directories (merging active workspace.configureIndexing
 # policies while keeping workspace roots, containing repos, tracked submodules, and .worktrees).

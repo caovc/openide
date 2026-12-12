@@ -43,7 +43,7 @@ const TRUSTED_INSTALLER_PREFIXES = [
   "https://astral.sh/",
   "https://mise.run",
   "https://raw.githubusercontent.com/Homebrew/",
-  "https://raw.githubusercontent.com/1lck/Lithe-IDEA/",
+  "https://raw.githubusercontent.com/caovc/openide/",
   "https://raw.githubusercontent.com/Lithe-IDEA/",
   "https://raw.githubusercontent.com/nvm-sh/nvm/",
 ];

@@ -23,7 +23,7 @@ export const BOARD_SCHEMA = 1;
 export const SHARD_SIZE = 100;
 
 export const BOARD_CONFIG = {
-    primaryRepo: "1lck/Lithe-IDEA",
+    primaryRepo: "caovc/openide",
     // The workflow of primaryRepo that publishes the board to Pages. The published page links to
     // its run page and follows its runs; its scheduled check finds its last successful run by
     // this file name (scripts/ci/deploy-agent-notes-board/board-changed.mjs).
@@ -36,11 +36,11 @@ export const BOARD_CONFIG = {
         store: "Lithe-IDEA/Lithe-store",
         fork: "Lithe-IDEA/Lithe-viva",
         "上游": "vivaui/viva",
-        "桌面": "1lck/Lithe-IDEA",
-        "主仓库": "1lck/Lithe-IDEA",
+        "桌面": "caovc/openide",
+        "主仓库": "caovc/openide",
     },
     labels: {
-        "1lck/Lithe-IDEA": "Lithe",
+        "caovc/openide": "OpenIDE",
         "Lithe-IDEA/Lithe-core-rust": "Core",
         "Lithe-IDEA/Lithe-store": "Store",
         "Lithe-IDEA/Lithe-viva": "Viva fork",

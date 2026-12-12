@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the Lithe editor performance baseline (the ^BenchmarkEditor benchmarks of the rope, syntax
+# Runs the OpenIDE editor performance baseline (the ^BenchmarkEditor benchmarks of the rope, syntax
 # and editorview packages) and reports the results against desktop/benchmarks/editor-budgets.json.
 #
 # Usage:

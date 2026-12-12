@@ -4,10 +4,10 @@
  *
  * Usage:
  *   node scripts/ci/common/sync-cnb-release.mjs \
- *     --repo lithe-idea/Lithe-IDEA \
- *     --tag desktop-v0.9.0 \
- *     --title "Lithe Desktop 0.9.0" \
- *     --notes-file docs/releases/v0.9.0.md \
+ *     --repo "$CNB_MIRROR_REPO" \
+ *     --tag desktop-v0.1.0 \
+ *     --title "OpenIDE 0.1.0" \
+ *     --notes-file docs/releases/v0.1.0.md \
  *     --prerelease false \
  *     --make-latest true \
  *     --files dist/*.zip dist/*.dmg ...
@@ -420,14 +420,14 @@ async function ensureMirrorRepoMain(webBase, repo, token) {
   const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'cnb-mirror-init-'));
   try {
     await execFileAsync('git', ['init', '-b', 'main'], { cwd: tmpDir, env: gitEnv });
-    const readme = `# Lithe Desktop CNB Mirror\n\n`
-      + `Official release download mirror for [1lck/Lithe-IDEA](https://github.com/1lck/Lithe-IDEA) on CNB.\n`
+    const readme = `# OpenIDE CNB Mirror\n\n`
+      + `Official release download mirror for [caovc/openide](https://github.com/caovc/openide) on CNB.\n`
       + `See GitHub Releases for full source history, release notes, and issue tracking.\n`;
     await writeFile(path.join(tmpDir, 'README.md'), readme, 'utf8');
     await execFileAsync('git', ['add', 'README.md'], { cwd: tmpDir, env: gitEnv });
     await execFileAsync(
       'git',
-      ['-c', 'user.name=Lithe Release Bot', '-c', 'user.email=release-bot@lithe-idea.invalid', 'commit', '-m', 'chore: initialize CNB release download mirror'],
+      ['-c', 'user.name=OpenIDE Release Bot', '-c', 'user.email=release-bot@openide.invalid', 'commit', '-m', 'chore: initialize CNB release download mirror'],
       { cwd: tmpDir, env: gitEnv },
     );
     await execFileAsync('git', ['push', remote, 'HEAD:refs/heads/main'], {

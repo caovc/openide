@@ -7,7 +7,7 @@ import test from 'node:test';
 import { packageNames } from '../common/desktop-packages.mjs';
 import { runProcess } from '../../../.agents/skills/write-stable-tests/scripts/test-timing-lib.mjs';
 
-const REPO = 'example/lithe';
+const REPO = 'example/openide';
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
 // A fake gh serves releases from <root>/releases/<tag>/ and logs each call with whether it could
@@ -88,14 +88,14 @@ async function writePackage(dir, name, content = name) {
   await writeFile(path.join(dir, `${name}.sha256`), `${sha256(content)}  ${name}\n`);
 }
 
-// The archives the previous release (0.8.2 unless a test names another) holds: no Intel macOS
+// The archives the previous release (0.1.0 unless a test names another) holds: no Intel macOS
 // zip, and the rest with their .sha256.
-const previousArchives = (previous = '0.8.2') => [`openide-${previous}-darwin-arm64.zip`,
+const previousArchives = (previous) => [`openide-${previous}-darwin-arm64.zip`,
   `openide-${previous}-windows-amd64.zip`, `openide-${previous}-linux-amd64.tar.gz`, `openide-${previous}-linux-arm64.tar.gz`];
 
 // A stable feed offering version; for the previous release it lists that release's archives'
-// digests, all right but the Linux arm64 one, and for another version patches from 0.8.2.
-function stableFeed(version, app = 'io.github.caovc.openide', previous = version === '0.9.0' || version === '1.0.0' ? '0.8.2' : version) {
+// digests, all right but the Linux arm64 one, and for another version patches from 0.1.0.
+function stableFeed(version, app = 'io.github.caovc.openide', previous = version === '0.1.1' || version === '1.0.0' ? '0.1.0' : version) {
   const assets = previousArchives(previous).map((name) => {
     const [, os, arch] = /-(darwin|windows|linux)-(amd64|arm64)\./.exec(name);
     const digest = name.includes('linux-arm64') ? '0'.repeat(64) : sha256(name);
@@ -107,30 +107,32 @@ function stableFeed(version, app = 'io.github.caovc.openide', previous = version
   return JSON.stringify({ schema: 1, app, channel: 'stable', latest: { version, assets } });
 }
 
-async function publish({ feed, key = 'c2VjcmV0', viewError, previous = '0.8.2', cnbOut = false, mirror = '' } = {}) {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'lithe-update-feed-'));
+async function publish({ feed, key = 'c2VjcmV0', viewError, version = '0.1.1', previous = '0.1.0', cnbOut = false, mirror = '' } = {}) {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'openide-update-feed-'));
   try {
     for (const dir of ['scripts/ci/desktop-release', 'scripts/ci/common', 'scripts/desktop', 'desktop', 'docs/releases',
-      'bin', 'dist', 'releases/desktop-v0.9.0', `releases/desktop-v${previous}`]) {
+      'bin', 'dist', `releases/desktop-v${version}`, `releases/desktop-v${previous}`]) {
       await mkdir(path.join(root, dir), { recursive: true });
     }
     await copyFile(new URL('../common/publish-desktop-feed.sh', import.meta.url), path.join(root, 'scripts/ci/common/publish-desktop-feed.sh'));
     await copyFile(new URL('./publish-update-feed.sh', import.meta.url), path.join(root, 'scripts/ci/desktop-release/publish-update-feed.sh'));
     await copyFile(new URL('../common/desktop-packages.mjs', import.meta.url), path.join(root, 'scripts/ci/common/desktop-packages.mjs'));
-    await writeFile(path.join(root, 'desktop/viva.toml'), '[app]\nname = "OpenIDE"\nid = "io.github.caovc.openide"\nversion = "0.9.0"\n');
-    await writeFile(path.join(root, 'docs/releases/v0.9.0.md'), '## 中文\n\n新功能。\n\n## English\n\nNew things.\n');
+    await writeFile(path.join(root, 'desktop/viva.toml'), `[app]\nname = "OpenIDE"\nid = "io.github.caovc.openide"\nversion = "${version}"\n`);
+    await writeFile(path.join(root, `docs/releases/v${version}.md`), '## 中文\n\n新功能。\n\n## English\n\nNew things.\n');
     for (const [file, content] of Object.entries(executables)) {
       await writeFile(path.join(root, file), content);
       await chmod(path.join(root, file), 0o755);
     }
-    for (const name of packageNames('0.9.0')) await writePackage(path.join(root, 'dist'), name);
-    for (const name of previousArchives(previous)) await writePackage(path.join(root, `releases/desktop-v${previous}`), name);
+    for (const name of packageNames(version)) await writePackage(path.join(root, 'dist'), name);
+    if (previous) {
+      for (const name of previousArchives(previous)) await writePackage(path.join(root, `releases/desktop-v${previous}`), name);
+    }
     if (feed) {
       await mkdir(path.join(root, 'releases/desktop-update-feed'));
       await writeFile(path.join(root, 'releases/desktop-update-feed/stable.json'), feed);
     }
     const env = { ...process.env, PATH: `${root}/bin${path.delimiter}${process.env.PATH}`, FIXTURE_ROOT: root,
-      GH_TOKEN: 'token', GITHUB_REPOSITORY: REPO, DESKTOP_VERSION: '0.9.0', RELEASE_TAG: 'desktop-v0.9.0', GITHUB_SHA: 'abc1234' };
+      GH_TOKEN: 'token', GITHUB_REPOSITORY: REPO, DESKTOP_VERSION: version, RELEASE_TAG: `desktop-v${version}`, GITHUB_SHA: 'abc1234' };
     for (const name of ['VIVA_UPDATE_KEY', 'GITHUB_STEP_SUMMARY', 'FIXTURE_VIEW_ERROR', 'CNB_FEED_OUT_DIR', 'CNB_MIRROR_REPO']) delete env[name];
     if (key) env.VIVA_UPDATE_KEY = key;
     if (viewError) env.FIXTURE_VIEW_ERROR = viewError;
@@ -173,29 +175,29 @@ test('without a signing key nothing is published', { timeout: 30000 }, () => che
   assert.equal(await run.exists('viva-args'), false);
 }));
 
-test('the first stable feed lists the full packages and creates the feed release', { timeout: 30000 }, () => check({}, async (run) => {
+test('the first stable feed lists the full packages and creates the feed release', { timeout: 30000 }, () => check({ version: '0.1.0', previous: '' }, async (run) => {
   assert.equal(run.code, 0, run.stderr);
   const args = await run.read('viva-args');
   assert.match(args, /^-channel\nstable$/m);
-  assert.match(args, new RegExp(`^-base-url\\nhttps://github.com/${REPO}/releases/download/desktop-v0.9.0$`, 'm'));
+  assert.match(args, new RegExp(`^-base-url\\nhttps://github.com/${REPO}/releases/download/desktop-v0.1.0$`, 'm'));
   assert.doesNotMatch(args, /-patch-from/);
   // The updater installs the macOS zips, the Windows installer and zip and the Linux tar.gz only.
-  assert.deepEqual((await run.read('viva-archives')).trim().split('\n').sort(), packageNames('0.9.0')
+  assert.deepEqual((await run.read('viva-archives')).trim().split('\n').sort(), packageNames('0.1.0')
     .filter((name) => /\.zip$|-setup\.exe$|\.tar\.gz$/.test(name)).sort());
   assert.match(await run.read('gh-log'), /^release create desktop-update-feed [^]*?--prerelease --latest=false --target abc1234 key=no$/m);
   assert.equal(await run.read('uploads'),
     'desktop-update-feed stable.notes.md\ndesktop-update-feed stable.json\ndesktop-update-feed stable.json.sig\n');
   assert.equal(await run.read('releases/desktop-update-feed/stable.notes.md'),
-    '<!-- lithe-update-notes version=0.9.0 -->\n## 中文\n\n新功能。\n\n## English\n\nNew things.\n');
+    '<!-- lithe-update-notes version=0.1.0 -->\n## 中文\n\n新功能。\n\n## English\n\nNew things.\n');
   await assertKeyReachesVivaAlone(run);
 }));
 
 test('a feed offering the previous version makes delta updates from its verified archives', { timeout: 30000 },
-  () => check({ feed: stableFeed('0.8.2') }, async (run) => {
+  () => check({ feed: stableFeed('0.1.0') }, async (run) => {
     assert.equal(run.code, 0, run.stderr);
     const args = await run.read('viva-args');
     for (const platform of ['darwin/arm64', 'windows/amd64', 'linux/amd64']) {
-      assert.match(args, new RegExp(`^${platform}=0\\.8\\.2=.*openide-0\\.8\\.2-${platform.replace('/', '-')}\\.(zip|tar\\.gz)$`, 'm'));
+      assert.match(args, new RegExp(`^${platform}=0\\.1\\.0=.*openide-0\\.1\\.0-${platform.replace('/', '-')}\\.(zip|tar\\.gz)$`, 'm'));
     }
     // Intel macOS has no previous archive and the Linux arm64 one differs from the feed.
     assert.doesNotMatch(args, /darwin\/amd64=|linux\/arm64=/);
@@ -203,53 +205,48 @@ test('a feed offering the previous version makes delta updates from its verified
     assert.match(run.stdout, /::warning::No delta update for linux\/arm64: .* does not match/);
     // The patches are up before the feed that lists them, and the feed release is reused.
     assert.equal(await run.read('uploads'), [
-      'desktop-v0.9.0 openide-0.9.0-darwin-arm64.zip.0.8.2.patch',
-      'desktop-v0.9.0 openide-0.9.0-linux-amd64.tar.gz.0.8.2.patch',
-      'desktop-v0.9.0 openide-0.9.0-windows-amd64.zip.0.8.2.patch',
+      'desktop-v0.1.1 openide-0.1.1-darwin-arm64.zip.0.1.0.patch',
+      'desktop-v0.1.1 openide-0.1.1-linux-amd64.tar.gz.0.1.0.patch',
+      'desktop-v0.1.1 openide-0.1.1-windows-amd64.zip.0.1.0.patch',
       'desktop-update-feed stable.notes.md', 'desktop-update-feed stable.json', 'desktop-update-feed stable.json.sig', ''].join('\n'));
     assert.doesNotMatch(await run.read('gh-log'), /release create/);
     await assertKeyReachesVivaAlone(run);
   }));
 
-// Lithe 0.8.0 and 0.8.1 delete a rebuilt Windows application before the updater's helper copies
-// it, so a Windows patch from either quits Lithe without updating it (vivaui/viva#334). Their
-// users get the full installer, which 0.8.1 installs (0.8.0 cannot update itself on Windows).
-for (const previous of ['0.8.0', '0.8.1']) {
-  test(`a Windows client of ${previous} gets the full installer, not a patch`, { timeout: 30000 },
-    () => check({ feed: stableFeed(previous), previous }, async (run) => {
+for (const [scenario, feed] of [
+  ['an older feed', stableFeed('0.0.9')],
+  ['a retry carrying a stale patch', stableFeed('0.1.0', undefined, '0.0.9')],
+]) {
+  test(`OpenIDE 0.1.0 only serves full packages with ${scenario}`, { timeout: 30000 },
+    () => check({ feed, version: '0.1.0', previous: '0.0.9' }, async (run) => {
       assert.equal(run.code, 0, run.stderr);
-      const args = await run.read('viva-args');
-      assert.doesNotMatch(args, /windows\/amd64=/);
-      for (const platform of ['darwin/arm64', 'linux/amd64']) {
-        assert.match(args, new RegExp(`^${platform}=${previous.replaceAll('.', '\\.')}=`, 'm'));
-      }
-      assert.match(run.stdout, new RegExp(`::notice::No delta update for windows/amd64 from ${previous.replaceAll('.', '\\.')}:`));
-      assert.doesNotMatch(await run.read('uploads'), /windows-amd64\.zip\.[0-9.]+\.patch/);
-      // The installer and the zip are still listed, so the client downloads the installer.
-      assert.match(await run.read('viva-archives'), /^openide-0\.9\.0-windows-amd64-setup\.exe$/m);
+      assert.doesNotMatch(await run.read('viva-args'), /-patch-from/);
+      assert.doesNotMatch(await run.read('gh-log'), /release download desktop-v/);
+      assert.doesNotMatch(await run.read('uploads'), /\.patch/);
+      assert.match(await run.read('viva-archives'), /^openide-0\.1\.0-windows-amd64-setup\.exe$/m);
     }));
 }
 
 test('publishing the offered version again patches from the same version', { timeout: 30000 },
-  () => check({ feed: stableFeed('0.9.0') }, async (run) => {
+  () => check({ feed: stableFeed('0.1.1') }, async (run) => {
     assert.equal(run.code, 0, run.stderr);
     const args = await run.read('viva-args');
     for (const platform of ['darwin/arm64', 'windows/amd64', 'linux/amd64', 'linux/arm64']) {
-      assert.match(args, new RegExp(`^${platform}=0\\.8\\.2=`, 'm'));
+      assert.match(args, new RegExp(`^${platform}=0\\.1\\.0=`, 'm'));
     }
-    assert.match(run.stdout, /Delta updates from 0\.8\.2/);
+    assert.match(run.stdout, /Delta updates from 0\.1\.0/);
   }));
 
 test('a feed offering a later version is left as it is', { timeout: 30000 }, () => check({ feed: stableFeed('1.0.0') }, async (run) => {
   assert.equal(run.code, 0, run.stderr);
-  assert.match(run.stdout, /already offers 1\.0\.0, later than 0\.9\.0/);
+  assert.match(run.stdout, /already offers 1\.0\.0, later than 0\.1\.1/);
   assert.equal(await run.exists('viva-args'), false);
   assert.equal(await run.exists('uploads'), false);
 }));
 
 for (const [name, options] of [
   ['a feed release that cannot be read', { viewError: 'HTTP 502: Bad Gateway' }],
-  ['a published feed for another application', { feed: stableFeed('0.8.2', 'app.other') }],
+  ['a published feed for another application', { feed: stableFeed('0.1.0', 'app.other') }],
 ]) {
   test(`${name} fails the run before anything is published`, { timeout: 30000 }, () => check(options, async (run) => {
     assert.notEqual(run.code, 0);
@@ -266,17 +263,17 @@ test('an unconfigured mirror never signs a feed for the upstream repository', { 
   }));
 
 test('CNB_FEED_OUT_DIR writes a separately signed CNB feed, notes, patches and previous version', { timeout: 30000 },
-  () => check({ feed: stableFeed('0.8.2'), cnbOut: true, mirror: 'example/openide' }, async (run) => {
+  () => check({ feed: stableFeed('0.1.0'), cnbOut: true, mirror: 'example/openide' }, async (run) => {
     assert.equal(run.code, 0, run.stderr);
     const args = await run.read('viva-args');
-    assert.match(args, /^-base-url\nhttps:\/\/cnb\.cool\/example\/openide\/-\/releases\/download\/desktop-v0\.9\.0$/m);
-    assert.match(args, /^-notes\nhttps:\/\/cnb\.cool\/example\/openide\/-\/releases\/tag\/desktop-v0\.9\.0$/m);
+    assert.match(args, /^-base-url\nhttps:\/\/cnb\.cool\/example\/openide\/-\/releases\/download\/desktop-v0\.1\.1$/m);
+    assert.match(args, /^-notes\nhttps:\/\/cnb\.cool\/example\/openide\/-\/releases\/tag\/desktop-v0\.1\.1$/m);
     assert.equal(await run.exists('cnb-out/stable.json'), true);
     assert.equal(await run.exists('cnb-out/stable.json.sig'), true);
     assert.equal(await run.read('cnb-out/stable.notes.md'),
-      '<!-- lithe-update-notes version=0.9.0 -->\n## 中文\n\n新功能。\n\n## English\n\nNew things.\n');
-    assert.equal((await run.read('cnb-out/previous-version.txt')).trim(), '0.8.2');
-    assert.equal(await run.exists('cnb-out/patches/openide-0.9.0-darwin-arm64.zip.0.8.2.patch'), true);
-    assert.equal(await run.exists('cnb-out/patches/openide-0.9.0-windows-amd64.zip.0.8.2.patch'), true);
+      '<!-- lithe-update-notes version=0.1.1 -->\n## 中文\n\n新功能。\n\n## English\n\nNew things.\n');
+    assert.equal((await run.read('cnb-out/previous-version.txt')).trim(), '0.1.0');
+    assert.equal(await run.exists('cnb-out/patches/openide-0.1.1-darwin-arm64.zip.0.1.0.patch'), true);
+    assert.equal(await run.exists('cnb-out/patches/openide-0.1.1-windows-amd64.zip.0.1.0.patch'), true);
     await assertKeyReachesVivaAlone(run);
   }));

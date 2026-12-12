@@ -649,7 +649,7 @@ function hasVisibleLetters(text) {
 const IMPORT_SPECS = [
   {
     key: "i18n",
-    paths: ["github.com/1lck/Lithe-IDEA/desktop/internal/i18n"],
+    paths: ["github.com/caovc/openide/desktop/internal/i18n"],
     defaultAlias: "i18n",
     requireImportedForDefault: true,
     ui: false,
@@ -704,13 +704,13 @@ const IMPORT_SPECS = [
   },
   {
     key: "editorview",
-    paths: ["github.com/1lck/Lithe-IDEA/desktop/internal/editorview"],
+    paths: ["github.com/caovc/openide/desktop/internal/editorview"],
     defaultAlias: "editorview",
     ui: true,
   },
   {
     key: "termview",
-    paths: ["github.com/1lck/Lithe-IDEA/desktop/internal/termview"],
+    paths: ["github.com/caovc/openide/desktop/internal/termview"],
     defaultAlias: "termview",
     ui: true,
   },

@@ -1,4 +1,4 @@
-name: Lithe issue claim
+name: OpenIDE issue claim
 
 on:
   issue_comment:

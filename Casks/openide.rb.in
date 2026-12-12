@@ -1,0 +1,35 @@
+# Unpublished template. After signed OpenIDE DMGs have been released, verify
+# both downloads and replace the version and SHA-256 placeholders with their
+# actual values before publishing this file as Casks/openide.rb.
+cask "openide" do
+  arch arm: "arm64", intel: "amd64"
+
+  version "__VERSION__"
+  sha256 arm:   "__ARM64_SHA256__",
+         intel: "__AMD64_SHA256__"
+
+  url "https://github.com/caovc/openide/releases/download/desktop-v#{version}/openide-#{version}-darwin-#{arch}.dmg"
+  name "OpenIDE"
+  desc "Native code editor and data science workbench"
+  homepage "https://github.com/caovc/openide"
+
+  livecheck do
+    url :homepage
+    regex(/^desktop-v?(\d+(?:\.\d+)+)$/i)
+    strategy :github_latest
+  end
+
+  # The client checks the signed update feed and updates itself in place.
+  auto_updates true
+  depends_on macos: :ventura
+
+  app "OpenIDE.app"
+
+  uninstall quit: "io.github.caovc.openide"
+
+  # Leave shared profile and log directories untouched.
+  zap trash: [
+    "~/Library/Preferences/io.github.caovc.openide.plist",
+    "~/Library/Saved Application State/io.github.caovc.openide.savedState",
+  ]
+end

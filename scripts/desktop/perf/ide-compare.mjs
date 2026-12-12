@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Compares the resources Lithe and other editors use on macOS when they open the same project
+// Compares the resources OpenIDE and other editors use on macOS when they open the same project
 // with no plugins installed: time to the main window, time until the processor goes quiet, memory,
 // idle processor use, processes and threads, install size and the disk their profile grows to.
 //
@@ -10,17 +10,17 @@
 //   node scripts/desktop/perf/ide-compare.mjs report RESULTS.json
 //
 // --go FILE compares Go support instead: every editor opens FILE (relative to the project) as well
-// as the project, Lithe with the Go plugin whose ID --lithe-plugin gives (required with Lithe; the
-// scripts name no plugin of their own), copied as it is installed in Lithe on this machine, Zed
-// with its built-in Go support and GoLand as it ships. Lithe and Zed start the same gopls from
+// as the project, OpenIDE with the Go plugin whose ID --lithe-plugin gives (required with OpenIDE; the
+// scripts name no plugin of their own), copied as it is installed in OpenIDE on this machine, Zed
+// with its built-in Go support and GoLand as it ships. OpenIDE and Zed start the same gopls from
 // PATH; each launch of them gets a gopls cache of its own in the profile (GOPLSCACHE), which the
 // first open starts empty, like GoLand's index. The quiet moment then means the language server
 // has finished loading the project too, and gopls's memory and processor time are reported on
 // their own.
 // --source DIR is the Git checkout cloned for every editor (default this repository) and --name
-// the folder name of the clones (default Lithe-IDEA for this repository, else DIR's name).
+// the folder name of the clones (default OpenIDE for this repository, else DIR's name).
 //
-// run     Clones the Lithe repository at --revision (default HEAD) once per editor, so files an
+// run     Clones the OpenIDE repository at --revision (default HEAD) once per editor, so files an
 //         editor writes into the project are not seen by another, and gives every editor a new,
 //         isolated profile with nothing installed: the plugins and extensions a fresh install
 //         ships with are left as they are, nothing else is added, and the automatic update check
@@ -28,7 +28,7 @@
 //         opens the project once in its new profile (the "first open": a JetBrains IDE builds its
 //         indexes here), then reopens it --repeats times in rounds that rotate the order of the
 //         editors. Every launch goes through `open -n`, like a launch from the Finder, and is
-//         sampled by ide-compare-sampler-macos.c, which counts memory the way Lithe's status bar
+//         sampled by ide-compare-sampler-macos.c, which counts memory the way OpenIDE's status bar
 //         does. After a launch the instance is terminated and every process of it is checked to be
 //         gone before the next one starts. Results go to --out (default
 //         .artifacts/ide-compare/<time>/). Profiles and project copies go to --work (default a new
@@ -84,9 +84,9 @@ const IDES = {
     quitSeconds: 20,
     profileNote: 'shadow $HOME whose Library/Application Support and Caches are empty; no plugins',
     prepare(profile, setup) {
-      // Lithe reads its configuration from os.UserConfigDir(), which follows $HOME, so the
+      // OpenIDE reads its configuration from os.UserConfigDir(), which follows $HOME, so the
       // profile is a home of its own. Everything else of the real home (shell start files, Git
-      // configuration, toolchains) is linked, so the login environment Lithe reads at start is
+      // configuration, toolchains) is linked, so the login environment OpenIDE reads at start is
       // the user's.
       makeShadowHome(profile);
       const config = path.join(profile, 'Library', 'Application Support', 'Lithe Desktop');
@@ -97,7 +97,7 @@ const IDES = {
         // shadow home empties; the other editors use the user's, so these are linked back.
         linkReal(profile, path.join('Library', 'Application Support', 'go'));
         linkReal(profile, path.join('Library', 'Caches', 'go-build'));
-        return installLitheGoSupport(config, setup);
+        return installOpenIDEGoSupport(config, setup);
       }
       return null;
     },
@@ -108,7 +108,7 @@ const IDES = {
     },
     profileDirs: (profile) => [path.join(profile, 'Library', 'Application Support'), path.join(profile, 'Library', 'Caches')],
     go: {
-      note: 'the Go plugin --lithe-plugin names, as installed in Lithe on this machine (its gopls from PATH); the file opens through a saved editor session; gopls cache in the profile (GOPLSCACHE)',
+      note: 'the Go plugin --lithe-plugin names, as installed in OpenIDE on this machine (its gopls from PATH); the file opens through a saved editor session; gopls cache in the profile (GOPLSCACHE)',
       indexDirs: (profile) => [path.join(profile, 'gopls-cache')],
     },
   },
@@ -258,19 +258,19 @@ const IDES = {
   },
 };
 
-// installLitheGoSupport puts the Go plugin --lithe-plugin names (setup.plugin), as installed in
-// Lithe on this machine, into a new Lithe configuration: the installed files, the user's approval
+// installOpenIDEGoSupport puts the Go plugin --lithe-plugin names (setup.plugin), as installed in
+// OpenIDE on this machine, into a new OpenIDE configuration: the installed files, the user's approval
 // of exactly that version and nothing else, the plugin turned on, and an editor session that
-// reopens the Go file, because Lithe opens only the project from its command line. Lithe checks
+// reopens the Go file, because OpenIDE opens only the project from its command line. OpenIDE checks
 // the files against the approval on start, so they are copied unchanged.
-function installLitheGoSupport(config, setup) {
+function installOpenIDEGoSupport(config, setup) {
   const id = setup.plugin;
   const real = path.join(HOME, 'Library', 'Application Support', 'Lithe Desktop');
   const installed = path.join(real, 'plugins', id);
   const versions = fs.existsSync(installed) ? fs.readdirSync(installed).sort((a, b) => b.localeCompare(a, 'en', { numeric: true })) : [];
   const approvals = JSON.parse(fs.readFileSync(path.join(real, 'plugin-approvals.json'), 'utf8'));
   const version = versions.find((v) => approvals.plugins?.[id]?.[v]);
-  if (!version) throw new Error(`install and approve ${id} in Lithe first (none under ${installed})`);
+  if (!version) throw new Error(`install and approve ${id} in OpenIDE first (none under ${installed})`);
   const target = path.join(config, 'plugins', id, version);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   run1('ditto', [path.join(installed, version), target]);
@@ -365,7 +365,7 @@ function parseOptions(args) {
     else if (arg === '--lithe-plugin') options.plugin = value();
     else usage();
   }
-  options.name ??= options.source === ROOT_DIR ? 'Lithe-IDEA' : path.basename(options.source);
+  options.name ??= options.source === ROOT_DIR ? 'OpenIDE' : path.basename(options.source);
   for (const id of options.ides) {
     if (!IDES[id]) throw new Error(`unknown editor ${id}; known: ${Object.keys(IDES).join(', ')}`);
   }
@@ -377,7 +377,7 @@ function parseOptions(args) {
       if (!IDES[id].go) throw new Error(`${IDES[id].label} has no Go comparison; leave it out of --ides`);
     }
     if (options.ides.includes('lithe') && !options.plugin) {
-      throw new Error('--go with Lithe needs --lithe-plugin ID, the ID of the Go plugin installed in Lithe');
+      throw new Error('--go with OpenIDE needs --lithe-plugin ID, the ID of the Go plugin installed in OpenIDE');
     }
   }
   if (!(options.duration > TAIL_SECONDS) || !(options.firstDuration > TAIL_SECONDS) || !(options.repeats >= 0)) {
@@ -875,7 +875,7 @@ function renderReport(results) {
   const header = ['编辑器', '项目窗口出现', '启动到空闲', '稳定内存', '峰值内存', '空闲 CPU', '累计 CPU 时间', '进程数', '线程数'];
   const m = results.machine;
   const lines = [];
-  lines.push('# Lithe 与其他编辑器的资源对比（0 插件）', '');
+  lines.push('# OpenIDE 与其他编辑器的资源对比（0 插件）', '');
   lines.push(`- 机器：${m.cpu}，${m.cores} 核，${(m.memoryBytes / 2 ** 30).toFixed(0)} GiB，${m.os}`);
   lines.push(`- 项目：${results.project.repository} @ ${results.project.revision.slice(0, 9)}（${results.project.files} 个文件）`);
   lines.push(

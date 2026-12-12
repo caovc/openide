@@ -1,7 +1,7 @@
 // Samples the memory, processor time, processes and windows of one running IDE instance, for
 // scripts/desktop/perf/ide-compare.mjs. macOS only.
 //
-// The instance is found and summed the way Lithe's status bar memory readout does it
+// The instance is found and summed the way OpenIDE's status bar memory readout does it
 // (desktop/internal/sysinfo/process_darwin.go and processMemory.summarize in Lithe-core-rust), so
 // every IDE is measured with the same rule:
 //

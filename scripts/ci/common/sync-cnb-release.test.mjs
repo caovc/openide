@@ -46,7 +46,7 @@ function startMockCNB({ failFirstUpload = false, requireExistingTag = false } = 
       return;
     }
 
-    if (url.pathname === '/lithe-idea/Lithe-IDEA/-/git/tags' && req.method === 'POST') {
+    if (url.pathname === '/caovc/openide/-/git/tags' && req.method === 'POST') {
       const body = JSON.parse(rawBody.toString('utf8'));
       gitTags.add(`${body.name}@${body.target}`);
       events.push(`POST git tag ${body.name}@${body.target}`);
@@ -55,7 +55,7 @@ function startMockCNB({ failFirstUpload = false, requireExistingTag = false } = 
       return;
     }
 
-    const prefix = '/lithe-idea/Lithe-IDEA/-/releases';
+    const prefix = '/caovc/openide/-/releases';
     if (url.pathname === prefix && req.method === 'GET') {
       const page = Number(url.searchParams.get('page') || '1');
       const items = page === 1 ? [...releases.values()] : [];
@@ -193,15 +193,15 @@ test('sync-cnb-release creates/updates release, retries transient 502, prunes st
 
     // Create 0.8.8, 0.8.9, 0.8.10, and stale asset on 0.8.10
     await run([
-      '--repo', 'lithe-idea/Lithe-IDEA', '--tag', 'desktop-v0.8.8',
+      '--repo', 'caovc/openide', '--tag', 'desktop-v0.8.8',
       '--notes', 'old', '--skip-git-push', '--files', f2,
     ]);
     await run([
-      '--repo', 'lithe-idea/Lithe-IDEA', '--tag', 'desktop-v0.8.9',
+      '--repo', 'caovc/openide', '--tag', 'desktop-v0.8.9',
       '--notes', 'base', '--skip-git-push', '--files', f1,
     ]);
     await run([
-      '--repo', 'lithe-idea/Lithe-IDEA', '--tag', 'desktop-v0.8.10',
+      '--repo', 'caovc/openide', '--tag', 'desktop-v0.8.10',
       '--notes', 'pre-existing', '--skip-git-push', '--files', f2,
     ]);
 
@@ -209,8 +209,8 @@ test('sync-cnb-release creates/updates release, retries transient 502, prunes st
     await writeFile(f3, 'v0.8.11');
     // Update desktop-v0.8.10 with f3, prune stale f2, and prune desktop-v* keeping 1 + protecting 0.8.9.
     await run([
-      '--repo', 'lithe-idea/Lithe-IDEA', '--tag', 'desktop-v0.8.10',
-      '--title', 'Lithe Desktop 0.8.10', '--notes', 'updated',
+      '--repo', 'caovc/openide', '--tag', 'desktop-v0.8.10',
+      '--title', 'OpenIDE 0.8.10', '--notes', 'updated',
       '--prerelease', 'false', '--make-latest', 'true',
       '--skip-git-push', '--prune-assets',
       '--prune-releases-prefix', 'desktop-v', '--keep-releases', '1',
@@ -239,7 +239,7 @@ test('sync-cnb-release fails cleanly without CNB_TOKEN and parses options', asyn
   delete process.env.CNB_TOKEN;
   try {
     await assert.rejects(
-      () => run(['--repo', 'lithe-idea/Lithe-IDEA', '--tag', 'desktop-v0.9.0']),
+      () => run(['--repo', 'caovc/openide', '--tag', 'desktop-v0.9.0']),
       /CNB_TOKEN is not set/,
     );
     const parsed = parseArgs(['--repo', 'a/b', '--tag', 't', '--ensure-mirror-repo', '--target-commitish', 'main', '--files', 'x', 'y', '--prune-assets']);
@@ -263,7 +263,7 @@ test('sync-cnb-release passes target_commitish and falls back to POST git tag on
     await writeFile(f1, '{}');
 
     await run([
-      '--repo', 'lithe-idea/Lithe-IDEA', '--tag', 'desktop-update-feed',
+      '--repo', 'caovc/openide', '--tag', 'desktop-update-feed',
       '--notes', 'feed', '--skip-git-push', '--files', f1,
     ]);
     assert.ok(mock.events.includes('POST git tag desktop-update-feed@main'));

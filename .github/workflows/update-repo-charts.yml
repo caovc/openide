@@ -1,9 +1,6 @@
 name: Update README charts
 
 on:
-  schedule:
-    # GitHub Actions cron uses UTC. This runs at 09:17 Beijing time.
-    - cron: "17 1 * * *"
   workflow_dispatch:
 
 permissions:
@@ -18,7 +15,7 @@ env:
 
 jobs:
   update:
-    if: github.repository == '1lck/Lithe-IDEA'
+    if: github.repository == 'caovc/openide'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -75,4 +72,4 @@ jobs:
           git -C "$asset_repo" config user.name "github-actions[bot]"
           git -C "$asset_repo" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git -C "$asset_repo" commit --quiet -m "docs: refresh README charts"
-          git -C "$asset_repo" push --quiet --force origin "HEAD:${ASSETS_BRANCH}"
+          git -C "$asset_repo" push --quiet origin "HEAD:${ASSETS_BRANCH}"

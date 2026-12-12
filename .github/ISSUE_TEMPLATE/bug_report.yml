@@ -1,5 +1,5 @@
 name: Bug report / 问题报告
-description: Report a reproducible problem in Lithe / 报告可复现的问题
+description: Report a reproducible problem in OpenIDE / 报告可复现的问题
 title: "[Bug] "
 labels:
   - bug
@@ -12,7 +12,7 @@ body:
     attributes:
       value: |
         Thanks for taking the time to report a problem.
-        感谢你帮助改进 Lithe。请尽量提供完整的复现信息。
+        感谢你帮助改进 OpenIDE。请尽量提供完整的复现信息。
 
   - type: dropdown
     id: platform
@@ -57,7 +57,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Lithe version / Lithe 版本
+      label: OpenIDE version / OpenIDE 版本
       description: Include the release version or commit SHA. / 请填写发布版本或 commit SHA。
       placeholder: "For example: 0.1.7 or 4df498e"
     validations:

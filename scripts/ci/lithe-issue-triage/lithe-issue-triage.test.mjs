@@ -9,7 +9,7 @@ const silent = { warn() {}, log() {} };
 const formBody = [
   "### Platform / 平台", "", "Windows", "",
   "### Area / 模块", "", "Git", "",
-  "### Lithe version / Lithe 版本", "", "0.6.1", "",
+  "### OpenIDE version / OpenIDE 版本", "", "0.6.1", "",
   "### Priority / 优先级", "", "P1 - important", "",
   "### Steps to reproduce / 复现步骤", "", "1. edit a file",
 ].join("\n");
@@ -105,6 +105,7 @@ const opened = (item, sender = item.user.login) => ({ action: "opened", issue: s
 test("form use is recognised by its label or by all required fields", () => {
   assert.equal(usedForm(issue({ body: "", labels: [{ name: "issue-form:bug" }] })), true);
   assert.equal(usedForm(issue()), true);
+  assert.equal(usedForm(issue({ body: formBody.replaceAll("OpenIDE", "Lithe") })), true);
   assert.equal(usedForm(issue({ body: "改了文件以后左边的git状态不变" })), false);
   assert.equal(usedForm(issue({ body: "### Platform / 平台\n\nWindows" })), false);
 });
