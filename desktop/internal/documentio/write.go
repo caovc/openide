@@ -2,6 +2,7 @@
 package documentio
 
 import (
+	"context"
 	"errors"
 	"hash/fnv"
 	"io"
@@ -51,15 +52,32 @@ func writeLock(path string) *sync.Mutex {
 // On Unix the staged file has private permissions because the removed file's metadata
 // can no longer be recovered reliably. On Windows it inherits the directory's ACL.
 func WriteMissing(path string, data []byte) (err error) {
-	return writeMissing(path, Bytes(data), maxBytes)
+	return writeMissing(context.Background(), path, Bytes(data), maxBytes)
 }
 
 // WriteMissingText is WriteMissing for content that is not held as one slice, within limit.
 func WriteMissingText(path string, data Text, limit int64) error {
-	return writeMissing(path, data, limit)
+	return writeMissing(context.Background(), path, data, limit)
 }
 
-func writeMissing(path string, data Text, limit int64) (err error) {
+// WriteAtomicText stages a cancellable save. A nil baseline requires that
+// the destination is still absent. Existing files must still match expected
+// and must not be hard linked. Cancellation is checked after syncing and
+// immediately before installation, which is the commit point.
+func WriteAtomicText(ctx context.Context, path string, data Text, expected Baseline, limit int64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if limit < 0 {
+		return ErrTooLarge
+	}
+	if expected == nil {
+		return writeMissing(ctx, path, data, limit)
+	}
+	return writeGuarded(ctx, path, data, expected, nil, limit)
+}
+
+func writeMissing(ctx context.Context, path string, data Text, limit int64) (err error) {
 	lock := writeLock(path)
 	lock.Lock()
 	defer lock.Unlock()
@@ -93,6 +111,9 @@ func writeMissing(path string, data Text, limit int64) (err error) {
 		return err
 	}
 	staged = nil
+	if err = ctx.Err(); err != nil {
+		return err
+	}
 	if err = installMissingDocument(stageName, path); os.IsExist(err) {
 		return ErrConflict
 	}
@@ -162,7 +183,7 @@ func WriteGuarded(path string, data, expected []byte) error {
 // nil refuses one, HardLinkReplacePath saves this path as its own file and
 // HardLinkUpdateShared writes the shared file in place.
 func WriteGuardedLinked(path string, data, expected []byte, consent *HardLinkConsent) error {
-	return writeGuarded(path, Bytes(data), Bytes(expected), consent, maxBytes)
+	return writeGuarded(context.Background(), path, Bytes(data), Bytes(expected), consent, maxBytes)
 }
 
 // WriteGuardedLimit preserves native conflict and metadata protection for a Core-selected budget.
@@ -170,7 +191,7 @@ func WriteGuardedLimit(path string, data, expected []byte, limit int64) error {
 	if limit < 0 || limit > maxNativeBytes {
 		return ErrTooLarge
 	}
-	return writeGuarded(path, Bytes(data), Bytes(expected), nil, limit)
+	return writeGuarded(context.Background(), path, Bytes(data), Bytes(expected), nil, limit)
 }
 
 // WriteGuardedText is WriteGuardedLinked for content that is not held as one slice. The file is
@@ -180,10 +201,10 @@ func WriteGuardedText(path string, data Text, expected Baseline, consent *HardLi
 	if limit < 0 {
 		return ErrTooLarge
 	}
-	return writeGuarded(path, data, expected, consent, limit)
+	return writeGuarded(context.Background(), path, data, expected, consent, limit)
 }
 
-func writeGuarded(path string, data Text, expected Baseline, consent *HardLinkConsent, limit int64) (err error) {
+func writeGuarded(ctx context.Context, path string, data Text, expected Baseline, consent *HardLinkConsent, limit int64) (err error) {
 	lock := writeLock(path)
 	lock.Lock()
 	defer lock.Unlock()
@@ -240,6 +261,9 @@ func writeGuarded(path string, data Text, expected Baseline, consent *HardLinkCo
 	staged = nil
 	return retryDocumentReplacement(func() error {
 		if err := checkReplacementTarget(path, info, expected, consent, limit); err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		return replaceDocument(stageName, path)
