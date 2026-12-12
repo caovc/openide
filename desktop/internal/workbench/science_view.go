@@ -22,7 +22,9 @@ func (a *App) scienceSessionActions(c ui.C, p *project) {
 		ui.Text(c, provider.Name).Color(a.colors.Accent).Shrink(0)
 	}
 	status, color := i18n.Shared(lang, "desktop.science.notStarted"), a.colors.Subtle
-	if s.busy {
+	if s.interrupting {
+		status, color = i18n.Shared(lang, "desktop.science.interrupting"), a.colors.Accent
+	} else if s.busy {
 		status, color = i18n.Shared(lang, "desktop.science.busy"), a.colors.Accent
 	} else if s.client != nil {
 		status, color = i18n.Shared(lang, "desktop.science.running"), a.colors.Success
@@ -49,6 +51,7 @@ func (a *App) scienceSessionActions(c ui.C, p *project) {
 			c.After(func() { a.sendScience(p, datasession.Request{Op: "start"}) })
 		}
 	} else {
+		a.scienceInterruptButton(c.Part("interrupt"), p)
 		if _, clicked := a.toolIconButton(c.Part("restart"), i18n.Shared(lang, "desktop.science.restart"), icons.RotateCcw, false, s.busy); clicked {
 			c.After(func() {
 				a.changeScience(p, provider, func() { a.sendScience(p, datasession.Request{Op: "start"}) })

@@ -30,6 +30,8 @@ type scienceState struct {
 	provider           *integrations.Provider
 	client             *datasession.Client
 	busy               bool
+	interrupt          *datasession.Interrupt
+	interrupting       bool
 	console, log, help string
 	objects            []datasession.Object
 	consoleIndex       integrations.ConsoleIndex
@@ -125,6 +127,9 @@ func (a *App) scienceKey(event gfx.KeyEvent) gfx.EventResult {
 	}
 	if result := a.scienceConsoleKey(event); result.Handled {
 		return result
+	}
+	if a.scienceInterruptKey(event) {
+		return gfx.EventResult{Handled: true, Repaint: true}
 	}
 	if event.Release || event.Key != gfx.KeyEnter || event.Modifiers != ui.Primary || event.Target.IsZero() {
 		return gfx.EventResult{}
@@ -232,6 +237,7 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 		}
 		client := s.client
 		s.busy = true
+		s.interrupt = client.PrepareInterrupt(&req)
 		if req.Op == "execute" {
 			if s.active() == &integrations.SAS {
 				// Wrapping arbitrary selections in ODS statements can corrupt
@@ -245,9 +251,8 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 			a.openToolWindow(itemScience)
 			s.panels.console.view.ScrollToEnd()
 		}
-		// Even inspecting a value may run user code. Cancelling an RPC would
-		// discard the whole workspace, so only an explicit stop or project
-		// teardown can interrupt an active interpreter.
+		// Cancelling an RPC closes the entire session. Interrupting an R
+		// calculation instead leaves this reader waiting for its final frame.
 		a.background(p, 0, func(ctx context.Context) func(*App) {
 			reply, err := client.Do(ctx, req)
 			return func(a *App) {
@@ -272,6 +277,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	if err == nil && r.ConsoleIndex != nil && s.active() == &integrations.R {
 		s.consoleIndex.Update(r.ConsoleIndex)
 		s.panels.suggestions.close()
+	s.interrupt, s.interrupting = nil, false
 	}
 	if req.Op == "columnValues" && err == nil {
 		a.receiveScienceValues(p, tab, req, r)
@@ -290,6 +296,9 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		provider := s.active()
 		a.stopScienceClient(s.client)
 		s.client = nil
+	if err == nil && r.Interrupted {
+		r.Error = i18n.Shared(lang, "desktop.science.interrupted")
+	}
 		a.closeScienceTables(p)
 		s.objects, s.packages = nil, nil
 		s.consoleIndex = integrations.ConsoleIndex{}
