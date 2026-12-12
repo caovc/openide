@@ -197,10 +197,15 @@ func (s *Service) bundledCandidate(ctx context.Context, id, previous string, ser
 		if err != nil {
 			return base, false, err
 		}
-		// Check only the service IDs. Like provider discovery, skip unreadable
-		// declarations, but never let a broken activation event hide a claim.
-		var declaration languageServerDeclaration
-		if err := json.Unmarshal(data, &declaration); err != nil {
+		// Match the lifecycle's language claims even if activation events
+		// or launch details are damaged. Installation must not displace
+		// the user's provider just because it cannot start.
+		var declaration struct {
+			LanguageServers []struct {
+				LanguageID string `json:"languageID"`
+			} `json:"languageServers"`
+		}
+		if err := json.NewDecoder(bytes.NewReader(data)).Decode(&declaration); err != nil {
 			// log-exempt: 同一次失败已经记录过：插件清单刷新和语言服务发现报告无效声明。
 			continue
 		}

@@ -53,6 +53,9 @@ func (s *Service) selectInstalledFor(ctx context.Context, entries []pluginmanage
 	for _, failure := range selection.Rejected {
 		entry := entries[failure.Index]
 		if diagnosticID != "" && entry.Installed.ID != diagnosticID {
+			// A rejected version is never launched, but lifecycle planning
+			// can still displace its provider. Include it in conflict checks.
+			selected = append(selected, entry)
 			continue
 		}
 		rejected = append(rejected, fmt.Errorf("plugin %s version %s: %s", entry.Installed.ID, entry.Installed.Version, failure.Code))

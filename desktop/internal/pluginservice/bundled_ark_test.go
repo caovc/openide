@@ -266,6 +266,37 @@ func TestBundledArkAdapterBrokenNeighbor(t *testing.T) {
 	check(pkg, "")
 }
 
+func TestBundledArkKeepsUserProvider(t *testing.T) {
+	const other = "org.example.r"
+	for _, version := range []string{"1.0.0", "not-semver"} {
+		t.Run(version, func(t *testing.T) {
+			root := t.TempDir()
+			s, err := Open(core.NewClient(), store.At(t.TempDir()), root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := filepath.Join(root, other, version)
+			if err := os.MkdirAll(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			badLaunch := `{"languageServers":[{"languageID":"r","launch":false}]}`
+			if err := os.WriteFile(filepath.Join(dir, "plugin.json"), []byte(badLaunch), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Manager.SetEnabled(other, true); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.seedPlugin(t.Context(), arkFixture(t, "0.2.2", "session", "")); err != nil {
+				t.Fatal(err)
+			}
+			entries, err := s.Manager.Installed()
+			if err != nil || len(entries) != 1 || entries[0].Installed.ID != other || !entries[0].Enabled {
+				t.Fatalf("seeding Ark displaced the selected R provider: %v, %v", entries, err)
+			}
+		})
+	}
+}
+
 func TestBundledArkAdapterDistribution(t *testing.T) {
 	if bundled.archive == "" {
 		t.Skip("run with openide_bundled_plugin and the packaged R plugin")
