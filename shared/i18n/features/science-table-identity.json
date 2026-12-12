@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.stale",
+      "description": "This table may have changed. Refresh to query or export.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.unavailable",
+      "description": "Refresh failed. Check that the source table still exists.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.rejected",
+      "description": "Could not verify {columns}. Column filters and sorting were cleared.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "columns": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.snapshot",
+      "description": "Snapshot",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.dismiss",
+      "description": "Dismiss table notice",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.stale": "This table may have changed. Refresh to query or export.",
+      "desktop.science.grid.unavailable": "Refresh failed. Check that the source table still exists.",
+      "desktop.science.grid.rejected": "Could not verify {columns}. Column filters and sorting were cleared.",
+      "desktop.science.grid.snapshot": "Snapshot",
+      "desktop.science.grid.dismiss": "Dismiss table notice"
+    },
+    "zh-CN": {
+      "desktop.science.grid.stale": "数据可能已变更，请刷新后再查询或导出。",
+      "desktop.science.grid.unavailable": "刷新失败，请确认源表仍然存在。",
+      "desktop.science.grid.rejected": "无法确认原列 {columns}，已清除列筛选和排序。",
+      "desktop.science.grid.snapshot": "静态快照",
+      "desktop.science.grid.dismiss": "关闭表格提示"
+    }
+  }
+}

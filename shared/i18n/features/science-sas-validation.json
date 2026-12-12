@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.sasTasks.validate",
+      "description": "Validate only",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.validateHint",
+      "description": "Use PROC SQL VALIDATE to check the SELECT without creating or replacing a table.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.validationLog",
+      "description": "Validation log",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.validationLocal",
+      "description": "Checked locally. Choose Validate only to check the SELECT in SAS.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.validationOffline",
+      "description": "Checked locally. Validate only will start a SAS session to check the SELECT.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.validationTrust",
+      "description": "Checked locally. SAS validation requires project trust.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.validationPending",
+      "description": "Waiting for SAS to check the SELECT…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.validationReview",
+      "description": "Review the SAS validation log to determine whether the SELECT is valid.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.validationEmpty",
+      "description": "SAS returned no validation log. The result is unknown.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.validationError",
+      "description": "SAS reported an error. Review the validation log.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasTasks.validationUnavailable",
+      "description": "SAS validation is unavailable. Your query settings are intact.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.sasTasks.validate": "Validate only",
+      "desktop.sasTasks.validateHint": "Use PROC SQL VALIDATE to check the SELECT without creating or replacing a table.",
+      "desktop.sasTasks.validationLog": "Validation log",
+      "desktop.sasTasks.validationLocal": "Checked locally. Choose Validate only to check the SELECT in SAS.",
+      "desktop.sasTasks.validationOffline": "Checked locally. Validate only will start a SAS session to check the SELECT.",
+      "desktop.sasTasks.validationTrust": "Checked locally. SAS validation requires project trust.",
+      "desktop.sasTasks.validationPending": "Waiting for SAS to check the SELECT…",
+      "desktop.sasTasks.validationReview": "Review the SAS validation log to determine whether the SELECT is valid.",
+      "desktop.sasTasks.validationEmpty": "SAS returned no validation log. The result is unknown.",
+      "desktop.sasTasks.validationError": "SAS reported an error. Review the validation log.",
+      "desktop.sasTasks.validationUnavailable": "SAS validation is unavailable. Your query settings are intact."
+    },
+    "zh-CN": {
+      "desktop.sasTasks.validate": "仅验证",
+      "desktop.sasTasks.validateHint": "使用 PROC SQL VALIDATE 检查 SELECT，不会创建或覆盖表。",
+      "desktop.sasTasks.validationLog": "验证日志",
+      "desktop.sasTasks.validationLocal": "已完成本地检查。点击“仅验证”可让 SAS 检查 SELECT。",
+      "desktop.sasTasks.validationOffline": "已完成本地检查。点击“仅验证”将启动 SAS 会话检查 SELECT。",
+      "desktop.sasTasks.validationTrust": "已完成本地检查。需信任项目后才能提交给 SAS 验证。",
+      "desktop.sasTasks.validationPending": "正在等待 SAS 检查 SELECT…",
+      "desktop.sasTasks.validationReview": "请查看 SAS 验证日志，判断 SELECT 是否有效。",
+      "desktop.sasTasks.validationEmpty": "SAS 未返回验证日志，无法确认验证结果。",
+      "desktop.sasTasks.validationError": "SAS 报告了错误，请查看验证日志。",
+      "desktop.sasTasks.validationUnavailable": "暂时无法使用 SAS 验证，已保留查询配置。"
+    }
+  }
+}

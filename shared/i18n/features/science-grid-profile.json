@@ -1,0 +1,198 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.profile.open",
+      "description": "Page statistics",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profile.back",
+      "description": "Back to columns",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profile.scope",
+      "description": "Current page · {rows} rows · displayed values",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "rows": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.profile.empty",
+      "description": "This page has no rows. The missing rate is undefined.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profile.incomplete",
+      "description": "Some cells were not returned. Statistics are unavailable.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profile.nested",
+      "description": "Nested previews may omit data. Statistics are unavailable.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profile.countsOnly",
+      "description": "Only missing and non-missing counts are available for this type.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profile.present",
+      "description": "Non-missing",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profile.valid",
+      "description": "Valid values",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profile.missing",
+      "description": "Missing",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profile.excluded",
+      "description": "Excluded {count} non-finite or unrecognized numbers from the summary and histogram.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.profile.none",
+      "description": "All values on this page are missing.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profile.minimum",
+      "description": "Min",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profile.mean",
+      "description": "Mean",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profile.maximum",
+      "description": "Max",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profile.histogram",
+      "description": "Histogram · % of {count} valid values",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.profile.frequencies",
+      "description": "{distinct} distinct · % of {count} valid values",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "distinct": "string",
+        "count": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.profile.other",
+      "description": "Other ({count})",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.profile.shortened",
+      "description": "Long labels are shortened. Counts use full values.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.profile.open": "Page statistics",
+      "desktop.science.grid.profile.back": "Back to columns",
+      "desktop.science.grid.profile.scope": "Current page · {rows} rows · displayed values",
+      "desktop.science.grid.profile.empty": "This page has no rows. The missing rate is undefined.",
+      "desktop.science.grid.profile.incomplete": "Some cells were not returned. Statistics are unavailable.",
+      "desktop.science.grid.profile.nested": "Nested previews may omit data. Statistics are unavailable.",
+      "desktop.science.grid.profile.countsOnly": "Only missing and non-missing counts are available for this type.",
+      "desktop.science.grid.profile.present": "Non-missing",
+      "desktop.science.grid.profile.valid": "Valid values",
+      "desktop.science.grid.profile.missing": "Missing",
+      "desktop.science.grid.profile.excluded": "Excluded {count} non-finite or unrecognized numbers from the summary and histogram.",
+      "desktop.science.grid.profile.none": "All values on this page are missing.",
+      "desktop.science.grid.profile.minimum": "Min",
+      "desktop.science.grid.profile.mean": "Mean",
+      "desktop.science.grid.profile.maximum": "Max",
+      "desktop.science.grid.profile.histogram": "Histogram · % of {count} valid values",
+      "desktop.science.grid.profile.frequencies": "{distinct} distinct · % of {count} valid values",
+      "desktop.science.grid.profile.other": "Other ({count})",
+      "desktop.science.grid.profile.shortened": "Long labels are shortened. Counts use full values."
+    },
+    "zh-CN": {
+      "desktop.science.grid.profile.open": "本页统计",
+      "desktop.science.grid.profile.back": "返回列概览",
+      "desktop.science.grid.profile.scope": "仅统计当前页 {rows} 行的显示值",
+      "desktop.science.grid.profile.empty": "当前页没有数据行，无法计算缺失率。",
+      "desktop.science.grid.profile.incomplete": "部分单元格未返回，无法统计。",
+      "desktop.science.grid.profile.nested": "嵌套值预览可能省略内容，无法可靠统计。",
+      "desktop.science.grid.profile.countsOnly": "此类型仅统计缺失和非缺失个数。",
+      "desktop.science.grid.profile.present": "非缺失值",
+      "desktop.science.grid.profile.valid": "有效值",
+      "desktop.science.grid.profile.missing": "缺失值",
+      "desktop.science.grid.profile.excluded": "汇总与直方图已排除 {count} 个非有限或无法识别的数值。",
+      "desktop.science.grid.profile.none": "本页该列全部缺失。",
+      "desktop.science.grid.profile.minimum": "最小值",
+      "desktop.science.grid.profile.mean": "均值",
+      "desktop.science.grid.profile.maximum": "最大值",
+      "desktop.science.grid.profile.histogram": "直方图 · 占 {count} 个有效值的比例",
+      "desktop.science.grid.profile.frequencies": "{distinct} 种取值 · 占 {count} 个有效值的比例",
+      "desktop.science.grid.profile.other": "其余 {count} 种",
+      "desktop.science.grid.profile.shortened": "长标签已缩短，频数按完整值统计。"
+    }
+  }
+}
