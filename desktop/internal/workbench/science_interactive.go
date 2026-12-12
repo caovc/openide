@@ -190,7 +190,13 @@ func (a *App) drawRInput(c ui.C, p *project, in *scienceRInput) {
 				s.panels.focusConsole = false
 			}
 			if in.focus && !a.root.Overlay() && !disabled {
-				c.Canvas().RequestFocus(in.id)
+				// A late prompt must not turn the next search keystroke
+				// or script edit into an answer to the running code.
+				focus := c.Canvas().Focused()
+				if !s.panels.console.find.open && a.focusedDocument(focus) == nil &&
+					a.focusedTerminal(focus) == nil && a.agentComposerConversation(focus) == nil {
+					c.Canvas().RequestFocus(in.id)
+				}
 				in.focus = false
 			}
 			field := ui.TextField(c, &in.field, label, label, ui.WithID(in.id)).Grow(1).MinWidth(0).Disabled(disabled)

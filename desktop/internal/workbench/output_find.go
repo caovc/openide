@@ -25,8 +25,7 @@ type outputFindKey struct {
 	regex     bool
 }
 
-// outputFindMatch is one occurrence of the query in an outputBuffer, identified by its
-// monotonic buffer line sequence number and UTF-8 byte range within that line.
+// outputFindMatch identifies an occurrence by its view line number and UTF-8 byte range.
 type outputFindMatch struct {
 	line int
 	from int
@@ -44,6 +43,15 @@ type outputFindSnapshot struct {
 	start    int
 	revision uint64
 	lines    []string
+}
+
+// outputFindSource is read on the window thread. Revision and empty checks
+// must be cheap on every draw. Only a search that survives the debounce needs
+// a snapshot, whose lines must stay immutable while the worker reads them.
+type outputFindSource interface {
+	findRevision() uint64
+	findEmpty() bool
+	findSnapshot() outputFindSnapshot
 }
 
 // outputFind owns the state of one console's find bar and its Core-computed matches.
@@ -72,6 +80,7 @@ type outputFind struct {
 	truncated bool
 	failure   string
 
+	reveal     uint64 // Changes only on explicit navigation or the first result of a new query.
 	generation uint64
 	cancel     context.CancelFunc
 	timer      *time.Timer
@@ -122,18 +131,26 @@ func (f *outputFind) dispose() {
 	f.returnFocus = gfx.ID{}
 }
 
-// snapshotOutputBuffer copies the immutable line strings from output on the window thread.
-func snapshotOutputBuffer(output *outputBuffer) outputFindSnapshot {
+func (output *outputBuffer) findRevision() uint64 {
+	if output == nil {
+		return 0
+	}
+	return output.revision
+}
+
+func (output *outputBuffer) findEmpty() bool {
+	return output == nil || output.empty()
+}
+
+func (output *outputBuffer) findSnapshot() outputFindSnapshot {
 	if output == nil {
 		return outputFindSnapshot{}
 	}
-	n := len(output.lines)
-	hasOpen := output.open.text != ""
-	lines := make([]string, 0, n+1)
+	lines := make([]string, 0, output.count())
 	for _, line := range output.lines {
 		lines = append(lines, line.text)
 	}
-	if hasOpen {
+	if output.open.text != "" {
 		lines = append(lines, output.open.text)
 	}
 	return outputFindSnapshot{
@@ -166,7 +183,7 @@ func joinOutputSnapshot(snap outputFindSnapshot) ([]byte, []int) {
 }
 
 // mapOutputFindMatches converts Core's byte ranges in the joined snapshot into per-match
-// anchors and per-line highlight segments keyed by the outputBuffer sequence number.
+// anchors and per-line highlight segments keyed by the source's view line number.
 func mapOutputFindMatches(snap outputFindSnapshot, lineStarts []int, ranges []core.EditorByteRange) ([]outputFindMatch, map[int][]outputFindLineRange) {
 	if len(snap.lines) == 0 || len(ranges) == 0 {
 		return nil, nil
@@ -356,13 +373,13 @@ func (a *App) closeOutputFind(f *outputFind, surface actionSurface) {
 	a.invalidator.Invalidate()
 }
 
-func (a *App) refreshOutputFind(p *project, f *outputFind, output *outputBuffer, view *textview.View) {
+func (a *App) refreshOutputFind(p *project, f *outputFind, output outputFindSource, view *textview.View) {
 	if p == nil || f == nil || !f.open || output == nil {
 		return
 	}
 	key := outputFindKey{
 		query:     f.query.Text(),
-		revision:  output.revision,
+		revision:  output.findRevision(),
 		matchCase: f.matchCase,
 		word:      f.word,
 		regex:     f.regex,
@@ -370,7 +387,7 @@ func (a *App) refreshOutputFind(p *project, f *outputFind, output *outputBuffer,
 	if f.computed && key == f.key {
 		return
 	}
-	queryChanged := !f.computed ||
+	queryChanged := !f.computed || (f.pending && len(f.matches) == 0) ||
 		key.query != f.key.query ||
 		key.matchCase != f.key.matchCase ||
 		key.word != f.key.word ||
@@ -400,7 +417,7 @@ func (a *App) refreshOutputFind(p *project, f *outputFind, output *outputBuffer,
 		f.truncated = false
 		f.failure = ""
 	}
-	if key.query == "" || output.empty() {
+	if key.query == "" || output.findEmpty() {
 		f.matches = nil
 		f.byLine = nil
 		f.current = 0
@@ -433,9 +450,9 @@ func (a *App) refreshOutputFind(p *project, f *outputFind, output *outputBuffer,
 	})
 }
 
-func (a *App) runOutputFind(p *project, f *outputFind, output *outputBuffer, view *textview.View, gen uint64, queryChanged, hasAnchor bool, anchor outputFindMatch) {
+func (a *App) runOutputFind(p *project, f *outputFind, output outputFindSource, view *textview.View, gen uint64, queryChanged, hasAnchor bool, anchor outputFindMatch) {
 	kernel, ok := a.kernel.(editorFindKernel)
-	if !ok {
+	if !ok || output == nil {
 		f.pending = false
 		return
 	}
@@ -445,7 +462,9 @@ func (a *App) runOutputFind(p *project, f *outputFind, output *outputBuffer, vie
 	ctx, cancel := context.WithTimeout(p.ctx, kernelCallTimeout)
 	f.cancel = cancel
 	f.pending = true
-	snap := snapshotOutputBuffer(output)
+	snap := output.findSnapshot()
+	// Output may have advanced during the debounce without another draw.
+	f.key.revision = snap.revision
 	request := core.EditorFindRequest{
 		Query:         f.key.query,
 		CaseSensitive: f.key.matchCase,
@@ -476,7 +495,7 @@ func (a *App) runOutputFind(p *project, f *outputFind, output *outputBuffer, vie
 func (a *App) applyOutputFind(
 	p *project,
 	f *outputFind,
-	output *outputBuffer,
+	output outputFindSource,
 	view *textview.View,
 	gen uint64,
 	revision uint64,
@@ -493,9 +512,10 @@ func (a *App) applyOutputFind(
 	}
 	f.pending = false
 	f.cancel = nil
-	if output.revision != revision {
-		// Output arrived while Core searched; the next draw will schedule a search on the new text.
-		f.computed = false
+	if output == nil || output.findRevision() != revision {
+		// The next draw sees a different revision. Keep a previous selection
+		// anchored across the retry, or reveal the first hit for a new query.
+		f.computed = hasAnchor && output != nil
 		return
 	}
 	if err != nil {
@@ -528,6 +548,7 @@ func (a *App) applyOutputFind(
 	if queryChanged {
 		f.current = 0
 		if view != nil {
+			f.reveal++
 			view.ScrollTo(matches[0].line)
 		}
 		return
@@ -560,6 +581,7 @@ func (a *App) stepOutputFind(f *outputFind, view *textview.View, by int) {
 	n := len(f.matches)
 	f.current = ((f.current+by)%n + n) % n
 	if view != nil {
+		f.reveal++
 		view.ScrollTo(f.matches[f.current].line)
 	}
 	a.invalidator.Invalidate()

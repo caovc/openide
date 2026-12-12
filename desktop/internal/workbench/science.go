@@ -67,6 +67,9 @@ func (a *App) stopScienceClient(client *datasession.Client) {
 
 func (a *App) closeScience(p *project) {
 	p.science.dropRInput()
+	find := &p.science.panels.console.find
+	find.dispose()
+	generation := find.generation
 	p.science.panels.suggestions.close()
 	p.science.panels.installer.stop()
 	p.science.scienceViewers.close()
@@ -77,6 +80,9 @@ func (a *App) closeScience(p *project) {
 	}
 	a.closeScienceTables(p)
 	p.science = scienceState{}
+	// A reopened console reuses this address. Keep its search generation
+	// ahead of timers and worker replies from the previous session.
+	p.science.panels.console.find.generation = generation
 }
 
 func (a *App) changeScience(p *project, provider *integrations.Provider, after func()) {
@@ -159,7 +165,7 @@ func (a *App) scienceKey(event gfx.KeyEvent) gfx.EventResult {
 	if result := a.scienceGridKey(event); result.Handled {
 		return result
 	}
-	if a.scienceRInputKey(event) || a.scienceRShortcut(event) {
+	if a.scienceFindEscape(event) || a.scienceRInputKey(event) || a.scienceRShortcut(event) {
 		return gfx.EventResult{Handled: true, Repaint: true}
 	}
 	if result := a.scienceConsoleKey(event); result.Handled {

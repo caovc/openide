@@ -10,9 +10,9 @@ import (
 	"github.com/vivaui/viva/ui/textview"
 )
 
-// outputFindBar declares the find bar above a Run or plugin output console: query input,
+// outputFindBar declares the find bar above an output console: query input,
 // match count, previous/next navigation, match options popover, and close button.
-func (a *App) outputFindBar(c ui.C, p *project, f *outputFind, output *outputBuffer, view *textview.View) {
+func (a *App) outputFindBar(c ui.C, p *project, f *outputFind, output outputFindSource, view *textview.View) {
 	if f == nil || !f.open {
 		return
 	}
@@ -21,8 +21,11 @@ func (a *App) outputFindBar(c ui.C, p *project, f *outputFind, output *outputBuf
 	lang := a.language()
 	n := len(f.matches)
 
-	ui.Column(c).FillWidth().Shrink(0).Background(a.colors.Panel).Children(func() {
-		ui.Row(c.Part("row")).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).Gap(4).PadX(6).Children(func() {
+	ui.Container(c).FillWidth().MinWidth(0).Shrink(0).Background(a.colors.Panel).Children(func() {
+		line := func(part string) ui.Box {
+			return ui.Row(c.Part(part)).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).Gap(4).PadX(6)
+		}
+		query := func() {
 			queryID := ui.ID(c.Part("query"))
 			f.queryID = queryID
 			if f.focus {
@@ -31,9 +34,9 @@ func (a *App) outputFindBar(c ui.C, p *project, f *outputFind, output *outputBuf
 			}
 			placeholder := i18n.Shared(lang, "desktop.runFind.field")
 			ui.TextField(c, &f.query, placeholder, placeholder, ui.WithID(queryID)).
-				Icon(icons.Search).Grow(1).MinWidth(100).
+				Icon(icons.Search).Grow(1).Basis(0).MinWidth(0).
 				OnKey(func(event gfx.KeyEvent) gfx.EventResult {
-					if event.Release {
+					if editor := f.query.GetEditor(); event.Release || editor != nil && editor.CompositionActive() {
 						return gfx.EventResult{}
 					}
 					if event.Key == gfx.KeyEscape {
@@ -50,9 +53,11 @@ func (a *App) outputFindBar(c ui.C, p *project, f *outputFind, output *outputBuf
 					}
 					return gfx.EventResult{}
 				})
-
+		}
+		controls := func() {
 			count := outputFindCountText(lang, f)
-			ui.Text(c, count).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Shrink(0)
+			ui.Text(c, count).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).
+				MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
 
 			prevBtn, prevClicked := a.gitToolButton(c.Part("prev"), i18n.Shared(lang, "desktop.editorFind.previous"), icons.ArrowUp, false, f.pending || n == 0)
 			f.controls = append(f.controls, prevBtn.N().ID)
@@ -85,13 +90,27 @@ func (a *App) outputFindBar(c ui.C, p *project, f *outputFind, output *outputBuf
 					ui.Checkbox(c.Part(opt.key), opt.value, opt.label)
 				}
 			})
-
+		}
+		closeButton := func() {
 			closeBtn, closeClicked := a.gitToolButton(c.Part("close"), i18n.Shared(lang, "desktop.editorFind.close"), icons.X, false, false)
 			f.controls = append(f.controls, closeBtn.N().ID)
 			if closeClicked {
 				c.After(func() { a.closeOutputFind(f, surfaceButton) })
 			}
-		})
+		}
+		if c.AtLeast(ui.Width(300)) {
+			line("row").Children(func() {
+				query()
+				controls()
+				closeButton()
+			})
+		} else {
+			line("row").Children(func() {
+				query()
+				closeButton()
+			})
+			line("navigation").Height(shellHideSize + 3).Justify(ui.End).Children(controls)
+		}
 
 		if f.failure != "" {
 			ui.Row(c.Part("error")).FillWidth().PadSides(0, 8, 4, 8).Children(func() {

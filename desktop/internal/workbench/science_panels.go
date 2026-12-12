@@ -48,7 +48,8 @@ type sciencePanels struct {
 
 func (a *App) drawSciencePanels(c ui.C, p *project, pane string) {
 	s := &p.science
-	ui.Column(c.Key(pane)).Fill().Background(a.colors.Editor).Children(func() {
+	panel := ui.Column(c.Key(pane)).Fill().Background(a.colors.Editor)
+	panel.Children(func() {
 		switch pane {
 		case itemScience:
 			a.scienceOutput(c, p, &s.panels.console, s.displayConsole(), "", a.toolTitle(catalog[catalogIndex[itemScience]]), i18n.Shared(a.language(), "desktop.science.panels.emptyConsole"))
@@ -62,6 +63,10 @@ func (a *App) drawSciencePanels(c ui.C, p *project, pane string) {
 			a.scienceHelp(c, p)
 		}
 	})
+	if pane == itemScience && s.active() == &integrations.R && a.elementShortcut(panel, "editor.find") {
+		target := c.Canvas().Focused()
+		c.After(func() { a.openScienceFind(p, target, surfaceShortcut) })
+	}
 }
 
 // A history step never runs a command. Returning past the most recent entry
@@ -235,6 +240,9 @@ type scienceTranscript struct {
 	failure        *scienceConsoleFailure
 	code           *scienceCodeIndex
 	view           textview.View
+	find           outputFind
+	findOrigin     scienceFindOrigin
+	contentVersion uint64
 	source, filter string
 	lines          textview.Strings
 	widest         int
@@ -257,11 +265,16 @@ func (out *scienceTranscript) sync(value, filter string) {
 		delta = strings.Clone(value[len(out.source):])
 	} else {
 		if !appendOnly {
+			if out.find.open {
+				out.find.invalidate()
+				out.findOrigin = scienceFindOrigin{}
+			}
 			out.view.Selection.Clear()
 		}
 		out.widest, out.lines, out.code = 0, nil, nil
 	}
 	out.source, out.filter = value, filter
+	out.contentVersion++
 	out.revision++
 	if delta == "" {
 		return
@@ -273,12 +286,16 @@ func (out *scienceTranscript) sync(value, filter string) {
 		}
 		line = strings.TrimSuffix(line, "\r")
 		out.lines = append(out.lines, line)
-		out.widest = max(out.widest, outputLineCells(line))
+		out.widest = max(out.widest, scienceOutputCells(line, 0))
 	}
 }
 
 func (a *App) scienceOutput(c ui.C, p *project, out *scienceTranscript, value, filter, label, empty string) {
 	out.sync(value, filter)
+	rConsole := out == &p.science.panels.console && p.science.active() == &integrations.R
+	if rConsole {
+		a.scienceFindBar(c, p, out)
+	}
 	if len(out.lines) == 0 {
 		if value != "" {
 			empty = a.text.Console.NoMatches
@@ -311,13 +328,23 @@ func (a *App) scienceOutput(c ui.C, p *project, out *scienceTranscript, value, f
 				return a.scienceCodeSpans(index, row, line, dst)
 			}
 		}
-		spec.Menu = a.outputLineMenu(c, p, "", &out.view, out.lines, &outputMenu{
+		menu := &outputMenu{
 			all:  func() string { return strings.Join(out.lines, "\n") },
 			wrap: out.wrap, toggleWrap: func() { out.wrap = !out.wrap },
-		})
+		}
+		if rConsole {
+			menu.find = func() { a.openScienceFind(p, c.Canvas().Focused(), surfaceContextMenu) }
+			menu.clear = p.science.clearConsole
+			a.highlightScienceMatches(&spec, &out.find)
+		}
+		spec.Menu = a.outputLineMenu(c, p, "", &out.view, out.lines, menu)
 	}
 	box := out.view.Declare(c.Part("output"), spec).FillWidth().Grow(1).MinHeight(0)
-	if out == &p.science.panels.console && p.science.active() == &integrations.R && scienceClearShortcut(box) {
+	if rConsole {
+		out.manageFindScroll(box)
+		out.revealScienceMatch(c, box, spec)
+	}
+	if rConsole && scienceClearShortcut(box) {
 		c.After(func() {
 			p.science.clearConsole()
 			p.science.panels.focusConsole = true
