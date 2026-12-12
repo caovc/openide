@@ -44,6 +44,8 @@ case "$1" in
             'if [[ "$1" == build ]]; then exit 0; fi' \\
             'cp internal/idehelp/lithe-mcp.bin "$FIXTURE_ROOT/embedded-helper.txt"' \\
             'cp internal/buildinfo/package_info.go "$FIXTURE_ROOT/package-info.go"' \\
+            'cp internal/pluginservice/bundled-plugin.json "$FIXTURE_ROOT/embedded-plugin.json"' \\
+            'cp internal/pluginservice/bundled-plugin.zip "$FIXTURE_ROOT/embedded-plugin.zip"' \\
             'rm -rf "$FIXTURE_ROOT/embedded-remote-server"' \\
             'cp -R internal/remoteserver "$FIXTURE_ROOT/embedded-remote-server"' > "$3"
         chmod +x "$3"
@@ -99,6 +101,25 @@ if (process.env.FIXTURE_VERIFY_FAIL) {
 
 const serverTargets = ['x86_64-unknown-linux-musl', 'aarch64-unknown-linux-musl'];
 
+// Simulate package.mjs without downloading Ark or compiling its bridge. Only the requested
+// target is staged and its plugin version is deliberately different from the IDE version.
+const fakeArkPackage = `import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+const { FIXTURE_ROOT, FIXTURE_GOOS, OPENIDE_ARK_ARCH } = process.env;
+if (!['amd64', 'arm64'].includes(OPENIDE_ARK_ARCH)) throw new Error('Expected an explicit Ark target architecture');
+const target = FIXTURE_GOOS + '-' + (OPENIDE_ARK_ARCH === 'amd64' ? 'x64' : 'arm64');
+const stage = join(FIXTURE_ROOT, '.artifacts/integrations/r-language');
+// Use the distribution's staging paths but keep the fixture identity synthetic.
+const script = readFileSync(join(FIXTURE_ROOT, 'scripts/desktop/package-desktop.sh'), 'utf8');
+const directory = script.split('plugin_manifest="$plugin_stage/')[1].split('/')[0];
+const manifest = { id: 'dev.lithe.test.bundled', version: '2.7.4' };
+mkdirSync(join(stage, directory), { recursive: true });
+writeFileSync(join(stage, directory, 'plugin.json'), JSON.stringify(manifest));
+if (!process.env.FIXTURE_ARK_NO_ARCHIVE) {
+  writeFileSync(join(stage, [directory, manifest.version, target].join('-') + '.zip'), 'Ark for ' + target);
+}
+`;
+
 // writeServerStage writes what build-remote-server.sh stages, with one build per target whose bytes
 // name the stage. A changed target gets other bytes than its manifest describes.
 async function writeServerStage(dir, name, changed) {
@@ -123,6 +144,10 @@ async function withFixture(host, body) {
     await mkdir(path.join(root, 'scripts/ci/common'), { recursive: true });
     await copyFile(path.join(scripts, '../ci/common/desktop-packages.mjs'), path.join(root, 'scripts/ci/common/desktop-packages.mjs'));
     await mkdir(path.join(root, 'desktop/internal/buildinfo'), { recursive: true });
+    await mkdir(path.join(root, 'desktop/internal/pluginservice'), { recursive: true });
+    await writeFile(path.join(root, 'desktop/internal/pluginservice/bundled_archive.go'), 'package pluginservice\n');
+    await mkdir(path.join(root, 'integrations/r/language'), { recursive: true });
+    await writeFile(path.join(root, 'integrations/r/language/package.mjs'), fakeArkPackage);
     // The tracked sources of the package the server builds are embedded into, which packaging keeps.
     await mkdir(path.join(root, 'desktop/internal/remoteserver'), { recursive: true });
     await writeFile(path.join(root, 'desktop/internal/remoteserver/remoteserver.go'), 'package remoteserver\n');
@@ -153,7 +178,8 @@ async function withFixture(host, body) {
     };
     for (const name of ['GOOS', 'GOARCH', 'LITHE_CORE_TARGET', 'LITHE_CORE_RUST_DIR', 'LITHE_DESKTOP_CORE_PROFILE',
       'CGO_CFLAGS', 'CGO_LDFLAGS', 'MACOSX_DEPLOYMENT_TARGET', 'MAKEFLAGS', 'MFLAGS', 'MAKELEVEL',
-      'LITHE_BUILD_TIME', 'LITHE_BUILD_COMMIT', 'LITHE_UPDATE_PUBLIC_KEYS', 'LITHE_REMOTE_SERVER_STAGE']) {
+      'LITHE_BUILD_TIME', 'LITHE_BUILD_COMMIT', 'LITHE_UPDATE_PUBLIC_KEYS', 'LITHE_REMOTE_SERVER_STAGE',
+      'OPENIDE_ARK_ARCH', 'OPENIDE_ARK_ZIP', 'FIXTURE_ARK_NO_ARCHIVE', 'FIXTURE_VERIFY_FAIL', 'FIXTURE_REPLACEMENT']) {
       delete env[name];
     }
     async function exec(command, args, extra) {
@@ -191,6 +217,7 @@ test('Windows packaging stages and embeds the GNU core when rustc defaults to MS
     await run('bash', ['scripts/desktop/package-desktop.sh', '--no-sign']);
     assert.deepEqual(new Set(await coreBuilds()), new Set(['x86_64-pc-windows-gnu --release']));
     assert.equal(await readFile(path.join(root, 'embedded-helper.txt'), 'utf8'), 'lithe-mcp for x86_64-pc-windows-gnu\n');
+    await assertEmbedsArk(root, 'windows-x64');
   });
 });
 
@@ -201,6 +228,7 @@ test('an amd64 macOS package on an arm64 host embeds the amd64 helper', async ()
     // from the target stage, independently of that first host-tool build.
     assert.deepEqual(new Set(await coreBuilds()), new Set(['aarch64-apple-darwin --release', 'x86_64-apple-darwin --release']));
     assert.equal(await readFile(path.join(root, 'embedded-helper.txt'), 'utf8'), 'lithe-mcp for x86_64-apple-darwin\n');
+    await assertEmbedsArk(root, 'darwin-x64');
   });
 });
 
@@ -217,12 +245,14 @@ test('Linux packaging retains cgo and embeds its native core helper', { timeout:
     await run('bash', ['scripts/desktop/package-desktop.sh', '--no-sign']);
     assert.deepEqual(new Set(await coreBuilds()), new Set(['aarch64-unknown-linux-gnu --release']));
     assert.equal(await readFile(path.join(root, 'embedded-helper.txt'), 'utf8'), 'lithe-mcp for aarch64-unknown-linux-gnu\n');
+    await assertEmbedsArk(root, 'linux-arm64');
   });
 });
 
 test('macOS ad hoc packaging uses Viva signing rather than skipping the resource seal', { timeout: 90000 }, async () => {
   await withFixture({ goos: 'darwin', goarch: 'arm64', rustHost: 'aarch64-apple-darwin' }, async ({ root, run }) => {
     await run('bash', ['scripts/desktop/package-desktop.sh', '--ad-hoc-sign']);
+    await assertEmbedsArk(root, 'darwin-arm64');
     const args = (await readFile(path.join(root, 'viva-args.txt'), 'utf8')).trim().split('\n');
     assert.equal(path.basename(args[args.indexOf('-o') + 1]), 'OpenIDE.app');
     assert.equal(args[args.indexOf('--sign-identity') + 1], '-');
@@ -291,11 +321,24 @@ test('packaging refuses two channels and build information a Go string would nee
 // generatedFiles lists what packaging left in the directories it generates build input in.
 async function generatedFiles(root) {
   const left = [];
-  for (const [dir, tracked] of [['desktop/internal/idehelp', []], ['desktop/internal/buildinfo', []], ['desktop/internal/remoteserver', ['remoteserver.go']]]) {
+  for (const [dir, tracked] of [
+    ['desktop/internal/idehelp', []],
+    ['desktop/internal/buildinfo', []],
+    ['desktop/internal/remoteserver', ['remoteserver.go']],
+    ['desktop/internal/pluginservice', ['bundled_archive.go']],
+  ]) {
     const entries = await readdir(path.join(root, dir)).catch(error => (error.code === 'ENOENT' ? [] : Promise.reject(error)));
     left.push(...entries.filter(name => !tracked.includes(name)).map(name => `${dir}/${name}`));
   }
   return left;
+}
+
+async function assertEmbedsArk(root, target) {
+  const args = (await readFile(path.join(root, 'viva-args.txt'), 'utf8')).trim().split('\n');
+  assert.ok(args[args.indexOf('-tags') + 1].split(',').includes('openide_bundled_plugin'));
+  assert.deepEqual(JSON.parse(await readFile(path.join(root, 'embedded-plugin.json'), 'utf8')), { id: 'dev.lithe.test.bundled', version: '2.7.4' });
+  assert.equal(await readFile(path.join(root, 'embedded-plugin.zip'), 'utf8'), 'Ark for ' + target);
+  assert.deepEqual(await readdir(path.join(root, 'desktop/internal/pluginservice')), ['bundled_archive.go']);
 }
 
 async function assertEmbedsStage(root, stage) {
@@ -320,6 +363,7 @@ test('a local package builds the remote server and embeds every build of its man
     assert.equal(await readFile(path.join(root, 'remote-server-builds.txt'), 'utf8'), 'built\n');
     assert.deepEqual(await verifyRuns(root), [['--stage', stage]]);
     await assertEmbedsStage(root, stage);
+    await assertEmbedsArk(root, 'linux-x64');
     assert.deepEqual(await generatedFiles(root), []);
   });
 });
@@ -332,7 +376,21 @@ test('a release package embeds the stage CI built, checked against the pinned co
     await assert.rejects(readFile(path.join(root, 'remote-server-builds.txt')), { code: 'ENOENT' });
     assert.deepEqual(await verifyRuns(root), [['--stage', stage, '--require-pinned']]);
     await assertEmbedsStage(root, stage);
+    await assertEmbedsArk(root, 'darwin-arm64');
     assert.deepEqual(await generatedFiles(root), []);
+  });
+});
+
+test('a missing Ark archive aborts packaging and removes stale and partially staged inputs', { timeout: 90000 }, async () => {
+  await withFixture({ goos: 'darwin', goarch: 'arm64', rustHost: 'aarch64-apple-darwin' }, async ({ root, failed }) => {
+    const embedded = path.join(root, 'desktop/internal/pluginservice');
+    await writeFile(path.join(embedded, 'bundled-plugin.json'), 'stale manifest');
+    await writeFile(path.join(embedded, 'bundled-plugin.zip'), 'stale archive');
+    const error = await failed('bash', ['scripts/desktop/package-desktop.sh', '--no-sign'], { FIXTURE_ARK_NO_ARCHIVE: '1' });
+    assert.match(error, /-2\.7\.4-darwin-arm64\.zip/);
+    await assert.rejects(readFile(path.join(root, 'viva-args.txt')), { code: 'ENOENT' });
+    assert.deepEqual(await generatedFiles(root), []);
+    assert.deepEqual(await readdir(embedded), ['bundled_archive.go']);
   });
 });
 
