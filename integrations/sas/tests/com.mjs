@@ -1,9 +1,9 @@
 // Explicit integration check. This starts a real licensed, local SAS workspace.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 
 if (process.platform !== "win32") throw new Error("Windows with SAS Integration Technologies is required.");
 const server = join(import.meta.dirname, "../../../.artifacts/integrations/sas/OpenIDE.Sas.exe");
@@ -11,7 +11,7 @@ const scratch = mkdtempSync(join(tmpdir(), "openide-sas-"));
 try {
   const input = [
     { op: "start" },
-    { op: "execute", code: "data work.demo; set sashelp.class; run; proc print data=work.demo(obs=1); run;" },
+    { op: "execute", code: "data work.demo; set sashelp.class; label Age='Age in years'; format Age 8.2; run; proc print data=work.demo(obs=1); run;" },
     { op: "inspect", name: "WORK.DEMO" },
     { op: "table", name: "WORK.DEMO", sortColumn: 1, descending: true, columnLimit: 1, query: "Alfred" },
     {
@@ -22,15 +22,28 @@ try {
         { column: 1, op: "contains", value: "R" }
       ]
     },
+    { op: "schema", name: "WORK.DEMO" },
+    { op: "objects" },
+    {
+      op: "execute", html: true, code: "proc print data=work.demo(obs=2); run; " +
+        "proc sgplot data=work.demo; scatter x=Height y=Weight; run;"
+    },
+    { op: "execute", html: true, code: "proc print data=work.openide_missing; run;" },
+    { op: "execute", code: "proc print data=work.demo(obs=1); run;" },
     { op: "stop" }
   ].map((msg, id) => JSON.stringify({ ...msg, id }) + "\n").join("");
   const replies = execFileSync(server, ["--session", scratch], {
     input, encoding: "utf8", timeout: 90000, maxBuffer: 16 << 20
   }).trim().split("\n").map(row => JSON.parse(row));
-  assert.equal(replies.length, 6);
+  assert.equal(replies.length, 11);
   for (const [id, reply] of replies.entries()) {
     assert.equal(reply.id, id);
-    assert.ok(reply.ok, reply.error);
+    assert.equal(reply.ok, id !== 8, reply.error);
+  }
+  for (const id of [0, 1, 6, 7, 8, 9]) {
+    assert.ok(replies[id].libraries.some(lib => lib.name === "WORK" && lib.engine && lib.path));
+    const samples = replies[id].objects.filter(o => o.name.startsWith("SASHELP."));
+    assert.ok(samples.length <= 100 && samples.some(o => o.name === "SASHELP.CLASS"));
   }
   assert.ok(replies[1].objects.some(o => o.name === "WORK.DEMO" && o.table));
   assert.ok(replies[1].log?.length > 0);
@@ -40,7 +53,28 @@ try {
   assert.equal(replies[3].table.total, 1);
   assert.deepEqual(replies[4].table.rows, [["Carol"], ["Henry"], ["Alfred"]]);
   assert.equal(replies[4].table.total, 3);
-  console.log("PASS Windows SAS Workspace COM, listing, metadata, paging, sorting and filters");
+  const age = replies[5].schema[2];
+  assert.match(age.name, /^age$/i);
+  assert.equal(age.type, "numeric");
+  assert.equal(age.label, "Age in years");
+  assert.ok(Number.isInteger(age.length) && age.length > 0);
+  assert.match(age.format, /8\.2/);
+  const report = replies[7];
+  assert.match(report.output, /Alfred/);
+  assert.ok(report.log.length > 0);
+  assert.ok(isAbsolute(report.widget));
+  assert.equal(dirname(dirname(report.widget)), scratch);
+  assert.equal(basename(report.widget), "index.html");
+  const html = readFileSync(report.widget, "utf8");
+  assert.match(html, /Alfred/);
+  assert.match(html, /data:image\/png;base64,|<svg\b/i);
+  assert.ok(report.plots.length > 0);
+  assert.equal(readFileSync(report.plots[0]).subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.ok(replies[8].log.length > 0);
+  for (const id of [1, 8, 9]) assert.equal(replies[id].widget, undefined);
+  assert.match(replies[9].output, /Alfred/);
+  assert.equal(readdirSync(scratch).filter(name => name.startsWith("report-")).length, 1);
+  console.log("PASS Windows SAS Workspace COM, libraries, schema, paging, sorting, filters, ODS HTML5, PNG and failure recovery");
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

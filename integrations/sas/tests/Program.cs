@@ -15,7 +15,7 @@ const string script = """
     {"op":"table","id":6,"name":"work.sales","sortColumn":3}
     {"op":"table","id":7,"name":"work.sales","offset":50}
     {"op":"bogus","id":8}
-    {"op":"execute","id":9,"code":"bad"}
+    {"op":"execute","id":9,"code":"bad","html":true}
     {"op":"objects","id":10}
     {"op":"stop","id":11}
     {"op":"start","id":12}
@@ -40,6 +40,7 @@ Check(sql.StartsWith("select 'Customer'n from WORK.'sales'n where ") &&
 Check(!responses[6].Ok && !responses[8].Ok, "Bad query recovery.");
 Check(responses[7].Table is { Offset: 3, Total: 3, Rows.Count: 0 }, "An expired page stays within bounds.");
 Check(responses[9] is { Ok: false, Error: "error", Log: "ERROR" }, "Failed submissions retain log.");
+Check(workspace.HtmlRequests is [false, true], "HTML reports require explicit opt-in.");
 Check(responses[10].Objects is [{ Name: "WORK.SALES", Table: true }, { Name: "SASHELP.CLASS" }], "Session persists after an error.");
 Check(workspace.Disposed && responses[11].Ok && responses.Count == 11, "Stop closes the session and ends input.");
 Console.WriteLine("PASS session protocol and data viewer queries");
@@ -75,6 +76,7 @@ var eof = new FakeWorkspace();
 Session.Run(new StringReader("{\"id\":1,\"op\":\"start\"}"), TextWriter.Null, () => eof);
 Check(eof.Disposed, "EOF also closes the workspace.");
 Console.WriteLine("PASS disconnect cleanup");
+OdsTests.Run();
 
 // Request only the second column. Sorting and filtering must still use the full schema.
 static (Reply Reply, FakeWorkspace Workspace) Table(object options)
@@ -155,12 +157,14 @@ sealed class FakeWorkspace(bool wide = false) : IWorkspace
     public bool Disposed { get; private set; }
     public string CountSql { get; private set; } = "";
     public int SampleQueries { get; private set; }
+    public List<bool> HtmlRequests { get; } = [];
     public int SchemaQueries { get; private set; }
     public string SchemaSql { get; private set; } = "";
     public (string Sql, int Offset, int Limit) Fetch { get; private set; }
 
-    public Reply Submit(long id, string code)
+    public Reply Submit(long id, string code, bool html)
     {
+        HtmlRequests.Add(html);
         if (code == "bad") return new Reply(id, false, "error", Log: "ERROR");
         if (code != "data work.sales; run;") throw new InvalidDataException();
         hasTable = true;

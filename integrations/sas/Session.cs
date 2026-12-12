@@ -7,7 +7,8 @@ namespace OpenIDE.Sas;
 
 internal sealed record Request(long Id, string Op, string? Code, string? Name, string? Query,
     int Offset = 0, int Limit = 100, int ColumnOffset = 0, int ColumnLimit = 30,
-    int SortColumn = 0, bool Descending = false, SortKey[]? SortKeys = null, ColumnFilter[]? Filters = null);
+    int SortColumn = 0, bool Descending = false, SortKey[]? SortKeys = null, ColumnFilter[]? Filters = null,
+    bool Html = false);
 
 internal sealed record SortKey(int Column, bool Descending = false);
 internal sealed record ColumnFilter(int Column, string Op, string? Value = null);
@@ -20,11 +21,11 @@ internal sealed record Page(string Name, Column[] Columns, List<string?[]> Rows,
 
 internal sealed record Reply(long Id, bool Ok = true, string? Error = null, string? Output = null,
     string? Log = null, List<DataSet>? Objects = null, Page? Table = null, string[]? Plots = null,
-    List<Library>? Libraries = null, Variable[]? Schema = null);
+    List<Library>? Libraries = null, Variable[]? Schema = null, string? Widget = null);
 
 internal interface IWorkspace : IDisposable
 {
-    Reply Submit(long id, string code);
+    Reply Submit(long id, string code, bool html);
     List<string?[]> Query(string sql, int offset, int limit);
 }
 
@@ -117,7 +118,7 @@ internal static class Session
         var reply = request.Op switch
         {
             "start" or "objects" => new Reply(request.Id),
-            "execute" when !string.IsNullOrWhiteSpace(request.Code) => workspace.Submit(request.Id, request.Code),
+            "execute" when !string.IsNullOrWhiteSpace(request.Code) => workspace.Submit(request.Id, request.Code, request.Html),
             _ => throw new InvalidDataException(Message("Unknown SAS operation or empty submission.", "未知的 SAS 操作或提交内容为空。"))
         };
 
@@ -134,7 +135,7 @@ internal static class Session
 
     // SAS name literals quote even keywords or nonstandard members. Single-quoted
     // strings also prevent & and % from expanding macro variables in a filter.
-    private static string Literal(string value) => "'" + value.Replace("'", "''") + "'";
+    internal static string Literal(string value) => "'" + value.Replace("'", "''") + "'";
     private static string Identifier(string name) => Literal(name) + "n";
 
     private static (string Library, string Member) DataSetName(string? name)

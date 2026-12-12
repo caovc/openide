@@ -32,8 +32,7 @@ internal sealed class ComWorkspace : IWorkspace
             connection = Create("ADODB.Connection");
             connection.Open($"Provider=sas.IOMProvider;Data Source=iom-id://{workspace.UniqueIdentifier};");
             // Only initialize destinations once. Subsequent submissions can change ODS options.
-            string directory = outputDirectory.Replace("'", "''");
-            var setup = Submit(0, $"options validvarname=any validmemname=extend; ods listing gpath='{directory}'; ods graphics on / outputfmt=png;");
+            var setup = SubmitSource(0, $"options validvarname=any validmemname=extend; ods listing gpath={Session.Literal(outputDirectory)}; ods graphics on / outputfmt=png;");
             if (!setup.Ok) throw new InvalidOperationException(setup.Log);
         }
         catch
@@ -71,10 +70,20 @@ internal sealed class ComWorkspace : IWorkspace
             ?? throw new COMException(Message($"Cannot activate {progID}.", $"无法激活 {progID}。"));
     }
 
-    public Reply Submit(long id, string code)
+    public Reply Submit(long id, string code, bool html)
     {
         var existing = Directory.GetFiles(outputDirectory, "*.png")
             .ToDictionary(path => path, File.GetLastWriteTimeUtc);
+        var result = html ? OdsHtml.Run(outputDirectory, id, code, statement => SubmitSource(id, statement))
+            : SubmitSource(id, code);
+        var plots = Directory.GetFiles(outputDirectory, "*.png")
+            .Where(path => !existing.TryGetValue(path, out var time) || File.GetLastWriteTimeUtc(path) != time)
+            .OrderBy(File.GetLastWriteTimeUtc).ToArray();
+        return result with { Plots = plots };
+    }
+
+    private Reply SubmitSource(long id, string code)
+    {
         string? error = null;
         try
         {
@@ -89,10 +98,7 @@ internal sealed class ComWorkspace : IWorkspace
         if (Regex.IsMatch(log, @"(?im)^\s*(?:ERROR|错误)(?:\s+\d+(?:-\d+)?)?\s*[:：]"))
             error ??= Message("SAS reported errors. See the log.", "SAS 报告了错误，请查看日志。");
         if (error != null) language.Reset();
-        var plots = Directory.GetFiles(outputDirectory, "*.png")
-            .Where(path => !existing.TryGetValue(path, out var time) || File.GetLastWriteTimeUtc(path) != time)
-            .OrderBy(File.GetLastWriteTimeUtc).ToArray();
-        return new Reply(id, error == null, error, output, log, Plots: plots);
+        return new Reply(id, error == null, error, output, log);
     }
 
     // Always empty the COM buffer so a large listing cannot leak into the next request.

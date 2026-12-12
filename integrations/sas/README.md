@@ -27,7 +27,27 @@ proc sgplot data=work.demo;
 run;
 ```
 
-可在对象列表中选择 `WORK.DEMO`，在表格中筛选、排序和分页。列表默认显示 WORK 及用户分配的库，省略系统库。图形使用会话输出目录中的 ODS Listing PNG，用户代码可以改变 ODS 目的地。
+可在逻辑库中选择 `WORK.DEMO`，查看字段属性或在表格中筛选、排序和分页。
+
+## 逻辑库和字段
+
+`start`、`objects` 和 `execute` 响应同时返回逻辑库 `libraries` 与数据集 `objects`。逻辑库包含名称、引擎和物理路径，同一库的多个路径用 ` | ` 分隔。列表优先显示 WORK，最多列出 1024 个库和 5000 张用户数据表或视图。地图系统库 MAPS、MAPSGFK 和 MAPSSAS 不参与枚举。
+
+SASHELP 额外提供最多 100 张示例数据表，优先列出 CLASS、CARS 和 HEART 等常用示例。会话只缓存这个示例目录，库路径变化后重新读取。用户库在执行结束或刷新时重新查询。SASHELP 的字典视图不加入示例目录。
+
+发送 `{"id":2,"op":"schema","name":"WORK.DEMO"}` 可按列顺序读取 `schema`。每列包含 `name`、`type`、`label`、`length` 和 `format`，其中类型为 `numeric` 或 `character`，长度为 SAS 存储字节数。未指定的标签和格式为空字符串。字段查询只读取 SAS 元数据。
+
+## HTML 报表
+
+默认执行保留 SAS 日志、Listing 文本与 ODS Graphics PNG。需要 HTML5 报表时，对完整的程序提交设置 `html`。例如在启动会话后发送以下一行。
+
+```json
+{"id":3,"op":"execute","html":true,"code":"proc print data=sashelp.class; run;"}
+```
+
+服务单独打开命名的 ODS HTML5 目的地，原样提交一次代码，最后只关闭该目的地。报表使用 UTF-8，位图和 SVG 内嵌。响应的 `widget` 字段是本次运行独立目录下 `index.html` 的绝对路径，文件随会话结束清理。没有生成文件时省略该字段。用户代码可自行修改 ODS 输出设置。
+
+报表要求本机 SAS 支持 ODS HTML5。如果打开目的地失败，服务提示错误并跳过用户代码。执行或关闭时报错会保留日志与文本，清理未完成的报表，不自动重试。分段提交未结束的语句、宏或过程时，建议关闭 HTML 选项，以免 ODS 控制语句进入尚未完成的程序。
 
 ## 表格查询
 
@@ -45,14 +65,14 @@ dotnet run --project integrations/sas/tests -c Release
 node --test integrations/sas/tests/lsp.test.mjs
 ```
 
-Windows 上安装 SAS 并完成打包后，用 `node integrations/sas/tests/com.mjs` 启动一次真实会话，检查日志、输出、对象元数据、组合筛选和多列排序。它只在新会话的 WORK 库里建立测试表。
+Windows 上安装 SAS 并完成打包后，用 `node integrations/sas/tests/com.mjs` 启动一次真实会话，检查逻辑库、列属性、组合筛选、多列排序、HTML5 报表及 PNG。它只在新会话的 WORK 库里建立测试表，并故意查询一次不存在的数据表，检查错误日志、报表清理和后续执行。
 
 | 能力 | 范围 | 验证入口 |
 | --- | --- | --- |
 | 语法高亮、注释、括号 | Windows 插件 | `plugin/plugin.json`、`plugin/grammars`，在 Lithe 中打开 SAS 文件 |
 | 上下文补全、悬停、函数签名、文档符号、当前文件定义跳转和语法诊断 | Windows 插件，协议测试可在 Linux 运行 | `tests/lsp.test.mjs` |
 | 会话、输出、日志、对象、筛选与分页 | Windows 本机 COM | `tests/Program.cs` 使用可控的 Workspace，`tests/com.mjs` 使用真实 SAS |
-| ODS PNG 图形 | Windows 本机 COM | 上方 SGPLOT 示例，检查图表面板 |
+| ODS HTML5 和 PNG 图形 | Windows 本机 COM | `tests/OdsTests.cs` 模拟目的地生命周期，`tests/com.mjs` 检查真实报表与图形 |
 
 语言服务按源文件文本工作。括号、引号、注释等诊断只覆盖一部分语法，宏展开和实际执行结果以 SAS 日志为准。语言服务诊断支持中文和英文，函数及过程说明沿用 SAS 的英文参考资料。
 
