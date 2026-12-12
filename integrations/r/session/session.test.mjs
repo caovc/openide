@@ -285,7 +285,8 @@ test("nested frames, matrices, lists and POSIXlt keep one cell per row and page-
       'x$pair <- data.frame(group=c("A","B","C"), score=11:13); ' +
       'x$mat <- I(matrix(1:6,3,dimnames=list(NULL,c("lo","hi")))); ' +
       'x$items <- I(list(list(name="Cleo", visits=1:20), data.frame(day=11:20, amount=21:30), matrix(1:9,3))); ' +
-      'x$when <- as.POSIXlt(as.POSIXct("2026-02-01",tz="UTC")+0:2); x$plain <- I(letters[1:3]); View(x)'),
+      'x$when <- as.POSIXlt(as.POSIXct("2026-02-01",tz="UTC")+0:2); x$plain <- I(letters[1:3]); ' +
+      'x$cube <- I(array(1:12, c(3,2,2))); View(x)'),
     { ...request, sortColumn: 1, offset: 1, limit: 1, columnOffset: 2, columnLimit: 2 },
     { op: "columnValues", name: "x", valueColumn: 2, valueSearch: "b" },
     { ...request, filters: [{ column: 4, op: "contains", value: "Cleo" }] },
@@ -293,7 +294,11 @@ test("nested frames, matrices, lists and POSIXlt keep one cell per row and page-
     { ...request, offset: 3 },
   );
   for (const result of [view, next, choices, filter, byList, empty]) assert.ok(result.ok, result.error);
-  assert.deepEqual(view.table.columns.map(col => !!col.nested), [false, true, true, true, false, false]);
+  assert.deepEqual(view.table.columns.map(col => !!col.nested), [false, true, true, true, false, false, true]);
+  assert.equal(view.table.columns[2].type, "matrix");
+  assert.equal(view.table.columns[6].type, "array");
+  assert.match(view.table.rows[0][6], /^array \[1 × 2 × 2\]/);
+  assert.match(view.table.cellDetails.find(v => v.column === 7 && v.row === 1).text, /^array \[1 × 2 × 2\].*10/s);
   assert.equal(view.table.columns[4].type, "POSIXlt");
   assert.equal(view.table.rows[0][4], "2026-02-01 00:00:00");
   assert.equal(view.table.rows[0][5], "a");
@@ -879,9 +884,15 @@ test("variable tree preserves the first class and reports compact kinds for S3, 
       class(counter) <- c("Counter", "R6")
       methods::setClass("SummaryFixture", slots=c(value="numeric"))
       sample_s4 <- methods::new("SummaryFixture", value=42)
-      for (generic in c("length", "names", "dim", "[", "[[", "$", "as.character", "print"))
+      for (generic in c("length", "names", "dim", "is.matrix", "is.array", "[", "[[", "$", "as.character", "print"))
         registerS3method(generic, "custom", trap, envir=baseenv())
+      registerS3method("as.character", "Date", trap, envir=baseenv())
+      date_root <- structure(c(-1, 0, 1, NA_real_), class="Date")
       child <- function(x) structure(x, class="custom")
+      matrix_root <- child(matrix(1:6, 3))
+      attr(matrix_root, "dim") <- child(c(3L, 2L))
+      named_root <- child(list(1,2))
+      attr(named_root, "names") <- child(c("first","second"))
       varied <- list(
         fit=structure(list(), class=c("survey", "glm", "lm")),
         nonlinear=structure(list(), class=c("fit", "nls")),
@@ -892,7 +903,7 @@ test("variable tree preserves the first class and reports compact kinds for S3, 
         series=structure(1:3, class=c("sequence", "ts")),
         index=structure(1:3, class=c("prices", "xts", "zoo")),
         dates=structure(1:3, class=c("irregular", "zoo")),
-        rank=ordered(c("first", "second")),
+        rank=ordered(c("first", "second")), labelled=structure(1, class="labelled"),
         grade=structure(1:2, levels=c("low", "high"), class=c("grade", "ordered", "factor")),
         day=structure(1, class=c("day", "Date")),
         frame=structure(data.frame(id=1), class=c("sample", "data.frame")),
@@ -912,10 +923,15 @@ test("variable tree preserves the first class and reports compact kinds for S3, 
   assert.deepEqual([roots.counter.type, roots.counter.kind], ["Counter", "r6"]);
   assert.deepEqual([roots.sample_s4.type, roots.sample_s4.kind], ["SummaryFixture", "s4"]);
   assert.equal(roots.sample_s4.childCount, 0);
+  assert.deepEqual([roots.matrix_root.kind, roots.matrix_root.summary, roots.matrix_root.childCount], ["matrix", "3 × 2", 0]);
+  assert.equal(roots.named_root.childCount, 2);
+  assert.equal(roots.date_root.summary, "1969-12-31, 1970-01-01, 1970-01-02, NA");
   const nodes = Object.fromEntries(expanded.children.map(obj => [obj.name, obj]));
   assert.equal(nodes.fit.type, "survey");
   assert.equal(nodes.rank.type, "ordered");
   assert.equal(nodes.rank.kind, undefined);
+  assert.equal(nodes.labelled.type, "labelled");
+  assert.equal(nodes.labelled.kind, undefined);
   assert.equal(nodes.frame.table, true);
   assert.equal(nodes.widget.widget, true);
   assert.equal(nodes.matrix.table, true);
@@ -935,7 +951,7 @@ test("variable tree avoids active bindings, promises and class methods during au
   const [setup, children, active, lazy, checked] = run(
     execute('hits <- 0L; makeActiveBinding("active", function() {hits <<- hits + 1L; list(1)}, .GlobalEnv); ' +
       'delayedAssign("later", {hits <<- hits + 1L; list(1)}); ' +
-      'for (generic in c("names","length","dim","[[","[","as.character")) ' +
+      'for (generic in c("names","length","dim","is.matrix","is.array","[[","[","as.character")) ' +
       'registerS3method(generic, "side_effect", function(...) { hits <<- hits+1L; stop("method called") }, envir=baseenv()); ' +
       'custom <- structure(list(field=structure(1:3, class="side_effect")),class="side_effect")'),
     { op: "children", name: "custom" }, { op: "children", name: "active" },

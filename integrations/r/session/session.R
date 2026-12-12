@@ -123,7 +123,16 @@ local({
     x
   }
 
-  is_table <- function(x) is.data.frame(x) || is.matrix(x)
+  # Both is.matrix() and is.array() can dispatch S3 methods. Even an object's
+  # dim attribute can itself carry a class with length() or [ methods.
+  object_shape <- function(x) {
+    shape <- attr(x, "dim", exact = TRUE)
+    if (is.object(shape)) unclass(shape) else shape
+  }
+
+  is_matrix <- function(x) length(object_shape(x)) == 2L
+  shape_kind <- function(shape) if (length(shape) == 2L) "matrix" else "array"
+  is_table <- function(x, shape = object_shape(x)) is.data.frame(x) || length(shape) == 2L
 
   # Names and classes are display data. Only the root is looked up by name.
   # Descendants use positions to preserve duplicate, blank and non-syntactic names.
@@ -154,14 +163,14 @@ local({
   object_length <- function(x) {
     if (!is.object(x)) return(length(x))
     labels <- attr(x, "names", exact = TRUE)
-    if (!is.null(labels)) return(length(labels))
+    if (!is.null(labels)) return(length(if (is.object(labels)) unclass(labels) else labels))
     length(unclass(x))
   }
 
-  child_count <- function(x) {
-    if (isS4(x) || is.matrix(x)) return(0L)
+  child_count <- function(x, shape = object_shape(x)) {
+    if (isS4(x) || length(shape) == 2L) return(0L)
     if (typeof(x) == "list") return(object_length(x))
-    if (is.atomic(x) && !is.object(x) && is.null(attr(x, "dim"))) {
+    if (is.atomic(x) && !is.object(x) && is.null(shape)) {
       n <- length(x)
       if (n > 1L && n <= .Machine$integer.max) return(n)
     }
@@ -183,15 +192,14 @@ local({
   # an inherited class or storage type without opening slots or bindings.
   known_classes <- c("lm", "glm", "nls", "ggplot", "ggplot2::ggplot", "recordedplot",
                      "htest", "formula", "ts", "xts", "zoo", "ordered", "factor",
-                     "Date", "POSIXct", "POSIXlt", "hms", "difftime",
-                     "haven_labelled", "haven_labelled_spss")
-  object_kind <- function(x) {
+                     "Date", "POSIXct", "POSIXlt", "POSIXt", "hms", "difftime",
+                     "haven_labelled", "haven_labelled_spss", "labelled")
+  object_kind <- function(x, shape) {
     if (is.environment(x)) {
       return(if (inherits(x, c("R6", "R6ClassGenerator"))) "r6" else "environment")
     }
     if (is.function(x)) return("function")
-    if (is.matrix(x)) return("matrix")
-    if (is.array(x)) return("array")
+    if (length(shape)) return(shape_kind(shape))
     # Prefer the earliest recognized class, e.g. glm before its parent lm.
     positions <- inherits(x, known_classes, which = TRUE)
     matches <- which(positions > 0L)
@@ -213,17 +221,18 @@ local({
         result$kind <- "s4"
         return(result)
       }
-      result$table <- is_table(x)
+      shape <- object_shape(x)
+      result$table <- is_table(x, shape)
       result$widget <- inherits(x, "htmlwidget")
       if (is.object(x) && !result$widget && !is.data.frame(x)) {
-        kind <- object_kind(x)
+        kind <- object_kind(x, shape)
         if (!is.null(kind) && !identical(kind, result$type)) result$kind <- kind
       }
-      if (depth < object_depth) result$childCount <- child_count(x)
+      if (depth < object_depth) result$childCount <- child_count(x, shape)
       if (result$table) {
-        shape <- if (is.matrix(x)) attr(x, "dim") else c(.row_names_info(x, 2L), object_length(x))
-        result$rows <- shape[1L]
-        result$columns <- shape[2L]
+        if (is.null(shape)) shape <- c(.row_names_info(x, 2L), object_length(x))
+        result$rows <- .subset2(shape, 1L)
+        result$columns <- .subset2(shape, 2L)
         result$summary <- paste(result$rows, "\u00d7", result$columns)
       } else if (is.function(x)) {
         parameters <- names(formals(x))
@@ -382,7 +391,7 @@ local({
   }
 
   table_column <- function(x, j, rows = NULL) {
-    if (is.matrix(x)) return(column_rows(if (is.null(rows)) x[, j] else x[rows, j], NULL))
+    if (is_matrix(x)) return(column_rows(if (is.null(rows)) x[, j] else x[rows, j], NULL))
     column_rows(x[[j]], rows)
   }
 
@@ -403,7 +412,10 @@ local({
     types <- class(column)
     if (inherits(column, "AsIs")) types <- types[types != "AsIs"]
     type <- header_text(types[1L], 100L)
-    if (is.null(type) && is.matrix(column)) type <- "matrix"
+    if (is.null(type)) {
+      shape <- object_shape(column)
+      if (length(shape)) type <- shape_kind(shape)
+    }
     header <- list(name = name, type = if (is.null(type)) typeof(column) else type)
     header$label <- header_text(attr(column, "label", exact = TRUE), 256L)
     if (is.null(header$label) && !is.null(labels)) {
@@ -421,7 +433,7 @@ local({
 
   page_row_names <- function(x, rows) {
     if (!length(rows)) return(NULL)
-    if (is.matrix(x)) {
+    if (is_matrix(x)) {
       labels <- attr(x, "dimnames", exact = TRUE)[[1L]]
       if (is.null(labels)) return(NULL)
     } else {
@@ -458,14 +470,14 @@ local({
     if (isS4(x) || !(is.atomic(x) || typeof(x) %in% c("list", "expression"))) {
       return(paste0("<", type, ">"))
     }
-    shape <- attr(x, "dim", exact = TRUE)
+    shape <- object_shape(x)
     frame <- is.data.frame(x)
     limit <- if (detail) 5L else 3L
     indent <- if (detail) paste0("\n", strrep("  ", depth + 1L)) else " "
     field <- NULL
     if (frame || !is.null(shape)) {
       if (frame) shape <- c(.row_names_info(x, 2L), object_length(x))
-      if (type == "AsIs") type <- if (frame) "data.frame" else "matrix"
+      if (type == "AsIs") type <- if (frame) "data.frame" else shape_kind(shape)
       shown <- shape
       if (!is.null(row)) shown[1L] <- 1L
       title <- paste0(type, " [", paste(shown, collapse = " × "), "]")
@@ -531,7 +543,7 @@ local({
 
   nested_rows <- function(column, rows) {
     if (is.null(rows)) {
-      shape <- attr(column, "dim", exact = TRUE)
+      shape <- object_shape(column)
       count <- if (is.data.frame(column)) .row_names_info(column, 2L) else if (length(shape)) {
         shape[1L]
       } else object_length(column)
@@ -635,7 +647,7 @@ local({
   }
 
   filter_matches <- function(column, filter) {
-    if (is.matrix(column) || (is.list(column) && !inherits(column, "POSIXlt"))) column <- cell_text(column)
+    if (is_matrix(column) || (is.list(column) && !inherits(column, "POSIXlt"))) column <- cell_text(column)
     present <- !is.na(column)
     op <- filter$op
     if (op == "missing") return(!present)
@@ -720,7 +732,7 @@ local({
     if (length(rules$columns)) {
       keys <- lapply(rules$columns, function(j) {
         values <- table_column(x, j, rows)
-        if (is.list(values) || is.matrix(values) || is.raw(values) || is.complex(values)) {
+        if (is.list(values) || is_matrix(values) || is.raw(values) || is.complex(values)) {
           values <- cell_text(values)
         }
         if (is.character(values)) enc2utf8(values) else values
@@ -751,7 +763,7 @@ local({
       rows <- matching_rows(x, rules, rows)
       if (!length(rows)) next
       column <- table_column(x, j, rows)
-      if (is.list(column) || is.matrix(column)) column <- cell_text(column)
+      if (is.list(column) || is_matrix(column)) column <- cell_text(column)
       choices <- cell_text(column)[!is.na(column)]
       choices <- setdiff(choices, values)
       if (nzchar(search)) choices <- choices[grepl(search, tolower(choices), fixed = TRUE)]
@@ -816,7 +828,7 @@ local({
       j <- page_cols[[i]]
       name <- fields[[j]]
       if (!length(name) || is.na(name) || !nzchar(name)) name <- paste0("V", j)
-      if (is.matrix(x)) {
+      if (is_matrix(x)) {
         columns[[i]] <- list(name = name, type = typeof(x))
         column <- x[page_rows, j]
         selected <- NULL
