@@ -45,7 +45,7 @@ macOS 用 **OpenIDE → 设置**（⌘,），Windows 和 Linux 用左上角 **�
 
 [R 面板选择](./docs/screenshots/checks/science-profile-options-r-light-zh-Hans.png) · [SAS 面板选择](./docs/screenshots/checks/science-profile-options-sas-light-zh-Hans.png) · [SAS 布局预览](./docs/screenshots/checks/science-profile-preview-light-zh-Hans.png)
 
-点击 **R / SAS** 旁的分区图标，勾选分析面板和项目、终端、Git、AI 等工具。拖动侧栏图标或使用 **… → 移动到** 调整停靠区，拖动分隔条调整宽度和高度。面板的右上箭头可以临时最大化。**恢复此布局** 只重置当前预设。两套布局分别保存，每个项目单独记住上次手动选择。首次使用时，只有 SAS 脚本的分析项目采用 SAS 布局，混合项目优先采用 R 布局。
+点击 **R / SAS** 旁的分区图标，勾选分析面板和项目、终端、Git、AI 等工具。拖动侧栏图标或使用 **… → 移动到** 调整停靠区，拖动分隔条调整宽度和高度。面板的右上箭头可以临时最大化。**恢复此布局** 只重置当前预设。两套布局分别保存，每个项目单独记住上次手动选择。首次打开时只检查项目根目录。在根目录检测到 SAS 脚本且未检测到 R 文件时，默认采用 SAS 布局。混合项目优先采用 R 布局。
 
 切换布局会保留当前会话和草稿。新布局与会话语言不同时，可切回原布局，或在控制台或日志面板确认切换会话。**停止旧会话会清除内存中的对象**。计算或流程正在执行时，布局切换暂时不可用。macOS 和 Linux 可预览 SAS 布局，执行 SAS 需要 Windows。
 
@@ -124,7 +124,7 @@ plot(cars$wt, cars$mpg, xlab = "Weight", ylab = "MPG")
 | 插件 | 构建命令 | 启动 IDE 前的准备 |
 | --- | --- | --- |
 | R 语言服务与调试 | `node integrations/r/language/package.mjs` | 安装 R 并设置 `R_HOME`。插件已内置 Ark。 |
-| SAS | `node integrations/sas/scripts/package.mjs win-x64` | 把生成的 `OpenIDE.Sas.exe` 所在目录加入 PATH，并配置本机 SAS。 |
+| SAS | `node integrations/sas/scripts/package.mjs win-x64` | 配置本机 SAS。在「设置 → 数据科学 → SAS」选择生成的 `OpenIDE.Sas.exe` 并点「应用路径」，也可将其所在目录加入 PATH。 |
 | AI | `bash integrations/agents/build.sh` | 准备 [codex-acp](https://github.com/agentclientprotocol/codex-acp) 或 [claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp)。 |
 
 ## 开发与验收

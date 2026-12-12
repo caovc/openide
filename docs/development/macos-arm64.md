@@ -6,15 +6,15 @@ OpenIDE 从 0.1.0 开始独立编号。若安装过显示 0.8.32 的旧预览版
 
 ## 安装和校验
 
-1. 解压从 [OpenIDE 的 GitHub Actions](https://github.com/caovc/openide/actions) 下载的构建产物。在解压目录运行 `shasum -a 256 -c SHA256SUMS.txt`，检查每个文件是否完整。将 `COMMIT.txt` 与构建页的提交号核对。
+1. 解压从 [OpenIDE 的 GitHub Actions](https://github.com/caovc/openide/actions) 下载的构建产物。在解压目录运行 `shasum -a 256 -c SHA256SUMS.txt`，检查每个文件是否完整。`VERSION.txt` 记录应用版本，`COMMIT.txt` 记录构建页上的提交号。
 2. 打开 `OpenIDE-arm64.dmg`，把 OpenIDE 拖进「应用程序」文件夹，推出磁盘映像后从「应用程序」启动。
 3. 此版本使用本地临时签名，未经 Apple 公证。如果首次运行时 macOS 提示无法验证开发者，确认来源和校验结果后，可在「系统设置 → 隐私与安全性」为这个应用选择「仍要打开」。请保留系统的全局安全设置。
 
 ## 菜单与本机会话
 
-在 macOS 菜单栏点「OpenIDE → 设置」或按 ⌘,。这里也可以查看版本、检查更新、使用系统服务或退出。用「窗口」菜单管理窗口，用「帮助」菜单打开文档或报告问题。
+在 macOS 菜单栏点「OpenIDE → 设置」或按 ⌘,。这里也可以查看版本、使用系统服务或退出。此预览包没有配置自动更新签名密钥，「检查更新」不可用。新版预览包请从 [GitHub Actions](https://github.com/caovc/openide/actions/workflows/openide-macos-arm64.yml) 获取。用「窗口」菜单管理窗口，用「帮助」菜单打开文档或报告问题。
 
-在「设置 → 数据科学 → R」可切换管道符和控制台自动补全，也可直接从「数据科学」菜单进入 R 或 SAS 设置。需要指定 R 版本时，选择本机 `Rscript` 的绝对路径，例如 `/Library/Frameworks/R.framework/Resources/bin/Rscript`，再点「应用」。清空路径并应用可恢复自动查找。修改路径只影响下次启动的会话，当前对象会保留。该路径不会修改 Ark 的语言服务或调试配置。关闭自动补全后仍可按 Control+空格手动请求提示，系统输入法可能占用该快捷键。
+在「设置 → 数据科学 → R」可切换管道符和控制台自动补全，也可直接从「数据科学」菜单进入 R 或 SAS 设置。需要指定 R 版本时，选择本机 `Rscript` 的绝对路径，例如 `/Library/Frameworks/R.framework/Resources/bin/Rscript`，再点「应用路径」。清空路径并应用可恢复自动查找。修改路径只影响下次启动的会话，当前对象会保留。该路径不会修改 Ark 的语言服务或调试配置。关闭自动补全后仍可按 Control+空格手动请求提示，系统输入法可能占用该快捷键。
 
 在本地项目里，从「数据科学」菜单可以运行当前行、选区或整个脚本，管理会话并打开变量、包管理、图表等面板。SAS 设置在 Mac 上显示平台说明，连接 SAS 需要 Windows。
 

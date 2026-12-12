@@ -45,7 +45,7 @@ In a local project, click **R** or **SAS** in the title bar or select a layout i
 
 [Choose R panels](./docs/screenshots/checks/science-profile-options-r-dark-en.png) · [Choose SAS panels](./docs/screenshots/checks/science-profile-options-sas-dark-en.png) · [SAS layout preview](./docs/screenshots/checks/science-profile-preview-light-zh-Hans.png)
 
-Click the panel icon beside **R / SAS** to choose analysis panels and workspace tools such as Terminal, Git and Agents. Drag a sidebar icon or choose **… → Move to** to dock a panel. Drag the dividers to resize it. Use the arrow to maximize a panel temporarily. **Reset this layout** affects only the selected preset. OpenIDE remembers the two arrangements separately and the last manual choice for each project. SAS-only projects start with the SAS layout. Mixed projects default to R.
+Click the panel icon beside **R / SAS** to choose analysis panels and workspace tools such as Terminal, Git and Agents. Drag a sidebar icon or choose **… → Move to** to dock a panel. Drag the dividers to resize it. Use the arrow to maximize a panel temporarily. **Reset this layout** affects only the selected preset. OpenIDE remembers the two arrangements separately and the last manual choice for each project. OpenIDE checks the project root for scripts and project files. SAS scripts without any R files there select the SAS layout. Mixed projects default to R.
 
 Changing the layout preserves the current session and draft. If the languages differ, return to the original layout or use Console or Log to switch sessions. **Stopping a session clears its in-memory objects.** Layout switching is unavailable during computation or a running flow. macOS and Linux can preview SAS layouts. Local SAS execution requires Windows.
 
@@ -122,7 +122,7 @@ Build the plugins you need from the repository root. Use Node.js 22+ for the fir
 | Plugin | Build command | Runtime setup |
 | --- | --- | --- |
 | R language service and debugger | `node integrations/r/language/package.mjs` | Install R and set `R_HOME`. The plugin bundles Ark. |
-| SAS | `node integrations/sas/scripts/package.mjs win-x64` | Add the directory containing the generated `OpenIDE.Sas.exe` to PATH and configure local SAS. |
+| SAS | `node integrations/sas/scripts/package.mjs win-x64` | Configure local SAS. Choose the generated `OpenIDE.Sas.exe` in **Settings → Data Science → SAS** and click **Apply path**, or add its directory to PATH. |
 | AI | `bash integrations/agents/build.sh` | Install [codex-acp](https://github.com/agentclientprotocol/codex-acp) or [claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp). |
 
 ## Development and verification
