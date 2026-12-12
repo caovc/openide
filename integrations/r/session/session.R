@@ -1,19 +1,25 @@
-# Rscript --vanilla session.R OUTPUT_DIR
+# Sourced by Ark with OPENIDE_ARK_SESSION_DIR, or run as Rscript --vanilla session.R OUTPUT_DIR.
 # The host owns the lifetime of this private directory and the subprocess.
 # Keep protocol helpers outside .GlobalEnv so rm(list = ls()) in the console
 # cannot discard them, and user functions named "get" or "print" cannot mask them.
 local({
   reply_prefix <- Sys.getenv("OPENIDE_REPLY_PREFIX", unset = "")
   Sys.unsetenv("OPENIDE_REPLY_PREFIX")
+  ark_dir <- Sys.getenv("OPENIDE_ARK_SESSION_DIR", unset = "")
   args <- commandArgs(trailingOnly = TRUE)
+  # An explicit Rscript directory wins over stale environment inherited from
+  # a parent process. Ark calls source() without trailing arguments.
+  ark <- !length(args) && nzchar(ark_dir)
+  if (ark) args <- ark_dir
   if (length(args) != 1L || !dir.exists(args[[1L]])) {
     stop("Expected the session output directory")
   }
+  output_dir <- normalizePath(args[[1L]], winslash = "/")
+  Sys.unsetenv("OPENIDE_ARK_SESSION_DIR")
   if (!requireNamespace("jsonlite", quietly = TRUE)) {
     stop("The R session requires the jsonlite package")
   }
-  output_dir <- normalizePath(args[[1L]], winslash = "/")
-  input <- file("stdin", open = "r", encoding = "UTF-8")
+  if (!ark) input <- file("stdin", open = "r", encoding = "UTF-8")
   options(warn = 1, max.print = 2000, help_type = "text", menu.graphics = FALSE)
 
   # The desktop passes a trusted project root as cwd. Never search outside
@@ -1719,7 +1725,9 @@ local({
   # or interfering with inner handlers, custom warning expressions or errors.
   dispatch_console <- function(request) {
     pending <- list()
-    on.exit(if (length(pending)) print.warnings(pending))
+    on.exit({
+      if (length(pending)) writeLines(utils::capture.output(print.warnings(pending)), stderr())
+    })
     withCallingHandlers(dispatch(request), warning = function(w) {
       if (!isTRUE(getOption("warn") == 0L) || !is.null(getOption("warning.expression")) ||
           !inherits(w, "simpleWarning")) return()
@@ -1738,7 +1746,7 @@ local({
     merge <- flag(request[["mergeConsole"]])
     request[["mergeConsole"]] <- NULL
     plots <<- list()
-    if (identical(request$op, "execute") && isTRUE(request[["interruptible"]]) && nzchar(reply_prefix)) {
+    if (!ark && identical(request$op, "execute") && isTRUE(request[["interruptible"]]) && nzchar(reply_prefix)) {
       # Only the desktop opts into this extra frame. It must match both
       # the submitted request and the host-owned process before SIGINT.
       cat("\n", reply_prefix, encode(list(id = reply$id, executingPID = Sys.getpid())), "\n", sep = "")
@@ -1753,6 +1761,10 @@ local({
     # One open connection preserves interleaved writes, including partial
     # lines. Other callers (including ACP) still receive separate streams.
     destination <- if (merge) output else file(log, open = "wt", encoding = "UTF-8")
+    # The interactive kernel can already have its own output diversions.
+    depth <- sink.number()
+    message_id <- sink.number(type = "message")
+    previous <- if (message_id != 2L) getConnection(message_id)
     sink(output)
     sink(destination, type = "message")
     tryCatch({
@@ -1790,8 +1802,8 @@ local({
         reply$packages <<- package_list()
       }
     }, finally = {
-      sink(type = "message")
-      while (sink.number() > 0L) sink()
+      sink(previous, type = "message")
+      while (sink.number() > depth) sink()
       if (!merge) close(destination)
       close(output)
     })
@@ -1806,14 +1818,7 @@ local({
 
   # Include the host's marker and both line breaks, reserving CRLF on Windows.
   payload_limit <- 16 * 1024^2 - nchar(reply_prefix, type = "bytes") - 4L
-  # Protect the frame reader, sinks, bookkeeping and reply writer even if
-  # evaluation finishes just as the host sends its signal. The host retires
-  # the previous interrupt handle before writing another request. Run R's
-  # event check with zero delay to consume a pending signal before arming it.
-  suspendInterrupts(repeat {
-    line <- readLines(input, n = 1L, warn = FALSE)
-    if (!length(line)) break
-    tryCatch(allowInterrupts(Sys.sleep(0)), interrupt = function(e) NULL)
+  process_frame <- function(line) {
     request <- NULL
     id <- 0L
     encoded <- tryCatch({
@@ -1827,20 +1832,93 @@ local({
     })
     # Avoid losing an index update after a rejected oversized response.
     if (nchar(encoded, type = "bytes") > payload_limit) {
-      console_path <- NULL
-      if (!is.list(request) || !identical(request$op, "schema")) index_cache <- NULL
+      console_path <<- NULL
+      if (!is.list(request) || !identical(request$op, "schema")) index_cache <<- NULL
       encoded <- encode(list(id = id, ok = FALSE, error = "Session result exceeds 16 MiB"))
     } else if (!is.null(pending_preview) && identical(reply$table$previewID, pending_preview$id)) {
       # Only the last visible View() can replace the previous temporary tab.
       # Keep its data intact when opening a named table or rejecting a page.
-      preview <- pending_preview
+      preview <<- pending_preview
     }
-    pending_preview <- NULL
-    # A subprocess or a user calling sink() can bypass output capture and
-    # leave stdout mid-line. Always begin the response on a fresh line.
-    cat("\n", reply_prefix, encoded, "\n", sep = "")
-    flush(stdout())
-    if (is.list(request) && identical(request$op, "stop")) break
-  })
-  close(input)
+    pending_preview <<- NULL
+    list(encoded = encoded, stop = is.list(request) && identical(request$op, "stop"))
+  }
+
+  # Ark owns the console, stdin, and signal delivery. Each kernel execution
+  # invokes this closure once, within the same live R workspace. Exchange
+  # complete UTF-8 files in the adapter's private directory, even after setwd().
+  ark_dispatch <- function() {
+    suspendInterrupts({
+      path <- file.path(output_dir, "request.json")
+      response <- file.path(output_dir, "response.json")
+      if (unlink(response, expand = FALSE) != 0L) stop("Cannot clear the previous session response")
+      link <- Sys.readlink(path)
+      size <- file.size(path)
+      if ((!is.na(link) && nzchar(link)) || is.na(size) || size < 1 || size > 16 * 1024^2 ||
+          dir.exists(path)) stop("Invalid Ark session request file")
+      bytes <- readBin(path, "raw", n = size + 1L)
+      if (length(bytes) != size) stop("Incomplete Ark session request")
+      line <- rawToChar(bytes)
+      Encoding(line) <- "UTF-8"
+      if (!validUTF8(line)) stop("Invalid Ark session request encoding")
+      frame <- process_frame(line)
+
+      tmp <- tempfile("response-", output_dir, fileext = ".json")
+      out <- file(tmp, open = "wxb")
+      on.exit(unlink(tmp, expand = FALSE), add = TRUE)
+      tryCatch(writeBin(charToRaw(enc2utf8(frame$encoded)), out), finally = close(out))
+      if (!file.rename(tmp, response)) stop("Cannot publish the Ark session response")
+    })
+    invisible(NULL)
+  }
+
+  if (ark) {
+    # Ark normally delegates both callbacks to Positron's UI comm. This
+    # console has no such comm. Route Shiny's standard loopback origins to
+    # the system browser and leave explicit settings and other URLs alone.
+    ark_callback <- function(fn, call) {
+      if (!is.function(fn) || !identical(names(formals(fn)), "url")) return(FALSE)
+      expr <- body(fn)
+      is.call(expr) && length(expr) == 2L && identical(expr[[1L]], as.name("{")) &&
+        identical(expr[[2L]], call)
+    }
+    original_browser <- getOption("browser")
+    if (ark_callback(original_browser, quote(.ps.Call("ps_browse_url", as.character(url))))) {
+      options(browser = function(url) {
+        if (is.character(url) && !is.object(url) && length(url) == 1L && !is.na(url)) {
+          origin <- "^http://(127\\.0\\.0\\.1|localhost|\\[::1\\]):([1-9][0-9]{0,4})/?\\z"
+          parts <- regmatches(url, regexec(origin, url, perl = TRUE))[[1L]]
+          if (length(parts) && as.integer(parts[[3L]]) <= 65535L) {
+            browser <- if (.Platform$OS.type == "windows") NULL else if (Sys.info()[["sysname"]] == "Darwin") {
+              "/usr/bin/open"
+            } else "xdg-open"
+            return(utils::browseURL(url, browser = browser))
+          }
+        }
+        original_browser(url)
+      })
+    }
+    if (ark_callback(getOption("shiny.launch.browser"), quote(.ps.ui.showUrl(url)))) {
+      # TRUE uses the current browser option, including later user overrides.
+      options(shiny.launch.browser = TRUE)
+    }
+    options(openide.ark.dispatch = ark_dispatch)
+  } else {
+    # Protect the frame reader, sinks, bookkeeping and reply writer even if
+    # evaluation finishes just as the host sends its signal. The host retires
+    # the previous interrupt handle before writing another request. Run R's
+    # event check with zero delay to consume a pending signal before arming it.
+    suspendInterrupts(repeat {
+      line <- readLines(input, n = 1L, warn = FALSE)
+      if (!length(line)) break
+      tryCatch(allowInterrupts(Sys.sleep(0)), interrupt = function(e) NULL)
+      frame <- process_frame(line)
+      # A subprocess or a user calling sink() can bypass output capture and
+      # leave stdout mid-line. Always begin the response on a fresh line.
+      cat("\n", reply_prefix, frame$encoded, "\n", sep = "")
+      flush(stdout())
+      if (frame$stop) break
+    })
+    close(input)
+  }
 }, envir = new.env(parent = baseenv()))

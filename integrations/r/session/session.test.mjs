@@ -58,7 +58,7 @@ function fixture(t, replyPrefix = "", { baseLibraries = false } = {}) {
     for (const [index, reply] of replies.entries()) {
       assert.equal(reply.id, index + 1);
       assert.equal(typeof reply.ok, "boolean");
-      if (!reply.ok) assert.ok(reply.error);
+      if (!reply.ok) assert.ok(reply.error || reply.interrupted === true);
     }
     assert.equal(replies.pop().ok, true);
     return replies;
@@ -77,6 +77,140 @@ function observedTable(expression) {
     'if(i>1L) cat("read ", i, "\\n", sep=""); NextMethod() }, envir=baseenv()); ' +
     'x <- ' + expression + '; class(x) <- c("observed_table","data.frame"); ';
 }
+
+test("Rscript prefers its explicit directory to a stale Ark environment", t => {
+  const { project, output } = fixture(t);
+  const result = spawnSync("Rscript", ["--vanilla", service, output], {
+    cwd: project, encoding: "utf8", timeout: 30000,
+    env: { ...process.env, OPENIDE_ARK_SESSION_DIR: project, OPENIDE_REPLY_PREFIX: "" },
+    input: JSON.stringify({ id: 1, ...execute('cat(Sys.getenv("OPENIDE_ARK_SESSION_DIR", unset="cleared"))') }) + "\n",
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).output, "cleared");
+});
+
+test("Ark sends only Shiny loopback origins to the system browser and respects user settings", t => {
+  const { project, output } = fixture(t);
+  writeFileSync(join(output, "session.R"), readFileSync(service));
+  const script = String.raw`
+    # Isolate the browser boundary in this disposable R process. No operating
+    # system opener or web server runs, even if a negative case regresses.
+    utils::assignInNamespace("browseURL", function(url, browser) list(url, browser), ns = "utils")
+    .ps.Call <- function(command, url) paste("delegated", url)
+    user <- function(url) paste("user", url)
+    explicit <- Sys.getenv("EXPLICIT") == "yes"
+    if (explicit) {
+      options(browser = user, shiny.launch.browser = FALSE)
+    } else {
+      options(browser = function(url) { .ps.Call("ps_browse_url", as.character(url)) },
+              shiny.launch.browser = function(url) { .ps.ui.showUrl(url) })
+    }
+    base::source(file.path(Sys.getenv("OPENIDE_ARK_SESSION_DIR"), "session.R"),
+                 local = base::new.env(parent = base::baseenv()))
+    if (explicit) {
+      stopifnot(identical(getOption("browser"), user), identical(getOption("shiny.launch.browser"), FALSE))
+    } else {
+      stopifnot(identical(getOption("shiny.launch.browser"), TRUE))
+      open <- getOption("browser")
+      expected <- if (.Platform$OS.type == "windows") NULL else if (Sys.info()[["sysname"]] == "Darwin") {
+        "/usr/bin/open"
+      } else "xdg-open"
+      for (url in c("http://127.0.0.1:8000", "http://localhost:1/", "http://[::1]:65535")) {
+        stopifnot(identical(open(url), list(url, expected)))
+      }
+      for (url in c("http://127.0.0.1:0", "http://localhost:65536", "http://localhost.example:80",
+                    "http://127.0.0.1:80@other", "http://localhost:1/path", "http://localhost:1?x=y",
+                    "http://127.0.0.1:8080\n", "file:///tmp/app")) {
+        stopifnot(identical(open(url), paste("delegated", url)))
+      }
+    }
+  `;
+  writeFileSync(join(project, "kernel.R"), script);
+  for (const setting of ["yes", "no"]) {
+    const result = spawnSync("Rscript", ["--vanilla", "kernel.R"], {
+      cwd: project, encoding: "utf8", timeout: 30000,
+      env: { ...process.env, OPENIDE_ARK_SESSION_DIR: output, EXPLICIT: setting },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+  }
+});
+
+// Exercise exactly what the Ark adapter sources and invokes, without requiring
+// an installed kernel or a separate Jupyter client for this transport test.
+test("Ark dispatch preserves the workspace, previews and host streams across file requests", t => {
+  const { project, output } = fixture(t);
+  writeFileSync(join(output, "session.R"), readFileSync(service));
+  const requests = [
+    { op: "start" },
+    { ...execute('x <- data.frame(n=1:6); cat("甲"); message("乙"); cat("丙"); View(identity(x),"例")'),
+      interruptible: true, mergeConsole: true },
+    { op: "schema", name: "例", previewID: "2", stableOnly: true },
+    { op: "table", name: "例", previewID: "2", stableOnly: true, offset: 2, limit: 2 },
+    execute('stop("expected error")'),
+    execute('signalCondition(structure(list(), class=c("interrupt","condition")))'),
+    execute('setwd(tempdir()); cat(sum(x$n)); message("diagnostic")'),
+    { op: "stop" },
+  ];
+  for (const [i, req] of requests.entries()) {
+    writeFileSync(join(output, `frame-${i + 1}`), JSON.stringify({ id: i + 1, ...req }));
+  }
+  const script = `local({
+    dir <- Sys.getenv("OPENIDE_ARK_SESSION_DIR")
+    base::source(file.path(dir, "session.R"), local = base::new.env(parent = base::baseenv()))
+    stopifnot(is.na(Sys.getenv("OPENIDE_ARK_SESSION_DIR", unset = NA_character_)))
+    input <- file.path(dir, "request.json")
+    output <- file.path(dir, "response.json")
+    host <- file(file.path(dir, "host.txt"), open = "wt")
+    sink(host)
+    sink(host, type = "message")
+    sentinel <- file.path(dir, "sentinel")
+    writeLines("untouched", sentinel)
+    if (.Platform$OS.type == "unix") stopifnot(file.symlink(sentinel, output))
+    for (i in seq_len(${requests.length})) {
+      stopifnot(file.copy(file.path(dir, paste0("frame-", i)), input, overwrite = TRUE))
+      stopifnot(!withVisible(base::getOption("openide.ark.dispatch")())$visible)
+      stopifnot(file.copy(output, file.path(dir, paste0("reply-", i))))
+    }
+    if (.Platform$OS.type == "unix") {
+      unlink(input)
+      stopifnot(file.symlink(file.path(dir, "frame-1"), input))
+      failure <- tryCatch(base::getOption("openide.ark.dispatch")(), error = identity)
+      stopifnot(inherits(failure, "error"), !file.exists(output))
+    }
+    writeLines("output")
+    message("message")
+    sink(type = "message")
+    sink()
+    close(host)
+  }, envir = new.env(parent = baseenv()))`;
+  writeFileSync(join(project, "kernel.R"), script);
+  const result = spawnSync("Rscript", ["--vanilla", "kernel.R"], {
+    cwd: project, encoding: "utf8", timeout: 30000,
+    env: { ...process.env, OPENIDE_ARK_SESSION_DIR: output, OPENIDE_REPLY_PREFIX: "unexpected:" },
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(readFileSync(join(output, "host.txt"), "utf8").replaceAll("\r\n", "\n"), "output\nmessage\n");
+  assert.equal(readFileSync(join(output, "sentinel"), "utf8").trim(), "untouched");
+  assert.ok(!readdirSync(output).some(name => name.startsWith("response-")));
+  const replies = requests.map((_, i) => JSON.parse(readFileSync(join(output, `reply-${i + 1}`), "utf8")));
+  const [start, view, schema, page, error, interrupt, recovered, stop] = replies;
+  for (const [i, reply] of replies.entries()) assert.equal(reply.id, i + 1);
+  for (const reply of [start, view, schema, page, recovered, stop]) assert.ok(reply.ok, reply.error);
+  assert.ok(start.consoleIndex.packages.length > 0);
+  assert.equal(view.output.replaceAll("\r\n", "\n"), "甲乙\n丙");
+  assert.equal(view.log, "");
+  assert.equal(view.table.previewID, "2");
+  assert.deepEqual(schema.schema, [{ name: "n", type: "integer" }]);
+  assert.deepEqual(page.table.rows, [["3"], ["4"]]);
+  assert.equal(error.error, "expected error");
+  assert.equal(interrupt.interrupted, true);
+  assert.equal(recovered.output, "21");
+  assert.equal(recovered.log.trim(), "diagnostic");
+});
 
 test("only explicit start welcomes the user with this R interpreter and project", t => {
   const { run, project, diagnostics } = fixture(t, "welcome-test:");
@@ -135,10 +269,11 @@ test("console persists values, separates diagnostics, and survives parse and eva
 test("mergeConsole keeps stdout, messages and warnings in order without changing other callers", t => {
   const { run, diagnostics, output } = fixture(t, "merged-reply:");
   const gui = code => ({ ...execute(code), mergeConsole: true });
-  const [first, split, fail, again, bad, clear] = run(
+  const [first, split, fail, interrupted, again, bad, clear] = run(
     gui('x <- 40; cat("a"); message("乙"); cat("c\\n"); warning("notice", call.=FALSE); x + 2'),
     execute('cat("a"); message("separate"); warning("log only", call.=FALSE); cat("b")'),
     gui('message("before"); cat("failure"); stop("boom")'),
+    gui('cat("partial"); message("message"); signalCondition(structure(list(), class=c("interrupt","condition")))'),
     gui('message("after"); x + 1'),
     { ...execute("injected <- TRUE"), mergeConsole: "yes" },
     { op: "clearObjects", expectedObjects: ["x"], mergeConsole: true },
@@ -152,6 +287,9 @@ test("mergeConsole keeps stdout, messages and warnings in order without changing
   assert.equal(fail.error, "boom");
   assert.match(fail.output, /^before\r?\nfailure$/);
   assert.equal(fail.log, "");
+  assert.equal(interrupted.ok, false);
+  assert.equal(interrupted.interrupted, true);
+  assert.match(interrupted.output, /^partialmessage\r?\n$/);
   assert.match(again.output, /^after\r?\n\[1\] 41\r?\n$/);
   assert.equal(bad.ok, false);
   assert.deepEqual(clear.objects, []);
@@ -186,15 +324,18 @@ test("mergeConsole respects suppressed, deferred and escalated R warning setting
 test("mergeConsole respects user sinks and recovers after a stream bypasses capture", t => {
   const { run, project, diagnostics } = fixture(t, "sink-reply:");
   const gui = code => ({ ...execute(code), mergeConsole: true });
-  const [redirected, escaped, next, large, final] = run(
+  const [redirected, messages, escaped, next, large, final] = run(
     gui('sink("saved.txt"); cat("redirected"); message("visible"); sink(); cat("back")'),
-    gui('sink(); cat("unframed"); message("still captured")'),
+    gui('options(warn=0); dest <- file("messages.txt", "wt"); sink(dest, type="message"); message("moved"); warning("delayed"); cat("shown")'),
+    gui('close(dest); sink(); cat("unframed"); message("still captured")'),
     gui('cat("restored"); message("!"); 42'),
     gui('cat(strrep("a", 262140)); message("abcdefgh")'),
     execute('cat("out"); message("log")'),
   );
-  for (const reply of [redirected, escaped, next, large, final]) assert.ok(reply.ok, reply.error);
+  for (const reply of [redirected, messages, escaped, next, large, final]) assert.ok(reply.ok, reply.error);
   assert.equal(readFileSync(join(project, "saved.txt"), "utf8"), "redirected");
+  assert.match(readFileSync(join(project, "messages.txt"), "utf8"), /moved[\s\S]*delayed/);
+  assert.equal(messages.output, "shown");
   assert.match(redirected.output, /^visible\r?\nback$/);
   assert.deepEqual(diagnostics, ["unframed"]);
   assert.match(escaped.output, /^still captured\r?\n$/);
