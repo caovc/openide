@@ -4,7 +4,7 @@
 
 OpenIDE 是面向 **R 和 SAS 数据分析**的原生桌面 IDE。它沿用 Lithe-IDEA 的编辑器、项目树、搜索、终端、Git 和插件体系，让你在同一个工作区里编写脚本、执行代码、查看对象和核对结果。
 
-项目处于开发阶段。数据科学功能在 [feat/data-science-workbench](https://github.com/caovc/openide/tree/feat/data-science-workbench) 分支开发。目前从源码运行，开发构建生成的可执行文件名为 `openide`。
+当前版本 **0.1.0** 是开发预览版，在 [feat/data-science-workbench](https://github.com/caovc/openide/tree/feat/data-science-workbench) 分支开发。桌面程序名为 `openide`。[版本记录](./docs/releases/README.md)和应用更新由 caovc/openide 独立维护。插件市场继续使用 Lithe-IDEA 官方索引和 [Lithe Store 社区商店](https://github.com/Lithe-IDEA/Lithe-store)。
 
 ![OpenIDE 中文工作台中的 R 数据框、变量、控制台和散点图](./docs/screenshots/openide-workspace-dark.png)
 
@@ -20,6 +20,8 @@ OpenIDE 是面向 **R 和 SAS 数据分析**的原生桌面 IDE。它沿用 Lith
 | 数据与输出 | 分页查看数据框，按列排序、筛选和复制数据。查看图表历史和 htmlwidgets，缺少内嵌网页支持时可用浏览器打开。 |
 | SAS | Windows 专用的 .NET 语言服务和执行服务。按本机 COM 位数选择 x64 或 x86。可浏览逻辑库、生成查询和分析程序、组织流程、检查日志和报表。实际 COM 连接仍需 Windows 环境验证。 |
 | AI 智能体 | 通过 [ACP](https://agentclientprotocol.com/) 接入 Codex 或 Claude Agent。需要单独安装对应的命令行工具并完成登录。 |
+
+运行[数据表示例](./docs/development/openide-grid-demo.R)，切换列名和标签、查看嵌套对象，或在列概览里检查**当前页**的缺失值与分布。重新计算后请先刷新命名表。Linux 和 macOS 可在控制台按 Esc 中断耗时计算并保留 R 会话。[网页组件示例](./docs/development/openide-widgets-demo.R)可在查看器或外部浏览器打开。[Shiny 示例](./docs/development/openide-shiny-demo.R)会占用当前 R 会话，点击外部网页上的「停止应用」后才能继续执行命令。
 
 ## 工作台布局
 
@@ -105,7 +107,7 @@ plot(cars$wt, cars$mpg, xlab = "Weight", ylab = "MPG")
 
 ## 开发与验收
 
-[数据科学图标与功能对照表](./docs/development/openide-science-icons.md) · [界面检查与对比截图](./docs/development/openide-ui-checks.md)
+[数据科学图标与功能对照表](./docs/development/openide-science-icons.md) · [界面检查与对比截图](./docs/development/openide-ui-checks.md) · [网页组件与 Shiny 实测](./docs/development/openide-widget-checks.md) · [Apple Silicon 安装说明](./docs/development/macos-arm64.md)
 
 [数据表查看器 75 项验收清单](./docs/development/openide-grid-gap.md)、[R 功能及交互对照](./docs/development/openide-r-gap.md)和 [SAS Enterprise Guide 对照](./docs/development/openide-sas-gap.md)列出当前实现、缺口、优先级、复测操作和资料来源。
 

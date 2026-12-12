@@ -4,7 +4,7 @@
 
 OpenIDE is a native desktop IDE for **data analysis with R and SAS**. It brings interactive sessions, data inspection and visualization into Lithe-IDEA’s editor, project explorer, search, terminal, Git tools and plugin system.
 
-OpenIDE is under active development on [feat/data-science-workbench](https://github.com/caovc/openide/tree/feat/data-science-workbench). Build from source for now. The development build produces an executable named `openide`.
+OpenIDE is under active development on [feat/data-science-workbench](https://github.com/caovc/openide/tree/feat/data-science-workbench). The desktop executable is `openide`. Version **0.1.0** starts the independent [OpenIDE version history](./docs/releases/README.md). This is a development preview. Application updates come from caovc/openide. The plugin marketplace uses the Lithe-IDEA official index and the [Lithe Store](https://github.com/Lithe-IDEA/Lithe-store) community index.
 
 ![OpenIDE with a live R data frame, console, variables and plot](./docs/screenshots/openide-workspace-light.png)
 
@@ -20,6 +20,8 @@ OpenIDE is under active development on [feat/data-science-workbench](https://git
 | Data and output | Page through data frames, sort, filter and copy rows. Browse plot history and view htmlwidgets. Use an external browser on platforms without an embedded web view. |
 | SAS | Windows only. Match the .NET service to the x64 or x86 COM registration. Browse libraries, build queries, organize program flows and inspect reports. Live SAS Workspace connectivity still needs verification on Windows. |
 | AI agents | Connect Codex or Claude Agent through the [Agent Client Protocol](https://agentclientprotocol.com/). Install the appropriate CLI and sign in separately. |
+
+Try the [grid examples](./docs/development/openide-grid-demo.R) to compare column names and labels, inspect nested cells, or review missing values and distributions **on the current page**. After a computation, refresh named tables before copying data. On Linux and macOS, interrupt a long R calculation with Esc in the console to keep the session. The [widget examples](./docs/development/openide-widgets-demo.R) can open in the viewer or a browser. The [Shiny example](./docs/development/openide-shiny-demo.R) runs in the current R session until stopped from the external browser.
 
 ## Arrange the workspace
 
@@ -103,7 +105,7 @@ Build the plugins you need from the repository root. Use Node.js 22+ for the fir
 
 ## Development and verification
 
-[Data science icon reference](./docs/development/openide-science-icons.md) · [UI checks and screenshots](./docs/development/openide-ui-checks.md)
+[Data science icon reference](./docs/development/openide-science-icons.md) · [UI checks and screenshots](./docs/development/openide-ui-checks.md) · [R widget and Shiny checks](./docs/development/openide-widget-checks.md) · [Apple Silicon setup](./docs/development/macos-arm64.md)
 
 The [75 data viewer checks](./docs/development/openide-grid-gap.md), [R workflow checklist](./docs/development/openide-r-gap.md) and [SAS Enterprise Guide comparison](./docs/development/openide-sas-gap.md) track implementation gaps, priorities, test procedures and sources in Chinese.
 

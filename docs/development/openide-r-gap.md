@@ -2,13 +2,13 @@
 
 核对日期为 2026-12-12。范围是 OpenIDE 桌面端 `feat/data-science-workbench` 分支在 [4c4a620][base] 之后的本轮改动。仓库内的相对链接指向当前检出的实现或测试。验收时另记实际提交、操作系统、主题、语言、R 版本和测试数据。编号一经分配不再复用，变更状态时保留原编号。
 
-先走通 **R-001 → R-004 → R-011 → R-016 → R-018 → R-020 → R-022 → R-025 → R-030 → R-006**。先后检查项目、脚本、控制台、变量、数据、图形和帮助，最后重启会话。再单独复测多行表达式、中断和恢复等未完成项。
+先走通 **R-001 → R-004 → R-011 → R-016 → R-018 → R-020 → R-022 → R-025 → R-030 → R-006**。先后检查项目、脚本、控制台、变量、数据、图形和帮助，最后重启会话。另行复测多行表达式、执行中断和会话恢复。
 
 - **P0** 涉及执行目标、数据正确性、用户内容或会话恢复。**P1** 涉及日常分析和迁移效率。**P2** 涉及额外运行环境或需要单独确定的产品范围。
 - **已有** 表示所列范围有实现和入口。**部分** 表示能完成其中一些操作。**缺失** 表示在对应的 R 工作流里未找到该入口。**待实测** 表示需要指定产品版本、实际平台或运行环境判断。状态不代表本轮测试已经通过。
 - 各表的“目标与复测”列是 OpenIDE 的验收设计，包含尚未实现的操作。参考产品的按键只在对照列生效。目标中的“主键”在 macOS 指 ⌘，在 Windows 和 Linux 指 Ctrl。明确写出的 Ctrl 在 macOS 仍指 Control。所有弹窗都要验证 Esc 的作用范围和关闭后的焦点。
 
-数据查看按[表格交互的 75 项验收条件](openide-grid-gap.md)复测。界面入口见[图标对照表](openide-science-icons.md)。
+数据查看按[表格交互的 75 项验收条件](openide-grid-gap.md)复测。交互网页的依赖、操作和平台边界见 [htmlwidgets 与 Shiny 验证](openide-widget-checks.md)。界面入口见[图标对照表](openide-science-icons.md)。
 
 ## 证据与版本
 
@@ -60,7 +60,7 @@ score(demo[["净 额"]])
 
 基准值为 120 行、30 个缺失值、均值 16.67。按 group 等于 A 且净额非缺失筛选得到 30 行。降序排列净额、再升序排列 id 时，首个 id 为 7。另存导出时同时校验行数和原始值。
 
-2026-12-12 在 Linux 的 R 4.5.0 上，用[仓库内的 R 会话脚本][session]直接复测了上述数据。均值、筛选行数和首行 id 符合基准，按位置访问两个同名节点分别得到 120 行和 3 行。`stats::median` 返回帮助正文，三次增量绘图各产生一张 PNG，DT 生成 HTML。此记录只覆盖会话返回值与文件生成，按键、图像显示和网页交互需在桌面端另测。
+2026-12-12 在 Linux 的 R 4.5.0 上，用[仓库内的 R 会话脚本][session]直接复测了上述数据。均值、筛选行数和首行 id 符合基准，按位置访问两个同名节点分别得到 120 行和 3 行。`stats::median` 返回帮助正文，三次增量绘图各产生一张 PNG，DT 生成 HTML。网页交互的独立复测见下文 R-027 至 R-029。
 
 ## 打开项目、执行和恢复
 
@@ -72,7 +72,7 @@ score(demo[["净 额"]])
 | R-004 · P0 · 已有 | [RStudio 脚本执行][rs-execution]支持行、选区及整份源文件。OpenIDE [runScience][science]发送当前编辑缓冲区中的物理行、选区或全文，单次代码上限 4 MiB。 | 选中多行按主键+Enter，只有选区执行。无选区执行单行后光标下移。未保存修改后运行全文应得到 16.67。超限、忙碌或拒绝授权时不执行，选区和文档保持不变。 |
 | R-005 · P0 · 部分 | [Positron 执行命令][pos-keyboard-shortcuts]及 JB 插件的[选区][jb8]和[语法范围][jb9]支持完整语句。当前 [runScience][science]无选区时按换行符取范围。 | 在 `score` 函数体中间、跨行管道和分号连接的语句上分别按主键+Enter。显示即将运行的范围，一次执行一个完整表达式，滚动到下一处。空行、注释和未闭合括号不应误送半条命令。 |
 | R-006 · P0 · 已有 | [Positron 解释器管理][pos-managing-interpreters]区分忙碌和停止。[OpenIDE 会话][science]按本机项目持有活动客户端，停止、重启或切换前确认。 | 建立变量后运行短暂的 `Sys.sleep(2)`，再次执行应提示忙碌。取消重启仍能读取 demo，确认重启后旧结果标签和对象失效。延迟到达的旧响应不得重建它们。 |
-| R-007 · P0 · 缺失 | [RStudio 控制台][rs-console]有中断按钮和 Esc。JB 插件[区分选择与中断][jb13]。[当前停止路径][science]会关闭客户端，缺少保留对象的中断。 | 运行 `Sys.sleep(15)`，点击中断，显示请求中并防止重复点击。返回提示符后仍能取 `nrow(demo)`。有选择时复制优先，弹窗和输入法先处理 Esc。中断超时再提供明确丢失状态的强制停止。 |
+| R-007 · P0 · 部分 | [RStudio 控制台][rs-console]有中断按钮和 Esc。JB 插件[区分选择与中断][jb13]。OpenIDE 在 macOS 和 Linux 支持从[控制台][interrupt]中断当前 R 代码执行。[客户端][interrupt-client]只向与本次执行匹配的 R 进程发送 SIGINT。Windows 暂无保留会话的中断入口。 | 执行 `Sys.sleep(15)`，分别用中断按钮和输入框内的 Esc 复测。[中断测试][interrupt-tests]检查防重复、草稿及会话保留。补全、历史、弹窗和输入法组字优先处理 Esc。中断后 `nrow(demo)` 仍应为 120。若计算不响应，仍可确认停止整个会话，内存对象会丢失。 |
 | R-008 · P1 · 缺失 | [Positron 解释器][pos-managing-interpreters]和 [JB 插件控制台管理][jb15]支持选择多个会话。当前 [scienceState][science]只有一个活动客户端。 | 选择两个不同 R，显示可执行路径、版本、会话名、运行状态和最后输出。对同一变量赋不同值，切换后执行位置、变量、补全和历史须同步。关闭当前会话时说明将终止哪个进程。 |
 
 ## 编辑、控制台与历史
@@ -92,14 +92,14 @@ score(demo[["净 额"]])
 | 编号与状态 | 对照与 OpenIDE 证据 | 目标与复测 |
 | --- | --- | --- |
 | R-016 · P0 · 已有 | [Positron 变量窗][pos-variables-pane]区分数据与其他对象。OpenIDE [变量树][objects-view]有[类型图标](openide-science-icons.md)、名称、类型、摘要、只看表格和对象检查，[测试][objects-tests]覆盖子页和刷新。 | 按名称、类型筛选，展开 nested 的两个 a，确认首个内含 120 行表，另一个只有 3 行。用左右键展开收起，打开子表后修改根对象，已打开的快照不能跳到另一个同名节点。 |
-| R-017 · P0 · 部分 | [Positron 对象浏览器][pos-object-explorer]保留命中项的父路径并能复制取值代码。当前[树模型][objects]每支 50 项、保留 32 个展开分支。[R 端][session]按位置寻址，识别活动绑定，延迟绑定检测依赖 rlang。 | 创建 120 项列表，搜索末页叶子值，显示祖先、命中数与搜索范围。Esc 恢复展开位置。复制第二个 a 应得到 `nested[[2]]`，送往控制台只插入。对于活动绑定和不能安全判断的延迟对象，显示未求值原因并验证浏览无副作用。 |
+| R-017 · P0 · 部分 | [Positron 对象浏览器][pos-object-explorer]保留命中项的父路径并能复制取值代码。OpenIDE [变量树][objects]按已加载的名称、类型和摘要搜索，保留祖先并显示匹配数和加载数。每支只保留当前页 50 项，最多展开 32 支。未加载的子页不参与搜索。[R 端][session]识别延迟绑定依赖 rlang。 | 给 120 项列表的末项起唯一名称，翻到末页后再搜索，核对范围。在搜索框按 Esc 清空查询，确认恢复原选中项和滚动位置。从右键菜单或底栏[复制或插入][object-commands]第二个 a，表达式应为 `nested[[2]]`。浏览历史时先恢复原草稿，再在光标处插入，不执行。复制活动绑定的表达式不得触发取值。 |
 | R-018 · P0 · 已有 | [RStudio 数据查看器][rs-data-viewer]区分命名对象与表达式。OpenIDE [表格标签][tabs]最多同时打开 8 个表格标签，表达式和嵌套表共用一个预览位置。 | 依次运行 `View(demo)`、`View(other)`，拖到不同编辑器组，改变各自列宽、选区与页码。两次 `View(head(demo))` 只替换预览。翻页请求期间关闭标签，响应不得重开。达到上限应提示且保留现有页面。 |
-| R-019 · P0 · 部分 | [RStudio 命名表刷新][rs-data-viewer]跟踪对象变化。JB 插件[重映射规则][jb28]。OpenIDE [表格请求][tabs]关联原标签，[查询条件][query]按绝对列号保存。 | 改变 demo 行数后显示待刷新状态，刷新保留有效条件。交换列、删除列、改成重名列后，提示哪些条件失效，禁止静默套到同号新列。删除对象应显示失效来源，匿名预览标注快照。 |
+| R-019 · P0 · 部分 | [RStudio 命名表刷新][rs-data-viewer]跟踪对象变化。JB 插件有[重映射规则][jb28]。OpenIDE 每次提交 R 代码时将[命名表][tabs]标为待刷新，清除选区，暂停查询和导出。匿名快照独立保留。用户刷新时，[R 端][session]核对规则引用列的位置、唯一名称、类型、存储、格式和嵌套属性。暂无自动刷新或跨位置重映射。 | [实测命名表][table-session]时先原位改值，列结构未变应保留条件。再试列重排、删列和重名列。只要有一列无法核实，就[提示原列并整组清除筛选和排序][table-stale]，保留文本搜索。`rm(demo)` 后刷新失败，旧页仍标为过期。另测同一次提交中先 `View(demo)` 再修改对象。 |
 | R-020 · P0 · 已有 | [Positron 筛选栏][pos-data-explorer-filter-bar]按类型构建条件，JB 插件[按列组合][jb23]并支持[三键排序][jb25]。OpenIDE [查询框][query]支持按类型比较、闭区间、搜索值清单、8 条与条件、4 个排序键、每页 50/100/250/500 行。 | 对照基准值组合过滤和二级排序，核对缺失与非缺失、方向和优先级。改成非法数字或取消对话框，已接受的结果、条件、页码不变。清空条件、只保留排序再翻页，检查跨页无重项。 |
 | R-021 · P1 · 部分 | [Positron 网格][pos-data-explorer-data-grid]有可固定行列和上下文菜单，[筛选栏][pos-data-explorer-filter-bar]可生成代码。当前[表格交互][grid-table]有列宽和选列，[查询][query]主要依赖对话框。 | 鼠标右键或 Shift+F10 打开单元格菜单，显示按当前值过滤、复制、固定列和添加排序。滚动后验证固定项。可隐藏条件栏但保留生效数。预览筛选代码时正确引用中文、空格与 NA，复制到新会话复现基准结果。 |
 | R-022 · P0 · 已有 | [Positron 网格][pos-data-explorer-data-grid]和 [JB 插件表格][jb24]支持单元格选区。OpenIDE [选区实现][cells]和[测试][cells-tests]区分矩形和整行。 | 先点单元格，用 Shift+方向键扩展，再反向收缩，校验状态栏行列数。主键+C 复制选区，主键+Shift+C 复制当前单元格，双击或 Enter 查完整值。对含换行、制表符、双引号和超长中文的字段比对原值。 |
 | R-023 · P0 · 部分 | [JB 插件导出][jb24]按视图或选区处理。OpenIDE [导出实现][export]从已接受页取数据，提供 CSV、TSV、表头和电子表格安全选项，缺跨页全结果导出。 | 存盘前显示范围、列数和行数。导出 2 行 2 列选区，切页后文件仍对应原选区。覆盖空字段、负数、以等号开头的文本。新增“全部筛选结果”应跨页验证 120 行，取消或写满磁盘时不损坏原文件。 |
-| R-024 · P1 · 部分 | [Positron 列摘要][pos-data-explorer-summary-panel]有缺失占比、频数和直方图。[当前列概览][overview]读取本页列名、序号、类型和可用元数据。 | 零行结果仍能查列。选中“净 额”应定位该列。新增统计明确区分全表、筛选结果和采样范围，原表缺失率应为 25%。搜索或排序概览不得改动主表列顺序，取消旧请求后不能串列。 |
+| R-024 · P1 · 部分 | [Positron 列摘要][pos-data-explorer-summary-panel]有缺失占比、频数和直方图。OpenIDE [列概览][overview]的[本页统计][profile]仅计算展开列的当前页显示值，不跨页扫描。缺失率以本页行数为分母，直方图和频数占比以有效值数为分母。数值列还显示最小值、均值和最大值。 | 每页 100 行，核对“净 额”首页有效 75、缺失 25/100、均值约 16.67，次页有效 15、缺失 5/20。零行不报缺失率，全缺失报 100%。[与缺失筛选对照][table-session]时，数值 NaN 计入缺失，Inf 从数值汇总排除，字符 `"NaN"`、`"NA"` 和空串保留。嵌套预览不推算统计。 |
 
 ## 图形、Viewer 与帮助
 
@@ -107,9 +107,9 @@ score(demo[["净 额"]])
 | --- | --- | --- |
 | R-025 · P0 · 已有 | [Positron 图形历史][pos-plots-pane]和 [JB 插件绘图窗][jb32]支持历史、放大和清理。[R 图形设备][session]跨提交保留设备，[图形工具栏][viewers-ui]和[历史][viewers]管理快照。 | 分三次执行 `plot(1:5)`、`lines(1:5)`、`hist(demo$id)`。在宽栏与窄栏前后浏览、跳选、适应窗口、放大、删除单张与清空，核对序号、边界按钮及空状态。检查图形操作不清空 Viewer。 |
 | R-026 · P1 · 部分 | [Positron 图形][pos-plots-pane]可回源、复制、导出 SVG/PDF。[JB 插件导出][jb33]有比例锁和 DPI。OpenIDE [导出][plot-export]支持 PNG、JPEG、TIFF、BMP，部分基础 R 图形支持 PDF 和 SVG。SVG 要求 Cairo。grid、ggplot2、自定义回调及栅格图仅提供位图。[测试][plot-tests]校验源文件替换。 | 打开导出后切换图形，确认仍写入先前选中的原图。核对透明度、扩展名和不可用原因。仍需新增尺寸、比例、DPI 和预览。回源前校验文档版本，找不到源时保留图像，禁止自动重跑绘图代码。 |
-| R-027 · P0 · 已有 | [HTML Widgets][jb44]输出交互网页。JB 插件有[网页查看面板][jb34]。OpenIDE [Viewer][widgets]和[历史测试][widget-tests]覆盖独立历史、切换加载、失败重试和外部浏览器入口。 | 执行 `DT::datatable(demo)`，再执行 `DT::datatable(other)`。在加载中切换历史，检查两个 index.html 按各自目录取资源。缺文件、超限、没有内嵌引擎分别给出可恢复状态，重试不覆盖后来选中的页面。 |
-| R-028 · P0 · 待实测 | [Viewer 生命周期测试][widget-life]能覆盖替换隐藏页，[平台预览相关用例][viewer-tests]只覆盖部分分支。 | 各目标系统实际打开 DT，验证搜索、排序、Tab 入页及返回编辑器、缩放与外部打开。隐藏、恢复、重启、关项目后检查旧网页、临时目录和进程释放。分别记录内嵌引擎及外部浏览器版本。 |
-| R-029 · P2 · 缺失 | [Positron 数据应用][pos-develop-data-apps]及[R 调试][pos-guide-r-debugging]覆盖 Shiny。当前 [R 端][session]保存 htmlwidget 文件，未提供独立应用生命周期。 | 从应用目录运行最小 Shiny 项目，显示启动中、地址、打开位置、刷新与停止。端口冲突或依赖缺失能回到日志，停止后原会话可用。未授权时不向外网暴露服务。 |
+| R-027 · P0 · 已有 | [HTML Widgets][jb44]输出交互网页。JB 插件有[网页查看面板][jb34]。OpenIDE 将可见的 htmlwidget 返回值、`View(w)` 或变量面板打开的组件保存到独立目录。[Viewer][widgets]保留最近 25 项。点击[在浏览器中打开][widget-external]后才启动该组件的本机预览服务。 | 逐条运行[组件示例][widgets-demo]，在加载中[切换历史并重试][widget-tests]，确认[每页只读取自己的资源][viewer-tests]且不重跑 R。切换后，已打开的外部网页仍可刷新。历史项被淘汰、清空历史或停止会话后，[检查原地址失效][widget-revoke]。不要在日志中记录带令牌的地址。 |
+| R-028 · P0 · 部分 | [集成测试][widget-integration]用真实 R 生成 DT、Plotly、ggplotly、dygraphs 和 networkD3 页面。[Chromium 脚本][widget-driver]分别通过 Viewer 的资源处理路径和外部浏览器的本机服务验证页面交互。原生控件焦点、系统浏览器启动与平台差异仍待真机复测。 | 按[网页验证步骤](openide-widget-checks.md)检查中文搜索、排序、翻页、行选择、悬停、缩放、日期范围、节点拖动和窗口尺寸变化。各目标系统另测 Tab 进入网页再返回编辑器、无内嵌引擎时的外部打开，以及[隐藏、恢复、替换和关闭][widget-life]后的页面状态与资源释放。 |
+| R-029 · P2 · 部分 | [Positron 数据应用][pos-develop-data-apps]及 [R 调试][pos-guide-r-debugging]覆盖 Shiny。OpenIDE 的 [Shiny 示例][shiny-demo]由 `shiny::runApp()` 监听本机空闲端口并请求打开外部浏览器。它持续占用启动它的 R 会话，不进入 Viewer 历史。工作台尚无独立的应用启动、状态和停止面板。 | 将 20 改成 21，结果应从 40 变成 42。点击网页的“停止应用”，确认同一控制台恢复。仅关闭网页不会停止应用。页面不可用时按 R-007 处理中断或停止。若需同时使用项目控制台，可在独立终端运行 `Rscript docs/development/openide-shiny-demo.R`，该进程独占自己的 R 会话。 |
 | R-030 · P0 · 已有 | [Positron 帮助][pos-help-pane]支持 R 主题。[OpenIDE 帮助面板][catalog]和[链接测试][panels-tests]提供主题、关键词、包索引和后退，R 端从已安装的 Rd 提取文本。 | 输入 `stats::median` 回车，搜索 median 并点击限定主题链接，再后退。试 `?paste0` 和不存在的包，失败后可重试。文档中的示例文本不得自行执行，滚动和选择不能改变控制台草稿。 |
 | R-031 · P1 · 部分 | [Positron 帮助][pos-help-pane]有 F1、页内检索和前进后退，JB 插件有[本地文档提供者][jb20]。当前[帮助栏][catalog]没有完整双向导航和页内检索。 | 光标停在 `stats::median` 上按 F1，直接定位限定主题。未限定且重名时列出包名与摘要。页内主键+F 查找，Esc 返回原位置。后退后改查另一主题应清除旧前进分支。 |
 
@@ -155,12 +155,23 @@ score(demo[["净 额"]])
 
 ## 记录与回归
 
-在仓库根目录使用已配置的桌面开发环境。真实会话测试需在当前环境可访问 R、jsonlite、DT 和相关依赖。未设置 `OPENIDE_TEST_R` 时跳过的用例需单列。[真实 R 调试测试][debug-real]还需要按 [Ark 说明][ark]构建插件并设置 `OPENIDE_TEST_R_PLUGIN`，单独运行 `TestVisualScienceDebugR`。图形快照与内嵌网页真机复测分开记录。
+2026-12-12 在 Linux、R 4.5.0 和 Chromium 156.0.8078.79 上，`TestWidgetInteractions` 的 5 个示例各通过 2 条访问路径，共 10 项。测试限制 Chromium 只能读取本次预览的同源本机资源。
+
+- `viewer` 通过测试用 HTTP 服务把 Chromium 的请求交给[内嵌预览的文档和资源处理逻辑][widget-site]。这覆盖了资源解析、加载和网页交互，原生 WebView 的私有协议和键盘焦点仍需真机复测。
+- `external` 直接访问[外部预览服务][widget-server]为该组件创建的本机地址。测试主动驱动 Chromium，系统默认浏览器能否被唤起需另测。
+
+Shiny 单独复测。示例在外部 Chromium 中从 40 更新到 42，点击“停止应用”后原 R 会话继续响应，本机端口关闭。该过程使用运行中的 Shiny 服务，未计入上述 10 项。
+
+在仓库根目录使用已配置的桌面开发环境。真实会话测试需在当前环境可访问 R、jsonlite、DT 和相关依赖。未设置 `OPENIDE_TEST_R` 时跳过的用例需单列。网页集成测试需另设 `OPENIDE_TEST_WIDGETS=1`，按[网页验证步骤](openide-widget-checks.md)准备示例包、Node.js、Playwright 和 Chromium。[真实 R 调试测试][debug-real]还需要按 [Ark 说明][ark]构建插件并设置 `OPENIDE_TEST_R_PLUGIN`，单独运行 `TestVisualScienceDebugR`。图形快照与内嵌网页真机复测分开记录。
 
 ```sh
 ./scripts/desktop/desktop-go.sh test -run '^TestConsoleSuggestions' github.com/caovc/openide/integrations
 OPENIDE_TEST_R=1 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' -count=1 -v \
-  -run '^TestScience(ProjectSession|Console|Panels|Layout|Objects|Table|Grid|Query|Plot|Viewers|Widget|Debug|Agent|Transcript)' ./internal/workbench
+  -run '^Test(InterruptScope|SessionRInterrupt)' ./internal/datasession
+OPENIDE_TEST_R=1 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' -count=1 -v \
+  -run '^TestScience(ProjectSession|Interrupt|Console|Panels|Layout|Objects|Table|Grid|Query|Plot|Viewers|Widget|Debug|Agent|Transcript)' ./internal/workbench
+OPENIDE_TEST_WIDGETS=1 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' -count=1 -v \
+  -run '^TestWidgetInteractions$' ./internal/webpreview
 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' -run '^$' \
   -bench '^BenchmarkScienceGrid' -benchmem -count=6 ./internal/workbench
 ```
@@ -253,6 +264,9 @@ OPENIDE_TEST_R=1 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithev
 [ark-tests]: ../../integrations/r/language/ark.test.mjs
 [layout-tests]: ../../desktop/internal/workbench/science_layout_test.go
 [science]: ../../desktop/internal/workbench/science.go
+[interrupt]: ../../desktop/internal/workbench/science_interrupt.go
+[interrupt-client]: ../../desktop/internal/datasession/interrupt.go
+[interrupt-tests]: ../../desktop/internal/workbench/science_interrupt_test.go
 [history-pane]: ../../desktop/internal/workbench/science_history.go
 [r-shortcuts]: ../../desktop/internal/workbench/science_shortcuts.go
 [r-pipe]: ../../desktop/internal/workbench/science_pipe.go
@@ -263,18 +277,30 @@ OPENIDE_TEST_R=1 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithev
 [objects-view]: ../../desktop/internal/workbench/science_objects_view.go
 [objects-tests]: ../../desktop/internal/workbench/science_objects_test.go
 [objects]: ../../desktop/internal/workbench/science_objects.go
+[object-commands]: ../../desktop/internal/workbench/science_objects_commands.go
 [tabs]: ../../desktop/internal/workbench/science_table_tab.go
+[table-session]: ../../desktop/internal/workbench/science_table_session_test.go
+[table-stale]: ../../desktop/internal/workbench/science_table_stale_test.go
 [query]: ../../desktop/internal/workbench/science_query.go
 [grid-table]: ../../desktop/internal/workbench/science_grid_table.go
 [cells]: ../../desktop/internal/workbench/science_grid_cells.go
 [cells-tests]: ../../desktop/internal/workbench/science_grid_cells_test.go
 [export]: ../../desktop/internal/workbench/science_grid_export.go
 [overview]: ../../desktop/internal/workbench/science_grid_overview.go
+[profile]: ../../desktop/internal/workbench/science_grid_overview_profile.go
 [viewers-ui]: ../../desktop/internal/workbench/science_viewers_view.go
 [viewers]: ../../desktop/internal/workbench/science_viewers.go
 [plot-export]: ../../desktop/internal/workbench/science_plot_export.go
 [plot-tests]: ../../desktop/internal/workbench/science_plot_export_test.go
 [widgets]: ../../desktop/internal/workbench/science_viewers_widget.go
+[widgets-demo]: openide-widgets-demo.R
+[shiny-demo]: openide-shiny-demo.R
+[widget-external]: ../../desktop/internal/workbench/science_widget_browser.go
+[widget-revoke]: ../../desktop/internal/workbench/science_widget_browser_test.go
+[widget-site]: ../../desktop/internal/webpreview/site.go
+[widget-server]: ../../desktop/internal/webpreview/widget_browser.go
+[widget-integration]: ../../desktop/internal/webpreview/widget_integration_test.go
+[widget-driver]: ../../integrations/r/session/widget-browser.cjs
 [widget-tests]: ../../desktop/internal/workbench/science_widget_history_test.go
 [widget-life]: ../../desktop/internal/workbench/science_viewers_lifecycle_test.go
 [viewer-tests]: ../../desktop/internal/workbench/science_viewers_test.go

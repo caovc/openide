@@ -304,7 +304,7 @@ icon_examples <- list(
 | PLOT-10 | 清空历史 | `Eraser` | 清空当前图表或组件列表。 |
 | PLOT-11 | 更多操作 | `Ellipsis` | 窄栏收纳缩放、适配、编辑区查看和移除动作。 |
 | PLOT-12 | 刷新网页 | `RefreshCw` | 重新加载当前 HTML 预览。 |
-| PLOT-13 | 外部浏览器 | `ExternalLink` | 在系统浏览器打开当前组件。 |
+| PLOT-13 | 外部浏览器 | `ExternalLink` | 在系统浏览器打开当前组件。R 网页组件使用临时本机地址，清除记录或停止会话后失效。 |
 
 [图表和网页](../../desktop/internal/workbench/science_viewers_view.go) · [导出](../../desktop/internal/workbench/science_plot_export.go)
 
