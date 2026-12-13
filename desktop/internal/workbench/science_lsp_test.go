@@ -3,6 +3,7 @@ package workbench
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/plugindiag"
 	"github.com/caovc/openide/desktop/internal/pluginmanager"
 	"github.com/caovc/openide/desktop/internal/pluginpkg"
+	"github.com/caovc/openide/desktop/internal/pluginservice"
 	"github.com/caovc/openide/desktop/internal/settingswindow"
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
@@ -536,6 +538,178 @@ func TestScienceEditorSyntaxErrorRecovers(t *testing.T) {
 	if got := f.d.view.TextSnapshot().String(); got != recovered {
 		t.Fatalf("script = %q", got)
 	}
+}
+
+// TestScienceClosingProjectDiagnosticsLeavesTheOther proves closing the current
+// project's diagnostics does not clear or replace another project's diagnostics.
+// alpha and beta are open together. Each analysis.R is served by a language-service
+// stand-in; the host does not start a real language server.
+func TestScienceClosingProjectDiagnosticsLeavesTheOther(t *testing.T) {
+	const (
+		pluginID = "dev.lithe.test.r-diagnostics"
+		script   = "analysis.R"
+		alphaErr = "unexpected ')'"
+		betaErr  = "object 'y' not found"
+	)
+	kernel := &semanticTestKernel{testKernel: &testKernel{Client: core.NewClient()}}
+	h := newHarness(t, kernel)
+	t.Cleanup(func() { h.disposeTabs() })
+	// The stand-in publishes diagnostics itself. Neither project may launch an interpreter.
+	h.app.settings.Science.DisableRAutoStart = true
+	h.app.settings.ProjectOpenDestination = settingswindow.ProjectOpenThisWindow
+	h.app.arkAdapter = nil
+	root := t.TempDir()
+	alphaRoot := filepath.Join(root, "alpha")
+	betaRoot := filepath.Join(root, "beta")
+	for _, dir := range []string{alphaRoot, betaRoot} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	h.open(alphaRoot)
+	alpha := h.app
+	alphaDoc, alphaServer := openProjectLanguageScript(t, h, kernel, alpha, script, "x <- )\n", pluginID)
+	publishProjectDiagnostics(t, alpha, alphaServer, alphaDoc, 1, syntaxDiagnostic(alphaErr))
+	assertProjectDiagnostic(t, alpha, pluginID, alphaDoc, alphaErr, 5, 6)
+
+	alpha.openProject(betaRoot)
+	beta := alpha.sessions.active
+	if beta == nil || beta == alpha {
+		t.Fatalf("shown project = %q, want beta", h.shownRoot())
+	}
+	beta.settings.Science.DisableRAutoStart = true
+	beta.arkAdapter = nil
+	h.settleTabs()
+	if beta.project == nil || !sameProjectRoot(betaRoot, beta.project.root) {
+		t.Fatalf("shown project = %q, want beta", h.shownRoot())
+	}
+	betaDoc, betaServer := openProjectLanguageScript(t, h, kernel, beta, script, "y\n", pluginID)
+	if alphaDoc.path == betaDoc.path {
+		t.Fatalf("both projects opened %s", alphaDoc.path)
+	}
+	publishProjectDiagnostics(t, beta, betaServer, betaDoc, 1, syntaxDiagnosticAt(betaErr, 0, 1))
+	assertProjectDiagnostic(t, beta, pluginID, betaDoc, betaErr, 0, 1)
+	if alpha.pluginDiagnostics[pluginID] == beta.pluginDiagnostics[pluginID] {
+		t.Fatal("alpha and beta share one diagnostic set")
+	}
+	// Publishing beta's diagnostic must not replace alpha's, even though both
+	// scripts are named analysis.R and both servers use the same plugin ID.
+	assertProjectDiagnostic(t, alpha, pluginID, alphaDoc, alphaErr, 5, 6)
+
+	// The current project is beta. An empty publish closes its diagnostics.
+	publishProjectDiagnostics(t, beta, betaServer, betaDoc, 2, nil)
+	if markers := beta.documentMarkers(betaDoc.path); len(markers) != 0 {
+		t.Fatalf("beta kept markers after its diagnostics closed: %+v", markers)
+	}
+	if records := projectFileDiagnostics(beta, pluginID, betaDoc.path); len(records) != 0 {
+		t.Fatalf("beta kept diagnostics after they closed: %+v", records)
+	}
+	assertProjectDiagnostic(t, alpha, pluginID, alphaDoc, alphaErr, 5, 6)
+
+	// A late publish from beta's language service, including one that names
+	// alpha's script, must not clear or replace alpha.
+	publishProjectDiagnostics(t, alpha, betaServer, alphaDoc, 3, nil)
+	publishProjectDiagnostics(t, alpha, betaServer, alphaDoc, 4, syntaxDiagnosticAt(betaErr, 0, 1))
+	assertProjectDiagnostic(t, alpha, pluginID, alphaDoc, alphaErr, 5, 6)
+
+	beta.closeProject()
+	h.await("beta to close", func() bool {
+		return beta.project == nil && len(alpha.sessions.list) == 1 && alpha.sessions.active == alpha
+	})
+	if beta.pluginDiagnostics != nil {
+		t.Fatalf("closed project kept diagnostics: %v", beta.pluginDiagnostics)
+	}
+	assertProjectDiagnostic(t, alpha, pluginID, alphaDoc, alphaErr, 5, 6)
+	if got := alphaDoc.view.TextSnapshot().String(); got != "x <- )\n" {
+		t.Fatalf("alpha script = %q", got)
+	}
+}
+
+func openProjectLanguageScript(t *testing.T, h *harness, kernel pluginservice.Kernel, a *App, name, text, pluginID string) (*document, *pluginServer) {
+	t.Helper()
+	if a.project == nil {
+		t.Fatal("no project")
+	}
+	path := filepath.Join(a.project.root, name)
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.openFileAt(a.project, path, 1)
+	h.await(name+" in "+filepath.Base(a.project.root), func() bool {
+		return a.project != nil && a.project.docs.byPath(path) != nil
+	})
+	d := a.project.docs.byPath(path)
+	d.languageID = "r"
+	if a.plugins == nil {
+		service, err := pluginservice.Open(kernel, h.store, t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.plugins = service
+	}
+	uri := "file://" + filepath.ToSlash(d.path)
+	server := &pluginServer{
+		session: &pluginservice.LanguageSession{PluginID: pluginID, LanguageID: "r"},
+		project: a.project,
+		cancel:  func() {},
+		done:    make(chan struct{}),
+	}
+	a.pluginServerMu.Lock()
+	a.pluginServers = map[string]*pluginServer{pluginID: server}
+	a.pluginServerLanguages = map[string]string{"r": pluginID}
+	a.pluginServerMu.Unlock()
+	d.sync.opened, d.sync.pluginID, d.sync.uri = true, pluginID, uri
+	d.sync.running, d.sync.full, d.sync.pending = false, false, nil
+	return d, server
+}
+
+func publishProjectDiagnostics(t *testing.T, a *App, server *pluginServer, d *document, version int64, diagnostics []core.PluginDiagnostic) {
+	t.Helper()
+	a.applyServerDiagnostics(server, core.PluginDiagnosticsEvent{
+		URI:         d.sync.uri,
+		Version:     &version,
+		Diagnostics: diagnostics,
+	})
+}
+
+func syntaxDiagnosticAt(message string, start, end int) []core.PluginDiagnostic {
+	severity := 1
+	return []core.PluginDiagnostic{{
+		Range: core.PluginDiagnosticRange{
+			Start: core.PluginDiagnosticPosition{Line: 0, UTF16Column: start},
+			End:   core.PluginDiagnosticPosition{Line: 0, UTF16Column: end},
+		},
+		Severity: &severity,
+		Message:  message,
+	}}
+}
+
+func assertProjectDiagnostic(t *testing.T, a *App, pluginID string, d *document, message string, start, end int) {
+	t.Helper()
+	markers := a.documentMarkers(d.path)
+	if len(markers) != 1 || markers[0].Line != 0 || markers[0].Start != start || markers[0].End != end || markers[0].Severity != editorview.MarkerError {
+		t.Fatalf("%s marker = %+v, want %q at 0:%d..%d", filepath.Base(a.project.root), markers, message, start, end)
+	}
+	records := projectFileDiagnostics(a, pluginID, d.path)
+	if len(records) != 1 || records[0].Line != 0 || records[0].Column != start || records[0].EndColumn != end ||
+		records[0].Severity != plugindiag.SeverityError || records[0].Message != message {
+		t.Fatalf("%s diagnostic = %+v, want %q at 0:%d..%d", filepath.Base(a.project.root), records, message, start, end)
+	}
+}
+
+func projectFileDiagnostics(a *App, pluginID, path string) []plugindiag.Diagnostic {
+	set := a.pluginDiagnostics[pluginID]
+	if set == nil {
+		return nil
+	}
+	var got []plugindiag.Diagnostic
+	for _, record := range set.All() {
+		if record.FileKey == path {
+			got = append(got, record)
+		}
+	}
+	return got
 }
 
 func (f *semanticFixture) publishScriptDiagnostics(t *testing.T, version int64, diagnostics []core.PluginDiagnostic) {
