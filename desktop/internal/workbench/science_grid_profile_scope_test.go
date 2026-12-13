@@ -251,21 +251,22 @@ func TestScienceGridProfileScopeView(t *testing.T) {
 	must(driver.Pump())
 	g.overview.open = true
 	g.overview.showProfile(g, 1)
-	must(driver.Pump())
+	// Pump leaves an idle window on the previous frame. The profile was
+	// opened from the test, so paint it before reading the snapshot.
+	must(driver.Paint())
 	if !strings.Contains(rendered(), "16") {
 		t.Fatalf("full score mean missing:\n%s", rendered())
 	}
 	click(gridProfileScopeLabel(i18n.English, gridProfileScopeSource))
-	if len(sent) != 0 || g.overview.profile.mean != 16 {
-		t.Fatal("source scope reread a complete unfiltered page")
+	if len(sent) != 0 || g.overview.profile.mean != 16 || !strings.Contains(rendered(), "16") {
+		t.Fatalf("source table mean missing from the snapshot:\n%s", rendered())
 	}
 	filtered, filteredReq := scoreTable([]int{0, 2, 4, 6}, 4, 8, []datasession.Filter{{Column: 1, Op: "in", Values: []string{"A"}}})
 	tab.receivePage(filtered, filteredReq)
 	g.accept(tab.page, tab.request, i18n.English)
-	must(driver.Pump())
 	g.overview.open = true
 	g.overview.showProfile(g, 1)
-	must(driver.Pump())
+	must(driver.Paint())
 	if g.overview.profile.mean != 4 || strings.Contains(rendered(), "16") {
 		t.Fatalf("filtered score mean:\n%s", rendered())
 	}
@@ -276,7 +277,7 @@ func TestScienceGridProfileScopeView(t *testing.T) {
 	click(gridProfileScopeLabel(i18n.English, gridProfileScopeLoaded))
 	wantScoreProfile(t, g.overview.profile, 4, 4)
 	a.receiveScienceFor(a.project, sent[0], datasession.Response{OK: true, Table: scoreColumn([]string{"1", "2", "3", "4", "5", "6", "7", "100"}, 8, 8)}, nil, tab)
-	must(driver.Pump())
+	must(driver.Paint())
 	wantScoreProfile(t, g.overview.profile, 4, 4)
 	if strings.Contains(rendered(), "16") || len(g.page.Rows) != 4 || len(g.request.Filters) != 1 {
 		t.Fatal("late source response replaced the loaded summary")
@@ -284,10 +285,9 @@ func TestScienceGridProfileScopeView(t *testing.T) {
 
 	tab.receivePage(full, fullReq)
 	g.accept(tab.page, tab.request, i18n.English)
-	must(driver.Pump())
 	g.overview.open = true
 	g.overview.showProfile(g, 0)
-	must(driver.Pump())
+	must(driver.Paint())
 	filters := append([]datasession.Filter(nil), g.request.Filters...)
 	held := g.page
 	must(driver.Key(gfx.KeyDown, 0))
