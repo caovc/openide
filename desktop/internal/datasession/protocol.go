@@ -62,6 +62,7 @@ type Request struct {
 	ValueToken   uint64 `json:"-"`
 	CatalogToken uint64 `json:"-"` // Only the requesting grid can accept a schema or column jump.
 	ProfileToken uint64 `json:"-"` // Only the requesting grid can accept a column summary.
+	QueryToken   uint64 `json:"-"` // Only the requesting grid can accept a queryCode reply.
 	// The ordered draft is needed only while some rules are paused. Filters
 	// always contains only the active subset consumed by the interpreter.
 	FilterDraft []Filter `json:"-"`
@@ -128,9 +129,14 @@ type Response struct {
 	Document           *HelpDocument `json:"document,omitempty"`
 	Help               string        `json:"help"`
 	Table              *Table        `json:"table"`
-	Values             []string      `json:"values,omitempty"`
-	MoreValues         bool          `json:"moreValues,omitempty"`
-	Plots              []string      `json:"plots"`
+	// QueryCode is the R expression for the accepted filters, sort and search.
+	// The session does not execute it. QueryUnnamed means the preview has no
+	// binding, so the display title must not be copied as that expression.
+	QueryCode    string   `json:"queryCode,omitempty"`
+	QueryUnnamed bool     `json:"queryUnnamed,omitempty"`
+	Values       []string `json:"values,omitempty"`
+	MoreValues   bool     `json:"moreValues,omitempty"`
+	Plots        []string `json:"plots"`
 	// The keys are session-local PNG basenames, not user-selected paths.
 	VectorPlots       map[string][]string `json:"vectorPlots"`
 	VectorPlotReasons map[string]string   `json:"vectorPlotReasons"`

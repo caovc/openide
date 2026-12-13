@@ -21,6 +21,7 @@ type scienceGrid struct {
 	request              datasession.Request
 	stale, refreshFailed bool
 	rejected             string
+	queryCodeToken       uint64
 	queryMetadata        gridQueryMetadata
 	summary              gridQuerySummary
 	state                ui.TableState
@@ -64,6 +65,8 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		differentSource := g.page == nil || page.Name != g.page.Name || page.PreviewID != g.page.PreviewID
 		g.queryMetadata = g.acceptQueryMetadata(page, request, differentSource)
 		if differentSource {
+			// A reply for the previous table must not reach the clipboard.
+			g.queryCodeToken = 0
 			g.export.includeRowNames, g.hideRowNames = false, false
 			g.mode = gridHeaderBoth
 		}

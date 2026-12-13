@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.copyQuery.unnamed",
+      "description": "Shown when a table snapshot has no R binding, so its title is not copied as an expression.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.copyQuery.unnamed": "This view has no R binding, so its title is not an expression to copy."
+    },
+    "zh-CN": {
+      "desktop.science.grid.copyQuery.unnamed": "这个视图没有 R 绑定，标题不能当作可复制的表达式。"
+    }
+  }
+}

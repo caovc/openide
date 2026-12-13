@@ -509,6 +509,11 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	}
 	s.noteConsoleReply(req, r, err)
 	s.interrupt, s.interrupting = nil, false
+	if req.Op == "queryCode" && err == nil {
+		// The expression is copied as text. It must not publish a page or run.
+		a.receiveScienceQueryCode(p, tab, req, r)
+		return
+	}
 	if err == nil && r.ConsoleIndex != nil && s.active() == &integrations.R {
 		s.consoleIndex.Update(r.ConsoleIndex)
 		s.panels.suggestions.close()

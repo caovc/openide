@@ -7,6 +7,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -155,6 +156,13 @@ func (a *App) scienceGridSummary(c ui.C, g *scienceGrid, busy bool, send func(da
 			text(s.order)
 			if _, clicked := a.toolIconButton(c.Part("clear-sort"), i18n.Shared(lang, "desktop.science.grid.clearSort"), icons.X, false, busy); clicked {
 				send(g.withoutSort())
+			}
+		}
+		if a.project != nil && a.project.science.active() == &integrations.R {
+			if _, clicked := a.toolIconButton(c.Part("copy-query"), i18n.Shared(lang, "desktop.science.objects.copyExpression"), icons.Copy, false, busy); clicked {
+				if req, ok := g.queryCodeRequest(); ok {
+					send(req)
+				}
 			}
 		}
 	})
