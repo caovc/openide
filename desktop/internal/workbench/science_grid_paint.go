@@ -70,6 +70,9 @@ func (g *scienceGrid) fitHeaderText(canvas *gfx.Canvas, column int, h *gridHeadi
 func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridControls) {
 	canvas := dc.Canvas
 	g.body = dc.Rect
+	for i := range g.headings {
+		g.headings[i].rect = gfx.Rect{}
+	}
 	header := dc.Rect
 	header.Height = g.headerHeight()
 	wash := a.colors.Hover
@@ -80,11 +83,11 @@ func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridCon
 	g.headings[0].rect = index
 	canvas.LabelCenter(g.headings[0].title, index, gfx.TextStyle{Size: a.theme.Metrics.FontSizeM, Weight: gfx.WeightMedium, Color: dc.Fade(a.colors.Subtle)})
 	canvas.Fill(gfx.Rect{X: header.X, Y: header.Y + header.Height - 1, Width: header.Width, Height: 1}, dc.Fade(a.theme.Border))
-	// Viva pins a prefix. The chosen business column occupies slot 1, so the
-	// header has to leave the same unscrolled gap the body does.
+	// Viva pins a prefix. The chosen business column occupies slot 1 only
+	// when it is actually frozen, so a merely visible first column still scrolls.
 	frozenData := 0
 	pinned := index.Width
-	if len(g.display) > 1 {
+	if len(g.display) > 1 && g.columnFrozen(g.display[1]) {
 		frozenData = g.display[1]
 		pinned += g.columns[frozenData].Width
 		rect := gfx.Rect{X: header.X + index.Width, Y: header.Y, Width: g.columns[frozenData].Width, Height: header.Height}
@@ -109,7 +112,7 @@ func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridCon
 	if frozenData > 0 {
 		start = 2
 	}
-	for slot := start; slot < len(g.columns); slot++ {
+	for slot := start; slot < g.visibleSlots(); slot++ {
 		column := g.dataColumn(slot)
 		rect := gfx.Rect{X: x, Y: header.Y, Width: g.columns[column].Width, Height: header.Height}
 		g.headings[column].rect = rect
@@ -222,6 +225,9 @@ func (a *App) drawGridMatches(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect)
 	first := max(0, int(g.state.Scroll.Offset/g.rowHeight()))
 	end := min(g.tableLen(), first+int(band.Height/g.rowHeight())+2)
 	for col := 1; col < len(g.columns); col++ {
+		if !g.columnShown(col) {
+			continue
+		}
 		rect := g.headings[col].rect
 		if rect.Right() <= band.X || rect.X >= band.Right() {
 			continue

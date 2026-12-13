@@ -46,11 +46,20 @@ func (g *scienceGrid) pinnedWidth() float32 {
 	width := g.columns[0].Width
 	if len(g.display) > 1 {
 		data := g.display[1]
-		if data > 0 && data < len(g.columns) {
+		if data > 0 && data < len(g.columns) && g.columnFrozen(data) {
 			width += g.columns[data].Width
 		}
 	}
 	return width
+}
+
+// visibleSlots is the row index plus the columns Viva is showing. Hidden
+// columns stay in the loaded page and are not slots.
+func (g *scienceGrid) visibleSlots() int {
+	if len(g.display) > 0 {
+		return len(g.display)
+	}
+	return len(g.columns)
 }
 
 func (g *scienceGrid) columnFrozen(column int) bool {
@@ -151,49 +160,67 @@ func (g *scienceGrid) toggleFrozenColumn(column int) {
 }
 
 // syncFrozenColumns builds the prefix Viva can pin: the row index, then the
-// chosen business column, then the remaining source columns. The returned
-// slice is reused across frames.
+// chosen business column when it is still visible, then the remaining shown
+// columns in source order. Hidden columns stay loaded and are omitted here.
+// The returned slice is reused across frames.
 func (g *scienceGrid) syncFrozenColumns() ([]ui.TableColumn, int) {
-	local := 0
+	n := len(g.columns)
+	if n == 0 {
+		return g.columns, 1
+	}
+	pinned := 0
 	if g.frozenColumn > 0 && g.page != nil {
-		local = g.frozenColumn - g.page.ColumnOffset
-		if local < 1 || local > len(g.page.Columns) {
-			local = 0
+		local := g.frozenColumn - g.page.ColumnOffset
+		if local >= 1 && local <= len(g.page.Columns) && g.columnShown(local) {
+			pinned = local
 		}
 	}
-	n := len(g.columns)
-	if local == 0 || n < local+1 {
+	count := 1
+	for data := 1; data < n; data++ {
+		if g.columnShown(data) {
+			count++
+		}
+	}
+	if pinned == 0 && count == n {
 		if len(g.display) > 0 {
 			g.display = g.display[:0]
 			g.displayOf = g.displayOf[:0]
 		}
 		return g.columns, 1
 	}
-	if cap(g.display) < n || cap(g.displayOf) < n || cap(g.shown) < n {
-		g.display = make([]int, n)
+	if cap(g.display) < count || cap(g.displayOf) < n || cap(g.shown) < count {
+		g.display = make([]int, count)
 		g.displayOf = make([]int, n)
-		g.shown = make([]ui.TableColumn, n)
+		g.shown = make([]ui.TableColumn, count)
 	}
-	g.display = g.display[:n]
+	g.display = g.display[:count]
 	g.displayOf = g.displayOf[:n]
-	g.shown = g.shown[:n]
+	g.shown = g.shown[:count]
+	for i := range n {
+		g.displayOf[i] = -1
+	}
 	g.display[0] = 0
-	g.display[1] = local
 	g.displayOf[0] = 0
-	g.displayOf[local] = 1
-	slot := 2
+	slot := 1
+	frozenCount := 1
+	if pinned != 0 {
+		g.display[slot] = pinned
+		g.displayOf[pinned] = slot
+		slot++
+		frozenCount = 2
+	}
 	for data := 1; data < n; data++ {
-		if data == local {
+		if data == pinned || !g.columnShown(data) {
 			continue
 		}
 		g.display[slot] = data
 		g.displayOf[data] = slot
 		slot++
 	}
-	for i := range n {
+	for i := range count {
 		g.shown[i] = g.columns[g.display[i]]
 	}
-	return g.shown, 2
+	return g.shown, frozenCount
 }
 
 func (g *scienceGrid) gridFreezeMenu(menu *ui.MenuItems, column int) {

@@ -171,6 +171,7 @@ func (a *App) gridContextMenu(c ui.C, g *scienceGrid, grid ui.Box, controls grid
 			a.gridCellMenu(c, menu, g, m, width)
 		}
 		if m.column > 0 {
+			g.gridHideMenu(menu, m.column)
 			g.gridFreezeMenu(menu, m.column)
 			g.gridDecimalMenu(menu, m.column)
 		}

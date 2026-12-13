@@ -1,0 +1,111 @@
+package workbench
+
+import (
+	"slices"
+
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/vivaui/viva/ui"
+)
+
+// columnShown reports whether a loaded column is on screen. The row index
+// is always shown. Nil keptColumns means the whole loaded window.
+func (g *scienceGrid) columnShown(local int) bool {
+	if local <= 0 {
+		return true
+	}
+	if len(g.keptColumns) == 0 || g.page == nil {
+		return true
+	}
+	if local > len(g.page.Columns) {
+		return false
+	}
+	return slices.Contains(g.keptColumns, g.page.ColumnOffset+local)
+}
+
+// columnsToKeep is the loaded columns that stay. A rectangle that contains
+// this column keeps that span, in source order. Otherwise only this column
+// stays. The full window is not a hide.
+func (g *scienceGrid) columnsToKeep(column int) []int {
+	if g.page == nil || column < 1 || column > len(g.page.Columns) {
+		return nil
+	}
+	if g.cells.anchorColumn > 0 && g.selected.Len() > 0 {
+		first, end := g.cellColumns()
+		if column >= first && column <= end && end-first+1 < len(g.page.Columns) {
+			kept := make([]int, 0, end-first+1)
+			for local := first; local <= end; local++ {
+				kept = append(kept, local)
+			}
+			return kept
+		}
+	}
+	if len(g.page.Columns) < 2 {
+		return nil
+	}
+	return []int{column}
+}
+
+func (g *scienceGrid) sameKept(locals []int) bool {
+	if g.page == nil || len(g.keptColumns) != len(locals) {
+		return false
+	}
+	for i, local := range locals {
+		if g.keptColumns[i] != g.page.ColumnOffset+local {
+			return false
+		}
+	}
+	return true
+}
+
+// hideOtherColumns leaves the given loaded columns, in source order, and
+// drops a pin that would otherwise point at a hidden column. It does not
+// read another window or change the accepted page.
+func (g *scienceGrid) hideOtherColumns(locals []int) {
+	if g.page == nil || len(locals) == 0 || len(locals) >= len(g.page.Columns) {
+		return
+	}
+	kept := make([]int, 0, len(locals))
+	for _, local := range locals {
+		if local < 1 || local > len(g.page.Columns) {
+			return
+		}
+		absolute := g.page.ColumnOffset + local
+		if slices.Contains(kept, absolute) {
+			continue
+		}
+		kept = append(kept, absolute)
+	}
+	slices.Sort(kept)
+	if len(kept) == 0 || len(kept) >= len(g.page.Columns) {
+		return
+	}
+	if g.frozenColumn != 0 && !slices.Contains(kept, g.frozenColumn) {
+		g.frozenColumn = 0
+	}
+	g.keptColumns = kept
+}
+
+// restoreColumns shows the loaded window again in source order. A pin that
+// was cleared because its column was hidden stays cleared.
+func (g *scienceGrid) restoreColumns() {
+	g.keptColumns = nil
+}
+
+func (g *scienceGrid) gridHideMenu(menu *ui.MenuItems, column int) {
+	if g.page == nil || column < 1 || column > len(g.page.Columns) {
+		return
+	}
+	if len(g.keptColumns) > 0 {
+		if menu.Item(i18n.Shared(g.language, "desktop.science.grid.context.restoreColumns")).Icon(icons.Undo2).Clicked() {
+			g.restoreColumns()
+		}
+	}
+	keep := g.columnsToKeep(column)
+	if len(keep) == 0 || g.sameKept(keep) {
+		return
+	}
+	if menu.Item(i18n.Shared(g.language, "desktop.science.grid.context.hideOthers")).Icon(icons.EyeOff).Clicked() {
+		g.hideOtherColumns(keep)
+	}
+}

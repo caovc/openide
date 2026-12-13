@@ -36,6 +36,10 @@ type gridPresentation struct {
 	// header. Zero leaves every loaded row in the scrolling body. A later
 	// page of the same table keeps it while that row is still loaded.
 	frozenRow int
+	// keptColumns is the absolute columns left on screen after hiding the
+	// others. Nil shows the loaded window in source order. It is display
+	// only: the page, query and totals stay put, and Cell keeps loaded indexes.
+	keptColumns []int
 	// digitFormats is a fixed decimal count for one absolute column.
 	// It changes only the single-line preview. Detail, copy, sort, filter
 	// and export keep the text the session returned.
@@ -114,8 +118,9 @@ func (g *scienceGrid) columnAt(row int, x float32) int {
 		return 0
 	}
 	// Slot 1 is the pinned business column when one is frozen, so a cell
-	// scrolling underneath that band does not win the hit.
-	for slot := 1; slot < len(g.columns); slot++ {
+	// scrolling underneath that band does not win the hit. A hidden column
+	// is not a slot, so the hit stops at the visible prefix.
+	for slot := 1; slot < g.visibleSlots(); slot++ {
 		rect, ok := g.state.CellRect(row, slot)
 		if ok && x >= rect.X && x < rect.X+rect.Width {
 			return g.dataColumn(slot)
@@ -125,10 +130,17 @@ func (g *scienceGrid) columnAt(row int, x float32) int {
 }
 
 func (g *scienceGrid) cellRect(row, column int) (gfx.Rect, bool) {
+	if column > 0 && !g.columnShown(column) {
+		return gfx.Rect{}, false
+	}
 	if local := g.frozenLocal(); local >= 0 && row == local {
 		return g.frozenCellRect(column)
 	}
-	return g.state.CellRect(g.tableSlot(row), g.displaySlot(column))
+	slot := g.displaySlot(column)
+	if slot < 0 {
+		return gfx.Rect{}, false
+	}
+	return g.state.CellRect(g.tableSlot(row), slot)
 }
 
 // frozenCellRect is the pinned row's cell, directly under that column's header.

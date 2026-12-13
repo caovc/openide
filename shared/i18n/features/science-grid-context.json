@@ -147,6 +147,20 @@
         "column": "string",
         "value": "string"
       }
+    },
+    {
+      "id": "desktop.science.grid.context.hideOthers",
+      "description": "Hide other columns",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.restoreColumns",
+      "description": "Restore original order",
+      "platforms": [
+        "desktop"
+      ]
     }
   ],
   "locales": {
@@ -170,7 +184,9 @@
       "desktop.science.grid.context.copyRowName": "Copy row name",
       "desktop.science.grid.context.selectRow": "Select whole row",
       "desktop.science.grid.context.row": "Row {n}",
-      "desktop.science.grid.context.cell": "{column}  ·  {value}"
+      "desktop.science.grid.context.cell": "{column}  ·  {value}",
+      "desktop.science.grid.context.hideOthers": "Hide other columns",
+      "desktop.science.grid.context.restoreColumns": "Restore original order"
     },
     "zh-CN": {
       "desktop.science.grid.context.only": "只看此值…",
@@ -192,7 +208,9 @@
       "desktop.science.grid.context.copyRowName": "复制行名",
       "desktop.science.grid.context.selectRow": "选中整行",
       "desktop.science.grid.context.row": "第 {n} 行",
-      "desktop.science.grid.context.cell": "{column}  ·  {value}"
+      "desktop.science.grid.context.cell": "{column}  ·  {value}",
+      "desktop.science.grid.context.hideOthers": "隐藏其他列",
+      "desktop.science.grid.context.restoreColumns": "恢复原顺序"
     }
   }
 }
