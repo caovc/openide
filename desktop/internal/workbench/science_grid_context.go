@@ -95,7 +95,7 @@ func (g *scienceGrid) gridContextAt(c ui.C, controls gridControls) *gridContext 
 	if row < 0 {
 		rect, ok = g.headerRect(column)
 	} else {
-		rect, ok = g.state.CellRect(row, column)
+		rect, ok = g.cellRect(row, column)
 		if column == 0 {
 			// Horizontal scrolling can put the next cell under the frozen index.
 			if !ok {
@@ -159,6 +159,7 @@ func (a *App) gridContextMenu(c ui.C, g *scienceGrid, grid ui.Box, controls grid
 			a.gridCellMenu(c, menu, g, m, width)
 		}
 		if m.column > 0 {
+			g.gridFreezeMenu(menu, m.column)
 			g.gridSortMenu(menu, m.column, send)
 		}
 	})

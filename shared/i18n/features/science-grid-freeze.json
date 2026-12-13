@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.context.freezeColumn",
+      "description": "Freeze this column to the left of the grid",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.unfreezeColumn",
+      "description": "Return this column to its original place",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.context.freezeColumn": "Freeze column",
+      "desktop.science.grid.context.unfreezeColumn": "Unfreeze column"
+    },
+    "zh-CN": {
+      "desktop.science.grid.context.freezeColumn": "固定列",
+      "desktop.science.grid.context.unfreezeColumn": "取消固定列"
+    }
+  }
+}

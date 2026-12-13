@@ -139,7 +139,7 @@ func (g *scienceGrid) gridCellPointer(canvas *gfx.Canvas) {
 		if g.cells.anchorColumn == 0 || event.Modifiers&(ui.Primary|ui.Shift) != 0 {
 			return
 		}
-		start, visible := g.state.CellRect(row, g.cells.anchorColumn)
+		start, visible := g.cellRect(row, g.cells.anchorColumn)
 		if !visible {
 			return
 		}
@@ -333,7 +333,7 @@ func (a *App) drawGridCells(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect) {
 	canvas.Fill(rect, tint)
 	canvas.RoundedOutline(rect, 0, 1.5, ink)
 	if left != right || g.selected.Len() > 1 {
-		if cell, visible := g.state.CellRect(g.cells.row, g.active); visible {
+		if cell, visible := g.cellRect(g.cells.row, g.active); visible {
 			canvas.RoundedOutline(cell, 0, 1.5, ink)
 		}
 	}

@@ -28,10 +28,16 @@ type gridPresentation struct {
 	widths                            []float32
 	measured                          bool
 	resize                            gridResize
-	viewport                          float32
-	body                              gfx.Rect
-	detail                            gridDetail
-	export                            gridExport
+	// frozenColumn is the absolute session column pinned after the row
+	// index. Zero leaves business columns in source order. A later row
+	// page of the same columns keeps it; a different table does not.
+	frozenColumn       int
+	display, displayOf []int
+	shown              []ui.TableColumn
+	viewport           float32
+	body               gfx.Rect
+	detail             gridDetail
+	export             gridExport
 }
 
 type gridResize struct {
@@ -99,13 +105,19 @@ func (g *scienceGrid) columnAt(row int, x float32) int {
 	if x < g.body.X+g.columns[0].Width {
 		return 0
 	}
-	for column := 1; column < len(g.columns); column++ {
-		rect, ok := g.state.CellRect(row, column)
+	// Slot 1 is the pinned business column when one is frozen, so a cell
+	// scrolling underneath that band does not win the hit.
+	for slot := 1; slot < len(g.columns); slot++ {
+		rect, ok := g.state.CellRect(row, slot)
 		if ok && x >= rect.X && x < rect.X+rect.Width {
-			return column
+			return g.dataColumn(slot)
 		}
 	}
 	return 0
+}
+
+func (g *scienceGrid) cellRect(row, column int) (gfx.Rect, bool) {
+	return g.state.CellRect(row, g.displaySlot(column))
 }
 
 func (g *scienceGrid) focusColumn(column int, reveal bool) {
@@ -118,14 +130,14 @@ func (g *scienceGrid) focusColumn(column int, reveal bool) {
 	}
 	g.detail.fields.Select(column - 1)
 	g.detail.fields.ScrollIntoView(column - 1)
-	if !reveal {
+	if !reveal || g.columnFrozen(column) {
 		return
 	}
 	rect, ok := g.headerRect(column)
 	if !ok {
 		return
 	}
-	start, end := g.body.X+g.columns[0].Width, g.body.X+g.body.Width
+	start, end := g.body.X+g.pinnedWidth(), g.body.X+g.body.Width
 	offset := g.state.Scroll.OffsetX
 	if rect.X < start || rect.Width > end-start {
 		g.state.Scroll.ScrollToX(offset + rect.X - start)
@@ -167,7 +179,8 @@ func (g *scienceGrid) resizeColumns(c ui.C, scope gfx.Scope) {
 	c.Canvas().Consume()
 }
 
-// The body retains Viva's virtualized rows, frozen index and scrollbars.
+// The body retains Viva's virtualized rows, the frozen row index, at most
+// one pinned business column, and the scrollbars.
 // An independent header can grow a label line without making every row taller.
 func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send, prefetch func(datasession.Request)) {
 	a.fitGridColumns(c, g)
@@ -180,6 +193,7 @@ func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send, prefetch
 		filterLabel: i18n.Shared(g.language, "desktop.scienceGrid.columnFilter"),
 	}
 	g.resizeColumns(c, controls.width)
+	columns, frozenCount := g.syncFrozenColumns()
 	if column, clicked := c.Canvas().ClickedIn(controls.filter); clicked && !busy {
 		g.openColumnQuery(column)
 	} else if column, clicked := c.Canvas().ClickedIn(controls.sort); clicked && !busy && column > 0 && column < len(g.columns) {
@@ -203,7 +217,7 @@ func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send, prefetch
 	grid.Children(func() {
 		ui.Row(c.Part("header")).FillWidth().Height(g.headerHeight()).Shrink(0)
 		table := ui.Table(c, &g.state, ui.TableSpec{
-			Source: g, Columns: g.columns, FrozenColumns: 1, RowHeight: g.rowHeight(),
+			Source: gridTableSource{grid: g}, Columns: columns, FrozenColumns: frozenCount, RowHeight: g.rowHeight(),
 			Scrollbar: ui.ID(c.Part("grid-rows")), HorizontalScrollbar: ui.ID(c.Part("grid-columns")),
 			ScrollbarLabel:           i18n.Shared(g.language, "desktop.scienceGrid.rowsBar"),
 			HorizontalScrollbarLabel: i18n.Shared(g.language, "desktop.scienceGrid.columnsBar"),

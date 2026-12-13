@@ -80,17 +80,37 @@ func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridCon
 	g.headings[0].rect = index
 	canvas.LabelCenter(g.headings[0].title, index, gfx.TextStyle{Size: a.theme.Metrics.FontSizeM, Weight: gfx.WeightMedium, Color: dc.Fade(a.colors.Subtle)})
 	canvas.Fill(gfx.Rect{X: header.X, Y: header.Y + header.Height - 1, Width: header.Width, Height: 1}, dc.Fade(a.theme.Border))
+	// Viva pins a prefix. The chosen business column occupies slot 1, so the
+	// header has to leave the same unscrolled gap the body does.
+	frozenData := 0
+	pinned := index.Width
+	if len(g.display) > 1 {
+		frozenData = g.display[1]
+		pinned += g.columns[frozenData].Width
+		rect := gfx.Rect{X: header.X + index.Width, Y: header.Y, Width: g.columns[frozenData].Width, Height: header.Height}
+		g.headings[frozenData].rect = rect
+		canvas.Fill(gfx.Rect{X: rect.X - 1, Y: rect.Y, Width: 1, Height: rect.Height}, dc.Fade(a.theme.Border))
+		a.drawColumnHeader(dc, g, frozenData, controls)
+	}
 	band := dc.Rect
-	band.X += index.Width
-	band.Width -= index.Width
+	band.X += pinned
+	band.Width -= pinned
 	if band.Width <= 0 {
 		return
 	}
 	canvas.Fill(gfx.Rect{X: band.X - 1, Y: band.Y, Width: 1, Height: band.Height}, dc.Fade(a.theme.Border))
+	if frozenData > 0 {
+		a.drawGridColumnGrip(canvas, dc, g, controls, frozenData, band.X, header.Y, header.Height)
+	}
 	canvas.Clip(band)
 	defer canvas.Unclip()
 	x := band.X - float32(math.Round(float64(g.state.Scroll.OffsetX)))
-	for column := 1; column < len(g.columns); column++ {
+	start := 1
+	if frozenData > 0 {
+		start = 2
+	}
+	for slot := start; slot < len(g.columns); slot++ {
+		column := g.dataColumn(slot)
 		rect := gfx.Rect{X: x, Y: header.Y, Width: g.columns[column].Width, Height: header.Height}
 		g.headings[column].rect = rect
 		x += rect.Width
@@ -140,7 +160,7 @@ func (a *App) drawGridMatches(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect)
 			if !found {
 				continue
 			}
-			cell, ok := g.state.CellRect(row, col)
+			cell, ok := g.cellRect(row, col)
 			if !ok {
 				continue
 			}
@@ -154,6 +174,18 @@ func (a *App) drawGridMatches(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect)
 			canvas.Fill(cell, wash)
 		}
 	}
+}
+
+func (a *App) drawGridColumnGrip(canvas *gfx.Canvas, dc *ui.DrawContext, g *scienceGrid, controls gridControls, column int, edge, y, height float32) {
+	id := controls.width.At(column)
+	canvas.HitWithOptions(id, gfx.Rect{X: edge - 3, Y: y, Width: 6, Height: height}, controls.resizeLabel, gfx.HitOptions{
+		Role: gfx.RoleSeparator, Cursor: gfx.PointerCursorResizeHorizontal, SkipFocus: true, Description: g.titles[column],
+	})
+	line := a.theme.Border
+	if canvas.StateOf(id).Hovered || g.resize.column == column {
+		line = a.colors.Accent
+	}
+	canvas.Fill(gfx.Rect{X: edge - 1, Y: y, Width: 1, Height: dc.Rect.Height}, dc.Fade(line))
 }
 
 func (a *App) drawColumnHeader(dc *ui.DrawContext, g *scienceGrid, column int, controls gridControls) {
