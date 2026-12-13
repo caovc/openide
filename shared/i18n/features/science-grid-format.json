@@ -102,6 +102,13 @@
       "platforms": [
         "desktop"
       ]
+    },
+    {
+      "id": "desktop.science.grid.context.date11Format",
+      "description": "Show a native numeric DATE11. column in the grid as dd-mmm-yyyy. The loaded text is an integer day count since 1960-01-01. The hyphens and four-digit year come from width 11 of the DATE format, not from a locale, a separator suffix, or YEARCUTOFF. Detail, copy, filter and export keep the returned text. DATE9, YYMMDD10, MMDDYY10, DDMMYY10, two-digit widths, separator suffixes, fractional days, and years outside 1000-9999 stay as returned. Clock text such as 24:00:00 is not a day count.",
+      "platforms": [
+        "desktop"
+      ]
     }
   ],
   "locales": {
@@ -117,7 +124,8 @@
       "desktop.science.grid.context.euroxFormat": "Show as EUROX ({digits} decimal places)",
       "desktop.science.grid.context.yymmdd10Format": "Show as YYMMDD10 (1960-01-01)",
       "desktop.science.grid.context.mmddyy10Format": "Show as MMDDYY10 (01/01/1960)",
-      "desktop.science.grid.context.ddmmyy10Format": "Show as DDMMYY10 (01/01/1960)"
+      "desktop.science.grid.context.ddmmyy10Format": "Show as DDMMYY10 (01/01/1960)",
+      "desktop.science.grid.context.date11Format": "Show as DATE11 (01-JAN-1960)"
     },
     "zh-CN": {
       "desktop.science.grid.context.twoDecimals": "显示两位小数",
@@ -131,7 +139,8 @@
       "desktop.science.grid.context.euroxFormat": "按 EUROX 显示（{digits} 位小数）",
       "desktop.science.grid.context.yymmdd10Format": "按 YYMMDD10 显示（1960-01-01）",
       "desktop.science.grid.context.mmddyy10Format": "按 MMDDYY10 显示（01/01/1960）",
-      "desktop.science.grid.context.ddmmyy10Format": "按 DDMMYY10 显示（01/01/1960）"
+      "desktop.science.grid.context.ddmmyy10Format": "按 DDMMYY10 显示（01/01/1960）",
+      "desktop.science.grid.context.date11Format": "按 DATE11 显示（01-JAN-1960）"
     }
   }
 }
