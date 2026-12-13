@@ -93,14 +93,72 @@ func TestScienceGridKeepMissing(t *testing.T) {
 			t.Fatal("missing-only selection did not offer present")
 		}
 	}
-	g, m := gridKeepFixture(datasession.Column{Type: "character"}, &nan, nil, &literal, &empty, &spaces)
+	shanghai := "上海"
+	g, m := gridKeepFixture(datasession.Column{Name: "note", Type: "character"}, nil, &shanghai, &literal)
+	outside := datasession.Filter{Column: 31, Op: "eq", Value: "A", Group: 1}
+	g.request.Filters = []datasession.Filter{outside}
+	g.request.FilterDraft = slices.Clone(g.request.Filters)
+	m.keep = g.gridKeepRule(m, false)
+	if m.keep.issue != "" || !m.keep.missing || !slices.Equal(m.keep.rule.Values, []string{"上海", "NA"}) {
+		t.Fatalf("mixed note selection: %+v", m.keep)
+	}
+	g.openGridKeep(m, false)
+	if !g.open || g.problem(g.language) != "" || len(g.filters) != 3 ||
+		g.filters[0].Column != 32 || g.filters[0].Op != "in" || g.filters[0].Group != 2 || g.filters[0].Or ||
+		!slices.Equal(g.filters[0].Values, []string{"上海", "NA"}) ||
+		g.filters[1].Column != 32 || g.filters[1].Op != "missing" || g.filters[1].Group != 2 || !g.filters[1].Or || g.filters[1].GroupOr ||
+		!reflect.DeepEqual(g.filters[2], outside) {
+		t.Fatalf("mixed keep draft: %+v", g.filters)
+	}
+	formula := g.filterFormula(i18n.English, g.filters)
+	const wantFormula = `(32  note Is one of "上海", "NA" Or 32  note Is missing) And (31  note Equals "A")`
+	if formula != wantFormula {
+		t.Fatalf("formula %q", formula)
+	}
+	// Rows: missing and A, 上海 and A, 上海 without A. The OR keeps the first
+	// two; the later AND drops the third. The same leaves without parentheses
+	// keep nobody, because a cell cannot be both listed and missing.
+	inSet := []bool{false, true, true}
+	missing := []bool{true, false, false}
+	groupA := []bool{true, true, false}
+	if n, err := datasession.CountFilterMatches(g.filters, [][]bool{inSet, missing, groupA}); err != nil || n != 2 {
+		t.Fatalf("grouped mix kept %d (%v), want 2", n, err)
+	}
+	flat := cloneQueryFilters(g.filters)
+	flat[0].Group, flat[1].Group, flat[1].Or = 0, 0, false
+	if n, err := datasession.CountFilterMatches(flat, [][]bool{inSet, missing, groupA}); err != nil || n != 0 {
+		t.Fatalf("unparenthesized mix kept %d (%v), want 0", n, err)
+	}
+	if !reflect.DeepEqual(g.request.Filters, []datasession.Filter{outside}) {
+		t.Fatal("opening the draft changed the accepted filters")
+	}
+	g.scienceQuery = scienceQuery{}
+	g.request.FilterDraft = make([]datasession.Filter, queryMaxFilters-1)
+	for i := range g.request.FilterDraft {
+		g.request.FilterDraft[i] = datasession.Filter{Column: 31, Op: "present"}
+	}
+	g.openGridKeep(m, false)
+	if g.open {
+		t.Fatal("two new conditions would exceed the filter limit")
+	}
+	g.request.FilterDraft = nil
+	g.openGridKeep(m, true)
+	if !g.open || len(g.filters) != 2 || g.filters[0].Op != "not_in" || g.filters[0].Group != 0 ||
+		!slices.Equal(g.filters[0].Values, []string{"上海", "NA"}) || !reflect.DeepEqual(g.filters[1], outside) {
+		t.Fatalf("exclude still adds one not_in: %+v", g.filters)
+	}
+	g.scienceQuery = scienceQuery{}
+	g.request.Filters, g.request.FilterDraft = nil, nil
+	g, m = gridKeepFixture(datasession.Column{Type: "character"}, &nan, nil, &literal, &empty, &spaces)
 	m.keep = g.gridKeepRule(m, false)
 	g.openGridKeep(m, false)
-	if g.open || !m.keep.missing {
-		t.Fatal("cannot keep values OR missing using conjunctive filters")
+	if !g.open || len(g.filters) != 2 || g.filters[0].Op != "in" || g.filters[0].Group == 0 || !g.filters[1].Or ||
+		!slices.Equal(g.filters[0].Values, []string{"NaN", "NA", "", "   "}) || g.filters[1].Op != "missing" {
+		t.Fatalf("character mix: %+v", g.filters)
 	}
+	g.scienceQuery = scienceQuery{}
 	g.openGridKeep(m, true)
-	if !g.open || g.filters[0].Op != "not_in" || !slices.Equal(g.filters[0].Values, []string{"NaN", "NA", "", "   "}) {
+	if !g.open || g.filters[0].Op != "not_in" || g.filters[0].Group != 0 || !slices.Equal(g.filters[0].Values, []string{"NaN", "NA", "", "   "}) {
 		t.Fatalf("lost literals in mixed selection: %+v", g.filters)
 	}
 }

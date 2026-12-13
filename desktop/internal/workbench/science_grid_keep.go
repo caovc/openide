@@ -114,8 +114,27 @@ func (g *scienceGrid) openGridKeep(m *gridContext, exclude bool) {
 		// Both providers implement not_in as present AND not in the set.
 		rule.Op = "not_in"
 	} else if k.missing {
-		// The query editor combines rules with AND. It cannot express
-		// value membership OR missing in a single column.
+		// One column cannot be in the set and missing at once. Parentheses
+		// keep that OR together so a later condition still intersects it.
+		// Two new rules need two free slots; excluding the same selection
+		// still adds only one not_in rule.
+		if len(gridSavedFilters(g.request))+2 > queryMaxFilters {
+			return
+		}
+		g.openColumnQuery(0)
+		if !g.open {
+			return
+		}
+		id := nextFilterGroup(g.filters)
+		if id < 1 || id > 8 {
+			g.scienceQuery = scienceQuery{}
+			return
+		}
+		value := rule
+		value.Values = slices.Clone(rule.Values)
+		value.Group = id
+		missing := datasession.Filter{Column: rule.Column, Op: "missing", Group: id, Or: true}
+		g.filters = slices.Insert(g.filters, 0, value, missing)
 		return
 	}
 	rule.Values = slices.Clone(rule.Values)
@@ -123,6 +142,16 @@ func (g *scienceGrid) openGridKeep(m *gridContext, exclude bool) {
 	if g.open {
 		g.filters = slices.Insert(g.filters, 0, rule)
 	}
+}
+
+func nextFilterGroup(filters []datasession.Filter) int {
+	id := 1
+	for _, rule := range filters {
+		if rule.Group >= id {
+			id = rule.Group + 1
+		}
+	}
+	return id
 }
 
 func (a *App) gridKeepMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, m *gridContext, width float32) {
@@ -148,9 +177,13 @@ func (a *App) gridKeepMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, m *gridCo
 		menu.Label(c.Canvas().FitLine(strings.Join(parts, ", "), a.theme.Metrics.FontSizeM, gfx.WeightMedium, width-40))
 		if k.missing {
 			menu.Label(i18n.Shared(lang, "desktop.science.grid.keep.mixed"))
+			if len(gridSavedFilters(g.request))+2 > queryMaxFilters {
+				menu.Label(i18n.Shared(lang, "desktop.science.grid.context.limit"))
+			}
 		}
 	}
-	if menu.Item(keep).Icon(icons.ListFilter).Disabled(disabled || k.missing && k.rule.Op != "missing").Clicked() {
+	keepFull := k.missing && k.rule.Op != "missing" && len(gridSavedFilters(g.request))+2 > queryMaxFilters
+	if menu.Item(keep).Icon(icons.ListFilter).Disabled(disabled || keepFull).Clicked() {
 		g.openGridKeep(m, false)
 	}
 	if menu.Item(drop).Icon(icons.EyeOff).Disabled(disabled).Clicked() {
