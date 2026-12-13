@@ -42,6 +42,24 @@ func gridUnselectOccurrenceKey(event gfx.KeyEvent) bool {
 	return event.Modifiers == modifiers && strings.EqualFold(event.Text, key)
 }
 
+// The chord matches the editor's select-all-occurrences default:
+// Control+Command+G on macOS, Control+Alt+Shift+J elsewhere. It adds every
+// remaining loaded equal row; it does not find text.
+func gridSelectAllOccurrencesChord() (gfx.Modifiers, string) {
+	if runtime.GOOS == "darwin" {
+		return ui.Ctrl | gfx.ModifierMeta, "g"
+	}
+	return ui.Ctrl | ui.Alt | ui.Shift, "j"
+}
+
+func gridSelectAllOccurrencesKey(event gfx.KeyEvent) bool {
+	if event.Release || event.Text == "" {
+		return false
+	}
+	modifiers, key := gridSelectAllOccurrencesChord()
+	return event.Modifiers == modifiers && strings.EqualFold(event.Text, key)
+}
+
 // Compare the session's returned text. A missing cell is a nil pointer, not
 // the placeholder drawn in the grid, and an empty string is a different value.
 func sameReturnedCell(a, b *string) bool {
@@ -183,6 +201,20 @@ func (g *scienceGrid) selectNextOccurrence() bool {
 	g.state.Select(row)
 	g.revealLoadedRow(row)
 	return true
+}
+
+// selectAllOccurrences adds every remaining loaded equal row in the same
+// order as repeated add-next, so a later unselect still drops the wrap
+// first. It does not filter, sort, replace the page, or read past this window.
+func (g *scienceGrid) selectAllOccurrences() bool {
+	added := false
+	for range g.Len() {
+		if !g.selectNextOccurrence() {
+			break
+		}
+		added = true
+	}
+	return added
 }
 
 // unselectOccurrence drops the row added last and returns focus to the

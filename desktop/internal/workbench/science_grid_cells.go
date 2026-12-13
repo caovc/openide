@@ -82,7 +82,8 @@ func (a *App) scienceGridKey(event gfx.KeyEvent) gfx.EventResult {
 	find := event.Modifiers == ui.Primary && strings.EqualFold(event.Text, "f")
 	next := gridNextOccurrenceKey(event)
 	undo := gridUnselectOccurrenceKey(event)
-	if event.Release || event.Target.IsZero() || a.project == nil || !all && !find && !next && !undo && event.Modifiers != ui.Shift {
+	matches := gridSelectAllOccurrencesKey(event)
+	if event.Release || event.Target.IsZero() || a.project == nil || !all && !find && !next && !undo && !matches && event.Modifiers != ui.Shift {
 		return gfx.EventResult{}
 	}
 	for _, tab := range a.project.science.tables.open {
@@ -99,6 +100,10 @@ func (a *App) scienceGridKey(event gfx.KeyEvent) gfx.EventResult {
 		}
 		if next {
 			g.selectNextOccurrence()
+			return gfx.EventResult{Handled: true, Repaint: true}
+		}
+		if matches {
+			g.selectAllOccurrences()
 			return gfx.EventResult{Handled: true, Repaint: true}
 		}
 		if find {
