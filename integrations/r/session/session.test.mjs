@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const service = fileURLToPath(new URL("./session.R", import.meta.url));
 
-function fixture(t, replyPrefix = "", { baseLibraries = false, env: extraEnv = {} } = {}) {
+function fixture(t, replyPrefix = "", { baseLibraries = false, env: extraEnv = {}, timeout = 30000 } = {}) {
   const root = mkdtempSync(join(tmpdir(), "openide-r-"));
   const sandbox = join(root, "sandbox");
   t.after(() => {
@@ -46,7 +46,7 @@ function fixture(t, replyPrefix = "", { baseLibraries = false, env: extraEnv = {
     const entry = baseLibraries ? ["-e", 'invisible(loadNamespace("jsonlite")); ' +
       '.libPaths(.Library, include.site=FALSE); source(' + JSON.stringify(service) + ')'] : [service];
     const result = spawnSync("Rscript", ["--vanilla", ...entry, output], {
-      cwd: project, env, input, encoding: "utf8", timeout: 30000, maxBuffer: 16 * 1024 * 1024,
+      cwd: project, env, input, encoding: "utf8", timeout, maxBuffer: 16 * 1024 * 1024,
     });
     assert.ifError(result.error);
     assert.equal(result.status, 0, result.stderr);
@@ -5028,4 +5028,150 @@ test("cmdSource locates R CMD check lines without running R CMD", { timeout: 400
     "secret-outside-log", "secret-huge-token", "secret-keep", "score doubles",
     "only-via-link", "huge-only", "native.c", "linked.R", "vignette-ran", "oiload-ran",
   ]) assert.equal(dumped.includes(secret), false, secret);
+});
+
+test("column profile counts every matching row, not the current page", { timeout: 60000 }, t => {
+  const { run } = fixture(t, "", { timeout: 45000 });
+  const page = {
+    op: "table", name: "x", sortColumn: 2, columnLimit: 1, limit: 1,
+    filters: [{ column: 3, op: "present" }],
+  };
+  const profile = {
+    op: "columnProfile", name: "x", profileColumn: 3,
+    limit: 100, offset: 100, sortColumn: 1,
+  };
+  const requests = [
+    execute(observedTable(
+      'data.frame(id=1:120, group=rep(c("A","B","C"),40), "净 额"=rep(c(10,NA,30,10),30), ' +
+      'note=rep("secret-keep",120), check.names=FALSE)',
+    ) + [
+      'text <- data.frame(label=c("NaN", "", NA, "NA", "NaN", ""), stringsAsFactors=FALSE)',
+      "empty <- data.frame(n=numeric())",
+      "gone <- data.frame(n=c(NA_real_, NaN, NA_real_))",
+      "special <- data.frame(n=c(2, NA, NaN, Inf, -Inf, 4))",
+      "wide <- data.frame(v=rep(c(1, NA_real_), 750))",
+      "over <- data.frame(v=rep.int(1L, 100001L))",
+      "nested <- data.frame(id=1:3)",
+      'nested$payload <- I(list(1, "secret-nest", 3))',
+    ].join("; ")),
+    page,
+    profile,
+    { ...page, offset: 1 },
+    { ...profile, profileColumn: 9 },
+    { ...page, offset: 1 },
+    { ...profile, filters: [{ column: 2, op: "eq", value: "A" }] },
+    { ...page, offset: 1 },
+    { op: "columnProfile", name: "text", profileColumn: 1 },
+    { op: "columnProfile", name: "empty", profileColumn: 1 },
+    { op: "columnProfile", name: "gone", profileColumn: 1 },
+    { op: "columnProfile", name: "special", profileColumn: 1 },
+    { op: "columnProfile", name: "wide", profileColumn: 1, limit: 1000, offset: 1000 },
+    { op: "columnProfile", name: "over", profileColumn: 1, limit: 100, offset: 100 },
+    { op: "columnProfile", name: "nested", profileColumn: 2 },
+    { ...profile, code: 'injected <- "secret-code"' },
+    execute('View(data.frame(n=c(NA, NaN, Inf, 2)), "snap")'),
+  ];
+  const viewID = String(requests.length);
+  requests.push(
+    { op: "columnProfile", name: "snap", previewID: viewID, profileColumn: 1 },
+    execute('cat(nrow(x), .subset2(x, 3L)[[1L]], exists("injected", inherits=FALSE), sep="|")'),
+  );
+  const [
+    created, first, full, cached, bad, cachedAgain, group, cachedAfter,
+    labels, empty, gone, special, wide, over, nested, refused, viewed, snap, state,
+  ] = run(...requests);
+  assert.ok(created.ok, created.error);
+  assert.ok(first.ok, first.error);
+  assert.match(first.output, /read 2/);
+  assert.match(first.output, /read 3/);
+  assert.equal(full.output, "");
+  assert.equal(full.table, undefined);
+  assert.equal(full.columnProfile.column, 3);
+  assert.equal(full.columnProfile.rows, 120);
+  assert.equal(full.columnProfile.mode, "numbers");
+  assert.equal(full.columnProfile.valid, 90);
+  assert.equal(full.columnProfile.missing, 30);
+  assert.equal(full.columnProfile.excluded, 0);
+  assert.equal(full.columnProfile.missingRate, 0.25);
+  assert.equal(full.columnProfile.minimum, 10);
+  assert.equal(full.columnProfile.maximum, 30);
+  // Session JSON keeps four digits after the decimal, so 50/3 arrives as 16.6667.
+  assert.ok(Math.abs(full.columnProfile.mean - 50 / 3) < 1e-4, String(full.columnProfile.mean));
+  assert.equal(full.columnProfile.truncated, undefined);
+  assert.equal(full.columnProfile.nested, undefined);
+  assert.equal(cached.output, "");
+  assert.equal(bad.ok, false);
+  assert.equal(bad.columnProfile, undefined);
+  assert.equal(cachedAgain.output, "");
+  assert.deepEqual(cachedAgain.table.rows, cached.table.rows);
+  assert.equal(group.columnProfile.rows, 40);
+  assert.equal(group.columnProfile.missing, 10);
+  assert.equal(group.columnProfile.valid, 30);
+  assert.equal(group.columnProfile.missingRate, 0.25);
+  assert.ok(Math.abs(group.columnProfile.mean - 50 / 3) < 1e-4, String(group.columnProfile.mean));
+  assert.match(group.output, /read 2/);
+  assert.equal(group.output.includes("read 3"), false);
+  assert.equal(cachedAfter.output, "");
+  assert.deepEqual(cachedAfter.table.rows, cached.table.rows);
+  assert.equal(labels.columnProfile.mode, "values");
+  assert.equal(labels.columnProfile.rows, 6);
+  assert.equal(labels.columnProfile.missing, 1);
+  assert.equal(labels.columnProfile.valid, 5);
+  assert.equal(labels.columnProfile.mean, undefined);
+  assert.ok(Math.abs(labels.columnProfile.missingRate - 1 / 6) < 1e-4);
+  assert.deepEqual(labels.columnProfile.counts, [
+    { value: "NaN", count: 2 },
+    { value: "", count: 2 },
+    { value: "NA", count: 1 },
+  ]);
+  assert.equal(empty.columnProfile.rows, 0);
+  assert.equal(empty.columnProfile.mode, "numbers");
+  assert.equal(empty.columnProfile.missingRate, undefined);
+  assert.equal(empty.columnProfile.valid, undefined);
+  assert.equal(empty.columnProfile.mean, undefined);
+  assert.equal(gone.columnProfile.rows, 3);
+  assert.equal(gone.columnProfile.missing, 3);
+  assert.equal(gone.columnProfile.valid, 0);
+  assert.equal(gone.columnProfile.excluded, 0);
+  assert.equal(gone.columnProfile.missingRate, 1);
+  assert.equal(gone.columnProfile.mean, undefined);
+  assert.equal(gone.columnProfile.minimum, undefined);
+  assert.equal(special.columnProfile.missing, 2);
+  assert.equal(special.columnProfile.excluded, 2);
+  assert.equal(special.columnProfile.valid, 2);
+  assert.equal(special.columnProfile.minimum, 2);
+  assert.equal(special.columnProfile.maximum, 4);
+  assert.equal(special.columnProfile.mean, 3);
+  assert.ok(Math.abs(special.columnProfile.missingRate - 1 / 3) < 1e-4);
+  assert.equal(wide.columnProfile.rows, 1500);
+  assert.equal(wide.columnProfile.missing, 750);
+  assert.equal(wide.columnProfile.valid, 750);
+  assert.equal(wide.columnProfile.mean, 1);
+  assert.equal(wide.columnProfile.missingRate, 0.5);
+  assert.equal(over.ok, true, over.error);
+  assert.deepEqual(over.columnProfile, { column: 1, rows: 100001, truncated: true });
+  assert.equal(over.columnProfile.mean, undefined);
+  assert.equal(nested.columnProfile.nested, true);
+  assert.equal(nested.columnProfile.rows, 3);
+  assert.equal(nested.columnProfile.mode, undefined);
+  assert.equal(nested.columnProfile.missingRate, undefined);
+  assert.equal(nested.columnProfile.valid, undefined);
+  assert.equal(nested.columnProfile.mean, undefined);
+  assert.equal(refused.ok, false, refused.output);
+  assert.match(refused.error, /does not run code/);
+  assert.equal(refused.columnProfile, undefined);
+  assert.ok(viewed.ok, viewed.error);
+  assert.equal(snap.columnProfile.rows, 4);
+  assert.equal(snap.columnProfile.missing, 2);
+  assert.equal(snap.columnProfile.excluded, 1);
+  assert.equal(snap.columnProfile.valid, 1);
+  assert.equal(snap.columnProfile.mean, 2);
+  assert.equal(snap.columnProfile.missingRate, 0.5);
+  assert.equal(state.output, "120|10|FALSE");
+  const dumped = JSON.stringify([
+    full.columnProfile, group.columnProfile, labels.columnProfile, nested.columnProfile, snap.columnProfile,
+  ]);
+  assert.equal(dumped.includes("secret-keep"), false);
+  assert.equal(dumped.includes("secret-nest"), false);
+  assert.equal(dumped.includes("secret-code"), false);
 });

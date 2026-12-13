@@ -1645,6 +1645,88 @@ local({
     list(values = values, more = more)
   }
 
+  table_nrow <- function(x) {
+    if (is.data.frame(x)) return(.row_names_info(x, 2L))
+    shape <- object_shape(x)
+    if (length(shape) >= 1L) shape[[1L]] else 0L
+  }
+
+  # Positional extraction. A data-frame [[ method must not run while a
+  # summary reads the column it was asked to describe.
+  profile_vector <- function(x, j, rows) {
+    if (!is.data.frame(x) && length(object_shape(x)) == 2L) {
+      height <- object_shape(x)[[1L]]
+      index <- if (is.null(rows)) seq_len(height) else rows
+      return(.subset(x, index + (j - 1) * height))
+    }
+    column <- .subset2(x, j)
+    if (is.null(rows)) return(column)
+    if (is.object(column)) column[rows] else .subset(column, rows)
+  }
+
+  # NaN is missing. Infinity is neither missing nor part of the mean.
+  profile_numbers <- function(column, values) {
+    missing_n <- sum(is.na(values))
+    finite <- is.finite(values)
+    valid_n <- sum(finite)
+    n <- length(values)
+    result <- list(column = column, rows = n, mode = "numbers",
+                   valid = valid_n, missing = missing_n,
+                   excluded = n - missing_n - valid_n)
+    if (n) result$missingRate <- missing_n / n
+    if (valid_n) {
+      kept <- values[finite]
+      result$minimum <- min(kept)
+      result$maximum <- max(kept)
+      result$mean <- sum(as.numeric(kept)) / valid_n
+    }
+    result
+  }
+
+  profile_texts <- function(column, text) {
+    missing_n <- sum(is.na(text))
+    n <- length(text)
+    valid_n <- n - missing_n
+    result <- list(column = column, rows = n, mode = "values",
+                   valid = valid_n, missing = missing_n)
+    if (n) result$missingRate <- missing_n / n
+    if (!valid_n) return(result)
+    labels <- text[!is.na(text)]
+    keys <- unique(labels)
+    counts <- tabulate(match(labels, keys), nbins = length(keys))
+    shown <- order(-counts, seq_along(keys), method = "radix")
+    if (length(shown) > 32L) {
+      shown <- shown[seq_len(32L)]
+      result$moreValues <- TRUE
+    }
+    result$counts <- lapply(shown, function(i) list(value = keys[[i]], count = counts[[i]]))
+    result
+  }
+
+  # Every matching row, including rows outside the current page. Limit and
+  # offset do not shrink the summary. The table is left unchanged.
+  column_profile <- function(request, x) {
+    if (any(c("code", "run", "eval", "render", "knit") %in% names(request))) {
+      stop("Column profile does not run code")
+    }
+    if (!is_table(x)) stop("Expected a data frame or matrix")
+    j <- index_field(request[["profileColumn"]], maximum = ncol(x))
+    if (!j) stop("Expected a one-based column number")
+    selected <- matching_rows(x, table_rules(request, ncol(x)))
+    n <- if (is.null(selected)) table_nrow(x) else length(selected)
+    # A mean of only the first rows would disagree with the rest of the
+    # column. Above this bound, report the matching count and stop.
+    if (n > 100000L) return(list(column = j, rows = n, truncated = TRUE))
+    full <- profile_vector(x, j, NULL)
+    if (nested_column(full)) return(list(column = j, rows = n, nested = TRUE))
+    numeric <- !is.object(full) && typeof(full) %in% c("integer", "double")
+    if (!n) return(list(column = j, rows = 0L, mode = if (numeric) "numbers" else "values"))
+    picked <- if (is.null(selected)) full else if (is.object(full)) full[selected] else .subset(full, selected)
+    if (length(picked) != n) stop("Invalid table column length")
+    if (numeric) return(profile_numbers(j, picked))
+    profile_texts(j, cell_text(picked))
+  }
+
   # Keep only the most recent row index, capped at 32 MiB plus a small key.
   # No references to the source table, full columns or cell text are retained.
   index_cache <- NULL
@@ -4520,7 +4602,7 @@ local({
 
   dispatch <- function(request) {
     op <- text_field(request$op, required = TRUE)
-    if (!op %in% c("columnValues", "schema", "queryCode") && (op != "table" || flag(request$refresh))) index_cache <<- NULL
+    if (!op %in% c("columnValues", "columnProfile", "schema", "queryCode") && (op != "table" || flag(request$refresh))) index_cache <<- NULL
     name <- text_field(request[["name"]])
     query <- text_field(request$query)
     path <- object_path(request[["objectPath"]])
@@ -4544,12 +4626,12 @@ local({
     if (!initialized && op != "stop") initialize_project(skip_renv)
     if (op %in% c("load", "execute")) resolved <<- list()
     if (nzchar(label) || op %in% c("environment", "resolveObject")) {
-      if (!op %in% c("environment", "resolveObject", "children", "inspect", "table", "columnValues", "schema", "widget", "queryCode")) {
+      if (!op %in% c("environment", "resolveObject", "children", "inspect", "table", "columnValues", "columnProfile", "schema", "widget", "queryCode")) {
         stop("This operation does not accept a package environment")
       }
       pkg <- package_source(label)
       env <- pkg$env
-      if (op != "environment" && !(op %in% c("table", "columnValues", "schema", "queryCode") && nzchar(preview_id)) &&
+      if (op != "environment" && !(op %in% c("table", "columnValues", "columnProfile", "schema", "queryCode") && nzchar(preview_id)) &&
           !name %in% pkg$members) stop("Expected an attached package object")
       reply$environment <<- label
     }
@@ -4619,6 +4701,10 @@ local({
         result <- column_values(request, source)
         reply$values <<- as.list(result$values)
         reply$moreValues <<- result$more
+      },
+      columnProfile = {
+        source <- if (nzchar(preview_id)) lookup(name, preview_id, label) else object_value(name, path, env)
+        reply$columnProfile <<- column_profile(request, source)
       },
       table = {
         stable <- flag(request[["stableOnly"]])
@@ -4832,7 +4918,7 @@ local({
         reply$ok <<- FALSE
         reply$interrupted <<- TRUE
       }, error = function(e) {
-        if (!isTRUE(request$op %in% c("columnValues", "schema", "queryCode"))) index_cache <<- NULL
+        if (!isTRUE(request$op %in% c("columnValues", "columnProfile", "schema", "queryCode"))) index_cache <<- NULL
         reply$ok <<- FALSE
         reply$error <<- conditionMessage(e)
       })
