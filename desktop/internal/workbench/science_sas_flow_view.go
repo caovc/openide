@@ -12,8 +12,11 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
-// Tests click the predecessor menu by this id. The visible name is translated.
-var sasFlowPredecessorID = tree.ID(shellPage, "sas-flow-predecessor")
+// Tests click these menus by id. The visible names are translated.
+var (
+	sasFlowPredecessorID = tree.ID(shellPage, "sas-flow-predecessor")
+	sasFlowLinkWhenID    = tree.ID(shellPage, "sas-flow-link-when")
+)
 
 func (a *App) drawSASFlow(c ui.C, p *project) {
 	v, lang := &p.science.sasFlowView, a.language()
@@ -228,6 +231,7 @@ func (a *App) sasFlowControls(c ui.C, p *project) {
 		ui.Text(c, hint).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).FillWidth().Ellipsis().PadX(8).PadY(3).Shrink(0)
 	}
 	a.sasFlowPredecessor(c, p)
+	a.sasFlowLinkWhen(c, p)
 	minimum := float32(328)
 	if v.compact {
 		minimum = 216
@@ -305,6 +309,43 @@ func (a *App) sasFlowPredecessor(c ui.C, p *project) {
 		ui.Button(c.Part("predecessor-info"), i18n.Shared(lang, "native.moreInformation")).Icon(icons.Info).IconOnly().Ghost().
 			Size(18, 18).Shrink(0).Tooltip(help)
 	})
+}
+
+// sasFlowLinkWhen chooses the predecessor outcome that starts this step.
+// Failure writes when=failed. Success clears that choice, so the saved link
+// omits when and still runs only after success. The menu stays disabled until
+// a predecessor exists; the information button stays available either way.
+func (a *App) sasFlowLinkWhen(c ui.C, p *project) {
+	v, lang := &p.science.sasFlowView, a.language()
+	step, n := v.selected, len(v.steps)
+	if step < 0 || step >= n || n < 2 {
+		return
+	}
+	label := i18n.Shared(lang, "desktop.sasFlow.linkWhen")
+	help := i18n.Shared(lang, "desktop.sasFlow.linkWhenHelp")
+	choices := []sasflow.When{sasflow.WhenCompleted, sasflow.WhenFailed}
+	chosen := v.linkWhen(step)
+	ui.Row(c.Part("link-when")).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).Gap(6).PadX(8).Children(func() {
+		ui.Text(c, label).Shrink(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+		ui.Button(c.Part("link-when-info"), i18n.Shared(lang, "native.moreInformation")).Icon(icons.Info).IconOnly().Ghost().
+			Size(18, 18).Shrink(0).Tooltip(help)
+		sel := ui.Select(c.Part("link-when-choice"), &chosen, choices, func(when sasflow.When) string {
+			return a.sasFlowLinkWhenOption(when)
+		}, ui.WithID(sasFlowLinkWhenID)).Label(label).Hint(help).
+			Height(shellHideSize).Grow(1).Basis(0).MinWidth(0).Disabled(v.locked() || v.predecessorOf(step) < 0)
+		if sel.Changed() {
+			picked := chosen
+			c.After(func() { a.setSASFlowLinkWhen(p, step, picked) })
+		}
+	})
+}
+
+func (a *App) sasFlowLinkWhenOption(when sasflow.When) string {
+	lang := a.language()
+	if when == sasflow.WhenFailed {
+		return i18n.Shared(lang, "desktop.sasFlow.linkWhenFailure")
+	}
+	return i18n.Shared(lang, "desktop.sasFlow.linkWhenSuccess")
 }
 
 func (a *App) sasFlowPredecessorOption(v *sasFlowView, index int) string {

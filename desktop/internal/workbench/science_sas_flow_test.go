@@ -665,6 +665,93 @@ func TestSASFlowPredecessorPersistsAndRejectsCycle(t *testing.T) {
 	}
 }
 
+func TestSASFlowLinkWhenWritesFailedAndClearOmitsIt(t *testing.T) {
+	steps := []sasflow.Step{
+		{Title: "Input", Code: "%put input;"},
+		{Title: "Other", Code: "%put other;"},
+		{Title: "Recover", Code: "%put recover;"},
+	}
+	h := showSASFlow(t, steps)
+	a, p := h.app, h.app.project
+	v := &p.science.sasFlowView
+	h.click(center(h.pageHit(h.sasFlowStepName(2, "Recover")).Bounds))
+	if hit := h.sasFlowHit(sasFlowLinkWhenID); !hit.Disabled {
+		t.Fatal("run-after enabled with no predecessor")
+	}
+	if a.setSASFlowLinkWhen(p, 2, sasflow.WhenFailed) || len(v.links) != 0 {
+		t.Fatalf("failure without a predecessor wrote %v", v.links)
+	}
+
+	h.chooseSASFlowPredecessor(h.sasFlowStepName(0, "Input"))
+	success := []sasflow.Link{{From: 0, To: 2}}
+	if !slices.Equal(v.links, success) || v.linkWhen(2) != sasflow.WhenCompleted {
+		t.Fatalf("predecessor link = %v", v.links)
+	}
+	if hit := h.sasFlowHit(sasFlowLinkWhenID); hit.Disabled {
+		t.Fatal("run-after stayed disabled after a predecessor was chosen")
+	}
+
+	h.chooseSASFlowSelect(sasFlowLinkWhenID, h.shared("desktop.sasFlow.linkWhenFailure"))
+	failed := []sasflow.Link{{From: 0, To: 2, When: sasflow.WhenFailed}}
+	if !slices.Equal(v.links, failed) || !v.dirty {
+		t.Fatalf("failure choice = %v dirty %v", v.links, v.dirty)
+	}
+	h.chooseSASFlowPredecessor(h.sasFlowStepName(1, "Other"))
+	failed = []sasflow.Link{{From: 1, To: 2, When: sasflow.WhenFailed}}
+	if !slices.Equal(v.links, failed) {
+		t.Fatalf("changing predecessor dropped when: %v", v.links)
+	}
+
+	dir := t.TempDir()
+	failedPath := filepath.Join(dir, "failed.json")
+	data := h.saveSASFlow(v, failedPath)
+	if !strings.Contains(string(data), `"version": 1`) || !strings.Contains(string(data), `"when": "failed"`) {
+		t.Fatalf("saved failure link:\n%s", data)
+	}
+	savedSteps, savedLinks, err := sasflow.DecodeFlow(data)
+	if err != nil || !slices.Equal(savedSteps, steps) || !slices.Equal(savedLinks, failed) {
+		t.Fatalf("decoded failure steps %v links %v err %v", savedSteps, savedLinks, err)
+	}
+	h.openSASFlowFile(v, failedPath, failed)
+
+	h.click(center(h.pageHit(h.sasFlowStepName(2, "Recover")).Bounds))
+	h.chooseSASFlowSelect(sasFlowLinkWhenID, h.shared("desktop.sasFlow.linkWhenSuccess"))
+	cleared := []sasflow.Link{{From: 1, To: 2}}
+	if !slices.Equal(v.links, cleared) || v.linkWhen(2) != sasflow.WhenCompleted {
+		t.Fatalf("cleared when = %v", v.links)
+	}
+	h.chooseSASFlowPredecessor(h.sasFlowStepName(0, "Input"))
+	cleared = []sasflow.Link{{From: 0, To: 2}}
+	if !slices.Equal(v.links, cleared) {
+		t.Fatalf("changing predecessor invented when: %v", v.links)
+	}
+	clearPath := filepath.Join(dir, "clear.json")
+	data = h.saveSASFlow(v, clearPath)
+	if strings.Contains(string(data), `"when"`) || !strings.Contains(string(data), `"version": 1`) {
+		t.Fatalf("cleared link still has when:\n%s", data)
+	}
+	savedSteps, savedLinks, err = sasflow.DecodeFlow(data)
+	if err != nil || !slices.Equal(savedSteps, steps) || !slices.Equal(savedLinks, cleared) {
+		t.Fatalf("decoded clear steps %v links %v err %v", savedSteps, savedLinks, err)
+	}
+
+	legacy, err := sasflow.Encode(steps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(legacy), `"when"`) || strings.Contains(string(legacy), `"links"`) {
+		t.Fatalf("version 1 encode:\n%s", legacy)
+	}
+	legacyPath := filepath.Join(dir, "legacy.json")
+	if err := os.WriteFile(legacyPath, legacy, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.openSASFlowFile(v, legacyPath, nil)
+	if !slices.Equal(v.steps, steps) || len(v.links) != 0 || a.setSASFlowLinkWhen(p, 2, sasflow.WhenFailed) {
+		t.Fatalf("version 1 open steps %v links %v", v.steps, v.links)
+	}
+}
+
 func (h *harness) sasFlowStepName(index int, name string) string {
 	h.t.Helper()
 	return h.format("desktop.sasFlow.stepLabel", map[string]string{
@@ -674,7 +761,58 @@ func (h *harness) sasFlowStepName(index int, name string) string {
 
 func (h *harness) chooseSASFlowPredecessor(label string) {
 	h.t.Helper()
-	h.click(center(h.topHit(sasFlowPredecessorID)))
+	h.chooseSASFlowSelect(sasFlowPredecessorID, label)
+}
+
+func (h *harness) sasFlowHit(id gfx.ID) gfx.Hit {
+	h.t.Helper()
+	var found gfx.Hit
+	area := float32(0)
+	for _, hit := range h.driver.Snapshot().Hits {
+		if hit.ID != id || hit.Bounds.Width <= 0 || hit.Bounds.Height <= 0 {
+			continue
+		}
+		size := hit.Bounds.Width * hit.Bounds.Height
+		if area == 0 || size < area {
+			found = hit
+			area = size
+		}
+	}
+	if area == 0 {
+		h.t.Fatalf("hit %v is not shown", id)
+	}
+	return found
+}
+
+func (h *harness) saveSASFlow(v *sasFlowView, path string) []byte {
+	h.t.Helper()
+	v.chooseSavePath = func(app.SaveFileOptions) (string, error) { return path, nil }
+	h.clickNamed(h.shared("desktop.sasFlow.save"))
+	h.await("saved flow", func() bool { return !v.dirty && v.name == filepath.Base(path) && v.pending == "" })
+	data, err := os.ReadFile(path)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return data
+}
+
+func (h *harness) openSASFlowFile(v *sasFlowView, path string, want []sasflow.Link) {
+	h.t.Helper()
+	// Drop the in-memory link so a skipped open cannot look like a round trip.
+	v.links = nil
+	v.dirty = false
+	if err := h.driver.QueueOpenFiles([]string{path}, nil); err != nil {
+		h.t.Fatal(err)
+	}
+	h.clickNamed(h.shared("desktop.sasFlow.open"))
+	h.await("opened flow", func() bool {
+		return slices.Equal(v.links, want) && !v.dirty && v.pending == ""
+	})
+}
+
+func (h *harness) chooseSASFlowSelect(id gfx.ID, label string) {
+	h.t.Helper()
+	h.click(center(h.topHit(id)))
 	var option gfx.Rect
 	var seen []string
 	// List rows use the same name. The open menu paints its option in front.
@@ -688,7 +826,7 @@ func (h *harness) chooseSASFlowPredecessor(label string) {
 		}
 	}
 	if option.Width == 0 {
-		h.t.Fatalf("predecessor list has no %q in %q", label, seen)
+		h.t.Fatalf("select list has no %q in %q", label, seen)
 	}
 	h.click(center(option))
 }

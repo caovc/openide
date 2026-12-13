@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.sasFlow.linkWhen",
+      "description": "Run after",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.linkWhenSuccess",
+      "description": "Success",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.linkWhenFailure",
+      "description": "Failure",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.linkWhenHelp",
+      "description": "Choosing Failure runs this step only after the predecessor fails and saves the link with when set to failed. Clearing that choice omits when, so the step still runs only after success.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.sasFlow.linkWhen": "Run after",
+      "desktop.sasFlow.linkWhenSuccess": "Success",
+      "desktop.sasFlow.linkWhenFailure": "Failure",
+      "desktop.sasFlow.linkWhenHelp": "Choosing Failure runs this step only after the predecessor fails and saves the link with when set to failed. Clearing that choice omits when, so the step still runs only after success."
+    },
+    "zh-CN": {
+      "desktop.sasFlow.linkWhen": "运行时机",
+      "desktop.sasFlow.linkWhenSuccess": "成功",
+      "desktop.sasFlow.linkWhenFailure": "失败",
+      "desktop.sasFlow.linkWhenHelp": "选择失败后，当前步骤只在前置步骤失败后运行，保存的链接会把 when 写成 failed。清除该选择会省略 when，步骤仍只在前置步骤成功后运行。"
+    }
+  }
+}

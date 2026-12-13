@@ -407,10 +407,56 @@ func (v *sasFlowView) predecessorOf(step int) int {
 	return -1
 }
 
+// linkWhen is the outcome that opens step's incoming link. No link uses the
+// success outcome, which version-1 JSON omits.
+func (v *sasFlowView) linkWhen(step int) sasflow.When {
+	for _, link := range v.links {
+		if link.To == step {
+			return link.When
+		}
+	}
+	return sasflow.WhenCompleted
+}
+
+// setSASFlowLinkWhen records when the predecessor opens step. WhenFailed
+// writes when=failed. WhenCompleted clears that choice so the file omits
+// when and the step still runs only after success. Without an incoming link
+// there is nothing to write.
+func (a *App) setSASFlowLinkWhen(p *project, step int, when sasflow.When) bool {
+	if !a.sasFlowProject(p) {
+		return false
+	}
+	v := &p.science.sasFlowView
+	if v.locked() || step < 0 || step >= len(v.steps) {
+		return false
+	}
+	if when != sasflow.WhenCompleted && when != sasflow.WhenFailed {
+		return false
+	}
+	index := -1
+	for i, link := range v.links {
+		if link.To == step {
+			index = i
+			break
+		}
+	}
+	if index < 0 || v.links[index].When == when {
+		return index >= 0
+	}
+	next := slices.Clone(v.links)
+	next[index].When = when
+	a.performed("sas.flow.linkWhen", surfaceButton)
+	v.links = next
+	v.changed(step)
+	return true
+}
+
 // setSASFlowPredecessor makes from finish before step. from -1 clears that
 // predecessor. A cycle or a dangling index is refused with the schedule's
-// own error text, and the saved links stay as they were. Run all already
-// walks NewSchedule when any link remains.
+// own error text, and the saved links stay as they were. Replacing the
+// predecessor keeps the incoming link's when, so a failure choice is not
+// dropped and a success choice does not gain one. Run all already walks
+// NewSchedule when any link remains.
 func (a *App) setSASFlowPredecessor(p *project, step, from int) bool {
 	if !a.sasFlowProject(p) {
 		return false
@@ -424,6 +470,7 @@ func (a *App) setSASFlowPredecessor(p *project, step, from int) bool {
 		a.rejectSASFlowPredecessor(sasflow.ErrDangling)
 		return false
 	}
+	when := v.linkWhen(step)
 	next := make([]sasflow.Link, 0, len(v.links)+1)
 	for _, link := range v.links {
 		if link.To != step {
@@ -431,7 +478,7 @@ func (a *App) setSASFlowPredecessor(p *project, step, from int) bool {
 		}
 	}
 	if from >= 0 {
-		next = append(next, sasflow.Link{From: from, To: step})
+		next = append(next, sasflow.Link{From: from, To: step, When: when})
 	}
 	if slices.Equal(next, v.links) {
 		return true
