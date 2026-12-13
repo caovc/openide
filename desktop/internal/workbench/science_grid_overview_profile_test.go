@@ -59,7 +59,7 @@ func TestScienceGridProfileCurrentPage(t *testing.T) {
 	}
 	page.Rows = all
 	groupProfile := profileGridColumn(page, 1, gridProfileValues)
-	want := []gridProfileBin{{label: `"A"`, count: 40}, {label: `"B"`, count: 40}, {label: `"C"`, count: 40}}
+	want := []gridProfileBin{{label: `"A"`, count: 40, value: "A"}, {label: `"B"`, count: 40, value: "B"}, {label: `"C"`, count: 40, value: "C"}}
 	if groupProfile.distinct != 3 || !slices.Equal(groupProfile.bins, want) {
 		t.Fatalf("frequency counts included unobserved levels: %+v", groupProfile)
 	}

@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.session.name",
+      "description": "Name of one R session in the project. The number is assigned when the session is created.",
+      "platforms": ["desktop"],
+      "parameters": {"index": "unsignedInteger"}
+    },
+    {
+      "id": "desktop.science.session.new",
+      "description": "Creates another R session and leaves the current one running.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.session.browse",
+      "description": "Chooses an Rscript executable for a new session.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.session.automatic",
+      "description": "This session uses the R executable from settings, or discovery when that path is empty.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.session.status",
+      "description": "Console status for the shown R session: its name, version, and whether it is running.",
+      "platforms": ["desktop"],
+      "parameters": {"name": "string", "version": "string", "state": "string"}
+    },
+    {
+      "id": "desktop.science.session.statusPlain",
+      "description": "Console status for the shown R session before its version is known.",
+      "platforms": ["desktop"],
+      "parameters": {"name": "string", "state": "string"}
+    },
+    {
+      "id": "desktop.science.session.item",
+      "description": "Menu row for one R session.",
+      "platforms": ["desktop"],
+      "parameters": {"name": "string", "state": "string"}
+    },
+    {
+      "id": "desktop.science.session.path",
+      "description": "Executable path of an R session.",
+      "platforms": ["desktop"],
+      "parameters": {"path": "string"}
+    },
+    {
+      "id": "desktop.science.session.output",
+      "description": "Last console line of an R session.",
+      "platforms": ["desktop"],
+      "parameters": {"output": "string"}
+    },
+    {
+      "id": "desktop.science.session.noOutput",
+      "description": "Shown when an R session has not printed anything.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.session.confirmStop",
+      "description": "Confirms stopping one R session and names the process. Other sessions stay open.",
+      "platforms": ["desktop"],
+      "parameters": {"name": "string", "program": "string"}
+    },
+    {
+      "id": "desktop.science.session.confirmRestart",
+      "description": "Confirms restarting one R session and names the process. Other sessions stay open.",
+      "platforms": ["desktop"],
+      "parameters": {"name": "string", "program": "string"}
+    },
+    {
+      "id": "desktop.science.session.confirmLeave",
+      "description": "Confirms leaving R when several sessions are open. Every R process in the project stops.",
+      "platforms": ["desktop"],
+      "parameters": {"name": "string", "count": "unsignedInteger"}
+    },
+    {
+      "id": "desktop.science.session.tables",
+      "description": "Explains that open data tables must be closed before creating or switching R sessions.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.session.limit",
+      "description": "Explains that the project cannot open another R session.",
+      "platforms": ["desktop"],
+      "parameters": {"limit": "unsignedInteger"}
+    },
+    {
+      "id": "desktop.science.session.composing",
+      "description": "Explains that an input method composition must finish before switching R sessions.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.session.launcher",
+      "description": "Explains that a new session needs an absolute path to Rscript.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.session.failed",
+      "description": "Short status when an R session could not stay running.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.session.pickFailed",
+      "description": "The Rscript file chooser could not be opened.",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.session.name": "R {index}",
+      "desktop.science.session.new": "New R session",
+      "desktop.science.session.browse": "Choose Rscript for a new session…",
+      "desktop.science.session.automatic": "Automatic",
+      "desktop.science.session.status": "{name} · {version} · {state}",
+      "desktop.science.session.statusPlain": "{name} · {state}",
+      "desktop.science.session.item": "{name} · {state}",
+      "desktop.science.session.path": "{path}",
+      "desktop.science.session.output": "{output}",
+      "desktop.science.session.noOutput": "No output yet",
+      "desktop.science.session.confirmStop": "Stop {name}? This ends the R process at {program}. Objects in that session are lost. Other R sessions stay open.",
+      "desktop.science.session.confirmRestart": "Restart {name}? This ends the R process at {program} and starts it again. Other R sessions stay open.",
+      "desktop.science.session.confirmLeave": "Switch to {name}? This stops all {count} R sessions in this project. Objects in those sessions are lost.",
+      "desktop.science.session.tables": "Close data tables before opening or switching R sessions.",
+      "desktop.science.session.limit": "This project already has {limit} R sessions.",
+      "desktop.science.session.composing": "Finish the current input before switching R sessions.",
+      "desktop.science.session.launcher": "Choose an absolute path to Rscript.",
+      "desktop.science.session.failed": "Failed",
+      "desktop.science.session.pickFailed": "Could not open the Rscript chooser."
+    },
+    "zh-CN": {
+      "desktop.science.session.name": "R {index}",
+      "desktop.science.session.new": "新建 R 会话",
+      "desktop.science.session.browse": "为新会话选择 Rscript…",
+      "desktop.science.session.automatic": "自动",
+      "desktop.science.session.status": "{name} · {version} · {state}",
+      "desktop.science.session.statusPlain": "{name} · {state}",
+      "desktop.science.session.item": "{name} · {state}",
+      "desktop.science.session.path": "{path}",
+      "desktop.science.session.output": "{output}",
+      "desktop.science.session.noOutput": "还没有输出",
+      "desktop.science.session.confirmStop": "要停止 {name} 吗？这将结束 {program} 上的 R 进程。该会话中的对象会丢失。其他 R 会话保持打开。",
+      "desktop.science.session.confirmRestart": "要重启 {name} 吗？这将结束 {program} 上的 R 进程并重新启动。其他 R 会话保持打开。",
+      "desktop.science.session.confirmLeave": "要切换到 {name} 吗？这将停止本项目中的全部 {count} 个 R 会话。这些会话中的对象会丢失。",
+      "desktop.science.session.tables": "请先关闭数据表，再新建或切换 R 会话。",
+      "desktop.science.session.limit": "本项目已有 {limit} 个 R 会话。",
+      "desktop.science.session.composing": "请先完成当前输入，再切换 R 会话。",
+      "desktop.science.session.launcher": "请选择 Rscript 的绝对路径。",
+      "desktop.science.session.failed": "失败",
+      "desktop.science.session.pickFailed": "无法打开 Rscript 选择器。"
+    }
+  }
+}

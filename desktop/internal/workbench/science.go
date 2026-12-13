@@ -19,8 +19,9 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
-// A workbench owns one active interpreter. Replacing the client invalidates
-// all in-flight replies, including a reply queued before trust was revoked.
+// A workbench shows one interpreter. Extra R consoles stay in rSessions
+// with their own process. Replacing the shown client invalidates replies
+// for that client, including a reply queued before trust was revoked.
 type scienceState struct {
 	sasLibraryView
 	sasTaskView
@@ -47,6 +48,13 @@ type scienceState struct {
 	panels             sciencePanels
 	rproj              scienceRprojState
 	scienceViewers
+	// rSessions is empty until a second R console exists. rActive is the
+	// record loaded into the fields above. arkClient is the kernel whose
+	// language service the editor still uses.
+	rSessions   []rSessionRecord
+	rActive     int
+	rSessionSeq int
+	arkClient   *datasession.Client
 }
 
 func (s *scienceState) active() *integrations.Provider {
@@ -67,6 +75,21 @@ func (a *App) stopScienceClient(client *datasession.Client) {
 }
 
 func (a *App) closeScience(p *project) {
+	// Release the language service here only when a hidden console owns it.
+	// The shown console still uses the release below, after a caller that
+	// asked to keep the editor has already run.
+	ownerParked := false
+	for i := range p.science.rSessions {
+		away := p.science.rSessions[i].away
+		if away != nil && away.client != nil && away.client != p.science.client && p.science.arkClient == away.client {
+			ownerParked = true
+		}
+	}
+	a.stopParkedRSessions(p)
+	if ownerParked {
+		p.science.rStarted = true
+		a.releaseScienceArk(p, false)
+	}
 	p.science.dropRInput()
 	find := &p.science.panels.console.find
 	find.dispose()
@@ -106,6 +129,14 @@ func (a *App) changeScienceIf(p *project, provider *integrations.Provider, valid
 		if a.project != p || s.client != client || s.active() != current || s.panels.prompt.Text() != draft || valid != nil && !valid() {
 			return
 		}
+		if len(s.rSessions) > 1 && current == &integrations.R && provider == &integrations.R {
+			if after == nil {
+				a.stopActiveRSession(p)
+			} else {
+				a.restartActiveRSession(p, after)
+			}
+			return
+		}
 		flow := s.sasFlowView.stopped()
 		if after == nil || provider != &integrations.R {
 			a.releaseScienceArk(p, true)
@@ -136,6 +167,9 @@ func (a *App) changeScienceIf(p *project, provider *integrations.Provider, valid
 		if s.active() != provider {
 			title = i18n.SharedFormat(lang, "desktop.science.switch", map[string]string{"name": provider.Name})
 		}
+	}
+	if named, ok := a.rSessionChangeMessage(lang, s, provider, after != nil); ok {
+		msg = named
 	}
 	if draft != "" {
 		warning := i18n.SharedFormat(lang, "desktop.science.profilePreview.discard", map[string]string{"name": current.Name})
@@ -423,13 +457,18 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 			if firstRun {
 				onStart = func(banner string) {
 					a.post(func(a *App) {
-						if a.project != p || p.science.client != client {
+						if a.project != p {
+							return
+						}
+						if p.science.client != client {
+							p.science.appendParkedBanner(client, banner, i18n.Shared(a.language(), "desktop.science.truncated"))
 							return
 						}
 						// A running command owns Ark's shell. Attach the LSP
 						// after its reply, even if the greeting arrives early.
 						omitted := i18n.Shared(a.language(), "desktop.science.truncated")
 						scienceAppend(&p.science.console, banner, omitted)
+						p.science.noteRSessionVersion()
 						a.echoScienceCode(p, req.Code, omitted)
 						p.science.panels.console.view.ScrollToEnd()
 					})
@@ -437,14 +476,7 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 			}
 			reply, err := a.runScienceRequest(ctx, p, client, req, onStart, live)
 			return func(a *App) {
-				if a.project != p || p.science.client != client {
-					return
-				}
-				if err == nil {
-					a.scienceRStarted(p)
-				}
-				a.receiveScienceFor(p, req, reply, err, tab)
-				a.resumeScienceLanguage(p)
+				a.deliverScienceResult(p, client, req, reply, err, tab)
 			}
 		})
 	})
@@ -501,6 +533,16 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 			r.OK, r.Error = false, i18n.Shared(lang, "desktop.scienceAgent.tableMismatch")
 		}
 	}
+	if req.ProfileToken != 0 && err == nil {
+		// A column summary is not a new page. Leave paging, export and the
+		// accepted window alone, including when this reply is too late.
+		if tab != nil && s.tables.open[tab.member] == tab {
+			if reason := tab.receiveProfile(req, r); reason != nil {
+				a.operationFailed("grid_profile", reason)
+			}
+		}
+		return
+	}
 	if err == nil && req.ScrollRows {
 		if tab != nil && s.tables.open[tab.member] == tab {
 			tab.receiveScrollRows(req, r)
@@ -535,6 +577,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		// streams are adapter diagnostics or separate agent responses.
 		scienceAppend(&s.console, r.Log, omitted)
 		scienceAppend(&s.console, r.Diagnostics, omitted)
+		s.noteRSessionVersion()
 	} else if r.Log != "" || r.Diagnostics != "" {
 		s.panels.log.view.ScrollToEnd()
 	}

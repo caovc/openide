@@ -74,14 +74,32 @@ func (a *App) runScienceRequest(ctx context.Context, p *project, client *datases
 			snapshot := pending
 			pending = ""
 			mu.Unlock()
+			omitted := i18n.Shared(a.language(), "desktop.science.truncated")
 			if current(a) {
-				live.show(&p.science, snapshot, i18n.Shared(a.language(), "desktop.science.truncated"))
+				live.show(&p.science, snapshot, omitted)
+				return
+			}
+			// The calculation kept running after the user showed another session.
+			if a.project == p && p.trust.allowed() {
+				if away := p.science.parkedExecution(live); away != nil {
+					tmp := scienceState{console: away.console}
+					live.show(&tmp, snapshot, omitted)
+				}
 			}
 		})
 	}
 	input := func(request *datasession.InputRequest) {
 		a.post(func(a *App) {
-			if !current(a) || p.science.interrupting {
+			if a.project != p || !p.trust.allowed() {
+				return
+			}
+			if !current(a) {
+				if away := p.science.parkedExecution(live); away != nil && !away.interrupting && live.input == nil {
+					live.input = &scienceRInput{request: request, focus: true}
+				}
+				return
+			}
+			if p.science.interrupting {
 				return
 			}
 			s := &p.science

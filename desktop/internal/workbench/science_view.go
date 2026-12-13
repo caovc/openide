@@ -35,6 +35,9 @@ func (a *App) scienceSessionActions(c ui.C, p *project, showButtons bool) {
 	} else if s.client != nil {
 		status, color = i18n.Shared(lang, "desktop.science.running"), a.colors.Success
 	}
+	if label := a.rSessionHeader(lang, s, status); label != "" {
+		status = label
+	}
 	ui.Icon(c, icons.CircleDot).Size(13, 13).Color(color)
 	ui.Text(c, status).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Ellipsis()
 	ui.Spacer(c)

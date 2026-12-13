@@ -106,6 +106,11 @@ func (a *App) consoleArkService(p *project) *pluginServer {
 	if p == nil || !p.science.rStarted || p.science.client == nil {
 		return nil
 	}
+	// A second console keeps its own object index. The language service
+	// still belongs to the session that started it.
+	if len(p.science.rSessions) > 1 && p.science.arkClient != p.science.client {
+		return nil
+	}
 	return a.scienceConsoleArkServer(p)
 }
 

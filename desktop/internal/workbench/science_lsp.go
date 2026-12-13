@@ -54,7 +54,14 @@ func (a *App) scienceRStarted(p *project) {
 		p.science.rStarted || p.science.client == nil || p.science.provider != &integrations.R {
 		return
 	}
+	// The editor keeps the first console's language service. Another live
+	// session still records that its own handshake succeeded.
+	if len(p.science.rSessions) > 1 && p.science.arkClient != nil && p.science.arkClient != p.science.client {
+		p.science.rStarted = true
+		return
+	}
 	p.science.rStarted = true
+	p.science.arkClient = p.science.client
 	if p.scienceArkDirectory() != "" {
 		// An editor may have opened an isolated LSP before the user started
 		// R. Reuse the ordinary restart path to drain and resync its files.

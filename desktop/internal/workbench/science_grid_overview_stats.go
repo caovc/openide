@@ -3,6 +3,7 @@ package workbench
 import (
 	"strconv"
 
+	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/vivaui/viva/ui"
@@ -12,24 +13,29 @@ import (
 // different table page discards the entire overview, including these counts.
 type gridProfileView struct {
 	*gridColumnProfile
-	bars  ui.ListState
-	focus bool
+	bars                     ui.ListState
+	focus                    bool
+	scope                    gridProfileScope
+	local, absolute, preview int
+	loading, failed          bool
+	unavailable              bool
+	read                     gridProfileRead
 }
 
 func (o *gridOverview) showProfile(g *scienceGrid, index int) {
-	mode := gridProfileCounts
-	switch gridKindOf(g.page.Columns[index]) {
-	case gridNumber:
-		mode = gridProfileNumbers
-	case gridTextual, gridBoolean, gridCategory, gridDate, gridDateTime, gridTime:
-		// Formatted SAS dates may look like ordinary serial numbers.
-		// Compare their displayed values without interpreting their units.
-		mode = gridProfileValues
+	if g.page == nil || index < 0 || index >= len(g.page.Columns) {
+		return
 	}
-	o.profile = &gridProfileView{gridColumnProfile: profileGridColumn(g.page, index, mode), focus: true}
+	// Formatted SAS dates may look like ordinary serial numbers.
+	// Compare their displayed values without interpreting their units.
+	o.profile = &gridProfileView{
+		gridColumnProfile: profileGridColumn(g.page, index, gridProfileModeOf(g.page.Columns[index])),
+		focus:             true, scope: gridProfileScopeLoaded, local: index,
+		absolute: g.page.ColumnOffset + index + 1, preview: -1,
+	}
 }
 
-func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32) {
+func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bool, send func(datasession.Request)) {
 	o, lang := &g.overview, g.language
 	p := o.profile
 	ui.Column(c.Part("profile")).FillWidth().Gap(5).Children(func() {
@@ -46,12 +52,27 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32) {
 			name := strconv.Itoa(g.page.ColumnOffset+p.column+1) + "  " + g.titles[p.column+1]
 			ui.Text(c, name).Grow(1).MinWidth(0).Shrink(1).TextEnd().Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
 		})
+		a.gridProfileScopes(c, g, busy, send)
 		ui.Divider(c)
-		ui.Scroll(c.Part("statistics")).Scrollbars().FillWidth().MaxHeight(max(88, height-112)).PadX(6).PadY(4).Gap(7).Children(func() {
+		ui.Scroll(c.Part("statistics")).Scrollbars().FillWidth().MaxHeight(max(88, height-148)).PadX(6).PadY(4).Gap(7).Children(func() {
 			note := func(text string) {
 				ui.Paragraph(c, text, 0).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
 			}
-			if g.continuous {
+			switch {
+			case p.loading:
+				note(i18n.Shared(lang, "desktop.science.grid.profileScope.loading"))
+				return
+			case p.unavailable:
+				note(i18n.Shared(lang, "desktop.science.grid.profileScope.unavailable"))
+				return
+			case p.failed:
+				note(i18n.Shared(lang, "desktop.science.grid.profileScope.failed"))
+				return
+			case p.scope == gridProfileScopeMatches:
+				note(i18n.SharedFormat(lang, "desktop.science.grid.profileScope.matchesNote", map[string]string{"rows": strconv.Itoa(p.rows)}))
+			case p.scope == gridProfileScopeSource:
+				note(i18n.SharedFormat(lang, "desktop.science.grid.profileScope.sourceNote", map[string]string{"rows": strconv.Itoa(p.rows)}))
+			case g.continuous:
 				if p.rows == 0 {
 					note(i18n.Shared(lang, "desktop.science.grid.scroll.empty"))
 					return
@@ -59,7 +80,7 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32) {
 				note(i18n.SharedFormat(lang, "desktop.science.grid.scroll.scope", map[string]string{
 					"first": strconv.Itoa(g.page.Offset + 1), "last": strconv.Itoa(g.page.Offset + p.rows),
 				}))
-			} else {
+			default:
 				note(i18n.SharedFormat(lang, "desktop.science.grid.profile.scope", map[string]string{"rows": strconv.Itoa(p.rows)}))
 			}
 			switch {
@@ -105,6 +126,7 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32) {
 				}
 			}
 		})
+		a.gridProfileCategoryPreview(c, g)
 	})
 }
 
@@ -168,9 +190,84 @@ func (a *App) gridProfileDistribution(c ui.C, p *gridProfileView, lang i18n.Lang
 		c.Canvas().RequestFocusOnce(p.bars.RowID(0))
 		p.focus = false
 	}
+	// A click or key chooses a row before this paint reads it. The initial
+	// focus does not, so opening the chart does not preview a condition.
+	if p.bars.Changed() {
+		if i := p.bars.Selected(); i >= 0 {
+			p.armCategory(i)
+		}
+	}
+	if row, ok := p.bars.Submitted(); ok {
+		p.armCategory(row)
+	}
 	if i := p.bars.Selected(); i >= 0 && i < len(p.bins) {
 		// Keyboard users get the same bounds, denominator and percentage as
 		// the hover tooltip even when a narrow row elides its label.
 		ui.Paragraph(c, p.bars.Label(i), 0).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS)
+	}
+}
+
+func gridProfileScopeLabel(lang i18n.Language, scope gridProfileScope) string {
+	switch scope {
+	case gridProfileScopeMatches:
+		if text := i18n.Shared(lang, "desktop.science.grid.profileScope.matches"); text != "" {
+			return text
+		}
+		return i18n.Shared(lang, "desktop.science.grid.exportPreview.matching")
+	case gridProfileScopeSource:
+		if text := i18n.Shared(lang, "desktop.science.grid.profileScope.source"); text != "" {
+			return text
+		}
+		return i18n.Shared(lang, "desktop.sasTasks.source")
+	default:
+		if text := i18n.Shared(lang, "desktop.science.grid.profileScope.loaded"); text != "" {
+			return text
+		}
+		return i18n.Shared(lang, "desktop.science.grid.exportPreview.loaded")
+	}
+}
+
+func (a *App) gridProfileScopes(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
+	p := g.overview.profile
+	if p == nil {
+		return
+	}
+	scopes := []gridProfileScope{gridProfileScopeLoaded, gridProfileScopeMatches, gridProfileScopeSource}
+	ui.Row(c.Part("profile-scopes")).FillWidth().Gap(4).Children(func() {
+		for i, scope := range scopes {
+			button := ui.Button(c.Part("profile-scope-"+strconv.Itoa(i)), gridProfileScopeLabel(g.language, scope)).Small().Grow(1)
+			if scope == p.scope {
+				button = button.Color(a.colors.Accent)
+			} else {
+				button = button.Ghost()
+			}
+			if button.Clicked() && scope != p.scope {
+				// A busy session cannot start another read. A scope that is
+				// already on the accepted window can still replace the summary.
+				if _, _, local := g.localProfileColumn(scope); local || !busy {
+					if req, remote := g.chooseProfileScope(scope, a.gridUsingSAS()); remote {
+						send(req)
+					}
+				}
+			}
+		}
+	})
+}
+
+func (a *App) gridProfileCategoryPreview(c ui.C, g *scienceGrid) {
+	p := g.overview.profile
+	rule, ok := p.categoryRule()
+	if !ok {
+		return
+	}
+	column := ""
+	if p.local >= 0 && p.local+1 < len(g.titles) {
+		column = g.titles[p.local+1]
+	}
+	ui.Paragraph(c.Part("category-preview"), i18n.SharedFormat(g.language, "desktop.science.grid.profileScope.preview", map[string]string{
+		"column": column, "value": strconv.Quote(rule.Values[0]),
+	}), 3).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS)
+	if ui.Button(c.Part("cancel-category"), i18n.Shared(g.language, "ui.cancel")).Small().Outline().Clicked() {
+		p.cancelCategoryPreview()
 	}
 }

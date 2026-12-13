@@ -294,6 +294,8 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 				menu.Separator()
 			}
 			if id == itemScience && p.science.active() == &integrations.R && p.scienceProfile() == &integrations.R {
+				a.scienceRSessionMenu(c, menu, p)
+				menu.Separator()
 				a.sciencePipeMenu(c, menu)
 				menu.Separator()
 			}

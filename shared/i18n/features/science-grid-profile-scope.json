@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.profileScope.loaded",
+      "description": "Statistics for rows already loaded in the grid",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.profileScope.matches",
+      "description": "Statistics for every row matching the accepted filters",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.profileScope.source",
+      "description": "Statistics for the source table, ignoring filters",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.profileScope.matchesNote",
+      "description": "All matches · {rows} rows",
+      "platforms": ["desktop"],
+      "parameters": {
+        "rows": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.profileScope.sourceNote",
+      "description": "Source table · {rows} rows",
+      "platforms": ["desktop"],
+      "parameters": {
+        "rows": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.profileScope.loading",
+      "description": "Reading this column for the selected statistic scope",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.profileScope.unavailable",
+      "description": "The selected scope does not fit in one read and is not estimated from loaded rows",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.profileScope.failed",
+      "description": "The column summary was not returned and the grid is unchanged",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.profileScope.preview",
+      "description": "Preview a category condition without changing the grid",
+      "platforms": ["desktop"],
+      "parameters": {
+        "column": "string",
+        "value": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.profileScope.loaded": "Loaded rows",
+      "desktop.science.grid.profileScope.matches": "All matches",
+      "desktop.science.grid.profileScope.source": "Source table",
+      "desktop.science.grid.profileScope.matchesNote": "All matches · {rows} rows",
+      "desktop.science.grid.profileScope.sourceNote": "Source table · {rows} rows",
+      "desktop.science.grid.profileScope.loading": "Reading this column…",
+      "desktop.science.grid.profileScope.unavailable": "This scope does not fit in one read, so loaded rows are not used as an estimate.",
+      "desktop.science.grid.profileScope.failed": "The column summary was not returned. The grid is unchanged.",
+      "desktop.science.grid.profileScope.preview": "Preview: keep rows where {column} is {value}. Cancel leaves the grid unchanged."
+    },
+    "zh-CN": {
+      "desktop.science.grid.profileScope.loaded": "已加载",
+      "desktop.science.grid.profileScope.matches": "全部匹配",
+      "desktop.science.grid.profileScope.source": "源表",
+      "desktop.science.grid.profileScope.matchesNote": "全部匹配 · {rows} 行",
+      "desktop.science.grid.profileScope.sourceNote": "源表 · {rows} 行",
+      "desktop.science.grid.profileScope.loading": "正在读取这一列…",
+      "desktop.science.grid.profileScope.unavailable": "这个范围一次读不完，不用已加载的行来估计。",
+      "desktop.science.grid.profileScope.failed": "没有返回这一列的摘要，网格保持不变。",
+      "desktop.science.grid.profileScope.preview": "预览条件：保留 {column} 为 {value} 的行。取消不会改变网格。"
+    }
+  }
+}

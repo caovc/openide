@@ -91,8 +91,9 @@ func (o *gridOverview) navigate(event gfx.KeyEvent) gfx.EventResult {
 	return gfx.EventResult{Handled: true, Repaint: true}
 }
 
-// Looking through the schema never scans cells. Only opening the selected
-// column's statistics reads that column of the current page.
+// Looking through the schema never scans cells. Loaded statistics use the
+// accepted window. All matches and the source table read that one column
+// only when the window does not already contain every row of that scope.
 func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
 	o, lang := &g.overview, g.language
 	title := i18n.Shared(lang, "desktop.science.grid.overview")
@@ -115,7 +116,7 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 	}
 	ui.Popover(c, trigger, &o.open, spec, func() {
 		if o.profile != nil {
-			a.scienceGridProfile(c, g, bounds.Height)
+			a.scienceGridProfile(c, g, bounds.Height, busy, send)
 			return
 		}
 		ui.Column(c).FillWidth().Gap(5).Children(func() {

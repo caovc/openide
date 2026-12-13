@@ -24,7 +24,8 @@ const (
 type gridProfileBin struct {
 	label  string
 	count  int
-	others int // number of distinct values rolled up in this bin
+	others int    // number of distinct values rolled up in this bin
+	value  string // full returned text; empty for numeric bins and the rolled-up remainder
 }
 
 type gridColumnProfile struct {
@@ -179,6 +180,8 @@ func (p *gridColumnProfile) summarizeValues(values []gridProfileBin) {
 		// Count full strings before clipping. Quote control characters,
 		// whitespace and empty strings so that they remain recognizable.
 		// Retain suffixes to distinguish long names with the same prefix.
+		// Keep the unclipped text so a frequency can preview a condition.
+		bin.value = bin.label
 		count, prefix := 0, 0
 		for i := range bin.label {
 			if count == 35 {
