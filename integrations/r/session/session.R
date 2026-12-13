@@ -2981,6 +2981,165 @@ local({
     invisible(TRUE)
   }
 
+  # Loading into the console is not a build. pkgload or devtools runs here,
+  # in this process. Installation, R CMD and project scripts stay unused.
+  # A missing loader is named and never installed.
+  package_load_linked <- function(path) {
+    link <- suppressWarnings(Sys.readlink(path))
+    length(link) == 1L && !is.na(link) && nzchar(link)
+  }
+
+  package_load_stop <- function() {
+    stop("Package path must be a real file or directory inside the project")
+  }
+
+  package_load_location <- function(relative) {
+    root <- tryCatch(normalizePath(project, winslash = "/", mustWork = TRUE), error = function(e) "")
+    if (!nzchar(root)) package_load_stop()
+    if (!nzchar(relative)) return(list(full = root, directory = TRUE))
+    if (nchar(relative, "bytes") > 4096L || Encoding(relative) == "bytes" || !validUTF8(relative) ||
+        grepl("[[:cntrl:]\\\\]", relative) || startsWith(relative, "/") || grepl("^[A-Za-z]:", relative)) {
+      package_load_stop()
+    }
+    parts <- strsplit(relative, "/", fixed = TRUE)[[1L]]
+    if (!length(parts) || any(!nzchar(parts) | parts %in% c(".", ".."))) package_load_stop()
+    acc <- root
+    directory <- TRUE
+    for (i in seq_along(parts)) {
+      acc <- paste0(acc, "/", parts[[i]])
+      if (package_load_linked(acc)) package_load_stop()
+      info <- suppressWarnings(file.info(acc, extra_cols = FALSE))
+      if (length(info$isdir) != 1L || is.na(info$isdir[[1L]])) package_load_stop()
+      directory <- isTRUE(info$isdir[[1L]])
+      if (i < length(parts) && !directory) package_load_stop()
+    }
+    list(full = acc, directory = directory)
+  }
+
+  package_load_relative <- function(directory, root) {
+    if (identical(directory, root)) return("")
+    if (!startsWith(directory, paste0(root, "/"))) package_load_stop()
+    substring(directory, nchar(root) + 2L)
+  }
+
+  package_load_description <- function(start) {
+    root <- tryCatch(normalizePath(project, winslash = "/", mustWork = TRUE), error = function(e) "")
+    current <- tryCatch(normalizePath(start, winslash = "/", mustWork = TRUE), error = function(e) "")
+    if (!nzchar(root) || !nzchar(current) ||
+        (!identical(current, root) && !startsWith(current, paste0(root, "/")))) {
+      package_load_stop()
+    }
+    repeat {
+      desc <- paste0(current, "/DESCRIPTION")
+      if (package_load_linked(desc)) stop("Package description must be a regular file inside the project")
+      info <- suppressWarnings(file.info(desc, extra_cols = FALSE))
+      if (length(info$isdir) == 1L && !is.na(info$isdir[[1L]])) {
+        if (isTRUE(info$isdir[[1L]])) stop("Package description must be a regular file inside the project")
+        return(list(directory = current, description = desc, relative = package_load_relative(current, root)))
+      }
+      if (identical(current, root)) stop("Expected a package directory with a DESCRIPTION file")
+      parent <- dirname(current)
+      if (!nzchar(parent) || identical(parent, current) ||
+          (!identical(parent, root) && !startsWith(parent, paste0(root, "/")))) {
+        stop("Expected a package directory with a DESCRIPTION file")
+      }
+      current <- parent
+    }
+  }
+
+  package_load_identity <- function(desc) {
+    info <- suppressWarnings(file.info(desc, extra_cols = FALSE))
+    size <- if (is.data.frame(info) && nrow(info) == 1L) info$size[[1L]] else NA_real_
+    if (length(size) != 1L || is.na(size) || size <= 0 || size > 1024^2) {
+      stop("Cannot read the package description")
+    }
+    settings <- tryCatch(read.dcf(desc), error = function(e) NULL)
+    if (is.null(settings) || !is.matrix(settings) || !nrow(settings) || !"Package" %in% colnames(settings)) {
+      stop("Cannot read the package description")
+    }
+    name <- settings[[1L, "Package"]]
+    if (!is.character(name) || length(name) != 1L || is.na(name) ||
+        !grepl("^[A-Za-z][A-Za-z0-9.]*[A-Za-z0-9]$", name)) {
+      stop("Invalid package name")
+    }
+    if ("Type" %in% colnames(settings)) {
+      kind <- settings[[1L, "Type"]]
+      if (is.character(kind) && length(kind) == 1L && !is.na(kind) && nzchar(kind) && kind != "Package") {
+        stop("Expected an R package")
+      }
+    }
+    version <- ""
+    if ("Version" %in% colnames(settings)) {
+      value <- settings[[1L, "Version"]]
+      if (is.character(value) && length(value) == 1L && !is.na(value)) version <- value
+    }
+    if (nzchar(version) && (nchar(version, "bytes") > 64L || !grepl("^[0-9A-Za-z.+-]+$", version))) {
+      stop("Invalid package version")
+    }
+    list(name = name, version = version)
+  }
+
+  package_load_error <- function(message, root_full, root_relative) {
+    hit <- regexpr("[A-Za-z0-9_./\\\\-]+\\.R:[0-9]+", message)
+    if (hit < 0L) {
+      return(if (nzchar(root_relative)) paste0(root_relative, ": ", message) else message)
+    }
+    token <- substr(message, hit, hit + attr(hit, "match.length") - 1L)
+    file <- gsub("\\\\", "/", sub(":[0-9]+$", "", token))
+    if (!file.exists(paste0(root_full, "/", file))) {
+      return(if (nzchar(root_relative)) paste0(root_relative, ": ", message) else message)
+    }
+    if (!nzchar(root_relative)) return(message)
+    line <- sub("^.*:", "", token)
+    qualified <- paste0(root_relative, "/", file, ":", line)
+    if (grepl(qualified, message, fixed = TRUE)) return(message)
+    rest <- substr(message, hit + attr(hit, "match.length"), nchar(message))
+    paste0(substr(message, 1L, hit - 1L), qualified, rest)
+  }
+
+  package_load_run <- function(directory) {
+    args <- list(path = directory, reset = TRUE, compile = FALSE, attach = TRUE,
+                 export_all = FALSE, helpers = FALSE, quiet = TRUE, warn_conflicts = FALSE)
+    if (requireNamespace("pkgload", quietly = TRUE)) {
+      do.call(pkgload::load_all, args)
+    } else {
+      do.call(devtools::load_all, args)
+    }
+  }
+
+  publish_package_load <- function(request) {
+    if ("code" %in% names(request)) stop("This operation does not evaluate submitted code")
+    if ("install" %in% names(request)) stop("This operation does not install packages")
+    if (any(c("build", "check", "document") %in% names(request))) {
+      stop("This operation loads into the current session and does not start R CMD")
+    }
+    loading <- flag(request[["load"]])
+    located <- package_load_location(text_field(request[["path"]]))
+    found <- package_load_description(if (located$directory) located$full else dirname(located$full))
+    identity <- package_load_identity(found$description)
+    record <- list(name = identity$name, version = identity$version, root = found$relative,
+                   loaded = FALSE, session = TRUE, pid = Sys.getpid())
+    if (!loading) {
+      reply$packageLoad <<- record
+      return(invisible(TRUE))
+    }
+    if (!requireNamespace("pkgload", quietly = TRUE) && !requireNamespace("devtools", quietly = TRUE)) {
+      reply$packageLoad <<- record
+      stop("Install the pkgload or devtools package and restart R.")
+    }
+    outcome <- tryCatch(package_load_run(found$directory), error = function(e) e)
+    if (inherits(outcome, "error")) {
+      if (requireNamespace("pkgload", quietly = TRUE)) {
+        tryCatch(pkgload::unload(identity$name, quiet = TRUE), error = function(e) NULL)
+      }
+      reply$packageLoad <<- record
+      stop(package_load_error(conditionMessage(outcome), found$directory, found$relative), call. = FALSE)
+    }
+    record$loaded <- TRUE
+    reply$packageLoad <<- record
+    invisible(TRUE)
+  }
+
   dispatch <- function(request) {
     op <- text_field(request$op, required = TRUE)
     if (!op %in% c("columnValues", "schema", "queryCode") && (op != "table" || flag(request$refresh))) index_cache <<- NULL
@@ -3127,6 +3286,10 @@ local({
         }
         reply$job <<- job_public(job)
       },
+      loadAll = {
+        if (length(path)) stop("This operation does not accept an object path")
+        publish_package_load(request)
+      },
       stop = job_shutdown(),
       stop("Unknown session operation")
     )
@@ -3254,7 +3417,7 @@ local({
         reply$vectorPlotReasons <<- reasons
       }
       reply$plots <<- plots
-      if (isTRUE(request$op %in% c("start", "execute", "objects", "load", "clearObjects", "resolveObject"))) {
+      if (isTRUE(request$op %in% c("start", "execute", "objects", "load", "loadAll", "clearObjects", "resolveObject"))) {
         console_members <<- list()
         console_budget <<- 8192L
         keys <- ls(envir = .GlobalEnv, all.names = TRUE)

@@ -2840,6 +2840,165 @@ test("background job keeps foreground objects and releases its process", { timeo
   assert.throws(() => process.kill(slowPid, 0));
 });
 
+function writePackage(dir, name, version, sources) {
+  mkdirSync(join(dir, "R"), { recursive: true });
+  writeFileSync(join(dir, "DESCRIPTION"), [
+    `Package: ${name}`,
+    `Version: ${version}`,
+    "Title: Probe",
+    "Description: Probe package.",
+    "License: MIT",
+  ].join("\n") + "\n");
+  writeFileSync(join(dir, "NAMESPACE"), "export(score)\n");
+  for (const [file, body] of Object.entries(sources)) writeFileSync(join(dir, "R", file), body);
+}
+
+test("loadAll attaches a project package in this session without installing it", { timeout: 40000 }, async t => {
+  const { project, output, open } = fixture(t);
+  // The project starts without a DESCRIPTION. A nested package is its own root.
+  writePackage(join(project, "oiload"), "oiload", "0.0.1", {
+    "score.R": "score <- function(x) x + 1L\n",
+  });
+  writeFileSync(join(project, "oiload", ".Rprofile"), "profile_ran <- TRUE\n");
+  writePackage(join(project, "oibad"), "oibad", "0.0.1", {
+    "score.R": "score <- function(x) {\n  x +\n}\n",
+  });
+  writePackage(join(project, "oihide"), "oihide", "0.0.1", {
+    "score.R": 'writeLines("ran", "oihide-ran.txt")\nscore <- function(x) x\n',
+  });
+  writePackage(join(project, "oisneak"), "oisneak", "0.0.1", {
+    "score.R": 'writeLines("ran", "oisneak-ran.txt")\nscore <- function(x) x\n',
+  });
+  symlinkSync(join(project, "oiload"), join(project, "linked"));
+  mkdirSync(join(project, "plain"));
+  const outside = join(dirname(project), "outside");
+  mkdirSync(outside);
+  writeFileSync(join(outside, "DESCRIPTION"), "Package: outside\nVersion: 0.0.1\n");
+  const session = open();
+  const send = request => session.send(request);
+  const ran = pkg => existsSync(join(project, `${pkg}-ran.txt`)) || existsSync(join(project, pkg, `${pkg}-ran.txt`));
+  try {
+    const made = await send(execute("demo <- data.frame(id = 1:120); cat(Sys.getpid())"));
+    assert.equal(made.ok, true, made.error);
+    const pid = Number(made.output.trim());
+    assert.equal(Number.isInteger(pid) && pid > 0, true);
+
+    const absent = await send({ op: "loadAll" });
+    assert.equal(absent.ok, false);
+    assert.match(absent.error, /package directory with a DESCRIPTION file/);
+    const plain = await send({ op: "loadAll", path: "plain" });
+    assert.equal(plain.ok, false);
+    assert.match(plain.error, /package directory with a DESCRIPTION file/);
+
+    const nested = await send({ op: "loadAll", path: "oiload/R/score.R" });
+    assert.equal(nested.ok, true, nested.error);
+    assert.equal(nested.packageLoad.name, "oiload");
+    assert.equal(nested.packageLoad.version, "0.0.1");
+    assert.equal(nested.packageLoad.root, "oiload");
+    assert.equal(nested.packageLoad.loaded, false);
+    assert.equal(nested.packageLoad.session, true);
+    assert.equal(nested.packageLoad.pid, pid);
+    assert.equal(nested.objects.some(item => item.name === "demo" && item.rows === 120), true);
+
+    writePackage(project, "oiparent", "1.0.0", {
+      "note.R": 'writeLines("ran", "oiparent-ran.txt")\n',
+    });
+    const parent = await send({ op: "loadAll" });
+    assert.equal(parent.ok, true, parent.error);
+    assert.equal(parent.packageLoad.name, "oiparent");
+    assert.equal(parent.packageLoad.version, "1.0.0");
+    assert.equal(parent.packageLoad.root, "");
+    assert.equal(parent.packageLoad.loaded, false);
+    assert.equal(ran("oiparent"), false);
+
+    const hiddenLibs = await send(execute(
+      'saved_libs <- .libPaths(); .libPaths(.Library, include.site=FALSE); cat(requireNamespace("pkgload", quietly=TRUE), requireNamespace("devtools", quietly=TRUE), sep="|")',
+    ));
+    assert.equal(hiddenLibs.ok, true, hiddenLibs.error);
+    assert.equal(hiddenLibs.output.replaceAll("\r\n", "\n").trim(), "FALSE|FALSE");
+    const missing = await send({ op: "loadAll", path: "oihide", load: true });
+    assert.equal(missing.ok, false);
+    assert.match(missing.error, /Install the pkgload or devtools package and restart R/);
+    assert.equal(missing.packageLoad.loaded, false);
+    assert.equal(missing.packageLoad.root, "oihide");
+    assert.equal(missing.packageLoad.session, true);
+    assert.equal(missing.packageLoad.pid, pid);
+    assert.equal(missing.objects.some(item => item.name === "demo" && item.rows === 120), true);
+    assert.equal(ran("oihide"), false);
+    const restored = await send(execute('.libPaths(saved_libs); cat(requireNamespace("pkgload", quietly=TRUE))'));
+    assert.equal(restored.ok, true, restored.error);
+    assert.match(restored.output, /TRUE/);
+
+    const rejected = [
+      [{ op: "loadAll", path: "oiload", load: true, code: "injected <- TRUE" }, /does not evaluate submitted code/],
+      [{ op: "loadAll", path: "oisneak", load: true, install: true }, /does not install packages/],
+      [{ op: "loadAll", path: "oisneak", load: true, build: true }, /does not start R CMD/],
+      [{ op: "loadAll", path: "oisneak", load: true, check: true }, /does not start R CMD/],
+      [{ op: "loadAll", path: "oisneak", load: true, document: true }, /does not start R CMD/],
+      [{ op: "loadAll", path: "../outside", load: true }, /real file or directory inside the project/],
+      [{ op: "loadAll", path: "linked", load: true }, /real file or directory inside the project/],
+      [{ op: "loadAll", path: "linked/R/score.R", load: true }, /real file or directory inside the project/],
+      [{ op: "loadAll", path: "oiload", load: true, objectPath: [1] }, /does not accept an object path/],
+      [{ op: "loadAll", path: "oiload", load: true, environment: "package:base" }, /does not accept a package environment/],
+      [{ op: "loadAll", path: "oiload", load: "yes" }, /Expected a boolean/],
+      [{ op: "loadAll", path: "no-such-package", load: true }, /real file or directory inside the project/],
+    ];
+    for (const [request, pattern] of rejected) {
+      const reply = await send(request);
+      assert.equal(reply.ok, false, reply.error);
+      assert.match(reply.error, pattern);
+    }
+    assert.equal(ran("oisneak"), false);
+    assert.equal(ran("oihide"), false);
+    assert.deepEqual(readdirSync(output).filter(name => /^job-\d+\.pid$/.test(name)), []);
+    const untouched = await send(execute('cat(exists("injected", inherits=FALSE), exists("profile_ran", inherits=FALSE), sep="|")'));
+    assert.equal(untouched.output.replaceAll("\r\n", "\n").trim(), "FALSE|FALSE");
+
+    const moved = await send(execute([
+      "setwd(tempdir())",
+      'dir.create("oidecoy/R", recursive=TRUE, showWarnings=FALSE)',
+      'writeLines(c("Package: oidecoy","Version: 9.9.9","Title: Decoy","Description: Decoy package.","License: MIT"), "oidecoy/DESCRIPTION")',
+      'writeLines("export(score)", "oidecoy/NAMESPACE")',
+      'writeLines("score <- function(x) 0L", "oidecoy/R/score.R")',
+      "cat(basename(getwd()))",
+    ].join("\n")));
+    assert.equal(moved.ok, true, moved.error);
+    const loaded = await send({ op: "loadAll", path: "oiload/R/score.R", load: true });
+    assert.equal(loaded.ok, true, loaded.error);
+    assert.equal(loaded.packageLoad.name, "oiload");
+    assert.equal(loaded.packageLoad.version, "0.0.1");
+    assert.equal(loaded.packageLoad.root, "oiload");
+    assert.equal(loaded.packageLoad.loaded, true);
+    assert.equal(loaded.packageLoad.session, true);
+    assert.equal(loaded.packageLoad.pid, pid);
+    assert.equal(loaded.objects.some(item => item.name === "demo" && item.rows === 120), true);
+    const called = await send(execute([
+      'cat(oiload::score(1), "package:oiload" %in% search(), nrow(demo), Sys.getpid(),',
+      'exists("score", envir=globalenv(), inherits=FALSE),',
+      'exists("profile_ran", envir=globalenv(), inherits=FALSE),',
+      'exists("profile_ran", envir=asNamespace("oiload"), inherits=FALSE),',
+      'dir.exists(file.path(Sys.getenv("R_LIBS_USER"), "oiload")),',
+      'sep="|")',
+    ].join(" ")));
+    assert.equal(called.ok, true, called.error);
+    assert.equal(called.output.replaceAll("\r\n", "\n").trim(), `2|TRUE|120|${pid}|FALSE|FALSE|FALSE|FALSE`);
+    assert.equal(ran("oiparent"), false);
+
+    const broke = await send({ op: "loadAll", path: "oibad", load: true });
+    assert.equal(broke.ok, false);
+    assert.match(broke.error, /oibad\/R\/score\.R:3/);
+    assert.equal(broke.packageLoad.loaded, false);
+    assert.equal(broke.packageLoad.root, "oibad");
+    assert.equal(broke.packageLoad.pid, pid);
+    const still = await send(execute('cat(nrow(demo), requireNamespace("oibad", quietly=TRUE), oiload::score(1), sep="|")'));
+    assert.equal(still.ok, true, still.error);
+    assert.equal(still.output.replaceAll("\r\n", "\n").trim(), "120|FALSE|2");
+    assert.deepEqual(readdirSync(output).filter(name => /^job-\d+\.pid$/.test(name)), []);
+  } finally {
+    await session.stop();
+  }
+});
+
 async function settleJob(send, job) {
   const deadline = Date.now() + 10000;
   while (job.state === "running") {
