@@ -3452,6 +3452,121 @@ local({
     invisible(TRUE)
   }
 
+  # A Quarto or R Markdown chunk is a span of source lines. Nothing here
+  # knits, renders, parses, or runs that span, and a child= option is not
+  # opened. Only the body of one closed ```{r} fence is returned as code.
+  # Another engine, an engine= or child= option, a missing closer, or a
+  # body over 256 KiB returns the location without the text.
+  chunk_document_limit <- 1024L^2
+  chunk_code_limit <- 256L * 1024L
+
+  chunk_begin <- function(line) {
+    found <- regexec("^[ \\t]*`{3,}\\s*\\{([A-Za-z0-9_]+)(\\s*[, ].*)?\\}\\s*$", line)
+    parts <- regmatches(line, found)[[1L]]
+    if (length(parts) < 2L || is.na(parts[[2L]]) || !nzchar(parts[[2L]])) return(NULL)
+    options <- ""
+    if (length(parts) >= 3L && !is.na(parts[[3L]]) && nzchar(parts[[3L]])) options <- parts[[3L]]
+    list(engine = parts[[2L]], options = options)
+  }
+
+  chunk_end <- function(line) grepl("^[ \\t]*`{3,}\\s*$", line)
+
+  chunk_label <- function(options) {
+    # TRE does not treat \s as whitespace inside a bracket expression.
+    if (!nzchar(options) || grepl("^[[:space:]]*,", options)) return("")
+    found <- regexec("^[[:space:]]*([^[:space:],]+)", options)
+    parts <- regmatches(options, found)[[1L]]
+    if (length(parts) < 2L || is.na(parts[[2L]])) return("")
+    label <- parts[[2L]]
+    if (nchar(label, "bytes") > 128L || !grepl("^[A-Za-z0-9._-]+$", label)) return("")
+    label
+  }
+
+  chunk_foreign <- function(options) {
+    grepl("(^|[[:space:],])(engine|child)[[:space:]]*=", options)
+  }
+
+  chunk_document <- function(relative) {
+    if (!grepl("\\.(rmd|qmd)$", relative, ignore.case = TRUE) || !project_plot_file(relative)) {
+      stop("Document must be a regular R Markdown or Quarto file inside the project")
+    }
+    full <- file.path(project, relative)
+    info <- suppressWarnings(file.info(full, extra_cols = FALSE))
+    size <- if (is.data.frame(info) && nrow(info) == 1L) info$size[[1L]] else NA_real_
+    if (length(size) != 1L || is.na(size) || size < 0) stop("Cannot read the document")
+    if (size > chunk_document_limit) stop("Document exceeds 1 MiB")
+    if (size == 0) return(character())
+    raw <- readBin(full, "raw", n = size + 1L)
+    if (length(raw) != size) stop("Cannot read the document")
+    if (any(raw == as.raw(0L))) stop("Document is not valid UTF-8")
+    if (length(raw) >= 3L && identical(raw[1:3], as.raw(c(0xef, 0xbb, 0xbf)))) raw <- raw[-c(1L, 2L, 3L)]
+    if (!length(raw)) return(character())
+    text <- rawToChar(raw)
+    Encoding(text) <- "UTF-8"
+    if (!validUTF8(text)) stop("Document is not valid UTF-8")
+    text <- gsub("\r\n", "\n", text, fixed = TRUE)
+    text <- gsub("\r", "\n", text, fixed = TRUE)
+    strsplit(text, "\n", fixed = TRUE)[[1L]]
+  }
+
+  chunk_located <- function(lines, relative, open, close, engine, options, closed) {
+    foreign <- chunk_foreign(options)
+    truncated <- FALSE
+    code <- NULL
+    if (closed && close > open + 1L) {
+      body <- lines[seq.int(open + 1L, close - 1L)]
+      if (sum(nchar(body, type = "bytes")) > chunk_code_limit) truncated <- TRUE
+      else if (identical(engine, "r") && !foreign) code <- paste(body, collapse = "\n")
+    }
+    runnable <- closed && identical(engine, "r") && !foreign && !truncated
+    if (runnable && is.null(code)) code <- ""
+    result <- list(found = TRUE, path = relative, engine = engine, runnable = runnable,
+                   closed = closed, line = open, endLine = close)
+    label <- chunk_label(options)
+    if (nzchar(label)) result$label <- label
+    if (truncated) result$truncated <- TRUE
+    if (runnable) result$code <- code
+    result
+  }
+
+  chunk_at <- function(lines, relative, line) {
+    open <- 0L
+    engine <- ""
+    options <- ""
+    n <- length(lines)
+    for (i in seq_len(n)) {
+      if (!open) {
+        header <- chunk_begin(lines[[i]])
+        if (is.null(header)) next
+        open <- i
+        engine <- header$engine
+        options <- header$options
+        next
+      }
+      if (chunk_end(lines[[i]])) {
+        if (line >= open && line <= i) {
+          return(chunk_located(lines, relative, open, i, engine, options, TRUE))
+        }
+        open <- 0L
+      }
+    }
+    if (open && line >= open && line <= n) {
+      return(chunk_located(lines, relative, open, n, engine, options, FALSE))
+    }
+    list(found = FALSE, path = relative)
+  }
+
+  publish_chunk_source <- function(request) {
+    if (any(c("code", "run", "eval", "render", "knit") %in% names(request))) {
+      stop("Chunk source does not evaluate submitted code")
+    }
+    if (!"line" %in% names(request)) stop("Invalid chunk line")
+    line <- index_field(request[["line"]], 0L, 10000000L)
+    if (line < 1L) stop("Invalid chunk line")
+    relative <- text_field(request[["path"]], required = TRUE)
+    reply$chunkSource <<- chunk_at(chunk_document(relative), relative, line)
+  }
+
   # A SQLite preview reads one project file. Submitted SQL is refused, the
   # password is never stored or copied into the expression, and nothing is
   # assigned in the global environment. The expression quotes identifiers and
@@ -3702,6 +3817,10 @@ local({
         reply$plotExport <<- export_plot(name, format, page[[1L]], page[[2L]])
       },
       plotSource = publish_plot_source(request, name),
+      chunkSource = {
+        if (length(path)) stop("This operation does not accept an object path")
+        publish_chunk_source(request)
+      },
       objects = NULL,
       clearObjects = clear_objects(request[["expectedObjects"]]),
       environment = reply$environmentObjects <<- objects(env, pkg$members, TRUE),
