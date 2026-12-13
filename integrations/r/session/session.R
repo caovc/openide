@@ -1455,6 +1455,12 @@ local({
   # catalog: only packages that were installed at that read are remembered.
   package_index_cache <- NULL
 
+  # Names whose installer failed, or whose library could not be written, on
+  # the last upgrade. A retry installs this set again and does not touch a
+  # package that already reached its target, or one that is still outdated
+  # but was not part of that failure.
+  upgrade_failed <- character()
+
   # Same type choice as installation, including the source fallback for "both".
   package_lookup_type <- function() {
     type <- getOption("pkgType", .Platform$pkgType)
@@ -1727,6 +1733,194 @@ local({
     }
     install(setdiff(name, missing), type, available)
     if (length(missing)) install(missing, "source", source)
+  }
+
+  upgrade_names <- function(request, retry) {
+    if (retry) {
+      if ("names" %in% names(request) || nzchar(text_field(request[["name"]]))) {
+        stop("Retry only the packages that failed the last upgrade")
+      }
+      selected <- upgrade_failed
+    } else if ("names" %in% names(request)) {
+      items <- request[["names"]]
+      if (nzchar(text_field(request[["name"]])) || !is.list(items) || !is.null(names(items)) ||
+          !length(items) || length(items) > 100L) {
+        stop("Expected 1 to 100 package names for upgrade")
+      }
+      selected <- unique(vapply(items, text_field, character(1L), required = TRUE))
+    } else {
+      selected <- text_field(request[["name"]], required = TRUE)
+    }
+    if (length(selected) && any(!grepl("^[A-Za-z][A-Za-z0-9.]*$", selected) | endsWith(selected, "."))) {
+      stop("Invalid package name")
+    }
+    selected
+  }
+
+  # A plan must not create the library. A missing directory is still a future
+  # write when its parent can be written; an upgrade creates it and only then
+  # treats the directory itself as the write target.
+  upgrade_library <- function(selected, create) {
+    active <- "renv" %in% loadedNamespaces() && !is.null(renv::project())
+    if (active) {
+      # renv can resolve archive-like names as local paths. This operation
+      # only authorizes repository installs, including after a console setwd().
+      if (any(grepl("\\.(zip|tgz|tar\\.gz)$", selected, ignore.case = TRUE)) ||
+          any(file.exists(selected)) || any(file.exists(file.path(project, selected)))) {
+        stop("Ambiguous local package path. Choose a repository package name.")
+      }
+      lib <- project_library()
+    } else if (has_renv() && !identical(selected, "renv")) {
+      stop("Activate the project's renv library first")
+    } else {
+      library_paths <- strsplit(Sys.getenv("R_LIBS_USER"), .Platform$path.sep, fixed = TRUE)[[1L]]
+      if (!length(library_paths)) stop("Set R_LIBS_USER to a writable package library")
+      lib <- path.expand(library_paths[[1L]])
+      if (create && !dir.exists(lib)) dir.create(lib, recursive = TRUE)
+    }
+    if (dir.exists(lib)) {
+      writable <- isTRUE(file.access(lib, 2L) == 0L)
+    } else if (!create) {
+      parent <- dirname(lib)
+      writable <- dir.exists(parent) && isTRUE(file.access(parent, 2L) == 0L)
+    } else {
+      writable <- FALSE
+    }
+    list(path = lib, shown = normalizePath(lib, winslash = "/", mustWork = FALSE),
+         writable = writable, active = active)
+  }
+
+  catalog_entries <- function(index, wanted, type, repos) {
+    found <- list()
+    if (!length(wanted) || !is.matrix(index) || !nrow(index) || !"Version" %in% colnames(index)) return(found)
+    urls <- utils::contrib.url(repos, type)
+    fallback <- if (length(urls)) unname(urls[[1L]]) else ""
+    for (name in intersect(wanted, rownames(index))) {
+      version <- unname(index[name, "Version"])
+      if (length(version) != 1L || is.na(version) || !nzchar(version)) next
+      origin <- fallback
+      if ("Repository" %in% colnames(index)) {
+        recorded <- unname(index[name, "Repository"])
+        if (length(recorded) == 1L && !is.na(recorded) && nzchar(recorded)) origin <- recorded
+      }
+      found[[name]] <- list(version = version, repository = origin, type = type)
+    }
+    found
+  }
+
+  # Same type choice as an update check: the platform index first, and the
+  # source index only for names it does not list when pkgType is "both".
+  package_catalog <- function(repos, wanted) {
+    kind <- package_lookup_type()
+    indexes <- list()
+    primary <- read_available(repos, kind$type)
+    indexes[[kind$type]] <- primary
+    entries <- catalog_entries(primary, wanted, kind$type, repos)
+    if (isTRUE(kind$both)) {
+      missing <- setdiff(wanted, names(entries))
+      if (length(missing)) {
+        source_index <- read_available(repos, "source")
+        indexes[["source"]] <- source_index
+        entries <- c(entries, catalog_entries(source_index, missing, "source", repos))
+      }
+    }
+    list(entries = entries, indexes = indexes)
+  }
+
+  upgrade_result <- function(name, version, available, repository, library, status, error) {
+    item <- list(name = name, version = version, available = available,
+                 repository = repository, library = library, status = status)
+    if (nzchar(error)) item$error <- error
+    item
+  }
+
+  upgrade_one <- function(name, entry, lib, repos, indexes, active) {
+    index <- indexes[[entry$type]]
+    if (is.null(index)) stop("Package unavailable in the selected repositories")
+    target <- package_version(entry$version)
+    if (active) {
+      renv::update(name, project = project, library = lib, prompt = FALSE)
+    } else {
+      utils::install.packages(name, lib = lib, repos = repos, available = index, type = entry$type)
+    }
+    if (utils::packageVersion(name, lib.loc = lib) < target) stop("Package installation failed")
+  }
+
+  # plan lists the installed version, the index version, the repository and
+  # the library before any write. One installer failure does not discard a
+  # package that already succeeded, and does not stop the rest of the batch.
+  package_upgrade <- function(request) {
+    planning <- flag(request[["plan"]])
+    retry <- flag(request[["retryFailed"]])
+    if (planning && retry) stop("A package upgrade plan cannot retry a previous failure")
+    selected <- upgrade_names(request, retry)
+    if (!length(selected)) {
+      reply$upgrades <<- list()
+      return(invisible(NULL))
+    }
+    if ("repositories" %in% names(request)) {
+      chosen <- package_repositories(request[["repositories"]])
+      old <- options(repos = chosen, renv.config.repos.override = chosen)
+      on.exit(options(old), add = TRUE)
+    }
+    destination <- upgrade_library(selected, create = !planning)
+    repos <- getOption("repos")
+    repos[repos == "@CRAN@"] <- "https://cloud.r-project.org"
+    if (!is.character(repos) || !length(repos) || anyNA(repos) || any(!nzchar(repos))) {
+      stop("Set a package repository before checking updates")
+    }
+    installed <- installed_records()
+    installed_names <- if (nrow(installed)) unname(installed[, "Package"]) else character()
+    needed <- intersect(selected, installed_names)
+    catalog <- if (length(needed)) package_catalog(repos, needed) else list(entries = list(), indexes = list())
+    if (!planning && destination$writable && !destination$active) .libPaths(c(destination$path, .libPaths()))
+    loaded_names <- loadedNamespaces()
+    results <- vector("list", length(selected))
+    failed <- character()
+    for (i in seq_along(selected)) {
+      name <- selected[[i]]
+      version <- ""
+      hit <- match(name, installed_names)
+      if (!is.na(hit)) {
+        recorded <- unname(installed[hit, "Version"])
+        if (length(recorded) == 1L && !is.na(recorded) && nzchar(recorded)) version <- recorded
+      }
+      entry <- catalog$entries[[name]]
+      available <- if (is.null(entry)) "" else entry$version
+      repository <- if (is.null(entry)) "" else entry$repository
+      status <- "planned"
+      error <- ""
+      if (!nzchar(version)) {
+        status <- "missing"
+        error <- "Package is not installed"
+      } else if (is.null(entry)) {
+        status <- "unavailable"
+        error <- "Package unavailable in the selected repositories"
+      } else if (!isTRUE(tryCatch(package_version(version) < package_version(entry$version),
+                                  error = function(e) FALSE))) {
+        status <- "current"
+      } else if (name %in% loaded_names) {
+        status <- "restart"
+        error <- paste0("Restart R before changing a loaded package (", name,
+                        "). You can also update these packages in a separate R session before loading them.")
+      } else if (!destination$writable) {
+        status <- "read-only"
+        error <- paste0("Cannot write to ", destination$shown)
+      } else if (!planning) {
+        outcome <- tryCatch(upgrade_one(name, entry, destination$path, repos, catalog$indexes, destination$active),
+                            error = function(e) e)
+        if (inherits(outcome, "error")) {
+          status <- "failed"
+          error <- conditionMessage(outcome)
+        } else {
+          status <- "upgraded"
+        }
+      }
+      if (!planning && status %in% c("failed", "read-only")) failed <- c(failed, name)
+      results[[i]] <- upgrade_result(name, version, available, repository, destination$shown, status, error)
+    }
+    if (!planning) upgrade_failed <<- failed
+    reply$upgrades <<- results
   }
 
   # Search results and package indexes share a line format. The client can
@@ -2317,6 +2511,7 @@ local({
         if (flag(request[["checkUpdates"]])) package_updates(request)
       },
       install = , update = , remove = , load = package_action(op, name, request),
+      upgrade = package_upgrade(request),
       renvStatus = , renvInit = , renvSnapshot = , renvRestore = renv_action(op),
       help = reply$help <<- documentation(name, query),
       search = reply$help <<- search_results(utils::help.search(query, agrep = FALSE)),
@@ -2456,7 +2651,7 @@ local({
         reply$environments <<- as.list(names(attached_packages()))
         reply$consoleIndex <<- console_index()
       }
-      if (isTRUE(request$op %in% c("packages", "install", "update", "remove", "load",
+      if (isTRUE(request$op %in% c("packages", "install", "update", "upgrade", "remove", "load",
                                   "renvInit", "renvSnapshot", "renvRestore"))) {
         reply$packages <<- package_list()
       }

@@ -2,7 +2,7 @@
 // remote repository or touching a user's library.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
@@ -120,13 +120,13 @@ const state = { op: "execute", code: 'cat(jsonlite::toJSON(list(repos=as.list(ge
   'override=as.list(getOption("renv.config.repos.override")), lookups=getOption("openide.lookups"), ' +
   'calls=getOption("openide.calls")), auto_unbox=TRUE))' };
 
-function run(t, renv, requests, binary = "") {
+function run(t, renv, requests, binary = "", setup = "") {
   const root = mkdtempSync(join(tmpdir(), "openide-mirror-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const project = join(root, "project"), output = join(root, "output"), library = join(root, "library");
   for (const dir of [project, output, library]) mkdirSync(dir);
   const input = requests.concat({op: "stop"}).map((r, i) => JSON.stringify({id: i + 1, ...r}) + "\n").join("");
-  const result = spawnSync("Rscript", ["--vanilla", "-e", binary ? platformSetup : bootstrap, output], {
+  const result = spawnSync("Rscript", ["--vanilla", "-e", setup || (binary ? platformSetup : bootstrap), output], {
     cwd: project, input, encoding: "utf8", timeout: 30000, maxBuffer: 8 * 1024 * 1024,
     env: {
       ...process.env, R_LIBS: [process.env.R_LIBS, process.env.R_LIBS_USER].filter(Boolean).join(delimiter),
@@ -282,4 +282,126 @@ test("a loaded package blocks the entire selection and names every affected pack
   const snapshot = restored(end);
   assert.deepEqual(snapshot.calls, []);
   assert.equal(snapshot.lookups, 0);
+});
+
+const upgradeOrigin = mirror + "/src/contrib";
+const upgradeSetup = `
+local({
+  replace <- function(package, key, value) {
+    env <- asNamespace(package)
+    unlockBinding(key, env)
+    on.exit(lockBinding(key, env))
+    assign(key, value, envir = env)
+  }
+  options(pkgType = "source", repos = c(CRAN = "https://previous.invalid"),
+          renv.config.repos.override = c(Primary = "https://previous-renv.invalid"),
+          openide.calls = list(), openide.lookups = 0L)
+  replace("utils", "download.file", function(...) stop("network access is disabled"))
+  lib <- Sys.getenv("R_LIBS_USER")
+  .libPaths(c(lib, .libPaths()))
+  write_pkg <- function(pkg, version) {
+    meta <- file.path(lib, pkg, "Meta")
+    dir.create(meta, recursive = TRUE, showWarnings = FALSE)
+    desc <- c(Package = pkg, Version = version, Title = "Upgrade test",
+              Description = "Batch upgrade test.", License = "MIT")
+    saveRDS(list(DESCRIPTION = desc), file.path(meta, "package.rds"))
+  }
+  write_pkg("DemoAlpha", "1.0")
+  write_pkg("MirrorFail", "1.0")
+  write_pkg("StalePkg", "1.0")
+  origin <- ${JSON.stringify(upgradeOrigin)}
+  record <- function(pkgs, lib, repos) {
+    options(openide.calls = c(getOption("openide.calls"), list(list(
+      packages = as.list(unname(pkgs)), lib = lib, repos = as.list(repos)))))
+    if ("MirrorFail" %in% pkgs) stop("simulated installer failure")
+  }
+  replace("utils", "available.packages", function(repos, ...) {
+    options(openide.lookups = getOption("openide.lookups") + 1L)
+    matrix(c(rep("2.0", 3L), rep(origin, 3L)), nrow = 3L,
+           dimnames = list(c("DemoAlpha", "MirrorFail", "StalePkg"), c("Version", "Repository")))
+  })
+  replace("utils", "install.packages", function(pkgs, lib, repos, available, ...) {
+    stopifnot(identical(lib, Sys.getenv("R_LIBS_USER")), all(pkgs %in% rownames(available)))
+    record(pkgs, lib, repos)
+    for (pkg in pkgs) write_pkg(pkg, unname(available[pkg, "Version"]))
+  })
+  source(Sys.getenv("TEST_SERVICE"), local = TRUE)
+})
+`;
+
+test("batch upgrade lists the library before writing, keeps one failure, and retries only that package", t => {
+  const names = ["DemoAlpha", "MirrorFail"];
+  const [badName, badRetry, plan, done, retry, switched, blocked, end] = run(t, false, [
+    {op:"upgrade", names:["bad."], plan:true, repositories},
+    {op:"upgrade", retryFailed:true, names:["DemoAlpha"], repositories},
+    {op:"upgrade", names, plan:true, repositories},
+    {op:"upgrade", names, repositories},
+    {op:"upgrade", retryFailed:true, repositories},
+    {op:"execute", code:'Sys.setenv(R_LIBS_USER=file.path(getwd(), "no-such-parent", "lib"))'},
+    {op:"upgrade", names:["MirrorFail"], plan:true, repositories},
+    state,
+  ], "", upgradeSetup);
+  assert.equal(badName.ok, false);
+  assert.match(badName.error, /Invalid package name/);
+  assert.equal(badName.upgrades, undefined);
+  assert.equal(badRetry.ok, false);
+  assert.match(badRetry.error, /failed the last upgrade/);
+  assert.equal(badRetry.upgrades, undefined);
+
+  assert.ok(plan.ok, plan.error);
+  assert.deepEqual(plan.upgrades.map(item => item.name), names);
+  for (const item of plan.upgrades) {
+    assert.equal(item.version, "1.0");
+    assert.equal(item.available, "2.0");
+    assert.equal(item.repository, upgradeOrigin);
+    assert.equal(item.library, plan.upgrades[0].library);
+    assert.equal(item.status, "planned");
+    assert.equal(item.error, undefined);
+  }
+  assert.equal(plan.packages.find(pkg => pkg.name === "DemoAlpha").version, "1.0");
+  assert.equal(plan.packages.find(pkg => pkg.name === "StalePkg").version, "1.0");
+
+  assert.ok(done.ok, done.error);
+  assert.equal(done.error, undefined);
+  assert.deepEqual(done.upgrades.map(item => item.status), ["upgraded", "failed"]);
+  assert.equal(done.upgrades[0].error, undefined);
+  assert.match(done.upgrades[1].error, /simulated installer failure/);
+  for (const item of done.upgrades) {
+    assert.equal(item.version, "1.0");
+    assert.equal(item.available, "2.0");
+    assert.equal(item.repository, upgradeOrigin);
+    assert.equal(item.library, plan.upgrades[0].library);
+  }
+  assert.equal(done.packages.find(pkg => pkg.name === "DemoAlpha").version, "2.0");
+  assert.equal(done.packages.find(pkg => pkg.name === "MirrorFail").version, "1.0");
+  assert.equal(done.packages.find(pkg => pkg.name === "StalePkg").version, "1.0");
+
+  assert.ok(retry.ok, retry.error);
+  assert.deepEqual(retry.upgrades.map(item => item.name), ["MirrorFail"]);
+  assert.equal(retry.upgrades[0].status, "failed");
+  assert.match(retry.upgrades[0].error, /simulated installer failure/);
+  assert.equal(retry.packages.find(pkg => pkg.name === "DemoAlpha").version, "2.0");
+  assert.equal(retry.packages.find(pkg => pkg.name === "MirrorFail").version, "1.0");
+  assert.equal(retry.packages.find(pkg => pkg.name === "StalePkg").version, "1.0");
+
+  assert.ok(switched.ok, switched.error);
+  assert.ok(blocked.ok, blocked.error);
+  const refused = blocked.upgrades[0];
+  assert.equal(refused.name, "MirrorFail");
+  assert.equal(refused.version, "1.0");
+  assert.equal(refused.available, "2.0");
+  assert.equal(refused.repository, upgradeOrigin);
+  assert.equal(refused.status, "read-only");
+  assert.equal(refused.error, "Cannot write to " + refused.library);
+  assert.match(refused.library, /no-such-parent\/lib$/);
+  assert.equal(blocked.packages.find(pkg => pkg.name === "MirrorFail").version, "1.0");
+
+  const snapshot = restored(end);
+  assert.equal(snapshot.lookups, 4);
+  assert.deepEqual(snapshot.calls.map(call => call.packages), [
+    ["DemoAlpha"], ["MirrorFail"], ["MirrorFail"],
+  ]);
+  const selected = {CRAN: mirror, OpenIDE1: repositories[1], OpenIDE2: repositories[2]};
+  for (const call of snapshot.calls) assert.deepEqual(call.repos, selected);
+  assert.equal(realpathSync(plan.upgrades[0].library), realpathSync(snapshot.calls[0].lib));
 });
