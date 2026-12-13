@@ -3569,6 +3569,9 @@ local({
   jobs <- list()
   job_seq <- 0L
   job_limit <- 8L
+  # Names past this cap are omitted. The list never stores values, so a
+  # later preview cannot force a promise by reading what the job wrote.
+  job_object_limit <- 1024L
   job_wrapper_lines <- c(
     "local({",
     "  args <- commandArgs(trailingOnly = TRUE)",
@@ -3581,6 +3584,45 @@ local({
     "    message(conditionMessage(e))",
     "    status <<- 1L",
     "  })",
+    "  tryCatch(local({",
+    "    exit <- args[[2L]]",
+    "    objects <- sub('[.]exit$', '.objects', exit)",
+    "    if (!grepl('^job-[0-9]+[.]exit$', basename(exit)) || !identical(dirname(objects), dirname(exit))) return()",
+    "    link <- suppressWarnings(Sys.readlink(objects))",
+    "    info <- suppressWarnings(file.info(objects, extra_cols = FALSE))",
+    "    if ((length(link) == 1L && !is.na(link) && nzchar(link)) ||",
+    "        length(info$isdir) != 1L || is.na(info$isdir[[1L]]) || isTRUE(info$isdir[[1L]])) return()",
+    "    found <- ls(envir = globalenv(), all.names = TRUE)",
+    paste0("    truncated <- length(found) > ", job_object_limit, "L"),
+    paste0("    if (truncated) found <- utils::head(found, ", job_object_limit, "L)"),
+    "    lines <- 'openide-job-objects-v1'",
+    "    for (name in found) {",
+    "      if (!is.character(name) || length(name) != 1L || is.na(name) || !nzchar(name)) next",
+    "      if (nchar(name, type = 'bytes') > 256L || Encoding(name) == 'bytes' || !validUTF8(name)) next",
+    "      if (grepl('[[:cntrl:]]', name)) next",
+    "      kind <- 'value'",
+    "      if (bindingIsActive(name, globalenv())) {",
+    "        kind <- 'active'",
+    "      } else {",
+    "        frame <- new.env(hash = FALSE, parent = emptyenv())",
+    "        copied <- tryCatch({",
+    "          .Internal(importIntoEnv(frame, 'item', globalenv(), name))",
+    "          TRUE",
+    "        }, error = function(e) FALSE)",
+    "        if (!isTRUE(copied)) {",
+    "          kind <- 'promise'",
+    "        } else {",
+    "          value <- substitute(item, frame)",
+    "          if ((is.call(value) || is.symbol(value)) && !is.object(value)) kind <- 'promise'",
+    "        }",
+    "      }",
+    "      lines <- c(lines, paste(kind, encodeString(enc2utf8(name), quote = '\"'), sep = '\\t'))",
+    "    }",
+    "    if (truncated) lines <- c(lines, 'truncated')",
+    "    con <- file(objects, open = 'wb')",
+    "    on.exit(close(con), add = TRUE)",
+    "    writeLines(lines, con, useBytes = TRUE)",
+    "  }), error = function(e) NULL)",
     "  writeLines(as.character(status), args[[2L]])",
     "})",
     "quit(save = \"no\")"
@@ -3747,7 +3789,7 @@ local({
     while (length(jobs) >= job_limit) {
       oldest <- names(jobs)[[1L]]
       item <- jobs[[oldest]]
-      unlink(c(item$log, item$exit, item$pidfile), expand = FALSE)
+      unlink(c(item$log, item$exit, item$pidfile, item$objects), expand = FALSE)
       jobs[[oldest]] <<- NULL
     }
   }
@@ -3788,6 +3830,144 @@ local({
     invisible()
   }
 
+  # encodeString writes a quoted token. Decode only the escapes it emits for
+  # a name that was already checked, and never parse the token as R code.
+  job_unquote <- function(text) {
+    if (!is.character(text) || length(text) != 1L || is.na(text) || nchar(text) < 2L ||
+        !startsWith(text, "\"") || !endsWith(text, "\"")) {
+      stop("Job object list is unreadable")
+    }
+    chars <- strsplit(substr(text, 2L, nchar(text) - 1L), "", fixed = TRUE)[[1L]]
+    if (!length(chars)) stop("Job object list is unreadable")
+    out <- character(length(chars))
+    n <- 0L
+    i <- 1L
+    while (i <= length(chars)) {
+      ch <- chars[[i]]
+      if (identical(ch, "\\")) {
+        i <- i + 1L
+        if (i > length(chars)) stop("Job object list is unreadable")
+        ch <- switch(chars[[i]], "\\" = "\\", "\"" = "\"", "n" = "\n", "t" = "\t", "r" = "\r", NULL)
+        if (is.null(ch)) stop("Job object list is unreadable")
+      } else if (identical(ch, "\"")) stop("Job object list is unreadable")
+      n <- n + 1L
+      out[[n]] <- ch
+      i <- i + 1L
+    }
+    name <- paste0(out[seq_len(n)], collapse = "")
+    if (!nzchar(name) || nchar(name, type = "bytes") > 256L || Encoding(name) == "bytes" ||
+        !validUTF8(name) || grepl("[[:cntrl:]]", name)) {
+      stop("Job object list is unreadable")
+    }
+    enc2utf8(name)
+  }
+
+  job_object_list <- function(path) {
+    if (!is.character(path) || length(path) != 1L || is.na(path) || !nzchar(path)) {
+      stop("Job object list is unreadable")
+    }
+    link <- suppressWarnings(Sys.readlink(path))
+    if (length(link) == 1L && !is.na(link) && nzchar(link)) stop("Job object list is unreadable")
+    info <- suppressWarnings(file.info(path, extra_cols = FALSE))
+    if (length(info$isdir) != 1L || is.na(info$isdir[[1L]]) || isTRUE(info$isdir[[1L]])) {
+      stop("Job object list is unreadable")
+    }
+    size <- info$size[[1L]]
+    if (length(size) != 1L || is.na(size) || size < 0 || size > 1024L * 1024L) {
+      stop("Job object list is unreadable")
+    }
+    if (size < 1) stop("Job did not record its objects")
+    raw <- readBin(path, "raw", n = size + 1L)
+    if (length(raw) != size) stop("Job object list is unreadable")
+    text <- rawToChar(raw)
+    if (!validUTF8(text)) stop("Job object list is unreadable")
+    Encoding(text) <- "UTF-8"
+    text <- gsub("\r\n", "\n", text, fixed = TRUE)
+    text <- gsub("\r", "\n", text, fixed = TRUE)
+    lines <- strsplit(text, "\n", fixed = TRUE)[[1L]]
+    if (!length(lines) || !identical(lines[[1L]], "openide-job-objects-v1")) {
+      stop("Job object list is unreadable")
+    }
+    truncated <- FALSE
+    items <- list()
+    seen <- character()
+    for (line in lines[-1L]) {
+      if (!nzchar(line)) next
+      if (identical(line, "truncated")) {
+        truncated <- TRUE
+        next
+      }
+      parts <- strsplit(line, "\t", fixed = TRUE)[[1L]]
+      if (length(parts) != 2L || !parts[[1L]] %in% c("value", "active", "promise")) {
+        stop("Job object list is unreadable")
+      }
+      name <- job_unquote(parts[[2L]])
+      if (name %in% seen) stop("Job object list is unreadable")
+      seen <- c(seen, name)
+      items[[length(items) + 1L]] <- list(name = name, kind = parts[[1L]])
+    }
+    if (length(items) > job_object_limit) stop("Job object list is unreadable")
+    list(items = items, truncated = truncated)
+  }
+
+  job_import_names <- function(request) {
+    if (!"names" %in% names(request)) return(NULL)
+    raw <- request[["names"]]
+    if (is.character(raw)) raw <- as.list(raw)
+    if (!is.list(raw) || !is.null(names(raw)) || length(raw) < 1L || length(raw) > 64L) {
+      stop("Invalid job import target")
+    }
+    out <- character(length(raw))
+    for (i in seq_along(raw)) {
+      name <- raw[[i]]
+      if (!is.character(name) || length(name) != 1L || is.na(name) || !nzchar(name) ||
+          nchar(name, type = "bytes") > 256L || Encoding(name) == "bytes" || !validUTF8(name) ||
+          grepl("[[:cntrl:]]", name)) {
+        stop("Invalid job import target")
+      }
+      out[[i]] <- enc2utf8(name)
+    }
+    if (anyDuplicated(out)) stop("Invalid job import target")
+    out
+  }
+
+  # A named target only narrows the preview. Copying values, including into
+  # an existing or active binding, stays refused until a later import step.
+  publish_job_import <- function(request) {
+    if (any(c("code", "run", "eval", "render", "knit", "restore", "import", "replace", "assign") %in% names(request))) {
+      stop("Job import only previews name conflicts and does not copy objects")
+    }
+    if (!flag(request[["plan"]])) {
+      stop("Job import only previews name conflicts and does not copy objects")
+    }
+    selected <- job_import_names(request)
+    job <- job_get(request)
+    if (identical(job$state, "running")) stop("Job is still running")
+    if (!identical(job$state, "finished") && !identical(job$state, "failed")) {
+      stop("Job did not record its objects")
+    }
+    recorded <- job_object_list(job$objects)
+    shown <- recorded$items
+    if (!is.null(selected)) {
+      index <- new.env(parent = emptyenv())
+      for (item in recorded$items) index[[item$name]] <- item
+      shown <- lapply(selected, function(name) {
+        item <- index[[name]]
+        if (is.null(item)) list(name = name, kind = "missing") else item
+      })
+    }
+    foreground <- ls(envir = .GlobalEnv, all.names = TRUE)
+    objects <- lapply(shown, function(item) {
+      list(name = item$name, kind = item$kind,
+           conflict = isTRUE(item$kind != "missing" && item$name %in% foreground))
+    })
+    reply$jobImport <<- list(
+      job = job$id, state = job$state, imported = FALSE, truncated = isTRUE(recorded$truncated),
+      conflicts = sum(vapply(objects, function(item) isTRUE(item$conflict), logical(1L))),
+      objects = objects
+    )
+  }
+
   publish_job_start <- function(request) {
     if ("code" %in% names(request)) {
       stop("A background job runs a project file and does not evaluate submitted code")
@@ -3807,12 +3987,14 @@ local({
     log <- job_private_file(id, "log")
     exitfile <- job_private_file(id, "exit")
     pidfile <- job_private_file(id, "pid")
+    objects <- job_private_file(id, "objects")
     file.create(log)
+    if (!file.create(objects)) stop("Cannot record job objects")
     pid <- job_launch(script, exitfile, directory$full, log)
     writeLines(as.character(pid), pidfile)
     job_store(list(id = id, name = name, path = relative, directory = directory$relative,
                    pid = pid, state = "running", started = Sys.time(), ended = NULL,
-                   alive = TRUE, log = log, exit = exitfile, pidfile = pidfile))
+                   alive = TRUE, log = log, exit = exitfile, pidfile = pidfile, objects = objects))
     reply$job <<- job_public(job_reap(jobs[[as.character(id)]]))
     invisible(TRUE)
   }
@@ -4846,6 +5028,10 @@ local({
           job <- job_store(job)
         }
         reply$job <<- job_public(job)
+      },
+      jobImport = {
+        if (length(path)) stop("This operation does not accept an object path")
+        publish_job_import(request)
       },
       cmdSource = {
         if (length(path)) stop("This operation does not accept an object path")

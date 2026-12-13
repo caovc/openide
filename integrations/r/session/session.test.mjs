@@ -3778,6 +3778,216 @@ test("background job keeps foreground objects and releases its process", { timeo
   assert.throws(() => process.kill(slowPid, 0));
 });
 
+test("job import preview lists conflicts without copying objects", { timeout: 45000 }, async t => {
+  const { project, output, open } = fixture(t);
+  t.after(() => releaseJobPids(output));
+  writeFileSync(join(project, ".Rprofile"), 'writeLines("ran", "profile-ran.txt")\n');
+  writeFileSync(join(project, "values.R"), [
+    "demo <- 5",
+    'secret <- "secret-value-token"',
+    'assign("净额", 1)',
+    "live <- 1",
+    "makeActiveBinding(\"trap\", function() {",
+    "  writeLines(\"ran\", \"trap-ran.txt\")",
+    "  1",
+    "}, globalenv())",
+    "delayedAssign(\"later\", {",
+    "  writeLines(\"ran\", \"later-ran.txt\")",
+    "  1",
+    "})",
+    "",
+  ].join("\n"));
+  writeFileSync(join(project, "bad.R"), [
+    "demo <- 9",
+    'secret <- "secret-value-token"',
+    'stop("broke-import")',
+    "",
+  ].join("\n"));
+  writeFileSync(join(project, "wide.R"), [
+    "for (i in 1:1025) assign(sprintf(\"n%04d\", i), 1L)",
+    "assign(\"zzzz-tail\", 1L)",
+    "",
+  ].join("\n"));
+  writeFileSync(join(project, "slow.R"), "Sys.sleep(120)\n");
+  const session = open();
+  const send = request => session.send(request);
+  const replies = [];
+  const tracked = async request => {
+    const reply = await send(request);
+    replies.push(reply);
+    return reply;
+  };
+  const named = (report, name) => {
+    const found = report.objects.filter(item => item.name === name);
+    assert.equal(found.length, 1, name);
+    return found[0];
+  };
+  const foreground = async () => {
+    const reply = await tracked(execute('cat(nrow(demo), exists("secret", inherits=FALSE), hits, sep="|")'));
+    assert.equal(reply.ok, true, reply.error);
+    assert.equal(reply.output.replaceAll("\r\n", "\n").trim(), "120|FALSE|0");
+    assert.equal(existsSync(join(project, "trap-ran.txt")), false);
+    assert.equal(existsSync(join(project, "later-ran.txt")), false);
+    assert.equal(existsSync(join(project, "profile-ran.txt")), false);
+  };
+  let slowPid = 0;
+  try {
+    const made = await tracked(execute([
+      "demo <- data.frame(id = 1:120)",
+      "hits <- 0L",
+      "makeActiveBinding(\"live\", function() { hits <<- hits + 1L; 1 }, .GlobalEnv)",
+      "delayedAssign(\"later_fg\", { hits <<- hits + 1L; 1 })",
+    ].join("\n")));
+    assert.equal(made.ok, true, made.error);
+    const rejected = [
+      [{ op: "jobImport", job: 1 }, /only previews name conflicts/],
+      [{ op: "jobImport", job: 1, plan: false }, /only previews name conflicts/],
+      [{ op: "jobImport", job: 1, plan: true, code: "secret <- 1" }, /only previews name conflicts/],
+      [{ op: "jobImport", job: 1, plan: true, import: true }, /only previews name conflicts/],
+      [{ op: "jobImport", job: 1, plan: true, replace: true }, /only previews name conflicts/],
+      [{ op: "jobImport", job: 1, plan: "yes" }, /Expected a boolean/],
+      [{ op: "jobImport", job: 1, plan: true, names: [] }, /Invalid job import target/],
+      [{ op: "jobImport", job: 1, plan: true, names: ["secret", "secret"] }, /Invalid job import target/],
+      [{ op: "jobImport", job: 1, plan: true, names: ["a\nb"] }, /Invalid job import target/],
+      [{ op: "jobImport", job: 1, plan: true, names: Array.from({ length: 65 }, (_, i) => `n${i}`) }, /Invalid job import target/],
+      [{ op: "jobImport", job: 1, plan: true }, /Unknown job/],
+      [{ op: "jobImport", job: 1, plan: true, objectPath: [1] }, /object path/],
+      [{ op: "jobImport", job: 1, plan: true, environment: "package:base" }, /package environment/],
+      [{ op: "jobStart", path: "values.R", import: true }, /import target is chosen/],
+    ];
+    for (const [request, pattern] of rejected) {
+      const reply = await tracked(request);
+      assert.equal(reply.ok, false, reply.error);
+      assert.match(reply.error, pattern);
+    }
+    assert.deepEqual(readdirSync(output).filter(name => /^job-\d+\.pid$/.test(name)), []);
+    await foreground();
+
+    const started = await tracked({ op: "jobStart", path: "values.R", name: "values" });
+    assert.equal(started.ok, true, started.error);
+    const finished = await settleJob(tracked, started.job);
+    assert.equal(finished.state, "finished");
+    assert.equal(finished.alive, false);
+    const listed = readFileSync(join(output, `job-${started.job.id}.objects`), "utf8");
+    assert.match(listed, /^openide-job-objects-v1\n/);
+    assert.equal(listed.includes("secret-value-token"), false);
+    assert.match(listed, /value\t"secret"/);
+    assert.match(listed, /active\t"trap"/);
+    assert.match(listed, /promise\t"later"/);
+    assert.match(listed, /value\t"净额"/);
+    const preview = await tracked({ op: "jobImport", job: started.job.id, plan: true });
+    assert.equal(preview.ok, true, preview.error);
+    const report = preview.jobImport;
+    assert.equal(report.job, started.job.id);
+    assert.equal(report.state, "finished");
+    assert.equal(report.imported, false);
+    assert.equal(report.truncated, false);
+    assert.equal(report.conflicts, 2);
+    assert.equal(report.objects.length, 6);
+    assert.equal(named(report, "demo").kind, "value");
+    assert.equal(named(report, "demo").conflict, true);
+    assert.equal(named(report, "live").kind, "value");
+    assert.equal(named(report, "live").conflict, true);
+    assert.equal(named(report, "secret").kind, "value");
+    assert.equal(named(report, "secret").conflict, false);
+    assert.equal(named(report, "净额").kind, "value");
+    assert.equal(named(report, "净额").conflict, false);
+    assert.equal(named(report, "trap").kind, "active");
+    assert.equal(named(report, "trap").conflict, false);
+    assert.equal(named(report, "later").kind, "promise");
+    assert.equal(named(report, "later").conflict, false);
+    await foreground();
+
+    const picked = await tracked({
+      op: "jobImport", job: started.job.id, plan: true, names: ["secret", "absent", "净额"],
+    });
+    assert.equal(picked.ok, true, picked.error);
+    assert.equal(picked.jobImport.imported, false);
+    assert.equal(picked.jobImport.conflicts, 0);
+    assert.deepEqual(picked.jobImport.objects, [
+      { name: "secret", kind: "value", conflict: false },
+      { name: "absent", kind: "missing", conflict: false },
+      { name: "净额", kind: "value", conflict: false },
+    ]);
+    const moved = await tracked(execute("setwd(tempdir())"));
+    assert.equal(moved.ok, true, moved.error);
+    const away = await tracked({ op: "jobImport", job: started.job.id, plan: true, names: ["secret"] });
+    assert.equal(away.ok, true, away.error);
+    assert.deepEqual(away.jobImport.objects, [{ name: "secret", kind: "value", conflict: false }]);
+    assert.equal(away.jobImport.imported, false);
+    await foreground();
+
+    const outside = join(dirname(project), "outside-objects.txt");
+    const listPath = join(output, `job-${started.job.id}.objects`);
+    writeFileSync(outside, "secret-value-token\n");
+    rmSync(listPath);
+    symlinkSync(outside, listPath);
+    const linked = await tracked({ op: "jobImport", job: started.job.id, plan: true });
+    assert.equal(linked.ok, false, linked.error);
+    assert.match(linked.error, /unreadable/);
+    await foreground();
+
+    const broke = await tracked({ op: "jobStart", path: "bad.R" });
+    assert.equal(broke.ok, true, broke.error);
+    const failedJob = await settleJob(tracked, broke.job);
+    assert.equal(failedJob.state, "failed");
+    assert.match(failedJob.log, /broke-import/);
+    const failed = await tracked({ op: "jobImport", job: broke.job.id, plan: true });
+    assert.equal(failed.ok, true, failed.error);
+    assert.equal(failed.jobImport.state, "failed");
+    assert.equal(failed.jobImport.imported, false);
+    assert.equal(named(failed.jobImport, "demo").conflict, true);
+    assert.equal(named(failed.jobImport, "secret").conflict, false);
+    assert.equal(readFileSync(join(output, `job-${broke.job.id}.objects`), "utf8").includes("secret-value-token"), false);
+    await foreground();
+    writeFileSync(join(output, `job-${broke.job.id}.objects`), "secret-value-token\n");
+    const junk = await tracked({ op: "jobImport", job: broke.job.id, plan: true });
+    assert.equal(junk.ok, false, junk.error);
+    assert.match(junk.error, /unreadable/);
+    await foreground();
+
+    const wide = await tracked({ op: "jobStart", path: "wide.R" });
+    assert.equal(wide.ok, true, wide.error);
+    const wideJob = await settleJob(tracked, wide.job);
+    assert.equal(wideJob.state, "finished");
+    const capped = await tracked({ op: "jobImport", job: wide.job.id, plan: true });
+    assert.equal(capped.ok, true, capped.error);
+    assert.equal(capped.jobImport.truncated, true);
+    assert.equal(capped.jobImport.imported, false);
+    assert.equal(capped.jobImport.objects.length, 1024);
+    assert.equal(capped.jobImport.objects.some(item => item.name === "n0001"), true);
+    assert.equal(capped.jobImport.objects.some(item => item.name === "zzzz-tail"), false);
+    const omitted = await tracked({ op: "jobImport", job: wide.job.id, plan: true, names: ["zzzz-tail"] });
+    assert.equal(omitted.ok, true, omitted.error);
+    assert.equal(omitted.jobImport.truncated, true);
+    assert.deepEqual(omitted.jobImport.objects, [{ name: "zzzz-tail", kind: "missing", conflict: false }]);
+    await foreground();
+
+    const slow = await tracked({ op: "jobStart", path: "slow.R", name: "slow" });
+    assert.equal(slow.ok, true, slow.error);
+    assert.equal(slow.job.state, "running");
+    slowPid = Number(readFileSync(join(output, `job-${slow.job.id}.pid`), "utf8"));
+    assert.equal(process.kill(slowPid, 0), true);
+    const early = await tracked({ op: "jobImport", job: slow.job.id, plan: true });
+    assert.equal(early.ok, false, early.error);
+    assert.match(early.error, /still running/);
+    const cancelled = await tracked({ op: "jobCancel", job: slow.job.id });
+    assert.equal(cancelled.ok, true, cancelled.error);
+    assert.equal(cancelled.job.state, "cancelled");
+    assert.equal(cancelled.job.alive, false);
+    const lost = await tracked({ op: "jobImport", job: slow.job.id, plan: true });
+    assert.equal(lost.ok, false, lost.error);
+    assert.match(lost.error, /did not record/);
+    assert.throws(() => process.kill(slowPid, 0));
+    await foreground();
+  } finally {
+    await session.stop();
+  }
+  if (slowPid) assert.throws(() => process.kill(slowPid, 0));
+  const dumped = replies.map(reply => JSON.stringify(reply)).join("\n");
+  assert.equal(dumped.includes("secret-value-token"), false);
+});
+
 function writePackage(dir, name, version, sources) {
   mkdirSync(join(dir, "R"), { recursive: true });
   writeFileSync(join(dir, "DESCRIPTION"), [
