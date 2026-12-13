@@ -34,6 +34,13 @@
       "parameters": {
         "digits": "integer"
       }
+    },
+    {
+      "id": "desktop.science.grid.context.date9Format",
+      "description": "Show a native numeric DATE9. column in the grid as ddMMMyyyy. The loaded text is a day count since 1960-01-01. Detail, copy, filter and export keep the returned text. Years that do not fit in four digits stay as returned. Clock text such as 24:00:00 is not a day count.",
+      "platforms": [
+        "desktop"
+      ]
     }
   ],
   "locales": {
@@ -41,13 +48,15 @@
       "desktop.science.grid.context.twoDecimals": "Show 2 decimal places",
       "desktop.science.grid.context.restoreDecimals": "Restore default display",
       "desktop.science.grid.context.formatDecimals": "Show {digits} decimal places from the format",
-      "desktop.science.grid.context.percentFormat": "Show as a percent ({digits} decimal places)"
+      "desktop.science.grid.context.percentFormat": "Show as a percent ({digits} decimal places)",
+      "desktop.science.grid.context.date9Format": "Show as DATE9 (01JAN1960)"
     },
     "zh-CN": {
       "desktop.science.grid.context.twoDecimals": "显示两位小数",
       "desktop.science.grid.context.restoreDecimals": "恢复默认显示",
       "desktop.science.grid.context.formatDecimals": "按列格式显示 {digits} 位小数",
-      "desktop.science.grid.context.percentFormat": "按百分数显示（{digits} 位小数）"
+      "desktop.science.grid.context.percentFormat": "按百分数显示（{digits} 位小数）",
+      "desktop.science.grid.context.date9Format": "按 DATE9 显示（01JAN1960）"
     }
   }
 }

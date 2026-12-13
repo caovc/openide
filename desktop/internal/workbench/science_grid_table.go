@@ -46,9 +46,10 @@ type gridPresentation struct {
 	// A different table or column window clears the list. The page, query
 	// and totals stay put.
 	suppressedConstants []int
-	// digitFormats is a fixed decimal count, or a percent preview, for one
-	// absolute column. It changes only the single-line preview. Detail,
-	// copy, sort, filter and export keep the text the session returned.
+	// digitFormats is a fixed decimal count, a percent preview, or a DATE9
+	// day-count preview for one absolute column. It changes only the
+	// single-line preview. Detail, copy, sort, filter and export keep the
+	// text the session returned.
 	digitFormats []gridDigitFormat
 	// transpose is a temporary swap of one short loaded rectangle.
 	// It is display only: the page, query and totals stay put.
