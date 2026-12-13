@@ -1451,6 +1451,136 @@ local({
     })
   }
 
+  # Versions from the last index that could be read. Not a copy of the full
+  # catalog: only packages that were installed at that read are remembered.
+  package_index_cache <- NULL
+
+  # Same type choice as installation, including the source fallback for "both".
+  package_lookup_type <- function() {
+    type <- getOption("pkgType", .Platform$pkgType)
+    both <- identical(type, "both")
+    if (identical(type, "binary") && .Platform$pkgType == "source") {
+      stop("Binary packages are not available on this platform")
+    }
+    if (both || identical(type, "binary")) type <- .Platform$pkgType
+    list(type = type, both = both)
+  }
+
+  index_file <- function(url) {
+    if (!is.character(url) || length(url) != 1L || is.na(url) || !startsWith(url, "file:")) return("")
+    path <- utils::URLdecode(sub("^file://[^/]*", "", url))
+    # file:///C:/repo leaves a slash in front of the drive letter.
+    if (.Platform$OS.type == "windows" && grepl("^/[A-Za-z]:", path)) path <- substring(path, 2L)
+    if (!nzchar(path)) return("")
+    file.path(path, "PACKAGES")
+  }
+
+  index_time <- function(repos, types) {
+    paths <- unique(unlist(lapply(types, function(type) {
+      vapply(utils::contrib.url(repos, type), index_file, character(1L))
+    }), use.names = FALSE))
+    paths <- paths[nzchar(paths) & file.exists(paths)]
+    when <- if (length(paths)) max(file.info(paths)$mtime) else Sys.time()
+    format(when, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+  }
+
+  # A missing local catalog is not an empty one. Do not ask available.packages()
+  # to warn and then look like there is nothing to upgrade.
+  read_available <- function(repos, type) {
+    files <- vapply(utils::contrib.url(repos, type), index_file, character(1L))
+    if (length(files) && all(nzchar(files)) && !any(file.exists(files))) {
+      stop("Cannot read the package index")
+    }
+    utils::available.packages(repos = repos, type = type)
+  }
+
+  available_versions <- function(index, wanted) {
+    if (!length(wanted) || !nrow(index) || !"Version" %in% colnames(index)) return(character())
+    found <- intersect(wanted, rownames(index))
+    if (!length(found)) return(character())
+    stats::setNames(unname(index[found, "Version"]), found)
+  }
+
+  installed_records <- function() {
+    entries <- utils::installed.packages(fields = "Title", noCache = TRUE)
+    if (!nrow(entries)) return(entries)
+    entries[!duplicated(entries[, "Package"]), , drop = FALSE]
+  }
+
+  package_updates_from <- function(installed, versions) {
+    if (!nrow(installed) || !length(versions)) return(list())
+    attached <- search()
+    updates <- list()
+    for (i in seq_len(nrow(installed))) {
+      name <- unname(installed[i, "Package"])
+      # A missing name on an atomic vector is an error in current R, not NULL.
+      if (!is.character(name) || length(name) != 1L || is.na(name) || !name %in% names(versions)) next
+      available <- unname(versions[[name]])
+      if (length(available) != 1L || is.na(available)) next
+      current <- unname(installed[i, "Version"])
+      newer <- tryCatch(package_version(current) < package_version(available), error = function(e) FALSE)
+      if (!isTRUE(newer)) next
+      updates[[length(updates) + 1L]] <- list(
+        name = name, version = current, available = unname(available),
+        loaded = paste0("package:", name) %in% attached)
+    }
+    if (!length(updates)) return(list())
+    updates[order(vapply(updates, `[[`, character(1L), "name"))]
+  }
+
+  # A failed refresh must not erase the previous time or pretend the index
+  # is empty. Recompare that index with the packages installed now.
+  publish_stale_index <- function() {
+    reply$packageIndexError <<- "Cannot read the package index"
+    if (is.null(package_index_cache)) return(invisible(NULL))
+    reply$packageIndexTime <<- package_index_cache$time
+    reply$packageIndexStale <<- TRUE
+    reply$updates <<- package_updates_from(installed_records(), package_index_cache$versions)
+  }
+
+  package_updates <- function(request) {
+    repos <- getOption("repos")
+    if ("repositories" %in% names(request)) {
+      selected <- package_repositories(request[["repositories"]])
+      old <- options(repos = selected, renv.config.repos.override = selected)
+      on.exit(options(old), add = TRUE)
+      repos <- selected
+    }
+    if (!is.character(repos) || !length(repos) || anyNA(repos) || any(!nzchar(repos))) {
+      stop("Set a package repository before checking updates")
+    }
+    repos[repos == "@CRAN@"] <- "https://cloud.r-project.org"
+    kind <- package_lookup_type()
+    installed <- installed_records()
+    installed_names <- if (nrow(installed)) unname(installed[, "Package"]) else character()
+    index <- tryCatch({
+      primary <- read_available(repos, kind$type)
+      versions <- available_versions(primary, installed_names)
+      types <- kind$type
+      if (kind$both) {
+        known <- if (length(versions)) names(versions) else character()
+        missing <- setdiff(installed_names, known)
+        # Match installation: consult source only for names absent from the
+        # platform index, and only when pkgType is "both".
+        if (length(missing)) {
+          extra <- available_versions(read_available(repos, "source"), missing)
+          if (length(extra)) {
+            versions <- if (length(versions)) c(versions, extra) else extra
+            types <- c(types, "source")
+          }
+        }
+      }
+      list(versions = versions, time = index_time(repos, types))
+    }, error = function(e) e)
+    if (inherits(index, "error")) {
+      publish_stale_index()
+      return(invisible(NULL))
+    }
+    package_index_cache <<- index
+    reply$packageIndexTime <<- index$time
+    reply$updates <<- package_updates_from(installed, index$versions)
+  }
+
   repository_ipv4 <- function(host) {
     octets <- strsplit(host, ".", fixed = TRUE)[[1L]]
     length(octets) == 4L && !endsWith(host, ".") &&
@@ -2181,7 +2311,11 @@ local({
           reply$queryCode <<- query_expression(source$value, source$anchor, request)
         }
       },
-      packages = NULL,
+      packages = {
+        # Mirrors apply only to an explicit index check. A plain package list
+        # stays local and ignores a repositories field it does not use.
+        if (flag(request[["checkUpdates"]])) package_updates(request)
+      },
       install = , update = , remove = , load = package_action(op, name, request),
       renvStatus = , renvInit = , renvSnapshot = , renvRestore = renv_action(op),
       help = reply$help <<- documentation(name, query),

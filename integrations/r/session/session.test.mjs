@@ -1675,6 +1675,97 @@ test("a temporary source repository supports install, update and removal offline
   assert.ok(!remove.packages.some(p => p.name === pkg));
 });
 
+test("package index reports newer installed packages and reuses that index time offline", t => {
+  const { run } = fixture(t);
+  const absent = 'options(repos = c(CRAN = paste0("file://", normalizePath(getwd(), winslash = "/"), "/absent")))';
+  const [configured, offline, plain, ignored, invalid, badMirror] = run(
+    execute(absent),
+    { op: "packages", checkUpdates: true },
+    { op: "packages" },
+    { op: "packages", repositories: ["http://example.invalid"] },
+    { op: "packages", checkUpdates: "yes" },
+    { op: "packages", checkUpdates: true, repositories: ["http://example.invalid"] },
+  );
+  assert.ok(configured.ok, configured.error);
+  assert.ok(offline.ok, offline.error);
+  assert.match(offline.packageIndexError, /Cannot read the package index/);
+  assert.equal(offline.packageIndexTime, undefined);
+  assert.equal(offline.packageIndexStale, undefined);
+  assert.equal(offline.updates, undefined);
+  assert.ok(Array.isArray(offline.packages));
+  assert.equal(plain.updates, undefined);
+  assert.equal(plain.packageIndexError, undefined);
+  assert.ok(ignored.ok, ignored.error);
+  assert.equal(ignored.updates, undefined);
+  assert.equal(ignored.packageIndexError, undefined);
+  assert.match(invalid.error, /Expected a boolean/);
+  assert.match(badMirror.error, /HTTPS package repositories/);
+
+  const stamp = "2023-11-14T22:13:20Z";
+  const repo = 'paste0("file://", normalizePath(file.path(getwd(), "repo"), winslash = "/"))';
+  const useRepo = 'options(pkgType = "source", repos = c(CRAN = ' + repo + "))";
+  const setup = [
+    "write_pkg <- function(name, version) {",
+    '  meta <- file.path(Sys.getenv("R_LIBS_USER"), name, "Meta")',
+    "  dir.create(meta, recursive = TRUE, showWarnings = FALSE)",
+    "  desc <- c(Package = name, Version = version, Title = \"Index test\",",
+    '            Description = "Offline index.", License = "MIT")',
+    '  saveRDS(list(DESCRIPTION = desc), file.path(meta, "package.rds"))',
+    "}",
+    'write_pkg("sessionExample", "1.0")',
+    'write_pkg("sessionCurrent", "1.1")',
+    'repo <- file.path(getwd(), "repo", "src", "contrib")',
+    "dir.create(repo, recursive = TRUE, showWarnings = FALSE)",
+    'index <- file.path(repo, "PACKAGES")',
+    'writeLines(c("Package: sessionExample", "Version: 1.1", "",',
+    '  "Package: sessionCurrent", "Version: 1.1", "",',
+    '  "Package: sessionAbsent", "Version: 9.9", ""), index)',
+    'Sys.setFileTime(index, as.POSIXct("2023-11-14 22:13:20", tz = "UTC"))',
+    useRepo,
+  ].join("\n");
+  const bump = [
+    'meta <- file.path(Sys.getenv("R_LIBS_USER"), "sessionExample", "Meta", "package.rds")',
+    "record <- readRDS(meta)",
+    'record$DESCRIPTION["Version"] <- "1.1"',
+    "saveRDS(record, meta)",
+  ].join("\n");
+  const [prepared, idle, listed, , stale, , current, , recovered] = run(
+    execute(setup),
+    { op: "packages" },
+    { op: "packages", checkUpdates: true },
+    execute(absent),
+    { op: "packages", checkUpdates: true },
+    execute(bump),
+    { op: "packages", checkUpdates: true },
+    execute(useRepo),
+    { op: "packages", checkUpdates: true },
+  );
+  for (const reply of [prepared, idle, listed, stale, current, recovered]) assert.ok(reply.ok, reply.error);
+  assert.equal(idle.updates, undefined);
+  assert.equal(idle.packageIndexTime, undefined);
+  assert.equal(idle.packages.find(pkg => pkg.name === "sessionExample").version, "1.0");
+  const newer = { name: "sessionExample", version: "1.0", available: "1.1", loaded: false };
+  assert.deepEqual(listed.updates, [newer]);
+  assert.equal(listed.packageIndexTime, stamp);
+  assert.equal(listed.packageIndexStale, undefined);
+  assert.equal(listed.packageIndexError, undefined);
+  assert.equal(listed.packages.find(pkg => pkg.name === "sessionCurrent").version, "1.1");
+  assert.ok(!listed.updates.some(pkg => pkg.name === "sessionCurrent" || pkg.name === "sessionAbsent"));
+  assert.equal(stale.packageIndexTime, stamp);
+  assert.equal(stale.packageIndexStale, true);
+  assert.match(stale.packageIndexError, /Cannot read the package index/);
+  assert.deepEqual(stale.updates, [newer]);
+  assert.equal(stale.packages.find(pkg => pkg.name === "sessionExample").version, "1.0");
+  assert.deepEqual(current.updates, []);
+  assert.equal(current.packageIndexStale, true);
+  assert.equal(current.packageIndexTime, stamp);
+  assert.equal(current.packages.find(pkg => pkg.name === "sessionExample").version, "1.1");
+  assert.deepEqual(recovered.updates, []);
+  assert.equal(recovered.packageIndexStale, undefined);
+  assert.equal(recovered.packageIndexError, undefined);
+  assert.equal(recovered.packageIndexTime, stamp);
+});
+
 test("RStudio project uses renv across restarts with isolated library, snapshot and restore", t => {
   const { run, project } = fixture(t);
   const path = join(project, "project.Rproj");

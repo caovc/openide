@@ -255,6 +255,21 @@ test("renv rejects local archives and project paths before resolving any package
   for (const reply of replies) assert.match(reply.error, /local package path/);
 });
 
+test("update checks read the selected mirrors once and restore the session repos", t => {
+  const [checked, end] = run(t, false, [
+    {op:"packages", checkUpdates:true, repositories},
+    state,
+  ]);
+  assert.ok(checked.ok, checked.error);
+  assert.deepEqual(checked.updates, []);
+  assert.match(checked.packageIndexTime, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+  assert.equal(checked.packageIndexStale, undefined);
+  assert.equal(checked.packageIndexError, undefined);
+  const snapshot = restored(end);
+  assert.equal(snapshot.lookups, 1);
+  assert.deepEqual(snapshot.calls, []);
+});
+
 test("a loaded package blocks the entire selection and names every affected package", t => {
   const [result, end] = run(t, false, [
     {op:"install", names:["DemoAlpha", "jsonlite", "stats", "jsonlite"], repositories},
