@@ -11,7 +11,12 @@ import (
 	"github.com/caovc/openide/desktop/internal/datasession"
 )
 
-const gridProfileBars = 5
+const (
+	gridProfileBars = 5
+	// gridFenceScale is Tukey's 1.5 IQR multiplier. A finite value on the
+	// fence stays inside; only a value strictly beyond it is outside.
+	gridFenceScale = 1.5
+)
 
 type gridProfileMode uint8
 
@@ -29,14 +34,26 @@ type gridProfileBin struct {
 }
 
 type gridColumnProfile struct {
-	column, rows             int
-	mode                     gridProfileMode
-	nested, incomplete       bool
-	valid, missing, excluded int
-	minimum, mean, maximum   float64
-	distinct                 int
-	shortened                bool
-	bins                     []gridProfileBin
+	column, rows                   int
+	mode                           gridProfileMode
+	nested, incomplete             bool
+	valid, missing, excluded       int
+	minimum, mean, maximum         float64
+	distinct                       int
+	shortened                      bool
+	bins                           []gridProfileBin
+	fences                         bool
+	q1, q3, lowerFence, upperFence float64
+	outside                        []string // returned text, row order
+	marked                         []bool   // profiled rows strictly outside the fences
+}
+
+// A finite number kept for the quartile fences, with the returned text and
+// its row on the profiled page.
+type gridProfileSample struct {
+	row   int
+	text  string
+	value float64
 }
 
 // R's cell_text keeps double NaN visible, although is.na includes it.
@@ -65,7 +82,8 @@ func profileGridColumn(page *datasession.Table, index int, mode gridProfileMode)
 	}
 	integer64 := strings.EqualFold(col.Type, "integer64")
 	rDouble := gridRDouble(col)
-	for _, row := range page.Rows {
+	var samples []gridProfileSample
+	for r, row := range page.Rows {
 		if index >= len(row) {
 			// A short row supplies no evidence of a missing value.
 			p.incomplete = true
@@ -84,6 +102,7 @@ func profileGridColumn(page *datasession.Table, index int, mode gridProfileMode)
 				continue
 			}
 			numbers = append(numbers, number)
+			samples = append(samples, gridProfileSample{row: r, text: *value, value: number})
 		case gridProfileValues:
 			at, seen := groups[*value]
 			if !seen {
@@ -99,11 +118,98 @@ func profileGridColumn(page *datasession.Table, index int, mode gridProfileMode)
 		switch mode {
 		case gridProfileNumbers:
 			p.summarizeNumbers(numbers)
+			p.noteQuartileFences(samples, p.rows)
 		case gridProfileValues:
 			p.summarizeValues(frequencies)
 		}
 	}
 	return p
+}
+
+// noteQuartileFences records R type 7 quartiles of the finite values in this
+// summary. Equality with a fence is inside, so a boundary sample is not marked.
+// Non-finite and unrecognized numbers stay in excluded and are not outside.
+func (p *gridColumnProfile) noteQuartileFences(samples []gridProfileSample, rows int) {
+	if len(samples) == 0 {
+		return
+	}
+	sorted := make([]float64, len(samples))
+	for i, sample := range samples {
+		sorted[i] = sample.value
+	}
+	slices.Sort(sorted)
+	p.fences = true
+	p.q1 = gridQuantileType7(sorted, 0.25)
+	p.q3 = gridQuantileType7(sorted, 0.75)
+	iqr := p.q3 - p.q1
+	p.lowerFence = p.q1 - gridFenceScale*iqr
+	p.upperFence = p.q3 + gridFenceScale*iqr
+	for _, sample := range samples {
+		if sample.value >= p.lowerFence && sample.value <= p.upperFence {
+			continue
+		}
+		p.outside = append(p.outside, sample.text)
+		if p.marked == nil && rows > 0 {
+			p.marked = make([]bool, rows)
+		}
+		if sample.row >= 0 && sample.row < len(p.marked) {
+			p.marked[sample.row] = true
+		}
+	}
+}
+
+func (p *gridColumnProfile) outsideLabel() string {
+	return strings.Join(p.outside, ", ")
+}
+
+// gridQuantileType7 is R's default sample quantile. h is a 1-based position,
+// and the result interpolates the two surrounding order statistics.
+func gridQuantileType7(sorted []float64, p float64) float64 {
+	n := len(sorted)
+	if n == 1 {
+		return sorted[0]
+	}
+	h := 1 + float64(n-1)*p
+	j := int(math.Floor(h))
+	if j < 1 {
+		return sorted[0]
+	}
+	if j >= n {
+		return sorted[n-1]
+	}
+	g := h - float64(j)
+	if g == 0 {
+		return sorted[j-1]
+	}
+	return (1-g)*sorted[j-1] + g*sorted[j]
+}
+
+// outlierColumn is the open page summary's column when any finite value is
+// strictly outside its fences. Another scope does not mark this page.
+func (g *scienceGrid) outlierColumn() (int, bool) {
+	p := g.overview.profile
+	if !g.overview.open || p == nil || !p.fences || p.scope != gridProfileScopeLoaded || p.loading || len(p.marked) == 0 {
+		return 0, false
+	}
+	column := p.local + 1
+	if column < 1 || !g.columnShown(column) {
+		return 0, false
+	}
+	return column, true
+}
+
+// outlierCell reports a loaded cell strictly outside the open page summary's
+// fences. A value on the fence is unmarked, and another scope's rows are not
+// painted onto this page.
+func (g *scienceGrid) outlierCell(row, column int) bool {
+	p := g.overview.profile
+	if !g.overview.open || p == nil || !p.fences || p.scope != gridProfileScopeLoaded || p.loading {
+		return false
+	}
+	if column != p.local+1 || row < 0 || row >= len(p.marked) {
+		return false
+	}
+	return p.marked[row]
 }
 
 func gridProfileNumber(text string) (float64, bool) {

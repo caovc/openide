@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.profile.fences",
+      "description": "R type 7 quartiles and 1.5 IQR fences for the finite values in this summary",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "q1": "string",
+        "q3": "string",
+        "lower": "string",
+        "upper": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.profile.outside",
+      "description": "Finite values strictly outside the quartile fences, with their returned text",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "integer",
+        "values": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.profile.inside",
+      "description": "No finite value in this summary is strictly outside the quartile fences",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.profile.fences": "Finite values in this summary use R type 7. Q1 {q1}, Q3 {q3}, fences {lower} to {upper}.",
+      "desktop.science.grid.profile.outside": "{count} outside the fences: {values}",
+      "desktop.science.grid.profile.inside": "No finite value is outside the fences."
+    },
+    "zh-CN": {
+      "desktop.science.grid.profile.fences": "本摘要里的有限值按 R type 7 计算。Q1 {q1}，Q3 {q3}，围栏 {lower} 到 {upper}。",
+      "desktop.science.grid.profile.outside": "越界 {count} 个：{values}",
+      "desktop.science.grid.profile.inside": "没有有限值越出围栏。"
+    }
+  }
+}

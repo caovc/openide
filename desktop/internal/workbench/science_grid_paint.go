@@ -137,6 +137,7 @@ func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridCon
 	if g.find.open {
 		a.drawGridMatches(dc, g, band)
 	}
+	a.drawGridOutliers(dc, g, band)
 	a.drawGridCells(dc, g, band)
 	canvas.Unclip()
 	a.drawFrozenRow(dc, g, controls)
@@ -251,6 +252,40 @@ func (a *App) drawGridMatches(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect)
 			}
 			canvas.Fill(cell, wash)
 		}
+	}
+}
+
+// A finite value on the fence is not in the summary's marked rows, so this
+// wash never covers that boundary. The tint follows the open page summary
+// only, and it skips the row index and columns that are not on screen.
+func (a *App) drawGridOutliers(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect) {
+	column, ok := g.outlierColumn()
+	if !ok || column >= len(g.headings) {
+		return
+	}
+	rect := g.headings[column].rect
+	band.Y += g.headerHeight() + g.frozenBand()
+	band.Height -= g.headerHeight() + g.frozenBand()
+	if band.Height <= 0 || rect.Width <= 0 || rect.Right() <= band.X || rect.X >= band.Right() {
+		return
+	}
+	canvas := dc.Canvas
+	canvas.Clip(band)
+	defer canvas.Unclip()
+	first := max(0, int(g.state.Scroll.Offset/g.rowHeight()))
+	end := min(g.tableLen(), first+int(band.Height/g.rowHeight())+2)
+	wash := dc.Fade(a.colors.Deleted)
+	wash.Alpha *= 0.22
+	for row := first; row < end; row++ {
+		source := g.dataRow(row)
+		if !g.outlierCell(source, column) {
+			continue
+		}
+		cell, ok := g.cellRect(source, column)
+		if !ok {
+			continue
+		}
+		canvas.Fill(cell, wash)
 	}
 }
 

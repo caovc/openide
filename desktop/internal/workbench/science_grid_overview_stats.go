@@ -127,6 +127,19 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 			case p.valid > 0:
 				if p.mode == gridProfileNumbers {
 					a.gridProfileMetrics(c, p, lang)
+					if p.fences {
+						note(i18n.SharedFormat(lang, "desktop.science.grid.profile.fences", map[string]string{
+							"q1": profileNumberText(p.q1), "q3": profileNumberText(p.q3),
+							"lower": profileNumberText(p.lowerFence), "upper": profileNumberText(p.upperFence),
+						}))
+						if len(p.outside) == 0 {
+							note(i18n.Shared(lang, "desktop.science.grid.profile.inside"))
+						} else {
+							note(i18n.SharedFormat(lang, "desktop.science.grid.profile.outside", map[string]string{
+								"count": strconv.Itoa(len(p.outside)), "values": p.outsideLabel(),
+							}))
+						}
+					}
 				}
 				a.gridProfileDistribution(c, p, lang)
 				if p.shortened {
