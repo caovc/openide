@@ -3753,6 +3753,131 @@ local({
     reply$chunkSource <<- chunk_at(chunk_document(relative), relative, line)
   }
 
+  # Which tool would render this document, and which format the front matter
+  # names. Quarto is not started and rmarkdown is not loaded; a request field
+  # cannot override the file. A .qmd reports Quarto or no engine. An .Rmd
+  # reports rmarkdown, or Quarto only when that package is not installed.
+  # Only a closed front matter block is read, and only a plain or one-level
+  # nested format/output key. Folded YAML and later fences are ignored.
+  render_matter_limit <- 256L
+
+  render_extension <- function(relative) tolower(tools::file_ext(relative))
+
+  render_fence <- function(line) {
+    grepl("^---[[:space:]]*$", line) || grepl("^\\.\\.\\.[[:space:]]*$", line)
+  }
+
+  render_name <- function(text) {
+    text <- project_trim(text)
+    if (startsWith(text, "\"") || startsWith(text, "'")) {
+      quote <- substr(text, 1L, 1L)
+      inner <- substr(text, 2L, nchar(text))
+      close <- regexpr(quote, inner, fixed = TRUE)
+      if (close < 1L) return("")
+      text <- substr(inner, 1L, close - 1L)
+    } else {
+      text <- sub("[[:space:]]+#.*$", "", text)
+      text <- sub("[[:space:]].*$", "", text)
+    }
+    text <- sub(":[[:space:]]*$", "", text)
+    if (!grepl("^[A-Za-z][A-Za-z0-9_-]{0,63}$", text)) return("")
+    if (endsWith(text, "_document")) {
+      short <- substr(text, 1L, nchar(text) - nchar("_document"))
+      if (grepl("^[A-Za-z][A-Za-z0-9_-]{0,63}$", short)) return(short)
+    }
+    text
+  }
+
+  render_key <- function(lines, key) {
+    if (!length(lines)) return("")
+    prefix <- paste0("^", key, "[[:space:]]*:[[:space:]]*")
+    for (i in seq_along(lines)) {
+      line <- lines[[i]]
+      if (!grepl(paste0("^", key, "[[:space:]]*:"), line)) next
+      rest <- sub(prefix, "", line)
+      trimmed <- project_trim(rest)
+      if (nzchar(trimmed) && !startsWith(trimmed, "#")) return(render_name(rest))
+      if (i == length(lines)) return("")
+      nxt <- lines[[i + 1L]]
+      if (!grepl("^[[:space:]]+[^[:space:]#]", nxt)) return("")
+      token <- sub("^[[:space:]]+", "", nxt)
+      token <- sub("[[:space:]:#].*$", "", token)
+      return(render_name(token))
+    }
+    ""
+  }
+
+  render_matter <- function(lines) {
+    empty <- list(format = "", output = "")
+    if (!length(lines) || !grepl("^---[[:space:]]*$", lines[[1L]])) return(empty)
+    end <- 0L
+    last <- min(length(lines), render_matter_limit)
+    if (last >= 2L) {
+      for (i in seq.int(2L, last)) {
+        if (render_fence(lines[[i]])) {
+          end <- i
+          break
+        }
+      }
+    }
+    if (end < 3L) return(empty)
+    body <- lines[seq.int(2L, end - 1L)]
+    list(format = render_key(body, "format"), output = render_key(body, "output"))
+  }
+
+  render_has_quarto <- function() {
+    found <- Sys.which("quarto")
+    length(found) == 1L && !is.na(found[[1L]]) && nzchar(found[[1L]])
+  }
+
+  render_has_rmarkdown <- function() {
+    length(suppressWarnings(find.package("rmarkdown", quiet = TRUE))) > 0L
+  }
+
+  render_engine_for <- function(relative, quarto, rmarkdown) {
+    ext <- render_extension(relative)
+    if (identical(ext, "qmd")) if (quarto) return("quarto") else return("")
+    if (identical(ext, "rmd") && rmarkdown) return("rmarkdown")
+    if (identical(ext, "rmd") && quarto) return("quarto")
+    ""
+  }
+
+  render_format_for <- function(relative, matter) {
+    ext <- render_extension(relative)
+    if (identical(ext, "qmd")) {
+      if (nzchar(matter$format)) return(matter$format)
+      return(matter$output)
+    }
+    if (nzchar(matter$output)) matter$output else matter$format
+  }
+
+  render_missing <- function(relative) {
+    if (identical(render_extension(relative), "qmd")) {
+      "Install Quarto to render this document"
+    } else {
+      "Install the rmarkdown package or Quarto"
+    }
+  }
+
+  publish_render_engine <- function(request) {
+    if (any(c("code", "run", "eval", "render", "knit") %in% names(request))) {
+      stop("Render engine does not render or evaluate submitted code")
+    }
+    relative <- text_field(request[["path"]], required = TRUE)
+    lines <- chunk_document(relative)
+    matter <- render_matter(lines)
+    quarto <- render_has_quarto()
+    rmarkdown <- render_has_rmarkdown()
+    engine <- render_engine_for(relative, quarto, rmarkdown)
+    result <- list(
+      path = relative, format = render_format_for(relative, matter), engine = engine,
+      quarto = quarto, rmarkdown = rmarkdown
+    )
+    if (!nzchar(engine)) result$missing <- render_missing(relative)
+    reply$renderEngine <<- result
+    invisible(TRUE)
+  }
+
   # A SQLite preview reads one project file. Submitted SQL is refused, the
   # password is never stored or copied into the expression, and nothing is
   # assigned in the global environment. The expression quotes identifiers and
@@ -4014,6 +4139,10 @@ local({
       chunkSource = {
         if (length(path)) stop("This operation does not accept an object path")
         publish_chunk_source(request)
+      },
+      renderEngine = {
+        if (length(path)) stop("This operation does not accept an object path")
+        publish_render_engine(request)
       },
       objects = NULL,
       clearObjects = clear_objects(request[["expectedObjects"]]),

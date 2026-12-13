@@ -4056,6 +4056,254 @@ test("project file reports the selected encoding and does not restore or run scr
   untouched();
 });
 
+test("render engine reports format and tool without rendering", { timeout: 40000 }, async t => {
+  const { project, output, open } = fixture(t);
+  const bin = join(project, "bin");
+  const emptyBin = join(project, "empty-bin");
+  const bare = join(project, "empty-lib");
+  const lib = join(project, "stub-lib", "rmarkdown");
+  mkdirSync(bin);
+  mkdirSync(emptyBin);
+  mkdirSync(bare);
+  mkdirSync(join(lib, "R"), { recursive: true });
+  writeFileSync(join(lib, "DESCRIPTION"), [
+    "Package: rmarkdown",
+    "Version: 0.0.1",
+    "Title: secret-desc",
+    "Description: Stub package for the render engine probe.",
+    "License: MIT",
+  ].join("\n") + "\n");
+  writeFileSync(join(lib, "NAMESPACE"), "export()\n");
+  writeFileSync(join(lib, "R", "zzz.R"), [
+    ".onLoad <- function(libname, pkgname) {",
+    '  writeLines("ran", "rmarkdown-loaded.txt")',
+    "}",
+    "",
+  ].join("\n"));
+  const quartoFile = process.platform === "win32" ? "quarto.cmd" : "quarto";
+  writeFileSync(join(bin, quartoFile), process.platform === "win32"
+    ? "@echo off\r\necho secret-quarto-bin> \"%~dp0..\\quarto-ran.txt\"\r\n"
+    : "#!/bin/sh\nprintf '%s\\n' secret-quarto-bin > \"$(dirname \"$0\")/../quarto-ran.txt\"\n");
+  chmodSync(join(bin, quartoFile), 0o755);
+  const analysis = [
+    "---",
+    "title: \"净额\"",
+    "format: html # secret-format",
+    "---",
+    "",
+    "散文 secret-markdown",
+    "",
+    "```{r setup}",
+    'keep <- "净 额"',
+    'writeLines("ran", "ran-render.txt")',
+    "```",
+    "",
+  ].join("\n");
+  const report = [
+    "---",
+    "output:",
+    "  pdf_document:",
+    "    toc: secret-option",
+    "format: html",
+    "---",
+    "",
+    "```{r}",
+    "demo <- 1",
+    "```",
+    "",
+  ].join("\n");
+  writeFileSync(join(project, "analysis.qmd"), analysis);
+  writeFileSync(join(project, "report.Rmd"), report);
+  writeFileSync(join(project, "nested.qmd"), [
+    "---",
+    "format:",
+    "  pdf:",
+    "    toc: secret-option",
+    "output: html_document",
+    "---",
+    "",
+  ].join("\n"));
+  writeFileSync(join(project, "fallback.qmd"), "---\noutput: html_document\n---\n");
+  writeFileSync(join(project, "odd.qmd"), "---\nformat: ../secret-path\n---\n");
+  writeFileSync(join(project, "open-yaml.qmd"), "---\nformat: html\nsecret-open-yaml\n");
+  writeFileSync(join(project, "plain.qmd"), "```{r}\nplain <- 1\n```\n");
+  writeFileSync(join(project, "Upper.Qmd"), "---\nformat: docx\n---\n");
+  writeFileSync(join(project, "script.R"), "secret-script <- 1\n");
+  writeFileSync(join(dirname(project), "secret.qmd"), "---\nformat: html\n---\nsecret-out\n");
+  writeFileSync(join(project, "real.qmd"), "---\nformat: html\n---\nsecret-link\n");
+  symlinkSync(join(project, "real.qmd"), join(project, "alias.qmd"));
+  writeFileSync(join(project, "huge.qmd"), Buffer.alloc(1024 * 1024 + 1, 0x61));
+  const stub = join(project, "stub-lib");
+  const session = open();
+  const seen = [];
+  const send = async request => {
+    const reply = await session.send(request);
+    seen.push(reply);
+    return reply;
+  };
+  const engine = (path, extra = {}) => send({ op: "renderEngine", path, ...extra });
+  const hideTools = () => send(execute(
+    `Sys.setenv(PATH = ${JSON.stringify(emptyBin)}); .libPaths(${JSON.stringify(bare)}, include.site = FALSE); cat("hidden")`,
+  ));
+  const showQuarto = () => send(execute(
+    `Sys.setenv(PATH = ${JSON.stringify([bin, emptyBin].join(delimiter))}); cat("quarto")`,
+  ));
+  const showRmarkdown = () => send(execute(
+    `Sys.setenv(PATH = ${JSON.stringify(emptyBin)}); .libPaths(c(${JSON.stringify(stub)}, ${JSON.stringify(bare)}), include.site = FALSE); cat("rmarkdown")`,
+  ));
+  const showBoth = () => send(execute(
+    `Sys.setenv(PATH = ${JSON.stringify([bin, emptyBin].join(delimiter))}); cat("both")`,
+  ));
+  try {
+    const rejected = [
+      [await engine("analysis.qmd", { code: "created <- 1" }), /does not render or evaluate submitted code/],
+      [await engine("analysis.qmd", { run: true }), /does not render or evaluate submitted code/],
+      [await engine("analysis.qmd", { render: true }), /does not render or evaluate submitted code/],
+      [await engine("analysis.qmd", { knit: true }), /does not render or evaluate submitted code/],
+      [await engine("analysis.qmd", { eval: true }), /does not render or evaluate submitted code/],
+      [await engine("../secret.qmd"), /regular R Markdown or Quarto file inside the project/],
+      [await engine("alias.qmd"), /regular R Markdown or Quarto file inside the project/],
+      [await engine("script.R"), /regular R Markdown or Quarto file inside the project/],
+      [await engine("huge.qmd"), /exceeds 1 MiB/],
+      [await engine("analysis.qmd", { objectPath: [1] }), /object path/],
+      [await engine("analysis.qmd", { environment: "package:base" }), /package environment/],
+    ];
+    for (const [reply, pattern] of rejected) {
+      assert.equal(reply.ok, false, reply.error);
+      assert.match(reply.error, pattern);
+      assert.equal(reply.renderEngine, undefined);
+      assert.ok(reply.error.length < 200, reply.error);
+    }
+    assert.equal(existsSync(join(project, "ran-render.txt")), false);
+    assert.equal(existsSync(join(project, "quarto-ran.txt")), false);
+
+    const hidden = await hideTools();
+    assert.equal(hidden.ok, true, hidden.error);
+    assert.equal(hidden.output, "hidden");
+    const missingQmd = await engine("analysis.qmd");
+    assert.equal(missingQmd.ok, true, missingQmd.error);
+    assert.equal(missingQmd.output, "");
+    assert.equal(missingQmd.objects, undefined);
+    assert.deepEqual(missingQmd.renderEngine, {
+      path: "analysis.qmd",
+      format: "html",
+      engine: "",
+      quarto: false,
+      rmarkdown: false,
+      missing: "Install Quarto to render this document",
+    });
+    const missingRmd = await engine("report.Rmd");
+    assert.deepEqual(missingRmd.renderEngine, {
+      path: "report.Rmd",
+      format: "pdf",
+      engine: "",
+      quarto: false,
+      rmarkdown: false,
+      missing: "Install the rmarkdown package or Quarto",
+    });
+    const nested = await engine("nested.qmd");
+    assert.equal(nested.renderEngine.format, "pdf");
+    assert.equal(nested.renderEngine.engine, "");
+    const fallback = await engine("fallback.qmd");
+    assert.equal(fallback.renderEngine.format, "html");
+    assert.equal(fallback.renderEngine.missing, "Install Quarto to render this document");
+    const odd = await engine("odd.qmd");
+    assert.equal(odd.renderEngine.format, "");
+    assert.equal(odd.renderEngine.engine, "");
+    const openYaml = await engine("open-yaml.qmd");
+    assert.equal(openYaml.renderEngine.format, "");
+    const plain = await engine("plain.qmd");
+    assert.equal(plain.renderEngine.format, "");
+    assert.equal(plain.renderEngine.path, "plain.qmd");
+
+    const quartoOnly = await showQuarto();
+    assert.equal(quartoOnly.output, "quarto");
+    const qmdQuarto = await engine("analysis.qmd", { format: "secret-request" });
+    assert.equal(qmdQuarto.ok, true, qmdQuarto.error);
+    assert.deepEqual(qmdQuarto.renderEngine, {
+      path: "analysis.qmd",
+      format: "html",
+      engine: "quarto",
+      quarto: true,
+      rmarkdown: false,
+    });
+    const rmdQuarto = await engine("report.Rmd");
+    assert.equal(rmdQuarto.renderEngine.engine, "quarto");
+    assert.equal(rmdQuarto.renderEngine.format, "pdf");
+    assert.equal(rmdQuarto.renderEngine.rmarkdown, false);
+    assert.equal(rmdQuarto.renderEngine.missing, undefined);
+    const upper = await engine("Upper.Qmd");
+    assert.deepEqual(upper.renderEngine, {
+      path: "Upper.Qmd",
+      format: "docx",
+      engine: "quarto",
+      quarto: true,
+      rmarkdown: false,
+    });
+    assert.equal(existsSync(join(project, "quarto-ran.txt")), false);
+
+    const rmarkdownOnly = await showRmarkdown();
+    assert.equal(rmarkdownOnly.output, "rmarkdown");
+    const qmdIgnored = await engine("analysis.qmd");
+    assert.equal(qmdIgnored.renderEngine.engine, "");
+    assert.equal(qmdIgnored.renderEngine.quarto, false);
+    assert.equal(qmdIgnored.renderEngine.rmarkdown, true);
+    assert.equal(qmdIgnored.renderEngine.format, "html");
+    assert.equal(qmdIgnored.renderEngine.missing, "Install Quarto to render this document");
+    const rmdNative = await engine("report.Rmd");
+    assert.deepEqual(rmdNative.renderEngine, {
+      path: "report.Rmd",
+      format: "pdf",
+      engine: "rmarkdown",
+      quarto: false,
+      rmarkdown: true,
+    });
+    assert.equal(existsSync(join(project, "rmarkdown-loaded.txt")), false);
+
+    const both = await showBoth();
+    assert.equal(both.output, "both");
+    const qmdPreferred = await engine("nested.qmd");
+    assert.equal(qmdPreferred.renderEngine.engine, "quarto");
+    assert.equal(qmdPreferred.renderEngine.format, "pdf");
+    assert.equal(qmdPreferred.renderEngine.quarto, true);
+    assert.equal(qmdPreferred.renderEngine.rmarkdown, true);
+    const rmdPreferred = await engine("report.Rmd");
+    assert.equal(rmdPreferred.renderEngine.engine, "rmarkdown");
+    assert.equal(rmdPreferred.renderEngine.format, "pdf");
+    assert.equal(rmdPreferred.renderEngine.quarto, true);
+
+    const moved = await send(execute("setwd(tempdir()); cat('moved')"));
+    assert.equal(moved.ok, true, moved.error);
+    assert.equal(moved.output, "moved");
+    const still = await engine("analysis.qmd");
+    assert.equal(still.renderEngine.path, "analysis.qmd");
+    assert.equal(still.renderEngine.format, "html");
+    assert.equal(still.renderEngine.engine, "quarto");
+    const quiet = await send(execute(
+      'present <- function(name) exists(name, envir = globalenv(), inherits = FALSE); cat(present("keep"), present("demo"), present("plain"), present("created"), sep = "|")',
+    ));
+    assert.equal(quiet.ok, true, quiet.error);
+    assert.equal(quiet.output.replaceAll("\r\n", "\n").trim(), "FALSE|FALSE|FALSE|FALSE");
+    assert.equal(readFileSync(join(project, "analysis.qmd"), "utf8"), analysis);
+    assert.equal(readFileSync(join(project, "report.Rmd"), "utf8"), report);
+    assert.equal(existsSync(join(project, "ran-render.txt")), false);
+    assert.equal(existsSync(join(project, "quarto-ran.txt")), false);
+    assert.equal(existsSync(join(project, "rmarkdown-loaded.txt")), false);
+    assert.deepEqual(readdirSync(output).filter(name => /^job-\d+\.pid$/.test(name)), []);
+
+    const forbidden = [
+      "secret-format", "secret-markdown", "secret-option", "secret-path", "secret-open-yaml",
+      "secret-request", "secret-desc", "secret-quarto-bin", "secret-script", "secret-out",
+      "secret-link", "净 额", "keep <-", "demo <-", "plain <-", "ran-render", "quarto-ran",
+      "rmarkdown-loaded",
+    ];
+    const leaked = JSON.stringify([seen, session.stderr()]);
+    for (const secret of forbidden) assert.equal(leaked.includes(secret), false, secret);
+  } finally {
+    await session.stop();
+  }
+});
+
 function projectBytes() {
   return 256 * 1024;
 }
