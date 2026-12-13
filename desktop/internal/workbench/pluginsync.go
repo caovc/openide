@@ -44,6 +44,11 @@ type documentSync struct {
 	full bool
 	// running says a background synchronization is in flight.
 	running bool
+	// scienceDiagnosticVersion is the newest document version whose diagnostics
+	// were applied to this open R script. Zero means none have been applied.
+	// It is cleared with the session so a script opened again accepts version 1.
+	// Only the window thread reads or writes it.
+	scienceDiagnosticVersion int64
 }
 
 // reset forgets the session state and invalidates in-flight work. It leaves the
@@ -53,6 +58,7 @@ func (s *documentSync) reset() {
 	s.uri, s.pluginID = "", ""
 	s.opened, s.full, s.running = false, false, false
 	s.pending = nil
+	s.scienceDiagnosticVersion = 0
 }
 
 // documentSyncServer is the language server that serves a document, if it is

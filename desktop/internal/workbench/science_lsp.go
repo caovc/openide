@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/desktop/internal/pluginmanager"
@@ -345,5 +346,31 @@ func (a *App) scienceArkMenu(c ui.C, menu *ui.MenuItems, p *project) bool {
 	default:
 		return false
 	}
+	return true
+}
+
+// scienceScriptDiagnosticsCurrent accepts a diagnostics publish for the open R
+// script it names. A versioned publish older than one already applied is a
+// syntax error for text the script has already left, so it does not return.
+// Other languages, and publishes that name no version, are unchanged.
+func (a *App) scienceScriptDiagnosticsCurrent(server *pluginServer, event core.PluginDiagnosticsEvent) bool {
+	if server == nil || server.session == nil || server.session.LanguageID != "r" || event.Version == nil || event.URI == "" || a.project == nil {
+		return true
+	}
+	var script *document
+	for _, d := range a.project.docs.list {
+		if d.languageID == "r" && d.sync.uri == event.URI {
+			script = d
+			break
+		}
+	}
+	if script == nil {
+		return true
+	}
+	version := *event.Version
+	if script.sync.scienceDiagnosticVersion > version {
+		return false
+	}
+	script.sync.scienceDiagnosticVersion = version
 	return true
 }

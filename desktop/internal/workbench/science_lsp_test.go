@@ -9,6 +9,8 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/datasession"
+	"github.com/caovc/openide/desktop/internal/editorview"
+	"github.com/caovc/openide/desktop/internal/plugindiag"
 	"github.com/caovc/openide/desktop/internal/pluginmanager"
 	"github.com/caovc/openide/desktop/internal/pluginpkg"
 	"github.com/caovc/openide/desktop/internal/settingswindow"
@@ -479,6 +481,109 @@ func TestScienceEditorDefinitionOpensLanguageServiceLocation(t *testing.T) {
 	if f.h.app.semantics.definition.open {
 		t.Fatal("a late definition opened a list")
 	}
+}
+
+// TestScienceEditorSyntaxErrorRecovers proves an R script shows a syntax error
+// the language service publishes for `x <- )`, then drops that error when a
+// newer version publishes none. The same error arriving for the older version
+// does not return after `)` has been replaced by `1`. The service is a
+// stand-in; the host does not read a concrete language-server package.
+func TestScienceEditorSyntaxErrorRecovers(t *testing.T) {
+	const broken = "x <- )\n"
+	const recovered = "x <- 1\n"
+	const syntaxError = "unexpected ')'"
+	kernel := &semanticTestKernel{testKernel: &testKernel{Client: core.NewClient()}}
+	f := openSemanticFixtureLanguage(t, newHarness(t, kernel), kernel, broken, "r")
+	f.server.session.LanguageID = "r"
+	if f.d.languageID != "r" || f.d.sync.uri == "" || scienceConsoleArkURI(f.d.sync.uri) {
+		t.Fatalf("script language %q uri %q", f.d.languageID, f.d.sync.uri)
+	}
+	if got := f.d.view.TextSnapshot().String(); got != broken {
+		t.Fatalf("script = %q", got)
+	}
+
+	f.publishScriptDiagnostics(t, 1, syntaxDiagnostic(syntaxError))
+	assertScriptSyntaxError(t, f, syntaxError)
+
+	if !f.d.view.SetSelection(5, 6) {
+		t.Fatal("could not select )")
+	}
+	if err := f.h.driver.Type("1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.d.view.TextSnapshot().String(); got != recovered {
+		t.Fatalf("script = %q", got)
+	}
+	f.h.settle()
+
+	f.publishScriptDiagnostics(t, 2, nil)
+	if markers := f.h.app.documentMarkers(f.d.path); len(markers) != 0 {
+		t.Fatalf("recovered script kept markers: %+v", markers)
+	}
+	if records := scriptDiagnostics(f); len(records) != 0 {
+		t.Fatalf("recovered script kept diagnostics: %+v", records)
+	}
+
+	f.publishScriptDiagnostics(t, 1, syntaxDiagnostic(syntaxError))
+	if markers := f.h.app.documentMarkers(f.d.path); len(markers) != 0 {
+		t.Fatalf("a syntax error from the older version returned: %+v", markers)
+	}
+	for _, record := range scriptDiagnostics(f) {
+		if strings.Contains(record.Message, syntaxError) || strings.Contains(record.Message, ")") {
+			t.Fatalf("a late syntax error was stored: %+v", record)
+		}
+	}
+	if got := f.d.view.TextSnapshot().String(); got != recovered {
+		t.Fatalf("script = %q", got)
+	}
+}
+
+func (f *semanticFixture) publishScriptDiagnostics(t *testing.T, version int64, diagnostics []core.PluginDiagnostic) {
+	t.Helper()
+	f.h.app.applyServerDiagnostics(f.server, core.PluginDiagnosticsEvent{
+		URI:         f.d.sync.uri,
+		Version:     &version,
+		Diagnostics: diagnostics,
+	})
+}
+
+func syntaxDiagnostic(message string) []core.PluginDiagnostic {
+	severity := 1
+	return []core.PluginDiagnostic{{
+		Range: core.PluginDiagnosticRange{
+			Start: core.PluginDiagnosticPosition{Line: 0, UTF16Column: 5},
+			End:   core.PluginDiagnosticPosition{Line: 0, UTF16Column: 6},
+		},
+		Severity: &severity,
+		Message:  message,
+	}}
+}
+
+func assertScriptSyntaxError(t *testing.T, f *semanticFixture, message string) {
+	t.Helper()
+	markers := f.h.app.documentMarkers(f.d.path)
+	if len(markers) != 1 || markers[0].Line != 0 || markers[0].Start != 5 || markers[0].End != 6 || markers[0].Severity != editorview.MarkerError {
+		t.Fatalf("syntax marker = %+v", markers)
+	}
+	records := scriptDiagnostics(f)
+	if len(records) != 1 || records[0].Line != 0 || records[0].Column != 5 || records[0].EndColumn != 6 ||
+		records[0].Severity != plugindiag.SeverityError || records[0].Message != message {
+		t.Fatalf("syntax diagnostic = %+v", records)
+	}
+}
+
+func scriptDiagnostics(f *semanticFixture) []plugindiag.Diagnostic {
+	set := f.h.app.pluginDiagnostics[f.server.session.PluginID]
+	if set == nil {
+		return nil
+	}
+	var got []plugindiag.Diagnostic
+	for _, record := range set.All() {
+		if record.FileKey == f.d.path {
+			got = append(got, record)
+		}
+	}
+	return got
 }
 
 func TestScienceArkInstallation(t *testing.T) {

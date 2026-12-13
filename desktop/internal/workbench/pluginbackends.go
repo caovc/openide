@@ -600,6 +600,9 @@ func (a *App) applyServerDiagnostics(server *pluginServer, event core.PluginDiag
 	if a.project != server.project || !a.isCurrentPluginServer(server.session.PluginID, server) {
 		return
 	}
+	if !a.scienceScriptDiagnosticsCurrent(server, event) {
+		return
+	}
 	a.applyPluginDiagnostics(server.session.PluginID, event)
 }
 
