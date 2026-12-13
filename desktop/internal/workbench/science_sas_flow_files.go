@@ -34,6 +34,10 @@ func (a *App) sasFlowFileError(err error, saving bool) {
 // An imported file replaces the editable document only. It has no run state,
 // commands, or hooks that could start a session when it opens.
 func (a *App) replaceSASFlow(p *project, name string, steps []sasflow.Step) {
+	a.installSASFlow(p, name, steps, nil)
+}
+
+func (a *App) installSASFlow(p *project, name string, steps []sasflow.Step, links []sasflow.Link) {
 	if !a.sasFlowProject(p) {
 		return
 	}
@@ -51,7 +55,7 @@ func (a *App) replaceSASFlow(p *project, name string, steps []sasflow.Step) {
 		if !confirmed {
 			return
 		}
-		*v = sasFlowView{name: name, steps: steps, revision: core.NewOperation(), listView: v.listView, wide: v.wide, compact: v.compact}
+		*v = sasFlowView{name: name, steps: steps, links: slices.Clone(links), revision: core.NewOperation(), listView: v.listView, wide: v.wide, compact: v.compact}
 		v.selectStep(0)
 	}
 	if !v.dirty {
@@ -77,11 +81,12 @@ func (a *App) openSASFlow(p *project) {
 	a.background(p, 0, func(ctx context.Context) func(*App) {
 		paths, err := app.OpenFiles(options)
 		var steps []sasflow.Step
+		var links []sasflow.Link
 		if err == nil && len(paths) > 0 && ctx.Err() == nil {
 			var data []byte
 			data, err = documentio.ReadFileLimit(paths[0], sasflow.MaxFileBytes)
 			if err == nil {
-				steps, err = sasflow.Decode(data)
+				steps, links, err = sasflow.DecodeFlow(data)
 			}
 		}
 		return func(a *App) {
@@ -92,7 +97,7 @@ func (a *App) openSASFlow(p *project) {
 			if err != nil {
 				a.sasFlowFileError(err, false)
 			} else if len(paths) > 0 && steps != nil {
-				a.replaceSASFlow(p, filepath.Base(paths[0]), steps)
+				a.installSASFlow(p, filepath.Base(paths[0]), steps, links)
 			}
 		}
 	})
@@ -106,14 +111,14 @@ type sasFlowSave struct {
 	exists         bool
 }
 
-func prepareSASFlowSave(path string, steps []sasflow.Step) (sasFlowSave, error) {
+func prepareSASFlowSave(path string, steps []sasflow.Step, links []sasflow.Link) (sasFlowSave, error) {
 	if filepath.Ext(path) == "" {
 		path += ".json"
 	}
 	if !strings.EqualFold(filepath.Ext(path), ".json") {
 		return sasFlowSave{}, sasflow.ErrInvalid
 	}
-	data, err := sasflow.Encode(steps)
+	data, err := sasflow.EncodeFlow(steps, links)
 	if err != nil {
 		return sasFlowSave{}, err
 	}
@@ -214,11 +219,12 @@ func (a *App) saveSASFlowAs(p *project, done func(bool)) {
 		Filters: []app.FileFilter{{Name: i18n.Shared(lang, "desktop.sasFlow.file"), Pattern: "*.json"}},
 	}
 	steps := slices.Clone(v.steps)
+	links := slices.Clone(v.links)
 	a.background(p, 0, func(ctx context.Context) func(*App) {
 		path, err := choose(options)
 		var save sasFlowSave
 		if err == nil && path != "" && ctx.Err() == nil {
-			save, err = prepareSASFlowSave(path, steps)
+			save, err = prepareSASFlowSave(path, steps, links)
 		}
 		return func(a *App) {
 			if v.pending != ticket {

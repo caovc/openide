@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/datasession"
@@ -326,7 +327,7 @@ func TestSASFlowImportEditAndDiscard(t *testing.T) {
 func TestSASFlowFileReplacementRequiresApprovalAndBaseline(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "flow.json")
 	steps := []sasflow.Step{{Title: "Initial", Code: "%put initial;"}}
-	create, err := prepareSASFlowSave(path, steps)
+	create, err := prepareSASFlowSave(path, steps, nil)
 	if err != nil || create.exists {
 		t.Fatalf("prepare create: %v", err)
 	}
@@ -337,7 +338,7 @@ func TestSASFlowFileReplacementRequiresApprovalAndBaseline(t *testing.T) {
 		t.Fatal("creation overwrote a new file")
 	}
 	steps[0].Title = "Replacement"
-	save, err := prepareSASFlowSave(path, steps)
+	save, err := prepareSASFlowSave(path, steps, nil)
 	if err != nil || !save.exists {
 		t.Fatalf("prepare replace: %v", err)
 	}
@@ -353,7 +354,7 @@ func TestSASFlowFileReplacementRequiresApprovalAndBaseline(t *testing.T) {
 	if data, err := os.ReadFile(path); err != nil || string(data) != "external edit" {
 		t.Fatalf("partially wrote %q: %v", data, err)
 	}
-	save, err = prepareSASFlowSave(path, steps)
+	save, err = prepareSASFlowSave(path, steps, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -422,6 +423,159 @@ func TestSASFlowRunCannotCrossSessionOrTrustBoundary(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSASFlowRunOrder(t *testing.T) {
+	steps := []sasflow.Step{
+		{Title: "Input", Code: "%put input;"},
+		{Title: "Left", Code: "%put left;"},
+		{Title: "Right", Code: "%put right;"},
+	}
+	// Right is a prerequisite of Left. The schedule is input, right, left.
+	links := []sasflow.Link{{From: 2, To: 1}}
+	schedule, err := sasflow.NewSchedule(len(steps), links)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fileOrder := []string{steps[0].Code, steps[1].Code, steps[2].Code}
+	wantSchedule := make([]string, len(schedule.Order()))
+	for i, index := range schedule.Order() {
+		wantSchedule[i] = steps[index].Code
+	}
+	if slices.Equal(wantSchedule, fileOrder) {
+		t.Fatal("fixture schedule matches file order")
+	}
+
+	t.Run("file order", func(t *testing.T) {
+		a, p := sasFlowRunApp(t, steps, nil)
+		got := sasFlowSubmitted(t, a, p, func(int) bool { return true })
+		if !slices.Equal(got, fileOrder) || p.science.client != nil || p.science.busy {
+			t.Fatalf("file order %v", got)
+		}
+		a, p = sasFlowRunApp(t, steps, nil)
+		got = sasFlowSubmitted(t, a, p, func(index int) bool { return index != 0 })
+		v := &p.science.sasFlowView
+		if !slices.Equal(got, fileOrder[:1]) || v.run.Token != "" || v.run.Status(0) != sasflow.Failed ||
+			v.run.Status(1) != sasflow.Skipped || v.run.Status(2) != sasflow.Skipped {
+			t.Fatalf("file-order failure ran %v", got)
+		}
+	})
+
+	t.Run("schedule order", func(t *testing.T) {
+		a, p := sasFlowRunApp(t, steps, links)
+		got := sasFlowSubmitted(t, a, p, func(int) bool { return true })
+		if !slices.Equal(got, wantSchedule) || p.science.client != nil || p.science.busy {
+			t.Fatalf("schedule order %v, want %v", got, wantSchedule)
+		}
+		// Input has no dependents, so its failure still runs the later pair.
+		a, p = sasFlowRunApp(t, steps, links)
+		got = sasFlowSubmitted(t, a, p, func(index int) bool { return index != 0 })
+		v := &p.science.sasFlowView
+		if !slices.Equal(got, wantSchedule) || v.run.Token != "" || v.run.Status(0) != sasflow.Failed ||
+			v.run.Status(2) != sasflow.Completed || v.run.Status(1) != sasflow.Completed {
+			t.Fatalf("independent steps after a failed input: %v", got)
+		}
+	})
+
+	t.Run("rejected", func(t *testing.T) {
+		for _, test := range []struct {
+			name  string
+			links []sasflow.Link
+			want  error
+		}{
+			{name: "cycle", links: []sasflow.Link{{From: 0, To: 1}, {From: 1, To: 0}}, want: sasflow.ErrCycle},
+			{name: "dangling", links: []sasflow.Link{{From: 0, To: 3}}, want: sasflow.ErrDangling},
+		} {
+			t.Run(test.name, func(t *testing.T) {
+				a, p := sasFlowRunApp(t, steps, test.links)
+				v := &p.science.sasFlowView
+				a.runSASFlow(p, 0, len(v.steps))
+				if v.run.Token != "" || p.science.busy || p.science.client != nil || !slices.Equal(v.steps, steps) {
+					t.Fatal("rejected schedule started a run")
+				}
+				if len(a.notifications.list) != 1 || a.notifications.list[0].text != test.want.Error() {
+					t.Fatalf("notice = %v, want %s", noticeText(a), test.want)
+				}
+			})
+		}
+	})
+}
+
+func TestSASFlowRunFromHereContinuesIndependentSteps(t *testing.T) {
+	steps := []sasflow.Step{
+		{Title: "Input", Code: "%put input;"},
+		{Title: "TaskA", Code: "%put task-a;"},
+		{Title: "TaskB", Code: "%put task-b;"},
+		{Title: "Output", Code: "%put output;"},
+	}
+	// Input feeds both tasks. Only TaskA writes Output.
+	links := []sasflow.Link{{From: 0, To: 1}, {From: 0, To: 2}, {From: 1, To: 3}}
+	a, p := sasFlowRunApp(t, steps, links)
+	v := &p.science.sasFlowView
+	// From TaskA through the end is not Affected(TaskA): that closure also
+	// includes Input and leaves TaskB out.
+	if !a.startSASFlow(p, 1, len(steps)) {
+		t.Fatal("run from here did not start")
+	}
+	if v.run.Index != 1 || v.run.Status(0) != sasflow.Ready {
+		t.Fatalf("run from here started at %d with input %v", v.run.Index, v.run.Status(0))
+	}
+	var got []string
+	for v.run.Token != "" {
+		index := v.run.Index
+		got = append(got, v.steps[index].Code)
+		if !v.run.Finish(v.run.Token, index != 1, "next") {
+			break
+		}
+	}
+	want := []string{steps[1].Code, steps[2].Code}
+	if !slices.Equal(got, want) || v.run.Token != "" || p.science.client != nil ||
+		v.run.Status(0) != sasflow.Ready || v.run.Status(1) != sasflow.Failed ||
+		v.run.Status(2) != sasflow.Completed || v.run.Status(3) != sasflow.Skipped {
+		t.Fatalf("after TaskA failed, ran %v status input %v taskA %v taskB %v output %v",
+			got, v.run.Status(0), v.run.Status(1), v.run.Status(2), v.run.Status(3))
+	}
+}
+
+func noticeText(a *App) []string {
+	out := make([]string, len(a.notifications.list))
+	for i, entry := range a.notifications.list {
+		if entry != nil {
+			out[i] = entry.text
+		}
+	}
+	return out
+}
+
+func sasFlowRunApp(t *testing.T, steps []sasflow.Step, links []sasflow.Link) (*App, *project) {
+	t.Helper()
+	p := &project{ctx: t.Context()}
+	a := &App{project: p, now: func() time.Time { return time.Unix(0, 0) }}
+	p.trust.codeAllowed.Store(true)
+	p.science.provider = &integrations.SAS
+	v := &p.science.sasFlowView
+	v.steps = slices.Clone(steps)
+	v.links = slices.Clone(links)
+	return a, p
+}
+
+// sasFlowSubmitted records each step code as the run advances. Dispatch submits
+// that same index; Finish is what a successful or failed session reply calls.
+func sasFlowSubmitted(t *testing.T, a *App, p *project, succeed func(index int) bool) []string {
+	t.Helper()
+	v := &p.science.sasFlowView
+	if !a.startSASFlow(p, 0, len(v.steps)) {
+		t.Fatal("run did not start")
+	}
+	var got []string
+	for v.run.Token != "" {
+		index := v.run.Index
+		got = append(got, v.steps[index].Code)
+		if !v.run.Finish(v.run.Token, succeed(index), "next") {
+			break
+		}
+	}
+	return got
 }
 
 func TestSASFlowStepDraftSurvivesTrustRevocation(t *testing.T) {

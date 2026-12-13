@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"errors"
 	"slices"
 	"strings"
 
@@ -16,7 +17,9 @@ import (
 // The file contains only steps. A run is scoped to one trusted project and
 // one live client, even when the user restarts SAS in the same project.
 type sasFlowView struct {
-	steps                   []sasflow.Step
+	steps []sasflow.Step
+	// links are explicit predecessors. An empty list keeps file order.
+	links                   []sasflow.Link
 	list                    ui.ListState
 	listView, wide, compact bool
 	preview                 scienceTranscript
@@ -26,7 +29,8 @@ type sasFlowView struct {
 	editor                  *sasStepEditor
 	chooseSavePath          func(app.SaveFileOptions) (string, error)
 
-	run           sasflow.Sequence
+	// run walks file order when links is empty, and the sasflow schedule otherwise.
+	run           sasFlowRun
 	submissions   []string
 	client        *datasession.Client
 	trustRevision uint64
@@ -49,7 +53,7 @@ func (v sasFlowView) stopped() sasFlowView {
 }
 
 func (v *sasFlowView) resetRun() {
-	v.run = sasflow.Sequence{}
+	v.run = sasFlowRun{}
 	v.submissions = nil
 	v.client = nil
 	v.trustRevision = 0
@@ -92,6 +96,7 @@ func (v *sasFlowView) move(index, delta int) {
 	}
 	step := v.steps[index]
 	v.steps = slices.Insert(slices.Delete(v.steps, index, index+1), to, step)
+	v.retargetLinks(index, to)
 	v.changed(to)
 }
 
@@ -185,6 +190,7 @@ func (a *App) removeSASFlowStep(p *project, index int) {
 			if choice == nil || *choice != 1 || !a.sasFlowProject(p) || v.revision != revision || v.locked() {
 				return
 			}
+			v.removeStepLinks(index)
 			v.steps = slices.Delete(v.steps, index, index+1)
 			v.changed(min(index, len(v.steps)-1))
 		},
@@ -205,7 +211,7 @@ func (a *App) runSASFlow(p *project, first, end int) {
 			v.revision != revision || p.science.client != client {
 			return
 		}
-		if !v.run.Begin(len(v.steps), first, end, core.NewOperation()) {
+		if !a.startSASFlow(p, first, end) {
 			return
 		}
 		v.trustRevision = p.trust.revision
@@ -290,4 +296,320 @@ func (a *App) openSASStepResult(p *project, index int) {
 		a.setScienceWidget(p, r.items[at].html)
 	}
 	a.selectScienceTool(p, itemScienceViewer)
+}
+
+// No links keep Sequence: a failure skips every later file step. Explicit
+// links use the sasflow schedule, one step at a time. A cycle or dangling
+// edge is refused before any step is submitted.
+func (a *App) startSASFlow(p *project, first, end int) bool {
+	v := &p.science.sasFlowView
+	if err := v.beginRun(first, end, core.NewOperation()); err != nil {
+		a.operationRejected("sas_flow_run", sasFlowScheduleReason(err))
+		a.notifyError(err.Error())
+		return false
+	}
+	return v.run.Token != ""
+}
+
+func sasFlowScheduleReason(err error) string {
+	switch {
+	case errors.Is(err, sasflow.ErrCycle):
+		return "cycle"
+	case errors.Is(err, sasflow.ErrDangling):
+		return "dangling"
+	case errors.Is(err, sasflow.ErrLimit):
+		return "limit"
+	default:
+		return "invalid"
+	}
+}
+
+func (v *sasFlowView) beginRun(first, end int, token string) error {
+	count := len(v.steps)
+	if v.run.Token != "" || token == "" || count > sasflow.MaxSteps || first < 0 || first >= end || end > count {
+		return nil
+	}
+	if len(v.links) == 0 {
+		v.run.Begin(count, first, end, token)
+		return nil
+	}
+	schedule, err := sasflow.NewSchedule(count, v.links)
+	if err != nil {
+		return err
+	}
+	if first == 0 && end == count {
+		if run, ok := schedule.BeginAll(token); ok {
+			v.run.beginSchedule(run)
+		}
+		return nil
+	}
+	selected := sasFlowScheduleRange(schedule, first, end)
+	if len(selected) == 0 {
+		return nil
+	}
+	// The package can start this exact set: the whole affected closure of
+	// the first selected step. Any other file range still runs in schedule
+	// order, and a failure blocks only queued downstream steps.
+	if affected, affectedErr := schedule.Affected(first); affectedErr == nil && slices.Equal(selected, affected) {
+		if run, ok := schedule.Begin(first, token); ok {
+			v.run.beginSchedule(run)
+		}
+		return nil
+	}
+	v.run.beginOrder(count, selected, v.links, token)
+	return nil
+}
+
+func sasFlowScheduleRange(schedule sasflow.Schedule, first, end int) []int {
+	order := schedule.Order()
+	selected := make([]int, 0, end-first)
+	for _, step := range order {
+		if step >= first && step < end {
+			selected = append(selected, step)
+		}
+	}
+	return selected
+}
+
+// retargetLinks follows a step moved from index to to.
+func (v *sasFlowView) retargetLinks(from, to int) {
+	if len(v.links) == 0 || from == to {
+		return
+	}
+	for i := range v.links {
+		v.links[i].From = retargetLink(v.links[i].From, from, to)
+		v.links[i].To = retargetLink(v.links[i].To, from, to)
+	}
+}
+
+func retargetLink(endpoint, from, to int) int {
+	if endpoint == from {
+		return to
+	}
+	if from < to && endpoint > from && endpoint <= to {
+		return endpoint - 1
+	}
+	if to < from && endpoint >= to && endpoint < from {
+		return endpoint + 1
+	}
+	return endpoint
+}
+
+// removeStepLinks drops edges that named the deleted step and closes the gap.
+func (v *sasFlowView) removeStepLinks(index int) {
+	if len(v.links) == 0 {
+		return
+	}
+	kept := v.links[:0]
+	for _, link := range v.links {
+		if link.From == index || link.To == index {
+			continue
+		}
+		if link.From > index {
+			link.From--
+		}
+		if link.To > index {
+			link.To--
+		}
+		kept = append(kept, link)
+	}
+	v.links = kept
+}
+
+// sasFlowRun presents one outstanding step. Tests and the unlinked path
+// still call Begin, which is file order. A linked run stores the package Run
+// or, for a file range the package does not start, that range in schedule order.
+type sasFlowRun struct {
+	Index    int
+	Token    string
+	Stopping bool
+
+	mode      sasFlowRunMode
+	sequence  sasflow.Sequence
+	scheduled sasflow.Run
+	order     []int
+	pos       int
+	status    []sasflow.Status
+	post      [][]int
+}
+
+type sasFlowRunMode uint8
+
+const (
+	sasFlowSequence sasFlowRunMode = iota
+	sasFlowSchedule
+	sasFlowOrder
+)
+
+func (r *sasFlowRun) Begin(count, first, end int, token string) bool {
+	if r.Token != "" {
+		return false
+	}
+	if !r.sequence.Begin(count, first, end, token) {
+		return false
+	}
+	r.mode = sasFlowSequence
+	r.scheduled = sasflow.Run{}
+	r.order, r.status, r.post = nil, nil, nil
+	r.pos = 0
+	r.pullSequence()
+	return true
+}
+
+func (r *sasFlowRun) beginSchedule(run sasflow.Run) {
+	r.mode = sasFlowSchedule
+	r.sequence = sasflow.Sequence{}
+	r.scheduled = run
+	r.order, r.status, r.post = nil, nil, nil
+	r.pos = 0
+	r.pullSchedule()
+}
+
+func (r *sasFlowRun) beginOrder(count int, order []int, links []sasflow.Link, token string) bool {
+	if r.Token != "" || token == "" || len(order) == 0 || count > sasflow.MaxSteps {
+		return false
+	}
+	status := make([]sasflow.Status, count)
+	status[order[0]] = sasflow.Executing
+	for _, step := range order[1:] {
+		status[step] = sasflow.Queued
+	}
+	// Same edges NewSchedule accepted. A failure walks them and skips only
+	// dependents this run had already queued.
+	post := make([][]int, count)
+	for _, link := range links {
+		post[link.From] = append(post[link.From], link.To)
+	}
+	r.mode = sasFlowOrder
+	r.sequence = sasflow.Sequence{}
+	r.scheduled = sasflow.Run{}
+	r.order = order
+	r.pos = 0
+	r.status = status
+	r.post = post
+	r.Index = order[0]
+	r.Token = token
+	r.Stopping = false
+	return true
+}
+
+func (r *sasFlowRun) Status(index int) sasflow.Status {
+	switch r.mode {
+	case sasFlowSchedule:
+		return r.scheduled.Status(index)
+	case sasFlowOrder:
+		if index >= 0 && index < len(r.status) {
+			return r.status[index]
+		}
+		return sasflow.Ready
+	default:
+		return r.sequence.Status(index)
+	}
+}
+
+func (r *sasFlowRun) Stop() {
+	switch r.mode {
+	case sasFlowSchedule:
+		r.scheduled.Stop()
+		r.pullSchedule()
+	case sasFlowOrder:
+		if r.Token == "" {
+			return
+		}
+		r.skipQueuedOrder()
+	default:
+		r.sequence.Stop()
+		r.pullSequence()
+	}
+}
+
+func (r *sasFlowRun) Finish(token string, ok bool, next string) bool {
+	switch r.mode {
+	case sasFlowSchedule:
+		cont := r.scheduled.Finish(token, ok, next)
+		r.pullSchedule()
+		return cont
+	case sasFlowOrder:
+		return r.finishOrder(token, ok, next)
+	default:
+		cont := r.sequence.Finish(token, ok, next)
+		r.pullSequence()
+		return cont
+	}
+}
+
+func (r *sasFlowRun) finishOrder(token string, ok bool, next string) bool {
+	if token == "" || token != r.Token || r.pos < 0 || r.pos >= len(r.order) {
+		return false
+	}
+	current := r.order[r.pos]
+	if !ok {
+		r.status[current] = sasflow.Failed
+		r.blockQueuedDependents(current)
+	} else {
+		r.status[current] = sasflow.Completed
+	}
+	if next == "" {
+		r.skipQueuedOrder()
+	}
+	for !r.Stopping && r.pos+1 < len(r.order) {
+		r.pos++
+		step := r.order[r.pos]
+		if r.status[step] == sasflow.Skipped {
+			continue
+		}
+		r.Index = step
+		r.Token = next
+		r.status[step] = sasflow.Executing
+		return true
+	}
+	r.Token = ""
+	r.Stopping = false
+	return false
+}
+
+// blockQueuedDependents skips queued transitive successors of failed.
+// Steps this run did not queue stay Ready, including independent later steps.
+func (r *sasFlowRun) blockQueuedDependents(failed int) {
+	if failed < 0 || failed >= len(r.post) {
+		return
+	}
+	seen := make([]bool, len(r.post))
+	stack := []int{failed}
+	seen[failed] = true
+	for len(stack) > 0 {
+		n := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		for _, dependent := range r.post[n] {
+			if dependent < 0 || dependent >= len(seen) || seen[dependent] {
+				continue
+			}
+			seen[dependent] = true
+			if dependent < len(r.status) && r.status[dependent] == sasflow.Queued {
+				r.status[dependent] = sasflow.Skipped
+			}
+			stack = append(stack, dependent)
+		}
+	}
+}
+
+func (r *sasFlowRun) skipQueuedOrder() {
+	r.Stopping = true
+	for _, step := range r.order {
+		if r.status[step] == sasflow.Queued {
+			r.status[step] = sasflow.Skipped
+		}
+	}
+}
+
+func (r *sasFlowRun) pullSequence() {
+	r.Index = r.sequence.Index
+	r.Token = r.sequence.Token
+	r.Stopping = r.sequence.Stopping
+}
+
+func (r *sasFlowRun) pullSchedule() {
+	r.Index = r.scheduled.Index
+	r.Token = r.scheduled.Token
+	r.Stopping = r.scheduled.Stopping
 }
