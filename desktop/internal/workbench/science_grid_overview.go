@@ -14,6 +14,7 @@ import (
 type gridOverview struct {
 	open       bool
 	profile    *gridProfileView
+	quality    *gridQuality
 	refocus    bool
 	fields     ui.ListState
 	search     ui.Field
@@ -101,7 +102,7 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 	if clicked {
 		o.open = !o.open
 		if o.open {
-			o.profile, o.refocus = nil, false
+			o.profile, o.quality, o.refocus = nil, nil, false
 			o.search.SetText("")
 		}
 	}
@@ -110,13 +111,20 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 	}
 	bounds := c.Bounds()
 	searchID := ui.ID(c.Part("search"))
+	if o.quality != nil && !o.quality.current(g) {
+		o.quality = nil
+	}
 	spec := ui.PopoverSpec{Width: min(364, max(1, bounds.Width-16)), Align: ui.End, Padding: 6, InitialFocusID: searchID}
-	if o.profile != nil {
+	if o.profile != nil || o.quality != nil {
 		spec.InitialFocusID = gfx.ID{}
 	}
 	ui.Popover(c, trigger, &o.open, spec, func() {
 		if o.profile != nil {
 			a.scienceGridProfile(c, g, bounds.Height, busy, send)
+			return
+		}
+		if o.quality != nil {
+			a.scienceGridQuality(c, g, bounds.Height)
 			return
 		}
 		ui.Column(c).FillWidth().Gap(5).Children(func() {
@@ -130,7 +138,12 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 				o.search.SetText("")
 				c.Canvas().RequestFocusOnce(searchID)
 			}
-			reserved := float32(228)
+			// Loaded rows only. A wider catalog has no cells here, so it is not rated.
+			rates := i18n.Shared(lang, "desktop.science.grid.quality.open")
+			if a.gridOverviewAction(c.Part("quality"), rates, icons.CircleAlert, icons.ChevronRight, len(g.page.Columns) == 0 || g.stale || g.page.Stale) {
+				o.showQuality(g)
+			}
+			reserved := float32(261)
 			if g.page.TotalColumns > len(g.page.Columns) {
 				a.gridCatalogScope(c.Part("scope"), g, busy, send)
 				reserved += 35

@@ -26,6 +26,7 @@ func (o *gridOverview) showProfile(g *scienceGrid, index int) {
 	if g.page == nil || index < 0 || index >= len(g.page.Columns) {
 		return
 	}
+	o.quality = nil
 	// Formatted SAS dates may look like ordinary serial numbers.
 	// Compare their displayed values without interpreting their units.
 	o.profile = &gridProfileView{

@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.quality.open",
+      "description": "Open the missing-rate panel for the loaded rows",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.quality.title",
+      "description": "Title of the data-quality panel",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.quality.help",
+      "description": "Explains that missing rates use loaded rows, how the list is sorted, and what a count does",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.quality.empty",
+      "description": "A page with no rows has no missing-rate denominator",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.quality.unavailable",
+      "description": "A column is missing a returned cell, so it has no missing rate",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.quality.jump",
+      "description": "Move the grid to the first missing value in this column",
+      "platforms": ["desktop"],
+      "parameters": {
+        "column": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.quality.open": "Missing rates",
+      "desktop.science.grid.quality.title": "Data quality",
+      "desktop.science.grid.quality.help": "Counts missing values in the loaded rows and sorts columns from the highest missing rate. A page with no rows has no denominator. Choose a count to go to the first missing value in that column. Each column keeps its own missing rule.",
+      "desktop.science.grid.quality.empty": "This page has no rows, so the missing rate has no denominator.",
+      "desktop.science.grid.quality.unavailable": "This column has no missing rate because a loaded row did not return its value.",
+      "desktop.science.grid.quality.jump": "Go to the first missing value in {column}"
+    },
+    "zh-CN": {
+      "desktop.science.grid.quality.open": "缺失率",
+      "desktop.science.grid.quality.title": "数据质量",
+      "desktop.science.grid.quality.help": "统计已加载行里的缺失值，并按缺失率从高到低排列各列。没有行时没有分母。点缺失数可跳到该列第一个缺失值。每一列仍用自己的缺失规则。",
+      "desktop.science.grid.quality.empty": "这一页没有行，缺失率没有分母。",
+      "desktop.science.grid.quality.unavailable": "已加载的行里有未返回的值，这一列没有缺失率。",
+      "desktop.science.grid.quality.jump": "跳到 {column} 的第一个缺失值"
+    }
+  }
+}
