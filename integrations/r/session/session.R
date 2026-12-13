@@ -27,6 +27,9 @@ local({
   # that root for profiles, and keep it fixed even after a console setwd().
   project <- getwd()
   project_file <- NULL
+  # What this process actually did with the selected .Rproj. Workspace and
+  # history settings stay recorded and unused; project scripts are not run.
+  project_report <- NULL
   initialized <- FALSE
   has_renv <- function() {
     any(file.exists(file.path(project, c("renv.lock", "renv/activate.R", "renv/settings.json"))))
@@ -80,19 +83,202 @@ local({
     ), sep = "")
   }
 
-  initialize_project <- function() {
-    files <- list.files(project, pattern = "\\.Rproj$", ignore.case = TRUE, full.names = TRUE)
-    if (length(files)) {
-      preferred <- file.path(project, paste0(basename(project), ".Rproj"))
-      project_file <<- if (preferred %in% files) preferred else files[1L]
-      # .Rproj records are separated by blank lines, so a field can live
-      # in any row of the DCF table.
-      tryCatch({
-        settings <- read.dcf(project_file, fields = "Encoding")
-        encoding <- stats::na.omit(settings[, "Encoding"])
-        if (length(encoding) && encoding[1L] %in% iconvlist()) options(encoding = encoding[1L])
-      }, error = function(e) warning(conditionMessage(e)))
+  # Blank lines separate DCF records. The first Encoding entry wins, even
+  # when it is empty, so a later record cannot override a damaged one.
+  # Only a name R itself accepts is applied. RestoreWorkspace, history and
+  # indent stay in the report and never load .RData or source a project script.
+  project_bytes_limit <- 256L * 1024L
+  project_field_limit <- 128L
+
+  project_blank <- function(file = "") {
+    list(
+      file = file, others = list(), encodingApplied = FALSE, problem = "", line = 0L,
+      workspaceRestore = "none", runsProjectScripts = FALSE, adopted = 0L, ignored = 0L,
+      fields = list()
+    )
+  }
+
+  project_trim <- function(value) {
+    gsub("^[ \t\n\v\f\r]+|[ \t\n\v\f\r]+$", "", value, perl = TRUE)
+  }
+
+  project_bad_utf8_line <- function(raw) {
+    line <- 1L
+    i <- 1L
+    n <- length(raw)
+    while (i <= n) {
+      byte <- as.integer(raw[[i]])
+      if (byte == 10L) {
+        line <- line + 1L
+        i <- i + 1L
+        next
+      }
+      need <- if (byte < 128L) 1L else if (byte >= 194L && byte <= 223L) 2L else if (byte >= 224L && byte <= 239L) 3L else if (byte >= 240L && byte <= 244L) 4L else 0L
+      if (!need || i + need - 1L > n) return(line)
+      if (need > 1L) {
+        for (j in seq_len(need - 1L)) {
+          cont <- as.integer(raw[[i + j]])
+          if (cont < 128L || cont > 191L) return(line)
+        }
+      }
+      i <- i + need
     }
+    line
+  }
+
+  project_bytes <- function(path) {
+    link <- suppressWarnings(Sys.readlink(path))
+    if (length(link) == 1L && !is.na(link) && nzchar(link)) return(list(problem = "not_file"))
+    info <- suppressWarnings(file.info(path, extra_cols = FALSE))
+    if (length(info$isdir) != 1L || is.na(info$isdir[[1L]]) || isTRUE(info$isdir[[1L]])) {
+      return(list(problem = "not_file"))
+    }
+    size <- info$size[[1L]]
+    if (length(size) != 1L || is.na(size) || size < 0 || size > project_bytes_limit) {
+      return(list(problem = "too_large"))
+    }
+    raw <- readBin(path, "raw", n = size + 1L)
+    if (length(raw) != size) return(list(problem = "malformed", line = 1L))
+    if (!length(raw)) return(list(text = ""))
+    text <- rawToChar(raw)
+    if (!validUTF8(text)) return(list(problem = "malformed", line = project_bad_utf8_line(raw)))
+    Encoding(text) <- "UTF-8"
+    list(text = text)
+  }
+
+  project_scan <- function(text) {
+    text <- gsub("\r\n", "\n", text, fixed = TRUE)
+    text <- gsub("\r", "\n", text, fixed = TRUE)
+    lines <- if (nzchar(text)) strsplit(text, "\n", fixed = TRUE)[[1L]] else character()
+    records <- list()
+    current <- list()
+    flush_record <- function() {
+      if (!length(current)) return()
+      index <- new.env(parent = emptyenv())
+      collapsed <- list()
+      for (field in current) {
+        field$value <- project_trim(field$value)
+        slot <- index[[field$name]]
+        if (is.null(slot)) {
+          collapsed[[length(collapsed) + 1L]] <- field
+          index[[field$name]] <- length(collapsed)
+        } else collapsed[[slot]] <- field
+      }
+      records[[length(records) + 1L]] <<- collapsed
+      current <<- list()
+    }
+    for (i in seq_along(lines)) {
+      line <- lines[[i]]
+      if (!nzchar(project_trim(line))) {
+        flush_record()
+        next
+      }
+      if (startsWith(line, "#")) next
+      if (startsWith(line, " ") || startsWith(line, "\t")) {
+        if (!length(current)) return(list(problem = "malformed", line = i))
+        rest <- sub("^[ \t]+", "", line)
+        if (nzchar(rest)) {
+          last <- current[[length(current)]]
+          last$value <- paste0(last$value, "\n", rest)
+          current[[length(current)]] <- last
+        }
+        next
+      }
+      colon <- regexpr(":", line, fixed = TRUE)
+      if (colon <= 1L) return(list(problem = "malformed", line = i))
+      name <- project_trim(substr(line, 1L, colon - 1L))
+      if (!nzchar(name) || nchar(name) > 256L) return(list(problem = "malformed", line = i))
+      current[[length(current) + 1L]] <- list(
+        name = name, value = substr(line, colon + 1L, nchar(line)), line = i
+      )
+    }
+    flush_record()
+    flat <- list()
+    winner <- NULL
+    for (record in records) {
+      for (field in record) {
+        flat[[length(flat) + 1L]] <- field
+        if (is.null(winner) && identical(field$name, "Encoding")) winner <- field
+      }
+    }
+    list(fields = flat, winner = winner)
+  }
+
+  project_show <- function(value) {
+    if (nchar(value) <= 256L) return(value)
+    paste0(substr(value, 1L, 255L), "\u2026")
+  }
+
+  read_project <- function() {
+    files <- list.files(project, pattern = "\\.Rproj$", ignore.case = TRUE, full.names = TRUE)
+    if (!length(files)) return(project_blank())
+    preferred <- file.path(project, paste0(basename(project), ".Rproj"))
+    project_file <<- if (preferred %in% files) preferred else files[[1L]]
+    report <- project_blank(basename(project_file))
+    others <- basename(files)
+    others <- others[others != report$file]
+    if (length(others) > 63L) {
+      report$othersTruncated <- TRUE
+      others <- utils::head(others, 63L)
+    }
+    if (length(others)) report$others <- as.list(others)
+    loaded <- project_bytes(project_file)
+    if (!is.null(loaded$problem)) {
+      report$problem <- loaded$problem
+      if (!is.null(loaded$line)) report$line <- loaded$line
+      return(report)
+    }
+    scanned <- project_scan(loaded$text)
+    parsed <- tryCatch(read.dcf(project_file, fields = "Encoding"), error = function(e) e)
+    if (inherits(parsed, "error") || !is.null(scanned$problem)) {
+      if (inherits(parsed, "error")) warning(conditionMessage(parsed))
+      report$problem <- if (!is.null(scanned$problem)) scanned$problem else "malformed"
+      report$line <- if (!is.null(scanned$line)) scanned$line else 0L
+      return(report)
+    }
+    # na.omit keeps an empty entry. That empty entry, not a later UTF-8
+    # record, is the one this session considers.
+    encoding <- stats::na.omit(parsed[, "Encoding"])
+    chosen <- if (length(encoding)) encoding[[1L]] else NULL
+    applied <- isTRUE(length(encoding) && encoding[[1L]] %in% iconvlist())
+    if (applied) options(encoding = encoding[[1L]])
+    winner <- scanned$winner
+    if (!is.null(chosen)) {
+      report$encoding <- project_show(chosen)
+      if (!is.null(winner) && identical(winner$value, chosen)) report$encodingLine <- winner$line
+      report$encodingApplied <- applied
+      if (!applied) {
+        report$problem <- "encoding"
+        report$line <- if (!is.null(report$encodingLine)) report$encodingLine else 0L
+      }
+    }
+    listed <- list()
+    ignored <- 0L
+    adopted <- 0L
+    for (field in scanned$fields) {
+      status <- "ignored"
+      if (!is.null(winner) && !is.null(chosen) &&
+          identical(field$name, "Encoding") && identical(field$line, winner$line) &&
+          identical(field$value, chosen)) {
+        status <- if (applied) "adopted" else "corrupt"
+      }
+      if (status == "ignored") ignored <- ignored + 1L else if (status == "adopted") adopted <- adopted + 1L
+      if (length(listed) >= project_field_limit) {
+        report$fieldsTruncated <- TRUE
+        next
+      }
+      listed[[length(listed) + 1L]] <- list(
+        name = field$name, value = project_show(field$value), line = field$line, status = status
+      )
+    }
+    report$fields <- listed
+    report$adopted <- adopted
+    report$ignored <- ignored
+    report
+  }
+
+  initialize_project <- function() {
+    project_report <<- read_project()
     if (has_renv()) {
       # Use the installed renv directly. Sourcing activate.R can bootstrap
       # packages from the network before the user has asked for a restore.
@@ -3801,6 +3987,14 @@ local({
       start = {
         welcome()
         project_info()
+        reply$project <<- project_report
+      },
+      projectFile = {
+        if (length(path)) stop("This operation does not accept an object path")
+        if (any(c("code", "restore", "run", "render", "eval", "knit") %in% names(request))) {
+          stop("This operation does not restore the workspace or run project scripts")
+        }
+        reply$project <<- project_report
       },
       execute = {
         active_plot_source <<- accepted_plot_source(request[["plotSource"]])

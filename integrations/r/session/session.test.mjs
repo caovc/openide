@@ -3878,6 +3878,188 @@ test("Quarto chunk source returns one closed R chunk without running neighbors",
   }
 });
 
+test("project file reports the selected encoding and does not restore or run scripts", { timeout: 180000 }, t => {
+  const { run, project } = fixture(t);
+  const selected = join(project, "project.Rproj");
+  const source = [
+    "Version: 1.0",
+    "RestoreWorkspace: Yes",
+    "SaveWorkspace: Default",
+    "AlwaysSaveHistory: No",
+    "DisableExecuteRprofile: No",
+    "NumSpacesForTab: 8",
+    "",
+    "# comment does not split the record",
+    "Encoding: UTF-8",
+    "Label: 净额",
+  ].join("\n") + "\n";
+  writeFileSync(join(project, "other.Rproj"), "Encoding: latin1\nRestoreWorkspace: Yes\n");
+  writeFileSync(selected, source);
+  writeFileSync(join(project, ".Rprofile"), 'profile_ran <- TRUE\nwriteLines("ran", "profile-ran.txt")\n');
+  const rdata = join(project, ".RData");
+  const saved = spawnSync("Rscript", ["--vanilla", "-e",
+    `keep <- "secret-keep"; save(keep, file=${JSON.stringify(rdata)})`],
+  { encoding: "utf8", timeout: 30000 });
+  assert.equal(saved.status, 0, saved.stderr);
+  const field = (report, name, line) => report.fields.find(item => item.name === name && item.line === line);
+  const untouched = () => {
+    assert.equal(existsSync(join(project, "profile-ran.txt")), false);
+    assert.equal(readFileSync(join(project, ".Rprofile"), "utf8"), 'profile_ran <- TRUE\nwriteLines("ran", "profile-ran.txt")\n');
+  };
+
+  const [start, again, state, ...rejected] = run(
+    { op: "start" },
+    { op: "projectFile" },
+    execute('cat(getOption("encoding"), exists("keep", inherits=FALSE), exists("profile_ran", inherits=FALSE), sep="|")'),
+    { op: "projectFile", code: 'keep <- "secret-keep"' },
+    { op: "projectFile", restore: true },
+    { op: "projectFile", run: true },
+    { op: "projectFile", render: true },
+    { op: "projectFile", objectPath: [1] },
+    { op: "projectFile", environment: "package:base" },
+  );
+  assert.equal(start.ok, true, start.error);
+  assert.equal(start.log, "");
+  assert.equal(again.ok, true, again.error);
+  assert.deepEqual(again.project, start.project);
+  const report = start.project;
+  assert.equal(report.file, "project.Rproj");
+  assert.deepEqual(report.others, ["other.Rproj"]);
+  assert.equal(report.encoding, "UTF-8");
+  assert.equal(report.encodingLine, 9);
+  assert.equal(report.encodingApplied, true);
+  assert.equal(report.problem, "");
+  assert.equal(report.line, 0);
+  assert.equal(report.workspaceRestore, "none");
+  assert.equal(report.runsProjectScripts, false);
+  assert.equal(report.adopted, 1);
+  assert.equal(field(report, "Encoding", 9).status, "adopted");
+  assert.equal(field(report, "Encoding", 9).value, "UTF-8");
+  assert.deepEqual(field(report, "RestoreWorkspace", 2),
+    { name: "RestoreWorkspace", value: "Yes", line: 2, status: "ignored" });
+  assert.deepEqual(field(report, "NumSpacesForTab", 6),
+    { name: "NumSpacesForTab", value: "8", line: 6, status: "ignored" });
+  assert.deepEqual(field(report, "DisableExecuteRprofile", 5),
+    { name: "DisableExecuteRprofile", value: "No", line: 5, status: "ignored" });
+  assert.deepEqual(field(report, "Label", 10),
+    { name: "Label", value: "净额", line: 10, status: "ignored" });
+  assert.equal(report.fields.filter(item => item.status === "ignored").length, report.ignored);
+  assert.equal(state.output.replaceAll("\r\n", "\n").trim(), "UTF-8|FALSE|FALSE");
+  const refused = /does not restore the workspace or run project scripts/;
+  for (const reply of rejected.slice(0, 4)) {
+    assert.equal(reply.ok, false, reply.error);
+    assert.match(reply.error, refused);
+    assert.equal(reply.project, undefined);
+  }
+  assert.match(rejected[4].error, /object path/);
+  assert.match(rejected[5].error, /package environment/);
+  untouched();
+  assert.equal(readFileSync(selected, "utf8"), source);
+
+  writeFileSync(selected, "Encoding:\n\nEncoding: UTF-8\n");
+  const [blocked, blockedState] = run(
+    { op: "start" },
+    execute('cat(getOption("encoding"), exists("keep", inherits=FALSE), exists("profile_ran", inherits=FALSE), sep="|")'),
+  );
+  assert.equal(blocked.ok, true, blocked.error);
+  assert.equal(blocked.project.file, "project.Rproj");
+  assert.equal(blocked.project.encoding, "");
+  assert.equal(blocked.project.encodingLine, 1);
+  assert.equal(blocked.project.encodingApplied, false);
+  assert.equal(blocked.project.problem, "encoding");
+  assert.equal(blocked.project.line, 1);
+  assert.equal(blocked.project.workspaceRestore, "none");
+  assert.equal(blocked.project.runsProjectScripts, false);
+  assert.deepEqual(field(blocked.project, "Encoding", 1),
+    { name: "Encoding", value: "", line: 1, status: "corrupt" });
+  assert.deepEqual(field(blocked.project, "Encoding", 3),
+    { name: "Encoding", value: "UTF-8", line: 3, status: "ignored" });
+  assert.equal(blockedState.output.replaceAll("\r\n", "\n").trim(), "native.enc|FALSE|FALSE");
+  untouched();
+
+  writeFileSync(selected, "Encoding: UTF-8 # tail\nLabel: 净额\n");
+  const [damaged, damagedState] = run(
+    { op: "projectFile" },
+    execute('cat(getOption("encoding"))'),
+  );
+  assert.equal(damaged.ok, true, damaged.error);
+  assert.equal(damaged.project.file, "project.Rproj");
+  assert.deepEqual(damaged.project.others, ["other.Rproj"]);
+  assert.equal(damaged.project.encoding, "UTF-8 # tail");
+  assert.equal(damaged.project.encodingLine, 1);
+  assert.equal(damaged.project.encodingApplied, false);
+  assert.equal(damaged.project.problem, "encoding");
+  assert.equal(damaged.project.line, 1);
+  assert.equal(field(damaged.project, "Encoding", 1).status, "corrupt");
+  assert.equal(damaged.project.encoding === "latin1", false);
+  assert.equal(damagedState.output.replaceAll("\r\n", "\n").trim(), "native.enc");
+  untouched();
+
+  writeFileSync(selected, "Encoding: UTF-8\nnot a field\n");
+  const [malformed, malformedState] = run(
+    { op: "start" },
+    execute('cat(getOption("encoding"), exists("keep", inherits=FALSE), sep="|")'),
+  );
+  assert.equal(malformed.ok, true, malformed.error);
+  assert.match(malformed.log, /not a field/);
+  assert.equal(malformed.project.problem, "malformed");
+  assert.equal(malformed.project.line, 2);
+  assert.equal(malformed.project.encodingApplied, false);
+  assert.equal(malformed.project.encoding, undefined);
+  assert.equal(malformed.project.runsProjectScripts, false);
+  assert.equal(malformedState.output.replaceAll("\r\n", "\n").trim(), "native.enc|FALSE");
+  untouched();
+
+  writeFileSync(selected, Buffer.concat([
+    Buffer.from("Encoding: UTF-8\n"),
+    Buffer.from([0xff]),
+    Buffer.from("\n"),
+  ]));
+  const [bytes] = run({ op: "projectFile" });
+  assert.equal(bytes.ok, true, bytes.error);
+  assert.equal(bytes.project.problem, "malformed");
+  assert.equal(bytes.project.line, 2);
+  assert.equal(bytes.project.encodingApplied, false);
+  assert.equal(bytes.project.file, "project.Rproj");
+  untouched();
+
+  writeFileSync(selected, Buffer.concat([
+    Buffer.from("Encoding: UTF-8\n"),
+    Buffer.alloc(projectBytes(), 0x41),
+  ]));
+  const [huge, hugeState] = run(
+    { op: "projectFile" },
+    execute('cat(getOption("encoding"))'),
+  );
+  assert.equal(huge.ok, true, huge.error);
+  assert.equal(huge.project.problem, "too_large");
+  assert.equal(huge.project.encodingApplied, false);
+  assert.equal(huge.project.fields.length, 0);
+  assert.equal(JSON.stringify(huge.project).includes("AAAA"), false);
+  assert.equal(hugeState.output.replaceAll("\r\n", "\n").trim(), "native.enc");
+  untouched();
+
+  rmSync(selected);
+  mkdirSync(selected);
+  const [directory, directoryState] = run(
+    { op: "projectFile" },
+    execute('cat(getOption("encoding"), exists("keep", inherits=FALSE), sep="|")'),
+  );
+  assert.equal(directory.ok, true, directory.error);
+  assert.equal(directory.project.problem, "not_file");
+  assert.equal(directory.project.file, "project.Rproj");
+  assert.deepEqual(directory.project.others, ["other.Rproj"]);
+  assert.equal(directory.project.encodingApplied, false);
+  assert.equal(directory.project.encoding, undefined);
+  assert.equal(directory.project.runsProjectScripts, false);
+  assert.equal(directoryState.output.replaceAll("\r\n", "\n").trim(), "native.enc|FALSE");
+  untouched();
+});
+
+function projectBytes() {
+  return 256 * 1024;
+}
+
 async function settleJob(send, job) {
   const deadline = Date.now() + 10000;
   while (job.state === "running") {
