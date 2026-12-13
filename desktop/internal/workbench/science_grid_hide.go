@@ -9,18 +9,32 @@ import (
 )
 
 // columnShown reports whether a loaded column is on screen. The row index
-// is always shown. Nil keptColumns means the whole loaded window.
+// is always shown. Nil keptColumns means the whole loaded window, except a
+// column this page temporarily hid as a constant.
 func (g *scienceGrid) columnShown(local int) bool {
 	if local <= 0 {
 		return true
 	}
 	if len(g.keptColumns) == 0 || g.page == nil {
-		return true
+		return !g.constantSuppressed(local)
 	}
 	if local > len(g.page.Columns) {
 		return false
 	}
-	return slices.Contains(g.keptColumns, g.page.ColumnOffset+local)
+	if !slices.Contains(g.keptColumns, g.page.ColumnOffset+local) {
+		return false
+	}
+	return !g.constantSuppressed(local)
+}
+
+// constantSuppressed reports a loaded column hidden by the quality panel.
+// An out-of-range index is not suppressed: an empty keep-list still shows
+// every loaded column, including ones past the current schema.
+func (g *scienceGrid) constantSuppressed(local int) bool {
+	if len(g.suppressedConstants) == 0 || g.page == nil || local < 1 || local > len(g.page.Columns) {
+		return false
+	}
+	return slices.Contains(g.suppressedConstants, g.page.ColumnOffset+local)
 }
 
 // columnsToKeep is the loaded columns that stay. A rectangle that contains

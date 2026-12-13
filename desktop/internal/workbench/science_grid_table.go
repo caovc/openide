@@ -40,6 +40,12 @@ type gridPresentation struct {
 	// others. Nil shows the loaded window in source order. It is display
 	// only: the page, query and totals stay put, and Cell keeps loaded indexes.
 	keptColumns []int
+	// suppressedConstants is the absolute columns taken off this loaded
+	// window because that page called them constants. Nil shows them again.
+	// All-missing columns are not constants and are never listed here.
+	// A different table or column window clears the list. The page, query
+	// and totals stay put.
+	suppressedConstants []int
 	// digitFormats is a fixed decimal count for one absolute column.
 	// It changes only the single-line preview. Detail, copy, sort, filter
 	// and export keep the text the session returned.

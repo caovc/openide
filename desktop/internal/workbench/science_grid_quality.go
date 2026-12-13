@@ -77,6 +77,49 @@ func gridQualityShare(missing, rows int) string {
 	return strconv.Itoa(missing) + "/" + strconv.Itoa(rows)
 }
 
+func qualityHasLoadedConstant(q *gridQuality) bool {
+	if q == nil {
+		return false
+	}
+	for _, col := range q.columns {
+		if col.constant == gridConstantSame || col.constant == gridConstantNonMissing {
+			return true
+		}
+	}
+	return false
+}
+
+// hideLoadedConstants takes entire-column and non-missing constants off the
+// current view. An all-missing column stays. This reads only the quality
+// pass for the accepted page, so it does not scan another window or send a
+// table request.
+func (g *scienceGrid) hideLoadedConstants() bool {
+	q := g.overview.quality
+	if !q.current(g) {
+		return false
+	}
+	hide := make([]int, 0, len(q.columns))
+	for _, col := range q.columns {
+		if col.constant != gridConstantSame && col.constant != gridConstantNonMissing {
+			continue
+		}
+		hide = append(hide, g.page.ColumnOffset+col.index+1)
+	}
+	if len(hide) == 0 {
+		return false
+	}
+	slices.Sort(hide)
+	if slices.Equal(g.suppressedConstants, hide) {
+		return false
+	}
+	g.suppressedConstants = hide
+	return true
+}
+
+func (g *scienceGrid) showLoadedConstants() {
+	g.suppressedConstants = nil
+}
+
 func qualityConstantLabel(lang i18n.Language, item gridQualityColumn) string {
 	switch item.constant {
 	case gridConstantSame:
@@ -225,6 +268,19 @@ func (a *App) scienceGridQuality(c ui.C, g *scienceGrid, height float32) {
 				Tooltip(i18n.Shared(lang, "desktop.science.grid.quality.help"))
 		})
 		ui.Divider(c)
+		if len(g.suppressedConstants) > 0 {
+			show := ui.Button(c.Part("constants"), i18n.Shared(lang, "desktop.science.grid.quality.showConstants")).Small().FillWidth().Icon(icons.Undo2).
+				Tooltip(i18n.Shared(lang, "desktop.science.grid.quality.constantHideTip"))
+			if show.Clicked() {
+				g.showLoadedConstants()
+			}
+		} else if qualityHasLoadedConstant(q) {
+			hide := ui.Button(c.Part("constants"), i18n.Shared(lang, "desktop.science.grid.quality.hideConstants")).Small().FillWidth().Icon(icons.EyeOff).
+				Tooltip(i18n.Shared(lang, "desktop.science.grid.quality.constantHideTip"))
+			if hide.Clicked() {
+				g.hideLoadedConstants()
+			}
+		}
 		if q.rows == 0 {
 			ui.Paragraph(c, i18n.Shared(lang, "desktop.science.grid.quality.empty"), 3).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
 		}

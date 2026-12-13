@@ -54,6 +54,21 @@
       "id": "desktop.science.grid.quality.constantMissing",
       "description": "Loaded column in which every value is missing, so it has no constant",
       "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.quality.hideConstants",
+      "description": "Temporarily hide loaded columns that are entire-column or non-missing constants",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.quality.showConstants",
+      "description": "Show the loaded columns that were temporarily hidden as constants",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.quality.constantHideTip",
+      "description": "Explains that temporary hide covers loaded-page constants only, leaves an entirely missing column visible, and does not change the table or query",
+      "platforms": ["desktop"]
     }
   ],
   "locales": {
@@ -64,6 +79,9 @@
       "desktop.science.grid.quality.constantSame": "Entire column {value}",
       "desktop.science.grid.quality.constantValues": "Non-missing constant {value}",
       "desktop.science.grid.quality.constantMissing": "All missing",
+      "desktop.science.grid.quality.hideConstants": "Temporarily hide constants",
+      "desktop.science.grid.quality.showConstants": "Show constant columns",
+      "desktop.science.grid.quality.constantHideTip": "Hides an entire-column constant and a non-missing constant on this loaded page. An entirely missing column stays visible. The loaded table and its query stay unchanged.",
       "desktop.science.grid.quality.empty": "This page has no rows, so the missing rate has no denominator.",
       "desktop.science.grid.quality.unavailable": "This column has no missing rate because a loaded row did not return its value.",
       "desktop.science.grid.quality.jump": "Go to the first missing value in {column}"
@@ -75,6 +93,9 @@
       "desktop.science.grid.quality.constantSame": "全列相同 {value}",
       "desktop.science.grid.quality.constantValues": "非缺失值恒定 {value}",
       "desktop.science.grid.quality.constantMissing": "全缺失",
+      "desktop.science.grid.quality.hideConstants": "临时隐藏常量列",
+      "desktop.science.grid.quality.showConstants": "显示常量列",
+      "desktop.science.grid.quality.constantHideTip": "临时隐藏这一已加载页上的全列相同列和非缺失值恒定列。整列缺失的列仍显示。已加载的表和查询保持不变。",
       "desktop.science.grid.quality.empty": "这一页没有行，缺失率没有分母。",
       "desktop.science.grid.quality.unavailable": "已加载的行里有未返回的值，这一列没有缺失率。",
       "desktop.science.grid.quality.jump": "跳到 {column} 的第一个缺失值"

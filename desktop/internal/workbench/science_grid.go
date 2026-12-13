@@ -92,6 +92,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 			g.active = 0
 			g.export.raw = false
 			g.keptColumns = nil
+			g.suppressedConstants = nil
 		}
 		g.detail = gridDetail{}
 		g.cells = gridCells{}
