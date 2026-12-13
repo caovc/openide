@@ -669,8 +669,12 @@ func (t Task) exprSQL(e Expr, depth int, nodes *int) (string, bool, error) {
 		return "", false, ErrTask
 	}
 	switch {
+	case e.Call != "":
+		return t.callSQL(e, depth, nodes)
+	case len(e.Whens) > 0 || e.Else != nil:
+		return t.caseSQL(e, depth, nodes)
 	case e.Op != "":
-		if e.Column != 0 || e.Value != "" || e.Numeric || len(e.Args) != 2 {
+		if e.Column != 0 || e.Value != "" || e.Numeric || len(e.Args) != 2 || e.Call != "" || len(e.Whens) != 0 || e.Else != nil {
 			return "", false, ErrTask
 		}
 		symbol := map[string]string{"add": "+", "sub": "-", "mul": "*", "div": "/"}[e.Op]
@@ -690,7 +694,7 @@ func (t Task) exprSQL(e Expr, depth int, nodes *int) (string, bool, error) {
 		}
 		return "(" + left + " " + symbol + " " + right + ")", true, nil
 	case e.Column != 0:
-		if e.Value != "" || e.Numeric || len(e.Args) != 0 {
+		if e.Value != "" || e.Numeric || len(e.Args) != 0 || e.Op != "" || e.Call != "" || len(e.Whens) != 0 || e.Else != nil {
 			return "", false, ErrTask
 		}
 		col, sql, err := t.field(e.Column)
@@ -699,7 +703,7 @@ func (t Task) exprSQL(e Expr, depth int, nodes *int) (string, bool, error) {
 		}
 		return sql, col.Numeric, nil
 	case e.Value != "":
-		if len(e.Args) != 0 {
+		if len(e.Args) != 0 || e.Column != 0 || e.Op != "" || e.Call != "" || len(e.Whens) != 0 || e.Else != nil {
 			return "", false, ErrTask
 		}
 		if !text(e.Value, 512) {
@@ -719,4 +723,202 @@ func (t Task) exprSQL(e Expr, depth int, nodes *int) (string, bool, error) {
 	default:
 		return "", false, ErrTask
 	}
+}
+
+// canonicalFn returns the SQL spelling of an allow-listed function.
+// Caller spelling is never copied into the program.
+// One-argument SUM, MEAN, COUNT, N and NMISS are PROC SQL summary
+// functions. Two or more arguments use the SAS row function where SAS
+// defines that form. COUNT also accepts the SAS character form of two or
+// three character arguments. Every other name is rejected.
+func canonicalFn(name string) (string, bool) {
+	switch strings.ToLower(name) {
+	case "sum":
+		return "sum", true
+	case "mean":
+		return "mean", true
+	case "count":
+		return "count", true
+	case "n":
+		return "n", true
+	case "nmiss":
+		return "nmiss", true
+	case "upcase":
+		return "upcase", true
+	case "lowcase":
+		return "lowcase", true
+	case "strip":
+		return "strip", true
+	case "substr":
+		return "substr", true
+	case "coalesce":
+		return "coalesce", true
+	case "ifn":
+		return "ifn", true
+	case "ifc":
+		return "ifc", true
+	default:
+		return "", false
+	}
+}
+
+func callArity(name string, n int) bool {
+	switch name {
+	case "sum", "mean", "n", "nmiss":
+		return n >= 1 && n <= maxExprNodes
+	case "count":
+		return n >= 1 && n <= 3
+	case "upcase", "lowcase", "strip":
+		return n == 1
+	case "substr":
+		return n == 2 || n == 3
+	case "coalesce":
+		return n >= 2 && n <= maxExprNodes
+	case "ifn", "ifc":
+		return n == 3 || n == 4
+	default:
+		return false
+	}
+}
+
+func needNumeric(numeric bool) error {
+	if !numeric {
+		return ErrNumeric
+	}
+	return nil
+}
+
+func needCharacter(numeric bool) error {
+	if numeric {
+		return ErrTask
+	}
+	return nil
+}
+
+func callResult(name string, numeric []bool) (bool, error) {
+	switch name {
+	case "sum", "mean", "ifn":
+		for _, n := range numeric {
+			if err := needNumeric(n); err != nil {
+				return false, err
+			}
+		}
+		return true, nil
+	case "n", "nmiss":
+		return true, nil
+	case "count":
+		if len(numeric) == 1 {
+			return true, nil
+		}
+		for _, n := range numeric {
+			if err := needCharacter(n); err != nil {
+				return false, err
+			}
+		}
+		return true, nil
+	case "upcase", "lowcase", "strip":
+		if err := needCharacter(numeric[0]); err != nil {
+			return false, err
+		}
+		return false, nil
+	case "substr":
+		if err := needCharacter(numeric[0]); err != nil {
+			return false, err
+		}
+		for _, n := range numeric[1:] {
+			if err := needNumeric(n); err != nil {
+				return false, err
+			}
+		}
+		return false, nil
+	case "coalesce":
+		for _, n := range numeric[1:] {
+			if n != numeric[0] {
+				return false, ErrTask
+			}
+		}
+		return numeric[0], nil
+	case "ifc":
+		if err := needNumeric(numeric[0]); err != nil {
+			return false, err
+		}
+		for _, n := range numeric[1:] {
+			if err := needCharacter(n); err != nil {
+				return false, err
+			}
+		}
+		return false, nil
+	default:
+		return false, ErrTask
+	}
+}
+
+func (t Task) callSQL(e Expr, depth int, nodes *int) (string, bool, error) {
+	if e.Op != "" || e.Column != 0 || e.Value != "" || e.Numeric || len(e.Whens) != 0 || e.Else != nil {
+		return "", false, ErrTask
+	}
+	name, ok := canonicalFn(e.Call)
+	if !ok || !callArity(name, len(e.Args)) {
+		return "", false, ErrTask
+	}
+	args := make([]string, len(e.Args))
+	numeric := make([]bool, len(e.Args))
+	for i, arg := range e.Args {
+		sql, num, err := t.exprSQL(arg, depth+1, nodes)
+		if err != nil {
+			return "", false, err
+		}
+		args[i], numeric[i] = sql, num
+	}
+	outNumeric, err := callResult(name, numeric)
+	if err != nil {
+		return "", false, err
+	}
+	return name + "(" + strings.Join(args, ", ") + ")", outNumeric, nil
+}
+
+func (t Task) caseSQL(e Expr, depth int, nodes *int) (string, bool, error) {
+	if e.Op != "" || e.Call != "" || e.Column != 0 || e.Value != "" || e.Numeric || len(e.Args) != 0 || len(e.Whens) == 0 {
+		return "", false, ErrTask
+	}
+	var b strings.Builder
+	b.WriteString("(case")
+	var resultNumeric bool
+	for i, arm := range e.Whens {
+		if arm.When.Or {
+			return "", false, ErrTask
+		}
+		pred, err := t.predicate(arm.When)
+		if err != nil {
+			return "", false, err
+		}
+		result, numeric, err := t.exprSQL(arm.Then, depth+1, nodes)
+		if err != nil {
+			return "", false, err
+		}
+		if i == 0 {
+			resultNumeric = numeric
+			b.WriteString(" when ")
+		} else if numeric != resultNumeric {
+			return "", false, ErrTask
+		} else {
+			b.WriteString("\n      when ")
+		}
+		b.WriteString(pred)
+		b.WriteString(" then ")
+		b.WriteString(result)
+	}
+	if e.Else != nil {
+		result, numeric, err := t.exprSQL(*e.Else, depth+1, nodes)
+		if err != nil {
+			return "", false, err
+		}
+		if numeric != resultNumeric {
+			return "", false, ErrTask
+		}
+		b.WriteString("\n      else ")
+		b.WriteString(result)
+	}
+	b.WriteString(" end)")
+	return b.String(), resultNumeric, nil
 }

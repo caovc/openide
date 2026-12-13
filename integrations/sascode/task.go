@@ -128,17 +128,29 @@ type Computed struct {
 	Expr  Expr
 }
 
+// CaseWhen is one searched CASE arm. When is one predicate in the same
+// form as Filter, including missing, present and contains. Or is rejected.
+// Then is an expression. Nested filter groups are not a CASE condition.
+type CaseWhen struct {
+	When Filter
+	Then Expr
+}
+
 // Expr is a closed expression, never a fragment of SAS text.
-// Set Column, or Value, or Op with exactly two Args.
-// Op is add, sub, mul or div, and both sides must be numeric.
-// Value is a character literal unless Numeric is set.
-// Function calls and CASE are not part of this expression language.
+// Set one of Column, Value, Op, Call, or Whens.
+// Op is add, sub, mul or div, with exactly two numeric Args.
+// Value is a character literal unless Numeric is set. Quotes are doubled.
+// Call is an allow-listed function. Args are expressions and may nest.
+// Whens is a searched CASE. Else is optional and is also an expression.
 type Expr struct {
 	Column  int
 	Value   string
 	Numeric bool
 	Op      string
 	Args    []Expr
+	Call    string
+	Whens   []CaseWhen
+	Else    *Expr
 }
 
 // Task column references are one-based, with joined fields following the

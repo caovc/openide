@@ -287,6 +287,252 @@ func TestQueryComputedColumn(t *testing.T) {
 	expectErr(t, q, ErrTask)
 }
 
+func functionQuery() Task {
+	return Task{
+		Mode: "query", Source: sales(), Target: "WORK.REPORT", Columns: []int{1},
+		Computed: []Computed{
+			{Alias: "folded", Expr: Expr{Call: "UpCase", Args: []Expr{
+				{Call: "lowcase", Args: []Expr{{Call: "STRIP", Args: []Expr{{Column: 1}}}}},
+			}}},
+			{Alias: "total", Expr: Expr{Call: "SUM", Args: []Expr{
+				{Column: 2}, {Column: 3}, {Value: "1.5", Numeric: true},
+			}}},
+			{Alias: "average", Expr: Expr{Call: "mean", Args: []Expr{{Column: 2}, {Column: 3}}}},
+			{Alias: "nvalues", Expr: Expr{Call: "count", Args: []Expr{{Column: 2}}}},
+			{Alias: "hits", Expr: Expr{Call: "COUNT", Args: []Expr{{Column: 1}, {Value: "E"}}}},
+			{Alias: "filled", Expr: Expr{Call: "n", Args: []Expr{{Column: 1}, {Column: 2}}}},
+			{Alias: "blankn", Expr: Expr{Call: "nmiss", Args: []Expr{{Column: 2}}}},
+			{Alias: "prefix", Expr: Expr{Call: "substr", Args: []Expr{
+				{Column: 1}, {Value: "1", Numeric: true}, {Value: "2", Numeric: true},
+			}}},
+			{Alias: "place", Expr: Expr{Call: "coalesce", Args: []Expr{{Column: 1}, {Value: "NA"}}}},
+			{Alias: "scaled", Expr: Expr{Call: "ifn", Args: []Expr{
+				{Column: 2}, {Column: 3}, {Value: "0", Numeric: true},
+			}}},
+			{Alias: "tag", Expr: Expr{Call: "ifc", Args: []Expr{
+				{Column: 2}, {Column: 1}, {Value: "none"},
+			}}},
+			{Alias: "shifted", Expr: Expr{Op: "add", Args: []Expr{
+				{Call: "sum", Args: []Expr{{Column: 2}, {Column: 3}}},
+				{Value: "1", Numeric: true},
+			}}},
+		},
+	}
+}
+
+func TestQueryComputedFunction(t *testing.T) {
+	const selectSQL = "select a.'region'n,\n" +
+		"         upcase(lowcase(strip(a.'region'n))) as 'folded'n,\n" +
+		"         sum(a.'amount'n, a.'qty'n, 1.5) as 'total'n,\n" +
+		"         mean(a.'amount'n, a.'qty'n) as 'average'n,\n" +
+		"         count(a.'amount'n) as 'nvalues'n,\n" +
+		"         count(a.'region'n, 'E') as 'hits'n,\n" +
+		"         n(a.'region'n, a.'amount'n) as 'filled'n,\n" +
+		"         nmiss(a.'amount'n) as 'blankn'n,\n" +
+		"         substr(a.'region'n, 1, 2) as 'prefix'n,\n" +
+		"         coalesce(a.'region'n, 'NA') as 'place'n,\n" +
+		"         ifn(a.'amount'n, a.'qty'n, 0) as 'scaled'n,\n" +
+		"         ifc(a.'amount'n, a.'region'n, 'none') as 'tag'n,\n" +
+		"         (sum(a.'amount'n, a.'qty'n) + 1) as 'shifted'n\n" +
+		"  from WORK.'Sales'n as a;\n" +
+		"quit;\n"
+	expectValidated(t, functionQuery(), "WORK.'REPORT'n", selectSQL)
+
+	quoted := Task{
+		Mode: "query", Target: "WORK.LABEL",
+		Source: Table{Name: "WORK.Sales", Columns: []Column{{"note", false}}},
+		Computed: []Computed{{Alias: "label", Expr: Expr{Call: "coalesce", Args: []Expr{
+			{Column: 1}, {Value: "a'; quit; %put &x;"},
+		}}}},
+	}
+	expectValidated(t, quoted, "WORK.'LABEL'n",
+		"select coalesce(a.'note'n, 'a''; quit; %put &x;') as 'label'n\n  from WORK.'Sales'n as a;\nquit;\n")
+
+	for _, tc := range []struct {
+		expr Expr
+		want string
+	}{
+		{Expr{Call: "mean", Args: []Expr{{Column: 2}}}, "mean(a.'amount'n)"},
+		{Expr{Call: "substr", Args: []Expr{{Column: 1}, {Value: "1", Numeric: true}}}, "substr(a.'region'n, 1)"},
+		{Expr{Call: "count", Args: []Expr{{Column: 1}, {Value: "e"}, {Value: "i"}}}, "count(a.'region'n, 'e', 'i')"},
+		{Expr{Call: "ifn", Args: []Expr{{Column: 2}, {Column: 3}, {Value: "0", Numeric: true}, {Value: "1", Numeric: true}}}, "ifn(a.'amount'n, a.'qty'n, 0, 1)"},
+		{Expr{Call: "ifc", Args: []Expr{{Column: 2}, {Column: 1}, {Value: "none"}, {Value: "miss"}}}, "ifc(a.'amount'n, a.'region'n, 'none', 'miss')"},
+	} {
+		q := Task{Mode: "query", Source: sales(), Target: "WORK.REPORT", Computed: []Computed{{Alias: "value", Expr: tc.expr}}}
+		code, err := q.Build()
+		if err != nil || !strings.Contains(code, tc.want) || !strings.Contains(code, "create table WORK.'REPORT'n") {
+			t.Fatalf("shape %s: %v\n%s", tc.want, err, code)
+		}
+		code, err = q.BuildValidation()
+		if err != nil || !strings.Contains(code, "validate select "+tc.want) || strings.Contains(code, "create table") {
+			t.Fatalf("shape validation %s: %v\n%s", tc.want, err, code)
+		}
+	}
+}
+
+func TestQueryComputedFunctionRejects(t *testing.T) {
+	bad := func(expr Expr, want error) {
+		t.Helper()
+		expectErr(t, Task{
+			Mode: "query", Source: sales(), Target: "WORK.REPORT",
+			Computed: []Computed{{Alias: "value", Expr: expr}},
+		}, want)
+	}
+	num := Expr{Column: 2}
+	ch := Expr{Column: 1}
+	one := Expr{Value: "1", Numeric: true}
+	for _, name := range []string{"put", "avg", "min", "max", "lower", "cats", "sum); quit; %put &x; (", " SUM", "sum "} {
+		bad(Expr{Call: name, Args: []Expr{num}}, ErrTask)
+	}
+	bad(Expr{Call: "sum"}, ErrTask)
+	bad(Expr{Call: "sum", Args: []Expr{ch}}, ErrNumeric)
+	bad(Expr{Call: "upcase", Args: []Expr{num}}, ErrTask)
+	bad(Expr{Call: "upcase", Args: []Expr{ch, ch}}, ErrTask)
+	bad(Expr{Call: "substr", Args: []Expr{ch}}, ErrTask)
+	bad(Expr{Call: "substr", Args: []Expr{num, one}}, ErrTask)
+	bad(Expr{Call: "substr", Args: []Expr{ch, ch}}, ErrNumeric)
+	bad(Expr{Call: "coalesce", Args: []Expr{ch}}, ErrTask)
+	bad(Expr{Call: "coalesce", Args: []Expr{ch, num}}, ErrTask)
+	bad(Expr{Call: "ifn", Args: []Expr{num, num}}, ErrTask)
+	bad(Expr{Call: "ifn", Args: []Expr{num, ch, num}}, ErrNumeric)
+	bad(Expr{Call: "ifc", Args: []Expr{ch, ch, ch}}, ErrNumeric)
+	bad(Expr{Call: "ifc", Args: []Expr{num, num, ch}}, ErrTask)
+	bad(Expr{Call: "count", Args: []Expr{num, num}}, ErrTask)
+	bad(Expr{Call: "count", Args: []Expr{ch, ch, ch, ch}}, ErrTask)
+	bad(Expr{Call: "sum", Op: "add", Args: []Expr{num, num}}, ErrTask)
+	bad(Expr{Call: "sum", Column: 2}, ErrTask)
+	bad(Expr{Call: "sum", Args: []Expr{{Value: "1;quit;", Numeric: true}}}, ErrTask)
+
+	q := functionQuery()
+	expr := Expr{Column: 2}
+	for i := 0; i < maxExprDepth; i++ {
+		expr = Expr{Call: "sum", Args: []Expr{expr, {Value: "1", Numeric: true}}}
+	}
+	q.Computed = []Computed{{Alias: "value", Expr: expr}}
+	expectErr(t, q, ErrTask)
+
+	var bushy func(int) Expr
+	bushy = func(depth int) Expr {
+		if depth == 0 {
+			return Expr{Value: "1", Numeric: true}
+		}
+		return Expr{Call: "sum", Args: []Expr{bushy(depth - 1), bushy(depth - 1)}}
+	}
+	q.Computed[0].Expr = bushy(5)
+	expectErr(t, q, ErrTask)
+}
+
+func caseQuery() Task {
+	return Task{
+		Mode: "query", Source: sales(), Target: "WORK.REPORT", Columns: []int{1},
+		Computed: []Computed{
+			{Alias: "band", Expr: Expr{
+				Whens: []CaseWhen{
+					{When: Filter{Column: 1, Op: "eq", Value: "EAST"}, Then: Expr{Column: 2}},
+					{When: Filter{Column: 2, Op: "gt", Value: "10"}, Then: Expr{Call: "mean", Args: []Expr{{Column: 2}, {Column: 3}}}},
+				},
+				Else: &Expr{Call: "sum", Args: []Expr{{Column: 3}, {Value: "1", Numeric: true}}},
+			}},
+			{Alias: "bonus", Expr: Expr{Op: "mul", Args: []Expr{
+				{Whens: []CaseWhen{{
+					When: Filter{Column: 1, Op: "eq", Value: "EAST"},
+					Then: Expr{Value: "2", Numeric: true},
+				}}, Else: &Expr{Value: "1", Numeric: true}},
+				{Column: 2},
+			}}},
+		},
+	}
+}
+
+func TestQueryComputedCase(t *testing.T) {
+	const selectSQL = "select a.'region'n,\n" +
+		"         (case when (not missing(a.'region'n) and a.'region'n = 'EAST') then a.'amount'n\n" +
+		"      when (not missing(a.'amount'n) and a.'amount'n > 10) then mean(a.'amount'n, a.'qty'n)\n" +
+		"      else sum(a.'qty'n, 1) end) as 'band'n,\n" +
+		"         ((case when (not missing(a.'region'n) and a.'region'n = 'EAST') then 2\n" +
+		"      else 1 end) * a.'amount'n) as 'bonus'n\n" +
+		"  from WORK.'Sales'n as a;\n" +
+		"quit;\n"
+	expectValidated(t, caseQuery(), "WORK.'REPORT'n", selectSQL)
+
+	quoted := Task{
+		Mode: "query", Target: "WORK.LABEL",
+		Source: Table{Name: "WORK.Sales", Columns: []Column{{"note", false}}},
+		Computed: []Computed{{Alias: "band", Expr: Expr{
+			Whens: []CaseWhen{{
+				When: Filter{Column: 1, Op: "eq", Value: "a'; quit; %put &x;"},
+				Then: Expr{Value: "yes"},
+			}},
+			Else: &Expr{Value: "a'; quit;"},
+		}}},
+	}
+	expectValidated(t, quoted, "WORK.'LABEL'n",
+		"select (case when (not missing(a.'note'n) and a.'note'n = 'a''; quit; %put &x;') then 'yes'\n"+
+			"      else 'a''; quit;' end) as 'band'n\n  from WORK.'Sales'n as a;\nquit;\n")
+
+	q := caseQuery()
+	q.Computed = q.Computed[:1]
+	q.Computed[0].Expr.Else = nil
+	code, err := q.Build()
+	want := "(case when (not missing(a.'region'n) and a.'region'n = 'EAST') then a.'amount'n\n" +
+		"      when (not missing(a.'amount'n) and a.'amount'n > 10) then mean(a.'amount'n, a.'qty'n) end)"
+	if err != nil || !strings.Contains(code, want) || strings.Contains(code, "else") {
+		t.Fatalf("optional else %v\n%s", err, code)
+	}
+
+	for _, tc := range []struct{ op, value, want string }{
+		{"contains", "E", "when (not missing(a.'region'n) and index(upcase(a.'region'n), upcase('E')) > 0) then 1"},
+		{"missing", "", "when missing(a.'region'n) then 1"},
+		{"present", "", "when not missing(a.'region'n) then 1"},
+	} {
+		arm := Task{
+			Mode: "query", Source: sales(), Target: "WORK.REPORT",
+			Computed: []Computed{{Alias: "band", Expr: Expr{
+				Whens: []CaseWhen{{When: Filter{Column: 1, Op: tc.op, Value: tc.value}, Then: Expr{Value: "1", Numeric: true}}},
+				Else:  &Expr{Value: "0", Numeric: true},
+			}}},
+		}
+		code, err = arm.Build()
+		if err != nil || !strings.Contains(code, tc.want) {
+			t.Fatalf("predicate %s %v\n%s", tc.op, err, code)
+		}
+	}
+}
+
+func TestQueryComputedCaseRejects(t *testing.T) {
+	bad := func(expr Expr, want error) {
+		t.Helper()
+		expectErr(t, Task{
+			Mode: "query", Source: sales(), Target: "WORK.REPORT",
+			Computed: []Computed{{Alias: "value", Expr: expr}},
+		}, want)
+	}
+	east := Filter{Column: 1, Op: "eq", Value: "EAST"}
+	num := Expr{Column: 2}
+	ch := Expr{Column: 1}
+	bad(Expr{Else: &num}, ErrTask)
+	bad(Expr{Whens: []CaseWhen{{When: Filter{Column: 1, Op: "eq", Value: "EAST", Or: true}, Then: num}}}, ErrTask)
+	bad(Expr{Whens: []CaseWhen{{When: east, Then: num}}, Else: &ch}, ErrTask)
+	bad(Expr{Whens: []CaseWhen{{When: east, Then: num}, {When: east, Then: ch}}}, ErrTask)
+	bad(Expr{Whens: []CaseWhen{{When: Filter{Column: 99, Op: "eq", Value: "EAST"}, Then: num}}}, ErrColumn)
+	bad(Expr{Whens: []CaseWhen{{When: Filter{Column: 2, Op: "gt", Value: "1;quit;"}, Then: num}}}, ErrFilter)
+	bad(Expr{Whens: []CaseWhen{{When: Filter{Column: 1, Op: "<>", Value: "EAST"}, Then: num}}}, ErrFilter)
+	bad(Expr{Call: "sum", Whens: []CaseWhen{{When: east, Then: num}}, Args: []Expr{num}}, ErrTask)
+	bad(Expr{Column: 2, Whens: []CaseWhen{{When: east, Then: num}}}, ErrTask)
+	bad(Expr{Op: "add", Args: []Expr{
+		{Whens: []CaseWhen{{When: east, Then: ch}}, Else: &ch},
+		num,
+	}}, ErrNumeric)
+
+	q := caseQuery()
+	expr := Expr{Column: 2}
+	for i := 0; i < maxExprDepth; i++ {
+		expr = Expr{Whens: []CaseWhen{{When: Filter{Column: 2, Op: "gt", Value: "0"}, Then: expr}}}
+	}
+	q.Computed = []Computed{{Alias: "value", Expr: expr}}
+	expectErr(t, q, ErrTask)
+}
+
 func nonEquiQuery() Task {
 	return Task{
 		Mode: "query", Source: sales(), Target: "WORK.REPORT", Columns: []int{1, 2},
