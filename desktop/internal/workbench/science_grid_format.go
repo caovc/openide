@@ -16,7 +16,8 @@ import (
 // still match, so a different field that lands on that ordinal is not rounded.
 // Percent multiplies the returned proportion by 100. A plain digit count does
 // not. Parentheses are PERCENT's negative style; PERCENTN keeps a minus sign.
-// date9 renders a SAS day count as ddMMMyyyy. It is not a decimal format.
+// date9 renders a SAS day count as ddMMMyyyy. dollar renders a DOLLAR picture.
+// Neither date9 nor dollar is a decimal format.
 type gridDigitFormat struct {
 	absolute    int
 	name        string
@@ -24,11 +25,12 @@ type gridDigitFormat struct {
 	percent     bool
 	parentheses bool
 	date9       bool
+	dollar      bool
 }
 
 func (g *scienceGrid) digitFormat(column int) (int, bool) {
 	item, ok := g.columnDigitFormat(column)
-	if !ok || item.date9 {
+	if !ok || item.date9 || item.dollar {
 		return 0, false
 	}
 	return item.digits, true
@@ -49,9 +51,10 @@ func (g *scienceGrid) columnDigitFormat(column int) (gridDigitFormat, bool) {
 }
 
 // displayCell applies one numeric preview. A percent format multiplies by
-// 100. A DATE9. column renders an integer day count. Anything else uses a
-// fixed decimal count. Exponent text, infinities, NaN and tokens such as
-// ".A" stay as returned, and a non-numeric column never uses a leftover format.
+// 100. A DATE9. column renders an integer day count. A DOLLAR column renders
+// a dollar picture. Anything else uses a fixed decimal count. Exponent text,
+// infinities, NaN and tokens such as ".A" stay as returned, and a non-numeric
+// column never uses a leftover format.
 func (g *scienceGrid) displayCell(column int, raw string) string {
 	item, ok := g.columnDigitFormat(column)
 	if !ok {
@@ -73,6 +76,15 @@ func (g *scienceGrid) displayCell(column int, raw string) string {
 		digits, parentheses, ok := gridPercentStyle(col)
 		if ok && digits == item.digits && parentheses == item.parentheses {
 			if shown, ok := gridPercentPreview(raw, digits, parentheses); ok {
+				return shown
+			}
+		}
+		return gridText(raw)
+	}
+	if item.dollar {
+		digits, ok := gridDollarStyle(col)
+		if ok && digits == item.digits {
+			if shown, ok := gridDollarPreview(raw, digits); ok {
 				return shown
 			}
 		}
@@ -121,6 +133,20 @@ func (g *scienceGrid) setPercentDisplay(column int) {
 	g.storeDigitFormat(gridDigitFormat{
 		absolute: g.page.ColumnOffset + column, name: col.Name, digits: digits,
 		percent: true, parentheses: parentheses,
+	})
+}
+
+func (g *scienceGrid) setDollarDisplay(column int) {
+	if g == nil || g.page == nil || column < 1 || column > len(g.page.Columns) {
+		return
+	}
+	col := g.page.Columns[column-1]
+	digits, ok := gridDollarStyle(col)
+	if !ok {
+		return
+	}
+	g.storeDigitFormat(gridDigitFormat{
+		absolute: g.page.ColumnOffset + column, name: col.Name, digits: digits, dollar: true,
 	})
 }
 
@@ -200,6 +226,11 @@ func (g *scienceGrid) retainDigitFormats(page *datasession.Table) {
 				if !ok || digits != item.digits || parentheses != item.parentheses {
 					continue
 				}
+			} else if item.dollar {
+				digits, ok := gridDollarStyle(col)
+				if !ok || digits != item.digits {
+					continue
+				}
 			}
 		}
 		kept = append(kept, item)
@@ -261,6 +292,26 @@ func gridPercentStyle(col datasession.Column) (int, bool, bool) {
 		return 0, false, false
 	}
 	return digits, parentheses, true
+}
+
+// gridDollarStyle reads a native SAS DOLLAR format already stored on the
+// column. The dollar sign and the comma between thousands come from that
+// format name, not from a locale. DOLLARX, EURO, EUROX, NLDOLLAR and NLMNY
+// are different pictures. Length must be positive: a format attribute on an
+// ordinary vector is metadata. The fractional digit must already be one
+// digit from 0 through 8, so DOLLAR12. does not invent a precision.
+func gridDollarStyle(col datasession.Column) (int, bool) {
+	if col.Length <= 0 || gridKindOf(col) != gridNumber {
+		return 0, false
+	}
+	if gridSASFormatName(col.Format) != "DOLLAR" {
+		return 0, false
+	}
+	digits, ok := gridFormatDecimalDigits(col.Format)
+	if !ok {
+		return 0, false
+	}
+	return digits, true
 }
 
 // Day counts outside this span cannot be a four-digit DATE9. year. The bounds
@@ -379,6 +430,70 @@ func gridPercentPreview(text string, digits int, parentheses bool) (string, bool
 	return number + "%", true
 }
 
+// gridDollarPreview renders a plain decimal as a DOLLAR picture: a leading
+// $, commas between thousands, and the format's decimal places. A negative
+// is wrapped in parentheses, with the dollar sign inside. A value that
+// rounds to zero stays unsigned. Width padding is not applied. Exponent
+// text, clock text such as 24:00:00, and tokens that already contain a
+// dollar sign, comma or parenthesis stay as returned.
+func gridDollarPreview(text string, digits int) (string, bool) {
+	if digits < 0 || digits > 8 || text == "" || len(text) > 128 {
+		return "", false
+	}
+	if strings.ContainsAny(text, "eExX_$%\n\r\t,():") {
+		return "", false
+	}
+	body := strings.TrimSpace(text)
+	if body == "" || strings.ContainsAny(body, " ") {
+		return "", false
+	}
+	negative := false
+	switch body[0] {
+	case '-':
+		negative = true
+		body = body[1:]
+	case '+':
+		body = body[1:]
+	}
+	if body == "" || strings.Count(body, ".") > 1 {
+		return "", false
+	}
+	whole, frac, _ := strings.Cut(body, ".")
+	if (whole == "" && frac == "") || !decimalDigitsOnly(whole) || !decimalDigitsOnly(frac) {
+		return "", false
+	}
+	if whole == "" {
+		whole = "0"
+	}
+	whole, frac = roundDecimalPlaces(whole, frac, digits)
+	number := "$" + groupThousands(whole)
+	if digits > 0 {
+		number += "." + frac
+	}
+	if negative && !decimalAllZero(whole, frac) {
+		return "(" + number + ")", true
+	}
+	return number, true
+}
+
+func groupThousands(whole string) string {
+	if len(whole) <= 3 {
+		return whole
+	}
+	lead := len(whole) % 3
+	if lead == 0 {
+		lead = 3
+	}
+	var b strings.Builder
+	b.Grow(len(whole) + (len(whole)-1)/3)
+	b.WriteString(whole[:lead])
+	for i := lead; i < len(whole); i += 3 {
+		b.WriteByte(',')
+		b.WriteString(whole[i : i+3])
+	}
+	return b.String()
+}
+
 func decimalDigitsOnly(s string) bool {
 	for i := 0; i < len(s); i++ {
 		if s[i] < '0' || s[i] > '9' {
@@ -468,13 +583,19 @@ func (g *scienceGrid) gridDecimalMenu(menu *ui.MenuItems, column int) {
 		return
 	}
 	item, active := g.columnDigitFormat(column)
-	if menu.Item(i18n.Shared(g.language, "desktop.science.grid.context.twoDecimals")).Icon(icons.Hash).Checked(active && !item.percent && !item.date9 && item.digits == 2).Clicked() {
+	if menu.Item(i18n.Shared(g.language, "desktop.science.grid.context.twoDecimals")).Icon(icons.Hash).Checked(active && !item.percent && !item.date9 && !item.dollar && item.digits == 2).Clicked() {
 		g.setDisplayDigits(column, 2)
 	}
 	if precision, ok := gridFormatDecimalDigits(col.Format); ok {
 		label := i18n.SharedFormat(g.language, "desktop.science.grid.context.formatDecimals", map[string]string{"digits": strconv.Itoa(precision)})
-		if menu.Item(label).Icon(icons.Hash).Checked(active && !item.percent && !item.date9 && item.digits == precision).Clicked() {
+		if menu.Item(label).Icon(icons.Hash).Checked(active && !item.percent && !item.date9 && !item.dollar && item.digits == precision).Clicked() {
 			g.setDisplayDigits(column, precision)
+		}
+	}
+	if dollarDigits, ok := gridDollarStyle(col); ok {
+		label := i18n.SharedFormat(g.language, "desktop.science.grid.context.dollarFormat", map[string]string{"digits": strconv.Itoa(dollarDigits)})
+		if menu.Item(label).Icon(icons.Banknote).Checked(active && item.dollar && item.digits == dollarDigits).Clicked() {
+			g.setDollarDisplay(column)
 		}
 	}
 	if percentDigits, parentheses, ok := gridPercentStyle(col); ok {
