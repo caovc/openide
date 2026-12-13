@@ -273,6 +273,58 @@ func TestSASLogExportKeepsRecords(t *testing.T) {
 	}
 }
 
+func TestSASLogExportSelectedRecords(t *testing.T) {
+	var v sasResults
+	record := func(index int, note string) {
+		v.recordAt(sasLogPlace{
+			Flow: "monthly.json", StepID: sasStepKey("monthly.json", index), StepTitle: "Prepare",
+		}, datasession.Request{Code: "data " + note + "; run;"}, datasession.Response{Log: "NOTE: " + note})
+	}
+	record(0, "one")
+	record(1, "two")
+	record(2, "left")
+	left := v.items[0].hit(0)
+	two := v.items[1].hit(1)
+	one := v.items[2].hit(2)
+	if one.StepID == two.StepID || one.StepID == left.StepID || one.StepTitle != two.StepTitle || two.StepTitle != left.StepTitle {
+		t.Fatalf("same-named steps were not distinct: %+v %+v %+v", one, two, left)
+	}
+	// The newest run starts selected. Checking the other two, then clearing the newest, exports those two.
+	v.toggleRef(one.ref())
+	v.toggleRef(two.ref())
+	v.toggleRef(left.ref())
+	beforeLog := []string{v.items[0].log, v.items[1].log, v.items[2].log}
+	beforeStep := []string{v.items[0].stepID, v.items[1].stepID, v.items[2].stepID}
+	hits := v.selectedHits()
+	if len(hits) != 2 || hits[0].StepID == hits[1].StepID || hits[0].Log == hits[1].Log {
+		t.Fatalf("selection = %+v", hits)
+	}
+	var got string
+	err := v.exportSelected(i18n.English, func(text string) error {
+		got = text
+		return errors.New("disk full")
+	})
+	if err == nil || err.Error() != "disk full" {
+		t.Fatalf("export error = %v", err)
+	}
+	if !strings.Contains(got, "NOTE: one") || !strings.Contains(got, "NOTE: two") || strings.Contains(got, "NOTE: left") ||
+		strings.Count(got, "NOTE: one") != 1 || strings.Count(got, "NOTE: two") != 1 {
+		t.Fatalf("export = %q", got)
+	}
+	if len(v.items) != 3 {
+		t.Fatalf("len = %d", len(v.items))
+	}
+	for i := range beforeLog {
+		if v.items[i].log != beforeLog[i] || v.items[i].stepID != beforeStep[i] {
+			t.Fatalf("failed export changed record %d: %+v", i, v.items[i])
+		}
+	}
+	kept := v.selectedHits()
+	if len(kept) != 2 || kept[0].Log == kept[1].Log {
+		t.Fatalf("failed export dropped the selection: %+v", kept)
+	}
+}
+
 func TestSASLogExportSameStepName(t *testing.T) {
 	s := &scienceState{}
 	const flow = "monthly.json"

@@ -91,12 +91,16 @@ type sasResults struct {
 	logOmitted                     bool
 	flowQuery, stepQuery, runQuery string
 	pick                           int
-	clearPrompt                    sasClearPrompt
-	revealLine                     int
-	revealFlow, revealStep         string
-	revealRun                      int
-	staleJump                      bool
-	saveLog                        func(app.SaveFileOptions) (string, error)
+	// marked is the export and clear selection. Nil means the focused run is
+	// selected, so one record still exports. An empty slice means every check
+	// was cleared. Identity is flow, step and run, so same-named steps stay apart.
+	marked                 []sasLogRef
+	clearPrompt            sasClearPrompt
+	revealLine             int
+	revealFlow, revealStep string
+	revealRun              int
+	staleJump              bool
+	saveLog                func(app.SaveFileOptions) (string, error)
 }
 
 func (v *sasResults) clearHTML() {
@@ -189,6 +193,7 @@ func (v *sasResults) store(place sasLogPlace, req datasession.Request, reply dat
 	}
 	v.selected = 0
 	v.tab = next
+	v.pruneMarked()
 }
 
 func (r sasSubmission) defaultTab() int {
@@ -474,6 +479,18 @@ func (item sasSubmission) hit(index int) sasLogHit {
 	}
 }
 
+func (item sasSubmission) ref() sasLogRef {
+	return sasLogRef{Flow: item.flow, StepID: item.stepID, Run: item.run}
+}
+
+func (hit sasLogHit) ref() sasLogRef {
+	return sasLogRef{Flow: hit.Flow, StepID: hit.StepID, Run: hit.Run}
+}
+
+func (ref sasLogRef) key() string {
+	return ref.Flow + "\x1f" + ref.StepID + "\x1f" + strconv.Itoa(ref.Run)
+}
+
 func (hit sasLogHit) heading(lang i18n.Language) string {
 	if hit.Flow == "" && hit.StepID == "" && hit.StepTitle == "" {
 		return i18n.SharedFormat(lang, "desktop.sasResults.runPlain", map[string]string{"run": strconv.Itoa(hit.Run)})
@@ -537,16 +554,119 @@ func (v *sasResults) findRun(flow, stepID string, run int) (sasLogHit, bool) {
 	return sasLogHit{}, false
 }
 
+func refListed(refs []sasLogRef, ref sasLogRef) bool {
+	for _, item := range refs {
+		if item == ref {
+			return true
+		}
+	}
+	return false
+}
+
+func (v *sasResults) hasRef(ref sasLogRef) bool {
+	for i := range v.items {
+		if v.items[i].ref() == ref {
+			return true
+		}
+	}
+	return false
+}
+
+// pruneMarked drops checks whose runs are no longer retained. When none of
+// those runs remain, the focused run is selected again.
+func (v *sasResults) pruneMarked() {
+	if len(v.marked) == 0 {
+		return
+	}
+	next := make([]sasLogRef, 0, len(v.marked))
+	for _, ref := range v.marked {
+		if v.hasRef(ref) && !refListed(next, ref) {
+			next = append(next, ref)
+		}
+	}
+	if len(next) == 0 {
+		v.marked = nil
+		return
+	}
+	v.marked = next
+}
+
+func (v *sasResults) focusedRef() (sasLogRef, bool) {
+	matches := v.query(v.flowQuery, v.stepQuery, v.runQuery)
+	if len(matches) == 0 {
+		return sasLogRef{}, false
+	}
+	if v.pick < 0 || v.pick >= len(matches) {
+		v.pick = 0
+	}
+	return matches[v.pick].ref(), true
+}
+
+// toggleRef adds or removes one retained run. The first change keeps the
+// focused run as well, so checking a second record exports both.
+func (v *sasResults) toggleRef(ref sasLogRef) {
+	var base []sasLogRef
+	if v.marked == nil {
+		if focused, ok := v.focusedRef(); ok {
+			base = []sasLogRef{focused}
+		}
+	} else {
+		base = v.marked
+	}
+	next := make([]sasLogRef, 0, len(base)+1)
+	found := false
+	for _, item := range base {
+		if item == ref {
+			found = true
+			continue
+		}
+		if !refListed(next, item) {
+			next = append(next, item)
+		}
+	}
+	if !found {
+		next = append(next, ref)
+	}
+	v.marked = next
+}
+
+// selectedHits resolves the current checks against logs stored in result
+// history. Nil checks mean the focused run. Each flow, step and run is included
+// once, in history order, so same-named steps do not share a log.
+func (v *sasResults) selectedHits() []sasLogHit {
+	matches := v.query(v.flowQuery, v.stepQuery, v.runQuery)
+	if len(matches) == 0 {
+		return nil
+	}
+	if v.marked == nil {
+		if v.pick < 0 || v.pick >= len(matches) {
+			v.pick = 0
+		}
+		return []sasLogHit{matches[v.pick]}
+	}
+	hits := make([]sasLogHit, 0, len(v.marked))
+	seen := make(map[sasLogRef]struct{}, len(v.marked))
+	for _, hit := range matches {
+		ref := hit.ref()
+		if _, ok := seen[ref]; ok || !refListed(v.marked, ref) {
+			continue
+		}
+		seen[ref] = struct{}{}
+		hits = append(hits, hit)
+	}
+	return hits
+}
+
 func (v *sasResults) selectedRefs() []sasLogRef {
-	hits := v.query(v.flowQuery, v.stepQuery, v.runQuery)
+	hits := v.selectedHits()
 	if len(hits) == 0 {
 		return nil
 	}
-	if v.pick < 0 || v.pick >= len(hits) {
-		v.pick = 0
+	refs := make([]sasLogRef, len(hits))
+	for i, hit := range hits {
+		refs[i] = hit.ref()
 	}
-	hit := hits[v.pick]
-	return []sasLogRef{{Flow: hit.Flow, StepID: hit.StepID, Run: hit.Run}}
+	return refs
 }
 
 func sasTruncationSentences() []string {
@@ -611,6 +731,12 @@ func (v *sasResults) exportHits(lang i18n.Language, hits []sasLogHit, write func
 		return errors.New("sas log export has no records")
 	}
 	return write(v.exportText(lang, hits))
+}
+
+// exportSelected writes the logs already stored for the checked runs.
+// The write runs only after that text is built, and a failure leaves the runs in memory.
+func (v *sasResults) exportSelected(lang i18n.Language, write func(string) error) error {
+	return v.exportHits(lang, v.selectedHits(), write)
 }
 
 func sasEchoLine(line string) (int, bool) {
@@ -747,6 +873,7 @@ func (v *sasResults) confirmClear(scope sasClearScope) (clearSession bool, ok bo
 		v.items = nil
 		v.selected = 0
 		v.pick = 0
+		v.marked = nil
 		v.logOmitted = false
 		v.clearReveal()
 		v.staleJump = false
@@ -777,6 +904,7 @@ func (v *sasResults) removeRefs(refs []sasLogRef) {
 	if v.pick >= len(v.items) {
 		v.pick = 0
 	}
+	v.pruneMarked()
 }
 
 func sasRefMatches(refs []sasLogRef, item sasSubmission) bool {
@@ -813,10 +941,28 @@ func (a *App) sasRunQuery(c ui.C, p *project) {
 					return matches[i].heading(lang)
 				}).MinWidth(140)
 			}
+			// The history cap is 30 runs, so these checks stay on the existing toolbar scroll.
+			// The dropdown still chooses which line to open.
+			hits := v.selectedHits()
+			if len(matches) > 1 {
+				chosen := make(map[sasLogRef]struct{}, len(hits))
+				for _, hit := range hits {
+					chosen[hit.ref()] = struct{}{}
+				}
+				for i := range matches {
+					hit := matches[i]
+					ref := hit.ref()
+					_, on := chosen[ref]
+					checked := on
+					if ui.Checkbox(c.Key(ref.key()+"\x1f"+strconv.Itoa(i)), &checked, hit.heading(lang)).Shrink(0).Changed() {
+						picked := ref
+						c.After(func() { v.toggleRef(picked) })
+					}
+				}
+			}
 			exportLabel := i18n.Shared(lang, "desktop.sasResults.export")
-			if _, ok := a.toolIconButton(c.Part("export"), exportLabel, icons.Download, false, len(matches) == 0); ok {
-				chosen := matches[v.pick]
-				text := v.exportText(lang, []sasLogHit{chosen})
+			if _, ok := a.toolIconButton(c.Part("export"), exportLabel, icons.Download, false, len(hits) == 0); ok {
+				text := v.exportText(lang, hits)
 				c.After(func() { a.exportSASLogs(p, text) })
 			}
 			echo := ""
