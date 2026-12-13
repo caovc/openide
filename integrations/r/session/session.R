@@ -16,7 +16,9 @@ local({
   }
   output_dir <- normalizePath(args[[1L]], winslash = "/")
   password_token <- if (ark) Sys.getenv("OPENIDE_ARK_PASSWORD_TOKEN", unset = "")
-  Sys.unsetenv(c("OPENIDE_ARK_SESSION_DIR", "OPENIDE_ARK_PASSWORD_TOKEN"))
+  # An inherited RENV_PROFILE would retarget snapshot and restore. The
+  # project file is the only profile this process may apply.
+  Sys.unsetenv(c("OPENIDE_ARK_SESSION_DIR", "OPENIDE_ARK_PASSWORD_TOKEN", "RENV_PROFILE"))
   if (!requireNamespace("jsonlite", quietly = TRUE)) {
     stop("The R session requires the jsonlite package")
   }
@@ -38,6 +40,60 @@ local({
   active_project <- function() {
     if (!"renv" %in% loadedNamespaces() || is.null(renv::project())) return(FALSE)
     identical(normalizePath(renv::project()), normalizePath(project))
+  }
+
+  # renv::init() does not read renv/profile, and activate(profile = NULL)
+  # deletes that file before writing the default library. Read the file
+  # here and pass the same name to load and init. A link, a second line,
+  # or a name that is not one path segment is refused before renv creates
+  # directories. external.libraries in settings are left untouched.
+  renv_profile_limit <- 128L
+
+  renv_profile_name <- function() {
+    path <- file.path(project, "renv", "profile")
+    link <- suppressWarnings(Sys.readlink(path))
+    if (length(link) == 1L && !is.na(link) && nzchar(link)) {
+      stop("The renv profile must be a regular file inside the project", call. = FALSE)
+    }
+    info <- suppressWarnings(file.info(path, extra_cols = FALSE))
+    if (length(info$isdir) != 1L || is.na(info$isdir[[1L]])) return(NULL)
+    if (isTRUE(info$isdir[[1L]])) {
+      stop("The renv profile must be a regular file inside the project", call. = FALSE)
+    }
+    size <- info$size[[1L]]
+    if (length(size) != 1L || is.na(size) || size < 0 || size > renv_profile_limit) {
+      stop("The renv profile must be a regular file inside the project", call. = FALSE)
+    }
+    if (!size) return(NULL)
+    raw <- readBin(path, "raw", n = size + 1L)
+    if (length(raw) != size) {
+      stop("The renv profile must be a regular file inside the project", call. = FALSE)
+    }
+    # renv keeps only the first line. A later line must not be ignored:
+    # it can name a different profile from the one this session would use.
+    nl <- which(raw == as.raw(10L) | raw == as.raw(13L))
+    if (length(nl)) {
+      rest <- raw[-seq_len(nl[[1L]])]
+      rest <- rest[rest != as.raw(10L) & rest != as.raw(13L)]
+      if (length(rest)) stop("The renv profile must name one profile inside the project", call. = FALSE)
+      raw <- if (nl[[1L]] == 1L) raw(0) else raw[seq_len(nl[[1L]] - 1L)]
+    }
+    if (!length(raw)) return(NULL)
+    text <- rawToChar(raw)
+    if (!validUTF8(text)) stop("The renv profile must name one profile inside the project", call. = FALSE)
+    Encoding(text) <- "UTF-8"
+    if (identical(text, "default")) return(NULL)
+    if (!grepl("^[A-Za-z0-9._-]{1,32}$", text) || text %in% c(".", "..")) {
+      stop("The renv profile must name one profile inside the project", call. = FALSE)
+    }
+    text
+  }
+
+  apply_renv_profile <- function() {
+    Sys.unsetenv("RENV_PROFILE")
+    name <- renv_profile_name()
+    if (!is.null(name)) Sys.setenv(RENV_PROFILE = name)
+    name
   }
 
   # renv's project argument selects a lockfile. Its write target defaults
@@ -282,8 +338,13 @@ local({
     if (has_renv()) {
       # Use the installed renv directly. Sourcing activate.R can bootstrap
       # packages from the network before the user has asked for a restore.
-      if (requireNamespace("renv", quietly = TRUE)) {
-        renv::load(project = project, quiet = TRUE)
+      # A profile that is not one safe path segment must not reach renv::load,
+      # which would create whatever library path the file names.
+      profile <- tryCatch(apply_renv_profile(), error = function(e) e)
+      if (inherits(profile, "error")) {
+        warning(conditionMessage(profile))
+      } else if (requireNamespace("renv", quietly = TRUE)) {
+        renv::load(project = project, quiet = TRUE, profile = profile)
       } else {
         warning("This project uses renv. Install the renv package and restart R.")
       }
@@ -292,6 +353,7 @@ local({
   }
 
   renv_action <- function(action) {
+    profile <- apply_renv_profile()
     if (!requireNamespace("renv", quietly = TRUE)) {
       stop("Install the renv package and restart R.")
     }
@@ -300,7 +362,7 @@ local({
       # A package project normally prompts for its dependency discovery
       # strategy. Use DESCRIPTION in that case and never prompt on stdin.
       snapshot_type <- if (file.exists(file.path(project, "DESCRIPTION"))) "explicit" else "implicit"
-      renv::init(project = project, bare = TRUE, restart = FALSE,
+      renv::init(project = project, bare = TRUE, restart = FALSE, profile = profile,
                  settings = list(snapshot.type = snapshot_type))
     } else if (action == "renvStatus") {
       renv::status(project = project)

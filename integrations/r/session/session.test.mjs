@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const service = fileURLToPath(new URL("./session.R", import.meta.url));
 
-function fixture(t, replyPrefix = "", { baseLibraries = false } = {}) {
+function fixture(t, replyPrefix = "", { baseLibraries = false, env: extraEnv = {} } = {}) {
   const root = mkdtempSync(join(tmpdir(), "openide-r-"));
   const sandbox = join(root, "sandbox");
   t.after(() => {
@@ -30,6 +30,7 @@ function fixture(t, replyPrefix = "", { baseLibraries = false } = {}) {
   for (const dir of [project, output, library]) mkdirSync(dir);
   const env = {
     ...process.env,
+    ...extraEnv,
     OPENIDE_REPLY_PREFIX: replyPrefix,
     R_LIBS: [process.env.R_LIBS, process.env.R_LIBS_USER].filter(Boolean).join(delimiter),
     R_LIBS_USER: library,
@@ -1911,6 +1912,111 @@ test("renv never mutates a shared library placed ahead of the project library", 
     assert.match(reply.error, /project library/);
   }
   assert.equal(readFileSync(marker, "utf8"), description);
+});
+
+test("renv profile from the parent environment is ignored without a project file", t => {
+  const { run } = fixture(t, "", { env: { RENV_PROFILE: "other" } });
+  const [shown] = run(execute('cat(Sys.getenv("RENV_PROFILE"))'));
+  assert.equal(shown.ok, true, shown.error);
+  assert.equal(shown.output.trim(), "");
+});
+
+test("renv profile selects its own library and lockfile", { timeout: 90000 }, t => {
+  const { run, project } = fixture(t, "", { env: { RENV_PROFILE: "other" } });
+  mkdirSync(join(project, "renv", "library"), { recursive: true });
+  const profile = join(project, "renv", "profile");
+  const marker = join(project, "renv", "library", "KEEP");
+  const rootLock = join(project, "renv.lock");
+  const profileLock = join(project, "renv", "profiles", "dev", "renv.lock");
+  writeFileSync(profile, "dev\n");
+  writeFileSync(marker, "stay\n");
+  writeFileSync(join(project, ".Rprofile"), 'writeLines("ran", "profile-ran.txt")\n');
+
+  const [init, snap] = run({ op: "renvInit" }, { op: "renvSnapshot" });
+  assert.equal(init.ok, true, init.error);
+  assert.equal(snap.ok, true, snap.error);
+  assert.match(init.output, /[/\\]renv[/\\]profiles[/\\]dev[/\\]/);
+  assert.match(snap.output, /[/\\]profiles[/\\]dev[/\\]renv\.lock/);
+  assert.equal(init.output.includes("profiles/other") || init.output.includes("profiles\\other"), false);
+  assert.equal(snap.output.includes("profiles/other") || snap.output.includes("profiles\\other"), false);
+  assert.equal(existsSync(rootLock), false);
+  assert.equal(existsSync(join(project, "renv", "library", "macos")), false);
+  assert.equal(readFileSync(marker, "utf8"), "stay\n");
+  assert.equal(readFileSync(profile, "utf8").trim(), "dev");
+  assert.equal(existsSync(join(project, "profile-ran.txt")), false);
+  const lock = JSON.parse(readFileSync(profileLock, "utf8"));
+  assert.equal(typeof lock.Packages.renv.Version, "string");
+
+  const [again, moved] = run(
+    { op: "start" },
+    execute('setwd(tempdir()); cat(Sys.getenv("RENV_PROFILE"), renv::paths$lockfile(), .libPaths()[[1L]], sep = "\\n")'),
+  );
+  assert.equal(again.ok, true, again.error);
+  assert.match(again.output, /[/\\]renv[/\\]profiles[/\\]dev[/\\]/);
+  assert.equal(again.output.includes("profiles/other") || again.output.includes("profiles\\other"), false);
+  assert.equal(moved.ok, true, moved.error);
+  const shown = moved.output.replaceAll("\r\n", "\n").replaceAll("\\", "/").trim().split("\n");
+  const folder = basename(dirname(project));
+  assert.equal(shown[0], "dev", moved.output);
+  assert.match(shown[1], new RegExp(`${folder}/project/renv/profiles/dev/renv\\.lock$`), moved.output);
+  assert.match(shown[2], new RegExp(`${folder}/project/renv/profiles/dev/`), moved.output);
+  assert.equal(shown.some(line => line.includes("/profiles/other/")), false, moved.output);
+  assert.equal(existsSync(rootLock), false);
+  assert.equal(readFileSync(marker, "utf8"), "stay\n");
+  assert.equal(existsSync(join(project, "profile-ran.txt")), false);
+});
+
+test("renv profile that leaves the project is refused", t => {
+  const { run, project } = fixture(t);
+  const outside = join(dirname(project), "outside-renv");
+  const secret = join(dirname(project), "secret-profile");
+  const profile = join(project, "renv", "profile");
+  const activate = join(project, "renv", "activate.R");
+  mkdirSync(join(project, "renv"));
+  writeFileSync(secret, "dev\n");
+  writeFileSync(join(project, ".Rprofile"), 'writeLines("ran", "profile-ran.txt")\n');
+  const untouched = () => {
+    assert.equal(existsSync(outside), false);
+    assert.equal(existsSync(join(project, "renv.lock")), false);
+    assert.equal(existsSync(join(project, "renv", "profiles")), false);
+    assert.equal(existsSync(join(project, "renv", "library")), false);
+    assert.equal(existsSync(join(project, "profile-ran.txt")), false);
+    assert.equal(readFileSync(secret, "utf8"), "dev\n");
+  };
+  const refuse = (setup) => {
+    setup();
+    const [rejected, again] = run({ op: "renvInit" }, { op: "projectFile" });
+    assert.equal(rejected.ok, false, rejected.error);
+    assert.match(rejected.error, /The renv profile must/);
+    assert.equal(again.ok, true, again.error);
+    assert.equal(again.project.runsProjectScripts, false);
+    untouched();
+  };
+  refuse(() => writeFileSync(profile, "../outside\n"));
+  assert.equal(readFileSync(profile, "utf8"), "../outside\n");
+  refuse(() => writeFileSync(profile, "dev\n../outside\n"));
+  assert.equal(readFileSync(profile, "utf8"), "dev\n../outside\n");
+  refuse(() => writeFileSync(profile, `${"a".repeat(33)}\n`));
+  refuse(() => {
+    rmSync(profile, { force: true });
+    symlinkSync(secret, profile);
+  });
+  assert.equal(readFileSync(profile, "utf8"), "dev\n");
+  refuse(() => {
+    rmSync(profile, { force: true });
+    mkdirSync(profile);
+  });
+
+  rmSync(profile, { recursive: true, force: true });
+  writeFileSync(activate, "# stay\n");
+  writeFileSync(profile, "../outside\n");
+  const [started] = run({ op: "projectFile" });
+  assert.equal(started.ok, true, started.error);
+  assert.match(started.log, /The renv profile must/);
+  assert.equal(started.project.runsProjectScripts, false);
+  assert.equal(readFileSync(activate, "utf8"), "# stay\n");
+  assert.equal(readFileSync(profile, "utf8"), "../outside\n");
+  untouched();
 });
 
 test("variable tree reads bounded positional pages and pins a nested table for subsequent paging", t => {
