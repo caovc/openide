@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.context.twoDecimals",
+      "description": "Show this numeric column with two decimal places in the grid. Detail, sort, filter and export keep the returned text.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.restoreDecimals",
+      "description": "Show this column's returned text in the grid again",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.context.twoDecimals": "Show 2 decimal places",
+      "desktop.science.grid.context.restoreDecimals": "Restore default display"
+    },
+    "zh-CN": {
+      "desktop.science.grid.context.twoDecimals": "显示两位小数",
+      "desktop.science.grid.context.restoreDecimals": "恢复默认显示"
+    }
+  }
+}

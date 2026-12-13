@@ -72,9 +72,13 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 			g.mode = gridHeaderBoth
 			g.frozenColumn = 0
 			g.frozenRow = 0
-		} else if page.ColumnOffset == g.page.ColumnOffset && !slices.Equal(page.Columns, g.page.Columns) {
-			// The same window no longer contains that field.
-			g.frozenColumn = 0
+			g.digitFormats = nil
+		} else {
+			if page.ColumnOffset == g.page.ColumnOffset && !slices.Equal(page.Columns, g.page.Columns) {
+				// The same window no longer contains that field.
+				g.frozenColumn = 0
+			}
+			g.retainDigitFormats(page)
 		}
 		if g.frozenRow != 0 && !frozenRowOnPage(page, g.frozenRow) {
 			g.frozenRow = 0
@@ -196,8 +200,10 @@ func (g *scienceGrid) Cell(row, column int) string {
 		value := g.raw(row, i)
 		if value == nil {
 			cells[i] = g.missing
-		} else {
+		} else if len(g.digitFormats) == 0 {
 			cells[i] = gridText(*value)
+		} else {
+			cells[i] = g.displayCell(i, *value)
 		}
 	}
 	g.previews[row] = cells

@@ -35,7 +35,11 @@ type gridPresentation struct {
 	// frozenRow is the 1-based absolute session row pinned under the
 	// header. Zero leaves every loaded row in the scrolling body. A later
 	// page of the same table keeps it while that row is still loaded.
-	frozenRow          int
+	frozenRow int
+	// digitFormats is a fixed decimal count for one absolute column.
+	// It changes only the single-line preview. Detail, copy, sort, filter
+	// and export keep the text the session returned.
+	digitFormats       []gridDigitFormat
 	display, displayOf []int
 	shown              []ui.TableColumn
 	viewport           float32
