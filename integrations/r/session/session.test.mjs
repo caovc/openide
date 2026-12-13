@@ -2728,3 +2728,126 @@ test("CSV import preview quotes the read and does not assign until the name is f
     await session.stop();
   }
 });
+
+function releaseJobPids(dir) {
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir)) {
+    if (!/^job-\d+\.pid$/.test(name)) continue;
+    const pid = Number(readFileSync(join(dir, name), "utf8"));
+    if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) continue;
+    try { process.kill(pid, "SIGKILL"); } catch { /* The job already exited. */ }
+  }
+}
+
+test("background job keeps foreground objects and releases its process", { timeout: 45000 }, async t => {
+  const { project, output, open } = fixture(t);
+  t.after(() => releaseJobPids(output));
+  mkdirSync(join(project, "work"));
+  writeFileSync(join(project, "slow.R"), "secret <- 1\nSys.sleep(120)\n");
+  writeFileSync(join(project, "see.R"), [
+    'writeLines(if (exists("demo", envir = globalenv(), inherits = FALSE)) "yes" else "no", "saw-demo.txt")',
+    'writeLines(normalizePath(getwd(), winslash = "/"), "wd.txt")',
+    "",
+  ].join("\n"));
+  writeFileSync(join(project, "bad.R"), 'stop("job broke")\n');
+  writeFileSync(join(project, "notes.txt"), "secret <- 1\n");
+  writeFileSync(join(dirname(project), "outside.R"), "secret <- 1\n");
+  symlinkSync(join(project, "see.R"), join(project, "linked.R"));
+  symlinkSync(join(dirname(project), "outside.R"), join(project, "linked-dir"));
+  const session = open();
+  const send = request => session.send(request);
+  let slowPid = 0;
+  try {
+    const made = await send(execute("demo <- data.frame(id = 1:120)"));
+    assert.equal(made.ok, true, made.error);
+    const rejected = [
+      [{ op: "jobStart", path: "slow.R", code: "secret <- 1" }, /does not evaluate submitted code/],
+      [{ op: "jobStart", path: "slow.R", import: true }, /import target is chosen/],
+      [{ op: "jobStart", path: "../outside.R" }, /regular R file inside the project/],
+      [{ op: "jobStart", path: "linked.R" }, /regular R file inside the project/],
+      [{ op: "jobStart", path: "notes.txt" }, /regular R file inside the project/],
+      [{ op: "jobStart", path: "missing.R" }, /regular R file inside the project/],
+      [{ op: "jobStart", path: "slow.R", directory: "../outside.R" }, /real directory inside the project/],
+      [{ op: "jobStart", path: "slow.R", directory: "linked-dir" }, /real directory inside the project/],
+      [{ op: "jobStart", path: "slow.R", objectPath: [1] }, /does not accept an object path/],
+    ];
+    for (const [request, pattern] of rejected) {
+      const reply = await send(request);
+      assert.equal(reply.ok, false, reply.error);
+      assert.match(reply.error, pattern);
+    }
+    assert.deepEqual(readdirSync(output).filter(name => /^job-\d+\.pid$/.test(name)), []);
+
+    const started = await send({ op: "jobStart", path: "slow.R", name: "slow" });
+    assert.equal(started.ok, true, started.error);
+    assert.equal(started.job.state, "running");
+    assert.equal(started.job.alive, true);
+    assert.equal(started.job.name, "slow");
+    assert.equal(started.job.path, "slow.R");
+    assert.equal(started.job.directory, "");
+    assert.equal(Number.isInteger(started.job.elapsed) && started.job.elapsed >= 0, true);
+    const busy = await send({ op: "jobStart", path: "see.R" });
+    assert.equal(busy.ok, false);
+    assert.match(busy.error, /already running/);
+    assert.equal(existsSync(join(project, "work", "saw-demo.txt")), false);
+    const page = await send({ op: "table", name: "demo", limit: 2 });
+    assert.equal(page.ok, true, page.error);
+    assert.equal(page.table.total, 120);
+    assert.equal(page.table.rows.length, 2);
+    const during = await send(execute('cat(nrow(demo), exists("secret", envir = globalenv(), inherits = FALSE), sep = "\\n")'));
+    assert.equal(during.ok, true, during.error);
+    assert.equal(during.output.replaceAll("\r\n", "\n"), "120\nFALSE\n");
+    assert.equal(during.objects.some(item => item.name === "secret"), false);
+    const pidPath = join(output, `job-${started.job.id}.pid`);
+    const pid = Number(readFileSync(pidPath, "utf8"));
+    assert.equal(Number.isInteger(pid) && pid > 0, true);
+    assert.equal(process.kill(pid, 0), true);
+    const cancelled = await send({ op: "jobCancel", job: started.job.id });
+    assert.equal(cancelled.ok, true, cancelled.error);
+    assert.equal(cancelled.job.state, "cancelled");
+    assert.equal(cancelled.job.alive, false);
+    assert.throws(() => process.kill(pid, 0));
+
+    const seen = await send({ op: "jobStart", path: "see.R", directory: "work" });
+    assert.equal(seen.ok, true, seen.error);
+    assert.equal(seen.job.name, "see.R");
+    assert.equal(seen.job.directory, "work");
+    const finished = await settleJob(send, seen.job);
+    assert.equal(finished.state, "finished");
+    assert.equal(finished.alive, false);
+    assert.equal(readFileSync(join(project, "work", "saw-demo.txt"), "utf8").trim(), "no");
+    assert.equal(existsSync(join(project, "saw-demo.txt")), false);
+    const wd = readFileSync(join(project, "work", "wd.txt"), "utf8").trim();
+    assert.ok(wd.endsWith("/work") || wd.endsWith("\\work"), wd);
+
+    const broke = await send({ op: "jobStart", path: "bad.R" });
+    assert.equal(broke.ok, true, broke.error);
+    const failed = await settleJob(send, broke.job);
+    assert.equal(failed.state, "failed");
+    assert.equal(failed.alive, false);
+    assert.match(failed.log, /job broke/);
+    const still = await send(execute('cat(nrow(demo), exists("secret", envir = globalenv(), inherits = FALSE), sep = "\\n")'));
+    assert.equal(still.output.replaceAll("\r\n", "\n"), "120\nFALSE\n");
+
+    const again = await send({ op: "jobStart", path: "slow.R", name: "again" });
+    assert.equal(again.ok, true, again.error);
+    assert.equal(again.job.state, "running");
+    slowPid = Number(readFileSync(join(output, `job-${again.job.id}.pid`), "utf8"));
+    assert.equal(process.kill(slowPid, 0), true);
+  } finally {
+    await session.stop();
+  }
+  assert.throws(() => process.kill(slowPid, 0));
+});
+
+async function settleJob(send, job) {
+  const deadline = Date.now() + 10000;
+  while (job.state === "running") {
+    if (Date.now() >= deadline) throw new Error(`job ${job.id} still ${job.state}\n${job.log}`);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    const reply = await send({ op: "jobStatus", job: job.id });
+    assert.equal(reply.ok, true, reply.error);
+    job = reply.job;
+  }
+  return job;
+}

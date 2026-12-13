@@ -2724,6 +2724,263 @@ local({
     invisible(TRUE)
   }
 
+  # A background job is another Rscript process. It does not receive the
+  # foreground global environment, and nothing it assigns is written back.
+  # Choosing an import target is a separate step, so this operation never
+  # copies a result into the session. Its stdin is closed, so it cannot
+  # read session requests. On Unix it also gets its own process group, so a
+  # foreground interrupt is not delivered to it. Cancel, stop, and a normal
+  # process exit still terminate it.
+  jobs <- list()
+  job_seq <- 0L
+  job_limit <- 8L
+  job_wrapper_lines <- c(
+    "local({",
+    "  args <- commandArgs(trailingOnly = TRUE)",
+    "  if (length(args) != 3L) quit(save = \"no\", status = 2L)",
+    "  status <- 0L",
+    "  tryCatch({",
+    "    setwd(args[[3L]])",
+    "    sys.source(args[[1L]], envir = globalenv())",
+    "  }, error = function(e) {",
+    "    message(conditionMessage(e))",
+    "    status <<- 1L",
+    "  })",
+    "  writeLines(as.character(status), args[[2L]])",
+    "})",
+    "quit(save = \"no\")"
+  )
+
+  # Signal 0 is an existence probe on Unix and a terminate call on Windows.
+  # psnice only queries the priority, on both platforms.
+  job_alive <- function(pid) {
+    if (!is.numeric(pid) || length(pid) != 1L || is.na(pid) || !is.finite(pid) || pid <= 0) return(FALSE)
+    !is.na(suppressWarnings(tools::psnice(as.integer(pid))))
+  }
+
+  job_kill <- function(pid) {
+    if (!job_alive(pid)) return(invisible())
+    pid <- as.integer(pid)
+    tools::pskill(pid, tools::SIGTERM)
+    deadline <- proc.time()[[3L]] + 1
+    repeat {
+      if (!job_alive(pid)) return(invisible())
+      if (proc.time()[[3L]] >= deadline) break
+      base::Sys.sleep(0.02)
+    }
+    signal <- tools::SIGKILL
+    if (is.na(signal)) signal <- tools::SIGTERM
+    tools::pskill(pid, signal)
+    end <- proc.time()[[3L]] + 0.2
+    repeat {
+      if (!job_alive(pid)) return(invisible())
+      if (proc.time()[[3L]] >= end) return(invisible())
+      base::Sys.sleep(0.02)
+    }
+  }
+
+  job_private_file <- function(id, ext) {
+    path <- file.path(output_dir, paste0("job-", id, ".", ext))
+    link <- suppressWarnings(Sys.readlink(path))
+    if (length(link) == 1L && !is.na(link) && nzchar(link)) stop("Cannot create the job log")
+    path
+  }
+
+  job_wrapper <- function() {
+    path <- file.path(output_dir, "job-wrapper.R")
+    link <- suppressWarnings(Sys.readlink(path))
+    if (length(link) == 1L && !is.na(link) && nzchar(link)) stop("Cannot prepare the job runner")
+    if (!file.exists(path)) writeLines(job_wrapper_lines, path, useBytes = TRUE)
+    path
+  }
+
+  job_directory <- function(request) {
+    if (!"directory" %in% names(request)) return(list(relative = "", full = project))
+    relative <- text_field(request[["directory"]], required = TRUE)
+    if (!is.character(relative) || length(relative) != 1L || is.na(relative) || !nzchar(relative) ||
+        nchar(relative, "bytes") > 4096L || Encoding(relative) == "bytes" || !validUTF8(relative) ||
+        grepl("[[:cntrl:]\\\\]", relative) || startsWith(relative, "/") || grepl("^[A-Za-z]:", relative)) {
+      stop("Job directory must be a real directory inside the project")
+    }
+    parts <- strsplit(relative, "/", fixed = TRUE)[[1L]]
+    if (!length(parts) || any(!nzchar(parts) | parts %in% c(".", ".."))) {
+      stop("Job directory must be a real directory inside the project")
+    }
+    full <- file.path(project, relative)
+    link <- suppressWarnings(Sys.readlink(full))
+    if (length(link) == 1L && !is.na(link) && nzchar(link)) {
+      stop("Job directory must be a real directory inside the project")
+    }
+    info <- suppressWarnings(file.info(full, extra_cols = FALSE))
+    if (is.na(info$isdir[1L]) || !isTRUE(info$isdir[1L])) {
+      stop("Job directory must be a real directory inside the project")
+    }
+    root <- tryCatch(normalizePath(project, winslash = "/", mustWork = TRUE), error = function(e) "")
+    normalized <- tryCatch(normalizePath(full, winslash = "/", mustWork = TRUE), error = function(e) "")
+    if (!nzchar(root) || !nzchar(normalized) || !startsWith(normalized, paste0(root, "/"))) {
+      stop("Job directory must be a real directory inside the project")
+    }
+    list(relative = relative, full = normalized)
+  }
+
+  job_name <- function(request, path) {
+    if (!"name" %in% names(request) || !nzchar(text_field(request[["name"]]))) return(basename(path))
+    name <- text_field(request[["name"]], required = TRUE)
+    if (nchar(name, type = "bytes") > 256L || Encoding(name) == "bytes" || !validUTF8(name) ||
+        grepl("[[:cntrl:]]", name)) stop("Invalid job name")
+    name
+  }
+
+  job_script <- function(path) {
+    if (!project_plot_file(path) || !grepl("\\.[Rr]$", path)) {
+      stop("Job script must be a regular R file inside the project")
+    }
+    normalizePath(file.path(project, path), winslash = "/", mustWork = TRUE)
+  }
+
+  job_store <- function(job) jobs[[as.character(job$id)]] <<- job
+
+  job_forget_pid <- function(job) {
+    if (is.character(job$pidfile) && length(job$pidfile) == 1L && nzchar(job$pidfile)) {
+      unlink(job$pidfile, expand = FALSE)
+    }
+    job
+  }
+
+  job_log <- function(path) {
+    info <- suppressWarnings(file.info(path, extra_cols = FALSE))
+    if (length(info$size) != 1L || is.na(info$size) || info$size <= 0) return("")
+    read_stream(path)
+  }
+
+  job_elapsed <- function(job) {
+    end <- if (is.null(job$ended)) Sys.time() else job$ended
+    ms <- as.numeric(difftime(end, job$started, units = "secs")) * 1000
+    if (!is.finite(ms) || ms < 0) ms <- 0
+    as.integer(min(ms, .Machine$integer.max))
+  }
+
+  job_public <- function(job) {
+    alive <- if (identical(job$state, "running")) job_alive(job$pid) else isTRUE(job$alive)
+    list(id = job$id, name = job$name, state = job$state, alive = alive,
+         elapsed = job_elapsed(job), path = job$path, directory = job$directory,
+         log = job_log(job$log))
+  }
+
+  job_finish <- function(job, state) {
+    job$state <- state
+    if (is.null(job$ended)) job$ended <- Sys.time()
+    deadline <- proc.time()[[3L]] + 1
+    repeat {
+      job$alive <- job_alive(job$pid)
+      if (!isTRUE(job$alive) || proc.time()[[3L]] >= deadline) break
+      base::Sys.sleep(0.02)
+    }
+    if (!isTRUE(job$alive)) job <- job_forget_pid(job)
+    job_store(job)
+  }
+
+  job_reap <- function(job) {
+    if (!identical(job$state, "running")) return(job)
+    if (file.exists(job$exit)) {
+      text <- readLines(job$exit, warn = FALSE, n = 1L)
+      if (!length(text)) return(job)
+      return(job_finish(job, if (identical(text[[1L]], "0")) "finished" else "failed"))
+    }
+    if (!job_alive(job$pid)) return(job_finish(job, "failed"))
+    job
+  }
+
+  job_get <- function(request) {
+    id <- request[["job"]]
+    if (!is.numeric(id) || length(id) != 1L || is.na(id) || !is.finite(id) ||
+        id < 1 || id > .Machine$integer.max || id != floor(id)) stop("Unknown job")
+    job <- jobs[[as.character(as.integer(id))]]
+    if (is.null(job)) stop("Unknown job")
+    job_reap(job)
+  }
+
+  job_running <- function() {
+    for (id in names(jobs)) {
+      job <- job_reap(jobs[[id]])
+      if (identical(job$state, "running")) return(job)
+    }
+    NULL
+  }
+
+  job_trim <- function() {
+    while (length(jobs) >= job_limit) {
+      oldest <- names(jobs)[[1L]]
+      item <- jobs[[oldest]]
+      unlink(c(item$log, item$exit, item$pidfile), expand = FALSE)
+      jobs[[oldest]] <<- NULL
+    }
+  }
+
+  job_launch <- function(script, exitfile, workdir, log) {
+    rscript <- file.path(R.home("bin"), if (.Platform$OS.type == "windows") "Rscript.exe" else "Rscript")
+    if (!file.exists(rscript)) stop("Rscript is not available for a background job")
+    args <- c("--vanilla", job_wrapper(), script, exitfile, workdir)
+    if (.Platform$OS.type == "windows") {
+      pid <- base::system2(rscript, shQuote(args, type = "cmd"),
+                           stdin = "NUL", stdout = log, stderr = log, wait = FALSE)
+    } else {
+      # echo $! is the background process, not the short-lived shell.
+      quoted <- paste(shQuote(c(rscript, args)), collapse = " ")
+      cmd <- paste("set -m;", quoted, "< /dev/null >", shQuote(log), "2>&1 & echo $!")
+      out <- suppressWarnings(base::system(cmd, intern = TRUE))
+      line <- out[nzchar(out)]
+      pid <- if (length(line)) as.integer(line[[length(line)]]) else NA_integer_
+    }
+    if (!is.numeric(pid) || length(pid) != 1L || is.na(pid) || pid <= 0) {
+      stop("Cannot start the background job")
+    }
+    as.integer(pid)
+  }
+
+  job_shutdown <- function() {
+    for (id in names(jobs)) {
+      job <- jobs[[id]]
+      if (!identical(job$state, "running")) next
+      job$state <- "cancelled"
+      job$ended <- Sys.time()
+      job_kill(job$pid)
+      job$alive <- job_alive(job$pid)
+      if (!isTRUE(job$alive)) job <- job_forget_pid(job)
+      job_store(job)
+    }
+    invisible()
+  }
+
+  publish_job_start <- function(request) {
+    if ("code" %in% names(request)) {
+      stop("A background job runs a project file and does not evaluate submitted code")
+    }
+    if ("import" %in% names(request)) {
+      stop("Job results stay in the job process until an import target is chosen")
+    }
+    if (length(object_path(request[["objectPath"]]))) stop("This operation does not accept an object path")
+    if (!is.null(job_running())) stop("A background job is already running")
+    relative <- text_field(request[["path"]], required = TRUE)
+    script <- job_script(relative)
+    directory <- job_directory(request)
+    name <- job_name(request, relative)
+    job_trim()
+    job_seq <<- job_seq + 1L
+    id <- job_seq
+    log <- job_private_file(id, "log")
+    exitfile <- job_private_file(id, "exit")
+    pidfile <- job_private_file(id, "pid")
+    file.create(log)
+    pid <- job_launch(script, exitfile, directory$full, log)
+    writeLines(as.character(pid), pidfile)
+    job_store(list(id = id, name = name, path = relative, directory = directory$relative,
+                   pid = pid, state = "running", started = Sys.time(), ended = NULL,
+                   alive = TRUE, log = log, exit = exitfile, pidfile = pidfile))
+    reply$job <<- job_public(job_reap(jobs[[as.character(id)]]))
+    invisible(TRUE)
+  }
+
   dispatch <- function(request) {
     op <- text_field(request$op, required = TRUE)
     if (!op %in% c("columnValues", "schema", "queryCode") && (op != "table" || flag(request$refresh))) index_cache <<- NULL
@@ -2853,7 +3110,24 @@ local({
         if (length(path)) stop("This operation does not accept an object path")
         publish_import(request, TRUE)
       },
-      stop = NULL,
+      jobStart = {
+        if (length(path)) stop("This operation does not accept an object path")
+        publish_job_start(request)
+      },
+      jobStatus = reply$job <<- job_public(job_get(request)),
+      jobCancel = {
+        job <- job_get(request)
+        if (identical(job$state, "running")) {
+          job$state <- "cancelled"
+          job$ended <- Sys.time()
+          job_kill(job$pid)
+          job$alive <- job_alive(job$pid)
+          if (!isTRUE(job$alive)) job <- job_forget_pid(job)
+          job <- job_store(job)
+        }
+        reply$job <<- job_public(job)
+      },
+      stop = job_shutdown(),
       stop("Unknown session operation")
     )
   }
@@ -3064,6 +3338,13 @@ local({
     invisible(NULL)
   }
 
+  # Ark returns from this frame after installing its callback. A normal
+  # process exit still has to stop a job the stop request did not reach.
+  reg.finalizer(environment(), function(e) {
+    fn <- e[["job_shutdown"]]
+    if (is.function(fn)) tryCatch(fn(), error = function(err) NULL)
+  }, onexit = TRUE)
+
   if (ark) {
     # Ark normally delegates these callbacks to Positron's UI comm. Only
     # replace its built-in handlers, preserving user-defined functions.
@@ -3129,6 +3410,7 @@ local({
       flush(stdout())
       if (frame$stop) break
     })
+    job_shutdown()
     close(input)
   }
 }, envir = new.env(parent = baseenv()))
