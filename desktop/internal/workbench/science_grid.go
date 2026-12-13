@@ -70,9 +70,13 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 			g.export.includeRowNames, g.hideRowNames = false, false
 			g.mode = gridHeaderBoth
 			g.frozenColumn = 0
+			g.frozenRow = 0
 		} else if page.ColumnOffset == g.page.ColumnOffset && !slices.Equal(page.Columns, g.page.Columns) {
 			// The same window no longer contains that field.
 			g.frozenColumn = 0
+		}
+		if g.frozenRow != 0 && !frozenRowOnPage(page, g.frozenRow) {
+			g.frozenRow = 0
 		}
 		if differentSource || page.ColumnOffset != g.page.ColumnOffset || !slices.Equal(page.Columns, g.page.Columns) {
 			g.state.Scroll.ScrollToX(0)

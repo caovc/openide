@@ -38,33 +38,41 @@ func (g *scienceGrid) selectGridRow(row int) {
 func (g *scienceGrid) gridContextAt(c ui.C, controls gridControls) *gridContext {
 	canvas := c.Canvas()
 	rows := g.state.Rows()
-	for _, scope := range [...]gfx.Scope{rows, controls.sort, controls.filter} {
+	for _, scope := range [...]gfx.Scope{controls.frozen, rows, controls.sort, controls.filter} {
 		i, e, ok := canvas.PointerIn(scope)
 		if !ok || e.Kind != gfx.PointerDown || e.Button != gfx.PointerButtonSecondary {
 			continue
 		}
 		canvas.Consume()
 		at := gfx.Point{X: e.X, Y: e.Y}
+		if scope == controls.frozen {
+			local := g.frozenLocal()
+			if local < 0 || i < 0 || i >= len(g.columns) {
+				return nil
+			}
+			return &gridContext{row: local, column: i, at: at, focus: scope.At(i), open: true}
+		}
 		if scope != rows {
 			if i > 0 && i < len(g.columns) {
 				return &gridContext{row: -1, column: i, at: at, focus: scope.At(i), open: true}
 			}
 			return nil
 		}
-		if i < 0 || i >= g.Len() {
+		if i < 0 || i >= g.tableLen() {
 			return nil
 		}
+		source := g.dataRow(i)
 		column := g.columnAt(i, e.X)
 		if column == 0 {
 			if e.X >= g.body.X+g.columns[0].Width {
 				return nil // the unused area to the right of the final column
 			}
-			g.selectGridRow(i)
-		} else if left, right := g.cellColumns(); !g.selected.Has(i) || column < left || column > right {
+			g.selectGridRow(source)
+		} else if left, right := g.cellColumns(); !g.selected.Has(source) || column < left || column > right {
 			g.state.Selection = &g.selected
-			g.startCells(i, column, false)
+			g.startCells(source, column, false)
 		}
-		return &gridContext{row: i, column: column, at: at, focus: rows.At(i), open: true}
+		return &gridContext{row: source, column: column, at: at, focus: rows.At(i), open: true}
 	}
 
 	// Register shortcuts only while this grid owns focus. Two splits can
@@ -81,7 +89,7 @@ func (g *scienceGrid) gridContextAt(c ui.C, controls gridControls) *gridContext 
 			return nil
 		}
 		row = -1
-	} else if row < 0 || row >= g.Len() {
+	} else if row < 0 || row >= g.tableLen() {
 		return nil
 	} else if ui.Shortcut(c, ui.Ctrl|ui.Shift, "f10") {
 		row, column = -1, max(1, column)
@@ -89,6 +97,9 @@ func (g *scienceGrid) gridContextAt(c ui.C, controls gridControls) *gridContext 
 		column = 0
 	} else if !ui.Shortcut(c, ui.Shift, "f10") {
 		return nil
+	}
+	if row >= 0 {
+		row = g.dataRow(row)
 	}
 	var rect gfx.Rect
 	var ok bool
@@ -160,6 +171,11 @@ func (a *App) gridContextMenu(c ui.C, g *scienceGrid, grid ui.Box, controls grid
 		}
 		if m.column > 0 {
 			g.gridFreezeMenu(menu, m.column)
+		}
+		if m.row >= 0 {
+			g.gridFreezeRowMenu(menu, m.row)
+		}
+		if m.column > 0 {
 			g.gridSortMenu(menu, m.column, send)
 		}
 	})

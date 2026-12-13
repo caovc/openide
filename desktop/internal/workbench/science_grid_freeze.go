@@ -1,13 +1,15 @@
 package workbench
 
 import (
+	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/vivaui/viva/ui"
 )
 
 // gridTableSource serves Viva in display order. Callers of scienceGrid.Cell
-// keep using source columns, so a pin does not renumber copy, sort or filters.
+// keep using loaded rows and columns, so a pin does not renumber copy, sort
+// or filters.
 type gridTableSource struct {
 	grid *scienceGrid
 }
@@ -16,11 +18,11 @@ func (s gridTableSource) Len() int {
 	if s.grid == nil {
 		return 0
 	}
-	return s.grid.Len()
+	return s.grid.tableLen()
 }
 
 func (s gridTableSource) Cell(row, column int) string {
-	return s.grid.Cell(row, s.grid.dataColumn(column))
+	return s.grid.Cell(s.grid.dataRow(row), s.grid.dataColumn(column))
 }
 
 func (g *scienceGrid) dataColumn(slot int) int {
@@ -53,6 +55,85 @@ func (g *scienceGrid) pinnedWidth() float32 {
 
 func (g *scienceGrid) columnFrozen(column int) bool {
 	return g.page != nil && column >= 1 && column <= len(g.page.Columns) && g.frozenColumn == g.page.ColumnOffset+column
+}
+
+// frozenRowOnPage reports whether the 1-based absolute row is loaded.
+func frozenRowOnPage(page *datasession.Table, absolute int) bool {
+	if page == nil || absolute < 1 {
+		return false
+	}
+	local := absolute - 1 - page.Offset
+	return local >= 0 && local < len(page.Rows)
+}
+
+// frozenLocal is the loaded row pinned under the header, or -1.
+func (g *scienceGrid) frozenLocal() int {
+	if g.page == nil || g.frozenRow < 1 {
+		return -1
+	}
+	local := g.frozenRow - 1 - g.page.Offset
+	if local < 0 || local >= len(g.page.Rows) {
+		return -1
+	}
+	return local
+}
+
+func (g *scienceGrid) frozenBand() float32 {
+	if g.frozenLocal() < 0 {
+		return 0
+	}
+	return g.rowHeight()
+}
+
+// tableLen is the scrolling body. The pinned row is drawn with the header,
+// so vertical scroll cannot move it and the body does not keep a hole.
+func (g *scienceGrid) tableLen() int {
+	n := g.Len()
+	if n == 0 || g.frozenLocal() < 0 {
+		return n
+	}
+	return n - 1
+}
+
+// dataRow maps a scrolling-body slot to the loaded row. Slots below the
+// pin skip it; scienceGrid.Cell keeps the loaded index.
+func (g *scienceGrid) dataRow(slot int) int {
+	local := g.frozenLocal()
+	if local < 0 || slot < local {
+		return slot
+	}
+	return slot + 1
+}
+
+// tableSlot maps a loaded row back to the scrolling body. The pinned row
+// has no body slot.
+func (g *scienceGrid) tableSlot(row int) int {
+	local := g.frozenLocal()
+	if local < 0 || row < local {
+		return row
+	}
+	if row == local {
+		return -1
+	}
+	return row - 1
+}
+
+func (g *scienceGrid) rowFrozen(row int) bool {
+	return g.frozenLocal() == row
+}
+
+// toggleFrozenRow pins one loaded row under the header, or releases it.
+// A second pin replaces the first. The pin is display-only.
+func (g *scienceGrid) toggleFrozenRow(row int) {
+	if g.page == nil || row < 0 || row >= g.Len() {
+		return
+	}
+	absolute := g.page.Offset + row + 1
+	if g.frozenRow == absolute {
+		g.frozenRow = 0
+		return
+	}
+	g.frozenRow = absolute
 }
 
 // toggleFrozenColumn pins one business column after the row index, or
@@ -125,5 +206,18 @@ func (g *scienceGrid) gridFreezeMenu(menu *ui.MenuItems, column int) {
 	}
 	if menu.Item(i18n.Shared(g.language, key)).Icon(icons.Pin).Clicked() {
 		g.toggleFrozenColumn(column)
+	}
+}
+
+func (g *scienceGrid) gridFreezeRowMenu(menu *ui.MenuItems, row int) {
+	if g.page == nil || row < 0 || row >= g.Len() {
+		return
+	}
+	key := "desktop.science.grid.context.freezeRow"
+	if g.rowFrozen(row) {
+		key = "desktop.science.grid.context.unfreezeRow"
+	}
+	if menu.Item(i18n.Shared(g.language, key)).Icon(icons.Pin).Clicked() {
+		g.toggleFrozenRow(row)
 	}
 }

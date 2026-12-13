@@ -86,7 +86,7 @@ func (a *App) scienceGridKey(event gfx.KeyEvent) gfx.EventResult {
 		if g.page == nil || g.page != tab.page || g.stale || g.gridInteractionBlocked() {
 			continue
 		}
-		if row, ok := event.Target.In(g.state.Rows()); !ok || row < 0 || row >= g.Len() {
+		if row, ok := event.Target.In(g.state.Rows()); !ok || row < 0 || row >= g.tableLen() {
 			continue
 		}
 		if find {
@@ -116,9 +116,10 @@ func (a *App) scienceGridKey(event gfx.KeyEvent) gfx.EventResult {
 
 func (g *scienceGrid) gridCellPointer(canvas *gfx.Canvas) {
 	row, event, ok := canvas.PointerIn(g.state.Rows())
-	if !ok || row < 0 || row >= g.Len() {
+	if !ok || row < 0 || row >= g.tableLen() {
 		return
 	}
+	source := g.dataRow(row)
 	switch event.Kind {
 	case gfx.PointerDown:
 		if event.Button != gfx.PointerButtonPrimary {
@@ -133,20 +134,20 @@ func (g *scienceGrid) gridCellPointer(canvas *gfx.Canvas) {
 		case event.Modifiers&ui.Shift != 0 && g.state.Selected() >= 0:
 			g.focusColumn(column, false)
 		default:
-			g.startCells(row, column, false)
+			g.startCells(source, column, false)
 		}
 	case gfx.PointerMove, gfx.PointerUp:
 		if g.cells.anchorColumn == 0 || event.Modifiers&(ui.Primary|ui.Shift) != 0 {
 			return
 		}
-		start, visible := g.cellRect(row, g.cells.anchorColumn)
+		start, visible := g.cellRect(source, g.cells.anchorColumn)
 		if !visible {
 			return
 		}
 		// Pointer capture stays on the pressed row. Use its painted origin
 		// and the fixed row height, including partially scrolled rows.
-		y := max(g.body.Y+g.headerHeight(), min(event.Y, g.body.Y+g.body.Height-1))
-		end := min(max(int((y-start.Y)/start.Height+float32(row)), 0), g.Len()-1)
+		y := max(g.body.Y+g.headerHeight()+g.frozenBand(), min(event.Y, g.body.Y+g.body.Height-1))
+		end := min(max(int((y-start.Y)/start.Height+float32(source)), 0), g.Len()-1)
 		x := max(g.body.X+g.columns[0].Width, min(event.X, g.body.X+g.body.Width-1))
 		column := g.columnAt(row, x)
 		if column == 0 {
@@ -158,7 +159,11 @@ func (g *scienceGrid) gridCellPointer(canvas *gfx.Canvas) {
 		g.cells.dragging = event.Kind == gfx.PointerMove
 		g.extendCells(end, column)
 		if !g.cells.dragging {
-			canvas.RequestFocusOnce(g.state.Rows().At(end))
+			focus := end
+			if slot := g.tableSlot(end); slot >= 0 {
+				focus = slot
+			}
+			canvas.RequestFocusOnce(g.state.Rows().At(focus))
 		}
 		canvas.Consume()
 	}
@@ -224,6 +229,7 @@ func (a *App) gridSelectionInput(c ui.C, g *scienceGrid, table ui.Box) {
 	}
 	g.gridCellPointer(canvas)
 	if row, clicked := table.RowClicked(); clicked {
+		row = g.dataRow(row)
 		if g.cells.anchorColumn != 0 {
 			g.cells.row = row
 		}
@@ -238,9 +244,10 @@ func (a *App) gridSelectionInput(c ui.C, g *scienceGrid, table ui.Box) {
 		g.selectionDropped = false
 	}
 	at, focused := canvas.Focused().In(g.state.Rows())
-	if !focused || at < 0 || at >= g.Len() {
+	if !focused || at < 0 || at >= g.tableLen() {
 		return
 	}
+	at = g.dataRow(at)
 	if ui.Shortcut(c, ui.Primary, "c") {
 		a.copyScienceSelection(g)
 	}
@@ -324,11 +331,17 @@ func (a *App) drawGridCells(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect) {
 	tint.Alpha *= 0.12
 	width := last.X + last.Width - first.X
 	canvas.Fill(gfx.Rect{X: first.X, Y: first.Y, Width: width, Height: first.Height}, tint)
-	band.Y += first.Height
-	band.Height -= first.Height
+	band.Y += first.Height + g.frozenBand()
+	band.Height -= first.Height + g.frozenBand()
+	if band.Height <= 0 {
+		return
+	}
 	canvas.Clip(band)
 	defer canvas.Unclip()
 	top := min(g.cells.anchorRow, g.cells.row)
+	if local := g.frozenLocal(); local >= 0 && top > local {
+		top--
+	}
 	rect := gfx.Rect{X: first.X, Y: band.Y + float32(top)*g.rowHeight() - g.state.Scroll.Offset, Width: width, Height: float32(g.selected.Len()) * g.rowHeight()}
 	canvas.Fill(rect, tint)
 	canvas.RoundedOutline(rect, 0, 1.5, ink)

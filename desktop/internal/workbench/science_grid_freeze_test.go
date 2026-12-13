@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
@@ -175,5 +176,165 @@ func TestScienceGridFrozenColumnStaysWhileTheRestScroll(t *testing.T) {
 	}
 	if g.Cell(0, 2) != "A" || g.Cell(0, 3) != "B2" {
 		t.Fatal("the two group columns were exchanged")
+	}
+}
+
+// The row whose group is B, not the earlier row whose group is A, stays under
+// the header while a vertical scroll moves the other loaded rows.
+func TestScienceGridFrozenRowStaysWhileTheRestScroll(t *testing.T) {
+	const rows = 30
+	const moved = 5
+	records := make([]struct{ id, group string }, rows)
+	records[0] = struct{ id, group string }{"7", "A"}
+	records[1] = struct{ id, group string }{"8", "B"}
+	for i := 2; i < rows; i++ {
+		records[i] = struct{ id, group string }{strconv.Itoa(i + 7), "C"}
+	}
+	pageRows := func() [][]*string {
+		out := make([][]*string, rows)
+		for i := range records {
+			out[i] = []*string{&records[i].id, &records[i].group}
+		}
+		return out
+	}
+	page := &datasession.Table{
+		Name: "demo", Total: rows, TotalColumns: 2,
+		Columns: []datasession.Column{
+			{Name: "id", Type: "character"},
+			{Name: "group", Type: "character"},
+		},
+		Rows: pageRows(),
+	}
+	a := &App{systemLanguage: i18n.English}
+	a.theme, a.colors = lightLook()
+	g := &scienceGrid{}
+	g.accept(page, datasession.Request{Op: "table", Name: "demo", Limit: 100, ColumnLimit: 30}, i18n.English)
+	var sent []datasession.Request
+	view := ui.NewPage(ui.PageConfig{Theme: &a.theme, BarStyle: uistyle.Bars, View: func(c ui.C) {
+		a.scienceGridPage(c, g, false, func(req datasession.Request) { sent = append(sent, req) })
+	}})
+	driver, err := app.NewDriver(ui.Configure(view, app.Config{Width: 640, Height: 480}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+	pump := func() {
+		t.Helper()
+		if err := driver.Pump(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	paint := func() {
+		t.Helper()
+		if err := driver.Paint(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	press := func(point gfx.Point, button gfx.PointerButton) {
+		t.Helper()
+		if err := driver.ClickButton(point.X, point.Y, button); err != nil {
+			t.Fatal(err)
+		}
+		pump()
+	}
+	shown := func(key string) bool {
+		t.Helper()
+		label := i18n.Shared(g.language, key)
+		for _, hit := range driver.Snapshot().Hits {
+			if !hit.IsLabel && !hit.Disabled && hit.Label == label {
+				return true
+			}
+		}
+		return false
+	}
+	clickLabel := func(key string) {
+		t.Helper()
+		label := i18n.Shared(g.language, key)
+		for _, hit := range driver.Snapshot().Hits {
+			if !hit.IsLabel && !hit.Disabled && hit.Label == label {
+				press(center(hit.Bounds), gfx.PointerButtonPrimary)
+				return
+			}
+		}
+		t.Fatalf("missing action %s", key)
+	}
+	cellY := func(row int) float32 {
+		t.Helper()
+		rect, ok := g.cellRect(row, 2)
+		if !ok {
+			t.Fatalf("row %d group cell is not painted", row)
+		}
+		return rect.Y
+	}
+	pump()
+	if g.Cell(0, 1) != "7" || g.Cell(0, 2) != "A" || g.Cell(1, 1) != "8" || g.Cell(1, 2) != "B" || g.Cell(moved, 2) != "C" {
+		t.Fatalf("fixture values changed before the pin: %q %q %q %q %q", g.Cell(0, 1), g.Cell(0, 2), g.Cell(1, 1), g.Cell(1, 2), g.Cell(moved, 2))
+	}
+	origin, ok := g.cellRect(1, 2)
+	if !ok {
+		t.Fatal("group B is not on screen")
+	}
+	press(center(origin), gfx.PointerButtonSecondary)
+	if !shown("desktop.science.grid.context.freezeRow") {
+		t.Fatal("cell menu did not offer freeze row")
+	}
+	clickLabel("desktop.science.grid.context.freezeRow")
+	pump()
+	if g.Cell(0, 2) != "A" || g.Cell(1, 2) != "B" || g.Cell(moved, 2) != "C" {
+		t.Fatal("pin changed cell values")
+	}
+	pinned, above := cellY(1), cellY(0)
+	if pinned >= above {
+		t.Fatalf("group B was not placed above A: B %v A %v", pinned, above)
+	}
+	records[1].group = "B2"
+	kept := *page
+	kept.Rows = pageRows()
+	g.accept(&kept, g.request, i18n.English)
+	paint()
+	if g.Cell(0, 2) != "A" || g.Cell(1, 2) != "B2" || cellY(1) >= cellY(0) {
+		t.Fatalf("a later page of the same rows dropped the pin: A %q B %q yB %v yA %v", g.Cell(0, 2), g.Cell(1, 2), cellY(1), cellY(0))
+	}
+	pinned, later := cellY(1), cellY(moved)
+	if g.state.Scroll.Max() < 80 {
+		t.Fatalf("Max = %v, want room to scroll past the pin", g.state.Scroll.Max())
+	}
+	g.state.Scroll.ScrollTo(80)
+	paint()
+	if g.state.Scroll.Offset != 80 {
+		t.Fatalf("Offset = %v, want 80", g.state.Scroll.Offset)
+	}
+	if cellY(1) != pinned {
+		t.Fatalf("group B2 moved from %v to %v", pinned, cellY(1))
+	}
+	if cellY(moved) != later-80 {
+		t.Fatalf("unpinned row did not scroll: C %v (%v)", cellY(moved), later-80)
+	}
+	if _, painted := g.cellRect(0, 2); painted {
+		t.Fatal("group A stayed on screen")
+	}
+	if len(sent) != 0 {
+		t.Fatalf("pin or scroll requested data: %+v", sent)
+	}
+	keptCell, ok := g.cellRect(1, 2)
+	if !ok {
+		t.Fatal("pinned cell is not painted")
+	}
+	press(center(keptCell), gfx.PointerButtonSecondary)
+	if shown("desktop.science.grid.context.freezeRow") || !shown("desktop.science.grid.context.unfreezeRow") {
+		t.Fatal("the pinned row did not offer unfreeze")
+	}
+	clickLabel("desktop.science.grid.context.unfreezeRow")
+	pump()
+	if _, painted := g.cellRect(1, 2); painted {
+		t.Fatal("unfreeze left group B2 under the header")
+	}
+	g.state.Scroll.ScrollTo(0)
+	paint()
+	if cellY(0) >= cellY(1) || g.Cell(0, 2) != "A" || g.Cell(1, 2) != "B2" {
+		t.Fatalf("unfreeze did not restore A above B2: yA %v yB %v %q %q", cellY(0), cellY(1), g.Cell(0, 2), g.Cell(1, 2))
+	}
+	if len(sent) != 0 {
+		t.Fatalf("unfreeze requested data: %+v", sent)
 	}
 }

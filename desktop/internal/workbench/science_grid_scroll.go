@@ -75,7 +75,15 @@ func (g *scienceGrid) setContinuous(enabled bool) {
 }
 
 func (g *scienceGrid) scrollTopRow() int {
-	return g.page.Offset + min(max(0, int(g.state.Scroll.Offset/g.rowHeight())), max(0, g.Len()-1))
+	n := g.tableLen()
+	if n <= 0 {
+		if local := g.frozenLocal(); local >= 0 {
+			return g.page.Offset + local
+		}
+		return g.page.Offset
+	}
+	slot := min(max(0, int(g.state.Scroll.Offset/g.rowHeight())), n-1)
+	return g.page.Offset + g.dataRow(slot)
 }
 
 func (g *scienceGrid) scrollPending() bool { return g.pendingRows != nil }

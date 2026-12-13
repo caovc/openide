@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.context.freezeRow",
+      "description": "Pin this row under the grid header",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.unfreezeRow",
+      "description": "Return this row to the scrolling body",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.context.freezeRow": "Freeze row",
+      "desktop.science.grid.context.unfreezeRow": "Unfreeze row"
+    },
+    "zh-CN": {
+      "desktop.science.grid.context.freezeRow": "固定行",
+      "desktop.science.grid.context.unfreezeRow": "取消固定行"
+    }
+  }
+}

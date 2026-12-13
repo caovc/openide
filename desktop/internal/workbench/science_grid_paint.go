@@ -17,8 +17,8 @@ const (
 )
 
 type gridControls struct {
-	sort, filter, width      gfx.Scope
-	filterLabel, resizeLabel string
+	sort, filter, width, frozen gfx.Scope
+	filterLabel, resizeLabel    string
 }
 
 func (g *scienceGrid) prepareHeading(a *App, column int) {
@@ -96,6 +96,7 @@ func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridCon
 	band.X += pinned
 	band.Width -= pinned
 	if band.Width <= 0 {
+		a.drawFrozenRow(dc, g, controls)
 		return
 	}
 	canvas.Fill(gfx.Rect{X: band.X - 1, Y: band.Y, Width: 1, Height: band.Height}, dc.Fade(a.theme.Border))
@@ -103,7 +104,6 @@ func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridCon
 		a.drawGridColumnGrip(canvas, dc, g, controls, frozenData, band.X, header.Y, header.Height)
 	}
 	canvas.Clip(band)
-	defer canvas.Unclip()
 	x := band.X - float32(math.Round(float64(g.state.Scroll.OffsetX)))
 	start := 1
 	if frozenData > 0 {
@@ -135,32 +135,104 @@ func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridCon
 		a.drawGridMatches(dc, g, band)
 	}
 	a.drawGridCells(dc, g, band)
+	canvas.Unclip()
+	a.drawFrozenRow(dc, g, controls)
+}
+
+// The pinned row is one record under the header. Pinned columns stay in
+// the unscrolled prefix; the rest use the same horizontal offset as the body.
+func (a *App) drawFrozenRow(dc *ui.DrawContext, g *scienceGrid, controls gridControls) {
+	local := g.frozenLocal()
+	if local < 0 {
+		return
+	}
+	canvas := dc.Canvas
+	row, ok := g.frozenCellRect(0)
+	if !ok {
+		return
+	}
+	row.X, row.Width = dc.Rect.X, dc.Rect.Width
+	canvas.Fill(row, dc.Fade(a.colors.Editor))
+	for column := range g.headings {
+		if !g.columnStays(column) {
+			continue
+		}
+		rect, shown := g.frozenCellRect(column)
+		if shown {
+			a.paintFrozenCell(dc, g, controls, local, column, rect, rect)
+		}
+	}
+	band := row
+	band.X = dc.Rect.X + g.pinnedWidth()
+	band.Width = row.Right() - band.X
+	if band.Width > 0 {
+		canvas.Clip(band)
+		for column := range g.headings {
+			if g.columnStays(column) {
+				continue
+			}
+			rect, shown := g.frozenCellRect(column)
+			if !shown || rect.Right() <= band.X || rect.X >= band.Right() {
+				continue
+			}
+			hit := rect
+			if hit.X < band.X {
+				hit.Width -= band.X - hit.X
+				hit.X = band.X
+			}
+			if hit.Right() > band.Right() {
+				hit.Width = band.Right() - hit.X
+			}
+			if hit.Width > 0 {
+				a.paintFrozenCell(dc, g, controls, local, column, rect, hit)
+			}
+		}
+		canvas.Unclip()
+	}
+	canvas.Fill(gfx.Rect{X: row.X, Y: row.Y + row.Height - 1, Width: row.Width, Height: 1}, dc.Fade(a.theme.Border))
+}
+
+func (g *scienceGrid) columnStays(column int) bool {
+	return column == 0 || g.columnFrozen(column)
+}
+
+func (a *App) paintFrozenCell(dc *ui.DrawContext, g *scienceGrid, controls gridControls, row, column int, cell, hit gfx.Rect) {
+	canvas := dc.Canvas
+	text := g.Cell(row, column)
+	canvas.Clip(hit)
+	box := cell
+	box.X += 8
+	box.Width = max(cell.Width-16, 0)
+	canvas.Label(text, box, gfx.TextStyle{Size: a.theme.Metrics.FontSizeM, Color: dc.Fade(a.colors.Text)})
+	canvas.Unclip()
+	canvas.HitWithOptions(controls.frozen.At(column), hit, text, gfx.HitOptions{Role: gfx.RoleGridCell})
 }
 
 // Draw only visible matches over the table body. Never tint the pinned
 // row index, headers or text outside the current column window.
 func (a *App) drawGridMatches(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect) {
-	band.Y += g.headerHeight()
-	band.Height -= g.headerHeight()
-	if band.Height <= 0 || g.Len() == 0 {
+	band.Y += g.headerHeight() + g.frozenBand()
+	band.Height -= g.headerHeight() + g.frozenBand()
+	if band.Height <= 0 || g.tableLen() == 0 {
 		return
 	}
 	canvas := dc.Canvas
 	canvas.Clip(band)
 	defer canvas.Unclip()
 	first := max(0, int(g.state.Scroll.Offset/g.rowHeight()))
-	end := min(g.Len(), first+int(band.Height/g.rowHeight())+2)
+	end := min(g.tableLen(), first+int(band.Height/g.rowHeight())+2)
 	for col := 1; col < len(g.columns); col++ {
 		rect := g.headings[col].rect
 		if rect.Right() <= band.X || rect.X >= band.Right() {
 			continue
 		}
 		for row := first; row < end; row++ {
-			found, active := g.findHit(row, col)
+			source := g.dataRow(row)
+			found, active := g.findHit(source, col)
 			if !found {
 				continue
 			}
-			cell, ok := g.cellRect(row, col)
+			cell, ok := g.cellRect(source, col)
 			if !ok {
 				continue
 			}

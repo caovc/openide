@@ -31,7 +31,11 @@ type gridPresentation struct {
 	// frozenColumn is the absolute session column pinned after the row
 	// index. Zero leaves business columns in source order. A later row
 	// page of the same columns keeps it; a different table does not.
-	frozenColumn       int
+	frozenColumn int
+	// frozenRow is the 1-based absolute session row pinned under the
+	// header. Zero leaves every loaded row in the scrolling body. A later
+	// page of the same table keeps it while that row is still loaded.
+	frozenRow          int
 	display, displayOf []int
 	shown              []ui.TableColumn
 	viewport           float32
@@ -117,7 +121,22 @@ func (g *scienceGrid) columnAt(row int, x float32) int {
 }
 
 func (g *scienceGrid) cellRect(row, column int) (gfx.Rect, bool) {
-	return g.state.CellRect(row, g.displaySlot(column))
+	if local := g.frozenLocal(); local >= 0 && row == local {
+		return g.frozenCellRect(column)
+	}
+	return g.state.CellRect(g.tableSlot(row), g.displaySlot(column))
+}
+
+// frozenCellRect is the pinned row's cell, directly under that column's header.
+func (g *scienceGrid) frozenCellRect(column int) (gfx.Rect, bool) {
+	if column < 0 || column >= len(g.headings) {
+		return gfx.Rect{}, false
+	}
+	header := g.headings[column].rect
+	if header.Width <= 0 || header.Height <= 0 {
+		return gfx.Rect{}, false
+	}
+	return gfx.Rect{X: header.X, Y: header.Y + header.Height, Width: header.Width, Height: g.rowHeight()}, true
 }
 
 func (g *scienceGrid) focusColumn(column int, reveal bool) {
@@ -189,6 +208,7 @@ func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send, prefetch
 		width:       scope(ui.ID(c.Part("width-handles"))),
 		sort:        scope(ui.ID(c.Part("sort-column"))),
 		filter:      scope(ui.ID(c.Part("filter-column"))),
+		frozen:      scope(ui.ID(c.Part("frozen-cells"))),
 		resizeLabel: i18n.Shared(g.language, "desktop.scienceGrid.resize"),
 		filterLabel: i18n.Shared(g.language, "desktop.scienceGrid.columnFilter"),
 	}
@@ -216,6 +236,11 @@ func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send, prefetch
 	}
 	grid.Children(func() {
 		ui.Row(c.Part("header")).FillWidth().Height(g.headerHeight()).Shrink(0)
+		// The pinned record sits with the header. The virtualized body
+		// below it is what vertical scroll moves.
+		if g.frozenLocal() >= 0 {
+			ui.Row(c.Part("frozen-row")).FillWidth().Height(g.rowHeight()).Shrink(0)
+		}
 		table := ui.Table(c, &g.state, ui.TableSpec{
 			Source: gridTableSource{grid: g}, Columns: columns, FrozenColumns: frozenCount, RowHeight: g.rowHeight(),
 			Scrollbar: ui.ID(c.Part("grid-rows")), HorizontalScrollbar: ui.ID(c.Part("grid-columns")),
