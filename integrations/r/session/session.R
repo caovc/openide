@@ -3834,6 +3834,196 @@ local({
     invisible(TRUE)
   }
 
+  # Check and test logs name a file and a line. This reads one project log
+  # and resolves those names. It does not run R CMD, source the log, or
+  # read package code. A symlink or a log over 256 KiB is refused before
+  # the bytes are read. A bare file name is used only when one regular file
+  # under that package matches. Lines over 4 KiB are skipped so one line
+  # cannot dominate the scan.
+  cmd_source_limit <- 256L * 1024L
+  cmd_source_line_limit <- 4096L
+  cmd_source_location_limit <- 32L
+  cmd_source_match_limit <- 256L
+
+  cmd_source_read <- function(relative) {
+    located <- tryCatch(package_load_location(relative), error = function(e) e)
+    if (inherits(located, "error") || isTRUE(located$directory)) {
+      stop("Log must be a regular file inside the project")
+    }
+    info <- suppressWarnings(file.info(located$full, extra_cols = FALSE))
+    size <- if (is.data.frame(info) && nrow(info) == 1L) info$size[[1L]] else NA_real_
+    if (length(size) != 1L || is.na(size) || size < 0) stop("Cannot read the log")
+    if (size > cmd_source_limit) stop("Log exceeds 256 KiB")
+    if (size == 0) return("")
+    raw <- readBin(located$full, "raw", n = size + 1L)
+    if (length(raw) != size) stop("Cannot read the log")
+    if (any(raw == as.raw(0L))) stop("Log is not valid UTF-8")
+    text <- rawToChar(raw)
+    Encoding(text) <- "UTF-8"
+    if (!validUTF8(text)) stop("Log is not valid UTF-8")
+    text
+  }
+
+  cmd_source_package <- function(request) {
+    if (!"package" %in% names(request)) {
+      root <- tryCatch(normalizePath(project, winslash = "/", mustWork = TRUE), error = function(e) "")
+      if (!nzchar(root)) stop("Expected a package directory with a DESCRIPTION file")
+      return(package_load_description(root))
+    }
+    relative <- text_field(request[["package"]], required = TRUE)
+    located <- package_load_location(relative)
+    start <- if (located$directory) located$full else dirname(located$full)
+    package_load_description(start)
+  }
+
+  cmd_source_ext <- function(path) {
+    name <- sub(".*/", "", path)
+    found <- regexpr("\\.[^.]+$", name)
+    if (found < 1L) return("")
+    tolower(substring(name, found + 1L))
+  }
+
+  cmd_source_number <- function(text, maximum) {
+    if (!grepl("^[0-9]+$", text) || nchar(text) > 8L) return(NA_integer_)
+    value <- suppressWarnings(as.integer(text))
+    if (length(value) != 1L || is.na(value) || value < 0L || value > maximum) return(NA_integer_)
+    value
+  }
+
+  cmd_source_line_matches <- function(line) {
+    pattern <- paste0(
+      "(?:^|[^A-Za-z0-9_./-])",
+      "((?:[A-Za-z0-9_.-]+/)*)",
+      "([A-Za-z0-9_.-]+\\.(?:Rmd|rmd|qmd|Qmd|Rd|rd|R|r))",
+      "[:#]([0-9]{1,8})",
+      "(?:[:]([0-9]{1,7}))?"
+    )
+    found <- gregexpr(pattern, line, perl = TRUE)[[1L]]
+    if (length(found) < 1L || found[[1L]] < 0L) return(list())
+    starts <- attr(found, "capture.start")
+    lengths <- attr(found, "capture.length")
+    if (is.null(starts) || !length(starts)) return(list())
+    if (is.null(dim(starts))) {
+      starts <- matrix(as.integer(starts), nrow = 1L)
+      lengths <- matrix(as.integer(lengths), nrow = 1L)
+    }
+    if (ncol(starts) < 4L) return(list())
+    items <- list()
+    for (i in seq_len(nrow(starts))) {
+      piece <- function(col) {
+        start <- starts[[i, col]]
+        len <- lengths[[i, col]]
+        if (is.na(start) || is.na(len) || start < 1L || len < 1L) return("")
+        substr(line, start, start + len - 1L)
+      }
+      file <- piece(2L)
+      if (!nzchar(file)) next
+      items[[length(items) + 1L]] <- list(path = paste0(piece(1L), file), line = piece(3L), column = piece(4L))
+    }
+    items
+  }
+
+  cmd_source_matches <- function(text) {
+    if (!nzchar(text)) return(list())
+    text <- gsub("\r\n", "\n", text, fixed = TRUE)
+    text <- gsub("\r", "\n", text, fixed = TRUE)
+    items <- list()
+    for (line in strsplit(text, "\n", fixed = TRUE)[[1L]]) {
+      if (!nzchar(line) || nchar(line, "bytes") > cmd_source_line_limit) next
+      for (item in cmd_source_line_matches(line)) {
+        items[[length(items) + 1L]] <- item
+        if (length(items) > cmd_source_match_limit) return(items)
+      }
+    }
+    items
+  }
+
+  cmd_source_hit <- function(relative) {
+    if (!nzchar(relative) || !project_plot_file(relative)) return("")
+    relative
+  }
+
+  cmd_source_resolve <- function(rel, package_relative) {
+    if (!nzchar(rel) || nchar(rel, "bytes") > 4096L || Encoding(rel) == "bytes" ||
+        !validUTF8(rel) || grepl("[[:cntrl:]\\\\]", rel) || startsWith(rel, "/") ||
+        grepl("^[A-Za-z]:", rel)) {
+      return("")
+    }
+    parts <- strsplit(rel, "/", fixed = TRUE)[[1L]]
+    if (!length(parts) || any(!nzchar(parts) | parts %in% c(".", ".."))) return("")
+    if (!cmd_source_ext(rel) %in% c("r", "rd", "rmd", "qmd")) return("")
+    prefixed <- if (nzchar(package_relative)) paste0(package_relative, "/", rel) else rel
+    hit <- cmd_source_hit(prefixed)
+    if (nzchar(hit)) return(hit)
+    if (!identical(prefixed, rel)) {
+      hit <- cmd_source_hit(rel)
+      if (nzchar(hit)) return(hit)
+    }
+    if (length(parts) != 1L) return("")
+    found <- character()
+    for (subdir in c("tests/testthat", "tests", "R", "man", "vignettes", "src", "exec")) {
+      candidate <- if (nzchar(package_relative)) {
+        paste0(package_relative, "/", subdir, "/", parts[[1L]])
+      } else {
+        paste0(subdir, "/", parts[[1L]])
+      }
+      if (nzchar(cmd_source_hit(candidate))) found[[length(found) + 1L]] <- candidate
+      if (length(found) > 1L) return("")
+    }
+    if (length(found) == 1L) found[[1L]] else ""
+  }
+
+  cmd_source_collect <- function(text, package_relative) {
+    matches <- cmd_source_matches(text)
+    locations <- list()
+    seen <- new.env(parent = emptyenv())
+    truncated <- FALSE
+    examined <- 0L
+    for (token in matches) {
+      if (examined >= cmd_source_match_limit) {
+        truncated <- TRUE
+        break
+      }
+      examined <- examined + 1L
+      resolved <- cmd_source_resolve(token$path, package_relative)
+      if (!nzchar(resolved)) next
+      line <- cmd_source_number(token$line, 10000000L)
+      if (is.na(line) || line < 1L) next
+      column <- NA_integer_
+      if (nzchar(token$column)) {
+        column <- cmd_source_number(token$column, 1000000L)
+        if (is.na(column)) next
+      }
+      key <- paste(resolved, line, if (is.na(column)) "" else as.character(column), sep = "\n")
+      if (exists(key, envir = seen, inherits = FALSE)) next
+      assign(key, TRUE, envir = seen)
+      if (length(locations) >= cmd_source_location_limit) {
+        truncated <- TRUE
+        break
+      }
+      item <- list(path = resolved, line = line)
+      if (!is.na(column)) item$column <- column
+      locations[[length(locations) + 1L]] <- item
+    }
+    list(locations = locations, truncated = truncated)
+  }
+
+  publish_cmd_source <- function(request) {
+    if (any(c("code", "run", "eval", "render", "knit") %in% names(request))) {
+      stop("This operation does not evaluate submitted code")
+    }
+    if (any(c("build", "check", "document", "install", "test") %in% names(request))) {
+      stop("This operation does not start R CMD")
+    }
+    relative <- text_field(request[["path"]], required = TRUE)
+    package <- cmd_source_package(request)
+    found <- cmd_source_collect(cmd_source_read(relative), package$relative)
+    result <- list(path = relative, package = package$relative, locations = found$locations)
+    if (isTRUE(found$truncated)) result$truncated <- TRUE
+    reply$cmdSource <<- result
+    invisible(TRUE)
+  }
+
   # A Quarto or R Markdown chunk is a span of source lines. Nothing here
   # knits, renders, parses, or runs that span, and a child= option is not
   # opened. Only the body of one closed ```{r} fence is returned as code.
@@ -4509,6 +4699,10 @@ local({
           job <- job_store(job)
         }
         reply$job <<- job_public(job)
+      },
+      cmdSource = {
+        if (length(path)) stop("This operation does not accept an object path")
+        publish_cmd_source(request)
       },
       loadAll = {
         if (length(path)) stop("This operation does not accept an object path")

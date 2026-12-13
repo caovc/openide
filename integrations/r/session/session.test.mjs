@@ -4818,3 +4818,214 @@ async function settleJob(send, job) {
   }
   return job;
 }
+
+test("cmdSource locates R CMD check lines without running R CMD", { timeout: 40000 }, t => {
+  const { project, output, run, diagnostics } = fixture(t);
+  // Package sources, the Quarto document, and .Rprofile create these if run.
+  const markers = [
+    "oiload-ran.txt", "test-ran.txt", "many-ran.txt", "notes-ran.txt", "hash-ran.txt",
+    "only-ran.txt", "twin-ran.txt", "other-ran.txt", "note-ran.txt", "vignette-ran.txt",
+    "profile-ran.txt", "package-profile-ran.txt", "cmd-ran.txt", "code-ran.txt",
+    "huge-ran.txt", "link-ran.txt", "outside-ran.txt",
+  ];
+  let scratch = "";
+  t.after(() => {
+    if (!scratch) return;
+    for (const name of markers) rmSync(join(scratch, name), { force: true });
+    rmSync(join(scratch, "oiload.Rcheck"), { recursive: true, force: true });
+  });
+  const markerSource = name => `writeLines("ran", "${name}")\n`;
+  const scoreBody = 'writeLines("ran", "oiload-ran.txt")\n# secret-body-token\nscore <- function(x) x + 1L\n';
+  const qmd = [
+    "---",
+    "title: walk",
+    "format: html",
+    "---",
+    "",
+    "```{r}",
+    "# secret-qmd-token",
+    'writeLines("ran", "vignette-ran.txt")',
+    "demo <- 1",
+    "```",
+    "",
+  ].join("\n");
+  for (const dir of [
+    "oiload/R", "oiload/man", "oiload/tests/testthat", "oiload/vignettes", "oiload/src", "decoy/R", "plain",
+  ]) mkdirSync(join(project, dir), { recursive: true });
+  writeFileSync(join(project, "oiload", "DESCRIPTION"), [
+    "Package: oiload",
+    "Version: 0.0.1",
+    "Title: Locate",
+    "Description: Locate package.",
+    "License: MIT",
+    "",
+  ].join("\n"));
+  writeFileSync(join(project, ".Rprofile"), 'writeLines("profile", "profile-ran.txt")\nprofile_ran <- TRUE\n# secret-profile-token\n');
+  writeFileSync(join(project, "oiload", ".Rprofile"), 'writeLines("profile", "package-profile-ran.txt")\n# secret-profile-token\n');
+  const scorePath = join(project, "oiload", "R", "score.R");
+  writeFileSync(scorePath, scoreBody);
+  writeFileSync(join(project, "oiload", "R", "note.R"), markerSource("note-ran.txt"));
+  writeFileSync(join(project, "oiload", "R", "notes.r"), markerSource("notes-ran.txt"));
+  writeFileSync(join(project, "oiload", "R", "many.R"), markerSource("many-ran.txt"));
+  writeFileSync(join(project, "oiload", "R", "twin.R"), markerSource("twin-ran.txt"));
+  writeFileSync(join(project, "oiload", "R", "huge-only.R"), markerSource("huge-ran.txt"));
+  writeFileSync(join(project, "oiload", "R", "only-via-link.R"), markerSource("link-ran.txt"));
+  symlinkSync(scorePath, join(project, "oiload", "R", "linked.R"));
+  writeFileSync(join(project, "oiload", "man", "score.Rd"), "\\name{score}\n\\title{secret-rd-token}\n");
+  writeFileSync(join(project, "oiload", "tests", "testthat", "test-score.R"), 'writeLines("ran", "test-ran.txt")\n# secret-test-token\n');
+  writeFileSync(join(project, "oiload", "tests", "testthat", "test-only.R"), markerSource("only-ran.txt"));
+  writeFileSync(join(project, "oiload", "tests", "testthat", "only-hash.R"), markerSource("hash-ran.txt"));
+  writeFileSync(join(project, "oiload", "tests", "testthat", "twin.R"), markerSource("twin-ran.txt"));
+  const qmdPath = join(project, "oiload", "vignettes", "walk.qmd");
+  writeFileSync(qmdPath, qmd);
+  writeFileSync(join(project, "oiload", "src", "native.c"), "/* secret-c-token */\n");
+  writeFileSync(join(project, "decoy", "R", "note.R"), markerSource("note-ran.txt"));
+  writeFileSync(join(project, "decoy", "R", "other.R"), markerSource("other-ran.txt"));
+  writeFileSync(join(dirname(project), "secret.R"), 'writeLines("ran", "outside-ran.txt")\n# secret-outside-token\n');
+  writeFileSync(join(dirname(project), "secret.log"), "secret-outside-log\nR/score.R:1:1\n");
+  const head = [
+    { path: "oiload/tests/testthat/test-score.R", line: 5, column: 3 },
+    { path: "oiload/R/score.R", line: 3, column: 1 },
+    { path: "oiload/man/score.Rd", line: 12 },
+    { path: "oiload/R/note.R", line: 9, column: 2 },
+    { path: "oiload/tests/testthat/test-only.R", line: 2, column: 4 },
+    { path: "oiload/tests/testthat/only-hash.R", line: 6 },
+    { path: "oiload/tests/testthat/twin.R", line: 8, column: 1 },
+    { path: "decoy/R/other.R", line: 4, column: 1 },
+    { path: "oiload/R/notes.r", line: 2, column: 1 },
+    { path: "oiload/vignettes/walk.qmd", line: 4, column: 1 },
+  ];
+  const keptMany = 32 - head.length;
+  assert.equal(keptMany > 0, true);
+  const logLines = [
+    "Failure ('test-score.R:5:3'): score doubles",
+    "Error: oiload/R/score.R:3:1: unexpected '}'",
+    "checkRd: (5) score.Rd:12: Unknown macro",
+    "R/note.R:9:2: warning: unused",
+    "Failure (\u2018test-only.R:2:4\u2019): curly",
+    "@only-hash.R#6",
+    "tests/testthat/twin.R:8:1: explicit",
+    "decoy/R/other.R:4:1: explicit project path",
+    "R/notes.r:2:1",
+    "vignettes/walk.qmd:4:1",
+    "twin.R:7:1: ambiguous",
+    "R/note.R:9:2: duplicate",
+    "R/note.R:0:1: zero",
+    "R/note.R:10000001:1: too big",
+    "R/note.R:9:1000001: wide column",
+    "R/linked.R:4:1: symlink",
+    "linked.R:4:1: symlink basename",
+    "../secret.R:1:1: outside",
+    "/tmp/passwd.R:1:1: absolute",
+    "src/native.c:10:5: not R",
+    "demo <- 1",
+    'keep <- "secret-keep"',
+    'source(".Rprofile")',
+    'source("oiload/R/score.R")',
+    'source("../secret.R")',
+    'system("touch cmd-ran.txt")',
+  ];
+  for (let line = 1; line <= keptMany + 3; line += 1) logLines.push(`R/many.R:${line}`);
+  const expected = head.concat(Array.from({ length: keptMany }, (_, index) => ({
+    path: "oiload/R/many.R",
+    line: index + 1,
+  })));
+  const logText = `${logLines.join("\n")}\n`;
+  const logPath = join(project, "check.log");
+  writeFileSync(logPath, logText);
+  writeFileSync(join(project, "empty.log"), "");
+  writeFileSync(join(project, "linked-log.txt"), "R/only-via-link.R:77:1\nsecret-link-token\n");
+  symlinkSync(join(project, "linked-log.txt"), join(project, "alias.log"));
+  symlinkSync(join(project, "oiload"), join(project, "linked"));
+  const huge = Buffer.alloc(256 * 1024 + 1, 0x61);
+  Buffer.from("R/huge-only.R:55:1\nsecret-huge-token\n").copy(huge);
+  writeFileSync(join(project, "huge.log"), huge);
+  writeFileSync(join(project, "bad.log"), Buffer.concat([Buffer.from("R/note.R:9:2\n"), Buffer.from([0xff])]));
+  const rejected = [
+    [{ op: "cmdSource", path: "check.log", package: "oiload", code: 'writeLines("ran", "code-ran.txt"); demo <- 1' }, /does not evaluate submitted code/],
+    [{ op: "cmdSource", path: "check.log", package: "oiload", run: true }, /does not evaluate submitted code/],
+    [{ op: "cmdSource", path: "check.log", package: "oiload", eval: true }, /does not evaluate submitted code/],
+    [{ op: "cmdSource", path: "check.log", package: "oiload", render: true }, /does not evaluate submitted code/],
+    [{ op: "cmdSource", path: "check.log", package: "oiload", knit: true }, /does not evaluate submitted code/],
+    [{ op: "cmdSource", path: "check.log", package: "oiload", check: true }, /does not start R CMD/],
+    [{ op: "cmdSource", path: "check.log", package: "oiload", build: true }, /does not start R CMD/],
+    [{ op: "cmdSource", path: "check.log", package: "oiload", document: true }, /does not start R CMD/],
+    [{ op: "cmdSource", path: "check.log", package: "oiload", install: true }, /does not start R CMD/],
+    [{ op: "cmdSource", path: "check.log", package: "oiload", test: true }, /does not start R CMD/],
+    [{ op: "cmdSource", path: "check.log", package: "oiload", objectPath: [1] }, /does not accept an object path/],
+    [{ op: "cmdSource", path: "check.log", package: "oiload", environment: "package:base" }, /does not accept a package environment/],
+    [{ op: "cmdSource", path: "alias.log", package: "oiload" }, /regular file inside the project/],
+    [{ op: "cmdSource", path: "huge.log", package: "oiload" }, /exceeds 256 KiB/],
+    [{ op: "cmdSource", path: "bad.log", package: "oiload" }, /not valid UTF-8/],
+    [{ op: "cmdSource", path: "oiload", package: "oiload" }, /regular file inside the project/],
+    [{ op: "cmdSource", path: "missing.log", package: "oiload" }, /regular file inside the project/],
+    [{ op: "cmdSource", path: "../secret.log", package: "oiload" }, /regular file inside the project/],
+    [{ op: "cmdSource", path: "check.log", package: "linked" }, /real file or directory inside the project/],
+    [{ op: "cmdSource", path: "check.log", package: "../outside" }, /real file or directory inside the project/],
+    [{ op: "cmdSource", path: "check.log", package: "plain" }, /package directory with a DESCRIPTION file/],
+    [{ op: "cmdSource", path: "check.log" }, /package directory with a DESCRIPTION file/],
+    [{ op: "cmdSource", package: "oiload" }, /Expected a string/],
+  ];
+  const replies = run(
+    { op: "cmdSource", path: "check.log", package: "oiload" },
+    { op: "cmdSource", path: "empty.log", package: "oiload" },
+    ...rejected.map(([request]) => request),
+    execute("setwd(tempdir()); cat(getwd())"),
+    { op: "cmdSource", path: "check.log", package: "oiload" },
+    execute([
+      "present <- function(name) exists(name, envir = globalenv(), inherits = FALSE)",
+      'cat(present("demo"), present("keep"), present("profile_ran"), present("score"), "package:oiload" %in% search(), sep = "|")',
+    ].join("\n")),
+  );
+  const located = replies[0];
+  const empty = replies[1];
+  const rejectedReplies = replies.slice(2, 2 + rejected.length);
+  const moved = replies[2 + rejected.length];
+  const again = replies[3 + rejected.length];
+  const absent = replies[4 + rejected.length];
+  assert.equal(replies.length, 5 + rejected.length);
+  assert.equal(located.ok, true, located.error);
+  assert.equal(located.output, "");
+  assert.equal(located.log, "");
+  assert.equal(Array.isArray(located.cmdSource.locations), true);
+  assert.deepEqual(located.cmdSource, {
+    path: "check.log",
+    package: "oiload",
+    truncated: true,
+    locations: expected,
+  });
+  assert.equal(located.cmdSource.locations.some(item => item.path === "oiload/R/many.R" && item.line === keptMany + 1), false);
+  assert.equal(empty.ok, true, empty.error);
+  assert.equal(empty.output, "");
+  assert.deepEqual(empty.cmdSource, { path: "empty.log", package: "oiload", locations: [] });
+  for (const [index, [, pattern]] of rejected.entries()) {
+    const reply = rejectedReplies[index];
+    assert.equal(reply.ok, false, reply.error);
+    assert.match(reply.error, pattern);
+    assert.equal(reply.cmdSource, undefined);
+  }
+  assert.equal(moved.ok, true, moved.error);
+  scratch = moved.output.replaceAll("\r\n", "\n").trim();
+  assert.equal(scratch.length > 0, true);
+  assert.notEqual(scratch, project);
+  assert.equal(again.ok, true, again.error);
+  assert.equal(again.output, "");
+  assert.deepEqual(again.cmdSource, located.cmdSource);
+  assert.equal(absent.ok, true, absent.error);
+  assert.equal(absent.output.replaceAll("\r\n", "\n").trim(), "FALSE|FALSE|FALSE|FALSE|FALSE");
+  assert.equal(readFileSync(logPath, "utf8"), logText);
+  assert.equal(readFileSync(scorePath, "utf8"), scoreBody);
+  assert.equal(readFileSync(qmdPath, "utf8"), qmd);
+  for (const dir of [project, scratch, output]) {
+    for (const name of markers) assert.equal(existsSync(join(dir, name)), false, join(dir, name));
+    assert.equal(existsSync(join(dir, "oiload.Rcheck")), false, dir);
+  }
+  assert.deepEqual(readdirSync(output).filter(name => /^job-\d+\.pid$/.test(name)), []);
+  const dumped = `${JSON.stringify(replies)}\n${diagnostics.join("\n")}`;
+  for (const secret of [
+    "secret-body-token", "secret-test-token", "secret-qmd-token", "secret-link-token",
+    "secret-rd-token", "secret-c-token", "secret-profile-token", "secret-outside-token",
+    "secret-outside-log", "secret-huge-token", "secret-keep", "score doubles",
+    "only-via-link", "huge-only", "native.c", "linked.R", "vignette-ran", "oiload-ran",
+  ]) assert.equal(dumped.includes(secret), false, secret);
+});
