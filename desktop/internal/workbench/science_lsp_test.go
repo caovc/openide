@@ -401,6 +401,86 @@ func TestScienceEditorSignatureShowsLanguageServiceUsage(t *testing.T) {
 	}
 }
 
+// TestScienceEditorDefinitionOpensLanguageServiceLocation proves F12 on the
+// call mean(c(1, 2)) in an R script asks that document's language service for
+// textDocument/definition and moves the caret to the returned place. The same
+// answer arriving after the caret has moved does not jump. The service is a
+// stand-in; the host does not read a concrete language-server package.
+func TestScienceEditorDefinitionOpensLanguageServiceLocation(t *testing.T) {
+	const script = "mean <- function(x, na.rm = FALSE) x\nsum <- function(x) x\nmean(c(1, 2))\n"
+	kernel := &semanticTestKernel{testKernel: &testKernel{Client: core.NewClient()}}
+	f := openSemanticFixtureLanguage(t, newHarness(t, kernel), kernel, script, "r")
+	f.server.session.LanguageID = "r"
+	if f.d.languageID != "r" || f.d.sync.uri == "" || scienceConsoleArkURI(f.d.sync.uri) {
+		t.Fatalf("script language %q uri %q", f.d.languageID, f.d.sync.uri)
+	}
+	if !f.d.view.GoToNavigation(2, 2, false) {
+		t.Fatal("could not place the caret on mean")
+	}
+	f.h.settle()
+	if f.kernel.requestCount() != 0 {
+		t.Fatal("placing the caret asked the language service")
+	}
+	if err := f.h.driver.Key(gfx.KeyF12, 0); err != nil {
+		t.Fatal(err)
+	}
+	f.waitForRequests(t, 1)
+	req := f.kernel.request(0)
+	if req.Operation != string(pluginSemanticDefinition) || semanticKind(req.Operation).method() != pluginMethodDefinition {
+		t.Fatalf("definition request = %+v", req)
+	}
+	if req.URI != f.d.sync.uri || scienceConsoleArkURI(req.URI) {
+		t.Fatalf("definition URI = %q, script URI = %q", req.URI, f.d.sync.uri)
+	}
+	if req.Position == nil || req.Position.Line != 2 || req.Position.UTF16Column != 2 {
+		t.Fatalf("definition position = %+v, want line 2 column 2 inside mean", req.Position)
+	}
+	f.deliver(t, "op-1", pluginMethodDefinition, locationsResult(t, locationAt(f.d.path, 0, 0)))
+	if f.kernel.requestCount() != 1 {
+		t.Fatalf("the call's definition asked for something else: %+v", f.kernel.request(1))
+	}
+	if line, column := f.d.view.CaretUTF16(); line != 0 || column != 0 {
+		t.Fatalf("caret = %d:%d, want 0:0 on mean <- function", line, column)
+	}
+	if f.h.app.semantics.definition.open {
+		t.Fatal("a single definition opened a list")
+	}
+	if got := f.d.view.TextSnapshot().String(); got != script {
+		t.Fatalf("script = %q", got)
+	}
+
+	// Ask again from the call, then move off that column before sum arrives.
+	if !f.d.view.GoToNavigation(2, 2, false) {
+		t.Fatal("could not return the caret to the call")
+	}
+	f.h.settle()
+	if err := f.h.driver.Key(gfx.KeyF12, 0); err != nil {
+		t.Fatal(err)
+	}
+	f.waitForRequests(t, 2)
+	again := f.kernel.request(1)
+	if again.Operation != string(pluginSemanticDefinition) || again.URI != f.d.sync.uri ||
+		again.Position == nil || again.Position.Line != 2 || again.Position.UTF16Column != 2 {
+		t.Fatalf("second definition = %+v", again)
+	}
+	if err := f.h.driver.Key(gfx.KeyRight, 0); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.h.app.semantics.pending) != 0 {
+		t.Fatalf("stale definition stayed pending: %+v", f.h.app.semantics.pending)
+	}
+	if line, column := f.d.view.CaretUTF16(); line != 2 || column != 3 {
+		t.Fatalf("caret after moving = %d:%d, want 2:3", line, column)
+	}
+	f.deliver(t, "op-2", pluginMethodDefinition, locationsResult(t, locationAt(f.d.path, 1, 0)))
+	if line, column := f.d.view.CaretUTF16(); line != 2 || column != 3 {
+		t.Fatalf("a definition that arrived after the caret moved jumped to %d:%d", line, column)
+	}
+	if f.h.app.semantics.definition.open {
+		t.Fatal("a late definition opened a list")
+	}
+}
+
 func TestScienceArkInstallation(t *testing.T) {
 	entries := []pluginmanager.Entry{{Installed: pluginpkg.Installed{ID: "another.plugin"}, Enabled: true}}
 	if scienceArkInstallation(entries) != arkMissing {
