@@ -2,7 +2,7 @@
 // A real child exercises script startup, the wire format and session state.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { crc32, deflateRawSync, inflateSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative } from "node:path";
@@ -4873,6 +4873,210 @@ test("project file reports the selected encoding and does not restore or run scr
   assert.equal(directory.project.runsProjectScripts, false);
   assert.equal(directoryState.output.replaceAll("\r\n", "\n").trim(), "native.enc|FALSE");
   untouched();
+});
+
+test("project file records indent and history without loading either history or the workspace", { timeout: 120000 }, t => {
+  const { run, project, diagnostics } = fixture(t);
+  const selected = join(project, "project.Rproj");
+  const source = [
+    "Version: 1.0",
+    "RestoreWorkspace: Yes",
+    "SaveWorkspace: Default",
+    "AlwaysSaveHistory: No",
+    "DisableExecuteRprofile: No",
+    "UseSpacesForTab: Yes",
+    "NumSpacesForTab: 8",
+    "Encoding: UTF-8",
+    "Label: 净额",
+    "",
+    "UseSpacesForTab: No",
+    "NumSpacesForTab: 2",
+    "AlwaysSaveHistory: Yes",
+    "RestoreWorkspace: No",
+    "Encoding: latin1",
+  ].join("\n") + "\n";
+  const historyText = 'secret_hist <- "secret-history-token"\n';
+  const history = join(project, ".Rhistory");
+  const outside = join(dirname(project), "secret-history.txt");
+  const decoy = join(dirname(project), `${basename(dirname(project))}.Rproj`);
+  writeFileSync(selected, source);
+  writeFileSync(join(project, "other.Rproj"), [
+    "UseSpacesForTab: No",
+    "NumSpacesForTab: 2",
+    "AlwaysSaveHistory: Yes",
+    "RestoreWorkspace: No",
+    "Label: secret-other-indent",
+  ].join("\n") + "\n");
+  writeFileSync(decoy, "NumSpacesForTab: 2\nLabel: secret-setwd-indent\nAlwaysSaveHistory: Yes\n");
+  writeFileSync(history, historyText);
+  writeFileSync(outside, "secret-history-link\n");
+  writeFileSync(join(project, ".Rprofile"), 'secret_profile <- TRUE\nwriteLines("ran", "profile-ran.txt")\n');
+  const rdata = join(project, ".RData");
+  const saved = spawnSync("Rscript", ["--vanilla", "-e",
+    `keep <- "secret-keep"; save(keep, file=${JSON.stringify(rdata)})`],
+  { encoding: "utf8", timeout: 30000 });
+  assert.equal(saved.status, 0, saved.stderr);
+  const field = (report, name, line) => report.fields.find(item => item.name === name && item.line === line);
+  const secretsStayOut = () => {
+    const text = diagnostics.join("\n");
+    assert.equal(existsSync(join(project, "profile-ran.txt")), false);
+    assert.equal(readFileSync(outside, "utf8"), "secret-history-link\n");
+    for (const secret of ["secret-history-token", "secret-history-link", "secret-other-indent", "secret-setwd-indent"]) {
+      assert.equal(text.includes(secret), false, secret);
+    }
+  };
+
+  const [start, again, state, moved, still, ...rejected] = run(
+    { op: "start" },
+    { op: "projectFile" },
+    execute('cat(paste(getOption("encoding"), exists("keep", inherits=FALSE), exists("secret_profile", inherits=FALSE), exists("secret_hist", inherits=FALSE), is.null(getOption("useSpacesForTab")), is.null(getOption("numSpacesForTab")), sep="|"))'),
+    execute(`setwd(${JSON.stringify(dirname(project))}); cat("moved")`),
+    { op: "projectFile" },
+    { op: "projectFile", history: true },
+    { op: "projectFile", indent: true },
+    { op: "projectFile", loadHistory: true },
+    { op: "projectFile", saveHistory: true },
+  );
+  assert.equal(start.ok, true, start.error);
+  assert.equal(start.log, "");
+  assert.equal(again.ok, true, again.error);
+  assert.deepEqual(again.project, start.project);
+  const report = start.project;
+  assert.equal(report.file, "project.Rproj");
+  assert.deepEqual(report.others, ["other.Rproj"]);
+  assert.equal(report.encoding, "UTF-8");
+  assert.equal(report.encodingLine, 8);
+  assert.equal(report.encodingApplied, true);
+  assert.equal(report.adopted, 1);
+  assert.equal(report.workspaceRestore, "none");
+  assert.equal(report.runsProjectScripts, false);
+  assert.equal(report.indent.applied, false);
+  assert.equal(report.indent.useSpaces, true);
+  assert.equal(report.indent.useSpacesLine, 6);
+  assert.equal(report.indent.spaces, 8);
+  assert.equal(report.indent.spacesLine, 7);
+  assert.equal(report.indent.useSpacesProblem, undefined);
+  assert.equal(report.indent.spacesProblem, undefined);
+  assert.equal(report.history.applied, false);
+  assert.equal(report.history.save, "no");
+  assert.equal(report.history.line, 4);
+  assert.equal(report.history.problem, undefined);
+  assert.equal(report.restore.applied, "none");
+  assert.equal(report.restore.requested, "yes");
+  assert.equal(report.restore.line, 2);
+  assert.equal(report.restore.problem, undefined);
+  assert.equal(field(report, "Encoding", 8).status, "adopted");
+  assert.equal(field(report, "Encoding", 15).status, "ignored");
+  assert.deepEqual(field(report, "UseSpacesForTab", 6),
+    { name: "UseSpacesForTab", value: "Yes", line: 6, status: "ignored" });
+  assert.deepEqual(field(report, "UseSpacesForTab", 11),
+    { name: "UseSpacesForTab", value: "No", line: 11, status: "ignored" });
+  assert.deepEqual(field(report, "NumSpacesForTab", 7),
+    { name: "NumSpacesForTab", value: "8", line: 7, status: "ignored" });
+  assert.deepEqual(field(report, "AlwaysSaveHistory", 4),
+    { name: "AlwaysSaveHistory", value: "No", line: 4, status: "ignored" });
+  assert.deepEqual(field(report, "RestoreWorkspace", 2),
+    { name: "RestoreWorkspace", value: "Yes", line: 2, status: "ignored" });
+  assert.equal(state.output.replaceAll("\r\n", "\n").trim(), "UTF-8|FALSE|FALSE|FALSE|TRUE|TRUE");
+  assert.equal(moved.output.replaceAll("\r\n", "\n").trim(), "moved");
+  assert.deepEqual(still.project, start.project);
+  const refused = /does not restore the workspace or run project scripts/;
+  for (const reply of rejected) {
+    assert.equal(reply.ok, false, reply.error);
+    assert.match(reply.error, refused);
+    assert.equal(reply.project, undefined);
+  }
+  const leaked = JSON.stringify([start, again, state, moved, still, ...rejected]);
+  for (const secret of ["secret-history-token", "secret-history-link", "secret-other-indent", "secret-setwd-indent", "secret-keep"]) {
+    assert.equal(leaked.includes(secret), false, secret);
+  }
+  assert.equal(readFileSync(selected, "utf8"), source);
+  assert.equal(readFileSync(history, "utf8"), historyText);
+  secretsStayOut();
+
+  writeFileSync(selected, [
+    "Encoding: UTF-8",
+    "UseSpacesForTab: Maybe",
+    "NumSpacesForTab: 0",
+    "AlwaysSaveHistory: Sometimes",
+    "RestoreWorkspace: Sure",
+    "",
+    "UseSpacesForTab: Yes",
+    "NumSpacesForTab: 4",
+    "AlwaysSaveHistory: Yes",
+    "RestoreWorkspace: Yes",
+  ].join("\n") + "\n");
+  const [blocked, blockedState] = run(
+    { op: "start" },
+    execute('cat(paste(getOption("encoding"), exists("keep", inherits=FALSE), exists("secret_hist", inherits=FALSE), sep="|"))'),
+  );
+  assert.equal(blocked.ok, true, blocked.error);
+  assert.equal(blocked.project.encoding, "UTF-8");
+  assert.equal(blocked.project.encodingApplied, true);
+  assert.equal(blocked.project.workspaceRestore, "none");
+  assert.equal(blocked.project.runsProjectScripts, false);
+  assert.equal(blocked.project.indent.applied, false);
+  assert.equal(blocked.project.indent.useSpaces, undefined);
+  assert.equal(blocked.project.indent.useSpacesProblem, "invalid");
+  assert.equal(blocked.project.indent.useSpacesLine, 2);
+  assert.equal(blocked.project.indent.spaces, undefined);
+  assert.equal(blocked.project.indent.spacesProblem, "invalid");
+  assert.equal(blocked.project.indent.spacesLine, 3);
+  assert.equal(blocked.project.history.applied, false);
+  assert.equal(blocked.project.history.save, undefined);
+  assert.equal(blocked.project.history.problem, "invalid");
+  assert.equal(blocked.project.history.line, 4);
+  assert.equal(blocked.project.restore.applied, "none");
+  assert.equal(blocked.project.restore.requested, undefined);
+  assert.equal(blocked.project.restore.problem, "invalid");
+  assert.equal(blocked.project.restore.line, 5);
+  assert.equal(JSON.stringify(blocked.project.indent).includes("Maybe"), false);
+  assert.equal(JSON.stringify(blocked.project.history).includes("Sometimes"), false);
+  assert.equal(JSON.stringify(blocked.project.restore).includes("Sure"), false);
+  assert.equal(JSON.stringify(blocked.project.indent).includes("\"spaces\":4"), false);
+  assert.equal(blockedState.output.replaceAll("\r\n", "\n").trim(), "UTF-8|FALSE|FALSE");
+  assert.equal(readFileSync(history, "utf8"), historyText);
+  secretsStayOut();
+
+  rmSync(history);
+  symlinkSync(outside, history);
+  writeFileSync(selected, [
+    "NumSpacesForTab: 8",
+    "NumSpacesForTab: 4",
+    "UseSpacesForTab: No",
+    "UseSpacesForTab: Yes",
+    "AlwaysSaveHistory: No",
+    "AlwaysSaveHistory: Yes",
+    "RestoreWorkspace: Yes",
+    "RestoreWorkspace: No",
+    "Encoding: UTF-8",
+  ].join("\n") + "\n");
+  const [last, lastState] = run(
+    { op: "start" },
+    execute('cat(paste(getOption("encoding"), exists("keep", inherits=FALSE), exists("secret_hist", inherits=FALSE), sep="|"))'),
+  );
+  assert.equal(last.ok, true, last.error);
+  assert.equal(last.project.indent.applied, false);
+  assert.equal(last.project.indent.useSpaces, true);
+  assert.equal(last.project.indent.useSpacesLine, 4);
+  assert.equal(last.project.indent.spaces, 4);
+  assert.equal(last.project.indent.spacesLine, 2);
+  assert.equal(last.project.history.applied, false);
+  assert.equal(last.project.history.save, "yes");
+  assert.equal(last.project.history.line, 6);
+  assert.equal(last.project.restore.applied, "none");
+  assert.equal(last.project.restore.requested, "no");
+  assert.equal(last.project.restore.line, 8);
+  assert.equal(last.project.workspaceRestore, "none");
+  assert.equal(last.project.encodingApplied, true);
+  assert.equal(lastState.output.replaceAll("\r\n", "\n").trim(), "UTF-8|FALSE|FALSE");
+  assert.equal(lstatSync(history).isSymbolicLink(), true);
+  assert.equal(readlinkSync(history), outside);
+  assert.equal(readFileSync(outside, "utf8"), "secret-history-link\n");
+  const lastDump = JSON.stringify([last, lastState]);
+  assert.equal(lastDump.includes("secret-history-link"), false);
+  assert.equal(lastDump.includes("secret-history-token"), false);
+  secretsStayOut();
 });
 
 test("render engine reports format and tool without rendering", { timeout: 40000 }, async t => {

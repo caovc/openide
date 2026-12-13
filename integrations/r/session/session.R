@@ -29,8 +29,9 @@ local({
   # that root for profiles, and keep it fixed even after a console setwd().
   project <- getwd()
   project_file <- NULL
-  # What this process actually did with the selected .Rproj. Workspace and
-  # history settings stay recorded and unused; project scripts are not run.
+  # What this process actually did with the selected .Rproj. Indent, history
+  # and the requested workspace choice are recorded and not applied. Project
+  # scripts, .Rhistory and .RData are not read.
   project_report <- NULL
   initialized <- FALSE
   has_renv <- function() {
@@ -262,8 +263,9 @@ local({
 
   # Blank lines separate DCF records. The first Encoding entry wins, even
   # when it is empty, so a later record cannot override a damaged one.
-  # Only a name R itself accepts is applied. RestoreWorkspace, history and
-  # indent stay in the report and never load .RData or source a project script.
+  # Only a name R itself accepts is applied. The first indent, history and
+  # RestoreWorkspace entries are recorded the same way and are not applied:
+  # nothing here reads .Rhistory, loads .RData, or sources a project script.
   project_bytes_limit <- 256L * 1024L
   project_field_limit <- 128L
 
@@ -271,7 +273,10 @@ local({
     list(
       file = file, others = list(), encodingApplied = FALSE, problem = "", line = 0L,
       workspaceRestore = "none", runsProjectScripts = FALSE, adopted = 0L, ignored = 0L,
-      fields = list()
+      fields = list(),
+      indent = list(applied = FALSE),
+      history = list(applied = FALSE),
+      restore = list(applied = "none")
     )
   }
 
@@ -386,6 +391,62 @@ local({
     paste0(substr(value, 1L, 255L), "\u2026")
   }
 
+  # Normalized tokens only. The raw text stays in fields, including when it
+  # is empty or unusable, and is not copied here.
+  project_token <- function(value, allowed) {
+    if (!is.character(value) || length(value) != 1L || is.na(value)) return("")
+    key <- tolower(value)
+    if (key %in% allowed) key else ""
+  }
+
+  # 1 through 64 covers a project tab width. Zero, padding and anything
+  # larger stay unapplied so a long token cannot become a setting.
+  project_spaces <- function(value) {
+    if (!is.character(value) || length(value) != 1L || is.na(value)) return(0L)
+    if (!grepl("^[1-9][0-9]?$", value)) return(0L)
+    spaces <- suppressWarnings(as.integer(value))
+    if (length(spaces) != 1L || is.na(spaces) || spaces < 1L || spaces > 64L) return(0L)
+    spaces
+  }
+
+  project_preferences <- function(report, fields) {
+    found <- new.env(parent = emptyenv())
+    for (field in fields) {
+      if (is.null(found[[field$name]])) found[[field$name]] <- field
+    }
+    indent <- list(applied = FALSE)
+    use <- found[["UseSpacesForTab"]]
+    if (!is.null(use)) {
+      indent$useSpacesLine <- use$line
+      choice <- project_token(use$value, c("yes", "no"))
+      if (nzchar(choice)) indent$useSpaces <- identical(choice, "yes") else indent$useSpacesProblem <- "invalid"
+    }
+    spaces <- found[["NumSpacesForTab"]]
+    if (!is.null(spaces)) {
+      indent$spacesLine <- spaces$line
+      count <- project_spaces(spaces$value)
+      if (count > 0L) indent$spaces <- count else indent$spacesProblem <- "invalid"
+    }
+    report$indent <- indent
+    history <- list(applied = FALSE)
+    saved <- found[["AlwaysSaveHistory"]]
+    if (!is.null(saved)) {
+      history$line <- saved$line
+      choice <- project_token(saved$value, c("yes", "no", "default"))
+      if (nzchar(choice)) history$save <- choice else history$problem <- "invalid"
+    }
+    report$history <- history
+    restore <- list(applied = "none")
+    requested <- found[["RestoreWorkspace"]]
+    if (!is.null(requested)) {
+      restore$line <- requested$line
+      choice <- project_token(requested$value, c("yes", "no", "default"))
+      if (nzchar(choice)) restore$requested <- choice else restore$problem <- "invalid"
+    }
+    report$restore <- restore
+    report
+  }
+
   read_project <- function() {
     files <- list.files(project, pattern = "\\.Rproj$", ignore.case = TRUE, full.names = TRUE)
     if (!length(files)) return(project_blank())
@@ -451,7 +512,7 @@ local({
     report$fields <- listed
     report$adopted <- adopted
     report$ignored <- ignored
-    report
+    project_preferences(report, scanned$fields)
   }
 
   initialize_project <- function(skip_renv = FALSE) {
@@ -4885,7 +4946,8 @@ local({
       },
       projectFile = {
         if (length(path)) stop("This operation does not accept an object path")
-        if (any(c("code", "restore", "run", "render", "eval", "knit") %in% names(request))) {
+        if (any(c("code", "restore", "run", "render", "eval", "knit",
+                  "history", "indent", "loadHistory", "saveHistory") %in% names(request))) {
           stop("This operation does not restore the workspace or run project scripts")
         }
         reply$project <<- project_report
