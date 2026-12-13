@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.transpose.swap",
+      "description": "Temporarily swap the axes of a small rectangle that is already loaded. Row names become the column titles.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.transpose.restore",
+      "description": "Show the loaded grid in its original row and column orientation again",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.transpose.range",
+      "description": "Names the loaded rectangle whose axes were swapped. It is the loaded selection, not a source or SAS row count.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "rows": "string",
+        "columns": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.transpose.needRange",
+      "description": "Shown when transpose is asked without a loaded rectangular selection. No further rows or columns are read.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.transpose.tooLarge",
+      "description": "Shown when the loaded selection is past the short swapped view. Nothing outside that page is requested.",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.transpose.swap": "Transpose selection",
+      "desktop.science.grid.transpose.restore": "Restore axes",
+      "desktop.science.grid.transpose.range": "Loaded selection, rows {rows}, columns {columns}. This is not a source row count.",
+      "desktop.science.grid.transpose.needRange": "Select a loaded rectangle before swapping axes. The rest of the table stays where it is.",
+      "desktop.science.grid.transpose.tooLarge": "That loaded range is too large to swap here. Select a smaller rectangle. Nothing else is loaded."
+    },
+    "zh-CN": {
+      "desktop.science.grid.transpose.swap": "转置选区",
+      "desktop.science.grid.transpose.restore": "还原行列",
+      "desktop.science.grid.transpose.range": "已加载选区，行 {rows}，列 {columns}。这不是源表行数。",
+      "desktop.science.grid.transpose.needRange": "先选中已加载的矩形范围，再互换行列轴。表的其余部分保持原位。",
+      "desktop.science.grid.transpose.tooLarge": "这个已加载范围太大，无法在这里互换。请改选更小的矩形。不会再加载其他内容。"
+    }
+  }
+}

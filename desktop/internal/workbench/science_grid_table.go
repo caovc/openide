@@ -49,7 +49,10 @@ type gridPresentation struct {
 	// digitFormats is a fixed decimal count for one absolute column.
 	// It changes only the single-line preview. Detail, copy, sort, filter
 	// and export keep the text the session returned.
-	digitFormats       []gridDigitFormat
+	digitFormats []gridDigitFormat
+	// transpose is a temporary swap of one short loaded rectangle.
+	// It is display only: the page, query and totals stay put.
+	transpose          gridTranspose
 	display, displayOf []int
 	shown              []ui.TableColumn
 	viewport           float32

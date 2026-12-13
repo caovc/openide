@@ -167,6 +167,11 @@ func (s *gridSelection) encode(ctx context.Context, delimiter rune, headers, saf
 }
 
 func (g *scienceGrid) selectionTSV() (string, error) {
+	if g.transpose.on {
+		// Copy follows the swapped direction and names the loaded range.
+		// The original rectangle is what copy returns after axes are restored.
+		return g.transpose.selectionText(g.transposeRangeLabel())
+	}
 	return g.selectedFields().tsv()
 }
 
@@ -293,10 +298,21 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
 			a.copyScienceCell(g)
 		}
 		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.copy")).Icon(icons.ScrollText).Disabled(!selected).Clicked() {
-			a.copyGridText(g.selection().tsv())
+			if g.transpose.on {
+				a.copyGridText(g.selectionTSV())
+			} else {
+				a.copyGridText(g.selection().tsv())
+			}
 		}
 		if menu.Item(i18n.Shared(lang, "desktop.science.grid.compare.title")).Icon(icons.GitCompare).Disabled(!g.canCompareValues()).Clicked() {
 			g.openComparison()
+		}
+		swap := i18n.Shared(lang, "desktop.science.grid.transpose.swap")
+		if g.transpose.on {
+			swap = i18n.Shared(lang, "desktop.science.grid.transpose.restore")
+		}
+		if menu.Item(swap).Icon(icons.ArrowUpDown).Chosen(g.transpose.on).Clicked() {
+			g.toggleTranspose()
 		}
 		selectAll := i18n.Shared(lang, "desktop.science.grid.selectPage")
 		if g.continuous {

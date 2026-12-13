@@ -60,8 +60,17 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 		}
 		locked := busy || g.stale
 		ui.Divider(c)
+		if notice := g.transposeNotice(); notice != "" {
+			ui.Row(c.Part("transpose-notice")).FillWidth().MinWidth(0).Height(logToolbarHeight).Items(ui.Center).PadX(8).Shrink(0).Children(func() {
+				ui.Text(c, notice).Grow(1).MinWidth(0).Color(a.colors.Subtle)
+			})
+		}
 		ui.Row(c.Part("table-frame")).FillWidth().MinWidth(0).Grow(1).Shrink(1).MinHeight(0).Clip().
 			Draw(func(dc *ui.DrawContext) { g.viewport = dc.Rect.Width }).Children(func() {
+			if g.transpose.on {
+				a.scienceGridTranspose(c.Part("data"), g)
+				return
+			}
 			inspector := g.inspecting && g.Len() > 0 && len(g.page.Columns) > 0
 			if !inspector || g.viewport >= 580 {
 				a.scienceGridTable(c.Part("data"), g, locked, send, dispatch)
@@ -111,6 +120,11 @@ func (a *App) scienceGridNotice(c ui.C, g *scienceGrid, busy bool, send func(dat
 
 func (a *App) copyScienceSelection(g *scienceGrid) {
 	if g.stale || g.selected.Len() == 0 {
+		return
+	}
+	if g.transpose.on {
+		// One selected cell would otherwise copy the original orientation.
+		a.copyGridText(g.selectionTSV())
 		return
 	}
 	if !g.includeRowNames() && g.selected.Len() == 1 && g.cells.anchorColumn > 0 && g.cells.anchorColumn == g.active {
