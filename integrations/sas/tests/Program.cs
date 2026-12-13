@@ -163,6 +163,71 @@ Check(limits.Workspace.CountSql.EndsWith("where (missing('Price'n)=0 and 'Price'
     "An empty substring matches all nonmissing values.");
 Console.WriteLine("PASS multi-column sort and typed filters");
 
+// GRID-035: the desktop sends group, or and groupOr. Same group id is one
+// parenthesized run. or inside the run is OR. groupOr joins that run to the
+// previous clause. A flat list adds no group parentheses, so AND binds before OR.
+const string customerIsA = "(missing('Customer'n)=0 and 'Customer'n = 'A')";
+const string timeMissing = "missing('Time'n)=1";
+const string priceAtMost12 = "(missing('Price'n)=0 and 'Price'n <= 12)";
+static string WhereOf((Reply Reply, FakeWorkspace Workspace) result)
+{
+    Check(result.Reply.Ok, "Filter request failed: " + result.Reply.Error);
+    var sql = result.Workspace.CountSql;
+    var at = sql.IndexOf(" where ", StringComparison.Ordinal);
+    Check(at >= 0 && result.Workspace.Fetch.Sql?.Contains(sql[at..]) == true, sql);
+    return sql[at..];
+}
+var orGroup = new object[] {
+    new { column = 2, op = "eq", value = "A", group = 1 },
+    new { column = 4, op = "missing", group = 1, or = true }
+};
+Check(WhereOf(Table(new { filters = orGroup.Append(new { column = 1, op = "le", value = "12" }) })) ==
+    " where (" + customerIsA + " or " + timeMissing + ") and " + priceAtMost12,
+    "A group is one pair of parentheses, then AND binds outside it.");
+Check(WhereOf(Table(new { filters = new object[] {
+    new { column = 2, op = "eq", value = "A" },
+    new { column = 4, op = "missing", or = true },
+    new { column = 1, op = "le", value = "12" }
+} })) == " where " + customerIsA + " or " + timeMissing + " and " + priceAtMost12,
+    "Without a group, AND binds before OR and no extra parentheses are added.");
+Check(WhereOf(Table(new { filters = new object[] {
+    new { column = 1, op = "le", value = "12" },
+    new { column = 2, op = "eq", value = "A", group = 1, groupOr = true },
+    new { column = 4, op = "missing", group = 1, or = true, groupOr = true }
+} })) == " where " + priceAtMost12 + " or (" + customerIsA + " or " + timeMissing + ")",
+    "groupOr joins the whole group with OR.");
+Check(WhereOf(Table(new { filters = new object[] {
+    new { column = 2, op = "eq", value = "A", group = 1 },
+    new { column = 4, op = "missing", group = 1, or = true },
+    new { column = 1, op = "le", value = "12", group = 1, or = true }
+} })) == " where (" + customerIsA + " or " + timeMissing + " or " + priceAtMost12 + ")",
+    "Every member after the first uses the same interior OR.");
+Check(WhereOf(Table(new { filters = new object[] {
+    new { column = 2, op = "eq", value = "A" },
+    new { column = 4, op = "missing" },
+    new { column = 1, op = "le", value = "12", or = true }
+} })) == " where " + customerIsA + " and " + timeMissing + " or " + priceAtMost12,
+    "A flat OR starts a new clause and the preceding AND stays inside it.");
+Check(WhereOf(Table(new { filters = new object[] {
+    new { column = 2, op = "eq", value = "A", group = 1 },
+    new { column = 4, op = "missing", group = 1 },
+    new { column = 1, op = "le", value = "12", or = true }
+} })) == " where (" + customerIsA + " and " + timeMissing + ") or " + priceAtMost12,
+    "An AND group stays parenthesized when the next clause is OR.");
+Check(WhereOf(Table(new { filters = new object[] { new { column = 2, op = "present", group = 8 } } })) ==
+    " where (missing('Customer'n)=0)", "One grouped predicate is still parenthesized.");
+var queried = Table(new {
+    query = "S&M",
+    filters = new object[] {
+        new { column = 2, op = "eq", value = "A" },
+        new { column = 4, op = "missing", or = true }
+    }
+});
+Check(queried.Reply.Ok && queried.Workspace.CountSql.Contains(
+    " where (" + customerIsA + " or " + timeMissing + ") and ((missing('Price'n)=0 and index(upcase(strip(put('Price'n,best32.))),upcase('S&M'))>0) or "),
+    "A global search ANDs the whole OR expression: " + queried.Workspace.CountSql);
+Console.WriteLine("PASS grouped SAS filters");
+
 var price = new ColumnGuard(1, "price", "numeric", "DOLLAR10.2");
 var customer = new ColumnGuard(2, "Customer", "character");
 var guarded = new { sortColumn = 1, columnGuards = new[] { price, customer }, offset = 1,
@@ -224,6 +289,35 @@ foreach (var bad in new[] {
     new ColumnFilter(2, "like", "x"), new ColumnFilter(2, "eq or", "x"),
     new ColumnFilter(2, "contains", new string('x', 513)), new ColumnFilter(2, "missing", "bad\nvalue")
 }) Reject(new { filters = new[] { bad } });
+foreach (var broken in new object[] {
+    new { filters = new object[] {
+        new { column = 2, op = "eq", value = "A", group = 1 },
+        new { column = 1, op = "le", value = "12" },
+        new { column = 4, op = "missing", group = 1, or = true }
+    } },
+    new { filters = new object[] {
+        new { column = 2, op = "eq", value = "A", group = 1 },
+        new { column = 4, op = "missing", group = 1, or = true },
+        new { column = 1, op = "le", value = "12", group = 1 }
+    } },
+    new { filters = new object[] {
+        new { column = 2, op = "eq", value = "A", group = 1, groupOr = true },
+        new { column = 4, op = "missing", group = 1, or = true, groupOr = true }
+    } },
+    new { filters = new object[] {
+        new { column = 1, op = "le", value = "12" },
+        new { column = 2, op = "eq", value = "A", group = 1, groupOr = true },
+        new { column = 4, op = "missing", group = 1, or = true }
+    } },
+    new { filters = new object[] { new { column = 2, op = "eq", value = "A", or = true } } },
+    new { filters = new object[] {
+        new { column = 2, op = "eq", value = "A", group = 1, or = true },
+        new { column = 4, op = "missing", group = 1, or = true }
+    } },
+    new { filters = new object[] { new { column = 2, op = "eq", value = "A", groupOr = true } } },
+    new { filters = new object[] { new { column = 2, op = "eq", value = "A", group = 9 } } },
+    new { filters = new object[] { new { column = 2, op = "eq", value = "A", group = -1 } } }
+}) Reject(broken);
 foreach (var value in new[] { "", ".", "-Inf", "NaN", "1e999", "1,234", "1=1", "42; run;", "1\0" })
     Reject(new { filters = new[] { new ColumnFilter(1, "ge", value) } });
 Console.WriteLine("PASS malformed sort keys and unsafe filter rejection");

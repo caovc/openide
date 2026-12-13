@@ -70,6 +70,17 @@ internal static class ColumnValueTests
             "upcase('AbC')"
         }) Check(sql.Contains(part), "Missing literal or predicate in SAS SQL: " + part);
         Check(!sql.Contains(" like ", StringComparison.OrdinalIgnoreCase), "Wildcards must stay literal.");
+        var groupedSearch = Read(new {
+            valueColumn = 2, valueSearch = "A",
+            filters = new object[] {
+                new { column = 6, op = "eq", value = "EAST", group = 1 },
+                new { column = 1, op = "missing", group = 1, or = true }
+            }
+        });
+        Check(groupedSearch.Reply.Ok && groupedSearch.Source.Fetch.Sql.Contains(
+            "where ((missing('Region'n)=0 and 'Region'n = 'EAST') or missing('Amount'n)=1) and " +
+            "(missing('O''Neil %&name'n)=0 and index(upcase('O''Neil %&name'n),upcase('A'))>0)"),
+            "A value search ANDs outside the group: " + groupedSearch.Source.Fetch.Sql);
         Console.WriteLine("PASS DISTINCT choices, shared page predicates, exact ordinals and literal string operations");
 
         var many = Enumerable.Range(0, 101).Select(i => new string?[] { i.ToString(CultureInfo.InvariantCulture) }).ToList();

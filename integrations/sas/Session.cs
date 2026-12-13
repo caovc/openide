@@ -13,7 +13,11 @@ internal sealed record Request(long Id, string Op, string? Code, string? Name, s
 internal sealed record ColumnGuard(int Column, string Name, string Type, string? Format = null, bool Nested = false,
     bool Paused = false);
 internal sealed record SortKey(int Column, bool Descending = false);
-internal sealed record ColumnFilter(int Column, string Op, string? Value = null, string? Upper = null, string[]? Values = null);
+// Group, Or and GroupOr are the desktop fields group, or and groupOr.
+// Zero group keeps a flat connector list. A positive group id is one
+// parenthesized run.
+internal sealed record ColumnFilter(int Column, string Op, string? Value = null, string? Upper = null, string[]? Values = null,
+    int Group = 0, bool Or = false, bool GroupOr = false);
 
 internal sealed record DataSet(string Name, string Type, string Summary, long Rows, int Columns,
     bool Table = true, bool Widget = false);
@@ -233,17 +237,32 @@ internal static class Session
         return $"({present} and {name} {comparison} {FilterLiteral(field, value)})";
     }
 
+    // Same group id is one parenthesized run. or inside that run is its
+    // connector. groupOr joins the run to the previous clause. An ungrouped
+    // filter uses or for that join. A flat list adds no group parentheses,
+    // so SQL AND binds before OR. The global search and an extra predicate
+    // AND the whole expression, matching the R session's later row mask.
     private static string Where(Variable[] fields, Request request, string? extra = null)
     {
         if (request.Filters is { Length: > 8 } || !ValidText(request.Query)) throw InvalidTableRequest();
-        var conditions = new List<string>();
-        foreach (var filter in request.Filters ?? [])
+        var filters = request.Filters ?? [];
+        var predicates = new string[filters.Length];
+        for (var i = 0; i < filters.Length; i++)
         {
+            var filter = filters[i];
             if (filter is null || filter.Column < 1 || filter.Column > fields.Length ||
                 !ValidText(filter.Value) || !ValidText(filter.Upper) || filter.Values is { Length: > MaxChoices } ||
                 filter.Values?.Any(item => item is null || !ValidText(item)) == true)
                 throw InvalidTableRequest();
-            conditions.Add(Predicate(fields[filter.Column - 1], filter.Op, filter.Value ?? "", filter.Upper, filter.Values));
+            predicates[i] = Predicate(fields[filter.Column - 1], filter.Op, filter.Value ?? "", filter.Upper, filter.Values);
+        }
+        var conditions = new List<string>();
+        if (filters.Length > 0)
+        {
+            var expression = FilterExpression(filters, predicates, out var topLevelOr);
+            if (topLevelOr && (!string.IsNullOrEmpty(request.Query) || extra != null))
+                expression = "(" + expression + ")";
+            conditions.Add(expression);
         }
         if (!string.IsNullOrEmpty(request.Query))
         {
@@ -252,6 +271,68 @@ internal static class Session
         }
         if (extra != null) conditions.Add(extra);
         return conditions.Count == 0 ? "" : " where " + string.Join(" and ", conditions);
+    }
+
+    private readonly record struct FilterSpan(int Start, int End, bool Grouped, bool Or);
+
+    // Group ids are 1 through 8, each id occurs once, and a run is contiguous.
+    // Interior connectors are all AND or all OR. The first term cannot open with OR.
+    private static List<FilterSpan> FilterSpans(ColumnFilter[] filters)
+    {
+        var spans = new List<FilterSpan>();
+        var seen = new HashSet<int>();
+        for (var i = 0; i < filters.Length;)
+        {
+            var filter = filters[i] ?? throw InvalidTableRequest();
+            if (filter.Group is < 0 or > 8) throw InvalidTableRequest();
+            if (filter.Group == 0)
+            {
+                if (filter.GroupOr || (spans.Count == 0 && filter.Or)) throw InvalidTableRequest();
+                spans.Add(new FilterSpan(i, i + 1, false, filter.Or));
+                i++;
+                continue;
+            }
+            if (!seen.Add(filter.Group)) throw InvalidTableRequest();
+            var j = i;
+            while (j + 1 < filters.Length && filters[j + 1]?.Group == filter.Group) j++;
+            if (filter.Or || (spans.Count == 0 && filter.GroupOr)) throw InvalidTableRequest();
+            if (j > i)
+            {
+                var want = filters[i + 1]?.Or ?? throw InvalidTableRequest();
+                for (var k = i + 1; k <= j; k++)
+                    if (filters[k] is not { } member || member.Or != want) throw InvalidTableRequest();
+            }
+            for (var k = i; k <= j; k++)
+                if (filters[k] is not { } member || member.GroupOr != filter.GroupOr) throw InvalidTableRequest();
+            spans.Add(new FilterSpan(i, j + 1, true, filter.GroupOr));
+            i = j + 1;
+        }
+        return spans;
+    }
+
+    private static string FilterExpression(ColumnFilter[] filters, string[] predicates, out bool topLevelOr)
+    {
+        var spans = FilterSpans(filters);
+        topLevelOr = false;
+        var parts = new List<string>(spans.Count * 2);
+        foreach (var span in spans)
+        {
+            if (parts.Count > 0)
+            {
+                if (span.Or) topLevelOr = true;
+                parts.Add(span.Or ? "or" : "and");
+            }
+            var clause = new System.Text.StringBuilder();
+            if (span.Grouped) clause.Append('(');
+            for (var j = span.Start; j < span.End; j++)
+            {
+                if (j > span.Start) clause.Append(filters[j]!.Or ? " or " : " and ");
+                clause.Append(predicates[j]);
+            }
+            if (span.Grouped) clause.Append(')');
+            parts.Add(clause.ToString());
+        }
+        return string.Join(" ", parts);
     }
 
     private static Reply ReadColumnValues(IWorkspace workspace, Request request)
