@@ -55,18 +55,29 @@ func (t Task) predicate(f Filter) (string, error) {
 // Nested groups count each leaf predicate toward the same limit.
 const maxWherePredicates = 8
 
-// where emits a flat filter list, or parenthesized FilterGroups when those are set.
-// A flat list keeps each connector in order and adds no group parentheses.
-// PROC SQL evaluates AND before OR in that form. Each group is parenthesized
-// and uses one connector internally and one connector between groups.
-// A group may instead contain one nested level of groups. That level is
-// parenthesized and uses one connector of its own. Child groups hold
+// where emits a flat filter list, parenthesized runs that share a group id,
+// or parenthesized FilterGroups when those are set.
+// A flat list with no group id keeps each connector in order and adds no
+// group parentheses. PROC SQL evaluates AND before OR in that form.
+// Filters that share a positive group id are one parenthesized group. Or
+// inside the group is its connector. GroupOr joins that group to the
+// previous clause. An ungrouped filter uses Or for the same join.
+// FilterGroups, when set, replace that list. Each of those groups is
+// parenthesized and uses one connector internally and one connector between
+// groups. A group may instead contain one nested level of groups. That level
+// is parenthesized and uses one connector of its own. Child groups hold
 // predicates only.
 func (t Task) where() (string, error) {
 	if len(t.FilterGroups) > 0 {
 		return t.whereGroups()
 	}
-	if len(t.Filters) > maxWherePredicates || (len(t.Filters) > 0 && t.Filters[0].Or) {
+	if len(t.Filters) > maxWherePredicates {
+		return "", ErrFilter
+	}
+	if filtersHaveGroup(t.Filters) {
+		return t.whereByGroup()
+	}
+	if len(t.Filters) > 0 && t.Filters[0].Or {
 		return "", ErrFilter
 	}
 	var b strings.Builder
@@ -86,6 +97,142 @@ func (t Task) where() (string, error) {
 		b.WriteString(clause)
 	}
 	return b.String(), nil
+}
+
+func filtersHaveGroup(filters []Filter) bool {
+	for _, filter := range filters {
+		if filter.Group != 0 || filter.GroupOr {
+			return true
+		}
+	}
+	return false
+}
+
+// whereTerm is one WHERE clause. A grouped term is parenthesized. or joins
+// it to the previous term and is ignored on the first term. predOr[0] is
+// unused; a later true flag ORs inside the parentheses.
+type whereTerm struct {
+	grouped bool
+	or      bool
+	texts   []string
+	predOr  []bool
+}
+
+type filterSpan struct {
+	start, end int
+	grouped    bool
+	or         bool
+}
+
+// filterGroupSpans splits a flat list into contiguous group-id runs.
+// Group ids are 1 through 8, each id occurs once, and a run is one
+// parenthesized term. Interior connectors are all AND or all OR. GroupOr
+// is the same on every member and joins the term to the previous clause.
+// A zero id is one ungrouped predicate and uses Or for that join.
+func filterGroupSpans(filters []Filter) ([]filterSpan, error) {
+	var spans []filterSpan
+	seen := make(map[int]bool)
+	for i := 0; i < len(filters); {
+		filter := filters[i]
+		if filter.Group < 0 || filter.Group > 8 {
+			return nil, ErrFilter
+		}
+		if filter.Group == 0 {
+			if filter.GroupOr || (len(spans) == 0 && filter.Or) {
+				return nil, ErrFilter
+			}
+			spans = append(spans, filterSpan{start: i, end: i + 1, or: filter.Or})
+			i++
+			continue
+		}
+		if seen[filter.Group] {
+			return nil, ErrFilter
+		}
+		seen[filter.Group] = true
+		j := i
+		for j+1 < len(filters) && filters[j+1].Group == filter.Group {
+			j++
+		}
+		if filter.Or || (len(spans) == 0 && filter.GroupOr) {
+			return nil, ErrFilter
+		}
+		if j > i {
+			want := filters[i+1].Or
+			for k := i + 1; k <= j; k++ {
+				if filters[k].Or != want {
+					return nil, ErrFilter
+				}
+			}
+		}
+		for k := i; k <= j; k++ {
+			if filters[k].GroupOr != filter.GroupOr {
+				return nil, ErrFilter
+			}
+		}
+		spans = append(spans, filterSpan{start: i, end: j + 1, grouped: true, or: filter.GroupOr})
+		i = j + 1
+	}
+	return spans, nil
+}
+
+func (t Task) whereByGroup() (string, error) {
+	spans, err := filterGroupSpans(t.Filters)
+	if err != nil {
+		return "", err
+	}
+	terms := make([]whereTerm, len(spans))
+	for i, span := range spans {
+		term := whereTerm{
+			grouped: span.grouped,
+			or:      span.or,
+			texts:   make([]string, span.end-span.start),
+			predOr:  make([]bool, span.end-span.start),
+		}
+		for j := span.start; j < span.end; j++ {
+			line, err := t.predicate(t.Filters[j])
+			if err != nil {
+				return "", err
+			}
+			term.texts[j-span.start] = line
+			if j > span.start {
+				term.predOr[j-span.start] = t.Filters[j].Or
+			}
+		}
+		terms[i] = term
+	}
+	return writeFilterTerms(terms), nil
+}
+
+func writeFilterTerms(terms []whereTerm) string {
+	var b strings.Builder
+	for i, term := range terms {
+		if i > 0 {
+			b.WriteString("\n    ")
+			if term.or {
+				b.WriteString("or ")
+			} else {
+				b.WriteString("and ")
+			}
+		}
+		if term.grouped {
+			b.WriteByte('(')
+		}
+		for j, text := range term.texts {
+			if j > 0 {
+				b.WriteString("\n    ")
+				if term.predOr[j] {
+					b.WriteString("or ")
+				} else {
+					b.WriteString("and ")
+				}
+			}
+			b.WriteString(text)
+		}
+		if term.grouped {
+			b.WriteByte(')')
+		}
+	}
+	return b.String()
 }
 
 func (t Task) whereGroups() (string, error) {

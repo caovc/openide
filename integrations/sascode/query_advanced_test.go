@@ -627,6 +627,84 @@ func TestQueryOrCondition(t *testing.T) {
 	}
 }
 
+// GRID-035: one group id is one parenthesized run. Or is the connector
+// inside that run. GroupOr joins the run to the previous clause. A flat
+// list has no group parentheses, so AND binds before OR.
+func TestQueryFilterGroupBindsOutsideAnd(t *testing.T) {
+	demo := Table{Name: "WORK.DEMO", Columns: []Column{{"id", true}, {"group", false}, {"net", true}}}
+	grouped := Task{
+		Mode: "query", Source: demo, Target: "WORK.REPORT", Columns: []int{1},
+		Filters: []Filter{
+			{Column: 2, Op: "eq", Value: "A", Group: 1},
+			{Column: 3, Op: "missing", Group: 1, Or: true},
+			{Column: 1, Op: "le", Value: "12"},
+		},
+	}
+	const groupedSQL = "select a.'id'n\n" +
+		"  from WORK.'DEMO'n as a\n" +
+		"  where ((not missing(a.'group'n) and a.'group'n = 'A')\n" +
+		"    or missing(a.'net'n))\n" +
+		"    and (not missing(a.'id'n) and a.'id'n <= 12);\n" +
+		"quit;\n"
+	expectValidated(t, grouped, "WORK.'REPORT'n", groupedSQL)
+
+	flat := grouped
+	flat.Filters = []Filter{
+		{Column: 2, Op: "eq", Value: "A"},
+		{Column: 3, Op: "missing", Or: true},
+		{Column: 1, Op: "le", Value: "12"},
+	}
+	const flatSQL = "select a.'id'n\n" +
+		"  from WORK.'DEMO'n as a\n" +
+		"  where (not missing(a.'group'n) and a.'group'n = 'A')\n" +
+		"    or missing(a.'net'n)\n" +
+		"    and (not missing(a.'id'n) and a.'id'n <= 12);\n" +
+		"quit;\n"
+	expectValidated(t, flat, "WORK.'REPORT'n", flatSQL)
+
+	joined := grouped
+	joined.Filters = []Filter{
+		{Column: 1, Op: "le", Value: "12"},
+		{Column: 2, Op: "eq", Value: "A", Group: 1, GroupOr: true},
+		{Column: 3, Op: "missing", Group: 1, Or: true, GroupOr: true},
+	}
+	const joinedSQL = "select a.'id'n\n" +
+		"  from WORK.'DEMO'n as a\n" +
+		"  where (not missing(a.'id'n) and a.'id'n <= 12)\n" +
+		"    or ((not missing(a.'group'n) and a.'group'n = 'A')\n" +
+		"    or missing(a.'net'n));\n" +
+		"quit;\n"
+	expectValidated(t, joined, "WORK.'REPORT'n", joinedSQL)
+
+	split := grouped
+	split.Filters = []Filter{
+		{Column: 2, Op: "eq", Value: "A", Group: 1},
+		{Column: 1, Op: "le", Value: "12"},
+		{Column: 3, Op: "missing", Group: 1, Or: true},
+	}
+	expectErr(t, split, ErrFilter)
+	mixed := grouped
+	mixed.Filters = []Filter{
+		{Column: 2, Op: "eq", Value: "A", Group: 1},
+		{Column: 3, Op: "missing", Group: 1, Or: true},
+		{Column: 1, Op: "le", Value: "12", Group: 1},
+	}
+	expectErr(t, mixed, ErrFilter)
+	leading := grouped
+	leading.Filters = []Filter{
+		{Column: 2, Op: "eq", Value: "A", Group: 1, GroupOr: true},
+		{Column: 3, Op: "missing", Group: 1, Or: true, GroupOr: true},
+	}
+	expectErr(t, leading, ErrFilter)
+	disagree := grouped
+	disagree.Filters = []Filter{
+		{Column: 1, Op: "le", Value: "12"},
+		{Column: 2, Op: "eq", Value: "A", Group: 1, GroupOr: true},
+		{Column: 3, Op: "missing", Group: 1, Or: true},
+	}
+	expectErr(t, disagree, ErrFilter)
+}
+
 func groupedQuery() Task {
 	return Task{
 		Mode: "query", Source: sales(), Target: "WORK.REPORT", Columns: []int{1, 2},

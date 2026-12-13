@@ -35,13 +35,18 @@ type Table struct {
 }
 
 // Filter is one WHERE predicate. Or combines it with the previous predicate
-// using OR. The first filter in a flat list, and the first predicate in a
-// group, cannot set Or. A flat list is emitted in order without grouping
-// parentheses, so PROC SQL evaluates AND before OR.
+// using OR when Group is zero. Group is the id of one contiguous
+// parenthesized run: the same id is one pair of parentheses, Or inside that
+// run is the only interior connector, and GroupOr joins the whole run to the
+// previous clause. The first clause cannot set Or or GroupOr. A flat list
+// with every Group at zero is emitted in order without those parentheses, so
+// PROC SQL evaluates AND before OR.
 type Filter struct {
 	Column    int
 	Op, Value string
 	Or        bool
+	Group     int
+	GroupOr   bool
 }
 
 // FilterGroup is one parenthesized WHERE group. It replaces Filters when set.
