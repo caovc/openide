@@ -13,35 +13,59 @@ import (
 
 // gridDigitFormat is presentation for one absolute column. The name has to
 // still match, so a different field that lands on that ordinal is not rounded.
+// Percent multiplies the returned proportion by 100. A plain digit count does
+// not. Parentheses are PERCENT's negative style; PERCENTN keeps a minus sign.
 type gridDigitFormat struct {
-	absolute int
-	name     string
-	digits   int
+	absolute    int
+	name        string
+	digits      int
+	percent     bool
+	parentheses bool
 }
 
 func (g *scienceGrid) digitFormat(column int) (int, bool) {
-	if g == nil || g.page == nil || column < 1 || column > len(g.page.Columns) {
+	item, ok := g.columnDigitFormat(column)
+	if !ok {
 		return 0, false
+	}
+	return item.digits, true
+}
+
+func (g *scienceGrid) columnDigitFormat(column int) (gridDigitFormat, bool) {
+	if g == nil || g.page == nil || column < 1 || column > len(g.page.Columns) {
+		return gridDigitFormat{}, false
 	}
 	absolute := g.page.ColumnOffset + column
 	name := g.page.Columns[column-1].Name
 	for _, item := range g.digitFormats {
 		if item.absolute == absolute && item.name == name {
-			return item.digits, true
+			return item, true
 		}
 	}
-	return 0, false
+	return gridDigitFormat{}, false
 }
 
-// displayCell rounds a finite plain decimal for the grid preview. Exponent
-// text, infinities, NaN and tokens such as ".A" stay as returned, and a
-// non-numeric column never uses a leftover format.
+// displayCell applies one numeric preview. A percent format multiplies by
+// 100. Anything else uses a fixed decimal count. Exponent text, infinities,
+// NaN and tokens such as ".A" stay as returned, and a non-numeric column
+// never uses a leftover format.
 func (g *scienceGrid) displayCell(column int, raw string) string {
-	digits, ok := g.digitFormat(column)
-	if ok && gridKindOf(g.page.Columns[column-1]) == gridNumber {
-		if shown, ok := gridFixedDecimals(raw, digits); ok {
-			return shown
+	item, ok := g.columnDigitFormat(column)
+	if !ok || gridKindOf(g.page.Columns[column-1]) != gridNumber {
+		return gridText(raw)
+	}
+	col := g.page.Columns[column-1]
+	if item.percent {
+		digits, parentheses, ok := gridPercentStyle(col)
+		if ok && digits == item.digits && parentheses == item.parentheses {
+			if shown, ok := gridPercentPreview(raw, digits, parentheses); ok {
+				return shown
+			}
 		}
+		return gridText(raw)
+	}
+	if shown, ok := gridFixedDecimals(raw, item.digits); ok {
+		return shown
 	}
 	return gridText(raw)
 }
@@ -68,7 +92,25 @@ func (g *scienceGrid) setDisplayDigits(column, digits int) {
 	if gridKindOf(col) != gridNumber {
 		return
 	}
-	item := gridDigitFormat{absolute: g.page.ColumnOffset + column, name: col.Name, digits: digits}
+	g.storeDigitFormat(gridDigitFormat{absolute: g.page.ColumnOffset + column, name: col.Name, digits: digits})
+}
+
+func (g *scienceGrid) setPercentDisplay(column int) {
+	if g == nil || g.page == nil || column < 1 || column > len(g.page.Columns) {
+		return
+	}
+	col := g.page.Columns[column-1]
+	digits, parentheses, ok := gridPercentStyle(col)
+	if !ok {
+		return
+	}
+	g.storeDigitFormat(gridDigitFormat{
+		absolute: g.page.ColumnOffset + column, name: col.Name, digits: digits,
+		percent: true, parentheses: parentheses,
+	})
+}
+
+func (g *scienceGrid) storeDigitFormat(item gridDigitFormat) {
 	for i, existing := range g.digitFormats {
 		if existing.absolute != item.absolute {
 			continue
@@ -120,6 +162,12 @@ func (g *scienceGrid) retainDigitFormats(page *datasession.Table) {
 			if col.Name != item.name || gridKindOf(col) != gridNumber {
 				continue
 			}
+			if item.percent {
+				digits, parentheses, ok := gridPercentStyle(col)
+				if !ok || digits != item.digits || parentheses != item.parentheses {
+					continue
+				}
+			}
 		}
 		kept = append(kept, item)
 	}
@@ -160,6 +208,145 @@ func gridFormatDecimalDigits(format string) (int, bool) {
 	return int(fraction[0] - '0'), true
 }
 
+// gridPercentStyle reads a native SAS PERCENT or PERCENTN format already
+// stored on the column. Length must be positive: a haven format on an
+// ordinary R vector is metadata, not a conversion. The fractional digit must
+// already be one digit from 0 through 8, so PERCENT8. does not invent a
+// precision. The preview multiplies by 100. It does not pad to the format
+// width or choose BEST notation.
+func gridPercentStyle(col datasession.Column) (int, bool, bool) {
+	if col.Length <= 0 || gridKindOf(col) != gridNumber {
+		return 0, false, false
+	}
+	name := gridSASFormatName(col.Format)
+	if name != "PERCENT" && name != "PERCENTN" {
+		return 0, false, false
+	}
+	parentheses := name == "PERCENT"
+	digits, ok := gridFormatDecimalDigits(col.Format)
+	if !ok {
+		return 0, false, false
+	}
+	return digits, parentheses, true
+}
+
+// gridPercentPreview shifts a plain decimal two places and appends %. PERCENT
+// wraps a negative in parentheses. PERCENTN keeps a minus sign. The percent
+// sign sits at the end of the number, inside the parentheses when those are
+// used. Width padding is not applied.
+func gridPercentPreview(text string, digits int, parentheses bool) (string, bool) {
+	if digits < 0 || digits > 8 || text == "" || len(text) > 128 {
+		return "", false
+	}
+	if strings.ContainsAny(text, "eExX_%\n\r\t,()") {
+		return "", false
+	}
+	body := strings.TrimSpace(text)
+	if body == "" || strings.ContainsAny(body, " ") {
+		return "", false
+	}
+	negative := false
+	switch body[0] {
+	case '-':
+		negative = true
+		body = body[1:]
+	case '+':
+		body = body[1:]
+	}
+	if body == "" || strings.Count(body, ".") > 1 {
+		return "", false
+	}
+	whole, frac, _ := strings.Cut(body, ".")
+	if (whole == "" && frac == "") || !decimalDigitsOnly(whole) || !decimalDigitsOnly(frac) {
+		return "", false
+	}
+	if whole == "" {
+		whole = "0"
+	}
+	whole, frac = shiftDecimalRight(whole, frac, 2)
+	whole, frac = roundDecimalPlaces(whole, frac, digits)
+	number := whole
+	if digits > 0 {
+		number += "." + frac
+	}
+	if negative && !decimalAllZero(whole, frac) {
+		if parentheses {
+			return "(" + number + "%)", true
+		}
+		return "-" + number + "%", true
+	}
+	return number + "%", true
+}
+
+func decimalDigitsOnly(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func decimalAllZero(whole, frac string) bool {
+	for i := 0; i < len(whole); i++ {
+		if whole[i] != '0' {
+			return false
+		}
+	}
+	for i := 0; i < len(frac); i++ {
+		if frac[i] != '0' {
+			return false
+		}
+	}
+	return true
+}
+
+func shiftDecimalRight(whole, frac string, places int) (string, string) {
+	if len(frac) < places {
+		return trimDecimalInt(whole + frac + strings.Repeat("0", places-len(frac))), ""
+	}
+	return trimDecimalInt(whole + frac[:places]), frac[places:]
+}
+
+func trimDecimalInt(s string) string {
+	i := 0
+	for i+1 < len(s) && s[i] == '0' {
+		i++
+	}
+	return s[i:]
+}
+
+func roundDecimalPlaces(whole, frac string, digits int) (string, string) {
+	if len(frac) <= digits {
+		return trimDecimalInt(whole), frac + strings.Repeat("0", digits-len(frac))
+	}
+	keep := frac[:digits]
+	if frac[digits] < '5' {
+		return trimDecimalInt(whole), keep
+	}
+	return incrementDecimal(trimDecimalInt(whole), keep)
+}
+
+func incrementDecimal(whole, frac string) (string, string) {
+	fraction := []byte(frac)
+	for i := len(fraction) - 1; i >= 0; i-- {
+		if fraction[i] < '9' {
+			fraction[i]++
+			return whole, string(fraction)
+		}
+		fraction[i] = '0'
+	}
+	integer := []byte(whole)
+	for i := len(integer) - 1; i >= 0; i-- {
+		if integer[i] < '9' {
+			integer[i]++
+			return string(integer), string(fraction)
+		}
+		integer[i] = '0'
+	}
+	return "1" + string(integer), string(fraction)
+}
+
 func (g *scienceGrid) gridDecimalMenu(menu *ui.MenuItems, column int) {
 	if g.page == nil || column < 1 || column > len(g.page.Columns) {
 		return
@@ -168,14 +355,20 @@ func (g *scienceGrid) gridDecimalMenu(menu *ui.MenuItems, column int) {
 	if gridKindOf(col) != gridNumber {
 		return
 	}
-	digits, active := g.digitFormat(column)
-	if menu.Item(i18n.Shared(g.language, "desktop.science.grid.context.twoDecimals")).Icon(icons.Hash).Checked(active && digits == 2).Clicked() {
+	item, active := g.columnDigitFormat(column)
+	if menu.Item(i18n.Shared(g.language, "desktop.science.grid.context.twoDecimals")).Icon(icons.Hash).Checked(active && !item.percent && item.digits == 2).Clicked() {
 		g.setDisplayDigits(column, 2)
 	}
 	if precision, ok := gridFormatDecimalDigits(col.Format); ok {
 		label := i18n.SharedFormat(g.language, "desktop.science.grid.context.formatDecimals", map[string]string{"digits": strconv.Itoa(precision)})
-		if menu.Item(label).Icon(icons.Hash).Checked(active && digits == precision).Clicked() {
+		if menu.Item(label).Icon(icons.Hash).Checked(active && !item.percent && item.digits == precision).Clicked() {
 			g.setDisplayDigits(column, precision)
+		}
+	}
+	if percentDigits, parentheses, ok := gridPercentStyle(col); ok {
+		label := i18n.SharedFormat(g.language, "desktop.science.grid.context.percentFormat", map[string]string{"digits": strconv.Itoa(percentDigits)})
+		if menu.Item(label).Icon(icons.Percent).Checked(active && item.percent && item.parentheses == parentheses && item.digits == percentDigits).Clicked() {
+			g.setPercentDisplay(column)
 		}
 	}
 	if menu.Item(i18n.Shared(g.language, "desktop.science.grid.context.restoreDecimals")).Icon(icons.Undo2).Disabled(!active).Clicked() {

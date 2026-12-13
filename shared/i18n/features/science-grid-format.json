@@ -24,18 +24,30 @@
       "parameters": {
         "digits": "integer"
       }
+    },
+    {
+      "id": "desktop.science.grid.context.percentFormat",
+      "description": "Show this native SAS percent column in the grid as a percentage with the decimal count already stored on its format. PERCENT negatives use parentheses and PERCENTN negatives use a minus sign. Detail, copy, filter and export keep the returned text.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "digits": "integer"
+      }
     }
   ],
   "locales": {
     "en-US": {
       "desktop.science.grid.context.twoDecimals": "Show 2 decimal places",
       "desktop.science.grid.context.restoreDecimals": "Restore default display",
-      "desktop.science.grid.context.formatDecimals": "Show {digits} decimal places from the format"
+      "desktop.science.grid.context.formatDecimals": "Show {digits} decimal places from the format",
+      "desktop.science.grid.context.percentFormat": "Show as a percent ({digits} decimal places)"
     },
     "zh-CN": {
       "desktop.science.grid.context.twoDecimals": "显示两位小数",
       "desktop.science.grid.context.restoreDecimals": "恢复默认显示",
-      "desktop.science.grid.context.formatDecimals": "按列格式显示 {digits} 位小数"
+      "desktop.science.grid.context.formatDecimals": "按列格式显示 {digits} 位小数",
+      "desktop.science.grid.context.percentFormat": "按百分数显示（{digits} 位小数）"
     }
   }
 }
