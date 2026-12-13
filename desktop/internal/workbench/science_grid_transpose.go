@@ -151,8 +151,9 @@ func gridAxisSpan(first, last int) string {
 }
 
 // selectionText is the swapped rectangle in display order. The first line
-// names the loaded range. Returned text is copied as the session sent it;
-// a decimal preview on the original grid is left untouched.
+// names the loaded range. A loaded empty string is quoted and a missing
+// cell stays blank. The text is already on the page; a decimal preview on
+// the original grid is left untouched.
 func (t gridTranspose) selectionText(rangeLine string) (string, error) {
 	var buf strings.Builder
 	writer := csv.NewWriter(&buf)
@@ -163,8 +164,31 @@ func (t gridTranspose) selectionText(rangeLine string) (string, error) {
 		return "", err
 	}
 	for _, line := range t.lines {
+		clear(record)
 		record[0] = line.title
 		copy(record[1:], line.values)
+		quote := make([]bool, len(record))
+		for i, value := range line.values {
+			if i+1 >= len(record) || value != "" {
+				continue
+			}
+			if i < len(line.missing) && line.missing[i] {
+				continue
+			}
+			quote[i+1] = true
+		}
+		if recordQuotesEmpty(quote) {
+			writer.Flush()
+			if err := writer.Error(); err != nil {
+				return "", err
+			}
+			encoded, err := quotedEmptyRecord('\t', record, quote)
+			if err != nil {
+				return "", err
+			}
+			buf.WriteString(encoded)
+			continue
+		}
 		if err := writer.Write(record); err != nil {
 			return "", err
 		}

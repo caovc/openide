@@ -118,3 +118,100 @@ func TestScienceGridClipboardPreservesSingleMissingRow(t *testing.T) {
 		t.Fatalf("missing record copied as %q (%v)", got, err)
 	}
 }
+
+func TestScienceGridClipboardDistinguishesEmptyString(t *testing.T) {
+	// Copy reads the accepted page. This test has no session callback.
+	empty, kept, note := "", "1", "a,b"
+	id := "2"
+	sourceTotal := 80
+	page := &datasession.Table{
+		Name: "kept", QueryVersion: 1, Total: 120, SourceTotal: &sourceTotal, TotalColumns: 3,
+		Columns: []datasession.Column{
+			{Name: "id", Type: "character"},
+			{Name: "note", Type: "character"},
+			{Name: "city", Type: "character"},
+		},
+		Rows: [][]*string{{&kept, &empty, &note}, {&id, nil, &note}},
+	}
+	req := datasession.Request{
+		Op: "table", Name: "kept", Query: "kept-query",
+		Filters:  []datasession.Filter{{Column: 1, Op: "eq", Value: "A"}},
+		SortKeys: []datasession.SortKey{{Column: 2, Descending: true}},
+	}
+	g := new(scienceGrid)
+	g.accept(page, req, i18n.English)
+	g.selected.Add(0)
+	g.selected.Add(1)
+	if g.export.distinguishEmpty {
+		t.Fatal("clipboard started with the file option on")
+	}
+
+	copied, err := g.selectionTSV()
+	const clip = "1\t\"\"\ta,b\n2\t\ta,b"
+	if err != nil || copied != clip {
+		t.Fatalf("clipboard = %q (%v)", copied, err)
+	}
+	rowsCopied, err := g.selection().tsv()
+	if err != nil || rowsCopied != clip {
+		t.Fatalf("row clipboard = %q (%v)", rowsCopied, err)
+	}
+	file, err := g.selectedFields().encode(t.Context(), '\t', false, false)
+	const blankTSV = "1\t\ta,b\n2\t\ta,b\n"
+	if err != nil || file != blankTSV {
+		t.Fatalf("default tsv export = %q (%v)", file, err)
+	}
+	csvFile, err := g.selectedFields().encode(t.Context(), ',', false, false)
+	const blankCSV = "1,,\"a,b\"\n2,,\"a,b\"\n"
+	if err != nil || csvFile != blankCSV {
+		t.Fatalf("default csv export = %q (%v)", csvFile, err)
+	}
+	reader := csv.NewReader(strings.NewReader(copied))
+	reader.Comma = '\t'
+	parsed, err := reader.ReadAll()
+	if err != nil || len(parsed) != 2 || len(parsed[0]) != 3 || len(parsed[1]) != 3 || parsed[0][1] != "" || parsed[1][1] != "" {
+		t.Fatalf("reader split the quoted empty field from the blank field: %#v (%v)", parsed, err)
+	}
+	if g.page != page || g.request.Query != "kept-query" || g.page.Total != 120 || g.page.SourceTotal == nil || *g.page.SourceTotal != 80 || g.export.distinguishEmpty {
+		t.Fatal("clipboard rewrote the loaded result or turned on the file option")
+	}
+	if len(g.request.Filters) != 1 || g.request.Filters[0].Column != 1 || g.request.Filters[0].Op != "eq" || g.request.Filters[0].Value != "A" || len(g.request.SortKeys) != 1 || g.request.SortKeys[0].Column != 2 || !g.request.SortKeys[0].Descending {
+		t.Fatalf("clipboard rewrote filter %#v or sort %#v", g.request.Filters, g.request.SortKeys)
+	}
+	if page.Rows[0][1] == nil || *page.Rows[0][1] != "" || page.Rows[1][1] != nil {
+		t.Fatal("clipboard rewrote the loaded empty string or missing value")
+	}
+
+	keptNote := "keep"
+	one := new(scienceGrid)
+	one.accept(&datasession.Table{
+		Columns: []datasession.Column{{Name: "note"}},
+		Rows:    [][]*string{{nil}, {&keptNote}, {&empty}},
+	}, datasession.Request{}, i18n.English)
+	one.selected.Add(0)
+	one.selected.Add(1)
+	one.selected.Add(2)
+	oneClip, err := one.selectionTSV()
+	if err != nil || oneClip != "\"\"\nkeep\n\"\"" {
+		t.Fatalf("one-column clipboard = %q (%v)", oneClip, err)
+	}
+	oneReader := csv.NewReader(strings.NewReader(oneClip))
+	oneRows, err := oneReader.ReadAll()
+	if err != nil || len(oneRows) != 3 || oneRows[0][0] != "" || oneRows[1][0] != "keep" || oneRows[2][0] != "" {
+		t.Fatalf("one-column clipboard dropped a row: %q %#v (%v)", oneClip, oneRows, err)
+	}
+
+	g.transpose = gridTranspose{
+		on:       true,
+		headers:  []string{"case-01", "case-02"},
+		lines:    []gridTransposeLine{{title: "note", values: []string{"", ""}, missing: []bool{false, true}}},
+		rowFirst: 1, rowLast: 2, colFirst: 2, colLast: 2,
+	}
+	swapped, err := g.selectionTSV()
+	rangeLine := i18n.SharedFormat(i18n.English, "desktop.science.grid.transpose.range", map[string]string{
+		"rows": "1–2", "columns": "2",
+	})
+	wantSwap := rangeLine + "\n\tcase-01\tcase-02\nnote\t\"\"\t"
+	if err != nil || swapped != wantSwap || g.page != page || g.export.distinguishEmpty || page.Rows[1][1] != nil {
+		t.Fatalf("swapped clipboard = %q (%v)", swapped, err)
+	}
+}

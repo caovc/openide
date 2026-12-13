@@ -257,9 +257,11 @@ func (g *scienceGrid) selectedFields() *gridSelection {
 }
 
 func (s *gridSelection) tsv() (string, error) {
-	// Copy keeps the blank-field encoding. The empty-text choice applies to a saved file.
+	// Clipboard quotes a loaded empty string. A nil cell stays a blank field.
+	// A saved file still follows the option, which defaults to both blank.
+	// A one-column record still writes both as "" so the row is kept.
 	copied := *s
-	copied.distinguishEmpty = false
+	copied.distinguishEmpty = true
 	value, err := copied.encode(context.Background(), '\t', false, false)
 	return strings.TrimSuffix(value, "\n"), err
 }
