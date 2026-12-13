@@ -2,7 +2,7 @@
 // A real child exercises script startup, the wire format and session state.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative } from "node:path";
@@ -2479,4 +2479,252 @@ test("query code quotes names, missing values and sort keys without running", { 
   assert.match(output, /^hostile 1 2$/m);
   assert.match(output, /^nested 30 7$/m);
   assert.doesNotMatch(output, /oops|nope/);
+});
+
+test("CSV import preview quotes the read and does not assign until the name is free", { timeout: 40000 }, async t => {
+  const { project, open } = fixture(t);
+  const secret = "秘密不会进预览";
+  const scores = [
+    "id,净 额,n",
+    "#keep,10,1",
+    "b,,2",
+    "c,NA,3",
+    "d,20,4",
+    "",
+  ].join("\n");
+  writeFileSync(join(project, "scores.csv"), scores);
+  writeFileSync(join(project, "other.csv"), "id,净 额,n\nz,1,9\n");
+  writeFileSync(join(project, "empty.csv"), "id,净 额,n\n");
+  writeFileSync(join(project, "bad.csv"), "id,净 额,n\na,1,b\n");
+  writeFileSync(join(project, "notes.csv"), "name;city\nO'Brien;上海\n");
+  writeFileSync(join(project, "tabs.csv"), "name\tcity\nA\tB\n");
+  writeFileSync(join(project, "plain.csv"), "#keep,1\nb,2\n");
+  writeFileSync(join(project, "latin.csv"), Buffer.concat([
+    Buffer.from("name\n"),
+    Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]),
+  ]));
+  writeFileSync(join(project, "nul.csv"), Buffer.from("a,b\n1,\0\n"));
+  writeFileSync(join(project, "sheet.xlsx"), secret);
+  writeFileSync(join(project, "huge.csv"), Buffer.alloc(8 * 1024 * 1024 + 1, 0x61));
+  const wide = Array.from({ length: 257 }, (_, i) => "c" + i);
+  writeFileSync(join(project, "wide.csv"), wide.join(",") + "\n" + wide.map(() => "1").join(",") + "\n");
+  mkdirSync(join(project, "nested"));
+  writeFileSync(join(project, "nested", "inner.csv"), "a\n1\n");
+  writeFileSync(join(dirname(project), "secret.csv"), secret + "\n");
+  symlinkSync(join(dirname(project), "secret.csv"), join(project, "link.csv"));
+  symlinkSync(join(project, "scores.csv"), join(project, "alias.csv"));
+
+  const session = open();
+  const replies = [];
+  const send = async request => {
+    const reply = await session.send(request);
+    replies.push(reply);
+    return reply;
+  };
+  const typed = {
+    path: "scores.csv",
+    colClasses: ["character", "numeric", "integer"],
+    naStrings: ["NA"],
+  };
+  const text = { path: "scores.csv", colClasses: ["character", "character", "character"] };
+  try {
+    const preview = await send({ op: "importPreview", name: "scores", sampleRows: 2, ...typed, replace: true });
+    assert.ok(preview.ok, preview.error);
+    assert.equal(preview.imported, undefined);
+    assert.equal(preview.importPreview.sampled, 2);
+    assert.equal(preview.importPreview.truncated, true);
+    assert.deepEqual(preview.importPreview.rows, [["#keep", "10", "1"], ["b", null, "2"]]);
+    assert.deepEqual(preview.importPreview.columns, [
+      { name: "id", type: "character" },
+      { name: "净 额", type: "numeric" },
+      { name: "n", type: "integer" },
+    ]);
+    const code = preview.importPreview.code;
+    assert.match(code, /^scores <- utils::read\.table\("scores\.csv", /);
+    assert.match(code, /header = TRUE/);
+    assert.match(code, /sep = ","/);
+    assert.match(code, /fileEncoding = "UTF-8"/);
+    assert.match(code, /na\.strings = c\("NA"\)/);
+    assert.match(code, /colClasses = c\("character", "numeric", "integer"\)/);
+    assert.match(code, /check\.names = FALSE/);
+    assert.match(code, /comment\.char = ""/);
+    assert.doesNotMatch(code, /nrows|#keep|openide-r-|仅预览/);
+
+    const markers = await send({ op: "importPreview", name: "labels", sampleRows: 20, ...text, naStrings: ["NA"] });
+    assert.ok(markers.ok, markers.error);
+    assert.equal(markers.importPreview.sampled, 4);
+    assert.equal(markers.importPreview.truncated, false);
+    assert.equal(markers.importPreview.rows[1][1], "");
+    assert.equal(markers.importPreview.rows[2][1], null);
+    assert.match(markers.importPreview.code, /na\.strings = c\("NA"\)/);
+    const keptMarker = await send({ op: "importPreview", name: "labels", ...text, naStrings: [] });
+    assert.ok(keptMarker.ok, keptMarker.error);
+    assert.equal(keptMarker.importPreview.rows[1][1], "");
+    assert.equal(keptMarker.importPreview.rows[2][1], "NA");
+    assert.match(keptMarker.importPreview.code, /na\.strings = character\(\)/);
+    const blanks = await send({ op: "importPreview", name: "labels", ...text, naStrings: ["NA", ""] });
+    assert.ok(blanks.ok, blanks.error);
+    assert.equal(blanks.importPreview.rows[1][1], null);
+    assert.equal(blanks.importPreview.rows[2][1], null);
+    assert.match(blanks.importPreview.code, /na\.strings = c\("NA", ""\)/);
+
+    const unnamed = await send({ op: "importPreview", ...text });
+    assert.ok(unnamed.ok, unnamed.error);
+    assert.match(unnamed.importPreview.code, /^imported <- utils::read\.table\(/);
+    const absent = await send(execute('cat(c(exists("scores", inherits=FALSE), exists("labels", inherits=FALSE), exists("imported", inherits=FALSE)), sep="|")'));
+    assert.equal(absent.output, "FALSE|FALSE|FALSE");
+
+    const ran = await send(execute(code));
+    assert.ok(ran.ok, ran.error);
+    const page = await send({ op: "table", name: "scores", limit: 10 });
+    assert.ok(page.ok, page.error);
+    assert.equal(page.table.total, 4);
+    assert.deepEqual(page.table.rows.slice(0, 2), preview.importPreview.rows);
+    assert.deepEqual(page.table.rows[2], ["c", null, "3"]);
+    assert.equal(page.table.rows[3][0], "d");
+    assert.equal(page.table.columns[1].name, "净 额");
+
+    const named = await send({ op: "importData", name: "净 额", ...typed });
+    assert.ok(named.ok, named.error);
+    assert.match(named.importPreview.code, /^base::assign\("净 额", utils::read\.table\(/);
+    const removed = await send(execute('rm(list = "净 额", envir = .GlobalEnv)'));
+    assert.ok(removed.ok, removed.error);
+    const renamed = await send(execute(named.importPreview.code));
+    assert.ok(renamed.ok, renamed.error);
+    const renamedPage = await send({ op: "table", name: "净 额", limit: 1 });
+    assert.equal(renamedPage.table.rows[0][0], "#keep");
+
+    const clash = await send({ op: "importData", name: "scores", ...typed });
+    assert.equal(clash.ok, false);
+    assert.match(clash.error, /Object already exists/);
+    const still = await send({ op: "table", name: "scores", limit: 1 });
+    assert.equal(still.table.rows[0][0], "#keep");
+    const broken = await send({ op: "importData", name: "scores", path: "bad.csv", replace: true, colClasses: typed.colClasses, naStrings: typed.naStrings });
+    assert.equal(broken.ok, false);
+    assert.match(broken.error, /Cannot read the import file/);
+    const kept = await send({ op: "table", name: "scores", limit: 1 });
+    assert.equal(kept.table.rows[0][0], "#keep");
+    const replaced = await send({ op: "importData", name: "scores", path: "other.csv", replace: true, colClasses: typed.colClasses, naStrings: typed.naStrings });
+    assert.ok(replaced.ok, replaced.error);
+    assert.equal(replaced.imported, "scores");
+    assert.equal(replaced.importPreview.rowCount, 1);
+    assert.equal(replaced.importPreview.rows, undefined);
+    assert.doesNotMatch(replaced.importPreview.code, /nrows/);
+    const other = await send({ op: "table", name: "scores", limit: 5 });
+    assert.equal(other.table.total, 1);
+    assert.equal(other.table.rows[0][0], "z");
+
+    const moved = await send(execute('setwd(tempdir()); writeLines("id,净 额,n\\ndecoy,1,1", "scores.csv")'));
+    assert.ok(moved.ok, moved.error);
+    const fromProject = await send({ op: "importData", name: "fromProject", ...typed });
+    assert.ok(fromProject.ok, fromProject.error);
+    assert.match(fromProject.importPreview.code, /"scores\.csv"/);
+    assert.doesNotMatch(fromProject.importPreview.code, /decoy|tempdir|openide-r-/);
+    const projectRows = await send({ op: "table", name: "fromProject", limit: 1 });
+    assert.equal(projectRows.table.rows[0][0], "#keep");
+    assert.equal(projectRows.table.total, 4);
+
+    const bindings = await send(execute([
+      "hits <- 0L",
+      'delayedAssign("later", {hits <<- hits + 1L; 1})',
+      'makeActiveBinding("live", function() {hits <<- hits + 1L; 1}, .GlobalEnv)',
+      "sealed <- 1",
+      'lockBinding("sealed", .GlobalEnv)',
+      "keep <- 7",
+    ].join("\n")));
+    assert.ok(bindings.ok, bindings.error);
+    const blocked = [
+      [{ op: "importData", name: "later", ...typed }, /Object already exists/],
+      [{ op: "importData", name: "live", replace: true, ...typed }, /Cannot replace this binding/],
+      [{ op: "importData", name: "sealed", replace: true, ...typed }, /Cannot replace this binding/],
+      [{ op: "importData", name: "keep", path: "missing.csv" }, /regular file inside the project/],
+    ];
+    for (const [request, pattern] of blocked) {
+      const reply = await send(request);
+      assert.equal(reply.ok, false, reply.error);
+      assert.match(reply.error, pattern);
+    }
+    const forced = await send(execute('cat(c(hits, sealed, keep), sep="|")'));
+    assert.equal(forced.output, "0|1|7");
+    const promised = await send({ op: "importData", name: "later", replace: true, ...typed });
+    assert.ok(promised.ok, promised.error);
+    const promiseHits = await send(execute("cat(hits)"));
+    assert.equal(promiseHits.output, "0");
+    const later = await send({ op: "table", name: "later", limit: 1 });
+    assert.equal(later.table.rows[0][0], "#keep");
+
+    const semi = await send({ op: "importPreview", name: "notes", path: "notes.csv", delimiter: ";", colClasses: ["character", "character"] });
+    assert.ok(semi.ok, semi.error);
+    assert.deepEqual(semi.importPreview.rows, [["O'Brien", "上海"]]);
+    assert.match(semi.importPreview.code, /sep = ";"/);
+    const tabbed = await send({ op: "importPreview", name: "tabs", path: "tabs.csv", delimiter: "\t" });
+    assert.ok(tabbed.ok, tabbed.error);
+    assert.match(tabbed.importPreview.code, /sep = "\\t"/);
+    assert.deepEqual(tabbed.importPreview.rows, [["A", "B"]]);
+    const headless = await send({
+      op: "importPreview", name: "plain", path: "plain.csv", header: false,
+      colClasses: ["character", "character"],
+    });
+    assert.ok(headless.ok, headless.error);
+    assert.deepEqual(headless.importPreview.columns.map(column => column.name), ["V1", "V2"]);
+    assert.equal(headless.importPreview.rows[0][0], "#keep");
+    assert.match(headless.importPreview.code, /header = FALSE/);
+    const latin = await send({ op: "importPreview", name: "latin", path: "latin.csv", encoding: "latin1" });
+    assert.ok(latin.ok, latin.error);
+    assert.equal(latin.importPreview.rows[0][0], "café");
+    assert.match(latin.importPreview.code, /fileEncoding = "latin1"/);
+    assert.equal(latin.imported, undefined);
+    const utf8 = await send({ op: "importPreview", name: "latin", path: "latin.csv", encoding: "UTF-8" });
+    assert.equal(utf8.ok, false);
+    assert.match(utf8.error, /not valid UTF-8/);
+    const inner = await send({ op: "importPreview", name: "inner", path: "nested/inner.csv" });
+    assert.ok(inner.ok, inner.error);
+    assert.match(inner.importPreview.code, /"nested\/inner\.csv"/);
+    assert.deepEqual(inner.importPreview.rows, [["1"]]);
+    const headerOnly = await send({ op: "importPreview", name: "empty_frame", path: "empty.csv", ...{ colClasses: typed.colClasses, naStrings: ["NA"] } });
+    assert.ok(headerOnly.ok, headerOnly.error);
+    assert.equal(headerOnly.importPreview.sampled, 0);
+    assert.equal(headerOnly.importPreview.truncated, false);
+    assert.deepEqual(headerOnly.importPreview.rows, []);
+    assert.equal(headerOnly.importPreview.columns[1].name, "净 额");
+    const emptyAssigned = await send({ op: "importData", name: "empty_frame", path: "empty.csv", colClasses: typed.colClasses, naStrings: ["NA"] });
+    assert.ok(emptyAssigned.ok, emptyAssigned.error);
+    assert.equal(emptyAssigned.importPreview.rowCount, 0);
+    const emptyPage = await send({ op: "table", name: "empty_frame", limit: 5 });
+    assert.equal(emptyPage.table.total, 0);
+
+    const rejected = [
+      [{ op: "importPreview", name: "nope", path: "../secret.csv" }, /regular file inside the project/],
+      [{ op: "importPreview", name: "nope", path: "link.csv" }, /regular file inside the project/],
+      [{ op: "importPreview", name: "nope", path: "alias.csv" }, /regular file inside the project/],
+      [{ op: "importPreview", name: "nope", path: "sheet.xlsx" }, /Excel worksheets are not imported/],
+      [{ op: "importPreview", name: "nope", path: "huge.csv" }, /exceeds 8 MiB/],
+      [{ op: "importPreview", name: "nope", path: "wide.csv" }, /exceeds 256 columns/],
+      [{ op: "importPreview", name: "nope", path: "nul.csv" }, /not text/],
+      [{ op: "importPreview", name: "nope", path: "bad.csv", colClasses: typed.colClasses }, /Cannot read the import file/],
+      [{ op: "importPreview", name: "nope", path: "scores.csv", colClasses: ["character", "numeric"] }, /do not match the file/],
+      [{ op: "importPreview", name: "nope", path: "scores.csv", colClasses: ["Date"] }, /Unsupported import column type/],
+      [{ op: "importPreview", name: "nope", path: "scores.csv", sampleRows: 0 }, /Invalid import sample size/],
+      [{ op: "importPreview", name: "nope", path: "scores.csv", delimiter: ":" }, /Unsupported import delimiter/],
+      [{ op: "importPreview", name: "nope", path: "scores.csv", encoding: "no-such" }, /Unknown import encoding/],
+      [{ op: "importData", path: "scores.csv" }, /Expected an object name/],
+      [{ op: "importPreview", name: "scores", path: "scores.csv", code: "injected <- TRUE" }, null],
+      [{ op: "importPreview", name: "scores", path: "scores.csv", environment: "package:base" }, /does not accept a package environment/],
+      [{ op: "importPreview", name: "scores", path: "scores.csv", objectPath: [1] }, /does not accept an object path/],
+    ];
+    for (const [request, pattern] of rejected) {
+      const reply = await send(request);
+      if (pattern) {
+        assert.equal(reply.ok, false, reply.error);
+        assert.match(reply.error, pattern);
+      } else {
+        assert.ok(reply.ok, reply.error);
+      }
+    }
+    const untouched = await send(execute('cat(c(exists("injected", inherits=FALSE), exists("nope", inherits=FALSE), exists("latin", inherits=FALSE)), sep="|")'));
+    assert.equal(untouched.output, "FALSE|FALSE|FALSE");
+    assert.doesNotMatch(JSON.stringify(replies), new RegExp(secret));
+  } finally {
+    await session.stop();
+  }
 });

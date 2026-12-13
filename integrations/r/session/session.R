@@ -2473,6 +2473,257 @@ local({
     }
   }
 
+  # Preview and import read one project CSV. The returned statement is text
+  # for the user to copy: this function never parses or evaluates it, and a
+  # code field on the request is ignored. Assignment stores the data.frame
+  # already read from the startup project root, so a console setwd() cannot
+  # redirect it. nrows limits only the preview and is left out of the
+  # statement, which reads the whole file. Excel workbooks are refused.
+  # Column types are a closed set, so a type string cannot select a reader.
+  import_byte_limit <- 8L * 1024L^2
+  import_column_limit <- 256L
+
+  import_header <- function(request) {
+    if (!"header" %in% names(request)) return(TRUE)
+    flag(request[["header"]])
+  }
+
+  import_replace <- function(request) {
+    if (!"replace" %in% names(request)) return(FALSE)
+    flag(request[["replace"]])
+  }
+
+  import_encoding <- function(request) {
+    if (!"encoding" %in% names(request)) return("UTF-8")
+    value <- text_field(request[["encoding"]], required = TRUE)
+    if (nchar(value, type = "bytes") > 64L || Encoding(value) == "bytes" || !validUTF8(value) ||
+        grepl("[[:cntrl:]]", value)) {
+      stop("Unknown import encoding")
+    }
+    if (inherits(tryCatch(iconv("", from = value, to = "UTF-8"), error = function(e) e), "error")) {
+      stop("Unknown import encoding")
+    }
+    value
+  }
+
+  import_delimiter <- function(request) {
+    if (!"delimiter" %in% names(request)) return(",")
+    value <- text_field(request[["delimiter"]], required = TRUE)
+    if (!value %in% c(",", ";", "\t", "|")) stop("Unsupported import delimiter")
+    value
+  }
+
+  import_markers <- function(request) {
+    if (!"naStrings" %in% names(request)) return("NA")
+    items <- request[["naStrings"]]
+    if (!is.list(items) || !is.null(names(items)) || length(items) > 16L) {
+      stop("Invalid import missing-value markers")
+    }
+    if (!length(items)) return(character())
+    vapply(items, function(item) {
+      if (is.null(item) || !is.character(item) || length(item) != 1L || is.na(item)) {
+        stop("Invalid import missing-value marker")
+      }
+      if (nchar(item, type = "bytes") > 64L || Encoding(item) == "bytes" || !validUTF8(item) ||
+          grepl("[[:cntrl:]]", item)) {
+        stop("Invalid import missing-value marker")
+      }
+      item
+    }, character(1L))
+  }
+
+  import_classes <- function(request) {
+    if (!"colClasses" %in% names(request)) return(NULL)
+    items <- request[["colClasses"]]
+    if (!is.list(items) || !is.null(names(items)) || !length(items) || length(items) > import_column_limit) {
+      stop("Invalid import column types")
+    }
+    allowed <- c("character", "integer", "numeric", "logical")
+    vapply(items, function(item) {
+      value <- text_field(item, required = TRUE)
+      if (!value %in% allowed) stop("Unsupported import column type")
+      value
+    }, character(1L))
+  }
+
+  import_sample_size <- function(request) {
+    if (!"sampleRows" %in% names(request)) return(20L)
+    value <- request[["sampleRows"]]
+    if (is.object(value) || !is.numeric(value) || length(value) != 1L || !is.finite(value) ||
+        value < 1 || value > 100 || value != floor(value)) {
+      stop("Invalid import sample size")
+    }
+    as.integer(value)
+  }
+
+  import_object_name <- function(request, required) {
+    raw <- request[["name"]]
+    if (is.null(raw) || (is.character(raw) && length(raw) == 1L && !is.na(raw) && !nzchar(raw))) {
+      if (required) stop("Expected an object name")
+      return("imported")
+    }
+    name <- text_field(raw, required = TRUE)
+    if (nchar(name, type = "bytes") > 256L || Encoding(name) == "bytes" || !validUTF8(name) ||
+        grepl("[[:cntrl:]]", name) || name %in% system_names) {
+      stop("Invalid object name")
+    }
+    name
+  }
+
+  import_statement <- function(object_name, relative, header, delimiter, encoding, markers, classes) {
+    args <- c(
+      r_quote(relative),
+      paste0("header = ", if (header) "TRUE" else "FALSE"),
+      paste0("sep = ", r_quote(delimiter)),
+      paste0("quote = ", r_quote("\"")),
+      'comment.char = ""',
+      paste0("fileEncoding = ", r_quote(encoding)),
+      if (length(markers)) {
+        paste0("na.strings = c(", paste(vapply(markers, r_quote, character(1L)), collapse = ", "), ")")
+      } else {
+        "na.strings = character()"
+      },
+      "stringsAsFactors = FALSE",
+      "check.names = FALSE",
+      "fill = TRUE",
+      "blank.lines.skip = TRUE"
+    )
+    if (!is.null(classes)) {
+      quoted <- paste(vapply(classes, r_quote, character(1L)), collapse = ", ")
+      args <- c(args, paste0("colClasses = c(", quoted, ")"))
+    }
+    call <- paste0("utils::read.table(", paste(args, collapse = ", "), ")")
+    if (r_syntactic(object_name)) paste0(object_name, " <- ", call) else
+      paste0("base::assign(", r_quote(object_name), ", ", call, ", envir = base::globalenv())")
+  }
+
+  import_read <- function(full, header, delimiter, encoding, markers, classes, nrows) {
+    args <- list(
+      file = full, header = header, sep = delimiter, quote = "\"", comment.char = "",
+      fileEncoding = encoding, na.strings = markers, stringsAsFactors = FALSE,
+      check.names = FALSE, fill = TRUE, blank.lines.skip = TRUE
+    )
+    if (!is.null(nrows)) args$nrows <- nrows
+    if (!is.null(classes)) args$colClasses <- classes
+    tryCatch(do.call(utils::read.table, args), error = function(e) e)
+  }
+
+  # A blank field is missing for numbers and logicals. "NaN" is a real number.
+  # A token such as "b" or "1.5" makes read.table fail before this check.
+  import_types_fit <- function(chars, typed, classes) {
+    if (!is.data.frame(chars) || !is.data.frame(typed) ||
+        ncol(chars) != length(classes) || nrow(chars) != nrow(typed)) return(FALSE)
+    for (j in seq_along(classes)) {
+      original <- .subset2(chars, j)
+      result <- .subset2(typed, j)
+      kind <- classes[[j]]
+      expected <- switch(kind, character = "character", integer = "integer",
+                         numeric = "double", logical = "logical", "")
+      if (!identical(typeof(result), expected)) return(FALSE)
+      missing <- is.na(result)
+      if (kind == "numeric") missing <- missing & !(original %in% "NaN")
+      if (kind != "character") missing <- missing & nzchar(original)
+      if (any(!is.na(original) & missing, na.rm = TRUE)) return(FALSE)
+    }
+    TRUE
+  }
+
+  import_columns <- function(frame) {
+    lapply(seq_len(ncol(frame)), function(j) {
+      column <- .subset2(frame, j)
+      label <- names(frame)[[j]]
+      if (is.null(label) || length(label) != 1L || is.na(label)) stop("Cannot read the import file")
+      label <- enc2utf8(label)
+      if (!validUTF8(label)) stop("Cannot read the import file")
+      type <- if (is.integer(column)) "integer" else if (is.logical(column)) "logical" else
+        if (is.numeric(column)) "numeric" else "character"
+      list(name = label, type = type)
+    })
+  }
+
+  import_rows <- function(frame) {
+    if (!nrow(frame) || !ncol(frame)) return(list())
+    cells <- unlist(lapply(seq_len(ncol(frame)), function(j) cell_text(.subset2(frame, j))), use.names = FALSE)
+    matrix(cells, nrow = nrow(frame), ncol = ncol(frame))
+  }
+
+  import_bytes <- function(full, encoding) {
+    info <- suppressWarnings(file.info(full, extra_cols = FALSE))
+    size <- if (is.data.frame(info) && nrow(info) == 1L) info$size[[1L]] else NA_real_
+    if (length(size) != 1L || is.na(size) || size > import_byte_limit) stop("Import file exceeds 8 MiB")
+    if (size == 0) stop("Cannot read the import file")
+    raw <- readBin(full, "raw", n = size + 1)
+    if (length(raw) != size) stop("Cannot read the import file")
+    if (any(raw == as.raw(0L))) stop("Import file is not text")
+    text <- rawToChar(raw)
+    Encoding(text) <- "bytes"
+    converted <- tryCatch(iconv(text, from = encoding, to = "UTF-8", sub = NA), error = function(e) NULL)
+    utf8 <- toupper(encoding) %in% c("UTF-8", "UTF8")
+    if (is.null(converted) || length(converted) != 1L || is.na(converted) || !validUTF8(converted)) {
+      stop(if (utf8) "Import file is not valid UTF-8" else "Import file does not match the selected encoding")
+    }
+    invisible(TRUE)
+  }
+
+  import_claim <- function(object_name, replace) {
+    if (!exists(object_name, envir = .GlobalEnv, inherits = FALSE)) return(invisible(TRUE))
+    if (bindingIsActive(object_name, .GlobalEnv) || bindingIsLocked(object_name, .GlobalEnv)) {
+      stop("Cannot replace this binding")
+    }
+    if (!replace) stop("Object already exists")
+    invisible(TRUE)
+  }
+
+  publish_import <- function(request, commit) {
+    relative <- text_field(request[["path"]], required = TRUE)
+    if (!project_plot_file(relative)) stop("Import file must be a regular file inside the project")
+    if (grepl("\\.(xls|xlsx)$", relative, ignore.case = TRUE)) {
+      stop("Excel worksheets are not imported by this operation")
+    }
+    header <- import_header(request)
+    delimiter <- import_delimiter(request)
+    encoding <- import_encoding(request)
+    markers <- import_markers(request)
+    classes <- import_classes(request)
+    sample_n <- import_sample_size(request)
+    object_name <- import_object_name(request, required = commit)
+    if (commit) import_claim(object_name, import_replace(request))
+    full <- file.path(project, relative)
+    import_bytes(full, encoding)
+    nrows <- if (commit) NULL else sample_n + 1L
+    chars <- NULL
+    if (!is.null(classes)) {
+      chars <- import_read(full, header, delimiter, encoding, markers, "character", nrows)
+      if (inherits(chars, "error") || !is.data.frame(chars)) stop("Cannot read the import file")
+      if (ncol(chars) > import_column_limit) stop("Import file exceeds 256 columns")
+      if (length(classes) != ncol(chars)) stop("Import column types do not match the file")
+    }
+    frame <- import_read(full, header, delimiter, encoding, markers, classes, nrows)
+    if (inherits(frame, "error") || !is.data.frame(frame)) stop("Cannot read the import file")
+    if (ncol(frame) > import_column_limit) stop("Import file exceeds 256 columns")
+    if (!is.null(classes) && !import_types_fit(chars, frame, classes)) stop("Cannot read the import file")
+    truncated <- FALSE
+    if (!commit && nrow(frame) > sample_n) {
+      truncated <- TRUE
+      frame <- frame[seq_len(sample_n), , drop = FALSE]
+    }
+    statement <- import_statement(object_name, relative, header, delimiter, encoding, markers, classes)
+    columns <- import_columns(frame)
+    if (commit) base::assign(object_name, frame, envir = .GlobalEnv)
+    payload <- list(code = statement, columns = columns)
+    if (commit) {
+      payload$rowCount <- nrow(frame)
+      payload$columnCount <- ncol(frame)
+    } else {
+      payload$sampled <- nrow(frame)
+      payload$truncated <- truncated
+      payload$rows <- import_rows(frame)
+    }
+    reply$importPreview <<- payload
+    if (commit) reply$imported <<- object_name
+    invisible(TRUE)
+  }
+
   dispatch <- function(request) {
     op <- text_field(request$op, required = TRUE)
     if (!op %in% c("columnValues", "schema", "queryCode") && (op != "table" || flag(request$refresh))) index_cache <<- NULL
@@ -2594,6 +2845,14 @@ local({
       help = reply$help <<- documentation(name, query),
       search = reply$help <<- search_results(utils::help.search(query, agrep = FALSE)),
       widget = reply$widget <<- save_widget(object_value(name, path, env)),
+      importPreview = {
+        if (length(path)) stop("This operation does not accept an object path")
+        publish_import(request, FALSE)
+      },
+      importData = {
+        if (length(path)) stop("This operation does not accept an object path")
+        publish_import(request, TRUE)
+      },
       stop = NULL,
       stop("Unknown session operation")
     )
