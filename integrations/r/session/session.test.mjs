@@ -3988,6 +3988,104 @@ test("job import preview lists conflicts without copying objects", { timeout: 45
   assert.equal(dumped.includes("secret-value-token"), false);
 });
 
+test("job progress records a percent without copying objects or loading history", { timeout: 45000 }, async t => {
+  const { project, output, open } = fixture(t);
+  t.after(() => releaseJobPids(output));
+  const historyText = 'secret_hist <- "secret-history-token"\n';
+  const history = join(project, ".Rhistory");
+  const image = join(project, ".RData");
+  writeFileSync(history, historyText);
+  writeFileSync(image, "not-a-workspace");
+  writeFileSync(join(project, ".Rprofile"), 'writeLines("ran", "profile-ran.txt")\n');
+  writeFileSync(join(project, "pace.R"), "jobSetProgress(40)\nSys.sleep(120)\n");
+  writeFileSync(join(project, "marks.R"), [
+    "jobSetProgress(140)",
+    "jobSetProgress(-1)",
+    'jobSetProgress("40")',
+    "jobSetProgress(NA)",
+    "jobSetProgress(40.5)",
+    "jobSetProgress(100)",
+    "jobSetProgress(70)",
+    "kept <- 1",
+    "",
+  ].join("\n"));
+  writeFileSync(join(project, "zero.R"), "jobSetProgress(0)\nzero <- 1\n");
+  writeFileSync(join(project, "plain.R"), "plain <- 1\n");
+  const session = open();
+  const send = request => session.send(request);
+  let pacePid = 0;
+  try {
+    const made = await send(execute("demo <- data.frame(id = 1:120)"));
+    assert.equal(made.ok, true, made.error);
+    for (const [request, pattern] of [
+      [{ op: "jobStart", path: "pace.R", code: "secret <- 1" }, /does not evaluate submitted code/],
+      [{ op: "jobStart", path: "pace.R", import: true }, /import target is chosen/],
+    ]) {
+      const reply = await send(request);
+      assert.equal(reply.ok, false, reply.error);
+      assert.match(reply.error, pattern);
+    }
+    assert.deepEqual(readdirSync(output).filter(name => /^job-\d+\.pid$/.test(name)), []);
+
+    const started = await send({ op: "jobStart", path: "pace.R", name: "pace" });
+    assert.equal(started.ok, true, started.error);
+    const running = await waitJobProgress(send, started.job.id, 40);
+    assert.equal(running.state, "running");
+    assert.equal(running.alive, true);
+    assert.equal(running.progress, 40);
+    pacePid = Number(readFileSync(join(output, `job-${started.job.id}.pid`), "utf8"));
+    assert.equal(process.kill(pacePid, 0), true);
+    const during = await send(execute(
+      'cat(nrow(demo), exists("secret", envir = globalenv(), inherits = FALSE), exists("kept", envir = globalenv(), inherits = FALSE), exists("jobSetProgress", envir = globalenv(), inherits = FALSE), sep = "\\n")',
+    ));
+    assert.equal(during.ok, true, during.error);
+    assert.equal(during.output.replaceAll("\r\n", "\n"), "120\nFALSE\nFALSE\nFALSE\n");
+    const cancelled = await send({ op: "jobCancel", job: started.job.id });
+    assert.equal(cancelled.ok, true, cancelled.error);
+    assert.equal(cancelled.job.state, "cancelled");
+    assert.equal(cancelled.job.alive, false);
+    assert.equal(cancelled.job.progress, 40);
+    assert.throws(() => process.kill(pacePid, 0));
+    pacePid = 0;
+
+    const marked = await send({ op: "jobStart", path: "marks.R", name: "marks" });
+    assert.equal(marked.ok, true, marked.error);
+    const finished = await settleJob(send, marked.job);
+    assert.equal(finished.state, "finished");
+    assert.equal(finished.alive, false);
+    assert.equal(finished.progress, 70);
+    const preview = await send({ op: "jobImport", job: marked.job.id, plan: true });
+    assert.equal(preview.ok, true, preview.error);
+    assert.equal(preview.jobImport.imported, false);
+    assert.equal(preview.jobImport.truncated, false);
+    assert.deepEqual(preview.jobImport.objects, [{ name: "kept", kind: "value", conflict: false }]);
+
+    const zeroed = await send({ op: "jobStart", path: "zero.R" });
+    assert.equal(zeroed.ok, true, zeroed.error);
+    const zeros = await settleJob(send, zeroed.job);
+    assert.equal(zeros.state, "finished");
+    assert.equal(zeros.progress, 0);
+
+    const plain = await send({ op: "jobStart", path: "plain.R", progress: 99 });
+    assert.equal(plain.ok, true, plain.error);
+    const quiet = await settleJob(send, plain.job);
+    assert.equal(quiet.state, "finished");
+    assert.equal(quiet.progress, undefined);
+
+    const still = await send(execute(
+      'cat(nrow(demo), exists("kept", envir = globalenv(), inherits = FALSE), exists("zero", envir = globalenv(), inherits = FALSE), exists("plain", envir = globalenv(), inherits = FALSE), exists("secret_hist", envir = globalenv(), inherits = FALSE), sep = "\\n")',
+    ));
+    assert.equal(still.ok, true, still.error);
+    assert.equal(still.output.replaceAll("\r\n", "\n"), "120\nFALSE\nFALSE\nFALSE\nFALSE\n");
+    assert.equal(existsSync(join(project, "profile-ran.txt")), false);
+    assert.equal(readFileSync(history, "utf8"), historyText);
+    assert.equal(readFileSync(image, "utf8"), "not-a-workspace");
+  } finally {
+    await session.stop();
+  }
+  if (pacePid) assert.throws(() => process.kill(pacePid, 0));
+});
+
 function writePackage(dir, name, version, sources) {
   mkdirSync(join(dir, "R"), { recursive: true });
   writeFileSync(join(dir, "DESCRIPTION"), [
@@ -5341,6 +5439,26 @@ async function settleJob(send, job) {
     job = reply.job;
   }
   return job;
+}
+
+// The child process writes the percent. Poll that observable file, with a
+// deadline, instead of sleeping until the script's own Sys.sleep ends.
+async function waitJobProgress(send, id, expected) {
+  const deadline = Date.now() + 8000;
+  let job = { state: "running", log: "" };
+  while (true) {
+    if (Date.now() >= deadline) {
+      throw new Error(`job ${id} progress ${job.progress} state ${job.state}\n${job.log}`);
+    }
+    const reply = await send({ op: "jobStatus", job: id });
+    assert.equal(reply.ok, true, reply.error);
+    job = reply.job;
+    if (job.progress === expected && job.state === "running") return job;
+    if (job.state !== "running") {
+      throw new Error(`job ${id} ended ${job.state} before progress ${expected}\n${job.log}`);
+    }
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
 }
 
 test("cmdSource locates R CMD check lines without running R CMD", { timeout: 40000 }, t => {

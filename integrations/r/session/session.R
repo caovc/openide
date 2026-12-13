@@ -3632,12 +3632,33 @@ local({
   job_limit <- 8L
   # Names past this cap are omitted. The list never stores values, so a
   # later preview cannot force a promise by reading what the job wrote.
+  # The child may record an integer percent. That name stays off its global
+  # environment, and this process does not copy values, history, or a workspace.
   job_object_limit <- 1024L
   job_wrapper_lines <- c(
     "local({",
     "  args <- commandArgs(trailingOnly = TRUE)",
     "  if (length(args) != 3L) quit(save = \"no\", status = 2L)",
     "  status <- 0L",
+    "  progress_file <- sub('[.]exit$', '.progress', args[[2L]])",
+    "  if (grepl('^job-[0-9]+[.]exit$', basename(args[[2L]])) &&",
+    "      identical(dirname(progress_file), dirname(args[[2L]])) &&",
+    "      grepl('^job-[0-9]+[.]progress$', basename(progress_file))) {",
+    "    progress_env <- new.env(parent = baseenv())",
+    "    progress_env$jobSetProgress <- function(value) {",
+    "      ok <- !is.object(value) && is.numeric(value) && length(value) == 1L &&",
+    "        is.finite(value) && value >= 0 && value <= 100 && value == floor(value)",
+    "      if (!isTRUE(ok)) return(invisible(NULL))",
+    "      link <- suppressWarnings(Sys.readlink(progress_file))",
+    "      if (length(link) == 1L && !is.na(link) && nzchar(link)) return(invisible(NULL))",
+    "      info <- suppressWarnings(file.info(progress_file, extra_cols = FALSE))",
+    "      if (length(info$isdir) != 1L || is.na(info$isdir[[1L]]) || isTRUE(info$isdir[[1L]])) return(invisible(NULL))",
+    "      tryCatch(writeLines(as.character(as.integer(value)), progress_file, useBytes = TRUE),",
+    "               error = function(e) NULL)",
+    "      invisible(NULL)",
+    "    }",
+    "    suppressWarnings(attach(progress_env, name = 'tools:openide-job', warn.conflicts = FALSE))",
+    "  }",
     "  tryCatch({",
     "    setwd(args[[3L]])",
     "    sys.source(args[[1L]], envir = globalenv())",
@@ -3798,11 +3819,34 @@ local({
     as.integer(min(ms, .Machine$integer.max))
   }
 
+  # One integer percent. The bytes are not parsed as R, and a missing or
+  # unreadable file is not reported as zero.
+  job_progress <- function(path) {
+    if (!is.character(path) || length(path) != 1L || is.na(path) || !nzchar(path)) return(NULL)
+    link <- suppressWarnings(Sys.readlink(path))
+    if (length(link) == 1L && !is.na(link) && nzchar(link)) return(NULL)
+    info <- suppressWarnings(file.info(path, extra_cols = FALSE))
+    if (length(info$isdir) != 1L || is.na(info$isdir[[1L]]) || isTRUE(info$isdir[[1L]])) return(NULL)
+    size <- info$size[[1L]]
+    if (length(size) != 1L || is.na(size) || size <= 0 || size > 16L) return(NULL)
+    raw <- readBin(path, "raw", n = size + 1L)
+    if (length(raw) != size || any(raw == as.raw(0L))) return(NULL)
+    text <- rawToChar(raw)
+    text <- gsub("\r\n", "", text, fixed = TRUE)
+    text <- gsub("\n", "", text, fixed = TRUE)
+    text <- gsub("\r", "", text, fixed = TRUE)
+    if (!grepl("^(0|[1-9][0-9]?|100)$", text)) return(NULL)
+    as.integer(text)
+  }
+
   job_public <- function(job) {
     alive <- if (identical(job$state, "running")) job_alive(job$pid) else isTRUE(job$alive)
-    list(id = job$id, name = job$name, state = job$state, alive = alive,
-         elapsed = job_elapsed(job), path = job$path, directory = job$directory,
-         log = job_log(job$log))
+    result <- list(id = job$id, name = job$name, state = job$state, alive = alive,
+                   elapsed = job_elapsed(job), path = job$path, directory = job$directory,
+                   log = job_log(job$log))
+    recorded <- job_progress(job$progress)
+    if (!is.null(recorded)) result$progress <- recorded
+    result
   }
 
   job_finish <- function(job, state) {
@@ -3850,7 +3894,7 @@ local({
     while (length(jobs) >= job_limit) {
       oldest <- names(jobs)[[1L]]
       item <- jobs[[oldest]]
-      unlink(c(item$log, item$exit, item$pidfile, item$objects), expand = FALSE)
+      unlink(c(item$log, item$exit, item$pidfile, item$objects, item$progress), expand = FALSE)
       jobs[[oldest]] <<- NULL
     }
   }
@@ -4049,13 +4093,16 @@ local({
     exitfile <- job_private_file(id, "exit")
     pidfile <- job_private_file(id, "pid")
     objects <- job_private_file(id, "objects")
+    progress <- job_private_file(id, "progress")
     file.create(log)
     if (!file.create(objects)) stop("Cannot record job objects")
+    if (!file.create(progress)) stop("Cannot record job progress")
     pid <- job_launch(script, exitfile, directory$full, log)
     writeLines(as.character(pid), pidfile)
     job_store(list(id = id, name = name, path = relative, directory = directory$relative,
                    pid = pid, state = "running", started = Sys.time(), ended = NULL,
-                   alive = TRUE, log = log, exit = exitfile, pidfile = pidfile, objects = objects))
+                   alive = TRUE, log = log, exit = exitfile, pidfile = pidfile, objects = objects,
+                   progress = progress))
     reply$job <<- job_public(job_reap(jobs[[as.character(id)]]))
     invisible(TRUE)
   }
