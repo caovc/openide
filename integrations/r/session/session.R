@@ -772,10 +772,113 @@ local({
           filter_text(choice)
         }, character(1L))
       }
-      list(column = column(item), op = op, value = value)
+      list(column = column(item), op = op, value = value, group = group_id(item),
+           or = optional_flag(item[["or"]]), groupOr = optional_flag(item[["groupOr"]]))
     })
+    validate_filter_groups(filters)
     list(columns = columns, descending = descending, filters = filters,
          query = tolower(text_field(request$query)))
+  }
+
+  optional_flag <- function(value) {
+    if (is.null(value)) return(FALSE)
+    flag(value)
+  }
+
+  group_id <- function(item) {
+    value <- item[["group"]]
+    if (is.null(value)) return(0L)
+    if (!is.numeric(value) || length(value) != 1L || !is.finite(value) ||
+        value < 0 || value > 8 || value != floor(value)) {
+      stop("Invalid filter group")
+    }
+    as.integer(value)
+  }
+
+  # A group is one contiguous parenthesized run. Interior connectors are all
+  # AND or all OR. The first term cannot open with OR.
+  validate_filter_groups <- function(filters) {
+    n <- length(filters)
+    if (!n) return(invisible())
+    seen <- integer()
+    i <- 1L
+    first_term <- TRUE
+    while (i <= n) {
+      g <- filters[[i]]$group
+      if (g == 0L) {
+        if (isTRUE(filters[[i]]$groupOr) || (first_term && isTRUE(filters[[i]]$or))) {
+          stop("Invalid filter group")
+        }
+        first_term <- FALSE
+        i <- i + 1L
+        next
+      }
+      if (g %in% seen) stop("Invalid filter group")
+      j <- i
+      while (j < n && filters[[j + 1L]]$group == g) j <- j + 1L
+      if (isTRUE(filters[[i]]$or) || (first_term && isTRUE(filters[[i]]$groupOr))) {
+        stop("Invalid filter group")
+      }
+      exterior <- isTRUE(filters[[i]]$groupOr)
+      if (j > i) {
+        flags <- vapply(filters[(i + 1L):j], function(f) isTRUE(f$or), logical(1L))
+        if (any(flags) && !all(flags)) stop("Invalid filter group")
+      }
+      for (k in i:j) {
+        if (isTRUE(filters[[k]]$groupOr) != exterior) stop("Invalid filter group")
+      }
+      seen <- c(seen, g)
+      first_term <- FALSE
+      i <- j + 1L
+    }
+  }
+
+  # ors[1] is ignored. A later TRUE starts an OR clause; FALSE ANDs into the
+  # current clause. A OR B AND C is A OR (B AND C).
+  and_or_masks <- function(masks, or_flags) {
+    clause <- masks[[1L]]
+    acc <- NULL
+    n <- length(masks)
+    if (n > 1L) {
+      for (i in 2L:n) {
+        if (isTRUE(or_flags[[i]])) {
+          acc <- if (is.null(acc)) clause else acc | clause
+          clause <- masks[[i]]
+        } else {
+          clause <- clause & masks[[i]]
+        }
+      }
+    }
+    if (is.null(acc)) clause else acc | clause
+  }
+
+  combine_filter_masks <- function(filters, masks) {
+    terms <- list()
+    term_or <- logical()
+    n <- length(filters)
+    i <- 1L
+    while (i <= n) {
+      g <- filters[[i]]$group
+      j <- i
+      if (g > 0L) {
+        while (j < n && filters[[j + 1L]]$group == g) j <- j + 1L
+      }
+      span <- i:j
+      interior <- rep(FALSE, length(span))
+      if (length(span) > 1L) {
+        interior[-1L] <- vapply(filters[span[-1L]], function(f) isTRUE(f$or), logical(1L))
+      }
+      terms[[length(terms) + 1L]] <- and_or_masks(masks[span], interior)
+      term_or[[length(term_or) + 1L]] <- if (g > 0L) isTRUE(filters[[i]]$groupOr) else isTRUE(filters[[i]]$or)
+      i <- j + 1L
+    }
+    keep <- and_or_masks(terms, term_or)
+    keep[is.na(keep)] <- FALSE
+    keep
+  }
+
+  flat_and <- function(filters) {
+    !any(vapply(filters, function(f) f$group > 0L || isTRUE(f$or) || isTRUE(f$groupOr), logical(1L)))
   }
 
   filter_matches <- function(column, filter) {
@@ -840,10 +943,23 @@ local({
                      lt = column < target, le = column <= target)
   }
 
+  # Flat AND still shrinks the row window one column at a time. OR and
+  # parentheses need every leaf on that same window: a later OR member can
+  # match a row the previous member missed. Without a group, AND binds more
+  # tightly than OR, so removing parentheses changes the row count.
   matching_rows <- function(x, rules, rows = NULL) {
-    for (filter in rules$filters) {
-      matches <- filter_matches(table_column(x, filter$column, rows), filter)
-      rows <- if (is.null(rows)) which(matches, useNames = FALSE) else rows[matches]
+    filters <- rules$filters
+    if (length(filters) && flat_and(filters)) {
+      for (filter in filters) {
+        matches <- filter_matches(table_column(x, filter$column, rows), filter)
+        rows <- if (is.null(rows)) which(matches, useNames = FALSE) else rows[matches]
+      }
+    } else if (length(filters)) {
+      masks <- lapply(filters, function(filter) {
+        filter_matches(table_column(x, filter$column, rows), filter)
+      })
+      keep <- combine_filter_masks(filters, masks)
+      rows <- if (is.null(rows)) which(keep, useNames = FALSE) else rows[keep]
     }
     if (nzchar(rules$query)) {
       matches <- logical(if (is.null(rows)) nrow(x) else length(rows))

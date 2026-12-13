@@ -72,6 +72,9 @@ func (g *scienceGrid) queryValuesRequest() (datasession.Request, bool) {
 			req.Filters = append(req.Filters, filter)
 		}
 	}
+	// Dropping this column can leave the next member's interior OR on a
+	// term that is now first. Normalize before the session sees the group.
+	req.Filters = datasession.NormalizeFilterGroups(req.Filters)
 	return req, true
 }
 

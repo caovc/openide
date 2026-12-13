@@ -40,9 +40,13 @@ func (a *App) scienceQueryDialog(c ui.C, g *scienceGrid, title string, busy bool
 					})
 					ui.Divider(c)
 				}
-				button := func(k ui.C, heading, action string, off bool, add func(), clearLabel string, clear func(), empty bool) {
+				button := func(k ui.C, heading, action string, off bool, add func(), clearLabel string, clear func(), empty bool, explain bool) {
 					ui.Row(k).FillWidth().Shrink(0).Items(ui.Center).Children(func() {
 						ui.Text(k, heading).Bold().MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
+						if explain {
+							ui.Button(k.Part("help"), i18n.Shared(lang, "native.moreInformation")).Icon(icons.Info).IconOnly().Ghost().Size(18, 18).
+								Tooltip(i18n.Shared(lang, "desktop.scienceQuery.groupHelp"))
+						}
 						ui.Spacer(k)
 						if !empty {
 							if _, clicked := a.toolIconButton(k.Part("clear"), clearLabel, icons.Eraser, false, false); clicked {
@@ -58,18 +62,35 @@ func (a *App) scienceQueryDialog(c ui.C, g *scienceGrid, title string, busy bool
 					len(q.filters) >= queryMaxFilters || len(g.page.Columns) == 0, func() {
 						local := min(max(1, g.active), len(g.page.Columns))
 						q.filters = append(q.filters, q.newFilter(g.page.ColumnOffset+local))
-					}, i18n.Shared(lang, "desktop.science.grid.clearColumns"), func() { q.filters = nil }, len(q.filters) == 0)
+						q.groupPreview = nil
+					}, i18n.Shared(lang, "desktop.science.grid.clearColumns"), func() {
+						q.filters = nil
+						q.groupPreview = nil
+					}, len(q.filters) == 0, true)
 				for i := range q.filters {
 					row := c.Key("condition-" + strconv.Itoa(i))
 					if a.scienceConditionRow(row, q, i, columnLabel, busy) {
 						submit = true
 					}
 				}
+				if proposed := q.previewFilters(); proposed != nil {
+					ui.Paragraph(c, i18n.SharedFormat(lang, "desktop.scienceQuery.groupPreview", map[string]string{
+						"expression": q.filterFormula(lang, proposed),
+					}), 3).FillWidth().Shrink(0)
+					ui.Row(c.Part("group-preview")).FillWidth().Shrink(0).Gap(6).Children(func() {
+						if ui.Button(c.Part("confirm"), i18n.Shared(lang, "desktop.scienceQuery.confirmGroup")).Small().Clicked() {
+							c.After(func() { q.confirmGroupPreview() })
+						}
+						if ui.Button(c.Part("dismiss"), i18n.Shared(lang, "desktop.scienceQuery.keepGroup")).Ghost().Small().Clicked() {
+							c.After(func() { q.groupPreview = nil })
+						}
+					})
+				}
 				ui.Divider(c)
 				column := q.nextSortColumn()
 				button(c.Part("order-heading"), i18n.Shared(lang, "desktop.scienceQuery.sorting"), i18n.Shared(lang, "desktop.scienceQuery.addSort"),
 					len(q.order) >= queryMaxSort || column == 0, func() { q.order = append(q.order, datasession.SortKey{Column: column}) },
-					i18n.Shared(lang, "desktop.science.grid.clearSort"), func() { q.order = nil }, len(q.order) == 0)
+					i18n.Shared(lang, "desktop.science.grid.clearSort"), func() { q.order = nil }, len(q.order) == 0, false)
 				for i := range q.order {
 					a.scienceOrderRow(c.Key("sort-"+strconv.Itoa(i)), q, i, columnLabel)
 				}
@@ -81,7 +102,7 @@ func (a *App) scienceQueryDialog(c ui.C, g *scienceGrid, title string, busy bool
 		})
 	}, func() {
 		if ui.Button(c.Part("clear"), i18n.Shared(lang, "ui.clear")).Ghost().Tooltip(i18n.Shared(lang, "desktop.science.grid.clearAll")).Clicked() {
-			q.query, q.filters, q.order = "", nil, nil
+			q.query, q.filters, q.order, q.groupPreview = "", nil, nil, nil
 		}
 		ui.Spacer(c)
 		if ui.Button(c.Part("cancel"), i18n.Shared(lang, "ui.cancel")).Outline().Clicked() {
@@ -106,24 +127,64 @@ func (a *App) scienceConditionRow(c ui.C, q *scienceQuery, i int, columnLabel fu
 	lang, rule := a.language(), &q.filters[i]
 	submit := false
 	narrow := c.Bounds().Width < 700
+	open, close := filterGroupEdge(q.filters, i)
 	remove := func() {
 		if _, clicked := a.toolIconButton(c.Part("remove"), i18n.Shared(lang, "desktop.scienceQuery.dropFilter"), icons.X, false, false); clicked {
-			c.After(func() { q.filters = slices.Delete(q.filters, i, i+1) })
+			c.After(func() {
+				q.filters = datasession.NormalizeFilterGroups(slices.Delete(q.filters, i, i+1))
+				q.groupPreview = nil
+			})
 		}
 	}
-	if rule.Paused {
-		ui.Row(c.Part("paused")).FillWidth().Shrink(0).Items(ui.Center).Gap(6).Children(func() {
-			if a.runToolButton(c.Part("resume"), i18n.Shared(lang, "desktop.science.grid.resume"), icons.Play, a.colors.Success, false) {
-				rule.Paused = false
+	groupMarks := func() {
+		if open {
+			ui.Text(c, "(").Mono().Color(a.colors.Subtle).Width(12).Shrink(0)
+		}
+	}
+	groupActions := func() {
+		if canJoinFilterGroup(q.filters, i) {
+			if _, clicked := a.toolIconButton(c.Part("group"), i18n.Shared(lang, "desktop.scienceQuery.groupWithNext"), icons.Parentheses, false, false); clicked {
+				c.After(func() { q.joinWithNext(i) })
 			}
-			ui.Text(c, i18n.Shared(lang, "desktop.science.grid.paused")).Color(a.colors.Subtle).Shrink(0)
-			ui.Text(c, columnLabel(rule.Column)+"  "+gridRuleLabel(lang, *rule)).MinWidth(0).Grow(1).Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
-			remove()
-		})
-		return false
+		}
+		if close {
+			ui.Text(c, ")").Mono().Color(a.colors.Subtle).Width(12).Shrink(0)
+			group := rule.Group
+			if _, clicked := a.toolIconButton(c.Part("ungroup"), i18n.Shared(lang, "desktop.scienceQuery.removeGroup"), icons.Parentheses, true, false); clicked {
+				c.After(func() { q.stageRelease(group) })
+			}
+		}
 	}
 	ui.Column(c).FillWidth().Shrink(0).Gap(5).Children(func() {
+		if i > 0 {
+			ui.Row(c.Part("join")).FillWidth().Shrink(0).Items(ui.Center).Gap(6).Children(func() {
+				ui.Text(c, filterJoinWord(lang, filterJoinsWithOr(q.filters, i))).Color(a.colors.Subtle).Shrink(0)
+				if or, ok := connectorSwitch(q.filters, i); ok && or {
+					if ui.Button(c.Part("switch"), i18n.Shared(lang, "desktop.scienceQuery.switchAnd")).Ghost().Small().Clicked() {
+						c.After(func() { q.stageConnector(i) })
+					}
+				} else if ok {
+					if ui.Button(c.Part("switch"), i18n.Shared(lang, "desktop.scienceQuery.switchOr")).Ghost().Small().Clicked() {
+						c.After(func() { q.stageConnector(i) })
+					}
+				}
+			})
+		}
+		if rule.Paused {
+			ui.Row(c.Part("paused")).FillWidth().Shrink(0).Items(ui.Center).Gap(6).Children(func() {
+				groupMarks()
+				if a.runToolButton(c.Part("resume"), i18n.Shared(lang, "desktop.science.grid.resume"), icons.Play, a.colors.Success, false) {
+					rule.Paused = false
+				}
+				ui.Text(c, i18n.Shared(lang, "desktop.science.grid.paused")).Color(a.colors.Subtle).Shrink(0)
+				ui.Text(c, columnLabel(rule.Column)+"  "+gridRuleLabel(lang, *rule)).MinWidth(0).Grow(1).Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
+				groupActions()
+				remove()
+			})
+			return
+		}
 		ui.Row(c.Part("condition")).FillWidth().Items(ui.Center).Gap(6).Children(func() {
+			groupMarks()
 			if a.runToolButton(c.Part("pause"), i18n.Shared(lang, "desktop.science.grid.pause"), icons.Pause, a.colors.Warning, false) {
 				rule.Paused = true
 			}
@@ -131,7 +192,10 @@ func (a *App) scienceConditionRow(c ui.C, q *scienceQuery, i int, columnLabel fu
 				Label(i18n.Shared(lang, "desktop.scienceQuery.column")).
 				ListMaxWidth(min(520, c.Bounds().Width-24)).Width(188).MinWidth(64).Shrink(1)
 			if column.Changed() {
+				keptGroup, keptOr, keptGroupOr := rule.Group, rule.Or, rule.GroupOr
 				*rule = q.newFilter(rule.Column)
+				rule.Group, rule.Or, rule.GroupOr = keptGroup, keptOr, keptGroupOr
+				q.groupPreview = nil
 			}
 			kind := q.kind(rule.Column)
 			op := ui.Select(c.Part("operator"), &rule.Op, q.operators(*rule), func(op string) string { return scienceOperatorLabel(lang, op) }).
@@ -148,6 +212,7 @@ func (a *App) scienceConditionRow(c ui.C, q *scienceQuery, i int, columnLabel fu
 			} else {
 				submit = a.scienceConditionValue(c, q, i, busy)
 			}
+			groupActions()
 			remove()
 		})
 		if rule.Op == "between" {

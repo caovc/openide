@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.scienceQuery.and",
+      "description": "Data table query dialog, combine with and",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.scienceQuery.or",
+      "description": "Data table query dialog, combine with or",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.scienceQuery.groupWithNext",
+      "description": "Data table query dialog, group this condition with the next one",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.scienceQuery.removeGroup",
+      "description": "Data table query dialog, remove parentheses from this group",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.scienceQuery.switchAnd",
+      "description": "Data table query dialog, switch this connector to and",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.scienceQuery.switchOr",
+      "description": "Data table query dialog, switch this connector to or",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.scienceQuery.groupHelp",
+      "description": "Data table query dialog, how parentheses, and, and or change matching rows",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.scienceQuery.groupPreview",
+      "description": "Data table query dialog, preview before removing a group or switching and/or",
+      "platforms": ["desktop"],
+      "parameters": {
+        "expression": "string"
+      }
+    },
+    {
+      "id": "desktop.scienceQuery.confirmGroup",
+      "description": "Data table query dialog, keep the previewed grouping",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.scienceQuery.keepGroup",
+      "description": "Data table query dialog, discard the grouping preview",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.scienceQuery.invalidGroup",
+      "description": "Data table query dialog, filter group is not valid",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.scienceQuery.and": "And",
+      "desktop.scienceQuery.or": "Or",
+      "desktop.scienceQuery.groupWithNext": "Group with the next condition",
+      "desktop.scienceQuery.removeGroup": "Remove group",
+      "desktop.scienceQuery.switchAnd": "Switch to and",
+      "desktop.scienceQuery.switchOr": "Switch to or",
+      "desktop.scienceQuery.groupHelp": "Parentheses are decided before conditions outside them. And keeps a row only when every part matches. Or keeps a row when any part matches. A condition added after a group applies to the whole group. Removing the group or switching and/or changes which rows match; confirm the preview before that change is kept.",
+      "desktop.scienceQuery.groupPreview": "Preview · {expression}",
+      "desktop.scienceQuery.confirmGroup": "Use this grouping",
+      "desktop.scienceQuery.keepGroup": "Keep current grouping",
+      "desktop.scienceQuery.invalidGroup": "Keep each group together and use one connector inside it."
+    },
+    "zh-CN": {
+      "desktop.scienceQuery.and": "与",
+      "desktop.scienceQuery.or": "或",
+      "desktop.scienceQuery.groupWithNext": "与下一条条件建组",
+      "desktop.scienceQuery.removeGroup": "移除分组",
+      "desktop.scienceQuery.switchAnd": "改为与",
+      "desktop.scienceQuery.switchOr": "改为或",
+      "desktop.scienceQuery.groupHelp": "括号内的条件先计算，再与括号外的条件组合。与要求每一部分都匹配。或在任一匹配时保留该行。加在分组后面的条件作用于整个分组。移除分组或切换与、或会改变命中的行，确认预览后才会保留这次更改。",
+      "desktop.scienceQuery.groupPreview": "预览 · {expression}",
+      "desktop.scienceQuery.confirmGroup": "使用此分组",
+      "desktop.scienceQuery.keepGroup": "保留当前分组",
+      "desktop.scienceQuery.invalidGroup": "同一分组必须相邻，组内只用一种连接。"
+    }
+  }
+}

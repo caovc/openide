@@ -172,6 +172,15 @@ type scienceQuery struct {
 	order    []datasession.SortKey
 	limit    int
 	query    string
+	// groupPreview is a remove-group or and/or switch shown before it
+	// changes the draft. The draft itself stays in place until confirm.
+	groupPreview *queryGroupPreview
+}
+
+type queryGroupPreview struct {
+	action string
+	index  int
+	group  int
 }
 
 func (g *scienceGrid) columnFiltered(column int) bool {
@@ -288,6 +297,9 @@ func (q *scienceQuery) problem(lang i18n.Language) string {
 			})
 		}
 	}
+	if _, active := q.preparedFilters(); datasession.ValidateFilterGroups(active) != nil {
+		return i18n.Shared(lang, "desktop.scienceQuery.invalidGroup")
+	}
 	for i, key := range q.order {
 		if !valid(key.Column) {
 			return i18n.Shared(lang, "desktop.scienceQuery.invalidColumn")
@@ -301,25 +313,278 @@ func (q *scienceQuery) problem(lang i18n.Language) string {
 	return ""
 }
 
+func (q *scienceQuery) preparedFilters() (draft, active []datasession.Filter) {
+	draft = cloneQueryFilters(q.filters)
+	for i := range draft {
+		trimQueryFilter(&draft[i])
+	}
+	var kept []datasession.Filter
+	for _, rule := range draft {
+		if !rule.Paused {
+			kept = append(kept, rule)
+		}
+	}
+	return draft, datasession.NormalizeFilterGroups(kept)
+}
+
 func (q *scienceQuery) applied(base datasession.Request) datasession.Request {
 	base.Offset, base.Limit, base.Refresh = 0, q.limit, false
 	base.Query = q.query
 	base.Filters, base.FilterDraft = nil, nil
-	draft := cloneQueryFilters(q.filters)
-	for i := range draft {
-		trimQueryFilter(&draft[i])
-		if draft[i].Paused {
+	draft, active := q.preparedFilters()
+	for _, rule := range draft {
+		if rule.Paused {
 			base.FilterDraft = draft
-		} else {
-			base.Filters = append(base.Filters, draft[i])
+			break
 		}
 	}
+	base.Filters = active
 	base.SortColumn, base.Descending, base.SortKeys = 0, false, nil
 	if len(q.order) > 0 {
 		base.SortColumn, base.Descending = q.order[0].Column, q.order[0].Descending
 		base.SortKeys = slices.Clone(q.order[1:])
 	}
 	return base
+}
+
+func filterGroupEdge(filters []datasession.Filter, i int) (open, close bool) {
+	if i < 0 || i >= len(filters) || filters[i].Group == 0 {
+		return false, false
+	}
+	group := filters[i].Group
+	open = i == 0 || filters[i-1].Group != group
+	close = i+1 == len(filters) || filters[i+1].Group != group
+	return open, close
+}
+
+func filterJoinsWithOr(filters []datasession.Filter, i int) bool {
+	if i <= 0 || i >= len(filters) {
+		return false
+	}
+	if filters[i].Group > 0 && filters[i].Group == filters[i-1].Group {
+		return filters[i].Or
+	}
+	if filters[i].Group > 0 {
+		return filters[i].GroupOr
+	}
+	return filters[i].Or
+}
+
+func canJoinFilterGroup(filters []datasession.Filter, i int) bool {
+	if i < 0 || i+1 >= len(filters) {
+		return false
+	}
+	left, right := filters[i].Group, filters[i+1].Group
+	if left > 0 && right == left {
+		return false
+	}
+	return left == 0 || right == 0
+}
+
+// connectorSwitch reports the connector in front of filter i and whether the
+// user can flip it. The first term has nothing to join, so it stays AND.
+func connectorSwitch(filters []datasession.Filter, i int) (or bool, ok bool) {
+	if i <= 0 || i >= len(filters) {
+		return false, false
+	}
+	if filters[i].Group > 0 && filters[i].Group == filters[i-1].Group {
+		return filters[i].Or, true
+	}
+	start := i
+	if filters[i].Group > 0 {
+		for start > 0 && filters[start-1].Group == filters[i].Group {
+			start--
+		}
+	}
+	if start == 0 {
+		return false, false
+	}
+	return filterJoinsWithOr(filters, i), true
+}
+
+func joinFilterWithNext(filters []datasession.Filter, index int) []datasession.Filter {
+	if !canJoinFilterGroup(filters, index) {
+		return cloneQueryFilters(filters)
+	}
+	next := cloneQueryFilters(filters)
+	left, right := next[index].Group, next[index+1].Group
+	id := left
+	if id == 0 {
+		id = right
+	}
+	if id == 0 {
+		id = 1
+		for _, rule := range next {
+			if rule.Group >= id {
+				id = rule.Group + 1
+			}
+		}
+	}
+	if next[index].Group == 0 {
+		next[index].GroupOr = next[index].Or
+		next[index].Or = false
+	}
+	interior := true
+	if left > 0 || right > 0 {
+		existing := left
+		if existing == 0 {
+			existing = right
+		}
+		members := 0
+		interior = false
+		for _, rule := range filters {
+			if rule.Group != existing {
+				continue
+			}
+			members++
+			if rule.Or {
+				interior = true
+			}
+		}
+		if members < 2 {
+			interior = true
+		}
+	}
+	next[index].Group = id
+	next[index+1].Group = id
+	next[index+1].GroupOr = next[index].GroupOr
+	next[index+1].Or = interior
+	if right > 0 {
+		for j := index + 2; j < len(next); j++ {
+			if next[j].Group != right {
+				break
+			}
+			next[j].Group = id
+			next[j].GroupOr = next[index].GroupOr
+		}
+	}
+	return datasession.NormalizeFilterGroups(next)
+}
+
+func releaseFilterGroup(filters []datasession.Filter, group int) []datasession.Filter {
+	if group <= 0 {
+		return cloneQueryFilters(filters)
+	}
+	next := cloneQueryFilters(filters)
+	first := true
+	for i := range next {
+		if next[i].Group != group {
+			continue
+		}
+		if first {
+			next[i].Or = next[i].GroupOr
+			first = false
+		}
+		next[i].Group = 0
+		next[i].GroupOr = false
+	}
+	return datasession.NormalizeFilterGroups(next)
+}
+
+func toggleFilterConnector(filters []datasession.Filter, index int) []datasession.Filter {
+	if _, ok := connectorSwitch(filters, index); !ok {
+		return cloneQueryFilters(filters)
+	}
+	next := cloneQueryFilters(filters)
+	if next[index].Group > 0 && next[index].Group == next[index-1].Group {
+		want := !next[index].Or
+		group := next[index].Group
+		seen := false
+		for j := range next {
+			if next[j].Group != group {
+				continue
+			}
+			if !seen {
+				seen = true
+				next[j].Or = false
+				continue
+			}
+			next[j].Or = want
+		}
+		return datasession.NormalizeFilterGroups(next)
+	}
+	if next[index].Group > 0 {
+		want := !next[index].GroupOr
+		group := next[index].Group
+		for j := range next {
+			if next[j].Group == group {
+				next[j].GroupOr = want
+			}
+		}
+		return datasession.NormalizeFilterGroups(next)
+	}
+	next[index].Or = !next[index].Or
+	return datasession.NormalizeFilterGroups(next)
+}
+
+func (q *scienceQuery) joinWithNext(index int) {
+	q.filters = joinFilterWithNext(q.filters, index)
+	q.groupPreview = nil
+}
+
+func (q *scienceQuery) stageRelease(group int) {
+	q.groupPreview = &queryGroupPreview{action: "release", group: group}
+}
+
+func (q *scienceQuery) stageConnector(index int) {
+	q.groupPreview = &queryGroupPreview{action: "connector", index: index}
+}
+
+func (q *scienceQuery) previewFilters() []datasession.Filter {
+	preview := q.groupPreview
+	if preview == nil {
+		return nil
+	}
+	switch preview.action {
+	case "release":
+		if !slices.ContainsFunc(q.filters, func(rule datasession.Filter) bool { return rule.Group == preview.group }) {
+			return nil
+		}
+		return releaseFilterGroup(q.filters, preview.group)
+	case "connector":
+		if _, ok := connectorSwitch(q.filters, preview.index); !ok {
+			return nil
+		}
+		return toggleFilterConnector(q.filters, preview.index)
+	default:
+		return nil
+	}
+}
+
+func (q *scienceQuery) confirmGroupPreview() {
+	if next := q.previewFilters(); next != nil {
+		q.filters = next
+	}
+	q.groupPreview = nil
+}
+
+func filterJoinWord(lang i18n.Language, or bool) string {
+	if or {
+		return i18n.Shared(lang, "desktop.scienceQuery.or")
+	}
+	return i18n.Shared(lang, "desktop.scienceQuery.and")
+}
+
+func (q *scienceQuery) filterFormula(lang i18n.Language, filters []datasession.Filter) string {
+	var b strings.Builder
+	for i, rule := range filters {
+		if i > 0 {
+			b.WriteByte(' ')
+			b.WriteString(filterJoinWord(lang, filterJoinsWithOr(filters, i)))
+			b.WriteByte(' ')
+		}
+		open, close := filterGroupEdge(filters, i)
+		if open {
+			b.WriteByte('(')
+		}
+		b.WriteString(q.columnName(lang, rule.Column))
+		b.WriteByte(' ')
+		b.WriteString(gridRuleLabel(lang, rule))
+		if close {
+			b.WriteByte(')')
+		}
+	}
+	return b.String()
 }
 
 func (a *App) scienceQueryButton(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {

@@ -1126,6 +1126,44 @@ test("typed filters combine with AND, exclude missing values and accept literal 
   });
 });
 
+test("OR groups are parenthesized before a later AND", t => {
+  const { run } = fixture(t);
+  const page = { op: "table", name: "demo", columnLimit: 1, limit: 120 };
+  const orGroup = [
+    { column: 2, op: "eq", value: "A", group: 1 },
+    { column: 3, op: "missing", group: 1, or: true },
+  ];
+  const withID = [...orGroup, { column: 1, op: "le", value: "12" }];
+  const flatOr = [
+    { column: 2, op: "eq", value: "A" },
+    { column: 3, op: "missing", or: true },
+    { column: 1, op: "le", value: "12" },
+  ];
+  const inside = [
+    { column: 2, op: "eq", value: "A", group: 1 },
+    { column: 3, op: "missing", group: 1, or: true },
+    { column: 1, op: "le", value: "12", group: 1, or: true },
+  ];
+  const [, grouped, narrowed, ungrouped, widened, rejected] = run(
+    execute('demo <- data.frame(id=1:120, group=rep(c("A","B","C"), 40), "净 额"=rep(c(10, NA, 30, 10), 30), check.names=FALSE, stringsAsFactors=FALSE)'),
+    { ...page, filters: orGroup },
+    { ...page, filters: withID },
+    { ...page, filters: flatOr },
+    { ...page, filters: inside },
+    { ...page, filters: [
+      { column: 2, op: "eq", value: "A", group: 1 },
+      { column: 1, op: "le", value: "12" },
+      { column: 3, op: "missing", group: 1, or: true },
+    ] },
+  );
+  assert.equal(grouped.table.total, 60);
+  assert.equal(narrowed.table.total, 6);
+  assert.deepEqual(narrowed.table.rows.flat().map(Number), [1, 2, 4, 6, 7, 10]);
+  assert.equal(ungrouped.table.total, 42);
+  assert.equal(widened.table.total, 66);
+  assert.equal(rejected.ok, false);
+});
+
 test("columnValues scans matching rows, preserves full text and leaves previews and sort indices alone", t => {
   const { run } = fixture(t);
   const options = { op: "columnValues", name: "x", valueColumn: 3 };

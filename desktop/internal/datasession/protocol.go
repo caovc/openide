@@ -17,6 +17,18 @@ type Filter struct {
 	Value  string   `json:"value,omitempty"`
 	Upper  string   `json:"upper,omitempty"`
 	Values []string `json:"values,omitempty"`
+	// Group, Or and GroupOr are optional. Zero keeps the historical flat
+	// intersection. A positive Group is one pair of parentheses around
+	// consecutive filters: Or on every member after the first is the single
+	// interior connector, and GroupOr joins that whole term to the previous
+	// one. A filter with no group uses Or as its own connector. AND binds
+	// more tightly than OR only when there are no parentheses, so removing
+	// a group changes which rows match. The R session evaluates these
+	// fields. A reader that ignores unknown JSON properties still intersects
+	// every leaf.
+	Group   int  `json:"group,omitempty"`
+	Or      bool `json:"or,omitempty"`
+	GroupOr bool `json:"groupOr,omitempty"`
 }
 
 // ColumnGuard identifies a field used by a saved sort or filter. On refresh
@@ -49,6 +61,7 @@ type Request struct {
 	ObjectKey    int    `json:"-"`
 	ValueToken   uint64 `json:"-"`
 	CatalogToken uint64 `json:"-"` // Only the requesting grid can accept a schema or column jump.
+	ProfileToken uint64 `json:"-"` // Only the requesting grid can accept a column summary.
 	// The ordered draft is needed only while some rules are paused. Filters
 	// always contains only the active subset consumed by the interpreter.
 	FilterDraft []Filter `json:"-"`

@@ -151,3 +151,94 @@ func TestScienceQueryDialog(t *testing.T) {
 		t.Fatal("optimistic changes leaked before response")
 	}
 }
+
+func demoGridMasks() (groupA, missing, idAtMost12 []bool) {
+	const n = 120
+	groupA = make([]bool, n)
+	missing = make([]bool, n)
+	idAtMost12 = make([]bool, n)
+	for i := 0; i < n; i++ {
+		groupA[i] = i%3 == 0
+		missing[i] = i%4 == 1
+		idAtMost12[i] = i < 12
+	}
+	return groupA, missing, idAtMost12
+}
+
+func TestScienceQueryOrGroupPreview(t *testing.T) {
+	groupA, missing, idAtMost12 := demoGridMasks()
+	q := scienceQuery{source: &datasession.Table{
+		TotalColumns: 3,
+		Columns: []datasession.Column{
+			{Name: "id", Type: "integer"},
+			{Name: "group", Type: "character"},
+			{Name: "净 额", Type: "numeric"},
+		},
+	}, columns: []int{1, 2, 3}}
+	q.filters = []datasession.Filter{
+		{Column: 2, Op: "eq", Value: "A"},
+		{Column: 3, Op: "missing"},
+	}
+	q.joinWithNext(0)
+	if q.groupPreview != nil || q.filters[0].Group == 0 || q.filters[0].Group != q.filters[1].Group || !q.filters[1].Or {
+		t.Fatalf("grouping did not parenthesize an OR: %+v", q.filters)
+	}
+	n, err := datasession.CountFilterMatches(q.filters, [][]bool{groupA, missing})
+	if err != nil || n != 60 {
+		t.Fatalf("(group = A OR net amount is missing) = %d (%v), want 60", n, err)
+	}
+	q.filters = append(q.filters, datasession.Filter{Column: 1, Op: "le", Value: "12"})
+	if problem := q.problem(i18n.English); problem != "" {
+		t.Fatal(problem)
+	}
+	masks := [][]bool{groupA, missing, idAtMost12}
+	n, err = datasession.CountFilterMatches(q.filters, masks)
+	if err != nil || n != 6 {
+		t.Fatalf("id ≤ 12 on the whole group = %d (%v), want 6", n, err)
+	}
+	sent := q.applied(datasession.Request{})
+	if len(sent.Filters) != 3 || sent.Filters[0].Group == 0 || !sent.Filters[1].Or || sent.Filters[2].Group != 0 || sent.Filters[2].Or {
+		t.Fatalf("applied request dropped the group: %+v", sent.Filters)
+	}
+	current := cloneQueryFilters(q.filters)
+	q.stageConnector(1)
+	if !reflect.DeepEqual(q.filters, current) {
+		t.Fatal("switching and/or changed the draft before confirmation")
+	}
+	switched := q.previewFilters()
+	n, err = datasession.CountFilterMatches(switched, masks)
+	if err != nil || n != 1 {
+		t.Fatalf("preview of switching the group to and = %d (%v), want 1", n, err)
+	}
+	if !strings.Contains(q.filterFormula(i18n.English, q.filters), "(") {
+		t.Fatalf("grouped formula has no parentheses: %s", q.filterFormula(i18n.English, q.filters))
+	}
+	q.groupPreview = nil
+	q.stageRelease(q.filters[0].Group)
+	if !reflect.DeepEqual(q.filters, current) {
+		t.Fatal("removing the group changed the draft before confirmation")
+	}
+	released := q.previewFilters()
+	if strings.Contains(q.filterFormula(i18n.English, released), "(") {
+		t.Fatalf("removing parentheses still shows a group: %s", q.filterFormula(i18n.English, released))
+	}
+	n, err = datasession.CountFilterMatches(released, masks)
+	if err != nil || n != 42 {
+		t.Fatalf("preview without parentheses = %d (%v), want 42", n, err)
+	}
+	q.confirmGroupPreview()
+	n, err = datasession.CountFilterMatches(q.filters, masks)
+	if err != nil || n != 42 || q.groupPreview != nil {
+		t.Fatalf("confirmed ungroup = %d (%v)", n, err)
+	}
+	q.filters = current
+	q.filters[0].Paused = true
+	active := q.applied(datasession.Request{})
+	if active.Filters[0].Or || len(active.Filters) != 2 || len(active.FilterDraft) != 3 {
+		t.Fatalf("pausing the first member kept an interior OR: %+v draft %+v", active.Filters, active.FilterDraft)
+	}
+	n, err = datasession.CountFilterMatches(active.Filters, [][]bool{missing, idAtMost12})
+	if err != nil || n != 3 {
+		t.Fatalf("paused partner = %d (%v), want 3", n, err)
+	}
+}
