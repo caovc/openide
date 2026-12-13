@@ -2152,3 +2152,169 @@ test("console index follows packages and members without evaluating user code", 
   assert.equal(removed.consoleIndex.members.some(x => x.name === "df" || x.name === "f"), false);
   assert.ok(changed.consoleIndex.packages.find(p => p.name === "splines" && p.attached).exports.includes("bs"));
 });
+
+test("query code quotes names, missing values and sort keys without running", { timeout: 90000 }, t => {
+  const { run } = fixture(t);
+  const hostile = "a']; stop('oops') #";
+  const demo = 'demo <- data.frame(id = 1:120, group = rep(c("A", "B", "C"), 40), ' +
+    '"净 额" = rep(c(10, NA, 30, 10), 30), check.names = FALSE, stringsAsFactors = FALSE)';
+  const benchFilters = [
+    { column: 2, op: "eq", value: "A" },
+    { column: 3, op: "present" },
+  ];
+  const benchSort = { sortColumn: 3, descending: true, sortKeys: [{ column: 1 }] };
+  const requests = [execute(demo + `
+    twins <- data.frame(a = c("keep", "drop"), a = c("drop", "keep"), check.names = FALSE, stringsAsFactors = FALSE)
+    notes <- data.frame(who = c("O'Brien", "OBrien", "x"), stringsAsFactors = FALSE)
+    assign(${JSON.stringify(hostile)}, data.frame(v = 2:1))
+    bad <- data.frame(id = 1:2)
+    bad$item <- list(1, 2)
+    days <- data.frame(day = as.Date("2020-01-02"))
+    nest <- list(demo)
+    hits <- 0L
+    makeActiveBinding("trap", function() { hits <<- hits + 1L; data.frame(id = 1) }, .GlobalEnv)
+  `)];
+  const add = request => {
+    requests.push(request);
+    return requests.length;
+  };
+  const benchID = add({ op: "queryCode", name: "demo", columnLimit: 1, filters: benchFilters, ...benchSort });
+  const twinsID = add({ op: "queryCode", name: "twins", filters: [{ column: 2, op: "eq", value: "keep" }] });
+  const notesID = add({ op: "queryCode", name: "notes", filters: [{ column: 1, op: "eq", value: "O'Brien" }] });
+  const groupedID = add({ op: "queryCode", name: "demo", filters: [
+    { column: 2, op: "eq", value: "A", group: 1 },
+    { column: 3, op: "missing", group: 1, or: true },
+  ] });
+  const narrowedID = add({ op: "queryCode", name: "demo", filters: [
+    { column: 2, op: "eq", value: "A", group: 1 },
+    { column: 3, op: "missing", group: 1, or: true },
+    { column: 1, op: "le", value: "12" },
+  ] });
+  const flatID = add({ op: "queryCode", name: "demo", filters: [
+    { column: 2, op: "eq", value: "A" },
+    { column: 3, op: "missing", or: true },
+    { column: 1, op: "le", value: "12" },
+  ] });
+  const searchID = add({ op: "queryCode", name: "demo", query: "b" });
+  const bothID = add({ op: "queryCode", name: "demo", query: "b", filters: [{ column: 2, op: "eq", value: "A" }] });
+  const viewID = add(execute("View(head(demo, 3))"));
+  const unnamedID = add({
+    op: "queryCode", name: "head(demo)", previewID: String(viewID), filters: benchFilters, ...benchSort,
+  });
+  const hostileID = add({ op: "queryCode", name: hostile, filters: [{ column: 1, op: "ge", value: "2" }] });
+  const badID = add({ op: "queryCode", name: "bad", filters: [{ column: 2, op: "missing" }] });
+  const daysID = add({ op: "queryCode", name: "days", filters: [{ column: 1, op: "eq", value: "2020-01-02" }] });
+  const trapID = add({ op: "queryCode", name: "trap", filters: [{ column: 1, op: "ge", value: "1" }] });
+  const nestTableID = add({ op: "table", name: "nest", objectPath: [1], limit: 1 });
+  const nestID = add({
+    op: "queryCode", name: "nest[[1]]", previewID: String(nestTableID), filters: benchFilters, ...benchSort,
+  });
+  const forgedID = add({
+    op: "queryCode", name: "nest[[1]]; stop('nope')", previewID: String(nestTableID), filters: benchFilters,
+  });
+  const checkID = add(execute(
+    'cat(nrow(demo), ncol(demo), sum(demo$id), hits, "copied" %in% ls(envir = .GlobalEnv), sep = " ")',
+  ));
+  const replies = run(...requests);
+  const at = id => replies[id - 1];
+  const benchReply = at(benchID);
+  assert.ok(benchReply.ok, benchReply.error);
+  assert.equal(benchReply.output, "");
+  assert.equal(benchReply.table, undefined);
+  assert.match(benchReply.queryCode, /x <- demo\n/);
+  assert.match(benchReply.queryCode, /\[\["净 额"\]\]/);
+  assert.match(benchReply.queryCode, /\[\["group"\]\]/);
+  assert.match(benchReply.queryCode, /== "A"/);
+  assert.match(benchReply.queryCode, /!base::is\.na\(x\[\["净 额"\]\]\)/);
+  assert.match(benchReply.queryCode, /method = "radix"/);
+  assert.match(benchReply.queryCode, /decreasing = base::c\(TRUE, FALSE\)/);
+  assert.doesNotMatch(benchReply.queryCode, /base::get\("demo"/);
+  assert.doesNotMatch(benchReply.queryCode, /\beval\s*\(/);
+  const twinsReply = at(twinsID);
+  assert.ok(twinsReply.ok, twinsReply.error);
+  assert.equal(twinsReply.output, "");
+  assert.match(twinsReply.queryCode, /\[\[2L\]\]/);
+  assert.doesNotMatch(twinsReply.queryCode, /\[\["a"\]\]/);
+  const notesReply = at(notesID);
+  assert.ok(notesReply.ok, notesReply.error);
+  assert.equal(notesReply.output, "");
+  assert.match(notesReply.queryCode, /"O'Brien"/);
+  assert.match(notesReply.queryCode, /drop = FALSE/);
+  for (const id of [groupedID, narrowedID, flatID, searchID, bothID, hostileID, nestID]) {
+    const reply = at(id);
+    assert.ok(reply.ok, reply.error);
+    assert.equal(reply.output, "");
+    assert.equal(reply.table, undefined);
+  }
+  assert.match(at(searchID).queryCode, /fixed = TRUE/);
+  assert.match(at(searchID).queryCode, /"b"/);
+  const unnamed = at(unnamedID);
+  assert.ok(unnamed.ok, unnamed.error);
+  assert.equal(unnamed.queryUnnamed, true);
+  assert.equal(unnamed.queryCode, undefined);
+  assert.equal(unnamed.output, "");
+  assert.equal(JSON.stringify(unnamed).includes("head(demo)"), false);
+  const nestReply = at(nestID);
+  assert.match(nestReply.queryCode, /nest\[\[1L\]\]/);
+  assert.doesNotMatch(nestReply.queryCode, /nest\[\[1\]\]/);
+  assert.ok(at(viewID).ok, at(viewID).error);
+  assert.ok(at(nestTableID).ok, at(nestTableID).error);
+  const forged = at(forgedID);
+  assert.equal(forged.ok, false);
+  assert.match(forged.error, /expired/i);
+  assert.equal(forged.output, "");
+  for (const id of [badID, daysID]) {
+    const reply = at(id);
+    assert.equal(reply.ok, false, reply.queryCode);
+    assert.match(reply.error, /Cannot copy this query/);
+    assert.equal(reply.output, "");
+  }
+  const trap = at(trapID);
+  assert.equal(trap.ok, false);
+  assert.match(trap.error, /Evaluate this binding first/);
+  assert.equal(trap.output, "");
+  const check = at(checkID);
+  assert.ok(check.ok, check.error);
+  assert.equal(check.output.trim(), "120 3 7260 0 FALSE");
+  assert.doesNotMatch(check.output, /oops|nope/);
+  const pasted = fixture(t).run(execute([
+    demo,
+    'twins <- data.frame(a = c("keep", "drop"), a = c("drop", "keep"), check.names = FALSE, stringsAsFactors = FALSE)',
+    'notes <- data.frame(who = c("O\'Brien", "OBrien", "x"), stringsAsFactors = FALSE)',
+    "assign(" + JSON.stringify(hostile) + ", data.frame(v = 2:1))",
+    "nest <- list(demo)",
+    "bench <- " + benchReply.queryCode,
+    'writeLines(paste("bench", nrow(bench), bench$id[[1]], bench[["净 额"]][[1]]))',
+    "twins_out <- " + twinsReply.queryCode,
+    'writeLines(paste("twins", nrow(twins_out), twins_out[[1]][[1]], twins_out[[2]][[1]]))',
+    "notes_out <- " + notesReply.queryCode,
+    'writeLines(paste("notes", nrow(notes_out), notes_out$who[[1]]))',
+    "grouped <- " + at(groupedID).queryCode,
+    'writeLines(paste("grouped", nrow(grouped)))',
+    "narrowed <- " + at(narrowedID).queryCode,
+    'writeLines(paste("narrowed", nrow(narrowed), paste(narrowed$id, collapse = ",")))',
+    "flat <- " + at(flatID).queryCode,
+    'writeLines(paste("flat", nrow(flat)))',
+    "search <- " + at(searchID).queryCode,
+    'writeLines(paste("search", nrow(search)))',
+    "both <- " + at(bothID).queryCode,
+    'writeLines(paste("both", nrow(both)))',
+    "hostile_out <- " + at(hostileID).queryCode,
+    'writeLines(paste("hostile", nrow(hostile_out), hostile_out$v[[1]]))',
+    "nested <- " + nestReply.queryCode,
+    'writeLines(paste("nested", nrow(nested), nested$id[[1]]))',
+  ].join("\n")));
+  assert.ok(pasted[0].ok, pasted[0].error);
+  const output = pasted[0].output;
+  assert.match(output, /^bench 30 7 30$/m);
+  assert.match(output, /^twins 1 drop keep$/m);
+  assert.match(output, /^notes 1 O'Brien$/m);
+  assert.match(output, /^grouped 60$/m);
+  assert.match(output, /^narrowed 6 1,2,4,6,7,10$/m);
+  assert.match(output, /^flat 42$/m);
+  assert.match(output, /^search 40$/m);
+  assert.match(output, /^both 0$/m);
+  assert.match(output, /^hostile 1 2$/m);
+  assert.match(output, /^nested 30 7$/m);
+  assert.doesNotMatch(output, /oops|nope/);
+});

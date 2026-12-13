@@ -993,6 +993,242 @@ local({
     rows
   }
 
+  # Copy the current filter, sort and free-text query as an R expression.
+  # Build text only: do not eval it, assign it, or replace the table.
+  # A pinned expression with no binding (View(head(x))) has nothing safe to
+  # name, so the caller must not treat the display title as code.
+  r_quote <- function(value) encodeString(enc2utf8(value), quote = '"')
+  r_syntactic <- function(name) {
+    if (!is.character(name) || length(name) != 1L || is.na(name) || !nzchar(name)) return(FALSE)
+    if (Encoding(name) == "bytes" || !validUTF8(name)) return(FALSE)
+    reserved <- c("if", "else", "repeat", "while", "function", "for", "in", "next", "break",
+                  "TRUE", "FALSE", "NULL", "Inf", "NaN", "NA",
+                  "NA_integer_", "NA_real_", "NA_complex_", "NA_character_", "...")
+    !name %in% reserved && make.names(name) == name
+  }
+  anchor_expr <- function(anchor) {
+    root <- anchor$root
+    if (!nzchar(root)) stop("Expected a table name")
+    label <- anchor$environment
+    if (nzchar(label)) {
+      if (!grepl("^package:[A-Za-z][A-Za-z0-9.]*$", label)) stop("Expected an attached package environment")
+      expr <- paste0("base::get(", r_quote(root), ", envir = base::as.environment(", r_quote(label), "))")
+    } else if (r_syntactic(root)) {
+      expr <- root
+    } else {
+      expr <- paste0("base::get(", r_quote(root), ", envir = base::globalenv())")
+    }
+    for (index in anchor$path) expr <- paste0(expr, "[[", index, "L]]")
+    expr
+  }
+  query_kind <- function(column) {
+    if (nested_column(column)) return("nested")
+    if (!is.object(column)) {
+      storage <- typeof(column)
+      if (storage %in% c("double", "integer")) return("numeric")
+      if (storage == "character") return("character")
+      if (storage == "logical") return("logical")
+      return("other")
+    }
+    classes <- class(column)
+    if (is.object(classes)) classes <- unclass(classes)
+    if ("factor" %in% classes) return("factor")
+    "other"
+  }
+  query_kinds <- function(x) {
+    if (is_matrix(x)) {
+      storage <- typeof(x)
+      kind <- if (storage %in% c("double", "integer")) "numeric" else
+        if (storage == "character") "character" else if (storage == "logical") "logical" else "other"
+      return(rep(kind, ncol(x)))
+    }
+    vapply(seq_len(ncol(x)), function(j) query_kind(.subset2(x, j)), character(1L))
+  }
+  refuse_query <- function() stop("Cannot copy this query")
+  query_source <- function(request, name, path, label, env) {
+    preview_id <- text_field(request[["previewID"]])
+    if (nzchar(preview_id)) {
+      list(value = lookup(name, preview_id, label), anchor = preview$anchor)
+    } else {
+      if (!nzchar(name)) stop("Expected a table name")
+      list(value = object_value(name, path, env),
+           anchor = list(root = name, path = path, environment = label))
+    }
+  }
+  query_expression <- function(x, anchor, request) {
+    if (is.null(anchor)) return(NULL)
+    if (!is_table(x)) stop("Expected a data frame or matrix")
+    rules <- table_rules(request, ncol(x))
+    kinds <- query_kinds(x)
+    layout <- table_layout(x, ncol(x))
+    matrix <- is_matrix(x)
+    col_at <- function(j) {
+      if (matrix) {
+        name <- layout$fields[[j]]
+        if (!is.null(layout$fields) && !isTRUE(layout$ambiguous[[j]]) &&
+            is.character(name) && length(name) == 1L && !is.na(name) && nzchar(name) &&
+            Encoding(name) != "bytes" && validUTF8(name)) {
+          return(paste0("x[, ", r_quote(name), "]"))
+        }
+        return(paste0("x[, ", j, "L]"))
+      }
+      name <- layout$fields[[j]]
+      if (!is.null(layout$fields) && !isTRUE(layout$ambiguous[[j]]) &&
+          is.character(name) && length(name) == 1L && !is.na(name) && nzchar(name) &&
+          Encoding(name) != "bytes" && validUTF8(name)) {
+        return(paste0("x[[", r_quote(name), "]]"))
+      }
+      paste0("x[[", j, "L]]")
+    }
+    usable <- function(kind) kind %in% c("numeric", "character", "logical", "factor")
+    text_of <- function(j) {
+      kind <- kinds[[j]]
+      if (!usable(kind)) refuse_query()
+      col <- col_at(j)
+      if (kind == "numeric") {
+        return(paste0("base::local({ text <- base::as.character(", col,
+                      "); text[base::is.na(", col, ") & !base::is.nan(", col,
+                      ")] <- NA_character_; text })"))
+      }
+      paste0("base::as.character(", col, ")")
+    }
+    decimal <- "^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
+    r_number <- function(text) {
+      text <- trimws(text, whitespace = " ")
+      if (!grepl(decimal, text, perl = TRUE)) stop("Expected a finite decimal number")
+      value <- as.numeric(text)
+      if (!is.finite(value)) stop("Expected a finite decimal number")
+      shown <- deparse(value)
+      if (length(shown) != 1L) stop("Expected a finite decimal number")
+      shown
+    }
+    r_chars <- function(values) {
+      paste0("base::c(", paste(vapply(values, r_quote, character(1L)), collapse = ", "), ")")
+    }
+    join_or <- function(parts, or_flags) {
+      clause <- parts[[1L]]
+      acc <- NULL
+      if (length(parts) > 1L) {
+        for (i in 2L:length(parts)) {
+          if (isTRUE(or_flags[[i]])) {
+            acc <- if (is.null(acc)) clause else paste0("(", acc, " | ", clause, ")")
+            clause <- parts[[i]]
+          } else {
+            clause <- paste0("(", clause, " & ", parts[[i]], ")")
+          }
+        }
+      }
+      if (is.null(acc)) clause else paste0("(", acc, " | ", clause, ")")
+    }
+    leaf <- function(filter) {
+      j <- filter$column
+      kind <- kinds[[j]]
+      if (!usable(kind)) refuse_query()
+      col <- col_at(j)
+      op <- filter$op
+      if (op == "missing") return(paste0("(base::is.na(", col, "))"))
+      if (op == "present") return(paste0("(!base::is.na(", col, "))"))
+      present <- paste0("!base::is.na(", col, ")")
+      if (op %in% c("in", "not_in")) {
+        selected <- paste0("base::enc2utf8(", text_of(j), ") %in% ", r_chars(filter$value))
+        return(paste0("(", present, " & ", if (op == "not_in") "!", "(", selected, "))"))
+      }
+      if (op %in% c("contains", "not_contains", "starts", "ends")) {
+        if (!nzchar(filter$value)) return(if (op == "not_contains") "(FALSE)" else paste0("(", present, ")"))
+        hay <- paste0("base::tolower(base::enc2utf8(", text_of(j), "))")
+        needle <- r_quote(tolower(enc2utf8(filter$value)))
+        cmp <- switch(op,
+          starts = paste0("base::startsWith(", hay, ", ", needle, ")"),
+          ends = paste0("base::endsWith(", hay, ", ", needle, ")"),
+          contains = paste0("base::grepl(", needle, ", ", hay, ", fixed = TRUE)"),
+          not_contains = paste0("!base::grepl(", needle, ", ", hay, ", fixed = TRUE)"))
+        return(paste0("(", present, " & (", cmp, "))"))
+      }
+      if (kind == "numeric") {
+        bounds <- vapply(filter$value, r_number, character(1L))
+        cmp <- switch(op,
+          eq = paste0(col, " == ", bounds[[1L]]),
+          ne = paste0(col, " != ", bounds[[1L]]),
+          gt = paste0(col, " > ", bounds[[1L]]),
+          ge = paste0(col, " >= ", bounds[[1L]]),
+          lt = paste0(col, " < ", bounds[[1L]]),
+          le = paste0(col, " <= ", bounds[[1L]]),
+          between = paste0(col, " >= ", bounds[[1L]], " & ", col, " <= ", bounds[[2L]]),
+          refuse_query())
+        return(paste0("(", present, " & (", cmp, "))"))
+      }
+      shown <- paste0("base::enc2utf8(", text_of(j), ")")
+      if (op %in% c("eq", "ne")) {
+        cmp <- paste0(shown, if (op == "eq") " == " else " != ", r_quote(enc2utf8(filter$value)))
+        return(paste0("(", present, " & (", cmp, "))"))
+      }
+      targets <- r_chars(enc2utf8(filter$value))
+      rank <- paste0("base::local({ column <- ", shown, "; target <- ", targets,
+                     "; levels <- base::sort(base::unique(base::c(column, target)), method = \"radix\"); ",
+                     "rank <- base::match(column, levels); goal <- base::match(target, levels); ",
+                     "base::list(rank = rank, goal = goal) })")
+      cmp <- switch(op,
+        gt = "rank > goal[[1L]]",
+        ge = "rank >= goal[[1L]]",
+        lt = "rank < goal[[1L]]",
+        le = "rank <= goal[[1L]]",
+        between = "rank >= goal[[1L]] & rank <= goal[[2L]]",
+        refuse_query())
+      paste0("base::local({ scored <- ", rank, "; rank <- scored$rank; goal <- scored$goal; ",
+             present, " & (", cmp, ") })")
+    }
+    mask <- NULL
+    if (length(rules$filters)) {
+      parts <- lapply(rules$filters, leaf)
+      terms <- list()
+      term_or <- logical()
+      n <- length(rules$filters)
+      i <- 1L
+      while (i <= n) {
+        group <- rules$filters[[i]]$group
+        j <- i
+        if (group > 0L) while (j < n && rules$filters[[j + 1L]]$group == group) j <- j + 1L
+        span <- i:j
+        interior <- rep(FALSE, length(span))
+        if (length(span) > 1L) {
+          interior[-1L] <- vapply(rules$filters[span[-1L]], function(item) isTRUE(item$or), logical(1L))
+        }
+        terms[[length(terms) + 1L]] <- join_or(parts[span], interior)
+        term_or[[length(term_or) + 1L]] <- if (group > 0L) isTRUE(rules$filters[[i]]$groupOr) else isTRUE(rules$filters[[i]]$or)
+        i <- j + 1L
+      }
+      mask <- join_or(terms, term_or)
+    }
+    if (nzchar(rules$query)) {
+      if (!length(kinds) || !all(vapply(kinds, usable, logical(1L)))) refuse_query()
+      needle <- r_quote(rules$query)
+      scans <- lapply(seq_along(kinds), function(j) {
+        paste0("base::grepl(", needle, ", base::tolower(", text_of(j), "), fixed = TRUE)")
+      })
+      search <- paste0("(", paste(scans, collapse = " | "), ")")
+      mask <- if (is.null(mask)) search else paste0("(", mask, " & ", search, ")")
+    }
+    rows <- if (is.null(mask)) "rows <- base::seq_len(base::nrow(x))" else
+      paste0("rows <- base::which(", mask, ", useNames = FALSE)")
+    sort_line <- NULL
+    if (length(rules$columns)) {
+      keys <- vapply(seq_along(rules$columns), function(i) {
+        j <- rules$columns[[i]]
+        kind <- kinds[[j]]
+        if (!usable(kind)) refuse_query()
+        picked <- paste0("(", col_at(j), ")[rows]")
+        if (kind == "character") picked <- paste0("base::enc2utf8(", picked, ")")
+        picked
+      }, character(1L))
+      directions <- paste(ifelse(rules$descending, "TRUE", "FALSE"), collapse = ", ")
+      sort_line <- paste0("rows <- rows[base::order(", paste(keys, collapse = ", "),
+                          ", decreasing = base::c(", directions, "), method = \"radix\", na.last = TRUE)]")
+    }
+    paste0("base::local({\n  x <- ", anchor_expr(anchor), "\n  ", rows,
+           if (!is.null(sort_line)) paste0("\n  ", sort_line),
+           "\n  x[rows, , drop = FALSE]\n})")
+  }
+
   # The picker is independent of the current page and sort order. Scan
   # bounded row blocks, stopping as soon as another distinct choice exists.
   column_values <- function(request, x) {
@@ -1841,7 +2077,7 @@ local({
 
   dispatch <- function(request) {
     op <- text_field(request$op, required = TRUE)
-    if (!op %in% c("columnValues", "schema") && (op != "table" || flag(request$refresh))) index_cache <<- NULL
+    if (!op %in% c("columnValues", "schema", "queryCode") && (op != "table" || flag(request$refresh))) index_cache <<- NULL
     name <- text_field(request[["name"]])
     query <- text_field(request$query)
     path <- object_path(request[["objectPath"]])
@@ -1857,12 +2093,12 @@ local({
     if (!initialized && op != "stop") initialize_project()
     if (op %in% c("load", "execute")) resolved <<- list()
     if (nzchar(label) || op %in% c("environment", "resolveObject")) {
-      if (!op %in% c("environment", "resolveObject", "children", "inspect", "table", "columnValues", "schema", "widget")) {
+      if (!op %in% c("environment", "resolveObject", "children", "inspect", "table", "columnValues", "schema", "widget", "queryCode")) {
         stop("This operation does not accept a package environment")
       }
       pkg <- package_source(label)
       env <- pkg$env
-      if (op != "environment" && !(op %in% c("table", "columnValues", "schema") && nzchar(preview_id)) &&
+      if (op != "environment" && !(op %in% c("table", "columnValues", "schema", "queryCode") && nzchar(preview_id)) &&
           !name %in% pkg$members) stop("Expected an attached package object")
       reply$environment <<- label
     }
@@ -1921,7 +2157,9 @@ local({
           if (length(path)) request$name <- paste0(request$name, paste0("[[", path, "]]", collapse = ""))
           request$previewID <- as.character(reply$id)
           reply$table <<- table_page(request, value)
-          pending_preview <<- list(id = request$previewID, value = value, name = request$name, environment = label)
+          # Keep the binding and positions. The display name is not code.
+          pending_preview <<- list(id = request$previewID, value = value, name = request$name, environment = label,
+                                   anchor = list(root = name, path = path, environment = label))
           return(invisible(NULL))
         }
         active <- !stable && !nzchar(preview_id) && bindingIsActive(name, .GlobalEnv)
@@ -1933,6 +2171,15 @@ local({
         # getter or force a promise. Explicit fresh reads retain that option.
         source <- if (stable && !nzchar(preview_id)) object_value(name, path, env) else lookup(name, preview_id, label)
         reply$table <<- table_page(request, source, cacheable = !active)
+      },
+      queryCode = {
+        # Translating a query must not run it or publish a page.
+        source <- query_source(request, name, path, label, env)
+        if (is.null(source$anchor)) {
+          reply$queryUnnamed <<- TRUE
+        } else {
+          reply$queryCode <<- query_expression(source$value, source$anchor, request)
+        }
       },
       packages = NULL,
       install = , update = , remove = , load = package_action(op, name, request),
@@ -2051,7 +2298,7 @@ local({
         reply$ok <<- FALSE
         reply$interrupted <<- TRUE
       }, error = function(e) {
-        if (!isTRUE(request$op %in% c("columnValues", "schema"))) index_cache <<- NULL
+        if (!isTRUE(request$op %in% c("columnValues", "schema", "queryCode"))) index_cache <<- NULL
         reply$ok <<- FALSE
         reply$error <<- conditionMessage(e)
       })
