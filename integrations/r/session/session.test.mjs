@@ -796,14 +796,113 @@ test("guarded refresh checks the full schema before using old sort and filter or
   assert.equal(initial.table.rejectedColumns, undefined);
   assert.deepEqual(initial.table.rows, [["keep 3"], ["keep 2"]]);
   assert.equal(incomplete.ok, false);
-  for (const reply of [reordered, deleted, duplicate, changed, ambiguous, format]) {
+  assert.ok(reordered.ok, reordered.error);
+  assert.equal(reordered.table.rejectedColumns, undefined);
+  assert.equal(reordered.table.columns[0].name, "score");
+  assert.deepEqual(reordered.table.remappedColumns, [{ column: 3, to: 2, name: "score" }]);
+  assert.equal(reordered.table.offset, 1);
+  assert.equal(reordered.table.columnOffset, 1);
+  assert.equal(reordered.table.total, 2);
+  assert.deepEqual(reordered.table.rows, [["10"]]);
+  for (const reply of [deleted, duplicate, changed, ambiguous, format]) {
     assert.ok(reply.ok, reply.error);
     assert.deepEqual(reply.table.rejectedColumns, [reply === ambiguous ? 1 : 3]);
     assert.equal(reply.table.offset, 0);
     assert.equal(reply.table.columnOffset, 0);
+    assert.equal(reply.table.remappedColumns, undefined);
     assert.deepEqual(reply.table.rows, [["1"], ["3"], ["4"]]);
   }
   assert.equal(ambiguous.table.columns[0].ambiguous, true);
+});
+
+test("guarded refresh follows a uniquely identified column and clears every rule when one column cannot", t => {
+  const { run } = fixture(t);
+  const id = { column: 1, name: "id", type: "integer" };
+  const group = { column: 2, name: "group", type: "character", paused: true };
+  const amount = { column: 3, name: "净 额", type: "numeric" };
+  const req = {
+    op: "table", name: "x", refresh: true, columnLimit: 1,
+    sortColumn: 1, descending: true,
+    filters: [{ column: 3, op: "ge", value: "10" }],
+    query: "A",
+    columnGuards: [id, group, amount],
+  };
+  const pair = {
+    op: "table", name: "pair", refresh: true, columnLimit: 1,
+    sortColumn: 1, descending: true,
+    sortKeys: [{ column: 2, descending: true }],
+    columnGuards: [id, { column: 2, name: "score", type: "numeric" }],
+  };
+  const grid = {
+    op: "table", name: "m", refresh: true, columnLimit: 1,
+    sortColumn: 1, descending: true,
+    filters: [{ column: 3, op: "ge", value: "6" }],
+    columnGuards: [
+      { column: 1, name: "id", type: "double" },
+      { column: 3, name: "score", type: "double" },
+    ],
+  };
+  const [, placed, , edited, , moved, , dropped, , formatted, , beforePair, , swapped, , , matrix] = run(
+    execute('x <- data.frame(id=1:4, group=c("A","B","A","A")); x[["净 额"]] <- c(0,30,20,10); old <- x'),
+    req,
+    execute('x[["净 额"]][1] <- 1'),
+    req,
+    execute("x <- old[c(3,1,2)]"),
+    req,
+    execute('x <- old[c("净 额","group")]'),
+    req,
+    execute('x <- old[c(3,1,2)]; column <- x[["净 额"]]; attr(column,"format.sas") <- "DATE9."; x[["净 额"]] <- column'),
+    req,
+    execute("pair <- data.frame(id=1:2, score=c(20,10))"),
+    pair,
+    execute("pair <- pair[c(2,1)]"),
+    pair,
+    execute('m <- matrix(c(1,2, 0,0, 9,6), 2, dimnames=list(NULL, c("id","mid","score")))'),
+    execute("m <- m[, c(3,1,2)]"),
+    grid,
+  );
+  for (const reply of [placed, edited, moved, dropped, formatted, beforePair, swapped, matrix]) {
+    assert.ok(reply.ok, reply.error);
+  }
+  assert.equal(placed.table.columns[0].name, "id");
+  assert.deepEqual(placed.table.rows, [["4"], ["3"]]);
+  assert.equal(placed.table.total, 2);
+  assert.equal(placed.table.remappedColumns, undefined);
+  assert.deepEqual(edited.table.rows, [["4"], ["3"]]);
+  assert.equal(edited.table.remappedColumns, undefined);
+  assert.equal(edited.table.rejectedColumns, undefined);
+  assert.equal(moved.table.columns[0].name, "净 额");
+  assert.deepEqual(moved.table.rows, [["10"], ["20"]]);
+  assert.equal(moved.table.total, 2);
+  assert.equal(moved.table.rejectedColumns, undefined);
+  assert.deepEqual(moved.table.remappedColumns, [
+    { column: 1, to: 2, name: "id" },
+    { column: 2, to: 3, name: "group" },
+    { column: 3, to: 1, name: "净 额" },
+  ]);
+  assert.equal(dropped.table.total, 3);
+  assert.deepEqual(dropped.table.rejectedColumns, [1]);
+  assert.equal(dropped.table.remappedColumns, undefined);
+  assert.deepEqual(dropped.table.rows, [["0"], ["20"], ["10"]]);
+  assert.equal(formatted.table.total, 3);
+  assert.deepEqual(formatted.table.rejectedColumns, [3]);
+  assert.equal(formatted.table.remappedColumns, undefined);
+  assert.deepEqual(formatted.table.rows, [["0"], ["20"], ["10"]]);
+  assert.deepEqual(beforePair.table.rows, [["2"], ["1"]]);
+  assert.equal(beforePair.table.remappedColumns, undefined);
+  assert.equal(swapped.table.columns[0].name, "score");
+  assert.deepEqual(swapped.table.rows, [["10"], ["20"]]);
+  assert.deepEqual(swapped.table.remappedColumns, [
+    { column: 1, to: 2, name: "id" },
+    { column: 2, to: 1, name: "score" },
+  ]);
+  assert.equal(matrix.table.columns[0].name, "score");
+  assert.equal(matrix.table.total, 2);
+  assert.deepEqual(matrix.table.rows, [["6"], ["9"]]);
+  assert.deepEqual(matrix.table.remappedColumns, [
+    { column: 1, to: 2, name: "id" },
+    { column: 3, to: 1, name: "score" },
+  ]);
 });
 
 test("paused columns are guarded on refresh without filtering or hiding active rules", t => {

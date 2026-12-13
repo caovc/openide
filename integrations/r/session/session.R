@@ -1285,11 +1285,68 @@ local({
     rows
   }
 
+  # Identity is the unique name plus type, storage, format and nested flag.
+  # Read by position. A classed `[[` method must not run while a refresh
+  # looks for a column that moved, including columns the rules do not use.
+  column_guard_matches <- function(x, j, guard, fields, ambiguous) {
+    if (j < 1L || j > ncol(x) || !length(fields) || isTRUE(ambiguous[[j]]) ||
+        !identical(guard[["name"]], fields[[j]])) return(FALSE)
+    if (is_matrix(x)) {
+      return(identical(guard[["type"]], typeof(x)) && !flag(guard[["nested"]]) &&
+             is.null(guard[["storage"]]) && !nzchar(text_field(guard[["format"]])))
+    }
+    column <- .subset2(x, j)
+    header <- column_header(fields[[j]], column, NULL, j)
+    identical(guard[["type"]], header$type) && identical(guard[["storage"]], header$storage) &&
+      identical(guard[["format"]], header$format) &&
+      identical(flag(guard[["nested"]]), nested_column(column))
+  }
+
+  # The recorded position wins when it still matches, so an unchanged column
+  # is not reported as a move. Otherwise accept one other column. A second
+  # hit, or none, means the guard cannot be verified.
+  locate_guard_column <- function(x, guard, fields, ambiguous, recorded) {
+    if (column_guard_matches(x, recorded, guard, fields, ambiguous)) return(recorded)
+    found <- 0L
+    for (j in seq_len(ncol(x))) {
+      if (!column_guard_matches(x, j, guard, fields, ambiguous)) next
+      if (found) return(0L)
+      found <- j
+    }
+    found
+  }
+
+  remap_table_request <- function(request, moved) {
+    keys <- vapply(moved, function(item) as.character(item$column), character(1L))
+    values <- vapply(moved, function(item) item$to, integer(1L))
+    shift <- function(value) {
+      hit <- match(as.character(value), keys)
+      if (is.na(hit)) value else values[[hit]]
+    }
+    if (!is.null(request[["sortColumn"]])) request$sortColumn <- shift(request$sortColumn)
+    if (is.list(request[["sortKeys"]])) {
+      request$sortKeys <- lapply(request$sortKeys, function(item) {
+        item$column <- shift(item[["column"]])
+        item
+      })
+    }
+    if (is.list(request[["filters"]])) {
+      request$filters <- lapply(request$filters, function(item) {
+        item$column <- shift(item[["column"]])
+        item
+      })
+    }
+    request
+  }
+
   # A refresh can follow arbitrary changes in the console. Verify saved
   # ordinals before sorting or filtering, including rules on invisible pages.
+  # A column that moved is followed only when its identity is unique. One
+  # unverified guard drops every filter and sort; keeping the rest would
+  # change a compound condition. Free-text search is independent.
   rejected_columns <- function(request, x, fields, ambiguous) {
     guards <- request[["columnGuards"]]
-    if (is.null(guards)) return(integer())
+    if (is.null(guards)) return(list(rejected = integer(), moved = list()))
     if (!is.list(guards) || !is.null(names(guards)) || !length(guards) || length(guards) > 12L) {
       stop("Invalid column guards")
     }
@@ -1305,22 +1362,24 @@ local({
     # when the column is off screen. It never contributes to the predicate.
     paused <- vapply(guards, function(g) flag(g[["paused"]]), logical(1L))
     if (anyDuplicated(positions) || !setequal(positions[!paused], required)) stop("Incomplete column guards")
-    matches <- vapply(seq_along(guards), function(i) {
-      j <- positions[[i]]
-      g <- guards[[i]]
-      if (j > ncol(x) || !length(fields) || ambiguous[[j]] ||
-          !identical(g[["name"]], fields[[j]])) return(FALSE)
-      if (is_matrix(x)) {
-        return(identical(g[["type"]], typeof(x)) && !flag(g[["nested"]]) &&
-               is.null(g[["storage"]]) && !nzchar(text_field(g[["format"]])))
+    rejected <- integer()
+    moved <- list()
+    resolved <- integer(length(guards))
+    for (i in seq_along(guards)) {
+      recorded <- positions[[i]]
+      located <- locate_guard_column(x, guards[[i]], fields, ambiguous, recorded)
+      resolved[[i]] <- located
+      if (!located) {
+        rejected[[length(rejected) + 1L]] <- recorded
+      } else if (located != recorded) {
+        moved[[length(moved) + 1L]] <- list(column = recorded, to = located, name = fields[[located]])
       }
-      column <- x[[j]]
-      header <- column_header(fields[[j]], column, NULL, j)
-      identical(g[["type"]], header$type) && identical(g[["storage"]], header$storage) &&
-        identical(g[["format"]], header$format) &&
-        identical(flag(g[["nested"]]), nested_column(column))
-    }, logical(1L))
-    positions[!matches]
+    }
+    # Two guards landing on one column are not a unique identity either.
+    if (length(rejected) || anyDuplicated(resolved)) {
+      return(list(rejected = if (length(rejected)) rejected else positions, moved = list()))
+    }
+    list(rejected = integer(), moved = moved)
   }
 
   # Use the same source-wide metadata for a page and for the column
@@ -1381,13 +1440,16 @@ local({
     column_offset <- index_field(request$columnOffset)
     column_limit <- index_field(request$columnLimit, 30L, 256L)
     layout <- table_layout(x, ncol(x))
-    rejected <- rejected_columns(request, x, layout$fields, layout$ambiguous)
+    guarded <- rejected_columns(request, x, layout$fields, layout$ambiguous)
+    rejected <- guarded$rejected
     if (length(rejected)) {
       # Removing just one term would silently change a compound condition.
       # Keep the independent free-text search and return a fresh first page.
       request[c("sortColumn", "sortKeys", "descending", "filters")] <- NULL
       offset <- column_offset <- 0L
       index_cache <<- NULL
+    } else if (length(guarded$moved)) {
+      request <- remap_table_request(request, guarded$moved)
     }
     indices <- table_index(request, x, cacheable)
     source_total <- nrow(x)
@@ -1436,6 +1498,7 @@ local({
     page$cellDetails <- page_details(nested, length(page_rows), 8 * 1024^2 - bytes)
     page$previewID <- request$previewID
     if (length(rejected)) page$rejectedColumns <- as.list(rejected)
+    else if (length(guarded$moved)) page$remappedColumns <- guarded$moved
     page
   }
 
