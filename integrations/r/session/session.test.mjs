@@ -2382,6 +2382,116 @@ test("variable tree rejects malformed and stale paths and bounds work on a large
   for (const result of results) assert.equal(result.ok, false);
 });
 
+test("object search finds a named child past the loaded page without running methods", { timeout: 60000 }, t => {
+  const { run } = fixture(t, "", { timeout: 60000 });
+  const [setup, page, named, early, late, missed, active, lazy, coded, badQuery, blank,
+    nested, beyond, counted, irisBefore, irisFind, irisAfter, state] = run(
+    execute([
+      "hits <- 0L",
+      'trap <- function(...) { hits <<- hits + 1L; stop("method called") }',
+      'for (generic in c("length", "names", "dim", "is.matrix", "is.array", "[", "[[", "$", "as.character", "print", "is.na"))',
+      "  registerS3method(generic, \"bomb\", trap, envir = baseenv())",
+      "items <- rep(list(0L), 120L)",
+      'items[[51L]] <- structure(1:3, class = "bomb")',
+      'items[[2L]] <- "early"',
+      'items[[120L]] <- data.frame(id = 1:2, group = c("A", "B"), stringsAsFactors = FALSE)',
+      'names(items) <- c("item", "tail-early", rep("item", 117L), "净额-tail")',
+      'class(items) <- "bomb"',
+      "wide <- vector(\"list\", 100001L)",
+      'names(wide) <- c(rep("x", 100000L), "tail-beyond")',
+      'makeActiveBinding("active", function() { hits <<- hits + 1L; list(a = 1) }, .GlobalEnv)',
+      'delayedAssign("later", { hits <<- hits + 1L; list(a = 1) })',
+      'root <- normalizePath(getwd(), winslash = "/", mustWork = TRUE)',
+      "setwd(tempdir())",
+      'stopifnot(!identical(root, normalizePath(getwd(), winslash = "/", mustWork = TRUE)))',
+    ].join("\n")),
+    { op: "children", name: "items", limit: 50 },
+    { op: "objectFind", name: "items", query: "净额" },
+    { op: "objectFind", name: "items", query: "TAIL", limit: 1 },
+    { op: "objectFind", name: "items", query: "TAIL", limit: 1, offset: 1 },
+    { op: "objectFind", name: "items", query: "missing-name" },
+    { op: "objectFind", name: "active", query: "a" },
+    { op: "objectFind", name: "later", query: "a" },
+    { op: "objectFind", name: "items", query: "净额", code: "injected <- TRUE" },
+    { op: "objectFind", name: "items", query: 1 },
+    { op: "objectFind", name: "items", query: "" },
+    { op: "objectFind", name: "items", objectPath: [120], query: "group" },
+    { op: "objectFind", name: "wide", query: "tail-beyond" },
+    { op: "objectFind", name: "wide", query: "x", limit: 1 },
+    { op: "environment", environment: "package:datasets" },
+    { op: "objectFind", environment: "package:datasets", name: "iris", query: "Sepal" },
+    { op: "environment", environment: "package:datasets" },
+    execute('cat(hits, exists("injected", inherits = FALSE), attr(items, "names")[[120L]], sep = "|")'),
+  );
+  assert.ok(setup.ok, setup.error);
+  assert.equal(page.ok, true, page.error);
+  assert.equal(page.output, "");
+  assert.equal(page.children.length, 50);
+  assert.equal(page.children[1].name, "tail-early");
+  assert.equal(page.children.some(item => item.name === "净额-tail"), false);
+  assert.equal(page.objectFind, undefined);
+  assert.equal(named.output, "");
+  assert.equal(named.children, undefined);
+  assert.equal(named.table, undefined);
+  assert.equal(named.objectFind.childCount, 120);
+  assert.equal(named.objectFind.matched, 1);
+  assert.equal(named.objectFind.truncated, undefined);
+  assert.equal(named.objectFind.more, undefined);
+  assert.equal(named.objectFind.matches.length, 1);
+  const tail = named.objectFind.matches[0];
+  assert.equal(tail.position, 120);
+  assert.equal(tail.name, "净额-tail");
+  assert.equal(tail.table, true);
+  assert.equal(tail.summary, "2 × 2");
+  assert.equal(tail.rows, 2);
+  assert.equal(tail.columns, 2);
+  assert.equal(early.objectFind.matched, 2);
+  assert.equal(early.objectFind.more, true);
+  assert.equal(early.objectFind.matches.length, 1);
+  assert.equal(early.objectFind.matches[0].position, 2);
+  assert.equal(early.objectFind.matches[0].name, "tail-early");
+  assert.equal(late.objectFind.more, undefined);
+  assert.equal(late.objectFind.matches.length, 1);
+  assert.equal(late.objectFind.matches[0].position, 120);
+  assert.equal(late.objectFind.matches[0].name, "净额-tail");
+  assert.equal(late.objectFind.matches[0].summary, "2 × 2");
+  assert.equal(missed.objectFind.matched, 0);
+  assert.deepEqual(missed.objectFind.matches, []);
+  for (const reply of [active, lazy]) {
+    assert.equal(reply.ok, false, reply.error);
+    assert.match(reply.error, /Evaluate this binding first/);
+    assert.equal(reply.objectFind, undefined);
+  }
+  assert.equal(coded.ok, false);
+  assert.match(coded.error, /does not run code/);
+  assert.equal(coded.objectFind, undefined);
+  assert.match(badQuery.error, /Expected a string/);
+  assert.match(blank.error, /Invalid object search/);
+  assert.equal(nested.objectFind.matched, 1);
+  assert.equal(nested.objectFind.matches[0].position, 2);
+  assert.equal(nested.objectFind.matches[0].name, "group");
+  assert.equal(beyond.objectFind.childCount, 100001);
+  assert.equal(beyond.objectFind.truncated, true);
+  assert.equal(beyond.objectFind.matched, 0);
+  assert.deepEqual(beyond.objectFind.matches, []);
+  assert.equal(counted.objectFind.childCount, 100001);
+  assert.equal(counted.objectFind.truncated, true);
+  assert.equal(counted.objectFind.matched, 100000);
+  assert.equal(counted.objectFind.more, true);
+  assert.equal(counted.objectFind.matches.length, 1);
+  assert.equal(counted.objectFind.matches[0].position, 1);
+  assert.equal(counted.objectFind.matches[0].name, "x");
+  const before = irisBefore.environmentObjects.find(item => item.name === "iris");
+  const after = irisAfter.environmentObjects.find(item => item.name === "iris");
+  assert.equal(before.binding, "lazy");
+  assert.equal(irisFind.ok, false);
+  assert.match(irisFind.error, /Evaluate this binding first/);
+  assert.doesNotMatch(irisFind.error, /setosa/);
+  assert.equal(after.binding, "lazy");
+  assert.equal(after.type, before.type);
+  assert.equal(state.output.replaceAll("\r\n", "\n").trim(), "0|FALSE|净额-tail");
+});
+
 test("global snapshots separate system bindings and keep their table pages pinned", t => {
   const { run } = fixture(t);
   const [start, refresh, random, shown, updated, second, loaded, cleared, end] = run(

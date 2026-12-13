@@ -549,6 +549,9 @@ local({
   # Names and classes are display data. Only the root is looked up by name.
   # Descendants use positions to preserve duplicate, blank and non-syntactic names.
   object_depth <- 16L
+  # children pages stop at 100 rows. Search may look further, but not past
+  # the largest list the browser can already address one page at a time.
+  object_find_limit <- 100000L
   object_path <- function(path) {
     if (is.null(path)) return(integer())
     if (!is.list(path) || !is.null(names(path)) || length(path) > object_depth) {
@@ -836,6 +839,63 @@ local({
       if (!identical(env, .GlobalEnv) || name %in% system_names) item$builtin <- TRUE
       item
     })
+  }
+
+  # Display labels only. attr(, "names") does not call names(), and a missing
+  # or unusable label stays the same [[i]] placeholder children would show.
+  object_find_names <- function(x, scanned) {
+    if (scanned < 1L) return(character())
+    shown <- paste0("[[", seq_len(scanned), "]]")
+    labels <- attr(x, "names", exact = TRUE)
+    if (is.object(labels)) labels <- unclass(labels)
+    if (!is.character(labels) || !length(labels)) return(shown)
+    raw <- labels[seq_len(min(length(labels), scanned))]
+    keep <- which(!is.na(raw) & nzchar(raw))
+    if (!length(keep)) return(shown)
+    keep <- keep[Encoding(raw[keep]) != "bytes" & validEnc(raw[keep])]
+    if (length(keep)) shown[keep] <- enc2utf8(raw[keep])
+    shown
+  }
+
+  # The variable tree searches only the page it has loaded. This counts names
+  # beyond that page and reads a value only when its name is returned.
+  # Type and summary text are not scanned, so a match on those still requires
+  # the page that already holds them. ASCII case is folded without tolower,
+  # whose locale could change which letters match.
+  object_find <- function(request, name, path, env) {
+    if (any(c("code", "run", "eval", "render", "knit") %in% names(request))) {
+      stop("Object search does not run code")
+    }
+    query <- request[["query"]]
+    if (!is.character(query) || length(query) != 1L || is.na(query) || !nzchar(query) ||
+        nchar(query, "bytes") > 256L || Encoding(query) == "bytes" || !validUTF8(query) ||
+        grepl("[[:cntrl:]]", query)) {
+      stop("Invalid object search")
+    }
+    if (length(path) >= object_depth) stop("Object path too deep")
+    x <- object_value(name, path, env)
+    n <- child_count(x)
+    truncated <- n > object_find_limit
+    scanned <- if (truncated) object_find_limit else n
+    needle <- chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", enc2utf8(query))
+    shown <- object_find_names(x, scanned)
+    folded <- chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", shown)
+    hits <- if (length(folded)) which(grepl(needle, folded, fixed = TRUE)) else integer()
+    offset <- index_field(request$offset)
+    limit <- index_field(request$limit, 50L, 100L)
+    page <- hits[offset + seq_len(min(limit, max(length(hits) - offset, 0L)))]
+    depth <- length(path) + 1L
+    builtin <- !identical(env, .GlobalEnv) || name %in% system_names
+    matches <- lapply(page, function(i) {
+      item <- object_summary(shorten(shown[[i]], 256L), .subset2(x, i), depth)
+      item$position <- i
+      if (builtin) item$builtin <- TRUE
+      item
+    })
+    result <- list(childCount = n, matched = length(hits), matches = matches)
+    if (truncated) result$truncated <- TRUE
+    if (length(hits) > offset + length(page)) result$more <- TRUE
+    result
   }
 
   # Only the most recent expression or local variable is pinned. Each RPC
@@ -4626,7 +4686,7 @@ local({
     if (!initialized && op != "stop") initialize_project(skip_renv)
     if (op %in% c("load", "execute")) resolved <<- list()
     if (nzchar(label) || op %in% c("environment", "resolveObject")) {
-      if (!op %in% c("environment", "resolveObject", "children", "inspect", "table", "columnValues", "columnProfile", "schema", "widget", "queryCode")) {
+      if (!op %in% c("environment", "resolveObject", "children", "objectFind", "inspect", "table", "columnValues", "columnProfile", "schema", "widget", "queryCode")) {
         stop("This operation does not accept a package environment")
       }
       pkg <- package_source(label)
@@ -4687,6 +4747,7 @@ local({
         reply$resolvedObject <<- result
       },
       children = reply$children <<- object_children(request, name, path, env),
+      objectFind = reply$objectFind <<- object_find(request, name, path, env),
       inspect = utils::str(object_value(name, path, env), max.level = 3L, list.len = 100L, vec.len = 12L),
       schema = {
         if (!flag(request[["stableOnly"]]) || length(path) ||
