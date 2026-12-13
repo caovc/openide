@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/pluginpkg"
 	"github.com/caovc/openide/desktop/internal/settingswindow"
 	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/gfx"
 )
 
 func TestScienceArkConsoleLifecycle(t *testing.T) {
@@ -284,6 +286,118 @@ func TestScienceEditorHoverShowsLanguageServiceContents(t *testing.T) {
 	f.deliver(t, "op-2", pluginMethodHover, hoverResult(t, "sum(x)"))
 	if f.h.app.semantics.hover.open || strings.Contains(f.h.app.semantics.hover.contents, "sum") {
 		t.Fatalf("a hover that arrived after the pointer left opened: %+v", f.h.app.semantics.hover)
+	}
+}
+
+// TestScienceEditorSignatureShowsLanguageServiceUsage proves typing "(" in an
+// R script asks that document's language service for textDocument/signatureHelp
+// and paints the usage with the active parameter highlighted. Escape drops the
+// answer still in flight, so a late sum(x) does not reopen the popup. The
+// service is a stand-in; the host does not read a concrete language-server package.
+func TestScienceEditorSignatureShowsLanguageServiceUsage(t *testing.T) {
+	const script = "mean\n"
+	const usage = "mean(x, na.rm = FALSE)"
+	const activeParam = "x"
+	kernel := &semanticTestKernel{testKernel: &testKernel{Client: core.NewClient()}}
+	f := openSemanticFixtureLanguage(t, newHarness(t, kernel), kernel, script, "r")
+	f.server.session.LanguageID = "r"
+	if f.d.languageID != "r" || f.d.sync.uri == "" || scienceConsoleArkURI(f.d.sync.uri) {
+		t.Fatalf("script language %q uri %q", f.d.languageID, f.d.sync.uri)
+	}
+	f.h.app.applyServerFeatures(f.server, core.BackendEvent{
+		Type:         pluginFeaturesChanged,
+		Capabilities: []string{featureSignatureHelp},
+		SignatureHelpOptions: &core.SignatureHelpOptions{
+			TriggerCharacters: []string{"(", ","},
+		},
+	})
+	if !f.server.features[featureSignatureHelp] || len(f.server.signatureHelpTriggers) != 2 {
+		t.Fatal("the stand-in did not offer signature help")
+	}
+	f.h.app.semantics.sigDelay = -1
+	if !f.d.view.GoToNavigation(0, 4, false) {
+		t.Fatal("could not place the caret after mean")
+	}
+	f.h.settle()
+	if f.kernel.requestCount() != 0 {
+		t.Fatal("the function name alone asked the language service")
+	}
+	if err := f.h.driver.Type("("); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.d.view.TextSnapshot().String(); got != "mean(\n" {
+		t.Fatalf("script = %q", got)
+	}
+	f.waitForRequests(t, 1)
+	if f.kernel.requestCount() != 1 {
+		t.Fatalf("signature requests = %d", f.kernel.requestCount())
+	}
+	req := f.kernel.request(0)
+	if req.Operation != string(pluginSemanticSignatureHelp) || semanticKind(req.Operation).method() != pluginMethodSignatureHelp {
+		t.Fatalf("signature request = %+v", req)
+	}
+	if req.URI != f.d.sync.uri || scienceConsoleArkURI(req.URI) {
+		t.Fatalf("signature URI = %q, script URI = %q", req.URI, f.d.sync.uri)
+	}
+	if req.Position == nil || req.Position.Line != 0 || req.Position.UTF16Column != 5 {
+		t.Fatalf("signature position = %+v, want column 5 after mean(", req.Position)
+	}
+	sigContext := string(req.SignatureHelpContext)
+	if !strings.Contains(sigContext, `"triggerKind":2`) || !strings.Contains(sigContext, `"triggerCharacter":"("`) ||
+		!strings.Contains(sigContext, `"isRetrigger":false`) {
+		t.Fatalf("signature context = %s", sigContext)
+	}
+	// "mean(x, na.rm = FALSE)": x occupies UTF-8 bytes 5..6.
+	f.deliver(t, "op-1", pluginMethodSignatureHelp, json.RawMessage(
+		`{"signatureHelp":{"signatures":[{"label":"mean(x, na.rm = FALSE)","parameters":[{"label":"x","byteStart":5,"byteEnd":6}],"activeParameter":0}],"activeSignature":0,"activeParameter":0}}`))
+	help := f.h.app.semantics.signatureHelp
+	if !help.open || help.help == nil || len(help.help.Signatures) != 1 || help.help.Signatures[0].Label != usage {
+		t.Fatalf("signature = %+v", help)
+	}
+	prefix, highlighted, suffix := signatureActiveSpan(usage, signatureActiveIndex(help.help, help.help.Signatures[0]), help.help.Signatures[0].Parameters)
+	if prefix != "mean(" || highlighted != activeParam || suffix != ", na.rm = FALSE)" {
+		t.Fatalf("active parameter span = %q | %q | %q", prefix, highlighted, suffix)
+	}
+	assertConsoleSignatureHighlight(t, f.h, usage, "mean(", activeParam)
+
+	if err := f.h.driver.Type(","); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.d.view.TextSnapshot().String(); got != "mean(,\n" {
+		t.Fatalf("script = %q", got)
+	}
+	f.waitForRequests(t, 2)
+	if f.kernel.requestCount() != 2 {
+		t.Fatalf("signature requests = %d", f.kernel.requestCount())
+	}
+	retrigger := f.kernel.request(1)
+	if retrigger.Operation != string(pluginSemanticSignatureHelp) || retrigger.URI != f.d.sync.uri ||
+		retrigger.Position == nil || retrigger.Position.Line != 0 || retrigger.Position.UTF16Column != 6 {
+		t.Fatalf("retrigger = %+v", retrigger)
+	}
+	retriggerContext := string(retrigger.SignatureHelpContext)
+	if !strings.Contains(retriggerContext, `"triggerKind":2`) || !strings.Contains(retriggerContext, `"triggerCharacter":","`) ||
+		!strings.Contains(retriggerContext, `"isRetrigger":true`) {
+		t.Fatalf("retrigger context = %s", retriggerContext)
+	}
+	if !f.h.app.semantics.signatureHelp.open || f.h.app.semantics.signatureHelp.help == nil ||
+		f.h.app.semantics.signatureHelp.help.Signatures[0].Label != usage {
+		t.Fatalf("comma replaced the open signature before its answer: %+v", f.h.app.semantics.signatureHelp)
+	}
+	if err := f.h.driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
+	if f.h.app.semantics.signatureHelp.open {
+		t.Fatal("Escape left the script signature open")
+	}
+	f.deliver(t, "op-2", pluginMethodSignatureHelp, json.RawMessage(`{"signatureHelp":{"signatures":[{"label":"sum(x)"}],"activeSignature":0}}`))
+	if f.h.app.semantics.signatureHelp.open {
+		t.Fatalf("a signature that arrived after Escape reopened: %+v", f.h.app.semantics.signatureHelp)
+	}
+	for _, label := range f.h.driver.Snapshot().Labels {
+		if strings.Contains(label.Value, "sum") {
+			t.Fatalf("a late sum(x) was painted: %q", label.Value)
+		}
 	}
 }
 
