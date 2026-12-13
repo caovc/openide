@@ -4747,6 +4747,117 @@ local({
     invisible(TRUE)
   }
 
+  # Knitr records a failed chunk as "Quitting from <file>:<start>-<end>".
+  # The file and those lines name the chunk. The log is not parsed as R,
+  # Quarto is not started, and rmarkdown is not loaded. The chunk body is
+  # not returned and not evaluated. A bracketed label in the log is ignored
+  # so it cannot replace the label read from the document.
+  render_error_limit <- 256L * 1024L
+  render_error_line_limit <- 4096L
+
+  render_error_read <- function(relative) {
+    if (!project_plot_file(relative)) stop("Log must be a regular file inside the project")
+    full <- file.path(project, relative)
+    info <- suppressWarnings(file.info(full, extra_cols = FALSE))
+    size <- if (is.data.frame(info) && nrow(info) == 1L) info$size[[1L]] else NA_real_
+    if (length(size) != 1L || is.na(size) || size < 0) stop("Cannot read the log")
+    if (size > render_error_limit) stop("Log exceeds 256 KiB")
+    if (size == 0) return("")
+    raw <- readBin(full, "raw", n = size + 1L)
+    if (length(raw) != size) stop("Cannot read the log")
+    if (length(raw) >= 3L && identical(raw[1:3], as.raw(c(0xef, 0xbb, 0xbf)))) raw <- raw[-c(1L, 2L, 3L)]
+    if (!length(raw)) return("")
+    if (any(raw == as.raw(0L))) stop("Log is not valid UTF-8")
+    text <- rawToChar(raw)
+    Encoding(text) <- "UTF-8"
+    if (!validUTF8(text)) stop("Log is not valid UTF-8")
+    text
+  }
+
+  render_error_number <- function(text) {
+    if (!grepl("^[0-9]+$", text) || nchar(text) > 8L) return(NA_integer_)
+    value <- suppressWarnings(as.integer(text))
+    if (length(value) != 1L || is.na(value) || value < 1L || value > 10000000L) return(NA_integer_)
+    value
+  }
+
+  render_error_line <- function(line) {
+    found <- regexec(
+      "(?:^|[[:space:]])Quitting from (.+):([0-9]{1,8})-([0-9]{1,8})(?=$|[[:space:]]|\\[)",
+      line, perl = TRUE
+    )
+    parts <- regmatches(line, found)[[1L]]
+    if (length(parts) < 4L) return(NULL)
+    list(path = parts[[2L]], start = parts[[3L]], end = parts[[4L]])
+  }
+
+  render_error_relative <- function(token) {
+    if (!is.character(token) || length(token) != 1L || is.na(token)) return("")
+    token <- project_trim(gsub("\\", "/", token, fixed = TRUE))
+    if (startsWith(token, "./")) token <- substring(token, 3L)
+    if (!nzchar(token) || nchar(token, "bytes") > 4096L || Encoding(token) == "bytes" ||
+        !validUTF8(token) || grepl("[[:cntrl:]]", token)) return("")
+    document <- function(relative) {
+      if (!nzchar(relative) || !project_plot_file(relative)) return("")
+      if (!grepl("\\.(rmd|qmd)$", relative, ignore.case = TRUE)) return("")
+      relative
+    }
+    found <- document(token)
+    if (nzchar(found)) return(found)
+    if (!(startsWith(token, "/") || grepl("^[A-Za-z]:/", token))) return("")
+    link <- suppressWarnings(Sys.readlink(token))
+    if (length(link) == 1L && !is.na(link) && nzchar(link)) return("")
+    root <- tryCatch(normalizePath(project, winslash = "/", mustWork = TRUE), error = function(e) "")
+    full <- tryCatch(normalizePath(token, winslash = "/", mustWork = TRUE), error = function(e) "")
+    if (!nzchar(root) || !nzchar(full)) return("")
+    Encoding(root) <- "UTF-8"
+    Encoding(full) <- "UTF-8"
+    if (!startsWith(full, paste0(root, "/"))) return("")
+    document(substring(full, nchar(root) + 2L))
+  }
+
+  render_error_view <- function(relative, start, end, located) {
+    result <- list(found = TRUE, path = relative, line = start, endLine = end,
+                   inChunk = isTRUE(located$found))
+    if (!isTRUE(located$found)) return(result)
+    result$engine <- located$engine
+    result$chunkLine <- located$line
+    result$chunkEnd <- located$endLine
+    result$closed <- isTRUE(located$closed)
+    if (!is.null(located$label) && nzchar(located$label)) result$label <- located$label
+    result
+  }
+
+  render_error_collect <- function(text) {
+    if (!nzchar(text)) return(list(found = FALSE))
+    text <- gsub("\r\n", "\n", text, fixed = TRUE)
+    text <- gsub("\r", "\n", text, fixed = TRUE)
+    for (line in strsplit(text, "\n", fixed = TRUE)[[1L]]) {
+      if (!nzchar(line) || nchar(line, "bytes") > render_error_line_limit) next
+      token <- render_error_line(line)
+      if (is.null(token)) next
+      relative <- render_error_relative(token$path)
+      if (!nzchar(relative)) next
+      start <- render_error_number(token$start)
+      end <- render_error_number(token$end)
+      if (is.na(start) || is.na(end) || end < start) next
+      # The start line picks the chunk. The log text is not evaluated, and
+      # the body that chunk source would return is left out of this reply.
+      located <- chunk_at(chunk_document(relative), relative, start)
+      return(render_error_view(relative, start, end, located))
+    }
+    list(found = FALSE)
+  }
+
+  publish_render_error <- function(request) {
+    if (any(c("code", "run", "eval", "render", "knit") %in% names(request))) {
+      stop("Render error does not render or evaluate submitted code")
+    }
+    relative <- text_field(request[["path"]], required = TRUE)
+    reply$renderError <<- render_error_collect(render_error_read(relative))
+    invisible(TRUE)
+  }
+
   # A SQLite preview reads one project file. Submitted SQL is refused, the
   # password is never stored or copied into the expression, and nothing is
   # assigned in the global environment. The expression quotes identifiers and
@@ -5025,6 +5136,10 @@ local({
       renderEngine = {
         if (length(path)) stop("This operation does not accept an object path")
         publish_render_engine(request)
+      },
+      renderError = {
+        if (length(path)) stop("This operation does not accept an object path")
+        publish_render_error(request)
       },
       objects = NULL,
       clearObjects = clear_objects(request[["expectedObjects"]]),

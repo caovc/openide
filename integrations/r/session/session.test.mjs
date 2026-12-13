@@ -2,7 +2,7 @@
 // A real child exercises script startup, the wire format and session state.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { crc32, deflateRawSync, inflateSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative } from "node:path";
@@ -5417,6 +5417,277 @@ test("render engine reports format and tool without rendering", { timeout: 40000
       "secret-request", "secret-desc", "secret-quarto-bin", "secret-script", "secret-out",
       "secret-link", "净 额", "keep <-", "demo <-", "plain <-", "ran-render", "quarto-ran",
       "rmarkdown-loaded",
+    ];
+    const leaked = JSON.stringify([seen, session.stderr()]);
+    for (const secret of forbidden) assert.equal(leaked.includes(secret), false, secret);
+  } finally {
+    await session.stop();
+  }
+});
+
+test("render error names the closed chunk in a knit log without rendering", { timeout: 40000 }, async t => {
+  const { project, output, open, env } = fixture(t);
+  const lineOf = (rows, text) => {
+    const index = rows.indexOf(text);
+    assert.notEqual(index, -1, text);
+    return index + 1;
+  };
+  const lines = [
+    "---",
+    "title: 报告",
+    "---",
+    "",
+    "散文 secret-markdown",
+    "",
+    "```{python}",
+    'print("secret-py")',
+    "```",
+    "",
+    "```{r setup, echo=FALSE}",
+    "#| label: keep",
+    'keep <- "净 额"',
+    "secret-render-body",
+    "```",
+    "",
+    "```{r}",
+    "demo <- 1",
+    "```",
+    "",
+    "```{r open}",
+    "partial <- 1",
+  ];
+  const source = lines.join("\n") + "\n";
+  const setupOpen = lineOf(lines, "```{r setup, echo=FALSE}");
+  const setupBody = lineOf(lines, 'keep <- "净 额"');
+  const setupLast = lineOf(lines, "secret-render-body");
+  const setupClose = setupLast + 1;
+  assert.equal(lines[setupClose - 1], "```");
+  const pythonBody = lineOf(lines, 'print("secret-py")');
+  assert.equal(lines[pythonBody - 2], "```{python}");
+  assert.equal(lines[pythonBody], "```");
+  const prose = lineOf(lines, "散文 secret-markdown");
+  const demoBody = lineOf(lines, "demo <- 1");
+  const demoOpen = demoBody - 1;
+  const demoClose = demoBody + 1;
+  assert.equal(lines[demoOpen - 1], "```{r}");
+  assert.equal(lines[demoClose - 1], "```");
+  const openFence = lineOf(lines, "```{r open}");
+  const openBody = lineOf(lines, "partial <- 1");
+  assert.equal(openBody, lines.length);
+  writeFileSync(join(project, "analysis.qmd"), source);
+  writeFileSync(join(project, "decoy.qmd"), "```{r decoy-label}\nsecret-decoy\n```\n");
+  writeFileSync(join(project, "notes.R"), 'writeLines("ran-child", "notes-ran.txt")\nsecret-child <- 1\n');
+  writeFileSync(join(project, "script.R"), 'writeLines("ran", "script-ran.txt")\nsecret-script <- 1\n');
+  writeFileSync(join(project, ".Rprofile"), 'writeLines("ran", "profile-ran.txt")\n');
+  writeFileSync(join(dirname(project), "secret.qmd"), "```{r}\nsecret-outside\n```\n");
+  writeFileSync(join(project, "real.qmd"), "```{r}\nsecret-link\n```\n");
+  symlinkSync(join(project, "real.qmd"), join(project, "alias.qmd"));
+  const quitting = (path, start, end, extra = "") =>
+    `Quitting from ${path}:${start}-${end}${extra}\n`;
+  const knitLog = [
+    quitting("../secret.qmd", 1, 3),
+    quitting("script.R", 1, 2),
+    `${"x".repeat(5000)}Quitting from decoy.qmd:1-2`,
+    quitting("analysis.qmd", setupOpen, setupClose, " [decoy]"),
+    "secret-log-tail",
+    'source("notes.R")',
+    'keep <- "净 额"',
+    "",
+  ].join("\n");
+  writeFileSync(join(project, "knit-error.txt"), knitLog);
+  writeFileSync(join(project, "interior-error.txt"), quitting("analysis.qmd", setupBody, setupLast));
+  writeFileSync(join(project, "python-error.txt"), quitting("analysis.qmd", pythonBody, pythonBody));
+  writeFileSync(join(project, "prose-error.txt"), quitting("analysis.qmd", prose, prose));
+  writeFileSync(join(project, "demo-error.txt"), quitting("analysis.qmd", demoBody, demoBody));
+  writeFileSync(join(project, "open-error.txt"), quitting("analysis.qmd", openBody, openBody));
+  writeFileSync(join(project, "absolute-error.txt"),
+    quitting(realpathSync(join(project, "analysis.qmd")), setupOpen, setupClose));
+  writeFileSync(join(project, "reversed-error.txt"), quitting("analysis.qmd", setupClose, setupOpen));
+  writeFileSync(join(project, "script-error.txt"), quitting("script.R", 1, 2));
+  writeFileSync(join(project, "empty-error.txt"), "");
+  writeFileSync(join(project, "alias-doc-error.txt"), quitting("alias.qmd", 1, 3));
+  writeFileSync(join(project, "real-error.txt"), quitting("analysis.qmd", setupOpen, setupClose));
+  symlinkSync(join(project, "real-error.txt"), join(project, "alias-error.txt"));
+  writeFileSync(join(dirname(project), "secret-log.txt"), `secret-outside-log\n${quitting("analysis.qmd", 1, 1)}`);
+  writeFileSync(join(project, "huge.qmd"), Buffer.alloc(1024 * 1024 + 1, 0x61));
+  writeFileSync(join(project, "huge-error.txt"), quitting("huge.qmd", 1, 1));
+  writeFileSync(join(project, "bad-error.txt"), Buffer.from([0xff, 0xfe, 0xfd]));
+  writeFileSync(join(project, "bad.qmd"), Buffer.from([0xff, 0xfe, 0xfd]));
+  writeFileSync(join(project, "bad-doc-error.txt"), quitting("bad.qmd", 1, 1));
+  writeFileSync(join(project, "rejected-error.txt"),
+    `secret-rejected\n${quitting("analysis.qmd", setupOpen, setupClose)}`);
+  const bin = join(dirname(project), "bin");
+  mkdirSync(bin);
+  const quartoRan = join(project, "quarto-ran.txt");
+  writeFileSync(join(bin, "quarto"), `#!/bin/sh\necho ran > ${JSON.stringify(quartoRan)}\n`);
+  chmodSync(join(bin, "quarto"), 0o755);
+  env.PATH = `${bin}${delimiter}${env.PATH ?? ""}`;
+
+  const session = open();
+  const seen = [];
+  const send = async request => {
+    const reply = await session.send(request);
+    seen.push(reply);
+    return reply;
+  };
+  const locate = (path, extra = {}) => send({ op: "renderError", path, format: "pdf", ...extra });
+  try {
+    const moved = await send(execute("setwd(tempdir()); cat('moved')"));
+    assert.equal(moved.ok, true, moved.error);
+    assert.equal(moved.output, "moved");
+
+    const located = await locate("knit-error.txt");
+    assert.equal(located.ok, true, located.error);
+    assert.equal(located.output, "");
+    assert.equal(located.log, "");
+    assert.equal(located.objects, undefined);
+    assert.deepEqual(located.renderError, {
+      found: true,
+      path: "analysis.qmd",
+      line: setupOpen,
+      endLine: setupClose,
+      inChunk: true,
+      engine: "r",
+      chunkLine: setupOpen,
+      chunkEnd: setupClose,
+      closed: true,
+      label: "setup",
+    });
+    assert.equal(located.renderError.code, undefined);
+    assert.equal(located.renderError.runnable, undefined);
+
+    const interior = await locate("interior-error.txt");
+    assert.equal(interior.ok, true, interior.error);
+    assert.deepEqual(interior.renderError, {
+      found: true,
+      path: "analysis.qmd",
+      line: setupBody,
+      endLine: setupLast,
+      inChunk: true,
+      engine: "r",
+      chunkLine: setupOpen,
+      chunkEnd: setupClose,
+      closed: true,
+      label: "setup",
+    });
+
+    const python = await locate("python-error.txt");
+    assert.equal(python.ok, true, python.error);
+    assert.deepEqual(python.renderError, {
+      found: true,
+      path: "analysis.qmd",
+      line: pythonBody,
+      endLine: pythonBody,
+      inChunk: true,
+      engine: "python",
+      chunkLine: pythonBody - 1,
+      chunkEnd: pythonBody + 1,
+      closed: true,
+    });
+    assert.equal(python.renderError.label, undefined);
+    assert.equal(python.renderError.code, undefined);
+
+    const proseReply = await locate("prose-error.txt");
+    assert.deepEqual(proseReply.renderError, {
+      found: true,
+      path: "analysis.qmd",
+      line: prose,
+      endLine: prose,
+      inChunk: false,
+    });
+
+    const demo = await locate("demo-error.txt");
+    assert.equal(demo.ok, true, demo.error);
+    assert.deepEqual(demo.renderError, {
+      found: true,
+      path: "analysis.qmd",
+      line: demoBody,
+      endLine: demoBody,
+      inChunk: true,
+      engine: "r",
+      chunkLine: demoOpen,
+      chunkEnd: demoClose,
+      closed: true,
+    });
+    assert.equal(demo.renderError.label, undefined);
+    assert.equal(demo.renderError.code, undefined);
+
+    const unclosed = await locate("open-error.txt");
+    assert.equal(unclosed.ok, true, unclosed.error);
+    assert.deepEqual(unclosed.renderError, {
+      found: true,
+      path: "analysis.qmd",
+      line: openBody,
+      endLine: openBody,
+      inChunk: true,
+      engine: "r",
+      chunkLine: openFence,
+      chunkEnd: openBody,
+      closed: false,
+      label: "open",
+    });
+    assert.equal(unclosed.renderError.code, undefined);
+
+    const absolute = await locate("absolute-error.txt");
+    assert.equal(absolute.ok, true, absolute.error);
+    assert.deepEqual(absolute.renderError, located.renderError);
+
+    const reversed = await locate("reversed-error.txt");
+    assert.equal(reversed.ok, true, reversed.error);
+    assert.deepEqual(reversed.renderError, { found: false });
+    const scriptOnly = await locate("script-error.txt");
+    assert.deepEqual(scriptOnly.renderError, { found: false });
+    const empty = await locate("empty-error.txt");
+    assert.deepEqual(empty.renderError, { found: false });
+    const aliasDoc = await locate("alias-doc-error.txt");
+    assert.deepEqual(aliasDoc.renderError, { found: false });
+
+    const rejected = [
+      [await locate("alias-error.txt"), /regular file inside the project/],
+      [await locate("../secret-log.txt"), /regular file inside the project/],
+      [await locate("missing-error.txt"), /regular file inside the project/],
+      [await locate("huge-error.txt"), /exceeds 1 MiB/],
+      [await locate("bad-error.txt"), /Log is not valid UTF-8/],
+      [await locate("bad-doc-error.txt"), /Document is not valid UTF-8/],
+      [await locate("knit-error.txt", { code: "created <- 1" }), /does not render or evaluate submitted code/],
+      [await locate("knit-error.txt", { run: true }), /does not render or evaluate submitted code/],
+      [await locate("knit-error.txt", { render: true }), /does not render or evaluate submitted code/],
+      [await locate("knit-error.txt", { knit: true }), /does not render or evaluate submitted code/],
+      [await locate("knit-error.txt", { eval: true }), /does not render or evaluate submitted code/],
+      [await locate("knit-error.txt", { objectPath: [1] }), /object path/],
+      [await locate("knit-error.txt", { environment: "package:base" }), /package environment/],
+    ];
+    for (const [reply, pattern] of rejected) {
+      assert.equal(reply.ok, false, reply.error);
+      assert.match(reply.error, pattern);
+      assert.equal(reply.renderError, undefined);
+      assert.ok(reply.error.length < 200, reply.error);
+    }
+
+    const quiet = await send(execute(
+      'present <- function(name) exists(name, envir = globalenv(), inherits = FALSE); cat(present("keep"), present("demo"), present("partial"), present("created"), present("secret-child"), present("secret-script"), sep = "|")',
+    ));
+    assert.equal(quiet.ok, true, quiet.error);
+    assert.equal(quiet.output, "FALSE|FALSE|FALSE|FALSE|FALSE|FALSE");
+    const loaded = await send(execute(
+      'cat(isNamespaceLoaded("knitr"), isNamespaceLoaded("rmarkdown"), sep = "|")',
+    ));
+    assert.equal(loaded.ok, true, loaded.error);
+    assert.equal(loaded.output, "FALSE|FALSE");
+    assert.equal(readFileSync(join(project, "analysis.qmd"), "utf8"), source);
+    assert.equal(existsSync(quartoRan), false);
+    assert.equal(existsSync(join(project, "profile-ran.txt")), false);
+    assert.equal(existsSync(join(project, "notes-ran.txt")), false);
+    assert.equal(existsSync(join(project, "script-ran.txt")), false);
+    assert.equal(existsSync(join(project, "ran-child.txt")), false);
+    assert.equal(readdirSync(project).some(name => /\.(pdf|html)$/.test(name)), false);
+    assert.deepEqual(readdirSync(output).filter(name => /^job-\d+\.pid$/.test(name)), []);
+
+    const forbidden = [
+      "secret-markdown", "secret-py", "secret-render-body", "secret-decoy", "secret-log-tail",
+      "secret-outside", "secret-outside-log", "secret-link", "secret-child", "secret-script",
+      "secret-rejected", "decoy-label", "decoy", "净 额", "keep <-", "demo <-", "partial <-",
+      "notes-ran", "script-ran", "profile-ran", "quarto-ran", "ran-child",
     ];
     const leaked = JSON.stringify([seen, session.stderr()]);
     for (const secret of forbidden) assert.equal(leaked.includes(secret), false, secret);
