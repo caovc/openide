@@ -88,6 +88,12 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 			}
 			g.retainDigitFormats(page)
 		}
+		if g.frozenRow != 0 && !sameGridOrder(g.request, request) {
+			// The pin is the loaded index for the order that accepted it.
+			// Another order can place a different record at that index.
+			// Do not search this page for the old row, and do not ask for one.
+			g.frozenRow = 0
+		}
 		if g.frozenRow != 0 && !frozenRowOnPage(page, g.frozenRow) {
 			g.frozenRow = 0
 		}

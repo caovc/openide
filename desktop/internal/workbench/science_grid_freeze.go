@@ -1,11 +1,19 @@
 package workbench
 
 import (
+	"slices"
+
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/vivaui/viva/ui"
 )
+
+// sameGridOrder reports whether two accepted requests use the same sort.
+// Filters and the search text are not part of that order.
+func sameGridOrder(a, b datasession.Request) bool {
+	return a.SortColumn == b.SortColumn && a.Descending == b.Descending && slices.Equal(a.SortKeys, b.SortKeys)
+}
 
 // gridTableSource serves Viva in display order. Callers of scienceGrid.Cell
 // keep using loaded rows and columns, so a pin does not renumber copy, sort
@@ -132,7 +140,8 @@ func (g *scienceGrid) rowFrozen(row int) bool {
 }
 
 // toggleFrozenRow pins one loaded row under the header, or releases it.
-// A second pin replaces the first. The pin is display-only.
+// A second pin replaces the first. The pin is display-only. A later page
+// with a different order releases it without a table request.
 func (g *scienceGrid) toggleFrozenRow(row int) {
 	if g.page == nil || row < 0 || row >= g.Len() {
 		return

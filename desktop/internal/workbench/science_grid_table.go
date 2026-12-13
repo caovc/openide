@@ -34,7 +34,9 @@ type gridPresentation struct {
 	frozenColumn int
 	// frozenRow is the 1-based absolute session row pinned under the
 	// header. Zero leaves every loaded row in the scrolling body. A later
-	// page of the same table keeps it while that row is still loaded.
+	// page of the same order keeps it while that row is still loaded.
+	// A different order releases it. The index is not a record, and the
+	// view does not search the new page or request the old row.
 	frozenRow int
 	// keptColumns is the absolute columns left on screen after hiding the
 	// others. Nil shows the loaded window in source order. It is display
