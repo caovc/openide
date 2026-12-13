@@ -58,8 +58,9 @@ type successor struct {
 // there is no prerequisite. Explicit links are the only edges.
 // Each link admits one predecessor outcome. The other outcome skips that
 // branch. Parallel lanes are not represented; Run still has one outstanding
-// request. A node reached through the skipped outcome is skipped too, so
-// the two outcomes do not merge.
+// request. A node reached only through the skipped outcome is skipped too.
+// A node with another incoming link from the taken outcome stays queued:
+// the exclusive branches meet at that join, which then runs serially.
 type Schedule struct {
 	count int
 	order []int
@@ -196,6 +197,8 @@ type Run struct {
 	reason []BlockReason
 	cause  []int
 	post   [][]successor
+	// pre lists incoming links. successor.step is the predecessor.
+	pre [][]successor
 }
 
 // BeginAll queues the whole serial order.
@@ -226,6 +229,12 @@ func (s Schedule) start(nodes []int, token string) Run {
 	for i := range cause {
 		cause[i] = -1
 	}
+	pre := make([][]successor, s.count)
+	for from, edges := range s.post {
+		for _, edge := range edges {
+			pre[edge.step] = append(pre[edge.step], successor{step: from, when: edge.when})
+		}
+	}
 	return Run{
 		Index:  nodes[0],
 		Token:  token,
@@ -235,6 +244,7 @@ func (s Schedule) start(nodes []int, token string) Run {
 		reason: make([]BlockReason, s.count),
 		cause:  cause,
 		post:   s.post,
+		pre:    pre,
 	}
 }
 
@@ -302,38 +312,184 @@ func (r *Run) Finish(token string, ok bool, next string) bool {
 	return false
 }
 
-// closeBranch skips the outcome named by atOrigin, then every successor of
-// those skipped steps. A step that is not Queued keeps its status and reason,
-// so Stop is not relabeled and a step outside this run stays Ready.
-// The other outcome at the origin stays queued. A later step that this walk
-// reaches is skipped even if another edge would still be open.
+// closeBranch skips the outcome named by atOrigin, then every queued
+// successor that can no longer run. A join stays queued when an incoming
+// link from the taken outcome can still open and no other success link has
+// failed. A step that is not Queued keeps its status and reason, so Stop is
+// not relabeled and a step outside this run stays Ready.
 func (r *Run) closeBranch(origin int, reason BlockReason, atOrigin When) {
-	seen := make([]bool, r.count)
-	type frame struct {
-		n        int
-		atOrigin bool
-	}
-	stack := []frame{{n: origin, atOrigin: true}}
-	seen[origin] = true
-	for len(stack) > 0 {
-		current := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		for _, edge := range r.post[current.n] {
-			if current.atOrigin && edge.when != atOrigin {
+	closed := r.closedRegion(origin, atOrigin)
+	keep := make([]bool, r.count)
+	changed := true
+	for changed {
+		changed = false
+		for step := range closed {
+			if !closed[step] || keep[step] || r.status[step] != Queued {
 				continue
 			}
-			if seen[edge.step] {
-				continue
+			if r.branchStillOpen(step, origin, reason, atOrigin, closed, keep) {
+				keep[step] = true
+				changed = true
 			}
-			seen[edge.step] = true
-			if r.status[edge.step] == Queued {
-				r.status[edge.step] = Skipped
-				r.reason[edge.step] = reason
-				r.cause[edge.step] = origin
-			}
-			stack = append(stack, frame{n: edge.step})
 		}
 	}
+	for step := range closed {
+		if closed[step] && !keep[step] && r.status[step] == Queued {
+			r.status[step] = Skipped
+			r.reason[step] = reason
+			r.cause[step] = origin
+		}
+	}
+}
+
+// closedRegion is every step reached by the outcome atOrigin at origin,
+// then by any link. The origin itself is not included.
+func (r *Run) closedRegion(origin int, atOrigin When) []bool {
+	closed := make([]bool, r.count)
+	stack := make([]int, 0)
+	for _, edge := range r.post[origin] {
+		if edge.when != atOrigin || closed[edge.step] {
+			continue
+		}
+		closed[edge.step] = true
+		stack = append(stack, edge.step)
+	}
+	for len(stack) > 0 {
+		n := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		for _, edge := range r.post[n] {
+			if closed[edge.step] {
+				continue
+			}
+			closed[edge.step] = true
+			stack = append(stack, edge.step)
+		}
+	}
+	return closed
+}
+
+// branchStillOpen reports whether step can still run after this outcome
+// closes. One failed success link blocks it, unless that link is the
+// exclusive outcome this decision did not take and the taken outcome can
+// still reach the step.
+func (r *Run) branchStillOpen(step, origin int, reason BlockReason, atOrigin When, closed, keep []bool) bool {
+	live := false
+	for _, edge := range r.pre[step] {
+		if r.edgeHardFail(step, edge, origin, reason, atOrigin, closed, keep) {
+			return false
+		}
+		if r.edgeCanOpen(edge, closed, keep) {
+			live = true
+		}
+	}
+	return live
+}
+
+func (r *Run) edgeCanOpen(edge successor, closed, keep []bool) bool {
+	pred := edge.step
+	if closed[pred] && !keep[pred] {
+		return false
+	}
+	if keep[pred] || r.status[pred] == Queued || r.status[pred] == Executing {
+		return true
+	}
+	return (r.status[pred] == Completed && edge.when == WhenCompleted) ||
+		(r.status[pred] == Failed && edge.when == WhenFailed)
+}
+
+// edgeHardFail is a success link whose predecessor did not succeed.
+// The link is waived when the predecessor sits on the outcome this
+// decision did not take and another incoming link is on the outcome it did.
+func (r *Run) edgeHardFail(step int, edge successor, origin int, reason BlockReason, atOrigin When, closed, keep []bool) bool {
+	if edge.when != WhenCompleted || keep[edge.step] {
+		return false
+	}
+	pred := edge.step
+	failed := r.status[pred] == Failed ||
+		(r.status[pred] == Skipped && r.reason[pred] == BlockPrerequisiteFailed) ||
+		(closed[pred] && r.status[pred] == Queued && reason == BlockPrerequisiteFailed)
+	if !failed {
+		return false
+	}
+	return !r.exclusiveAlternativeOpen(step, pred, origin, atOrigin, closed, keep)
+}
+
+func (r *Run) exclusiveAlternativeOpen(step, pred, origin int, atOrigin When, closed, keep []bool) bool {
+	decision, taken, ok := r.decisionOf(pred, origin, atOrigin, closed)
+	if !ok {
+		return false
+	}
+	reached := r.reachedByTaken(decision, taken)
+	reached[decision] = true
+	for _, edge := range r.pre[step] {
+		if edge.step == pred || !reached[edge.step] {
+			continue
+		}
+		if edge.step == decision && edge.when != taken {
+			continue
+		}
+		if r.edgeCanOpen(edge, closed, keep) {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *Run) decisionOf(pred, origin int, atOrigin When, closed []bool) (int, When, bool) {
+	if closed[pred] && r.status[pred] != Failed && r.status[pred] != Completed && r.status[pred] != Skipped {
+		if r.status[origin] == Failed && atOrigin == WhenCompleted {
+			return origin, WhenFailed, true
+		}
+		if r.status[origin] == Completed && atOrigin == WhenFailed {
+			return origin, WhenCompleted, true
+		}
+		return 0, 0, false
+	}
+	switch r.status[pred] {
+	case Failed:
+		return pred, WhenFailed, true
+	case Completed:
+		return pred, WhenCompleted, true
+	case Skipped:
+		cause := r.cause[pred]
+		if cause < 0 || cause >= r.count {
+			return 0, 0, false
+		}
+		switch r.status[cause] {
+		case Failed:
+			return cause, WhenFailed, true
+		case Completed:
+			return cause, WhenCompleted, true
+		default:
+			return 0, 0, false
+		}
+	default:
+		return 0, 0, false
+	}
+}
+
+func (r *Run) reachedByTaken(origin int, taken When) []bool {
+	reached := make([]bool, r.count)
+	stack := make([]int, 0)
+	for _, edge := range r.post[origin] {
+		if edge.when != taken || reached[edge.step] {
+			continue
+		}
+		reached[edge.step] = true
+		stack = append(stack, edge.step)
+	}
+	for len(stack) > 0 {
+		n := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		for _, edge := range r.post[n] {
+			if reached[edge.step] {
+				continue
+			}
+			reached[edge.step] = true
+			stack = append(stack, edge.step)
+		}
+	}
+	return reached
 }
 
 // storedWhen is the on-disk outcome. A missing or empty field stays

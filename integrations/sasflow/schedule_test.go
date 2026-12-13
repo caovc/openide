@@ -503,6 +503,166 @@ func TestConditionalBranchTakesOneOutcome(t *testing.T) {
 	}
 }
 
+func TestExclusiveBranchesMeetAtJoin(t *testing.T) {
+	// 0 decides. 1 runs only after success, 2 only after failure.
+	// 3 is the join, and 4 runs only after 3 succeeds. Link order is not
+	// the schedule order. A version-1 file still has no link list.
+	steps := []Step{
+		{Title: "Decision", Code: "data work.demo; run;"},
+		{Title: "On success", Code: "proc means data=work.demo; run;"},
+		{Title: "On failure", Code: "proc print data=work.demo; run;"},
+		{Title: "Join", Code: "proc contents data=work.demo; run;"},
+		{Title: "After join", Code: "proc datasets lib=work; run;"},
+	}
+	links := []Link{
+		{From: 2, To: 3},
+		{From: 0, To: 1},
+		{From: 3, To: 4},
+		{From: 0, To: 2, When: WhenFailed},
+		{From: 1, To: 3},
+	}
+	reversed := []Link{
+		{From: 1, To: 3},
+		{From: 0, To: 2, When: WhenFailed},
+		{From: 3, To: 4},
+		{From: 0, To: 1},
+		{From: 2, To: 3},
+	}
+	schedule := mustSchedule(t, len(steps), links)
+	again := mustSchedule(t, len(steps), reversed)
+	wantOrder := []int{0, 1, 2, 3, 4}
+	if !slices.Equal(schedule.Order(), wantOrder) || !slices.Equal(again.Order(), wantOrder) {
+		t.Fatalf("order %v and %v, want %v", schedule.Order(), again.Order(), wantOrder)
+	}
+	affected, err := schedule.Affected(0)
+	if err != nil || !slices.Equal(affected, wantOrder) {
+		t.Fatalf("affected before the run %v %v", affected, err)
+	}
+	body, err := EncodeFlow(steps, links)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(body, []byte("\"version\": 1")) {
+		t.Fatalf("join file is not version 1:\n%s", body)
+	}
+	gotSteps, gotLinks, err := DecodeFlow(body)
+	if err != nil || !slices.Equal(steps, gotSteps) || !slices.Equal(links, gotLinks) {
+		t.Fatalf("round trip %v %v %v", gotSteps, gotLinks, err)
+	}
+	plain, err := Encode(steps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, plainLinks, err := DecodeFlow(plain); err != nil || plainLinks != nil {
+		t.Fatalf("version-1 file without links: links %v err %v", plainLinks, err)
+	}
+
+	// The decision fails. The failure branch runs, then the join and its output.
+	run, ok := schedule.BeginAll("t0")
+	if !ok || !run.Finish("t0", false, "t1") || run.Index != 2 || run.Status(0) != Failed {
+		t.Fatalf("failure branch did not start: %+v", run)
+	}
+	requireSkip(t, run, 1, BlockPrerequisiteFailed, 0)
+	if run.Status(3) != Queued || run.Status(4) != Queued {
+		t.Fatalf("join closed with the untaken success branch: join %v after %v", run.Status(3), run.Status(4))
+	}
+	if reason, cause := run.Reason(3); reason != BlockNone || cause != -1 {
+		t.Fatalf("join blocked before the failure branch: %v %d", reason, cause)
+	}
+	if !run.Finish("t1", true, "t2") || run.Index != 3 || run.Status(2) != Completed || run.Status(3) != Executing {
+		t.Fatalf("join did not start after the failure branch: %+v", run)
+	}
+	if !run.Finish("t2", true, "t3") || run.Index != 4 || run.Status(3) != Completed || run.Status(4) != Executing {
+		t.Fatalf("output did not start after the join: %+v", run)
+	}
+	if run.Finish("t3", true, "t4") || run.Token != "" || run.Status(4) != Completed {
+		t.Fatal("join output did not finish the run")
+	}
+	requireSkip(t, run, 1, BlockPrerequisiteFailed, 0)
+
+	// The decision succeeds. The success branch runs, then the same join.
+	run, ok = schedule.BeginAll("t0")
+	if !ok || !run.Finish("t0", true, "t1") || run.Index != 1 || run.Status(0) != Completed {
+		t.Fatalf("success branch did not start: %+v", run)
+	}
+	requireSkip(t, run, 2, BlockBranchNotTaken, 0)
+	if run.Status(3) != Queued || run.Status(4) != Queued {
+		t.Fatalf("join closed with the untaken failure branch: join %v after %v", run.Status(3), run.Status(4))
+	}
+	if !run.Finish("t1", true, "t2") || run.Index != 3 || run.Status(1) != Completed || run.Status(3) != Executing {
+		t.Fatalf("join did not start after the success branch: %+v", run)
+	}
+	if !run.Finish("t2", true, "t3") || run.Index != 4 || run.Status(4) != Executing {
+		t.Fatalf("output did not start: %+v", run)
+	}
+	if run.Finish("t3", true, "t4") || run.Token != "" || run.Status(4) != Completed {
+		t.Fatal("did not finish after the success join")
+	}
+	requireSkip(t, run, 2, BlockBranchNotTaken, 0)
+
+	// The taken branch's own failure still blocks the join. The other branch stays closed.
+	run, ok = schedule.BeginAll("t0")
+	if !ok || !run.Finish("t0", true, "t1") || run.Finish("t1", false, "t2") || run.Token != "" || run.Status(1) != Failed {
+		t.Fatalf("success-branch failure dispatched the join: %+v", run)
+	}
+	requireSkip(t, run, 3, BlockPrerequisiteFailed, 1)
+	requireSkip(t, run, 4, BlockPrerequisiteFailed, 1)
+	requireSkip(t, run, 2, BlockBranchNotTaken, 0)
+
+	run, ok = schedule.BeginAll("t0")
+	if !ok || !run.Finish("t0", false, "t1") || run.Finish("t1", false, "t2") || run.Token != "" || run.Status(2) != Failed {
+		t.Fatalf("failure-branch failure dispatched the join: %+v", run)
+	}
+	requireSkip(t, run, 3, BlockPrerequisiteFailed, 2)
+	requireSkip(t, run, 4, BlockPrerequisiteFailed, 2)
+	requireSkip(t, run, 1, BlockPrerequisiteFailed, 0)
+
+	// Stopping still does not relabel a step that never started.
+	run, ok = schedule.BeginAll("t0")
+	if !ok {
+		t.Fatal("restart")
+	}
+	run.Stop()
+	if run.Finish("t0", false, "t1") || run.Token != "" || run.Status(0) != Failed {
+		t.Fatal("stop dispatched the join")
+	}
+	for _, step := range []int{1, 2, 3, 4} {
+		reason, cause := run.Reason(step)
+		if run.Status(step) != Skipped || reason != BlockNone || cause != -1 {
+			t.Fatalf("stop relabeled step %d status %v reason %v cause %d", step, run.Status(step), reason, cause)
+		}
+	}
+
+	// Both predecessors omit when, so they are not exclusive. One failure blocks the join.
+	shared := mustSchedule(t, 4, []Link{{From: 0, To: 1}, {From: 0, To: 2}, {From: 1, To: 3}, {From: 2, To: 3}})
+	run, ok = shared.BeginAll("t0")
+	if !ok || !run.Finish("t0", true, "t1") || run.Index != 1 {
+		t.Fatalf("shared output did not reach the first task: %+v", run)
+	}
+	if !run.Finish("t1", false, "t2") || run.Index != 2 || run.Status(1) != Failed || run.Status(2) != Executing {
+		t.Fatalf("sibling did not run after one predecessor failed: %+v", run)
+	}
+	requireSkip(t, run, 3, BlockPrerequisiteFailed, 1)
+	if run.Finish("t2", true, "t3") || run.Token != "" || run.Status(2) != Completed || run.Status(3) != Skipped {
+		t.Fatal("shared output ran after one success predecessor failed")
+	}
+
+	// Two failure-only edges are the same outcome. Success does not run their join.
+	failureOnly := mustSchedule(t, 4, []Link{
+		{From: 0, To: 1, When: WhenFailed},
+		{From: 0, To: 2, When: WhenFailed},
+		{From: 1, To: 3},
+		{From: 2, To: 3},
+	})
+	run, ok = failureOnly.BeginAll("t0")
+	if !ok || run.Finish("t0", true, "t1") || run.Token != "" || run.Status(0) != Completed {
+		t.Fatalf("failure-only join started after success: %+v", run)
+	}
+	for _, step := range []int{1, 2, 3} {
+		requireSkip(t, run, step, BlockBranchNotTaken, 0)
+	}
+}
+
 func requireSkip(t *testing.T, run Run, step int, reason BlockReason, cause int) {
 	t.Helper()
 	gotReason, gotCause := run.Reason(step)
