@@ -35,12 +35,26 @@ type Table struct {
 }
 
 // Filter is one WHERE predicate. Or combines it with the previous predicate
-// using OR. The first filter cannot set Or. Predicates are emitted in order
-// without grouping parentheses, so PROC SQL evaluates AND before OR.
+// using OR. The first filter in a flat list, and the first predicate in a
+// group, cannot set Or. A flat list is emitted in order without grouping
+// parentheses, so PROC SQL evaluates AND before OR.
 type Filter struct {
 	Column    int
 	Op, Value string
 	Or        bool
+}
+
+// FilterGroup is one parenthesized WHERE group. It replaces Filters when set.
+// Predicates inside the group share one connector: AND, or OR when a predicate
+// after the first sets Or. Those later predicates must all use that same
+// connector. Or joins the group to the previous group the same way: the first
+// group cannot set it, and later groups must agree. An empty group is rejected.
+// Parentheses keep the binding from depending on AND-before-OR. Mixed
+// connectors inside or between groups are rejected. Nested groups, functions
+// and CASE are not part of this form.
+type FilterGroup struct {
+	Predicates []Filter
+	Or         bool
 }
 
 type SortKey struct {
@@ -51,42 +65,60 @@ type SortKey struct {
 // JoinKey indexes columns within the source and the first partner, starting at
 // one. It is not a global column index. Op compares the pair; empty and "eq"
 // stay equality. Or combines the pair with the previous predicate using OR.
-// Predicates are not grouped.
+// A flat ON list is not parenthesized. JoinKeyGroup parenthesizes its keys.
 type JoinKey struct {
 	Left, Right int
 	Op          string
 	Or          bool
 }
 
+// JoinKeyGroup is one parenthesized ON group for the first partner.
+// Keys use JoinKey indexes. Connector rules match FilterGroup.
+type JoinKeyGroup struct {
+	Keys []JoinKey
+	Or   bool
+}
+
 // Join pairs the source with Table. Kind is "inner" or "left".
-// Left, Right and Additional are predicates on that pair. More joins further
-// tables after Table.
+// Left, Right and Additional are the flat predicates on that pair.
+// OnGroups replaces those flat predicates with parenthesized groups.
+// More joins further tables after Table.
 type Join struct {
 	Kind        string
 	Table       Table
 	Left, Right int
 	Additional  []JoinKey
 	// Op compares Left and Right. Empty and "eq" stay equality.
-	Op   string
-	More []JoinStep
+	Op       string
+	OnGroups []JoinKeyGroup
+	More     []JoinStep
 }
 
 // JoinStep is one table joined after the first partner. Kind is "inner" or "left".
+// OnGroups replaces On with parenthesized groups.
 type JoinStep struct {
-	Kind  string
-	Table Table
-	On    []JoinPred
+	Kind     string
+	Table    Table
+	On       []JoinPred
+	OnGroups []JoinPredGroup
 }
 
 // JoinPred compares two columns using the same one-based indexes as a query's
 // selected fields: the source, the first partner, earlier steps, then this
 // table. JoinKey indexes are local to the first pair and are not reused here.
 // One side must cite this table and the other an earlier table. Op and Or
-// match JoinKey. The first predicate cannot set Or.
+// match JoinKey. The first predicate in a flat list or in a group cannot set Or.
 type JoinPred struct {
 	Left, Right int
 	Op          string
 	Or          bool
+}
+
+// JoinPredGroup is one parenthesized ON group for a later partner.
+// Connector rules match FilterGroup.
+type JoinPredGroup struct {
+	Predicates []JoinPred
+	Or         bool
 }
 
 // Computed is a detail-query output column defined by Expr.
@@ -125,11 +157,14 @@ type Task struct {
 	// the existing default. Neither an invalid number nor zero means all.
 	InputRows, OutputRows string
 	Filters               []Filter
-	Computed              []Computed
-	Sort                  []SortKey
-	Aggregate, Chart      string
-	Group, Measure, X, Y  int
-	Missing               bool
+	// FilterGroups replaces Filters. Empty keeps the flat list.
+	// Setting both is rejected.
+	FilterGroups         []FilterGroup
+	Computed             []Computed
+	Sort                 []SortKey
+	Aggregate, Chart     string
+	Group, Measure, X, Y int
+	Missing              bool
 }
 
 var (

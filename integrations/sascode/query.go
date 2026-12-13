@@ -51,10 +51,18 @@ func (t Task) predicate(f Filter) (string, error) {
 	return "(not missing(" + x + ") and " + x + " " + op + " " + value + ")", nil
 }
 
-// where emits filters in order. Connectors are not grouped: PROC SQL
-// evaluates AND before OR. Grouped conditions are not represented.
+// maxWherePredicates is the flat-list limit and the grouped-list limit.
+const maxWherePredicates = 8
+
+// where emits a flat filter list, or parenthesized FilterGroups when those are set.
+// A flat list keeps each connector in order and adds no group parentheses.
+// PROC SQL evaluates AND before OR in that form. Each group is parenthesized
+// and uses one connector internally and one connector between groups.
 func (t Task) where() (string, error) {
-	if len(t.Filters) > 8 || (len(t.Filters) > 0 && t.Filters[0].Or) {
+	if len(t.FilterGroups) > 0 {
+		return t.whereGroups()
+	}
+	if len(t.Filters) > maxWherePredicates || (len(t.Filters) > 0 && t.Filters[0].Or) {
 		return "", ErrFilter
 	}
 	var b strings.Builder
@@ -74,6 +82,91 @@ func (t Task) where() (string, error) {
 		b.WriteString(clause)
 	}
 	return b.String(), nil
+}
+
+func (t Task) whereGroups() (string, error) {
+	if len(t.Filters) > 0 {
+		return "", ErrFilter
+	}
+	groupOr := make([]bool, len(t.FilterGroups))
+	total := 0
+	for i, g := range t.FilterGroups {
+		groupOr[i] = g.Or
+		ors := make([]bool, len(g.Predicates))
+		for j, pred := range g.Predicates {
+			ors[j] = pred.Or
+		}
+		if !oneConnector(ors) {
+			return "", ErrFilter
+		}
+		total += len(g.Predicates)
+		if total > maxWherePredicates {
+			return "", ErrFilter
+		}
+	}
+	if !oneConnector(groupOr) {
+		return "", ErrFilter
+	}
+	texts := make([][]string, len(t.FilterGroups))
+	predOr := make([][]bool, len(t.FilterGroups))
+	for i, g := range t.FilterGroups {
+		texts[i] = make([]string, len(g.Predicates))
+		predOr[i] = make([]bool, len(g.Predicates))
+		for j, pred := range g.Predicates {
+			line, err := t.predicate(pred)
+			if err != nil {
+				return "", err
+			}
+			texts[i][j] = line
+			predOr[i][j] = pred.Or
+		}
+	}
+	return writeWhereGroups(texts, groupOr, predOr), nil
+}
+
+// oneConnector accepts a leading false and one repeated flag after it.
+// An empty list, a dangling OR on the first item, or mixed flags are rejected.
+func oneConnector(flags []bool) bool {
+	if len(flags) == 0 || flags[0] {
+		return false
+	}
+	if len(flags) < 2 {
+		return true
+	}
+	for _, flag := range flags[2:] {
+		if flag != flags[1] {
+			return false
+		}
+	}
+	return true
+}
+
+func writeWhereGroups(texts [][]string, groupOr []bool, predOr [][]bool) string {
+	var b strings.Builder
+	for i, preds := range texts {
+		if i > 0 {
+			b.WriteString("\n    ")
+			if groupOr[i] {
+				b.WriteString("or ")
+			} else {
+				b.WriteString("and ")
+			}
+		}
+		b.WriteByte('(')
+		for j, pred := range preds {
+			if j > 0 {
+				b.WriteString("\n    ")
+				if predOr[i][j] {
+					b.WriteString("or ")
+				} else {
+					b.WriteString("and ")
+				}
+			}
+			b.WriteString(pred)
+		}
+		b.WriteByte(')')
+	}
+	return b.String()
 }
 
 func (t Task) order(aggregate string) (string, error) {
@@ -122,7 +215,7 @@ const MaxJoinTables = 8
 
 func (t Task) join() (string, error) {
 	j := t.Join
-	if j.Kind == "" && len(j.Additional) == 0 && len(j.More) == 0 && j.Op == "" {
+	if j.Kind == "" && len(j.Additional) == 0 && len(j.More) == 0 && j.Op == "" && len(j.OnGroups) == 0 {
 		return "", nil
 	}
 	if j.Kind != "left" && j.Kind != "inner" || len(j.Additional) >= MaxJoinKeys || len(j.More) > MaxJoinTables-2 {
@@ -173,7 +266,7 @@ func tableAlias(ordinal int) (string, error) {
 }
 
 // joinOn aligns "on", "and" and "or" so each predicate starts at the same column.
-// ors[0] must be false: the first predicate has no connector, and conditions are not grouped.
+// ors[0] must be false. This is the flat ON list: predicates are not parenthesized.
 func joinOn(preds []string, ors []bool) (string, error) {
 	if len(preds) == 0 || len(preds) != len(ors) || len(preds) > MaxJoinKeys || ors[0] {
 		return "", ErrJoin
@@ -197,36 +290,26 @@ func (t Task) firstJoin(j Join) (string, error) {
 	if err != nil {
 		return "", ErrJoin
 	}
+	if len(j.OnGroups) > 0 {
+		if j.Left != 0 || j.Right != 0 || j.Op != "" || len(j.Additional) != 0 {
+			return "", ErrJoin
+		}
+		on, err := t.onKeyGroups(j.OnGroups, len(j.Table.Columns))
+		if err != nil {
+			return "", err
+		}
+		return j.Kind + " join " + name + " as b" + on, nil
+	}
 	keys := append([]JoinKey{{Left: j.Left, Right: j.Right, Op: j.Op}}, j.Additional...)
 	preds := make([]string, 0, len(keys))
 	ors := make([]bool, 0, len(keys))
 	seen := make(map[int]bool)
 	for _, k := range keys {
-		if k.Left < 1 || k.Left > len(t.Source.Columns) || k.Right < 1 || k.Right > len(j.Table.Columns) {
-			return "", ErrJoin
-		}
-		cmp, err := comparison(k.Op)
+		sql, err := t.joinKeySQL(k, len(j.Table.Columns), seen)
 		if err != nil {
 			return "", err
 		}
-		rightIndex := len(t.Source.Columns) + k.Right
-		// Repeated columns are rejected for equality only, so a range may cite
-		// the same column in two inequalities. Equijoin rejection is unchanged.
-		if cmp == "=" && (seen[k.Left] || seen[rightIndex]) {
-			return "", ErrJoin
-		}
-		left, x, err := t.field(k.Left)
-		if err != nil {
-			return "", ErrJoin
-		}
-		right, y, err := t.field(rightIndex)
-		if err != nil || left.Numeric != right.Numeric {
-			return "", ErrJoin
-		}
-		if cmp == "=" {
-			seen[k.Left], seen[rightIndex] = true, true
-		}
-		preds = append(preds, x+" "+cmp+" "+y)
+		preds = append(preds, sql)
 		ors = append(ors, k.Or)
 	}
 	on, err := joinOn(preds, ors)
@@ -236,8 +319,67 @@ func (t Task) firstJoin(j Join) (string, error) {
 	return j.Kind + " join " + name + " as b" + on, nil
 }
 
+func (t Task) joinKeySQL(k JoinKey, partnerCols int, seen map[int]bool) (string, error) {
+	if k.Left < 1 || k.Left > len(t.Source.Columns) || k.Right < 1 || k.Right > partnerCols {
+		return "", ErrJoin
+	}
+	cmp, err := comparison(k.Op)
+	if err != nil {
+		return "", err
+	}
+	rightIndex := len(t.Source.Columns) + k.Right
+	// Repeated columns are rejected for equality only, so a range may cite
+	// the same column in two inequalities. Equijoin rejection is unchanged.
+	if cmp == "=" && (seen[k.Left] || seen[rightIndex]) {
+		return "", ErrJoin
+	}
+	left, x, err := t.field(k.Left)
+	if err != nil {
+		return "", ErrJoin
+	}
+	right, y, err := t.field(rightIndex)
+	if err != nil || left.Numeric != right.Numeric {
+		return "", ErrJoin
+	}
+	if cmp == "=" {
+		seen[k.Left], seen[rightIndex] = true, true
+	}
+	return x + " " + cmp + " " + y, nil
+}
+
+func (t Task) onKeyGroups(groups []JoinKeyGroup, partnerCols int) (string, error) {
+	texts, predOr, groupOr, err := groupedFlags(len(groups), func(i int) (bool, []bool) {
+		g := groups[i]
+		ors := make([]bool, len(g.Keys))
+		for j, key := range g.Keys {
+			ors[j] = key.Or
+		}
+		return g.Or, ors
+	}, MaxJoinKeys)
+	if err != nil {
+		return "", ErrJoin
+	}
+	seen := make(map[int]bool)
+	for i, g := range groups {
+		texts[i] = make([]string, len(g.Keys))
+		for j, key := range g.Keys {
+			sql, err := t.joinKeySQL(key, partnerCols, seen)
+			if err != nil {
+				return "", err
+			}
+			texts[i][j] = sql
+			predOr[i][j] = key.Or
+		}
+	}
+	return writeOnGroups(texts, groupOr, predOr), nil
+}
+
 func (t Task) nextJoin(i int, step JoinStep) (string, error) {
-	if step.Kind != "left" && step.Kind != "inner" || len(step.On) == 0 || len(step.On) > MaxJoinKeys || len(step.Table.Columns) == 0 {
+	grouped := len(step.OnGroups) > 0
+	if step.Kind != "left" && step.Kind != "inner" || len(step.Table.Columns) == 0 || (grouped && len(step.On) != 0) {
+		return "", ErrJoin
+	}
+	if !grouped && (len(step.On) == 0 || len(step.On) > MaxJoinKeys) {
 		return "", ErrJoin
 	}
 	name, err := tableName(step.Table.Name, false)
@@ -253,35 +395,126 @@ func (t Task) nextJoin(i int, step JoinStep) (string, error) {
 		prior += len(t.Join.More[n].Table.Columns)
 	}
 	hi := prior + len(step.Table.Columns)
-	preds := make([]string, 0, len(step.On))
-	ors := make([]bool, 0, len(step.On))
-	for _, p := range step.On {
-		if p.Left < 1 || p.Right < 1 || p.Left > hi || p.Right > hi {
-			return "", ErrJoin
+	var on string
+	if grouped {
+		on, err = t.onPredGroups(step.OnGroups, prior, hi)
+	} else {
+		preds := make([]string, 0, len(step.On))
+		ors := make([]bool, 0, len(step.On))
+		for _, p := range step.On {
+			sql, err := t.joinPredSQL(p, prior, hi)
+			if err != nil {
+				return "", err
+			}
+			preds = append(preds, sql)
+			ors = append(ors, p.Or)
 		}
-		if (p.Left > prior) == (p.Right > prior) {
-			return "", ErrJoin
-		}
-		cmp, err := comparison(p.Op)
-		if err != nil {
-			return "", err
-		}
-		left, x, err := t.field(p.Left)
-		if err != nil {
-			return "", ErrJoin
-		}
-		right, y, err := t.field(p.Right)
-		if err != nil || left.Numeric != right.Numeric {
-			return "", ErrJoin
-		}
-		preds = append(preds, x+" "+cmp+" "+y)
-		ors = append(ors, p.Or)
+		on, err = joinOn(preds, ors)
 	}
-	on, err := joinOn(preds, ors)
 	if err != nil {
 		return "", err
 	}
 	return step.Kind + " join " + name + " as " + alias + on, nil
+}
+
+func (t Task) joinPredSQL(p JoinPred, prior, hi int) (string, error) {
+	if p.Left < 1 || p.Right < 1 || p.Left > hi || p.Right > hi {
+		return "", ErrJoin
+	}
+	if (p.Left > prior) == (p.Right > prior) {
+		return "", ErrJoin
+	}
+	cmp, err := comparison(p.Op)
+	if err != nil {
+		return "", err
+	}
+	left, x, err := t.field(p.Left)
+	if err != nil {
+		return "", ErrJoin
+	}
+	right, y, err := t.field(p.Right)
+	if err != nil || left.Numeric != right.Numeric {
+		return "", ErrJoin
+	}
+	return x + " " + cmp + " " + y, nil
+}
+
+func (t Task) onPredGroups(groups []JoinPredGroup, prior, hi int) (string, error) {
+	texts, predOr, groupOr, err := groupedFlags(len(groups), func(i int) (bool, []bool) {
+		g := groups[i]
+		ors := make([]bool, len(g.Predicates))
+		for j, pred := range g.Predicates {
+			ors[j] = pred.Or
+		}
+		return g.Or, ors
+	}, MaxJoinKeys)
+	if err != nil {
+		return "", ErrJoin
+	}
+	for i, g := range groups {
+		texts[i] = make([]string, len(g.Predicates))
+		for j, pred := range g.Predicates {
+			sql, err := t.joinPredSQL(pred, prior, hi)
+			if err != nil {
+				return "", err
+			}
+			texts[i][j] = sql
+			predOr[i][j] = pred.Or
+		}
+	}
+	return writeOnGroups(texts, groupOr, predOr), nil
+}
+
+// groupedFlags checks parenthesized ON groups. Each group must be non-empty,
+// the first predicate and the first group cannot be a dangling OR, and every
+// connector after the first must match. The predicate total cannot exceed
+// limit. Returned text slots are empty; callers fill in the SQL.
+func groupedFlags(n int, item func(int) (bool, []bool), limit int) ([][]string, [][]bool, []bool, error) {
+	texts := make([][]string, n)
+	predOr := make([][]bool, n)
+	groupOr := make([]bool, n)
+	total := 0
+	for i := 0; i < n; i++ {
+		or, ors := item(i)
+		groupOr[i] = or
+		predOr[i] = ors
+		if !oneConnector(ors) {
+			return nil, nil, nil, ErrJoin
+		}
+		total += len(ors)
+		if total > limit {
+			return nil, nil, nil, ErrJoin
+		}
+	}
+	if !oneConnector(groupOr) {
+		return nil, nil, nil, ErrJoin
+	}
+	return texts, predOr, groupOr, nil
+}
+
+func writeOnGroups(texts [][]string, groupOr []bool, predOr [][]bool) string {
+	var b strings.Builder
+	for i, preds := range texts {
+		if i == 0 {
+			b.WriteString("\n    on (")
+		} else if groupOr[i] {
+			b.WriteString("\n    or (")
+		} else {
+			b.WriteString("\n   and (")
+		}
+		for j, pred := range preds {
+			if j > 0 {
+				if predOr[i][j] {
+					b.WriteString("\n    or ")
+				} else {
+					b.WriteString("\n   and ")
+				}
+			}
+			b.WriteString(pred)
+		}
+		b.WriteByte(')')
+	}
+	return b.String()
 }
 
 func (t Task) selection() (fields, group, alias string, err error) {
