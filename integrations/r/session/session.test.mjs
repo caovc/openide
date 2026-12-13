@@ -3498,6 +3498,174 @@ test("loadAll attaches a project package in this session without installing it",
   }
 });
 
+test("sqlite connection previews a quoted query without keeping the password or a closed preview", async t => {
+  const { run, project, diagnostics, open } = fixture(t);
+  const secret = "openide-secret-7f3a";
+  const root = dirname(project);
+  writeFileSync(join(project, "scores.sqlite"), "csv-marker,not-a-database\n");
+  writeFileSync(join(project, "notes.txt"), "csv-marker\n");
+  writeFileSync(join(root, "secret.sqlite"), "outside-marker\n");
+  const [hidden, rejectedCode, missingPackage] = run(
+    execute('.libPaths(.Library, include.site=FALSE); cat(requireNamespace("RSQLite", quietly=TRUE))'),
+    { op: "connectionOpen", path: "scores.sqlite", password: secret, code: 'writeLines("ran", "ran.txt")' },
+    { op: "connectionOpen", path: "scores.sqlite", password: secret },
+  );
+  assert.equal(hidden.ok, true, hidden.error);
+  assert.equal(rejectedCode.ok, false);
+  assert.match(rejectedCode.error, /does not evaluate submitted code/);
+  assert.equal(existsSync(join(project, "ran.txt")), false);
+  assert.equal(missingPackage.ok, false);
+  if (hidden.output.replaceAll("\r\n", "\n").trim() === "FALSE") {
+    assert.match(missingPackage.error, /Install the RSQLite package and restart R/);
+    assert.equal(missingPackage.connection, undefined);
+  }
+  assert.equal(JSON.stringify([rejectedCode, missingPackage]).includes(secret), false);
+  assert.equal(JSON.stringify([rejectedCode, missingPackage]).includes("csv-marker"), false);
+
+  rmSync(join(project, "scores.sqlite"));
+  writeFileSync(join(project, "notes.sqlite"), "csv-marker,not-a-database\n");
+  symlinkSync(join(project, "scores.sqlite"), join(project, "alias.sqlite"));
+  const session = open();
+  const seen = [];
+  const send = async request => {
+    const reply = await session.send(request);
+    seen.push(reply);
+    return reply;
+  };
+  try {
+    const created = await send(execute([
+      "local({",
+      "  con <- DBI::dbConnect(RSQLite::SQLite(), 'scores.sqlite', bigint = 'integer')",
+      "  on.exit(DBI::dbDisconnect(con), add = TRUE)",
+      '  DBI::dbExecute(con, \'CREATE TABLE "other" (id INTEGER)\')',
+      '  DBI::dbExecute(con, \'CREATE TABLE "净 额" (id INTEGER, label TEXT, "a""b" TEXT)\')',
+      '  DBI::dbExecute(con, \'INSERT INTO "净 额" (id, label, "a""b") VALUES (1, \\\'#keep\\\', NULL), (2, \\\'\\\', \\\'x\\\'), (3, \\\'b\\\', \\\'y\\\'), (4, \\\'c\\\', \\\'z\\\')\')',
+      "})",
+    ].join("\n")));
+    if (!created.ok && /there is no package called .RSQLite./.test(created.error || "")) {
+      assert.equal(JSON.stringify(seen).includes(secret), false);
+      return t.skip("optional RSQLite package unavailable");
+    }
+    assert.equal(created.ok, true, created.error);
+    const badFile = await send({ op: "connectionOpen", path: "notes.sqlite", password: secret });
+    const alias = await send({ op: "connectionOpen", path: "alias.sqlite", password: secret });
+    const outside = await send({ op: "connectionOpen", path: "../secret.sqlite", password: secret });
+    const textFile = await send({ op: "connectionOpen", path: "notes.txt", password: secret });
+    const submitted = await send({ op: "connectionOpen", path: "scores.sqlite", password: secret, sql: "SELECT * FROM other" });
+    const objectPath = await send({ op: "connectionOpen", path: "scores.sqlite", password: secret, objectPath: [1] });
+    const environment = await send({ op: "connectionOpen", path: "scores.sqlite", password: secret, environment: "package:stats" });
+    const opened = await send({ op: "connectionOpen", path: "scores.sqlite", password: secret });
+    for (const reply of [badFile, alias, outside, textFile, submitted, objectPath, environment]) {
+      assert.equal(reply.ok, false, reply.error);
+      assert.equal(reply.connection, undefined);
+      assert.equal(reply.connectionPreview, undefined);
+    }
+    assert.match(badFile.error, /not a database|file is encrypted|malformed/i);
+    assert.match(alias.error, /regular SQLite file inside the project/);
+    assert.match(outside.error, /regular SQLite file inside the project/);
+    assert.match(textFile.error, /regular SQLite file inside the project/);
+    assert.match(submitted.error, /does not evaluate submitted code/);
+    assert.match(objectPath.error, /does not accept an object path/);
+    assert.match(environment.error, /does not accept a package environment/);
+    assert.equal(JSON.stringify(badFile).includes("csv-marker"), false);
+    assert.equal(JSON.stringify(outside).includes("outside-marker"), false);
+    assert.ok(opened.ok, opened.error);
+    assert.equal(opened.connection.id, 1);
+    assert.equal(opened.connection.path, "scores.sqlite");
+    assert.equal(opened.connection.password, undefined);
+    assert.equal(opened.connectionPreview, undefined);
+    assert.equal(opened.connection.rows, undefined);
+    const scored = opened.connection.tables.find(table => table.name === "净 额");
+    const other = opened.connection.tables.find(table => table.name === "other");
+    assert.deepEqual(scored.columns, [
+      { name: "id", type: "integer" },
+      { name: "label", type: "character" },
+      { name: 'a"b', type: "character" },
+    ]);
+    assert.deepEqual(other.columns, [{ name: "id", type: "integer" }]);
+    const listed = await send(execute('cat(paste(ls(all.names = TRUE), collapse = ","))'));
+    assert.equal(listed.ok, true, listed.error);
+    assert.equal(listed.output.split(",").includes("con"), false);
+    const preview = await send({ op: "connectionPreview", connection: 1, table: "净 额", limit: 2, password: secret });
+    assert.ok(preview.ok, preview.error);
+    assert.equal(preview.connectionPreview.connection, 1);
+    assert.equal(preview.connectionPreview.table, "净 额");
+    assert.equal(preview.connectionPreview.sampled, 2);
+    assert.equal(preview.connectionPreview.truncated, true);
+    assert.deepEqual(preview.connectionPreview.columns, scored.columns);
+    assert.deepEqual(preview.connectionPreview.rows, [
+      ["1", "#keep", null],
+      ["2", "", "x"],
+    ]);
+    const code = preview.connectionPreview.code;
+    assert.match(code, /DBI::dbConnect\(RSQLite::SQLite\(\), "scores\.sqlite", flags = RSQLite::SQLITE_RO/);
+    assert.match(code, /`净 额`/);
+    assert.match(code, /`a\\"b`/);
+    assert.doesNotMatch(code, /LIMIT|n_max|openide-secret-7f3a|\[redacted\]|\/scores\.sqlite/);
+    const executed = await send(execute(
+      'keep <- "#keep"; value <- ' + code +
+      '; cat(nrow(value), paste(value[[2L]], collapse = ","), keep, exists("con", inherits = FALSE), sep = "|")',
+    ));
+    assert.equal(executed.ok, true, executed.error);
+    assert.equal(executed.output.replaceAll("\r\n", "\n").trim(), "4|#keep,,b,c|#keep|FALSE");
+    const traced = await send(execute('invisible(suppressMessages(trace(DBI::dbFetch, quote(signalCondition(structure(list(), class = c("interrupt", "condition")))), print = FALSE)))'));
+    assert.equal(traced.ok, true, traced.error);
+    const cancelled = await send({ op: "connectionPreview", connection: 1, table: "净 额", limit: 2, password: secret });
+    assert.equal(cancelled.ok, false);
+    assert.equal(cancelled.interrupted, true);
+    assert.equal(cancelled.connectionPreview, undefined);
+    const untraced = await send(execute("invisible(suppressMessages(untrace(DBI::dbFetch)))"));
+    assert.equal(untraced.ok, true, untraced.error);
+    const moved = await send(execute("setwd(tempdir())"));
+    assert.equal(moved.ok, true, moved.error);
+    const still = await send({ op: "connectionPreview", connection: 1, table: "净 额", limit: 1, password: secret });
+    assert.ok(still.ok, still.error);
+    assert.deepEqual(still.connectionPreview.rows, [["1", "#keep", null]]);
+    const back = await send(execute("setwd(" + JSON.stringify(project) + ")"));
+    assert.equal(back.ok, true, back.error);
+    const closed = await send({ op: "connectionClose", connection: 1, password: secret });
+    assert.equal(closed.ok, true, closed.error);
+    assert.deepEqual(closed.connection, { id: 1, open: false });
+    assert.equal(closed.connectionPreview, undefined);
+    const stale = await send({ op: "connectionPreview", connection: 1, table: "净 额", password: secret });
+    assert.equal(stale.ok, false);
+    assert.match(stale.error, /Unknown connection/);
+    assert.equal(stale.connectionPreview, undefined);
+    const updated = await send(execute([
+      "local({",
+      "  con <- DBI::dbConnect(RSQLite::SQLite(), 'scores.sqlite')",
+      "  on.exit(DBI::dbDisconnect(con), add = TRUE)",
+      '  DBI::dbExecute(con, \'UPDATE "净 额" SET label = \\\'next\\\' WHERE id = 1\')',
+      "})",
+    ].join("\n")));
+    assert.equal(updated.ok, true, updated.error);
+    const reopened = await send({ op: "connectionOpen", path: "scores.sqlite", password: secret });
+    assert.ok(reopened.ok, reopened.error);
+    assert.equal(reopened.connection.id, 2);
+    assert.equal(reopened.connection.path, "scores.sqlite");
+    const fresh = await send({ op: "connectionPreview", connection: 2, table: "净 额", limit: 4, password: secret });
+    assert.ok(fresh.ok, fresh.error);
+    assert.equal(fresh.connectionPreview.sampled, 4);
+    assert.equal(fresh.connectionPreview.truncated, false);
+    assert.deepEqual(fresh.connectionPreview.rows.map(row => row[1]), ["next", "", "b", "c"]);
+    assert.doesNotMatch(fresh.connectionPreview.code, /LIMIT/);
+    const reused = await send({ op: "connectionPreview", connection: 1, table: "净 额", password: secret });
+    assert.equal(reused.ok, false);
+    assert.match(reused.error, /Unknown connection/);
+    assert.equal(reused.connectionPreview, undefined);
+    const finished = await send({ op: "connectionClose", connection: 2, password: secret });
+    assert.equal(finished.ok, true, finished.error);
+    assert.deepEqual(finished.connection, { id: 2, open: false });
+    const leaked = JSON.stringify([hidden, rejectedCode, missingPackage, ...seen, diagnostics, session.stderr()]);
+    assert.equal(leaked.includes(secret), false);
+    assert.equal(leaked.includes("csv-marker"), false);
+    assert.equal(leaked.includes("outside-marker"), false);
+    assert.equal(existsSync(join(project, "ran.txt")), false);
+  } finally {
+    await session.stop();
+  }
+});
+
 async function settleJob(send, job) {
   const deadline = Date.now() + 10000;
   while (job.state === "running") {

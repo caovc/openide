@@ -3250,6 +3250,7 @@ local({
   }
 
   job_shutdown <- function() {
+    connection_shutdown()
     for (id in names(jobs)) {
       job <- jobs[[id]]
       if (!identical(job$state, "running")) next
@@ -3451,6 +3452,209 @@ local({
     invisible(TRUE)
   }
 
+  # A SQLite preview reads one project file. Submitted SQL is refused, the
+  # password is never stored or copied into the expression, and nothing is
+  # assigned in the global environment. The expression quotes identifiers and
+  # has no row cap, so running it later reads the whole table. The preview
+  # itself stops at the cap. Closing the connection drops that id.
+  connections <- list()
+  connection_seq <- 0L
+  connection_limit <- 8L
+  connection_preview_cap <- 100L
+
+  connection_stop <- function(message, secret) {
+    if (nzchar(secret)) message <- gsub(secret, "[redacted]", message, fixed = TRUE)
+    stop(message, call. = FALSE)
+  }
+
+  connection_secret <- function(request) {
+    if (!"password" %in% names(request)) return("")
+    value <- request[["password"]]
+    if (is.null(value)) return("")
+    if (!is.character(value) || length(value) != 1L || is.na(value) ||
+        nchar(value, "bytes") > 4096L || Encoding(value) == "bytes" || !validUTF8(value) ||
+        grepl("[[:cntrl:]]", value)) {
+      stop("Expected a string")
+    }
+    value
+  }
+
+  connection_refuse_code <- function(request, secret) {
+    if ("code" %in% names(request) || "sql" %in% names(request)) {
+      connection_stop("A database connection does not evaluate submitted code", secret)
+    }
+  }
+
+  connection_guard <- function(expr, secret) {
+    tryCatch(expr, error = function(e) connection_stop(conditionMessage(e), secret))
+  }
+
+  connection_type <- function(declared) {
+    if (!is.character(declared) || length(declared) != 1L || is.na(declared)) return("other")
+    key <- toupper(trimws(declared))
+    if (!nzchar(key)) return("other")
+    if (grepl("INT", key, fixed = TRUE)) return("integer")
+    if (grepl("REAL", key, fixed = TRUE) || grepl("FLOA", key, fixed = TRUE) ||
+        grepl("DOUB", key, fixed = TRUE) || grepl("NUM", key, fixed = TRUE)) return("numeric")
+    if (grepl("CHAR", key, fixed = TRUE) || grepl("CLOB", key, fixed = TRUE) ||
+        grepl("TEXT", key, fixed = TRUE)) return("character")
+    if (grepl("BOOL", key, fixed = TRUE) || grepl("LOGICAL", key, fixed = TRUE)) return("logical")
+    "other"
+  }
+
+  connection_labels <- function(values, secret) {
+    if (!is.character(values) || anyNA(values)) connection_stop("Cannot read the database catalog", secret)
+    values <- enc2utf8(values)
+    if (length(values) && (any(Encoding(values) == "bytes") || any(!validUTF8(values)) ||
+                           any(nchar(values, "bytes") > 4096L))) {
+      connection_stop("Cannot read the database catalog", secret)
+    }
+    values
+  }
+
+  connection_catalog <- function(con, secret) {
+    found <- DBI::dbListTables(con)
+    found <- found[!startsWith(found, "sqlite_")]
+    if (length(found) > 256L) connection_stop("Database has too many tables", secret)
+    found <- sort(connection_labels(found, secret), method = "radix")
+    lapply(found, function(table_name) {
+      quoted <- as.character(DBI::dbQuoteIdentifier(con, table_name))
+      info <- DBI::dbGetQuery(con, paste0("PRAGMA table_info(", quoted, ")"))
+      columns <- list()
+      if (nrow(info)) {
+        labels <- connection_labels(as.character(info$name), secret)
+        if (length(labels) > 256L) connection_stop("Table has too many columns", secret)
+        types <- as.character(info$type)
+        columns <- lapply(seq_along(labels), function(j) {
+          list(name = labels[[j]], type = connection_type(types[[j]]))
+        })
+      }
+      list(name = table_name, columns = columns)
+    })
+  }
+
+  connection_code <- function(relative, sql) {
+    paste0(
+      "local({ con <- DBI::dbConnect(RSQLite::SQLite(), ", r_quote(relative),
+      ", flags = RSQLite::SQLITE_RO, bigint = \"integer\"); ",
+      "on.exit(DBI::dbDisconnect(con), add = TRUE); ",
+      "DBI::dbGetQuery(con, ", r_quote(sql), ") })"
+    )
+  }
+
+  # Each fetch is its own R call, so a pending interrupt can cancel the
+  # preview before a partial page is published. A locked file returns at
+  # once instead of stalling the session.
+  connection_fetch <- function(con, sql, limit) {
+    result <- NULL
+    on.exit(if (!is.null(result)) tryCatch(DBI::dbClearResult(result), error = function(e) NULL), add = TRUE)
+    result <- DBI::dbSendQuery(con, paste0(sql, " LIMIT ", limit + 1L))
+    frame <- NULL
+    repeat {
+      batch <- DBI::dbFetch(result, n = 32L)
+      if (!nrow(batch)) {
+        if (is.null(frame)) frame <- batch
+        break
+      }
+      frame <- if (is.null(frame)) batch else rbind(frame, batch)
+      if (nrow(frame) > limit) break
+    }
+    truncated <- nrow(frame) > limit
+    if (truncated) frame <- frame[seq_len(limit), , drop = FALSE]
+    list(frame = frame, truncated = truncated)
+  }
+
+  connection_id <- function(request) {
+    value <- request[["connection"]]
+    if (!is.numeric(value) || length(value) != 1L || is.na(value) || !is.finite(value) ||
+        value < 1 || value > .Machine$integer.max || value != floor(value)) {
+      stop("Unknown connection")
+    }
+    as.character(as.integer(value))
+  }
+
+  connection_drop <- function(id) {
+    item <- connections[[id]]
+    connections[[id]] <<- NULL
+    if (!is.null(item)) tryCatch(DBI::dbDisconnect(item$con), error = function(e) NULL)
+  }
+
+  connection_shutdown <- function() {
+    for (id in names(connections)) connection_drop(id)
+  }
+
+  publish_connection_open <- function(request) {
+    secret <- connection_secret(request)
+    connection_refuse_code(request, secret)
+    relative <- text_field(request[["path"]], required = TRUE)
+    if (!grepl("\\.(sqlite3|sqlite|db)$", relative, ignore.case = TRUE) || !project_plot_file(relative)) {
+      connection_stop("Database file must be a regular SQLite file inside the project", secret)
+    }
+    if (!requireNamespace("RSQLite", quietly = TRUE)) {
+      connection_stop("Install the RSQLite package and restart R.", secret)
+    }
+    if (length(connections) >= connection_limit) connection_stop("Close a database connection first", secret)
+    full <- file.path(project, relative)
+    con <- NULL
+    kept <- FALSE
+    on.exit({
+      if (!kept && !is.null(con)) tryCatch(DBI::dbDisconnect(con), error = function(e) NULL)
+    }, add = TRUE)
+    con <- connection_guard(
+      DBI::dbConnect(RSQLite::SQLite(), full, flags = RSQLite::SQLITE_RO, bigint = "integer"),
+      secret
+    )
+    connection_guard(RSQLite::sqliteSetBusyHandler(con, function(...) 0L), secret)
+    tables <- connection_guard(connection_catalog(con, secret), secret)
+    connection_seq <<- connection_seq + 1L
+    id <- connection_seq
+    connections[[as.character(id)]] <<- list(con = con, path = relative, tables = tables)
+    kept <- TRUE
+    reply$connection <<- list(id = id, path = relative, tables = tables)
+  }
+
+  publish_connection_preview <- function(request) {
+    secret <- connection_secret(request)
+    connection_refuse_code(request, secret)
+    item <- connections[[connection_id(request)]]
+    if (is.null(item)) connection_stop("Unknown connection", secret)
+    name <- connection_labels(text_field(request[["table"]], required = TRUE), secret)
+    found <- NULL
+    for (candidate in item$tables) {
+      if (identical(candidate$name, name)) found <- candidate
+    }
+    if (is.null(found) || !length(found$columns)) connection_stop("Unknown table", secret)
+    limit <- index_field(request[["limit"]], 50L, connection_preview_cap)
+    labels <- vapply(found$columns, function(column) column$name, character(1L))
+    sql <- paste0(
+      "SELECT ", paste(as.character(DBI::dbQuoteIdentifier(item$con, labels)), collapse = ", "),
+      " FROM ", as.character(DBI::dbQuoteIdentifier(item$con, name))
+    )
+    code <- connection_code(item$path, sql)
+    if (nzchar(secret) && grepl(secret, code, fixed = TRUE)) connection_stop("Cannot copy this query", secret)
+    fetched <- connection_guard(connection_fetch(item$con, sql, limit), secret)
+    frame <- fetched$frame
+    # Publish only after the fetch finishes, so an interrupt cannot leave a partial page.
+    reply$connectionPreview <<- list(
+      connection = as.integer(connection_id(request)),
+      table = name,
+      columns = found$columns,
+      rows = import_rows(frame),
+      sampled = nrow(frame),
+      truncated = fetched$truncated,
+      code = code
+    )
+  }
+
+  publish_connection_close <- function(request) {
+    secret <- connection_secret(request)
+    connection_refuse_code(request, secret)
+    id <- connection_id(request)
+    if (is.null(connections[[id]])) connection_stop("Unknown connection", secret)
+    connection_drop(id)
+    reply$connection <<- list(id = as.integer(id), open = FALSE)
+  }
+
   dispatch <- function(request) {
     op <- text_field(request$op, required = TRUE)
     if (!op %in% c("columnValues", "schema", "queryCode") && (op != "table" || flag(request$refresh))) index_cache <<- NULL
@@ -3600,6 +3804,18 @@ local({
       loadAll = {
         if (length(path)) stop("This operation does not accept an object path")
         publish_package_load(request)
+      },
+      connectionOpen = {
+        if (length(path)) stop("This operation does not accept an object path")
+        publish_connection_open(request)
+      },
+      connectionPreview = {
+        if (length(path)) stop("This operation does not accept an object path")
+        publish_connection_preview(request)
+      },
+      connectionClose = {
+        if (length(path)) stop("This operation does not accept an object path")
+        publish_connection_close(request)
       },
       stop = job_shutdown(),
       stop("Unknown session operation")
