@@ -1,0 +1,265 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.rproj.open",
+      "description": "Opens the list of settings read from the selected RStudio project file.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.rproj.loading",
+      "description": "The project file is being read.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.rproj.readFailed",
+      "description": "The project file could not be read. Workspace restore stays off and no project script runs.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.rproj.summary",
+      "description": "One project file, with how many settings are adopted or ignored. The workspace is not restored.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "file": "string",
+        "adopted": "unsignedInteger",
+        "ignored": "unsignedInteger"
+      }
+    },
+    {
+      "id": "desktop.science.rproj.summaryMany",
+      "description": "The selected project file when the folder contains other project files.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "file": "string",
+        "count": "unsignedInteger",
+        "adopted": "unsignedInteger",
+        "ignored": "unsignedInteger"
+      }
+    },
+    {
+      "id": "desktop.science.rproj.summaryManyTruncated",
+      "description": "The selected project file when the folder has more project files than the list shows.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "file": "string"
+      }
+    },
+    {
+      "id": "desktop.science.rproj.summaryNone",
+      "description": "The folder has no RStudio project file. The workspace is not restored and no project script runs.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.rproj.summaryNotFile",
+      "description": "The selected project entry is not a file. The workspace is not restored.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "file": "string"
+      }
+    },
+    {
+      "id": "desktop.science.rproj.summaryTooLarge",
+      "description": "The selected project file is too large to read. The workspace is not restored.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "file": "string"
+      }
+    },
+    {
+      "id": "desktop.science.rproj.summaryMalformed",
+      "description": "The selected project file cannot be read at a line. The workspace is not restored.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "file": "string",
+        "line": "unsignedInteger"
+      }
+    },
+    {
+      "id": "desktop.science.rproj.summaryEncoding",
+      "description": "The encoding entry in the selected project file is invalid. The workspace is not restored.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "file": "string",
+        "line": "unsignedInteger"
+      }
+    },
+    {
+      "id": "desktop.science.rproj.selected",
+      "description": "Names the project file the session would use.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "file": "string"
+      }
+    },
+    {
+      "id": "desktop.science.rproj.others",
+      "description": "How many other project files in the folder are not used.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "count": "unsignedInteger"
+      }
+    },
+    {
+      "id": "desktop.science.rproj.othersTruncated",
+      "description": "The folder has more project files than the list shows.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.rproj.adoptedHeading",
+      "description": "Heading for project settings the R session reads.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.rproj.adoptedEncoding",
+      "description": "The Encoding value the session reads, and that R applies it only when it recognizes the name.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "value": "string",
+        "line": "unsignedInteger"
+      }
+    },
+    {
+      "id": "desktop.science.rproj.adoptedNone",
+      "description": "The session does not adopt any setting from the project file.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.rproj.ignoredHeading",
+      "description": "Heading for project settings the session does not apply.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.rproj.ignoredEmpty",
+      "description": "The project file has no settings besides one the session reads.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.rproj.restore",
+      "description": "Label for the workspace restore option.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.rproj.restoreValue",
+      "description": "The effective workspace restore option. OpenIDE does not restore the workspace.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.rproj.restoreHelp",
+      "description": "Explains that R starts with --vanilla, ignores workspace and history settings, and does not run project scripts. An untrusted project does not start a session.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.rproj.requested",
+      "description": "A restore setting stored in the project file is not applied.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "name": "string",
+        "value": "string"
+      }
+    },
+    {
+      "id": "desktop.science.rproj.requestedEmpty",
+      "description": "A restore setting in the project file has an empty value and is not applied.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.rproj.untrusted",
+      "description": "The project is not trusted, so project scripts are not run.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.rproj.encodingCorrupt",
+      "description": "The encoding entry at a line is invalid, so it is not adopted.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "line": "unsignedInteger"
+      }
+    },
+    {
+      "id": "desktop.science.rproj.malformedDetail",
+      "description": "The project file cannot be read at a line.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "line": "unsignedInteger"
+      }
+    },
+    {
+      "id": "desktop.science.rproj.emptyValue",
+      "description": "A project setting has an empty value.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.rproj.fieldsTruncated",
+      "description": "Some project settings are not shown in the list.",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.rproj.open": "R project options",
+      "desktop.science.rproj.loading": "Reading the R project file",
+      "desktop.science.rproj.readFailed": "The R project file could not be read. The workspace is not restored, and project scripts are not run.",
+      "desktop.science.rproj.summary": "{file}: {adopted} adopted, {ignored} ignored. The workspace is not restored.",
+      "desktop.science.rproj.summaryMany": "Selected {file}. {count} other project files are not used. {adopted} adopted, {ignored} ignored.",
+      "desktop.science.rproj.summaryManyTruncated": "Selected {file}. This folder has more project files than are listed. The workspace is not restored.",
+      "desktop.science.rproj.summaryNone": "This folder has no .Rproj file. The workspace is not restored, and project scripts are not run.",
+      "desktop.science.rproj.summaryNotFile": "{file} is not a project file. The workspace is not restored.",
+      "desktop.science.rproj.summaryTooLarge": "{file} is too large to read. The workspace is not restored.",
+      "desktop.science.rproj.summaryMalformed": "{file} could not be read at line {line}. The workspace is not restored.",
+      "desktop.science.rproj.summaryEncoding": "The encoding entry in {file} at line {line} is invalid. The workspace is not restored.",
+      "desktop.science.rproj.selected": "Selected {file}",
+      "desktop.science.rproj.others": "{count} other project files in this folder are not used.",
+      "desktop.science.rproj.othersTruncated": "This folder has more project files than this list shows.",
+      "desktop.science.rproj.adoptedHeading": "Adopted",
+      "desktop.science.rproj.adoptedEncoding": "Encoding {value}, line {line}. The session reads this name and applies it only when R recognizes it.",
+      "desktop.science.rproj.adoptedNone": "The session does not adopt any project setting.",
+      "desktop.science.rproj.ignoredHeading": "Ignored",
+      "desktop.science.rproj.ignoredEmpty": "No other settings.",
+      "desktop.science.rproj.restore": "Workspace restore",
+      "desktop.science.rproj.restoreValue": "Do not restore",
+      "desktop.science.rproj.restoreHelp": "OpenIDE starts R with --vanilla. It does not apply RestoreWorkspace, SaveWorkspace, or history settings from the project file, and it does not run .Rprofile or other project scripts. An untrusted project does not start a session.",
+      "desktop.science.rproj.requested": "{name} is {value} in the project file and is not applied.",
+      "desktop.science.rproj.requestedEmpty": "{name} is empty in the project file and is not applied.",
+      "desktop.science.rproj.untrusted": "This project is not trusted. Project scripts are not run.",
+      "desktop.science.rproj.encodingCorrupt": "The encoding entry at line {line} is invalid, so it is not adopted.",
+      "desktop.science.rproj.malformedDetail": "The project file could not be read at line {line}.",
+      "desktop.science.rproj.emptyValue": "Empty",
+      "desktop.science.rproj.fieldsTruncated": "Some settings are not listed."
+    },
+    "zh-CN": {
+      "desktop.science.rproj.open": "R 项目选项",
+      "desktop.science.rproj.loading": "正在读取 R 项目文件",
+      "desktop.science.rproj.readFailed": "无法读取 R 项目文件。不会恢复工作区，也不会执行项目脚本。",
+      "desktop.science.rproj.summary": "{file}：已采用 {adopted} 项，已忽略 {ignored} 项。不恢复工作区。",
+      "desktop.science.rproj.summaryMany": "已选择 {file}。另有 {count} 个项目文件未使用。已采用 {adopted} 项，已忽略 {ignored} 项。",
+      "desktop.science.rproj.summaryManyTruncated": "已选择 {file}。此文件夹中的项目文件超过列表所显示的数量。不恢复工作区。",
+      "desktop.science.rproj.summaryNone": "此文件夹没有 .Rproj 文件。不恢复工作区，也不执行项目脚本。",
+      "desktop.science.rproj.summaryNotFile": "{file} 不是项目文件。不恢复工作区。",
+      "desktop.science.rproj.summaryTooLarge": "{file} 太大，无法读取。不恢复工作区。",
+      "desktop.science.rproj.summaryMalformed": "无法读取 {file} 的第 {line} 行。不恢复工作区。",
+      "desktop.science.rproj.summaryEncoding": "{file} 第 {line} 行的编码条目无效。不恢复工作区。",
+      "desktop.science.rproj.selected": "已选择 {file}",
+      "desktop.science.rproj.others": "此文件夹中另有 {count} 个项目文件未使用。",
+      "desktop.science.rproj.othersTruncated": "此文件夹中的项目文件超过列表所显示的数量。",
+      "desktop.science.rproj.adoptedHeading": "已采用",
+      "desktop.science.rproj.adoptedEncoding": "编码 {value}，第 {line} 行。会话会读取此名称，仅当 R 认识它时才会生效。",
+      "desktop.science.rproj.adoptedNone": "会话不采用任何项目设置。",
+      "desktop.science.rproj.ignoredHeading": "已忽略",
+      "desktop.science.rproj.ignoredEmpty": "没有其他设置。",
+      "desktop.science.rproj.restore": "工作区恢复",
+      "desktop.science.rproj.restoreValue": "不恢复",
+      "desktop.science.rproj.restoreHelp": "OpenIDE 使用 --vanilla 启动 R。不会采用项目文件中的 RestoreWorkspace、SaveWorkspace 或历史设置，也不会执行 .Rprofile 或其他项目脚本。未受信任的项目不会启动会话。",
+      "desktop.science.rproj.requested": "项目文件中的 {name} 为 {value}，不会采用。",
+      "desktop.science.rproj.requestedEmpty": "项目文件中的 {name} 为空，不会采用。",
+      "desktop.science.rproj.untrusted": "此项目未受信任，不会执行项目脚本。",
+      "desktop.science.rproj.encodingCorrupt": "第 {line} 行的编码条目无效，因此不会采用。",
+      "desktop.science.rproj.malformedDetail": "无法读取项目文件的第 {line} 行。",
+      "desktop.science.rproj.emptyValue": "空",
+      "desktop.science.rproj.fieldsTruncated": "部分设置未列出。"
+    }
+  }
+}

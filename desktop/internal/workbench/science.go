@@ -45,6 +45,7 @@ type scienceState struct {
 	packages           []datasession.Package
 	tables             scienceTables
 	panels             sciencePanels
+	rproj              scienceRprojState
 	scienceViewers
 }
 

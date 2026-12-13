@@ -103,6 +103,10 @@ func (a *App) scienceObjectBar(c ui.C, p *project) {
 		bar(c.Part("search")).Children(search)
 		bar(c.Part("toolbar")).Height(shellHideSize + 4).Justify(ui.End).Children(controls)
 	}
+	if scienceRprojVisible(p) {
+		a.ensureScienceRproj(p)
+		a.scienceRprojBar(c, p)
+	}
 	v.sync(v.items(s), s.panels.tablesOnly)
 	if v.filtering() {
 		message := i18n.SharedFormat(lang, "desktop.science.objects.matches", map[string]string{
