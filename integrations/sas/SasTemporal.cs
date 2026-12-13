@@ -52,6 +52,9 @@ internal static class SasTemporal
         var pattern = unit switch { Unit.Date => DatePattern, Unit.Time => TimePattern, _ => DateTimePattern };
         if (!DateTime.TryParseExact(value, pattern, Invariant, DateTimeStyles.NoCurrentDateDefault, out var date))
             return false;
+        // Some runtimes accept 24:00:00 as the next midnight. SAS time of day
+        // stops at 23:59:59, so the formatted value must be the original text.
+        if (date.ToString(pattern, Invariant) != value) return false;
         result = unit switch
         {
             Unit.Date => (date - Epoch).Days,

@@ -190,7 +190,9 @@ internal static class Session
             return secondsOrDays.ToString(CultureInfo.InvariantCulture);
         const NumberStyles styles = NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent | NumberStyles.AllowLeadingSign;
         if (!double.TryParse(value.Trim(' '), styles, CultureInfo.InvariantCulture, out var number) || !double.IsFinite(number))
-            throw new InvalidDataException(Message("Expected a finite number in the SAS filter.", "SAS 数值列筛选需要有限数值。"));
+            throw new InvalidDataException(Message(
+                $"Column {field.Name} needs a finite number in the SAS filter.",
+                $"列 {field.Name} 的 SAS 数值筛选需要有限数值。"));
         // Emit a canonical numeric token. No part of the original expression is copied into SQL.
         return number.ToString("R", CultureInfo.InvariantCulture);
     }
@@ -211,7 +213,16 @@ internal static class Session
         if (op == "between")
         {
             if (value.Length == 0 || string.IsNullOrEmpty(upper)) throw InvalidTableRequest();
-            return $"({present} and {name} >= {FilterLiteral(field, value)} and {name} <= {FilterLiteral(field, upper)})";
+            var lowerToken = FilterLiteral(field, value);
+            var upperToken = FilterLiteral(field, upper ?? "");
+            // Character order is SAS's. Only numeric and temporal bounds have
+            // a local order, so an inverted range must not become an empty page.
+            if (field.Type != "character" &&
+                double.Parse(lowerToken, CultureInfo.InvariantCulture) > double.Parse(upperToken, CultureInfo.InvariantCulture))
+                throw new InvalidDataException(Message(
+                    $"Column {field.Name} has a reversed SAS range.",
+                    $"列 {field.Name} 的 SAS 区间上下界颠倒。"));
+            return $"({present} and {name} >= {lowerToken} and {name} <= {upperToken})";
         }
         if (op is "contains" or "not_contains" or "starts" or "ends")
         {

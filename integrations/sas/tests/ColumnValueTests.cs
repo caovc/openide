@@ -116,7 +116,61 @@ internal static class ColumnValueTests
         }) Check(SasTemporal.TryParse(format, text, out var value) && value == expected && SasTemporal.Choice(format, value) == text,
             "Temporal format failed to round trip: " + format);
         Check(!SasTemporal.TryParse("DATECODE9.", "1960-01-01", out _), "Do not guess a custom format from a prefix.");
+        Check(!SasTemporal.TryParse("TIME8.", "24:00:00", out _) &&
+            !SasTemporal.TryParse("DATETIME20.", "1960-01-01 24:00:00", out _),
+            "24:00:00 is later than a SAS time of day.");
         Console.WriteLine("PASS SAS date, time and datetime ISO conversion with lossless numeric fallbacks");
+
+        var (bounds, boundSource) = Read(new
+        {
+            filters = new[]
+            {
+                new ColumnFilter(1, "between", "2", "10"),
+                new ColumnFilter(1, "between", "14", "14"),
+                new ColumnFilter(1, "between", "1e1", "10"),
+                new ColumnFilter(1, "between", "-100", "-2"),
+                new ColumnFilter(3, "between", "2024-02-29", "2024-02-29"),
+                new ColumnFilter(4, "between", "00:00:00", "23:59:59"),
+                new ColumnFilter(5, "between", "1960-01-01 00:00:00", "1960-01-01 23:59:59"),
+                new ColumnFilter(6, "between", "z", "a")
+            }
+        }, op: "table");
+        Check(bounds.Ok && boundSource.CountQueries == 1, "Ordered bounds failed: " + bounds.Error);
+        var where = boundSource.CountSql;
+        foreach (string part in new[]
+        {
+            "'Amount'n >= 2 and 'Amount'n <= 10",
+            "'Amount'n >= 14 and 'Amount'n <= 14",
+            "'Amount'n >= 10 and 'Amount'n <= 10",
+            "'Amount'n >= -100 and 'Amount'n <= -2",
+            "'Day'n >= 23435 and 'Day'n <= 23435",
+            "'Clock'n >= 0 and 'Clock'n <= 86399",
+            "'Seen'n >= 0 and 'Seen'n <= 86399",
+            "'Region'n >= 'z' and 'Region'n <= 'a'"
+        }) Check(where.Contains(part), "Missing inclusive bound in SAS SQL: " + part + " / " + where);
+        Console.WriteLine("PASS inclusive SAS bounds, equal endpoints, leap day and literal character order");
+
+        void RejectRange(ColumnFilter filter, string column, bool reversed)
+        {
+            var (reply, workspace) = Read(new { filters = new[] { filter } }, op: "table");
+            var namesField = reply.Error?.Contains(column) == true;
+            var saysReversed = reply.Error?.Contains("reversed") == true || reply.Error?.Contains("颠倒") == true;
+            Check(reply is { Ok: false } && namesField && saysReversed == reversed &&
+                workspace is { CountQueries: 0, DataQueries: 0 },
+                "Bound rejection missed the column or queried data: " + reply.Error);
+        }
+        RejectRange(new ColumnFilter(1, "between", "15", "14"), "Amount", true);
+        RejectRange(new ColumnFilter(1, "between", "1e2", "10"), "Amount", true);
+        RejectRange(new ColumnFilter(1, "between", "-2", "-100"), "Amount", true);
+        RejectRange(new ColumnFilter(3, "between", "1960-01-02", "1959-12-31"), "Day", true);
+        RejectRange(new ColumnFilter(3, "between", "2024-02-29", "2023-02-28"), "Day", true);
+        RejectRange(new ColumnFilter(4, "between", "23:59:59", "00:00:00"), "Clock", true);
+        RejectRange(new ColumnFilter(5, "between", "1960-01-02 00:00:00", "1960-01-01 23:59:59"), "Seen", true);
+        RejectRange(new ColumnFilter(1, "ge", "NaN"), "Amount", false);
+        RejectRange(new ColumnFilter(3, "eq", "2023-02-29"), "Day", false);
+        RejectRange(new ColumnFilter(4, "le", "24:00:00"), "Clock", false);
+        RejectRange(new ColumnFilter(4, "between", "00:00:00", "24:00:00"), "Clock", false);
+        Console.WriteLine("PASS reversed SAS ranges name the column and do not query");
 
         static void Reject(object input)
         {
@@ -136,7 +190,8 @@ internal static class ColumnValueTests
             new ColumnFilter(2, "in", Values: [max + "1"]), new ColumnFilter(1, "not_in", Values: ["1; %run;"]),
             new ColumnFilter(1, "between", "0", ""), new ColumnFilter(2, "between", "", "z"),
             new ColumnFilter(2, "between", "a", "\r"), new ColumnFilter(2, "between", "a", max + "1"),
-            new ColumnFilter(1, "between", "1", "2; run;"), new ColumnFilter(1, "eq", "1960-01-01"),
+            new ColumnFilter(1, "between", "1", "2; run;"), new ColumnFilter(1, "between", "15", "14"),
+            new ColumnFilter(1, "eq", "1960-01-01"),
             new ColumnFilter(3, "eq", "2023-02-29"), new ColumnFilter(4, "le", "24:00:00"),
             new ColumnFilter(5, "eq", "1960-01-02"), new ColumnFilter(5, "in", Values: ["1960-01-02 00:00:00; run;"])
         }) Reject(new { valueColumn = 1, filters = new[] { invalid } });
