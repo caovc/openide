@@ -2207,6 +2207,77 @@ draw()`));
   }
 });
 
+test("plot source returns the recorded line only while the document version still matches", { timeout: 40000 }, async t => {
+  const { project, open } = fixture(t);
+  const secret = "秘密标记";
+  writeFileSync(join(project, "analysis.R"), `# ${secret}\ndraws <- 999\nplot(1:4)\n`);
+  writeFileSync(join(dirname(project), "secret.R"), `${secret}\n`);
+  const session = open();
+  const replies = [];
+  const send = async request => {
+    const reply = await session.send(request);
+    replies.push(reply);
+    return reply;
+  };
+  try {
+    const plotted = await send({
+      ...execute('draws <- 1; plot(1:4, type = "l"); plot(2:5, type = "l")'),
+      plotSource: { path: "analysis.R", line: 2, version: "v1" },
+    });
+    assert.ok(plotted.ok, plotted.error);
+    assert.equal(plotted.plots.length, 2);
+    const names = plotted.plots.map(file => basename(file));
+    const png = readFileSync(plotted.plots[0]);
+    const located = [];
+    for (const name of names) {
+      const reply = await send({ op: "plotSource", name, version: "v1" });
+      assert.ok(reply.ok, reply.error);
+      located.push(reply.plotSource);
+    }
+    assert.deepEqual(located, names.map(() => ({ found: true, stale: false, path: "analysis.R", line: 2, version: "v1" })));
+    const stale = await send({ op: "plotSource", name: names[0], version: "v2" });
+    assert.ok(stale.ok, stale.error);
+    assert.deepEqual(stale.plotSource, { found: true, stale: true, path: "analysis.R" });
+    const injected = await send({ op: "plotSource", name: names[0], version: "v1", code: "injected <- TRUE" });
+    assert.equal(injected.ok, false);
+    assert.match(injected.error, /does not rerun drawing code/);
+    const rewritten = await send(execute('writeLines("新秘密\\n", "analysis.R")'));
+    assert.ok(rewritten.ok, rewritten.error);
+    const reread = await send({ op: "plotSource", name: names[0], version: "v1" });
+    assert.deepEqual(reread.plotSource, { found: true, stale: false, path: "analysis.R", line: 2, version: "v1" });
+    const removed = await send(execute('file.remove("analysis.R")'));
+    assert.ok(removed.ok, removed.error);
+    const missing = await send({ op: "plotSource", name: names[0], version: "v1" });
+    assert.ok(missing.ok, missing.error);
+    assert.deepEqual(missing.plotSource, { found: false });
+    assert.deepEqual(readFileSync(plotted.plots[0]), png);
+    const outside = await send({
+      ...execute('outside <- 1; plot(1:3, type = "l")'),
+      plotSource: { path: "../secret.R", line: 1, version: "v1" },
+    });
+    assert.ok(outside.ok, outside.error);
+    assert.equal(outside.plots.length, 1);
+    const hidden = await send({ op: "plotSource", name: basename(outside.plots[0]), version: "v1" });
+    assert.deepEqual(hidden.plotSource, { found: false });
+    const escaped = await send({ op: "plotSource", name: "../secret.R", version: "v1" });
+    assert.equal(escaped.ok, false);
+    assert.match(escaped.error, /Unknown plot/);
+    const malformed = await send({
+      ...execute("ran <- 1; plot(1:2, type = 'l')"),
+      plotSource: { path: "analysis.R", line: "bad", version: "v1" },
+    });
+    assert.equal(malformed.ok, false);
+    assert.match(malformed.error, /Invalid plot source/);
+    assert.equal(malformed.plots.length, 0);
+    const state = await send(execute('cat(draws, exists("injected"), exists("ran"), exists("outside"), sep = "|")'));
+    assert.equal(state.output, "1|FALSE|FALSE|TRUE");
+    assert.equal(readFileSync(plotted.plots[0]).subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    assert.doesNotMatch(JSON.stringify(replies), /秘密标记|新秘密|draws <- 999/);
+  } finally {
+    await session.stop();
+  }
+});
+
 test("date comparisons reject impossible calendar dates and reversed bounds even on another page", t => {
   const { run } = fixture(t);
   const requests = [

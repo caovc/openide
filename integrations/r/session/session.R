@@ -2152,6 +2152,10 @@ local({
   # known native base-graphics operations with ordinary data arguments.
   vector_formats <- if (isTRUE(capabilities("cairo"))) c("pdf", "svg") else "pdf"
   vector_cache <- list()
+  # Declared by the editor for the submission that drew the figure. This is
+  # a location and a document version, never the source text or code to replay.
+  active_plot_source <- NULL
+  plot_sources <- list()
   vector_symbols <- c(
     "C_plot_new", "C_plot_window", "C_plotXY", "C_axis", "C_box", "C_title",
     "C_abline", "C_arrows", "C_clip", "C_layout", "C_mtext", "C_par", "C_path",
@@ -2217,8 +2221,77 @@ local({
     vector_cache[[basename(path)]] <<- entry
     while (length(vector_cache) > 25L ||
            sum(vapply(vector_cache, function(x) x$bytes, numeric(1L))) > 32 * 1024^2) {
+      dropped <- names(vector_cache)[[1L]]
       vector_cache[[1L]] <<- NULL
+      plot_sources[[dropped]] <<- NULL
     }
+  }
+
+  # A source path is a relative file inside the trusted project. Links and
+  # paths that leave the project are not recorded; the PNG is still kept.
+  project_plot_file <- function(path) {
+    if (!is.character(path) || length(path) != 1L || is.na(path) || !nzchar(path) ||
+        nchar(path, "bytes") > 4096L || Encoding(path) == "bytes" || !validUTF8(path) ||
+        grepl("[[:cntrl:]\\\\]", path) || startsWith(path, "/") || grepl("^[A-Za-z]:", path)) {
+      return(FALSE)
+    }
+    parts <- strsplit(path, "/", fixed = TRUE)[[1L]]
+    if (!length(parts) || any(!nzchar(parts) | parts %in% c(".", ".."))) return(FALSE)
+    full <- file.path(project, path)
+    # This R returns "" for an ordinary file. Only a non-empty target is a link.
+    link <- suppressWarnings(Sys.readlink(full))
+    if (length(link) == 1L && !is.na(link) && nzchar(link)) return(FALSE)
+    info <- suppressWarnings(file.info(full, extra_cols = FALSE))
+    if (is.na(info$isdir[1L]) || isTRUE(info$isdir[1L])) return(FALSE)
+    root <- tryCatch(normalizePath(project, winslash = "/", mustWork = TRUE), error = function(e) "")
+    normalized <- tryCatch(normalizePath(full, winslash = "/", mustWork = TRUE), error = function(e) "")
+    nzchar(root) && nzchar(normalized) && startsWith(normalized, paste0(root, "/"))
+  }
+
+  accepted_plot_source <- function(raw) {
+    if (is.null(raw)) return(NULL)
+    if (!is.list(raw) || is.null(names(raw)) || anyDuplicated(names(raw)) ||
+        !identical(sort(names(raw), method = "radix"), c("line", "path", "version"))) {
+      stop("Invalid plot source")
+    }
+    path <- raw[["path"]]
+    version <- raw[["version"]]
+    line <- raw[["line"]]
+    if (!is.character(path) || length(path) != 1L || is.na(path) ||
+        !is.character(version) || length(version) != 1L || is.na(version) || !nzchar(version) ||
+        nchar(version, "bytes") > 128L || Encoding(version) == "bytes" || !validUTF8(version) ||
+        grepl("[[:cntrl:]]", version) ||
+        !is.numeric(line) || length(line) != 1L || is.na(line) || !is.finite(line) ||
+        line < 1 || line > 10000000 || line != floor(line)) {
+      stop("Invalid plot source")
+    }
+    if (!project_plot_file(path)) return(NULL)
+    list(path = path, line = as.integer(line), version = version)
+  }
+
+  publish_plot_source <- function(request, plot_name) {
+    if ("code" %in% names(request)) stop("Plot source does not rerun drawing code")
+    if (!nzchar(plot_name) || grepl("[/\\\\]", plot_name) || !plot_name %in% names(vector_cache)) {
+      stop("Unknown plot")
+    }
+    version <- request[["version"]]
+    if (!is.character(version) || length(version) != 1L || is.na(version) || !nzchar(version) ||
+        nchar(version, "bytes") > 128L || Encoding(version) == "bytes" || !validUTF8(version) ||
+        grepl("[[:cntrl:]]", version)) {
+      stop("Invalid plot source")
+    }
+    entry <- plot_sources[[plot_name]]
+    # Existence is checked again here. The file body is never read or evaluated.
+    if (is.null(entry) || !project_plot_file(entry$path)) {
+      reply$plotSource <<- list(found = FALSE)
+      return(invisible(NULL))
+    }
+    if (!identical(version, entry$version)) {
+      reply$plotSource <<- list(found = TRUE, stale = TRUE, path = entry$path)
+      return(invisible(NULL))
+    }
+    reply$plotSource <<- list(found = TRUE, stale = FALSE, path = entry$path,
+                              line = entry$line, version = entry$version)
   }
 
   # Cairo rejects a page below one point. 32768 inches is the largest
@@ -2281,6 +2354,7 @@ local({
     if (file.exists(path)) {
       plots[[length(plots) + 1L]] <<- path
       remember_plot(path, current)
+      if (!is.null(active_plot_source)) plot_sources[[basename(path)]] <<- active_plot_source
     }
   }
   setHook("before.plot.new", capture_plot)
@@ -2431,7 +2505,10 @@ local({
         welcome()
         project_info()
       },
-      execute = execute(text_field(request$code, required = TRUE)),
+      execute = {
+        active_plot_source <<- accepted_plot_source(request[["plotSource"]])
+        execute(text_field(request$code, required = TRUE))
+      },
       exportPlot = {
         format <- text_field(request[["format"]], required = TRUE)
         # Both edges travel together. Omitting them keeps the recorded page.
@@ -2442,6 +2519,7 @@ local({
         }
         reply$plotExport <<- export_plot(name, format, page[[1L]], page[[2L]])
       },
+      plotSource = publish_plot_source(request, name),
       objects = NULL,
       clearObjects = clear_objects(request[["expectedObjects"]]),
       environment = reply$environmentObjects <<- objects(env, pkg$members, TRUE),
@@ -2598,6 +2676,7 @@ local({
     request[["streamConsole"]] <- NULL
     request[["interactiveInput"]] <- NULL
     plots <<- list()
+    on.exit(active_plot_source <<- NULL, add = TRUE)
     if (!ark && identical(request$op, "execute") && isTRUE(request[["interruptible"]]) && nzchar(reply_prefix)) {
       # Only the desktop opts into this extra frame. It must match both
       # the submitted request and the host-owned process before SIGINT.
