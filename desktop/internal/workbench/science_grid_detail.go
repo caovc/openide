@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/vivaui/viva/ui"
@@ -12,12 +13,17 @@ import (
 )
 
 type gridDetail struct {
-	structures  map[[2]int]string
-	fields      ui.ListState
-	view        textview.View
-	lines       textview.Strings
-	row, column int
-	start, end  int
+	structures    map[[2]int]string
+	fields        ui.ListState
+	search        ui.Field
+	view          textview.View
+	lines         textview.Strings
+	row, column   int
+	start, end    int
+	originRow     int
+	originColumn  int
+	outside       bool
+	outsideNumber int
 }
 
 // The row inspector is the only consumer of the structural previews. Build
@@ -45,6 +51,14 @@ func (g *scienceGrid) showDetail() {
 		g.state.Select(0)
 		g.selected.Add(0)
 		g.state.Scroll.ScrollTo(0)
+	}
+	if !g.inspecting {
+		column := g.active
+		if column < 1 || column >= len(g.columns) {
+			column = 1
+		}
+		g.detail.originRow = g.currentRow()
+		g.detail.originColumn = column
 	}
 	g.inspecting = true
 	g.focusColumn(max(1, g.active), true)
@@ -93,7 +107,6 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid) {
 	if g.currentRow() < 0 || g.active < 1 {
 		g.showDetail()
 	}
-	row := g.currentRow()
 	right := ui.Column(c).FillHeight().Shrink(0).Clip().Background(a.colors.Panel)
 	if g.viewport >= 580 {
 		right = right.Width(min(max(g.viewport*0.3, 280), 440))
@@ -102,43 +115,94 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid) {
 	}
 	right.Children(func() {
 		ui.Row(c).FillWidth().Height(28).Shrink(0).PadX(8).Gap(4).Items(ui.Center).Background(a.colors.Hover).Children(func() {
-			title := i18n.SharedFormat(lang, "desktop.scienceGrid.row", map[string]string{"row": strconv.Itoa(g.page.Offset + row + 1)})
-			if name := g.rowName(row); name != "" {
+			rowNow := g.currentRow()
+			if _, clicked := a.toolIconButton(c.Part("record-previous"), i18n.Shared(lang, "desktop.science.grid.record.previous"), icons.ChevronUp, false, rowNow <= 0); clicked {
+				g.stepRecord(-1)
+			}
+			rowNow = g.currentRow()
+			if _, clicked := a.toolIconButton(c.Part("record-next"), i18n.Shared(lang, "desktop.science.grid.record.next"), icons.ChevronDown, false, rowNow < 0 || rowNow+1 >= g.Len()); clicked {
+				g.stepRecord(1)
+			}
+			rowNow = g.currentRow()
+			title := i18n.SharedFormat(lang, "desktop.scienceGrid.row", map[string]string{"row": strconv.Itoa(g.page.Offset + rowNow + 1)})
+			if name := g.rowName(rowNow); name != "" {
 				title += "  " + gridText(name)
 			}
 			ui.Text(c, title).Bold().Grow(1).Shrink(1).Ellipsis().EllipsisTooltip(true)
 			if _, clicked := a.toolIconButton(c.Part("close"), i18n.Shared(lang, "desktop.scienceGrid.close"), icons.X, false, false); clicked {
-				g.inspecting = false
+				g.closeDetail()
 			}
 		})
-		d.fields.Label = func(i int) string { return g.titles[i+1] }
-		ui.List(c.Part("fields"), &d.fields, len(g.page.Columns), func(line ui.ListRow) {
-			column := line.Index + 1
+		search := i18n.Shared(lang, "desktop.science.grid.record.search")
+		ui.Row(c).FillWidth().Height(28).Shrink(0).PadX(8).Items(ui.Center).Children(func() {
+			ui.TextField(c, &d.search, search, search).MinWidth(0).Grow(1).Tooltip(search)
+		})
+		row := g.currentRow()
+		fields := g.recordFields(d.search.Text())
+		d.fields.Label = func(i int) string {
+			if i < 0 || i >= len(fields) || fields[i].Column.Name == "" {
+				if i >= 0 && i < len(fields) {
+					return strconv.Itoa(fields[i].Number)
+				}
+				return ""
+			}
+			return fields[i].Column.Name
+		}
+		ui.List(c.Part("fields"), &d.fields, len(fields), func(line ui.ListRow) {
+			field := fields[line.Index]
+			chosen := d.outside && field.Number == d.outsideNumber || !d.outside && field.Local > 0 && field.Local == g.active
 			box := line.Element.FillWidth().Height(24).PadX(8).Items(ui.Center).Gap(8)
-			if column == g.active {
+			if chosen {
 				box = box.Background(a.colors.Selection)
 			} else {
 				box = box.Hover(ui.Look{}.Background(a.colors.Hover))
 			}
 			box.Children(func() {
-				name, _ := g.headerText(column)
-				icon, ink := a.scienceColumnIcon(g.page.Columns[line.Index])
+				icon, ink := a.scienceColumnIcon(field.Column)
 				ui.Icon(line.C, icon).Size(14, 14).Color(ink).Shrink(0)
-				ui.Text(line.C, name).WidthPercent(40).Shrink(1).Ellipsis().EllipsisTooltip(true)
-				text := ui.Text(line.C, g.Cell(row, column)).MinWidth(0).Grow(1).Shrink(1).Ellipsis().EllipsisTooltip(true)
-				if g.raw(row, column) == nil {
+				ui.Text(line.C, strconv.Itoa(field.Number)).Shrink(0).Color(a.colors.Subtle)
+				ui.Text(line.C, recordColumnName(lang, field.Column, field.Number)).WidthPercent(40).Shrink(1).Ellipsis().EllipsisTooltip(true)
+				shown, subtle := recordFieldShown(lang, field)
+				text := ui.Text(line.C, shown).MinWidth(0).Grow(1).Shrink(1).Ellipsis().EllipsisTooltip(true)
+				if subtle {
 					text.Color(a.colors.Subtle)
 				}
 			})
 		}).Scrollbars().Label(i18n.Shared(lang, "desktop.scienceGrid.fields")).FillWidth().HeightPercent(36).Shrink(1).MinHeight(0)
-		if d.fields.Changed() && d.fields.Selected() >= 0 {
-			g.startCells(row, d.fields.Selected()+1, true)
+		if selected := d.fields.Selected(); d.fields.Changed() && selected >= 0 && selected < len(fields) {
+			field := fields[selected]
+			if field.Loaded {
+				d.outside = false
+				d.outsideNumber = 0
+				g.startCells(g.currentRow(), field.Local, true)
+			} else {
+				d.outside = true
+				d.outsideNumber = field.Number
+			}
 		}
 		ui.Divider(c)
+		if d.outside {
+			var field gridRecordField
+			found := false
+			for _, item := range fields {
+				if !item.Loaded && item.Number == d.outsideNumber {
+					field, found = item, true
+					break
+				}
+			}
+			if !found {
+				d.outside = false
+			} else {
+				a.recordFieldHeading(c, field.Column, field.Number, nil)
+				ui.Text(c, i18n.Shared(lang, "desktop.science.grid.record.unloaded")).PadX(8).FillWidth().Color(a.colors.Subtle).Ellipsis()
+				return
+			}
+		}
 		value, ok := g.currentCell()
 		if !ok {
 			return
 		}
+		row = g.currentRow()
 		structure := g.structure(row, g.active)
 		if structure != "" {
 			value = structure
@@ -147,9 +211,8 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid) {
 			d.row, d.column = row, g.active
 			d.load(value, 0)
 		}
-		label, _ := g.headerText(g.active)
-		ui.Row(c).FillWidth().Height(28).Shrink(0).PadX(8).Items(ui.Center).Gap(4).Children(func() {
-			ui.Text(c, label).Bold().MinWidth(0).Grow(1).Shrink(1).Ellipsis().EllipsisTooltip(true)
+		col := g.page.Columns[g.active-1]
+		a.recordFieldHeading(c, col, g.page.ColumnOffset+g.active, func() {
 			if structure != "" {
 				ui.Text(c, i18n.Shared(lang, "desktop.science.grid.structure")).Color(a.colors.Subtle).Shrink(0)
 				if _, clicked := a.toolIconButton(c.Part("copy-structure"), i18n.Shared(lang, "desktop.science.grid.copyStructure"), icons.Copy, false, false); clicked {
@@ -184,11 +247,50 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid) {
 		}
 		font := a.outputFont()
 		spec := textview.Spec{
-			Label: label, Source: d.lines, Revision: 1, Scroll: true, Wrap: true,
+			Label: recordColumnName(lang, col, g.page.ColumnOffset+g.active), Source: d.lines, Revision: 1, Scroll: true, Wrap: true,
 			Font: font.textStyle(), LineHeight: font.lineHeight(c.Canvas()), PadX: 8, PadY: 4,
 			Selection: a.colors.Selection, Copy: a.copyMenuText,
 		}
 		spec.Font.Color = a.colors.Text
 		d.view.Declare(c.Part("value"), spec).FillWidth().Grow(1).Shrink(1).MinHeight(0)
 	})
+}
+
+func recordColumnName(lang i18n.Language, col datasession.Column, number int) string {
+	if col.Name != "" {
+		return col.Name
+	}
+	return i18n.SharedFormat(lang, "desktop.scienceGrid.unnamed", map[string]string{"index": strconv.Itoa(number)})
+}
+
+func recordFieldShown(lang i18n.Language, field gridRecordField) (string, bool) {
+	if !field.Loaded {
+		return i18n.Shared(lang, "desktop.science.grid.record.unloaded"), true
+	}
+	if field.Missing {
+		return i18n.Shared(lang, "desktop.scienceGrid.missingValue"), true
+	}
+	if field.Value == "" {
+		return i18n.Shared(lang, "desktop.scienceGrid.emptyString"), true
+	}
+	return gridText(field.Value), false
+}
+
+// Name, label and type stay on separate lines. The trailing actions sit on
+// the name line; an unread catalog column has none.
+func (a *App) recordFieldHeading(c ui.C, col datasession.Column, number int, trailing func()) {
+	lang := a.language()
+	ui.Row(c).FillWidth().Height(28).Shrink(0).PadX(8).Items(ui.Center).Gap(4).Children(func() {
+		ui.Text(c, strconv.Itoa(number)).Color(a.colors.Subtle).Shrink(0)
+		ui.Text(c, recordColumnName(lang, col, number)).Bold().MinWidth(0).Grow(1).Shrink(1).Ellipsis().EllipsisTooltip(true)
+		if trailing != nil {
+			trailing()
+		}
+	})
+	if label := strings.TrimSpace(col.Label); label != "" {
+		ui.Text(c, label).PadX(8).FillWidth().Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
+	}
+	if col.Type != "" {
+		ui.Text(c, col.Type).PadX(8).FillWidth().Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
+	}
 }

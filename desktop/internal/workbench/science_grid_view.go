@@ -177,7 +177,7 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 		a.scienceGridOverview(c.Part("overview"), g, busy, send)
 		if _, clicked := a.toolIconButton(c.Part("inspect"), i18n.Shared(lang, "desktop.scienceGrid.details"), icons.PanelRight, g.inspecting, g.Len() == 0 || len(g.page.Columns) == 0); clicked {
 			if g.inspecting {
-				g.inspecting = false
+				g.closeDetail()
 			} else {
 				g.showDetail()
 			}

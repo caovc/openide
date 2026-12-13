@@ -147,8 +147,12 @@ func (g *scienceGrid) focusColumn(column int, reveal bool) {
 	if column == 0 {
 		return
 	}
-	g.detail.fields.Select(column - 1)
-	g.detail.fields.ScrollIntoView(column - 1)
+	if !g.detail.outside {
+		if index := g.recordListIndex(column); index >= 0 {
+			g.detail.fields.Select(index)
+			g.detail.fields.ScrollIntoView(index)
+		}
+	}
 	if !reveal || g.columnFrozen(column) {
 		return
 	}

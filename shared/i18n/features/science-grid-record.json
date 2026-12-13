@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.record.search",
+      "description": "Search box in the row inspector for column names and labels, including columns outside the loaded window",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.record.previous",
+      "description": "Move the row inspector to the previous loaded record in the current sort",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.record.next",
+      "description": "Move the row inspector to the next loaded record in the current sort",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.record.unloaded",
+      "description": "The record field is outside the loaded column window, so its value was not read",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.record.search": "Search names and labels",
+      "desktop.science.grid.record.previous": "Previous record",
+      "desktop.science.grid.record.next": "Next record",
+      "desktop.science.grid.record.unloaded": "This column is outside the loaded window, so its value was not read"
+    },
+    "zh-CN": {
+      "desktop.science.grid.record.search": "搜索列名和标签",
+      "desktop.science.grid.record.previous": "上一条记录",
+      "desktop.science.grid.record.next": "下一条记录",
+      "desktop.science.grid.record.unloaded": "该列不在当前列窗口，未读取原值"
+    }
+  }
+}
