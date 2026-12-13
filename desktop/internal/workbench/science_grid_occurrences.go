@@ -25,6 +25,23 @@ func gridNextOccurrenceKey(event gfx.KeyEvent) bool {
 	return event.Modifiers == modifiers && strings.EqualFold(event.Text, key)
 }
 
+// The chord matches the editor's unselect-occurrence default: Control+Shift+G
+// on macOS, Alt+Shift+J elsewhere. It drops the row added last.
+func gridUnselectOccurrenceChord() (gfx.Modifiers, string) {
+	if runtime.GOOS == "darwin" {
+		return ui.Ctrl | ui.Shift, "g"
+	}
+	return ui.Alt | ui.Shift, "j"
+}
+
+func gridUnselectOccurrenceKey(event gfx.KeyEvent) bool {
+	if event.Release || event.Text == "" {
+		return false
+	}
+	modifiers, key := gridUnselectOccurrenceChord()
+	return event.Modifiers == modifiers && strings.EqualFold(event.Text, key)
+}
+
 // Compare the session's returned text. A missing cell is a nil pointer, not
 // the placeholder drawn in the grid, and an empty string is a different value.
 func sameReturnedCell(a, b *string) bool {
@@ -135,6 +152,12 @@ func (g *scienceGrid) hasNextEqualRow() bool {
 	return ok
 }
 
+// canUnselectOccurrence is true when add-next has appended at least one row
+// and that stack still is the selection. The original rows stay.
+func (g *scienceGrid) canUnselectOccurrence() bool {
+	return len(g.occurrenceRows) >= 2 && g.occurrenceRowsMatch()
+}
+
 // selectNextOccurrence adds that row to the current column span. It does not
 // filter, sort, or replace the page. The stack remembers the wrap position
 // so a later add continues forward instead of restarting at the last row.
@@ -159,6 +182,27 @@ func (g *scienceGrid) selectNextOccurrence() bool {
 	}
 	g.state.Select(row)
 	g.revealLoadedRow(row)
+	return true
+}
+
+// unselectOccurrence drops the row added last and returns focus to the
+// previous equal row. It does not filter, sort, or replace the page, and it
+// will not remove the rows that were selected before the first add.
+func (g *scienceGrid) unselectOccurrence() bool {
+	if g.stale || g.page == nil || !g.canUnselectOccurrence() {
+		return false
+	}
+	last := len(g.occurrenceRows) - 1
+	row := g.occurrenceRows[last]
+	g.occurrenceRows = g.occurrenceRows[:last]
+	g.selected.Remove(row)
+	g.state.Selection = &g.selected
+	focus := g.occurrenceRows[len(g.occurrenceRows)-1]
+	if g.cells.anchorColumn > 0 {
+		g.cells.row = focus
+	}
+	g.state.Select(focus)
+	g.revealLoadedRow(focus)
 	return true
 }
 

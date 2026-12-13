@@ -254,6 +254,10 @@ func (a *App) gridCellMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, m *gridCo
 	if menu.Item(i18n.Shared(lang, "desktop.command.addNextOccurrence")).Icon(icons.ListPlus).Keys(modifiers, key).Disabled(!g.hasNextEqualRow()).Clicked() {
 		g.selectNextOccurrence()
 	}
+	undoModifiers, undoKey := gridUnselectOccurrenceChord()
+	if menu.Item(i18n.Shared(lang, "desktop.command.unselectOccurrence")).Icon(icons.Undo2).Keys(undoModifiers, undoKey).Disabled(!g.canUnselectOccurrence()).Clicked() {
+		g.unselectOccurrence()
+	}
 	if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.details")).Icon(icons.PanelRight).Keys(0, "enter").Clicked() {
 		g.startCells(m.row, m.column, false)
 		g.showDetail()
