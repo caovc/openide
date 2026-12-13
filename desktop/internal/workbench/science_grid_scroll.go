@@ -658,6 +658,7 @@ func (g *scienceGrid) rebaseRows(delta int) {
 		if !valid(row) {
 			g.selectionDropped = true
 			g.selected.Clear()
+			g.occurrenceRows = nil
 			g.cells, g.detail = gridCells{}, gridDetail{}
 			g.inspecting, g.active = false, 0
 			g.state.Select(-1)
@@ -672,6 +673,7 @@ func (g *scienceGrid) rebaseRows(delta int) {
 			g.state.Select(current)
 		} else {
 			g.cells, g.detail = gridCells{}, gridDetail{}
+			g.occurrenceRows = nil
 			g.inspecting, g.active = false, 0
 			g.state.Select(-1)
 			current = -1
@@ -697,6 +699,7 @@ func (g *scienceGrid) rebaseRows(delta int) {
 		g.cells.anchorRow += delta
 		g.cells.row += delta
 	}
+	g.shiftOccurrenceRows(delta)
 	if current >= 0 {
 		g.state.Select(-1)
 		g.state.Select(current + delta)

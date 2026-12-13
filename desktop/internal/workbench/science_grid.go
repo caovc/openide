@@ -26,6 +26,7 @@ type scienceGrid struct {
 	summary              gridQuerySummary
 	state                ui.TableState
 	selected             ui.Selection
+	occurrenceRows       []int
 	catalog              gridCatalog
 	find                 gridFind
 	aggregate            gridAggregate
@@ -104,6 +105,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		g.filter.SetText(request.Query)
 		g.rowJump, g.columnJump = gridJump{}, gridJump{}
 		g.selected.Clear()
+		g.occurrenceRows = nil
 		g.state.Selection = &g.selected
 		g.state.Select(-1)
 		g.state.Scroll.ScrollTo(0)

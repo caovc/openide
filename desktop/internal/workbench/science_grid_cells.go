@@ -37,6 +37,7 @@ func (g *scienceGrid) startCells(row, column int, reveal bool) {
 	if row < 0 || row >= g.Len() || column < 1 || column >= len(g.columns) {
 		return
 	}
+	g.occurrenceRows = nil
 	g.cells = gridCells{anchorRow: row, anchorColumn: column, row: row}
 	// Selecting the same row again would preserve Viva's old Shift anchor.
 	g.state.Select(-1)
@@ -67,6 +68,7 @@ func (g *scienceGrid) extendCells(row, column int) {
 }
 
 func (g *scienceGrid) selectPage() {
+	g.occurrenceRows = nil
 	g.cells = gridCells{}
 	for i := range g.Len() {
 		g.selected.Add(i)
@@ -78,7 +80,8 @@ func (g *scienceGrid) selectPage() {
 func (a *App) scienceGridKey(event gfx.KeyEvent) gfx.EventResult {
 	all := event.Modifiers == ui.Primary && strings.EqualFold(event.Text, "a")
 	find := event.Modifiers == ui.Primary && strings.EqualFold(event.Text, "f")
-	if event.Release || event.Target.IsZero() || a.project == nil || !all && !find && event.Modifiers != ui.Shift {
+	next := gridNextOccurrenceKey(event)
+	if event.Release || event.Target.IsZero() || a.project == nil || !all && !find && !next && event.Modifiers != ui.Shift {
 		return gfx.EventResult{}
 	}
 	for _, tab := range a.project.science.tables.open {
@@ -88,6 +91,10 @@ func (a *App) scienceGridKey(event gfx.KeyEvent) gfx.EventResult {
 		}
 		if row, ok := event.Target.In(g.state.Rows()); !ok || row < 0 || row >= g.tableLen() {
 			continue
+		}
+		if next {
+			g.selectNextOccurrence()
+			return gfx.EventResult{Handled: true, Repaint: true}
 		}
 		if find {
 			g.toggleFind()
@@ -175,7 +182,15 @@ func (g *scienceGrid) gridCellPointer(canvas *gfx.Canvas) {
 func (g *scienceGrid) followTableRows() {
 	s := &g.cells
 	row := g.state.Selected()
+	if len(g.occurrenceRows) > 0 && !g.occurrenceRowsMatch() {
+		g.occurrenceRows = nil
+	}
 	if s.anchorColumn == 0 || !g.state.Changed() {
+		return
+	}
+	// Equal-row adds are not one filled rectangle. Keep the column span
+	// until the user actually changes which rows are selected.
+	if g.occurrenceRowsMatch() {
 		return
 	}
 	// Primary+vertical navigation moves the native focus without changing
@@ -309,6 +324,24 @@ func (g *scienceGrid) formatSelectionLabel() string {
 	return i18n.SharedFormat(g.language, "desktop.science.grid.selection", map[string]string{"rows": rows, "columns": columns})
 }
 
+// A filled rectangle paints as one block. Equal-row adds can leave holes,
+// and those holes must not be tinted as if they were selected.
+func (g *scienceGrid) contiguousCellRows() bool {
+	if g.selected.Len() == 0 {
+		return true
+	}
+	lo, hi := min(g.cells.anchorRow, g.cells.row), max(g.cells.anchorRow, g.cells.row)
+	if hi < lo || hi-lo+1 != g.selected.Len() {
+		return false
+	}
+	for row := lo; row <= hi; row++ {
+		if !g.selected.Has(row) {
+			return false
+		}
+	}
+	return true
+}
+
 // One clipped rectangle even when both endpoints are outside the viewport.
 // The pinned header and compact data rows have independent heights.
 func (a *App) drawGridCells(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect) {
@@ -338,6 +371,22 @@ func (a *App) drawGridCells(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect) {
 	}
 	canvas.Clip(band)
 	defer canvas.Unclip()
+	if !g.contiguousCellRows() {
+		for row := 0; row < g.Len(); row++ {
+			if !g.selected.Has(row) {
+				continue
+			}
+			for col := left; col <= right; col++ {
+				cell, visible := g.cellRect(row, col)
+				if !visible {
+					continue
+				}
+				canvas.Fill(cell, tint)
+				canvas.RoundedOutline(cell, 0, 1.5, ink)
+			}
+		}
+		return
+	}
 	top := min(g.cells.anchorRow, g.cells.row)
 	if local := g.frozenLocal(); local >= 0 && top > local {
 		top--
