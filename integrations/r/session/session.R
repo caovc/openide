@@ -3804,6 +3804,57 @@ local({
     list(found = FALSE, path = relative)
   }
 
+  # Chunks above the cursor end before that line. The chunk that contains
+  # the line stays out, and so does anything that chunk source would not
+  # run: another engine, engine= or child=, a missing closer, or a body
+  # over 256 KiB. The text is returned only; this does not evaluate it.
+  chunks_above <- function(lines, relative, line) {
+    items <- list()
+    open <- 0L
+    engine <- ""
+    options <- ""
+    n <- length(lines)
+    if (!n) return(items)
+    for (i in seq_len(n)) {
+      if (!open) {
+        if (i > line) break
+        header <- chunk_begin(lines[[i]])
+        if (is.null(header)) next
+        open <- i
+        engine <- header$engine
+        options <- header$options
+        next
+      }
+      if (!chunk_end(lines[[i]])) next
+      if (i < line) {
+        located <- chunk_located(lines, relative, open, i, engine, options, TRUE)
+        if (isTRUE(located$runnable)) {
+          item <- list(line = located$line, endLine = located$endLine, code = located$code)
+          if (!is.null(located$label)) item$label <- located$label
+          items[[length(items) + 1L]] <- item
+        }
+      }
+      if (i >= line) break
+      open <- 0L
+    }
+    items
+  }
+
+  publish_chunks_above <- function(request) {
+    if (any(c("code", "run", "eval", "render", "knit") %in% names(request))) {
+      stop("Chunks above does not evaluate submitted code")
+    }
+    if (!"line" %in% names(request)) stop("Invalid chunk line")
+    line <- index_field(request[["line"]], 0L, 10000000L)
+    if (line < 1L) stop("Invalid chunk line")
+    relative <- text_field(request[["path"]], required = TRUE)
+    reply$chunksAbove <<- list(
+      path = relative, line = line,
+      chunks = chunks_above(chunk_document(relative), relative, line)
+    )
+    invisible(TRUE)
+  }
+
   publish_chunk_source <- function(request) {
     if (any(c("code", "run", "eval", "render", "knit") %in% names(request))) {
       stop("Chunk source does not evaluate submitted code")
@@ -4201,6 +4252,10 @@ local({
       chunkSource = {
         if (length(path)) stop("This operation does not accept an object path")
         publish_chunk_source(request)
+      },
+      chunksAbove = {
+        if (length(path)) stop("This operation does not accept an object path")
+        publish_chunks_above(request)
       },
       renderEngine = {
         if (length(path)) stop("This operation does not accept an object path")

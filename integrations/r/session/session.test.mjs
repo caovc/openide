@@ -3984,6 +3984,176 @@ test("Quarto chunk source returns one closed R chunk without running neighbors",
   }
 });
 
+test("chunks above the cursor are returned and not run", { timeout: 40000 }, async t => {
+  const { project, open } = fixture(t);
+  const nth = (rows, text, n) => {
+    let seen = 0;
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i] === text && ++seen === n) return i + 1;
+    }
+    assert.fail(`${text} #${n}`);
+  };
+  const lines = [
+    "---",
+    "title: 报告",
+    "---",
+    "",
+    "散文 secret-markdown",
+    "",
+    "```{python}",
+    'print("secret-py")',
+    "```",
+    "",
+    "```{r}",
+    "demo <- 1",
+    "```",
+    "",
+    "```{r setup, echo=FALSE}",
+    "#| label: keep",
+    'keep <- "净 额"',
+    "```",
+    "",
+    "```{r}",
+    "```",
+    "",
+    "```{r later}",
+    "later <- 4",
+    "```",
+    "",
+    '```{r, engine="python"}',
+    'print("secret-engine")',
+    "```",
+    "",
+    "```{r, child='notes.R'}",
+    "```",
+    "",
+    "```{r broken}",
+    "bad <- {",
+    "```",
+    "",
+    "尾部 `r secret-inline`",
+  ];
+  const demoOpen = nth(lines, "```{r}", 1);
+  const demoClose = nth(lines, "demo <- 1", 1) + 1;
+  const setupOpen = nth(lines, "```{r setup, echo=FALSE}", 1);
+  const setupClose = nth(lines, 'keep <- "净 额"', 1) + 1;
+  const emptyOpen = nth(lines, "```{r}", 2);
+  const emptyClose = emptyOpen + 1;
+  const laterOpen = nth(lines, "```{r later}", 1);
+  const laterBody = nth(lines, "later <- 4", 1);
+  const laterClose = laterBody + 1;
+  const brokenOpen = nth(lines, "```{r broken}", 1);
+  const brokenClose = nth(lines, "bad <- {", 1) + 1;
+  const tail = nth(lines, "尾部 `r secret-inline`", 1);
+  assert.equal(lines[demoClose - 1], "```");
+  assert.equal(lines[setupClose - 1], "```");
+  assert.equal(lines[emptyClose - 1], "```");
+  assert.equal(lines[laterClose - 1], "```");
+  assert.equal(lines[brokenClose - 1], "```");
+  assert.equal(lines[demoClose], "");
+  const source = lines.join("\n") + "\n";
+  writeFileSync(join(project, "analysis.qmd"), source);
+  writeFileSync(join(project, "notes.R"), 'writeLines("ran-child", "ran-child.txt")\nsecret-child <- 1\n');
+  writeFileSync(join(dirname(project), "secret.qmd"), "```{r}\nsecret-out <- 1\n```\n");
+  writeFileSync(join(project, "real.qmd"), "```{r}\nsecret-link <- 1\n```\n");
+  symlinkSync(join(project, "real.qmd"), join(project, "alias.qmd"));
+
+  const demoChunk = { line: demoOpen, endLine: demoClose, code: "demo <- 1" };
+  const setupChunk = {
+    line: setupOpen,
+    endLine: setupClose,
+    code: '#| label: keep\nkeep <- "净 额"',
+    label: "setup",
+  };
+  const emptyChunk = { line: emptyOpen, endLine: emptyClose, code: "" };
+  const laterChunk = { line: laterOpen, endLine: laterClose, code: "later <- 4", label: "later" };
+  const brokenChunk = { line: brokenOpen, endLine: brokenClose, code: "bad <- {", label: "broken" };
+
+  const session = open();
+  const seen = [];
+  const send = async request => {
+    const reply = await session.send(request);
+    seen.push(reply);
+    return reply;
+  };
+  const above = (line, extra = {}) => send({ op: "chunksAbove", path: "analysis.qmd", line, ...extra });
+  try {
+    const moved = await send(execute("setwd(tempdir()); cat('moved')"));
+    assert.equal(moved.ok, true, moved.error);
+    assert.equal(moved.output, "moved");
+
+    const inside = await above(laterBody);
+    assert.equal(inside.ok, true, inside.error);
+    assert.equal(inside.output, "");
+    assert.equal(inside.log, "");
+    assert.equal(inside.objects, undefined);
+    assert.deepEqual(inside.chunksAbove, {
+      path: "analysis.qmd",
+      line: laterBody,
+      chunks: [demoChunk, setupChunk, emptyChunk],
+    });
+    assert.equal(JSON.stringify(inside.chunksAbove).includes("later <- 4"), false);
+    assert.equal(JSON.stringify(inside.chunksAbove).includes("bad <- {"), false);
+
+    const onOpen = await above(laterOpen);
+    const onClose = await above(laterClose);
+    assert.deepEqual(onOpen.chunksAbove.chunks, inside.chunksAbove.chunks);
+    assert.deepEqual(onClose.chunksAbove.chunks, inside.chunksAbove.chunks);
+
+    const afterDemo = await above(demoClose + 1);
+    assert.deepEqual(afterDemo.chunksAbove.chunks, [demoChunk]);
+    const onDemoFence = await above(demoClose);
+    assert.deepEqual(onDemoFence.chunksAbove.chunks, []);
+    const inPython = await above(nth(lines, 'print("secret-py")', 1));
+    assert.deepEqual(inPython.chunksAbove.chunks, []);
+
+    const atTail = await above(tail);
+    assert.equal(atTail.ok, true, atTail.error);
+    assert.deepEqual(atTail.chunksAbove.chunks, [
+      demoChunk, setupChunk, emptyChunk, laterChunk, brokenChunk,
+    ]);
+    assert.equal(JSON.stringify(atTail.chunksAbove).includes("secret-engine"), false);
+    assert.equal(JSON.stringify(atTail.chunksAbove).includes("notes.R"), false);
+
+    const rejected = [
+      [await above(laterBody, { code: "created <- 1" }), /does not evaluate submitted code/],
+      [await above(laterBody, { run: true }), /does not evaluate submitted code/],
+      [await above(laterBody, { render: true }), /does not evaluate submitted code/],
+      [await above(laterBody, { knit: true }), /does not evaluate submitted code/],
+      [await above(0), /Invalid chunk line/],
+      [await above("2"), /Invalid index or page size/],
+      [await send({ op: "chunksAbove", path: "../secret.qmd", line: 1 }), /regular R Markdown or Quarto file inside the project/],
+      [await send({ op: "chunksAbove", path: "alias.qmd", line: 1 }), /regular R Markdown or Quarto file inside the project/],
+      [await above(laterBody, { environment: "package:base" }), /package environment/],
+      [await above(laterBody, { objectPath: [1] }), /object path/],
+    ];
+    for (const [reply, pattern] of rejected) {
+      assert.equal(reply.ok, false, reply.error);
+      assert.match(reply.error, pattern);
+      assert.equal(reply.chunksAbove, undefined);
+      assert.ok(reply.error.length < 200, reply.error);
+    }
+
+    const quiet = await send(execute(
+      'present <- function(name) exists(name, envir = globalenv(), inherits = FALSE); cat(present("demo"), present("keep"), present("later"), present("bad"), present("secret-child"), sep="|")',
+    ));
+    assert.equal(quiet.ok, true, quiet.error);
+    assert.equal(quiet.output, "FALSE|FALSE|FALSE|FALSE|FALSE");
+    assert.equal(readFileSync(join(project, "analysis.qmd"), "utf8"), source);
+    assert.equal(existsSync(join(project, "ran-child.txt")), false);
+    assert.equal(readFileSync(join(project, "notes.R"), "utf8"), 'writeLines("ran-child", "ran-child.txt")\nsecret-child <- 1\n');
+
+    const forbidden = [
+      "secret-markdown", "secret-py", "secret-engine", "secret-child", "secret-out",
+      "secret-link", "secret-inline", "ran-child",
+    ];
+    const leaked = JSON.stringify([seen, session.stderr()]);
+    for (const secret of forbidden) assert.equal(leaked.includes(secret), false, secret);
+  } finally {
+    await session.stop();
+  }
+});
+
 test("project file reports the selected encoding and does not restore or run scripts", { timeout: 180000 }, t => {
   const { run, project } = fixture(t);
   const selected = join(project, "project.Rproj");
