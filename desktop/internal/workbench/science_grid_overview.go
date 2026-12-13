@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -11,15 +12,27 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
+type gridOverviewOrder uint8
+
+const (
+	gridOverviewSchema gridOverviewOrder = iota
+	gridOverviewName
+	gridOverviewType
+)
+
 type gridOverview struct {
 	open       bool
 	profile    *gridProfileView
 	quality    *gridQuality
 	refocus    bool
+	keep       bool
+	order      gridOverviewOrder
+	keepColumn int
 	fields     ui.ListState
 	search     ui.Field
 	query      string
-	matches    []int // zero-based indices within overviewColumns
+	matches    []int // schema order, zero-based indices within overviewColumns
+	shown      []int // display permutation of matches; nil keeps schema order
 	duplicates map[string]int
 }
 
@@ -38,7 +51,8 @@ func (g *scienceGrid) overviewTitle(col datasession.Column, absolute int) string
 }
 
 // The matches remain in schema order even with duplicate labels. Header
-// preferences never hide the column's other name from search.
+// preferences never hide the column's other name from search. Name and type
+// ordering permutes only the list; column numbers, filters and sorts stay.
 func (o *gridOverview) filter(g *scienceGrid, opening bool) int {
 	query := strings.TrimSpace(o.search.Text())
 	if !opening && o.query == query && o.matches != nil {
@@ -52,26 +66,138 @@ func (o *gridOverview) filter(g *scienceGrid, opening bool) int {
 			o.duplicates[col.Name]++
 		}
 	}
-	o.query, o.matches = query, o.matches[:0]
+	o.query, o.matches, o.shown = query, o.matches[:0], nil
 	query = strings.ToLower(query)
-	selected := 0
 	if len(query) > 1 && query[0] == '#' && strings.Trim(query[1:], "0123456789") == "" {
 		if number, err := strconv.Atoi(query[1:]); err == nil && number > offset && number <= offset+len(columns) {
 			o.matches = append(o.matches, number-offset-1)
 		}
-		return selected
+		o.arrange(g)
+		return 0
 	}
+	picked := -1
 	for index, col := range columns {
 		if query != "" && !strings.Contains(strings.ToLower(col.Name), query) &&
 			!strings.Contains(strings.ToLower(col.Label), query) {
 			continue
 		}
 		if index+1+offset == g.active+g.page.ColumnOffset && g.active != 0 {
-			selected = len(o.matches)
+			picked = index
 		}
 		o.matches = append(o.matches, index)
 	}
-	return selected
+	o.arrange(g)
+	if picked < 0 {
+		return 0
+	}
+	if at := slices.Index(o.display(), picked); at >= 0 {
+		return at
+	}
+	return 0
+}
+
+func (o *gridOverview) display() []int {
+	if len(o.shown) != len(o.matches) || len(o.shown) == 0 {
+		return o.matches
+	}
+	return o.shown
+}
+
+// Same-name and same-type ties keep the earlier schema index, so a duplicate
+// field cannot take another field's place in the list.
+func (o *gridOverview) arrange(g *scienceGrid) {
+	o.shown = nil
+	if g == nil || o.order == gridOverviewSchema || len(o.matches) < 2 {
+		return
+	}
+	columns, _ := g.overviewColumns()
+	shown := slices.Clone(o.matches)
+	slices.SortStableFunc(shown, func(a, b int) int {
+		return compareOverviewColumns(columns, a, b, o.order)
+	})
+	o.shown = shown
+}
+
+func (o *gridOverview) setOrder(g *scienceGrid, order gridOverviewOrder) {
+	if g == nil || order > gridOverviewType || order == o.order {
+		return
+	}
+	if rows := o.display(); len(rows) > 0 {
+		if sel := o.fields.Selected(); sel >= 0 && sel < len(rows) {
+			o.keepColumn = rows[sel]
+			o.keep = true
+		}
+	}
+	o.order = order
+	o.arrange(g)
+}
+
+// pendingSelection resolves the list row to highlight. A fresh filter result
+// wins. Otherwise the previously selected field stays selected after the list
+// is reordered, instead of keeping the old list index.
+func (o *gridOverview) pendingSelection(initial int) int {
+	if initial >= 0 {
+		o.keep = false
+		return initial
+	}
+	if !o.keep {
+		return -1
+	}
+	o.keep = false
+	rows := o.display()
+	if len(rows) == 0 {
+		return -1
+	}
+	at := slices.Index(rows, o.keepColumn)
+	if at < 0 {
+		return 0
+	}
+	return at
+}
+
+func compareOverviewColumns(columns []datasession.Column, a, b int, order gridOverviewOrder) int {
+	if a == b {
+		return 0
+	}
+	if a < 0 || b < 0 || a >= len(columns) || b >= len(columns) {
+		if a < b {
+			return -1
+		}
+		return 1
+	}
+	left, right := columns[a], columns[b]
+	switch order {
+	case gridOverviewName:
+		if c := compareOverviewText(left.Name, right.Name); c != 0 {
+			return c
+		}
+	case gridOverviewType:
+		if c := compareOverviewText(left.Type, right.Type); c != 0 {
+			return c
+		}
+		if c := compareOverviewText(left.Name, right.Name); c != 0 {
+			return c
+		}
+	}
+	if a < b {
+		return -1
+	}
+	return 1
+}
+
+func compareOverviewText(left, right string) int {
+	return strings.Compare(strings.ToLower(left), strings.ToLower(right))
+}
+
+func gridOverviewOrderLabel(lang i18n.Language, order gridOverviewOrder) string {
+	switch order {
+	case gridOverviewName:
+		return i18n.Shared(lang, "desktop.science.grid.catalog.orderName")
+	case gridOverviewType:
+		return i18n.Shared(lang, "desktop.science.grid.catalog.orderType")
+	default:
+		return i18n.Shared(lang, "desktop.science.grid.catalog.orderPosition")
+	}
 }
 
 func (o *gridOverview) navigate(event gfx.KeyEvent) gfx.EventResult {
@@ -142,12 +268,13 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 				o.search.SetText("")
 				c.Canvas().RequestFocusOnce(searchID)
 			}
+			a.gridOverviewOrder(c, g)
 			// Loaded rows only. A wider catalog has no cells here, so it is not rated.
 			rates := i18n.Shared(lang, "desktop.science.grid.quality.open")
 			if a.gridOverviewAction(c.Part("quality"), rates, icons.CircleAlert, icons.ChevronRight, len(g.page.Columns) == 0 || g.stale || g.page.Stale) {
 				o.showQuality(g)
 			}
-			reserved := float32(261)
+			reserved := float32(293)
 			if g.page.TotalColumns > len(g.page.Columns) {
 				a.gridCatalogScope(c.Part("scope"), g, busy, send)
 				reserved += 35
@@ -159,25 +286,27 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 			columns, offset := g.overviewColumns()
 			initial := o.filter(g, clicked)
 			if len(o.matches) == 0 {
+				o.keep = false
 				ui.Text(c, i18n.Shared(lang, "native.noMatches")).Color(a.colors.Subtle).Pad(8)
 				return
 			}
-			if initial >= 0 {
-				o.fields.ScrollIntoView(initial)
+			highlight := o.pendingSelection(initial)
+			if highlight >= 0 {
+				o.fields.ScrollIntoView(highlight)
 			}
 			o.fields.Label = func(i int) string {
-				index := o.matches[i]
+				index := o.display()[i]
 				return strconv.Itoa(offset+index+1) + "  " + g.overviewTitle(columns[index], offset+index+1)
 			}
 			visible := min(len(o.matches), 8, max(1, int((bounds.Height-reserved)/28)))
 			ui.List(c.Part("columns"), &o.fields, len(o.matches), func(row ui.ListRow) {
-				index := o.matches[row.Index]
+				index := o.display()[row.Index]
 				col := columns[index]
 				absolute := offset + index + 1
 				box := row.Element.FillWidth().Height(28).Items(ui.Center).PadX(6).Gap(7).
 					Radius(a.theme.Metrics.RadiusItem()).Tooltip(a.scienceColumnTooltip(col))
 				detail := a.colors.Subtle
-				if row.Index == initial || initial < 0 && row.Index == o.fields.Selected() {
+				if row.Index == highlight || highlight < 0 && row.Index == o.fields.Selected() {
 					box = box.Background(a.theme.Selection)
 					detail = a.colors.Text
 				} else {
@@ -200,14 +329,15 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 				})
 			}).Label(title).FillWidth().Height(float32(28 * visible)).Scrollbars()
 			// Select clamps to the row count established by the first List call.
-			if initial >= 0 {
-				o.fields.Select(initial)
+			if highlight >= 0 {
+				o.fields.Select(highlight)
 			}
 			selected := o.fields.Selected()
-			if selected < 0 || selected >= len(o.matches) {
+			rows := o.display()
+			if selected < 0 || selected >= len(rows) {
 				return
 			}
-			index := o.matches[selected]
+			index := rows[selected]
 			ui.Divider(c)
 			absolute := offset + index + 1
 			a.scienceColumnDetails(c, g, columns[index], absolute)
@@ -247,6 +377,25 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 				c.Canvas().RequestFocusOnce(g.state.Rows().At(0))
 			}
 		})
+	})
+}
+
+func (a *App) gridOverviewOrder(c ui.C, g *scienceGrid) {
+	o, lang := &g.overview, g.language
+	hint := i18n.Shared(lang, "desktop.science.grid.catalog.orderHint")
+	orders := []gridOverviewOrder{gridOverviewSchema, gridOverviewName, gridOverviewType}
+	ui.Row(c.Part("catalog-order")).FillWidth().Gap(4).Children(func() {
+		for i, order := range orders {
+			button := ui.Button(c.Part("catalog-order-"+strconv.Itoa(i)), gridOverviewOrderLabel(lang, order)).Small().Grow(1).Tooltip(hint)
+			if order == o.order {
+				button = button.Color(a.colors.Accent)
+			} else {
+				button = button.Ghost()
+			}
+			if button.Clicked() {
+				o.setOrder(g, order)
+			}
+		}
 	})
 }
 

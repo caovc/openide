@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.catalog.orderPosition",
+      "description": "Show the column list in stored field order",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.catalog.orderName",
+      "description": "Sort the column list by field name",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.catalog.orderType",
+      "description": "Sort the column list by field type",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.catalog.orderHint",
+      "description": "Explain that reordering the column list does not change the table",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.catalog.orderPosition": "Position",
+      "desktop.science.grid.catalog.orderName": "Name",
+      "desktop.science.grid.catalog.orderType": "Type",
+      "desktop.science.grid.catalog.orderHint": "Rearranges this list only. Column order, filters, and sorts in the table stay unchanged."
+    },
+    "zh-CN": {
+      "desktop.science.grid.catalog.orderPosition": "原顺序",
+      "desktop.science.grid.catalog.orderName": "名称",
+      "desktop.science.grid.catalog.orderType": "类型",
+      "desktop.science.grid.catalog.orderHint": "只重排这份列清单。表中的列顺序、筛选和排序保持不变。"
+    }
+  }
+}

@@ -395,3 +395,81 @@ row.names(jb_wide) <- sprintf("case-%02d", 1:8)`})
 		t.Fatal("jump read the changed global in place of the pinned view")
 	}
 }
+
+func TestScienceGridCatalogOrder(t *testing.T) {
+	if gridOverviewOrderLabel(i18n.English, gridOverviewSchema) != "Position" ||
+		gridOverviewOrderLabel(i18n.English, gridOverviewName) != "Name" ||
+		gridOverviewOrderLabel(i18n.English, gridOverviewType) != "Type" ||
+		gridOverviewOrderLabel(i18n.Chinese, gridOverviewSchema) != "原顺序" ||
+		gridOverviewOrderLabel(i18n.Chinese, gridOverviewName) != "名称" ||
+		gridOverviewOrderLabel(i18n.Chinese, gridOverviewType) != "类型" {
+		t.Fatal("catalog order labels")
+	}
+	id, left, amount, right := "7", "A", "10", "B"
+	page := &datasession.Table{
+		Name: "wide", Total: 1, TotalColumns: 4,
+		Columns: []datasession.Column{
+			{Name: "id", Type: "integer"},
+			{Name: "group", Type: "character", Label: "组别"},
+			{Name: "净 额", Type: "character"},
+			{Name: "group", Type: "factor", Label: "随访"},
+		},
+		Rows: [][]*string{{&id, &left, &amount, &right}},
+	}
+	tab := &scienceTableTab{}
+	tab.receivePage(page, datasession.Request{
+		Op: "table", Name: page.Name, SortColumn: 1, Descending: true, ColumnLimit: 4,
+		Filters: []datasession.Filter{{Column: 3, Op: "ge", Value: "3003"}},
+	})
+	tab.grid.accept(tab.page, tab.request, i18n.Chinese)
+	tab.grid.active = 3
+	var sent []datasession.Request
+	d, err := app.NewDriver(gridCatalogPage(tab, false, 760, func(r datasession.Request) { sent = append(sent, r) }), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	if err := d.Pump(); err != nil {
+		t.Fatal(err)
+	}
+	g := &tab.grid
+	gridFindClick(t, d, i18n.Shared(i18n.Chinese, "desktop.science.grid.overview"))
+	catalogOrderExpect(t, g, 2, []int{1, 2, 3, 4})
+	gridFindClick(t, d, gridOverviewOrderLabel(i18n.Chinese, gridOverviewName))
+	catalogOrderExpect(t, g, 3, []int{2, 4, 1, 3})
+	gridFindClick(t, d, gridOverviewOrderLabel(i18n.Chinese, gridOverviewType))
+	catalogOrderExpect(t, g, 1, []int{2, 3, 4, 1})
+	gridFindClick(t, d, gridOverviewOrderLabel(i18n.Chinese, gridOverviewSchema))
+	catalogOrderExpect(t, g, 2, []int{1, 2, 3, 4})
+	g.overview.search.SetText("group")
+	if g.overview.filter(g, false) != 0 || !slices.Equal(g.overview.matches, []int{1, 3}) || !slices.Equal(catalogColumns(g.overview.display()), []int{2, 4}) {
+		t.Fatalf("duplicate group columns collapsed: matches %v display %v", g.overview.matches, catalogColumns(g.overview.display()))
+	}
+	if len(sent) != 0 {
+		t.Fatalf("reordering the list requested %+v", sent)
+	}
+	if g.page.Columns[1].Label != "组别" || g.page.Columns[3].Label != "随访" || g.page.Columns[2].Name != "净 额" {
+		t.Fatal("list order rewrote the table columns")
+	}
+	if g.request.SortColumn != 1 || !g.request.Descending || len(g.request.Filters) != 1 ||
+		g.request.Filters[0].Column != 3 || g.request.Filters[0].Op != "ge" || g.request.Filters[0].Value != "3003" {
+		t.Fatalf("list order rewrote the accepted query: %+v", g.request)
+	}
+}
+
+func catalogOrderExpect(t *testing.T, g *scienceGrid, row int, columns []int) {
+	t.Helper()
+	rows := g.overview.display()
+	sel := g.overview.fields.Selected()
+	if sel != row || sel < 0 || sel >= len(rows) || rows[sel] != 2 || !slices.Equal(catalogColumns(rows), columns) || !slices.Equal(g.overview.matches, []int{0, 1, 2, 3}) {
+		t.Fatalf("净 额 selection row %d display %v matches %v, want row %d display %v", sel, catalogColumns(rows), g.overview.matches, row, columns)
+	}
+}
+
+func catalogColumns(indexes []int) []int {
+	numbers := make([]int, len(indexes))
+	for i, index := range indexes {
+		numbers[i] = index + 1
+	}
+	return numbers
+}
