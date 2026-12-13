@@ -28,7 +28,7 @@ func TestScienceGridResultJobRSession(t *testing.T) {
 	page, client := g.page, s.client
 	path := filepath.Join(t.TempDir(), "accepted.csv")
 	release := make(chan struct{})
-	a.exportGridResult(g, ',', func(app.SaveFileOptions) (string, error) { <-release; return path, nil })
+	a.exportGridResult(g, ',', false, func(app.SaveFileOptions) (string, error) { <-release; return path, nil })
 	if !s.busy || g.export.result == nil || g.export.cancel == nil || a.gridResultTab(g) != nil {
 		close(release)
 		t.Fatal("job must reserve the active R session")
@@ -39,7 +39,7 @@ func TestScienceGridResultJobRSession(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) || s.busy || s.client != client || g.export.result != nil || g.stale {
 		t.Fatalf("cancel changed session or destination: %v", err)
 	}
-	a.exportGridResult(g, ',', func(app.SaveFileOptions) (string, error) { return path, nil })
+	a.exportGridResult(g, ',', false, func(app.SaveFileOptions) (string, error) { return path, nil })
 	h.settleChain()
 	got := readGridExport(t, path, ',')
 	if len(got) != 221 || len(got[0]) != 2 || got[0][0] != "id" || got[1][0] != "1" || got[220][0] != "220" || got[220][1] != "same" {

@@ -21,6 +21,7 @@ type gridExport struct {
 	omitHeaders, raw, includeRowNames bool
 	pending                           *gridSelection
 	cancel                            context.CancelFunc
+	preview                           gridExportPreview
 }
 
 // A native save dialog can outlive execution in the console. Cancel the
@@ -30,6 +31,9 @@ func (e *gridExport) invalidate() {
 		e.cancel()
 	}
 	e.pending, e.cancel, e.result = nil, nil, nil
+	e.preview.open = false
+	e.preview.page = nil
+	e.preview.askedSchema = false
 }
 
 // Retain the immutable accepted page while a native save dialog is open.
@@ -39,6 +43,7 @@ type gridSelection struct {
 	rows            []int
 	first, end      int // zero-based columns, end exclusive, zero end means whole rows
 	includeRowNames bool
+	labels          bool
 }
 
 // Absolute coordinates in the current result, excluding an optional row-name
@@ -133,7 +138,7 @@ func (s *gridSelection) encode(ctx context.Context, delimiter rune, headers, saf
 			record[0] = "row.names"
 		}
 		for i, column := range s.page.Columns[s.first:end] {
-			record[prefix+i] = column.Name
+			record[prefix+i] = exportColumnHeader(column, s.labels)
 		}
 		if err := write(); err != nil {
 			return "", err
@@ -210,7 +215,18 @@ func (a *App) exportScienceRows(g *scienceGrid, delimiter rune) {
 	if g.stale || g.export.pending != nil || g.export.result != nil || g.selected.Len() == 0 {
 		return
 	}
+	// The quick command keeps field names. Labels are chosen only in the preview.
 	s := g.selectedFields()
+	s.labels = false
+	a.exportFrozenSelection(g, s, delimiter, false)
+}
+
+// The selection already freezes the accepted page, the row list and the header
+// choice. A later click in the grid must not change this write.
+func (a *App) exportFrozenSelection(g *scienceGrid, s *gridSelection, delimiter rune, neutral bool) {
+	if g == nil || s == nil || s.page == nil || g.stale || g.export.pending != nil || g.export.result != nil || a.project == nil {
+		return
+	}
 	headers, safe := !g.export.omitHeaders, !g.export.raw
 	lang := a.language()
 	extension := "csv"
@@ -235,6 +251,7 @@ func (a *App) exportScienceRows(g *scienceGrid, delimiter rune) {
 				return
 			}
 			g.export.pending, g.export.cancel = nil, nil
+			// log-exempt: 用户取消：关闭另存对话框或取消预览不写文件。
 			if errors.Is(err, app.ErrCanceled) || errors.Is(err, context.Canceled) || err == nil && path == "" {
 				return
 			}
@@ -243,7 +260,12 @@ func (a *App) exportScienceRows(g *scienceGrid, delimiter rune) {
 				a.notifyError(i18n.SharedFormat(a.language(), "desktop.scienceGrid.exportFailed", map[string]string{"reason": treeErrorReason(err)}))
 				return
 			}
-			a.notifySuccess(i18n.SharedFormat(a.language(), "desktop.scienceGrid.exported", map[string]string{"count": strconv.Itoa(len(s.rows))}))
+			count := map[string]string{"count": strconv.Itoa(len(s.rows))}
+			if neutral {
+				a.notifySuccess(i18n.SharedFormat(a.language(), "desktop.science.grid.exportPreview.saved", count))
+				return
+			}
+			a.notifySuccess(i18n.SharedFormat(a.language(), "desktop.scienceGrid.exported", count))
 		}
 	})
 }
@@ -333,6 +355,15 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
 		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.raw")).Description(i18n.Shared(lang, "desktop.science.grid.trustedOnly")).
 			Checked(g.export.raw).Disabled(pending).Toggled() {
 			g.export.raw = !g.export.raw
+		}
+		if menu.Item(i18n.Shared(lang, "desktop.science.grid.exportPreview.open")).Icon(icons.Eye).Disabled(pending || g.page == nil).Clicked() {
+			a.performed("science.grid.exportPreview", surfaceMenu)
+			if g.export.preview.scope == gridExportScopeSelection && g.selected.Len() == 0 {
+				g.export.preview.scope = gridExportScopeLoaded
+			}
+			g.export.preview.askedSchema = false
+			g.export.preview.page = g.page
+			g.export.preview.open = true
 		}
 		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.exportCSV")).Icon(icons.Download).Disabled(pending || !selected).Clicked() {
 			c.After(func() { a.exportScienceRows(g, ',') })

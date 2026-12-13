@@ -59,10 +59,10 @@ func (a *App) gridResultMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, pending
 		m.WidthRange(206, 340)
 		m.Label(gridResultScope(lang, g.page))
 		if m.Item(i18n.Shared(lang, "desktop.scienceGrid.exportCSV")).Icon(icons.Download).Clicked() {
-			c.After(func() { a.exportGridResult(g, ',', app.SaveFile) })
+			c.After(func() { a.exportGridResult(g, ',', false, app.SaveFile) })
 		}
 		if m.Item(i18n.Shared(lang, "desktop.scienceGrid.exportTSV")).Icon(icons.Download).Clicked() {
-			c.After(func() { a.exportGridResult(g, '\t', app.SaveFile) })
+			c.After(func() { a.exportGridResult(g, '\t', false, app.SaveFile) })
 		}
 	}).Icon(icons.Sheet).Disabled(disabled)
 }
@@ -89,7 +89,7 @@ func (a *App) gridResultProgress(c ui.C, g *scienceGrid) {
 	})
 }
 
-func (a *App) exportGridResult(g *scienceGrid, delimiter rune, save func(app.SaveFileOptions) (string, error)) {
+func (a *App) exportGridResult(g *scienceGrid, delimiter rune, labels bool, save func(app.SaveFileOptions) (string, error)) {
 	tab := a.gridResultTab(g)
 	if tab == nil {
 		return
@@ -157,7 +157,7 @@ func (a *App) exportGridResult(g *scienceGrid, delimiter rune, save func(app.Sav
 		}
 		path, err := save(options)
 		if err == nil && path != "" {
-			err = exportScienceResult(writeCtx, path, source, req, delimiter, headers, safe, names, fetch, progress)
+			err = exportScienceResultLabels(writeCtx, path, source, req, delimiter, headers, safe, names, labels, fetch, progress)
 		}
 		return func(a *App) {
 			if s.client != client {

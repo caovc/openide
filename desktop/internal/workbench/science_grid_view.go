@@ -48,6 +48,7 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 			a.scienceGridToolbar(c, g, busy, send)
 			a.scienceGridFindBar(c.Part("find-bar"), g)
 			a.scienceGridCompare(c.Part("compare-values"), g)
+			a.scienceGridExportPreview(c.Part("export-preview"), g, send)
 			a.gridResultProgress(c, g)
 			a.scienceGridSummary(c.Part("summary"), g, busy, send)
 			if g.continuous && g.scrollError != "" {

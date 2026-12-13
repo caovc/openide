@@ -43,7 +43,11 @@ func gridResultPageTooLarge(message string) bool {
 // The caller reserves the existing trusted session for this job. Query only
 // the accepted result, never execute code or re-evaluate an object path. A
 // pinned preview stays pinned even if the original name was reassigned.
-func exportScienceResult(ctx context.Context, path string, source *datasession.Table, req datasession.Request, delimiter rune, headers, safe, includeRowNames bool, fetch func(datasession.Request) (*datasession.Table, error), progress func(done, total int)) (err error) {
+func exportScienceResult(ctx context.Context, path string, source *datasession.Table, req datasession.Request, delimiter rune, headers, safe, includeRowNames bool, fetch func(datasession.Request) (*datasession.Table, error), progress func(done, total int)) error {
+	return exportScienceResultLabels(ctx, path, source, req, delimiter, headers, safe, includeRowNames, false, fetch, progress)
+}
+
+func exportScienceResultLabels(ctx context.Context, path string, source *datasession.Table, req datasession.Request, delimiter rune, headers, safe, includeRowNames, labels bool, fetch func(datasession.Request) (*datasession.Table, error), progress func(done, total int)) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -119,7 +123,7 @@ func exportScienceResult(ctx context.Context, path string, source *datasession.T
 		if err != nil {
 			return err
 		}
-		selection := gridSelection{page: page, rows: make([]int, n), includeRowNames: includeRowNames}
+		selection := gridSelection{page: page, rows: make([]int, n), includeRowNames: includeRowNames, labels: labels}
 		for i := range selection.rows {
 			selection.rows[i] = i
 		}
