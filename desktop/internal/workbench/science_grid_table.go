@@ -52,7 +52,11 @@ type gridPresentation struct {
 	digitFormats []gridDigitFormat
 	// transpose is a temporary swap of one short loaded rectangle.
 	// It is display only: the page, query and totals stay put.
-	transpose          gridTranspose
+	transpose gridTranspose
+	// slice is a temporary view of rows and columns already on this page.
+	// The bar only stores a draft. Preview does not run an expression, and
+	// the page, query and totals stay put.
+	slice              gridSlice
 	display, displayOf []int
 	shown              []ui.TableColumn
 	viewport           float32

@@ -47,6 +47,7 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 		if !g.stale {
 			a.scienceGridToolbar(c, g, busy, send)
 			a.scienceGridFindBar(c.Part("find-bar"), g)
+			a.scienceGridSliceBar(c.Part("slice-bar"), g)
 			a.scienceGridCompare(c.Part("compare-values"), g)
 			a.scienceGridExportPreview(c.Part("export-preview"), g, send)
 			a.gridResultProgress(c, g)
@@ -60,6 +61,11 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 		}
 		locked := busy || g.stale
 		ui.Divider(c)
+		if notice := g.sliceNotice(); notice != "" {
+			ui.Row(c.Part("slice-notice")).FillWidth().MinWidth(0).Height(logToolbarHeight).Items(ui.Center).PadX(8).Shrink(0).Children(func() {
+				ui.Text(c, notice).Grow(1).MinWidth(0).Color(a.colors.Subtle)
+			})
+		}
 		if notice := g.transposeNotice(); notice != "" {
 			ui.Row(c.Part("transpose-notice")).FillWidth().MinWidth(0).Height(logToolbarHeight).Items(ui.Center).PadX(8).Shrink(0).Children(func() {
 				ui.Text(c, notice).Grow(1).MinWidth(0).Color(a.colors.Subtle)
@@ -67,6 +73,10 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 		}
 		ui.Row(c.Part("table-frame")).FillWidth().MinWidth(0).Grow(1).Shrink(1).MinHeight(0).Clip().
 			Draw(func(dc *ui.DrawContext) { g.viewport = dc.Rect.Width }).Children(func() {
+			if g.slice.on && !g.stale {
+				a.scienceGridSlice(c.Part("data"), g)
+				return
+			}
 			if g.transpose.on {
 				a.scienceGridTranspose(c.Part("data"), g)
 				return
@@ -188,6 +198,10 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 			ui.Divider(c).Height(16)
 		}
 		a.scienceGridFindButton(c.Part("find-in-grid"), g)
+		if _, clicked := a.toolIconButton(c.Part("slice"), i18n.Shared(lang, "desktop.science.grid.slice.open"), icons.LayoutGrid, g.slice.open, g.page == nil || g.Len() == 0 || len(g.page.Columns) == 0); clicked {
+			a.performed("science.grid.slice.open", surfaceButton)
+			g.slice.open = !g.slice.open
+		}
 		a.scienceGridOverview(c.Part("overview"), g, busy, send)
 		if _, clicked := a.toolIconButton(c.Part("inspect"), i18n.Shared(lang, "desktop.scienceGrid.details"), icons.PanelRight, g.inspecting, g.Len() == 0 || len(g.page.Columns) == 0); clicked {
 			if g.inspecting {

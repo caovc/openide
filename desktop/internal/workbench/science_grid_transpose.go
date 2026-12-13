@@ -52,7 +52,13 @@ func (g *scienceGrid) toggleTranspose() {
 		g.transpose = gridTranspose{}
 		return
 	}
-	g.transpose = g.captureTranspose()
+	next := g.captureTranspose()
+	if next.on {
+		// The swapped view replaces the slice. Put the grid scroll back
+		// first so leaving the swap does not keep a slice offset.
+		g.dismissSlicePreview()
+	}
+	g.transpose = next
 }
 
 // captureTranspose reads only the current loaded rectangle. A row selection
