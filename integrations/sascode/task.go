@@ -51,7 +51,7 @@ type Filter struct {
 
 // FilterGroup is one parenthesized WHERE group. It replaces Filters when set.
 // A group contains either Predicates or Groups, never both. A child group may
-// contain two further levels of predicate groups; the innermost hold
+// contain three further levels of predicate groups; the innermost hold
 // predicates only. A further group is rejected. Each level uses one connector:
 // AND, or OR when an item after the first sets Or. Later items at that level
 // must use that same connector. Or joins this group to the previous group the
@@ -73,7 +73,7 @@ type SortKey struct {
 // one. It is not a global column index. Op compares the pair; empty and "eq"
 // stay equality. Or combines the pair with the previous predicate using OR.
 // A flat ON list is not parenthesized. JoinKeyGroup parenthesizes its keys
-// or nested key groups. A child group may contain two further levels of key
+// or nested key groups. A child group may contain three further levels of key
 // groups.
 type JoinKey struct {
 	Left, Right int
@@ -82,7 +82,7 @@ type JoinKey struct {
 }
 
 // JoinKeyGroup is one parenthesized ON group for the first partner.
-// Keys use JoinKey indexes. A child group may contain two further levels of
+// Keys use JoinKey indexes. A child group may contain three further levels of
 // key groups; the innermost hold keys only. Connector rules match FilterGroup.
 type JoinKeyGroup struct {
 	Keys   []JoinKey
@@ -126,7 +126,7 @@ type JoinPred struct {
 }
 
 // JoinPredGroup is one parenthesized ON group for a later partner.
-// A child group may contain two further levels of predicate groups; the
+// A child group may contain three further levels of predicate groups; the
 // innermost hold predicates only. Connector rules match FilterGroup.
 type JoinPredGroup struct {
 	Predicates []JoinPred
@@ -183,7 +183,7 @@ type Task struct {
 	InputRows, OutputRows string
 	Filters               []Filter
 	// FilterGroups replaces Filters. Empty keeps the flat list.
-	// Setting both is rejected. Each group may nest three levels.
+	// Setting both is rejected. Each group may nest four levels.
 	FilterGroups         []FilterGroup
 	Computed             []Computed
 	Sort                 []SortKey

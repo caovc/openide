@@ -56,9 +56,9 @@ func (t Task) predicate(f Filter) (string, error) {
 const maxWherePredicates = 8
 
 // maxGroupNest is how many parenthesized group levels a WHERE or ON group
-// may contain. Three levels emit ((((A or B) and (C or D)) or (E and F))).
+// may contain. Four levels emit (((((A or B) and (C or D)) or (E and F)))).
 // A further group is rejected. Shallower groups stay parenthesized the same way.
-const maxGroupNest = 3
+const maxGroupNest = 4
 
 // where emits a flat filter list, parenthesized runs that share a group id,
 // or parenthesized FilterGroups when those are set.
@@ -70,7 +70,7 @@ const maxGroupNest = 3
 // FilterGroups, when set, replace that list. Each of those groups is
 // parenthesized and uses one connector internally and one connector between
 // groups. A group may instead contain groups, and a child group may contain
-// two further levels of groups. Each of those levels is parenthesized and uses
+// three further levels of groups. Each of those levels is parenthesized and uses
 // one connector of its own. The innermost groups hold predicates only. A
 // further group is rejected.
 func (t Task) where() (string, error) {
@@ -423,7 +423,7 @@ func writeWhereGroups(texts [][]string, groupOr []bool, predOr [][]bool) string 
 }
 
 // condNode is one parenthesized condition level. It holds predicate text or
-// child nodes, never both. A child may hold two further levels of groups.
+// child nodes, never both. A child may hold three further levels of groups.
 // The innermost groups hold predicates only.
 type condNode struct {
 	or     bool
@@ -433,7 +433,7 @@ type condNode struct {
 }
 
 // checkCondNodes accepts one connector on the list and inside each group.
-// A group contains predicates or child groups. A child group may contain two
+// A group contains predicates or child groups. A child group may contain three
 // further levels of predicate groups. An empty group, a deeper group, mixed
 // contents, or a dangling OR on the first item of a level is rejected. The
 // leaf total cannot exceed limit.
