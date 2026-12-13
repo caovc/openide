@@ -51,19 +51,29 @@ func (t Task) predicate(f Filter) (string, error) {
 	return "(not missing(" + x + ") and " + x + " " + op + " " + value + ")", nil
 }
 
+// where emits filters in order. Connectors are not grouped: PROC SQL
+// evaluates AND before OR. Grouped conditions are not represented.
 func (t Task) where() (string, error) {
-	if len(t.Filters) > 8 {
+	if len(t.Filters) > 8 || (len(t.Filters) > 0 && t.Filters[0].Or) {
 		return "", ErrFilter
 	}
-	clauses := make([]string, 0, len(t.Filters))
-	for _, filter := range t.Filters {
+	var b strings.Builder
+	for i, filter := range t.Filters {
 		clause, err := t.predicate(filter)
 		if err != nil {
 			return "", err
 		}
-		clauses = append(clauses, clause)
+		if i > 0 {
+			b.WriteString("\n    ")
+			if filter.Or {
+				b.WriteString("or ")
+			} else {
+				b.WriteString("and ")
+			}
+		}
+		b.WriteString(clause)
 	}
-	return strings.Join(clauses, "\n    and "), nil
+	return b.String(), nil
 }
 
 func (t Task) order(aggregate string) (string, error) {
@@ -107,26 +117,102 @@ func (t Task) order(aggregate string) (string, error) {
 
 const MaxJoinKeys = 8
 
+// MaxJoinTables is the maximum number of tables in one FROM clause, including the source.
+const MaxJoinTables = 8
+
 func (t Task) join() (string, error) {
 	j := t.Join
-	if j.Kind == "" && len(j.Additional) == 0 {
+	if j.Kind == "" && len(j.Additional) == 0 && len(j.More) == 0 && j.Op == "" {
 		return "", nil
 	}
-	if j.Kind != "left" && j.Kind != "inner" || len(j.Additional) >= MaxJoinKeys {
+	if j.Kind != "left" && j.Kind != "inner" || len(j.Additional) >= MaxJoinKeys || len(j.More) > MaxJoinTables-2 {
 		return "", ErrJoin
 	}
+	head, err := t.firstJoin(j)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	b.WriteString("  ")
+	b.WriteString(head)
+	for i, step := range j.More {
+		clause, err := t.nextJoin(i, step)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString("\n  ")
+		b.WriteString(clause)
+	}
+	return b.String(), nil
+}
+
+func comparison(op string) (string, error) {
+	switch op {
+	case "", "eq":
+		return "=", nil
+	case "ne":
+		return "ne", nil
+	case "lt":
+		return "<", nil
+	case "le":
+		return "<=", nil
+	case "gt":
+		return ">", nil
+	case "ge":
+		return ">=", nil
+	default:
+		return "", ErrJoin
+	}
+}
+
+func tableAlias(ordinal int) (string, error) {
+	if ordinal < 0 || ordinal >= MaxJoinTables {
+		return "", ErrJoin
+	}
+	return string(rune('a' + ordinal)), nil
+}
+
+// joinOn aligns "on", "and" and "or" so each predicate starts at the same column.
+// ors[0] must be false: the first predicate has no connector, and conditions are not grouped.
+func joinOn(preds []string, ors []bool) (string, error) {
+	if len(preds) == 0 || len(preds) != len(ors) || len(preds) > MaxJoinKeys || ors[0] {
+		return "", ErrJoin
+	}
+	var b strings.Builder
+	b.WriteString("\n    on ")
+	b.WriteString(preds[0])
+	for i := 1; i < len(preds); i++ {
+		if ors[i] {
+			b.WriteString("\n    or ")
+		} else {
+			b.WriteString("\n   and ")
+		}
+		b.WriteString(preds[i])
+	}
+	return b.String(), nil
+}
+
+func (t Task) firstJoin(j Join) (string, error) {
 	name, err := tableName(j.Table.Name, false)
 	if err != nil {
 		return "", ErrJoin
 	}
+	keys := append([]JoinKey{{Left: j.Left, Right: j.Right, Op: j.Op}}, j.Additional...)
+	preds := make([]string, 0, len(keys))
+	ors := make([]bool, 0, len(keys))
 	seen := make(map[int]bool)
-	pairs := make([]string, 0, len(j.Additional)+1)
-	for _, k := range append([]JoinKey{{Left: j.Left, Right: j.Right}}, j.Additional...) {
+	for _, k := range keys {
 		if k.Left < 1 || k.Left > len(t.Source.Columns) || k.Right < 1 || k.Right > len(j.Table.Columns) {
 			return "", ErrJoin
 		}
+		cmp, err := comparison(k.Op)
+		if err != nil {
+			return "", err
+		}
 		rightIndex := len(t.Source.Columns) + k.Right
-		if seen[k.Left] || seen[rightIndex] {
+		// Repeated columns are rejected for equality only, so a range may cite
+		// the same column in two inequalities. Equijoin rejection is unchanged.
+		if cmp == "=" && (seen[k.Left] || seen[rightIndex]) {
 			return "", ErrJoin
 		}
 		left, x, err := t.field(k.Left)
@@ -137,13 +223,71 @@ func (t Task) join() (string, error) {
 		if err != nil || left.Numeric != right.Numeric {
 			return "", ErrJoin
 		}
-		seen[k.Left], seen[rightIndex] = true, true
-		pairs = append(pairs, x+" = "+y)
+		if cmp == "=" {
+			seen[k.Left], seen[rightIndex] = true, true
+		}
+		preds = append(preds, x+" "+cmp+" "+y)
+		ors = append(ors, k.Or)
 	}
-	return "  " + j.Kind + " join " + name + " as b\n    on " + strings.Join(pairs, "\n   and "), nil
+	on, err := joinOn(preds, ors)
+	if err != nil {
+		return "", err
+	}
+	return j.Kind + " join " + name + " as b" + on, nil
+}
+
+func (t Task) nextJoin(i int, step JoinStep) (string, error) {
+	if step.Kind != "left" && step.Kind != "inner" || len(step.On) == 0 || len(step.On) > MaxJoinKeys || len(step.Table.Columns) == 0 {
+		return "", ErrJoin
+	}
+	name, err := tableName(step.Table.Name, false)
+	if err != nil {
+		return "", ErrJoin
+	}
+	alias, err := tableAlias(i + 2)
+	if err != nil {
+		return "", err
+	}
+	prior := len(t.Source.Columns) + len(t.Join.Table.Columns)
+	for n := 0; n < i; n++ {
+		prior += len(t.Join.More[n].Table.Columns)
+	}
+	hi := prior + len(step.Table.Columns)
+	preds := make([]string, 0, len(step.On))
+	ors := make([]bool, 0, len(step.On))
+	for _, p := range step.On {
+		if p.Left < 1 || p.Right < 1 || p.Left > hi || p.Right > hi {
+			return "", ErrJoin
+		}
+		if (p.Left > prior) == (p.Right > prior) {
+			return "", ErrJoin
+		}
+		cmp, err := comparison(p.Op)
+		if err != nil {
+			return "", err
+		}
+		left, x, err := t.field(p.Left)
+		if err != nil {
+			return "", ErrJoin
+		}
+		right, y, err := t.field(p.Right)
+		if err != nil || left.Numeric != right.Numeric {
+			return "", ErrJoin
+		}
+		preds = append(preds, x+" "+cmp+" "+y)
+		ors = append(ors, p.Or)
+	}
+	on, err := joinOn(preds, ors)
+	if err != nil {
+		return "", err
+	}
+	return step.Kind + " join " + name + " as " + alias + on, nil
 }
 
 func (t Task) selection() (fields, group, alias string, err error) {
+	if t.Aggregate != "" && len(t.Computed) > 0 {
+		return "", "", "", ErrTask
+	}
 	if t.Aggregate == "" {
 		fields, err = t.outputColumns()
 		return fields, "", "", err
@@ -251,4 +395,95 @@ func (t Task) sql(src, out string, validate bool) (string, error) {
 	}
 	b.WriteString(";\nquit;\n")
 	return b.String(), nil
+}
+
+const (
+	maxComputedColumns = 16
+	maxExprDepth       = 8
+	maxExprNodes       = 32
+)
+
+func (t Task) appendComputed(names map[string]bool) ([]string, error) {
+	if len(t.Computed) > maxComputedColumns {
+		return nil, ErrTask
+	}
+	fields := make([]string, 0, len(t.Computed))
+	for _, column := range t.Computed {
+		if !member.MatchString(column.Alias) {
+			return nil, ErrAlias
+		}
+		key := strings.ToUpper(column.Alias)
+		if names[key] {
+			return nil, ErrAlias
+		}
+		nodes := 0
+		sql, _, err := t.exprSQL(column.Expr, 1, &nodes)
+		if err != nil {
+			return nil, err
+		}
+		names[key] = true
+		fields = append(fields, sql+" as "+variable(column.Alias))
+	}
+	return fields, nil
+}
+
+func (t Task) exprSQL(e Expr, depth int, nodes *int) (string, bool, error) {
+	if depth > maxExprDepth {
+		return "", false, ErrTask
+	}
+	*nodes++
+	if *nodes > maxExprNodes {
+		return "", false, ErrTask
+	}
+	switch {
+	case e.Op != "":
+		if e.Column != 0 || e.Value != "" || e.Numeric || len(e.Args) != 2 {
+			return "", false, ErrTask
+		}
+		symbol := map[string]string{"add": "+", "sub": "-", "mul": "*", "div": "/"}[e.Op]
+		if symbol == "" {
+			return "", false, ErrTask
+		}
+		left, leftNumeric, err := t.exprSQL(e.Args[0], depth+1, nodes)
+		if err != nil {
+			return "", false, err
+		}
+		right, rightNumeric, err := t.exprSQL(e.Args[1], depth+1, nodes)
+		if err != nil {
+			return "", false, err
+		}
+		if !leftNumeric || !rightNumeric {
+			return "", false, ErrNumeric
+		}
+		return "(" + left + " " + symbol + " " + right + ")", true, nil
+	case e.Column != 0:
+		if e.Value != "" || e.Numeric || len(e.Args) != 0 {
+			return "", false, ErrTask
+		}
+		col, sql, err := t.field(e.Column)
+		if err != nil {
+			return "", false, err
+		}
+		return sql, col.Numeric, nil
+	case e.Value != "":
+		if len(e.Args) != 0 {
+			return "", false, ErrTask
+		}
+		if !text(e.Value, 512) {
+			return "", false, ErrTask
+		}
+		if e.Numeric {
+			value := strings.TrimSpace(e.Value)
+			if !decimal.MatchString(value) {
+				return "", false, ErrTask
+			}
+			if _, err := strconv.ParseFloat(value, 64); err != nil {
+				return "", false, ErrTask
+			}
+			return value, true, nil
+		}
+		return literal(e.Value), false, nil
+	default:
+		return "", false, ErrTask
+	}
 }

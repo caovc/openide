@@ -1,6 +1,7 @@
 package sascode
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -102,7 +103,7 @@ func TestQueryAdvancedInvalidInput(t *testing.T) {
 	reject(q, ErrAlias)
 	q.Group = 0
 	reject(q, ErrAlias)
-	for _, k := range []JoinKey{{1, 1}, {1, 2}, {2, 1}, {0, 2}, {2, 0}, {-1, 3}, {4, 1}, {2, 4}} {
+	for _, k := range []JoinKey{{Left: 1, Right: 1}, {Left: 1, Right: 2}, {Left: 2, Right: 1}, {Left: 0, Right: 2}, {Left: 2, Right: 0}, {Left: -1, Right: 3}, {Left: 4, Right: 1}, {Left: 2, Right: 4}} {
 		q := advancedQuery()
 		q.Join.Additional[0] = k
 		reject(q, ErrJoin)
@@ -132,5 +133,298 @@ func TestQueryAdvancedKeyAndLimitBoundaries(t *testing.T) {
 	q.Join.Additional = append(q.Join.Additional, JoinKey{Left: MaxJoinKeys + 1, Right: MaxJoinKeys + 1})
 	if code, err := q.BuildValidation(); err != ErrJoin || code != "" {
 		t.Fatalf("too many keys %v\n%s", err, code)
+	}
+}
+
+func threeTableQuery() Task {
+	return Task{
+		Mode: "query", Source: sales(), Target: "WORK.REPORT",
+		Join: Join{
+			Kind: "left", Op: "eq", Left: 1, Right: 1,
+			Table: Table{Name: "REF.Rates", Columns: []Column{{"REGION", false}, {"units", true}, {"rate", true}}},
+			More: []JoinStep{{
+				Kind:  "inner",
+				Table: Table{Name: "WORK.Targets", Columns: []Column{{"region", false}, {"floor", true}}},
+				On:    []JoinPred{{Left: 4, Right: 7}},
+			}},
+		},
+		Columns: []int{1, 6, 8},
+		Filters: []Filter{{Column: 8, Op: "gt", Value: "10"}},
+	}
+}
+
+func TestQueryThreeTables(t *testing.T) {
+	const selectSQL = "select a.'region'n,\n" +
+		"         b.'rate'n,\n" +
+		"         c.'floor'n\n" +
+		"  from WORK.'Sales'n as a\n" +
+		"  left join REF.'Rates'n as b\n" +
+		"    on a.'region'n = b.'REGION'n\n" +
+		"  inner join WORK.'Targets'n as c\n" +
+		"    on b.'REGION'n = c.'region'n\n" +
+		"  where (not missing(c.'floor'n) and c.'floor'n > 10);\n" +
+		"quit;\n"
+	expectValidated(t, threeTableQuery(), "WORK.'REPORT'n", selectSQL)
+
+	q := threeTableQuery()
+	q.Target = "work.targets"
+	expectErr(t, q, ErrTarget)
+	q = threeTableQuery()
+	q.Join.More[0].On = []JoinPred{{Left: 1, Right: 4}}
+	expectErr(t, q, ErrJoin)
+	q = threeTableQuery()
+	q.Join.More[0].On = []JoinPred{{Left: 7, Right: 8}}
+	expectErr(t, q, ErrJoin)
+	q = threeTableQuery()
+	q.Join.More[0].On[0].Or = true
+	expectErr(t, q, ErrJoin)
+	q = threeTableQuery()
+	q.Join.More[0].Kind = "full"
+	expectErr(t, q, ErrJoin)
+}
+
+func computedQuery() Task {
+	return Task{
+		Mode: "query", Source: sales(), Target: "WORK.REPORT",
+		Join:    Join{Kind: "inner", Left: 1, Right: 1, Table: Table{Name: "REF.Rates", Columns: []Column{{"region", false}, {"rate", true}}}},
+		Columns: []int{1},
+		Computed: []Computed{{
+			Alias: "revenue",
+			Expr: Expr{Op: "mul", Args: []Expr{
+				{Column: 2},
+				{Op: "add", Args: []Expr{{Column: 5}, {Value: "1", Numeric: true}}},
+			}},
+		}},
+	}
+}
+
+func TestQueryComputedColumn(t *testing.T) {
+	const selectSQL = "select a.'region'n,\n" +
+		"         (a.'amount'n * (b.'rate'n + 1)) as 'revenue'n\n" +
+		"  from WORK.'Sales'n as a\n" +
+		"  inner join REF.'Rates'n as b\n" +
+		"    on a.'region'n = b.'region'n;\n" +
+		"quit;\n"
+	expectValidated(t, computedQuery(), "WORK.'REPORT'n", selectSQL)
+
+	quoted := Task{
+		Mode: "query", Target: "WORK.LABEL",
+		Source:   Table{Name: "WORK.Sales", Columns: []Column{{"note", false}}},
+		Computed: []Computed{{Alias: "label", Expr: Expr{Value: "a'; quit; %put &x;"}}},
+	}
+	expectValidated(t, quoted, "WORK.'LABEL'n",
+		"select 'a''; quit; %put &x;' as 'label'n\n  from WORK.'Sales'n as a;\nquit;\n")
+
+	for _, tc := range []struct{ op, symbol string }{
+		{"add", "+"}, {"sub", "-"}, {"mul", "*"}, {"div", "/"},
+	} {
+		q := Task{
+			Mode: "query", Source: sales(), Target: "WORK.REPORT",
+			Computed: []Computed{{Alias: "value", Expr: Expr{Op: tc.op, Args: []Expr{
+				{Column: 2}, {Value: "2", Numeric: true},
+			}}}},
+		}
+		snippet := "(a.'amount'n " + tc.symbol + " 2) as 'value'n"
+		code, err := q.Build()
+		if err != nil || !strings.Contains(code, snippet) || !strings.Contains(code, "create table WORK.'REPORT'n") {
+			t.Fatalf("%s execution %v\n%s", tc.op, err, code)
+		}
+		code, err = q.BuildValidation()
+		if err != nil || !strings.Contains(code, "validate select "+snippet) || strings.Contains(code, "create table") {
+			t.Fatalf("%s validation %v\n%s", tc.op, err, code)
+		}
+	}
+
+	plain := Task{Mode: "query", Source: sales(), Target: "WORK.REPORT"}
+	if code, err := plain.Build(); err != nil || !strings.Contains(code, "select a.*\n") {
+		t.Fatalf("star %v\n%s", err, code)
+	}
+
+	q := computedQuery()
+	q.Computed[0].Alias = "REGION"
+	expectErr(t, q, ErrAlias)
+	q = computedQuery()
+	q.Computed[0].Alias = "1bad"
+	expectErr(t, q, ErrAlias)
+	q = computedQuery()
+	q.Computed[0].Expr = Expr{Op: "mul", Args: []Expr{{Column: 1}, {Column: 2}}}
+	expectErr(t, q, ErrNumeric)
+	q = computedQuery()
+	q.Computed[0].Expr = Expr{Op: "*;quit;", Args: []Expr{{Column: 2}, {Column: 2}}}
+	expectErr(t, q, ErrTask)
+	q = computedQuery()
+	q.Computed[0].Expr = Expr{Value: "1;quit;", Numeric: true}
+	expectErr(t, q, ErrTask)
+	q = computedQuery()
+	q.Aggregate, q.Measure = "sum", 2
+	expectErr(t, q, ErrTask)
+	expectErr(t, Task{Mode: "summary", Source: sales(), Computed: []Computed{{Alias: "value", Expr: Expr{Column: 2}}}}, ErrTask)
+
+	q = computedQuery()
+	expr := Expr{Column: 2}
+	for i := 0; i < maxExprDepth; i++ {
+		expr = Expr{Op: "add", Args: []Expr{expr, {Value: "1", Numeric: true}}}
+	}
+	q.Computed[0].Expr = expr
+	expectErr(t, q, ErrTask)
+
+	var bushy func(int) Expr
+	bushy = func(depth int) Expr {
+		if depth == 0 {
+			return Expr{Value: "1", Numeric: true}
+		}
+		return Expr{Op: "add", Args: []Expr{bushy(depth - 1), bushy(depth - 1)}}
+	}
+	q = computedQuery()
+	q.Computed[0].Expr = bushy(5)
+	expectErr(t, q, ErrTask)
+
+	q = computedQuery()
+	q.Computed = nil
+	for i := 0; i < maxComputedColumns+1; i++ {
+		q.Computed = append(q.Computed, Computed{Alias: "c" + strconv.Itoa(i), Expr: Expr{Column: 2}})
+	}
+	expectErr(t, q, ErrTask)
+}
+
+func nonEquiQuery() Task {
+	return Task{
+		Mode: "query", Source: sales(), Target: "WORK.REPORT", Columns: []int{1, 2},
+		Join: Join{
+			Kind: "inner", Op: "ge", Left: 2, Right: 2,
+			Additional: []JoinKey{{Left: 2, Right: 3, Op: "lt"}},
+			Table:      Table{Name: "REF.Rates", Columns: []Column{{"region", false}, {"units", true}, {"rate", true}}},
+		},
+	}
+}
+
+func TestQueryNonEquijoin(t *testing.T) {
+	const selectSQL = "select a.'region'n,\n" +
+		"         a.'amount'n\n" +
+		"  from WORK.'Sales'n as a\n" +
+		"  inner join REF.'Rates'n as b\n" +
+		"    on a.'amount'n >= b.'units'n\n" +
+		"   and a.'amount'n < b.'rate'n;\n" +
+		"quit;\n"
+	expectValidated(t, nonEquiQuery(), "WORK.'REPORT'n", selectSQL)
+
+	q := nonEquiQuery()
+	q.Join.More = []JoinStep{{
+		Kind:  "left",
+		Table: Table{Name: "WORK.Bands", Columns: []Column{{"low", true}, {"high", true}}},
+		On:    []JoinPred{{Left: 2, Right: 7, Op: "ge"}, {Left: 2, Right: 8, Op: "lt"}},
+	}}
+	code, err := q.Build()
+	if err != nil || !strings.Contains(code, "left join WORK.'Bands'n as c\n    on a.'amount'n >= c.'low'n\n   and a.'amount'n < c.'high'n") {
+		t.Fatalf("range on third table %v\n%s", err, code)
+	}
+	if code, err = q.BuildValidation(); err != nil || strings.Contains(code, "create table") || !strings.Contains(code, "c.'high'n") {
+		t.Fatalf("range validation %v\n%s", err, code)
+	}
+	q.Join.More[0].Table.Columns[0].Numeric = false
+	expectErr(t, q, ErrJoin)
+
+	q = nonEquiQuery()
+	q.Join.Left = 1
+	expectErr(t, q, ErrJoin)
+	q = nonEquiQuery()
+	q.Join.Op = "<>"
+	expectErr(t, q, ErrJoin)
+	q = nonEquiQuery()
+	q.Join.Additional[0].Op = "contains"
+	expectErr(t, q, ErrJoin)
+}
+
+func TestQueryOrCondition(t *testing.T) {
+	where := Task{
+		Mode: "query", Source: sales(), Target: "WORK.REPORT", Columns: []int{1, 2},
+		Filters: []Filter{
+			{Column: 1, Op: "eq", Value: "EAST"},
+			{Column: 1, Op: "eq", Value: "WEST", Or: true},
+		},
+	}
+	const whereSQL = "select a.'region'n,\n" +
+		"         a.'amount'n\n" +
+		"  from WORK.'Sales'n as a\n" +
+		"  where (not missing(a.'region'n) and a.'region'n = 'EAST')\n" +
+		"    or (not missing(a.'region'n) and a.'region'n = 'WEST');\n" +
+		"quit;\n"
+	expectValidated(t, where, "WORK.'REPORT'n", whereSQL)
+
+	joined := Task{
+		Mode: "query", Source: sales(), Target: "WORK.REPORT", Columns: []int{1},
+		Join: Join{
+			Kind: "left", Left: 1, Right: 1,
+			Additional: []JoinKey{{Left: 2, Right: 2, Op: "gt", Or: true}},
+			Table:      Table{Name: "REF.Rates", Columns: []Column{{"region", false}, {"rate", true}}},
+		},
+	}
+	const joinSQL = "select a.'region'n\n" +
+		"  from WORK.'Sales'n as a\n" +
+		"  left join REF.'Rates'n as b\n" +
+		"    on a.'region'n = b.'region'n\n" +
+		"    or a.'amount'n > b.'rate'n;\n" +
+		"quit;\n"
+	expectValidated(t, joined, "WORK.'REPORT'n", joinSQL)
+
+	where.Filters[0].Or = true
+	expectErr(t, where, ErrFilter)
+
+	summary := Task{Mode: "summary", Source: sales(), Filters: []Filter{
+		{Column: 1, Op: "eq", Value: "EAST"},
+		{Column: 1, Op: "eq", Value: "WEST", Or: true},
+	}}
+	code, err := summary.Build()
+	want := "where (not missing('region'n) and 'region'n = 'EAST')\n    or (not missing('region'n) and 'region'n = 'WEST');"
+	if err != nil || !strings.Contains(code, want) {
+		t.Fatalf("summary or %v\n%s", err, code)
+	}
+}
+
+func TestQueryJoinTableLimit(t *testing.T) {
+	q := Task{
+		Mode: "query", Target: "WORK.OUT", Columns: []int{1},
+		Source: Table{Name: "WORK.A", Columns: []Column{{"id", true}}},
+		Join:   Join{Kind: "inner", Left: 1, Right: 1, Table: Table{Name: "WORK.B", Columns: []Column{{"id", true}}}},
+	}
+	for i := 0; i < MaxJoinTables-2; i++ {
+		q.Join.More = append(q.Join.More, JoinStep{
+			Kind:  "inner",
+			Table: Table{Name: "WORK." + string(rune('C'+i)), Columns: []Column{{"id", true}}},
+			On:    []JoinPred{{Left: 1, Right: 2 + i + 1}},
+		})
+	}
+	code, err := q.Build()
+	if err != nil || strings.Count(code, " join ") != MaxJoinTables-1 || !strings.Contains(code, "as c\n") || !strings.Contains(code, "as h\n") || strings.Contains(code, "as i") {
+		t.Fatalf("eight tables %v\n%s", err, code)
+	}
+	q.Join.More = append(q.Join.More, JoinStep{
+		Kind:  "inner",
+		Table: Table{Name: "WORK.I", Columns: []Column{{"id", true}}},
+		On:    []JoinPred{{Left: 1, Right: MaxJoinTables + 1}},
+	})
+	expectErr(t, q, ErrJoin)
+}
+
+func expectValidated(t *testing.T, q Task, table, want string) {
+	t.Helper()
+	if code, err := q.Build(); err != nil || code != "proc sql;\n  create table "+table+" as\n  "+want {
+		t.Fatalf("execution %v\n%s", err, code)
+	}
+	if code, err := q.BuildValidation(); err != nil || code != "proc sql;\n  validate "+want {
+		t.Fatalf("validation %v\n%s", err, code)
+	}
+}
+
+func expectErr(t *testing.T, q Task, want error) {
+	t.Helper()
+	if code, err := q.Build(); err != want || code != "" {
+		t.Fatalf("build want %v, got %v\n%s", want, err, code)
+	}
+	if q.Mode != "query" {
+		return
+	}
+	if code, err := q.BuildValidation(); err != want || code != "" {
+		t.Fatalf("validation want %v, got %v\n%s", want, err, code)
 	}
 }

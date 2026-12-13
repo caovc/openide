@@ -34,9 +34,13 @@ type Table struct {
 	Columns []Column
 }
 
+// Filter is one WHERE predicate. Or combines it with the previous predicate
+// using OR. The first filter cannot set Or. Predicates are emitted in order
+// without grouping parentheses, so PROC SQL evaluates AND before OR.
 type Filter struct {
 	Column    int
 	Op, Value string
+	Or        bool
 }
 
 type SortKey struct {
@@ -44,15 +48,65 @@ type SortKey struct {
 	Descending bool
 }
 
-// JoinKey indexes columns within their own tables, starting at one.
-type JoinKey struct{ Left, Right int }
+// JoinKey indexes columns within the source and the first partner, starting at
+// one. It is not a global column index. Op compares the pair; empty and "eq"
+// stay equality. Or combines the pair with the previous predicate using OR.
+// Predicates are not grouped.
+type JoinKey struct {
+	Left, Right int
+	Op          string
+	Or          bool
+}
 
-// Join combines its original key and any additional pairs with AND.
+// Join pairs the source with Table. Kind is "inner" or "left".
+// Left, Right and Additional are predicates on that pair. More joins further
+// tables after Table.
 type Join struct {
 	Kind        string
 	Table       Table
 	Left, Right int
 	Additional  []JoinKey
+	// Op compares Left and Right. Empty and "eq" stay equality.
+	Op   string
+	More []JoinStep
+}
+
+// JoinStep is one table joined after the first partner. Kind is "inner" or "left".
+type JoinStep struct {
+	Kind  string
+	Table Table
+	On    []JoinPred
+}
+
+// JoinPred compares two columns using the same one-based indexes as a query's
+// selected fields: the source, the first partner, earlier steps, then this
+// table. JoinKey indexes are local to the first pair and are not reused here.
+// One side must cite this table and the other an earlier table. Op and Or
+// match JoinKey. The first predicate cannot set Or.
+type JoinPred struct {
+	Left, Right int
+	Op          string
+	Or          bool
+}
+
+// Computed is a detail-query output column defined by Expr.
+// Alias is a portable SAS V7 name, written as a name literal.
+type Computed struct {
+	Alias string
+	Expr  Expr
+}
+
+// Expr is a closed expression, never a fragment of SAS text.
+// Set Column, or Value, or Op with exactly two Args.
+// Op is add, sub, mul or div, and both sides must be numeric.
+// Value is a character literal unless Numeric is set.
+// Function calls and CASE are not part of this expression language.
+type Expr struct {
+	Column  int
+	Value   string
+	Numeric bool
+	Op      string
+	Args    []Expr
 }
 
 // Task column references are one-based, with joined fields following the
@@ -71,6 +125,7 @@ type Task struct {
 	// the existing default. Neither an invalid number nor zero means all.
 	InputRows, OutputRows string
 	Filters               []Filter
+	Computed              []Computed
 	Sort                  []SortKey
 	Aggregate, Chart      string
 	Group, Measure, X, Y  int
@@ -139,15 +194,34 @@ func (t Task) Destination() string {
 	return ""
 }
 
+// Query fields are numbered through the source, the first partner and More.
+// Other tasks only see the source, and never qualify a column with an alias.
 func (t Task) field(n int) (Column, string, error) {
-	cols, alias := t.Source.Columns, ""
-	if t.Mode == "query" {
-		alias = "a."
-		if n > len(cols) && t.Join.Kind != "" {
-			n -= len(cols)
-			cols, alias = t.Join.Table.Columns, "b."
-		}
+	if t.Mode != "query" {
+		return columnAt(t.Source.Columns, "", n)
 	}
+	if t.Join.Kind == "" || n <= len(t.Source.Columns) {
+		return columnAt(t.Source.Columns, "a.", n)
+	}
+	n -= len(t.Source.Columns)
+	if n <= len(t.Join.Table.Columns) {
+		return columnAt(t.Join.Table.Columns, "b.", n)
+	}
+	n -= len(t.Join.Table.Columns)
+	for i, step := range t.Join.More {
+		if n <= len(step.Table.Columns) {
+			letter, err := tableAlias(i + 2)
+			if err != nil {
+				return Column{}, "", ErrColumn
+			}
+			return columnAt(step.Table.Columns, letter+".", n)
+		}
+		n -= len(step.Table.Columns)
+	}
+	return Column{}, "", ErrColumn
+}
+
+func columnAt(cols []Column, alias string, n int) (Column, string, error) {
 	if n <= 0 || n > len(cols) || !text(cols[n-1].Name, 32) || strings.TrimSpace(cols[n-1].Name) == "" {
 		return Column{}, "", ErrColumn
 	}
@@ -195,11 +269,29 @@ func (t Task) tables() (src, out string, err error) {
 		if out, err = tableName(t.Target, true); err != nil {
 			return "", "", err
 		}
-		if strings.EqualFold(t.Target, strings.TrimRight(t.Source.Name, " ")) || t.Join.Kind != "" && strings.EqualFold(t.Target, strings.TrimRight(t.Join.Table.Name, " ")) {
+		if t.conflictsWithInput(t.Target) {
 			return "", "", ErrTarget
 		}
 	}
 	return src, out, nil
+}
+
+func (t Task) conflictsWithInput(target string) bool {
+	if strings.EqualFold(target, strings.TrimRight(t.Source.Name, " ")) {
+		return true
+	}
+	if t.Join.Kind == "" {
+		return false
+	}
+	if strings.EqualFold(target, strings.TrimRight(t.Join.Table.Name, " ")) {
+		return true
+	}
+	for _, step := range t.Join.More {
+		if strings.EqualFold(target, strings.TrimRight(step.Table.Name, " ")) {
+			return true
+		}
+	}
+	return false
 }
 
 // Build returns no partial program on validation failure.
@@ -207,6 +299,9 @@ func (t Task) Build() (string, error) {
 	src, out, err := t.tables()
 	if err != nil {
 		return "", err
+	}
+	if len(t.Computed) > 0 && t.Mode != "query" {
+		return "", ErrTask
 	}
 	var file string
 	if t.Mode == "import" || t.Mode == "export" {

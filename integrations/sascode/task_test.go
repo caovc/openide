@@ -89,7 +89,7 @@ func TestLiteralsAndPaths(t *testing.T) {
 
 func TestTaskValidation(t *testing.T) {
 	for _, value := range []string{"1; quit;", "&x", "%eval(1)", "0x10", "1e800", "NaN", "1\n2", "."} {
-		q := Task{Mode: "query", Source: sales(), Filters: []Filter{{2, "gt", value}}}
+		q := Task{Mode: "query", Source: sales(), Filters: []Filter{{Column: 2, Op: "gt", Value: value}}}
 		if _, err := q.Build(); err != ErrFilter {
 			t.Fatalf("accepted numeric literal %q", value)
 		}

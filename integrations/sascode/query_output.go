@@ -21,12 +21,14 @@ func (t Task) outputColumns() (string, error) {
 	if len(t.Aliases) != 0 && len(t.Aliases) != len(t.Columns) {
 		return "", ErrAlias
 	}
-	if len(t.Columns) == 0 {
+	// An explicit computed list replaces the star. Callers that want every
+	// source column plus an expression select those columns by index.
+	if len(t.Columns) == 0 && len(t.Computed) == 0 {
 		return "a.*", nil
 	}
-	names := make(map[string]bool, len(t.Columns))
+	names := make(map[string]bool, len(t.Columns)+len(t.Computed))
 	used := make(map[int]bool, len(t.Columns))
-	fields := make([]string, 0, len(t.Columns))
+	fields := make([]string, 0, len(t.Columns)+len(t.Computed))
 	for i, index := range t.Columns {
 		col, expr, err := t.field(index)
 		if err != nil || used[index] {
@@ -45,7 +47,11 @@ func (t Task) outputColumns() (string, error) {
 		names[key] = true
 		fields = append(fields, field)
 	}
-	return strings.Join(fields, ",\n         "), nil
+	extra, err := t.appendComputed(names)
+	if err != nil {
+		return "", err
+	}
+	return strings.Join(append(fields, extra...), ",\n         "), nil
 }
 
 // INOBS is per input dataset, OUTOBS applies to the result. Explicit
