@@ -56,7 +56,8 @@ func (a *App) scienceSuggestions(c ui.C, s *scienceState, field ui.Box) {
 	}
 	// A click on the completion button first focuses that button. The
 	// prompt's focus request is applied only at the end of this paint.
-	if !(field.State().Focused || c.Canvas().FocusRequest() == v.fieldID) || !m.matches(v.editor) {
+	editor := v.editor
+	if editor == nil || editor.String() != v.prompt.Text() || !(field.State().Focused || c.Canvas().FocusRequest() == v.fieldID) || !m.matches(editor) {
 		m.close()
 		return
 	}
@@ -145,7 +146,7 @@ func (a *App) scienceConsoleSignature(c ui.C, s *scienceState, field ui.Box) {
 	if v.suggestions.open {
 		return
 	}
-	if !sig.current(v.editor) || a.consoleArkService(a.project) == nil {
+	if editor := v.editor; !sig.current(editor) || v.prompt.Text() != editor.String() || a.consoleArkService(a.project) == nil {
 		sig.hide()
 		return
 	}
@@ -185,7 +186,7 @@ type consoleSnapshotPreview struct {
 
 // consoleSnapshotPreviewFor reads the current object snapshot. It does not
 // evaluate the draft, and a column after "$" or "[[" keeps the name Ark
-// already returned.
+// already returned. An entry removed from that snapshot contributes no preview.
 func consoleSnapshotPreviewFor(lang i18n.Language, s *scienceState, items []integrations.ConsoleSuggestion, selected int) consoleSnapshotPreview {
 	if s == nil || len(items) == 0 {
 		return consoleSnapshotPreview{}

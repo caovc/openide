@@ -897,3 +897,316 @@ func TestScienceConsoleArkKeepsRuntimeNames(t *testing.T) {
 		t.Fatal("detached console showed a debug-frame or namespace name")
 	}
 }
+
+// queueBoundConsoleArk hands event to the request that was bound, then waits
+// until that request has posted its apply callback. The callback stays queued:
+// nothing here drains or paints, so a later draft change still precedes it.
+func queueBoundConsoleArk(t *testing.T, a *App, bound *scienceConsoleArk, event core.BackendEvent) {
+	t.Helper()
+	if bound == nil || bound.id == "" || bound.id != event.OperationID {
+		t.Fatalf("reply is not for the bound request: bound=%v event=%s", bound, event.OperationID)
+	}
+	deliverConsoleArk(bound, bound.server, event, event.Method)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := a.tasks.running.WaitContext(ctx); err != nil {
+		t.Fatalf("bound request did not queue its reply: %v", err)
+	}
+	a.tasks.mu.Lock()
+	queued := len(a.tasks.pending)
+	a.tasks.mu.Unlock()
+	if queued == 0 {
+		t.Fatal("bound request finished without an apply callback")
+	}
+}
+
+func TestScienceConsoleArkLateResponse(t *testing.T) {
+	h, k, _ := fakeConsoleArk(t)
+	a, v := h.app, &h.app.project.science.panels
+	prepare := func(draft string) {
+		t.Helper()
+		v.suggestions.close()
+		v.prompt.SetText(draft)
+		v.editor = v.prompt.GetEditor()
+		v.editor.MoveTo(utf8.RuneCountInString(draft), false)
+		h.redraw()
+		v.editor.MoveTo(utf8.RuneCountInString(draft), false)
+	}
+	recv := func() core.PluginSemanticRequest {
+		t.Helper()
+		select {
+		case req := <-k.requests:
+			return req
+		case <-time.After(3 * time.Second):
+			t.Fatal("completion request did not start")
+			return core.PluginSemanticRequest{}
+		}
+	}
+	ask := func() (*scienceConsoleArk, core.PluginSemanticRequest) {
+		t.Helper()
+		if err := h.driver.Key(gfx.KeySpace, gfx.ModifierControl); err != nil {
+			t.Fatal(err)
+		}
+		req := recv()
+		bound := v.suggestions.ark
+		if req.Operation != string(pluginSemanticCompletion) || !scienceConsoleArkURI(req.URI) || bound == nil || bound.id != req.OperationID {
+			t.Fatalf("completion request = %+v bound=%v", req, bound)
+		}
+		return bound, req
+	}
+	event := func(req core.PluginSemanticRequest, label string) core.BackendEvent {
+		t.Helper()
+		return core.BackendEvent{
+			URI: req.URI, Method: pluginMethodCompletion, OperationID: req.OperationID,
+			Result: completionResult(t, core.PluginSemanticCompletionItem{Label: label, InsertText: label}),
+		}
+	}
+	has := func(label string) bool {
+		return slices.ContainsFunc(v.suggestions.edits.Items, func(item integrations.ConsoleSuggestion) bool {
+			return item.Label == label || item.Insert == label
+		})
+	}
+	// drain runs the queued callback and does not paint. A following draw would
+	// close a list whose draft no longer matches, hiding an apply that did happen.
+	applyQueued := func() {
+		t.Helper()
+		a.drain()
+	}
+	assertNotApplied := func(prompt string, caret int) {
+		t.Helper()
+		m := &v.suggestions
+		if v.prompt.Text() != prompt || v.editor.Caret() != caret || m.open || m.acceptEnter || len(m.edits.Items) != 0 || has("alpha_kept") {
+			t.Fatalf("stale completion was applied: prompt=%q caret=%d open=%v accept=%v items=%+v", v.prompt.Text(), v.editor.Caret(), m.open, m.acceptEnter, m.edits.Items)
+		}
+	}
+	input := func() *app.TextInput {
+		t.Helper()
+		in := a.scienceConsoleInput(v.fieldID, &app.TextInput{Editor: v.editor})
+		if in == nil || in.OnEvent == nil {
+			t.Fatal("no console input handler")
+		}
+		return in
+	}
+
+	prepare("alpha")
+	bound, first := ask()
+	queueBoundConsoleArk(t, a, bound, event(first, "alpha_kept"))
+	v.prompt.SetText("beta")
+	v.editor.MoveTo(utf8.RuneCountInString("beta"), false)
+	applyQueued()
+	assertNotApplied("beta", utf8.RuneCountInString("beta"))
+
+	prepare("alpha")
+	bound, moved := ask()
+	queueBoundConsoleArk(t, a, bound, event(moved, "alpha_kept"))
+	v.editor.MoveTo(0, false)
+	applyQueued()
+	assertNotApplied("alpha", 0)
+
+	h.app.project.science.panels.history = []string{"gamma"}
+	prepare("alpha")
+	bound, recalled := ask()
+	queueBoundConsoleArk(t, a, bound, event(recalled, "alpha_kept"))
+	v.recall(1)
+	applyQueued()
+	assertNotApplied("gamma", utf8.RuneCountInString("gamma"))
+
+	prepare("alpha")
+	bound, req1 := ask()
+	queueBoundConsoleArk(t, a, bound, event(req1, "alpha_kept"))
+	v.prompt.SetText("bet")
+	v.editor.MoveTo(utf8.RuneCountInString("bet"), false)
+	if _, err := input().OnEvent(app.TextEvent{Kind: app.TextInsert, Text: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	req2 := recv()
+	newer := v.suggestions.ark
+	if v.prompt.Text() != "beta" || req2.OperationID == req1.OperationID || req2.Operation != string(pluginSemanticCompletion) || newer == nil || newer.id != req2.OperationID || newer == bound {
+		t.Fatalf("newer completion = %+v bound=%v ark=%v draft=%q", req2, bound, newer, v.prompt.Text())
+	}
+	applyQueued()
+	assertNotApplied("beta", utf8.RuneCountInString("beta"))
+	if v.suggestions.ark != newer {
+		t.Fatal("the stale completion callback replaced the newer request")
+	}
+	queueBoundConsoleArk(t, a, newer, event(req2, "beta_kept"))
+	applyQueued()
+	if v.prompt.Text() != "beta" || !v.suggestions.open || !has("beta_kept") || has("alpha_kept") {
+		t.Fatalf("newer completion missing: prompt=%q open=%v items=%+v", v.prompt.Text(), v.suggestions.open, v.suggestions.edits.Items)
+	}
+}
+
+func TestScienceConsoleSignatureLateResponse(t *testing.T) {
+	h, k, _ := fakeConsoleArk(t)
+	a, s, v := h.app, &h.app.project.science, &h.app.project.science.panels
+	prepare := func(draft string) {
+		t.Helper()
+		v.suggestions.close()
+		v.prompt.SetText(draft)
+		v.editor = v.prompt.GetEditor()
+		v.editor.MoveTo(utf8.RuneCountInString(draft), false)
+		h.redraw()
+		v.editor.MoveTo(utf8.RuneCountInString(draft), false)
+	}
+	recv := func() core.PluginSemanticRequest {
+		t.Helper()
+		select {
+		case req := <-k.requests:
+			return req
+		case <-time.After(3 * time.Second):
+			t.Fatal("signatureHelp request did not start")
+			return core.PluginSemanticRequest{}
+		}
+	}
+	insert := func(text string) {
+		t.Helper()
+		in := a.scienceConsoleInput(v.fieldID, &app.TextInput{Editor: v.editor})
+		if in == nil || in.OnEvent == nil {
+			t.Fatal("no console input handler")
+		}
+		if _, err := in.OnEvent(app.TextEvent{Kind: app.TextInsert, Text: text}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result := func(label, doc string) json.RawMessage {
+		t.Helper()
+		raw, err := json.Marshal(struct {
+			SignatureHelp core.PluginSemanticSignatureHelp `json:"signatureHelp"`
+		}{core.PluginSemanticSignatureHelp{
+			Signatures: []core.PluginSemanticSignatureInfo{{Label: label, Documentation: &doc}},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	ask := func(prefix string) core.PluginSemanticRequest {
+		t.Helper()
+		prepare(prefix)
+		insert("(")
+		draft := prefix + "("
+		if v.prompt.Text() != draft || v.suggestions.signature.pending == nil {
+			t.Fatalf("typing ( on %q did not ask for signature help (%q pending=%v)", prefix, v.prompt.Text(), v.suggestions.signature.pending != nil)
+		}
+		req := recv()
+		if req.Operation != string(pluginSemanticSignatureHelp) || !scienceConsoleArkURI(req.URI) {
+			t.Fatalf("signatureHelp request = %+v", req)
+		}
+		return req
+	}
+
+	askBound := func(prefix string) (*scienceConsoleArk, core.PluginSemanticRequest) {
+		t.Helper()
+		req := ask(prefix)
+		bound := v.suggestions.signature.pending
+		if bound == nil || bound.id != req.OperationID {
+			t.Fatalf("signature request %s is not the bound pending request", req.OperationID)
+		}
+		return bound, req
+	}
+	replyEvent := func(req core.PluginSemanticRequest, label, doc string) core.BackendEvent {
+		t.Helper()
+		return core.BackendEvent{
+			URI: req.URI, Method: pluginMethodSignatureHelp, OperationID: req.OperationID, Result: result(label, doc),
+		}
+	}
+	applyQueued := func() {
+		t.Helper()
+		a.drain()
+	}
+	assertNotApplied := func(prompt string, caret int) {
+		t.Helper()
+		sig := v.suggestions.signature
+		if v.prompt.Text() != prompt || v.editor.Caret() != caret || sig.shown || sig.label != "" || sig.documentation != "" ||
+			sig.prefix != "" || sig.highlighted != "" || sig.suffix != "" {
+			t.Fatalf("stale signature was applied: prompt=%q caret=%d %+v", v.prompt.Text(), v.editor.Caret(), sig)
+		}
+	}
+
+	bound, first := askBound("median")
+	queueBoundConsoleArk(t, a, bound, replyEvent(first, "MEDIAN_USAGE", "median help"))
+	v.prompt.SetText("other")
+	v.editor.MoveTo(utf8.RuneCountInString("other"), false)
+	applyQueued()
+	assertNotApplied("other", utf8.RuneCountInString("other"))
+
+	bound, moved := askBound("median")
+	queueBoundConsoleArk(t, a, bound, replyEvent(moved, "MEDIAN_USAGE", "median help"))
+	v.editor.MoveTo(0, false)
+	applyQueued()
+	assertNotApplied("median(", 0)
+
+	s.panels.history = []string{"gamma"}
+	bound, recalled := askBound("median")
+	queueBoundConsoleArk(t, a, bound, replyEvent(recalled, "MEDIAN_USAGE", "median help"))
+	v.recall(1)
+	applyQueued()
+	assertNotApplied("gamma", utf8.RuneCountInString("gamma"))
+
+	bound, req1 := askBound("median")
+	queueBoundConsoleArk(t, a, bound, replyEvent(req1, "MEDIAN_USAGE", "median help"))
+	v.prompt.SetText("mean")
+	v.editor.MoveTo(utf8.RuneCountInString("mean"), false)
+	insert("(")
+	req2 := recv()
+	newer := v.suggestions.signature.pending
+	if v.prompt.Text() != "mean(" || req2.OperationID == req1.OperationID || req2.Operation != string(pluginSemanticSignatureHelp) ||
+		newer == nil || newer.id != req2.OperationID || newer == bound {
+		t.Fatalf("newer signature = %+v pending=%v draft=%q", req2, newer, v.prompt.Text())
+	}
+	applyQueued()
+	assertNotApplied("mean(", utf8.RuneCountInString("mean("))
+	if v.suggestions.signature.pending != newer {
+		t.Fatal("the stale signature callback replaced the newer request")
+	}
+	queueBoundConsoleArk(t, a, newer, replyEvent(req2, "MEAN_USAGE", "mean help"))
+	applyQueued()
+	sig := v.suggestions.signature
+	if v.prompt.Text() != "mean(" || sig.pending != nil || !sig.shown || sig.label != "MEAN_USAGE" || sig.documentation != "mean help" {
+		t.Fatalf("newer signature missing: prompt=%q %+v", v.prompt.Text(), sig)
+	}
+}
+
+func TestScienceConsoleArkDeletedObjectPreview(t *testing.T) {
+	h, k, server := fakeConsoleArk(t)
+	a, s, v := h.app, &h.app.project.science, &h.app.project.science.panels
+	const (
+		shape    = "150 \u00d7 5"
+		typeName = "data.frame"
+	)
+	s.objects = []datasession.Object{{
+		Name: "flowers", Type: typeName, Summary: shape, Table: true, Rows: 150, Columns: 5,
+	}}
+	v.prompt.SetText("")
+	v.editor = v.prompt.GetEditor()
+	v.editor.MoveTo(0, false)
+	h.redraw()
+	v.editor.MoveTo(0, false)
+	if err := h.driver.Key(gfx.KeySpace, gfx.ModifierControl); err != nil {
+		t.Fatal(err)
+	}
+	var req core.PluginSemanticRequest
+	select {
+	case req = <-k.requests:
+	case <-time.After(3 * time.Second):
+		t.Fatal("completion request did not start")
+	}
+	s.objects = nil
+	s.panels.objects.builtins = nil
+	s.panels.objects.combined = nil
+	a.applyPluginSemanticEvent(server, core.BackendEvent{
+		URI: req.URI, Method: pluginMethodCompletion, OperationID: req.OperationID,
+		Result: completionResult(t, core.PluginSemanticCompletionItem{Label: "flowers", InsertText: "flowers"}),
+	})
+	h.await("deleted object completion", func() bool {
+		m := &v.suggestions
+		return m.ark == nil && m.open && len(m.edits.Items) == 1 && m.edits.Items[0].Label == "flowers" && v.prompt.Text() == ""
+	})
+	h.popupHit("flowers")
+	if h.shows(shape) || h.shows(typeName) {
+		t.Fatal("a deleted snapshot entry still showed its preview")
+	}
+	if preview := consoleSnapshotPreviewFor(h.app.language(), s, v.suggestions.edits.Items, 0); preview.typeName != "" || preview.value != "" {
+		t.Fatalf("preview of a removed object = %+v", preview)
+	}
+}

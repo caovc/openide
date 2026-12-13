@@ -19,6 +19,9 @@ type scienceConsoleSuggestions struct {
 	edits             integrations.ConsoleSuggestions
 	draft             string
 	caret             int
+	// inputGen changes when the draft, caret, or prompt changes, and again
+	// when a completion or signatureHelp request is issued for that input.
+	inputGen uint64
 	// signature is the usage line returned for this draft. It is empty when
 	// the language service is not attached.
 	signature consoleSignature
@@ -114,6 +117,21 @@ func (m *scienceConsoleSuggestions) matches(editor *text.Editor) bool {
 	return editor != nil && !editor.CompositionActive() &&
 		editor.Selection().Start == editor.Selection().End &&
 		editor.Caret() == m.caret && editor.String() == m.draft
+}
+
+// noteInputChange retires every completion and signatureHelp request that was
+// issued for an older draft, caret, or prompt.
+func (m *scienceConsoleSuggestions) noteInputChange() {
+	m.inputGen++
+}
+
+func (v *sciencePanels) dropSuggestionsIfPromptChanged(before string, beforeCaret int) {
+	editor := v.prompt.GetEditor()
+	if editor == nil || (editor.String() == before && editor.Caret() == beforeCaret) {
+		return
+	}
+	v.suggestions.noteInputChange()
+	v.suggestions.close()
 }
 
 // Only named pages expose columns. Never associate the title of an
@@ -276,12 +294,14 @@ func (v *sciencePanels) pickHistory(index int, insert bool) {
 	if editor == nil || editor.CompositionActive() {
 		return
 	}
+	before, beforeCaret := editor.String(), editor.Caret()
 	if insert {
 		editor.ReplaceRange(editor.Selection(), v.history[len(v.history)-depth])
 		v.depth, v.draft = 0, ""
 	} else {
 		v.recall(depth)
 	}
+	v.dropSuggestionsIfPromptChanged(before, beforeCaret)
 	h.open, v.focusConsole = false, true
 }
 
@@ -318,9 +338,12 @@ func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextI
 		case command && event.Command == app.TextInsertLineBreak && p.science.active() == &integrations.R:
 			v.insertConsoleBreak(false)
 		default:
-			before := editor.String()
+			before, beforeCaret := editor.String(), editor.Caret()
 			event.Apply(editor)
 			changed := before != editor.String()
+			if changed || beforeCaret != editor.Caret() {
+				m.noteInputChange()
+			}
 			if changed && !editor.CompositionActive() {
 				v.depth, v.draft = 0, ""
 			}
@@ -417,10 +440,13 @@ func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
 		if sel.Start != sel.End {
 			return gfx.EventResult{}
 		}
+		beforeCaret := v.editor.Caret()
 		if event.Key == gfx.KeyUp && !strings.Contains(code[:cursor], "\n") {
 			v.recall(v.depth + 1)
+			v.dropSuggestionsIfPromptChanged(code, beforeCaret)
 		} else if event.Key == gfx.KeyDown && !strings.Contains(code[cursor:], "\n") {
 			v.recall(v.depth - 1)
+			v.dropSuggestionsIfPromptChanged(code, beforeCaret)
 		} else {
 			return gfx.EventResult{}
 		}

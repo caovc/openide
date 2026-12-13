@@ -13,6 +13,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/pluginlsp"
 	"github.com/caovc/openide/desktop/internal/pluginservice"
 	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -27,14 +28,36 @@ func scienceConsoleArkURI(uri string) bool {
 // Register the operation before submission. Core may deliver a completion
 // before RequestLanguageSession returns. Each request owns its own document,
 // so delayed closes and diagnostics can never touch newer input.
+// draft, caret and inputGen are the prompt this request asked about. A
+// response whose prompt, draft, or caret has moved on is dropped.
 type scienceConsoleArk struct {
-	server  *pluginServer
-	id, uri string
-	cancel  context.CancelFunc
-	reply   chan core.BackendEvent
+	server   *pluginServer
+	id, uri  string
+	cancel   context.CancelFunc
+	reply    chan core.BackendEvent
+	draft    string
+	caret    int
+	inputGen uint64
 	// manual is an explicit request. Return accepts that list; an automatic
 	// list leaves Return to run the draft.
 	manual bool
+}
+
+func (m *scienceConsoleSuggestions) bindArkRequest(r *scienceConsoleArk, draft string, caret int) {
+	m.inputGen++
+	r.inputGen = m.inputGen
+	r.draft = draft
+	r.caret = caret
+}
+
+func (r *scienceConsoleArk) matchesInput(editor *text.Editor, prompt string) bool {
+	return editor != nil && !editor.CompositionActive() &&
+		editor.Selection().Start == editor.Selection().End &&
+		editor.Caret() == r.caret && editor.String() == r.draft && prompt == r.draft
+}
+
+func (r *scienceConsoleArk) fresh(m *scienceConsoleSuggestions, editor *text.Editor, prompt string) bool {
+	return m != nil && m.inputGen == r.inputGen && r.matchesInput(editor, prompt)
 }
 
 func (a *App) receiveScienceConsoleArk(server *pluginServer, event core.BackendEvent) bool {
@@ -146,7 +169,8 @@ func (a *App) requestConsoleArk(s *scienceState, p *project, server *pluginServe
 		return
 	}
 	draft := editor.String()
-	caret := editor.ByteOffset(editor.Caret())
+	runeCaret := editor.Caret()
+	caret := editor.ByteOffset(runeCaret)
 	if len(draft) > 16<<10 || !utf8.ValidString(draft) || strings.ContainsAny(draft, "\r\x00") {
 		return
 	}
@@ -159,7 +183,8 @@ func (a *App) requestConsoleArk(s *scienceState, p *project, server *pluginServe
 		server: server, id: id, uri: "untitled:" + id + ".R", manual: explicit,
 		reply: make(chan core.BackendEvent, 1),
 	}
-	m.ark, m.draft, m.caret = r, draft, editor.Caret()
+	m.bindArkRequest(r, draft, runeCaret)
+	m.ark, m.draft, m.caret = r, draft, runeCaret
 	edits := integrations.ConsoleSuggestions{Start: start, End: end}
 	plugins, trust := a.plugins, p.trust.revision
 	r.cancel = a.background(p, 7*time.Second, func(ctx context.Context) func(*App) {
@@ -172,10 +197,12 @@ func (a *App) requestConsoleArk(s *scienceState, p *project, server *pluginServe
 				return
 			}
 			m.ark = nil
+			editor := s.panels.editor
 			if len(edits.Items) == 0 || p.trust.revision != trust || a.consoleArkService(p) != server ||
-				s.panels.search.open || !m.matches(s.panels.editor) {
+				s.panels.search.open || !r.fresh(m, editor, s.panels.prompt.Text()) {
 				return
 			}
+			m.draft, m.caret = r.draft, r.caret
 			m.list.Select(0)
 			m.list.ScrollTo(0, ui.ListStart)
 			m.open, m.acceptEnter, m.edits = true, explicit, edits
@@ -215,6 +242,7 @@ func (a *App) requestConsoleSignature(s *scienceState, trigger string) {
 		server: server, id: id, uri: "untitled:" + id + ".R",
 		reply: make(chan core.BackendEvent, 1),
 	}
+	m.bindArkRequest(r, draft, runeCaret)
 	m.signature.pending = r
 	sigCtx := a.buildSignatureHelpContext(2, trigger, false, nil)
 	plugins, trust := a.plugins, p.trust.revision
@@ -230,8 +258,7 @@ func (a *App) requestConsoleSignature(s *scienceState, trigger string) {
 			m.signature.pending = nil
 			editor := s.panels.editor
 			if !ok || p.trust.revision != trust || a.consoleArkService(p) != server || s.panels.search.open ||
-				editor == nil || editor.CompositionActive() || editor.Selection().Start != editor.Selection().End ||
-				editor.Caret() != runeCaret || editor.String() != draft {
+				!r.fresh(m, editor, s.panels.prompt.Text()) {
 				return
 			}
 			m.signature.shown = true
@@ -240,8 +267,8 @@ func (a *App) requestConsoleSignature(s *scienceState, trigger string) {
 			m.signature.prefix = prefix
 			m.signature.highlighted = highlighted
 			m.signature.suffix = suffix
-			m.signature.draft = draft
-			m.signature.caret = runeCaret
+			m.signature.draft = r.draft
+			m.signature.caret = r.caret
 		}
 	})
 }
@@ -306,6 +333,7 @@ func (a *App) requestCandidateSignature(s *scienceState, name string) {
 		server: server, id: id, uri: "untitled:" + id + ".R",
 		reply: make(chan core.BackendEvent, 1),
 	}
+	m.bindArkRequest(r, draft, runeCaret)
 	m.signature.pending = r
 	m.signature.candidate = name
 	sigCtx := a.buildSignatureHelpContext(1, "", false, nil)
@@ -321,12 +349,12 @@ func (a *App) requestCandidateSignature(s *scienceState, name string) {
 			}
 			m.signature.pending = nil
 			editor := s.panels.editor
+			fresh := r.fresh(m, editor, s.panels.prompt.Text())
 			selected, _ := selectedCandidateFunction(m)
-			stale := !ok || selected != name || p.trust.revision != trust || a.consoleArkService(p) != server ||
-				s.panels.search.open || !m.open || editor == nil || !m.matches(editor) ||
-				editor.String() != draft || editor.Caret() != runeCaret
+			stale := !fresh || !ok || selected != name || p.trust.revision != trust || a.consoleArkService(p) != server ||
+				s.panels.search.open || !m.open || !m.matches(editor)
 			if stale {
-				if !ok && selected == name && m.open && editor != nil && m.matches(editor) && editor.String() == draft {
+				if fresh && !ok && selected == name && m.open && m.matches(editor) {
 					m.signature.miss = name
 				}
 				m.signature.candidate = ""
@@ -339,8 +367,8 @@ func (a *App) requestCandidateSignature(s *scienceState, name string) {
 			m.signature.highlighted = highlighted
 			m.signature.suffix = suffix
 			m.signature.candidate = name
-			m.signature.draft = draft
-			m.signature.caret = runeCaret
+			m.signature.draft = r.draft
+			m.signature.caret = r.caret
 		}
 	})
 }
