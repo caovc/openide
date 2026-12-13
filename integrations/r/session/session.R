@@ -46,8 +46,12 @@ local({
   # deletes that file before writing the default library. Read the file
   # here and pass the same name to load and init. A link, a second line,
   # or a name that is not one path segment is refused before renv creates
-  # directories. external.libraries in settings are left untouched.
+  # directories. external.libraries come from that profile's settings.json.
+  # renv would create every listed path; this session appends only a
+  # directory that already exists and never loads the packages inside it.
   renv_profile_limit <- 128L
+  external_library_limit <- 32L
+  external_library_path_limit <- 4096L
 
   renv_profile_name <- function() {
     path <- file.path(project, "renv", "profile")
@@ -94,6 +98,123 @@ local({
     name <- renv_profile_name()
     if (!is.null(name)) Sys.setenv(RENV_PROFILE = name)
     name
+  }
+
+  # Same file renv reads after the profile is applied. The root settings
+  # file is not a fallback for another profile, and the path is not taken
+  # from the request.
+  external_settings_relative <- function(name) {
+    if (is.null(name)) "renv/settings.json" else paste("renv/profiles", name, "renv/settings.json", sep = "/")
+  }
+
+  external_settings_full <- function(relative) {
+    # One relative string. Splitting it would make file.path return a
+    # vector of siblings instead of the nested settings file.
+    file.path(project, relative)
+  }
+
+  external_library_item <- function(value) {
+    if (!is.character(value) || length(value) != 1L || is.na(value) || !nzchar(value) ||
+        nchar(value, "bytes") > external_library_path_limit || Encoding(value) == "bytes" ||
+        !validUTF8(value) || grepl("[[:cntrl:]]", value)) {
+      return(list(status = "rejected"))
+    }
+    # Absolute paths stay absolute. file.path would bury a leading slash
+    # under the project and could miss the directory the file named.
+    full <- if (startsWith(value, "/") || grepl("^[A-Za-z]:", value)) value else file.path(project, value)
+    link <- suppressWarnings(Sys.readlink(full))
+    if (length(link) == 1L && !is.na(link) && nzchar(link)) return(list(path = value, status = "link"))
+    info <- suppressWarnings(file.info(full, extra_cols = FALSE))
+    if (length(info$isdir) != 1L || is.na(info$isdir[[1L]])) return(list(path = value, status = "missing"))
+    if (!isTRUE(info$isdir[[1L]])) return(list(path = value, status = "rejected"))
+    normalized <- tryCatch(normalizePath(full, winslash = "/", mustWork = TRUE), error = function(e) "")
+    if (!nzchar(normalized)) return(list(path = value, status = "missing"))
+    list(path = value, status = "applied", directory = normalized)
+  }
+
+  external_libraries_report <- function() {
+    name <- tryCatch(renv_profile_name(), error = function(e) e)
+    if (inherits(name, "error")) stop(conditionMessage(name), call. = FALSE)
+    relative <- external_settings_relative(name)
+    full <- external_settings_full(relative)
+    link <- suppressWarnings(Sys.readlink(full))
+    if (length(link) == 1L && !is.na(link) && nzchar(link)) {
+      return(list(path = relative, found = TRUE, problem = "not_file", items = list()))
+    }
+    info <- suppressWarnings(file.info(full, extra_cols = FALSE))
+    if (length(info$isdir) != 1L || is.na(info$isdir[[1L]])) {
+      return(list(path = relative, found = FALSE, items = list()))
+    }
+    if (isTRUE(info$isdir[[1L]])) return(list(path = relative, found = TRUE, problem = "not_file", items = list()))
+    loaded <- project_bytes(full)
+    if (!is.null(loaded$problem)) return(list(path = relative, found = TRUE, problem = loaded$problem, items = list()))
+    text <- loaded$text
+    if (startsWith(text, "\ufeff")) text <- substring(text, 2L)
+    parsed <- tryCatch(jsonlite::fromJSON(text, simplifyVector = TRUE, simplifyDataFrame = FALSE, simplifyMatrix = FALSE),
+                       error = function(e) e)
+    if (inherits(parsed, "error") || !is.list(parsed) || is.null(names(parsed))) {
+      return(list(path = relative, found = TRUE, problem = "malformed", items = list()))
+    }
+    if (!"external.libraries" %in% names(parsed) || is.null(parsed[["external.libraries"]])) {
+      return(list(path = relative, found = TRUE, items = list()))
+    }
+    value <- parsed[["external.libraries"]]
+    entries <- if (is.character(value)) {
+      lapply(seq_along(value), function(i) value[[i]])
+    } else if (is.list(value) && is.null(names(value))) {
+      value
+    } else {
+      return(list(path = relative, found = TRUE, problem = "malformed", items = list()))
+    }
+    truncated <- length(entries) > external_library_limit
+    if (truncated) entries <- entries[seq_len(external_library_limit)]
+    items <- lapply(entries, external_library_item)
+    report <- list(path = relative, found = TRUE, items = items)
+    if (truncated) report$truncated <- TRUE
+    report
+  }
+
+  # Insert after the project library. A path that is already present keeps
+  # its place, so this cannot move a shared library ahead of or behind it.
+  external_libraries_apply <- function(report) {
+    if (!is.null(report$problem) || !length(report$items)) return(invisible(NULL))
+    add <- character()
+    for (item in report$items) {
+      if (identical(item$status, "applied") && nzchar(item$directory)) add <- c(add, item$directory)
+    }
+    add <- unique(add)
+    if (!length(add)) return(invisible(NULL))
+    current <- tryCatch(normalizePath(.libPaths(), winslash = "/", mustWork = FALSE), error = function(e) character())
+    add <- add[!add %in% current]
+    if (!length(add)) return(invisible(NULL))
+    libs <- .libPaths()
+    if (length(libs)) .libPaths(c(libs[[1L]], add, libs[-1L])) else .libPaths(add)
+    invisible(NULL)
+  }
+
+  external_libraries_public <- function(report) {
+    libraries <- lapply(report$items, function(item) {
+      item$directory <- NULL
+      item
+    })
+    result <- list(path = report$path, found = isTRUE(report$found), libraries = libraries)
+    if (!is.null(report$problem)) result$problem <- report$problem
+    if (isTRUE(report$truncated)) result$librariesTruncated <- TRUE
+    result
+  }
+
+  # A missing settings file is not one of these. renv::load follows a
+  # symlink with readLines, and it creates the project library before this
+  # operation can reject the file.
+  external_libraries_block_load <- function(report) {
+    isTRUE(!is.null(report$problem) && report$problem %in% c("not_file", "malformed", "too_large"))
+  }
+
+  publish_external_libraries <- function() {
+    report <- external_libraries_report()
+    external_libraries_apply(report)
+    reply$renvLibraries <<- external_libraries_public(report)
+    invisible(TRUE)
   }
 
   # renv's project argument selects a lockfile. Its write target defaults
@@ -333,9 +454,11 @@ local({
     report
   }
 
-  initialize_project <- function() {
+  initialize_project <- function(skip_renv = FALSE) {
     project_report <<- read_project()
-    if (has_renv()) {
+    # renvLibraries inspects settings before this runs. A symlink, a
+    # malformed file, or a file over 256 KiB must not reach renv::load.
+    if (!isTRUE(skip_renv) && has_renv()) {
       # Use the installed renv directly. Sourcing activate.R can bootstrap
       # packages from the network before the user has asked for a restore.
       # A profile that is not one safe path segment must not reach renv::load,
@@ -344,7 +467,18 @@ local({
       if (inherits(profile, "error")) {
         warning(conditionMessage(profile))
       } else if (requireNamespace("renv", quietly = TRUE)) {
-        renv::load(project = project, quiet = TRUE, profile = profile)
+        # renv_init_libpaths creates every external library, including a
+        # path that is not on disk yet. Hide the setting for this load.
+        held <- options(renv.settings.external.libraries = character())
+        on.exit(options(held), add = TRUE)
+        # A settings file renv cannot parse must not abort the session.
+        # The library report still describes that file and does not apply it.
+        loaded <- tryCatch(renv::load(project = project, quiet = TRUE, profile = profile), error = function(e) e)
+        if (inherits(loaded, "error")) {
+          warning("renv could not activate this project", call. = FALSE)
+        } else {
+          external_libraries_apply(external_libraries_report())
+        }
       } else {
         warning("This project uses renv. Install the renv package and restart R.")
       }
@@ -4209,7 +4343,15 @@ local({
     if (op == "clearObjects" && !all(names(request) %in% c("id", "op", "expectedObjects"))) {
       stop("Expected only global object names")
     }
-    if (!initialized && op != "stop") initialize_project()
+    # Judge this operation's settings file before renv::load. file.exists
+    # follows a symlink, so has_renv() alone would let renv read the target
+    # and create the project library.
+    skip_renv <- FALSE
+    if (!initialized && identical(op, "renvLibraries")) {
+      inspected <- tryCatch(external_libraries_report(), error = function(e) e)
+      if (!inherits(inspected, "error") && external_libraries_block_load(inspected)) skip_renv <- TRUE
+    }
+    if (!initialized && op != "stop") initialize_project(skip_renv)
     if (op %in% c("load", "execute")) resolved <<- list()
     if (nzchar(label) || op %in% c("environment", "resolveObject")) {
       if (!op %in% c("environment", "resolveObject", "children", "inspect", "table", "columnValues", "schema", "widget", "queryCode")) {
@@ -4331,6 +4473,14 @@ local({
       },
       install = , update = , remove = , load = package_action(op, name, request),
       upgrade = package_upgrade(request),
+      renvLibraries = {
+        if (length(path)) stop("This operation does not accept an object path")
+        if (any(c("code", "run", "eval", "render", "knit", "install", "load", "restore",
+                  "libraries", "path", "external.libraries") %in% names(request))) {
+          stop("External libraries are read from renv settings and are not loaded from submitted code")
+        }
+        publish_external_libraries()
+      },
       renvStatus = , renvInit = , renvSnapshot = , renvRestore = renv_action(op),
       help = reply$help <<- documentation(name, query),
       search = reply$help <<- search_results(utils::help.search(query, agrep = FALSE)),

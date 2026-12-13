@@ -126,7 +126,7 @@ function fixture(t, replyPrefix = "", { baseLibraries = false, env: extraEnv = {
     t.after(() => { child.kill("SIGKILL"); });
     return { send, stop, stderr: () => stderr };
   }
-  return { project, output, run, diagnostics, open };
+  return { project, output, run, diagnostics, open, env };
 }
 
 function pdfPagePoints(file) {
@@ -2017,6 +2017,229 @@ test("renv profile that leaves the project is refused", t => {
   assert.equal(readFileSync(activate, "utf8"), "# stay\n");
   assert.equal(readFileSync(profile, "utf8"), "../outside\n");
   untouched();
+});
+
+test("renv external libraries are recorded without loading packages or creating missing paths", { timeout: 180000 }, t => {
+  const { run, project, env } = fixture(t, "", { env: { RENV_PROFILE: "other" } });
+  const root = dirname(project);
+  const ext = join(root, "extlib");
+  const link = join(root, "extlink");
+  const missingAbs = join(root, "missing-lib");
+  const evil = join(root, "evil-lib");
+  const pkg = join(ext, "secretpkg");
+  const settings = join(project, "renv", "settings.json");
+  const ran = join(project, "external-ran.txt");
+  const profileRan = join(project, "profile-ran.txt");
+  mkdirSync(join(pkg, "R"), { recursive: true });
+  writeFileSync(join(pkg, "DESCRIPTION"), [
+    "Package: secretpkg",
+    "Version: 0.0.1",
+    "Title: secret-title",
+    "Description: Stub external library package.",
+    "License: MIT",
+  ].join("\n") + "\n");
+  writeFileSync(join(pkg, "NAMESPACE"), "export()\n");
+  writeFileSync(join(pkg, "R", "zzz.R"), [
+    ".onLoad <- function(libname, pkgname) {",
+    `  writeLines("ran", ${JSON.stringify(ran)})`,
+    "}",
+    "",
+  ].join("\n"));
+  symlinkSync(ext, link);
+  writeFileSync(join(project, ".Rprofile"), 'writeLines("ran", "profile-ran.txt")\n');
+  const absentSecrets = () => {
+    assert.equal(existsSync(ran), false);
+    assert.equal(existsSync(profileRan), false);
+    assert.equal(existsSync(missingAbs), false);
+    assert.equal(existsSync(evil), false);
+    assert.equal(existsSync(join(project, "missing-ext")), false);
+    assert.equal(existsSync(join(project, "renv", "profiles", "other")), false);
+  };
+
+  const [absent] = run({ op: "renvLibraries" });
+  assert.equal(absent.ok, true, absent.error);
+  assert.equal(absent.output, "");
+  assert.deepEqual(absent.renvLibraries, {
+    path: "renv/settings.json", found: false, libraries: [],
+  });
+  absentSecrets();
+
+  const body = JSON.stringify({
+    "external.libraries": [ext, link, missingAbs, "missing-ext", null, { secret: "secret-entry" }],
+    note: "secret-settings-value",
+  }) + "\n";
+  mkdirSync(join(project, "renv"), { recursive: true });
+  writeFileSync(settings, body);
+  const [rejected, badPath, badEnv, listed, moved, still, checked] = run(
+    {
+      op: "renvLibraries",
+      code: `writeLines("ran", ${JSON.stringify(ran)}); secret_object <- "secret-code"`,
+      run: true,
+      libraries: [evil],
+    },
+    { op: "renvLibraries", objectPath: [1] },
+    { op: "renvLibraries", environment: "package:base" },
+    { op: "renvLibraries" },
+    execute("setwd(tempdir()); cat('moved')"),
+    { op: "renvLibraries" },
+    execute(
+      "norm <- normalizePath(.libPaths(), winslash='/', mustWork=FALSE); " +
+      `hit <- normalizePath(${JSON.stringify(ext)}, winslash='/', mustWork=TRUE); ` +
+      `miss <- normalizePath(${JSON.stringify(missingAbs)}, winslash='/', mustWork=FALSE); ` +
+      `rel <- file.path(${JSON.stringify(project)}, "missing-ext"); ` +
+      "cat(match(hit, norm), miss %in% norm, dir.exists(rel), " +
+      '"secretpkg" %in% loadedNamespaces(), exists("secret_object", inherits=FALSE), sep="|")',
+    ),
+  );
+  assert.equal(rejected.ok, false, rejected.error);
+  assert.match(rejected.error, /not loaded from submitted code/);
+  assert.equal(rejected.renvLibraries, undefined);
+  assert.match(badPath.error, /object path/);
+  assert.equal(badPath.renvLibraries, undefined);
+  assert.match(badEnv.error, /package environment/);
+  assert.equal(badEnv.renvLibraries, undefined);
+  assert.equal(listed.ok, true, listed.error);
+  assert.deepEqual(listed.renvLibraries, {
+    path: "renv/settings.json",
+    found: true,
+    libraries: [
+      { path: ext, status: "applied" },
+      { path: link, status: "link" },
+      { path: missingAbs, status: "missing" },
+      { path: "missing-ext", status: "missing" },
+      { status: "rejected" },
+      { status: "rejected" },
+    ],
+  });
+  assert.equal(moved.ok, true, moved.error);
+  assert.equal(moved.output, "moved");
+  assert.equal(still.ok, true, still.error);
+  assert.deepEqual(still.renvLibraries, listed.renvLibraries);
+  assert.equal(checked.ok, true, checked.error);
+  assert.equal(checked.output.replaceAll("\r\n", "\n").trim(), "2|FALSE|FALSE|FALSE|FALSE", checked.output);
+  assert.equal(readFileSync(settings, "utf8"), body);
+  absentSecrets();
+  const leaked = JSON.stringify([rejected, badPath, badEnv, listed, moved, still, checked]);
+  for (const secret of ["secret-settings-value", "secret-title", "secret-entry", "secret-code", "external-ran"]) {
+    assert.equal(leaked.includes(secret), false, secret);
+  }
+
+  const rootBody = JSON.stringify({
+    "external.libraries": [join(root, "missing-root")],
+    note: "secret-root-settings",
+  }) + "\n";
+  const profileBody = JSON.stringify({
+    "external.libraries": [ext, "missing-profile"],
+  }) + "\n";
+  const profileSettings = join(project, "renv", "profiles", "dev", "renv", "settings.json");
+  mkdirSync(dirname(profileSettings), { recursive: true });
+  writeFileSync(join(project, "renv", "profile"), "dev\n");
+  writeFileSync(settings, rootBody);
+  writeFileSync(profileSettings, profileBody);
+  const [profileReport, profileMoved, profileStill, profileChecked] = run(
+    { op: "renvLibraries" },
+    execute("setwd(tempdir()); cat('moved')"),
+    { op: "renvLibraries" },
+    execute(
+      "norm <- normalizePath(.libPaths(), winslash='/', mustWork=FALSE); " +
+      `hit <- normalizePath(${JSON.stringify(ext)}, winslash='/', mustWork=TRUE); ` +
+      `rootMiss <- normalizePath(${JSON.stringify(join(root, "missing-root"))}, winslash='/', mustWork=FALSE); ` +
+      "cat(match(hit, norm), rootMiss %in% norm, " +
+      '"secretpkg" %in% loadedNamespaces(), sep="|")',
+    ),
+  );
+  assert.equal(profileReport.ok, true, profileReport.error);
+  assert.deepEqual(profileReport.renvLibraries, {
+    path: "renv/profiles/dev/renv/settings.json",
+    found: true,
+    libraries: [
+      { path: ext, status: "applied" },
+      { path: "missing-profile", status: "missing" },
+    ],
+  });
+  assert.equal(profileMoved.output, "moved");
+  assert.deepEqual(profileStill.renvLibraries, profileReport.renvLibraries);
+  assert.equal(profileChecked.output.replaceAll("\r\n", "\n").trim(), "2|FALSE|FALSE", profileChecked.output);
+  assert.equal(readFileSync(settings, "utf8"), rootBody);
+  assert.equal(readFileSync(profileSettings, "utf8"), profileBody);
+  assert.equal(readFileSync(join(project, "renv", "profile"), "utf8"), "dev\n");
+  assert.equal(existsSync(join(root, "missing-root")), false);
+  assert.equal(existsSync(join(project, "missing-profile")), false);
+  assert.equal(existsSync(join(project, "renv", "profiles", "other")), false);
+  absentSecrets();
+  const profileLeaked = JSON.stringify([profileReport, profileMoved, profileStill, profileChecked]);
+  assert.equal(profileLeaked.includes("secret-root-settings"), false);
+  assert.equal(profileLeaked.includes("missing-root"), false);
+  assert.equal(profileLeaked.includes(join(root, "missing-root")), false);
+
+  const outside = join(root, "outside-settings.json");
+  const secretDir = join(root, "secret-link-dir");
+  const ignoreFile = join(project, "renv", ".gitignore");
+  const projectLibrary = join(project, "renv", "library");
+  const outsideBody = JSON.stringify({
+    "external.libraries": [secretDir],
+    "vcs.manage.ignores": true,
+    note: "secret-link-settings",
+  }) + "\n";
+  const startupLibraries = () => {
+    const result = spawnSync("Rscript", ["--vanilla", "-e",
+      "cat(paste(normalizePath(.libPaths(), winslash='/'), collapse='\n'))"],
+      { cwd: project, env, encoding: "utf8", timeout: 30000 });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.replaceAll("\r\n", "\n").replace(/\n$/, "");
+  };
+  const showLibs = execute("cat(paste(normalizePath(.libPaths(), winslash='/'), collapse='\n'))");
+  const assertLibrariesUnchanged = (reply, before) => {
+    assert.equal(reply.ok, true, reply.error);
+    assert.equal(reply.output.replaceAll("\r\n", "\n").replace(/\n$/, ""), before, reply.output);
+    assert.equal(existsSync(projectLibrary), false);
+    assert.equal(existsSync(ignoreFile), false);
+    assert.equal(existsSync(secretDir), false);
+  };
+  writeFileSync(outside, outsideBody);
+  rmSync(join(project, "renv", "profile"));
+  rmSync(projectLibrary, { recursive: true, force: true });
+  rmSync(ignoreFile, { force: true });
+  rmSync(settings);
+  symlinkSync(outside, settings);
+  const beforeLink = startupLibraries();
+  const [linked, linkedLibs] = run({ op: "renvLibraries" }, showLibs);
+  assert.equal(linked.ok, true, linked.error);
+  assert.equal(linked.renvLibraries.path, "renv/settings.json");
+  assert.equal(linked.renvLibraries.found, true);
+  assert.equal(linked.renvLibraries.problem, "not_file");
+  assert.deepEqual(linked.renvLibraries.libraries, []);
+  assert.equal(readFileSync(outside, "utf8"), outsideBody);
+  assert.equal(existsSync(ran), false);
+  assertLibrariesUnchanged(linkedLibs, beforeLink);
+  const linkedText = JSON.stringify([linked, linkedLibs]);
+  assert.equal(linkedText.includes("secret-link-settings"), false);
+  assert.equal(linkedText.includes("secret-link-dir"), false);
+  assert.equal(linkedText.includes("vcs.manage.ignores"), false);
+
+  rmSync(settings);
+  writeFileSync(settings, "{\n");
+  const beforeBroken = startupLibraries();
+  const [broken, brokenLibs] = run({ op: "renvLibraries" }, showLibs);
+  assert.equal(broken.ok, true, broken.error);
+  assert.equal(broken.renvLibraries.problem, "malformed");
+  assert.deepEqual(broken.renvLibraries.libraries, []);
+  assert.equal(broken.renvLibraries.path, "renv/settings.json");
+  assert.equal(broken.renvLibraries.found, true);
+  assert.equal(existsSync(ran), false);
+  assertLibrariesUnchanged(brokenLibs, beforeBroken);
+
+  writeFileSync(settings, Buffer.alloc(256 * 1024 + 1, 0x41));
+  const beforeHuge = startupLibraries();
+  const [huge, hugeLibs] = run({ op: "renvLibraries" }, showLibs);
+  assert.equal(huge.ok, true, huge.error);
+  assert.equal(huge.renvLibraries.problem, "too_large");
+  assert.deepEqual(huge.renvLibraries.libraries, []);
+  assert.equal(huge.renvLibraries.path, "renv/settings.json");
+  assert.equal(JSON.stringify(huge.renvLibraries).includes("AAAA"), false);
+  assert.equal(existsSync(ran), false);
+  assertLibrariesUnchanged(hugeLibs, beforeHuge);
+  absentSecrets();
 });
 
 test("variable tree reads bounded positional pages and pins a nested table for subsequent paging", t => {
