@@ -126,16 +126,57 @@ func (g *scienceGrid) retainDigitFormats(page *datasession.Table) {
 	g.digitFormats = kept
 }
 
+// gridFormatDecimalDigits reads a w.d precision already stored on the column.
+// The fractional part must be one digit from 0 through 8, and the width must
+// contain a digit, so a note, a bare trailing dot, or a longer fraction is
+// not a preview precision. Callers still have to require a numeric column:
+// a datetime format can end in the same shape and must not be rounded.
+func gridFormatDecimalDigits(format string) (int, bool) {
+	format = strings.TrimSpace(format)
+	if format == "" || len(format) > 128 {
+		return 0, false
+	}
+	dot := strings.LastIndex(format, ".")
+	if dot <= 0 || dot == len(format)-1 {
+		return 0, false
+	}
+	fraction := format[dot+1:]
+	if len(fraction) != 1 || fraction[0] < '0' || fraction[0] > '8' {
+		return 0, false
+	}
+	width := false
+	for _, r := range format[:dot] {
+		switch {
+		case r >= '0' && r <= '9':
+			width = true
+		case r >= 'A' && r <= 'Z', r >= 'a' && r <= 'z':
+		default:
+			return 0, false
+		}
+	}
+	if !width {
+		return 0, false
+	}
+	return int(fraction[0] - '0'), true
+}
+
 func (g *scienceGrid) gridDecimalMenu(menu *ui.MenuItems, column int) {
 	if g.page == nil || column < 1 || column > len(g.page.Columns) {
 		return
 	}
-	if gridKindOf(g.page.Columns[column-1]) != gridNumber {
+	col := g.page.Columns[column-1]
+	if gridKindOf(col) != gridNumber {
 		return
 	}
 	digits, active := g.digitFormat(column)
 	if menu.Item(i18n.Shared(g.language, "desktop.science.grid.context.twoDecimals")).Icon(icons.Hash).Checked(active && digits == 2).Clicked() {
 		g.setDisplayDigits(column, 2)
+	}
+	if precision, ok := gridFormatDecimalDigits(col.Format); ok {
+		label := i18n.SharedFormat(g.language, "desktop.science.grid.context.formatDecimals", map[string]string{"digits": strconv.Itoa(precision)})
+		if menu.Item(label).Icon(icons.Hash).Checked(active && digits == precision).Clicked() {
+			g.setDisplayDigits(column, precision)
+		}
 	}
 	if menu.Item(i18n.Shared(g.language, "desktop.science.grid.context.restoreDecimals")).Icon(icons.Undo2).Disabled(!active).Clicked() {
 		g.clearDisplayDigits(column)

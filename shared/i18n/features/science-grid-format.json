@@ -14,16 +14,28 @@
       "platforms": [
         "desktop"
       ]
+    },
+    {
+      "id": "desktop.science.grid.context.formatDecimals",
+      "description": "Show this numeric column in the grid using the decimal count already stored on its format. Detail, copy, filter, sort and export keep the returned text.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "digits": "integer"
+      }
     }
   ],
   "locales": {
     "en-US": {
       "desktop.science.grid.context.twoDecimals": "Show 2 decimal places",
-      "desktop.science.grid.context.restoreDecimals": "Restore default display"
+      "desktop.science.grid.context.restoreDecimals": "Restore default display",
+      "desktop.science.grid.context.formatDecimals": "Show {digits} decimal places from the format"
     },
     "zh-CN": {
       "desktop.science.grid.context.twoDecimals": "显示两位小数",
-      "desktop.science.grid.context.restoreDecimals": "恢复默认显示"
+      "desktop.science.grid.context.restoreDecimals": "恢复默认显示",
+      "desktop.science.grid.context.formatDecimals": "按列格式显示 {digits} 位小数"
     }
   }
 }
