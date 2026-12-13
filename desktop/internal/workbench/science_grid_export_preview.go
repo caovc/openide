@@ -125,7 +125,7 @@ func (g *scienceGrid) loadedExportSelection(labels, names bool) *gridSelection {
 	for i := range rows {
 		rows[i] = i
 	}
-	return &gridSelection{page: g.page, rows: rows, includeRowNames: names, labels: labels}
+	return &gridSelection{page: g.page, rows: rows, includeRowNames: names, labels: labels, distinguishEmpty: g.export.distinguishEmpty}
 }
 
 // Duplicate headers stay in the file under the chosen name or label. The
@@ -448,6 +448,7 @@ func (a *App) exportPreviewOptions(c ui.C, g *scienceGrid, lang i18n.Language) {
 		}
 		ui.Checkbox(c.Part("omit-headers"), &g.export.omitHeaders, i18n.Shared(lang, "desktop.scienceGrid.omitHeaders"))
 		ui.Checkbox(c.Part("raw"), &g.export.raw, i18n.Shared(lang, "desktop.scienceGrid.raw")).Tooltip(i18n.Shared(lang, "desktop.scienceGrid.rawHint"))
+		ui.Checkbox(c.Part("distinguish-empty"), &g.export.distinguishEmpty, i18n.Shared(lang, "desktop.scienceGrid.distinguishEmpty")).Tooltip(i18n.Shared(lang, "desktop.scienceGrid.distinguishEmptyHint"))
 	})
 }
 

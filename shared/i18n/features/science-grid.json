@@ -351,6 +351,20 @@
       "platforms": [
         "desktop"
       ]
+    },
+    {
+      "id": "desktop.scienceGrid.distinguishEmpty",
+      "description": "Quote empty text so a saved file keeps it distinct from a missing value",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceGrid.distinguishEmptyHint",
+      "description": "Empty text is written in quotes. A missing value stays a blank field.",
+      "platforms": [
+        "desktop"
+      ]
     }
   ],
   "locales": {
@@ -399,7 +413,9 @@
       "desktop.scienceGrid.export": "Export selection on this page",
       "desktop.scienceGrid.omitHeaders": "Omit column names",
       "desktop.scienceGrid.raw": "Keep formula text unchanged",
-      "desktop.scienceGrid.rawHint": "By default, a leading apostrophe keeps formula-like text from running in spreadsheets. Enable only for trusted data."
+      "desktop.scienceGrid.rawHint": "By default, a leading apostrophe keeps formula-like text from running in spreadsheets. Enable only for trusted data.",
+      "desktop.scienceGrid.distinguishEmpty": "Distinguish empty text from missing values",
+      "desktop.scienceGrid.distinguishEmptyHint": "Empty text is written in quotes. A missing value stays a blank field."
     },
     "zh-CN": {
       "desktop.scienceGrid.choose": "从会话对象中打开数据表。",
@@ -446,7 +462,9 @@
       "desktop.scienceGrid.export": "导出当前页选区",
       "desktop.scienceGrid.omitHeaders": "不含列名",
       "desktop.scienceGrid.raw": "原样保留公式文本",
-      "desktop.scienceGrid.rawHint": "默认在疑似公式的文本前加单引号，避免在电子表格中执行。仅对可信数据开启此选项。"
+      "desktop.scienceGrid.rawHint": "默认在疑似公式的文本前加单引号，避免在电子表格中执行。仅对可信数据开启此选项。",
+      "desktop.scienceGrid.distinguishEmpty": "区分空字符串和缺失值",
+      "desktop.scienceGrid.distinguishEmptyHint": "空字符串写入引号，缺失值保持空白字段。"
     }
   }
 }

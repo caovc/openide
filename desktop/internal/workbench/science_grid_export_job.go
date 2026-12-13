@@ -116,6 +116,7 @@ func (a *App) exportGridResult(g *scienceGrid, delimiter rune, labels bool, save
 		Filters:       []app.FileFilter{{Name: title, Pattern: "*." + extension}},
 	}
 	headers, safe, names := !g.export.omitHeaders, !g.export.raw, g.includeRowNames()
+	distinguish := g.export.distinguishEmpty
 	job := &gridResultJob{total: source.Total}
 	writeCtx, cancel := context.WithCancel(p.ctx)
 	g.export.result, g.export.cancel = job, cancel
@@ -157,7 +158,7 @@ func (a *App) exportGridResult(g *scienceGrid, delimiter rune, labels bool, save
 		}
 		path, err := save(options)
 		if err == nil && path != "" {
-			err = exportScienceResultLabels(writeCtx, path, source, req, delimiter, headers, safe, names, labels, fetch, progress)
+			err = exportScienceResultLabels(writeCtx, path, source, req, delimiter, headers, safe, names, labels, distinguish, fetch, progress)
 		}
 		return func(a *App) {
 			if s.client != client {
