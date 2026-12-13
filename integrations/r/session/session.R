@@ -3782,6 +3782,21 @@ local({
     list(relative = relative, full = normalized)
   }
 
+  # The stored directory is not a new request field. An empty string is the
+  # project root. A directory that later became a symlink is rejected here,
+  # before a rerun can start.
+  job_recorded_directory <- function(relative) {
+    if (!is.character(relative) || length(relative) != 1L || is.na(relative)) {
+      stop("Job directory must be a real directory inside the project")
+    }
+    if (!nzchar(relative)) {
+      full <- tryCatch(normalizePath(project, winslash = "/", mustWork = TRUE), error = function(e) "")
+      if (!nzchar(full)) stop("Job directory must be a real directory inside the project")
+      return(list(relative = "", full = full))
+    }
+    job_directory(list(directory = relative))
+  }
+
   job_name <- function(request, path) {
     if (!"name" %in% names(request) || !nzchar(text_field(request[["name"]]))) return(basename(path))
     name <- text_field(request[["name"]], required = TRUE)
@@ -4086,6 +4101,14 @@ local({
     script <- job_script(relative)
     directory <- job_directory(request)
     name <- job_name(request, relative)
+    reply$job <<- job_spawn(relative, script, directory, name)
+    invisible(TRUE)
+  }
+
+  # One launcher for a new job and a rerun. Both use Rscript --vanilla, so
+  # neither reads .Rprofile, .Rhistory, or .RData, and neither copies the
+  # child's objects into this session.
+  job_spawn <- function(relative, script, directory, name) {
     job_trim()
     job_seq <<- job_seq + 1L
     id <- job_seq
@@ -4103,7 +4126,25 @@ local({
                    pid = pid, state = "running", started = Sys.time(), ended = NULL,
                    alive = TRUE, log = log, exit = exitfile, pidfile = pidfile, objects = objects,
                    progress = progress))
-    reply$job <<- job_public(job_reap(jobs[[as.character(id)]]))
+    job_public(job_reap(jobs[[as.character(id)]]))
+  }
+
+  # Repeat the script and directory recorded on an earlier job. The request
+  # cannot point at another file, submit code, or copy objects back.
+  publish_job_rerun <- function(request) {
+    if (any(c("code", "run", "eval", "render", "knit", "import", "restore",
+              "replace", "assign", "path", "directory", "name", "progress",
+              "history", "loadHistory") %in% names(request))) {
+      stop("A job rerun repeats the recorded script and does not evaluate submitted code or import objects")
+    }
+    if (!is.null(job_running())) stop("A background job is already running")
+    previous <- job_get(request)
+    if (identical(previous$state, "running")) stop("A background job is already running")
+    script <- job_script(previous$path)
+    directory <- job_recorded_directory(previous$directory)
+    spawned <- job_spawn(previous$path, script, directory, previous$name)
+    reply$job <<- spawned
+    reply$jobRerun <<- list(source = previous$id, job = spawned$id, imported = FALSE)
     invisible(TRUE)
   }
 
@@ -5239,6 +5280,10 @@ local({
       jobStart = {
         if (length(path)) stop("This operation does not accept an object path")
         publish_job_start(request)
+      },
+      jobRerun = {
+        if (length(path)) stop("This operation does not accept an object path")
+        publish_job_rerun(request)
       },
       jobStatus = reply$job <<- job_public(job_get(request)),
       jobCancel = {

@@ -4086,6 +4086,212 @@ test("job progress records a percent without copying objects or loading history"
   if (pacePid) assert.throws(() => process.kill(pacePid, 0));
 });
 
+test("job rerun repeats the recorded script without importing objects", { timeout: 45000 }, async t => {
+  const { project, output, open } = fixture(t);
+  t.after(() => releaseJobPids(output));
+  const historyText = 'secret_hist <- "secret-history-token"\n';
+  const history = join(project, ".Rhistory");
+  const image = join(project, ".RData");
+  const outside = join(dirname(project), "outside.R");
+  const outsideSlot = join(dirname(project), "outside-slot");
+  writeFileSync(history, historyText);
+  writeFileSync(image, "not-a-workspace");
+  writeFileSync(join(project, ".Rprofile"), 'writeLines("ran", "profile-ran.txt")\n');
+  writeFileSync(join(project, "tick.R"), [
+    "jobSetProgress(40)",
+    'cat("1\\n", file = "ticks.txt", append = TRUE)',
+    'secret <- "secret-rerun-token"',
+    "",
+  ].join("\n"));
+  writeFileSync(join(project, "slot.R"), 'cat("s\\n", file = "marker.txt", append = TRUE)\n');
+  writeFileSync(join(project, "slow.R"), "Sys.sleep(120)\n");
+  writeFileSync(outside, 'cat("ran\\n", file = "outside-ran.txt")\n');
+  mkdirSync(join(project, "slot"));
+  mkdirSync(outsideSlot);
+  const session = open();
+  const send = request => session.send(request);
+  const replies = [];
+  const tracked = async request => {
+    const reply = await send(request);
+    replies.push(reply);
+    return reply;
+  };
+  const foreground = async () => {
+    const reply = await tracked(execute(
+      'cat(nrow(demo), exists("secret", inherits=FALSE), exists("other", inherits=FALSE), exists("secret_hist", inherits=FALSE), sep="|")',
+    ));
+    assert.equal(reply.ok, true, reply.error);
+    assert.equal(reply.output.replaceAll("\r\n", "\n").trim(), "120|FALSE|FALSE|FALSE");
+  };
+  const pids = () => readdirSync(output).filter(name => /^job-\d+\.pid$/.test(name));
+  let slowPid = 0;
+  try {
+    const made = await tracked(execute("demo <- data.frame(id = 1:120)"));
+    assert.equal(made.ok, true, made.error);
+    const rejected = [
+      [{ op: "jobRerun", job: 1, code: "secret <- 1" }, /does not evaluate submitted code or import objects/],
+      [{ op: "jobRerun", job: 1, import: true }, /does not evaluate submitted code or import objects/],
+      [{ op: "jobRerun", job: 1, path: "slow.R" }, /does not evaluate submitted code or import objects/],
+      [{ op: "jobRerun", job: 1, directory: "slot" }, /does not evaluate submitted code or import objects/],
+      [{ op: "jobRerun", job: 1, name: "other" }, /does not evaluate submitted code or import objects/],
+      [{ op: "jobRerun", job: 1, restore: true }, /does not evaluate submitted code or import objects/],
+      [{ op: "jobRerun", job: 1, render: true }, /does not evaluate submitted code or import objects/],
+      [{ op: "jobRerun", job: 1, history: true }, /does not evaluate submitted code or import objects/],
+      [{ op: "jobRerun", job: 1 }, /Unknown job/],
+      [{ op: "jobRerun", job: 1, objectPath: [1] }, /object path/],
+      [{ op: "jobRerun", job: 1, environment: "package:base" }, /package environment/],
+    ];
+    for (const [request, pattern] of rejected) {
+      const reply = await tracked(request);
+      assert.equal(reply.ok, false, reply.error);
+      assert.match(reply.error, pattern);
+      assert.equal(reply.job, undefined);
+      assert.equal(reply.jobRerun, undefined);
+    }
+    assert.deepEqual(pids(), []);
+    await foreground();
+
+    const started = await tracked({ op: "jobStart", path: "tick.R", name: "tick" });
+    assert.equal(started.ok, true, started.error);
+    const finished = await settleJob(tracked, started.job);
+    assert.equal(finished.state, "finished");
+    assert.equal(finished.alive, false);
+    assert.equal(finished.progress, 40);
+    assert.equal(finished.path, "tick.R");
+    assert.equal(finished.name, "tick");
+    assert.equal(finished.directory, "");
+    assert.equal(readFileSync(join(project, "ticks.txt"), "utf8"), "1\n");
+    await foreground();
+
+    writeFileSync(join(project, "tick.R"), [
+      'cat("2\\n", file = "ticks.txt", append = TRUE)',
+      "other <- 1",
+      "",
+    ].join("\n"));
+    const moved = await tracked(execute("setwd(tempdir())"));
+    assert.equal(moved.ok, true, moved.error);
+    const again = await tracked({ op: "jobRerun", job: started.job.id });
+    assert.equal(again.ok, true, again.error);
+    assert.equal(again.jobRerun.imported, false);
+    assert.equal(again.jobRerun.source, started.job.id);
+    assert.equal(again.jobRerun.job, again.job.id);
+    assert.notEqual(again.job.id, started.job.id);
+    assert.equal(again.job.path, "tick.R");
+    assert.equal(again.job.name, "tick");
+    assert.equal(again.job.directory, "");
+    assert.equal(again.job.progress, undefined);
+    const repeated = await settleJob(tracked, again.job);
+    assert.equal(repeated.state, "finished");
+    assert.equal(repeated.alive, false);
+    assert.equal(repeated.progress, undefined);
+    assert.equal(readFileSync(join(project, "ticks.txt"), "utf8"), "1\n2\n");
+    const old = await tracked({ op: "jobStatus", job: started.job.id });
+    assert.equal(old.ok, true, old.error);
+    assert.equal(old.job.state, "finished");
+    assert.equal(old.job.progress, 40);
+    const oldPlan = await tracked({ op: "jobImport", job: started.job.id, plan: true });
+    assert.equal(oldPlan.ok, true, oldPlan.error);
+    assert.equal(oldPlan.jobImport.imported, false);
+    assert.deepEqual(oldPlan.jobImport.objects, [{ name: "secret", kind: "value", conflict: false }]);
+    const newPlan = await tracked({ op: "jobImport", job: again.job.id, plan: true });
+    assert.equal(newPlan.ok, true, newPlan.error);
+    assert.equal(newPlan.jobImport.imported, false);
+    assert.deepEqual(newPlan.jobImport.objects, [{ name: "other", kind: "value", conflict: false }]);
+    await foreground();
+    assert.equal(readFileSync(join(output, `job-${started.job.id}.objects`), "utf8").includes("secret-rerun-token"), false);
+    assert.equal(readFileSync(join(output, `job-${again.job.id}.objects`), "utf8").includes("secret-rerun-token"), false);
+
+    const slotted = await tracked({ op: "jobStart", path: "slot.R", directory: "slot", name: "slot" });
+    assert.equal(slotted.ok, true, slotted.error);
+    const slotDone = await settleJob(tracked, slotted.job);
+    assert.equal(slotDone.state, "finished");
+    assert.equal(slotDone.directory, "slot");
+    assert.equal(readFileSync(join(project, "slot", "marker.txt"), "utf8"), "s\n");
+    const slotAgain = await tracked({ op: "jobRerun", job: slotted.job.id });
+    assert.equal(slotAgain.ok, true, slotAgain.error);
+    assert.equal(slotAgain.jobRerun.imported, false);
+    assert.equal(slotAgain.jobRerun.source, slotted.job.id);
+    assert.equal(slotAgain.job.path, "slot.R");
+    assert.equal(slotAgain.job.name, "slot");
+    assert.equal(slotAgain.job.directory, "slot");
+    const slotRepeated = await settleJob(tracked, slotAgain.job);
+    assert.equal(slotRepeated.state, "finished");
+    assert.equal(readFileSync(join(project, "slot", "marker.txt"), "utf8"), "s\ns\n");
+    assert.equal(existsSync(join(project, "marker.txt")), false);
+    await foreground();
+
+    const ticks = readFileSync(join(project, "ticks.txt"), "utf8");
+    rmSync(join(project, "tick.R"));
+    symlinkSync(outside, join(project, "tick.R"));
+    const linked = await tracked({ op: "jobRerun", job: started.job.id });
+    assert.equal(linked.ok, false, linked.error);
+    assert.match(linked.error, /regular R file inside the project/);
+    assert.equal(linked.jobRerun, undefined);
+    assert.equal(readFileSync(join(project, "ticks.txt"), "utf8"), ticks);
+    assert.equal(existsSync(join(project, "outside-ran.txt")), false);
+    assert.equal(existsSync(join(dirname(project), "outside-ran.txt")), false);
+    rmSync(join(project, "tick.R"));
+    const missing = await tracked({ op: "jobRerun", job: started.job.id });
+    assert.equal(missing.ok, false, missing.error);
+    assert.match(missing.error, /regular R file inside the project/);
+    assert.deepEqual(pids(), []);
+
+    rmSync(join(project, "slot"), { recursive: true });
+    symlinkSync(outsideSlot, join(project, "slot"));
+    const linkedDir = await tracked({ op: "jobRerun", job: slotted.job.id });
+    assert.equal(linkedDir.ok, false, linkedDir.error);
+    assert.match(linkedDir.error, /real directory inside the project/);
+    assert.equal(linkedDir.jobRerun, undefined);
+    assert.equal(existsSync(join(outsideSlot, "marker.txt")), false);
+    assert.deepEqual(pids(), []);
+    await foreground();
+
+    const slow = await tracked({ op: "jobStart", path: "slow.R", name: "slow" });
+    assert.equal(slow.ok, true, slow.error);
+    assert.equal(slow.job.state, "running");
+    slowPid = Number(readFileSync(join(output, `job-${slow.job.id}.pid`), "utf8"));
+    assert.equal(process.kill(slowPid, 0), true);
+    const blocked = await tracked({ op: "jobRerun", job: slow.job.id });
+    assert.equal(blocked.ok, false, blocked.error);
+    assert.match(blocked.error, /already running/);
+    assert.equal(blocked.jobRerun, undefined);
+    assert.deepEqual(pids(), [`job-${slow.job.id}.pid`]);
+    const cancelled = await tracked({ op: "jobCancel", job: slow.job.id });
+    assert.equal(cancelled.ok, true, cancelled.error);
+    assert.equal(cancelled.job.state, "cancelled");
+    assert.equal(cancelled.job.alive, false);
+    assert.throws(() => process.kill(slowPid, 0));
+    const restarted = await tracked({ op: "jobRerun", job: slow.job.id });
+    assert.equal(restarted.ok, true, restarted.error);
+    assert.equal(restarted.jobRerun.imported, false);
+    assert.equal(restarted.jobRerun.source, slow.job.id);
+    assert.notEqual(restarted.job.id, slow.job.id);
+    assert.equal(restarted.job.path, "slow.R");
+    assert.equal(restarted.job.name, "slow");
+    assert.equal(restarted.job.state, "running");
+    const restartedPid = Number(readFileSync(join(output, `job-${restarted.job.id}.pid`), "utf8"));
+    assert.equal(Number.isInteger(restartedPid) && restartedPid > 0 && restartedPid !== slowPid, true);
+    assert.equal(process.kill(restartedPid, 0), true);
+    slowPid = restartedPid;
+    const stopped = await tracked({ op: "jobCancel", job: restarted.job.id });
+    assert.equal(stopped.ok, true, stopped.error);
+    assert.equal(stopped.job.state, "cancelled");
+    assert.equal(stopped.job.alive, false);
+    assert.throws(() => process.kill(slowPid, 0));
+    slowPid = 0;
+    await foreground();
+    assert.equal(existsSync(join(project, "profile-ran.txt")), false);
+    assert.equal(readFileSync(history, "utf8"), historyText);
+    assert.equal(readFileSync(image, "utf8"), "not-a-workspace");
+  } finally {
+    await session.stop();
+  }
+  if (slowPid) assert.throws(() => process.kill(slowPid, 0));
+  const dumped = replies.map(reply => JSON.stringify(reply)).join("\n") + session.stderr();
+  assert.equal(dumped.includes("secret-rerun-token"), false);
+  assert.equal(dumped.includes("secret-history-token"), false);
+});
+
 function writePackage(dir, name, version, sources) {
   mkdirSync(join(dir, "R"), { recursive: true });
   writeFileSync(join(dir, "DESCRIPTION"), [
