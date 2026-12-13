@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { inflateSync } from "node:zlib";
+import { crc32, deflateRawSync, inflateSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative } from "node:path";
 import { test } from "node:test";
@@ -2796,7 +2796,7 @@ test("CSV import preview quotes the read and does not assign until the name is f
       [{ op: "importPreview", name: "nope", path: "../secret.csv" }, /regular file inside the project/],
       [{ op: "importPreview", name: "nope", path: "link.csv" }, /regular file inside the project/],
       [{ op: "importPreview", name: "nope", path: "alias.csv" }, /regular file inside the project/],
-      [{ op: "importPreview", name: "nope", path: "sheet.xlsx" }, /Excel worksheets are not imported/],
+      [{ op: "importPreview", name: "nope", path: "sheet.xlsx" }, /Cannot read the Excel workbook|Install the readxl package/],
       [{ op: "importPreview", name: "nope", path: "huge.csv" }, /exceeds 8 MiB/],
       [{ op: "importPreview", name: "nope", path: "wide.csv" }, /exceeds 256 columns/],
       [{ op: "importPreview", name: "nope", path: "nul.csv" }, /not text/],
@@ -2823,6 +2823,406 @@ test("CSV import preview quotes the read and does not assign until the name is f
     const untouched = await send(execute('cat(c(exists("injected", inherits=FALSE), exists("nope", inherits=FALSE), exists("latin", inherits=FALSE)), sep="|")'));
     assert.equal(untouched.output, "FALSE|FALSE|FALSE");
     assert.doesNotMatch(JSON.stringify(replies), new RegExp(secret));
+  } finally {
+    await session.stop();
+  }
+});
+
+function columnName(index) {
+  let name = "";
+  let n = index;
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    name = String.fromCharCode(65 + rem) + name;
+    n = Math.floor((n - 1) / 26);
+  }
+  return name;
+}
+
+function xmlText(value) {
+  return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+function zipFiles(entries) {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const name = Buffer.from(entry.name);
+    const raw = Buffer.from(entry.data);
+    const data = deflateRawSync(raw);
+    const crc = crc32(raw) >>> 0;
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(8, 8);
+    // 1980-01-01 is the earliest DOS date. A zero date is not a valid workbook.
+    local.writeUInt16LE(0x21, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(raw.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    const localEntry = Buffer.concat([local, name, data]);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(8, 10);
+    central.writeUInt16LE(0x21, 14);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(raw.length, 24);
+    central.writeUInt16LE(name.length, 28);
+    central.writeUInt32LE(offset, 42);
+    locals.push(localEntry);
+    centrals.push(Buffer.concat([central, name]));
+    offset += localEntry.length;
+  }
+  const centralDir = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(centralDir.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, centralDir, end]);
+}
+
+function worksheetXml(rows) {
+  const body = rows.map((row, r) => {
+    const cells = row.map((cell, c) => {
+      if (cell == null) return "";
+      const ref = `${columnName(c + 1)}${r + 1}`;
+      if (typeof cell === "number") return `<c r="${ref}"><v>${cell}</v></c>`;
+      if (typeof cell === "object") {
+        if ("date" in cell) return `<c r="${ref}" s="1"><v>${cell.date}</v></c>`;
+        if ("logical" in cell) return `<c r="${ref}" t="b"><v>${cell.logical ? 1 : 0}</v></c>`;
+      }
+      return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlText(cell)}</t></is></c>`;
+    }).join("");
+    return `<row r="${r + 1}">${cells}</row>`;
+  }).join("");
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`;
+}
+
+const excelStyles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd hh:mm:ss"/></numFmts>
+<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>
+<fills count="1"><fill><patternFill patternType="none"/></fill></fills>
+<borders count="1"><border/></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="2">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+</cellXfs>
+</styleSheet>`;
+
+function writeWorkbook(file, sheets) {
+  const names = Object.keys(sheets);
+  const overrides = [
+    ["/xl/workbook.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"],
+    ["/xl/styles.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"],
+    ...names.map((_, i) => [`/xl/worksheets/sheet${i + 1}.xml`, "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"]),
+  ];
+  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+${overrides.map(([part, type]) => `<Override PartName="${part}" ContentType="${type}"/>`).join("\n")}
+</Types>`;
+  const entries = [
+    { name: "[Content_Types].xml", data: contentTypes },
+    {
+      name: "_rels/.rels",
+      data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`,
+    },
+    {
+      name: "xl/_rels/workbook.xml.rels",
+      data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+${names.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("\n")}
+<Relationship Id="rId${names.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`,
+    },
+    {
+      name: "xl/workbook.xml",
+      data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheets>
+${names.map((name, i) => `<sheet name="${xmlText(name).replaceAll('"', "&quot;")}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("\n")}
+</sheets>
+</workbook>`,
+    },
+    { name: "xl/styles.xml", data: excelStyles },
+    ...names.map((name, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: worksheetXml(sheets[name]) })),
+  ];
+  writeFileSync(file, zipFiles(entries));
+}
+
+test("Excel import reads the chosen sheet and range without assigning the preview", { timeout: 40000 }, async t => {
+  const { project, open } = fixture(t);
+  const secret = "秘密不会进预览";
+  const typed = { colClasses: ["text", "numeric", "text"] };
+  writeWorkbook(join(project, "scores.xlsx"), {
+    Decoy: [["id", "净 额"], ["decoy", 1]],
+    "净 额": [
+      ["id", "净 额", "note"],
+      ["#keep", 10, " O'Brien"],
+      ["b", null, "NA"],
+      ["c", 20, ""],
+      ["d", 30, "keep"],
+    ],
+    Dates: [["when", "ok"], [{ date: 44927 }, { logical: true }], [{ date: 44928.5 }, { logical: false }]],
+    'stop("oops")': [["id"], ["safe"]],
+  });
+  const wide = Array.from({ length: 257 }, (_, i) => "c" + i);
+  writeWorkbook(join(project, "wide.xlsx"), { Wide: [wide, wide.map(() => 1)] });
+  writeFileSync(join(project, "fake.xlsx"), secret);
+  writeFileSync(join(project, "fake.xls"), secret);
+  writeFileSync(join(project, "macro.xlsm"), secret);
+  writeFileSync(join(project, "huge.xlsx"), Buffer.alloc(8 * 1024 * 1024 + 1, 0x61));
+  writeFileSync(join(dirname(project), "secret.xlsx"), secret + "\n");
+  symlinkSync(join(dirname(project), "secret.xlsx"), join(project, "link.xlsx"));
+  symlinkSync(join(project, "scores.xlsx"), join(project, "alias.xlsx"));
+
+  const session = open();
+  const replies = [];
+  const send = async request => {
+    const reply = await session.send(request);
+    replies.push(reply);
+    return reply;
+  };
+  try {
+    const hidden = await send(execute(
+      'saved_libs <- .libPaths(); .libPaths(.Library, include.site=FALSE); cat(requireNamespace("readxl", quietly=TRUE))',
+    ));
+    assert.equal(hidden.ok, true, hidden.error);
+    assert.equal(hidden.output.replaceAll("\r\n", "\n").trim(), "FALSE");
+    const missing = await send({ op: "importPreview", name: "scores", path: "fake.xlsx" });
+    assert.equal(missing.ok, false);
+    assert.match(missing.error, /Install the readxl package and restart R/);
+    assert.equal(missing.imported, undefined);
+    const huge = await send({ op: "importPreview", name: "scores", path: "huge.xlsx" });
+    assert.equal(huge.ok, false);
+    assert.match(huge.error, /exceeds 8 MiB/);
+    const outside = await send({ op: "importPreview", name: "scores", path: "../secret.xlsx" });
+    assert.equal(outside.ok, false);
+    assert.match(outside.error, /regular file inside the project/);
+    const restored = await send(execute('.libPaths(saved_libs); cat(requireNamespace("readxl", quietly=TRUE))'));
+    assert.equal(restored.ok, true, restored.error);
+    if (restored.output.replaceAll("\r\n", "\n").trim() !== "TRUE") {
+      const absent = await send(execute('cat(exists("scores", inherits=FALSE))'));
+      assert.equal(absent.output.replaceAll("\r\n", "\n").trim(), "FALSE");
+      assert.doesNotMatch(JSON.stringify(replies), new RegExp(secret));
+      return t.skip("optional readxl package unavailable");
+    }
+
+    const first = await send({ op: "importPreview", name: "scores", path: "scores.xlsx", sampleRows: 5 });
+    assert.ok(first.ok, first.error);
+    assert.equal(first.imported, undefined);
+    assert.equal(first.importPreview.sheet, "Decoy");
+    assert.equal(first.importPreview.sheetIndex, 1);
+    assert.deepEqual(first.importPreview.sheets, ["Decoy", "净 额", "Dates", 'stop("oops")']);
+    assert.deepEqual(first.importPreview.rows, [["decoy", "1"]]);
+    assert.equal(first.importPreview.sampled, 1);
+    assert.equal(first.importPreview.truncated, false);
+    assert.equal(first.importPreview.code,
+      'scores <- base::as.data.frame(readxl::read_excel("scores.xlsx", col_names = TRUE, na = c("NA"), trim_ws = FALSE, progress = FALSE, .name_repair = "minimal"), optional = TRUE, stringsAsFactors = FALSE)');
+
+    const named = await send({
+      op: "importPreview", name: "scores", path: "scores.xlsx", sheet: "净 额", sampleRows: 2, ...typed,
+    });
+    assert.ok(named.ok, named.error);
+    assert.equal(named.importPreview.sheet, "净 额");
+    assert.equal(named.importPreview.sheetIndex, 2);
+    assert.equal(named.importPreview.sampled, 2);
+    assert.equal(named.importPreview.truncated, true);
+    assert.deepEqual(named.importPreview.rows, [["#keep", "10", " O'Brien"], ["b", null, null]]);
+    assert.deepEqual(named.importPreview.columns, [
+      { name: "id", type: "character" },
+      { name: "净 额", type: "numeric" },
+      { name: "note", type: "character" },
+    ]);
+    assert.equal(named.importPreview.code,
+      'scores <- base::as.data.frame(readxl::read_excel("scores.xlsx", sheet = "净 额", col_names = TRUE, col_types = c("text", "numeric", "text"), na = c("NA"), trim_ws = FALSE, progress = FALSE, .name_repair = "minimal"), optional = TRUE, stringsAsFactors = FALSE)');
+
+    const indexed = await send({
+      op: "importPreview", name: "scores", path: "scores.xlsx", sheet: 2, sampleRows: 20, ...typed,
+    });
+    assert.ok(indexed.ok, indexed.error);
+    assert.equal(indexed.importPreview.sheet, "净 额");
+    assert.equal(indexed.importPreview.sheetIndex, 2);
+    assert.equal(indexed.importPreview.sampled, 4);
+    assert.equal(indexed.importPreview.truncated, false);
+    assert.match(indexed.importPreview.code, /sheet = 2,/);
+    assert.doesNotMatch(indexed.importPreview.code, /n_max|nrows/);
+    assert.equal(indexed.importPreview.rows[3][0], "d");
+
+    const ranged = await send({
+      op: "importPreview", name: "scores", path: "scores.xlsx", sheet: "净 额",
+      range: "$A$1:$C$4", sampleRows: 1, ...typed,
+    });
+    assert.ok(ranged.ok, ranged.error);
+    assert.equal(ranged.importPreview.sampled, 1);
+    assert.equal(ranged.importPreview.truncated, true);
+    assert.deepEqual(ranged.importPreview.rows, [["#keep", "10", " O'Brien"]]);
+    assert.match(ranged.importPreview.code, /range = "A1:C4"/);
+    assert.doesNotMatch(ranged.importPreview.code, /\$|n_max/);
+
+    const keptMarker = await send({
+      op: "importPreview", name: "labels", path: "scores.xlsx", sheet: "净 额",
+      ...typed, naStrings: [], sampleRows: 20,
+    });
+    assert.ok(keptMarker.ok, keptMarker.error);
+    assert.equal(keptMarker.importPreview.rows[1][2], "NA");
+    assert.equal(keptMarker.importPreview.rows[2][2], null);
+    assert.match(keptMarker.importPreview.code, /na = character\(\)/);
+
+    const headless = await send({
+      op: "importPreview", name: "plain", path: "scores.xlsx", sheet: "Decoy", header: false,
+      colClasses: ["text", "text"], sampleRows: 5,
+    });
+    assert.ok(headless.ok, headless.error);
+    assert.deepEqual(headless.importPreview.columns.map(column => column.name), ["V1", "V2"]);
+    assert.equal(headless.importPreview.rows[0][0], "id");
+    assert.match(headless.importPreview.code, /col_names = FALSE/);
+    assert.match(headless.importPreview.code, /names\(value\) <- paste0\("V", seq_len\(ncol\(value\)\)\)/);
+
+    const dates = await send({
+      op: "importPreview", name: "when", path: "scores.xlsx", sheet: "Dates",
+      colClasses: ["date", "logical"], sampleRows: 5,
+    });
+    assert.ok(dates.ok, dates.error);
+    assert.deepEqual(dates.importPreview.columns, [
+      { name: "when", type: "date" },
+      { name: "ok", type: "logical" },
+    ]);
+    assert.deepEqual(dates.importPreview.rows, [
+      ["2023-01-01 00:00:00", "TRUE"],
+      ["2023-01-02 12:00:00", "FALSE"],
+    ]);
+    assert.match(dates.importPreview.code, /col_types = c\("date", "logical"\)/);
+
+    const hostile = await send({
+      op: "importPreview", name: "trap", path: "scores.xlsx", sheet: 'stop("oops")',
+      colClasses: ["text"],
+    });
+    assert.ok(hostile.ok, hostile.error);
+    assert.deepEqual(hostile.importPreview.rows, [["safe"]]);
+    assert.match(hostile.importPreview.code, /sheet = "stop\(\\"oops\\"\)"/);
+
+    const absent = await send(execute('cat(c(exists("scores", inherits=FALSE), exists("labels", inherits=FALSE), exists("when", inherits=FALSE), exists("trap", inherits=FALSE), exists("plain", inherits=FALSE)), sep="|")'));
+    assert.equal(absent.output, "FALSE|FALSE|FALSE|FALSE|FALSE");
+
+    const ran = await send(execute(ranged.importPreview.code));
+    assert.ok(ran.ok, ran.error);
+    const rangedPage = await send({ op: "table", name: "scores", limit: 10 });
+    assert.equal(rangedPage.table.total, 3);
+    assert.deepEqual(rangedPage.table.rows.map(row => row[0]), ["#keep", "b", "c"]);
+
+    const removed = await send(execute("rm(scores)"));
+    assert.ok(removed.ok, removed.error);
+    const stored = await send({
+      op: "importData", name: "净 额", path: "scores.xlsx", sheet: "净 额", ...typed,
+    });
+    assert.ok(stored.ok, stored.error);
+    assert.equal(stored.imported, "净 额");
+    assert.equal(stored.importPreview.rowCount, 4);
+    assert.equal(stored.importPreview.columnCount, 3);
+    assert.equal(stored.importPreview.rows, undefined);
+    assert.match(stored.importPreview.code, /^base::assign\("净 额", base::as\.data\.frame\(readxl::read_excel\(/);
+    assert.doesNotMatch(stored.importPreview.code, /n_max/);
+    const storedPage = await send({ op: "table", name: "净 额", limit: 10 });
+    assert.equal(storedPage.table.total, 4);
+    assert.equal(storedPage.table.rows[0][0], "#keep");
+    assert.equal(storedPage.table.rows[3][0], "d");
+    assert.equal(storedPage.table.columns[1].name, "净 额");
+
+    const clash = await send({ op: "importData", name: "净 额", path: "scores.xlsx", sheet: "Decoy" });
+    assert.equal(clash.ok, false);
+    assert.match(clash.error, /Object already exists/);
+    const still = await send({ op: "table", name: "净 额", limit: 1 });
+    assert.equal(still.table.rows[0][0], "#keep");
+
+    const broken = await send({
+      op: "importData", name: "净 额", path: "scores.xlsx", sheet: "净 额", replace: true,
+      colClasses: ["numeric", "numeric", "numeric"],
+    });
+    assert.equal(broken.ok, false);
+    assert.match(broken.error, /Cannot read the import file/);
+    assert.doesNotMatch(`${broken.error}\n${broken.log || ""}`, /O'Brien|Expecting numeric/);
+    const kept = await send({ op: "table", name: "净 额", limit: 1 });
+    assert.equal(kept.table.rows[0][0], "#keep");
+
+    const moved = await send(execute('setwd(tempdir()); writeLines("not a workbook", "scores.xlsx")'));
+    assert.ok(moved.ok, moved.error);
+    const fromProject = await send({
+      op: "importData", name: "fromProject", path: "scores.xlsx", sheet: "净 额", ...typed,
+    });
+    assert.ok(fromProject.ok, fromProject.error);
+    assert.match(fromProject.importPreview.code, /"scores\.xlsx"/);
+    assert.doesNotMatch(fromProject.importPreview.code, /tempdir|decoy/);
+    const projectRows = await send({ op: "table", name: "fromProject", limit: 1 });
+    assert.equal(projectRows.table.rows[0][0], "#keep");
+
+    const bindings = await send(execute([
+      "hits <- 0L",
+      'delayedAssign("later", {hits <<- hits + 1L; 1})',
+      'makeActiveBinding("live", function() {hits <<- hits + 1L; 1}, .GlobalEnv)',
+      "sealed <- 1",
+      'lockBinding("sealed", .GlobalEnv)',
+    ].join("\n")));
+    assert.ok(bindings.ok, bindings.error);
+    const blocked = [
+      [{ op: "importData", name: "later", path: "scores.xlsx", sheet: "净 额", ...typed }, /Object already exists/],
+      [{ op: "importData", name: "live", path: "scores.xlsx", sheet: "净 额", replace: true, ...typed }, /Cannot replace this binding/],
+      [{ op: "importData", name: "sealed", path: "scores.xlsx", sheet: "净 额", replace: true, ...typed }, /Cannot replace this binding/],
+    ];
+    for (const [request, pattern] of blocked) {
+      const reply = await send(request);
+      assert.equal(reply.ok, false, reply.error);
+      assert.match(reply.error, pattern);
+    }
+    const forced = await send(execute("cat(hits)"));
+    assert.equal(forced.output, "0");
+
+    const rejected = [
+      [{ op: "importPreview", name: "nope", path: "link.xlsx", sheet: "净 额" }, /regular file inside the project/],
+      [{ op: "importPreview", name: "nope", path: "alias.xlsx", sheet: "净 额" }, /regular file inside the project/],
+      [{ op: "importPreview", name: "nope", path: "fake.xlsx" }, /Cannot read the Excel workbook/],
+      [{ op: "importPreview", name: "nope", path: "fake.xls" }, /Cannot read the Excel workbook/],
+      [{ op: "importPreview", name: "nope", path: "macro.xlsm" }, /not supported/],
+      [{ op: "importPreview", name: "nope", path: "wide.xlsx" }, /exceeds 256 columns/],
+      [{ op: "importPreview", name: "nope", path: "scores.xlsx", sheet: "净 额", colClasses: ["text", "numeric"] }, /do not match the file/],
+      [{ op: "importPreview", name: "nope", path: "scores.xlsx", sheet: "净 额", colClasses: ["integer"] }, /Unsupported import column type/],
+      [{ op: "importPreview", name: "nope", path: "scores.xlsx", sheet: "missing" }, /Excel sheet was not found/],
+      [{ op: "importPreview", name: "nope", path: "scores.xlsx", sheet: 0 }, /Invalid Excel sheet/],
+      [{ op: "importPreview", name: "nope", path: "scores.xlsx", sheet: 9 }, /Excel sheet was not found/],
+      [{ op: "importPreview", name: "nope", path: "scores.xlsx", sheet: "净 额", range: "B2:A3" }, /Invalid Excel range/],
+      [{ op: "importPreview", name: "nope", path: "scores.xlsx", sheet: "净 额", range: "Sheet1!A1:B2" }, /Invalid Excel range/],
+      [{ op: "importPreview", name: "scores", path: "scores.xlsx", code: "injected <- TRUE", sheet: "净 额" }, null],
+      [{ op: "importPreview", name: "scores", path: "scores.xlsx", environment: "package:base" }, /does not accept a package environment/],
+      [{ op: "importPreview", name: "scores", path: "scores.xlsx", objectPath: [1] }, /does not accept an object path/],
+    ];
+    for (const [request, pattern] of rejected) {
+      const reply = await send(request);
+      if (pattern) {
+        assert.equal(reply.ok, false, reply.error);
+        assert.match(reply.error, pattern);
+      } else {
+        assert.ok(reply.ok, reply.error);
+      }
+    }
+    const clean = await send(execute('cat(exists("injected", inherits=FALSE), exists("nope", inherits=FALSE), sep="|")'));
+    assert.equal(clean.output, "FALSE|FALSE");
+    assert.equal(existsSync(join(dirname(project), "library", "readxl")), false);
+    assert.doesNotMatch(JSON.stringify(replies), new RegExp(secret));
+    assert.doesNotMatch(JSON.stringify(replies), /Expecting numeric/);
   } finally {
     await session.stop();
   }

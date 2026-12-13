@@ -2536,13 +2536,16 @@ local({
     }
   }
 
-  # Preview and import read one project CSV. The returned statement is text
-  # for the user to copy: this function never parses or evaluates it, and a
-  # code field on the request is ignored. Assignment stores the data.frame
-  # already read from the startup project root, so a console setwd() cannot
-  # redirect it. nrows limits only the preview and is left out of the
-  # statement, which reads the whole file. Excel workbooks are refused.
-  # Column types are a closed set, so a type string cannot select a reader.
+  # Preview and import read one project CSV or one Excel worksheet. The
+  # returned statement is text for the user to copy: this function never
+  # parses or evaluates it, and a code field on the request is ignored.
+  # Assignment stores the data.frame already read from the startup project
+  # root, so a console setwd() cannot redirect it. The preview limit is left
+  # out of the statement, which reads the whole file or the chosen range.
+  # .xls and .xlsx go through readxl. A missing readxl package refuses them
+  # instead of falling through to read.table. .xlsm and .xlsb are refused so
+  # this operation does not open a macro workbook. Column types are a closed
+  # set, so a type string cannot select a reader.
   import_byte_limit <- 8L * 1024L^2
   import_column_limit <- 256L
 
@@ -2737,11 +2740,256 @@ local({
     invisible(TRUE)
   }
 
+  # Sheet names come from the workbook. The request may name one or give its
+  # 1-based position. The generated call keeps that choice and does not turn
+  # an index into a name, so a later reorder follows the same selector.
+  excel_sheet <- function(request, sheets) {
+    if (!"sheet" %in% names(request) || is.null(request[["sheet"]])) {
+      return(list(value = NULL, name = sheets[[1L]], index = 1L))
+    }
+    value <- request[["sheet"]]
+    if (is.character(value)) {
+      if (length(value) != 1L || is.na(value) || !nzchar(value) || nchar(value, type = "bytes") > 256L ||
+          Encoding(value) == "bytes" || !validUTF8(value) || grepl("[[:cntrl:]]", value)) {
+        stop("Invalid Excel sheet")
+      }
+      index <- match(enc2utf8(value), sheets)
+      if (is.na(index)) stop("Excel sheet was not found")
+      return(list(value = sheets[[index]], name = sheets[[index]], index = index))
+    }
+    if (is.object(value) || !is.numeric(value) || length(value) != 1L || !is.finite(value) ||
+        value < 1 || value != floor(value)) {
+      stop("Invalid Excel sheet")
+    }
+    if (value > length(sheets)) stop("Excel sheet was not found")
+    index <- as.integer(value)
+    list(value = index, name = sheets[[index]], index = index)
+  }
+
+  excel_cell <- function(text) {
+    found <- regexec("^\\$?([A-Za-z]{1,3})\\$?([1-9][0-9]{0,6})$", text)
+    parts <- regmatches(text, found)[[1L]]
+    if (length(parts) != 3L) stop("Invalid Excel range")
+    letters <- toupper(parts[[2L]])
+    column <- 0L
+    for (i in seq_len(nchar(letters))) {
+      column <- column * 26L + match(substr(letters, i, i), LETTERS)
+    }
+    row <- as.integer(parts[[3L]])
+    if (column < 1L || column > 16384L || is.na(row) || row > 1048576L) stop("Invalid Excel range")
+    c(column, row)
+  }
+
+  # Dollars are accepted and then removed. The call and the copied statement
+  # both use the same A1:B2 text, so preview cells match a later run.
+  excel_range <- function(request) {
+    if (!"range" %in% names(request) || is.null(request[["range"]])) return(NULL)
+    value <- text_field(request[["range"]], required = TRUE)
+    if (nchar(value, type = "bytes") > 32L || !grepl("^[A-Za-z0-9:$]+$", value)) stop("Invalid Excel range")
+    parts <- strsplit(value, ":", fixed = TRUE)[[1L]]
+    if (length(parts) < 1L || length(parts) > 2L) stop("Invalid Excel range")
+    start <- excel_cell(parts[[1L]])
+    if (length(parts) == 2L) {
+      end <- excel_cell(parts[[2L]])
+      if (end[[1L]] < start[[1L]] || end[[2L]] < start[[2L]]) stop("Invalid Excel range")
+    }
+    gsub("$", "", value, fixed = TRUE)
+  }
+
+  excel_classes <- function(request) {
+    if (!"colClasses" %in% names(request)) return(NULL)
+    items <- request[["colClasses"]]
+    if (!is.list(items) || !is.null(names(items)) || !length(items) || length(items) > import_column_limit) {
+      stop("Invalid import column types")
+    }
+    allowed <- c("text", "numeric", "logical", "date")
+    vapply(items, function(item) {
+      value <- text_field(item, required = TRUE)
+      if (!value %in% allowed) stop("Unsupported import column type")
+      value
+    }, character(1L))
+  }
+
+  excel_sheet_names <- function(full) {
+    sheets <- tryCatch(suppressWarnings(suppressMessages(readxl::excel_sheets(full))), error = function(e) NULL)
+    if (!is.character(sheets) || !length(sheets) || length(sheets) > 256L || anyNA(sheets) ||
+        anyDuplicated(sheets)) {
+      stop("Cannot read the Excel workbook")
+    }
+    sheets <- enc2utf8(sheets)
+    for (name in sheets) {
+      if (!nzchar(name) || nchar(name, type = "bytes") > 256L || Encoding(name) == "bytes" ||
+          !validUTF8(name) || grepl("[[:cntrl:]]", name)) {
+        stop("Cannot read the Excel workbook")
+      }
+    }
+    sheets
+  }
+
+  excel_size <- function(full) {
+    info <- suppressWarnings(file.info(full, extra_cols = FALSE))
+    size <- if (is.data.frame(info) && nrow(info) == 1L) info$size[[1L]] else NA_real_
+    if (length(size) != 1L || is.na(size) || size <= 0) stop("Cannot read the Excel workbook")
+    if (size > import_byte_limit) stop("Import file exceeds 8 MiB")
+    invisible(TRUE)
+  }
+
+  # Failures from readxl can quote the absolute path or a cell. Callers only
+  # see a stable message. Warnings are muffled so a bad type does not copy
+  # the cell text into the console log.
+  excel_read <- function(full, sheet, range, header, markers, classes, n_max) {
+    args <- list(path = full, col_names = header, na = markers, trim_ws = FALSE,
+                 progress = FALSE, .name_repair = "minimal")
+    if (!is.null(sheet)) args$sheet <- sheet
+    if (!is.null(range)) args$range <- range
+    if (!is.null(classes)) args$col_types <- classes
+    if (!is.null(n_max)) args$n_max <- n_max
+    result <- tryCatch(suppressWarnings(suppressMessages(do.call(readxl::read_excel, args))),
+                       error = function(e) e)
+    if (inherits(result, "error") || !is.data.frame(result)) {
+      stop(if (is.null(range)) "Cannot read the Excel workbook" else "Cannot read the Excel range")
+    }
+    frame <- as.data.frame(result, optional = TRUE, stringsAsFactors = FALSE)
+    if (!ncol(frame)) stop("Cannot read the Excel workbook")
+    if (ncol(frame) > import_column_limit) stop("Import file exceeds 256 columns")
+    frame
+  }
+
+  # A text read is the source of truth for "this cell had a value". readxl
+  # turns an unparseable number or date into NA and only warns, so the typed
+  # read alone cannot tell a blank cell from a rejected token.
+  excel_types_fit <- function(chars, typed, classes) {
+    if (!is.data.frame(chars) || !is.data.frame(typed) ||
+        ncol(chars) != length(classes) || nrow(chars) != nrow(typed)) return(FALSE)
+    for (j in seq_along(classes)) {
+      original <- .subset2(chars, j)
+      result <- .subset2(typed, j)
+      kind <- classes[[j]]
+      ok <- switch(kind,
+        text = is.character(result) && !is.object(result),
+        numeric = is.double(result) && !is.object(result),
+        logical = is.logical(result),
+        date = inherits(result, "POSIXct") || inherits(result, "Date"),
+        FALSE)
+      if (!isTRUE(ok)) return(FALSE)
+      if (kind == "text") next
+      missing <- is.na(result) & !is.na(original) & nzchar(original)
+      if (kind == "numeric") missing <- missing & !(original %in% "NaN")
+      if (any(missing, na.rm = TRUE)) return(FALSE)
+    }
+    TRUE
+  }
+
+  excel_prepare_names <- function(frame, header) {
+    labels <- if (header) names(frame) else paste0("V", seq_len(ncol(frame)))
+    if (length(labels) != ncol(frame)) stop("Cannot read the Excel workbook")
+    labels <- enc2utf8(labels)
+    for (label in labels) {
+      if (length(label) != 1L || is.na(label) || Encoding(label) == "bytes" || !validUTF8(label) ||
+          nchar(label, type = "bytes") > 4096L || grepl("[[:cntrl:]]", label)) {
+        stop("Cannot read the Excel workbook")
+      }
+    }
+    names(frame) <- labels
+    frame
+  }
+
+  excel_columns <- function(frame) {
+    lapply(seq_len(ncol(frame)), function(j) {
+      column <- .subset2(frame, j)
+      type <- if (inherits(column, "POSIXct") || inherits(column, "Date")) "date" else
+        if (is.logical(column)) "logical" else if (is.integer(column)) "integer" else
+          if (is.numeric(column) && !is.object(column)) "numeric" else "character"
+      list(name = names(frame)[[j]], type = type)
+    })
+  }
+
+  excel_statement <- function(object_name, relative, sheet, range, header, markers, classes) {
+    args <- c(
+      r_quote(relative),
+      if (is.numeric(sheet)) paste0("sheet = ", sheet) else if (is.character(sheet)) paste0("sheet = ", r_quote(sheet)),
+      if (!is.null(range)) paste0("range = ", r_quote(range)),
+      paste0("col_names = ", if (header) "TRUE" else "FALSE"),
+      if (!is.null(classes)) {
+        paste0("col_types = c(", paste(vapply(classes, r_quote, character(1L)), collapse = ", "), ")")
+      },
+      if (length(markers)) {
+        paste0("na = c(", paste(vapply(markers, r_quote, character(1L)), collapse = ", "), ")")
+      } else "na = character()",
+      "trim_ws = FALSE",
+      "progress = FALSE",
+      ".name_repair = \"minimal\""
+    )
+    call <- paste0("readxl::read_excel(", paste(args, collapse = ", "), ")")
+    frame <- paste0("base::as.data.frame(", call, ", optional = TRUE, stringsAsFactors = FALSE)")
+    if (!header) {
+      frame <- paste0("local({ value <- ", frame,
+                      "; names(value) <- paste0(\"V\", seq_len(ncol(value))); value })")
+    }
+    if (r_syntactic(object_name)) paste0(object_name, " <- ", frame) else
+      paste0("base::assign(", r_quote(object_name), ", ", frame, ", envir = base::globalenv())")
+  }
+
+  publish_excel <- function(request, commit, relative) {
+    header <- import_header(request)
+    range <- excel_range(request)
+    markers <- import_markers(request)
+    classes <- excel_classes(request)
+    sample_n <- import_sample_size(request)
+    object_name <- import_object_name(request, required = commit)
+    if (commit) import_claim(object_name, import_replace(request))
+    full <- file.path(project, relative)
+    excel_size(full)
+    if (!requireNamespace("readxl", quietly = TRUE)) {
+      stop("Install the readxl package and restart R.")
+    }
+    sheets <- excel_sheet_names(full)
+    chosen <- excel_sheet(request, sheets)
+    n_max <- if (commit) NULL else sample_n + 1L
+    if (!is.null(classes)) {
+      # One data row is enough to count columns. n_max = 0 with col_names
+      # FALSE reports no columns, and a length mismatch makes readxl fail
+      # with a message callers do not already handle.
+      width <- excel_read(full, chosen$value, range, header, markers, NULL, 1L)
+      if (ncol(width) != length(classes)) stop("Import column types do not match the file")
+    }
+    if (is.null(classes)) {
+      frame <- excel_read(full, chosen$value, range, header, markers, NULL, n_max)
+    } else {
+      chars <- excel_read(full, chosen$value, range, header, markers, rep("text", length(classes)), n_max)
+      frame <- excel_read(full, chosen$value, range, header, markers, classes, n_max)
+      if (!excel_types_fit(chars, frame, classes)) stop("Cannot read the import file")
+    }
+    truncated <- FALSE
+    if (!commit && nrow(frame) > sample_n) {
+      truncated <- TRUE
+      frame <- frame[seq_len(sample_n), , drop = FALSE]
+    }
+    frame <- excel_prepare_names(frame, header)
+    statement <- excel_statement(object_name, relative, chosen$value, range, header, markers, classes)
+    payload <- list(code = statement, columns = excel_columns(frame), sheets = as.list(sheets),
+                    sheet = chosen$name, sheetIndex = chosen$index)
+    if (commit) {
+      base::assign(object_name, frame, envir = .GlobalEnv)
+      payload$rowCount <- nrow(frame)
+      payload$columnCount <- ncol(frame)
+    } else {
+      payload$sampled <- nrow(frame)
+      payload$truncated <- truncated
+      payload$rows <- import_rows(frame)
+    }
+    reply$importPreview <<- payload
+    if (commit) reply$imported <<- object_name
+    invisible(TRUE)
+  }
+
   publish_import <- function(request, commit) {
     relative <- text_field(request[["path"]], required = TRUE)
     if (!project_plot_file(relative)) stop("Import file must be a regular file inside the project")
+    if (grepl("\\.(xlsm|xlsb)$", relative, ignore.case = TRUE)) stop("This Excel format is not supported")
     if (grepl("\\.(xls|xlsx)$", relative, ignore.case = TRUE)) {
-      stop("Excel worksheets are not imported by this operation")
+      publish_excel(request, commit, relative)
+      return(invisible(TRUE))
     }
     header <- import_header(request)
     delimiter <- import_delimiter(request)
