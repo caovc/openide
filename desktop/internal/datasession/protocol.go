@@ -209,6 +209,15 @@ type Column struct {
 	Type      string `json:"type"`
 }
 
+// RemappedColumn is one guarded field that a refresh found at a new
+// absolute ordinal. The workbench retargets saved rules; it does not
+// decide that the field moved.
+type RemappedColumn struct {
+	Column int    `json:"column"`
+	To     int    `json:"to"`
+	Name   string `json:"name"`
+}
+
 // Structural previews are sparse and page-relative. They never replace a
 // cell's ordinary clipboard value or participate in sorting.
 type CellDetail struct {
@@ -225,14 +234,18 @@ type Table struct {
 	Stale bool `json:"stale,omitempty"`
 	// RejectedColumns contains the original ordinals that could not be
 	// verified. The returned page has no column filters or ordering applied.
-	RejectedColumns []int        `json:"rejectedColumns,omitempty"`
-	RowNames        []string     `json:"rowNames,omitempty"`
-	CellDetails     []CellDetail `json:"cellDetails,omitempty"`
-	PreviewID       string       `json:"previewID,omitempty"`
-	Name            string       `json:"name"`
-	Columns         []Column     `json:"columns"`
-	Rows            [][]*string  `json:"rows"`
-	Total           int          `json:"total"`
+	RejectedColumns []int `json:"rejectedColumns,omitempty"`
+	// RemappedColumns lists guarded fields that still match at a new
+	// absolute ordinal. The page rows already use those ordinals. Column
+	// is the ordinal the workbench sent; To is where that field is now.
+	RemappedColumns []RemappedColumn `json:"remappedColumns,omitempty"`
+	RowNames        []string         `json:"rowNames,omitempty"`
+	CellDetails     []CellDetail     `json:"cellDetails,omitempty"`
+	PreviewID       string           `json:"previewID,omitempty"`
+	Name            string           `json:"name"`
+	Columns         []Column         `json:"columns"`
+	Rows            [][]*string      `json:"rows"`
+	Total           int              `json:"total"`
 	// A missing count is distinct from a known empty table.
 	SourceTotal  *int `json:"sourceTotal,omitempty"`
 	TotalColumns int  `json:"totalColumns"`

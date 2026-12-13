@@ -23,7 +23,11 @@ type scienceGrid struct {
 	rejected             string
 	queryCodeToken       uint64
 	queryMetadata        gridQueryMetadata
-	summary              gridQuerySummary
+	// remapFrom sends a new absolute ordinal back to the guarded ordinal
+	// for remapPage. accept consumes it once and does not read another page.
+	remapFrom map[int]int
+	remapPage *datasession.Table
+	summary   gridQuerySummary
 	// filterUndo is the accepted query from before the last Apply.
 	// It is one step, and it never stores a row count.
 	filterUndo          *gridFilterUndo
@@ -68,6 +72,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		}
 		differentSource := g.page == nil || page.Name != g.page.Name || page.PreviewID != g.page.PreviewID
 		g.queryMetadata = g.acceptQueryMetadata(page, request, differentSource)
+		g.remapFrom, g.remapPage = nil, nil
 		if differentSource {
 			// A reply for the previous table must not reach the clipboard.
 			g.queryCodeToken = 0
@@ -132,8 +137,10 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		}
 		g.noteFilterUndo(differentSource)
 	} else if g.language == lang {
+		g.remapFrom, g.remapPage = nil, nil
 		return
 	}
+	g.remapFrom, g.remapPage = nil, nil
 	g.language = lang
 	if g.scrollError != "" {
 		g.scrollFailed()

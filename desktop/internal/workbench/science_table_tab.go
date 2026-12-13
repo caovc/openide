@@ -63,6 +63,7 @@ func (tab *scienceTableTab) receivePage(page *datasession.Table, req datasession
 	g := &tab.grid
 	g.resetScroll()
 	g.stale, g.refreshFailed, g.rejected = false, false, ""
+	g.remapFrom, g.remapPage = nil, nil
 	if req.Refresh && page.PreviewID == "" {
 		rejected := page.RejectedColumns
 		if len(rejected) == 0 && len(req.Filters) == 0 && req.SortColumn == 0 {
@@ -72,6 +73,10 @@ func (tab *scienceTableTab) receivePage(page *datasession.Table, req datasession
 		if len(rejected) > 0 {
 			g.rejected = g.rejectedNames(rejected)
 			clearGridRules(&req)
+		} else if shifted, from, ok := followRemappedColumns(req, page); ok {
+			// The loaded rows already follow the new ordinals.
+			req = shifted
+			g.remapFrom, g.remapPage = from, page
 		}
 	}
 	req.ColumnGuards = nil

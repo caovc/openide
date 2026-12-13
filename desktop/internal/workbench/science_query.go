@@ -63,6 +63,64 @@ func gridRuleColumns(req datasession.Request) []int {
 	return columns
 }
 
+// followRemappedColumns retargets saved rules to ordinals already named
+// on a loaded refresh page. It does not request another page. A list that
+// repeats an ordinal, points a field at itself, or names a loaded column
+// differently is ignored, so one bad entry cannot move part of a compound
+// condition. Rejected columns are not followed: that page dropped every rule.
+func followRemappedColumns(req datasession.Request, page *datasession.Table) (datasession.Request, map[int]int, bool) {
+	if page == nil || len(page.RemappedColumns) == 0 || len(page.RejectedColumns) > 0 {
+		return req, nil, false
+	}
+	from := make(map[int]int, len(page.RemappedColumns))
+	index := make(map[int]int, len(page.RemappedColumns))
+	for _, item := range page.RemappedColumns {
+		if item.Column < 1 || item.To < 1 || item.Column == item.To {
+			return req, nil, false
+		}
+		if _, ok := index[item.Column]; ok {
+			return req, nil, false
+		}
+		if _, ok := from[item.To]; ok {
+			return req, nil, false
+		}
+		if column, ok := queryPageColumn(page, item.To); ok && item.Name != "" && column.Name != item.Name {
+			return req, nil, false
+		}
+		index[item.Column] = item.To
+		from[item.To] = item.Column
+	}
+	shift := func(n int) int {
+		if to, ok := index[n]; ok {
+			return to
+		}
+		return n
+	}
+	req.Filters = shiftQueryFilters(req.Filters, shift)
+	req.FilterDraft = shiftQueryFilters(req.FilterDraft, shift)
+	req.SortColumn = shift(req.SortColumn)
+	if req.SortKeys != nil {
+		keys := slices.Clone(req.SortKeys)
+		for i := range keys {
+			keys[i].Column = shift(keys[i].Column)
+		}
+		req.SortKeys = keys
+	}
+	return req, from, true
+}
+
+func shiftQueryFilters(in []datasession.Filter, shift func(int) int) []datasession.Filter {
+	if in == nil {
+		return nil
+	}
+	out := make([]datasession.Filter, len(in))
+	for i, rule := range in {
+		rule.Column = shift(rule.Column)
+		out[i] = rule
+	}
+	return out
+}
+
 func clearGridRules(req *datasession.Request) {
 	req.FilterDraft = nil
 	req.Filters, req.SortKeys, req.ColumnGuards = nil, nil, nil
@@ -120,6 +178,14 @@ func (g *scienceGrid) rejectedNames(ordinals []int) string {
 	return strings.Join(names, ", ")
 }
 
+func (g *scienceGrid) remappedSource(page *datasession.Table, to int) (int, bool) {
+	if g == nil || g.remapPage != page || to < 1 {
+		return 0, false
+	}
+	from, ok := g.remapFrom[to]
+	return from, ok && from >= 1 && from != to
+}
+
 func queryPageColumn(page *datasession.Table, n int) (datasession.Column, bool) {
 	if page != nil {
 		if i := n - page.ColumnOffset - 1; i >= 0 && i < len(page.Columns) {
@@ -140,9 +206,19 @@ func (g *scienceGrid) acceptQueryMetadata(page *datasession.Table, request datas
 		}
 		column, ok := queryPageColumn(page, n)
 		if !ok && !differentSource {
-			column, ok = queryPageColumn(g.page, n)
-			if !ok {
-				column, ok = g.queryMetadata[n]
+			// A field that left this window keeps the identity it had at
+			// the ordinal named in the loaded remap, not whatever now
+			// sits at the new ordinal on the previous page.
+			if from, moved := g.remappedSource(page, n); moved {
+				column, ok = g.queryMetadata[from]
+				if !ok {
+					column, ok = queryPageColumn(g.page, from)
+				}
+			} else {
+				column, ok = queryPageColumn(g.page, n)
+				if !ok {
+					column, ok = g.queryMetadata[n]
+				}
 			}
 		}
 		if ok {
