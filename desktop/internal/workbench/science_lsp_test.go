@@ -215,6 +215,78 @@ func askedEditorArkDirectory(t *testing.T, a *App) string {
 	return pending.arkDirectory
 }
 
+// TestScienceEditorHoverShowsLanguageServiceContents proves a pointer rest on
+// an R script asks that document's language service for textDocument/hover and
+// shows the normalised contents. The same answer arriving after the pointer
+// has left does not open the popup. The service is a stand-in; the host does
+// not read a concrete language-server package.
+func TestScienceEditorHoverShowsLanguageServiceContents(t *testing.T) {
+	const script = "mean(c(1, 2))\n"
+	const signature = "mean(x, na.rm = FALSE)"
+	kernel := &semanticTestKernel{testKernel: &testKernel{Client: core.NewClient()}}
+	f := openSemanticFixtureLanguage(t, newHarness(t, kernel), kernel, script, "r")
+	f.server.session.LanguageID = "r"
+	if f.d.languageID != "r" || f.d.sync.uri == "" || scienceConsoleArkURI(f.d.sync.uri) {
+		t.Fatalf("script language %q uri %q", f.d.languageID, f.d.sync.uri)
+	}
+	f.h.app.semantics.hoverDelay = -1
+	if !f.d.view.GoToNavigation(0, 2, false) {
+		t.Fatal("could not place the caret on mean")
+	}
+	f.h.settle()
+	rect, ok := f.d.view.CaretRect()
+	if !ok {
+		t.Fatal("the view has no caret rect")
+	}
+	if err := f.h.driver.Move(rect.X+2, rect.Y+2); err != nil {
+		t.Fatal(err)
+	}
+	f.waitForRequests(t, 1)
+	req := f.kernel.request(0)
+	if req.Operation != string(pluginSemanticHover) || semanticKind(req.Operation).method() != pluginMethodHover {
+		t.Fatalf("hover request = %+v", req)
+	}
+	if req.URI != f.d.sync.uri {
+		t.Fatalf("hover URI = %q, script URI = %q", req.URI, f.d.sync.uri)
+	}
+	if req.Position == nil || req.Position.Line != 0 || req.Position.UTF16Column < 0 || req.Position.UTF16Column > 4 {
+		t.Fatalf("hover position = %+v, want a column inside mean", req.Position)
+	}
+	f.deliver(t, "op-1", pluginMethodHover, hoverResult(t, signature))
+	hover := f.h.app.semantics.hover
+	if !hover.open || hover.contents != signature || hover.start != 0 || hover.end != 4 {
+		t.Fatalf("hover = %+v", hover)
+	}
+	if !f.h.shows(signature) {
+		t.Fatalf("hover contents are not painted: %v", f.h.driver.Snapshot().Labels)
+	}
+
+	// Rest on the following argument, then leave before that answer arrives.
+	if !f.d.view.GoToNavigation(0, 5, false) {
+		t.Fatal("could not place the caret on the argument")
+	}
+	f.h.settle()
+	argument, ok := f.d.view.CaretRect()
+	if !ok {
+		t.Fatal("the argument has no caret rect")
+	}
+	if err := f.h.driver.Move(argument.X+2, argument.Y+2); err != nil {
+		t.Fatal(err)
+	}
+	f.waitForRequests(t, 2)
+	if got := f.kernel.request(1); got.Operation != string(pluginSemanticHover) || got.Position == nil || got.Position.UTF16Column <= 4 {
+		t.Fatalf("second hover = %+v", got)
+	}
+	if err := f.h.driver.Leave(); err != nil {
+		t.Fatal(err)
+	}
+	f.h.settle()
+	f.deliver(t, "op-2", pluginMethodHover, hoverResult(t, "sum(x)"))
+	if f.h.app.semantics.hover.open || strings.Contains(f.h.app.semantics.hover.contents, "sum") {
+		t.Fatalf("a hover that arrived after the pointer left opened: %+v", f.h.app.semantics.hover)
+	}
+}
+
 func TestScienceArkInstallation(t *testing.T) {
 	entries := []pluginmanager.Entry{{Installed: pluginpkg.Installed{ID: "another.plugin"}, Enabled: true}}
 	if scienceArkInstallation(entries) != arkMissing {
