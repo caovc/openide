@@ -116,7 +116,9 @@ func (a *App) scienceQueryDialog(c ui.C, g *scienceGrid, title string, busy bool
 		g.loadQueryValues(send)
 	} else if q.open && submit && !busy && problem == "" {
 		q.open = false
-		send(q.applied(g.request))
+		applied := q.applied(g.request)
+		g.offerFilterUndo(g.request, applied)
+		send(applied)
 	}
 	if !q.open {
 		*q = scienceQuery{}

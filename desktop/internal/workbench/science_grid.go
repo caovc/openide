@@ -24,20 +24,23 @@ type scienceGrid struct {
 	queryCodeToken       uint64
 	queryMetadata        gridQueryMetadata
 	summary              gridQuerySummary
-	state                ui.TableState
-	selected             ui.Selection
-	occurrenceRows       []int
-	catalog              gridCatalog
-	find                 gridFind
-	aggregate            gridAggregate
-	compare              gridCompare
-	filter               ui.Field
-	rowJump, columnJump  gridJump
-	language             i18n.Language
-	columns              []ui.TableColumn
-	titles               []string
-	previews             [][]string
-	missing              string
+	// filterUndo is the accepted query from before the last Apply.
+	// It is one step, and it never stores a row count.
+	filterUndo          *gridFilterUndo
+	state               ui.TableState
+	selected            ui.Selection
+	occurrenceRows      []int
+	catalog             gridCatalog
+	find                gridFind
+	aggregate           gridAggregate
+	compare             gridCompare
+	filter              ui.Field
+	rowJump, columnJump gridJump
+	language            i18n.Language
+	columns             []ui.TableColumn
+	titles              []string
+	previews            [][]string
+	missing             string
 }
 
 func (g *scienceGrid) resetSelectionTools() {
@@ -122,6 +125,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 				g.state.SortBy(column)
 			}
 		}
+		g.noteFilterUndo(differentSource)
 	} else if g.language == lang {
 		return
 	}

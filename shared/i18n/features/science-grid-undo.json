@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.undoFilter",
+      "description": "One click after Apply asks for the previous search, filters and sort again. The loaded page stays until that reply. This action does not publish a row count.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.undoFilter": "Undo the last filter"
+    },
+    "zh-CN": {
+      "desktop.science.grid.undoFilter": "撤销刚才的筛选"
+    }
+  }
+}

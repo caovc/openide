@@ -129,12 +129,19 @@ func (g *scienceGrid) emptyLabel(lang i18n.Language) string {
 
 func (a *App) scienceGridSummary(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
 	s, lang := g.summary, a.language()
-	if s.filters == "" && s.order == "" {
+	undo, canUndo := g.undoFilterRequest()
+	if s.filters == "" && s.order == "" && !canUndo {
 		return
 	}
 	ui.Row(c).FillWidth().Height(28).Items(ui.Center).Shrink(0).PadX(8).Gap(5).Clip().Children(func() {
 		text := func(value string) {
 			ui.Text(c, value).MinWidth(0).Shrink(1).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
+		}
+		if canUndo {
+			if _, clicked := a.toolIconButton(c.Part("undo-filter"), i18n.Shared(lang, "desktop.science.grid.undoFilter"), icons.Undo2, false, busy); clicked {
+				g.filterUndo = nil
+				send(undo)
+			}
 		}
 		if s.filters != "" {
 			ui.Icon(c, icons.ListFilter).Size(14, 14).Color(a.colors.Subtle)
