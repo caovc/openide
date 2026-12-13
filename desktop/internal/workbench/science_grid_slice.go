@@ -105,6 +105,9 @@ func (g *scienceGrid) applyLoadedSlice() string {
 		g.slice.scroll = g.state.Scroll.Offset
 	}
 	g.transpose = gridTranspose{}
+	// The slice owns the data area. Drop a list drill without moving the
+	// scroll this preview just captured.
+	g.listDrill = gridListDrill{}
 	g.slice.on = true
 	g.slice.notice = gridSliceNoticeNone
 	g.slice.rows = rows

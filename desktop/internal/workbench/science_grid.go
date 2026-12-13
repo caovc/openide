@@ -98,6 +98,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		g.cells = gridCells{}
 		g.transpose = gridTranspose{}
 		g.slice = gridSlice{}
+		g.listDrill = gridListDrill{}
 		g.overview = gridOverview{}
 		g.scienceQuery = scienceQuery{}
 		g.resize = gridResize{}

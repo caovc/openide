@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.listDrill.open",
+      "description": "Open or close a one-level view of the selected list cell. The view uses the preview already on this page and does not run an expression or request another window.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.listDrill.field",
+      "description": "Column heading for a name already present in the loaded list preview.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.listDrill.value",
+      "description": "Column heading for the preview text of one loaded list field. It is not a value fetched for this view.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.listDrill.row",
+      "description": "Heading while a loaded list is open. Names the row and the id cell already on that row. It is not a source or SAS row count.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "row": "string",
+        "id": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.listDrill.fields",
+      "description": "Heading while a loaded list is open and this page has no id cell for that row. The fields are the preview already loaded. It is not a source or SAS row count.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "row": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.listDrill.open": "Drill into the loaded list",
+      "desktop.science.grid.listDrill.field": "Field",
+      "desktop.science.grid.listDrill.value": "Value",
+      "desktop.science.grid.listDrill.row": "Row {row} still shows id {id}. These fields are already on the loaded page. This is not a source row count.",
+      "desktop.science.grid.listDrill.fields": "Row {row}. These list fields are already on the loaded page. This is not a source row count."
+    },
+    "zh-CN": {
+      "desktop.science.grid.listDrill.open": "下钻已加载的列表",
+      "desktop.science.grid.listDrill.field": "字段",
+      "desktop.science.grid.listDrill.value": "值",
+      "desktop.science.grid.listDrill.row": "第 {row} 行仍显示 id {id}。这些字段已经在当前页上。这不是源表行数。",
+      "desktop.science.grid.listDrill.fields": "第 {row} 行。这些列表字段已经在当前页上。这不是源表行数。"
+    }
+  }
+}

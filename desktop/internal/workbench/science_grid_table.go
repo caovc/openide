@@ -56,7 +56,11 @@ type gridPresentation struct {
 	// slice is a temporary view of rows and columns already on this page.
 	// The bar only stores a draft. Preview does not run an expression, and
 	// the page, query and totals stay put.
-	slice              gridSlice
+	slice gridSlice
+	// listDrill is one level of fields from a list cell already on this
+	// page. The text is the session preview. It is not an expression, and
+	// opening it does not request another window.
+	listDrill          gridListDrill
 	display, displayOf []int
 	shown              []ui.TableColumn
 	viewport           float32

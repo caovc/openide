@@ -54,9 +54,11 @@ func (g *scienceGrid) toggleTranspose() {
 	}
 	next := g.captureTranspose()
 	if next.on {
-		// The swapped view replaces the slice. Put the grid scroll back
-		// first so leaving the swap does not keep a slice offset.
+		// The swapped view replaces the slice and a list drill. Put the
+		// grid scroll back first so leaving the swap does not keep either
+		// offset.
 		g.dismissSlicePreview()
+		g.closeLoadedList()
 	}
 	g.transpose = next
 }

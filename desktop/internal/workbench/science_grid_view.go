@@ -77,6 +77,10 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 				a.scienceGridSlice(c.Part("data"), g)
 				return
 			}
+			if g.listDrill.on && !g.stale {
+				a.scienceGridListDrill(c.Part("data"), g)
+				return
+			}
 			if g.transpose.on {
 				a.scienceGridTranspose(c.Part("data"), g)
 				return
@@ -201,6 +205,14 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 		if _, clicked := a.toolIconButton(c.Part("slice"), i18n.Shared(lang, "desktop.science.grid.slice.open"), icons.LayoutGrid, g.slice.open, g.page == nil || g.Len() == 0 || len(g.page.Columns) == 0); clicked {
 			a.performed("science.grid.slice.open", surfaceButton)
 			g.slice.open = !g.slice.open
+		}
+		if _, clicked := a.toolIconButton(c.Part("list-drill"), i18n.Shared(lang, "desktop.science.grid.listDrill.open"), icons.ListTree, g.listDrill.on, !g.loadedListReady()); clicked {
+			a.performed("science.grid.listDrill", surfaceButton)
+			if g.listDrill.on {
+				g.closeLoadedList()
+			} else if !g.openLoadedList() {
+				a.operationRejected("science_grid_list_drill", "not_loaded")
+			}
 		}
 		a.scienceGridOverview(c.Part("overview"), g, busy, send)
 		if _, clicked := a.toolIconButton(c.Part("inspect"), i18n.Shared(lang, "desktop.scienceGrid.details"), icons.PanelRight, g.inspecting, g.Len() == 0 || len(g.page.Columns) == 0); clicked {
