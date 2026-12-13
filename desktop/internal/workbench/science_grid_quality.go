@@ -20,10 +20,25 @@ type gridQuality struct {
 	rows    int
 }
 
+// A loaded-page constant uses the same missing rule as the quality counts.
+// Missing values are not a constant. One non-missing value with any missing
+// cell is not an entire-column constant. This pass does not read another
+// page or change the table.
+type gridConstant uint8
+
+const (
+	gridConstantNone gridConstant = iota
+	gridConstantSame
+	gridConstantNonMissing
+	gridConstantAllMissing
+)
+
 type gridQualityColumn struct {
 	index, number, missing, rows, first int
 	name, ordinal, share, label         string
+	constantValue                       string
 	defined                             bool
+	constant                            gridConstant
 }
 
 func (q *gridQuality) current(g *scienceGrid) bool {
@@ -62,6 +77,19 @@ func gridQualityShare(missing, rows int) string {
 	return strconv.Itoa(missing) + "/" + strconv.Itoa(rows)
 }
 
+func qualityConstantLabel(lang i18n.Language, item gridQualityColumn) string {
+	switch item.constant {
+	case gridConstantSame:
+		return i18n.SharedFormat(lang, "desktop.science.grid.quality.constantSame", map[string]string{"value": item.constantValue})
+	case gridConstantNonMissing:
+		return i18n.SharedFormat(lang, "desktop.science.grid.quality.constantValues", map[string]string{"value": item.constantValue})
+	case gridConstantAllMissing:
+		return i18n.Shared(lang, "desktop.science.grid.quality.constantMissing")
+	default:
+		return ""
+	}
+}
+
 func gridQualityOf(g *scienceGrid) *gridQuality {
 	page := g.page
 	q := &gridQuality{page: page, rows: len(page.Rows), columns: make([]gridQualityColumn, len(page.Columns))}
@@ -71,12 +99,15 @@ func gridQualityOf(g *scienceGrid) *gridQuality {
 			index: i, number: number, first: -1,
 			name: g.overviewTitle(col, number), ordinal: "#" + strconv.Itoa(number),
 		}
+		only := ""
+		distinct := 0
 		if q.rows > 0 && !col.Nested {
 			item.defined = true
 			item.rows = q.rows
 			for r, row := range page.Rows {
 				if i >= len(row) {
 					item.defined, item.missing, item.rows, item.first = false, 0, 0, -1
+					distinct = 0
 					break
 				}
 				if gridQualityMissing(col, row[i]) {
@@ -84,11 +115,29 @@ func gridQualityOf(g *scienceGrid) *gridQuality {
 					if item.first < 0 {
 						item.first = r
 					}
+					continue
+				}
+				text := *row[i]
+				if distinct == 0 {
+					only = text
+					distinct = 1
+				} else if text != only {
+					distinct = 2
 				}
 			}
 		}
 		if item.defined {
 			item.share = gridQualityShare(item.missing, item.rows)
+			switch {
+			case item.missing == item.rows:
+				item.constant = gridConstantAllMissing
+			case distinct == 1 && item.missing == 0:
+				item.constant = gridConstantSame
+				item.constantValue = gridText(only)
+			case distinct == 1:
+				item.constant = gridConstantNonMissing
+				item.constantValue = gridText(only)
+			}
 		}
 		item.label = item.ordinal + "  " + item.name
 		if item.share != "" {
@@ -203,6 +252,9 @@ func (a *App) scienceGridQuality(c ui.C, g *scienceGrid, height float32) {
 				ui.Icon(row.C, icon).Size(16, 16).Shrink(0).Color(color)
 				ui.Text(row.C, item.ordinal).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Shrink(0)
 				ui.Text(row.C, item.name).Grow(1).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
+				if status := qualityConstantLabel(lang, item); status != "" {
+					ui.Text(row.C, status).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Shrink(1).MinWidth(0).Ellipsis()
+				}
 				if !item.defined {
 					if q.rows > 0 {
 						ui.Text(row.C, i18n.Shared(lang, "desktop.science.grid.quality.unavailable")).Color(a.colors.Subtle).Shrink(1).MinWidth(0).Ellipsis()
