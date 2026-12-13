@@ -106,8 +106,8 @@ func (a *App) consoleArkService(p *project) *pluginServer {
 	if p == nil || !p.science.rStarted || p.science.client == nil {
 		return nil
 	}
-	// A second console keeps its own object index. The language service
-	// still belongs to the session that started it.
+	// Each console keeps its own completion index. The shown console uses the
+	// language service only while the editor is attached to this kernel.
 	if len(p.science.rSessions) > 1 && p.science.arkClient != p.science.client {
 		return nil
 	}

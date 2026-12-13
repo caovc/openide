@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -149,6 +150,69 @@ func TestScienceArkNoFallback(t *testing.T) {
 	if s.client != nil || s.rStarted || !strings.Contains(s.console, h.shared("desktop.science.arkSessionUnavailable")) {
 		t.Fatalf("missing Ark must report the plugin requirement without running Rscript: %q", s.console)
 	}
+}
+
+func TestScienceEditorArkFollowsActiveSession(t *testing.T) {
+	h := sciencePluginHarness(t)
+	h.open(t.TempDir())
+	a, p := h.app, h.app.project
+	s := &p.science
+	s.provider = &integrations.R
+	clientA := datasession.New(p.ctx, &integrations.R, p.root)
+	clientB := datasession.New(p.ctx, &integrations.R, p.root)
+	t.Cleanup(clientA.Close)
+	t.Cleanup(clientB.Close)
+	dirA := filepath.Join(t.TempDir(), "ark-a")
+	dirB := filepath.Join(t.TempDir(), "ark-b")
+	s.client = clientA
+	s.rStarted = true
+	s.launcher = "/opt/a/Rscript"
+	s.consoleIndex = integrations.ConsoleIndex{Members: []integrations.ConsoleMember{{Name: "demo"}}}
+	if !a.addScienceRSession(p, "/opt/b/Rscript") {
+		t.Fatal("second session was rejected")
+	}
+	s.client = clientB
+	s.rStarted = true
+	s.launcher = "/opt/b/Rscript"
+	s.consoleIndex = integrations.ConsoleIndex{Members: []integrations.ConsoleMember{{Name: "other"}}}
+	s.rSessions[0].arkDirectory = dirA
+	s.rSessions[1].arkDirectory = dirB
+
+	if !a.switchScienceRSession(p, 0) {
+		t.Fatal("could not show the first session")
+	}
+	if got := askedEditorArkDirectory(t, a); got != dirA {
+		t.Fatalf("editor attach directory = %q, want %q", got, dirA)
+	}
+	if s.client != clientA || s.consoleIndex.Members[0].Name != "demo" || s.rSessions[1].away == nil ||
+		s.rSessions[1].away.consoleIndex.Members[0].Name != "other" || s.launcher != "/opt/a/Rscript" {
+		t.Fatal("switching attached the editor without keeping the other console index")
+	}
+
+	if !a.switchScienceRSession(p, 1) {
+		t.Fatal("could not show the second session")
+	}
+	if got := askedEditorArkDirectory(t, a); got != dirB {
+		t.Fatalf("editor attach directory = %q, want %q", got, dirB)
+	}
+	if s.client != clientB || s.consoleIndex.Members[0].Name != "other" || s.rSessions[0].away == nil ||
+		s.rSessions[0].away.consoleIndex.Members[0].Name != "demo" || s.launcher != "/opt/b/Rscript" {
+		t.Fatal("the second switch reused the first console index or launcher")
+	}
+	if clientA.ArtifactContext().Err() != nil || clientB.ArtifactContext().Err() != nil || len(s.rSessions) != 2 {
+		t.Fatal("switching restarted an R session")
+	}
+}
+
+func askedEditorArkDirectory(t *testing.T, a *App) string {
+	t.Helper()
+	a.pluginServerMu.Lock()
+	defer a.pluginServerMu.Unlock()
+	pending := a.pluginServerPreparations["r"]
+	if pending == nil {
+		t.Fatal("the editor language service was not asked to attach")
+	}
+	return pending.arkDirectory
 }
 
 func TestScienceArkInstallation(t *testing.T) {

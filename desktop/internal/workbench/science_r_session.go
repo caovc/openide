@@ -26,7 +26,11 @@ const rSessionLimit = 4
 // away value; its process and transcript live on scienceState.
 type rSessionRecord struct {
 	id, name, launcher, version, failure string
-	away                                 *rSessionAway
+	// arkDirectory is the Ark transport this console published. The editor
+	// language service attaches to the active console and leaves every other
+	// console its own completion index.
+	arkDirectory string
+	away         *rSessionAway
 }
 
 // rSessionAway is a console that is still running but not shown.
@@ -136,6 +140,15 @@ func (a *App) rSessionHeader(lang i18n.Language, s *scienceState, state string) 
 	})
 }
 
+func (s *scienceState) noteActiveArkDirectory() {
+	if s.client == nil || s.rActive < 0 || s.rActive >= len(s.rSessions) {
+		return
+	}
+	if dir := s.client.ArkDirectory(); dir != "" {
+		s.rSessions[s.rActive].arkDirectory = dir
+	}
+}
+
 func (s *scienceState) noteRSessionVersion() {
 	if len(s.rSessions) == 0 || s.rActive < 0 || s.rActive >= len(s.rSessions) {
 		return
@@ -200,6 +213,7 @@ func (a *App) parkActiveRSession(p *project) {
 	if rec.away != nil {
 		return
 	}
+	s.noteActiveArkDirectory()
 	v := &s.panels
 	prompt, selStart, selEnd := rSessionPrompt(v)
 	rec.away = &rSessionAway{
@@ -308,6 +322,7 @@ func (a *App) activateRSession(p *project, index int) {
 	}
 	s.rActive = index
 	a.presentShownRSession(p, prompt, selStart, selEnd)
+	a.followActiveEditorArk(p)
 }
 
 func (a *App) adoptPrimaryRSession(p *project) {
@@ -316,11 +331,16 @@ func (a *App) adoptPrimaryRSession(p *project) {
 	if s.rStarted && s.client != nil && s.arkClient == nil {
 		s.arkClient = s.client
 	}
+	dir := ""
+	if s.client != nil {
+		dir = s.client.ArkDirectory()
+	}
 	s.rSessions = []rSessionRecord{{
-		id:       "1",
-		name:     i18n.SharedFormat(a.language(), "desktop.science.session.name", map[string]string{"index": "1"}),
-		launcher: s.launcher,
-		version:  rSessionVersion(s.displayConsole()),
+		id:           "1",
+		name:         i18n.SharedFormat(a.language(), "desktop.science.session.name", map[string]string{"index": "1"}),
+		launcher:     s.launcher,
+		version:      rSessionVersion(s.displayConsole()),
+		arkDirectory: dir,
 	}}
 	s.rActive = 0
 }
@@ -533,6 +553,7 @@ func (a *App) stopParkedRSessions(p *project) {
 		}
 		client := away.client
 		away.client = nil
+		s.rSessions[i].arkDirectory = ""
 		if s.arkClient == client {
 			s.arkClient = nil
 		}
@@ -587,6 +608,7 @@ func (a *App) restartActiveRSession(p *project, after func()) {
 		launcher = s.rSessions[idx].launcher
 		s.rSessions[idx].failure = ""
 		s.rSessions[idx].version = ""
+		s.rSessions[idx].arkDirectory = ""
 	}
 	s.clearShownRSession()
 	s.launcher = launcher
@@ -659,6 +681,7 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, reply
 		away.consoleIndex = integrations.ConsoleIndex{}
 		stopped := away.client
 		away.client = nil
+		rec.arkDirectory = ""
 		if stopped != nil && s.arkClient == stopped {
 			was := s.rStarted
 			s.arkClient = nil

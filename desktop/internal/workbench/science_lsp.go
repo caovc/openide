@@ -43,7 +43,14 @@ func (p *project) scienceArkDirectory() string {
 		p.science.provider != &integrations.R || p.science.client == nil {
 		return ""
 	}
-	return p.science.client.ArkDirectory()
+	if dir := p.science.client.ArkDirectory(); dir != "" {
+		return dir
+	}
+	s := &p.science
+	if s.rActive >= 0 && s.rActive < len(s.rSessions) {
+		return s.rSessions[s.rActive].arkDirectory
+	}
+	return ""
 }
 
 // A console can be the first R surface in a workspace. Only a successful
@@ -54,30 +61,106 @@ func (a *App) scienceRStarted(p *project) {
 		p.science.rStarted || p.science.client == nil || p.science.provider != &integrations.R {
 		return
 	}
-	// The editor keeps the first console's language service. Another live
-	// session still records that its own handshake succeeded.
-	if len(p.science.rSessions) > 1 && p.science.arkClient != nil && p.science.arkClient != p.science.client {
-		p.science.rStarted = true
+	p.science.rStarted = true
+	p.science.noteActiveArkDirectory()
+	// A console that has not published an Ark transport records the handshake
+	// and leaves the editor on the session that already has one.
+	if p.scienceArkDirectory() == "" && len(p.science.rSessions) > 1 && p.science.arkClient != nil && p.science.arkClient != p.science.client {
 		return
 	}
-	p.science.rStarted = true
 	p.science.arkClient = p.science.client
 	if p.scienceArkDirectory() != "" {
-		// An editor may have opened an isolated LSP before the user started
-		// R. Reuse the ordinary restart path to drain and resync its files.
-		a.pluginServerMu.Lock()
-		server := a.pluginServers[scienceArkID]
-		suppressed := a.pluginServerSuppressed[scienceArkID]
-		a.pluginServerMu.Unlock()
-		if suppressed {
-			return
-		}
-		if server != nil && server.project == p {
-			a.restartLSPServer(server)
-			return
-		}
+		a.attachEditorArk(p)
+		return
 	}
 	a.startPluginServer("r")
+}
+
+// followActiveEditorArk points the editor language service at the shown
+// console. When that console has an Ark transport, the language service is
+// asked to attach to it. Other consoles keep their completion indexes, and
+// their R processes stay up.
+func (a *App) followActiveEditorArk(p *project) {
+	if p == nil || a.project != p || p.remote != nil || p.standalone || !p.trust.allowed() ||
+		p.science.provider != &integrations.R {
+		return
+	}
+	s := &p.science
+	s.noteActiveArkDirectory()
+	dir := ""
+	if s.rStarted && s.client != nil {
+		dir = p.scienceArkDirectory()
+	}
+	if dir == "" {
+		if s.arkClient != nil && s.arkClient != s.client {
+			a.detachEditorArk(p)
+		}
+		return
+	}
+	if s.arkClient == s.client {
+		return
+	}
+	s.arkClient = s.client
+	a.attachEditorArk(p)
+}
+
+// attachEditorArk asks the language service to open the shown console's Ark
+// directory. A start already in flight for another directory is replaced.
+// This restarts the language service only, not the R sessions.
+func (a *App) attachEditorArk(p *project) {
+	if a.plugins == nil || p == nil || a.project != p || !p.trust.allowed() {
+		return
+	}
+	want := p.scienceArkDirectory()
+	if want == "" {
+		return
+	}
+	a.pluginServerMu.Lock()
+	suppressed := a.pluginServerSuppressed[scienceArkID]
+	pending := a.pluginServerPreparations["r"]
+	server := a.pluginServers[scienceArkID]
+	a.pluginServerMu.Unlock()
+	if suppressed {
+		return
+	}
+	if pending != nil && pending.project == p && pending.arkDirectory == want {
+		return
+	}
+	if pending != nil && pending.project == p {
+		a.pluginServerMu.Lock()
+		if a.pluginServerPreparations["r"] == pending {
+			delete(a.pluginServerPreparations, "r")
+			delete(a.pluginServerStarting, "r")
+			pending.stop()
+		} else {
+			pending = nil
+		}
+		a.pluginServerMu.Unlock()
+		if pending != nil {
+			a.dismissRuntimePreparationNotice(pending)
+		}
+	}
+	if server != nil && server.project == p {
+		// An editor may already have an isolated language service. Restart it
+		// so the next start reads this console's Ark directory.
+		a.restartLSPServer(server)
+		return
+	}
+	a.startPluginServer("r")
+}
+
+// detachEditorArk drops the editor's attachment to a console that is no
+// longer shown. That console's process keeps running.
+func (a *App) detachEditorArk(p *project) {
+	s := &p.science
+	if s.arkClient == nil || s.arkClient == s.client || a.project != p {
+		return
+	}
+	was := s.rStarted
+	s.rStarted = true
+	a.releaseScienceArk(p, true)
+	s.rStarted = was
+	s.arkClient = nil
 }
 
 func (p *project) hasScienceREditor() bool {
@@ -91,6 +174,13 @@ func (p *project) hasScienceREditor() bool {
 func (a *App) releaseScienceArk(p *project, keepEditor bool) {
 	if !p.science.rStarted || a.project != p || a.plugins == nil {
 		return
+	}
+	// This console's transport is going away with its process. A detach from
+	// another shown console leaves that record's directory in place.
+	if p.science.arkClient == p.science.client {
+		if i := p.science.rActive; i >= 0 && i < len(p.science.rSessions) {
+			p.science.rSessions[i].arkDirectory = ""
+		}
 	}
 	p.science.rStarted = false
 	a.pluginServerMu.Lock()
