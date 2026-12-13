@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"fmt"
 	"strconv"
 	"testing"
 
@@ -337,5 +338,266 @@ func TestScienceGridScrollWheel(t *testing.T) {
 	must(d.Pump())
 	if len(requests) != 4 || requests[3].Offset != 0 {
 		t.Fatal("reverse scrolling missed the preceding block")
+	}
+}
+
+func wideScrollColumnName(absolute int) string {
+	switch absolute {
+	case 1:
+		return "id"
+	case 2, 65:
+		return "score"
+	default:
+		return "v" + strconv.Itoa(absolute)
+	}
+}
+
+func wideScrollValue(row, col int) string {
+	if row == 7 && col == 64 {
+		return "65008"
+	}
+	if row == 7 && col == 1 {
+		return "2008"
+	}
+	return strconv.Itoa(row+1) + ":" + strconv.Itoa(col+1)
+}
+
+func wideScrollPage(rowOffset, rows, colOffset, cols, totalRows, totalCols int) *datasession.Table {
+	page := &datasession.Table{
+		Name: "jb_wide", QueryVersion: 1,
+		Offset: rowOffset, Total: totalRows,
+		ColumnOffset: colOffset, TotalColumns: totalCols,
+		Columns:  make([]datasession.Column, cols),
+		Rows:     make([][]*string, rows),
+		RowNames: make([]string, rows),
+	}
+	for j := range cols {
+		absolute := colOffset + j + 1
+		page.Columns[j] = datasession.Column{Name: wideScrollColumnName(absolute), Type: "integer"}
+	}
+	for i := range rows {
+		abs := rowOffset + i
+		page.RowNames[i] = fmt.Sprintf("case-%02d", abs+1)
+		page.Rows[i] = make([]*string, cols)
+		for j := range cols {
+			value := wideScrollValue(abs, colOffset+j)
+			page.Rows[i][j] = &value
+		}
+	}
+	return page
+}
+
+func wideScrollPart(req datasession.Request, totalRows, totalCols int) *datasession.Table {
+	cols := min(req.ColumnLimit, totalCols-req.ColumnOffset)
+	page := wideScrollPage(req.Offset, req.Limit, req.ColumnOffset, cols, totalRows, totalCols)
+	if req.Name != "" {
+		page.Name = req.Name
+	}
+	page.PreviewID = req.PreviewID
+	return page
+}
+
+func newWideScrollTab() *scienceTableTab {
+	tab := &scienceTableTab{}
+	tab.receivePage(wideScrollPage(0, 40, 0, 30, 400, 65), datasession.Request{Op: "table", Limit: 40, ColumnLimit: 30, SortColumn: 1})
+	g := &tab.grid
+	g.accept(tab.page, tab.request, i18n.English)
+	g.setContinuous(true)
+	g.state.Scroll.Viewport = 5 * g.rowHeight()
+	g.state.Scroll.ViewportWidth = 220
+	g.state.Scroll.ContentWidth = 900
+	return tab
+}
+
+func placeWideRow(g *scienceGrid, row int, extra float32) {
+	g.state.Scroll.Offset = float32(row-g.page.Offset)*g.rowHeight() + extra
+}
+
+func wideID(g *scienceGrid) string {
+	local := g.scrollTopRow() - g.page.Offset
+	if local < 0 || local >= len(g.page.RowNames) {
+		return ""
+	}
+	return g.page.RowNames[local]
+}
+
+func assertContiguousWide(t *testing.T, g *scienceGrid) {
+	t.Helper()
+	if g.page.Offset < 0 || g.Len() == 0 || g.page.Offset+g.Len() > g.page.Total || len(g.page.RowNames) != g.Len() {
+		t.Fatalf("window %d+%d / %d names %d", g.page.Offset, g.Len(), g.page.Total, len(g.page.RowNames))
+	}
+	seen := make(map[string]struct{}, g.Len())
+	for i, name := range g.page.RowNames {
+		want := fmt.Sprintf("case-%02d", g.page.Offset+i+1)
+		if name != want {
+			t.Fatalf("row %d is %s, want %s", g.page.Offset+i, name, want)
+		}
+		if _, ok := seen[name]; ok {
+			t.Fatalf("duplicate row %s", name)
+		}
+		seen[name] = struct{}{}
+		if len(g.page.Rows[i]) != len(g.page.Columns) {
+			t.Fatalf("short row %d", g.page.Offset+i)
+		}
+	}
+}
+
+func assertScrollNote(t *testing.T, n gridScrollNote, row, rowN, col, colN int) {
+	t.Helper()
+	if !n.done || n.wait < 0 || n.rowOffset != row || n.rowLimit != rowN || n.columnOffset != col || n.columnLimit != colN {
+		t.Fatalf("note %+v, want row %d+%d column %d limit %d", n, row, rowN, col, colN)
+	}
+}
+
+func TestScienceGridScrollColumns(t *testing.T) {
+	tab := newWideScrollTab()
+	g := &tab.grid
+	placeWideRow(g, 20, 9)
+	g.state.Scroll.OffsetX = g.state.Scroll.MaxX()
+	if wideID(g) != "case-21" || g.state.Scroll.MaxX() <= 1 {
+		t.Fatalf("fixture top %s max %.0f", wideID(g), g.state.Scroll.MaxX())
+	}
+	req, ok := g.nextScrollRows()
+	if !ok || !req.ScrollRows || !req.Silent || req.ColumnOffset != 30 || req.Offset != 8 || req.Limit != 40 || req.ColumnLimit != 30 || len(req.ColumnGuards) != 1 {
+		t.Fatalf("column window %+v", req)
+	}
+	// A reverse that leaves the requested rows must keep the current record.
+	placeWideRow(g, 2, 0)
+	tab.receiveScrollRows(req, datasession.Response{OK: true, Table: wideScrollPart(req, 400, 65)})
+	g.acceptArrivedPage(tab, i18n.English)
+	if g.scrollError != "" || g.scrollPending() || g.page.ColumnOffset != 0 || wideID(g) != "case-03" || len(g.page.Columns) != 30 {
+		t.Fatalf("superseded column page applied: col %d id %s err %q", g.page.ColumnOffset, wideID(g), g.scrollError)
+	}
+
+	placeWideRow(g, 20, 9)
+	req, ok = g.nextScrollRows()
+	if !ok || req.ColumnOffset != 30 || req.Offset != 8 || req.Limit != 40 {
+		t.Fatalf("second column window %+v ok %v", req, ok)
+	}
+	placeWideRow(g, 12, 4)
+	tab.receiveScrollRows(req, datasession.Response{OK: true, Table: wideScrollPart(req, 400, 65)})
+	g.acceptArrivedPage(tab, i18n.English)
+	if g.page.ColumnOffset != 30 || len(g.page.Columns) != 30 || g.page.Offset != 8 || g.scrollTopRow() != 12 || wideID(g) != "case-13" {
+		t.Fatalf("column 30 lost the reversed row: offset %d top %d id %s", g.page.Offset, g.scrollTopRow(), wideID(g))
+	}
+	assertContiguousWide(t, g)
+	if _, ok := g.nextScrollRows(); ok {
+		t.Fatal("landing on column 30 bounced to the previous window")
+	}
+
+	placeWideRow(g, 8, 0)
+	if wideID(g) != "case-09" {
+		t.Fatalf("reverse anchor %s", wideID(g))
+	}
+	back, ok := g.nextScrollRows()
+	if !ok || back.ColumnOffset != 30 || back.Offset != 0 || back.Limit != 8 {
+		t.Fatalf("reverse row read %+v ok %v", back, ok)
+	}
+	tab.receiveScrollRows(back, datasession.Response{OK: true, Table: wideScrollPart(back, 400, 65)})
+	if g.page.ColumnOffset != 30 || g.page.Offset != 0 || g.Len() != 48 || g.scrollTopRow() != 8 || wideID(g) != "case-09" {
+		t.Fatalf("prepend moved column %d offset %d len %d id %s", g.page.ColumnOffset, g.page.Offset, g.Len(), wideID(g))
+	}
+	assertContiguousWide(t, g)
+
+	g.state.Scroll.OffsetX = g.state.Scroll.MaxX()
+	next, ok := g.nextScrollRows()
+	if !ok || next.ColumnOffset != 60 || next.Offset != 0 || next.Limit != 40 || next.ColumnLimit != 30 {
+		t.Fatalf("column 60 %+v ok %v", next, ok)
+	}
+	tab.receiveScrollRows(next, datasession.Response{OK: true, Table: wideScrollPart(next, 400, 65)})
+	g.acceptArrivedPage(tab, i18n.English)
+	last := g.raw(7, 5)
+	if g.page.ColumnOffset != 60 || len(g.page.Columns) != 5 || g.page.Columns[4].Name != "score" || last == nil || *last != "65008" || wideID(g) != "case-09" || g.scrollTopRow() != 8 {
+		t.Fatalf("last column: offset %d cols %d id %s top %d", g.page.ColumnOffset, len(g.page.Columns), wideID(g), g.scrollTopRow())
+	}
+	assertContiguousWide(t, g)
+	g.state.Scroll.OffsetX = g.state.Scroll.MaxX()
+	if _, ok := g.nextScrollRows(); ok || g.state.Scroll.OffsetX != g.state.Scroll.MaxX() || g.page.ColumnOffset+len(g.page.Columns) != 65 {
+		t.Fatal("scrollbar could not rest on the last column")
+	}
+	if again := g.raw(7, 5); again == nil || *again != "65008" {
+		t.Fatal("last column value changed while the scrollbar was at the end")
+	}
+
+	g.state.Scroll.OffsetX = 0
+	left, ok := g.nextScrollRows()
+	if !ok || left.ColumnOffset != 30 || left.Offset != 0 || left.Limit != 40 {
+		t.Fatalf("reverse column window %+v ok %v", left, ok)
+	}
+	tab.receiveScrollRows(left, datasession.Response{OK: true, Table: wideScrollPart(left, 400, 65)})
+	g.acceptArrivedPage(tab, i18n.English)
+	if g.page.ColumnOffset != 30 || len(g.page.Columns) != 30 || wideID(g) != "case-09" || g.scrollTopRow() != 8 {
+		t.Fatalf("left window spliced columns or moved %s", wideID(g))
+	}
+	assertContiguousWide(t, g)
+	if _, ok := g.nextScrollRows(); ok {
+		t.Fatal("left landing bounced forward")
+	}
+	if len(g.notes) != 5 || g.peakRows < 48 || g.peakColumns < 30 {
+		t.Fatalf("notes %d peak rows %d cols %d", len(g.notes), g.peakRows, g.peakColumns)
+	}
+	assertScrollNote(t, g.notes[0], 8, 40, 30, 30)
+	assertScrollNote(t, g.notes[1], 8, 40, 30, 30)
+	assertScrollNote(t, g.notes[2], 0, 8, 30, 30)
+	assertScrollNote(t, g.notes[3], 0, 40, 60, 30)
+	assertScrollNote(t, g.notes[4], 0, 40, 30, 30)
+	if g.notes[4].peakRows < 48 || g.notes[4].peakColumns < 30 {
+		t.Fatalf("peak was not kept: %+v", g.notes[4])
+	}
+}
+
+func TestScienceGridScrollColumnRetry(t *testing.T) {
+	tab := newWideScrollTab()
+	g := &tab.grid
+	g.setContinuous(false)
+	g.state.Scroll.OffsetX = g.state.Scroll.MaxX()
+	if _, ok := g.nextScrollRows(); ok {
+		t.Fatal("manual mode prefetched a column window")
+	}
+	g.setContinuous(true)
+	req, ok := g.nextScrollRows()
+	if !ok || req.ColumnOffset != 30 || req.Offset != 0 || req.Limit != 40 || req.ScrollKey == 0 {
+		t.Fatalf("column read %+v", req)
+	}
+	tab.receiveScrollRows(req, datasession.Response{Error: "connection reset by peer"})
+	if g.scrollPending() || g.page.ColumnOffset != 0 || g.Len() != 40 || g.scrollError != i18n.Shared(i18n.English, "desktop.science.grid.scroll.failed") {
+		t.Fatalf("disconnect replaced rows: %q", g.scrollError)
+	}
+	g.retryScroll()
+	req, ok = g.nextScrollRows()
+	if !ok || req.ColumnOffset != 30 || req.Offset != 0 {
+		t.Fatal("retry did not repeat the same column window")
+	}
+	short := wideScrollPart(req, 400, 65)
+	short.Rows = short.Rows[:len(short.Rows)-1]
+	short.RowNames = short.RowNames[:len(short.RowNames)-1]
+	tab.receiveScrollRows(req, datasession.Response{OK: true, Table: short})
+	if g.scrollError == "" || g.page.ColumnOffset != 0 || g.Len() != 40 || len(g.page.Columns) != 30 {
+		t.Fatal("short column window was merged")
+	}
+	failed := req
+	g.retryScroll()
+	req, ok = g.nextScrollRows()
+	if !ok || req.ScrollKey == failed.ScrollKey || req.ColumnOffset != 30 {
+		t.Fatal("retry reused the failed attempt")
+	}
+	tab.receiveScrollRows(failed, datasession.Response{OK: true, Table: wideScrollPart(failed, 400, 65)})
+	if !g.scrollPending() || g.page.ColumnOffset != 0 || g.Len() != 40 {
+		t.Fatal("stale column page was applied")
+	}
+	tab.receiveScrollRows(req, datasession.Response{OK: true, Table: wideScrollPart(req, 400, 65)})
+	g.acceptArrivedPage(tab, i18n.English)
+	if g.scrollError != "" || g.page.ColumnOffset != 30 || len(g.page.Columns) != 30 || g.Len() != 40 || wideID(g) != "case-01" {
+		t.Fatalf("retry id %s col %d len %d err %q", wideID(g), g.page.ColumnOffset, g.Len(), g.scrollError)
+	}
+	assertContiguousWide(t, g)
+	tab.receiveScrollRows(req, datasession.Response{OK: true, Table: wideScrollPart(req, 400, 65)})
+	if g.Len() != 40 || len(g.page.Columns) != 30 || wideID(g) != "case-01" {
+		t.Fatal("duplicate column response extended the window")
+	}
+	for _, note := range g.notes {
+		if !note.done || note.wait < 0 || note.columnOffset != 30 || note.columnLimit != 30 {
+			t.Fatalf("unrecorded column attempt %+v", note)
+		}
 	}
 }

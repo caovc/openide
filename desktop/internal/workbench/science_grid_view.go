@@ -14,7 +14,7 @@ func (a *App) drawScienceGrid(c ui.C, p *project, tab *scienceTableTab) {
 	s := &p.science
 	g := &tab.grid
 	lang := a.language()
-	g.accept(tab.page, tab.request, lang)
+	g.acceptArrivedPage(tab, lang)
 	if g.page == nil {
 		label := i18n.Shared(lang, "desktop.scienceGrid.choose")
 		if s.busy {

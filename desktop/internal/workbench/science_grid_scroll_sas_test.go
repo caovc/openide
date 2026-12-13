@@ -144,3 +144,65 @@ func TestScienceGridScrollSASReverse(t *testing.T) {
 		t.Fatal("full viewport entered an idle request loop")
 	}
 }
+
+func TestScienceGridScrollColumnSAS(t *testing.T) {
+	build := func() *scienceTableTab {
+		tab := &scienceTableTab{}
+		page := wideScrollPage(80, 40, 0, 4, 400, 8)
+		page.Name = "WORK.EVENTS"
+		tab.receivePage(page, datasession.Request{Op: "table", Limit: 40, ColumnLimit: 4, SortColumn: 1})
+		g := &tab.grid
+		g.accept(tab.page, tab.request, i18n.English)
+		g.setContinuous(true)
+		g.state.Scroll.Viewport = 5 * g.rowHeight()
+		g.state.Scroll.ViewportWidth = 200
+		g.state.Scroll.ContentWidth = 800
+		g.state.Scroll.Offset = 20 * g.rowHeight()
+		g.state.Scroll.OffsetX = g.state.Scroll.MaxX()
+		return tab
+	}
+	t.Run("identity", func(t *testing.T) {
+		tab := build()
+		g := &tab.grid
+		old := g.page
+		sentinel := *g.raw(0, 1)
+		req, ok := g.nextScrollRows()
+		if !ok || req.ColumnOffset != 4 || req.Offset != 88 || req.Limit != 40 || len(req.ColumnGuards) != 1 {
+			t.Fatalf("SAS column read %+v", req)
+		}
+		sent := req
+		if !g.dispatchScroll(&sent, true) || sent.Offset != req.Offset || sent.ColumnOffset != req.ColumnOffset || sent.Limit != req.Limit {
+			t.Fatal("SAS recentered the column window")
+		}
+		bad := wideScrollPart(req, 400, 8)
+		bad.RowNames[100-bad.Offset] = "swapped"
+		tab.receiveScrollRows(req, datasession.Response{OK: true, Table: bad})
+		if !g.stale || g.page != old || g.scrollPending() || g.raw(0, 1) == nil || *g.raw(0, 1) != sentinel || g.page.Columns[0].Name != "id" {
+			t.Fatal("mismatched SAS column window was merged")
+		}
+	})
+	t.Run("replace", func(t *testing.T) {
+		tab := build()
+		g := &tab.grid
+		if wideID(g) != "case-101" || g.scrollTopRow() != 100 {
+			t.Fatalf("top %s row %d", wideID(g), g.scrollTopRow())
+		}
+		req, ok := g.nextScrollRows()
+		if !ok || req.Offset != 88 || req.ColumnOffset != 4 || req.Limit != 40 {
+			t.Fatalf("%+v", req)
+		}
+		sent := req
+		if !g.dispatchScroll(&sent, true) || sent.Offset != 88 || sent.ColumnOffset != 4 {
+			t.Fatal("SAS recentered the column window")
+		}
+		tab.receiveScrollRows(req, datasession.Response{OK: true, Table: wideScrollPart(req, 400, 8)})
+		g.acceptArrivedPage(tab, i18n.English)
+		if g.stale || g.scrollError != "" || g.page.ColumnOffset != 4 || len(g.page.Columns) != 4 || g.page.Columns[0].Name != "v5" || g.page.Offset != 88 || wideID(g) != "case-101" || g.scrollTopRow() != 100 {
+			t.Fatalf("replace offset %d top %d id %s col %s err %q", g.page.ColumnOffset, g.scrollTopRow(), wideID(g), g.page.Columns[0].Name, g.scrollError)
+		}
+		assertContiguousWide(t, g)
+		if _, ok := g.nextScrollRows(); ok {
+			t.Fatal("replaced SAS window bounced to the previous columns")
+		}
+	})
+}

@@ -3,6 +3,7 @@ package workbench
 import (
 	"math"
 	"slices"
+	"time"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
@@ -10,8 +11,18 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
+const gridScrollNoteCap = 16
+
+const (
+	parkColumnNone = iota
+	parkColumnLeft
+	parkColumnRight
+)
+
 // Only one adjacent read may be in flight. A key identifies one attempt,
 // including retries of the same offset. Pages are immutable after acceptance.
+// Column windows replace one another; they are not appended, so a horizontal
+// move cannot duplicate fields or leave a gap between column pages.
 type gridScroll struct {
 	continuous, selectionDropped bool
 	sasWindow                    bool
@@ -19,17 +30,42 @@ type gridScroll struct {
 	scrollKey                    uint64
 	pendingRows                  *gridScrollRead
 	focusShift                   int
+	holdRow                      bool
+	columnDir                    int
+	park                         int
+	parkRows                     bool
+	parkX, parkY                 float32
+	seenX                        float32
+	notes                        []gridScrollNote
+	peakRows, peakColumns        int
 }
 
 type gridScrollRead struct {
-	page                    *datasession.Table
-	key                     uint64
-	offset, limit, capacity int
-	replace                 bool
+	page                      *datasession.Table
+	key                       uint64
+	offset, limit, capacity   int
+	columnOffset, columnLimit int
+	dir                       int
+	columns, replace          bool
+	started                   time.Time
+}
+
+// gridScrollNote is one issued read. Wait stays zero until the attempt ends.
+type gridScrollNote struct {
+	key                       uint64
+	rowOffset, rowLimit       int
+	columnOffset, columnLimit int
+	peakRows, peakColumns     int
+	wait                      time.Duration
+	done                      bool
 }
 
 func (g *scienceGrid) resetScroll() {
-	g.gridScroll = gridScroll{continuous: g.continuous, scrollKey: g.scrollKey}
+	notes, peakRows, peakColumns := g.notes, g.peakRows, g.peakColumns
+	g.gridScroll = gridScroll{
+		continuous: g.continuous, scrollKey: g.scrollKey,
+		notes: notes, peakRows: peakRows, peakColumns: peakColumns,
+	}
 }
 
 func (g *scienceGrid) setContinuous(enabled bool) {
@@ -66,7 +102,8 @@ func (g *scienceGrid) scrollMatches(req datasession.Request) bool {
 	r := g.pendingRows
 	return r != nil && g.continuous && !g.stale && req.ScrollRows && req.ScrollKey == r.key &&
 		g.page == r.page && req.Name == r.page.Name && req.PreviewID == r.page.PreviewID &&
-		req.ColumnOffset == r.page.ColumnOffset && req.Offset == r.offset && req.Limit == r.limit
+		req.ColumnOffset == r.columnOffset && req.ColumnLimit == r.columnLimit &&
+		req.Offset == r.offset && req.Limit == r.limit
 }
 
 // DrawOver observes the final viewport, including fractional wheel offsets.
@@ -90,10 +127,19 @@ func (g *scienceGrid) nextScrollRows() (datasession.Request, bool) {
 		capacity = min(capacity, 500)
 		margin = min(margin, max(0, (capacity-visible)/2-1))
 	}
+	// A column window lands parked on the opposite horizontal edge and on the
+	// row it already showed. That rest is not a scroll, so it must not preload
+	// the previous row or column window. The next vertical move reads rows.
+	if g.parkRows {
+		if g.columnParked() && g.state.Scroll.Offset == g.parkY {
+			return req, false
+		}
+		g.parkRows = false
+	}
 	up := first <= margin && start > 0
 	down := below <= margin && n < g.page.Total-start
 	if !up && !down {
-		return req, false
+		return g.nextScrollColumns(step, visible)
 	}
 	if n >= capacity && first <= margin && below <= margin {
 		return req, false
@@ -106,6 +152,92 @@ func (g *scienceGrid) nextScrollRows() (datasession.Request, bool) {
 		req.Offset = start + n
 		req.Limit = min(step, g.page.Total-req.Offset)
 	}
+	return g.beginScroll(req, capacity, false, 0)
+}
+
+// A horizontal edge loads the next or previous column window in one read.
+// The window is anchored on the first visible row so that record stays put.
+// After the page lands, park inside the opposite edge so the scrollbar does
+// not immediately request the window it just left.
+func (g *scienceGrid) nextScrollColumns(step, visible int) (datasession.Request, bool) {
+	var req datasession.Request
+	width := len(g.page.Columns)
+	if width == 0 || g.page.TotalColumns <= 0 || g.columnParked() {
+		return req, false
+	}
+	maxX := g.state.Scroll.MaxX()
+	offsetX := g.state.Scroll.OffsetX
+	if g.state.Scroll.ViewportWidth <= 0 || maxX <= 1 {
+		g.seenX = offsetX
+		return req, false
+	}
+	margin := min(float32(80), maxX/3)
+	if margin < 1 {
+		margin = 1
+	}
+	// OffsetX rests at zero after a column page opens. Only a leftward move
+	// into that edge may load the previous window.
+	movedLeft := offsetX < g.seenX-1
+	g.seenX = offsetX
+	right := g.page.ColumnOffset+width < g.page.TotalColumns && offsetX >= maxX-margin
+	left := g.page.ColumnOffset > 0 && offsetX <= margin && movedLeft
+	if right && left {
+		if offsetX*2 >= maxX {
+			left = false
+		} else {
+			right = false
+		}
+	}
+	if !right && !left {
+		return req, false
+	}
+	start, dir := g.page.ColumnOffset+width, 1
+	if left {
+		stepCols := g.request.ColumnLimit
+		if stepCols <= 0 {
+			stepCols = width
+		}
+		start, dir = max(0, g.page.ColumnOffset-stepCols), -1
+	}
+	if start == g.page.ColumnOffset || start < 0 || start >= g.page.TotalColumns {
+		return req, false
+	}
+	req = g.request
+	req.ColumnOffset = start
+	if req.ColumnLimit <= 0 {
+		req.ColumnLimit = width
+	}
+	top := g.scrollTopRow()
+	lead := min(top, max(0, min(step/3, visible*2, 40)))
+	req.Offset = top - lead
+	budget := max(1, 25000/max(1, req.ColumnLimit))
+	req.Limit = min(max(step, 1), budget, g.page.Total-req.Offset)
+	if req.Limit <= 0 || req.Offset+req.Limit <= top {
+		return req, false
+	}
+	return g.beginScroll(req, 0, true, dir)
+}
+
+func (g *scienceGrid) columnParked() bool {
+	switch g.park {
+	case parkColumnLeft:
+		g.seenX = g.state.Scroll.OffsetX
+		if g.state.Scroll.OffsetX <= g.parkX+1 {
+			return true
+		}
+	case parkColumnRight:
+		g.seenX = g.state.Scroll.OffsetX
+		if g.state.Scroll.MaxX() <= 0 || g.state.Scroll.OffsetX >= g.state.Scroll.MaxX()-1 {
+			return true
+		}
+	default:
+		return false
+	}
+	g.park = parkColumnNone
+	return false
+}
+
+func (g *scienceGrid) beginScroll(req datasession.Request, capacity int, columns bool, dir int) (datasession.Request, bool) {
 	if req.PreviewID == "" {
 		guards, rejected := g.refreshColumns()
 		if len(rejected) > 0 {
@@ -119,8 +251,52 @@ func (g *scienceGrid) nextScrollRows() (datasession.Request, bool) {
 	g.scrollKey++
 	req.ScrollRows, req.ScrollKey, req.Silent = true, g.scrollKey, true
 	req.AgentCall, req.FlowStep, req.Refresh = "", "", false
-	g.pendingRows = &gridScrollRead{page: g.page, key: req.ScrollKey, offset: req.Offset, limit: req.Limit, capacity: capacity}
+	g.peakRows = max(g.peakRows, g.Len())
+	g.peakColumns = max(g.peakColumns, len(g.page.Columns))
+	g.pendingRows = &gridScrollRead{
+		page: g.page, key: req.ScrollKey,
+		offset: req.Offset, limit: req.Limit, capacity: capacity,
+		columnOffset: req.ColumnOffset, columnLimit: req.ColumnLimit,
+		columns: columns, dir: dir, started: time.Now(),
+	}
+	g.pushScrollNote(req)
 	return req, true
+}
+
+func (g *scienceGrid) pushScrollNote(req datasession.Request) {
+	g.notes = append(g.notes, gridScrollNote{
+		key: req.ScrollKey, rowOffset: req.Offset, rowLimit: req.Limit,
+		columnOffset: req.ColumnOffset, columnLimit: req.ColumnLimit,
+		peakRows: g.peakRows, peakColumns: g.peakColumns,
+	})
+	if extra := len(g.notes) - gridScrollNoteCap; extra > 0 {
+		g.notes = slices.Clone(g.notes[extra:])
+	}
+}
+
+func (g *scienceGrid) finishScroll(read *gridScrollRead) {
+	if read == nil || len(g.notes) == 0 {
+		return
+	}
+	if g.page != nil {
+		g.peakRows = max(g.peakRows, g.Len())
+		g.peakColumns = max(g.peakColumns, len(g.page.Columns))
+	}
+	last := &g.notes[len(g.notes)-1]
+	if last.key != read.key || last.done {
+		return
+	}
+	last.done = true
+	last.wait = time.Since(read.started)
+	last.peakRows, last.peakColumns = g.peakRows, g.peakColumns
+}
+
+// Column windows skip SAS recentering. A row read still replaces one window.
+func (g *scienceGrid) dispatchScroll(req *datasession.Request, sas bool) bool {
+	if sas && (g.pendingRows == nil || !g.pendingRows.columns) {
+		return g.prepareSASWindow(req)
+	}
+	return true
 }
 
 // Queue only on an actual edge transition. Recheck visibility and the
@@ -142,7 +318,7 @@ func (a *App) postScienceScroll(p *project, tab *scienceTableTab, req datasessio
 			return
 		}
 		if p.science.client != nil && p.trust.allowed() {
-			if p.science.active() == &integrations.SAS && !g.prepareSASWindow(&req) {
+			if !g.dispatchScroll(&req, p.science.active() == &integrations.SAS) {
 				return
 			}
 			a.sendScienceTo(p, req, tab)
@@ -219,6 +395,147 @@ func (r *gridScrollRead) valid(part *datasession.Table) bool {
 	return true
 }
 
+func (r *gridScrollRead) validColumns(part *datasession.Table) bool {
+	old := r.page
+	expect := r.columnLimit
+	if part == nil || old == nil {
+		return false
+	}
+	if remain := part.TotalColumns - r.columnOffset; remain < expect {
+		expect = remain
+	}
+	if expect <= 0 || part.Offset != r.offset || len(part.Rows) != r.limit ||
+		part.ColumnOffset != r.columnOffset || len(part.Columns) != expect ||
+		part.Name != old.Name || part.PreviewID != old.PreviewID ||
+		part.QueryVersion != old.QueryVersion || part.Total != old.Total ||
+		part.TotalColumns != old.TotalColumns ||
+		(old.SourceTotal == nil) != (part.SourceTotal == nil) ||
+		old.SourceTotal != nil && *old.SourceTotal != *part.SourceTotal ||
+		(len(old.RowNames) == 0) != (len(part.RowNames) == 0) ||
+		len(part.RowNames) > 0 && len(part.RowNames) != len(part.Rows) {
+		return false
+	}
+	for _, row := range part.Rows {
+		if len(row) != len(part.Columns) {
+			return false
+		}
+	}
+	for _, d := range part.CellDetails {
+		if d.Row < 1 || d.Row > len(part.Rows) || d.Column < 1 || d.Column > len(part.Columns) {
+			return false
+		}
+	}
+	return true
+}
+
+// Shared row names are the record identity across column windows. Tables
+// without row names keep the requested coordinates and are not spliced.
+func scrollRowIdentity(old, next *datasession.Table, top int) bool {
+	if len(old.RowNames) == 0 && len(next.RowNames) == 0 {
+		return true
+	}
+	if len(old.RowNames) != len(old.Rows) || len(next.RowNames) != len(next.Rows) {
+		return false
+	}
+	if top < old.Offset || top >= old.Offset+len(old.Rows) || top < next.Offset || top >= next.Offset+len(next.Rows) {
+		return false
+	}
+	start := max(old.Offset, next.Offset)
+	end := min(old.Offset+len(old.Rows), next.Offset+len(next.Rows))
+	if start >= end {
+		return false
+	}
+	for i := start; i < end; i++ {
+		if old.RowNames[i-old.Offset] != next.RowNames[i-next.Offset] {
+			return false
+		}
+	}
+	return true
+}
+
+func (tab *scienceTableTab) receiveScrollColumns(read *gridScrollRead, part *datasession.Table) {
+	g := &tab.grid
+	if !read.validColumns(part) {
+		g.scrollFailed()
+		return
+	}
+	if g.scrollBlocked() {
+		return
+	}
+	top := g.scrollTopRow()
+	if part.Offset > top || top >= part.Offset+len(part.Rows) {
+		// The wheel left this window before the columns arrived.
+		return
+	}
+	if !scrollRowIdentity(read.page, part, top) {
+		if read.page.PreviewID == "" {
+			tab.markStale()
+		} else {
+			g.scrollFailed()
+		}
+		return
+	}
+	g.peakRows = max(g.peakRows, len(part.Rows))
+	g.peakColumns = max(g.peakColumns, len(part.Columns))
+	g.holdRow = true
+	g.columnDir = read.dir
+	stored := g.request
+	stored.Offset = part.Offset
+	stored.ColumnOffset = part.ColumnOffset
+	stored.ScrollRows, stored.ScrollKey, stored.Silent = false, 0, false
+	stored.ColumnGuards = nil
+	stored.AgentCall, stored.FlowStep, stored.Refresh = "", "", false
+	tab.page, tab.request = part, stored
+}
+
+// acceptArrivedPage keeps the first visible row when a column window replaces
+// the page. A normal page still goes through accept unchanged.
+func (g *scienceGrid) acceptArrivedPage(tab *scienceTableTab, lang i18n.Language) {
+	if tab == nil || tab.page == nil {
+		var request datasession.Request
+		if tab != nil {
+			request = tab.request
+		}
+		g.accept(nil, request, lang)
+		return
+	}
+	page, request := tab.page, tab.request
+	hold, dir := g.holdRow, g.columnDir
+	var top int
+	var frac float32
+	if hold && g.page != nil && page != g.page {
+		top = g.scrollTopRow()
+		if top < page.Offset || top >= page.Offset+len(page.Rows) {
+			tab.page, tab.request = g.page, g.request
+			g.holdRow, g.columnDir = false, 0
+			return
+		}
+		frac = g.state.Scroll.Offset - float32(top-g.page.Offset)*g.rowHeight()
+	} else if g.page != nil && page != g.page {
+		g.notes = nil
+		g.peakRows, g.peakColumns = 0, 0
+	}
+	if hold && page == g.page {
+		g.holdRow, g.columnDir = false, 0
+		hold = false
+	}
+	g.accept(page, request, lang)
+	if !hold || g.page == nil || page != g.page || top < g.page.Offset || top >= g.page.Offset+g.Len() {
+		return
+	}
+	g.state.Scroll.ScrollTo(float32(top-g.page.Offset)*g.rowHeight() + frac)
+	switch dir {
+	case 1:
+		g.state.Scroll.ScrollToX(0)
+		g.park, g.parkX = parkColumnLeft, 0
+		g.parkRows, g.parkY = true, g.state.Scroll.Offset
+	case -1:
+		g.state.Scroll.ScrollToX(math.MaxFloat32)
+		g.park = parkColumnRight
+		g.parkRows, g.parkY = true, g.state.Scroll.Offset
+	}
+}
+
 func (tab *scienceTableTab) receiveScrollRows(req datasession.Request, r datasession.Response) {
 	g := &tab.grid
 	if !g.scrollMatches(req) || tab.page != g.page {
@@ -226,6 +543,7 @@ func (tab *scienceTableTab) receiveScrollRows(req datasession.Request, r datases
 	}
 	read := g.pendingRows
 	g.pendingRows = nil
+	defer g.finishScroll(read)
 	part := r.Table
 	if !r.OK || r.Error != "" || r.Interrupted || part == nil {
 		g.scrollFailed()
@@ -237,6 +555,10 @@ func (tab *scienceTableTab) receiveScrollRows(req datasession.Request, r datases
 		} else {
 			g.scrollFailed()
 		}
+		return
+	}
+	if read.columns {
+		tab.receiveScrollColumns(read, part)
 		return
 	}
 	if !read.valid(part) {
