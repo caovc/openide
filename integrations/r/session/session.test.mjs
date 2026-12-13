@@ -1,8 +1,9 @@
 // Integration tests: Rscript with jsonlite, renv and DT on its library path.
 // A real child exercises script startup, the wire format and session state.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { inflateSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative } from "node:path";
 import { test } from "node:test";
@@ -63,7 +64,108 @@ function fixture(t, replyPrefix = "", { baseLibraries = false } = {}) {
     assert.equal(replies.pop().ok, true);
     return replies;
   }
-  return { project, output, run, diagnostics };
+  function open() {
+    const child = spawn("Rscript", ["--vanilla", service, output], {
+      cwd: project, env, stdio: ["pipe", "pipe", "pipe"],
+    });
+    let stderr = "";
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", chunk => { stderr += chunk; });
+    child.stdin.on("error", () => {});
+    let buffer = "";
+    const pending = [];
+    const deadline = Date.now() + 30000;
+    const fail = error => {
+      for (const waiter of pending.splice(0)) waiter.reject(error);
+    };
+    child.on("error", fail);
+    // close follows the last stdout chunk. exit can arrive before that chunk.
+    child.on("close", () => {
+      if (pending.length) fail(new Error(stderr || "R session closed"));
+    });
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", chunk => {
+      buffer += chunk;
+      for (;;) {
+        const nl = buffer.indexOf("\n");
+        if (nl < 0) break;
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (!line.startsWith("{")) continue;
+        let reply;
+        try { reply = JSON.parse(line); } catch { continue; }
+        const waiter = pending.shift();
+        if (waiter) waiter.resolve(reply);
+      }
+    });
+    let nextID = 1;
+    function send(request) {
+      const id = nextID++;
+      return new Promise((resolve, reject) => {
+        const left = deadline - Date.now();
+        if (left <= 0) {
+          reject(new Error(`session deadline\n${stderr}`));
+          return;
+        }
+        const timer = setTimeout(() => reject(new Error(`session reply timed out\n${stderr}`)), left);
+        pending.push({
+          resolve: reply => { clearTimeout(timer); resolve(reply); },
+          reject: error => { clearTimeout(timer); reject(error); },
+        });
+        child.stdin.write(JSON.stringify({ id, ...request }) + "\n");
+      });
+    }
+    async function stop() {
+      try { await send({ op: "stop" }); } catch { /* The deadline or exit already ended the exchange. */ }
+      try { child.stdin.end(); } catch { /* The process may already have closed the pipe. */ }
+      if (child.exitCode === null && child.signalCode === null) {
+        await new Promise(resolve => child.once("close", resolve));
+      }
+    }
+    t.after(() => { child.kill("SIGKILL"); });
+    return { send, stop, stderr: () => stderr };
+  }
+  return { project, output, run, diagnostics, open };
+}
+
+function pdfPagePoints(file) {
+  const data = readFileSync(file);
+  const box = text => {
+    const match = text.match(/\/MediaBox\s*\[\s*(-?\d*\.?\d+)\s+(-?\d*\.?\d+)\s+(-?\d*\.?\d+)\s+(-?\d*\.?\d+)\s*\]/);
+    return match ? [Number(match[3]), Number(match[4])] : null;
+  };
+  const direct = box(data.toString("latin1"));
+  if (direct) return direct;
+  let offset = 0;
+  while (offset < data.length) {
+    const start = data.indexOf("stream", offset);
+    if (start < 0) break;
+    let at = start + 6;
+    if (data[at] === 0x0d && data[at + 1] === 0x0a) at += 2;
+    else if (data[at] === 0x0a) at += 1;
+    const end = data.indexOf("endstream", at);
+    if (end < 0) break;
+    try {
+      const found = box(inflateSync(data.subarray(at, end)).toString("latin1"));
+      if (found) return found;
+    } catch { /* This stream is not deflate. */ }
+    offset = end + 9;
+  }
+  throw new Error(`PDF page size missing in ${file}`);
+}
+
+function svgPagePoints(file) {
+  const text = readFileSync(file, "utf8");
+  const match = text.match(/\swidth="([\d.]+)pt"\s+height="([\d.]+)pt"/);
+  if (!match) throw new Error(`SVG page size missing in ${file}`);
+  return [Number(match[1]), Number(match[2])];
+}
+
+function assertPagePoints(actual, widthIn, heightIn) {
+  const widthPt = widthIn * 72;
+  const heightPt = heightIn * 72;
+  assert.ok(Math.abs(actual[0] - widthPt) < 0.05 && Math.abs(actual[1] - heightPt) < 0.05,
+    `${actual} is not ${widthIn} x ${heightIn} inches`);
 }
 
 function execute(code) {
@@ -1978,6 +2080,40 @@ test("vector export keeps bounded native plot snapshots and rejects callback or 
   assert.equal(idle.output, "still alive");
   assert.deepEqual(idle.vectorPlots, grid.vectorPlots);
   assert.equal(readdirSync(output).some(file => /\.(pdf|svg)$/.test(file)), false);
+});
+
+test("vector export request carries the chosen page size in inches", { timeout: 40000 }, async t => {
+  const { open } = fixture(t);
+  const session = open();
+  try {
+    const plotted = await session.send(execute(`draws <- 0
+draw <- function() { draws <<- draws + 1; plot(1:4, type = "l") }
+draw()`));
+    assert.ok(plotted.ok, plotted.error);
+    assert.equal(plotted.plots.length, 1);
+    const name = basename(plotted.plots[0]);
+    const formats = plotted.vectorPlots[name];
+    assert.ok(Array.isArray(formats) && formats.includes("pdf"), JSON.stringify(plotted.vectorPlots));
+    const pdf = await session.send({ op: "exportPlot", name, format: "pdf", width: 4, height: 3 });
+    assert.ok(pdf.ok, pdf.error);
+    assertPagePoints(pdfPagePoints(pdf.plotExport), 4, 3);
+    if (formats.includes("svg")) {
+      const svg = await session.send({ op: "exportPlot", name, format: "svg", width: 8.5, height: 11 });
+      assert.ok(svg.ok, svg.error);
+      assertPagePoints(svgPagePoints(svg.plotExport), 8.5, 11);
+    }
+    const recorded = await session.send({ op: "exportPlot", name, format: "pdf" });
+    assert.ok(recorded.ok, recorded.error);
+    assertPagePoints(pdfPagePoints(recorded.plotExport), 9, 6);
+    const half = await session.send({ op: "exportPlot", name, format: "pdf", width: 4 });
+    assert.equal(half.ok, false);
+    const tiny = await session.send({ op: "exportPlot", name, format: "pdf", width: 0.001, height: 3 });
+    assert.equal(tiny.ok, false);
+    const counted = await session.send(execute("cat(draws)"));
+    assert.equal(String(counted.output).trim(), "1");
+  } finally {
+    await session.stop();
+  }
 });
 
 test("date comparisons reject impossible calendar dates and reversed bounds even on another page", t => {

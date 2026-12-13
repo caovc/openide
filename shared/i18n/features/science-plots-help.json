@@ -317,7 +317,7 @@
     },
     {
       "id": "desktop.science.viewer.vectorPage",
-      "description": "PDF and SVG keep the recorded page size. Use an image format to change the size or DPI.",
+      "description": "This page is too small or too large for PDF and SVG. Adjust the width, height, or DPI.",
       "platforms": [
         "desktop"
       ]
@@ -374,7 +374,7 @@
       "desktop.science.viewer.exportDPIHelp": "Resolution stored in the file. The pixel size changes only when the width or height changes.",
       "desktop.science.viewer.exportPreview": "{width} × {height} pixels at {dpi} DPI ({widthIn} × {heightIn} in).",
       "desktop.science.viewer.exportSizeInvalid": "Enter a width, height, and DPI greater than zero.",
-      "desktop.science.viewer.vectorPage": "PDF and SVG keep the recorded page size. Use an image format to change the size or DPI.",
+      "desktop.science.viewer.vectorPage": "This page is too small or too large for PDF and SVG. Adjust the width, height, or DPI.",
       "desktop.science.viewer.sourceKept": "The plot file is gone. This export keeps the image from when export was opened and does not run the plotting code again."
     },
     "zh-CN": {
@@ -420,7 +420,7 @@
       "desktop.science.viewer.exportDPIHelp": "写入文件的分辨率。只有更改宽度或高度时，像素尺寸才会改变。",
       "desktop.science.viewer.exportPreview": "{width} × {height} 像素，{dpi} DPI（{widthIn} × {heightIn} 英寸）。",
       "desktop.science.viewer.exportSizeInvalid": "请输入大于零的宽度、高度和 DPI。",
-      "desktop.science.viewer.vectorPage": "PDF 和 SVG 保持记录时的页面尺寸。要更改尺寸或 DPI，请使用图片格式。",
+      "desktop.science.viewer.vectorPage": "此页面对于 PDF 和 SVG 过小或过大。请调整宽度、高度或 DPI。",
       "desktop.science.viewer.sourceKept": "找不到绘图文件。本次导出保留打开导出时的图像，不会重新运行绘图代码。"
     }
   }

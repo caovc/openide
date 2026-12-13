@@ -1,8 +1,13 @@
 package datasession
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -73,7 +78,7 @@ before <- dev.cur()`)
 		t.Fatalf("missing PDF capability: %v, %v", initial.VectorPlots, initial.VectorPlotReasons)
 	}
 	for _, format := range formats {
-		data, err := c.ExportPlot(ctx, source, format)
+		data, err := c.ExportPlot(ctx, source, format, 0, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -93,14 +98,14 @@ before <- dev.cur()`)
 	if paths, err := filepath.Glob(filepath.Join(c.dir, "vector-*")); err != nil || len(paths) != 0 {
 		t.Fatalf("temporary plot leaked: %v %v", paths, err)
 	}
-	if _, err := c.ExportPlot(ctx, source, "../bad"); err == nil {
+	if _, err := c.ExportPlot(ctx, source, "../bad", 0, 0); err == nil {
 		t.Fatal("accepted invalid format")
 	}
 	other := filepath.Join(t.TempDir(), filepath.Base(source))
 	if err := os.WriteFile(other, []byte("outside"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.ExportPlot(ctx, other, "pdf"); err == nil {
+	if _, err := c.ExportPlot(ctx, other, "pdf", 0, 0); err == nil {
 		t.Fatal("accepted another session's file")
 	}
 	updated := do(`stopifnot(draws == 1L, identical(dev.cur(),before),length(dev.list()) == 1L); lines(1:8,col="blue")`)
@@ -116,13 +121,13 @@ before <- dev.cur()`)
 		t.Fatalf("callback plot allowed: %+v", callback)
 	}
 	before := do("cat(calls)").Output
-	if _, err := c.ExportPlot(ctx, last, "pdf"); err == nil {
+	if _, err := c.ExportPlot(ctx, last, "pdf", 0, 0); err == nil {
 		t.Fatal("replayed a graphics callback")
 	}
 	if got := do("cat(calls)").Output; got != before {
 		t.Fatalf("export executed a graphics callback: %q => %q", before, got)
 	}
-	if _, err := c.ExportPlot(ctx, source, "pdf"); err != nil {
+	if _, err := c.ExportPlot(ctx, source, "pdf", 0, 0); err != nil {
 		t.Fatal("older recorded plot unavailable", err)
 	}
 	if got := do("cat(calls)").Output; got != before {
@@ -134,7 +139,93 @@ before <- dev.cur()`)
 	if err := c.Wait(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.ExportPlot(ctx, source, "pdf"); err == nil {
+	if _, err := c.ExportPlot(ctx, source, "pdf", 0, 0); err == nil {
 		t.Fatal("closed session retained plot access")
+	}
+}
+
+func TestExportPlotRequestCarriesPageSize(t *testing.T) {
+	for _, page := range [][2]float64{{4, 0}, {0.001, 6}, {32769, 6}, {math.NaN(), 4}, {4, math.Inf(1)}} {
+		_, err := (*Client)(nil).ExportPlot(t.Context(), "plot-a.png", "pdf", page[0], page[1])
+		if !errors.Is(err, errInvalidPlot) {
+			t.Fatalf("page %v: %v", page, err)
+		}
+	}
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(dir, "plot-recorded.png")
+	if err := os.WriteFile(source, []byte("png"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	inR, inW, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	outR, outW, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		inR.Close()
+		inW.Close()
+		outR.Close()
+		outW.Close()
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	c := &Client{
+		ctx: ctx, cancel: cancel, provider: &integrations.R,
+		dir: dir, in: inW, out: bufio.NewScanner(outR), done: make(chan struct{}),
+	}
+	// Close the pipes if the exchange never completes. The read below has no
+	// other deadline: ExportPlot drains the reply even after cancellation.
+	timer := time.AfterFunc(3*time.Second, func() {
+		inR.Close()
+		outW.Close()
+	})
+	defer timer.Stop()
+	capture := func(format string, width, height float64) map[string]any {
+		t.Helper()
+		done := make(chan map[string]any, 1)
+		go func() {
+			defer close(done)
+			scanner := bufio.NewScanner(inR)
+			if !scanner.Scan() {
+				return
+			}
+			var wire map[string]any
+			if json.Unmarshal(scanner.Bytes(), &wire) != nil {
+				return
+			}
+			id, _ := wire["id"].(float64)
+			fmt.Fprintf(outW, "{\"id\":%d,\"ok\":false,\"error\":\"checked\"}\n", int(id))
+			done <- wire
+		}()
+		_, err := c.ExportPlot(ctx, source, format, width, height)
+		wire := <-done
+		if wire == nil || err == nil || err.Error() != "checked" {
+			t.Fatalf("%s export request: %v %+v", format, err, wire)
+		}
+		return wire
+	}
+	pdf := capture("pdf", 4, 3)
+	if pdf["op"] != "exportPlot" || pdf["format"] != "pdf" || pdf["name"] != "plot-recorded.png" || pdf["width"] != 4.0 || pdf["height"] != 3.0 {
+		t.Fatalf("pdf request %+v", pdf)
+	}
+	svg := capture("svg", 11, 8.5)
+	if svg["op"] != "exportPlot" || svg["format"] != "svg" || svg["width"] != 11.0 || svg["height"] != 8.5 {
+		t.Fatalf("svg request %+v", svg)
+	}
+	recorded := capture("pdf", 0, 0)
+	if _, ok := recorded["width"]; ok {
+		t.Fatalf("recorded page request %+v", recorded)
+	}
+	if _, ok := recorded["height"]; ok {
+		t.Fatalf("recorded page request %+v", recorded)
+	}
+	if recorded["format"] != "pdf" || recorded["name"] != "plot-recorded.png" {
+		t.Fatalf("recorded page request %+v", recorded)
 	}
 }

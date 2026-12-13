@@ -76,22 +76,26 @@ type Request struct {
 	Filters         []Filter      `json:"filters,omitempty"`
 	ColumnGuards    []ColumnGuard `json:"columnGuards,omitempty"`
 	// A distinct-value lookup is independent of the row and column page.
-	ValueColumn  int    `json:"valueColumn,omitempty"`
-	ValueSearch  string `json:"valueSearch,omitempty"`
-	Refresh      bool   `json:"refresh,omitempty"`
-	PreviewID    string `json:"previewID,omitempty"`
-	ID           int    `json:"id"`
-	Op           string `json:"op"`
-	Format       string `json:"format,omitempty"`
-	Code         string `json:"code,omitempty"`
-	Name         string `json:"name,omitempty"`
-	Query        string `json:"query,omitempty"`
-	Offset       int    `json:"offset,omitempty"`
-	Limit        int    `json:"limit,omitempty"`
-	ColumnOffset int    `json:"columnOffset,omitempty"`
-	ColumnLimit  int    `json:"columnLimit,omitempty"`
-	SortColumn   int    `json:"sortColumn,omitempty"`
-	Descending   bool   `json:"descending,omitempty"`
+	ValueColumn int    `json:"valueColumn,omitempty"`
+	ValueSearch string `json:"valueSearch,omitempty"`
+	Refresh     bool   `json:"refresh,omitempty"`
+	PreviewID   string `json:"previewID,omitempty"`
+	ID          int    `json:"id"`
+	Op          string `json:"op"`
+	Format      string `json:"format,omitempty"`
+	// Width and Height are the exportPlot page size in inches.
+	// Zero omits them so the R session keeps its recorded 9 by 6 inch page.
+	Width        float64 `json:"width,omitempty"`
+	Height       float64 `json:"height,omitempty"`
+	Code         string  `json:"code,omitempty"`
+	Name         string  `json:"name,omitempty"`
+	Query        string  `json:"query,omitempty"`
+	Offset       int     `json:"offset,omitempty"`
+	Limit        int     `json:"limit,omitempty"`
+	ColumnOffset int     `json:"columnOffset,omitempty"`
+	ColumnLimit  int     `json:"columnLimit,omitempty"`
+	SortColumn   int     `json:"sortColumn,omitempty"`
+	Descending   bool    `json:"descending,omitempty"`
 }
 
 type Library struct {

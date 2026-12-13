@@ -29,7 +29,7 @@ type sciencePlotRender struct {
 	Width, Height, DPI int
 	Pinned             []byte
 	Kept               image.Image
-	Replay             func(context.Context, string) ([]byte, error)
+	Replay             func(context.Context, string, float64, float64) ([]byte, error)
 }
 
 // Pin the plot and client selected in the menu. Browsing history during
@@ -76,12 +76,12 @@ func (a *App) commitSciencePlotExport(p *project) {
 	a.startSciencePlotExport(p, req, options, true)
 }
 
-func sciencePlotReplay(client *datasession.Client, source string) func(context.Context, string) ([]byte, error) {
-	return func(ctx context.Context, format string) ([]byte, error) {
+func sciencePlotReplay(client *datasession.Client, source string) func(context.Context, string, float64, float64) ([]byte, error) {
+	return func(ctx context.Context, format string, widthIn, heightIn float64) ([]byte, error) {
 		if client == nil {
 			return nil, errPlotVector
 		}
-		vector, err := client.ExportPlot(ctx, source, format)
+		vector, err := client.ExportPlot(ctx, source, format, widthIn, heightIn)
 		if err != nil {
 			return nil, errors.Join(errPlotVector, err)
 		}
@@ -132,6 +132,32 @@ func (a *App) finishSciencePlotExport(v *scienceViewers, pending *sciencePlotExp
 		v.plotDialog = nil
 	}
 	a.notifySuccess(i18n.SharedFormat(a.language(), "desktop.science.viewer.saved", map[string]string{"name": filepath.Base(path)}))
+}
+
+// sciencePlotPageInches converts the dialog's pixel size and DPI into the
+// inches R's PDF and SVG devices use. Zero is not a page; callers that have
+// not chosen a size leave every field zero and the session keeps 9 by 6.
+func sciencePlotPageInches(width, height, dpi int) (float64, float64, bool) {
+	if width <= 0 || height <= 0 || width > 32768 || height > 32768 || dpi <= 0 || dpi > sciencePlotMaxDPI {
+		return 0, 0, false
+	}
+	w := float64(width) / float64(dpi)
+	h := float64(height) / float64(dpi)
+	if !datasession.ValidPlotInches(w) || !datasession.ValidPlotInches(h) {
+		return 0, 0, false
+	}
+	return w, h, true
+}
+
+func sciencePlotVectorInches(req sciencePlotRender) (float64, float64, error) {
+	if req.Width == 0 && req.Height == 0 && req.DPI == 0 {
+		return 0, 0, nil
+	}
+	width, height, ok := sciencePlotPageInches(req.Width, req.Height, req.DPI)
+	if !ok {
+		return 0, 0, errPlotVector
+	}
+	return width, height, nil
 }
 
 func sciencePlotSaveReason(lang i18n.Language, err error) string {
@@ -206,7 +232,11 @@ func renderSciencePlot(ctx context.Context, req sciencePlotRender) ([]byte, erro
 		if req.Replay == nil {
 			return nil, errPlotVector
 		}
-		return req.Replay(ctx, string(req.Format))
+		widthIn, heightIn, err := sciencePlotVectorInches(req)
+		if err != nil {
+			return nil, err
+		}
+		return req.Replay(ctx, string(req.Format), widthIn, heightIn)
 	}
 	if len(req.Pinned) > 0 {
 		if sha256.Sum256(req.Pinned) != req.Digest {

@@ -191,7 +191,7 @@ func (a *App) sciencePlotSizeProblem(p *project, source string, format sciencePl
 		if reason := a.sciencePlotFormatProblem(p, source, format); reason != "" {
 			return reason
 		}
-		if spec.Width != spec.OrigW || spec.Height != spec.OrigH || spec.DPI != sciencePlotDefaultDPI {
+		if _, _, ok := sciencePlotPageInches(spec.Width, spec.Height, spec.DPI); !ok {
 			return i18n.Shared(lang, "desktop.science.viewer.vectorPage")
 		}
 		return ""

@@ -1661,7 +1661,18 @@ local({
     }
   }
 
-  export_plot <- function(name, format) {
+  # Cairo rejects a page below one point. 32768 inches is the largest
+  # page the desktop dialog can request from its pixel and DPI fields.
+  # Keep this aligned with datasession.ValidPlotInches.
+  plot_page <- function(value) {
+    if (is.null(value) || is.object(value) || !is.numeric(value) || length(value) != 1L ||
+        !is.finite(value)) stop("Invalid plot page size")
+    points <- as.numeric(value) * 72
+    if (!is.finite(points) || points + 1e-6 < 1 || value > 32768) stop("Invalid plot page size")
+    as.numeric(value)
+  }
+
+  export_plot <- function(name, format, width, height) {
     if (!format %in% vector_formats || !name %in% names(vector_cache)) stop("Unknown plot or format")
     plot <- vector_cache[[name]]$plot
     if (is.null(plot)) stop("Plot cannot be exported as vectors")
@@ -1678,13 +1689,14 @@ local({
       }
       if (!complete) unlink(path)
     })
-    # Match the 1080 x 720, 120 dpi recording device in physical units.
+    # width and height are inches. Omitted request fields stay at the
+    # recorded 1080 x 720, 120 dpi device, which is 9 x 6 inches.
     if (format == "svg") {
-      grDevices::svg(path, width = 9, height = 6, onefile = TRUE)
+      grDevices::svg(path, width = width, height = height, onefile = TRUE)
     } else if (isTRUE(capabilities("cairo"))) {
-      grDevices::cairo_pdf(path, width = 9, height = 6, onefile = TRUE)
+      grDevices::cairo_pdf(path, width = width, height = height, onefile = TRUE)
     } else {
-      grDevices::pdf(path, width = 9, height = 6, paper = "special", onefile = TRUE)
+      grDevices::pdf(path, width = width, height = height, paper = "special", onefile = TRUE)
     }
     target <- grDevices::dev.cur()
     grDevices::replayPlot(plot)
@@ -1836,7 +1848,7 @@ local({
     label <- text_field(request[["environment"]], required = "environment" %in% names(request))
     env <- .GlobalEnv
     preview_id <- text_field(request[["previewID"]])
-    if (op == "exportPlot" && (!initialized || !all(names(request) %in% c("id", "op", "name", "format")))) {
+    if (op == "exportPlot" && (!initialized || !all(names(request) %in% c("id", "op", "name", "format", "width", "height")))) {
       stop("Invalid plot export request")
     }
     if (op == "clearObjects" && !all(names(request) %in% c("id", "op", "expectedObjects"))) {
@@ -1860,7 +1872,16 @@ local({
         project_info()
       },
       execute = execute(text_field(request$code, required = TRUE)),
-      exportPlot = reply$plotExport <<- export_plot(name, text_field(request[["format"]], required = TRUE)),
+      exportPlot = {
+        format <- text_field(request[["format"]], required = TRUE)
+        # Both edges travel together. Omitting them keeps the recorded page.
+        page <- c(9, 6)
+        if ("width" %in% names(request) || "height" %in% names(request)) {
+          if (!all(c("width", "height") %in% names(request))) stop("Invalid plot page size")
+          page <- c(plot_page(request[["width"]]), plot_page(request[["height"]]))
+        }
+        reply$plotExport <<- export_plot(name, format, page[[1L]], page[[2L]])
+      },
       objects = NULL,
       clearObjects = clear_objects(request[["expectedObjects"]]),
       environment = reply$environmentObjects <<- objects(env, pkg$members, TRUE),

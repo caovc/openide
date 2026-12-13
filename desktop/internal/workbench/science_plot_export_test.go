@@ -428,7 +428,15 @@ func TestSciencePlotExportUnavailableExplains(t *testing.T) {
 	}
 	p.science.vectorPlotReasons = nil
 	p.science.vectorPlots = map[string][]string{name: {"pdf", "svg"}}
-	spec.Width, spec.Height = 200, 100
+	spec.Width, spec.Height, spec.DPI = 480, 360, 120
+	if got := a.sciencePlotSizeProblem(p, source, plotPDF, spec); got != "" {
+		t.Fatalf("custom vector page rejected: %q", got)
+	}
+	spec.Width, spec.Height, spec.DPI = 1080, 720, 300
+	if got := a.sciencePlotSizeProblem(p, source, plotSVG, spec); got != "" {
+		t.Fatalf("dpi changes the vector page: %q", got)
+	}
+	spec.Width, spec.Height, spec.DPI = 1, 720, 120
 	if got, want := a.sciencePlotSizeProblem(p, source, plotPDF, spec), i18n.Shared(a.language(), "desktop.science.viewer.vectorPage"); got != want {
 		t.Fatalf("vector page: got %q want %q", got, want)
 	}
@@ -438,6 +446,59 @@ func TestSciencePlotExportUnavailableExplains(t *testing.T) {
 	}
 	if got, want := a.sciencePlotSizeProblem(p, source, plotPNG, sciencePlotSpec{DPI: 0}), i18n.Shared(a.language(), "desktop.science.viewer.exportSizeInvalid"); got != want {
 		t.Fatalf("invalid size: got %q want %q", got, want)
+	}
+}
+
+func TestSciencePlotVectorRequestCarriesPageSize(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 4, 4))
+	var raw bytes.Buffer
+	if err := png.Encode(&raw, img); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(t.TempDir(), "plot-recorded.png")
+	if err := os.WriteFile(source, raw.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, digest, err := decodeSciencePlot(source, viewerImageBytes, viewerImagePixels)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		format        sciencePlotFormat
+		width, height int
+		dpi           int
+		wantW, wantH  float64
+	}{
+		{plotPDF, 480, 360, 120, 4, 3},
+		{plotSVG, 1080, 720, 240, 4.5, 3},
+	}
+	for _, tc := range cases {
+		var gotFormat string
+		var gotW, gotH float64
+		_, err = renderSciencePlot(t.Context(), sciencePlotRender{
+			Source: source, Digest: digest, Format: tc.format,
+			Width: tc.width, Height: tc.height, DPI: tc.dpi,
+			Replay: func(_ context.Context, format string, widthIn, heightIn float64) ([]byte, error) {
+				gotFormat, gotW, gotH = format, widthIn, heightIn
+				return []byte("vector"), nil
+			},
+		})
+		if err != nil || gotFormat != string(tc.format) || gotW != tc.wantW || gotH != tc.wantH {
+			t.Fatalf("%s request %s %.4f x %.4f err %v", tc.format, gotFormat, gotW, gotH, err)
+		}
+	}
+	called := false
+	var gotW, gotH float64
+	_, err = renderSciencePlot(t.Context(), sciencePlotRender{
+		Source: source, Digest: digest, Format: plotPDF,
+		Replay: func(_ context.Context, _ string, widthIn, heightIn float64) ([]byte, error) {
+			called = true
+			gotW, gotH = widthIn, heightIn
+			return []byte("vector"), nil
+		},
+	})
+	if err != nil || !called || gotW != 0 || gotH != 0 {
+		t.Fatalf("recorded page request %.4f x %.4f called %v err %v", gotW, gotH, called, err)
 	}
 }
 
@@ -461,7 +522,7 @@ func TestSciencePlotMissingSourceKeepsImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	replayed := false
-	replay := func(context.Context, string) ([]byte, error) {
+	replay := func(context.Context, string, float64, float64) ([]byte, error) {
 		replayed = true
 		return nil, errors.New("reran plotting code")
 	}
