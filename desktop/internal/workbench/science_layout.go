@@ -8,6 +8,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/caovc/openide/desktop/internal/sciencework"
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/ui"
 )
@@ -23,6 +24,9 @@ type scienceLayout struct {
 	sizes                                           scienceProfileSizes
 	menu                                            string
 	expanded                                        string
+	// work is the R script or notebook preset. Empty means script.
+	// SAS layouts ignore it. The two R presets keep separate saved files.
+	work string
 }
 
 var scienceTools = []string{itemScience, itemScienceLog, itemScienceHistory, itemScienceVariables, itemSciencePackages, itemSciencePlots, itemScienceViewer, itemScienceHelp}
@@ -84,8 +88,12 @@ func (a *App) detectScienceProject(p *project) {
 	if p.standalone || p.remote != nil {
 		return
 	}
-	if provider := a.preferredScienceProfile(p); provider != nil && a.loadScienceProfile(p, provider, false) {
-		return
+	if provider := a.preferredScienceProfile(p); provider != nil {
+		p.scienceLayout.work = a.preferredScienceWork(p)
+		if a.loadScienceProfile(p, provider, false) {
+			return
+		}
+		p.scienceLayout.work = ""
 	}
 	root := p.root
 	a.background(p, 0, func(ctx context.Context) func(*App) {
@@ -150,7 +158,7 @@ func (a *App) restoreScienceLayout(p *project) {
 	if p.scienceLayout.profile == nil {
 		a.switchScienceProfile(p, provider)
 	}
-	if p.scienceLayout.profile == provider && a.installScienceProfile(p, provider, a.defaultScienceProfile(provider)) {
+	if p.scienceLayout.profile == provider && a.installScienceProfile(p, provider, a.defaultScienceWorkRecord(p, provider)) {
 		a.saveCurrentScienceProfile(p)
 	}
 }
@@ -220,7 +228,11 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 	if reopen {
 		reserve += actionWidth
 	}
-	compact := id != itemScience && !c.AtLeast(ui.Width(176))
+	// A narrow console cannot show run, start and stop beside the status.
+	// Those actions move into the overflow menu; other panes already do this
+	// for maximize below 176 points.
+	narrowConsole := id == itemScience && !c.AtLeast(ui.Width(sciencework.ConsoleActionsMinWidth))
+	compact := id != itemScience && !c.AtLeast(ui.Width(176)) || narrowConsole
 	picker := id != itemScience && len(peers) > 1 && !c.AtLeast(ui.Width(reserve+58*float32(len(peers))))
 	if picker {
 		title := labels[selected]
@@ -232,7 +244,7 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 		a.toolTabsWith(c.Part("tabs"), selected, labels, func(i int) { a.selectScienceTool(p, peers[i]) })
 	}
 	if id == itemScience {
-		a.scienceSessionActions(c, p)
+		a.scienceSessionActions(c, p, !narrowConsole)
 	} else if !picker {
 		ui.Spacer(c)
 	}
@@ -269,6 +281,9 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 	}
 	if menuOpen {
 		ui.Menu(c.Part("menu"), anchor, &menuOpen, func(menu *ui.MenuItems) {
+			if narrowConsole {
+				a.scienceSessionMenu(c, menu, p)
+			}
 			if compact {
 				if reopen && menu.Item(i18n.Shared(lang, "desktop.science.reopenTable")).Icon(icons.History).Clicked() {
 					c.After(func() { a.openScienceTable(p) })

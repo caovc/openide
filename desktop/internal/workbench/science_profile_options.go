@@ -53,7 +53,12 @@ func (a *App) scienceProfileOptions(c ui.C, p *project) {
 	if spec.Width < 324 {
 		columns = 1
 	}
-	var changed string
+	// The script and notebook row sits outside the scrolling tool list.
+	reserve := float32(158)
+	if provider == &integrations.R {
+		reserve = 196
+	}
+	var changed, workPick string
 	var visible, reset bool
 	ui.Popover(c, button, &open, spec, func() {
 		ui.Column(c.Part("panels")).FillWidth().Gap(7).Children(func() {
@@ -62,7 +67,13 @@ func (a *App) scienceProfileOptions(c ui.C, p *project) {
 				ui.Text(c, title).Bold().Grow(1).MinWidth(0).Ellipsis()
 			})
 			ui.Divider(c)
-			ui.Scroll(c.Part("tools")).Scrollbars().FillWidth().MaxHeight(max(66, bounds.Height-158)).PadX(4).Gap(8).Children(func() {
+			if provider == &integrations.R {
+				if picked := a.scienceWorkPresetRow(c, p); picked != "" {
+					workPick = picked
+					open = false
+				}
+			}
+			ui.Scroll(c.Part("tools")).Scrollbars().FillWidth().MaxHeight(max(66, bounds.Height-reserve)).PadX(4).Gap(8).Children(func() {
 				group := func(k ui.C, label string, tools []string) {
 					if id, show := a.scienceProfilePanelGroup(k, label, tools, columns); id != "" {
 						changed, visible = id, show
@@ -84,14 +95,17 @@ func (a *App) scienceProfileOptions(c ui.C, p *project) {
 	if !open {
 		*menu = ""
 	}
-	if changed != "" || reset {
+	if workPick != "" || changed != "" || reset {
 		c.After(func() {
 			if a.project != p || p.scienceProfile() != provider || !a.canSwitchScienceProfile(p) {
 				return
 			}
-			if reset {
+			switch {
+			case workPick != "":
+				a.switchScienceWork(p, workPick)
+			case reset:
 				a.restoreScienceLayout(p)
-			} else {
+			default:
 				a.setScienceProfileTool(p, changed, visible)
 			}
 		})

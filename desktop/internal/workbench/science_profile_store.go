@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 
+	"github.com/caovc/openide/desktop/internal/sciencework"
 	"github.com/caovc/openide/integrations"
 )
 
@@ -75,8 +76,16 @@ func scienceProfileFile(key string) string {
 	return "workbench-science-" + key + "-v1.json"
 }
 
+func scienceProfileStorageKey(provider *integrations.Provider, work string) string {
+	return sciencework.StorageKey(scienceProfileKey(provider), work)
+}
+
 func (a *App) saveScienceProfileRecord(p *project, provider *integrations.Provider) bool {
-	key := scienceProfileKey(provider)
+	work := ""
+	if p != nil {
+		work = p.scienceLayout.work
+	}
+	key := scienceProfileStorageKey(provider, work)
 	if key == "" || !a.canStoreScienceProfile(p) || a.chrome == nil || len(a.chrome.layout.Placements) == 0 {
 		return false
 	}
@@ -109,7 +118,11 @@ func (a *App) readScienceProfile(name string, dest any) bool {
 
 func (a *App) loadScienceProfileRecord(p *project, provider *integrations.Provider) (scienceProfileRecord, bool) {
 	var record scienceProfileRecord
-	key := scienceProfileKey(provider)
+	work := ""
+	if p != nil {
+		work = p.scienceLayout.work
+	}
+	key := scienceProfileStorageKey(provider, work)
 	if key == "" || !a.canStoreScienceProfile(p) || !a.readScienceProfile(scienceProfileFile(key), &record) {
 		return scienceProfileRecord{}, false
 	}
@@ -132,6 +145,8 @@ func (a *App) loadScienceProfileRecord(p *project, provider *integrations.Provid
 // belongs to the local project, and opening an unconfigured project writes nothing.
 type scienceProfilePreference struct {
 	Profile string `json:"profile"`
+	// Work is set only for the notebook preset. An empty value remains the script preset.
+	Work string `json:"work,omitempty"`
 }
 
 func scienceProfilePreferenceFile(root string) string {
@@ -144,7 +159,11 @@ func (a *App) rememberScienceProfile(p *project, provider *integrations.Provider
 	if key == "" || !a.canStoreScienceProfile(p) {
 		return false
 	}
-	if err := a.store.Save(scienceProfilePreferenceFile(p.root), scienceProfilePreference{Profile: key}); err != nil {
+	choice := scienceProfilePreference{Profile: key}
+	if p.scienceLayout.work != "" {
+		choice.Work = sciencework.PreferenceWork(p.scienceLayout.work)
+	}
+	if err := a.store.Save(scienceProfilePreferenceFile(p.root), choice); err != nil {
 		a.operationFailed("science_profile_preference_save", documentLogError(err))
 		return false
 	}
@@ -165,4 +184,19 @@ func (a *App) preferredScienceProfile(p *project) *integrations.Provider {
 		a.storedStateFailed("science_profile", errors.New("unknown science profile"))
 		return nil
 	}
+}
+
+// preferredScienceWork is the project's script or notebook choice. An older
+// file with no work field stays on the script preset. An unknown value is
+// reported and also falls back to script, without discarding the language profile.
+func (a *App) preferredScienceWork(p *project) string {
+	var choice scienceProfilePreference
+	if !a.canStoreScienceProfile(p) || !a.readScienceProfile(scienceProfilePreferenceFile(p.root), &choice) {
+		return sciencework.Script
+	}
+	work, ok := sciencework.ParsePreferenceWork(choice.Work)
+	if !ok {
+		a.storedStateFailed("science_profile", errors.New("unknown science work preset"))
+	}
+	return work
 }

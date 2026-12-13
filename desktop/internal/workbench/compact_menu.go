@@ -6,6 +6,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/caovc/openide/desktop/internal/sciencework"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
@@ -84,12 +85,17 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 					if cmd.id == "science.layoutR" || cmd.id == "science.layoutSAS" {
 						row = row.Chosen(a.scienceProfileChecked(cmd.id))
 					}
+					if cmd.id == sciencework.CommandScript || cmd.id == sciencework.CommandNotebook {
+						row = row.Chosen(a.scienceWorkChecked(cmd.id))
+					}
 					if mods, key := desktopEditorChord(cmd.id); key != "" {
 						row = row.Keys(mods, key)
 					} else if cmd.id == "science.run" {
 						row = row.Keys(primaryModifier(), "enter")
 					} else if cmd.id == "science.runCellAndAdvance" {
 						row = row.Keys(gfx.ModifierShift, "enter")
+					} else if digit, ok := sciencework.FocusCommandDigit(cmd.id); ok {
+						row = row.Keys(gfx.ModifierControl, digit)
 					} else {
 						row = a.withCommandKeys(row, cmd.id)
 					}

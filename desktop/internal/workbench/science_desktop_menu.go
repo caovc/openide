@@ -6,6 +6,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/sciencework"
 	"github.com/caovc/openide/desktop/internal/shortcuts"
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
@@ -35,6 +36,14 @@ func (a *App) scienceMenuCommands() []command {
 		title, _ := scienceProfileChoiceText(lang, option.provider)
 		list = append(list, command{id: option.id, group: group, title: title,
 			enabled: a.canSwitchScienceProfile(p), runFrom: func(actionSurface) { a.applyScienceProfileChoice(p, option.provider) }})
+	}
+	if p.scienceProfile() == &integrations.R {
+		a.appendScienceWorkCommand(&list, p, group, sciencework.Script)
+		a.appendScienceWorkCommand(&list, p, group, sciencework.Notebook)
+	}
+	profileNow := p.scienceProfile()
+	for _, tool := range []string{sciencework.FocusSource, sciencework.FocusConsole, sciencework.FocusVariables, sciencework.FocusPlots} {
+		a.appendScienceFocusCommand(&list, p, group, profileNow, tool)
 	}
 	s := &p.science
 	provider, client := s.active(), s.client
@@ -190,6 +199,63 @@ func (a *App) scienceMenuCommands() []command {
 		}
 	})
 	return list
+}
+
+func (a *App) appendScienceWorkCommand(list *[]command, p *project, group, work string) {
+	title, _ := scienceWorkText(a.language(), work)
+	id := sciencework.CommandScript
+	if work == sciencework.Notebook {
+		id = sciencework.CommandNotebook
+	}
+	*list = append(*list, command{
+		id: id, group: group, title: title, enabled: a.canSwitchScienceProfile(p),
+		runFrom: func(actionSurface) { a.switchScienceWork(p, work) },
+	})
+}
+
+func (a *App) appendScienceFocusCommand(list *[]command, p *project, group string, profile *integrations.Provider, tool string) {
+	if !scienceFocusCommandAvailable(profile, tool) {
+		return
+	}
+	id := sciencework.CommandFocusSource
+	switch tool {
+	case sciencework.FocusConsole:
+		id = sciencework.CommandFocusConsole
+	case sciencework.FocusVariables:
+		id = sciencework.CommandFocusVariables
+	case sciencework.FocusPlots:
+		id = sciencework.CommandFocusPlots
+	}
+	enabled := true
+	if tool == sciencework.FocusSource {
+		d := a.selectedEditorDocument()
+		enabled = d != nil && d.view != nil
+	}
+	*list = append(*list, command{
+		id: id, group: group, title: scienceFocusTitle(a.language(), tool), enabled: enabled,
+		runFrom: func(surface actionSurface) {
+			if a.project != p {
+				return
+			}
+			if tool != sciencework.FocusSource && p.scienceProfile() != profile {
+				return
+			}
+			a.scienceFocusTarget(p, tool, surface)
+		},
+	})
+}
+
+func scienceFocusCommandAvailable(profile *integrations.Provider, tool string) bool {
+	switch tool {
+	case sciencework.FocusConsole:
+		return scienceProfileSupports(profile, itemScience)
+	case sciencework.FocusVariables:
+		return scienceProfileSupports(profile, itemScienceVariables)
+	case sciencework.FocusPlots:
+		return scienceProfileSupports(profile, itemSciencePlots)
+	default:
+		return tool == sciencework.FocusSource
+	}
 }
 
 func scienceMenuHasCode(d *document, whole bool) bool {

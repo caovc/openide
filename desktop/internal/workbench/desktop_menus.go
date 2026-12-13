@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/sciencework"
 	"github.com/caovc/openide/desktop/internal/shortcuts"
 )
 
@@ -98,6 +99,8 @@ func (a *App) desktopMenus() []desktopMenu {
 		group(t.GroupRun))
 	add(science,
 		[]string{"science.layoutR", "science.layoutSAS"},
+		[]string{sciencework.CommandScript, sciencework.CommandNotebook},
+		[]string{sciencework.CommandFocusSource, sciencework.CommandFocusConsole, sciencework.CommandFocusVariables, sciencework.CommandFocusPlots},
 		[]string{"science.run", "science.runFile", "science.interrupt"},
 		[]string{"science.runCell", "science.runCellsAbove", "science.runCellAndAdvance"},
 		[]string{"science.start", "science.restart", "science.stop", "science.switchR", "science.switchSAS"},

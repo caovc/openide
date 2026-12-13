@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/caovc/openide/desktop/internal/sciencework"
 	"github.com/caovc/openide/desktop/internal/shortcuts"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
@@ -133,6 +134,8 @@ func (a *App) nativeMenuItem(c command) nativeMenuItem {
 		item.checked = a.settings.VimMode
 	case "science.layoutR", "science.layoutSAS":
 		item.checked = a.scienceProfileChecked(c.id)
+	case sciencework.CommandScript, sciencework.CommandNotebook:
+		item.checked = a.scienceWorkChecked(c.id)
 	}
 	if mods, key := desktopEditorChord(c.id); key != "" {
 		// A search field, console or terminal may own the keyboard while a
@@ -140,6 +143,10 @@ func (a *App) nativeMenuItem(c command) nativeMenuItem {
 		d := a.selectedEditorDocument()
 		item.disabled = item.disabled || d == nil || d.id != a.editorFocus || d.view == nil || d.caretView().IsComposing()
 		item.shortcut, _ = keymap.Parse(mods, key)
+	} else if digit, ok := sciencework.FocusCommandDigit(c.id); ok {
+		if chord, parsed := keymap.Parse(gfx.ModifierControl, digit); parsed {
+			item.shortcut = chord
+		}
 	} else if action, ok := shortcuts.Find(c.id); ok {
 		// Viva routes a menu chord to the focused control before OnSelect.
 		// Named keys and mouse gestures stay with the normal handlers.

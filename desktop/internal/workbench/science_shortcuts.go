@@ -3,6 +3,7 @@ package workbench
 import (
 	"strings"
 
+	"github.com/caovc/openide/desktop/internal/sciencework"
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
@@ -38,6 +39,14 @@ func (a *App) scienceRShortcut(event gfx.KeyEvent) bool {
 	}
 	if event.Text == "" {
 		return false
+	}
+	// Control-1 through Control-4 move the keyboard. They do not insert text,
+	// and a composition in progress keeps the chord for the input method.
+	if tool, ok := sciencework.FocusTool(event.Modifiers == gfx.ModifierControl, event.Text); ok {
+		if a.scienceFocusBlocked(p) {
+			return false
+		}
+		return a.scienceFocusTarget(p, tool, surfaceShortcut)
 	}
 	operator := ""
 	switch {

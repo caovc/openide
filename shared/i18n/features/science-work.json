@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.work.script",
+      "description": "Script layout preset for R.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.work.scriptHint",
+      "description": "Explains that the script preset shows the console, variables and plots, and is saved apart from the notebook preset.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.work.notebook",
+      "description": "Notebook layout preset for R.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.work.notebookHint",
+      "description": "Explains that the notebook preset closes analysis panes and keeps its own saved layout.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.focus.source",
+      "description": "Move the keyboard to the editor without changing the caret or console draft.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.focus.console",
+      "description": "Move the keyboard to the console without clearing its draft.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.focus.variables",
+      "description": "Show the variables pane and move the keyboard there.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.focus.plots",
+      "description": "Show the plots pane and move the keyboard there.",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.work.script": "Script",
+      "desktop.science.work.scriptHint": "Show the console, variables and plots around the editor. This layout is saved separately from Notebook.",
+      "desktop.science.work.notebook": "Notebook",
+      "desktop.science.work.notebookHint": "Close the analysis panes so the editor stays in front. Reopening a pane is saved only in this layout.",
+      "desktop.science.focus.source": "Focus editor",
+      "desktop.science.focus.console": "Focus console",
+      "desktop.science.focus.variables": "Focus variables",
+      "desktop.science.focus.plots": "Focus plots"
+    },
+    "zh-CN": {
+      "desktop.science.work.script": "脚本",
+      "desktop.science.work.scriptHint": "在编辑器周围显示控制台、变量和图形。此布局与笔记本分开保存。",
+      "desktop.science.work.notebook": "笔记本",
+      "desktop.science.work.notebookHint": "关闭分析面板，让编辑器留在前面。重新打开的面板只记在此布局中。",
+      "desktop.science.focus.source": "聚焦编辑器",
+      "desktop.science.focus.console": "聚焦控制台",
+      "desktop.science.focus.variables": "聚焦变量",
+      "desktop.science.focus.plots": "聚焦图形"
+    }
+  }
+}

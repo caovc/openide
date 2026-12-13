@@ -214,7 +214,7 @@ func (a *App) loadScienceProfile(p *project, provider *integrations.Provider, ex
 	}
 	record, ok := a.loadScienceProfileRecord(p, provider)
 	if !ok {
-		record = a.defaultScienceProfile(provider)
+		record = a.defaultScienceWorkRecord(p, provider)
 	}
 	return a.installScienceProfile(p, provider, record)
 }

@@ -7,27 +7,8 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
-	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/vivaui/viva/gfx"
-	"github.com/vivaui/viva/ui"
 )
-
-func (a *App) scienceInterruptButton(c ui.C, p *project) {
-	s := &p.science
-	handle := s.interrupt
-	if !s.busy || handle == nil {
-		return
-	}
-	lang := a.language()
-	hint := i18n.Shared(lang, "desktop.science.interruptHint")
-	icon := icons.CircleSlash
-	if s.interrupting {
-		hint, icon = i18n.Shared(lang, "desktop.science.interrupting"), icons.LoaderCircle
-	}
-	if a.runToolButtonWithHint(c, i18n.Shared(lang, "desktop.science.interrupt"), hint, icon, a.colors.Warning, s.interrupting) {
-		c.After(func() { a.interruptScience(p, handle, surfaceButton) })
-	}
-}
 
 // Completion and history consume Escape first. The console alone owns this
 // shortcut. Leave copy, composing text and all other focus targets untouched.
