@@ -50,13 +50,13 @@ type Filter struct {
 }
 
 // FilterGroup is one parenthesized WHERE group. It replaces Filters when set.
-// A group contains either Predicates or Groups, never both. Groups is one
-// nested level of predicate groups; a child group cannot contain further
-// groups. Each level uses one connector: AND, or OR when an item after the
-// first sets Or. Later items at that level must use that same connector.
-// Or joins this group to the previous group the same way. The first item of
-// a level cannot set Or. An empty group is rejected. Every level is
-// parenthesized, so the binding does not depend on AND-before-OR. Mixed
+// A group contains either Predicates or Groups, never both. A child group may
+// contain one further level of predicate groups; those hold predicates only.
+// A further group is rejected. Each level uses one connector: AND, or OR when
+// an item after the first sets Or. Later items at that level must use that
+// same connector. Or joins this group to the previous group the same way. The
+// first item of a level cannot set Or. An empty group is rejected. Every level
+// is parenthesized, so the binding does not depend on AND-before-OR. Mixed
 // connectors at one level are rejected.
 type FilterGroup struct {
 	Predicates []Filter
@@ -73,7 +73,8 @@ type SortKey struct {
 // one. It is not a global column index. Op compares the pair; empty and "eq"
 // stay equality. Or combines the pair with the previous predicate using OR.
 // A flat ON list is not parenthesized. JoinKeyGroup parenthesizes its keys
-// or one nested level of key groups.
+// or nested key groups. A child group may contain one further level of key
+// groups.
 type JoinKey struct {
 	Left, Right int
 	Op          string
@@ -81,8 +82,8 @@ type JoinKey struct {
 }
 
 // JoinKeyGroup is one parenthesized ON group for the first partner.
-// Keys use JoinKey indexes. Groups is one nested level of key groups.
-// Connector rules match FilterGroup.
+// Keys use JoinKey indexes. A child group may contain one further level of
+// key groups; those hold keys only. Connector rules match FilterGroup.
 type JoinKeyGroup struct {
 	Keys   []JoinKey
 	Groups []JoinKeyGroup
@@ -125,8 +126,8 @@ type JoinPred struct {
 }
 
 // JoinPredGroup is one parenthesized ON group for a later partner.
-// Groups is one nested level of predicate groups.
-// Connector rules match FilterGroup.
+// A child group may contain one further level of predicate groups; those
+// hold predicates only. Connector rules match FilterGroup.
 type JoinPredGroup struct {
 	Predicates []JoinPred
 	Groups     []JoinPredGroup
@@ -182,7 +183,7 @@ type Task struct {
 	InputRows, OutputRows string
 	Filters               []Filter
 	// FilterGroups replaces Filters. Empty keeps the flat list.
-	// Setting both is rejected. Each group may nest one level.
+	// Setting both is rejected. Each group may nest two levels.
 	FilterGroups         []FilterGroup
 	Computed             []Computed
 	Sort                 []SortKey

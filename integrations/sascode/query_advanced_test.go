@@ -1124,6 +1124,157 @@ func TestQueryNestedConditionGroupRejects(t *testing.T) {
 	expectErr(t, q, ErrJoin)
 }
 
+// deeperQuery is (((A or B) and (C or D)) or (E and F)) on WHERE and on both
+// joins. The inner (A or B) and (C or D) is a child group that itself contains
+// groups. One more group level is still rejected. The one-level form in
+// nestedQuery stays parenthesized the same way.
+func deeperQuery() Task {
+	return Task{
+		Mode: "query", Source: sales(), Target: "WORK.REPORT", Columns: []int{1, 2},
+		Join: Join{
+			Kind:  "inner",
+			Table: Table{Name: "REF.Rates", Columns: []Column{{"region", false}, {"units", true}, {"rate", true}}},
+			OnGroups: []JoinKeyGroup{{
+				Groups: []JoinKeyGroup{
+					{Groups: []JoinKeyGroup{
+						{Keys: []JoinKey{
+							{Left: 1, Right: 1},
+							{Left: 2, Right: 3, Op: "gt", Or: true},
+						}},
+						{Keys: []JoinKey{
+							{Left: 2, Right: 2, Op: "ge"},
+							{Left: 2, Right: 3, Op: "lt", Or: true},
+						}},
+					}},
+					{Or: true, Keys: []JoinKey{
+						{Left: 3, Right: 2, Op: "gt"},
+						{Left: 3, Right: 3, Op: "ge"},
+					}},
+				},
+			}},
+			More: []JoinStep{{
+				Kind:  "inner",
+				Table: Table{Name: "WORK.Targets", Columns: []Column{{"region", false}, {"floor", true}}},
+				OnGroups: []JoinPredGroup{{
+					Groups: []JoinPredGroup{
+						{Groups: []JoinPredGroup{
+							{Predicates: []JoinPred{
+								{Left: 1, Right: 7},
+								{Left: 2, Right: 8, Op: "gt", Or: true},
+							}},
+							{Predicates: []JoinPred{
+								{Left: 6, Right: 8, Op: "ge"},
+								{Left: 3, Right: 8, Op: "lt", Or: true},
+							}},
+						}},
+						{Or: true, Predicates: []JoinPred{
+							{Left: 4, Right: 7},
+							{Left: 5, Right: 8, Op: "gt"},
+						}},
+					},
+				}},
+			}},
+		},
+		FilterGroups: []FilterGroup{{
+			Groups: []FilterGroup{
+				{Groups: []FilterGroup{
+					{Predicates: []Filter{
+						{Column: 1, Op: "eq", Value: "EAST"},
+						{Column: 1, Op: "eq", Value: "WEST", Or: true},
+					}},
+					{Predicates: []Filter{
+						{Column: 2, Op: "gt", Value: "1"},
+						{Column: 3, Op: "gt", Value: "2", Or: true},
+					}},
+				}},
+				{Or: true, Predicates: []Filter{
+					{Column: 1, Op: "eq", Value: "EAST"},
+					{Column: 2, Op: "gt", Value: "1"},
+				}},
+			},
+		}},
+	}
+}
+
+func TestQueryDeeperConditionGroups(t *testing.T) {
+	const selectSQL = "select a.'region'n,\n" +
+		"         a.'amount'n\n" +
+		"  from WORK.'Sales'n as a\n" +
+		"  inner join REF.'Rates'n as b\n" +
+		"    on (((a.'region'n = b.'region'n\n" +
+		"    or a.'amount'n > b.'rate'n)\n" +
+		"   and (a.'amount'n >= b.'units'n\n" +
+		"    or a.'amount'n < b.'rate'n))\n" +
+		"    or (a.'qty'n > b.'units'n\n" +
+		"   and a.'qty'n >= b.'rate'n))\n" +
+		"  inner join WORK.'Targets'n as c\n" +
+		"    on (((a.'region'n = c.'region'n\n" +
+		"    or a.'amount'n > c.'floor'n)\n" +
+		"   and (b.'rate'n >= c.'floor'n\n" +
+		"    or a.'qty'n < c.'floor'n))\n" +
+		"    or (b.'region'n = c.'region'n\n" +
+		"   and b.'units'n > c.'floor'n))\n" +
+		"  where ((((not missing(a.'region'n) and a.'region'n = 'EAST')\n" +
+		"    or (not missing(a.'region'n) and a.'region'n = 'WEST'))\n" +
+		"    and ((not missing(a.'amount'n) and a.'amount'n > 1)\n" +
+		"    or (not missing(a.'qty'n) and a.'qty'n > 2)))\n" +
+		"    or ((not missing(a.'region'n) and a.'region'n = 'EAST')\n" +
+		"    and (not missing(a.'amount'n) and a.'amount'n > 1)));\n" +
+		"quit;\n"
+	expectValidated(t, deeperQuery(), "WORK.'REPORT'n", selectSQL)
+}
+
+func TestQueryDeeperConditionGroupRejects(t *testing.T) {
+	q := deeperQuery()
+	q.FilterGroups[0].Groups[0].Groups[0].Predicates = nil
+	q.FilterGroups[0].Groups[0].Groups[0].Groups = []FilterGroup{{
+		Predicates: []Filter{{Column: 1, Op: "eq", Value: "EAST"}},
+	}}
+	expectErr(t, q, ErrFilter)
+	q = deeperQuery()
+	q.FilterGroups[0].Groups[0].Groups[0].Predicates = nil
+	expectErr(t, q, ErrFilter)
+	q = deeperQuery()
+	q.FilterGroups[0].Groups[0].Groups[0].Or = true
+	expectErr(t, q, ErrFilter)
+	q = deeperQuery()
+	q.FilterGroups[0].Groups[0].Groups = append(q.FilterGroups[0].Groups[0].Groups, FilterGroup{
+		Or:         true,
+		Predicates: []Filter{{Column: 1, Op: "eq", Value: "EAST"}},
+	})
+	expectErr(t, q, ErrFilter)
+	q = deeperQuery()
+	q.FilterGroups[0].Groups[0].Predicates = []Filter{{Column: 1, Op: "eq", Value: "EAST"}}
+	expectErr(t, q, ErrFilter)
+
+	many := make([]Filter, maxWherePredicates)
+	for i := range many {
+		many[i] = Filter{Column: 1, Op: "eq", Value: strconv.Itoa(i + 1)}
+	}
+	q = deeperQuery()
+	q.FilterGroups = []FilterGroup{{Groups: []FilterGroup{{
+		Groups: []FilterGroup{{Predicates: many[:4]}, {Predicates: many[4:]}},
+	}}}}
+	if code, err := q.Build(); err != nil || !strings.Contains(code, "(((not missing(a.'region'n)") {
+		t.Fatalf("eight deeper predicates %v\n%s", err, code)
+	}
+	q.FilterGroups[0].Groups[0].Groups[1].Predicates = append(q.FilterGroups[0].Groups[0].Groups[1].Predicates, Filter{Column: 1, Op: "eq", Value: "9"})
+	expectErr(t, q, ErrFilter)
+
+	q = deeperQuery()
+	q.Join.OnGroups[0].Groups[0].Groups[0].Keys = nil
+	q.Join.OnGroups[0].Groups[0].Groups[0].Groups = []JoinKeyGroup{{
+		Keys: []JoinKey{{Left: 1, Right: 1}},
+	}}
+	expectErr(t, q, ErrJoin)
+	q = deeperQuery()
+	q.Join.More[0].OnGroups[0].Groups[0].Groups[0].Predicates = nil
+	q.Join.More[0].OnGroups[0].Groups[0].Groups[0].Groups = []JoinPredGroup{{
+		Predicates: []JoinPred{{Left: 1, Right: 7}},
+	}}
+	expectErr(t, q, ErrJoin)
+}
+
 func TestQueryJoinTableLimit(t *testing.T) {
 	q := Task{
 		Mode: "query", Target: "WORK.OUT", Columns: []int{1},
