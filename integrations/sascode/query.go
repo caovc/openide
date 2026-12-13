@@ -52,12 +52,16 @@ func (t Task) predicate(f Filter) (string, error) {
 }
 
 // maxWherePredicates is the flat-list limit and the grouped-list limit.
+// Nested groups count each leaf predicate toward the same limit.
 const maxWherePredicates = 8
 
 // where emits a flat filter list, or parenthesized FilterGroups when those are set.
 // A flat list keeps each connector in order and adds no group parentheses.
 // PROC SQL evaluates AND before OR in that form. Each group is parenthesized
 // and uses one connector internally and one connector between groups.
+// A group may instead contain one nested level of groups. That level is
+// parenthesized and uses one connector of its own. Child groups hold
+// predicates only.
 func (t Task) where() (string, error) {
 	if len(t.FilterGroups) > 0 {
 		return t.whereGroups()
@@ -87,6 +91,9 @@ func (t Task) where() (string, error) {
 func (t Task) whereGroups() (string, error) {
 	if len(t.Filters) > 0 {
 		return "", ErrFilter
+	}
+	if filterGroupsNest(t.FilterGroups) {
+		return t.whereNested()
 	}
 	groupOr := make([]bool, len(t.FilterGroups))
 	total := 0
@@ -122,6 +129,92 @@ func (t Task) whereGroups() (string, error) {
 		}
 	}
 	return writeWhereGroups(texts, groupOr, predOr), nil
+}
+
+func filterGroupsNest(groups []FilterGroup) bool {
+	for _, g := range groups {
+		if len(g.Groups) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (t Task) whereNested() (string, error) {
+	flags := make([]condNode, len(t.FilterGroups))
+	for i, g := range t.FilterGroups {
+		flags[i] = filterCondFlags(g)
+	}
+	if err := checkCondNodes(flags, maxWherePredicates, ErrFilter); err != nil {
+		return "", err
+	}
+	nodes := make([]condNode, len(t.FilterGroups))
+	for i, g := range t.FilterGroups {
+		node, err := t.fillFilterNode(g)
+		if err != nil {
+			return "", err
+		}
+		nodes[i] = node
+	}
+	return writeNestedWhere(nodes), nil
+}
+
+func filterCondFlags(g FilterGroup) condNode {
+	node := condNode{or: g.Or}
+	if len(g.Predicates) > 0 {
+		node.predOr = make([]bool, len(g.Predicates))
+		for i, pred := range g.Predicates {
+			node.predOr[i] = pred.Or
+		}
+	}
+	if len(g.Groups) > 0 {
+		node.kids = make([]condNode, len(g.Groups))
+		for i, child := range g.Groups {
+			node.kids[i] = condNode{or: child.Or}
+			if len(child.Predicates) > 0 {
+				node.kids[i].predOr = make([]bool, len(child.Predicates))
+				for j, pred := range child.Predicates {
+					node.kids[i].predOr[j] = pred.Or
+				}
+			}
+			if len(child.Groups) > 0 {
+				node.kids[i].kids = []condNode{{}}
+			}
+		}
+	}
+	return node
+}
+
+func (t Task) fillFilterNode(g FilterGroup) (condNode, error) {
+	if len(g.Groups) > 0 {
+		node := condNode{or: g.Or, kids: make([]condNode, len(g.Groups))}
+		for i, child := range g.Groups {
+			kid, err := t.fillFilterLeaves(child)
+			if err != nil {
+				return condNode{}, err
+			}
+			node.kids[i] = kid
+		}
+		return node, nil
+	}
+	return t.fillFilterLeaves(g)
+}
+
+func (t Task) fillFilterLeaves(g FilterGroup) (condNode, error) {
+	node := condNode{
+		or:     g.Or,
+		predOr: make([]bool, len(g.Predicates)),
+		texts:  make([]string, len(g.Predicates)),
+	}
+	for j, pred := range g.Predicates {
+		line, err := t.predicate(pred)
+		if err != nil {
+			return condNode{}, err
+		}
+		node.texts[j] = line
+		node.predOr[j] = pred.Or
+	}
+	return node, nil
 }
 
 // oneConnector accepts a leading false and one repeated flag after it.
@@ -166,6 +259,101 @@ func writeWhereGroups(texts [][]string, groupOr []bool, predOr [][]bool) string 
 		}
 		b.WriteByte(')')
 	}
+	return b.String()
+}
+
+// condNode is one parenthesized condition level. It holds predicate text or
+// one level of child nodes, never both. Children hold predicates only.
+type condNode struct {
+	or     bool
+	texts  []string
+	predOr []bool
+	kids   []condNode
+}
+
+// checkCondNodes accepts one connector on the list and inside each group.
+// A group contains predicates or one nested level of predicate groups.
+// An empty group, a deeper group, mixed contents, or a dangling OR on the
+// first item of a level is rejected. The leaf total cannot exceed limit.
+func checkCondNodes(nodes []condNode, limit int, fail error) error {
+	ors := make([]bool, len(nodes))
+	total := 0
+	for i, node := range nodes {
+		ors[i] = node.or
+		n, err := checkCondNode(node, fail)
+		if err != nil {
+			return err
+		}
+		total += n
+		if total > limit {
+			return fail
+		}
+	}
+	if !oneConnector(ors) {
+		return fail
+	}
+	return nil
+}
+
+func checkCondNode(node condNode, fail error) (int, error) {
+	if len(node.predOr) > 0 && len(node.kids) > 0 {
+		return 0, fail
+	}
+	if len(node.kids) == 0 {
+		if !oneConnector(node.predOr) {
+			return 0, fail
+		}
+		return len(node.predOr), nil
+	}
+	kors := make([]bool, len(node.kids))
+	total := 0
+	for i, kid := range node.kids {
+		if len(kid.kids) > 0 || !oneConnector(kid.predOr) {
+			return 0, fail
+		}
+		kors[i] = kid.or
+		total += len(kid.predOr)
+	}
+	if !oneConnector(kors) {
+		return 0, fail
+	}
+	return total, nil
+}
+
+func writeNestedWhere(nodes []condNode) string {
+	var b strings.Builder
+	for i, node := range nodes {
+		if i > 0 {
+			b.WriteString("\n    ")
+			if node.or {
+				b.WriteString("or ")
+			} else {
+				b.WriteString("and ")
+			}
+		}
+		b.WriteString(writeWhereNode(node))
+	}
+	return b.String()
+}
+
+func writeWhereNode(node condNode) string {
+	if len(node.kids) == 0 {
+		return writeWhereGroups([][]string{node.texts}, []bool{false}, [][]bool{node.predOr})
+	}
+	var b strings.Builder
+	b.WriteByte('(')
+	for i, kid := range node.kids {
+		if i > 0 {
+			b.WriteString("\n    ")
+			if kid.or {
+				b.WriteString("or ")
+			} else {
+				b.WriteString("and ")
+			}
+		}
+		b.WriteString(writeWhereGroups([][]string{kid.texts}, []bool{false}, [][]bool{kid.predOr}))
+	}
+	b.WriteByte(')')
 	return b.String()
 }
 
@@ -348,6 +536,9 @@ func (t Task) joinKeySQL(k JoinKey, partnerCols int, seen map[int]bool) (string,
 }
 
 func (t Task) onKeyGroups(groups []JoinKeyGroup, partnerCols int) (string, error) {
+	if keyGroupsNest(groups) {
+		return t.onKeyGroupsNested(groups, partnerCols)
+	}
 	texts, predOr, groupOr, err := groupedFlags(len(groups), func(i int) (bool, []bool) {
 		g := groups[i]
 		ors := make([]bool, len(g.Keys))
@@ -372,6 +563,93 @@ func (t Task) onKeyGroups(groups []JoinKeyGroup, partnerCols int) (string, error
 		}
 	}
 	return writeOnGroups(texts, groupOr, predOr), nil
+}
+
+func keyGroupsNest(groups []JoinKeyGroup) bool {
+	for _, g := range groups {
+		if len(g.Groups) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (t Task) onKeyGroupsNested(groups []JoinKeyGroup, partnerCols int) (string, error) {
+	flags := make([]condNode, len(groups))
+	for i, g := range groups {
+		flags[i] = keyCondFlags(g)
+	}
+	if err := checkCondNodes(flags, MaxJoinKeys, ErrJoin); err != nil {
+		return "", err
+	}
+	nodes := make([]condNode, len(groups))
+	seen := make(map[int]bool)
+	for i, g := range groups {
+		node, err := t.fillKeyNode(g, partnerCols, seen)
+		if err != nil {
+			return "", err
+		}
+		nodes[i] = node
+	}
+	return writeOnNodes(nodes), nil
+}
+
+func keyCondFlags(g JoinKeyGroup) condNode {
+	node := condNode{or: g.Or}
+	if len(g.Keys) > 0 {
+		node.predOr = make([]bool, len(g.Keys))
+		for i, key := range g.Keys {
+			node.predOr[i] = key.Or
+		}
+	}
+	if len(g.Groups) > 0 {
+		node.kids = make([]condNode, len(g.Groups))
+		for i, child := range g.Groups {
+			node.kids[i] = condNode{or: child.Or}
+			if len(child.Keys) > 0 {
+				node.kids[i].predOr = make([]bool, len(child.Keys))
+				for j, key := range child.Keys {
+					node.kids[i].predOr[j] = key.Or
+				}
+			}
+			if len(child.Groups) > 0 {
+				node.kids[i].kids = []condNode{{}}
+			}
+		}
+	}
+	return node
+}
+
+func (t Task) fillKeyNode(g JoinKeyGroup, partnerCols int, seen map[int]bool) (condNode, error) {
+	if len(g.Groups) > 0 {
+		node := condNode{or: g.Or, kids: make([]condNode, len(g.Groups))}
+		for i, child := range g.Groups {
+			kid, err := t.fillKeyLeaves(child, partnerCols, seen)
+			if err != nil {
+				return condNode{}, err
+			}
+			node.kids[i] = kid
+		}
+		return node, nil
+	}
+	return t.fillKeyLeaves(g, partnerCols, seen)
+}
+
+func (t Task) fillKeyLeaves(g JoinKeyGroup, partnerCols int, seen map[int]bool) (condNode, error) {
+	node := condNode{
+		or:     g.Or,
+		predOr: make([]bool, len(g.Keys)),
+		texts:  make([]string, len(g.Keys)),
+	}
+	for j, key := range g.Keys {
+		sql, err := t.joinKeySQL(key, partnerCols, seen)
+		if err != nil {
+			return condNode{}, err
+		}
+		node.texts[j] = sql
+		node.predOr[j] = key.Or
+	}
+	return node, nil
 }
 
 func (t Task) nextJoin(i int, step JoinStep) (string, error) {
@@ -440,6 +718,9 @@ func (t Task) joinPredSQL(p JoinPred, prior, hi int) (string, error) {
 }
 
 func (t Task) onPredGroups(groups []JoinPredGroup, prior, hi int) (string, error) {
+	if predGroupsNest(groups) {
+		return t.onPredGroupsNested(groups, prior, hi)
+	}
 	texts, predOr, groupOr, err := groupedFlags(len(groups), func(i int) (bool, []bool) {
 		g := groups[i]
 		ors := make([]bool, len(g.Predicates))
@@ -465,10 +746,97 @@ func (t Task) onPredGroups(groups []JoinPredGroup, prior, hi int) (string, error
 	return writeOnGroups(texts, groupOr, predOr), nil
 }
 
-// groupedFlags checks parenthesized ON groups. Each group must be non-empty,
-// the first predicate and the first group cannot be a dangling OR, and every
-// connector after the first must match. The predicate total cannot exceed
-// limit. Returned text slots are empty; callers fill in the SQL.
+func predGroupsNest(groups []JoinPredGroup) bool {
+	for _, g := range groups {
+		if len(g.Groups) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (t Task) onPredGroupsNested(groups []JoinPredGroup, prior, hi int) (string, error) {
+	flags := make([]condNode, len(groups))
+	for i, g := range groups {
+		flags[i] = predCondFlags(g)
+	}
+	if err := checkCondNodes(flags, MaxJoinKeys, ErrJoin); err != nil {
+		return "", err
+	}
+	nodes := make([]condNode, len(groups))
+	for i, g := range groups {
+		node, err := t.fillPredNode(g, prior, hi)
+		if err != nil {
+			return "", err
+		}
+		nodes[i] = node
+	}
+	return writeOnNodes(nodes), nil
+}
+
+func predCondFlags(g JoinPredGroup) condNode {
+	node := condNode{or: g.Or}
+	if len(g.Predicates) > 0 {
+		node.predOr = make([]bool, len(g.Predicates))
+		for i, pred := range g.Predicates {
+			node.predOr[i] = pred.Or
+		}
+	}
+	if len(g.Groups) > 0 {
+		node.kids = make([]condNode, len(g.Groups))
+		for i, child := range g.Groups {
+			node.kids[i] = condNode{or: child.Or}
+			if len(child.Predicates) > 0 {
+				node.kids[i].predOr = make([]bool, len(child.Predicates))
+				for j, pred := range child.Predicates {
+					node.kids[i].predOr[j] = pred.Or
+				}
+			}
+			if len(child.Groups) > 0 {
+				node.kids[i].kids = []condNode{{}}
+			}
+		}
+	}
+	return node
+}
+
+func (t Task) fillPredNode(g JoinPredGroup, prior, hi int) (condNode, error) {
+	if len(g.Groups) > 0 {
+		node := condNode{or: g.Or, kids: make([]condNode, len(g.Groups))}
+		for i, child := range g.Groups {
+			kid, err := t.fillPredLeaves(child, prior, hi)
+			if err != nil {
+				return condNode{}, err
+			}
+			node.kids[i] = kid
+		}
+		return node, nil
+	}
+	return t.fillPredLeaves(g, prior, hi)
+}
+
+func (t Task) fillPredLeaves(g JoinPredGroup, prior, hi int) (condNode, error) {
+	node := condNode{
+		or:     g.Or,
+		predOr: make([]bool, len(g.Predicates)),
+		texts:  make([]string, len(g.Predicates)),
+	}
+	for j, pred := range g.Predicates {
+		sql, err := t.joinPredSQL(pred, prior, hi)
+		if err != nil {
+			return condNode{}, err
+		}
+		node.texts[j] = sql
+		node.predOr[j] = pred.Or
+	}
+	return node, nil
+}
+
+// groupedFlags checks one level of parenthesized ON groups. Each group must
+// be non-empty, the first predicate and the first group cannot be a dangling
+// OR, and every connector after the first must match. The predicate total
+// cannot exceed limit. Returned text slots are empty; callers fill in the
+// SQL. Nested groups use checkCondNodes instead.
 func groupedFlags(n int, item func(int) (bool, []bool), limit int) ([][]string, [][]bool, []bool, error) {
 	texts := make([][]string, n)
 	predOr := make([][]bool, n)
@@ -492,28 +860,70 @@ func groupedFlags(n int, item func(int) (bool, []bool), limit int) ([][]string, 
 	return texts, predOr, groupOr, nil
 }
 
+func writeOnPredGroup(preds []string, predOr []bool) string {
+	var b strings.Builder
+	b.WriteByte('(')
+	for j, pred := range preds {
+		if j > 0 {
+			if predOr[j] {
+				b.WriteString("\n    or ")
+			} else {
+				b.WriteString("\n   and ")
+			}
+		}
+		b.WriteString(pred)
+	}
+	b.WriteByte(')')
+	return b.String()
+}
+
 func writeOnGroups(texts [][]string, groupOr []bool, predOr [][]bool) string {
 	var b strings.Builder
 	for i, preds := range texts {
 		if i == 0 {
-			b.WriteString("\n    on (")
+			b.WriteString("\n    on ")
 		} else if groupOr[i] {
-			b.WriteString("\n    or (")
+			b.WriteString("\n    or ")
 		} else {
-			b.WriteString("\n   and (")
+			b.WriteString("\n   and ")
 		}
-		for j, pred := range preds {
-			if j > 0 {
-				if predOr[i][j] {
-					b.WriteString("\n    or ")
-				} else {
-					b.WriteString("\n   and ")
-				}
-			}
-			b.WriteString(pred)
-		}
-		b.WriteByte(')')
+		b.WriteString(writeOnPredGroup(preds, predOr[i]))
 	}
+	return b.String()
+}
+
+func writeOnNodes(nodes []condNode) string {
+	var b strings.Builder
+	for i, node := range nodes {
+		if i == 0 {
+			b.WriteString("\n    on ")
+		} else if node.or {
+			b.WriteString("\n    or ")
+		} else {
+			b.WriteString("\n   and ")
+		}
+		b.WriteString(writeOnNode(node))
+	}
+	return b.String()
+}
+
+func writeOnNode(node condNode) string {
+	if len(node.kids) == 0 {
+		return writeOnPredGroup(node.texts, node.predOr)
+	}
+	var b strings.Builder
+	b.WriteByte('(')
+	for i, kid := range node.kids {
+		if i > 0 {
+			if kid.or {
+				b.WriteString("\n    or ")
+			} else {
+				b.WriteString("\n   and ")
+			}
+		}
+		b.WriteString(writeOnPredGroup(kid.texts, kid.predOr))
+	}
+	b.WriteByte(')')
 	return b.String()
 }
 

@@ -45,15 +45,17 @@ type Filter struct {
 }
 
 // FilterGroup is one parenthesized WHERE group. It replaces Filters when set.
-// Predicates inside the group share one connector: AND, or OR when a predicate
-// after the first sets Or. Those later predicates must all use that same
-// connector. Or joins the group to the previous group the same way: the first
-// group cannot set it, and later groups must agree. An empty group is rejected.
-// Parentheses keep the binding from depending on AND-before-OR. Mixed
-// connectors inside or between groups are rejected. Nested groups, functions
-// and CASE are not part of this form.
+// A group contains either Predicates or Groups, never both. Groups is one
+// nested level of predicate groups; a child group cannot contain further
+// groups. Each level uses one connector: AND, or OR when an item after the
+// first sets Or. Later items at that level must use that same connector.
+// Or joins this group to the previous group the same way. The first item of
+// a level cannot set Or. An empty group is rejected. Every level is
+// parenthesized, so the binding does not depend on AND-before-OR. Mixed
+// connectors at one level are rejected.
 type FilterGroup struct {
 	Predicates []Filter
+	Groups     []FilterGroup
 	Or         bool
 }
 
@@ -65,7 +67,8 @@ type SortKey struct {
 // JoinKey indexes columns within the source and the first partner, starting at
 // one. It is not a global column index. Op compares the pair; empty and "eq"
 // stay equality. Or combines the pair with the previous predicate using OR.
-// A flat ON list is not parenthesized. JoinKeyGroup parenthesizes its keys.
+// A flat ON list is not parenthesized. JoinKeyGroup parenthesizes its keys
+// or one nested level of key groups.
 type JoinKey struct {
 	Left, Right int
 	Op          string
@@ -73,10 +76,12 @@ type JoinKey struct {
 }
 
 // JoinKeyGroup is one parenthesized ON group for the first partner.
-// Keys use JoinKey indexes. Connector rules match FilterGroup.
+// Keys use JoinKey indexes. Groups is one nested level of key groups.
+// Connector rules match FilterGroup.
 type JoinKeyGroup struct {
-	Keys []JoinKey
-	Or   bool
+	Keys   []JoinKey
+	Groups []JoinKeyGroup
+	Or     bool
 }
 
 // Join pairs the source with Table. Kind is "inner" or "left".
@@ -115,9 +120,11 @@ type JoinPred struct {
 }
 
 // JoinPredGroup is one parenthesized ON group for a later partner.
+// Groups is one nested level of predicate groups.
 // Connector rules match FilterGroup.
 type JoinPredGroup struct {
 	Predicates []JoinPred
+	Groups     []JoinPredGroup
 	Or         bool
 }
 
@@ -170,7 +177,7 @@ type Task struct {
 	InputRows, OutputRows string
 	Filters               []Filter
 	// FilterGroups replaces Filters. Empty keeps the flat list.
-	// Setting both is rejected.
+	// Setting both is rejected. Each group may nest one level.
 	FilterGroups         []FilterGroup
 	Computed             []Computed
 	Sort                 []SortKey
