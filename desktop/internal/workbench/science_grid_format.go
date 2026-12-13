@@ -18,15 +18,15 @@ import (
 // not. Parentheses are PERCENT's negative style; PERCENTN keeps a minus sign.
 // date9 renders a SAS day count as ddMMMyyyy. yymmdd10 renders that same
 // integer day count as yyyy-mm-dd. mmddyy10 renders it as mm/dd/yyyy.
-// dollar renders a DOLLAR picture.
+// ddmmyy10 renders it as dd/mm/yyyy. dollar renders a DOLLAR picture.
 // dollarx renders a DOLLARX picture: the same dollar sign and parentheses,
 // with the thousands mark and the decimal mark reversed. euro renders a EURO
 // picture: the euro sign, with DOLLAR's thousands comma, decimal period, and
 // parentheses. The sign is the euro character named by EURO. eurox renders a
 // EUROX picture: that same euro sign and parentheses, with the thousands mark
 // and the decimal mark reversed. The sign and both separators come from the
-// format name. Neither date9, yymmdd10, mmddyy10, dollar, dollarx, euro, nor
-// eurox is a decimal format.
+// format name. Neither date9, yymmdd10, mmddyy10, ddmmyy10, dollar, dollarx,
+// euro, nor eurox is a decimal format.
 type gridDigitFormat struct {
 	absolute    int
 	name        string
@@ -36,6 +36,7 @@ type gridDigitFormat struct {
 	date9       bool
 	yymmdd10    bool
 	mmddyy10    bool
+	ddmmyy10    bool
 	dollar      bool
 	dollarx     bool
 	euro        bool
@@ -44,7 +45,7 @@ type gridDigitFormat struct {
 
 func (g *scienceGrid) digitFormat(column int) (int, bool) {
 	item, ok := g.columnDigitFormat(column)
-	if !ok || item.date9 || item.yymmdd10 || item.mmddyy10 || item.dollar || item.dollarx || item.euro || item.eurox {
+	if !ok || item.date9 || item.yymmdd10 || item.mmddyy10 || item.ddmmyy10 || item.dollar || item.dollarx || item.euro || item.eurox {
 		return 0, false
 	}
 	return item.digits, true
@@ -67,7 +68,8 @@ func (g *scienceGrid) columnDigitFormat(column int) (gridDigitFormat, bool) {
 // displayCell applies one numeric preview. A percent format multiplies by
 // 100. A DATE9. column renders an integer day count as ddMMMyyyy. A YYMMDD10.
 // column renders that same integer day count as yyyy-mm-dd. An MMDDYY10.
-// column renders it as mm/dd/yyyy. A DOLLAR column renders
+// column renders it as mm/dd/yyyy. A DDMMYY10. column renders it as
+// dd/mm/yyyy. A DOLLAR column renders
 // a dollar picture, a DOLLARX column renders that picture with the separators
 // reversed, a EURO column renders the DOLLAR separators with a euro sign, and
 // a EUROX column renders the DOLLARX separators with that same euro sign.
@@ -99,6 +101,14 @@ func (g *scienceGrid) displayCell(column int, raw string) string {
 	if item.mmddyy10 {
 		if gridMmddyy10Style(col) {
 			if shown, ok := gridMmddyy10Preview(raw); ok {
+				return shown
+			}
+		}
+		return gridText(raw)
+	}
+	if item.ddmmyy10 {
+		if gridDdmmyy10Style(col) {
+			if shown, ok := gridDdmmyy10Preview(raw); ok {
 				return shown
 			}
 		}
@@ -293,6 +303,19 @@ func (g *scienceGrid) setMmddyy10Display(column int) {
 	})
 }
 
+func (g *scienceGrid) setDdmmyy10Display(column int) {
+	if g == nil || g.page == nil || column < 1 || column > len(g.page.Columns) {
+		return
+	}
+	col := g.page.Columns[column-1]
+	if !gridDdmmyy10Style(col) {
+		return
+	}
+	g.storeDigitFormat(gridDigitFormat{
+		absolute: g.page.ColumnOffset + column, name: col.Name, ddmmyy10: true,
+	})
+}
+
 func (g *scienceGrid) storeDigitFormat(item gridDigitFormat) {
 	for i, existing := range g.digitFormats {
 		if existing.absolute != item.absolute {
@@ -355,6 +378,10 @@ func (g *scienceGrid) retainDigitFormats(page *datasession.Table) {
 				}
 			} else if item.mmddyy10 {
 				if !gridMmddyy10Style(col) {
+					continue
+				}
+			} else if item.ddmmyy10 {
+				if !gridDdmmyy10Style(col) {
 					continue
 				}
 			} else if gridKindOf(col) != gridNumber {
@@ -535,7 +562,7 @@ func gridEuroXStyle(col datasession.Column) (int, bool) {
 }
 
 // Day counts outside this span cannot be a four-digit year in DATE9.,
-// YYMMDD10., or MMDDYY10. The bounds also stay inside time.AddDate, so a
+// YYMMDD10., MMDDYY10., or DDMMYY10. The bounds also stay inside time.AddDate, so a
 // huge token is left as returned text.
 const (
 	gridDate9MinDay = -1_000_000
@@ -615,8 +642,8 @@ func gridDate9Preview(text string) (string, bool) {
 // YYMMDD10. are the same format: width 10 writes yyyy-mm-dd. The hyphens and
 // the four-digit year come from that format name, not from a locale. A
 // two-digit year needs YEARCUTOFF, which is not stored on the column, so
-// YYMMDD8. and YYMMDD6. are not this picture. Separator suffixes, MMDDYY10.
-// and DDMMYY are different pictures. MMDDYY10. has its own preview. NLDATE
+// YYMMDD8. and YYMMDD6. are not this picture. Separator suffixes are different
+// pictures. MMDDYY10. and DDMMYY10. have their own previews. NLDATE
 // follows a locale that is not stored either. DATE9. stays on its own preview.
 // An R Date uses 1970-01-01, so the class is not a SAS day count. Length must
 // be positive: a format attribute on an ordinary vector is metadata. A column
@@ -649,9 +676,9 @@ func gridYymmdd10Preview(text string) (string, bool) {
 // MMDDYY10. are the same format: width 10 writes mm/dd/yyyy. The slashes and
 // the four-digit year come from that format name, not from a locale. A
 // two-digit year needs YEARCUTOFF, which is not stored on the column, so
-// MMDDYY8. and MMDDYY6. are not this picture. Separator suffixes, DDMMYY,
-// YYMMDD10 and DATE9 are different pictures. NLDATE follows a locale that is
-// not stored either. An R Date uses 1970-01-01, so the class is not a SAS
+// MMDDYY8. and MMDDYY6. are not this picture. Separator suffixes, DDMMYY10.,
+// YYMMDD10 and DATE9 are different pictures. DDMMYY10. has its own preview.
+// NLDATE follows a locale that is not stored either. An R Date uses 1970-01-01, so the class is not a SAS
 // day count. Length must be positive: a format attribute on an ordinary
 // vector is metadata. A column label is not a code-to-label map.
 func gridMmddyy10Style(col datasession.Column) bool {
@@ -677,6 +704,40 @@ func gridMmddyy10Preview(text string) (string, bool) {
 		return "", false
 	}
 	return shown.Format("01/02/2006"), true
+}
+
+// gridDdmmyy10Style reports a native numeric DDMMYY10. column. DDMMYY10 and
+// DDMMYY10. are the same format: width 10 writes dd/mm/yyyy. The slashes and
+// the four-digit year come from that format name, not from a locale or
+// YEARCUTOFF. A two-digit year is a narrower width, so DDMMYY8. and DDMMYY6.
+// are not this picture. Separator suffixes, MMDDYY10., YYMMDD10. and DATE9.
+// are different pictures and keep their own previews. NLDATE follows a locale
+// that is not stored on the column. An R Date uses 1970-01-01, so the class
+// is not a SAS day count. Length must be positive: a format attribute on an
+// ordinary vector is metadata. A column label is not a code-to-label map.
+func gridDdmmyy10Style(col datasession.Column) bool {
+	if col.Length <= 0 || col.Nested || gridKindOf(col) != gridDate {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(col.Type)) {
+	case "numeric", "double", "integer", "integer64", "float", "decimal", "number":
+	default:
+		return false
+	}
+	format := strings.ToUpper(strings.TrimSpace(col.Format))
+	return format == "DDMMYY10" || format == "DDMMYY10."
+}
+
+// gridDdmmyy10Preview renders an integer SAS day count as dd/mm/yyyy.
+// Width padding is not applied. Fractional days, clock text, and years
+// outside 1000–9999 stay as returned text, the same limits as DATE9,
+// YYMMDD10 and MMDDYY10.
+func gridDdmmyy10Preview(text string) (string, bool) {
+	shown, ok := gridSASDay(text)
+	if !ok {
+		return "", false
+	}
+	return shown.Format("02/01/2006"), true
 }
 
 // gridPercentPreview shifts a plain decimal two places and appends %. PERCENT
@@ -931,11 +992,22 @@ func (g *scienceGrid) gridDecimalMenu(menu *ui.MenuItems, column int) {
 		}
 		return
 	}
+	if gridDdmmyy10Style(col) {
+		item, active := g.columnDigitFormat(column)
+		label := i18n.Shared(g.language, "desktop.science.grid.context.ddmmyy10Format")
+		if menu.Item(label).Icon(icons.CalendarDays).Checked(active && item.ddmmyy10).Clicked() {
+			g.setDdmmyy10Display(column)
+		}
+		if menu.Item(i18n.Shared(g.language, "desktop.science.grid.context.restoreDecimals")).Icon(icons.Undo2).Disabled(!active).Clicked() {
+			g.clearDisplayDigits(column)
+		}
+		return
+	}
 	if gridKindOf(col) != gridNumber {
 		return
 	}
 	item, active := g.columnDigitFormat(column)
-	plain := active && !item.percent && !item.date9 && !item.yymmdd10 && !item.mmddyy10 && !item.dollar && !item.dollarx && !item.euro && !item.eurox
+	plain := active && !item.percent && !item.date9 && !item.yymmdd10 && !item.mmddyy10 && !item.ddmmyy10 && !item.dollar && !item.dollarx && !item.euro && !item.eurox
 	if menu.Item(i18n.Shared(g.language, "desktop.science.grid.context.twoDecimals")).Icon(icons.Hash).Checked(plain && item.digits == 2).Clicked() {
 		g.setDisplayDigits(column, 2)
 	}
