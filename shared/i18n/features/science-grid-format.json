@@ -61,6 +61,16 @@
       "parameters": {
         "digits": "integer"
       }
+    },
+    {
+      "id": "desktop.science.grid.context.euroFormat",
+      "description": "Show a native numeric EURO column in the grid with a leading euro sign, commas between thousands, a period before the fraction, and the decimal count already stored on its format. Negatives use parentheses, with the euro sign inside, matching the DOLLAR preview. The symbol and separators come from the format name, not a locale or session encoding. Detail, copy, filter and export keep the returned text. DOLLAR, DOLLARX, EUROX, NLDOLLAR and NLMNY are not this action. Clock text such as 24:00:00 is not rewritten.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "digits": "integer"
+      }
     }
   ],
   "locales": {
@@ -71,7 +81,8 @@
       "desktop.science.grid.context.percentFormat": "Show as a percent ({digits} decimal places)",
       "desktop.science.grid.context.date9Format": "Show as DATE9 (01JAN1960)",
       "desktop.science.grid.context.dollarFormat": "Show as $ ({digits} decimal places)",
-      "desktop.science.grid.context.dollarxFormat": "Show as DOLLARX ({digits} decimal places)"
+      "desktop.science.grid.context.dollarxFormat": "Show as DOLLARX ({digits} decimal places)",
+      "desktop.science.grid.context.euroFormat": "Show as EURO ({digits} decimal places)"
     },
     "zh-CN": {
       "desktop.science.grid.context.twoDecimals": "显示两位小数",
@@ -80,7 +91,8 @@
       "desktop.science.grid.context.percentFormat": "按百分数显示（{digits} 位小数）",
       "desktop.science.grid.context.date9Format": "按 DATE9 显示（01JAN1960）",
       "desktop.science.grid.context.dollarFormat": "按 $ 显示（{digits} 位小数）",
-      "desktop.science.grid.context.dollarxFormat": "按 DOLLARX 显示（{digits} 位小数）"
+      "desktop.science.grid.context.dollarxFormat": "按 DOLLARX 显示（{digits} 位小数）",
+      "desktop.science.grid.context.euroFormat": "按 EURO 显示（{digits} 位小数）"
     }
   }
 }

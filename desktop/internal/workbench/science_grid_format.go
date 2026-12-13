@@ -18,8 +18,10 @@ import (
 // not. Parentheses are PERCENT's negative style; PERCENTN keeps a minus sign.
 // date9 renders a SAS day count as ddMMMyyyy. dollar renders a DOLLAR picture.
 // dollarx renders a DOLLARX picture: the same dollar sign and parentheses,
-// with the thousands mark and the decimal mark reversed. Neither date9,
-// dollar, nor dollarx is a decimal format.
+// with the thousands mark and the decimal mark reversed. euro renders a EURO
+// picture: the euro sign, with DOLLAR's thousands comma, decimal period, and
+// parentheses. The sign is the euro character named by EURO. Neither date9,
+// dollar, dollarx, nor euro is a decimal format.
 type gridDigitFormat struct {
 	absolute    int
 	name        string
@@ -29,11 +31,12 @@ type gridDigitFormat struct {
 	date9       bool
 	dollar      bool
 	dollarx     bool
+	euro        bool
 }
 
 func (g *scienceGrid) digitFormat(column int) (int, bool) {
 	item, ok := g.columnDigitFormat(column)
-	if !ok || item.date9 || item.dollar || item.dollarx {
+	if !ok || item.date9 || item.dollar || item.dollarx || item.euro {
 		return 0, false
 	}
 	return item.digits, true
@@ -55,10 +58,11 @@ func (g *scienceGrid) columnDigitFormat(column int) (gridDigitFormat, bool) {
 
 // displayCell applies one numeric preview. A percent format multiplies by
 // 100. A DATE9. column renders an integer day count. A DOLLAR column renders
-// a dollar picture, and a DOLLARX column renders that picture with the
-// separators reversed. Anything else uses a fixed decimal count. Exponent
-// text, infinities, NaN and tokens such as ".A" stay as returned, and a
-// non-numeric column never uses a leftover format.
+// a dollar picture, a DOLLARX column renders that picture with the separators
+// reversed, and a EURO column renders the DOLLAR separators with a euro sign.
+// Anything else uses a fixed decimal count. Exponent text, infinities, NaN
+// and tokens such as ".A" stay as returned, and a non-numeric column never
+// uses a leftover format.
 func (g *scienceGrid) displayCell(column int, raw string) string {
 	item, ok := g.columnDigitFormat(column)
 	if !ok {
@@ -98,6 +102,15 @@ func (g *scienceGrid) displayCell(column int, raw string) string {
 		digits, ok := gridDollarXStyle(col)
 		if ok && digits == item.digits {
 			if shown, ok := gridDollarXPreview(raw, digits); ok {
+				return shown
+			}
+		}
+		return gridText(raw)
+	}
+	if item.euro {
+		digits, ok := gridEuroStyle(col)
+		if ok && digits == item.digits {
+			if shown, ok := gridEuroPreview(raw, digits); ok {
 				return shown
 			}
 		}
@@ -174,6 +187,20 @@ func (g *scienceGrid) setDollarXDisplay(column int) {
 	}
 	g.storeDigitFormat(gridDigitFormat{
 		absolute: g.page.ColumnOffset + column, name: col.Name, digits: digits, dollarx: true,
+	})
+}
+
+func (g *scienceGrid) setEuroDisplay(column int) {
+	if g == nil || g.page == nil || column < 1 || column > len(g.page.Columns) {
+		return
+	}
+	col := g.page.Columns[column-1]
+	digits, ok := gridEuroStyle(col)
+	if !ok {
+		return
+	}
+	g.storeDigitFormat(gridDigitFormat{
+		absolute: g.page.ColumnOffset + column, name: col.Name, digits: digits, euro: true,
 	})
 }
 
@@ -260,6 +287,11 @@ func (g *scienceGrid) retainDigitFormats(page *datasession.Table) {
 				}
 			} else if item.dollarx {
 				digits, ok := gridDollarXStyle(col)
+				if !ok || digits != item.digits {
+					continue
+				}
+			} else if item.euro {
+				digits, ok := gridEuroStyle(col)
 				if !ok || digits != item.digits {
 					continue
 				}
@@ -357,6 +389,32 @@ func gridDollarXStyle(col datasession.Column) (int, bool) {
 		return 0, false
 	}
 	if gridSASFormatName(col.Format) != "DOLLARX" {
+		return 0, false
+	}
+	digits, ok := gridFormatDecimalDigits(col.Format)
+	if !ok {
+		return 0, false
+	}
+	return digits, true
+}
+
+// gridEuroMark is the euro sign named by the EURO format. SAS prints the
+// letter E only when the session encoding has no euro sign. This preview
+// does not look up an encoding or a locale.
+const gridEuroMark = "€"
+
+// gridEuroStyle reads a native SAS EURO format already stored on the column.
+// EURO uses a leading euro sign, a comma between thousands, and a period
+// before the fraction: the DOLLAR separators with the euro sign. Those marks
+// come from the format name, not from a locale. EUROX reverses the two
+// separators. DOLLAR, DOLLARX, NLDOLLAR and NLMNY are different pictures.
+// Length must be positive. The fractional digit must already be one digit
+// from 0 through 8, so EURO12. does not invent a precision.
+func gridEuroStyle(col datasession.Column) (int, bool) {
+	if col.Length <= 0 || gridKindOf(col) != gridNumber {
+		return 0, false
+	}
+	if gridSASFormatName(col.Format) != "EURO" {
 		return 0, false
 	}
 	digits, ok := gridFormatDecimalDigits(col.Format)
@@ -485,26 +543,34 @@ func gridPercentPreview(text string, digits int, parentheses bool) (string, bool
 // gridDollarPreview renders a plain decimal as a DOLLAR picture: a leading
 // $, commas between thousands, and a period before the fraction.
 func gridDollarPreview(text string, digits int) (string, bool) {
-	return gridSignedMoneyPreview(text, digits, ',', '.')
+	return gridSignedMoneyPreview(text, digits, "$", ',', '.')
 }
 
 // gridDollarXPreview renders a plain decimal as a DOLLARX picture: a leading
 // $, periods between thousands, and a comma before the fraction. The sign
 // and the parentheses match the DOLLAR preview. Only the two separators change.
 func gridDollarXPreview(text string, digits int) (string, bool) {
-	return gridSignedMoneyPreview(text, digits, '.', ',')
+	return gridSignedMoneyPreview(text, digits, "$", '.', ',')
 }
 
-// gridSignedMoneyPreview renders a plain decimal as a dollar picture. The
-// dollar sign is the character both DOLLAR and DOLLARX write. thousands
-// separates groups of three digits, and decimalMark separates the fraction.
-// The fraction mark is omitted when digits is 0. A negative is wrapped in
-// parentheses, with the dollar sign inside. A value that rounds to zero stays
-// unsigned. Width padding is not applied. Exponent text, clock text such as
-// 24:00:00, and tokens that already contain a dollar sign, comma or
-// parenthesis stay as returned. The loaded token still uses a period as its
-// decimal mark; a comma in that token is not a DOLLARX fraction.
-func gridSignedMoneyPreview(text string, digits int, thousands, decimalMark byte) (string, bool) {
+// gridEuroPreview renders a plain decimal as a EURO picture: a leading euro
+// sign, commas between thousands, and a period before the fraction. The
+// parentheses match the DOLLAR preview. Only the currency mark changes.
+// EUROX is not this picture.
+func gridEuroPreview(text string, digits int) (string, bool) {
+	return gridSignedMoneyPreview(text, digits, gridEuroMark, ',', '.')
+}
+
+// gridSignedMoneyPreview renders a plain decimal as a currency picture.
+// symbol is the mark named by the format ($ for DOLLAR and DOLLARX, the euro
+// sign for EURO). thousands separates groups of three digits, and decimalMark
+// separates the fraction. The fraction mark is omitted when digits is 0. A
+// negative is wrapped in parentheses, with the currency mark inside. A value
+// that rounds to zero stays unsigned. Width padding is not applied. Exponent
+// text, clock text such as 24:00:00, and tokens that already contain a dollar
+// sign, comma or parenthesis stay as returned. The loaded token still uses a
+// period as its decimal mark; a comma in that token is not a fraction.
+func gridSignedMoneyPreview(text string, digits int, symbol string, thousands, decimalMark byte) (string, bool) {
 	if digits < 0 || digits > 8 || text == "" || len(text) > 128 {
 		return "", false
 	}
@@ -534,7 +600,7 @@ func gridSignedMoneyPreview(text string, digits int, thousands, decimalMark byte
 		whole = "0"
 	}
 	whole, frac = roundDecimalPlaces(whole, frac, digits)
-	number := "$" + groupThousands(whole, thousands)
+	number := symbol + groupThousands(whole, thousands)
 	if digits > 0 {
 		number += string(decimalMark) + frac
 	}
@@ -651,7 +717,7 @@ func (g *scienceGrid) gridDecimalMenu(menu *ui.MenuItems, column int) {
 		return
 	}
 	item, active := g.columnDigitFormat(column)
-	plain := active && !item.percent && !item.date9 && !item.dollar && !item.dollarx
+	plain := active && !item.percent && !item.date9 && !item.dollar && !item.dollarx && !item.euro
 	if menu.Item(i18n.Shared(g.language, "desktop.science.grid.context.twoDecimals")).Icon(icons.Hash).Checked(plain && item.digits == 2).Clicked() {
 		g.setDisplayDigits(column, 2)
 	}
@@ -671,6 +737,12 @@ func (g *scienceGrid) gridDecimalMenu(menu *ui.MenuItems, column int) {
 		label := i18n.SharedFormat(g.language, "desktop.science.grid.context.dollarxFormat", map[string]string{"digits": strconv.Itoa(dollarXDigits)})
 		if menu.Item(label).Icon(icons.Banknote).Checked(active && item.dollarx && item.digits == dollarXDigits).Clicked() {
 			g.setDollarXDisplay(column)
+		}
+	}
+	if euroDigits, ok := gridEuroStyle(col); ok {
+		label := i18n.SharedFormat(g.language, "desktop.science.grid.context.euroFormat", map[string]string{"digits": strconv.Itoa(euroDigits)})
+		if menu.Item(label).Icon(icons.Banknote).Checked(active && item.euro && item.digits == euroDigits).Clicked() {
+			g.setEuroDisplay(column)
 		}
 	}
 	if percentDigits, parentheses, ok := gridPercentStyle(col); ok {
