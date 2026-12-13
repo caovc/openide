@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.sasFlow.predecessor",
+      "description": "Predecessor",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.predecessorNone",
+      "description": "None",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.sasFlow.predecessorHelp",
+      "description": "The chosen step finishes before this step starts. Run all follows those links.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.sasFlow.predecessor": "Predecessor",
+      "desktop.sasFlow.predecessorNone": "None",
+      "desktop.sasFlow.predecessorHelp": "The chosen step finishes before this step starts. Run all follows those links."
+    },
+    "zh-CN": {
+      "desktop.sasFlow.predecessor": "前置步骤",
+      "desktop.sasFlow.predecessorNone": "无",
+      "desktop.sasFlow.predecessorHelp": "所选步骤会先完成，当前步骤随后开始。全部运行按这些依赖排序。"
+    }
+  }
+}

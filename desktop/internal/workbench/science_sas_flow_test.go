@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -597,4 +598,97 @@ func TestSASFlowStepDraftSurvivesTrustRevocation(t *testing.T) {
 	if p.science.active() != &integrations.SAS || v.editor != old {
 		t.Fatal("switching hid the editor draft")
 	}
+}
+
+func TestSASFlowPredecessorPersistsAndRejectsCycle(t *testing.T) {
+	steps := []sasflow.Step{
+		{Title: "Input", Code: "%put input;"},
+		{Title: "Left", Code: "%put left;"},
+		{Title: "Right", Code: "%put right;"},
+	}
+	h := showSASFlow(t, steps)
+	a, p := h.app, h.app.project
+	v := &p.science.sasFlowView
+	// Right finishes before Left, so run all is Input, Right, Left.
+	h.click(center(h.pageHit(h.sasFlowStepName(1, "Left")).Bounds))
+	h.chooseSASFlowPredecessor(h.sasFlowStepName(2, "Right"))
+	want := []sasflow.Link{{From: 2, To: 1}}
+	if !slices.Equal(v.links, want) || !v.dirty || v.selected != 1 {
+		t.Fatalf("predecessor = %v selected %d dirty %v", v.links, v.selected, v.dirty)
+	}
+
+	path := filepath.Join(t.TempDir(), "order.json")
+	v.chooseSavePath = func(app.SaveFileOptions) (string, error) { return path, nil }
+	h.clickNamed(h.shared("desktop.sasFlow.save"))
+	h.await("saved flow", func() bool { return !v.dirty && v.name == "order.json" && v.pending == "" })
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	savedSteps, savedLinks, err := sasflow.DecodeFlow(data)
+	if err != nil || !slices.Equal(savedSteps, steps) || !slices.Equal(savedLinks, want) {
+		t.Fatalf("saved flow steps %v links %v err %v", savedSteps, savedLinks, err)
+	}
+	// Drop the in-memory link so a skipped open cannot look like a round trip.
+	v.links = nil
+	v.dirty = false
+	if err := h.driver.QueueOpenFiles([]string{path}, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.clickNamed(h.shared("desktop.sasFlow.open"))
+	h.await("opened flow", func() bool {
+		return slices.Equal(v.links, want) && slices.Equal(v.steps, steps) && !v.dirty && v.pending == ""
+	})
+
+	h.click(center(h.pageHit(h.sasFlowStepName(2, "Right")).Bounds))
+	h.chooseSASFlowPredecessor(h.sasFlowStepName(1, "Left"))
+	if !slices.Equal(v.links, want) || !slices.Contains(noticeText(a), sasflow.ErrCycle.Error()) {
+		t.Fatalf("cycle links %v notices %v", v.links, noticeText(a))
+	}
+	if a.setSASFlowPredecessor(p, 1, len(v.steps)) || !slices.Equal(v.links, want) ||
+		!slices.Contains(noticeText(a), sasflow.ErrDangling.Error()) {
+		t.Fatalf("dangling links %v notices %v", v.links, noticeText(a))
+	}
+
+	if err := v.beginRun(0, len(v.steps), "order"); err != nil {
+		t.Fatal(err)
+	}
+	var got []int
+	for v.run.Token != "" {
+		got = append(got, v.run.Index)
+		if !v.run.Finish(v.run.Token, true, "next") {
+			break
+		}
+	}
+	if !slices.Equal(got, []int{0, 2, 1}) || v.run.Token != "" {
+		t.Fatalf("run all order %v", got)
+	}
+}
+
+func (h *harness) sasFlowStepName(index int, name string) string {
+	h.t.Helper()
+	return h.format("desktop.sasFlow.stepLabel", map[string]string{
+		"index": strconv.Itoa(index + 1), "name": name, "status": h.shared("desktop.sasFlow.ready"),
+	})
+}
+
+func (h *harness) chooseSASFlowPredecessor(label string) {
+	h.t.Helper()
+	h.click(center(h.topHit(sasFlowPredecessorID)))
+	var option gfx.Rect
+	var seen []string
+	// List rows use the same name. The open menu paints its option in front.
+	for _, hit := range h.driver.Snapshot().Hits {
+		if hit.Role != gfx.RoleOption {
+			continue
+		}
+		seen = append(seen, hit.Label)
+		if hit.Label == label && hit.Bounds.Width > 0 {
+			option = hit.Bounds
+		}
+	}
+	if option.Width == 0 {
+		h.t.Fatalf("predecessor list has no %q in %q", label, seen)
+	}
+	h.click(center(option))
 }

@@ -395,6 +395,64 @@ func retargetLink(endpoint, from, to int) int {
 	return endpoint
 }
 
+// predecessorOf is the single step that must finish before step, or -1 when
+// step has no incoming link. A step keeps at most the predecessor the user
+// last chose; other incoming links are replaced when that choice changes.
+func (v *sasFlowView) predecessorOf(step int) int {
+	for _, link := range v.links {
+		if link.To == step {
+			return link.From
+		}
+	}
+	return -1
+}
+
+// setSASFlowPredecessor makes from finish before step. from -1 clears that
+// predecessor. A cycle or a dangling index is refused with the schedule's
+// own error text, and the saved links stay as they were. Run all already
+// walks NewSchedule when any link remains.
+func (a *App) setSASFlowPredecessor(p *project, step, from int) bool {
+	if !a.sasFlowProject(p) {
+		return false
+	}
+	v := &p.science.sasFlowView
+	if v.locked() || step < 0 || step >= len(v.steps) {
+		return false
+	}
+	if from < -1 || from >= len(v.steps) {
+		a.performed("sas.flow.predecessor", surfaceButton)
+		a.rejectSASFlowPredecessor(sasflow.ErrDangling)
+		return false
+	}
+	next := make([]sasflow.Link, 0, len(v.links)+1)
+	for _, link := range v.links {
+		if link.To != step {
+			next = append(next, link)
+		}
+	}
+	if from >= 0 {
+		next = append(next, sasflow.Link{From: from, To: step})
+	}
+	if slices.Equal(next, v.links) {
+		return true
+	}
+	a.performed("sas.flow.predecessor", surfaceButton)
+	if len(next) > 0 {
+		if _, err := sasflow.NewSchedule(len(v.steps), next); err != nil {
+			a.rejectSASFlowPredecessor(err)
+			return false
+		}
+	}
+	v.links = next
+	v.changed(step)
+	return true
+}
+
+func (a *App) rejectSASFlowPredecessor(err error) {
+	a.operationRejected("sas_flow_predecessor", sasFlowScheduleReason(err))
+	a.notifyError(err.Error())
+}
+
 // removeStepLinks drops edges that named the deleted step and closes the gap.
 func (v *sasFlowView) removeStepLinks(index int) {
 	if len(v.links) == 0 {

@@ -12,6 +12,9 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
+// Tests click the predecessor menu by this id. The visible name is translated.
+var sasFlowPredecessorID = tree.ID(shellPage, "sas-flow-predecessor")
+
 func (a *App) drawSASFlow(c ui.C, p *project) {
 	v, lang := &p.science.sasFlowView, a.language()
 	n := len(v.steps)
@@ -224,6 +227,7 @@ func (a *App) sasFlowControls(c ui.C, p *project) {
 		}
 		ui.Text(c, hint).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).FillWidth().Ellipsis().PadX(8).PadY(3).Shrink(0)
 	}
+	a.sasFlowPredecessor(c, p)
 	minimum := float32(328)
 	if v.compact {
 		minimum = 216
@@ -265,6 +269,52 @@ func (a *App) sasFlowControls(c ui.C, p *project) {
 		if run.Disabled(locked || p.science.busy).Clicked() {
 			c.After(func() { a.runSASFlow(p, i, n) })
 		}
+	})
+}
+
+// sasFlowPredecessor lets the selected step wait for one other step. The
+// choice may sit later in the file; run all still uses the sasflow schedule.
+// The first option clears the predecessor. A cycle or dangling index is
+// refused by setSASFlowPredecessor and this control snaps back next frame.
+func (a *App) sasFlowPredecessor(c ui.C, p *project) {
+	v, lang := &p.science.sasFlowView, a.language()
+	step, n := v.selected, len(v.steps)
+	if step < 0 || step >= n || n < 2 {
+		return
+	}
+	choices := make([]int, 0, n)
+	choices = append(choices, -1)
+	for i := range n {
+		if i != step {
+			choices = append(choices, i)
+		}
+	}
+	label := i18n.Shared(lang, "desktop.sasFlow.predecessor")
+	help := i18n.Shared(lang, "desktop.sasFlow.predecessorHelp")
+	chosen := v.predecessorOf(step)
+	ui.Row(c.Part("predecessor")).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).Gap(6).PadX(8).Children(func() {
+		ui.Text(c, label).Shrink(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+		sel := ui.Select(c.Part("predecessor-choice"), &chosen, choices, func(index int) string {
+			return a.sasFlowPredecessorOption(v, index)
+		}, ui.WithID(sasFlowPredecessorID)).Label(label).Hint(help).
+			Height(shellHideSize).Grow(1).Basis(0).MinWidth(0).Disabled(v.locked())
+		if sel.Changed() {
+			picked := chosen
+			c.After(func() { a.setSASFlowPredecessor(p, step, picked) })
+		}
+		ui.Button(c.Part("predecessor-info"), i18n.Shared(lang, "native.moreInformation")).Icon(icons.Info).IconOnly().Ghost().
+			Size(18, 18).Shrink(0).Tooltip(help)
+	})
+}
+
+func (a *App) sasFlowPredecessorOption(v *sasFlowView, index int) string {
+	lang := a.language()
+	if index < 0 || index >= len(v.steps) {
+		return i18n.Shared(lang, "desktop.sasFlow.predecessorNone")
+	}
+	_, _, status := a.sasFlowState(v.run.Status(index))
+	return i18n.SharedFormat(lang, "desktop.sasFlow.stepLabel", map[string]string{
+		"index": strconv.Itoa(index + 1), "name": v.steps[index].Title, "status": status,
 	})
 }
 
