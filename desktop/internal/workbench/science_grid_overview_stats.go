@@ -20,6 +20,12 @@ type gridProfileView struct {
 	loading, failed          bool
 	unavailable              bool
 	read                     gridProfileRead
+	whole                    *gridColumnProfile
+	wholeScope               gridProfileScope
+	wholeRead                gridProfileRead
+	wholeLoading             bool
+	wholeFailed              bool
+	wholeUnavailable         bool
 }
 
 func (o *gridOverview) showProfile(g *scienceGrid, index int) {
@@ -59,6 +65,7 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 			note := func(text string) {
 				ui.Paragraph(c, text, 0).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
 			}
+			a.gridProfileWhole(c, g)
 			switch {
 			case p.loading:
 				note(i18n.Shared(lang, "desktop.science.grid.profileScope.loading"))
@@ -206,6 +213,55 @@ func (a *App) gridProfileDistribution(c ui.C, p *gridProfileView, lang i18n.Lang
 		// the hover tooltip even when a narrow row elides its label.
 		ui.Paragraph(c, p.bars.Label(i), 0).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS)
 	}
+}
+
+func gridProfileWholeHeading(lang i18n.Language) string {
+	if text := i18n.Shared(lang, "desktop.science.grid.profileWhole.heading"); text != "" {
+		return text
+	}
+	return gridProfileScopeLabel(lang, gridProfileScopeSource)
+}
+
+func gridProfileWholeLine(lang i18n.Language, scope gridProfileScope, rows, valid, missing int) string {
+	args := map[string]string{
+		"rows": strconv.Itoa(rows), "valid": strconv.Itoa(valid), "missing": strconv.Itoa(missing),
+	}
+	if text := i18n.SharedFormat(lang, "desktop.science.grid.profileWhole.source", args); text != "" && scope == gridProfileScopeSource {
+		return text
+	}
+	return i18n.SharedFormat(lang, "desktop.science.grid.profileScope.sourceNote", map[string]string{"rows": strconv.Itoa(rows)})
+}
+
+// The source-table counts sit above the current page and name their own scope.
+// They do not replace the page summary.
+func (a *App) gridProfileWhole(c ui.C, g *scienceGrid) {
+	p := g.overview.profile
+	if p == nil || p.scope != gridProfileScopeLoaded || !p.wholePending() {
+		return
+	}
+	lang := g.language
+	ui.Column(c.Part("whole-table")).FillWidth().Gap(4).Children(func() {
+		ui.Text(c, gridProfileWholeHeading(lang)).Bold().FillWidth().Shrink(0)
+		switch {
+		case p.wholeLoading:
+			ui.Paragraph(c, i18n.Shared(lang, "desktop.science.grid.profileScope.loading"), 0).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
+		case p.wholeFailed:
+			ui.Paragraph(c, i18n.Shared(lang, "desktop.science.grid.profileScope.failed"), 0).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
+		case p.whole == nil:
+			ui.Paragraph(c, i18n.Shared(lang, "desktop.science.grid.profileScope.unavailable"), 0).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
+		default:
+			ui.Paragraph(c, gridProfileWholeLine(lang, p.wholeScope, p.whole.rows, p.whole.valid, p.whole.missing), 0).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
+			count := func(k ui.C, label, value string) {
+				ui.Row(k).FillWidth().Shrink(0).Items(ui.Center).Gap(6).Children(func() {
+					ui.Text(k, label).Grow(1).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
+					ui.Text(k, value).Mono().Shrink(0)
+				})
+			}
+			count(c.Part("valid"), i18n.Shared(lang, "desktop.science.grid.profile.valid"), strconv.Itoa(p.whole.valid))
+			count(c.Part("missing"), i18n.Shared(lang, "desktop.science.grid.profile.missing"), profileShare(p.whole.missing, p.whole.rows))
+		}
+	})
+	ui.Divider(c)
 }
 
 func gridProfileScopeLabel(lang i18n.Language, scope gridProfileScope) string {

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.profileWhole.heading",
+      "description": "Heading for source-table counts shown with the current page",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.profileWhole.source",
+      "description": "Source-table valid and missing counts, labeled apart from the current page",
+      "platforms": ["desktop"],
+      "parameters": {
+        "rows": "integer",
+        "valid": "integer",
+        "missing": "integer"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.profileWhole.heading": "Whole table",
+      "desktop.science.grid.profileWhole.source": "Source table · {rows} rows · {valid} valid, {missing} missing. Not only this page."
+    },
+    "zh-CN": {
+      "desktop.science.grid.profileWhole.heading": "全表",
+      "desktop.science.grid.profileWhole.source": "源表 · {rows} 行 · 有效 {valid}，缺失 {missing}。不只是当前页。"
+    }
+  }
+}

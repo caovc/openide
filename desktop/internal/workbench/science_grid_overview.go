@@ -95,6 +95,10 @@ func (o *gridOverview) navigate(event gfx.KeyEvent) gfx.EventResult {
 // Looking through the schema never scans cells. Loaded statistics use the
 // accepted window. All matches and the source table read that one column
 // only when the window does not already contain every row of that scope.
+// Opening page statistics keeps that page. When a session is already
+// connected and the page is not the whole source table, one silent read
+// fills a second summary. The two scopes stay labeled apart. A source
+// table that does not fit in one read is not estimated from the page.
 func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
 	o, lang := &g.overview, g.language
 	title := i18n.Shared(lang, "desktop.science.grid.overview")
@@ -225,6 +229,10 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 			profile := g.profileLabel()
 			if a.gridOverviewAction(c.Part("statistics"), profile, icons.ChartColumn, icons.ChevronRight, false) {
 				o.showProfile(g, index)
+				if req, remote := g.prepareWholeProfile(a.gridUsingSAS()); remote && !busy && a.gridProfileCanRead() {
+					g.armWholeProfile(req)
+					send(req)
+				}
 			}
 			pick := g.selectColumnLabel()
 			chosen := a.gridOverviewAction(c.Part("select-column"), pick, icons.Columns2, icons.CornerDownRight, g.Len() == 0)

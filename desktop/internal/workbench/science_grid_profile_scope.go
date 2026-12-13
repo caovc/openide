@@ -164,6 +164,14 @@ func (g *scienceGrid) chooseProfileScope(scope gridProfileScope, sas bool) (data
 	p.failed = false
 	p.unavailable = false
 	p.preview = -1
+	// The open summary may already hold this scope. Reuse it instead of
+	// reading the column again or replacing the accepted page.
+	if scope == gridProfileScopeSource && p.whole != nil && p.wholeScope == scope &&
+		!p.wholeLoading && !p.wholeFailed && !p.wholeUnavailable {
+		copied := *p.whole
+		p.install(&copied)
+		return datasession.Request{}, false
+	}
 	if page, index, ok := g.localProfileColumn(scope); ok {
 		p.install(profileGridColumn(page, index, gridProfileModeOf(page.Columns[index])))
 		return datasession.Request{}, false
@@ -185,7 +193,104 @@ func (g *scienceGrid) chooseProfileScope(scope gridProfileScope, sas bool) (data
 	return req, true
 }
 
-func gridProfileReadComplete(g *scienceGrid, req datasession.Request, table *datasession.Table) bool {
+func (a *App) gridProfileCanRead() bool {
+	return a != nil && a.project != nil && a.project.science.client != nil
+}
+
+// prepareWholeProfile keeps the accepted page. It installs a source-table
+// summary the page already contains, or returns one silent column read.
+// Filters stay on the page summary: this path is the unfiltered source table.
+// A source table that does not fit in one read is withheld.
+func (g *scienceGrid) prepareWholeProfile(sas bool) (datasession.Request, bool) {
+	p, page := g.overview.profile, g.page
+	if p == nil || page == nil || p.nested || p.incomplete || p.rows == 0 || page.Total <= 0 ||
+		g.stale || page.Stale || g.request.Query != "" || len(g.request.Filters) > 0 {
+		return datasession.Request{}, false
+	}
+	p.wholeScope = gridProfileScopeSource
+	if local, index, ok := g.localProfileColumn(gridProfileScopeSource); ok {
+		profile := profileGridColumn(local, index, gridProfileModeOf(local.Columns[index]))
+		profile.column = p.local
+		p.whole = profile
+		p.wholeLoading = false
+		p.wholeFailed = false
+		p.wholeUnavailable = false
+		p.wholeRead = gridProfileRead{}
+		return datasession.Request{}, false
+	}
+	req, ok := g.profileColumnRequest(gridProfileScopeSource, sas)
+	if !ok {
+		// log-exempt: 预期的缺失：源表超过一次读取上限，不用当前页估计全表。
+		p.whole = nil
+		p.wholeLoading = false
+		p.wholeFailed = false
+		p.wholeUnavailable = true
+		p.wholeRead = gridProfileRead{}
+		return datasession.Request{}, false
+	}
+	return req, true
+}
+
+func (g *scienceGrid) armWholeProfile(req datasession.Request) {
+	p := g.overview.profile
+	if p == nil || g.page == nil || req.ProfileToken == 0 {
+		return
+	}
+	p.wholeScope = gridProfileScopeSource
+	p.whole = nil
+	p.wholeFailed = false
+	p.wholeUnavailable = false
+	p.wholeLoading = true
+	p.wholeRead = gridProfileRead{
+		token: req.ProfileToken, scope: gridProfileScopeSource, column: p.absolute,
+		name: g.page.Name, previewID: g.page.PreviewID,
+	}
+}
+
+func (p *gridProfileView) acceptsWhole(req datasession.Request) bool {
+	return p != nil && p.wholeLoading && p.wholeRead.token != 0 && p.wholeRead.token == req.ProfileToken &&
+		p.wholeRead.scope == gridProfileScopeSource && p.wholeRead.column == p.absolute &&
+		p.wholeRead.name == req.Name && p.wholeRead.previewID == req.PreviewID
+}
+
+func (p *gridProfileView) wholePending() bool {
+	return p != nil && (p.whole != nil || p.wholeLoading || p.wholeFailed || p.wholeUnavailable)
+}
+
+func (g *scienceGrid) finishWholeProfile(req datasession.Request, r datasession.Response) error {
+	p := g.overview.profile
+	if r.Interrupted {
+		p.wholeRead = gridProfileRead{}
+		p.wholeLoading = false
+		return nil
+	}
+	if !r.OK || r.Error != "" || r.Table == nil {
+		p.wholeRead = gridProfileRead{}
+		p.wholeLoading = false
+		p.wholeFailed = true
+		p.whole = nil
+		return errGridProfileRead
+	}
+	scope := p.wholeRead.scope
+	if !gridProfileReadComplete(g, req, r.Table, scope) {
+		p.wholeRead = gridProfileRead{}
+		p.wholeLoading = false
+		p.wholeUnavailable = true
+		p.whole = nil
+		return nil
+	}
+	profile := profileGridColumn(r.Table, 0, gridProfileModeOf(r.Table.Columns[0]))
+	profile.column = p.local
+	p.whole = profile
+	p.wholeScope = scope
+	p.wholeLoading = false
+	p.wholeFailed = false
+	p.wholeUnavailable = false
+	p.wholeRead = gridProfileRead{}
+	return nil
+}
+
+func gridProfileReadComplete(g *scienceGrid, req datasession.Request, table *datasession.Table, scope gridProfileScope) bool {
 	page, p := g.page, g.overview.profile
 	if table == nil || page == nil || p == nil || table.Stale || len(table.RejectedColumns) != 0 ||
 		table.Name != req.Name || table.PreviewID != req.PreviewID || table.Offset != 0 ||
@@ -204,7 +309,7 @@ func gridProfileReadComplete(g *scienceGrid, req datasession.Request, table *dat
 		got.Format != local.Format || got.Label != local.Label || got.Nested != local.Nested {
 		return false
 	}
-	switch p.scope {
+	switch scope {
 	case gridProfileScopeMatches:
 		return table.Total == page.Total
 	case gridProfileScopeSource:
@@ -225,8 +330,14 @@ func gridProfileReadComplete(g *scienceGrid, req datasession.Request, table *dat
 func (tab *scienceTableTab) receiveProfile(req datasession.Request, r datasession.Response) error {
 	g := &tab.grid
 	p := g.overview.profile
-	if p == nil || !p.accepts(req) || tab.page == nil || g.page != tab.page || g.stale || g.page.Stale ||
+	if p == nil || tab.page == nil || g.page != tab.page || g.stale || g.page.Stale ||
 		g.page.Name != req.Name || g.page.PreviewID != req.PreviewID {
+		return nil
+	}
+	if p.acceptsWhole(req) {
+		return g.finishWholeProfile(req, r)
+	}
+	if !p.accepts(req) {
 		return nil
 	}
 	if r.Interrupted {
@@ -247,7 +358,7 @@ func (tab *scienceTableTab) receiveProfile(req datasession.Request, r datasessio
 		p.clearSummary()
 		return errGridProfileRead
 	}
-	if !gridProfileReadComplete(g, req, r.Table) {
+	if !gridProfileReadComplete(g, req, r.Table, p.scope) {
 		p.read = gridProfileRead{}
 		p.loading = false
 		p.unavailable = true

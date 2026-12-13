@@ -3,6 +3,7 @@ package workbench
 import (
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -299,5 +300,272 @@ func TestScienceGridProfileScopeView(t *testing.T) {
 	click(i18n.Shared(i18n.English, "ui.cancel"))
 	if g.overview.profile.preview != -1 || !reflect.DeepEqual(g.request.Filters, filters) || g.page != held || len(sent) != 1 {
 		t.Fatal("cancel changed the grid")
+	}
+}
+
+func netAmountColumn(n, columnOffset int) *datasession.Table {
+	ten, thirty := "10", "30"
+	pattern := []*string{&ten, nil, &thirty, &ten}
+	rows := make([][]*string, n)
+	for i := range rows {
+		cell := pattern[i%4]
+		if cell == nil {
+			rows[i] = []*string{nil}
+			continue
+		}
+		rows[i] = []*string{cell}
+	}
+	source := n
+	return &datasession.Table{
+		Name: "demo", Total: n, SourceTotal: &source, TotalColumns: 3, ColumnOffset: columnOffset,
+		Columns: []datasession.Column{{Name: "净 额", Type: "numeric", Label: "Net amount"}},
+		Rows:    rows,
+	}
+}
+
+func wideValuePage(column int) *datasession.Table {
+	rows := make([][]*string, 100)
+	for i := range rows {
+		value := strconv.Itoa(1000*column + i + 1)
+		rows[i] = []*string{&value}
+	}
+	return &datasession.Table{
+		Name: "wide", Total: 120, TotalColumns: 65, ColumnOffset: column - 1,
+		Columns: []datasession.Column{{Name: "c" + strconv.Itoa(column), Type: "integer"}},
+		Rows:    rows,
+	}
+}
+
+func wantPageProfile(t *testing.T, p *gridProfileView, valid, missing int) {
+	t.Helper()
+	if p == nil || p.gridColumnProfile == nil || p.loading || p.failed || p.unavailable || p.scope != gridProfileScopeLoaded ||
+		p.valid != valid || p.missing != missing || p.minimum != 10 || p.maximum != 30 || p.mean != 50.0/3 {
+		t.Fatalf("page summary valid=%d missing=%d min=%v max=%v mean=%v scope=%d", p.valid, p.missing, p.minimum, p.maximum, p.mean, p.scope)
+	}
+}
+
+func TestScienceGridProfileWholeTable(t *testing.T) {
+	for _, lang := range []i18n.Language{i18n.English, i18n.Chinese} {
+		heading, line := gridProfileWholeHeading(lang), gridProfileWholeLine(lang, gridProfileScopeSource, 120, 90, 30)
+		if heading == "" || !strings.Contains(line, "120") {
+			t.Fatalf("%v whole-table label heading %q line %q", lang, heading, line)
+		}
+	}
+
+	page := gridProfileFixture()
+	all := page.Rows
+	page.Rows = all[:100]
+	source := 120
+	page.SourceTotal = &source
+	a, tab := openScoreGrid(page, datasession.Request{Op: "table", Name: page.Name, Limit: 100, ColumnLimit: 30})
+	g := &tab.grid
+	g.overview.showProfile(g, 2)
+	wantPageProfile(t, g.overview.profile, 75, 25)
+	failed, remote := g.prepareWholeProfile(false)
+	if !remote || failed.Limit != 120 || failed.Offset != 0 || failed.ColumnOffset != 2 || failed.ColumnLimit != 1 ||
+		failed.Query != "" || len(failed.Filters) != 0 || !failed.Silent || !failed.StableOnly || failed.ProfileToken == 0 {
+		t.Fatalf("source read: %+v", failed)
+	}
+	g.armWholeProfile(failed)
+	held := g.page
+	a.receiveScienceFor(a.project, failed, datasession.Response{Error: "unavailable", Output: "secret"}, nil, tab)
+	if !g.overview.profile.wholeFailed || g.overview.profile.whole != nil || g.overview.profile.loading || g.page != held || len(g.page.Rows) != 100 || a.project.science.console != "" {
+		t.Fatal("failed source summary changed the page or the console")
+	}
+	wantPageProfile(t, g.overview.profile, 75, 25)
+
+	again, remote := g.prepareWholeProfile(false)
+	if !remote || again.ProfileToken == failed.ProfileToken {
+		t.Fatal("retry reused the failed token")
+	}
+	g.armWholeProfile(again)
+	g.overview.showProfile(g, 1)
+	group := g.overview.profile
+	a.receiveScienceFor(a.project, again, datasession.Response{OK: true, Table: netAmountColumn(120, 2), Output: "secret"}, nil, tab)
+	if g.overview.profile != group || group.whole != nil || group.mode != gridProfileValues || group.valid != 100 || a.project.science.console != "" || g.page != held {
+		t.Fatal("late source summary covered the new column")
+	}
+
+	g.overview.showProfile(g, 2)
+	read, remote := g.prepareWholeProfile(false)
+	if !remote {
+		t.Fatal("source column was treated as already loaded")
+	}
+	g.armWholeProfile(read)
+	if err := tab.receiveProfile(read, datasession.Response{OK: true, Table: netAmountColumn(2, 2)}); err != nil || !g.overview.profile.wholeUnavailable || g.overview.profile.whole != nil {
+		t.Fatal("a short source page was used as the whole table")
+	}
+	wantPageProfile(t, g.overview.profile, 75, 25)
+
+	g.overview.showProfile(g, 2)
+	read, remote = g.prepareWholeProfile(false)
+	g.armWholeProfile(read)
+	if err := tab.receiveProfile(read, datasession.Response{OK: true, Table: netAmountColumn(120, 2)}); err != nil {
+		t.Fatal(err)
+	}
+	whole := g.overview.profile.whole
+	if whole == nil || whole.valid != 90 || whole.missing != 30 || whole.rows != 120 || g.overview.profile.wholeScope != gridProfileScopeSource || g.page != held || len(held.Rows) != 100 {
+		t.Fatalf("first page whole table: %+v", whole)
+	}
+	wantPageProfile(t, g.overview.profile, 75, 25)
+	if _, remote = g.chooseProfileScope(gridProfileScopeSource, false); remote || g.overview.profile.valid != 90 || g.overview.profile.missing != 30 || len(g.page.Rows) != 100 {
+		t.Fatal("source scope read the column again or replaced the page")
+	}
+	if _, remote = g.chooseProfileScope(gridProfileScopeLoaded, false); remote {
+		t.Fatal("loaded scope issued a read")
+	}
+	wantPageProfile(t, g.overview.profile, 75, 25)
+	if g.overview.profile.whole == nil || g.overview.profile.whole.valid != 90 || g.overview.profile.whole.missing != 30 {
+		t.Fatal("returning to the page dropped the source summary")
+	}
+
+	last := gridProfileFixture()
+	last.Rows = all[100:]
+	last.Offset = 100
+	last.SourceTotal = &source
+	tab.receivePage(last, datasession.Request{Op: "table", Name: last.Name, Limit: 100, Offset: 100, ColumnLimit: 30})
+	g.accept(tab.page, tab.request, i18n.English)
+	g.overview.showProfile(g, 2)
+	wantPageProfile(t, g.overview.profile, 15, 5)
+	read, remote = g.prepareWholeProfile(false)
+	if !remote || read.Offset != 0 || read.Limit != 120 || g.request.Offset != 100 {
+		t.Fatalf("last page read: %+v request offset %d", read, g.request.Offset)
+	}
+	g.armWholeProfile(read)
+	if err := tab.receiveProfile(read, datasession.Response{OK: true, Table: netAmountColumn(120, 2)}); err != nil {
+		t.Fatal(err)
+	}
+	if g.overview.profile.whole == nil || g.overview.profile.whole.valid != 90 || g.overview.profile.whole.missing != 30 || len(g.page.Rows) != 20 || g.page.Offset != 100 {
+		t.Fatalf("last page kept the source summary: %+v", g.overview.profile.whole)
+	}
+	wantPageProfile(t, g.overview.profile, 15, 5)
+
+	full := gridProfileFixture()
+	full.SourceTotal = &source
+	tab.receivePage(full, datasession.Request{Op: "table", Name: full.Name, Limit: 250, ColumnLimit: 30})
+	g.accept(tab.page, tab.request, i18n.English)
+	g.overview.showProfile(g, 2)
+	wantPageProfile(t, g.overview.profile, 90, 30)
+	if _, remote = g.prepareWholeProfile(false); remote || g.overview.profile.whole == nil || g.overview.profile.whole.valid != 90 || g.overview.profile.whole.missing != 30 {
+		t.Fatal("a page that already holds the source table issued a read")
+	}
+
+	big := gridProfileFixture()
+	big.Rows = all[:100]
+	big.Total = 2000
+	bigSource := 2000
+	big.SourceTotal = &bigSource
+	tab.receivePage(big, datasession.Request{Op: "table", Name: big.Name, Limit: 100, ColumnLimit: 30})
+	g.accept(tab.page, tab.request, i18n.English)
+	g.overview.showProfile(g, 2)
+	if _, remote = g.prepareWholeProfile(false); remote || !g.overview.profile.wholeUnavailable || g.overview.profile.whole != nil || g.overview.profile.valid != 75 {
+		t.Fatal("a 2000-row source was estimated from the first page")
+	}
+	g.overview.showProfile(g, 2)
+	if _, remote = g.prepareWholeProfile(true); remote || !g.overview.profile.wholeUnavailable {
+		t.Fatal("SAS source above one read was requested")
+	}
+	sas := gridProfileFixture()
+	sas.Rows = all[:100]
+	sas.Total = 501
+	sasSource := 501
+	sas.SourceTotal = &sasSource
+	tab.receivePage(sas, datasession.Request{Op: "table", Name: sas.Name, Limit: 100, ColumnLimit: 30})
+	g.accept(tab.page, tab.request, i18n.English)
+	g.overview.showProfile(g, 2)
+	if _, remote = g.prepareWholeProfile(true); remote || !g.overview.profile.wholeUnavailable || g.overview.profile.valid != 75 {
+		t.Fatal("SAS source of 501 rows was requested")
+	}
+
+	filtered := gridProfileFixture()
+	filtered.Rows = all[:100]
+	tab.receivePage(filtered, datasession.Request{
+		Op: "table", Name: filtered.Name, Limit: 100, ColumnLimit: 30,
+		Filters: []datasession.Filter{{Column: 2, Op: "gte", Values: []string{"0"}}},
+	})
+	g.accept(tab.page, tab.request, i18n.English)
+	g.overview.showProfile(g, 2)
+	if _, remote = g.prepareWholeProfile(false); remote || g.overview.profile.whole != nil || g.overview.profile.wholeUnavailable || len(g.request.Filters) != 1 {
+		t.Fatal("a filtered page opened a source-table summary")
+	}
+}
+
+func TestScienceGridProfileWideMinimum(t *testing.T) {
+	g := &scienceGrid{}
+	for _, column := range []int{1, 31, 1} {
+		page := wideValuePage(column)
+		g.accept(page, datasession.Request{Op: "table", Name: page.Name, Limit: 100, ColumnLimit: 30, ColumnOffset: page.ColumnOffset}, i18n.English)
+		g.overview.showProfile(g, 0)
+		want := float64(1000*column + 1)
+		if g.overview.profile == nil || g.overview.profile.minimum != want || g.overview.profile.valid != 100 || g.overview.profile.missing != 0 {
+			t.Fatalf("column %d minimum %v valid %d missing %d", column, g.overview.profile.minimum, g.overview.profile.valid, g.overview.profile.missing)
+		}
+	}
+}
+
+func TestScienceGridProfileWholeView(t *testing.T) {
+	page := gridProfileFixture()
+	page.Rows = page.Rows[:100]
+	a, tab := openScoreGrid(page, datasession.Request{Op: "table", Name: page.Name, Limit: 100, ColumnLimit: 30})
+	a.project.science.client = new(datasession.Client)
+	g := &tab.grid
+	var sent []datasession.Request
+	view := ui.NewPage(ui.PageConfig{Theme: &a.theme, BarStyle: uistyle.Bars, View: func(c ui.C) {
+		a.scienceGridPage(c, g, false, func(req datasession.Request) { sent = append(sent, req) })
+	}})
+	driver, err := app.NewDriver(ui.Configure(view, app.Config{Width: 760, Height: 548}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	rendered := func() string {
+		t.Helper()
+		var buf strings.Builder
+		for _, line := range driver.Snapshot().Texts {
+			buf.WriteString(line.Value)
+			buf.WriteByte('\n')
+		}
+		return buf.String()
+	}
+	click := func(label string) {
+		t.Helper()
+		for _, hit := range driver.Snapshot().Hits {
+			if !hit.IsLabel && hit.Label == label && hit.Bounds.Width > 0 && hit.Bounds.Height > 0 {
+				must(driver.Click(hit.Bounds.X+hit.Bounds.Width/2, hit.Bounds.Y+hit.Bounds.Height/2))
+				must(driver.Pump())
+				return
+			}
+		}
+		t.Fatalf("missing control %q\n%s", label, rendered())
+	}
+	must(driver.Pump())
+	click(i18n.Shared(i18n.English, "desktop.science.grid.overview"))
+	must(driver.Type("net"))
+	must(driver.Pump())
+	click(i18n.Shared(i18n.English, "desktop.science.grid.profile.open"))
+	if len(sent) != 1 || sent[0].Limit != 120 || sent[0].ColumnOffset != 2 || sent[0].ColumnLimit != 1 || !sent[0].Silent || len(g.page.Rows) != 100 {
+		t.Fatalf("source read from the first page: %+v rows %d", sent, len(g.page.Rows))
+	}
+	pageNote := i18n.SharedFormat(i18n.English, "desktop.science.grid.profile.scope", map[string]string{"rows": "100"})
+	if !strings.Contains(rendered(), pageNote) || !strings.Contains(rendered(), profileShare(25, 100)) || !strings.Contains(rendered(), "16.6667") {
+		t.Fatalf("page statistics hidden while the source table loads:\n%s", rendered())
+	}
+	if err := tab.receiveProfile(sent[0], datasession.Response{OK: true, Table: netAmountColumn(120, 2)}); err != nil {
+		t.Fatal(err)
+	}
+	must(driver.Paint())
+	line := gridProfileWholeLine(i18n.English, gridProfileScopeSource, 120, 90, 30)
+	if g.overview.profile.whole == nil || g.overview.profile.valid != 75 || g.overview.profile.missing != 25 ||
+		g.overview.profile.whole.valid != 90 || g.overview.profile.whole.missing != 30 || len(g.page.Rows) != 100 ||
+		!strings.Contains(rendered(), gridProfileWholeHeading(i18n.English)) || !strings.Contains(rendered(), line) ||
+		!strings.Contains(rendered(), profileShare(30, 120)) || !strings.Contains(rendered(), profileShare(25, 100)) ||
+		!strings.Contains(rendered(), pageNote) {
+		t.Fatalf("first page did not show the source table apart from the page:\n%s", rendered())
 	}
 }
