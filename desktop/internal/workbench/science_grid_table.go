@@ -47,10 +47,10 @@ type gridPresentation struct {
 	// and totals stay put.
 	suppressedConstants []int
 	// digitFormats is a fixed decimal count, a percent preview, a DATE9
-	// day-count preview, a DOLLAR picture, a DOLLARX picture, a EURO
-	// picture, or a EUROX picture for one absolute column. It changes only
-	// the single-line preview. Detail, copy, sort, filter and export keep
-	// the text the session returned.
+	// day-count preview, a YYMMDD10 day-count preview, a DOLLAR picture, a
+	// DOLLARX picture, a EURO picture, or a EUROX picture for one absolute
+	// column. It changes only the single-line preview. Detail, copy, sort,
+	// filter and export keep the text the session returned.
 	digitFormats []gridDigitFormat
 	// transpose is a temporary swap of one short loaded rectangle.
 	// It is display only: the page, query and totals stay put.
