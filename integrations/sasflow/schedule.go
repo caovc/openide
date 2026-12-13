@@ -14,32 +14,57 @@ var (
 	ErrDangling = errors.New("SAS flow dangling dependency")
 )
 
-// Link is one prerequisite. To is started only after From has completed.
-// Link order does not change the serial schedule.
+// When selects the predecessor outcome that opens a link.
+// WhenCompleted is the zero value: the successor runs after success and is
+// blocked after failure. Version-1 JSON omits that value.
+// WhenFailed runs the successor only after the predecessor fails.
+type When uint8
+
+const (
+	WhenCompleted When = iota
+	WhenFailed
+)
+
+const whenFailedToken = "failed"
+
+// Link is one prerequisite. To starts only after From finishes with When.
+// Link order does not change the serial schedule. One pair of steps has
+// at most one link, so the two outcomes name different successors.
 type Link struct {
 	From int
 	To   int
+	When When
 }
 
 // BlockReason is why a queued step was not started.
-// BlockNone means the step was not blocked by a failed prerequisite.
+// BlockNone means the step was not blocked by a failed prerequisite or an
+// untaken branch. Stop leaves this reason in place.
 type BlockReason uint8
 
 const (
 	BlockNone BlockReason = iota
 	BlockPrerequisiteFailed
+	BlockBranchNotTaken
 )
+
+// successor is one outgoing edge. step is the dependent index.
+type successor struct {
+	step int
+	when When
+}
 
 // Schedule is a checked serial order. It does not run code.
 // No links keep version-1 index order, and a failure then blocks nobody:
 // there is no prerequisite. Explicit links are the only edges.
-// Conditional branches and parallel lanes are not represented; Run still
-// has one outstanding request.
+// Each link admits one predecessor outcome. The other outcome skips that
+// branch. Parallel lanes are not represented; Run still has one outstanding
+// request. A node reached through the skipped outcome is skipped too, so
+// the two outcomes do not merge.
 type Schedule struct {
 	count int
 	order []int
 	pre   [][]int
-	post  [][]int
+	post  [][]successor
 }
 
 // NewSchedule rejects cycles, dangling endpoints, and duplicate edges.
@@ -53,7 +78,7 @@ func NewSchedule(count int, links []Link) (Schedule, error) {
 		return Schedule{}, ErrInvalid
 	}
 	pre := make([][]int, count)
-	post := make([][]int, count)
+	post := make([][]successor, count)
 	indegree := make([]int, count)
 	for _, link := range links {
 		if link.From < 0 || link.To < 0 || link.From >= count || link.To >= count {
@@ -62,12 +87,15 @@ func NewSchedule(count int, links []Link) (Schedule, error) {
 		if link.From == link.To {
 			return Schedule{}, ErrCycle
 		}
+		if link.When != WhenCompleted && link.When != WhenFailed {
+			return Schedule{}, ErrInvalid
+		}
 		for _, existing := range post[link.From] {
-			if existing == link.To {
+			if existing.step == link.To {
 				return Schedule{}, ErrInvalid
 			}
 		}
-		post[link.From] = append(post[link.From], link.To)
+		post[link.From] = append(post[link.From], successor{step: link.To, when: link.When})
 		pre[link.To] = append(pre[link.To], link.From)
 		indegree[link.To]++
 	}
@@ -92,9 +120,9 @@ func NewSchedule(count int, links []Link) (Schedule, error) {
 		ready[next] = false
 		order = append(order, next)
 		for _, dependent := range post[next] {
-			indegree[dependent]--
-			if indegree[dependent] == 0 {
-				ready[dependent] = true
+			indegree[dependent.step]--
+			if indegree[dependent.step] == 0 {
+				ready[dependent.step] = true
 			}
 		}
 	}
@@ -108,6 +136,7 @@ func (s Schedule) Order() []int {
 
 // Affected is the list to show before running start. It contains start,
 // every transitive dependent, and every prerequisite those nodes need.
+// Both outcomes of a branch are included: the result is not known yet.
 // Another task that only shares an upstream input is left out.
 func (s Schedule) Affected(start int) ([]int, error) {
 	if start < 0 || start >= s.count {
@@ -120,9 +149,9 @@ func (s Schedule) Affected(start int) ([]int, error) {
 		n := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		for _, dependent := range s.post[n] {
-			if !in[dependent] {
-				in[dependent] = true
-				stack = append(stack, dependent)
+			if !in[dependent.step] {
+				in[dependent.step] = true
+				stack = append(stack, dependent.step)
 			}
 		}
 	}
@@ -153,7 +182,8 @@ func (s Schedule) Affected(start int) ([]int, error) {
 }
 
 // Run walks a serial schedule one request at a time.
-// A failed step blocks only the dependents this run had queued.
+// A failed step blocks only the success-outcome dependents this run had
+// queued. A successor linked for that failure stays queued.
 type Run struct {
 	Index    int
 	Token    string
@@ -165,7 +195,7 @@ type Run struct {
 	status []Status
 	reason []BlockReason
 	cause  []int
-	post   [][]int
+	post   [][]successor
 }
 
 // BeginAll queues the whole serial order.
@@ -238,8 +268,9 @@ func (r *Run) Stop() {
 }
 
 // Finish accepts only the outstanding token. A failure blocks queued
-// dependents and still dispatches a later step that does not depend on it.
-// An empty next stops the rest of the run.
+// successors that continue after success, and still dispatches a successor
+// linked for that failure. A success skips successors linked only for
+// failure. An empty next stops the rest of the run, including either branch.
 func (r *Run) Finish(token string, ok bool, next string) bool {
 	if token == "" || token != r.Token || r.pos < 0 || r.pos >= len(r.steps) {
 		return false
@@ -247,9 +278,10 @@ func (r *Run) Finish(token string, ok bool, next string) bool {
 	current := r.steps[r.pos]
 	if !ok {
 		r.status[current] = Failed
-		r.blockDependents(current)
+		r.closeBranch(current, BlockPrerequisiteFailed, WhenCompleted)
 	} else {
 		r.status[current] = Completed
+		r.closeBranch(current, BlockBranchNotTaken, WhenFailed)
 	}
 	if next == "" {
 		r.Stop()
@@ -270,32 +302,64 @@ func (r *Run) Finish(token string, ok bool, next string) bool {
 	return false
 }
 
-func (r *Run) blockDependents(failed int) {
+// closeBranch skips the outcome named by atOrigin, then every successor of
+// those skipped steps. A step that is not Queued keeps its status and reason,
+// so Stop is not relabeled and a step outside this run stays Ready.
+// The other outcome at the origin stays queued. A later step that this walk
+// reaches is skipped even if another edge would still be open.
+func (r *Run) closeBranch(origin int, reason BlockReason, atOrigin When) {
 	seen := make([]bool, r.count)
-	stack := []int{failed}
-	seen[failed] = true
+	type frame struct {
+		n        int
+		atOrigin bool
+	}
+	stack := []frame{{n: origin, atOrigin: true}}
+	seen[origin] = true
 	for len(stack) > 0 {
-		n := stack[len(stack)-1]
+		current := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		for _, dependent := range r.post[n] {
-			if seen[dependent] {
+		for _, edge := range r.post[current.n] {
+			if current.atOrigin && edge.when != atOrigin {
 				continue
 			}
-			seen[dependent] = true
-			// Steps outside this run stay Ready for a later run.
-			if r.status[dependent] == Queued {
-				r.status[dependent] = Skipped
-				r.reason[dependent] = BlockPrerequisiteFailed
-				r.cause[dependent] = failed
+			if seen[edge.step] {
+				continue
 			}
-			stack = append(stack, dependent)
+			seen[edge.step] = true
+			if r.status[edge.step] == Queued {
+				r.status[edge.step] = Skipped
+				r.reason[edge.step] = reason
+				r.cause[edge.step] = origin
+			}
+			stack = append(stack, frame{n: edge.step})
 		}
 	}
 }
 
+// storedWhen is the on-disk outcome. A missing or empty field stays
+// WhenCompleted and is omitted on write. JSON null is rejected; encoding/json
+// would otherwise ignore null for a string and keep the success outcome.
+type storedWhen string
+
+func (w *storedWhen) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(data, []byte("null")) {
+		return ErrInvalid
+	}
+	var token string
+	if err := json.Unmarshal(data, &token); err != nil {
+		return err
+	}
+	if _, err := parseWhen(token); err != nil {
+		return err
+	}
+	*w = storedWhen(token)
+	return nil
+}
+
 type storedLink struct {
-	From *int `json:"from"`
-	To   *int `json:"to"`
+	From *int       `json:"from"`
+	To   *int       `json:"to"`
+	When storedWhen `json:"when,omitempty"`
 }
 
 type flowDocument struct {
@@ -337,8 +401,22 @@ func storedLinks(links []Link) []storedLink {
 		nums[i*2+1] = links[i].To
 		out[i].From = &nums[i*2]
 		out[i].To = &nums[i*2+1]
+		if links[i].When == WhenFailed {
+			out[i].When = whenFailedToken
+		}
 	}
 	return out
+}
+
+func parseWhen(token string) (When, error) {
+	switch token {
+	case "":
+		return WhenCompleted, nil
+	case whenFailedToken:
+		return WhenFailed, nil
+	default:
+		return 0, ErrInvalid
+	}
 }
 
 // DecodeFlow reads a version-1 flow. A missing or empty link list is nil.
@@ -366,7 +444,11 @@ func DecodeFlow(data []byte) ([]Step, []Link, error) {
 		if link.From == nil || link.To == nil {
 			return nil, nil, ErrInvalid
 		}
-		links[i] = Link{From: *link.From, To: *link.To}
+		when, err := parseWhen(string(link.When))
+		if err != nil {
+			return nil, nil, err
+		}
+		links[i] = Link{From: *link.From, To: *link.To, When: when}
 	}
 	if _, err := NewSchedule(len(document.Steps), links); err != nil {
 		return nil, nil, err

@@ -317,6 +317,200 @@ func TestLinkedFlowRoundTrip(t *testing.T) {
 	}
 }
 
+func TestConditionalBranchTakesOneOutcome(t *testing.T) {
+	// 0 decides. 1 runs only after 0 fails, and then 3. 2 runs only after 0
+	// succeeds, and then 4. Link order is not the schedule order.
+	steps := []Step{
+		{Title: "Decision", Code: "data work.demo; run;"},
+		{Title: "On failure", Code: "proc print data=work.demo; run;"},
+		{Title: "On success", Code: "proc means data=work.demo; run;"},
+		{Title: "Failure output", Code: "proc contents data=work.demo; run;"},
+		{Title: "Success output", Code: "proc datasets lib=work; run;"},
+	}
+	links := []Link{
+		{From: 0, To: 2},
+		{From: 1, To: 3},
+		{From: 0, To: 1, When: WhenFailed},
+		{From: 2, To: 4},
+	}
+	reversed := []Link{
+		{From: 2, To: 4},
+		{From: 0, To: 1, When: WhenFailed},
+		{From: 1, To: 3},
+		{From: 0, To: 2},
+	}
+	schedule := mustSchedule(t, len(steps), links)
+	again := mustSchedule(t, len(steps), reversed)
+	wantOrder := []int{0, 1, 2, 3, 4}
+	if !slices.Equal(schedule.Order(), wantOrder) || !slices.Equal(again.Order(), wantOrder) {
+		t.Fatalf("order %v and %v, want %v", schedule.Order(), again.Order(), wantOrder)
+	}
+	affected, err := schedule.Affected(0)
+	if err != nil || !slices.Equal(affected, wantOrder) {
+		t.Fatalf("both branches before the run: %v %v", affected, err)
+	}
+	affected, err = schedule.Affected(1)
+	if err != nil || !slices.Equal(affected, []int{0, 1, 3}) {
+		t.Fatalf("failure branch affected %v %v", affected, err)
+	}
+	affected, err = schedule.Affected(2)
+	if err != nil || !slices.Equal(affected, []int{0, 2, 4}) {
+		t.Fatalf("success branch affected %v %v", affected, err)
+	}
+
+	body, err := EncodeFlow(steps, links)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []byte(`{
+  "version": 1,
+  "steps": [
+    {
+      "title": "Decision",
+      "code": "data work.demo; run;"
+    },
+    {
+      "title": "On failure",
+      "code": "proc print data=work.demo; run;"
+    },
+    {
+      "title": "On success",
+      "code": "proc means data=work.demo; run;"
+    },
+    {
+      "title": "Failure output",
+      "code": "proc contents data=work.demo; run;"
+    },
+    {
+      "title": "Success output",
+      "code": "proc datasets lib=work; run;"
+    }
+  ],
+  "links": [
+    {
+      "from": 0,
+      "to": 2
+    },
+    {
+      "from": 1,
+      "to": 3
+    },
+    {
+      "from": 0,
+      "to": 1,
+      "when": "failed"
+    },
+    {
+      "from": 2,
+      "to": 4
+    }
+  ]
+}
+`)
+	if !bytes.Equal(body, want) {
+		t.Fatalf("encoded\n%s", body)
+	}
+	gotSteps, gotLinks, err := DecodeFlow(body)
+	if err != nil || !slices.Equal(steps, gotSteps) || !slices.Equal(links, gotLinks) {
+		t.Fatalf("round trip %v %v %v", gotSteps, gotLinks, err)
+	}
+	for _, file := range []string{
+		`{"version":1,"steps":[{"title":"A","code":"run;"},{"title":"B","code":"run;"}],"links":[{"from":0,"to":1,"when":"success"}]}`,
+		`{"version":1,"steps":[{"title":"A","code":"run;"},{"title":"B","code":"run;"}],"links":[{"from":0,"to":1,"when":null}]}`,
+	} {
+		gotSteps, gotLinks, err = DecodeFlow([]byte(file))
+		if gotSteps != nil || gotLinks != nil || !errors.Is(err, ErrInvalid) {
+			t.Fatalf("accepted %s: %v %v %v", file, gotSteps, gotLinks, err)
+		}
+	}
+	if _, err := NewSchedule(2, []Link{{From: 0, To: 1, When: WhenFailed + 1}}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unknown outcome: %v", err)
+	}
+	if _, err := NewSchedule(2, []Link{{From: 0, To: 1}, {From: 0, To: 1, When: WhenFailed}}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("two links for one pair: %v", err)
+	}
+
+	run, ok := schedule.BeginAll("t0")
+	if !ok || !run.Finish("t0", false, "t1") || run.Index != 1 || run.Token != "t1" || run.Status(0) != Failed {
+		t.Fatalf("failure branch did not start: %+v", run)
+	}
+	requireSkip(t, run, 2, BlockPrerequisiteFailed, 0)
+	requireSkip(t, run, 4, BlockPrerequisiteFailed, 0)
+	if reason, cause := run.Reason(1); reason != BlockNone || cause != -1 || run.Status(3) != Queued {
+		t.Fatalf("failure branch was closed: status %v reason %v cause %d output %v", run.Status(1), reason, cause, run.Status(3))
+	}
+	if run.Finish("t1", false, "t2") || run.Token != "" || run.Status(1) != Failed {
+		t.Fatalf("failure output ran after its step failed: %+v", run)
+	}
+	requireSkip(t, run, 3, BlockPrerequisiteFailed, 1)
+	requireSkip(t, run, 2, BlockPrerequisiteFailed, 0)
+	requireSkip(t, run, 4, BlockPrerequisiteFailed, 0)
+
+	run, ok = schedule.BeginAll("t0")
+	if !ok || !run.Finish("t0", true, "t1") || run.Index != 2 || run.Token != "t1" || run.Status(0) != Completed {
+		t.Fatalf("success branch did not start: %+v", run)
+	}
+	requireSkip(t, run, 1, BlockBranchNotTaken, 0)
+	requireSkip(t, run, 3, BlockBranchNotTaken, 0)
+	if reason, cause := run.Reason(2); reason != BlockNone || cause != -1 || run.Status(4) != Queued {
+		t.Fatalf("success branch was closed: status %v reason %v cause %d output %v", run.Status(2), reason, cause, run.Status(4))
+	}
+	if run.Finish("t1", false, "t2") || run.Token != "" || run.Status(2) != Failed {
+		t.Fatalf("success output ran after its step failed: %+v", run)
+	}
+	requireSkip(t, run, 4, BlockPrerequisiteFailed, 2)
+	requireSkip(t, run, 1, BlockBranchNotTaken, 0)
+	requireSkip(t, run, 3, BlockBranchNotTaken, 0)
+
+	run, ok = schedule.BeginAll("t0")
+	if !ok || !run.Finish("t0", true, "t1") || !run.Finish("t1", true, "t2") || run.Index != 4 || run.Status(2) != Completed {
+		t.Fatalf("success output did not start: %+v", run)
+	}
+	if run.Finish("t2", true, "t3") || run.Token != "" || run.Status(4) != Completed {
+		t.Fatal("ran a step after both branches settled")
+	}
+	requireSkip(t, run, 1, BlockBranchNotTaken, 0)
+	requireSkip(t, run, 3, BlockBranchNotTaken, 0)
+
+	// Running the failure branch does not queue the success branch.
+	run, ok = schedule.Begin(1, "a")
+	if !ok || run.Status(0) != Executing || run.Status(1) != Queued || run.Status(3) != Queued || run.Status(2) != Ready || run.Status(4) != Ready {
+		t.Fatalf("partial failure branch %+v", run)
+	}
+	if !run.Finish("a", false, "b") || run.Index != 1 || run.Status(1) != Executing || run.Status(2) != Ready || run.Status(4) != Ready {
+		t.Fatalf("partial run after the decision failed: %+v", run)
+	}
+	run, ok = schedule.Begin(1, "a")
+	if !ok || run.Finish("a", true, "b") || run.Token != "" || run.Status(2) != Ready {
+		t.Fatalf("failure branch ran after success: %+v", run)
+	}
+	requireSkip(t, run, 1, BlockBranchNotTaken, 0)
+	requireSkip(t, run, 3, BlockBranchNotTaken, 0)
+
+	run, ok = schedule.BeginAll("t0")
+	if !ok {
+		t.Fatal("restart")
+	}
+	run.Stop()
+	if run.Finish("t0", false, "t1") || run.Token != "" || run.Status(0) != Failed {
+		t.Fatal("stop dispatched a branch")
+	}
+	for _, step := range []int{1, 2, 3, 4} {
+		reason, cause := run.Reason(step)
+		if run.Status(step) != Skipped || reason != BlockNone || cause != -1 {
+			t.Fatalf("stop relabeled step %d status %v reason %v cause %d", step, run.Status(step), reason, cause)
+		}
+	}
+}
+
+func requireSkip(t *testing.T, run Run, step int, reason BlockReason, cause int) {
+	t.Helper()
+	gotReason, gotCause := run.Reason(step)
+	if run.Status(step) != Skipped || gotReason != reason || gotCause != cause {
+		t.Fatalf("step %d status %v reason %v cause %d, want skipped %v cause %d", step, run.Status(step), gotReason, gotCause, reason, cause)
+	}
+}
+
 func mustSchedule(t *testing.T, count int, links []Link) Schedule {
 	t.Helper()
 	schedule, err := NewSchedule(count, links)

@@ -1,7 +1,8 @@
 // Package sasflow defines a portable, ordered SAS program flow. Version-1
 // files store step source text. Optional prerequisite links sit beside that
 // text; a file without links is read and written exactly as before.
-// Selection, execution and session state stay local to the IDE.
+// A link may name the predecessor outcome that opens it. Selection,
+// execution and session state stay local to the IDE.
 package sasflow
 
 import (
