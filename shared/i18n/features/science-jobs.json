@@ -23,6 +23,11 @@
       }
     },
     {
+      "id": "desktop.science.job.log",
+      "description": "Accessible name for the background job log. The log text is the session's output and is not translated.",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.job.refresh",
       "description": "Ask the session for this job's status and percent.",
       "platforms": ["desktop"]
@@ -136,6 +141,7 @@
       "desktop.science.job.progress": "{percent}%",
       "desktop.science.job.noProgress": "No progress yet",
       "desktop.science.job.elapsed": "Elapsed {milliseconds} ms",
+      "desktop.science.job.log": "Job log",
       "desktop.science.job.refresh": "Refresh status",
       "desktop.science.job.rerun": "Rerun",
       "desktop.science.job.running": "Running",
@@ -162,6 +168,7 @@
       "desktop.science.job.progress": "{percent}%",
       "desktop.science.job.noProgress": "还没有进度",
       "desktop.science.job.elapsed": "耗时 {milliseconds} 毫秒",
+      "desktop.science.job.log": "作业日志",
       "desktop.science.job.refresh": "刷新状态",
       "desktop.science.job.rerun": "重新运行",
       "desktop.science.job.running": "正在运行",

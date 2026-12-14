@@ -26,13 +26,15 @@ const (
 	scienceJobPreviewVisible  = 4
 )
 
-// scienceJobs is the one background job this console is showing. The percent
-// and elapsed milliseconds come from jobStatus. A start reply's elapsed is
-// not shown. A rerun uses jobRerun and does not copy objects or
-// take a foreground name list. A finished or failed job can list its names.
-// Copy sends only the checked names. A running job is not copied.
-// Start runs one project script and sends only the checked foreground names.
-// Nothing in that list is checked until the user checks it.
+// scienceJobs is the one background job this console is showing. The percent,
+// elapsed milliseconds, and log text come from jobStatus. A start reply's
+// elapsed and log are not shown. An empty log is blank. A missing log is not
+// painted as a line, and elapsed is never read from the log. A rerun uses
+// jobRerun and does not copy objects or take a foreground name list. A
+// finished or failed job can list its names. Copy sends only the checked
+// names. A running job is not copied. Start runs one project script and sends
+// only the checked foreground names. Nothing in that list is checked until
+// the user checks it.
 type scienceJobs struct {
 	current   *datasession.ScienceJob
 	token     uint64
@@ -41,6 +43,8 @@ type scienceJobs struct {
 	truncated bool
 	nextName  int
 	list      ui.ListState
+	logLines  []string
+	logList   ui.ListState
 
 	script     ui.Field
 	supply     []scienceJobPreviewName
@@ -455,10 +459,12 @@ func (a *App) receiveScienceJob(p *project, req datasession.Request, reply datas
 			a.refuseScienceJobStart()
 			return
 		}
-		// jobStatus paints elapsed, including a reported zero. A start reply's
-		// count is not shown.
+		// jobStatus paints elapsed and the log, including a reported zero.
+		// A start reply's count and log are not shown.
 		started := *reply.Job
 		started.Elapsed = nil
+		started.Log = ""
+		started.LogReported = false
 		s.jobs.adopt(&started)
 	case "jobStatus":
 		if reply.Job == nil || reply.Job.ID != req.Job || reply.Job.ID != s.jobs.current.ID {
@@ -550,11 +556,41 @@ func scienceJobElapsedLabel(lang i18n.Language, elapsed *int) (string, bool) {
 	}), true
 }
 
-// scienceJobBar shows the recorded job's session percent and elapsed
-// milliseconds, and offers rerun once that job is no longer running. Start
-// sends one new job and only the checked foreground names. A finished or
-// failed job can also list its names and copy the checked ones. It draws
-// nothing for another language.
+// splitScienceJobLog keeps the session's lines. A trailing newline does not
+// add a blank row. An empty string has no rows. Elapsed is not parsed here.
+func splitScienceJobLog(text string) []string {
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = strings.ReplaceAll(text, "\r", "\n")
+	text = strings.TrimSuffix(text, "\n")
+	if text == "" {
+		return nil
+	}
+	return strings.Split(text, "\n")
+}
+
+// reportedLogLines is empty when the reply omitted log or sent an empty
+// string. Those two stay distinct on the job record. Neither invents a line.
+func (s *scienceJobs) reportedLogLines() []string {
+	if s == nil || s.current == nil || !s.current.LogReported || s.current.Log == "" {
+		if len(s.logLines) != 0 {
+			s.logLines = nil
+			s.logList = ui.ListState{}
+		}
+		return nil
+	}
+	lines := splitScienceJobLog(s.current.Log)
+	if !slices.Equal(s.logLines, lines) {
+		s.logLines = lines
+		s.logList = ui.ListState{}
+	}
+	return s.logLines
+}
+
+// scienceJobBar shows the recorded job's session percent, elapsed
+// milliseconds, and log text, and offers rerun once that job is no longer
+// running. Start sends one new job and only the checked foreground names. A
+// finished or failed job can also list its names and copy the checked ones.
+// It draws nothing for another language.
 func (a *App) scienceJobBar(c ui.C, p *project, send func(datasession.Request)) {
 	if p == nil || p.science.active() != &integrations.R {
 		return
@@ -586,12 +622,39 @@ func (a *App) scienceJobBar(c ui.C, p *project, send func(datasession.Request)) 
 					}
 				}
 			})
+			a.scienceJobLog(c, &p.science.jobs)
 		}
 		a.scienceJobStart(c, p, lang, send)
 		if job != nil {
 			a.scienceJobChooser(c, p, lang, p.science.jobCanImport(), send)
 		}
 	})
+}
+
+// scienceJobLog paints the session's log lines. An empty or omitted log
+// paints nothing, so a running job with no output yet has no placeholder line.
+func (a *App) scienceJobLog(c ui.C, jobs *scienceJobs) {
+	lines := jobs.reportedLogLines()
+	if len(lines) == 0 {
+		return
+	}
+	jobs.logList.Key = func(i int) int {
+		if i < 0 {
+			return 1
+		}
+		return i + 1
+	}
+	ui.List(c.Part("log"), &jobs.logList, len(lines), func(row ui.ListRow) {
+		if row.Index < 0 || row.Index >= len(lines) {
+			return
+		}
+		line := lines[row.Index]
+		box := a.scienceListRow(row)
+		box.Children(func() {
+			ui.Text(row.C, line).Mono().Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+		})
+	}).Scrollbars().Label(i18n.Shared(a.language(), "desktop.science.job.log")).FillWidth().
+		Height(scienceJobPreviewHeight(len(lines))).Shrink(0)
 }
 
 // scienceJobStart is the one control that starts a background job. It sends

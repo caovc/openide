@@ -2,7 +2,11 @@
 // Its interface contains only data and paths, never UI callbacks or shell commands.
 package datasession
 
-import "github.com/caovc/openide/integrations"
+import (
+	"encoding/json"
+
+	"github.com/caovc/openide/integrations"
+)
 
 // Column numbers on the wire are one-based across the full table.
 type SortKey struct {
@@ -204,12 +208,39 @@ type ScienceJob struct {
 	State string `json:"state,omitempty"`
 	Alive bool   `json:"alive,omitempty"`
 	// Elapsed is the session's millisecond count. Nil means that reply
-	// omitted the field. Zero is a real duration.
+	// omitted the field. Zero is a real duration. It is never read from Log.
 	Elapsed   *int   `json:"elapsed,omitempty"`
 	Path      string `json:"path,omitempty"`
 	Directory string `json:"directory,omitempty"`
-	Log       string `json:"log,omitempty"`
-	Progress  *int   `json:"progress,omitempty"`
+	// Log is the session's job output. LogReported is false when the reply
+	// omitted the field. An empty string is present and stays blank. A missing
+	// field is not stored as that empty string.
+	Log         string `json:"log,omitempty"`
+	LogReported bool   `json:"-"`
+	Progress    *int   `json:"progress,omitempty"`
+}
+
+// UnmarshalJSON records whether log was present. An empty string is present.
+// Null and an omitted field are not.
+func (j *ScienceJob) UnmarshalJSON(data []byte) error {
+	type wire ScienceJob
+	var decoded wire
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	*j = ScienceJob(decoded)
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	logRaw, ok := raw["log"]
+	if !ok || string(logRaw) == "null" {
+		j.Log = ""
+		j.LogReported = false
+		return nil
+	}
+	j.LogReported = true
+	return nil
 }
 
 // ScienceJobRerun is the session's record that a rerun started a new job
