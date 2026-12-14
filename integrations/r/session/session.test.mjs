@@ -6294,3 +6294,156 @@ test("column profile counts every matching row, not the current page", { timeout
   assert.equal(dumped.includes("secret-nest"), false);
   assert.equal(dumped.includes("secret-code"), false);
 });
+
+test("duplicate groups scan the whole table, not the current page", { timeout: 60000 }, t => {
+  const { run } = fixture(t, "", { timeout: 45000 });
+  const setup = [
+    "jb <- data.frame(",
+    "  id = 1:8,",
+    '  group = factor(c("A", "B", "A", "B", "A", "B", "A", "B")),',
+    "  score = c(1:7, 100),",
+    '  note = c(NA_character_, "NA", "", " ", "上海", "上海", "a\\nb", "a\\nc"),',
+    "  fixed = 3L, blank = NA_real_,",
+    '  row.names = sprintf("case-%02d", 1:8),',
+    "  stringsAsFactors = FALSE)",
+    "jb_dup <- rbind(jb, jb[c(2, 2, 6), , drop = FALSE])",
+    "edge <- data.frame(amount = c(1.231, 1.234, 1.231))",
+    "close <- data.frame(amount = c(1 + 1e-10, 1 + 2e-10, 1 + 1e-10))",
+    "pairs <- data.frame(k = rep(seq_len(257), each = 2))",
+    "over <- data.frame(v = rep.int(1L, 100001L))",
+    "nested <- data.frame(id = c(1L, 1L))",
+    'nested$payload <- I(list("secret-nest", "secret-nest"))',
+    "empty <- data.frame(id = integer())",
+  ].join("\n");
+  const page = {
+    op: "duplicateGroups", name: "jb_dup",
+    limit: 1, offset: 0, sortColumn: 3, descending: true,
+  };
+  const requests = [
+    execute(setup),
+    { op: "table", name: "jb_dup", limit: 1, offset: 0, sortColumn: 3, descending: true },
+    page,
+    { ...page, keyColumns: [4] },
+    { ...page, filters: [{ column: 1, op: "eq", value: "2" }] },
+    { op: "duplicateGroups", name: "edge" },
+    { op: "duplicateGroups", name: "close", limit: 1, offset: 1 },
+    { op: "duplicateGroups", name: "pairs", limit: 1 },
+    { op: "duplicateGroups", name: "over", limit: 1, offset: 0 },
+    { op: "duplicateGroups", name: "nested" },
+    { op: "duplicateGroups", name: "nested", keyColumns: [1] },
+    { op: "duplicateGroups", name: "empty" },
+    { op: "duplicateGroups", name: "jb_dup", keyColumns: [99] },
+    { ...page, code: 'injected <- "secret-code"' },
+    execute('View(data.frame(amount = c(1.231, 1.234, 1.231)), "snap")'),
+  ];
+  const viewID = String(requests.length);
+  requests.push(
+    { op: "duplicateGroups", name: "snap", previewID: viewID, limit: 1, sortColumn: 1, descending: true },
+    execute([
+      "cat(nrow(jb_dup),",
+      "identical(rownames(jb_dup)[2], rownames(jb_dup)[9]),",
+      "identical(rownames(jb_dup)[2], rownames(jb_dup)[10]),",
+      'exists("injected", inherits = FALSE),',
+      ".subset2(jb_dup, 3L)[[1]], sep = \"|\")",
+    ].join(" ")),
+  );
+  const [
+    created, tablePage, whole, byNote, filtered, edge, close, pairs, over,
+    nested, nestedKey, empty, badKey, refused, viewed, snap, state,
+  ] = run(...requests);
+  assert.ok(created.ok, created.error);
+  assert.ok(tablePage.ok, tablePage.error);
+  assert.equal(tablePage.table.rows.length, 1);
+  assert.equal(tablePage.table.total, 11);
+  assert.equal(whole.ok, true, whole.error);
+  assert.equal(whole.output, "");
+  assert.equal(whole.table, undefined);
+  // Copies of rows 2 and 6 keep distinct row names. All six fields still group them.
+  assert.deepEqual(whole.duplicateGroups, {
+    rows: 11,
+    columns: 6,
+    groups: 2,
+    extra: 3,
+    involved: 5,
+    duplicates: [
+      { rows: [2, 9, 10] },
+      { rows: [6, 11] },
+    ],
+  });
+  assert.equal(byNote.ok, true, byNote.error);
+  assert.deepEqual(byNote.duplicateGroups, {
+    rows: 11,
+    columns: 1,
+    groups: 2,
+    extra: 4,
+    involved: 6,
+    duplicates: [
+      { rows: [2, 9, 10] },
+      { rows: [5, 6, 11] },
+    ],
+  });
+  assert.equal(filtered.ok, true, filtered.error);
+  assert.deepEqual(filtered.duplicateGroups, {
+    rows: 3,
+    columns: 6,
+    groups: 1,
+    extra: 2,
+    involved: 3,
+    duplicates: [{ rows: [2, 9, 10] }],
+  });
+  // 1.231 and 1.234 both display as 1.23. Stored values stay apart.
+  assert.equal(edge.ok, true, edge.error);
+  assert.deepEqual(edge.duplicateGroups, {
+    rows: 3, columns: 1, groups: 1, extra: 1, involved: 2,
+    duplicates: [{ rows: [1, 3] }],
+  });
+  // format() prints both nearby values as 1. The middle row is the page offset would show.
+  assert.equal(close.ok, true, close.error);
+  assert.deepEqual(close.duplicateGroups, {
+    rows: 3, columns: 1, groups: 1, extra: 1, involved: 2,
+    duplicates: [{ rows: [1, 3] }],
+  });
+  assert.equal(pairs.ok, true, pairs.error);
+  assert.deepEqual(pairs.duplicateGroups, { rows: 514, truncated: true });
+  assert.equal(pairs.duplicateGroups.groups, undefined);
+  assert.equal(pairs.duplicateGroups.duplicates, undefined);
+  assert.equal(over.ok, true, over.error);
+  assert.deepEqual(over.duplicateGroups, { rows: 100001, truncated: true });
+  assert.equal(over.duplicateGroups.groups, undefined);
+  assert.equal(over.duplicateGroups.extra, undefined);
+  assert.equal(over.duplicateGroups.involved, undefined);
+  assert.equal(over.duplicateGroups.duplicates, undefined);
+  assert.equal(nested.ok, true, nested.error);
+  assert.deepEqual(nested.duplicateGroups, { rows: 2, columns: 2, nested: true });
+  assert.equal(nested.duplicateGroups.groups, undefined);
+  assert.equal(nested.duplicateGroups.duplicates, undefined);
+  assert.equal(nestedKey.ok, true, nestedKey.error);
+  assert.deepEqual(nestedKey.duplicateGroups, {
+    rows: 2, columns: 1, groups: 1, extra: 1, involved: 2,
+    duplicates: [{ rows: [1, 2] }],
+  });
+  assert.equal(empty.ok, true, empty.error);
+  assert.deepEqual(empty.duplicateGroups, {
+    rows: 0, columns: 1, groups: 0, extra: 0, involved: 0, duplicates: [],
+  });
+  assert.equal(badKey.ok, false, badKey.error);
+  assert.match(badKey.error, /Invalid index/);
+  assert.equal(badKey.duplicateGroups, undefined);
+  assert.equal(refused.ok, false, refused.output);
+  assert.match(refused.error, /do not run code/);
+  assert.equal(refused.duplicateGroups, undefined);
+  assert.ok(viewed.ok, viewed.error);
+  assert.equal(snap.ok, true, snap.error);
+  assert.deepEqual(snap.duplicateGroups, {
+    rows: 3, columns: 1, groups: 1, extra: 1, involved: 2,
+    duplicates: [{ rows: [1, 3] }],
+  });
+  assert.equal(state.ok, true, state.error);
+  assert.equal(state.output.replaceAll("\r\n", "\n").trim(), "11|FALSE|FALSE|FALSE|1");
+  const dumped = JSON.stringify([
+    whole.duplicateGroups, byNote.duplicateGroups, nested.duplicateGroups, snap.duplicateGroups,
+  ]);
+  assert.equal(dumped.includes("secret-nest"), false);
+  assert.equal(dumped.includes("secret-code"), false);
+  assert.equal(dumped.includes("case-02"), false);
+});

@@ -1848,6 +1848,124 @@ local({
     profile_texts(j, cell_text(picked))
   }
 
+  # Stored values only. Display text collapses 1.231 and 1.234, and it also
+  # collapses values that format() prints the same at the default digit count.
+  stored_column <- function(column) {
+    if (nested_column(column)) return(NULL)
+    if (inherits(column, "integer64")) stop("Cannot compare this column")
+    if (inherits(column, "factor")) return(unname(as.integer(column)))
+    if (inherits(column, "POSIXt") || inherits(column, "Date")) return(unname(as.numeric(column)))
+    if (inherits(column, "difftime") || inherits(column, "hms")) {
+      raw <- unclass(column)
+      if (!is.atomic(raw) || is.object(raw) || !is.null(dim(raw))) stop("Cannot compare this column")
+      return(unname(as.numeric(raw)))
+    }
+    if (is.object(column)) {
+      raw <- unclass(column)
+      if (!is.atomic(raw) || is.object(raw) || !is.null(dim(raw))) stop("Cannot compare this column")
+      column <- raw
+    }
+    if (!is.atomic(column)) stop("Cannot compare this column")
+    unname(column)
+  }
+
+  # NA matches NA. NaN matches NaN. Those two are not the same stored value.
+  values_match <- function(a, b) {
+    pair <- if (is.double(a)) {
+      (a == b) | (is.na(a) & is.na(b) & (is.nan(a) == is.nan(b)))
+    } else {
+      (a == b) | (is.na(a) & is.na(b))
+    }
+    pair[is.na(pair)] <- FALSE
+    pair
+  }
+
+  duplicate_key_columns <- function(request, width) {
+    keys <- request[["keyColumns"]]
+    if (is.null(keys)) {
+      if (!width) stop("Expected a column to compare")
+      return(seq_len(width))
+    }
+    if (!is.list(keys) || !is.null(names(keys)) || !length(keys) || length(keys) > width) {
+      stop("Expected one-based key columns")
+    }
+    cols <- vapply(keys, function(value) {
+      j <- index_field(value, maximum = width)
+      if (!j) stop("Expected a one-based column number")
+      j
+    }, integer(1L))
+    if (anyDuplicated(cols)) stop("Duplicate key column")
+    cols
+  }
+
+  # The page window is not the table. Limit and offset are ignored. Sort order
+  # and row names are not compared. A business key, when present, is another
+  # comparison. Past either cap, a partial group list would look complete.
+  duplicate_groups <- function(request, x) {
+    if (any(c("code", "run", "eval", "render", "knit") %in% names(request))) {
+      stop("Duplicate groups do not run code")
+    }
+    if (!is_table(x)) stop("Expected a data frame or matrix")
+    width <- ncol(x)
+    columns <- duplicate_key_columns(request, width)
+    selected <- matching_rows(x, table_rules(request, width))
+    n <- if (is.null(selected)) table_nrow(x) else length(selected)
+    row_cap <- 100000L
+    if (n > row_cap) return(list(rows = n, truncated = TRUE))
+    parts <- vector("list", length(columns))
+    for (i in seq_along(columns)) {
+      column <- profile_vector(x, columns[[i]], if (is.null(selected)) NULL else selected)
+      if (length(column) != n && !nested_column(column)) stop("Invalid table column length")
+      stored <- stored_column(column)
+      if (is.null(stored)) return(list(rows = n, columns = length(columns), nested = TRUE))
+      if (!typeof(stored) %in% c("logical", "integer", "double", "character")) {
+        stop("Cannot compare this column")
+      }
+      if (length(stored) != n) stop("Invalid table column length")
+      parts[[i]] <- stored
+    }
+    if (n < 2L) {
+      return(list(rows = n, columns = length(columns), groups = 0L, extra = 0L,
+                  involved = 0L, duplicates = list()))
+    }
+    names(parts) <- NULL
+    ord <- do.call(order, c(parts, list(na.last = TRUE)))
+    same <- rep(FALSE, n)
+    left <- ord[-n]
+    right <- ord[-1L]
+    eq <- rep(TRUE, n - 1L)
+    for (col in parts) eq <- eq & values_match(col[left], col[right])
+    same[-1L] <- eq
+    positions <- if (is.null(selected)) seq_len(n) else unname(selected)
+    sorted_pos <- positions[ord]
+    group_cap <- 256L
+    collected <- list()
+    over <- FALSE
+    i <- 1L
+    while (i <= n) {
+      j <- i
+      while (j < n && isTRUE(same[[j + 1L]])) j <- j + 1L
+      if (j > i) {
+        if (length(collected) >= group_cap) {
+          over <- TRUE
+          break
+        }
+        collected[[length(collected) + 1L]] <- unname(sort.int(sorted_pos[i:j]))
+      }
+      i <- j + 1L
+    }
+    if (over) return(list(rows = n, truncated = TRUE))
+    if (length(collected) > 1L) {
+      firsts <- vapply(collected, function(rows) rows[[1L]], integer(1L))
+      collected <- collected[order(firsts)]
+    }
+    involved <- 0L
+    for (rows in collected) involved <- involved + length(rows)
+    list(rows = n, columns = length(columns), groups = length(collected),
+         extra = involved - length(collected), involved = involved,
+         duplicates = lapply(collected, function(rows) list(rows = rows)))
+  }
+
   # Keep only the most recent row index, capped at 32 MiB plus a small key.
   # No references to the source table, full columns or cell text are retained.
   index_cache <- NULL
@@ -5104,7 +5222,7 @@ local({
 
   dispatch <- function(request) {
     op <- text_field(request$op, required = TRUE)
-    if (!op %in% c("columnValues", "columnProfile", "schema", "queryCode") && (op != "table" || flag(request$refresh))) index_cache <<- NULL
+    if (!op %in% c("columnValues", "columnProfile", "duplicateGroups", "schema", "queryCode") && (op != "table" || flag(request$refresh))) index_cache <<- NULL
     name <- text_field(request[["name"]])
     query <- text_field(request$query)
     path <- object_path(request[["objectPath"]])
@@ -5128,12 +5246,12 @@ local({
     if (!initialized && op != "stop") initialize_project(skip_renv)
     if (op %in% c("load", "execute")) resolved <<- list()
     if (nzchar(label) || op %in% c("environment", "resolveObject")) {
-      if (!op %in% c("environment", "resolveObject", "children", "objectFind", "inspect", "table", "columnValues", "columnProfile", "schema", "widget", "queryCode")) {
+      if (!op %in% c("environment", "resolveObject", "children", "objectFind", "inspect", "table", "columnValues", "columnProfile", "duplicateGroups", "schema", "widget", "queryCode")) {
         stop("This operation does not accept a package environment")
       }
       pkg <- package_source(label)
       env <- pkg$env
-      if (op != "environment" && !(op %in% c("table", "columnValues", "columnProfile", "schema", "queryCode") && nzchar(preview_id)) &&
+      if (op != "environment" && !(op %in% c("table", "columnValues", "columnProfile", "duplicateGroups", "schema", "queryCode") && nzchar(preview_id)) &&
           !name %in% pkg$members) stop("Expected an attached package object")
       reply$environment <<- label
     }
@@ -5213,6 +5331,10 @@ local({
       columnProfile = {
         source <- if (nzchar(preview_id)) lookup(name, preview_id, label) else object_value(name, path, env)
         reply$columnProfile <<- column_profile(request, source)
+      },
+      duplicateGroups = {
+        source <- if (nzchar(preview_id)) lookup(name, preview_id, label) else object_value(name, path, env)
+        reply$duplicateGroups <<- duplicate_groups(request, source)
       },
       table = {
         stable <- flag(request[["stableOnly"]])
@@ -5434,7 +5556,7 @@ local({
         reply$ok <<- FALSE
         reply$interrupted <<- TRUE
       }, error = function(e) {
-        if (!isTRUE(request$op %in% c("columnValues", "columnProfile", "schema", "queryCode"))) index_cache <<- NULL
+        if (!isTRUE(request$op %in% c("columnValues", "columnProfile", "duplicateGroups", "schema", "queryCode"))) index_cache <<- NULL
         reply$ok <<- FALSE
         reply$error <<- conditionMessage(e)
       })
