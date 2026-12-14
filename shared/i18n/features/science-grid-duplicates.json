@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.duplicates.open",
+      "description": "Column overview action that asks the session for duplicate groups",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.duplicates.title",
+      "description": "Title of the duplicate-groups panel",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.duplicates.help",
+      "description": "Explains that duplicate groups compare stored key columns across the whole table, not the loaded page",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.duplicates.summary",
+      "description": "Group, extra-row, and involved-record counts from one duplicateGroups reply",
+      "platforms": ["desktop"],
+      "parameters": {
+        "groups": "integer",
+        "extra": "integer",
+        "involved": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.duplicates.rows",
+      "description": "One duplicate group listed as source row numbers",
+      "platforms": ["desktop"],
+      "parameters": {
+        "rows": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.duplicates.offPage",
+      "description": "Key columns compared by duplicateGroups that are outside the loaded column window",
+      "platforms": ["desktop"],
+      "parameters": {
+        "columns": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.duplicates.offPageMany",
+      "description": "Short form when many key columns are outside the loaded column window",
+      "platforms": ["desktop"],
+      "parameters": {
+        "count": "integer",
+        "column": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.duplicates.truncated",
+      "description": "duplicateGroups stopped before a group list; a list in that payload is not shown",
+      "platforms": ["desktop"],
+      "parameters": {
+        "rows": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.duplicates.failed",
+      "description": "The session did not return duplicate groups and the grid is unchanged",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.duplicates.nested",
+      "description": "A nested key column has no duplicate groups",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.duplicates.open": "Duplicate records",
+      "desktop.science.grid.duplicates.title": "Duplicate groups",
+      "desktop.science.grid.duplicates.help": "Compares stored values in the key columns across the whole table. The loaded page, its limit, offset, and sort are not this scan. Row names are not compared. A stopped scan does not list groups.",
+      "desktop.science.grid.duplicates.summary": "{groups} groups, {extra} extra duplicates, {involved} records.",
+      "desktop.science.grid.duplicates.rows": "Rows {rows}.",
+      "desktop.science.grid.duplicates.offPage": "Key columns not on this page: {columns}.",
+      "desktop.science.grid.duplicates.offPageMany": "{count} key columns are not on this page, including column {column}.",
+      "desktop.science.grid.duplicates.truncated": "The scan stopped at {rows} rows. There is no group list.",
+      "desktop.science.grid.duplicates.failed": "Duplicate groups were not returned. The grid is unchanged.",
+      "desktop.science.grid.duplicates.nested": "A nested column has no duplicate groups."
+    },
+    "zh-CN": {
+      "desktop.science.grid.duplicates.open": "重复记录",
+      "desktop.science.grid.duplicates.title": "重复组",
+      "desktop.science.grid.duplicates.help": "按主键列的存储值比较整表。已加载页、行数上限、偏移和排序都不是这次扫描。行名不参与比较。停止的扫描不列出重复组。",
+      "desktop.science.grid.duplicates.summary": "{groups} 组，{extra} 条额外重复，{involved} 条涉及记录。",
+      "desktop.science.grid.duplicates.rows": "第 {rows} 行。",
+      "desktop.science.grid.duplicates.offPage": "不在当前页上的主键列：{columns}。",
+      "desktop.science.grid.duplicates.offPageMany": "有 {count} 个主键列不在当前页上，其中包括第 {column} 列。",
+      "desktop.science.grid.duplicates.truncated": "扫描在 {rows} 行停止，没有重复组列表。",
+      "desktop.science.grid.duplicates.failed": "没有返回重复组，网格保持不变。",
+      "desktop.science.grid.duplicates.nested": "嵌套列没有重复组。"
+    }
+  }
+}

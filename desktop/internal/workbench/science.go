@@ -540,6 +540,12 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		a.receiveScienceColumnRange(p, tab, req, r)
 		return
 	}
+	if req.Op == "duplicateGroups" && err == nil {
+		// Whole-table groups stay on this grid. The reply must not publish a
+		// page, replace the object list, or run submitted code.
+		a.receiveScienceDuplicateGroups(p, tab, req, r)
+		return
+	}
 	if err == nil && r.ConsoleIndex != nil && s.active() == &integrations.R {
 		s.consoleIndex.Update(r.ConsoleIndex)
 		s.panels.suggestions.close()

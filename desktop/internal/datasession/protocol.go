@@ -55,18 +55,19 @@ type Request struct {
 	interrupt    *Interrupt
 	Complete     bool `json:"-"`
 	// Desktop routing state must never be serialized to the interpreter.
-	FlowStep     string `json:"-"`
-	AgentCall    string `json:"-"`
-	Silent       bool   `json:"-"`
-	ObjectKey    int    `json:"-"`
-	ValueToken   uint64 `json:"-"`
-	CatalogToken uint64 `json:"-"` // Only the requesting grid can accept a schema or column jump.
-	ProfileToken uint64 `json:"-"` // Only the requesting grid can accept a column summary.
-	ColumnToken  uint64 `json:"-"` // Only the requesting column summary can accept a columnProfile reply.
-	RangeToken   uint64 `json:"-"` // Only the requesting column summary can accept a columnRange reply.
-	QueryToken   uint64 `json:"-"` // Only the requesting grid can accept a queryCode reply.
-	JobToken     uint64 `json:"-"` // Only the requesting console can accept a jobStart, jobStatus, jobRerun, or jobImport reply.
-	FindToken    uint64 `json:"-"` // Only the requesting variables tree can accept an objectFind reply.
+	FlowStep       string `json:"-"`
+	AgentCall      string `json:"-"`
+	Silent         bool   `json:"-"`
+	ObjectKey      int    `json:"-"`
+	ValueToken     uint64 `json:"-"`
+	CatalogToken   uint64 `json:"-"` // Only the requesting grid can accept a schema or column jump.
+	ProfileToken   uint64 `json:"-"` // Only the requesting grid can accept a column summary.
+	ColumnToken    uint64 `json:"-"` // Only the requesting column summary can accept a columnProfile reply.
+	RangeToken     uint64 `json:"-"` // Only the requesting column summary can accept a columnRange reply.
+	DuplicateToken uint64 `json:"-"` // Only the requesting grid can accept a duplicateGroups reply.
+	QueryToken     uint64 `json:"-"` // Only the requesting grid can accept a queryCode reply.
+	JobToken       uint64 `json:"-"` // Only the requesting console can accept a jobStart, jobStatus, jobRerun, or jobImport reply.
+	FindToken      uint64 `json:"-"` // Only the requesting variables tree can accept an objectFind reply.
 	// The ordered draft is needed only while some rules are paused. Filters
 	// always contains only the active subset consumed by the interpreter.
 	FilterDraft []Filter `json:"-"`
@@ -88,7 +89,10 @@ type Request struct {
 	// RangeColumn is the one-based column for columnRange. The page window,
 	// sort, query and filters are not part of that request: any of them would
 	// shrink the endpoints to the current grid.
-	RangeColumn int    `json:"rangeColumn,omitempty"`
+	RangeColumn int `json:"rangeColumn,omitempty"`
+	// KeyColumns are the one-based columns for duplicateGroups. The page
+	// window, limit, offset, and sort are not part of that request.
+	KeyColumns  []int  `json:"keyColumns,omitempty"`
 	ValueSearch string `json:"valueSearch,omitempty"`
 	Refresh     bool   `json:"refresh,omitempty"`
 	PreviewID   string `json:"previewID,omitempty"`
@@ -164,6 +168,10 @@ type Response struct {
 	// grid are not applied. Truncated means the session stopped without
 	// endpoints. Those endpoints are not taken from the page.
 	ColumnRange *ColumnRange `json:"columnRange,omitempty"`
+	// DuplicateGroups is the session's scan of the key columns. Rows is the
+	// whole comparison, not the loaded page. Truncated means the session
+	// stopped without a group list. A list in that same payload is not shown.
+	DuplicateGroups *DuplicateGroups `json:"duplicateGroups,omitempty"`
 	// QueryCode is the R expression for the accepted filters, sort and search.
 	// The session does not execute it. QueryUnnamed means the preview has no
 	// binding, so the display title must not be copied as that expression.
@@ -259,6 +267,25 @@ type HelpLink struct {
 	Package string `json:"package"`
 	Topic   string `json:"topic"`
 	Title   string `json:"title"`
+}
+
+// DuplicateGroups is one duplicateGroups answer. Groups, Extra, Involved,
+// and Duplicates arrive together when the scan finishes. A missing field is
+// absent, not zero. Truncated answers have no group list.
+type DuplicateGroups struct {
+	Rows       int              `json:"rows"`
+	Columns    int              `json:"columns,omitempty"`
+	Truncated  bool             `json:"truncated,omitempty"`
+	Nested     bool             `json:"nested,omitempty"`
+	Groups     *int             `json:"groups,omitempty"`
+	Extra      *int             `json:"extra,omitempty"`
+	Involved   *int             `json:"involved,omitempty"`
+	Duplicates []DuplicateGroup `json:"duplicates,omitempty"`
+}
+
+// DuplicateGroup is one set of one-based source rows that share stored values.
+type DuplicateGroup struct {
+	Rows []int `json:"rows"`
 }
 
 // ColumnRange is the session's range for one column. Rows is the whole

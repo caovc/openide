@@ -21,19 +21,21 @@ const (
 )
 
 type gridOverview struct {
-	open       bool
-	profile    *gridProfileView
-	quality    *gridQuality
-	refocus    bool
-	keep       bool
-	order      gridOverviewOrder
-	keepColumn int
-	fields     ui.ListState
-	search     ui.Field
-	query      string
-	matches    []int // schema order, zero-based indices within overviewColumns
-	shown      []int // display permutation of matches; nil keeps schema order
-	duplicates map[string]int
+	open          bool
+	profile       *gridProfileView
+	quality       *gridQuality
+	duplicateOpen bool
+	duplicateScan *gridDuplicateScan
+	refocus       bool
+	keep          bool
+	order         gridOverviewOrder
+	keepColumn    int
+	fields        ui.ListState
+	search        ui.Field
+	query         string
+	matches       []int // schema order, zero-based indices within overviewColumns
+	shown         []int // display permutation of matches; nil keeps schema order
+	duplicates    map[string]int
 }
 
 func (g *scienceGrid) overviewColumns() ([]datasession.Column, int) {
@@ -233,6 +235,8 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 		o.open = !o.open
 		if o.open {
 			o.profile, o.quality, o.refocus = nil, nil, false
+			o.duplicateOpen = false
+			o.duplicateScan = nil
 			o.search.SetText("")
 		}
 	}
@@ -244,11 +248,19 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 	if o.quality != nil && !o.quality.current(g) {
 		o.quality = nil
 	}
+	if o.duplicateOpen && (g.page == nil || g.stale || g.page.Stale || o.duplicateScan == nil) {
+		o.duplicateOpen = false
+		o.duplicateScan = nil
+	}
 	spec := ui.PopoverSpec{Width: min(364, max(1, bounds.Width-16)), Align: ui.End, Padding: 6, InitialFocusID: searchID}
-	if o.profile != nil || o.quality != nil {
+	if o.profile != nil || o.quality != nil || o.duplicateOpen {
 		spec.InitialFocusID = gfx.ID{}
 	}
 	ui.Popover(c, trigger, &o.open, spec, func() {
+		if o.duplicateOpen {
+			a.scienceGridDuplicates(c, g, busy, send)
+			return
+		}
 		if o.profile != nil {
 			a.scienceGridProfile(c, g, bounds.Height, busy, send)
 			return
@@ -274,7 +286,16 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 			if a.gridOverviewAction(c.Part("quality"), rates, icons.CircleAlert, icons.ChevronRight, len(g.page.Columns) == 0 || g.stale || g.page.Stale) {
 				o.showQuality(g)
 			}
-			reserved := float32(293)
+			duplicates := i18n.Shared(lang, "desktop.science.grid.duplicates.open")
+			ready := a.duplicateGroupsReady(g, busy)
+			if a.gridOverviewAction(c.Part("duplicates"), duplicates, icons.Copy, icons.ChevronRight, !ready) && ready {
+				a.performed("science.grid.duplicateGroups", surfaceButton)
+				o.showDuplicates(g)
+				// Send in this build. The panel itself is drawn on the next
+				// one, and a later paint must not start a second scan.
+				a.offerDuplicateGroups(g, busy, send)
+			}
+			reserved := float32(326)
 			if g.page.TotalColumns > len(g.page.Columns) {
 				a.gridCatalogScope(c.Part("scope"), g, busy, send)
 				reserved += 35

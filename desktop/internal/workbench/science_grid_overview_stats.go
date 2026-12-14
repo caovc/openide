@@ -35,6 +35,8 @@ func (o *gridOverview) showProfile(g *scienceGrid, index int) {
 		return
 	}
 	o.quality = nil
+	o.duplicateOpen = false
+	o.duplicateScan = nil
 	// Formatted SAS dates may look like ordinary serial numbers.
 	// Compare their displayed values without interpreting their units.
 	o.profile = &gridProfileView{

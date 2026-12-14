@@ -50,6 +50,8 @@ func (o *gridOverview) showQuality(g *scienceGrid) {
 		return
 	}
 	o.profile = nil
+	o.duplicateOpen = false
+	o.duplicateScan = nil
 	o.quality = gridQualityOf(g)
 }
 
