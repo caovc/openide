@@ -26,18 +26,32 @@
       "parameters": {
         "rows": "integer"
       }
+    },
+    {
+      "id": "desktop.science.grid.columnProfile.fences",
+      "description": "Quartiles, fences, and outside count from one columnProfile reply for every matching row",
+      "platforms": ["desktop"],
+      "parameters": {
+        "q1": "string",
+        "q3": "string",
+        "lower": "string",
+        "upper": "string",
+        "outside": "integer"
+      }
     }
   ],
   "locales": {
     "en-US": {
       "desktop.science.grid.columnProfile.matches": "All matching rows · {rows} rows · {valid} valid, {missing} missing",
       "desktop.science.grid.columnProfile.mean": "Mean {mean}",
-      "desktop.science.grid.columnProfile.truncated": "This column has {rows} matching rows. The summary stopped, so there is no mean."
+      "desktop.science.grid.columnProfile.truncated": "This column has {rows} matching rows. The summary stopped, so there is no mean.",
+      "desktop.science.grid.columnProfile.fences": "Q1 {q1}, Q3 {q3}, fences {lower} to {upper}, {outside} outside."
     },
     "zh-CN": {
       "desktop.science.grid.columnProfile.matches": "全部匹配行 · {rows} 行 · 有效 {valid}，缺失 {missing}",
       "desktop.science.grid.columnProfile.mean": "均值 {mean}",
-      "desktop.science.grid.columnProfile.truncated": "这一列有 {rows} 行匹配。摘要已停止，没有均值。"
+      "desktop.science.grid.columnProfile.truncated": "这一列有 {rows} 行匹配。摘要已停止，没有均值。",
+      "desktop.science.grid.columnProfile.fences": "Q1 {q1}，Q3 {q3}，围栏 {lower} 到 {upper}，越界 {outside}。"
     }
   }
 }

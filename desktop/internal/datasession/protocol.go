@@ -279,7 +279,9 @@ type ColumnRange struct {
 
 // ColumnProfile is the session's summary of one column. Rows is every
 // matching row, not the loaded page. When Truncated is set, the session
-// did not return a mean.
+// did not return a mean or quartile fences. Q1, Q3, LowerFence, UpperFence,
+// and Outside arrive together for a finished numeric column. A missing
+// field is absent, not zero, and the workbench does not fill it in.
 type ColumnProfile struct {
 	Column      int      `json:"column"`
 	Rows        int      `json:"rows"`
@@ -293,6 +295,11 @@ type ColumnProfile struct {
 	Minimum     *float64 `json:"minimum,omitempty"`
 	Maximum     *float64 `json:"maximum,omitempty"`
 	Mean        *float64 `json:"mean,omitempty"`
+	Q1          *float64 `json:"q1,omitempty"`
+	Q3          *float64 `json:"q3,omitempty"`
+	LowerFence  *float64 `json:"lowerFence,omitempty"`
+	UpperFence  *float64 `json:"upperFence,omitempty"`
+	Outside     *int     `json:"outside,omitempty"`
 }
 
 // ObjectFind is one page from the session's objectFind operation. The query

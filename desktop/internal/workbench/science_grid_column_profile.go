@@ -11,17 +11,22 @@ import (
 )
 
 // gridMatchedProfile is one columnProfile answer. It describes every matching
-// row. The loaded page keeps its own summary. A truncated answer has no mean,
-// and a later paint does not ask for another slice or copy the page mean.
+// row. The loaded page keeps its own summary and its own fences. A truncated
+// answer has no mean and no fence figures, even when the payload contains
+// them. A later paint does not ask for another slice or copy the page mean.
 type gridMatchedProfile struct {
-	token                uint64
-	answered             bool
-	truncated, nested    bool
-	failed               bool
-	rows, valid, missing int
-	hasCounts            bool
-	mean                 float64
-	hasMean              bool
+	token                  uint64
+	answered               bool
+	truncated, nested      bool
+	failed                 bool
+	rows, valid, missing   int
+	hasCounts              bool
+	mean                   float64
+	hasMean                bool
+	q1, q3                 float64
+	lowerFence, upperFence float64
+	outside                int
+	hasFences              bool
 }
 
 // Column-profile replies stay on the desktop. The interpreter never sees the token.
@@ -75,7 +80,12 @@ func (p *gridProfileView) acceptColumnProfile(req datasession.Request, reply dat
 	p.matched.failed = false
 	p.matched.hasCounts = false
 	p.matched.hasMean = false
+	p.matched.hasFences = false
 	p.matched.rows, p.matched.valid, p.matched.missing = 0, 0, 0
+	p.matched.mean = 0
+	p.matched.q1, p.matched.q3 = 0, 0
+	p.matched.lowerFence, p.matched.upperFence = 0, 0
+	p.matched.outside = 0
 	if reply.Interrupted {
 		return true
 	}
@@ -85,7 +95,8 @@ func (p *gridProfileView) acceptColumnProfile(req datasession.Request, reply dat
 		return true
 	}
 	p.matched.rows = got.Rows
-	// The session stopped. A mean in the same payload is not the column.
+	// The session stopped. A mean or fence figure in the same payload is not
+	// the column, so this answer keeps none of them.
 	if got.Truncated {
 		p.matched.truncated = true
 		return true
@@ -102,6 +113,16 @@ func (p *gridProfileView) acceptColumnProfile(req datasession.Request, reply dat
 	if got.Mean != nil {
 		p.matched.mean = *got.Mean
 		p.matched.hasMean = true
+	}
+	// All five fields arrive together. A missing one is not stored as zero,
+	// and these numbers are not recomputed from the loaded page.
+	if got.Q1 != nil && got.Q3 != nil && got.LowerFence != nil && got.UpperFence != nil && got.Outside != nil {
+		p.matched.q1 = *got.Q1
+		p.matched.q3 = *got.Q3
+		p.matched.lowerFence = *got.LowerFence
+		p.matched.upperFence = *got.UpperFence
+		p.matched.outside = *got.Outside
+		p.matched.hasFences = true
 	}
 	return true
 }
@@ -142,6 +163,7 @@ func (a *App) gridColumnProfileSummary(c ui.C, g *scienceGrid) {
 		case m.failed:
 			note(i18n.Shared(lang, "desktop.science.grid.profileScope.failed"))
 		case m.truncated:
+			// Fence figures carried beside the stop flag stay off this line.
 			note(i18n.SharedFormat(lang, "desktop.science.grid.columnProfile.truncated", map[string]string{
 				"rows": strconv.Itoa(m.rows),
 			}))
@@ -154,6 +176,13 @@ func (a *App) gridColumnProfileSummary(c ui.C, g *scienceGrid) {
 			if m.hasMean {
 				note(i18n.SharedFormat(lang, "desktop.science.grid.columnProfile.mean", map[string]string{
 					"mean": columnProfileMeanText(m.mean),
+				}))
+			}
+			if m.hasFences {
+				note(i18n.SharedFormat(lang, "desktop.science.grid.columnProfile.fences", map[string]string{
+					"q1": columnProfileMeanText(m.q1), "q3": columnProfileMeanText(m.q3),
+					"lower": columnProfileMeanText(m.lowerFence), "upper": columnProfileMeanText(m.upperFence),
+					"outside": strconv.Itoa(m.outside),
 				}))
 			}
 		}
