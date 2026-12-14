@@ -27,6 +27,7 @@ type gridProfileView struct {
 	wholeFailed              bool
 	wholeUnavailable         bool
 	matched                  gridMatchedProfile
+	columnRange              gridColumnRange
 }
 
 func (o *gridOverview) showProfile(g *scienceGrid, index int) {
@@ -67,6 +68,7 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 			note := func(text string) {
 				ui.Paragraph(c, text, 0).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
 			}
+			a.gridColumnRange(c, g, busy, send)
 			a.gridColumnProfileSummary(c, g)
 			a.gridProfileWhole(c, g)
 			switch {

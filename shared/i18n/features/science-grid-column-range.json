@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.columnRange.open",
+      "description": "Asks the session for one column's unfiltered minimum and maximum",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.columnRange.hint",
+      "description": "Explains that the column range ignores the current filter and the loaded page",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.columnRange.span",
+      "description": "Finite minimum and maximum returned by columnRange for the whole column",
+      "platforms": ["desktop"],
+      "parameters": {
+        "minimum": "string",
+        "maximum": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.columnRange.truncated",
+      "description": "columnRange stopped before any endpoints; the loaded page is not used instead",
+      "platforms": ["desktop"],
+      "parameters": {
+        "rows": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.columnRange.none",
+      "description": "columnRange finished without a finite minimum and maximum",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.columnRange.failed",
+      "description": "The column range was not returned and the grid was left unchanged",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.columnRange.open": "Column range",
+      "desktop.science.grid.columnRange.hint": "The minimum and maximum come from the whole column. The current filter and this page do not change them.",
+      "desktop.science.grid.columnRange.span": "Minimum {minimum} · maximum {maximum}",
+      "desktop.science.grid.columnRange.truncated": "This column has {rows} rows. The range stopped, so there is no minimum or maximum.",
+      "desktop.science.grid.columnRange.none": "This column has no finite minimum or maximum.",
+      "desktop.science.grid.columnRange.failed": "The column range was not returned. The grid is unchanged."
+    },
+    "zh-CN": {
+      "desktop.science.grid.columnRange.open": "列范围",
+      "desktop.science.grid.columnRange.hint": "最小值和最大值来自整列。当前筛选和这一页不会改变它们。",
+      "desktop.science.grid.columnRange.span": "最小值 {minimum} · 最大值 {maximum}",
+      "desktop.science.grid.columnRange.truncated": "这一列有 {rows} 行。范围已停止，没有最小值或最大值。",
+      "desktop.science.grid.columnRange.none": "这一列没有有限的最小值或最大值。",
+      "desktop.science.grid.columnRange.failed": "没有返回这一列的范围，网格保持不变。"
+    }
+  }
+}
