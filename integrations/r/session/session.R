@@ -3773,26 +3773,40 @@ local({
     invisible(TRUE)
   }
 
-  # A background job is another Rscript process. It does not receive the
-  # foreground global environment, and nothing it assigns is written back.
-  # Choosing an import target is a separate step, so this operation never
-  # copies a result into the session. Its stdin is closed, so it cannot
-  # read session requests. On Unix it also gets its own process group, so a
-  # foreground interrupt is not delivered to it. Cancel, stop, and a normal
-  # process exit still terminate it.
+  # A background job is another Rscript --vanilla process. It does not
+  # receive the foreground global environment. Launch, preview, and rerun do
+  # not copy its assignments back. A later jobImport with an explicit name
+  # list copies only those finished ordinary values. Its stdin is closed, so
+  # it cannot read session requests. On Unix it also gets its own process
+  # group, so a foreground interrupt is not delivered to it. Cancel, stop,
+  # and a normal process exit still terminate it.
   jobs <- list()
   job_seq <- 0L
   job_limit <- 8L
-  # Names past this cap are omitted. The list never stores values, so a
-  # later preview cannot force a promise by reading what the job wrote.
-  # The child may record an integer percent. That name stays off its global
-  # environment, and this process does not copy values, history, or a workspace.
+  # Names past this cap are omitted from the object list. That list never
+  # stores values, so a preview cannot force a promise by reading it.
+  # Ordinary values are written beside it and unserialized only when a copy
+  # names them. Active bindings and promises are not written and are not
+  # forced. The child may record an integer percent. That name stays off its
+  # global environment. Copying does not run .Rprofile, load history, or
+  # restore a workspace.
   job_object_limit <- 1024L
+  job_value_limit <- 8L * 1024L * 1024L
+  job_values_limit <- 32L * 1024L * 1024L
   job_wrapper_lines <- c(
     "local({",
     "  args <- commandArgs(trailingOnly = TRUE)",
     "  if (length(args) != 3L) quit(save = \"no\", status = 2L)",
     "  status <- 0L",
+    "  kept_serialize <- base::serialize",
+    "  kept_get <- base::get",
+    "  kept_writeBin <- base::writeBin",
+    "  kept_writeLines <- base::writeLines",
+    "  kept_file <- base::file",
+    "  kept_close <- base::close",
+    "  for (kept_name in c('kept_serialize', 'kept_get', 'kept_writeBin', 'kept_writeLines', 'kept_file', 'kept_close')) {",
+    "    lockBinding(kept_name, environment())",
+    "  }",
     "  progress_file <- sub('[.]exit$', '.progress', args[[2L]])",
     "  if (grepl('^job-[0-9]+[.]exit$', basename(args[[2L]])) &&",
     "      identical(dirname(progress_file), dirname(args[[2L]])) &&",
@@ -3822,15 +3836,26 @@ local({
     "  tryCatch(local({",
     "    exit <- args[[2L]]",
     "    objects <- sub('[.]exit$', '.objects', exit)",
+    "    values <- sub('[.]exit$', '.values', exit)",
     "    if (!grepl('^job-[0-9]+[.]exit$', basename(exit)) || !identical(dirname(objects), dirname(exit))) return()",
     "    link <- suppressWarnings(Sys.readlink(objects))",
     "    info <- suppressWarnings(file.info(objects, extra_cols = FALSE))",
     "    if ((length(link) == 1L && !is.na(link) && nzchar(link)) ||",
     "        length(info$isdir) != 1L || is.na(info$isdir[[1L]]) || isTRUE(info$isdir[[1L]])) return()",
+    "    values_ok <- grepl('^job-[0-9]+[.]values$', basename(values)) && identical(dirname(values), dirname(exit))",
+    "    if (values_ok) {",
+    "      vlink <- suppressWarnings(Sys.readlink(values))",
+    "      vinfo <- suppressWarnings(file.info(values, extra_cols = FALSE))",
+    "      if ((length(vlink) == 1L && !is.na(vlink) && nzchar(vlink)) ||",
+    "          length(vinfo$isdir) != 1L || is.na(vinfo$isdir[[1L]]) || isTRUE(vinfo$isdir[[1L]])) values_ok <- FALSE",
+    "    }",
     "    found <- ls(envir = globalenv(), all.names = TRUE)",
     paste0("    truncated <- length(found) > ", job_object_limit, "L"),
     paste0("    if (truncated) found <- utils::head(found, ", job_object_limit, "L)"),
     "    lines <- 'openide-job-objects-v1'",
+    "    payloads <- list()",
+    "    payload_names <- character()",
+    "    written <- nchar('openide-job-values-v1', type = 'bytes') + 1L",
     "    for (name in found) {",
     "      if (!is.character(name) || length(name) != 1L || is.na(name) || !nzchar(name)) next",
     "      if (nchar(name, type = 'bytes') > 256L || Encoding(name) == 'bytes' || !validUTF8(name)) next",
@@ -3848,17 +3873,43 @@ local({
     "          kind <- 'promise'",
     "        } else {",
     "          value <- substitute(item, frame)",
-    "          if ((is.call(value) || is.symbol(value)) && !is.object(value)) kind <- 'promise'",
+    "          if ((is.call(value) || is.symbol(value)) && !is.object(value)) {",
+    "            kind <- 'promise'",
+    "          } else if (isTRUE(values_ok)) {",
+    "            blob <- tryCatch(kept_serialize(kept_get('item', envir = frame, inherits = FALSE), NULL, version = 2), error = function(e) NULL)",
+    paste0("            if (is.raw(blob) && length(blob) >= 1L && length(blob) <= ", job_value_limit, "L) {"),
+    "              name_bytes <- charToRaw(enc2utf8(name))",
+    "              extra <- 8L + length(name_bytes) + length(blob)",
+    paste0("              if (written + extra <= ", job_values_limit, "L) {"),
+    "                payloads[[length(payloads) + 1L]] <- blob",
+    "                payload_names[[length(payload_names) + 1L]] <- name",
+    "                written <- written + extra",
+    "              }",
+    "            }",
+    "          }",
     "        }",
     "      }",
     "      lines <- c(lines, paste(kind, encodeString(enc2utf8(name), quote = '\"'), sep = '\\t'))",
     "    }",
     "    if (truncated) lines <- c(lines, 'truncated')",
-    "    con <- file(objects, open = 'wb')",
-    "    on.exit(close(con), add = TRUE)",
-    "    writeLines(lines, con, useBytes = TRUE)",
+    "    con <- kept_file(objects, open = 'wb')",
+    "    on.exit(kept_close(con), add = TRUE)",
+    "    kept_writeLines(lines, con, useBytes = TRUE)",
+    "    if (isTRUE(values_ok)) {",
+    "      vcon <- kept_file(values, open = 'wb')",
+    "      on.exit(kept_close(vcon), add = TRUE)",
+    "      kept_writeLines('openide-job-values-v1', vcon, useBytes = TRUE)",
+    "      for (i in seq_along(payloads)) {",
+    "        name_bytes <- charToRaw(enc2utf8(payload_names[[i]]))",
+    "        blob <- payloads[[i]]",
+    "        kept_writeBin(as.integer(length(name_bytes)), vcon, size = 4L, endian = 'little')",
+    "        kept_writeBin(name_bytes, vcon)",
+    "        kept_writeBin(as.integer(length(blob)), vcon, size = 4L, endian = 'little')",
+    "        kept_writeBin(blob, vcon)",
+    "      }",
+    "    }",
     "  }), error = function(e) NULL)",
-    "  writeLines(as.character(status), args[[2L]])",
+    "  kept_writeLines(as.character(status), args[[2L]])",
     "})",
     "quit(save = \"no\")"
   )
@@ -4062,7 +4113,7 @@ local({
     while (length(jobs) >= job_limit) {
       oldest <- names(jobs)[[1L]]
       item <- jobs[[oldest]]
-      unlink(c(item$log, item$exit, item$pidfile, item$objects, item$progress), expand = FALSE)
+      unlink(c(item$log, item$exit, item$pidfile, item$objects, item$progress, item$values), expand = FALSE)
       jobs[[oldest]] <<- NULL
     }
   }
@@ -4204,22 +4255,152 @@ local({
     out
   }
 
-  # A named target only narrows the preview. Copying values, including into
-  # an existing or active binding, stays refused until a later import step.
+  # free: the name is not in the foreground. value: an ordinary binding.
+  # active, promise, and locked are reported and left untouched. None of
+  # these checks evaluate the binding.
+  job_foreground_slot <- function(name) {
+    if (!base::exists(name, envir = .GlobalEnv, inherits = FALSE)) return("free")
+    if (base::bindingIsActive(name, .GlobalEnv)) return("active")
+    if (base::bindingIsLocked(name, .GlobalEnv)) return("locked")
+    frame <- new.env(hash = FALSE, parent = emptyenv())
+    copied <- base::tryCatch({
+      .Internal(importIntoEnv(frame, "item", .GlobalEnv, name))
+      TRUE
+    }, error = function(e) FALSE)
+    if (!isTRUE(copied)) return("promise")
+    bound <- base::substitute(item, frame)
+    if ((base::is.call(bound) || base::is.symbol(bound)) && !base::is.object(bound)) return("promise")
+    "value"
+  }
+
+  # Read one framed file and unserialize only the requested names. Other
+  # payloads stay raw bytes, so an unlisted secret is not turned into a value.
+  job_load_values <- function(path, wanted) {
+    if (!is.character(path) || length(path) != 1L || is.na(path) || !nzchar(path)) {
+      stop("Job values are unreadable")
+    }
+    link <- suppressWarnings(Sys.readlink(path))
+    if (length(link) == 1L && !is.na(link) && nzchar(link)) stop("Job values are unreadable")
+    info <- suppressWarnings(file.info(path, extra_cols = FALSE))
+    if (length(info$isdir) != 1L || is.na(info$isdir[[1L]]) || isTRUE(info$isdir[[1L]])) {
+      stop("Job values are unreadable")
+    }
+    size <- info$size[[1L]]
+    if (length(size) != 1L || is.na(size) || size < 1L || size > job_values_limit) {
+      stop("Job values are unreadable")
+    }
+    raw <- readBin(path, "raw", n = size + 1L)
+    if (length(raw) != size) stop("Job values are unreadable")
+    nl <- match(as.raw(10L), raw)
+    if (length(nl) != 1L || is.na(nl) || nl < 2L) stop("Job values are unreadable")
+    header <- rawToChar(raw[seq_len(nl - 1L)])
+    if (!identical(header, "openide-job-values-v1")) stop("Job values are unreadable")
+    pos <- nl + 1L
+    n <- length(raw)
+    loaded <- new.env(parent = emptyenv())
+    bad <- new.env(parent = emptyenv())
+    seen <- character()
+    records <- 0L
+    while (pos <= n) {
+      records <- records + 1L
+      if (records > job_object_limit) stop("Job values are unreadable")
+      if (pos + 3L > n) stop("Job values are unreadable")
+      name_len <- readBin(raw[pos:(pos + 3L)], what = "integer", n = 1L, size = 4L, endian = "little", signed = TRUE)
+      pos <- pos + 4L
+      if (length(name_len) != 1L || is.na(name_len) || name_len < 1L || name_len > 256L) {
+        stop("Job values are unreadable")
+      }
+      if (pos + name_len - 1L > n) stop("Job values are unreadable")
+      name_raw <- raw[pos:(pos + name_len - 1L)]
+      pos <- pos + name_len
+      if (pos + 3L > n) stop("Job values are unreadable")
+      payload_len <- readBin(raw[pos:(pos + 3L)], what = "integer", n = 1L, size = 4L, endian = "little", signed = TRUE)
+      pos <- pos + 4L
+      if (length(payload_len) != 1L || is.na(payload_len) || payload_len < 1L || payload_len > job_value_limit) {
+        stop("Job values are unreadable")
+      }
+      if (pos + payload_len - 1L > n) stop("Job values are unreadable")
+      if (any(name_raw == as.raw(0L))) stop("Job values are unreadable")
+      name <- rawToChar(name_raw)
+      if (!validUTF8(name)) stop("Job values are unreadable")
+      Encoding(name) <- "UTF-8"
+      name <- enc2utf8(name)
+      if (!nzchar(name) || nchar(name, type = "bytes") > 256L || grepl("[[:cntrl:]]", name) || name %in% seen) {
+        stop("Job values are unreadable")
+      }
+      seen <- c(seen, name)
+      take <- name %in% wanted
+      blob <- if (take) raw[pos:(pos + payload_len - 1L)] else NULL
+      pos <- pos + payload_len
+      if (!take) next
+      value <- tryCatch(base::unserialize(blob), error = function(e) bad)
+      if (identical(typeof(value), "promise") || identical(value, bad)) stop("Job values are unreadable")
+      base::assign(name, value, envir = loaded)
+    }
+    if (pos != n + 1L) stop("Job values are unreadable")
+    loaded
+  }
+
+  # plan: true only lists names. Copying requires the names field and no plan
+  # field, and it refuses a request that does not name each object. Ordinary
+  # values are assigned. Active bindings, promises, and locked bindings are
+  # not forced and are not replaced. .Rprofile is not run.
+  job_copy_listed <- function(job, recorded, selected) {
+    index <- new.env(parent = emptyenv())
+    for (item in recorded$items) index[[item$name]] <- item
+    rows <- lapply(selected, function(name) {
+      item <- index[[name]]
+      if (is.null(item)) return(list(name = name, kind = "missing", conflict = FALSE, action = "skip"))
+      slot <- job_foreground_slot(name)
+      list(name = name, kind = item$kind, conflict = !identical(slot, "free"),
+           action = if (identical(item$kind, "value") && slot %in% c("free", "value")) "copy" else "skip")
+    })
+    wanted <- character()
+    for (item in rows) if (identical(item$action, "copy")) wanted <- c(wanted, item$name)
+    loaded <- if (length(wanted)) job_load_values(job$values, wanted) else new.env(parent = emptyenv())
+    copied_names <- character()
+    for (name in wanted) {
+      if (!base::exists(name, envir = loaded, inherits = FALSE)) next
+      slot <- job_foreground_slot(name)
+      if (!slot %in% c("free", "value")) next
+      if (identical(slot, "free") && base::environmentIsLocked(.GlobalEnv)) stop("Cannot replace this binding")
+      base::assign(name, base::get(name, envir = loaded, inherits = FALSE), envir = .GlobalEnv)
+      copied_names <- c(copied_names, name)
+    }
+    objects <- lapply(rows, function(item) {
+      list(name = item$name, kind = item$kind, conflict = isTRUE(item$conflict),
+           copied = item$name %in% copied_names)
+    })
+    reply$jobImport <<- list(
+      job = job$id, state = job$state, imported = length(copied_names) > 0L,
+      truncated = isTRUE(recorded$truncated),
+      conflicts = sum(vapply(objects, function(item) isTRUE(item$conflict), logical(1L))),
+      objects = objects
+    )
+  }
+
   publish_job_import <- function(request) {
-    if (any(c("code", "run", "eval", "render", "knit", "restore", "import", "replace", "assign") %in% names(request))) {
+    if (any(c("code", "run", "eval", "render", "knit", "restore", "import", "replace", "assign",
+              "all", "everything") %in% names(request))) {
       stop("Job import only previews name conflicts and does not copy objects")
     }
-    if (!flag(request[["plan"]])) {
-      stop("Job import only previews name conflicts and does not copy objects")
+    planning <- FALSE
+    if ("plan" %in% names(request)) {
+      if (!flag(request[["plan"]])) stop("Job import only previews name conflicts and does not copy objects")
+      planning <- TRUE
     }
     selected <- job_import_names(request)
+    if (!planning && is.null(selected)) stop("Job import only previews name conflicts and does not copy objects")
     job <- job_get(request)
     if (identical(job$state, "running")) stop("Job is still running")
     if (!identical(job$state, "finished") && !identical(job$state, "failed")) {
       stop("Job did not record its objects")
     }
     recorded <- job_object_list(job$objects)
+    if (!planning) {
+      job_copy_listed(job, recorded, selected)
+      return(invisible(TRUE))
+    }
     shown <- recorded$items
     if (!is.null(selected)) {
       index <- new.env(parent = emptyenv())
@@ -4270,15 +4451,17 @@ local({
     pidfile <- job_private_file(id, "pid")
     objects <- job_private_file(id, "objects")
     progress <- job_private_file(id, "progress")
+    values <- job_private_file(id, "values")
     file.create(log)
     if (!file.create(objects)) stop("Cannot record job objects")
     if (!file.create(progress)) stop("Cannot record job progress")
+    if (!file.create(values)) stop("Cannot record job values")
     pid <- job_launch(script, exitfile, directory$full, log)
     writeLines(as.character(pid), pidfile)
     job_store(list(id = id, name = name, path = relative, directory = directory$relative,
                    pid = pid, state = "running", started = Sys.time(), ended = NULL,
                    alive = TRUE, log = log, exit = exitfile, pidfile = pidfile, objects = objects,
-                   progress = progress))
+                   progress = progress, values = values))
     job_public(job_reap(jobs[[as.character(id)]]))
   }
 

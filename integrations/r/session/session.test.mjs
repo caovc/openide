@@ -3988,6 +3988,222 @@ test("job import preview lists conflicts without copying objects", { timeout: 45
   assert.equal(dumped.includes("secret-value-token"), false);
 });
 
+test("job import copies only listed names into the foreground", { timeout: 45000 }, async t => {
+  const { project, output, open } = fixture(t);
+  t.after(() => releaseJobPids(output));
+  writeFileSync(join(project, ".Rprofile"), 'writeLines("ran", "profile-ran.txt")\n');
+  writeFileSync(join(project, "values.R"), [
+    "demo <- 7",
+    'secret <- "secret-value-token"',
+    'assign("净额", 3)',
+    "kept <- 11",
+    "other <- 6",
+    "live <- 2",
+    "sealed <- 2",
+    "makeActiveBinding(\"trap\", function() {",
+    "  writeLines(\"ran\", \"trap-ran.txt\")",
+    "  1",
+    "}, globalenv())",
+    "delayedAssign(\"later\", {",
+    "  writeLines(\"ran\", \"later-ran.txt\")",
+    "  1",
+    "})",
+    "",
+  ].join("\n"));
+  writeFileSync(join(project, "bad.R"), [
+    "kept_fail <- 4",
+    'secret <- "secret-value-token"',
+    'stop("broke-copy")',
+    "",
+  ].join("\n"));
+  writeFileSync(join(project, "slow.R"), 'secret <- "secret-value-token"\nSys.sleep(120)\n');
+  const session = open();
+  const send = request => session.send(request);
+  const replies = [];
+  const tracked = async request => {
+    const reply = await send(request);
+    replies.push(reply);
+    return reply;
+  };
+  const quiet = () => {
+    assert.equal(existsSync(join(project, "profile-ran.txt")), false);
+    assert.equal(existsSync(join(project, "trap-ran.txt")), false);
+    assert.equal(existsSync(join(project, "later-ran.txt")), false);
+  };
+  const snapshot = async () => {
+    const reply = await tracked(execute([
+      'present <- function(name) exists(name, envir = globalenv(), inherits = FALSE)',
+      'cat(if (is.data.frame(demo)) nrow(demo) else demo, present("secret"), present("净额"),',
+      'if (present("净额")) get("净额", envir = globalenv(), inherits = FALSE) else "NA",',
+      'present("kept"), if (present("kept")) kept else "NA",',
+      'present("other"), present("kept_fail"),',
+      'if (present("kept_fail")) kept_fail else "NA",',
+      'bindingIsActive("live", .GlobalEnv), bindingIsLocked("sealed", .GlobalEnv), sealed, hits,',
+      'sep = "|")',
+    ].join("\n")));
+    assert.equal(reply.ok, true, reply.error);
+    return reply.output.replaceAll("\r\n", "\n").trim();
+  };
+  let slowPid = 0;
+  try {
+    const made = await tracked(execute([
+      "demo <- data.frame(id = 1:120)",
+      "hits <- 0L",
+      "makeActiveBinding(\"live\", function() { hits <<- hits + 1L; 1 }, .GlobalEnv)",
+      "delayedAssign(\"later_fg\", { hits <<- hits + 1L; 1 })",
+      "sealed <- 1",
+      'lockBinding("sealed", .GlobalEnv)',
+    ].join("\n")));
+    assert.equal(made.ok, true, made.error);
+    const rejected = [
+      [{ op: "jobImport", job: 1 }, /only previews name conflicts/],
+      [{ op: "jobImport", job: 1, plan: false, names: ["kept"] }, /only previews name conflicts/],
+      [{ op: "jobImport", job: 1, all: true }, /only previews name conflicts/],
+      [{ op: "jobImport", job: 1, names: ["kept"], all: true }, /only previews name conflicts/],
+      [{ op: "jobImport", job: 1, names: ["kept"], everything: true }, /only previews name conflicts/],
+    ];
+    for (const [request, pattern] of rejected) {
+      const reply = await tracked(request);
+      assert.equal(reply.ok, false, reply.error);
+      assert.match(reply.error, pattern);
+      assert.equal(reply.jobImport, undefined);
+    }
+    assert.deepEqual(readdirSync(output).filter(name => /^job-\d+\.pid$/.test(name)), []);
+    assert.equal(await snapshot(), "120|FALSE|FALSE|NA|FALSE|NA|FALSE|FALSE|NA|TRUE|TRUE|1|0");
+    quiet();
+
+    const started = await tracked({ op: "jobStart", path: "values.R", name: "values" });
+    assert.equal(started.ok, true, started.error);
+    const finished = await settleJob(tracked, started.job);
+    assert.equal(finished.state, "finished");
+    assert.equal(finished.alive, false);
+    const listed = readFileSync(join(output, `job-${started.job.id}.objects`), "utf8");
+    assert.equal(listed.includes("secret-value-token"), false);
+    const preview = await tracked({
+      op: "jobImport", job: started.job.id, plan: true, names: ["净额", "secret"],
+    });
+    assert.equal(preview.ok, true, preview.error);
+    assert.equal(preview.jobImport.imported, false);
+    assert.equal(preview.jobImport.objects.some(item => Object.hasOwn(item, "copied")), false);
+    assert.equal(await snapshot(), "120|FALSE|FALSE|NA|FALSE|NA|FALSE|FALSE|NA|TRUE|TRUE|1|0");
+    const star = await tracked({ op: "jobImport", job: started.job.id, names: ["*"] });
+    assert.equal(star.ok, true, star.error);
+    assert.equal(star.jobImport.imported, false);
+    assert.deepEqual(star.jobImport.objects, [{ name: "*", kind: "missing", conflict: false, copied: false }]);
+    assert.equal(await snapshot(), "120|FALSE|FALSE|NA|FALSE|NA|FALSE|FALSE|NA|TRUE|TRUE|1|0");
+
+    const moved = await tracked(execute("setwd(tempdir())"));
+    assert.equal(moved.ok, true, moved.error);
+    const copied = await tracked({
+      op: "jobImport", job: started.job.id, names: ["净额", "kept", "trap", "later", "absent"],
+    });
+    assert.equal(copied.ok, true, copied.error);
+    assert.equal(copied.jobImport.imported, true);
+    assert.equal(copied.jobImport.state, "finished");
+    assert.equal(copied.jobImport.conflicts, 0);
+    assert.deepEqual(copied.jobImport.objects, [
+      { name: "净额", kind: "value", conflict: false, copied: true },
+      { name: "kept", kind: "value", conflict: false, copied: true },
+      { name: "trap", kind: "active", conflict: false, copied: false },
+      { name: "later", kind: "promise", conflict: false, copied: false },
+      { name: "absent", kind: "missing", conflict: false, copied: false },
+    ]);
+    assert.equal(copied.jobImport.objects.some(item => item.name === "secret"), false);
+    assert.equal(await snapshot(), "120|FALSE|TRUE|3|TRUE|11|FALSE|FALSE|NA|TRUE|TRUE|1|0");
+    quiet();
+
+    const replaced = await tracked({ op: "jobImport", job: started.job.id, names: ["demo"] });
+    assert.equal(replaced.ok, true, replaced.error);
+    assert.equal(replaced.jobImport.imported, true);
+    assert.deepEqual(replaced.jobImport.objects, [
+      { name: "demo", kind: "value", conflict: true, copied: true },
+    ]);
+    const demo = await tracked(execute('cat(demo, present <- exists("secret", inherits = FALSE), sep = "|")'));
+    assert.equal(demo.ok, true, demo.error);
+    assert.equal(demo.output.replaceAll("\r\n", "\n").trim(), "7|FALSE");
+
+    const held = await tracked({
+      op: "jobImport", job: started.job.id, names: ["live", "sealed", "later_fg"],
+    });
+    assert.equal(held.ok, true, held.error);
+    assert.equal(held.jobImport.imported, false);
+    assert.deepEqual(held.jobImport.objects, [
+      { name: "live", kind: "value", conflict: true, copied: false },
+      { name: "sealed", kind: "value", conflict: true, copied: false },
+      { name: "later_fg", kind: "missing", conflict: false, copied: false },
+    ]);
+    const promise = await tracked(execute([
+      "{",
+      "  frame <- new.env(parent = emptyenv())",
+      '  .Internal(importIntoEnv(frame, "item", .GlobalEnv, "later_fg"))',
+      "  bound <- substitute(item, frame)",
+      '  cat(isTRUE((is.call(bound) || is.symbol(bound)) && !is.object(bound)), hits, sealed, bindingIsActive("live", .GlobalEnv), sep = "|")',
+      "}",
+    ].join("\n")));
+    assert.equal(promise.ok, true, promise.error);
+    assert.equal(promise.output.replaceAll("\r\n", "\n").trim(), "TRUE|0|1|TRUE");
+    quiet();
+
+    const outside = join(dirname(project), "outside-values.txt");
+    writeFileSync(outside, "secret-value-token\n");
+    const valuesPath = join(output, `job-${started.job.id}.values`);
+    rmSync(valuesPath);
+    symlinkSync(outside, valuesPath);
+    const stillPlan = await tracked({ op: "jobImport", job: started.job.id, plan: true, names: ["other"] });
+    assert.equal(stillPlan.ok, true, stillPlan.error);
+    assert.equal(stillPlan.jobImport.imported, false);
+    assert.deepEqual(stillPlan.jobImport.objects, [{ name: "other", kind: "value", conflict: false }]);
+    const linked = await tracked({ op: "jobImport", job: started.job.id, names: ["other"] });
+    assert.equal(linked.ok, false, linked.error);
+    assert.match(linked.error, /unreadable/);
+    assert.equal(linked.jobImport, undefined);
+    assert.equal(await snapshot(), "7|FALSE|TRUE|3|TRUE|11|FALSE|FALSE|NA|TRUE|TRUE|1|0");
+    quiet();
+
+    const broke = await tracked({ op: "jobStart", path: "bad.R" });
+    assert.equal(broke.ok, true, broke.error);
+    const failedJob = await settleJob(tracked, broke.job);
+    assert.equal(failedJob.state, "failed");
+    assert.match(failedJob.log, /broke-copy/);
+    assert.equal(readFileSync(join(output, `job-${broke.job.id}.objects`), "utf8").includes("secret-value-token"), false);
+    const failed = await tracked({ op: "jobImport", job: broke.job.id, names: ["kept_fail"] });
+    assert.equal(failed.ok, true, failed.error);
+    assert.equal(failed.jobImport.state, "failed");
+    assert.equal(failed.jobImport.imported, true);
+    assert.deepEqual(failed.jobImport.objects, [
+      { name: "kept_fail", kind: "value", conflict: false, copied: true },
+    ]);
+    assert.equal(await snapshot(), "7|FALSE|TRUE|3|TRUE|11|FALSE|TRUE|4|TRUE|TRUE|1|0");
+    quiet();
+
+    const slow = await tracked({ op: "jobStart", path: "slow.R", name: "slow" });
+    assert.equal(slow.ok, true, slow.error);
+    assert.equal(slow.job.state, "running");
+    slowPid = Number(readFileSync(join(output, `job-${slow.job.id}.pid`), "utf8"));
+    assert.equal(process.kill(slowPid, 0), true);
+    const early = await tracked({ op: "jobImport", job: slow.job.id, names: ["kept"] });
+    assert.equal(early.ok, false, early.error);
+    assert.match(early.error, /still running/);
+    assert.equal(early.jobImport, undefined);
+    const cancelled = await tracked({ op: "jobCancel", job: slow.job.id });
+    assert.equal(cancelled.ok, true, cancelled.error);
+    assert.equal(cancelled.job.state, "cancelled");
+    assert.equal(cancelled.job.alive, false);
+    assert.throws(() => process.kill(slowPid, 0));
+    const lost = await tracked({ op: "jobImport", job: slow.job.id, names: ["kept"] });
+    assert.equal(lost.ok, false, lost.error);
+    assert.match(lost.error, /did not record/);
+    assert.equal(await snapshot(), "7|FALSE|TRUE|3|TRUE|11|FALSE|TRUE|4|TRUE|TRUE|1|0");
+    slowPid = 0;
+    quiet();
+  } finally {
+    await session.stop();
+  }
+  if (slowPid) assert.throws(() => process.kill(slowPid, 0));
+  const dumped = replies.map(reply => JSON.stringify(reply)).join("\n") + session.stderr();
+  assert.equal(dumped.includes("secret-value-token"), false);
+});
+
 test("job progress records a percent without copying objects or loading history", { timeout: 45000 }, async t => {
   const { project, output, open } = fixture(t);
   t.after(() => releaseJobPids(output));
