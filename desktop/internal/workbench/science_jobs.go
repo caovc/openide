@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"unicode"
 	"unicode/utf8"
@@ -19,16 +20,18 @@ import (
 // Job replies stay on the desktop. The interpreter never sees the token.
 var scienceJobToken atomic.Uint64
 
-// A copy sends at most this many names. The session rejects a longer list.
+// A copy or a start sends at most this many names. The session rejects a longer list.
 const (
 	scienceJobImportNameLimit = 64
 	scienceJobPreviewVisible  = 4
 )
 
 // scienceJobs is the one background job this console is showing. The percent
-// comes from jobStatus. A rerun uses jobRerun and does not copy objects.
-// A finished or failed job can list its names. Copy sends only the checked
-// names. A running job is not copied.
+// comes from jobStatus. A rerun uses jobRerun and does not copy objects or
+// take a foreground name list. A finished or failed job can list its names.
+// Copy sends only the checked names. A running job is not copied.
+// Start runs one project script and sends only the checked foreground names.
+// Nothing in that list is checked until the user checks it.
 type scienceJobs struct {
 	current   *datasession.ScienceJob
 	token     uint64
@@ -37,6 +40,11 @@ type scienceJobs struct {
 	truncated bool
 	nextName  int
 	list      ui.ListState
+
+	script     ui.Field
+	supply     []scienceJobPreviewName
+	nextSupply int
+	supplyList ui.ListState
 }
 
 // scienceJobPreviewName is one name from a jobImport preview. id is local to
@@ -70,8 +78,74 @@ func (s *scienceState) jobStatusRequest() (datasession.Request, bool) {
 	}, true
 }
 
+// A running job stays the one child process. Start is only for when that
+// process is not running. The request names one project script and, when
+// any foreground name is checked, only those names. It does not carry code,
+// a job id, or a plan, and it does not name every foreground object.
+func (s *scienceState) jobStartRequest() (datasession.Request, bool) {
+	if s == nil {
+		return datasession.Request{}, false
+	}
+	s.jobs.syncSupply(s.objects)
+	if !s.jobStartReady() {
+		return datasession.Request{}, false
+	}
+	path := strings.TrimSpace(s.jobs.script.Text())
+	names := s.jobs.supplyNames()
+	s.jobs.token = scienceJobToken.Add(1)
+	req := datasession.Request{
+		Op: "jobStart", Path: path, Silent: true, JobToken: s.jobs.token,
+	}
+	if len(names) > 0 {
+		req.Names = names
+	}
+	return req, true
+}
+
+func (s *scienceState) jobStartReady() bool {
+	if s == nil || s.active() != &integrations.R {
+		return false
+	}
+	if s.jobs.current != nil && s.jobs.current.State == "running" {
+		return false
+	}
+	if !scienceJobScriptPath(strings.TrimSpace(s.jobs.script.Text())) {
+		return false
+	}
+	return s.jobs.supplyCount() <= scienceJobImportNameLimit
+}
+
+// scienceJobScriptPath is the syntactic half of a project R script. The
+// session still refuses a missing file, a symlink, and a path outside the
+// project, and it does not start a process for those.
+func scienceJobScriptPath(path string) bool {
+	if path == "" || len(path) > 4096 || !utf8.ValidString(path) {
+		return false
+	}
+	if !strings.HasSuffix(path, ".R") && !strings.HasSuffix(path, ".r") {
+		return false
+	}
+	if strings.Contains(path, "\\") || strings.HasPrefix(path, "/") {
+		return false
+	}
+	if len(path) >= 2 && path[1] == ':' {
+		return false
+	}
+	for _, r := range path {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	for _, part := range strings.Split(path, "/") {
+		if part == "" || part == "." || part == ".." {
+			return false
+		}
+	}
+	return true
+}
+
 // A running job stays the one child process. Rerun is only for a job that
-// has already stopped, and the request carries no code, path, or import.
+// has already stopped, and the request carries no code, path, import, or names.
 func (s *scienceState) jobRerunRequest() (datasession.Request, bool) {
 	if s == nil || s.jobs.current == nil || s.jobs.current.ID <= 0 || s.jobs.current.State == "running" {
 		return datasession.Request{}, false
@@ -174,6 +248,94 @@ func (s *scienceJobs) toggleName(id int) {
 	}
 }
 
+func (s *scienceJobs) supplyNames() []string {
+	if s == nil {
+		return nil
+	}
+	var names []string
+	seen := make(map[string]struct{}, len(s.supply))
+	for _, item := range s.supply {
+		if !item.chosen || !scienceJobImportName(item.name) {
+			continue
+		}
+		if _, ok := seen[item.name]; ok {
+			continue
+		}
+		seen[item.name] = struct{}{}
+		names = append(names, item.name)
+	}
+	return names
+}
+
+func (s *scienceJobs) supplyCount() int {
+	return len(s.supplyNames())
+}
+
+func (s *scienceJobs) toggleSupply(id int) {
+	for i := range s.supply {
+		if s.supply[i].id != id {
+			continue
+		}
+		if !s.supply[i].chosen && s.supplyCount() >= scienceJobImportNameLimit {
+			return
+		}
+		s.supply[i].chosen = !s.supply[i].chosen
+		return
+	}
+}
+
+func scienceJobSameNames(items []scienceJobPreviewName, names []string) bool {
+	if len(items) != len(names) {
+		return false
+	}
+	for i := range items {
+		if items[i].name != names[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// syncSupply keeps checks for names that are still in the foreground.
+// A name that was not checked stays unchecked, including one newly listed.
+func (s *scienceJobs) syncSupply(objects []datasession.Object) {
+	if s == nil {
+		return
+	}
+	names := make([]string, 0, len(objects))
+	seen := make(map[string]struct{}, len(objects))
+	for _, object := range objects {
+		if !scienceJobImportName(object.Name) {
+			continue
+		}
+		if _, ok := seen[object.Name]; ok {
+			continue
+		}
+		seen[object.Name] = struct{}{}
+		names = append(names, object.Name)
+	}
+	if scienceJobSameNames(s.supply, names) {
+		return
+	}
+	previous := make(map[string]scienceJobPreviewName, len(s.supply))
+	for _, item := range s.supply {
+		previous[item.name] = item
+	}
+	next := make([]scienceJobPreviewName, 0, len(names))
+	for _, name := range names {
+		row := scienceJobPreviewName{name: name}
+		if old, ok := previous[name]; ok {
+			row.id, row.chosen = old.id, old.chosen
+		} else {
+			s.nextSupply++
+			row.id = s.nextSupply
+		}
+		next = append(next, row)
+	}
+	s.supply = next
+	s.supplyList = ui.ListState{}
+}
+
 func (s *scienceJobs) clearNames() {
 	s.names = nil
 	s.pending = nil
@@ -263,7 +425,12 @@ func (a *App) receiveScienceJob(p *project, req datasession.Request, reply datas
 		return
 	}
 	s := &p.science
-	if req.JobToken == 0 || s.jobs.token != req.JobToken || s.jobs.current == nil {
+	if req.JobToken == 0 || s.jobs.token != req.JobToken {
+		return
+	}
+	// Start can be the first job. Status, rerun, and import name one that
+	// is already on this panel.
+	if s.jobs.current == nil && req.Op != "jobStart" {
 		return
 	}
 	s.jobs.token = 0
@@ -275,6 +442,15 @@ func (a *App) receiveScienceJob(p *project, req datasession.Request, reply datas
 		return
 	}
 	switch req.Op {
+	case "jobStart":
+		// reply.Objects, reply.Log, and the job log are not applied here.
+		// The names were sent with the request. A later click does not send
+		// them again while this job is running.
+		if reply.Job == nil || reply.Job.ID <= 0 || reply.Job.State == "" {
+			a.refuseScienceJobStart()
+			return
+		}
+		s.jobs.adopt(reply.Job)
 	case "jobStatus":
 		if reply.Job == nil || reply.Job.ID != req.Job || reply.Job.ID != s.jobs.current.ID {
 			return
@@ -327,6 +503,11 @@ func (a *App) refuseScienceJobImport() {
 	a.notifyError(i18n.Shared(a.language(), "desktop.science.job.refusedNames"))
 }
 
+func (a *App) refuseScienceJobStart() {
+	a.operationRejected("science_job", "start")
+	a.notifyError(i18n.Shared(a.language(), "desktop.science.job.refusedStart"))
+}
+
 func scienceJobStateLabel(lang i18n.Language, state string) string {
 	switch state {
 	case "running":
@@ -352,38 +533,65 @@ func scienceJobProgressLabel(lang i18n.Language, progress *int) string {
 }
 
 // scienceJobBar shows the recorded job's session percent and offers rerun
-// once that job is no longer running. A finished or failed job can also
-// list its names and copy the checked ones. It draws nothing for another
-// language.
+// once that job is no longer running. Start sends one new job and only the
+// checked foreground names. A finished or failed job can also list its names
+// and copy the checked ones. It draws nothing for another language.
 func (a *App) scienceJobBar(c ui.C, p *project, send func(datasession.Request)) {
-	if p == nil || p.science.active() != &integrations.R || p.science.jobs.current == nil {
+	if p == nil || p.science.active() != &integrations.R {
 		return
 	}
+	p.science.jobs.syncSupply(p.science.objects)
 	job := p.science.jobs.current
 	lang := a.language()
-	allowed := p.science.jobCanImport()
 	ui.Column(c).FillWidth().Shrink(0).Children(func() {
-		ui.Row(c.Part("status")).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).PadX(8).Gap(6).Children(func() {
-			if job.Name != "" {
-				ui.Text(c.Part("name"), job.Name).Shrink(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
-			}
-			ui.Text(c.Part("state"), scienceJobStateLabel(lang, job.State)).Shrink(0).Color(a.colors.Subtle)
-			ui.Text(c.Part("progress"), scienceJobProgressLabel(lang, job.Progress)).Shrink(0)
-			refresh := i18n.Shared(lang, "desktop.science.job.refresh")
-			if ui.Button(c.Part("refresh"), refresh).Small().Shrink(0).Clicked() {
-				if req, ok := p.science.jobStatusRequest(); ok {
-					send(req)
+		if job != nil {
+			ui.Row(c.Part("status")).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).PadX(8).Gap(6).Children(func() {
+				if job.Name != "" {
+					ui.Text(c.Part("name"), job.Name).Shrink(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
 				}
-			}
-			rerun := i18n.Shared(lang, "desktop.science.job.rerun")
-			if ui.Button(c.Part("rerun"), rerun).Small().Shrink(0).Disabled(job.State == "running").Clicked() {
-				if req, ok := p.science.jobRerunRequest(); ok {
-					send(req)
+				ui.Text(c.Part("state"), scienceJobStateLabel(lang, job.State)).Shrink(0).Color(a.colors.Subtle)
+				ui.Text(c.Part("progress"), scienceJobProgressLabel(lang, job.Progress)).Shrink(0)
+				refresh := i18n.Shared(lang, "desktop.science.job.refresh")
+				if ui.Button(c.Part("refresh"), refresh).Small().Shrink(0).Clicked() {
+					if req, ok := p.science.jobStatusRequest(); ok {
+						send(req)
+					}
 				}
-			}
-		})
-		a.scienceJobChooser(c, p, lang, allowed, send)
+				rerun := i18n.Shared(lang, "desktop.science.job.rerun")
+				if ui.Button(c.Part("rerun"), rerun).Small().Shrink(0).Disabled(job.State == "running").Clicked() {
+					if req, ok := p.science.jobRerunRequest(); ok {
+						send(req)
+					}
+				}
+			})
+		}
+		a.scienceJobStart(c, p, lang, send)
+		if job != nil {
+			a.scienceJobChooser(c, p, lang, p.science.jobCanImport(), send)
+		}
 	})
+}
+
+// scienceJobStart is the one control that starts a background job. It sends
+// jobStart with the checked foreground names and has no control that sends
+// every foreground name.
+func (a *App) scienceJobStart(c ui.C, p *project, lang i18n.Language, send func(datasession.Request)) {
+	jobs := &p.science.jobs
+	ready := p.science.jobStartReady()
+	ui.Row(c.Part("launch")).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).PadX(8).Gap(6).Children(func() {
+		script := i18n.Shared(lang, "desktop.science.job.script")
+		ui.TextField(c.Part("script"), &jobs.script, script, script).Grow(1).MinWidth(0).Shrink(1)
+		start := i18n.Shared(lang, "desktop.science.job.start")
+		if ui.Button(c.Part("start"), start).Small().Shrink(0).Disabled(!ready).Clicked() {
+			a.performed("science.job.start", surfaceButton)
+			if req, ok := p.science.jobStartRequest(); ok {
+				send(req)
+			}
+		}
+		ui.Button(c.Part("start-help"), i18n.Shared(lang, "native.moreInformation")).Icon(icons.Info).IconOnly().Ghost().Size(18, 18).Shrink(0).
+			Tooltip(i18n.Shared(lang, "desktop.science.job.startHelp"))
+	})
+	a.scienceJobSupply(c, jobs)
 }
 
 // scienceJobChooser lists names from the preview and sends only the checked
@@ -469,4 +677,42 @@ func (a *App) scienceJobNames(c ui.C, jobs *scienceJobs, enabled bool) {
 		}
 	}).Scrollbars().Label(i18n.Shared(lang, "desktop.science.job.names")).FillWidth().
 		Height(scienceJobPreviewHeight(len(jobs.names))).Shrink(0)
+}
+
+func (a *App) scienceJobSupply(c ui.C, jobs *scienceJobs) {
+	if jobs == nil || len(jobs.supply) == 0 {
+		return
+	}
+	lang := a.language()
+	jobs.supplyList.Key = func(i int) int {
+		if i < 0 || i >= len(jobs.supply) {
+			return i + 1
+		}
+		return jobs.supply[i].id
+	}
+	jobs.supplyList.Label = func(i int) string {
+		if i < 0 || i >= len(jobs.supply) {
+			return ""
+		}
+		return jobs.supply[i].name
+	}
+	full := jobs.supplyCount() >= scienceJobImportNameLimit
+	ui.List(c.Part("supply"), &jobs.supplyList, len(jobs.supply), func(row ui.ListRow) {
+		if row.Index < 0 || row.Index >= len(jobs.supply) {
+			return
+		}
+		item := jobs.supply[row.Index]
+		chosen := item.chosen
+		blocked := !chosen && full
+		box := a.scienceListRow(row)
+		toggle := false
+		box.Children(func() {
+			toggle = ui.Checkbox(row.C.Part("pick"), &chosen, "").Label(item.name).Disabled(blocked).Changed()
+		})
+		if !blocked && (toggle || box.Clicked()) {
+			id := item.id
+			row.C.After(func() { jobs.toggleSupply(id) })
+		}
+	}).Scrollbars().Label(i18n.Shared(lang, "desktop.science.job.supply")).FillWidth().
+		Height(scienceJobPreviewHeight(len(jobs.supply))).Shrink(0)
 }

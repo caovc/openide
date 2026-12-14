@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -453,6 +454,282 @@ func TestScienceJobImportChosenNames(t *testing.T) {
 	if hasObject("secret") || !hasObject("kept") || len(p.science.objects) != 2 {
 		t.Fatalf("running job changed the foreground: %+v", p.science.objects)
 	}
+}
+
+func TestScienceJobStartChosenNames(t *testing.T) {
+	p := &project{}
+	p.science.provider = &integrations.R
+	p.science.objects = []datasession.Object{
+		{Name: "demo", Type: "data.frame", Summary: "120 × 1"},
+		{Name: "secret", Type: "character", Summary: "hidden"},
+		{Name: "other", Type: "numeric"},
+		{Name: "净额", Type: "numeric"},
+	}
+	p.science.jobs.script.SetText("see.R")
+	a := &App{project: p, systemLanguage: i18n.English, now: func() time.Time { return time.Unix(0, 0).UTC() }}
+	a.theme, a.colors = lightLook()
+
+	var sent []datasession.Request
+	view := ui.NewPage(ui.PageConfig{Theme: &a.theme, BarStyle: uistyle.Bars, View: func(c ui.C) {
+		a.scienceJobBar(c, p, func(req datasession.Request) { sent = append(sent, req) })
+	}})
+	driver, err := app.NewDriver(ui.Configure(view, app.Config{Width: 720, Height: 640}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+	paint := func() {
+		t.Helper()
+		if err := driver.Paint(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pump := func() {
+		t.Helper()
+		if err := driver.Pump(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	find := func(label string) (gfx.Hit, bool) {
+		t.Helper()
+		hits := driver.Snapshot().Hits
+		for i := len(hits) - 1; i >= 0; i-- {
+			if hit := hits[i]; !hit.IsLabel && hit.Label == label && hit.Bounds.Width > 0 && hit.Bounds.Height > 0 {
+				return hit, true
+			}
+		}
+		return gfx.Hit{}, false
+	}
+	shown := func(want string) bool {
+		t.Helper()
+		for _, line := range driver.Snapshot().Texts {
+			if line.Value == want {
+				return true
+			}
+		}
+		return false
+	}
+	rendered := func() string {
+		t.Helper()
+		var b strings.Builder
+		for _, line := range driver.Snapshot().Texts {
+			b.WriteString(line.Value)
+			b.WriteByte('\n')
+		}
+		return b.String()
+	}
+	click := func(label string) {
+		t.Helper()
+		hit, ok := find(label)
+		if !ok || hit.Disabled {
+			t.Fatalf("control %q missing or disabled", label)
+		}
+		if err := driver.Click(center(hit.Bounds).X, center(hit.Bounds).Y); err != nil {
+			t.Fatal(err)
+		}
+		pump()
+	}
+	clickDisabled := func(label string) {
+		t.Helper()
+		hit, ok := find(label)
+		if !ok || !hit.Disabled {
+			t.Fatalf("control %q was not a disabled control", label)
+		}
+		if err := driver.Click(center(hit.Bounds).X, center(hit.Bounds).Y); err != nil {
+			t.Fatal(err)
+		}
+		pump()
+	}
+	wireOf := func(req datasession.Request) string {
+		t.Helper()
+		wire, err := json.Marshal(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(wire)
+	}
+	forbid := func(text string, bits ...string) {
+		t.Helper()
+		for _, bit := range bits {
+			if strings.Contains(text, bit) {
+				t.Fatalf("request contains %q: %s", bit, text)
+			}
+		}
+	}
+	objectNames := func() []string {
+		t.Helper()
+		names := make([]string, len(p.science.objects))
+		for i, object := range p.science.objects {
+			names[i] = object.Name
+		}
+		return names
+	}
+	supplyChosen := func(name string) bool {
+		t.Helper()
+		for _, item := range p.science.jobs.supply {
+			if item.name == name {
+				return item.chosen
+			}
+		}
+		t.Fatalf("foreground name %q is not listed", name)
+		return false
+	}
+	startLabel := i18n.Shared(a.language(), "desktop.science.job.start")
+	none := i18n.Shared(a.language(), "desktop.science.job.noProgress")
+	if startLabel == "" || none == "" {
+		t.Fatal("job start strings are missing")
+	}
+	badControl := map[string]bool{
+		"Copy all": true, "Copy everything": true, "Send all": true, "Send everything": true,
+		"All names": true, "Every name": true, "全部": true, "发送全部": true,
+	}
+
+	paint()
+	if _, ok := find("secret"); !ok || supplyChosen("secret") || supplyChosen("demo") || supplyChosen("净额") || supplyChosen("other") {
+		t.Fatal("a foreground name was selected before the user checked it")
+	}
+	starts := 0
+	for _, hit := range driver.Snapshot().Hits {
+		if badControl[hit.Label] {
+			t.Fatalf("control %q sends every foreground name", hit.Label)
+		}
+		if !hit.IsLabel && hit.Label == startLabel {
+			starts++
+		}
+	}
+	for _, line := range driver.Snapshot().Texts {
+		if badControl[line.Value] {
+			t.Fatalf("text %q sends every foreground name", line.Value)
+		}
+	}
+	if starts != 1 {
+		t.Fatalf("start controls = %d", starts)
+	}
+
+	click(startLabel)
+	if len(sent) != 1 {
+		t.Fatalf("default start sent %d requests", len(sent))
+	}
+	plain := sent[0]
+	plainText := wireOf(plain)
+	if plain.Op != "jobStart" || plain.Path != "see.R" || len(plain.Names) != 0 || plain.Plan || !plain.Silent ||
+		plain.Job != 0 || plain.Code != "" || plain.Name != "" || plain.Environment != "" || len(plain.ObjectPath) != 0 ||
+		!strings.Contains(plainText, `"op":"jobStart"`) || !strings.Contains(plainText, `"path":"see.R"`) {
+		t.Fatalf("default start = %s", plainText)
+	}
+	forbid(plainText, `"names"`, "secret", "other", "净额", `"code"`, `"import"`, `"everything"`, `"all"`, `"plan"`, "execute", "jobToken", "jobRerun", "jobImport", ".Rprofile", `"job":`)
+	if !slices.Equal(objectNames(), []string{"demo", "secret", "other", "净额"}) {
+		t.Fatalf("default start changed the foreground: %+v", p.science.objects)
+	}
+	a.receiveScienceFor(p, plain, datasession.Response{OK: false, Error: "Cannot start this job"}, nil, nil)
+	if p.science.jobs.current != nil || p.science.jobs.token != 0 || p.science.console != "" || len(a.notifications.list) != 1 {
+		t.Fatalf("refused start adopted a job: current %#v token %d", p.science.jobs.current, p.science.jobs.token)
+	}
+
+	p.science.jobs.script.SetText("../outside.R")
+	paint()
+	before := len(sent)
+	clickDisabled(startLabel)
+	if len(sent) != before {
+		t.Fatalf("outside path sent %#v", sent[before:])
+	}
+	if _, ok := p.science.jobStartRequest(); ok || p.science.jobs.token != 0 {
+		t.Fatal("outside path built a start request")
+	}
+	p.science.jobs.script.SetText("see.R")
+
+	p.science.jobs.current = &datasession.ScienceJob{ID: 3, Name: "tick", State: "running", Path: "tick.R", Log: "secret-log-token"}
+	paint()
+	click("demo")
+	paint()
+	click("净额")
+	paint()
+	if !supplyChosen("demo") || !supplyChosen("净额") || supplyChosen("secret") || supplyChosen("other") {
+		t.Fatal("checks did not stay on demo and 净额")
+	}
+	before = len(sent)
+	clickDisabled(startLabel)
+	click("secret")
+	paint()
+	click("secret")
+	paint()
+	if len(sent) != before || supplyChosen("secret") {
+		t.Fatalf("a running job accepted a name change request: %d sent, secret chosen %v", len(sent)-before, supplyChosen("secret"))
+	}
+	if strings.Contains(rendered(), "secret-log-token") {
+		t.Fatalf("running job showed its log: %s", rendered())
+	}
+	if _, ok := p.science.jobStartRequest(); ok || p.science.jobs.token != 0 {
+		t.Fatal("running job built a start request")
+	}
+	if !slices.Equal(objectNames(), []string{"demo", "secret", "other", "净额"}) || p.science.console != "" {
+		t.Fatalf("running job changed the foreground: %+v", p.science.objects)
+	}
+
+	p.science.jobs.current.State = "finished"
+	paint()
+	click(startLabel)
+	if len(sent) != before+1 {
+		t.Fatalf("checked start sent %d requests", len(sent)-before)
+	}
+	started := sent[len(sent)-1]
+	startedText := wireOf(started)
+	if started.Op != "jobStart" || started.Path != "see.R" || started.Plan || !started.Silent ||
+		started.Job != 0 || started.Code != "" || started.Name != "" || started.Environment != "" || len(started.ObjectPath) != 0 ||
+		len(started.Names) != 2 || started.Names[0] != "demo" || started.Names[1] != "净额" ||
+		!strings.Contains(startedText, `"op":"jobStart"`) || !strings.Contains(startedText, `"names":["demo","净额"]`) ||
+		!strings.Contains(startedText, `"path":"see.R"`) {
+		t.Fatalf("checked start = %s", startedText)
+	}
+	forbid(startedText, "secret", "other", `"code"`, `"import"`, `"everything"`, `"all"`, `"plan"`, "execute", "jobToken", "jobRerun", "jobImport", ".Rprofile", `"job":`, "tick.R")
+	jobStarts := 0
+	for _, req := range sent {
+		if req.Op != "jobStart" {
+			t.Fatalf("unexpected request before the checked start: %#v", req)
+		}
+		jobStarts++
+		if strings.Contains(wireOf(req), "secret") || len(req.Names) == len(p.science.objects) {
+			t.Fatalf("a start sent secret or every foreground name: %s", wireOf(req))
+		}
+	}
+	if jobStarts != 2 {
+		t.Fatalf("jobStart requests = %d", jobStarts)
+	}
+
+	var running datasession.Response
+	if err := json.Unmarshal([]byte(`{"ok":true,"job":{"id":8,"name":"see","state":"running","path":"see.R","log":"secret-log-token","elapsed":40},"objects":[{"name":"added","type":"numeric"}],"output":"should-not-run","log":"secret-log-token"}`), &running); err != nil {
+		t.Fatal(err)
+	}
+	a.receiveScienceFor(p, started, running, nil, nil)
+	paint()
+	if p.science.jobs.current == nil || p.science.jobs.current.ID != 8 || p.science.jobs.current.State != "running" ||
+		p.science.jobs.current.Progress != nil || p.science.jobs.token != 0 || p.science.console != "" || p.science.log != "" ||
+		!slices.Equal(objectNames(), []string{"demo", "secret", "other", "净额"}) ||
+		strings.Contains(rendered(), "secret-log-token") || strings.Contains(rendered(), "should-not-run") ||
+		strings.Contains(rendered(), "added") || strings.Contains(rendered(), "40") || !shown(none) {
+		t.Fatalf("start reply changed the foreground or showed the log: %s objects %+v job %#v", rendered(), p.science.objects, p.science.jobs.current)
+	}
+	before = len(sent)
+	clickDisabled(startLabel)
+	if len(sent) != before {
+		t.Fatalf("started job was mutated by %d requests", len(sent)-before)
+	}
+	if _, ok := p.science.jobStartRequest(); ok || p.science.jobs.token != 0 {
+		t.Fatal("started job built another start request")
+	}
+
+	p.science.jobs.current.State = "finished"
+	paint()
+	click(i18n.Shared(a.language(), "desktop.science.job.rerun"))
+	if len(sent) != before+1 {
+		t.Fatalf("rerun sent %d requests", len(sent)-before)
+	}
+	again := sent[len(sent)-1]
+	againText := wireOf(again)
+	if again.Op != "jobRerun" || again.Job != 8 || len(again.Names) != 0 || again.Path != "" || again.Code != "" || again.Plan {
+		t.Fatalf("rerun took the name list: %s", againText)
+	}
+	forbid(againText, `"names"`, "secret", "demo", "净额", "other", `"path"`, `"code"`, ".Rprofile", "jobStart")
 }
 
 func intPtr(value int) *int { return &value }

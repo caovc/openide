@@ -65,7 +65,7 @@ type Request struct {
 	ColumnToken  uint64 `json:"-"` // Only the requesting column summary can accept a columnProfile reply.
 	RangeToken   uint64 `json:"-"` // Only the requesting column summary can accept a columnRange reply.
 	QueryToken   uint64 `json:"-"` // Only the requesting grid can accept a queryCode reply.
-	JobToken     uint64 `json:"-"` // Only the requesting console can accept a jobStatus, jobRerun, or jobImport reply.
+	JobToken     uint64 `json:"-"` // Only the requesting console can accept a jobStart, jobStatus, jobRerun, or jobImport reply.
 	FindToken    uint64 `json:"-"` // Only the requesting variables tree can accept an objectFind reply.
 	// The ordered draft is needed only while some rules are paused. Filters
 	// always contains only the active subset consumed by the interpreter.
@@ -110,12 +110,17 @@ type Request struct {
 	Descending   bool    `json:"descending,omitempty"`
 	// Job is the session's recorded background-job id. Status and rerun name
 	// that id only. They do not submit code or copy the job's objects.
+	// jobStart does not set Job. It names a project script in Path and, when
+	// Names is set, copies only those foreground names into the new process.
 	// jobImport with Plan lists names and does not copy. jobImport without
 	// Plan copies only Names.
 	Job int `json:"job,omitempty"`
 	// Plan lists a job's names without copying them. Omit it to copy Names.
 	// False is not sent: the session refuses plan:false instead of copying.
 	Plan bool `json:"plan,omitempty"`
+	// Path is the project-relative R script for jobStart. Status, rerun, and
+	// import leave it empty. Those operations do not choose a file.
+	Path string `json:"path,omitempty"`
 }
 
 type Library struct {
