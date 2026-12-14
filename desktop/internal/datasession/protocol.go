@@ -65,7 +65,7 @@ type Request struct {
 	ColumnToken  uint64 `json:"-"` // Only the requesting column summary can accept a columnProfile reply.
 	RangeToken   uint64 `json:"-"` // Only the requesting column summary can accept a columnRange reply.
 	QueryToken   uint64 `json:"-"` // Only the requesting grid can accept a queryCode reply.
-	JobToken     uint64 `json:"-"` // Only the requesting console can accept a jobStatus or jobRerun reply.
+	JobToken     uint64 `json:"-"` // Only the requesting console can accept a jobStatus, jobRerun, or jobImport reply.
 	FindToken    uint64 `json:"-"` // Only the requesting variables tree can accept an objectFind reply.
 	// The ordered draft is needed only while some rules are paused. Filters
 	// always contains only the active subset consumed by the interpreter.
@@ -109,8 +109,13 @@ type Request struct {
 	SortColumn   int     `json:"sortColumn,omitempty"`
 	Descending   bool    `json:"descending,omitempty"`
 	// Job is the session's recorded background-job id. Status and rerun name
-	// that id only. They do not submit code or copy the job's objects here.
+	// that id only. They do not submit code or copy the job's objects.
+	// jobImport with Plan lists names and does not copy. jobImport without
+	// Plan copies only Names.
 	Job int `json:"job,omitempty"`
+	// Plan lists a job's names without copying them. Omit it to copy Names.
+	// False is not sent: the session refuses plan:false instead of copying.
+	Plan bool `json:"plan,omitempty"`
 }
 
 type Library struct {
@@ -164,10 +169,14 @@ type Response struct {
 	Job *ScienceJob `json:"job,omitempty"`
 	// JobRerun identifies the new job. Imported is false when no object was
 	// copied into the foreground session.
-	JobRerun   *ScienceJobRerun `json:"jobRerun,omitempty"`
-	Values     []string         `json:"values,omitempty"`
-	MoreValues bool             `json:"moreValues,omitempty"`
-	Plots      []string         `json:"plots"`
+	JobRerun *ScienceJobRerun `json:"jobRerun,omitempty"`
+	// JobImport is a name preview or a copy of the requested names.
+	// Imported is false for a preview. A copy reports only the names that
+	// were requested. This is not a replacement for Objects.
+	JobImport  *ScienceJobImport `json:"jobImport,omitempty"`
+	Values     []string          `json:"values,omitempty"`
+	MoreValues bool              `json:"moreValues,omitempty"`
+	Plots      []string          `json:"plots"`
 	// The keys are session-local PNG basenames, not user-selected paths.
 	VectorPlots       map[string][]string `json:"vectorPlots"`
 	VectorPlotReasons map[string]string   `json:"vectorPlotReasons"`
@@ -194,6 +203,26 @@ type ScienceJobRerun struct {
 	Source   int  `json:"source"`
 	Job      int  `json:"job"`
 	Imported bool `json:"imported"`
+}
+
+// ScienceJobImport is one job's name preview or a copy of requested names.
+// Objects are those names. They are not the foreground catalog.
+type ScienceJobImport struct {
+	Job       int                      `json:"job"`
+	State     string                   `json:"state,omitempty"`
+	Imported  bool                     `json:"imported"`
+	Truncated bool                     `json:"truncated,omitempty"`
+	Conflicts int                      `json:"conflicts,omitempty"`
+	Objects   []ScienceJobImportObject `json:"objects,omitempty"`
+}
+
+// ScienceJobImportObject is one name in a job import reply.
+// Copied is true only when that name was assigned into the foreground.
+type ScienceJobImportObject struct {
+	Name     string `json:"name"`
+	Kind     string `json:"kind,omitempty"`
+	Conflict bool   `json:"conflict,omitempty"`
+	Copied   bool   `json:"copied,omitempty"`
 }
 
 // Help is retained as plain text for non-graphical clients. Index entries

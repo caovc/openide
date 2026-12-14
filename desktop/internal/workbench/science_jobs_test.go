@@ -251,4 +251,208 @@ func TestScienceJobProgressAndRerun(t *testing.T) {
 	}
 }
 
+func TestScienceJobImportChosenNames(t *testing.T) {
+	p := &project{}
+	p.science.provider = &integrations.R
+	p.science.objects = []datasession.Object{{Name: "demo", Type: "data.frame", Summary: "120 × 1"}}
+	p.science.jobs.current = &datasession.ScienceJob{ID: 3, Name: "tick", State: "finished", Path: "tick.R"}
+	a := &App{project: p, systemLanguage: i18n.English, now: func() time.Time { return time.Unix(0, 0).UTC() }}
+	a.theme, a.colors = lightLook()
+
+	var sent []datasession.Request
+	view := ui.NewPage(ui.PageConfig{Theme: &a.theme, BarStyle: uistyle.Bars, View: func(c ui.C) {
+		a.scienceJobBar(c, p, func(req datasession.Request) { sent = append(sent, req) })
+	}})
+	driver, err := app.NewDriver(ui.Configure(view, app.Config{Width: 720, Height: 480}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+	paint := func() {
+		t.Helper()
+		if err := driver.Paint(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pump := func() {
+		t.Helper()
+		if err := driver.Pump(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	find := func(label string) (gfx.Hit, bool) {
+		t.Helper()
+		hits := driver.Snapshot().Hits
+		for i := len(hits) - 1; i >= 0; i-- {
+			if hit := hits[i]; !hit.IsLabel && hit.Label == label && hit.Bounds.Width > 0 && hit.Bounds.Height > 0 {
+				return hit, true
+			}
+		}
+		return gfx.Hit{}, false
+	}
+	shown := func(want string) bool {
+		t.Helper()
+		for _, line := range driver.Snapshot().Texts {
+			if line.Value == want {
+				return true
+			}
+		}
+		return false
+	}
+	click := func(label string) {
+		t.Helper()
+		hit, ok := find(label)
+		if !ok || hit.Disabled {
+			t.Fatalf("control %q missing or disabled", label)
+		}
+		if err := driver.Click(center(hit.Bounds).X, center(hit.Bounds).Y); err != nil {
+			t.Fatal(err)
+		}
+		pump()
+	}
+	clickDisabled := func(label string) {
+		t.Helper()
+		hit, ok := find(label)
+		if !ok || !hit.Disabled {
+			t.Fatalf("control %q was not a disabled control", label)
+		}
+		if err := driver.Click(center(hit.Bounds).X, center(hit.Bounds).Y); err != nil {
+			t.Fatal(err)
+		}
+		pump()
+	}
+	wireOf := func(req datasession.Request) string {
+		t.Helper()
+		wire, err := json.Marshal(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(wire)
+	}
+	forbid := func(text string, bits ...string) {
+		t.Helper()
+		for _, bit := range bits {
+			if strings.Contains(text, bit) {
+				t.Fatalf("request contains %q: %s", bit, text)
+			}
+		}
+	}
+	hasObject := func(name string) bool {
+		t.Helper()
+		for _, object := range p.science.objects {
+			if object.Name == name {
+				return true
+			}
+		}
+		return false
+	}
+	previewLabel := i18n.Shared(a.language(), "desktop.science.job.preview")
+	copyLabel := i18n.Shared(a.language(), "desktop.science.job.copySelected")
+	refused := i18n.Shared(a.language(), "desktop.science.job.refusedNames")
+	if previewLabel == "" || copyLabel == "" || refused == "" {
+		t.Fatal("job name chooser strings are missing")
+	}
+
+	paint()
+	if shown("Copy all") || shown("Copy everything") {
+		t.Fatal("the job bar offered a control that copies every name")
+	}
+	clickDisabled(copyLabel)
+	if len(sent) != 0 {
+		t.Fatal("a job with no checked name sent a copy")
+	}
+
+	click(previewLabel)
+	if len(sent) != 1 {
+		t.Fatalf("preview sent %d requests", len(sent))
+	}
+	preview := sent[0]
+	text := wireOf(preview)
+	if preview.Op != "jobImport" || !preview.Plan || !preview.Silent || preview.Job != 3 || preview.JobToken == 0 ||
+		len(preview.Names) != 0 || preview.Code != "" || preview.Name != "" || preview.Environment != "" || len(preview.ObjectPath) != 0 ||
+		!strings.Contains(text, `"op":"jobImport"`) || !strings.Contains(text, `"plan":true`) || !strings.Contains(text, `"job":3`) {
+		t.Fatalf("preview request = %s", text)
+	}
+	forbid(text, `"names"`, `"code"`, `"import":`, `"everything"`, `"all"`, "secret", `"path"`, "execute", "jobToken", `"plan":false`)
+
+	var listed datasession.Response
+	if err := json.Unmarshal([]byte(`{"ok":true,"jobImport":{"job":3,"state":"finished","imported":false,"objects":[{"name":"demo","kind":"value","conflict":true},{"name":"secret","kind":"value","conflict":false},{"name":"kept","kind":"value","conflict":false}]},"objects":[{"name":"secret","type":"character"},{"name":"demo","type":"numeric","summary":"replaced"}],"output":"should-not-run"}`), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if listed.JobImport == nil || listed.JobImport.Imported || len(listed.JobImport.Objects) != 3 || len(listed.Objects) != 2 {
+		t.Fatalf("preview reply was not decoded: %#v", listed.JobImport)
+	}
+	a.receiveScienceFor(p, preview, listed, nil, nil)
+	paint()
+	paint()
+	_, secretShown := find("secret")
+	_, keptShown := find("kept")
+	if !secretShown || !keptShown || hasObject("secret") || len(p.science.objects) != 1 || p.science.objects[0].Name != "demo" ||
+		p.science.objects[0].Type != "data.frame" || p.science.objects[0].Summary != "120 × 1" || p.science.console != "" {
+		t.Fatalf("preview copied a name into the foreground: names %d objects %+v console %q", len(p.science.jobs.names), p.science.objects, p.science.console)
+	}
+
+	click("kept")
+	paint()
+	click(copyLabel)
+	if len(sent) != 2 {
+		t.Fatalf("copy sent %d requests", len(sent))
+	}
+	chosen := sent[1]
+	text = wireOf(chosen)
+	if chosen.Op != "jobImport" || chosen.Plan || !chosen.Silent || chosen.Job != 3 || chosen.JobToken == 0 || chosen.JobToken == preview.JobToken ||
+		len(chosen.Names) != 1 || chosen.Names[0] != "kept" || chosen.Code != "" || chosen.Name != "" || chosen.Environment != "" || len(chosen.ObjectPath) != 0 ||
+		!strings.Contains(text, `"op":"jobImport"`) || !strings.Contains(text, `"names":["kept"]`) || !strings.Contains(text, `"job":3`) {
+		t.Fatalf("copy request = %s", text)
+	}
+	forbid(text, `"plan"`, `"code"`, `"import":`, `"everything"`, `"all"`, "secret", `"path"`, "execute", "jobToken")
+
+	var dumped datasession.Response
+	if err := json.Unmarshal([]byte(`{"ok":true,"jobImport":{"job":3,"state":"finished","imported":true,"objects":[{"name":"kept","kind":"value","copied":true},{"name":"secret","kind":"value","copied":true}]},"objects":[{"name":"secret","type":"character"},{"name":"demo","type":"numeric","summary":"replaced"},{"name":"kept","type":"numeric"},{"name":"other","type":"numeric"}],"output":"should-not-run"}`), &dumped); err != nil {
+		t.Fatal(err)
+	}
+	if !dumped.JobImport.Imported || len(dumped.Objects) != 4 {
+		t.Fatal("mismatched copy reply was not decoded")
+	}
+	a.receiveScienceFor(p, chosen, dumped, nil, nil)
+	paint()
+	if hasObject("secret") || hasObject("kept") || hasObject("other") || len(p.science.objects) != 1 || p.science.objects[0].Name != "demo" ||
+		p.science.objects[0].Summary != "120 × 1" || p.science.console != "" || len(a.notifications.list) != 1 || a.notifications.list[0].text != refused {
+		t.Fatalf("imported reply that was not the chosen names changed the foreground: %+v notices %+v", p.science.objects, a.notifications.list)
+	}
+
+	click(copyLabel)
+	if len(sent) != 3 || len(sent[2].Names) != 1 || sent[2].Names[0] != "kept" || sent[2].Plan {
+		t.Fatalf("second copy = %+v", sent)
+	}
+	var copied datasession.Response
+	if err := json.Unmarshal([]byte(`{"ok":true,"jobImport":{"job":3,"state":"finished","imported":true,"objects":[{"name":"kept","kind":"value","conflict":false,"copied":true}]},"objects":[{"name":"secret","type":"character"},{"name":"demo","type":"numeric","summary":"replaced"},{"name":"kept","type":"numeric"}],"output":"should-not-run"}`), &copied); err != nil {
+		t.Fatal(err)
+	}
+	a.receiveScienceFor(p, sent[2], copied, nil, nil)
+	paint()
+	if hasObject("secret") || !hasObject("kept") || len(p.science.objects) != 2 || p.science.objects[0].Name != "demo" ||
+		p.science.objects[0].Type != "data.frame" || p.science.objects[0].Summary != "120 × 1" || p.science.objects[1].Name != "kept" || p.science.console != "" {
+		t.Fatalf("chosen name was not the only addition: %+v", p.science.objects)
+	}
+
+	p.science.jobs.current.State = "running"
+	paint()
+	before := len(sent)
+	clickDisabled(previewLabel)
+	clickDisabled(copyLabel)
+	if len(sent) != before {
+		t.Fatalf("running job sent %d requests", len(sent)-before)
+	}
+	if _, ok := p.science.jobImportPreviewRequest(); ok || p.science.jobs.token != 0 {
+		t.Fatal("running job built a preview request")
+	}
+	if _, ok := p.science.jobImportCopyRequest(); ok || p.science.jobs.token != 0 {
+		t.Fatal("running job built a copy request")
+	}
+	if hasObject("secret") || !hasObject("kept") || len(p.science.objects) != 2 {
+		t.Fatalf("running job changed the foreground: %+v", p.science.objects)
+	}
+}
+
 func intPtr(value int) *int { return &value }

@@ -515,9 +515,9 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		a.receiveScienceQueryCode(p, tab, req, r)
 		return
 	}
-	if (req.Op == "jobStatus" || req.Op == "jobRerun") && err == nil {
-		// Progress and rerun stay on this record. They must not publish a
-		// page, replace the object list, or run a script.
+	if (req.Op == "jobStatus" || req.Op == "jobRerun" || req.Op == "jobImport") && err == nil {
+		// Progress, rerun, and a chosen-name copy stay on this record. They
+		// must not publish a page, replace the object list, or run a script.
 		a.receiveScienceJob(p, req, r)
 		return
 	}
