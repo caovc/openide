@@ -199,11 +199,13 @@ type Response struct {
 
 // ScienceJob is the session's public background-job record.
 type ScienceJob struct {
-	ID        int    `json:"id"`
-	Name      string `json:"name,omitempty"`
-	State     string `json:"state,omitempty"`
-	Alive     bool   `json:"alive,omitempty"`
-	Elapsed   int    `json:"elapsed,omitempty"`
+	ID    int    `json:"id"`
+	Name  string `json:"name,omitempty"`
+	State string `json:"state,omitempty"`
+	Alive bool   `json:"alive,omitempty"`
+	// Elapsed is the session's millisecond count. Nil means that reply
+	// omitted the field. Zero is a real duration.
+	Elapsed   *int   `json:"elapsed,omitempty"`
 	Path      string `json:"path,omitempty"`
 	Directory string `json:"directory,omitempty"`
 	Log       string `json:"log,omitempty"`

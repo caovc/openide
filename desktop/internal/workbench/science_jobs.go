@@ -27,7 +27,8 @@ const (
 )
 
 // scienceJobs is the one background job this console is showing. The percent
-// comes from jobStatus. A rerun uses jobRerun and does not copy objects or
+// and elapsed milliseconds come from jobStatus. A start reply's elapsed is
+// not shown. A rerun uses jobRerun and does not copy objects or
 // take a foreground name list. A finished or failed job can list its names.
 // Copy sends only the checked names. A running job is not copied.
 // Start runs one project script and sends only the checked foreground names.
@@ -64,6 +65,10 @@ func cloneScienceJob(job *datasession.ScienceJob) *datasession.ScienceJob {
 	if job.Progress != nil {
 		value := *job.Progress
 		next.Progress = &value
+	}
+	if job.Elapsed != nil {
+		value := *job.Elapsed
+		next.Elapsed = &value
 	}
 	return &next
 }
@@ -450,7 +455,11 @@ func (a *App) receiveScienceJob(p *project, req datasession.Request, reply datas
 			a.refuseScienceJobStart()
 			return
 		}
-		s.jobs.adopt(reply.Job)
+		// jobStatus paints elapsed, including a reported zero. A start reply's
+		// count is not shown.
+		started := *reply.Job
+		started.Elapsed = nil
+		s.jobs.adopt(&started)
 	case "jobStatus":
 		if reply.Job == nil || reply.Job.ID != req.Job || reply.Job.ID != s.jobs.current.ID {
 			return
@@ -532,10 +541,20 @@ func scienceJobProgressLabel(lang i18n.Language, progress *int) string {
 	})
 }
 
-// scienceJobBar shows the recorded job's session percent and offers rerun
-// once that job is no longer running. Start sends one new job and only the
-// checked foreground names. A finished or failed job can also list its names
-// and copy the checked ones. It draws nothing for another language.
+func scienceJobElapsedLabel(lang i18n.Language, elapsed *int) (string, bool) {
+	if elapsed == nil {
+		return "", false
+	}
+	return i18n.SharedFormat(lang, "desktop.science.job.elapsed", map[string]string{
+		"milliseconds": strconv.Itoa(*elapsed),
+	}), true
+}
+
+// scienceJobBar shows the recorded job's session percent and elapsed
+// milliseconds, and offers rerun once that job is no longer running. Start
+// sends one new job and only the checked foreground names. A finished or
+// failed job can also list its names and copy the checked ones. It draws
+// nothing for another language.
 func (a *App) scienceJobBar(c ui.C, p *project, send func(datasession.Request)) {
 	if p == nil || p.science.active() != &integrations.R {
 		return
@@ -551,6 +570,9 @@ func (a *App) scienceJobBar(c ui.C, p *project, send func(datasession.Request)) 
 				}
 				ui.Text(c.Part("state"), scienceJobStateLabel(lang, job.State)).Shrink(0).Color(a.colors.Subtle)
 				ui.Text(c.Part("progress"), scienceJobProgressLabel(lang, job.Progress)).Shrink(0)
+				if elapsed, ok := scienceJobElapsedLabel(lang, job.Elapsed); ok {
+					ui.Text(c.Part("elapsed"), elapsed).Shrink(0)
+				}
 				refresh := i18n.Shared(lang, "desktop.science.job.refresh")
 				if ui.Button(c.Part("refresh"), refresh).Small().Shrink(0).Clicked() {
 					if req, ok := p.science.jobStatusRequest(); ok {

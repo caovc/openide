@@ -732,4 +732,160 @@ func TestScienceJobStartChosenNames(t *testing.T) {
 	forbid(againText, `"names"`, "secret", "demo", "净额", "other", `"path"`, `"code"`, ".Rprofile", "jobStart")
 }
 
+func TestScienceJobStatusElapsed(t *testing.T) {
+	p := &project{}
+	p.science.provider = &integrations.R
+	p.science.objects = []datasession.Object{{Name: "demo", Type: "data.frame", Summary: "120 × 1"}}
+	p.science.jobs.current = &datasession.ScienceJob{
+		ID: 3, Name: "tick", State: "finished", Path: "tick.R", Log: "secret-log-token",
+	}
+	a := &App{project: p, systemLanguage: i18n.English, now: func() time.Time { return time.Unix(0, 0).UTC() }}
+	a.theme, a.colors = lightLook()
+
+	var sent []datasession.Request
+	view := ui.NewPage(ui.PageConfig{Theme: &a.theme, BarStyle: uistyle.Bars, View: func(c ui.C) {
+		a.scienceJobBar(c, p, func(req datasession.Request) { sent = append(sent, req) })
+	}})
+	driver, err := app.NewDriver(ui.Configure(view, app.Config{Width: 720, Height: 160}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+	paint := func() {
+		t.Helper()
+		if err := driver.Paint(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pump := func() {
+		t.Helper()
+		if err := driver.Pump(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	find := func(label string) (gfx.Hit, bool) {
+		t.Helper()
+		hits := driver.Snapshot().Hits
+		for i := len(hits) - 1; i >= 0; i-- {
+			if hit := hits[i]; hit.Label == label && hit.Bounds.Width > 0 && hit.Bounds.Height > 0 {
+				return hit, true
+			}
+		}
+		return gfx.Hit{}, false
+	}
+	shown := func(want string) bool {
+		t.Helper()
+		for _, line := range driver.Snapshot().Texts {
+			if line.Value == want {
+				return true
+			}
+		}
+		return false
+	}
+	rendered := func() string {
+		t.Helper()
+		var b strings.Builder
+		for _, line := range driver.Snapshot().Texts {
+			b.WriteString(line.Value)
+			b.WriteByte('\n')
+		}
+		return b.String()
+	}
+	click := func(label string) {
+		t.Helper()
+		hit, ok := find(label)
+		if !ok || hit.Disabled {
+			t.Fatalf("control %q missing or disabled", label)
+		}
+		if err := driver.Click(center(hit.Bounds).X, center(hit.Bounds).Y); err != nil {
+			t.Fatal(err)
+		}
+		pump()
+	}
+	progress := func(percent string) string {
+		return i18n.SharedFormat(a.language(), "desktop.science.job.progress", map[string]string{"percent": percent})
+	}
+	elapsed := func(ms string) string {
+		return i18n.SharedFormat(a.language(), "desktop.science.job.elapsed", map[string]string{"milliseconds": ms})
+	}
+	none := i18n.Shared(a.language(), "desktop.science.job.noProgress")
+	refresh := i18n.Shared(a.language(), "desktop.science.job.refresh")
+
+	paint()
+	if !shown(none) || shown(progress("0")) || shown(progress("40")) || shown(elapsed("0")) || shown(elapsed("1500")) || strings.Contains(rendered(), "secret-log-token") {
+		t.Fatalf("missing elapsed was invented or the log was shown: %s", rendered())
+	}
+
+	click(refresh)
+	if len(sent) != 1 || sent[0].Op != "jobStatus" || sent[0].Job != 3 {
+		t.Fatalf("status = %+v", sent)
+	}
+	var reported datasession.Response
+	if err := json.Unmarshal([]byte(`{"ok":true,"job":{"id":3,"name":"tick","state":"finished","path":"tick.R","progress":40,"elapsed":1500,"log":"secret-log-token"}}`), &reported); err != nil {
+		t.Fatal(err)
+	}
+	if reported.Job == nil || reported.Job.Elapsed == nil || *reported.Job.Elapsed != 1500 || reported.Job.Progress == nil || *reported.Job.Progress != 40 {
+		t.Fatalf("status elapsed = %#v", reported.Job)
+	}
+	a.receiveScienceFor(p, sent[0], reported, nil, nil)
+	paint()
+	if !shown(elapsed("1500")) || !shown(progress("40")) || shown(none) || shown(elapsed("0")) || strings.Contains(rendered(), "secret-log-token") || p.science.console != "" || len(p.science.objects) != 1 || p.science.objects[0].Name != "demo" || p.science.jobs.current.Elapsed == nil || *p.science.jobs.current.Elapsed != 1500 {
+		t.Fatalf("status did not show the session elapsed: %s", rendered())
+	}
+
+	staleMS := 99999
+	stale := reported
+	stale.Job.Elapsed = &staleMS
+	a.receiveScienceFor(p, sent[0], stale, nil, nil)
+	paint()
+	if shown(elapsed("99999")) || !shown(elapsed("1500")) || p.science.jobs.current.Elapsed == nil || *p.science.jobs.current.Elapsed != 1500 {
+		t.Fatalf("stale status replaced elapsed: %s", rendered())
+	}
+
+	click(refresh)
+	if len(sent) != 2 || sent[1].Op != "jobStatus" || sent[1].Job != 3 || sent[1].JobToken == sent[0].JobToken {
+		t.Fatal("second status reused the first token")
+	}
+	failed := datasession.Response{OK: false, Error: "Cannot read this job"}
+	a.receiveScienceFor(p, sent[1], failed, nil, nil)
+	paint()
+	if !shown(elapsed("1500")) || !shown(progress("40")) || shown(none) || len(a.notifications.list) != 1 || a.notifications.list[0].text != failed.Error {
+		t.Fatalf("failed status cleared elapsed: %s %+v", rendered(), a.notifications.list)
+	}
+
+	click(refresh)
+	if len(sent) != 3 || sent[2].Op != "jobStatus" || sent[2].Job != 3 {
+		t.Fatalf("refresh after failure: %+v", sent)
+	}
+	var cleared datasession.Response
+	if err := json.Unmarshal([]byte(`{"ok":true,"job":{"id":3,"name":"tick","state":"finished","path":"tick.R","progress":40,"log":"secret-log-token"}}`), &cleared); err != nil {
+		t.Fatal(err)
+	}
+	if cleared.Job == nil || cleared.Job.Elapsed != nil {
+		t.Fatal("omitted elapsed was given a value")
+	}
+	a.receiveScienceFor(p, sent[2], cleared, nil, nil)
+	paint()
+	if shown(elapsed("1500")) || shown(elapsed("0")) || !shown(progress("40")) || shown(none) || strings.Contains(rendered(), "secret-log-token") || p.science.jobs.current.Elapsed != nil {
+		t.Fatalf("omitted elapsed stayed on the panel: %s", rendered())
+	}
+
+	click(refresh)
+	if len(sent) != 4 || sent[3].Op != "jobStatus" || sent[3].Job != 3 {
+		t.Fatalf("refresh for zero: %+v", sent)
+	}
+	var zero datasession.Response
+	if err := json.Unmarshal([]byte(`{"ok":true,"job":{"id":3,"name":"tick","state":"running","elapsed":0,"log":"secret-log-token"}}`), &zero); err != nil {
+		t.Fatal(err)
+	}
+	if zero.Job == nil || zero.Job.Elapsed == nil || *zero.Job.Elapsed != 0 || zero.Job.Progress != nil {
+		t.Fatal("elapsed zero was read as omitted")
+	}
+	a.receiveScienceFor(p, sent[3], zero, nil, nil)
+	paint()
+	if !shown(elapsed("0")) || !shown(none) || shown(progress("0")) || shown(progress("40")) || shown(elapsed("1500")) || strings.Contains(rendered(), "secret-log-token") || p.science.jobs.current.Progress != nil || p.science.jobs.current.Elapsed == nil || *p.science.jobs.current.Elapsed != 0 {
+		t.Fatalf("elapsed zero replaced the missing percent: %s", rendered())
+	}
+}
+
 func intPtr(value int) *int { return &value }
