@@ -6447,3 +6447,184 @@ test("duplicate groups scan the whole table, not the current page", { timeout: 6
   assert.equal(dumped.includes("secret-code"), false);
   assert.equal(dumped.includes("case-02"), false);
 });
+
+test("column range reads the whole numeric column, not the page or the filter", { timeout: 60000 }, t => {
+  const { run } = fixture(t, "", { timeout: 45000 });
+  const setup = [
+    observedTable(
+      'data.frame(id=1:8, group=c("A","B","A","B","A","B","A","B"), ' +
+      "score=c(1.231, -4, NA, NaN, Inf, -Inf, 9, 100), " +
+      'note=rep("secret-keep", 8), row.names=sprintf("case-%02d", 1:8), ' +
+      "check.names=FALSE, stringsAsFactors=FALSE)",
+    ),
+    'text <- data.frame(label=c("1", "100", "-4"), stringsAsFactors=FALSE)',
+    'grades <- data.frame(grade=factor(c("10", "2", "10")))',
+    "flags <- data.frame(ok=c(TRUE, FALSE, NA))",
+    "fixed <- data.frame(n=c(3, 3, 3))",
+    "blank <- data.frame(n=c(NA_real_, NaN, NA_real_))",
+    "poles <- data.frame(n=c(Inf, -Inf, Inf))",
+    "empty <- data.frame(n=numeric())",
+    'wide <- data.frame(score=c(2008, 1), note=c("secret-keep", "secret-keep"), ' +
+      "score=c(65008, 3), check.names=FALSE, stringsAsFactors=FALSE)",
+    "mx <- matrix(c(4, 1, NA, 9), nrow=2)",
+    "fit <- data.frame(v=c(rep.int(2L, 99999L), -8L))",
+    "over <- data.frame(v=c(rep.int(1L, 100000L), -50L))",
+    "nested <- data.frame(id=1:2)",
+    'nested$payload <- I(list("secret-nest", "secret-nest"))',
+    "tagged <- data.frame(n=c(1, 100))",
+    'class(tagged$n) <- "labelled"',
+  ].join("\n");
+  const page = {
+    op: "table", name: "x", sortColumn: 2, columnLimit: 1, limit: 1,
+    filters: [{ column: 2, op: "eq", value: "A" }],
+  };
+  const range = {
+    op: "columnRange", name: "x", rangeColumn: 3,
+    limit: 1, offset: 0, sortColumn: 99, descending: true,
+    query: "zzzz-no-match",
+    filters: [
+      { column: 2, op: "eq", value: "A" },
+      { column: 99, op: "eq", value: "nope" },
+    ],
+  };
+  const requests = [
+    execute(setup),
+    page,
+    range,
+    { ...page, offset: 1 },
+    { ...range, rangeColumn: 9 },
+    { ...page, offset: 1 },
+    { op: "columnRange", name: "text", rangeColumn: 1 },
+    { op: "columnRange", name: "grades", rangeColumn: 1 },
+    { op: "columnRange", name: "flags", rangeColumn: 1 },
+    { op: "columnRange", name: "fixed", rangeColumn: 1 },
+    { op: "columnRange", name: "blank", rangeColumn: 1 },
+    { op: "columnRange", name: "poles", rangeColumn: 1 },
+    { op: "columnRange", name: "empty", rangeColumn: 1 },
+    { op: "columnRange", name: "wide", rangeColumn: 1, limit: 1, offset: 1 },
+    { op: "columnRange", name: "wide", rangeColumn: 3, limit: 1 },
+    { op: "columnRange", name: "mx", rangeColumn: 2, limit: 1, offset: 1 },
+    { op: "columnRange", name: "fit", rangeColumn: 1, limit: 1, offset: 99999 },
+    { op: "columnRange", name: "over", rangeColumn: 1, limit: 1, offset: 0 },
+    { op: "columnRange", name: "nested", rangeColumn: 2 },
+    { op: "columnRange", name: "tagged", rangeColumn: 1 },
+    { ...range, code: 'injected <- "secret-code"' },
+    execute('View(data.frame(amount=c(1.231, 1.234, NA, Inf)), "snap")'),
+  ];
+  const viewID = String(requests.length);
+  requests.push(
+    {
+      op: "columnRange", name: "snap", previewID: viewID, rangeColumn: 1,
+      limit: 1, offset: 1, sortColumn: 1, descending: true,
+      filters: [{ column: 1, op: "eq", value: "1.231" }],
+    },
+    execute([
+      "cat(nrow(x), .subset2(x, 3L)[[2L]], .subset2(x, 3L)[[8L]], .subset2(x, 3L)[[1L]],",
+      'rownames(x)[[1L]], exists("injected", inherits = FALSE), sep = "|")',
+    ].join(" ")),
+  );
+  const [
+    created, first, full, cached, bad, cachedAfter,
+    text, grades, flags, fixed, blank, poles, empty,
+    wideFirst, wideSecond, matrixColumn, fit, over, nested, tagged, refused, viewed, snap, state,
+  ] = run(...requests);
+  assert.ok(created.ok, created.error);
+  assert.ok(first.ok, first.error);
+  assert.equal(first.table.rows.length, 1);
+  assert.equal(first.table.total, 4);
+  assert.match(first.output, /read 2/);
+  assert.equal(full.ok, true, full.error);
+  assert.equal(full.output, "");
+  assert.equal(full.log, "");
+  assert.equal(full.table, undefined);
+  // Group A would end at 9. The one-row page would be 1.231. The column is -4..100.
+  assert.deepEqual(full.columnRange, {
+    column: 3, rows: 8, numeric: true, valid: 4, missing: 2, excluded: 2,
+    minimum: -4, maximum: 100,
+  });
+  assert.equal(cached.ok, true, cached.error);
+  assert.equal(cached.output, "");
+  assert.equal(cached.table.total, 4);
+  assert.equal(cached.table.rows.length, 1);
+  assert.equal(bad.ok, false, bad.error);
+  assert.match(bad.error, /Invalid index/);
+  assert.equal(bad.columnRange, undefined);
+  assert.equal(cachedAfter.ok, true, cachedAfter.error);
+  assert.equal(cachedAfter.output, "");
+  assert.equal(cachedAfter.table.total, 4);
+  assert.deepEqual(cachedAfter.table.rows, cached.table.rows);
+  assert.deepEqual(text.columnRange, { column: 1, rows: 3, numeric: false });
+  assert.equal(text.columnRange.minimum, undefined);
+  assert.deepEqual(grades.columnRange, { column: 1, rows: 3, numeric: false });
+  assert.equal(grades.columnRange.minimum, undefined);
+  assert.deepEqual(flags.columnRange, { column: 1, rows: 3, numeric: false });
+  assert.equal(flags.columnRange.minimum, undefined);
+  assert.deepEqual(fixed.columnRange, {
+    column: 1, rows: 3, numeric: true, valid: 3, missing: 0, excluded: 0,
+    minimum: 3, maximum: 3,
+  });
+  assert.deepEqual(blank.columnRange, {
+    column: 1, rows: 3, numeric: true, valid: 0, missing: 3, excluded: 0,
+  });
+  assert.equal(blank.columnRange.minimum, undefined);
+  assert.equal(blank.columnRange.maximum, undefined);
+  assert.deepEqual(poles.columnRange, {
+    column: 1, rows: 3, numeric: true, valid: 0, missing: 0, excluded: 3,
+  });
+  assert.equal(poles.columnRange.minimum, undefined);
+  assert.equal(poles.columnRange.maximum, undefined);
+  assert.deepEqual(empty.columnRange, {
+    column: 1, rows: 0, numeric: true, valid: 0, missing: 0, excluded: 0,
+  });
+  assert.equal(empty.columnRange.minimum, undefined);
+  // The second row of each score is 1 and 3. Both columns keep their own ends.
+  assert.deepEqual(wideFirst.columnRange, {
+    column: 1, rows: 2, numeric: true, valid: 2, missing: 0, excluded: 0,
+    minimum: 1, maximum: 2008,
+  });
+  assert.deepEqual(wideSecond.columnRange, {
+    column: 3, rows: 2, numeric: true, valid: 2, missing: 0, excluded: 0,
+    minimum: 3, maximum: 65008,
+  });
+  assert.deepEqual(matrixColumn.columnRange, {
+    column: 2, rows: 2, numeric: true, valid: 1, missing: 1, excluded: 0,
+    minimum: 9, maximum: 9,
+  });
+  assert.deepEqual(fit.columnRange, {
+    column: 1, rows: 100000, numeric: true, valid: 100000, missing: 0, excluded: 0,
+    minimum: -8, maximum: 2,
+  });
+  assert.equal(fit.columnRange.truncated, undefined);
+  assert.equal(over.ok, true, over.error);
+  assert.deepEqual(over.columnRange, { column: 1, rows: 100001, truncated: true });
+  assert.equal(over.columnRange.minimum, undefined);
+  assert.equal(over.columnRange.maximum, undefined);
+  assert.equal(over.columnRange.valid, undefined);
+  assert.equal(over.columnRange.numeric, undefined);
+  assert.deepEqual(nested.columnRange, { column: 2, rows: 2, nested: true });
+  assert.equal(nested.columnRange.minimum, undefined);
+  assert.equal(nested.columnRange.numeric, undefined);
+  assert.deepEqual(tagged.columnRange, { column: 1, rows: 2, numeric: false });
+  assert.equal(tagged.columnRange.minimum, undefined);
+  assert.equal(tagged.columnRange.maximum, undefined);
+  assert.equal(refused.ok, false, refused.output);
+  assert.match(refused.error, /does not run code/);
+  assert.equal(refused.columnRange, undefined);
+  assert.ok(viewed.ok, viewed.error);
+  assert.equal(snap.ok, true, snap.error);
+  assert.deepEqual(snap.columnRange, {
+    column: 1, rows: 4, numeric: true, valid: 2, missing: 1, excluded: 1,
+    minimum: 1.231, maximum: 1.234,
+  });
+  assert.equal(state.ok, true, state.error);
+  assert.equal(state.output.replaceAll("\r\n", "\n").trim(), "8|-4|100|1.231|case-01|FALSE");
+  const dumped = JSON.stringify([
+    full.columnRange, text.columnRange, wideFirst.columnRange, nested.columnRange,
+    tagged.columnRange, snap.columnRange,
+  ]);
+  assert.equal(dumped.includes("secret-keep"), false);
+  assert.equal(dumped.includes("secret-nest"), false);
+  assert.equal(dumped.includes("secret-code"), false);
+  assert.equal(dumped.includes("zzzz-no-match"), false);
+  assert.equal(dumped.includes("case-01"), false);
+});

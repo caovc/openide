@@ -1848,6 +1848,41 @@ local({
     profile_texts(j, cell_text(picked))
   }
 
+  # The color scale is the column, not the grid window. Limit, offset, sort,
+  # query and filters stay out of the result: a page or a filter would move
+  # the endpoints, and that window must not be reported as the stable scale.
+  # Past the cap, a minimum taken from the rows already read is not the column.
+  column_range <- function(request, x) {
+    if (any(c("code", "run", "eval", "render", "knit") %in% names(request))) {
+      stop("Column range does not run code")
+    }
+    if (!is_table(x)) stop("Expected a data frame or matrix")
+    j <- index_field(request[["rangeColumn"]], maximum = ncol(x))
+    if (!j) stop("Expected a one-based column number")
+    n <- table_nrow(x)
+    row_cap <- 100000L
+    if (n > row_cap) return(list(column = j, rows = n, truncated = TRUE))
+    full <- profile_vector(x, j, NULL)
+    if (nested_column(full)) return(list(column = j, rows = n, nested = TRUE))
+    if (length(full) != n) stop("Invalid table column length")
+    # A class can mark stored values as missing. Only a plain integer or
+    # double has endpoints this scale can report.
+    plain <- !is.object(full) && typeof(full) %in% c("integer", "double")
+    if (!plain) return(list(column = j, rows = n, numeric = FALSE))
+    missing_n <- sum(is.na(full))
+    finite <- is.finite(full)
+    valid_n <- sum(finite)
+    result <- list(column = j, rows = n, numeric = TRUE,
+                   valid = valid_n, missing = missing_n,
+                   excluded = n - missing_n - valid_n)
+    if (valid_n) {
+      kept <- full[finite]
+      result$minimum <- unname(min(kept))
+      result$maximum <- unname(max(kept))
+    }
+    result
+  }
+
   # Stored values only. Display text collapses 1.231 and 1.234, and it also
   # collapses values that format() prints the same at the default digit count.
   stored_column <- function(column) {
@@ -5222,7 +5257,7 @@ local({
 
   dispatch <- function(request) {
     op <- text_field(request$op, required = TRUE)
-    if (!op %in% c("columnValues", "columnProfile", "duplicateGroups", "schema", "queryCode") && (op != "table" || flag(request$refresh))) index_cache <<- NULL
+    if (!op %in% c("columnValues", "columnProfile", "columnRange", "duplicateGroups", "schema", "queryCode") && (op != "table" || flag(request$refresh))) index_cache <<- NULL
     name <- text_field(request[["name"]])
     query <- text_field(request$query)
     path <- object_path(request[["objectPath"]])
@@ -5246,12 +5281,12 @@ local({
     if (!initialized && op != "stop") initialize_project(skip_renv)
     if (op %in% c("load", "execute")) resolved <<- list()
     if (nzchar(label) || op %in% c("environment", "resolveObject")) {
-      if (!op %in% c("environment", "resolveObject", "children", "objectFind", "inspect", "table", "columnValues", "columnProfile", "duplicateGroups", "schema", "widget", "queryCode")) {
+      if (!op %in% c("environment", "resolveObject", "children", "objectFind", "inspect", "table", "columnValues", "columnProfile", "columnRange", "duplicateGroups", "schema", "widget", "queryCode")) {
         stop("This operation does not accept a package environment")
       }
       pkg <- package_source(label)
       env <- pkg$env
-      if (op != "environment" && !(op %in% c("table", "columnValues", "columnProfile", "duplicateGroups", "schema", "queryCode") && nzchar(preview_id)) &&
+      if (op != "environment" && !(op %in% c("table", "columnValues", "columnProfile", "columnRange", "duplicateGroups", "schema", "queryCode") && nzchar(preview_id)) &&
           !name %in% pkg$members) stop("Expected an attached package object")
       reply$environment <<- label
     }
@@ -5331,6 +5366,10 @@ local({
       columnProfile = {
         source <- if (nzchar(preview_id)) lookup(name, preview_id, label) else object_value(name, path, env)
         reply$columnProfile <<- column_profile(request, source)
+      },
+      columnRange = {
+        source <- if (nzchar(preview_id)) lookup(name, preview_id, label) else object_value(name, path, env)
+        reply$columnRange <<- column_range(request, source)
       },
       duplicateGroups = {
         source <- if (nzchar(preview_id)) lookup(name, preview_id, label) else object_value(name, path, env)
@@ -5556,7 +5595,7 @@ local({
         reply$ok <<- FALSE
         reply$interrupted <<- TRUE
       }, error = function(e) {
-        if (!isTRUE(request$op %in% c("columnValues", "columnProfile", "duplicateGroups", "schema", "queryCode"))) index_cache <<- NULL
+        if (!isTRUE(request$op %in% c("columnValues", "columnProfile", "columnRange", "duplicateGroups", "schema", "queryCode"))) index_cache <<- NULL
         reply$ok <<- FALSE
         reply$error <<- conditionMessage(e)
       })
