@@ -4508,6 +4508,184 @@ test("job rerun repeats the recorded script without importing objects", { timeou
   assert.equal(dumped.includes("secret-history-token"), false);
 });
 
+test("job start supplies only listed foreground names", { timeout: 45000 }, async t => {
+  const { project, output, open } = fixture(t);
+  t.after(() => releaseJobPids(output));
+  const profileRan = join(project, "profile-ran.txt");
+  const laterRan = join(project, "later-ran.txt");
+  const historyText = 'secret_hist <- "secret-history-token"\n';
+  const history = join(project, ".Rhistory");
+  const image = join(project, ".RData");
+  const outside = join(dirname(project), "outside.R");
+  writeFileSync(history, historyText);
+  writeFileSync(image, "not-a-workspace");
+  writeFileSync(join(project, ".Rprofile"), `writeLines("ran", ${JSON.stringify(profileRan)})\n`);
+  writeFileSync(join(project, "see.R"), [
+    'seen <- function(name) exists(name, envir = globalenv(), inherits = FALSE)',
+    'rows <- if (seen("demo") && is.data.frame(demo)) nrow(demo) else -1L',
+    'amount <- if (seen("净额")) get("净额", envir = globalenv(), inherits = FALSE) else "NA"',
+    'writeLines(paste(rows, seen("secret"), seen("other"), seen("live"), seen("later_fg"), seen("tool"), seen("sealed"), amount, sep = "|"), "saw.txt")',
+    "",
+  ].join("\n"));
+  writeFileSync(outside, 'secret <- "secret-value-token"\n');
+  symlinkSync(join(project, "see.R"), join(project, "linked.R"));
+  symlinkSync(outside, join(project, "linked-dir"));
+  const absent = "-1|FALSE|FALSE|FALSE|FALSE|FALSE|FALSE|NA";
+  const present = "120|FALSE|FALSE|FALSE|FALSE|FALSE|FALSE|9";
+  const session = open();
+  const send = request => session.send(request);
+  const replies = [];
+  const tracked = async request => {
+    const reply = await send(request);
+    replies.push(reply);
+    return reply;
+  };
+  const token = "secret-value-token";
+  const fileHas = path => existsSync(path) && readFileSync(path).includes(Buffer.from(token));
+  const foreground = async () => {
+    const reply = await tracked(execute([
+      "{",
+      '  present <- function(name) exists(name, envir = globalenv(), inherits = FALSE)',
+      "  frame <- new.env(parent = emptyenv())",
+      '  .Internal(importIntoEnv(frame, "item", .GlobalEnv, "later_fg"))',
+      "  bound <- substitute(item, frame)",
+      '  cat(nrow(demo), present("secret"), present("other"), other,',
+      'bindingIsActive("live", .GlobalEnv), bindingIsLocked("sealed", .GlobalEnv), sealed, hits,',
+      'present("净额"), get("净额", envir = globalenv(), inherits = FALSE),',
+      'present("tool"), present("demo"),',
+      'isTRUE((is.call(bound) || is.symbol(bound)) && !is.object(bound)),',
+      'sep = "|")',
+      "}",
+    ].join("\n")));
+    assert.equal(reply.ok, true, reply.error);
+    assert.equal(reply.output.replaceAll("\r\n", "\n").trim(), "120|TRUE|TRUE|4|TRUE|TRUE|1|0|TRUE|9|TRUE|TRUE|TRUE");
+    const secret = reply.objects.find(item => item.name === "secret");
+    assert.equal(secret.summary.includes(token), true);
+    assert.equal(existsSync(profileRan), false);
+    assert.equal(existsSync(laterRan), false);
+    assert.equal(readFileSync(history, "utf8"), historyText);
+    assert.equal(readFileSync(image, "utf8"), "not-a-workspace");
+  };
+  const pids = () => readdirSync(output).filter(name => /^job-\d+\.pid$/.test(name));
+  try {
+    const made = await tracked(execute([
+      "demo <- data.frame(id = 1:120)",
+      'secret <- "secret-value-token"',
+      "other <- 4",
+      'assign("净额", 9)',
+      "hits <- 0L",
+      "makeActiveBinding(\"live\", function() { hits <<- hits + 1L; 1 }, .GlobalEnv)",
+      `delayedAssign("later_fg", { writeLines("ran", ${JSON.stringify(laterRan)}); 1 })`,
+      'local({ hidden <- "secret-value-token"; tool <<- function() hidden })',
+      "sealed <- 1",
+      'lockBinding("sealed", .GlobalEnv)',
+    ].join("\n")));
+    assert.equal(made.ok, true, made.error);
+    const rejected = [
+      [{ op: "jobStart", path: "see.R", names: ["demo"], code: "secret <- 1" }, /does not evaluate submitted code/],
+      [{ op: "jobStart", path: "see.R", names: ["demo"], import: true }, /import target is chosen/],
+      [{ op: "jobStart", path: "see.R", all: true }, /does not receive every foreground object/],
+      [{ op: "jobStart", path: "see.R", everything: true }, /does not receive every foreground object/],
+      [{ op: "jobStart", path: "see.R", importEnv: true }, /does not receive every foreground object/],
+      [{ op: "jobStart", path: "see.R", names: ["demo"], all: true }, /does not receive every foreground object/],
+      [{ op: "jobStart", path: "see.R", names: [] }, /Invalid job supply target/],
+      [{ op: "jobStart", path: "see.R", names: ["demo", "demo"] }, /Invalid job supply target/],
+      [{ op: "jobStart", path: "see.R", names: ["a\nb"] }, /Invalid job supply target/],
+      [{ op: "jobStart", path: "see.R", names: Array.from({ length: 65 }, (_, i) => `n${i}`) }, /Invalid job supply target/],
+      [{ op: "jobStart", path: "../outside.R", names: ["demo"] }, /regular R file inside the project/],
+      [{ op: "jobStart", path: "linked.R", names: ["demo"] }, /regular R file inside the project/],
+      [{ op: "jobStart", path: "see.R", directory: "../outside", names: ["demo"] }, /real directory inside the project/],
+      [{ op: "jobStart", path: "see.R", directory: "linked-dir", names: ["demo"] }, /real directory inside the project/],
+      [{ op: "jobStart", path: "see.R", names: ["demo"], objectPath: [1] }, /object path/],
+      [{ op: "jobStart", path: "see.R", names: ["demo"], environment: "package:base" }, /package environment/],
+    ];
+    for (const [request, pattern] of rejected) {
+      const reply = await tracked(request);
+      assert.equal(reply.ok, false, reply.error);
+      assert.match(reply.error, pattern);
+      assert.equal(reply.job, undefined);
+      assert.equal(reply.jobSupply, undefined);
+    }
+    assert.deepEqual(pids(), []);
+    assert.equal(existsSync(join(project, "saw.txt")), false);
+    await foreground();
+
+    const plain = await tracked({ op: "jobStart", path: "see.R" });
+    assert.equal(plain.ok, true, plain.error);
+    assert.equal(plain.jobSupply, undefined);
+    const plainDone = await settleJob(tracked, plain.job);
+    assert.equal(plainDone.state, "finished", plainDone.log);
+    assert.equal(readFileSync(join(project, "saw.txt"), "utf8").trim(), absent);
+    assert.equal(readFileSync(join(output, `job-${plain.job.id}.input`)).length, 0);
+    await foreground();
+
+    const star = await tracked({ op: "jobStart", path: "see.R", names: ["*"] });
+    assert.equal(star.ok, true, star.error);
+    assert.equal(star.jobSupply.supplied, false);
+    assert.deepEqual(star.jobSupply.objects, [{ name: "*", kind: "missing", copied: false }]);
+    const starDone = await settleJob(tracked, star.job);
+    assert.equal(starDone.state, "finished", starDone.log);
+    assert.equal(readFileSync(join(project, "saw.txt"), "utf8").trim(), absent);
+    assert.equal(fileHas(join(output, `job-${star.job.id}.input`)), false);
+    await foreground();
+
+    const moved = await tracked(execute("setwd(tempdir())"));
+    assert.equal(moved.ok, true, moved.error);
+    const started = await tracked({
+      op: "jobStart",
+      path: "see.R",
+      name: "see",
+      names: ["demo", "净额", "live", "later_fg", "tool", "sealed", "absent"],
+    });
+    assert.equal(started.ok, true, started.error);
+    assert.equal(started.jobSupply.job, started.job.id);
+    assert.equal(started.jobSupply.supplied, true);
+    assert.deepEqual(started.jobSupply.objects, [
+      { name: "demo", kind: "value", copied: true },
+      { name: "净额", kind: "value", copied: true },
+      { name: "live", kind: "active", copied: false },
+      { name: "later_fg", kind: "promise", copied: false },
+      { name: "tool", kind: "value", copied: false },
+      { name: "sealed", kind: "locked", copied: false },
+      { name: "absent", kind: "missing", copied: false },
+    ]);
+    assert.equal(JSON.stringify(started.jobSupply).includes(token), false);
+    const finished = await settleJob(tracked, started.job);
+    assert.equal(finished.state, "finished", finished.log);
+    assert.equal(finished.path, "see.R");
+    assert.equal(readFileSync(join(project, "saw.txt"), "utf8").trim(), present);
+    const inputPath = join(output, `job-${started.job.id}.input`);
+    const input = readFileSync(inputPath);
+    assert.equal(input.subarray(0, Buffer.from("openide-job-input-v1").length).toString(), "openide-job-input-v1");
+    for (const path of [
+      inputPath,
+      join(output, `job-${started.job.id}.values`),
+      join(output, `job-${started.job.id}.objects`),
+      join(output, `job-${started.job.id}.log`),
+      join(project, "saw.txt"),
+    ]) {
+      assert.equal(fileHas(path), false, path);
+      assert.equal(readFileSync(path).includes(Buffer.from("secret-history-token")), false, path);
+    }
+    await foreground();
+
+    const again = await tracked({ op: "jobRerun", job: started.job.id });
+    assert.equal(again.ok, true, again.error);
+    assert.equal(again.jobRerun.imported, false);
+    assert.equal(again.jobRerun.source, started.job.id);
+    assert.equal(again.jobSupply, undefined);
+    const repeated = await settleJob(tracked, again.job);
+    assert.equal(repeated.state, "finished", repeated.log);
+    assert.equal(readFileSync(join(project, "saw.txt"), "utf8").trim(), absent);
+    assert.equal(readFileSync(join(output, `job-${again.job.id}.input`)).length, 0);
+    assert.equal(fileHas(join(output, `job-${again.job.id}.values`)), false);
+    await foreground();
+    assert.equal(existsSync(join(dirname(project), "outside-ran.txt")), false);
+  } finally {
+    await session.stop();
+  }
+});
+
 function writePackage(dir, name, version, sources) {
   mkdirSync(join(dir, "R"), { recursive: true });
   writeFileSync(join(dir, "DESCRIPTION"), [
