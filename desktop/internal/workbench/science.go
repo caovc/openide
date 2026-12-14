@@ -45,6 +45,7 @@ type scienceState struct {
 	consoleIndex       integrations.ConsoleIndex
 	packages           []datasession.Package
 	tables             scienceTables
+	jobs               scienceJobs
 	panels             sciencePanels
 	rproj              scienceRprojState
 	scienceViewers
@@ -512,6 +513,12 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	if req.Op == "queryCode" && err == nil {
 		// The expression is copied as text. It must not publish a page or run.
 		a.receiveScienceQueryCode(p, tab, req, r)
+		return
+	}
+	if (req.Op == "jobStatus" || req.Op == "jobRerun") && err == nil {
+		// Progress and rerun stay on this record. They must not publish a
+		// page, replace the object list, or run a script.
+		a.receiveScienceJob(p, req, r)
 		return
 	}
 	if err == nil && r.ConsoleIndex != nil && s.active() == &integrations.R {

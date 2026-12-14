@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.job.progress",
+      "description": "Percent the background job script has reported. Zero is a real percent.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "percent": "string"
+      }
+    },
+    {
+      "id": "desktop.science.job.noProgress",
+      "description": "The job has not reported a percent yet.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.refresh",
+      "description": "Ask the session for this job's status and percent.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.rerun",
+      "description": "Run the recorded job script again without copying objects into the session.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.running",
+      "description": "The background job is still running.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.finished",
+      "description": "The background job finished.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.failed",
+      "description": "The background job failed.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.cancelled",
+      "description": "The background job was cancelled.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.unknown",
+      "description": "The session reported a job state this panel does not name.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.refusedImport",
+      "description": "A rerun reply asked to copy objects into the session, so the panel kept the current job.",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.job.progress": "{percent}%",
+      "desktop.science.job.noProgress": "No progress yet",
+      "desktop.science.job.refresh": "Refresh status",
+      "desktop.science.job.rerun": "Rerun",
+      "desktop.science.job.running": "Running",
+      "desktop.science.job.finished": "Finished",
+      "desktop.science.job.failed": "Failed",
+      "desktop.science.job.cancelled": "Cancelled",
+      "desktop.science.job.unknown": "Unknown job state",
+      "desktop.science.job.refusedImport": "The job was not copied into this session."
+    },
+    "zh-CN": {
+      "desktop.science.job.progress": "{percent}%",
+      "desktop.science.job.noProgress": "还没有进度",
+      "desktop.science.job.refresh": "刷新状态",
+      "desktop.science.job.rerun": "重新运行",
+      "desktop.science.job.running": "正在运行",
+      "desktop.science.job.finished": "已完成",
+      "desktop.science.job.failed": "已失败",
+      "desktop.science.job.cancelled": "已取消",
+      "desktop.science.job.unknown": "未知作业状态",
+      "desktop.science.job.refusedImport": "作业没有被复制到当前会话。"
+    }
+  }
+}

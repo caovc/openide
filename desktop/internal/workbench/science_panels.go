@@ -53,6 +53,16 @@ func (a *App) drawSciencePanels(c ui.C, p *project, pane string) {
 		switch pane {
 		case itemScience:
 			a.scienceOutput(c, p, &s.panels.console, s.displayConsole(), "", a.toolTitle(catalog[catalogIndex[itemScience]]), i18n.Shared(a.language(), "desktop.science.panels.emptyConsole"))
+			if s.jobs.current != nil && s.active() == &integrations.R {
+				ui.Divider(c)
+				a.scienceJobBar(c.Part("job"), p, func(req datasession.Request) {
+					c.After(func() {
+						if a.project == p && p.science.active() == &integrations.R {
+							a.sendScience(p, req)
+						}
+					})
+				})
+			}
 			ui.Divider(c)
 			a.sciencePrompt(c, p)
 		case itemScienceVariables:

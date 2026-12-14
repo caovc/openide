@@ -63,6 +63,7 @@ type Request struct {
 	CatalogToken uint64 `json:"-"` // Only the requesting grid can accept a schema or column jump.
 	ProfileToken uint64 `json:"-"` // Only the requesting grid can accept a column summary.
 	QueryToken   uint64 `json:"-"` // Only the requesting grid can accept a queryCode reply.
+	JobToken     uint64 `json:"-"` // Only the requesting console can accept a jobStatus or jobRerun reply.
 	// The ordered draft is needed only while some rules are paused. Filters
 	// always contains only the active subset consumed by the interpreter.
 	FilterDraft []Filter `json:"-"`
@@ -97,6 +98,9 @@ type Request struct {
 	ColumnLimit  int     `json:"columnLimit,omitempty"`
 	SortColumn   int     `json:"sortColumn,omitempty"`
 	Descending   bool    `json:"descending,omitempty"`
+	// Job is the session's recorded background-job id. Status and rerun name
+	// that id only. They do not submit code or copy the job's objects here.
+	Job int `json:"job,omitempty"`
 }
 
 type Library struct {
@@ -132,16 +136,43 @@ type Response struct {
 	// QueryCode is the R expression for the accepted filters, sort and search.
 	// The session does not execute it. QueryUnnamed means the preview has no
 	// binding, so the display title must not be copied as that expression.
-	QueryCode    string   `json:"queryCode,omitempty"`
-	QueryUnnamed bool     `json:"queryUnnamed,omitempty"`
-	Values       []string `json:"values,omitempty"`
-	MoreValues   bool     `json:"moreValues,omitempty"`
-	Plots        []string `json:"plots"`
+	QueryCode    string `json:"queryCode,omitempty"`
+	QueryUnnamed bool   `json:"queryUnnamed,omitempty"`
+	// Job is the public record of one background job. Progress is nil when
+	// the script has not written a percent. Zero is a real percent.
+	Job *ScienceJob `json:"job,omitempty"`
+	// JobRerun identifies the new job. Imported is false when no object was
+	// copied into the foreground session.
+	JobRerun   *ScienceJobRerun `json:"jobRerun,omitempty"`
+	Values     []string         `json:"values,omitempty"`
+	MoreValues bool             `json:"moreValues,omitempty"`
+	Plots      []string         `json:"plots"`
 	// The keys are session-local PNG basenames, not user-selected paths.
 	VectorPlots       map[string][]string `json:"vectorPlots"`
 	VectorPlotReasons map[string]string   `json:"vectorPlotReasons"`
 	PlotExport        string              `json:"plotExport"`
 	Widget            string              `json:"widget"`
+}
+
+// ScienceJob is the session's public background-job record.
+type ScienceJob struct {
+	ID        int    `json:"id"`
+	Name      string `json:"name,omitempty"`
+	State     string `json:"state,omitempty"`
+	Alive     bool   `json:"alive,omitempty"`
+	Elapsed   int    `json:"elapsed,omitempty"`
+	Path      string `json:"path,omitempty"`
+	Directory string `json:"directory,omitempty"`
+	Log       string `json:"log,omitempty"`
+	Progress  *int   `json:"progress,omitempty"`
+}
+
+// ScienceJobRerun is the session's record that a rerun started a new job
+// without copying objects into the foreground.
+type ScienceJobRerun struct {
+	Source   int  `json:"source"`
+	Job      int  `json:"job"`
+	Imported bool `json:"imported"`
 }
 
 // Help is retained as plain text for non-graphical clients. Index entries

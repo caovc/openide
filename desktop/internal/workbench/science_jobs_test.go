@@ -1,0 +1,254 @@
+package workbench
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/caovc/openide/desktop/internal/datasession"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/uistyle"
+	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
+)
+
+func TestScienceJobProgressAndRerun(t *testing.T) {
+	p := &project{}
+	p.science.provider = &integrations.SAS
+	p.science.objects = []datasession.Object{{Name: "demo", Type: "data.frame", Summary: "120 × 1"}}
+	p.science.jobs.current = &datasession.ScienceJob{
+		ID: 3, Name: "tick", State: "finished", Path: "tick.R", Log: "secret-log-token",
+	}
+	p.science.panels.pending = datasession.Request{Op: "execute", Code: "print(1)", Name: "secret-object"}
+	a := &App{project: p, systemLanguage: i18n.English, now: func() time.Time { return time.Unix(0, 0).UTC() }}
+	a.theme, a.colors = lightLook()
+
+	var sent []datasession.Request
+	view := ui.NewPage(ui.PageConfig{Theme: &a.theme, BarStyle: uistyle.Bars, View: func(c ui.C) {
+		a.scienceJobBar(c, p, func(req datasession.Request) { sent = append(sent, req) })
+	}})
+	driver, err := app.NewDriver(ui.Configure(view, app.Config{Width: 720, Height: 160}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+	paint := func() {
+		t.Helper()
+		if err := driver.Paint(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pump := func() {
+		t.Helper()
+		if err := driver.Pump(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	find := func(label string) (gfx.Hit, bool) {
+		t.Helper()
+		hits := driver.Snapshot().Hits
+		for i := len(hits) - 1; i >= 0; i-- {
+			if hit := hits[i]; hit.Label == label && hit.Bounds.Width > 0 && hit.Bounds.Height > 0 {
+				return hit, true
+			}
+		}
+		return gfx.Hit{}, false
+	}
+	shown := func(want string) bool {
+		t.Helper()
+		for _, line := range driver.Snapshot().Texts {
+			if line.Value == want {
+				return true
+			}
+		}
+		return false
+	}
+	rendered := func() string {
+		t.Helper()
+		var b strings.Builder
+		for _, line := range driver.Snapshot().Texts {
+			b.WriteString(line.Value)
+			b.WriteByte('\n')
+		}
+		return b.String()
+	}
+	click := func(label string) {
+		t.Helper()
+		hit, ok := find(label)
+		if !ok || hit.Disabled {
+			t.Fatalf("control %q missing or disabled", label)
+		}
+		if err := driver.Click(center(hit.Bounds).X, center(hit.Bounds).Y); err != nil {
+			t.Fatal(err)
+		}
+		pump()
+	}
+	progress := func(percent string) string {
+		return i18n.SharedFormat(a.language(), "desktop.science.job.progress", map[string]string{"percent": percent})
+	}
+	none := i18n.Shared(a.language(), "desktop.science.job.noProgress")
+	refresh := i18n.Shared(a.language(), "desktop.science.job.refresh")
+	rerun := i18n.Shared(a.language(), "desktop.science.job.rerun")
+	running := i18n.Shared(a.language(), "desktop.science.job.running")
+	finished := i18n.Shared(a.language(), "desktop.science.job.finished")
+
+	paint()
+	if _, ok := find(rerun); ok {
+		t.Fatal("SAS console offered an R job rerun")
+	}
+	p.science.provider = &integrations.R
+	paint()
+	if shown(progress("0")) || shown(progress("40")) || !shown(none) || strings.Contains(rendered(), "secret-log-token") || strings.Contains(rendered(), "secret-object") {
+		t.Fatalf("missing progress was invented or the log was shown: %s", rendered())
+	}
+	click(refresh)
+	if len(sent) != 1 {
+		t.Fatalf("status sent %d requests", len(sent))
+	}
+	status := sent[0]
+	wire, err := json.Marshal(status)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(wire)
+	if status.Op != "jobStatus" || !status.Silent || status.Job != 3 || status.JobToken == 0 || status.Code != "" ||
+		status.Name != "" || len(status.Names) != 0 || len(status.ObjectPath) != 0 || status.Environment != "" ||
+		!strings.Contains(text, `"op":"jobStatus"`) || !strings.Contains(text, `"job":3`) ||
+		strings.Contains(text, `"code"`) || strings.Contains(text, "import") || strings.Contains(text, "print(1)") ||
+		strings.Contains(text, "secret") || strings.Contains(text, "jobToken") || strings.Contains(text, `"path"`) ||
+		strings.Contains(text, `"op":"table"`) || strings.Contains(text, "execute") {
+		t.Fatalf("status request would run or copy objects: %s", text)
+	}
+
+	var reported datasession.Response
+	if err := json.Unmarshal([]byte(`{"ok":true,"job":{"id":3,"name":"tick","state":"finished","path":"tick.R","progress":40,"log":"secret-log-token"},"objects":[{"name":"secret","type":"character"}],"table":{"name":"secret","total":9},"output":"should-not-run"}`), &reported); err != nil {
+		t.Fatal(err)
+	}
+	if reported.Job == nil || reported.Job.Progress == nil || *reported.Job.Progress != 40 {
+		t.Fatalf("status percent = %#v", reported.Job)
+	}
+	a.receiveScienceFor(p, status, reported, nil, nil)
+	paint()
+	if !shown(progress("40")) || !shown(finished) || shown(none) || strings.Contains(rendered(), "secret-log-token") || p.science.console != "" || len(p.science.objects) != 1 || p.science.objects[0].Name != "demo" || p.science.jobs.current.ID != 3 || p.science.jobs.current.Progress == nil || *p.science.jobs.current.Progress != 40 {
+		t.Fatalf("status did not stay on the job percent: %s objects %+v", rendered(), p.science.objects)
+	}
+
+	click(refresh)
+	if len(sent) != 2 || sent[1].Op != "jobStatus" || sent[1].Job != 3 || sent[1].JobToken == status.JobToken {
+		t.Fatal("second status reused the first token or the job id")
+	}
+	failed := datasession.Response{OK: false, Error: "Cannot read this job"}
+	a.receiveScienceFor(p, sent[1], failed, nil, nil)
+	paint()
+	if !shown(progress("40")) || p.science.console != "" || len(a.notifications.list) != 1 || a.notifications.list[0].text != failed.Error || len(p.science.objects) != 1 {
+		t.Fatalf("failed status cleared the percent or the object list: %s %+v", rendered(), a.notifications.list)
+	}
+
+	click(rerun)
+	if len(sent) != 3 {
+		t.Fatalf("rerun sent %d requests", len(sent))
+	}
+	again := sent[2]
+	wire, err = json.Marshal(again)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text = string(wire)
+	if again.Op != "jobRerun" || !again.Silent || again.Job != 3 || again.JobToken == 0 || again.Code != "" ||
+		again.Name != "" || len(again.Names) != 0 || len(again.ObjectPath) != 0 || again.Environment != "" ||
+		!strings.Contains(text, `"op":"jobRerun"`) || !strings.Contains(text, `"job":3`) ||
+		strings.Contains(text, `"code"`) || strings.Contains(text, "import") || strings.Contains(text, "print(1)") ||
+		strings.Contains(text, "secret") || strings.Contains(text, `"path"`) || strings.Contains(text, `"names"`) ||
+		strings.Contains(text, `"op":"table"`) || strings.Contains(text, "execute") || strings.Contains(text, "jobImport") {
+		t.Fatalf("rerun request would run or copy objects: %s", text)
+	}
+
+	var spawned datasession.Response
+	if err := json.Unmarshal([]byte(`{"ok":true,"jobRerun":{"source":3,"job":4,"imported":false},"job":{"id":4,"name":"tick","state":"running","path":"tick.R","log":"secret-log-token"},"objects":[{"name":"secret","type":"character"}],"output":"should-not-run"}`), &spawned); err != nil {
+		t.Fatal(err)
+	}
+	if spawned.JobRerun == nil || spawned.JobRerun.Imported || spawned.Job == nil || spawned.Job.Progress != nil {
+		t.Fatalf("rerun reply copied a percent or objects: %#v", spawned.JobRerun)
+	}
+	a.receiveScienceFor(p, again, spawned, nil, nil)
+	paint()
+	hit, ok := find(rerun)
+	if !ok || !hit.Disabled || !shown(none) || shown(progress("40")) || !shown(running) || p.science.jobs.current.ID != 4 || p.science.jobs.current.State != "running" || p.science.jobs.current.Progress != nil || p.science.console != "" || len(p.science.objects) != 1 || p.science.objects[0].Name != "demo" {
+		t.Fatalf("new job kept the old percent or copied objects: %s job %#v", rendered(), p.science.jobs.current)
+	}
+	if err := driver.Click(center(hit.Bounds).X, center(hit.Bounds).Y); err != nil {
+		t.Fatal(err)
+	}
+	pump()
+	if len(sent) != 3 {
+		t.Fatal("running job sent a rerun")
+	}
+	if _, ok := p.science.jobRerunRequest(); ok || p.science.jobs.token != 0 {
+		t.Fatal("running job built a rerun request")
+	}
+
+	stale := reported
+	stale.Job.Progress = intPtr(99)
+	a.receiveScienceFor(p, status, stale, nil, nil)
+	paint()
+	if shown(progress("99")) || shown(progress("40")) || p.science.jobs.current.ID != 4 || p.science.jobs.current.Progress != nil {
+		t.Fatalf("stale status restored an old percent: %s", rendered())
+	}
+
+	click(refresh)
+	if len(sent) != 4 || sent[3].Op != "jobStatus" || sent[3].Job != 4 {
+		t.Fatalf("refresh did not follow the new job: %+v", sent)
+	}
+	var stopped datasession.Response
+	if err := json.Unmarshal([]byte(`{"ok":true,"job":{"id":4,"name":"tick","state":"finished","path":"tick.R"}}`), &stopped); err != nil {
+		t.Fatal(err)
+	}
+	if stopped.Job == nil || stopped.Job.Progress != nil {
+		t.Fatal("finished job without a percent was given one")
+	}
+	a.receiveScienceFor(p, sent[3], stopped, nil, nil)
+	paint()
+	if !shown(none) || shown(progress("0")) || p.science.jobs.current.State != "finished" {
+		t.Fatalf("a finished job without a percent showed zero: %s", rendered())
+	}
+
+	click(rerun)
+	if len(sent) != 5 || sent[4].Op != "jobRerun" || sent[4].Job != 4 || sent[4].Code != "" {
+		t.Fatalf("second rerun: %+v", sent)
+	}
+	var copied datasession.Response
+	if err := json.Unmarshal([]byte(`{"ok":true,"jobRerun":{"source":4,"job":9,"imported":true},"job":{"id":9,"name":"tick","state":"running","progress":40},"objects":[{"name":"secret","type":"character"}]}`), &copied); err != nil {
+		t.Fatal(err)
+	}
+	if !copied.JobRerun.Imported {
+		t.Fatal("imported flag was dropped")
+	}
+	a.receiveScienceFor(p, sent[4], copied, nil, nil)
+	refused := i18n.Shared(a.language(), "desktop.science.job.refusedImport")
+	paint()
+	if p.science.jobs.current.ID != 4 || p.science.jobs.current.Progress != nil || shown(progress("40")) || len(p.science.objects) != 1 || p.science.objects[0].Name != "demo" || refused == "" || len(a.notifications.list) != 2 || a.notifications.list[0].text != refused || p.science.console != "" {
+		t.Fatalf("imported rerun changed the job or the object list: %s %+v", rendered(), a.notifications.list)
+	}
+
+	click(refresh)
+	if len(sent) != 6 || sent[5].Op != "jobStatus" || sent[5].Job != 4 {
+		t.Fatal("refresh after a refused import left the recorded job")
+	}
+	var zero datasession.Response
+	if err := json.Unmarshal([]byte(`{"ok":true,"job":{"id":4,"name":"tick","state":"finished","progress":0}}`), &zero); err != nil {
+		t.Fatal(err)
+	}
+	if zero.Job == nil || zero.Job.Progress == nil || *zero.Job.Progress != 0 {
+		t.Fatal("a reported zero was read as no progress")
+	}
+	a.receiveScienceFor(p, sent[5], zero, nil, nil)
+	paint()
+	if !shown(progress("0")) || shown(none) || p.science.jobs.current.Progress == nil || *p.science.jobs.current.Progress != 0 {
+		t.Fatalf("a script percent of zero was treated as missing: %s", rendered())
+	}
+}
+
+func intPtr(value int) *int { return &value }
