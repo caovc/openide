@@ -1808,6 +1808,9 @@ local({
   }
 
   # NaN is missing. Infinity is neither missing nor part of the mean.
+  # Quartiles use R type 7 on every finite value already selected for this
+  # summary. The loaded page is not an input. A value on a 1.5 IQR fence
+  # stays inside; only a finite value strictly beyond it counts as outside.
   profile_numbers <- function(column, values) {
     missing_n <- sum(is.na(values))
     finite <- is.finite(values)
@@ -1819,9 +1822,20 @@ local({
     if (n) result$missingRate <- missing_n / n
     if (valid_n) {
       kept <- values[finite]
-      result$minimum <- min(kept)
-      result$maximum <- max(kept)
+      result$minimum <- unname(min(kept))
+      result$maximum <- unname(max(kept))
       result$mean <- sum(as.numeric(kept)) / valid_n
+      qs <- stats::quantile(kept, probs = c(0.25, 0.75), names = FALSE, type = 7L)
+      q1 <- qs[[1L]]
+      q3 <- qs[[2L]]
+      iqr <- q3 - q1
+      lower <- q1 - 1.5 * iqr
+      upper <- q3 + 1.5 * iqr
+      result$q1 <- q1
+      result$q3 <- q3
+      result$lowerFence <- lower
+      result$upperFence <- upper
+      result$outside <- sum(kept < lower | kept > upper)
     }
     result
   }

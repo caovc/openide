@@ -6754,6 +6754,105 @@ test("column profile counts every matching row, not the current page", { timeout
   assert.equal(dumped.includes("secret-code"), false);
 });
 
+test("column profile quartile fences cover every match and the source column", { timeout: 60000 }, t => {
+  const { run } = fixture(t, "", { timeout: 45000 });
+  const setup = [
+    "hits <- 0L",
+    "quantile.bomb <- function(x, ...) { hits <<- hits + 1L; stats::quantile(as.numeric(unclass(x)), ...) }",
+    "jb <- data.frame(",
+    '  group = c(rep("A", 8), rep("B", 12)),',
+    "  score = c(1, 2, 3, 4, 5, 6, 7, 100, rep(4, 12)),",
+    "  stringsAsFactors = FALSE)",
+    "edge <- data.frame(n = c(0, 1, 2, 3, 6, NA, NA, NA))",
+    "flag <- data.frame(ok = c(TRUE, FALSE, TRUE, FALSE, TRUE, FALSE, TRUE, FALSE))",
+    "messy <- data.frame(n = c(1, 2, Inf, -Inf, NaN, 3, 4, 5))",
+    "bomb <- data.frame(n = c(1, 100))",
+    'class(bomb$n) <- "bomb"',
+    "over <- data.frame(v = c(rep.int(1L, 100000L), 1000L))",
+  ].join("\n");
+  const matched = {
+    op: "columnProfile", name: "jb", profileColumn: 2,
+    limit: 1, offset: 0, sortColumn: 2, descending: true,
+    filters: [{ column: 1, op: "eq", value: "A" }],
+  };
+  const source = {
+    op: "columnProfile", name: "jb", profileColumn: 2,
+    limit: 1, offset: 7, sortColumn: 2, descending: true,
+  };
+  const [created, matches, whole, boundary, logical, special, classed, truncated, refused, state] = run(
+    execute(setup),
+    matched,
+    source,
+    { op: "columnProfile", name: "edge", profileColumn: 1, limit: 1, offset: 0 },
+    { op: "columnProfile", name: "flag", profileColumn: 1 },
+    { op: "columnProfile", name: "messy", profileColumn: 1 },
+    { op: "columnProfile", name: "bomb", profileColumn: 1 },
+    { op: "columnProfile", name: "over", profileColumn: 1, limit: 1, offset: 0 },
+    { ...matched, code: "hits <<- 9L" },
+    execute('cat(paste(c(paste(jb$score[jb$group == "A"], collapse = ","), nrow(jb), hits), collapse = "|"))'),
+  );
+  assert.equal(created.ok, true, created.error);
+  assert.equal(matches.ok, true, matches.error);
+  assert.equal(matches.columnProfile.rows, 8);
+  assert.equal(matches.columnProfile.valid, 8);
+  assert.equal(matches.columnProfile.missing, 0);
+  assert.equal(matches.columnProfile.excluded, 0);
+  assert.equal(matches.columnProfile.q1, 2.75);
+  assert.equal(matches.columnProfile.q3, 6.25);
+  assert.equal(matches.columnProfile.lowerFence, -2.5);
+  assert.equal(matches.columnProfile.upperFence, 11.5);
+  assert.equal(matches.columnProfile.outside, 1);
+  assert.equal(matches.columnProfile.minimum, 1);
+  assert.equal(matches.columnProfile.maximum, 100);
+  assert.equal(whole.ok, true, whole.error);
+  assert.equal(whole.columnProfile.rows, 20);
+  assert.equal(whole.columnProfile.valid, 20);
+  assert.equal(whole.columnProfile.q1, 4);
+  assert.equal(whole.columnProfile.q3, 4);
+  assert.equal(whole.columnProfile.lowerFence, 4);
+  assert.equal(whole.columnProfile.upperFence, 4);
+  assert.equal(whole.columnProfile.outside, 7);
+  assert.equal(whole.columnProfile.maximum, 100);
+  assert.equal(boundary.ok, true, boundary.error);
+  assert.equal(boundary.columnProfile.rows, 8);
+  assert.equal(boundary.columnProfile.valid, 5);
+  assert.equal(boundary.columnProfile.missing, 3);
+  assert.equal(boundary.columnProfile.q1, 1);
+  assert.equal(boundary.columnProfile.q3, 3);
+  assert.equal(boundary.columnProfile.lowerFence, -2);
+  assert.equal(boundary.columnProfile.upperFence, 6);
+  assert.equal(boundary.columnProfile.outside, 0);
+  assert.equal(logical.ok, true, logical.error);
+  assert.equal(logical.columnProfile.mode, "values");
+  assert.equal(logical.columnProfile.q1, undefined);
+  assert.equal(logical.columnProfile.q3, undefined);
+  assert.equal(logical.columnProfile.lowerFence, undefined);
+  assert.equal(logical.columnProfile.upperFence, undefined);
+  assert.equal(logical.columnProfile.outside, undefined);
+  assert.equal(special.ok, true, special.error);
+  assert.equal(special.columnProfile.valid, 5);
+  assert.equal(special.columnProfile.missing, 1);
+  assert.equal(special.columnProfile.excluded, 2);
+  assert.equal(special.columnProfile.q1, 2);
+  assert.equal(special.columnProfile.q3, 4);
+  assert.equal(special.columnProfile.lowerFence, -1);
+  assert.equal(special.columnProfile.upperFence, 7);
+  assert.equal(special.columnProfile.outside, 0);
+  assert.equal(classed.ok, true, classed.error);
+  assert.equal(classed.columnProfile.q1, undefined);
+  assert.equal(classed.columnProfile.outside, undefined);
+  assert.equal(truncated.ok, true, truncated.error);
+  assert.deepEqual(truncated.columnProfile, { column: 1, rows: 100001, truncated: true });
+  assert.equal(truncated.columnProfile.q1, undefined);
+  assert.equal(truncated.columnProfile.outside, undefined);
+  assert.equal(truncated.columnProfile.mean, undefined);
+  assert.equal(refused.ok, false, refused.output);
+  assert.match(refused.error, /does not run code/);
+  assert.equal(refused.columnProfile, undefined);
+  assert.equal(state.ok, true, state.error);
+  assert.equal(state.output.replaceAll("\r\n", "\n").trim(), "1,2,3,4,5,6,7,100|20|0");
+});
+
 test("duplicate groups scan the whole table, not the current page", { timeout: 60000 }, t => {
   const { run } = fixture(t, "", { timeout: 45000 });
   const setup = [
