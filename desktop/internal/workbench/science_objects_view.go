@@ -122,7 +122,21 @@ func (a *App) scienceObjectBar(c ui.C, p *project, find func(datasession.Request
 		message := i18n.SharedFormat(lang, "desktop.science.objects.matches", map[string]string{
 			"matches": strconv.Itoa(v.matches), "loaded": strconv.Itoa(len(v.rows)),
 		})
-		ui.Text(c, message).PadX(8).PadY(3).FillWidth().MinWidth(0).Ellipsis().EllipsisTooltip(true).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
+		if find != nil && v.objectFindNextReady() {
+			ui.Row(c.Part("find-next-row")).FillWidth().PadX(8).PadY(3).Items(ui.Center).Gap(6).Children(func() {
+				ui.Text(c, message).Grow(1).Basis(0).MinWidth(0).Ellipsis().EllipsisTooltip(true).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
+				disabled := s.busy || v.pending != 0 || v.findToken != 0
+				if _, clicked := a.toolIconButton(c.Part("find-next"), i18n.Shared(lang, "desktop.science.objects.findNext"), icons.ChevronRight, false, disabled); clicked {
+					c.After(func() {
+						if req, ok := v.objectFindNext(s.busy); ok {
+							find(req)
+						}
+					})
+				}
+			})
+		} else {
+			ui.Text(c, message).PadX(8).PadY(3).FillWidth().MinWidth(0).Ellipsis().EllipsisTooltip(true).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
+		}
 	}
 	if v.findTruncated {
 		message := i18n.SharedFormat(lang, "desktop.science.objects.findTruncated", map[string]string{
@@ -131,8 +145,9 @@ func (a *App) scienceObjectBar(c ui.C, p *project, find func(datasession.Request
 		ui.Text(c.Part("find-truncated"), message).PadX(8).PadY(3).FillWidth().MinWidth(0).Ellipsis().EllipsisTooltip(true).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
 	}
 	ui.Divider(c)
-	// A name past the loaded page is one objectFind. The session scans names;
-	// this paint only records that request. AfterPaint does not run for typing.
+	// A name, type, or summary past the loaded page is one objectFind. The
+	// session scans; this paint only records a new query. Another page waits
+	// for the next-page control. AfterPaint does not run for typing.
 	if find != nil && s.active() == &integrations.R {
 		if req, ok := v.objectFindRequest(s.busy); ok {
 			find(req)

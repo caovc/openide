@@ -523,7 +523,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		return
 	}
 	if req.Op == "objectFind" && err == nil {
-		// A name past the loaded page stays on this tree. It must not publish
+		// A match past the loaded page stays on this tree. It must not publish
 		// a table, replace the object list, or run code.
 		a.receiveScienceObjectFind(p, req, r)
 		return

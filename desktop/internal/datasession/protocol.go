@@ -295,11 +295,13 @@ type ColumnProfile struct {
 	Mean        *float64 `json:"mean,omitempty"`
 }
 
-// ObjectFind is one page of names from the session's objectFind operation.
-// ChildCount is the full list. Matched counts names inside the session's
-// scan. Truncated means names past that scan were not read. More means
-// further matching names exist inside the scan; it is not a license to
-// read past the cap.
+// ObjectFind is one page from the session's objectFind operation. The query
+// matches a child's name, display type, or summary. ChildCount is the full
+// list. Matched counts hits inside the session's scan. Truncated means names
+// past that scan were not read. More means further hits exist inside the
+// scan; the next page repeats the query at offset plus the number of matches
+// returned. More is not a license to read past the cap, and a truncated
+// reply is not a license to ask for another page.
 type ObjectFind struct {
 	ChildCount int      `json:"childCount"`
 	Matched    int      `json:"matched"`

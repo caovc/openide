@@ -41,6 +41,7 @@ func (v *scienceObjectCatalog) noteFindQuery(raw string) {
 	// findQuery stays empty until a request is recorded. Rebuilding the tree
 	// before that request must not look like the user changed the text.
 	if raw == v.findQuery || v.findQuery == "" && v.findToken == 0 && !v.findAnswered && !v.findTruncated &&
+		!v.findMore && v.findOffset == 0 && v.findCount == 0 &&
 		len(v.foundItems) == 0 && !slices.ContainsFunc(v.rows, func(row scienceObjectRow) bool { return row.found }) {
 		return
 	}
@@ -54,7 +55,10 @@ func (v *scienceObjectCatalog) resetObjectFind() {
 	v.findQuery = ""
 	v.findAnswered = false
 	v.findTruncated = false
+	v.findMore = false
 	v.findTotal = 0
+	v.findOffset = 0
+	v.findCount = 0
 	v.foundItems = nil
 }
 
@@ -105,8 +109,9 @@ func (v *scienceObjectCatalog) branchContainsSelection(row scienceObjectRow) boo
 	return false
 }
 
-// objectFindPlan is the one objectFind the tree would send. It does not
-// mutate. Limit is one page of matching names, not a scan of the list.
+// objectFindPlan is the one objectFind a new query would send. It does not
+// mutate. Limit is one page of matches, not a scan of the loaded children.
+// The offset stays at the first page. Another page is objectFindNext.
 func (v *scienceObjectCatalog) objectFindPlan(busy bool) (datasession.Request, bool) {
 	if v == nil || busy || v.pending != 0 {
 		return datasession.Request{}, false
@@ -140,7 +145,80 @@ func (v *scienceObjectCatalog) objectFindRequest(busy bool) (datasession.Request
 	v.findQuery = req.Query
 	v.findAnswered = false
 	v.findTruncated = false
+	v.findMore = false
 	v.findTotal = 0
+	v.findOffset = 0
+	v.findCount = 0
+	req.FindToken = v.findToken
+	return req, true
+}
+
+// The session pages the hit list. The next offset is how many matches the
+// previous reply already returned, which is the offset it accepts for the
+// following page. An empty page does not advance.
+func objectFindNextOffset(offset, returned int) (int, bool) {
+	if offset < 0 || returned < 1 {
+		return 0, false
+	}
+	next := offset + returned
+	if next <= offset {
+		return 0, false
+	}
+	return next, true
+}
+
+func (v *scienceObjectCatalog) findParent() (scienceObjectRow, bool) {
+	if v == nil || v.findKey == 0 {
+		return scienceObjectRow{}, false
+	}
+	for i := range v.rows {
+		row := v.rows[i]
+		if row.key == v.findKey && row.namesPastPage() {
+			return row, true
+		}
+	}
+	return scienceObjectRow{}, false
+}
+
+// objectFindNextReady is a reply that still has another page of matches
+// inside the scan. A truncated reply does not, even when more is set.
+func (v *scienceObjectCatalog) objectFindNextReady() bool {
+	if v == nil || !v.findAnswered || !v.findMore || v.findTruncated || v.findQuery == "" {
+		return false
+	}
+	if _, ok := objectFindNextOffset(v.findOffset, v.findCount); !ok {
+		return false
+	}
+	_, ok := v.findParent()
+	return ok
+}
+
+// objectFindNext is the one objectFind the next-page control sends. It uses
+// the same query and the next hit offset. It does not read past a truncated
+// scan, and a reply without more never reaches here.
+func (v *scienceObjectCatalog) objectFindNext(busy bool) (datasession.Request, bool) {
+	if v == nil || busy || v.pending != 0 || v.findToken != 0 || !v.objectFindNextReady() {
+		return datasession.Request{}, false
+	}
+	raw, ok := scienceObjectFindQuery(strings.TrimSpace(v.query.Text()))
+	if !ok || raw != v.findQuery {
+		return datasession.Request{}, false
+	}
+	parent, ok := v.findParent()
+	if !ok {
+		return datasession.Request{}, false
+	}
+	next, ok := objectFindNextOffset(v.findOffset, v.findCount)
+	if !ok {
+		return datasession.Request{}, false
+	}
+	req := parent.request("objectFind")
+	req.ObjectPath = slices.Clone(parent.path)
+	req.Query = v.findQuery
+	req.Limit = scienceObjectPage
+	req.Offset = next
+	req.Silent = true
+	v.findToken = scienceObjectFindToken.Add(1)
 	req.FindToken = v.findToken
 	return req, true
 }
@@ -152,10 +230,13 @@ func (v *scienceObjectCatalog) acceptObjectFind(req datasession.Request, reply d
 	}
 	v.findToken = 0
 	v.findAnswered = true
+	v.findMore = false
+	v.findCount = 0
 	v.dropFound()
 	if !reply.OK || reply.ObjectFind == nil {
 		v.findTruncated = false
 		v.findTotal = 0
+		v.findOffset = 0
 		v.dirty = true
 		return true
 	}
@@ -166,6 +247,7 @@ func (v *scienceObjectCatalog) acceptObjectFind(req datasession.Request, reply d
 	if parentIndex < 0 {
 		v.findTruncated = false
 		v.findTotal = 0
+		v.findOffset = 0
 		v.dirty = true
 		return true
 	}
@@ -173,8 +255,18 @@ func (v *scienceObjectCatalog) acceptObjectFind(req datasession.Request, reply d
 	if parent.root != req.Name || parent.environment != req.Environment || !slices.Equal(parent.path, req.ObjectPath) {
 		v.findTruncated = false
 		v.findTotal = 0
+		v.findOffset = 0
 		v.dirty = true
 		return true
+	}
+	// Page from the reply, including matches that are already on screen.
+	// Truncation stops the scan, so more does not ask for a following page.
+	v.findOffset = req.Offset
+	if !found.Truncated {
+		if _, ok := objectFindNextOffset(req.Offset, len(found.Matches)); ok && found.More {
+			v.findMore = true
+			v.findCount = len(found.Matches)
+		}
 	}
 	loaded := map[int]bool{}
 	end := parentIndex + 1

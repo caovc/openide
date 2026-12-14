@@ -33,7 +33,10 @@ type scienceObjectCatalog struct {
 	findQuery                  string
 	findAnswered               bool
 	findTruncated              bool
+	findMore                   bool
 	findTotal                  int
+	findOffset                 int // Hit offset of the accepted objectFind page.
+	findCount                  int // Matches that page returned. Next offset adds this.
 	foundItems                 []datasession.Object
 	tree                       ui.TreeState
 	focus                      gfx.ID

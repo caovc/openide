@@ -34,6 +34,13 @@
       }
     },
     {
+      "id": "desktop.science.objects.findNext",
+      "description": "Next matches",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
       "id": "desktop.science.objects.findTruncated",
       "description": "Name search stopped before the end of this list ({total} names). Later names are not shown.",
       "platforms": [
@@ -50,6 +57,7 @@
       "desktop.science.objects.insertExpression": "Insert into R console",
       "desktop.science.objects.searchLoaded": "Search loaded names, types and values. Names past the loaded page are looked up too.",
       "desktop.science.objects.matches": "Matches {matches} · Loaded {loaded}",
+      "desktop.science.objects.findNext": "Next matches",
       "desktop.science.objects.findTruncated": "Name search stopped before the end of this list ({total} names). Later names are not shown."
     },
     "zh-CN": {
@@ -57,6 +65,7 @@
       "desktop.science.objects.insertExpression": "插入 R 控制台",
       "desktop.science.objects.searchLoaded": "搜索已加载的名称、类型和值，并查找已加载页之外的名称。",
       "desktop.science.objects.matches": "已加载 {loaded} 项，匹配 {matches} 项",
+      "desktop.science.objects.findNext": "下一批匹配",
       "desktop.science.objects.findTruncated": "名称搜索在列表结束前停止（共 {total} 个名称）。更后面的名称没有显示。"
     }
   }
