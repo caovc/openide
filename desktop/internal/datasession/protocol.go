@@ -64,6 +64,7 @@ type Request struct {
 	ProfileToken uint64 `json:"-"` // Only the requesting grid can accept a column summary.
 	QueryToken   uint64 `json:"-"` // Only the requesting grid can accept a queryCode reply.
 	JobToken     uint64 `json:"-"` // Only the requesting console can accept a jobStatus or jobRerun reply.
+	FindToken    uint64 `json:"-"` // Only the requesting variables tree can accept an objectFind reply.
 	// The ordered draft is needed only while some rules are paused. Filters
 	// always contains only the active subset consumed by the interpreter.
 	FilterDraft []Filter `json:"-"`
@@ -113,26 +114,30 @@ type Response struct {
 	Interrupted  bool                       `json:"interrupted,omitempty"`
 	ConsoleIndex *integrations.ConsoleIndex `json:"consoleIndex,omitempty"`
 	// Unframed process output cannot be attributed to an approved tool call.
-	Diagnostics        string        `json:"-"`
-	Libraries          []Library     `json:"libraries"`
-	Schema             []Column      `json:"schema"`
-	ID                 int           `json:"id"`
-	OK                 bool          `json:"ok"`
-	Error              string        `json:"error"`
-	ErrorCode          string        `json:"errorCode,omitempty"`
-	Output             string        `json:"output"`
-	Log                string        `json:"log"`
-	Objects            []Object      `json:"objects"`
-	BuiltinObjects     []Object      `json:"builtinObjects,omitempty"`
-	Environments       []string      `json:"environments,omitempty"`
-	Environment        string        `json:"environment,omitempty"`
-	EnvironmentObjects []Object      `json:"environmentObjects,omitempty"`
-	ResolvedObject     *Object       `json:"resolvedObject,omitempty"`
-	Children           []Object      `json:"children"`
-	Packages           []Package     `json:"packages"`
-	Document           *HelpDocument `json:"document,omitempty"`
-	Help               string        `json:"help"`
-	Table              *Table        `json:"table"`
+	Diagnostics        string    `json:"-"`
+	Libraries          []Library `json:"libraries"`
+	Schema             []Column  `json:"schema"`
+	ID                 int       `json:"id"`
+	OK                 bool      `json:"ok"`
+	Error              string    `json:"error"`
+	ErrorCode          string    `json:"errorCode,omitempty"`
+	Output             string    `json:"output"`
+	Log                string    `json:"log"`
+	Objects            []Object  `json:"objects"`
+	BuiltinObjects     []Object  `json:"builtinObjects,omitempty"`
+	Environments       []string  `json:"environments,omitempty"`
+	Environment        string    `json:"environment,omitempty"`
+	EnvironmentObjects []Object  `json:"environmentObjects,omitempty"`
+	ResolvedObject     *Object   `json:"resolvedObject,omitempty"`
+	Children           []Object  `json:"children"`
+	// ObjectFind is the session's name search. The workbench does not scan
+	// names itself. Truncated on that result means the session stopped at its
+	// name cap and did not read later names.
+	ObjectFind *ObjectFind   `json:"objectFind,omitempty"`
+	Packages   []Package     `json:"packages"`
+	Document   *HelpDocument `json:"document,omitempty"`
+	Help       string        `json:"help"`
+	Table      *Table        `json:"table"`
 	// QueryCode is the R expression for the accepted filters, sort and search.
 	// The session does not execute it. QueryUnnamed means the preview has no
 	// binding, so the display title must not be copied as that expression.
@@ -206,6 +211,19 @@ type HelpLink struct {
 	Title   string `json:"title"`
 }
 
+// ObjectFind is one page of names from the session's objectFind operation.
+// ChildCount is the full list. Matched counts names inside the session's
+// scan. Truncated means names past that scan were not read. More means
+// further matching names exist inside the scan; it is not a license to
+// read past the cap.
+type ObjectFind struct {
+	ChildCount int      `json:"childCount"`
+	Matched    int      `json:"matched"`
+	Truncated  bool     `json:"truncated,omitempty"`
+	More       bool     `json:"more,omitempty"`
+	Matches    []Object `json:"matches"`
+}
+
 type Object struct {
 	Builtin bool `json:"builtin,omitempty"`
 	// Kind is an optional base class hint for presentation. Type is the
@@ -220,6 +238,8 @@ type Object struct {
 	Widget     bool   `json:"widget"`
 	ChildCount int    `json:"childCount,omitempty"`
 	Binding    string `json:"binding,omitempty"`
+	// Position is the 1-based child index from objectFind. Other replies leave it at zero.
+	Position int `json:"position,omitempty"`
 }
 
 type Package struct {

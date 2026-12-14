@@ -34,6 +34,7 @@ func (v *scienceObjectCatalog) invalidateRows() {
 	v.snapshot, v.rows, v.indices, v.classes = nil, nil, nil, nil
 	v.pending, v.selected = 0, 0
 	v.savedFirst, v.savedSelection, v.dirty = 0, 0, true
+	v.resetObjectFind()
 	// Never recycle row keys. An old page reply cannot populate a new tree.
 }
 

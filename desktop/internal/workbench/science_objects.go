@@ -28,6 +28,13 @@ type scienceObjectCatalog struct {
 	indices                    []int // Visible rows within the loaded branches.
 	matches                    int
 	savedFirst, savedSelection int
+	findToken                  uint64
+	findKey                    int
+	findQuery                  string
+	findAnswered               bool
+	findTruncated              bool
+	findTotal                  int
+	foundItems                 []datasession.Object
 	tree                       ui.TreeState
 	focus                      gfx.ID
 	rows                       []scienceObjectRow
@@ -41,6 +48,7 @@ type scienceObjectRow struct {
 	path          []int
 	key           int
 	offset, count int
+	found         bool // Inserted by objectFind. Not part of the loaded child page.
 }
 
 func (r scienceObjectRow) request(op string) datasession.Request {
@@ -57,8 +65,10 @@ func (v *scienceObjectCatalog) sync(items []datasession.Object, tables bool) {
 		v.snapshot = items
 		v.collapseAll()
 	}
-	needle := strings.ToLower(strings.TrimSpace(v.query.Text()))
+	raw := strings.TrimSpace(v.query.Text())
+	needle := strings.ToLower(raw)
 	filter := v.objectFilter(tables)
+	v.noteFindQuery(raw)
 	changed := needle != v.applied || filter != v.appliedFilter
 	if !changed && !v.dirty {
 		return
@@ -107,6 +117,7 @@ func (v *scienceObjectCatalog) collapseAll() {
 		}
 		v.rows = append(v.rows, v.newRow(item.Name, nil, item))
 	}
+	v.resetObjectFind()
 	v.tree.ScrollTo(0, ui.ListStart)
 }
 
@@ -118,6 +129,9 @@ func (v *scienceObjectCatalog) collapse(i int) {
 	}
 	v.rows = slices.Delete(v.rows, i+1, end)
 	v.rows[i].count, v.rows[i].offset = 0, 0
+	if !slices.ContainsFunc(v.rows, func(row scienceObjectRow) bool { return row.found }) {
+		v.foundItems = nil
+	}
 }
 
 func (v *scienceObjectCatalog) receive(req datasession.Request, r datasession.Response, err error) {

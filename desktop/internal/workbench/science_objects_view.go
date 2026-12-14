@@ -37,11 +37,21 @@ func scienceObjectColumns(c ui.C) scienceCatalogColumns {
 
 func (a *App) scienceObjects(c ui.C, p *project) {
 	ui.Container(c.Part("object-pane")).Fill().MinWidth(0).MinHeight(0).Children(func() {
-		a.scienceObjectList(c, p, scienceObjectColumns(c))
+		a.scienceObjectList(c, p, scienceObjectColumns(c), func(req datasession.Request) {
+			// Typing is not a click, so this cannot wait for AfterPaint.
+			objects := &p.science.panels.objects
+			if a.project != p || p.science.active() != &integrations.R || p.science.busy || req.Op != "objectFind" || req.Code != "" {
+				if objects.findToken == req.FindToken {
+					objects.findToken = 0
+				}
+				return
+			}
+			a.sendScience(p, req)
+		})
 	})
 }
 
-func (a *App) scienceObjectBar(c ui.C, p *project) {
+func (a *App) scienceObjectBar(c ui.C, p *project, find func(datasession.Request)) {
 	s, lang := &p.science, a.language()
 	v := &s.panels.objects
 	bar := func(k ui.C) ui.Box {
@@ -114,13 +124,26 @@ func (a *App) scienceObjectBar(c ui.C, p *project) {
 		})
 		ui.Text(c, message).PadX(8).PadY(3).FillWidth().MinWidth(0).Ellipsis().EllipsisTooltip(true).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
 	}
+	if v.findTruncated {
+		message := i18n.SharedFormat(lang, "desktop.science.objects.findTruncated", map[string]string{
+			"total": strconv.Itoa(v.findTotal),
+		})
+		ui.Text(c.Part("find-truncated"), message).PadX(8).PadY(3).FillWidth().MinWidth(0).Ellipsis().EllipsisTooltip(true).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
+	}
 	ui.Divider(c)
+	// A name past the loaded page is one objectFind. The session scans names;
+	// this paint only records that request. AfterPaint does not run for typing.
+	if find != nil && s.active() == &integrations.R {
+		if req, ok := v.objectFindRequest(s.busy); ok {
+			find(req)
+		}
+	}
 }
 
-func (a *App) scienceObjectList(c ui.C, p *project, columns scienceCatalogColumns) {
+func (a *App) scienceObjectList(c ui.C, p *project, columns scienceCatalogColumns, find func(datasession.Request)) {
 	s, lang := &p.science, a.language()
 	v := &s.panels.objects
-	a.scienceObjectBar(c, p)
+	a.scienceObjectBar(c, p, find)
 	if len(v.indices) == 0 {
 		a.scienceListEmpty(c, s.busy, len(v.rows), i18n.Shared(lang, "desktop.science.panels.emptyObjects"))
 		return

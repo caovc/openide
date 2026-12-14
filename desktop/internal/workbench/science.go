@@ -521,6 +521,12 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		a.receiveScienceJob(p, req, r)
 		return
 	}
+	if req.Op == "objectFind" && err == nil {
+		// A name past the loaded page stays on this tree. It must not publish
+		// a table, replace the object list, or run code.
+		a.receiveScienceObjectFind(p, req, r)
+		return
+	}
 	if err == nil && r.ConsoleIndex != nil && s.active() == &integrations.R {
 		s.consoleIndex.Update(r.ConsoleIndex)
 		s.panels.suggestions.close()
