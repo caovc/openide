@@ -918,11 +918,11 @@ local({
     shown
   }
 
-  # The variable tree searches only the page it has loaded. This counts names
-  # beyond that page and reads a value only when its name is returned.
-  # Type and summary text are not scanned, so a match on those still requires
-  # the page that already holds them. ASCII case is folded without tolower,
-  # whose locale could change which letters match.
+  # The variable tree searches only the page it has loaded. This counts
+  # names, display types and summaries beyond that page. A value is read
+  # only after its name misses, through the same primitive summary a returned
+  # row uses. The icon hint is not a search field. ASCII case is folded
+  # without tolower, whose locale could change which letters match.
   object_find <- function(request, name, path, env) {
     if (any(c("code", "run", "eval", "render", "knit") %in% names(request))) {
       stop("Object search does not run code")
@@ -941,7 +941,29 @@ local({
     needle <- chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", enc2utf8(query))
     shown <- object_find_names(x, scanned)
     folded <- chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", shown)
-    hits <- if (length(folded)) which(grepl(needle, folded, fixed = TRUE)) else integer()
+    name_hits <- if (length(folded)) which(grepl(needle, folded, fixed = TRUE)) else integer()
+    selected <- rep(FALSE, scanned)
+    if (length(name_hits)) selected[name_hits] <- TRUE
+    if (length(name_hits) < scanned) {
+      fold <- function(text) chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", text)
+      matches_text <- function(text) {
+        if (!is.character(text) || length(text) != 1L || is.na(text) || !nzchar(text)) return(FALSE)
+        grepl(needle, fold(text), fixed = TRUE)
+      }
+      depth <- length(path) + 1L
+      for (i in seq_len(scanned)) {
+        if (selected[[i]]) next
+        value <- .subset2(x, i)
+        # A long list of missing elements has one fixed display.
+        if (is.null(value)) {
+          if (grepl(needle, "null", fixed = TRUE)) selected[[i]] <- TRUE
+          next
+        }
+        item <- object_summary("", value, depth)
+        if (matches_text(item$type) || matches_text(item$summary)) selected[[i]] <- TRUE
+      }
+    }
+    hits <- which(selected)
     offset <- index_field(request$offset)
     limit <- index_field(request$limit, 50L, 100L)
     page <- hits[offset + seq_len(min(limit, max(length(hits) - offset, 0L)))]

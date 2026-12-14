@@ -2492,6 +2492,71 @@ test("object search finds a named child past the loaded page without running met
   assert.equal(state.output.replaceAll("\r\n", "\n").trim(), "0|FALSE|净额-tail");
 });
 
+test("object search matches a child type and summary past the loaded page without running methods", { timeout: 60000 }, t => {
+  const { run } = fixture(t, "", { timeout: 60000 });
+  const [setup, page, byType, bySummary, byValue, integers, integerNext, bombType, missed, state] = run(
+    execute([
+      "hits <- 0L",
+      'trap <- function(...) { hits <<- hits + 1L; stop("method called") }',
+      'for (generic in c("length", "names", "dim", "is.matrix", "is.array", "[", "[[", "$", "as.character", "print", "is.na", "format"))',
+      "  registerS3method(generic, \"bomb\", trap, envir = baseenv())",
+      "items <- rep(list(0L), 80L)",
+      'items[[51L]] <- structure(1:3, class = "bomb")',
+      'items[[70L]] <- "Zebra"',
+      'items[[80L]] <- data.frame(id = 1:2, group = c("A", "B"), stringsAsFactors = FALSE)',
+      'names(items) <- rep("item", 80L)',
+      'names(items)[70L] <- "other"',
+      'names(items)[80L] <- "keep"',
+      'class(items) <- "bomb"',
+    ].join("\n")),
+    { op: "children", name: "items", limit: 50 },
+    { op: "objectFind", name: "items", query: "DATA.FRAME" },
+    { op: "objectFind", name: "items", query: "2 \u00d7 2" },
+    { op: "objectFind", name: "items", query: "ZEBRA" },
+    { op: "objectFind", name: "items", query: "integer", limit: 1 },
+    { op: "objectFind", name: "items", query: "integer", limit: 1, offset: 1 },
+    { op: "objectFind", name: "items", query: "bomb", limit: 1 },
+    { op: "objectFind", name: "items", query: "missing-type" },
+    execute("print(hits)"),
+  );
+  assert.ok(setup.ok, setup.error);
+  assert.equal(page.ok, true, page.error);
+  assert.equal(page.children.length, 50);
+  assert.equal(page.children.some(item => item.name === "keep"), false);
+  assert.equal(byType.objectFind.matched, 1);
+  assert.equal(byType.objectFind.more, undefined);
+  assert.equal(byType.objectFind.matches.length, 1);
+  const frame = byType.objectFind.matches[0];
+  assert.equal(frame.position, 80);
+  assert.equal(frame.name, "keep");
+  assert.equal(frame.type, "data.frame");
+  assert.equal(frame.table, true);
+  assert.equal(frame.summary, "2 \u00d7 2");
+  assert.equal(frame.rows, 2);
+  assert.equal(frame.columns, 2);
+  assert.equal(bySummary.objectFind.matched, 1);
+  assert.equal(bySummary.objectFind.matches[0].position, 80);
+  assert.equal(bySummary.objectFind.matches[0].name, "keep");
+  assert.equal(byValue.objectFind.matched, 1);
+  assert.equal(byValue.objectFind.matches[0].position, 70);
+  assert.equal(byValue.objectFind.matches[0].name, "other");
+  assert.equal(byValue.objectFind.matches[0].type, "character");
+  assert.equal(integers.objectFind.matched, 77);
+  assert.equal(integers.objectFind.more, true);
+  assert.equal(integers.objectFind.matches.length, 1);
+  assert.equal(integers.objectFind.matches[0].position, 1);
+  assert.equal(integers.objectFind.matches[0].type, "integer");
+  assert.equal(integerNext.objectFind.more, true);
+  assert.equal(integerNext.objectFind.matches[0].position, 2);
+  assert.equal(bombType.objectFind.matched, 1);
+  assert.equal(bombType.objectFind.matches[0].position, 51);
+  assert.equal(bombType.objectFind.matches[0].type, "bomb");
+  assert.equal(bombType.objectFind.matches[0].summary, "1, 2, 3");
+  assert.equal(missed.objectFind.matched, 0);
+  assert.deepEqual(missed.objectFind.matches, []);
+  assert.equal(state.output.replaceAll("\r\n", "\n").trim(), "[1] 0");
+});
+
 test("global snapshots separate system bindings and keep their table pages pinned", t => {
   const { run } = fixture(t);
   const [start, refresh, random, shown, updated, second, loaded, cleared, end] = run(
