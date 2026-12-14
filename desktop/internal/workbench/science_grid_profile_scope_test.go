@@ -549,21 +549,37 @@ func TestScienceGridProfileWholeView(t *testing.T) {
 	must(driver.Type("net"))
 	must(driver.Pump())
 	click(i18n.Shared(i18n.English, "desktop.science.grid.profile.open"))
-	if len(sent) != 1 || sent[0].Limit != 120 || sent[0].ColumnOffset != 2 || sent[0].ColumnLimit != 1 || !sent[0].Silent || len(g.page.Rows) != 100 {
+	var source datasession.Request
+	profiles := 0
+	for _, req := range sent {
+		switch req.Op {
+		case "table":
+			source = req
+		case "columnProfile":
+			profiles++
+			if req.Code != "" || req.ProfileColumn != 3 || req.Limit != 0 || req.Offset != 0 {
+				t.Fatalf("column profile request: %+v", req)
+			}
+		default:
+			t.Fatalf("unexpected profile request %s", req.Op)
+		}
+	}
+	if profiles != 1 || source.Op != "table" || source.Limit != 120 || source.ColumnOffset != 2 || source.ColumnLimit != 1 || !source.Silent || len(g.page.Rows) != 100 {
 		t.Fatalf("source read from the first page: %+v rows %d", sent, len(g.page.Rows))
 	}
 	pageNote := i18n.SharedFormat(i18n.English, "desktop.science.grid.profile.scope", map[string]string{"rows": "100"})
 	if !strings.Contains(rendered(), pageNote) || !strings.Contains(rendered(), profileShare(25, 100)) || !strings.Contains(rendered(), "16.6667") {
 		t.Fatalf("page statistics hidden while the source table loads:\n%s", rendered())
 	}
-	if err := tab.receiveProfile(sent[0], datasession.Response{OK: true, Table: netAmountColumn(120, 2)}); err != nil {
+	if err := tab.receiveProfile(source, datasession.Response{OK: true, Table: netAmountColumn(120, 2)}); err != nil {
 		t.Fatal(err)
 	}
 	must(driver.Paint())
 	line := gridProfileWholeLine(i18n.English, gridProfileScopeSource, 120, 90, 30)
+	flat := strings.Join(strings.Fields(rendered()), " ")
 	if g.overview.profile.whole == nil || g.overview.profile.valid != 75 || g.overview.profile.missing != 25 ||
 		g.overview.profile.whole.valid != 90 || g.overview.profile.whole.missing != 30 || len(g.page.Rows) != 100 ||
-		!strings.Contains(rendered(), gridProfileWholeHeading(i18n.English)) || !strings.Contains(rendered(), line) ||
+		!strings.Contains(rendered(), gridProfileWholeHeading(i18n.English)) || !strings.Contains(flat, strings.Join(strings.Fields(line), " ")) ||
 		!strings.Contains(rendered(), profileShare(30, 120)) || !strings.Contains(rendered(), profileShare(25, 100)) ||
 		!strings.Contains(rendered(), pageNote) {
 		t.Fatalf("first page did not show the source table apart from the page:\n%s", rendered())

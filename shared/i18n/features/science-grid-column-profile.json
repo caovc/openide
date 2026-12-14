@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.columnProfile.matches",
+      "description": "Full-column counts from columnProfile, including rows outside the loaded page",
+      "platforms": ["desktop"],
+      "parameters": {
+        "rows": "integer",
+        "valid": "integer",
+        "missing": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.columnProfile.mean",
+      "description": "Mean returned by columnProfile for every matching row",
+      "platforms": ["desktop"],
+      "parameters": {
+        "mean": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.columnProfile.truncated",
+      "description": "columnProfile stopped before a mean; the loaded page is not used as that mean",
+      "platforms": ["desktop"],
+      "parameters": {
+        "rows": "integer"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.columnProfile.matches": "All matching rows · {rows} rows · {valid} valid, {missing} missing",
+      "desktop.science.grid.columnProfile.mean": "Mean {mean}",
+      "desktop.science.grid.columnProfile.truncated": "This column has {rows} matching rows. The summary stopped, so there is no mean."
+    },
+    "zh-CN": {
+      "desktop.science.grid.columnProfile.matches": "全部匹配行 · {rows} 行 · 有效 {valid}，缺失 {missing}",
+      "desktop.science.grid.columnProfile.mean": "均值 {mean}",
+      "desktop.science.grid.columnProfile.truncated": "这一列有 {rows} 行匹配。摘要已停止，没有均值。"
+    }
+  }
+}

@@ -62,6 +62,7 @@ type Request struct {
 	ValueToken   uint64 `json:"-"`
 	CatalogToken uint64 `json:"-"` // Only the requesting grid can accept a schema or column jump.
 	ProfileToken uint64 `json:"-"` // Only the requesting grid can accept a column summary.
+	ColumnToken  uint64 `json:"-"` // Only the requesting column summary can accept a columnProfile reply.
 	QueryToken   uint64 `json:"-"` // Only the requesting grid can accept a queryCode reply.
 	JobToken     uint64 `json:"-"` // Only the requesting console can accept a jobStatus or jobRerun reply.
 	FindToken    uint64 `json:"-"` // Only the requesting variables tree can accept an objectFind reply.
@@ -79,13 +80,16 @@ type Request struct {
 	Filters         []Filter      `json:"filters,omitempty"`
 	ColumnGuards    []ColumnGuard `json:"columnGuards,omitempty"`
 	// A distinct-value lookup is independent of the row and column page.
-	ValueColumn int    `json:"valueColumn,omitempty"`
-	ValueSearch string `json:"valueSearch,omitempty"`
-	Refresh     bool   `json:"refresh,omitempty"`
-	PreviewID   string `json:"previewID,omitempty"`
-	ID          int    `json:"id"`
-	Op          string `json:"op"`
-	Format      string `json:"format,omitempty"`
+	ValueColumn int `json:"valueColumn,omitempty"`
+	// ProfileColumn is the one-based column for columnProfile. The page
+	// window is not part of that request: limit and offset must not shrink it.
+	ProfileColumn int    `json:"profileColumn,omitempty"`
+	ValueSearch   string `json:"valueSearch,omitempty"`
+	Refresh       bool   `json:"refresh,omitempty"`
+	PreviewID     string `json:"previewID,omitempty"`
+	ID            int    `json:"id"`
+	Op            string `json:"op"`
+	Format        string `json:"format,omitempty"`
 	// Width and Height are the exportPlot page size in inches.
 	// Zero omits them so the R session keeps its recorded 9 by 6 inch page.
 	Width        float64 `json:"width,omitempty"`
@@ -138,6 +142,9 @@ type Response struct {
 	Document   *HelpDocument `json:"document,omitempty"`
 	Help       string        `json:"help"`
 	Table      *Table        `json:"table"`
+	// ColumnProfile counts every matching row in one column. Truncated means
+	// the session stopped without a mean. That mean is not taken from the page.
+	ColumnProfile *ColumnProfile `json:"columnProfile,omitempty"`
 	// QueryCode is the R expression for the accepted filters, sort and search.
 	// The session does not execute it. QueryUnnamed means the preview has no
 	// binding, so the display title must not be copied as that expression.
@@ -209,6 +216,24 @@ type HelpLink struct {
 	Package string `json:"package"`
 	Topic   string `json:"topic"`
 	Title   string `json:"title"`
+}
+
+// ColumnProfile is the session's summary of one column. Rows is every
+// matching row, not the loaded page. When Truncated is set, the session
+// did not return a mean.
+type ColumnProfile struct {
+	Column      int      `json:"column"`
+	Rows        int      `json:"rows"`
+	Truncated   bool     `json:"truncated,omitempty"`
+	Nested      bool     `json:"nested,omitempty"`
+	Mode        string   `json:"mode,omitempty"`
+	Valid       *int     `json:"valid,omitempty"`
+	Missing     *int     `json:"missing,omitempty"`
+	Excluded    *int     `json:"excluded,omitempty"`
+	MissingRate *float64 `json:"missingRate,omitempty"`
+	Minimum     *float64 `json:"minimum,omitempty"`
+	Maximum     *float64 `json:"maximum,omitempty"`
+	Mean        *float64 `json:"mean,omitempty"`
 }
 
 // ObjectFind is one page of names from the session's objectFind operation.

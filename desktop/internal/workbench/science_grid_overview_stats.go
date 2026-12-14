@@ -26,6 +26,7 @@ type gridProfileView struct {
 	wholeLoading             bool
 	wholeFailed              bool
 	wholeUnavailable         bool
+	matched                  gridMatchedProfile
 }
 
 func (o *gridOverview) showProfile(g *scienceGrid, index int) {
@@ -45,6 +46,7 @@ func (o *gridOverview) showProfile(g *scienceGrid, index int) {
 func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bool, send func(datasession.Request)) {
 	o, lang := &g.overview, g.language
 	p := o.profile
+	a.offerColumnProfile(g, busy, send)
 	ui.Column(c.Part("profile")).FillWidth().Gap(5).Children(func() {
 		ui.Row(c.Part("header")).FillWidth().Items(ui.Center).Gap(5).PadX(3).Children(func() {
 			back, clicked := a.toolIconButton(c.Part("back"), i18n.Shared(lang, "desktop.science.grid.profile.back"), icons.ChevronLeft, false, false)
@@ -65,6 +67,7 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 			note := func(text string) {
 				ui.Paragraph(c, text, 0).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
 			}
+			a.gridColumnProfileSummary(c, g)
 			a.gridProfileWhole(c, g)
 			switch {
 			case p.loading:

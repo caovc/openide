@@ -363,6 +363,8 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 					g.armWholeProfile(req)
 					send(req)
 				}
+				// Every matching row, including rows outside this page.
+				a.offerColumnProfile(g, busy, send)
 			}
 			pick := g.selectColumnLabel()
 			chosen := a.gridOverviewAction(c.Part("select-column"), pick, icons.Columns2, icons.CornerDownRight, g.Len() == 0)
