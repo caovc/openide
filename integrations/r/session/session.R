@@ -2,6 +2,37 @@
 # The host owns the lifetime of this private directory and the subprocess.
 # Keep protocol helpers outside .GlobalEnv so rm(list = ls()) in the console
 # cannot discard them, and user functions named "get" or "print" cannot mask them.
+# Rscript evaluates one top-level expression at a time. On R 4.6 for macOS its
+# lexer calls Ri18n_wctype for every token of one large braced expression, so
+# this file takes about half a minute to start. parse() does not. Load the
+# body that way when this file is the --file= target, then leave before the
+# REPL reaches it. source() (Ark) skips the branch and parses the body itself.
+local({
+  file_arg <- grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE)
+  if (length(file_arg) != 1L) return()
+  path <- substring(file_arg, 8L)
+  if (startsWith(path, "\"") && endsWith(path, "\"")) path <- substring(path, 2L, nchar(path) - 1L)
+  if (!identical(basename(path), "session.R")) return()
+  info <- suppressWarnings(file.info(path, extra_cols = FALSE))
+  size <- info$size[[1L]]
+  if (length(size) != 1L || is.na(size) || size < 1L) stop("Cannot read the R session")
+  raw <- readBin(path, "raw", n = size)
+  if (length(raw) != size) stop("Cannot read the R session")
+  text <- rawToChar(raw)
+  Encoding(text) <- "UTF-8"
+  if (!validUTF8(text)) stop("Cannot read the R session")
+  lines <- strsplit(text, "\n", fixed = TRUE)[[1L]]
+  start <- match("# OPENIDE-SESSION-BODY", lines)
+  if (is.na(start) || start >= length(lines)) stop("Cannot read the R session")
+  status <- 0L
+  tryCatch(eval(parse(text = lines[(start + 1L):length(lines)]), envir = new.env(parent = baseenv())),
+           error = function(e) {
+             message(conditionMessage(e))
+             status <<- 1L
+           })
+  quit(save = "no", status = status, runLast = FALSE)
+})
+# OPENIDE-SESSION-BODY
 local({
   reply_prefix <- Sys.getenv("OPENIDE_REPLY_PREFIX", unset = "")
   Sys.unsetenv("OPENIDE_REPLY_PREFIX")
