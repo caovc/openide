@@ -112,24 +112,36 @@ func (a *App) scienceMenuCommands() []command {
 		}
 		addRun("science.run", title, scienceRunExpression)
 		addRun("science.runFile", i18n.SharedFormat(lang, "desktop.science.menu.runFile", map[string]string{"name": source.Name}), scienceRunFile)
+		// Edits and navigation require the captured selection but do not
+		// depend on the interpreter's lifetime or the trust prompt.
+		addLocal := func(id, title string, enabled bool, apply func()) {
+			add(id, title, enabled && !d.view.IsComposing() && !a.closingProject, func() {
+				if a.project != p || a.closingProject || a.selectedEditorDocument() != d || !scienceRScriptDocument(p, d) ||
+					d.path != path || d.view.IsComposing() || d.view.Revision() != revision || !snapshot.Same(d.view.TextSnapshot()) {
+					return
+				}
+				if from, to := d.view.SelectionOffsets(); from == start && to == end {
+					apply()
+				}
+			})
+		}
 		if preview != nil && preview.targets.Cells {
 			addRun("science.runCell", i18n.Shared(lang, "desktop.science.rExecution.runCell"), scienceRunCell)
 			addRun("science.runCellsAbove", i18n.Shared(lang, "desktop.science.rExecution.runAbove"), scienceRunAbove)
 			addRun("science.runCellAndAdvance", i18n.Shared(lang, "desktop.science.rExecution.runNext"), scienceRunNext)
-		}
-		if script {
-			insert := func(section bool) {
-				if a.project != p || a.selectedEditorDocument() != d || d.view == nil || d.path != path ||
-					d.view.Revision() != revision || !snapshot.Same(d.view.TextSnapshot()) {
-					return
-				}
-				if from, to := d.view.SelectionOffsets(); from == start && to == end {
-					a.insertScienceRSeparator(p, d, section)
+			if script {
+				for _, action := range preview.cellActions(lang) {
+					if !action.move {
+						addRun(action.id, action.title, action.mode)
+						continue
+					}
+					addLocal(action.id, action.title, action.enabled(preview, canRun), func() { action.apply(a, p, d) })
 				}
 			}
-			canEdit := !d.view.IsComposing() && !a.closingProject
-			add("science.insertCell", i18n.Shared(lang, "desktop.science.rScript.insertCell"), canEdit, func() { insert(false) })
-			add("science.insertSection", i18n.Shared(lang, "desktop.science.rScript.insertSection"), canEdit, func() { insert(true) })
+		}
+		if script {
+			addLocal("science.insertCell", i18n.Shared(lang, "desktop.science.rScript.insertCell"), true, func() { a.insertScienceRSeparator(p, d, false) })
+			addLocal("science.insertSection", i18n.Shared(lang, "desktop.science.rScript.insertSection"), true, func() { a.insertScienceRSeparator(p, d, true) })
 		}
 	}
 	if provider == &integrations.R && (runtime.GOOS == "darwin" || runtime.GOOS == "linux") {

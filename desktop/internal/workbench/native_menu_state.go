@@ -44,6 +44,7 @@ type nativeMenuState struct {
 	canUndo, canRedo, selected, carets, changes            bool
 	terminal, line, file                                   bool
 	cells, runCell, runAbove                               bool
+	prevCell, nextCell, runPrevCell, runNextCell, runBelow bool
 	hasDocs, onDoc                                         bool
 	activeDocs                                             int
 }
@@ -121,6 +122,10 @@ func (a *App) nativeMenuState(code *nativeMenuCode) nativeMenuState {
 		next.line, next.file = preview.available(scienceRunExpression), preview.available(scienceRunFile)
 		next.cells = preview.targets.Cells
 		next.runCell, next.runAbove = preview.available(scienceRunCell), preview.available(scienceRunAbove)
+		if next.cells {
+			next.prevCell, next.nextCell = preview.targets.PreviousStart >= 0, preview.targets.Cell.Next >= 0
+			next.runPrevCell, next.runNextCell, next.runBelow = preview.available(scienceRunPreviousCell), preview.available(scienceRunFollowingCell), preview.available(scienceRunBelow)
+		}
 	}
 	return next
 }

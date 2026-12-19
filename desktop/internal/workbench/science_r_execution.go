@@ -17,6 +17,9 @@ const (
 	scienceRunCell
 	scienceRunAbove
 	scienceRunNext
+	scienceRunPreviousCell
+	scienceRunFollowingCell
+	scienceRunBelow
 )
 
 type scienceRPreview struct {
@@ -49,6 +52,12 @@ func (v *scienceRPreview) target(mode scienceRunMode) rcode.Range {
 		return v.targets.Cell
 	case scienceRunAbove:
 		return v.targets.Above
+	case scienceRunPreviousCell:
+		return v.targets.Previous
+	case scienceRunFollowingCell:
+		return v.targets.Following
+	case scienceRunBelow:
+		return v.targets.Below
 	}
 	return v.targets.Expression
 }

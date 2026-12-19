@@ -15,9 +15,10 @@ func (entry scienceRSection) label(lang i18n.Language) string {
 }
 
 // Insertion, navigation and folding stay available without an interpreter.
-// Only Run entire script goes through the usual project trust prompt.
+// All execution actions go through the usual project trust prompt.
 func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document, canRun bool) {
 	revision, path := d.view.Revision(), d.path
+	generation := p.science.rGeneration
 	index := d.folds.sections
 	if d.folds.revision != revision {
 		index = nil
@@ -41,7 +42,7 @@ func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document, canRun bool) 
 			c.Canvas().RequestFocusOnce(d.hit)
 		}
 		c.After(func() {
-			if a.project != p || a.closingProject || p.selectedDocument(d.group) != d || !scienceRScriptDocument(p, d) ||
+			if a.project != p || a.closingProject || p.science.rGeneration != generation || p.selectedDocument(d.group) != d || !scienceRScriptDocument(p, d) ||
 				d.path != path || d.view.Revision() != revision || !snapshot.Same(d.view.TextSnapshot()) || d.view.IsComposing() {
 				return
 			}
@@ -69,16 +70,25 @@ func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document, canRun bool) 
 	} else {
 		anchor = anchor.IconOnly().Size(24, 24).Shrink(0)
 	}
-	// Keep popup item identities stable through edits, split changes and
-	// delivery of a new set of headings from a folding provider.
-	type menuState struct {
-		document, revision int
-		index              *scienceRSections
-		open, compact      bool
+	// Close a popup when a new selection, interpreter or provider update
+	// changes the source an action would target.
+	type source struct {
+		document, revision, start, caret int
+		generation                       uint64
+		path                             string
+		index                            *scienceRSections
+		compact, cells                   bool
 	}
+	type menuState struct {
+		target source
+		open   bool
+	}
+	hasCells := d.rRun != nil && d.rRun.targets.Cells
+	target := source{document: d.id, revision: revision, start: start, caret: caret, generation: generation, path: path,
+		index: index, compact: compact, cells: hasCells}
 	state := ui.State[menuState](c, "script-actions")
-	if disabled || state.document != d.id || state.revision != revision || state.index != index || state.compact != compact {
-		*state = menuState{document: d.id, revision: revision, index: index, compact: compact}
+	if disabled || state.target != target {
+		*state = menuState{target: target}
 	} else if anchor.Clicked() {
 		state.open = !state.open
 	}
@@ -101,6 +111,19 @@ func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document, canRun bool) 
 		}
 		if keys(menu.Item(i18n.Shared(lang, "desktop.science.runFile")).Icon(icons.FileCode).Disabled(!canRun), "science.runFile").Clicked() {
 			choose("science.runFile", surfaceMenu, func() { a.runSciencePart(p, d, scienceRunFile) })
+		}
+		if v := d.rRun; hasCells {
+			ready := !p.science.busy && !p.trust.asking && !p.science.sasFlowView.locked()
+			menu.Sub(i18n.Shared(lang, "desktop.science.rScriptNavigation.more"), func(items *ui.MenuItems) {
+				for _, action := range v.cellActions(lang) {
+					if action.id == "science.runPreviousCell" {
+						items.Separator()
+					}
+					if keys(items.Item(action.title).Disabled(!action.enabled(v, ready)), action.id).Clicked() {
+						choose(action.id, surfaceMenu, func() { action.apply(a, p, d) })
+					}
+				}
+			}).Icon(icons.Braces)
 		}
 		if index == nil {
 			return
@@ -128,8 +151,8 @@ func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document, canRun bool) 
 			}
 			if item.Clicked() {
 				choose("science.sections.jump", surfaceMenu, func() {
-					at := snapshot.LineStart(entry.line)
-					d.view.SetSelection(at, at)
+					action := scienceRCellAction{move: true, at: snapshot.LineStart(entry.line)}
+					action.apply(a, p, d)
 				})
 			}
 		}

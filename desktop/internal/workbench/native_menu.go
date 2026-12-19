@@ -143,6 +143,11 @@ func (a *App) nativeMenuItem(c command) nativeMenuItem {
 		d := a.selectedEditorDocument()
 		item.disabled = item.disabled || d == nil || d.id != a.editorFocus || d.view == nil || d.caretView().IsComposing()
 		item.shortcut, _ = keymap.Parse(mods, key)
+	} else if key := a.scienceRScriptKey(c.id); c.shortcut != "" && key.Char != 0 {
+		// Keep script-only accelerators out of other text inputs.
+		if d := a.selectedEditorDocument(); scienceRScriptDocument(a.project, d) && a.editorFocus == d.id && !d.view.IsComposing() {
+			item.shortcut = key
+		}
 	} else if digit, ok := sciencework.FocusCommandDigit(c.id); ok {
 		if chord, parsed := keymap.Parse(gfx.ModifierControl, digit); parsed {
 			item.shortcut = chord

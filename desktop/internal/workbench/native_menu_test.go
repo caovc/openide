@@ -137,6 +137,32 @@ func TestNativeMenuUsesEffectiveCharacterKeysAndCurrentLanguage(t *testing.T) {
 	}
 }
 
+func TestNativeMenuRCellFocusAndNeighbors(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	a := h.app
+	const src = "# %%\nx <- 1\n# +\nprint(x)"
+	_, d := openSyncDocumentText(t, h, a.project.root, "neighbors.R", src)
+	a.editorFocus = d.id
+	d.view.SetSelection(0, 0)
+	var code nativeMenuCode
+	first := a.nativeMenuState(&code)
+	item := func() nativeMenuItem { return a.nativeMenuItem(desktopMenuCommand(t, a, "science.runFollowingCell")) }
+	if first.prevCell || !first.nextCell || first.runPrevCell || !first.runNextCell || !first.runBelow || item().shortcut.Char != 'n' {
+		t.Fatal("native menu failed to distinguish the first cell")
+	}
+	a.editorFocus = 0
+	if item().shortcut.Valid() {
+		t.Fatal("a native script accelerator escaped the editor")
+	}
+	a.editorFocus = d.id
+	d.view.SetSelection(len(src), len(src))
+	last := a.nativeMenuState(&code)
+	if !last.prevCell || last.nextCell || !last.runPrevCell || last.runNextCell || last.runBelow || !item().disabled {
+		t.Fatal("moving to the last cell did not invalidate native actions")
+	}
+}
+
 func TestNativeMenuTracksEditorFocusAndScienceAvailability(t *testing.T) {
 	h := newHarness(t, &testKernel{Client: core.NewClient()})
 	h.open(t.TempDir())

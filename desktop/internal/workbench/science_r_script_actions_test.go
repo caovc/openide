@@ -163,7 +163,7 @@ func TestScienceRScriptShortcutConflicts(t *testing.T) {
 	h.open(t.TempDir())
 	a := h.app
 	a.applyProjectTrust(a.project, false)
-	const src = "# %%\nx <- 1\n# %%\nprint(x)\n"
+	const src = "# %%\nx <- 1\n# %%\nprint(x)\n# +\ny <- x+1\n"
 	p, d := openSyncDocumentText(t, h, a.project.root, "keys.R", src)
 	focusRScript(t, h, d, strings.Index(src, "print"))
 	target := h.driver.Snapshot().Focused
@@ -292,6 +292,145 @@ func TestScienceRScriptNarrowEditor(t *testing.T) {
 	h.settleChain()
 	if !strings.Contains(documentText(d), "# %%\n\n# Model ####") || !d.view.Owns(h.driver.Snapshot().Focused) || p.science.client != nil {
 		t.Fatalf("inserting after the active section changed the wrong cell: %q", documentText(d))
+	}
+}
+
+func TestScienceRScriptMenuHeight(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("macOS uses native menus")
+	}
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	p, d := openSyncDocumentText(t, h, h.app.project.root, "height.R", scienceRSectionReport)
+	for _, height := range []int{768, 1200} {
+		if err := h.driver.Resize(1024, height); err != nil {
+			t.Fatal(err)
+		}
+		focusRScript(t, h, d, 0)
+		h.clickNamed(h.shared("desktop.menu.open"))
+		h.popupClick(h.shared("desktop.science.title"))
+		settings := h.popupHit(desktopMenuCommand(t, h.app, "science.settingsSAS").title)
+		if settings.Y < 0 || settings.Bottom() > float32(height) {
+			t.Fatalf("settings outside a %dpx window: %v", height, settings)
+		}
+		if height == 768 {
+			h.popupClick(h.shared("desktop.science.rScript.actions"))
+		}
+		h.popupClick(h.shared("desktop.science.rScriptNavigation.next"))
+		h.settleChain()
+		if _, caret := d.view.SelectionOffsets(); caret != strings.Index(scienceRSectionReport, "## Model") ||
+			h.app.title.menuOpen || p.science.client != nil || !d.view.Owns(h.driver.Snapshot().Focused) {
+			t.Fatalf("script navigation in %dpx window: caret=%d want=%d menu=%t client=%t focus=%v editor=%v",
+				height, caret, strings.Index(scienceRSectionReport, "## Model"), h.app.title.menuOpen,
+				p.science.client != nil, h.driver.Snapshot().Focused, d.hit)
+		}
+	}
+}
+
+func TestScienceRScriptAdjacentNavigation(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	h.app.applyProjectTrust(h.app.project, false)
+	const src = "initial <- 1\n# %% First\nx <- initial\n# + Empty\n# Empty on purpose\n# %% Last\nprint(x)\n"
+	p, d := openSyncDocumentText(t, h, h.app.project.root, "nav.R", src)
+	focusRScript(t, h, d, strings.Index(src, "x <-"))
+	check := func(prefix string) {
+		t.Helper()
+		if from, to := d.view.Selection(); from != to || from != strings.Index(src, prefix) || !d.view.Owns(h.driver.Snapshot().Focused) {
+			t.Fatalf("wanted focused caret on %q at %d, got %d..%d", prefix, strings.Index(src, prefix), from, to)
+		}
+		if p.trust.asking || p.science.client != nil || d.dirty() {
+			t.Fatal("navigation ran code or changed the document")
+		}
+	}
+	move := func(key gfx.Key, want string) {
+		t.Helper()
+		if err := h.driver.Key(key, ui.Primary); err != nil {
+			t.Fatal(err)
+		}
+		h.settleChain()
+		check(want)
+	}
+	stale := desktopMenuCommand(t, h.app, "science.previousCell")
+	if desktopMenuCommand(t, h.app, "science.runFollowingCell").runnable() || !desktopMenuCommand(t, h.app, "science.runCellsBelow").runnable() {
+		t.Fatal("a single empty neighbor was confused with the following range")
+	}
+	scienceConsoleChord(t, h, ui.Primary|gfx.ModifierAlt, 'n')
+	check("x <-")
+	move(gfx.KeyPageDown, "# + Empty")
+	h.app.runCommand(stale, surfaceMenu)
+	check("# + Empty")
+	move(gfx.KeyPageDown, "# %% Last")
+	scienceConsoleChord(t, h, ui.Primary|gfx.ModifierAlt, 'p')
+	check("# %% Last")
+	if desktopMenuCommand(t, h.app, "science.nextCell").runnable() || desktopMenuCommand(t, h.app, "science.runCellsBelow").runnable() {
+		t.Fatal("commands targeting a missing cell remained enabled")
+	}
+	h.clickLabeled(h.shared("desktop.science.rScript.actions"))
+	h.popupClick(h.shared("desktop.science.rScriptNavigation.more"))
+	h.popupClick(h.shared("desktop.science.rScriptNavigation.previous"))
+	h.settleChain()
+	check("# + Empty")
+	move(gfx.KeyPageUp, "# %% First")
+	move(gfx.KeyPageUp, "initial")
+	if desktopMenuCommand(t, h.app, "science.previousCell").runnable() {
+		t.Fatal("there is no cell before the preamble")
+	}
+}
+
+func TestScienceRScriptAdjacentMenuExpires(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	const src = "# %%\nx <- 1\n# %%\nprint(x)\n"
+	p, d := openSyncDocumentText(t, h, h.app.project.root, "expired.R", src)
+	focusRScript(t, h, d, 0)
+	more := h.shared("desktop.science.rScriptNavigation.more")
+	for _, change := range []func(){
+		func() { d.view.SetSelection(len(src), len(src)) },
+		func() { p.science.rGeneration++ },
+	} {
+		h.clickLabeled(h.shared("desktop.science.rScript.actions"))
+		h.popupHit(more)
+		change()
+		h.redraw()
+		h.settleChain()
+		for _, hit := range h.driver.Snapshot().Hits {
+			if hit.Label == more {
+				t.Fatal("a stale menu offered commands targeting another cell or interpreter")
+			}
+		}
+	}
+}
+
+func TestScienceRScriptAdjacentSession(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("OPENIDE_TEST_R=1 runs adjacent R cells")
+	}
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	const setup = "x <- 6"
+	const calc = "y <- x+1"
+	const below = calc + "\n# + Report\nprint(y*6)"
+	const src = "# %% Setup\n" + setup + "\n# %% Current\nstop('skipped')\n# %% Compute\n" + below + "\n"
+	p, d := openSyncDocumentText(t, h, h.app.project.root, "adjacent.R", src)
+	t.Cleanup(func() { h.app.closeScience(p) })
+	at := strings.Index(src, "stop(")
+	focusRScript(t, h, d, at)
+	run := func(key rune, mods gfx.Modifiers, code string) {
+		t.Helper()
+		scienceConsoleChord(t, h, ui.Primary|gfx.ModifierAlt|mods, key)
+		if history := p.science.panels.history; len(history) == 0 || history[len(history)-1] != code {
+			t.Fatalf("expected %q, history %q, console %q", code, history, p.science.console)
+		}
+		if from, to := d.view.Selection(); from != at || to != at || d.dirty() {
+			t.Fatal("an adjacent execution moved or modified the current source")
+		}
+	}
+	run('p', 0, setup)
+	run('n', 0, calc)
+	run('n', ui.Shift, below)
+	if !strings.Contains(p.science.console, "[1] 42") || strings.Contains(p.science.console, "skipped") {
+		t.Fatalf("adjacent commands ran the wrong cells: %s", p.science.console)
 	}
 }
 

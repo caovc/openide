@@ -7,6 +7,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/desktop/internal/sciencework"
+	"github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
@@ -67,7 +68,8 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 	lang := a.language()
 	help := i18n.Shared(lang, "desktop.menu.help")
 	science := i18n.Shared(lang, "desktop.science.title")
-	short := c.Bounds().Height < 620
+	height := c.Bounds().Height
+	const rowHeight = 24
 	ui.Menu(c, anchor, &open, func(menu *ui.MenuItems) {
 		// Leave room for both columns on narrow screens. Viva scrolls long
 		// submenus and handles left/right navigation and keyboard dismissal.
@@ -79,7 +81,7 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 			}
 			item := menu.Sub(section.title, func(sub *ui.MenuItems) {
 				sub.WidthRange(212, 360)
-				sub.RowHeight(24)
+				sub.RowHeight(rowHeight)
 				add := func(menu *ui.MenuItems, cmd command) {
 					row := menu.Item(cmd.title).Disabled(!cmd.runnable())
 					if cmd.id == "science.layoutR" || cmd.id == "science.layoutSAS" {
@@ -107,6 +109,14 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 						row = row.Icon(*a.chromeItemIcon(catalogIndex[itemScience]))
 					}
 					if row.Clicked() {
+						// A nested menu normally restores focus to its title bar
+						// anchor. Local script commands return to the source.
+						switch cmd.id {
+						case "science.previousCell", "science.nextCell", "science.insertCell", "science.insertSection":
+							if d := a.selectedEditorDocument(); cmd.runnable() && scienceRScriptDocument(a.project, d) && !d.hit.IsZero() {
+								c.Canvas().RequestFocusOnce(d.hit)
+							}
+						}
 						c.After(func() {
 							a.title.menuOpen = false
 							a.runCommand(cmd, surfaceMenu)
@@ -119,21 +129,27 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 					id, ok := strings.CutPrefix(cmd.id, toolCommandPrefix)
 					return ok && isScienceItem(id)
 				}
-				// A marked R script adds execution, navigation and insertion
-				// commands. Group them on small displays so both interpreter
-				// preferences remain visible even when every action is present.
-				groupScript := false
-				if short && section.title == science {
+				// A marked R script adds a dozen commands. Use the actual
+				// rows, separators and padding (menu and viewport) to keep
+				// interpreter preferences visible even on a laptop display.
+				short, groupScript := false, false
+				if section.title == science {
+					needed := 4 * components.DropdownMenuPadding
 					for _, cmd := range section.items {
-						if cmd.id == "science.insertCell" {
-							groupScript = true
-							break
+						if cmd.id == "" {
+							needed += components.DropdownMenuSeparatorHeight
+						} else {
+							needed += rowHeight
 						}
+						groupScript = groupScript || cmd.id == "science.insertCell"
 					}
+					short = height < 620 || needed > height
+					groupScript = groupScript && short
 				}
 				script := func(cmd command) bool {
 					switch cmd.id {
-					case "science.run", "science.runFile", "science.runCell", "science.runCellsAbove", "science.runCellAndAdvance", "science.insertCell", "science.insertSection":
+					case "science.run", "science.runFile", "science.runCell", "science.runCellsAbove", "science.runCellAndAdvance", "science.insertCell", "science.insertSection",
+						"science.previousCell", "science.nextCell", "science.runPreviousCell", "science.runFollowingCell", "science.runCellsBelow":
 						return groupScript
 					}
 					return false
@@ -155,17 +171,17 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 					case script(cmd):
 						scriptAdded = true
 						sub.Sub(i18n.Shared(lang, "desktop.science.rScript.actions"), func(entries *ui.MenuItems) {
-							entries.RowHeight(24)
+							entries.RowHeight(rowHeight)
 							for _, entry := range section.items {
 								if script(entry) {
 									add(entries, entry)
 								}
 							}
 						}).Icon(icons.FileCode)
-					case short && section.title == science && panel(cmd):
+					case short && panel(cmd):
 						grouped = true
 						sub.Sub(i18n.Shared(lang, "desktop.science.profile.analysis"), func(tools *ui.MenuItems) {
-							tools.RowHeight(24)
+							tools.RowHeight(rowHeight)
 							for _, tool := range section.items {
 								if panel(tool) {
 									add(tools, tool)

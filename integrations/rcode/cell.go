@@ -6,16 +6,30 @@ import "strings"
 // but never turn an unmarked script into a single Shift+Enter submission.
 func (a *Analyzer) boundary(offset int) {
 	a.result.Cells = true
-	if !a.afterCaret {
-		if offset > a.caret {
-			a.result.Cell, a.result.Above = a.cell, a.preceding
-			a.result.Cell.Next = offset
-			a.afterCaret = true
-		} else {
-			a.preceding.include(a.cell)
+	switch {
+	case a.afterCaret:
+		a.includeFollowingCell()
+	case offset > a.caret:
+		a.result.Cell, a.result.Above = a.cell, a.preceding
+		a.result.Cell.Next = offset
+		a.afterCaret = true
+	default:
+		if offset > 0 {
+			a.result.Previous, a.result.PreviousStart = a.cell, a.cellStart
 		}
+		a.preceding.include(a.cell)
 	}
+	a.cellStart = offset
 	a.cell = Range{Next: -1}
+}
+
+// An empty neighbor is still the next cell. Never run a later cell in
+// its place. Only the explicit Run Below action spans multiple cells.
+func (a *Analyzer) includeFollowingCell() {
+	if !a.haveFollowing {
+		a.result.Following, a.haveFollowing = a.cell, true
+	}
+	a.result.Below.include(a.cell)
 }
 
 func cellMarker(line string) bool {

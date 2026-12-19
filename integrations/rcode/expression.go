@@ -15,7 +15,11 @@ func (r Range) Ready() bool { return !r.Incomplete && r.Start < r.End }
 // pass computes all toolbar and menu actions. No source text is retained.
 type Execution struct {
 	Expression, Cell, Above, File Range
-	Cells                         bool
+	Previous, Following, Below    Range
+	// A marker can be visited even when its cell contains no runnable code.
+	// Cell.Next is the next marker. The preamble starts at byte zero.
+	PreviousStart int
+	Cells         bool
 	// Moving the caret inside this half-open interval leaves all ranges unchanged.
 	CaretStart, CaretEnd int
 }
@@ -38,18 +42,20 @@ type Analyzer struct {
 	scanner       Scanner
 	offset, caret int
 	// pending is the expression continued from a previous physical line.
-	pending             Range
-	hasPending, atCaret bool
-	result              Execution
-	cell, preceding     Range
-	afterCaret          bool
-	advanceExpression   bool
+	pending                   Range
+	hasPending, atCaret       bool
+	result                    Execution
+	cell, preceding           Range
+	cellStart                 int
+	afterCaret, haveFollowing bool
+	advanceExpression         bool
 }
 
 func NewAnalyzer(caret int) Analyzer {
 	empty := Range{Next: -1}
 	return Analyzer{caret: max(0, caret), cell: empty, preceding: empty,
-		result: Execution{Expression: empty, Cell: empty, Above: empty, File: empty}}
+		result: Execution{Expression: empty, Cell: empty, Above: empty, File: empty,
+			Previous: empty, Following: empty, Below: empty, PreviousStart: -1}}
 }
 
 func (a *Analyzer) Line(line string) {
@@ -166,7 +172,9 @@ func (a *Analyzer) Finish() Execution {
 	if a.advanceExpression && r.Expression.End < size {
 		r.Expression.Next = size
 	}
-	if r.Cells && !a.afterCaret {
+	if a.afterCaret {
+		a.includeFollowingCell()
+	} else if r.Cells {
 		r.Cell, r.Above = a.cell, a.preceding
 	}
 	if r.File.End > r.File.Start {

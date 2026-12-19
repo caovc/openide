@@ -77,6 +77,48 @@ func TestMismatchedDelimiterKeepsOuterScope(t *testing.T) {
 	}
 }
 
+func TestAdjacentCells(t *testing.T) {
+	const preamble = "值 <- 2"
+	const body = "f <- function(x) {\r\n  # %% inner\r\n  x + 值\r\n}"
+	const last = "print(f(3))"
+	const src = preamble + "\r\n# %% First\r\n" + body + "\r\n# + Empty\r\n# no code\r\n# Results ----\r\n" + last
+	check := func(caret, previous, next, priorCode, nextCode, below string) {
+		t.Helper()
+		got := Analyze(src, strings.Index(src, caret))
+		start := func(part string) int {
+			if part == "" {
+				return -1
+			}
+			return strings.Index(src, part)
+		}
+		if got.PreviousStart != start(previous) || got.Cell.Next != start(next) {
+			t.Fatalf("wrong adjacent markers at %q: %+v", caret, got)
+		}
+		for _, test := range []struct {
+			r    Range
+			code string
+		}{{got.Previous, priorCode}, {got.Following, nextCode}, {got.Below, below}} {
+			r := test.r
+			if r.Next != -1 || r.Ready() != (test.code != "") || src[r.Start:r.End] != test.code {
+				t.Fatalf("adjacent range at %q was %+v, want %q", caret, r, test.code)
+			}
+		}
+	}
+	check("值 <-", "", "# %% First", "", body, body+"\r\n# + Empty\r\n# no code\r\n# Results ----\r\n"+last)
+	check("# %% First", preamble, "# + Empty", preamble, "", last)
+	check("inner", preamble, "# + Empty", preamble, "", last)
+	check("Empty", "# %% First", "# Results", body, last, last)
+	check("Results", "# + Empty", "", "", "", "")
+	broken := Analyze("# %%\nx <- 1\n# %%\ny <- 2\n# %%\nz <-", 0)
+	if !broken.Following.Ready() || broken.Below.Ready() || !broken.Below.Incomplete || broken.PreviousStart != -1 {
+		t.Fatal("an incomplete trailing cell must block only the affected range")
+	}
+	plain := Analyze("x <- 1", 0)
+	if plain.Cells || plain.Cell.Next >= 0 || plain.PreviousStart >= 0 || plain.Below.Ready() {
+		t.Fatal("unmarked code acquired adjacent targets")
+	}
+}
+
 func TestCellAndPriorCells(t *testing.T) {
 	const body = "fn <- function(x) {\n  # %% nested\n  x + 1\n}"
 	const src = "# preamble\nx <- 1\n# %% name\n" + body + "\n# +\n# empty\n# Section ----\nprint(fn(x))"

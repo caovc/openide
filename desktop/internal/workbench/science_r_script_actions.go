@@ -22,6 +22,49 @@ var scienceRScriptDefaults = [...]struct {
 	{"science.runCellsAbove", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierShift | gfx.ModifierAlt, Char: 'p'}},
 	{"science.insertCell", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierShift, Char: 'i'}},
 	{"science.insertSection", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierShift, Char: 'r'}},
+	{"science.previousCell", keymap.Chord{Modifiers: keymap.Primary, Key: gfx.KeyPageUp}},
+	{"science.nextCell", keymap.Chord{Modifiers: keymap.Primary, Key: gfx.KeyPageDown}},
+	{"science.runPreviousCell", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt, Char: 'p'}},
+	{"science.runFollowingCell", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt, Char: 'n'}},
+	{"science.runCellsBelow", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt | gfx.ModifierShift, Char: 'n'}},
+}
+
+// Navigation may target an empty cell and never runs code. Execution
+// keeps the current caret and uses the normal session and trust checks.
+type scienceRCellAction struct {
+	id, title string
+	mode      scienceRunMode
+	at        int
+	move      bool
+}
+
+func (v *scienceRPreview) cellActions(lang i18n.Language) [5]scienceRCellAction {
+	return [5]scienceRCellAction{
+		{id: "science.previousCell", title: i18n.Shared(lang, "desktop.science.rScriptNavigation.previous"), move: true, at: v.targets.PreviousStart},
+		{id: "science.nextCell", title: i18n.Shared(lang, "desktop.science.rScriptNavigation.next"), move: true, at: v.targets.Cell.Next},
+		{id: "science.runPreviousCell", title: i18n.Shared(lang, "desktop.science.rScriptNavigation.runPrevious"), mode: scienceRunPreviousCell},
+		{id: "science.runFollowingCell", title: i18n.Shared(lang, "desktop.science.rScriptNavigation.runNext"), mode: scienceRunFollowingCell},
+		{id: "science.runCellsBelow", title: i18n.Shared(lang, "desktop.science.rScriptNavigation.runBelow"), mode: scienceRunBelow},
+	}
+}
+
+func (action scienceRCellAction) enabled(v *scienceRPreview, canRun bool) bool {
+	if action.move {
+		return action.at >= 0
+	}
+	return canRun && v.available(action.mode)
+}
+
+func (action scienceRCellAction) apply(a *App, p *project, d *document) {
+	if !action.move {
+		a.runSciencePart(p, d, action.mode)
+		return
+	}
+	if action.at >= 0 && d.view.SetSelection(action.at, action.at) {
+		a.focusDocument(d.id)
+		a.pluginSemanticsCaretSync()
+		a.syncSymbolHighlights(p, d)
+	}
 }
 
 func scienceRScriptDocument(p *project, d *document) bool {
@@ -68,7 +111,7 @@ func (a *App) scienceRScriptShortcut(p *project, event gfx.KeyEvent) bool {
 	if !scienceRScriptDocument(p, d) || !d.view.Owns(event.Target) || d.view.IsComposing() || pressed != a.scienceRScriptKey(id) {
 		return false
 	}
-	if (id == "science.runCell" || id == "science.runCellsAbove") && !a.scienceRPreview(p, d, true).targets.Cells {
+	if id != "science.runFile" && id != "science.insertCell" && id != "science.insertSection" && !a.scienceRPreview(p, d, true).targets.Cells {
 		return false
 	}
 	a.performed(id, surfaceShortcut)
@@ -79,8 +122,15 @@ func (a *App) scienceRScriptShortcut(p *project, event gfx.KeyEvent) bool {
 		a.runSciencePart(p, d, scienceRunAbove)
 	case "science.runFile":
 		a.runSciencePart(p, d, scienceRunFile)
-	default:
+	case "science.insertCell", "science.insertSection":
 		a.insertScienceRSeparator(p, d, id == "science.insertSection")
+	default:
+		for _, action := range d.rRun.cellActions(a.language()) {
+			if action.id == id {
+				action.apply(a, p, d)
+				break
+			}
+		}
 	}
 	return true
 }
