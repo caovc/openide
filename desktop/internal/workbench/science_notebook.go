@@ -384,18 +384,9 @@ func (a *App) notebookShortcut(p *project, event gfx.KeyEvent) bool {
 	if v.book.Cells[v.index].Kind != "code" {
 		return false
 	}
-	var operator string
-	switch {
-	case event.Modifiers == gfx.ModifierAlt && event.Text == "-":
-		operator = "<-"
-	case event.Modifiers == ui.Primary|ui.Shift && strings.EqualFold(event.Text, "m"):
-		operator = a.sciencePipeOperator()
-	default:
+	if !insertRFieldOperator(editor, a.scienceOperatorKey(event)) {
 		return false
 	}
-	selection, source := editor.Selection(), editor.String()
-	insert := scienceOperatorText(operator, editor.ByteOffset(selection.Start), editor.ByteOffset(selection.End), len(source), func(i int) byte { return source[i] })
-	editor.ReplaceRange(selection, insert)
 	a.flushNotebook(p, d, v)
 	return true
 }

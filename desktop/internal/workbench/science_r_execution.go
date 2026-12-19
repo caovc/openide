@@ -125,10 +125,21 @@ func scienceRTargets(ctx context.Context, text rope.Rope, anchor, caret int) rco
 	return result
 }
 
-// Iterate leaves once. Join only the physical lines split across leaves and
-// bound even a single pathological line by the session payload limit.
 func scanRText(ctx context.Context, text rope.Rope, from, to, caret int) rcode.Execution {
 	scan := rcode.NewAnalyzer(caret)
+	if !walkRLines(ctx, text, from, to, scan.Line) {
+		if ctx.Err() != nil {
+			return rcode.Execution{}
+		}
+		limit := rcode.Range{End: to - from, Next: -1}
+		return rcode.Execution{Expression: limit, File: limit}
+	}
+	return scan.Finish()
+}
+
+// Iterate leaves once. Join only the physical lines split across leaves and
+// bound even a single pathological line by the session payload limit.
+func walkRLines(ctx context.Context, text rope.Rope, from, to int, visit func(string)) bool {
 	var partial strings.Builder
 	large := false
 	text.Chunks(from, to, func(chunk string) bool {
@@ -150,17 +161,13 @@ func scanRText(ctx context.Context, text rope.Rope, from, to, caret int) rcode.E
 				line = partial.String()
 				partial.Reset()
 			}
-			scan.Line(line)
+			visit(line)
 			chunk = rest
 		}
 	})
-	if ctx.Err() != nil {
-		return rcode.Execution{}
+	if ctx.Err() != nil || large {
+		return false
 	}
-	if large {
-		limit := rcode.Range{End: to - from, Next: -1}
-		return rcode.Execution{Expression: limit, File: limit}
-	}
-	scan.Line(partial.String())
-	return scan.Finish()
+	visit(partial.String())
+	return true
 }

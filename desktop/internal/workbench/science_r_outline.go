@@ -113,14 +113,8 @@ func scienceROutline(ctx context.Context, lang i18n.Language, source rope.Rope, 
 			return headings
 		}
 		close := fences[open]
-		line := source.Line(open - 1)
-		text := strings.TrimSpace(line)
-		header := strings.TrimSpace(strings.TrimLeft(text, "`"))
-		if !strings.HasPrefix(text, "```") || !scienceRChunkHeader.MatchString(header) || scienceRChunkForeign.MatchString(header) {
-			continue
-		}
-		body, _ := source.Substring(source.LineStart(open), source.LineStart(close-1))
-		if scienceRChunkOption.MatchString(body) {
+		header, body, ok := scienceRChunkBody(source, open, close)
+		if !ok {
 			continue
 		}
 		name := scienceROutlineLabel(header, body)
@@ -137,6 +131,7 @@ func scienceROutline(ctx context.Context, lang i18n.Language, source rope.Rope, 
 			}
 			info = status
 		}
+		line := source.Line(open - 1)
 		column := len(line) - len(strings.TrimLeft(line, " "))
 		symbol := core.DocumentSymbol{
 			Name: name, Kind: 2, // LSP Module

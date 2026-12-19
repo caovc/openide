@@ -31,6 +31,20 @@ func (s span) hi() int { return max(s.anchor, s.caret) }
 // HasExtraCarets reports whether more than one caret is in the view.
 func (v *View) HasExtraCarets() bool { return len(v.extra) > 0 }
 
+// SelectionRanges appends each [start, end) byte pair in the same order
+// as a multi-line paste. Empty selections contribute two equal offsets.
+func (v *View) SelectionRanges(dst []int) []int {
+	if len(v.extra) == 0 {
+		start, end := v.Selection()
+		return append(dst, start, end)
+	}
+	all, _ := v.spans()
+	for _, s := range all {
+		dst = append(dst, s.lo(), s.hi())
+	}
+	return dst
+}
+
 // CaretLines are the zero-based lines of every caret and selection anchor, ascending and without
 // repeats: the lines a fold the view did not ask for must leave shown.
 func (v *View) CaretLines() []int {

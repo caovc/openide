@@ -100,6 +100,18 @@ func scienceRChunkFences(input string, hidden func(int, int)) map[int]int {
 	return fences
 }
 
+// For a known closed fence, exclude foreign engines and child documents
+// consistently in local editor actions and the Structure panel.
+func scienceRChunkBody(source rope.Rope, open, close int) (header, body string, ok bool) {
+	text := strings.TrimSpace(source.Line(open - 1))
+	header = strings.TrimSpace(strings.TrimLeft(text, "`"))
+	if !strings.HasPrefix(text, "```") || !scienceRChunkHeader.MatchString(header) || scienceRChunkForeign.MatchString(header) {
+		return "", "", false
+	}
+	body, _ = source.Substring(source.LineStart(open), source.LineStart(close-1))
+	return header, body, !scienceRChunkOption.MatchString(body)
+}
+
 // The session identifies the chunks. Verify each returned range against
 // the saved editor snapshot before sending any code. A stale path, range,
 // or body rejects the whole batch, including otherwise valid earlier blocks.

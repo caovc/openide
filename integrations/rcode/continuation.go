@@ -36,11 +36,12 @@ func (s *Scanner) Incomplete() bool {
 // Scan consumes one line without its newline and returns the byte offsets
 // of top-level semicolons on this line. It never retains the input buffer.
 func (s *Scanner) Scan(line string) []int {
-	return s.scan(line, true)
+	return s.scan(line, true, nil)
 }
 
-func (s *Scanner) scan(line string, collect bool) []int {
+func (s *Scanner) scan(line string, collect bool, guard *OperatorGuard) []int {
 	s.comment = 0
+	literal := 0 // an open quote continued from the line above
 	var separators []int
 	for i := 0; i < len(line); {
 		if s.rawEnd != "" {
@@ -49,6 +50,7 @@ func (s *Scanner) scan(line string, collect bool) []int {
 				break
 			}
 			i += at + len(s.rawEnd)
+			guard.exclude(literal, i)
 			s.rawEnd = ""
 			continue
 		}
@@ -58,6 +60,7 @@ func (s *Scanner) scan(line string, collect bool) []int {
 			if c == '\\' {
 				i++
 			} else if c == s.quote {
+				guard.exclude(literal, i)
 				s.quote = 0
 			}
 			continue
@@ -67,12 +70,14 @@ func (s *Scanner) scan(line string, collect bool) []int {
 			continue
 		case '#':
 			s.comment = i
+			guard.exclude(i, len(line)+1)
 			return separators
 		}
 		header := s.header
 		s.header = false
 		switch c {
 		case '\'', '"', '\x60':
+			literal = i
 			s.quote, s.pending = c, false
 		case '(', '[', '{':
 			end := closing(c)
@@ -117,9 +122,11 @@ func (s *Scanner) scan(line string, collect bool) []int {
 			// but their two percent signs must occur on the same line.
 			at := strings.IndexByte(line[i:], '%')
 			if at < 0 {
+				guard.exclude(i, len(line)+1)
 				s.invalid = true
 				return separators
 			}
+			guard.exclude(i, i+at+1)
 			i += at + 1
 			s.pending = true
 		case '\\':
@@ -134,6 +141,7 @@ func (s *Scanner) scan(line string, collect bool) []int {
 					open++
 				}
 				if open < len(line) && closing(line[open]) != 0 {
+					literal = i + 1
 					s.rawEnd = string(closing(line[open])) + line[i+1:open] + line[i:i+1]
 					i = open + 1
 					continue
@@ -150,6 +158,9 @@ func (s *Scanner) scan(line string, collect bool) []int {
 				s.pending = true
 			}
 		}
+	}
+	if s.quote != 0 || s.rawEnd != "" {
+		guard.exclude(literal, len(line)+1)
 	}
 	return separators
 }
@@ -175,7 +186,7 @@ func identByte(c byte) bool {
 func Incomplete(src string) bool {
 	var s Scanner
 	for line := range strings.SplitSeq(src, "\n") {
-		s.scan(line, false)
+		s.scan(line, false, nil)
 		if s.Invalid() {
 			return false
 		}
@@ -191,7 +202,7 @@ func Indent(src string) string {
 	var indent string
 	for line := range strings.SplitSeq(src, "\n") {
 		depth, pending := len(s.stack), s.pending
-		s.scan(line, false)
+		s.scan(line, false, nil)
 		if s.quote != 0 || s.rawEnd != "" {
 			indent = ""
 			continue

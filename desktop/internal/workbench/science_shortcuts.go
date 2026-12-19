@@ -36,7 +36,7 @@ func (a *App) scienceRShortcut(event gfx.KeyEvent) bool {
 	if a.notebookShortcut(p, event) || a.scienceRChunkShortcut(p, event) || a.scienceRScriptShortcut(p, event) {
 		return true
 	}
-	// F1 has no text. The assignment and pipe chords below are unchanged.
+	// F1 has no text.
 	if event.Key == gfx.KeyF1 && event.Modifiers == 0 {
 		return a.scienceHelpEditorKey(p, event)
 	}
@@ -51,14 +51,9 @@ func (a *App) scienceRShortcut(event gfx.KeyEvent) bool {
 		}
 		return a.scienceFocusTarget(p, tool, surfaceShortcut)
 	}
-	operator := ""
-	switch {
-	case event.Modifiers == gfx.ModifierAlt && event.Text == "-":
-		operator = "<-"
-	case event.Modifiers == ui.Primary|ui.Shift && strings.EqualFold(event.Text, "m"):
-		operator = a.sciencePipeOperator()
-	case (event.Modifiers == gfx.ModifierControl || event.Modifiers == ui.Primary) && strings.EqualFold(event.Text, "l"):
-	default:
+	operator := a.scienceOperatorKey(event)
+	clear := (event.Modifiers == gfx.ModifierControl || event.Modifiers == ui.Primary) && strings.EqualFold(event.Text, "l")
+	if operator == "" && !clear {
 		return false
 	}
 	s := &p.science
@@ -72,16 +67,16 @@ func (a *App) scienceRShortcut(event gfx.KeyEvent) bool {
 			s.clearConsole()
 			return true
 		}
-		r := editor.Selection()
-		code := editor.String()
-		insert := scienceOperatorText(operator, editor.ByteOffset(r.Start), editor.ByteOffset(r.End), len(code), func(i int) byte { return code[i] })
-		editor.ReplaceRange(r, insert)
+		if !insertRFieldOperator(editor, operator) {
+			return false
+		}
 		v.suggestions.close()
 		v.depth, v.draft = 0, ""
 		return true
 	}
 	d := a.selectedEditorDocument()
-	if scienceSource(p, d) != &integrations.R || !d.view.Owns(event.Target) || d.view.IsComposing() {
+	report := !clear && scienceRChunkDocument(p, d)
+	if (!report && scienceSource(p, d) != &integrations.R) || !d.view.Owns(event.Target) || d.view.IsComposing() {
 		return false
 	}
 	if operator == "" {
@@ -91,7 +86,7 @@ func (a *App) scienceRShortcut(event gfx.KeyEvent) bool {
 		s.clearConsole()
 		return true
 	}
-	if d.view.ReadOnly() {
+	if d.view.ReadOnly() || d.large {
 		return false
 	}
 	input := d.view.TextInput(app.TextInputContext{ID: event.Target})
@@ -100,15 +95,18 @@ func (a *App) scienceRShortcut(event gfx.KeyEvent) bool {
 	}
 	// Use the normal editor input path for selection replacement, extra
 	// carets, change notifications and a single independent undo step.
-	start, end := d.view.Selection()
 	code := d.view.TextSnapshot()
-	insert := scienceOperatorText(operator, start, end, code.Len(), code.ByteAt)
+	var pair [2]int
+	points := d.view.SelectionRanges(pair[:0])
+	insert, ok := scienceOperatorPaste(code, points, operator, report)
+	if !ok {
+		return false
+	}
 	_, err := input.OnEvent(app.TextEvent{Kind: app.TextPaste, Text: insert})
 	return err == nil
 }
 
-// Use byte offsets for both the editor rope and the console draft. Only the
-// adjacent ASCII spaces matter, so even a large document stays on its rope.
+// Spacing depends on the two adjacent ASCII bytes, independently per caret.
 func scienceOperatorText(operator string, start, end, length int, at func(int) byte) string {
 	if start > 0 {
 		switch at(start - 1) {
