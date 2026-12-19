@@ -2722,6 +2722,32 @@ local({
     }
   })
 
+  # The ordinary page uses x[[j]]. A raw .subset2 projection must not
+  # expose a value masked by a table's own extractor. Inspect bindings
+  # without invoking an active getter or forcing a delayed registration.
+  native_frame_fields <- local({
+    name <- "[[.data.frame"
+    original <- substitute(`[[.data.frame`, baseenv())
+    getter <- `[[.data.frame`
+    methods <- get0(".__S3MethodsTable__.", envir = baseenv(), inherits = FALSE)
+    # Base can register the getter lazily, or cache the function itself.
+    initial <- if (is.environment(methods) && exists(name, methods, inherits = FALSE) &&
+                   !bindingIsActive(name, methods)) substitute(`[[.data.frame`, methods)
+    function(x) {
+      if (isS4(x) || typeof(x) != "list" ||
+          !identical(attr(x, "class", exact = TRUE), "data.frame") ||
+          exists(name, envir = .GlobalEnv, inherits = FALSE) ||
+          bindingIsActive(name, baseenv()) ||
+          !identical(substitute(`[[.data.frame`, baseenv()), original)) return(FALSE)
+      registry <- get0(".__S3MethodsTable__.", envir = baseenv(), inherits = FALSE)
+      if (!is.environment(registry) || !identical(registry, methods)) return(FALSE)
+      if (!exists(name, registry, inherits = FALSE)) return(TRUE)
+      if (bindingIsActive(name, registry)) return(FALSE)
+      current <- substitute(`[[.data.frame`, registry)
+      identical(current, getter) || (is.call(initial) && identical(current, initial))
+    }
+  })
+
   # Automatic refresh must not dispatch a getter, force a promise or
   # evaluate the expression behind a preview. Check the entire schema:
   # filtering, sorting and text search can read fields outside the page.
@@ -2734,8 +2760,8 @@ local({
         dims[[2L]] <= 4096L && (is.null(axes) || (!is.object(axes) && typeof(axes) == "list" &&
         length(axes) == 2L && !any(vapply(axes, is.object, logical(1L))))))
     }
-    if (!identical(attr(x, "class", exact = TRUE), "data.frame") || typeof(x) != "list" ||
-        is.object(attr(x, "names", exact = TRUE)) || is.object(.row_names_info(x, 0L))) return(FALSE)
+    if (!native_frame_fields(x) || is.object(attr(x, "names", exact = TRUE)) ||
+        is.object(.row_names_info(x, 0L))) return(FALSE)
     width <- object_length(x)
     if (width > 4096L) return(FALSE)
     used <- c(data.frame = TRUE)
@@ -2915,6 +2941,10 @@ local({
   # Read reference fields from exactly the same source and row ordinals
   # as the visible window. A pin never supplies an expression or a name
   # for indexing. Missing or changed fields remain dormant.
+  native_pin_source <- function(x) {
+    if (is.object(x)) native_frame_fields(x) else is.atomic(x) && !isS4(x)
+  }
+
   table_pins <- function(pins, x, layout, width, page_cols, page_rows, raw_budget) {
     if (!is.list(pins) || !is.null(names(pins)) || length(pins) > 32L)
       stop("Invalid pinned columns")
@@ -2967,6 +2997,7 @@ local({
 
   table_page <- function(request, x, cacheable = TRUE) {
     if (!is_table(x)) stop("Expected a data frame or matrix")
+    pin_source <- !is.null(request[["pinColumns"]]) && native_pin_source(x)
     offset <- index_field(request$offset)
     limit <- index_field(request$limit, 100L, 1000L)
     column_offset <- index_field(request$columnOffset)
@@ -3063,7 +3094,8 @@ local({
     page$cellDetails <- page_details(nested, length(page_rows), 8 * 1024^2 - bytes, !is.null(page$drillToken))
     if (!exporting) {
       page$pinVersion <- 1L
-      if (!is.null(request[["pinColumns"]]) && !length(rejected)) {
+      # Recheck after the explicit page read, which may have changed dispatch.
+      if (pin_source && !length(rejected) && native_pin_source(x)) {
         details <- sum(vapply(page$cellDetails, function(d) nchar(d$text, "bytes"), numeric(1L)))
         page$pinColumns <- table_pins(request[["pinColumns"]], x, layout, page$totalColumns,
                                       page_cols, page_rows, 8 * 1024^2 - bytes - details)

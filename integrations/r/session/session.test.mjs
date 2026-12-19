@@ -1136,6 +1136,71 @@ test("table pins use the selected row order and field identities in one request"
   assert.equal(healthy.table.pinColumns,undefined);
 });
 
+test("table pins never bypass an extractor that masks a column", t => {
+  const { run } = fixture(t);
+  const first = { op: "table", name: "account", columnLimit: 1 };
+  const next = { ...first, columnOffset: 1,
+    pinColumns: [{ column: 1, field: { name: "account", type: "integer" } }] };
+  const [setup, shown, page, matrix, matrixPage, hits] = run(
+    execute([
+      'hits <- 0L',
+      'account <- structure(data.frame(account = 1:3, state = c("a", "b", "c")), class = c("masked", "data.frame"))',
+      'registerS3method("[[", "masked", function(x, i, ...) {',
+      '  v <- .subset2(x, i)',
+      '  if (i == 1L) { hits <<- hits + 1L; v <- v + 100L }',
+      '  v',
+      '}, envir = baseenv())',
+      'block <- structure(matrix(1:6, nrow = 3, dimnames = list(NULL, c("account", "state"))),',
+      '                   class = c("maskedMatrix", "matrix", "array"))',
+      'registerS3method("[", "maskedMatrix", function(x, i, j, ...) {',
+      '  v <- .subset(x, i, j)',
+      '  if (j == 1L) { hits <<- hits + 1L; v <- v + 100L }',
+      '  v',
+      '}, envir = baseenv())',
+    ].join("\n")),
+    first, next, { ...first, name: "block" }, { ...next, name: "block" }, execute("cat(hits)"),
+  );
+  for (const reply of [setup, shown, page, matrix, matrixPage, hits]) assert.ok(reply.ok, reply.error);
+  for (const reply of [shown, matrix]) assert.deepEqual(reply.table.rows, [["101"], ["102"], ["103"]]);
+  assert.deepEqual(page.table.rows, [["a"], ["b"], ["c"]]);
+  assert.deepEqual(matrixPage.table.rows, [["4"], ["5"], ["6"]]);
+  assert.equal(hits.output.trim(), "2", "only the two explicit reads should call column 1's getter");
+  assert.equal(page.table.pinColumns, undefined);
+  assert.equal(matrixPage.table.pinColumns, undefined);
+});
+
+test("table pins reject a replaced data.frame extractor without forcing a hidden binding", t => {
+  const { run } = fixture(t);
+  const next = { op: "table", name: "x", columnOffset: 1, columnLimit: 1,
+    pinColumns: [{ column: 1, field: { name: "account", type: "integer" } }] };
+  const [setup, original, delayed, hidden, registered, replaced, refresh, hits] = run(
+    execute('hits <- 0L; x <- data.frame(account = 1:3, state = 4:6)'),
+    next,
+    execute('delayedAssign("[[.data.frame", { hits <<- hits + 1L; stop("forced getter") }, assign.env = .GlobalEnv)'),
+    next,
+    execute([
+      'rm(list = "[[.data.frame", envir = .GlobalEnv)',
+      'registerS3method("[[", "data.frame", function(x, i, ...) {',
+      '  v <- .subset2(x, i)',
+      '  if (identical(names(x), c("account", "state")) && identical(i, 1L)) {',
+      '    hits <<- hits + 1L',
+      '    v <- v + 100L',
+      '  }',
+      '  v',
+      '}, envir = baseenv())',
+    ].join("\n")),
+    next, { ...next, op: "refreshTable", stableOnly: true }, execute("cat(hits)"),
+  );
+  for (const reply of [setup, original, delayed, hidden, registered, replaced, hits]) assert.ok(reply.ok, reply.error);
+  assert.deepEqual(original.table.pinColumns[0].values, ["1", "2", "3"]);
+  for (const reply of [hidden, replaced]) {
+    assert.deepEqual(reply.table.rows, [["4"], ["5"], ["6"]]);
+    assert.equal(reply.table.pinColumns, undefined);
+  }
+  assert.equal(refresh.ok, false);
+  assert.equal(hits.output.trim(), "0");
+});
+
 test("table pins skip unsafe getters and preserve independent cell and byte limits", t => {
   const { run } = fixture(t);
   const pin = (column, name, type="integer", extra={}) => ({column,field:{name,type,...extra}});
