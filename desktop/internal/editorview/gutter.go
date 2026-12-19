@@ -93,6 +93,8 @@ type gutterState struct {
 	// onContext is told the line of a secondary press in the gutter, before the menu opens.
 	onContext   func(line int)
 	annotations []LineAnnotation
+	primary     []LineAnnotation
+	fallback    *FallbackLineAnnotations
 	// breakpoints are the debugger's line breakpoints, sorted by line, and onBreakpoint is told
 	// the line of a press on a line number (breakpoints.go).
 	breakpoints  []Breakpoint
@@ -147,17 +149,67 @@ func (v *View) SetGutterClick(clickable bool, fn func(GutterClick)) {
 	v.gutter.clickable, v.gutter.onClick = clickable, fn
 }
 
-// SetLineAnnotations replaces the line annotations, sorted by line; an entry with a negative
-// line or no text is dropped. The slice is copied.
-func (v *View) SetLineAnnotations(annotations []LineAnnotation) {
-	g := &v.gutter
-	g.annotations = g.annotations[:0]
-	for _, a := range annotations {
+// FallbackLineAnnotations is a reusable, immutable set of line-end
+// labels. An existing annotation on the same line always wins.
+type FallbackLineAnnotations struct {
+	lines []LineAnnotation
+}
+
+// NewFallbackLineAnnotations copies and sorts labels once for repeated use.
+func NewFallbackLineAnnotations(annotations []LineAnnotation) *FallbackLineAnnotations {
+	return &FallbackLineAnnotations{lines: sortedLineAnnotations(nil, annotations)}
+}
+
+func sortedLineAnnotations(dst, src []LineAnnotation) []LineAnnotation {
+	for _, a := range src {
 		if a.Line >= 0 && a.Text != "" {
-			g.annotations = append(g.annotations, a)
+			dst = append(dst, a)
 		}
 	}
-	sort.SliceStable(g.annotations, func(i, j int) bool { return g.annotations[i].Line < g.annotations[j].Line })
+	sort.SliceStable(dst, func(i, j int) bool { return dst[i].Line < dst[j].Line })
+	return dst
+}
+
+// SetLineAnnotations replaces the primary line annotations sorted by line.
+// The slice is copied. Entries with negative lines or empty text are dropped.
+func (v *View) SetLineAnnotations(annotations []LineAnnotation) {
+	g := &v.gutter
+	g.primary = sortedLineAnnotations(g.primary[:0], annotations)
+	g.mergeAnnotations()
+}
+
+// SetFallbackLineAnnotations changes the labels on otherwise unannotated
+// lines. Passing nil removes them without disturbing the primary source.
+func (v *View) SetFallbackLineAnnotations(fallback *FallbackLineAnnotations) {
+	if v.gutter.fallback != fallback {
+		v.gutter.fallback = fallback
+		v.gutter.mergeAnnotations()
+	}
+}
+
+// Merge only when a source changes. Scrolling and painting still walk
+// one sorted slice, without allocating or checking separate layers.
+func (g *gutterState) mergeAnnotations() {
+	if g.fallback == nil || len(g.fallback.lines) == 0 {
+		g.annotations = g.primary
+		return
+	}
+	if len(g.primary) == 0 {
+		g.annotations = g.fallback.lines
+		return
+	}
+	primary := g.primary
+	all := make([]LineAnnotation, 0, len(primary)+len(g.fallback.lines))
+	for _, other := range g.fallback.lines {
+		for len(primary) > 0 && primary[0].Line < other.Line {
+			all = append(all, primary[0])
+			primary = primary[1:]
+		}
+		if len(primary) == 0 || primary[0].Line != other.Line {
+			all = append(all, other)
+		}
+	}
+	g.annotations = append(all, primary...)
 }
 
 // decorationAt is the decoration that covers line, the last one set when several do.

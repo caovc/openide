@@ -69,6 +69,42 @@ func TestGutterClickOnlyOnDecoratedLinesWhenClickable(t *testing.T) {
 	}
 }
 
+func TestFallbackLineAnnotationsPreservePrimary(t *testing.T) {
+	v := gutterView(t, 12)
+	before, rev := v.TextSnapshot(), v.Revision()
+	rows := []LineAnnotation{{Line: 4, Text: "four"}, {Line: 1, Text: "one"}, {Line: -1, Text: "hidden"}, {Line: 8}}
+	fallback := NewFallbackLineAnnotations(rows)
+	rows[0].Text = "changed"
+	primary := []LineAnnotation{{Line: 1, Text: "lens"}, {Line: 3, Text: "blame"}, {Line: 6, Text: "note"}}
+	check := func(want string) {
+		t.Helper()
+		var got []string
+		for _, row := range v.gutter.annotations {
+			got = append(got, row.Text)
+		}
+		if strings.Join(got, ",") != want {
+			t.Fatalf("annotations %q, want %q", got, want)
+		}
+	}
+	v.SetLineAnnotations(primary)
+	v.SetFallbackLineAnnotations(fallback)
+	check("lens,blame,four,note")
+	if n := testing.AllocsPerRun(100, func() { v.SetFallbackLineAnnotations(fallback) }); n != 0 {
+		t.Fatalf("unchanged annotations allocated %v times", n)
+	}
+	v.SetLineAnnotations(nil)
+	check("one,four")
+	v.SetLineAnnotations(primary)
+	check("lens,blame,four,note")
+	v.SetFallbackLineAnnotations(nil)
+	check("lens,blame,note")
+	v.SetLineAnnotations(nil)
+	check("")
+	if !v.TextSnapshot().Same(before) || v.Revision() != rev {
+		t.Fatal("a virtual annotation modified the document")
+	}
+}
+
 func TestLineAnnotationsAreSortedAndNotPartOfTheText(t *testing.T) {
 	v := gutterView(t, 10)
 	v.SetLineAnnotations([]LineAnnotation{{Line: 5, Text: "b"}, {Line: 1, Text: "a"}, {Line: 2}, {Line: -1, Text: "x"}})

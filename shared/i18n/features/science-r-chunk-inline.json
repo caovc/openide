@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.chunkInline.completed",
+      "description": "Shown after a closing R fence when execution produced no text or plots",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.chunkInline.interrupted",
+      "description": "Shown on the closing fence of an interrupted R code chunk",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.chunkInline.error",
+      "description": "Fallback when the R error has no displayable message",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.chunkInline.plots",
+      "description": "Number of plots available in the output panel for this chunk",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.chunkInline.completed": "Completed",
+      "desktop.science.chunkInline.interrupted": "Interrupted",
+      "desktop.science.chunkInline.error": "Error",
+      "desktop.science.chunkInline.plots": "Plots · {count}"
+    },
+    "zh-CN": {
+      "desktop.science.chunkInline.completed": "已完成",
+      "desktop.science.chunkInline.interrupted": "已中断",
+      "desktop.science.chunkInline.error": "执行出错",
+      "desktop.science.chunkInline.plots": "图表 · {count}"
+    }
+  }
+}

@@ -21,6 +21,8 @@ const (
 type scienceRChunkRecord struct {
 	line, end, source, errorLine int
 	label, text                  string
+	summary                      string
+	interrupted                  bool
 	plots                        []string
 	batch                        uint64
 }
@@ -55,6 +57,7 @@ func scienceRChunkLocation(item datasession.RChunk) (string, int) {
 
 type scienceRChunkHistory struct {
 	items            []scienceRChunkRecord
+	inline           *scienceRChunkNotes
 	batch            uint64
 	selected, cursor int
 	open, trimmed    bool
@@ -74,6 +77,7 @@ func (h *scienceRChunkHistory) remove(line int) bool {
 	for i, entry := range h.items {
 		if entry.line == line {
 			h.items = slices.Delete(h.items, i, i+1)
+			h.inline = nil
 			return true
 		}
 	}
@@ -85,6 +89,7 @@ func (h *scienceRChunkHistory) remove(line int) bool {
 // from the combined view before it can be labeled as a single result.
 func (h *scienceRChunkHistory) put(item scienceRChunkRecord) bool {
 	h.remove(item.line)
+	h.inline = nil
 	if len(item.label) > 128 {
 		item.label = ""
 	}

@@ -229,6 +229,7 @@ func (a *App) storeScienceRChunkResult(v *scienceRChunks, item datasession.RChun
 	lang := a.language()
 	omitted := i18n.Shared(lang, "desktop.science.truncated")
 	record := scienceRChunkRecord{line: item.Line, end: item.EndLine, plots: reply.Plots}
+	record.summary, record.interrupted = scienceRChunkSnippet(reply), reply.Interrupted
 	record.label, record.source = scienceRChunkLocation(item)
 	scienceAppend(&record.text, scienceRChunkTitle(lang, item.Line, record.label), omitted)
 	scienceAppend(&record.text, reply.Output, omitted)

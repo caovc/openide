@@ -90,6 +90,9 @@ func (v *scienceRPreview) labels(lang i18n.Language) *scienceRLabels {
 }
 
 func (a *App) scienceRExecutionBar(c ui.C, p *project, d *document) {
+	if d.rChunks != nil && d.view != nil {
+		d.view.SetFallbackLineAnnotations(a.scienceRChunkAnnotations(p, d))
+	}
 	if scienceRChunkDocument(p, d) {
 		a.scienceRChunksBar(c, p, d)
 		return
