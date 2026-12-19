@@ -41,9 +41,16 @@ func TestScienceRSessionConcurrentArk(t *testing.T) {
 	a.sendScience(p, datasession.Request{Op: "start"})
 	first := ready()
 	firstDir := first.ArkDirectory()
-	launcher, _ := first.ArkInstallation()
+	launcher, firstVersion := first.ArkInstallation()
 	if !filepath.IsAbs(launcher) {
 		t.Fatal("the running kernel did not identify Rscript")
+	}
+	alternate := os.Getenv("OPENIDE_TEST_R_ALTERNATE")
+	if alternate != "" {
+		if !filepath.IsAbs(alternate) {
+			t.Fatal("OPENIDE_TEST_R_ALTERNATE must be the absolute path of a different Rscript")
+		}
+		launcher = alternate
 	}
 	a.sendScience(p, datasession.Request{Op: "execute", Code: `value <- 11L
 answer <- readline("First? ")
@@ -63,17 +70,35 @@ cat("A", answer, value, sep = ":")`})
 	}
 	second := ready()
 	secondDir := second.ArkDirectory()
+	_, secondVersion := second.ArkInstallation()
+	if alternate != "" && firstVersion == secondVersion {
+		t.Fatalf("the selected R installation reused version %s", firstVersion)
+	}
+	t.Logf("concurrent Ark kernels running R %s and R %s", firstVersion, secondVersion)
 	if secondDir == firstDir || first.ArkDirectory() != firstDir || s.launcher != launcher || s.live != nil {
 		t.Fatal("new session took over the first process, launcher or prompt")
 	}
-	a.sendScience(p, datasession.Request{Op: "execute", Code: `value <- 22L
+	// A relocated second installation can start with the right R version
+	// while loading jsonlite from the first installation's site library.
+	checkSite := ""
+	if alternate != "" {
+		checkSite = `local({
+  pkg <- file.path(R.home(), "site-library", "jsonlite")
+  if (file.exists(file.path(pkg, "DESCRIPTION"))) {
+    stopifnot(identical(normalizePath(system.file(package = "jsonlite")), normalizePath(pkg)))
+  }
+})
+`
+	}
+	a.sendScience(p, datasession.Request{Op: "execute", Code: checkSite + `value <- 22L
 cat("B", value, sep = ":")
 graphics::plot(value)`})
 	awaitStateWithin(t, h, 30*time.Second, "second session calculation", func() bool { return !s.busy })
 	if len(s.plotPaths) != 1 || !strings.Contains(s.console, "B:22") || strings.Contains(s.console, "First?") {
 		t.Fatalf("unexpected second console or plot count: %d %.1000s", len(s.plotPaths), s.console)
 	}
-	if !a.switchScienceRSession(p, 0) || s.client != first || s.live == nil || s.live.input == nil || len(s.plotPaths) != 0 {
+	if !a.switchScienceRSession(p, 0) || s.client != first || s.activeRRecord().version != firstVersion ||
+		s.live == nil || s.live.input == nil || len(s.plotPaths) != 0 {
 		t.Fatal("lost the first session's question or displayed another session's plot")
 	}
 	a.invalidator.Invalidate()
@@ -89,7 +114,7 @@ graphics::plot(value)`})
 	awaitStateWithin(t, h, 30*time.Second, "first session completion in the background", func() bool {
 		return !s.rSessions[0].away.busy
 	})
-	if s.client != second || len(s.plotPaths) != 1 || strings.Contains(s.console, "A:confirmed:11") ||
+	if s.client != second || s.activeRRecord().version != secondVersion || len(s.plotPaths) != 1 || strings.Contains(s.console, "A:confirmed:11") ||
 		!a.switchScienceRSession(p, 0) || s.client != first || !strings.Contains(s.console, "A:confirmed:11") ||
 		strings.Contains(s.console, "B:22") || s.live != nil || len(s.plotPaths) != 0 {
 		t.Fatal("a reply, value or plot crossed consoles")

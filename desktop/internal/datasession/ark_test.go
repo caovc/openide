@@ -161,6 +161,67 @@ func TestArkTransport(t *testing.T) {
 	}
 }
 
+func TestArkLibraryPathsFollowHome(t *testing.T) {
+	old, selected, custom := t.TempDir(), t.TempDir(), t.TempDir()
+	paths := func(parts ...string) string { return strings.Join(parts, string(os.PathListSeparator)) }
+	site := filepath.Join(selected, "site-library")
+	inherited := []string{
+		"R_HOME=" + old, "RHOME=" + custom,
+		"R_LIBS_SITE=" + paths(custom, filepath.Join(old, "site-library"), site),
+		"R_LIBS_USER=" + custom,
+		"LD_LIBRARY_PATH=" + paths(filepath.Join(old, "lib"), custom),
+		"DYLD_LIBRARY_PATH=" + custom,
+	}
+	extra := map[string]string{}
+	arkLibraryPaths(extra, selected, inherited)
+	if len(extra) != 2 || extra["R_LIBS_SITE"] != paths(custom, site) ||
+		extra["LD_LIBRARY_PATH"] != paths(filepath.Join(selected, "lib"), custom) {
+		t.Fatalf("unexpected library overrides: %v", extra)
+	}
+	unchanged := map[string]string{}
+	arkLibraryPaths(unchanged, old, inherited)
+	if len(unchanged) != 0 {
+		t.Fatal("selecting the inherited R changed its library order")
+	}
+}
+
+func TestArkLibraryPathsFollowHomeAliases(t *testing.T) {
+	old, selected, custom := t.TempDir(), t.TempDir(), t.TempDir()
+	link := filepath.Join(t.TempDir(), "R-current")
+	if err := os.Symlink(old, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	for _, name := range []string{"site-library", "lib"} {
+		if err := os.Mkdir(filepath.Join(old, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	paths := func(parts ...string) string { return strings.Join(parts, string(os.PathListSeparator)) }
+	for _, pair := range []struct{ name, home, libraries string }{
+		{"home link", link, old},
+		{"library links", old, link},
+	} {
+		t.Run(pair.name, func(t *testing.T) {
+			inherited := []string{
+				"RHOME=" + pair.home,
+				"R_LIBS_SITE=" + paths(custom, filepath.Join(pair.libraries, "site-library"), "user"),
+				"LD_LIBRARY_PATH=" + paths(filepath.Join(pair.libraries, "lib"), custom),
+			}
+			extra := map[string]string{}
+			arkLibraryPaths(extra, selected, inherited)
+			if len(extra) != 2 || extra["R_LIBS_SITE"] != paths(custom, filepath.Join(selected, "site-library"), "user") ||
+				extra["LD_LIBRARY_PATH"] != paths(filepath.Join(selected, "lib"), custom) {
+				t.Fatalf("wrong library directories for aliased R: %v", extra)
+			}
+			unchanged := map[string]string{}
+			arkLibraryPaths(unchanged, pair.libraries, inherited)
+			if len(unchanged) != 0 {
+				t.Fatalf("the same installation changed inherited aliases: %v", unchanged)
+			}
+		})
+	}
+}
+
 func TestArkSelectedRHome(t *testing.T) {
 	t.Setenv("OPENIDE_DATASESSION_STUB", "session")
 	t.Setenv("R_HOME", t.TempDir())

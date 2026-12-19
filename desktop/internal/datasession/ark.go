@@ -104,7 +104,72 @@ func (c *Client) arkCommand() (buildprocess.Spec, error) {
 	spec.Environment["R_HOME"] = home
 	spec.Environment["RHOME"] = home
 	spec.Environment["PATH"] = rhome.BinPath(home, os.Getenv("PATH"))
+	arkLibraryPaths(spec.Environment, home, loginenv.Environ())
 	return spec, nil
+}
+
+// A desktop launched from R can inherit that installation's shared libraries
+// and site packages. Keep custom paths in order, replacing only entries that
+// point to the previous installation's own directories, in this child only.
+func arkLibraryPaths(extra map[string]string, home string, inherited []string) {
+	var oldHome string
+	for _, entry := range inherited {
+		key, value, _ := strings.Cut(entry, "=")
+		if key == "R_HOME" || key == "RHOME" && oldHome == "" {
+			oldHome = value
+		}
+	}
+	if !filepath.IsAbs(oldHome) || sameArkDirectory(oldHome, home) {
+		return
+	}
+	for _, entry := range inherited {
+		key, value, _ := strings.Cut(entry, "=")
+		var dir string
+		switch key {
+		case "R_LIBS_SITE":
+			dir = "site-library"
+		case "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH":
+			dir = "lib"
+		default:
+			continue
+		}
+		old, chosen := filepath.Join(oldHome, dir), filepath.Join(home, dir)
+		paths := filepath.SplitList(value)
+		kept := paths[:0]
+		changed, included := false, false
+		for _, path := range paths {
+			if sameArkDirectory(path, old) {
+				path, changed = chosen, true
+			}
+			if sameArkDirectory(path, chosen) {
+				if included {
+					continue
+				}
+				included = true
+			}
+			kept = append(kept, path)
+		}
+		if changed {
+			extra[key] = strings.Join(kept, string(os.PathListSeparator))
+		}
+	}
+}
+
+// The launcher and the inherited search paths may use different aliases
+// for the same installation. Never resolve a relative entry against the IDE.
+func sameArkDirectory(path, target string) bool {
+	if !filepath.IsAbs(path) {
+		return false
+	}
+	if filepath.Clean(path) == target {
+		return true
+	}
+	a, err := os.Stat(path)
+	if err != nil || !a.IsDir() {
+		return false
+	}
+	b, err := os.Stat(target)
+	return err == nil && os.SameFile(a, b)
 }
 
 func arkHomeExists(home string) bool {
