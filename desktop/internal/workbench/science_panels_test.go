@@ -164,6 +164,10 @@ func TestSciencePanelsSASLog(t *testing.T) {
 		t.Fatalf("log filter: %q", s.panels.log.lines)
 	}
 	h.clickLabeled(h.shared("ui.clear"))
+	if s.log == "" || len(s.panels.log.lines) == 0 || !s.sasResults.clearPrompt.open {
+		t.Fatal("Clear removed the log before a scope was chosen")
+	}
+	h.clickLabeled(h.shared("desktop.sasResults.clearSession"))
 	if s.log != "" || len(s.panels.log.lines) != 0 {
 		t.Fatal("Clear left a stale log")
 	}
