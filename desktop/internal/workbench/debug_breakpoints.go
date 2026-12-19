@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -33,6 +35,22 @@ type debugBreakpointEdit struct {
 	condition    string
 	hitCondition string
 	logMessage   string
+}
+
+func (edit debugBreakpointEdit) usesArk(p *project) bool {
+	session := p.debug.activeSession()
+	return integrations.ForSource(edit.path) == &integrations.R && (session == nil || session.adapterID == integrations.R.DebugAdapterID)
+}
+
+// Ark treats an invalid counter as an unconditional stop and reports
+// the parse error on every hit. Other adapters can accept comparisons.
+func (edit debugBreakpointEdit) validHitCount(p *project) bool {
+	value := strings.TrimSpace(edit.hitCondition)
+	if value == "" || !edit.usesArk(p) {
+		return true
+	}
+	_, err := strconv.ParseUint(strings.TrimPrefix(value, "+"), 10, 64)
+	return err == nil
 }
 
 // breakpointIndex finds where line sits in the sorted breakpoints of one file.
@@ -91,6 +109,9 @@ func (a *App) openBreakpointEdit(p *project, path string, line int64) {
 // left alone.
 func (a *App) saveBreakpointEdit(p *project) {
 	edit := p.debug.breakpointEdit
+	if !edit.validHitCount(p) {
+		return
+	}
 	p.debug.breakpointEdit = debugBreakpointEdit{}
 	lines := p.debug.breakpoints[edit.path]
 	index, found := breakpointIndex(lines, edit.line)
@@ -131,14 +152,25 @@ func (a *App) debugBreakpointEditor(c ui.C, p *project) {
 	closed := ui.Modal(c, &open, title, ui.ModalSpec{Width: 460}, func() {
 		ui.Column(c.Part("breakpoint-editor")).FillWidth().Gap(10).Children(func() {
 			ui.TextField(c.Part("condition"), &edit.condition, t.Condition, t.ConditionPlaceholder).FillWidth()
-			ui.TextField(c.Part("hit-condition"), &edit.hitCondition, t.HitCondition, t.HitConditionPlaceholder).FillWidth()
+			ark, placeholder := edit.usesArk(p), t.HitConditionPlaceholder
+			if ark {
+				placeholder = i18n.Shared(a.language(), "desktop.science.debug.hitCountPlaceholder")
+			}
+			ui.TextField(c.Part("hit-condition"), &edit.hitCondition, t.HitCondition, placeholder).FillWidth()
+			if ark {
+				hint, color := i18n.Shared(a.language(), "desktop.science.debug.hitCountHint"), a.colors.Subtle
+				if !edit.validHitCount(p) {
+					hint, color = i18n.Shared(a.language(), "desktop.science.debug.hitCountInvalid"), a.theme.Danger
+				}
+				ui.Wrap(c, hint).FillWidth().FontSize(a.theme.Metrics.FontSizeS).LineHeight(18).MinHeight(36).Color(color)
+			}
 			ui.TextField(c.Part("log-message"), &edit.logMessage, t.LogMessage, t.LogMessagePlaceholder).FillWidth()
 		})
 	}, func() {
 		if ui.Button(c, t.Cancel).Outline().Clicked() {
 			c.After(func() { p.debug.breakpointEdit = debugBreakpointEdit{} })
 		}
-		if ui.Button(c, t.Save).Clicked() {
+		if ui.Button(c, t.Save).Disabled(!edit.validHitCount(p)).Clicked() {
 			c.After(func() { a.saveBreakpointEdit(p) })
 		}
 	})

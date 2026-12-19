@@ -702,7 +702,7 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 			// Opening the child changes the sessions, so it runs after this update.
 			a.post(func(a *App) { a.startChildDebug(p, session, event) })
 		case "output":
-			p.debug.addOutput(event.Output)
+			p.debug.addOutput(session.displayedOutput(event))
 		}
 	}
 }

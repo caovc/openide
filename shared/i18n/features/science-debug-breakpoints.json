@@ -32,6 +32,21 @@
         "status": "string",
         "action": "string"
       }
+    },
+    {
+      "id": "desktop.science.debug.hitCountPlaceholder",
+      "description": "Example of a hit count that Ark accepts for an R source breakpoint",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.debug.hitCountHint",
+      "description": "Ark counts only matching conditions and then stops or logs on every match from the threshold onward",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.debug.hitCountInvalid",
+      "description": "An unsupported R hit count prevents saving the breakpoint",
+      "platforms": ["desktop"]
     }
   ],
   "locales": {
@@ -40,14 +55,20 @@
       "desktop.debug.breakpoint.verified": "Verified",
       "desktop.debug.breakpoint.moved": "Stops on line {line}",
       "desktop.debug.breakpoint.changed": "Source edited · Rerun",
-      "desktop.debug.breakpoint.tooltip": "{status} · {action}"
+      "desktop.debug.breakpoint.tooltip": "{status} · {action}",
+      "desktop.science.debug.hitCountPlaceholder": "For example, 3",
+      "desktop.science.debug.hitCountHint": "If a condition is set, only matches count. Enter 3 to stop or log on the third match and every match after it.",
+      "desktop.science.debug.hitCountInvalid": "Enter a whole number such as 3 without comparison operators."
     },
     "zh-CN": {
       "desktop.debug.breakpoint.pending": "待确认",
       "desktop.debug.breakpoint.verified": "已确认",
       "desktop.debug.breakpoint.moved": "停在第 {line} 行",
       "desktop.debug.breakpoint.changed": "源码已修改，请重新运行",
-      "desktop.debug.breakpoint.tooltip": "{status} · {action}"
+      "desktop.debug.breakpoint.tooltip": "{status} · {action}",
+      "desktop.science.debug.hitCountPlaceholder": "例如 3",
+      "desktop.science.debug.hitCountHint": "设有条件时，只统计条件为真的次数。输入 3 后，从第 3 次起每次命中都会暂停或记录日志。",
+      "desktop.science.debug.hitCountInvalid": "请输入非负整数，例如 3。命中次数不能包含比较符。"
     }
   }
 }

@@ -280,6 +280,69 @@ test("DAP steps through a real R script, inspects locals and watches, and flushe
   assert.match(output.stdout + output.stderr, /message marker/);
 });
 
+test("DAP stops at browser() without a line breakpoint", { timeout: 45000 }, async t => {
+  const { event, request, launch, finish, program, output } = await debugScript(t, [
+    "caller <- function() {",
+    "  marker <- 7",
+    "  browser()",
+    '  cat("marker =", marker, "\\n")',
+    "}",
+    "caller()",
+    "",
+  ].join("\n"));
+  await launch();
+  const { threadId } = await event("stopped");
+  const { stackFrames } = await request("stackTrace", { threadId });
+  const frame = stackFrames.find(f => f.source?.path === program && f.line === 3 && f.name.includes("caller"));
+  assert.ok(frame);
+  const { scopes } = await request("scopes", { frameId: frame.id });
+  const { variables } = await request("variables", { variablesReference: scopes[0].variablesReference });
+  assert.equal(variables.find(v => v.name === "marker")?.value, "7");
+  await request("continue", { threadId });
+  await finish(0);
+  assert.match(output.stdout, /marker = 7/);
+});
+
+test("DAP counts only matching R hits and logs later matches without stopping", { timeout: 45000 }, async t => {
+  const { event, request, finish, program, root, output, capabilities } = await debugScript(t, [
+    "sumup <- function() {",
+    "  x <- 0",
+    "  for (i in 1:8) {",
+    "    x <- x + i",
+    "    invisible(x)",
+    "  }",
+    '  cat("sum =", x, "\\n")',
+    "}",
+    "sumup()",
+    "",
+  ].join("\n"));
+  assert.ok(capabilities.supportsConditionalBreakpoints && capabilities.supportsHitConditionalBreakpoints && capabilities.supportsLogPoints);
+  await request("launch", { program, cwd: root });
+  await event("initialized");
+  await request("setBreakpoints", {
+    source: { path: program },
+    breakpoints: [
+      { line: 4, condition: "i %% 2 == 0", hitCondition: "3" },
+      { line: 5, condition: "i %% 2 == 1", hitCondition: "2", logMessage: "odd {i}" },
+    ],
+  });
+  await request("configurationDone");
+  // The third and fourth even iterations suspend. A log point on the
+  // second and later odd iterations prints its expression and runs on.
+  for (const expected of ["6L", "8L"]) {
+    const { threadId } = await event("stopped");
+    const { stackFrames: [frame] } = await request("stackTrace", { threadId });
+    assert.equal(frame.source.path, program);
+    assert.equal(frame.line, 4);
+    const { result } = await request("evaluate", { expression: "i", frameId: frame.id, context: "watch" });
+    assert.equal(result, expected);
+    await request("continue", { threadId });
+  }
+  await finish(0);
+  assert.match(output.stdout, /sum = 36/);
+  assert.deepEqual((output.stdout + output.stderr).match(/odd \d+/g), ["odd 3", "odd 5", "odd 7"]);
+});
+
 test("DAP resolves blank and multiline breakpoints and rejects a closing brace", { timeout: 45000 }, async t => {
   const { event, request, finish, program, root } = await debugScript(t, [
     "score <- function(x) {",
