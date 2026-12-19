@@ -28,6 +28,7 @@ type scienceNotebook struct {
 	editor                             ui.Field
 	input                              app.TextInput
 	language                           notebookLanguage
+	markdown                           notebookMarkdownState
 	flushPosted                        bool
 	fieldID                            gfx.ID
 	position                           notebookPosition
@@ -57,6 +58,8 @@ func (v *scienceNotebook) close() {
 
 func (v *scienceNotebook) stopColoring() {
 	v.language.close()
+	v.markdown.clear()
+	v.position = notebookPosition{}
 	if v.colors != nil {
 		v.colors.cancel()
 		v.colors = nil
@@ -346,6 +349,13 @@ func (a *App) notebookShortcut(p *project, event gfx.KeyEvent) bool {
 	editor := v.editor.GetEditor()
 	if editor.CompositionActive() {
 		return false
+	}
+	if v.book.Cells[v.index].Kind == "markdown" && event.Key == gfx.KeyEnter && event.Modifiers == ui.Primary {
+		if a.flushNotebook(p, d, v) {
+			v.markdown.toggle()
+			a.performed("science.notebook.preview", surfaceShortcut)
+		}
+		return true
 	}
 	if a.notebookLanguageKey(p, d, v, event) {
 		return true

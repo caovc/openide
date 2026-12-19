@@ -168,6 +168,9 @@ func (a *App) notebookCell(c ui.C, p *project, d *document, v *scienceNotebook) 
 	ui.Row(c.Part("caption")).FillWidth().Height(27).PadX(10).Gap(6).Items(ui.Center).Shrink(0).Clip().Children(func() {
 		ui.Icon(c, icon).Size(14, 14).Color(a.colors.Accent)
 		ui.Text(c, kind).Color(a.colors.Text).FontSize(a.theme.Metrics.FontSizeS).Ellipsis().MinWidth(0)
+		if cell.Kind == "markdown" {
+			a.notebookMarkdownButton(c, p, d, v)
+		}
 		ui.Spacer(c)
 		count := i18n.SharedFormat(lang, "desktop.science.notebook.cell", map[string]string{"current": strconv.Itoa(v.index + 1), "total": strconv.Itoa(len(v.book.Cells))})
 		color := a.colors.Subtle
@@ -179,7 +182,7 @@ func (a *App) notebookCell(c ui.C, p *project, d *document, v *scienceNotebook) 
 	})
 	v.fieldID = ui.ID(c.Part("source"))
 	d.hit = v.fieldID
-	field := ui.TextArea(c, &v.editor, kind, "", ui.WithID(v.fieldID)).FillWidth().Grow(1).MinHeight(0).MinWidth(0).
+	field := ui.TextArea(c, &v.editor, kind, "", ui.WithID(v.fieldID)).FillWidth().Grow(1).Basis(0).MinHeight(0).MinWidth(0).
 		PadSides(5, 10, 8, 10).Border(0, gfx.Color{}).Background(gfx.Color{}).Shadow(gfx.ShadowNone)
 	ui.FocusBind(field, &a.focus, focusTarget{doc: d.id})
 	if v.focus {
@@ -210,6 +213,9 @@ func (a *App) notebookCell(c ui.C, p *project, d *document, v *scienceNotebook) 
 				v.openSource()
 			}
 		})
+	}
+	if cell.Kind == "markdown" && v.markdown.enabled {
+		a.drawNotebookMarkdown(c, p, d, v)
 	}
 	if v.output.hasOutput() {
 		ui.Row(c).FillWidth().Height(1).Shrink(0).Background(a.colors.Line)

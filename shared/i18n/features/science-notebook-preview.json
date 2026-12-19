@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.notebook.preview",
+      "description": "Show the selected Markdown cell beneath its source.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.hidePreview",
+      "description": "Collapse the preview without moving or editing the notebook cell.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.previewTimeout",
+      "description": "The Markdown preview took too long. Closing and reopening the preview retries rendering.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.emptyPreview",
+      "description": "Placeholder in a notebook cell with no Markdown text.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.previewLimit",
+      "description": "A Markdown cell exceeds the native preview limit.",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.notebook.preview": "Preview Markdown",
+      "desktop.science.notebook.hidePreview": "Hide Markdown preview",
+      "desktop.science.notebook.previewTimeout": "Preview timed out. Reopen the preview to retry.",
+      "desktop.science.notebook.emptyPreview": "Type Markdown above to preview it here.",
+      "desktop.science.notebook.previewLimit": "Preview supports up to 64 KiB and 2,048 lines per cell. You can keep editing the source."
+    },
+    "zh-CN": {
+      "desktop.science.notebook.preview": "预览 Markdown",
+      "desktop.science.notebook.hidePreview": "隐藏 Markdown 预览",
+      "desktop.science.notebook.previewTimeout": "预览超时。重新打开预览即可重试。",
+      "desktop.science.notebook.emptyPreview": "在上方输入 Markdown 即可预览。",
+      "desktop.science.notebook.previewLimit": "每个单元格最多预览 64 KiB、2,048 行。仍可编辑源码。"
+    }
+  }
+}
