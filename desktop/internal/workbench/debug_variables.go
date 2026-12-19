@@ -204,10 +204,11 @@ type debugOperationHandlers struct {
 
 // debugOperation queues one session operation and registers the handlers of its
 // result. The operation ID is how Core correlates the answer, so the handlers
-// are stored before the request is sent.
-func (a *App) debugOperation(p *project, label string, call func(ctx context.Context, session *debugSession, operationID string) (core.DebugUpdate, error), handlers debugOperationHandlers) {
+// are stored before the request is sent. A caller that replaces or removes
+// an entry can discard its pending operation by the returned ID.
+func (a *App) debugOperation(p *project, label string, call func(ctx context.Context, session *debugSession, operationID string) (core.DebugUpdate, error), handlers debugOperationHandlers) string {
 	if p == nil || p.debug.activeSession() == nil {
-		return
+		return ""
 	}
 	session := p.debug.activeSession()
 	vars := &p.debug.vars
@@ -244,6 +245,7 @@ func (a *App) debugOperation(p *project, label string, call func(ctx context.Con
 		a.postDebugUpdate(p, session, update)
 		return nil
 	})
+	return operationID
 }
 
 // finishDebugOperationError shows a failed inspect or edit without ending the

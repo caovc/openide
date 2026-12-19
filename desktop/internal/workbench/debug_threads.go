@@ -6,6 +6,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -108,19 +109,35 @@ func (a *App) inspectDebugStack(p *project, threadID int64) {
 			frames = frames[:debugMaxFrames]
 		}
 		d.frames, d.framesExpanded = frames, false
-		// A condition may originate in a built-in routine. Prefer the
-		// first frame with source and keep the runtime frames selectable.
 		index := 0
 		if d.showingException() {
-			for i, frame := range frames {
-				if frame.SourcePath != "" && frame.SourceReference == nil && frame.Line > 0 {
-					index = i
-					break
-				}
-			}
+			index = debugConditionFrame(p, frames)
 		}
 		a.selectDebugFrame(p, index)
 	}})
+}
+
+// A condition can start in a built-in routine. Ark can also point to a
+// temporary source or a library before the project's caller. Keep those
+// frames selectable but start in the first project frame when available.
+func debugConditionFrame(p *project, frames []core.DebugStackFrame) int {
+	preferProject := p.debug.activeSession().adapterID == integrations.R.DebugAdapterID
+	first := -1
+	for i, frame := range frames {
+		if frame.SourcePath == "" || frame.Line <= 0 || frame.SourceReference != nil {
+			continue
+		}
+		if !preferProject {
+			return i
+		}
+		if first < 0 {
+			first = i
+		}
+		if _, ok := projectRelative(p.root, frame.SourcePath); ok {
+			return i
+		}
+	}
+	return max(first, 0)
 }
 
 // canExecuteDebugThread reports which single-thread command the thread menu offers for one

@@ -256,7 +256,7 @@ func TestDebugEvaluateAndWatchShowTheirWholeReason(t *testing.T) {
 	}
 	w := &p.debug.watch
 	w.evaluated = &debugWatchEntry{expression: "evaluated", failure: reason("EVALUATED_END")}
-	w.entries = []debugWatchEntry{
+	w.entries = []*debugWatchEntry{
 		{expression: "refused", failure: reason("WATCH_END")},
 		{expression: "kept", value: "42", typeName: "int"},
 	}
@@ -264,7 +264,7 @@ func TestDebugEvaluateAndWatchShowTheirWholeReason(t *testing.T) {
 	h.app.invalidator.Invalidate()
 	h.settle()
 
-	for _, entry := range []debugWatchEntry{*w.evaluated, w.entries[0]} {
+	for _, entry := range []*debugWatchEntry{w.evaluated, w.entries[0]} {
 		if !h.showsWrapped(entry.failure) {
 			t.Fatalf("the reason for %q is not shown whole", entry.expression)
 		}

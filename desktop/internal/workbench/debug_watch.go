@@ -25,12 +25,15 @@ type debugWatchEntry struct {
 	value      string
 	typeName   string
 	failure    string
+	pending    string
 }
 
 // debugWatch is the Variables pane's evaluate field, the result it evaluated last, and the
 // watch list with its editor.
 type debugWatch struct {
-	entries []debugWatchEntry
+	// Removing a row can change another row's index. Keep each pending
+	// evaluation attached to the entry, even for identical expressions.
+	entries []*debugWatchEntry
 	input   string
 	// evaluated is the expression Enter evaluated in the field and its result; nil before one,
 	// and its value is dropped with the stop it belongs to.
@@ -78,8 +81,8 @@ func (w *debugWatch) rememberExpression(expression string) {
 // valuesCleared drops the values of one stop but keeps the expressions: the next stop
 // evaluates them again.
 func (w *debugWatch) valuesCleared() {
-	for index := range w.entries {
-		w.entries[index].value, w.entries[index].typeName, w.entries[index].failure = "", "", ""
+	for _, entry := range w.entries {
+		*entry = debugWatchEntry{expression: entry.expression}
 	}
 	w.evaluated = nil
 }
@@ -93,7 +96,7 @@ func (a *App) addDebugWatch(p *project) {
 		return
 	}
 	a.performed("debug.watch.add", surfaceButton)
-	d.watch.entries = append(d.watch.entries, debugWatchEntry{expression: expression})
+	d.watch.entries = append(d.watch.entries, &debugWatchEntry{expression: expression})
 	d.watch.rememberExpression(expression)
 	d.watch.input = ""
 	if d.activeSession() != nil && d.state == "paused" {
@@ -129,7 +132,8 @@ func (a *App) removeDebugWatch(p *project, index int) {
 	if index < 0 || index >= len(d.watch.entries) {
 		return
 	}
-	d.watch.entries = append(d.watch.entries[:index], d.watch.entries[index+1:]...)
+	d.vars.takePending(d.watch.entries[index].pending)
+	d.watch.entries = slices.Delete(d.watch.entries, index, index+1)
 	if w := &d.watch; w.editOpen {
 		switch {
 		case index == w.editIndex:
@@ -154,7 +158,8 @@ func (a *App) commitDebugWatchEdit(p *project) {
 	if index < 0 || index >= len(w.entries) || expression == "" || expression == w.entries[index].expression {
 		return
 	}
-	w.entries[index] = debugWatchEntry{expression: expression}
+	d.vars.takePending(w.entries[index].pending)
+	w.entries[index] = &debugWatchEntry{expression: expression}
 	w.rememberExpression(expression)
 	if d.activeSession() != nil && d.state == "paused" {
 		a.evaluateDebugWatch(p, index)
@@ -178,31 +183,27 @@ func (a *App) evaluateDebugWatch(p *project, index int) {
 	if index < 0 || index >= len(d.watch.entries) {
 		return
 	}
-	expression := d.watch.entries[index].expression
-	a.evaluateDebugExpression(p, expression, "watch", func(value, typeName, failure string) {
-		if index >= len(d.watch.entries) || d.watch.entries[index].expression != expression {
-			return
-		}
-		entry := &d.watch.entries[index]
+	entry := d.watch.entries[index]
+	d.vars.takePending(entry.pending)
+	entry.pending = a.evaluateDebugExpression(p, entry.expression, "watch", func(value, typeName, failure string) {
+		entry.pending = ""
 		entry.value, entry.typeName, entry.failure = value, typeName, failure
 	})
 }
 
 // evaluateDebugExpression asks Core for one expression's value in dapContext, the DAP context, at the
-// selected frame, and hands done the value and its type, or the reason there is none. A result
-// that arrives after another stop is dropped by the generation check in debugOperation's
-// completion path.
-func (a *App) evaluateDebugExpression(p *project, expression, dapContext string, done func(value, typeName, failure string)) {
+// selected frame. The callback only runs if the operation is still pending.
+func (a *App) evaluateDebugExpression(p *project, expression, dapContext string, done func(value, typeName, failure string)) string {
 	d := &p.debug
 	if d.activeSession() == nil || len(d.frames) == 0 {
-		return
+		return ""
 	}
 	frameIndex := d.vars.frame
 	if frameIndex < 0 || frameIndex >= len(d.frames) {
 		frameIndex = 0
 	}
 	frameID := d.frames[frameIndex].ID
-	a.debugOperation(p, "evaluate", func(ctx context.Context, session *debugSession, operationID string) (core.DebugUpdate, error) {
+	return a.debugOperation(p, "evaluate", func(ctx context.Context, session *debugSession, operationID string) (core.DebugUpdate, error) {
 		return a.kernel.InspectDebug(ctx, core.DebugInspectRequest{
 			SessionID:   session.id,
 			OperationID: operationID,
@@ -259,7 +260,7 @@ func (a *App) debugEvaluateField(c ui.C, p *project) {
 		// debugger saying it ran the expression in another language, wraps over more lines.
 		ui.Row(c.Key("evaluated")).FillWidth().MinHeight(debugRowHeight).Shrink(0).Items(ui.Start).Gap(6).PadX(10).Children(func() {
 			ui.Icon(c, icons.Variable).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset).Color(a.colors.Accent)
-			a.debugWatchText(c, *entry, true)
+			a.debugWatchText(c, entry, true)
 		})
 	}
 }
@@ -296,7 +297,7 @@ func debugRowText(text ui.Box) ui.Box {
 // "expression = {type} value", or with the reason it has none. The reason always wraps to be
 // read whole; whole wraps the value too, where watches keep theirs to one line as IntelliJ
 // IDEA does.
-func (a *App) debugWatchText(c ui.C, entry debugWatchEntry, whole bool) {
+func (a *App) debugWatchText(c ui.C, entry *debugWatchEntry, whole bool) {
 	debugRowText(ui.Text(c, entry.expression)).Shrink(0).Color(treelist.Text(a.colors.Dark)).Weight(gfx.WeightMedium)
 	switch {
 	case entry.failure != "":
