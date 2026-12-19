@@ -152,7 +152,8 @@ func (a *App) stepTreeReveal(p *project) {
 				a.giveUpTreeReveal(p, "folder_unavailable")
 				return
 			}
-			n.expanded, t.rowsDirty, t.revealAsked = true, true, n
+			n.expanded, t.revealAsked = true, n
+			t.markRowsDirty(n)
 			a.listTree(p, n.path)
 			return
 		}
@@ -217,7 +218,8 @@ func (a *App) retryProjectTree(p *project) {
 		slot.close()
 		delete(t.watches, "")
 	}
-	t.failed, t.root.listed, t.root.expanded, t.rowsDirty = "", false, true, true
+	t.failed, t.root.listed, t.root.expanded = "", false, true
+	t.markRowsDirty(nil)
 	a.listTree(p, "")
 }
 
@@ -256,7 +258,8 @@ func (a *App) stepTreeExpandAll(p *project) {
 			}
 			t.expandReadsLeft--
 			t.expandSeen[n.id] = true
-			n.expanded, t.rowsDirty = true, true
+			n.expanded = true
+			t.markRowsDirty(nil)
 			ask = append(ask, n.path)
 		}
 		if n.listed {
@@ -302,7 +305,7 @@ func (a *App) collapseProjectTree(p *project) {
 		}
 	}
 	collapse(t.root)
-	t.rowsDirty = true
+	t.markRowsDirty(nil)
 	if a.refreshTreeRows(p, nil) {
 		t.show = t.selected
 	}

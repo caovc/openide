@@ -46,7 +46,8 @@ func (t *fileTree) describe(i int) ui.TreeNode {
 // time the tree is shown.
 func (a *App) projectTree(c ui.C, p *project) {
 	t := &p.tree
-	t.rowRefs = map[gfx.ID]treeRowRef{}
+	// Only hits declared in this frame can take part in a drag.
+	clear(t.rowRefs)
 	if t.wake == nil {
 		t.wake = a.invalidator.Invalidate
 		t.view.Node = t.describe
@@ -57,7 +58,7 @@ func (a *App) projectTree(c ui.C, p *project) {
 	}
 	if t.root == nil {
 		t.root = &treeNode{name: p.name, dir: true, expanded: true}
-		t.rowsDirty = true
+		t.markRowsDirty(nil)
 		a.listTree(p, "")
 	}
 	switch {
@@ -192,20 +193,15 @@ func (a *App) syncTreeSelection(canvas *gfx.Canvas, t *fileTree) {
 			}
 		}
 	}
-	selected := -1
-	for i, n := range t.rows {
-		if n == t.selected {
-			selected = i
+	selected := t.rowOf(t.selected)
+	if i := t.rowOf(t.show); i >= 0 {
+		first, last := t.view.Visible()
+		if i < first || i > last {
+			t.view.ScrollTo(i, ui.ListCenter)
+			canvas.RequestFrame()
 		}
-		if n == t.show {
-			first, last := t.view.Visible()
-			if i < first || i > last {
-				t.view.ScrollTo(i, ui.ListCenter)
-				canvas.RequestFrame()
-			}
-			t.focusNode = n
-			t.show = nil
-		}
+		t.focusNode = t.show
+		t.show = nil
 	}
 	if t.view.Selected() != selected {
 		t.view.Select(selected)
@@ -318,10 +314,7 @@ func (a *App) focusTreeRow(canvas *gfx.Canvas, t *fileTree) {
 	if n == nil {
 		return
 	}
-	for i, row := range t.rows {
-		if row != n {
-			continue
-		}
+	if i := t.rowOf(n); i >= 0 {
 		if first, last := t.view.Visible(); i >= first && i <= last {
 			canvas.RequestFrame()
 			canvas.RequestFocus(t.view.RowID(i))

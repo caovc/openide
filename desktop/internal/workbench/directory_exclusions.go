@@ -479,7 +479,7 @@ func (a *App) refreshDirectoryPresentation(p *project) {
 				maps.Copy(ix.presentation, res.Entries)
 			}
 			if regroup && a.compactFolders() {
-				p.tree.rowsDirty = true
+				p.tree.markRowsDirty(nil)
 			}
 			if p.tree.wake != nil {
 				p.tree.wake()

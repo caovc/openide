@@ -85,6 +85,32 @@ func TestProjectTreeRows(t *testing.T) {
 	}
 }
 
+func TestProjectTreeRowsWithinACompactFolder(t *testing.T) {
+	result, err := NewClient().ProjectTreeRows(testContext(t), ProjectTreeQuery{
+		Nodes: []ProjectTreeNode{
+			{Path: "a/b/c", Depth: 3, Folder: true, Listed: true, Open: true},
+			{Path: "a/b/c/d", Depth: 4, Folder: true, Listed: true},
+			{Path: "a/b/c/d/x", Depth: 5},
+		},
+		Within:    &ProjectTreeScope{Level: 2},
+		Compact:   true,
+		Selection: RowSelection{Selected: new("a/b/c/d/gone"), Marked: []string{"a/b/c/gone", "a/b/copy"}, Anchor: "a/b/copy"},
+		Top:       new("a/b/c/d/x"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(result.Rows, []int{1, 2}) || !slices.Equal(result.Heads, []int{0, 2}) || !slices.Equal(result.Depths, []int{2, 3}) {
+		t.Fatalf("incorrect rows in compact branch: %+v", result)
+	}
+	if s := result.Selection; !result.SelectionMoved || s.Selected == nil || *s.Selected != "a/b/c/d" || s.Anchor != "a/b/copy" || !slices.Equal(s.Marked, []string{"a/b/copy"}) {
+		t.Fatalf("incorrect selection across the branch boundary: %+v", result)
+	}
+	if result.TopRow == nil || *result.TopRow != 1 {
+		t.Fatalf("top row = %v, want 1 in this branch", result.TopRow)
+	}
+}
+
 func TestRowActionEncoding(t *testing.T) {
 	cases := []struct {
 		action RowAction

@@ -26,7 +26,7 @@ func (a *App) setCompactFolders(compact bool) {
 	for _, tab := range a.openTabs() {
 		tab.settings.DisableCompactFolders = !compact
 		if p := tab.project; p != nil {
-			p.tree.rowsDirty = true
+			p.tree.markRowsDirty(nil)
 			p.commit.files.invalidate()
 		}
 	}
@@ -75,6 +75,9 @@ func (t *fileTree) chain(n *treeNode) []*treeNode {
 
 // chainAbove is the paths of the folders that share the row of n above it, from the head down.
 func (t *fileTree) chainAbove(n *treeNode) []string {
+	if n.head == nil || n.head == n {
+		return nil
+	}
 	folders := t.chain(n)
 	paths := make([]string, 0, len(folders)-1)
 	for _, folder := range folders[:len(folders)-1] {
@@ -161,7 +164,7 @@ func (a *App) toggleCompactRow(p *project, n *treeNode) bool {
 	for i, folder := range folders {
 		folder.expanded, paths[i] = open, folder.path
 	}
-	t.rowsDirty = true
+	t.markRowsDirty(nil)
 	if !open {
 		a.pruneTreeWatches(p)
 		return true

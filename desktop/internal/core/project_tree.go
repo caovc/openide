@@ -119,11 +119,19 @@ type ProjectTreeNode struct {
 	Alone  bool   `json:"alone,omitempty"`
 }
 
+// ProjectTreeScope limits a layout to a visible folder and its descendants.
+// Level is the indentation of that folder's row, after ancestor compaction.
+type ProjectTreeScope struct {
+	Level int `json:"level"`
+}
+
 // ProjectTreeQuery is the shape of the project tree after a change.
 type ProjectTreeQuery struct {
-	// Nodes are the loaded nodes in preorder; the first is the root.
+	// Nodes are the loaded nodes in preorder. The first is the root or the
+	// folder at the head of the changed chain when Within is set.
 	Nodes     []ProjectTreeNode
 	Selection RowSelection
+	Within    *ProjectTreeScope
 	// Top is the path of the row at the top of the view before the change, nil for none.
 	Top *string
 	// Compact has a listed folder other than the root that holds one folder and nothing else
@@ -160,7 +168,8 @@ func (c *Client) ProjectTreeRows(ctx context.Context, query ProjectTreeQuery) (P
 		Selection RowSelection      `json:"selection"`
 		Top       *string           `json:"top,omitempty"`
 		Compact   bool              `json:"compact,omitempty"`
-	}{nonNil(query.Nodes), query.Selection, query.Top, query.Compact}
+		Within    *ProjectTreeScope `json:"within,omitempty"`
+	}{nonNil(query.Nodes), query.Selection, query.Top, query.Compact, query.Within}
 	var result ProjectTreeRows
 	if err := c.Execute(ctx, "workspace.projectTree.rows", payload, &result); err != nil {
 		return ProjectTreeRows{}, err
