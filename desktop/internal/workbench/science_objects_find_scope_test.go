@@ -105,6 +105,43 @@ func TestScienceObjectFindNestedPages(t *testing.T) {
 	}
 }
 
+func TestScienceObjectFindCappedLastPage(t *testing.T) {
+	s := &scienceState{}
+	v := prepareScienceFindScope(t, s, 0)
+	showScienceFindPage(t, s, 0)
+	// Jump to the penultimate page without issuing 1998 redundant scans.
+	const limit = scienceObjectFindLimit
+	v.rows[2].item.ChildCount = limit + 1
+	v.findOffset, v.findMatched, v.findTruncated = limit-2*scienceObjectPage, limit, true
+	req, ok := v.objectFindPage(false, limit-scienceObjectPage)
+	if !ok {
+		t.Fatal("last page of the bounded scan was unreachable")
+	}
+	hits := make([]datasession.Object, scienceObjectPage)
+	for i := range hits {
+		hits[i] = datasession.Object{Name: "sample", Position: req.Offset + i + 1}
+	}
+	// Neither a larger matched count nor a stale More flag may extend the
+	// source cap. The ordinary first page must not reappear below these hits.
+	reply := datasession.Response{OK: true, ObjectFind: &datasession.ObjectFind{
+		ChildCount: limit + 1, Matched: limit + 1, Matches: hits, More: true, Truncated: true,
+	}}
+	beyond := req
+	beyond.Offset = limit
+	if v.acceptObjectFind(beyond, reply) || !v.acceptObjectFind(req, reply) {
+		t.Fatal("accepted an out-of-range page or lost its valid reply")
+	}
+	v.sync(s.objects, false)
+	previous, next := v.objectFindOffsets()
+	if !v.findTruncated || v.findMatched != limit || v.matches != scienceObjectPage || previous != limit-2*scienceObjectPage ||
+		next >= 0 || !slices.Equal(v.visible(scienceObjectPage+1).path, []int{2, limit}) {
+		t.Fatalf("last page crossed the cap or repeated earlier results: matches=%d, previous=%d, next=%d", v.matches, previous, next)
+	}
+	if _, ok := v.objectFindPage(false, limit); ok {
+		t.Fatal("requested an offset past the scan cap")
+	}
+}
+
 func TestScienceObjectFindShortenedLoadedName(t *testing.T) {
 	s := &scienceState{}
 	v := prepareScienceFindScope(t, s, 50)
@@ -217,6 +254,41 @@ func TestScienceObjectFindNarrowControls(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestScienceObjectFindCappedArk(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" || os.Getenv("OPENIDE_TEST_ARK_ADAPTER") == "" {
+		t.Skip("set OPENIDE_TEST_R and OPENIDE_TEST_ARK_ADAPTER")
+	}
+	h, s := scienceConsoleHarness(t)
+	a, p := h.app, h.app.project
+	t.Cleanup(func() { a.closeScience(p) })
+	a.sendScience(p, datasession.Request{Op: "execute", Code: `wide <- setNames(vector("list", 100001L), rep("hit", 100001L))`})
+	h.settleChain()
+	a.openToolWindow(itemScienceVariables)
+	h.redraw()
+	v := &s.panels.objects
+	h.click(center(h.hit(v.tree.DisclosureID(0))))
+	h.settleChain()
+	h.clickLabeled(h.shared("desktop.science.panels.variables"))
+	h.typeText("hit")
+	h.settleChain()
+	check := func(offset int) {
+		t.Helper()
+		if !v.findTruncated || v.findMatched != scienceObjectFindLimit || v.findTotal != scienceObjectFindLimit+1 ||
+			v.findOffset != offset || v.matches != scienceObjectPage || len(v.indices) != scienceObjectPage+1 ||
+			!slices.Equal(v.visible(1).path, []int{offset + 1}) ||
+			!slices.Equal(v.visible(scienceObjectPage).path, []int{offset + scienceObjectPage}) {
+			t.Fatalf("capped scan at %d: truncated=%t matches=%d/%d offset=%d", offset, v.findTruncated, v.matches, v.findMatched, v.findOffset)
+		}
+	}
+	check(0)
+	h.clickShared("desktop.science.objects.findNext")
+	h.settleChain()
+	check(scienceObjectPage)
+	h.clickShared("desktop.science.objects.findPrevious")
+	h.settleChain()
+	check(0)
 }
 
 func TestScienceObjectFindNestedArk(t *testing.T) {

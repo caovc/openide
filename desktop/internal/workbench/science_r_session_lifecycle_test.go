@@ -361,6 +361,37 @@ func TestScienceRSessionHiddenTableBecomesReopenable(t *testing.T) {
 	}
 }
 
+func TestScienceRSessionTableIDsSurviveAnotherKernelExit(t *testing.T) {
+	h, s := scienceConsoleHarness(t)
+	a, p := h.app, h.app.project
+	t.Cleanup(func() { a.closeScience(p) })
+	open := func(name string) *scienceTableTab {
+		t.Helper()
+		if !a.showScienceTable(p, nil, &datasession.Table{Name: name}, datasession.Request{Op: "table", Name: name}) {
+			t.Fatal("could not present", name)
+		}
+		return s.tables.recent
+	}
+	first := open("samples")
+	a.closeScienceTable(p, first)
+	if !a.addScienceRSession(p, "") {
+		t.Fatal("could not park a recent table")
+	}
+	client := datasession.New(p.ctx, &integrations.R, p.root)
+	s.client, s.rStarted = client, true
+	failed := open("samples")
+	a.deliverScienceResult(p, client, datasession.Request{Silent: true}, datasession.Response{}, errScienceRExited, nil)
+	if s.client != nil || len(s.tables.open) != 0 || s.tables.recent != nil || !a.switchScienceRSession(p, 0) {
+		t.Fatal("a failed kernel left a table or prevented returning to the original console")
+	}
+	a.openScienceTable(p)
+	added := open("second")
+	if len(s.tables.open) != 2 || s.tables.open[first.member] != first || s.tables.open[added.member] != added ||
+		added.member == failed.member || p.selectedScienceTable(p.docs.group) != added {
+		t.Fatal("the next table reused a parked or retired editor identity")
+	}
+}
+
 func TestScienceRSessionLeavingWithParkedKernelRequiresConfirmation(t *testing.T) {
 	h, s := scienceConsoleHarness(t)
 	a, p := h.app, h.app.project

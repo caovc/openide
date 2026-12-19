@@ -188,7 +188,7 @@ func (v *scienceObjectCatalog) filterRows() {
 						// R searches the full name but both children and
 						// objectFind display a shortened label.
 						match = f.matches(row.item, "")
-					case !v.findTruncated && (v.findMore || v.findOffset > 0) && !v.findPositions[pos]:
+					case (v.findTruncated || v.findMore || v.findOffset > 0) && !v.findPositions[pos]:
 						// Keep the regular page intact for Esc, but do not repeat
 						// its matches above every later page of search hits.
 						match = false

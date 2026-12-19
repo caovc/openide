@@ -226,7 +226,9 @@ func (a *App) closeScienceTables(p *project) {
 	for _, tab := range p.science.tables.open {
 		a.closeScienceTable(p, tab)
 	}
-	p.science.tables = scienceTables{}
+	// A failed kernel loses its pages, but other consoles can still
+	// reopen theirs. Only closing the whole project session resets IDs.
+	p.science.tables = scienceTables{next: p.science.tables.next}
 }
 
 func (a *App) closeScienceTable(p *project, tab *scienceTableTab) {

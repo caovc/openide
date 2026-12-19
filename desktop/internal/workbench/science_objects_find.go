@@ -170,16 +170,18 @@ func (v *scienceObjectCatalog) findParent() (scienceObjectRow, bool) {
 }
 
 // Offsets count matches, not child positions. A negative offset means no
-// such page. R stops at the scan cap even when the reply also carries more.
+// such page. Truncation limits the scanned source positions, but every
+// reported match within that prefix is still available for paging.
 func (v *scienceObjectCatalog) objectFindOffsets() (previous, next int) {
 	previous, next = -1, -1
-	if !v.findAnswered || v.findTruncated || v.findQuery == "" {
+	limit := min(v.findMatched, scienceObjectFindLimit)
+	if !v.findAnswered || v.findQuery == "" || v.findOffset < 0 || v.findOffset >= limit {
 		return
 	}
 	if v.findOffset > 0 {
 		previous = max(0, v.findOffset-scienceObjectPage)
 	}
-	if v.findMore && v.findCount > 0 && v.findOffset+v.findCount < v.findMatched {
+	if v.findMore && v.findCount > 0 && v.findOffset+v.findCount < limit {
 		next = v.findOffset + v.findCount
 	}
 	return
@@ -203,6 +205,7 @@ func (v *scienceObjectCatalog) objectFindPage(busy bool, offset int) (datasessio
 
 func (v *scienceObjectCatalog) acceptObjectFind(req datasession.Request, reply datasession.Response) bool {
 	if req.Op != "objectFind" || req.FindToken == 0 || req.FindToken != v.findToken ||
+		req.Offset < 0 || req.Offset >= scienceObjectFindLimit ||
 		req.ObjectKey == 0 || req.ObjectKey != v.findKey || req.Query != v.findQuery {
 		return false
 	}
@@ -220,20 +223,21 @@ func (v *scienceObjectCatalog) acceptObjectFind(req datasession.Request, reply d
 	}
 	found := reply.ObjectFind
 	if !reply.OK || found == nil || len(found.Matches) > scienceObjectPage || found.ChildCount < 0 ||
-		found.Matched < 0 || found.Matched > min(found.ChildCount, scienceObjectFindLimit) {
+		found.Matched < 0 || found.Matched > found.ChildCount || req.Offset > found.Matched {
 		return true
 	}
-	v.findTotal, v.findMatched = found.ChildCount, found.Matched
-	v.findOffset, v.findCount = req.Offset, len(found.Matches)
-	v.findTruncated, v.findMore = found.Truncated, found.More
-	v.findPositions = make(map[int]bool, v.findCount)
+	v.findTotal, v.findMatched = found.ChildCount, min(found.Matched, scienceObjectFindLimit)
+	v.findOffset, v.findMore = req.Offset, found.More
+	v.findTruncated = found.Truncated || found.ChildCount > scienceObjectFindLimit
+	v.findPositions = make(map[int]bool, len(found.Matches))
 	// Source indices are absolute and one-based. Weave temporary hits
 	// around the ordinary page, keeping expanded children and their keys.
 	var before, after []scienceObjectRow
 	for i := range found.Matches {
 		match := &found.Matches[i]
 		pos := match.Position
-		if match.Name == "" || pos < 1 || pos > min(found.ChildCount, scienceObjectFindLimit) || v.findPositions[pos] {
+		if match.Name == "" || pos < 1 || pos > min(found.ChildCount, scienceObjectFindLimit) || v.findPositions[pos] ||
+			v.findOffset >= v.findMatched {
 			continue
 		}
 		v.findPositions[pos] = true
@@ -254,7 +258,8 @@ func (v *scienceObjectCatalog) acceptObjectFind(req datasession.Request, reply d
 	}
 	v.rows = slices.Insert(v.rows, end, after...)
 	v.rows = slices.Insert(v.rows, index+1, before...)
-	v.findReveal = len(v.findPositions) > 0
+	v.findCount = len(v.findPositions)
+	v.findReveal = v.findCount > 0
 	return true
 }
 
