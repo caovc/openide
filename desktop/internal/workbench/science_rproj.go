@@ -136,7 +136,7 @@ func (a *App) scienceRprojBar(c ui.C, p *project) {
 		ui.Text(c, text).Grow(1).Basis(0).MinWidth(0).Ellipsis().EllipsisTooltip(true).Color(color)
 	})
 	if !p.trust.allowed() {
-		ui.Text(c.Part("rproj-untrusted"), i18n.Shared(lang, "desktop.science.rproj.untrusted")).FillWidth().MinWidth(0).PadX(8).Ellipsis().EllipsisTooltip(true).Color(a.colors.Warning)
+		ui.Text(c, i18n.Shared(lang, "desktop.science.rproj.untrusted")).FillWidth().MinWidth(0).PadX(8).Ellipsis().EllipsisTooltip(true).Color(a.colors.Warning)
 	}
 	if v.open {
 		a.scienceRprojDetail(c, p)

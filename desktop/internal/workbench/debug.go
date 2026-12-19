@@ -73,6 +73,8 @@ type debugState struct {
 	instructionBreakpoints []core.DebugInstructionBreakpoint
 	// dataBreakpoints are the variables the session stops on when they change.
 	dataBreakpoints []debugDataBreakpoint
+	// Exception filter names and defaults belong to an adapter installation.
+	savedExceptions map[debugExceptionOwner]debugExceptions
 	// sessions are the live sessions of the project in start order; a child session
 	// follows the parent that started it. current indexes the one the window shows.
 	sessions   []*debugSession
@@ -105,7 +107,10 @@ type debugSessionView struct {
 	output      []string
 	outputCount int
 	exception   *core.DebugExceptionInfo
-	frames      []core.DebugStackFrame
+	// The adapter can supply a condition on stopped even when it does not
+	// support a separate exceptionInfo request.
+	exceptionStop *core.DebugEvent
+	frames        []core.DebugStackFrame
 	// hideFiltered collapses the frames the session's stepping filters match into one
 	// row per run; framesExpanded shows them again until the next stack arrives.
 	hideFiltered   bool
@@ -139,6 +144,23 @@ type debugSessionView struct {
 }
 
 func (s *debugState) reset() { *s = debugState{} }
+
+// clearStop drops references and displayed results as soon as the stop
+// ends. A step can move directly to a new stop without a continued event.
+func (d *debugSessionView) clearStop() {
+	d.vars.reset()
+	d.disassembly.reset()
+	d.memory.reset()
+	d.frames, d.pausedThread = nil, nil
+	d.threads, d.selectedThread, d.threadsFailure, d.resumedThreads = nil, 0, "", nil
+	d.exception, d.exceptionStop = nil, nil
+	d.watch.valuesCleared()
+}
+
+func (d *debugSessionView) showingException() bool {
+	stop := d.exceptionStop
+	return stop != nil && (stop.ThreadID == nil || *stop.ThreadID == d.selectedThread)
+}
 
 // activeSession is the session the Debug window shows, or nil when none runs.
 func (s *debugState) activeSession() *debugSession {
@@ -591,13 +613,18 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 			p.debug.status = a.text.Debug.Initialized
 		case "stateChanged":
 			p.debug.state = event.State
+			// Some adapters acknowledge execution before (or instead of)
+			// sending continued. Core has already invalidated the old stop.
+			if event.State == "running" && (p.debug.pausedThread != nil || len(p.debug.frames) != 0) {
+				p.debug.clearStop()
+				p.debug.status = a.text.Debug.Running
+			}
 		case "stopped":
-			p.debug.vars.reset()
-			p.debug.disassembly.reset()
-			p.debug.memory.reset()
+			p.debug.clearStop()
+			if event.Reason == "exception" {
+				p.debug.exceptionStop = &event
+			}
 			p.debug.pausedThread = event.ThreadID
-			p.debug.threads, p.debug.selectedThread, p.debug.threadsFailure, p.debug.resumedThreads = nil, 0, "", nil
-			p.debug.watch.valuesCleared()
 			p.debug.status = a.text.Debug.Paused
 			if event.ThreadID != nil {
 				p.debug.selectedThread = *event.ThreadID
@@ -611,28 +638,15 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 				a.debugThreadResumed(p, *event.ThreadID)
 				continue
 			}
-			p.debug.vars.reset()
-			p.debug.disassembly.reset()
-			p.debug.memory.reset()
-			p.debug.frames = nil
-			p.debug.pausedThread = nil
-			p.debug.threads, p.debug.selectedThread, p.debug.threadsFailure, p.debug.resumedThreads = nil, 0, "", nil
-			p.debug.watch.valuesCleared()
+			p.debug.clearStop()
 			p.debug.state = "running"
-			p.debug.exception = nil
 			p.debug.status = a.text.Debug.Running
 		case "terminated":
 			if event.ExitCode != nil {
 				code := int(*event.ExitCode)
 				session.exitCode.Store(&code)
 			}
-			p.debug.vars.reset()
-			p.debug.disassembly.reset()
-			p.debug.memory.reset()
-			p.debug.frames = nil
-			p.debug.pausedThread = nil
-			p.debug.threads, p.debug.selectedThread, p.debug.threadsFailure, p.debug.resumedThreads = nil, 0, "", nil
-			p.debug.watch.valuesCleared()
+			p.debug.clearStop()
 			p.debug.state = "terminated"
 			p.debug.status = a.text.Debug.Terminated
 			// The adapter ended the session itself, so the host releases the
@@ -671,10 +685,19 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 				}
 				p.debug.frames = frames
 				p.debug.framesExpanded = false
-				a.selectDebugFrame(p, 0)
-				// Watches belong to the stop: the first frame of the new stack evaluates
-				// them again without the user pressing anything.
-				a.refreshDebugWatches(p)
+				// A runtime can raise a condition inside a built-in routine
+				// without source. Let the caller's source, locals and watches
+				// open together, keeping the runtime frames selectable.
+				index := 0
+				if p.debug.showingException() {
+					for i, frame := range frames {
+						if frame.SourcePath != "" && frame.SourceReference == nil && frame.Line > 0 {
+							index = i
+							break
+						}
+					}
+				}
+				a.selectDebugFrame(p, index)
 			}
 		case "startDebuggingRequested":
 			// Opening the child changes the sessions, so it runs after this update.
@@ -847,8 +870,7 @@ func (a *App) stopDebug(p *project) {
 	p.debug.removeSession(session)
 	a.releaseDebugSession(p, session)
 	if p.debug.activeSession() == nil {
-		p.debug.frames = nil
-		p.debug.pausedThread = nil
+		p.debug.clearStop()
 		p.debug.state = "idle"
 		p.debug.status = ""
 	}

@@ -48,6 +48,12 @@ func (a *App) debugSections(c ui.C, p *project) {
 	}
 	ui.Row(c).FillWidth().Height(panelHeaderHeight).Shrink(0).Items(ui.Center).PadX(6).Children(func() {
 		a.toolTabsWith(c.Part("debug-tabs"), selected, labels, func(index int) { d.section = sections[index] })
+		if session := d.activeSession(); session != nil && d.section == debugSectionThreads && d.state == "paused" &&
+			d.vars.frame >= 0 && d.vars.frame < len(d.frames) {
+			label := a.debugFrameLabel(session, d.vars.frame, d.frames[d.vars.frame].Name)
+			ui.Text(c, label).Grow(1).MinWidth(0).Shrink(1).TextEnd().PadX(8).
+				FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
+		}
 	})
 	ui.Divider(c)
 	switch d.section {

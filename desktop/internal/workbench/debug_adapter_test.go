@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -54,6 +55,7 @@ func serveFixtureAdapter(input io.Reader, output io.Writer, workspace string, si
 	event := func(name string, body any) {
 		write(map[string]any{"type": "event", "event": name, "body": body})
 	}
+	var catchEnabled, caughtAtStart, exceptionStop bool
 	for {
 		length := -1
 		for {
@@ -118,12 +120,22 @@ func serveFixtureAdapter(input io.Reader, output io.Writer, workspace string, si
 			event("initialized", map[string]any{})
 		case "launch", "configurationDone", "disconnect", "terminate":
 			respond(map[string]any{})
+			if request.Command == "configurationDone" {
+				caughtAtStart = catchEnabled
+			}
 			if request.Command == "launch" {
 				event("stopped", map[string]any{"reason": "breakpoint", "threadId": 7})
 			}
 			if request.Command == "disconnect" {
 				return 0
 			}
+		case "setExceptionBreakpoints":
+			var arguments struct{ Filters []string }
+			if err := json.Unmarshal(request.Body, &arguments); err != nil {
+				return 8
+			}
+			catchEnabled = slices.Contains(arguments.Filters, "caught")
+			respond(map[string]any{})
 		case "setInstructionBreakpoints":
 			var arguments struct {
 				Breakpoints []any `json:"breakpoints"`
@@ -137,6 +149,13 @@ func serveFixtureAdapter(input io.Reader, output io.Writer, workspace string, si
 		case "setBreakpoints":
 			respond(map[string]any{"breakpoints": []any{map[string]any{"verified": true, "line": 3}}})
 		case "stackTrace":
+			if exceptionStop {
+				respond(map[string]any{"stackFrames": []any{
+					map[string]any{"id": 11, "name": "raise", "line": 0, "column": 0},
+					map[string]any{"id": 12, "name": "caller", "line": 3, "column": 1, "source": map[string]any{"path": source}},
+				}})
+				continue
+			}
 			respond(map[string]any{"stackFrames": []any{
 				map[string]any{"id": 1, "name": "main", "line": 3, "column": 1, "source": map[string]any{"path": source}, "instructionPointerReference": "0x1000"},
 				map[string]any{"id": 2, "name": "worker", "line": 8, "column": 2, "source": map[string]any{"path": source}},
@@ -191,8 +210,6 @@ func serveFixtureAdapter(input io.Reader, output io.Writer, workspace string, si
 				})
 			}
 			respond(map[string]any{"instructions": instructions})
-		case "setExceptionBreakpoints":
-			respond(map[string]any{})
 		case "threads":
 			respond(map[string]any{"threads": []any{
 				map[string]any{"id": 7, "name": "main"},
@@ -252,8 +269,13 @@ func serveFixtureAdapter(input io.Reader, output io.Writer, workspace string, si
 		case "evaluate":
 			var arguments struct {
 				Expression string `json:"expression"`
+				FrameID    int    `json:"frameId"`
 			}
 			_ = json.Unmarshal(request.Body, &arguments)
+			if arguments.Expression == "frameNumber" {
+				respond(map[string]any{"result": strconv.Itoa(arguments.FrameID), "type": "int", "variablesReference": 0})
+				continue
+			}
 			if arguments.Expression == "missing" {
 				write(map[string]any{"type": "response", "request_seq": request.Seq, "success": false,
 					"command": request.Command, "message": "cannot evaluate"})
@@ -273,6 +295,10 @@ func serveFixtureAdapter(input io.Reader, output io.Writer, workspace string, si
 			if request.Command == "continue" {
 				respond(map[string]any{"allThreadsContinued": !arguments.SingleThread})
 				event("continued", map[string]any{"threadId": thread, "allThreadsContinued": !arguments.SingleThread})
+			} else if caughtAtStart && catchEnabled {
+				exceptionStop = true
+				respond(map[string]any{})
+				event("stopped", map[string]any{"reason": "exception", "description": "fixture condition", "threadId": thread})
 			} else {
 				respond(map[string]any{})
 				event("stopped", map[string]any{"reason": "pause", "threadId": thread})

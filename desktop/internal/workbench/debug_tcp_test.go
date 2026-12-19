@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/caovc/openide/desktop/internal/core"
-	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/pluginservice"
 	"github.com/caovc/openide/desktop/internal/pluginstate"
 	"github.com/caovc/openide/desktop/internal/store"
@@ -346,9 +345,8 @@ func TestDebugTCPEndpointFailureIsShownAndStartsNothing(t *testing.T) {
 	}
 }
 
-// TestDebugHostedAdapterInSafeModeStartsNothing: an adapter hosted in a language server that
-// runs project code is that server's launch, so safe mode refuses it before the server is
-// asked for a port, and says why in the user's language rather than in Core's words (#2208).
+// A hosted adapter can run project code. Even asking the language server
+// for its debug port must wait for the user's trust decision (#2208).
 func TestDebugHostedAdapterInSafeModeStartsNothing(t *testing.T) {
 	h := debugPluginHarness(t, "dev.lithe.test.debug-hosted", debugHostedManifest, false)
 	root, _ := fixtureWorkspace(t)
@@ -361,9 +359,13 @@ func TestDebugHostedAdapterInSafeModeStartsNothing(t *testing.T) {
 	h.app.applyProjectTrust(p, false)
 	h.settle()
 	h.clickNamed(h.app.text.Debug.Start)
-	awaitStateWithin(t, h, 20*time.Second, "the failure", func() bool { return p.debug.failure != "" })
-	if want := i18n.Shared(h.app.language(), "desktop.trust.launchSafeMode"); p.debug.failure != want || p.debug.activeSession() != nil || asked.Load() {
-		t.Fatalf("failure = %q, session = %v, port asked = %v; want %q and nothing started", p.debug.failure, p.debug.activeSession(), asked.Load(), want)
+	if !p.trust.asking || p.debug.activeSession() != nil || asked.Load() {
+		t.Fatal("a hosted debug launch must ask for trust before requesting a port")
+	}
+	h.clickShared("desktop.trust.stayInSafeMode")
+	h.settle()
+	if p.trust.asking || !p.safeMode() || p.debug.failure != "" || p.debug.activeSession() != nil || asked.Load() {
+		t.Fatalf("staying in safe mode left failure %q, session %v, port asked %v", p.debug.failure, p.debug.activeSession(), asked.Load())
 	}
 }
 

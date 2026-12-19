@@ -15,6 +15,9 @@ const (
 	// debugVariablePageSize is how many children one variables request asks for.
 	// Core plans the sequence of pages; the host only chooses their size.
 	debugVariablePageSize = 100
+	// A selection can change while the adapter is still replying to an
+	// inspection. Route those replies here even after its handler is gone.
+	debugFrameOperationPrefix = "frame-"
 )
 
 // debugVarNode is one row of the variable tree: a scope, a variable or a child
@@ -95,19 +98,21 @@ type debugVariables struct {
 	jsonVersion uint64
 	// pending maps an operation ID to the handlers of its result.
 	pending map[string]debugOperationHandlers
-	// sequence numbers the operations of this stop.
-	sequence uint64
+	// sequence is unique for the session. selection also covers local page
+	// planning and reduction, which have no DAP operation ID.
+	sequence  uint64
+	selection uint64
 	// nextID hands out row ids; it only grows, so an id is never reused.
 	nextID int
 }
 
-// reset forgets everything tied to one stop: a reference is only valid while the
-// debuggee stays suspended.
+// A new frame can reuse a reference from the same stop. Keep operation IDs
+// unique, including when the user switches back before the first reply.
 func (v *debugVariables) reset() {
-	json, pending, nextID, tree := v.json, v.pending, v.nextID, v.tree
-	*v = debugVariables{json: json, pending: pending, nextID: nextID, tree: tree}
-	for id := range v.pending {
-		delete(v.pending, id)
+	clear(v.pending)
+	*v = debugVariables{
+		json: v.json, pending: v.pending, nextID: v.nextID, tree: v.tree,
+		sequence: v.sequence, selection: v.selection + 1,
 	}
 }
 
@@ -180,7 +185,7 @@ func (a *App) debugOperation(p *project, label string, call func(ctx context.Con
 	session := p.debug.activeSession()
 	vars := &p.debug.vars
 	vars.sequence++
-	operationID := fmt.Sprintf("%s-%s-%d", session.id, label, vars.sequence)
+	operationID := fmt.Sprintf("%s%s-%s-%d", debugFrameOperationPrefix, session.id, label, vars.sequence)
 	if vars.pending == nil {
 		vars.pending = make(map[string]debugOperationHandlers)
 	}
@@ -194,8 +199,7 @@ func (a *App) debugOperation(p *project, label string, call func(ctx context.Con
 		update, err := call(ctx, session, operationID)
 		if err != nil {
 			return func(a *App) {
-				delete(p.debug.vars.pending, operationID)
-				a.finishDebugOperationError(p, session, handlers, err)
+				a.finishDebugOperationError(p, session, operationID, err)
 			}
 		}
 		if err := session.writeFrames(update.OutboundFrames); err != nil {
@@ -208,11 +212,16 @@ func (a *App) debugOperation(p *project, label string, call func(ctx context.Con
 
 // finishDebugOperationError shows a failed inspect or edit without ending the
 // session: the adapter is still there, only this request was refused.
-func (a *App) finishDebugOperationError(p *project, session *debugSession, handlers debugOperationHandlers, err error) {
+func (a *App) finishDebugOperationError(p *project, session *debugSession, operationID string, err error) {
 	if a.project != p || !p.debug.hasSession(session) || errors.Is(err, context.Canceled) {
 		return
 	}
 	defer p.debug.bindSession(session)()
+	handlers, ok := p.debug.vars.pending[operationID]
+	if !ok {
+		return
+	}
+	delete(p.debug.vars.pending, operationID)
 	if handlers.failed != nil {
 		handlers.failed(a, err.Error(), true)
 		return
@@ -226,7 +235,8 @@ func (a *App) completeDebugOperation(p *project, event core.DebugEvent) bool {
 	vars := &p.debug.vars
 	handlers, ok := vars.pending[event.OperationID]
 	if !ok {
-		return false
+		// A late refusal for a discarded frame is not a session failure.
+		return strings.HasPrefix(event.OperationID, debugFrameOperationPrefix)
 	}
 	delete(vars.pending, event.OperationID)
 	switch event.Type {
@@ -266,19 +276,22 @@ func markDebugContainersFailed(v *debugVariables, message string) {
 	walk(v.scopes)
 }
 
-// selectDebugFrame makes one stack frame current and loads its scopes.
+// selectDebugFrame loads the selected frame once for both a new stack and
+// an explicit selection. Never replay a one-off evaluation on another frame.
 func (a *App) selectDebugFrame(p *project, index int) {
 	d := &p.debug
 	if d.activeSession() == nil || index < 0 || index >= len(d.frames) {
 		return
 	}
 	d.vars.reset()
+	d.watch.valuesCleared()
 	// The disassembly and memory belong to the frame shown before; the tab that shows them
 	// loads them again for this one.
 	d.disassembly.reset()
 	d.memory.reset()
 	d.vars.frame = index
 	d.vars.loading = true
+	a.refreshDebugWatches(p)
 	frameID := d.frames[index].ID
 	a.debugOperation(p, "scopes", func(ctx context.Context, session *debugSession, operationID string) (core.DebugUpdate, error) {
 		return a.kernel.InspectDebug(ctx, core.DebugInspectRequest{SessionID: session.id, OperationID: operationID, Kind: "scopes", FrameID: &frameID})
@@ -335,6 +348,7 @@ func (a *App) loadDebugContainer(p *project, node *debugVarNode) {
 	container.loading, container.failure = true, ""
 	session := p.debug.activeSession()
 	if !container.planned {
+		selection := p.debug.vars.selection
 		a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
 			state, err := a.kernel.PlanDebugVariablePage(ctx, container.ref, node.named, node.indexed, debugVariablePageSize)
 			return func(a *App) {
@@ -342,6 +356,9 @@ func (a *App) loadDebugContainer(p *project, node *debugVarNode) {
 					return
 				}
 				defer p.debug.bindSession(session)()
+				if p.debug.vars.selection != selection {
+					return
+				}
 				container.loading = false
 				if err != nil {
 					container.failure = err.Error()
@@ -392,6 +409,7 @@ func (a *App) reduceDebugVariablePage(p *project, node *debugVarNode, requested 
 		}
 	}
 	state := container.page
+	selection := p.debug.vars.selection
 	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
 		accept, next, err := a.kernel.ReduceDebugVariablePage(ctx, state, requested, items, fresh)
 		return func(a *App) {
@@ -399,6 +417,9 @@ func (a *App) reduceDebugVariablePage(p *project, node *debugVarNode, requested 
 				return
 			}
 			defer p.debug.bindSession(session)()
+			if p.debug.vars.selection != selection {
+				return
+			}
 			container.loading = false
 			if err != nil {
 				container.failure = err.Error()

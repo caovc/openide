@@ -472,6 +472,11 @@ func (a *App) beginDebug(p *project, start debugStart) {
 		// session's own debug records.
 		adapterStart: core.StartPluginAttempt(adapter.PluginID, core.OperationDebugAdapterStart, id),
 	}
+	owner := debugExceptionOwner{plugin: adapter.PluginID, version: adapter.Version, adapter: adapter.Declaration.ID}
+	session.view.exceptions = p.debug.savedExceptions[owner]
+	session.view.exceptions.owner = owner
+	session.view.exceptions.enabled = maps.Clone(session.view.exceptions.enabled)
+	exceptionBreakpoints := session.view.exceptions.configured
 	// A session started while the breakpoints are muted starts muted.
 	session.muted.Store(p.debug.muted)
 	parentSessionID := ""
@@ -604,6 +609,18 @@ func (a *App) beginDebug(p *project, start debugStart) {
 		// one; a later toggle is applied once this startup is done.
 		if session.muted.Load() {
 			update, err := a.kernel.SetDebugBreakpointsMuted(ctx, session.id, true)
+			if err != nil {
+				return func(a *App) { a.finishDebugError(p, session, err) }
+			}
+			if err := session.writeFrames(update.OutboundFrames); err != nil {
+				return a.debugWriteFailed(p, session, err)
+			}
+			a.postDebugUpdate(p, session, update)
+		}
+		// A short script can finish before the window handles capabilities.
+		// Give Core the previous selection before it sends configurationDone.
+		if len(exceptionBreakpoints) > 0 {
+			update, err := a.kernel.SetDebugExceptionBreakpoints(ctx, session.id, exceptionBreakpoints)
 			if err != nil {
 				return func(a *App) { a.finishDebugError(p, session, err) }
 			}

@@ -161,11 +161,10 @@ func (a *App) commitDebugWatchEdit(p *project) {
 	}
 }
 
-// refreshDebugWatches evaluates every expression at the current stop's first frame. It is
-// called after a stack loads, so an expression is never evaluated against a stale frame.
+// refreshDebugWatches evaluates every watch against the selected frame.
 func (a *App) refreshDebugWatches(p *project) {
 	d := &p.debug
-	if d.activeSession() == nil || len(d.watch.entries) == 0 || len(d.frames) == 0 {
+	if d.activeSession() == nil || d.state != "paused" || len(d.watch.entries) == 0 || len(d.frames) == 0 {
 		return
 	}
 	for index := range d.watch.entries {

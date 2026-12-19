@@ -15,7 +15,15 @@ import (
 // answer is kept until the thread resumes.
 func (a *App) debugExceptionInfo(c ui.C, p *project) {
 	d := &p.debug
-	if d.state != "paused" || d.activeSession() == nil || d.pausedThread == nil || d.capabilities == nil || !d.capabilities.SupportsExceptionInfoRequest {
+	if d.state != "paused" || d.activeSession() == nil {
+		return
+	}
+	if d.showingException() && d.exceptionStop.Description != "" {
+		// This text is the adapter's condition, not an error in the session.
+		ui.Text(c, d.exceptionStop.Description).FillWidth().Shrink(0).PadX(8).LineHeight(debugRowHeight).
+			FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Warning).Ellipsis().EllipsisTooltip(true)
+	}
+	if d.pausedThread == nil || d.capabilities == nil || !d.capabilities.SupportsExceptionInfoRequest {
 		return
 	}
 	ui.Row(c).FillWidth().Height(panelHeaderHeight).Shrink(0).Items(ui.Center).Gap(6).PadX(8).Children(func() {

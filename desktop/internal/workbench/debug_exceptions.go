@@ -2,17 +2,23 @@ package workbench
 
 import (
 	"context"
+	"slices"
 	"sort"
 
 	"github.com/caovc/openide/desktop/internal/core"
 )
 
-// debugExceptions is the user's exception breakpoint selection. It belongs to
-// the project, not the session: the filters are the adapter's, so the choice is
-// kept by filter id and applied to each session that offers the same filter.
+// Only replay a previously negotiated selection to the same adapter.
+type debugExceptionOwner struct {
+	plugin, version, adapter string
+}
+
+// The project retains explicit choices and the complete set negotiated on
+// the last run. Recompute defaults when a fresh capability list arrives.
 type debugExceptions struct {
-	// enabled maps a filter id to the user's choice; nil until the user chose.
-	enabled map[string]bool
+	owner      debugExceptionOwner
+	enabled    map[string]bool
+	configured []core.DebugExceptionBreakpoint
 }
 
 // exceptionEnabled is what the checkbox of one filter shows: the user's choice,
@@ -49,12 +55,26 @@ func (a *App) setDebugException(p *project, filter string, enabled bool) {
 // selection. Before the user chose anything it sends nothing: Core adopts the
 // adapter's declared defaults itself.
 func (a *App) sendDebugExceptions(p *project) {
-	d := &p.debug
-	if p == nil || d.activeSession() == nil || d.capabilities == nil || d.exceptions.enabled == nil {
+	if p == nil {
 		return
 	}
-	session := d.activeSession()
+	d := &p.debug
+	if d.capabilities == nil || d.exceptions.enabled == nil {
+		return
+	}
 	selection := d.exceptions.selection(d.capabilities.ExceptionBreakpointFilters)
+	if slices.Equal(selection, d.exceptions.configured) {
+		return
+	}
+	d.exceptions.configured = selection
+	if d.savedExceptions == nil {
+		d.savedExceptions = make(map[debugExceptionOwner]debugExceptions)
+	}
+	d.savedExceptions[d.exceptions.owner] = d.exceptions
+	session := d.activeSession()
+	if session == nil {
+		return
+	}
 	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
 		session.operationMu.Lock()
 		defer session.operationMu.Unlock()

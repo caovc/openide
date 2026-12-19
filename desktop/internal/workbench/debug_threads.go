@@ -90,6 +90,7 @@ func (a *App) selectDebugThread(p *project, threadID int64) {
 	d.selectedThread = threadID
 	d.pausedThread = &threadID
 	d.vars.reset()
+	d.exception = nil
 	d.frames = nil
 	d.memory.reset()
 	d.watch.valuesCleared()
@@ -164,6 +165,7 @@ func (a *App) debugThreadResumed(p *project, threadID int64) {
 	d.memory.reset()
 	d.frames = nil
 	d.exception = nil
+	d.exceptionStop = nil
 	d.watch.valuesCleared()
 }
 

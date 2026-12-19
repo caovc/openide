@@ -82,15 +82,16 @@ func TestVisualScienceDebugR(t *testing.T) {
 	h, window := scienceArkHarness(t, false)
 	a, p := h.app, h.app.project
 	a.ensureScienceLayout(p)
-	d := openAgentContextFile(t, h, "分析 ' budget.R", `add <- function(p, q) {
-  result <- p + q
+	d := openAgentContextFile(t, h, "分析 ' budget.R", `add <- function(x, y) {
+  result <- x + y
   result
 }
 
 calculate <- function(x) {
   y <- 2
-  z <- add(x, y)
+  z <- add(y, x)
   print(z * 2)
+  warning("budget threshold")
 }
 calculate(3)
 cat("complete!\n")
@@ -119,7 +120,14 @@ cat("complete!\n")
 			t.Fatal(err)
 		}
 	}
-	click(h.shared("desktop.science.debug"))
+	// Console actions can move into the overflow menu in narrow panes.
+	// Current File in the title bar always routes an R file to Ark.
+	a.chooseTitleConfiguration(p, "")
+	pump()
+	debug := center(h.button(itemTitleDebug))
+	if err := h.driver.Click(debug.X, debug.Y); err != nil {
+		t.Fatal(err)
+	}
 	state := &p.debug
 	t.Cleanup(func() {
 		if t.Failed() {
@@ -154,18 +162,59 @@ cat("complete!\n")
 	wait("R watch value", func() bool {
 		return len(state.watch.entries) == 1 && state.watch.entries[0].value == "5"
 	})
-	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+	capture := func(name string) {
+		t.Helper()
+		dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR")
+		if dir == "" {
+			return
+		}
 		pump()
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			t.Fatal(err)
 		}
-		if err := window.Screenshot(filepath.Join(dir, "openide-r-debug.png")); err != nil {
+		if err := window.Screenshot(filepath.Join(dir, name)); err != nil {
 			t.Fatal(err)
 		}
 	}
+	capture("openide-r-debug.png")
 	click(a.text.Debug.StepInto)
 	wait("R step into add", func() bool {
 		return state.state == "paused" && len(state.frames) > 1 && strings.Contains(state.frames[0].Name, "add") && state.frames[0].SourcePath == d.path
+	})
+	state.watch.input = "x"
+	a.addDebugWatch(p)
+	state.watch.input = "x"
+	a.evaluateDebugInput(p)
+	wait("inner R watch and evaluation", func() bool {
+		return state.watch.evaluated != nil && state.watch.evaluated.value == "2" && state.watch.entries[1].value == "2"
+	})
+	if !strings.Contains(state.frames[1].Name, "calculate") {
+		t.Fatalf("unexpected caller: %+v", state.frames[1])
+	}
+	click(state.frames[1].Name)
+	wait("R caller variables", func() bool {
+		if state.vars.frame != 1 {
+			return false
+		}
+		for _, node := range state.vars.flatten() {
+			if node.name == "x" && node.value == "3" {
+				return true
+			}
+		}
+		return false
+	})
+	if state.watch.evaluated != nil || state.watch.input != "x" {
+		t.Fatal("switching to the R caller must clear the inner result and retain the field")
+	}
+	a.evaluateDebugInput(p)
+	wait("R caller evaluation and watch", func() bool {
+		return state.watch.evaluated != nil && state.watch.evaluated.value == "3" && state.watch.entries[1].value == "3" &&
+			debugExecutionLine(state, d.path) == breakpoint
+	})
+	capture("openide-r-debug-caller.png")
+	click(state.frames[0].Name)
+	wait("inner watch after returning to add", func() bool {
+		return state.vars.frame == 0 && state.watch.entries[1].value == "2" && state.watch.evaluated == nil
 	})
 	click(a.text.Debug.StepOut)
 	wait("R step out to calculate", func() bool { return stopped(breakpoint+2, "z", "5") })
@@ -173,8 +222,22 @@ cat("complete!\n")
 	wait("R program exit and output", func() bool {
 		return state.activeSession() == nil && strings.Contains(strings.Join(state.output, ""), "complete!")
 	})
+	a.setDebugException(p, "warning", true)
 	a.rerunDebug(p)
 	wait("R breakpoint after rerun", func() bool { return stopped(breakpoint, "x", "3") })
+	click(a.text.Debug.Continue)
+	wait("R warning in calculate", func() bool {
+		if state.state != "paused" || debugExecutionLine(state, d.path) != 9 || !h.shows("budget threshold") {
+			return false
+		}
+		for _, node := range state.vars.flatten() {
+			if node.name == "z" && node.value == "5" {
+				return true
+			}
+		}
+		return false
+	})
+	capture("openide-r-debug-warning.png")
 	a.applyProjectTrust(p, false)
 	if state.activeSession() != nil || len(state.breakpoints[d.path]) != 1 {
 		t.Fatal("revoking trust must end the debugger without discarding breakpoints")

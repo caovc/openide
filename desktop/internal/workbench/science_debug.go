@@ -2,10 +2,21 @@ package workbench
 
 import (
 	"slices"
+	"strconv"
 
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/integrations"
 )
+
+// The variables pane and its evaluate field belong to the selected debug
+// frame. In the R layout the ordinary console still has its own environment.
+func (a *App) debugFrameLabel(session *debugSession, index int, name string) string {
+	number := strconv.Itoa(index + 1)
+	if session.adapterID == integrations.R.DebugAdapterID {
+		return i18n.SharedFormat(a.language(), "desktop.science.debug.activeFrame", map[string]string{"number": number, "name": name})
+	}
+	return i18n.SharedFormat(a.language(), "desktop.debug.activeFrame", map[string]string{"number": number, "name": name})
+}
 
 // File actions use the provider's DAP identifier. Never send an R program to
 // whichever unrelated adapter happened to be selected in the Debug window.

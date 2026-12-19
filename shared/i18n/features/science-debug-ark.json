@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.debug.activeFrame",
+      "description": "The current debug frame for variables, watches and expression evaluation",
+      "platforms": ["desktop"],
+      "parameters": {
+        "number": "integer",
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.debug.activeFrame",
+      "description": "The R debugger runs in a separate session from the interactive R console",
+      "platforms": ["desktop"],
+      "parameters": {
+        "number": "integer",
+        "name": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.debug.activeFrame": "Frame {number} · {name}",
+      "desktop.science.debug.activeFrame": "Separate R session · Frame {number} · {name}"
+    },
+    "zh-CN": {
+      "desktop.debug.activeFrame": "栈帧 {number} · {name}",
+      "desktop.science.debug.activeFrame": "独立 R 会话 · 栈帧 {number} · {name}"
+    }
+  }
+}

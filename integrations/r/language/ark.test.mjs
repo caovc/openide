@@ -184,8 +184,8 @@ async function debugScript(t, code) {
       assert.ok(!done, "DAP exited while waiting for " + label);
       assert.equal(msg.seq, ++received);
       if (msg.event === "output") output[msg.body.category] += msg.body.output;
-      else if (matches(msg)) return msg;
-      else pending.push(msg);
+      if (matches(msg)) return msg;
+      if (msg.event !== "output") pending.push(msg);
     }
     assert.fail("too many messages before " + label);
   }
@@ -205,9 +205,10 @@ async function debugScript(t, code) {
   assert.ok(capabilities.supportsTerminateRequest);
   assert.equal(capabilities.supportsRestartRequest, false);
   assert.deepEqual(readdirSync(state), []);
-  const launch = async (line) => {
+  const launch = async (line, filters) => {
     await request("launch", { program, cwd: root });
     await event("initialized");
+    if (filters) await request("setExceptionBreakpoints", { filters });
     if (line) {
       const { breakpoints } = await request("setBreakpoints", {
         source: { path: program }, breakpoints: [{ line }],
@@ -222,7 +223,12 @@ async function debugScript(t, code) {
     assert.deepEqual(await waitForClose(5000), [0, null]);
     assert.deepEqual(readdirSync(state), []);
   };
-  return { event, request, launch, finish, output, program, root };
+  const waitForStdout = async marker => {
+    if (!output.stdout.includes(marker)) {
+      await receive(m => m.event === "output" && output.stdout.includes(marker), marker);
+    }
+  };
+  return { event, request, launch, finish, output, program, root, capabilities, waitForStdout };
 }
 
 test("DAP steps through a real R script, inspects locals and watches, and flushes output", { timeout: 60000 }, async t => {
@@ -272,6 +278,102 @@ test("DAP steps through a real R script, inspects locals and watches, and flushe
   assert.match(output.stdout, /10[\s\S]*stdout marker/);
   assert.match(output.stderr, /stderr marker/);
   assert.match(output.stdout + output.stderr, /message marker/);
+});
+
+test("DAP scopes, watches and one-off expressions follow the selected R frame", { timeout: 45000 }, async t => {
+  const { event, request, launch, finish, program } = await debugScript(t, [
+    "score <- function(x) {",
+    "  x <- 2",
+    "  print(x)",
+    "}",
+    "outer <- function(x) {",
+    "  x <- 9",
+    "  score(x + 1)",
+    "}",
+    "outer(8)",
+    "",
+  ].join("\n"));
+  await launch(3);
+  await event("stopped");
+  const { stackFrames: [inner, outer] } = await request("stackTrace", { threadId: 1 });
+  assert.match(inner.name, /score/);
+  assert.match(outer.name, /outer/);
+  assert.notEqual(inner.id, outer.id);
+  for (const [frame, line, expected] of [[inner, 3, "2"], [outer, 7, "9"], [inner, 3, "2"]]) {
+    assert.equal(frame.source.path, program);
+    assert.equal(frame.line, line);
+    const { scopes } = await request("scopes", { frameId: frame.id });
+    const { variables } = await request("variables", { variablesReference: scopes[0].variablesReference });
+    assert.equal(variables.find(v => v.name === "x")?.value, expected);
+    for (const context of ["watch", "repl"]) {
+      const { result } = await request("evaluate", { frameId: frame.id, expression: "x", context });
+      assert.equal(result, expected);
+    }
+  }
+  await request("continue", { threadId: 1 });
+  await finish(0);
+});
+
+test("DAP warning and error stops carry the condition and the R caller", { timeout: 45000 }, async t => {
+  const { event, request, launch, finish, program, capabilities, output } = await debugScript(t, [
+    "score <- function(x) {",
+    "  x <- 2",
+    '  warning("low score")',
+    '  cat("continued after warning\\n")',
+    '  stop("score rejected")',
+    "}",
+    "score(8)",
+    "",
+  ].join("\n"));
+  const filters = capabilities.exceptionBreakpointFilters.map(f => f.filter);
+  for (const filter of ["error", "warning", "interrupt"]) assert.ok(filters.includes(filter));
+  assert.equal(capabilities.supportsExceptionInfoRequest, false);
+  await launch(undefined, ["warning", "error"]);
+  for (const [line, description] of [[3, "low score"], [5, "score rejected"]]) {
+    const stop = await event("stopped");
+    assert.equal(stop.reason, "exception");
+    assert.equal(stop.description, description);
+    const { stackFrames } = await request("stackTrace", { threadId: stop.threadId });
+    const caller = stackFrames.find(f => f.source?.path === program && f.line === line);
+    assert.match(caller?.name, /score/);
+    const { result } = await request("evaluate", { expression: "x", frameId: caller.id, context: "watch" });
+    assert.equal(result, "2");
+    await request("continue", { threadId: stop.threadId });
+  }
+  await finish(1);
+  assert.match(output.stdout, /continued after warning/);
+  assert.match(output.stderr, /score rejected/);
+});
+
+test("DAP pause interrupts a running R loop and keeps termination available", { timeout: 45000 }, async t => {
+  const { event, request, launch, waitForStdout, finish, program, output } = await debugScript(t, [
+    "bounded <- function() {",
+    "  limit <- proc.time()[3] + 15",
+    "  marker <- 7",
+    '  cat("loop ready\\n")',
+    "  while (proc.time()[3] < limit) {",
+    "    invisible(marker)",
+    "  }",
+    '  cat("loop ended\\n")',
+    "}",
+    "bounded()",
+    "",
+  ].join("\n"));
+  await launch();
+  await waitForStdout("loop ready");
+  // The running session has no stopped thread ID. Only the asynchronous
+  // stopped event confirms that R has actually suspended execution.
+  await request("pause", { singleThread: false });
+  const stop = await event("stopped");
+  assert.equal(stop.threadId, 1);
+  const { stackFrames } = await request("stackTrace", { threadId: stop.threadId });
+  const caller = stackFrames.find(f => f.source?.path === program && f.name.includes("bounded"));
+  assert.ok(caller);
+  const { result } = await request("evaluate", { frameId: caller.id, expression: "marker", context: "watch" });
+  assert.equal(result, "7");
+  await request("terminate");
+  await finish(0);
+  assert.doesNotMatch(output.stdout, /loop ended/);
 });
 
 test("DAP rejects invalid targets and can terminate a paused script", { timeout: 45000 }, async t => {

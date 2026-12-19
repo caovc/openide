@@ -2,10 +2,10 @@
   "id": "debug-state",
   "area": "运行与调试",
   "group": "调试器",
-  "capability": "暂停时查看与修改变量、切换线程、求值和监视表达式，并配置异常断点与步进过滤。",
+  "capability": "暂停时切换线程和栈帧，按当前帧查看变量、求值和监视表达式。异常暂停时显示条件说明，重新运行时保留异常断点。",
   "owner": "Debug",
-  "verification": "用合成适配器检查变量分页和修改、线程切换、单线程继续、异常详情和异常断点；求值后从历史选择表达式，编辑监视并再次暂停；更改单步过滤设置后重新启动会话检查效果。",
-  "notes": "能力由适配器声明决定。单线程继续而会话仍暂停时，不能单独暂停该线程；尚无用户可选的断开策略。求值历史限当前会话最近二十个表达式。",
+  "verification": "用合成适配器检查变量分页和修改、线程切换、单线程继续、求值历史和监视编辑。切换栈帧核对帧名、监视值和旧求值结果清理，倒序返回检查结果并确认旧错误不影响当前帧。在同一项目中选择异常断点后重新运行，核对配置生效、条件文本和具有源码的调用帧。检查异常详情和单步过滤设置。",
+  "notes": "异常断点选择按当前项目、插件版本和适配器隔离。条件说明由适配器提供，无需另行请求异常详情。单线程继续而会话仍暂停时，不能单独暂停该线程。尚无用户可选的断开策略。求值历史限当前会话最近二十个表达式。",
   "macos": {
     "implementationStatus": "partial",
     "verificationStatus": "pending",
@@ -18,7 +18,8 @@
       "desktop/internal/workbench/debug_stepping.go",
       "desktop/internal/workbench/debug_menus.go",
       "desktop/internal/settingswindow/stepping_view.go",
-      "desktop/internal/workbench/debug_state_test.go"
+      "desktop/internal/workbench/debug_state_test.go",
+      "desktop/internal/workbench/debug_frame_test.go"
     ]
   },
   "windows": {
@@ -33,7 +34,8 @@
       "desktop/internal/workbench/debug_stepping.go",
       "desktop/internal/workbench/debug_menus.go",
       "desktop/internal/settingswindow/stepping_view.go",
-      "desktop/internal/workbench/debug_state_test.go"
+      "desktop/internal/workbench/debug_state_test.go",
+      "desktop/internal/workbench/debug_frame_test.go"
     ]
   },
   "linux": {
@@ -48,7 +50,8 @@
       "desktop/internal/workbench/debug_stepping.go",
       "desktop/internal/workbench/debug_menus.go",
       "desktop/internal/settingswindow/stepping_view.go",
-      "desktop/internal/workbench/debug_state_test.go"
+      "desktop/internal/workbench/debug_state_test.go",
+      "desktop/internal/workbench/debug_frame_test.go"
     ]
   },
   "legacy": {
