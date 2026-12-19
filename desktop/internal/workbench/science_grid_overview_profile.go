@@ -27,10 +27,17 @@ const (
 )
 
 type gridProfileBin struct {
-	label  string
-	count  int
-	others int    // number of distinct values rolled up in this bin
-	value  string // full returned text; empty for numeric bins and the rolled-up remainder
+	label        string
+	count        int
+	others       int    // number of distinct values rolled up in this bin
+	value        string // full returned text; empty for numeric bins and the rolled-up remainder
+	truncated    bool
+	lower, upper float64
+}
+
+type gridProfileFrequency struct {
+	text  string
+	count int
 }
 
 type gridColumnProfile struct {
@@ -73,11 +80,9 @@ func profileGridColumn(page *datasession.Table, index int, mode gridProfileMode)
 		return p
 	}
 	var numbers []float64
-	var frequencies []gridProfileBin
+	var frequencies []gridProfileFrequency
 	var groups map[string]int
-	if mode == gridProfileNumbers {
-		numbers = make([]float64, 0, p.rows)
-	} else if mode == gridProfileValues {
+	if mode == gridProfileValues {
 		groups = make(map[string]int)
 	}
 	integer64 := strings.EqualFold(col.Type, "integer64")
@@ -101,14 +106,28 @@ func profileGridColumn(page *datasession.Table, index int, mode gridProfileMode)
 				p.excluded++
 				continue
 			}
+			if numbers == nil {
+				numbers = make([]float64, 0, p.rows)
+				samples = make([]gridProfileSample, 0, p.rows)
+			}
 			numbers = append(numbers, number)
 			samples = append(samples, gridProfileSample{row: r, text: *value, value: number})
 		case gridProfileValues:
 			at, seen := groups[*value]
 			if !seen {
 				at = len(frequencies)
+				// An ID-like column can have one category per loaded row.
+				// Reserve the bounded page once if the first 64 rows
+				// already have 32 categories. Small enums stay small.
+				if at == 32 && r < 64 && p.rows > 64 {
+					frequencies = slices.Grow(frequencies, p.rows-at)
+					groups = make(map[string]int, p.rows)
+					for i, freq := range frequencies {
+						groups[freq.text] = i
+					}
+				}
 				groups[*value] = at
-				frequencies = append(frequencies, gridProfileBin{label: *value})
+				frequencies = append(frequencies, gridProfileFrequency{text: *value})
 			}
 			frequencies[at].count++
 		}
@@ -118,7 +137,7 @@ func profileGridColumn(page *datasession.Table, index int, mode gridProfileMode)
 		switch mode {
 		case gridProfileNumbers:
 			p.summarizeNumbers(numbers)
-			p.noteQuartileFences(samples, p.rows)
+			p.noteQuartileFences(samples, numbers)
 		case gridProfileValues:
 			p.summarizeValues(frequencies)
 		}
@@ -129,28 +148,34 @@ func profileGridColumn(page *datasession.Table, index int, mode gridProfileMode)
 // noteQuartileFences records R type 7 quartiles of the finite values in this
 // summary. Equality with a fence is inside, so a boundary sample is not marked.
 // Non-finite and unrecognized numbers stay in excluded and are not outside.
-func (p *gridColumnProfile) noteQuartileFences(samples []gridProfileSample, rows int) {
+func (p *gridColumnProfile) noteQuartileFences(samples []gridProfileSample, sorted []float64) {
 	if len(samples) == 0 {
 		return
 	}
-	sorted := make([]float64, len(samples))
-	for i, sample := range samples {
-		sorted[i] = sample.value
-	}
+	// The histogram is complete. Reuse its input as sorting space,
+	// leaving samples in the original loaded order for the marks.
 	slices.Sort(sorted)
 	p.fences = true
 	p.q1 = gridQuantileType7(sorted, 0.25)
 	p.q3 = gridQuantileType7(sorted, 0.75)
 	iqr := p.q3 - p.q1
-	p.lowerFence = p.q1 - gridFenceScale*iqr
-	p.upperFence = p.q3 + gridFenceScale*iqr
+	spread := gridFenceScale * iqr
+	p.lowerFence, p.upperFence = p.q1-spread, p.q3+spread
+	if math.IsInf(spread, 1) {
+		// As in the R profile, the spread can overflow while one fence
+		// is still finite. Apply a full span and a half separately.
+		p.lowerFence = (p.q1 - iqr) - 0.5*iqr
+		p.upperFence = (p.q3 + iqr) + 0.5*iqr
+	}
+	p.lowerFence = max(-math.MaxFloat64, p.lowerFence)
+	p.upperFence = min(math.MaxFloat64, p.upperFence)
 	for _, sample := range samples {
 		if sample.value >= p.lowerFence && sample.value <= p.upperFence {
 			continue
 		}
 		p.outside = append(p.outside, sample.text)
-		if p.marked == nil && rows > 0 {
-			p.marked = make([]bool, rows)
+		if p.marked == nil && p.rows > 0 {
+			p.marked = make([]bool, p.rows)
 		}
 		if sample.row >= 0 && sample.row < len(p.marked) {
 			p.marked[sample.row] = true
@@ -184,11 +209,12 @@ func gridQuantileType7(sorted []float64, p float64) float64 {
 	return (1-g)*sorted[j-1] + g*sorted[j]
 }
 
-// outlierColumn is the open page summary's column when any finite value is
-// strictly outside its fences. Another scope does not mark this page.
+// Only the active summary paints the loaded cells. A separate column read
+// (the legacy bridge) has its own row order and cannot supply these marks.
 func (g *scienceGrid) outlierColumn() (int, bool) {
 	p := g.overview.profile
-	if !g.overview.open || p == nil || !p.fences || p.scope != gridProfileScopeLoaded || p.loading || len(p.marked) == 0 {
+	if !g.overview.open || p == nil || !p.fences || p.loading || len(p.marked) == 0 ||
+		p.scope != gridProfileScopeLoaded && p.remote == nil || g.stale || g.page == nil || g.page.Stale {
 		return 0, false
 	}
 	column := p.local + 1
@@ -198,18 +224,14 @@ func (g *scienceGrid) outlierColumn() (int, bool) {
 	return column, true
 }
 
-// outlierCell reports a loaded cell strictly outside the open page summary's
-// fences. A value on the fence is unmarked, and another scope's rows are not
-// painted onto this page.
+// A session answer marks a loaded cell only via an explicit source row ID.
 func (g *scienceGrid) outlierCell(row, column int) bool {
-	p := g.overview.profile
-	if !g.overview.open || p == nil || !p.fences || p.scope != gridProfileScopeLoaded || p.loading {
+	active, ok := g.outlierColumn()
+	if !ok || active != column {
 		return false
 	}
-	if column != p.local+1 || row < 0 || row >= len(p.marked) {
-		return false
-	}
-	return p.marked[row]
+	marks := g.overview.profile.marked
+	return row >= 0 && row < len(marks) && marks[row]
 }
 
 func gridProfileNumber(text string) (float64, bool) {
@@ -221,10 +243,22 @@ func gridProfileNumber(text string) (float64, bool) {
 	return v, err == nil && !math.IsInf(v, 0) && !math.IsNaN(v)
 }
 
+func gridNumericBin(lo, hi float64, count int, last bool) gridProfileBin {
+	label := profileNumberText(lo)
+	if lo != hi {
+		close := ")"
+		if last {
+			close = "]"
+		}
+		label = "[" + label + ", " + profileNumberText(hi) + close
+	}
+	return gridProfileBin{label: label, count: count, lower: lo, upper: hi}
+}
+
 func (p *gridColumnProfile) summarizeNumbers(values []float64) {
 	// An exact accumulator avoids overflow and cancellation for mixed-scale
-	// doubles. A binary64 value spans bits -1074 through 1023, and a page
-	// of at most 500 observations needs nine additional carry bits.
+	// doubles. A binary64 value spans bits -1074 through 1023, and a window
+	// of at most 1,500 observations needs eleven additional carry bits.
 	var sum, term big.Float
 	sum.SetPrec(2112)
 	p.minimum, p.maximum = values[0], values[0]
@@ -236,7 +270,7 @@ func (p *gridColumnProfile) summarizeNumbers(values []float64) {
 	p.mean, _ = sum.Quo(&sum, term.SetInt64(int64(len(values)))).Float64()
 	lo, hi := p.minimum, p.maximum
 	if lo == hi {
-		p.bins = []gridProfileBin{{label: profileNumberText(lo), count: len(values)}}
+		p.bins = []gridProfileBin{gridNumericBin(lo, hi, len(values), true)}
 		return
 	}
 	// Interpolate across zero without subtracting opposite extremes.
@@ -255,11 +289,7 @@ func (p *gridColumnProfile) summarizeNumbers(values []float64) {
 	edges = append(edges, hi)
 	p.bins = make([]gridProfileBin, len(edges)-1)
 	for i := range p.bins {
-		close := ")"
-		if i == len(p.bins)-1 {
-			close = "]"
-		}
-		p.bins[i].label = "[" + profileNumberText(edges[i]) + ", " + profileNumberText(edges[i+1]) + close
+		p.bins[i] = gridNumericBin(edges[i], edges[i+1], 0, i == len(p.bins)-1)
 	}
 	for _, v := range values {
 		i := 0
@@ -274,53 +304,88 @@ func profileNumberText(number float64) string {
 	return strconv.FormatFloat(number, 'g', -1, 64)
 }
 
-func (p *gridColumnProfile) summarizeValues(values []gridProfileBin) {
-	// Preserve first appearance for ties, including high-cardinality IDs.
-	slices.SortStableFunc(values, func(a, b gridProfileBin) int { return b.count - a.count })
+func (p *gridColumnProfile) summarizeValues(values []gridProfileFrequency) {
+	// Keep the most frequent values in first-seen order for ties. A
+	// high-cardinality column only needs five ranks, not a full sort.
+	var top [gridProfileBars]gridProfileFrequency
+	for _, v := range values {
+		at := len(top) - 1
+		if v.count <= top[at].count {
+			continue
+		}
+		for at > 0 && v.count > top[at-1].count {
+			top[at] = top[at-1]
+			at--
+		}
+		top[at] = v
+	}
 	p.distinct = len(values)
-	n := len(values)
+	n := p.distinct
 	if n > gridProfileBars {
 		n = gridProfileBars - 1
 	}
-	for _, bin := range values[:n] {
-		// Count full strings before clipping. Quote control characters,
-		// whitespace and empty strings so that they remain recognizable.
-		// Retain suffixes to distinguish long names with the same prefix.
-		// Keep the unclipped text so a frequency can preview a condition.
-		bin.value = bin.label
-		count, prefix := 0, 0
-		for i := range bin.label {
-			if count == 35 {
-				prefix = i
-			}
-			if count == 48 {
-				end := len(bin.label)
-				for range 12 {
-					_, n := utf8.DecodeLastRuneInString(bin.label[:end])
-					end -= n
-				}
-				bin.label = bin.label[:prefix] + "…" + bin.label[end:]
-				p.shortened = true
-				break
-			}
-			count++
+	p.bins = make([]gridProfileBin, 0, min(p.distinct, gridProfileBars))
+	remaining := p.valid
+	for _, v := range top[:n] {
+		p.addProfileValue(gridProfileBin{label: v.text, count: v.count})
+		remaining -= v.count
+	}
+	if n < p.distinct {
+		p.bins = append(p.bins, gridProfileBin{others: p.distinct - n, count: remaining})
+	}
+}
+
+func (p *gridColumnProfile) addProfileValue(bin gridProfileBin) {
+	if bin.truncated {
+		// This is only a prefix. Never suggest its tail is the real
+		// suffix or store it as a filter operand.
+		p.shortened = true
+		prefix := gridShortLabel(bin.label, 47)
+		if prefix == bin.label {
+			prefix += "…"
 		}
-		bin.label = strconv.Quote(bin.label)
+		bin.label = strconv.Quote(prefix)
 		p.bins = append(p.bins, bin)
+		return
 	}
-	if n < len(values) {
-		other := gridProfileBin{others: len(values) - n}
-		for _, b := range values[n:] {
-			other.count += b.count
+	// Count full strings before clipping. Quote control characters,
+	// whitespace and empty strings so that they remain recognizable.
+	// Retain suffixes to distinguish long names with the same prefix.
+	// Keep the unclipped text so a frequency can preview a condition.
+	bin.value = bin.label
+	count, prefix := 0, 0
+	for i := range bin.label {
+		if count == 35 {
+			prefix = i
 		}
-		p.bins = append(p.bins, other)
+		if count == 48 {
+			end := len(bin.label)
+			for range 12 {
+				_, n := utf8.DecodeLastRuneInString(bin.label[:end])
+				end -= n
+			}
+			bin.label = bin.label[:prefix] + "…" + bin.label[end:]
+			p.shortened = true
+			break
+		}
+		count++
 	}
+	bin.label = strconv.Quote(bin.label)
+	p.bins = append(p.bins, bin)
 }
 
 func gridProfilePercent(count, total int) string {
 	if total == 0 {
 		return ""
 	}
-	rate := 100 * float64(count) / float64(total)
-	return strings.TrimSuffix(strconv.FormatFloat(rate, 'f', 1, 64), ".0") + "%"
+	rate := strconv.FormatFloat(100*float64(count)/float64(total), 'f', 1, 64)
+	// A single observation among 100,000 still exists. Likewise, one
+	// missing value prevents a nearly complete column from showing 100%.
+	switch {
+	case rate == "0.0" && count > 0:
+		return "<0.1%"
+	case rate == "100.0" && count < total:
+		return ">99.9%"
+	}
+	return strings.TrimSuffix(rate, ".0") + "%"
 }

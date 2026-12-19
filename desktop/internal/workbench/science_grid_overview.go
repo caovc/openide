@@ -220,13 +220,9 @@ func (o *gridOverview) navigate(event gfx.KeyEvent) gfx.EventResult {
 	return gfx.EventResult{Handled: true, Repaint: true}
 }
 
-// Looking through the schema never scans cells. Loaded statistics use the
-// accepted window. All matches and the source table read that one column
-// only when the window does not already contain every row of that scope.
-// Opening page statistics keeps that page. When a session is already
-// connected and the page is not the whole source table, one silent read
-// fills a second summary. The two scopes stay labeled apart. A source
-// table that does not fit in one read is not estimated from the page.
+// Looking through the schema never scans cells. An R profile receives
+// one bounded session summary. Other bridges use a single column read if
+// the complete source fits, without replacing the accepted page.
 func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
 	o, lang := &g.overview, g.language
 	title := i18n.Shared(lang, "desktop.science.grid.overview")
@@ -241,6 +237,9 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 		}
 	}
 	if !o.open {
+		// A scan may hold up to 100,000 source positions. Closing the
+		// popover releases the answer and invalidates pending tokens.
+		o.profile, o.duplicateScan, o.duplicateOpen = nil, nil, false
 		return
 	}
 	bounds := c.Bounds()
@@ -379,13 +378,16 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 			index = absolute - g.page.ColumnOffset - 1
 			profile := g.profileLabel()
 			if a.gridOverviewAction(c.Part("statistics"), profile, icons.ChartColumn, icons.ChevronRight, false) {
+				a.performed("science.grid.profile.open", surfaceButton)
 				o.showProfile(g, index)
-				if req, remote := g.prepareWholeProfile(a.gridUsingSAS()); remote && !busy && a.gridProfileCanRead() {
+				if a.columnRangeReady(g) {
+					// The R session accepts one request at a time. A second
+					// concurrent table read would suppress the profile reply.
+					a.offerColumnProfile(g, busy, send)
+				} else if req, remote := g.prepareWholeProfile(a.gridUsingSAS()); remote && !busy && a.gridProfileCanRead() {
 					g.armWholeProfile(req)
 					send(req)
 				}
-				// Every matching row, including rows outside this page.
-				a.offerColumnProfile(g, busy, send)
 			}
 			pick := g.selectColumnLabel()
 			chosen := a.gridOverviewAction(c.Part("select-column"), pick, icons.Columns2, icons.CornerDownRight, g.Len() == 0)
@@ -397,7 +399,7 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 				g.startCells(g.Len()-1, index+1, true)
 				g.extendCells(0, index+1)
 				g.state.Scroll.ScrollTo(0)
-				c.Canvas().RequestFocusOnce(g.state.Rows().At(0))
+				g.focusLoadedRow(c.Canvas(), 0)
 			}
 		})
 	})
@@ -411,7 +413,7 @@ func (a *App) gridOverviewOrder(c ui.C, g *scienceGrid) {
 		for i, order := range orders {
 			button := ui.Button(c.Part("catalog-order-"+strconv.Itoa(i)), gridOverviewOrderLabel(lang, order)).Small().Grow(1).Tooltip(hint)
 			if order == o.order {
-				button = button.Color(a.colors.Accent)
+				button = button.Ghost().Background(a.colors.Selection).Color(a.colors.Text)
 			} else {
 				button = button.Ghost()
 			}

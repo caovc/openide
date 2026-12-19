@@ -75,25 +75,38 @@ func TestScienceGridMenu(t *testing.T) {
 	key := func(k gfx.Key) { t.Helper(); must(driver.Key(k, 0)); pump() }
 	const actions = "desktop.scienceGrid.actions"
 	const overview = "desktop.science.grid.overview"
-	pump()
-	click(actions)
-	for _, name := range []string{"desktop.science.grid.copySelection", "desktop.scienceGrid.copyCell", "desktop.scienceGrid.copy", "desktop.scienceGrid.exportCSV", "desktop.scienceGrid.exportTSV"} {
-		if row := hit(name); !row.Disabled || row.Role != gfx.RoleMenuItem {
-			t.Fatalf("empty selection should disable %s", name)
+	const options = "desktop.science.grid.analysis.exportOptions"
+	const csv, tsv = "desktop.scienceGrid.exportCSV", "desktop.scienceGrid.exportTSV"
+	visible := func(name string, width, height float32, disabled bool) {
+		t.Helper()
+		h := hit(name)
+		r := h.Bounds
+		if h.Role != gfx.RoleMenuItem || h.Disabled != disabled || r.X < 0 || r.Y < 0 || r.Height < 18 || r.Width <= 0 || r.X+r.Width > width || r.Y+r.Height > height {
+			t.Fatalf("expected menu item %s (disabled=%v) visible at %gx%g, got %+v", name, disabled, width, height, h)
 		}
 	}
-	if !hit("desktop.science.grid.showRowNames").Checked || hit("desktop.science.grid.includeRowNames").Checked {
-		t.Fatal("row names should be visible and omitted from exports by default")
+	pump()
+	click(actions)
+	for _, name := range []string{"desktop.science.grid.copySelection", "desktop.scienceGrid.copyCell", "desktop.scienceGrid.copy", csv, tsv, "desktop.science.result.export"} {
+		visible(name, 760, 500, true)
+	}
+	if !hit("desktop.science.grid.showRowNames").Checked {
+		t.Fatal("row names should be visible by default")
+	}
+	click(options)
+	if hit("desktop.science.grid.includeRowNames").Checked {
+		t.Fatal("row names should be omitted from exports by default")
 	}
 	click("desktop.science.grid.includeRowNames")
 	if !g.includeRowNames() || g.hideRowNames {
 		t.Fatal("exporting row names changed their display")
 	}
+	click("desktop.scienceGrid.omitHeaders")
+	key(gfx.KeyLeft)
 	click("desktop.science.grid.showRowNames")
 	if !g.hideRowNames || !g.includeRowNames() {
 		t.Fatal("hiding row names changed their export")
 	}
-	click("desktop.scienceGrid.omitHeaders")
 	click("desktop.scienceGrid.spacious")
 	if !g.actionsOpen || !g.export.omitHeaders || !g.wideRows || !hit("desktop.scienceGrid.spacious").Checked {
 		t.Fatal("toggling a display or export option dismissed the menu or lost its check mark")
@@ -133,15 +146,45 @@ func TestScienceGridMenu(t *testing.T) {
 	if g.active != 4 || g.selected.Len() != 4 {
 		t.Fatalf("filtered row index was mistaken for column index: active=%d", g.active)
 	}
+	// A grid without a project exercises the real menu actions but cannot open
+	// a system save dialog. Both commands should be usable without scrolling.
+	for _, name := range []string{csv, tsv} {
+		click(actions)
+		visible(name, 760, 500, false)
+		click(name)
+		if g.actionsOpen || g.selected.Len() != 4 {
+			t.Fatalf("clicking %s did not close the menu and preserve the selection", name)
+		}
+	}
+	// At very short heights the menu scrolls independently of the table.
+	must(driver.Resize(760, 320))
+	pump()
+	for _, name := range []string{csv, tsv} {
+		click(actions)
+		if name == csv {
+			point := center(hit("desktop.science.grid.copySelection").Bounds)
+			must(driver.Scroll(gfx.ScrollEvent{X: point.X, Y: point.Y, DeltaY: 500, Precise: true}))
+			pump()
+		} else {
+			key(gfx.KeyDown)
+			key(gfx.KeyEnd)
+		}
+		visible(name, 760, 320, false)
+		click(name)
+		if g.actionsOpen || g.selected.Len() != 4 {
+			t.Fatalf("could not activate %s after scrolling", name)
+		}
+	}
 	g.export.pending = g.selection()
 	must(driver.Resize(280, 500))
 	pump()
 	click(actions)
-	for _, name := range []string{"desktop.scienceGrid.raw", "desktop.scienceGrid.omitHeaders", "desktop.scienceGrid.exportCSV", "desktop.scienceGrid.exportTSV"} {
-		row := hit(name)
-		if !row.Disabled || row.Bounds.X < 0 || row.Bounds.X+row.Bounds.Width > 280 {
-			t.Fatalf("pending export option %s unavailable or out of bounds: %+v", name, row)
-		}
+	for _, name := range []string{csv, tsv} {
+		visible(name, 280, 500, true)
+	}
+	click(options)
+	for _, name := range []string{"desktop.scienceGrid.raw", "desktop.scienceGrid.omitHeaders"} {
+		visible(name, 280, 500, true)
 	}
 	key(gfx.KeyEscape)
 	if g.actionsOpen {
@@ -156,6 +199,7 @@ func TestScienceGridMenu(t *testing.T) {
 	g.accept(plain, datasession.Request{}, a.language())
 	must(driver.Paint())
 	click(actions)
+	click(options)
 	for _, name := range []string{"desktop.science.grid.headers", "desktop.science.grid.showRowNames", "desktop.science.grid.includeRowNames"} {
 		for _, row := range driver.Snapshot().Hits {
 			if row.Label == i18n.Shared(a.language(), name) {

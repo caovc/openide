@@ -9,10 +9,23 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
-// sameGridOrder reports whether two accepted requests use the same sort.
-// Filters and the search text are not part of that order.
-func sameGridOrder(a, b datasession.Request) bool {
-	return a.SortColumn == b.SortColumn && a.Descending == b.Descending && slices.Equal(a.SortKeys, b.SortKeys)
+// A pin is tied to an accepted result position. The same sort can
+// produce a different record after a search, filter, or source change.
+func (g *scienceGrid) retainsFrozenRow(page *datasession.Table, req datasession.Request) bool {
+	before, previous := g.page, g.request
+	local := g.frozenLocal()
+	if local < 0 || req.Refresh || !frozenRowOnPage(page, g.frozenRow) ||
+		previous.Query != req.Query || !sameGridFilters(previous.Filters, req.Filters) ||
+		previous.SortColumn != req.SortColumn || previous.Descending != req.Descending ||
+		!slices.Equal(previous.SortKeys, req.SortKeys) || !gridSourceRowShape(before, page) {
+		return false
+	}
+	next := g.frozenRow - 1 - page.Offset
+	if len(before.SourceRows) != 0 {
+		return before.SourceRows[local] > 0 && before.SourceRows[local] == page.SourceRows[next]
+	}
+	return len(before.RowNames) == 0 && len(page.RowNames) == 0 ||
+		local < len(before.RowNames) && next < len(page.RowNames) && before.RowNames[local] == page.RowNames[next]
 }
 
 // gridTableSource serves Viva in display order. Callers of scienceGrid.Cell
@@ -135,6 +148,44 @@ func (g *scienceGrid) tableSlot(row int) int {
 	return row - 1
 }
 
+// Viva indexes its selection by scrolling slot. The grid indexes records
+// by loaded row for copying, exporting, and following source identities.
+// Without a pin the two share one selection. With a pin, translate only
+// after a selection or window change, never as part of painting the cells.
+func (g *scienceGrid) syncGridSelection() {
+	if g.frozenLocal() < 0 {
+		g.state.Selection = &g.selected
+		return
+	}
+	g.bodySelected.Clear()
+	for row := range g.selected.All() {
+		if slot := g.tableSlot(row); slot >= 0 {
+			g.bodySelected.Add(slot)
+		}
+	}
+	g.state.Selection = &g.bodySelected
+}
+
+func (g *scienceGrid) readGridSelection() {
+	if !g.state.Changed() || g.state.Selection != &g.bodySelected {
+		return
+	}
+	g.selected.Clear()
+	for slot := range g.bodySelected.All() {
+		g.selected.Add(g.dataRow(slot))
+	}
+}
+
+func (g *scienceGrid) cursorRow() int {
+	if slot := g.state.Selected(); slot >= 0 {
+		return g.dataRow(slot)
+	}
+	if pin := g.frozenLocal(); pin >= 0 && g.selected.Has(pin) {
+		return pin
+	}
+	return -1
+}
+
 func (g *scienceGrid) rowFrozen(row int) bool {
 	return g.frozenLocal() == row
 }
@@ -146,12 +197,16 @@ func (g *scienceGrid) toggleFrozenRow(row int) {
 	if g.page == nil || row < 0 || row >= g.Len() {
 		return
 	}
+	cursor := g.cursorRow()
 	absolute := g.page.Offset + row + 1
 	if g.frozenRow == absolute {
 		g.frozenRow = 0
-		return
+	} else {
+		g.frozenRow = absolute
 	}
-	g.frozenRow = absolute
+	g.syncGridSelection()
+	g.state.Select(-1)
+	g.state.Select(g.tableSlot(cursor))
 }
 
 // toggleFrozenColumn pins one business column after the row index, or
@@ -236,11 +291,11 @@ func (g *scienceGrid) gridFreezeMenu(menu *ui.MenuItems, column int) {
 	if g.page == nil || column < 1 || column > len(g.page.Columns) {
 		return
 	}
-	key := "desktop.science.grid.context.freezeColumn"
+	label := i18n.Shared(g.language, "desktop.science.grid.context.freezeColumn")
 	if g.columnFrozen(column) {
-		key = "desktop.science.grid.context.unfreezeColumn"
+		label = i18n.Shared(g.language, "desktop.science.grid.context.unfreezeColumn")
 	}
-	if menu.Item(i18n.Shared(g.language, key)).Icon(icons.Pin).Clicked() {
+	if menu.Item(label).Icon(icons.Pin).Clicked() {
 		g.toggleFrozenColumn(column)
 	}
 }
@@ -249,11 +304,11 @@ func (g *scienceGrid) gridFreezeRowMenu(menu *ui.MenuItems, row int) {
 	if g.page == nil || row < 0 || row >= g.Len() {
 		return
 	}
-	key := "desktop.science.grid.context.freezeRow"
+	label := i18n.Shared(g.language, "desktop.science.grid.context.freezeRow")
 	if g.rowFrozen(row) {
-		key = "desktop.science.grid.context.unfreezeRow"
+		label = i18n.Shared(g.language, "desktop.science.grid.context.unfreezeRow")
 	}
-	if menu.Item(i18n.Shared(g.language, key)).Icon(icons.Pin).Clicked() {
+	if menu.Item(label).Icon(icons.Pin).Clicked() {
 		g.toggleFrozenRow(row)
 	}
 }

@@ -94,6 +94,15 @@ func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridCon
 		g.headings[frozenData].rect = rect
 		canvas.Fill(gfx.Rect{X: rect.X - 1, Y: rect.Y, Width: 1, Height: rect.Height}, dc.Fade(a.theme.Border))
 		a.drawColumnHeader(dc, g, frozenData, controls)
+		// The scrolling body is clipped to the right of this column.
+		marks := dc.Rect
+		marks.X, marks.Width = rect.X, min(rect.Width, marks.Right()-rect.X)
+		if marks.Width > 0 {
+			canvas.Clip(marks)
+			a.drawGridColumnMarks(dc, g, marks)
+			a.drawGridCells(dc, g, marks, frozenData)
+			canvas.Unclip()
+		}
 	}
 	band := dc.Rect
 	band.X += pinned
@@ -137,8 +146,8 @@ func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridCon
 	if g.find.open {
 		a.drawGridMatches(dc, g, band)
 	}
-	a.drawGridOutliers(dc, g, band)
-	a.drawGridCells(dc, g, band)
+	a.drawGridColumnMarks(dc, g, band)
+	a.drawGridCells(dc, g, band, 0)
 	canvas.Unclip()
 	a.drawFrozenRow(dc, g, controls)
 }
@@ -204,10 +213,32 @@ func (a *App) paintFrozenCell(dc *ui.DrawContext, g *scienceGrid, controls gridC
 	canvas := dc.Canvas
 	text := g.Cell(row, column)
 	canvas.Clip(hit)
+	if g.outlierCell(row, column) {
+		canvas.Fill(cell, a.gridOutlierColor(dc))
+	} else if tint, ok := a.gridScaleCell(g, row, column); ok {
+		canvas.Fill(cell, dc.Fade(tint))
+	}
+	if g.selected.Has(row) {
+		left, right := g.cellColumns()
+		if g.cells.anchorColumn == 0 {
+			canvas.Fill(cell, dc.Fade(a.colors.Selection))
+		} else if column >= left && column <= right {
+			ink, tint := a.gridSelectionColors(dc, g)
+			canvas.Fill(cell, tint)
+			canvas.RoundedOutline(cell, 0, 1.5, ink)
+		}
+	}
 	box := cell
-	box.X += 8
-	box.Width = max(cell.Width-16, 0)
-	canvas.Label(text, box, gfx.TextStyle{Size: a.theme.Metrics.FontSizeM, Color: dc.Fade(a.colors.Text)})
+	metrics := a.theme.Metrics
+	box.X += metrics.GapItem
+	box.Width = max(cell.Width-2*metrics.GapItem, 0)
+	if g.columns[column].Alignment == ui.TableAlignRight {
+		if width := canvas.TextWidth(text, metrics.FontSizeM); width < box.Width {
+			box.X += box.Width - width
+			box.Width = width
+		}
+	}
+	canvas.Label(text, box, gfx.TextStyle{Size: metrics.FontSizeM, Color: dc.Fade(a.colors.Text)})
 	canvas.Unclip()
 	canvas.HitWithOptions(controls.frozen.At(column), hit, text, gfx.HitOptions{Role: gfx.RoleGridCell})
 }
@@ -255,12 +286,26 @@ func (a *App) drawGridMatches(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect)
 	}
 }
 
+func (a *App) gridOutlierColor(dc *ui.DrawContext) gfx.Color {
+	wash := dc.Fade(a.colors.Deleted)
+	wash.Alpha *= 0.22
+	return wash
+}
+
 // A finite value on the fence is not in the summary's marked rows, so this
-// wash never covers that boundary. The tint follows the open page summary
+// wash never covers that boundary. The tint follows the selected summary
 // only, and it skips the row index and columns that are not on screen.
-func (a *App) drawGridOutliers(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect) {
-	column, ok := g.outlierColumn()
-	if !ok || column >= len(g.headings) {
+func (a *App) drawGridColumnMarks(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect) {
+	if column := g.scaleColumn(); column > 0 {
+		a.drawGridTint(dc, g, band, column, true)
+	}
+	if column, ok := g.outlierColumn(); ok {
+		a.drawGridTint(dc, g, band, column, false)
+	}
+}
+
+func (a *App) drawGridTint(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect, column int, scale bool) {
+	if column >= len(g.headings) {
 		return
 	}
 	rect := g.headings[column].rect
@@ -274,11 +319,16 @@ func (a *App) drawGridOutliers(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect
 	defer canvas.Unclip()
 	first := max(0, int(g.state.Scroll.Offset/g.rowHeight()))
 	end := min(g.tableLen(), first+int(band.Height/g.rowHeight())+2)
-	wash := dc.Fade(a.colors.Deleted)
-	wash.Alpha *= 0.22
+	wash := a.gridOutlierColor(dc)
 	for row := first; row < end; row++ {
 		source := g.dataRow(row)
-		if !g.outlierCell(source, column) {
+		if scale {
+			tint, valid := a.gridScaleCell(g, source, column)
+			if !valid {
+				continue
+			}
+			wash = dc.Fade(tint)
+		} else if !g.outlierCell(source, column) {
 			continue
 		}
 		cell, ok := g.cellRect(source, column)
@@ -320,6 +370,9 @@ func (a *App) drawColumnHeader(dc *ui.DrawContext, g *scienceGrid, column int, c
 	}
 	icon, color := a.scienceColumnIcon(g.page.Columns[column-1])
 	canvas.DrawIcon(icon, gfx.Rect{X: rect.X + 8, Y: center - 7, Width: 14, Height: 14}, dc.Fade(color))
+	if column == g.scaleColumn() {
+		canvas.Fill(gfx.Rect{X: rect.X + 2, Y: rect.Y + rect.Height - 2, Width: rect.Width - 4, Height: 2}, dc.Fade(a.colors.Accent))
+	}
 	text := gfx.Rect{X: rect.X + gridHeaderStart, Y: center - 10, Width: rect.Width - gridHeaderInset - h.sortWidth(), Height: 20}
 	canvas.Label(h.title, text, gfx.TextStyle{Color: dc.Fade(a.colors.Text), Size: m.FontSizeM, Weight: gfx.WeightMedium})
 	if h.label != "" {

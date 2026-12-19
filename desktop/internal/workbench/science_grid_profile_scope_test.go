@@ -10,6 +10,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/uistyle"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
@@ -503,10 +504,13 @@ func TestScienceGridProfileWideMinimum(t *testing.T) {
 	}
 }
 
+// A provider without columnProfile keeps its single bounded column read.
+// TestScienceGridAnalysisOneRead covers the R session on the same fixture.
 func TestScienceGridProfileWholeView(t *testing.T) {
 	page := gridProfileFixture()
 	page.Rows = page.Rows[:100]
 	a, tab := openScoreGrid(page, datasession.Request{Op: "table", Name: page.Name, Limit: 100, ColumnLimit: 30})
+	a.project.science.provider = &integrations.SAS
 	a.project.science.client = new(datasession.Client)
 	g := &tab.grid
 	var sent []datasession.Request
@@ -549,22 +553,11 @@ func TestScienceGridProfileWholeView(t *testing.T) {
 	must(driver.Type("net"))
 	must(driver.Pump())
 	click(i18n.Shared(i18n.English, "desktop.science.grid.profile.open"))
-	var source datasession.Request
-	profiles := 0
-	for _, req := range sent {
-		switch req.Op {
-		case "table":
-			source = req
-		case "columnProfile":
-			profiles++
-			if req.Code != "" || req.ProfileColumn != 3 || req.Limit != 0 || req.Offset != 0 {
-				t.Fatalf("column profile request: %+v", req)
-			}
-		default:
-			t.Fatalf("unexpected profile request %s", req.Op)
-		}
+	if len(sent) != 1 {
+		t.Fatalf("source read from the first page: %+v", sent)
 	}
-	if profiles != 1 || source.Op != "table" || source.Limit != 120 || source.ColumnOffset != 2 || source.ColumnLimit != 1 || !source.Silent || len(g.page.Rows) != 100 {
+	source := sent[0]
+	if source.Op != "table" || source.Limit != 120 || source.ColumnOffset != 2 || source.ColumnLimit != 1 || !source.Silent || len(g.page.Rows) != 100 {
 		t.Fatalf("source read from the first page: %+v rows %d", sent, len(g.page.Rows))
 	}
 	pageNote := i18n.SharedFormat(i18n.English, "desktop.science.grid.profile.scope", map[string]string{"rows": "100"})

@@ -45,6 +45,7 @@ func (tab *scienceTableTab) markStale() {
 	g.resetScroll()
 	g.resetSelectionTools()
 	g.catalog = gridCatalog{}
+	g.scale, g.scaleRead = nil, gridColumnRange{}
 	g.stale, g.refreshFailed = true, false
 	g.export.invalidate()
 	g.scienceQuery = scienceQuery{}

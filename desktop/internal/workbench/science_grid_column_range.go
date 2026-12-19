@@ -26,7 +26,7 @@ type gridColumnRange struct {
 	truncated    bool
 	failed       bool
 	hasEndpoints bool
-	rows         int
+	rows, valid  int
 	minimum      float64
 	maximum      float64
 }
@@ -57,13 +57,17 @@ func (g *scienceGrid) columnRangeRequest() (datasession.Request, bool) {
 	if p.columnRange.token != 0 || p.columnRange.answered {
 		return datasession.Request{}, false
 	}
-	p.columnRange.token = scienceColumnRangeToken.Add(1)
+	return g.newColumnRangeRequest(&p.columnRange, p.absolute), true
+}
+
+func (g *scienceGrid) newColumnRangeRequest(r *gridColumnRange, absolute int) datasession.Request {
+	r.token = scienceColumnRangeToken.Add(1)
 	return datasession.Request{
-		Op: "columnRange", Name: page.Name, PreviewID: page.PreviewID,
-		RangeColumn: p.absolute, RangeToken: p.columnRange.token,
+		Op: "columnRange", Name: g.page.Name, PreviewID: g.page.PreviewID,
+		RangeColumn: absolute, RangeToken: r.token,
 		Environment: g.request.Environment, ObjectPath: append([]int(nil), g.request.ObjectPath...),
 		StableOnly: true, Silent: true,
-	}, true
+	}
 }
 
 func (a *App) offerColumnRange(g *scienceGrid, busy bool, send func(datasession.Request)) {
@@ -75,19 +79,11 @@ func (a *App) offerColumnRange(g *scienceGrid, busy bool, send func(datasession.
 	}
 }
 
-func (p *gridProfileView) acceptColumnRange(req datasession.Request, reply datasession.Response) bool {
-	if p == nil || req.Op != "columnRange" || req.RangeToken == 0 || req.RangeToken != p.columnRange.token {
+func (r *gridColumnRange) accept(req datasession.Request, reply datasession.Response) bool {
+	if r == nil || req.Op != "columnRange" || req.RangeToken == 0 || req.RangeToken != r.token {
 		return false
 	}
-	r := &p.columnRange
-	r.token = 0
-	r.answered = true
-	r.known = false
-	r.truncated = false
-	r.failed = false
-	r.hasEndpoints = false
-	r.rows = 0
-	r.minimum, r.maximum = 0, 0
+	*r = gridColumnRange{answered: true}
 	if reply.Interrupted {
 		return true
 	}
@@ -105,8 +101,11 @@ func (p *gridProfileView) acceptColumnRange(req datasession.Request, reply datas
 	}
 	minimum, minOK := finiteColumnEndpoint(got.Minimum)
 	maximum, maxOK := finiteColumnEndpoint(got.Maximum)
-	if !minOK || !maxOK {
+	if !minOK || !maxOK || minimum > maximum {
 		return true
+	}
+	if got.Numeric && got.Valid != nil && *got.Valid > 0 && *got.Valid <= r.rows {
+		r.valid = *got.Valid
 	}
 	r.minimum, r.maximum = minimum, maximum
 	r.hasEndpoints = true
@@ -119,10 +118,14 @@ func (a *App) receiveScienceColumnRange(p *project, tab *scienceTableTab, req da
 	}
 	g := &tab.grid
 	profile := g.overview.profile
-	if profile == nil || g.page == nil || g.stale || g.page.Stale || g.page.Name != req.Name || g.page.PreviewID != req.PreviewID {
+	if g.page == nil || g.page != tab.page || g.stale || g.page.Stale || g.page.Name != req.Name || g.page.PreviewID != req.PreviewID {
 		return
 	}
-	if !profile.acceptColumnRange(req, reply) {
+	if req.RangeToken != 0 && req.RangeToken == g.scaleRead.token {
+		a.acceptScaleRead(g, req, reply)
+		return
+	}
+	if profile == nil || profile.absolute != req.RangeColumn || !profile.columnRange.accept(req, reply) {
 		return
 	}
 	if profile.columnRange.failed {
@@ -130,9 +133,7 @@ func (a *App) receiveScienceColumnRange(p *project, tab *scienceTableTab, req da
 	}
 }
 
-// gridColumnRange shows the session's endpoints, or that the session stopped
-// or found none. It does not color cells, draw a scale, or read the page's
-// minimum and maximum.
+// A scale requires an explicit opt-in, even after a successful source read.
 func (a *App) gridColumnRange(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
 	if !a.columnRangeReady(g) {
 		return
@@ -143,9 +144,14 @@ func (a *App) gridColumnRange(c ui.C, g *scienceGrid, busy bool, send func(datas
 	asked := g.overview.profile.columnRange.token != 0 || g.overview.profile.columnRange.answered
 	ui.Column(c.Part("column-range")).FillWidth().Gap(4).Shrink(0).Children(func() {
 		if ui.Button(c.Part("ask"), label).Small().Tooltip(hint).Disabled(busy || asked).Clicked() {
-			a.offerColumnRange(g, busy, send)
+			if source := g.profileScaleRange(); source.hasEndpoints {
+				g.overview.profile.columnRange = source
+			} else {
+				a.offerColumnRange(g, busy, send)
+			}
 		}
 		a.gridColumnRangeNote(c, g)
+		a.gridScaleButton(c, g)
 	})
 }
 
@@ -172,5 +178,5 @@ func (a *App) gridColumnRangeNote(c ui.C, g *scienceGrid) {
 	default:
 		return
 	}
-	ui.Paragraph(c.Part("note"), text, 0).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
+	ui.Paragraph(c, text, 0).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
 }

@@ -24,6 +24,10 @@ func (a *App) drawScienceGrid(c ui.C, p *project, tab *scienceTableTab) {
 		return
 	}
 	a.scienceGridPage(c, g, s.busy, func(request datasession.Request) {
+		if request.Op == "columnProfile" || request.Op == "duplicateGroups" {
+			a.postGridAnalysis(p, tab, request)
+			return
+		}
 		if request.ScrollRows {
 			a.postScienceScroll(p, tab, request)
 			return
@@ -37,6 +41,13 @@ func (a *App) drawScienceGrid(c ui.C, p *project, tab *scienceTableTab) {
 func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(datasession.Request)) {
 	page := g.page
 	send := func(request datasession.Request) {
+		// A queued scope change may become ready on an idle paint. Viva
+		// runs After for pointer/key events only. Use the same UI-thread
+		// dispatcher as viewport reads for these one-shot requests.
+		if request.Op == "columnProfile" || request.Op == "duplicateGroups" {
+			dispatch(request)
+			return
+		}
 		c.After(func() {
 			if g.page == page && (!g.stale || request.Op == "table" && request.Refresh) {
 				dispatch(request)
@@ -52,6 +63,7 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 			a.scienceGridExportPreview(c.Part("export-preview"), g, send)
 			a.gridResultProgress(c, g)
 			a.scienceGridSummary(c.Part("summary"), g, busy, send)
+			a.gridScaleLegend(c, g)
 			if g.continuous && g.scrollError != "" {
 				a.scienceGridScrollNotice(c.Part("scroll-error"), g, busy)
 			}

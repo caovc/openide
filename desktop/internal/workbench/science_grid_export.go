@@ -283,6 +283,7 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
 	ui.Menu(c, trigger, &g.actionsOpen, func(menu *ui.MenuItems) {
 		width := min(float32(328), max(128, c.Bounds().Width-16))
 		menu.WidthRange(min(width, 240), width)
+		menu.RowHeight(24)
 		selected := g.selected.Len() != 0
 		_, cell := g.currentCell()
 		if menu.Item(i18n.Shared(lang, "desktop.science.grid.copySelection")).Icon(icons.Copy).Keys(ui.Primary, "c").Disabled(!selected).Clicked() {
@@ -314,7 +315,7 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
 		}
 		if menu.Item(selectAll).Icon(icons.SquareDashedMousePointer).Keys(ui.Primary, "a").Disabled(g.Len() == 0).Clicked() {
 			g.selectPage()
-			c.Canvas().RequestFocusOnce(g.state.Rows().At(max(g.currentRow(), 0)))
+			g.focusLoadedRow(c.Canvas(), max(g.currentRow(), 0))
 		}
 
 		menu.Separator()
@@ -356,20 +357,23 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
 			menu.Label(i18n.Shared(lang, "desktop.scienceGrid.export"))
 		}
 		pending := g.export.pending != nil || g.export.result != nil
-		if hasRowNames && menu.Item(i18n.Shared(lang, "desktop.science.grid.includeRowNames")).Checked(g.export.includeRowNames).Disabled(pending).Toggled() {
-			g.export.includeRowNames = !g.export.includeRowNames
-		}
-		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.omitHeaders")).Checked(g.export.omitHeaders).Disabled(pending).Toggled() {
-			g.export.omitHeaders = !g.export.omitHeaders
-		}
-		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.raw")).Description(i18n.Shared(lang, "desktop.science.grid.trustedOnly")).
-			Checked(g.export.raw).Disabled(pending).Toggled() {
-			g.export.raw = !g.export.raw
-		}
-		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.distinguishEmpty")).Description(i18n.Shared(lang, "desktop.scienceGrid.distinguishEmptyHint")).
-			Checked(g.export.distinguishEmpty).Disabled(pending).Toggled() {
-			g.export.distinguishEmpty = !g.export.distinguishEmpty
-		}
+		menu.Sub(i18n.Shared(lang, "desktop.science.grid.analysis.exportOptions"), func(sub *ui.MenuItems) {
+			sub.WidthRange(min(width, 240), width)
+			if hasRowNames && sub.Item(i18n.Shared(lang, "desktop.science.grid.includeRowNames")).Checked(g.export.includeRowNames).Disabled(pending).Toggled() {
+				g.export.includeRowNames = !g.export.includeRowNames
+			}
+			if sub.Item(i18n.Shared(lang, "desktop.scienceGrid.omitHeaders")).Checked(g.export.omitHeaders).Disabled(pending).Toggled() {
+				g.export.omitHeaders = !g.export.omitHeaders
+			}
+			if sub.Item(i18n.Shared(lang, "desktop.scienceGrid.raw")).Description(i18n.Shared(lang, "desktop.science.grid.trustedOnly")).
+				Checked(g.export.raw).Disabled(pending).Toggled() {
+				g.export.raw = !g.export.raw
+			}
+			if sub.Item(i18n.Shared(lang, "desktop.scienceGrid.distinguishEmpty")).Description(i18n.Shared(lang, "desktop.science.grid.exportPreview.encodingScope")).
+				Checked(g.export.distinguishEmpty).Disabled(pending).Toggled() {
+				g.export.distinguishEmpty = !g.export.distinguishEmpty
+			}
+		}).Icon(icons.Settings)
 		if menu.Item(i18n.Shared(lang, "desktop.science.grid.exportPreview.open")).Icon(icons.Eye).Disabled(pending || g.page == nil).Clicked() {
 			a.performed("science.grid.exportPreview", surfaceMenu)
 			if g.export.preview.scope == gridExportScopeSelection && g.selected.Len() == 0 {

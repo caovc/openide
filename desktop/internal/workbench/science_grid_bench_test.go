@@ -109,3 +109,70 @@ func BenchmarkScienceGridScroll(b *testing.B) {
 		})
 	}
 }
+
+// Measure the work added by an active scale at the R scroll cache limit.
+// Rebuilding levels happens on window acceptance. Painting touches only
+// the currently visible rows, even when the source has 100,000 records.
+func BenchmarkScienceGridScale(b *testing.B) {
+	g := benchmarkGrid(1500)
+	g.page.Total = 100_000
+	r := gridColumnRange{hasEndpoints: true, minimum: 1, maximum: 2_500_000, valid: g.page.Total, rows: g.page.Total}
+	if !g.enableScale(2, r) {
+		b.Fatal("missing source scale")
+	}
+	a := &App{}
+	a.theme, a.colors = lightLook()
+	b.Run("window-1500", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			g.refreshScale()
+		}
+	})
+	b.Run("visible-20", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			for row := range 20 {
+				if _, ok := a.gridScaleCell(g, row, 2); !ok {
+					b.Fatal("visible cell lost its scale")
+				}
+			}
+		}
+	})
+}
+
+// Separate the bounded local page calculation from the remote result;
+// the latter is a reply of at most 32 labels, never 100,000 cell strings.
+func BenchmarkScienceGridFrequencies(b *testing.B) {
+	for _, distinct := range []int{4, 1500} {
+		b.Run("loaded-"+strconv.Itoa(distinct), func(b *testing.B) {
+			page := benchmarkGrid(1500).page
+			for i := range page.Rows {
+				value := strconv.Itoa(i % distinct)
+				page.Rows[i][0] = &value
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				p := profileGridColumn(page, 0, gridProfileValues)
+				if p.distinct != distinct || len(p.bins) != min(gridProfileBars, distinct) {
+					b.Fatal("missing local frequencies")
+				}
+			}
+		})
+	}
+	b.Run("source-100000", func(b *testing.B) {
+		distinct := 100_000
+		answer := datasession.ColumnProfile{Distinct: &distinct, MoreValues: true}
+		for i := range 32 {
+			answer.Counts = append(answer.Counts, datasession.ProfileCount{Value: strconv.Itoa(i), Count: 1})
+		}
+		b.ReportAllocs()
+		for b.Loop() {
+			p := gridMatchedProfile{}
+			p.valid = distinct
+			p.frequencies(&answer)
+			if len(p.bins) != gridProfileBars || p.bins[4].count != distinct-4 {
+				b.Fatal("incomplete frequency total")
+			}
+		}
+	})
+}

@@ -17,8 +17,8 @@ func (a *App) scienceGridFindButton(c ui.C, g *scienceGrid) {
 	}
 	if g.find.restoreFocus {
 		g.find.restoreFocus = false
-		if row := g.currentRow(); !disabled && row >= 0 && row < g.Len() && (!g.inspecting || g.viewport >= 580) {
-			c.Canvas().RequestFocusOnce(g.state.Rows().At(row))
+		if !disabled && (!g.inspecting || g.viewport >= 580) {
+			g.focusLoadedRow(c.Canvas(), g.currentRow())
 		}
 	}
 }

@@ -62,16 +62,10 @@ func (g *scienceGrid) querySummary(lang i18n.Language) gridQuerySummary {
 		}
 		count := strconv.Itoa(g.page.Total)
 		if n := g.page.SourceTotal; n != nil {
-			status.matches = count + " / " + strconv.Itoa(*n)
 			if *n > 0 {
-				pct := strconv.FormatFloat(100*float64(g.page.Total)/float64(*n), 'f', 1, 64)
-				if pct == "0.0" && g.page.Total != 0 {
-					pct = "<0.1"
-				}
-				if pct == "100.0" && g.page.Total < *n {
-					pct = ">99.9"
-				}
-				status.matches += "  (" + strings.TrimSuffix(pct, ".0") + "%)"
+				status.matches = profileShare(g.page.Total, *n)
+			} else {
+				status.matches = count + " / " + strconv.Itoa(*n)
 			}
 		} else {
 			status.matches = i18n.SharedFormat(lang, "desktop.science.grid.unknownCount", map[string]string{"count": count})

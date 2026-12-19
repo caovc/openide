@@ -2,7 +2,7 @@
 
 要核对两列同名的评分，先用**列概览**查列号和标签。想在保留所有行的情况下找一个值，用**表内查找**。拿到目标记录后，可直接比较两三格文本、统计选区，或用同一列的多个值起草筛选条件。
 
-本页与[数据表 75 项验收清单](openide-grid-gap.md)配合使用。JB 编号记录 JetBrains 视角，重叠项只排一次开发计划。21 项中，**8 项已有、13 项部分实现、0 项缺失**。状态指 OpenIDE 只读网格在下文指定范围内的实现情况，各平台实测另记。
+本页与[数据表 75 项验收清单](openide-grid-gap.md)配合使用。JB 编号记录 JetBrains 视角，重叠项只排一次开发计划。21 项中，**11 项已有、10 项部分实现、0 项缺失**。状态指 OpenIDE 只读网格在下文指定范围内的实现情况，各平台实测另记。
 
 ## 参照来自哪里
 
@@ -56,7 +56,7 @@ View(jb_nested)
 | JB-02 · P1 · 部分 | [调试变量入口][open]。新增。已有 [R 调试][debug]和[变量浏览][objects]，需核对暂停帧到数据表的完整联动。 | 函数局部和全局各有同名表。暂停后从局部打开，标题标出帧与对象。切帧、继续后冻结或失效，严禁退回同名全局表。 |
 | JB-03 · P1 · 部分 | [切片输入][slice]。GRID-003、021。R 可通过 [View 和对象路径][session]生成预览。已加载页可回退地预览当前窗口里点名的行和列，列之间可以留空；表达式不运行，页外行列被拒绝。已加载页上的列表可以下钻一层，字段来自当前页已有预览，不发送表格请求，也不运行 R 表达式。显式运行一条 R 表达式仍未做。 | 选行 2–4、列 1 和 3，预览三行两列，面包屑返回原筛选与滚动位置。列表第 6 行下钻后仍能看到 id 6。任意 R 表达式须通过显式运行，输入和补全阶段不执行。已加载页上，行 2–4 与列 1、3 预览为三行两列：2/20、字面 NA / 缺失、4 / 原值 1.231。列 2（备注 skip2、skip3、skip4）不是预览列。网格单元格仍把该评分显示为 1.23，存储值保持 1.231。返回把网格滚动从 4 恢复到 36。表达式被拒绝且不执行，输入或补全草稿不会预览。第 65 列、窗口前一行，以及写成 1-3 的列范围都被拒绝。不发送表格或会话请求。查询保持 East，筛选第 31 列等于 A，第 2 列降序，Total 保持 100，SourceTotal 保持空。打开另一张表会清除预览。12×12 转置上限及其测试不变。已加载列表在绝对第 6 行下钻后仍显示 id 6，不发送表格请求，不运行 R 表达式，返回把滚动从 4 恢复到 36。显式运行一条 R 表达式仍未做。这不是 SAS 行数。 |
 | JB-04 · P0 · 已有 | [二维异步读取][async]与[分页大小][pages]。GRID-064–071 已有[连续行滚动][scroll]。横向每次替换一个 30 列窗口：贴右缘读下一窗（先 30 再 60），只有真正向左滚动才读上一窗，两窗不拼接。过期或乱序回包不绘制。R 仍预取相邻行，SAS 列窗整段替换并校验重叠。 | 快速反向滚动并跨第 30、60 列，保留首个可见 id。贴右缘到达第 60 列窗口，向左滚回上一窗。请求乱序、断线与重试后无重复、无空洞。记录每次请求的行列、缓存峰值和等待时间，滚动条必须能到达末列 65008。 |
-| JB-05 · P1 · 部分 | [固定多列][pin]、[列清单][columns]、[只显示所选列][hide]。GRID-015、016、052 已有[跨页列概览][overview]和固定索引。 | 打开 `jb_wide` 的列概览，点“搜索全部 65 列”。输入“随访”或 `#65`，按 Enter 后第 65 列排在新窗口首列。仍缺固定业务列。隐藏其他列后，视图显示行号，城市（绝对第 32 列）和评分（绝对第 33 列）仍可见，两条备注列不显示。原先固定的第 4 列被释放。复制为 Nanjing/1006、Hangzhou/1005、Suzhou/1004。查询保持 East，第 2 列保持降序，筛选保持第 31 列等于 A，列窗口仍从 30 开始。Total 保持 3，SourceTotal 保持空，不发送表格请求。恢复后回到备注、城市、评分、备注。下一行页仍只显示这两列，城市变为 Nanjing-2。列偏移 60 清除隐藏，单元格为 p61 和 p62。这不是 SAS 行数。 |
+| JB-05 · P1 · 部分 | [固定多列][pin]、[列清单][columns]、[只显示所选列][hide]。GRID-015、016、052 已有[跨页列概览][overview]和固定索引。 | 打开 `jb_wide` 的列概览，点“搜索全部 65 列”。输入“随访”或 `#65`，按 Enter 后第 65 列排在新窗口首列。可同时固定一列业务字段和一条记录，仍不支持多列固定。按[冻结选区用例][frozen-selection]固定第 4 行，拖动滚动区的第 3 至第 5 行，复制与导出只应包含第 3、5 行及对应行名。隐藏其他列后，视图显示行号，城市（绝对第 32 列）和评分（绝对第 33 列）仍可见，两条备注列不显示。原先固定的第 4 列被释放。复制为 Nanjing/1006、Hangzhou/1005、Suzhou/1004。查询保持 East，第 2 列保持降序，筛选保持第 31 列等于 A，列窗口仍从 30 开始。Total 保持 3，SourceTotal 保持空，不发送表格请求。恢复后回到备注、城市、评分、备注。下一行页仍只显示这两列，城市变为 Nanjing-2。列偏移 60 清除隐藏，单元格为 p61 和 p62。这不是 SAS 行数。 |
 | JB-06 · P1 · 部分 | [记录视图][record]。GRID-051 已有[行详情][detail]，可选当前列窗口内的字段并查阅完整单元格。记录检索可按列名和标签点到窗口外的列，但不读取未加载原值。 | 8 行降序表的当前列窗口只有绝对第 2 列 `score`。第 8 行是 `case-1`，该格原值 2008。搜 `score` 列出第 2 列原值 2008，以及未加载的第 65 列。第 65 列保持空白，界面说明该列不在当前列窗口、未读取原值，不得显示成 65008。搜 2008、65008、numeric 或 `case-1` 不命中列。上一条从 `case-1` 到 `case-2`，已加载的 `score` 为 1006。排序、筛选和这 8 行不变。上一条停在首行，下一条停在末行。关闭后回到第 8 行第 2 列，仍是 2008。这不是 SAS 行数。 |
 | JB-07 · P2 · 部分 | [转置模型][transpose]。已加载页可临时互换不超过 12×12 的矩形，不发新的表格请求。大于 12×12 的已加载选区被拒绝，页上没有的范围不读取。这不是全表转置。 | 在小选区临时互换行列轴，行名转为标题，复制遵循显示方向并提示范围。再次切换还原。超大矩阵先选范围，不能整个拉到客户端。已加载的 3×2 矩形互换后，列标题变为行名 case-02、case-03，未命名行用绝对行号 7；新行是 city（Nanjing、NA、Suzhou）和 score（1006、缺失、原值 1.231）。复制从已加载选区起笔（行 5–7、列 31–32），并说明这不是源表行数，方向跟随互换后的表。再次切换还原为 Nanjing / 1006、NA / 空、Suzhou / 1.231。13 行选区、非矩形和已加载行全选都被拒绝。只读页上已有单元格，不发新的表格请求。查询保持 East，筛选第 31 列等于 A，第 2 列降序，行偏移 4，列窗口从 30 开始，Total 保持 100，SourceTotal 保持空。两位小数预览仍只作用于原网格单元格。打开另一张表会清除互换。大于 12×12 的已加载选区被拒绝，页外范围不读取。这不是全表转置，也不是 SAS 行数。 |
 
@@ -68,9 +68,27 @@ View(jb_nested)
 | JB-09 · P1 · 部分 | [按所选值建立条件][local]。GRID-023、026、042 的[多值操作][okeep]先打开[条件草稿][query]。 | 同列至少选两格，右键或按 Shift+F10 打开[单元格菜单][context]。选 `jb$note` 第 5、6 格，“仅保留匹配行”应得到一个去重值，应用后保留两行。取消草稿不改表，应用后可移除新增条件。备注列同时选中缺失、上海和字面 NA，且已有第 31 列等于 A 时，草稿为 `(32 note Is one of "上海", "NA" Or 32 note Is missing) And (31 note Equals "A")`，缺失与普通值留在同一组括号里。本地三行掩码在这组括号下命中 2 行；去掉括号、把各子句逐条 AND 后命中 0 行。这不是 SAS 查询行数。已接受的筛选在确认前不变。排除匹配仍只追加一条 not_in。已有 7 条条件时这两条不会追加。字符列的 "NaN"、"NA"、空串和空格仍是字面值。一次撤销发出表格请求，筛选只剩第 31 列等于 "A"。查询保持 East，第 2 列保持降序，行偏移为 0，列窗口仍从 30 开始。已加载页不改写，Total 保持 3，SourceTotal 保持空。取消草稿不会留下这一步撤销。之后的排序变化丢掉这一步。这不是 SAS 行数。 |
 | JB-10 · P1 · 已有 | [聚合视图][agg]和[选择计算项][choose]。新增[选区统计][oagg]，与 GRID-060–062 的[整页统计][profile]分开。 | [框选][cells] `jb$score` 前 4 格，底部点 Σ。有效 4、合计 10、均值与中位数 2.5、最小值 1、最大值 4。点击指标复制数值，图钉将单项放到状态栏。跨列选中时切换到 `note`，应有效 3、缺失 1。选区被逐出后旧结果消失。 |
 | JB-11 · P1 · 已有 | [两格或三格比较][diff]。新增[比较单元格文本][ocompare]，长值另见 GRID-051 的[详情][detail]。 | 选 `jb$note` 最后两格，点工具栏“…”中的“比较单元格文本”。第 2 行突出 b 和 c。再选三格核对行列号、列名和可用的行名。窄窗上下排布。一格或超过三格时入口停用。关闭保留选区。 |
-| JB-12 · P1 · 部分 | [数值着色][color]与[显隐开关][dialog]。新增，已有[选中与缺失样式][paint]。 | 表头开关切换列色阶，图例说明范围、极值和分母。全缺失、常数、无穷分别处理。切换页或筛选时不得暗改色阶范围。深浅色下焦点框、选中色和缺失标记保持可辨。筛到只剩一行的页面时，整列仍得到最小值 -4 和最大值 100；100001 行被截断且没有端点。网格仍不着色。筛选后的页面仍显示最小值 -4 和最大值 100，截断回复不显示端点，也不给单元格着色。 |
-| JB-13 · P1 · 部分 | [格式字段][slice]与[后端格式化][fmt]。GRID-017–019 已识别[原始类型和 SAS 格式][header]，缺逐列显示设置。 | 将 `jb_edge$amount` 设为两位小数，前两格均显示 1.23。详情、复制、过滤、排序和导出仍用返回文本 1.231 和 1.234。1.231e1、缺失、.A、字符 NA、POSIXct 时刻和 haven 标签不被改写。恢复默认后再次显示 1.231 和 1.234。列改名后该格式不再套用。这不是 SAS 行数。COMMA12.4 的网格预览把 1.231 和 1.234 显示为 1.2310 和 1.2340。详情、复制、过滤和导出仍用返回文本 1.231 和 1.234，原值不改写。同格式的字符列、POSIXct 列、日期时间格式和 BEST12. 不改写。单独的两位小数操作不变。不发送表格请求。查询保持 East，筛选第 31 列等于 A，第 2 列降序，Total 保持 5，SourceTotal 保持空。PERCENT8.2 把 0.1231、0.1234 和 -0.05 显示为 12.31%、12.34% 和 (5.00%)。PERCENTN8.2 把 -0.05 和 0.2 显示为 -5.00% 和 20.00%。详情、复制、过滤和导出仍保留 0.1231、0.1234 和 -0.05。不发送表格请求。查询保持 East，筛选第 31 列等于 A，第 2 列降序，Total 保持 6，SourceTotal 保持空。TIME8. 的 24:00:00 不变。两位小数和 COMMA12.4 不乘以 100。PERCENT8. 不是预览。DATE9. 把日计数 0 和 730 在网格中显示为 01JAN1960 和 31DEC1961，详情、复制、过滤和导出仍保留原始 0 和 730，24:00:00 不变。不发送表格请求。查询保持 East，第 2 列降序，筛选第 31 列等于 A，Total 保持 8，SourceTotal 保持空。列改名或改为 TIME8. 后不再预览。YYMMDD10.、带标签列和没有 SAS 长度的 DATE9. 列不预览。DOLLAR12.4 把 1234.5 显示为 $1,234.5000，把 -50.25 显示为 ($50.2500)。详情仍是 1234.5，复制和过滤包含 1234.5 与 1234.6，导出含这些文本且没有 $，24:00:00 不变。不发送表格请求。查询保持 East，第 2 列降序，筛选第 31 列等于 A，Total 保持 7，SourceTotal 保持空。两位小数和普通四位小数不添加 $。DOLLARX12.4 只在网格把 1234.5 显示为 $1.234,5000、把 -50.25 显示为 ($50,2500)，千位之间用句点、小数前用逗号。详情、复制、过滤和导出仍保留 1234.5 与 1234.6。普通 DOLLAR 列仍把 1234.5 显示为 $1,234.5000，不用 DOLLARX 分隔符。24:00:00 不变。不发送表格请求。查询保持 East，第 2 列降序，筛选第 31 列等于 A，Total 保持 7，SourceTotal 保持空。EURO12.4 只在网格把 1234.5 显示为 €1,234.5000、把 -50.25 显示为 (€50.2500)。详情、复制、过滤和导出仍保留 1234.5 与 1234.6，导出不含 €。普通 DOLLAR 列仍显示 $1,234.5000，DOLLARX 列仍显示 $1.234,5000。24:00:00 不变。不发送表格请求。查询保持 East，第 2 列降序，筛选第 31 列等于 A，Total 保持 7，SourceTotal 保持空。EUROX12.4 只在网格把 1234.5 显示为 €1.234,5000、把 -50.25 显示为 (€50,2500)，千位之间用句点、小数前用逗号。详情、复制、过滤和导出仍保留 1234.5 与 1234.6。EURO 仍为 €1,234.5000 与 (€50.2500)，DOLLAR 仍为 $1,234.5000 与 ($50.2500)，DOLLARX 仍为 $1.234,5000 与 ($50,2500)。24:00:00 不变。不发送表格请求。查询保持 East，筛选第 31 列等于 A，第 2 列降序，Total 保持 7，SourceTotal 保持空。NLMNY、NLDOLLAR、仅有列标签、haven_labelled 列和没有 SAS 长度的 EURO、EUROX 或 DOLLAR 格式不预览。YYMMDD10. 把日计数 0 和 730 在网格中显示为 1960-01-01 和 1961-12-31，详情、复制、过滤和导出仍保留原始 0 和 730，DATE9 仍为 01JAN1960 和 31DEC1961，24:00:00 不变。不发送表格请求。查询保持 East，第 2 列降序，筛选第 31 列等于 A，Total 保持 8，SourceTotal 保持空。列改名或改为 DATE9.、TIME8. 后不再预览。MMDDYY10. 把日计数 0 和 730 在网格中显示为 01/01/1960 和 12/31/1961，详情、复制、过滤和导出仍保留原始 0 和 730，YYMMDD10 仍为 1960-01-01 和 1961-12-31，DATE9 仍为 01JAN1960 和 31DEC1961，24:00:00 不变。DDMMYY10. 把日计数 0 和 730 在网格中显示为 01/01/1960 和 31/12/1961，同页 MMDDYY10 仍把 730 显示为 12/31/1961，详情、复制、过滤和导出仍保留原始 0 和 730，24:00:00 不变，不发送表格请求，查询保持 East，第 2 列降序，筛选第 31 列等于 A，Total 保持 8，SourceTotal 保持空。DATE11. 把日计数 0 和 730 在网格中显示为 01-JAN-1960 和 31-DEC-1961，同页 MMDDYY10 仍把 730 显示为 12/31/1961，DDMMYY10 仍把 730 显示为 31/12/1961，详情、复制、过滤和导出仍保留原始 730，730.5 保持原样，24:00:00 不变，不发送表格请求，查询保持 East，第 2 列降序，筛选第 31 列等于 A，Total 保持 8，SourceTotal 保持空。MONYY7. 把日计数 730 在网格中显示为 DEC1961，详情、复制、过滤和导出仍保留原始 730，同页 DATE11 仍为 31-DEC-1961，MMDDYY 仍为 12/31/1961，DDMMYY 仍为 31/12/1961。时间、NLDOLLAR、NLMNY、带标签值、小数天和其他日期格式的显示，以及不以单个 0 到 8 小数位结尾的格式仍未做。这不是 SAS 行数。 |
-| JB-14 · P0 · 已有 | [提取器选择][extract]与[导出对话框][dump]。GRID-054–059 已有[选区导出][export]和[全部结果][result]。保存前预览选区、已加载或全部匹配的行列数和文件前几行，并明确列名或标签、行名、空串与缺失编码。重复名按绝对列序核对。源或目标改变、取消时不发布半份结果；SAS 无稳定快照时不拼接多次查询。 | 预览文件前几行及实际行列数，明确“选区 / 已加载 / 全部匹配”、列名或标签、行名、空串与缺失编码。按绝对列序核对重复名。源或目标改变、取消时不发布半份结果。SAS 无稳定快照时严禁拼接多次独立查询。 |
+| JB-12 · P1 · 已有 | [数值着色][color]与[显隐开关][dialog]。在 R 数值列表头选择[按数值着色][scale]，或在源表统计里启用。每张网格同时显示一列，图例列出源表有限值数、行数与端点。 | 源表端点为 -4 和 100 时，筛到一行仍沿用两端点。常数取中间色，缺失、无穷、全缺失列不着色。翻页、排序或筛选保持范围，刷新、来源或字段改变时清除。超过 100,000 行没有色阶。检查深浅色、冻结行列、选区与[离群标记][paint]，点击图例右侧关闭按钮应立即移除着色且不重新取数。 |
+| JB-13 · P1 · 部分 | [格式字段][slice]与[后端格式化][fmt]。GRID-017–019 识别[原始类型和 SAS 格式][header]，可在[列菜单][display-format]设置两位小数或应用部分 SAS 格式。仍缺值标签与缺失码对照。 | 将 `jb_edge$amount` 设为两位小数。前两格均显示 1.23，详情、复制、筛选和导出仍区分 1.231 与 1.234。恢复默认后原文可见。再按[下表](#逐列复测显示格式)核对日期、百分数及货币。 |
+| JB-14 · P0 · 已有 | [提取器选择][extract]与[导出对话框][dump]。GRID-054–059 的[快捷保存][export]只写选区。[预览导出][preview]可选选区、已加载或[全部匹配][result]，核对文件行列数、列名或标签、行名和文件开头。 | 用 `jb_wide` 核对两个 `score` 的绝对列序。用 `jb` 只选备注一列，再附带行名，对照空串和缺失的编码说明。跨窗读取中换表、目标改变或取消时不得发布半份结果。SAS 不拼接多次独立查询。 |
+
+### 逐列复测显示格式
+
+下表使用 JB-13 的模拟表，核对网格单行预览。切换格式不发送表格请求，详情、复制、筛选、排序与导出沿用会话返回的文本。还原后，列中原来的数值和精度应重新可见。字段改名或日期格式变更后，原设置失效。
+
+| 操作或列格式 | 输入 | 网格中的预期显示 |
+| --- | --- | --- |
+| [两位小数](../../desktop/internal/workbench/science_grid_format_test.go) | `1.231`、`1.234` | 都显示 `1.23`。科学计数 `1.231e1`、缺失、`.A`、字符 `NA`、POSIXct 时刻和 haven 标签保持原样。 |
+| [COMMA12.4](../../desktop/internal/workbench/science_grid_format_decimals_test.go) | `1.231`、`1.234` | `1.2310`、`1.2340`。不对字符列、日期时间、`BEST12.` 套用精度。 |
+| [PERCENT8.2、PERCENTN8.2](../../desktop/internal/workbench/science_grid_format_percent_test.go) | `0.1231`、`0.1234`、`-0.05`、`0.2` | PERCENT 的前 3 项为 `12.31%`、`12.34%`、`(5.00%)`。PERCENTN 的后 2 项为 `-5.00%`、`20.00%`。普通小数不乘以 100。 |
+| [DOLLAR12.4](../../desktop/internal/workbench/science_grid_format_dollar_test.go)、[DOLLARX12.4](../../desktop/internal/workbench/science_grid_format_dollarx_test.go) | `1234.5`、`-50.25` | DOLLAR 为 `$1,234.5000`、`($50.2500)`。DOLLARX 为 `$1.234,5000`、`($50,2500)`。 |
+| [EURO12.4](../../desktop/internal/workbench/science_grid_format_euro_test.go)、[EUROX12.4](../../desktop/internal/workbench/science_grid_format_eurox_test.go) | `1234.5`、`-50.25` | EURO 为 `€1,234.5000`、`(€50.2500)`。EUROX 为 `€1.234,5000`、`(€50,2500)`。 |
+| [DATE9.](../../desktop/internal/workbench/science_grid_format_date_test.go)、[DATE11.](../../desktop/internal/workbench/science_grid_format_date11_test.go) | SAS 日数 0、730 | DATE9 为 `01JAN1960`、`31DEC1961`。DATE11 为 `01-JAN-1960`、`31-DEC-1961`。 |
+| [YYMMDD10.](../../desktop/internal/workbench/science_grid_format_yymmdd_test.go)、[MONYY7.](../../desktop/internal/workbench/science_grid_format_monyy_test.go) | SAS 日数 0、730 | YYMMDD10 为 `1960-01-01`、`1961-12-31`。MONYY7 为 `JAN1960`、`DEC1961`。 |
+| [MMDDYY10.](../../desktop/internal/workbench/science_grid_format_mmddyy_test.go)、[DDMMYY10.](../../desktop/internal/workbench/science_grid_format_ddmmyy_test.go) | SAS 日数 0、730 | 第一项均为 `01/01/1960`，第二项分别为 `12/31/1961`、`31/12/1961`。 |
+
+- **边界。** `TIME8.` 的 `24:00:00` 和小数天 `730.5` 保留原文。仅有列标签、没有 SAS 长度、带值标签的列不能据此推定货币或日期格式。其余日期格式、NLDOLLAR、NLMNY 和未指定小数位的 `PERCENT8.` 不提供对应预览。显式小数位只支持结尾的单个数字 0 至 8。
+- **检查原值。** 货币列另取 `1234.5` 和 `1234.6`，核对导出没有额外金额符号。各用例保持查询 `East`、第 31 列等于 A、第 2 列降序。小数、百分数、货币、日期样例的 `Total` 分别为 5、6、7、8，`SourceTotal` 均为空。这些数字只表示测试样例的行数。
 
 ### 哪些结论可以从选区得到
 
@@ -85,33 +103,35 @@ View(jb_nested)
 
 | 编号与状态 | 参考及当前实现 | 操作和验收 |
 | --- | --- | --- |
-| JB-15 · P0 · 已有 | [摘要与分布][describe]。[列统计范围](../../desktop/internal/workbench/science_grid_profile_scope.go)提供已加载（当前窗口里的行）、全部匹配（已生效筛选下的全部命中）和源表（忽略筛选的原表）。换了列或范围之后，旧的列摘要回包会被丢掉，不会盖住新摘要，也不会改网格。频数图选一个类别先预览条件，取消后筛选与网格不变。 | 评分全表 8 行均值 16，筛 A 后为 4 行均值 4，切回源表仍为 16。频数图选一个类别先预览条件，取消不变。旧查询的响应不能覆盖新摘要。 |
+| JB-15 · P0 · 已有 | [摘要与分布][describe]。[列统计][profileui]可在已加载、全部匹配和源表间切换。R 从存储值计算数值分布，频数先按完整文本计数。超过 100,000 行仅报告范围行数和停止原因。 | 评分全表 8 行均值 16，筛 A 后 4 行均值 4，切回源表仍为 16。数值最多分 5 箱，除末箱外左闭右开，末箱含最大值。常数和相邻双精度数可少于 5 箱。选择区间或类别起草筛选，条件与已有规则取交集，取消后网格不变。合并项和截断标签不能生成条件。先后切换列与范围，旧答复不得覆盖当前统计。 |
 | JB-16 · P0 · 已有 | [逐列缺失检查][missing]。[已加载行质量面板](../../desktop/internal/workbench/science_grid_quality.go)按缺失率从高到低排列各列。点击缺失数会选中该列第一个缺失单元格，不改变筛选和列窗口。 | 在质量面板按缺失率排序，备注 1/8，blank 8/8，零行显示无分母。点击备注的 1 跳到 case-01。分别验证文字 NA、空格、数值 NaN、SAS 空白和 haven 用户缺失，保留各自语义。 |
-| JB-17 · P1 · 部分 | [重复记录][duplicates]。R 会话已按存储值扫描整表重复组；limit、offset 和排序不缩小扫描，行名不参与比较。打开重复记录时，网格对整表发送一次 duplicateGroups，不带页窗口、limit、offset、排序、查询、筛选或已提交代码。截断回复只显示停止说明，同包中的组列表不展示，也不再发请求。展开一组、跳回原记录和业务键编辑仍未做。 | 扫描 `jb_dup` 全部字段，标出 2 组、3 条额外重复、5 条涉及记录。展开每组时保留首条，列出第 2、9、10 行与第 6、11 行。选业务键后另算，行名、排序和显示舍入不应参与默认比较。一页只有 1 行、全表 11 行时，按评分降序的 duplicateGroups 仍返回完整两组 [2, 9, 10] 与 [6, 11]（2 组、3 条额外、5 条涉及）；100001 行返回 { rows: 100001, truncated: true }，没有组列表。打开重复记录对整表只发一次 duplicateGroups：op 为 duplicateGroups，name 为 jb_dup，stableOnly 为 true，keyColumns 为 [1, 2, 3, 4, 5, 6]，id 为 0。请求不带 limit、offset、sortColumn、descending、code、列窗口、查询或筛选。当前页窗口只有绝对第 3 列时，第 4 列仍留在主键列表里。已加载页保持 11 行中的 1 行，第 3 列降序。面板显示 2 组、3 条额外重复、5 条涉及记录，行为第 2、9、10 行与第 6、11 行，并说明不在当前页上的主键列为 1、2、4、5、6。只含备注的主键 [4] 不会发出，也不显示第 5、6、11 行。100001 行或 514 行的截断回复只显示停止说明，同包中的组列表被丢弃，没有后续请求。已提交的代码不会发出。展开一组、跳回一条记录和业务键编辑仍未做。这不是 SAS 行数。 |
-| JB-18 · P1 · 部分 | [离群值][outlier]。[已加载页列摘要](../../desktop/internal/workbench/science_grid_overview_profile.go)对当前摘要里的有限值计算 R type 7 四分位数和 1.5 倍四分位距围栏，并标出严格越出围栏的格子。R 会话对筛选后的全部匹配和未筛选的源列，用 type 7 在每个有限值上计算四分位数和 1.5 倍四分位距围栏；limit、offset 和排序不缩小这次计算。网格仍不显示、也不标记这些会话围栏算出的格子。列摘要仍没有全部匹配或源表的围栏项。 | 评分 1 到 7 与 100 的 Q1 为 2.75、Q3 为 6.25，上围栏为 11.5，只标出 100。数值 6 落在围栏 6 上，不标出。Inf 与 -Inf 的排除数为 2，且不是离群值。NaN 仍是数值缺失。逻辑列没有数值围栏。查询保持 East。Total 保持 8。SourceTotal 保持空。不发送新的表格请求。这不是 SAS 行数。筛选 group 等于 A、limit 为 1 且降序被忽略时，Q1 为 2.75、Q3 为 6.25，围栏为 -2.5 和 11.5，outside 为 1。未筛选的源列共 20 行，Q1 为 4、Q3 为 4，围栏为 4 和 4，outside 为 7。0、1、2、3、6 的上围栏为 6，outside 为 0。Inf 与 -Inf 被排除。NaN 计为缺失。有限值 1 到 5 都在围栏内。逻辑列和带类的 bomb 列没有围栏。quantile.bomb 没有运行，hits 仍为 0。100001 行只返回 { column, rows, truncated }，没有四分位数。code 字段被拒绝，表不变。objectFind、jobStart、jobImport 和 jobRerun 未改。一次 columnProfile 回复在 q1、q3、lowerFence、upperFence 和 outside 都在时，列摘要显示 Q1、Q3、下围栏、上围栏和越界数。缺任一字段则隐藏该行，不补零。截断回复只显示停止说明，不显示 2.75 和 11.5，均值和全部围栏数字都隐藏，且不发送后续请求。单元格仍未按这些围栏标记。直方图仍是已加载页。 |
+| JB-17 · P1 · 已有 | [重复记录][duplicates]。R 的[重复组][duplicate-view]默认按源表所有列比较存储值，可改选业务键或限定为全部匹配。排序、行名和显示舍入不参与比较。键列按绝对序号选择，支持跨列页，最多 4096 列。 | 在只显示 1 行和第 3 列的窗口打开 `jb_dup`，首次只发一次整表比较，键为第 1 至 6 列。展开 2 组应见源行 [2, 9, 10] 和 [6, 11]，其中首条记录各保留一次，额外重复 3 条，涉及 5 条。更改键后取消不重算。已加载源行可原地选中，页外行可按源表顺序打开，撤销筛选可恢复原条件和排序。超过 100,000 行或 256 组时停止，绝不显示部分组。 |
+| JB-18 · P1 · 已有 | [离群值][outlier]。已加载按当前窗口计算，R 的[全部匹配和源表][column-profile]按各自范围计算。有限值使用 R type 7 四分位数和 1.5 倍四分位距围栏。通过[源行号][source-records]标记与定位，不依据舍入文本或自定义行名猜测。 | 评分 1 至 7 与 100 的 Q1 为 2.75、Q3 为 6.25，围栏为 -2.5 和 11.5，只标出 100。0、1、2、3、6 的上围栏为 6，边界不标记。正负无穷排除，数值 NaN 计缺失。逻辑列没有围栏。另验 20 行源表上下围栏均为 4 时越界 7 行。点击“查看源表行”定位，核对筛选、倒序及冻结后的标记。截断时不显示部分统计或标记，围栏字段不全也不补零。 |
 | JB-19 · P1 · 部分 | [常量列][constant]。[已加载行质量面板](../../desktop/internal/workbench/science_grid_quality.go)在已加载页用与缺失计数相同的规则标出全列相同、非缺失值恒定和全缺失。已加载页可以临时隐藏全列相同列和非缺失值恒定列，全缺失列仍显示。这仍只是已加载页，不是全表扫描。 | 已加载三行：fixed 三格都是 3，标为 Entire column 3 / 全列相同 3。blank 三格都缺失，标为 All missing / 全缺失，不是常量。part 有一个非缺失 3，其余缺失，标为 Non-missing constant 3 / 非缺失值恒定 3，不是全列相同。字面 NA 仍是全列相同 NA。数值 NaN 和 SAS 空白计为全缺失。Inf 是全列相同 Inf。A、B、C 不是常量。缺失不计入常量。查询保持 East。Total 保持 3。SourceTotal 保持空。不发送新的表格请求。原表不变。这不是全表扫描，也不是 SAS 行数。已加载页可以临时隐藏全列相同列和非缺失值恒定列，全缺失列仍显示，显示后恢复源列顺序，列偏移 60 会清除隐藏，查询、Total 与 SourceTotal 不变且不发送新的表格请求。 |
 | JB-20 · P0 · 已有 | [重名列位置][duplicatecols]。GRID-012–016 的[列清单][ocatalog]按绝对列号区分重名，跨页提示需先读取整表列信息。 | `jb_wide` 搜 `score`，在两个同名项之间用 ↓ 和 ↑ 切换。跳到第 65 列后，三种表头模式下排序都应指向第 65 列。已有规则引用重名列时，命名表的概览跳转受限。刷新时无法核对身份的规则会整组移除并提示。 |
 | JB-21 · P2 · 部分 | [仅在可见时定时刷新和暂停][refresh]。GRID-005–007、071 已有[手动刷新与过期保护][otabs]。 | 仅对可稳定读取的命名表显式启用，默认关闭。隐藏、断连、会话忙、导出或预览表达式时暂停。重新可见只发一次，失败保留上次结果与时间，禁止循环触发活动绑定或自动重跑表达式。 |
 
 ## 回归入口
 
-在仓库根目录、已配置桌面工具链和带 `jsonlite` 的 R 环境下运行。截图仅作为本次测试输出保存在 `.artifacts/grid-viewer`。
+在仓库根目录运行。先配置桌面工具链、带 `jsonlite` 的 R 环境及[配套的 Ark 插件](../../integrations/r/language/README.md)。运行 haven 样例需安装 `haven`。下列命令按 Linux 或 macOS 的适配器路径填写，Windows 可执行文件带 `.exe`。截图仅作为本次测试输出保存在 `.artifacts/grid-viewer`。
 
 ```bash
 Rscript --vanilla docs/development/openide-jetbrains-grid-demo.R
-node --test --test-name-pattern='schema' integrations/r/session/session.test.mjs
+node --test --test-name-pattern='^(schema |guarded refresh checks the full schema|column profile|column range|columns at the floating point limits|extreme integers|duplicate (groups|keys)|columnValues|query code quotes|haven read_sas|nested frames|variable tree reads bounded positional)' integrations/r/session/session.test.mjs
+plugin="$PWD/.artifacts/integrations/r-language/io.github.caovc.r"
+OPENIDE_TEST_R_PLUGIN="$plugin" OPENIDE_TEST_ARK_ADAPTER="$plugin/bin/openide-ark-lsp" \
 OPENIDE_TEST_R=1 LITHE_VISUAL_OUTPUT_DIR="$PWD/.artifacts/grid-viewer" \
-  ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual' -count=1 -v \
-  -run '^Test(Visual)?ScienceGrid(Catalog|Find|Keep|Aggregate|Compare)' ./internal/workbench
+  ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual openide_bundled_plugin' -count=1 -v \
+  -run '^Test(VisualScienceGrid|ScienceGrid|ScienceQueryValues)' ./internal/workbench
 ```
 
-- **真实 R 会话。** [列跳转测试][catalogtest]核对降序和筛选后的 `case-07` 到 `case-04`，从含第 2 列的窗口跳至第 65 列再返回第 2 列。冻结预览另验全局对象被替换后末行仍是 65008。[选区统计测试][aggtest]验证前四个评分的合计和均值，以及备注中缺失与空串的区别。[会话测试][rtests]覆盖隐藏列元数据、活动和延迟绑定、超限和过期预览。
-- **无头界面。** [查找][findtest]、[按值筛选草稿][keeptest]、[单元格比较][comparetest]使用构造的表页。各项 `TestVisualScienceGrid…` 使用模拟数据生成截图。Linux 上通过这组测试不能确认 macOS 或 Windows 系统快捷键与剪贴板，也没有连接真实 SAS 工作区。
+- **真实 R 会话。** [列跳转测试][catalogtest]核对降序和筛选后的 `case-07` 到 `case-04`，从含第 2 列的窗口跳至第 65 列再返回第 2 列。冻结预览另验全局对象被替换后末行仍是 65008。[选区统计测试][aggtest]验证前四个评分的合计和均值，以及备注中缺失与空串的区别。[会话测试][rtests]覆盖隐藏列元数据、活动和延迟绑定、超限和过期预览。[列统计和查重用例][analysis-test]在 10 行源表中筛选 8 行，降序载入 3 行，核对源表端点 -999 和 999、唯一离群值 100、页外业务键命中的源行 [2, 5, 10]。跳到第 5 行后，撤销应恢复原先的源行 [10, 9, 7]。
+- **无头界面。** [查找][findtest]、[按值筛选草稿][keeptest]、[单元格比较][comparetest]使用构造的表页。[色阶用例][scale-test]核对表头开关、截断、极值、翻页与连续滚动。各项 `TestVisualScienceGrid…` 使用模拟数据生成截图，[统计面板][analysis-visual]覆盖亮色英文、暗色中文、窄屏与冻结行列。Linux 上通过这组测试不能确认 macOS 或 Windows 系统快捷键与剪贴板，也没有连接真实 SAS 工作区。
 - **宽表边界。** R 的 `schema` 只读列信息，上限 4096 列、4 MiB 元数据。桌面端对更宽的表保留当前列页查找。跳转成功后保留查询、排序与视口起点，核对可见列信息，有显式行名时核对重叠记录。匿名行、重复行名或不同查询间发生的外部改动仍需用唯一业务键复核。尤其要在授权 Windows SAS 工作区核对重复排序键与字段格式。
 
 ## 后续验证与实机记录
 
-优先补查 JB-04、14–16 的跨窗口记录身份、全结果统计范围与缺失分母。再核对固定业务列、记录详情、批量选择命中及筛选撤销。JB-17–19 的告警需能解释规则、范围和排除值，点击后能回到原始记录。
+优先补查 JB-04、14–16 的跨窗口记录身份、全结果统计范围与缺失分母。再核对多列固定、记录详情、批量选择命中及筛选撤销。JB-17–19 的告警需能解释规则、范围和排除值，点击后能回到原始记录。
 
 实测记录每次至少写明产品及完整版本、插件或授权版本、平台和缩放、入口（控制台、断点、Notebook 或数据库）、对象与维度、加载范围、操作、预期和实测值。PyCharm 用 pandas DataFrame 和 NumPy 数组分别验证，DataSpell 核对 R 和 Notebook 入口，DataGrip 用只读结果集核对通用操作。找不到入口时记录具体版本及上下文。数据库写回、提交事务和任意脚本提取器不列入 R / SAS 只读网格的默认需求。
 
@@ -159,11 +179,21 @@ OPENIDE_TEST_R=1 LITHE_VISUAL_OUTPUT_DIR="$PWD/.artifacts/grid-viewer" \
 [query]: ../../desktop/internal/workbench/science_query_view.go
 [cells]: ../../desktop/internal/workbench/science_grid_cells.go
 [profile]: ../../desktop/internal/workbench/science_grid_overview_profile.go
+[display-format]: ../../desktop/internal/workbench/science_grid_format.go
 [paint]: ../../desktop/internal/workbench/science_grid_paint.go
 [header]: ../../desktop/internal/workbench/science_grid_header.go
 [export]: ../../desktop/internal/workbench/science_grid_export.go
+[preview]: ../../desktop/internal/workbench/science_grid_export_preview.go
 [result]: ../../desktop/internal/workbench/science_grid_export_all.go
 [profileui]: ../../desktop/internal/workbench/science_grid_overview_stats.go
+[frozen-selection]: ../../desktop/internal/workbench/science_grid_frozen_selection_test.go
+[scale]: ../../desktop/internal/workbench/science_grid_scale.go
+[scale-test]: ../../desktop/internal/workbench/science_grid_scale_test.go
+[column-profile]: ../../desktop/internal/workbench/science_grid_column_profile.go
+[duplicate-view]: ../../desktop/internal/workbench/science_grid_duplicate_groups_view.go
+[source-records]: ../../desktop/internal/workbench/science_grid_source_records.go
+[analysis-test]: ../../desktop/internal/workbench/science_grid_analysis_test.go
+[analysis-visual]: ../../desktop/internal/workbench/science_grid_analysis_visual_test.go
 [session]: ../../integrations/r/session/session.R
 
 [ocatalog]: ../../desktop/internal/workbench/science_grid_catalog.go

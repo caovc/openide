@@ -210,19 +210,19 @@ func (a *App) scienceGridTranspose(c ui.C, g *scienceGrid) {
 			Fill().MinWidth(0).MinHeight(0).Grow(1).Pad(8).Gap(4).Children(func() {
 			ui.Row(c.Part("headers")).Shrink(0).Gap(12).Children(func() {
 				ui.Row(c.Part("corner")).Width(88).Shrink(0)
-				for i, header := range g.transpose.headers {
-					ui.Text(c.Key("h"+strconv.Itoa(i)), gridText(header)).Bold().Shrink(0)
+				for _, header := range g.transpose.headers {
+					ui.Text(c, gridText(header)).Bold().Shrink(0)
 				}
 			})
 			for r, line := range g.transpose.lines {
 				ui.Row(c.Key("r" + strconv.Itoa(r))).Shrink(0).Gap(12).Children(func() {
-					ui.Text(c.Key("title"), line.title).Bold().Width(88).Shrink(0)
+					ui.Text(c, line.title).Bold().Width(88).Shrink(0)
 					for i, value := range line.values {
 						shown := gridText(value)
 						if line.missing[i] {
 							shown = g.missing
 						}
-						cell := ui.Text(c.Key("c"+strconv.Itoa(i)), shown).Shrink(0)
+						cell := ui.Text(c, shown).Shrink(0)
 						if line.missing[i] {
 							cell.Color(a.colors.Subtle)
 						}

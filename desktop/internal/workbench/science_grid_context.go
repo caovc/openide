@@ -24,11 +24,11 @@ type gridContext struct {
 func (g *scienceGrid) selectGridRow(row int) {
 	g.occurrenceRows = nil
 	g.cells = gridCells{}
-	g.state.Selection = &g.selected
 	g.state.Select(-1)
-	g.state.Select(row)
+	g.state.Select(g.tableSlot(row))
 	g.selected.Clear()
 	g.selected.Add(row)
+	g.syncGridSelection()
 	g.focusColumn(0, false)
 }
 
@@ -50,6 +50,11 @@ func (g *scienceGrid) gridContextAt(c ui.C, controls gridControls) *gridContext 
 			if local < 0 || i < 0 || i >= len(g.columns) {
 				return nil
 			}
+			if i == 0 {
+				g.selectGridRow(local)
+			} else if left, right := g.cellColumns(); !g.selected.Has(local) || i < left || i > right {
+				g.startCells(local, i, false)
+			}
 			return &gridContext{row: local, column: i, at: at, focus: scope.At(i), open: true}
 		}
 		if scope != rows {
@@ -69,7 +74,6 @@ func (g *scienceGrid) gridContextAt(c ui.C, controls gridControls) *gridContext 
 			}
 			g.selectGridRow(source)
 		} else if left, right := g.cellColumns(); !g.selected.Has(source) || column < left || column > right {
-			g.state.Selection = &g.selected
 			g.startCells(source, column, false)
 		}
 		return &gridContext{row: source, column: column, at: at, focus: rows.At(i), open: true}
@@ -110,7 +114,7 @@ func (g *scienceGrid) gridContextAt(c ui.C, controls gridControls) *gridContext 
 		if column == 0 {
 			// Horizontal scrolling can put the next cell under the frozen index.
 			if !ok {
-				rect, ok = g.state.CellRect(row, 1)
+				rect, ok = g.state.CellRect(g.tableSlot(row), 1)
 			}
 			rect.X, rect.Width = g.body.X, g.columns[0].Width
 		}
@@ -166,6 +170,7 @@ func (a *App) gridContextMenu(c ui.C, g *scienceGrid, grid ui.Box, controls grid
 			a.gridRowMenu(c, menu, g, m.row)
 		case m.row < 0:
 			a.gridColumnMenu(c, menu, g, m.column)
+			a.gridScaleMenu(menu, g, m.column, send)
 		default:
 			a.gridCellMenu(c, menu, g, m, width)
 		}
@@ -210,7 +215,7 @@ func (a *App) gridRowMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, row int) {
 	menu.Separator()
 	if menu.Item(i18n.Shared(lang, "desktop.science.grid.context.selectRow")).Icon(icons.SquareDashedMousePointer).Clicked() {
 		g.selectGridRow(row)
-		c.Canvas().RequestFocusOnce(g.state.Rows().At(row))
+		g.focusLoadedRow(c.Canvas(), row)
 	}
 	if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.details")).Icon(icons.PanelRight).Disabled(len(g.page.Columns) == 0).Clicked() {
 		g.selectGridRow(row)
@@ -228,7 +233,7 @@ func (a *App) gridColumnMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, column 
 		g.startCells(g.Len()-1, column, true)
 		g.extendCells(0, column)
 		g.state.Scroll.ScrollTo(0)
-		c.Canvas().RequestFocusOnce(g.state.Rows().At(0))
+		g.focusLoadedRow(c.Canvas(), 0)
 	}
 	if menu.Item(i18n.Shared(lang, "desktop.science.grid.context.fit")).Icon(icons.ArrowLeftRight).Clicked() {
 		g.widths[column] = 0

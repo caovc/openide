@@ -371,20 +371,20 @@ func (a *App) scienceGridSlice(c ui.C, g *scienceGrid) {
 			Fill().MinWidth(0).MinHeight(0).Grow(1).Pad(8).Gap(4).Children(func() {
 			ui.Row(c.Part("headers")).Shrink(0).Gap(12).Children(func() {
 				ui.Row(c.Part("corner")).Width(88).Shrink(0)
-				for i, abs := range g.slice.cols {
-					ui.Text(c.Key("h"+strconv.Itoa(i)), g.sliceColumnTitle(abs)).Bold().Shrink(0)
+				for _, abs := range g.slice.cols {
+					ui.Text(c, g.sliceColumnTitle(abs)).Bold().Shrink(0)
 				}
 			})
 			for r, absRow := range g.slice.rows {
 				ui.Row(c.Key("r" + strconv.Itoa(r))).Shrink(0).Gap(12).Children(func() {
-					ui.Text(c.Key("title"), g.sliceRowHeader(absRow)).Bold().Width(88).Shrink(0)
-					for i, absCol := range g.slice.cols {
+					ui.Text(c, g.sliceRowHeader(absRow)).Bold().Width(88).Shrink(0)
+					for _, absCol := range g.slice.cols {
 						text, missing, ok := g.sliceValue(absRow, absCol)
 						shown := gridText(text)
 						if !ok || missing {
 							shown = g.missing
 						}
-						cell := ui.Text(c.Key("c"+strconv.Itoa(i)), shown).Shrink(0)
+						cell := ui.Text(c, shown).Shrink(0)
 						if !ok || missing {
 							cell.Color(a.colors.Subtle)
 						}

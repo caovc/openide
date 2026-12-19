@@ -242,12 +242,7 @@ func (g *scienceGrid) jumpQualityMissing(index int) bool {
 		g.inspecting = false
 	}
 	g.startCells(row, column, true)
-	h := g.rowHeight()
-	top := float32(row) * h
-	scroll := &g.state.Scroll
-	if scroll.Viewport <= 0 || top < scroll.Offset || top+h > scroll.Offset+scroll.Viewport {
-		scroll.ScrollTo(max(0, top-max(0, scroll.Viewport-h)/2))
-	}
+	g.revealLoadedRow(row)
 	return true
 }
 
@@ -293,7 +288,7 @@ func (a *App) scienceGridQuality(c ui.C, g *scienceGrid, height float32) {
 		q.list.Label = func(i int) string { return q.columns[i].label }
 		jump := func(index int) {
 			if g.jumpQualityMissing(index) {
-				c.Canvas().RequestFocusOnce(g.state.Rows().At(g.currentRow()))
+				g.focusLoadedRow(c.Canvas(), g.currentRow())
 			}
 		}
 		ui.List(c.Part("rates"), &q.list, len(q.columns), func(row ui.ListRow) {

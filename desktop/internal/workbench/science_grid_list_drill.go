@@ -378,13 +378,13 @@ func (a *App) scienceGridListDrill(c ui.C, g *scienceGrid) {
 		ui.Scroll(c.Part("list-drill-fields")).Scrollbars().ScrollbarLabels(field, value).
 			Fill().MinWidth(0).MinHeight(0).Grow(1).Pad(8).Gap(4).Children(func() {
 			ui.Row(c.Part("headers")).Shrink(0).Gap(12).Children(func() {
-				ui.Text(c.Key("field"), field).Bold().Width(160).Shrink(0)
-				ui.Text(c.Key("value"), value).Bold().Shrink(0)
+				ui.Text(c, field).Bold().Width(160).Shrink(0)
+				ui.Text(c, value).Bold().Shrink(0)
 			})
 			for i, item := range g.listDrill.fields {
 				ui.Row(c.Key("f" + strconv.Itoa(i))).Shrink(0).Gap(12).Children(func() {
-					ui.Text(c.Key("name"), item.name).Width(160).Shrink(0)
-					ui.Text(c.Key("value"), item.value).Shrink(0)
+					ui.Text(c, item.name).Width(160).Shrink(0)
+					ui.Text(c, item.value).Shrink(0)
 				})
 			}
 		})

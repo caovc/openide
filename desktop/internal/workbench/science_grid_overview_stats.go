@@ -26,7 +26,9 @@ type gridProfileView struct {
 	wholeLoading             bool
 	wholeFailed              bool
 	wholeUnavailable         bool
-	matched                  gridMatchedProfile
+	matched, source          gridMatchedProfile
+	remote                   *gridMatchedProfile
+	outliers                 *gridSourceRecords
 	columnRange              gridColumnRange
 }
 
@@ -49,8 +51,21 @@ func (o *gridOverview) showProfile(g *scienceGrid, index int) {
 func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bool, send func(datasession.Request)) {
 	o, lang := &g.overview, g.language
 	p := o.profile
-	a.offerColumnProfile(g, busy, send)
 	ui.Column(c.Part("profile")).FillWidth().Gap(5).Children(func() {
+		if p.outliers != nil {
+			ui.Row(c.Part("outlier-header")).FillWidth().Items(ui.Center).Gap(5).PadX(3).Children(func() {
+				if _, clicked := a.toolIconButton(c.Part("back"), i18n.Shared(lang, "desktop.science.grid.analysis.backToProfile"), icons.ChevronLeft, false, false); clicked {
+					p.outliers = nil
+				}
+				ui.Text(c, i18n.SharedFormat(lang, "desktop.science.grid.analysis.outliers", map[string]string{"count": strconv.Itoa(p.remote.outside)})).Bold().Shrink(0)
+				ui.Text(c, g.titles[p.local+1]).Grow(1).MinWidth(0).TextEnd().Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
+			})
+			if p.outliers != nil {
+				ui.Divider(c)
+				a.gridSourceRecordList(c, g, p.outliers, busy, send)
+			}
+			return
+		}
 		ui.Row(c.Part("header")).FillWidth().Items(ui.Center).Gap(5).PadX(3).Children(func() {
 			back, clicked := a.toolIconButton(c.Part("back"), i18n.Shared(lang, "desktop.science.grid.profile.back"), icons.ChevronLeft, false, false)
 			if clicked {
@@ -60,17 +75,25 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 				c.Canvas().RequestFocusOnce(back.N().ID)
 				p.focus = false
 			}
-			ui.Text(c, g.profileLabel()).Bold().Shrink(0)
+			ui.Text(c, i18n.Shared(lang, "desktop.science.grid.analysis.summary")).Bold().Shrink(0)
+			ui.Button(c.Part("scope-help"), i18n.Shared(lang, "native.moreInformation")).Icon(icons.Info).IconOnly().Ghost().Size(18, 18).Shrink(0).
+				Tooltip(i18n.Shared(lang, "desktop.science.grid.analysis.scopeHelp"))
 			name := strconv.Itoa(g.page.ColumnOffset+p.column+1) + "  " + g.titles[p.column+1]
 			ui.Text(c, name).Grow(1).MinWidth(0).Shrink(1).TextEnd().Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
 		})
+		if o.profile == nil {
+			return
+		}
 		a.gridProfileScopes(c, g, busy, send)
+		a.offerColumnProfile(g, busy, send)
 		ui.Divider(c)
 		ui.Scroll(c.Part("statistics")).Scrollbars().FillWidth().MaxHeight(max(88, height-148)).PadX(6).PadY(4).Gap(7).Children(func() {
 			note := func(text string) {
 				ui.Paragraph(c, text, 0).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
 			}
-			a.gridColumnRange(c, g, busy, send)
+			if p.scope == gridProfileScopeLoaded {
+				a.gridColumnRange(c, g, busy || p.matched.token != 0 || p.source.token != 0, send)
+			}
 			a.gridColumnProfileSummary(c, g)
 			a.gridProfileWhole(c, g)
 			switch {
@@ -82,6 +105,12 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 				return
 			case p.failed:
 				note(i18n.Shared(lang, "desktop.science.grid.profileScope.failed"))
+				return
+			case p.remote != nil && p.remote.truncated:
+				note(i18n.SharedFormat(lang, "desktop.science.grid.analysis.stopped", map[string]string{"rows": strconv.Itoa(p.remote.rows)}))
+				return
+			case p.remote != nil && !p.remote.hasCounts && !p.remote.nested:
+				note(i18n.Shared(lang, "desktop.science.grid.analysis.unavailable"))
 				return
 			case p.scope == gridProfileScopeMatches:
 				note(i18n.SharedFormat(lang, "desktop.science.grid.profileScope.matchesNote", map[string]string{"rows": strconv.Itoa(p.rows)}))
@@ -99,6 +128,9 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 				note(i18n.SharedFormat(lang, "desktop.science.grid.profile.scope", map[string]string{"rows": strconv.Itoa(p.rows)}))
 			}
 			switch {
+			case p.rows == 0 && p.scope != gridProfileScopeLoaded:
+				note(i18n.Shared(lang, "desktop.science.grid.analysis.empty"))
+				return
 			case p.rows == 0:
 				note(i18n.Shared(lang, "desktop.science.grid.profile.empty"))
 				return
@@ -111,8 +143,8 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 			}
 			count := func(k ui.C, label, value string) {
 				ui.Row(k).FillWidth().Shrink(0).Items(ui.Center).Gap(6).Children(func() {
-					ui.Text(k, label).Grow(1).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
-					ui.Text(k, value).Mono().Shrink(0)
+					ui.Text(c, label).Grow(1).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
+					ui.Text(c, value).Mono().Shrink(0)
 				})
 			}
 			valid := i18n.Shared(lang, "desktop.science.grid.profile.valid")
@@ -125,6 +157,8 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 				note(i18n.SharedFormat(lang, "desktop.science.grid.profile.excluded", map[string]string{"count": strconv.Itoa(p.excluded)}))
 			}
 			switch {
+			case p.missing == p.rows && p.scope != gridProfileScopeLoaded:
+				note(i18n.Shared(lang, "desktop.science.grid.analysis.missing"))
 			case p.missing == p.rows && g.continuous:
 				note(i18n.Shared(lang, "desktop.science.grid.scroll.none"))
 			case p.missing == p.rows:
@@ -133,13 +167,22 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 				note(i18n.Shared(lang, "desktop.science.grid.profile.countsOnly"))
 			case p.valid > 0:
 				if p.mode == gridProfileNumbers {
-					a.gridProfileMetrics(c, p, lang)
+					if p.remote == nil || p.remote.hasMean && p.remote.hasRange {
+						a.gridProfileMetrics(c, p, lang)
+						if p.remote != nil && p.remote == g.sessionProfile(gridProfileScopeSource) {
+							a.gridScaleButton(c, g)
+						}
+					} else if p.remote.hasMean {
+						count(c.Part("mean"), i18n.Shared(lang, "desktop.science.grid.profile.mean"), columnProfileMeanText(p.mean))
+					}
 					if p.fences {
 						note(i18n.SharedFormat(lang, "desktop.science.grid.profile.fences", map[string]string{
 							"q1": profileNumberText(p.q1), "q3": profileNumberText(p.q3),
 							"lower": profileNumberText(p.lowerFence), "upper": profileNumberText(p.upperFence),
 						}))
-						if len(p.outside) == 0 {
+						if p.remote != nil {
+							a.gridProfileOutliers(c, g)
+						} else if len(p.outside) == 0 {
 							note(i18n.Shared(lang, "desktop.science.grid.profile.inside"))
 						} else {
 							note(i18n.SharedFormat(lang, "desktop.science.grid.profile.outside", map[string]string{
@@ -148,7 +191,10 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 						}
 					}
 				}
-				a.gridProfileDistribution(c, p, lang)
+				if len(p.bins) > 0 {
+					a.gridProfileDistribution(c, p, lang)
+					a.gridDistributionFilter(c, g, busy)
+				}
 				if p.shortened {
 					note(i18n.Shared(lang, "desktop.science.grid.profile.shortened"))
 				}
@@ -167,9 +213,9 @@ func (a *App) gridProfileMetrics(c ui.C, p *gridProfileView, lang i18n.Language)
 		metric := func(k ui.C, label string, value float64) {
 			ui.Column(k).Grow(1).Basis(0).MinWidth(0).FillHeight().Center().PadX(2).Gap(3).
 				Radius(a.theme.Metrics.RadiusItem()).Background(a.colors.Hover).Children(func() {
-				ui.Text(k, label).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).FillWidth().TextCenter().Ellipsis()
+				ui.Text(c, label).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).FillWidth().TextCenter().Ellipsis()
 				short, full := strconv.FormatFloat(value, 'g', 6, 64), profileNumberText(value)
-				text := ui.Text(k, short).FillWidth().TextCenter().Mono().Ellipsis().EllipsisTooltip(true)
+				text := ui.Text(c, short).FillWidth().TextCenter().Mono().Ellipsis().EllipsisTooltip(true)
 				if short != full {
 					text.OverflowTooltip(full)
 				}
@@ -209,10 +255,10 @@ func (a *App) gridProfileDistribution(c ui.C, p *gridProfileView, lang i18n.Lang
 		box.Children(func() {
 			ui.Text(row.C, label(row.Index)).WidthPercent(39).MinWidth(0).Shrink(1).Ellipsis()
 			ui.Progress(row.C, float32(bin.count)/float32(p.valid)).Grow(1).Basis(0).MinWidth(0).Height(5)
-			ui.Text(row.C, strconv.Itoa(bin.count)).Mono().Width(27).Shrink(0).TextEnd()
-			ui.Text(row.C, gridProfilePercent(bin.count, p.valid)).Mono().Width(48).Shrink(0).TextEnd()
+			ui.Text(row.C, strconv.Itoa(bin.count)).Mono().Width(float32(max(27, len(strconv.Itoa(p.valid))*9))).Shrink(0).TextEnd()
+			ui.Text(row.C, gridProfilePercent(bin.count, p.valid)).Mono().Width(54).Shrink(0).TextEnd()
 		})
-	}).FillWidth().Height(float32(27 * len(p.bins))).Shrink(0).Label(title)
+	}).FillWidth().Height(float32(27 * len(p.bins))).Shrink(0).Label(title).Scrollbars()
 	if p.focus {
 		p.bars.Select(0)
 		c.Canvas().RequestFocusOnce(p.bars.RowID(0))
@@ -243,10 +289,9 @@ func gridProfileWholeHeading(lang i18n.Language) string {
 }
 
 func gridProfileWholeLine(lang i18n.Language, scope gridProfileScope, rows, valid, missing int) string {
-	args := map[string]string{
+	if text := i18n.SharedFormat(lang, "desktop.science.grid.profileWhole.source", map[string]string{
 		"rows": strconv.Itoa(rows), "valid": strconv.Itoa(valid), "missing": strconv.Itoa(missing),
-	}
-	if text := i18n.SharedFormat(lang, "desktop.science.grid.profileWhole.source", args); text != "" && scope == gridProfileScopeSource {
+	}); text != "" && scope == gridProfileScopeSource {
 		return text
 	}
 	return i18n.SharedFormat(lang, "desktop.science.grid.profileScope.sourceNote", map[string]string{"rows": strconv.Itoa(rows)})
@@ -273,8 +318,8 @@ func (a *App) gridProfileWhole(c ui.C, g *scienceGrid) {
 			ui.Paragraph(c, gridProfileWholeLine(lang, p.wholeScope, p.whole.rows, p.whole.valid, p.whole.missing), 0).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
 			count := func(k ui.C, label, value string) {
 				ui.Row(k).FillWidth().Shrink(0).Items(ui.Center).Gap(6).Children(func() {
-					ui.Text(k, label).Grow(1).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
-					ui.Text(k, value).Mono().Shrink(0)
+					ui.Text(c, label).Grow(1).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
+					ui.Text(c, value).Mono().Shrink(0)
 				})
 			}
 			count(c.Part("valid"), i18n.Shared(lang, "desktop.science.grid.profile.valid"), strconv.Itoa(p.whole.valid))
@@ -314,15 +359,17 @@ func (a *App) gridProfileScopes(c ui.C, g *scienceGrid, busy bool, send func(dat
 		for i, scope := range scopes {
 			button := ui.Button(c.Part("profile-scope-"+strconv.Itoa(i)), gridProfileScopeLabel(g.language, scope)).Small().Grow(1)
 			if scope == p.scope {
-				button = button.Color(a.colors.Accent)
+				button = button.Ghost().Background(a.colors.Selection).Color(a.colors.Text)
 			} else {
 				button = button.Ghost()
 			}
 			if button.Clicked() && scope != p.scope {
-				// A busy session cannot start another read. A scope that is
-				// already on the accepted window can still replace the summary.
-				if _, _, local := g.localProfileColumn(scope); local || !busy {
-					if req, remote := g.chooseProfileScope(scope, a.gridUsingSAS()); remote {
+				a.performed("science.grid.profile.scope", surfaceButton)
+				if scope != gridProfileScopeLoaded && a.columnRangeReady(g) && !g.page.Columns[p.local].Nested {
+					p.scope = scope
+					p.displaySessionProfile(g.sessionProfile(scope))
+				} else if _, _, local := g.localProfileColumn(scope); local || !busy {
+					if req, remote := g.chooseProfileScope(scope, a.gridUsingSAS()); remote && send != nil {
 						send(req)
 					}
 				}
@@ -341,10 +388,60 @@ func (a *App) gridProfileCategoryPreview(c ui.C, g *scienceGrid) {
 	if p.local >= 0 && p.local+1 < len(g.titles) {
 		column = g.titles[p.local+1]
 	}
-	ui.Paragraph(c.Part("category-preview"), i18n.SharedFormat(g.language, "desktop.science.grid.profileScope.preview", map[string]string{
+	ui.Paragraph(c, i18n.SharedFormat(g.language, "desktop.science.grid.profileScope.preview", map[string]string{
 		"column": column, "value": strconv.Quote(rule.Values[0]),
 	}), 3).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS)
 	if ui.Button(c.Part("cancel-category"), i18n.Shared(g.language, "ui.cancel")).Small().Outline().Clicked() {
 		p.cancelCategoryPreview()
+	}
+}
+
+func (a *App) gridProfileOutliers(c ui.C, g *scienceGrid) {
+	p, lang := g.overview.profile, g.language
+	ui.Row(c.Part("outliers")).FillWidth().Shrink(0).Gap(6).Items(ui.Center).Children(func() {
+		color := a.colors.Subtle
+		if p.remote.outside > 0 {
+			color = a.colors.Text
+		}
+		ui.Text(c, i18n.SharedFormat(lang, "desktop.science.grid.analysis.outliers", map[string]string{"count": strconv.Itoa(p.remote.outside)})).
+			MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true).Color(color)
+		if len(p.remote.outsideRows) > 0 {
+			ui.Spacer(c)
+			if ui.Button(c.Part("show"), i18n.Shared(lang, "desktop.science.grid.analysis.showOutlier")).Small().Ghost().Icon(icons.ChevronRight).Clicked() {
+				a.performed("science.grid.profile.outliers", surfaceButton)
+				p.outliers = newGridSourceRecords(g.page, p.remote.outsideRows, p.absolute)
+			}
+		}
+	})
+}
+
+func (a *App) gridDistributionFilter(c ui.C, g *scienceGrid, busy bool) {
+	p := g.overview.profile
+	row := p.bars.Selected()
+	if row < 0 || row >= len(p.bins) || p.scope == gridProfileScopeLoaded && p.mode == gridProfileNumbers {
+		return
+	}
+	// A click opens an editable draft. It never executes a condition on the
+	// active page or changes the existing query without an explicit Apply.
+	lang := g.language
+	rules := g.profileBinRules(row)
+	if len(rules) == 0 {
+		return
+	}
+	disabled := busy || g.stale || g.page.Stale || g.open
+	hint := i18n.Shared(lang, "desktop.science.grid.analysis.filterHelp")
+	if len(gridSavedFilters(g.request))+len(rules) > queryMaxFilters {
+		disabled = true
+		hint = i18n.Shared(lang, "desktop.science.grid.context.limit")
+	}
+	if ui.Button(c.Part("review"), i18n.Shared(lang, "desktop.science.grid.analysis.filter")).Small().Outline().Icon(icons.ListFilter).
+		Tooltip(hint).Disabled(disabled).Clicked() {
+		a.performed("science.grid.profile.filter", surfaceButton)
+		if g.openGridIntersection(rules...) {
+			g.overview.open = false
+		} else {
+			a.operationRejected("science_grid_profile_filter", "filter_limit")
+			a.notify(i18n.Shared(lang, "desktop.science.grid.context.limit"))
+		}
 	}
 }

@@ -161,6 +161,7 @@ func (g *scienceGrid) chooseProfileScope(scope gridProfileScope, sas bool) (data
 		return datasession.Request{}, false
 	}
 	p.scope = scope
+	p.remote = nil
 	p.failed = false
 	p.unavailable = false
 	p.preview = -1
@@ -370,11 +371,15 @@ func (tab *scienceTableTab) receiveProfile(req datasession.Request, r datasessio
 }
 
 func (p *gridProfileView) armCategory(index int) bool {
-	if p == nil || p.loading || p.failed || p.unavailable || p.mode != gridProfileValues || index < 0 || index >= len(p.bins) {
+	if p == nil {
+		return false
+	}
+	p.preview = -1
+	if p.loading || p.failed || p.unavailable || p.mode != gridProfileValues || index < 0 || index >= len(p.bins) {
 		return false
 	}
 	bin := p.bins[index]
-	if bin.others != 0 || !validQueryText(bin.value) {
+	if bin.others != 0 || bin.truncated || !validQueryText(bin.value) {
 		return false
 	}
 	p.preview = index
@@ -386,7 +391,7 @@ func (p *gridProfileView) categoryRule() (datasession.Filter, bool) {
 		return datasession.Filter{}, false
 	}
 	bin := p.bins[p.preview]
-	if bin.others != 0 || !validQueryText(bin.value) {
+	if bin.others != 0 || bin.truncated || !validQueryText(bin.value) {
 		return datasession.Filter{}, false
 	}
 	return datasession.Filter{Column: p.absolute, Op: "in", Values: []string{bin.value}}, true
@@ -396,4 +401,52 @@ func (p *gridProfileView) cancelCategoryPreview() {
 	if p != nil {
 		p.preview = -1
 	}
+}
+
+// A numeric histogram is half-open except for its final interval. Two
+// explicit conditions preserve the exclusive endpoint in the query editor;
+// a closed interval uses the editor's ordinary between control.
+func (g *scienceGrid) profileBinRules(index int) []datasession.Filter {
+	p := g.overview.profile
+	if p == nil || p.loading || p.failed || p.unavailable || index < 0 || index >= len(p.bins) ||
+		g.page == nil || p.local < 0 || p.local >= len(g.page.Columns) {
+		return nil
+	}
+	bin := p.bins[index]
+	if bin.truncated || bin.others != 0 {
+		return nil
+	}
+	column := g.page.Columns[p.local]
+	rule := datasession.Filter{Column: p.absolute}
+	switch p.mode {
+	case gridProfileNumbers:
+		if p.remote == nil || gridKindOf(column) != gridNumber {
+			return nil
+		}
+		rule.Value = profileNumberText(bin.lower)
+		switch {
+		case bin.lower == bin.upper:
+			rule.Op = "eq"
+		case index == len(p.bins)-1:
+			rule.Op, rule.Upper = "between", profileNumberText(bin.upper)
+		default:
+			rule.Op = "ge"
+			return []datasession.Filter{rule, {Column: p.absolute, Op: "lt", Value: profileNumberText(bin.upper)}}
+		}
+	case gridProfileValues:
+		if !validQueryText(bin.value) {
+			return nil
+		}
+		if gridKindOf(column) == gridBoolean {
+			if !slices.Contains(queryBooleans, bin.value) {
+				return nil
+			}
+			rule.Op, rule.Value = "eq", bin.value
+		} else {
+			rule.Op, rule.Values = "in", []string{bin.value}
+		}
+	default:
+		return nil
+	}
+	return []datasession.Filter{rule}
 }

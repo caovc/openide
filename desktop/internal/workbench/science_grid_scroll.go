@@ -367,12 +367,24 @@ func gridSourceRowShape(old, next *datasession.Table) bool {
 		len(old.SourceRows) == len(old.Rows) && len(next.SourceRows) == len(next.Rows)
 }
 
+func gridSourceOverlap(old, next *datasession.Table) bool {
+	if !gridSourceRowShape(old, next) {
+		return false
+	}
+	if len(old.SourceRows) == 0 && len(next.SourceRows) == 0 {
+		return true
+	}
+	first := max(old.Offset, next.Offset)
+	end := min(old.Offset+len(old.Rows), next.Offset+len(next.Rows))
+	return first < end && slices.Equal(old.SourceRows[first-old.Offset:end-old.Offset], next.SourceRows[first-next.Offset:end-next.Offset])
+}
+
 // Compare the complete overlap, including non-key fields and missing
 // values. A single changed row invalidates coordinates in the old result.
 func sameGridOverlap(old, next *datasession.Table) bool {
 	first := max(old.Offset, next.Offset)
 	end := min(old.Offset+len(old.Rows), next.Offset+len(next.Rows))
-	if first >= end {
+	if first >= end || !gridSourceOverlap(old, next) {
 		return false
 	}
 	for i := first; i < end; i++ {
@@ -394,7 +406,7 @@ func (r *gridScrollRead) valid(part *datasession.Table) bool {
 		!slices.Equal(part.Columns, old.Columns) ||
 		(old.SourceTotal == nil) != (part.SourceTotal == nil) ||
 		old.SourceTotal != nil && *old.SourceTotal != *part.SourceTotal ||
-		(len(old.RowNames) == 0) != (len(part.RowNames) == 0) ||
+		!gridSourceRowShape(old, part) || (len(old.RowNames) == 0) != (len(part.RowNames) == 0) ||
 		len(old.RowNames) > 0 && (len(old.RowNames) != len(old.Rows) || len(part.RowNames) != len(part.Rows)) {
 		return false
 	}
@@ -427,7 +439,7 @@ func (r *gridScrollRead) validColumns(part *datasession.Table) bool {
 		part.TotalColumns != old.TotalColumns ||
 		(old.SourceTotal == nil) != (part.SourceTotal == nil) ||
 		old.SourceTotal != nil && *old.SourceTotal != *part.SourceTotal ||
-		(len(old.RowNames) == 0) != (len(part.RowNames) == 0) ||
+		!gridSourceRowShape(old, part) || (len(old.RowNames) == 0) != (len(part.RowNames) == 0) ||
 		len(part.RowNames) > 0 && len(part.RowNames) != len(part.Rows) {
 		return false
 	}
@@ -447,6 +459,9 @@ func (r *gridScrollRead) validColumns(part *datasession.Table) bool {
 // Shared row names are the record identity across column windows. Tables
 // without row names keep the requested coordinates and are not spliced.
 func scrollRowIdentity(old, next *datasession.Table, top int) bool {
+	if !gridSourceOverlap(old, next) {
+		return false
+	}
 	if len(old.RowNames) == 0 && len(next.RowNames) == 0 {
 		return true
 	}
@@ -516,6 +531,13 @@ func (g *scienceGrid) acceptArrivedPage(tab *scienceTableTab, lang i18n.Language
 		return
 	}
 	page, request := tab.page, tab.request
+	if request.SourceRow > 0 && g.page != nil && page != g.page && !g.acceptsSourceRecord(page, request) {
+		// A missing or shifted source identity must not clear a saved
+		// predicate, change the sort order or select a different record.
+		tab.page, tab.request = g.page, g.request
+		tab.markStale()
+		return
+	}
 	hold, dir := g.holdRow, g.columnDir
 	var top int
 	var frac float32
@@ -536,6 +558,7 @@ func (g *scienceGrid) acceptArrivedPage(tab *scienceTableTab, lang i18n.Language
 		hold = false
 	}
 	g.accept(page, request, lang)
+	tab.request.SourceRow, tab.request.SourceColumn = 0, 0
 	if !hold || g.page == nil || page != g.page || top < g.page.Offset || top >= g.page.Offset+g.Len() {
 		return
 	}
@@ -616,6 +639,9 @@ func (tab *scienceTableTab) receiveScrollRows(req datasession.Request, r datases
 	merged := *old
 	merged.Offset = start
 	merged.Rows = make([][]*string, end-start)
+	if len(old.SourceRows) > 0 {
+		merged.SourceRows = make([]int, end-start)
+	}
 	if len(old.RowNames) > 0 {
 		merged.RowNames = make([]string, end-start)
 	}
@@ -625,6 +651,9 @@ func (tab *scienceTableTab) receiveScrollRows(req datasession.Request, r datases
 		from, to := max(src.Offset, start), min(src.Offset+len(src.Rows), end)
 		left, right := from-src.Offset, to-src.Offset
 		copy(merged.Rows[from-start:], src.Rows[left:right])
+		if len(merged.SourceRows) > 0 {
+			copy(merged.SourceRows[from-start:], src.SourceRows[left:right])
+		}
 		if len(merged.RowNames) > 0 {
 			copy(merged.RowNames[from-start:], src.RowNames[left:right])
 		}
@@ -644,23 +673,34 @@ func (tab *scienceTableTab) receiveScrollRows(req datasession.Request, r datases
 func (tab *scienceTableTab) acceptScrollWindow(page *datasession.Table, previews [][]string) {
 	g := &tab.grid
 	delta := g.page.Offset - page.Offset
+	current := g.cursorRow()
+	// The pinned record occupied no scrolling slot. If it leaves at
+	// the top, one fewer body row has been evicted than source rows.
+	bodyDelta := delta
+	if g.frozenRow != 0 && !frozenRowOnPage(page, g.frozenRow) {
+		if g.frozenLocal() >= 0 && g.frozenRow <= page.Offset {
+			bodyDelta++
+		}
+		g.frozenRow = 0
+	}
 	g.page, g.previews = page, previews
+	g.scaleRead = gridColumnRange{}
+	g.refreshScale()
 	g.request.Offset = page.Offset
 	tab.page, tab.request = g.page, g.request
 	g.rowJump, g.status = gridJump{}, gridStatus{}
 	g.detail.structures = nil
 	g.overview.profile = nil
 	g.resetSelectionTools()
-	g.rebaseRows(delta)
+	g.rebaseRows(delta, bodyDelta, current)
 }
 
 // A selection is a snapshot of specific rows, including Ctrl+A. It never
 // expands with a new block or silently shrinks when any part is evicted.
-func (g *scienceGrid) rebaseRows(delta int) {
-	g.state.Scroll.Prepend(float32(delta) * g.rowHeight())
-	g.focusShift += delta
-	g.state.Selection = &g.selected
-	current := g.state.Selected()
+func (g *scienceGrid) rebaseRows(delta, bodyDelta, current int) {
+	g.state.Scroll.Prepend(float32(bodyDelta) * g.rowHeight())
+	g.focusShift += bodyDelta
+	defer g.syncGridSelection()
 	valid := func(row int) bool { return row+delta >= 0 && row+delta < g.Len() }
 	for row := range g.selected.All() {
 		if !valid(row) {
@@ -678,7 +718,7 @@ func (g *scienceGrid) rebaseRows(delta int) {
 	if current >= 0 && !valid(current) {
 		if g.cells.anchorColumn > 0 {
 			current = g.cells.anchorRow
-			g.state.Select(current)
+			g.state.Select(g.tableSlot(current))
 		} else {
 			g.cells, g.detail = gridCells{}, gridDetail{}
 			g.occurrenceRows = nil
@@ -710,7 +750,7 @@ func (g *scienceGrid) rebaseRows(delta int) {
 	g.shiftOccurrenceRows(delta)
 	if current >= 0 {
 		g.state.Select(-1)
-		g.state.Select(current + delta)
+		g.state.Select(g.tableSlot(current + delta))
 	}
 }
 

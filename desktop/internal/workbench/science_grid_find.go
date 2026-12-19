@@ -81,7 +81,7 @@ func (g *scienceGrid) restoreGridFind() {
 	for _, row := range b.rows {
 		g.selected.Add(row)
 	}
-	g.state.Selection = &g.selected
+	g.syncGridSelection()
 	g.inspecting, g.selectionDropped = b.inspecting, b.dropped
 	g.focusColumn(b.active, false)
 }
@@ -256,12 +256,7 @@ func (g *scienceGrid) moveFind(back bool) {
 		g.inspecting = false
 	}
 	g.startCells(row, column, true)
-	h := g.rowHeight()
-	top := float32(row) * h
-	scroll := &g.state.Scroll
-	if top < scroll.Offset || top+h > scroll.Offset+scroll.Viewport {
-		scroll.ScrollTo(max(0, top-max(0, scroll.Viewport-h)/2))
-	}
+	g.revealLoadedRow(row)
 	f.labels(g.language)
 }
 

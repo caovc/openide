@@ -194,11 +194,11 @@ func (g *scienceGrid) selectNextOccurrence() bool {
 	}
 	g.occurrenceRows = append(g.occurrenceRows, row)
 	g.selected.Add(row)
-	g.state.Selection = &g.selected
+	g.syncGridSelection()
 	if g.cells.anchorColumn > 0 {
 		g.cells.row = row
 	}
-	g.state.Select(row)
+	g.state.Select(g.tableSlot(row))
 	g.revealLoadedRow(row)
 	return true
 }
@@ -228,12 +228,12 @@ func (g *scienceGrid) unselectOccurrence() bool {
 	row := g.occurrenceRows[last]
 	g.occurrenceRows = g.occurrenceRows[:last]
 	g.selected.Remove(row)
-	g.state.Selection = &g.selected
+	g.syncGridSelection()
 	focus := g.occurrenceRows[len(g.occurrenceRows)-1]
 	if g.cells.anchorColumn > 0 {
 		g.cells.row = focus
 	}
-	g.state.Select(focus)
+	g.state.Select(g.tableSlot(focus))
 	g.revealLoadedRow(focus)
 	return true
 }
@@ -255,11 +255,12 @@ func (g *scienceGrid) shiftOccurrenceRows(delta int) {
 
 func (g *scienceGrid) revealLoadedRow(row int) {
 	scroll := &g.state.Scroll
-	if row < 0 || scroll.Viewport <= 0 {
+	slot := g.tableSlot(row)
+	if slot < 0 || scroll.Viewport <= 0 {
 		return
 	}
 	h := g.rowHeight()
-	top := float32(row) * h
+	top := float32(slot) * h
 	if top < scroll.Offset || top+h > scroll.Offset+scroll.Viewport {
 		scroll.ScrollTo(max(0, top-max(0, scroll.Viewport-h)/2))
 	}

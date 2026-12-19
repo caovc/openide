@@ -37,7 +37,9 @@ type gridPresentation struct {
 	// page of the same order keeps it while that row is still loaded.
 	// A different order releases it. The index is not a record, and the
 	// view does not search the new page or request the old row.
-	frozenRow int
+	frozenRow    int
+	frozenCells  gfx.Scope
+	bodySelected ui.Selection // Viva body slots while a row is pinned
 	// keptColumns is the absolute columns left on screen after hiding the
 	// others. Nil shows the loaded window in source order. It is display
 	// only: the page, query and totals stay put, and Cell keeps loaded indexes.
@@ -55,6 +57,8 @@ type gridPresentation struct {
 	// It changes only the single-line preview. Detail, copy, sort, filter and export keep the text the
 	// session returned.
 	digitFormats []gridDigitFormat
+	scale        *gridColorScale
+	scaleRead    gridColumnRange
 	// transpose is a temporary swap of one short loaded rectangle.
 	// It is display only: the page, query and totals stay put.
 	transpose gridTranspose
@@ -177,6 +181,19 @@ func (g *scienceGrid) frozenCellRect(column int) (gfx.Rect, bool) {
 	return gfx.Rect{X: header.X, Y: header.Y + header.Height, Width: header.Width, Height: g.rowHeight()}, true
 }
 
+// A loaded row is either a scrolling slot or the independent row of cells
+// under the header. Hand focus back to the same record after a menu closes.
+func (g *scienceGrid) focusLoadedRow(canvas *gfx.Canvas, row int) {
+	if row < 0 || row >= g.Len() {
+		return
+	}
+	if slot := g.tableSlot(row); slot >= 0 {
+		canvas.RequestFocusOnce(g.state.Rows().At(slot))
+	} else if !g.frozenCells.IsZero() {
+		canvas.RequestFocusOnce(g.frozenCells.At(g.active))
+	}
+}
+
 func (g *scienceGrid) focusColumn(column int, reveal bool) {
 	if column < 0 || column >= len(g.columns) {
 		return
@@ -254,6 +271,7 @@ func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send, prefetch
 		resizeLabel: i18n.Shared(g.language, "desktop.scienceGrid.resize"),
 		filterLabel: i18n.Shared(g.language, "desktop.scienceGrid.columnFilter"),
 	}
+	g.frozenCells = controls.frozen
 	g.resizeColumns(c, controls.width)
 	columns, frozenCount := g.syncFrozenColumns()
 	if column, clicked := c.Canvas().ClickedIn(controls.filter); clicked && !busy {
@@ -289,7 +307,7 @@ func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send, prefetch
 			ScrollbarLabel:           i18n.Shared(g.language, "desktop.scienceGrid.rowsBar"),
 			HorizontalScrollbarLabel: i18n.Shared(g.language, "desktop.scienceGrid.columnsBar"),
 		}).Label(g.page.Name).FillWidth().MinWidth(0).MinHeight(0).Grow(1).Shrink(1).EllipsisTooltip(true)
-		a.gridSelectionInput(c, g, table)
+		a.gridSelectionInput(c, g, table, controls.frozen)
 	})
 	// Table owns individual row hits. Only its container supports LabelFor,
 	// which links the menu to the invoking row or column header.

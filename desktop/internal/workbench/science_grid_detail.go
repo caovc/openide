@@ -48,8 +48,9 @@ func (g *scienceGrid) showDetail() {
 		return
 	}
 	if g.currentRow() < 0 {
-		g.state.Select(0)
+		g.state.Select(g.tableSlot(0))
 		g.selected.Add(0)
+		g.syncGridSelection()
 		g.state.Scroll.ScrollTo(0)
 	}
 	if !g.inspecting {

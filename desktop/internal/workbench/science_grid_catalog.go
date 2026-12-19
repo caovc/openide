@@ -70,6 +70,9 @@ func gridCatalogMatches(cols []datasession.Column, t *datasession.Table) bool {
 // Column windows can have different starting rows while scrolling. Compare
 // explicit row names at each shared position before changing the viewport.
 func gridCatalogRowNames(old, next *datasession.Table) bool {
+	if !gridSourceOverlap(old, next) {
+		return false
+	}
 	if len(old.RowNames) == 0 && len(next.RowNames) == 0 {
 		return true
 	}

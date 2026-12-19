@@ -64,6 +64,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		*g = scienceGrid{}
 		return
 	}
+	selectSource := request.SourceRow > 0 && page != g.page && g.acceptsSourceRecord(page, request)
 	if page != g.page {
 		g.resetScroll()
 		g.resetSelectionTools()
@@ -88,13 +89,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 			}
 			g.retainDigitFormats(page)
 		}
-		if g.frozenRow != 0 && !sameGridOrder(g.request, request) {
-			// The pin is the loaded index for the order that accepted it.
-			// Another order can place a different record at that index.
-			// Do not search this page for the old row, and do not ask for one.
-			g.frozenRow = 0
-		}
-		if g.frozenRow != 0 && !frozenRowOnPage(page, g.frozenRow) {
+		if g.frozenRow != 0 && !g.retainsFrozenRow(page, request) {
 			g.frozenRow = 0
 		}
 		if differentSource || page.ColumnOffset != g.page.ColumnOffset || !slices.Equal(page.Columns, g.page.Columns) {
@@ -114,7 +109,17 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		g.scienceQuery = scienceQuery{}
 		g.resize = gridResize{}
 		g.page = page
+		g.scaleRead = gridColumnRange{}
+		if differentSource || request.Refresh {
+			g.scale = nil
+		} else {
+			g.refreshScale()
+		}
+		if selectSource && !sameGridQuery(g.request, request) {
+			g.offerFilterUndo(g.request, request)
+		}
 		g.request = request
+		g.request.SourceRow, g.request.SourceColumn = 0, 0
 		g.request.PreviewID = page.PreviewID
 		g.request.Refresh = false
 		g.request.Op, g.request.Name = "table", page.Name
@@ -129,7 +134,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		g.rowJump, g.columnJump = gridJump{}, gridJump{}
 		g.selected.Clear()
 		g.occurrenceRows = nil
-		g.state.Selection = &g.selected
+		g.syncGridSelection()
 		g.state.Select(-1)
 		g.state.Scroll.ScrollTo(0)
 		g.state.ClearSort()
@@ -174,6 +179,9 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 			col.Alignment = ui.TableAlignRight
 		}
 		g.columns = append(g.columns, col)
+	}
+	if selectSource {
+		g.selectSourceRecord(0, request.SourceColumn)
 	}
 	if g.catalog.arrival == page {
 		g.catalog.arrival = nil

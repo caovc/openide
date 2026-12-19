@@ -44,8 +44,12 @@ func TestScienceGridScrollRSession(t *testing.T) {
 			!g.continuous || g.request.SortColumn != 1 || !g.request.Descending || len(g.request.Filters) != 1 {
 			t.Fatalf("unexpected read #%d: loaded [%d,%d), pending %v, error %q, stale %v, console %s", g.scrollKey, g.page.Offset, g.page.Offset+g.Len(), g.scrollPending(), g.scrollError, g.stale, s.console)
 		}
+		if len(g.page.SourceRows) != g.Len() {
+			t.Fatal("scroll merge dropped the R source positions")
+		}
 		for i := range g.Len() {
-			if cell := g.raw(i, 4); cell == nil || *cell != strconv.Itoa(1_000_000-g.page.Offset-i) {
+			want := 1_000_000 - g.page.Offset - i
+			if cell := g.raw(i, 4); cell == nil || *cell != strconv.Itoa(want) || g.page.SourceRows[i] != want {
 				t.Fatalf("gap or duplicated filtered result at row %d", g.page.Offset+i)
 			}
 		}
@@ -90,6 +94,7 @@ func BenchmarkScienceGridScrollWindow(b *testing.B) {
 					Rows:    make([][]*string, block),
 				}
 				if provider == "R" {
+					data.SourceRows = make([]int, block)
 					data.RowNames = make([]string, block)
 					data.Columns[1] = datasession.Column{Name: "item", Type: "list", Nested: true}
 				} else {
@@ -100,6 +105,7 @@ func BenchmarkScienceGridScrollWindow(b *testing.B) {
 					id := strconv.Itoa(start + i + 1)
 					data.Rows[i] = []*string{&id, nil}
 					if provider == "R" {
+						data.SourceRows[i] = start + i + 1
 						data.RowNames[i] = id
 						if i%50 == 0 {
 							data.CellDetails = append(data.CellDetails, datasession.CellDetail{Row: i + 1, Column: 2, Text: id})

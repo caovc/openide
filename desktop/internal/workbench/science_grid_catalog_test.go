@@ -354,6 +354,7 @@ row.names(jb_wide) <- sprintf("case-%02d", 1:8)`})
 		send(tab, req)
 		r := g.request
 		if g.page.ColumnOffset != column-1 || g.active != 1 || g.page.Columns[0] != cols[column-1] || !slices.Equal(g.catalog.columns, cols) ||
+			!slices.Equal(g.page.SourceRows, []int{7, 6, 5, 4}) ||
 			g.page.Total != 6 || !slices.Equal(g.page.RowNames, wantRows) || g.page.Offset != 1 || r.Query != first.Query ||
 			!reflect.DeepEqual(r.Filters, first.Filters) || !reflect.DeepEqual(r.FilterDraft, first.FilterDraft) ||
 			r.SortColumn != 1 || !r.Descending || !slices.Equal(r.SortKeys, first.SortKeys) || r.CatalogToken != 0 || r.Silent || len(r.ColumnGuards) != 0 {
