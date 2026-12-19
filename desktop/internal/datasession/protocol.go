@@ -75,6 +75,7 @@ type Request struct {
 	JobToken       uint64 `json:"-"` // A background job reply belongs to one request in one console.
 	FindToken      uint64 `json:"-"` // Only the requesting variables tree can accept an objectFind reply.
 	ImportToken    uint64 `json:"-"` // Scoped to a single request from the open import dialog.
+	BuildToken     uint64 `json:"-"` // Only the package panel that sent the request can show its source links.
 	// The ordered draft is needed only while some rules are paused. Filters
 	// always contains only the active subset consumed by the interpreter.
 	FilterDraft []Filter `json:"-"`
@@ -111,6 +112,8 @@ type Request struct {
 	Width        float64 `json:"width,omitempty"`
 	Height       float64 `json:"height,omitempty"`
 	Code         string  `json:"code,omitempty"`
+	Load         bool    `json:"load,omitempty"`    // Explicit loadAll only.
+	LogText      string  `json:"logText,omitempty"` // Bounded Run output for cmdSource.
 	Name         string  `json:"name,omitempty"`
 	Query        string  `json:"query,omitempty"`
 	Offset       int     `json:"offset,omitempty"`
@@ -180,6 +183,8 @@ type Response struct {
 	// name cap and did not read later names.
 	ObjectFind        *ObjectFind    `json:"objectFind,omitempty"`
 	Packages          []Package      `json:"packages"`
+	PackageLoad       *PackageLoad   `json:"packageLoad,omitempty"`
+	CmdSource         *CommandSource `json:"cmdSource,omitempty"`
 	Document          *HelpDocument  `json:"document,omitempty"`
 	Help              string         `json:"help"`
 	Table             *Table         `json:"table"`

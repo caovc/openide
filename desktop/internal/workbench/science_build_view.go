@@ -1,8 +1,11 @@
 package workbench
 
 import (
+	"strconv"
+
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
@@ -39,6 +42,7 @@ func (a *App) scienceBuildPane(c ui.C, p *project, r *scienceBuildState, only bo
 			ui.Text(c, title).Weight(gfx.WeightSemibold).Shrink(0)
 		}
 		ui.Text(c, identity).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+		a.scienceBuildSessionHeader(c, p, r)
 		if r.output != "" {
 			if _, clicked := a.toolIconButton(c.Part("output"), i18n.Shared(lang, "desktop.science.build.output"), icons.FolderOpen, false, false); clicked {
 				path := r.output
@@ -50,15 +54,17 @@ func (a *App) scienceBuildPane(c ui.C, p *project, r *scienceBuildState, only bo
 		}
 	})
 	if !r.folded {
+		a.scienceBuildLocations(c, p, r)
 		list := ui.Scroll(c.Part("tasks")).Scrollbars().FillWidth().MinHeight(0).Shrink(1)
 		if only {
 			list.Grow(1)
 		} else {
-			list.Height(202)
+			list.Height(272)
 		}
 		list.Children(func() {
 			ui.Column(c).FillWidth().PadX(6).PadY(2).Children(func() {
-				disabled := p.build.operation != nil || r.choosing || p.trust.asking || a.closingProject
+				a.scienceBuildSessionRows(c, p, r)
+				disabled := p.build.operation != nil || r.session.token != 0 && r.session.current(p) && p.science.busy || r.choosing || p.trust.asking || a.closingProject
 				for i, action := range scienceBuildActions(lang) {
 					task := scienceBuildTask(i)
 					k := c.KeyInt(i)
@@ -67,15 +73,7 @@ func (a *App) scienceBuildPane(c ui.C, p *project, r *scienceBuildState, only bo
 							ui.Text(c, i18n.Shared(lang, "desktop.science.build.devtools")).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).MinWidth(0).Ellipsis()
 						})
 					}
-					button := ui.Row(k).FillWidth().Height(28).Shrink(0).Items(ui.Center).Gap(8).PadX(8).
-						HitWith(ui.ID(k), action.title, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand}).
-						Radius(a.theme.Metrics.RadiusItem()).Hover(ui.Look{}.Background(a.colors.Hover)).Pressed(ui.Look{}.Background(a.colors.Active)).
-						Tooltip(action.tip).Disabled(disabled)
-					button.Children(func() {
-						ui.Icon(c, action.icon).Size(15, 15).Shrink(0).Color(a.colors.Subtle)
-						ui.Text(c, action.title).MinWidth(0).Grow(1).Ellipsis().EllipsisTooltip(true)
-					})
-					if button.Clicked() && !disabled {
+					if a.scienceBuildActionRow(k, action, disabled) {
 						c.After(func() {
 							a.performed("science.build.task", surfaceButton)
 							a.requestScienceBuild(p, r.pkg, task)
@@ -88,4 +86,114 @@ func (a *App) scienceBuildPane(c ui.C, p *project, r *scienceBuildState, only bo
 	if !only {
 		ui.Divider(c)
 	}
+}
+
+func (a *App) scienceBuildSessionHeader(c ui.C, p *project, r *scienceBuildState) {
+	lang := a.language()
+	title, tip := i18n.Shared(lang, "desktop.science.build.readLog"), i18n.Shared(lang, "desktop.science.build.readTip")
+	if p.science.active() != &integrations.R || p.scienceProfile() != &integrations.R {
+		tip = i18n.Shared(lang, "desktop.science.build.switchR")
+	}
+	if r.session.token != 0 && r.session.current(p) && p.science.busy {
+		ui.Spinner(c).Size(14, 14).Shrink(0)
+	}
+	if _, clicked := a.iconButtonWithTooltip(c.Part("log"), title, tip, icons.Search, false, !a.canScienceBuildSession(p, r)); clicked {
+		c.After(func() {
+			a.performed("science.build.log", surfaceButton)
+			a.requestScienceBuildSession(p, r, scienceBuildChooseLog)
+		})
+	}
+}
+
+func (a *App) scienceBuildActionRow(c ui.C, action scienceBuildAction, disabled bool) bool {
+	button := ui.Row(c).FillWidth().Height(28).Shrink(0).Items(ui.Center).Gap(8).PadX(8).
+		HitWith(ui.ID(c), action.title, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand}).
+		Radius(a.theme.Metrics.RadiusItem()).Hover(ui.Look{}.Background(a.colors.Hover)).Pressed(ui.Look{}.Background(a.colors.Active)).
+		Tooltip(action.tip).Disabled(disabled)
+	button.Children(func() {
+		ui.Icon(c, action.icon).Size(15, 15).Shrink(0).Color(a.colors.Subtle)
+		ui.Text(c, action.title).MinWidth(0).Grow(1).Ellipsis().EllipsisTooltip(true)
+	})
+	return button.Clicked() && !disabled
+}
+
+func (a *App) scienceBuildSessionRows(c ui.C, p *project, r *scienceBuildState) {
+	lang := a.language()
+	path := i18n.SharedFormat(lang, "desktop.science.build.root", map[string]string{"path": p.root})
+	ui.Row(c.Part("root")).FillWidth().Height(buildRowHeight).PadX(8).Items(ui.Center).Children(func() {
+		ui.Text(c, path).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+	})
+	disabled := !a.canScienceBuildSession(p, r)
+	load := scienceBuildAction{i18n.Shared(lang, "desktop.science.build.load"), i18n.Shared(lang, "desktop.science.build.loadTip"), icons.PackageOpen}
+	if p.science.active() != &integrations.R || p.scienceProfile() != &integrations.R {
+		load.tip = i18n.Shared(lang, "desktop.science.build.switchR")
+	}
+	if a.scienceBuildActionRow(c.Key("load"), load, disabled) {
+		c.After(func() {
+			a.performed("science.build.load", surfaceButton)
+			a.requestScienceBuildSession(p, r, scienceBuildLoad)
+		})
+	}
+	if r.session.failedEntry(p) != nil {
+		find := scienceBuildAction{i18n.Shared(lang, "desktop.science.build.findFailure"), i18n.Shared(lang, "desktop.science.build.failureTip"), icons.Search}
+		if a.scienceBuildActionRow(c.Key("locate"), find, disabled) {
+			c.After(func() {
+				a.performed("science.build.locate", surfaceButton)
+				a.requestScienceBuildSession(p, r, scienceBuildRunLog)
+			})
+		}
+	}
+	ui.Row(c.Part("separate")).FillWidth().Height(buildRowHeight).PadX(8).Items(ui.Center).Children(func() {
+		ui.Text(c, i18n.Shared(lang, "desktop.science.build.separate")).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+	})
+}
+
+func (a *App) scienceBuildLocations(c ui.C, p *project, r *scienceBuildState) {
+	v := &r.session
+	source := v.source
+	if source == nil || !v.current(p) || len(source.Locations) == 0 {
+		return
+	}
+	lang := a.language()
+	title := i18n.Shared(lang, "desktop.science.build.links")
+	if v.partial {
+		title = i18n.Shared(lang, "desktop.science.build.truncated")
+	}
+	ui.Row(c.Part("locations-heading")).FillWidth().Height(panelHeaderHeight).Shrink(0).PadX(8).Items(ui.Center).Children(func() {
+		ui.Text(c, title).Weight(gfx.WeightSemibold).MinWidth(0).Grow(1).Ellipsis().EllipsisTooltip(true)
+		if _, close := a.toolIconButton(c.Part("clear"), i18n.Shared(lang, "ui.close"), icons.X, false, false); close {
+			a.performed("science.build.dismiss", surfaceButton)
+			v.source = nil
+		}
+	})
+	v.list.Label = func(i int) string {
+		loc := source.Locations[i]
+		label := loc.Path + ":" + strconv.Itoa(loc.Line)
+		if loc.Column > 0 {
+			label += ":" + strconv.Itoa(loc.Column)
+		}
+		return label
+	}
+	selected := -1
+	ui.List(c.Part("locations"), &v.list, len(source.Locations), func(row ui.ListRow) {
+		box := a.scienceListRow(row).Height(28)
+		box.Children(func() {
+			ui.Icon(row.C, icons.FileCode).Size(15, 15).Shrink(0).Color(a.colors.Subtle)
+			ui.Text(row.C, v.list.Label(row.Index)).Mono().Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+			ui.Icon(row.C, icons.ArrowRight).Size(14, 14).Shrink(0).Color(a.colors.Subtle)
+		})
+		if box.Clicked() {
+			selected = row.Index
+		}
+	}).Label(title).FillWidth().Height(float32(min(4, len(source.Locations)) * 28)).MinHeight(0).Shrink(1).Scrollbars()
+	if index, ok := v.list.Submitted(); ok {
+		selected = index
+	}
+	if selected >= 0 {
+		c.After(func() {
+			a.performed("science.build.source", surfaceButton)
+			a.openScienceBuildSource(p, r, source, selected)
+		})
+	}
+	ui.Divider(c)
 }

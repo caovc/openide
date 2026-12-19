@@ -546,6 +546,9 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	}
 	s.noteConsoleReply(req, r, err)
 	s.interrupt, s.interrupting = nil, false
+	if req.BuildToken != 0 {
+		a.receiveScienceBuildSession(p, req, &r, err)
+	}
 	if a.receiveScienceImport(p, req, r, err) {
 		return
 	}
@@ -722,7 +725,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	s.updatePlotVectors(r.VectorPlots, r.VectorPlotReasons)
 	// Code can detach and reattach a different environment with the same
 	// name. Refresh that tree without replacing the global catalog or taking focus.
-	if name := objects.environment; name != "" && (req.Op == "execute" || req.Op == "load") {
+	if name := objects.environment; name != "" && (req.Op == "execute" || req.Op == "load" || req.Op == "loadAll") {
 		objects.switchEnvironment(name, nil)
 		a.sendScience(p, datasession.Request{Op: "environment", Environment: name, Silent: true})
 	}

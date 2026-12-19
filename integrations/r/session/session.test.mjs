@@ -5586,6 +5586,7 @@ test("loadAll attaches a project package in this session without installing it",
     const missing = await send({ op: "loadAll", path: "oihide", load: true });
     assert.equal(missing.ok, false);
     assert.match(missing.error, /Install the pkgload or devtools package and restart R/);
+    assert.equal(missing.errorCode, "packageLoaderMissing");
     assert.equal(missing.packageLoad.loaded, false);
     assert.equal(missing.packageLoad.root, "oihide");
     assert.equal(missing.packageLoad.session, true);
@@ -5598,6 +5599,7 @@ test("loadAll attaches a project package in this session without installing it",
 
     const rejected = [
       [{ op: "loadAll", path: "oiload", load: true, code: "injected <- TRUE" }, /does not evaluate submitted code/],
+      [{ op: "loadAll", path: "oisneak", load: true, name: "oiload" }, /description changed/],
       [{ op: "loadAll", path: "oisneak", load: true, install: true }, /does not install packages/],
       [{ op: "loadAll", path: "oisneak", load: true, build: true }, /does not start R CMD/],
       [{ op: "loadAll", path: "oisneak", load: true, check: true }, /does not start R CMD/],
@@ -5657,6 +5659,8 @@ test("loadAll attaches a project package in this session without installing it",
     assert.equal(broke.packageLoad.loaded, false);
     assert.equal(broke.packageLoad.root, "oibad");
     assert.equal(broke.packageLoad.pid, pid);
+    assert.equal(broke.cmdSource.package, "oibad");
+    assert.ok(broke.cmdSource.locations.some(item => item.path === "oibad/R/score.R" && item.line === 3));
     const still = await send(execute('cat(nrow(demo), requireNamespace("oibad", quietly=TRUE), oiload::score(1), sep="|")'));
     assert.equal(still.ok, true, still.error);
     assert.equal(still.output.replaceAll("\r\n", "\n").trim(), "120|FALSE|2");
@@ -7370,6 +7374,47 @@ async function waitJobProgress(send, id, expected) {
     await new Promise(resolve => setTimeout(resolve, 20));
   }
 }
+
+test("cmdSource reads bounded Run output without evaluating it or leaving the project", t => {
+  const { run, project } = fixture(t);
+  writePackage(project, "oilog", "0.0.1", { "answer.R": 'writeLines("ran", "source-ran")\n' });
+  mkdirSync(join(project, "tests", "testthat"), { recursive: true });
+  writeFileSync(join(project, "tests", "testthat", "test-score.R"), "stop('not a script')\n");
+  writeFileSync(join(dirname(project), "outside.R"), "unsafe\n");
+  symlinkSync(join(dirname(project), "outside.R"), join(project, "R", "linked.R"));
+  const lines = [
+    'Failure (test-score.R:5:3)',
+    'R/answer.R:1:2',
+    'R/linked.R:1:1',
+    '../outside.R:4',
+    'writeLines("secret", "log-ran")',
+  ].join("\n");
+  const wanted = { op: "cmdSource", logText: lines };
+  const [result, tooLarge, both, wrongType, injected, absent, kept] = run(
+    wanted,
+    { op: "cmdSource", logText: "长".repeat(90000) },
+    { ...wanted, path: "check.log" },
+    { op: "cmdSource", logText: ["data"] },
+    { ...wanted, code: 'writeLines("secret", "code-ran")' },
+    { op: "cmdSource", logText: "" },
+    execute('cat("package:oilog" %in% search())'),
+  );
+  assert.ok(result.ok, result.error);
+  assert.deepEqual(result.cmdSource, { path: "", package: "", locations: [
+    { path: "tests/testthat/test-score.R", line: 5, column: 3 },
+    { path: "R/answer.R", line: 1, column: 2 },
+  ] });
+  assert.doesNotMatch(JSON.stringify(result), /secret|unsafe|source-ran/);
+  assert.match(tooLarge.error, /256 KiB/);
+  assert.match(both.error, /one log/);
+  assert.match(injected.error, /does not evaluate/);
+  for (const reply of [tooLarge, both, wrongType, injected, absent]) {
+    assert.equal(reply.ok, false);
+    assert.equal(reply.cmdSource, undefined);
+  }
+  assert.equal(kept.output, "FALSE");
+  for (const marker of ["source-ran", "log-ran", "code-ran"]) assert.equal(existsSync(join(project, marker)), false);
+});
 
 test("cmdSource locates R CMD check lines without running R CMD", { timeout: 40000 }, t => {
   const { project, output, run, diagnostics } = fixture(t);

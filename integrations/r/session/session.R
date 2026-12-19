@@ -5218,6 +5218,9 @@ local({
     located <- package_load_location(text_field(request[["path"]]))
     found <- package_load_description(if (located$directory) located$full else dirname(located$full))
     identity <- package_load_identity(found$description)
+    if ("name" %in% names(request) && !identical(text_field(request[["name"]], required = TRUE), identity$name)) {
+      stop("Package description changed")
+    }
     record <- list(name = identity$name, version = identity$version, root = found$relative,
                    loaded = FALSE, session = TRUE, pid = Sys.getpid())
     if (!loading) {
@@ -5226,6 +5229,7 @@ local({
     }
     if (!requireNamespace("pkgload", quietly = TRUE) && !requireNamespace("devtools", quietly = TRUE)) {
       reply$packageLoad <<- record
+      reply$errorCode <<- "packageLoaderMissing"
       stop("Install the pkgload or devtools package and restart R.")
     }
     outcome <- tryCatch(package_load_run(found$directory), error = function(e) e)
@@ -5234,7 +5238,13 @@ local({
         tryCatch(pkgload::unload(identity$name, quiet = TRUE), error = function(e) NULL)
       }
       reply$packageLoad <<- record
-      stop(package_load_error(conditionMessage(outcome), found$directory, found$relative), call. = FALSE)
+      message <- package_load_error(conditionMessage(outcome), found$directory, found$relative)
+      if (nchar(message, "bytes") <= cmd_source_limit && validUTF8(message)) {
+        log <- gsub(paste0(found$directory, "/"), "", chartr("\\", "/", message), fixed = TRUE)
+        locations <- cmd_source_collect(log, found$relative)
+        reply$cmdSource <<- c(list(path = "", package = found$relative), locations)
+      }
+      stop(message, call. = FALSE)
     }
     record$loaded <- TRUE
     reply$packageLoad <<- record
@@ -5422,9 +5432,18 @@ local({
     if (any(c("build", "check", "document", "install", "test") %in% names(request))) {
       stop("This operation does not start R CMD")
     }
-    relative <- text_field(request[["path"]], required = TRUE)
+    if ("logText" %in% names(request)) {
+      if ("path" %in% names(request)) stop("Choose one log source")
+      relative <- ""
+      text <- text_field(request[["logText"]], required = TRUE)
+      if (nchar(text, "bytes") > cmd_source_limit) stop("Log exceeds 256 KiB")
+      if (Encoding(text) == "bytes" || !validUTF8(text)) stop("Log is not valid UTF-8")
+    } else {
+      relative <- text_field(request[["path"]], required = TRUE)
+      text <- cmd_source_read(relative)
+    }
     package <- cmd_source_package(request)
-    found <- cmd_source_collect(cmd_source_read(relative), package$relative)
+    found <- cmd_source_collect(text, package$relative)
     result <- list(path = relative, package = package$relative, locations = found$locations)
     if (isTRUE(found$truncated)) result$truncated <- TRUE
     reply$cmdSource <<- result

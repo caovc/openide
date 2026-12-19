@@ -21,6 +21,7 @@ type scienceBuildState struct {
 	pkg              scienceBuildPackage
 	folded, choosing bool
 	output           string
+	session          scienceBuildSession
 }
 
 func (a *App) localScienceBuild(p *project) bool {
@@ -145,6 +146,9 @@ func (a *App) confirmScienceBuild(request scienceBuildRequest, start func()) {
 
 func (a *App) startScienceBuild(p *project, request scienceBuildRequest) {
 	pkg, task := request.pkg, request.task
+	if state := p.build.rPackage; state != nil && state.pkg == pkg {
+		state.session = scienceBuildSession{}
+	}
 	label := pkg.name + " · " + scienceBuildActions(a.language())[task].title
 	op := a.beginBuildOperation(p, "build", label, "", func(a *App, p *project) {
 		a.requestScienceBuild(p, pkg, task)
@@ -195,6 +199,9 @@ func (a *App) startScienceBuild(p *project, request scienceBuildRequest) {
 				return
 			}
 			lang := a.language()
+			if state := p.build.rPackage; state != nil && state.pkg == pkg && err != nil && !op.cancelled && op.session != nil {
+				state.session.failedRun = op.session.id
+			}
 			if out != "" {
 				if state := p.build.rPackage; state != nil && state.pkg == pkg {
 					state.output = out

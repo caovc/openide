@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.build.load",
+      "description": "R package actions in Build. Load into current R session",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.loadTip",
+      "description": "R package actions in Build. Run the saved package code using pkgload or devtools. Native code must already be compiled.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.switchR",
+      "description": "R package actions in Build. Switch to R to use this action.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.root",
+      "description": "R package actions in Build. Package folder · {path}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "path": "string"
+      }
+    },
+    {
+      "id": "desktop.science.build.separate",
+      "description": "R package actions in Build. Separate R process",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.loaded",
+      "description": "R package actions in Build. Loaded {package} in R process {pid}.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "package": "string",
+        "pid": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.build.loaderMissing",
+      "description": "R package actions in Build. Install pkgload or devtools and restart R to load the package.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.loadProblem",
+      "description": "R package actions in Build. Could not load the package. See the R console for details.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.readLog",
+      "description": "R package actions in Build. Find source locations in a log…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.readTip",
+      "description": "R package actions in Build. Use R to locate source files in a project check or test log up to 256 KiB.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.findFailure",
+      "description": "R package actions in Build. Locate failures in Run output",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.failureTip",
+      "description": "R package actions in Build. Use R to search up to 256 KiB of recent output from the failed package task.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.links",
+      "description": "R package actions in Build. Source locations",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.none",
+      "description": "R package actions in Build. No matching source locations in this project.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.truncated",
+      "description": "R package actions in Build. Source locations · Partial results",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.invalidLog",
+      "description": "R package actions in Build. Choose a UTF-8 log file up to 256 KiB inside this project.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.sourceMissing",
+      "description": "R package actions in Build. The source file is missing or no longer inside this project.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.build.load": "Load into current R session",
+      "desktop.science.build.loadTip": "Run the saved package code using pkgload or devtools. Native code must already be compiled.",
+      "desktop.science.build.switchR": "Switch to R to use this action.",
+      "desktop.science.build.root": "Package folder · {path}",
+      "desktop.science.build.separate": "Separate R process",
+      "desktop.science.build.loaded": "Loaded {package} in R process {pid}.",
+      "desktop.science.build.loaderMissing": "Install pkgload or devtools and restart R to load the package.",
+      "desktop.science.build.loadProblem": "Could not load the package. See the R console for details.",
+      "desktop.science.build.readLog": "Find source locations in a log…",
+      "desktop.science.build.readTip": "Use R to locate source files in a project check or test log up to 256 KiB.",
+      "desktop.science.build.findFailure": "Locate failures in Run output",
+      "desktop.science.build.failureTip": "Use R to search up to 256 KiB of recent output from the failed package task.",
+      "desktop.science.build.links": "Source locations",
+      "desktop.science.build.none": "No matching source locations in this project.",
+      "desktop.science.build.truncated": "Source locations · Partial results",
+      "desktop.science.build.invalidLog": "Choose a UTF-8 log file up to 256 KiB inside this project.",
+      "desktop.science.build.sourceMissing": "The source file is missing or no longer inside this project."
+    },
+    "zh-CN": {
+      "desktop.science.build.load": "加载到当前 R 会话",
+      "desktop.science.build.loadTip": "用 pkgload 或 devtools 在当前会话中运行已保存的包代码。原生代码需事先编译。",
+      "desktop.science.build.switchR": "请切换到 R 后再执行此操作。",
+      "desktop.science.build.root": "包目录 · {path}",
+      "desktop.science.build.separate": "独立 R 进程",
+      "desktop.science.build.loaded": "已将 {package} 加载到 R 进程 {pid}。",
+      "desktop.science.build.loaderMissing": "请安装 pkgload 或 devtools 并重启 R，再加载此包。",
+      "desktop.science.build.loadProblem": "加载失败，请查看 R 控制台。",
+      "desktop.science.build.readLog": "从日志定位源码…",
+      "desktop.science.build.readTip": "使用 R 在项目内的检查或测试日志中查找源码位置。日志上限为 256 KiB。",
+      "desktop.science.build.findFailure": "从运行输出定位错误",
+      "desktop.science.build.failureTip": "使用 R 查找失败的包任务最近 256 KiB 输出中的源码位置。",
+      "desktop.science.build.links": "源码位置",
+      "desktop.science.build.none": "项目中未找到匹配的源码位置。",
+      "desktop.science.build.truncated": "源码位置 · 部分结果",
+      "desktop.science.build.invalidLog": "请选择项目内不超过 256 KiB 的 UTF-8 日志文件。",
+      "desktop.science.build.sourceMissing": "源码文件已不存在或不再位于此项目内。"
+    }
+  }
+}
