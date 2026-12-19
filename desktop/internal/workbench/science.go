@@ -552,6 +552,9 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	if a.receiveScienceImport(p, req, r, err) {
 		return
 	}
+	if req.ChunkToken != 0 && err != nil {
+		a.receiveScienceRChunk(p, req, r, err)
+	}
 	if req.Op == "queryCode" && err == nil {
 		// The expression is copied as text. It must not publish a page or run.
 		a.receiveScienceQueryCode(p, tab, req, r)
@@ -723,9 +726,17 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		s.packages = r.Packages
 	}
 	s.updatePlotVectors(r.VectorPlots, r.VectorPlotReasons)
+	if req.ChunkToken != 0 {
+		// Even a lookup can start Ark. Commit its welcome, warnings and
+		// completion index before dispatching code into that same session.
+		a.receiveScienceRChunk(p, req, r, nil)
+		if req.Op != "execute" {
+			return
+		}
+	}
 	// Code can detach and reattach a different environment with the same
 	// name. Refresh that tree without replacing the global catalog or taking focus.
-	if name := objects.environment; name != "" && (req.Op == "execute" || req.Op == "load" || req.Op == "loadAll") {
+	if name := objects.environment; name != "" && !s.busy && (req.Op == "execute" || req.Op == "load" || req.Op == "loadAll") {
 		objects.switchEnvironment(name, nil)
 		a.sendScience(p, datasession.Request{Op: "environment", Environment: name, Silent: true})
 	}

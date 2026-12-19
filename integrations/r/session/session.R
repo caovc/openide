@@ -5530,16 +5530,50 @@ local({
   chunk_document_limit <- 1024L^2
   chunk_code_limit <- 256L * 1024L
 
-  chunk_begin <- function(line) {
-    found <- regexec("^[ \\t]*`{3,}\\s*\\{([A-Za-z0-9_]+)(\\s*[, ].*)?\\}\\s*$", line)
-    parts <- regmatches(line, found)[[1L]]
-    if (length(parts) < 2L || is.na(parts[[2L]]) || !nzchar(parts[[2L]])) return(NULL)
-    options <- ""
-    if (length(parts) >= 3L && !is.na(parts[[3L]]) && nzchar(parts[[3L]])) options <- parts[[3L]]
-    list(engine = parts[[2L]], options = options)
+  # Comments can start after prose, or reopen after an earlier closer
+  # on the same line. Ignore these delimiters inside fenced source.
+  chunk_open_comment <- function(line) {
+    markers <- gregexpr("<!--|-->", line)[[1L]]
+    last <- markers[[length(markers)]]
+    last > 0L && substr(line, last, last + 3L) == "<!--"
   }
 
-  chunk_end <- function(line) grepl("^[ \\t]*`{3,}\\s*$", line)
+  chunk_begin <- function(line) {
+    # Treat ordinary Markdown code fences (including examples of R chunks)
+    # as opaque until their own delimiter closes. Four spaces mark indented
+    # code rather than an executable chunk.
+    trimmed <- trimws(line)
+    if (grepl("^ {0,3}<", line)) {
+      # A comment inside raw HTML cannot close its enclosing element.
+      tag <- regexec("^<(pre|script|style|textarea)([[:space:]>]|$)", trimmed, ignore.case = TRUE)
+      parts <- regmatches(trimmed, tag)[[1L]]
+      if (length(parts) >= 2L) {
+        end <- paste0("</", parts[[2L]], "[[:space:]]*>")
+        if (!grepl(end, trimmed, ignore.case = TRUE)) return(list(engine = "", html = end))
+        line <- sub(paste0("^.*", end), "", line, ignore.case = TRUE)
+      }
+    }
+    if (grepl("<!--", line, fixed = TRUE) && !grepl("^ {0,3}(`{3,}|~{3,})", line) && chunk_open_comment(line)) {
+      return(list(engine = "", html = "-->"))
+    }
+    if (!grepl("^ {0,3}[`~]", line)) return(NULL)
+    fence <- regmatches(trimmed, regexpr("^(`{3,}|~{3,})", trimmed))
+    if (!length(fence)) return(NULL)
+    found <- regexec("^ {0,3}`{3,}\\s*\\{([A-Za-z0-9_]+)(\\s*[, ].*)?\\}\\s*$", line)
+    parts <- regmatches(line, found)[[1L]]
+    if (length(parts) < 2L) return(list(fence = fence, engine = "", options = ""))
+    options <- ""
+    if (length(parts) >= 3L && !is.na(parts[[3L]]) && nzchar(parts[[3L]])) options <- parts[[3L]]
+    list(fence = fence, engine = parts[[2L]], options = options)
+  }
+
+  chunk_end <- function(line, header) {
+    if (identical(header$html, "-->")) return(grepl("-->", line, fixed = TRUE) && !chunk_open_comment(line))
+    if (!is.null(header$html)) return(grepl(header$html, line, ignore.case = TRUE))
+    if (!grepl("^ {0,3}[`~]", line)) return(FALSE)
+    trimmed <- trimws(line)
+    startsWith(trimmed, header$fence) && grepl("^(`+|~+)$", trimmed)
+  }
 
   chunk_label <- function(options) {
     # TRE does not treat \s as whitespace inside a bracket expression.
@@ -5553,7 +5587,26 @@ local({
   }
 
   chunk_foreign <- function(options) {
-    grepl("(^|[[:space:],])(engine|child)[[:space:]]*=", options)
+    grepl("(^|[[:space:],])['`\"]?(engine|child)['`\"]?[[:space:]]*=", options)
+  }
+
+  # knitr accepts both YAML mappings and comma-separated R options on #| lines.
+  chunk_option_key <- "^[[:blank:]]*#\\|[[:blank:]]*(.*[,{][[:blank:]]*)?['`\"]?"
+
+  # Run Current Chunk stays explicit. For batches, accept a single true
+  # literal only. Never evaluate expressions, tags or multiline options.
+  chunk_eval_disabled <- function(options, code) {
+    key <- "(^|[[:space:],{])['`\"]?eval['`\"]?[[:blank:]]*[:=]"
+    prefix <- "^[[:blank:]]*#\\|"
+    lines <- strsplit(code, "\n", fixed = TRUE)[[1L]]
+    fields <- c(options, sub(prefix, "", grep(prefix, lines, value = TRUE)))
+    matches <- grep(key, fields, ignore.case = TRUE, value = TRUE)
+    if (!length(matches)) return(FALSE)
+    if (length(matches) != 1L) return(TRUE)
+    found <- gregexpr(key, matches, ignore.case = TRUE)[[1L]]
+    if (length(found) != 1L) return(TRUE)
+    value <- substring(matches, found[[1L]] + attr(found, "match.length")[[1L]])
+    !grepl("^[[:blank:]]*true[[:blank:]]*([,}]|$)", value, ignore.case = TRUE)
   }
 
   chunk_document <- function(relative) {
@@ -5585,7 +5638,8 @@ local({
     code <- NULL
     if (closed && close > open + 1L) {
       body <- lines[seq.int(open + 1L, close - 1L)]
-      if (sum(nchar(body, type = "bytes")) > chunk_code_limit) truncated <- TRUE
+      if (any(grepl(paste0(chunk_option_key, "(engine|child)['`\"]?[[:blank:]]*[:=]"), body))) foreign <- TRUE
+      if (sum(nchar(body, type = "bytes")) + length(body) - 1L > chunk_code_limit) truncated <- TRUE
       else if (identical(engine, "r") && !foreign) code <- paste(body, collapse = "\n")
     }
     runnable <- closed && identical(engine, "r") && !foreign && !truncated
@@ -5599,68 +5653,49 @@ local({
     result
   }
 
-  chunk_at <- function(lines, relative, line) {
-    open <- 0L
-    engine <- ""
-    options <- ""
-    n <- length(lines)
-    for (i in seq_len(n)) {
-      if (!open) {
-        header <- chunk_begin(lines[[i]])
-        if (is.null(header)) next
-        open <- i
-        engine <- header$engine
-        options <- header$options
-        next
-      }
-      if (chunk_end(lines[[i]])) {
-        if (line >= open && line <= i) {
-          return(chunk_located(lines, relative, open, i, engine, options, TRUE))
-        }
-        open <- 0L
-      }
-    }
-    if (open && line >= open && line <= n) {
-      return(chunk_located(lines, relative, open, n, engine, options, FALSE))
-    }
-    list(found = FALSE, path = relative)
-  }
-
-  # Chunks above the cursor end before that line. The chunk that contains
-  # the line stays out, and so does anything that chunk source would not
-  # run: another engine, engine= or child=, a missing closer, or a body
-  # over 256 KiB. The text is returned only; this does not evaluate it.
-  chunks_above <- function(lines, relative, line) {
-    items <- list()
-    open <- 0L
-    engine <- ""
-    options <- ""
+  # Current and above must agree about fences and exclusions. Neither
+  # operation evaluates code. For "above", the closing fence must itself
+  # be above the cursor, even when the cursor is on a closing fence.
+  chunk_scan <- function(lines, relative, line, above) {
+    items <- if (above) list() else list(found = FALSE, path = relative)
     n <- length(lines)
     if (!n) return(items)
-    for (i in seq_len(n)) {
-      if (!open) {
+    fences <- grep("^ {0,3}(`{3,}|~{3,}|<)|<!--|-->|</(pre|script|style|textarea)[[:space:]]*>", lines, ignore.case = TRUE)
+    if (grepl("^---[[:space:]]*$", lines[[1L]])) {
+      endings <- grep("^(---|\\.\\.\\.)[[:space:]]*$", lines)
+      if (length(endings) < 2L) return(items)
+      fences <- fences[fences > endings[[2L]]]
+    }
+    header <- NULL
+    for (i in fences) {
+      if (is.null(header)) {
         if (i > line) break
         header <- chunk_begin(lines[[i]])
-        if (is.null(header)) next
         open <- i
-        engine <- header$engine
-        options <- header$options
         next
       }
-      if (!chunk_end(lines[[i]])) next
-      if (i < line) {
-        located <- chunk_located(lines, relative, open, i, engine, options, TRUE)
-        if (isTRUE(located$runnable)) {
+      if (!chunk_end(lines[[i]], header)) next
+      wanted <- if (above) i < line else line <= i
+      if (nzchar(header$engine) && wanted) {
+        located <- chunk_located(lines, relative, open, i, header$engine, header$options, TRUE)
+        if (!above) return(located)
+        if (located$runnable && !chunk_eval_disabled(header$options, located$code)) {
           item <- list(line = located$line, endLine = located$endLine, code = located$code)
           if (!is.null(located$label)) item$label <- located$label
           items[[length(items) + 1L]] <- item
         }
       }
+      header <- NULL
       if (i >= line) break
-      open <- 0L
+    }
+    if (!above && !is.null(header) && nzchar(header$engine) && line <= n) {
+      return(chunk_located(lines, relative, open, n, header$engine, header$options, FALSE))
     }
     items
   }
+
+  chunk_at <- function(lines, relative, line) chunk_scan(lines, relative, line, FALSE)
+  chunks_above <- function(lines, relative, line) chunk_scan(lines, relative, line, TRUE)
 
   publish_chunks_above <- function(request) {
     if (any(c("code", "run", "eval", "render", "knit") %in% names(request))) {

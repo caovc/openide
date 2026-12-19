@@ -67,6 +67,8 @@ type document struct {
 	docComments documentDocComments
 	// rRun holds the execution ranges of one R snapshot, independent of LSP.
 	rRun *scienceRPreview
+	// Only Quarto and R Markdown editors allocate a chunk transcript.
+	rChunks *scienceRChunks
 	// gutterMenu is the secondary press on the gutter whose menu the editor menu shows, or nil
 	// for the editor's own menu (editor_menu.go).
 	gutterMenu *gutterMenuPress

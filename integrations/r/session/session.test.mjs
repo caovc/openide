@@ -6370,6 +6370,113 @@ test("Quarto chunk source returns one closed R chunk without running neighbors",
   }
 });
 
+test("chunk lookup skips Markdown examples, YAML and short closing fences", { timeout: 40000 }, t => {
+  const { project, run } = fixture(t);
+  const path = "examples.qmd";
+  const rows = [
+    "---", "title: |", "  ```{r}", "  yaml <- 1", "  ```", "---",
+    "````markdown", "```{r}", "example <- 1", "```", "````",
+    "~~~text", "```{r}", "tilde <- 1", "```", "~~~",
+    "```markdown", "    ```", "```{r}", "nested <- 1", "```",
+    "<!--", "```{r}", "comment <- 1", "```", "-->",
+    '<PRE class="source">', "```{r}", "pre <- 1", "```", "</pre>",
+    "    ```{r}", "    indented <- 1", "    ```",
+    "```{r}", "#| child: notes.Rmd", "child <- 1", "```",
+    "````{r valid}", "keep <- 42", "`````",
+    "````{r partial}", "partial <- 1", "```",
+  ];
+  writeFileSync(join(project, path), rows.join("\r\n"));
+  const at = text => rows.indexOf(text) + 1;
+  const [above, partial, ...excluded] = run(
+    { op: "chunksAbove", path, line: rows.length + 1 },
+    { op: "chunkSource", path, line: at("partial <- 1") },
+    ...["  yaml <- 1", "example <- 1", "tilde <- 1", "nested <- 1", "comment <- 1",
+      "pre <- 1", "    indented <- 1", "child <- 1"]
+      .map(text => ({ op: "chunkSource", path, line: at(text) })),
+  );
+  for (const reply of [partial, ...excluded]) {
+    assert.ok(reply.ok, reply.error);
+    assert.equal(reply.chunkSource.code, undefined);
+  }
+  assert.equal(partial.chunkSource.closed, false);
+  assert.deepEqual(above.chunksAbove.chunks, [
+    { line: at("````{r valid}"), endLine: at("`````"), label: "valid", code: "keep <- 42" },
+  ]);
+});
+
+test("chunk lookup skips inline HTML comments and quoted YAML overrides, with explicit eval opt-in", { timeout: 40000 }, t => {
+  const { project, run } = fixture(t);
+  const path = "comments.qmd";
+  const rows = [
+    "Intro <!--", "```{r}", "commented <- 1", "```", "-->",
+    "<!--x--> <!--", "```{r}", "again <- 2", "```", "--> <!-- next",
+    "```{r}", "third <- 3", "```", "-->",
+    "```{r}", '#| "engine": python', "quoted <- 4", "```",
+    "```{r}", "#| 'child': notes.Rmd", "child <- 5", "```",
+    "<pre><!--", "-->", "```{r}", "hidden <- 1", "```", "</pre>",
+    "```{r, 'engine'='python'}", "override <- 1", "```",
+    '```{r, `child`="other.Rmd"}', "link <- 1", "```",
+    "```{r}", "#| {engine: python}", "flow <- 1", "```",
+    "```{r}", '#| {echo: false, "child": notes.Rmd}', "include <- 1", "```",
+    "```{r}", '#| engine = "python"', "python <- 1", "```",
+    "```{r}", '#| `child` = "other.Rmd"', "nested <- 1", "```",
+    "```{r manual, eval=FALSE}", "manual <- 6", "```",
+    "```{r}", "#| eval: false", "disabled <- 7", "```",
+    "```{r}", "#| {eval: false}", "flowOff <- 2", "```",
+    '```{r, "eval"=FALSE}', "quotedOff <- 3", "```",
+    "```{r}", "#| echo = FALSE, eval = FALSE", "inlineOff <- 4", "```",
+    "```{r active}", "keep <- 8", "```",
+  ];
+  writeFileSync(join(project, path), rows.join("\n"));
+  const at = text => rows.indexOf(text) + 1;
+  const [above, manual, disabled, flowOff, quotedOff, inlineOff, ...excluded] = run(
+    { op: "chunksAbove", path, line: rows.length + 1 },
+    ...["manual <- 6", "disabled <- 7", "flowOff <- 2", "quotedOff <- 3",
+      "inlineOff <- 4", "commented <- 1", "again <- 2", "third <- 3", "quoted <- 4", "child <- 5",
+      "hidden <- 1", "override <- 1", "link <- 1", "flow <- 1",
+      "include <- 1", "python <- 1", "nested <- 1"]
+      .map(text => ({ op: "chunkSource", path, line: at(text) })),
+  );
+  for (const reply of excluded) {
+    assert.ok(reply.ok, reply.error);
+    assert.equal(reply.chunkSource.code, undefined);
+  }
+  assert.equal(manual.chunkSource.code, "manual <- 6");
+  assert.equal(disabled.chunkSource.code, "#| eval: false\ndisabled <- 7");
+  assert.equal(flowOff.chunkSource.code, "#| {eval: false}\nflowOff <- 2");
+  assert.equal(quotedOff.chunkSource.code, "quotedOff <- 3");
+  assert.equal(inlineOff.chunkSource.code, "#| echo = FALSE, eval = FALSE\ninlineOff <- 4");
+  assert.deepEqual(above.chunksAbove.chunks, [
+    { line: at("```{r active}"), endLine: rows.length, label: "active", code: "keep <- 8" },
+  ]);
+});
+
+test("chunks above require a single literal true for explicit eval options", { timeout: 40000 }, t => {
+  const { project, run } = fixture(t);
+  const path = "evaluation.qmd";
+  const blocks = [
+    ["```{r}", "#| eval:", "#|   false", "multi <- 1"],
+    ["```{r}", "#| eval: !!bool false", "tagged <- 2"],
+    ["```{r, eval=(FALSE)}", "expression <- 3"],
+    ["```{r}", "#| eval: !expr FALSE", "knitr <- 4"],
+    ["```{r, eval=TRUE && FALSE}", "computed <- 5"],
+    ["```{r, eval=TRUE}", "#| eval: false", "duplicate <- 6"],
+    ["```{r}", "#| {eval: false, eval: true}", "flow <- 7"],
+    ["```{r, eval=TRUE, echo=FALSE}", "plain <- 8"],
+    ["```{r}", "#| {echo: false, eval: true}", "mapped <- 9"],
+    ["```{r}", "eval <- FALSE", "ordinary <- 10"],
+  ];
+  const rows = blocks.flatMap(block => [...block, "```"]);
+  writeFileSync(join(project, path), rows.join("\n"));
+  const [above, ...current] = run(
+    { op: "chunksAbove", path, line: rows.length + 1 },
+    ...blocks.map(block => ({ op: "chunkSource", path, line: rows.indexOf(block.at(-1)) + 1 })),
+  );
+  const bodies = blocks.map(block => block.slice(1).join("\n"));
+  assert.deepEqual(current.map(reply => reply.chunkSource.code), bodies);
+  assert.deepEqual(above.chunksAbove.chunks.map(item => item.code), bodies.slice(-3));
+});
+
 test("chunks above the cursor are returned and not run", { timeout: 40000 }, async t => {
   const { project, open } = fixture(t);
   const nth = (rows, text, n) => {

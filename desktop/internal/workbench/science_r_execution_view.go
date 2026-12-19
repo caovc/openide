@@ -90,6 +90,10 @@ func (v *scienceRPreview) labels(lang i18n.Language) *scienceRLabels {
 }
 
 func (a *App) scienceRExecutionBar(c ui.C, p *project, d *document) {
+	if scienceRChunkDocument(p, d) {
+		a.scienceRChunksBar(c, p, d)
+		return
+	}
 	if d.large || d.view == nil || d.view.ReadOnly() || scienceSource(p, d) != &integrations.R {
 		return
 	}

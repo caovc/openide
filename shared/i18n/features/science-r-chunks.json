@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.chunk.insert",
+      "description": "Insert an R fence or wrap the selected source.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.chunk.current",
+      "description": "Run the saved R chunk at the cursor.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.chunk.above",
+      "description": "Run all completed R chunks before the cursor in source order.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.chunk.inspect",
+      "description": "Check the rendering tool, source path and output format.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.chunk.inspectHint",
+      "description": "Explain the read-only check of render settings.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.chunk.clear",
+      "description": "Clear output only for the current editor.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.chunk.jump",
+      "description": "Focus the first code line of the failed chunk.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.chunk.output",
+      "description": "Accessible label for the output in the editor.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.chunk.result",
+      "description": "Identify a chunk in the output by the line of its opening fence.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "line": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.chunk.missingQmd",
+      "description": "No renderer for a Quarto document.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.chunk.missingRmd",
+      "description": "No renderer for an R Markdown document.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.chunk.default",
+      "description": "No explicit output format in the document.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.chunk.save",
+      "description": "A chunk lookup reads only the last saved document.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.chunk.limit",
+      "description": "The session bounds the size read for a chunk lookup.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.chunk.noCode",
+      "description": "Explain which chunks can be run.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.chunk.noneAbove",
+      "description": "No complete nonempty R chunks to run before the cursor.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.chunk.changed",
+      "description": "A lookup or queued execution no longer matches the editor.",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.chunk.insert": "Insert R chunk",
+      "desktop.science.chunk.current": "Run R chunk",
+      "desktop.science.chunk.above": "Run chunks above",
+      "desktop.science.chunk.inspect": "Render details",
+      "desktop.science.chunk.inspectHint": "Check the format and available renderer without rendering the document.",
+      "desktop.science.chunk.clear": "Clear chunk output",
+      "desktop.science.chunk.jump": "Go to failed chunk",
+      "desktop.science.chunk.output": "R chunk output",
+      "desktop.science.chunk.result": "R chunk · Line {line}",
+      "desktop.science.chunk.missingQmd": "Install Quarto to render this document.",
+      "desktop.science.chunk.missingRmd": "Install rmarkdown or Quarto to render this document.",
+      "desktop.science.chunk.default": "Default format",
+      "desktop.science.chunk.save": "Save the document in this project first.",
+      "desktop.science.chunk.limit": "Choose a document no larger than 1 MiB.",
+      "desktop.science.chunk.noCode": "Place the cursor in a complete R chunk with up to 256 KiB of code.",
+      "desktop.science.chunk.noneAbove": "No runnable R chunks above the cursor.",
+      "desktop.science.chunk.changed": "The cursor or saved source changed. Check the document and run again."
+    },
+    "zh-CN": {
+      "desktop.science.chunk.insert": "插入 R 代码块",
+      "desktop.science.chunk.current": "运行 R 代码块",
+      "desktop.science.chunk.above": "运行上方代码块",
+      "desktop.science.chunk.inspect": "渲染信息",
+      "desktop.science.chunk.inspectHint": "检查格式和可用的渲染引擎，不执行渲染。",
+      "desktop.science.chunk.clear": "清空代码块输出",
+      "desktop.science.chunk.jump": "跳到出错的代码块",
+      "desktop.science.chunk.output": "R 代码块输出",
+      "desktop.science.chunk.result": "R 代码块 · 第 {line} 行",
+      "desktop.science.chunk.missingQmd": "请安装 Quarto 以渲染此文档。",
+      "desktop.science.chunk.missingRmd": "请安装 rmarkdown 包或 Quarto 以渲染此文档。",
+      "desktop.science.chunk.default": "默认格式",
+      "desktop.science.chunk.save": "请先将文档保存在当前项目内。",
+      "desktop.science.chunk.limit": "请选择不超过 1 MiB 的文档。",
+      "desktop.science.chunk.noCode": "请将光标移到包含代码且正文不超过 256 KiB 的完整 R 代码块内。",
+      "desktop.science.chunk.noneAbove": "光标上方没有可运行的 R 代码块。",
+      "desktop.science.chunk.changed": "光标位置或已保存的源码已变化。请检查文档后重新运行。"
+    }
+  }
+}

@@ -140,8 +140,12 @@ type Request struct {
 	// Plan lists a job's names without copying them. Omit it to copy Names.
 	// False is not sent: the session refuses plan:false instead of copying.
 	Plan bool `json:"plan,omitempty"`
+	// Only the requesting editor can advance an R chunk execution.
+	ChunkDocument int    `json:"-"`
+	ChunkToken    uint64 `json:"-"`
+	Line          int    `json:"line,omitempty"` // One-based cursor line for chunkSource or chunksAbove.
 	// Path is a project-relative file for jobStart, importPreview,
-	// importData or connectionOpen.
+	// importData, connectionOpen, chunkSource, chunksAbove or renderEngine.
 	Path string `json:"path,omitempty"`
 	// Directory is the job's project-relative working directory. Omit for
 	// the project root. Reruns use the directory the session recorded.
@@ -210,6 +214,10 @@ type Response struct {
 	// binding, so the display title must not be copied as that expression.
 	QueryCode    string `json:"queryCode,omitempty"`
 	QueryUnnamed bool   `json:"queryUnnamed,omitempty"`
+	// Document lookups do not execute or render the source.
+	ChunkSource  *ChunkSource  `json:"chunkSource,omitempty"`
+	ChunksAbove  *ChunksAbove  `json:"chunksAbove,omitempty"`
+	RenderEngine *RenderEngine `json:"renderEngine,omitempty"`
 	// Job is the public record of one background job. Progress is nil when
 	// the script has not written a percent. Zero is a real percent.
 	Job *ScienceJob `json:"job,omitempty"`
