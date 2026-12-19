@@ -74,10 +74,32 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 			action()
 		})
 	}
+	// A split editor can shrink to 160 px. Keep the run target, history,
+	// interruption and navigation visible even at that width. The menu
+	// reuses the same actions and focus checks as the full-size toolbar.
+	var compact, narrow bool
+	type menuAction struct {
+		part, label string
+		icon        gfx.Icon
+		enabled     bool
+		action      func()
+	}
+	type menuState struct {
+		document, entries int
+		open              bool
+	}
+	var more []menuAction
 	button := func(part, label, hint string, icon gfx.Icon, showText, enabled bool, action func()) {
+		if compact && (part == "insert" || part == "preview" || part == "inspect" || part == "clear") ||
+			narrow && (part == "above" || part == "all") {
+			more = append(more, menuAction{part, label, icon, enabled, action})
+			return
+		}
 		b := ui.Button(c.Part(part), label).Small().Ghost().Icon(icon).Shrink(0).Disabled(!enabled).Tooltip(hint)
 		if !showText {
 			b = b.IconOnly().Size(24, 24)
+		} else {
+			b = b.Shrink(1).MinWidth(36)
 		}
 		if enabled {
 			switch part {
@@ -95,6 +117,7 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 		}
 	}
 	ui.Container(c).FillWidth().MinWidth(0).Shrink(0).Clip().Children(func() {
+		compact, narrow = !c.AtLeast(ui.Width(320)), !c.AtLeast(ui.Width(220))
 		ui.Row(c.Part("actions")).FillWidth().Height(30).Items(ui.Center).Gap(3).PadX(5).Children(func() {
 			current := i18n.Shared(lang, "desktop.science.chunk.current")
 			playKeys := keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierShift, Key: gfx.KeyEnter}
@@ -111,11 +134,13 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 				icons.ListVideo, c.AtLeast(ui.Width(1260)), canRun, func() {
 					a.startScienceRChunks(p, d, "chunksAll")
 				})
-			ui.Row(c).Size(1, 14).Shrink(0).Background(a.colors.Line)
+			if !compact {
+				ui.Row(c).Size(1, 14).Shrink(0).Background(a.colors.Line)
+			}
 			insert := i18n.Shared(lang, "desktop.science.chunk.insert")
 			insertKeys := keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt, Char: 'i'}
 			// On a failed run, prioritize the error location over the
-			// insertion caption. Keep the insert icon available at all sizes.
+			// insertion caption.
 			showInsert := c.AtLeast(ui.Width(935)) && (v == nil || v.errorLine == 0 || c.AtLeast(ui.Width(1055)))
 			button("insert", insert, withKeys(insert, insertKeys), icons.Plus, showInsert, ready, func() {
 				a.insertScienceRChunk(p, d)
@@ -150,7 +175,9 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 			button("inspect", inspect, i18n.Shared(lang, "desktop.science.chunk.inspectHint"), icons.Info, showDetails, canRun, func() {
 				a.startScienceRChunks(p, d, "renderEngine")
 			})
-			a.scienceRChunkHistoryMenu(c.Key("outputs"), p, d, display, focus)
+			if !narrow || display == nil || display.run == nil {
+				a.scienceRChunkHistoryMenu(c.Key("outputs"), p, d, display, focus)
+			}
 			clearOutput := i18n.Shared(lang, "desktop.science.chunk.clear")
 			canClear := display != nil && (display.result != "" || len(display.history.items) != 0) && display.run == nil && display.render == nil
 			button("clear", clearOutput, clearOutput, icons.Trash2, false, canClear, func() {
@@ -158,6 +185,38 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 					display.clear()
 				}
 			})
+			// Never keep a menu open when switching sources or moving
+			// actions to another row index at a resize breakpoint.
+			state := ui.State[menuState](c, "chunk-more")
+			if state.document != d.id || state.entries != len(more) {
+				*state = menuState{document: d.id, entries: len(more)}
+			}
+			if len(more) > 0 {
+				title := i18n.Shared(lang, "desktop.science.chunk.more")
+				anchor := ui.Button(c.Part("more"), title).Ghost().Small().Icon(icons.Ellipsis).IconOnly().Size(24, 24).Shrink(0).Tooltip(title)
+				if anchor.Clicked() {
+					state.open = !state.open
+				}
+				if state.open {
+					ui.Menu(c.Part("chunk-actions"), anchor, &state.open, func(menu *ui.MenuItems) {
+						for _, entry := range more {
+							item := menu.Item(entry.label).Icon(entry.icon).Disabled(!entry.enabled)
+							switch entry.part {
+							case "insert":
+								item = item.Keys(ui.Primary|gfx.ModifierAlt, "i")
+							case "all":
+								item = item.Keys(ui.Primary|gfx.ModifierAlt, "r")
+							}
+							if item.Clicked() {
+								focus(func() {
+									a.performed("science.chunk."+entry.part, surfaceMenu)
+									entry.action()
+								})
+							}
+						}
+					})
+				}
+			}
 		})
 		if rendering || v != nil && v.preview != nil && slices.Contains(p.science.renderPaths, v.preview.path) {
 			ui.Row(c.Part("render")).FillWidth().Height(28).Items(ui.Center).Gap(6).PadX(8).Children(func() {

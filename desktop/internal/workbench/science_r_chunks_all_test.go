@@ -126,6 +126,80 @@ func TestScienceRChunksAllStopAfterSwitchOrClose(t *testing.T) {
 	}
 }
 
+// Exercise Viva's container queries with the real editor splitter. The
+// window itself is still wide, only the right editor is at its minimum.
+func narrowRChunkEditor(t *testing.T, h *harness) (*project, *document) {
+	t.Helper()
+	root := h.app.project.root
+	openSyncDocumentText(t, h, root, "notes.txt", "Review the report\n")
+	p, d := openSyncDocumentText(t, h, root, "report.qmd", historyReport)
+	h.rightClickAt(h.tabHit(d.name))
+	h.clickNamed(h.shared("desktop.contextMenu.split"))
+	h.clickNamed(h.shared("desktop.contextMenu.splitMoveRight"))
+	h.settleChain()
+	layout := p.terms.layout
+	if layout == nil || !layout.row || layout.second == nil || !layout.second.contains(d.group) {
+		t.Fatal("report was not moved into a right-hand group")
+	}
+	layout.state.Ratio = 0.999
+	v := &scienceRChunks{path: d.path, revision: d.view.Revision(), generation: p.science.rGeneration}
+	d.rChunks = v
+	v.beginChunkOutput(1)
+	h.app.storeScienceRChunkResult(v, datasession.RChunk{Line: 7, EndLine: 9, Label: "check", Code: "stop('missing species')"}, datasession.Response{Error: "missing species"})
+	h.redraw()
+	h.settleChain()
+	var bounds gfx.Rect
+	for _, g := range h.app.term.groups {
+		if g.id == d.group {
+			bounds = g.body
+		}
+	}
+	if bounds.Width < editorGroupMinWidth-1 || bounds.Width > editorGroupMinWidth+1 {
+		t.Fatalf("unexpected minimum editor bounds: %v", bounds)
+	}
+	left := bounds.X
+	for _, label := range []string{
+		h.shared("desktop.science.chunk.current"), h.shared("desktop.science.document.new"),
+		h.shared("desktop.science.chunk.jump"), h.shared("desktop.science.chunkHistory.open"),
+		h.shared("desktop.science.chunk.more"),
+	} {
+		r := h.pageHit(label).Bounds
+		if r.X < left || r.Right() > bounds.Right()+1 || r.Width < 22 {
+			t.Fatalf("control %q overlaps another action or exceeds the 160 px editor: %v within %v", label, r, bounds)
+		}
+		left = r.Right()
+	}
+	h.clickLabeled(h.shared("desktop.science.chunk.more"))
+	for _, label := range []string{
+		h.shared("desktop.science.chunk.above"), h.shared("desktop.science.chunkAll.run"),
+		h.shared("desktop.science.chunk.insert"), h.shared("desktop.science.render.preview"),
+		h.shared("desktop.science.chunk.inspect"), h.shared("desktop.science.chunk.clear"),
+	} {
+		h.popupHit(label)
+	}
+	return p, d
+}
+
+func TestScienceRChunksNarrowEditor(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	p, d := narrowRChunkEditor(t, h)
+	h.popupClick(h.shared("desktop.science.chunk.clear"))
+	h.settleChain()
+	if v := d.rChunks; v.result != "" || len(v.history.items) != 0 || d.dirty() || p.science.client != nil {
+		t.Fatal("clearing output from More modified the source or ran a command")
+	}
+	h.app.applyProjectTrust(p, false)
+	h.redraw()
+	h.clickLabeled(h.shared("desktop.science.chunk.more"))
+	h.popupClick(h.shared("desktop.science.chunkAll.run"))
+	h.settleChain()
+	if !p.trust.asking || p.science.client != nil {
+		t.Fatal("Run All in the overflow menu did not require project trust")
+	}
+	h.app.answerPrompt(nil)
+}
+
 func TestScienceRChunksAllSession(t *testing.T) {
 	if os.Getenv("OPENIDE_TEST_R") != "1" {
 		t.Skip("OPENIDE_TEST_R=1 runs an entire saved report with Ark")

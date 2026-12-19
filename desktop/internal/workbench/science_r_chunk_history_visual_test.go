@@ -8,6 +8,21 @@ import (
 	"testing"
 )
 
+func TestVisualScienceRChunksNarrowEditor(t *testing.T) {
+	dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR")
+	if dir == "" {
+		t.Skip("set LITHE_VISUAL_OUTPUT_DIR to capture the minimum split editor width")
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	h, window := scienceHarness(t, "dark", "zh-Hans")
+	narrowRChunkEditor(t, h)
+	if err := window.Screenshot(filepath.Join(dir, "science-chunks-narrow-dark-zh-Hans.png")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestVisualScienceRChunkHistory(t *testing.T) {
 	dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR")
 	if dir == "" || os.Getenv("OPENIDE_TEST_R") != "1" {
@@ -44,6 +59,17 @@ func TestVisualScienceRChunkHistory(t *testing.T) {
 	if v.thumbnail == nil || v.thumbnail.state != canvasReady || len(v.plots) != 1 {
 		t.Fatal("the earlier plot did not reopen")
 	}
+	// The popup overlaps the environment pane. Leave the pointer on
+	// the revealed source instead of the project notice behind the menu.
+	caret, ok := d.view.CaretRect()
+	if !ok {
+		t.Fatal("the selected chunk's code is outside the viewport")
+	}
+	at := center(caret)
+	if err := h.driver.Move(at.X, at.Y); err != nil {
+		t.Fatal(err)
+	}
+	h.redraw()
 	if err := window.Screenshot(filepath.Join(dir, "science-chunk-recall-light-en.png")); err != nil {
 		t.Fatal(err)
 	}
