@@ -44,7 +44,7 @@ Lithe 默认不向用户的命令行环境注册命令。用户在设置的“�
 
 ## 适用范围
 
-- `desktop/cmd/lithe/`
+- `desktop/cmd/openide/`
 - `desktop/internal/cli/`
 - `desktop/internal/core/cli.go`
 - `desktop/internal/workbench/standalone.go`

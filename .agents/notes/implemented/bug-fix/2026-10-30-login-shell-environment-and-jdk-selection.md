@@ -13,7 +13,7 @@
 
 ## 决策
 
-- **启动时激活一次。** `desktop/cmd/lithe/main.go` 在 Core 启动线程、读取环境之前调用 `loginenv.Activate()`。
+- **启动时激活一次。** `desktop/cmd/openide/main.go` 在 Core 启动线程、读取环境之前调用 `loginenv.Activate()`。
 - **只缓存 `PATH`。** 登录 shell 的 `PATH` 写入用户缓存目录，而不是应用目录，不写入安装目录或发行资源。首次启动同步读取，超时有上限；之后启动直接应用缓存，后台再读一次供下次启动使用。
 - **`PATH` 合并顺序。** 登录 shell 的条目在前，再接上继承下来、登录 shell 里没有的条目。从终端启动时，那个会话额外加的目录（例如已激活的 venv）不会丢。
 - **其他变量只在内存里。** `JAVA_HOME`、`MAVEN_HOME`、代理等变量可能含密钥，不落盘。`loginenv.Environ()` / `Merged()` 只把它们补到子进程缺失的键上。
@@ -50,5 +50,5 @@ JDK 的自动选择和项目 JDK 传给语言服务器的规则属于 Java 逻�
 - `desktop/internal/loginenv/loginenv.go`
 - `desktop/internal/loginenv/loginenv_unix.go`
 - `desktop/internal/loginenv/loginenv_windows.go`
-- `desktop/cmd/lithe/main.go`
+- `desktop/cmd/openide/main.go`
 - `NOTICE`

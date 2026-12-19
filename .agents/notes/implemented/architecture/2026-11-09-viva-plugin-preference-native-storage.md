@@ -132,7 +132,7 @@ Core 和 C ABI 共享同一份 `Lithe-core-rust/rust/fixtures/plugins/settings-d
 - `desktop/internal/workbench/settings_plugin_effects.go`
 - `desktop/internal/workbench/settings_plugin_restart.go`
 - `desktop/internal/workbench/startup.go`
-- `desktop/cmd/lithe/main.go`
+- `desktop/cmd/openide/main.go`
 - `desktop/internal/pluginservice/backends.go`
 - `https://github.com/Lithe-IDEA/Lithe-core-rust/blob/main/rust/contracts/rust-core-api.md`
 

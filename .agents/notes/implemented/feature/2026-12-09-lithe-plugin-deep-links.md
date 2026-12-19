@@ -57,7 +57,7 @@ LITHE_CORE_RUST_DIR=<Core 检出> scripts/desktop/desktop-go.sh test ./internal/
 ## 适用范围
 
 - `desktop/viva.toml`
-- `desktop/cmd/lithe/main.go`
+- `desktop/cmd/openide/main.go`
 - `desktop/internal/cli/launch.go`
 - `desktop/internal/core/cli.go`
 - `desktop/internal/workbench/launch_handoff.go`

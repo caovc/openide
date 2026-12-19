@@ -75,7 +75,7 @@ Lithe 已在运行时，再执行 `lithe <路径>`、从访达或 Dock 再次启
 
 ## 适用范围
 
-- `desktop/cmd/lithe/main.go`
+- `desktop/cmd/openide/main.go`
 - `desktop/internal/cli/launch.go`
 - `desktop/internal/core/cli.go`
 - `desktop/internal/workbench/launch_handoff.go`
