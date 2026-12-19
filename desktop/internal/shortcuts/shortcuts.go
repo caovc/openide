@@ -374,9 +374,17 @@ func (o Overrides) Changed(id string) bool {
 
 // Owner is the action, other than except, that chord runs now; ok is false when none does.
 func (o Overrides) Owner(c keymap.Chord, except string) (Action, bool) {
-	for _, action := range All() {
-		if action.ID != except && slices.Contains(o.Effective(action), c) {
-			return action, true
+	// Toolbar hints also resolve conflicts while painting. Avoid copying
+	// the catalog. SetPluginActions publishes a new slice on replacement,
+	// and Effective can itself call Find, so release the lock first.
+	pluginMu.RLock()
+	plugins := pluginActions
+	pluginMu.RUnlock()
+	for _, actions := range [][]Action{Catalog, plugins} {
+		for _, action := range actions {
+			if action.ID != except && slices.Contains(o.Effective(action), c) {
+				return action, true
+			}
 		}
 	}
 	return Action{}, false

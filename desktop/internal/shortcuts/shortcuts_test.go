@@ -31,6 +31,28 @@ func TestFindPluginChanges(t *testing.T) {
 	}
 }
 
+func TestOwnerPluginDefaultsAndOverrides(t *testing.T) {
+	const id = "plugin.test-action"
+	t.Cleanup(func() { SetPluginActions(nil) })
+	key := chord(keymap.Primary|gfx.ModifierShift, "i")
+	SetPluginActions([]Action{{ID: id, Defaults: chords(key)}})
+	var defaults Overrides
+	if owner, ok := defaults.Owner(key, ""); !ok || owner.ID != id {
+		t.Fatal("the active plugin should own its default key")
+	}
+	if _, ok := defaults.Owner(key, id); ok {
+		t.Fatal("the excluded plugin still claimed its key")
+	}
+	custom := defaults.With(id, nil).With("editor.find", chords(key))
+	if owner, ok := custom.Owner(key, ""); !ok || owner.ID != "editor.find" {
+		t.Fatal("a user override must take precedence over the removed default")
+	}
+	SetPluginActions(nil)
+	if _, ok := defaults.Owner(key, ""); ok {
+		t.Fatal("the removed plugin retained its key")
+	}
+}
+
 func BenchmarkFind(b *testing.B) {
 	const plugin = "plugin.test-action"
 	SetPluginActions([]Action{{ID: plugin}})

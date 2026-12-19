@@ -103,6 +103,7 @@ func (a *App) desktopMenus() []desktopMenu {
 		[]string{sciencework.CommandFocusSource, sciencework.CommandFocusConsole, sciencework.CommandFocusVariables, sciencework.CommandFocusPlots},
 		[]string{"science.run", "science.runFile", "science.interrupt"},
 		[]string{"science.runCell", "science.runCellsAbove", "science.runCellAndAdvance"},
+		[]string{"science.insertCell", "science.insertSection"},
 		[]string{"science.start", "science.restart", "science.stop", "science.switchR", "science.switchSAS"},
 		[]string{toolCommandPrefix + itemScience, toolCommandPrefix + itemScienceLog, toolCommandPrefix + itemScienceHistory,
 			toolCommandPrefix + itemScienceVariables, toolCommandPrefix + itemSciencePackages, toolCommandPrefix + itemSciencePlots,

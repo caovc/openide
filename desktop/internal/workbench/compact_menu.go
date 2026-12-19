@@ -94,6 +94,8 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 						row = row.Keys(primaryModifier(), "enter")
 					} else if cmd.id == "science.runCellAndAdvance" {
 						row = row.Keys(gfx.ModifierShift, "enter")
+					} else if chord := a.scienceRScriptKey(cmd.id); cmd.shortcut != "" && chord.Valid() {
+						row = row.Keys(chord.Modifiers, chord.Name())
 					} else if digit, ok := sciencework.FocusCommandDigit(cmd.id); ok {
 						row = row.Keys(gfx.ModifierControl, digit)
 					} else {
@@ -117,23 +119,59 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 					id, ok := strings.CutPrefix(cmd.id, toolCommandPrefix)
 					return ok && isScienceItem(id)
 				}
-				grouped := false
-				for _, cmd := range section.items {
-					switch {
-					case cmd.id == "":
-						sub.Separator()
-					case short && section.title == science && panel(cmd):
-						if !grouped {
-							grouped = true
-							sub.Sub(i18n.Shared(lang, "desktop.science.profile.analysis"), func(tools *ui.MenuItems) {
-								tools.RowHeight(24)
-								for _, tool := range section.items {
-									if panel(tool) {
-										add(tools, tool)
-									}
-								}
-							}).Icon(icons.PanelsTopLeft)
+				// A marked R script adds execution, navigation and insertion
+				// commands. Group them on small displays so both interpreter
+				// preferences remain visible even when every action is present.
+				groupScript := false
+				if short && section.title == science {
+					for _, cmd := range section.items {
+						if cmd.id == "science.insertCell" {
+							groupScript = true
+							break
 						}
+					}
+				}
+				script := func(cmd command) bool {
+					switch cmd.id {
+					case "science.run", "science.runFile", "science.runCell", "science.runCellsAbove", "science.runCellAndAdvance", "science.insertCell", "science.insertSection":
+						return groupScript
+					}
+					return false
+				}
+				grouped, scriptAdded, separator := false, false, false
+				for _, cmd := range section.items {
+					if cmd.id == "" {
+						separator = true
+						continue
+					}
+					if scriptAdded && script(cmd) || grouped && panel(cmd) {
+						continue
+					}
+					if separator {
+						sub.Separator()
+						separator = false
+					}
+					switch {
+					case script(cmd):
+						scriptAdded = true
+						sub.Sub(i18n.Shared(lang, "desktop.science.rScript.actions"), func(entries *ui.MenuItems) {
+							entries.RowHeight(24)
+							for _, entry := range section.items {
+								if script(entry) {
+									add(entries, entry)
+								}
+							}
+						}).Icon(icons.FileCode)
+					case short && section.title == science && panel(cmd):
+						grouped = true
+						sub.Sub(i18n.Shared(lang, "desktop.science.profile.analysis"), func(tools *ui.MenuItems) {
+							tools.RowHeight(24)
+							for _, tool := range section.items {
+								if panel(tool) {
+									add(tools, tool)
+								}
+							}
+						}).Icon(icons.PanelsTopLeft)
 					default:
 						add(sub, cmd)
 					}

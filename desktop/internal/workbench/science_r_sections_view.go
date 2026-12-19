@@ -14,55 +14,98 @@ func (entry scienceRSection) label(lang i18n.Language) string {
 	})
 }
 
-// This menu only moves the source caret or toggles an editor fold. It
-// works without an R session, including in an untrusted project.
-func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document) {
+// Insertion, navigation and folding stay available without an interpreter.
+// Only Run entire script goes through the usual project trust prompt.
+func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document, canRun bool) {
+	revision, path := d.view.Revision(), d.path
 	index := d.folds.sections
-	if index == nil || d.folds.revision != d.view.Revision() {
-		return
+	if d.folds.revision != revision {
+		index = nil
 	}
 	lang := a.language()
-	title := i18n.Shared(lang, "desktop.science.rSections.open")
 	snapshot := d.view.TextSnapshot()
-	_, caret := d.view.SelectionOffsets()
-	current := index.at(snapshot.LineOf(caret))
+	start, caret := d.view.SelectionOffsets()
+	title, icon := i18n.Shared(lang, "desktop.science.rScript.actions"), icons.Ellipsis
+	current := -1
+	if index != nil {
+		title, icon = i18n.Shared(lang, "desktop.science.rSections.open"), icons.ListTree
+		current = index.at(snapshot.LineOf(caret))
+	}
 	hint := title
 	if current >= 0 {
 		hint = index.items[current].label(lang)
 	}
 	disabled := d.view.IsComposing() || a.closingProject
-	anchor := ui.Button(c.Part("sections"), title).Ghost().Small().Icon(icons.ListTree).Disabled(disabled).Tooltip(hint)
+	choose := func(id string, surface actionSurface, apply func()) {
+		if !d.hit.IsZero() {
+			c.Canvas().RequestFocusOnce(d.hit)
+		}
+		c.After(func() {
+			if a.project != p || a.closingProject || p.selectedDocument(d.group) != d || !scienceRScriptDocument(p, d) ||
+				d.path != path || d.view.Revision() != revision || !snapshot.Same(d.view.TextSnapshot()) || d.view.IsComposing() {
+				return
+			}
+			if left, right := d.view.SelectionOffsets(); left != start || right != caret {
+				return
+			}
+			p.docs.group = d.group
+			a.focusDocument(d.id)
+			a.performed(id, surface)
+			apply()
+		})
+	}
+	insertCell := i18n.Shared(lang, "desktop.science.rScript.insertCell")
+	compact := !c.AtLeast(ui.Width(210))
+	if !compact {
+		add := ui.Button(c.Part("insert-cell"), insertCell).Small().Ghost().Icon(icons.Plus).IconOnly().Size(24, 24).
+			Shrink(0).Disabled(disabled).Tooltip(a.scienceRScriptHint("science.insertCell", insertCell))
+		if add.Clicked() {
+			choose("science.insertCell", surfaceButton, func() { a.insertScienceRSeparator(p, d, false) })
+		}
+	}
+	anchor := ui.Button(c.Part("sections"), title).Ghost().Small().Icon(icon).Disabled(disabled).Tooltip(hint)
 	if c.AtLeast(ui.Width(795)) {
 		anchor = anchor.Shrink(1).MinWidth(36)
 	} else {
 		anchor = anchor.IconOnly().Size(24, 24).Shrink(0)
 	}
-	if disabled {
-		index.open = false
-	} else if anchor.Clicked() {
-		index.open = !index.open
+	// Keep popup item identities stable through edits, split changes and
+	// delivery of a new set of headings from a folding provider.
+	type menuState struct {
+		document, revision int
+		index              *scienceRSections
+		open, compact      bool
 	}
-	if !index.open {
+	state := ui.State[menuState](c, "script-actions")
+	if disabled || state.document != d.id || state.revision != revision || state.index != index || state.compact != compact {
+		*state = menuState{document: d.id, revision: revision, index: index, compact: compact}
+	} else if anchor.Clicked() {
+		state.open = !state.open
+	}
+	if !state.open {
 		return
 	}
-	choose := func(action string, apply func()) {
-		if !d.hit.IsZero() {
-			c.Canvas().RequestFocusOnce(d.hit)
-		}
-		c.After(func() {
-			if a.project != p || a.closingProject || p.selectedDocument(d.group) != d || !scienceRSectionDocument(p, d) ||
-				d.folds.sections != index || d.folds.revision != d.view.Revision() ||
-				d.view.IsComposing() || !snapshot.Same(d.view.TextSnapshot()) {
-				return
-			}
-			p.docs.group = d.group
-			a.focusDocument(d.id)
-			a.performed("science.sections."+action, surfaceMenu)
-			apply()
-		})
-	}
-	ui.Menu(c.Part("section-list"), anchor, &index.open, func(menu *ui.MenuItems) {
+	ui.Menu(c.Part("section-list"), anchor, &state.open, func(menu *ui.MenuItems) {
 		menu.WidthRange(210, 390)
+		keys := func(item ui.MenuItem, id string) ui.MenuItem {
+			if key := a.scienceRScriptKey(id); key.Valid() {
+				return item.Keys(key.Modifiers, key.Name())
+			}
+			return item
+		}
+		if compact && keys(menu.Item(insertCell).Icon(icons.Plus), "science.insertCell").Clicked() {
+			choose("science.insertCell", surfaceMenu, func() { a.insertScienceRSeparator(p, d, false) })
+		}
+		if keys(menu.Item(i18n.Shared(lang, "desktop.science.rScript.insertSection")).Icon(icons.ListTree), "science.insertSection").Clicked() {
+			choose("science.insertSection", surfaceMenu, func() { a.insertScienceRSeparator(p, d, true) })
+		}
+		if keys(menu.Item(i18n.Shared(lang, "desktop.science.runFile")).Icon(icons.FileCode).Disabled(!canRun), "science.runFile").Clicked() {
+			choose("science.runFile", surfaceMenu, func() { a.runSciencePart(p, d, scienceRunFile) })
+		}
+		if index == nil {
+			return
+		}
+		menu.Separator()
 		if current >= 0 && index.items[current].fold {
 			line := index.items[current].line
 			label, icon := i18n.Shared(lang, "desktop.science.rSections.collapse"), icons.FoldVertical
@@ -70,7 +113,11 @@ func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document) {
 				label, icon = i18n.Shared(lang, "desktop.science.rSections.expand"), icons.UnfoldVertical
 			}
 			if menu.Item(label).Icon(icon).Clicked() {
-				choose("toggle", func() { d.view.ToggleFold(line) })
+				choose("science.sections.toggle", surfaceMenu, func() {
+					if d.folds.sections == index {
+						d.view.ToggleFold(line)
+					}
+				})
 			}
 			menu.Separator()
 		}
@@ -80,7 +127,7 @@ func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document) {
 				item = item.Icon(icons.ChevronRight)
 			}
 			if item.Clicked() {
-				choose("jump", func() {
+				choose("science.sections.jump", surfaceMenu, func() {
 					at := snapshot.LineStart(entry.line)
 					d.view.SetSelection(at, at)
 				})

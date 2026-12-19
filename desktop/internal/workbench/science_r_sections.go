@@ -29,7 +29,6 @@ type scienceRSection struct {
 type scienceRSections struct {
 	items     []scienceRSection
 	omittedAt int
-	open      bool
 }
 
 // at returns the section containing this zero-based line, or -1 for
@@ -139,7 +138,9 @@ func scienceRSectionRanges(ctx context.Context, text []byte, folds []editorview.
 }
 
 func scienceRSectionDocument(p *project, d *document) bool {
-	return scienceSource(p, d) == &integrations.R && !d.large && !d.view.ReadOnly()
+	// Locking a document does not change its revision or folding source.
+	// Keep the index current while locked so unlocking needs no new edit.
+	return scienceSource(p, d) == &integrations.R && !d.large
 }
 
 // Fold providers and language servers must remain authoritative. Calculate

@@ -8,6 +8,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/datasession"
+	"github.com/caovc/openide/desktop/internal/sciencework"
 	"github.com/caovc/openide/integrations"
 )
 
@@ -90,9 +91,20 @@ func TestScienceDesktopMenuCatalog(t *testing.T) {
 				}
 			} else {
 				available := scienceDesktopActions(t, a)
-				if len(available) != 4 || !available["science.settingsR"].runnable() || !available["science.settingsSAS"].runnable() ||
+				if !available["science.settingsR"].runnable() || !available["science.settingsSAS"].runnable() ||
 					!available["science.layoutR"].runnable() || !available["science.layoutSAS"].runnable() {
 					t.Fatal("an unavailable interpreter must leave the two settings and both layouts accessible")
+				}
+				// Switching workspaces and focusing a local pane work without
+				// a supported interpreter. Execution actions must stay hidden.
+				for id := range available {
+					switch id {
+					case "science.settingsR", "science.settingsSAS", "science.layoutR", "science.layoutSAS",
+						sciencework.CommandScript, sciencework.CommandNotebook,
+						sciencework.CommandFocusSource, sciencework.CommandFocusConsole, sciencework.CommandFocusVariables, sciencework.CommandFocusPlots:
+					default:
+						t.Fatalf("an unavailable interpreter exposed %q", id)
+					}
 				}
 			}
 		})

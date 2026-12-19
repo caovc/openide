@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.rScript.actions",
+      "description": "Additional actions in the R script editor",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rScript.insertCell",
+      "description": "Insert a percent marker after the current R script cell",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rScript.insertSection",
+      "description": "Insert a named heading above the active line",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rScript.finishExpression",
+      "description": "Cell insertion would put the delimiter inside an unfinished expression",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rScript.name",
+      "description": "Selected placeholder in a new R script section header",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.rScript.actions": "R script actions",
+      "desktop.science.rScript.insertCell": "Insert cell below",
+      "desktop.science.rScript.insertSection": "Insert section",
+      "desktop.science.rScript.finishExpression": "Finish the R expression or close its quotes before inserting a cell.",
+      "desktop.science.rScript.name": "Section"
+    },
+    "zh-CN": {
+      "desktop.science.rScript.actions": "R 脚本操作",
+      "desktop.science.rScript.insertCell": "在下方插入单元",
+      "desktop.science.rScript.insertSection": "插入章节",
+      "desktop.science.rScript.finishExpression": "请补全 R 表达式或闭合引号后再插入单元。",
+      "desktop.science.rScript.name": "章节"
+    }
+  }
+}

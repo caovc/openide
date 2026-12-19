@@ -102,6 +102,9 @@ func (a *App) scienceRExecutionBar(c ui.C, p *project, d *document) {
 	l := preview.labels(lang)
 	ready := !d.view.IsComposing() && !a.closingProject && !p.trust.asking && !p.science.busy && !p.science.sasFlowView.locked()
 	button := func(mode scienceRunMode, icon gfx.Icon, title, caption, tooltip string) {
+		if preview.targets.Cells && !c.AtLeast(ui.Width(335)) {
+			caption = ""
+		}
 		k := c.KeyInt(int(mode))
 		on := ready && preview.available(mode)
 		box := ui.Row(k).Height(24).Items(ui.Center).PadX(5).Gap(5).Shrink(0).Radius(a.theme.Metrics.RadiusItem()).
@@ -144,20 +147,20 @@ func (a *App) scienceRExecutionBar(c ui.C, p *project, d *document) {
 		button(scienceRunExpression, icons.Play, l.expressionTitle, l.expression, l.expressionHint)
 		if preview.targets.Cells {
 			ui.Row(c).Size(1, 14).Shrink(0).Background(a.colors.Line)
-			button(scienceRunCell, icons.Braces, i18n.Shared(lang, "desktop.science.rExecution.runCell"), l.cell, l.cellHint)
+			button(scienceRunCell, icons.Braces, i18n.Shared(lang, "desktop.science.rExecution.runCell"), l.cell, a.scienceRScriptHint("science.runCell", l.cellHint))
 			ui.Spacer(c)
 			var above, advance string
 			if c.AtLeast(ui.Width(590)) {
 				above = i18n.Shared(lang, "desktop.science.rExecution.above")
 				advance = i18n.Shared(lang, "desktop.science.rExecution.advance")
 			}
-			button(scienceRunAbove, icons.ArrowUp, i18n.Shared(lang, "desktop.science.rExecution.runAbove"), above, l.above)
+			button(scienceRunAbove, icons.ArrowUp, i18n.Shared(lang, "desktop.science.rExecution.runAbove"), above, a.scienceRScriptHint("science.runCellsAbove", l.above))
 			button(scienceRunNext, icons.ArrowDownToLine, i18n.Shared(lang, "desktop.science.rExecution.runNext"), advance, l.next)
 		} else if c.AtLeast(ui.Width(260)) {
 			ui.Spacer(c)
 			ui.Text(c, l.keys).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Shrink(0).PadX(6)
 		}
-		a.scienceRSectionMenu(c, p, d)
+		a.scienceRSectionMenu(c, p, d, ready && preview.available(scienceRunFile))
 		ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(a.colors.Line)
 	})
 }

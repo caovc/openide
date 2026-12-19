@@ -58,8 +58,15 @@ func (a *App) scienceMenuCommands() []command {
 	ready := func() bool {
 		return !s.busy && !s.sasFlowView.locked() && !p.trust.asking
 	}
+	d := a.selectedEditorDocument()
+	script := scienceRScriptDocument(p, d)
 	add := func(id, title string, enabled bool, run func()) {
 		shortcut := a.settings.Keymap.Label(a.text, id)
+		if script && shortcut == "" {
+			if key := a.scienceRScriptKey(id); key.Valid() {
+				shortcut = shortcuts.Keycaps(key)
+			}
+		}
 		if id == "science.run" && shortcut == "" {
 			// scienceKey handles this chord directly in the source editor.
 			shortcut = shortcuts.Keycaps(keymap.Chord{Modifiers: keymap.Primary, Key: gfx.KeyEnter})
@@ -70,7 +77,6 @@ func (a *App) scienceMenuCommands() []command {
 		list = append(list, command{id: id, title: title, group: group, enabled: enabled, run: run, shortcut: shortcut})
 	}
 
-	d := a.selectedEditorDocument()
 	if source := scienceSource(p, d); source != nil {
 		start, end := d.view.SelectionOffsets()
 		revision, snapshot, path := d.view.Revision(), d.view.TextSnapshot(), d.path
@@ -110,6 +116,20 @@ func (a *App) scienceMenuCommands() []command {
 			addRun("science.runCell", i18n.Shared(lang, "desktop.science.rExecution.runCell"), scienceRunCell)
 			addRun("science.runCellsAbove", i18n.Shared(lang, "desktop.science.rExecution.runAbove"), scienceRunAbove)
 			addRun("science.runCellAndAdvance", i18n.Shared(lang, "desktop.science.rExecution.runNext"), scienceRunNext)
+		}
+		if script {
+			insert := func(section bool) {
+				if a.project != p || a.selectedEditorDocument() != d || d.view == nil || d.path != path ||
+					d.view.Revision() != revision || !snapshot.Same(d.view.TextSnapshot()) {
+					return
+				}
+				if from, to := d.view.SelectionOffsets(); from == start && to == end {
+					a.insertScienceRSeparator(p, d, section)
+				}
+			}
+			canEdit := !d.view.IsComposing() && !a.closingProject
+			add("science.insertCell", i18n.Shared(lang, "desktop.science.rScript.insertCell"), canEdit, func() { insert(false) })
+			add("science.insertSection", i18n.Shared(lang, "desktop.science.rScript.insertSection"), canEdit, func() { insert(true) })
 		}
 	}
 	if provider == &integrations.R && (runtime.GOOS == "darwin" || runtime.GOOS == "linux") {
