@@ -105,6 +105,10 @@ type fileTree struct {
 	// was measured, and measureFont is the font size it was measured with.
 	measureDirty bool
 	measureFont  float32
+	// When the widest row is unchanged, only the replacement rows can
+	// increase the width. Otherwise measureOnly is nil and every row counts.
+	widest      *treeNode
+	measureOnly []*treeNode
 	// pending and reading coalesce native events into one bounded Core request.
 	pending map[string]*treeNode
 	reading bool

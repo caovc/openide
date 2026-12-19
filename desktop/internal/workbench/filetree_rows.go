@@ -81,6 +81,7 @@ func (a *App) refreshTreeRows(p *project, top *string) bool {
 			return a.refreshTreeRows(p, top)
 		}
 		t.rowsStale = true
+		t.measureOnly = nil
 		a.operationFailed("project_tree_rows", err)
 		a.notifyError(a.text.Errors.Core(err.Error()))
 		return false
@@ -120,8 +121,14 @@ func (a *App) refreshTreeRows(p *project, top *string) bool {
 			t.view.ScrollTo(i, ui.ListStart)
 		}
 	}
+	t.measureOnly = nil
+	if at := t.rowOf(t.widest); at >= 0 && !t.measureDirty && (at < first || at >= first+len(rows)) {
+		t.measureOnly = rows
+	} else {
+		t.widest = nil
+	}
 	t.measureDirty = true
-	a.refreshDirectoryPresentation(p)
+	a.refreshTreePresentation(p, rows)
 	if closed {
 		a.pruneTreeWatches(p)
 	}

@@ -230,14 +230,22 @@ func (a *App) measureTree(canvas *gfx.Canvas, t *fileTree) float32 {
 	if !t.measureDirty && t.measureFont == font {
 		return t.view.RowWidth
 	}
-	width := float32(0)
-	for _, n := range t.rows {
+	rows, width := t.rows, float32(treeScrollPad)
+	if t.measureOnly != nil && t.measureFont == font {
+		rows, width = t.measureOnly, t.view.RowWidth
+	} else {
+		t.widest = nil
+	}
+	for _, n := range rows {
 		// Every row starts after the room of a chevron, which a row without one keeps empty.
 		row := float32(n.rowDepth()*treelist.Indent) + treeChevron + treelist.Icon + treelist.Gap + canvas.TextWidthWeight(n.rowLabel(), font, t.rowWeight(n)) + treelist.Trailing
-		width = max(width, row)
+		if row+treeScrollPad > width {
+			width, t.widest = row+treeScrollPad, n
+		}
 	}
+	t.measureOnly = nil
 	t.measureDirty, t.measureFont = false, font
-	return width + treeScrollPad
+	return width
 }
 
 // drawTreeContent declares what a row shows after its chevron: the node's icon and the name

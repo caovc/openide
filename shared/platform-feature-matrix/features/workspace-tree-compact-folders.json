@@ -4,12 +4,14 @@
   "group": "工作区生命周期",
   "capability": "在项目树和提交目录树合并单链文件夹，并可统一开关",
   "owner": "Workspace",
-  "verification": "建立连续单子目录链，加载后检查合并为一行，折叠和展开整条链；切换压缩开关检查项目树及提交目录树同时变化并保存。模块根或自身带标记目录应独占一行，移除标记后重新合并。展开或合并目录时复核分支增量布局、全量回退及失败恢复，滚动后拖放只命中当前可见节点。",
+  "verification": "建立连续单子目录链，加载后检查合并为一行，折叠和展开整条链；切换压缩开关检查项目树及提交目录树同时变化并保存。模块根或自身带标记目录应独占一行，移除标记后重新合并。展开或合并目录时复核分支增量布局、全量回退及失败恢复，滚动后拖放只命中当前可见节点。核对局部分支更新时的目录标记和水平滚动范围。更改字体、最宽行或目录规则及异步失败后完整重算。",
   "notes": "仅合并已加载目录；模块根和自身带角色或颜色标记的目录保持独立，继承上级颜色的目录仍可合并。日志提交详情不受该开关影响。",
   "macos": {
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/filetree_presentation_test.go",
+      "desktop/internal/workbench/filetree_width_test.go",
       "desktop/internal/workbench/filetree_scope_test.go",
       "desktop/internal/workbench/filetree_rowrefs_test.go",
       "desktop/internal/core/project_tree_test.go",
@@ -26,6 +28,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/filetree_presentation_test.go",
+      "desktop/internal/workbench/filetree_width_test.go",
       "desktop/internal/workbench/filetree_scope_test.go",
       "desktop/internal/workbench/filetree_rowrefs_test.go",
       "desktop/internal/core/project_tree_test.go",
@@ -42,6 +46,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/filetree_presentation_test.go",
+      "desktop/internal/workbench/filetree_width_test.go",
       "desktop/internal/workbench/filetree_scope_test.go",
       "desktop/internal/workbench/filetree_rowrefs_test.go",
       "desktop/internal/core/project_tree_test.go",
