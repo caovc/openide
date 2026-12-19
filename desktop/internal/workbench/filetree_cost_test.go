@@ -21,6 +21,7 @@ type treeCostKernel struct {
 	presentations [][]string
 	// hold, when set, keeps every directory presentation unanswered until it is closed.
 	hold chan struct{}
+	wake windowWake
 }
 
 func (k *treeCostKernel) ProjectTreeRows(ctx context.Context, query core.ProjectTreeQuery) (core.ProjectTreeRows, error) {
@@ -33,9 +34,12 @@ func (k *treeCostKernel) ProjectTreeRows(ctx context.Context, query core.Project
 func (k *treeCostKernel) ResolveDirectoryPresentation(ctx context.Context, rules, sharedRules json.RawMessage, pluginTypes []core.PluginDirectoryType, pluginMarks []core.PluginDirectoryMark, gitExcluded []string, caseInsensitive bool, paths []string) (core.DirectoryPresentationResult, error) {
 	k.mu.Lock()
 	k.presentations = append(k.presentations, slices.Sorted(slices.Values(paths)))
-	hold := k.hold
+	hold, wake := k.hold, k.wake
 	k.mu.Unlock()
 	if hold != nil {
+		// The harness waits for the request itself. A held reply cannot
+		// wake its event loop before the kernel deadline.
+		wake.Invalidate()
 		select {
 		case <-hold:
 		case <-ctx.Done():
@@ -273,7 +277,7 @@ func TestTreeChangesKeepThePresentationOnItsWay(t *testing.T) {
 	first := len(asked)
 	hold := make(chan struct{})
 	kernel.mu.Lock()
-	kernel.hold = hold
+	kernel.hold, kernel.wake = hold, h.app.invalidator
 	kernel.mu.Unlock()
 	release := sync.OnceFunc(func() { close(hold) })
 	t.Cleanup(release)
