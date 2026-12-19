@@ -157,6 +157,7 @@ func (a *App) scienceRExecutionBar(c ui.C, p *project, d *document) {
 			ui.Spacer(c)
 			ui.Text(c, l.keys).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Shrink(0).PadX(6)
 		}
+		a.scienceRSectionMenu(c, p, d)
 		ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(a.colors.Line)
 	})
 }

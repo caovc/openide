@@ -53,6 +53,8 @@ type documentFolds struct {
 	seen      int
 	// defaults is the document's default folding (folding_defaults.go).
 	defaults defaultFolds
+	// sections is the local R outline for this same revision.
+	sections *scienceRSections
 }
 
 // setupFolding gives a new document's view its gutter arrows and keeps the default-folding
@@ -130,6 +132,7 @@ func (f *documentFolds) reset(a *App) {
 	}
 	f.generation++
 	f.revision = -1
+	f.sections = nil
 }
 
 func (a *App) foldFromProvider(p *project, d *document, revision int) {
@@ -148,8 +151,7 @@ func (a *App) foldFromProvider(p *project, d *document, revision int) {
 				a.foldFromIndent(p, d, revision)
 				return
 			}
-			setDocumentFoldRanges(d, ranges)
-			a.startDefaultFolds(p, d, ranges, revision)
+			a.finishDocumentFoldRanges(p, d, ranges, revision)
 		}
 	})
 }
@@ -163,11 +165,17 @@ func (a *App) foldFromIndent(p *project, d *document, revision int) {
 		d.view.SetFoldRanges(nil)
 		return
 	}
-	f.cancel = a.background(p, 10*time.Second, func(context.Context) func(*App) {
-		ranges := editorview.IndentFoldRanges(text.Bytes(), foldTabWidth)
+	withSections := scienceRSectionDocument(p, d)
+	f.cancel = a.background(p, 10*time.Second, func(ctx context.Context) func(*App) {
+		source := text.Bytes()
+		ranges := editorview.IndentFoldRanges(source, foldTabWidth)
+		var sections *scienceRSections
+		if withSections {
+			ranges, sections = scienceRSectionRanges(ctx, source, ranges)
+		}
 		return func(a *App) {
 			if f.generation == generation && p.docs.find(d.id) == d && d.view.Revision() == revision {
-				f.cancel = nil
+				f.cancel, f.sections = nil, sections
 				d.view.SetFoldRanges(ranges)
 			}
 		}
@@ -197,16 +205,19 @@ func (a *App) applyFoldRanges(pending *semanticPending, event core.BackendEvent,
 		a.foldFromIndent(p, d, pending.revision)
 		return
 	}
-	setDocumentFoldRanges(d, ranges)
-	a.startDefaultFolds(p, d, ranges, pending.revision)
+	a.finishDocumentFoldRanges(p, d, ranges, pending.revision)
 }
 
 func setDocumentFoldRanges(d *document, ranges []core.FoldingRange) {
+	d.view.SetFoldRanges(documentFoldRanges(ranges))
+}
+
+func documentFoldRanges(ranges []core.FoldingRange) []editorview.FoldRange {
 	folds := make([]editorview.FoldRange, 0, len(ranges))
 	for _, r := range ranges {
 		folds = append(folds, editorview.FoldRange{StartLine: r.StartLine, EndLine: r.EndLine})
 	}
-	d.view.SetFoldRanges(folds)
+	return folds
 }
 
 // foldCommand runs a folding action on the selected document.

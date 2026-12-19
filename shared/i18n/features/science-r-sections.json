@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.rSections.open",
+      "description": "R source toolbar button opening the section list and folding actions.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rSections.entry",
+      "description": "Name and one-based source line of an R script section in the navigation menu.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "line": "string",
+        "title": "string"
+      }
+    },
+    {
+      "id": "desktop.science.rSections.collapse",
+      "description": "Hide the lines after the current section heading.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rSections.expand",
+      "description": "Reveal the lines after the current section heading.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rSections.more",
+      "description": "Explain why the R script section menu stops at its navigation limit.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.rSections.open": "R code sections",
+      "desktop.science.rSections.entry": "Line {line} · {title}",
+      "desktop.science.rSections.collapse": "Collapse this section",
+      "desktop.science.rSections.expand": "Expand this section",
+      "desktop.science.rSections.more": "Showing the first {count} sections"
+    },
+    "zh-CN": {
+      "desktop.science.rSections.open": "R 代码章节",
+      "desktop.science.rSections.entry": "第 {line} 行 · {title}",
+      "desktop.science.rSections.collapse": "折叠当前章节",
+      "desktop.science.rSections.expand": "展开当前章节",
+      "desktop.science.rSections.more": "仅列出前 {count} 个章节"
+    }
+  }
+}
