@@ -222,7 +222,9 @@ func (a *App) requestConsoleArk(s *scienceState, p *project, server *pluginServe
 // highlights the parameter the answer marks active. It does not compute
 // parameters, and it shows nothing when the service is absent.
 func (a *App) requestConsoleSignature(s *scienceState, trigger string) {
-	if !consoleSignatureTrigger(trigger) || s == nil {
+	// An explicit Parameter Info shortcut uses the existing caret, even
+	// inside an earlier argument of an unsent multiline draft.
+	if s == nil || trigger != "" && !consoleSignatureTrigger(trigger) {
 		return
 	}
 	p := a.project
@@ -249,13 +251,17 @@ func (a *App) requestConsoleSignature(s *scienceState, trigger string) {
 	}
 	m.bindArkRequest(r, draft, runeCaret)
 	m.signature.pending = r
-	sigCtx := a.buildSignatureHelpContext(2, trigger, false, nil)
+	kind := 2
+	if trigger == "" {
+		kind = 1
+	}
+	sigCtx := a.buildSignatureHelpContext(kind, trigger, false, nil)
 	plugins, trust := a.plugins, p.trust.revision
 	r.cancel = a.background(p, 7*time.Second, func(ctx context.Context) func(*App) {
 		help := r.signature(ctx, plugins, draft, caret, sigCtx, func() bool {
 			return p.trust.allowed() && a.isCurrentPluginServer(scienceArkID, server) && server.isReady()
 		})
-		label, documentation, prefix, highlighted, suffix, ok := consoleSignatureText(help)
+		details, ok := consoleSignatureText(help)
 		return func(a *App) {
 			if m.signature.pending != r {
 				return
@@ -267,11 +273,7 @@ func (a *App) requestConsoleSignature(s *scienceState, trigger string) {
 				return
 			}
 			m.signature.shown = true
-			m.signature.label = label
-			m.signature.documentation = documentation
-			m.signature.prefix = prefix
-			m.signature.highlighted = highlighted
-			m.signature.suffix = suffix
+			m.signature.consoleSignatureDetails = details
 			m.signature.draft = r.draft
 			m.signature.caret = r.caret
 		}
@@ -347,7 +349,7 @@ func (a *App) requestCandidateSignature(s *scienceState, name string) {
 		help := r.signature(ctx, plugins, call, len(call), sigCtx, func() bool {
 			return p.trust.allowed() && a.isCurrentPluginServer(scienceArkID, server) && server.isReady()
 		})
-		label, documentation, prefix, highlighted, suffix, ok := consoleSignatureText(help)
+		details, ok := consoleSignatureText(help)
 		return func(a *App) {
 			if m.signature.pending != r {
 				return
@@ -366,11 +368,7 @@ func (a *App) requestCandidateSignature(s *scienceState, name string) {
 				return
 			}
 			m.signature.shown = true
-			m.signature.label = label
-			m.signature.documentation = documentation
-			m.signature.prefix = prefix
-			m.signature.highlighted = highlighted
-			m.signature.suffix = suffix
+			m.signature.consoleSignatureDetails = details
 			m.signature.candidate = name
 			m.signature.draft = r.draft
 			m.signature.caret = r.caret
@@ -390,28 +388,6 @@ func selectedCandidateFunction(m *scienceConsoleSuggestions) (string, bool) {
 		return "", false
 	}
 	return consoleCandidateFunction(m.edits.Items[index])
-}
-
-func consoleSignatureText(help *core.PluginSemanticSignatureHelp) (label, documentation, prefix, highlighted, suffix string, ok bool) {
-	if help == nil || len(help.Signatures) == 0 {
-		return "", "", "", "", "", false
-	}
-	index := min(max(help.ActiveSignature, 0), len(help.Signatures)-1)
-	sig := help.Signatures[index]
-	full := sig.Label
-	label = truncateDisplayText(full, 500)
-	if label == "" {
-		return "", "", "", "", "", false
-	}
-	if sig.Documentation != nil {
-		documentation = truncateDisplayText(*sig.Documentation, 200)
-	}
-	prefix, highlighted, suffix = signatureActiveSpan(full, signatureActiveIndex(help, sig), sig.Parameters)
-	// A trimmed usage line no longer matches the span, so it stays one run.
-	if highlighted == "" || prefix+highlighted+suffix != label {
-		return label, documentation, "", "", "", true
-	}
-	return label, documentation, prefix, highlighted, suffix, true
 }
 
 func (r *scienceConsoleArk) complete(ctx context.Context, plugins *pluginservice.Service, draft string, caret int, allowed func() bool) []core.PluginSemanticCompletionItem {

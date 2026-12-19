@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.console.signature.help",
+      "description": "Where the R console gets its parameter information.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.console.signature.hint",
+      "description": "Keyboard shortcut for requesting parameter information at the console caret.",
+      "platforms": ["desktop"],
+      "parameters": { "keys": "string" }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.console.signature.help": "Parameter info from Ark",
+      "desktop.science.console.signature.hint": "Inside a call, press {keys} for parameter info."
+    },
+    "zh-CN": {
+      "desktop.science.console.signature.help": "Ark 参数信息",
+      "desktop.science.console.signature.hint": "在函数调用中按 {keys} 查看参数信息。"
+    }
+  }
+}

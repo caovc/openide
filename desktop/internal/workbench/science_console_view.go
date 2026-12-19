@@ -161,14 +161,18 @@ func (a *App) scienceConsoleSignature(c ui.C, s *scienceState, field ui.Box) {
 		ui.Column(c).FillWidth().Gap(4).
 			HitWith(ui.ID(c.Part("signature-card")), title, gfx.HitOptions{Role: gfx.RoleGroup, SkipFocus: true}).
 			Children(func() {
+				ui.Text(c, i18n.Shared(lang, "desktop.science.console.signature.help")).FontSize(11).Color(a.colors.Subtle)
 				if sig.highlighted == "" {
-					ui.Text(c, sig.label).Mono().FontSize(12).Color(a.colors.Text)
+					ui.Text(c, sig.label).Mono().FillWidth().Ellipsis().EllipsisTooltip(true).FontSize(12).Color(a.colors.Text)
 				} else {
 					ui.Row(c).FillWidth().Items(ui.Center).Gap(0).Clip().Children(func() {
 						a.drawSignatureParameter(c, sig.prefix, sig.highlighted, sig.suffix)
 					})
 				}
-				if sig.documentation != "" {
+				if sig.parameterDoc != "" {
+					ui.Wrap(c, sig.parameterDoc).FillWidth().FontSize(12).LineHeight(17).Color(a.colors.Text)
+				}
+				if sig.documentation != "" && sig.documentation != sig.parameterDoc {
 					ui.Wrap(c, sig.documentation).FillWidth().FontSize(11).LineHeight(16).Color(a.colors.Subtle)
 				}
 			})
@@ -215,8 +219,8 @@ func candidateForDisplay(attached bool, item integrations.ConsoleSuggestion, sig
 	name := strings.TrimSuffix(item.Label, "()")
 	if sig.shown && sig.candidate == name && sig.label != "" {
 		item.Detail = sig.label
-		if sig.documentation != "" {
-			item.Documentation = sig.documentation
+		if sig.documentation != "" || item.Documentation == "" {
+			item.Documentation = sig.candidateHelp()
 		}
 		return item
 	}
@@ -244,7 +248,7 @@ func consoleCandidateHintPreview(attached bool, preview consoleSnapshotPreview, 
 	name := strings.TrimSuffix(item.Label, "()")
 	if attached {
 		if sig.shown && sig.candidate == name && sig.label != "" {
-			return consoleSnapshotPreview{typeName: sig.documentation, value: sig.label}
+			return consoleSnapshotPreview{typeName: sig.candidateHelp(), value: sig.label}
 		}
 		return preview
 	}
@@ -361,6 +365,9 @@ func (a *App) scienceHintButton(c ui.C, s *scienceState) {
 	v, lang := &s.panels, a.language()
 	label := i18n.Shared(lang, "desktop.science.console.hintButton")
 	tooltip := label + "   " + i18n.Shared(lang, "desktop.science.console.hintShortcut")
+	if a.consoleArkService(a.project) != nil {
+		tooltip += "\n" + scienceConsoleSignatureHint(lang)
+	}
 	if _, clicked := a.iconButtonWithTooltip(c.Part("complete"), label, tooltip, icons.Braces, v.suggestions.open, false); clicked {
 		c.After(func() {
 			v.editor = v.prompt.GetEditor()

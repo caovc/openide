@@ -35,13 +35,12 @@ type scienceConsoleSuggestions struct {
 // was asked and returned no signature, so the static formals table is not
 // substituted and the question is not repeated for this list.
 type consoleSignature struct {
-	pending                     *scienceConsoleArk
-	shown                       bool
-	label, documentation        string
-	prefix, highlighted, suffix string
-	draft                       string
-	caret                       int
-	candidate, miss             string
+	consoleSignatureDetails
+	pending         *scienceConsoleArk
+	shown           bool
+	draft           string
+	caret           int
+	candidate, miss string
 }
 
 func (m *scienceConsoleSuggestions) close() {
@@ -68,11 +67,7 @@ func (m *scienceConsoleSuggestions) clearSignature() {
 
 func (sig *consoleSignature) hide() {
 	sig.shown = false
-	sig.label = ""
-	sig.documentation = ""
-	sig.prefix = ""
-	sig.highlighted = ""
-	sig.suffix = ""
+	sig.consoleSignatureDetails = consoleSignatureDetails{}
 	sig.draft = ""
 	sig.caret = 0
 	sig.candidate = ""
@@ -421,6 +416,9 @@ func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
 		v.openHistory()
 	case event.Modifiers == gfx.ModifierControl && (event.Key == gfx.KeySpace || event.Text == " ") && p.science.active() == &integrations.R:
 		a.manualScienceSuggestions(&p.science)
+	case event.Modifiers == primaryModifier() && strings.EqualFold(event.Text, "p") && !h.open &&
+		v.editor.Selection().Start == v.editor.Selection().End && a.consoleArkService(p) != nil:
+		a.requestConsoleSignature(&p.science, "")
 	case (m.open || m.ark != nil || m.signature.shown || m.signature.pending != nil) && event.Modifiers == 0 && event.Key == gfx.KeyEscape:
 		m.close()
 	case event.Modifiers == 0 && event.Key == gfx.KeyTab && p.science.consoleTab(a):
