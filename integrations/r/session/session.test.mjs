@@ -6707,6 +6707,30 @@ test("an NA factor level sorts last in both directions and in copied queries", t
   }
 });
 
+test("extreme integers and numeric fences remain finite without hiding outliers", t => {
+  const {run}=fixture(t);
+  const [setup, ints, left, right]=run(
+    execute([
+      'options(warn=2)',
+      'ints <- data.frame(k=c(-2147483647L,0L,2147483647L))',
+      'scaled <- .Machine$double.xmax*c(-1,.2,.2,.2,.7,.95,.95,.95,1)',
+      'left <- data.frame(k=scaled)',
+      'right <- data.frame(k=-scaled)',
+    ].join("\n")),
+    ...["ints","left","right"].map(name=>({op:"columnProfile", profileColumn:1, name})),
+  );
+  for(const reply of [setup, ints, left, right]) assert.ok(reply.ok,reply.error);
+  assert.equal(ints.columnProfile.histogram.length,5);
+  assert.equal(ints.columnProfile.mean,0);
+  for(const p of [left.columnProfile,right.columnProfile]){
+    assert.deepEqual(p.outsideRows, [1]);
+    assert.equal(p.outside,1);
+    assert.ok(Number.isFinite(p.lowerFence) && Number.isFinite(p.upperFence));
+  }
+  assert.ok(Math.abs(left.columnProfile.lowerFence / Number.MAX_VALUE + 0.925) < 1e-14);
+  assert.equal(right.columnProfile.upperFence, -left.columnProfile.lowerFence);
+});
+
 test("column profiles bin exact source values and report positions independently of display rows", t => {
   const { run } = fixture(t);
   const setup = execute([

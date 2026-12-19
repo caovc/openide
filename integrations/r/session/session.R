@@ -1919,7 +1919,8 @@ local({
     # without forming that difference. Adjacent doubles may have fewer
     # than four representable interior boundaries.
     t <- seq_len(4L) / 5
-    middle <- if (is.finite(high - low)) low + (high - low) * t else low * (1 - t) + high * t
+    span <- as.double(high) - as.double(low)
+    middle <- if (is.finite(span)) low + span * t else low * (1 - t) + high * t
     edges <- sort(unique(c(low, middle[middle > low & middle < high], high)))
     count <- tabulate(findInterval(values, edges, rightmost.closed = TRUE), nbins = length(edges) - 1L)
     lapply(seq_along(count), function(i) {
@@ -1949,8 +1950,13 @@ local({
       q1 <- qs[[1L]]
       q3 <- qs[[2L]]
       iqr <- q3 - q1
-      lower <- max(-.Machine$double.xmax, q1 - 1.5 * iqr)
-      upper <- min(.Machine$double.xmax, q3 + 1.5 * iqr)
+      # The scaled IQR can overflow even when a fence lies inside the
+      # finite range. Subtract the full and half spans in two steps then.
+      spread <- 1.5 * iqr
+      lower <- if (is.finite(spread)) q1 - spread else (q1 - iqr) - 0.5 * iqr
+      upper <- if (is.finite(spread)) q3 + spread else (q3 + iqr) + 0.5 * iqr
+      lower <- max(-.Machine$double.xmax, lower)
+      upper <- min(.Machine$double.xmax, upper)
       result$q1 <- q1
       result$q3 <- q3
       result$lowerFence <- lower
