@@ -30,6 +30,7 @@ type scienceNotebook struct {
 	language                           notebookLanguage
 	flushPosted                        bool
 	fieldID                            gfx.ID
+	position                           notebookPosition
 	colors                             *scienceConsoleHighlight
 	output                             scienceCellOutput
 	stale                              map[int]bool

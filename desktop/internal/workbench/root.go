@@ -367,6 +367,11 @@ func (a *App) shortcutApplies(c ui.C, id string) bool {
 	case shortcuts.InlineEdit:
 		return a.project != nil && !a.project.standalone && a.focusedDocument(focused) != nil
 	case shortcuts.GoToLine:
+		if d := a.selectedEditorDocument(); d != nil && !focused.IsZero() {
+			if v := d.visibleNotebook(a.project); v != nil && focused == v.fieldID {
+				return !d.editorComposing()
+			}
+		}
 		return a.project != nil && a.focusedTerminal(focused) == nil &&
 			(runtime.GOOS == "darwin" || a.focusedDocument(focused) != nil)
 	}

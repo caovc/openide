@@ -240,6 +240,12 @@ func (a *App) cancelPendingScienceR(p *project) {
 // source selected (including a table tab), show the active R session.
 func (p *project) lspStatusLanguage() string {
 	if d := p.selectedDocument(p.docs.group); d != nil {
+		if v := d.visibleNotebook(p); v != nil {
+			if v.book.Cells[v.index].Kind == "code" && p.notebookConnected(d) && p.notebookPaired() {
+				return "r"
+			}
+			return ""
+		}
 		return d.languageID
 	}
 	if p.science.rStarted && p.scienceProfile() == &integrations.R && !p.selectedLSPLog(p.docs.group) {

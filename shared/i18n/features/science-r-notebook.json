@@ -162,6 +162,11 @@
       "platforms": ["desktop"]
     },
     {
+      "id": "desktop.science.notebook.disconnected",
+      "description": "Status bar when an R notebook cell has no connection to the selected kernel.",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.notebook.unavailable",
       "description": "A notebook cannot start in the selected console.",
       "platforms": ["desktop"]
@@ -209,6 +214,7 @@
       "desktop.science.notebook.output": "Output [{count}]",
       "desktop.science.notebook.stale": "Cell changed. The new output was not saved.",
       "desktop.science.notebook.failed": "Could not attach the output. The previous output is unchanged. Check the R console.",
+      "desktop.science.notebook.disconnected": "R cell disconnected",
       "desktop.science.notebook.unavailable": "The selected session is unavailable. Check the R console or choose another session.",
       "desktop.science.notebook.editLimit": "This change exceeds the notebook limits. Undo the edit or shorten the cell before saving.",
       "desktop.science.notebook.working": "Reading notebook…"
@@ -244,6 +250,7 @@
       "desktop.science.notebook.output": "输出 [{count}]",
       "desktop.science.notebook.stale": "单元格已变化，本次结果未写入笔记本。",
       "desktop.science.notebook.failed": "无法写入这次结果，已保留原输出。请查看 R 控制台。",
+      "desktop.science.notebook.disconnected": "R 单元未连接",
       "desktop.science.notebook.unavailable": "所选会话不可用，请检查 R 控制台或另选会话。",
       "desktop.science.notebook.editLimit": "更改超出笔记本限制，请撤回本次编辑或缩短单元格后再保存。",
       "desktop.science.notebook.working": "正在读取笔记本…"

@@ -38,6 +38,20 @@ func (l *notebookLanguage) active() bool {
 	return m.open || m.ark != nil || m.signature.shown || m.signature.pending != nil
 }
 
+// The visible console may belong to a different document. Both the
+// suggestions and the status bar must follow the document's selection.
+func (p *project) notebookConnected(d *document) bool {
+	s := &p.science
+	return p.trust.allowed() && !p.trust.asking && s.rStarted && s.client != nil &&
+		s.active() == &integrations.R && p.scienceProfile() == &integrations.R &&
+		(!d.usesDedicatedR() || s.rDocumentRecord(d) == s.activeRRecord())
+}
+
+func (p *project) notebookPaired() bool {
+	s := &p.science
+	return len(s.rSessions) <= 1 || s.arkClient == s.client
+}
+
 // Querying the editor must never start or switch a kernel. A dedicated
 // notebook without its own active session gets only static R identifiers.
 func (a *App) notebookTarget(p *project, d *document, v *scienceNotebook) (notebookTarget, bool) {
@@ -48,13 +62,11 @@ func (a *App) notebookTarget(p *project, d *document, v *scienceNotebook) (noteb
 	}
 	s := &p.science
 	target := notebookTarget{generation: s.rGeneration, trust: p.trust.revision, mode: d.rSessionMode}
-	if !p.trust.allowed() || p.trust.asking || !s.rStarted || s.client == nil ||
-		s.active() != &integrations.R || p.scienceProfile() != &integrations.R ||
-		d.usesDedicatedR() && s.rDocumentRecord(d) != s.activeRRecord() {
+	if !p.notebookConnected(d) {
 		return target, true
 	}
 	target.client = s.client
-	if len(s.rSessions) <= 1 || s.arkClient == s.client {
+	if p.notebookPaired() {
 		target.server = a.scienceRFieldServer(p)
 	}
 	return target, true

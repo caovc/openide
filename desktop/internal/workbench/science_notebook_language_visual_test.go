@@ -53,6 +53,9 @@ func TestVisualScienceNotebookLanguageArk(t *testing.T) {
 	if s.rDocumentRecord(d) != s.activeRRecord() {
 		t.Fatal("wrong active console")
 	}
+	if a.lspStatusServer() != a.scienceRFieldServer(p) || a.lspStatusServer() == nil {
+		t.Fatal("status bar did not follow the dedicated kernel")
+	}
 	complete := func(want, exclude string) {
 		t.Helper()
 		notebookDraft(t, h, d, "# 分析 🧪\nvalue <- openide_nb_")

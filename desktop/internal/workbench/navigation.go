@@ -20,6 +20,8 @@ type navigationView struct {
 	input                    ui.Field
 	project                  *project
 	document                 int
+	cell                     *scienceNotebook
+	cellIndex, cellRevision  int
 	open, selectAll, pending bool
 	validated                string
 	target                   *core.NavigationTarget
@@ -39,14 +41,19 @@ func isNavigationShortcut(platform string, event gfx.KeyEvent) bool {
 
 func (a *App) openNavigation(p *project) bool {
 	doc := p.selectedDocument(p.docs.group)
-	if doc == nil || doc.view.IsComposing() {
+	if doc == nil || doc.editorComposing() {
 		return false
 	}
 	v := &a.navigation
 	if v.open {
 		return true
 	}
-	line, column := doc.view.CaretUTF16()
+	line, column := doc.visibleCaret(p)
+	v.cell = doc.visibleNotebook(p)
+	if v.cell != nil {
+		v.cellIndex, v.cellRevision = v.cell.index, v.cell.revision
+		v.cell.language.close()
+	}
 	v.project, v.document, v.open = p, doc.id, true
 	v.validated, v.target, v.pending = "", nil, false
 	v.input.SetText(fmt.Sprintf("%d:%d", line+1, column+1))
@@ -68,6 +75,7 @@ func (a *App) closeNavigation() {
 	}
 	v.open, v.selectAll, v.pending = false, false, false
 	v.project, v.target = nil, nil
+	v.cell = nil
 }
 
 func (a *App) syncNavigation(p *project) {
@@ -133,7 +141,14 @@ func (a *App) confirmNavigation(p *project) {
 		return
 	}
 	doc := p.selectedDocument(p.docs.group)
-	if doc == nil || doc.id != v.document {
+	if doc == nil || doc.id != v.document || doc.visibleNotebook(p) != v.cell {
+		a.closeNavigation()
+		return
+	}
+	if v.cell != nil {
+		if v.cell.index == v.cellIndex && v.cell.revision == v.cellRevision && !doc.editorComposing() {
+			v.cell.goTo(v.target)
+		}
 		a.closeNavigation()
 		return
 	}

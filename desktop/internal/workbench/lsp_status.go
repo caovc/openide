@@ -89,6 +89,12 @@ func (a *App) lspStatusFailedServer() *failedPluginServer {
 // lspStatusText is the status bar's reading for the server of lspStatusServer: its state, or
 // the problems the servers reported. "" means no server serves the document.
 func (a *App) lspStatusText() string {
+	if d := a.selectedEditorDocument(); d != nil {
+		if v := d.visibleNotebook(a.project); v != nil && v.book.Cells[v.index].Kind == "code" &&
+			!a.project.notebookConnected(d) {
+			return i18n.Shared(a.language(), "desktop.science.notebook.disconnected")
+		}
+	}
 	server := a.lspStatusServer()
 	var preparation *pluginServerPreparation
 	if server == nil {

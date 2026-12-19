@@ -116,7 +116,7 @@ func (a *App) chromeStatusText(i int) string {
 	case itemCaret:
 		if a.project != nil {
 			if doc := a.project.selectedDocument(a.project.docs.group); doc != nil {
-				line, column := doc.view.CaretUTF16()
+				line, column := doc.visibleCaret(a.project)
 				return fmt.Sprintf("%d:%d", line+1, column+1)
 			}
 		}
