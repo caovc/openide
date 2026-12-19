@@ -2175,10 +2175,10 @@ local({
     key <- list(name = name, previewID = request$previewID, shape = dim(x), rules = rules)
     cacheable <- cacheable && nchar(name, type = "bytes") <= 4096L &&
       nchar(rules$query, type = "bytes") <= 4096L
-    # data.table can be edited by reference. A callback may change its
-    # contents in place between two requests, bypassing copy-on-modify.
+    # A task callback can mutate data by reference, swap an external S3
+    # sort key or change the options used to format a text predicate.
     by_reference <- inherits(x, "data.table")
-    if (by_reference && length(getTaskCallbackNames())) cacheable <- FALSE
+    if (length(getTaskCallbackNames())) cacheable <- FALSE
     if (cacheable && identical(key, index_cache$key) && same_table(x, index_cache$source)) {
       return(index_cache$rows)
     }

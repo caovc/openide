@@ -1675,6 +1675,28 @@ test("polling a background job preserves the foreground sort index", { timeout: 
   }
 });
 
+test("a task callback can change an S3 sort key without replacing the table", t => {
+  const { run } = fixture(t);
+  const page = { op: "table", name: "x", stableOnly: true, sortColumn: 2, limit: 1 };
+  const [setup, first, touch, changed] = run(
+    execute([
+      'x <- data.frame(id=1:3,k=1:3); class(x) <- c("external_key","data.frame")',
+      'sortkey <- 1:3; y <- x; class(y) <- c("trigger","data.frame")',
+      'registerS3method("[[", "external_key", function(x,i,...) {',
+      '  if(i==2L) get("sortkey",.GlobalEnv) else .subset2(x,i)',
+      '}, envir=baseenv())',
+      'registerS3method("[[", "trigger", function(x,i,...) {',
+      '  assign("sortkey",3:1,envir=.GlobalEnv); .subset2(x,i)',
+      '}, envir=baseenv())',
+      'invisible(addTaskCallback(function(...) TRUE))',
+    ].join("\n")),
+    page, { op: "columnValues", name: "y", valueColumn: 1 }, page,
+  );
+  for (const reply of [setup, first, touch, changed]) assert.ok(reply.ok, reply.error);
+  assert.deepEqual(first.table.rows, [["1", "1"]]);
+  assert.deepEqual(changed.table.rows, [["3", "1"]]);
+});
+
 test("page changes reuse the index, while refresh, other operations and preview changes invalidate it", t => {
   const { run } = fixture(t);
   const table = { op: "table", name: "x", sortColumn: 2, columnLimit: 1, limit: 1,
