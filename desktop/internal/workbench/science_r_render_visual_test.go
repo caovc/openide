@@ -35,6 +35,7 @@ func TestVisualScienceRRenderSession(t *testing.T) {
 					"\n```{r check}\nstop('missing species')\n```\n"
 			}
 			p, d := openSyncDocumentText(t, h, h.app.project.root, "flowers"+tc.ext, source)
+			d.rSessionMode = rDocumentUseCurrent
 			t.Cleanup(func() { h.app.closeScience(p) })
 			h.redraw()
 			h.sendClick(center(h.hitLabeled(h.shared("desktop.science.render.preview"))))

@@ -213,6 +213,15 @@ func (a *App) documentView(c ui.C, group string, d *document) {
 	d.hit = ui.ID(c.Part(name))
 	d.group = group
 	box := ui.Control(c.Part(name), d.name, &d.input).Fill().Draw(d.draw)
+	// Running the first R block can install a different pane layout. The
+	// hit from the toolbar click then belongs to the previous layout. Ask
+	// once with the new hit, never when an asynchronous result arrives.
+	if v := d.rChunks; v != nil && v.run != nil && v.run.refocus {
+		v.run.refocus = false
+		if a.selectedEditorDocument() == d && !d.view.IsComposing() {
+			c.Canvas().RequestFocusOnce(d.hit)
+		}
+	}
 	if d.find.refocus || d.gitConflicts.refocus {
 		box.RequestFocus()
 		d.find.refocus = false

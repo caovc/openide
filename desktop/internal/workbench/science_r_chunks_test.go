@@ -275,6 +275,7 @@ func TestScienceRChunksSession(t *testing.T) {
 	}
 	h.open(root)
 	p, d := openSyncDocumentText(t, h, root, "report.qmd", scienceRChunkReport)
+	d.rSessionMode = rDocumentUseCurrent
 	t.Cleanup(func() { h.app.closeScience(p) })
 	s := &p.science
 	move := func(part string) {

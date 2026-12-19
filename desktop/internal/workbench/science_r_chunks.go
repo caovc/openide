@@ -22,6 +22,8 @@ const (
 // bodies are held only while a lookup or execution is outstanding.
 type scienceRChunks struct {
 	token, generation uint64
+	owner             *datasession.Client
+	documentID        int
 	revision          int
 	path              string
 	run               *scienceRChunkRun
@@ -31,9 +33,8 @@ type scienceRChunks struct {
 	renderLog         bool
 	logOpen           bool
 	savingPreview     bool
-	result            string
-	output            scienceTranscript
-	errorLine         int
+	scienceCellOutput
+	errorLine int
 }
 
 type scienceRChunkRun struct {
@@ -42,6 +43,7 @@ type scienceRChunkRun struct {
 	relative, op  string
 	chunks        []datasession.RChunk
 	preview       bool
+	refocus       bool
 }
 
 func scienceRChunkDocument(p *project, d *document) bool {
@@ -54,12 +56,11 @@ func scienceRChunkDocument(p *project, d *document) bool {
 }
 
 func (v *scienceRChunks) current(p *project, d *document) bool {
-	return v != nil && v.generation == p.science.rGeneration && d.path == v.path &&
-		d.view != nil && d.view.Revision() == v.revision
+	return v.belongs(p, d) && d.view.Revision() == v.revision
 }
 
 func (v *scienceRChunks) clear() {
-	v.output.clear(&v.result)
+	v.scienceCellOutput.clear()
 	v.renderLog, v.logOpen = false, false
 	v.errorLine = 0
 }
@@ -143,12 +144,12 @@ func (a *App) startScienceRChunks(p *project, d *document, op string) {
 		a.notify(i18n.Shared(a.language(), "desktop.science.render.busy"))
 		return
 	}
-	if p.science.busy {
+	if a.scienceRDocumentBusy(p, d) {
 		a.operationRejected("science_chunk", "busy")
 		a.notify(i18n.Shared(a.language(), "desktop.science.busy"))
 		return
 	}
-	path, revision := d.path, d.view.Revision()
+	path, revision, mode := d.path, d.view.Revision(), d.rSessionMode
 	relative, ok := projectRelative(p.root, path)
 	if !ok || d.dirty() || d.saving || d.conflicted {
 		a.operationRejected("science_chunk", "save_required")
@@ -172,9 +173,9 @@ func (a *App) startScienceRChunks(p *project, d *document, op string) {
 	}
 	client, provider, generation := p.science.client, p.science.active(), p.science.rGeneration
 	valid := func() bool {
-		if a.project != p || a.closingProject || !p.trust.allowed() || p.science.busy || p.science.sasFlowView.locked() ||
+		if a.project != p || a.closingProject || !p.trust.allowed() || a.scienceRDocumentBusy(p, d) || p.science.sasFlowView.locked() ||
 			p.science.client != client || p.science.rGeneration != generation || p.science.active() != provider ||
-			a.selectedEditorDocument() != d || !scienceRChunkDocument(p, d) || d.path != path ||
+			a.selectedEditorDocument() != d || !scienceRChunkDocument(p, d) || d.path != path || d.rSessionMode != mode ||
 			d.view.Revision() != revision || !source.Same(d.view.TextSnapshot()) ||
 			d.view.IsComposing() || d.dirty() || d.saving || d.conflicted {
 			return false
@@ -184,21 +185,25 @@ func (a *App) startScienceRChunks(p *project, d *document, op string) {
 	}
 	run := func() {
 		a.showScienceSessionProfile(p, &integrations.R)
-		if p.scienceProfile() != &integrations.R || p.science.active() != &integrations.R {
+		if !a.selectScienceRDocumentSession(p, d) {
 			return
 		}
 		if op != "renderEngine" {
 			a.ensureScienceLayout(p)
 		}
-		if !d.rChunks.current(p, d) {
+		if !d.rChunks.current(p, d) || !d.rChunks.ownsActive(p, d) {
 			var token uint64
 			if d.rChunks != nil {
 				token = d.rChunks.token
+				d.rChunks.releaseThumbnail()
 			}
-			d.rChunks = &scienceRChunks{token: token, generation: p.science.rGeneration, path: path, revision: revision}
+			d.rChunks = &scienceRChunks{token: token, generation: p.science.rGeneration, path: path, revision: revision, documentID: d.id}
 		}
 		v := d.rChunks
-		v.run = &scienceRChunkRun{snapshot: source, anchor: anchor, caret: caret, relative: relative, preview: preview}
+		v.run = &scienceRChunkRun{
+			snapshot: source, anchor: anchor, caret: caret, relative: relative, preview: preview,
+			refocus: op != "renderEngine",
+		}
 		a.sendScienceRChunk(p, d, req)
 	}
 	a.requireProjectTrust(p, func() {
@@ -215,11 +220,22 @@ func (a *App) startScienceRChunks(p *project, d *document, op string) {
 
 func (a *App) sendScienceRChunk(p *project, d *document, req datasession.Request) {
 	v := d.rChunks
+	if req.Op == "execute" && d.usesDedicatedR() {
+		rec := p.science.rDocumentRecord(d)
+		path := savedRDocumentPath(p, d)
+		if path == "" || path != v.run.relative || rec == nil || rec != p.science.activeRRecord() || !v.ownsActive(p, d) {
+			v.run = nil
+			return
+		}
+		req.ChunkPath = path
+	}
 	v.token++
 	v.run.op = req.Op
 	req.ChunkDocument, req.ChunkToken = d.id, v.token
 	a.sendScience(p, req)
 	if !p.science.busy {
 		v.run = nil
+	} else {
+		v.owner, v.documentID = p.science.client, d.id
 	}
 }

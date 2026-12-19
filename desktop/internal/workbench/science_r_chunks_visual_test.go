@@ -31,8 +31,8 @@ func TestVisualScienceRChunks(t *testing.T) {
 			label := i18n.SharedFormat(h.app.language(), "desktop.science.chunk.result", map[string]string{"line": "17"})
 			d.rChunks = &scienceRChunks{
 				path: d.path, revision: d.view.Revision(), generation: p.science.rGeneration, engine: info,
-				result:    label + " · summary\n[1] 4\n" + i18n.SharedFormat(h.app.language(), "desktop.science.chunk.result", map[string]string{"line": "22"}) + " · check\n! missing species\n",
-				errorLine: 23,
+				scienceCellOutput: scienceCellOutput{result: label + " · summary\n[1] 4\n" + i18n.SharedFormat(h.app.language(), "desktop.science.chunk.result", map[string]string{"line": "22"}) + " · check\n! missing species\n"},
+				errorLine:         23,
 			}
 			h.redraw()
 			h.settleChain()

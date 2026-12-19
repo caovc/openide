@@ -6745,6 +6745,15 @@ local({
         reply$project <<- project_report
       },
       execute = {
+        if ("chunkPath" %in% names(request)) {
+          relative <- text_field(request[["chunkPath"]], required = TRUE)
+          if (!grepl("\\.(qmd|rmd|ipynb)$", relative, ignore.case = TRUE) || !project_plot_file(relative)) {
+            stop("Expected a document inside the project")
+          }
+          # Keep the startup project fixed for lookups and project libraries.
+          # Resolve relative input independently for each dedicated execution.
+          setwd(dirname(file.path(project, relative)))
+        }
         active_plot_source <<- accepted_plot_source(request[["plotSource"]])
         execute(text_field(request$code, required = TRUE))
       },

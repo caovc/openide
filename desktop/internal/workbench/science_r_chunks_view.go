@@ -36,12 +36,16 @@ func scienceRChunkEngine(lang i18n.Language, info *datasession.RenderEngine) str
 func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 	lang := a.language()
 	v := d.rChunks
+	display := v
 	if !v.current(p, d) {
+		if !v.belongs(p, d) || v.renderLog {
+			display = nil
+		}
 		v = nil
 	}
 	ready := !d.view.IsComposing() && !a.closingProject && !p.trust.asking && !p.science.sasFlowView.locked()
 	rendering := v != nil && v.render != nil
-	canRun := ready && !p.science.busy && !rendering
+	canRun := ready && !a.scienceRDocumentBusy(p, d) && !rendering
 	withKeys := func(label string, chord keymap.Chord) string {
 		return i18n.SharedFormat(lang, "desktop.science.rExecution.actionKeys", map[string]string{
 			"action": label, "keys": shortcuts.Keycaps(chord),
@@ -104,17 +108,18 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 			insertKeys := keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt, Char: 'i'}
 			// On a failed run, prioritize the error location over the
 			// insertion caption. Keep the insert icon available at all sizes.
-			showInsert := c.AtLeast(ui.Width(780)) && (v == nil || v.errorLine == 0 || c.AtLeast(ui.Width(920)))
+			showInsert := c.AtLeast(ui.Width(935)) && (v == nil || v.errorLine == 0 || c.AtLeast(ui.Width(1055)))
 			button("insert", insert, withKeys(insert, insertKeys), icons.Plus, showInsert, ready, func() {
 				a.insertScienceRChunk(p, d)
 			})
-			showPreview := c.AtLeast(ui.Width(560)) && (v == nil || v.errorLine == 0 || c.AtLeast(ui.Width(780)))
+			showPreview := c.AtLeast(ui.Width(820)) && (v == nil || v.errorLine == 0 || c.AtLeast(ui.Width(940)))
 			button("preview", i18n.Shared(lang, "desktop.science.render.preview"), i18n.Shared(lang, "desktop.science.render.hint"),
 				icons.FileOutput, showPreview, canRun && p.science.render == nil, func() {
 					a.startScienceRChunks(p, d, "previewHTML")
 				})
 			ui.Spacer(c)
-			if v != nil && v.run != nil && p.science.busy && p.science.interrupt != nil {
+			a.scienceRDocumentSessionPicker(c.Key("session"), p, d)
+			if v != nil && v.run != nil && v.ownsActive(p, d) && p.science.busy && p.science.interrupt != nil {
 				interrupt := p.science.interrupt
 				if a.runToolButton(c.Part("stop"), i18n.Shared(lang, "desktop.science.interrupt"), icons.Square, a.theme.Danger, p.science.interrupting) {
 					c.After(func() { a.interruptScience(p, interrupt, surfaceButton) })
@@ -130,13 +135,14 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 				})
 			}
 			inspect := i18n.Shared(lang, "desktop.science.chunk.inspect")
-			button("inspect", inspect, i18n.Shared(lang, "desktop.science.chunk.inspectHint"), icons.Info, c.AtLeast(ui.Width(960)), canRun, func() {
+			showDetails := c.AtLeast(ui.Width(1110)) && (v == nil || v.errorLine == 0 || c.AtLeast(ui.Width(1230)))
+			button("inspect", inspect, i18n.Shared(lang, "desktop.science.chunk.inspectHint"), icons.Info, showDetails, canRun, func() {
 				a.startScienceRChunks(p, d, "renderEngine")
 			})
 			clearOutput := i18n.Shared(lang, "desktop.science.chunk.clear")
-			button("clear", clearOutput, clearOutput, icons.Trash2, false, v != nil && v.result != "" && v.run == nil, func() {
-				if v == d.rChunks {
-					v.clear()
+			button("clear", clearOutput, clearOutput, icons.Trash2, false, display != nil && display.result != "" && display.run == nil, func() {
+				if display == d.rChunks && display.belongs(p, d) {
+					display.clear()
 				}
 			})
 		})
@@ -182,16 +188,26 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 				}
 			})
 		}
-		if v != nil && v.result != "" && (!v.renderLog || v.logOpen) {
-			height := float32(106)
-			if v.renderLog {
-				height = 132
-			}
-			ui.Column(c.Part("result")).FillWidth().Height(height).Shrink(0).Clip().Background(a.colors.Panel).Children(func() {
-				label := i18n.Shared(lang, "desktop.science.chunk.output")
-				if v.renderLog {
-					label = i18n.Shared(lang, "desktop.science.render.log")
+		if display != nil && !display.renderLog && display.result != "" {
+			active := func() bool { return d.rChunks == display && display.ownsActive(p, d) && p.trust.allowed() }
+			label := i18n.Shared(lang, "desktop.science.chunk.output")
+			if display.owner != nil {
+				rec := p.science.activeRRecord()
+				if display.owner != p.science.client {
+					rec = p.science.parkedByClient(display.owner)
 				}
+				if rec != nil {
+					name := rec.name
+					if name == "" {
+						name = i18n.SharedFormat(lang, "desktop.science.session.name", map[string]string{"index": "1"})
+					}
+					label += " · " + name
+				}
+			}
+			a.drawScienceCellOutput(c, p, &display.scienceCellOutput, label, v == nil, active, button)
+		} else if v != nil && v.renderLog && v.logOpen && v.result != "" {
+			ui.Column(c.Part("result")).FillWidth().Height(132).Shrink(0).Clip().Background(a.colors.Panel).Children(func() {
+				label := i18n.Shared(lang, "desktop.science.render.log")
 				a.scienceOutput(c, p, &v.output, v.result, "", label, "")
 			})
 		}

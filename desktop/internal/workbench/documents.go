@@ -69,6 +69,9 @@ type document struct {
 	rRun *scienceRPreview
 	// Only Quarto and R Markdown editors allocate a chunk transcript.
 	rChunks *scienceRChunks
+	// The next chunk can use either the current console or a dedicated one.
+	rSessionMode                  rDocumentMode
+	rSessionMenu, rSessionClosing bool
 	// gutterMenu is the secondary press on the gutter whose menu the editor menu shows, or nil
 	// for the editor's own menu (editor_menu.go).
 	gutterMenu *gutterMenuPress
@@ -1129,6 +1132,9 @@ func (a *App) closeDocument(p *project, id int) {
 		if !ok || a.project != p || p.docs.find(id) != d {
 			return
 		}
+		if a.confirmRDocumentClose(p, d) {
+			return
+		}
 		a.removeDocument(p, d)
 	})
 }
@@ -1154,6 +1160,7 @@ func (a *App) removeDocument(p *project, d *document) {
 			a.dropColorDecorations(d)
 			a.clearDocumentInlayHints(d)
 			a.clearDocumentDocComments(d)
+			p.science.unpairRDocument(d)
 			d.closeEditorView()
 			p.docs.list = slices.DeleteFunc(p.docs.list, func(x *document) bool { return x.id == d.id })
 			// The preview's language features may have opened it in a server.
@@ -1171,6 +1178,7 @@ func (a *App) removeDocument(p *project, d *document) {
 	a.dropColorDecorations(d)
 	a.clearDocumentInlayHints(d)
 	a.clearDocumentDocComments(d)
+	p.science.unpairRDocument(d)
 	d.closeEditorView()
 	p.docs.list = slices.DeleteFunc(p.docs.list, func(x *document) bool { return x.id == d.id })
 	a.unwatchDocument(p, d)
@@ -1371,6 +1379,9 @@ func (d *document) caretView() *editorview.View {
 
 func (d *document) closeEditorView() {
 	d.rChunks.cancelRender()
+	if d.rChunks != nil {
+		d.rChunks.releaseThumbnail()
+	}
 	if d.rRun != nil {
 		if d.rRun.cancel != nil {
 			d.rRun.cancel()

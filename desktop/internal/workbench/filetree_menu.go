@@ -672,6 +672,9 @@ func (a *App) moveOpenDocuments(p *project, oldPath, newPath string) {
 		a.semanticTokensDropped(d)
 		d.path = filepath.Join(newPath, rel)
 		d.name = filepath.Base(d.path)
+		if rec := p.science.rDocumentRecord(d); rec != nil {
+			rec.document.path, _ = projectRelative(p.root, d.path)
+		}
 		if d.syntaxOnly() {
 			a.clearSyntaxOnlyActions(d)
 		}

@@ -152,7 +152,9 @@ type Request struct {
 	// Only the requesting editor can advance an R chunk execution.
 	ChunkDocument int    `json:"-"`
 	ChunkToken    uint64 `json:"-"`
-	Line          int    `json:"line,omitempty"` // One-based cursor line for chunkSource or chunksAbove.
+	// Only dedicated document executions set their working directory.
+	ChunkPath string `json:"chunkPath,omitempty"`
+	Line      int    `json:"line,omitempty"` // One-based cursor line for chunkSource or chunksAbove.
 	// Path is a project-relative file for jobStart, importPreview,
 	// importData, connectionOpen, chunkSource, chunksAbove or renderEngine.
 	Path string `json:"path,omitempty"`

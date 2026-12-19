@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.document.current",
+      "description": "Label for running document code in the currently selected console.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "session": "string"
+      }
+    },
+    {
+      "id": "desktop.science.document.currentHint",
+      "description": "Explains that running code follows the active console even after switching.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.document.pairedHint",
+      "description": "Explains that a dedicated session keeps the document's own workspace and directory.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.document.new",
+      "description": "Run the document in its own Ark session when first requested.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.document.paired",
+      "description": "Run the document in its paired Ark session.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "session": "string"
+      }
+    },
+    {
+      "id": "desktop.science.document.show",
+      "description": "Show the already paired R console without running more code.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.document.reconnect",
+      "description": "Reconnect a reopened document to its retained Ark process.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "session": "string"
+      }
+    },
+    {
+      "id": "desktop.science.document.close",
+      "description": "Prompt for the kernel paired to the closing document.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.document.closeText",
+      "description": "Closing an editor can leave its paired R console running.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "session": "string",
+        "path": "string"
+      }
+    },
+    {
+      "id": "desktop.science.document.stop",
+      "description": "Close the document and its idle R session.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.document.keep",
+      "description": "Close the document but keep its kernel running.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.document.back",
+      "description": "Cancel closing a document with an associated session.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.document.inUse",
+      "description": "Avoid terminating a kernel with an active task or an open table.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.document.rendering",
+      "description": "Avoid closing a document while its HTML preview is rendering.",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.document.current": "Current console · {session}",
+      "desktop.science.document.currentHint": "Uses the console selected when you run code",
+      "desktop.science.document.pairedHint": "Always uses this file’s own workspace and folder",
+      "desktop.science.document.new": "New document session",
+      "desktop.science.document.paired": "Document session · {session}",
+      "desktop.science.document.show": "Show paired console",
+      "desktop.science.document.reconnect": "Reconnect to {session}",
+      "desktop.science.document.close": "Close document",
+      "desktop.science.document.closeText": "Keep {session} running after closing {path}? Stopping it will discard its workspace and console history.",
+      "desktop.science.document.stop": "Stop session",
+      "desktop.science.document.keep": "Keep session",
+      "desktop.science.document.back": "Return to document",
+      "desktop.science.document.inUse": "This session is in use. You can keep it running or return to the document.",
+      "desktop.science.document.rendering": "Stop the preview render before closing this document."
+    },
+    "zh-CN": {
+      "desktop.science.document.current": "当前控制台 · {session}",
+      "desktop.science.document.currentHint": "每次运行时使用当前选中的控制台",
+      "desktop.science.document.pairedHint": "始终使用此文档的独立工作区和所在目录",
+      "desktop.science.document.new": "新建独立文档会话",
+      "desktop.science.document.paired": "独立文档会话 · {session}",
+      "desktop.science.document.show": "显示配对控制台",
+      "desktop.science.document.reconnect": "重新连接 {session}",
+      "desktop.science.document.close": "关闭文档",
+      "desktop.science.document.closeText": "关闭 {path} 后，要保留 {session} 吗？停止会话将丢弃工作区变量和控制台历史记录。",
+      "desktop.science.document.stop": "停止会话",
+      "desktop.science.document.keep": "保留会话",
+      "desktop.science.document.back": "返回文档",
+      "desktop.science.document.inUse": "会话仍在使用中。你可以保留会话，或返回文档。",
+      "desktop.science.document.rendering": "请先停止预览渲染，再关闭文档。"
+    }
+  }
+}

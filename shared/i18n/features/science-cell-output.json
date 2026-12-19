@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.cell.collapse",
+      "description": "Hide this document's output without discarding text or plots.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.cell.expand",
+      "description": "Show this document's saved output without executing code again.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.cell.stale",
+      "description": "The source changed since the displayed output was created.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.cell.plots",
+      "description": "Display a plot from the current document's output.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.cell.text",
+      "description": "Switch from a plot to the captured text.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.cell.previous",
+      "description": "Show the preceding plot captured by this cell.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.cell.next",
+      "description": "Show the next plot captured by this cell.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.cell.open",
+      "description": "Select the full-sized image in the Plots pane.",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.cell.collapse": "Collapse output",
+      "desktop.science.cell.expand": "Expand output",
+      "desktop.science.cell.stale": "Source changed · Output is out of date",
+      "desktop.science.cell.plots": "Show plots",
+      "desktop.science.cell.text": "Show text",
+      "desktop.science.cell.previous": "Previous output plot",
+      "desktop.science.cell.next": "Next output plot",
+      "desktop.science.cell.open": "Open in Plots"
+    },
+    "zh-CN": {
+      "desktop.science.cell.collapse": "折叠输出",
+      "desktop.science.cell.expand": "展开输出",
+      "desktop.science.cell.stale": "源码已更改 · 输出已过期",
+      "desktop.science.cell.plots": "显示图表",
+      "desktop.science.cell.text": "显示文本",
+      "desktop.science.cell.previous": "上一张输出图表",
+      "desktop.science.cell.next": "下一张输出图表",
+      "desktop.science.cell.open": "在图表面板打开"
+    }
+  }
+}

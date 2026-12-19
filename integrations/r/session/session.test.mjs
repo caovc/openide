@@ -6763,6 +6763,39 @@ test("Quarto chunk source returns one closed R chunk without running neighbors",
   }
 });
 
+test("dedicated document executions use their own directory without redirecting lookups", { timeout: 40000 }, t => {
+  const { project, run } = fixture(t);
+  for (const dir of ["analysis A", "analysis B"]) {
+    mkdirSync(join(project, dir));
+    writeFileSync(join(project, dir, "report.qmd"), "```{r}\nlocal_value <- 1\n```\n");
+    writeFileSync(join(project, dir, "value.txt"), dir + "\n");
+  }
+  writeFileSync(join(project, "analysis B/report.Rmd"), "");
+  writeFileSync(join(project, "analysis B/report.ipynb"), "{}");
+  const invalid = ["../outside.qmd", "analysis A/value.txt", "/abs/report.qmd", "analysis B/missing.qmd"];
+  if (process.platform !== "win32") {
+    symlinkSync(join(project, "analysis A/report.qmd"), join(project, "link.qmd"));
+    invalid.push("link.qmd");
+  }
+  const execute = chunkPath => ({ op: "execute", chunkPath, code: 'cat(readLines("value.txt"))' });
+  const [first, lookup, second, markdown, notebook, ...rejected] = run(
+    execute("analysis A/report.qmd"),
+    { op: "chunkSource", path: "analysis B/report.qmd", line: 2 },
+    execute("analysis B/report.qmd"),
+    execute("analysis B/report.Rmd"),
+    execute("analysis B/report.ipynb"),
+    ...invalid.map(chunkPath => ({ op: "execute", chunkPath, code: 'stop("must not execute")' })),
+  );
+  for (const item of [first, lookup, second, markdown, notebook]) assert.ok(item.ok, item.error);
+  assert.equal(first.output.trim(), "analysis A");
+  assert.equal(lookup.chunkSource.code, "local_value <- 1");
+  for (const item of [second, markdown, notebook]) assert.equal(item.output.trim(), "analysis B");
+  for (const item of rejected) {
+    assert.equal(item.ok, false);
+    assert.match(item.error, /Expected a document inside the project/);
+  }
+});
+
 test("chunk lookup skips Markdown examples, YAML and short closing fences", { timeout: 40000 }, t => {
   const { project, run } = fixture(t);
   const path = "examples.qmd";

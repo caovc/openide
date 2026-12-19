@@ -60,7 +60,8 @@ func (preview scienceRRenderResult) save(ctx context.Context, selected string) (
 }
 
 func (a *App) saveScienceRPreview(p *project, d *document, v *scienceRChunks) {
-	if a.project != p || d.rChunks != v || !v.current(p, d) || v.preview == nil || v.savingPreview || !p.trust.allowed() || p.science.client == nil {
+	if a.project != p || d.rChunks != v || !v.current(p, d) || !v.ownsActive(p, d) ||
+		v.preview == nil || v.savingPreview || !p.trust.allowed() || p.science.client == nil {
 		return
 	}
 	ctx := p.science.client.ArtifactContext()

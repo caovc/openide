@@ -32,6 +32,7 @@ type rSessionRecord struct {
 	// console its own completion index.
 	arkDirectory string
 	away         *rSessionAway
+	document     *rDocumentSession
 }
 
 // rSessionAway is a console that is still running but not shown.
@@ -552,6 +553,10 @@ func (a *App) restartActiveRSession(p *project, after func()) {
 	s.scienceViewers.close()
 	rec := s.activeRRecord()
 	rec.failure, rec.version, rec.arkDirectory = "", "", ""
+	if rec.document != nil && rec.document.id == 0 {
+		// A retained console is reconnectable only for its original process.
+		rec.document = nil
+	}
 	s.clearShownRSession()
 	s.launcher = rec.launcher
 	a.presentShownRSession(p, "", 0, 0)
@@ -634,6 +639,11 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 	away.busy = false
 	away.interrupt = nil
 	away.interrupting = false
+	if req.ChunkToken != 0 {
+		// An already executed chunk still belongs to its document. A parked
+		// lookup must never launch more code into the current console.
+		defer func() { a.archiveScienceRChunk(p, client, req, reply, err) }()
+	}
 	if err == nil {
 		rec.failure = ""
 		away.rStarted = true

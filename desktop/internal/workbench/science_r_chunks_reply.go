@@ -174,6 +174,62 @@ func (run *scienceRChunkRun) lookup(reply datasession.Response) ([]datasession.R
 	return items, true
 }
 
+// A parked session can complete the current block. It must not dispatch
+// the rest of a batch or change the foreground console, plots or cursor.
+func (a *App) archiveScienceRChunk(p *project, client *datasession.Client, req datasession.Request, reply datasession.Response, err error) {
+	d := p.docs.find(req.ChunkDocument)
+	if d == nil || d.rChunks == nil || req.ChunkToken == 0 || d.rChunks.token != req.ChunkToken ||
+		client == nil || d.rChunks.owner != client {
+		return
+	}
+	v := d.rChunks
+	run := v.run
+	if run == nil || req.Op != run.op {
+		return
+	}
+	v.run = nil
+	if err != nil || a.project != p || a.closingProject || !p.trust.allowed() ||
+		!scienceRChunkDocument(p, d) || !v.current(p, d) || !run.snapshot.Same(d.view.TextSnapshot()) ||
+		req.Op != "execute" || len(run.chunks) == 0 || run.chunks[0].Code != req.Code {
+		return
+	}
+	a.storeScienceRChunkResult(v, run.chunks[0], reply)
+}
+
+func (a *App) storeScienceRChunkResult(v *scienceRChunks, item datasession.RChunk, reply datasession.Response) bool {
+	lang := a.language()
+	omitted := i18n.Shared(lang, "desktop.science.truncated")
+	title := i18n.SharedFormat(lang, "desktop.science.chunk.result", map[string]string{"line": strconv.Itoa(item.Line)})
+	if item.Label != "" {
+		title += " · " + item.Label
+	}
+	scienceAppend(&v.result, title, omitted)
+	scienceAppend(&v.result, reply.Output, omitted)
+	scienceAppend(&v.result, reply.Log, omitted)
+	scienceAppend(&v.result, reply.Diagnostics, omitted)
+	v.addPlots(reply.Plots)
+	v.output.view.ScrollToEnd()
+	if !reply.OK || reply.Interrupted || reply.Error != "" {
+		if reply.Error != "" {
+			if !reply.Interrupted {
+				// An R error may quote source or an arbitrary object value.
+				// Only the document and console own the actual diagnostic.
+				reason := "R chunk execution error"
+				if strings.HasPrefix(reply.Error, "<text>:") {
+					reason = "R chunk syntax error"
+				}
+				a.operationFailed("science_chunk", errors.New(reason))
+			}
+			scienceAppend(&v.result, "! "+reply.Error, omitted)
+		}
+		v.errorLine = item.Line + 1
+		v.showPlot = false
+		v.releaseThumbnail()
+		return false
+	}
+	return true
+}
+
 // An ordinary execute still owns console history, plots, interruption,
 // input and objects. Advance the document queue only after that response
 // has been accepted and only in the session that issued the lookup.
@@ -190,7 +246,7 @@ func (a *App) receiveScienceRChunk(p *project, req datasession.Request, reply da
 	v.run = nil
 	if err != nil || a.project != p || a.closingProject || !p.trust.allowed() || p.science.busy ||
 		p.science.active() != &integrations.R || p.scienceProfile() != &integrations.R || p.science.sasFlowView.locked() ||
-		!scienceRChunkDocument(p, d) || !v.current(p, d) || !run.snapshot.Same(d.view.TextSnapshot()) {
+		!scienceRChunkDocument(p, d) || !v.current(p, d) || !v.ownsActive(p, d) || !run.snapshot.Same(d.view.TextSnapshot()) {
 		return
 	}
 	lang := a.language()
@@ -199,31 +255,7 @@ func (a *App) receiveScienceRChunk(p *project, req datasession.Request, reply da
 		if len(run.chunks) == 0 || run.chunks[0].Code != req.Code {
 			return
 		}
-		item := run.chunks[0]
-		omitted := i18n.Shared(lang, "desktop.science.truncated")
-		title := i18n.SharedFormat(lang, "desktop.science.chunk.result", map[string]string{"line": strconv.Itoa(item.Line)})
-		if item.Label != "" {
-			title += " · " + item.Label
-		}
-		scienceAppend(&v.result, title, omitted)
-		scienceAppend(&v.result, reply.Output, omitted)
-		scienceAppend(&v.result, reply.Log, omitted)
-		scienceAppend(&v.result, reply.Diagnostics, omitted)
-		v.output.view.ScrollToEnd()
-		if !reply.OK || reply.Interrupted || reply.Error != "" {
-			if reply.Error != "" {
-				if !reply.Interrupted {
-					// An R error may quote source or an arbitrary object value.
-					// Only the document and console own the actual diagnostic.
-					reason := "R chunk execution error"
-					if strings.HasPrefix(reply.Error, "<text>:") {
-						reason = "R chunk syntax error"
-					}
-					a.operationFailed("science_chunk", errors.New(reason))
-				}
-				scienceAppend(&v.result, "! "+reply.Error, omitted)
-			}
-			v.errorLine = item.Line + 1
+		if !a.storeScienceRChunkResult(v, run.chunks[0], reply) {
 			return
 		}
 		run.chunks = run.chunks[1:]

@@ -233,6 +233,7 @@ func TestScienceRRenderSession(t *testing.T) {
 			}
 			h.open(root)
 			p, d := openSyncDocumentText(t, h, root, "study"+ext, scienceRRenderExample)
+			d.rSessionMode = rDocumentUseCurrent
 			t.Cleanup(func() { h.app.closeScience(p) })
 			if launcher != "" && !h.app.addScienceRSession(p, launcher) {
 				t.Fatal("could not select the requested R installation")

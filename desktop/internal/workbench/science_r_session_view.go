@@ -24,6 +24,9 @@ func (rec rSessionRecord) label(lang i18n.Language, state string) string {
 	if name == "" {
 		name = i18n.SharedFormat(lang, "desktop.science.session.name", map[string]string{"index": "1"})
 	}
+	if rec.document != nil {
+		name += " · " + truncateDisplayText(rec.document.path, 64)
+	}
 	if rec.version == "" {
 		return i18n.SharedFormat(lang, "desktop.science.session.statusPlain", map[string]string{"name": name, "state": state})
 	}
@@ -93,7 +96,10 @@ func (a *App) scienceRSessionMenu(c ui.C, menu *ui.MenuItems, p *project) {
 		row := menu.Item(title).Description(path).Checked(current).Disabled(!current && blocked)
 		if row.Clicked() {
 			c.After(func() {
-				if a.project != p || s.rGeneration != generation {
+				// Closing a parked document can compact the console list
+				// without changing the active console's generation.
+				if a.project != p || s.rGeneration != generation ||
+					!current && (i >= len(s.rSessions) || s.rSessions[i].id != rec.id) {
 					return
 				}
 				// Selecting the checked item returns focus to this console
