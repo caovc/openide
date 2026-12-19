@@ -54,18 +54,19 @@ func (r Request) Edit(ctx context.Context, input Edit) (Edit, error) {
 	if strings.TrimSpace(body) == "" {
 		return input, nil
 	}
-	var scan rcode.Scanner
-	for line := range strings.SplitSeq(src[:start], "\n") {
-		scan.Scan(line)
-	}
 	// Never reparse a named argument in isolation as an assignment.
 	// The selected lines must also balance without their surroundings.
-	if !scan.StatementStart() {
-		return Edit{}, ErrSelection
+	if err := checkStatementStart(src[:start]); err != nil {
+		return Edit{}, err
 	}
-	scan = rcode.Scanner{}
+	var scan rcode.Scanner
 	for line := range strings.SplitSeq(body, "\n") {
 		scan.Scan(line)
+		if skipDirective(line, &scan) != "" {
+			// Reindenting the formatted fragment could still change
+			// skipped code. Let Air process the entire file instead.
+			return Edit{}, ErrDirective
+		}
 	}
 	if scan.Invalid() || scan.Incomplete() {
 		return Edit{}, ErrSelection
@@ -78,7 +79,9 @@ func (r Request) Edit(ctx context.Context, input Edit) (Edit, error) {
 	if formatted == body {
 		return input, nil
 	}
-	trimmed := strings.TrimLeft(body, "\n")
+	// A blank line containing spaces carries no indentation information.
+	first := len(body) - len(strings.TrimLeft(body, "\n \t"))
+	trimmed := body[strings.LastIndexByte(body[:first], '\n')+1:]
 	prefix := trimmed[:len(trimmed)-len(strings.TrimLeft(trimmed, " \t"))]
 	part, err := reindent(strings.TrimSuffix(formatted, "\n"), prefix)
 	if err != nil {
@@ -96,6 +99,59 @@ func (r Request) Edit(ctx context.Context, input Edit) (Edit, error) {
 		first, last = last, first
 	}
 	return Edit{Text: out, Anchor: first, Caret: last}, nil
+}
+
+// Air only sees the selected lines. Check for skip directives attached to
+// an enclosing statement, even when the selection is deep inside its body.
+func checkStatementStart(before string) error {
+	var scan, skipped rcode.Scanner
+	var pending, fileHasCode bool
+	for line := range strings.SplitSeq(before, "\n") {
+		scan.Scan(line)
+		if !pending {
+			switch skipDirective(line, &scan) {
+			case "skip file":
+				if !fileHasCode {
+					return ErrDirective
+				}
+			case "skip":
+				skipped, pending = rcode.Scanner{}, true
+			}
+		}
+		code := line
+		if i := scan.Comment(); i >= 0 {
+			code = line[:i]
+		}
+		if strings.TrimSpace(code) != "" {
+			fileHasCode = true
+			if pending {
+				skipped.Scan(line)
+				pending = skipped.Incomplete()
+			}
+		}
+	}
+	if pending {
+		return ErrDirective
+	}
+	if !scan.StatementStart() {
+		return ErrSelection
+	}
+	return nil
+}
+
+func skipDirective(line string, scan *rcode.Scanner) string {
+	i := scan.Comment()
+	if i < 0 || strings.TrimSpace(line[:i]) != "" {
+		return ""
+	}
+	comment := strings.TrimSpace(strings.TrimLeft(line[i:], "#"))
+	if after, ok := strings.CutPrefix(comment, "fmt:"); ok {
+		switch request := strings.TrimSpace(after); request {
+		case "skip", "skip file":
+			return request
+		}
+	}
+	return ""
 }
 
 func reindent(text, prefix string) (string, error) {

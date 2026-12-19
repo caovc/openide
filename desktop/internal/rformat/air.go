@@ -27,6 +27,7 @@ var (
 	ErrTooLarge    = errors.New("air: size limit exceeded")
 	ErrFormat      = errors.New("air: formatting failed")
 	ErrSelection   = errors.New("air: select complete code lines")
+	ErrDirective   = errors.New("air: selection affected by a formatting directive")
 )
 
 // Request is immutable except for Trusted, a thread-safe authorization

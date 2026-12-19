@@ -79,6 +79,30 @@ func TestAirTrustAndPath(t *testing.T) {
 	}
 }
 
+func TestAirProtectedSelections(t *testing.T) {
+	for _, before := range []string{
+		"# fmt: skip file\nx= 1\n",
+		"x <- 2\n# fmt: skip\n",
+		"##fmt:skip\n # why\n\n",
+		"# fmt: skip\nfn = function(a) {\n  b= 1\n",
+		"if (ok) {\n  # fmt: skip\n",
+	} {
+		if err := checkStatementStart(before); !errors.Is(err, ErrDirective) {
+			t.Fatalf("unprotected %q: %v", before, err)
+		}
+	}
+	for _, before := range []string{
+		"# fmt: skip\nz=1\n",
+		"# fmt: skip\nfn = function(a) {\n  b= 1\n}\n",
+		"x <- r\"(a\n# fmt: skip file\n)\"\n",
+		"x <- '# fmt: skip file'\n",
+	} {
+		if err := checkStatementStart(before); err != nil {
+			t.Fatalf("unexpected protection in %q: %v", before, err)
+		}
+	}
+}
+
 func TestAirOffsetsAndIndent(t *testing.T) {
 	for _, item := range []struct{ src, out string }{
 		{"@x=1", "@x <- 1\n"},
@@ -126,6 +150,21 @@ func TestAirExecutable(t *testing.T) {
 	const part = "  结果 <- 1\n  b <- 2\n"
 	if err != nil || selected != (Edit{pre + part + after, len(pre + part), len(pre)}) {
 		t.Fatalf("reversed range = %+v %v", selected, err)
+	}
+	const blank = " \n  x= 2"
+	rangeEdit, err := r.Edit(ctx, Edit{pre + blank + "\n}\n", len(pre), len(pre + blank)})
+	if err != nil || rangeEdit.Text != pre+"  x <- 2\n}\n" {
+		t.Fatalf("leading whitespace-only line: %q %v", rangeEdit.Text, err)
+	}
+	const before = "x <- 2\n# fmt: skip\n"
+	const protected = before + "y=  2\n"
+	for _, start := range []int{len(before), len("x <- 2\n")} {
+		if _, err := r.Edit(ctx, Edit{protected, start, len(protected)}); !errors.Is(err, ErrDirective) {
+			t.Fatalf("skip directive ignored: %v", err)
+		}
+	}
+	if file, err := r.Edit(ctx, Edit{protected, 0, 0}); err != nil || file.Text != protected {
+		t.Fatalf("Air lost a directive: %q %v", file.Text, err)
 	}
 	if disk, err := os.ReadFile(r.Path); err != nil || string(disk) != "x = 45\n" {
 		t.Fatal("formatter touched the on-disk script")

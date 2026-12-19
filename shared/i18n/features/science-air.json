@@ -57,6 +57,11 @@
       "platforms": ["desktop"]
     },
     {
+      "id": "desktop.science.air.directive",
+      "description": "Air must see the entire file to preserve skip comments when formatting.",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.air.timedOut",
       "description": "An Air command exceeded its deadline.",
       "platforms": ["desktop"]
@@ -75,6 +80,7 @@
       "desktop.science.air.tooLarge": "Air formatting supports scripts up to 4 MiB and results up to 8 MiB.",
       "desktop.science.air.selection": "Select complete R statements on separate lines or clear the selection to format the script.",
       "desktop.science.air.scope": "Air formats saved project scripts. Save this R script in the project first.",
+      "desktop.science.air.directive": "A formatting directive affects this selection. Clear the selection to format the file with Air.",
       "desktop.science.air.timedOut": "Air formatting timed out. Your code is unchanged."
     },
     "zh-CN": {
@@ -88,6 +94,7 @@
       "desktop.science.air.failed": "Air 未能格式化代码。请检查 R 语法和 Air 配置。",
       "desktop.science.air.tooLarge": "Air 支持格式化最多 4 MiB 的脚本，结果上限为 8 MiB。",
       "desktop.science.air.selection": "请按整行选择完整的 R 语句，或取消选择以格式化整个脚本。",
+      "desktop.science.air.directive": "格式化指令影响了选区。请取消选择，让 Air 按文件中的指令格式化全文。",
       "desktop.science.air.scope": "Air 只格式化项目内的脚本。请先把此 R 脚本保存到项目中。",
       "desktop.science.air.timedOut": "Air 格式化超时，代码保持不变。"
     }

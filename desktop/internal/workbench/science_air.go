@@ -131,6 +131,8 @@ func airFormatError(lang i18n.Language, err error) string {
 		return i18n.Shared(lang, "desktop.science.air.scope")
 	case errors.Is(err, rformat.ErrSelection):
 		return i18n.Shared(lang, "desktop.science.air.selection")
+	case errors.Is(err, rformat.ErrDirective):
+		return i18n.Shared(lang, "desktop.science.air.directive")
 	case errors.Is(err, rformat.ErrTooLarge):
 		return i18n.Shared(lang, "desktop.science.air.tooLarge")
 	case errors.Is(err, rformat.ErrUnavailable):
