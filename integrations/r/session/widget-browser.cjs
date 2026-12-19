@@ -117,6 +117,69 @@ async function sankey(page) {
 
 const checks = { dt: dataTable, plotly: scatter, ggplotly: scatter, dygraphs: timeSeries, networkD3: sankey };
 
+// Shiny needs a live WebSocket. Allow only the captured app's origin for
+// both transports and do not relax the static-widget checks below.
+async function shiny(browser, kind, url) {
+  const context = await browser.newContext({
+    viewport: { width: 840, height: 580 }, locale: "zh-CN", serviceWorkers: "block",
+  });
+  context.setDefaultTimeout(12000);
+  const errors = [];
+  await context.route("**/*", route => {
+    if (new URL(route.request().url()).origin === url.origin) return route.continue();
+    errors.push("Unexpected HTTP origin");
+    return route.abort();
+  });
+  await context.routeWebSocket(/.*/, socket => {
+    if (new URL(socket.url()).origin === "ws://" + url.host) {
+      socket.connectToServer();
+    } else {
+      errors.push("Unexpected WebSocket origin");
+      return socket.close();
+    }
+  });
+  const page = await context.newPage();
+  page.on("pageerror", error => errors.push(error.message));
+  const response = await page.goto(url.href, { waitUntil: "load" });
+  assert.equal(response?.status(), 200);
+  if (kind === "shiny-demo") {
+    const result = value => page.waitForFunction(
+      expected => document.getElementById("result")?.textContent.trim() === expected, value);
+    await result("40");
+    assert.equal(await page.locator("#n").inputValue(), "20");
+    await page.locator("#n").fill("21");
+    await result("42");
+    console.log("20 → 40, 21 → 42");
+  } else {
+    const chart = page.locator("#distPlot img");
+    await chart.waitFor();
+    const before = await chart.getAttribute("src");
+    assert.ok(before?.length > 100);
+    const bins = page.locator("#bins");
+    const initial = await bins.inputValue();
+    await page.locator(".irs-line").first().click({ position: { x: 27, y: 4 }, force: true });
+    await page.waitForFunction(previous => {
+      const src = document.querySelector("#distPlot img")?.getAttribute("src");
+      return src?.length > 100 && src !== previous;
+    }, before);
+    const changed = await bins.inputValue();
+    assert.notEqual(changed, initial);
+    console.log("Histogram updated from", initial, "to", changed, "bins");
+  }
+  const dir = process.env.OPENIDE_WIDGET_SCREENSHOTS;
+  if (dir) {
+    await mkdir(dir, { recursive: true });
+    await page.screenshot({ path: join(dir, kind + ".png"), fullPage: true });
+  }
+  if (kind === "shiny-demo") {
+    await page.locator("#stop").click();
+    // Wait for the server to acknowledge the click before closing the tab.
+    await page.locator("#shiny-disconnected-overlay").waitFor({ state: "attached" });
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+}
+
 async function verify(browser, kind, url) {
   const context = await browser.newContext({
     viewport: { width: 960, height: 640 }, offline: true, serviceWorkers: "block",
@@ -160,7 +223,8 @@ async function verify(browser, kind, url) {
 
 async function main() {
   const [kind, input] = process.argv.slice(2);
-  assert.ok(process.argv.length === 4 && Object.hasOwn(checks, kind), "Expected a widget kind and loopback URL");
+  const live = kind === "shiny-demo" || kind === "shiny-hello";
+  assert.ok(process.argv.length === 4 && (live || Object.hasOwn(checks, kind)), "Expected a widget kind and loopback URL");
   const url = new URL(input);
   assert.ok(url.protocol === "http:" && url.hostname === "127.0.0.1" && Number(url.port) > 0 &&
     !url.username && !url.password, "Expected an HTTP widget on a loopback port");
@@ -172,7 +236,7 @@ async function main() {
   try {
     console.log("Chromium", browser.version(), kind);
     await Promise.race([
-      verify(browser, kind, url),
+      live ? shiny(browser, kind, url) : verify(browser, kind, url),
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Widget check timed out")), 25000); }),
     ]);
     console.log(kind, "PASS");

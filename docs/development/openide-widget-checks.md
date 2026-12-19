@@ -1,6 +1,6 @@
 # R 网页组件和 Shiny 实测
 
-2026-12-12，Linux、R 4.5.0、Chromium 156。五个 htmlwidgets 示例在查看器资源通路和外部浏览器各运行一次，共 10 项通过。Shiny 另做了一次本机服务与浏览器联调。
+2026-12-19 在 Linux 上用 R 4.5.0 和 Chromium 156 复测。五个 htmlwidgets 示例在查看器资源通路和外部浏览器各运行一次。使用 OpenIDE 的 Ark 插件 0.2.4 与单独的 Rscript 各跑一轮，两轮共 20 项通过。另用交互式 Ark 会话验证了两个 Shiny 应用。
 
 ## 已验证的交互
 
@@ -37,7 +37,7 @@ openide_widget("dt")
 if (interactive()) shiny::runExample("01_hello")
 ```
 
-Linux 上用配套的 Ark 插件 0.2.3、R 4.5.0 和 shiny 1.10.0 复测过这段代码。测试捕获交给 `xdg-open` 的本机地址，再用无头 Chromium 打开。把分箱数从 30 改成 6，直方图随之重绘。通过 Ark 中断应用后，原会话里的 `x` 仍为 42。此测试没有操作系统默认浏览器选择器。这个示例使用外部浏览器，内嵌 HTML 查看器不会自动显示它。
+Linux 上使用 shiny 1.10.0 运行[真实应用测试](../../desktop/internal/webpreview/shiny_integration_linux_test.go)。测试捕获交给 `xdg-open` 的本机地址，再用无头 Chromium 打开。把分箱数从 30 改成 6，直方图随之重绘。通过 Ark 中断应用后，原 R 进程继续运行，变量 `shiny_state` 仍为 42，监听端口已释放。此测试没有操作系统默认浏览器选择器。这个示例使用外部浏览器，内嵌 HTML 查看器不会自动显示它。
 
 在已安装 shiny 的 R 会话中执行以下命令。项目工作目录应为仓库根目录。
 
@@ -61,4 +61,13 @@ export OPENIDE_WIDGET_SCREENSHOTS="$PWD/.artifacts/widget-checks"
   -run '^TestWidgetInteractions$' -v ./internal/webpreview
 ```
 
-逐项核对五个组件的 `viewer` 和 `external` 子测试。未设置 `OPENIDE_TEST_WIDGETS` 时该用例会跳过。Shiny 单独按上节操作，不包含在这十项中。
+逐项核对五个组件的 `viewer` 和 `external` 子测试。未设置 `OPENIDE_TEST_WIDGETS` 时该用例会跳过。未指定 Ark 适配器时使用 Rscript。要通过实际的 Ark 会话运行，请预先安装或构建插件，将下面的适配器路径改为本机绝对路径。Linux 还可借助 shiny 和支持 `routeWebSocket` 的 Playwright 1.48 以上版本同时验证 Shiny。
+
+```sh
+export OPENIDE_TEST_ARK_ADAPTER="$PWD/.artifacts/integrations/r-language/io.github.caovc.r/bin/openide-ark-lsp"
+export OPENIDE_TEST_SHINY=1
+./scripts/desktop/desktop-go.sh test -tags 'dev vivahead' -count=1 -timeout 13m \
+  -run '^TestWidget(Interactions|ShinySession)$' -v ./internal/webpreview
+```
+
+Shiny 用例仅允许测试页面访问捕获的本机端口。它依次打开仓库示例和官方直方图，在网页内停止前者、通过 Ark 中断后者。两个应用结束后都要检查原进程、原变量及端口。静态组件仍通过独立的只读资源通路加载。

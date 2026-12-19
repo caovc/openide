@@ -34,17 +34,14 @@ func TestWidgetInteractions(t *testing.T) {
 		t.Fatal(err)
 	}
 	driver := filepath.Join(root, "integrations", "r", "session", "widget-browser.cjs")
-	session := datasession.New(t.Context(), &integrations.R, t.TempDir())
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := session.Wait(ctx); err != nil {
-			t.Error(err)
-		}
-	})
+	adapter := os.Getenv("OPENIDE_TEST_ARK_ADAPTER")
+	session := widgetSession(t, adapter)
 	for _, kind := range []string{"dt", "plotly", "ggplotly", "dygraphs", "networkD3"} {
 		t.Run(kind, func(t *testing.T) {
 			code := fmt.Sprintf("%s\nw <- openide_widget(%q)\nw", demo, kind)
+			if adapter != "" {
+				code = "stopifnot(interactive(), identical(widget_pid, Sys.getpid()))\n" + code
+			}
 			ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 			defer cancel()
 			reply, err := session.Do(ctx, datasession.Request{Op: "execute", Code: code})
@@ -86,6 +83,42 @@ func TestWidgetInteractions(t *testing.T) {
 			})
 		})
 	}
+}
+
+func widgetSession(t *testing.T, adapter string) *datasession.Client {
+	t.Helper()
+	var session *datasession.Client
+	if adapter == "" {
+		session = datasession.New(t.Context(), &integrations.R, t.TempDir())
+	} else {
+		if !filepath.IsAbs(adapter) {
+			t.Fatal("OPENIDE_TEST_ARK_ADAPTER must point to an absolute path")
+		}
+		session = datasession.NewWithArk(t.Context(), t.TempDir(), "", func(ctx context.Context) (string, error) {
+			return adapter, ctx.Err()
+		})
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := session.Wait(ctx); err != nil {
+			t.Error(err)
+		}
+	})
+	if adapter != "" {
+		ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+		defer cancel()
+		start, err := session.Do(ctx, datasession.Request{Op: "start"})
+		if err != nil || !start.OK || session.ArkDirectory() == "" {
+			t.Fatalf("start Ark: %v %s", err, start.Error)
+		}
+		ready, err := session.Do(ctx, datasession.Request{Op: "execute", Code: "stopifnot(interactive()); widget_pid <- Sys.getpid()"})
+		if err != nil || !ready.OK {
+			t.Fatalf("interactive R session: %v %s", err, ready.Error)
+		}
+		t.Logf("Ark with R %s", start.RVersion)
+	}
+	return session
 }
 
 // Adapt the private scheme to HTTP for Chromium. The root and the lookup
