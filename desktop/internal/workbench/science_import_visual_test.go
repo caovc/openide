@@ -18,6 +18,8 @@ func TestVisualScienceImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ theme, language, path, script string }{
+		{"light", "zh-Hans", "subjects.sas7bdat", scienceHavenFixture},
+		{"dark", "en-US", "visits.xpt", scienceHavenFixture},
 		{"light", "en-US", "penguins.csv", "write.csv(data.frame(species=rep(c('Adelie','Gentoo','Chinstrap'),10), island=rep(c('Dream','Biscoe','Dream'),10), bill_mm=seq(34.2,48.7,by=0.5), mass_g=rep(c(3750L,NA,4050L),10), included=rep(c(TRUE,FALSE),15)), 'penguins.csv', row.names=FALSE)"},
 		{"dark", "zh-Hans", "监测记录.xlsx", "if (!requireNamespace('readxl',quietly=TRUE)) quit(status=42L); stopifnot(file.copy(readxl::readxl_example('datasets.xlsx'),'监测记录.xlsx'))"},
 		{"light", "zh-Hans", "车辆.sqlite", "if (!requireNamespace('RSQLite',quietly=TRUE)) quit(status=42L); con <- DBI::dbConnect(RSQLite::SQLite(),'车辆.sqlite'); DBI::dbWriteTable(con,'里程',mtcars); DBI::dbWriteTable(con,'零件',data.frame(id=1:10)); DBI::dbDisconnect(con)"},

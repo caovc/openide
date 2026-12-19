@@ -43,7 +43,7 @@ func (a *App) browseScienceImport(p *project, d *scienceImportDraft) {
 	d.browsing = true
 	options := app.OpenFileOptions{
 		Title:   i18n.Shared(a.language(), "desktop.science.import.picker"),
-		Filters: []app.FileFilter{{Name: i18n.Shared(a.language(), "desktop.science.import.file"), Pattern: "*.csv;*.tsv;*.txt;*.psv;*.xls;*.xlsx;*.sqlite;*.sqlite3;*.db"}},
+		Filters: []app.FileFilter{{Name: i18n.Shared(a.language(), "desktop.science.import.file"), Pattern: "*.csv;*.tsv;*.txt;*.psv;*.xls;*.xlsx;*.sqlite;*.sqlite3;*.db;*.sas7bdat;*.xpt;*.sav;*.zsav;*.dta"}},
 	}
 	a.background(p, 0, func(ctx context.Context) func(*App) {
 		paths, err := app.OpenFiles(options)
@@ -120,9 +120,12 @@ func (a *App) scienceImportDialog(c ui.C, p *project) {
 			ui.Divider(c)
 			ui.Row(c.Part("main")).FillWidth().Grow(1).Basis(0).Shrink(1).MinHeight(0).Clip().Gap(12).Children(func() {
 				ui.Column(c.Part("settings")).FillHeight().Width(288).MinWidth(188).Shrink(1).Gap(7).Children(func() {
-					if scienceImportSource(d.path) == importSQLite {
+					switch scienceImportSource(d.path) {
+					case importSQLite:
 						a.scienceImportCatalog(c, p, d, busy)
-					} else {
+					case importHaven:
+						submit = a.scienceHavenOptions(c, d, busy) || submit
+					default:
 						submit = a.scienceImportOptions(c, d, busy, height) || submit
 					}
 				})

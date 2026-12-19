@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.haven.hint",
+      "description": "R statistical data import. Use the file’s variable names, labels and types. SPSS user-defined missing values are preserved. Leave encoding blank to use haven’s default.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.haven.xpt",
+      "description": "R statistical data import. haven reads XPT files without an encoding override.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.haven.variables",
+      "description": "R statistical data import. Variables and labels",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.haven.missing",
+      "description": "R statistical data import. Install haven in the current R library, then retry the preview.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.haven.read",
+      "description": "R statistical data import. haven could not read this file. Check the file format and character encoding.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.haven.limit",
+      "description": "R statistical data import. Choose a smaller dataset. Limits are 8 MiB per file, 256 columns, 1 million cells and 64 MiB in memory.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.haven.encoding",
+      "description": "R statistical data import. Unknown encoding. Enter a supported encoding or leave the field blank.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.haven.title",
+      "description": "R import reader and statistical file format.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "format": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.haven.hint": "Use the file’s variable names, labels and types. SPSS user-defined missing values are preserved. Leave encoding blank to use haven’s default.",
+      "desktop.science.haven.xpt": "haven reads XPT files without an encoding override.",
+      "desktop.science.haven.variables": "Variables and labels",
+      "desktop.science.haven.missing": "Install haven in the current R library, then retry the preview.",
+      "desktop.science.haven.read": "haven could not read this file. Check the file format and character encoding.",
+      "desktop.science.haven.limit": "Choose a smaller dataset. Limits are 8 MiB per file, 256 columns, 1 million cells and 64 MiB in memory.",
+      "desktop.science.haven.encoding": "Unknown encoding. Enter a supported encoding or leave the field blank.",
+      "desktop.science.haven.title": "{format} · haven"
+    },
+    "zh-CN": {
+      "desktop.science.haven.hint": "使用文件中的变量名、标签和类型，保留 SPSS 用户定义的缺失值。编码留空时使用 haven 默认值。",
+      "desktop.science.haven.xpt": "haven 读取 XPT 时不支持指定编码。",
+      "desktop.science.haven.variables": "变量与标签",
+      "desktop.science.haven.missing": "请在当前 R 库中安装 haven 后重新预览。",
+      "desktop.science.haven.read": "haven 无法读取此文件，请检查文件格式及字符编码。",
+      "desktop.science.haven.limit": "请选择更小的数据集。文件上限为 8 MiB，最多 256 列、100 万个单元格，读入内存后上限为 64 MiB。",
+      "desktop.science.haven.encoding": "编码无效。请输入受支持的编码，或留空使用默认值。",
+      "desktop.science.haven.title": "{format} · haven"
+    }
+  }
+}

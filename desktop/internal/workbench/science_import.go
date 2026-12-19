@@ -22,6 +22,7 @@ const (
 	importDelimited
 	importExcel
 	importSQLite
+	importHaven
 )
 
 // Both entry points accept only project-relative file names. R checks the
@@ -38,6 +39,8 @@ func scienceImportSource(path string) scienceImportKind {
 		return importExcel
 	case ".db", ".sqlite", ".sqlite3":
 		return importSQLite
+	case ".sas7bdat", ".xpt", ".sav", ".zsav", ".dta":
+		return importHaven
 	}
 	return importUnsupported
 }
@@ -102,6 +105,9 @@ func (d *scienceImportDraft) resetSource() {
 	case ".psv":
 		d.delimiter = "|"
 	}
+	if scienceImportSource(path) == importHaven {
+		d.encoding, d.markers = "", ""
+	}
 	d.seen = d.scienceImportSettings
 	d.sheets = nil
 	d.projection, d.showSQL = scienceImportProjection{}, false
@@ -144,7 +150,8 @@ func (d *scienceImportDraft) edited() bool {
 		d.resetSource()
 		return true
 	}
-	if old.delimiter != d.delimiter || old.header != d.header || old.sheet != d.sheet || old.cellRange != d.cellRange {
+	if old.delimiter != d.delimiter || old.header != d.header || old.sheet != d.sheet || old.cellRange != d.cellRange ||
+		old.encoding != d.encoding && scienceImportSource(d.path) == importHaven {
 		d.clearColumns()
 	}
 	d.seen = d.scienceImportSettings
@@ -186,9 +193,15 @@ func (d *scienceImportDraft) request(commit bool) datasession.Request {
 	if d.explicit {
 		options.ColClasses = slices.Clone(d.classes)
 	}
-	if kind == importExcel {
+	switch kind {
+	case importHaven:
+		options = &datasession.ImportOptions{Header: true, NAStrings: []string{}, SampleRows: d.limit}
+		if !strings.EqualFold(filepath.Ext(d.path), ".xpt") {
+			options.Encoding = strings.TrimSpace(d.encoding)
+		}
+	case importExcel:
 		options.Sheet, options.Range = d.sheet, d.cellRange
-	} else {
+	default:
 		options.Delimiter, options.Encoding = d.delimiter, d.encoding
 	}
 	req := datasession.Request{Op: "importPreview", Path: d.path, Name: d.name, ImportOptions: options}
@@ -429,6 +442,14 @@ func (a *App) receiveScienceImport(p *project, req datasession.Request, r datase
 			}
 		}
 		switch {
+		case r.ErrorCode == "importHavenMissing":
+			d.problem = i18n.Shared(lang, "desktop.science.haven.missing")
+		case r.ErrorCode == "importHavenRead":
+			d.problem = i18n.Shared(lang, "desktop.science.haven.read")
+		case r.ErrorCode == "importHavenLimit":
+			d.problem = i18n.Shared(lang, "desktop.science.haven.limit")
+		case r.ErrorCode == "importHavenEncoding":
+			d.problem = i18n.Shared(lang, "desktop.science.haven.encoding")
 		case r.ErrorCode == "connectionSchemaChanged":
 			d.disconnect()
 			d.problem = i18n.Shared(lang, "desktop.science.import.schemaChanged")

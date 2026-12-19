@@ -13,7 +13,7 @@
     },
     {
       "id": "desktop.science.import.fileHint",
-      "description": "R data import dialog. Choose a CSV, Excel or SQLite file in this project",
+      "description": "R data import dialog. Choose a CSV, Excel, SQLite, SAS, SPSS or Stata file in this project",
       "platforms": ["desktop"]
     },
     {
@@ -258,7 +258,7 @@
     "en-US": {
       "desktop.science.import.title": "Import data into R",
       "desktop.science.import.file": "Project file",
-      "desktop.science.import.fileHint": "Choose a CSV, Excel or SQLite file in this project",
+      "desktop.science.import.fileHint": "Choose a CSV, Excel, SQLite, SAS, SPSS or Stata file in this project",
       "desktop.science.import.picker": "Choose a project data file",
       "desktop.science.import.name": "Object name",
       "desktop.science.import.limit": "Preview rows",
@@ -306,7 +306,7 @@
     "zh-CN": {
       "desktop.science.import.title": "导入数据到 R",
       "desktop.science.import.file": "项目文件",
-      "desktop.science.import.fileHint": "选择项目内的 CSV、Excel 或 SQLite 文件",
+      "desktop.science.import.fileHint": "选择项目内的 CSV、Excel、SQLite、SAS、SPSS 或 Stata 文件",
       "desktop.science.import.picker": "选择项目数据文件",
       "desktop.science.import.name": "对象名",
       "desktop.science.import.limit": "预览行数",

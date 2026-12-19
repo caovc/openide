@@ -4911,6 +4911,105 @@ local({
     invisible(TRUE)
   }
 
+  # These formats already declare their variables, formats and missing-value
+  # conventions. Do not run their columns through CSV inference or coercion.
+  publish_haven <- function(request, commit, relative, reader) {
+    fail <- function(message, code = "importHavenRead") {
+      reply$errorCode <<- code
+      stop(message, call. = FALSE)
+    }
+    if (!import_header(request) || length(request[["naStrings"]]) ||
+        any(c("delimiter", "sheet", "range", "colClasses", "catalog", "catalogFile") %in% names(request))) {
+      stop("Statistical files use their stored column definitions")
+    }
+    sample_n <- import_sample_size(request)
+    object_name <- import_object_name(request, required = commit)
+    if (commit) import_claim(object_name, import_replace(request))
+    encoding <- NULL
+    if ("encoding" %in% names(request)) {
+      if (reader == "read_xpt") stop("The XPT reader does not accept an encoding")
+      encoding <- tryCatch(import_encoding(request), error = function(e) {
+        fail("Unknown import encoding", "importHavenEncoding")
+      })
+    }
+    full <- file.path(project, relative)
+    size <- suppressWarnings(file.size(full))
+    if (!is.finite(size) || size <= 0) fail("Cannot read the statistical data file")
+    if (size > import_byte_limit) fail("Import file exceeds 8 MiB", "importHavenLimit")
+    if (!requireNamespace("haven", quietly = TRUE)) {
+      fail("Install the haven package in the current R library.", "importHavenMissing")
+    }
+    # Pass a single bounded snapshot to both reads. This also prevents
+    # readr from interpreting the file name as a URL or compression wrapper.
+    bytes <- tryCatch(readBin(full, "raw", n = size + 1L), error = function(e) NULL)
+    if (length(bytes) != size) fail("Cannot read the statistical data file")
+    args <- list(bytes, .name_repair = "minimal")
+    if (!is.null(encoding)) args$encoding <- encoding
+    if (reader == "read_sav") args$user_na <- TRUE
+    # ReadStat can return strings marked UTF-8 even when their bytes are
+    # invalid. JSON would show replacement characters and R would retain
+    # unreadable text. Check value-label names as well as stored values.
+    check_text <- function(value) {
+      if (is.character(value) && (!all(validUTF8(value)) || any(Encoding(value) == "bytes"))) {
+        fail("Invalid text in the statistical data file. Check the character encoding.")
+      }
+    }
+    read <- function(rows) {
+      frame <- tryCatch({
+        value <- do.call(getExportedValue("haven", reader), c(args, list(n_max = rows)))
+        base::as.data.frame(value, optional = TRUE, stringsAsFactors = FALSE)
+      }, warning = function(w) NULL, error = function(e) NULL)
+      if (!is.data.frame(frame) || !ncol(frame) || nrow(frame) > rows || anyNA(names(frame))) {
+        fail("Cannot read the statistical data file")
+      }
+      if (ncol(frame) > import_column_limit) fail("Import file exceeds 256 columns", "importHavenLimit")
+      check_text(names(frame))
+      check_text(attr(frame, "label", exact = TRUE))
+      for (column in frame) {
+        check_text(column)
+        for (field in attributes(column)) {
+          check_text(field)
+          check_text(names(field))
+        }
+      }
+      frame
+    }
+    schema <- read(0L)
+    width <- ncol(schema)
+    cap <- if (commit) import_cell_limit %/% width else sample_n
+    frame <- read(cap + 1L)
+    if (!identical(names(frame), names(schema))) fail("Inconsistent statistical data columns")
+    if (commit && nrow(frame) > cap) fail("Import file exceeds 1000000 cells", "importHavenLimit")
+    if (utils::object.size(frame) > 64 * 1024^2) {
+      fail("Statistical data exceeds 64 MiB in memory", "importHavenLimit")
+    }
+    columns <- lapply(seq_len(width), function(j) {
+      column_header(names(frame)[[j]], .subset2(frame, j), NULL, j)
+    })
+    call <- paste0("base::as.data.frame(haven::", reader, "(", r_quote(paste0("./", relative)),
+                   if (!is.null(encoding)) paste0(", encoding = ", r_quote(encoding)),
+                   if (reader == "read_sav") ", user_na = TRUE",
+                   ', .name_repair = "minimal"), optional = TRUE, stringsAsFactors = FALSE)')
+    payload <- list(code = import_assignment(object_name, call), columns = columns)
+    if (commit) {
+      payload$rowCount <- nrow(frame)
+      payload$columnCount <- width
+      import_claim(object_name, import_replace(request))
+      base::assign(object_name, frame, envir = .GlobalEnv)
+      reply$imported <<- object_name
+    } else {
+      payload$truncated <- nrow(frame) > sample_n
+      if (payload$truncated) frame <- frame[seq_len(sample_n), , drop = FALSE]
+      payload$sampled <- nrow(frame)
+      payload$rows <- import_rows(frame)
+      if (sum(nchar(payload$rows, type = "bytes"), na.rm = TRUE) > import_byte_limit) {
+        fail("Statistical data preview exceeds 8 MiB", "importHavenLimit")
+      }
+    }
+    reply$importPreview <<- payload
+    invisible(TRUE)
+  }
+
   publish_import <- function(request, commit) {
     relative <- text_field(request[["path"]], required = TRUE)
     if (!project_plot_file(relative)) stop("Import file must be a regular file inside the project")
@@ -4919,6 +5018,10 @@ local({
       publish_excel(request, commit, relative)
       return(invisible(TRUE))
     }
+    reader <- switch(tolower(tools::file_ext(relative)),
+                     sas7bdat = "read_sas", xpt = "read_xpt", sav = "read_sav",
+                     zsav = "read_sav", dta = "read_dta", NULL)
+    if (!is.null(reader)) return(publish_haven(request, commit, relative, reader))
     header <- import_header(request)
     delimiter <- import_delimiter(request)
     encoding <- import_encoding(request)

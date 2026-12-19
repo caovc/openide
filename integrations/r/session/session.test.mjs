@@ -4265,6 +4265,204 @@ test("query code quotes names, missing values and sort keys without running", { 
   assert.doesNotMatch(output, /oops|nope/);
 });
 
+test("haven import keeps SAS and XPT names, labels, dates and explicit encoding in copied code", async t => {
+  const { open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    const setup = await send(execute(`
+      if (!requireNamespace("haven", quietly=TRUE) || !"write_sas" %in% getNamespaceExports("haven")) {
+        cat("no haven")
+      } else local({
+        d <- data.frame(subject=101:130, site=rep(c("杭州","南京","成都"),10),
+                        visit=as.Date("2025-03-01")+0:29, score=seq(63,92))
+        attr(d$subject,"label") <- "Participant code"
+        attr(d$site,"label") <- "研究中心"
+        attr(d$visit,"label") <- "Assessment date"
+        attr(d$score,"label") <- "Overall score"
+        suppressWarnings(haven::write_sas(d, "a 'visit'.SAS7BDAT"))
+        haven::write_xpt(d, "visits.xpt", version=8)
+      })`));
+    assert.ok(setup.ok, setup.error);
+    if (setup.output === "no haven") return t.skip("optional haven writer unavailable");
+    for (const [path, reader] of [["a 'visit'.SAS7BDAT", "read_sas"], ["visits.xpt", "read_xpt"]]) {
+      const request = { path, name: "study visits", sampleRows: 2, header: true, naStrings: [] };
+      if (reader === "read_sas") request.encoding = "UTF-8";
+      const preview = await send({ ...request, op: "importPreview" });
+      assert.ok(preview.ok, preview.error);
+      const p = preview.importPreview;
+      assert.equal(p.truncated, true);
+      assert.deepEqual(p.rows, [["101","杭州","2025-03-01","63"],["102","南京","2025-03-02","64"]]);
+      assert.deepEqual(p.columns.map(c => c.name), ["subject","site","visit","score"]);
+      assert.equal(p.columns[1].label, "研究中心");
+      assert.equal(p.columns[2].type, "Date");
+      assert.equal(p.columns[2].format, "DATE");
+      assert.ok(p.code.includes("haven::" + reader + "("));
+      assert.equal(p.code.includes('encoding = "UTF-8"'), reader === "read_sas");
+      assert.doesNotMatch(p.code, /n_max/);
+      const copy = await send(execute('stopifnot(!exists("study visits")); ' + p.code +
+        '; expected <- get("study visits"); rm(list="study visits")'));
+      assert.ok(copy.ok, copy.error);
+      const commit = await send({ ...request, op: "importData" });
+      assert.ok(commit.ok, commit.error);
+      assert.equal(commit.importPreview.code, p.code);
+      assert.equal(commit.importPreview.rowCount, 30);
+      assert.deepEqual(commit.importPreview.columns, p.columns);
+      const refused = await send({ ...request, op: "importData" });
+      assert.equal(refused.errorCode, "importObjectExists");
+      const compare = await send(execute('stopifnot(identical(expected,get("study visits"))); rm(list="study visits")'));
+      assert.ok(compare.ok, compare.error);
+    }
+  } finally {
+    await stop();
+  }
+});
+
+test("haven import rejects invalid UTF-8 before preview or replacement and decodes explicit Latin-1", async t => {
+  const { open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    const setup = await send(execute(`
+      keep <- 42L
+      if (!requireNamespace("haven", quietly=TRUE) || !"write_sas" %in% getNamespaceExports("haven")) {
+        cat("no haven")
+      } else local({
+        path <- "legacy.sas7bdat"
+        d <- data.frame(site=c("east","west","cafX"))
+        suppressWarnings(haven::write_sas(d, path))
+        bytes <- readBin(path, "raw", n=file.size(path))
+        at <- grepRaw("cafX", bytes, fixed=TRUE, all=TRUE)
+        stopifnot(length(at) == 1L)
+        bytes[at+3L] <- as.raw(233L)
+        writeBin(bytes, path)
+      })`));
+    assert.ok(setup.ok, setup.error);
+    if (setup.output === "no haven") return t.skip("optional haven writer unavailable");
+    const request = { path: "legacy.sas7bdat", name: "keep", encoding: "UTF-8" };
+    const early = await send({ ...request, op: "importPreview", sampleRows: 1 });
+    assert.ok(early.ok, early.error);
+    for (const op of ["importPreview", "importData"]) {
+      const bad = await send({ ...request, op, replace: true });
+      assert.equal(bad.ok, false);
+      assert.equal(bad.errorCode, "importHavenRead");
+      assert.equal(bad.importPreview, undefined);
+    }
+    assert.ok((await send(execute("stopifnot(identical(keep,42L))"))).ok);
+    const fixed = { ...request, encoding: "latin1" };
+    const preview = await send({ ...fixed, op: "importPreview" });
+    assert.ok(preview.ok, preview.error);
+    assert.deepEqual(preview.importPreview.rows, [["east"], ["west"], ["café"]]);
+    const imported = await send({ ...fixed, op: "importData", replace: true });
+    assert.ok(imported.ok, imported.error);
+    const compare = await send(execute("expected <- keep; " + preview.importPreview.code +
+      '; stopifnot(identical(keep, expected), keep$site[3] == "café")'));
+    assert.ok(compare.ok, compare.error);
+  } finally {
+    await stop();
+  }
+});
+
+test("haven import retains SPSS special missing values, Stata value labels and variable labels", async t => {
+  const { open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    const setup = await send(execute(`
+      if (!requireNamespace("haven", quietly=TRUE)) {
+        cat("no haven")
+      } else local({
+        d <- data.frame(code=haven::labelled_spss(c(1,9,NA), c(Yes=1,Skip=9), na_values=9, label="Answer"))
+        haven::write_sav(d, "results.sav")
+        haven::write_sav(d, "results.zsav", compress="zsav")
+        d$code <- haven::labelled(c(1,9,haven::tagged_na("a")), c(Yes=1,Skip=9), label="Answer")
+        haven::write_dta(d, "results.dta")
+      })`));
+    assert.ok(setup.ok, setup.error);
+    if (setup.output === "no haven") return t.skip("optional haven package unavailable");
+    for (const ext of ["sav", "zsav", "dta"]) {
+      const request = { path: "results." + ext, name: "result", sampleRows: 2 };
+      const preview = await send({ ...request, op: "importPreview" });
+      assert.ok(preview.ok, preview.error);
+      const p = preview.importPreview;
+      assert.equal(p.columns[0].label, "Answer");
+      assert.equal(p.columns[0].type, ext === "dta" ? "haven_labelled" : "haven_labelled_spss");
+      assert.equal(p.code.includes("user_na = TRUE"), ext !== "dta");
+      const copy = await send(execute(p.code + "; expected <- result; rm(result)"));
+      assert.ok(copy.ok, copy.error);
+      const commit = await send({ ...request, op: "importData" });
+      assert.ok(commit.ok, commit.error);
+      const checks = ext === "dta" ? 'haven::na_tag(result$code)[3] == "a"' : 'attr(result$code,"na_values") == 9';
+      const verify = await send(execute('stopifnot(identical(expected,result), attr(result$code,"labels")[["Skip"]] == 9, ' + checks + '); rm(result)'));
+      assert.ok(verify.ok, verify.error);
+    }
+  } finally {
+    await stop();
+  }
+});
+
+test("haven import refuses invalid settings, damaged files and oversized data before replacement", t => {
+  const { run, project } = fixture(t);
+  writeFileSync(join(project, "large.xpt"), Buffer.alloc(8 * 1024 * 1024 + 1));
+  writeFileSync(join(project, "broken.sas7bdat"), "id,score\n1,42\n");
+  const request = { op: "importData", path: "broken.sas7bdat", name: "keep", replace: true };
+  const cases = [
+    { encoding: "UTF-8\nanything" }, { delimiter: ";" }, { header: false }, { colClasses: ["integer"] },
+    { catalogFile: "../other.sas7bcat" }, { path: "large.xpt", encoding: "UTF-8" },
+    { path: "../broken.sas7bdat" }, { path: "large.xpt" }, {},
+  ];
+  const [setup, ...results] = run(execute('keep <- 17L'), ...cases.map(extra => ({ ...request, ...extra })),
+    execute("stopifnot(identical(keep,17L))"));
+  assert.ok(setup.ok);
+  assert.ok(results.pop().ok);
+  for (const reply of results) {
+    assert.equal(reply.ok, false);
+    assert.equal(reply.imported, undefined);
+    assert.equal(reply.importPreview, undefined);
+  }
+  assert.equal(results[0].errorCode, "importHavenEncoding");
+  assert.equal(results.at(-2).errorCode, "importHavenLimit");
+  assert.ok(["importHavenMissing","importHavenRead"].includes(results.at(-1).errorCode));
+});
+
+test("haven import checks metadata width and compressed record count before assigning", t => {
+  const { run } = fixture(t);
+  const [setup, wide, sample, tooMany, verify] = run(execute(`
+    keep <- "original"
+    if (!requireNamespace("haven", quietly=TRUE)) {
+      cat("no haven")
+    } else local({
+      haven::write_dta(as.data.frame(matrix(0, nrow=1, ncol=257)), "wide.dta")
+      haven::write_sav(as.data.frame(matrix(0, nrow=4000, ncol=251)), "rows.sav")
+    })`),
+    { op: "importPreview", path: "wide.dta" },
+    { op: "importPreview", path: "rows.sav", sampleRows: 1 },
+    { op: "importData", path: "rows.sav", name: "keep", replace: true },
+    execute('stopifnot(identical(keep,"original"))'));
+  assert.ok(setup.ok, setup.error);
+  if (setup.output === "no haven") return t.skip("optional haven package unavailable");
+  assert.equal(wide.errorCode, "importHavenLimit");
+  assert.match(wide.error, /256 columns/);
+  assert.ok(sample.ok, sample.error);
+  assert.equal(sample.importPreview.sampled, 1);
+  assert.equal(sample.importPreview.truncated, true);
+  assert.equal(tooMany.errorCode, "importHavenLimit");
+  assert.match(tooMany.error, /1000000 cells/);
+  assert.ok(verify.ok, verify.error);
+});
+
+test("haven import explains a missing reader without falling back to text or installing packages", t => {
+  const { run, project } = fixture(t, "", { baseLibraries: true });
+  writeFileSync(join(project, "table.xpt"), "id,value\n1,10\n");
+  const [probe, preview, commit, check] = run(execute('cat(requireNamespace("haven", quietly=TRUE))'),
+    { op: "importPreview", path: "table.xpt" },
+    { op: "importData", path: "table.xpt", name: "data_xpt" }, execute('stopifnot(!exists("data_xpt"))'));
+  if (probe.output === "TRUE") return t.skip("haven is installed in R's base library");
+  for (const reply of [preview, commit]) {
+    assert.equal(reply.ok, false);
+    assert.equal(reply.errorCode, "importHavenMissing");
+    assert.match(reply.error, /haven/);
+  }
+  assert.ok(check.ok, check.error);
+});
+
 test("CSV import overrides one column while the others infer from the full file", async t => {
   const { project, open } = fixture(t);
   writeFileSync(join(project, "data.csv"), "sku,id,note\n001,42,1\n002,12,2\n003,9007199254740993,later\n");
