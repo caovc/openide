@@ -37,6 +37,7 @@ type sciencePanels struct {
 	historyPane  scienceHistoryPane
 	depth        int
 	draft        string
+	markedRecall string
 
 	objects                     scienceObjectCatalog
 	packages                    scienceCatalog[datasession.Package]
@@ -74,10 +75,9 @@ func (a *App) drawSciencePanels(c ui.C, p *project, pane string) {
 	}
 }
 
-// A history step never runs a command. Returning past the most recent entry
-// restores the draft the user was editing when they first pressed Up.
+// Editor and notebook runs share console history. They must not consume
+// either the line being recalled or the draft hidden behind it.
 func (v *sciencePanels) remember(code string) {
-	v.depth, v.draft = 0, ""
 	v.console.failure = nil
 	v.suggestions.close()
 	v.search.open = false
@@ -92,8 +92,15 @@ func (v *sciencePanels) remember(code string) {
 		v.history = slices.Delete(v.history, 0, 1)
 	}
 	v.history = append(v.history, strings.Clone(code))
+	if v.depth > 0 {
+		// Depth counts from the newest entry. If the recalled command
+		// rolled off the front, Down should reach the oldest one left.
+		v.depth = min(v.depth+1, len(v.history)+1)
+	}
 }
 
+// A history step never runs a command. Returning past the most recent entry
+// restores the draft the user was editing when they first pressed Up.
 func (v *sciencePanels) recall(depth int) {
 	if depth == v.depth || depth < 0 || depth > len(v.history) {
 		return
@@ -143,6 +150,10 @@ func (a *App) submitSciencePrompt(p *project) {
 			return
 		}
 		a.sendScience(p, datasession.Request{Op: "execute", Code: code})
+		if !p.science.busy {
+			return
+		}
+		v.depth, v.draft, v.draftCaret = 0, "", 0
 		v.prompt.SetText("")
 		if v.editor != nil {
 			v.editor.ClearHistory()

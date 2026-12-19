@@ -67,6 +67,24 @@ func (a *App) editScienceHistory(p *project, depth int, insert bool) {
 	a.selectScienceTool(p, itemScience)
 }
 
+func (v *sciencePanels) canClearHistory() bool {
+	editor := v.prompt.GetEditor()
+	return len(v.history) != 0 && (editor == nil || !editor.CompositionActive())
+}
+
+func (v *sciencePanels) clearHistory() {
+	if !v.canClearHistory() {
+		return
+	}
+	// A recalled line belongs to history. Return to the user's unsent
+	// draft and its caret before dropping the commands used for navigation.
+	v.recall(0)
+	v.history, v.draftCaret = nil, 0
+	v.suggestions.close()
+	v.search = scienceConsoleSearch{}
+	v.historyPane = scienceHistoryPane{}
+}
+
 func (a *App) drawScienceHistory(c ui.C, p *project) {
 	v, lang := &p.science.panels, a.language()
 	h := &v.historyPane
@@ -81,7 +99,7 @@ func (a *App) drawScienceHistory(c ui.C, p *project) {
 				}
 			}
 			ui.Spacer(c)
-			if _, clicked := a.toolIconButton(c.Part("clear"), clearLabel, icons.Eraser, false, len(v.history) == 0); clicked {
+			if _, clicked := a.toolIconButton(c.Part("clear"), clearLabel, icons.Eraser, false, !v.canClearHistory()); clicked {
 				h.confirming = true
 			}
 		})
@@ -163,14 +181,9 @@ func (a *App) drawScienceHistory(c ui.C, p *project) {
 		if ui.Button(c.Part("cancel"), i18n.Shared(lang, "ui.cancel")).Outline().Clicked() {
 			h.confirming = false
 		}
-		if ui.Button(c.Part("accept"), clearLabel).Destructive().Clicked() {
+		if ui.Button(c.Part("accept"), clearLabel).Destructive().Disabled(!v.canClearHistory()).Clicked() {
 			a.performed("science.history.clear", surfaceButton)
-			c.After(func() {
-				v.history, v.draft, v.depth = nil, "", 0
-				v.suggestions.close()
-				v.search = scienceConsoleSearch{}
-				v.historyPane = scienceHistoryPane{}
-			})
+			c.After(v.clearHistory)
 		}
 	})
 }

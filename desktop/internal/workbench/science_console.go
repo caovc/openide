@@ -334,13 +334,27 @@ func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextI
 			v.insertConsoleBreak(false)
 		default:
 			before, beforeCaret := editor.String(), editor.Caret()
+			composing := editor.CompositionActive()
 			event.Apply(editor)
 			changed := before != editor.String()
 			if changed || beforeCaret != editor.Caret() {
 				m.noteInputChange()
 			}
-			if changed && !editor.CompositionActive() {
-				v.depth, v.draft = 0, ""
+			// Unmark can commit without changing the latest marked text.
+			// Cancellation changes it back. Compare with the recalled line
+			// from before the IME started, even if history has rolled over.
+			if editor.CompositionActive() {
+				if !composing && v.depth > 0 {
+					v.markedRecall = before
+				}
+			} else {
+				if composing && v.markedRecall != "" {
+					before = v.markedRecall
+				}
+				v.markedRecall = ""
+				if before != editor.String() {
+					v.depth, v.draft = 0, ""
+				}
 			}
 			inserted := event.Kind == app.TextInsert && !strings.ContainsAny(event.Text, "\r\n")
 			backspace := command && event.Command == app.TextDeleteBackward && m.open
