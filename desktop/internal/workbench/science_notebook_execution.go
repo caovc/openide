@@ -48,6 +48,7 @@ func (a *App) advanceNotebook(p *project, d *document, v *scienceNotebook) {
 }
 
 func (a *App) runNotebook(p *project, d *document, v *scienceNotebook, advance, all bool) {
+	v.language.close()
 	if a.project != p || a.closingProject || a.selectedEditorDocument() != d || v.run != nil ||
 		!a.flushNotebook(p, d, v) || p.science.sasFlowView.locked() {
 		return

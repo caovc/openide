@@ -27,6 +27,7 @@ type scienceNotebook struct {
 	list                               ui.ListState
 	editor                             ui.Field
 	input                              app.TextInput
+	language                           notebookLanguage
 	flushPosted                        bool
 	fieldID                            gfx.ID
 	colors                             *scienceConsoleHighlight
@@ -54,6 +55,7 @@ func (v *scienceNotebook) close() {
 }
 
 func (v *scienceNotebook) stopColoring() {
+	v.language.close()
 	if v.colors != nil {
 		v.colors.cancel()
 		v.colors = nil
@@ -343,6 +345,9 @@ func (a *App) notebookShortcut(p *project, event gfx.KeyEvent) bool {
 	editor := v.editor.GetEditor()
 	if editor.CompositionActive() {
 		return false
+	}
+	if a.notebookLanguageKey(p, d, v, event) {
+		return true
 	}
 	if event.Key == gfx.KeyEnter && (event.Modifiers == ui.Primary || event.Modifiers == ui.Shift) {
 		a.performed("science.notebook.run", surfaceShortcut)

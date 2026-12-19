@@ -190,6 +190,7 @@ func (a *App) notebookCell(c ui.C, p *project, d *document, v *scienceNotebook) 
 	}
 	if cell.Kind == "code" {
 		a.highlightScienceField(p, field, "r", &v.editor, &v.colors)
+		a.notebookLanguageView(c, p, d, v, field)
 	}
 	if !v.flushPosted && v.editor.Text() != cell.Source && !d.editorComposing() {
 		// A keyboard edit can arrive without a pointer event. Queue one

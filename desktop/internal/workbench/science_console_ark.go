@@ -68,6 +68,11 @@ func (a *App) receiveScienceConsoleArk(server *pluginServer, event core.BackendE
 		m := &a.project.science.panels.suggestions
 		deliverConsoleArk(m.ark, server, event, pluginMethodCompletion)
 		deliverConsoleArk(m.signature.pending, server, event, pluginMethodSignatureHelp)
+		if d := a.selectedEditorDocument(); d != nil && d.rNotebook != nil {
+			cell := &d.rNotebook.language.suggestions
+			deliverConsoleArk(cell.ark, server, event, pluginMethodCompletion)
+			deliverConsoleArk(cell.signature.pending, server, event, pluginMethodSignatureHelp)
+		}
 	}
 	return true
 }
@@ -86,9 +91,16 @@ func deliverConsoleArk(r *scienceConsoleArk, server *pluginServer, event core.Ba
 }
 
 func (a *App) scienceConsoleArkServer(p *project) *pluginServer {
+	if !a.chrome.isOpen(catalogIndex[itemScience]) {
+		return nil
+	}
+	return a.scienceRFieldServer(p)
+}
+
+func (a *App) scienceRFieldServer(p *project) *pluginServer {
 	if p == nil || p != a.project || p.remote != nil || p.standalone || a.closingProject ||
 		a.plugins == nil || !p.trust.allowed() || p.science.active() != &integrations.R ||
-		p.scienceProfile() != &integrations.R || !a.chrome.isOpen(catalogIndex[itemScience]) {
+		p.scienceProfile() != &integrations.R {
 		return nil
 	}
 	server, id := a.languageSyncServer("r")
@@ -169,6 +181,14 @@ func applyConsoleArkItems(edits *integrations.ConsoleSuggestions, code string, c
 
 func (a *App) requestConsoleArk(s *scienceState, p *project, server *pluginServer, explicit bool) {
 	m, editor := &s.panels.suggestions, s.panels.editor
+	a.requestRFieldCompletion(p, server, m, editor, explicit, func() bool {
+		return a.consoleArkService(p) == server && !s.panels.search.open && s.panels.editor == editor && s.panels.prompt.Text() == editor.String()
+	}, func() { a.requestSelectedCandidateSignature(s) })
+}
+
+// Both console drafts and notebook cells are temporary R documents. A
+// response is applied only to the exact input and attached Ark that asked.
+func (a *App) requestRFieldCompletion(p *project, server *pluginServer, m *scienceConsoleSuggestions, editor *text.Editor, explicit bool, current func() bool, selected func()) {
 	m.close()
 	if editor == nil || editor.CompositionActive() || editor.Selection().Start != editor.Selection().End {
 		return
@@ -202,16 +222,16 @@ func (a *App) requestConsoleArk(s *scienceState, p *project, server *pluginServe
 				return
 			}
 			m.ark = nil
-			editor := s.panels.editor
-			if len(edits.Items) == 0 || p.trust.revision != trust || a.consoleArkService(p) != server ||
-				s.panels.search.open || !r.fresh(m, editor, s.panels.prompt.Text()) {
+			if len(edits.Items) == 0 || p.trust.revision != trust || !current() || !r.fresh(m, editor, editor.String()) {
 				return
 			}
 			m.draft, m.caret = r.draft, r.caret
 			m.list.Select(0)
 			m.list.ScrollTo(0, ui.ListStart)
 			m.open, m.acceptEnter, m.edits = true, explicit, edits
-			a.requestSelectedCandidateSignature(s)
+			if selected != nil {
+				selected()
+			}
 		}
 	})
 }
@@ -233,6 +253,12 @@ func (a *App) requestConsoleSignature(s *scienceState, trigger string) {
 	}
 	server := a.consoleArkService(p)
 	m, editor := &s.panels.suggestions, s.panels.editor
+	a.requestRFieldSignature(p, server, m, editor, trigger, func() bool {
+		return a.consoleArkService(p) == server && !s.panels.search.open && s.panels.editor == editor && s.panels.prompt.Text() == editor.String()
+	})
+}
+
+func (a *App) requestRFieldSignature(p *project, server *pluginServer, m *scienceConsoleSuggestions, editor *text.Editor, trigger string, current func() bool) {
 	m.close()
 	if server == nil || editor == nil || editor.CompositionActive() || editor.Selection().Start != editor.Selection().End {
 		return
@@ -267,9 +293,7 @@ func (a *App) requestConsoleSignature(s *scienceState, trigger string) {
 				return
 			}
 			m.signature.pending = nil
-			editor := s.panels.editor
-			if !ok || p.trust.revision != trust || a.consoleArkService(p) != server || s.panels.search.open ||
-				!r.fresh(m, editor, s.panels.prompt.Text()) {
+			if !ok || p.trust.revision != trust || !current() || !r.fresh(m, editor, editor.String()) {
 				return
 			}
 			m.signature.shown = true

@@ -23,20 +23,28 @@ func (a *App) notebookInput(id gfx.ID, original *app.TextInput) *app.TextInput {
 		return nil
 	}
 	v.input = *original
+	v.input.NavigationKeys = v.language.suggestions.open
 	v.input.Editor = nil
 	v.input.State = app.TextStateOf(editor)
 	v.input.OnEvent = func(event app.TextEvent) (app.TextState, error) {
 		if p != a.project || !v.current(p, d) || !v.selected() || v.fieldID != id {
 			return app.TextStateOf(editor), nil
 		}
-		if event.Kind == app.TextCommandEvent && event.Command == app.TextInsertLineBreak && !editor.CompositionActive() {
+		command := event.Kind == app.TextCommandEvent && !editor.CompositionActive()
+		switch {
+		case command && event.Command == app.TextInsertLineBreak:
 			a.notebookShortcut(p, gfx.KeyEvent{Target: id, Key: gfx.KeyEnter, Modifiers: ui.Shift})
-		} else {
+		case command && event.Command == app.TextInsertTab && a.notebookLanguageKey(p, d, v, gfx.KeyEvent{Key: gfx.KeyTab}):
+		case command && event.Command == app.TextInsertNewline && a.notebookLanguageKey(p, d, v, gfx.KeyEvent{Key: gfx.KeyEnter}):
+		default:
+			before, caret := editor.String(), editor.Caret()
 			event.Apply(editor)
 			// Make the edit visible to a concurrent save or kernel
 			// reply, even before the first frame showing it is painted.
-			if !editor.CompositionActive() && editor.String() != v.book.Cells[v.index].Source {
-				a.flushNotebook(p, d, v)
+			if !editor.CompositionActive() && editor.String() != v.book.Cells[v.index].Source && !a.flushNotebook(p, d, v) {
+				v.language.close()
+			} else if before != editor.String() || caret != editor.Caret() || editor.CompositionActive() {
+				a.notebookLanguageChanged(p, d, v, event, before != editor.String())
 			}
 		}
 		state := app.TextStateOf(editor)

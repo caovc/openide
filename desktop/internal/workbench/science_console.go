@@ -158,14 +158,13 @@ func (v *scienceTables) consoleTables(yield func(string, integrations.ConsoleNam
 
 func (s *scienceState) suggest(explicit bool) {
 	v := &s.panels
-	m, editor := &v.suggestions, v.editor
-	m.close()
-	if editor == nil || editor.CompositionActive() || editor.Selection().Start != editor.Selection().End {
-		return
-	}
+	s.suggestRInput(&v.suggestions, v.editor, explicit, v.history)
+}
+
+func (s *scienceState) suggestRInput(m *scienceConsoleSuggestions, editor *text.Editor, explicit bool, history []string) {
 	scope := integrations.ConsoleScope{
 		Index:   s.consoleIndex,
-		History: v.history,
+		History: history,
 		Tables:  s.tables.consoleTables,
 		Variables: func(yield func(string, string) bool) {
 			for i := range s.objects {
@@ -175,8 +174,16 @@ func (s *scienceState) suggest(explicit bool) {
 			}
 		},
 	}
+	m.suggestFrom(s.active(), editor, explicit, scope)
+}
+
+func (m *scienceConsoleSuggestions) suggestFrom(provider *integrations.Provider, editor *text.Editor, explicit bool, scope integrations.ConsoleScope) {
+	m.close()
+	if editor == nil || editor.CompositionActive() || editor.Selection().Start != editor.Selection().End {
+		return
+	}
 	draft, caret := editor.String(), editor.Caret()
-	edits := s.active().ConsoleSuggestions(draft, editor.ByteOffset(caret), explicit, scope)
+	edits := provider.ConsoleSuggestions(draft, editor.ByteOffset(caret), explicit, scope)
 	if len(edits.Items) > 0 || explicit && edits.End > 0 {
 		m.open, m.draft, m.caret, m.edits = len(edits.Items) > 0, draft, caret, edits
 		m.acceptEnter = explicit && m.open
@@ -198,13 +205,17 @@ func (s *scienceState) consoleTab(a *App) bool {
 		v.insertSuggestion(m.list.Selected())
 		return true
 	}
-	before := editor.String()[:editor.ByteOffset(editor.Caret())]
-	last, _ := utf8.DecodeLastRuneInString(before)
-	if !unicode.IsLetter(last) && !unicode.IsDigit(last) && last != '.' && last != '_' && last != '$' && !strings.HasSuffix(before, "::") {
+	if !scienceCompletionPrefix(editor) {
 		return false
 	}
 	a.refreshScienceSuggestions(s, true)
 	return m.open || m.ark != nil
+}
+
+func scienceCompletionPrefix(editor *text.Editor) bool {
+	before := editor.String()[:editor.ByteOffset(editor.Caret())]
+	last, _ := utf8.DecodeLastRuneInString(before)
+	return unicode.IsLetter(last) || unicode.IsDigit(last) || last == '.' || last == '_' || last == '$' || strings.HasSuffix(before, "::")
 }
 
 // Manual Return accepts the selected candidate, including while that request
@@ -219,10 +230,15 @@ func (v *sciencePanels) suggestionEnter() bool {
 }
 
 func (v *sciencePanels) insertSuggestion(index int) {
-	m, editor := &v.suggestions, v.editor
+	if v.suggestions.insert(v.editor, index) {
+		v.depth, v.draft, v.focusConsole = 0, "", true
+	}
+}
+
+func (m *scienceConsoleSuggestions) insert(editor *text.Editor, index int) bool {
 	defer m.close()
 	if !m.current(editor) || index < 0 || index >= len(m.edits.Items) {
-		return
+		return false
 	}
 	item := m.edits.Items[index]
 	start, end := m.edits.Start, m.edits.End
@@ -231,7 +247,7 @@ func (v *sciencePanels) insertSuggestion(index int) {
 	}
 	current := editor.String()
 	if start < 0 || end < start || end > len(current) {
-		return
+		return false
 	}
 	// ReplaceRange preserves the pre-edit caret in Viva's native undo record.
 	target := text.Range{Start: editor.RuneIndex(start), End: editor.RuneIndex(end)}
@@ -239,7 +255,7 @@ func (v *sciencePanels) insertSuggestion(index int) {
 	if item.InsideCall {
 		editor.MoveTo(editor.Caret()-1, false)
 	}
-	v.depth, v.draft, v.focusConsole = 0, "", true
+	return true
 }
 
 type scienceConsoleSearch struct {

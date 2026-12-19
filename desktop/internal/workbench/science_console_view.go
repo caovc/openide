@@ -48,7 +48,7 @@ func (a *App) scienceConsoleChoices(c ui.C, list *ui.ListState, count int, label
 }
 
 func (a *App) scienceSuggestions(c ui.C, s *scienceState, field ui.Box) {
-	v, lang := &s.panels, a.language()
+	v := &s.panels
 	a.scienceConsoleSignature(c, s, field)
 	m := &v.suggestions
 	if !m.open && m.ark == nil {
@@ -64,7 +64,12 @@ func (a *App) scienceSuggestions(c ui.C, s *scienceState, field ui.Box) {
 	if !m.open {
 		return
 	}
-	spec := ui.PopoverSpec{Side: components.PopoverTop, Align: ui.Start, Offset: 4, Width: min(420, max(220, c.Bounds().Width-24)), Padding: 2, Instant: true, KeepOpenOnAnchor: true}
+	a.showScienceSuggestions(c, field, m, s, a.consoleArkService(a.project) != nil, v.insertSuggestion, components.PopoverTop)
+}
+
+func (a *App) showScienceSuggestions(c ui.C, field ui.Box, m *scienceConsoleSuggestions, s *scienceState, attached bool, pick func(int), side components.PopoverSide) {
+	lang := a.language()
+	spec := ui.PopoverSpec{Side: side, Align: ui.Start, Offset: 4, Width: min(420, max(220, c.Bounds().Width-24)), Padding: 2, Instant: true, KeepOpenOnAnchor: true}
 	if ui.Popover(c.Part("suggestions"), field, &m.open, spec, func() {
 		label := i18n.Shared(lang, "desktop.science.console.suggestions")
 		keys := i18n.Shared(lang, "desktop.science.console.suggestionKeys")
@@ -72,7 +77,6 @@ func (a *App) scienceSuggestions(c ui.C, s *scienceState, field ui.Box) {
 			keys = i18n.Shared(lang, "desktop.science.console.manualKeys")
 		}
 		ui.Column(c).FillWidth().Children(func() {
-			attached := a.consoleArkService(a.project) != nil
 			preview := consoleSnapshotPreviewFor(lang, s, m.edits.Items, m.list.Selected())
 			preview = consoleCandidateHintPreview(attached, preview, m.edits.Items, m.list.Selected(), m.signature)
 			a.scienceConsoleChoices(c, &m.list, len(m.edits.Items), label, keys, func(i int) (gfx.Icon, string, string) {
@@ -83,7 +87,7 @@ func (a *App) scienceSuggestions(c ui.C, s *scienceState, field ui.Box) {
 				}
 				icon, name, detail := consoleSuggestionChoice(lang, item, source)
 				return icon, name, withConsoleNote(detail, item.Documentation)
-			}, v.insertSuggestion, preview)
+			}, pick, preview)
 		})
 	}) {
 		m.close()
@@ -153,6 +157,10 @@ func (a *App) scienceConsoleSignature(c ui.C, s *scienceState, field ui.Box) {
 	if !(field.State().Focused || c.Canvas().FocusRequest() == v.fieldID) {
 		return
 	}
+	a.showScienceSignature(c, field, sig)
+}
+
+func (a *App) showScienceSignature(c ui.C, field ui.Box, sig *consoleSignature) {
 	lang := a.language()
 	title := i18n.Shared(lang, "desktop.semantics.signatureHelp")
 	width := min(signatureHelpMaxWidth, max(signatureHelpMinWidth, c.Bounds().Width-24))

@@ -102,6 +102,8 @@ func fakeConsoleArk(t *testing.T) (*harness, *consoleArkKernel, *pluginServer) {
 	s.client, s.rStarted = client, true
 	a.pluginServerMu.Lock()
 	servers, languages := a.pluginServers, a.pluginServerLanguages
+	starting := a.pluginServerStarting
+	a.pluginServerStarting = make(map[string]bool)
 	a.pluginServers = map[string]*pluginServer{scienceArkID: server}
 	a.pluginServerLanguages = map[string]string{"r": scienceArkID}
 	a.pluginServerMu.Unlock()
@@ -111,6 +113,7 @@ func fakeConsoleArk(t *testing.T) (*harness, *consoleArkKernel, *pluginServer) {
 		s.client, s.rStarted = nil, false
 		a.pluginServerMu.Lock()
 		a.pluginServers, a.pluginServerLanguages = servers, languages
+		a.pluginServerStarting = starting
 		a.pluginServerMu.Unlock()
 		a.plugins = old
 	})
