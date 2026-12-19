@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.import.skip",
+      "description": "R file import. Skip rows",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.import.skipHint",
+      "description": "R file import. Skip leading lines before reading the header or data. In Excel, clear the range to use this option.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.import.skipInvalid",
+      "description": "R file import. Enter a whole number from 0 to 1,048,575. Use either a range or skipped rows for Excel.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.import.detect",
+      "description": "R file import. Detect",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.import.detectHint",
+      "description": "R file import. Look for a consistent delimiter in the first 128 lines, up to 64 KiB. Check the selected delimiter before importing.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.import.ambiguous",
+      "description": "R file import. Several delimiters match. Choose the delimiter to use for this file.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.import.decimal",
+      "description": "R file import. Decimal mark",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.import.period",
+      "description": "R file import. Period (.)",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.import.skip": "Skip rows",
+      "desktop.science.import.skipHint": "Skip leading lines before reading the header or data. In Excel, clear the range to use this option.",
+      "desktop.science.import.skipInvalid": "Enter a whole number from 0 to 1,048,575. Use either a range or skipped rows for Excel.",
+      "desktop.science.import.detect": "Detect",
+      "desktop.science.import.detectHint": "Look for a consistent delimiter in the first 128 lines, up to 64 KiB. Check the selected delimiter before importing.",
+      "desktop.science.import.ambiguous": "Several delimiters match. Choose the delimiter to use for this file.",
+      "desktop.science.import.decimal": "Decimal mark",
+      "desktop.science.import.period": "Period (.)"
+    },
+    "zh-CN": {
+      "desktop.science.import.skip": "跳过前几行",
+      "desktop.science.import.skipHint": "读取列名或数据前，跳过指定行数。Excel 中请先清空单元格范围。",
+      "desktop.science.import.skipInvalid": "请输入 0 到 1048575 之间的整数。Excel 中，单元格范围和跳过行数只能选一项。",
+      "desktop.science.import.detect": "自动检测",
+      "desktop.science.import.detectHint": "在前 128 行、最多 64 KiB 中查找分隔符。导入前请核对选中的分隔符。",
+      "desktop.science.import.ambiguous": "检测到多个可能的分隔符。请手动选择当前文件使用的分隔符。",
+      "desktop.science.import.decimal": "小数点",
+      "desktop.science.import.period": "句点 (.)"
+    }
+  }
+}

@@ -4546,8 +4546,41 @@ local({
   import_delimiter <- function(request) {
     if (!"delimiter" %in% names(request)) return(",")
     value <- text_field(request[["delimiter"]], required = TRUE)
-    if (!value %in% c(",", ";", "\t", "|")) stop("Unsupported import delimiter")
+    if (!value %in% c(",", ";", "\t", "|", "auto")) stop("Unsupported import delimiter")
     value
+  }
+
+  import_decimal <- function(request) {
+    if (!"decimal" %in% names(request)) return(".")
+    value <- text_field(request[["decimal"]], required = TRUE)
+    if (!value %in% c(".", ",")) stop("Unsupported decimal mark")
+    value
+  }
+
+  # Only suggest a separator when it gives a consistent width in two or
+  # more complete records. Read at most 64 KiB and 128 physical lines, then
+  # run the usual full-file shape checks with the chosen literal separator.
+  import_detect_delimiter <- function(bytes) {
+    sample <- bytes[seq_len(min(length(bytes), 65536L))]
+    ends <- which(sample == as.raw(10L) | sample == as.raw(13L))
+    if (length(ends) >= 128L || length(sample) < length(bytes)) {
+      if (!length(ends)) return(",")
+      sample <- sample[seq_len(ends[[min(length(ends), 128L)]])]
+    }
+    candidates <- c(",", ";", "\t", "|")
+    matches <- vapply(candidates, function(separator) {
+      input <- rawConnection(sample)
+      on.exit(close(input), add = TRUE)
+      counts <- tryCatch(suppressWarnings(utils::count.fields(input, sep = separator,
+        quote = "\"", comment.char = "")), error = function(e) NULL)
+      counts <- counts[!is.na(counts)]
+      length(counts) > 1L && counts[[1L]] > 1L && all(counts == counts[[1L]])
+    }, logical(1L))
+    if (sum(matches) > 1L) {
+      reply$errorCode <<- "importAmbiguousDelimiter"
+      stop("Several delimiters match. Select one to preview the data.")
+    }
+    if (any(matches)) candidates[matches] else ","
   }
 
   import_markers <- function(request) {
@@ -4593,6 +4626,16 @@ local({
     as.integer(value)
   }
 
+  import_skip <- function(request) {
+    if (!"skip" %in% names(request)) return(0L)
+    value <- request[["skip"]]
+    if (is.object(value) || !is.numeric(value) || length(value) != 1L || !is.finite(value) ||
+        value < 0 || value > 1048575 || value != floor(value)) {
+      stop("Invalid number of rows to skip")
+    }
+    as.integer(value)
+  }
+
   import_object_name <- function(request, required) {
     raw <- request[["name"]]
     if (is.null(raw) || (is.character(raw) && length(raw) == 1L && !is.na(raw) && !nzchar(raw))) {
@@ -4612,12 +4655,24 @@ local({
       paste0("base::assign(", r_quote(object_name), ", ", expression, ", envir = base::globalenv())")
   }
 
+  # scan() cannot handle quoted numeric fields when a decimal comma is
+  # also the field separator. Let read.table unquote and infer them first,
+  # then require a lossless numeric result before converting to double.
+  import_decimal_columns <- function(classes, layout) {
+    if (layout$decimal != ",") return(integer())
+    which(classes == "numeric")
+  }
+
   import_statement <- function(object_name, relative, header, delimiter, encoding, markers, classes, layout) {
+    numeric_columns <- import_decimal_columns(classes, layout)
+    if (length(numeric_columns)) classes[numeric_columns] <- NA_character_
     filter <- !is.null(layout$lines)
     args <- c(
       if (filter) "text = lines[is.na(fields) | fields > 0L]" else r_quote(relative),
       paste0("header = ", if (header) "TRUE" else "FALSE"),
+      if (!filter && layout$skip) paste0("skip = ", layout$skip),
       paste0("sep = ", r_quote(delimiter)),
+      if (layout$decimal == ",") 'dec = ","',
       paste0("quote = ", r_quote("\"")),
       'comment.char = ""',
       if (!filter) paste0("fileEncoding = ", r_quote(encoding)),
@@ -4644,27 +4699,43 @@ local({
         "local({\n  input <- file(", r_quote(relative), ", open = \"rt\", encoding = ", r_quote(encoding), ")\n",
         "  on.exit(close(input), add = TRUE)\n",
         "  lines <- readLines(input, warn = FALSE)\n",
+        if (layout$skip) paste0("  lines <- lines[-seq_len(", layout$skip, ")]\n") else "",
         "  source <- textConnection(lines)\n",
         "  on.exit(close(source), add = TRUE)\n",
         "  fields <- utils::count.fields(source, sep = ", r_quote(delimiter), ", quote = ", r_quote("\""),
         ", comment.char = \"\", blank.lines.skip = FALSE)\n  ", call, "\n})")
     }
+    if (length(numeric_columns)) {
+      call <- paste0("local({\n  value <- ", call, "\n  for (j in c(", paste(numeric_columns, collapse = ", "), ")) {\n",
+                     "    x <- value[[j]]\n    stopifnot(is.numeric(x) || all(is.na(x)))\n",
+                     "    value[[j]] <- as.double(x)\n  }\n  value\n})")
+    }
     import_assignment(object_name, call)
   }
 
   import_read <- function(full, header, delimiter, encoding, markers, classes, nrows, layout) {
+    numeric_columns <- import_decimal_columns(classes, layout)
+    if (length(numeric_columns)) classes[numeric_columns] <- NA_character_
     args <- list(
-      file = full, header = header, sep = delimiter, quote = "\"", comment.char = "",
+      file = full, header = header, sep = delimiter, dec = layout$decimal, quote = "\"", comment.char = "",
       fileEncoding = encoding, na.strings = markers, numerals = "no.loss", stringsAsFactors = FALSE,
       check.names = FALSE, fill = TRUE, blank.lines.skip = layout$skip_blank
     )
     if (!is.null(layout$lines)) {
       args$file <- args$fileEncoding <- NULL
       args$text <- layout$lines
-    }
+    } else if (layout$skip) args$skip <- layout$skip
     if (!is.null(nrows)) args$nrows <- nrows
     if (!is.null(classes)) args$colClasses <- classes
-    tryCatch(do.call(utils::read.table, args), error = function(e) e)
+    frame <- tryCatch(do.call(utils::read.table, args), error = function(e) e)
+    if (is.data.frame(frame)) {
+      for (j in numeric_columns) {
+        x <- .subset2(frame, j)
+        if (!is.numeric(x) && !all(is.na(x))) stop("Cannot read the import file")
+        frame[[j]] <- as.double(x)
+      }
+    }
+    frame
   }
 
   # A blank field is missing for numbers and logicals. "NaN" is a real number.
@@ -4707,7 +4778,7 @@ local({
     matrix(cells, nrow = nrow(frame), ncol = ncol(frame))
   }
 
-  import_bytes <- function(full, encoding, delimiter, header, commit) {
+  import_bytes <- function(full, encoding, delimiter, header, commit, skip, decimal) {
     info <- suppressWarnings(file.info(full, extra_cols = FALSE))
     size <- if (is.data.frame(info) && nrow(info) == 1L) info$size[[1L]] else NA_real_
     if (length(size) != 1L || is.na(size) || size > import_byte_limit) stop("Import file exceeds 8 MiB")
@@ -4722,11 +4793,27 @@ local({
     if (is.null(converted) || length(converted) != 1L || is.na(converted) || !validUTF8(converted)) {
       stop(if (utf8) "Import file is not valid UTF-8" else "Import file does not match the selected encoding")
     }
+    # A raw connection looks ahead by one byte at a bare CR. Switching
+    # from readLines to readBin would drop that byte after the preamble.
+    if (skip) converted <- gsub("\r\n?", "\n", converted)
+    bytes <- charToRaw(converted)
+    if (skip) {
+      # Skip physical lines before inspecting quotes and widths. A preamble
+      # may be ordinary prose with unpaired quotes and extra delimiters.
+      preamble <- rawConnection(bytes)
+      bytes <- tryCatch({
+        readLines(preamble, n = skip, warn = FALSE, encoding = "UTF-8")
+        readBin(preamble, "raw", n = length(bytes))
+      }, finally = close(preamble))
+      if (!length(bytes)) stop("No rows remain after skipping the preamble")
+      converted <- rawToChar(bytes)
+      Encoding(converted) <- "UTF-8"
+    }
     # read.table can discard several records on an unterminated quote.
     # Its incomplete-line warning is also emitted for a valid missing final
     # newline. Paired delimiters and doubled quotes each contribute two.
-    bytes <- charToRaw(converted)
     if (sum(bytes == as.raw(34L)) %% 2L) stop("Cannot read the import file")
+    if (delimiter == "auto") delimiter <- import_detect_delimiter(bytes)
     # A small, ragged file can expand far beyond the input byte limit when
     # read.table pads every row. Count complete records before allocating
     # columns. Continuation lines in a quoted field have an NA count.
@@ -4759,7 +4846,8 @@ local({
     initial <- if (header) counts[[1L]] else max(counts[seq_len(min(5L, records))])
     if (width > initial) stop("Cannot read the import file")
     if (commit && records > import_cell_limit %/% max(1L, width)) stop("Import file exceeds 1000000 cells")
-    list(records = records - as.integer(header), skip_blank = skip_blank, lines = lines)
+    list(records = records - as.integer(header), skip_blank = skip_blank, lines = lines,
+         skip = skip, delimiter = delimiter, decimal = decimal)
   }
 
   import_claim <- function(object_name, replace) {
@@ -4903,8 +4991,8 @@ local({
   # Failures from readxl can quote the absolute path or a cell. Callers only
   # see a stable message. Warnings are muffled so a bad type does not copy
   # the cell text into the console log.
-  excel_read <- function(full, sheet, range, header, markers, classes, n_max) {
-    args <- list(path = full, col_names = header, na = markers, trim_ws = FALSE,
+  excel_read <- function(full, sheet, range, header, markers, classes, n_max, skip) {
+    args <- list(path = full, col_names = header, na = markers, trim_ws = FALSE, skip = skip,
                  progress = FALSE, .name_repair = "minimal")
     # Guessing from readxl's default first 1,000 rows can turn later
     # strings into NA. Inspect the selected rows, still bounding previews.
@@ -4933,8 +5021,8 @@ local({
   # n_max alone silently loses a distant last row. Materialize just one
   # column over the entire sheet to measure its height, including headers.
   # Explicit names also check the width when one col_type would be recycled.
-  excel_sheet_limit <- function(full, sheet, width, header) {
-    args <- list(path = full, col_names = rep("V", width),
+  excel_sheet_limit <- function(full, sheet, width, header, skip) {
+    args <- list(path = full, col_names = rep("V", width), skip = skip,
                  col_types = c("text", rep("skip", width - 1L)),
                  progress = FALSE, .name_repair = "minimal")
     if (!is.null(sheet)) args$sheet <- sheet
@@ -4998,11 +5086,12 @@ local({
     })
   }
 
-  excel_statement <- function(object_name, relative, sheet, range, header, markers, classes) {
+  excel_statement <- function(object_name, relative, sheet, range, header, markers, classes, skip) {
     args <- c(
       r_quote(relative),
       if (is.numeric(sheet)) paste0("sheet = ", sheet) else if (is.character(sheet)) paste0("sheet = ", r_quote(sheet)),
       if (!is.null(range)) paste0("range = ", r_quote(range)),
+      if (skip) paste0("skip = ", skip),
       paste0("col_names = ", if (header) "TRUE" else "FALSE"),
       if (is.null(classes) || "guess" %in% classes) "guess_max = 1048576",
       if (!is.null(classes)) {
@@ -5027,6 +5116,8 @@ local({
   publish_excel <- function(request, commit, relative) {
     header <- import_header(request)
     range <- excel_range(request)
+    skip <- import_skip(request)
+    if (skip && !is.null(range)) stop("Use either an Excel range or rows to skip")
     markers <- import_markers(request)
     classes <- excel_classes(request)
     sample_n <- import_sample_size(request)
@@ -5039,6 +5130,11 @@ local({
     }
     excel_archive_limit(full)
     sheets <- excel_sheet_names(full)
+    # An empty cover sheet or an invalid sheet name must not hide the
+    # remaining choices. Do not publish a sample or code when reading fails.
+    if (!commit) on.exit({
+      if (is.null(reply$importPreview)) reply$excelSheets <<- as.list(sheets)
+    }, add = TRUE)
     chosen <- excel_sheet(request, sheets)
     # Without an explicit rectangle, readxl measures the width only in
     # the rows it sees. A merged heading or a blank first row can hide a
@@ -5047,8 +5143,8 @@ local({
     window <- if (is.null(range)) max(32L, sample_n + 1L) else sample_n + 1L
     n_max <- if (commit) NULL else window
     if (is.null(range) && (commit || !is.null(classes))) {
-      width <- ncol(excel_read(full, chosen$value, NULL, header, markers, NULL, window))
-      if (commit) n_max <- excel_sheet_limit(full, chosen$value, width, header)
+      width <- ncol(excel_read(full, chosen$value, NULL, header, markers, NULL, window, skip))
+      if (commit) n_max <- excel_sheet_limit(full, chosen$value, width, header, skip)
     } else if (!is.null(classes)) {
       # A valid rectangle can start with a completely empty row.
       corners <- strsplit(range, ":", fixed = TRUE)[[1L]]
@@ -5056,10 +5152,10 @@ local({
     }
     if (!is.null(classes) && width != length(classes)) stop("Import column types do not match the file")
     if (is.null(classes)) {
-      frame <- excel_read(full, chosen$value, range, header, markers, NULL, n_max)
+      frame <- excel_read(full, chosen$value, range, header, markers, NULL, n_max, skip)
     } else {
-      chars <- excel_read(full, chosen$value, range, header, markers, rep("text", length(classes)), n_max)
-      frame <- excel_read(full, chosen$value, range, header, markers, classes, n_max)
+      chars <- excel_read(full, chosen$value, range, header, markers, rep("text", length(classes)), n_max, skip)
+      frame <- excel_read(full, chosen$value, range, header, markers, classes, n_max, skip)
       if (!excel_types_fit(chars, frame, classes)) stop("Cannot read the import file")
     }
     truncated <- FALSE
@@ -5068,7 +5164,7 @@ local({
       frame <- frame[seq_len(sample_n), , drop = FALSE]
     }
     frame <- excel_prepare_names(frame, header)
-    statement <- excel_statement(object_name, relative, chosen$value, range, header, markers, classes)
+    statement <- excel_statement(object_name, relative, chosen$value, range, header, markers, classes, skip)
     payload <- list(code = statement, columns = excel_columns(frame), sheets = as.list(sheets),
                     sheet = chosen$name, sheetIndex = chosen$index)
     if (commit) {
@@ -5093,7 +5189,7 @@ local({
       stop(message, call. = FALSE)
     }
     if (!import_header(request) || length(request[["naStrings"]]) ||
-        any(c("delimiter", "sheet", "range", "colClasses", "catalog", "catalogFile") %in% names(request))) {
+        any(c("delimiter", "decimal", "skip", "sheet", "range", "colClasses", "catalog", "catalogFile") %in% names(request))) {
       stop("Statistical files use their stored column definitions")
     }
     sample_n <- import_sample_size(request)
@@ -5205,7 +5301,8 @@ local({
     object_name <- import_object_name(request, required = commit)
     if (commit) import_claim(object_name, import_replace(request))
     full <- file.path(project, relative)
-    layout <- import_bytes(full, encoding, delimiter, header, commit)
+    layout <- import_bytes(full, encoding, delimiter, header, commit, import_skip(request), import_decimal(request))
+    delimiter <- layout$delimiter
     records <- layout$records
     nrows <- if (commit) records + 1L else if (header) sample_n + 1L else max(5L, sample_n + 1L)
     chars <- NULL
@@ -5228,7 +5325,7 @@ local({
     statement <- import_statement(object_name, relative, header, delimiter, encoding, markers, classes, layout)
     columns <- import_columns(frame)
     if (commit) base::assign(object_name, frame, envir = .GlobalEnv)
-    payload <- list(code = statement, columns = columns)
+    payload <- list(code = statement, columns = columns, delimiter = delimiter)
     if (commit) {
       payload$rowCount <- nrow(frame)
       payload$columnCount <- ncol(frame)

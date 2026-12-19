@@ -65,6 +65,53 @@ func TestScienceImportSettingsAndSample(t *testing.T) {
 	}
 }
 
+func TestScienceImportEmptySheetAndSkip(t *testing.T) {
+	h, s := scienceConsoleHarness(t)
+	a, p := h.app, h.app.project
+	d := newScienceImportDraft(p, "workbook.xlsx")
+	s.imports = d
+	d.token, d.pending, d.sent = 12, "importPreview", d.scienceImportSettings
+	req := d.request(false)
+	req.ImportToken = 12
+	failed := datasession.Response{Error: "Cannot read the Excel workbook", ExcelSheets: []string{"Cover", "Data"}}
+	a.receiveScienceImport(p, req, failed, nil)
+	if d.ready() || d.problem == "" || d.sheet != "Cover" || !slices.Equal(d.sheets, failed.ExcelSheets) || d.request(true).Op != "" {
+		t.Fatal("failed cover sheet must expose the sheet picker but no executable code")
+	}
+	d.sheet, d.skipRows = "Data", "4"
+	if !d.edited() || d.request(false).Skip != 4 || d.request(false).Sheet != "Data" {
+		t.Fatal("could not retry after choosing a sheet and skipping its heading")
+	}
+	sample := &datasession.ImportPreview{Code: "readxl::read_excel(...)", Columns: []datasession.Column{{Name: "x", Type: "numeric"}}, Sheets: failed.ExcelSheets, Sheet: "Data"}
+	if !d.acceptPreview(sample, a.language()) || d.request(true).Skip != 4 {
+		t.Fatal("preview did not preserve row selection on commit")
+	}
+	d.setType(0, "text")
+	d.skipRows = "1"
+	if !d.edited() || d.ready() || d.explicit || len(d.columns) != 0 {
+		t.Fatal("old type overrides survived moving the header")
+	}
+	d.cellRange = "A1:B3"
+	if d.request(false).Op != "" {
+		t.Fatal("Excel range and row skipping should be mutually exclusive")
+	}
+	d.path = "input.csv"
+	d.edited()
+	if d.skipRows != "" || d.request(false).Skip != 0 || len(d.sheets) != 0 {
+		t.Fatal("row, sheet or range leaked across files")
+	}
+	for _, invalid := range []string{"-1", "3.5", "1048576", "one"} {
+		d.skipRows = invalid
+		if d.request(false).Op != "" {
+			t.Fatalf("accepted invalid row count %q", invalid)
+		}
+	}
+	d.skipRows = "3"
+	if d.request(false).Skip != 3 {
+		t.Fatal("CSV did not receive the requested skip count")
+	}
+}
+
 func TestScienceImportEntryAndGuards(t *testing.T) {
 	h, s := scienceConsoleHarness(t)
 	a, p := h.app, h.app.project
@@ -285,6 +332,45 @@ func TestScienceImportCSVSession(t *testing.T) {
 	waitScienceImport(t, h)
 	if s.client != client || s.imports != nil || len(s.objects) != 1 || s.objects[0].Rows != 1 || len(s.panels.history) != 0 {
 		t.Fatalf("confirmed replacement failed: %s", d.problem)
+	}
+}
+
+func TestScienceImportDelimitedOptionsSession(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("OPENIDE_TEST_R=1 exercises delimiter detection and decimal commas")
+	}
+	h, s := scienceConsoleHarness(t)
+	a, p := h.app, h.app.project
+	t.Cleanup(func() { a.closeScience(p) })
+	if err := os.WriteFile(filepath.Join(p.root, "euro.txt"), []byte("Title \"\nid;amount\n1;1,25\n2;2,5\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a.openScienceImport(p, "euro.txt")
+	waitScienceImport(t, h)
+	d := s.imports
+	if d == nil || d.ready() || d.problem == "" || d.delimiter != "auto" {
+		t.Fatal("an unclosed quote in the preamble should require correction")
+	}
+	h.clickLabeled(h.shared("desktop.science.import.skip"))
+	h.typeText("1")
+	advanceImportSelection(t, h)
+	if !d.ready() || d.delimiter != ";" || len(d.columns) != 2 || d.inferredType(1) != "character" {
+		t.Fatalf("could not infer the delimiter after the skipped heading: %s", d.problem)
+	}
+	h.clickLabeled(h.shared("desktop.science.import.decimal"))
+	h.click(center(h.popupHit(h.shared("desktop.science.import.comma"))))
+	advanceImportSelection(t, h)
+	if !d.ready() || d.inferredType(1) != "numeric" || !strings.Contains(d.preview.Code, `dec = ","`) || !strings.Contains(d.preview.Code, "skip = 1") {
+		t.Fatalf("decimal selection did not refresh the sample and code: %s", d.problem)
+	}
+	req := d.request(true)
+	if req.Op != "importData" || req.Delimiter != ";" || req.Skip != 1 || req.Decimal != "," {
+		t.Fatalf("commit did not freeze preview choices: %+v", req.ImportOptions)
+	}
+	h.clickLabeled(h.shared("desktop.science.import.commit"))
+	waitScienceImport(t, h)
+	if s.imports != nil || len(s.objects) != 1 || s.objects[0].Rows != 2 || s.objects[0].Columns != 2 {
+		t.Fatalf("unexpected data after import: %s", d.problem)
 	}
 }
 

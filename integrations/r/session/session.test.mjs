@@ -5120,6 +5120,146 @@ ${names.map((name, i) => `<sheet name="${xmlText(name).replaceAll('"', "&quot;")
   writeFileSync(file, zipFiles(entries));
 }
 
+test("Delimited previews suggest stable separators and keep decimal commas in copied code", async t => {
+  const { project, open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    for (const [path, separator, body] of [
+      ["euro.csv", ";", '编号;值;备注\n9007199254740993;1,25;"a, b"\n2;2,5;"c,\nd"'],
+      ["tabs.txt", "\t", '编号\t值\t备注\n9007199254740993\t1,25\t"a, b"\n2\t2,5\t"c,\nd"'],
+      ["pipe.csv", "|", '编号|值|备注\n9007199254740993|1,25|"a, b"\n2|2,5|"c,\nd"'],
+      ["quotes.csv", ",", '编号,值,备注\n9007199254740993,"1,25","a, b"\n2,"2,5","c,\nd"'],
+    ]) {
+      writeFileSync(join(project, path), 'Heading ; ; ; , , ,\n' + body);
+      const req = { path, name: "numbers", skip: 1, delimiter: "auto", decimal: "," };
+      const sample = await send({ ...req, op: "importPreview" });
+      assert.equal(sample.ok, true, path + " " + sample.error);
+      assert.equal(sample.importPreview.delimiter, separator);
+      assert.deepEqual(sample.importPreview.columns.map(c => c.type), ["character", "numeric", "character"]);
+      assert.deepEqual(sample.importPreview.rows, [["9007199254740993", "1.25", "a, b"], ["2", "2.5", "c,\nd"]]);
+      assert.match(sample.importPreview.code, /dec = ","/);
+      assert.equal(sample.importPreview.code.includes("auto"), false);
+      const data = await send({ ...req, op: "importData", replace: true, delimiter: sample.importPreview.delimiter });
+      assert.equal(data.ok, true, data.error);
+      assert.equal(data.importPreview.code, sample.importPreview.code);
+      const copied = await send(execute('expected <- numbers; rm(numbers)\n' + sample.importPreview.code +
+        '\nstopifnot(identical(numbers,expected), identical(numbers[[2]], c(1.25,2.5)))'));
+      assert.equal(copied.ok, true, copied.error);
+      const forced = await send({ ...req, op: "importPreview", colClasses: ["character", "numeric", "auto"] });
+      assert.equal(forced.ok, true, forced.error);
+      assert.deepEqual(forced.importPreview.rows, sample.importPreview.rows);
+      const manual = await send(execute(forced.importPreview.code + '\nstopifnot(identical(numbers,expected))'));
+      assert.equal(manual.ok, true, manual.error);
+    }
+    writeFileSync(join(project, "wrong.csv"), "id;reading\n1;1,25\n2;invalid");
+    const wrong = await send({ op: "importData", name: "numbers", replace: true, path: "wrong.csv",
+      delimiter: ";", decimal: ",", colClasses: ["auto", "numeric"] });
+    assert.equal(wrong.ok, false);
+    assert.equal(wrong.importPreview, undefined);
+    writeFileSync(join(project, "both.csv"), "x,y;z\n1,2;3\n4,5;6\n");
+    const ambiguous = { path: "both.csv", name: "numbers", op: "importPreview", delimiter: "auto" };
+    const rejected = await send(ambiguous);
+    assert.equal(rejected.errorCode, "importAmbiguousDelimiter");
+    assert.equal(rejected.importPreview, undefined);
+    const manual = await send({ ...ambiguous, delimiter: ";" });
+    assert.equal(manual.ok, true, manual.error);
+    assert.deepEqual(manual.importPreview.rows, [["1,2", "3"], ["4,5", "6"]]);
+    for (const decimal of [null, "x", "1,2", false, 0]) {
+      const invalid = await send({ ...ambiguous, delimiter: ";", decimal, op: "importData", replace: true });
+      assert.equal(invalid.ok, false);
+    }
+    const untouched = await send(execute("stopifnot(identical(numbers,expected))"));
+    assert.equal(untouched.ok, true, untouched.error);
+  } finally { await stop(); }
+});
+
+test("Excel preview on an empty cover sheet still lists the other sheets", t => {
+  const { project, run } = fixture(t);
+  const path = "reports.xlsx";
+  writeWorkbook(join(project, path), { Cover: [], "真实 数据": [["测站", "读数"], ["北", 5]] });
+  const req = { op: "importPreview", name: "reports", path };
+  const [cover, typo, data, assignment, untouched] = run(
+    req, { ...req, sheet: "missing" }, { ...req, sheet: "真实 数据" },
+    { ...req, op: "importData" }, execute('stopifnot(!exists("reports", inherits=FALSE))'));
+  for (const failed of [cover, typo]) {
+    assert.equal(failed.ok, false);
+    assert.equal(failed.importPreview, undefined);
+    assert.deepEqual(failed.excelSheets, ["Cover", "真实 数据"]);
+  }
+  assert.equal(data.ok, true, data.error);
+  assert.deepEqual(data.importPreview.rows, [["北", "5"]]);
+  assert.equal(data.excelSheets, undefined);
+  assert.equal(assignment.ok, false);
+  assert.equal(assignment.excelSheets, undefined);
+  assert.equal(untouched.ok, true, untouched.error);
+});
+
+test("Excel row skipping applies to dimensions, typed reads and copied code", async t => {
+  const { project, open } = fixture(t);
+  const path = "report.xlsx";
+  writeWorkbook(join(project, path), {
+    Report: [["标题", "过", "宽"], [], ["编号", "数值"], ["001", 4], ["002", 5]],
+    Invalid: [["标题"], ["编号", "数值"], ["001", 4], ["002", "invalid"]],
+  });
+  const { send, stop } = open();
+  try {
+    const req = { name: "values", path, skip: 2, sampleRows: 1, colClasses: ["text", "numeric"] };
+    const sample = await send({ ...req, op: "importPreview" });
+    assert.equal(sample.ok, true, sample.error);
+    assert.deepEqual(sample.importPreview.columns.map(c => c.name), ["编号", "数值"]);
+    assert.deepEqual(sample.importPreview.rows, [["001", "4"]]);
+    assert.equal(sample.importPreview.truncated, true);
+    assert.match(sample.importPreview.code, /skip = 2/);
+    const committed = await send({ ...req, op: "importData" });
+    assert.equal(committed.ok, true, committed.error);
+    assert.equal(committed.importPreview.rowCount, 2);
+    assert.equal(committed.importPreview.code, sample.importPreview.code);
+    const copied = await send(execute('expected <- values; rm(values)\n' + sample.importPreview.code +
+      '\nstopifnot(identical(values, expected), identical(values[[1]], c("001","002")), identical(values[[2]], c(4,5)))'));
+    assert.equal(copied.ok, true, copied.error);
+    for (const extra of [{ range: "A3:B5" }, { sheet: "Invalid", skip: 1 }, { skip: 5 }]) {
+      const failed = await send({ ...req, op: "importData", replace: true, ...extra });
+      assert.equal(failed.ok, false);
+      assert.equal(failed.importPreview, undefined);
+    }
+    const unchanged = await send(execute("stopifnot(identical(values,expected))"));
+    assert.equal(unchanged.ok, true, unchanged.error);
+  } finally { await stop(); }
+});
+
+test("Delimited row skipping ignores quotes in the preamble and preserves actual records", async t => {
+  const { project, open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    for (const [path, body, expected, count, preamble = 'Preamble "mismatched,fields,extra\r\n\r\n'] of [
+      ["mac.csv", '"编号",值\r1,2\r3,4\r', [["1", "2"], ["3", "4"]], 2, "Title\rNotes\r"],
+      ["mac-single.csv", '""\r甲\r\r""\r乙\r', [["甲"], [""], ["乙"]], 3, "Title\rNotes\r"],
+      ["readings.csv", '测站,记录\r\n北,"4,\r\n5"\r\n南,6', [["北", "4,\n5"], ["南", "6"]], 2],
+      ["single.csv", '测站\n北\n\n""\n南\n', [["北"], [""], ["南"]], 3],
+    ]) {
+      writeFileSync(join(project, path), preamble + body);
+      const req = { path, name: "records", skip: 2 };
+      const sample = await send({ ...req, op: "importPreview" });
+      assert.equal(sample.ok, true, sample.error);
+      assert.deepEqual(sample.importPreview.rows, expected);
+      const data = await send({ ...req, op: "importData", replace: true });
+      assert.equal(data.ok, true, data.error);
+      assert.equal(data.importPreview.rowCount, count);
+      assert.equal(data.importPreview.code, sample.importPreview.code);
+      const copied = await send(execute('expected <- records; rm(records)\n' + sample.importPreview.code +
+        '\nstopifnot(identical(records, expected))'));
+      assert.equal(copied.ok, true, copied.error);
+    }
+    for (const skip of [-1, 1.5, 1048576, "2", true, null, 100]) {
+      const failed = await send({ op: "importData", path: "single.csv", replace: true, name: "records", skip });
+      assert.equal(failed.ok, false);
+      assert.equal(failed.importPreview, undefined);
+    }
+    const untouched = await send(execute("stopifnot(identical(records, expected))"));
+    assert.equal(untouched.ok, true, untouched.error);
+  } finally { await stop(); }
+});
+
 test("Excel preview and import keep columns after blank rows and a merged heading", async t => {
   const { project, open } = fixture(t);
   writeWorkbook(join(project, "heading.xlsx"), {

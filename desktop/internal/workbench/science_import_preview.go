@@ -20,7 +20,11 @@ func (a *App) scienceImportOptions(c ui.C, d *scienceImportDraft, busy bool, hei
 	lang := a.language()
 	excel := scienceImportSource(d.path) == importExcel
 	submit := false
-	ui.Scroll(c.Part("form")).FillWidth().Height(min(162, max(82, height-310))).Shrink(0).Gap(7).PadX(2).Scrollbars().Children(func() {
+	formHeight := float32(230)
+	if excel {
+		formHeight = 192
+	}
+	ui.Scroll(c.Part("form")).FillWidth().Height(min(formHeight, max(82, height-310))).Shrink(0).Gap(7).PadX(2).Scrollbars().Children(func() {
 		option := func(k ui.C, label string, control func()) {
 			ui.Row(k).FillWidth().Items(ui.Center).Gap(6).Shrink(0).Children(func() {
 				ui.Text(k, label).Width(100).Ellipsis().EllipsisTooltip(true)
@@ -38,14 +42,17 @@ func (a *App) scienceImportOptions(c ui.C, d *scienceImportDraft, busy bool, hei
 				}
 			})
 			option(c.Part("range-row"), cellRange, func() {
-				field := ui.TextField(c.Part("range"), &d.cellRange, cellRange, i18n.Shared(lang, "desktop.science.import.rangeHint")).Grow(1).MinWidth(0).Disabled(busy)
+				skip, valid := d.skipCount()
+				field := ui.TextField(c.Part("range"), &d.cellRange, cellRange, i18n.Shared(lang, "desktop.science.import.rangeHint")).Grow(1).MinWidth(0).Disabled(busy || !valid || skip > 0)
 				submit = field.Submitted() || submit
 			})
 		} else {
 			delimiter, encoding := i18n.Shared(lang, "desktop.science.import.delimiter"), i18n.Shared(lang, "desktop.science.import.encoding")
 			option(c.Part("delimiter-row"), delimiter, func() {
-				ui.Select(c.Part("delimiter"), &d.delimiter, []string{",", "\t", ";", "|"}, func(value string) string {
+				ui.Select(c.Part("delimiter"), &d.delimiter, []string{"auto", ",", "\t", ";", "|"}, func(value string) string {
 					switch value {
+					case "auto":
+						return i18n.Shared(lang, "desktop.science.import.detect")
 					case "\t":
 						return i18n.Shared(lang, "desktop.science.import.tab")
 					case ";":
@@ -55,12 +62,28 @@ func (a *App) scienceImportOptions(c ui.C, d *scienceImportDraft, busy bool, hei
 					}
 					return i18n.Shared(lang, "desktop.science.import.comma")
 				}).Label(delimiter).Grow(1).MinWidth(0).Disabled(busy)
+				a.scienceImportHelp(c.Part("delimiter-help"), i18n.Shared(lang, "desktop.science.import.detectHint"))
+			})
+			decimal := i18n.Shared(lang, "desktop.science.import.decimal")
+			option(c.Part("decimal-row"), decimal, func() {
+				ui.Select(c.Part("decimal"), &d.decimal, []string{".", ","}, func(value string) string {
+					if value == "," {
+						return i18n.Shared(lang, "desktop.science.import.comma")
+					}
+					return i18n.Shared(lang, "desktop.science.import.period")
+				}).Label(decimal).Grow(1).MinWidth(0).Disabled(busy)
 			})
 			option(c.Part("encoding-row"), encoding, func() {
 				field := ui.TextField(c.Part("encoding"), &d.encoding, encoding, encoding).Grow(1).MinWidth(0).Disabled(busy)
 				submit = field.Submitted() || submit
 			})
 		}
+		skip := i18n.Shared(lang, "desktop.science.import.skip")
+		option(c.Part("skip-row"), skip, func() {
+			field := ui.TextField(c.Part("skip"), &d.skipRows, skip, "0").Grow(1).MinWidth(0).Disabled(busy || excel && d.cellRange != "")
+			submit = field.Submitted() || submit
+			a.scienceImportHelp(c.Part("skip-help"), i18n.Shared(lang, "desktop.science.import.skipHint"))
+		})
 		markers := i18n.Shared(lang, "desktop.science.import.markers")
 		option(c.Part("markers-row"), markers, func() {
 			field := ui.TextField(c.Part("markers"), &d.markers, markers, "").Grow(1).MinWidth(0).Disabled(busy)

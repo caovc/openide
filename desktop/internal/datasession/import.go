@@ -6,10 +6,12 @@ type ImportOptions struct {
 	Header     bool     `json:"header"`
 	NAStrings  []string `json:"naStrings"`
 	Delimiter  string   `json:"delimiter,omitempty"`
+	Decimal    string   `json:"decimal,omitempty"`
 	Encoding   string   `json:"encoding,omitempty"`
 	ColClasses []string `json:"colClasses,omitempty"`
 	Sheet      string   `json:"sheet,omitempty"`
 	Range      string   `json:"range,omitempty"`
+	Skip       int      `json:"skip,omitempty"`
 	SampleRows int      `json:"sampleRows,omitempty"`
 }
 
@@ -17,6 +19,7 @@ type ImportOptions struct {
 // assignments report dimensions instead of sending the entire object back.
 type ImportPreview struct {
 	Code        string      `json:"code"`
+	Delimiter   string      `json:"delimiter,omitempty"`
 	SQL         string      `json:"sql,omitempty"`
 	Columns     []Column    `json:"columns"`
 	TextColumns []string    `json:"textColumns"`

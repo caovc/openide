@@ -8,12 +8,12 @@ import (
 )
 
 func TestImportOptionsStayOnFileReads(t *testing.T) {
-	options := &ImportOptions{Header: false, NAStrings: []string{}, Delimiter: "\t", SampleRows: 5}
+	options := &ImportOptions{Header: false, NAStrings: []string{}, Delimiter: "\t", Decimal: ",", Skip: 2, SampleRows: 5}
 	data, err := json.Marshal(Request{Op: "importPreview", Path: "a.tsv", Name: "d", ImportToken: 91, ImportOptions: options})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{`"header":false`, `"naStrings":[]`, `"delimiter":"\t"`, `"sampleRows":5`} {
+	for _, key := range []string{`"header":false`, `"naStrings":[]`, `"delimiter":"\t"`, `"decimal":","`, `"skip":2`, `"sampleRows":5`} {
 		if !strings.Contains(string(data), key) {
 			t.Fatalf("missing %s from %s", key, data)
 		}

@@ -225,6 +225,7 @@ type Response struct {
 	Table             *Table         `json:"table"`
 	Drill             *TableDrill    `json:"drill,omitempty"`
 	ImportPreview     *ImportPreview `json:"importPreview,omitempty"`
+	ExcelSheets       []string       `json:"excelSheets,omitempty"`
 	Imported          string         `json:"imported,omitempty"`
 	Connection        *Connection    `json:"connection,omitempty"`
 	ConnectionPreview *ImportPreview `json:"connectionPreview,omitempty"`

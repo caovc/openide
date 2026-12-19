@@ -47,6 +47,7 @@ func scienceImportSource(path string) scienceImportKind {
 
 type scienceImportSettings struct {
 	path, name, delimiter, encoding, markers, sheet, cellRange, table string
+	skipRows, decimal                                                 string
 	header                                                            bool
 	limit                                                             int
 	typeRevision, projectionRevision                                  uint64
@@ -98,8 +99,10 @@ func (d *scienceImportDraft) resetSource() {
 	if name == "" || path == "" {
 		name = "imported"
 	}
-	d.scienceImportSettings = scienceImportSettings{path: path, name: name, delimiter: ",", encoding: "UTF-8", markers: "NA", header: true, limit: 20}
+	d.scienceImportSettings = scienceImportSettings{path: path, name: name, delimiter: ",", decimal: ".", encoding: "UTF-8", markers: "NA", header: true, limit: 20}
 	switch strings.ToLower(filepath.Ext(path)) {
+	case ".txt":
+		d.delimiter = "auto"
 	case ".tsv":
 		d.delimiter = "\t"
 	case ".psv":
@@ -150,7 +153,7 @@ func (d *scienceImportDraft) edited() bool {
 		d.resetSource()
 		return true
 	}
-	if old.delimiter != d.delimiter || old.header != d.header || old.sheet != d.sheet || old.cellRange != d.cellRange ||
+	if old.delimiter != d.delimiter || old.header != d.header || old.sheet != d.sheet || old.cellRange != d.cellRange || old.skipRows != d.skipRows ||
 		old.encoding != d.encoding && scienceImportSource(d.path) == importHaven {
 		d.clearColumns()
 	}
@@ -162,6 +165,16 @@ func (d *scienceImportDraft) edited() bool {
 
 func (d *scienceImportDraft) ready() bool {
 	return d.preview != nil && d.sent == d.scienceImportSettings && d.pending == "" && !d.browsing
+}
+
+// Both readers skip physical rows. Excel's maximum row number is 2^20.
+func (d *scienceImportDraft) skipCount() (int, bool) {
+	value := strings.TrimSpace(d.skipRows)
+	if value == "" {
+		return 0, true
+	}
+	n, err := strconv.ParseUint(value, 10, 20)
+	return int(n), err == nil && (n == 0 || d.cellRange == "")
 }
 
 func (d *scienceImportDraft) request(commit bool) datasession.Request {
@@ -187,6 +200,13 @@ func (d *scienceImportDraft) request(commit bool) datasession.Request {
 		return req
 	}
 	options := &datasession.ImportOptions{Header: d.header, NAStrings: []string{}, SampleRows: d.limit}
+	if kind == importExcel || kind == importDelimited {
+		skip, ok := d.skipCount()
+		if !ok {
+			return datasession.Request{}
+		}
+		options.Skip = skip
+	}
 	if d.markers != "" {
 		options.NAStrings = strings.Split(d.markers, ",")
 	}
@@ -202,7 +222,7 @@ func (d *scienceImportDraft) request(commit bool) datasession.Request {
 	case importExcel:
 		options.Sheet, options.Range = d.sheet, d.cellRange
 	default:
-		options.Delimiter, options.Encoding = d.delimiter, d.encoding
+		options.Delimiter, options.Decimal, options.Encoding = d.delimiter, d.decimal, d.encoding
 	}
 	req := datasession.Request{Op: "importPreview", Path: d.path, Name: d.name, ImportOptions: options}
 	if commit {
@@ -254,6 +274,9 @@ func (a *App) previewScienceImport(p *project, d *scienceImportDraft) {
 	if req.Op == "" {
 		a.operationRejected("science_import", "invalid_options")
 		d.problem = i18n.Shared(a.language(), "desktop.science.import.invalid")
+		if _, ok := d.skipCount(); !ok {
+			d.problem = i18n.Shared(a.language(), "desktop.science.import.skipInvalid")
+		}
 		return
 	}
 	// Publish startup state separately. A first preview must not swallow
@@ -365,6 +388,19 @@ func (d *scienceImportDraft) acceptPreview(sample *datasession.ImportPreview, la
 		}
 	}
 	switch scienceImportSource(d.path) {
+	case importDelimited:
+		// Freeze the concrete separator shown by the preview. A changed
+		// file must not silently trigger another guess at import time.
+		if d.delimiter == "auto" {
+			switch sample.Delimiter {
+			case ",", "\t", ";", "|":
+				d.delimiter = sample.Delimiter
+			default:
+				return false
+			}
+		} else if sample.Delimiter != "" && sample.Delimiter != d.delimiter {
+			return false
+		}
 	case importSQLite:
 		if !d.matchesSQLitePreview(sample) {
 			return false
@@ -431,6 +467,17 @@ func (a *App) receiveScienceImport(p *project, req datasession.Request, r datase
 			return true
 		}
 		a.operationRejected("science_import", "session_rejected")
+		// A blank cover sheet can fail to preview. Keep a way to select
+		// another sheet, without accepting the failed result as a sample.
+		if req.Op == "importPreview" && d.sent == d.scienceImportSettings && req.Path == d.path &&
+			scienceImportSource(d.path) == importExcel && len(r.ExcelSheets) > 0 {
+			d.sheets = r.ExcelSheets
+			if !slices.Contains(d.sheets, d.sheet) {
+				d.clearColumns()
+				d.sheet = d.sheets[0]
+				d.seen = d.scienceImportSettings
+			}
+		}
 		// A failed close (for example an already expired connection)
 		// must not keep the user trapped in a dialog with a dead handle.
 		if req.Op == "connectionClose" {
@@ -442,6 +489,8 @@ func (a *App) receiveScienceImport(p *project, req datasession.Request, r datase
 			}
 		}
 		switch {
+		case r.ErrorCode == "importAmbiguousDelimiter":
+			d.problem = i18n.Shared(lang, "desktop.science.import.ambiguous")
 		case r.ErrorCode == "importHavenMissing":
 			d.problem = i18n.Shared(lang, "desktop.science.haven.missing")
 		case r.ErrorCode == "importHavenRead":
