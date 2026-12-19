@@ -3868,6 +3868,69 @@ test("vector export keeps bounded native plot snapshots and rejects callback or 
   assert.equal(readdirSync(output).some(file => /\.(pdf|svg)$/.test(file)), false);
 });
 
+test("base vector export survives grid pages without duplicating or replaying them", { timeout: 40000 }, async t => {
+  const { open, project } = fixture(t);
+  const session = open();
+  const draw = async code => {
+    const reply = await session.send(execute(code));
+    assert.ok(reply.ok, reply.error);
+    assert.equal(reply.plots.length, 1, "one drawing must add one history entry");
+    return [reply, basename(reply.plots[0])];
+  };
+  try {
+    const [base, first] = await draw("plot(1:4)");
+    assert.ok(base.vectorPlots[first].includes("pdf"));
+    const [grid, second] = await draw(`
+      drawDetails.tracked <- function(x, recording) {
+        cat("draw", file = "grid-hits", append = TRUE)
+        grid::grid.text("grid")
+      }
+      grid::grid.newpage()
+      grid::grid.draw(grid::grob(cl = "tracked"))`);
+    assert.equal(grid.vectorPlotReasons[second], "unsupported");
+    assert.ok(grid.vectorPlots[first].includes("pdf"));
+    const [page, third] = await draw("plot(5:8, type = 'l')");
+    const hits = readFileSync(join(project, "grid-hits"), "utf8");
+    assert.ok(hits.length > 0);
+    assert.ok(page.vectorPlots[third].includes("pdf"));
+    for (const format of page.vectorPlots[third]) {
+      const exported = await session.send({ op: "exportPlot", name: third, format });
+      assert.ok(exported.ok, exported.error);
+      assert.ok(readFileSync(exported.plotExport).length > 100);
+    }
+    assert.equal(readFileSync(join(project, "grid-hits"), "utf8"), hits);
+    const [mixed, fourth] = await draw('plot(2:5); grid::grid.text("overlay")');
+    assert.equal(mixed.vectorPlotReasons[fourth], "unsupported");
+    const rejected = await session.send({ op: "exportPlot", name: fourth, format: "pdf" });
+    assert.equal(rejected.ok, false);
+  } finally {
+    await session.stop();
+  }
+});
+
+test("a base plot following ggplot2 exports without replaying the gtable", { timeout: 40000 }, async t => {
+  const session = fixture(t).open();
+  try {
+    const available = await session.send(execute('cat(requireNamespace("ggplot2", quietly = TRUE))'));
+    assert.ok(available.ok, available.error);
+    if (available.output.trim() !== "TRUE") return t.skip("requires ggplot2");
+    const gg = await session.send(execute('print(ggplot2::ggplot(mtcars, ggplot2::aes(wt, mpg)) + ggplot2::geom_point())'));
+    assert.ok(gg.ok, gg.error);
+    assert.equal(gg.plots.length, 1);
+    assert.equal(gg.vectorPlotReasons[basename(gg.plots[0])], "unsupported");
+    const page = await session.send(execute("plot(1:3, type = 'l')"));
+    assert.ok(page.ok, page.error);
+    assert.equal(page.plots.length, 1);
+    const name = basename(page.plots[0]);
+    assert.ok(page.vectorPlots[name].includes("pdf"));
+    const exported = await session.send({ op: "exportPlot", name, format: "pdf", width: 4, height: 3 });
+    assert.ok(exported.ok, exported.error);
+    assertPagePoints(pdfPagePoints(exported.plotExport), 4, 3);
+  } finally {
+    await session.stop();
+  }
+});
+
 test("vector export request carries the chosen page size in inches", { timeout: 40000 }, async t => {
   const { open } = fixture(t);
   const session = open();

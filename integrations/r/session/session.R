@@ -3981,14 +3981,8 @@ local({
 
   vector_reason <- function(plot) {
     plot <- unclass(plot)
-    if (length(plot) < 2L || length(plot) > 3L || !is.raw(plot[[2L]]) ||
+    if (length(plot) != 2L || !is.raw(plot[[2L]]) ||
         !identical(attr(plot[[2L]], "pkgName"), "graphics")) return("unsupported")
-    if (length(plot) == 3L) {
-      # A loaded but unused grid namespace adds two NULL slots.
-      grid <- plot[[3L]]
-      if (!identical(attr(grid, "pkgName"), "grid") || length(grid) != 2L ||
-          !is.null(grid[[1L]]) || !is.null(grid[[2L]])) return("unsupported")
-    }
     operations <- plot[[1L]]
     if (length(operations) > 512L) return("size")
     for (op in operations) {
@@ -4010,6 +4004,27 @@ local({
           !all(vapply(args[-1L], plain_plot_argument, logical(1L)))) return("unsupported")
     }
     ""
+  }
+
+  # Loading grid adds two empty slots to the previous base plot. Later,
+  # plot.new() can leave the preceding page's grobs there, even after a
+  # complete new base plot. Never cache or replay those objects. Only drop
+  # non-empty grid state after checking a fresh, entirely native base page.
+  base_plot_snapshot <- function(plot) {
+    base <- unclass(plot)
+    if (length(base) != 3L) return(plot)
+    grid <- base[[3L]]
+    if (!is.list(grid) || is.object(grid) || length(grid) != 2L ||
+        !identical(attr(grid, "pkgName"), "grid")) return(plot)
+    base[[3L]] <- NULL
+    if (!is.null(grid[[1L]]) || !is.null(grid[[2L]])) {
+      ops <- base[[1L]]
+      if (!length(ops) || nzchar(vector_reason(base))) return(plot)
+      first <- as.list(ops[[1L]][[2L]])[[1L]]
+      if (!identical(first, get("C_plot_new", asNamespace("graphics"), inherits = FALSE))) return(plot)
+    }
+    attr(base, "class") <- attr(plot, "class")
+    base
   }
 
   remember_plot <- function(path, plot) {
@@ -4187,6 +4202,7 @@ local({
   capture_plot <- function() {
     if (!identical(device, grDevices::dev.cur())) return(invisible(NULL))
     current <- grDevices::recordPlot()
+    current <- tryCatch(base_plot_snapshot(current), error = function(e) current)
     if (identical(current, last_plot) || is.null(current[[1L]])) return(invisible(NULL))
     path <- tempfile("plot-", output_dir, fileext = ".png")
     grDevices::dev.copy(png_device, path)
