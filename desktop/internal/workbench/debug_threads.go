@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -12,49 +13,36 @@ import (
 // the thread list; this file only asks for it when the debuggee stops and lets the user pick
 // which thread's stack the Frames section shows.
 
-// inspectDebugThreads asks Core for the adapter's threads for the current stop. It does not
-// use the variables operation table: that table is cleared when a stack frame is selected,
-// and the thread answer can arrive after it.
-func (a *App) inspectDebugThreads(p *project, session *debugSession) {
-	if p == nil || session == nil {
+// The thread list belongs to the stop. It must survive a frame switch, but
+// an older stop's list cannot select a thread or replace the current stack.
+func (a *App) inspectDebugThreads(p *project) {
+	d := &p.debug
+	if d.activeSession() == nil || d.state != "paused" {
 		return
 	}
-	p.debug.threadSequence++
-	operationID := fmt.Sprintf("%s-threads-%d", session.id, p.debug.threadSequence)
-	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
-		session.operationMu.Lock()
-		defer session.operationMu.Unlock()
-		if session.stopped.Load() {
-			return nil
-		}
-		update, err := a.kernel.InspectDebug(ctx, core.DebugInspectRequest{
+	d.threadsFailure = ""
+	a.debugOperation(p, "threads", func(ctx context.Context, session *debugSession, operationID string) (core.DebugUpdate, error) {
+		return a.kernel.InspectDebug(ctx, core.DebugInspectRequest{
 			SessionID: session.id, OperationID: operationID, Kind: "threads",
 		})
-		if err != nil {
-			return func(a *App) {
-				if a.project == p && p.debug.hasSession(session) {
-					defer p.debug.bindSession(session)()
-					p.debug.threadsFailure = err.Error()
-				}
-			}
+	}, debugOperationHandlers{stopScoped: true, done: func(a *App, result core.DebugOperationResult) {
+		if result.Kind == "threads" && d.state == "paused" {
+			a.applyDebugThreads(p, result.Threads)
 		}
-		if err := session.writeFrames(update.OutboundFrames); err != nil {
-			return func(a *App) { a.finishDebugError(p, session, err) }
-		}
-		a.postDebugUpdate(p, session, update)
-		return nil
-	})
+	}, failed: func(_ *App, message string, _ bool) {
+		d.threadsFailure = message
+	}})
 }
 
 // applyDebugThreads publishes one thread list and keeps the paused thread selected. The
 // caller has checked the session and generation.
-func (a *App) applyDebugThreads(p *project, session *debugSession, threads []core.DebugThread) {
+func (a *App) applyDebugThreads(p *project, threads []core.DebugThread) {
 	d := &p.debug
 	d.threads = threads
 	d.threadsFailure = ""
 	found := false
 	for _, thread := range threads {
-		if thread.ID == d.selectedThread {
+		if d.pausedThread != nil && thread.ID == d.selectedThread {
 			found = true
 			break
 		}
@@ -62,19 +50,15 @@ func (a *App) applyDebugThreads(p *project, session *debugSession, threads []cor
 	if found {
 		return
 	}
-	d.selectedThread = 0
 	if len(threads) > 0 {
-		d.selectedThread = threads[0].ID
-		if d.pausedThread == nil || d.selectedThread != *d.pausedThread {
-			a.inspectDebugStack(p, session, d.selectedThread)
-		}
+		a.selectDebugThread(p, threads[0].ID)
 	}
 }
 
 // selectDebugThread shows one thread's stack. A thread the adapter no longer lists is ignored.
 func (a *App) selectDebugThread(p *project, threadID int64) {
 	d := &p.debug
-	if d.activeSession() == nil || threadID == d.selectedThread {
+	if d.activeSession() == nil || d.pausedThread != nil && threadID == d.selectedThread {
 		return
 	}
 	found := false
@@ -93,12 +77,50 @@ func (a *App) selectDebugThread(p *project, threadID int64) {
 	d.exception = nil
 	d.frames = nil
 	d.memory.reset()
+	d.disassembly.reset()
 	d.watch.valuesCleared()
 	// A thread resumed alone has no stack to show until it stops again.
 	if d.resumedThreads[threadID] {
 		return
 	}
-	a.inspectDebugStack(p, d.activeSession(), threadID)
+	a.inspectDebugStack(p, threadID)
+}
+
+// A new selection discards the pending operations, including stackTrace.
+// A unique request ID also distinguishes two visits to the same thread.
+func (a *App) inspectDebugStack(p *project, threadID int64) {
+	d := &p.debug
+	d.vars.loading, d.vars.failure = true, ""
+	a.debugOperation(p, "stackTrace", func(ctx context.Context, session *debugSession, operationID string) (core.DebugUpdate, error) {
+		return a.kernel.InspectDebug(ctx, core.DebugInspectRequest{
+			SessionID: session.id, OperationID: operationID, Kind: "stackTrace", ThreadID: &threadID,
+		})
+	}, debugOperationHandlers{failed: d.vars.inspectionFailed, done: func(a *App, result core.DebugOperationResult) {
+		if d.state != "paused" || d.selectedThread != threadID || d.resumedThreads[threadID] {
+			return
+		}
+		d.vars.loading = false
+		if result.Kind != "stackTrace" {
+			return
+		}
+		frames := result.StackFrames
+		if len(frames) > debugMaxFrames {
+			frames = frames[:debugMaxFrames]
+		}
+		d.frames, d.framesExpanded = frames, false
+		// A condition may originate in a built-in routine. Prefer the
+		// first frame with source and keep the runtime frames selectable.
+		index := 0
+		if d.showingException() {
+			for i, frame := range frames {
+				if frame.SourcePath != "" && frame.SourceReference == nil && frame.Line > 0 {
+					index = i
+					break
+				}
+			}
+		}
+		a.selectDebugFrame(p, index)
+	}})
 }
 
 // canExecuteDebugThread reports which single-thread command the thread menu offers for one
@@ -157,6 +179,15 @@ func (a *App) debugThreadResumed(p *project, threadID int64) {
 		d.resumedThreads = make(map[int64]bool)
 	}
 	d.resumedThreads[threadID] = true
+	if stop := d.exceptionStop; stop != nil {
+		owner := d.selectedThread
+		if stop.ThreadID != nil {
+			owner = *stop.ThreadID
+		}
+		if owner == threadID {
+			d.exceptionStop = nil
+		}
+	}
 	if threadID != d.selectedThread {
 		return
 	}
@@ -165,7 +196,6 @@ func (a *App) debugThreadResumed(p *project, threadID int64) {
 	d.memory.reset()
 	d.frames = nil
 	d.exception = nil
-	d.exceptionStop = nil
 	d.watch.valuesCleared()
 }
 
@@ -173,6 +203,14 @@ func (a *App) debugThreadResumed(p *project, threadID int64) {
 // too, as IntelliJ IDEA does, so the stack always says whose it is.
 func (a *App) debugThreadPicker(c ui.C, p *project) {
 	d := &p.debug
+	if d.state == "paused" && d.threadsFailure != "" {
+		ui.Row(c).FillWidth().Height(panelHeaderHeight).Shrink(0).PadX(8).Gap(6).Items(ui.Center).Children(func() {
+			ui.Text(c, d.threadsFailure).Shrink(1).FontSize(a.theme.Metrics.FontSizeS).Color(a.theme.Danger).Ellipsis().EllipsisTooltip(true)
+			if ui.Button(c.Part("threads-retry"), i18n.Shared(a.language(), "ui.retry")).Small().Outline().Clicked() {
+				c.After(func() { a.inspectDebugThreads(p) })
+			}
+		})
+	}
 	if len(d.threads) == 0 {
 		return
 	}
@@ -181,7 +219,7 @@ func (a *App) debugThreadPicker(c ui.C, p *project) {
 	selected := 0
 	for index, thread := range d.threads {
 		indexes[index] = index
-		if thread.ID == d.selectedThread {
+		if d.pausedThread != nil && thread.ID == d.selectedThread {
 			selected = index
 		}
 	}

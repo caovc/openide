@@ -134,7 +134,19 @@ func (a *App) debugVariablesView(c ui.C, p *project) {
 		ui.Row(c).FillWidth().Height(panelHeaderHeight).Shrink(0).Items(ui.Center).Gap(6).PadX(8).Children(func() {
 			a.debugRegistersTabs(c, p)
 			if v.failure != "" {
-				ui.Text(c, v.failure).Shrink(1).FontSize(a.theme.Metrics.FontSizeS).Color(a.theme.Danger).Ellipsis()
+				ui.Text(c, v.failure).Shrink(1).FontSize(a.theme.Metrics.FontSizeS).Color(a.theme.Danger).Ellipsis().EllipsisTooltip(true)
+				if d.activeSession() != nil && d.state == "paused" && !v.loading && len(v.scopes) == 0 &&
+					!d.resumedThreads[d.selectedThread] && (len(d.frames) != 0 || d.pausedThread != nil) {
+					if ui.Button(c.Part("inspection-retry"), i18n.Shared(a.language(), "ui.retry")).Small().Outline().Clicked() {
+						c.After(func() {
+							if len(d.frames) == 0 {
+								a.inspectDebugStack(p, d.selectedThread)
+							} else {
+								a.inspectDebugScopes(p)
+							}
+						})
+					}
+				}
 			}
 		})
 	}

@@ -75,10 +75,11 @@ func (a *App) sendDebugExceptions(p *project) {
 	if session == nil {
 		return
 	}
+	revision := session.exceptionRevision.Add(1)
 	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
 		session.operationMu.Lock()
 		defer session.operationMu.Unlock()
-		if session.stopped.Load() {
+		if session.stopped.Load() || session.exceptionRevision.Load() != revision {
 			return nil
 		}
 		update, err := a.kernel.SetDebugExceptionBreakpoints(ctx, session.id, selection)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/vivaui/viva/ui"
@@ -109,11 +110,31 @@ type debugVariables struct {
 // A new frame can reuse a reference from the same stop. Keep operation IDs
 // unique, including when the user switches back before the first reply.
 func (v *debugVariables) reset() {
-	clear(v.pending)
+	for id, op := range v.pending {
+		if !op.stopScoped {
+			v.takePending(id)
+		}
+	}
 	*v = debugVariables{
 		json: v.json, pending: v.pending, nextID: v.nextID, tree: v.tree,
 		sequence: v.sequence, selection: v.selection + 1,
 	}
+}
+
+func (v *debugVariables) cancelPending() {
+	for _, op := range v.pending {
+		op.timer.Stop()
+	}
+	clear(v.pending)
+}
+
+func (v *debugVariables) takePending(id string) (debugOperationHandlers, bool) {
+	op, ok := v.pending[id]
+	if ok {
+		op.timer.Stop()
+		delete(v.pending, id)
+	}
+	return op, ok
 }
 
 // debugVariableKey fingerprints a child by what identifies it on screen.
@@ -171,8 +192,11 @@ func (v *debugVariables) registersScope() *debugVarNode {
 // optional: without it a refused request is shown as the Variables section's
 // failure and nothing else changes.
 type debugOperationHandlers struct {
-	done   func(*App, core.DebugOperationResult)
-	failed func(a *App, message string, transport bool)
+	// A stop-scoped reply remains valid across frame selections.
+	stopScoped bool
+	done       func(*App, core.DebugOperationResult)
+	failed     func(a *App, message string, transport bool)
+	timer      *time.Timer
 }
 
 // debugOperation queues one session operation and registers the handlers of its
@@ -189,11 +213,20 @@ func (a *App) debugOperation(p *project, label string, call func(ctx context.Con
 	if vars.pending == nil {
 		vars.pending = make(map[string]debugOperationHandlers)
 	}
+	// The background task ends once it writes the request. A silent adapter
+	// can leave the reply outstanding well beyond that worker's lifetime.
+	handlers.timer = time.AfterFunc(debugOperationTimeout, func() {
+		if !session.stopped.Load() {
+			a.post(func(a *App) {
+				a.finishDebugOperationError(p, session, operationID, context.DeadlineExceeded)
+			})
+		}
+	})
 	vars.pending[operationID] = handlers
 	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
 		session.operationMu.Lock()
 		defer session.operationMu.Unlock()
-		if session.stopped.Load() {
+		if session.stopped.Load() || ctx.Err() != nil {
 			return nil
 		}
 		update, err := call(ctx, session, operationID)
@@ -213,67 +246,57 @@ func (a *App) debugOperation(p *project, label string, call func(ctx context.Con
 // finishDebugOperationError shows a failed inspect or edit without ending the
 // session: the adapter is still there, only this request was refused.
 func (a *App) finishDebugOperationError(p *project, session *debugSession, operationID string, err error) {
-	if a.project != p || !p.debug.hasSession(session) || errors.Is(err, context.Canceled) {
+	if a.project != p || !p.debug.hasSession(session) {
 		return
 	}
 	defer p.debug.bindSession(session)()
-	handlers, ok := p.debug.vars.pending[operationID]
+	handlers, ok := p.debug.vars.takePending(operationID)
 	if !ok {
 		return
 	}
-	delete(p.debug.vars.pending, operationID)
-	if handlers.failed != nil {
-		handlers.failed(a, err.Error(), true)
+	message := err.Error()
+	if errors.Is(err, context.DeadlineExceeded) {
+		message = a.text.Debug.TimedOut
+	}
+	handlers.reject(a, p, message, true)
+}
+
+func (h debugOperationHandlers) reject(a *App, p *project, message string, transport bool) {
+	if message == "" {
+		message = a.text.Debug.Failed
+	}
+	if h.failed != nil {
+		h.failed(a, message, transport)
 		return
 	}
-	p.debug.vars.failure = err.Error()
+	p.debug.vars.failure = message
+}
+
+// Only stackTrace and scopes own the loading indicator. For example, a
+// rejected exceptionInfo can arrive while scopes are still outstanding.
+func (v *debugVariables) inspectionFailed(_ *App, message string, _ bool) {
+	v.loading, v.failure = false, message
 }
 
 // completeDebugOperation hands a finished operation's result to its handler and
-// reports whether the operation was one of these (the rest are the stack's).
+// reports whether it belongs to a frame inspection.
 func (a *App) completeDebugOperation(p *project, event core.DebugEvent) bool {
-	vars := &p.debug.vars
-	handlers, ok := vars.pending[event.OperationID]
+	handlers, ok := p.debug.vars.takePending(event.OperationID)
 	if !ok {
 		// A late refusal for a discarded frame is not a session failure.
 		return strings.HasPrefix(event.OperationID, debugFrameOperationPrefix)
 	}
-	delete(vars.pending, event.OperationID)
 	switch event.Type {
 	case "operationCompleted":
-		if event.Result != nil && handlers.done != nil {
+		if event.Result == nil {
+			handlers.reject(a, p, a.text.Debug.Failed, false)
+		} else if handlers.done != nil {
 			handlers.done(a, *event.Result)
 		}
 	case "operationFailed":
-		if handlers.failed != nil {
-			handlers.failed(a, event.Message, false)
-			return true
-		}
-		vars.failure = event.Message
-		vars.loading = false
-		if p.debug.activeSession() != nil {
-			markDebugContainersFailed(vars, event.Message)
-		}
+		handlers.reject(a, p, event.Message, false)
 	}
 	return true
-}
-
-// markDebugContainersFailed stops the spinner of every container whose page was
-// in flight, so a refused request does not leave a row loading forever.
-func markDebugContainersFailed(v *debugVariables, message string) {
-	var walk func(nodes []*debugVarNode)
-	walk = func(nodes []*debugVarNode) {
-		for _, node := range nodes {
-			if node.container != nil {
-				if node.container.loading {
-					node.container.loading = false
-					node.container.failure = message
-				}
-				walk(node.container.nodes)
-			}
-		}
-	}
-	walk(v.scopes)
 }
 
 // selectDebugFrame loads the selected frame once for both a new stack and
@@ -290,16 +313,26 @@ func (a *App) selectDebugFrame(p *project, index int) {
 	d.disassembly.reset()
 	d.memory.reset()
 	d.vars.frame = index
-	d.vars.loading = true
 	a.refreshDebugWatches(p)
+	a.inspectDebugScopes(p)
+}
+
+// Retrying an unanswered scope request keeps the user's evaluations intact.
+func (a *App) inspectDebugScopes(p *project) {
+	d := &p.debug
+	index := d.vars.frame
+	if d.activeSession() == nil || d.state != "paused" || index < 0 || index >= len(d.frames) {
+		return
+	}
+	d.vars.loading, d.vars.failure = true, ""
 	frameID := d.frames[index].ID
 	a.debugOperation(p, "scopes", func(ctx context.Context, session *debugSession, operationID string) (core.DebugUpdate, error) {
 		return a.kernel.InspectDebug(ctx, core.DebugInspectRequest{SessionID: session.id, OperationID: operationID, Kind: "scopes", FrameID: &frameID})
-	}, debugOperationHandlers{done: func(a *App, result core.DebugOperationResult) {
+	}, debugOperationHandlers{failed: d.vars.inspectionFailed, done: func(a *App, result core.DebugOperationResult) {
+		p.debug.vars.loading = false
 		if p.debug.vars.frame != index || result.Kind != "scopes" {
 			return
 		}
-		p.debug.vars.loading = false
 		scopes := make([]*debugVarNode, 0, len(result.Scopes))
 		for _, scope := range result.Scopes {
 			scopes = append(scopes, &debugVarNode{

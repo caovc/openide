@@ -4,7 +4,7 @@
   "group": "调试器",
   "capability": "暂停时切换线程和栈帧，按当前帧查看变量、求值和监视表达式。异常暂停时显示条件说明，重新运行时保留异常断点。",
   "owner": "Debug",
-  "verification": "用合成适配器检查变量分页和修改、线程切换、单线程继续、求值历史和监视编辑。切换栈帧核对帧名、监视值和旧求值结果清理，倒序返回检查结果并确认旧错误不影响当前帧。在同一项目中选择异常断点后重新运行，核对配置生效、条件文本和具有源码的调用帧。检查异常详情和单步过滤设置。",
+  "verification": "用合成适配器检查变量分页和修改、线程切换、单线程继续、求值历史和监视编辑。切换栈帧核对帧名、监视值和旧求值结果清理，重复选择同一线程后倒序返回调用栈和旧错误，确认只采用最新结果。跨暂停倒序返回线程列表，验证旧列表不能改选线程。模拟线程列表、调用栈、作用域和变量分页无响应，核对超时提示、重试和迟到回复处理。快速切换异常断点后重新运行，核对最终配置、条件文本和具有源码的调用帧。分别继续其他线程与异常线程，核对异常说明的保留与清理。检查异常详情和单步过滤设置。",
   "notes": "异常断点选择按当前项目、插件版本和适配器隔离。条件说明由适配器提供，无需另行请求异常详情。单线程继续而会话仍暂停时，不能单独暂停该线程。尚无用户可选的断开策略。求值历史限当前会话最近二十个表达式。",
   "macos": {
     "implementationStatus": "partial",
@@ -19,7 +19,9 @@
       "desktop/internal/workbench/debug_menus.go",
       "desktop/internal/settingswindow/stepping_view.go",
       "desktop/internal/workbench/debug_state_test.go",
-      "desktop/internal/workbench/debug_frame_test.go"
+      "desktop/internal/workbench/debug_frame_test.go",
+      "desktop/internal/workbench/debug_inspection_order_test.go",
+      "desktop/internal/workbench/debug_inspection_timeout_test.go"
     ]
   },
   "windows": {
@@ -35,7 +37,9 @@
       "desktop/internal/workbench/debug_menus.go",
       "desktop/internal/settingswindow/stepping_view.go",
       "desktop/internal/workbench/debug_state_test.go",
-      "desktop/internal/workbench/debug_frame_test.go"
+      "desktop/internal/workbench/debug_frame_test.go",
+      "desktop/internal/workbench/debug_inspection_order_test.go",
+      "desktop/internal/workbench/debug_inspection_timeout_test.go"
     ]
   },
   "linux": {
@@ -51,7 +55,9 @@
       "desktop/internal/workbench/debug_menus.go",
       "desktop/internal/settingswindow/stepping_view.go",
       "desktop/internal/workbench/debug_state_test.go",
-      "desktop/internal/workbench/debug_frame_test.go"
+      "desktop/internal/workbench/debug_frame_test.go",
+      "desktop/internal/workbench/debug_inspection_order_test.go",
+      "desktop/internal/workbench/debug_inspection_timeout_test.go"
     ]
   },
   "legacy": {

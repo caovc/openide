@@ -127,8 +127,6 @@ type debugSessionView struct {
 	// resumedThreads are the threads resumed alone while the session stays paused; their
 	// stacks are gone until the next stop, which clears the set.
 	resumedThreads map[int64]bool
-	// threadSequence numbers the thread requests of this connection.
-	threadSequence uint64
 	// watch holds the expressions the user added and their last values, and
 	// memory the read-only bytes of the selected frame.
 	watch  debugWatch
@@ -148,6 +146,7 @@ func (s *debugState) reset() { *s = debugState{} }
 // clearStop drops references and displayed results as soon as the stop
 // ends. A step can move directly to a new stop without a continued event.
 func (d *debugSessionView) clearStop() {
+	d.vars.cancelPending()
 	d.vars.reset()
 	d.disassembly.reset()
 	d.memory.reset()
@@ -206,6 +205,14 @@ func (s *debugState) removeSession(session *debugSession) {
 		return
 	}
 	shown := index == s.current
+	// A stream may close without a final DAP terminated event.
+	if len(s.sessions) == 1 {
+		s.clearStop()
+	} else if shown {
+		s.vars.cancelPending()
+	} else {
+		session.view.vars.cancelPending()
+	}
 	s.sessions = slices.Delete(s.sessions, index, index+1)
 	switch {
 	case len(s.sessions) == 0:
@@ -300,6 +307,8 @@ type debugSession struct {
 	// muted is the project's mute switch as this session should have it; written on the
 	// window thread, read by the operations that tell Core (see debug_mute.go).
 	muted atomic.Bool
+	// Exception choices may change while a previous send waits for operationMu.
+	exceptionRevision atomic.Uint64
 	// exitCode is the debuggee's exit code from the terminated event, when the
 	// adapter reported one. ended, when set, receives it once the session is released.
 	exitCode atomic.Pointer[int]
@@ -618,7 +627,7 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 			p.debug.state = event.State
 			// Some adapters acknowledge execution before (or instead of)
 			// sending continued. Core has already invalidated the old stop.
-			if event.State == "running" && (p.debug.pausedThread != nil || len(p.debug.frames) != 0) {
+			if event.State == "running" && (p.debug.pausedThread != nil || len(p.debug.frames) != 0 || len(p.debug.vars.pending) != 0) {
 				p.debug.clearStop()
 				p.debug.status = a.text.Debug.Running
 			}
@@ -631,9 +640,9 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 			p.debug.status = a.text.Debug.Paused
 			if event.ThreadID != nil {
 				p.debug.selectedThread = *event.ThreadID
-				a.inspectDebugStack(p, session, *event.ThreadID)
+				a.inspectDebugStack(p, *event.ThreadID)
 			}
-			a.inspectDebugThreads(p, session)
+			a.inspectDebugThreads(p)
 		case "continued":
 			// Core keeps the session paused when the adapter resumed one thread alone
 			// (allThreadsContinued false), so only that thread's stop is gone.
@@ -649,7 +658,6 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 				code := int(*event.ExitCode)
 				session.exitCode.Store(&code)
 			}
-			p.debug.clearStop()
 			p.debug.state = "terminated"
 			p.debug.status = a.text.Debug.Terminated
 			// The adapter ended the session itself, so the host releases the
@@ -674,34 +682,7 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 			p.debug.failure = event.Message
 			p.debug.status = a.text.Debug.Failed
 		case "operationCompleted":
-			if a.completeDebugOperation(p, event) {
-				continue
-			}
-			if event.Result != nil && event.Result.Kind == "threads" {
-				a.applyDebugThreads(p, session, event.Result.Threads)
-				continue
-			}
-			if event.Result != nil && event.Result.Kind == "stackTrace" {
-				frames := event.Result.StackFrames
-				if len(frames) > debugMaxFrames {
-					frames = frames[:debugMaxFrames]
-				}
-				p.debug.frames = frames
-				p.debug.framesExpanded = false
-				// A runtime can raise a condition inside a built-in routine
-				// without source. Let the caller's source, locals and watches
-				// open together, keeping the runtime frames selectable.
-				index := 0
-				if p.debug.showingException() {
-					for i, frame := range frames {
-						if frame.SourcePath != "" && frame.SourceReference == nil && frame.Line > 0 {
-							index = i
-							break
-						}
-					}
-				}
-				a.selectDebugFrame(p, index)
-			}
+			a.completeDebugOperation(p, event)
 		case "startDebuggingRequested":
 			// Opening the child changes the sessions, so it runs after this update.
 			a.post(func(a *App) { a.startChildDebug(p, session, event) })
@@ -709,32 +690,6 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 			p.debug.addOutput(event.Output)
 		}
 	}
-}
-
-// inspectDebugStack asks Core for the paused thread's stack frames.
-func (a *App) inspectDebugStack(p *project, session *debugSession, threadID int64) {
-	thread := threadID
-	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
-		session.operationMu.Lock()
-		defer session.operationMu.Unlock()
-		if session.stopped.Load() {
-			return nil
-		}
-		update, err := a.kernel.InspectDebug(ctx, core.DebugInspectRequest{
-			SessionID:   session.id,
-			OperationID: fmt.Sprintf("%s-stack-%d", session.id, thread),
-			Kind:        "stackTrace",
-			ThreadID:    &thread,
-		})
-		if err != nil {
-			return func(a *App) { a.finishDebugError(p, session, err) }
-		}
-		if err := session.writeFrames(update.OutboundFrames); err != nil {
-			return func(a *App) { a.finishDebugError(p, session, err) }
-		}
-		a.postDebugUpdate(p, session, update)
-		return nil
-	})
 }
 
 // continueDebug asks the debuggee to resume.
@@ -880,7 +835,6 @@ func (a *App) stopDebug(p *project) {
 	p.debug.removeSession(session)
 	a.releaseDebugSession(p, session)
 	if p.debug.activeSession() == nil {
-		p.debug.clearStop()
 		p.debug.state = "idle"
 		p.debug.status = ""
 	}

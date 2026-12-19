@@ -46,6 +46,9 @@ func TestDebugFrameSwitchDiscardsPreviousInspectionFailures(t *testing.T) {
 	h, p := pausedDebugSession(t)
 	defer releaseLaunchedDebug(h, p)
 	a, d := h.app, &p.debug
+	awaitStateWithin(t, h, 10*time.Second, "the thread list for this stop", func() bool {
+		return len(d.threads) > 0
+	})
 	// Queue two selections without pumping the UI. Even a reply from the
 	// same stop must not complete a request belonging to a different frame.
 	a.selectDebugFrame(p, 1)

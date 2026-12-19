@@ -1,0 +1,174 @@
+package workbench
+
+import (
+	"context"
+	"testing"
+
+	"github.com/caovc/openide/desktop/internal/core"
+)
+
+// Record accepted requests without replying. The tests deliver the Core
+// events explicitly, including replies that arrive after a selection changed.
+type deferredInspectionKernel struct {
+	Kernel
+	inspections []core.DebugInspectRequest
+	filters     [][]core.DebugExceptionBreakpoint
+}
+
+func (k *deferredInspectionKernel) InspectDebug(_ context.Context, request core.DebugInspectRequest) (core.DebugUpdate, error) {
+	k.inspections = append(k.inspections, request)
+	return core.DebugUpdate{State: "paused"}, nil
+}
+
+func (k *deferredInspectionKernel) SetDebugExceptionBreakpoints(_ context.Context, _ string, filters []core.DebugExceptionBreakpoint) (core.DebugUpdate, error) {
+	k.filters = append(k.filters, filters)
+	return core.DebugUpdate{State: "paused"}, nil
+}
+
+func deferredDebugInspections(t *testing.T) (*harness, *project, *deferredInspectionKernel) {
+	t.Helper()
+	h := debugHarness(t)
+	p := openDebugPanel(t, h, t.TempDir())
+	k := &deferredInspectionKernel{Kernel: h.app.kernel}
+	h.app.kernel = k
+	s := &debugSession{id: "manual", generation: p.debug.generation, ctx: p.ctx}
+	d := &p.debug
+	d.addSession(s)
+	d.state = "paused"
+	d.threads = []core.DebugThread{{ID: 7, Name: "main"}, {ID: 8, Name: "worker"}}
+	thread := int64(7)
+	d.pausedThread, d.selectedThread = &thread, thread
+	t.Cleanup(func() {
+		h.settle()
+		d.clearStop()
+		d.removeSession(s)
+	})
+	return h, p, k
+}
+
+// Session operations are serialized. Drain the worker before reading its
+// recorded requests, without relying on the scheduler's choice of order.
+func (k *deferredInspectionKernel) request(t *testing.T, h *harness, kind string) core.DebugInspectRequest {
+	t.Helper()
+	h.settle()
+	if len(k.inspections) != 1 || k.inspections[0].Kind != kind {
+		t.Fatalf("wanted a single %s request, got %+v", kind, k.inspections)
+	}
+	r := k.inspections[0]
+	k.inspections = nil
+	return r
+}
+
+func deliverInspection(h *harness, p *project, request core.DebugInspectRequest, result core.DebugOperationResult) {
+	h.app.applyDebugUpdate(p, p.debug.activeSession(), core.DebugUpdate{State: "paused", Events: []core.DebugEvent{{
+		Type: "operationCompleted", OperationID: request.OperationID, Result: &result,
+	}}})
+}
+
+func TestDebugThreadResumeClearsOnlyItsOwnException(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	thread := int64(7)
+	d.exceptionStop = &core.DebugEvent{Type: "stopped", Reason: "exception", ThreadID: &thread, Description: "fixture condition"}
+	a.selectDebugThread(p, 8)
+	k.request(t, h, "stackTrace")
+	a.debugThreadResumed(p, 8)
+	a.selectDebugThread(p, 7)
+	stack := k.request(t, h, "stackTrace")
+	deliverInspection(h, p, stack, core.DebugOperationResult{Kind: "stackTrace", StackFrames: []core.DebugStackFrame{
+		{ID: 1, Name: "raise"}, {ID: 2, Name: "caller", SourcePath: "fixture.go", Line: 4},
+	}})
+	h.settle()
+	if !d.showingException() || d.vars.frame != 1 || !h.shows("fixture condition") {
+		t.Fatal("continuing the worker lost the main thread's exception or its source frame")
+	}
+	a.selectDebugThread(p, 8)
+	a.debugThreadResumed(p, 7)
+	if d.exceptionStop != nil {
+		t.Fatal("continuing the thread with the exception left its description on another thread")
+	}
+	d.exceptionStop = &core.DebugEvent{Type: "stopped", Reason: "exception"}
+	a.debugThreadResumed(p, 8)
+	if d.exceptionStop != nil {
+		t.Fatal("a condition without a thread ID survived resuming the selected thread")
+	}
+}
+
+func TestDebugStackAcceptsOnlyLatestThreadRequest(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	a.selectDebugThread(p, 8)
+	oldWorker := k.request(t, h, "stackTrace")
+	a.selectDebugThread(p, 7)
+	main := k.request(t, h, "stackTrace")
+	a.selectDebugThread(p, 8)
+	worker := k.request(t, h, "stackTrace")
+	deliverInspection(h, p, oldWorker, core.DebugOperationResult{Kind: "stackTrace", StackFrames: []core.DebugStackFrame{{ID: 1, Name: "old"}}})
+	if len(d.frames) != 0 {
+		t.Fatal("an earlier request for the same worker filled the current stack")
+	}
+	deliverInspection(h, p, worker, core.DebugOperationResult{Kind: "stackTrace", StackFrames: []core.DebugStackFrame{{ID: 2, Name: "current"}}})
+	a.applyDebugUpdate(p, d.activeSession(), core.DebugUpdate{State: "paused", Events: []core.DebugEvent{{
+		Type: "operationFailed", OperationID: main.OperationID, Command: "stackTrace", Message: "old main error",
+	}}})
+	if d.failure != "" || d.vars.failure != "" || len(d.frames) != 1 || d.frames[0].Name != "current" {
+		t.Fatalf("an outdated main thread reply changed the worker stack: %+v %q %q", d.frames, d.failure, d.vars.failure)
+	}
+	if r := k.request(t, h, "scopes"); r.FrameID == nil || *r.FrameID != 2 {
+		t.Fatalf("scopes for wrong frame: %+v", r)
+	}
+}
+
+func TestDebugExceptionChangesUseLatestQueuedSelection(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	d := &p.debug
+	d.capabilities = &core.DebugCapabilities{ExceptionBreakpointFilters: []core.DebugExceptionFilter{{Filter: "warning", Label: "Warnings"}}}
+	s := d.activeSession()
+	s.operationMu.Lock()
+	h.app.setDebugException(p, "warning", true)
+	h.app.setDebugException(p, "warning", false)
+	s.operationMu.Unlock()
+	h.settle()
+	if len(k.filters) == 0 {
+		t.Fatal("no filter selection reached the adapter")
+	}
+	for _, sent := range k.filters {
+		if len(sent) != 1 || sent[0].Filter != "warning" || sent[0].Enabled {
+			t.Fatalf("an older queued selection could overwrite the last click: %+v", k.filters)
+		}
+	}
+}
+
+func TestDebugScopeFailureClearsLoading(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	d.frames = []core.DebugStackFrame{{ID: 1, Name: "main"}}
+	a.selectDebugFrame(p, 0)
+	r := k.request(t, h, "scopes")
+	a.finishDebugOperationError(p, d.activeSession(), r.OperationID, context.DeadlineExceeded)
+	if d.vars.loading || d.vars.failure == "" || len(d.vars.pending) != 0 || d.failure != "" {
+		t.Fatal("a failed scope request left the frame loading or failed the session")
+	}
+}
+
+func TestDebugInspectionFailureAffectsOnlyItsRequest(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	d.frames = []core.DebugStackFrame{{ID: 1, Name: "main"}}
+	a.selectDebugFrame(p, 0)
+	scopes := k.request(t, h, "scopes")
+	a.requestExceptionInfo(p)
+	exception := k.request(t, h, "exceptionInfo")
+	a.applyDebugUpdate(p, d.activeSession(), core.DebugUpdate{State: "paused", Events: []core.DebugEvent{{
+		Type: "operationFailed", OperationID: exception.OperationID, Message: "not available",
+	}}})
+	if !d.vars.loading || len(d.vars.pending) != 1 {
+		t.Fatal("refusing exception details interrupted the scope request")
+	}
+	a.applyDebugUpdate(p, d.activeSession(), core.DebugUpdate{State: "paused", Events: []core.DebugEvent{{
+		Type: "operationCompleted", OperationID: scopes.OperationID,
+	}}})
+	if d.vars.loading || d.vars.failure != a.text.Debug.Failed || len(d.vars.pending) != 0 {
+		t.Fatal("an empty response left the scope request loading")
+	}
+}
