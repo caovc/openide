@@ -42,10 +42,15 @@ func TestEditorActionBindingRefreshDropsEarlierCollectionAtSameTextVersion(t *te
 	// result/error last, with no clock or subprocess race in this regression.
 	h.app.clearEditorActions(d)
 	old := editorActionSnapshot{documentID: d.id, version: d.view.Revision(), collection: d.actionCollection}
+	queued := scheduledEditorActions(p, d)
 	h.app.clearEditorActions(d)
 	current := editorActionSnapshot{documentID: d.id, version: d.view.Revision(), collection: d.actionCollection}
 	want := []pluginservice.EditorAction{{ID: "latest", Title: "Latest", Range: pluginservice.EditorActionRange{StartLine: 1, StartColumn: 1, EndLine: 1, EndColumn: 1}}}
 	h.app.presentEditorActions(p, current, want, nil, nil)
+	queued(h.app)
+	if d.actionCollection != current.collection {
+		t.Fatal("a queued timer superseded newer provider actions")
+	}
 	h.app.presentEditorActions(p, old, nil, nil, errors.New("earlier collection failed"))
 	if len(d.actions) != 1 || d.actions[0].ID != "latest" {
 		t.Fatalf("earlier collection replaced current actions: %+v", d.actions)

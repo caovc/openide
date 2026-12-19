@@ -4,12 +4,13 @@
   "group": "插件与主题",
   "capability": "在编辑器行首和菜单执行插件提供的多种动作，选择备选操作并跳转结果位置。",
   "owner": "Extensions",
-  "verification": "用合成动作提供者为同一行返回多图标和备选项，核对行首与右键菜单执行；修改文档后点击旧动作应拒绝，撤回注册或关闭上下文后不再调用。",
+  "verification": "用合成动作提供者为同一行返回多图标和备选项，核对行首与右键菜单执行；修改文档后点击旧动作应拒绝，撤回注册或关闭上下文后不再调用。模拟较早的动作刷新已排入窗口队列，在同一文本版本更换提供者后旧任务不得清空新图标和提示。",
   "notes": "动作绑定文档版本与插件会话；文本变化后可暂留图标，但过期动作不能执行。注册 ID、函数 ID、选择器数量与动作消息校验仅由必需的 Core 解码器（DecodeEditorActions）执行，格式错误在查验会话函数之前即以参数错误拒绝，Go 侧不再保留回退分支。",
   "macos": {
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/navigation_gutter_visual_test.go",
       "desktop/internal/pluginservice/hostactions.go",
       "desktop/internal/core/editor_actions.go",
       "desktop/internal/workbench/editor_actions.go",
@@ -22,6 +23,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/navigation_gutter_visual_test.go",
       "desktop/internal/pluginservice/hostactions.go",
       "desktop/internal/core/editor_actions.go",
       "desktop/internal/workbench/editor_actions.go",
@@ -34,6 +36,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/navigation_gutter_visual_test.go",
       "desktop/internal/pluginservice/hostactions.go",
       "desktop/internal/core/editor_actions.go",
       "desktop/internal/workbench/editor_actions.go",

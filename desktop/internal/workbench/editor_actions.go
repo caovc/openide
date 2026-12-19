@@ -79,14 +79,21 @@ func (a *App) collectEditorActionsAfter(p *project, d *document, delay time.Dura
 	if d.actionTimer != nil {
 		d.actionTimer.Stop()
 	}
-	id := d.id
-	d.actionTimer = time.AfterFunc(delay, func() {
-		a.post(func(a *App) {
-			if a.project == p && p.docs.find(id) == d {
-				a.collectEditorActions(p, d)
-			}
-		})
-	})
+	collect := scheduledEditorActions(p, d)
+	d.actionTimer = time.AfterFunc(delay, func() { a.post(collect) })
+}
+
+// Stopping the timer cannot retract work already posted to the window.
+// A later edit or a provider change invalidates that work even if the
+// document ID and text revision still match.
+func scheduledEditorActions(p *project, d *document) func(*App) {
+	id, collection := d.id, d.actionCollection
+	return func(a *App) {
+		if a.project == p && p.docs.find(id) == d && d.actionCollection == collection {
+			d.actionTimer = nil
+			a.collectEditorActions(p, d)
+		}
+	}
 }
 
 // documentShown reports whether an editor group shows the document.
