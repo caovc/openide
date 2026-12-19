@@ -16,7 +16,6 @@ import (
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/processledger"
 	"github.com/caovc/openide/desktop/internal/scienceprefs"
-	"github.com/caovc/openide/integrations"
 )
 
 type scienceBuildTask int
@@ -139,7 +138,7 @@ func (b *scienceBuildRequest) executable(ctx context.Context) (string, error) {
 	launcher := b.launcher
 	var err error
 	if launcher == "" {
-		launcher, err = datasession.DiscoverExecutable(ctx, &integrations.R)
+		launcher, err = datasession.DiscoverRProcessLauncher(ctx)
 	}
 	if err != nil || launcher == "" || scienceprefs.ValidateExecutable(launcher) != nil {
 		return "", errRBuildLauncher

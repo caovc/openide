@@ -222,6 +222,52 @@ func TestArkLibraryPathsFollowHomeAliases(t *testing.T) {
 	}
 }
 
+func TestRProcessEnvironment(t *testing.T) {
+	home, old := t.TempDir(), t.TempDir()
+	for _, path := range []string{"library/base/DESCRIPTION", filepath.Join("bin", rLauncherName())} {
+		name := filepath.Join(home, path)
+		if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, nil, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	launcher := filepath.Join(home, "bin", rLauncherName())
+	t.Setenv("R_HOME", home)
+	if selected, err := DiscoverRProcessLauncher(t.Context()); err != nil || selected != launcher {
+		t.Fatalf("R_HOME lost precedence over PATH: %q %v", selected, err)
+	}
+	t.Setenv("R_HOME", old)
+	if _, err := DiscoverRProcessLauncher(t.Context()); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("invalid explicit R_HOME silently chose another installation: %v", err)
+	}
+	t.Setenv("RHOME", old)
+	t.Setenv("R_LIBS_SITE", filepath.Join(old, "site-library"))
+	t.Setenv("LD_LIBRARY_PATH", filepath.Join(old, "lib"))
+	before := os.Getenv("PATH")
+	env, err := RProcessEnvironment(t.Context(), launcher)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env["R_HOME"] != resolved || env["RHOME"] != resolved || env["R_LIBS_SITE"] != filepath.Join(resolved, "site-library") ||
+		env["LD_LIBRARY_PATH"] != filepath.Join(resolved, "lib") || filepath.SplitList(env["PATH"])[0] != filepath.Join(resolved, "bin") {
+		t.Fatalf("child did not select %s", resolved)
+	}
+	if _, ok := env["OPENIDE_ARK_ATTACH"]; ok || os.Getenv("RHOME") != old || os.Getenv("PATH") != before {
+		t.Fatal("Ark transport or process environment leaked")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := RProcessEnvironment(ctx, launcher); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled launch: %v", err)
+	}
+}
+
 func TestArkSelectedRHome(t *testing.T) {
 	t.Setenv("OPENIDE_DATASESSION_STUB", "session")
 	t.Setenv("R_HOME", t.TempDir())

@@ -28,26 +28,57 @@ const (
 	maxRPathFolders    = 256
 )
 
-// DiscoverRInstallations performs filesystem checks only. Unlike startup,
-// opening a menu must never execute a PATH entry, including one supplied by
-// a project. Ignore relative entries rather than consulting the working tree.
-func DiscoverRInstallations(ctx context.Context, selected []string) ([]RInstallation, error) {
+func rLauncherName() string {
 	launcher := integrations.R.Executable
 	if runtime.GOOS == "windows" {
 		launcher += ".exe"
 	}
+	return launcher
+}
+
+func configuredRHome() string {
+	for _, item := range loginenv.Environ() {
+		key, value, _ := strings.Cut(item, "=")
+		if key == "R_HOME" || runtime.GOOS == "windows" && strings.EqualFold(key, "R_HOME") {
+			return value
+		}
+	}
+	return ""
+}
+
+// DiscoverRProcessLauncher mirrors Ark's preference for an explicit R_HOME
+// over PATH when an external build or render has no selected Rscript.
+// Never use a launcher path returned by the running project.
+func DiscoverRProcessLauncher(ctx context.Context) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	home := configuredRHome()
+	if home == "" {
+		return DiscoverExecutable(ctx, &integrations.R)
+	}
+	if !arkHomeExists(home) {
+		return "", ErrUnavailable
+	}
+	launcher := filepath.Join(home, "bin", rLauncherName())
+	if err := scienceprefs.ValidateExecutable(launcher); err != nil {
+		return "", launcherFailure(err)
+	}
+	return launcher, nil
+}
+
+// DiscoverRInstallations performs filesystem checks only. Unlike startup,
+// opening a menu must never execute a PATH entry, including one supplied by
+// a project. Ignore relative entries rather than consulting the working tree.
+func DiscoverRInstallations(ctx context.Context, selected []string) ([]RInstallation, error) {
+	launcher := rLauncherName()
 	paths := slices.Clone(selected)
 	addHome := func(home string) {
 		if filepath.IsAbs(home) {
 			paths = append(paths, filepath.Join(home, "bin", launcher))
 		}
 	}
-	for _, item := range loginenv.Environ() {
-		if value, ok := strings.CutPrefix(item, "R_HOME="); ok {
-			addHome(value)
-			break
-		}
-	}
+	addHome(configuredRHome())
 	bins := filepath.SplitList(os.Getenv("PATH"))
 	for _, bin := range bins[:min(len(bins), maxRPathFolders)] {
 		if filepath.IsAbs(bin) {

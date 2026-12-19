@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/caovc/openide/desktop/internal/buildprocess"
+	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/processledger"
 )
 
@@ -65,6 +66,20 @@ func checkedRBuildLibrary(root, lib, defaultLib, userCache string) (string, erro
 	return resolved, nil
 }
 
+func (b scienceBuildRequest) interpreterEnvironment(ctx context.Context) (map[string]string, error) {
+	if ctx.Err() != nil || b.allowed != nil && !b.allowed() {
+		return nil, context.Canceled
+	}
+	env, err := datasession.RProcessEnvironment(ctx, b.launcher)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		return nil, errRBuildLauncher
+	}
+	return env, nil
+}
+
 func (b scienceBuildRequest) environment(ctx context.Context) (map[string]string, error) {
 	marked := false
 	for _, name := range []string{"renv.lock", "renv/activate.R", "renv/settings.json", "renv/library", "renv/profile"} {
@@ -76,7 +91,7 @@ func (b scienceBuildRequest) environment(ctx context.Context) (map[string]string
 		}
 	}
 	if !marked {
-		return nil, nil
+		return b.interpreterEnvironment(ctx)
 	}
 	// renv::paths$library() alone ignores a profile selected on disk.
 	// A custom profile needs activation to reproduce its configuration.
@@ -102,10 +117,12 @@ func (b scienceBuildRequest) environment(ctx context.Context) (map[string]string
 		return nil, err
 	}
 	defer os.RemoveAll(tmp)
-	env := map[string]string{
-		"R_LIBS": "", "R_PROFILE_USER": os.DevNull, "R_ENVIRON_USER": os.DevNull,
-		"RENV_CONFIG_AUTOLOADER_ENABLED": "FALSE", "RENV_CONFIG_AUTO_SNAPSHOT": "FALSE",
+	env, err := b.interpreterEnvironment(ctx)
+	if err != nil {
+		return nil, err
 	}
+	env["R_LIBS"], env["R_PROFILE_USER"], env["R_ENVIRON_USER"] = "", os.DevNull, os.DevNull
+	env["RENV_CONFIG_AUTOLOADER_ENABLED"], env["RENV_CONFIG_AUTO_SNAPSHOT"] = "FALSE", "FALSE"
 	probe, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	if ctx.Err() != nil || b.allowed != nil && !b.allowed() {

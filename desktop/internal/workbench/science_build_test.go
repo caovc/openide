@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
 )
 
@@ -22,6 +23,28 @@ func showScienceBuild(t *testing.T, h *harness) {
 	}
 	if !h.controlNamed(h.shared("desktop.runConfig.newConfigurationEllipsis")) {
 		t.Fatal("R package actions displaced generic run configurations")
+	}
+}
+
+func TestScienceBuildSelectedLauncher(t *testing.T) {
+	a := &App{}
+	a.settings.Science.Rscript = "configured"
+	s := &scienceState{provider: &integrations.R}
+	if got := a.scienceBuildLauncher(s); got != "configured" {
+		t.Fatalf("idle console used %q", got)
+	}
+	s.rSingle = rSessionRecord{id: "2", launcher: "second", version: "4.2.2"}
+	s.launcher = s.rSingle.launcher
+	if got := a.scienceBuildLauncher(s); got != "second" || s.rSingle.version != "4.2.2" {
+		t.Fatalf("selected console lost its launch choice or version: %q", got)
+	}
+	s.launcher, s.rSingle.launcher = "", ""
+	if got := a.scienceBuildLauncher(s); got != "" {
+		t.Fatalf("overrode automatic discovery with %q", got)
+	}
+	s.provider, s.launcher = &integrations.SAS, "sas"
+	if got := a.scienceBuildLauncher(s); got != "configured" {
+		t.Fatalf("non-R launcher %q used by R build", got)
 	}
 }
 
@@ -69,6 +92,16 @@ func TestScienceBuildPanelAndTrust(t *testing.T) {
 	a.answerPrompt(&yes)
 	if p.build.newest != nil {
 		t.Fatal("confirmation survived a change of trust")
+	}
+	h.redraw()
+	h.clickLabeled(h.shared("desktop.science.build.document"))
+	if len(a.prompts.queue) != 1 {
+		t.Fatal("missing second document confirmation")
+	}
+	p.science.rGeneration++
+	a.answerPrompt(&yes)
+	if p.build.newest != nil {
+		t.Fatal("confirmation survived a change of R session")
 	}
 	if err := os.Remove(filepath.Join(p.root, "DESCRIPTION")); err != nil {
 		t.Fatal(err)

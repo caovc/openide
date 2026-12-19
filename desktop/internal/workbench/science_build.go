@@ -51,6 +51,16 @@ func (a *App) ensureScienceBuild(p *project) {
 	})
 }
 
+// Read the console's selected executable without starting a session or
+// accepting paths returned by a kernel. An unnamed, idle console follows
+// preferences until it starts.
+func (a *App) scienceBuildLauncher(s *scienceState) string {
+	if s.active() == &integrations.R && (s.client != nil || s.activeRRecord().id != "") {
+		return s.launcher
+	}
+	return a.scienceLauncher(&integrations.R)
+}
+
 func (a *App) requestScienceBuild(p *project, pkg scienceBuildPackage, task scienceBuildTask) {
 	if !a.localScienceBuild(p) || p.build.operation != nil || pkg.name == "" {
 		return
@@ -59,12 +69,13 @@ func (a *App) requestScienceBuild(p *project, pkg scienceBuildPackage, task scie
 		a.requireProjectTrust(p, func() { a.requestScienceBuild(p, pkg, task) })
 		return
 	}
-	revision := p.trust.revision
-	request := scienceBuildRequest{pkg: pkg, task: task, root: p.root, launcher: a.scienceLauncher(&integrations.R)}
+	revision, generation := p.trust.revision, p.science.rGeneration
+	request := scienceBuildRequest{pkg: pkg, task: task, root: p.root, launcher: a.scienceBuildLauncher(&p.science)}
 	request.allowed = p.trust.allowed
 	ready := func() bool {
 		return a.localScienceBuild(p) && p.trust.allowed() && p.trust.revision == revision &&
-			p.build.operation == nil && p.root == request.root && a.scienceLauncher(&integrations.R) == request.launcher
+			p.build.operation == nil && p.root == request.root && p.science.rGeneration == generation &&
+			a.scienceBuildLauncher(&p.science) == request.launcher
 	}
 	start := func() {
 		if !ready() {

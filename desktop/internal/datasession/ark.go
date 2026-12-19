@@ -91,21 +91,34 @@ func (c *Client) arkCommand() (buildprocess.Spec, error) {
 	if err := scienceprefs.ValidateExecutable(path); err != nil {
 		return buildprocess.Spec{}, launcherFailure(err)
 	}
-	spec := buildprocess.Spec{Executable: path, Environment: map[string]string{"OPENIDE_ARK_ATTACH": ""}}
-	if c.executable == "" {
-		// The adapter inherits the same login environment as other sessions
-		// and performs its own platform-specific discovery when unset.
-		return spec, nil
-	}
-	home, err := selectedArkHome(c.ctx, c.executable)
+	env, err := RProcessEnvironment(c.ctx, c.executable)
 	if err != nil {
 		return buildprocess.Spec{}, err
 	}
-	spec.Environment["R_HOME"] = home
-	spec.Environment["RHOME"] = home
-	spec.Environment["PATH"] = rhome.BinPath(home, os.Getenv("PATH"))
-	arkLibraryPaths(spec.Environment, home, loginenv.Environ())
-	return spec, nil
+	env["OPENIDE_ARK_ATTACH"] = ""
+	return buildprocess.Spec{Executable: path, Environment: env}, nil
+}
+
+// RProcessEnvironment returns child-only overrides for Ark and external
+// tools using the same selected Rscript. A version-manager shim may need
+// a bounded probe, so call this on a worker after checking project trust.
+// An empty launcher leaves discovery to the adapter.
+func RProcessEnvironment(ctx context.Context, launcher string) (map[string]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	env := make(map[string]string)
+	if launcher == "" {
+		return env, nil
+	}
+	home, err := selectedArkHome(ctx, launcher)
+	if err != nil {
+		return nil, err
+	}
+	env["R_HOME"], env["RHOME"] = home, home
+	env["PATH"] = rhome.BinPath(home, os.Getenv("PATH"))
+	arkLibraryPaths(env, home, loginenv.Environ())
+	return env, nil
 }
 
 // A desktop launched from R can inherit that installation's shared libraries
