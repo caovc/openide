@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/caovc/openide/desktop/internal/bgra"
+	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/vivaui/viva/gfx"
 )
 
@@ -18,6 +19,8 @@ const sciencePlotPreviewID uint64 = 0x5072657600000001
 // to any editor tab that is still displaying it.
 type scienceViewers struct {
 	plotPaths                     []string
+	plotSources                   []*datasession.PlotSource
+	plotLookup                    *datasession.PlotSource
 	plotIndex                     int
 	plotCanvas, plotLoading       *imageCanvas
 	plotDigest                    [sha256.Size]byte
@@ -65,6 +68,7 @@ func (v *scienceViewers) close() {
 }
 
 func (v *scienceViewers) selectPlot(index int) {
+	v.plotLookup = nil
 	v.plotIndex, v.plotCanvas = index, nil
 	v.plotDigest = [sha256.Size]byte{}
 	v.plotPNG = nil
@@ -75,27 +79,33 @@ func (v *scienceViewers) selectPlot(index int) {
 
 func (v *scienceViewers) removePlot() {
 	v.plotPaths = slices.Delete(v.plotPaths, v.plotIndex, v.plotIndex+1)
+	v.plotSources = slices.Delete(v.plotSources, v.plotIndex, v.plotIndex+1)
 	v.selectPlot(max(0, min(v.plotIndex, len(v.plotPaths)-1)))
 }
 
 func (v *scienceViewers) clearPlots() {
 	v.plotPaths = nil
+	v.plotSources = nil
 	v.selectPlot(0)
 }
 
 func (a *App) addSciencePlots(p *project, paths []string) {
-	p.science.addPlots(paths)
+	p.science.addPlots(paths, nil)
 }
 
-func (v *scienceViewers) addPlots(paths []string) {
+func (v *scienceViewers) addPlots(paths []string, source *datasession.PlotSource) {
 	if len(paths) == 0 {
 		return
 	}
 	paths = paths[max(0, len(paths)-sciencePlotLimit):]
 	if drop := len(v.plotPaths) + len(paths) - sciencePlotLimit; drop > 0 {
 		v.plotPaths = slices.Delete(v.plotPaths, 0, drop)
+		v.plotSources = slices.Delete(v.plotSources, 0, drop)
 	}
 	v.plotPaths = append(v.plotPaths, paths...)
+	for range paths {
+		v.plotSources = append(v.plotSources, source)
+	}
 	v.selectPlot(len(v.plotPaths) - 1)
 }
 

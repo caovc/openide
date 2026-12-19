@@ -53,6 +53,8 @@ type Client struct {
 		sync.Mutex
 		text strings.Builder
 	}
+	// Guarded by mu. An R task callback can run even after a rejected lookup.
+	allowPlotLookup bool
 }
 
 func New(parent context.Context, provider *integrations.Provider, root string) *Client {
@@ -401,6 +403,7 @@ func (c *Client) exchange(req Request) (Response, error) {
 }
 
 func (c *Client) exchangeInteractive(req Request, output func(string), input func(*InputRequest)) (Response, error) {
+	c.allowPlotLookup = false
 	c.next++
 	req.ID = c.next
 	if c.ark == nil || req.interrupt == nil || req.Op != "execute" || !req.MergeConsole || req.AgentCall != "" {
@@ -475,6 +478,7 @@ func (c *Client) exchangeInteractive(req Request, output func(string), input fun
 		if err := validate(c.dir, &result.Response); err != nil {
 			return Response{}, err
 		}
+		c.allowPlotLookup = result.AllowAutoRefresh
 		if c.ark != nil && req.Op == "stop" && result.OK {
 			c.ark.ready.Store(false)
 		}

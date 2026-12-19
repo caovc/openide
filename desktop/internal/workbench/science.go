@@ -346,7 +346,11 @@ func (a *App) runSciencePart(p *project, d *document, mode scienceRunMode) {
 			d.view.SetSelection(next, next)
 		}
 		code, _ := snapshot.Substring(from, to)
-		a.sendScience(p, datasession.Request{Op: "execute", Code: code, Complete: whole})
+		req := datasession.Request{Op: "execute", Code: code, Complete: whole}
+		if provider == &integrations.R {
+			req.PlotSource = sciencePlotLocation(p, d, snapshot.LineOf(from)+1)
+		}
+		a.sendScience(p, req)
 	}
 	a.requireProjectTrust(p, func() {
 		if !valid() {
@@ -490,7 +494,9 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 		}
 		// Cancelling an RPC closes the entire session. Interrupting an R
 		// calculation instead leaves this reader waiting for its final frame.
+		source := captureSciencePlotSource(p, req.PlotSource)
 		a.background(p, 0, func(ctx context.Context) func(*App) {
+			req.PlotSource = source.confirm()
 			var onStart func(string)
 			if firstRun {
 				onStart = func(banner string) {
@@ -779,7 +785,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		return
 	}
 	if len(r.Plots) > 0 {
-		a.addSciencePlots(p, r.Plots)
+		s.addPlots(r.Plots, req.PlotSource)
 	}
 	if r.Widget != "" {
 		a.setScienceWidget(p, r.Widget)

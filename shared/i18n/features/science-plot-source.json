@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.plotSource.open",
+      "description": "Opens the saved R script at the start of the submission that produced the plot.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.plotSource.unavailable",
+      "description": "The session no longer has the plot or its original saved script cannot be verified.",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.plotSource.open": "Go to plot source",
+      "desktop.science.plotSource.unavailable": "Cannot open the plot source. The script may have changed or the plot history may have expired."
+    },
+    "zh-CN": {
+      "desktop.science.plotSource.open": "转到绘图源码",
+      "desktop.science.plotSource.unavailable": "无法打开绘图源码。脚本可能已更改，或该图的历史记录已过期。"
+    }
+  }
+}

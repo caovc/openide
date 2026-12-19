@@ -146,8 +146,10 @@ func (a *App) sciencePlotToolbar(c ui.C, p *project, path string, canvas *imageC
 	v, lang := &p.science.scienceViewers, a.language()
 	ready := canvas != nil && canvas.state == canvasReady
 	ui.Row(c.Part("toolbar")).Height(34).FillWidth().Shrink(0).Items(ui.Center).PadX(6).Gap(2).Background(a.colors.Panel).Children(func() {
-		wide := c.AtLeast(ui.Width(320))
-		a.scienceViewerHistory(c, p, false, c.AtLeast(ui.Width(420)) || !wide && c.AtLeast(ui.Width(246)), true)
+		source := v.selectedPlotSource(path)
+		wide := c.AtLeast(ui.Width(352)) || source == nil && c.AtLeast(ui.Width(320))
+		position := c.AtLeast(ui.Width(452)) || source == nil && c.AtLeast(ui.Width(420))
+		a.scienceViewerHistory(c, p, false, position || !wide && c.AtLeast(ui.Width(246)), true)
 		ui.Spacer(c)
 		if wide && ready {
 			a.viewerZoom(c, canvas.zoom(), canvas.zoomTo)
@@ -157,11 +159,17 @@ func (a *App) sciencePlotToolbar(c ui.C, p *project, path string, canvas *imageC
 		remove := i18n.Shared(lang, "desktop.science.viewer.removePlot")
 		clear := i18n.Shared(lang, "desktop.science.discard")
 		fit := i18n.Shared(lang, "desktop.science.viewer.fit")
+		showSource := i18n.Shared(lang, "desktop.science.plotSource.open")
+		sourceDisabled := v.plotLookup != nil || p.science.busy || p.science.client == nil || !p.trust.allowed()
 		if wide {
 			v.plotMoreOpen = false
 			if a.viewerIconButtonDisabled(c.Part("fit"), fit, icons.Scan, !ready) {
 				a.performed("science.fitPlot", surfaceButton)
 				canvas.zoomTo(zoomRequest{})
+			}
+			if source != nil && a.viewerIconButtonDisabled(c.Part("source"), showSource, icons.FileCode, sourceDisabled) {
+				a.performed("science.plotSource", surfaceButton)
+				c.After(func() { a.openSciencePlotSource(p, path) })
 			}
 			if a.viewerIconButton(c.Part("editor"), edit, icons.PanelsTopLeft) {
 				c.After(func() { a.openViewer(p, path, viewerImage) })
@@ -199,6 +207,10 @@ func (a *App) sciencePlotToolbar(c ui.C, p *project, path string, canvas *imageC
 					canvas.zoomTo(zoomRequest{})
 				}
 				menu.Separator()
+				if source != nil && menu.Item(showSource).Icon(icons.FileCode).Disabled(sourceDisabled).Clicked() {
+					a.performed("science.plotSource", surfaceMenu)
+					c.After(func() { a.openSciencePlotSource(p, path) })
+				}
 				if menu.Item(edit).Icon(icons.PanelsTopLeft).Clicked() {
 					c.After(func() { a.openViewer(p, path, viewerImage) })
 				}

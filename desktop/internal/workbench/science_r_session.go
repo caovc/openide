@@ -736,7 +736,7 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 				away.recent = s.tables.newTab(away.recent)
 				away.recent.receivePage(page, scienceTableRequest(page, req))
 			}
-			away.viewers.addPlots(reply.Plots)
+			away.viewers.addPlots(reply.Plots, req.PlotSource)
 			if reply.Widget != "" {
 				away.viewers.addWidget(reply.Widget)
 			}

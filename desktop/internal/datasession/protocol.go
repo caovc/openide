@@ -120,6 +120,9 @@ type Request struct {
 	ID          int    `json:"id"`
 	Op          string `json:"op"`
 	Format      string `json:"format,omitempty"`
+	// Only execute carries a source. A lookup carries a PNG name and its version.
+	PlotSource  *PlotSource `json:"plotSource,omitempty"`
+	PlotVersion string      `json:"version,omitempty"`
 	// Width and Height are the exportPlot page size in inches.
 	// Zero omits them so the R session keeps its recorded 9 by 6 inch page.
 	Width        float64 `json:"width,omitempty"`
@@ -263,6 +266,7 @@ type Response struct {
 	VectorPlots       map[string][]string `json:"vectorPlots"`
 	VectorPlotReasons map[string]string   `json:"vectorPlotReasons"`
 	PlotExport        string              `json:"plotExport"`
+	PlotSource        *PlotSourceReply    `json:"plotSource"`
 	Widget            string              `json:"widget"`
 }
 
