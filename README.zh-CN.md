@@ -114,7 +114,7 @@ plot(cars$wt, cars$mpg, xlab = "Weight", ylab = "MPG")
 
 在「设置 → 数据科学 → R」、编辑器设置或控制台的「…」菜单里可选 R 原生的 `|>`（默认）或 `%>%`。运行含 `%>%` 的代码前请加载 magrittr 或 tidyverse。
 
-图表面板可以浏览历史、缩放和导出。PNG 保留原图，TIFF 无损转换，JPEG 和 BMP 使用白色背景。支持重放的基础 R 图形还能导出为 PDF 和 SVG。SVG 需要 R 支持 Cairo。包含栅格、grid、ggplot2 或自定义绘图回调的图形仅提供位图格式。
+图表面板可以浏览历史、缩放和导出。PNG 保留原图，TIFF 无损转换，JPEG 和 BMP 使用白色背景。支持重放的基础 R 图形还能导出为 PDF 和 SVG。SVG 需要 R 支持 Cairo。当 ggplot2 首次打开默认设备，且可使用 R 包 `Cairo` 和 `png` 时，部分标准图形支持 SVG 导出。混合页面、栅格图和自定义绘图回调保留位图导出。详见[适用范围](integrations/r/session/README.md#导出矢量图)。
 
 调试时，脚本从项目目录在独立的 Ark 进程中执行。请在脚本里加载包和数据，按需激活 `renv`。交互式控制台现有的对象不会随调试启动或结束而改变。
 

@@ -3943,14 +3943,80 @@ local({
     grDevices::png(path, width = 1080, height = 720, res = 120, ...)
   }
 
+  # Only the first automatic device opened by ggplot2 is eligible. The
+  # interactive device then stays open for incremental drawing as usual.
+  native_pixels <- FALSE
+  plot_libraries <- .libPaths()
+  plot_hooks <- list(png = getHook(packageEvent("png", "onLoad")),
+                     Cairo = getHook(packageEvent("Cairo", "onLoad")))
+  plot_load_allowed <- function(pkg) {
+    hooks <- getHook(packageEvent(pkg, "onLoad"))
+    if (!length(hooks)) return(TRUE)
+    # Ark registers the kernel's own notification on every package before
+    # sourcing this file. A startup hook alone is not evidence of its origin.
+    if (!ark || length(hooks) != 1L || !identical(hooks, plot_hooks[[pkg]])) return(FALSE)
+    fn <- hooks[[1L]]
+    if (!is.function(fn) || !identical(class(fn), c("ark_onload_hook", "function"))) return(FALSE)
+    ns <- environment(fn)
+    !is.null(ns) && identical(parent.env(ns), baseenv()) &&
+      exists("ark_onload_hook", envir = ns, inherits = FALSE) &&
+      !bindingIsActive("ark_onload_hook", ns) &&
+      identical(fn, get("ark_onload_hook", envir = ns, inherits = FALSE))
+  }
+  plot_package_allowed <- function(pkg, libs, managed) {
+    dirs <- find.package(pkg, lib.loc = libs, quiet = TRUE)
+    if (length(dirs) != 1L) return(FALSE)
+    dir <- normalizePath(dirs[[1L]], winslash = "/", mustWork = TRUE)
+    root <- sub("/+$", "", normalizePath(project, winslash = "/", mustWork = TRUE))
+    prefix <- paste0(root, "/")
+    inside <- if (.Platform$OS.type == "windows") {
+      startsWith(tolower(dir), tolower(prefix))
+    } else startsWith(dir, prefix)
+    if (inside || identical(dir, root)) return(FALSE)
+    if (pkg %in% loadedNamespaces()) {
+      return(identical(normalizePath(getNamespaceInfo(pkg, "path"), winslash = "/"), dir))
+    }
+    # Never implicitly load from a project, a newly added library or an
+    # active renv environment. Do not trigger user-installed package hooks.
+    !managed && dirname(dir) %in% plot_libraries && plot_load_allowed(pkg)
+  }
+
+  optional_plot_device <- function() {
+    if (!"ggplot2" %in% loadedNamespaces() || !isTRUE(capabilities("cairo"))) return(FALSE)
+    gg <- asNamespace("ggplot2")
+    # ggplot2 4.x wraps its S7 print method directly under the namespace.
+    from_ggplot <- function(i) {
+      env <- environment(sys.function(i))
+      identical(env, gg) || (!is.null(env) && !identical(env, emptyenv()) && identical(parent.env(env), gg))
+    }
+    if (!any(vapply(seq_len(sys.nframe()), from_ggplot, logical(1L)))) return(FALSE)
+    managed <- active_project()
+    if (has_renv() && !managed) return(FALSE)
+    libs <- .libPaths()
+    if (managed) libs <- libs[1L]
+    # Check both before loading either. Never borrow a host installation
+    # when the project has its own library.
+    if (!all(vapply(names(plot_hooks), plot_package_allowed, logical(1L), libs, managed)) ||
+        !requireNamespace("png", lib.loc = libs, quietly = TRUE) ||
+        !plot_package_allowed("Cairo", libs, managed) ||
+        !requireNamespace("Cairo", lib.loc = libs, quietly = TRUE) ||
+        !isTRUE(Cairo::Cairo.capabilities()[["raster"]])) return(FALSE)
+    Cairo::Cairo(type = "raster", width = 1080, height = 720, res = 120, bg = "white")
+    TRUE
+  }
+
   options(device = function(...) {
-    png_device(file.path(output_dir, "current.png"), ...)
+    path <- file.path(output_dir, "current.png")
+    native_pixels <<- ...length() == 0L && tryCatch(
+      suppressWarnings(suppressMessages(optional_plot_device())), error = function(e) FALSE
+    )
+    if (!native_pixels) png_device(path, ...)
     grDevices::dev.control(displaylist = "enable")
     device <<- grDevices::dev.cur()
     last_plot <<- NULL
   })
 
-  # Reuse the display list already captured for the PNG. replayPlot() can
+  # Base plots can reuse the recorded display list. replayPlot() can
   # also execute recordGraphics expressions and grid grob methods. Only keep
   # known native base-graphics operations with ordinary data arguments.
   vector_formats <- if (isTRUE(capabilities("cairo"))) c("pdf", "svg") else "pdf"
@@ -4027,7 +4093,93 @@ local({
     base
   }
 
-  remember_plot <- function(path, plot) {
+  # ggplot2 builds ordinary gtable pages from named grid primitives. Keep
+  # extension grobs with custom drawing methods on the existing PNG path.
+  simple_grid_tree <- function(tree) {
+    remaining <- 4096L
+    plain <- c("zeroGrob", "text", "rect", "polyline", "lines", "points",
+               "segments", "polygon", "circle", "rastergrob", "gTree")
+    groups <- c("gtable", "absoluteGrob", "titleGrob")
+    visit <- function(node, depth) {
+      remaining <<- remaining - 1L
+      if (remaining < 0L || depth > 24L || typeof(node) != "list") return(FALSE)
+      cls <- attr(node, "class", exact = TRUE)
+      if (!length(cls) ||
+          !(cls[[1L]] %in% plain && identical(cls[-1L], c("grob", "gDesc")) ||
+            cls[[1L]] %in% groups && identical(cls[-1L], c("gTree", "grob", "gDesc")))) return(FALSE)
+      for (field in c("grobs", "children")) {
+        nodes <- .subset2(node, field)
+        if (is.null(nodes)) next
+        if (typeof(nodes) != "list" || length(unclass(nodes)) > remaining) return(FALSE)
+        for (child in unclass(nodes)) if (!visit(child, depth + 1L)) return(FALSE)
+      }
+      TRUE
+    }
+    visit(tree, 0L)
+  }
+
+  # Only a bare ggplot page can replace the normal PNG device copy. Mixed
+  # pages, extra recordGraphics operations and non-grid devices stay bitmap.
+  ggplot_page <- function(plot) {
+    if (!native_pixels || !all(c("grid", "ggplot2") %in% loadedNamespaces())) return(FALSE)
+    page <- unclass(plot)
+    if (length(page) != 3L || length(page[[1L]]) != 3L) return(FALSE)
+    ops <- page[[1L]]
+    if (!identical(ops[[1L]][[1L]], .Call.graphics) ||
+        !identical(as.list(ops[[1L]][[2L]])[[1L]], get("C_palette2", asNamespace("grDevices"))) ||
+        !is.primitive(ops[[2L]][[1L]]) ||
+        !is.primitive(ops[[3L]][[1L]])) return(FALSE)
+    setup <- as.list(ops[[2L]][[2L]])
+    draw <- as.list(ops[[3L]][[2L]])
+    if (!identical(setup[[1L]], quote(requireNamespace("ggplot2", quietly = TRUE))) ||
+        !identical(setup[[3L]], asNamespace("ggplot2")) ||
+        !identical(draw[[1L]], quote(drawGTree(x))) || !identical(draw[[3L]], asNamespace("grid"))) return(FALSE)
+    state <- page[[3L]]
+    if (!identical(attr(state, "pkgName"), "grid") || !identical(state[[2L]], 2L)) return(FALSE)
+    tree <- state[[1L]][[2L]]
+    identical(class(tree), c("gtable", "gTree", "grob", "gDesc")) &&
+      identical(.subset2(tree, "name"), "layout") && simple_grid_tree(tree)
+  }
+
+  capture_native_png <- function(path) {
+    frame <- grDevices::dev.capture(native = TRUE)
+    if (!inherits(frame, "nativeRaster") || !identical(dim(frame), c(720L, 1080L))) return(FALSE)
+    bytes <- png::writePNG(frame, target = raw(), dpi = 120)
+    out <- file(path, "wxb")
+    on.exit(close(out))
+    writeBin(bytes, out)
+    TRUE
+  }
+
+  capture_grid_svg <- function() {
+    tmp <- tempfile("frame-", output_dir, fileext = ".svg")
+    old <- grDevices::dev.cur()
+    target <- NULL
+    on.exit({
+      if (!is.null(target) && target %in% grDevices::dev.list()) grDevices::dev.off(target)
+      if (old != grDevices::dev.cur() && old %in% grDevices::dev.list()) grDevices::dev.set(old)
+      unlink(tmp)
+    })
+    grDevices::dev.copy(function(...) {
+      grDevices::svg(tmp, width = 9, height = 6, onefile = FALSE, bg = "transparent")
+      target <<- grDevices::dev.cur()
+    })
+    grDevices::dev.off(target)
+    target <- NULL
+    if (!identical(Sys.readlink(tmp), "") ||
+        !identical(dirname(normalizePath(tmp)), normalizePath(output_dir))) return("unsupported")
+    size <- file.size(tmp)
+    if (is.na(size) || size <= 0 || size > 2 * 1024^2) return("size")
+    bytes <- readBin(tmp, "raw", n = size)
+    if (length(bytes) != size || any(bytes == as.raw(0))) return("unsupported")
+    text <- rawToChar(bytes)
+    if (grepl("<image", text, fixed = TRUE)) return("raster")
+    if (!validUTF8(text) || !startsWith(text, "<?xml version=") || !grepl("</svg>\\s*$", text, perl = TRUE) ||
+        grepl("(?i)<script|<foreignObject|<!|<\\?xml-|[[:space:]]on[a-z]+=|href=(?!\"#)|url\\((?!#)", text, perl = TRUE)) return("unsupported")
+    bytes
+  }
+
+  remember_plot <- function(path, plot, svg = NULL) {
     reason <- tryCatch(vector_reason(plot), error = function(e) "unsupported")
     bytes <- 0
     if (!nzchar(reason)) {
@@ -4036,6 +4188,8 @@ local({
     }
     # Bound retained data independently of the number of PNGs the user made.
     entry <- if (nzchar(reason)) list(reason = reason, bytes = 0) else list(plot = plot, bytes = bytes)
+    if (is.raw(svg)) entry <- list(svg = svg, bytes = length(svg))
+    if (is.character(svg)) entry <- list(reason = svg, bytes = 0)
     vector_cache[[basename(path)]] <<- entry
     while (length(vector_cache) > 25L ||
            sum(vapply(vector_cache, function(x) x$bytes, numeric(1L))) > 32 * 1024^2) {
@@ -4128,7 +4282,7 @@ local({
   # to whole points. Set only the physical page dimensions on Cairo's root
   # element. Keep its viewBox, paths and other bytes exactly as rendered.
   write_svg_page <- function(source, path, width, height) {
-    input <- file(source, "rb")
+    input <- if (is.raw(source)) rawConnection(source, "rb") else file(source, "rb")
     on.exit(close(input), add = TRUE)
     prefix <- readBin(input, "raw", n = 4096L)
     start <- grepRaw("<svg[[:space:]]", prefix)
@@ -4153,11 +4307,22 @@ local({
       if (!length(bytes)) break
       writeBin(bytes, output)
     }
-    file.size(source) - (end - start + 1L) + nchar(root, type = "bytes")
+    size <- if (is.raw(source)) length(source) else file.size(source)
+    size - (end - start + 1L) + nchar(root, type = "bytes")
   }
 
   export_plot <- function(name, format, width, height) {
     if (!format %in% vector_formats || !name %in% names(vector_cache)) stop("Unknown plot or format")
+    bytes <- vector_cache[[name]][["svg"]]
+    if (is.raw(bytes) && identical(format, "svg")) {
+      path <- tempfile("vector-", output_dir, fileext = ".svg")
+      complete <- FALSE
+      on.exit(if (!complete) unlink(path))
+      expected <- write_svg_page(bytes, path, width, height)
+      if (!isTRUE(file.size(path) == expected)) stop("Invalid vector plot size")
+      complete <- TRUE
+      return(path)
+    }
     plot <- vector_cache[[name]]$plot
     if (is.null(plot)) stop("Plot cannot be exported as vectors")
     # Write only a session-owned temporary file. The desktop validates it
@@ -4205,14 +4370,23 @@ local({
     current <- tryCatch(base_plot_snapshot(current), error = function(e) current)
     if (identical(current, last_plot) || is.null(current[[1L]])) return(invisible(NULL))
     path <- tempfile("plot-", output_dir, fileext = ".png")
-    grDevices::dev.copy(png_device, path)
-    grDevices::dev.off()
+    svg <- NULL
+    # Save native pixels first. Capture the SVG instead of copying to a
+    # second PNG device, so this never adds a display-list evaluation.
+    # Even an SVG failure retains the complete PNG. Later exports only
+    # read cached bytes, never a live grob or a recorded grid operation.
+    if (tryCatch(ggplot_page(current) && capture_native_png(path), error = function(e) FALSE)) {
+      svg <- tryCatch(capture_grid_svg(), error = function(e) "unsupported")
+    } else {
+      grDevices::dev.copy(png_device, path)
+      grDevices::dev.off()
+    }
     last_plot <<- current
     # par() records graphics state before drawing. A copy of that state
     # alone does not produce a PNG and must not invalidate the session.
     if (file.exists(path)) {
       plots[[length(plots) + 1L]] <<- path
-      remember_plot(path, current)
+      remember_plot(path, current, svg)
       if (!is.null(active_plot_source)) plot_sources[[basename(path)]] <<- active_plot_source
     }
   }
@@ -7582,7 +7756,13 @@ local({
         available <- reasons <- structure(list(), names = character())
         for (key in names(vector_cache)) {
           item <- vector_cache[[key]]
-          if (is.null(item$plot)) reasons[[key]] <- item$reason else available[[key]] <- as.list(vector_formats)
+          if (is.raw(item$svg)) {
+            available[[key]] <- list("svg")
+          } else if (is.null(item$plot)) {
+            reasons[[key]] <- item$reason
+          } else {
+            available[[key]] <- as.list(vector_formats)
+          }
         }
         reply$vectorPlots <<- available
         reply$vectorPlotReasons <<- reasons

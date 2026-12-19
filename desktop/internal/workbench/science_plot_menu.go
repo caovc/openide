@@ -81,6 +81,9 @@ func (a *App) sciencePlotFormatProblem(p *project, source string, format science
 	if format == plotSVG && slices.Contains(formats, string(plotPDF)) {
 		return i18n.Shared(lang, "desktop.science.viewer.vectorNoCairo")
 	}
+	if format == plotPDF && slices.Contains(formats, string(plotSVG)) {
+		return i18n.Shared(lang, "desktop.science.viewer.vectorSVGOnly")
+	}
 	switch s.vectorPlotReasons[name] {
 	case "raster":
 		return i18n.Shared(lang, "desktop.science.viewer.vectorRaster")

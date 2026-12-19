@@ -65,8 +65,9 @@ function fixture(t, replyPrefix = "", { baseLibraries = false, env: extraEnv = {
     assert.equal(replies.pop().ok, true);
     return replies;
   }
-  function open() {
-    const child = spawn("Rscript", ["--vanilla", service, output], {
+  function open(startup = "") {
+    const entry = startup ? ["-e", startup + "; source(" + JSON.stringify(service) + ")"] : [service];
+    const child = spawn("Rscript", ["--vanilla", ...entry, output], {
       cwd: project, env, stdio: ["pipe", "pipe", "pipe"],
     });
     let stderr = "";
@@ -3917,7 +3918,9 @@ test("a base plot following ggplot2 exports without replaying the gtable", { tim
     const gg = await session.send(execute('print(ggplot2::ggplot(mtcars, ggplot2::aes(wt, mpg)) + ggplot2::geom_point())'));
     assert.ok(gg.ok, gg.error);
     assert.equal(gg.plots.length, 1);
-    assert.equal(gg.vectorPlotReasons[basename(gg.plots[0])], "unsupported");
+    const ggName = basename(gg.plots[0]);
+    if (gg.vectorPlots[ggName]) assert.deepEqual(gg.vectorPlots[ggName], ["svg"]);
+    else assert.equal(gg.vectorPlotReasons[ggName], "unsupported");
     const page = await session.send(execute("plot(1:3, type = 'l')"));
     assert.ok(page.ok, page.error);
     assert.equal(page.plots.length, 1);
@@ -3926,6 +3929,134 @@ test("a base plot following ggplot2 exports without replaying the gtable", { tim
     const exported = await session.send({ op: "exportPlot", name, format: "pdf", width: 4, height: 3 });
     assert.ok(exported.ok, exported.error);
     assertPagePoints(pdfPagePoints(exported.plotExport), 4, 3);
+  } finally {
+    await session.stop();
+  }
+});
+
+async function hasGGPlotCapture(session) {
+  const available = await session.send(execute(`
+    cat(isTRUE(capabilities("cairo")) && all(vapply(c("ggplot2", "Cairo", "png"),
+      function(pkg) length(find.package(pkg, quiet = TRUE)) > 0L, logical(1L))))`));
+  assert.ok(available.ok, available.error);
+  return available.output.trim() === "TRUE";
+}
+
+test("ggplot SVG keeps native pixels, transparency and earlier pages without replaying a grob", { timeout: 60000 }, async t => {
+  const { open, project } = fixture(t);
+  const session = open();
+  try {
+    if (!await hasGGPlotCapture(session)) return t.skip("requires ggplot2, Cairo and png");
+    const draw = await session.send(execute(`
+      library(ggplot2)
+      library(grid)
+      g <- ggplot(mtcars, aes(wt, mpg)) + geom_point(alpha = 0.25, size = 4) +
+        theme_void() + theme(plot.background = element_rect(fill = "transparent", colour = NA))
+      set.seed(77)
+      rng <- .Random.seed
+      attached <- search()
+      print(g)
+      stopifnot(identical(rng, .Random.seed), identical(attached, search()),
+                isTRUE(all.equal(dev.size("in"), c(9, 6))))`));
+    assert.ok(draw.ok, draw.error);
+    assert.equal(draw.plots.length, 1);
+    const name = basename(draw.plots[0]);
+    const png = readFileSync(draw.plots[0]);
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1080, 720]);
+    assert.deepEqual(draw.vectorPlots[name], ["svg"]);
+    const request = { op: "exportPlot", name, format: "svg", width: 8.27, height: 11.69 };
+    const vector = await session.send(request);
+    assert.ok(vector.ok, vector.error);
+    const svg = readFileSync(vector.plotExport, "utf8");
+    assertPagePoints(svgPagePoints(vector.plotExport), 8.27, 11.69);
+    assert.ok(svg.includes("<path ") && !svg.includes("<image "));
+    assert.match(svg, /opacity[=:"\s]+0\.25/);
+    assert.equal((await session.send({ ...request, format: "pdf" })).ok, false);
+    const mixed = await session.send(execute('grid::grid.text("new layer")'));
+    assert.ok(mixed.ok, mixed.error);
+    assert.equal(mixed.vectorPlots[basename(mixed.plots[0])], undefined);
+    const custom = await session.send(execute(`
+      drawDetails.tracked <- function(x, recording) {
+        cat("x", file = "calls", append = TRUE)
+        grid::grid.text("custom")
+      }
+      print(g + annotation_custom(grob(cl = "tracked")))`));
+    assert.ok(custom.ok, custom.error);
+    const customName = basename(custom.plots[0]);
+    assert.equal(custom.vectorPlotReasons[customName], "unsupported");
+    const callback = join(project, "calls");
+    const hits = readFileSync(callback, "utf8");
+    assert.ok(hits.length > 0 && hits.length <= 2);
+    assert.equal((await session.send({ ...request, name: customName })).ok, false);
+    const earlier = await session.send(request);
+    assert.ok(earlier.ok, earlier.error);
+    assert.equal(readFileSync(earlier.plotExport, "utf8"), svg);
+    assert.deepEqual(readFileSync(draw.plots[0]), png);
+    assert.equal(readFileSync(callback, "utf8"), hits);
+    const raster = await session.send(execute('print(g + annotation_raster(matrix("red", 2, 3), 2, 4, 10, 30))'));
+    assert.ok(raster.ok, raster.error);
+    assert.equal(raster.vectorPlots[basename(raster.plots[0])], undefined);
+    assert.ok(readFileSync(raster.plots[0]).length > 100);
+  } finally {
+    await session.stop();
+  }
+});
+
+test("ggplot capture leaves existing devices, load hooks and new project libraries alone", { timeout: 60000 }, async t => {
+  const { open, project } = fixture(t);
+  const session = open();
+  try {
+    if (!await hasGGPlotCapture(session)) return t.skip("requires ggplot2, Cairo and png");
+    const plot = async code => {
+      const reply = await session.send(execute(code));
+      assert.ok(reply.ok, reply.error);
+      assert.equal(reply.plots.length, 1);
+      assert.ok(readFileSync(reply.plots[0]).length > 100);
+      assert.equal(reply.vectorPlots[basename(reply.plots[0])], undefined);
+    };
+    const base = await session.send(execute(`
+      library(ggplot2)
+      g <- ggplot(mtcars, aes(wt, mpg)) + geom_point()
+      plot(1:4)
+      original <- dev.cur()
+      stopifnot(!"Cairo" %in% loadedNamespaces())`));
+    assert.ok(base.ok, base.error);
+    await plot('print(g); stopifnot(identical(original, dev.cur()))');
+    await plot(`
+      invisible(dev.off())
+      hook <- packageEvent("Cairo", "onLoad")
+      old <- getHook(hook)
+      setHook(hook, function(...) cat("hook", file = "loaded"))
+      print(g)
+      stopifnot(!"Cairo" %in% loadedNamespaces())`);
+    assert.equal(existsSync(join(project, "loaded")), false);
+    await plot(`
+      invisible(dev.off())
+      setHook(hook, old, action = "replace")
+      dir.create("project-lib")
+      stopifnot(file.copy(find.package("Cairo"), "project-lib", recursive = TRUE))
+      .libPaths(c("project-lib", .libPaths()))
+      print(g)
+      stopifnot(!"Cairo" %in% loadedNamespaces())`);
+  } finally {
+    await session.stop();
+  }
+});
+
+test("ggplot capture rejects load hooks registered before the dispatcher starts", { timeout: 40000 }, async t => {
+  const { open, project } = fixture(t);
+  const session = open('setHook(packageEvent("png", "onLoad"), function(...) cat("hook", file = "loaded"))');
+  try {
+    if (!await hasGGPlotCapture(session)) return t.skip("requires ggplot2, Cairo and png");
+    const page = await session.send(execute(`
+      library(ggplot2)
+      print(ggplot(mtcars, aes(wt, mpg)) + geom_point())
+      stopifnot(!any(c("png", "Cairo") %in% loadedNamespaces()))`));
+    assert.ok(page.ok, page.error);
+    assert.equal(page.plots.length, 1);
+    assert.ok(readFileSync(page.plots[0]).length > 100);
+    assert.equal(page.vectorPlots[basename(page.plots[0])], undefined);
+    assert.equal(existsSync(join(project, "loaded")), false);
   } finally {
     await session.stop();
   }

@@ -400,6 +400,7 @@ func TestSciencePlotExportUnavailableExplains(t *testing.T) {
 		"desktop.science.viewer.exportPreview",
 		"desktop.science.viewer.exportSizeInvalid",
 		"desktop.science.viewer.vectorPage",
+		"desktop.science.viewer.vectorSVGOnly",
 		"desktop.science.viewer.sourceKept",
 	} {
 		en := sciencePlotFeatureText(t, "en-US", key)
@@ -427,7 +428,14 @@ func TestSciencePlotExportUnavailableExplains(t *testing.T) {
 		t.Fatalf("grid or ggplot: got %q want %q", got, want)
 	}
 	p.science.vectorPlotReasons = nil
-	p.science.vectorPlots = map[string][]string{name: {"pdf", "svg"}}
+	p.science.vectorPlots = map[string][]string{name: {"svg"}}
+	if got, want := a.sciencePlotSizeProblem(p, source, plotPDF, spec), i18n.Shared(a.language(), "desktop.science.viewer.vectorSVGOnly"); got != want || want == "" {
+		t.Fatalf("PDF on an SVG-only page: got %q want %q", got, want)
+	}
+	if got := a.sciencePlotSizeProblem(p, source, plotSVG, spec); got != "" {
+		t.Fatalf("available SVG rejected: %q", got)
+	}
+	p.science.vectorPlots[name] = []string{"pdf", "svg"}
 	spec.Width, spec.Height, spec.DPI = 480, 360, 120
 	if got := a.sciencePlotSizeProblem(p, source, plotPDF, spec); got != "" {
 		t.Fatalf("custom vector page rejected: %q", got)
