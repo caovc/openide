@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -136,13 +137,33 @@ func perfOpenTree(b *testing.B, h *harness, rows int) (*project, *treeNode) {
 		return nil
 	}
 	big := find("big")
+	h.treeAtRest(p)
+	// Report the one-time cost of opening "big" separately. The listing
+	// starts a background request for the presentation of all its rows.
+	// Its reply belongs to this setup, even if the rows are already visible.
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	start := time.Now()
 	h.app.toggleFolder(p, big)
 	h.await("big listing", func() bool {
 		perfPaint(b, h)
 		return big.listed && perfTreeReady(p)
 	})
+	h.treeAtRest(p)
+	perfPaint(b, h)
+	elapsed := time.Since(start)
+	runtime.ReadMemStats(&after)
+	// The first b.Loop call resets all metrics, so publish these after it.
+	b.Cleanup(func() {
+		b.ReportMetric(float64(elapsed)/float64(time.Millisecond), "load-ms")
+		b.ReportMetric(float64(after.TotalAlloc-before.TotalAlloc), "load-B")
+		b.ReportMetric(float64(after.Mallocs-before.Mallocs), "load-allocs")
+	})
 	if got := len(p.tree.rows); got < rows {
 		b.Fatalf("the tree shows %d rows, want at least %d", got, rows)
+	}
+	if _, ok := p.indexing.presentation["big/file00000.txt"]; !ok {
+		b.Fatal("the tree has no presentation for the first file in big")
 	}
 	return p, find("pkg")
 }
