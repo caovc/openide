@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
@@ -39,7 +40,8 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 		v = nil
 	}
 	ready := !d.view.IsComposing() && !a.closingProject && !p.trust.asking && !p.science.sasFlowView.locked()
-	canRun := ready && !p.science.busy
+	rendering := v != nil && v.render != nil
+	canRun := ready && !p.science.busy && !rendering
 	withKeys := func(label string, chord keymap.Chord) string {
 		return i18n.SharedFormat(lang, "desktop.science.rExecution.actionKeys", map[string]string{
 			"action": label, "keys": shortcuts.Keycaps(chord),
@@ -90,11 +92,11 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 		ui.Row(c.Part("actions")).FillWidth().Height(30).Items(ui.Center).Gap(3).PadX(5).Children(func() {
 			current := i18n.Shared(lang, "desktop.science.chunk.current")
 			playKeys := keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierShift, Key: gfx.KeyEnter}
-			button("run", current, withKeys(current, playKeys), icons.Play, c.AtLeast(ui.Width(310)), canRun, func() {
+			button("run", current, withKeys(current, playKeys), icons.Play, c.AtLeast(ui.Width(355)), canRun, func() {
 				a.startScienceRChunks(p, d, "chunkSource")
 			})
 			above := i18n.Shared(lang, "desktop.science.chunk.above")
-			button("above", above, above, icons.ArrowUp, c.AtLeast(ui.Width(470)), canRun, func() {
+			button("above", above, above, icons.ArrowUp, c.AtLeast(ui.Width(525)), canRun, func() {
 				a.startScienceRChunks(p, d, "chunksAbove")
 			})
 			ui.Row(c).Size(1, 14).Shrink(0).Background(a.colors.Line)
@@ -102,10 +104,15 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 			insertKeys := keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt, Char: 'i'}
 			// On a failed run, prioritize the error location over the
 			// insertion caption. Keep the insert icon available at all sizes.
-			showInsert := c.AtLeast(ui.Width(620)) && (v == nil || v.errorLine == 0 || c.AtLeast(ui.Width(920)))
+			showInsert := c.AtLeast(ui.Width(780)) && (v == nil || v.errorLine == 0 || c.AtLeast(ui.Width(920)))
 			button("insert", insert, withKeys(insert, insertKeys), icons.Plus, showInsert, ready, func() {
 				a.insertScienceRChunk(p, d)
 			})
+			showPreview := c.AtLeast(ui.Width(560)) && (v == nil || v.errorLine == 0 || c.AtLeast(ui.Width(780)))
+			button("preview", i18n.Shared(lang, "desktop.science.render.preview"), i18n.Shared(lang, "desktop.science.render.hint"),
+				icons.FileOutput, showPreview, canRun && p.science.render == nil, func() {
+					a.startScienceRChunks(p, d, "previewHTML")
+				})
 			ui.Spacer(c)
 			if v != nil && v.run != nil && p.science.busy && p.science.interrupt != nil {
 				interrupt := p.science.interrupt
@@ -115,7 +122,7 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 			}
 			if v != nil && v.errorLine > 0 {
 				jump := i18n.Shared(lang, "desktop.science.chunk.jump")
-				button("jump", jump, jump, icons.CircleAlert, c.AtLeast(ui.Width(620)), ready, func() {
+				button("jump", jump, jump, icons.CircleAlert, c.AtLeast(ui.Width(645)), ready, func() {
 					if v == d.rChunks && v.current(p, d) && v.errorLine > 0 {
 						at := d.view.TextSnapshot().LineStart(v.errorLine - 1)
 						d.view.SetSelection(at, at)
@@ -123,7 +130,7 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 				})
 			}
 			inspect := i18n.Shared(lang, "desktop.science.chunk.inspect")
-			button("inspect", inspect, i18n.Shared(lang, "desktop.science.chunk.inspectHint"), icons.Info, c.AtLeast(ui.Width(760)), canRun, func() {
+			button("inspect", inspect, i18n.Shared(lang, "desktop.science.chunk.inspectHint"), icons.Info, c.AtLeast(ui.Width(960)), canRun, func() {
 				a.startScienceRChunks(p, d, "renderEngine")
 			})
 			clearOutput := i18n.Shared(lang, "desktop.science.chunk.clear")
@@ -133,6 +140,32 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 				}
 			})
 		})
+		if rendering || v != nil && v.preview != nil && slices.Contains(p.science.renderPaths, v.preview.path) {
+			ui.Row(c.Part("render")).FillWidth().Height(28).Items(ui.Center).Gap(6).PadX(8).Children(func() {
+				if rendering {
+					job := v.render
+					ui.Text(c, i18n.Shared(lang, "desktop.science.render.running")).Color(a.colors.Subtle).
+						FontSize(a.theme.Metrics.FontSizeS).Grow(1).MinWidth(0).Ellipsis()
+					if a.runToolButton(c.Part("stop-render"), i18n.Shared(lang, "desktop.science.render.stop"), icons.Square, a.theme.Danger, job.stopped) {
+						c.After(func() {
+							a.performed("science.render.stop", surfaceButton)
+							job.stop()
+						})
+					}
+				} else {
+					ui.Text(c, i18n.Shared(lang, "desktop.science.render.success")).Color(a.colors.Success).
+						FontSize(a.theme.Metrics.FontSizeS).Grow(1).MinWidth(0).Ellipsis()
+					if v.renderLog && v.result != "" {
+						log := i18n.Shared(lang, "desktop.science.render.log")
+						button("log", log, log, icons.ScrollText, false, ready, func() { v.logOpen = !v.logOpen })
+					}
+					save := i18n.Shared(lang, "desktop.science.render.save")
+					button("save", save, save, icons.Save, c.AtLeast(ui.Width(365)), ready && !v.savingPreview, func() {
+						a.saveScienceRPreview(p, d, v)
+					})
+				}
+			})
+		}
 		if v != nil && v.engine != nil {
 			ui.Row(c.Part("engine")).FillWidth().Height(26).Items(ui.Center).Gap(6).PadX(8).Children(func() {
 				color := a.colors.Subtle
@@ -149,9 +182,16 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 				}
 			})
 		}
-		if v != nil && v.result != "" {
-			ui.Column(c.Part("result")).FillWidth().Height(90).Shrink(0).Clip().Background(a.colors.Panel).Children(func() {
+		if v != nil && v.result != "" && (!v.renderLog || v.logOpen) {
+			height := float32(106)
+			if v.renderLog {
+				height = 132
+			}
+			ui.Column(c.Part("result")).FillWidth().Height(height).Shrink(0).Clip().Background(a.colors.Panel).Children(func() {
 				label := i18n.Shared(lang, "desktop.science.chunk.output")
+				if v.renderLog {
+					label = i18n.Shared(lang, "desktop.science.render.log")
+				}
 				a.scienceOutput(c, p, &v.output, v.result, "", label, "")
 			})
 		}

@@ -175,6 +175,8 @@ func (a *App) parkActiveRSession(p *project) {
 	}
 	s.noteActiveArkDirectory()
 	s.noteRSessionVersion()
+	s.render.stop()
+	s.render = nil
 	// Keep only paths and the user's selection while away. A pending decoder
 	// or HTML preview belongs to the painted view and must not bind to its
 	// replacement. Already opened browser tabs keep their bounded sites.

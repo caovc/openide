@@ -245,6 +245,8 @@ func (a *App) receiveScienceRChunk(p *project, req datasession.Request, reply da
 			v.engine = info
 			if info.Engine == "" {
 				a.operationRejected("science_chunk", "missing_renderer")
+			} else if run.preview {
+				a.startScienceRRender(p, d, v, run)
 			}
 		} else {
 			a.operationRejected("science_chunk", "render_source_changed")

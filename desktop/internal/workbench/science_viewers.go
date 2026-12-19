@@ -33,6 +33,8 @@ type scienceViewers struct {
 	widgetHistoryOpen             bool
 	widgetPreview                 *scienceWidgetPreview
 	widgetBrowsers                map[string]*scienceBrowserSite
+	render                        *scienceRRender
+	renderPaths                   []string
 }
 
 const (
@@ -53,6 +55,7 @@ func (v *scienceViewers) updatePlotVectors(formats map[string][]string, reasons 
 }
 
 func (v *scienceViewers) close() {
+	v.render.stop()
 	if v.plotExport != nil {
 		v.plotExport.cancel()
 	}

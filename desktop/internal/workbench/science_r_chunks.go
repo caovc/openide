@@ -26,6 +26,11 @@ type scienceRChunks struct {
 	path              string
 	run               *scienceRChunkRun
 	engine            *datasession.RenderEngine
+	render            *scienceRRender
+	preview           *scienceRRenderResult
+	renderLog         bool
+	logOpen           bool
+	savingPreview     bool
 	result            string
 	output            scienceTranscript
 	errorLine         int
@@ -36,6 +41,7 @@ type scienceRChunkRun struct {
 	anchor, caret int
 	relative, op  string
 	chunks        []datasession.RChunk
+	preview       bool
 }
 
 func scienceRChunkDocument(p *project, d *document) bool {
@@ -54,6 +60,7 @@ func (v *scienceRChunks) current(p *project, d *document) bool {
 
 func (v *scienceRChunks) clear() {
 	v.output.clear(&v.result)
+	v.renderLog, v.logOpen = false, false
 	v.errorLine = 0
 }
 
@@ -127,6 +134,15 @@ func (a *App) startScienceRChunks(p *project, d *document, op string) {
 		p.trust.asking || a.closingProject || d.view.IsComposing() || p.science.sasFlowView.locked() {
 		return
 	}
+	preview := op == "previewHTML"
+	if preview {
+		op = "renderEngine"
+	}
+	if preview && p.science.render != nil || d.rChunks.current(p, d) && d.rChunks.render != nil {
+		a.operationRejected("science_render", "busy")
+		a.notify(i18n.Shared(a.language(), "desktop.science.render.busy"))
+		return
+	}
 	if p.science.busy {
 		a.operationRejected("science_chunk", "busy")
 		a.notify(i18n.Shared(a.language(), "desktop.science.busy"))
@@ -182,7 +198,7 @@ func (a *App) startScienceRChunks(p *project, d *document, op string) {
 			d.rChunks = &scienceRChunks{token: token, generation: p.science.rGeneration, path: path, revision: revision}
 		}
 		v := d.rChunks
-		v.run = &scienceRChunkRun{snapshot: source, anchor: anchor, caret: caret, relative: relative}
+		v.run = &scienceRChunkRun{snapshot: source, anchor: anchor, caret: caret, relative: relative, preview: preview}
 		a.sendScienceRChunk(p, d, req)
 	}
 	a.requireProjectTrust(p, func() {

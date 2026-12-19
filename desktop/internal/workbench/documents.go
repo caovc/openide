@@ -650,6 +650,7 @@ func (a *App) placeDocumentOf(p *project, path, name string, content editorview.
 		Notify:  a.invalidator.Invalidate,
 		Save:    func() { a.saveDocument(p, id) },
 		OnEdit: func(edit editorview.Edit) {
+			d.rChunks.cancelRender()
 			a.documentEdited(p, d, edit)
 			a.mirrorDocumentEdit(p, d, edit)
 		},
@@ -1369,6 +1370,7 @@ func (d *document) caretView() *editorview.View {
 }
 
 func (d *document) closeEditorView() {
+	d.rChunks.cancelRender()
 	if d.rRun != nil {
 		if d.rRun.cancel != nil {
 			d.rRun.cancel()

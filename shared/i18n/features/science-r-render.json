@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.render.preview",
+      "description": "Render a fresh HTML copy of a saved R document.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.render.hint",
+      "description": "Explain how a preview runs the document.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.render.busy",
+      "description": "Another document is already rendering in this R session.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.render.running",
+      "description": "Rendering progress in the editor.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.render.stop",
+      "description": "Stop an active document renderer.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.render.stopped",
+      "description": "Render cancellation outcome.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.render.success",
+      "description": "Rendered document is available in the Viewer.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.render.failed",
+      "description": "Failed document render.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.render.tools",
+      "description": "Renderer executable was missing or could not be used.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.render.large",
+      "description": "Rendered output exceeds the Viewer limit.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.render.timeout",
+      "description": "The rendering process exceeded its time limit.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.render.save",
+      "description": "Save a verified HTML preview without running the document again.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.render.saveFailed",
+      "description": "The file path or previous preview could not be used.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.render.saved",
+      "description": "Confirm export of one HTML report.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.render.log",
+      "description": "Accessible label for the document render log.",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.render.preview": "Render HTML",
+      "desktop.science.render.hint": "Run the saved document in a separate process and preview HTML in the Viewer. Document code can change files.",
+      "desktop.science.render.busy": "A document is already rendering in this R session.",
+      "desktop.science.render.running": "Rendering HTML…",
+      "desktop.science.render.stop": "Stop rendering",
+      "desktop.science.render.stopped": "Rendering stopped.",
+      "desktop.science.render.success": "HTML preview ready",
+      "desktop.science.render.failed": "Could not render HTML. Check the render log and document settings.",
+      "desktop.science.render.tools": "Check the R interpreter and renderer installation.",
+      "desktop.science.render.large": "The HTML preview exceeds 8 MiB. Reduce the size of embedded resources.",
+      "desktop.science.render.timeout": "Rendering exceeded 5 minutes and stopped.",
+      "desktop.science.render.save": "Save HTML as…",
+      "desktop.science.render.saveFailed": "Could not save the preview. Check the file and choose an HTML destination.",
+      "desktop.science.render.saved": "Saved {name}",
+      "desktop.science.render.log": "Render log"
+    },
+    "zh-CN": {
+      "desktop.science.render.preview": "渲染 HTML",
+      "desktop.science.render.hint": "在独立进程中运行已保存的文档，并在查看器预览 HTML。文档中的代码可能会修改文件。",
+      "desktop.science.render.busy": "当前 R 会话正在渲染其他文档。",
+      "desktop.science.render.running": "正在渲染 HTML…",
+      "desktop.science.render.stop": "停止渲染",
+      "desktop.science.render.stopped": "已停止渲染。",
+      "desktop.science.render.success": "HTML 预览已生成",
+      "desktop.science.render.failed": "无法渲染 HTML。请检查渲染日志和文档设置。",
+      "desktop.science.render.tools": "请检查 R 解释器和渲染工具的安装情况。",
+      "desktop.science.render.large": "HTML 预览超过 8 MiB。请减小嵌入资源的大小。",
+      "desktop.science.render.timeout": "渲染超过 5 分钟，已停止。",
+      "desktop.science.render.save": "另存 HTML…",
+      "desktop.science.render.saveFailed": "无法保存预览。请检查文件，并选择 HTML 文件作为目标。",
+      "desktop.science.render.saved": "已保存 {name}",
+      "desktop.science.render.log": "渲染日志"
+    }
+  }
+}
