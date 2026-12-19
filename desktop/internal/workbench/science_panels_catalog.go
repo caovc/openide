@@ -295,6 +295,9 @@ func (a *App) scienceEnvironmentMenu(c ui.C, p *project) {
 		return
 	}
 	ui.Menu(c, anchor, &s.panels.environmentMenu, func(menu *ui.MenuItems) {
+		if menu.Item(i18n.Shared(lang, "desktop.science.sources.title")).Disabled(p.standalone || p.remote != nil).Clicked() {
+			c.After(func() { a.openPackageSources(p) })
+		}
 		if menu.Item(i18n.Shared(lang, "desktop.science.panels.renvStatus")).Clicked() {
 			c.After(func() { a.sendScience(p, datasession.Request{Op: "renvStatus"}) })
 		}
@@ -335,6 +338,10 @@ func (a *App) sciencePackageConfirmation(c ui.C, p *project) {
 	}
 	if request.Op == "upgrade" {
 		a.sciencePackageUpdateDialog(c, p)
+		return
+	}
+	if request.Op == "packageSources" {
+		a.sciencePackageSourcesDialog(c, p)
 		return
 	}
 	if request.Op == "install" {

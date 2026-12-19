@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.sources.title",
+      "description": "R package repositories. Package repositories",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sources.configured",
+      "description": "R package repositories. OpenIDE settings",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sources.explicit",
+      "description": "R package repositories. Suggestions follow this order. R uses these repositories for installs and updates.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sources.session",
+      "description": "R package repositories. Suggestions use cloud.r-project.org. Installs and updates use the current R session’s repositories.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sources.project",
+      "description": "R package repositories. Project snapshot · Read-only",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sources.hint",
+      "description": "R package repositories. The project records these repositories in renv.lock. Editing settings leaves the snapshot unchanged. Only HTTPS hosts are shown.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sources.loading",
+      "description": "R package repositories. Reading the project snapshot…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sources.missing",
+      "description": "R package repositories. No lockfile at this location.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sources.empty",
+      "description": "R package repositories. No repositories recorded in this snapshot.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sources.private",
+      "description": "R package repositories. Address hidden",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sources.match",
+      "description": "R package repositories. Settings #{number}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "number": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.sources.other",
+      "description": "R package repositories. Outside settings",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sources.profileError",
+      "description": "R package repositories. Cannot read renv/profile. Check the file and profile name.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sources.lockError",
+      "description": "R package repositories. Cannot read this lockfile. Check permissions and links in its path.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sources.formatError",
+      "description": "R package repositories. Invalid renv.lock. Check R.Repositories in the project snapshot.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sources.limitError",
+      "description": "R package repositories. Inspection supports lockfiles up to 4 MiB and 64 repositories.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.sources.title": "Package repositories",
+      "desktop.science.sources.configured": "OpenIDE settings",
+      "desktop.science.sources.explicit": "Suggestions follow this order. R uses these repositories for installs and updates.",
+      "desktop.science.sources.session": "Suggestions use cloud.r-project.org. Installs and updates use the current R session’s repositories.",
+      "desktop.science.sources.project": "Project snapshot · Read-only",
+      "desktop.science.sources.hint": "The project records these repositories in renv.lock. Editing settings leaves the snapshot unchanged. Only HTTPS hosts are shown.",
+      "desktop.science.sources.loading": "Reading the project snapshot…",
+      "desktop.science.sources.missing": "No lockfile at this location.",
+      "desktop.science.sources.empty": "No repositories recorded in this snapshot.",
+      "desktop.science.sources.private": "Address hidden",
+      "desktop.science.sources.match": "Settings #{number}",
+      "desktop.science.sources.other": "Outside settings",
+      "desktop.science.sources.profileError": "Cannot read renv/profile. Check the file and profile name.",
+      "desktop.science.sources.lockError": "Cannot read this lockfile. Check permissions and links in its path.",
+      "desktop.science.sources.formatError": "Invalid renv.lock. Check R.Repositories in the project snapshot.",
+      "desktop.science.sources.limitError": "Inspection supports lockfiles up to 4 MiB and 64 repositories."
+    },
+    "zh-CN": {
+      "desktop.science.sources.title": "包源",
+      "desktop.science.sources.configured": "OpenIDE 设置",
+      "desktop.science.sources.explicit": "候选包按以下顺序去重，R 从这些包源安装和更新包。",
+      "desktop.science.sources.session": "候选包来自 cloud.r-project.org，安装和更新使用当前 R 会话的包源。",
+      "desktop.science.sources.project": "项目快照 · 只读",
+      "desktop.science.sources.hint": "这些包源记录在项目的 renv.lock 中。更改设置不会改写快照。仅显示 HTTPS 主机名。",
+      "desktop.science.sources.loading": "正在读取项目快照…",
+      "desktop.science.sources.missing": "此位置没有锁文件。",
+      "desktop.science.sources.empty": "此快照未记录包源。",
+      "desktop.science.sources.private": "地址已隐藏",
+      "desktop.science.sources.match": "设置第 {number} 项",
+      "desktop.science.sources.other": "未在设置中",
+      "desktop.science.sources.profileError": "无法读取 renv/profile。请检查该文件和配置名称。",
+      "desktop.science.sources.lockError": "无法读取此锁文件。请检查权限和路径中的链接。",
+      "desktop.science.sources.formatError": "renv.lock 格式无效。请检查项目快照中的 R.Repositories。",
+      "desktop.science.sources.limitError": "仅支持检查不超过 4 MiB、最多记录 64 个包源的锁文件。"
+    }
+  }
+}

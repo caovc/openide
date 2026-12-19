@@ -44,6 +44,7 @@ type sciencePackageInstaller struct {
 	applied      string
 	matches      []int
 	installed    map[string]bool
+	sources      *sciencePackageSourceDialog
 }
 
 func packageSeparators(r rune) bool {
