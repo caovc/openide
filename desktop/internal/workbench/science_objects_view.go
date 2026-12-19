@@ -86,15 +86,24 @@ func (a *App) scienceObjectBar(c ui.C, p *project, find func(datasession.Request
 			})
 		}
 	}
+	stacked := !c.AtLeast(ui.Width(222))
+	manage := func() {
+		a.scienceImportButton(c, p)
+		a.scienceObjectClearButton(c, p)
+	}
 	if isR {
 		bar(c.Part("environment-bar")).Children(func() {
 			a.scienceObjectPicker(c, p)
-			a.scienceImportButton(c, p)
-			a.scienceObjectClearButton(c, p)
+			if !stacked {
+				manage()
+			}
 			refresh()
 		})
 	}
 	controls := func() {
+		if stacked && isR {
+			manage()
+		}
 		if _, clicked := a.toolIconButton(c.Part("collapse"), i18n.Shared(lang, "desktop.science.objects.collapse"), icons.ChevronsDownUp, false, !v.expanded); clicked {
 			a.performed("science.objects.collapseAll", surfaceButton)
 			v.collapseAll()
@@ -108,11 +117,11 @@ func (a *App) scienceObjectBar(c ui.C, p *project, find func(datasession.Request
 			refresh()
 		}
 	}
-	if c.AtLeast(ui.Width(222)) {
+	if !stacked {
 		bar(c.Part("toolbar")).Children(func() { search(); controls() })
 	} else {
 		bar(c.Part("search")).Children(search)
-		bar(c.Part("toolbar")).Height(shellHideSize + 4).Justify(ui.End).Children(controls)
+		bar(c.Part("toolbar")).Height(shellHideSize + 4).Gap(4).Justify(ui.End).Children(controls)
 	}
 	if scienceRprojVisible(p) {
 		a.ensureScienceRproj(p)
@@ -123,20 +132,9 @@ func (a *App) scienceObjectBar(c ui.C, p *project, find func(datasession.Request
 		message := i18n.SharedFormat(lang, "desktop.science.objects.matches", map[string]string{
 			"matches": strconv.Itoa(v.matches), "loaded": strconv.Itoa(len(v.rows)),
 		})
-		if find != nil && v.objectFindNextReady() {
-			ui.Row(c.Part("find-next-row")).FillWidth().PadX(8).PadY(3).Items(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, message).Grow(1).Basis(0).MinWidth(0).Ellipsis().EllipsisTooltip(true).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
-				disabled := s.busy || v.pending != 0 || v.findToken != 0
-				if _, clicked := a.toolIconButton(c.Part("find-next"), i18n.Shared(lang, "desktop.science.objects.findNext"), icons.ChevronRight, false, disabled); clicked {
-					c.After(func() {
-						if req, ok := v.objectFindNext(s.busy); ok {
-							find(req)
-						}
-					})
-				}
-			})
-		} else {
-			ui.Text(c, message).PadX(8).PadY(3).FillWidth().MinWidth(0).Ellipsis().EllipsisTooltip(true).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
+		ui.Text(c, message).PadX(8).PadY(3).FillWidth().MinWidth(0).Ellipsis().EllipsisTooltip(true).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
+		if isR && find != nil && v.findPositions != nil {
+			a.scienceObjectFindBar(c, p, find)
 		}
 	}
 	if v.findTruncated {
@@ -147,13 +145,73 @@ func (a *App) scienceObjectBar(c ui.C, p *project, find func(datasession.Request
 	}
 	ui.Divider(c)
 	// A name, type, or summary past the loaded page is one objectFind. The
-	// session scans; this paint only records a new query. Another page waits
-	// for the next-page control. AfterPaint does not run for typing.
+	// session scans; this paint only records a new query. Further pages wait
+	// for an explicit click. AfterPaint does not run for typing.
 	if find != nil && s.active() == &integrations.R {
 		if req, ok := v.objectFindRequest(s.busy); ok {
 			find(req)
 		}
 	}
+}
+
+func (a *App) scienceObjectFindBar(c ui.C, p *project, find func(datasession.Request)) {
+	s, lang := &p.science, a.language()
+	v := &s.panels.objects
+	parent, ok := v.findParent()
+	if !ok {
+		return
+	}
+	scope := scienceObjectReference(parent.environment, parent.root, parent.path)
+	label := i18n.Shared(lang, "desktop.science.objects.findNone")
+	if v.findMatched > v.findOffset && v.findCount > 0 {
+		first, last := strconv.Itoa(v.findOffset+1), strconv.Itoa(min(v.findOffset+v.findCount, v.findMatched))
+		total := strconv.Itoa(v.findMatched)
+		if c.AtLeast(ui.Width(222)) {
+			label = i18n.SharedFormat(lang, "desktop.science.objects.findRange", map[string]string{
+				"first": first, "last": last, "total": total,
+			})
+		} else {
+			label = i18n.SharedFormat(lang, "desktop.science.objects.findRangeCompact", map[string]string{
+				"first": first, "last": last, "total": total,
+			})
+		}
+	}
+	generation, query := s.rGeneration, v.findQuery
+	navigate := func(offset int) {
+		c.After(func() {
+			if a.project != p || s.rGeneration != generation || v.findKey != parent.key || v.findQuery != query {
+				return
+			}
+			if req, ok := v.objectFindPage(s.busy, offset); ok {
+				find(req)
+			}
+		})
+	}
+	wide := c.AtLeast(ui.Width(275))
+	if !wide {
+		ui.Text(c, scope).Mono().PadX(8).FillWidth().MinWidth(0).Ellipsis().EllipsisTooltip(true).FontSize(a.theme.Metrics.FontSizeS)
+	}
+	ui.Row(c.Part("find-page")).FillWidth().Height(logToolbarHeight).Shrink(0).PadX(8).Items(ui.Center).Gap(4).Children(func() {
+		if wide {
+			ui.Text(c, scope).Mono().Grow(1).Basis(0).MinWidth(0).Ellipsis().EllipsisTooltip(true).FontSize(a.theme.Metrics.FontSizeS)
+		}
+		count := ui.Text(c, label).MinWidth(0).Ellipsis().EllipsisTooltip(true).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
+		if !wide {
+			count.Grow(1).Basis(0)
+		}
+		previous, next := v.objectFindOffsets()
+		disabled := s.busy || v.pending != 0 || v.findToken != 0
+		if previous >= 0 {
+			if _, clicked := a.toolIconButton(c.Part("find-previous"), i18n.Shared(lang, "desktop.science.objects.findPrevious"), icons.ChevronLeft, false, disabled); clicked {
+				navigate(previous)
+			}
+		}
+		if next >= 0 {
+			if _, clicked := a.toolIconButton(c.Part("find-next"), i18n.Shared(lang, "desktop.science.objects.findNext"), icons.ChevronRight, false, disabled); clicked {
+				navigate(next)
+			}
+		}
+	})
 }
 
 func (a *App) scienceObjectList(c ui.C, p *project, columns scienceCatalogColumns, find func(datasession.Request)) {
@@ -200,8 +258,12 @@ func (a *App) scienceObjectList(c ui.C, p *project, columns scienceCatalogColumn
 	}
 	tree.SelectedColor = a.colors.Selection
 	tree.Disclosure = &components.TreeDisclosure{Collapsed: fileicons.TreeChevron(false, a.colors.Dark), Expanded: fileicons.TreeChevron(true, a.colors.Dark), Size: treelist.Icon}
+	var searched scienceObjectRow
+	if v.findPositions != nil {
+		searched, _ = v.findParent()
+	}
 	ui.Tree(c.Part("objects"), tree, len(v.indices), tree.Label, func(i int) {
-		a.drawScienceObject(c, p, i, columns)
+		a.drawScienceObject(c, p, i, columns, searched)
 	}).Scrollbars().Label(i18n.Shared(lang, "desktop.science.variables")).FillWidth().Grow(1).MinHeight(0).PadY(treelist.PadY)
 	if i, ok := tree.Toggled(); ok {
 		c.Canvas().RequestFocus(tree.RowID(i))
@@ -268,7 +330,7 @@ func (a *App) openScienceObject(p *project, row scienceObjectRow, op string) {
 	a.sendScience(p, row.request(op))
 }
 
-func (a *App) drawScienceObject(c ui.C, p *project, i int, columns scienceCatalogColumns) {
+func (a *App) drawScienceObject(c ui.C, p *project, i int, columns scienceCatalogColumns, searched scienceObjectRow) {
 	s, lang := &p.science, a.language()
 	v := &s.panels.objects
 	row := v.visible(i)
@@ -287,7 +349,9 @@ func (a *App) drawScienceObject(c ui.C, p *project, i int, columns scienceCatalo
 	case "lazy":
 		kind, summary = i18n.Shared(lang, "desktop.science.objects.lazy"), i18n.Shared(lang, "desktop.science.objects.deferred")
 	}
-	paged := row.count > 0 && item.ChildCount > scienceObjectPage
+	// Paging an ancestor would replace the searched branch and lose
+	// the page to restore when the query is cleared.
+	paged := row.count > 0 && item.ChildCount > scienceObjectPage && (searched.key == 0 || !row.contains(searched))
 	if paged {
 		summary = i18n.SharedFormat(lang, "desktop.science.objects.range", map[string]string{"first": strconv.Itoa(row.offset + 1), "last": strconv.Itoa(row.offset + row.count), "total": strconv.Itoa(item.ChildCount)})
 	}

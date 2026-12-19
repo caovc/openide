@@ -115,9 +115,13 @@ func TestScienceObjectsCopyInsertAndEscape(t *testing.T) {
 		{Name: "a", Summary: "one"}, {Name: "a", Summary: "unique value"},
 	}}, nil)
 	a.openToolWindow(itemScienceVariables)
-	h.settleChain()
+	// A direct layout change needs a paint before RowID names the target.
+	h.redraw()
 	h.click(center(h.hit(v.tree.RowID(1))))
 	h.settleChain()
+	if v.selected != v.rows[1].key {
+		t.Fatal("the first duplicate child was not selected before searching")
+	}
 	h.clickLabeled(h.shared("desktop.science.panels.variables"))
 	h.typeText("UNIQUE")
 	h.settleChain()
@@ -127,7 +131,7 @@ func TestScienceObjectsCopyInsertAndEscape(t *testing.T) {
 	h.key(gfx.KeyEscape)
 	h.settleChain()
 	if len(v.indices) != 4 || v.selected != v.rows[1].key {
-		t.Fatal("Esc did not restore the original branch and selection")
+		t.Fatalf("Esc lost the original branch or selection: %d rows, selection %d, want %d", len(v.indices), v.selected, v.rows[1].key)
 	}
 	original := treeCopyText
 	t.Cleanup(func() { treeCopyText = original })
@@ -150,7 +154,7 @@ func TestScienceObjectsCopyInsertAndEscape(t *testing.T) {
 		t.Fatal("insertion must undo as a single edit")
 	}
 	a.openToolWindow(itemScienceVariables)
-	h.settleChain()
+	h.redraw()
 	h.click(center(h.hit(v.tree.RowID(3))))
 	h.settleChain()
 	h.clickShared("desktop.science.objects.copyExpression")

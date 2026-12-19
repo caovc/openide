@@ -17,7 +17,7 @@
     },
     {
       "id": "desktop.science.objects.searchLoaded",
-      "description": "Search loaded names, types and values",
+      "description": "Search the loaded tree and all direct children of the selected paged list.",
       "platforms": [
         "desktop"
       ]
@@ -34,6 +34,44 @@
       }
     },
     {
+      "id": "desktop.science.objects.findPrevious",
+      "description": "Previous page of matches in the selected R list.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.findNone",
+      "description": "No matching children in the selected R list.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.findRange",
+      "description": "Range of matches in the selected R list, independent of the page of children currently expanded.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "first": "integer",
+        "last": "integer",
+        "total": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.objects.findRangeCompact",
+      "description": "Range and total matches in an R list when the object browser is narrow.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "first": "integer",
+        "last": "integer",
+        "total": "integer"
+      }
+    },
+    {
       "id": "desktop.science.objects.findNext",
       "description": "Next matches",
       "platforms": [
@@ -42,7 +80,7 @@
     },
     {
       "id": "desktop.science.objects.findTruncated",
-      "description": "Name search stopped before the end of this list ({total} names). Later names are not shown.",
+      "description": "The session reached the child search limit.",
       "platforms": [
         "desktop"
       ],
@@ -55,18 +93,26 @@
     "en-US": {
       "desktop.science.objects.copyExpression": "Copy R expression",
       "desktop.science.objects.insertExpression": "Insert into R console",
-      "desktop.science.objects.searchLoaded": "Search loaded names, types and values. Names past the loaded page are looked up too.",
+      "desktop.science.objects.searchLoaded": "Search loaded names, types and values. Select an expanded list to search its other pages.",
       "desktop.science.objects.matches": "Matches {matches} · Loaded {loaded}",
+      "desktop.science.objects.findPrevious": "Previous matches",
+      "desktop.science.objects.findNone": "No matches",
+      "desktop.science.objects.findRange": "{first}–{last} of {total} matches",
+      "desktop.science.objects.findRangeCompact": "{first}–{last} / {total}",
       "desktop.science.objects.findNext": "Next matches",
-      "desktop.science.objects.findTruncated": "Name search stopped before the end of this list ({total} names). Later names are not shown."
+      "desktop.science.objects.findTruncated": "Searched the first 100,000 of {total} items. Later items were skipped."
     },
     "zh-CN": {
       "desktop.science.objects.copyExpression": "复制 R 表达式",
       "desktop.science.objects.insertExpression": "插入 R 控制台",
-      "desktop.science.objects.searchLoaded": "搜索已加载的名称、类型和值，并查找已加载页之外的名称。",
+      "desktop.science.objects.searchLoaded": "搜索已加载的名称、类型和值。选中已展开的列表可同时搜索其余页面。",
       "desktop.science.objects.matches": "已加载 {loaded} 项，匹配 {matches} 项",
+      "desktop.science.objects.findPrevious": "上一批匹配",
+      "desktop.science.objects.findNone": "无匹配项",
+      "desktop.science.objects.findRange": "匹配 {first}–{last} / {total}",
+      "desktop.science.objects.findRangeCompact": "{first}–{last} / {total}",
       "desktop.science.objects.findNext": "下一批匹配",
-      "desktop.science.objects.findTruncated": "名称搜索在列表结束前停止（共 {total} 个名称）。更后面的名称没有显示。"
+      "desktop.science.objects.findTruncated": "共 {total} 项，已搜索前 100,000 项，其余项未搜索。"
     }
   }
 }

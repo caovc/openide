@@ -10,6 +10,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/ui"
 )
 
 // scienceObjectFindLimit is the R session's objectFind name cap. This tree
@@ -19,6 +20,23 @@ const scienceObjectFindLimit = 100000
 
 // Find replies stay on the desktop. The interpreter never sees the token.
 var scienceObjectFindToken atomic.Uint64
+
+// One search covers the loaded tree plus the direct children of one
+// expanded list. The hit page never replaces that list's regular child page.
+type scienceObjectFind struct {
+	findToken     uint64
+	findKey       int
+	findQuery     string
+	findAnswered  bool
+	findTruncated bool
+	findMore      bool
+	findTotal     int // Full list size, including items beyond the scan cap.
+	findMatched   int // Hits in the part of the list R actually searched.
+	findOffset    int // Number of hits preceding this page.
+	findCount     int // Includes hits already present on the regular child page.
+	findPositions map[int]bool
+	findReveal    bool
+}
 
 func scienceObjectFindQuery(raw string) (string, bool) {
 	if raw == "" || len(raw) > 256 || !utf8.ValidString(raw) || strings.IndexFunc(raw, unicode.IsControl) >= 0 {
@@ -38,85 +56,95 @@ func (row scienceObjectRow) namesPastPage() bool {
 }
 
 func (v *scienceObjectCatalog) noteFindQuery(raw string) {
-	// findQuery stays empty until a request is recorded. Rebuilding the tree
-	// before that request must not look like the user changed the text.
-	if raw == v.findQuery || v.findQuery == "" && v.findToken == 0 && !v.findAnswered && !v.findTruncated &&
-		!v.findMore && v.findOffset == 0 && v.findCount == 0 &&
-		len(v.foundItems) == 0 && !slices.ContainsFunc(v.rows, func(row scienceObjectRow) bool { return row.found }) {
+	if v.findKey == 0 {
 		return
+	}
+	if raw == v.findQuery {
+		if parent, ok := v.objectFindParent(); ok && parent.key == v.findKey {
+			return
+		}
 	}
 	v.dropFound()
 	v.resetObjectFind()
 }
 
 func (v *scienceObjectCatalog) resetObjectFind() {
-	v.findToken = 0
-	v.findKey = 0
-	v.findQuery = ""
-	v.findAnswered = false
-	v.findTruncated = false
-	v.findMore = false
-	v.findTotal = 0
-	v.findOffset = 0
-	v.findCount = 0
-	v.foundItems = nil
+	v.scienceObjectFind = scienceObjectFind{}
+	v.dirty = true
 }
 
 func (v *scienceObjectCatalog) dropFound() {
-	before := len(v.rows)
-	v.rows = slices.DeleteFunc(v.rows, func(row scienceObjectRow) bool { return row.found })
-	v.foundItems = nil
-	if len(v.rows) != before {
-		v.dirty = true
-	}
+	// Temporary results can be expanded like any other list. Remove the
+	// whole subtree so an orphan cannot be copied or inspected as a sibling.
+	v.rows = slices.DeleteFunc(v.rows, func(row scienceObjectRow) bool {
+		if row.found {
+			if v.selected == row.key {
+				v.selected = v.findKey
+			}
+			if v.pending == row.key {
+				v.pending = 0
+			}
+		}
+		return row.found
+	})
+	v.dirty = true
+}
+
+func (parent scienceObjectRow) contains(row scienceObjectRow) bool {
+	return parent.root == row.root && parent.environment == row.environment &&
+		len(row.path) >= len(parent.path) && slices.Equal(row.path[:len(parent.path)], parent.path)
 }
 
 func (v *scienceObjectCatalog) objectFindParent() (scienceObjectRow, bool) {
-	var first scienceObjectRow
-	found := false
-	for i := range v.rows {
-		row := v.rows[i]
-		if !row.namesPastPage() {
+	var selected, nearest, fallback scienceObjectRow
+	if v.selected != 0 {
+		for _, row := range v.rows {
+			if row.key == v.selected {
+				selected = row
+				break
+			}
+		}
+	}
+	// A visible child can have multiple paged ancestors. Search the deepest
+	// one containing the selection, including the selected list itself.
+	visible := false
+	builtin := v.filter.builtin.or(v.builtinDefault())
+	for _, row := range v.rows {
+		if len(row.path) == 0 {
+			visible = v.filter.hidden.allows(strings.HasPrefix(row.root, ".")) && builtin.allows(row.item.Builtin)
+		}
+		if !visible || !row.namesPastPage() {
 			continue
 		}
-		if v.branchContainsSelection(row) {
-			return row, true
+		if selected.key != 0 && row.contains(selected) {
+			nearest = row
 		}
-		if !found {
-			first, found = row, true
+		if fallback.key == 0 || row.key == v.findKey {
+			fallback = row
 		}
 	}
-	return first, found
+	if nearest.key != 0 {
+		return nearest, true
+	}
+	return fallback, fallback.key != 0
 }
 
-func (v *scienceObjectCatalog) branchContainsSelection(row scienceObjectRow) bool {
-	if v.selected == 0 {
-		return false
-	}
-	for i := range v.rows {
-		other := v.rows[i]
-		if other.key != v.selected {
-			continue
-		}
-		if other.key == row.key {
-			return true
-		}
-		if other.root != row.root || other.environment != row.environment || len(other.path) < len(row.path) {
-			return false
-		}
-		return slices.Equal(other.path[:len(row.path)], row.path)
-	}
-	return false
+func (parent scienceObjectRow) findRequest(query string, offset int) datasession.Request {
+	req := parent.request("objectFind")
+	req.ObjectPath = slices.Clone(parent.path)
+	req.Query, req.Offset, req.Limit = query, offset, scienceObjectPage
+	req.Silent = true
+	req.FindToken = scienceObjectFindToken.Add(1)
+	return req
 }
 
-// objectFindPlan is the one objectFind a new query would send. It does not
-// mutate. Limit is one page of matches, not a scan of the loaded children.
-// The offset stays at the first page. Another page is objectFindNext.
-func (v *scienceObjectCatalog) objectFindPlan(busy bool) (datasession.Request, bool) {
-	if v == nil || busy || v.pending != 0 {
+// sync invalidates a changed query or branch before rendering. Redraws
+// cannot repeat an unanswered request or advance the hit page.
+func (v *scienceObjectCatalog) objectFindRequest(busy bool) (datasession.Request, bool) {
+	if v == nil || busy || v.pending != 0 || v.findToken != 0 || v.findAnswered {
 		return datasession.Request{}, false
 	}
-	raw, ok := scienceObjectFindQuery(strings.TrimSpace(v.query.Text()))
+	query, ok := scienceObjectFindQuery(strings.TrimSpace(v.query.Text()))
 	if !ok {
 		return datasession.Request{}, false
 	}
@@ -124,55 +152,16 @@ func (v *scienceObjectCatalog) objectFindPlan(busy bool) (datasession.Request, b
 	if !ok {
 		return datasession.Request{}, false
 	}
-	if v.findQuery == raw && v.findKey == parent.key && (v.findToken != 0 || v.findAnswered) {
-		return datasession.Request{}, false
-	}
-	req := parent.request("objectFind")
-	req.ObjectPath = slices.Clone(parent.path)
-	req.Query = raw
-	req.Limit = scienceObjectPage
-	req.Silent = true
+	req := parent.findRequest(query, 0)
+	v.scienceObjectFind = scienceObjectFind{findToken: req.FindToken, findKey: parent.key, findQuery: query}
 	return req, true
-}
-
-func (v *scienceObjectCatalog) objectFindRequest(busy bool) (datasession.Request, bool) {
-	req, ok := v.objectFindPlan(busy)
-	if !ok {
-		return datasession.Request{}, false
-	}
-	v.findToken = scienceObjectFindToken.Add(1)
-	v.findKey = req.ObjectKey
-	v.findQuery = req.Query
-	v.findAnswered = false
-	v.findTruncated = false
-	v.findMore = false
-	v.findTotal = 0
-	v.findOffset = 0
-	v.findCount = 0
-	req.FindToken = v.findToken
-	return req, true
-}
-
-// The session pages the hit list. The next offset is how many matches the
-// previous reply already returned, which is the offset it accepts for the
-// following page. An empty page does not advance.
-func objectFindNextOffset(offset, returned int) (int, bool) {
-	if offset < 0 || returned < 1 {
-		return 0, false
-	}
-	next := offset + returned
-	if next <= offset {
-		return 0, false
-	}
-	return next, true
 }
 
 func (v *scienceObjectCatalog) findParent() (scienceObjectRow, bool) {
 	if v == nil || v.findKey == 0 {
 		return scienceObjectRow{}, false
 	}
-	for i := range v.rows {
-		row := v.rows[i]
+	for _, row := range v.rows {
 		if row.key == v.findKey && row.namesPastPage() {
 			return row, true
 		}
@@ -180,46 +169,35 @@ func (v *scienceObjectCatalog) findParent() (scienceObjectRow, bool) {
 	return scienceObjectRow{}, false
 }
 
-// objectFindNextReady is a reply that still has another page of matches
-// inside the scan. A truncated reply does not, even when more is set.
-func (v *scienceObjectCatalog) objectFindNextReady() bool {
-	if v == nil || !v.findAnswered || !v.findMore || v.findTruncated || v.findQuery == "" {
-		return false
+// Offsets count matches, not child positions. A negative offset means no
+// such page. R stops at the scan cap even when the reply also carries more.
+func (v *scienceObjectCatalog) objectFindOffsets() (previous, next int) {
+	previous, next = -1, -1
+	if !v.findAnswered || v.findTruncated || v.findQuery == "" {
+		return
 	}
-	if _, ok := objectFindNextOffset(v.findOffset, v.findCount); !ok {
-		return false
+	if v.findOffset > 0 {
+		previous = max(0, v.findOffset-scienceObjectPage)
 	}
-	_, ok := v.findParent()
-	return ok
+	if v.findMore && v.findCount > 0 && v.findOffset+v.findCount < v.findMatched {
+		next = v.findOffset + v.findCount
+	}
+	return
 }
 
-// objectFindNext is the one objectFind the next-page control sends. It uses
-// the same query and the next hit offset. It does not read past a truncated
-// scan, and a reply without more never reaches here.
-func (v *scienceObjectCatalog) objectFindNext(busy bool) (datasession.Request, bool) {
-	if v == nil || busy || v.pending != 0 || v.findToken != 0 || !v.objectFindNextReady() {
+func (v *scienceObjectCatalog) objectFindPage(busy bool, offset int) (datasession.Request, bool) {
+	if v == nil || busy || v.pending != 0 || v.findToken != 0 || offset < 0 || strings.TrimSpace(v.query.Text()) != v.findQuery {
 		return datasession.Request{}, false
 	}
-	raw, ok := scienceObjectFindQuery(strings.TrimSpace(v.query.Text()))
-	if !ok || raw != v.findQuery {
+	if previous, next := v.objectFindOffsets(); offset != previous && offset != next {
 		return datasession.Request{}, false
 	}
-	parent, ok := v.findParent()
-	if !ok {
+	parent, ok := v.objectFindParent()
+	if !ok || parent.key != v.findKey {
 		return datasession.Request{}, false
 	}
-	next, ok := objectFindNextOffset(v.findOffset, v.findCount)
-	if !ok {
-		return datasession.Request{}, false
-	}
-	req := parent.request("objectFind")
-	req.ObjectPath = slices.Clone(parent.path)
-	req.Query = v.findQuery
-	req.Limit = scienceObjectPage
-	req.Offset = next
-	req.Silent = true
-	v.findToken = scienceObjectFindToken.Add(1)
-	req.FindToken = v.findToken
+	req := parent.findRequest(v.findQuery, offset)
+	v.findToken = req.FindToken
 	return req, true
 }
 
@@ -228,77 +206,83 @@ func (v *scienceObjectCatalog) acceptObjectFind(req datasession.Request, reply d
 		req.ObjectKey == 0 || req.ObjectKey != v.findKey || req.Query != v.findQuery {
 		return false
 	}
-	v.findToken = 0
-	v.findAnswered = true
-	v.findMore = false
-	v.findCount = 0
 	v.dropFound()
-	if !reply.OK || reply.ObjectFind == nil {
-		v.findTruncated = false
-		v.findTotal = 0
-		v.findOffset = 0
-		v.dirty = true
-		return true
+	v.scienceObjectFind = scienceObjectFind{findKey: req.ObjectKey, findQuery: req.Query, findAnswered: true}
+	index := slices.IndexFunc(v.rows, func(row scienceObjectRow) bool { return row.key == req.ObjectKey })
+	if index < 0 || strings.TrimSpace(v.query.Text()) != req.Query {
+		v.resetObjectFind()
+		return false
+	}
+	parent := v.rows[index]
+	if !parent.namesPastPage() || parent.root != req.Name || parent.environment != req.Environment || !slices.Equal(parent.path, req.ObjectPath) {
+		v.resetObjectFind()
+		return false
 	}
 	found := reply.ObjectFind
-	v.findTruncated = found.Truncated
-	v.findTotal = found.ChildCount
-	parentIndex := slices.IndexFunc(v.rows, func(row scienceObjectRow) bool { return row.key == req.ObjectKey && !row.found })
-	if parentIndex < 0 {
-		v.findTruncated = false
-		v.findTotal = 0
-		v.findOffset = 0
-		v.dirty = true
+	if !reply.OK || found == nil || len(found.Matches) > scienceObjectPage || found.ChildCount < 0 ||
+		found.Matched < 0 || found.Matched > min(found.ChildCount, scienceObjectFindLimit) {
 		return true
 	}
-	parent := v.rows[parentIndex]
-	if parent.root != req.Name || parent.environment != req.Environment || !slices.Equal(parent.path, req.ObjectPath) {
-		v.findTruncated = false
-		v.findTotal = 0
-		v.findOffset = 0
-		v.dirty = true
-		return true
-	}
-	// Page from the reply, including matches that are already on screen.
-	// Truncation stops the scan, so more does not ask for a following page.
-	v.findOffset = req.Offset
-	if !found.Truncated {
-		if _, ok := objectFindNextOffset(req.Offset, len(found.Matches)); ok && found.More {
-			v.findMore = true
-			v.findCount = len(found.Matches)
-		}
-	}
-	loaded := map[int]bool{}
-	end := parentIndex + 1
-	for end < len(v.rows) && len(v.rows[end].path) > len(parent.path) {
-		if child := v.rows[end]; !child.found && len(child.path) == len(parent.path)+1 {
-			loaded[child.path[len(child.path)-1]] = true
-		}
-		end++
-	}
-	items := make([]datasession.Object, 0, len(found.Matches))
-	for _, match := range found.Matches {
-		// The session already stopped at its cap. Do not keep a later name.
-		if match.Name == "" || match.Position < 1 || match.Position > scienceObjectFindLimit || loaded[match.Position] {
+	v.findTotal, v.findMatched = found.ChildCount, found.Matched
+	v.findOffset, v.findCount = req.Offset, len(found.Matches)
+	v.findTruncated, v.findMore = found.Truncated, found.More
+	v.findPositions = make(map[int]bool, v.findCount)
+	// Source indices are absolute and one-based. Weave temporary hits
+	// around the ordinary page, keeping expanded children and their keys.
+	var before, after []scienceObjectRow
+	for i := range found.Matches {
+		match := &found.Matches[i]
+		pos := match.Position
+		if match.Name == "" || pos < 1 || pos > min(found.ChildCount, scienceObjectFindLimit) || v.findPositions[pos] {
 			continue
 		}
-		items = append(items, match)
+		v.findPositions[pos] = true
+		if pos > parent.offset && pos <= parent.offset+parent.count {
+			continue
+		}
+		row := v.newRow(parent.root, append(slices.Clip(parent.path), pos), match)
+		row.found = true
+		if pos <= parent.offset {
+			before = append(before, row)
+		} else {
+			after = append(after, row)
+		}
 	}
-	if len(items) == 0 {
-		v.dirty = true
-		return true
+	end := index + 1
+	for end < len(v.rows) && len(v.rows[end].path) > len(parent.path) {
+		end++
 	}
-	v.foundItems = items
-	extra := make([]scienceObjectRow, len(items))
-	for i := range items {
-		path := append(slices.Clip(parent.path), items[i].Position)
-		extra[i] = v.newRow(parent.root, path, &v.foundItems[i])
-		extra[i].found = true
-		extra[i].environment = parent.environment
-	}
-	v.rows = slices.Insert(v.rows, end, extra...)
-	v.dirty = true
+	v.rows = slices.Insert(v.rows, end, after...)
+	v.rows = slices.Insert(v.rows, index+1, before...)
+	v.findReveal = len(v.findPositions) > 0
 	return true
+}
+
+// Only direct children of the searched list participate in hit paging.
+// Matching descendants and hits in other loaded branches stay searchable.
+func (parent scienceObjectRow) directChild(row scienceObjectRow) bool {
+	return parent.key != 0 && len(row.path) == len(parent.path)+1 && parent.contains(row)
+}
+
+func (v *scienceObjectCatalog) revealObjectFind() {
+	v.findReveal = false
+	parent, ok := v.findParent()
+	if !ok {
+		return
+	}
+	for i, index := range v.indices {
+		row := v.rows[index]
+		if parent.directChild(row) && v.findPositions[row.path[len(parent.path)]] {
+			// Keep consecutive ancestors in view for context. On deep
+			// branches reserve room for the first match.
+			top := i
+			for top > 0 && i-top < 2 && v.visible(top-1).contains(row) {
+				top--
+			}
+			v.tree.ScrollTo(top, ui.ListStart)
+			return
+		}
+	}
 }
 
 func (a *App) receiveScienceObjectFind(p *project, req datasession.Request, reply datasession.Response) {

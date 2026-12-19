@@ -169,6 +169,7 @@ func (f scienceObjectFilter) matches(item *datasession.Object, needle string) bo
 func (v *scienceObjectCatalog) filterRows() {
 	f := v.appliedFilter
 	f.builtin = f.builtin.or(v.builtinDefault())
+	parent, _ := v.findParent()
 	for end := len(v.rows); end > 0; {
 		start := end - 1
 		for start > 0 && len(v.rows[start].path) != 0 {
@@ -180,6 +181,19 @@ func (v *scienceObjectCatalog) filterRows() {
 			for i := end - 1; i >= start; i-- {
 				row := &v.rows[i]
 				match := f.matches(row.item, v.applied)
+				if parent.directChild(*row) {
+					pos := row.path[len(parent.path)]
+					switch {
+					case row.found || v.findPositions[pos] && strings.HasSuffix(row.item.Name, "…"):
+						// R searches the full name but both children and
+						// objectFind display a shortened label.
+						match = f.matches(row.item, "")
+					case !v.findTruncated && (v.findMore || v.findOffset > 0) && !v.findPositions[pos]:
+						// Keep the regular page intact for Esc, but do not repeat
+						// its matches above every later page of search hits.
+						match = false
+					}
+				}
 				if match {
 					v.matches++
 				}

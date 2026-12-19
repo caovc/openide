@@ -18,6 +18,7 @@ const (
 
 type scienceObjectCatalog struct {
 	scienceEnvironment
+	scienceObjectFind
 	snapshot                   []datasession.Object
 	query                      ui.Field
 	applied                    string
@@ -28,16 +29,7 @@ type scienceObjectCatalog struct {
 	indices                    []int // Visible rows within the loaded branches.
 	matches                    int
 	savedFirst, savedSelection int
-	findToken                  uint64
-	findKey                    int
-	findQuery                  string
-	findAnswered               bool
-	findTruncated              bool
-	findMore                   bool
-	findTotal                  int
-	findOffset                 int // Hit offset of the accepted objectFind page.
-	findCount                  int // Matches that page returned. Next offset adds this.
-	foundItems                 []datasession.Object
+	savedInset                 float32
 	tree                       ui.TreeState
 	focus                      gfx.ID
 	rows                       []scienceObjectRow
@@ -51,7 +43,7 @@ type scienceObjectRow struct {
 	path          []int
 	key           int
 	offset, count int
-	found         bool // Inserted by objectFind. Not part of the loaded child page.
+	found         bool // Temporary search hit or a descendant expanded beneath it.
 }
 
 func (r scienceObjectRow) request(op string) datasession.Request {
@@ -77,9 +69,15 @@ func (v *scienceObjectCatalog) sync(items []datasession.Object, tables bool) {
 		return
 	}
 	if changed && !v.filtering() {
-		v.savedSelection = v.selected
-		if first, last := v.tree.Visible(); first >= 0 && first <= last && first < len(v.indices) && v.indices[first] < len(v.rows) {
-			v.savedFirst = v.visible(first).key
+		v.savedSelection, v.savedInset = v.selected, 0
+		// Visible includes overscan. Saving its first row would creep up
+		// the tree each time a search is cleared.
+		if scroll := v.tree.Scroll; scroll != nil && v.tree.RowHeight > 0 {
+			first := int(scroll.Offset / v.tree.RowHeight)
+			if first >= 0 && first < len(v.indices) && v.indices[first] < len(v.rows) {
+				v.savedFirst = v.visible(first).key
+				v.savedInset = scroll.Offset - float32(first)*v.tree.RowHeight
+			}
 		}
 	}
 	v.syncBuiltinRows()
@@ -90,16 +88,20 @@ func (v *scienceObjectCatalog) sync(items []datasession.Object, tables bool) {
 	v.matches, v.indices = 0, v.indices[:0]
 	v.filterRows()
 	v.expanded = v.hasBranches()
-	if changed {
-		first := 0
-		if !v.filtering() {
-			v.selected = v.savedSelection
-			if v.savedFirst != 0 {
-				first = max(0, slices.IndexFunc(v.indices, func(i int) bool { return v.rows[i].key == v.savedFirst }))
-			}
-			v.savedSelection, v.savedFirst = 0, 0
+	if changed && !v.filtering() {
+		v.selected = v.savedSelection
+		first := slices.IndexFunc(v.indices, func(i int) bool { return v.rows[i].key == v.savedFirst })
+		if first >= 0 && v.tree.Scroll != nil {
+			v.tree.Scroll.ScrollTo(float32(first)*v.tree.RowHeight + v.savedInset)
+		} else {
+			v.tree.ScrollTo(0, ui.ListStart)
 		}
-		v.tree.ScrollTo(first, ui.ListStart)
+		v.savedSelection, v.savedFirst, v.savedInset = 0, 0, 0
+	} else if changed && len(v.indices) > 0 {
+		v.tree.ScrollTo(0, ui.ListStart)
+	}
+	if v.findReveal {
+		v.revealObjectFind()
 	}
 }
 
@@ -130,11 +132,27 @@ func (v *scienceObjectCatalog) collapse(i int) {
 	for end < len(v.rows) && len(v.rows[end].path) > len(v.rows[i].path) {
 		end++
 	}
+	// Replacing a child page also invalidates an in-flight search of that
+	// page. A late answer must never reopen a collapsed branch.
+	for _, row := range v.rows[i:end] {
+		if row.key == v.findKey {
+			v.resetObjectFind()
+		}
+		if row.key == v.pending {
+			v.pending = 0
+		}
+		if row.key == v.selected {
+			v.selected = v.rows[i].key
+		}
+		if row.key == v.savedSelection {
+			v.savedSelection = v.rows[i].key
+		}
+		if row.key == v.savedFirst {
+			v.savedFirst, v.savedInset = v.rows[i].key, 0
+		}
+	}
 	v.rows = slices.Delete(v.rows, i+1, end)
 	v.rows[i].count, v.rows[i].offset = 0, 0
-	if !slices.ContainsFunc(v.rows, func(row scienceObjectRow) bool { return row.found }) {
-		v.foundItems = nil
-	}
 }
 
 func (v *scienceObjectCatalog) receive(req datasession.Request, r datasession.Response, err error) {
@@ -201,6 +219,7 @@ func (v *scienceObjectCatalog) receive(req datasession.Request, r datasession.Re
 	for j := range r.Children {
 		path := append(slices.Clip(parent.path), req.Offset+j+1)
 		children[j] = v.newRow(parent.root, path, &r.Children[j])
+		children[j].found = parent.found
 	}
 	v.rows = slices.Insert(v.rows, i+1, children...)
 }
