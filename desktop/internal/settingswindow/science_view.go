@@ -10,16 +10,24 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
+func scienceSessionTool(page pageID) scienceTool {
+	if page == pageSAS {
+		return toolSAS
+	}
+	return toolR
+}
+
 func (w *window) sciencePage(c ui.C, page pageID) {
 	lang := w.marketLanguage()
-	d := w.science.draft(page)
+	tool := scienceSessionTool(page)
+	d := w.science.draft(tool)
 	supported := page == pageR || w.science.windows
-	path := scienceExecutable(w.sess.values.Science, page)
+	path := *tool.path(&w.sess.values.Science)
 	if !d.ready {
 		d.input.SetText(path)
 		d.ready = true
 		if supported {
-			w.checkSciencePath(page, path, false)
+			w.checkSciencePath(tool, path, false)
 		}
 	}
 	title := i18n.Shared(lang, "desktop.science.preferences.rTitle")
@@ -37,7 +45,7 @@ func (w *window) sciencePage(c ui.C, page pageID) {
 				if !supported {
 					ui.Wrap(c, i18n.Shared(lang, "desktop.science.preferences.windowsOnly")).Color(w.pal.muted)
 				}
-				w.sciencePathEditor(c, lang, page, path, title, disabled)
+				w.sciencePathEditor(c, lang, tool, path, title, disabled)
 			})
 		})
 		w.card(c.Part("console"), i18n.Shared(lang, "desktop.science.preferences.console"), "", func() {
@@ -75,15 +83,34 @@ func (w *window) sciencePage(c ui.C, page pageID) {
 		})
 		if page == pageR {
 			w.scienceRepositoryCard(c.Part("repositories"), lang, disabled)
+			formatter := &w.science.air
+			configured := w.sess.values.Science.AirExecutable
+			if !formatter.ready {
+				formatter.input.SetText(configured)
+				formatter.ready = true
+				if configured != "" {
+					w.checkSciencePath(toolAir, configured, false)
+				}
+			}
+			title := i18n.Shared(lang, "desktop.science.air.title")
+			w.card(c.Part("air"), title, i18n.Shared(lang, "desktop.science.air.help"), func() {
+				ui.Column(c.Part("air-path")).FillWidth().Gap(8).PadY(5).Children(func() {
+					w.sciencePathEditor(c.Part("air-path"), lang, toolAir, configured, title, disabled)
+				})
+			})
 		}
 	})
 }
 
-func (w *window) sciencePathEditor(c ui.C, lang i18n.Language, page pageID, path, title string, disabled bool) {
-	d := w.science.draft(page)
+func (w *window) sciencePathEditor(c ui.C, lang i18n.Language, tool scienceTool, path, title string, disabled bool) {
+	d := w.science.draft(tool)
 	saving := d.work != nil && d.work.apply
+	placeholder := i18n.Shared(lang, "desktop.science.preferences.path")
+	if tool == toolAir {
+		placeholder = i18n.Shared(lang, "desktop.science.air.path")
+	}
 	ui.Row(c.Part("file")).FillWidth().Items(ui.Center).Gap(8).Children(func() {
-		input := ui.TextField(c.Part("path"), &d.input, title, i18n.Shared(lang, "desktop.science.preferences.path")).
+		input := ui.TextField(c.Part("path"), &d.input, title, placeholder).
 			Grow(1).Shrink(1).MinWidth(0).Disabled(disabled || saving)
 		if input.Changed() {
 			d.edit()
@@ -94,18 +121,22 @@ func (w *window) sciencePathEditor(c ui.C, lang i18n.Language, page pageID, path
 		}
 		if ui.Button(c.Part("browse"), i18n.Shared(lang, "desktop.science.preferences.browse")).Icon(icons.Folder).Outline().
 			Shrink(0).Disabled(disabled || saving).Clicked() {
-			c.After(func() { w.chooseSciencePath(lang, page) })
+			c.After(func() { w.chooseSciencePath(lang, tool) })
 		}
 	})
-	if page == pageSAS && !w.science.windows {
+	if tool == toolSAS && !w.science.windows {
 		return
 	}
 	dirty := d.input.Text() != path
 	ui.Row(c.Part("status")).FillWidth().Items(ui.Center).Gap(6).Children(func() {
 		if w.iconButton(c.Part("retry"), icons.RefreshCw, i18n.Shared(lang, "desktop.science.preferences.retry"), d.work != nil) {
-			w.checkSciencePath(page, path, false)
+			w.checkSciencePath(tool, path, false)
 		}
-		ui.Text(c, d.status(lang, path)).Color(w.pal.muted).FontSize(w.theme.Metrics.FontSizeS).
+		status := d.status(lang, path)
+		if tool == toolAir && path == "" && d.work == nil {
+			status = i18n.Shared(lang, "desktop.science.air.empty")
+		}
+		ui.Text(c, status).Color(w.pal.muted).FontSize(w.theme.Metrics.FontSizeS).
 			Grow(1).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
 		if dirty && ui.Button(c.Part("discard"), i18n.Shared(lang, "desktop.science.preferences.discard")).Ghost().
 			Shrink(0).Disabled(saving).Clicked() {
@@ -114,7 +145,7 @@ func (w *window) sciencePathEditor(c ui.C, lang i18n.Language, page pageID, path
 		}
 		if ui.Button(c.Part("apply"), i18n.Shared(lang, "desktop.science.preferences.apply")).
 			Shrink(0).Disabled(disabled || !dirty || d.work != nil).Clicked() {
-			w.checkSciencePath(page, d.input.Text(), true)
+			w.checkSciencePath(tool, d.input.Text(), true)
 		}
 	})
 	var note string
@@ -131,6 +162,9 @@ func (w *window) sciencePathEditor(c ui.C, lang i18n.Language, page pageID, path
 		note = i18n.Shared(lang, "desktop.science.preferences.conflict")
 	case dirty || d.applied:
 		note = i18n.Shared(lang, "desktop.science.preferences.nextSession")
+		if tool == toolAir {
+			note = i18n.Shared(lang, "desktop.science.air.applyHint")
+		}
 		color = w.pal.muted
 	}
 	if note != "" {
@@ -153,10 +187,12 @@ func (d *sciencePath) status(lang i18n.Language, path string) string {
 	}
 }
 
-func (w *window) chooseSciencePath(lang i18n.Language, page pageID) {
+func (w *window) chooseSciencePath(lang i18n.Language, tool scienceTool) {
 	title := i18n.Shared(lang, "desktop.science.preferences.chooseR")
-	if page == pageSAS {
+	if tool == toolSAS {
 		title = i18n.Shared(lang, "desktop.science.preferences.chooseSAS")
+	} else if tool == toolAir {
+		title = i18n.Shared(lang, "desktop.science.air.choose")
 	}
 	options := app.OpenFileOptions{Title: title}
 	if w.science.windows {
@@ -167,7 +203,7 @@ func (w *window) chooseSciencePath(lang i18n.Language, page pageID) {
 	if errors.Is(err, app.ErrCanceled) || w.sess.finished.Load() {
 		return
 	}
-	d := w.science.draft(page)
+	d := w.science.draft(tool)
 	if err != nil {
 		d.browseFailed = true
 		w.reportEssentialsFailure("science_executable_picker", errors.New("executable picker failed"))

@@ -67,6 +67,8 @@ type document struct {
 	docComments documentDocComments
 	// rRun holds the execution ranges of one R snapshot, independent of LSP.
 	rRun *scienceRPreview
+	// rFormat owns an optional Air request for the current revision.
+	rFormat *scienceAirFormat
 	// Only Quarto and R Markdown editors allocate a chunk transcript.
 	rChunks *scienceRChunks
 	// Cell editing and the JSON text view share one file and undo history.
@@ -1392,6 +1394,7 @@ func (d *document) caretView() *editorview.View {
 }
 
 func (d *document) closeEditorView() {
+	d.cancelAirFormat()
 	d.rNotebook.close()
 	d.rNotebook = nil
 	d.rChunks.cancelRender()

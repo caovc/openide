@@ -14,6 +14,7 @@ import (
 // when an older settings file contains no analysis preferences.
 type Preferences struct {
 	Rscript                    string `json:"rscript,omitempty"`
+	AirExecutable              string `json:"airExecutable,omitempty"`
 	CRANMirror                 string `json:"cranMirror,omitempty"`
 	RRepositories              string `json:"rRepositories,omitempty"`
 	SASExecutable              string `json:"sasExecutable,omitempty"`

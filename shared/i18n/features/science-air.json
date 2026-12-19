@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.air.title",
+      "description": "Title and search keyword for the optional Posit Air formatter in R settings.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.air.help",
+      "description": "How to enable the optional Air executable without running it during setup.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.air.choose",
+      "description": "File picker title for the Posit Air formatter.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.air.path",
+      "description": "Placeholder for a local Air executable.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.air.empty",
+      "description": "Shown when no executable has been selected.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.air.applyHint",
+      "description": "Timing of applying a formatter path.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.air.unavailable",
+      "description": "Configured program is unavailable or does not identify itself as Air.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.air.failed",
+      "description": "Safe formatter failure with no code snippets.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.air.tooLarge",
+      "description": "Input and output bounds for a formatting job.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.air.selection",
+      "description": "Range formatting only supports complete statements spanning whole lines.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.air.scope",
+      "description": "The file must resolve within the current local project.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.air.timedOut",
+      "description": "An Air command exceeded its deadline.",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.air.title": "R formatting with Air",
+      "desktop.science.air.help": "Choose the Posit Air executable to format R scripts or selected lines with Reformat Code. Air reads the project’s formatting rules. Clear the path to use the language service.",
+      "desktop.science.air.choose": "Choose Posit Air",
+      "desktop.science.air.path": "Absolute path to Posit Air",
+      "desktop.science.air.empty": "Air is disabled",
+      "desktop.science.air.applyHint": "Applies the next time you format R code.",
+      "desktop.science.air.unavailable": "Check the Posit Air executable in R settings.",
+      "desktop.science.air.failed": "Air could not format this code. Check the R syntax and Air configuration.",
+      "desktop.science.air.tooLarge": "Air formatting supports scripts up to 4 MiB and results up to 8 MiB.",
+      "desktop.science.air.selection": "Select complete R statements on separate lines or clear the selection to format the script.",
+      "desktop.science.air.scope": "Air formats saved project scripts. Save this R script in the project first.",
+      "desktop.science.air.timedOut": "Air formatting timed out. Your code is unchanged."
+    },
+    "zh-CN": {
+      "desktop.science.air.title": "使用 Air 格式化 R 代码",
+      "desktop.science.air.help": "选择 Posit Air 可执行文件后，用「格式化代码」整理 R 脚本或选中的整行。Air 会读取项目的格式设置。清空路径可恢复使用语言服务。",
+      "desktop.science.air.choose": "选择 Posit Air",
+      "desktop.science.air.path": "Posit Air 的绝对路径",
+      "desktop.science.air.empty": "未启用 Air",
+      "desktop.science.air.applyHint": "下次格式化 R 代码时生效。",
+      "desktop.science.air.unavailable": "请在 R 设置中检查 Posit Air 可执行文件。",
+      "desktop.science.air.failed": "Air 未能格式化代码。请检查 R 语法和 Air 配置。",
+      "desktop.science.air.tooLarge": "Air 支持格式化最多 4 MiB 的脚本，结果上限为 8 MiB。",
+      "desktop.science.air.selection": "请按整行选择完整的 R 语句，或取消选择以格式化整个脚本。",
+      "desktop.science.air.scope": "Air 只格式化项目内的脚本。请先把此 R 脚本保存到项目中。",
+      "desktop.science.air.timedOut": "Air 格式化超时，代码保持不变。"
+    }
+  }
+}

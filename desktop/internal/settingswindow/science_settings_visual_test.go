@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/headless"
 )
 
@@ -41,7 +42,7 @@ func TestVisualScienceSettings(t *testing.T) {
 			}
 			t.Cleanup(session.Close)
 			d := &windowDriver{t: t, w: w, driver: session.Driver()}
-			waitSettingsEffect(t, d, "launcher detection", func() bool { return w.science.draft(tc.page).work == nil })
+			waitSettingsEffect(t, d, "launcher detection", func() bool { return w.science.draft(scienceSessionTool(tc.page)).work == nil })
 			record := func(state string) {
 				t.Helper()
 				for _, hit := range d.driver.Snapshot().Hits {
@@ -97,6 +98,14 @@ func TestVisualScienceSettings(t *testing.T) {
 				d.typeText("?")
 				d.pump()
 				record("repository-invalid")
+				if err := d.driver.Scroll(gfx.ScrollEvent{X: 700, Y: 400, DeltaY: 1800, Precise: true}); err != nil {
+					t.Fatal(err)
+				}
+				if err := session.Advance(time.Second); err != nil {
+					t.Fatal(err)
+				}
+				d.hit(i18n.Shared(tc.language, "desktop.science.air.title"))
+				record("air")
 			}
 		})
 	}

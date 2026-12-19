@@ -35,6 +35,8 @@ On macOS, open **OpenIDE → Settings** (⌘,). On Windows and Linux, use **… 
 
 Choose an absolute path and click **Apply path**. Clear the field and apply to restore automatic discovery. For R, the selected `Rscript` identifies the installation that Ark will load for the next session. Running sessions keep their objects.
 
+To use [Posit Air](https://github.com/posit-dev/air), choose its executable in R settings and apply the path. In a trusted project, press Ctrl+Alt+L (⌘⌥L on macOS) in a saved `.R` or `.Rscript` file. Select whole lines containing complete statements to format only those lines. Air uses the current editor buffer and project settings. One Undo reverts the change. Clear and apply the Air path to return formatting to the language service.
+
 Entering the R layout in a trusted local project starts **one interactive Ark session** by default. Turn this off in **Settings → Data Science → R → Start R automatically**. A manual stop lasts until you start R again or reopen the project.
 
 In **R Console → … → New R session**, choose a detected R installation or another `Rscript`. Up to four sessions per project can coexist, including sessions paired with reports or notebooks. Each keeps its own version, console, draft, history, variables and plots. Choose a session from the same menu to switch. Close open data tabs before switching. Check the session name and version before running code or stopping it.

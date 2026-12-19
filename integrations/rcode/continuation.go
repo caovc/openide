@@ -17,7 +17,19 @@ type Scanner struct {
 // TopLevel reports whether a line or separator is outside all nested
 // expressions and strings. A pending operator alone does not affect this.
 func (s *Scanner) TopLevel() bool {
-	return len(s.stack) == 0 && s.quote == 0 && s.rawEnd == ""
+	return len(s.stack) == 0 && !s.InLiteral()
+}
+
+// InLiteral reports that the next line starts inside a quoted name or
+// string. Changing indentation there would change the value itself.
+func (s *Scanner) InLiteral() bool { return s.quote != 0 || s.rawEnd != "" }
+
+// StatementStart reports whether a new line can start a stand-alone
+// statement, including inside a braced block. Inside an argument list
+// the same text may have a different meaning (for example, x = 1).
+func (s *Scanner) StatementStart() bool {
+	return !s.InLiteral() && !s.pending && !s.invalid &&
+		(len(s.stack) == 0 || s.stack[len(s.stack)-1] == '}')
 }
 
 // Comment returns the byte offset of the last scanned line's comment, or -1.

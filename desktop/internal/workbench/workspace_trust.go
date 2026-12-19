@@ -281,6 +281,7 @@ func (a *App) applyProjectTrust(p *project, trusted bool) {
 	p.build.savedMarkerStamps = nil
 	p.build.watchMarkerStamps = nil
 	if !trusted {
+		p.cancelAirFormats()
 		a.cancelPendingScienceR(p)
 		p.scienceLayout.rLanguageWaiting = false
 		if p.science.client != nil && p.science.active() == &integrations.R {

@@ -90,6 +90,7 @@ func (a *App) languageSyncServer(languageID string) (*pluginServer, string) {
 // documentEdited records one edit and starts its synchronization. The hook runs
 // on the window thread, so it only queues work.
 func (a *App) documentEdited(p *project, d *document, edit editorview.Edit) {
+	d.cancelAirFormat()
 	a.relocateDocumentBreakpoints(p, d, edit)
 	a.scheduleEditorActions(p, d)
 	a.checkpointDocument(p, d)

@@ -25,11 +25,12 @@ func TestSciencePreferencesCrossWindowSave(t *testing.T) {
 		CRANMirror:     "https://mirror.example.org/CRAN",
 		RRepositories:  "https://other.example.org/R\nhttps://third.example.org",
 		Rscript:        filepath.Join(t.TempDir(), "Rscript"),
+		AirExecutable:  filepath.Join(t.TempDir(), "air"),
 		SASExecutable:  filepath.Join(t.TempDir(), "OpenIDE.Sas.exe"),
 		KeepSASConsole: true, DisableRConsoleSuggestions: true, DisableRAutoStart: true,
 	}
 	// Both windows change distinct fields before either drains a publication.
-	first.app.setSciencePreferences(scienceprefs.Preferences{}, scienceprefs.Preferences{Rscript: want.Rscript, CRANMirror: want.CRANMirror, DisableRConsoleSuggestions: true})
+	first.app.setSciencePreferences(scienceprefs.Preferences{}, scienceprefs.Preferences{Rscript: want.Rscript, AirExecutable: want.AirExecutable, CRANMirror: want.CRANMirror, DisableRConsoleSuggestions: true})
 	second.app.setSciencePreferences(scienceprefs.Preferences{}, scienceprefs.Preferences{
 		SASExecutable: want.SASExecutable, RRepositories: want.RRepositories, KeepSASConsole: true, DisableRAutoStart: true,
 	})

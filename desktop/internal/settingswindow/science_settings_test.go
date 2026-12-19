@@ -54,6 +54,7 @@ func TestScienceSettingsNavigation(t *testing.T) {
 	}{
 		{i18n.English, pageR, "Rscript"},
 		{i18n.English, pageR, "Ark"},
+		{i18n.English, pageR, "Air"},
 		{i18n.English, pageR, "Start R automatically"},
 		{i18n.Chinese, pageR, "自动启动"},
 		{i18n.English, pageR, "CRAN"},

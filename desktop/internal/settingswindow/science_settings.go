@@ -17,12 +17,12 @@ import (
 // Preferences belong to the application. Each path has its own editable
 // draft and task so checking one never publishes the other page's draft.
 type scienceSettings struct {
-	changed atomic.Pointer[scienceprefs.Preferences]
-	repos   scienceRepositories
-	r, sas  sciencePath
-	windows bool
-	browse  func(app.OpenFileOptions) ([]string, error)
-	find    func(context.Context, *integrations.Provider) (string, error)
+	changed     atomic.Pointer[scienceprefs.Preferences]
+	repos       scienceRepositories
+	r, sas, air sciencePath
+	windows     bool
+	browse      func(app.OpenFileOptions) ([]string, error)
+	find        func(context.Context, *integrations.Provider) (string, error)
 }
 
 func newScienceSettings() scienceSettings {
@@ -47,18 +47,34 @@ type scienceCheck struct {
 	apply bool
 }
 
-func (s *scienceSettings) draft(page pageID) *sciencePath {
-	if page == pageR {
+type scienceTool uint8
+
+const (
+	toolR scienceTool = iota
+	toolSAS
+	toolAir
+)
+
+func (s *scienceSettings) draft(tool scienceTool) *sciencePath {
+	switch tool {
+	case toolAir:
+		return &s.air
+	case toolSAS:
+		return &s.sas
+	default:
 		return &s.r
 	}
-	return &s.sas
 }
 
-func scienceExecutable(prefs scienceprefs.Preferences, page pageID) string {
-	if page == pageR {
-		return prefs.Rscript
+func (tool scienceTool) path(prefs *scienceprefs.Preferences) *string {
+	switch tool {
+	case toolAir:
+		return &prefs.AirExecutable
+	case toolSAS:
+		return &prefs.SASExecutable
+	default:
+		return &prefs.Rscript
 	}
-	return prefs.SASExecutable
 }
 
 // ScienceChanged delivers the newest preferences to the settings thread.
@@ -79,9 +95,9 @@ func (w *window) syncScience() {
 	before := w.sess.values.Science
 	w.sess.values.Science = *value
 	w.science.repos.sync(before, *value)
-	for _, page := range [...]pageID{pageR, pageSAS} {
-		d := w.science.draft(page)
-		old, next := scienceExecutable(before, page), scienceExecutable(*value, page)
+	for _, tool := range [...]scienceTool{toolR, toolSAS, toolAir} {
+		d := w.science.draft(tool)
+		old, next := *tool.path(&before), *tool.path(value)
 		if !d.ready || old == next {
 			continue
 		}
@@ -93,8 +109,8 @@ func (w *window) syncScience() {
 		}
 		d.invalid, d.browseFailed, d.applied = false, false, false
 		d.work, d.effect = nil, nil
-		if page == pageR || w.science.windows {
-			w.checkSciencePath(page, next, false)
+		if tool != toolSAS || w.science.windows {
+			w.checkSciencePath(tool, next, false)
 		}
 	}
 }
@@ -113,26 +129,26 @@ func (w *window) resetScience() {
 	if w.ctrl.opts.SetScience == nil || w.sess.finished.Load() {
 		return
 	}
-	w.science.r, w.science.sas = sciencePath{}, sciencePath{}
+	w.science.r, w.science.sas, w.science.air = sciencePath{}, sciencePath{}, sciencePath{}
 	w.science.repos = scienceRepositories{}
 	w.setScience(scienceprefs.Preferences{})
 }
 
 // The startup resolver can query RHOME. Even an explicitly selected path
 // may reside on a slow volume, so both checks run outside the window thread.
-func (w *window) checkSciencePath(page pageID, path string, apply bool) {
-	d := w.science.draft(page)
-	if d.work != nil || w.sess.finished.Load() || page == pageSAS && !w.science.windows {
+func (w *window) checkSciencePath(tool scienceTool, path string, apply bool) {
+	d := w.science.draft(tool)
+	if d.work != nil || w.sess.finished.Load() || tool == toolSAS && !w.science.windows {
 		return
 	}
 	if d.effect == nil {
 		provider := &integrations.R
-		if page == pageSAS {
+		if tool == toolSAS {
 			provider = &integrations.SAS
 		}
 		find := w.science.find
 		d.effect = ui.NewEffectKeyed[string, *scienceCheck](func(ctx context.Context, work *scienceCheck) (string, error) {
-			if work.path != "" {
+			if work.path != "" || tool == toolAir {
 				return work.path, scienceprefs.ValidateExecutable(work.path)
 			}
 			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -145,7 +161,7 @@ func (w *window) checkSciencePath(page pageID, path string, apply bool) {
 }
 
 func (s *scienceSettings) declare(c ui.C) {
-	for _, d := range [...]*sciencePath{&s.r, &s.sas} {
+	for _, d := range [...]*sciencePath{&s.r, &s.sas, &s.air} {
 		if d.work != nil {
 			ui.Effect(c, d.effect, d.work)
 		}
@@ -153,8 +169,8 @@ func (s *scienceSettings) declare(c ui.C) {
 }
 
 func (w *window) takeScience() {
-	for _, page := range [...]pageID{pageR, pageSAS} {
-		d := w.science.draft(page)
+	for _, tool := range [...]scienceTool{toolR, toolSAS, toolAir} {
+		d := w.science.draft(tool)
 		if d.work == nil {
 			continue
 		}
@@ -184,15 +200,11 @@ func (w *window) takeScience() {
 			d.invalid = true
 			continue
 		}
-		// Clearing a custom path always restores discovery, even when no
+		// Clearing a custom interpreter path restores discovery, even when no
 		// interpreter is currently installed.
 		if job.apply {
 			prefs := w.sess.values.Science
-			if page == pageR {
-				prefs.Rscript = job.path
-			} else {
-				prefs.SASExecutable = job.path
-			}
+			*tool.path(&prefs) = job.path
 			w.setScience(prefs)
 			d.edit()
 			d.applied = true

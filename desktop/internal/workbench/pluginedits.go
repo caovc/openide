@@ -111,12 +111,18 @@ func formattingOptions(d *document) *core.FormattingOptions {
 
 // startPluginFormatting asks the server to format the whole document.
 func (a *App) startPluginFormatting(p *project, d *document) {
+	if a.startAirFormatting(p, d, false) {
+		return
+	}
 	a.startPluginEditRequest(pluginSemanticFormatting, p, d, core.PluginSemanticRequest{FormattingOptions: formattingOptions(d)})
 }
 
 // startPluginFormattingAtSelection formats the selected range, or the whole document
 // when nothing is selected.
 func (a *App) startPluginFormattingAtSelection(p *project, d *document) {
+	if a.startAirFormatting(p, d, true) {
+		return
+	}
 	startLine, startColumn, endLine, endColumn, ok := d.caretView().SelectionUTF16()
 	if !ok {
 		a.startPluginFormatting(p, d)

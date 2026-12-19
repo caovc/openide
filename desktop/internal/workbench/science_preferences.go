@@ -9,7 +9,7 @@ import (
 // Nil means leave that field alone, even when a different window just saved it.
 type scienceEdits struct {
 	cranMirror, rRepositories                  *string
-	rscript, sasExecutable                     *string
+	rscript, airExecutable, sasExecutable      *string
 	disableRAutoStart                          *bool
 	disableRConsoleSuggestions, keepSASConsole *bool
 }
@@ -17,6 +17,9 @@ type scienceEdits struct {
 func (e *scienceEdits) record(old, next scienceprefs.Preferences) {
 	if old.Rscript != next.Rscript {
 		e.rscript = &next.Rscript
+	}
+	if old.AirExecutable != next.AirExecutable {
+		e.airExecutable = &next.AirExecutable
 	}
 	if old.CRANMirror != next.CRANMirror {
 		e.cranMirror = &next.CRANMirror
@@ -44,6 +47,9 @@ func (e *scienceEdits) acknowledge(saved scienceEdits) {
 	if e.rscript == saved.rscript {
 		e.rscript = nil
 	}
+	if e.airExecutable == saved.airExecutable {
+		e.airExecutable = nil
+	}
 	if e.cranMirror == saved.cranMirror {
 		e.cranMirror = nil
 	}
@@ -67,6 +73,9 @@ func (e *scienceEdits) acknowledge(saved scienceEdits) {
 func (e scienceEdits) apply(p *scienceprefs.Preferences) {
 	if e.rscript != nil {
 		p.Rscript = *e.rscript
+	}
+	if e.airExecutable != nil {
+		p.AirExecutable = *e.airExecutable
 	}
 	if e.cranMirror != nil {
 		p.CRANMirror = *e.cranMirror
@@ -113,6 +122,9 @@ func (a *App) applySciencePreferences(next scienceprefs.Preferences) {
 		return
 	}
 	a.settings.Science = next
+	if a.project != nil && before.AirExecutable != next.AirExecutable {
+		a.project.cancelAirFormats()
+	}
 	if before.CRANMirror != next.CRANMirror || before.RRepositories != next.RRepositories {
 		// A second settings window can replace the sources while the
 		// install dialog still owns an in-flight index request.
