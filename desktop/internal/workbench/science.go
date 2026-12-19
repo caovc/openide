@@ -464,10 +464,14 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 		}
 		client := s.client
 		s.busy = true
-		s.interrupt = client.PrepareInterrupt(&req)
 		var live *scienceRExecution
-		if s.interrupt != nil && req.MergeConsole && !req.Silent {
-			live = &scienceRExecution{}
+		if req.Op == "table" || req.Op == "refreshTable" {
+			s.interrupt = tab.prepareGridRead(client, &req)
+		} else {
+			s.interrupt = client.PrepareInterrupt(&req)
+			if s.interrupt != nil && req.MergeConsole && !req.Silent {
+				live = &scienceRExecution{}
+			}
 		}
 		s.live = live
 		if req.Op == "resolveObject" {
@@ -573,6 +577,9 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	}
 	s.noteConsoleReply(req, r, err)
 	s.interrupt, s.interrupting = nil, false
+	if (req.Op == "table" || req.Op == "refreshTable") && a.finishGridRead(p, tab, req.TakeInterrupt(), r.Interrupted && err == nil) {
+		return
+	}
 	if req.BuildToken != 0 {
 		a.receiveScienceBuildSession(p, req, &r, err)
 	}

@@ -97,8 +97,13 @@ func TestConsoleInterruptCorrelation(t *testing.T) {
 	for _, tc := range []struct {
 		op    string
 		early bool
-	}{{"execute", true}, {"execute", false}, {"importPreview", true}, {"connectionPreview", true}, {"loadAll", true}, {"loadAll", false}} {
+	}{
+		{"execute", true}, {"execute", false}, {"importPreview", true}, {"connectionPreview", true},
+		{"loadAll", true}, {"loadAll", false}, {"table", true}, {"table", false},
+		{"refreshTable", true}, {"refreshTable", false},
+	} {
 		early := tc.early
+		confirmed := !early && tc.op == "refreshTable"
 		t.Run(fmt.Sprintf("%s/early=%v", tc.op, early), func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
@@ -108,6 +113,9 @@ func TestConsoleInterruptCorrelation(t *testing.T) {
 			if tc.op == "loadAll" {
 				req.Load = true
 				req.data = []byte(`{"id":7,"op":"loadAll","load":true}`)
+			}
+			if tc.op == "table" || tc.op == "refreshTable" {
+				req.data = []byte(fmt.Sprintf(`{"id":7,"op":%q,"name":"scores","stableOnly":true,"interruptible":true}`, tc.op))
 			}
 			request, response := filepath.Join(c.dir, "request.json"), filepath.Join(c.dir, "response.json")
 			if err := os.WriteFile(response, []byte("stale"), 0600); err != nil {
@@ -135,6 +143,11 @@ func TestConsoleInterruptCorrelation(t *testing.T) {
 					if data, err := readConsoleFile(request, maxConsoleFrame, true); err != nil || !bytes.Equal(data, req.data) {
 						t.Fatalf("request not private: %v", err)
 					}
+					if tc.op == "table" || tc.op == "refreshTable" {
+						if err := os.WriteFile(filepath.Join(c.dir, "reading-7.ready"), nil, 0600); err != nil {
+							t.Fatal(err)
+						}
+					}
 					parent = m.header
 					c.incoming <- message{Kind: "status", parent: []byte(`{"msg_id":"other"}`), content: []byte(`{"execution_state":"idle"}`)}
 					c.incoming <- message{Kind: "status", parent: parent, content: []byte(`{"execution_state":"busy"}`)}
@@ -153,7 +166,11 @@ func TestConsoleInterruptCorrelation(t *testing.T) {
 				status := `{"status":"error"}`
 				if !early {
 					status = `{"status":"ok"}`
-					if err := os.WriteFile(response, []byte(`{"id":7,"ok":true}`), 0600); err != nil {
+					reply := `{"id":7,"ok":true}`
+					if confirmed {
+						reply = `{"id":7,"ok":false,"interrupted":true}`
+					}
+					if err := os.WriteFile(response, []byte(reply), 0600); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -166,11 +183,15 @@ func TestConsoleInterruptCorrelation(t *testing.T) {
 				t.Fatal(err)
 			}
 			reply := `{"id":7,"ok":true}`
-			if early {
+			if early || confirmed {
 				reply = `{"id":7,"ok":false,"interrupted":true}`
 			}
 			want := fmt.Sprintf("\ntag:{\"id\":7,\"executingPID\":%d}\n\ntag:%s\n", os.Getpid(), reply)
-			if out.String() != want || interrupts != 1 || !slices.Equal(codes, []string{consoleDispatch, consoleDrain}) || len(c.incoming) != 0 {
+			wantCodes := []string{consoleDispatch, consoleDrain}
+			if confirmed {
+				wantCodes = wantCodes[:1]
+			}
+			if out.String() != want || interrupts != 1 || !slices.Equal(codes, wantCodes) || len(c.incoming) != 0 {
 				t.Fatalf("out=%q interrupts=%d calls=%v", out.String(), interrupts, codes)
 			}
 			for _, path := range []string{request, response} {
@@ -199,6 +220,51 @@ func TestConsoleBootstrapError(t *testing.T) {
 		err := c.execute(ctx, consoleRequest{}, consoleBootstrap)
 		if err == nil || strings.Contains(err.Error(), "private-path") || errors.Is(err, errConsoleJSONLite) != (reason == errConsoleJSONLite.Error()) {
 			t.Fatalf("unusable or unsafe bootstrap failure %v", err)
+		}
+	}
+}
+
+func TestConsoleTableInterruptRequiresCurrentMarker(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	var out bytes.Buffer
+	c := console{session: session{"client", []byte("key")}, dir: t.TempDir(), out: &out, incoming: make(chan message, 4)}
+	for file, contents := range map[string]string{"reading-6.ready": "", "reading-7.ready": "other"} {
+		if err := os.WriteFile(filepath.Join(c.dir, file), []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.shell = consoleTestSocket{session: c.session, onSend: func(m message) {
+		c.incoming <- message{Kind: "status", parent: m.header, content: []byte(`{"execution_state":"busy"}`)}
+		c.incoming <- message{Kind: "execute_reply", parent: m.header, content: []byte(`{"status":"ok"}`)}
+		c.incoming <- message{Kind: "status", parent: m.header, content: []byte(`{"execution_state":"idle"}`)}
+	}}
+	req := consoleRequest{ID: 7, Op: "refreshTable", Interruptible: true}
+	if err := c.execute(ctx, req, consoleDispatch); err != nil || out.Len() != 0 {
+		t.Fatalf("an old or occupied marker armed the request: %q %v", out.String(), err)
+	}
+}
+
+func TestConsoleTableInterruptConfirmation(t *testing.T) {
+	c := console{dir: t.TempDir()}
+	for _, tc := range []struct {
+		op, data string
+		want     bool
+	}{
+		{"table", `{"id":7,"ok":false,"interrupted":true}`, true},
+		{"refreshTable", `{"id":7,"ok":false,"interrupted":true}`, true},
+		{"execute", `{"id":7,"ok":false,"interrupted":true}`, false},
+		{"table", `{"id":8,"ok":false,"interrupted":true}`, false},
+		{"table", `{"id":7,"interrupted":true}`, false},
+		{"table", `{"id":7,"ok":true,"interrupted":true}`, false},
+		{"table", `{"id":7,"ok":false}`, false},
+		{"table", `{"id":7,"ok":false,"interrupted":true`, false},
+	} {
+		if err := os.WriteFile(filepath.Join(c.dir, "response.json"), []byte(tc.data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if got := c.consumedTableInterrupt(consoleRequest{ID: 7, Op: tc.op}); got != tc.want {
+			t.Errorf("%s %s confirmation = %t", tc.op, tc.data, got)
 		}
 	}
 }

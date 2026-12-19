@@ -146,6 +146,9 @@ func (a *App) scienceGridNotice(c ui.C, g *scienceGrid, busy bool, send func(dat
 					g.auto.set(false)
 				}
 			}
+			if a.gridInterruptButton(c.Part("interrupt-read"), g) {
+				return
+			}
 			refresh := i18n.Shared(lang, "ui.refresh")
 			button := ui.Button(c.Part("refresh"), refresh).Icon(icons.RefreshCw).Ghost().Disabled(busy).Shrink(0)
 			if g.viewport >= 420 {
@@ -199,6 +202,8 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 		toolbar.PadX(4).Gap(2)
 	}
 	toolbar.Children(func() {
+		// The trailing buttons can be clipped in a narrow editor split.
+		interruptFirst := narrow && busy && a.gridInterruptButton(c.Part("interrupt-read"), g)
 		a.scienceQueryButton(c.Part("query"), g, busy, send)
 		if g.page.PreviewID != "" {
 			ui.Text(c, i18n.Shared(lang, "desktop.science.grid.snapshot")).FontSize(a.theme.Metrics.FontSizeS).
@@ -253,9 +258,11 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 			}
 		}
 		if busy || g.scrollPending() {
-			ui.Row(c).Size(shellHideSize, shellHideSize).Center().Children(func() {
-				ui.Spinner(c).Size(14, 14)
-			})
+			if !interruptFirst && (narrow || !a.gridInterruptButton(c.Part("interrupt-read"), g)) {
+				ui.Row(c).Size(shellHideSize, shellHideSize).Center().Children(func() {
+					ui.Spinner(c).Size(14, 14)
+				})
+			}
 		} else if a.gridRefreshButton(c.Part("refresh"), g) {
 			send(g.refreshRequest())
 		}

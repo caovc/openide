@@ -24,12 +24,27 @@ type Interrupt struct {
 	armed, sent, finished bool
 }
 
+// TakeInterrupt detaches the transport handle from a completed request.
+// An accepted table can retain and replay its query long after this read.
+func (r *Request) TakeInterrupt() *Interrupt {
+	handle := r.interrupt
+	r.interrupt = nil
+	return handle
+}
+
 func (r Request) interruptible() bool {
+	if r.Op == "table" || r.Op == "refreshTable" {
+		if r.Name == "" || r.PreviewID != "" || r.Environment != "" || len(r.ObjectPath) != 0 ||
+			r.AgentCall != "" || r.FlowStep != "" || r.ScrollRows || r.ExportWindow || r.ExportStart {
+			return false
+		}
+		return r.Op == "table" && !r.Silent || r.Op == "refreshTable" && r.StableOnly && r.Refresh
+	}
 	return r.Op == "execute" || r.Op == "importPreview" || r.Op == "connectionPreview" || r.Op == "loadAll" && r.Load
 }
 
-// PrepareInterrupt opts an execution, a read-only preview or an explicit
-// in-session package load into the R readiness handshake.
+// PrepareInterrupt opts an execution, a read-only preview, a named table
+// read or an explicit in-session package load into the R readiness handshake.
 // Ark accepts a control frame on every platform. Legacy Rscript requires SIGINT.
 func (c *Client) PrepareInterrupt(req *Request) *Interrupt {
 	if c.provider != &integrations.R || !req.interruptible() || c.ctx.Err() != nil {

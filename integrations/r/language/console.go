@@ -240,6 +240,25 @@ func (c *console) exchange(ctx context.Context, req consoleRequest) error {
 	return c.reply(data)
 }
 
+// The table handler catches an interrupt only inside allowInterrupts.
+// Once its matching failure frame is published and all three kernel
+// replies arrived, another evaluation would fire user task callbacks.
+func (c *console) consumedTableInterrupt(req consoleRequest) bool {
+	if req.Op != "table" && req.Op != "refreshTable" {
+		return false
+	}
+	data, err := readConsoleFile(filepath.Join(c.dir, "response.json"), maxConsoleFrame, false)
+	if err != nil {
+		return false
+	}
+	var frame struct {
+		ID          int
+		OK          *bool
+		Interrupted bool
+	}
+	return json.Unmarshal(data, &frame) == nil && frame.ID == req.ID && frame.OK != nil && !*frame.OK && frame.Interrupted
+}
+
 var errEarlyInterrupt = errors.New("interrupted before entering the R dispatcher")
 var errConsoleJSONLite = errors.New("The R session requires the jsonlite package")
 
@@ -261,7 +280,7 @@ func (c *console) execute(ctx context.Context, req consoleRequest, code string) 
 	var armed, idle, replied, ok, interrupted bool
 	var failed error
 	var controlID string
-	var ack, drain, eof <-chan time.Time
+	var ack, drain, eof, readReady <-chan time.Time
 	var prompt consolePrompt
 	interrupt := func() error {
 		if interrupted {
@@ -276,9 +295,21 @@ func (c *console) execute(ctx context.Context, req consoleRequest, code string) 
 		return c.sendID(c.control, controlID, "interrupt_request", nil, struct{}{})
 	}
 	arm := func() error {
-		allowed := req.Op == "execute" || req.Op == "importPreview" || req.Op == "connectionPreview" || req.Op == "loadAll" && req.Load
+		// The desktop opts in only for interactive table reads and guarded
+		// refreshes. Background exports still own their snapshots to the end.
+		allowed := req.Op == "execute" || req.Op == "importPreview" || req.Op == "connectionPreview" ||
+			req.Op == "table" || req.Op == "refreshTable" || req.Op == "loadAll" && req.Load
 		if armed || replied || idle || !req.Interruptible || !allowed {
 			return nil
+		}
+		if req.Op == "table" || req.Op == "refreshTable" {
+			// Ark's busy message can precede entry into R. An interrupt
+			// in that interval may be consumed before the scan starts.
+			path := filepath.Join(c.dir, fmt.Sprintf("reading-%d.ready", req.ID))
+			if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() || info.Size() != 0 {
+				readReady = time.After(10 * time.Millisecond)
+				return nil
+			}
 		}
 		armed = true
 		return c.reply([]byte(fmt.Sprintf(`{"id":%d,"executingPID":%d}`, req.ID, os.Getpid())))
@@ -295,6 +326,11 @@ func (c *console) execute(ctx context.Context, req consoleRequest, code string) 
 			return errors.New("Ark did not acknowledge the interrupt")
 		case <-drain:
 			return errors.New("incomplete Ark execution reply")
+		case <-readReady:
+			readReady = nil
+			if err := arm(); err != nil {
+				return err
+			}
 		case next, open := <-input:
 			if !open {
 				// Allow the last response to drain, but terminate an abandoned execution.
@@ -404,6 +440,9 @@ func (c *console) execute(ctx context.Context, req consoleRequest, code string) 
 		}
 	}
 	if interrupted && code == consoleDispatch {
+		if failed == nil && ok && c.consumedTableInterrupt(req) {
+			return nil
+		}
 		// Ark acknowledges sending the interrupt, not its delivery on R's
 		// main thread. If the expression had just finished, consume the
 		// pending interrupt before accepting another desktop command.

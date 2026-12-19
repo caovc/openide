@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/headless"
@@ -62,7 +63,11 @@ func TestVisualScienceGridAutoRefresh(t *testing.T) {
 			f.tab.markStale()
 			g.auto.last = time.Date(2026, 10, 4, 12, 53, 47, 0, time.UTC)
 			g.auto.pending = &gridRefreshRead{sent: true}
+			s := &f.app.project.science
+			g.readInterrupt = new(datasession.Interrupt)
+			s.busy, s.interrupt = true, g.readInterrupt
 			shot("updating")
+			s.busy, s.interrupt, g.readInterrupt = false, nil, nil
 			g.auto.cancel()
 			g.refreshFailed, g.auto.failed = true, true
 			shot("failed")

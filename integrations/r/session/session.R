@@ -2780,7 +2780,7 @@ local({
 
   refresh_table <- function(request, name) {
     if (!flag(request[["stableOnly"]]) || !nzchar(name) || name %in% system_names ||
-        !all(names(request) %in% c("op", "id", "name", "stableOnly", "mergeConsole", "refresh",
+        !all(names(request) %in% c("op", "id", "name", "stableOnly", "mergeConsole", "refresh", "interruptible",
           "offset", "limit", "columnOffset", "columnLimit", "sortColumn", "descending",
           "sortKeys", "query", "filters", "columnGuards"))) stop("Invalid automatic refresh")
     value <- object_value(name, list())
@@ -7412,16 +7412,16 @@ local({
     })
   }
 
-  # The desktop reads a bounded prefix of the same sink while R is busy.
-  # This private pointer is optional. An existing file (including a symlink)
+  # The desktop can watch an execution sink or wait for R to enter a read.
+  # These private markers are optional. An existing file (including a symlink)
   # must never be opened for writing or deleted by this request.
-  publish_stream <- function(id, path) {
-    marker <- file.path(output_dir, paste0("stream-", id, ".txt"))
+  publish_marker <- function(name, path = NULL) {
+    marker <- file.path(output_dir, name)
     created <- FALSE
     tryCatch(suppressWarnings({
       handle <- file(marker, open = "wx")
       created <- TRUE
-      tryCatch(cat(basename(path), file = handle), finally = close(handle))
+      tryCatch(if (!is.null(path)) cat(basename(path), file = handle), finally = close(handle))
     }), error = function(e) NULL)
     if (created) marker
   }
@@ -7436,7 +7436,7 @@ local({
     request[["interactiveInput"]] <- NULL
     plots <<- list()
     on.exit(active_plot_source <<- NULL, add = TRUE)
-    if (!ark && isTRUE(request$op %in% c("execute", "importPreview", "connectionPreview")) &&
+    if (!ark && isTRUE(request$op %in% c("execute", "importPreview", "connectionPreview", "table", "refreshTable")) &&
         isTRUE(request[["interruptible"]]) && nzchar(reply_prefix)) {
       # Only the desktop opts into this extra frame. It must match both
       # the submitted request and the host-owned process before SIGINT.
@@ -7460,7 +7460,11 @@ local({
     sink(output)
     sink(destination, type = "message")
     tryCatch({
-      if (stream) marker <- publish_stream(reply$id, out)
+      if (stream) marker <- publish_marker(paste0("stream-", reply$id, ".txt"), out)
+      if (ark && reply$id > 0L && isTRUE(request[["interruptible"]]) &&
+          isTRUE(request$op %in% c("table", "refreshTable"))) {
+        marker <- publish_marker(paste0("reading-", reply$id, ".ready"))
+      }
       tryCatch(allowInterrupts(if (merge) dispatch_console(request) else dispatch(request)), interrupt = function(e) {
         if (!identical(request$op, "schema")) index_cache <<- NULL
         reply$ok <<- FALSE
