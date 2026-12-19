@@ -98,7 +98,7 @@ type debugVariables struct {
 	version     uint64
 	jsonVersion uint64
 	// pending maps an operation ID to the handlers of its result.
-	pending map[string]debugOperationHandlers
+	pending map[string]*debugOperationHandlers
 	// sequence is unique for the session. selection also covers local page
 	// planning and reduction, which have no DAP operation ID.
 	sequence  uint64
@@ -122,16 +122,16 @@ func (v *debugVariables) reset() {
 }
 
 func (v *debugVariables) cancelPending() {
-	for _, op := range v.pending {
-		op.timer.Stop()
+	for id := range v.pending {
+		v.takePending(id)
 	}
-	clear(v.pending)
 }
 
-func (v *debugVariables) takePending(id string) (debugOperationHandlers, bool) {
+func (v *debugVariables) takePending(id string) (*debugOperationHandlers, bool) {
 	op, ok := v.pending[id]
 	if ok {
 		op.timer.Stop()
+		op.cancel()
 		delete(v.pending, id)
 	}
 	return op, ok
@@ -197,6 +197,9 @@ type debugOperationHandlers struct {
 	done       func(*App, core.DebugOperationResult)
 	failed     func(a *App, message string, transport bool)
 	timer      *time.Timer
+	// Invalidate work waiting for the session lock before a subsequent
+	// frame can reuse a variablesReference or receive an evaluation.
+	cancel context.CancelFunc
 }
 
 // debugOperation queues one session operation and registers the handlers of its
@@ -211,7 +214,7 @@ func (a *App) debugOperation(p *project, label string, call func(ctx context.Con
 	vars.sequence++
 	operationID := fmt.Sprintf("%s%s-%s-%d", debugFrameOperationPrefix, session.id, label, vars.sequence)
 	if vars.pending == nil {
-		vars.pending = make(map[string]debugOperationHandlers)
+		vars.pending = make(map[string]*debugOperationHandlers)
 	}
 	// The background task ends once it writes the request. A silent adapter
 	// can leave the reply outstanding well beyond that worker's lifetime.
@@ -222,8 +225,8 @@ func (a *App) debugOperation(p *project, label string, call func(ctx context.Con
 			})
 		}
 	})
-	vars.pending[operationID] = handlers
-	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
+	vars.pending[operationID] = &handlers
+	handlers.cancel = a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
 		session.operationMu.Lock()
 		defer session.operationMu.Unlock()
 		if session.stopped.Load() || ctx.Err() != nil {

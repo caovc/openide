@@ -12,11 +12,17 @@ import (
 type deferredInspectionKernel struct {
 	Kernel
 	inspections []core.DebugInspectRequest
+	writes      int
 	filters     [][]core.DebugExceptionBreakpoint
 }
 
 func (k *deferredInspectionKernel) InspectDebug(_ context.Context, request core.DebugInspectRequest) (core.DebugUpdate, error) {
 	k.inspections = append(k.inspections, request)
+	return core.DebugUpdate{State: "paused"}, nil
+}
+
+func (k *deferredInspectionKernel) SetDebugVariable(context.Context, string, string, int64, string, string) (core.DebugUpdate, error) {
+	k.writes++
 	return core.DebugUpdate{State: "paused"}, nil
 }
 
@@ -170,5 +176,38 @@ func TestDebugInspectionFailureAffectsOnlyItsRequest(t *testing.T) {
 	}}})
 	if d.vars.loading || d.vars.failure != a.text.Debug.Failed || len(d.vars.pending) != 0 {
 		t.Fatal("an empty response left the scope request loading")
+	}
+}
+
+func TestDebugDiscardedFrameCancelsQueuedEvaluationAndEdit(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	d.capabilities = &core.DebugCapabilities{SupportsSetVariable: true}
+	d.frames = []core.DebugStackFrame{{ID: 1}, {ID: 2}}
+	s := d.activeSession()
+	node := &debugVarNode{parentRef: 7, name: "n"}
+	queue := func() {
+		a.setDebugVariable(p, node, "42")
+		d.watch.input = "n <- 13"
+		a.evaluateDebugInput(p)
+	}
+	// The adapter can reuse both a frame ID and a variable reference. An
+	// edit that hasn't reached Core must not run against the new stop.
+	s.operationMu.Lock()
+	queue()
+	pending := len(d.vars.pending)
+	d.clearStop()
+	d.frames = []core.DebugStackFrame{{ID: 1}, {ID: 2}}
+	s.operationMu.Unlock()
+	h.settle()
+	if pending != 2 || k.writes != 0 || len(k.inspections) != 0 {
+		t.Fatalf("discarded stop sent outstanding operations: %d queued, %d writes, %+v", pending, k.writes, k.inspections)
+	}
+	s.operationMu.Lock()
+	queue()
+	a.selectDebugFrame(p, 1)
+	s.operationMu.Unlock()
+	if current := k.request(t, h, "scopes"); current.FrameID == nil || *current.FrameID != 2 || k.writes != 0 {
+		t.Fatal("switching frames must send only the current scope request")
 	}
 }
