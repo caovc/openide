@@ -2,6 +2,7 @@ package datasession
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -39,5 +40,29 @@ func TestImportInterruptOnlyPreview(t *testing.T) {
 		if (Request{Op: op}).interruptible() != want {
 			t.Fatalf("interruptibility of %s should be %v", op, want)
 		}
+	}
+}
+
+func TestImportSQLiteColumnSelectionIsExplicit(t *testing.T) {
+	for _, names := range [][]string{{}, {"净 额", "a\"b"}} {
+		for _, op := range []string{"connectionPreview", "connectionImport"} {
+			data, err := json.Marshal(Request{Op: op, Connection: 12, Table: "order", SelectedColumns: &names})
+			if err != nil || strings.Contains(string(data), `"sql"`) || strings.Contains(string(data), `"code"`) {
+				t.Fatalf("unexpected SQLite request %s: %v", data, err)
+			}
+			var decoded Request
+			if err := json.Unmarshal(data, &decoded); err != nil || decoded.SelectedColumns == nil || !slices.Equal(*decoded.SelectedColumns, names) {
+				t.Fatalf("lost selection %s: %v", data, err)
+			}
+		}
+	}
+	data, err := json.Marshal(Request{Op: "connectionClose", Connection: 12})
+	if err != nil || strings.Contains(string(data), "selectedColumns") {
+		t.Fatalf("close picked columns %s: %v", data, err)
+	}
+	var response Response
+	err = json.Unmarshal([]byte(`{"connectionPreview":{"sql":"SELECT x FROM t","code":"dbGetQuery(...)"}}`), &response)
+	if err != nil || response.ConnectionPreview == nil || response.ConnectionPreview.SQL != "SELECT x FROM t" {
+		t.Fatalf("missing query: %+v %v", response, err)
 	}
 }

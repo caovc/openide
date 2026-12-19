@@ -141,6 +141,9 @@ func (a *App) scienceImportDialog(c ui.C, p *project) {
 		}
 		ui.Spacer(c)
 		label := i18n.Shared(lang, "desktop.science.import.copy")
+		if d.db != nil && d.showSQL {
+			label = i18n.Shared(lang, "desktop.science.import.copySQL")
+		}
 		copyButton := ui.Button(c.Part("copy"), label).Icon(icons.Copy).Ghost().Disabled(!d.ready() || busy)
 		if c.Bounds().Width < 600 {
 			copyButton = copyButton.IconOnly().Tooltip(label)
@@ -149,7 +152,7 @@ func (a *App) scienceImportDialog(c ui.C, p *project) {
 			a.performed("science.import.copy", surfaceButton)
 			c.After(func() {
 				if a.canSendScienceImport(p, d) && d.ready() {
-					a.copyMenuText(d.preview.Code)
+					a.copyMenuText(d.copyExpression())
 				}
 			})
 		}
@@ -167,7 +170,7 @@ func (a *App) scienceImportDialog(c ui.C, p *project) {
 			if scienceImportSource(d.path) == importSQLite && d.db == nil {
 				label = i18n.Shared(lang, "desktop.science.import.connect")
 			}
-			if ui.Button(c.Part("preview-action"), label).Outline().Disabled(busy || d.path == "").Clicked() {
+			if ui.Button(c.Part("preview-action"), label).Outline().Disabled(busy || d.path == "" || d.db != nil && d.projection.count == 0).Clicked() {
 				a.performed("science.import.preview", surfaceButton)
 				submit = true
 			}
@@ -194,7 +197,7 @@ func (a *App) scienceImportDialog(c ui.C, p *project) {
 	oldPath := d.seen.path
 	if d.edited() {
 		d.previewAt = 0
-		reading := d.db != nil || (scienceImportSource(d.path) != importSQLite && d.sent.path == d.path)
+		reading := d.db != nil && d.projection.count > 0 || (scienceImportSource(d.path) != importSQLite && d.sent.path == d.path)
 		if d.path != "" && oldPath == d.path && reading {
 			d.previewAt = now + 450*time.Millisecond
 		}

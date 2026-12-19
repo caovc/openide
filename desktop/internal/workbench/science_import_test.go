@@ -51,7 +51,7 @@ func TestScienceImportSettingsAndSample(t *testing.T) {
 	d.markers, d.cellRange = "NA,", "A2:A8"
 	d.edited()
 	sample.Sheets, sample.Sheet = []string{"First", "Second"}, "First"
-	if !d.acceptPreview(sample, lang) || d.classes[0] != "numeric" || d.sheet != "First" {
+	if !d.acceptPreview(sample, lang) || d.classes[0] != "auto" || d.inferredType(0) != "numeric" || d.sheet != "First" {
 		t.Fatal("Excel sheet or class mapping failed")
 	}
 	req = d.request(true)
@@ -162,7 +162,7 @@ func TestScienceImportSQLiteReplyIdentity(t *testing.T) {
 		{Name: "a", Columns: []datasession.Column{{Name: "x"}, {Name: "y"}}},
 		{Name: "b", Columns: []datasession.Column{{Name: "z"}}},
 	}}
-	d.expanded, d.table = 0, "a"
+	d.chooseTable(0)
 	for i, want := range [][2]int{{0, -1}, {0, 0}, {0, 1}, {1, -1}} {
 		table, col := d.catalogRow(i)
 		if table != want[0] || col != want[1] {
@@ -170,7 +170,7 @@ func TestScienceImportSQLiteReplyIdentity(t *testing.T) {
 		}
 	}
 	d.seen, d.sent = d.scienceImportSettings, d.scienceImportSettings
-	sample := &datasession.ImportPreview{Code: "data <- local({...})", Columns: d.db.Tables[0].Columns, Table: "a", Connection: 1}
+	sample := &datasession.ImportPreview{Code: "data <- local({...})", SQL: "SELECT x, y FROM a", Columns: d.db.Tables[0].Columns, Table: "a", Connection: 1}
 	if d.acceptPreview(sample, a.language()) {
 		t.Fatal("an expired connection repopulated a newer catalog")
 	}

@@ -130,6 +130,9 @@ type Request struct {
 	Connection int    `json:"connection,omitempty"`
 	Table      string `json:"table,omitempty"`
 	Replace    bool   `json:"replace,omitempty"`
+	// SQLite uses only exact catalog names. Missing selects all for older
+	// callers. An explicit empty array cannot turn into a full-table read.
+	SelectedColumns *[]string `json:"selectedColumns,omitempty"`
 	// Job is the session's recorded background-job id. Status and rerun name
 	// that id only. They do not submit code or copy the job's objects.
 	// jobStart does not set Job. It names a project script in Path and, when

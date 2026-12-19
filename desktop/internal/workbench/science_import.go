@@ -46,7 +46,7 @@ type scienceImportSettings struct {
 	path, name, delimiter, encoding, markers, sheet, cellRange, table string
 	header                                                            bool
 	limit                                                             int
-	typeRevision                                                      uint64
+	typeRevision, projectionRevision                                  uint64
 }
 
 type scienceImportDraft struct {
@@ -61,17 +61,20 @@ type scienceImportDraft struct {
 	fields                              ui.ListState
 	problem                             string
 
-	sheets   []string
-	columns  []datasession.Column
-	classes  []string
-	explicit bool
-	db       *datasession.Connection
-	expanded int
-	catalog  ui.TreeState
-	preview  *datasession.ImportPreview
-	notice   string
-	grid     scienceGrid
-	code     scienceTranscript
+	sheets     []string
+	columns    []datasession.Column
+	classes    []string
+	explicit   bool
+	db         *datasession.Connection
+	expanded   int
+	catalog    ui.TreeState
+	projection scienceImportProjection
+	showSQL    bool
+	sql        scienceTranscript
+	preview    *datasession.ImportPreview
+	notice     string
+	grid       scienceGrid
+	code       scienceTranscript
 }
 
 // A token belongs to just one in-flight request. A new draft, even for the
@@ -101,6 +104,7 @@ func (d *scienceImportDraft) resetSource() {
 	}
 	d.seen = d.scienceImportSettings
 	d.sheets = nil
+	d.projection, d.showSQL = scienceImportProjection{}, false
 	d.clearColumns()
 	d.clearPreview()
 	d.problem = ""
@@ -117,12 +121,14 @@ func (d *scienceImportDraft) clearPreview() {
 	}
 	d.preview, d.notice = nil, ""
 	d.code = scienceTranscript{wrap: true}
+	d.sql = scienceTranscript{wrap: true}
 	d.grid = scienceGrid{}
 }
 
 func (d *scienceImportDraft) disconnect() {
 	d.db, d.table, d.expanded = nil, "", -1
 	d.catalog = ui.TreeState{}
+	d.projection, d.showSQL, d.previewAt = scienceImportProjection{}, false, 0
 	d.clearPreview()
 	d.seen = d.scienceImportSettings
 }
@@ -163,10 +169,11 @@ func (d *scienceImportDraft) request(commit bool) datasession.Request {
 			}
 			return datasession.Request{Op: "connectionOpen", Path: d.path}
 		}
-		if d.table == "" || d.db.Path != d.path {
+		names := d.selectedColumns()
+		if d.table == "" || d.db.Path != d.path || len(names) == 0 {
 			return datasession.Request{}
 		}
-		req := datasession.Request{Op: "connectionPreview", Connection: d.db.ID, Table: d.table, Name: d.name, Limit: d.limit}
+		req := datasession.Request{Op: "connectionPreview", Connection: d.db.ID, Table: d.table, Name: d.name, Limit: d.limit, SelectedColumns: &names}
 		if commit {
 			req.Op, req.Limit = "connectionImport", 0
 		}
@@ -310,6 +317,30 @@ func scienceImportIntegerNotice(lang i18n.Language, sample *datasession.ImportPr
 	})
 }
 
+// The display type is the last inferred sample. Keep automatic columns
+// independent of overrides so the full file can still change their type.
+func (d *scienceImportDraft) inferredType(i int) string {
+	kind := d.columns[i].Type
+	if scienceImportSource(d.path) == importExcel {
+		switch kind {
+		case "character":
+			return "text"
+		case "integer":
+			return "numeric"
+		}
+	}
+	return kind
+}
+
+func (d *scienceImportDraft) setType(i int, kind string) {
+	if d.classes[i] == kind {
+		return
+	}
+	d.classes[i] = kind
+	d.explicit = slices.ContainsFunc(d.classes, func(c string) bool { return c != "auto" })
+	d.typeRevision++
+}
+
 func (d *scienceImportDraft) acceptPreview(sample *datasession.ImportPreview, lang i18n.Language) bool {
 	if sample == nil || sample.Code == "" || len(sample.Rows) != sample.Sampled || sample.Sampled > d.limit ||
 		len(sample.Columns) == 0 || len(sample.Columns) > 256 {
@@ -322,7 +353,7 @@ func (d *scienceImportDraft) acceptPreview(sample *datasession.ImportPreview, la
 	}
 	switch scienceImportSource(d.path) {
 	case importSQLite:
-		if d.db == nil || sample.Connection != d.db.ID || sample.Table != d.table {
+		if !d.matchesSQLitePreview(sample) {
 			return false
 		}
 	case importExcel:
@@ -335,17 +366,8 @@ func (d *scienceImportDraft) acceptPreview(sample *datasession.ImportPreview, la
 		d.columns = sample.Columns
 		if !d.explicit {
 			d.classes = make([]string, len(d.columns))
-			for i, col := range d.columns {
-				kind := col.Type
-				if d.sheet != "" {
-					switch kind {
-					case "character":
-						kind = "text"
-					case "integer":
-						kind = "numeric"
-					}
-				}
-				d.classes[i] = kind
+			for i := range d.columns {
+				d.classes[i] = "auto"
 			}
 		} else if len(d.classes) != len(d.columns) {
 			return false
@@ -361,6 +383,7 @@ func (d *scienceImportDraft) acceptPreview(sample *datasession.ImportPreview, la
 	}
 	d.code.wrap = true
 	d.code.sync(sample.Code, "")
+	d.sql.sync(sample.SQL, "")
 	return true
 }
 
@@ -430,7 +453,7 @@ func (a *App) receiveScienceImport(p *project, req datasession.Request, r datase
 			if len(db.Tables) == 0 {
 				d.problem = i18n.Shared(lang, "desktop.science.import.noTables")
 			} else {
-				d.table, d.expanded = db.Tables[0].Name, 0
+				d.chooseTable(0)
 				a.previewScienceImport(p, d)
 			}
 			return true

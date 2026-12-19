@@ -21,6 +21,7 @@ func TestVisualScienceImport(t *testing.T) {
 		{"light", "en-US", "penguins.csv", "write.csv(data.frame(species=rep(c('Adelie','Gentoo','Chinstrap'),10), island=rep(c('Dream','Biscoe','Dream'),10), bill_mm=seq(34.2,48.7,by=0.5), mass_g=rep(c(3750L,NA,4050L),10), included=rep(c(TRUE,FALSE),15)), 'penguins.csv', row.names=FALSE)"},
 		{"dark", "zh-Hans", "监测记录.xlsx", "if (!requireNamespace('readxl',quietly=TRUE)) quit(status=42L); stopifnot(file.copy(readxl::readxl_example('datasets.xlsx'),'监测记录.xlsx'))"},
 		{"light", "zh-Hans", "车辆.sqlite", "if (!requireNamespace('RSQLite',quietly=TRUE)) quit(status=42L); con <- DBI::dbConnect(RSQLite::SQLite(),'车辆.sqlite'); DBI::dbWriteTable(con,'里程',mtcars); DBI::dbWriteTable(con,'零件',data.frame(id=1:10)); DBI::dbDisconnect(con)"},
+		{"dark", "en-US", "weather.sqlite", "if (!requireNamespace('RSQLite',quietly=TRUE)) quit(status=42L); con <- DBI::dbConnect(RSQLite::SQLite(),'weather.sqlite'); DBI::dbWriteTable(con,'observations',data.frame(station=rep(c('Cape Town','Clark'),15),day=1:30,temp_c=seq(18,32.5,by=0.5),max_temp_c=seq(22,36.5,by=0.5),humidity=seq(40,69))); DBI::dbWriteTable(con,'stations',data.frame(id=1:10)); DBI::dbDisconnect(con)"},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			h, window := scienceHarness(t, tc.theme, tc.language)
@@ -33,6 +34,19 @@ func TestVisualScienceImport(t *testing.T) {
 			if d == nil || !d.ready() {
 				t.Fatalf("no sample for %s", tc.path)
 			}
+			codeLabel := h.shared("desktop.science.import.code")
+			if tc.path == "weather.sqlite" {
+				h.click(center(h.popupHit(h.shared("ui.clear"))))
+				h.clickLabeled(h.shared("desktop.science.import.searchColumns"))
+				h.typeText("temp")
+				h.clickLabeled(h.shared("desktop.science.import.pickMatches"))
+				advanceImportSelection(t, h)
+				if !d.ready() || len(d.preview.Columns) != 2 {
+					t.Fatalf("missing SQL projection: %s", d.problem)
+				}
+				h.clickLabeled(h.shared("desktop.science.import.sql"))
+				codeLabel = h.shared("desktop.science.import.sqlOutput")
+			}
 			h.redraw()
 			h.settleChain()
 			if err := h.driver.Advance(160 * time.Millisecond); err != nil {
@@ -42,10 +56,16 @@ func TestVisualScienceImport(t *testing.T) {
 			if err := window.Screenshot(filepath.Join(dir, name)); err != nil {
 				t.Fatal(err)
 			}
-			code := h.hitLabeled(h.shared("desktop.science.import.code"))
+			code := h.hitLabeled(codeLabel)
+			// The R tab and the code panel share their accessible name.
+			for _, hit := range h.driver.Snapshot().Hits {
+				if !hit.IsLabel && hit.Label == codeLabel && hit.Bounds.Height > code.Height {
+					code = hit.Bounds
+				}
+			}
 			commit := h.hitLabeled(h.shared("desktop.science.import.commit"))
 			if code.Height <= 0 || code.Bottom() > commit.Y {
-				t.Fatalf("R expression must fit above footer: code=%+v commit=%+v", code, commit)
+				t.Fatalf("expression must fit above footer: code=%+v commit=%+v", code, commit)
 			}
 		})
 	}

@@ -103,7 +103,7 @@
     },
     {
       "id": "desktop.science.import.typesHint",
-      "description": "R data import dialog. R infers types from the sample. Editing a column fixes the displayed types for all columns. Reset to infer types again on import.",
+      "description": "R data import dialog. Auto shows the type inferred from the preview. R checks all rows for automatic columns on import. Choose a type to override just that column.",
       "platforms": ["desktop"]
     },
     {
@@ -276,7 +276,7 @@
       "desktop.science.import.range": "Cell range",
       "desktop.science.import.rangeHint": "All cells or A1:C100",
       "desktop.science.import.types": "Column types",
-      "desktop.science.import.typesHint": "R infers types from the sample. Editing a column fixes the displayed types for all columns. Reset to infer types again on import.",
+      "desktop.science.import.typesHint": "Auto shows the type inferred from the preview. R checks all rows for automatic columns on import. Choose a type to override just that column.",
       "desktop.science.import.reset": "Reset column types",
       "desktop.science.import.tables": "SQLite tables",
       "desktop.science.import.connectionHint": "Read-only SQLite connection. Expand a table to see its columns. Import reads up to 100,000 rows, 1 million cells and 8 MiB of values.",
@@ -324,7 +324,7 @@
       "desktop.science.import.range": "单元格范围",
       "desktop.science.import.rangeHint": "全部单元格或 A1:C100",
       "desktop.science.import.types": "列类型",
-      "desktop.science.import.typesHint": "R 根据样本推断类型。修改任意一列后，所有列都按显示的类型导入。重置后，导入时会重新推断。",
+      "desktop.science.import.typesHint": "自动模式显示从预览样本推断的类型，导入时会重新检查所有行。手动选择类型只会影响当前列。",
       "desktop.science.import.reset": "重新推断列类型",
       "desktop.science.import.tables": "SQLite 表",
       "desktop.science.import.connectionHint": "以只读方式连接 SQLite。展开表可查看各列。一次导入最多 10 万行、100 万个单元格、8 MiB 数据。",

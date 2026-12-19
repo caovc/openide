@@ -17,6 +17,7 @@ type ImportOptions struct {
 // assignments report dimensions instead of sending the entire object back.
 type ImportPreview struct {
 	Code        string      `json:"code"`
+	SQL         string      `json:"sql,omitempty"`
 	Columns     []Column    `json:"columns"`
 	TextColumns []string    `json:"textColumns"`
 	Rows        [][]*string `json:"rows"`

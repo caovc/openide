@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.import.copySQL",
+      "description": "R data import dialog. Copy SQL",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.import.readOnly",
+      "description": "R data import dialog. Read-only",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.import.disconnected",
+      "description": "R data import dialog. Disconnected",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.import.searchColumns",
+      "description": "R data import dialog. Filter columns by name",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.import.selectedColumns",
+      "description": "R data import dialog. {selected}/{total}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "selected": "integer",
+        "total": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.import.pickMatches",
+      "description": "R data import dialog. Select shown",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.import.unpickMatches",
+      "description": "R data import dialog. Clear shown",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.import.include",
+      "description": "R data import dialog. Include {name}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.import.chooseColumns",
+      "description": "R data import dialog. Select at least one column to preview this table.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.import.sql",
+      "description": "R data import dialog. SQL",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.import.sqlOutput",
+      "description": "R data import dialog. SQL query",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.import.queryHelp",
+      "description": "R data import dialog. Only the preview limits rows. Both queries read all rows in the selected columns. SQL keeps SQLite values. The R code converts large integers and mixed values to text when needed.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.import.autoType",
+      "description": "R data import dialog. Auto · {type}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "type": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.import.copySQL": "Copy SQL",
+      "desktop.science.import.readOnly": "Read-only",
+      "desktop.science.import.disconnected": "Disconnected",
+      "desktop.science.import.searchColumns": "Filter columns by name",
+      "desktop.science.import.selectedColumns": "{selected}/{total}",
+      "desktop.science.import.pickMatches": "Select shown",
+      "desktop.science.import.unpickMatches": "Clear shown",
+      "desktop.science.import.include": "Include {name}",
+      "desktop.science.import.chooseColumns": "Select at least one column to preview this table.",
+      "desktop.science.import.sql": "SQL",
+      "desktop.science.import.sqlOutput": "SQL query",
+      "desktop.science.import.queryHelp": "Only the preview limits rows. Both queries read all rows in the selected columns. SQL keeps SQLite values. The R code converts large integers and mixed values to text when needed.",
+      "desktop.science.import.autoType": "Auto · {type}"
+    },
+    "zh-CN": {
+      "desktop.science.import.copySQL": "复制 SQL",
+      "desktop.science.import.readOnly": "只读连接",
+      "desktop.science.import.disconnected": "未连接",
+      "desktop.science.import.searchColumns": "按列名筛选",
+      "desktop.science.import.selectedColumns": "已选 {selected}/{total} 列",
+      "desktop.science.import.pickMatches": "选中匹配列",
+      "desktop.science.import.unpickMatches": "取消匹配列",
+      "desktop.science.import.include": "导入列 {name}",
+      "desktop.science.import.chooseColumns": "请至少选择一列，再预览此表。",
+      "desktop.science.import.sql": "SQL",
+      "desktop.science.import.sqlOutput": "SQL 查询",
+      "desktop.science.import.queryHelp": "仅预览限制行数。两种查询都会读取已选列的所有行。SQL 保留数据库中的值，R 代码会在需要时将大整数或混合类型转换为文本。",
+      "desktop.science.import.autoType": "自动 · {type}"
+    }
+  }
+}

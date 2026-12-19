@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/caovc/openide/desktop/internal/fileicons"
 	"github.com/caovc/openide/desktop/internal/i18n"
@@ -82,9 +83,9 @@ func (a *App) scienceImportOptions(c ui.C, d *scienceImportDraft, busy bool, hei
 		}
 	})
 	if len(d.columns) > 0 && len(d.classes) == len(d.columns) {
-		allowed := []string{"character", "integer", "numeric", "logical"}
+		allowed := []string{"auto", "character", "integer", "numeric", "logical"}
 		if excel {
-			allowed = []string{"text", "numeric", "logical", "date"}
+			allowed = []string{"auto", "text", "numeric", "logical", "date"}
 		}
 		d.fields.Label = func(i int) string { return d.columns[i].Name }
 		ui.List(c.Part("fields"), &d.fields, len(d.columns), func(row ui.ListRow) {
@@ -99,11 +100,19 @@ func (a *App) scienceImportOptions(c ui.C, d *scienceImportDraft, busy bool, hei
 			row.Element.FillWidth().Height(36).Items(ui.Center).PadX(3).Gap(6).Children(func() {
 				ui.Text(row.C, name).Mono().MinWidth(0).Grow(1).Ellipsis().EllipsisTooltip(true)
 				kind := d.classes[i]
-				picker := ui.Select(row.C.Part("type"), &kind, allowed, func(t string) string { return t }).Label(name).Width(122).Disabled(busy)
+				auto := i18n.Shared(lang, "desktop.science.session.automatic")
+				if kind == "auto" && d.ready() {
+					auto = i18n.SharedFormat(lang, "desktop.science.import.autoType", map[string]string{"type": d.inferredType(i)})
+				}
+				picker := ui.Select(row.C.Part("type"), &kind, allowed, func(t string) string {
+					if t == "auto" {
+						return auto
+					}
+					return t
+				}).Label(name).Width(148).Disabled(busy)
 				if picker.Changed() && kind != d.classes[i] {
-					d.classes[i] = kind
-					d.explicit = true
-					d.typeRevision++
+					a.performed("science.import.type", surfaceButton)
+					d.setType(i, kind)
 				}
 			})
 		}).Scrollbars().Label(label).FillWidth().Grow(1).MinHeight(0)
@@ -117,9 +126,9 @@ func (d *scienceImportDraft) catalogRow(i int) (table, column int) {
 	if d.expanded < 0 || i <= d.expanded {
 		return i, -1
 	}
-	count := len(d.db.Tables[d.expanded].Columns)
+	count := len(d.projection.shown)
 	if i <= d.expanded+count {
-		return d.expanded, i - d.expanded - 1
+		return d.expanded, d.projection.shown[i-d.expanded-1]
 	}
 	return i - count, -1
 }
@@ -131,15 +140,24 @@ func (a *App) scienceImportCatalog(c ui.C, p *project, d *scienceImportDraft, bu
 		ui.Icon(c, icons.Database).Size(objectIconSize, objectIconSize).Color(a.colors.Subtle)
 		ui.Text(c, label).Bold().MinWidth(0).Ellipsis().EllipsisTooltip(true)
 		a.scienceImportHelp(c.Part("help"), hint)
+		ui.Spacer(c)
+		status := i18n.Shared(lang, "desktop.science.import.disconnected")
+		if d.db != nil {
+			status = i18n.Shared(lang, "desktop.science.import.readOnly")
+		}
+		ui.Text(c, status).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Shrink(0)
 	})
 	if d.db == nil {
 		ui.Paragraph(c, hint, 6).FillWidth().Color(a.colors.Subtle)
 		return
 	}
+	if len(d.db.Tables) > 0 {
+		a.scienceImportColumnFilter(c, d, busy)
+	}
 	tables := d.db.Tables
 	count := len(tables)
 	if d.expanded >= 0 {
-		count += len(tables[d.expanded].Columns)
+		count += len(d.projection.shown)
 	}
 	tree := &d.catalog
 	tree.RowHeight, tree.Indent, tree.SelectedColor = treelist.RowHeight+4, objectIndent, a.colors.Selection
@@ -159,9 +177,17 @@ func (a *App) scienceImportCatalog(c ui.C, p *project, d *scienceImportDraft, bu
 		}
 		return ui.TreeNode{Branch: len(tables[t].Columns) > 0, Expanded: t == d.expanded, Selected: tables[t].Name == d.table}
 	}
+	changed := -1
 	ui.Tree(c.Part("tables"), tree, count, tree.Label, func(i int) {
 		t, col := d.catalogRow(i)
 		ui.Row(c).FillWidth().MinWidth(0).Items(ui.Center).Gap(6).Children(func() {
+			if col >= 0 {
+				checked := d.projection.checked[col]
+				include := i18n.SharedFormat(lang, "desktop.science.import.include", map[string]string{"name": tree.Label(i)})
+				if ui.Checkbox(c.Part("include"), &checked, "").Label(include).Disabled(busy).Changed() {
+					changed = col
+				}
+			}
 			name := ui.Text(c, tree.Label(i)).LabelFor(tree.RowID(i)).MinWidth(0).Grow(1).Ellipsis().EllipsisTooltip(true)
 			if col < 0 {
 				name.Bold()
@@ -171,6 +197,11 @@ func (a *App) scienceImportCatalog(c ui.C, p *project, d *scienceImportDraft, bu
 		})
 	}).Scrollbars().Label(label).FillWidth().Grow(1).MinHeight(0).PadY(treelist.PadY)
 	if busy {
+		return
+	}
+	if changed >= 0 {
+		a.performed("science.import.column", surfaceButton)
+		d.checkColumn(changed, !d.projection.checked[changed])
 		return
 	}
 	i, toggled := tree.Toggled()
@@ -183,7 +214,10 @@ func (a *App) scienceImportCatalog(c ui.C, p *project, d *scienceImportDraft, bu
 	}
 	t, col := d.catalogRow(i)
 	c.Canvas().RequestFocus(tree.RowID(i))
-	if col < 0 {
+	if col >= 0 {
+		a.performed("science.import.column", surfaceButton)
+		d.checkColumn(col, !d.projection.checked[col])
+	} else {
 		db := d.db
 		c.After(func() {
 			if !a.canSendScienceImport(p, d) || d.db != db {
@@ -196,7 +230,7 @@ func (a *App) scienceImportCatalog(c ui.C, p *project, d *scienceImportDraft, bu
 			}
 			if d.table != tables[t].Name {
 				a.performed("science.import.table", surfaceButton)
-				d.table = tables[t].Name
+				d.chooseTable(t)
 				a.previewScienceImport(p, d)
 			}
 		})
@@ -224,6 +258,9 @@ func (a *App) scienceImportSample(c ui.C, p *project, d *scienceImportDraft) {
 			hint := i18n.Shared(lang, "desktop.science.import.stale")
 			if d.path == "" {
 				hint = i18n.Shared(lang, "desktop.science.import.fileHint")
+			}
+			if d.db != nil && d.projection.count == 0 {
+				hint = i18n.Shared(lang, "desktop.science.import.chooseColumns")
 			}
 			if d.pending != "" {
 				hint = i18n.Shared(lang, "native.loading")
@@ -258,8 +295,68 @@ func (a *App) scienceImportSample(c ui.C, p *project, d *scienceImportDraft) {
 		}).Label(label).Fill().MinWidth(0).MinHeight(0).EllipsisTooltip(true)
 	})
 	title := i18n.Shared(lang, "desktop.science.import.code")
-	ui.Text(c, title).Bold().Shrink(0)
+	if d.db == nil {
+		ui.Text(c, title).Bold().Shrink(0)
+	} else {
+		ui.Row(c.Part("language")).FillWidth().Items(ui.Center).Shrink(0).Gap(4).Children(func() {
+			for _, sql := range []bool{false, true} {
+				label := title
+				if sql {
+					label = i18n.Shared(lang, "desktop.science.import.sql")
+				}
+				button := ui.Button(c.Key(label), label).Small().Ghost()
+				if d.showSQL == sql {
+					button = button.Background(a.colors.Selection).Color(a.colors.Text)
+				}
+				if button.Clicked() && d.showSQL != sql {
+					a.performed("science.import.language", surfaceButton)
+					d.showSQL = sql
+				}
+			}
+			ui.Spacer(c)
+			a.scienceImportHelp(c.Part("query-help"), i18n.Shared(lang, "desktop.science.import.queryHelp"))
+		})
+	}
 	ui.Column(c.Part("code")).FillWidth().Grow(3).Basis(0).MinHeight(0).Shrink(1).Clip().Background(a.colors.Editor).Children(func() {
-		a.scienceOutput(c, p, &d.code, d.preview.Code, "", title, "")
+		if d.showSQL && d.db != nil {
+			a.scienceOutput(c, p, &d.sql, d.preview.SQL, "", i18n.Shared(lang, "desktop.science.import.sqlOutput"), "")
+		} else {
+			a.scienceOutput(c, p, &d.code, d.preview.Code, "", title, "")
+		}
 	})
+}
+
+func (a *App) scienceImportColumnFilter(c ui.C, d *scienceImportDraft, busy bool) {
+	v, lang := &d.projection, a.language()
+	search := i18n.Shared(lang, "desktop.science.import.searchColumns")
+	query := v.query
+	field := ui.TextField(c.Part("find-columns"), &query, search, search).Icon(icons.Search).Disabled(busy).FillWidth().Shrink(0)
+	if query != "" && field.Action(icons.X, i18n.Shared(lang, "ui.clear")).ActionClicked() && !busy {
+		query = ""
+	}
+	if query != v.query && !busy {
+		d.filterColumns(query)
+	}
+	ui.Row(c.Part("selection")).FillWidth().Shrink(0).Items(ui.Center).Gap(4).Children(func() {
+		count := i18n.SharedFormat(lang, "desktop.science.import.selectedColumns", map[string]string{
+			"selected": strconv.Itoa(v.count), "total": strconv.Itoa(len(v.checked)),
+		})
+		ui.Text(c, count).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).MinWidth(0).Grow(1).Ellipsis().EllipsisTooltip(true)
+		all, none := i18n.Shared(lang, "menu.selectAll"), i18n.Shared(lang, "ui.clear")
+		if strings.TrimSpace(query) != "" {
+			all, none = i18n.Shared(lang, "desktop.science.import.pickMatches"), i18n.Shared(lang, "desktop.science.import.unpickMatches")
+		}
+		selected := v.visibleChecks()
+		if ui.Button(c.Part("pick-all"), all).Small().Ghost().Disabled(busy || selected == len(v.shown)).Clicked() {
+			a.performed("science.import.select", surfaceButton)
+			d.checkShown(true)
+		}
+		if ui.Button(c.Part("pick-none"), none).Small().Ghost().Disabled(busy || selected == 0).Clicked() {
+			a.performed("science.import.clear", surfaceButton)
+			d.checkShown(false)
+		}
+	})
+	if len(v.shown) == 0 && query != "" {
+		ui.Text(c, i18n.Shared(lang, "native.noMatches")).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Shrink(0).Ellipsis()
+	}
 }

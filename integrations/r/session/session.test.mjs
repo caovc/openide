@@ -3593,6 +3593,110 @@ test("query code quotes names, missing values and sort keys without running", { 
   assert.doesNotMatch(output, /oops|nope/);
 });
 
+test("CSV import overrides one column while the others infer from the full file", async t => {
+  const { project, open } = fixture(t);
+  writeFileSync(join(project, "data.csv"), "sku,id,note\n001,42,1\n002,12,2\n003,9007199254740993,later\n");
+  const wide = Array.from({ length: 256 }, (_, i) => "v" + i);
+  writeFileSync(join(project, "sparse.csv"), wide.join(",") + "\n" + "1\n".repeat(4000));
+  const { send, stop } = open();
+  try {
+    const request = { path: "data.csv", name: "products", sampleRows: 1, colClasses: ["character", "auto", "auto"] };
+    const preview = await send({ ...request, op: "importPreview" });
+    assert.ok(preview.ok, preview.error);
+    const p = preview.importPreview;
+    assert.deepEqual(p.rows, [["001", "42", "1"]]);
+    assert.deepEqual(p.columns.map(c => c.type), ["character", "integer", "integer"]);
+    assert.match(p.code, /colClasses = c\("character", NA_character_, NA_character_\)/);
+    const saved = await send(execute(p.code + "; expected <- products; rm(products)"));
+    assert.ok(saved.ok, saved.error);
+    const commit = await send({ ...request, op: "importData" });
+    assert.ok(commit.ok, commit.error);
+    assert.equal(commit.importPreview.code, p.code);
+    assert.deepEqual(commit.importPreview.columns.map(c => c.type), ["character", "character", "character"]);
+    const last = await send({ op: "table", name: "products", offset: 2 });
+    assert.deepEqual(last.table.rows, [["003", "9007199254740993", "later"]]);
+    const sparse = { path: "sparse.csv", name: "products", replace: true, sampleRows: 1 };
+    assert.ok((await send({ ...sparse, op: "importPreview" })).ok);
+    for (const options of [{}, { colClasses: ["character", ...Array(255).fill("auto")] }]) {
+      const refused = await send({ ...sparse, ...options, op: "importData" });
+      assert.equal(refused.ok, false);
+      assert.match(refused.error, /1000000 cells/);
+      assert.equal(refused.imported, undefined);
+    }
+    assert.ok((await send(execute("stopifnot(identical(products, expected))"))).ok);
+  } finally {
+    await stop();
+  }
+});
+
+test("CSV import keeps short and quoted records but refuses hidden fields and split rows", async t => {
+  const { project, open } = fixture(t);
+  const path = join(project, "records.csv");
+  writeFileSync(path, '编号,说明,数量\r\n1,"温度,十\r\n度",9\r\n2,北京\r\n3\r\n');
+  const { send, stop } = open();
+  try {
+    const request = { path: "records.csv", name: "records" };
+    const preview = await send({ ...request, op: "importPreview" });
+    assert.ok(preview.ok, preview.error);
+    assert.deepEqual(preview.importPreview.columns.map(c => c.name), ["编号", "说明", "数量"]);
+    assert.deepEqual(preview.importPreview.rows, [["1", "温度,十\n度", "9"], ["2", "北京", null], ["3", "", null]]);
+    const saved = await send(execute(preview.importPreview.code + "; expected <- records; rm(records)"));
+    assert.ok(saved.ok, saved.error);
+    const commit = await send({ ...request, op: "importData" });
+    assert.ok(commit.ok, commit.error);
+    assert.equal(commit.importPreview.rowCount, 3);
+    for (const [text, header] of [
+      ["编号,说明\n1,a,b\n2,c,d\n", true],
+      ["编号,说明\n1,a\n2,b\n3,c\n4,d\n5,e,extra\n", true],
+      ["1,a\n2,b\n3,c\n4,d\n5,e\n6,f,extra\n", false],
+    ]) {
+      writeFileSync(path, text);
+      for (const op of ["importPreview", "importData"]) {
+        const refused = await send({ ...request, op, header, replace: true, sampleRows: 1 });
+        assert.equal(refused.ok, false);
+        assert.match(refused.error, /Cannot read the import file/);
+        assert.equal(refused.imported, undefined);
+        assert.equal(refused.importPreview, undefined);
+      }
+    }
+    writeFileSync(path, "1\n2\n3,three\n");
+    const inferred = await send({ ...request, op: "importPreview", sampleRows: 1, header: false });
+    assert.ok(inferred.ok, inferred.error);
+    assert.deepEqual(inferred.importPreview.rows, [["1", ""]]);
+    assert.ok((await send(execute("stopifnot(identical(records, expected))"))).ok);
+  } finally {
+    await stop();
+  }
+});
+
+test("CSV import keeps lone quoted empty fields and skips only physical blank lines", async t => {
+  const { project, open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    const request = { path: "empty.csv", name: "records", colClasses: ["character"] };
+    for (const [text, values] of [
+      ['id\na\n""\nb\n', ["a", "", "b"]],
+      ['\r\nid\r\n\r\n甲\r\n""\r\n\r\n"乙\r\n\r\n丙"\r\n', ["甲", "", "乙\n\n丙"]],
+      ['id\n\na\n\nb\n', ["a", "b"]],
+      ['id\n1\n2\n3\n4\n5\n\n""', ["1", "2", "3", "4", "5", ""]],
+    ]) {
+      writeFileSync(join(project, request.path), text);
+      const preview = await send({ ...request, op: "importPreview" });
+      assert.ok(preview.ok, preview.error);
+      assert.deepEqual(preview.importPreview.rows, values.map(value => [value]));
+      const copied = await send(execute(preview.importPreview.code + "; expected <- records; rm(records)"));
+      assert.ok(copied.ok, copied.error);
+      const commit = await send({ ...request, op: "importData" });
+      assert.ok(commit.ok, commit.error);
+      assert.equal(commit.importPreview.rowCount, values.length);
+      assert.equal(commit.importPreview.code, preview.importPreview.code);
+      assert.ok((await send(execute("stopifnot(identical(records, expected))"))).ok);
+    }
+  } finally {
+    await stop();
+  }
+});
+
 test("CSV import preserves long IDs, accepts a missing final newline and refuses unfinished quotes", async t => {
   const { project, open } = fixture(t);
   writeFileSync(join(project, "ids.csv"), 'id,n\n9007199254740993,"a""b"\n9223372036854775807,"two\nlines"');
@@ -3938,7 +4042,7 @@ function zipFiles(entries) {
   return Buffer.concat([...locals, centralDir, end]);
 }
 
-function worksheetXml(rows) {
+function worksheetXml(rows, merge) {
   const body = rows.map((row, r) => {
     const cells = row.map((cell, c) => {
       if (cell == null) return "";
@@ -3952,8 +4056,9 @@ function worksheetXml(rows) {
     }).join("");
     return `<row r="${r + 1}">${cells}</row>`;
   }).join("");
+  const merged = merge ? `<mergeCells count="1"><mergeCell ref="${merge}"/></mergeCells>` : "";
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData>${merged}</worksheet>`;
 }
 
 const excelStyles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -3969,7 +4074,7 @@ const excelStyles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </cellXfs>
 </styleSheet>`;
 
-function writeWorkbook(file, sheets) {
+function writeWorkbook(file, sheets, merged = {}) {
   const names = Object.keys(sheets);
   const overrides = [
     ["/xl/workbook.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"],
@@ -4009,10 +4114,105 @@ ${names.map((name, i) => `<sheet name="${xmlText(name).replaceAll('"', "&quot;")
 </workbook>`,
     },
     { name: "xl/styles.xml", data: excelStyles },
-    ...names.map((name, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: worksheetXml(sheets[name]) })),
+    ...names.map((name, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: worksheetXml(sheets[name], merged[name]) })),
   ];
   writeFileSync(file, zipFiles(entries));
 }
+
+test("Excel preview and import keep columns after blank rows and a merged heading", async t => {
+  const { project, open } = fixture(t);
+  writeWorkbook(join(project, "heading.xlsx"), {
+    Sheet: [[], ["标题"], ["001"], ["002", 5]],
+  }, { Sheet: "A2:B2" });
+  const { send, stop } = open();
+  try {
+    const request = { path: "heading.xlsx", name: "records", sampleRows: 1, colClasses: ["text", "auto"] };
+    for (const [options, rows, first] of [
+      [{}, 2, ["001", null]],
+      [{ header: false }, 3, ["标题", null]],
+      [{ range: "A2:B4" }, 2, ["001", null]],
+      [{ range: "A1:B4", header: false }, 4, [null, null]],
+    ]) {
+      const preview = await send({ ...request, ...options, op: "importPreview" });
+      if (!preview.ok && /Install the readxl package/.test(preview.error || "")) {
+        return t.skip("optional readxl package unavailable");
+      }
+      assert.ok(preview.ok, JSON.stringify(options) + " " + preview.error);
+      assert.equal(preview.importPreview.columns.length, 2);
+      assert.deepEqual(preview.importPreview.rows, [first]);
+      const saved = await send(execute(preview.importPreview.code + "; expected <- records; rm(records)"));
+      assert.ok(saved.ok, saved.error);
+      const commit = await send({ ...request, ...options, op: "importData" });
+      assert.ok(commit.ok, commit.error);
+      assert.equal(commit.importPreview.rowCount, rows);
+      assert.equal(commit.importPreview.columnCount, 2);
+      const last = await send({ op: "table", name: "records", offset: rows - 1 });
+      assert.deepEqual(last.table.rows, [["002", "5"]]);
+      assert.ok((await send(execute("stopifnot(identical(records, expected))"))).ok);
+    }
+  } finally {
+    await stop();
+  }
+});
+
+test("Excel checks decompressed workbook size before opening even a small range", async t => {
+  const { project, open } = fixture(t);
+  const file = join(project, "large.xlsx");
+  writeWorkbook(file, { Sheet: [["tiny"], [1]] });
+  // Advertise a large sheet in the ZIP directory without creating one.
+  const bytes = readFileSync(file);
+  const entry = bytes.lastIndexOf("xl/worksheets/sheet1.xml") - 46;
+  assert.equal(bytes.readUInt32LE(entry), 0x02014b50);
+  bytes.writeUInt32LE(129 * 1024 * 1024, entry + 24);
+  writeFileSync(file, bytes);
+  const { send, stop } = open();
+  try {
+    for (const op of ["importPreview", "importData"]) {
+      const refused = await send({ op, path: "large.xlsx", name: "large", range: "A1:A2" });
+      if (!refused.ok && /Install the readxl package/.test(refused.error || "")) {
+        return t.skip("optional readxl package unavailable");
+      }
+      assert.equal(refused.ok, false);
+      assert.match(refused.error, /128 MiB after decompression/);
+      assert.equal(refused.importPreview, undefined);
+      assert.equal(refused.imported, undefined);
+    }
+  } finally {
+    await stop();
+  }
+});
+
+test("Excel import overrides one column and preserves later text in automatic columns", async t => {
+  const { project, open } = fixture(t);
+  writeWorkbook(join(project, "mixed.xlsx"), {
+    Sheet: [["sku", "score"], ...Array.from({ length: 1000 }, (_, i) => [String(i + 1), i + 1]), ["001", "late"]],
+  });
+  const { send, stop } = open();
+  try {
+    const request = { path: "mixed.xlsx", name: "mixed", sampleRows: 1, colClasses: ["text", "auto"] };
+    const preview = await send({ ...request, op: "importPreview" });
+    if (!preview.ok && /Install the readxl package/.test(preview.error || "")) {
+      return t.skip("optional readxl package unavailable");
+    }
+    assert.ok(preview.ok, preview.error);
+    const sample = preview.importPreview;
+    assert.deepEqual(sample.columns.map(c => c.type), ["character", "numeric"]);
+    assert.match(sample.code, /guess_max = 1048576, col_types = c\("text", "guess"\)/);
+    const copied = await send(execute(sample.code + "; expected <- mixed; rm(mixed)"));
+    assert.ok(copied.ok, copied.error);
+    const read = await send({ ...request, op: "importData" });
+    assert.ok(read.ok, read.error);
+    assert.equal(read.importPreview.code, sample.code);
+    assert.deepEqual(read.importPreview.columns.map(c => c.type), ["character", "character"]);
+    assert.deepEqual((await send({ op: "table", name: "mixed", offset: 1000 })).table.rows, [["001", "late"]]);
+    assert.ok((await send(execute("stopifnot(identical(mixed, expected))"))).ok);
+    const wrong = await send({ ...request, op: "importData", replace: true, colClasses: ["auto", "numeric"] });
+    assert.equal(wrong.ok, false);
+    assert.ok((await send(execute("stopifnot(identical(mixed, expected))"))).ok);
+  } finally {
+    await stop();
+  }
+});
 
 test("Excel whole-sheet imports check the full rectangle before allocating sparse columns", async t => {
   const { project, open } = fixture(t);
@@ -5965,6 +6165,95 @@ test("sqlite connection previews a quoted query without keeping the password or 
     assert.equal(existsSync(join(project, "ran.txt")), false);
   } finally {
     await session.stop();
+  }
+});
+
+test("sqlite projects only approved columns into the preview, SQL, R code and imported data", async t => {
+  const { open } = fixture(t);
+  const { send, stop } = open();
+  const account = 'account`id';
+  const label = '单位"; DROP TABLE hidden;--';
+  const table = "order details";
+  const selectedColumns = [label, account];
+  const quote = name => "`" + name.replaceAll("`", "``") + "`";
+  const sql = "SELECT " + selectedColumns.map(quote).join(", ") + " FROM " + quote(table);
+  const write = statements => execute([
+    'local({',
+    '  con <- DBI::dbConnect(RSQLite::SQLite(), "sample.sqlite")',
+    '  on.exit(DBI::dbDisconnect(con))',
+    ...statements.map(statement => "  DBI::dbExecute(con, " + JSON.stringify(statement) + ")"),
+    '})',
+  ].join("\n"));
+  try {
+    const made = await send(write([
+      "CREATE TABLE hidden (id INTEGER)",
+      "CREATE TABLE " + quote(table) + " (" + quote(account) + " INTEGER, " + quote(label) + " TEXT, payload BLOB)",
+      "INSERT INTO " + quote(table) + " VALUES(1, 'a', zeroblob(9000000)),(2, 'b', NULL),(3, NULL, NULL)",
+    ]));
+    if (!made.ok && /there is no package called .RSQLite./.test(made.error || "")) {
+      return t.skip("optional RSQLite package unavailable");
+    }
+    assert.ok(made.ok, made.error);
+    const opened = await send({ op: "connectionOpen", path: "sample.sqlite" });
+    assert.ok(opened.ok, opened.error);
+    const request = { connection: opened.connection.id, table, name: "selected", selectedColumns };
+    const all = await send({ op: "connectionPreview", connection: request.connection, table });
+    assert.equal(all.ok, false);
+    assert.match(all.error, /8 MiB/);
+    for (const op of ["connectionPreview", "connectionImport"]) {
+      for (const invalid of [null, [], [account, account], ["Account`ID"], ["*"], ["payload AS id"],
+        ["rowid"], [1], [true], account, { x: account }, Array(257).fill(account)]) {
+        const bad = await send({ ...request, op, selectedColumns: invalid });
+        assert.equal(bad.ok, false, JSON.stringify(invalid));
+        assert.match(bad.error, /column selection/);
+        assert.equal(bad.connectionPreview, undefined);
+        assert.equal(bad.imported, undefined);
+      }
+      for (const injection of [{ sql: "DROP TABLE hidden" }, { code: "x <- 1" }, { where: "1=1" }]) {
+        assert.equal((await send({ ...request, op, ...injection })).ok, false);
+      }
+    }
+    const secret = await send({ ...request, op: "connectionPreview", password: label });
+    assert.equal(secret.ok, false);
+    assert.doesNotMatch(JSON.stringify(secret), /DROP TABLE hidden/);
+    const preview = await send({ ...request, op: "connectionPreview", limit: 1 });
+    assert.ok(preview.ok, preview.error);
+    const sample = preview.connectionPreview;
+    assert.deepEqual(sample.columns.map(c => c.name), selectedColumns);
+    assert.deepEqual(sample.rows, [["a", "1"]]);
+    assert.equal(sample.truncated, true);
+    assert.equal(sample.sql, sql);
+    assert.doesNotMatch(sample.code, /payload|LIMIT/);
+    const copied = await send(execute(sample.code + [
+      '; sqlResult <- local({',
+      '  con <- DBI::dbConnect(RSQLite::SQLite(), "sample.sqlite", flags = RSQLite::SQLITE_RO)',
+      '  on.exit(DBI::dbDisconnect(con))',
+      '  stopifnot(DBI::dbExistsTable(con, "hidden"))',
+      '  DBI::dbGetQuery(con, ' + JSON.stringify(sql) + ')',
+      '}); stopifnot(identical(sqlResult, selected), nrow(selected) == 3L); rm(selected)',
+    ].join("\n")));
+    assert.ok(copied.ok, copied.error);
+    const imported = await send({ ...request, op: "connectionImport" });
+    assert.ok(imported.ok, imported.error);
+    assert.equal(imported.importPreview.code, sample.code);
+    assert.equal(imported.importPreview.sql, sample.sql);
+    assert.equal(imported.importPreview.columnCount, 2);
+    assert.ok((await send(execute("stopifnot(identical(sqlResult, selected))"))).ok);
+    assert.deepEqual((await send({ op: "table", name: "selected" })).table.rows,
+      [["a", "1"], ["b", "2"], [null, "3"]]);
+
+    const one = await send({ ...request, op: "connectionPreview", selectedColumns: [account] });
+    assert.ok(one.ok, one.error);
+    assert.deepEqual(one.connectionPreview.columns.map(c => c.name), [account]);
+    assert.equal(one.connectionPreview.sql, "SELECT " + quote(account) + " FROM " + quote(table));
+    assert.ok((await send(write(["ALTER TABLE " + quote(table) + " ADD COLUMN new_field TEXT"]))).ok);
+    const stale = await send({ ...request, op: "connectionImport", replace: true });
+    assert.equal(stale.ok, false);
+    assert.equal(stale.errorCode, "connectionSchemaChanged");
+    assert.ok((await send(execute("stopifnot(identical(sqlResult, selected))"))).ok);
+    assert.match((await send({ ...request, op: "connectionPreview" })).error, /Unknown connection/);
+  } finally {
+    await stop();
   }
 });
 
