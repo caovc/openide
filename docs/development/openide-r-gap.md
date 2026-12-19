@@ -92,6 +92,26 @@ OPENIDE_TEST_ARK_RESTART=1 ./scripts/desktop/desktop-go.sh test -tags 'dev vivah
   ./internal/datasession -run '^TestArkRepeatedShutdown$' -count=1 -v -timeout=12m
 ```
 
+### R-049 控制台文本处理
+
+在同一台 Linux 主机上，按[控制台基准用例](../../desktop/internal/workbench/science_transcript_limit_test.go)交替测量原版和修订版的文本追加、脚本回显与行索引，单核心各 6 次，每组 350 ms，取中位数。对照使用 [6319eee](https://github.com/caovc/openide/commit/6319eee) 的同名操作，单独编译两组实现并省略未显示的选择和查找控件。每次包含初始行索引的创建。未测量 Ark 传输或窗口绘制时间。
+
+| 操作 | 修改前 | 修改后 | 修改前后每次分配次数 |
+| --- | ---: | ---: | ---: |
+| 4,000 行后追加一行 | 167 μs | 95 μs | 18 → 3 |
+| 一次写入 131,072 个短行 | 10.46 ms | 3.10 ms | 29 → 1 |
+| 一行 37,000 组汉字和 emoji | 666 μs | 657 μs | 2 → 2 |
+| 旧内容接近上限，再追加中文和空行 | 59.84 ms | 17.33 ms | 66 → 3 |
+| 回显 235,000 行脚本 | 9.47 ms | 3.98 ms | 30 → 2 |
+
+工作台保留最多 1 MiB 的 UTF-8 尾部并另加省略提示。大段脚本回显按尾部预算处理换行。对上述脚本，单次分配量从约 17.7 MiB 降至 1.95 MiB。测试还核对了向上滚动时不抢视口、回到底部继续跟随、清空后已发出的查找快照仍可读取。可用以下命令在当前工作台代码上复测。
+
+```bash
+GOMAXPROCS=1 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead' \
+  ./internal/workbench -run '^TestScienceTranscript' -bench '^BenchmarkScienceTranscript$' \
+  -count=6 -benchtime=350ms -benchmem
+```
+
 ### 通用工作台性能
 
 在相同 Linux 云主机上用 [77aa321](https://github.com/caovc/openide/commit/77aa321) 的测试代码运行 `GOFLAGS='-p=3 -tags=dev,vivahead' GOMAXPROCS=4 scripts/desktop/perf/workbench-bench.sh run --count 6`。28 个场景各有 6 个有效样本。表内数值均取各次测量的中位数。下表与本分支开发早期的同机基线对照，覆盖多个批次的变更。通用运行窗口的测量不计入 Ark 的计算和传输时间。

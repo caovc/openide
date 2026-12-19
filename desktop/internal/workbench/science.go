@@ -360,23 +360,38 @@ func (a *App) runSciencePart(p *project, d *document, mode scienceRunMode) {
 	})
 }
 
+const scienceTranscriptBytes = 1 << 20
+
+// Keep the same byte budget even for a single pasted script much larger
+// than the transcript. Slice first, so a discarded prefix is never copied
+// into a temporary concatenation on the window thread.
 func scienceAppend(dst *string, text, omitted string) {
 	if text == "" {
 		return
 	}
-	const size = 1 << 20
-	value := *dst + text
-	if !strings.HasSuffix(value, "\n") {
-		value += "\n"
+	previous, newline := *dst, ""
+	if !strings.HasSuffix(text, "\n") {
+		newline = "\n"
 	}
-	if len(value) > size {
-		at := len(value) - size
-		for at < len(value) && !utf8.RuneStart(value[at]) {
-			at++
-		}
-		value = omitted + "\n" + value[at:]
+	available := scienceTranscriptBytes - len(text) - len(newline)
+	if len(previous) <= available {
+		*dst = previous + text + newline
+		return
 	}
-	*dst = value
+	if available < 0 {
+		previous = ""
+		text = scienceUTF8Tail(text, -available)
+	} else {
+		previous = scienceUTF8Tail(previous, len(previous)-available)
+	}
+	*dst = omitted + "\n" + previous + text + newline
+}
+
+func scienceUTF8Tail(value string, at int) string {
+	for at < len(value) && !utf8.RuneStart(value[at]) {
+		at++
+	}
+	return value[at:]
 }
 
 func (a *App) sendScience(p *project, req datasession.Request) {

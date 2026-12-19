@@ -297,7 +297,13 @@ func (out *scienceTranscript) sync(value, filter string) {
 		return
 	}
 	query := strings.ToLower(strings.TrimSpace(filter))
-	for line := range strings.SplitSeq(strings.TrimSuffix(delta, "\n"), "\n") {
+	delta = strings.TrimSuffix(delta, "\n")
+	if query == "" && len(delta) >= 8192 {
+		// Thousands of short output rows otherwise copy the entire slice
+		// on successive grows. Count only large, unfiltered appends.
+		out.lines = slices.Grow(out.lines, 1+strings.Count(delta, "\n"))
+	}
+	for line := range strings.SplitSeq(delta, "\n") {
 		if query != "" && !strings.Contains(strings.ToLower(line), query) {
 			continue
 		}

@@ -157,7 +157,7 @@ func (s *scienceState) appendParkedBanner(client *datasession.Client, banner, co
 	}
 	scienceAppend(&rec.away.console, banner, omitted)
 	rec.noteVersion(client)
-	scienceAppend(&rec.away.console, "> "+strings.ReplaceAll(code, "\n", "\n+ "), omitted)
+	scienceAppendEcho(&rec.away.console, code, omitted)
 }
 
 func rSessionPrompt(v *sciencePanels) (prompt string, selStart, selEnd int) {

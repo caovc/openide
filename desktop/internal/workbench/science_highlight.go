@@ -71,9 +71,48 @@ type scienceCodeIndex struct {
 	lines  map[int][]syntax.Token
 }
 
+// Echo prompts and code into a single bounded allocation. The transcript
+// can contain only a suffix of a very large script. Account for every
+// continuation prompt before copying text, including a final blank line.
+func scienceAppendEcho(dst *string, code, omitted string) {
+	if len(code) > scienceTranscriptBytes {
+		code = code[len(code)-scienceTranscriptBytes:]
+	}
+	size := len(*dst) + len(code) + 3 + 2*strings.Count(code, "\n")
+	var b strings.Builder
+	skip := size - scienceTranscriptBytes
+	if skip > 0 {
+		b.Grow(scienceTranscriptBytes + len(omitted) + 1)
+		b.WriteString(omitted)
+		b.WriteByte('\n')
+	} else {
+		b.Grow(size)
+	}
+	write := func(s string) {
+		if skip > 0 {
+			if skip >= len(s) {
+				skip -= len(s)
+				return
+			}
+			s = scienceUTF8Tail(s, skip)
+			skip = 0
+		}
+		b.WriteString(s)
+	}
+	write(*dst)
+	prompt := "> "
+	for line := range strings.SplitSeq(code, "\n") {
+		write(prompt)
+		write(line)
+		write("\n")
+		prompt = "+ "
+	}
+	*dst = b.String()
+}
+
 func (a *App) echoScienceCode(p *project, code, omitted string) {
 	s := &p.science
-	scienceAppend(&s.console, "> "+strings.ReplaceAll(code, "\n", "\n+ "), omitted)
+	scienceAppendEcho(&s.console, code, omitted)
 	out := &s.panels.console
 	out.sync(s.console, "")
 	if len(code) <= 64<<10 {
