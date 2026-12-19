@@ -3,6 +3,7 @@ package editorview
 import (
 	"slices"
 
+	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/vivaui/viva/gfx"
 )
 
@@ -15,18 +16,29 @@ import (
 const (
 	// breakpointSize caps the side of a breakpoint's mark, so a tall line still shows a small one.
 	breakpointSize = float32(12)
-	// breakpointRing is the width of the outline of a disabled breakpoint.
+	// breakpointRing is the width of an unconfirmed mark's outline.
 	breakpointRing = float32(1.5)
 	// breakpointLogRadius rounds the square a log point is drawn as.
 	breakpointLogRadius = float32(2.5)
 )
 
-// Breakpoint is the debugger's breakpoint on one line. A disabled breakpoint is drawn as an
-// outline, a log point, which prints instead of stopping, as a rounded square, and a breakpoint
-// with a condition with a hole in its middle.
+// BreakpointStatus distinguishes an ordinary mark from one awaiting or
+// refused by a runtime. The zero value retains the normal editor mark.
+type BreakpointStatus uint8
+
+const (
+	BreakpointSet BreakpointStatus = iota
+	BreakpointPending
+	BreakpointRejected
+)
+
+// Breakpoint is the debugger's breakpoint on one line. A log point is a
+// rounded square, a condition has a hole in its middle, and disabled marks
+// share the Debug toolbar's mute symbol.
 type Breakpoint struct {
 	Line        int
 	Disabled    bool
+	Status      BreakpointStatus
 	Conditional bool
 	Log         bool
 }
@@ -85,12 +97,20 @@ func (v *View) paintBreakpoint(canvas *gfx.Canvas, look Look, point Breakpoint, 
 	side := min(v.lineH-2, breakpointSize)
 	rect := gfx.Rect{X: (left + right - side) / 2, Y: y + (v.lineH-side)/2, Width: side, Height: side}
 	color := breakpointColor(look, point.Log)
+	if point.Disabled {
+		canvas.DrawIcon(icons.CircleSlash, rect, color)
+		return
+	}
+	if point.Status == BreakpointRejected {
+		canvas.DrawIcon(icons.CircleAlert, rect, color)
+		return
+	}
 	radius := side / 2
 	if point.Log {
 		radius = breakpointLogRadius
 	}
-	if point.Disabled {
-		canvas.RoundedBorder(rect, radius, breakpointRing, color, look.Background)
+	if point.Status == BreakpointPending {
+		canvas.RoundedBorder(rect, radius, breakpointRing, look.Subtle, look.Background)
 		return
 	}
 	canvas.Rounded(rect, radius, color)

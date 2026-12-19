@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.debug.breakpoint.pending",
+      "description": "The active debug adapter has not confirmed this source breakpoint yet",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.debug.breakpoint.verified",
+      "description": "The active debug adapter confirmed the requested line",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.debug.breakpoint.moved",
+      "description": "The debug adapter bound a breakpoint to a different executable line",
+      "platforms": ["desktop"],
+      "parameters": {
+        "line": "integer"
+      }
+    },
+    {
+      "id": "desktop.debug.breakpoint.changed",
+      "description": "The R debugger still runs the version of this source from the start of the session",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.debug.breakpoint.tooltip",
+      "description": "Full runtime status followed by the action for a source breakpoint row",
+      "platforms": ["desktop"],
+      "parameters": {
+        "status": "string",
+        "action": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.debug.breakpoint.pending": "Pending",
+      "desktop.debug.breakpoint.verified": "Verified",
+      "desktop.debug.breakpoint.moved": "Stops on line {line}",
+      "desktop.debug.breakpoint.changed": "Source edited · Rerun",
+      "desktop.debug.breakpoint.tooltip": "{status} · {action}"
+    },
+    "zh-CN": {
+      "desktop.debug.breakpoint.pending": "待确认",
+      "desktop.debug.breakpoint.verified": "已确认",
+      "desktop.debug.breakpoint.moved": "停在第 {line} 行",
+      "desktop.debug.breakpoint.changed": "源码已修改，请重新运行",
+      "desktop.debug.breakpoint.tooltip": "{status} · {action}"
+    }
+  }
+}

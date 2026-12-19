@@ -3,6 +3,7 @@ package workbench
 import (
 	"slices"
 
+	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/editorview"
 )
 
@@ -52,10 +53,22 @@ func (a *App) applyDebugGutter(p *project, d *document) {
 	if syntaxOnly {
 		points = nil
 	}
+	session := p.debug.activeSession()
+	edited := session.sourceEdited(d)
+	var reports map[int64]core.DebugBreakpoint
+	if session != nil && !edited {
+		reports = session.bindings.reports[d.path]
+	}
 	for _, point := range points {
+		disabled := point.disabled || p.debug.muted
+		status := editorview.BreakpointSet
+		if !disabled && (session != nil || d.languageID == "r") {
+			status = debugBreakpointMark(reports[point.line])
+		}
 		g.next = append(g.next, editorview.Breakpoint{
 			Line:        int(point.line - 1),
-			Disabled:    point.disabled || p.debug.muted,
+			Disabled:    disabled,
+			Status:      status,
 			Conditional: point.condition != "" || point.hitCondition != "",
 			Log:         point.logMessage != "",
 		})
@@ -65,7 +78,7 @@ func (a *App) applyDebugGutter(p *project, d *document) {
 		d.view.SetBreakpoints(g.shown)
 	}
 	execution := -1
-	if !syntaxOnly {
+	if !syntaxOnly && !edited {
 		execution = debugExecutionLine(&p.debug, d.path)
 	}
 	if g.executionSet && execution == g.execution {

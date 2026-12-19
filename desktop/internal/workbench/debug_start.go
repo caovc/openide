@@ -472,6 +472,7 @@ func (a *App) beginDebug(p *project, start debugStart) {
 		// session's own debug records.
 		adapterStart: core.StartPluginAttempt(adapter.PluginID, core.OperationDebugAdapterStart, id),
 	}
+	session.captureDebugScripts(p)
 	owner := debugExceptionOwner{plugin: adapter.PluginID, version: adapter.Version, adapter: adapter.Declaration.ID}
 	session.view.exceptions = p.debug.savedExceptions[owner]
 	session.view.exceptions.owner = owner

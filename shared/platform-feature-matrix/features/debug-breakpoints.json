@@ -2,21 +2,24 @@
   "id": "debug-breakpoints",
   "area": "运行与调试",
   "group": "调试器",
-  "capability": "在源码与调试窗口管理源码、方法、数据和指令断点，支持条件、日志点和静音。",
+  "capability": "在源码与调试窗口管理源码、方法、数据和指令断点，支持条件、日志点和静音。断点窗口显示运行时确认的位置和拒绝原因。",
   "owner": "Debug",
-  "verification": "用合成调试适配器检查行号区增删断点、编辑后重定位、条件与命中次数、日志点和启禁用；在变量菜单添加数据断点、反汇编行添加指令断点，静音后恢复并检查各类断点重发。",
-  "notes": "断点类型与条件是否有效由适配器能力决定；行号区断点悬停预览尚无界面入口。",
+  "verification": "用合成调试适配器检查行号区增删断点、编辑后重定位、条件与命中次数、日志点和启禁用。在变量菜单添加数据断点、反汇编行添加指令断点，静音后恢复并检查各类断点重发。在 R 脚本的空行、多行调用和闭括号设点，核对 Ark 确认的行号和拒绝原因。修改脚本后核对旧高亮清除，重新运行确认新位置。",
+  "notes": "断点类型与条件是否有效由适配器能力决定。确认结果按调试会话隔离，保留用户请求行。R 调试开始时已打开的脚本在编辑后需重新运行。行号区断点悬停预览尚无界面入口。",
   "macos": {
     "implementationStatus": "partial",
     "verificationStatus": "pending",
     "evidence": [
       "desktop/internal/workbench/debug_breakpoints.go",
       "desktop/internal/workbench/debug_gutter.go",
+      "desktop/internal/workbench/debug_breakpoint_status.go",
       "desktop/internal/workbench/debug_relocate.go",
       "desktop/internal/workbench/debug_mute.go",
       "desktop/internal/workbench/debug_sections_view.go",
       "desktop/internal/editorview/breakpoints.go",
       "desktop/internal/workbench/debug_gutter_test.go",
+      "desktop/internal/workbench/debug_breakpoint_status_test.go",
+      "desktop/internal/workbench/debug_breakpoint_status_visual_test.go",
       "desktop/internal/workbench/debug_relocate_test.go"
     ]
   },
@@ -26,11 +29,14 @@
     "evidence": [
       "desktop/internal/workbench/debug_breakpoints.go",
       "desktop/internal/workbench/debug_gutter.go",
+      "desktop/internal/workbench/debug_breakpoint_status.go",
       "desktop/internal/workbench/debug_relocate.go",
       "desktop/internal/workbench/debug_mute.go",
       "desktop/internal/workbench/debug_sections_view.go",
       "desktop/internal/editorview/breakpoints.go",
       "desktop/internal/workbench/debug_gutter_test.go",
+      "desktop/internal/workbench/debug_breakpoint_status_test.go",
+      "desktop/internal/workbench/debug_breakpoint_status_visual_test.go",
       "desktop/internal/workbench/debug_relocate_test.go"
     ]
   },
@@ -40,11 +46,14 @@
     "evidence": [
       "desktop/internal/workbench/debug_breakpoints.go",
       "desktop/internal/workbench/debug_gutter.go",
+      "desktop/internal/workbench/debug_breakpoint_status.go",
       "desktop/internal/workbench/debug_relocate.go",
       "desktop/internal/workbench/debug_mute.go",
       "desktop/internal/workbench/debug_sections_view.go",
       "desktop/internal/editorview/breakpoints.go",
       "desktop/internal/workbench/debug_gutter_test.go",
+      "desktop/internal/workbench/debug_breakpoint_status_test.go",
+      "desktop/internal/workbench/debug_breakpoint_status_visual_test.go",
       "desktop/internal/workbench/debug_relocate_test.go"
     ]
   },

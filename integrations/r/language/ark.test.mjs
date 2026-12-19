@@ -280,6 +280,55 @@ test("DAP steps through a real R script, inspects locals and watches, and flushe
   assert.match(output.stdout + output.stderr, /message marker/);
 });
 
+test("DAP resolves blank and multiline breakpoints and rejects a closing brace", { timeout: 45000 }, async t => {
+  const { event, request, finish, program, root } = await debugScript(t, [
+    "score <- function(x) {",
+    "",
+    "  total <- sum(",
+    "    x,",
+    "    1",
+    "  )",
+    "  round(total)",
+    "}",
+    "score(8)",
+    "",
+  ].join("\n"));
+  await request("launch", { program, cwd: root });
+  await event("initialized");
+  const requested = [2, 4, 6, 8];
+  const { breakpoints } = await request("setBreakpoints", {
+    source: { path: program }, breakpoints: requested.map(line => ({ line })),
+  });
+  assert.deepEqual(breakpoints.map(b => b.line), requested);
+  assert.ok(breakpoints.every(b => !b.verified));
+  await request("configurationDone");
+
+  // Ark verifies previously requested positions as it loads the script.
+  // Reports from a common expression may arrive in any order.
+  const reports = new Map();
+  for (const _ of requested) {
+    const { breakpoint } = await event("breakpoint");
+    reports.set(breakpoint.id, breakpoint);
+  }
+  for (const { id, line } of breakpoints) {
+    const report = reports.get(id);
+    assert.ok(report, "missing breakpoint report for requested line " + line);
+    if (line === 8) {
+      assert.equal(report.verified, false);
+      assert.match(report.message, /closing|brace/i);
+    } else {
+      assert.equal(report.verified, true);
+      assert.equal(report.line, 3);
+    }
+  }
+  const { threadId } = await event("stopped");
+  const { stackFrames } = await request("stackTrace", { threadId });
+  assert.equal(stackFrames[0].source.path, program);
+  assert.equal(stackFrames[0].line, 3);
+  await request("continue", { threadId });
+  await finish(0);
+});
+
 test("DAP scopes, watches and one-off expressions follow the selected R frame", { timeout: 45000 }, async t => {
   const { event, request, launch, finish, program } = await debugScript(t, [
     "score <- function(x) {",

@@ -269,6 +269,7 @@ type debugSession struct {
 	id        string
 	adapterID string
 	project   *project
+	bindings  debugBreakpointStatus
 	process   atomic.Pointer[buildprocess.Process]
 	// transport is the write side of the adapter's byte stream: the adapter
 	// process's stdin, or the TCP stream of a tcpLanguageServer or tcpAnnounced
@@ -611,6 +612,8 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 			a.sendDebugExceptions(p)
 		case "initialized":
 			p.debug.status = a.text.Debug.Initialized
+		case "breakpoint":
+			session.reportBreakpoint(p, event.Breakpoint)
 		case "stateChanged":
 			p.debug.state = event.State
 			// Some adapters acknowledge execution before (or instead of)
@@ -831,7 +834,14 @@ func (a *App) sendSessionBreakpoints(p *project, session *debugSession, path str
 	if session == nil || session.stopped.Load() {
 		return
 	}
-	points := sourceBreakpoints(p.debug.breakpoints[path])
+	delete(session.bindings.reports, path)
+	lines := p.debug.breakpoints[path]
+	if session.sourcePathEdited(p, path) {
+		// The relocated lines describe a future run. Do not set them in
+		// the copy Ark already loaded.
+		lines = nil
+	}
+	points := sourceBreakpoints(lines)
 	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
 		// A session still starting takes the change once Core has it; one that never
 		// got that far has no breakpoints to replace.

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caovc/openide/desktop/internal/buildprocess"
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/pluginstate"
 	"github.com/caovc/openide/desktop/internal/store"
@@ -48,6 +49,8 @@ func scienceArkHarness(t *testing.T, bundled bool) (*harness, *headless.Session)
 		if err := pluginstate.New(prefs).SetEnabled(manifest.ID, true); err != nil {
 			t.Fatal(err)
 		}
+		previous := buildprocess.StopGrace()
+		t.Cleanup(func() { buildprocess.SetStopGrace(previous) })
 	}
 	options := Options{
 		Kernel:       &testKernel{Client: core.NewClient()},
@@ -67,6 +70,12 @@ func scienceArkHarness(t *testing.T, bundled bool) (*harness, *headless.Session)
 	if !bundled {
 		// The DAP-only fixture has no installed console approval.
 		h.app.settings.Science.DisableRAutoStart = true
+		// App.Run normally loads Core's stop grace. Allow the adapter to
+		// reap its Ark process on exit, rerun and trust revocation.
+		h.app.refreshStopGrace()
+		awaitStateWithin(t, h, 20*time.Second, "Core's process exit grace", func() bool {
+			return h.app.stopTime.Load() != nil && buildprocess.StopGrace() > 0
+		})
 	}
 	if bundled {
 		// The harness constructs a driver without calling App.Run.

@@ -343,7 +343,15 @@ func (a *App) debugBreakpoints(c ui.C, p *project) {
 		}
 		ui.List(c, list, len(rows), func(row ui.ListRow) {
 			spec := rows[row.Index]
-			row.Element.Height(debugRowHeight).PadX(10).Items(ui.Center).Gap(6).Tooltip(t.RemoveBreakpoint).
+			status, tint := a.breakpointStatus(p, spec.path, spec.breakpoint)
+			hint := t.RemoveBreakpoint
+			if status != "" {
+				// The row's tooltip is also its accessible description.
+				hint = i18n.SharedFormat(a.language(), "desktop.debug.breakpoint.tooltip", map[string]string{
+					"status": status, "action": t.RemoveBreakpoint,
+				})
+			}
+			row.Element.Height(debugRowHeight).PadX(10).Items(ui.Center).Gap(6).Tooltip(hint).
 				Hover(ui.Look{}.Background(a.colors.Hover))
 			// A disabled breakpoint is shown faded, as the earlier client's list showed it, and
 			// so is every breakpoint while they are muted.
@@ -355,6 +363,10 @@ func (a *App) debugBreakpoints(c ui.C, p *project) {
 			ui.Text(row.C, ":"+strconv.FormatInt(spec.breakpoint.line, 10)).Shrink(0).FontSize(11.5).Color(a.colors.Subtle)
 			if marker := breakpointMarker(spec.breakpoint, t.Breakpoint.Conditional, t.Breakpoint.LogPoint); marker != "" {
 				ui.Text(row.C, marker).Shrink(0).FontSize(11.5).Color(a.colors.Accent).Ellipsis()
+			}
+			if status != "" {
+				ui.Text(row.C, status).Grow(1).MinWidth(0).Shrink(1).TextEnd().
+					FontSize(a.theme.Metrics.FontSizeS).Color(tint).Ellipsis().EllipsisTooltip(true)
 			}
 			a.debugBreakpointMenu(row.C, row.Element, p, spec.path, spec.breakpoint.line, spec.breakpoint.disabled)
 			if row.Element.Clicked() {
@@ -432,7 +444,16 @@ func (a *App) debugFrames(c ui.C, p *project) {
 			color = a.colors.Subtle
 		}
 		ui.Text(row.C, frame.Name).Shrink(1).FontSize(12.5).Color(color).Ellipsis()
-		if frame.SourcePath != "" {
+		edited := frame.SourcePath != "" && d.activeSession().sourcePathEdited(p, frame.SourcePath)
+		if edited {
+			message := i18n.Shared(language, "desktop.debug.breakpoint.changed")
+			element.Tooltip(message)
+			if index == d.vars.frame {
+				ui.Text(row.C, message).Shrink(1).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Warning).Ellipsis().EllipsisTooltip(true)
+			} else {
+				ui.Text(row.C, "("+debugFileName(frame.SourcePath)+")").Shrink(1).FontSize(12.5).Color(place).Ellipsis()
+			}
+		} else if frame.SourcePath != "" {
 			position := "(" + debugFileName(frame.SourcePath) + ":" + strconv.FormatInt(frame.Line, 10) + ")"
 			ui.Text(row.C, position).Shrink(0).FontSize(12.5).Color(place)
 		}
@@ -442,7 +463,7 @@ func (a *App) debugFrames(c ui.C, p *project) {
 			// The selected frame decides which scopes and variables are shown.
 			row.C.After(func() { a.selectDebugFrame(p, index) })
 		}
-		if frame.SourcePath == "" {
+		if frame.SourcePath == "" || edited {
 			return
 		}
 		element.Tooltip(t.OpenFrame)

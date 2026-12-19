@@ -49,6 +49,41 @@ func TestBreakpointReplacesTheLineNumber(t *testing.T) {
 	}
 }
 
+func TestBreakpointWithoutRuntimeConfirmationUsesLineNumberColor(t *testing.T) {
+	v := gutterView(t, 20)
+	look := Look{Subtle: gfx.RGB24(0xaaaaaa), Background: gfx.RGB24(0x111111)}
+	canvas := new(gfx.Canvas)
+	v.SetBreakpoints([]Breakpoint{{Line: 2, Status: BreakpointPending}, {Line: 3, Disabled: true}, {Line: 4}, {Line: 5, Status: BreakpointRejected}})
+	v.Paint(canvas, gfx.Rect{Width: 600, Height: 400}, look)
+	var pending, ordinary int
+	for _, rect := range canvas.Rectangles() {
+		if rect.Bounds.X < v.numbersRight && rect.Radius > 0 {
+			switch rect.Color {
+			case look.Subtle:
+				pending++
+			case breakpointColor(look, false):
+				ordinary++
+			}
+		}
+	}
+	if pending != 1 || ordinary != 1 {
+		t.Fatalf("pending marks %d, ordinary marks %d", pending, ordinary)
+	}
+	// Disabled and rejected marks have their own glyphs. Neither can
+	// disappear into the empty outline of a pending breakpoint.
+	var disabled, rejected bool
+	for _, glyph := range canvas.Triangles() {
+		if glyph.Points[0].X < v.numbersRight && glyph.Color == breakpointColor(look, false) {
+			line := int((glyph.Points[0].Y - v.area.Y) / v.lineH)
+			disabled = disabled || line == 3
+			rejected = rejected || line == 5
+		}
+	}
+	if !disabled || !rejected {
+		t.Fatalf("missing status glyphs: disabled %v, rejected %v", disabled, rejected)
+	}
+}
+
 // A press on a line number toggles the line's breakpoint while the host takes it; the Git bar
 // left of the numbers keeps its press, and without a host a press places the caret.
 func TestBreakpointPressOnTheLineNumber(t *testing.T) {
@@ -84,7 +119,7 @@ func TestBreakpointPaintDoesNotAllocate(t *testing.T) {
 	v := gutterView(t, 2000)
 	var points []Breakpoint
 	for line := 0; line < 2000; line += 3 {
-		points = append(points, Breakpoint{Line: line, Disabled: line%2 == 0, Conditional: line%5 == 0, Log: line%7 == 0})
+		points = append(points, Breakpoint{Line: line, Disabled: line%2 == 0, Conditional: line%5 == 0, Log: line%7 == 0, Status: BreakpointStatus((line / 3) % 3)})
 	}
 	v.SetBreakpoints(points)
 	v.SetBreakpointClick(func(int) {})
