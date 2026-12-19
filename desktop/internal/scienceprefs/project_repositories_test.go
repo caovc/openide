@@ -1,13 +1,16 @@
 package scienceprefs
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func writeProjectSources(t *testing.T, root, relative, data string) {
@@ -54,6 +57,84 @@ func TestProjectRepositoriesSelectedProfile(t *testing.T) {
 	got, err = ReadProjectRepositories(root, nil)
 	if err != nil || got.Missing || got.Lockfile != "renv.lock" || len(got.Sources) != 0 {
 		t.Fatalf("unexpected default profile: %+v %v", got, err)
+	}
+}
+
+const mixedCaseLock = `{
+	"R":{"Version":"4.5.0",
+		"Repositories":[{"Name":"CRAN","URL":"https://first.example.org/path","url":"https://second.example.org/path"}],
+		"repositories":[{"Name":"CRAN","URL":"https://second.example.org/path"}]},
+	"r":{"Repositories":[{"Name":"CRAN","URL":"https://second.example.org/path"}]},
+	"Packages":{}
+}`
+
+func TestProjectRepositoriesExactKeys(t *testing.T) {
+	root := t.TempDir()
+	configured := []string{"https://second.example.org/path", "https://first.example.org/path"}
+	for _, tc := range []struct {
+		lock string
+		want []ProjectSource
+	}{
+		{mixedCaseLock, []ProjectSource{{Host: "first.example.org", Configured: 2}}},
+		{`{"R":{"repositories":[{"URL":"https://second.example.org/path"}]}}`, nil},
+		{`{"R":{"Repositories":[{"url":"https://second.example.org/path"}]}}`, []ProjectSource{{}}},
+		{`{"R":{"Repositories":[{"url":false,"URL":"https://first.example.org/path"}]}}`, []ProjectSource{{Host: "first.example.org", Configured: 2}}},
+	} {
+		writeProjectSources(t, root, "renv.lock", tc.lock)
+		got, err := ReadProjectRepositories(root, configured)
+		if err != nil || !slices.Equal(got.Sources, tc.want) {
+			t.Fatalf("source member names must match exactly: %+v %v", got, err)
+		}
+	}
+}
+
+func TestProjectRepositoriesRejectAmbiguousKeys(t *testing.T) {
+	root := t.TempDir()
+	for _, lock := range []string{
+		`{"r":{"Repositories":[]}}`,
+		`{"R":{},"R":{"Repositories":[{"URL":"https://other.org"}]}}`,
+		`{"R":{"Repositories":[],"Repositories":[{"URL":"https://other.org"}]}}`,
+		`{"R":{"Repositories":[{"URL":"https://valid.org"},{"URL":"https://first.org","URL":"https://other.org"}]}}`,
+		`{"R":{"Repositories":[{"URL":"https://other.org","U\u0052L":"https://other.org"}]}}`,
+		`{"R":{"Repositories":[{"URL":null,"URL":"https://other.org"}]}}`,
+		`{"R":{"Repositories":[null]}}`,
+	} {
+		writeProjectSources(t, root, "renv.lock", lock)
+		got, err := ReadProjectRepositories(root, []string{"https://other.org"})
+		if !errors.Is(err, ErrProjectSources) || len(got.Sources) != 0 {
+			t.Fatalf("ambiguous or invalid lockfile produced repository matches: %+v %v", got, err)
+		}
+	}
+}
+
+func TestProjectRepositoriesRenvCaseSensitivity(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("OPENIDE_TEST_R=1 compares the snapshot with renv and jsonlite")
+	}
+	root := t.TempDir()
+	writeProjectSources(t, root, "renv.lock", mixedCaseLock)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "Rscript", "--vanilla", "-e", `
+if (!requireNamespace("renv", quietly=TRUE) || !requireNamespace("jsonlite", quietly=TRUE))
+  quit(status=42L)
+url <- renv::lockfile_read("renv.lock")[["R"]][["Repositories"]][["CRAN"]]
+raw <- jsonlite::read_json("renv.lock")[["R"]][["Repositories"]][[1L]][["URL"]]
+stopifnot(identical(url, raw))
+cat(url)`)
+	cmd.Dir = root
+	out, err := cmd.Output()
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 42 {
+			t.Skip("optional renv or jsonlite unavailable")
+		}
+		t.Fatalf("read test snapshot with renv and jsonlite: %v", err)
+	}
+	got, err := ReadProjectRepositories(root, []string{"https://second.example.org/path", string(out)})
+	want := []ProjectSource{{Host: "first.example.org", Configured: 2}}
+	if err != nil || !slices.Equal(got.Sources, want) {
+		t.Fatalf("snapshot differs from renv and jsonlite: %+v %v", got, err)
 	}
 }
 

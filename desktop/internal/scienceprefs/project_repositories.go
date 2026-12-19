@@ -118,19 +118,51 @@ func readProjectMetadata(root *os.Root, name string, limit int64) ([]byte, error
 	return data, nil
 }
 
-func projectSources(data []byte, configured []string) ([]ProjectSource, error) {
-	var lock struct {
-		R *struct {
-			Repositories json.RawMessage
-		}
+// renv and jsonlite treat member names as case-sensitive. A struct would
+// accept "url" for "URL", and both maps and structs silently overwrite
+// duplicate members. Reject ambiguous source records, including escaped
+// spellings of the same key, without interpreting unrelated package data.
+func projectSourceMember(decoder *json.Decoder, name string, target any) error {
+	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
+		return ErrProjectSources
 	}
-	if !utf8.Valid(data) || json.Unmarshal(data, &lock) != nil || lock.R == nil {
+	found := false
+	var skipped json.RawMessage
+	for decoder.More() {
+		key, err := decoder.Token()
+		if err != nil {
+			return ErrProjectSources
+		}
+		if key != name {
+			if decoder.Decode(&skipped) != nil {
+				return ErrProjectSources
+			}
+			continue
+		}
+		if found || decoder.Decode(target) != nil {
+			return ErrProjectSources
+		}
+		found = true
+	}
+	if token, err := decoder.Token(); err != nil || token != json.Delim('}') {
+		return ErrProjectSources
+	}
+	return nil
+}
+
+func projectSources(data []byte, configured []string) ([]ProjectSource, error) {
+	if !utf8.Valid(data) || !json.Valid(data) {
 		return nil, ErrProjectSources
 	}
-	if len(lock.R.Repositories) == 0 {
+	var r, repositories json.RawMessage
+	if projectSourceMember(json.NewDecoder(bytes.NewReader(data)), "R", &r) != nil ||
+		projectSourceMember(json.NewDecoder(bytes.NewReader(r)), "Repositories", &repositories) != nil {
+		return nil, ErrProjectSources
+	}
+	if len(repositories) == 0 {
 		return nil, nil
 	}
-	decoder := json.NewDecoder(bytes.NewReader(lock.R.Repositories))
+	decoder := json.NewDecoder(bytes.NewReader(repositories))
 	if token, err := decoder.Token(); err != nil || token != json.Delim('[') {
 		return nil, ErrProjectSources
 	}
@@ -139,12 +171,12 @@ func projectSources(data []byte, configured []string) ([]ProjectSource, error) {
 		if len(rows) >= maxLockSources {
 			return nil, ErrProjectLimits
 		}
-		var record struct{ URL string }
-		if decoder.Decode(&record) != nil {
+		var address string
+		if projectSourceMember(decoder, "URL", &address) != nil {
 			return nil, ErrProjectSources
 		}
 		row := ProjectSource{}
-		if canonical, ok := repositoryURL(record.URL); ok {
+		if canonical, ok := repositoryURL(address); ok {
 			source, _ := url.Parse(canonical)
 			row.Host = source.Host
 			row.Configured = slices.Index(configured, canonical) + 1
