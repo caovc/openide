@@ -6691,6 +6691,112 @@ test("cmdSource locates R CMD check lines without running R CMD", { timeout: 400
   ]) assert.equal(dumped.includes(secret), false, secret);
 });
 
+test("an NA factor level sorts last in both directions and in copied queries", t => {
+  const { run } = fixture(t);
+  const setup = execute('x <- data.frame(f = addNA(factor(c("a",NA,"b","a"), levels=c("b","a"))), id=1:4)');
+  for (const descending of [false, true]) {
+    const req = { name: "x", sortColumn: 1, descending, sortKeys: [{column: 2, descending: true}] };
+    const [, page, copy] = run(setup, { op: "table", ...req }, { op: "queryCode", ...req });
+    assert.ok(page.ok, page.error);
+    assert.ok(copy.ok, copy.error);
+    const ids = descending ? [4,1,3,2] : [3,4,1,2];
+    assert.deepEqual(page.table.rows.map(r => Number(r[1])), ids);
+    const [, replay] = run(setup, execute("cat((" + copy.queryCode + ")$id)"));
+    assert.ok(replay.ok, replay.error);
+    assert.equal(replay.output, ids.join(" "));
+  }
+});
+
+test("column profiles bin exact source values and report positions independently of display rows", t => {
+  const { run } = fixture(t);
+  const setup = execute([
+    'x <- data.frame(id = 1:14, value = c(999,0,1,2,3,4,5,NA,NaN,Inf,-Inf,1,1,100))',
+    'constant <- data.frame(v = rep(0.5, 4))',
+    'edges <- data.frame(v = c(0:5,NA,-Inf,Inf,NaN))',
+    'extremes <- data.frame(v = c(-.Machine$double.xmax,0,.Machine$double.xmax))',
+    'close <- data.frame(v = c(1,1+.Machine$double.eps))',
+    'empty <- data.frame(v = rep(NA_real_, 3))',
+  ].join("\n"));
+  const matching = {name: "x", filters: [{column: 1, op: "gt", value: "1"}]};
+  const [created, page, single, all, constant, edges, extremes, close, empty] = run(
+    setup, {op: "table", ...matching, sortColumn: 2, descending: true, limit: 3},
+    {op: "table", ...matching, offset: 12, limit: 1},
+    {op: "columnProfile", ...matching, profileColumn: 2, limit: 1},
+    ...["constant","edges","extremes","close","empty"].map(name => ({op: "columnProfile", name, profileColumn: 1})),
+  );
+  for (const reply of [created, page, single, all, constant, edges, extremes, close, empty]) assert.ok(reply.ok, reply.error);
+  assert.deepEqual(page.table.sourceRows,[10,14,7]);
+  assert.deepEqual(single.table.sourceRows,[14]);
+  assert.equal(all.columnProfile.rows, 13);
+  assert.equal(all.columnProfile.valid, 9);
+  assert.equal(all.columnProfile.outside, 1);
+  assert.deepEqual(all.columnProfile.outsideRows, [14]);
+  assert.deepEqual(constant.columnProfile.histogram, [{lower:0.5, upper:0.5, count:4}]);
+  assert.deepEqual(edges.columnProfile.histogram, [0,1,2,3,4].map(i => ({lower:i, upper:i+1, count:i===4 ? 2 : 1})));
+  assert.equal(edges.columnProfile.excluded, 2);
+  assert.equal(edges.columnProfile.missing, 2);
+  assert.equal(empty.columnProfile.histogram, undefined);
+  assert.equal(close.columnProfile.histogram.length,1);
+  for (const {columnProfile: p} of [all, edges, extremes, close]) {
+    assert.ok(p.histogram.length >= 1 && p.histogram.length <= 5);
+    assert.equal(p.histogram.reduce((n,b) => n+b.count,0), p.valid);
+    assert.equal(p.histogram[0].lower, p.minimum);
+    assert.equal(p.histogram.at(-1).upper, p.maximum);
+    assert.ok(Number.isFinite(p.lowerFence) && Number.isFinite(p.upperFence));
+    for (const [i, bin] of p.histogram.entries()) {
+      if (i) assert.equal(bin.lower, p.histogram[i-1].upper);
+      assert.ok(Number.isFinite(bin.lower) && Number.isFinite(bin.upper) && bin.lower < bin.upper);
+    }
+  }
+});
+
+test("column profiles count full strings before capping labels and bounding the number of choices", t => {
+  const { run } = fixture(t);
+  const [made, labels, none, many] = run(
+    execute([
+      'big <- strrep("蓝", 400000L)',
+      'x <- data.frame(v=c(paste0(big, 1:17),paste0(big,2),NA,"", ""))',
+      'empty <- data.frame(v = rep(NA_character_, 2))',
+      'many <- data.frame(v=rep(sprintf("id-%02d", 1:33), each=2))',
+    ].join("\n")),
+    ...["x","empty","many"].map(name => ({ op:"columnProfile", name, profileColumn:1 })),
+  );
+  for (const reply of [made, labels, none, many]) assert.ok(reply.ok, reply.error);
+  const p=labels.columnProfile;
+  assert.equal(p.rows,21);
+  assert.equal(p.missing,1);
+  assert.equal(p.distinct,18);
+  assert.equal(p.counts.length,18);
+  assert.equal(p.counts[0].count,2);
+  assert.equal(p.counts[0].truncated,true);
+  assert.deepEqual(p.counts[1],{value:"",count:2});
+  assert.ok(p.counts.filter(x => x.truncated).every(x => x.value.length<=512));
+  assert.equal(none.columnProfile.distinct,0);
+  assert.equal(many.columnProfile.counts.length,32);
+  assert.equal(many.columnProfile.distinct,33);
+  assert.equal(many.columnProfile.moreValues,true);
+  assert.deepEqual(many.columnProfile.counts[31],{value:"id-32",count:2});
+});
+
+test("column profiles and duplicate groups count across scan blocks without sampling", t => {
+  const { run }=fixture(t);
+  const req = { name:"x", filters:[{column:1,op:"in",values:["16384","16385","100001","140002"]}] };
+  const broad = { name:"x", filters:[{column:1,op:"gt",value:"39000"}] };
+  const [setup, few, dup, over, largeGroups]=run(
+    execute('x <- data.frame(id=seq_len(140002L), v=rep(c(10,20),70001L))'),
+    {...req, op:"columnProfile", profileColumn:2},
+    {...req, op:"duplicateGroups", keyColumns:[2]},
+    {...broad, op:"columnProfile", profileColumn:2},
+    {...broad, op:"duplicateGroups", keyColumns:[2]},
+  );
+  for(const reply of [setup, few, dup, over, largeGroups]) assert.ok(reply.ok, reply.error);
+  assert.equal(few.columnProfile.rows,4);
+  assert.equal(few.columnProfile.mean,15);
+  assert.deepEqual(dup.duplicateGroups.duplicates, [{rows:[16384,140002]},{rows:[16385,100001]}]);
+  assert.deepEqual(over.columnProfile,{column:2,rows:101002,truncated:true});
+  assert.deepEqual(largeGroups.duplicateGroups,{rows:101002,truncated:true});
+});
+
 test("column profile counts every matching row, not the current page", { timeout: 60000 }, t => {
   const { run } = fixture(t, "", { timeout: 45000 });
   const page = {

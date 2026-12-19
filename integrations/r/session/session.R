@@ -1289,11 +1289,17 @@ local({
     value
   }
 
-  filter_issue <- function(value) {
-    too_long <- "Filter value exceeds 512 UTF-16 code units"
-    if (nchar(value, type = "bytes") > 1536L) return(too_long)
+  filter_value_too_long <- function(value) {
+    bytes <- nchar(value, type = "bytes")
+    if (bytes <= 512L) return(FALSE)
+    if (bytes > 1536L) return(TRUE)
     points <- utf8ToInt(value)
-    if (length(points) + sum(points > 65535L) > 512L) return(too_long)
+    length(points) + sum(points > 65535L) > 512L
+  }
+
+  filter_issue <- function(value) {
+    if (filter_value_too_long(value)) return("Filter value exceeds 512 UTF-16 code units")
+    points <- utf8ToInt(value)
     if (any(points < 32L | (points >= 127L & points < 160L))) {
       return("Control characters are not allowed in a filter")
     }
@@ -1566,6 +1572,13 @@ local({
         if (is.list(values) || is_matrix(values) || is.raw(values) || is.complex(values)) {
           values <- cell_text(values)
         }
+        # Preserve the factor's level order. addNA() can encode a missing
+        # level with a real ordinal, which would otherwise sort first on DESC.
+        if (is.factor(values) && anyNA(levels(values))) {
+          keys <- as.integer(values)
+          keys[is.na(as.character(values))] <- NA_integer_
+          return(keys)
+        }
         if (is.character(values)) enc2utf8(values) else values
       })
       positions <- do.call(order, c(keys, list(
@@ -1802,6 +1815,10 @@ local({
         if (!usable(kind)) refuse_query()
         picked <- paste0("(", col_at(j), ")[rows]")
         if (kind == "character") picked <- paste0("base::enc2utf8(", picked, ")")
+        if (kind == "factor") {
+          picked <- paste0("base::local({ f <- ", picked,
+                           "; key <- base::as.integer(f); key[base::is.na(base::as.character(f))] <- NA_integer_; key })")
+        }
         picked
       }, character(1L))
       directions <- paste(ifelse(rules$descending, "TRUE", "FALSE"), collapse = ", ")
@@ -1872,11 +1889,49 @@ local({
     if (is.object(column)) column[rows] else .subset(column, rows)
   }
 
+  # A plain column summary or duplicate lookup keeps at most this many
+  # matching source ordinals. Continue counting after the cap, without
+  # allocating a mask for every row of a much larger table.
+  summary_limit <- 100000L
+  summary_rows <- function(x, request) {
+    rules <- table_rules(request, ncol(x))
+    n <- table_nrow(x)
+    if (!length(rules$filters) && !nzchar(rules$query)) return(list(n = n))
+    if (n <= summary_limit) {
+      rows <- matching_rows(x, rules)
+      return(list(n = length(rows), rows = rows))
+    }
+    offset <- count <- 0L
+    kept <- integer(summary_limit)
+    while (offset < n) {
+      block <- offset + seq_len(min(16384L, n - offset))
+      found <- matching_rows(x, rules, block)
+      offset <- offset + length(block)
+      if (count + length(found) <= summary_limit) kept[count + seq_along(found)] <- found
+      count <- count + length(found)
+    }
+    if (count <= summary_limit) list(n = count, rows = kept[seq_len(count)]) else list(n = count)
+  }
+
+  profile_histogram <- function(values, low, high) {
+    if (low == high) return(list(list(lower = low, upper = high, count = length(values))))
+    # Subtracting opposite extreme doubles can overflow. Interpolate
+    # without forming that difference. Adjacent doubles may have fewer
+    # than four representable interior boundaries.
+    t <- seq_len(4L) / 5
+    middle <- if (is.finite(high - low)) low + (high - low) * t else low * (1 - t) + high * t
+    edges <- sort(unique(c(low, middle[middle > low & middle < high], high)))
+    count <- tabulate(findInterval(values, edges, rightmost.closed = TRUE), nbins = length(edges) - 1L)
+    lapply(seq_along(count), function(i) {
+      list(lower = edges[[i]], upper = edges[[i + 1L]], count = count[[i]])
+    })
+  }
+
   # NaN is missing. Infinity is neither missing nor part of the mean.
   # Quartiles use R type 7 on every finite value already selected for this
   # summary. The loaded page is not an input. A value on a 1.5 IQR fence
   # stays inside; only a finite value strictly beyond it counts as outside.
-  profile_numbers <- function(column, values) {
+  profile_numbers <- function(column, values, selected) {
     missing_n <- sum(is.na(values))
     finite <- is.finite(values)
     valid_n <- sum(finite)
@@ -1894,13 +1949,16 @@ local({
       q1 <- qs[[1L]]
       q3 <- qs[[2L]]
       iqr <- q3 - q1
-      lower <- q1 - 1.5 * iqr
-      upper <- q3 + 1.5 * iqr
+      lower <- max(-.Machine$double.xmax, q1 - 1.5 * iqr)
+      upper <- min(.Machine$double.xmax, q3 + 1.5 * iqr)
       result$q1 <- q1
       result$q3 <- q3
       result$lowerFence <- lower
       result$upperFence <- upper
-      result$outside <- sum(kept < lower | kept > upper)
+      outside <- which(finite & (values < lower | values > upper), useNames = FALSE)
+      result$outside <- length(outside)
+      if (length(outside)) result$outsideRows <- I(if (is.null(selected)) outside else selected[outside])
+      result$histogram <- profile_histogram(kept, result$minimum, result$maximum)
     }
     result
   }
@@ -1912,16 +1970,27 @@ local({
     result <- list(column = column, rows = n, mode = "values",
                    valid = valid_n, missing = missing_n)
     if (n) result$missingRate <- missing_n / n
-    if (!valid_n) return(result)
     labels <- text[!is.na(text)]
     keys <- unique(labels)
+    result$distinct <- length(keys)
+    if (!valid_n) return(result)
     counts <- tabulate(match(labels, keys), nbins = length(keys))
     shown <- order(-counts, seq_along(keys), method = "radix")
     if (length(shown) > 32L) {
       shown <- shown[seq_len(32L)]
       result$moreValues <- TRUE
     }
-    result$counts <- lapply(shown, function(i) list(value = keys[[i]], count = counts[[i]]))
+    result$counts <- lapply(shown, function(i) {
+      label <- keys[[i]]
+      entry <- list(value = label, count = counts[[i]])
+      # Preserve frequencies for the complete values even when several
+      # labels share a prefix. Shortened labels are never filter operands.
+      if (filter_value_too_long(label)) {
+        entry$value <- substr(label, 1L, 256L)
+        entry$truncated <- TRUE
+      }
+      entry
+    })
     result
   }
 
@@ -1934,18 +2003,18 @@ local({
     if (!is_table(x)) stop("Expected a data frame or matrix")
     j <- index_field(request[["profileColumn"]], maximum = ncol(x))
     if (!j) stop("Expected a one-based column number")
-    selected <- matching_rows(x, table_rules(request, ncol(x)))
-    n <- if (is.null(selected)) table_nrow(x) else length(selected)
+    matching <- summary_rows(x, request)
+    selected <- matching$rows
+    n <- matching$n
     # A mean of only the first rows would disagree with the rest of the
     # column. Above this bound, report the matching count and stop.
-    if (n > 100000L) return(list(column = j, rows = n, truncated = TRUE))
-    full <- profile_vector(x, j, NULL)
-    if (nested_column(full)) return(list(column = j, rows = n, nested = TRUE))
-    numeric <- !is.object(full) && typeof(full) %in% c("integer", "double")
+    if (n > summary_limit) return(list(column = j, rows = n, truncated = TRUE))
+    picked <- profile_vector(x, j, selected)
+    if (nested_column(picked)) return(list(column = j, rows = n, nested = TRUE))
+    numeric <- !is.object(picked) && typeof(picked) %in% c("integer", "double")
     if (!n) return(list(column = j, rows = 0L, mode = if (numeric) "numbers" else "values"))
-    picked <- if (is.null(selected)) full else if (is.object(full)) full[selected] else .subset(full, selected)
     if (length(picked) != n) stop("Invalid table column length")
-    if (numeric) return(profile_numbers(j, picked))
+    if (numeric) return(profile_numbers(j, picked, selected))
     profile_texts(j, cell_text(picked))
   }
 
@@ -1961,8 +2030,7 @@ local({
     j <- index_field(request[["rangeColumn"]], maximum = ncol(x))
     if (!j) stop("Expected a one-based column number")
     n <- table_nrow(x)
-    row_cap <- 100000L
-    if (n > row_cap) return(list(column = j, rows = n, truncated = TRUE))
+    if (n > summary_limit) return(list(column = j, rows = n, truncated = TRUE))
     full <- profile_vector(x, j, NULL)
     if (nested_column(full)) return(list(column = j, rows = n, nested = TRUE))
     if (length(full) != n) stop("Invalid table column length")
@@ -2033,10 +2101,10 @@ local({
     if (!is_table(x)) stop("Expected a data frame or matrix")
     width <- ncol(x)
     columns <- duplicate_key_columns(request, width)
-    selected <- matching_rows(x, table_rules(request, width))
-    n <- if (is.null(selected)) table_nrow(x) else length(selected)
-    row_cap <- 100000L
-    if (n > row_cap) return(list(rows = n, truncated = TRUE))
+    matching <- summary_rows(x, request)
+    selected <- matching$rows
+    n <- matching$n
+    if (n > summary_limit) return(list(rows = n, truncated = TRUE))
     # Refine groups one key at a time. match() compares stored values,
     # including NA versus NaN. Sorting the doubles directly puts both in
     # the same bucket and can leave equal rows separated by other keys.
@@ -2308,6 +2376,9 @@ local({
     rows <- matrix(cells, nrow = length(page_rows), ncol = length(page_cols))
     page <- list(name = request$name, columns = columns, rows = rows, total = total, sourceTotal = source_total, queryVersion = 1L,
                  totalColumns = ncol(x), offset = offset, columnOffset = column_offset)
+    # Match session statistics to original rows even across reordered,
+    # filtered or horizontally split pages. Labels are not identifiers.
+    page$sourceRows <- I(as.integer(page_rows))
     if (length(row_names)) page$rowNames <- as.list(row_names)
     page$cellDetails <- page_details(nested, length(page_rows), 8 * 1024^2 - bytes)
     page$previewID <- request$previewID

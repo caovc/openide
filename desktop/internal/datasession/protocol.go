@@ -68,6 +68,8 @@ type Request struct {
 	ProfileToken   uint64 `json:"-"` // Only the requesting grid can accept a column summary.
 	ColumnToken    uint64 `json:"-"` // Only the requesting column summary can accept a columnProfile reply.
 	RangeToken     uint64 `json:"-"` // Only the requesting column summary can accept a columnRange reply.
+	SourceColumn   int    `json:"-"` // One-based source column for focusing a value reached via a row jump.
+	SourceRow      int    `json:"-"` // One-based source row for an explicit jump after a table reply.
 	DuplicateToken uint64 `json:"-"` // Only the requesting grid can accept a duplicateGroups reply.
 	QueryToken     uint64 `json:"-"` // Only the requesting grid can accept a queryCode reply.
 	JobToken       uint64 `json:"-"` // Only the requesting console can accept a jobStart, jobStatus, jobRerun, or jobImport reply.
@@ -337,29 +339,50 @@ type ColumnRange struct {
 	Maximum   *float64 `json:"maximum,omitempty"`
 }
 
+// ProfileBin counts finite values in [Lower, Upper). The final bin
+// includes Upper, including a single bin for a constant column.
+type ProfileBin struct {
+	Lower float64 `json:"lower"`
+	Upper float64 `json:"upper"`
+	Count int     `json:"count"`
+}
+
+// ProfileCount holds a display value. A truncated label cannot be used
+// as an equality filter because different values may share the prefix.
+type ProfileCount struct {
+	Value     string `json:"value"`
+	Count     int    `json:"count"`
+	Truncated bool   `json:"truncated,omitempty"`
+}
+
 // ColumnProfile is the session's summary of one column. Rows is every
 // matching row, not the loaded page. When Truncated is set, the session
 // did not return a mean or quartile fences. Q1, Q3, LowerFence, UpperFence,
 // and Outside arrive together for a finished numeric column. A missing
 // field is absent, not zero, and the workbench does not fill it in.
 type ColumnProfile struct {
-	Column      int      `json:"column"`
-	Rows        int      `json:"rows"`
-	Truncated   bool     `json:"truncated,omitempty"`
-	Nested      bool     `json:"nested,omitempty"`
-	Mode        string   `json:"mode,omitempty"`
-	Valid       *int     `json:"valid,omitempty"`
-	Missing     *int     `json:"missing,omitempty"`
-	Excluded    *int     `json:"excluded,omitempty"`
-	MissingRate *float64 `json:"missingRate,omitempty"`
-	Minimum     *float64 `json:"minimum,omitempty"`
-	Maximum     *float64 `json:"maximum,omitempty"`
-	Mean        *float64 `json:"mean,omitempty"`
-	Q1          *float64 `json:"q1,omitempty"`
-	Q3          *float64 `json:"q3,omitempty"`
-	LowerFence  *float64 `json:"lowerFence,omitempty"`
-	UpperFence  *float64 `json:"upperFence,omitempty"`
-	Outside     *int     `json:"outside,omitempty"`
+	Column      int            `json:"column"`
+	Rows        int            `json:"rows"`
+	Truncated   bool           `json:"truncated,omitempty"`
+	Nested      bool           `json:"nested,omitempty"`
+	Mode        string         `json:"mode,omitempty"`
+	Valid       *int           `json:"valid,omitempty"`
+	Missing     *int           `json:"missing,omitempty"`
+	Excluded    *int           `json:"excluded,omitempty"`
+	MissingRate *float64       `json:"missingRate,omitempty"`
+	Minimum     *float64       `json:"minimum,omitempty"`
+	Maximum     *float64       `json:"maximum,omitempty"`
+	Mean        *float64       `json:"mean,omitempty"`
+	Q1          *float64       `json:"q1,omitempty"`
+	Q3          *float64       `json:"q3,omitempty"`
+	LowerFence  *float64       `json:"lowerFence,omitempty"`
+	UpperFence  *float64       `json:"upperFence,omitempty"`
+	Outside     *int           `json:"outside,omitempty"`
+	OutsideRows []int          `json:"outsideRows,omitempty"` // Sorted one-based source rows strictly outside the fences.
+	Histogram   []ProfileBin   `json:"histogram,omitempty"`
+	Counts      []ProfileCount `json:"counts,omitempty"`
+	Distinct    *int           `json:"distinct,omitempty"`
+	MoreValues  bool           `json:"moreValues,omitempty"`
 }
 
 // ObjectFind is one page from the session's objectFind operation. The query
@@ -443,6 +466,7 @@ type Table struct {
 	// absolute ordinal. The page rows already use those ordinals. Column
 	// is the ordinal the workbench sent; To is where that field is now.
 	RemappedColumns []RemappedColumn `json:"remappedColumns,omitempty"`
+	SourceRows      []int            `json:"sourceRows,omitempty"` // One-based source ordinals in display order.
 	RowNames        []string         `json:"rowNames,omitempty"`
 	CellDetails     []CellDetail     `json:"cellDetails,omitempty"`
 	PreviewID       string           `json:"previewID,omitempty"`
