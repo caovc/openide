@@ -346,12 +346,23 @@ row.names(jb_wide) <- sprintf("case-%02d", 1:8)`})
 	if len(cols) != 65 || !cols[1].Ambiguous || !cols[64].Ambiguous || cols[1].Name != "score" || cols[64].Name != "score" || cols[1].Label != "基线分数" || cols[64].Label != "随访分数" {
 		t.Fatalf("R lost duplicate column identities: %+v", cols)
 	}
+	// A pin on the second score must not attach to a same-named field
+	// in the other window. Return to an overlapping but shifted window.
+	g.toggleFrozenColumn(4)
+	g.toggleFrozenColumn(2)
 	for _, column := range []int{65, 2} {
 		req, ok := g.catalogJump(column - 1)
 		if !ok || len(req.ColumnGuards) != 4 {
 			t.Fatalf("missing off-page rule guards for #%d: %+v", column, req.ColumnGuards)
 		}
 		send(tab, req)
+		if column == 65 {
+			if len(g.pinLocals) != 0 || len(g.pins) != 2 {
+				t.Fatalf("off-page pins attached to a duplicate score: %v / %v", g.pinLocals, g.pins)
+			}
+		} else if !slices.Equal(g.pinLocals, []int{3, 1}) || g.Cell(0, 3) != "4007" || g.Cell(0, 1) != "2007" {
+			t.Fatalf("shifted R pin ordinals: %v, %q, %q", g.pinLocals, g.Cell(0, 3), g.Cell(0, 1))
+		}
 		r := g.request
 		if g.page.ColumnOffset != column-1 || g.active != 1 || g.page.Columns[0] != cols[column-1] || !slices.Equal(g.catalog.columns, cols) ||
 			!slices.Equal(g.page.SourceRows, []int{7, 6, 5, 4}) ||

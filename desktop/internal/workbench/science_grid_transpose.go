@@ -36,6 +36,7 @@ type gridTranspose struct {
 	lines             []gridTransposeLine
 	rowFirst, rowLast int
 	colFirst, colLast int
+	order             *gridCellOrder
 }
 
 type gridTransposeLine struct {
@@ -88,7 +89,7 @@ func (g *scienceGrid) captureTranspose() gridTranspose {
 	}
 	lines := make([]gridTransposeLine, nCols)
 	for col := range lines {
-		local := left + col
+		local := g.selectedColumn(left + col)
 		line := gridTransposeLine{
 			title:   g.titles[local],
 			values:  make([]string, nRows),
@@ -112,6 +113,7 @@ func (g *scienceGrid) captureTranspose() gridTranspose {
 		rowLast:  g.page.Offset + hi + 1,
 		colFirst: g.page.ColumnOffset + left,
 		colLast:  g.page.ColumnOffset + right,
+		order:    g.cells.order,
 	}
 }
 
@@ -128,7 +130,7 @@ func (g *scienceGrid) transposeRowHeader(local int) string {
 func (g *scienceGrid) transposeRangeLabel() string {
 	return i18n.SharedFormat(g.language, "desktop.science.grid.transpose.range", map[string]string{
 		"rows":    gridAxisSpan(g.transpose.rowFirst, g.transpose.rowLast),
-		"columns": gridAxisSpan(g.transpose.colFirst, g.transpose.colLast),
+		"columns": g.transpose.order.label(g.transpose.colFirst, g.transpose.colLast),
 	})
 }
 

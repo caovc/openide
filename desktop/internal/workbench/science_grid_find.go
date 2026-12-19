@@ -71,7 +71,7 @@ func (g *scienceGrid) restoreGridFind() {
 		return
 	}
 	b := &f.before
-	g.state, g.cells = b.table, b.cells
+	g.state, g.cells, g.active = b.table, b.cells, b.active
 	// If the user changed row spacing while searching, keep the same
 	// top record (and the same fraction of a partially visible record).
 	if h := g.rowHeight(); h != b.rowHeight {

@@ -141,6 +141,16 @@ func (s *gridSelection) exportedColumns() ([]datasession.Column, int) {
 	if s.first < 0 || end < s.first || end > len(s.page.Columns) {
 		return nil, 0
 	}
+	if s.order != nil {
+		cols := make([]datasession.Column, len(s.order.columns))
+		for i, local := range s.order.columns {
+			if local < 1 || local > len(s.page.Columns) {
+				return nil, 0
+			}
+			cols[i] = s.page.Columns[local-1]
+		}
+		return cols, s.page.ColumnOffset + 1
+	}
 	return s.page.Columns[s.first:end], s.page.ColumnOffset + s.first + 1
 }
 
@@ -156,6 +166,7 @@ func (g *scienceGrid) loadedExportSelection(labels, names bool) *gridSelection {
 // escaped by the writer, but its spreadsheet protection adds a literal
 // apostrophe. The optional row-name field precedes the source columns.
 type gridExportHeaders struct {
+	order                  *gridCellOrder
 	labels, rowNames, safe bool
 }
 
@@ -183,7 +194,11 @@ func (h gridExportHeaders) duplicates(cols []datasession.Column, firstAbsolute i
 	}
 	for i, header := range headers {
 		if counts[header] > 1 {
-			checks = append(checks, gridExportCheck{column: firstAbsolute + i, header: header})
+			at := firstAbsolute + i
+			if h.order != nil {
+				at = firstAbsolute + h.order.columns[i] - 1
+			}
+			checks = append(checks, gridExportCheck{column: at, header: header})
 		}
 	}
 	return checks
@@ -249,7 +264,7 @@ func (g *scienceGrid) planLocal(plan gridExportPlan, s *gridSelection, headers, 
 		plan.columns++
 	}
 	if headers {
-		fields := gridExportHeaders{labels: s.labels, rowNames: s.includeRowNames, safe: safe}
+		fields := gridExportHeaders{labels: s.labels, rowNames: s.includeRowNames, safe: safe, order: s.order}
 		plan.checks = fields.duplicates(cols, start)
 	}
 	plan.preview, plan.previewCut = s.previewEncode(delimiter, headers, safe)

@@ -40,7 +40,8 @@ func (e *gridExport) invalidate() {
 type gridSelection struct {
 	page            *datasession.Table
 	rows            []int
-	first, end      int // zero-based columns, end exclusive, zero end means whole rows
+	first, end      int            // zero-based columns, end exclusive, zero end means whole rows
+	order           *gridCellOrder // an immutable snapshot of a reordered cell selection
 	includeRowNames bool
 	labels          bool
 	// distinguishEmpty quotes a loaded empty string. A nil cell stays blank.
@@ -53,22 +54,16 @@ func (s *gridSelection) rangeLabel(lang i18n.Language) string {
 	if len(s.rows) == 0 || len(s.page.Columns) == 0 {
 		return i18n.Shared(lang, "desktop.scienceGrid.export")
 	}
-	span := func(first, last int) string {
-		if first == last {
-			return strconv.Itoa(first)
-		}
-		return strconv.Itoa(first) + "–" + strconv.Itoa(last)
-	}
 	end := s.end
 	if end == 0 {
 		end = len(s.page.Columns)
 	}
-	cols := span(s.page.ColumnOffset+s.first+1, s.page.ColumnOffset+end)
+	cols := s.order.label(s.page.ColumnOffset+s.first+1, s.page.ColumnOffset+end)
 	first, last := s.rows[0], s.rows[len(s.rows)-1]
 	if last-first+1 != len(s.rows) {
 		return i18n.SharedFormat(lang, "desktop.science.grid.exportGaps", map[string]string{"count": strconv.Itoa(len(s.rows)), "cols": cols})
 	}
-	rows := span(s.page.Offset+first+1, s.page.Offset+last+1)
+	rows := gridAxisSpan(s.page.Offset+first+1, s.page.Offset+last+1)
 	return i18n.SharedFormat(lang, "desktop.science.grid.exportSpan", map[string]string{"rows": rows, "cols": cols})
 }
 
@@ -93,6 +88,13 @@ func recordQuotesEmpty(quote []bool) bool {
 		}
 	}
 	return false
+}
+
+func (s *gridSelection) sourceIndex(index int) int {
+	if s.order != nil {
+		return s.order.columns[index] - 1
+	}
+	return index
 }
 
 func (s *gridSelection) encode(ctx context.Context, delimiter rune, headers, safe bool) (string, error) {
@@ -123,8 +125,8 @@ func (s *gridSelection) encodeLimit(ctx context.Context, delimiter rune, headers
 		if s.includeRowNames {
 			record[0] = "row.names"
 		}
-		for i, column := range s.page.Columns[s.first:end] {
-			record[prefix+i] = exportColumnHeader(column, s.labels)
+		for i := s.first; i < end; i++ {
+			record[prefix+i-s.first] = exportColumnHeader(s.page.Columns[s.sourceIndex(i)], s.labels)
 		}
 		if !writer.record(record, quoteEmpty, safe) {
 			return writer.output.String(), nil
@@ -140,10 +142,11 @@ func (s *gridSelection) encodeLimit(ctx context.Context, delimiter rune, headers
 			record[0] = s.page.RowNames[row]
 		}
 		values := s.page.Rows[row]
-		for i := s.first; i < min(end, len(values)); i++ {
-			if values[i] != nil {
-				record[prefix+i-s.first] = *values[i]
-				if quoteEmpty != nil && *values[i] == "" {
+		for i := s.first; i < end; i++ {
+			index := s.sourceIndex(i)
+			if index < len(values) && values[index] != nil {
+				record[prefix+i-s.first] = *values[index]
+				if quoteEmpty != nil && *values[index] == "" {
 					quoteEmpty[prefix+i-s.first] = true
 				}
 			}
@@ -170,7 +173,7 @@ func (g *scienceGrid) selectedFields() *gridSelection {
 	s := g.selection()
 	if g.cells.anchorColumn > 0 {
 		first, end := g.cellColumns()
-		s.first, s.end = first-1, end
+		s.first, s.end, s.order = first-1, end, g.cells.order
 	}
 	return s
 }

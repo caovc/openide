@@ -84,14 +84,11 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 			g.queryCodeToken = 0
 			g.export.includeRowNames, g.hideRowNames = false, false
 			g.mode = gridHeaderBoth
-			g.frozenColumn = 0
+			g.pins, g.pinLocals = nil, nil
 			g.frozenRow = 0
 			g.digitFormats = nil
 		} else {
-			if page.ColumnOffset == g.page.ColumnOffset && !slices.Equal(page.Columns, g.page.Columns) {
-				// The same window no longer contains that field.
-				g.frozenColumn = 0
-			}
+			g.retainColumnPins(page)
 			g.retainDigitFormats(page)
 		}
 		if g.frozenRow != 0 && !g.retainsFrozenRow(page, request) {
@@ -105,6 +102,8 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 			g.keptColumns = nil
 			g.suppressedConstants = nil
 		}
+		g.fixedCount, g.pendingColumn = 0, 0
+		g.display, g.displayOf = g.display[:0], g.displayOf[:0]
 		g.detail = gridDetail{}
 		g.cells = gridCells{}
 		g.transpose = gridTranspose{}
@@ -194,7 +193,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		g.active = 1
 		if g.Len() > 0 {
 			g.state.Scroll.ScrollTo(g.catalog.top)
-			g.startCells(min(int(g.catalog.top/g.rowHeight()), g.Len()-1), 1, false)
+			g.startCells(min(int(g.catalog.top/g.rowHeight()), g.Len()-1), 1, true)
 		}
 	}
 }

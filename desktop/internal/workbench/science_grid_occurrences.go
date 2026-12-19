@@ -106,7 +106,8 @@ func (g *scienceGrid) occurrenceRowsMatch() bool {
 
 func (g *scienceGrid) loadedCellsEqual(a, b, first, end int) bool {
 	for col := first; col < end; col++ {
-		if !sameReturnedCell(g.raw(a, col), g.raw(b, col)) {
+		local := g.selectedColumn(col)
+		if !sameReturnedCell(g.raw(a, local), g.raw(b, local)) {
 			return false
 		}
 	}

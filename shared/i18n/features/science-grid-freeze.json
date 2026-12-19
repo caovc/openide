@@ -14,16 +14,30 @@
       "platforms": [
         "desktop"
       ]
+    },
+    {
+      "id": "desktop.science.grid.context.unfreezeAllColumns",
+      "description": "Release all pinned data columns, including those on other column pages",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.context.freezeOverflow",
+      "description": "Help for a pinned column that will scroll in the current narrow viewport",
+      "platforms": ["desktop"]
     }
   ],
   "locales": {
     "en-US": {
       "desktop.science.grid.context.freezeColumn": "Freeze column",
-      "desktop.science.grid.context.unfreezeColumn": "Unfreeze column"
+      "desktop.science.grid.context.unfreezeColumn": "Unfreeze column",
+      "desktop.science.grid.context.unfreezeAllColumns": "Unfreeze all columns",
+      "desktop.science.grid.context.freezeOverflow": "Widen the grid to keep this column in place."
     },
     "zh-CN": {
       "desktop.science.grid.context.freezeColumn": "固定列",
-      "desktop.science.grid.context.unfreezeColumn": "取消固定列"
+      "desktop.science.grid.context.unfreezeColumn": "取消固定列",
+      "desktop.science.grid.context.unfreezeAllColumns": "取消固定所有列",
+      "desktop.science.grid.context.freezeOverflow": "加宽表格后，此列将保持固定。"
     }
   }
 }

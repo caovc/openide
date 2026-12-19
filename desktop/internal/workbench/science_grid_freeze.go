@@ -65,11 +65,8 @@ func (g *scienceGrid) pinnedWidth() float32 {
 		return 0
 	}
 	width := g.columns[0].Width
-	if len(g.display) > 1 {
-		data := g.display[1]
-		if data > 0 && data < len(g.columns) && g.columnFrozen(data) {
-			width += g.columns[data].Width
-		}
+	for i := 1; i <= g.fixedCount && i < len(g.display); i++ {
+		width += g.columns[g.display[i]].Width
 	}
 	return width
 }
@@ -84,7 +81,8 @@ func (g *scienceGrid) visibleSlots() int {
 }
 
 func (g *scienceGrid) columnFrozen(column int) bool {
-	return g.page != nil && column >= 1 && column <= len(g.page.Columns) && g.frozenColumn == g.page.ColumnOffset+column
+	slot := g.displaySlot(column)
+	return slot > 0 && slot <= g.fixedCount
 }
 
 // frozenRowOnPage reports whether the 1-based absolute row is loaded.
@@ -209,82 +207,138 @@ func (g *scienceGrid) toggleFrozenRow(row int) {
 	g.state.Select(g.tableSlot(cursor))
 }
 
-// toggleFrozenColumn pins one business column after the row index, or
-// releases it. A second pin replaces the first, which returns to source order.
+type gridColumnPin struct {
+	absolute int
+	field    datasession.Column
+}
+
+// An unloaded pin remains inactive. Before showing it again, verify the
+// absolute position and metadata against the newly accepted column window.
+func (g *scienceGrid) retainColumnPins(page *datasession.Table) {
+	g.pinLocals = g.pinLocals[:0]
+	if len(g.pins) == 0 {
+		return
+	}
+	kept := g.pins[:0]
+	for _, pin := range g.pins {
+		if page.TotalColumns > 0 && pin.absolute > page.TotalColumns {
+			continue
+		}
+		local := pin.absolute - page.ColumnOffset
+		if local >= 1 && local <= len(page.Columns) {
+			if page.Columns[local-1] != pin.field {
+				continue
+			}
+			g.pinLocals = append(g.pinLocals, local)
+		}
+		kept = append(kept, pin)
+	}
+	clear(g.pins[len(kept):])
+	g.pins = kept
+}
+
+func (g *scienceGrid) pinIndex(column int) int {
+	if g.page == nil || column < 1 || column > len(g.page.Columns) {
+		return -1
+	}
+	absolute := g.page.ColumnOffset + column
+	for i, pin := range g.pins {
+		if pin.absolute == absolute {
+			return i
+		}
+	}
+	return -1
+}
+
 func (g *scienceGrid) toggleFrozenColumn(column int) {
 	if g.page == nil || column < 1 || column > len(g.page.Columns) {
 		return
 	}
-	absolute := g.page.ColumnOffset + column
-	if g.frozenColumn == absolute {
-		g.frozenColumn = 0
+	if index := g.pinIndex(column); index >= 0 {
+		g.pins = slices.Delete(g.pins, index, index+1)
+		g.retainColumnPins(g.page)
 		return
 	}
-	g.frozenColumn = absolute
+	g.pins = append(g.pins, gridColumnPin{absolute: g.page.ColumnOffset + column, field: g.page.Columns[column-1]})
+	g.retainColumnPins(g.page)
 }
 
-// syncFrozenColumns builds the prefix Viva can pin: the row index, then the
-// chosen business column when it is still visible, then the remaining shown
-// columns in source order. Hidden columns stay loaded and are omitted here.
-// The returned slice is reused across frames.
+// Narrow splits temporarily allow trailing pins to scroll. Their slot order
+// is retained, so resizing never changes an existing horizontal selection.
+func (g *scienceGrid) fitFrozenColumns(visible int) int {
+	width := g.body.Width
+	if width <= 0 {
+		width = g.viewport
+	}
+	if width <= 0 {
+		return visible
+	}
+	left := width - g.columns[0].Width
+	for i := 0; i < visible; i++ {
+		local := g.display[i+1]
+		remaining := left - g.columns[local].Width
+		if remaining < 0 || (i+2 < len(g.display) && remaining < gridWidthMin) {
+			return i
+		}
+		left = remaining
+	}
+	return visible
+}
+
+// Viva freezes a prefix. Selected pins lead the display in click order.
+// Only loaded fields are included, and no cell values are copied or read.
 func (g *scienceGrid) syncFrozenColumns() ([]ui.TableColumn, int) {
 	n := len(g.columns)
+	g.fixedCount = 0
 	if n == 0 {
 		return g.columns, 1
 	}
-	pinned := 0
-	if g.frozenColumn > 0 && g.page != nil {
-		local := g.frozenColumn - g.page.ColumnOffset
-		if local >= 1 && local <= len(g.page.Columns) && g.columnShown(local) {
-			pinned = local
+	width := g.body.Width
+	if width <= 0 {
+		width = g.viewport
+	}
+	if g.indexWidth > 0 {
+		g.columns[0].Width = g.indexWidth
+		if width > 0 {
+			g.columns[0].Width = min(g.indexWidth, max(44, width-gridWidthMin))
 		}
 	}
-	count := 1
-	for data := 1; data < n; data++ {
-		if g.columnShown(data) {
-			count++
-		}
-	}
-	if pinned == 0 && count == n {
-		if len(g.display) > 0 {
-			g.display = g.display[:0]
-			g.displayOf = g.displayOf[:0]
-		}
+	if len(g.pinLocals) == 0 && len(g.keptColumns) == 0 && len(g.suppressedConstants) == 0 {
+		g.display = g.display[:0]
+		g.displayOf = g.displayOf[:0]
 		return g.columns, 1
 	}
-	if cap(g.display) < count || cap(g.displayOf) < n || cap(g.shown) < count {
-		g.display = make([]int, count)
+	if cap(g.display) < n || cap(g.displayOf) < n || cap(g.shown) < n {
+		g.display = make([]int, 0, n)
 		g.displayOf = make([]int, n)
-		g.shown = make([]ui.TableColumn, count)
+		g.shown = make([]ui.TableColumn, n)
 	}
-	g.display = g.display[:count]
+	g.display = append(g.display[:0], 0)
 	g.displayOf = g.displayOf[:n]
-	g.shown = g.shown[:count]
-	for i := range n {
+	g.displayOf[0] = 0
+	for i := 1; i < n; i++ {
 		g.displayOf[i] = -1
 	}
-	g.display[0] = 0
-	g.displayOf[0] = 0
-	slot := 1
-	frozenCount := 1
-	if pinned != 0 {
-		g.display[slot] = pinned
-		g.displayOf[pinned] = slot
-		slot++
-		frozenCount = 2
+	for _, local := range g.pinLocals {
+		if local < n && g.columnShown(local) {
+			g.displayOf[local] = len(g.display)
+			g.display = append(g.display, local)
+		}
 	}
-	for data := 1; data < n; data++ {
-		if data == pinned || !g.columnShown(data) {
+	pins := len(g.display) - 1
+	for local := 1; local < n; local++ {
+		if g.displayOf[local] >= 0 || !g.columnShown(local) {
 			continue
 		}
-		g.display[slot] = data
-		g.displayOf[data] = slot
-		slot++
+		g.displayOf[local] = len(g.display)
+		g.display = append(g.display, local)
 	}
-	for i := range count {
-		g.shown[i] = g.columns[g.display[i]]
+	g.shown = g.shown[:len(g.display)]
+	for i, local := range g.display {
+		g.shown[i] = g.columns[local]
 	}
-	return g.shown, frozenCount
+	g.fixedCount = g.fitFrozenColumns(pins)
+	return g.shown, g.fixedCount + 1
 }
 
 func (g *scienceGrid) gridFreezeMenu(menu *ui.MenuItems, column int) {
@@ -292,11 +346,21 @@ func (g *scienceGrid) gridFreezeMenu(menu *ui.MenuItems, column int) {
 		return
 	}
 	label := i18n.Shared(g.language, "desktop.science.grid.context.freezeColumn")
-	if g.columnFrozen(column) {
+	pinned := g.pinIndex(column) >= 0
+	if pinned {
 		label = i18n.Shared(g.language, "desktop.science.grid.context.unfreezeColumn")
 	}
-	if menu.Item(label).Icon(icons.Pin).Clicked() {
+	row := menu.Item(label).Icon(icons.Pin)
+	if pinned && !g.columnFrozen(column) {
+		row = row.Description(i18n.Shared(g.language, "desktop.science.grid.context.freezeOverflow"))
+	}
+	if row.Clicked() {
 		g.toggleFrozenColumn(column)
+	}
+	if len(g.pins) > 1 || len(g.pins) == 1 && !pinned {
+		if menu.Item(i18n.Shared(g.language, "desktop.science.grid.context.unfreezeAllColumns")).Icon(icons.Undo2).Clicked() {
+			g.pins, g.pinLocals = nil, nil
+		}
 	}
 }
 

@@ -1,6 +1,8 @@
 package workbench
 
 import (
+	"slices"
+
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/vivaui/viva/components"
@@ -77,13 +79,14 @@ func (a *App) gridAggregateColumn(c ui.C, s *gridAggregate) {
 			return
 		}
 		from := s.column
-		ui.Select(c.Part("choose"), &s.column, s.columns, func(column int) string { return s.names[column-s.first] }).
+		ui.Select(c.Part("choose"), &s.column, s.columns, func(column int) string { return s.names[slices.Index(s.columns, column)] }).
 			Label(i18n.Shared(s.lang, "desktop.scienceQuery.column")).Grow(1).MinWidth(0).Shrink(1).Changed()
-		if _, click := a.toolIconButton(c.Part("previous"), i18n.Shared(s.lang, "desktop.science.grid.aggregate.previous"), icons.ChevronLeft, false, s.column == s.first); click {
-			s.column--
+		position := slices.Index(s.columns, s.column)
+		if _, click := a.toolIconButton(c.Part("previous"), i18n.Shared(s.lang, "desktop.science.grid.aggregate.previous"), icons.ChevronLeft, false, position <= 0); click {
+			s.column = s.columns[position-1]
 		}
-		if _, click := a.toolIconButton(c.Part("next"), i18n.Shared(s.lang, "desktop.science.grid.aggregate.next"), icons.ChevronRight, false, s.column == s.last); click {
-			s.column++
+		if _, click := a.toolIconButton(c.Part("next"), i18n.Shared(s.lang, "desktop.science.grid.aggregate.next"), icons.ChevronRight, false, position < 0 || position+1 >= len(s.columns)); click {
+			s.column = s.columns[position+1]
 		}
 		if from != s.column {
 			s.calculate()

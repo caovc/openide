@@ -52,7 +52,7 @@ func (g *scienceGrid) gridContextAt(c ui.C, controls gridControls) *gridContext 
 			}
 			if i == 0 {
 				g.selectGridRow(local)
-			} else if left, right := g.cellColumns(); !g.selected.Has(local) || i < left || i > right {
+			} else if !g.selected.Has(local) || !g.columnSelected(i) {
 				g.startCells(local, i, false)
 			}
 			return &gridContext{row: local, column: i, at: at, focus: scope.At(i), open: true}
@@ -73,7 +73,7 @@ func (g *scienceGrid) gridContextAt(c ui.C, controls gridControls) *gridContext 
 				return nil // the unused area to the right of the final column
 			}
 			g.selectGridRow(source)
-		} else if left, right := g.cellColumns(); !g.selected.Has(source) || column < left || column > right {
+		} else if !g.selected.Has(source) || !g.columnSelected(column) {
 			g.startCells(source, column, false)
 		}
 		return &gridContext{row: source, column: column, at: at, focus: rows.At(i), open: true}

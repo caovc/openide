@@ -34,7 +34,8 @@ type gridAggregate struct {
 	page                *datasession.Table
 	lang                i18n.Language
 	rows                []int
-	first, last, column int // local, one-based column ordinals
+	first, last, column int
+	order               *gridCellOrder
 	columns             []int
 	names               []string
 	pinned              gridMetric
@@ -47,7 +48,7 @@ func (s *gridAggregate) reset() {
 }
 
 func (s *gridAggregate) matches(g *scienceGrid, first, last int) bool {
-	if s.page != g.page || s.lang != g.language || s.first != first || s.last != last || len(s.rows) != g.selected.Len() {
+	if s.page != g.page || s.lang != g.language || s.first != first || s.last != last || s.order != g.cells.order || len(s.rows) != g.selected.Len() {
 		return false
 	}
 	// Equal-sized disjoint selections can differ even when their bounds
@@ -79,19 +80,20 @@ func (s *gridAggregate) sync(g *scienceGrid) bool {
 }
 
 func (s *gridAggregate) collect(g *scienceGrid, first, last int) bool {
-	if s.page != g.page || s.lang != g.language || s.first != first || s.last != last {
+	if s.page != g.page || s.lang != g.language || s.first != first || s.last != last || s.order != g.cells.order {
 		s.columns = s.columns[:0]
 		s.names = s.names[:0]
-		for n := first; n <= last; n++ {
+		for pos := first; pos <= last; pos++ {
+			n := g.selectedColumn(pos)
 			s.columns = append(s.columns, n)
 			s.names = append(s.names, "#"+strconv.Itoa(g.page.ColumnOffset+n)+"  "+g.titles[n])
 		}
-		s.column = first
-		if g.active >= first && g.active <= last {
+		s.column = g.selectedColumn(first)
+		if g.columnSelected(g.active) {
 			s.column = g.active
 		}
 	}
-	s.page, s.lang, s.first, s.last = g.page, g.language, first, last
+	s.page, s.lang, s.first, s.last, s.order = g.page, g.language, first, last, g.cells.order
 	s.rows = s.rows[:0]
 	for row := range g.Len() {
 		if g.selected.Has(row) {
@@ -244,5 +246,5 @@ func (s *gridAggregate) describe() {
 		}
 	}
 	s.summary = strings.Join(parts, "  ·  ")
-	s.hint = i18n.Shared(s.lang, "desktop.science.grid.aggregate.scope") + "\n" + s.names[s.column-s.first] + "\n" + s.summary
+	s.hint = i18n.Shared(s.lang, "desktop.science.grid.aggregate.scope") + "\n" + s.names[slices.Index(s.columns, s.column)] + "\n" + s.summary
 }

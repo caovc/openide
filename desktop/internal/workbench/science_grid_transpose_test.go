@@ -88,7 +88,7 @@ func TestScienceGridTransposeLoadedSelection(t *testing.T) {
 		Filters: []datasession.Filter{{Column: 31, Op: "eq", Value: "A"}},
 	}, i18n.English)
 	g.setDisplayDigits(2, 2)
-	g.frozenColumn = 31
+	g.toggleFrozenColumn(1)
 	g.keptColumns = []int{31, 32}
 	a := &App{systemLanguage: i18n.English}
 	a.theme, a.colors = lightLook()
@@ -150,7 +150,7 @@ func TestScienceGridTransposeLoadedSelection(t *testing.T) {
 		digits, formatted := g.digitFormat(2)
 		if g.page != page || g.request.Query != "East" || g.request.SortColumn != 2 || !g.request.Descending ||
 			g.request.Offset != 4 || g.request.ColumnOffset != 30 || g.page.Total != 100 || g.page.TotalColumns != 65 ||
-			g.page.SourceTotal != nil || len(sent) != 0 || g.frozenColumn != 31 || !slices.Equal(g.keptColumns, []int{31, 32}) ||
+			g.page.SourceTotal != nil || len(sent) != 0 || g.pinIndex(1) < 0 || !slices.Equal(g.keptColumns, []int{31, 32}) ||
 			len(g.request.Filters) != 1 || g.request.Filters[0].Column != 31 || g.request.Filters[0].Op != "eq" ||
 			g.request.Filters[0].Value != "A" || !formatted || digits != 2 || g.Cell(2, 2) != "1.23" ||
 			g.raw(0, 1) == nil || *g.raw(0, 1) != "Nanjing" || g.raw(1, 1) == nil || *g.raw(1, 1) != "NA" ||

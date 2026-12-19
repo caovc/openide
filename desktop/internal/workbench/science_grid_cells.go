@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -17,6 +18,7 @@ type gridCells struct {
 	row                     int
 	dragging                bool
 	menu                    *gridContext
+	order                   *gridCellOrder
 }
 
 func (g *scienceGrid) currentRow() int {
@@ -26,11 +28,98 @@ func (g *scienceGrid) currentRow() int {
 	return g.cursorRow()
 }
 
+// When pins or hidden fields change the visible order, capture the exact
+// loaded ordinals at the time the user extends a selection. Resizing,
+// unpinning, or opening a save dialog must not add cells to that selection.
+type gridCellOrder struct {
+	columns []int
+	picked  []bool
+}
+
+// label reports the absolute source positions, preserving the order in
+// the clipboard, transposed preview, or export. Only ascending neighbors
+// may be collapsed to a range.
+func (order *gridCellOrder) label(first, last int) string {
+	if order == nil {
+		return gridAxisSpan(first, last)
+	}
+	var out strings.Builder
+	for i := 0; i < len(order.columns); {
+		j := i
+		for j+1 < len(order.columns) && order.columns[j+1] == order.columns[j]+1 {
+			j++
+		}
+		if i > 0 {
+			out.WriteString(", ")
+		}
+		out.WriteString(gridAxisSpan(first-1+order.columns[i], first-1+order.columns[j]))
+		i = j + 1
+	}
+	return out.String()
+}
+
+func (g *scienceGrid) captureCellOrder(column int) {
+	anchor := g.cells.anchorColumn
+	g.cells.order = nil
+	if anchor < 1 || column < 1 || anchor == column || len(g.display) == 0 {
+		return
+	}
+	a, b := g.displaySlot(anchor), g.displaySlot(column)
+	if a < 1 || b < 1 || max(a, b) >= len(g.display) {
+		return
+	}
+	shown := g.display[min(a, b) : max(a, b)+1]
+	ordered := true
+	for i, local := range shown {
+		if local != shown[0]+i {
+			ordered = false
+			break
+		}
+	}
+	if ordered {
+		return
+	}
+	order := &gridCellOrder{columns: slices.Clone(shown), picked: make([]bool, len(g.columns))}
+	for _, local := range shown {
+		order.picked[local] = true
+	}
+	g.cells.order = order
+}
+
+// cellColumns gives the inclusive iteration bounds. selectedColumn maps
+// each position to an actual one-based local column. Whole records always
+// use the original loaded order, including hidden values.
 func (g *scienceGrid) cellColumns() (int, int) {
 	if g.cells.anchorColumn == 0 {
 		return 1, len(g.page.Columns)
 	}
+	if g.cells.order != nil {
+		return 1, len(g.cells.order.columns)
+	}
 	return min(g.cells.anchorColumn, g.active), max(g.cells.anchorColumn, g.active)
+}
+
+func (g *scienceGrid) selectedColumn(position int) int {
+	if order := g.cells.order; order != nil && position > 0 && position <= len(order.columns) {
+		return order.columns[position-1]
+	}
+	return position
+}
+
+func (g *scienceGrid) columnSelected(local int) bool {
+	if order := g.cells.order; order != nil {
+		return local > 0 && local < len(order.picked) && order.picked[local]
+	}
+	first, last := g.cellColumns()
+	return local >= first && local <= last
+}
+
+func (g *scienceGrid) adjacentColumn(delta int) int {
+	if g.visibleSlots() < 2 {
+		return 0
+	}
+	slot := max(0, g.displaySlot(g.active))
+	return g.dataColumn(min(max(1, slot+delta), g.visibleSlots()-1))
 }
 
 func (g *scienceGrid) startCells(row, column int, reveal bool) {
@@ -178,7 +267,7 @@ func (g *scienceGrid) gridCellPointer(canvas *gfx.Canvas) {
 		x := max(g.body.X+g.columns[0].Width, min(event.X, g.body.X+g.body.Width-1))
 		column := g.columnAt(row, x)
 		if column == 0 {
-			column = len(g.page.Columns)
+			column = g.dataColumn(g.visibleSlots() - 1)
 		}
 		if !g.cells.dragging && (event.Kind == gfx.PointerUp || end == source && column == g.active) {
 			return
@@ -238,7 +327,7 @@ func (g *scienceGrid) followTableRows() {
 		return
 	}
 	if g.selected.Len() == 1 && row != s.anchorRow {
-		s.anchorRow, s.anchorColumn = row, g.active
+		s.anchorRow, s.anchorColumn, s.order = row, g.active, nil
 	} else if g.selected.Len() != g.cellSpanRows(row, s.anchorRow) {
 		g.cells = gridCells{}
 		return
@@ -317,13 +406,13 @@ func (a *App) gridSelectionInput(c ui.C, g *scienceGrid, table ui.Box, frozen gf
 	for i, key := range [...]string{"left", "right"} {
 		delta := 2*i - 1
 		if ui.Shortcut(c, 0, key) {
-			g.startCells(at, min(max(1, g.active+delta), len(g.page.Columns)), true)
+			g.startCells(at, g.adjacentColumn(delta), true)
 		}
 		if ui.Shortcut(c, ui.Shift, key) {
 			if g.cells.anchorColumn == 0 {
-				g.startCells(at, max(1, g.active), true)
+				g.startCells(at, g.adjacentColumn(0), true)
 			}
-			g.focusColumn(min(max(1, g.active+delta), len(g.page.Columns)), true)
+			g.focusColumn(g.adjacentColumn(delta), true)
 		}
 	}
 }
@@ -340,7 +429,7 @@ func (g *scienceGrid) selectionLabel() string {
 	if g.cells.anchorColumn > 0 {
 		key.columns = right - left + 1
 		if key.columns == 1 && key.rows == 1 {
-			key.row, key.column = g.currentRow(), left
+			key.row, key.column = g.currentRow(), g.selectedColumn(left)
 		}
 	}
 	key.label = g.status.label
@@ -361,7 +450,7 @@ func (g *scienceGrid) formatSelectionLabel() string {
 		return i18n.SharedFormat(g.language, "desktop.science.grid.size", map[string]string{"rows": rows, "columns": columns})
 	}
 	if left == right && g.selected.Len() == 1 {
-		return i18n.SharedFormat(g.language, "desktop.science.grid.cell", map[string]string{"row": strconv.Itoa(g.page.Offset + g.currentRow() + 1), "column": strconv.Itoa(g.page.ColumnOffset + left)})
+		return i18n.SharedFormat(g.language, "desktop.science.grid.cell", map[string]string{"row": strconv.Itoa(g.page.Offset + g.currentRow() + 1), "column": strconv.Itoa(g.page.ColumnOffset + g.selectedColumn(left))})
 	}
 	return i18n.SharedFormat(g.language, "desktop.science.grid.selection", map[string]string{"rows": rows, "columns": columns})
 }
@@ -384,33 +473,38 @@ func (g *scienceGrid) contiguousCellRows() bool {
 	return true
 }
 
-// A pinned data column is displayed separately before the other columns.
-// Use one clipped horizontal span in each band. The selection itself stays
-// in source-column coordinates, including columns the view has hidden.
+// An existing selection may split into several runs after pinning,
+// unpinning or hiding fields. Never tint intervening cells that are
+// absent from the clipboard and export.
 func (g *scienceGrid) selectionBand(pin int) (gfx.Rect, bool) {
 	if g.cells.anchorColumn == 0 || g.active == 0 {
 		return gfx.Rect{}, false
 	}
-	left, right := g.cellColumns()
 	if pin > 0 {
-		if pin < left || pin > right {
+		if !g.columnSelected(pin) {
 			return gfx.Rect{}, false
 		}
 		return g.headerRect(pin)
 	}
-	for left <= right && (g.columnFrozen(left) || !g.columnShown(left)) {
-		left++
+	first, _, ok := g.nextSelectionBand(g.fixedCount + 1)
+	return first, ok
+}
+
+func (g *scienceGrid) nextSelectionBand(slot int) (gfx.Rect, int, bool) {
+	n := g.visibleSlots()
+	for slot < n && !g.columnSelected(g.dataColumn(slot)) {
+		slot++
 	}
-	for right >= left && (g.columnFrozen(right) || !g.columnShown(right)) {
-		right--
+	if slot >= n {
+		return gfx.Rect{}, n, false
 	}
-	if left > right {
-		return gfx.Rect{}, false
+	first, ok := g.headerRect(g.dataColumn(slot))
+	for slot < n && g.columnSelected(g.dataColumn(slot)) {
+		slot++
 	}
-	first, ok := g.headerRect(left)
-	last, endOK := g.headerRect(right)
+	last, endOK := g.headerRect(g.dataColumn(slot - 1))
 	first.Width = last.Right() - first.X
-	return first, ok && endOK && first.Width > 0
+	return first, slot, ok && endOK && first.Width > 0
 }
 
 func (a *App) gridSelectionColors(dc *ui.DrawContext, g *scienceGrid) (gfx.Color, gfx.Color) {
@@ -425,8 +519,27 @@ func (a *App) gridSelectionColors(dc *ui.DrawContext, g *scienceGrid) (gfx.Color
 }
 
 func (a *App) drawGridCells(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect, pin int) {
-	header, ok := g.selectionBand(pin)
-	if !ok || band.Height <= header.Height {
+	if g.cells.anchorColumn == 0 || g.active == 0 {
+		return
+	}
+	if pin > 0 {
+		if header, ok := g.selectionBand(pin); ok {
+			a.drawGridCellSpan(dc, g, band, header, pin == g.active)
+		}
+		return
+	}
+	active := g.displaySlot(g.active)
+	for slot := g.fixedCount + 1; slot < g.visibleSlots(); {
+		header, end, ok := g.nextSelectionBand(slot)
+		if !ok {
+			break
+		}
+		a.drawGridCellSpan(dc, g, band, header, active >= slot && active < end)
+		slot = end
+	}
+}
+func (a *App) drawGridCellSpan(dc *ui.DrawContext, g *scienceGrid, band, header gfx.Rect, active bool) {
+	if band.Height <= header.Height {
 		return
 	}
 	canvas := dc.Canvas
@@ -460,7 +573,7 @@ func (a *App) drawGridCells(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect, p
 		canvas.RoundedOutline(rect, 0, 1.5, ink)
 	}
 	if (g.cells.anchorColumn != g.active || g.selected.Len() > 1) && !g.rowFrozen(g.cells.row) &&
-		(pin > 0) == g.columnFrozen(g.active) {
+		active {
 		if cell, visible := g.cellRect(g.cells.row, g.active); visible {
 			canvas.RoundedOutline(cell, 0, 1.5, ink)
 		}

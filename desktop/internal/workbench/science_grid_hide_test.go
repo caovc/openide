@@ -139,8 +139,8 @@ func TestScienceGridHideOtherColumns(t *testing.T) {
 	click("desktop.science.grid.context.hideOthers")
 	paint()
 	sameQuery()
-	if g.page.ColumnOffset != 30 || g.frozenColumn != 0 || !slices.Equal(g.keptColumns, []int{32, 33}) {
-		t.Fatalf("hide did not keep city and score: offset %d pin %d kept %v", g.page.ColumnOffset, g.frozenColumn, g.keptColumns)
+	if g.page.ColumnOffset != 30 || len(g.pins) != 0 || !slices.Equal(g.keptColumns, []int{32, 33}) {
+		t.Fatalf("hide did not keep city and score: offset %d pins %v kept %v", g.page.ColumnOffset, g.pins, g.keptColumns)
 	}
 	if !slices.Equal(g.display, []int{0, 2, 3}) {
 		t.Fatalf("visible order = %v, want index, city, score", g.display)
@@ -172,8 +172,8 @@ func TestScienceGridHideOtherColumns(t *testing.T) {
 	click("desktop.science.grid.context.restoreColumns")
 	paint()
 	sameQuery()
-	if g.keptColumns != nil || len(g.display) != 0 || g.frozenColumn != 0 {
-		t.Fatalf("restore left a custom order: kept %v display %v pin %d", g.keptColumns, g.display, g.frozenColumn)
+	if g.keptColumns != nil || len(g.display) != 0 || len(g.pins) != 0 {
+		t.Fatalf("restore left a custom order: kept %v display %v pins %v", g.keptColumns, g.display, g.pins)
 	}
 	if headerX(1) >= headerX(2) || headerX(2) >= headerX(3) || headerX(3) >= headerX(4) {
 		t.Fatalf("source order was not restored: %v %v %v %v", headerX(1), headerX(2), headerX(3), headerX(4))

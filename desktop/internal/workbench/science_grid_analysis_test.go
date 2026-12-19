@@ -460,7 +460,8 @@ func TestScienceGridAnalysisRSession(t *testing.T) {
 func TestScienceGridAnalysisOutlierRecords(t *testing.T) {
 	f := scoreAnalysisGrid(i18n.English, false)
 	g := &f.tab.grid
-	g.frozenColumn, g.frozenRow = 2, 1
+	g.toggleFrozenColumn(2)
+	g.frozenRow = 1
 	d := f.driver(t)
 	f.inspectColumn(t, d, "score")
 	f.reply(t, d, analysisScoreReply)

@@ -28,10 +28,15 @@ type gridPresentation struct {
 	widths                            []float32
 	measured                          bool
 	resize                            gridResize
-	// frozenColumn is the absolute session column pinned after the row
-	// index. Zero leaves business columns in source order. A later row
-	// page of the same columns keeps it; a different table does not.
-	frozenColumn int
+	pendingColumn                     int // wait for measured widths after a jump to another window
+	// Pins retain their source ordinals across column windows. pinLocals
+	// contains the verified pins on this page in the order they were added.
+	// fixedCount excludes the index and pins that need to scroll in a narrow split.
+	pins                      []gridColumnPin
+	pinLocals                 []int
+	fixedCount                int
+	indexWidth, indexFitWidth float32
+	indexFit                  string
 	// frozenRow is the 1-based absolute session row pinned under the
 	// header. Zero leaves every loaded row in the scrolling body. A later
 	// page of the same order keeps it while that row is still loaded.
@@ -128,6 +133,7 @@ func (a *App) fitGridColumns(c ui.C, g *scienceGrid) {
 		}
 		g.columns[0].Width = min(184, max(84, width))
 	}
+	g.indexWidth, g.indexFitWidth = g.columns[0].Width, 0
 	if len(g.widths) != len(g.columns) {
 		g.widths = make([]float32, len(g.columns))
 	}
@@ -146,13 +152,13 @@ func (g *scienceGrid) columnAt(row int, x float32) int {
 	if x < g.body.X+g.columns[0].Width {
 		return 0
 	}
-	// Slot 1 is the pinned business column when one is frozen, so a cell
-	// scrolling underneath that band does not win the hit. A hidden column
-	// is not a slot, so the hit stops at the visible prefix.
+	// Check pinned slots first. A cell scrolling underneath the frozen
+	// band must never win the hit. Hidden fields have no slot.
 	for slot := 1; slot < g.visibleSlots(); slot++ {
-		rect, ok := g.state.CellRect(row, slot)
-		if ok && x >= rect.X && x < rect.X+rect.Width {
-			return g.dataColumn(slot)
+		local := g.dataColumn(slot)
+		rect, ok := g.headerRect(local)
+		if ok && x >= rect.X && x < rect.Right() {
+			return local
 		}
 	}
 	return 0
@@ -168,6 +174,15 @@ func (g *scienceGrid) cellRect(row, column int) (gfx.Rect, bool) {
 	slot := g.displaySlot(column)
 	if slot < 0 {
 		return gfx.Rect{}, false
+	}
+	if g.columnFrozen(column) {
+		// Viva records a cell as two adjacent left edges. For the last
+		// frozen field the next edge belongs to the scrolled band, which
+		// can cut the width to zero. The index and header stay unscrolled.
+		body, painted := g.state.CellRect(g.tableSlot(row), 0)
+		header, shown := g.headerRect(column)
+		body.X, body.Width = header.X, header.Width
+		return body, painted && shown
 	}
 	return g.state.CellRect(g.tableSlot(row), slot)
 }
@@ -201,7 +216,11 @@ func (g *scienceGrid) focusColumn(column int, reveal bool) {
 	if column < 0 || column >= len(g.columns) {
 		return
 	}
-	g.active = column
+	if g.active != column {
+		g.captureCellOrder(column)
+		g.active = column
+	}
+	g.pendingColumn = 0
 	if column == 0 {
 		return
 	}
@@ -216,6 +235,9 @@ func (g *scienceGrid) focusColumn(column int, reveal bool) {
 	}
 	rect, ok := g.headerRect(column)
 	if !ok {
+		if !g.measured {
+			g.pendingColumn = column
+		}
 		return
 	}
 	start, end := g.body.X+g.pinnedWidth(), g.body.X+g.body.Width
@@ -260,8 +282,7 @@ func (g *scienceGrid) resizeColumns(c ui.C, scope gfx.Scope) {
 	c.Canvas().Consume()
 }
 
-// The body retains Viva's virtualized rows, the frozen row index, at most
-// one pinned business column, and the scrollbars.
+// The body retains Viva's virtualized rows, the frozen prefix and scrollbars.
 // An independent header can grow a label line without making every row taller.
 func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send, prefetch func(datasession.Request)) {
 	a.fitGridColumns(c, g)
@@ -277,6 +298,18 @@ func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send, prefetch
 	g.frozenCells = controls.frozen
 	g.resizeColumns(c, controls.width)
 	columns, frozenCount := g.syncFrozenColumns()
+	if target := g.pendingColumn; target > 0 {
+		// Newly accepted columns have no header bounds until paint. A jump
+		// can land behind pins that temporarily scroll in a narrow pane.
+		g.pendingColumn = 0
+		if slot := g.displaySlot(target); slot >= frozenCount && slot < len(columns) {
+			var offset float32
+			for _, field := range columns[frozenCount:slot] {
+				offset += field.Width
+			}
+			g.state.Scroll.ScrollToX(offset)
+		}
+	}
 	if column, clicked := c.Canvas().ClickedIn(controls.filter); clicked && !busy {
 		g.openColumnQuery(column)
 	} else if column, clicked := c.Canvas().ClickedIn(controls.sort); clicked && !busy && column > 0 && column < len(g.columns) {

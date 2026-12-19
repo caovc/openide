@@ -83,7 +83,8 @@ func TestVisualScienceGridAnalysis(t *testing.T) {
 			}
 			shot("scale")
 			if tc.name == "dark-zh" {
-				g.frozenColumn, g.frozenRow = 2, 4
+				g.toggleFrozenColumn(2)
+				g.frozenRow = 4
 				g.startCells(5, 2, true)
 				shot("scale-frozen")
 			}

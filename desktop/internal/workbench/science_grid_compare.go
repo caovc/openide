@@ -54,7 +54,11 @@ func (g *scienceGrid) openComparison() {
 		if right > len(g.page.Rows[row]) {
 			return
 		}
-		for col := left; col <= right; col++ {
+		for pos := left; pos <= right; pos++ {
+			col := g.selectedColumn(pos)
+			if col > len(g.page.Rows[row]) {
+				return
+			}
 			column := g.page.Columns[col-1]
 			position := i18n.SharedFormat(g.language, "desktop.science.grid.compare.location", map[string]string{
 				"row": strconv.Itoa(g.page.Offset + row + 1), "column": strconv.Itoa(g.page.ColumnOffset + col),

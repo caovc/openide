@@ -161,8 +161,8 @@ func TestScienceGridFrozenIdentity(t *testing.T) {
 				req.Refresh = true
 			}
 			g.accept(&next, req, i18n.English)
-			if (g.frozenRow != 0) != (action == "unchanged") || g.frozenColumn != 2 {
-				t.Fatalf("pin changed identity: row=%d column=%d", g.frozenRow, g.frozenColumn)
+			if (g.frozenRow != 0) != (action == "unchanged") || g.pinIndex(2) < 0 {
+				t.Fatalf("pin changed identity: row=%d columns=%v", g.frozenRow, g.pins)
 			}
 		})
 	}

@@ -46,11 +46,12 @@ func (g *scienceGrid) columnsToKeep(column int) []int {
 	}
 	if g.cells.anchorColumn > 0 && g.selected.Len() > 0 {
 		first, end := g.cellColumns()
-		if column >= first && column <= end && end-first+1 < len(g.page.Columns) {
+		if g.columnSelected(column) && end-first+1 < len(g.page.Columns) {
 			kept := make([]int, 0, end-first+1)
 			for local := first; local <= end; local++ {
-				kept = append(kept, local)
+				kept = append(kept, g.selectedColumn(local))
 			}
+			slices.Sort(kept)
 			return kept
 		}
 	}
@@ -94,9 +95,11 @@ func (g *scienceGrid) hideOtherColumns(locals []int) {
 	if len(kept) == 0 || len(kept) >= len(g.page.Columns) {
 		return
 	}
-	if g.frozenColumn != 0 && !slices.Contains(kept, g.frozenColumn) {
-		g.frozenColumn = 0
-	}
+	g.pins = slices.DeleteFunc(g.pins, func(pin gridColumnPin) bool {
+		local := pin.absolute - g.page.ColumnOffset
+		return local >= 1 && local <= len(g.page.Columns) && !slices.Contains(kept, pin.absolute)
+	})
+	g.retainColumnPins(g.page)
 	g.keptColumns = kept
 }
 
