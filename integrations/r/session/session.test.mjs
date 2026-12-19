@@ -1618,6 +1618,63 @@ test("malformed table options fail one request and leave later matrix pages usab
   answers.forEach((reply, i) => assert.equal(reply.ok, false, JSON.stringify(invalid[i])));
 });
 
+test("same-size replacement by a read operation invalidates a cached table order", t => {
+  const { run } = fixture(t);
+  const page = { op: "table", name: "x", stableOnly: true, sortColumn: 1 };
+  const [setup, first, touch, changed, next] = run(
+    execute('x <- data.frame(v=c(2L,1L)); y <- data.frame(z=1:2); ' +
+      'class(y) <- c("observed", "data.frame"); ' +
+      'registerS3method("[[", "observed", function(x,i,...) { ' +
+      'assign("x", data.frame(v=c(1L,2L)), envir=.GlobalEnv); .subset2(x,i) }, envir=baseenv())'),
+    page, { op: "columnValues", name: "y", valueColumn: 1 }, page, { ...page, offset: 1 },
+  );
+  for (const reply of [setup, first, touch, changed, next]) assert.ok(reply.ok, reply.error);
+  assert.deepEqual(first.table.rows, [["1"], ["2"]]);
+  assert.deepEqual(changed.table.rows, first.table.rows);
+  assert.deepEqual(next.table.rows, [["2"]]);
+});
+
+test("large result pages reuse a sorted index up to the export limit", t => {
+  const { run } = fixture(t, "", { timeout: 60000 });
+  const page = { op: "table", name: "x", stableOnly: true, sortColumn: 2, columnLimit: 1, limit: 1 };
+  const [setup, first, next] = run(
+    execute(observedTable("data.frame(id=seq_len(10000000L),k=10000000L:1L)")),
+    page, { ...page, offset: 9999999 },
+  );
+  for (const reply of [setup, first, next]) assert.ok(reply.ok, reply.error);
+  assert.equal(first.output, "read 2\n");
+  assert.deepEqual(first.table.rows, [["10000000"]]);
+  assert.deepEqual(next.table.rows, [["1"]]);
+  assert.equal(next.output, "");
+});
+
+test("polling a background job preserves the foreground sort index", { timeout: 45000 }, async t => {
+  const { project, output, open } = fixture(t);
+  t.after(() => releaseJobPids(output));
+  writeFileSync(join(project, "empty.R"), "invisible(TRUE)\n");
+  const session = open();
+  const send = request => session.send(request);
+  try {
+    const setup = await send(execute(observedTable("data.frame(id=1:3, k=3:1)")));
+    assert.ok(setup.ok, setup.error);
+    const started = await send({ op: "jobStart", path: "empty.R" });
+    assert.ok(started.ok, started.error);
+    const page = { op: "table", name: "x", stableOnly: true, sortColumn: 2, columnLimit: 1, limit: 1 };
+    const first = await send(page);
+    assert.ok(first.ok, first.error);
+    assert.equal(first.output, "read 2\n");
+    const status = await send({ op: "jobStatus", job: started.job.id });
+    assert.ok(status.ok, status.error);
+    const next = await send({ ...page, offset: 1 });
+    assert.ok(next.ok, next.error);
+    assert.deepEqual(next.table.rows, [["2"]]);
+    assert.equal(next.output, "");
+    assert.equal((await settleJob(send, status.job)).state, "finished");
+  } finally {
+    await session.stop();
+  }
+});
+
 test("page changes reuse the index, while refresh, other operations and preview changes invalidate it", t => {
   const { run } = fixture(t);
   const table = { op: "table", name: "x", sortColumn: 2, columnLimit: 1, limit: 1,

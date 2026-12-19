@@ -2151,8 +2151,13 @@ local({
          duplicates = lapply(collected, function(rows) list(rows = rows)))
   }
 
-  # Keep only the most recent row index, capped at 32 MiB plus a small key.
-  # No references to the source table, full columns or cell text are retained.
+  # One index covers the full export limit (10 million integer positions).
+  # Keep a copy-on-modify reference, not a second copy of the data. Comparing
+  # the same object is cheap. A task callback or an S3 reader can replace a
+  # binding between two pages without changing its shape or query.
+  same_table <- function(x, previous) {
+    identical(x, previous, num.eq = FALSE, single.NA = FALSE, attrib.as.set = FALSE)
+  }
   index_cache <- NULL
   table_index <- function(request, x, cacheable) {
     rules <- table_rules(request, ncol(x))
@@ -2164,11 +2169,17 @@ local({
     key <- list(name = name, previewID = request$previewID, shape = dim(x), rules = rules)
     cacheable <- cacheable && nchar(name, type = "bytes") <= 4096L &&
       nchar(rules$query, type = "bytes") <= 4096L
-    if (cacheable && identical(key, index_cache$key)) return(index_cache$rows)
+    # data.table can be edited by reference. A callback may change its
+    # contents in place between two requests, bypassing copy-on-modify.
+    by_reference <- inherits(x, "data.table")
+    if (by_reference && length(getTaskCallbackNames())) cacheable <- FALSE
+    if (cacheable && identical(key, index_cache$key) && same_table(x, index_cache$source)) {
+      return(index_cache$rows)
+    }
     index_cache <<- NULL
     rows <- build_index(x, rules)
-    if (cacheable && is.integer(rows) && length(rows) <= 8L * 1024L^2L) {
-      index_cache <<- list(key = key, rows = rows)
+    if (cacheable && is.integer(rows) && length(rows) <= 10000000L) {
+      index_cache <<- list(key = key, rows = rows, source = x, by_reference = by_reference)
     }
     rows
   }
@@ -5801,7 +5812,12 @@ local({
 
   dispatch <- function(request) {
     op <- text_field(request$op, required = TRUE)
-    if (!op %in% c("columnValues", "columnProfile", "columnRange", "duplicateGroups", "schema", "queryCode") && (op != "table" || flag(request$refresh))) index_cache <<- NULL
+    if (op == "table") {
+      if (flag(request$refresh)) index_cache <<- NULL
+    } else if (op != "jobStatus" && (isTRUE(index_cache$by_reference) ||
+               !op %in% c("columnValues", "columnProfile", "columnRange", "duplicateGroups", "schema", "queryCode"))) {
+      index_cache <<- NULL
+    }
     name <- text_field(request[["name"]])
     query <- text_field(request$query)
     path <- object_path(request[["objectPath"]])
