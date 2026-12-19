@@ -74,16 +74,23 @@ print(head(iris, as.integer(answer)))
 
 ### R-049 单会话重启与长输出实测
 
-2026-12-12 在 Linux x86-64、R 4.5.0、Ark 0.1.252 上，用 [8c8fca8](https://github.com/caovc/openide/commit/8c8fca8) 的会话客户端和内置适配器连续启动、关闭 10 次。每次使用同一项目和新会话，先检查上次的对象不存在，再赋值、回答中文 `readline()`、打印超过 256 KiB 的中文和 emoji。关闭前采样进程常驻内存，关闭后等待客户端回收并检查两个进程及临时目录。这次使用临时测试程序，仓库中的功能回归命令不会生成下表。启动计时从发出 `start` 请求开始，包含客户端与内核之间的往返，不含创建客户端对象和绘制窗口。
+2026-12-19 在 Linux x86-64、R 4.5.0、Ark 0.1.252 上，用内置插件 0.2.5 和[可复现的连续启停测试](../../desktop/internal/datasession/ark_restart_test.go)启动、关闭 10 次。每次使用同一项目和新会话，先检查上次的对象不存在，再赋值、回答中文 `readline()`、打印超过 256 KiB 的中文和 emoji。关闭前采样进程常驻内存，关闭后等待客户端回收并检查两个进程及临时目录。启动计时从发出 `start` 请求开始，包含客户端与内核之间的往返，不含创建客户端对象和绘制窗口。
 
 | 操作 | 中位数 | 范围 |
 | --- | ---: | ---: |
-| 发出 `start` 请求到第一条取 PID 的命令完成 | 1,427 ms | 1,067–1,672 ms |
-| 发送下一条命令到收到提问 | 156.5 ms | 130–166 ms |
-| 回答到收到最终输出 | 7.5 ms | 5–34 ms |
-| 关闭到会话目录清理完毕 | 18 ms | 13–23 ms |
+| 发出 `start` 请求到第一条取 PID 的命令完成 | 1,702 ms | 1,422–1,976 ms |
+| 准备下一条命令到收到提问 | 152 ms | 144–209 ms |
+| 发送回答后到收到最终输出 | 6.5 ms | 5–13 ms |
+| 关闭到会话目录清理完毕 | 20 ms | 16–45 ms |
 
-每轮都确认旧变量未继承，长输出保留空行、完整字符和省略号。内核常驻内存 116.8–117.4 MiB，适配器 6.8–7.1 MiB。每轮结束后两个 PID 均已退出，专用临时目录中没有剩余文件。另用[边界测试](../../integrations/r/session/session.test.mjs)核对切在汉字、emoji 和重音字符中间、刚好填满上限、超出 Unicode 范围的字节以及后续命令。10 轮采样不能证明长期使用无泄漏，Windows 真机仍待复测。
+每轮都确认旧变量未继承，长输出保留空行、完整字符和省略号。内核常驻内存 132.1–132.9 MiB，适配器 7.0–7.1 MiB。每轮结束后两个 PID 均已退出，专用临时目录中没有剩余文件。另用[边界测试](../../integrations/r/session/session.test.mjs)核对切在汉字、emoji 和重音字符中间、刚好填满上限、超出 Unicode 范围的字节以及后续命令。另在 Linux 的 R 4.2.2 和 4.5.0 上分别开启 Go 竞态检测，10 轮均通过。短时采样无法排除长期内存泄漏，macOS 与 Windows 仍需复测。
+
+在已有 R、jsonlite 和 Ark 插件的开发环境中，把 `OPENIDE_TEST_ARK_ADAPTER` 指向解压后的 `bin/openide-ark-lsp` 绝对路径。运行以下命令可以重新采样。
+
+```bash
+OPENIDE_TEST_ARK_RESTART=1 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead' \
+  ./internal/datasession -run '^TestArkRepeatedShutdown$' -count=1 -v -timeout=12m
+```
 
 ### 通用工作台性能
 
