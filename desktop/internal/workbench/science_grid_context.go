@@ -173,6 +173,12 @@ func (a *App) gridContextMenu(c ui.C, g *scienceGrid, grid ui.Box, controls grid
 			g.gridValueLabelMenu(menu, m.column)
 			a.gridScaleMenu(menu, g, m.column, send)
 		default:
+			if level, ok := a.gridDrillTarget(g, m.row, m.column); ok {
+				if menu.Item(i18n.Shared(g.language, "desktop.science.grid.drill.open")).Icon(icons.ListTree).
+					Disabled(busy || g.scrollPending()).Clicked() {
+					a.openGridDrill(g, level, send)
+				}
+			}
 			a.gridCellMenu(c, menu, g, m, width)
 		}
 		if m.column > 0 {

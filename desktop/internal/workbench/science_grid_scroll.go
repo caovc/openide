@@ -99,7 +99,7 @@ func (g *scienceGrid) scrollBlocked() bool {
 }
 
 func (g *scienceGrid) gridInteractionBlocked() bool {
-	if g.aggregate.open || g.compare.open || g.catalog.token != 0 {
+	if g.aggregate.open || g.compare.open || g.catalog.token != 0 || g.drill != nil && g.drill.open {
 		return true
 	}
 	return g.open || g.actionsOpen || g.overview.open || g.rowJump.open || g.columnJump.open ||
@@ -588,7 +588,8 @@ func (tab *scienceTableTab) receiveScrollRows(req datasession.Request, r datases
 		g.scrollFailed()
 		return
 	}
-	if part.Stale || len(part.RejectedColumns) != 0 {
+	if part.Stale || len(part.RejectedColumns) != 0 ||
+		g.page.DrillToken != "" && part.DrillToken != "" && g.page.DrillToken != part.DrillToken {
 		if g.page.PreviewID == "" {
 			tab.markStale()
 		} else {
@@ -692,7 +693,7 @@ func (tab *scienceTableTab) acceptScrollWindow(page *datasession.Table, previews
 	g.request.Offset = page.Offset
 	tab.page, tab.request = g.page, g.request
 	g.rowJump, g.status = gridJump{}, gridStatus{}
-	g.detail.structures = nil
+	g.detail.structures, g.detail.drillKinds = nil, nil
 	g.overview.profile = nil
 	g.resetSelectionTools()
 	g.rebaseRows(delta, bodyDelta, current)

@@ -1253,6 +1253,227 @@ test("explicit row names follow original positions and variable.labels fills gap
   assert.deepEqual(page.table.rowNames, ["2", "1"]);
 });
 
+test("tableDrill follows absolute source positions and duplicate list fields without consuming View", async t => {
+  const { open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    const setup = await send(execute(`
+      parent <- data.frame(id=c(2, 1, 3))
+      first <- data.frame(n=1:120)
+      first$visits <- I(lapply(1:120, function(i) list(name=paste0("v",i), data=data.frame(day=i, amt=i+1))))
+      second <- data.frame(n=c(9,8,7), group=ordered(c("首",NA,"末")))
+      parent$a <- I(list(first, first, first))
+      parent$b <- I(list(second, list(a=first, a=second, m=matrix(1:6, nrow=2)), list()))
+      names(parent) <- c("id","details","details")
+      View(parent[1, ,drop=FALSE])`));
+    assert.equal(setup.ok, true, setup.error);
+    assert.equal(setup.table.drillToken, undefined);
+    const read = { op: "table", name: "parent", sortColumn: 1, columnOffset: 2, columnLimit: 1, limit: 1 };
+    const page = await send(read);
+    assert.equal(page.ok, true, page.error);
+    const token = page.table.drillToken;
+    assert.ok(token);
+    assert.deepEqual(page.table.sourceRows, [2]);
+    assert.equal(page.table.cellDetails[0].drillKind, "list");
+    const next = await send({ ...read, offset: 1 });
+    assert.equal(next.table.drillToken, token);
+    const cell = { row: 2, column: 3 };
+    const query = { op: "tableDrill", name: "parent", drillToken: token, stableOnly: true, mergeConsole: true };
+    const drill = async (path, options) => {
+      const response = await send({ ...query, drillPath: [cell, ...path], ...options });
+      assert.equal(response.ok, true, response.error);
+      assert.equal(response.table, undefined);
+      assert.equal(response.drill.token, token);
+      assert.deepEqual(response.drill.path, [cell, ...path]);
+      return response.drill;
+    };
+    const fields = await drill([]);
+    assert.deepEqual(fields.items.map(f => [f.index, f.name, f.kind]), [[1, "a", "data.frame"], [2, "a", "data.frame"], [3, "m", "matrix"]]);
+    const subset = await drill([], { offset: 1, limit: 1 });
+    assert.deepEqual(subset.items, [fields.items[1]]);
+    const first = await drill([{ index: 1 }], { offset: 118, limit: 2, columnOffset: 1, columnLimit: 1 });
+    assert.equal(first.table.total, 120);
+    assert.deepEqual(first.table.sourceRows, [119, 120]);
+    assert.deepEqual(first.table.cellDetails[0], { row: 1, column: 1, drillKind: "list" });
+    const leaf = await drill([{ index: 1 }, { row: 119, column: 2 }, { index: 2 }]);
+    assert.deepEqual(leaf.table.rows, [["119", "120"]]);
+    const second = await drill([{ index: 2 }]);
+    assert.deepEqual(second.table.rows, [["9","首"], ["8",null], ["7","末"]]);
+    assert.equal(second.table.columns[1].type, "ordered");
+    const matrix = await drill([{ index: 3 }], { columnOffset: 1, columnLimit: 2 });
+    assert.deepEqual(matrix.table.rows, [["3", "5"], ["4", "6"]]);
+    const pinned = await send({ op: "table", name: setup.table.name, previewID: setup.table.previewID });
+    assert.equal(pinned.ok, true, pinned.error);
+    assert.deepEqual(pinned.table.rows, setup.table.rows);
+    for (const invalid of [{ drillToken: "wrong" }, { name: "first" }, { code: "stop()" }, { objectPath: [1] },
+      { drillPath: [cell, { index: 0 }] }, { drillPath: [{ row: 0, column: 3 }] }, { drillPath: [cell, { index: 1, row: 1 }] },
+      { drillPath: Array(9).fill(cell) }, { limit: 101 }, { offset: 1000 }]) {
+      const denied = await send({ ...query, drillPath: [cell], ...invalid });
+      assert.equal(denied.ok, false, JSON.stringify(invalid));
+      assert.equal(denied.drill, undefined);
+    }
+    const replaced = await send(execute("parent[[3]][[2]] <- list(a=second,a=first)"));
+    assert.equal(replaced.ok, true, replaced.error);
+    const obsolete = await send({ ...query, drillPath: [cell, { index: 1 }] });
+    assert.equal(obsolete.ok, false);
+    assert.match(obsolete.error, /expired/);
+    const fresh = await send(read);
+    assert.notEqual(fresh.table.drillToken, token);
+    await send(execute("rm(parent)"));
+    const deleted = await send({ ...query, drillToken: fresh.table.drillToken, drillPath: [cell] });
+    assert.equal(deleted.ok, false);
+    assert.equal(deleted.drill, undefined);
+  } finally {
+    await stop();
+  }
+});
+
+test("tableDrill refuses custom getters and opaque list items", async t => {
+  const { open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    const setup = await send(execute(`
+      touched <- FALSE
+      trap <- function(...) { touched <<- TRUE; stop("unexpected getter") }
+      opaque <- structure(list(a=data.frame(x=1:3)), class="trap")
+      bad <- data.frame(x=1:3)
+      class(bad$x) <- "trap"
+      parent <- data.frame(id=1L)
+      parent$nested <- I(list(list(opaque, bad, new.env(), data.frame(ok=1L))))
+      rm(opaque, bad)
+      for (method in c("[[", "[", "length", "as.character")) registerS3method(method, "trap", trap, envir=baseenv())
+      View(parent)`));
+    assert.equal(setup.ok, true, setup.error);
+    const cell = { row: 1, column: 2 };
+    const query = { op: "tableDrill", name: "parent", drillToken: setup.table.drillToken, drillPath: [cell] };
+    const fields = await send(query);
+    assert.equal(fields.ok, true, fields.error);
+    assert.equal(fields.drill.items[0].kind, undefined);
+    assert.equal(fields.drill.items[2].kind, undefined);
+    for (const index of [1, 2, 3]) {
+      const result = await send({ ...query, drillPath: [cell, { index }] });
+      assert.equal(result.ok, false);
+      assert.doesNotMatch(result.error, /unexpected getter/);
+    }
+    const good = await send({ ...query, drillPath: [cell, { index: 4 }] });
+    assert.deepEqual(good.drill.table.rows, [["1"]]);
+    await send(execute("rm(parent); makeActiveBinding('parent', trap, .GlobalEnv)"));
+    assert.equal((await send(query)).ok, false);
+    const state = await send(execute("cat(touched)"));
+    assert.equal(state.output, "FALSE");
+  } finally {
+    await stop();
+  }
+});
+
+test("tableDrill reads positional cells without invoking names and dimnames methods", async t => {
+  const { open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    const setup = await send(execute(`
+      touched <- FALSE
+      trap <- function(...) { touched <<- TRUE; stop("metadata getter ran") }
+      nested <- data.frame(id=1:3)
+      x <- list(NA_real_, NaN, Inf, -Inf)
+      attr(x, "names") <- structure(c("a","b","c","d"), class="probe")
+      m <- matrix(c(NA_real_,NaN), ncol=1)
+      attr(m, "dimnames") <- structure(list(NULL,"ignored"), class="probe")
+      nested$part <- I(list(x, m, as.data.frame(matrix(strrep("x",660L),nrow=100L,ncol=16L))))
+      rm(x, m)
+      registerS3method("length", "probe", trap, envir=baseenv())
+      registerS3method("[[", "probe", trap, envir=baseenv())
+      View(nested)`));
+    assert.equal(setup.ok, true, setup.error);
+    assert.doesNotMatch(setup.table.rows[0][1], /unavailable/);
+    const drill = (row, extra) => send({
+      op: "tableDrill", name: "nested", drillToken: setup.table.drillToken, drillPath: [{ row, column: 2 }], ...extra,
+    });
+    const directory = await drill(1);
+    assert.equal(directory.ok, true, directory.error);
+    assert.deepEqual(directory.drill.items.map(i => i.preview), ["NA", "NaN", "Inf", "-Inf"]);
+    const matrix = await drill(2);
+    assert.equal(matrix.ok, true, matrix.error);
+    assert.deepEqual(matrix.drill.table.rows, [[null], ["NaN"]]);
+    const tooLarge = await drill(3, { limit: 100, columnLimit: 16 });
+    assert.equal(tooLarge.ok, false);
+    assert.match(tooLarge.error, /oversized/);
+    const small = await drill(3, { limit: 1, columnLimit: 1 });
+    assert.equal(small.drill.table.rows[0][0].length, 660);
+    const state = await send(execute("cat(touched)"));
+    assert.equal(state.output, "FALSE");
+  } finally {
+    await stop();
+  }
+});
+
+test("tableDrill detects same-shape replacements and active bindings between read operations", async t => {
+  const { open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    // Both changes happen during unrelated reads. No execute request or
+    // explicit refresh clears the snapshot on behalf of the drill guard.
+    const setup = await send(execute(`
+      touched <- FALSE
+      parent <- data.frame(id=1L)
+      parent$nested <- I(list(data.frame(score=1L)))
+      swap <- revoke <- data.frame(v=1:2)
+      class(swap) <- c("swap","data.frame")
+      class(revoke) <- c("revoke","data.frame")
+      registerS3method("[[","swap",function(x,i,...) {
+        replacement <- data.frame(id=1L)
+        replacement$nested <- I(list(data.frame(score=9L)))
+        assign("parent",replacement,envir=.GlobalEnv)
+        .subset2(x,i)
+      },envir=baseenv())
+      registerS3method("[[","revoke",function(x,i,...) {
+        rm(list="parent",envir=.GlobalEnv)
+        makeActiveBinding("parent",function(...) { touched <<- TRUE; stop("unexpected getter") },.GlobalEnv)
+        .subset2(x,i)
+      },envir=baseenv())`));
+    assert.equal(setup.ok, true, setup.error);
+    const page = { op: "table", name: "parent", stableOnly: true };
+    const drill = token => send({ op: "tableDrill", name: "parent", drillToken: token, drillPath: [{ row: 1, column: 2 }] });
+    const before = await send(page);
+    const token = before.table.drillToken;
+    assert.deepEqual((await drill(token)).drill.table.rows, [["1"]]);
+    assert.equal((await send({ op: "columnValues", name: "swap", valueColumn: 1 })).ok, true);
+    const replaced = await drill(token);
+    assert.equal(replaced.ok, false);
+    assert.match(replaced.error, /expired/);
+    const after = await send(page);
+    assert.notEqual(after.table.drillToken, token);
+    assert.deepEqual((await drill(after.table.drillToken)).drill.table.rows, [["9"]]);
+    assert.equal((await send({ op: "columnValues", name: "revoke", valueColumn: 1 })).ok, true);
+    const revoked = await drill(after.table.drillToken);
+    assert.equal(revoked.ok, false);
+    assert.match(revoked.error, /expired/);
+    const state = await send(execute("cat(touched)"));
+    assert.equal(state.output, "FALSE");
+  } finally {
+    await stop();
+  }
+});
+
+test("tableDrill cannot bind to the result of a self-replacing active getter", t => {
+  const { run } = fixture(t);
+  const [setup, direct, reread] = run(
+    execute(`makeActiveBinding("live", function() {
+      value <- data.frame(id=1L)
+      value$nested <- I(list(data.frame(score=9L)))
+      rm(list="live",envir=.GlobalEnv)
+      assign("live",value,envir=.GlobalEnv)
+      value
+    },.GlobalEnv)`),
+    { op: "table", name: "live" }, { op: "table", name: "live", stableOnly: true },
+  );
+  for (const reply of [setup, direct, reread]) assert.ok(reply.ok, reply.error);
+  assert.deepEqual(direct.table.rows, reread.table.rows);
+  assert.equal(direct.table.drillToken, undefined);
+  assert.equal(direct.table.cellDetails[0].drillKind, undefined);
+  assert.ok(reread.table.drillToken);
+  assert.equal(reread.table.cellDetails[0].drillKind, "data.frame");
+});
+
 test("nested frames, matrices, lists and POSIXlt keep one cell per row and page-local structural details", t => {
   const { run } = fixture(t);
   const request = { op: "table", name: "x" };

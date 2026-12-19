@@ -1169,6 +1169,11 @@ local({
       (typeof(x) %in% c("list", "expression") && !inherits(x, "POSIXlt"))
   }
 
+  nested_axis_labels <- function(x) {
+    axes <- attr(x, "dimnames", exact = TRUE)
+    if (typeof(axes) == "list" && !is.object(axes) && length(axes) == 2L) .subset2(axes, 2L)
+  }
+
   # Inspect only bounded positional slices. Never print, str(), enumerate
   # bindings or dispatch user subscripting methods on an object inside a cell.
   # A frame/matrix column contributes one row, a list column one element.
@@ -1204,7 +1209,7 @@ local({
       } else {
         n <- prod(shape[-1L])
         labels <- if (frame) attr(x, "names", exact = TRUE) else if (length(shape) == 2L) {
-          attr(x, "dimnames", exact = TRUE)[[2L]]
+          nested_axis_labels(x)
         }
         child <- if (frame) {
           function(i) nested_text(.subset2(x, i), row, detail, depth + 1L)
@@ -1246,7 +1251,9 @@ local({
     if (depth >= (if (detail) 3L else 1L)) return(paste0(title, " \u2026"))
     if (is.null(field)) {
       field <- function(i) {
-        label <- if (length(labels) >= i) header_text(.subset2(labels, i), 60L)
+        label <- if (is.character(labels) && !is.object(labels) && length(labels) >= i) {
+          header_text(.subset2(labels, i), 60L)
+        }
         if (is.null(label)) label <- paste0("[[", i, "]]")
         paste0(label, " = ", child(i))
       }
@@ -1269,7 +1276,193 @@ local({
     }, character(1L), USE.NAMES = FALSE)
   }
 
-  page_details <- function(nested, count, remaining) {
+  # Keep a bounded set of references to ordinary named data frames.
+  # R preserves their original values on copy-on-modify. Never substitute
+  # an old value for a missing, active or newly created binding.
+  drill_roots <- list()
+  drill_kind <- function(x) {
+    if (isS4(x)) return(NULL)
+    cls <- attr(x, "class", exact = TRUE)
+    dims <- attr(x, "dim", exact = TRUE)
+    if (typeof(x) == "list" && is.null(dims)) {
+      if (identical(cls, "data.frame")) return("data.frame")
+      if (is.null(cls) || identical(cls, "AsIs")) return("list")
+    }
+    if (is.null(cls) && is.atomic(x) && !is.object(dims) && is.integer(dims) &&
+        length(dims) == 2L && all(is.finite(dims)) && all(dims >= 0L)) return("matrix")
+    NULL
+  }
+
+  drill_source <- function(name) {
+    if (!nzchar(name) || name %in% system_names || !exists(name, envir = .GlobalEnv, inherits = FALSE)) return(NULL)
+    binding <- read_binding(.GlobalEnv, name)
+    if (is.null(binding$binding) && identical(drill_kind(binding$value), "data.frame")) binding$value
+  }
+
+  drill_same <- function(x, y) {
+    identical(x, y, num.eq = FALSE, single.NA = FALSE, attrib.as.set = FALSE)
+  }
+
+  drill_register <- function(request, x) {
+    if (!is.null(request[["previewID"]]) || !identical(drill_kind(x), "data.frame")) return(NULL)
+    name <- request[["name"]]
+    if (!drill_same(x, drill_source(name))) return(NULL)
+    # A repeated window of this snapshot keeps its token. Offsets,
+    # predicates and display order are separate from source positions.
+    key <- which(vapply(drill_roots, function(root) identical(root$name, name), logical(1L)))
+    if (length(key)) {
+      root <- drill_roots[[key]]
+      if (drill_same(x, root$source)) return(root$token)
+      drill_roots <<- drill_roots[-key]
+    }
+    token <- basename(tempfile("nested-"))
+    root <- list(name = name, token = token, source = x)
+    drill_roots <<- c(list(root), drill_roots[seq_len(min(7L, length(drill_roots)))])
+    token
+  }
+
+  # Treat structure and data separately. No names are parsed as code,
+  # and parent columns and child cells never use S3 extraction methods.
+  drill_shape <- function(x, kind) {
+    if (kind == "matrix") return(attr(x, "dim", exact = TRUE))
+    c(.row_names_info(x, 2L), object_length(x))
+  }
+
+  drill_child <- function(parent, step) {
+    if (!is.list(step) || is.null(names(step)) || anyDuplicated(names(step))) stop("Invalid nested path")
+    kind <- drill_kind(parent)
+    if (identical(kind, "list") && identical(names(step), "index")) {
+      index <- index_field(step[["index"]])
+      if (index > 0L && index <= object_length(parent)) return(.subset2(parent, index))
+    }
+    if (identical(kind, "data.frame") && length(step) == 2L && all(c("row", "column") %in% names(step))) {
+      row <- index_field(step[["row"]])
+      column <- index_field(step[["column"]])
+      if (row > 0L && row <= .row_names_info(parent, 2L) && column > 0L && column <= object_length(parent)) {
+        field <- .subset2(parent, column)
+        if (identical(drill_kind(field), "list") && row <= object_length(field)) return(.subset2(field, row))
+      }
+    }
+    stop("Invalid nested path")
+  }
+
+  drill_title <- function(labels, index) {
+    if (typeof(labels) != "character" || is.object(labels) || index > length(labels)) return("")
+    label <- header_text(.subset2(labels, index), 128L)
+    if (is.null(label)) "" else label
+  }
+
+  drill_preview <- function(x, kind) {
+    if (is.null(x)) return("NULL")
+    if (identical(kind, "list")) return(paste0("list [", object_length(x), "]"))
+    if (!is.null(kind)) return(paste0(kind, " [", paste(drill_shape(x, kind), collapse = " × "), "]"))
+    if (!is.object(x) && is.atomic(x) && is.null(attr(x, "dim", exact = TRUE))) {
+      if (length(x) == 1L) {
+        if (is.na(x)) return(if (is.nan(x)) "NaN" else "NA")
+        if (!is.character(x)) return(decimal_text(.subset(x, 1L)))
+        if (Encoding(x) != "bytes" && validEnc(x)) return(encodeString(shorten(.subset(x, 1L), 180L), quote = '"'))
+      }
+      return(paste0(typeof(x), " [", length(x), "]"))
+    }
+    paste0("<", typeof(x), ">")
+  }
+
+  drill_positions <- function(offset, count, limit) {
+    if (offset > count) stop("Nested page outside the data")
+    offset + seq_len(min(count - offset, limit))
+  }
+
+  drill_table <- function(x, kind, request) {
+    shape <- drill_shape(x, kind)
+    offset <- index_field(request$offset)
+    col_offset <- index_field(request$columnOffset)
+    rows <- drill_positions(offset, shape[[1L]], index_field(request$limit, 50L, 100L))
+    cols <- drill_positions(col_offset, shape[[2L]], index_field(request$columnLimit, 8L, 16L))
+    labels <- if (kind == "matrix") {
+      nested_axis_labels(x)
+    } else attr(x, "names", exact = TRUE)
+    columns <- vector("list", length(cols))
+    values <- matrix(NA_character_, length(rows), length(cols))
+    details <- list()
+    budget <- 1024L * 1024L
+    for (i in seq_along(cols)) {
+      j <- cols[[i]]
+      column <- if (kind == "matrix") .subset(x, (j - 1) * shape[[1L]] + rows) else .subset2(x, j)
+      nested <- identical(drill_kind(column), "list")
+      cls <- attr(column, "class", exact = TRUE)
+      category <- identical(cls, "factor") || identical(cls, c("ordered", "factor"))
+      if (!nested && (isS4(column) || !is.atomic(column) || !is.null(attr(column, "dim", exact = TRUE)) ||
+          (!is.null(cls) && !category && !identical(cls, "AsIs")))) stop("Unsupported nested column")
+      type <- if (category) cls[[1L]] else typeof(column)
+      columns[[i]] <- list(name = drill_title(labels, j), type = type, nested = nested)
+      if (nested) {
+        text <- character(length(rows))
+        for (k in seq_along(rows)) {
+          item <- .subset2(column, rows[[k]])
+          child <- drill_kind(item)
+          text[[k]] <- drill_preview(item, child)
+          if (!is.null(child)) {
+            details[[length(details) + 1L]] <- list(row = k, column = i, drillKind = child)
+          }
+        }
+      } else if (category) {
+        # Map factor codes directly, without dispatching as.character().
+        levels <- attr(column, "levels", exact = TRUE)
+        if (!is.character(levels) || is.object(levels) || typeof(column) != "integer") {
+          stop("Unsupported nested factor")
+        }
+        ids <- .subset(column, rows)
+        if (any(ids < 1L | ids > length(levels), na.rm = TRUE)) stop("Invalid nested factor")
+        text <- .subset(levels, ids)
+      } else {
+        if (kind != "matrix") column <- .subset(column, rows)
+        text <- cell_text(column)
+      }
+      budget <- budget - sum(nchar(text, type = "bytes"), na.rm = TRUE)
+      if (budget < 0L || any(Encoding(text) == "bytes") || !all(validEnc(text))) stop("Invalid or oversized nested page")
+      values[, i] <- text
+    }
+    result <- list(name = kind, offset = offset, total = shape[[1L]], columnOffset = col_offset,
+                   totalColumns = shape[[2L]], columns = columns, rows = values, sourceRows = I(rows))
+    if (length(details)) result$cellDetails <- details
+    result
+  }
+
+  table_drill <- function(request, name) {
+    token <- text_field(request[["drillToken"]], required = TRUE)
+    path <- request[["drillPath"]]
+    if (!is.list(path) || !is.null(names(path)) || length(path) < 1L || length(path) > 8L ||
+        !all(names(request) %in% c("op", "id", "name", "drillToken", "drillPath", "stableOnly", "mergeConsole",
+                                  "limit", "offset", "columnOffset", "columnLimit"))) stop("Invalid nested request")
+    key <- which(vapply(drill_roots, function(root) identical(root$token, token) &&
+      identical(root$name, name), logical(1L)))
+    if (length(key) != 1L) stop("Nested table expired")
+    value <- drill_source(name)
+    if (!drill_same(value, drill_roots[[key]]$source)) {
+      drill_roots <<- drill_roots[-key]
+      stop("Nested table expired")
+    }
+    for (step in path) value <- drill_child(value, step)
+    kind <- drill_kind(value)
+    if (is.null(kind)) stop("Unsupported nested value")
+    result <- list(token = token, path = path, kind = kind)
+    if (kind == "list") {
+      result$total <- object_length(value)
+      result$offset <- index_field(request$offset)
+      positions <- drill_positions(result$offset, result$total, index_field(request$limit, 50L, 100L))
+      labels <- attr(value, "names", exact = TRUE)
+      result$items <- lapply(positions, function(i) {
+        item <- .subset2(value, i)
+        child <- drill_kind(item)
+        entry <- list(index = i, name = drill_title(labels, i), preview = drill_preview(item, child))
+        entry$kind <- child
+        entry
+      })
+    } else result$table <- drill_table(value, kind, request)
+    result
+  }
+
+  page_details <- function(nested, count, remaining, drillable = FALSE) {
     columns <- which(!vapply(nested, is.null, logical(1L)))
     if (!length(columns) || !count) return(NULL)
     budget <- min(512L * 1024L, remaining)
@@ -1280,12 +1473,21 @@ local({
         source <- nested[[column]]
         text <- tryCatch(shorten(nested_text(source$data, source$rows[row], TRUE), 1024L),
                          error = function(e) NULL)
-        if (is.null(text) || !grepl("\n", text, fixed = TRUE)) next
+        child <- if (drillable && source$canDrill) {
+          tryCatch(drill_kind(.subset2(source$data, source$rows[row])), error = function(e) NULL)
+        }
+        if (is.null(text) || !grepl("\n", text, fixed = TRUE)) {
+          if (is.null(child)) next
+          text <- ""
+        }
         # Reserve framing and worst-case escaping of printable preview text.
-        budget <- budget - 64L - 2L * nchar(text, type = "bytes")
+        framing <- if (is.null(child)) 64L else 96L
+        budget <- budget - framing - 2L * nchar(text, type = "bytes")
         if (budget < 0L) break
         used <- used + 1L
-        entries[[used]] <- list(row = row, column = column, text = text)
+        entry <- list(row = row, column = column, text = text)
+        entry$drillKind <- child
+        entries[[used]] <- entry
       }
       if (budget < 0L) break
     }
@@ -2552,6 +2754,7 @@ local({
     columns <- values <- nested <- vector("list", length(page_cols))
     exporting <- flag(request[["exportWindow"]])
     annotations <- list()
+    drillable <- FALSE
     label_budget <- 512L * 1024L - 64L * length(page_cols) - 2L
     for (i in seq_along(page_cols)) {
       j <- page_cols[[i]]
@@ -2568,7 +2771,11 @@ local({
         values[[i]] <- export_read$display[[j]][page_rows]
       } else if (isTRUE(columns[[i]]$nested)) {
         if (is.null(selected)) selected <- seq_along(page_rows)
-        nested[[i]] <- list(data = column, rows = selected)
+        # The explicit parent read may have invoked a self-replacing active
+        # getter. Trust the dispatcher's decision from before that read.
+        can_drill <- cacheable && !exporting && identical(drill_kind(column), "list")
+        drillable <- drillable || can_drill
+        nested[[i]] <- list(data = column, rows = selected, canDrill = can_drill)
         values[[i]] <- nested_rows(column, selected)
       } else {
         values[[i]] <- cell_text(column_rows(column, selected))
@@ -2609,7 +2816,8 @@ local({
     page$sourceRows <- I(as.integer(page_rows))
     if (length(annotations)) page$valueLabels <- annotations
     if (length(row_names)) page$rowNames <- as.list(row_names)
-    page$cellDetails <- page_details(nested, length(page_rows), 8 * 1024^2 - bytes)
+    if (drillable) page$drillToken <- tryCatch(drill_register(request, x), error = function(e) NULL)
+    page$cellDetails <- page_details(nested, length(page_rows), 8 * 1024^2 - bytes, !is.null(page$drillToken))
     page$previewID <- request$previewID
     if (length(rejected)) page$rejectedColumns <- as.list(rejected)
     else if (length(guarded$moved)) page$remappedColumns <- guarded$moved
@@ -6697,11 +6905,13 @@ local({
   dispatch <- function(request) {
     op <- text_field(request$op, required = TRUE)
     exporting <- op == "table" && flag(request[["exportWindow"]])
+    if (op %in% c("execute", "load", "loadAll", "clearObjects", "resolveObject", "cmdSource",
+                  "importData", "jobImport", "connectionImport")) drill_roots <<- list()
     if (!exporting && op != "jobStatus") export_read <<- NULL
     if (op == "table") {
       if (flag(request$refresh)) index_cache <<- NULL
     } else if (op != "jobStatus" && (isTRUE(index_cache$by_reference) ||
-               !op %in% c("columnValues", "columnProfile", "columnRange", "duplicateGroups", "schema", "queryCode"))) {
+               !op %in% c("columnValues", "columnProfile", "columnRange", "duplicateGroups", "schema", "queryCode", "tableDrill"))) {
       index_cache <<- NULL
     }
     name <- text_field(request[["name"]])
@@ -6823,6 +7033,9 @@ local({
       duplicateGroups = {
         source <- if (nzchar(preview_id)) lookup(name, preview_id, label) else object_value(name, path, env)
         reply$duplicateGroups <<- duplicate_groups(request, source)
+      },
+      tableDrill = {
+        reply$drill <<- table_drill(request, name)
       },
       # The dispatch preamble dropped both the export reference and index.
       releaseTableExport = invisible(NULL),
@@ -7103,8 +7316,13 @@ local({
       payload <- encode(result)
       # Escaped quotes can nearly double a valid 8 MiB cell window.
       # Optional annotations must never displace an otherwise valid page.
-      if (!is.null(result[["table"]]$valueLabels) && nchar(payload, type = "bytes") > payload_limit) {
+      if ((!is.null(result[["table"]]$valueLabels) || !is.null(result[["table"]]$drillToken)) &&
+          nchar(payload, type = "bytes") > payload_limit) {
         result$table$valueLabels <- NULL
+        if (!is.null(result$table$drillToken)) {
+          result$table$drillToken <- NULL
+          result$table$cellDetails <- NULL
+        }
         payload <- encode(result)
       }
       payload

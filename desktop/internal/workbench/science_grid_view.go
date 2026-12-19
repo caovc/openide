@@ -28,6 +28,10 @@ func (a *App) drawScienceGrid(c ui.C, p *project, tab *scienceTableTab) {
 			a.postGridAnalysis(p, tab, request)
 			return
 		}
+		if request.Op == "tableDrill" {
+			a.postGridDrill(p, tab, request)
+			return
+		}
 		if request.Op == "schema" && g.export.preview.open && g.export.preview.askedSchema {
 			a.postExportSchema(p, tab, request)
 			return
@@ -48,7 +52,7 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 		// A queued scope change may become ready on an idle paint. Viva
 		// runs After for pointer/key events only. Use the same UI-thread
 		// dispatcher as viewport reads for these one-shot requests.
-		if request.Op == "columnProfile" || request.Op == "duplicateGroups" {
+		if request.Op == "columnProfile" || request.Op == "duplicateGroups" || request.Op == "tableDrill" {
 			dispatch(request)
 			return
 		}
@@ -65,6 +69,7 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 			a.scienceGridSliceBar(c.Part("slice-bar"), g)
 			a.scienceGridCompare(c.Part("compare-values"), g)
 			a.scienceGridExportPreview(c.Part("export-preview"), g, busy, dispatch)
+			a.scienceGridDrill(c.Part("nested-data"), g, busy, send)
 			a.gridResultProgress(c, g)
 			a.scienceGridSummary(c.Part("summary"), g, busy, send)
 			a.gridScaleLegend(c, g)
@@ -109,7 +114,7 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 				}
 			}
 			if inspector {
-				a.scienceGridDetail(c.Part("detail"), g)
+				a.scienceGridDetail(c.Part("detail"), g, locked, send)
 			}
 		})
 		if g.Len() == 0 && !g.stale {

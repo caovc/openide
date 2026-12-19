@@ -45,10 +45,12 @@ type scienceGrid struct {
 	titles              []string
 	previews            [][]string
 	valueLabels         gridValueLabels
+	drill               *gridDrill
 	missing             string
 }
 
 func (g *scienceGrid) resetSelectionTools() {
+	g.drill = nil
 	g.find = gridFind{}
 	g.aggregate.reset()
 	g.compare = gridCompare{}

@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.drill.open",
+      "description": "Read-only nested values in R table cells. Open source cell…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.drill.title",
+      "description": "Read-only nested values in R table cells. Nested data",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.drill.trail",
+      "description": "Read-only nested values in R table cells. Source row {row} · Column {column}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "row": "integer",
+        "column": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.drill.item",
+      "description": "Read-only nested values in R table cells. Open item {index}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "index": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.drill.cell",
+      "description": "Read-only nested values in R table cells. Open row {row}, column {column}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "row": "integer",
+        "column": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.drill.back",
+      "description": "Read-only nested values in R table cells. Back one level",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.drill.help",
+      "description": "Read-only nested values in R table cells. Read-only data from the original row. Each step checks the parent table and follows field positions, including duplicate names.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.drill.error",
+      "description": "Read-only nested values in R table cells. This value could not be read safely. Close this view and refresh the parent table. Custom classes and pages over 1 MiB are unavailable.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.drill.depth",
+      "description": "Read-only nested values in R table cells. Level 8 reached. Deeper values cannot be opened.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.drill.empty",
+      "description": "Read-only nested values in R table cells. This item is empty.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.drill.items",
+      "description": "Read-only nested values in R table cells. Items",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.drill.rows",
+      "description": "Read-only nested values in R table cells. Rows",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.drill.columns",
+      "description": "Read-only nested values in R table cells. Columns",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.drill.open": "Open source cell…",
+      "desktop.science.grid.drill.title": "Nested data",
+      "desktop.science.grid.drill.trail": "Source row {row} · Column {column}",
+      "desktop.science.grid.drill.item": "Open item {index}",
+      "desktop.science.grid.drill.cell": "Open row {row}, column {column}",
+      "desktop.science.grid.drill.back": "Back one level",
+      "desktop.science.grid.drill.help": "Read-only data from the original row. Each step checks the parent table and follows field positions, including duplicate names.",
+      "desktop.science.grid.drill.error": "This value could not be read safely. Close this view and refresh the parent table. Custom classes and pages over 1 MiB are unavailable.",
+      "desktop.science.grid.drill.depth": "Level 8 reached. Deeper values cannot be opened.",
+      "desktop.science.grid.drill.empty": "This item is empty.",
+      "desktop.science.grid.drill.items": "Items",
+      "desktop.science.grid.drill.rows": "Rows",
+      "desktop.science.grid.drill.columns": "Columns"
+    },
+    "zh-CN": {
+      "desktop.science.grid.drill.open": "打开源单元格…",
+      "desktop.science.grid.drill.title": "嵌套数据",
+      "desktop.science.grid.drill.trail": "源行 {row} · 第 {column} 列",
+      "desktop.science.grid.drill.item": "打开第 {index} 项",
+      "desktop.science.grid.drill.cell": "打开第 {row} 行第 {column} 列",
+      "desktop.science.grid.drill.back": "返回上一级",
+      "desktop.science.grid.drill.help": "只读查看源行中的数据。逐层打开时核对父表，重名字段按位置区分。",
+      "desktop.science.grid.drill.error": "无法安全读取此值。请关闭后刷新父表。暂不支持自定义类或原始文本超过 1 MiB 的子页。",
+      "desktop.science.grid.drill.depth": "已到第 8 层，无法继续展开。",
+      "desktop.science.grid.drill.empty": "此项为空。",
+      "desktop.science.grid.drill.items": "列表项",
+      "desktop.science.grid.drill.rows": "行",
+      "desktop.science.grid.drill.columns": "列"
+    }
+  }
+}

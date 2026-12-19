@@ -14,6 +14,7 @@ import (
 
 type gridDetail struct {
 	structures    map[[2]int]string
+	drillKinds    map[[2]int]string
 	fields        ui.ListState
 	search        ui.Field
 	view          textview.View
@@ -26,8 +27,8 @@ type gridDetail struct {
 	outsideNumber int
 }
 
-// The row inspector is the only consumer of the structural previews. Build
-// the sparse index on first inspection and let accept invalidate it by page.
+// The inspector and cell menu share a sparse index of previews and drill
+// targets. Build it on first use and invalidate it with the loaded window.
 func (g *scienceGrid) structure(row, column int) string {
 	if len(g.page.CellDetails) == 0 {
 		return ""
@@ -36,7 +37,14 @@ func (g *scienceGrid) structure(row, column int) string {
 		g.detail.structures = make(map[[2]int]string, len(g.page.CellDetails))
 		for _, v := range g.page.CellDetails {
 			if v.Row >= 1 && v.Row <= g.Len() && v.Column >= 1 && v.Column < len(g.columns) {
-				g.detail.structures[[2]int{v.Row - 1, v.Column}] = v.Text
+				key := [2]int{v.Row - 1, v.Column}
+				g.detail.structures[key] = v.Text
+				if gridDrillKind(v.DrillKind) {
+					if g.detail.drillKinds == nil {
+						g.detail.drillKinds = make(map[[2]int]string)
+					}
+					g.detail.drillKinds[key] = v.DrillKind
+				}
 			}
 		}
 	}
@@ -102,7 +110,7 @@ func (d *gridDetail) load(value string, index int) {
 	d.view = textview.View{}
 }
 
-func (a *App) scienceGridDetail(c ui.C, g *scienceGrid) {
+func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
 	lang := a.language()
 	d := &g.detail
 	if g.currentRow() < 0 || g.active < 1 {
@@ -230,6 +238,12 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid) {
 				a.copyScienceCell(g)
 			}
 		})
+		if level, ok := a.gridDrillTarget(g, row, g.active); ok {
+			label := i18n.Shared(lang, "desktop.science.grid.drill.open")
+			if a.gridOverviewAction(c.Part("open-source"), label, icons.ListTree, icons.ChevronRight, busy || g.scrollPending()) {
+				a.openGridDrill(g, level, send)
+			}
+		}
 		if a.gridValueLabelDetail(c, g, row, g.active) {
 			return
 		}

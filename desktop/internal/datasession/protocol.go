@@ -79,6 +79,7 @@ type Request struct {
 	SourceColumn   int    `json:"-"` // One-based source column for focusing a value reached via a row jump.
 	SourceRow      int    `json:"-"` // One-based source row for an explicit jump after a table reply.
 	DuplicateToken uint64 `json:"-"` // Only the requesting grid can accept a duplicateGroups reply.
+	DrillSerial    uint64 `json:"-"` // UI generation of a read-only nested cell request.
 	QueryToken     uint64 `json:"-"` // Only the requesting grid can accept a queryCode reply.
 	JobToken       uint64 `json:"-"` // A background job reply belongs to one request in one console.
 	FindToken      uint64 `json:"-"` // Only the requesting variables tree can accept an objectFind reply.
@@ -93,6 +94,8 @@ type Request struct {
 	Environment     string        `json:"environment,omitempty"`
 	ExpectedObjects []string      `json:"expectedObjects,omitempty"`
 	ObjectPath      []int         `json:"objectPath,omitempty"`
+	DrillToken      string        `json:"drillToken,omitempty"`
+	DrillPath       []DrillStep   `json:"drillPath,omitempty"`
 	HTML            bool          `json:"html,omitempty"`
 	SortKeys        []SortKey     `json:"sortKeys,omitempty"`
 	Filters         []Filter      `json:"filters,omitempty"`
@@ -213,6 +216,7 @@ type Response struct {
 	Document          *HelpDocument  `json:"document,omitempty"`
 	Help              string         `json:"help"`
 	Table             *Table         `json:"table"`
+	Drill             *TableDrill    `json:"drill,omitempty"`
 	ImportPreview     *ImportPreview `json:"importPreview,omitempty"`
 	Imported          string         `json:"imported,omitempty"`
 	Connection        *Connection    `json:"connection,omitempty"`
@@ -510,12 +514,41 @@ type RemappedColumn struct {
 	Name   string `json:"name"`
 }
 
+// DrillStep uses exact one-based ordinals only. A data frame step names
+// both a source row and an absolute list column. A list step names one
+// item, including when two entries have the same or no name.
+type DrillStep struct {
+	Row    int `json:"row,omitempty"`
+	Column int `json:"column,omitempty"`
+	Index  int `json:"index,omitempty"`
+}
+
+type DrillItem struct {
+	Index   int    `json:"index"`
+	Name    string `json:"name,omitempty"`
+	Kind    string `json:"kind,omitempty"`
+	Preview string `json:"preview"`
+}
+
+// The nested page never replaces the source tab or the session's View()
+// preview. A directory carries Items, a data frame or matrix carries Table.
+type TableDrill struct {
+	Token  string      `json:"token"`
+	Path   []DrillStep `json:"path"`
+	Kind   string      `json:"kind"`
+	Offset int         `json:"offset,omitempty"`
+	Total  int         `json:"total,omitempty"`
+	Items  []DrillItem `json:"items,omitempty"`
+	Table  *Table      `json:"table,omitempty"`
+}
+
 // Structural previews are sparse and page-relative. They never replace a
 // cell's ordinary clipboard value or participate in sorting.
 type CellDetail struct {
-	Row    int    `json:"row"`
-	Column int    `json:"column"`
-	Text   string `json:"text"`
+	DrillKind string `json:"drillKind,omitempty"`
+	Row       int    `json:"row"`
+	Column    int    `json:"column"`
+	Text      string `json:"text"`
 }
 
 // Value labels annotate cells only. Column uses a one-based source ordinal,
@@ -563,6 +596,7 @@ type Table struct {
 	RowNames        []string         `json:"rowNames,omitempty"`
 	CellDetails     []CellDetail     `json:"cellDetails,omitempty"`
 	ValueLabels     []ValueLabels    `json:"valueLabels,omitempty"`
+	DrillToken      string           `json:"drillToken,omitempty"`
 	PreviewID       string           `json:"previewID,omitempty"`
 	Name            string           `json:"name"`
 	Columns         []Column         `json:"columns"`

@@ -54,7 +54,7 @@ View(jb_nested)
 | --- | --- | --- |
 | JB-01 · P0 · 已有 | [控制台标签][tabs]。GRID-001–007 已有[独立表格标签][otabs]及命名对象失效提示。 | 从变量打开 `jb`，再看 `View(jb[jb$id > 4, ])`。分别筛选、切回、重建同名对象。命名表提示刷新，表达式保留当时结果或显示已失效，禁止错接新会话。 |
 | JB-02 · P1 · 部分 | [调试变量入口][open]。新增。已有 [R 调试][debug]和[变量浏览][objects]，需核对暂停帧到数据表的完整联动。 | 函数局部和全局各有同名表。暂停后从局部打开，标题标出帧与对象。切帧、继续后冻结或失效，严禁退回同名全局表。 |
-| JB-03 · P1 · 部分 | [切片输入][slice]。GRID-003、021。R 可通过 [View 和对象路径][session]生成预览。已加载页可回退地预览当前窗口里点名的行和列，列之间可以留空；表达式不运行，页外行列被拒绝。已加载页上的列表可以下钻一层，字段来自当前页已有预览，不发送表格请求，也不运行 R 表达式。显式运行一条 R 表达式仍未做。 | 选行 2–4、列 1 和 3，预览三行两列，面包屑返回原筛选与滚动位置。列表第 6 行下钻后仍能看到 id 6。任意 R 表达式须通过显式运行，输入和补全阶段不执行。已加载页上，行 2–4 与列 1、3 预览为三行两列：2/20、字面 NA / 缺失、4 / 原值 1.231。列 2（备注 skip2、skip3、skip4）不是预览列。网格单元格仍把该评分显示为 1.23，存储值保持 1.231。返回把网格滚动从 4 恢复到 36。表达式被拒绝且不执行，输入或补全草稿不会预览。第 65 列、窗口前一行，以及写成 1-3 的列范围都被拒绝。不发送表格或会话请求。查询保持 East，筛选第 31 列等于 A，第 2 列降序，Total 保持 100，SourceTotal 保持空。打开另一张表会清除预览。12×12 转置上限及其测试不变。已加载列表在绝对第 6 行下钻后仍显示 id 6，不发送表格请求，不运行 R 表达式，返回把滚动从 4 恢复到 36。显式运行一条 R 表达式仍未做。这不是 SAS 行数。 |
+| JB-03 · P1 · 部分 | [切片输入][slice]。GRID-003、021。可在已加载页选若干行和不相邻的列，返回时恢复父表。另有[按源行打开列表项](openide-grid-gap.md#复测列表列下钻)，[R 会话][session]按字段位置只读访问真实子表。尚不能在网格中执行任意 R 切片表达式。 | 选行 2–4、列 1 和 3，显示三行两列。页外位置、表达式和写成 1-3 的列范围均被拒绝。仅本地预览时不请求会话，保留 East 查询、第 31 列的 A 条件和第 2 列降序。另按 GRID-021 验证重名字段、子页定位、返回和父表失效。 |
 | JB-04 · P0 · 已有 | [二维异步读取][async]与[分页大小][pages]。GRID-064–071 已有[连续行滚动][scroll]。横向每次替换一个 30 列窗口：贴右缘读下一窗（先 30 再 60），只有真正向左滚动才读上一窗，两窗不拼接。过期或乱序回包不绘制。R 仍预取相邻行，SAS 列窗整段替换并校验重叠。 | 快速反向滚动并跨第 30、60 列，保留首个可见 id。贴右缘到达第 60 列窗口，向左滚回上一窗。请求乱序、断线与重试后无重复、无空洞。记录每次请求的行列、缓存峰值和等待时间，滚动条必须能到达末列 65008。 |
 | JB-05 · P1 · 部分 | [固定多列][pin]、[列清单][columns]、[只显示所选列][hide]。GRID-015、016、052 已有[跨页列概览][overview]和固定索引。 | 打开 `jb_wide` 的列概览，点“搜索全部 65 列”。输入“随访”或 `#65`，按 Enter 后第 65 列排在新窗口首列。可同时固定一列业务字段和一条记录，仍不支持多列固定。按[冻结选区用例][frozen-selection]固定第 4 行，拖动滚动区的第 3 至第 5 行，复制与导出只应包含第 3、5 行及对应行名。隐藏其他列后，视图显示行号，城市（绝对第 32 列）和评分（绝对第 33 列）仍可见，两条备注列不显示。原先固定的第 4 列被释放。复制为 Nanjing/1006、Hangzhou/1005、Suzhou/1004。查询保持 East，第 2 列保持降序，筛选保持第 31 列等于 A，列窗口仍从 30 开始。Total 保持 3，SourceTotal 保持空，不发送表格请求。恢复后回到备注、城市、评分、备注。下一行页仍只显示这两列，城市变为 Nanjing-2。列偏移 60 清除隐藏，单元格为 p61 和 p62。这不是 SAS 行数。 |
 | JB-06 · P1 · 部分 | [记录视图][record]。GRID-051 已有[行详情][detail]，可选当前列窗口内的字段并查阅完整单元格。记录检索可按列名和标签点到窗口外的列，但不读取未加载原值。 | 8 行降序表的当前列窗口只有绝对第 2 列 `score`。第 8 行是 `case-1`，该格原值 2008。搜 `score` 列出第 2 列原值 2008，以及未加载的第 65 列。第 65 列保持空白，界面说明该列不在当前列窗口、未读取原值，不得显示成 65008。搜 2008、65008、numeric 或 `case-1` 不命中列。上一条从 `case-1` 到 `case-2`，已加载的 `score` 为 1006。排序、筛选和这 8 行不变。上一条停在首行，下一条停在末行。关闭后回到第 8 行第 2 列，仍是 2008。这不是 SAS 行数。 |
@@ -117,7 +117,7 @@ View(jb_nested)
 
 ```bash
 Rscript --vanilla docs/development/openide-jetbrains-grid-demo.R
-node --test --test-name-pattern='^(schema |guarded refresh checks the full schema|column profile|column range|columns at the floating point limits|extreme integers|duplicate (groups|keys)|columnValues|query code quotes|haven (read_sas|value label)|nested frames|variable tree reads bounded positional)' integrations/r/session/session.test.mjs
+node --test --test-name-pattern='^(schema |guarded refresh checks the full schema|column profile|column range|columns at the floating point limits|extreme integers|duplicate (groups|keys)|columnValues|query code quotes|haven (read_sas|value label)|tableDrill|nested frames|variable tree reads bounded positional)' integrations/r/session/session.test.mjs
 plugin="$PWD/.artifacts/integrations/r-language/io.github.caovc.r"
 OPENIDE_TEST_R_PLUGIN="$plugin" OPENIDE_TEST_ARK_ADAPTER="$plugin/bin/openide-ark-lsp" \
 OPENIDE_TEST_R=1 LITHE_VISUAL_OUTPUT_DIR="$PWD/.artifacts/grid-viewer" \

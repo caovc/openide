@@ -2,7 +2,7 @@
 
 这份清单把 [R 工作流](openide-r-gap.md) 的 R-016 至 R-024、R-048、R-050 和 [SAS 工作流](openide-sas-gap.md) 的 SAS-003、007 至 011、019、022 拆到具体查数操作。每行可以独立登记缺陷。**优先验证显示的数据来自哪张表、哪个版本、哪几行和哪几列。**
 
-另见 [PyCharm 与 JetBrains 通用表格的 21 项对照](openide-jetbrains-grid-gap.md)及[配套 R 样例](openide-jetbrains-grid-demo.R)。跨列页定位、表内查找、按选区筛选、统计和比较的[回归命令](openide-jetbrains-grid-gap.md#回归入口)可一起运行。75 个 GRID 条目中，44 项已有、15 项部分实现、2 项缺失、14 项待验。
+另见 [PyCharm 与 JetBrains 通用表格的 21 项对照](openide-jetbrains-grid-gap.md)及[配套 R 样例](openide-jetbrains-grid-demo.R)。跨列页定位、表内查找、按选区筛选、统计和比较的[回归命令](openide-jetbrains-grid-gap.md#回归入口)可一起运行。75 个 GRID 条目中，45 项已有、14 项部分实现、2 项缺失、14 项待验。
 
 ## 复测入口
 
@@ -20,7 +20,7 @@ View(demo_complex)
 | 对照步骤 | 本轮看到的结果 | 仍需验证 |
 | --- | --- | --- |
 | GRID-005、006 | [R 会话用例][table-session]覆盖同尺寸改值、换列和删表。刷新时保留能核对的整组规则，任一规则列失配会清除全部列筛选和排序。 | 在授权 Windows 工作区重建 SAS 表，核对字段移动、格式变更和刷新失败的提示。 |
-| GRID-008、013、020、021 | R 4.5 会话按序号保留行名、同名字段标签和嵌套单元格来源。[列表用例][list-drill-test]验证已加载预览展开一层并返回。 | 还需按真实源路径逐层读入子表，核对大对象和父表失效。 |
+| GRID-008、013、020、021 | R 4.5 会话按序号保留行名、同名字段标签和嵌套单元格来源。[列表用例][list-drill-test]验证已加载预览展开一层并返回。 | [源表下钻][drill-live]逐层核对行号、重名字段和删除父表后的失效。另验原生窗口读屏及目录跨页导航。 |
 | GRID-015、016 | [真实 R 宽表测试][grid-catalog-test]在两个同名 `score` 字段间往返，核对位置、行名、搜索、筛选、暂停条件和多级排序。 | 复测超过 4096 列的本地查找，以及 Windows SAS 取列字典的权限和行序。 |
 | GRID-023 至 027 | 在 4,096 行扫描边界之后仍能命中稀有值。A 或 B 组与 id 在 101 至 120 的交集为 13 行。 | SAS 查询逻辑已有自动化测试，需在有许可的 Windows 工作区核对格式与返回值。 |
 | GRID-037 至 042、050 | [状态和导出范围](../../desktop/internal/workbench/science_grid_status_test.go)及[上下文菜单](../../desktop/internal/workbench/science_grid_context_test.go)覆盖暂停、恢复、单项清除、跨列页、按值过滤与排序优先级。 | 复测高分屏窄窗、读屏、系统功能键和 Windows SAS 实例。 |
@@ -117,9 +117,24 @@ View(demo_complex)
 | GRID-018 · P0 · 部分 [数据类型][session]、[SAS 查询][sas] | 对照数字 2、10、文本 02、10，显式设置次序的因子、跨午夜的 UTC 时间及 SAS 日期列。排序、比较、复制。 | 数值按数值排序。因子顺序、字符比较、时区和格式须说明规则。SAS 日期保留 numeric 与格式。缺少类型化比较时提示实际比较方式。 |
 | GRID-019 · P1 · 已有 [haven 用例][r-tests]、[值标签][value-book]、[桌面测试][value-book-test] | 给数值 1 设值标签 Yes，变量标签设为“同意”。另用 `haven::labelled_spss(c(1,2,3,NA), c(Done=2), na_values=1)`。在列概览中搜索代码或标签，再从列头切换“同时显示代码和值标签”。 | 记录详情可区分第 1 行用户缺失码 1 和第 4 行普通缺失。两行均匹配缺失条件，候选仍是 2 和 3。标签按 R 存储值匹配，复制、筛选与导出沿用原值。实测相邻双精度数、字符空码、带标记的 NA 和闭区间。 |
 | GRID-020 · P0 · 已有 [复杂单元格][session]、[详情][detail] | 构造列表列，单元格依次为 NULL、空向量、多元素向量、子表和嵌套列表。再加一个矩阵列，检查第 1 行和末行。 | 列表用结构摘要，矩阵列按行拼接。另验[结构预览][detail]与普通复制独立。应标清摘要、形状和源位置，不能把摘要称为完整原值。含逗号、空值、嵌套矩阵时不串行、不展开成额外观测。 |
-| GRID-021 · P1 · 部分 [对象路径][objects]、[列表下钻][list-drill] | 展开 nested 两个名为 a 的分支，再从已筛选排序的网格选一格有字段预览的列表。点“下钻已加载的列表”，核对位置和 id 后返回。 | 对象树按位置区分 120 行和 3 行子表。网格可展开已加载的单层列表文本并恢复滚动位置，不请求数据、不执行表达式。仍缺按源行和字段路径打开实际子表、逐层返回以及父表变更后的身份核验。 |
+| GRID-021 · P1 · 已有 [对象路径][objects]、[本地预览][list-drill]、[源表下钻][drill]、[导航测试][drill-test] | 用下方样例把 `id` 筛到 2 及以下再升序。首行对应源行 2。在 `visits` 的右键菜单或记录详情点“打开源单元格…”。 | 重名的 `visit` 按位置分别打开 120 行和 3 行的子表。进入第一个子表第 51 行的矩阵，值为 51、52。逐层返回时重新核对父表，回到上次浏览的子表页。关闭后保留筛选、排序、选区和滚动位置。 |
 
 **值标签的范围。** 当前列窗口中的 `haven_labelled` 和 `haven_labelled_spss` 可读取代码、值标签和用户缺失规则。[连续滚动测试][value-book-session]核对降序、跨列、补行和淘汰后的位置。每列最多读取前 256 个标签，每段代码或标签最多 512 个 UTF-8 字节。整页附加数据上限为 512 KiB，超限或无效的条目标为不完整，不用截短的代码猜测标签。若整条消息仍超出 16 MiB，会先省略字典，保留原单元格。
+
+### 复测列表列下钻
+
+```r
+patients <- data.frame(group = "A", id = c(3, 1, 2))
+visit <- data.frame(day = 1:120)
+visit$observations <- I(lapply(visit$day, function(n) matrix(c(n, n + 1), nrow = 1)))
+patients$visits <- I(list(list(), list(visit = visit, visit = data.frame(day = 3:1)), list()))
+View(patients)
+```
+
+- **下钻已加载的列表**展开当前页已有的单层文本，不访问会话。
+- **打开源单元格**从全局环境中具名的普通 R 数据框读取原始列表项。按源行、绝对列号和字段位置逐层读取，支持列表、数据框及普通矩阵。匿名预览、活动绑定、未求值的延迟绑定及自定义取值方法不参与下钻。字段名始终作为文本显示。
+- [会话协议][session]最多保留 8 个父表的身份。执行可能改动工作区的命令、替换或删除父表、重启内核、身份过期后需要刷新。子页失败时仍可返回上一级重新核验，已有的 `View()` 预览保持原样。
+- 最深 8 层。桌面每页最多 50 行，常规窗口最多 4 列，窄窗 2 列。服务端单次最多 100 行、16 列。子表原始单元格文本合计上限为 1 MiB。普通因子和有序因子按水平显示，自定义类列可能无法读取。
 
 ## 全列取值与组合条件
 
@@ -330,6 +345,9 @@ View(demo_complex)
 [query-code]: ../../desktop/internal/workbench/science_grid_query_code.go
 [query-code-test]: ../../desktop/internal/workbench/science_grid_query_code_test.go
 [list-drill]: ../../desktop/internal/workbench/science_grid_list_drill.go
+[drill]: ../../desktop/internal/workbench/science_grid_drill_view.go
+[drill-test]: ../../desktop/internal/workbench/science_grid_drill_test.go
+[drill-live]: ../../desktop/internal/workbench/science_grid_drill_session_test.go
 [list-drill-test]: ../../desktop/internal/workbench/science_grid_list_drill_test.go
 [query-test]: ../../desktop/internal/workbench/science_query_test.go
 [query-view]: ../../desktop/internal/workbench/science_query_view.go

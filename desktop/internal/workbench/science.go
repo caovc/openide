@@ -585,6 +585,11 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		a.receiveScienceColumnRange(p, tab, req, r)
 		return
 	}
+	if req.Op == "tableDrill" && err == nil {
+		// Nested reads stay inside their originating table and never replace View().
+		a.receiveGridDrill(p, tab, req, r)
+		return
+	}
 	if req.Op == "duplicateGroups" && err == nil {
 		// Whole-table groups stay on this grid. The reply must not publish a
 		// page, replace the object list, or run submitted code.
