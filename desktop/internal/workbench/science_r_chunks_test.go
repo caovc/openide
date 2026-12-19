@@ -11,8 +11,10 @@ import (
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/editor/rope"
+	"github.com/caovc/openide/desktop/internal/shortcuts"
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/keymap"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -263,6 +265,40 @@ func TestScienceRChunksEditor(t *testing.T) {
 	}
 }
 
+func TestScienceRChunksShortcutConflicts(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	a := h.app
+	a.applyProjectTrust(a.project, false)
+	p, d := openSyncDocumentText(t, h, a.project.root, "keys.Rmd", scienceRChunkReport)
+	focusRScript(t, h, d, strings.Index(scienceRChunkReport, "score <-"))
+	before := a.settings.Keymap
+	target := h.driver.Snapshot().Focused
+	for _, action := range scienceRChunkDefaults {
+		key := action.key
+		event := gfx.KeyEvent{Target: target, Key: key.Key, Modifiers: key.Modifiers}
+		if key.Char != 0 {
+			event.Text = strings.ToUpper(string(key.Char))
+		}
+		if a.scienceRChunkKey(action.part) != key || !strings.Contains(a.scienceRChunkHint(action.part, "action"), shortcuts.Keycaps(key)) {
+			t.Fatalf("missing report shortcut hint for %s", action.part)
+		}
+		a.settings.Keymap = before.With("editor.find", []keymap.Chord{key})
+		if a.scienceKey(event).Handled || a.scienceRChunkKey(action.part).Valid() || a.scienceRChunkHint(action.part, "action") != "action" {
+			t.Fatalf("report action %s shadowed a user binding", action.part)
+		}
+		a.settings.Keymap = before
+	}
+	if d.dirty() || p.trust.asking || p.science.client != nil {
+		t.Fatal("a reassigned shortcut attempted to edit or run a document")
+	}
+	scienceConsoleChord(t, h, ui.Primary|gfx.ModifierAlt|ui.Shift, 'p')
+	if !p.trust.asking || p.science.client != nil {
+		t.Fatal("running the preceding chunks did not ask for project trust")
+	}
+	a.answerPrompt(nil)
+}
+
 func TestScienceRChunksSession(t *testing.T) {
 	if os.Getenv("OPENIDE_TEST_R") != "1" {
 		t.Skip("OPENIDE_TEST_R=1 runs mixed-language source through a real R session")
@@ -310,6 +346,12 @@ func TestScienceRChunksSession(t *testing.T) {
 	h.settleChain()
 	if has("foreign") || s.console != before {
 		t.Fatal("Python block reached R")
+	}
+	focusRScript(t, h, d, strings.Index(scienceRChunkReport, "stop("))
+	scienceConsoleChord(t, h, ui.Primary|gfx.ModifierAlt|ui.Shift, 'p')
+	if !has("score") || has("later") || has("foreign") || v.run != nil || v.errorLine != 0 ||
+		!strings.Contains(v.result, "[1] 4") || strings.Contains(v.result, "missing species") {
+		t.Fatalf("run above shortcut included the current block or missed its predecessors: %q", v.result)
 	}
 	move("End")
 	h.clickLabeled(h.shared("desktop.science.chunk.above"))

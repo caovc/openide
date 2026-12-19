@@ -10,7 +10,6 @@ import (
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/desktop/internal/shortcuts"
 	"github.com/vivaui/viva/gfx"
-	"github.com/vivaui/viva/keymap"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -33,6 +32,15 @@ func scienceRChunkEngine(lang i18n.Language, info *datasession.RenderEngine) str
 	return engine + " · " + format + " · " + info.Path
 }
 
+func (a *App) scienceRChunkHint(part, title string) string {
+	if chord := a.scienceRChunkKey(part); chord.Valid() {
+		return i18n.SharedFormat(a.language(), "desktop.science.rExecution.actionKeys", map[string]string{
+			"action": title, "keys": shortcuts.Keycaps(chord),
+		})
+	}
+	return title
+}
+
 func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 	lang := a.language()
 	v := d.rChunks
@@ -48,11 +56,6 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 	ready := !d.view.IsComposing() && !a.closingProject && !p.trust.asking && !p.science.sasFlowView.locked()
 	rendering := v != nil && v.render != nil
 	canRun := ready && !a.scienceRDocumentBusy(p, d) && !rendering
-	withKeys := func(label string, chord keymap.Chord) string {
-		return i18n.SharedFormat(lang, "desktop.science.rExecution.actionKeys", map[string]string{
-			"action": label, "keys": shortcuts.Keycaps(chord),
-		})
-	}
 	// A split editor can show a file outside the focused group. Restore
 	// keyboard focus and verify the source selection after the click.
 	focus := func(action func()) {
@@ -95,7 +98,7 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 			more = append(more, menuAction{part, label, icon, enabled, action})
 			return
 		}
-		b := ui.Button(c.Part(part), label).Small().Ghost().Icon(icon).Shrink(0).Disabled(!enabled).Tooltip(hint)
+		b := ui.Button(c.Part(part), label).Small().Ghost().Icon(icon).Shrink(0).Disabled(!enabled).Tooltip(a.scienceRChunkHint(part, hint))
 		if !showText {
 			b = b.IconOnly().Size(24, 24)
 		} else {
@@ -120,8 +123,7 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 		compact, narrow = !c.AtLeast(ui.Width(320)), !c.AtLeast(ui.Width(220))
 		ui.Row(c.Part("actions")).FillWidth().Height(30).Items(ui.Center).Gap(3).PadX(5).Children(func() {
 			current := i18n.Shared(lang, "desktop.science.chunk.current")
-			playKeys := keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierShift, Key: gfx.KeyEnter}
-			button("run", current, withKeys(current, playKeys), icons.Play, c.AtLeast(ui.Width(355)), canRun, func() {
+			button("run", current, current, icons.Play, c.AtLeast(ui.Width(355)), canRun, func() {
 				a.startScienceRChunks(p, d, "chunkSource")
 			})
 			above := i18n.Shared(lang, "desktop.science.chunk.above")
@@ -129,8 +131,7 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 				a.startScienceRChunks(p, d, "chunksAbove")
 			})
 			all := i18n.Shared(lang, "desktop.science.chunkAll.run")
-			allKeys := keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt, Char: 'r'}
-			button("all", all, withKeys(i18n.Shared(lang, "desktop.science.chunkAll.hint"), allKeys),
+			button("all", all, i18n.Shared(lang, "desktop.science.chunkAll.hint"),
 				icons.ListVideo, c.AtLeast(ui.Width(1260)), canRun, func() {
 					a.startScienceRChunks(p, d, "chunksAll")
 				})
@@ -138,11 +139,10 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 				ui.Row(c).Size(1, 14).Shrink(0).Background(a.colors.Line)
 			}
 			insert := i18n.Shared(lang, "desktop.science.chunk.insert")
-			insertKeys := keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt, Char: 'i'}
 			// On a failed run, prioritize the error location over the
 			// insertion caption.
 			showInsert := c.AtLeast(ui.Width(935)) && (v == nil || v.errorLine == 0 || c.AtLeast(ui.Width(1055)))
-			button("insert", insert, withKeys(insert, insertKeys), icons.Plus, showInsert, ready, func() {
+			button("insert", insert, insert, icons.Plus, showInsert, ready, func() {
 				a.insertScienceRChunk(p, d)
 			})
 			showPreview := c.AtLeast(ui.Width(820)) && (v == nil || v.errorLine == 0 || c.AtLeast(ui.Width(940)))
@@ -201,11 +201,8 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 					ui.Menu(c.Part("chunk-actions"), anchor, &state.open, func(menu *ui.MenuItems) {
 						for _, entry := range more {
 							item := menu.Item(entry.label).Icon(entry.icon).Disabled(!entry.enabled)
-							switch entry.part {
-							case "insert":
-								item = item.Keys(ui.Primary|gfx.ModifierAlt, "i")
-							case "all":
-								item = item.Keys(ui.Primary|gfx.ModifierAlt, "r")
+							if key := a.scienceRChunkKey(entry.part); key.Valid() {
+								item = item.Keys(key.Modifiers, key.Name())
 							}
 							if item.Clicked() {
 								focus(func() {

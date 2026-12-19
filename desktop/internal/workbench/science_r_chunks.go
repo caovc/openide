@@ -10,7 +10,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
-	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/keymap"
 )
 
 const (
@@ -84,28 +84,54 @@ func (v *scienceRChunks) clear() {
 	v.history = scienceRChunkHistory{}
 }
 
+// Report shortcuts apply only to the focused source editor. Resolve
+// conflicts identically for keystrokes, button hints and compact menus.
+var scienceRChunkDefaults = [...]struct {
+	part, op string
+	key      keymap.Chord
+}{
+	{"run", "chunkSource", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierShift, Key: gfx.KeyEnter}},
+	{"above", "chunksAbove", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierShift | gfx.ModifierAlt, Char: 'p'}},
+	{"all", "chunksAll", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt, Char: 'r'}},
+	{"insert", "", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt, Char: 'i'}},
+}
+
+func (a *App) scienceRChunkKey(part string) keymap.Chord {
+	for _, action := range scienceRChunkDefaults {
+		if action.part == part && !a.settings.Keymap.Changed("science.chunk."+part) {
+			if _, bound := a.settings.Keymap.Owner(action.key, ""); !bound {
+				return action.key
+			}
+		}
+	}
+	return keymap.Chord{}
+}
+
 func (a *App) scienceRChunkShortcut(p *project, event gfx.KeyEvent) bool {
-	insert := event.Modifiers == ui.Primary|gfx.ModifierAlt && strings.EqualFold(event.Text, "i")
-	current := event.Modifiers == ui.Primary|ui.Shift && event.Key == gfx.KeyEnter
-	all := event.Modifiers == ui.Primary|gfx.ModifierAlt && strings.EqualFold(event.Text, "r")
-	if !insert && !current && !all {
+	if event.Modifiers&keymap.Primary == 0 || a.closingProject {
 		return false
 	}
 	d := a.selectedEditorDocument()
 	if !scienceRChunkDocument(p, d) || !d.view.Owns(event.Target) || d.view.IsComposing() {
 		return false
 	}
-	if insert {
-		a.performed("science.chunk.insert", surfaceShortcut)
-		a.insertScienceRChunk(p, d)
-	} else if all {
-		a.performed("science.chunk.all", surfaceShortcut)
-		a.startScienceRChunks(p, d, "chunksAll")
-	} else {
-		a.performed("science.chunk.run", surfaceShortcut)
-		a.startScienceRChunks(p, d, "chunkSource")
+	pressed, ok := keymap.FromEvent(event)
+	if !ok {
+		return false
 	}
-	return true
+	for _, action := range scienceRChunkDefaults {
+		if action.key != pressed || a.scienceRChunkKey(action.part) != pressed {
+			continue
+		}
+		a.performed("science.chunk."+action.part, surfaceShortcut)
+		if action.part == "insert" {
+			a.insertScienceRChunk(p, d)
+		} else {
+			a.startScienceRChunks(p, d, action.op)
+		}
+		return true
+	}
+	return false
 }
 
 // Wrap the selection, or put the caret on an empty source line. Fences
