@@ -71,9 +71,7 @@ func (g *scienceGrid) captureCellOrder(column int) {
 	g.cells.order = nil
 	if anchor == column && g.projected(column) {
 		// A find or record jump can precede the first painted layout.
-		order := &gridCellOrder{columns: []int{column}, ordinals: []int{gridFieldNumber(g.page, column)}, picked: make([]bool, len(g.columns))}
-		order.picked[column] = true
-		g.cells.order = order
+		g.snapshotCellOrder([]int{column})
 		return
 	}
 	if anchor < 1 || column < 1 || anchor == column || len(g.display) == 0 {
@@ -94,7 +92,13 @@ func (g *scienceGrid) captureCellOrder(column int) {
 	if ordered {
 		return
 	}
-	order := &gridCellOrder{columns: slices.Clone(shown), picked: make([]bool, len(g.columns))}
+	g.snapshotCellOrder(slices.Clone(shown))
+}
+
+// The caller transfers a fresh list. A native save dialog can keep this
+// immutable snapshot after the user changes their selection.
+func (g *scienceGrid) snapshotCellOrder(shown []int) {
+	order := &gridCellOrder{columns: shown, picked: make([]bool, len(g.columns))}
 	if len(g.page.PinColumns) > 0 {
 		order.ordinals = make([]int, len(shown))
 	}
@@ -475,6 +479,9 @@ func (g *scienceGrid) formatSelectionLabel() string {
 	rows, columns := strconv.Itoa(g.selected.Len()), strconv.Itoa(right-left+1)
 	if g.viewport < 480 {
 		return i18n.SharedFormat(g.language, "desktop.science.grid.size", map[string]string{"rows": rows, "columns": columns})
+	}
+	if left != right && g.hasWholeColumns() && g.page.Total > g.Len() {
+		return i18n.SharedFormat(g.language, "desktop.science.grid.headers.scope", map[string]string{"rows": rows, "columns": columns})
 	}
 	if left == right && g.selected.Len() == 1 {
 		return i18n.SharedFormat(g.language, "desktop.science.grid.cell", map[string]string{"row": strconv.Itoa(g.page.Offset + g.currentRow() + 1), "column": strconv.Itoa(gridFieldNumber(g.page, g.selectedColumn(left)))})

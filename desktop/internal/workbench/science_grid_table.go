@@ -327,7 +327,11 @@ func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send, prefetch
 			g.openColumnQuery(column)
 		}
 	} else if column, clicked := c.Canvas().ClickedIn(controls.sort); clicked && !busy && column > 0 && column < len(g.columns) {
-		if g.projected(column) {
+		if info, ok := c.Canvas().ClickInfo(); ok && info.Modifiers&(ui.Primary|ui.Shift) != 0 {
+			if g.selectHeaderColumns(column, info.Modifiers) {
+				g.focusLoadedRow(c.Canvas(), g.scrollTopRow()-g.page.Offset)
+			}
+		} else if g.projected(column) {
 			g.goToPinnedField(column, send)
 		} else {
 			send(g.sorted(column))

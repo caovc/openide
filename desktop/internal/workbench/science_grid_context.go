@@ -255,6 +255,7 @@ func (a *App) gridColumnMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, column 
 		g.state.Scroll.ScrollTo(0)
 		g.focusLoadedRow(c.Canvas(), 0)
 	}
+	g.toggleHeaderColumnMenu(c, menu, column)
 	if menu.Item(i18n.Shared(lang, "desktop.science.grid.context.fit")).Icon(icons.ArrowLeftRight).Clicked() {
 		g.widths[column] = 0
 		g.measured = false

@@ -34,6 +34,12 @@ func (g *scienceGrid) prepareHeading(a *App, column int) {
 			}
 		}
 	}
+	if !g.projected(column) {
+		h.hint += "\n" + i18n.Shared(g.language, "desktop.science.grid.headers.sort")
+	}
+	if g.Len() > 0 {
+		h.hint += "\n" + g.columnSelectionHint()
+	}
 	h.rank = ""
 	if len(g.request.SortKeys) == 0 {
 		return
@@ -407,6 +413,11 @@ func (a *App) drawColumnHeader(dc *ui.DrawContext, g *scienceGrid, column int, c
 	target := gfx.Rect{X: rect.X + 3, Y: rect.Y, Width: rect.Width - gridHeaderEnd, Height: rect.Height - 1}
 	canvas.HitWithOptions(sort, target, g.titles[column], gfx.HitOptions{Role: gfx.RoleColumnHeader, Description: h.hint, Sort: h.direction})
 	canvas.HoverHint(0, target, h.hint, sort)
+	if g.hasWholeColumns() && g.columnSelected(column) {
+		wash := a.colors.Accent
+		wash.Alpha *= 0.12
+		canvas.Fill(gfx.Rect{X: rect.X, Y: rect.Y, Width: rect.Width - 1, Height: rect.Height - 1}, dc.Fade(wash))
+	}
 	if canvas.Hovered() == sort {
 		canvas.Fill(target, dc.Fade(a.colors.Hover))
 	}

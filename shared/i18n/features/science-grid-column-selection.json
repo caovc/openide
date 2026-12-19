@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.headers.hint",
+      "description": "Header modifier gestures affect only the loaded rows. The primary modifier is Ctrl or Command.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "primary": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.headers.add",
+      "description": "Add a column to a whole-column selection in the loaded rows",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.headers.remove",
+      "description": "Remove one selected column without changing the other selected columns",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.headers.sort",
+      "description": "Default action for the main part of an ordinary grid header",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.headers.scope",
+      "description": "Multi-column selection includes the loaded rows, not the full filtered result",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "rows": "string",
+        "columns": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.headers.hint": "Column selection covers the loaded rows\n{primary}-click to toggle · Shift-click for a range",
+      "desktop.science.grid.headers.add": "Add column to selection",
+      "desktop.science.grid.headers.remove": "Remove column from selection",
+      "desktop.science.grid.headers.sort": "Click to sort all matching rows",
+      "desktop.science.grid.headers.scope": "{rows} × {columns} selected · loaded rows"
+    },
+    "zh-CN": {
+      "desktop.science.grid.headers.hint": "仅选择已加载的行\n{primary}+单击增减整列 · Shift+单击连续选列",
+      "desktop.science.grid.headers.add": "将此列加入选区",
+      "desktop.science.grid.headers.remove": "将此列移出选区",
+      "desktop.science.grid.headers.sort": "单击对全部匹配行排序",
+      "desktop.science.grid.headers.scope": "已选 {rows} × {columns}（已加载）"
+    }
+  }
+}
