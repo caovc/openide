@@ -110,6 +110,53 @@ func TestScienceGridPinsMenuAndResize(t *testing.T) {
 	}
 }
 
+func TestScienceGridPinsHiddenAnchor(t *testing.T) {
+	f := pinAnalysisGrid(i18n.English, false)
+	g := &f.tab.grid
+	g.toggleFrozenColumn(4)
+	g.startCells(0, 4, false)
+	check := func() {
+		t.Helper()
+		value, err := g.selectionTSV()
+		if err != nil || value != "approved" || g.active != 4 {
+			t.Fatalf("hidden anchor changed the selection: %q, active=%d, err=%v", value, g.active, err)
+		}
+	}
+
+	// A row-number gutter is still visible when all data fields are hidden.
+	g.suppressedConstants = []int{31, 32, 33, 34, 35, 36}
+	g.syncFrozenColumns()
+	for _, delta := range []int{-1, 1} {
+		g.focusColumn(g.adjacentColumn(delta), true)
+		check()
+	}
+
+	// Shift+Right or Shift+Click from a hidden anchor must never include
+	// the other hidden field (the first "note") in a new rectangle.
+	g.suppressedConstants = []int{32, 34}
+	g.syncFrozenColumns()
+	g.focusColumn(g.adjacentColumn(1), true)
+	check()
+	g.focusColumn(1, false)
+	check()
+	g.startCells(0, 1, false)
+	g.focusColumn(3, true)
+	if value, err := g.selectionTSV(); err != nil || value != "Lyon\t2016" {
+		t.Fatalf("visible selection after restarting: %q %v", value, err)
+	}
+
+	// Invalid bounds are also refused if supplied by an earlier snapshot.
+	invalid := g.selectedFields()
+	invalid.first = -1
+	if _, err := invalid.tsv(); err == nil {
+		t.Fatal("negative column reached the clipboard encoder")
+	}
+	invalid.first, invalid.end = 0, len(g.page.Columns)+1
+	if _, err := invalid.tsv(); err == nil {
+		t.Fatal("out-of-range order reached the clipboard encoder")
+	}
+}
+
 func TestScienceGridPinsSelection(t *testing.T) {
 	f := pinAnalysisGrid(i18n.English, true)
 	g := &f.tab.grid

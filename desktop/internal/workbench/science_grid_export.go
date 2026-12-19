@@ -110,6 +110,17 @@ func (s *gridSelection) encodeLimit(ctx context.Context, delimiter rune, headers
 	if end == 0 {
 		end = len(s.page.Columns)
 	}
+	if s.first < 0 || end < s.first || s.order == nil && end > len(s.page.Columns) ||
+		s.order != nil && end > len(s.order.columns) {
+		return "", errors.New("invalid grid selection bounds")
+	}
+	if s.order != nil {
+		for _, local := range s.order.columns[s.first:end] {
+			if local < 1 || local > len(s.page.Columns) {
+				return "", errors.New("invalid grid selection column")
+			}
+		}
+	}
 	// Row names are page-relative metadata. They never change the column
 	// offsets of a selected rectangle, nor depend on the visible index.
 	prefix := 0

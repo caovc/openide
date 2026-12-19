@@ -216,6 +216,13 @@ func (g *scienceGrid) focusColumn(column int, reveal bool) {
 	if column < 0 || column >= len(g.columns) {
 		return
 	}
+	// A selection can outlive hiding a constant column. Without two
+	// visible endpoints there is no display interval to extend across.
+	// Keep the old selection until a fresh press establishes an anchor.
+	if anchor := g.cells.anchorColumn; anchor > 0 && anchor != column &&
+		(column == 0 || g.displaySlot(anchor) < 1 || g.displaySlot(column) < 1) {
+		return
+	}
 	if g.active != column {
 		g.captureCellOrder(column)
 		g.active = column
