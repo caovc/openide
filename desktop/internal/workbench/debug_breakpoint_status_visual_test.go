@@ -98,6 +98,32 @@ score(8)
 	capture("openide-r-breakpoints.png")
 	click("ui.done")
 	wait("the breakpoint dialog to close", func() bool { return !p.panels.breakpointsOpen })
+	hover := func(line int, text string) {
+		t.Helper()
+		if err := h.driver.Pump(); err != nil {
+			t.Fatal(err)
+		}
+		for _, hit := range h.driver.Snapshot().Hits {
+			if hit.ID != doc.hit {
+				continue
+			}
+			y := doc.view.LineTop(line-1) + doc.view.LineHeight()/2
+			if err := h.driver.Move(hit.Bounds.X+16, y); err != nil {
+				t.Fatal(err)
+			}
+			if err := h.driver.Pump(); err != nil {
+				t.Fatal(err)
+			}
+			wait("the R breakpoint tooltip "+text, func() bool {
+				return doc.actionPanel.hoveringBreakpoint() && doc.actionPanel.hoverLine == line-1 && visibleDebugBreakpointStatus(h, text)
+			})
+			return
+		}
+		t.Fatal("missing R editor")
+	}
+	hover(2, moved("3"))
+	hover(8, d.activeSession().bindings.reports[doc.path][8].Message)
+	capture("openide-r-breakpoint-hover-refused.png")
 	// This moves each requested line by one. The stopped frame still
 	// describes the unedited file and cannot be highlighted in this one.
 	a.post(func(a *App) {
@@ -109,6 +135,7 @@ score(8)
 	wait("the stale location to disappear", func() bool {
 		return doc.dirty() && doc.debugGutter.execution < 0 && h.shows(edited)
 	})
+	hover(3, edited)
 	click("native.viewBreakpoints")
 	wait("edited breakpoints", func() bool { return p.panels.breakpointsOpen && !h.shows(moved("3")) })
 	if len(doc.debugGutter.shown) != len(requested) {
@@ -126,6 +153,7 @@ score(8)
 	wait("the saved script to stop on the new line", func() bool {
 		return !doc.dirty() && d.state == "paused" && doc.debugGutter.execution == 3
 	})
+	hover(3, moved("4"))
 	click("native.viewBreakpoints")
 	wait("new bindings", func() bool { return h.shows(moved("4")) && h.shows("closing") && !h.shows(edited) })
 	capture("openide-r-breakpoints-reloaded.png")

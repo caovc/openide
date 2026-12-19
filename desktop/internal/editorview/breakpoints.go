@@ -2,6 +2,7 @@ package editorview
 
 import (
 	"slices"
+	"sort"
 
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/vivaui/viva/gfx"
@@ -61,6 +62,29 @@ func (v *View) SetBreakpoints(points []Breakpoint) {
 // the line's breakpoint. Nil leaves a press on a line number placing the caret, as it does in a
 // file the debugger cannot stop in.
 func (v *View) SetBreakpointClick(fn func(line int)) { v.gutter.onBreakpoint = fn }
+
+// BreakpointAt reports the line and number cell of a visible breakpoint.
+// Use the same rows as paint so folded lines, wrap continuations and
+// extra rows of rendered comments never claim the mark above them.
+func (v *View) BreakpointAt(x, y float32) (line int, cell gfx.Rect, ok bool) {
+	left := v.area.X + gutterBarX + gutterBarWidth + gutterBarX
+	if !v.painted || len(v.gutter.breakpoints) == 0 || x < left || x >= v.numbersRight ||
+		y < v.area.Y || y >= v.area.Bottom() {
+		return 0, gfx.Rect{}, false
+	}
+	i := sort.Search(len(v.numbers), func(i int) bool { return v.numbers[i].y+v.lineH > y })
+	if i == len(v.numbers) || y < v.numbers[i].y {
+		return 0, gfx.Rect{}, false
+	}
+	n := v.numbers[i]
+	at := v.gutter.breakpointFrom(n.line)
+	if at == len(v.gutter.breakpoints) || v.gutter.breakpoints[at].Line != n.line {
+		return 0, gfx.Rect{}, false
+	}
+	top := max(n.y, v.area.Y)
+	bottom := min(n.y+v.lineH, v.area.Bottom())
+	return n.line, gfx.Rect{X: left, Y: top, Width: v.numbersRight - left, Height: bottom - top}, true
+}
 
 // breakpointFrom is the index of the first breakpoint on line or after it.
 func (g *gutterState) breakpointFrom(line int) int {

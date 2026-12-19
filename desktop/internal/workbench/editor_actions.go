@@ -125,7 +125,13 @@ func (a *App) clearSyntaxOnlyActions(d *document) {
 // clearEditorActions forgets the document's actions and their annotations.
 func (a *App) clearEditorActions(d *document) {
 	d.actionCollection++
-	d.actionPanel = editorActionPanel{}
+	// A plugin refresh can finish while the pointer is over a debugger
+	// mark. It owns the icon lanes only. The mark is checked on paint.
+	var panel editorActionPanel
+	if d.actionPanel.hoveringBreakpoint() {
+		panel.editorGutterHover = d.actionPanel.editorGutterHover
+	}
+	d.actionPanel = panel
 	d.pluginLinks = nil
 	d.serverLinks = documentServerLinks{revision: d.serverLinks.revision, seen: d.serverLinks.seen, changedAt: d.serverLinks.changedAt}
 	d.links = nil
@@ -203,7 +209,9 @@ func (a *App) presentEditorActions(p *project, snapshot editorActionSnapshot, ac
 		d.actionsTimedOut = false
 	}
 	d.actionPanel.menuOpen = false
-	a.clearEditorActionHover(d)
+	if !d.actionPanel.hoveringBreakpoint() {
+		a.clearEditorActionHover(d)
+	}
 	d.actions = actions
 	a.annotateEditorActions(d)
 	d.pluginLinks = links
@@ -373,11 +381,23 @@ type editorActionPanel struct {
 	// menuAt is the cell of the icon pressed; the menu opens under it.
 	menuAt gfx.Rect
 
+	editorGutterHover
+}
+
+type editorGutterHover struct {
 	hoverOpen bool
 	hoverLine int
 	hoverSlot int
 	hoverAt   gfx.Rect
 	hoverText string
+}
+
+// Plugin icon slots start at zero. The breakpoint replaces the line
+// number to their left, and shares the same hover card.
+const breakpointHoverSlot = -1
+
+func (g *editorGutterHover) hoveringBreakpoint() bool {
+	return g.hoverOpen && g.hoverSlot == breakpointHoverSlot
 }
 
 // editorActionChoice is one row of a lane menu: an action, or one of its alternatives (alternative is
@@ -521,20 +541,20 @@ func (a *App) editorActionHoverPointer(event gfx.PointerEvent, p *project, d *do
 	}
 	switch event.Kind {
 	case gfx.PointerMove:
-		if d.actionPanel.menuOpen || len(d.actions) == 0 {
+		if d.actionPanel.menuOpen {
 			if a.clearEditorActionHover(d) {
 				a.invalidator.Invalidate()
 			}
 			return gfx.EventResult{}, false
 		}
 		line, slot, cell, ok := d.view.LineIconAt(event.X, event.Y)
-		if !ok || slot < 0 || slot >= len(d.actionPanel.lanes) {
-			if a.clearEditorActionHover(d) {
-				a.invalidator.Invalidate()
-			}
-			return gfx.EventResult{}, false
+		text := ""
+		if ok && slot >= 0 && slot < len(d.actionPanel.lanes) {
+			text = editorActionTooltipText(editorActionChoices(d.actions, line, d.actionPanel.lanes[slot]))
+		} else if at, rect, hit := d.view.BreakpointAt(event.X, event.Y); hit {
+			line, slot, cell = at, breakpointHoverSlot, rect
+			text = a.debugBreakpointHover(p, d, line)
 		}
-		text := editorActionTooltipText(editorActionChoices(d.actions, line, d.actionPanel.lanes[slot]))
 		if text == "" {
 			if a.clearEditorActionHover(d) {
 				a.invalidator.Invalidate()
@@ -564,15 +584,34 @@ func (a *App) editorActionHoverPointer(event gfx.PointerEvent, p *project, d *do
 }
 
 func (a *App) editorActionHoverPopup(c ui.C, p *project, d *document) {
-	if p == nil || d == nil || a.project != p || len(d.actions) == 0 || !d.actionPanel.hoverOpen || d.actionPanel.menuOpen || d.actionPanel.hoverText == "" {
+	if p == nil || d == nil || a.project != p || !d.actionPanel.hoverOpen || d.actionPanel.menuOpen {
 		return
 	}
 	anchor := d.actionPanel.hoverAt
+	text := d.actionPanel.hoverText
+	breakpoint := d.actionPanel.hoveringBreakpoint()
+	if breakpoint {
+		// A runtime response, scroll or edit can change the status or
+		// move the mark while the pointer stays still.
+		line, cell, ok := d.view.BreakpointAt(anchor.X+anchor.Width/2, anchor.Y+anchor.Height/2)
+		if !ok || line != d.actionPanel.hoverLine || cell != anchor {
+			a.clearEditorActionHover(d)
+			return
+		}
+		text = a.debugBreakpointHover(p, d, line)
+	} else if len(d.actions) == 0 {
+		return
+	}
+	if text == "" {
+		a.clearEditorActionHover(d)
+		return
+	}
+	lines := strings.Split(text, "\n")
 	bounds := c.Bounds()
 	canvas := c.Canvas()
 	maxTextWidth := float32(340)
 	textWidth := float32(0)
-	for _, line := range strings.Split(d.actionPanel.hoverText, "\n") {
+	for _, line := range lines {
 		textWidth = max(textWidth, canvas.TextWidth(line, 11.5))
 	}
 	width := min(max(textWidth+18, 110), maxTextWidth)
@@ -580,19 +619,26 @@ func (a *App) editorActionHoverPopup(c ui.C, p *project, d *document) {
 		width = bounds.Width - 8
 	}
 	x, y := popupOrigin(anchor.Right()+6, anchor.Y, width, bounds)
-	lang := a.language()
-	label := i18n.Shared(lang, "desktop.editorActions.tooltip")
 	ui.Stack(c.Part("editor-action-hover-layer")).Fill().Children(func() {
 		hc := c.Part("editor-action-hover-card")
-		ui.Column(hc).Absolute().Left(x).Top(y).Width(width).PadX(8).PadY(5).Gap(2).
+		card := ui.Column(hc).Absolute().Left(x).Top(y).Width(width).PadX(8).PadY(5).Gap(2).
 			Background(a.theme.Popover).Border(1, a.theme.Border).
-			Radius(a.theme.Metrics.RadiusPopup()).Shadow(gfx.ShadowMD).
-			HitWith(ui.ID(hc), label, gfx.HitOptions{Role: gfx.RoleGroup, SkipFocus: true}).
-			Children(func() {
-				for _, line := range strings.Split(d.actionPanel.hoverText, "\n") {
-					ui.Wrap(hc, line).FontSize(11.5).Color(a.colors.Text)
-				}
+			Radius(a.theme.Metrics.RadiusPopup()).Shadow(gfx.ShadowMD)
+		if breakpoint {
+			// The status can cover the first symbol of the line. A
+			// semantic region lets the editor receive the next move.
+			card = card.Draw(func(dc *ui.DrawContext) {
+				dc.Canvas.Container(dc.Rect, gfx.RoleStatus, text)
 			})
+		} else {
+			label := i18n.Shared(a.language(), "desktop.editorActions.tooltip")
+			card = card.HitWith(ui.ID(hc), label, gfx.HitOptions{Role: gfx.RoleGroup, SkipFocus: true})
+		}
+		card.Children(func() {
+			for _, line := range lines {
+				ui.Wrap(hc, line).FontSize(11.5).Color(a.colors.Text)
+			}
+		})
 	})
 }
 

@@ -551,7 +551,10 @@ func (a *App) pluginSemanticsPointer(event gfx.PointerEvent, p *project, d *docu
 		if a.semantics.codeActions.open || a.semantics.completion.open || a.semantics.definition.open {
 			return gfx.EventResult{}, false
 		}
-		if d == nil {
+		// PositionAt maps the number column to the first character.
+		// The breakpoint card owns this hover, even when an earlier
+		// request for the symbol underneath is still in flight.
+		if d == nil || view == d.view && d.actionPanel.hoveringBreakpoint() {
 			a.leaveSemanticHover()
 			return gfx.EventResult{}, false
 		}

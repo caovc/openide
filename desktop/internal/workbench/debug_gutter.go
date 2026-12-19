@@ -5,6 +5,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/editorview"
+	"github.com/caovc/openide/desktop/internal/i18n"
 )
 
 // The debugger in the editor's gutter, as the earlier client's editor showed it: a file's line
@@ -26,6 +27,22 @@ type debugGutter struct {
 	executionSet bool
 	// click toggles a line's breakpoint; it is made once for the document.
 	click func(line int)
+}
+
+func (a *App) debugBreakpointHover(p *project, d *document, line int) string {
+	if d.languageID != "r" {
+		return ""
+	}
+	points := p.debug.breakpoints[d.path]
+	i, found := breakpointIndex(points, int64(line+1))
+	if !found {
+		return ""
+	}
+	if p.debug.muted && !points[i].disabled {
+		return i18n.Shared(a.language(), "desktop.debug.breakpoint.muted")
+	}
+	text, _ := a.breakpointStatus(p, d.path, points[i])
+	return text
 }
 
 // applyDebugGutter gives the view of d the file's breakpoints and the paused line when they
