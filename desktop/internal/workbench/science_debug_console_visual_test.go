@@ -1,0 +1,103 @@
+//go:build vivahead && lithevisual
+
+package workbench
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/caovc/openide/desktop/internal/datasession"
+	"github.com/caovc/openide/integrations"
+)
+
+// Use the approved bundled adapter so the editor can attach to the ordinary
+// console while a separate Ark process debugs a script in the same project.
+func TestVisualScienceDebugRConsoleIsolation(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") == "" {
+		t.Skip("set OPENIDE_TEST_R with Rscript and jsonlite available")
+	}
+	h, window := scienceArkHarness(t, true)
+	a, p := h.app, h.app.project
+	a.switchScienceProfile(p, &integrations.R)
+	s, d := &p.science, &p.debug
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("console %q, debugger %q, stack %+v", s.console, d.output, d.frames)
+		}
+	})
+	wait("the ordinary R console and its language server", func() bool {
+		if failed := a.lspStatusFailedServer(); failed != nil {
+			t.Fatalf("Ark startup failed: %s", failed.message)
+		}
+		if !p.scienceLayout.rStartQueued && !s.busy && s.client == nil {
+			t.Fatal("the ordinary console did not start with Ark")
+		}
+		server := a.lspStatusServer()
+		return s.rStarted && !s.busy && p.scienceArkDirectory() != "" && server != nil && server.isReady()
+	})
+	client, editor := s.client, a.lspStatusServer()
+	a.sendScience(p, datasession.Request{Op: "execute", Code: "x <- 91"})
+	wait("the ordinary console assignment", func() bool { return !s.busy })
+	doc := openAgentContextFile(t, h, "models/fit.R", `score <- function(x) {
+  round(x)
+}
+fit <- function(x) {
+  score(x - 1)
+}
+fit(3)
+`)
+	wait("R editor synchronization", func() bool {
+		server, ok := a.semanticServer(doc)
+		return ok && server == editor && server.isReady() && doc.sync.opened
+	})
+	a.toggleBreakpointAt(p, doc.path, 2)
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("the script did not use the R debugger")
+	}
+	wait("score inside fit", func() bool {
+		return d.state == "paused" && len(d.frames) > 1 && strings.Contains(d.frames[0].Name, "score") && strings.Contains(d.frames[1].Name, "fit")
+	})
+	d.watch.input = "x"
+	a.addDebugWatch(p)
+	wait("score's argument", func() bool {
+		return len(d.watch.entries) == 1 && d.watch.entries[0].value == "2"
+	})
+	a.selectDebugFrame(p, 1)
+	wait("fit's argument", func() bool { return d.watch.entries[0].value == "3" })
+	a.sendScience(p, datasession.Request{Op: "execute", Code: `cat("ordinary=", x, "\n", sep="")`})
+	wait("the ordinary console while paused", func() bool { return !s.busy })
+	if s.client != client || !strings.Contains(s.console, "ordinary=91") || d.activeSession() == nil || len(d.frames) < 2 ||
+		d.vars.frame != 1 || d.watch.entries[0].value != "3" {
+		t.Fatal("selecting a frame and using the console mixed the two R environments")
+	}
+	a.openToolWindow(itemDebug)
+	a.invalidator.Invalidate()
+	frame := a.debugFrameLabel(d.activeSession(), 1, d.frames[1].Name)
+	wait("the separate debug session and caller label", func() bool { return h.shows(frame) })
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-console-debug.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.continueDebug(p)
+	wait("debugger exit", func() bool { return d.activeSession() == nil })
+	if s.client != client || !s.rStarted || editor != a.lspStatusServer() || !editor.isReady() ||
+		len(d.watch.entries) != 1 || d.watch.entries[0].expression != "x" || d.watch.entries[0].value != "" {
+		t.Fatal("debugger exit replaced the console or left a stale watch result")
+	}
+}

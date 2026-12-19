@@ -229,20 +229,31 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 	// for maximize below 176 points.
 	narrowConsole := id == itemScience && !c.AtLeast(ui.Width(sciencework.ConsoleActionsMinWidth))
 	compact := id != itemScience && !c.AtLeast(ui.Width(176)) || narrowConsole
-	picker := id != itemScience && len(peers) > 1 && !c.AtLeast(ui.Width(reserve+58*float32(len(peers))))
-	if picker {
-		title := labels[selected]
-		if ui.Select(c.Part("tabs"), &selected, indexRange(len(labels)), func(i int) string { return labels[i] }).
-			Label(title).Height(shellHideSize).Grow(1).Basis(0).MinWidth(0).Changed() {
-			c.After(func() { a.selectScienceTool(p, peers[selected]) })
+	// In the smallest dock a row of tabs and the status label would
+	// squeeze each other down to empty chips. Keep a single pane picker
+	// and the status indicator together beside the menu.
+	compactStatus := narrowConsole && !c.AtLeast(ui.Width(176))
+	picker := len(peers) > 1 && (compactStatus || id != itemScience && !c.AtLeast(ui.Width(reserve+58*float32(len(peers)))))
+	contents := func() {
+		if picker {
+			title := labels[selected]
+			if ui.Select(c.Part("tabs"), &selected, indexRange(len(labels)), func(i int) string { return labels[i] }).
+				Label(title).Height(shellHideSize).Grow(1).Basis(0).MinWidth(0).EllipsisTooltip(true).Changed() {
+				c.After(func() { a.selectScienceTool(p, peers[selected]) })
+			}
+		} else {
+			a.toolTabsWith(c.Part("tabs"), selected, labels, func(i int) { a.selectScienceTool(p, peers[i]) })
 		}
-	} else {
-		a.toolTabsWith(c.Part("tabs"), selected, labels, func(i int) { a.selectScienceTool(p, peers[i]) })
+		if id == itemScience {
+			a.scienceSessionActions(c, p, !narrowConsole, compactStatus)
+		} else if !picker {
+			ui.Spacer(c)
+		}
 	}
-	if id == itemScience {
-		a.scienceSessionActions(c, p, !narrowConsole)
-	} else if !picker {
-		ui.Spacer(c)
+	if compactStatus {
+		ui.Row(c.Part("current")).Grow(1).Basis(0).MinWidth(0).Height(shellHideSize).Items(ui.Center).Gap(4).Children(contents)
+	} else {
+		contents()
 	}
 	if reopen && !compact {
 		if _, clicked := a.toolIconButton(c.Part("table"), i18n.Shared(lang, "desktop.science.reopenTable"), icons.History, false, false); clicked {

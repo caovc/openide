@@ -23,7 +23,11 @@ import (
 func scienceArkHarness(t *testing.T, bundled bool) (*harness, *headless.Session) {
 	t.Helper()
 	prefs, root := store.At(t.TempDir()), t.TempDir()
-	if err := prefs.Save(settingsFile, settings{Theme: themeChoice("dark"), Language: "zh-Hans"}); err != nil {
+	initial := settings{Theme: themeChoice("dark"), Language: "zh-Hans"}
+	// The DAP-only fixture has no installed console approval. Opening the
+	// project can reload preferences, so persist its opt-out from the start.
+	initial.Science.DisableRAutoStart = !bundled
+	if err := prefs.Save(settingsFile, initial); err != nil {
 		t.Fatal(err)
 	}
 	pluginRoot := t.TempDir()
@@ -49,9 +53,9 @@ func scienceArkHarness(t *testing.T, bundled bool) (*harness, *headless.Session)
 		if err := pluginstate.New(prefs).SetEnabled(manifest.ID, true); err != nil {
 			t.Fatal(err)
 		}
-		previous := buildprocess.StopGrace()
-		t.Cleanup(func() { buildprocess.SetStopGrace(previous) })
 	}
+	previous := buildprocess.StopGrace()
+	t.Cleanup(func() { buildprocess.SetStopGrace(previous) })
 	options := Options{
 		Kernel:       &testKernel{Client: core.NewClient()},
 		PluginKernel: &testKernel{Client: core.NewClient()},
@@ -67,16 +71,12 @@ func scienceArkHarness(t *testing.T, bundled bool) (*harness, *headless.Session)
 		}
 		return window.Driver(), window.Close, nil
 	})
-	if !bundled {
-		// The DAP-only fixture has no installed console approval.
-		h.app.settings.Science.DisableRAutoStart = true
-		// App.Run normally loads Core's stop grace. Allow the adapter to
-		// reap its Ark process on exit, rerun and trust revocation.
-		h.app.refreshStopGrace()
-		awaitStateWithin(t, h, 20*time.Second, "Core's process exit grace", func() bool {
-			return h.app.stopTime.Load() != nil && buildprocess.StopGrace() > 0
-		})
-	}
+	// App.Run normally loads Core's stop grace. Allow both the installed
+	// and the bundled adapter to reap Ark on exit, rerun or trust revocation.
+	h.app.refreshStopGrace()
+	awaitStateWithin(t, h, 20*time.Second, "Core's process exit grace", func() bool {
+		return h.app.stopTime.Load() != nil && buildprocess.StopGrace() > 0
+	})
 	if bundled {
 		// The harness constructs a driver without calling App.Run.
 		h.app.startPluginInventory()
@@ -247,11 +247,12 @@ cat("complete!\n")
 		return false
 	})
 	capture("openide-r-debug-warning.png")
+	// Check before revoking trust, which can reset the startup state.
+	if !a.settings.Science.DisableRAutoStart || p.science.client != nil || p.scienceLayout.rStartAttempted {
+		t.Fatal("independent debug sessions must respect the console startup opt-out")
+	}
 	a.applyProjectTrust(p, false)
 	if state.activeSession() != nil || len(state.breakpoints[d.path]) != 1 {
 		t.Fatal("revoking trust must end the debugger without discarding breakpoints")
-	}
-	if p.science.client != nil {
-		t.Fatal("debugger unexpectedly started the interactive console")
 	}
 }

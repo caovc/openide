@@ -75,9 +75,7 @@ score(8)
 		t.Fatalf("before launch expected pending R breakpoints: %+v", marks)
 	}
 	capture("openide-r-breakpoints-pending.png")
-	if !a.debugScienceFile(p, doc) {
-		t.Fatal("the R file did not enter the debugger")
-	}
+	click("desktop.science.debug")
 	wait("Ark to stop on the multiline expression", func() bool {
 		return d.state == "paused" && doc.debugGutter.execution == 2 && len(doc.debugGutter.shown) == len(requested)
 	})

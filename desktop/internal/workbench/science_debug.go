@@ -1,6 +1,9 @@
 package workbench
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 
@@ -51,6 +54,55 @@ func (a *App) debugScienceFile(p *project, d *document) bool {
 func canDebugScienceFile(p *project, d *document) bool {
 	provider := scienceSource(p, d)
 	return provider == &integrations.R && provider.DebugAdapterID != ""
+}
+
+// Reject an unavailable R launch before saving unrelated editor buffers.
+// Rerun checks the original script again, even after another tab was opened.
+// The adapter still resolves and checks the paths at the point of use.
+func (a *App) checkScienceDebugTarget(p *project, start debugStart) bool {
+	if start.request != "launch" || start.adapter.Declaration.AdapterID != integrations.R.DebugAdapterID {
+		return false
+	}
+	if p.debug.preparing || p.debug.activeSession() != nil {
+		return true
+	}
+	root, revision := p.root, p.trust.revision
+	p.debug.preparing = true
+	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
+		valid := scienceDebugScript(root, start.targetPath) && ctx.Err() == nil
+		return func(a *App) {
+			p.debug.preparing = false
+			if a.project != p || p.trust.revision != revision || !p.trust.allowed() || p.debug.activeSession() != nil {
+				return
+			}
+			if !valid {
+				p.debug.failure = i18n.Shared(a.language(), "desktop.science.debug.scriptRequired")
+				return
+			}
+			a.saveDebugDocuments(p, start)
+		}
+	})
+	return true
+}
+
+func scienceDebugScript(root, script string) bool {
+	if !filepath.IsAbs(script) || integrations.ForSource(script) != &integrations.R {
+		return false
+	}
+	base, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return false
+	}
+	target, err := filepath.EvalSymlinks(script)
+	if err != nil || integrations.ForSource(target) != &integrations.R {
+		return false
+	}
+	rel, err := filepath.Rel(base, target)
+	if err != nil || !filepath.IsLocal(rel) {
+		return false
+	}
+	info, err := os.Stat(target)
+	return err == nil && info.Mode().IsRegular()
 }
 
 // The debugger owns a separate R process, even when no interactive

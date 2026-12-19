@@ -150,6 +150,13 @@ func (a *App) saveAndBeginDebug(p *project, start debugStart) {
 		a.requireProjectTrust(p, func() { a.saveAndBeginDebug(p, start) })
 		return
 	}
+	if a.checkScienceDebugTarget(p, start) {
+		return
+	}
+	a.saveDebugDocuments(p, start)
+}
+
+func (a *App) saveDebugDocuments(p *project, start debugStart) {
 	if !a.projectHasPendingWrites(p) {
 		a.beginDebug(p, start)
 		return

@@ -11,6 +11,11 @@
       }
     },
     {
+      "id": "desktop.science.debug.scriptRequired",
+      "description": "An R debugger launch or rerun requires an existing project script",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.debug.activeFrame",
       "description": "The R debugger runs in a separate session from the interactive R console",
       "platforms": ["desktop"],
@@ -23,10 +28,12 @@
   "locales": {
     "en-US": {
       "desktop.debug.activeFrame": "Frame {number} · {name}",
+      "desktop.science.debug.scriptRequired": "To debug R, open a saved .R or .Rscript file inside this project.",
       "desktop.science.debug.activeFrame": "Separate R session · Frame {number} · {name}"
     },
     "zh-CN": {
       "desktop.debug.activeFrame": "栈帧 {number} · {name}",
+      "desktop.science.debug.scriptRequired": "请打开当前项目中已保存的 .R 或 .Rscript 文件后再调试。",
       "desktop.science.debug.activeFrame": "独立 R 会话 · 栈帧 {number} · {name}"
     }
   }

@@ -17,12 +17,14 @@ type scienceHeaderButton struct {
 	run               func()
 }
 
-func (a *App) scienceSessionActions(c ui.C, p *project, showButtons bool) {
+func (a *App) scienceSessionActions(c ui.C, p *project, showButtons, compactStatus bool) {
 	s, lang := &p.science, a.language()
 	// The console tab already names its language, including layout previews.
 	provider := p.scienceProfile()
 	if provider != s.active() {
-		ui.Spacer(c)
+		if !compactStatus {
+			ui.Spacer(c)
+		}
 		return
 	}
 	status, color := i18n.Shared(lang, "desktop.science.notStarted"), a.colors.Subtle
@@ -37,6 +39,14 @@ func (a *App) scienceSessionActions(c ui.C, p *project, showButtons bool) {
 	}
 	if label := a.rSessionHeader(lang, s, status); label != "" {
 		status = label
+	}
+	if compactStatus {
+		ui.Row(c).Size(13, shellHideSize).Shrink(0).Center().
+			HitWith(ui.ID(c.Part("status")), status, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true}).
+			Tooltip(status).Children(func() {
+			ui.Icon(c, icons.CircleDot).Size(13, 13).Color(color)
+		})
+		return
 	}
 	ui.Icon(c, icons.CircleDot).Size(13, 13).Color(color)
 	ui.Text(c, status).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Ellipsis()
