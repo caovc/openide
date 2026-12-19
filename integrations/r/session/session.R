@@ -5189,7 +5189,7 @@ local({
       stop(message, call. = FALSE)
     }
     if (!import_header(request) || length(request[["naStrings"]]) ||
-        any(c("delimiter", "decimal", "skip", "sheet", "range", "colClasses", "catalog", "catalogFile") %in% names(request))) {
+        any(c("delimiter", "decimal", "skip", "sheet", "range", "colClasses", "catalog") %in% names(request))) {
       stop("Statistical files use their stored column definitions")
     }
     sample_n <- import_sample_size(request)
@@ -5201,6 +5201,19 @@ local({
       encoding <- tryCatch(import_encoding(request), error = function(e) {
         fail("Unknown import encoding", "importHavenEncoding")
       })
+    }
+    catalog <- catalog_encoding <- NULL
+    if ("catalogFile" %in% names(request)) {
+      catalog <- request[["catalogFile"]]
+      if (!project_plot_file(catalog) || grepl(":", catalog, fixed = TRUE) ||
+          !grepl("\\.sas7bcat$", catalog, ignore.case = TRUE)) {
+        fail("Choose a SAS format catalog in the project", "importCatalogPath")
+      }
+    }
+    if ("catalogEncoding" %in% names(request)) {
+      if (is.null(catalog)) fail("Choose a SAS format catalog first", "importCatalogPath")
+      catalog_encoding <- tryCatch(import_encoding(list(encoding = request[["catalogEncoding"]])),
+        error = function(e) fail("Unknown catalog encoding", "importCatalogEncoding"))
     }
     full <- file.path(project, relative)
     size <- suppressWarnings(file.size(full))
@@ -5216,6 +5229,18 @@ local({
     args <- list(bytes, .name_repair = "minimal")
     if (!is.null(encoding)) args$encoding <- encoding
     if (reader == "read_sav") args$user_na <- TRUE
+    # Never search for a sibling catalog. Only the explicitly selected
+    # project file is read, under the same byte budget as the dataset.
+    if (!is.null(catalog)) {
+      source <- file.path(project, catalog)
+      available <- suppressWarnings(file.size(source))
+      if (!is.finite(available) || available <= 0) fail("Cannot read the SAS format catalog", "importCatalogRead")
+      if (available > import_byte_limit - size) fail("SAS files exceed 8 MiB in total", "importCatalogLimit")
+      blob <- tryCatch(readBin(source, "raw", n = available + 1L), error = function(e) NULL)
+      if (length(blob) != available) fail("Cannot read the SAS format catalog", "importCatalogRead")
+      args$catalog_file <- blob
+      if (!is.null(catalog_encoding)) args$catalog_encoding <- catalog_encoding
+    }
     # ReadStat can return strings marked UTF-8 even when their bytes are
     # invalid. JSON would show replacement characters and R would retain
     # unreadable text. Check value-label names as well as stored values.
@@ -5230,6 +5255,7 @@ local({
         base::as.data.frame(value, optional = TRUE, stringsAsFactors = FALSE)
       }, warning = function(w) NULL, error = function(e) NULL)
       if (!is.data.frame(frame) || !ncol(frame) || nrow(frame) > rows || anyNA(names(frame))) {
+        if (!is.null(catalog)) fail("Cannot read the SAS data and format catalog", "importCatalogRead")
         fail("Cannot read the statistical data file")
       }
       if (ncol(frame) > import_column_limit) fail("Import file exceeds 256 columns", "importHavenLimit")
@@ -5257,10 +5283,17 @@ local({
       column_header(names(frame)[[j]], .subset2(frame, j), NULL, j)
     })
     call <- paste0("base::as.data.frame(haven::", reader, "(", r_quote(paste0("./", relative)),
+                   if (!is.null(catalog)) paste0(", catalog_file = ", r_quote(paste0("./", catalog))),
                    if (!is.null(encoding)) paste0(", encoding = ", r_quote(encoding)),
+                   if (!is.null(catalog_encoding)) paste0(", catalog_encoding = ", r_quote(catalog_encoding)),
                    if (reader == "read_sav") ", user_na = TRUE",
                    ', .name_repair = "minimal"), optional = TRUE, stringsAsFactors = FALSE)')
     payload <- list(code = import_assignment(object_name, call), columns = columns)
+    if (!is.null(catalog)) {
+      matched <- sum(vapply(frame, function(x) length(attr(x, "labels", exact = TRUE)) > 0L, logical(1L)))
+      if (!matched) fail("No value labels matched this dataset", "importCatalogNoMatch")
+      payload$catalogColumns <- matched
+    }
     if (commit) {
       payload$rowCount <- nrow(frame)
       payload$columnCount <- width
@@ -5283,6 +5316,11 @@ local({
   publish_import <- function(request, commit) {
     relative <- text_field(request[["path"]], required = TRUE)
     if (!project_plot_file(relative)) stop("Import file must be a regular file inside the project")
+    if (grepl("\\.sas7bcat$", relative, ignore.case = TRUE) ||
+        (any(c("catalogFile", "catalogEncoding") %in% names(request)) &&
+         !grepl("\\.sas7bdat$", relative, ignore.case = TRUE))) {
+      stop("SAS format catalogs require a .sas7bdat dataset")
+    }
     if (grepl("\\.(xlsm|xlsb)$", relative, ignore.case = TRUE)) stop("This Excel format is not supported")
     if (grepl("\\.(xls|xlsx)$", relative, ignore.case = TRUE)) {
       publish_excel(request, commit, relative)

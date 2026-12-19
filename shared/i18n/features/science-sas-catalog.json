@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.sasCatalog.choose",
+      "description": "R file import. Choose a SAS format catalog",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sasCatalog.title",
+      "description": "R file import. Format catalog",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sasCatalog.optional",
+      "description": "R file import. Optional",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sasCatalog.hint",
+      "description": "R file import. Choose a local .sas7bcat file to attach matching value labels. Leave it empty to read only the dataset.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sasCatalog.remove",
+      "description": "R file import. Remove format catalog",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sasCatalog.encoding",
+      "description": "R file import. Catalog encoding",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sasCatalog.inherit",
+      "description": "R file import. Same as data",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sasCatalog.matched",
+      "description": "R file import. Columns with value labels from this catalog · {count}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.sasCatalog.invalid",
+      "description": "R file import. Choose a .sas7bcat file inside this project. Links are not allowed.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sasCatalog.read",
+      "description": "R file import. haven could not read the SAS files together. Check the format catalog and both encodings.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sasCatalog.encodingError",
+      "description": "R file import. Enter a supported catalog encoding or leave it blank to use the data encoding.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sasCatalog.limit",
+      "description": "R file import. The SAS dataset and format catalog must total 8 MiB or less.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.sasCatalog.noMatch",
+      "description": "R file import. No value labels match this dataset. Choose another catalog or remove it to import the data alone.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.sasCatalog.choose": "Choose a SAS format catalog",
+      "desktop.science.sasCatalog.title": "Format catalog",
+      "desktop.science.sasCatalog.optional": "Optional",
+      "desktop.science.sasCatalog.hint": "Choose a local .sas7bcat file to attach matching value labels. Leave it empty to read only the dataset.",
+      "desktop.science.sasCatalog.remove": "Remove format catalog",
+      "desktop.science.sasCatalog.encoding": "Catalog encoding",
+      "desktop.science.sasCatalog.inherit": "Same as data",
+      "desktop.science.sasCatalog.matched": "Columns with value labels from this catalog · {count}",
+      "desktop.science.sasCatalog.invalid": "Choose a .sas7bcat file inside this project. Links are not allowed.",
+      "desktop.science.sasCatalog.read": "haven could not read the SAS files together. Check the format catalog and both encodings.",
+      "desktop.science.sasCatalog.encodingError": "Enter a supported catalog encoding or leave it blank to use the data encoding.",
+      "desktop.science.sasCatalog.limit": "The SAS dataset and format catalog must total 8 MiB or less.",
+      "desktop.science.sasCatalog.noMatch": "No value labels match this dataset. Choose another catalog or remove it to import the data alone."
+    },
+    "zh-CN": {
+      "desktop.science.sasCatalog.choose": "选择 SAS 格式目录文件",
+      "desktop.science.sasCatalog.title": "格式目录",
+      "desktop.science.sasCatalog.optional": "可选",
+      "desktop.science.sasCatalog.hint": "选择项目中的 .sas7bcat 文件以读取匹配的值标签。留空时仅读取数据集。",
+      "desktop.science.sasCatalog.remove": "移除格式目录",
+      "desktop.science.sasCatalog.encoding": "目录编码",
+      "desktop.science.sasCatalog.inherit": "沿用数据编码",
+      "desktop.science.sasCatalog.matched": "匹配到值标签的列数 · {count}",
+      "desktop.science.sasCatalog.invalid": "请选择当前项目内的 .sas7bcat 文件。不能使用链接。",
+      "desktop.science.sasCatalog.read": "haven 无法一起读取这两个 SAS 文件，请检查格式目录及两处编码。",
+      "desktop.science.sasCatalog.encodingError": "请输入受支持的格式目录编码，或留空沿用数据编码。",
+      "desktop.science.sasCatalog.limit": "SAS 数据集与格式目录的总大小不能超过 8 MiB。",
+      "desktop.science.sasCatalog.noMatch": "该格式目录中没有匹配此数据集的值标签。请选择其他目录，或移除目录后单独导入数据集。"
+    }
+  }
+}

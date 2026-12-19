@@ -19,6 +19,7 @@ func TestVisualScienceImport(t *testing.T) {
 	}
 	for _, tc := range []struct{ theme, language, path, script string }{
 		{"light", "zh-Hans", "subjects.sas7bdat", scienceHavenFixture},
+		{"dark", "zh-Hans", "answers.sas7bdat", scienceSASCatalogFixture(t)},
 		{"dark", "en-US", "visits.xpt", scienceHavenFixture},
 		{"light", "en-US", "penguins.csv", "write.csv(data.frame(species=rep(c('Adelie','Gentoo','Chinstrap'),10), island=rep(c('Dream','Biscoe','Dream'),10), bill_mm=seq(34.2,48.7,by=0.5), mass_g=rep(c(3750L,NA,4050L),10), included=rep(c(TRUE,FALSE),15)), 'penguins.csv', row.names=FALSE)"},
 		{"dark", "zh-Hans", "监测记录.xlsx", "if (!requireNamespace('readxl',quietly=TRUE)) quit(status=42L); stopifnot(file.copy(readxl::readxl_example('datasets.xlsx'),'监测记录.xlsx'))"},
@@ -37,6 +38,12 @@ func TestVisualScienceImport(t *testing.T) {
 				t.Fatalf("no sample for %s", tc.path)
 			}
 			codeLabel := h.shared("desktop.science.import.code")
+			if tc.path == "answers.sas7bdat" {
+				chooseScienceSASCatalog(t, h, filepath.Join(p.root, "formats.sas7bcat"))
+				if !d.ready() || d.preview.CatalogColumns != 1 || d.notice == "" {
+					t.Fatalf("missing catalog sample: %s", d.problem)
+				}
+			}
 			if tc.path == "weather.sqlite" {
 				h.click(center(h.popupHit(h.shared("ui.clear"))))
 				h.clickLabeled(h.shared("desktop.science.import.searchColumns"))

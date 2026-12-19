@@ -27,9 +27,13 @@ const (
 
 // Both entry points accept only project-relative file names. R checks the
 // actual file and its resolved path again when it opens it.
+func scienceImportLocal(path string) bool {
+	return filepath.IsLocal(path) && filepath.ToSlash(filepath.Clean(path)) == path &&
+		!strings.ContainsAny(path, "\\:") && strings.IndexFunc(path, unicode.IsControl) < 0
+}
+
 func scienceImportSource(path string) scienceImportKind {
-	if !filepath.IsLocal(path) || filepath.ToSlash(filepath.Clean(path)) != path ||
-		strings.ContainsAny(path, "\\:") || strings.IndexFunc(path, unicode.IsControl) >= 0 {
+	if !scienceImportLocal(path) {
 		return importUnsupported
 	}
 	switch strings.ToLower(filepath.Ext(path)) {
@@ -47,6 +51,7 @@ func scienceImportSource(path string) scienceImportKind {
 
 type scienceImportSettings struct {
 	path, name, delimiter, encoding, markers, sheet, cellRange, table string
+	catalogFile, catalogEncoding                                      string
 	skipRows, decimal                                                 string
 	header                                                            bool
 	limit                                                             int
@@ -154,6 +159,7 @@ func (d *scienceImportDraft) edited() bool {
 		return true
 	}
 	if old.delimiter != d.delimiter || old.header != d.header || old.sheet != d.sheet || old.cellRange != d.cellRange || old.skipRows != d.skipRows ||
+		old.catalogFile != d.catalogFile || old.catalogEncoding != d.catalogEncoding ||
 		old.encoding != d.encoding && scienceImportSource(d.path) == importHaven {
 		d.clearColumns()
 	}
@@ -216,6 +222,12 @@ func (d *scienceImportDraft) request(commit bool) datasession.Request {
 	switch kind {
 	case importHaven:
 		options = &datasession.ImportOptions{Header: true, NAStrings: []string{}, SampleRows: d.limit}
+		if d.catalogFile != "" {
+			if !d.acceptsSASCatalog(d.catalogFile) {
+				return datasession.Request{}
+			}
+			options.CatalogFile, options.CatalogEncoding = d.catalogFile, strings.TrimSpace(d.catalogEncoding)
+		}
 		if !strings.EqualFold(filepath.Ext(d.path), ".xpt") {
 			options.Encoding = strings.TrimSpace(d.encoding)
 		}
@@ -388,6 +400,10 @@ func (d *scienceImportDraft) acceptPreview(sample *datasession.ImportPreview, la
 		}
 	}
 	switch scienceImportSource(d.path) {
+	case importHaven:
+		if (sample.CatalogColumns > 0) != (d.catalogFile != "") || sample.CatalogColumns > len(sample.Columns) {
+			return false
+		}
 	case importDelimited:
 		// Freeze the concrete separator shown by the preview. A changed
 		// file must not silently trigger another guess at import time.
@@ -425,6 +441,9 @@ func (d *scienceImportDraft) acceptPreview(sample *datasession.ImportPreview, la
 	d.seen, d.sent = d.scienceImportSettings, d.scienceImportSettings
 	d.preview = sample
 	d.notice = scienceImportIntegerNotice(lang, sample)
+	if sample.CatalogColumns > 0 && d.catalogFile != "" {
+		d.notice = i18n.SharedFormat(lang, "desktop.science.sasCatalog.matched", map[string]string{"count": strconv.Itoa(sample.CatalogColumns)})
+	}
 	d.grid.accept(&datasession.Table{Name: d.name, Rows: sample.Rows, Columns: sample.Columns, Total: sample.Sampled, TotalColumns: len(sample.Columns)}, datasession.Request{}, lang)
 	d.grid.columns[0].Title = i18n.Shared(lang, "desktop.scienceGrid.index")
 	for i := 1; i < len(d.grid.columns); i++ {
@@ -499,6 +518,16 @@ func (a *App) receiveScienceImport(p *project, req datasession.Request, r datase
 			d.problem = i18n.Shared(lang, "desktop.science.haven.limit")
 		case r.ErrorCode == "importHavenEncoding":
 			d.problem = i18n.Shared(lang, "desktop.science.haven.encoding")
+		case r.ErrorCode == "importCatalogPath":
+			d.problem = i18n.Shared(lang, "desktop.science.sasCatalog.invalid")
+		case r.ErrorCode == "importCatalogRead":
+			d.problem = i18n.Shared(lang, "desktop.science.sasCatalog.read")
+		case r.ErrorCode == "importCatalogEncoding":
+			d.problem = i18n.Shared(lang, "desktop.science.sasCatalog.encodingError")
+		case r.ErrorCode == "importCatalogLimit":
+			d.problem = i18n.Shared(lang, "desktop.science.sasCatalog.limit")
+		case r.ErrorCode == "importCatalogNoMatch":
+			d.problem = i18n.Shared(lang, "desktop.science.sasCatalog.noMatch")
 		case r.ErrorCode == "connectionSchemaChanged":
 			d.disconnect()
 			d.problem = i18n.Shared(lang, "desktop.science.import.schemaChanged")

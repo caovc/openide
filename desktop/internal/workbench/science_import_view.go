@@ -36,7 +36,7 @@ func (a *App) scienceImportTreeMenu(c ui.C, p *project, menu *ui.MenuItems, n *t
 	}
 }
 
-func (a *App) browseScienceImport(p *project, d *scienceImportDraft) {
+func (a *App) browseScienceImport(p *project, d *scienceImportDraft, catalog bool) {
 	if !a.canSendScienceImport(p, d) || d.db != nil {
 		return
 	}
@@ -44,6 +44,10 @@ func (a *App) browseScienceImport(p *project, d *scienceImportDraft) {
 	options := app.OpenFileOptions{
 		Title:   i18n.Shared(a.language(), "desktop.science.import.picker"),
 		Filters: []app.FileFilter{{Name: i18n.Shared(a.language(), "desktop.science.import.file"), Pattern: "*.csv;*.tsv;*.txt;*.psv;*.xls;*.xlsx;*.sqlite;*.sqlite3;*.db;*.sas7bdat;*.xpt;*.sav;*.zsav;*.dta"}},
+	}
+	if catalog {
+		options.Title = i18n.Shared(a.language(), "desktop.science.sasCatalog.choose")
+		options.Filters = []app.FileFilter{{Name: i18n.Shared(a.language(), "desktop.science.sasCatalog.title"), Pattern: "*.sas7bcat"}}
 	}
 	a.background(p, 0, func(ctx context.Context) func(*App) {
 		paths, err := app.OpenFiles(options)
@@ -66,6 +70,19 @@ func (a *App) browseScienceImport(p *project, d *scienceImportDraft) {
 			}
 			relative, err := filepath.Rel(p.root, paths[0])
 			path := filepath.ToSlash(relative)
+			if catalog {
+				if err != nil || !d.acceptsSASCatalog(path) {
+					a.operationRejected("science_import_browse", "invalid_catalog")
+					d.clearPreview()
+					d.problem = i18n.Shared(a.language(), "desktop.science.sasCatalog.invalid")
+					return
+				}
+				if d.catalogFile != path {
+					d.catalogFile, d.catalogEncoding = path, ""
+				}
+				a.previewScienceImport(p, d)
+				return
+			}
 			if err != nil || scienceImportSource(path) == importUnsupported {
 				a.operationRejected("science_import_browse", "invalid_source")
 				d.clearPreview()
@@ -106,7 +123,7 @@ func (a *App) scienceImportDialog(c ui.C, p *project) {
 					}
 				} else if ui.Button(c.Part("browse"), i18n.Shared(lang, "desktop.science.preferences.browse")).Outline().Icon(icons.FolderOpen).Disabled(busy).Clicked() {
 					a.performed("science.import.browse", surfaceButton)
-					c.After(func() { a.browseScienceImport(p, d) })
+					c.After(func() { a.browseScienceImport(p, d, false) })
 				}
 			})
 			ui.Row(c.Part("destination")).FillWidth().Shrink(0).Items(ui.Center).Gap(8).Children(func() {
@@ -124,7 +141,7 @@ func (a *App) scienceImportDialog(c ui.C, p *project) {
 					case importSQLite:
 						a.scienceImportCatalog(c, p, d, busy)
 					case importHaven:
-						submit = a.scienceHavenOptions(c, d, busy) || submit
+						submit = a.scienceHavenOptions(c, p, d, busy) || submit
 					default:
 						submit = a.scienceImportOptions(c, d, busy, height) || submit
 					}

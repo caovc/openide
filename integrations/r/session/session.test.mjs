@@ -4529,6 +4529,100 @@ test("haven import retains SPSS special missing values, Stata value labels and v
   }
 });
 
+test("haven import attaches only the chosen SAS catalog and reproduces value labels in code", async t => {
+  const { project, open } = fixture(t);
+  const { send, stop } = open();
+  const sidecar = "formats '研究'.SAS7BCAT";
+  try {
+    const setup = await send(execute(readFileSync(new URL("./testdata/sas-catalog.R", import.meta.url), "utf8")));
+    assert.ok(setup.ok, setup.error);
+    if (setup.output === "no haven") return t.skip("optional haven writer unavailable");
+    writeFileSync(join(project, sidecar), readFileSync(join(project, "formats.sas7bcat")));
+    const base = { path: "answers.sas7bdat", name: "answers", sampleRows: 2 };
+    const plain = await send({ ...base, op: "importPreview" });
+    assert.ok(plain.ok, plain.error);
+    assert.doesNotMatch(plain.importPreview.code, /catalog_file/);
+    assert.equal(plain.importPreview.catalogColumns, undefined);
+    assert.notEqual(plain.importPreview.columns[0].type, "haven_labelled");
+    const withLabels = { ...base, catalogFile: sidecar, catalogEncoding: "UTF-8" };
+    const sample = await send({ ...withLabels, op: "importPreview" });
+    assert.ok(sample.ok, sample.error);
+    assert.equal(sample.importPreview.sampled, 2);
+    assert.equal(sample.importPreview.truncated, true);
+    assert.equal(sample.importPreview.catalogColumns, 1);
+    assert.equal(sample.importPreview.columns[0].label, "Your answer");
+    assert.equal(sample.importPreview.columns[0].type, "haven_labelled");
+    assert.match(sample.importPreview.code, /catalog_file = /);
+    assert.match(sample.importPreview.code, /catalog_encoding = "UTF-8"/);
+    const committed = await send({ ...withLabels, op: "importData" });
+    assert.ok(committed.ok, committed.error);
+    assert.equal(committed.importPreview.rowCount, 3);
+    assert.equal(committed.importPreview.code, sample.importPreview.code);
+    const copied = await send(execute('expected <- answers; rm(answers)\n' + sample.importPreview.code +
+      '\nstopifnot(identical(answers,expected), identical(attr(answers$answer,"labels"), c(Yes=1,No=2)))'));
+    assert.ok(copied.ok, copied.error);
+    // Only the catalog uses Latin-1. Inheriting UTF-8 from the data file
+    // would leave an invalid label name, even though all values are numeric.
+    const latin = readFileSync(join(project, sidecar));
+    const label = latin.indexOf("Yes");
+    assert.ok(label > 0);
+    latin[label + 1] = 0xe9;
+    writeFileSync(join(project, sidecar), latin);
+    const invalid = await send({ ...base, op: "importData", replace: true, catalogFile: sidecar, encoding: "UTF-8" });
+    assert.equal(invalid.ok, false);
+    const recovered = await send({ ...withLabels, op: "importPreview", encoding: "UTF-8", catalogEncoding: "latin1", name: "decoded" });
+    assert.ok(recovered.ok, recovered.error);
+    const decoded = await send(execute(recovered.importPreview.code +
+      '\nstopifnot(identical(names(attr(decoded$answer,"labels")), c("Yés","No")))'));
+    assert.ok(decoded.ok, decoded.error);
+    writeFileSync(join(project, sidecar), "broken");
+    const failed = await send({ ...withLabels, op: "importData", replace: true });
+    assert.equal(failed.ok, false);
+    assert.equal(failed.errorCode, "importCatalogRead");
+    const untouched = await send(execute("stopifnot(identical(answers,expected))"));
+    assert.ok(untouched.ok, untouched.error);
+  } finally { await stop(); }
+});
+
+test("haven import rejects unsafe or unmatched SAS catalogs before replacing data", async t => {
+  const { project, open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    const setup = await send(execute(readFileSync(new URL("./testdata/sas-catalog.R", import.meta.url), "utf8")));
+    assert.ok(setup.ok, setup.error);
+    if (setup.output === "no haven") return t.skip("optional haven writer unavailable");
+    const other = await send(execute('original <- 17L; other <- data.frame(x=c(1,2));' +
+      'suppressWarnings(haven::write_sas(other,"other.sas7bdat")); haven::write_xpt(other,"other.xpt")'));
+    assert.ok(other.ok, other.error);
+    const catalogFile = "formats.sas7bcat";
+    writeFileSync(join(project, "large.sas7bcat"), Buffer.alloc(8 * 1024 * 1024));
+    writeFileSync(join(project, "other.csv"), "x\n1\n2\n");
+    writeFileSync(join(dirname(project), "secret.sas7bcat"), readFileSync(join(project, catalogFile)));
+    if (process.platform !== "win32") symlinkSync(catalogFile, join(project, "alias.sas7bcat"));
+    const req = { op: "importData", name: "original", replace: true, path: "answers.sas7bdat" };
+    for (const [extra, code] of [
+      [{ catalogEncoding: "UTF-8" }, "importCatalogPath"],
+      [{ catalogFile, catalogEncoding: "not an encoding" }, "importCatalogEncoding"],
+      [{ catalogFile: "../secret.sas7bcat" }, "importCatalogPath"],
+      [{ catalogFile: "alias.sas7bcat" }, "importCatalogPath"],
+      [{ catalogFile: "https://example.invalid/f.sas7bcat" }, "importCatalogPath"],
+      [{ catalogFile: "answers.sas7bdat" }, "importCatalogPath"],
+      [{ catalogFile: 7 }, "importCatalogPath"],
+      [{ catalogFile: "large.sas7bcat" }, "importCatalogLimit"],
+      [{ catalogFile, path: "other.sas7bdat" }, "importCatalogNoMatch"],
+      [{ catalogFile, path: "other.csv" }], [{ catalogFile, path: "other.xpt" }], [{ path: catalogFile }],
+    ]) {
+      const reply = await send({ ...req, ...extra });
+      assert.equal(reply.ok, false, JSON.stringify(extra));
+      if (code) assert.equal(reply.errorCode, code);
+      assert.equal(reply.importPreview, undefined);
+      assert.equal(reply.imported, undefined);
+    }
+    const unchanged = await send(execute("stopifnot(identical(original,17L))"));
+    assert.ok(unchanged.ok, unchanged.error);
+  } finally { await stop(); }
+});
+
 test("haven import refuses invalid settings, damaged files and oversized data before replacement", t => {
   const { run, project } = fixture(t);
   writeFileSync(join(project, "large.xpt"), Buffer.alloc(8 * 1024 * 1024 + 1));

@@ -13,6 +13,9 @@ type ImportOptions struct {
 	Range      string   `json:"range,omitempty"`
 	Skip       int      `json:"skip,omitempty"`
 	SampleRows int      `json:"sampleRows,omitempty"`
+
+	CatalogFile     string `json:"catalogFile,omitempty"`
+	CatalogEncoding string `json:"catalogEncoding,omitempty"`
 }
 
 // ImportPreview is a bounded sample and an unevaluated expression. Successful
@@ -32,6 +35,8 @@ type ImportPreview struct {
 	Table       string      `json:"table"`
 	RowCount    int         `json:"rowCount"`
 	ColumnCount int         `json:"columnCount"`
+
+	CatalogColumns int `json:"catalogColumns,omitempty"`
 }
 
 // Connection is local to one R process. Closing returns its ID and open=false.
