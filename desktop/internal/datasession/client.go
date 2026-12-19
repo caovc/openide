@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -485,18 +486,72 @@ func (c *Client) exchangeInteractive(req Request, output func(string), input fun
 	return Response{}, io.ErrUnexpectedEOF
 }
 
+func validateTable(t *Table) error {
+	if t.SourceTotal != nil && *t.SourceTotal < t.Total {
+		return errors.New("invalid unfiltered row count")
+	}
+	if t.Offset < 0 || t.Total < t.Offset || t.Total-t.Offset < len(t.Rows) || t.ColumnOffset < 0 ||
+		t.TotalColumns < t.ColumnOffset || t.TotalColumns-t.ColumnOffset < len(t.Columns) || len(t.Rows) > 1000 || len(t.Columns) > 256 {
+		return errors.New("invalid table dimensions")
+	}
+	for _, r := range t.Rows {
+		if len(r) != len(t.Columns) {
+			return errors.New("invalid row width")
+		}
+	}
+	// Labels may repeat and older providers omit both arrays. When present,
+	// each must describe the same window, including after sorting.
+	if len(t.RowNames) != 0 && len(t.RowNames) != len(t.Rows) {
+		return errors.New("invalid table row names")
+	}
+	positions := t.SourceRows
+	if (len(positions) != 0 || t.DrillToken != "") && len(positions) != len(t.Rows) {
+		return errors.New("invalid table source mapping")
+	}
+	// Check uniqueness without changing display order. Ordinary ascending
+	// pages allocate nothing. The filtered total is not a source bound.
+	if !slices.IsSorted(positions) {
+		positions = slices.Clone(positions)
+		slices.Sort(positions)
+	}
+	for i, row := range positions {
+		if row < 1 || t.SourceTotal != nil && row > *t.SourceTotal || i > 0 && positions[i-1] == row {
+			return errors.New("invalid table source row")
+		}
+	}
+	if len(t.CellDetails) == 0 {
+		return nil
+	}
+	// Sparse details use local one-based coordinates, unlike source rows.
+	// One bit per cell costs at most 32 KiB under the page limits above.
+	cells := len(t.Rows) * len(t.Columns)
+	if len(t.CellDetails) > cells {
+		return errors.New("too many table cell details")
+	}
+	seen := make([]uint64, (cells+63)/64)
+	for _, d := range t.CellDetails {
+		if d.Row < 1 || d.Row > len(t.Rows) || d.Column < 1 || d.Column > len(t.Columns) {
+			return errors.New("invalid table cell position")
+		}
+		index := (d.Row-1)*len(t.Columns) + d.Column - 1
+		mask := uint64(1) << (index % 64)
+		if seen[index/64]&mask != 0 {
+			return errors.New("duplicate table cell detail")
+		}
+		seen[index/64] |= mask
+	}
+	return nil
+}
+
 func validate(dir string, reply *Response) error {
-	if t := reply.Table; t != nil {
-		if t.SourceTotal != nil && *t.SourceTotal < t.Total {
-			return errors.New("invalid unfiltered row count")
+	if reply.Table != nil {
+		if err := validateTable(reply.Table); err != nil {
+			return err
 		}
-		if t.Offset < 0 || t.Total < t.Offset || t.Total-t.Offset < len(t.Rows) || t.ColumnOffset < 0 || t.TotalColumns < t.ColumnOffset || t.TotalColumns-t.ColumnOffset < len(t.Columns) || len(t.Rows) > 1000 || len(t.Columns) > 256 {
-			return errors.New("invalid table dimensions")
-		}
-		for _, r := range t.Rows {
-			if len(r) != len(t.Columns) {
-				return errors.New("invalid row width")
-			}
+	}
+	if d := reply.Drill; d != nil && d.Table != nil {
+		if err := validateTable(d.Table); err != nil {
+			return err
 		}
 	}
 	if len(reply.Plots) == 0 && reply.Widget == "" && reply.PlotExport == "" {

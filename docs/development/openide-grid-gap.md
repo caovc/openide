@@ -2,7 +2,7 @@
 
 这份清单把 [R 工作流](openide-r-gap.md) 的 R-016 至 R-024、R-048、R-050 和 [SAS 工作流](openide-sas-gap.md) 的 SAS-003、007 至 011、019、022 拆到具体查数操作。每行可以独立登记缺陷。**优先验证显示的数据来自哪张表、哪个版本、哪几行和哪几列。**
 
-另见 [PyCharm 与 JetBrains 通用表格的 21 项对照](openide-jetbrains-grid-gap.md)及[配套 R 样例](openide-jetbrains-grid-demo.R)。跨列页定位、表内查找、按选区筛选、统计和比较的[回归命令](openide-jetbrains-grid-gap.md#回归入口)可一起运行。75 个 GRID 条目中，45 项已有、14 项部分实现、2 项缺失、14 项待验。
+另见 [PyCharm 与 JetBrains 通用表格的 21 项对照](openide-jetbrains-grid-gap.md)及[配套 R 样例](openide-jetbrains-grid-demo.R)。跨列页定位、表内查找、按选区筛选、统计和比较的[回归命令](openide-jetbrains-grid-gap.md#回归入口)可一起运行。75 个 GRID 条目中，46 项已有、14 项部分实现、2 项缺失、13 项待验。
 
 ## 复测入口
 
@@ -283,7 +283,7 @@ View(patients)
 | GRID-072 · P0 · 已有 [信任检查][science]、[R 对象读取][session] | 在未信任项目打开表，拒绝授权。对带读取计数器的活动绑定检查变量树与候选查询，等待中撤销信任。 | 拒绝后不启动解释器。浏览变量和取候选不触发活动绑定。已授权显式执行与被动浏览分开记录，撤销后不再写入旧结果。 |
 | GRID-073 · P0 · 已有 [工具解析][agent]、[批准测试][agent-tests] | 分别请求 `r_table`、`sas_table` 的一个有限窗口。核对项目、表名、行列范围、搜索、排序和是否展示。拒绝一次，批准一次。 | 获批后只返回指定页。静默读取不打开标签，展示请求只打开对应表。拒绝、项目切换、会话忙或关闭时不能误发到其他解释器。 |
 | GRID-074 · P1 · 已有 [工具参数][agent]、[协议][protocol] | 对带多值、区间和多级排序的视图，请求 Agent 读取同一筛选结果。 | [工具参数说明](../../integrations/agents/README.md)列出 8 项 AND 条件与 4 级排序。工具须显式传入条件，核对授权预览、匹配数及实际返回 id。旧服务缺少能力声明、列被拒或返回范围越界时不共享。 |
-| GRID-075 · P0 · 待验 [会话客户端][client]、[SAS 元数据][catalog] | 模拟少一格、多一列、负偏移、超过总数的页和与行数不匹配的行名。再测标签中有单引号、& 和 % 的列。 | 结构损坏时拒绝显示错位值。可选属性缺失按契约回退。SAS 标签和格式只能作显示或受控类型判断，不能拼作字段标识符或任意 SQL。 |
+| GRID-075 · P0 · 已有 [会话客户端][client]、[页校验测试][table-validation]、[SAS 元数据][catalog] | 对父表与下钻子表分别模拟缺格、额外列、负偏移、越界、行名数量不符、源行号重复和详情错位。用 [SAS 测试][sas-tests]核对带单引号、& 和 % 的标签。 | 结构错误在显示前被拒绝。允许重复行名、缺失的可选元数据和来源总数未知的筛选结果。源行号按原始表校验，详情按当前页的行列坐标校验。SAS 模拟工作区验证仅用已核验的字段名构造查询，标签和格式未拼入 SQL。 |
 
 ### 记录方法
 
@@ -298,6 +298,7 @@ View(patients)
 [cells]: ../../desktop/internal/workbench/science_grid_cells.go
 [cells-tests]: ../../desktop/internal/workbench/science_grid_cells_test.go
 [client]: ../../desktop/internal/datasession/client.go
+[table-validation]: ../../desktop/internal/datasession/table_validation_test.go
 [com]: ../../integrations/sas/tests/com.mjs
 [com-workspace]: ../../integrations/sas/ComWorkspace.cs
 [designer]: ../../integrations/sascode/query.go
