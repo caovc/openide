@@ -37,6 +37,7 @@ func TestForPath(t *testing.T) {
 		"App.jsx":                  "javascriptreact",
 		"vite.config.mjs":          "javascript",
 		"package.json":             "json",
+		"analysis.ipynb":           "json",
 		"tsconfig.json":            "jsonc",
 		"tsconfig.base.json":       "jsonc",
 		".eslintrc":                "jsonc",

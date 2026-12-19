@@ -381,7 +381,7 @@ var bundledLanguages = []Language{
 		FileNames:    []string{"tsconfig.json", "jsconfig.json", ".eslintrc.json", "devcontainer.json", ".devcontainer.json"},
 		FilePrefixes: []string{"tsconfig.", "jsconfig."},
 		Comments:     cComments, Brackets: jsonBrackets, AutoClosing: jsonClosing},
-	{ID: "json", Scope: "source.json", Rules: JSONRules, Extensions: []string{".json", ".bowerrc", ".har"},
+	{ID: "json", Scope: "source.json", Rules: JSONRules, Extensions: []string{".json", ".bowerrc", ".har", ".ipynb"},
 		Comments: cComments, Brackets: jsonBrackets, AutoClosing: jsonClosing},
 	{ID: "less", Extensions: []string{".less"}, Comments: cComments, Brackets: cBrackets, AutoClosing: cAutoClosing},
 	{ID: "lua", Scope: "source.lua", Rules: CodeRules, Extensions: []string{".lua"}, Comments: Comments{Line: "--", Block: Pair{"--[[", "]]"}},

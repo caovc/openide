@@ -416,6 +416,7 @@ icon_examples <- list(
 | FILE-02 | SAS 程序 | `SasScript` | 青色 S 文档，适用于 .sas。样式文件 .sass 仍沿用原有图标。 |
 | FILE-03 | RStudio 项目 | `RProject` | 蓝色 R 文件夹，适用于 .Rproj 项目文件。 |
 | FILE-04 | 表格数据文件 | `DataSet` | 绿色表格，适用于 .sas7bdat、.sas7bvew、.xpt、.parquet 和 .feather。 |
+| FILE-05 | Jupyter 笔记本 | `Notebook` | 橙色线圈本，适用于 .ipynb。单元格编辑器只运行声明为 R 的笔记本。 |
 
 沿用已有图形的文件包括 Markdown 文档（`.Rmd`、`.qmd`）、数据存储（`.rds`、`.rda`、`.RData`）、分隔文本（`.csv`、`.tsv`）、配置（`.Renviron`）、命令历史（`.Rhistory`）和依赖锁（`renv.lock`）。
 

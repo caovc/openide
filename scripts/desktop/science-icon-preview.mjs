@@ -214,7 +214,7 @@ function main() {
     read(join(root, "desktop/internal/icons", file))).join("\n"));
   const fileNotice = read(join(files, "NOTICE")).trimEnd();
   if (!fileNotice.includes("OpenIDE") || fileNotice.includes("--")) throw new Error("Invalid OpenIDE file icon NOTICE");
-  const glyphs = { RScript: "r-script", SasScript: "sas-script", RProject: "r-project", DataSet: "data-set" };
+  const glyphs = { RScript: "r-script", SasScript: "sas-script", RProject: "r-project", DataSet: "data-set", Notebook: "notebook" };
   for (const [name, base] of Object.entries(glyphs)) icons.set(name, filePair(base));
   const groups = parseGuide(read(join(root, guide)), icons);
   for (const [key, { rows }] of groups) {

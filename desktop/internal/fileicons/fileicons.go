@@ -28,6 +28,7 @@ const (
 	kindRProject
 	kindSASScript
 	kindDataSet
+	kindNotebook
 	// kindSwift identifies a Swift file.
 	kindSwift
 	// kindJava identifies a Java source file.
@@ -145,6 +146,7 @@ var kindIcons = [kindCount][2]*gfx.Icon{
 	kindRProject:       {&RProject, &RProjectDark},
 	kindSASScript:      {&SasScript, &SasScriptDark},
 	kindDataSet:        {&DataSet, &DataSetDark},
+	kindNotebook:       {&Notebook, &NotebookDark},
 	kindSwift:          {&SwiftLang, &SwiftLangDark},
 	kindJava:           {&Java, &JavaDark},
 	kindKotlin:         {&Kotlin, nil},
@@ -506,6 +508,8 @@ func fileKind(name string) kind {
 		return kindProperties
 	case "yml", "yaml":
 		return kindYAML
+	case "ipynb":
+		return kindNotebook
 	case "json", "json5", "jsonl", "jsonlines", "ndjson", "ldjson":
 		return kindJSON
 	case "db", "sqlite", "sqlite3", "sql", "mv":

@@ -2,14 +2,15 @@
   "id": "science-highlighting",
   "area": "数据科学",
   "group": "编辑器",
-  "capability": "使用内置的 TextMate 语法高亮 R、SAS 和包含 R 代码块的 R Markdown、Quarto 文件。",
+  "capability": "使用内置的 TextMate 语法高亮 R、SAS 和包含 R 代码块的 R Markdown、Quarto 文件。Jupyter .ipynb 在源码视图按 JSON 高亮，图标在浅深色主题下都使用独立矢量。",
   "owner": "OpenIDE",
-  "verification": "禁用语言插件后打开 R、Rmd、Qmd 和 SAS 文件，核对多行注释、字符串、宏变量、关键字、R 代码块和原有语言的颜色。",
+  "verification": "禁用语言插件后打开 R、Rmd、Qmd 和 SAS 文件，核对多行注释、字符串、宏变量、关键字、R 代码块和原有语言的颜色。检查大小写扩展名、图标映射和 JSON 源码高亮。",
   "notes": "高亮不依赖解释器或项目执行权限。SAS 代码高亮也可在 Windows 以外的平台使用。",
   "macos": {
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/fileicons/fileicons_test.go",
       "desktop/internal/editor/syntax/science_test.go",
       "desktop/internal/editor/syntax/language_test.go",
       "desktop/internal/editor/syntax/languages.go"
@@ -19,6 +20,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/fileicons/fileicons_test.go",
       "desktop/internal/editor/syntax/science_test.go",
       "desktop/internal/editor/syntax/language_test.go",
       "desktop/internal/editor/syntax/languages.go"
@@ -28,6 +30,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/fileicons/fileicons_test.go",
       "desktop/internal/editor/syntax/science_test.go",
       "desktop/internal/editor/syntax/language_test.go",
       "desktop/internal/editor/syntax/languages.go"
