@@ -1030,6 +1030,22 @@ local({
     get(name, envir = .GlobalEnv, inherits = FALSE)
   }
 
+  # as.character() uses 15 significant digits and honors OutDec. Keep
+  # the short form for common values. Only expand decimals that would not
+  # round-trip. The query generator embeds this helper for text comparisons.
+  decimal_text <- function(v) {
+    text <- base::as.character(v)
+    point <- base::getOption("OutDec", ".")
+    if (point != ".") text <- base::gsub(point, ".", text, fixed = TRUE)
+    if (base::is.double(v)) {
+      different <- base::which(base::is.finite(v) & base::as.numeric(text) != v)
+      if (base::length(different)) {
+        text[different] <- base::chartr(",", ".", base::sprintf("%.17g", v[different]))
+      }
+    }
+    text
+  }
+
   cell_text <- function(column) {
     # POSIXt otherwise omits the time on midnight-only pages. hms chooses
     # padding and fractional digits across a vector. Both must be stable when
@@ -1053,6 +1069,8 @@ local({
       }
       result[special] <- tokens
       result
+    } else if (is.double(column) && !is.object(column)) {
+      decimal_text(column)
     } else as.character(column)
     missing <- is.na(column)
     if (is.double(column)) missing <- missing & !is.nan(column)
@@ -1438,7 +1456,11 @@ local({
   }
 
   filter_matches <- function(column, filter) {
-    if (is_matrix(column) || (is.list(column) && !inherits(column, "POSIXlt"))) column <- cell_text(column)
+    # A factor created with addNA() can point at an NA level with a
+    # non-missing integer code. Use its displayed level for all predicates.
+    if (is.factor(column) || is_matrix(column) || (is.list(column) && !inherits(column, "POSIXlt"))) {
+      column <- cell_text(column)
+    }
     present <- !is.na(column)
     op <- filter$op
     if (op == "missing") return(!present)
@@ -1505,15 +1527,20 @@ local({
   # tightly than OR, so removing parentheses changes the row count.
   matching_rows <- function(x, rules, rows = NULL) {
     filters <- rules$filters
+    mask <- function(filter) {
+      matches <- filter_matches(table_column(x, filter$column, rows), filter)
+      expected <- if (is.null(rows)) table_nrow(x) else length(rows)
+      if (!is.logical(matches) || length(matches) != expected) stop("Invalid table column length")
+      if (anyNA(matches)) matches[is.na(matches)] <- FALSE
+      matches
+    }
     if (length(filters) && flat_and(filters)) {
       for (filter in filters) {
-        matches <- filter_matches(table_column(x, filter$column, rows), filter)
+        matches <- mask(filter)
         rows <- if (is.null(rows)) which(matches, useNames = FALSE) else rows[matches]
       }
     } else if (length(filters)) {
-      masks <- lapply(filters, function(filter) {
-        filter_matches(table_column(x, filter$column, rows), filter)
-      })
+      masks <- lapply(filters, mask)
       keep <- combine_filter_masks(filters, masks)
       rows <- if (is.null(rows)) which(keep, useNames = FALSE) else rows[keep]
     }
@@ -1637,14 +1664,14 @@ local({
       paste0("x[[", j, "L]]")
     }
     usable <- function(kind) kind %in% c("numeric", "character", "logical", "factor")
+    needs_decimals <- FALSE
     text_of <- function(j) {
       kind <- kinds[[j]]
       if (!usable(kind)) refuse_query()
       col <- col_at(j)
       if (kind == "numeric") {
-        return(paste0("base::local({ text <- base::as.character(", col,
-                      "); text[base::is.na(", col, ") & !base::is.nan(", col,
-                      ")] <- NA_character_; text })"))
+        needs_decimals <<- TRUE
+        return(paste0(".openide_decimal_text(", col, ")"))
       }
       paste0("base::as.character(", col, ")")
     }
@@ -1654,9 +1681,9 @@ local({
       if (!grepl(decimal, text, perl = TRUE)) stop("Expected a finite decimal number")
       value <- as.numeric(text)
       if (!is.finite(value)) stop("Expected a finite decimal number")
-      shown <- deparse(value)
-      if (length(shown) != 1L) stop("Expected a finite decimal number")
-      shown
+      # The grammar above permits only a decimal literal. Deparsing
+      # the double would round close values to the same expression.
+      text
     }
     r_chars <- function(values) {
       paste0("base::c(", paste(vapply(values, r_quote, character(1L)), collapse = ", "), ")")
@@ -1682,9 +1709,10 @@ local({
       if (!usable(kind)) refuse_query()
       col <- col_at(j)
       op <- filter$op
-      if (op == "missing") return(paste0("(base::is.na(", col, "))"))
-      if (op == "present") return(paste0("(!base::is.na(", col, "))"))
-      present <- paste0("!base::is.na(", col, ")")
+      tested <- if (kind == "factor") text_of(j) else col
+      if (op == "missing") return(paste0("(base::is.na(", tested, "))"))
+      if (op == "present") return(paste0("(!base::is.na(", tested, "))"))
+      present <- paste0("!base::is.na(", tested, ")")
       if (op %in% c("in", "not_in")) {
         selected <- paste0("base::enc2utf8(", text_of(j), ") %in% ", r_chars(filter$value))
         return(paste0("(", present, " & ", if (op == "not_in") "!", "(", selected, "))"))
@@ -1780,7 +1808,10 @@ local({
       sort_line <- paste0("rows <- rows[base::order(", paste(keys, collapse = ", "),
                           ", decreasing = base::c(", directions, "), method = \"radix\", na.last = TRUE)]")
     }
-    paste0("base::local({\n  x <- ", anchor_expr(anchor), "\n  ", rows,
+    helper <- if (needs_decimals) {
+      paste0("\n  .openide_decimal_text <- ", paste(deparse(decimal_text), collapse = "\n  "))
+    }
+    paste0("base::local({\n  x <- ", anchor_expr(anchor), helper, "\n  ", rows,
            if (!is.null(sort_line)) paste0("\n  ", sort_line),
            "\n  x[rows, , drop = FALSE]\n})")
   }
@@ -1804,7 +1835,8 @@ local({
       if (!length(rows)) next
       column <- table_column(x, j, rows)
       if (is.list(column) || is_matrix(column)) column <- cell_text(column)
-      choices <- cell_text(column)[!is.na(column)]
+      text <- cell_text(column)
+      choices <- text[!is.na(column) & !is.na(text)]
       choices <- setdiff(choices, values)
       if (nzchar(search)) choices <- choices[grepl(search, tolower(choices), fixed = TRUE)]
       for (choice in choices) {
@@ -1834,7 +1866,9 @@ local({
       return(.subset(x, index + (j - 1) * height))
     }
     column <- .subset2(x, j)
-    if (is.null(rows)) return(column)
+    # A matrix indexed with one subscript drops its shape. Check the
+    # original before a filter can turn a nested key into a flat vector.
+    if (is.null(rows) || nested_column(column)) return(column)
     if (is.object(column)) column[rows] else .subset(column, rows)
   }
 
@@ -1855,7 +1889,7 @@ local({
       kept <- values[finite]
       result$minimum <- unname(min(kept))
       result$maximum <- unname(max(kept))
-      result$mean <- sum(as.numeric(kept)) / valid_n
+      result$mean <- mean(kept)
       qs <- stats::quantile(kept, probs = c(0.25, 0.75), names = FALSE, type = 7L)
       q1 <- qs[[1L]]
       q3 <- qs[[2L]]
@@ -1971,17 +2005,6 @@ local({
     unname(column)
   }
 
-  # NA matches NA. NaN matches NaN. Those two are not the same stored value.
-  values_match <- function(a, b) {
-    pair <- if (is.double(a)) {
-      (a == b) | (is.na(a) & is.na(b) & (is.nan(a) == is.nan(b)))
-    } else {
-      (a == b) | (is.na(a) & is.na(b))
-    }
-    pair[is.na(pair)] <- FALSE
-    pair
-  }
-
   duplicate_key_columns <- function(request, width) {
     keys <- request[["keyColumns"]]
     if (is.null(keys)) {
@@ -2014,55 +2037,41 @@ local({
     n <- if (is.null(selected)) table_nrow(x) else length(selected)
     row_cap <- 100000L
     if (n > row_cap) return(list(rows = n, truncated = TRUE))
-    parts <- vector("list", length(columns))
-    for (i in seq_along(columns)) {
-      column <- profile_vector(x, columns[[i]], if (is.null(selected)) NULL else selected)
-      if (length(column) != n && !nested_column(column)) stop("Invalid table column length")
+    # Refine groups one key at a time. match() compares stored values,
+    # including NA versus NaN. Sorting the doubles directly puts both in
+    # the same bucket and can leave equal rows separated by other keys.
+    # Retain one group vector rather than a copy of every selected column.
+    groups <- integer(n)
+    for (j in columns) {
+      column <- profile_vector(x, j, selected)
+      if (nested_column(column)) return(list(rows = n, columns = length(columns), nested = TRUE))
+      if (length(column) != n) stop("Invalid table column length")
       stored <- stored_column(column)
-      if (is.null(stored)) return(list(rows = n, columns = length(columns), nested = TRUE))
       if (!typeof(stored) %in% c("logical", "integer", "double", "character")) {
         stop("Cannot compare this column")
       }
       if (length(stored) != n) stop("Invalid table column length")
-      parts[[i]] <- stored
+      if (n < 2L) next
+      key <- match(stored, stored)
+      ord <- order(groups, key, method = "radix")
+      left <- ord[-n]
+      right <- ord[-1L]
+      changed <- groups[left] != groups[right] | key[left] != key[right]
+      groups[ord] <- cumsum(c(TRUE, changed))
     }
-    if (n < 2L) {
-      return(list(rows = n, columns = length(columns), groups = 0L, extra = 0L,
-                  involved = 0L, duplicates = list()))
-    }
-    names(parts) <- NULL
-    ord <- do.call(order, c(parts, list(na.last = TRUE)))
-    same <- rep(FALSE, n)
-    left <- ord[-n]
-    right <- ord[-1L]
-    eq <- rep(TRUE, n - 1L)
-    for (col in parts) eq <- eq & values_match(col[left], col[right])
-    same[-1L] <- eq
-    positions <- if (is.null(selected)) seq_len(n) else unname(selected)
-    sorted_pos <- positions[ord]
-    group_cap <- 256L
+    sizes <- tabulate(groups)
+    repeated <- which(sizes > 1L)
+    if (length(repeated) > 256L) return(list(rows = n, truncated = TRUE))
     collected <- list()
-    over <- FALSE
-    i <- 1L
-    while (i <= n) {
-      j <- i
-      while (j < n && isTRUE(same[[j + 1L]])) j <- j + 1L
-      if (j > i) {
-        if (length(collected) >= group_cap) {
-          over <- TRUE
-          break
-        }
-        collected[[length(collected) + 1L]] <- unname(sort.int(sorted_pos[i:j]))
-      }
-      i <- j + 1L
+    if (length(repeated)) {
+      positions <- if (is.null(selected)) seq_len(n) else unname(selected)
+      # Stable radix order keeps the original row order inside each group.
+      rows <- positions[order(groups, method = "radix")]
+      ends <- cumsum(sizes)
+      collected <- lapply(repeated, function(id) rows[ends[id] - sizes[id] + seq_len(sizes[id])])
+      collected <- collected[order(vapply(collected, `[[`, integer(1L), 1L))]
     }
-    if (over) return(list(rows = n, truncated = TRUE))
-    if (length(collected) > 1L) {
-      firsts <- vapply(collected, function(rows) rows[[1L]], integer(1L))
-      collected <- collected[order(firsts)]
-    }
-    involved <- 0L
-    for (rows in collected) involved <- involved + length(rows)
+    involved <- sum(sizes[repeated])
     list(rows = n, columns = length(columns), groups = length(collected),
          extra = involved - length(collected), involved = involved,
          duplicates = lapply(collected, function(rows) list(rows = rows)))
@@ -6093,7 +6102,9 @@ local({
   }
 
   encode <- function(response) {
-    jsonlite::toJSON(response, auto_unbox = TRUE, na = "null", null = "null")
+    # Four decimal places (jsonlite's default) can reduce a complete
+    # column range to zero. Keep enough significant digits for doubles.
+    jsonlite::toJSON(response, auto_unbox = TRUE, digits = 17L, na = "null", null = "null")
   }
 
   # Include the host's marker and both line breaks, reserving CRLF on Windows.

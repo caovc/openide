@@ -1297,6 +1297,89 @@ test("four stable sort keys use absolute columns, independent directions and mis
   assert.equal(subset.table.total, 4);
 });
 
+test("table numeric values round-trip through the picker, copied filters and statistics", t => {
+  const { run } = fixture(t);
+  const setup = execute([
+    'options(OutDec = ",")',
+    'x <- data.frame(id = 1:4, v = c(1, 1.000000000000001, 1.25, NA_real_))',
+    'tiny <- data.frame(v = c(0.00001231, 0.00001235))',
+    'large <- data.frame(v = c(1e308, 1e308))',
+  ].join("\n"));
+  const sel = { name: "x", filters: [{ column: 2, op: "eq", value: "1.000000000000001" }] };
+  const [made, page, picker, filtered, copy, profile, range, large] = run(
+    setup,
+    { op: "table", name: "x" }, { op: "columnValues", name: "x", valueColumn: 2 },
+    { op: "table", ...sel }, { op: "queryCode", ...sel },
+    { op: "columnProfile", name: "tiny", profileColumn: 1 },
+    { op: "columnRange", name: "tiny", rangeColumn: 1 },
+    { op: "columnProfile", name: "large", profileColumn: 1 },
+  );
+  for (const reply of [made, page, picker, filtered, copy, profile, range, large]) assert.ok(reply.ok, reply.error);
+  assert.deepEqual(page.table.rows.map(row => row[1] === null ? null : Number(row[1])), [1, 1.000000000000001, 1.25, null]);
+  assert.equal(page.table.rows[2][1], "1.25");
+  assert.deepEqual(picker.values, page.table.rows.slice(0, 3).map(row => row[1]));
+  assert.deepEqual(filtered.table.rows.map(row => row[0]), ["2"]);
+  assert.equal(profile.columnProfile.minimum, 0.00001231);
+  assert.equal(profile.columnProfile.maximum, 0.00001235);
+  assert.equal(range.columnRange.minimum, 0.00001231);
+  assert.equal(large.columnProfile.mean, 1e308);
+  const membership = {name: "x", filters: [{column: 2, op: "in", values: [picker.values[1]]}]};
+  const search = {name: "x", query: picker.values[1]};
+  const [, picked, pickedCode, searched, searchCode] = run(setup, { op: "table", ...membership },
+    { op: "queryCode", ...membership }, { op: "table", ...search }, { op: "queryCode", ...search });
+  assert.deepEqual(picked.table.rows, filtered.table.rows);
+  assert.deepEqual(searched.table.rows, filtered.table.rows);
+  const [, ...replays] = run(setup, ...[copy, pickedCode, searchCode].map(
+    r => execute("cat((" + r.queryCode + ")$id)")));
+  for (const replay of replays) {
+    assert.ok(replay.ok, replay.error);
+    assert.equal(replay.output, "2");
+  }
+});
+
+test("an NA factor level never creates phantom rows, in any filter order", t => {
+  const { run } = fixture(t);
+  const setup = execute('x <- data.frame(k = addNA(factor(c("A", NA, "B"))), id = 1:3, row.names = c("a","b","c"))');
+  const gt = { column: 2, op: "gt", value: "0" };
+  const eq = { column: 1, op: "eq", value: "A" };
+  const missing = { name: "x", filters: [gt, {column: 1, op: "missing"}] };
+  const [, first, second, absent, choices, stats, copied] = run(setup,
+    { op: "table", name: "x", filters: [gt, eq] }, { op: "table", name: "x", filters: [eq, gt] },
+    { op: "table", ...missing }, { op: "columnValues", name: "x", valueColumn: 1 },
+    { op: "columnProfile", name: "x", profileColumn: 2, filters: [gt, eq] }, { op: "queryCode", ...missing });
+  for (const reply of [first, second, absent, choices, stats, copied]) assert.ok(reply.ok, reply.error);
+  assert.deepEqual(first.table.rows, [["A","1"]]);
+  assert.deepEqual(second.table.rows, first.table.rows);
+  assert.deepEqual(absent.table.rows, [[null,"2"]]);
+  assert.deepEqual(absent.table.rowNames, ["b"]);
+  assert.deepEqual(choices.values, ["A", "B"]);
+  assert.equal(stats.columnProfile.rows, 1);
+  const [, replay] = run(setup, execute("cat((" + copied.queryCode + ")$id)"));
+  assert.ok(replay.ok, replay.error);
+  assert.equal(replay.output, "2");
+});
+
+test("duplicate keys separate interleaved NA and NaN and reject nested filtered keys", t => {
+  const { run } = fixture(t);
+  const [, all, pairs, nested, frame] = run(
+    execute([
+      'x <- data.frame(k = rep(c(NA_real_, NaN), 4), b = rep(c(1,1,2,2), 2))',
+      'y <- data.frame(id = 1:2)',
+      'y$m <- I(matrix(c(3, 3, 4, 5), 2))',
+      'y$f <- I(data.frame(a = c(3, 3), b = c(4, 5)))',
+    ].join("\n")),
+    { op: "duplicateGroups", name: "x", keyColumns: [1] },
+    { op: "duplicateGroups", name: "x" },
+    ...[2, 3].map(j => ({ op: "duplicateGroups", name: "y", keyColumns: [j],
+      filters: [{ column: 1, op: "gt", value: "0" }] })),
+  );
+  for (const reply of [all, pairs, nested, frame]) assert.ok(reply.ok, reply.error);
+  assert.deepEqual(all.duplicateGroups.duplicates.map(g => g.rows), [[1,3,5,7], [2,4,6,8]]);
+  assert.deepEqual(pairs.duplicateGroups.duplicates.map(g => g.rows), [[1,5], [2,6], [3,7], [4,8]]);
+  assert.equal(nested.duplicateGroups.nested, true);
+  assert.equal(frame.duplicateGroups.nested, true);
+});
+
 test("typed filters combine with AND, exclude missing values and accept literal substrings", t => {
   const { run } = fixture(t);
   const request = { op: "table", name: "x", columnLimit: 1 };
