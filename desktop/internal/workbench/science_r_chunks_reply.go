@@ -3,7 +3,6 @@ package workbench
 import (
 	"errors"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
@@ -135,7 +134,10 @@ func scienceRChunkBatchEnabled(header, body string) bool {
 }
 
 func (run *scienceRChunkRun) lookup(reply datasession.Response) ([]datasession.RChunk, bool) {
-	line := run.snapshot.LineOf(run.caret) + 1
+	if run.all && run.op != "chunksAbove" {
+		return nil, false
+	}
+	line := scienceRChunkLookupLine(run.snapshot, run.caret, run.all)
 	if run.op == "chunkSource" {
 		item := reply.ChunkSource
 		if item == nil || item.Path != run.relative {
@@ -199,16 +201,12 @@ func (a *App) archiveScienceRChunk(p *project, client *datasession.Client, req d
 func (a *App) storeScienceRChunkResult(v *scienceRChunks, item datasession.RChunk, reply datasession.Response) bool {
 	lang := a.language()
 	omitted := i18n.Shared(lang, "desktop.science.truncated")
-	title := i18n.SharedFormat(lang, "desktop.science.chunk.result", map[string]string{"line": strconv.Itoa(item.Line)})
-	if item.Label != "" {
-		title += " · " + item.Label
-	}
-	scienceAppend(&v.result, title, omitted)
-	scienceAppend(&v.result, reply.Output, omitted)
-	scienceAppend(&v.result, reply.Log, omitted)
-	scienceAppend(&v.result, reply.Diagnostics, omitted)
-	v.addPlots(reply.Plots)
-	v.output.view.ScrollToEnd()
+	record := scienceRChunkRecord{line: item.Line, end: item.EndLine, plots: reply.Plots}
+	record.label, record.source = scienceRChunkLocation(item)
+	scienceAppend(&record.text, scienceRChunkTitle(lang, item.Line, record.label), omitted)
+	scienceAppend(&record.text, reply.Output, omitted)
+	scienceAppend(&record.text, reply.Log, omitted)
+	scienceAppend(&record.text, reply.Diagnostics, omitted)
 	if !reply.OK || reply.Interrupted || reply.Error != "" {
 		if reply.Error != "" {
 			if !reply.Interrupted {
@@ -220,14 +218,16 @@ func (a *App) storeScienceRChunkResult(v *scienceRChunks, item datasession.RChun
 				}
 				a.operationFailed("science_chunk", errors.New(reason))
 			}
-			scienceAppend(&v.result, "! "+reply.Error, omitted)
+			scienceAppend(&record.text, "! "+reply.Error, omitted)
 		}
-		v.errorLine = item.Line + 1
-		v.showPlot = false
-		v.releaseThumbnail()
-		return false
+		record.errorLine = record.source
 	}
-	return true
+	if v.history.put(record) {
+		v.showChunkOutput(0, omitted)
+	} else {
+		v.appendChunkOutput(record, omitted)
+	}
+	return record.errorLine == 0
 }
 
 // An ordinary execute still owns console history, plots, interruption,
@@ -269,7 +269,11 @@ func (a *App) receiveScienceRChunk(p *project, req datasession.Request, reply da
 		}
 		return
 	}
-	if a.selectedEditorDocument() != d || d.view.IsComposing() || d.dirty() || d.saving || d.conflicted {
+	// The client can be parked and restored before a reply arrives.
+	// Keep a completed block, but never resume a queue or start a render
+	// across a session switch or an outstanding close confirmation.
+	if run.generation != p.science.rGeneration || d.rSessionClosing || run.stopAfterBlock ||
+		a.selectedEditorDocument() != d || d.view.IsComposing() || d.dirty() || d.saving || d.conflicted {
 		return
 	}
 	if req.Op == "renderEngine" {
@@ -301,14 +305,16 @@ func (a *App) receiveScienceRChunk(p *project, req datasession.Request, reply da
 		}
 		if len(items) == 0 {
 			a.operationRejected("science_chunk", "no_code")
-			if req.Op == "chunksAbove" {
+			if run.all {
+				a.notify(i18n.Shared(lang, "desktop.science.chunkAll.none"))
+			} else if req.Op == "chunksAbove" {
 				a.notify(i18n.Shared(lang, "desktop.science.chunk.noneAbove"))
 			} else {
 				a.notify(i18n.Shared(lang, "desktop.science.chunk.noCode"))
 			}
 			return
 		}
-		v.clear()
+		v.beginChunkOutput(run.snapshot.LineOf(run.caret) + 1)
 		run.chunks = items
 	}
 	v.run = run

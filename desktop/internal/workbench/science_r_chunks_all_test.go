@@ -1,0 +1,162 @@
+package workbench
+
+import (
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/datasession"
+	"github.com/caovc/openide/desktop/internal/editor/rope"
+	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
+)
+
+// Keep the very last fence at EOF, with no trailing newline.
+const scienceRAllReport = "# Report\n" +
+	"```{r setup}\nturn <- if (exists('turn')) turn + 1 else 1\n```\n" +
+	"```{python}\nforeign <- 1\n```\n" +
+	"```{r manual, eval=FALSE}\nmanual <- 1\n```\n" +
+	"```{r summary}\nprint(turn + 40)\n```"
+
+func TestScienceRChunksAllLookup(t *testing.T) {
+	run := scienceRChunkRun{op: "chunksAbove", all: true, relative: "report.Rmd", snapshot: rope.FromString(scienceRAllReport)}
+	first := datasession.RChunk{Line: 2, EndLine: 4, Code: "turn <- if (exists('turn')) turn + 1 else 1"}
+	last := datasession.RChunk{Line: 11, EndLine: 13, Code: "print(turn + 40)"}
+	above := &datasession.ChunksAbove{Path: run.relative, Line: 14, Chunks: []datasession.RChunk{
+		first, {Line: 8, EndLine: 10, Code: "manual <- 1"}, last,
+	}}
+	reply := datasession.Response{OK: true, ChunksAbove: above}
+	if got, ok := run.lookup(reply); !ok || !slices.Equal(got, []datasession.RChunk{first, last}) {
+		t.Fatalf("whole-document run skipped the final fence or included disabled content: %+v", got)
+	}
+	run.all = false
+	if _, ok := run.lookup(reply); ok {
+		t.Fatal("Run Above accepted whole-document results at the beginning of the document")
+	}
+	run.all, above.Line = true, 1
+	if _, ok := run.lookup(reply); ok {
+		t.Fatal("Run All accepted a partial result for the cursor position")
+	}
+	above.Line, above.Chunks[2].Code = 14, "print(turn + 90)"
+	if got, ok := run.lookup(reply); ok || len(got) != 0 {
+		t.Fatal("a stale final body did not reject the entire run")
+	}
+}
+
+func TestScienceRChunksAllShortcutScope(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	p, d := openSyncDocumentText(t, h, h.app.project.root, "report.Rmd", scienceRAllReport)
+	h.app.applyProjectTrust(p, false)
+	h.redraw()
+	event := gfx.KeyEvent{Target: d.hit, Modifiers: ui.Primary | gfx.ModifierAlt, Text: "r"}
+	if event.Target.IsZero() {
+		t.Fatal("missing source editor")
+	}
+	original := d.path
+	for _, suffix := range []string{".ipynb", ".R", ".md"} {
+		d.path = original + suffix
+		if h.app.scienceRChunkShortcut(p, event) {
+			t.Fatalf("chunk shortcut intercepted %s", suffix)
+		}
+	}
+	d.path = original
+	if !h.app.scienceRChunkShortcut(p, event) || !p.trust.asking || p.science.client != nil {
+		t.Fatal("Run All did not check trust before starting R")
+	}
+	h.app.answerPrompt(nil)
+}
+
+func TestScienceRChunksAllStopAfterSwitchOrClose(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	a := h.app
+	p, d := openSyncDocumentText(t, h, a.project.root, "report.qmd", scienceRAllReport)
+	a.showScienceSessionProfile(p, &integrations.R)
+	if !a.selectScienceRDocumentSession(p, d) {
+		t.Fatal("missing dedicated session")
+	}
+	s := &p.science
+	client := datasession.New(p.ctx, &integrations.R, p.root)
+	s.client = client
+	t.Cleanup(func() { a.closeScience(p) })
+	v := &scienceRChunks{path: d.path, revision: d.view.Revision(), documentID: d.id, owner: client}
+	d.rChunks = v
+	first := datasession.RChunk{Line: 2, EndLine: 4, Code: "turn <- if (exists('turn')) turn + 1 else 1"}
+	last := datasession.RChunk{Line: 11, EndLine: 13, Code: "print(turn + 40)"}
+	arm := func() datasession.Request {
+		t.Helper()
+		anchor, caret := d.view.SelectionOffsets()
+		v.token++
+		v.beginChunkOutput(1)
+		v.run = &scienceRChunkRun{
+			generation: s.rGeneration, op: "execute", all: true, relative: "report.qmd",
+			anchor: anchor, caret: caret, snapshot: d.view.TextSnapshot(), chunks: []datasession.RChunk{first, last},
+		}
+		return datasession.Request{Op: "execute", Code: first.Code, ChunkToken: v.token, ChunkDocument: d.id}
+	}
+	finish := func(req datasession.Request, output string) {
+		t.Helper()
+		a.receiveScienceRChunk(p, req, datasession.Response{OK: true, Output: output}, nil)
+		if v.run != nil || s.busy || !strings.Contains(v.result, output) || !v.ownsActive(p, d) {
+			t.Fatal("a completed block was dropped or a second block started")
+		}
+	}
+	req := arm()
+	if !a.switchScienceRSession(p, 0) || !a.switchScienceRSession(p, 1) || s.client != client {
+		t.Fatal("did not restore the same dedicated client")
+	}
+	finish(req, "returned")
+	for _, backFirst := range []bool{false, true} {
+		req = arm()
+		if !a.confirmRDocumentClose(p, d) || !d.rSessionClosing {
+			t.Fatal("missing close prompt")
+		}
+		back := len(a.prompts.queue[0].actions) - 1
+		if backFirst {
+			a.answerPrompt(&back)
+		}
+		finish(req, "closed")
+		if !backFirst {
+			a.answerPrompt(&back)
+		}
+	}
+}
+
+func TestScienceRChunksAllSession(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("OPENIDE_TEST_R=1 runs an entire saved report with Ark")
+	}
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	p, d := openSyncDocumentText(t, h, h.app.project.root, "report.Rmd", scienceRAllReport)
+	t.Cleanup(func() { h.app.closeScience(p) })
+	d.view.SetSelection(0, 0)
+	h.redraw()
+	check := func(output string) {
+		t.Helper()
+		h.settleChain()
+		v := d.rChunks
+		if v == nil || v.run != nil || v.errorLine != 0 || len(v.history.items) != 2 ||
+			v.history.items[0].line != 2 || v.history.items[1].line != 11 || !strings.Contains(v.result, output) {
+			t.Fatalf("unexpected batch result, wanted %q: %q", output, p.science.console)
+		}
+		if anchor, caret := d.view.SelectionOffsets(); anchor != 0 || caret != 0 || d.dirty() || !d.view.Owns(h.driver.Snapshot().Focused) {
+			t.Fatal("Run All changed the source, caret or editor focus")
+		}
+		for _, obj := range p.science.objects {
+			if obj.Name == "manual" || obj.Name == "foreign" {
+				t.Fatalf("ran excluded code from %s", obj.Name)
+			}
+		}
+	}
+	h.clickLabeled(h.shared("desktop.science.chunkAll.run"))
+	check("[1] 41")
+	if handled, err := h.driver.ShortcutChord(ui.Primary|gfx.ModifierAlt, 'r'); err != nil || !handled {
+		t.Fatalf("Run All shortcut: handled=%v err=%v", handled, err)
+	}
+	check("[1] 42")
+}

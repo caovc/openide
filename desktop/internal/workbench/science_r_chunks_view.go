@@ -38,10 +38,12 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 	v := d.rChunks
 	display := v
 	if !v.current(p, d) {
-		if !v.belongs(p, d) || v.renderLog {
+		if !v.belongs(p, d) || v.renderLog && len(v.history.items) == 0 {
 			display = nil
 		}
 		v = nil
+	} else {
+		v.followChunkCursor(d, i18n.Shared(lang, "desktop.science.truncated"))
 	}
 	ready := !d.view.IsComposing() && !a.closingProject && !p.trust.asking && !p.science.sasFlowView.locked()
 	rendering := v != nil && v.render != nil
@@ -103,6 +105,12 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 			button("above", above, above, icons.ArrowUp, c.AtLeast(ui.Width(525)), canRun, func() {
 				a.startScienceRChunks(p, d, "chunksAbove")
 			})
+			all := i18n.Shared(lang, "desktop.science.chunkAll.run")
+			allKeys := keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt, Char: 'r'}
+			button("all", all, withKeys(i18n.Shared(lang, "desktop.science.chunkAll.hint"), allKeys),
+				icons.ListVideo, c.AtLeast(ui.Width(1260)), canRun, func() {
+					a.startScienceRChunks(p, d, "chunksAll")
+				})
 			ui.Row(c).Size(1, 14).Shrink(0).Background(a.colors.Line)
 			insert := i18n.Shared(lang, "desktop.science.chunk.insert")
 			insertKeys := keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt, Char: 'i'}
@@ -131,6 +139,9 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 					if v == d.rChunks && v.current(p, d) && v.errorLine > 0 {
 						at := d.view.TextSnapshot().LineStart(v.errorLine - 1)
 						d.view.SetSelection(at, at)
+						if v.renderLog {
+							v.history.cursor = v.errorLine
+						}
 					}
 				})
 			}
@@ -139,9 +150,11 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 			button("inspect", inspect, i18n.Shared(lang, "desktop.science.chunk.inspectHint"), icons.Info, showDetails, canRun, func() {
 				a.startScienceRChunks(p, d, "renderEngine")
 			})
+			a.scienceRChunkHistoryMenu(c.Key("outputs"), p, d, display, focus)
 			clearOutput := i18n.Shared(lang, "desktop.science.chunk.clear")
-			button("clear", clearOutput, clearOutput, icons.Trash2, false, display != nil && display.result != "" && display.run == nil, func() {
-				if display == d.rChunks && display.belongs(p, d) {
+			canClear := display != nil && (display.result != "" || len(display.history.items) != 0) && display.run == nil && display.render == nil
+			button("clear", clearOutput, clearOutput, icons.Trash2, false, canClear, func() {
+				if display == d.rChunks && display.belongs(p, d) && display.run == nil && display.render == nil {
 					display.clear()
 				}
 			})
@@ -191,6 +204,9 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 		if display != nil && !display.renderLog && display.result != "" {
 			active := func() bool { return d.rChunks == display && display.ownsActive(p, d) && p.trust.allowed() }
 			label := i18n.Shared(lang, "desktop.science.chunk.output")
+			if record, ok := display.selectedRecord(); ok {
+				label = scienceRChunkTitle(lang, record.line, record.label)
+			}
 			if display.owner != nil {
 				rec := p.science.activeRRecord()
 				if display.owner != p.science.client {

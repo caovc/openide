@@ -85,7 +85,9 @@ func (a *App) startScienceRRender(p *project, d *document, v *scienceRChunks, ru
 		root: p.root, relative: run.relative, snapshot: run.snapshot, engine: v.engine.Engine,
 		launcher: s.launcher, artifacts: client.ArkDirectory(), allowed: p.trust.allowed,
 	}
-	v.clear()
+	v.resetPanel()
+	v.history.log, v.history.logLine = "", 0
+	v.history.cursor = run.snapshot.LineOf(run.caret) + 1
 	v.preview = nil
 	job := &scienceRRender{}
 	s.render, v.render = job, job
@@ -116,6 +118,7 @@ func (a *App) startScienceRRender(p *project, d *document, v *scienceRChunks, ru
 			}
 			lang := a.language()
 			v.renderLog = true
+			defer v.rememberRenderLog()
 			omitted := i18n.Shared(lang, "desktop.science.truncated")
 			scienceAppend(&v.result, result.log, omitted)
 			if err != nil {

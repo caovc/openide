@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.chunkHistory.open",
+      "description": "Open outputs for this document and jump to a selected chunk.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.chunkHistory.batch",
+      "description": "Return to the combined output from the most recent batch of chunks.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.chunkHistory.clearOne",
+      "description": "Clear only the displayed chunk's output, identified by its opening fence.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "line": "string"
+      }
+    },
+    {
+      "id": "desktop.science.chunkHistory.clearAll",
+      "description": "Clear all saved chunk results and the render log from this editor.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.chunkHistory.open": "Browse chunk outputs",
+      "desktop.science.chunkHistory.batch": "Outputs from this run",
+      "desktop.science.chunkHistory.clearOne": "Clear output at line {line}",
+      "desktop.science.chunkHistory.clearAll": "Clear all outputs"
+    },
+    "zh-CN": {
+      "desktop.science.chunkHistory.open": "查看代码块输出记录",
+      "desktop.science.chunkHistory.batch": "本次运行的全部输出",
+      "desktop.science.chunkHistory.clearOne": "清除第 {line} 行代码块的输出",
+      "desktop.science.chunkHistory.clearAll": "清空全部输出"
+    }
+  }
+}

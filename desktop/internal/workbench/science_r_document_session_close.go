@@ -53,6 +53,11 @@ func (a *App) confirmRDocumentClose(p *project, d *document) bool {
 		text += "\n" + i18n.Shared(lang, "desktop.science.document.unsent")
 	}
 	d.rSessionClosing = true
+	if v := d.rChunks; v != nil && v.run != nil {
+		// Returning from the prompt may retain the current result. It must
+		// not silently resume a batch the user has tried to close.
+		v.run.stopAfterBlock = true
+	}
 	path, rev := d.path, d.view.Revision()
 	a.prompts.queue = append(a.prompts.queue, &pluginPrompt{
 		title: i18n.Shared(lang, "desktop.science.document.close"),

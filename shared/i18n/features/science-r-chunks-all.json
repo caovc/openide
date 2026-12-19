@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.chunkAll.run",
+      "description": "R Markdown and Quarto action for running the whole document as R chunks.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.chunkAll.hint",
+      "description": "R Markdown and Quarto toolbar tooltip for running enabled, complete R chunks.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.chunkAll.none",
+      "description": "Message when a document contains no R chunks eligible for a batch run.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.chunkAll.run": "Run all R chunks",
+      "desktop.science.chunkAll.hint": "Run enabled R chunks in order and stop at the first error",
+      "desktop.science.chunkAll.none": "No enabled R chunks to run."
+    },
+    "zh-CN": {
+      "desktop.science.chunkAll.run": "运行全部 R 代码块",
+      "desktop.science.chunkAll.hint": "按顺序运行启用的 R 代码块，遇到错误时停止",
+      "desktop.science.chunkAll.none": "文档中没有可批量运行的 R 代码块。"
+    }
+  }
+}
