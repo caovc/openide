@@ -6764,6 +6764,21 @@ test("an NA factor level sorts last in both directions and in copied queries", t
   }
 });
 
+test("columns at the floating point limits keep a finite arithmetic mean", t => {
+  const { run } = fixture(t);
+  const [setup, high, low, near] = run(
+    execute('limit <- .Machine$double.xmax; ' +
+      'x <- data.frame(high=rep(limit, 3), low=rep(-limit, 3), near=c(limit,limit,limit*.999))'),
+    ...[1, 2, 3].map(profileColumn => ({ op: "columnProfile", name: "x", profileColumn })),
+  );
+  for (const reply of [setup, high, low, near]) assert.ok(reply.ok, reply.error);
+  for (const [reply, fraction] of [[high, 1], [low, -1], [near, 2.999 / 3]]) {
+    const mean = reply.columnProfile.mean;
+    assert.ok(Number.isFinite(mean), JSON.stringify(reply.columnProfile));
+    assert.ok(Math.abs(mean / Number.MAX_VALUE - fraction) < 1e-14);
+  }
+});
+
 test("extreme integers and numeric fences remain finite without hiding outliers", t => {
   const {run}=fixture(t);
   const [setup, ints, left, right]=run(

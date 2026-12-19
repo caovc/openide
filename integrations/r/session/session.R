@@ -1946,6 +1946,12 @@ local({
       result$minimum <- unname(min(kept))
       result$maximum <- unname(max(kept))
       result$mean <- mean(kept)
+      # Some R builds overflow the accumulator for a column of finite
+      # values near double.xmax. Keep normal precision for ordinary data.
+      if (!is.finite(result$mean)) {
+        scale <- max(abs(result$minimum), abs(result$maximum))
+        result$mean <- mean(kept / scale) * scale
+      }
       qs <- stats::quantile(kept, probs = c(0.25, 0.75), names = FALSE, type = 7L)
       q1 <- qs[[1L]]
       q3 <- qs[[2L]]
