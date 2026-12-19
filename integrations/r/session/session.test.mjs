@@ -2032,6 +2032,78 @@ test("package index reports newer installed packages and reuses that index time 
   assert.equal(recovered.packageIndexTime, stamp);
 });
 
+test("package index keeps the last update list on HTTP failure and accepts a working mirror", async t => {
+  // Use an actual local failure response: available.packages() usually returns
+  // an empty matrix and warns instead of throwing when downloads fail.
+  const { createServer } = await import("node:http");
+  let requests = 0;
+  const mirror = createServer((request, response) => {
+    requests++;
+    response.writeHead(503, { Connection: "close" });
+    response.end();
+  });
+  await new Promise((resolve, reject) => {
+    mirror.once("error", reject);
+    mirror.listen(0, "127.0.0.1", resolve);
+  });
+  t.after(() => mirror.close());
+  const { open } = fixture(t, "", { env: { NO_PROXY: "127.0.0.1", no_proxy: "127.0.0.1" } });
+  const { send, stop } = open();
+  try {
+    const setup = await send(execute([
+      'folder <- file.path(getwd(), "repo", "src", "contrib")',
+      'dir.create(folder, recursive = TRUE)',
+      'index <- file.path(folder, "PACKAGES.rds")',
+      'saveRDS(matrix(c("jsonlite", "9999.1"), nrow = 1, dimnames = list(NULL, c("Package", "Version"))), index)',
+      'Sys.setFileTime(index, as.POSIXct("2023-11-14 22:13:20", tz = "UTC"))',
+      'repo <- paste0("file://", normalizePath(file.path(getwd(), "repo"), winslash = "/"))',
+      'down <- "http://127.0.0.1:' + mirror.address().port + '"',
+      'options(repos = c(CRAN = repo), pkgType = "source", timeout = 3L)',
+    ].join("\n")));
+    assert.ok(setup.ok, setup.error);
+    const check = () => send({ op: "packages", checkUpdates: true });
+    const local = await check();
+    assert.ok(local.ok, local.error);
+    assert.equal(local.packageIndexError, undefined);
+    assert.equal(local.packageIndexTime, "2023-11-14T22:13:20Z");
+    const jsonlite = local.packages.find(pkg => pkg.name === "jsonlite");
+    assert.deepEqual(local.updates, [{ name: "jsonlite", version: jsonlite.version, available: "9999.1", loaded: jsonlite.loaded }]);
+    assert.equal(requests, 0);
+    assert.ok((await send(execute("options(repos = c(CRAN = down))"))).ok);
+    const offline = await check();
+    assert.ok(requests > 0);
+    assert.ok(offline.ok, offline.error);
+    assert.match(offline.packageIndexError, /Cannot read the package index/);
+    assert.equal(offline.packageIndexStale, true);
+    assert.equal(offline.packageIndexTime, local.packageIndexTime);
+    assert.deepEqual(offline.updates, local.updates);
+    const install = { op: "install", name: "sessionMissing" };
+    const unavailable = await send(install);
+    assert.equal(unavailable.ok, false);
+    assert.match(unavailable.error, /Cannot read the package index/);
+    assert.doesNotMatch(JSON.stringify([offline, unavailable]), /http:\/\/127\.0\.0\.1:/);
+    assert.ok((await send(execute('options(repos = c(CRAN = down, absent = paste0(repo, "/absent"), other = repo))'))).ok);
+    const partial = await check();
+    assert.ok(partial.ok, partial.error);
+    assert.equal(partial.packageIndexError, undefined);
+    assert.equal(partial.packageIndexStale, undefined);
+    assert.equal(partial.packageIndexTime, local.packageIndexTime);
+    assert.deepEqual(partial.updates, local.updates);
+    const absent = await send(install);
+    assert.equal(absent.ok, false);
+    assert.match(absent.error, /Package unavailable in the selected repositories/);
+    // A readable repository may genuinely have no packages.
+    assert.ok((await send(execute('options(repos = c(CRAN = repo)); saveRDS(readRDS(index)[FALSE, , drop = FALSE], index)'))).ok);
+    const empty = await check();
+    assert.ok(empty.ok, empty.error);
+    assert.equal(empty.packageIndexError, undefined);
+    assert.equal(empty.packageIndexStale, undefined);
+    assert.deepEqual(empty.updates, []);
+  } finally {
+    await stop();
+  }
+});
+
 test("RStudio project uses renv across restarts with isolated library, snapshot and restore", t => {
   const { run, project } = fixture(t);
   const path = join(project, "project.Rproj");

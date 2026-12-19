@@ -2455,7 +2455,11 @@ local({
     # file:///C:/repo leaves a slash in front of the drive letter.
     if (.Platform$OS.type == "windows" && grepl("^/[A-Za-z]:", path)) path <- substring(path, 2L)
     if (!nzchar(path)) return("")
-    file.path(path, "PACKAGES")
+    # A local available.packages() prefers the serialized catalog, even
+    # when its plain-text counterpart exists with a different timestamp.
+    plain <- file.path(path, "PACKAGES")
+    serialized <- paste0(plain, ".rds")
+    if (file.exists(serialized)) serialized else plain
   }
 
   index_time <- function(repos, types) {
@@ -2471,10 +2475,22 @@ local({
   # to warn and then look like there is nothing to upgrade.
   read_available <- function(repos, type) {
     files <- vapply(utils::contrib.url(repos, type), index_file, character(1L))
-    if (length(files) && all(nzchar(files)) && !any(file.exists(files))) {
-      stop("Cannot read the package index")
-    }
-    utils::available.packages(repos = repos, type = type)
+    # A missing local file makes read.dcf() throw before the other
+    # repositories can supply entries. Leave remote URLs in their order.
+    repos <- repos[!nzchar(files) | file.exists(files)]
+    if (!length(repos)) stop("Cannot read the package index")
+    # Download failures can produce a warning and a zero-row matrix. Do
+    # not overwrite a valid cache with that result. Entries from another
+    # mirror, or an empty index read without warnings, are still usable.
+    warned <- FALSE
+    index <- withCallingHandlers(
+      utils::available.packages(repos = repos, type = type),
+      warning = function(w) {
+        warned <<- TRUE
+        invokeRestart("muffleWarning")
+      })
+    if (warned && !nrow(index)) stop("Cannot read the package index")
+    index
   }
 
   available_versions <- function(index, wanted) {
@@ -2690,13 +2706,13 @@ local({
       stop("Binary packages are not available on this platform")
     }
     if (both || identical(type, "binary")) type <- .Platform$pkgType
-    available <- utils::available.packages(repos = repos, type = type)
+    available <- read_available(repos, type)
     missing <- setdiff(name, rownames(available))
     # Preflight the entire selection before changing the library. A mirror
     # can publish a new package for source before building its binaries.
     if (length(missing)) {
       if (!both || type == "source") stop("Package unavailable in the selected repositories")
-      source <- utils::available.packages(repos = repos, type = "source")
+      source <- read_available(repos, "source")
       if (!all(missing %in% rownames(source))) stop("Package unavailable in the selected repositories")
     }
     install <- function(packages, type, index) {
