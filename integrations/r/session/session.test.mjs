@@ -1117,6 +1117,110 @@ test("haven read_sas and labelled vectors retain imported formats, classes and r
   assert.deepEqual(page.table.rows, [["setosa", null, "b", "2"]]);
 });
 
+test("haven value labels follow stored codes after sorting, filtering and column paging", t => {
+  const { run } = fixture(t);
+  const read = { op: "table", name: "survey" };
+  const [setup, page, filtered, values, schema, exported, empty] = run(execute(`
+    if (!requireNamespace("haven", quietly=TRUE)) {
+      cat("no haven")
+    } else {
+      survey <- data.frame(
+        id=1:4,
+        code=haven::labelled(c(1, 1+2^-52, 3, NA), c(Yes=1, Close=1+2^-52), label="同意"),
+        stage=haven::labelled_spss(c(1, 2, 8, NA), c(Skip=1, Done=2), na_values=1, na_range=c(7,9)),
+        status=haven::labelled_spss(c("", "Y", "NA", NA), c(Blank="", Yes="Y", Text="NA", Absent=NA_character_), na_values=""),
+        tagged=haven::labelled(c(haven::tagged_na("a"), NA, haven::tagged_na("b"), 1),
+          c(Hidden=haven::tagged_na("a"), Missing=NA_real_, Other=haven::tagged_na("b"))))
+      View(survey)
+    }`),
+    { ...read, sortColumn: 1, descending: true, columnOffset: 1, columnLimit: 2, offset: 1, limit: 2 },
+    { ...read, filters: [{ column: 3, op: "missing" }] },
+    { op: "columnValues", name: read.name, valueColumn: 3 },
+    { op: "schema", name: read.name, stableOnly: true },
+    { ...read, stableOnly: true, exportWindow: true },
+    { ...read, offset: 4, columnOffset: 1, columnLimit: 1 });
+  assert.equal(setup.ok, true, setup.error);
+  if (setup.output === "no haven") return t.skip("optional haven package unavailable");
+  for (const reply of [page, filtered, values, schema, exported, empty]) assert.equal(reply.ok, true, reply.error);
+  const code = { column: 2, entries: [{ code: "1", label: "Yes" }, { code: "1.0000000000000002", label: "Close" }] };
+  const stage = { column: 3, entries: [{ code: "1", label: "Skip" }, { code: "2", label: "Done" }],
+    missingValues: ["1"], missingRange: ["7", "9"] };
+  const labels = setup.table.valueLabels;
+  assert.deepEqual(labels[0], { ...code, codes: [1, 2, 0, 0] });
+  assert.deepEqual(labels[1], { ...stage, codes: [1, 2, 0, 0], userMissing: [{ row: 1, code: "1" }, { row: 3, code: "8" }] });
+  assert.deepEqual(labels[2], { column: 4, entries: [
+    { code: "", label: "Blank" }, { code: "Y", label: "Yes" }, { code: "NA", label: "Text" },
+    { code: "NA", label: "Absent", missing: true }],
+    codes: [1, 2, 3, 4], missingValues: [""], userMissing: [{ row: 1, code: "" }] });
+  assert.deepEqual(labels[3], { column: 5, entries: [
+    { code: "NA(a)", label: "Hidden", missing: true }, { code: "NA", label: "Missing", missing: true },
+    { code: "NA(b)", label: "Other", missing: true }], codes: [1, 2, 3, 0] });
+  assert.deepEqual(page.table.sourceRows, [3, 2]);
+  assert.deepEqual(page.table.valueLabels, [
+    { ...code, codes: [0, 2] }, { ...stage, codes: [0, 2], userMissing: [{ row: 1, code: "8" }] }]);
+  assert.deepEqual(filtered.table.sourceRows, [1, 3, 4]);
+  assert.deepEqual(filtered.table.valueLabels[1], {
+    ...stage, codes: [1, 0, 0], userMissing: [{ row: 1, code: "1" }, { row: 2, code: "8" }] });
+  assert.deepEqual(filtered.table.rows.map(row => row[2]), [null, null, null]);
+  assert.deepEqual(values.values, ["2"]);
+  assert.deepEqual(schema.schema, setup.table.columns);
+  assert.deepEqual(exported.table.rows, setup.table.rows);
+  assert.equal(exported.table.valueLabels, undefined);
+  assert.deepEqual(empty.table.valueLabels, [{ ...code, codes: [] }]);
+});
+
+test("haven value label dictionaries bound optional metadata and reject conversion methods", t => {
+  const { run } = fixture(t);
+  const [setup, reply, wide] = run(execute(`
+    # Exercise the protocol with only base R classes and attributes.
+    d <- data.frame(ordinary=1:2, good=1:2, long=1:2, trap=1:2, massive=1:2)
+    for (i in 2:5) class(d[[i]]) <- "haven_labelled"
+    attr(d[[1]], "labels") <- c(Keep=1L)
+    attr(d[[2]], "labels") <- c(One=1L, Two=2L)
+    attr(d[[3]], "labels") <- setNames(1:2, c(strrep("汉", 200L), "Second"))
+    attr(d[[4]], "labels") <- structure(c(Fail=1L), class="trap")
+    attr(d[[5]], "labels") <- setNames(1:10000, paste0("entry_", 1:10000))
+    trap <- function(...) { cat("unexpected conversion"); stop("not a label") }
+    for (method in c("length", "[", "names", "as.character")) registerS3method(method, "trap", trap, envir=baseenv())
+    wide <- as.data.frame(matrix(1L, nrow=1, ncol=12))
+    values <- setNames(1:256, paste0(strrep("x", 390L), 1:256))
+    for (i in seq_along(wide)) {
+      class(wide[[i]]) <- "haven_labelled"
+      attr(wide[[i]], "labels") <- values
+    }`), { op: "table", name: "d" }, { op: "table", name: "wide" });
+  for (const result of [setup, reply, wide]) {
+    assert.equal(result.ok, true, result.error);
+    assert.doesNotMatch(result.output || "", /unexpected conversion/);
+  }
+  const fields = reply.table.valueLabels;
+  assert.deepEqual(fields.map(field => field.column), [2, 3, 4, 5]);
+  assert.deepEqual(fields[0].codes, [1, 2]);
+  assert.deepEqual(fields[1], { column: 3, truncated: true, entries: [{ code: "2", label: "Second" }], codes: [0, 1] });
+  assert.deepEqual(fields[2], { column: 4, truncated: true });
+  assert.equal(fields[3].entries.length, 256);
+  assert.equal(fields[3].truncated, true);
+  assert.deepEqual(wide.table.rows, [Array(12).fill("1")]);
+  assert.ok(Buffer.byteLength(JSON.stringify(wide.table.valueLabels)) <= 512 * 1024);
+  assert.equal(wide.table.valueLabels[0].entries.length, 256);
+  assert.deepEqual(wide.table.valueLabels.at(-1), { column: 12, truncated: true });
+});
+
+test("haven value labels yield to escaped cell text at the session frame limit", t => {
+  const { run } = fixture(t);
+  const [setup, reply] = run(execute(`
+    coded <- as.data.frame(matrix(1L, nrow=1, ncol=4))
+    values <- setNames(1:256, paste0(strrep("x", 390L), 1:256))
+    for (i in 1:4) {
+      class(coded[[i]]) <- "haven_labelled"
+      attr(coded[[i]], "labels") <- values
+    }
+    coded$txt <- strrep('"', 8240000L)`), { op: "table", name: "coded" });
+  assert.equal(setup.ok, true, setup.error);
+  assert.equal(reply.ok, true, reply.error);
+  assert.equal(reply.table.valueLabels, undefined);
+  assert.equal(reply.table.rows[0][4].length, 8240000);
+});
+
 test("explicit row names follow original positions and variable.labels fills gaps by column position", t => {
   const { run } = fixture(t);
   const [setup, sorted, single, short, long, partial, compact, auto, matrix, page] = run(

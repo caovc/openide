@@ -170,6 +170,7 @@ func (a *App) gridContextMenu(c ui.C, g *scienceGrid, grid ui.Box, controls grid
 			a.gridRowMenu(c, menu, g, m.row)
 		case m.row < 0:
 			a.gridColumnMenu(c, menu, g, m.column)
+			g.gridValueLabelMenu(menu, m.column)
 			a.gridScaleMenu(menu, g, m.column, send)
 		default:
 			a.gridCellMenu(c, menu, g, m, width)

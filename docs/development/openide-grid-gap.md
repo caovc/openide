@@ -2,7 +2,7 @@
 
 这份清单把 [R 工作流](openide-r-gap.md) 的 R-016 至 R-024、R-048、R-050 和 [SAS 工作流](openide-sas-gap.md) 的 SAS-003、007 至 011、019、022 拆到具体查数操作。每行可以独立登记缺陷。**优先验证显示的数据来自哪张表、哪个版本、哪几行和哪几列。**
 
-另见 [PyCharm 与 JetBrains 通用表格的 21 项对照](openide-jetbrains-grid-gap.md)及[配套 R 样例](openide-jetbrains-grid-demo.R)。跨列页定位、表内查找、按选区筛选、统计和比较的[回归命令](openide-jetbrains-grid-gap.md#回归入口)可一起运行。75 个 GRID 条目中，43 项已有、16 项部分实现、2 项缺失、14 项待验。
+另见 [PyCharm 与 JetBrains 通用表格的 21 项对照](openide-jetbrains-grid-gap.md)及[配套 R 样例](openide-jetbrains-grid-demo.R)。跨列页定位、表内查找、按选区筛选、统计和比较的[回归命令](openide-jetbrains-grid-gap.md#回归入口)可一起运行。75 个 GRID 条目中，44 项已有、15 项部分实现、2 项缺失、14 项待验。
 
 ## 复测入口
 
@@ -115,9 +115,11 @@ View(demo_complex)
 | GRID-016 · P1 · 部分 [列清单][grid-catalog]、[页协议][protocol] | 在 `wide` 以 c1 降序、c3 大于等于 3003 筛选。加载全部列信息，查 `#65` 再回 `#1`。另测换页、失败重试、重建同名表及冻结预览。 | 两次定位后均匹配 118 行，首条应依次读到 65120 和 1120。保留已应用查询及视口起点，刷新后重新载入列信息。按名称重排后顺序为 2、4、1、3，按类型重排后顺序为 2、3、4、1，第 3 列保持选中。 |
 | GRID-017 · P0 · 部分 [值转换][session]、[详情][detail]、[SAS 空白测试][sas-tests] | 并排核对 R 缺失、字符串 NA、空串、空格、NaN、正负无穷、TRUE 和 FALSE。SAS 单测字符空白和数值缺失。 | 分别记录原值、显示、缺失筛选、统计及复制结果。R 数值 NaN 计入缺失，字符或因子中的文字 NaN 保留。原生 SAS 字符空串和纯空格转成缺失。按 GRID-061 对照分母，再检验复制时能否区分空串与缺失。 |
 | GRID-018 · P0 · 部分 [数据类型][session]、[SAS 查询][sas] | 对照数字 2、10、文本 02、10，显式设置次序的因子、跨午夜的 UTC 时间及 SAS 日期列。排序、比较、复制。 | 数值按数值排序。因子顺序、字符比较、时区和格式须说明规则。SAS 日期保留 numeric 与格式。缺少类型化比较时提示实际比较方式。 |
-| GRID-019 · P1 · 部分 [haven 用例][r-tests]、[列元数据][protocol] | 给数值 1 设值标签 Yes，变量标签设为“同意”。另用 `haven::labelled_spss(c(1,2,3,NA), c(Done=2), na_values=1)`，对照网格、列清单、候选和缺失筛选。 | 变量标签、类型与存储类型可见，值标签和用户缺失定义未传给网格。实测 SPSS 第 1、4 行都归为缺失，候选为 2、3。尚不能从返回文本恢复缺失码 1。后续应能对照代码、值标签和缺失规则，保持数字条件及导出语义。 |
+| GRID-019 · P1 · 已有 [haven 用例][r-tests]、[值标签][value-book]、[桌面测试][value-book-test] | 给数值 1 设值标签 Yes，变量标签设为“同意”。另用 `haven::labelled_spss(c(1,2,3,NA), c(Done=2), na_values=1)`。在列概览中搜索代码或标签，再从列头切换“同时显示代码和值标签”。 | 记录详情可区分第 1 行用户缺失码 1 和第 4 行普通缺失。两行均匹配缺失条件，候选仍是 2 和 3。标签按 R 存储值匹配，复制、筛选与导出沿用原值。实测相邻双精度数、字符空码、带标记的 NA 和闭区间。 |
 | GRID-020 · P0 · 已有 [复杂单元格][session]、[详情][detail] | 构造列表列，单元格依次为 NULL、空向量、多元素向量、子表和嵌套列表。再加一个矩阵列，检查第 1 行和末行。 | 列表用结构摘要，矩阵列按行拼接。另验[结构预览][detail]与普通复制独立。应标清摘要、形状和源位置，不能把摘要称为完整原值。含逗号、空值、嵌套矩阵时不串行、不展开成额外观测。 |
 | GRID-021 · P1 · 部分 [对象路径][objects]、[列表下钻][list-drill] | 展开 nested 两个名为 a 的分支，再从已筛选排序的网格选一格有字段预览的列表。点“下钻已加载的列表”，核对位置和 id 后返回。 | 对象树按位置区分 120 行和 3 行子表。网格可展开已加载的单层列表文本并恢复滚动位置，不请求数据、不执行表达式。仍缺按源行和字段路径打开实际子表、逐层返回以及父表变更后的身份核验。 |
+
+**值标签的范围。** 当前列窗口中的 `haven_labelled` 和 `haven_labelled_spss` 可读取代码、值标签和用户缺失规则。[连续滚动测试][value-book-session]核对降序、跨列、补行和淘汰后的位置。每列最多读取前 256 个标签，每段代码或标签最多 512 个 UTF-8 字节。整页附加数据上限为 512 KiB，超限或无效的条目标为不完整，不用截短的代码猜测标签。若整条消息仍超出 16 MiB，会先省略字典，保留原单元格。
 
 ## 全列取值与组合条件
 
@@ -186,7 +188,7 @@ View(demo_complex)
 | 编号与现状 | 操作 | 通过条件与边界 |
 | --- | --- | --- |
 | GRID-054 · P0 · 已有 [文件导出][export]、[预览][preview] | 在 demo 中间正反向框选 2 × 2 区域，分别复制、保存 CSV 和 TSV。固定一条参照行后重复，再到宽表第 2 个列页核对。 | “保存 CSV”和“保存 TSV”仅写选区。即使参照行脱离滚动区域，选中格和行名仍一一对应。选区说明和另存标题按结果集绝对行列号标注，选行不连续时只标出行数。 |
-| GRID-055 · P0 · 待验 [菜单测试][menu-test]、[空行测试][export-test] | 点“复制、显示和导出选项”，切换行名显示和列标题，再进“导出选项”切换“复制或导出时包含行名”和“不含列名”。核对排序后的两行、单列空串和缺失、中文、引号、制表符与换行。 | 默认不附带行名。勾选后多一个原始行名字段。显示标签不改快捷保存的列名。CSV、TSV 解析器应读出相同行数，复测目标表格软件能否区分空串与缺失。 |
+| GRID-055 · P0 · 待验 [菜单测试][menu-test]、[空行测试][export-test] | 点“复制、显示和导出选项”，切换行名显示和列标题，再进“导出选项”切换“复制或导出时包含行名”和“不含列名”。核对排序后的两行、单列空串和缺失、中文、引号、制表符与换行。 | 默认不附带行名。勾选后多一个原始行名字段。显示标签不改快捷保存的列名。[预览][preview-test]按实际写出的表头检查重名，含自动行名字段和公式保护前缀。选择“不含列名”后不检查重名，恢复时按需读取跨页列名。CSV、TSV 解析器应读出相同行数，复测目标表格软件能否区分空串与缺失。 |
 | GRID-056 · P0 · 已有 [导出快照][export]、[文件测试][values-tests]、[过期测试][stale-tests] | 打开另存为后切换选择，再单独测试对话框尚未返回就执行代码。模拟取消、目标被修改、目录只读或空间不足。 | 只改变选择时以发起时的选区为准。命名表变为待刷新后取消待处理导出，迟到的对话框结果不得再写文件或报成功。已经完成的写入不回滚。文件保护基线取自选择路径后，读入基线后再改写的目标不能被无提示覆盖。 |
 | GRID-057 · P0 · 已有 [表格文本保护][csv] | 放入以等号、加号、减号、@、制表符和空格加等号开头的文本，另放 -12.5。分别用默认导出、勾选“原样保留公式文本”以及剪贴板查看文本。 | 默认文件对公式样式文本加保护，负数保留数值。原样导出和剪贴板保留原文。风险样本只用文本编辑器核对。 |
 | GRID-058 · P1 · 部分 [全部结果][all]、[进度与取消][job] | 每页 50 行，全部导出 demo，再只导出 group 属于 A、B 的筛选结果。中途取消，或跨列、跨行取数时用同尺寸数据替换源表。 | R 分别为 120 和 80 条，不重复标题，保留多键排序与页外列。导出期间版本不一致、源行号重复或越界时中止并保留原目标文件。SAS 跨页拼接受限。 |
@@ -209,6 +211,8 @@ View(demo_complex)
 **先核对选区。** 在 `jb` 中框选前 4 行的 score 和 note，点底部 Σ 打开[选区统计][grid-aggregate]。按列切换，评分应有效 4、合计 10、均值和中位数均为 2.5，备注应有效 3、缺失 1。点击指标复制数值，图钉将单项放在状态栏。非数值列只计数，嵌套列只显示所选数量。选区移出连续滚动缓存后不保留旧摘要。
 
 **再核对列统计。** 在[列概览][overview]选中一个字段，打开[本页统计][profile-view]。默认选中“已加载”，按会话返回的文本计算，使用网格截短前的值。分页模式下，页内滚动、框选或隐藏行名不会改变样本。连续模式按已加载的行范围计算。换页、连续滚动改变缓存范围或表进入待刷新状态时，旧摘要失效。
+
+**极端数值。** 已加载范围使用高精度累加。R 会话范围沿用原生 `mean()`。即使选择了同一批行，量级相差极大的正负数抵消时结果可能不同。以 `c(1e300, 1, -1e300)` 为例，本次实测已加载均值约为 0.3333，R 返回 0。
 
 **切换范围。** R 的“全部匹配”沿用已应用的搜索与筛选，“源表”忽略两者。两者都由[会话][session]计算，排序、行列窗口和每页大小不改变统计范围。当前页只含部分结果时，已加载摘要上方自动显示全部匹配的计数。无筛选和搜索时，两个远端范围共用一次答复。每个范围超过 100,000 行只报行数并说明停止，不从窗口估算。原生 SAS 保留[单次读取][profile-scope]的限制，最多 500 行。
 
@@ -312,6 +316,9 @@ View(demo_complex)
 [profile-scope]: ../../desktop/internal/workbench/science_grid_profile_scope.go
 [column-profile]: ../../desktop/internal/workbench/science_grid_column_profile.go
 [analysis-test]: ../../desktop/internal/workbench/science_grid_analysis_test.go
+[value-book]: ../../desktop/internal/workbench/science_grid_value_labels_view.go
+[value-book-test]: ../../desktop/internal/workbench/science_grid_value_labels_test.go
+[value-book-session]: ../../desktop/internal/workbench/science_grid_value_labels_session_test.go
 [pos-data-explorer-data-grid]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/data-explorer-data-grid.qmd
 [pos-data-explorer-filter-bar]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/data-explorer-filter-bar.qmd
 [pos-data-explorer-summary-panel]: https://github.com/posit-dev/positron-website/blob/860f1ec520aa7a5d3229ec85d0fb9c8e3695fc03/data-explorer-summary-panel.qmd

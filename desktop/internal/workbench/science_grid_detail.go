@@ -164,6 +164,11 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid) {
 				ui.Text(line.C, strconv.Itoa(field.Number)).Shrink(0).Color(a.colors.Subtle)
 				ui.Text(line.C, recordColumnName(lang, field.Column, field.Number)).WidthPercent(40).Shrink(1).Ellipsis().EllipsisTooltip(true)
 				shown, subtle := recordFieldShown(lang, field)
+				if field.Loaded && g.showingValueLabels(field.Local) {
+					if display := g.Cell(row, field.Local); display != "" && display != g.missing {
+						shown, subtle = display, false
+					}
+				}
 				text := ui.Text(line.C, shown).MinWidth(0).Grow(1).Shrink(1).Ellipsis().EllipsisTooltip(true)
 				if subtle {
 					text.Color(a.colors.Subtle)
@@ -225,6 +230,9 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid) {
 				a.copyScienceCell(g)
 			}
 		})
+		if a.gridValueLabelDetail(c, g, row, g.active) {
+			return
+		}
 		if len(value) > gridDetailBytes {
 			part := (d.start + gridDetailBytes - 1) / gridDetailBytes
 			ui.Row(c).FillWidth().Height(24).PadX(4).Shrink(0).Items(ui.Center).Children(func() {

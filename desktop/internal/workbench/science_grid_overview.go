@@ -23,6 +23,7 @@ const (
 type gridOverview struct {
 	open          bool
 	profile       *gridProfileView
+	book          *gridValueBook
 	quality       *gridQuality
 	duplicateOpen bool
 	duplicateScan *gridDuplicateScan
@@ -231,6 +232,7 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 		o.open = !o.open
 		if o.open {
 			o.profile, o.quality, o.refocus = nil, nil, false
+			o.book = nil
 			o.duplicateOpen = false
 			o.duplicateScan = nil
 			o.search.SetText("")
@@ -240,6 +242,7 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 		// A scan may hold up to 100,000 source positions. Closing the
 		// popover releases the answer and invalidates pending tokens.
 		o.profile, o.duplicateScan, o.duplicateOpen = nil, nil, false
+		o.book = nil
 		return
 	}
 	bounds := c.Bounds()
@@ -252,10 +255,14 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 		o.duplicateScan = nil
 	}
 	spec := ui.PopoverSpec{Width: min(364, max(1, bounds.Width-16)), Align: ui.End, Padding: 6, InitialFocusID: searchID}
-	if o.profile != nil || o.quality != nil || o.duplicateOpen {
+	if o.profile != nil || o.quality != nil || o.duplicateOpen || o.book != nil {
 		spec.InitialFocusID = gfx.ID{}
 	}
 	ui.Popover(c, trigger, &o.open, spec, func() {
+		if o.book != nil {
+			a.gridValueLabelBook(c, g, bounds.Height)
+			return
+		}
 		if o.duplicateOpen {
 			a.scienceGridDuplicates(c, g, busy, send)
 			return
@@ -295,6 +302,9 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 				a.offerDuplicateGroups(g, busy, send)
 			}
 			reserved := float32(326)
+			if len(g.valueLabels.fields) > 0 {
+				reserved += 34
+			}
 			if g.page.TotalColumns > len(g.page.Columns) {
 				a.gridCatalogScope(c.Part("scope"), g, busy, send)
 				reserved += 35
@@ -376,6 +386,12 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 				return
 			}
 			index = absolute - g.page.ColumnOffset - 1
+			if g.valueLabelField(index+1) != nil {
+				dictionary := i18n.Shared(lang, "desktop.science.grid.valueLabels.title")
+				if a.gridOverviewAction(c.Part("value-labels"), dictionary, icons.BookOpen, icons.ChevronRight, false) {
+					o.book = &gridValueBook{column: index + 1, focus: true}
+				}
+			}
 			profile := g.profileLabel()
 			if a.gridOverviewAction(c.Part("statistics"), profile, icons.ChartColumn, icons.ChevronRight, false) {
 				a.performed("science.grid.profile.open", surfaceButton)

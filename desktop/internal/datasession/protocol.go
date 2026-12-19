@@ -502,6 +502,32 @@ type CellDetail struct {
 	Text   string `json:"text"`
 }
 
+// Value labels annotate cells only. Column uses a one-based source ordinal,
+// Codes holds one-based dictionary indexes in page order (zero for no label),
+// and UserMissing uses one-based page rows. Match stored R values on the
+// provider, never rounded display strings. Keep Column itself comparable for
+// existing query and column-window identity checks.
+type ValueLabels struct {
+	Column        int            `json:"column"`
+	Entries       []ValueLabel   `json:"entries,omitempty"`
+	Codes         []int          `json:"codes,omitempty"`
+	UserMissing   []ValueMissing `json:"userMissing,omitempty"`
+	MissingValues []string       `json:"missingValues,omitempty"`
+	MissingRange  []string       `json:"missingRange,omitempty"`
+	Truncated     bool           `json:"truncated,omitempty"`
+}
+
+type ValueLabel struct {
+	Code    string `json:"code"`
+	Label   string `json:"label"`
+	Missing bool   `json:"missing,omitempty"` // A native NA (including a tagged NA), not text "NA".
+}
+
+type ValueMissing struct {
+	Row  int    `json:"row"`
+	Code string `json:"code"`
+}
+
 type Table struct {
 	// Version 1 confirms the provider understands compound filters and
 	// secondary ordering. Older bridges silently ignored either argument.
@@ -520,6 +546,7 @@ type Table struct {
 	SourceRows      []int            `json:"sourceRows,omitempty"` // One-based source ordinals in display order.
 	RowNames        []string         `json:"rowNames,omitempty"`
 	CellDetails     []CellDetail     `json:"cellDetails,omitempty"`
+	ValueLabels     []ValueLabels    `json:"valueLabels,omitempty"`
 	PreviewID       string           `json:"previewID,omitempty"`
 	Name            string           `json:"name"`
 	Columns         []Column         `json:"columns"`

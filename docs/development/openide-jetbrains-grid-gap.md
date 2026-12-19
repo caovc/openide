@@ -69,8 +69,8 @@ View(jb_nested)
 | JB-10 · P1 · 已有 | [聚合视图][agg]和[选择计算项][choose]。新增[选区统计][oagg]，与 GRID-060–062 的[整页统计][profile]分开。 | [框选][cells] `jb$score` 前 4 格，底部点 Σ。有效 4、合计 10、均值与中位数 2.5、最小值 1、最大值 4。点击指标复制数值，图钉将单项放到状态栏。跨列选中时切换到 `note`，应有效 3、缺失 1。选区被逐出后旧结果消失。 |
 | JB-11 · P1 · 已有 | [两格或三格比较][diff]。新增[比较单元格文本][ocompare]，长值另见 GRID-051 的[详情][detail]。 | 选 `jb$note` 最后两格，点工具栏“…”中的“比较单元格文本”。第 2 行突出 b 和 c。再选三格核对行列号、列名和可用的行名。窄窗上下排布。一格或超过三格时入口停用。关闭保留选区。 |
 | JB-12 · P1 · 已有 | [数值着色][color]与[显隐开关][dialog]。在 R 数值列表头选择[按数值着色][scale]，或在源表统计里启用。每张网格同时显示一列，图例列出源表有限值数、行数与端点。 | 源表端点为 -4 和 100 时，筛到一行仍沿用两端点。常数取中间色，缺失、无穷、全缺失列不着色。翻页、排序或筛选保持范围，刷新、来源或字段改变时清除。超过 100,000 行没有色阶。检查深浅色、冻结行列、选区与[离群标记][paint]，点击图例右侧关闭按钮应立即移除着色且不重新取数。 |
-| JB-13 · P1 · 部分 | [格式字段][slice]与[后端格式化][fmt]。GRID-017–019 识别[原始类型和 SAS 格式][header]，可在[列菜单][display-format]设置两位小数或应用部分 SAS 格式。仍缺值标签与缺失码对照。 | 将 `jb_edge$amount` 设为两位小数。前两格均显示 1.23，详情、复制、筛选和导出仍区分 1.231 与 1.234。恢复默认后原文可见。再按[下表](#逐列复测显示格式)核对日期、百分数及货币。 |
-| JB-14 · P0 · 已有 | [提取器选择][extract]与[导出对话框][dump]。GRID-054–059 的[快捷保存][export]只写选区。[预览导出][preview]可选选区、已加载或[全部匹配][result]，核对文件行列数、列名或标签、行名和文件开头。 | 用 `jb_wide` 核对两个 `score` 的绝对列序。用 `jb` 只选备注一列，再附带行名，对照空串和缺失的编码说明。跨窗读取中换表、目标改变或取消时不得发布半份结果。SAS 不拼接多次独立查询。 |
+| JB-13 · P1 · 部分 | [格式字段][slice]与[后端格式化][fmt]。GRID-017–019 识别[原始类型和 SAS 格式][header]，可在[列菜单][display-format]设置两位小数或应用部分 SAS 格式。R 的 [haven 值标签][value-book]可对照代码、标签和用户缺失区间。SAS 自定义格式仍待扩展。 | 将 `jb_edge$amount` 设为两位小数。前两格均显示 1.23，详情、复制、筛选和导出仍区分 1.231 与 1.234。恢复默认后原文可见。再按[下表](#逐列复测显示格式)核对日期、百分数及货币。按 GRID-019 的 SPSS 示例核对用户缺失码与普通 NA。 |
+| JB-14 · P0 · 已有 | [提取器选择][extract]与[导出对话框][dump]。GRID-054–059 的[快捷保存][export]只写选区。[预览导出][preview]可选选区、已加载或[全部匹配][result]，核对文件行列数、列名或标签、行名和文件开头。 | 用 `jb_wide` 核对两个 `score` 的绝对列序。另测 `row.names` 与生成行名字段重名、公式保护后重名和不含表头。用 `jb` 只选备注一列，再附带行名，对照空串和缺失的编码说明。跨窗读取中换表、目标改变或取消时不得发布半份结果。SAS 不拼接多次独立查询。 |
 
 ### 逐列复测显示格式
 
@@ -117,7 +117,7 @@ View(jb_nested)
 
 ```bash
 Rscript --vanilla docs/development/openide-jetbrains-grid-demo.R
-node --test --test-name-pattern='^(schema |guarded refresh checks the full schema|column profile|column range|columns at the floating point limits|extreme integers|duplicate (groups|keys)|columnValues|query code quotes|haven read_sas|nested frames|variable tree reads bounded positional)' integrations/r/session/session.test.mjs
+node --test --test-name-pattern='^(schema |guarded refresh checks the full schema|column profile|column range|columns at the floating point limits|extreme integers|duplicate (groups|keys)|columnValues|query code quotes|haven (read_sas|value label)|nested frames|variable tree reads bounded positional)' integrations/r/session/session.test.mjs
 plugin="$PWD/.artifacts/integrations/r-language/io.github.caovc.r"
 OPENIDE_TEST_R_PLUGIN="$plugin" OPENIDE_TEST_ARK_ADAPTER="$plugin/bin/openide-ark-lsp" \
 OPENIDE_TEST_R=1 LITHE_VISUAL_OUTPUT_DIR="$PWD/.artifacts/grid-viewer" \
@@ -193,6 +193,7 @@ OPENIDE_TEST_R=1 LITHE_VISUAL_OUTPUT_DIR="$PWD/.artifacts/grid-viewer" \
 [duplicate-view]: ../../desktop/internal/workbench/science_grid_duplicate_groups_view.go
 [source-records]: ../../desktop/internal/workbench/science_grid_source_records.go
 [analysis-test]: ../../desktop/internal/workbench/science_grid_analysis_test.go
+[value-book]: ../../desktop/internal/workbench/science_grid_value_labels_view.go
 [analysis-visual]: ../../desktop/internal/workbench/science_grid_analysis_visual_test.go
 [session]: ../../integrations/r/session/session.R
 

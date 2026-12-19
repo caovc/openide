@@ -44,6 +44,7 @@ type scienceGrid struct {
 	columns             []ui.TableColumn
 	titles              []string
 	previews            [][]string
+	valueLabels         gridValueLabels
 	missing             string
 }
 
@@ -109,6 +110,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		g.scienceQuery = scienceQuery{}
 		g.resize = gridResize{}
 		g.page = page
+		g.loadValueLabels(page, differentSource || request.Refresh)
 		g.scaleRead = gridColumnRange{}
 		if differentSource || request.Refresh {
 			g.scale = nil
@@ -227,6 +229,12 @@ func (g *scienceGrid) Cell(row, column int) string {
 	cells := make([]string, len(g.columns))
 	cells[0] = g.rowTitle(row)
 	for i := 1; i < len(cells); i++ {
+		if len(g.valueLabels.shown) > 0 {
+			if text := g.displayedValueLabel(row, i); text != "" {
+				cells[i] = text
+				continue
+			}
+		}
 		value := g.raw(row, i)
 		if value == nil {
 			cells[i] = g.missing

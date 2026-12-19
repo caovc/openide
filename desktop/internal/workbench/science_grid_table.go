@@ -93,7 +93,10 @@ func (g *scienceGrid) fitColumn(canvas *gfx.Canvas, font float32, column int) fl
 	// wide values and avoid filling the preview cache for offscreen rows.
 	n := min(12, g.Len())
 	for i := 0; i < n && width < 320; i++ {
-		if value := g.raw(i*g.Len()/n, column); value != nil {
+		row := i * g.Len() / n
+		if label := g.displayedValueLabel(row, column); label != "" {
+			width = max(width, canvas.TextWidth(label, font)+22)
+		} else if value := g.raw(row, column); value != nil {
 			width = max(width, canvas.TextWidth(gridText(*value), font)+22)
 		}
 	}

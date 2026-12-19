@@ -2417,6 +2417,109 @@ local({
     headers
   }
 
+  # Keep imported code books separate from the variable label and row
+  # text. In particular haven renders user-defined SPSS missing codes as
+  # NA and may render two distinct doubles as the same short decimal.
+  label_codes <- function(x) {
+    out <- if (is.character(x)) x else decimal_text(x)
+    missing <- is.na(x) & !is.nan(x)
+    out[missing] <- "NA"
+    if (is.double(x) && any(missing) && isNamespaceLoaded("haven")) {
+      tags <- haven::na_tag(x)
+      tagged <- !is.na(tags)
+      out[tagged] <- paste0("NA(", tags[tagged], ")")
+    }
+    out
+  }
+
+  # Reject long or invalid codes as units. A shortened code could point
+  # at another entry. The type check precedes all attribute operations
+  # that might dispatch a conversion or subsetting method.
+  label_strings <- function(x) {
+    valid <- !is.na(x) & nchar(x, type = "bytes") <= 512L
+    valid[valid] <- Encoding(x[valid]) != "bytes" & validEnc(x[valid])
+    valid[valid] <- nchar(enc2utf8(x[valid]), type = "bytes") <= 512L
+    valid
+  }
+
+  page_value_labels <- function(column, j, selected, text) {
+    meta <- list(column = j)
+    labels <- attr(column, "labels", exact = TRUE)
+    spss <- inherits(column, "haven_labelled_spss")
+    discrete <- if (spss) attr(column, "na_values", exact = TRUE)
+    bounds <- if (spss) attr(column, "na_range", exact = TRUE)
+    if (is.null(labels) && is.null(discrete) && is.null(bounds)) return(NULL)
+    if (!typeof(column) %in% c("integer", "double", "character")) return(NULL)
+    supported <- function(x) {
+      !is.object(x) && is.null(dim(x)) &&
+        if (is.character(column)) is.character(x) else typeof(x) %in% c("integer", "double")
+    }
+    # .subset reads just the stored page values, even for S3 columns.
+    raw <- unname(.subset(column, selected))
+    if (!is.null(labels)) {
+      names <- attr(labels, "names", exact = TRUE)
+      if (!supported(labels) || !is.character(names) || is.object(names) ||
+          length(names) != length(labels)) {
+        meta$truncated <- TRUE
+      } else {
+        take <- seq_len(min(256L, length(labels)))
+        dict <- unname(.subset(labels, take))
+        titles <- unname(.subset(names, take))
+        codes <- label_codes(dict)
+        native <- is.na(dict)
+        keep <- label_strings(titles) & nzchar(titles) & label_strings(codes)
+        # Without haven there is no safe way to distinguish NA payloads.
+        if (is.double(dict) && !isNamespaceLoaded("haven")) keep <- keep & !native
+        keep <- which(keep)
+        keep <- keep[!duplicated(paste0(native[keep], codes[keep]))]
+        if (length(keep) < length(labels)) meta$truncated <- TRUE
+        if (length(keep)) {
+          meta$entries <- lapply(keep, function(i) {
+            entry <- list(code = codes[[i]], label = titles[[i]])
+            if (native[[i]]) entry$missing <- TRUE
+            entry
+          })
+          ids <- match(raw, dict[keep], nomatch = 0L)
+          # match() coalesces all tagged NAs. Distinguish them from
+          # system NA and from the literal string "NA" in text columns.
+          if (anyNA(raw)) {
+            missing <- which(native[keep])
+            ids[is.na(raw)] <- 0L
+            if (length(missing)) {
+              pos <- match(label_codes(raw[is.na(raw)]), codes[keep[missing]], nomatch = 0L)
+              ids[is.na(raw)] <- c(0L, missing)[pos + 1L]
+            }
+          }
+          meta$codes <- I(ids)
+        }
+      }
+    }
+    if (!is.null(discrete)) {
+      if (supported(discrete) && length(discrete) <= 3L && !anyNA(discrete) &&
+          all(label_strings(values <- label_codes(unname(discrete))))) {
+        meta$missingValues <- I(values)
+      } else meta$truncated <- TRUE
+    }
+    if (!is.null(bounds)) {
+      if (!is.character(column) && supported(bounds) && length(bounds) == 2L &&
+          !anyNA(bounds) && bounds[[1L]] <= bounds[[2L]]) {
+        meta$missingRange <- I(label_codes(unname(bounds)))
+      } else meta$truncated <- TRUE
+    }
+    if (spss) {
+      rows <- unname(which(is.na(text) & !is.na(raw)))
+      if (length(rows)) {
+        codes <- label_codes(raw[rows])
+        valid <- which(label_strings(codes))
+        if (length(valid) < length(rows)) meta$truncated <- TRUE
+        if (length(valid)) {
+          meta$userMissing <- lapply(valid, function(i) list(row = rows[[i]], code = codes[[i]]))
+        }
+      }
+    }
+    if (length(meta) > 1L) meta
+  }
+
   table_page <- function(request, x, cacheable = TRUE) {
     if (!is_table(x)) stop("Expected a data frame or matrix")
     offset <- index_field(request$offset)
@@ -2447,6 +2550,9 @@ local({
     cell_count <- length(page_cols) * length(page_rows)
     if (cell_count > 25000L) stop("Please request a smaller page")
     columns <- values <- nested <- vector("list", length(page_cols))
+    exporting <- flag(request[["exportWindow"]])
+    annotations <- list()
+    label_budget <- 512L * 1024L - 64L * length(page_cols) - 2L
     for (i in seq_along(page_cols)) {
       j <- page_cols[[i]]
       if (!is.null(layout$matrix_type)) {
@@ -2458,7 +2564,7 @@ local({
         selected <- page_rows
       }
       columns[[i]] <- table_header(layout, j, column)
-      if (flag(request[["exportWindow"]]) && !is.null(export_read$display[[j]])) {
+      if (exporting && !is.null(export_read$display[[j]])) {
         values[[i]] <- export_read$display[[j]][page_rows]
       } else if (isTRUE(columns[[i]]$nested)) {
         if (is.null(selected)) selected <- seq_along(page_rows)
@@ -2466,6 +2572,24 @@ local({
         values[[i]] <- nested_rows(column, selected)
       } else {
         values[[i]] <- cell_text(column_rows(column, selected))
+      }
+      if (!exporting && !is.null(selected) &&
+          inherits(column, c("haven_labelled", "haven_labelled_spss"))) {
+        # Reserve a small marker for every remaining column. Once the
+        # budget runs out, avoid reading any more dictionaries.
+        partial <- list(column = j, truncated = TRUE)
+        meta <- partial
+        if (label_budget > 0L) {
+          meta <- tryCatch({
+            entry <- page_value_labels(column, j, selected, values[[i]])
+            if (!is.null(entry)) {
+              label_budget <- label_budget - nchar(encode(entry), type = "bytes") - 1L
+              if (label_budget < 0L) entry <- partial
+            }
+            entry
+          }, error = function(e) partial)
+        }
+        if (!is.null(meta)) annotations[[length(annotations) + 1L]] <- meta
       }
     }
     # Retain the entire cell for copy, including tabs, newlines and long
@@ -2483,6 +2607,7 @@ local({
     # Match session statistics to original rows even across reordered,
     # filtered or horizontally split pages. Labels are not identifiers.
     page$sourceRows <- I(as.integer(page_rows))
+    if (length(annotations)) page$valueLabels <- annotations
     if (length(row_names)) page$rowNames <- as.list(row_names)
     page$cellDetails <- page_details(nested, length(page_rows), 8 * 1024^2 - bytes)
     page$previewID <- request$previewID
@@ -2512,6 +2637,10 @@ local({
   # package that already reached its target, or one that is still outdated
   # but was not part of that failure.
   upgrade_failed <- character()
+  # Keep the reviewed targets in the session, never in project files. A
+  # newer review replaces the previous one and every approval is single use.
+  upgrade_review <- NULL
+  upgrade_serial <- 0L
 
   # Same type choice as installation, including the source fallback for "both".
   package_lookup_type <- function() {
@@ -6778,7 +6907,15 @@ local({
     encoded <- tryCatch({
       request <- jsonlite::parse_json(line, simplifyVector = FALSE)
       id <- index_field(request$id)
-      encode(process(request))
+      result <- process(request)
+      payload <- encode(result)
+      # Escaped quotes can nearly double a valid 8 MiB cell window.
+      # Optional annotations must never displace an otherwise valid page.
+      if (!is.null(result[["table"]]$valueLabels) && nchar(payload, type = "bytes") > payload_limit) {
+        result$table$valueLabels <- NULL
+        payload <- encode(result)
+      }
+      payload
     }, error = function(e) {
       if (!is.list(request) || !identical(request$op, "schema")) index_cache <<- NULL
       pending_preview <<- NULL

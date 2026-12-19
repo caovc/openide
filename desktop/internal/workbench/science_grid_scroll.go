@@ -646,6 +646,8 @@ func (tab *scienceTableTab) receiveScrollRows(req datasession.Request, r datases
 		merged.RowNames = make([]string, end-start)
 	}
 	merged.CellDetails = nil
+	var reusePreviews bool
+	merged.ValueLabels, reusePreviews = g.mergedValueLabels(part, start, end)
 	previews := make([][]string, end-start)
 	for _, src := range [...]*datasession.Table{old, part} {
 		from, to := max(src.Offset, start), min(src.Offset+len(src.Rows), end)
@@ -657,7 +659,7 @@ func (tab *scienceTableTab) receiveScrollRows(req datasession.Request, r datases
 		if len(merged.RowNames) > 0 {
 			copy(merged.RowNames[from-start:], src.RowNames[left:right])
 		}
-		if src == old {
+		if src == old && reusePreviews {
 			copy(previews[from-start:], g.previews[left:right])
 		}
 		for _, d := range src.CellDetails {
@@ -684,6 +686,7 @@ func (tab *scienceTableTab) acceptScrollWindow(page *datasession.Table, previews
 		g.frozenRow = 0
 	}
 	g.page, g.previews = page, previews
+	g.loadValueLabels(page, false)
 	g.scaleRead = gridColumnRange{}
 	g.refreshScale()
 	g.request.Offset = page.Offset

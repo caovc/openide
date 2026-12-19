@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.valueLabels.title",
+      "description": "R data viewer. Value labels and user-defined missing values. Value labels",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.valueLabels.toggle",
+      "description": "R data viewer. Value labels and user-defined missing values. Show codes and value labels",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.valueLabels.help",
+      "description": "R data viewer. Value labels and user-defined missing values. Labels change the display only. Filters, copies and exports still use the original values.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.valueLabels.code",
+      "description": "R data viewer. Value labels and user-defined missing values. Code",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.valueLabels.label",
+      "description": "R data viewer. Value labels and user-defined missing values. Label",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.valueLabels.user",
+      "description": "R data viewer. Value labels and user-defined missing values. User missing",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.valueLabels.missingValues",
+      "description": "R data viewer. Value labels and user-defined missing values. Missing codes",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.valueLabels.missingRange",
+      "description": "R data viewer. Value labels and user-defined missing values. Missing range, inclusive",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.valueLabels.partial",
+      "description": "R data viewer. Value labels and user-defined missing values. Some labels or missing codes are unavailable. Unmatched cells keep their original display.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.valueLabels.find",
+      "description": "R data viewer. Value labels and user-defined missing values. Find code or label",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.valueLabels.noEntries",
+      "description": "R data viewer. Value labels and user-defined missing values. No value labels are defined for this column.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.valueLabels.title": "Value labels",
+      "desktop.science.grid.valueLabels.toggle": "Show codes and value labels",
+      "desktop.science.grid.valueLabels.help": "Labels change the display only. Filters, copies and exports still use the original values.",
+      "desktop.science.grid.valueLabels.code": "Code",
+      "desktop.science.grid.valueLabels.label": "Label",
+      "desktop.science.grid.valueLabels.user": "User missing",
+      "desktop.science.grid.valueLabels.missingValues": "Missing codes",
+      "desktop.science.grid.valueLabels.missingRange": "Missing range, inclusive",
+      "desktop.science.grid.valueLabels.partial": "Some labels or missing codes are unavailable. Unmatched cells keep their original display.",
+      "desktop.science.grid.valueLabels.find": "Find code or label",
+      "desktop.science.grid.valueLabels.noEntries": "No value labels are defined for this column."
+    },
+    "zh-CN": {
+      "desktop.science.grid.valueLabels.title": "值标签",
+      "desktop.science.grid.valueLabels.toggle": "同时显示代码和值标签",
+      "desktop.science.grid.valueLabels.help": "值标签仅用于显示。筛选、复制和导出仍用原值。",
+      "desktop.science.grid.valueLabels.code": "代码",
+      "desktop.science.grid.valueLabels.label": "标签",
+      "desktop.science.grid.valueLabels.user": "用户缺失",
+      "desktop.science.grid.valueLabels.missingValues": "缺失码",
+      "desktop.science.grid.valueLabels.missingRange": "缺失区间（含端点）",
+      "desktop.science.grid.valueLabels.partial": "部分值标签或缺失码不可用。未匹配的单元格仍按原值显示。",
+      "desktop.science.grid.valueLabels.find": "查找代码或值标签",
+      "desktop.science.grid.valueLabels.noEntries": "此列未定义值标签。"
+    }
+  }
+}
