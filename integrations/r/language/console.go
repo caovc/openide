@@ -275,7 +275,7 @@ func (c *console) execute(ctx context.Context, req consoleRequest, code string) 
 		return c.sendID(c.control, controlID, "interrupt_request", nil, struct{}{})
 	}
 	arm := func() error {
-		if armed || replied || idle || req.Op != "execute" || !req.Interruptible {
+		if armed || replied || idle || !req.Interruptible || (req.Op != "execute" && req.Op != "importPreview" && req.Op != "connectionPreview") {
 			return nil
 		}
 		armed = true

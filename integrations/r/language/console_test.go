@@ -94,13 +94,17 @@ func (o *consoleTestOutput) Write(b []byte) (int, error) {
 }
 
 func TestConsoleInterruptCorrelation(t *testing.T) {
-	for _, early := range []bool{true, false} {
-		t.Run(fmt.Sprintf("early=%v", early), func(t *testing.T) {
+	for _, tc := range []struct {
+		op    string
+		early bool
+	}{{"execute", true}, {"execute", false}, {"importPreview", true}, {"connectionPreview", true}} {
+		early := tc.early
+		t.Run(fmt.Sprintf("%s/early=%v", tc.op, early), func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
 			out := &consoleTestOutput{requests: make(chan consoleRequest, 3)}
 			c := console{session: session{"client", []byte("key")}, dir: t.TempDir(), out: out, prefix: "tag:", requests: out.requests, incoming: make(chan message, 16)}
-			req := consoleRequest{ID: 7, Op: "execute", Interruptible: true, data: []byte(`{"id":7,"op":"execute","code":"secret()"}`)}
+			req := consoleRequest{ID: 7, Op: tc.op, Interruptible: true, data: []byte(fmt.Sprintf(`{"id":7,"op":%q,"code":"secret()"}`, tc.op))}
 			request, response := filepath.Join(c.dir, "request.json"), filepath.Join(c.dir, "response.json")
 			if err := os.WriteFile(response, []byte("stale"), 0600); err != nil {
 				t.Fatal(err)
