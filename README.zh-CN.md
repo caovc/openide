@@ -14,8 +14,8 @@ OpenIDE 是面向 **R 和 SAS 数据分析**的原生桌面 IDE。它沿用 Lith
 | --- | --- |
 | R 项目 | 打开项目文件夹或 `.Rproj`，检查信任提示中的目录。R 会话使用项目目录作为工作目录。 |
 | 内置高亮 | 支持 R、SAS、R Markdown 和 Quarto 中的 R 代码块。保留 Lithe 原有语法高亮，包括 `.java`。Java 文件仅用于文本编辑和高亮。 |
-| R 编辑 | 安装包默认安装并启用 R 插件。在受信任的本地项目中启动 R 会话或打开 R 脚本均可启动语言服务。Posit 开源的 [Ark](https://github.com/posit-dev/ark) 提供代码补全、悬停帮助和诊断。R 控制台、编辑器和变量查看器共享同一个 Ark 会话。 |
-| R 调试 | 在项目内的 `.R` 或 `.Rscript` 脚本左侧设置断点，点击运行文件旁的调试按钮。使用原生调试窗口查看调用栈和变量、监视表达式和单步执行。需要 [R 插件 0.2.0 或更高版本](./integrations/r/language/README.md)。 |
+| R 编辑 | 安装包内置 [R 插件](./integrations/r/language/README.md)。在受信任的本地项目里启动 R，即使未打开脚本也能启动语言服务。编辑器和控制台使用活动 [Posit Ark](https://github.com/posit-dev/ark) 内核提供的补全、函数签名与帮助。脚本中还可悬停查看文档、检查诊断和跳转。 |
+| R 调试 | 在项目内的 `.R` 或 `.Rscript` 脚本左侧设置断点，点击运行文件旁的调试按钮。悬停在断点上核对实际位置。可加条件、命中次数或日志点，也能单步执行、检查调用栈与局部变量、监视表达式。 |
 | R 会话 | 执行代码，在 R 控制台查看输出、消息和警告，检查变量、帮助和包文档。可加载和管理包，使用 `renv` 初始化环境、检查状态、生成快照和还原项目依赖。 |
 | 数据与输出 | 分页或连续滚动查看数据框，按列排序、筛选和复制数据。查看图表历史和 htmlwidgets，缺少内嵌网页支持时可用浏览器打开。 |
 | 导入与作业 | 在项目树或变量面板预览分隔文本、Excel、SQLite 与统计文件，核对 R 代码后导入。文本可设置分隔符、小数点和跳过行数。Excel 需要 `readxl`，SQLite 需要 `DBI` 和 `RSQLite`。用 `haven` 读取 SAS、XPT、SPSS 和 Stata 文件，SAS 数据集可配合项目内的 `.sas7bcat` 载入值标签。可用独立进程运行项目脚本，再选择要带回当前会话的结果。 |
@@ -35,9 +35,11 @@ macOS 用 **OpenIDE → 设置**（⌘,），Windows 和 Linux 用左上角 **�
 
 为当前用户选择可执行文件的绝对路径并点 **应用路径**，下次启动会话时生效。清空路径并应用可恢复自动查找。所选 `Rscript` 用于定位下次启动 Ark 时加载的 R 版本。正在运行的会话和对象保持不变。
 
-在可信本地项目进入 R 布局时，OpenIDE 默认启动**一个交互式 Ark 会话**。可在「设置 → 数据科学 → R」中关闭「自动启动 R 会话」。手动停止后，切换面板不会重启会话，可手动启动或重新打开项目。每个项目当前只支持一个 R 控制台和一个活动 R 版本。
+在受信任的本地项目中切到 R 布局，OpenIDE 默认启动**一个交互式 Ark 会话**。可在「设置 → 数据科学 → R」中关闭「自动启动 R 会话」。手动停止后，切换面板不会重启会话。可手动启动或重新打开项目。
 
-`interactive()` 返回 `TRUE`。消息、警告和错误直接显示在 R 控制台。输入时的建议和 Tab 补全使用会话索引。Ctrl+空格或花括号按钮会把当前草稿（最多 16 KiB）临时发给同一个本机 Ark 内核请求补全，草稿不会保存或执行。参见 [Shiny 运行示例](docs/development/openide-widget-checks.md)。
+在「R 控制台 → … → 新建 R 会话」选择检测到的 R 版本或手动选择 `Rscript`。同一项目最多保留四个会话，包括与报告或笔记本配对的专属会话。各自保留 R 版本、输出、草稿、历史、变量和图表。在同一菜单里选择会话即可切换。切换前先关闭数据表标签，执行代码或停止会话前核对会话名与版本。
+
+`interactive()` 返回 `TRUE`。消息、警告和错误直接显示在 R 控制台。自动与手动补全会将当前草稿（最多 16 KiB）临时发给已连接的本机 Ark 服务。草稿不会保存或执行。未连接时使用本地快照提供建议。试着输入 `stats::median(`，按 Ctrl+P（macOS 为 ⌘P）查看参数提示。参见 [Shiny 和 htmlwidgets 验收说明](docs/development/openide-widget-checks.md)。
 
 长任务运行时，R 写出的内容会陆续显示在控制台。试着运行 `name <- readline("姓名：")`，按 Enter 发送回答，按 Esc 中断并保留会话。回答不写入命令历史。默认密码提示会遮蔽输入内容。正在执行的 R 代码可以读取并保存回答，请只向可信代码提供密码。
 
@@ -64,15 +66,23 @@ macOS 用 **OpenIDE → 设置**（⌘,），Windows 和 Linux 用左上角 **�
 
 通过表头的筛选按钮设数值和日期区间、匹配文本、检查缺失值或多选不同的值。搜索覆盖整列，沿用其他列已应用的筛选条件。每次最多返回 100 个候选，缩小搜索范围可查找更多。
 
+横向翻阅宽表时，可固定需要对照的列。R 和 SAS 每次读取当前行时可附带最多 32 个页外字段，无法读取的列会标出列号。用[宽表示例](./docs/development/openide-jetbrains-grid-demo.R)试试同名列、排序与固定。具名 R 表可以按标签分别启用执行后自动刷新。刷新失败时保留上次结果并标明可能已过期。
+
 拖动或按 Shift 加方向键扩展矩形选区，单击行号选整行，从列概览选择整列。按 Ctrl+C 复制选区，Ctrl+Shift+C 复制当前值，Ctrl+A 选中当前已加载的行列。macOS 上用 ⌘ 代替 Ctrl。在底部启用**连续滚动**，靠近边界自动读取相邻行。原选区移出加载范围后会清空并提示。
 
 CSV、TSV 支持导出选区，或从 **… → 导出全部结果** 保留当前筛选和排序。全结果导出占用当前会话，支持取消。SAS 全结果导出限单次读取的 500 行、100 列。导出时默认防止电子表格执行公式。缺失值和空字符串都会导出为空字段。用 R 读回单列数据时，设置 `blank.lines.skip = FALSE` 保留空白记录。
 
 ### R 对象、包和帮助
 
-- **变量**可在全局环境和已附加的包之间切换。用类型、类名、隐藏或内置状态过滤。清空全局环境会先确认所有用户对象的总数，包含被过滤隐藏的对象。包环境只读。
-- **包管理**支持输入多个包名，逗号或空格分隔，最多 100 个不同包。候选来自 CRAN 和配置的包源，选中候选只补全名称。包文档提供索引、主题链接、前进后退和页内查找。
-- **构建**识别根目录含 `DESCRIPTION` 的 R 包项目。可构建源码包和二进制包，执行 `R CMD check --no-manual` 或确认安装。测试和生成文档需安装 devtools。编译原生代码需相应编译工具。构建仅识别现有的标准 renv 库，不会自动还原依赖。
+- **变量**可在全局环境和已附加的包之间切换。用类型、类名、隐藏或内置状态过滤。清空全局环境会先确认所有用户对象的总数，包含被过滤隐藏的对象。包环境只读。 展开列表后可在该层或其子层中搜索，把选中项的取值表达式插入控制台，不会自动执行。
+- **包管理**支持输入多个包名，逗号或空格分隔，最多 100 个不同包。候选来自 CRAN 和配置的包源，选中候选只补全名称。包文档提供索引、主题链接、前进后退和页内查找。 检查更新后可对比已安装版本、目标版本和写入库，单独重试失败项。
+- **构建**识别根目录含 `DESCRIPTION` 的 R 包项目。可构建源码包或二进制包，执行 `R CMD check --no-manual`，或确认后安装。用 `pkgload` 或 `devtools` 将源码加载到活动会话。测试和生成文档可用 `devtools`，也可分别用 `testthat` 和 `roxygen2`。编译原生代码需要编译器。使用 `renv` 时请先还原项目依赖。
+
+### 脚本、报告与笔记本
+
+- 用 `# %%` 或 `# +` 划分 R 脚本单元。从工具栏运行当前单元、运行上方单元，或者在 `# 导入数据 ----` 这样的章节间跳转。
+- 在 `.Rmd` 和 `.qmd` 文档中单独或批量执行 R 代码块。结束围栏旁显示结果摘要，完整文本和图表可在输出区查看。R Markdown 默认沿用活动控制台，Quarto 默认启动文档专属会话。渲染 HTML 需要 `rmarkdown` 或 Quarto，可能执行文档代码。
+- 试用 [R 笔记本](./docs/development/openide-notebook-demo.ipynb)。按 Ctrl+Enter（macOS 为 ⌘Enter）运行并留在当前单元，Shift+Enter 运行后前进。可切换单元编辑器和 JSON 源码。Markdown 在本机预览，打开文件时不会执行已保存的活动内容。
 
 ## 从源码启动
 
@@ -89,7 +99,7 @@ make build
 
 ### 运行第一个 R 分析
 
-1. 安装 R，确保启动 IDE 的环境能找到 `Rscript`，或在 R 设置里指定路径。在 R 中运行 `install.packages("jsonlite")`。按需安装 `renv`、`htmlwidgets` 和 `DT`。
+1. 安装 R 4.2 或更新版本。如果 OpenIDE 没有自动找到它，在「设置 → 数据科学 → R」中选择对应的 `Rscript`。在该版本的 R 中运行 `install.packages("jsonlite")`。按需安装 `renv`、`htmlwidgets` 和 `DT`。
 2. 打开一个可信的本地项目，创建 `analysis.R`。在编辑器内选中下面的代码，按 **Ctrl+Enter**（macOS 用 **⌘+Enter**）。未选中代码时按光标位置执行当前 R 表达式，工具栏标出将要运行的范围。
 3. 在下方的控制台查看输出，打开“变量”中的 `cars` 检查数据，在“图表”里查看散点图。
 
@@ -107,6 +117,10 @@ plot(cars$wt, cars$mpg, xlab = "Weight", ylab = "MPG")
 | --- | --- | --- |
 | 提交完整命令或手动换行 | Enter 或 Shift+Enter | Enter 或 Shift+Enter |
 | 手动请求控制台补全 | Ctrl+空格或输入前缀后按 Tab | Ctrl+空格或输入前缀后按 Tab |
+| 在 R 控制台查看参数提示 | Ctrl+P | ⌘P |
+| 运行当前脚本单元或报告代码块 | Ctrl+Shift+Enter | ⌘⇧Enter |
+| 运行上方单元或代码块 | Ctrl+Shift+Alt+P | ⌘⇧⌥P |
+| 运行脚本或报告中可批量求值的代码块 | Ctrl+Alt+R | ⌘⌥R |
 | 搜索历史，Enter 调回，Tab 插入，Esc 取消 | Ctrl+R | Ctrl+R |
 | 清空输出，保留历史和草稿 | Ctrl+L | Ctrl+L，控制台中也可用 ⌘L |
 | 在 R 编辑器或控制台插入 `<-` | Alt + 减号键 | Option + 减号键 |
@@ -144,7 +158,7 @@ plot(cars$wt, cars$mpg, xlab = "Weight", ylab = "MPG")
 
 | 插件 | 构建命令 | 启动 IDE 前的准备 |
 | --- | --- | --- |
-| R 语言服务与调试 | `node integrations/r/language/package.mjs` | 安装 R 并设置 `R_HOME`。插件已内置 Ark。 |
+| R 语言服务与调试 | `node integrations/r/language/package.mjs` | 插件已内置 Ark。选择安装了 `jsonlite` 的 R 所对应的 `Rscript`。如果手动指定 `R_HOME`，使用 `R RHOME` 的输出。 |
 | SAS | `node integrations/sas/scripts/package.mjs win-x64` | 配置本机 SAS。在「设置 → 数据科学 → SAS」选择生成的 `OpenIDE.Sas.exe` 并点「应用路径」，也可将其所在目录加入 PATH。 |
 | AI | `bash integrations/agents/build.sh` | 准备 [codex-acp](https://github.com/agentclientprotocol/codex-acp) 或 [claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp)。 |
 

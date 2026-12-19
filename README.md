@@ -14,8 +14,8 @@ OpenIDE is under active development on [feat/data-science-workbench](https://git
 | --- | --- |
 | R projects | Open a folder or an `.Rproj` file. Check the directory in the workspace trust prompt. The R process starts in that directory. |
 | Syntax highlighting | Offline R, SAS and R Markdown highlighting, including R chunks in Quarto. The original Lithe grammars remain available. Java files keep plain text editing and syntax colors. |
-| R editing | Packaged builds install and enable the R plugin by default. In a trusted local project, starting R or opening an R script activates the R language service. Posit’s [Ark](https://github.com/posit-dev/ark) provides completion, hover help and diagnostics. R Console, the editor and the object viewer share one live Ark environment. |
-| R debugging | Set a gutter breakpoint in a project `.R` or `.Rscript` file and click the bug icon next to Run File. Step through functions, inspect the call stack and locals, and watch expressions in the native Debug window. Requires the [R plugin 0.2.0 or newer](./integrations/r/language/README.md). |
+| R editing | Packaged builds include the [R plugin](./integrations/r/language/README.md). Starting R in a trusted local project brings up the language service, even without an open file. The editor and console use the active [Posit Ark](https://github.com/posit-dev/ark) kernel for completion, signatures and help. Scripts also have hover, diagnostics and navigation. |
+| R debugging | Set a breakpoint in a local `.R` or `.Rscript` file and click the bug next to Run File. Hover over the gutter to check where a breakpoint resolved. Use conditions, hit counts or logpoints. Step through functions, inspect locals and the call stack, and watch expressions. |
 | R sessions | Run code, read messages and warnings in the console, and inspect variables, help and package documentation. Manage packages and use `renv` to initialize a project, check its status, take a snapshot or restore dependencies. |
 | Data and output | Page or scroll continuously through data frames, sort, filter and copy rows. Browse plot history and view htmlwidgets. Use an external browser on platforms without an embedded web view. |
 | Import and jobs | Preview delimited text, Excel sheets, local SQLite data or statistical files and copy the R code before importing. Select a separator, decimal mark and rows to skip for text files. Excel requires `readxl`. Use `haven` for SAS, XPT, SPSS and Stata. For a SAS data set, choose a project-local `.sas7bcat` file to load value labels. SQLite requires `DBI` and `RSQLite`. Run project scripts in a separate R process and review selected results before importing them into the session. |
@@ -35,9 +35,11 @@ On macOS, open **OpenIDE → Settings** (⌘,). On Windows and Linux, use **… 
 
 Choose an absolute path and click **Apply path**. Clear the field and apply to restore automatic discovery. For R, the selected `Rscript` identifies the installation that Ark will load for the next session. Running sessions keep their objects.
 
-Entering the R layout in a trusted local project starts **one interactive Ark session** by default. You can clear **Settings → Data Science → R → Start R automatically**. A manual stop lasts until you start R again or reopen the project. Switching layouts preserves the current session. Each project has one R console and one selected R version at a time.
+Entering the R layout in a trusted local project starts **one interactive Ark session** by default. Turn this off in **Settings → Data Science → R → Start R automatically**. A manual stop lasts until you start R again or reopen the project.
 
-`interactive()` returns `TRUE`. Messages, warnings and errors appear in the R console. Typing and Tab use the session index. Ctrl+Space or the braces button also requests completions from the same local Ark kernel using a temporary draft of up to 16 KiB. The draft stays unsaved and unexecuted. See the [Shiny example](docs/development/openide-widget-checks.md).
+In **R Console → … → New R session**, choose a detected R installation or another `Rscript`. Up to four sessions per project can coexist, including sessions paired with reports or notebooks. Each keeps its own version, console, draft, history, variables and plots. Choose a session from the same menu to switch. Close open data tabs before switching. Check the session name and version before running code or stopping it.
+
+`interactive()` returns `TRUE`. Messages, warnings and errors appear in R Console. Typing and manual completion use the attached Ark service with an unsaved draft of up to 16 KiB. It does not run the draft. While the service is unavailable, suggestions use the local snapshot. Try `stats::median(` and request parameter help with Ctrl+P (⌘P on macOS). See the [Shiny and widget checks](docs/development/openide-widget-checks.md).
 
 During a long command, the console shows output as R writes it. Try `name <- readline("Name: ")`. Press Enter to reply or Esc to interrupt and keep the session. Replies stay out of command history. The default Ark password prompt masks typing. Only answer trusted R code, which can read and save your reply.
 
@@ -64,15 +66,23 @@ Hover over a column icon for its type and source metadata. In **… → Column h
 
 Use a column’s filter to select a numeric or date range, match text, test for missing values or check multiple distinct values. Search runs across the column and respects applied filters on other columns. Each lookup returns up to 100 choices. Narrow the search to find more.
 
+Pin fields to keep them in view while exploring wide tables. The R and SAS bridges can return up to 32 extra fields with the current rows. An unavailable field is identified by its column number. Use the [wide-table example](./docs/development/openide-jetbrains-grid-demo.R) to try duplicate column names, sorting and pinning. For named R tables, you can turn on automatic refresh after execution per tab. A failed refresh leaves the previous rows marked stale.
+
 Drag or use Shift and the arrow keys to extend a rectangular selection. Click a row number to select a row or choose a column from the overview. Use Ctrl+C to copy the selection, Ctrl+Shift+C to copy the active cell and Ctrl+A to select the loaded rows and columns. On macOS use ⌘ in place of Ctrl. Turn on **Continuous scrolling** at the bottom to fetch adjacent rows. If selected rows leave the loaded window, the selection clears with a notice.
 
 Save a selection as CSV or TSV, or use **… → Export all results** to keep the active filters and sort order. Exporting all results reserves the current session until completion or cancellation. A SAS result must fit in a single read of up to 500 rows and 100 columns. Formula protection is on by default. Missing values and empty strings both export as empty fields. When importing single-column files in R, set `blank.lines.skip = FALSE` to keep blank records.
 
 ### R objects, packages and help
 
-- In **Variables**, switch between the global environment and read-only attached packages. Filter by type, class, hidden or built-in status. Clearing the global environment asks for confirmation and includes user objects hidden by the current filters.
-- In **Packages**, enter up to 100 distinct package names separated by commas or spaces. Choosing a suggestion from CRAN or a configured repository only fills the name. Package help includes an index, links, navigation history and search within a topic.
-- **Build** detects a package with a root `DESCRIPTION`. Build a source or binary package, run `R CMD check --no-manual` or confirm installation. Tests and documentation generation need devtools. Native code requires a compiler. The build uses existing standard renv libraries and leaves dependency restoration to you.
+- In **Variables**, switch between the global environment and read-only attached packages. Filter by type, class, hidden or built-in status. Clearing the global environment asks for confirmation and includes user objects hidden by the current filters. Expand a list, search its children or nested lists and insert the selected path into the console without running it.
+- In **Packages**, enter up to 100 distinct package names separated by commas or spaces. Choosing a suggestion from CRAN or a configured repository only fills the name. Package help includes an index, links, navigation history and search within a topic. Check for updates, compare installed and proposed versions, review the destination library and retry failed updates.
+- **Build** recognizes packages with a root `DESCRIPTION`. Build a source or binary package, run `R CMD check --no-manual` or confirm installation. Load source into the active session with `pkgload` or `devtools`. Use `devtools` for tests and documentation, or install `testthat` and `roxygen2` separately. Compiling native code needs a compiler. In an `renv` project, restore dependencies before building.
+
+### Scripts, reports and notebooks
+
+- Mark R cells with `# %%` or `# +`. Use the script toolbar to run a cell, run earlier cells or jump between sections such as `# Import ----`.
+- In `.Rmd` and `.qmd` files, run individual R chunks or a batch. The end of each fence shows a short result. Open the output panel for full text and plots. R Markdown uses the active console by default. Quarto starts a separate document session. Rendering HTML requires `rmarkdown` or Quarto and can run document code.
+- Try the [R notebook](./docs/development/openide-notebook-demo.ipynb). Press Ctrl+Enter (⌘Enter on macOS) to run a code cell in place, or Shift+Enter to advance. Switch between the cell editor and JSON. Markdown preview stays local and saved active content is never executed on open.
 
 ## Build and run
 
@@ -87,7 +97,7 @@ make build
 
 ### Run your first R analysis
 
-1. Install R and make `Rscript` available on the IDE’s PATH or choose it in R settings. In R, run `install.packages("jsonlite")`. Install `renv`, `htmlwidgets` and `DT` as needed.
+1. Install R 4.2 or later and select its `Rscript` under **Settings → Data Science → R** if it is not detected. Run `install.packages("jsonlite")` in that R installation. Add `renv`, `htmlwidgets` and `DT` as needed.
 2. Open a trusted local project and create `analysis.R`. Select the following code and press **Ctrl+Enter** (**⌘+Enter** on macOS). With no selection, the shortcut runs the R expression at the caret. The toolbar shows the range.
 3. Check the console below the editor. Open `cars` in Variables and inspect the scatter plot in Plots.
 
@@ -109,6 +119,10 @@ The console uses the editor’s syntax colors for drafts and submitted code. Aft
 | --- | --- | --- |
 | Submit a complete command or insert a line break | Enter or Shift+Enter | Enter or Shift+Enter |
 | Request console completions | Ctrl+Space or Tab after a prefix | Ctrl+Space or Tab after a prefix |
+| Request parameter help in R Console | Ctrl+P | ⌘P |
+| Run the current script cell or report chunk | Ctrl+Shift+Enter | ⌘⇧Enter |
+| Run preceding cells or chunks | Ctrl+Shift+Alt+P | ⌘⇧⌥P |
+| Run the script or all eligible report chunks | Ctrl+Alt+R | ⌘⌥R |
 | Search history, then Enter to recall, Tab to insert or Esc to cancel | Ctrl+R | Ctrl+R |
 | Clear output and keep the draft and history | Ctrl+L | Ctrl+L or ⌘L in the console |
 | Insert `<-` in an R script or console | Alt+Minus | Option+Minus |
@@ -144,7 +158,7 @@ Build the plugins you need from the repository root. Use Node.js 22+ for the fir
 
 | Plugin | Build command | Runtime setup |
 | --- | --- | --- |
-| R language service and debugger | `node integrations/r/language/package.mjs` | Install R and set `R_HOME`. The plugin bundles Ark. |
+| R language service and debugger | `node integrations/r/language/package.mjs` | The plugin includes Ark. Select an R installation with `jsonlite` via `Rscript`. If overriding `R_HOME`, use the output of `R RHOME`. |
 | SAS | `node integrations/sas/scripts/package.mjs win-x64` | Configure local SAS. Choose the generated `OpenIDE.Sas.exe` in **Settings → Data Science → SAS** and click **Apply path**, or add its directory to PATH. |
 | AI | `bash integrations/agents/build.sh` | Install [codex-acp](https://github.com/agentclientprotocol/codex-acp) or [claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp). |
 

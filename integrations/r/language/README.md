@@ -4,7 +4,8 @@ The plugin connects the R console, language client and native Debug window to Ar
 [Posit Ark](https://github.com/posit-dev/ark/releases/tag/0.1.252) locally.
 R scripts have completion, hover help, signature hints, diagnostics, definitions,
 references, rename, symbols and folding, subject to the editor’s LSP support.
-R Markdown and Quarto get syntax highlighting only.
+For R Markdown and Quarto, the language plugin does not provide whole-document LSP support.
+The workbench highlights R chunks and runs them in the active or a dedicated Ark session.
 
 ## Build and install
 
@@ -20,10 +21,16 @@ Entering the R layout in a trusted local project starts the R console and
 language service by default. Settings → Data Science → R lets you opt out.
 Opening a script reuses the live kernel. When a script already has an editor-only
 server, starting the console reconnects that editor to the active environment.
-Ordinary typing and Tab use the local runtime index. An explicit completion
-(Ctrl+Space or the braces button) can also query the local Ark server with
-a temporary, unsaved draft up to 16 KiB. Only identifier, function and
-argument suggestions are accepted. No draft is evaluated or saved.
+Automatic and explicit completion (Ctrl+Space or the braces button) query
+the attached Ark language service with a temporary draft of up to 16 KiB.
+Tab accepts a candidate. Only when the service is absent does the console
+use the local runtime index. It never executes or saves a completion draft.
+Try a package name, a data-frame column after `$`, or a function argument.
+
+In **R Console → … → New R session**, select a different R installation
+to compare versions. The default layout starts one session. A project can
+hold up to four, including document sessions. Variables, output, drafts and
+plots follow the active session. Close open data tabs before switching.
 
 Use Go 1.26 or later, Node.js 20 or later and curl. On Unix install zip and
 unzip. On Windows the build uses the system tar.exe. From the repository root run
@@ -37,8 +44,9 @@ against `ark.lock.json` before unpacking. For an offline Ark build, place the
 official zip at `.artifacts/r-env/ark.zip` or set `OPENIDE_ARK_ZIP` to its path.
 Go still needs the dependencies in `go.sum` available locally or via a proxy.
 
-1. Install **R 4.2 or newer** with its shared library. Set `R_HOME` to the
-   directory printed by `R RHOME` or put R on the editor process’s PATH.
+1. Install **R 4.2 or newer** with its shared library and the `jsonlite` package.
+   Select `Rscript` in R settings, or put R on the editor process’s PATH.
+   If overriding `R_HOME`, use the directory printed by `R RHOME`.
 2. In Plugins, use **Install from Disk** and select the platform-specific zip
    under `.artifacts/integrations/r-language/`. Review the language server and
    debugger launch permissions, then enable the plugin. If upgrading from
