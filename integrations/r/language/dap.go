@@ -81,6 +81,9 @@ type debugger struct {
 	exitCode                      int
 	drain                         <-chan time.Time
 	program, original             string
+	// Match execution controls by the integral DAP sequence read by
+	// readDAP. The last reply can arrive after the script has returned.
+	executionReplies map[float64]string
 }
 
 func (d *debugger) emit(msg dapMessage) error {
@@ -168,6 +171,12 @@ func (d *debugger) request(msg dapMessage) error {
 			msg["arguments"] = args
 		}
 		args["threadId"] = -1
+		if command != "stackTrace" {
+			if d.executionReplies == nil {
+				d.executionReplies = make(map[float64]string)
+			}
+			d.executionReplies[msg["seq"].(float64)] = command
+		}
 	case "threads":
 		// This no-argument command is a unit variant in Ark's DAP codec.
 		delete(msg, "arguments")
@@ -237,26 +246,18 @@ func (d *debugger) fromKernel(m message) error {
 	}
 	switch m.Kind {
 	case "execute_reply":
-		// Output and the execution reply travel on two sockets. Wait for
-		// the matching idle marker so the last console write is delivered.
 		d.complete = true
 		if msg["status"] != "ok" {
 			d.exitCode = 1
 		}
-		if d.idle {
-			return d.finish(d.exitCode)
-		}
-		d.drain = time.After(2 * time.Second)
-		return nil
+		return d.finishWhenDrained()
 	case "status":
 		var parent struct {
 			Kind string `json:"msg_type"`
 		}
 		if json.Unmarshal(m.parent, &parent) == nil && parent.Kind == "execute_request" {
 			d.idle = msg["execution_state"] == "idle"
-			if d.idle && d.complete {
-				return d.finish(d.exitCode)
-			}
+			return d.finishWhenDrained()
 		}
 		return nil
 	case "stream", "error", "execute_result":
@@ -322,6 +323,12 @@ func (d *debugger) fromKernel(m message) error {
 	if err := d.emit(msg); err != nil {
 		return err
 	}
+	if m.Kind == "debug_reply" && msg["type"] == "response" {
+		if seq, ok := msg["request_seq"].(float64); ok && d.executionReplies[seq] == msg["command"] {
+			delete(d.executionReplies, seq)
+			return d.finishWhenDrained()
+		}
+	}
 	if msg["command"] == "launch" && d.attached {
 		if err := d.event("initialized", dapMessage{}); err != nil {
 			return err
@@ -338,6 +345,23 @@ func (d *debugger) fromKernel(m message) error {
 }
 
 var errDAPDone = errors.New("debug session ended")
+
+// The shell result, IOPub's idle marker after the final console output
+// and the control reply that resumed R travel on independent sockets.
+// Deliver all three before exiting, with a single bounded wait. The event
+// loop can still process terminate and disconnect during that wait.
+func (d *debugger) finishWhenDrained() error {
+	if !d.complete {
+		return nil
+	}
+	if d.idle && len(d.executionReplies) == 0 {
+		return d.finish(d.exitCode)
+	}
+	if d.drain == nil {
+		d.drain = time.After(2 * time.Second)
+	}
+	return nil
+}
 
 func (d *debugger) finish(code int) error {
 	if err := d.event("exited", dapMessage{"exitCode": code}); err != nil {

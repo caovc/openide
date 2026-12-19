@@ -25,16 +25,17 @@ type Interrupt struct {
 }
 
 func (r Request) interruptible() bool {
-	return r.Op == "execute" || r.Op == "importPreview" || r.Op == "connectionPreview"
+	return r.Op == "execute" || r.Op == "importPreview" || r.Op == "connectionPreview" || r.Op == "loadAll" && r.Load
 }
 
-// PrepareInterrupt opts an execution or a read-only preview into the R readiness handshake.
+// PrepareInterrupt opts an execution, a read-only preview or an explicit
+// in-session package load into the R readiness handshake.
 // Ark accepts a control frame on every platform. Legacy Rscript requires SIGINT.
 func (c *Client) PrepareInterrupt(req *Request) *Interrupt {
 	if c.provider != &integrations.R || !req.interruptible() || c.ctx.Err() != nil {
 		return nil
 	}
-	if c.ark == nil && runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+	if c.ark == nil && (req.Op == "loadAll" || runtime.GOOS != "linux" && runtime.GOOS != "darwin") {
 		return nil
 	}
 	req.interrupt = &Interrupt{client: c, ready: make(chan struct{})}

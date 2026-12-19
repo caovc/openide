@@ -97,7 +97,7 @@ func TestConsoleInterruptCorrelation(t *testing.T) {
 	for _, tc := range []struct {
 		op    string
 		early bool
-	}{{"execute", true}, {"execute", false}, {"importPreview", true}, {"connectionPreview", true}} {
+	}{{"execute", true}, {"execute", false}, {"importPreview", true}, {"connectionPreview", true}, {"loadAll", true}, {"loadAll", false}} {
 		early := tc.early
 		t.Run(fmt.Sprintf("%s/early=%v", tc.op, early), func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
@@ -105,6 +105,10 @@ func TestConsoleInterruptCorrelation(t *testing.T) {
 			out := &consoleTestOutput{requests: make(chan consoleRequest, 3)}
 			c := console{session: session{"client", []byte("key")}, dir: t.TempDir(), out: out, prefix: "tag:", requests: out.requests, incoming: make(chan message, 16)}
 			req := consoleRequest{ID: 7, Op: tc.op, Interruptible: true, data: []byte(fmt.Sprintf(`{"id":7,"op":%q,"code":"secret()"}`, tc.op))}
+			if tc.op == "loadAll" {
+				req.Load = true
+				req.data = []byte(`{"id":7,"op":"loadAll","load":true}`)
+			}
 			request, response := filepath.Join(c.dir, "request.json"), filepath.Join(c.dir, "response.json")
 			if err := os.WriteFile(response, []byte("stale"), 0600); err != nil {
 				t.Fatal(err)

@@ -229,6 +229,10 @@ func (a *App) receiveScienceBuildSession(p *project, req datasession.Request, re
 	}
 	if req.Op == "loadAll" {
 		p.science.packages = nil
+		if reply.Interrupted {
+			// The console reports the interruption once, as for user code.
+			return
+		}
 		info := reply.PackageLoad
 		valid := info != nil && info.Name == r.pkg.name && info.Version == r.pkg.version &&
 			info.Root == "" && info.Session && info.PID > 0

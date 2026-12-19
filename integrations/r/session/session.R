@@ -5380,11 +5380,26 @@ local({
       reply$errorCode <<- "packageLoaderMissing"
       stop("Install the pkgload or devtools package and restart R.")
     }
+    # load_all() can register a namespace before .onLoad() finishes. Clean
+    # up on both errors and user interrupts. Never unload an earlier namespace
+    # or a package loaded from a different library just because its name fits.
+    previous <- if (isNamespaceLoaded(identity$name)) getNamespace(identity$name)
+    on.exit({
+      if (!record$loaded && isNamespaceLoaded(identity$name)) {
+        tryCatch({
+          ns <- getNamespace(identity$name)
+          ns_path <- getNamespaceInfo(ns, "path")
+          if (!identical(ns, previous) && length(ns_path) == 1L &&
+              identical(normalizePath(ns_path, winslash = "/", mustWork = TRUE),
+                        normalizePath(found$directory, winslash = "/", mustWork = TRUE)) &&
+              isNamespaceLoaded("pkgload")) {
+            pkgload::unload(identity$name, quiet = TRUE)
+          }
+        }, error = function(e) NULL)
+      }
+    }, add = TRUE)
     outcome <- tryCatch(package_load_run(found$directory), error = function(e) e)
     if (inherits(outcome, "error")) {
-      if (requireNamespace("pkgload", quietly = TRUE)) {
-        tryCatch(pkgload::unload(identity$name, quiet = TRUE), error = function(e) NULL)
-      }
       reply$packageLoad <<- record
       message <- package_load_error(conditionMessage(outcome), found$directory, found$relative)
       if (nchar(message, "bytes") <= cmd_source_limit && validUTF8(message)) {

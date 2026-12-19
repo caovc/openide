@@ -12,7 +12,7 @@ Packaged OpenIDE includes this plugin. The first launch installs it into the
 user plugin directory. OpenIDE applies newer bundled patches to its own
 enabled, unmodified installation when the requested permissions and program
 declarations stay within the previous approval. Manual installs, disabled
-or removed plugins and competing R providers take precedence. The console requires the verified plugin included with this build (0.2.4).
+or removed plugins and competing R providers take precedence. The console requires the verified plugin included with this build (0.2.5).
 A manual install must match the bundled files. For a development build, run
 `./scripts/desktop/with-ark.sh run -tags dev ./cmd/openide` at the repo root.
 
@@ -63,6 +63,16 @@ The desktop keeps answers out of command history. The default Ark
 The running R code receives your answer and may store or print it. Only
 supply secrets to code you trust. Agent calls and background requests
 cannot open an input prompt.
+
+The console can also interrupt a local package load started in the Build
+panel. OpenIDE waits for that submission's readiness event before sending
+the interrupt. A late click cannot interrupt the next command. Interrupting
+an R hook may leave side effects from code which has already run.
+
+When debugging a script, its last continue or step can complete at the
+same time as the script itself. The adapter waits for the matching control
+reply, execution result and idle notification before reporting termination.
+Disconnect and Stop can still end the session during that wait.
 
 On macOS, the adapter checks both `lib/libR.dylib` and
 `library/base/DESCRIPTION`. Homebrew exposes a library link in the package

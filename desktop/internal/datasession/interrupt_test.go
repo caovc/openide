@@ -29,6 +29,9 @@ func interruptClient(t *testing.T, provider *integrations.Provider) *Client {
 func TestInterruptScope(t *testing.T) {
 	c := interruptClient(t, &integrations.R)
 	sas := interruptClient(t, &integrations.SAS)
+	if c.PrepareInterrupt(&Request{Op: "loadAll", Load: true}) != nil || (Request{Op: "loadAll"}).interruptible() {
+		t.Fatal("package discovery or legacy launcher offered package interrupts")
+	}
 	if c.PrepareInterrupt(&Request{Op: "start"}) != nil || sas.PrepareInterrupt(&Request{Op: "execute"}) != nil {
 		t.Fatal("only R code execution may be interrupted")
 	}

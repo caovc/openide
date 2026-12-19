@@ -29,6 +29,7 @@ type consoleRequest struct {
 	ID               int     `json:"id"`
 	Op               string  `json:"op"`
 	Interruptible    bool    `json:"interruptible"`
+	Load             bool    `json:"load"`
 	InteractiveInput bool    `json:"interactiveInput"`
 	Token            string  `json:"token"`
 	Value            *string `json:"value"`
@@ -275,7 +276,8 @@ func (c *console) execute(ctx context.Context, req consoleRequest, code string) 
 		return c.sendID(c.control, controlID, "interrupt_request", nil, struct{}{})
 	}
 	arm := func() error {
-		if armed || replied || idle || !req.Interruptible || (req.Op != "execute" && req.Op != "importPreview" && req.Op != "connectionPreview") {
+		allowed := req.Op == "execute" || req.Op == "importPreview" || req.Op == "connectionPreview" || req.Op == "loadAll" && req.Load
+		if armed || replied || idle || !req.Interruptible || !allowed {
 			return nil
 		}
 		armed = true

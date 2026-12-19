@@ -3,6 +3,7 @@ package workbench
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -182,6 +183,60 @@ func TestScienceBuildSessionLoadAndLocate(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(root, marker)); !os.IsNotExist(err) {
 			t.Fatalf("executed %s", marker)
 		}
+	}
+}
+
+func TestScienceBuildSessionInterruptLoad(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" || os.Getenv("OPENIDE_TEST_ARK_ADAPTER") == "" {
+		t.Skip("requires an Ark session")
+	}
+	h, root := buildSessionFixture(t)
+	a, p := h.app, h.app.project
+	s := &p.science
+	execute := func(code string) {
+		t.Helper()
+		a.sendScience(p, datasession.Request{Op: "execute", Code: code})
+		h.settleChain()
+	}
+	execute("answer <- 42L; pid <- Sys.getpid(); cat(requireNamespace('pkgload', quietly=TRUE))")
+	if strings.HasSuffix(strings.TrimSpace(s.console), "FALSE") {
+		t.Skip("optional pkgload package unavailable")
+	}
+	client := s.client
+	started := filepath.Join(root, "started")
+	hook := filepath.Join(root, "R", "onload.R")
+	code := ".onLoad <- function(libname, pkgname) { file.create(" + strconv.Quote(filepath.ToSlash(started)) + "); Sys.sleep(60) }"
+	if err := os.WriteFile(hook, []byte(code), 0600); err != nil {
+		t.Fatal(err)
+	}
+	h.sendClick(center(h.hitLabeled(h.shared("desktop.science.build.load"))))
+	awaitStateWithin(t, h, 30*time.Second, "package .onLoad", func() bool {
+		_, err := os.Stat(started)
+		return err == nil
+	})
+	if s.interrupt == nil || !s.busy {
+		t.Fatal("package load cannot be interrupted")
+	}
+	h.frames()
+	h.sendClick(center(h.hitLabeled(h.shared("desktop.science.interrupt"))))
+	awaitStateWithin(t, h, 15*time.Second, "interrupt load", func() bool { return !s.busy })
+	h.settleChain()
+	if s.client != client || s.interrupt != nil || !strings.Contains(s.console, h.shared("desktop.science.interrupted")) ||
+		strings.Contains(s.console, h.shared("desktop.science.build.loadProblem")) {
+		t.Fatalf("unexpected interrupted session: %.600s", s.console)
+	}
+	execute("stopifnot(pid == Sys.getpid(), answer == 42L, !isNamespaceLoaded('tinycheck')); cat('ready-again')")
+	if !strings.HasSuffix(strings.TrimSpace(s.console), "ready-again") {
+		t.Fatalf("session lost or partial package left behind: %.700s", s.console)
+	}
+	if err := os.Remove(hook); err != nil {
+		t.Fatal(err)
+	}
+	h.clickLabeled(h.shared("desktop.science.build.load"))
+	h.settleChain()
+	execute("stopifnot(pid == Sys.getpid(), tinycheck::increment(answer) == 43L); cat('reloaded')")
+	if !strings.HasSuffix(strings.TrimSpace(s.console), "reloaded") {
+		t.Fatalf("retry failed: %.800s", s.console)
 	}
 }
 

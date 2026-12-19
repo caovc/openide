@@ -425,6 +425,44 @@ test("DAP pause interrupts a running R loop and keeps termination available", { 
   assert.doesNotMatch(output.stdout, /loop ended/);
 });
 
+for (const enabled of [false, true]) {
+  test(`DAP interrupt filter ${enabled ? "pauses" : "propagates"} a real R interrupt`, {
+    timeout: 45000,
+    skip: process.platform !== "linux" && "Linux Ark signal handling",
+  }, async t => {
+    // Only the disposable test interpreter signals itself. No PID comes
+    // from the host or an active console. Bound the loop even on failure.
+    const { event, request, launch, finish, program, output } = await debugScript(t, [
+      "bounded <- function() {",
+      "  marker <- 7",
+      "  pid <- Sys.getpid()",
+      "  stopifnot(pid > 1L)",
+      '  cat("sending interrupt\\n")',
+      "  tools::pskill(pid, tools::SIGINT)",
+      "  limit <- proc.time()[3] + 1",
+      "  while (proc.time()[3] < limit) invisible(marker)",
+      '  cat("continued after interrupt\\n")',
+      "}",
+      "bounded()",
+      "",
+    ].join("\n"));
+    await launch(undefined, enabled ? ["interrupt"] : []);
+    if (enabled) {
+      // Ark can report this as a step without condition text.
+      const stop = await event("stopped");
+      const { stackFrames } = await request("stackTrace", { threadId: stop.threadId });
+      const frame = stackFrames.find(f => f.source?.path === program && f.name.includes("bounded"));
+      assert.ok(frame);
+      const { result } = await request("evaluate", { frameId: frame.id, expression: "marker", context: "watch" });
+      assert.equal(result, "7");
+      await request("continue", { threadId: stop.threadId });
+    }
+    await finish(0);
+    assert.match(output.stdout, /sending interrupt/);
+    assert.equal(output.stdout.includes("continued after interrupt"), enabled);
+  });
+}
+
 test("DAP rejects invalid targets and can terminate a paused script", { timeout: 45000 }, async t => {
   const { request, launch, event, finish, root, output } = await debugScript(t,
     'a <- 1\nb <- a + 2\ncat("should never execute")\n');
