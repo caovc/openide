@@ -2976,6 +2976,32 @@ draw()`));
   }
 });
 
+test("SVG export preserves fractional page dimensions and native vector geometry", { timeout: 40000 }, async t => {
+  const { open, output } = fixture(t);
+  const session = open();
+  try {
+    const plotted = await session.send(execute('options(OutDec = ","); plot(rep(0:1, 3000), type = "l")'));
+    assert.ok(plotted.ok, plotted.error);
+    const name = basename(plotted.plots[0]);
+    if (!plotted.vectorPlots[name].includes("svg")) return t.skip("R has no Cairo SVG device");
+    const width = 8.27, height = 11.69;
+    const svg = await session.send({ op: "exportPlot", name, format: "svg", width, height });
+    assert.ok(svg.ok, svg.error);
+    assertPagePoints(svgPagePoints(svg.plotExport), width, height);
+    const text = readFileSync(svg.plotExport, "utf8");
+    const root = text.match(/<svg\s[^>]*>/)?.[0] ?? "";
+    const box = root.match(/\sviewBox="0 0 ([\d.]+) ([\d.]+)"/);
+    assert.ok(box, root);
+    // Cairo may round the drawing surface to integer points. Its coordinates
+    // must remain in that space even when the physical page uses fractions.
+    assert.ok(Math.abs(Number(box[1]) - width * 72) < 1 && Math.abs(Number(box[2]) - height * 72) < 1, root);
+    assert.ok(text.includes("<path ") && !text.includes("<image ") && text.trimEnd().endsWith("</svg>"));
+    assert.deepEqual(readdirSync(output).filter(file => file.endsWith(".svg")), [basename(svg.plotExport)]);
+  } finally {
+    await session.stop();
+  }
+});
+
 test("plot source returns the recorded line only while the document version still matches", { timeout: 40000 }, async t => {
   const { project, open } = fixture(t);
   const secret = "秘密标记";

@@ -3276,6 +3276,39 @@ local({
     as.numeric(value)
   }
 
+  # Cairo can write point counts without units. SVG readers then use CSS
+  # pixels (96 per inch), and some devices also round the drawing surface
+  # to whole points. Set only the physical page dimensions on Cairo's root
+  # element. Keep its viewBox, paths and other bytes exactly as rendered.
+  write_svg_page <- function(source, path, width, height) {
+    input <- file(source, "rb")
+    on.exit(close(input), add = TRUE)
+    prefix <- readBin(input, "raw", n = 4096L)
+    start <- grepRaw("<svg[[:space:]]", prefix)
+    if (!length(start)) stop("Invalid SVG plot header")
+    end <- which(seq_along(prefix) > start & prefix == charToRaw(">"))[1L]
+    if (is.na(end)) stop("Invalid SVG plot header")
+    root <- rawToChar(prefix[start:end])
+    inches <- c(width = width, height = height)
+    for (key in names(inches)) {
+      field <- paste0('[[:space:]]', key, '="[^"]+"')
+      if (!grepl(field, root)) stop("Invalid SVG plot dimensions")
+      points <- format(72 * inches[[key]], digits = 15L, trim = TRUE, scientific = FALSE, decimal.mark = ".")
+      root <- sub(field, paste0(' ', key, '="', points, 'pt"'), root)
+    }
+    output <- file(path, "wxb")
+    on.exit(close(output), add = TRUE)
+    writeBin(prefix[seq_len(start - 1L)], output)
+    writeBin(charToRaw(root), output)
+    writeBin(prefix[-seq_len(end)], output)
+    repeat {
+      bytes <- readBin(input, "raw", n = 65536L)
+      if (!length(bytes)) break
+      writeBin(bytes, output)
+    }
+    file.size(source) - (end - start + 1L) + nchar(root, type = "bytes")
+  }
+
   export_plot <- function(name, format, width, height) {
     if (!format %in% vector_formats || !name %in% names(vector_cache)) stop("Unknown plot or format")
     plot <- vector_cache[[name]]$plot
@@ -3308,6 +3341,13 @@ local({
     target <- NULL
     size <- file.size(path)
     if (is.na(size) || size <= 0 || size > 64 * 1024^2) stop("Invalid vector plot size")
+    if (format == "svg") {
+      rendered <- path
+      on.exit(unlink(rendered), add = TRUE)
+      path <- tempfile("vector-", output_dir, fileext = ".svg")
+      expected <- write_svg_page(rendered, path, width, height)
+      if (expected > 64 * 1024^2 || !isTRUE(file.size(path) == expected)) stop("Invalid vector plot size")
+    }
     complete <- TRUE
     path
   }
