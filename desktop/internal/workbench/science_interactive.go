@@ -21,6 +21,7 @@ import (
 type scienceRExecution struct {
 	latest, cleared, preview string
 	input                    *scienceRInput
+	shiny                    *scienceShiny
 }
 
 type scienceRInput struct {
@@ -45,6 +46,9 @@ func (live *scienceRExecution) finish(final string, failed bool) string {
 }
 
 func (live *scienceRExecution) show(s *scienceState, snapshot, omitted string) {
+	if live.shiny != nil && live.shiny.address == "" {
+		live.shiny.address = scienceShinyOrigin(snapshot)
+	}
 	live.latest = snapshot
 	live.preview = s.console
 	scienceAppend(&live.preview, strings.TrimPrefix(snapshot, live.cleared), omitted)

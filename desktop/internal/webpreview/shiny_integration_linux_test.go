@@ -27,6 +27,7 @@ func TestWidgetShinySession(t *testing.T) {
 		t.Fatal("provide the absolute path to the Ark adapter")
 	}
 	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
 	capture := filepath.Join(dir, "requested")
 	launcher := filepath.Join(dir, "xdg-open")
 	err := os.WriteFile(launcher, []byte("#!/bin/sh\nprintf '%s\\n' \"$1\" > \"$OPENIDE_SHINY_CAPTURE\"\n"), 0700)

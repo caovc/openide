@@ -35,8 +35,16 @@ func (a *App) drawSciencePlots(c ui.C, p *project) {
 func (a *App) drawScienceWidget(c ui.C, p *project) {
 	w, lang := p.science.widgetPreview, a.language()
 	ui.Container(c.Key("science-widget")).Fill().Clip().Background(a.colors.Editor).Children(func() {
+		managed := a.scienceShinyToolbar(c, p)
 		if w == nil {
-			a.panelMessage(c, i18n.Shared(lang, "desktop.science.noWidget"), a.colors.Subtle)
+			message := i18n.Shared(lang, "desktop.science.noWidget")
+			if managed {
+				message = i18n.Shared(lang, "desktop.science.shiny.hint")
+				if p.science.live != nil && p.science.live.shiny != nil {
+					message = i18n.Shared(lang, "desktop.science.shiny.running")
+				}
+			}
+			a.panelMessage(c, message, a.colors.Subtle)
 			return
 		}
 		entry := a.scienceWidgetPage(p, w)
