@@ -14,6 +14,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/buildprocess"
 	"github.com/caovc/openide/desktop/internal/datasession"
+	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/processledger"
 	"github.com/caovc/openide/desktop/internal/scienceprefs"
 )
@@ -128,6 +129,7 @@ func readScienceBuildPackage(root string) (scienceBuildPackage, error) {
 type scienceBuildRequest struct {
 	pkg                                 scienceBuildPackage
 	task                                scienceBuildTask
+	language                            i18n.Language
 	root, launcher, outputBase, library string
 	allowed                             func() bool
 }
@@ -264,10 +266,8 @@ func (b scienceBuildRequest) run(ctx context.Context, step func(buildprocess.Spe
 		})
 	}
 	switch b.task {
-	case rBuildTest:
-		return "", run(b.root, "--vanilla", "-e", "devtools::test(pkg = '.', stop_on_failure = TRUE)")
-	case rBuildDocument:
-		return "", run(b.root, "--vanilla", "-e", "devtools::document(pkg = '.')")
+	case rBuildTest, rBuildDocument:
+		return "", run(b.root, "--vanilla", "-e", b.developmentScript(env))
 	case rBuildInstall:
 		b.library, err = b.installLibrary()
 		if err != nil {

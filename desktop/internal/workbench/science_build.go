@@ -167,6 +167,7 @@ func (a *App) startScienceBuild(p *project, request scienceBuildRequest) {
 	a.showBuildConsole(p)
 	logs := a.logSink
 	lang := a.language()
+	request.language = lang
 	a.background(p, buildRequestTimeout, func(ctx context.Context) func(*App) {
 		prepare, release := op.bind(ctx)
 		defer release()
@@ -188,8 +189,13 @@ func (a *App) startScienceBuild(p *project, request scienceBuildRequest) {
 			// the original executable and argv, with no shell interpretation.
 			var line strings.Builder
 			line.WriteString(strconv.Quote(spec.Executable))
-			for _, arg := range spec.Arguments {
-				line.WriteString(" " + strconv.Quote(arg))
+			if task == rBuildTest || task == rBuildDocument {
+				// The script reports the actual entry point it selected.
+				line.WriteString(" --vanilla · " + scienceBuildActions(lang)[task].title)
+			} else {
+				for _, arg := range spec.Arguments {
+					line.WriteString(" " + strconv.Quote(arg))
+				}
 			}
 			a.streamBuildOutput(p, op, line.String()+"\n")
 			span := startRunProcessSpan(ctx, logs, spec.Executable)

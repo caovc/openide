@@ -73,7 +73,7 @@
     },
     {
       "id": "desktop.science.build.testTip",
-      "description": "R package build panel. devtools::test() · Requires devtools and testthat",
+      "description": "R package build panel. Run package tests with devtools::test() or testthat::test_local().",
       "platforms": [
         "desktop"
       ]
@@ -87,7 +87,7 @@
     },
     {
       "id": "desktop.science.build.documentTip",
-      "description": "R package build panel. devtools::document() · Update man/ and NAMESPACE with roxygen2",
+      "description": "R package build panel. Update documentation with devtools::document() or roxygen2::roxygenise().",
       "platforms": [
         "desktop"
       ]
@@ -129,7 +129,7 @@
     },
     {
       "id": "desktop.science.build.confirmDocument",
-      "description": "R package build panel. Run devtools::document() for {package}? This executes package code and can rewrite files in man/ and NAMESPACE.",
+      "description": "R package build panel. Update documentation for {package} using devtools or roxygen2? This runs package code and may rewrite DESCRIPTION, NAMESPACE and files in man/.",
       "platforms": [
         "desktop"
       ],
@@ -174,7 +174,7 @@
     },
     {
       "id": "desktop.science.build.devtools",
-      "description": "R package build panel. Optional actions requiring devtools.",
+      "description": "R package build panel. Tests and documentation",
       "platforms": [
         "desktop"
       ]
@@ -202,6 +202,27 @@
       "parameters": {
         "path": "string"
       }
+    },
+    {
+      "id": "desktop.science.build.needTestthat",
+      "description": "R package build panel. Cannot load testthat. Install testthat 3 or later in the selected R library. For renv projects, check the project library.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.needRoxygen",
+      "description": "R package build panel. Cannot load roxygen2. Install roxygen2 in the selected R library. For renv projects, check the project library.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.build.noTests",
+      "description": "R package build panel. No tests ran. Check tests/testthat and the package DESCRIPTION file.",
+      "platforms": [
+        "desktop"
+      ]
     }
   ],
   "locales": {
@@ -216,23 +237,26 @@
       "desktop.science.build.install": "Install into library…",
       "desktop.science.build.installTip": "R CMD INSTALL · Choose the destination library and confirm installation",
       "desktop.science.build.test": "Run tests",
-      "desktop.science.build.testTip": "devtools::test() · Requires devtools and testthat",
+      "desktop.science.build.testTip": "Run package tests with devtools::test() or testthat::test_local().",
       "desktop.science.build.document": "Update documentation…",
-      "desktop.science.build.documentTip": "devtools::document() · Update man/ and NAMESPACE with roxygen2",
+      "desktop.science.build.documentTip": "Update documentation with devtools::document() or roxygen2::roxygenise().",
       "desktop.science.build.output": "Show latest build folder",
       "desktop.science.build.outputPath": "Build folder · {path}",
       "desktop.science.build.library": "Choose an R library for this package",
       "desktop.science.build.confirmInstall": "Install {package} into this library?\n\n{path}\n\nInstallation runs package code and can replace an existing copy of the same package.",
-      "desktop.science.build.confirmDocument": "Run devtools::document() for {package}? This executes package code and can rewrite files in man/ and NAMESPACE.",
+      "desktop.science.build.confirmDocument": "Update documentation for {package} using devtools or roxygen2? This runs package code and may rewrite DESCRIPTION, NAMESPACE and files in man/.",
       "desktop.science.build.acceptInstall": "Install package",
       "desktop.science.build.acceptDocument": "Update documentation",
       "desktop.science.build.packageChanged": "DESCRIPTION changed. Review the package and try again.",
       "desktop.science.build.launcher": "R build tools are unavailable. In R settings, select the Rscript installed alongside R.",
       "desktop.science.build.missingArchive": "R did not create the expected source archive. Check the build output.",
-      "desktop.science.build.devtools": "Requires devtools",
+      "desktop.science.build.devtools": "Tests and documentation",
       "desktop.science.build.unsafeLibrary": "Choose a library outside the source tree. Avoid wildcards, repeated spaces and nextArg in the path. The target folder must be absent or contain an installation of the same R package.",
       "desktop.science.build.renvUnavailable": "Could not verify the renv library for this R version. Check the selected Rscript, installed renv and existing project library. Custom profiles and external libraries are unsupported. No restore was attempted.",
-      "desktop.science.build.renvLibrary": "Using renv project library {path}"
+      "desktop.science.build.renvLibrary": "Using renv project library {path}",
+      "desktop.science.build.needTestthat": "Cannot load testthat. Install testthat 3 or later in the selected R library. For renv projects, check the project library.",
+      "desktop.science.build.needRoxygen": "Cannot load roxygen2. Install roxygen2 in the selected R library. For renv projects, check the project library.",
+      "desktop.science.build.noTests": "No tests ran. Check tests/testthat and the package DESCRIPTION file."
     },
     "zh-CN": {
       "desktop.science.build.title": "R 包",
@@ -245,23 +269,26 @@
       "desktop.science.build.install": "安装到指定库…",
       "desktop.science.build.installTip": "R CMD INSTALL · 选择目标库并确认安装",
       "desktop.science.build.test": "运行测试",
-      "desktop.science.build.testTip": "devtools::test() · 需要 devtools 和 testthat",
+      "desktop.science.build.testTip": "使用 devtools::test() 或 testthat::test_local() 运行包测试。",
       "desktop.science.build.document": "更新文档…",
-      "desktop.science.build.documentTip": "devtools::document() · 使用 roxygen2 更新 man/ 和 NAMESPACE",
+      "desktop.science.build.documentTip": "使用 devtools::document() 或 roxygen2::roxygenise() 更新文档。",
       "desktop.science.build.output": "显示上次构建的目录",
       "desktop.science.build.outputPath": "构建目录为 {path}",
       "desktop.science.build.library": "选择用于安装此包的 R 库目录",
       "desktop.science.build.confirmInstall": "要将 {package} 安装到以下库目录吗？\n\n{path}\n\n安装会执行包代码，并可能替换库中已有的同名包。",
-      "desktop.science.build.confirmDocument": "对 {package} 运行 devtools::document() 吗？此操作会执行包代码，并可能改写 man/ 下的文件和 NAMESPACE。",
+      "desktop.science.build.confirmDocument": "使用 devtools 或 roxygen2 更新 {package} 的文档吗？此操作会执行包代码，并可能改写 DESCRIPTION、NAMESPACE 和 man/ 下的文件。",
       "desktop.science.build.acceptInstall": "安装此包",
       "desktop.science.build.acceptDocument": "更新文档",
       "desktop.science.build.packageChanged": "DESCRIPTION 已更改，请核对包信息后重试。",
       "desktop.science.build.launcher": "找不到 R 构建工具。请在 R 设置中选择与 R 位于同一目录的 Rscript。",
       "desktop.science.build.missingArchive": "R 未生成预期的源码包，请检查构建输出。",
-      "desktop.science.build.devtools": "需要 devtools",
+      "desktop.science.build.devtools": "测试与文档",
       "desktop.science.build.unsafeLibrary": "请选择源码目录外的库，路径中请避开通配符、连续空格和 nextArg。目标包目录必须尚未创建，或仅用于安装同名 R 包。",
       "desktop.science.build.renvUnavailable": "无法核实此 R 版本对应的 renv 项目库。请检查所选 Rscript、已安装的 renv 和已有项目库。暂不支持自定义配置档和外部库，未自动恢复依赖。",
-      "desktop.science.build.renvLibrary": "使用 renv 项目库 {path}"
+      "desktop.science.build.renvLibrary": "使用 renv 项目库 {path}",
+      "desktop.science.build.needTestthat": "无法加载 testthat。请在当前 R 库中安装 testthat 3 或更高版本。使用 renv 时请检查项目库。",
+      "desktop.science.build.needRoxygen": "无法加载 roxygen2。请在当前 R 库中安装 roxygen2。使用 renv 时请检查项目库。",
+      "desktop.science.build.noTests": "未运行任何测试。请检查 tests/testthat 目录及包的 DESCRIPTION 文件。"
     }
   }
 }
