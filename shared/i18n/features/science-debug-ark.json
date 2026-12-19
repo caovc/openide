@@ -11,6 +11,16 @@
       }
     },
     {
+      "id": "desktop.debug.pause.pending",
+      "description": "The program is running while the debugger waits for the stopped event",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.debug.pause.timeout",
+      "description": "No stopped event arrived after a pause request. Stop and retry remain available",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.debug.scriptRequired",
       "description": "An R debugger launch or rerun requires an existing project script",
       "platforms": ["desktop"]
@@ -28,11 +38,15 @@
   "locales": {
     "en-US": {
       "desktop.debug.activeFrame": "Frame {number} · {name}",
+      "desktop.debug.pause.pending": "Waiting for pause…",
+      "desktop.debug.pause.timeout": "The debugger did not confirm the pause. Try again or stop the program.",
       "desktop.science.debug.scriptRequired": "To debug R, open a saved .R or .Rscript file inside this project.",
       "desktop.science.debug.activeFrame": "Separate R session · Frame {number} · {name}"
     },
     "zh-CN": {
       "desktop.debug.activeFrame": "栈帧 {number} · {name}",
+      "desktop.debug.pause.pending": "正在等待程序暂停…",
+      "desktop.debug.pause.timeout": "未收到暂停确认。可以再次暂停或终止程序。",
       "desktop.science.debug.scriptRequired": "请打开当前项目中已保存的 .R 或 .Rscript 文件后再调试。",
       "desktop.science.debug.activeFrame": "独立 R 会话 · 栈帧 {number} · {name}"
     }

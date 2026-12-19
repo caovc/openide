@@ -205,6 +205,7 @@ func (s *debugState) removeSession(session *debugSession) {
 		return
 	}
 	shown := index == s.current
+	session.pause.clear()
 	// A stream may close without a final DAP terminated event.
 	if len(s.sessions) == 1 {
 		s.clearStop()
@@ -277,6 +278,7 @@ type debugSession struct {
 	adapterID string
 	project   *project
 	bindings  debugBreakpointStatus
+	pause     debugPause
 	process   atomic.Pointer[buildprocess.Process]
 	// transport is the write side of the adapter's byte stream: the adapter
 	// process's stdin, or the TCP stream of a tcpLanguageServer or tcpAnnounced
@@ -627,11 +629,14 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 			p.debug.state = event.State
 			// Some adapters acknowledge execution before (or instead of)
 			// sending continued. Core has already invalidated the old stop.
-			if event.State == "running" && (p.debug.pausedThread != nil || len(p.debug.frames) != 0 || len(p.debug.vars.pending) != 0) {
-				p.debug.clearStop()
+			if event.State == "running" {
+				if p.debug.pausedThread != nil || len(p.debug.frames) != 0 || len(p.debug.vars.pending) != 0 {
+					p.debug.clearStop()
+				}
 				p.debug.status = a.text.Debug.Running
 			}
 		case "stopped":
+			session.pause.clear()
 			p.debug.clearStop()
 			if event.Reason == "exception" {
 				p.debug.exceptionStop = &event
@@ -660,6 +665,12 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 			}
 			p.debug.state = "terminated"
 			p.debug.status = a.text.Debug.Terminated
+			// A stdio adapter can still be shutting down its debuggee after
+			// reporting termination. Reserve the bounded exit grace before
+			// cancelling its context can signal the whole process group.
+			if process := session.process.Load(); process != nil && session.hosted == nil {
+				process.StopAfterRequest()
+			}
 			// The adapter ended the session itself, so the host releases the
 			// process and Core record without waiting for the user to press Stop.
 			p.debug.removeSession(session)
@@ -670,6 +681,10 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 			}
 			return
 		case "operationFailed":
+			if strings.HasPrefix(event.OperationID, debugPauseOperationPrefix) {
+				session.pause.fail(a, event.OperationID, errors.New(event.Message))
+				continue
+			}
 			if a.completeDebugOperation(p, event) {
 				continue
 			}
@@ -714,14 +729,24 @@ func (a *App) executeDebugWithGranularity(p *project, command, granularity strin
 	}
 	session := p.debug.activeSession()
 	thread := p.debug.pausedThread
-	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
+	operationID := fmt.Sprintf("%s-%s", session.id, command)
+	if command == "pause" {
+		if !p.debug.canPause() {
+			return
+		}
+		operationID = session.beginPause()
+	}
+	cancel := a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
 		session.operationMu.Lock()
 		defer session.operationMu.Unlock()
-		if session.stopped.Load() {
+		if session.stopped.Load() || command == "pause" && ctx.Err() != nil {
 			return nil
 		}
-		update, err := a.kernel.ExecuteDebug(ctx, session.id, fmt.Sprintf("%s-%s", session.id, command), command, thread, granularity)
+		update, err := a.kernel.ExecuteDebug(ctx, session.id, operationID, command, thread, granularity)
 		if err != nil {
+			if command == "pause" {
+				return func(a *App) { session.pause.fail(a, operationID, err) }
+			}
 			return func(a *App) { a.finishDebugError(p, session, err) }
 		}
 		if err := session.writeFrames(update.OutboundFrames); err != nil {
@@ -730,6 +755,9 @@ func (a *App) executeDebugWithGranularity(p *project, command, granularity strin
 		a.postDebugUpdate(p, session, update)
 		return nil
 	})
+	if command == "pause" {
+		session.pause.wait(a, operationID, cancel)
+	}
 }
 
 // toggleBreakpoint adds or removes the caret line of the selected document.

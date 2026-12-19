@@ -50,9 +50,13 @@ func (a *App) debugView(c ui.C, p *project) {
 		// stacks above that dialog.
 		a.debugBreakpointsDialog(c, p)
 		a.debugBreakpointEditor(c, p)
-		if d.failure != "" {
+		failure := d.failure
+		if s := d.activeSession(); s != nil && failure == "" {
+			failure = s.pause.failure
+		}
+		if failure != "" {
 			ui.Column(c).FillWidth().Shrink(0).PadX(shellContentPad).PadY(6).Children(func() {
-				ui.Paragraph(c, d.failure, 3).Color(a.theme.Danger)
+				ui.Paragraph(c, failure, 3).Color(a.theme.Danger)
 			})
 		}
 		if len(d.adapters) == 0 && !d.loading {
@@ -92,7 +96,7 @@ func (a *App) debugToolbar(c ui.C, p *project) {
 		if a.runToolButtonWithHint(c.Part("continue"), t.Continue, a.actionTooltip(t.Continue, shortcuts.Continue), icons.Play, a.colors.Success, !paused) {
 			c.After(func() { a.continueDebug(p) })
 		}
-		if a.runToolButtonWithHint(c.Part("pause"), t.Pause, a.actionTooltip(t.Pause, shortcuts.Pause), icons.Pause, a.colors.Warning, session == nil || d.state != "running") {
+		if a.runToolButtonWithHint(c.Part("pause"), t.Pause, a.actionTooltip(t.Pause, shortcuts.Pause), icons.Pause, a.colors.Warning, !d.canPause()) {
 			c.After(func() { a.pauseDebug(p) })
 		}
 		// Steps need a stopped debuggee and a stopped thread to step; the adapter decides
@@ -130,14 +134,17 @@ func (a *App) debugToolbar(c ui.C, p *project) {
 			a.debugMoreMenu(c, more, p)
 		}
 		ui.Spacer(c)
-		if d.status != "" {
-			status := d.status
+		status, tint := d.status, a.colors.Subtle
+		if session != nil && session.pause.id != "" {
+			status, tint = i18n.Shared(lang, "desktop.debug.pause.pending"), a.colors.Warning
+		}
+		if status != "" {
 			// The picker names the session's adapter while it shows that adapter; a child
 			// session, or a session whose adapter the user switched away from, is named here.
 			if session != nil && !d.pickerShows(session) {
 				status = a.debugSessionLabel(session) + " · " + status
 			}
-			ui.Text(c, status).Shrink(1).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis()
+			ui.Text(c, status).Shrink(1).FontSize(a.theme.Metrics.FontSizeS).Color(tint).Ellipsis().EllipsisTooltip(true)
 		}
 		a.debugAdapterPicker(c, p)
 	})

@@ -164,6 +164,13 @@ func newHarnessWithDriver(t testing.TB, options Options, open func(app.Config) (
 		// the serve loops; cancel them before waiting for every task.
 		h.app.stopAllPluginServers()
 		if p := h.app.project; p != nil {
+			// A live console also prompts for exit. Cancelling the project
+			// alone does not join its child process. Match disposeProject
+			// for real clients, leaving zero-value identity fixtures alone.
+			if client := p.science.client; client != nil && client.ArtifactContext() != nil {
+				h.app.closeScienceAgent(p)
+				h.app.closeScience(p)
+			}
 			// A running test, debug session or run makes closeProject ask for the
 			// exit confirmation, so finishCloseProject never stopped them. Release
 			// them the same way here: their cleanup tasks wait for each process to
