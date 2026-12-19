@@ -188,10 +188,16 @@ func (a *App) sciencePackageList(c ui.C, p *project, columns scienceCatalogColum
 		}
 		a.scienceEnvironmentMenu(c.Part("environment"), p)
 	})
+	a.sciencePackageUpdateBar(c, p)
+	u := &s.panels.updates
 	v.filter(s.packages, false, func(item datasession.Package, query string) bool {
-		return query == "" || strings.Contains(strings.ToLower(item.Name), query) || strings.Contains(strings.ToLower(item.Description), query)
+		return u.matches(item) && (query == "" || strings.Contains(strings.ToLower(item.Name), query) || strings.Contains(strings.ToLower(item.Description), query))
 	})
-	if len(v.indices) == 0 {
+	if u.scope == packageUpgradable && u.index == nil {
+		a.scienceListEmpty(c, s.busy, 0, u.stamp(lang))
+	} else if u.scope == packageUpgradable && len(u.index) == 0 {
+		a.scienceListEmpty(c, s.busy, 0, i18n.Shared(lang, "desktop.science.updates.current"))
+	} else if len(v.indices) == 0 {
 		a.scienceListEmpty(c, s.busy, len(s.packages), i18n.Shared(lang, "desktop.science.panels.emptyPackages"))
 	} else {
 		stacked := !c.AtLeast(ui.Width(packageInlineWidth))
@@ -308,7 +314,7 @@ func sciencePackagePrompt(lang i18n.Language, request datasession.Request) (titl
 	case "install":
 		return i18n.Shared(lang, "desktop.science.panels.install"), i18n.Shared(lang, "desktop.science.panels.installPrompt")
 	case "update":
-		return i18n.Shared(lang, "desktop.science.panels.update"), i18n.SharedFormat(lang, "desktop.science.panels.updatePrompt", map[string]string{"name": request.Name})
+		return i18n.Shared(lang, "desktop.science.updates.plan"), i18n.SharedFormat(lang, "desktop.science.panels.updatePrompt", map[string]string{"name": request.Name})
 	case "remove":
 		return i18n.Shared(lang, "desktop.science.panels.remove"), i18n.SharedFormat(lang, "desktop.science.panels.removePrompt", map[string]string{"name": request.Name})
 	case "renvInit":
@@ -325,6 +331,10 @@ func (a *App) sciencePackageConfirmation(c ui.C, p *project) {
 	s, lang := &p.science, a.language()
 	request := &s.panels.pending
 	if request.Op == "" {
+		return
+	}
+	if request.Op == "upgrade" {
+		a.sciencePackageUpdateDialog(c, p)
 		return
 	}
 	if request.Op == "install" {
@@ -359,6 +369,10 @@ func (a *App) sciencePackageConfirmation(c ui.C, p *project) {
 		c.After(func() {
 			s.panels.confirming = false
 			*request = datasession.Request{}
+			if accepted.Op == "update" {
+				a.openSciencePackageUpdates(p, false, accepted.Name)
+				return
+			}
 			a.sendScience(p, accepted)
 		})
 	}

@@ -1,0 +1,454 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.updates.filter",
+      "description": "R package updates. Filter installed packages",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.all",
+      "description": "R package updates. All packages",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.attached",
+      "description": "R package updates. Attached",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.outdated",
+      "description": "R package updates. Upgradable",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.check",
+      "description": "R package updates. Check for updates",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.review",
+      "description": "R package updates. Review updates",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.title",
+      "description": "R package updates. Update R packages",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.noIndex",
+      "description": "R package updates. Check for updates to compare installed packages with your repositories.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.offline",
+      "description": "R package updates. Cannot read the package index. Check your repository settings and connection.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.stale",
+      "description": "R package updates. Offline · Index from {time}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "time": "string"
+      }
+    },
+    {
+      "id": "desktop.science.updates.checked",
+      "description": "R package updates. Index from {time}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "time": "string"
+      }
+    },
+    {
+      "id": "desktop.science.updates.current",
+      "description": "R package updates. No updates found in this index.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.search",
+      "description": "R package updates. Filter updates by package name",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.select",
+      "description": "R package updates. Select {name}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.updates.selected",
+      "description": "R package updates. {count} selected · Up to 100",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.updates.selectVisible",
+      "description": "R package updates. Select shown",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.clearVisible",
+      "description": "R package updates. Clear shown",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.installed",
+      "description": "R package updates. Installed",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.available",
+      "description": "R package updates. Available",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.plan",
+      "description": "R package updates. Review plan",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.back",
+      "description": "R package updates. Back",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.apply",
+      "description": "R package updates. Update {count} packages",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.updates.applyOne",
+      "description": "R package updates. Update 1 package",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.checking",
+      "description": "R package updates. Checking package repositories…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.planning",
+      "description": "R package updates. Checking versions and library access…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.applying",
+      "description": "R package updates. Updating selected packages…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.library",
+      "description": "R package updates. Target library",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.repository",
+      "description": "R package updates. Repository",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.ready",
+      "description": "R package updates. Ready",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.restart",
+      "description": "R package updates. Restart R before updating this package.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.readOnly",
+      "description": "R package updates. No write access to this library.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.missing",
+      "description": "R package updates. Package is no longer installed.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.unavailable",
+      "description": "R package updates. Package unavailable from these repositories.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.upToDate",
+      "description": "R package updates. Up to date",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.updated",
+      "description": "R package updates. Updated",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.failed",
+      "description": "R package updates. Update failed",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.retry",
+      "description": "R package updates. Review failed packages",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.results",
+      "description": "R package updates. Last results",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.summary",
+      "description": "R package updates. {updated} updated · {failed} failed · {skipped} skipped",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "updated": "integer",
+        "failed": "integer",
+        "skipped": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.updates.changed",
+      "description": "R package updates. The package list, repository or library changed. Review the plan again.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.invalid",
+      "description": "R package updates. Cannot verify the package response. Check for updates again.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.planHint",
+      "description": "R package updates. Only packages marked Ready will be updated. Install missing dependencies separately.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.retryHint",
+      "description": "R package updates. Retry only Ready packages. Install missing dependencies separately.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.detail",
+      "description": "R package updates. Package details",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.sourceUnavailable",
+      "description": "R package updates. Choose an HTTPS or local repository with standard package archives.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.renvUnavailable",
+      "description": "R package updates. Use renv 1.1.2 or later with this project’s own library, or update in the R console.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.updates.blocked",
+      "description": "R package updates. Cannot update this package in the current plan.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.updates.filter": "Filter installed packages",
+      "desktop.science.updates.all": "All packages",
+      "desktop.science.updates.attached": "Attached",
+      "desktop.science.updates.outdated": "Upgradable",
+      "desktop.science.updates.check": "Check for updates",
+      "desktop.science.updates.review": "Review updates",
+      "desktop.science.updates.title": "Update R packages",
+      "desktop.science.updates.noIndex": "Check for updates to compare installed packages with your repositories.",
+      "desktop.science.updates.offline": "Cannot read the package index. Check your repository settings and connection.",
+      "desktop.science.updates.stale": "Offline · Index from {time}",
+      "desktop.science.updates.checked": "Index from {time}",
+      "desktop.science.updates.current": "No updates found in this index.",
+      "desktop.science.updates.search": "Filter updates by package name",
+      "desktop.science.updates.select": "Select {name}",
+      "desktop.science.updates.selected": "{count} selected · Up to 100",
+      "desktop.science.updates.selectVisible": "Select shown",
+      "desktop.science.updates.clearVisible": "Clear shown",
+      "desktop.science.updates.installed": "Installed",
+      "desktop.science.updates.available": "Available",
+      "desktop.science.updates.plan": "Review plan",
+      "desktop.science.updates.back": "Back",
+      "desktop.science.updates.apply": "Update {count} packages",
+      "desktop.science.updates.applyOne": "Update 1 package",
+      "desktop.science.updates.checking": "Checking package repositories…",
+      "desktop.science.updates.planning": "Checking versions and library access…",
+      "desktop.science.updates.applying": "Updating selected packages…",
+      "desktop.science.updates.library": "Target library",
+      "desktop.science.updates.repository": "Repository",
+      "desktop.science.updates.ready": "Ready",
+      "desktop.science.updates.restart": "Restart R before updating this package.",
+      "desktop.science.updates.readOnly": "No write access to this library.",
+      "desktop.science.updates.missing": "Package is no longer installed.",
+      "desktop.science.updates.unavailable": "Package unavailable from these repositories.",
+      "desktop.science.updates.upToDate": "Up to date",
+      "desktop.science.updates.updated": "Updated",
+      "desktop.science.updates.failed": "Update failed",
+      "desktop.science.updates.retry": "Review failed packages",
+      "desktop.science.updates.results": "Last results",
+      "desktop.science.updates.summary": "{updated} updated · {failed} failed · {skipped} skipped",
+      "desktop.science.updates.changed": "The package list, repository or library changed. Review the plan again.",
+      "desktop.science.updates.invalid": "Cannot verify the package response. Check for updates again.",
+      "desktop.science.updates.planHint": "Only packages marked Ready will be updated. Install missing dependencies separately.",
+      "desktop.science.updates.retryHint": "Retry only Ready packages. Install missing dependencies separately.",
+      "desktop.science.updates.detail": "Package details",
+      "desktop.science.updates.sourceUnavailable": "Choose an HTTPS or local repository with standard package archives.",
+      "desktop.science.updates.renvUnavailable": "Use renv 1.1.2 or later with this project’s own library, or update in the R console.",
+      "desktop.science.updates.blocked": "Unavailable"
+    },
+    "zh-CN": {
+      "desktop.science.updates.filter": "筛选已安装包",
+      "desktop.science.updates.all": "全部包",
+      "desktop.science.updates.attached": "已附加",
+      "desktop.science.updates.outdated": "可升级",
+      "desktop.science.updates.check": "检查更新",
+      "desktop.science.updates.review": "查看更新",
+      "desktop.science.updates.title": "更新 R 包",
+      "desktop.science.updates.noIndex": "请先检查更新，比较已安装版本与包源中的版本。",
+      "desktop.science.updates.offline": "无法读取包索引，请检查包源设置和网络连接。",
+      "desktop.science.updates.stale": "当前离线 · 使用 {time} 的索引",
+      "desktop.science.updates.checked": "索引时间 {time}",
+      "desktop.science.updates.current": "此索引中没有可用更新。",
+      "desktop.science.updates.search": "按包名筛选更新",
+      "desktop.science.updates.select": "选择 {name}",
+      "desktop.science.updates.selected": "已选 {count} 个 · 最多 100 个",
+      "desktop.science.updates.selectVisible": "选中当前列表",
+      "desktop.science.updates.clearVisible": "取消当前列表选择",
+      "desktop.science.updates.installed": "已安装",
+      "desktop.science.updates.available": "可用版本",
+      "desktop.science.updates.plan": "预览更新计划",
+      "desktop.science.updates.back": "返回",
+      "desktop.science.updates.apply": "更新 {count} 个包",
+      "desktop.science.updates.applyOne": "更新 1 个包",
+      "desktop.science.updates.checking": "正在检查包源…",
+      "desktop.science.updates.planning": "正在核对版本和库写入权限…",
+      "desktop.science.updates.applying": "正在更新所选包…",
+      "desktop.science.updates.library": "写入库",
+      "desktop.science.updates.repository": "包源",
+      "desktop.science.updates.ready": "可更新",
+      "desktop.science.updates.restart": "请重启 R 后再更新该包。",
+      "desktop.science.updates.readOnly": "此库没有写入权限。",
+      "desktop.science.updates.missing": "此包已不在已安装列表中。",
+      "desktop.science.updates.unavailable": "当前包源中没有此包。",
+      "desktop.science.updates.upToDate": "已是最新",
+      "desktop.science.updates.updated": "已更新",
+      "desktop.science.updates.failed": "更新失败",
+      "desktop.science.updates.retry": "查看失败项",
+      "desktop.science.updates.results": "上次结果",
+      "desktop.science.updates.summary": "已更新 {updated} 个 · 失败 {failed} 个 · 跳过 {skipped} 个",
+      "desktop.science.updates.changed": "包列表、包源或写入库已变化，请重新预览计划。",
+      "desktop.science.updates.invalid": "无法验证包管理响应，请重新检查更新。",
+      "desktop.science.updates.planHint": "只更新标为“可更新”的包。缺少的依赖需另行安装。",
+      "desktop.science.updates.retryHint": "只重试标为“可更新”的失败项。缺少的依赖需另行安装。",
+      "desktop.science.updates.detail": "包详情",
+      "desktop.science.updates.sourceUnavailable": "请选择提供标准包文件的 HTTPS 包源或本地目录。",
+      "desktop.science.updates.renvUnavailable": "请使用 renv 1.1.2 或更高版本和本项目的包库，或在 R 控制台更新。",
+      "desktop.science.updates.blocked": "不可更新"
+    }
+  }
+}

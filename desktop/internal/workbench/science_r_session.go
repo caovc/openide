@@ -59,6 +59,7 @@ type rSessionAway struct {
 	catalog            scienceObjectCatalog
 	tablesOnly         bool
 	packageQuery       string
+	packageUpdates     sciencePackageUpdates
 	recent             *scienceTableTab
 	viewers            scienceViewers
 	jobs               scienceJobs
@@ -196,7 +197,8 @@ func (a *App) parkActiveRSession(p *project) {
 		inputSequence: s.inputSequence, console: s.console, log: s.log, help: s.help,
 		objects: s.objects, consoleIndex: s.consoleIndex, packages: s.packages,
 		docs: v.docs, catalog: v.objects, tablesOnly: v.tablesOnly, packageQuery: v.packages.query,
-		viewers: s.scienceViewers, jobs: s.jobs, recent: s.tables.recent,
+		packageUpdates: v.updates,
+		viewers:        s.scienceViewers, jobs: s.jobs, recent: s.tables.recent,
 		history: v.history, depth: v.depth, draft: v.draft, draftCaret: v.draftCaret,
 		prompt: prompt, selStart: selStart, selEnd: selEnd, topic: v.topic, historyQuery: v.historyPane.query,
 		recall: cloneConsoleFailure(v.console.failure),
@@ -230,6 +232,7 @@ func (s *scienceState) restoreRSession(away *rSessionAway) {
 	v.docs, v.objects, v.tablesOnly = away.docs, away.catalog, away.tablesOnly
 	v.objects.filterOpen, v.environmentMenu = false, false
 	v.packages = scienceCatalog[datasession.Package]{query: away.packageQuery}
+	v.updates = away.packageUpdates
 	v.installer.installed = nil
 	v.depth = away.depth
 	v.draft = away.draft
@@ -669,6 +672,7 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 	}
 	if err == nil && reply.Packages != nil {
 		away.packages = reply.Packages
+		away.packageUpdates.reconcile(reply.Packages)
 	}
 	scienceAppend(&away.console, reply.Output, omitted)
 	scienceAppend(&away.log, reply.Log, omitted)
@@ -686,6 +690,7 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 		away.rStarted = false
 		away.objects = nil
 		away.packages = nil
+		away.packageUpdates = sciencePackageUpdates{}
 		away.consoleIndex = integrations.ConsoleIndex{}
 		stopped := away.client
 		away.client = nil

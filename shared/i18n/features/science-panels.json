@@ -96,7 +96,7 @@
     },
     {
       "id": "desktop.science.panels.updatePrompt",
-      "description": "Data science tools — Download and install the latest version of {name} in this library?",
+      "description": "Data science tools — Review the version, repository and target library for {name} before installing.",
       "platforms": ["desktop"],
       "parameters": {
         "name": "string"
@@ -213,7 +213,7 @@
       "desktop.science.panels.packageName": "Package name",
       "desktop.science.panels.installPrompt": "Download and install the package and its dependencies in this library.",
       "desktop.science.panels.removePrompt": "Remove {name} from this library?",
-      "desktop.science.panels.updatePrompt": "Download and install the latest version of {name} in this library?",
+      "desktop.science.panels.updatePrompt": "Review the version, repository and target library for {name} before installing.",
       "desktop.science.panels.loaded": "Loaded",
       "desktop.science.panels.load": "Load package",
       "desktop.science.panels.update": "Update package",
@@ -252,7 +252,7 @@
       "desktop.science.panels.packageName": "包名",
       "desktop.science.panels.installPrompt": "下载此包及其依赖并安装到当前库。",
       "desktop.science.panels.removePrompt": "从当前库中移除 {name}？",
-      "desktop.science.panels.updatePrompt": "下载最新版 {name} 并安装到当前库？",
+      "desktop.science.panels.updatePrompt": "先查看 {name} 的版本、包源和写入库。此步骤不会安装。",
       "desktop.science.panels.loaded": "已加载",
       "desktop.science.panels.load": "加载包",
       "desktop.science.panels.update": "更新包",

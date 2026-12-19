@@ -671,6 +671,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		s.rStarted = false
 		a.closeScienceTables(p)
 		s.objects, s.packages = nil, nil
+		s.panels.discardPackageUpdates()
 		s.jobs = scienceJobs{}
 		s.consoleIndex = integrations.ConsoleIndex{}
 		s.panels.suggestions.close()
@@ -724,6 +725,10 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	}
 	if r.Packages != nil {
 		s.packages = r.Packages
+		s.panels.updates.reconcile(r.Packages)
+	}
+	if req.PackageToken != 0 {
+		a.receiveSciencePackageUpdates(p, req, r)
 	}
 	s.updatePlotVectors(r.VectorPlots, r.VectorPlotReasons)
 	if req.ChunkToken != 0 {

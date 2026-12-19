@@ -41,6 +41,7 @@ type sciencePanels struct {
 	objects                     scienceObjectCatalog
 	packages                    scienceCatalog[datasession.Package]
 	installer                   sciencePackageInstaller
+	updates                     sciencePackageUpdates
 	tablesOnly, environmentMenu bool
 	pending                     datasession.Request
 	confirming                  bool

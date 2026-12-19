@@ -2998,6 +2998,11 @@ local({
       library_paths <- strsplit(Sys.getenv("R_LIBS_USER"), .Platform$path.sep, fixed = TRUE)[[1L]]
       if (!length(library_paths)) stop("Set R_LIBS_USER to a writable package library")
       lib <- path.expand(library_paths[[1L]])
+      # normalizePath(mustWork = FALSE) can leave a missing directory
+      # relative. Bind even future writes to the reviewed parent directory.
+      if (!dir.exists(lib) && dir.exists(dirname(lib))) {
+        lib <- file.path(normalizePath(dirname(lib), mustWork = TRUE), basename(lib))
+      }
       if (create && !dir.exists(lib)) dir.create(lib, recursive = TRUE)
     }
     if (dir.exists(lib)) {
@@ -3025,23 +3030,29 @@ local({
         recorded <- unname(index[name, "Repository"])
         if (length(recorded) == 1L && !is.na(recorded) && nzchar(recorded)) origin <- recorded
       }
-      found[[name]] <- list(version = version, repository = origin, type = type)
+      metadata <- function(key) {
+        if (!key %in% colnames(index)) return("")
+        value <- unname(index[name, key])
+        if (is.na(value)) "" else value
+      }
+      found[[name]] <- list(version = version, repository = origin, type = type,
+                            file = metadata("File"), checksum = metadata("MD5sum"))
     }
     found
   }
 
   # Same type choice as an update check: the platform index first, and the
   # source index only for names it does not list when pkgType is "both".
-  package_catalog <- function(repos, wanted) {
+  package_catalog <- function(repos, wanted, refresh = FALSE) {
     kind <- package_lookup_type()
     indexes <- list()
-    primary <- read_available(repos, kind$type)
+    primary <- read_package_index(repos, kind$type, refresh)$index
     indexes[[kind$type]] <- primary
     entries <- catalog_entries(primary, wanted, kind$type, repos)
     if (isTRUE(kind$both)) {
       missing <- setdiff(wanted, names(entries))
       if (length(missing)) {
-        source_index <- read_available(repos, "source")
+        source_index <- read_package_index(repos, "source", refresh)$index
         indexes[["source"]] <- source_index
         entries <- c(entries, catalog_entries(source_index, missing, "source", repos))
       }
@@ -3056,16 +3067,125 @@ local({
     item
   }
 
-  upgrade_one <- function(name, entry, lib, repos, indexes, active) {
+  # The index that supplied the reviewed version also determines the
+  # artifact location. A custom File field cannot substitute another file.
+  upgrade_source <- function(name, entry, repos) {
+    urls <- repos
+    local <- startsWith(urls, "file:")
+    urls[local] <- vapply(urls[local], utils::URLdecode, character(1L))
+    at <- match(entry$repository, utils::contrib.url(urls, entry$type))
+    if (is.na(at) || (!local[[at]] && !repository_url(unname(repos[[at]])))) {
+      stop("Cannot verify the package source. Select an HTTPS repository or a local package directory.")
+    }
+    source <- repos[at]
+    if (is.null(names(source)) || !nzchar(names(source))) names(source) <- "CRAN"
+    extension <- if (identical(entry$type, "source")) ".tar.gz" else if (startsWith(entry$type, "mac.binary")) {
+      ".tgz"
+    } else if (identical(entry$type, "win.binary")) ".zip" else stop("Unsupported package type")
+    filename <- paste0(name, "_", entry$version, extension)
+    if (!grepl("^[0-9]+([.-][0-9]+)+$", entry$version) ||
+        (nzchar(entry$file) && !identical(entry$file, filename))) {
+      stop("Cannot verify the package filename. Review this repository in the R console.")
+    }
+    list(repos = source, filename = filename, local = local[[at]])
+  }
+
+  # Copy into a private directory before reading DESCRIPTION. A local
+  # repository can change between inspection and installation too.
+  upgrade_archive <- function(name, entry, source, directory, active) {
+    path <- file.path(directory, source$filename)
+    if (source$local) {
+      original <- file.path(dirname(index_file(entry$repository)), source$filename)
+      if (!utils::file_test("-f", original) || !file.copy(original, path)) stop("Package archive unavailable in the reviewed repository")
+    } else {
+      url <- paste0(entry$repository, "/", source$filename)
+      if (utils::download.file(url, path, mode = "wb", quiet = TRUE) != 0L) stop("Package download failed")
+    }
+    if (nzchar(entry$checksum) && !identical(tolower(entry$checksum), unname(tools::md5sum(path)))) {
+      stop("The package archive no longer matches the repository index")
+    }
+    zipped <- identical(entry$type, "win.binary")
+    members <- if (zipped) utils::unzip(path, list = TRUE)$Name else
+      utils::untar(path, list = TRUE, tar = "internal")
+    files <- sub("^\\./", "", members)
+    description <- paste0(name, "/DESCRIPTION")
+    if (!length(files) || anyNA(files) || sum(files == description) != 1L ||
+        any(!startsWith(files, paste0(name, "/")) & files != name) ||
+        any(grepl("(^|/)\\.\\.(/|$)|\\\\", files))) {
+      stop("Package archive does not match the reviewed package")
+    }
+    selected <- members[files == description]
+    if (zipped) utils::unzip(path, files = selected, exdir = directory) else
+      utils::untar(path, files = selected, exdir = directory, tar = "internal")
+    target <- file.path(directory, description)
+    if (isTRUE(nzchar(Sys.readlink(target), keepNA = TRUE)) || !utils::file_test("-f", target)) stop("Cannot verify the package description")
+    fields <- read.dcf(target, fields = c("Package", "Version", "biocViews"))
+    if (nrow(fields) != 1L || !identical(unname(fields[1L, "Package"]), name) ||
+        !identical(unname(fields[1L, "Version"]), entry$version)) {
+      stop("Package archive does not match the reviewed name and version")
+    }
+    # renv always adds BiocVersion and the Bioconductor manager for this
+    # field. They are outside the reviewed selection.
+    if (active && !is.na(fields[1L, "biocViews"])) {
+      stop("Use the project console to review and install Bioconductor dependencies.")
+    }
+    path
+  }
+
+  upgrade_renv_supported <- function(lib) {
+    root <- sub("/+$", "", normalizePath(project, winslash = "/", mustWork = TRUE))
+    package_version(getNamespaceVersion("renv")) >= "1.1.2" &&
+      identical(project_library(), lib) &&
+      startsWith(normalizePath(lib, winslash = "/", mustWork = TRUE), paste0(root, "/"))
+  }
+
+  upgrade_renv <- function(name, entry, source, path, lib) {
+    # renv::update(name) can consult a cached record, the installed remote
+    # or a different mirror. Install only the verified archive and preserve
+    # the repository metadata, never a reference to its temporary path.
+    if (!upgrade_renv_supported(lib)) {
+      stop("Use renv 1.1.2 or later with this project's own library, or update in its R console.")
+    }
+    old <- options(repos = source$repos, renv.config.repos.override = source$repos,
+                   renv.config.pak.enabled = FALSE, renv.config.cache.enabled = FALSE,
+                   renv.config.install.remotes = FALSE)
+    on.exit(options(old), add = TRUE)
+    if (!isFALSE(renv::config$pak.enabled()) || !isFALSE(renv::config$cache.enabled()) ||
+        !isFALSE(renv::config$install.remotes())) {
+      stop("This renv configuration cannot install a verified archive. Use renv::install() in the project console.")
+    }
+    record <- list(Package = name, Version = entry$version, Source = "Repository",
+                   Repository = names(source$repos)[[1L]], Path = path,
+                   RemoteType = "standard", RemotePkgRef = name, RemoteRef = name,
+                   RemoteRepos = unname(source$repos[[1L]]), RemoteReposName = names(source$repos)[[1L]],
+                   RemotePkgPlatform = if (entry$type == "source") "source" else R.version$platform,
+                   RemoteSha = entry$version)
+    # renv 1.1.2 expands FALSE to NULL, which falls back to the project's
+    # default dependency fields. An empty field name cannot match a DCF
+    # entry, so missing dependencies fail without installing other packages.
+    renv::install(list(record), project = project, library = lib, repos = source$repos,
+                  type = entry$type, dependencies = "", rebuild = TRUE, prompt = FALSE, lock = FALSE)
+  }
+
+  upgrade_one <- function(name, entry, lib, repos, indexes, active, guarded) {
     index <- indexes[[entry$type]]
     if (is.null(index)) stop("Package unavailable in the selected repositories")
     target <- package_version(entry$version)
-    if (active) {
-      renv::update(name, project = project, library = lib, prompt = FALSE)
+    if (active || guarded) {
+      source <- upgrade_source(name, entry, repos)
+      directory <- tempfile("package-", output_dir)
+      if (!dir.create(directory, mode = "0700")) stop("Cannot prepare the package download")
+      on.exit(unlink(directory, recursive = TRUE, force = TRUE), add = TRUE)
+      path <- upgrade_archive(name, entry, source, directory, active)
+      if (active) {
+        upgrade_renv(name, entry, source, path, lib)
+      } else {
+        utils::install.packages(path, lib = lib, repos = NULL, type = entry$type, dependencies = FALSE)
+      }
     } else {
       utils::install.packages(name, lib = lib, repos = repos, available = index, type = entry$type)
     }
-    if (utils::packageVersion(name, lib.loc = lib) < target) stop("Package installation failed")
+    if (utils::packageVersion(name, lib.loc = lib) != target) stop("Installed version differs from the reviewed version")
   }
 
   # plan lists the installed version, the index version, the repository and
@@ -3076,6 +3196,22 @@ local({
     retry <- flag(request[["retryFailed"]])
     if (planning && retry) stop("A package upgrade plan cannot retry a previous failure")
     selected <- upgrade_names(request, retry)
+    guarded <- "upgradePlan" %in% names(request)
+    changed <- function() {
+      reply$errorCode <<- "upgradePlanChanged"
+      stop("The package plan changed. Review the versions, repositories and library again.")
+    }
+    approved <- NULL
+    if (guarded) {
+      id <- request[["upgradePlan"]]
+      if (planning || is.null(upgrade_review) || !is.numeric(id) || length(id) != 1L ||
+          !is.finite(id) || id != upgrade_serial) changed()
+      approved <- upgrade_review
+      upgrade_review <<- NULL
+      if (!identical(selected, approved$selected)) changed()
+    } else {
+      upgrade_review <<- NULL
+    }
     if (!length(selected)) {
       reply$upgrades <<- list()
       return(invisible(NULL))
@@ -3085,20 +3221,32 @@ local({
       old <- options(repos = chosen, renv.config.repos.override = chosen)
       on.exit(options(old), add = TRUE)
     }
-    destination <- upgrade_library(selected, create = !planning)
+    destination <- upgrade_library(selected, create = !planning && !guarded)
     repos <- getOption("repos")
     repos[repos == "@CRAN@"] <- "https://cloud.r-project.org"
     if (!is.character(repos) || !length(repos) || anyNA(repos) || any(!nzchar(repos))) {
       stop("Set a package repository before checking updates")
     }
+    # Pin a file:relative repository to its real directory. A console
+    # setwd() or a retargeted symlink must invalidate the review.
+    for (i in which(startsWith(repos, "file:"))) {
+      path <- dirname(index_file(utils::URLdecode(repos[[i]])))
+      if (dir.exists(path)) {
+        absolute <- normalizePath(path, winslash = "/", mustWork = TRUE)
+        if (!startsWith(absolute, "/")) absolute <- paste0("/", absolute)
+        repos[[i]] <- paste0("file://", utils::URLencode(absolute, repeated = TRUE))
+      }
+    }
     installed <- installed_records()
     installed_names <- if (nrow(installed)) unname(installed[, "Package"]) else character()
     needed <- intersect(selected, installed_names)
-    catalog <- if (length(needed)) package_catalog(repos, needed) else list(entries = list(), indexes = list())
-    if (!planning && destination$writable && !destination$active) .libPaths(c(destination$path, .libPaths()))
+    if (guarded && (!identical(repos, approved$repos) || !identical(destination, approved$destination))) changed()
+    catalog <- if (length(needed)) {
+      package_catalog(repos, needed, refresh = planning || guarded)
+    } else list(entries = list(), indexes = list())
     loaded_names <- loadedNamespaces()
+    renv_supported <- !destination$active || upgrade_renv_supported(destination$path)
     results <- vector("list", length(selected))
-    failed <- character()
     for (i in seq_along(selected)) {
       name <- selected[[i]]
       version <- ""
@@ -3128,20 +3276,55 @@ local({
       } else if (!destination$writable) {
         status <- "read-only"
         error <- paste0("Cannot write to ", destination$shown)
-      } else if (!planning) {
-        outcome <- tryCatch(upgrade_one(name, entry, destination$path, repos, catalog$indexes, destination$active),
-                            error = function(e) e)
-        if (inherits(outcome, "error")) {
-          status <- "failed"
-          error <- conditionMessage(outcome)
-        } else {
-          status <- "upgraded"
+      } else if (!renv_supported) {
+        status <- "unsupported-renv"
+        error <- "Use renv 1.1.2 or later with this project's own library, or update in its R console."
+      } else if (planning || guarded || destination$active) {
+        problem <- tryCatch({ upgrade_source(name, entry, repos); NULL }, error = conditionMessage)
+        if (!is.null(problem)) {
+          status <- "unsupported-source"
+          error <- problem
         }
       }
-      if (!planning && status %in% c("failed", "read-only")) failed <- c(failed, name)
       results[[i]] <- upgrade_result(name, version, available, repository, destination$shown, status, error)
     }
-    if (!planning) upgrade_failed <<- failed
+    # Recompute the complete plan before creating the library or letting
+    # any installer run. Never apply a partially changed selection.
+    review <- list(selected = selected, repos = repos, destination = destination,
+                   entries = catalog$entries, results = results)
+    if (planning) {
+      upgrade_serial <<- upgrade_serial + 1L
+      upgrade_review <<- review
+      reply$upgradePlan <<- upgrade_serial
+      reply$upgrades <<- results
+      return(invisible(NULL))
+    }
+    if (guarded) {
+      if (!identical(approved, review)) changed()
+      if (any(vapply(results, function(item) item$status == "planned", logical(1L)))) {
+        destination <- upgrade_library(selected, create = TRUE)
+        if (!destination$writable || !identical(destination$shown, approved$destination$shown)) changed()
+      }
+    }
+    if (destination$writable && !destination$active) .libPaths(c(destination$path, .libPaths()))
+    failed <- character()
+    for (i in seq_along(results)) {
+      item <- results[[i]]
+      if (item$status == "planned") {
+        outcome <- tryCatch(
+          upgrade_one(item$name, catalog$entries[[item$name]], destination$path, repos, catalog$indexes, destination$active, guarded),
+          error = function(e) e)
+        if (inherits(outcome, "error")) {
+          item$status <- "failed"
+          item$error <- conditionMessage(outcome)
+        } else {
+          item$status <- "upgraded"
+        }
+        results[[i]] <- item
+      }
+      if (item$status %in% c("failed", "read-only")) failed <- c(failed, item$name)
+    }
+    upgrade_failed <<- failed
     reply$upgrades <<- results
   }
 

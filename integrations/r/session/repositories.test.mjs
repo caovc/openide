@@ -120,14 +120,14 @@ const state = { op: "execute", code: 'cat(jsonlite::toJSON(list(repos=as.list(ge
   'override=as.list(getOption("renv.config.repos.override")), lookups=getOption("openide.lookups"), ' +
   'calls=getOption("openide.calls")), auto_unbox=TRUE))' };
 
-function run(t, renv, requests, binary = "", setup = "") {
+function run(t, renv, requests, binary = "", setup = "", timeout = 30000) {
   const root = mkdtempSync(join(tmpdir(), "openide-mirror-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const project = join(root, "project"), output = join(root, "output"), library = join(root, "library");
   for (const dir of [project, output, library]) mkdirSync(dir);
   const input = requests.concat({op: "stop"}).map((r, i) => JSON.stringify({id: i + 1, ...r}) + "\n").join("");
   const result = spawnSync("Rscript", ["--vanilla", "-e", setup || (binary ? platformSetup : bootstrap), output], {
-    cwd: project, input, encoding: "utf8", timeout: 30000, maxBuffer: 8 * 1024 * 1024,
+    cwd: project, input, encoding: "utf8", timeout, maxBuffer: 8 * 1024 * 1024,
     env: {
       ...process.env, R_LIBS: [process.env.R_LIBS, process.env.R_LIBS_USER].filter(Boolean).join(delimiter),
       R_LIBS_USER: library, RENV_PATHS_ROOT: join(root, "cache"), TEST_RENV: renv ? "1" : "0",
@@ -299,17 +299,28 @@ local({
   replace("utils", "download.file", function(...) stop("network access is disabled"))
   lib <- Sys.getenv("R_LIBS_USER")
   .libPaths(c(lib, .libPaths()))
-  write_pkg <- function(pkg, version) {
-    meta <- file.path(lib, pkg, "Meta")
+  write_pkg <- function(pkg, version, destination = lib) {
+    meta <- file.path(destination, pkg, "Meta")
     dir.create(meta, recursive = TRUE, showWarnings = FALSE)
     desc <- c(Package = pkg, Version = version, Title = "Upgrade test",
-              Description = "Batch upgrade test.", License = "MIT")
-    saveRDS(list(DESCRIPTION = desc), file.path(meta, "package.rds"))
+              Description = "Batch upgrade test.", License = "MIT", Built = paste("R", getRversion()))
+    saveRDS(list(DESCRIPTION = desc, Built = list(R = getRversion())), file.path(meta, "package.rds"))
   }
   write_pkg("DemoAlpha", "1.0")
   write_pkg("MirrorFail", "1.0")
   write_pkg("StalePkg", "1.0")
   origin <- ${JSON.stringify(upgradeOrigin)}
+  replace("utils", "download.file", function(url, destfile, ...) {
+    stopifnot(startsWith(url, paste0(origin, "/")))
+    pkg <- sub("_.*", "", basename(url))
+    old <- setwd(dirname(destfile))
+    on.exit(setwd(old))
+    dir.create(pkg)
+    write.dcf(data.frame(Package = getOption("demo.name", pkg), Version = getOption("demo.archive", "2.0")),
+              file.path(pkg, "DESCRIPTION"))
+    utils::tar(destfile, pkg, compression="gzip")
+    0L
+  })
   record <- function(pkgs, lib, repos) {
     options(openide.calls = c(getOption("openide.calls"), list(list(
       packages = as.list(unname(pkgs)), lib = lib, repos = as.list(repos)))))
@@ -317,10 +328,17 @@ local({
   }
   replace("utils", "available.packages", function(repos, ...) {
     options(openide.lookups = getOption("openide.lookups") + 1L)
-    matrix(c(rep("2.0", 3L), rep(origin, 3L)), nrow = 3L,
-           dimnames = list(c("DemoAlpha", "MirrorFail", "StalePkg"), c("Version", "Repository")))
+    matrix(c("2.0", getOption("demo.target", "2.0"), "2.0", rep(origin, 3L),
+             rep(getOption("demo.checksum", ""), 3L)), nrow = 3L,
+           dimnames = list(c("DemoAlpha", "MirrorFail", "StalePkg"), c("Version", "Repository", "MD5sum")))
   })
   replace("utils", "install.packages", function(pkgs, lib, repos, available, ...) {
+    if (is.null(repos)) {
+      stopifnot(file.exists(pkgs), startsWith(pkgs, commandArgs(trailingOnly=TRUE)[1L]))
+      pkg <- sub("_.*", "", basename(pkgs))
+      record(pkg, lib, getOption("repos"))
+      return(write_pkg(pkg, "2.0", lib))
+    }
     stopifnot(identical(lib, Sys.getenv("R_LIBS_USER")), all(pkgs %in% rownames(available)))
     record(pkgs, lib, repos)
     for (pkg in pkgs) write_pkg(pkg, unname(available[pkg, "Version"]))
@@ -404,4 +422,175 @@ test("batch upgrade lists the library before writing, keeps one failure, and ret
   const selected = {CRAN: mirror, OpenIDE1: repositories[1], OpenIDE2: repositories[2]};
   for (const call of snapshot.calls) assert.deepEqual(call.repos, selected);
   assert.equal(realpathSync(plan.upgrades[0].library), realpathSync(snapshot.calls[0].lib));
+});
+
+test("reviewed upgrades recheck every target before writing and consume one approval", t => {
+  const names = ["DemoAlpha", "MirrorFail"];
+  const plan = { op: "upgrade", names, repositories, plan: true };
+  const apply = (upgradePlan, options = {}) => ({ op: "upgrade", names, repositories, upgradePlan, ...options });
+  const [first, , target, , second, selection, third, source, fourth, , library, untouched, before, fifth, done,
+    replay, again, retry, after] = run(t, false, [
+    plan, { op: "execute", code: 'options(demo.target = "3.0")' }, apply(1),
+    { op: "execute", code: 'options(demo.target = "2.0")' }, plan, apply(2, { names: ["StalePkg"] }),
+    plan, apply(3, { repositories: [mirror] }),
+    plan, { op: "execute", code: 'saved <- Sys.getenv("R_LIBS_USER"); Sys.setenv(R_LIBS_USER=file.path(getwd(), "other"))' },
+    apply(4), { op: "execute", code: 'stopifnot(!dir.exists("other")); Sys.setenv(R_LIBS_USER=saved)' },
+    state, plan, apply(5), apply(5),
+    { ...plan, names: ["MirrorFail"] },
+    { op: "upgrade", retryFailed: true, repositories, upgradePlan: 6 }, state,
+  ], "", upgradeSetup);
+  assert.deepEqual([first, second, third, fourth, fifth, again].map(r => r.upgradePlan), [1, 2, 3, 4, 5, 6]);
+  for (const reply of [target, selection, source, library, replay]) {
+    assert.equal(reply.ok, false);
+    assert.equal(reply.errorCode, "upgradePlanChanged", reply.error);
+    assert.equal(reply.upgrades, undefined);
+  }
+  assert.ok(untouched.ok, untouched.error);
+  assert.equal(restored(before).calls.length, 0);
+  assert.ok(done.ok, done.error);
+  assert.deepEqual(done.upgrades.map(row => row.status), ["upgraded", "failed"]);
+  assert.ok(retry.ok, retry.error);
+  assert.deepEqual(retry.upgrades.map(row => row.name), ["MirrorFail"]);
+  assert.deepEqual(restored(after).calls.map(call => call.packages), [["DemoAlpha"], ["MirrorFail"], ["MirrorFail"]]);
+});
+
+test("reviewed upgrades reject different archive contents before calling an installer", t => {
+  const plan = { op: "upgrade", names: ["DemoAlpha"], repositories, plan: true };
+  const apply = upgradePlan => ({ op: "upgrade", names: plan.names, repositories, upgradePlan });
+  const [, , version, , , name, end] = run(t, false, [
+    plan, { op: "execute", code: 'options(demo.archive = "3.0")' }, apply(1),
+    plan, { op: "execute", code: 'options(demo.archive = "2.0", demo.name = "Other")' }, apply(2), state,
+  ], "", upgradeSetup);
+  for (const reply of [version, name]) {
+    assert.ok(reply.ok, reply.error);
+    assert.equal(reply.upgrades[0].status, "failed");
+    assert.match(reply.upgrades[0].error, /reviewed name and version/);
+    assert.equal(reply.packages.find(pkg => pkg.name === "DemoAlpha").version, "1.0");
+  }
+  assert.deepEqual(restored(end).calls, []);
+});
+
+test("a foreign package origin never becomes ready and a changed archive checksum blocks installation", t => {
+  const plan = { op: "upgrade", names: ["DemoAlpha"], plan: true };
+  const [unsupported, , preview, result, end] = run(t, false, [
+    plan, { op: "execute", code: 'options(demo.checksum = strrep("0", 32L))' },
+    { ...plan, repositories }, { op: "upgrade", names: plan.names, repositories, upgradePlan: 2 }, state,
+  ], "", upgradeSetup);
+  assert.equal(unsupported.upgrades[0].status, "unsupported-source");
+  assert.match(unsupported.upgrades[0].error, /package source/);
+  assert.equal(preview.upgrades[0].status, "planned");
+  assert.equal(result.upgrades[0].status, "failed");
+  assert.match(result.upgrades[0].error, /no longer matches/);
+  assert.deepEqual(restored(end).calls, []);
+});
+
+test("a missing relative upgrade library is bound to its reviewed parent before creation", t => {
+  const plan = { op: "upgrade", names: ["DemoAlpha"], repositories, plan: true };
+  const apply = upgradePlan => ({ op: "upgrade", names: plan.names, repositories, upgradePlan });
+  const [setup, before, , changed, safe, second, result, end] = run(t, false, [
+    { op: "execute", code: 'Sys.setenv(R_LIBS_USER="fresh"); dir.create("other")' }, plan,
+    { op: "execute", code: 'setwd("other")' }, apply(1),
+    { op: "execute", code: 'stopifnot(!dir.exists("fresh"), !dir.exists("../fresh")); setwd("..")' },
+    plan, apply(2), state,
+  ], "", upgradeSetup);
+  for (const reply of [setup, before, safe, second, result]) assert.ok(reply.ok, reply.error);
+  assert.equal(changed.errorCode, "upgradePlanChanged");
+  assert.match(before.upgrades[0].library, /\/project\/fresh$/);
+  assert.equal(result.upgrades[0].status, "upgraded", result.upgrades[0].error);
+  const calls = restored(end).calls;
+  assert.equal(calls.length, 1);
+  assert.equal(realpathSync(calls[0].lib), realpathSync(before.upgrades[0].library));
+});
+
+// Exercise a real renv installer with two offline repositories. The old
+// repository record and the override both offer 3.0. Only the approved
+// repository has 2.0 and it keeps both archives even after its index changes.
+test("renv upgrades install the reviewed archive despite a newer cached record and a different override", t => {
+  const setup = String.raw`
+    root <- normalizePath(getwd(), winslash = "/")
+    user_library <- Sys.getenv("R_LIBS_USER")
+    Sys.setenv(RENV_CONFIG_AUTOLOADER_ENABLED = "FALSE")
+    options(renv.config.sandbox.enabled = FALSE, renv.config.auto.snapshot = FALSE,
+            renv.config.consent = TRUE, renv.config.sysreqs.check = FALSE)
+    pkg <- "DemoAlpha"
+    repo <- function(name) file.path(root, name, "src", "contrib")
+    archive <- function(name, version, pkg = "DemoAlpha", extra = character()) {
+      path <- repo(name)
+      dir.create(path, showWarnings = FALSE, recursive = TRUE)
+      old <- setwd(path)
+      on.exit(setwd(old))
+      dir.create(file.path(pkg, "R"), showWarnings = FALSE, recursive = TRUE)
+      writeLines(c(paste("Package:", pkg), paste("Version:", version), "Title: Local Test",
+                   "Description: An offline test.", "License: MIT", "Author: Test",
+                   "Maintainer: Test <test@example.org>", extra), file.path(pkg, "DESCRIPTION"))
+      writeLines("export(answer)", file.path(pkg, "NAMESPACE"))
+      writeLines("answer <- function() 42", file.path(pkg, "R", "answer.R"))
+      utils::tar(paste0(pkg, "_", version, ".tar.gz"), pkg, compression = "gzip")
+      write.dcf(data.frame(Package = pkg, Version = version), "PACKAGES")
+    }
+    index <- function(version) {
+      write.dcf(data.frame(Package = c(pkg, "DepAlpha"), Version = c(version, "1.0")),
+                file.path(repo("approved"), "PACKAGES"))
+    }
+    archive("approved", "2.0")
+    archive("approved", "3.0")
+    archive("approved", "1.0", "DepAlpha")
+    index("3.0")
+    archive("shadow", "3.0")
+    url <- function(name) paste0(if (.Platform$OS.type == "windows") "file:///" else "file://", file.path(root, name))
+    approved <- c(CRAN = url("approved"))
+    shadow <- c(CRAN = url("shadow"))
+    options(repos = approved, pkgType = "source")
+    renv::load(project = root, quiet = TRUE)
+    options(repos = approved, pkgType = "source")
+    lib <- renv::paths$library(project = root)
+    dir.create(file.path(lib, pkg, "Meta"), recursive = TRUE)
+    desc <- c(Package = pkg, Version = "1.0", Title = "Upgrade test", Description = "Offline test.",
+              License = "MIT", Built = paste("R", getRversion()))
+    saveRDS(list(DESCRIPTION = desc, Built = list(R = getRversion())), file.path(lib, pkg, "Meta", "package.rds"))
+    stopifnot(renv:::renv_available_packages_latest(pkg)$Version == "3.0")
+    index("2.0")
+    options(renv.config.repos.override = shadow)
+  `;
+  const check = String.raw`
+    installed <- utils::packageDescription(pkg, lib.loc = lib)
+    stopifnot(installed$Version == "2.0", identical(installed$RemoteRepos, approved[[1L]]),
+              identical(getOption("repos"), approved), identical(getOption("renv.config.repos.override"), shadow),
+              !dir.exists(file.path(user_library, pkg)))
+    archive("approved", "4.0", extra = "Imports: DepAlpha")
+    index("4.0")
+  `;
+  const noDependency = String.raw`
+    stopifnot(!dir.exists(file.path(lib, "DepAlpha")), utils::packageVersion(pkg, lib.loc = lib) == "2.0")
+    dir.create("another-library")
+    .libPaths(c("another-library", .libPaths()))
+  `;
+  const plan = { op: "upgrade", names: ["DemoAlpha"], plan: true };
+  const foreignLibrary = String.raw`
+    Sys.setenv(RENV_PATHS_LIBRARY = file.path(dirname(root), "another-project"))
+    external <- renv::paths$library(project = root)
+    dir.create(external, recursive = TRUE)
+    .libPaths(c(external, .libPaths()))
+  `;
+  const [prepared, before, result, checked, next, missing, untouched, refused, changed, external] = run(t, true, [
+    { op: "execute", code: setup }, plan, { op: "upgrade", names: plan.names, upgradePlan: 1 },
+    { op: "execute", code: check }, plan, { op: "upgrade", names: plan.names, upgradePlan: 2 },
+    { op: "execute", code: noDependency }, plan, { op: "execute", code: foreignLibrary }, plan,
+  ], "", 'options(repos=c(CRAN="file:offline")); source(Sys.getenv("TEST_SERVICE"), local=TRUE)', 90000);
+  for (const reply of [prepared, before, result]) assert.ok(reply.ok, reply.error);
+  assert.equal(before.upgrades[0].available, "2.0");
+  assert.match(before.upgrades[0].repository, /\/approved\/src\/contrib$/);
+  assert.equal(result.upgrades[0].status, "upgraded", result.upgrades[0].error);
+  assert.equal(result.packages.find(pkg => pkg.name === "DemoAlpha").version, "2.0");
+  assert.ok(checked.ok, checked.error);
+  assert.equal(next.upgrades[0].available, "4.0");
+  assert.equal(missing.upgrades[0].status, "failed");
+  assert.match(missing.upgrades[0].error, /DepAlpha/);
+  assert.ok(untouched.ok, untouched.error);
+  assert.equal(refused.ok, false);
+  assert.match(refused.error, /project library/);
+  assert.ok(changed.ok, changed.error);
+  assert.ok(external.ok, external.error);
+  assert.equal(external.upgrades[0].status, "unsupported-renv");
+  assert.equal(existsSync(join(external.upgrades[0].library, "DemoAlpha")), false);
 });

@@ -58,6 +58,12 @@ type Request struct {
 	ScrollKey    uint64   `json:"-"`
 	Names        []string `json:"names,omitempty"`
 	Repositories []string `json:"repositories,omitempty"`
+	// Only an explicit check reads repository indexes. An upgrade carries
+	// the one-use plan reviewed in this session. RetryFailed omits Names.
+	CheckUpdates bool   `json:"checkUpdates,omitempty"`
+	RetryFailed  bool   `json:"retryFailed,omitempty"`
+	UpgradePlan  int    `json:"upgradePlan,omitempty"`
+	PackageToken uint64 `json:"-"`
 	interrupt    *Interrupt
 	Complete     bool `json:"-"`
 	// Desktop routing state must never be serialized to the interpreter.
@@ -140,8 +146,8 @@ type Request struct {
 	// jobImport with Plan lists names and does not copy. jobImport without
 	// Plan copies only Names.
 	Job int `json:"job,omitempty"`
-	// Plan lists a job's names without copying them. Omit it to copy Names.
-	// False is not sent: the session refuses plan:false instead of copying.
+	// Plan previews package upgrades without writing or lists a job's
+	// names without copying. jobImport requires false to be omitted.
 	Plan bool `json:"plan,omitempty"`
 	// Only the requesting editor can advance an R chunk execution.
 	ChunkDocument int    `json:"-"`
@@ -190,8 +196,16 @@ type Response struct {
 	// ObjectFind is the session's name search. The workbench does not scan
 	// names itself. Truncated on that result means the session stopped at its
 	// name cap and did not read later names.
-	ObjectFind        *ObjectFind    `json:"objectFind,omitempty"`
-	Packages          []Package      `json:"packages"`
+	ObjectFind *ObjectFind `json:"objectFind,omitempty"`
+	Packages   []Package   `json:"packages"`
+	// A missing Updates list means no index. An empty list means checked.
+	Updates           []PackageUpdate  `json:"updates,omitempty"`
+	PackageIndexTime  string           `json:"packageIndexTime,omitempty"`
+	PackageIndexStale bool             `json:"packageIndexStale,omitempty"`
+	PackageIndexError string           `json:"packageIndexError,omitempty"`
+	Upgrades          []PackageUpgrade `json:"upgrades,omitempty"`
+	UpgradePlan       int              `json:"upgradePlan,omitempty"`
+
 	PackageLoad       *PackageLoad   `json:"packageLoad,omitempty"`
 	CmdSource         *CommandSource `json:"cmdSource,omitempty"`
 	Document          *HelpDocument  `json:"document,omitempty"`
