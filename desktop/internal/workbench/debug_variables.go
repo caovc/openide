@@ -39,6 +39,8 @@ type debugVarNode struct {
 	container *debugVarContainer
 	// scope marks a top-level scope row.
 	scope bool
+	// locals is set only on a scope with the DAP locals hint.
+	locals bool
 	// moreFor marks the status row at the end of an expanded container: it
 	// stands for the next page, or shows that one is loading or failed.
 	moreFor *debugVarNode
@@ -343,6 +345,7 @@ func (a *App) inspectDebugScopes(p *project) {
 			scopes = append(scopes, &debugVarNode{
 				name: scope.Name, ref: scope.VariablesReference, named: scope.NamedVariables, indexed: scope.IndexedVariables,
 				scope: true, expensive: scope.Expensive, registers: scope.PresentationHint == "registers",
+				locals: scope.PresentationHint == "locals",
 			})
 		}
 		p.debug.vars.scopes = scopes

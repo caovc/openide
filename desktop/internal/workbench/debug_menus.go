@@ -7,6 +7,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/ui"
 )
@@ -140,6 +141,32 @@ func (a *App) debugInstructionMenu(c ui.C, row ui.Box, p *project, instruction c
 	})
 }
 
+// Ark omits evaluateName even for a local binding. Only a direct child of
+// the selected frame's locals scope has a name we can use as an R symbol.
+// A nested label may be an index or a shortened display name.
+func (d *debugState) variableExpressions(node *debugVarNode) (copyText, watch string) {
+	if node.scope || node.moreFor != nil {
+		return "", ""
+	}
+	if node.evaluateName != "" {
+		return node.evaluateName, node.evaluateName
+	}
+	if session := d.activeSession(); session == nil || session.adapterID != integrations.R.DebugAdapterID {
+		return node.name, ""
+	}
+	if node.depth == 1 && node.parentRef > 0 && validScienceObjectRoot(node.name) {
+		for _, scope := range d.vars.scopes {
+			if scope.locals && scope.ref == node.parentRef {
+				// A watch also runs after changing frames. Without the
+				// explicit lookup R can silently return a global instead.
+				const frame = "base::environment()"
+				return scienceObjectRootIn(node.name, frame), scienceObjectLookup(node.name, frame)
+			}
+		}
+	}
+	return "", ""
+}
+
 // debugVariableMenu is the menu of one variable, opened from its name or anywhere on its row:
 // Set Value selects the row, which shows the field that gives it a new value; Break on Field
 // Access watches it; Add to Watches evaluates its expression at each stop.
@@ -164,17 +191,14 @@ func (a *App) debugVariableMenu(c ui.C, name ui.Box, p *project, node *debugVarN
 				a.requestDataBreakpoint(p, name, parent)
 			})
 		}
+		expression, watched := d.variableExpressions(node)
 		if !node.scope {
 			menu.Separator()
 			if menu.Item(i18n.Shared(lang, "native.copyValue")).Clicked() {
 				value := node.value
 				c.After(func() { a.copyDebugText("debug.variable.copyValue", value) })
 			}
-			expression := node.evaluateName
-			if expression == "" {
-				expression = node.name
-			}
-			if menu.Item(i18n.Shared(lang, "native.copyExpression")).Clicked() {
+			if expression != "" && menu.Item(i18n.Shared(lang, "native.copyExpression")).Clicked() {
 				c.After(func() { a.copyDebugText("debug.variable.copyExpression", expression) })
 			}
 		}
@@ -182,13 +206,23 @@ func (a *App) debugVariableMenu(c ui.C, name ui.Box, p *project, node *debugVarN
 			name := node.name
 			c.After(func() { a.copyDebugText("debug.variable.copyName", name) })
 		}
-		if watched := node.evaluateName; !node.scope && watched != "" {
+		if watched != "" {
 			menu.Separator()
 			if menu.Item(i18n.Shared(lang, "native.addToWatches")).Disabled(d.state != "paused").Clicked() {
+				session, selection := d.activeSession(), v.selection
+				label := ""
+				if node.evaluateName == "" {
+					// The synthesized lookup can exceed the pane width.
+					// Show the variable name with control characters escaped.
+					quoted := strconv.Quote(node.name)
+					label = quoted[1 : len(quoted)-1]
+				}
 				c.After(func() {
+					if d.activeSession() != session || v.selection != selection || d.state != "paused" {
+						return
+					}
 					a.performed("debug.variable.addWatch", surfaceContextMenu)
-					d.watch.input = watched
-					a.addDebugWatch(p)
+					a.addDebugWatchExpression(p, watched, label)
 				})
 			}
 		}

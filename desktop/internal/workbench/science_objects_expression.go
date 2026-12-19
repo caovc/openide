@@ -15,11 +15,16 @@ var (
 	scienceRBacktick          = strings.NewReplacer("\\", "\\\\", "`", "\\`")
 )
 
+func scienceObjectRoot(name string) string {
+	return scienceObjectRootIn(name, "base::globalenv()")
+}
+
 // R treats ... and ..1 specially even inside backticks. A quoted lookup
 // also keeps control characters out of the console's editable source.
-func scienceObjectRoot(name string) string {
+// The caller supplies the environment, either the console or the paused frame.
+func scienceObjectRootIn(name, envir string) string {
 	if strings.HasPrefix(name, "..") || strings.IndexFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
-		return scienceObjectLookup(name, "base::globalenv()")
+		return scienceObjectLookup(name, envir)
 	}
 	switch name {
 	case "if", "else", "repeat", "while", "function", "for", "in", "next", "break",

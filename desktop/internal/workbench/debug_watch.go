@@ -22,10 +22,13 @@ import (
 // debugWatchEntry is one expression and the value it last evaluated to.
 type debugWatchEntry struct {
 	expression string
-	value      string
-	typeName   string
-	failure    string
-	pending    string
+	// label is a shorter name for a generated expression. Editing, copying
+	// and history always use the expression sent to the selected frame.
+	label    string
+	value    string
+	typeName string
+	failure  string
+	pending  string
 }
 
 // debugWatch is the Variables pane's evaluate field, the result it evaluated last, and the
@@ -82,7 +85,7 @@ func (w *debugWatch) rememberExpression(expression string) {
 // evaluates them again.
 func (w *debugWatch) valuesCleared() {
 	for _, entry := range w.entries {
-		*entry = debugWatchEntry{expression: entry.expression}
+		*entry = debugWatchEntry{expression: entry.expression, label: entry.label}
 	}
 	w.evaluated = nil
 }
@@ -96,9 +99,15 @@ func (a *App) addDebugWatch(p *project) {
 		return
 	}
 	a.performed("debug.watch.add", surfaceButton)
-	d.watch.entries = append(d.watch.entries, &debugWatchEntry{expression: expression})
-	d.watch.rememberExpression(expression)
 	d.watch.input = ""
+	a.addDebugWatchExpression(p, expression, "")
+}
+
+// Adding a variable from its menu leaves the user's draft in the field.
+func (a *App) addDebugWatchExpression(p *project, expression, label string) {
+	d := &p.debug
+	d.watch.entries = append(d.watch.entries, &debugWatchEntry{expression: expression, label: label})
+	d.watch.rememberExpression(expression)
 	if d.activeSession() != nil && d.state == "paused" {
 		a.evaluateDebugWatch(p, len(d.watch.entries)-1)
 	}
@@ -298,7 +307,12 @@ func debugRowText(text ui.Box) ui.Box {
 // read whole; whole wraps the value too, where watches keep theirs to one line as IntelliJ
 // IDEA does.
 func (a *App) debugWatchText(c ui.C, entry *debugWatchEntry, whole bool) {
-	debugRowText(ui.Text(c, entry.expression)).Shrink(0).Color(treelist.Text(a.colors.Dark)).Weight(gfx.WeightMedium)
+	if entry.label != "" {
+		debugRowText(ui.Text(c, entry.label)).MaxWidth(180).Shrink(1).Ellipsis().EllipsisTooltip(true).
+			Color(treelist.Text(a.colors.Dark)).Weight(gfx.WeightMedium)
+	} else {
+		debugRowText(ui.Text(c, entry.expression)).Shrink(0).Color(treelist.Text(a.colors.Dark)).Weight(gfx.WeightMedium)
+	}
 	switch {
 	case entry.failure != "":
 		debugRowText(ui.Wrap(c, entry.failure)).Grow(1).Shrink(1).Color(a.theme.Danger)
