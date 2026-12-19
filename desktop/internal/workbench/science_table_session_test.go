@@ -51,10 +51,17 @@ func TestScienceTableGuardedRSession(t *testing.T) {
 	}
 	execute("demo <- demo[c(1,3,2)]")
 	send(g.refreshRequest(), tab)
-	if g.stale || !strings.Contains(g.rejected, "#3 score") || g.request.Query != "keep" ||
+	if g.stale || g.rejected != "" || g.request.Query != "keep" || len(g.request.Filters) != 1 ||
+		g.request.Filters[0].Column != 2 || g.request.SortColumn != 1 || !g.request.Descending || tab.page.Total != 3 ||
+		g.raw(0, 1) == nil || *g.raw(0, 1) != "4" || g.raw(0, 2) == nil || *g.raw(0, 2) != "20" {
+		t.Fatalf("incorrect result for remapped table: %+v, notice %q // %s", tab.page, g.rejected, s.console)
+	}
+	execute("names(demo)[2] <- 'new_score'")
+	send(g.refreshRequest(), tab)
+	if g.stale || !strings.Contains(g.rejected, "#2 score") || g.request.Query != "keep" ||
 		len(g.request.Filters) != 0 || g.request.SortColumn != 0 || tab.page.Total != 3 ||
 		g.raw(0, 1) == nil || *g.raw(0, 1) != "1" || g.raw(0, 2) == nil || *g.raw(0, 2) != "40" {
-		t.Fatalf("incorrect result for reordered table: %+v, notice %q // %s", tab.page, g.rejected, s.console)
+		t.Fatalf("incorrect result for renamed table: %+v, notice %q // %s", tab.page, g.rejected, s.console)
 	}
 	last := tab.page
 	execute("rm(demo)")

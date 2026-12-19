@@ -14,6 +14,7 @@ import (
 // scienceGrid is a view of one accepted, bounded slice of a table. Querying the
 // session never changes a sort arrow or a page number until the query succeeds.
 type scienceGrid struct {
+	auto gridAutoRefresh
 	scienceQuery
 	gridPresentation
 	gridScroll

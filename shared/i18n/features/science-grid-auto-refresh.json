@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.refresh.enable",
+      "description": "Opt-in R named table refresh. Refresh after execution",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.refresh.occupies",
+      "description": "Opt-in R named table refresh. R is busy during each read.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.refresh.stop",
+      "description": "Opt-in R named table refresh. Turn off automatic refresh",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.refresh.enabled",
+      "description": "Opt-in R named table refresh. Refresh after execution is on for this table.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.refresh.waiting",
+      "description": "Opt-in R named table refresh. Waiting for R to be idle. Showing the previous page.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.refresh.reading",
+      "description": "Opt-in R named table refresh. Refreshing from R. Showing the previous page.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.refresh.failed",
+      "description": "Opt-in R named table refresh. Automatic refresh failed. Check the source or refresh manually.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.refresh.last",
+      "description": "Opt-in R named table refresh. Last automatic refresh at {time}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "time": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.refresh.enable": "Refresh after execution",
+      "desktop.science.grid.refresh.occupies": "R is busy during each read.",
+      "desktop.science.grid.refresh.stop": "Turn off automatic refresh",
+      "desktop.science.grid.refresh.enabled": "Refresh after execution is on for this table.",
+      "desktop.science.grid.refresh.waiting": "Waiting for R to be idle. Showing the previous page.",
+      "desktop.science.grid.refresh.reading": "Refreshing from R. Showing the previous page.",
+      "desktop.science.grid.refresh.failed": "Automatic refresh failed. Check the source or refresh manually.",
+      "desktop.science.grid.refresh.last": "Last automatic refresh at {time}"
+    },
+    "zh-CN": {
+      "desktop.science.grid.refresh.enable": "执行后自动刷新",
+      "desktop.science.grid.refresh.occupies": "读表期间会占用 R 会话。",
+      "desktop.science.grid.refresh.stop": "关闭自动刷新",
+      "desktop.science.grid.refresh.enabled": "此表已开启执行后自动刷新。",
+      "desktop.science.grid.refresh.waiting": "等待 R 空闲后刷新，当前仍显示上一次的结果。",
+      "desktop.science.grid.refresh.reading": "正在从 R 刷新，当前仍显示上一次的结果。",
+      "desktop.science.grid.refresh.failed": "自动刷新失败，请检查源表或手动刷新。",
+      "desktop.science.grid.refresh.last": "上次自动刷新 {time}"
+    }
+  }
+}

@@ -19,7 +19,7 @@ View(demo_complex)
 
 | 对照步骤 | 本轮看到的结果 | 仍需验证 |
 | --- | --- | --- |
-| GRID-005、006 | [R 会话用例][table-session]覆盖同尺寸改值、换列和删表。刷新时保留能核对的整组规则，任一规则列失配会清除全部列筛选和排序。 | 在授权 Windows 工作区重建 SAS 表，核对字段移动、格式变更和刷新失败的提示。 |
+| GRID-005、006 | [R 会话用例][table-session]覆盖同尺寸改值、换列和删表。刷新时保留能核对的整组规则，任一规则列失配会清除全部列筛选和排序。 | [执行后自动刷新][auto-live]需先在具名 R 表手动开启。在授权 Windows 工作区重建 SAS 表，核对字段移动、格式变更和刷新失败的提示。 |
 | GRID-008、013、020、021 | R 4.5 会话按序号保留行名、同名字段标签和嵌套单元格来源。[列表用例][list-drill-test]验证已加载预览展开一层并返回。 | [源表下钻][drill-live]逐层核对行号、重名字段和删除父表后的失效。另验原生窗口读屏及目录跨页导航。 |
 | GRID-015、016 | [真实 R 宽表测试][grid-catalog-test]在两个同名 `score` 字段间往返，核对位置、行名、搜索、筛选、暂停条件和多级排序。 | 复测超过 4096 列的本地查找，以及 Windows SAS 取列字典的权限和行序。 |
 | GRID-023 至 027 | 在 4,096 行扫描边界之后仍能命中稀有值。A 或 B 组与 id 在 101 至 120 的交集为 13 行。 | SAS 查询逻辑已有自动化测试，需在有许可的 Windows 工作区核对格式与返回值。 |
@@ -90,9 +90,9 @@ View(demo_complex)
 | GRID-002 · P0 · 已有 [表格标签][tabs] | 打开 demo、other，拖入左右编辑器组。左侧翻页，右侧调列宽，再分别点网格和工具栏。 | 左页与右页的筛选、选区、列宽和焦点互不影响。主键+C 和关闭标签只作用于当前组。 |
 | GRID-003 · P0 · 已有 [预览][session]、[标签测试][tabs-test] | 依次打开命名表、`View(head(demo))`、同标题的另一表达式及 nested 子表。让一次表达式失败。 | 只有成功返回的新预览替换原临时页。失败不抹掉原预览。同标题的全局对象不能接收预览翻页请求。 |
 | GRID-004 · P0 · 已有 [标签测试][tabs-test] | 打开 8 张不同的表，尝试第 9 张，再重新访问第 1 张。关闭一张后立即重新打开。 | 上限提示不驱逐已有页。原页可聚焦，刚关闭的页可恢复。关闭会话后不可恢复旧数据。 |
-| GRID-005 · P0 · 已有 [待刷新提示][grid-view]、[状态测试][stale-tests] | 分别打开 `View(head(demo))` 和 `View(demo)`。命名表筛选 group=A，按 id 降序，选中两行。执行 `demo$group[1] <- "B"` 并刷新，再执行 `demo <- demo[-118, ]` 并刷新。另测后台标签、执行报错和同次提交中先查看再赋值。 | 命名表保留旧页供对照，清除选区、草稿和概览，暂停翻页、取候选、复制和导出。刷新成功从首行首列开始，保留已核对的筛选与排序。两次应分别为 39 行、首个 id 118 和 38 行、首个 id 115。快照仍保留原始第 1 行。另验重开标签和快照来源标识。 |
-| GRID-006 · P0 · 已有 [列校验][query]、[R 会话用例][table-session]、[SAS 模拟用例][sas-tests] | 恢复 demo，全局搜 A，第 3 列限定非缺失，按 id 降序。执行 `demo <- demo[c(1, 3, 2)]` 后刷新。独立复测改名、改类型或底层存储、删列、跨列页重名、只改标签和删表。 | 换列后提示原第 3 列“净 额”，清除包括 id 排序在内的整组规则，保留搜索，结果从 30 行变为 40 行，首个 id 为 1。只改标签应保留规则。源表移除且会话仍可用时，刷新失败应保留过期页供重试。会话断开则关闭旧表。 |
-| GRID-007 · P0 · 已有 [回包路由][science]、[标签][tabs] | 翻页中切到另一个标签，随后测试关闭原页、停止解释器、重启后创建同名表。 | 首次响应只更新原标签，关闭后迟到的结果不得重开、抢焦点或进入新会话。 |
+| GRID-005 · P0 · 已有 [待刷新提示][grid-view]、[状态测试][stale-tests] | 分别打开 `View(head(demo))` 和 `View(demo)`。命名表筛选 group=A，按 id 降序，选中两行。执行 `demo$group[1] <- "B"` 并刷新，再执行 `demo <- demo[-118, ]` 并刷新。再开启[执行后自动刷新][auto-refresh]，复测后台标签、执行报错和同次提交中先查看再赋值。 | 命名表保留旧页供对照，清除选区、草稿和概览，暂停翻页、取候选、复制和导出。刷新成功从首行首列开始，保留已核对的筛选与排序。两次应分别为 39 行、首个 id 118 和 38 行、首个 id 115。快照仍保留原始第 1 行。另验重开标签和快照来源标识。 |
+| GRID-006 · P0 · 已有 [列校验][query]、[R 会话用例][table-session]、[SAS 模拟用例][sas-tests] | 恢复 demo，全局搜 A，第 3 列限定非缺失，按 id 降序。执行 `demo <- demo[c(1, 3, 2)]` 后刷新。独立复测改名、改类型或底层存储、删列、跨列页重名、只改标签和删表。 | “净 额”能按唯一列名、类型、存储与格式核对时，规则从第 3 列移到第 2 列，仍为 30 行，首个 id 为 115。只改标签也保留规则。重命名该列后若找不到原字段，提示列名并清除包括 id 排序在内的整组规则，保留搜索，结果变为 40 行，首个 id 为 1。源表移除且会话仍可用时，刷新失败应保留过期页供重试。会话断开则关闭旧表。 |
+| GRID-007 · P0 · 已有 [回包路由][science]、[标签][tabs] | 翻页中切到另一个标签，随后测试关闭原页、停止解释器、重启后创建同名表。 | 首次响应只更新原标签，关闭后迟到的结果不得重开、抢焦点或进入新会话。核对[自动刷新守卫][auto-tests]，后台页多次执行仅在重新可见且空闲后读取一次。 |
 | GRID-008 · P0 · 已有 [页模型][protocol]、[行号][grid] | R 先保留自动行号，再设行名 r001 至 r120。按 id 降序，翻到第 2 页，再仅保留 group A。 | 明确区分结果位置与源行名。降序首行是 id 120，第二页首行是 id 20，显式行名应分别为 r120、r020。隐藏行名后核对结果序号 1、101，恢复显示后原始行名不变。 |
 | GRID-009 · P0 · 待验 [R 表转换][session] | 查看有行列名、无维名、重复行名的矩阵，再看单行、单列、零行矩阵。测试过滤、排序、复制。 | 有行名按原顺序映射，无行名明确显示自动编号，未命名列保留 V1、V2。重复行名不能合并记录。行号不应挤占第一个排序列。默认复制不附行名。 |
 
@@ -362,6 +362,9 @@ View(patients)
 [science]: ../../desktop/internal/workbench/science.go
 [session]: ../../integrations/r/session/session.R
 [stale-tests]: ../../desktop/internal/workbench/science_table_stale_test.go
+[auto-refresh]: ../../desktop/internal/workbench/science_grid_auto_refresh.go
+[auto-tests]: ../../desktop/internal/workbench/science_grid_auto_refresh_test.go
+[auto-live]: ../../desktop/internal/workbench/science_grid_auto_refresh_session_test.go
 [table-session]: ../../desktop/internal/workbench/science_table_session_test.go
 [tabs]: ../../desktop/internal/workbench/science_table_tab.go
 [tabs-test]: ../../desktop/internal/workbench/science_table_tab_test.go

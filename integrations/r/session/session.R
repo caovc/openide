@@ -2701,6 +2701,96 @@ local({
     header
   }
 
+  # Even a plain Date can acquire a user-defined is.na.Date at runtime.
+  # Methods in baseenv() resolve directly from our private environment.
+  # For generic fallbacks inspect registrations by name, never by forcing
+  # a potential promise. Plotting and axis breaks are not table reads.
+  refresh_methods <- local({
+    builtins <- ls(baseenv(), all.names = TRUE, sorted = FALSE)
+    operations <- c(setdiff(builtins, c("plot", "pretty")), "Ops", "Math", "Summary", "Complex")
+    function(used) {
+      registry <- get0(".__S3MethodsTable__.", envir = baseenv(), inherits = FALSE)
+      if (!is.environment(registry)) return(FALSE)
+      extra <- setdiff(ls(registry, all.names = TRUE, sorted = FALSE), builtins)
+      for (cls in used) {
+        methods <- extra[endsWith(extra, paste0(".", cls))]
+        if (!length(methods)) next
+        generics <- substr(methods, 1L, nchar(methods) - nchar(cls) - 1L)
+        if (any(generics %in% operations)) return(FALSE)
+      }
+      TRUE
+    }
+  })
+
+  # Automatic refresh must not dispatch a getter, force a promise or
+  # evaluate the expression behind a preview. Check the entire schema:
+  # filtering, sorting and text search can read fields outside the page.
+  refresh_schema <- function(x) {
+    if (isS4(x) || length(getTaskCallbackNames())) return(FALSE)
+    if (!is.object(x)) {
+      dims <- attr(x, "dim", exact = TRUE)
+      axes <- attr(x, "dimnames", exact = TRUE)
+      return(is.atomic(x) && !is.object(dims) && is.integer(dims) && length(dims) == 2L &&
+        dims[[2L]] <= 4096L && (is.null(axes) || (!is.object(axes) && typeof(axes) == "list" &&
+        length(axes) == 2L && !any(vapply(axes, is.object, logical(1L))))))
+    }
+    if (!identical(attr(x, "class", exact = TRUE), "data.frame") || typeof(x) != "list" ||
+        is.object(attr(x, "names", exact = TRUE)) || is.object(.row_names_info(x, 0L))) return(FALSE)
+    width <- object_length(x)
+    if (width > 4096L) return(FALSE)
+    used <- c(data.frame = TRUE)
+    for (j in seq_len(width)) {
+      column <- .subset2(x, j)
+      if (isS4(column) || !is.atomic(column) || !is.null(attr(column, "dim", exact = TRUE)) ||
+          is.object(attr(column, "names", exact = TRUE))) return(FALSE)
+      if (!is.object(column)) next
+      cls <- attr(column, "class", exact = TRUE)
+      if (identical(cls, "factor") || identical(cls, c("ordered", "factor"))) {
+        levels <- attr(column, "levels", exact = TRUE)
+        if (typeof(column) != "integer" || !is.character(levels) || is.object(levels)) return(FALSE)
+      } else if (identical(cls, "Date") || identical(cls, c("POSIXct", "POSIXt"))) {
+        # Formatting and comparisons also construct intermediate times.
+        used[c("Date", "POSIXct", "POSIXt", "POSIXlt")] <- TRUE
+        zone <- attr(column, "tzone", exact = TRUE)
+        if (!typeof(column) %in% c("integer", "double") || is.object(zone) ||
+            (!is.null(zone) && !is.character(zone))) return(FALSE)
+      } else return(FALSE)
+      used[cls] <- TRUE
+    }
+    refresh_methods(names(used))
+  }
+
+  refresh_binding <- function(name, x) {
+    if (!nzchar(name) || name %in% system_names ||
+        !exists(name, envir = .GlobalEnv, inherits = FALSE)) return(FALSE)
+    binding <- read_binding(.GlobalEnv, name)
+    is.null(binding$binding) && same_table(x, binding$value)
+  }
+
+  # An older adapter simply omits this opt-in capability. A manual read
+  # of an active binding cannot upgrade itself by replacing that binding.
+  named_table_page <- function(request, x, cacheable = TRUE) {
+    page <- table_page(request, x, cacheable)
+    if (cacheable && is.null(request[["previewID"]]) && !flag(request[["exportWindow"]]) &&
+        tryCatch(refresh_schema(x) && refresh_binding(request$name, x), error = function(e) FALSE)) {
+      page$refreshable <- TRUE
+    }
+    page
+  }
+
+  refresh_table <- function(request, name) {
+    if (!flag(request[["stableOnly"]]) || !nzchar(name) || name %in% system_names ||
+        !all(names(request) %in% c("op", "id", "name", "stableOnly", "mergeConsole", "refresh",
+          "offset", "limit", "columnOffset", "columnLimit", "sortColumn", "descending",
+          "sortKeys", "query", "filters", "columnGuards"))) stop("Invalid automatic refresh")
+    value <- object_value(name, list())
+    if (!refresh_schema(value)) stop("Automatic refresh unavailable for this table")
+    page <- table_page(request, value)
+    if (!refresh_binding(name, value)) stop("Automatic refresh source changed")
+    page$refreshable <- TRUE
+    page
+  }
+
   table_schema <- function(x) {
     shape <- object_shape(x)
     if (!is_table(x, shape)) stop("Expected a data frame or matrix")
@@ -4139,7 +4229,7 @@ local({
       } else {
         view <- list(name = as.character(title)[1L], previewID = as.character(reply$id))
       }
-      reply$table <<- table_page(view, x)
+      reply$table <<- named_table_page(view, x)
       pending_preview <<- if (!is.null(view$previewID)) list(id = view$previewID, value = x)
     } else {
       utils::str(x)
@@ -7004,6 +7094,7 @@ local({
 
   dispatch <- function(request) {
     op <- text_field(request$op, required = TRUE)
+    if (op == "refreshTable" && !is.null(export_read)) stop("Table export is active")
     exporting <- op == "table" && flag(request[["exportWindow"]])
     if (op %in% c("execute", "load", "loadAll", "clearObjects", "resolveObject", "cmdSource",
                   "importData", "jobImport", "connectionImport")) drill_roots <<- list()
@@ -7139,6 +7230,7 @@ local({
       },
       # The dispatch preamble dropped both the export reference and index.
       releaseTableExport = invisible(NULL),
+      refreshTable = reply$table <<- refresh_table(request, name),
       table = {
         stable <- flag(request[["stableOnly"]])
         if (exporting && (!stable || length(path) || nzchar(label) ||
@@ -7172,7 +7264,7 @@ local({
           revision <- export_revision(request, source)
           source <- export_read$data
         }
-        reply$table <<- table_page(request, source, cacheable = !active)
+        reply$table <<- named_table_page(request, source, cacheable = !active)
         if (exporting) reply$table$exportRevision <<- revision
       },
       queryCode = {
@@ -7395,6 +7487,13 @@ local({
     })
     reply$output <<- read_stream(out)
     reply$log <<- if (merge) "" else read_stream(log)
+    # Ark runs top-level task callbacks even after an operation that
+    # refused its read. Tell the UI before it can schedule that operation.
+    if (!length(getTaskCallbackNames())) {
+      reply$allowAutoRefresh <<- TRUE
+    } else if (!is.null(reply[["table"]])) {
+      reply$table$refreshable <<- NULL
+    }
     reply
   }
 

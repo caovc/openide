@@ -49,6 +49,7 @@ type ColumnGuard struct {
 }
 
 type Request struct {
+	RefreshKey uint64 `json:"-"` // One pending automatic refresh of a named table.
 	// Automatic reads and ACP must never run an active or lazy binding.
 	StableOnly   bool     `json:"stableOnly,omitempty"`
 	ExportWindow bool     `json:"exportWindow,omitempty"`
@@ -178,6 +179,7 @@ type Library struct {
 }
 
 type Response struct {
+	AllowAutoRefresh bool `json:"allowAutoRefresh,omitempty"` // No pending R task callbacks at the end of this request.
 	// The local R runtime reports its installation on startup for display only.
 	RScriptPath  string                     `json:"rscriptPath,omitempty"`
 	RVersion     string                     `json:"rVersion,omitempty"`
@@ -595,6 +597,7 @@ type ValueMissing struct {
 }
 
 type Table struct {
+	Refreshable bool `json:"refreshable,omitempty"` // The R adapter permits guarded automatic reads.
 	// Version 1 confirms the provider understands compound filters and
 	// secondary ordering. Older bridges silently ignored either argument.
 	QueryVersion int `json:"queryVersion,omitempty"`

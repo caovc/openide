@@ -319,6 +319,7 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
 		}
 
 		menu.Separator()
+		a.gridRefreshChoice(menu, g)
 		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.fit")).Icon(icons.ArrowLeftRight).Disabled(len(g.page.Columns) == 0).Clicked() {
 			g.widths = nil
 			g.measured = false

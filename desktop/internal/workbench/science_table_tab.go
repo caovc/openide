@@ -38,6 +38,7 @@ func (v *scienceTables) markStale() {
 }
 
 func (tab *scienceTableTab) markStale() {
+	tab.grid.auto.cancel()
 	if tab.page == nil || tab.page.PreviewID != "" {
 		return
 	}
@@ -62,6 +63,10 @@ func (tab *scienceTableTab) markStale() {
 // first paint a previously accepted page after a subsequent execution.
 func (tab *scienceTableTab) receivePage(page *datasession.Table, req datasession.Request) {
 	g := &tab.grid
+	g.auto.cancel()
+	if !gridRefreshable(page) {
+		g.auto.set(false)
+	}
 	g.resetScroll()
 	g.stale, g.refreshFailed, g.rejected = false, false, ""
 	g.remapFrom, g.remapPage = nil, nil
@@ -244,6 +249,7 @@ func (a *App) closeScienceTable(p *project, tab *scienceTableTab) {
 	if !a.reduceTerminals(p, p.terms.bench, core.CloseEditor(group, tab.member, emptyPolicy(group), core.SelectAdjacent)) {
 		return
 	}
+	tab.grid.auto.set(false)
 	tab.grid.resetScroll()
 	tab.grid.resetSelectionTools()
 	tab.grid.overview, tab.grid.catalog = gridOverview{}, gridCatalog{}

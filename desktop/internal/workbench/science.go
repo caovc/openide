@@ -530,6 +530,12 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		s.live = nil
 	}
 	s.busy = false
+	if !r.AllowAutoRefresh {
+		// Even a rejected read would fire an R top-level task callback.
+		s.tables.cancelGridRefresh()
+	} else if req.Op == "execute" && err == nil && r.OK && !r.Interrupted && s.active() == &integrations.R {
+		defer a.armGridRefresh(p, s.client, s.rGeneration)
+	}
 	if server := s.arkRestart; server != nil {
 		s.arkRestart = nil
 		if err == nil && a.isCurrentPluginServer(scienceArkID, server) && p.trust.allowed() {
@@ -619,6 +625,10 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		case req.AgentCall != "" && !validScienceAgentPage(req, r.Table):
 			r.OK, r.Error = false, i18n.Shared(lang, "desktop.scienceAgent.tableMismatch")
 		}
+	}
+	if req.Op == "refreshTable" && err == nil {
+		a.receiveGridRefresh(p, tab, req, r)
+		return
 	}
 	if req.ProfileToken != 0 && err == nil {
 		// A column summary is not a new page. Leave paging, export and the

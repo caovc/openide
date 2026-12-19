@@ -15,6 +15,7 @@ func (a *App) drawScienceGrid(c ui.C, p *project, tab *scienceTableTab) {
 	g := &tab.grid
 	lang := a.language()
 	g.acceptArrivedPage(tab, lang)
+	a.scheduleGridRefresh(p, tab)
 	if g.page == nil {
 		label := i18n.Shared(lang, "desktop.scienceGrid.choose")
 		if s.busy {
@@ -41,6 +42,9 @@ func (a *App) drawScienceGrid(c ui.C, p *project, tab *scienceTableTab) {
 			return
 		}
 		if p.science.tables.open[tab.member] == tab && tab.page == g.page {
+			if request.Refresh {
+				g.auto.cancel()
+			}
 			a.sendScienceTo(p, request, tab)
 		}
 	})
@@ -135,8 +139,13 @@ func (a *App) scienceGridNotice(c ui.C, g *scienceGrid, busy bool, send func(dat
 	}
 	ui.Row(c).FillWidth().Height(logToolbarHeight).Items(ui.Center).PadX(8).Gap(6).Shrink(0).Background(a.colors.Panel).Children(func() {
 		ui.Icon(c, icons.CircleAlert).Size(15, 15).Color(a.colors.Warning).Shrink(0)
-		ui.Text(c, message).Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+		ui.Text(c, g.refreshNotice(message)).Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
 		if g.stale {
+			if g.auto.enabled {
+				if _, clicked := a.toolIconButton(c.Part("stop-auto-refresh"), i18n.Shared(lang, "desktop.science.grid.refresh.stop"), icons.Pause, false, false); clicked {
+					g.auto.set(false)
+				}
+			}
 			refresh := i18n.Shared(lang, "ui.refresh")
 			button := ui.Button(c.Part("refresh"), refresh).Icon(icons.RefreshCw).Ghost().Disabled(busy).Shrink(0)
 			if g.viewport >= 420 {
@@ -247,7 +256,7 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 			ui.Row(c).Size(shellHideSize, shellHideSize).Center().Children(func() {
 				ui.Spinner(c).Size(14, 14)
 			})
-		} else if _, clicked := a.toolIconButton(c.Part("refresh"), i18n.Shared(lang, "ui.refresh"), icons.RefreshCw, false, false); clicked {
+		} else if a.gridRefreshButton(c.Part("refresh"), g) {
 			send(g.refreshRequest())
 		}
 		a.scienceGridActions(c.Part("actions"), g)

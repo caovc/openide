@@ -109,7 +109,7 @@ View(jb_nested)
 | JB-18 · P1 · 已有 | [离群值][outlier]。已加载按当前窗口计算，R 的[全部匹配和源表][column-profile]按各自范围计算。有限值使用 R type 7 四分位数和 1.5 倍四分位距围栏。通过[源行号][source-records]标记与定位，不依据舍入文本或自定义行名猜测。 | 评分 1 至 7 与 100 的 Q1 为 2.75、Q3 为 6.25，围栏为 -2.5 和 11.5，只标出 100。0、1、2、3、6 的上围栏为 6，边界不标记。正负无穷排除，数值 NaN 计缺失。逻辑列没有围栏。另验 20 行源表上下围栏均为 4 时越界 7 行。点击“查看源表行”定位，核对筛选、倒序及冻结后的标记。截断时不显示部分统计或标记，围栏字段不全也不补零。 |
 | JB-19 · P1 · 部分 | [常量列][constant]。[已加载行质量面板](../../desktop/internal/workbench/science_grid_quality.go)在已加载页用与缺失计数相同的规则标出全列相同、非缺失值恒定和全缺失。已加载页可以临时隐藏全列相同列和非缺失值恒定列，全缺失列仍显示。这仍只是已加载页，不是全表扫描。 | 已加载三行：fixed 三格都是 3，标为 Entire column 3 / 全列相同 3。blank 三格都缺失，标为 All missing / 全缺失，不是常量。part 有一个非缺失 3，其余缺失，标为 Non-missing constant 3 / 非缺失值恒定 3，不是全列相同。字面 NA 仍是全列相同 NA。数值 NaN 和 SAS 空白计为全缺失。Inf 是全列相同 Inf。A、B、C 不是常量。缺失不计入常量。查询保持 East。Total 保持 3。SourceTotal 保持空。不发送新的表格请求。原表不变。这不是全表扫描，也不是 SAS 行数。已加载页可以临时隐藏全列相同列和非缺失值恒定列，全缺失列仍显示，显示后恢复源列顺序，列偏移 60 会清除隐藏，查询、Total 与 SourceTotal 不变且不发送新的表格请求。 |
 | JB-20 · P0 · 已有 | [重名列位置][duplicatecols]。GRID-012–016 的[列清单][ocatalog]按绝对列号区分重名，跨页提示需先读取整表列信息。 | `jb_wide` 搜 `score`，在两个同名项之间用 ↓ 和 ↑ 切换。跳到第 65 列后，三种表头模式下排序都应指向第 65 列。已有规则引用重名列时，命名表的概览跳转受限。刷新时无法核对身份的规则会整组移除并提示。 |
-| JB-21 · P2 · 部分 | [仅在可见时定时刷新和暂停][refresh]。GRID-005–007、071 已有[手动刷新与过期保护][otabs]。 | 仅对可稳定读取的命名表显式启用，默认关闭。隐藏、断连、会话忙、导出或预览表达式时暂停。重新可见只发一次，失败保留上次结果与时间，禁止循环触发活动绑定或自动重跑表达式。 |
+| JB-21 · P2 · 部分 | [仅在可见时定时刷新和暂停][refresh]。GRID-005–007、071 保留[手动刷新与过期保护][otabs]。具名 R 表可在“复制、显示和导出选项”中开启[执行后自动刷新][auto-refresh]，默认关闭。当前按执行完成触发，尚无定时轮询。 | 仅当表格可见且 R 空闲时读取，连续执行合并。笔记本批量运行、调试、作业及导出期间不发请求。表达式预览与活动绑定无此选项。核对改列、删表、失败保留旧值与上次成功时间、关闭开关和隐藏页重新显示。 |
 
 ## 回归入口
 
@@ -117,12 +117,12 @@ View(jb_nested)
 
 ```bash
 Rscript --vanilla docs/development/openide-jetbrains-grid-demo.R
-node --test --test-name-pattern='^(schema |guarded refresh checks the full schema|column profile|column range|columns at the floating point limits|extreme integers|duplicate (groups|keys)|columnValues|query code quotes|haven (read_sas|value label)|tableDrill|nested frames|variable tree reads bounded positional)' integrations/r/session/session.test.mjs
+node --test --test-name-pattern='^(schema |refreshTable |guarded refresh checks the full schema|column profile|column range|columns at the floating point limits|extreme integers|duplicate (groups|keys)|columnValues|query code quotes|haven (read_sas|value label)|tableDrill|nested frames|variable tree reads bounded positional)' integrations/r/session/session.test.mjs
 plugin="$PWD/.artifacts/integrations/r-language/io.github.caovc.r"
 OPENIDE_TEST_R_PLUGIN="$plugin" OPENIDE_TEST_ARK_ADAPTER="$plugin/bin/openide-ark-lsp" \
 OPENIDE_TEST_R=1 LITHE_VISUAL_OUTPUT_DIR="$PWD/.artifacts/grid-viewer" \
   ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead lithevisual openide_bundled_plugin' -count=1 -v \
-  -run '^Test(VisualScienceGrid|ScienceGrid|ScienceQueryValues)' ./internal/workbench
+  -run '^Test(VisualScienceGrid|ScienceGrid|ScienceQueryValues|ScienceTableGuardedRSession)' ./internal/workbench
 ```
 
 - **真实 R 会话。** [列跳转测试][catalogtest]核对降序和筛选后的 `case-07` 到 `case-04`，从含第 2 列的窗口跳至第 65 列再返回第 2 列。冻结预览另验全局对象被替换后末行仍是 65008。[选区统计测试][aggtest]验证前四个评分的合计和均值，以及备注中缺失与空串的区别。[会话测试][rtests]覆盖隐藏列元数据、活动和延迟绑定、超限和过期预览。[列统计和查重用例][analysis-test]在 10 行源表中筛选 8 行，降序载入 3 行，核对源表端点 -999 和 999、唯一离群值 100、页外业务键命中的源行 [2, 5, 10]。跳到第 5 行后，撤销应恢复原先的源行 [10, 9, 7]。
@@ -169,6 +169,7 @@ OPENIDE_TEST_R=1 LITHE_VISUAL_OUTPUT_DIR="$PWD/.artifacts/grid-viewer" \
 [constant]: https://github.com/JetBrains/intellij-community/blob/40988a74498f5e5dbdd981cf0d52999a7b734eac/python/helpers/pydev/_pydevd_bundle/tables/pydevd_pandas.py#L258-L276
 [duplicatecols]: https://github.com/JetBrains/intellij-community/blob/40988a74498f5e5dbdd981cf0d52999a7b734eac/python/helpers/pydev/_pydevd_bundle/tables/pydevd_pandas.py#L277-L295
 [otabs]: ../../desktop/internal/workbench/science_table_tab.go
+[auto-refresh]: ../../desktop/internal/workbench/science_grid_auto_refresh.go
 [debug]: ../../desktop/internal/workbench/science_debug.go
 [objects]: ../../desktop/internal/workbench/science_objects_view.go
 [scroll]: ../../desktop/internal/workbench/science_grid_scroll.go

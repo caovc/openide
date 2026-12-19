@@ -777,6 +777,157 @@ test("guarded refresh detects a numeric to character change behind the same R cl
   assert.equal(changed.table.columns[0].storage, "character");
 });
 
+test("refreshTable reads stable named pages and preserves the independent View preview", async t => {
+  const { open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    const setup = await send(execute(`
+      demo <- data.frame(id=3:1, group=factor(c("A","A","B")), score=c(6,8,4))
+      View(demo)
+    `));
+    assert.equal(setup.ok, true, setup.error);
+    assert.equal(setup.table.refreshable, true);
+    const preview = await send(execute("View(head(demo,1))"));
+    assert.ok(preview.table.previewID);
+    assert.equal(preview.table.refreshable, undefined);
+    const req = { op: "refreshTable", stableOnly: true, name: "demo",
+      sortColumn: 1, filters: [{column: 3, op: "ge", value: "6"}],
+      columnGuards: [{column: 1, name: "id", type: "integer"}, {column: 3, name: "score", type: "numeric"}] };
+    const page = await send(req);
+    assert.equal(page.ok, true, page.error);
+    assert.deepEqual(page.table.rows, [["2","A","8"],["3","A","6"]]);
+    assert.equal(page.table.refreshable, true);
+    const pinned = await send({ op:"table", name:preview.table.name, previewID:preview.table.previewID });
+    assert.deepEqual(pinned.table.rows, preview.table.rows);
+    for (const invalid of [{stableOnly:false},{previewID:preview.table.previewID},{objectPath:[1]},
+      {environment:"package:base"},{exportWindow:true},{code:"stop()"}]) {
+      const denied = await send({...req,...invalid});
+      assert.equal(denied.ok, false, JSON.stringify(invalid));
+      assert.equal(denied.table, undefined);
+    }
+    assert.ok((await send(execute("demo <- demo[c(3,2,1)]"))).ok);
+    const moved = await send(req);
+    assert.equal(moved.ok,true,moved.error);
+    assert.deepEqual(moved.table.rows, [["8","A","2"],["6","A","3"]]);
+    assert.deepEqual(moved.table.remappedColumns.map(item => [item.column,item.to]),[[1,3],[3,1]]);
+    assert.ok((await send(execute("demo$score <- NULL"))).ok);
+    const removed = await send(req);
+    assert.equal(removed.ok,true,removed.error);
+    assert.ok(removed.table.rejectedColumns.length > 0);
+    assert.equal(removed.table.total,3);
+    assert.ok((await send(execute("rm(demo)"))).ok);
+    assert.equal((await send(req)).ok,false);
+  } finally {
+    await stop();
+  }
+});
+
+test("refreshTable rejects active, delayed and classed reads before invoking any getter", t => {
+  const { run } = fixture(t);
+  const names = ["live","late","framed","flagged","boxed","timed","axis"];
+  const [setup,...replies] = run(
+    execute(`
+      hits <- 0L
+      touched <- function(...) { hits <<- hits+1L; stop("touched") }
+      makeActiveBinding("live", touched, .GlobalEnv)
+      delayedAssign("late", touched())
+      framed <- data.frame(id=1:2)
+      class(framed) <- c("probe","data.frame")
+      flagged <- data.frame(id=1:2)
+      class(flagged[[1]]) <- "probe"
+      boxed <- data.frame(id=1:2)
+      boxed$list <- I(list(1,2))
+      timed <- data.frame(id=as.Date("2024-01-01"))
+      attr(timed[[1]],"class") <- c("probe","Date")
+      axis <- matrix(1:4,nrow=2)
+      attr(axis,"dimnames") <- structure(list(NULL,c("a","b")),class="probe")
+      registerS3method("[[","probe",touched,envir=baseenv())
+      registerS3method("[","probe",touched,envir=baseenv())
+      registerS3method("length","probe",touched,envir=baseenv())
+      registerS3method("format","probe",touched,envir=baseenv())
+    `),
+    ...names.map(name => ({ op:"refreshTable", name, stableOnly:true })),
+    execute("cat(hits)"),
+  );
+  assert.equal(setup.ok, true, setup.error);
+  const state = replies.pop();
+  assert.ok(state.ok,state.error);
+  assert.equal(state.output,"0");
+  for (const reply of replies) {
+    assert.equal(reply.ok,false);
+    assert.equal(reply.table,undefined);
+  }
+});
+
+test("refreshTable refuses new S3 hooks on standard classes without blocking plain tables", t => {
+  const { run } = fixture(t);
+  const read = name => ({ op:"refreshTable", name, stableOnly:true });
+  const [setup, initial, hooked, guarded, standard, matrix, hits] = run(
+    execute(`
+      hits <- 0L
+      ordinary <- data.frame(x=3:4)
+      calendar <- data.frame(x=as.Date(c("2024-01-01","2024-01-02")))
+      numbers <- matrix(1:4,ncol=2)
+    `),
+    read("calendar"),
+    execute(`registerS3method("is.na","Date",function(...) {
+      hits <<- hits + 1L
+      stop("custom missing-value getter")
+    },envir=baseenv())`),
+    read("calendar"), read("ordinary"), read("numbers"), execute("cat(hits)"),
+  );
+  for (const r of [setup, initial, hooked, standard, matrix, hits]) assert.ok(r.ok,r.error);
+  assert.deepEqual(initial.table.rows,[["2024-01-01"],["2024-01-02"]]);
+  assert.equal(guarded.ok,false);
+  assert.equal(guarded.table,undefined);
+  assert.deepEqual(standard.table.rows,[["3"],["4"]]);
+  assert.deepEqual(matrix.table.rows,[["1","3"],["2","4"]]);
+  assert.equal(hits.output,"0");
+});
+
+test("refreshTable grants permission only after checking for active top-level task callbacks", t => {
+  const { run } = fixture(t);
+  const [created, installed, listed, visible, removed, restored] = run(
+    execute("x <- data.frame(a=1:3)"),
+    execute("callback <- addTaskCallback(function(...) TRUE, name='auto-test')"),
+    { op:"objects" },
+    { op:"table", name:"x" },
+    execute("removeTaskCallback('auto-test')"),
+    { op:"table", name:"x" },
+  );
+  for (const r of [created, installed, listed, visible, removed, restored]) assert.ok(r.ok,r.error);
+  assert.equal(created.allowAutoRefresh,true);
+  for (const r of [installed, listed, visible]) assert.equal(r.allowAutoRefresh,undefined);
+  assert.equal(visible.table.refreshable,undefined);
+  assert.equal(removed.allowAutoRefresh,true);
+  assert.equal(restored.table.refreshable,true);
+});
+
+test("refreshTable checks factor levels and intermediate calendar classes before sorting or filtering", t => {
+  const { run } = fixture(t);
+  const ge = { filters:[{column:1, op:"ge", value:"2024-01-01"}] };
+  for (const [source, generic, type, options] of [
+    ["factor(c('b','a'))","levels","factor",{sortColumn:1}],
+    ["as.Date(c('2024-01-01','2024-06-01'))","anyNA","POSIXct",ge],
+    ["as.POSIXct('2024-06-01',tz='UTC')","as.POSIXlt","POSIXlt",{}],
+  ]) {
+    const [setup, page, state] = run(
+      execute(`x <- data.frame(value=${source})
+        hits <- 0L
+        registerS3method("${generic}","${type}", function(...) {
+          hits <<- hits + 1L
+          stop("unexpected method")
+        }, envir=baseenv())`),
+      { op:"refreshTable",name:"x",stableOnly:true,...options },
+      execute("cat(hits)"),
+    );
+    assert.ok(setup.ok,setup.error);
+    assert.equal(page.ok,false,generic);
+    assert.equal(page.table,undefined);
+    assert.equal(state.output,"0",generic);
+  }
+});
+
 test("guarded refresh checks the full schema before using old sort and filter ordinals", t => {
   const { run } = fixture(t);
   const id = { column: 1, name: "id", type: "integer" };
