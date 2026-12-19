@@ -336,9 +336,34 @@ func (r Rope) LineOf(offset int) int {
 	if offset >= r.root.length {
 		return r.root.newlines
 	}
-	line := 0
 	n := r.root
+	// Unless it holds the whole document, the first leaf has at least minLeaf
+	// bytes. For an offset in that prefix, no siblings need to be inspected.
+	if offset < minLeaf {
+		for n.children != nil {
+			n = n.children[0]
+		}
+		return strings.Count(n.text[:offset], "\n")
+	}
+	line := 0
 	for n.children != nil {
+		// Start at the nearer end. When walking backwards, subtract each
+		// child's counts so that at and line refer to the start of that child.
+		if offset > n.length/2 {
+			at := n.length
+			line += n.newlines
+			for i := len(n.children) - 1; i >= 0; i-- {
+				child := n.children[i]
+				at -= child.length
+				line -= child.newlines
+				if offset >= at {
+					offset -= at
+					n = child
+					break
+				}
+			}
+			continue
+		}
 		for _, child := range n.children {
 			if offset < child.length {
 				n = child
@@ -347,6 +372,13 @@ func (r Rope) LineOf(offset int) int {
 			offset -= child.length
 			line += child.newlines
 		}
+	}
+	if n.newlines == 0 {
+		return line
+	}
+	if offset > n.length/2 {
+		// The suffix includes a break at offset, which still ends this line.
+		return line + n.newlines - strings.Count(n.text[offset:], "\n")
 	}
 	return line + strings.Count(n.text[:offset], "\n")
 }

@@ -9,7 +9,7 @@ import (
 )
 
 // check fails t when the tree of r breaks an invariant: leaves at one depth, counts that add
-// up, no empty or oversized leaf, no leaf split inside a UTF-8 sequence of valid text.
+// up, leaves in the size bounds, no leaf split inside a UTF-8 sequence of valid text.
 func check(t *testing.T, r Rope) {
 	t.Helper()
 	if r.root == nil {
@@ -28,7 +28,7 @@ func check(t *testing.T, r Rope) {
 			if n.length != len(n.text) || n.newlines != strings.Count(n.text, "\n") {
 				t.Fatalf("leaf counts %d/%d do not match its text", n.length, n.newlines)
 			}
-			if n.length == 0 || n.length > maxLeaf {
+			if n.length == 0 || n.length > maxLeaf || (depth > 0 && n.length < minLeaf) {
 				t.Fatalf("leaf of %d bytes", n.length)
 			}
 			return
@@ -94,6 +94,37 @@ func TestEmptyRopeHasOneEmptyLine(t *testing.T) {
 		t.Fatalf("empty rope: len %d, lines %d", r.Len(), r.LineCount())
 	}
 	same(t, r.Insert(0, []byte("a\nb")), "a\nb")
+}
+
+// Check every byte, including positions inside a rune, either side of a leaf boundary
+// and the newline itself. A break counts only after its byte has been passed.
+func TestLineOfCountsBreaksBeforeTheOffset(t *testing.T) {
+	verify := func(r Rope, text string) {
+		t.Helper()
+		check(t, r)
+		line := 0
+		for offset := -1; offset <= len(text)+1; offset++ {
+			if got := r.LineOf(offset); got != line {
+				t.Fatalf("LineOf(%d) of %d bytes = %d, want %d", offset, len(text), got, line)
+			}
+			if offset >= 0 && offset < len(text) && text[offset] == '\n' {
+				line++
+			}
+		}
+	}
+	for _, text := range []string{"", "\n", "a\r\n\xff\n", strings.Repeat("x", 3*maxLeaf), strings.Repeat("\n", 2*maxLeaf+1)} {
+		verify(FromString(text), text)
+	}
+
+	// Edit across several branches, leaving nodes of different sizes. The original
+	// and the edited snapshot must each use their own byte and newline counts.
+	text := strings.Repeat("汉🙂\n\n", 2*maxChildren*maxLeaf)
+	r := FromString(text)
+	start, end := minLeaf-1, len(text)/3
+	insert := strings.Repeat("z", 3*maxLeaf) + "\n"
+	edited := r.Replace(start, end, []byte(insert))
+	verify(edited, text[:start]+insert+text[end:])
+	verify(r, text)
 }
 
 // A line that lies inside one leaf is a substring of the leaf: Line returns it without an
