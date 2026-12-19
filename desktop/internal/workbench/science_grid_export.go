@@ -116,7 +116,7 @@ func (s *gridSelection) encodeLimit(ctx context.Context, delimiter rune, headers
 	}
 	if s.order != nil {
 		for _, local := range s.order.columns[s.first:end] {
-			if local < 1 || local > len(s.page.Columns) {
+			if local < 1 || local > gridFieldCount(s.page) {
 				return "", errors.New("invalid grid selection column")
 			}
 		}
@@ -137,7 +137,7 @@ func (s *gridSelection) encodeLimit(ctx context.Context, delimiter rune, headers
 			record[0] = "row.names"
 		}
 		for i := s.first; i < end; i++ {
-			record[prefix+i-s.first] = exportColumnHeader(s.page.Columns[s.sourceIndex(i)], s.labels)
+			record[prefix+i-s.first] = exportColumnHeader(gridField(s.page, s.sourceIndex(i)+1), s.labels)
 		}
 		if !writer.record(record, quoteEmpty, safe) {
 			return writer.output.String(), nil
@@ -152,12 +152,10 @@ func (s *gridSelection) encodeLimit(ctx context.Context, delimiter rune, headers
 		if s.includeRowNames && row < len(s.page.RowNames) {
 			record[0] = s.page.RowNames[row]
 		}
-		values := s.page.Rows[row]
 		for i := s.first; i < end; i++ {
-			index := s.sourceIndex(i)
-			if index < len(values) && values[index] != nil {
-				record[prefix+i-s.first] = *values[index]
-				if quoteEmpty != nil && *values[index] == "" {
+			if value, _ := gridFieldValue(s.page, row, s.sourceIndex(i)+1); value != nil {
+				record[prefix+i-s.first] = *value
+				if quoteEmpty != nil && *value == "" {
 					quoteEmpty[prefix+i-s.first] = true
 				}
 			}

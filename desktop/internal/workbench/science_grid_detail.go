@@ -75,7 +75,7 @@ func (g *scienceGrid) showDetail() {
 
 func (g *scienceGrid) currentCell() (string, bool) {
 	row := g.currentRow()
-	if row < 0 || row >= g.Len() || g.active < 1 || g.active > len(g.page.Columns) {
+	if row < 0 || row >= g.Len() || g.active < 1 || g.active > gridFieldCount(g.page) {
 		return "", false
 	}
 	value := g.raw(row, g.active)
@@ -172,7 +172,7 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 				ui.Text(line.C, strconv.Itoa(field.Number)).Shrink(0).Color(a.colors.Subtle)
 				ui.Text(line.C, recordColumnName(lang, field.Column, field.Number)).WidthPercent(40).Shrink(1).Ellipsis().EllipsisTooltip(true)
 				shown, subtle := recordFieldShown(lang, field)
-				if field.Loaded && g.showingValueLabels(field.Local) {
+				if field.Loaded && !g.projected(field.Local) && g.showingValueLabels(field.Local) {
 					if display := g.Cell(row, field.Local); display != "" && display != g.missing {
 						shown, subtle = display, false
 					}
@@ -225,8 +225,8 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 			d.row, d.column = row, g.active
 			d.load(value, 0)
 		}
-		col := g.page.Columns[g.active-1]
-		a.recordFieldHeading(c, col, g.page.ColumnOffset+g.active, func() {
+		col := gridField(g.page, g.active)
+		a.recordFieldHeading(c, col, gridFieldNumber(g.page, g.active), func() {
 			if structure != "" {
 				ui.Text(c, i18n.Shared(lang, "desktop.science.grid.structure")).Color(a.colors.Subtle).Shrink(0)
 				if _, clicked := a.toolIconButton(c.Part("copy-structure"), i18n.Shared(lang, "desktop.science.grid.copyStructure"), icons.Copy, false, false); clicked {
@@ -244,7 +244,7 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 				a.openGridDrill(g, level, send)
 			}
 		}
-		if a.gridValueLabelDetail(c, g, row, g.active) {
+		if !g.projected(g.active) && a.gridValueLabelDetail(c, g, row, g.active) {
 			return
 		}
 		if len(value) > gridDetailBytes {
@@ -270,7 +270,7 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 		}
 		font := a.outputFont()
 		spec := textview.Spec{
-			Label: recordColumnName(lang, col, g.page.ColumnOffset+g.active), Source: d.lines, Revision: 1, Scroll: true, Wrap: true,
+			Label: recordColumnName(lang, col, gridFieldNumber(g.page, g.active)), Source: d.lines, Revision: 1, Scroll: true, Wrap: true,
 			Font: font.textStyle(), LineHeight: font.lineHeight(c.Canvas()), PadX: 8, PadY: 4,
 			Selection: a.colors.Selection, Copy: a.copyMenuText,
 		}

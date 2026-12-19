@@ -107,7 +107,7 @@ func (g *scienceGrid) hasValueLabels(column int) bool {
 }
 
 func (g *scienceGrid) showingValueLabels(column int) bool {
-	if len(g.valueLabels.shown) == 0 {
+	if len(g.valueLabels.shown) == 0 || g.projected(column) {
 		return false
 	}
 	_, shown := g.valueLabels.shown[column+g.page.ColumnOffset]

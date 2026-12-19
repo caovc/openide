@@ -109,7 +109,7 @@ func (g *scienceGrid) updateFind() {
 		f.labels(g.language)
 		return
 	}
-	columns := len(f.page.Columns)
+	columns := gridFieldCount(f.page)
 	words := (len(f.page.Rows)*columns + 63) / 64
 	if cap(f.matches) < words {
 		f.matches = make([]uint64, words)
@@ -119,9 +119,24 @@ func (g *scienceGrid) updateFind() {
 	}
 	pattern := newGridFindPattern(query)
 	for row, values := range f.page.Rows {
-		for col, value := range values[:min(len(values), columns)] {
+		for col, value := range values[:min(len(values), len(f.page.Columns))] {
 			if value != nil && pattern.contains(*value) {
 				i := row*columns + col
+				f.matches[i/64] |= uint64(1) << uint(i%64)
+				f.total++
+			}
+		}
+	}
+	// Reference fields share the accepted rows. Visit only active pins,
+	// preserving the fast contiguous loop over the ordinary window.
+	for _, local := range g.pinLocals {
+		if !g.projected(local) {
+			continue
+		}
+		pin := &f.page.PinColumns[local-len(f.page.Columns)-1]
+		for row, value := range pin.Values {
+			if value != nil && pattern.contains(*value) {
+				i := row*columns + local - 1
 				f.matches[i/64] |= uint64(1) << uint(i%64)
 				f.total++
 			}
@@ -210,10 +225,10 @@ func (p gridFindPattern) contains(text string) bool {
 
 func (g *scienceGrid) findHit(row, column int) (matched, current bool) {
 	f := &g.find
-	if !f.open || f.gridFindSession == nil || f.page != g.page || g.stale || f.total == 0 || row < 0 || row >= len(f.page.Rows) || column < 1 || column > len(f.page.Columns) {
+	if !f.open || f.gridFindSession == nil || f.page != g.page || g.stale || f.total == 0 || row < 0 || row >= len(f.page.Rows) || column < 1 || column > gridFieldCount(f.page) {
 		return false, false
 	}
-	i := row*len(f.page.Columns) + column - 1
+	i := row*gridFieldCount(f.page) + column - 1
 	return f.matches[i/64]&(uint64(1)<<uint(i%64)) != 0, i == f.cell
 }
 
@@ -261,7 +276,7 @@ func (g *scienceGrid) moveFind(back bool) {
 }
 
 func (f *gridFindSession) position() (int, int) {
-	n := len(f.page.Columns)
+	n := gridFieldCount(f.page)
 	return f.cell / n, f.cell%n + 1
 }
 
@@ -276,5 +291,5 @@ func (f *gridFindSession) labels(lang i18n.Language) {
 	}
 	row, col := f.position()
 	f.count = i18n.SharedFormat(lang, "desktop.science.grid.find.count", map[string]string{"current": strconv.Itoa(f.current), "total": strconv.Itoa(f.total)})
-	f.location = i18n.SharedFormat(lang, "desktop.science.grid.find.location", map[string]string{"row": strconv.Itoa(f.page.Offset + row + 1), "column": strconv.Itoa(f.page.ColumnOffset + col)})
+	f.location = i18n.SharedFormat(lang, "desktop.science.grid.find.location", map[string]string{"row": strconv.Itoa(f.page.Offset + row + 1), "column": strconv.Itoa(gridFieldNumber(f.page, col))})
 }

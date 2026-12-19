@@ -10,6 +10,9 @@ import (
 // Only a read of the current named grid owns its stop button. An initial
 // object lookup or a pinned preview may be resolving a different value.
 func (tab *scienceTableTab) prepareGridRead(client *datasession.Client, req *datasession.Request) *datasession.Interrupt {
+	if tab != nil && tab.page != nil && tab.page == tab.grid.page {
+		tab.grid.addColumnPins(req)
+	}
 	if tab == nil || tab.page == nil || tab.page.Name != req.Name || tab.page.PreviewID != "" {
 		return nil
 	}

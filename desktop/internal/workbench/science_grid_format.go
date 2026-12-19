@@ -56,11 +56,11 @@ func (g *scienceGrid) digitFormat(column int) (int, bool) {
 }
 
 func (g *scienceGrid) columnDigitFormat(column int) (gridDigitFormat, bool) {
-	if g == nil || g.page == nil || column < 1 || column > len(g.page.Columns) {
+	if g == nil || g.page == nil || column < 1 || column > gridFieldCount(g.page) {
 		return gridDigitFormat{}, false
 	}
-	absolute := g.page.ColumnOffset + column
-	name := g.page.Columns[column-1].Name
+	absolute := gridFieldNumber(g.page, column)
+	name := gridField(g.page, column).Name
 	for _, item := range g.digitFormats {
 		if item.absolute == absolute && item.name == name {
 			return item, true
@@ -86,7 +86,7 @@ func (g *scienceGrid) displayCell(column int, raw string) string {
 	if !ok {
 		return gridText(raw)
 	}
-	col := g.page.Columns[column-1]
+	col := gridField(g.page, column)
 	if item.date9 {
 		if gridDate9Style(col) {
 			if shown, ok := gridDate9Preview(raw); ok {

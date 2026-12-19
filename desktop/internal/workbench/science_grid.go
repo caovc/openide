@@ -84,10 +84,18 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 			g.queryCodeToken = 0
 			g.export.includeRowNames, g.hideRowNames = false, false
 			g.mode = gridHeaderBoth
-			g.pins, g.pinLocals = nil, nil
+			g.pins, g.pinLocals, g.pinWarning = nil, nil, ""
 			g.frozenRow = 0
 			g.digitFormats = nil
 		} else {
+			if !sameGridPinLayout(g.page, page) {
+				if g.projected(g.active) {
+					g.active = 0
+				}
+				if n := len(g.page.Columns) + 1; len(g.widths) > n {
+					g.widths = g.widths[:n]
+				}
+			}
 			g.retainColumnPins(page)
 			g.retainDigitFormats(page)
 		}
@@ -124,6 +132,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 			g.offerFilterUndo(g.request, request)
 		}
 		g.request = request
+		g.request.PinColumns = nil
 		g.request.SourceRow, g.request.SourceColumn = 0, 0
 		g.request.PreviewID = page.PreviewID
 		g.request.Refresh = false
@@ -164,27 +173,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 	g.rowJump.label, g.columnJump.label = "", ""
 	g.status = gridStatus{}
 	g.summary = g.querySummary(lang)
-	g.measured = false
-	g.previews = make([][]string, len(page.Rows))
-	g.missing = i18n.Shared(lang, "desktop.scienceGrid.missing")
-	g.labelled = false
-	g.headings = make([]gridHeading, len(page.Columns)+1)
-	indexWidth := max(44, len(strconv.Itoa(page.Total))*8+18)
-	g.columns = []ui.TableColumn{{Width: float32(indexWidth), Alignment: ui.TableAlignRight}}
-	g.titles = make([]string, len(page.Columns)+1)
-	for i, column := range page.Columns {
-		title := column.Name
-		if title == "" {
-			title = i18n.SharedFormat(lang, "desktop.scienceGrid.unnamed", map[string]string{"index": strconv.Itoa(page.ColumnOffset + i + 1)})
-		}
-		g.labelled = g.labelled || strings.TrimSpace(column.Label) != ""
-		g.titles[i+1] = gridText(title)
-		col := ui.TableColumn{Width: 150, Filtered: g.columnFiltered(i + 1)}
-		if gridKindOf(column) == gridNumber || strings.EqualFold(column.Type, "complex") {
-			col.Alignment = ui.TableAlignRight
-		}
-		g.columns = append(g.columns, col)
-	}
+	g.configureGridColumns(page, lang)
 	if selectSource {
 		g.selectSourceRecord(0, request.SourceColumn)
 	}
@@ -232,7 +221,7 @@ func (g *scienceGrid) Cell(row, column int) string {
 	cells := make([]string, len(g.columns))
 	cells[0] = g.rowTitle(row)
 	for i := 1; i < len(cells); i++ {
-		if len(g.valueLabels.shown) > 0 {
+		if i <= len(g.page.Columns) && len(g.valueLabels.shown) > 0 {
 			if text := g.displayedValueLabel(row, i); text != "" {
 				cells[i] = text
 				continue
@@ -252,10 +241,8 @@ func (g *scienceGrid) Cell(row, column int) string {
 }
 
 func (g *scienceGrid) raw(row, column int) *string {
-	if row < 0 || row >= g.Len() || column < 1 || column > len(g.page.Rows[row]) {
-		return nil
-	}
-	return g.page.Rows[row][column-1]
+	value, _ := gridFieldValue(g.page, row, column)
+	return value
 }
 
 var gridWhitespace = strings.NewReplacer("\r\n", "↵", "\n", "↵", "\r", "↵", "\t", "⇥")
@@ -292,4 +279,28 @@ func (g *scienceGrid) rowTitle(row int) string {
 		}
 	}
 	return n
+}
+
+func (g *scienceGrid) configureGridColumns(page *datasession.Table, lang i18n.Language) {
+	g.measured = false
+	g.previews = make([][]string, len(page.Rows))
+	g.missing = i18n.Shared(lang, "desktop.scienceGrid.missing")
+	g.updateHeadingLabels(page)
+	g.headings = make([]gridHeading, gridFieldCount(page)+1)
+	indexWidth := max(44, len(strconv.Itoa(page.Total))*8+18)
+	g.columns = []ui.TableColumn{{Width: float32(indexWidth), Alignment: ui.TableAlignRight}}
+	g.titles = make([]string, gridFieldCount(page)+1)
+	for i := range gridFieldCount(page) {
+		column := gridField(page, i+1)
+		title := column.Name
+		if title == "" {
+			title = i18n.SharedFormat(lang, "desktop.scienceGrid.unnamed", map[string]string{"index": strconv.Itoa(gridFieldNumber(page, i+1))})
+		}
+		g.titles[i+1] = gridText(title)
+		col := ui.TableColumn{Width: 150, Filtered: i < len(page.Columns) && g.columnFiltered(i+1)}
+		if gridKindOf(column) == gridNumber || strings.EqualFold(column.Type, "complex") {
+			col.Alignment = ui.TableAlignRight
+		}
+		g.columns = append(g.columns, col)
+	}
 }

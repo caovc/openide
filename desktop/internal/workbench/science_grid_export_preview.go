@@ -138,16 +138,16 @@ func (s *gridSelection) exportedColumns() ([]datasession.Column, int) {
 	if end == 0 {
 		end = len(s.page.Columns)
 	}
-	if s.first < 0 || end < s.first || end > len(s.page.Columns) {
+	if s.first < 0 || end < s.first || end > gridFieldCount(s.page) || s.order == nil && end > len(s.page.Columns) {
 		return nil, 0
 	}
 	if s.order != nil {
 		cols := make([]datasession.Column, len(s.order.columns))
 		for i, local := range s.order.columns {
-			if local < 1 || local > len(s.page.Columns) {
+			if local < 1 || local > gridFieldCount(s.page) {
 				return nil, 0
 			}
-			cols[i] = s.page.Columns[local-1]
+			cols[i] = gridField(s.page, local)
 		}
 		return cols, s.page.ColumnOffset + 1
 	}
@@ -196,7 +196,7 @@ func (h gridExportHeaders) duplicates(cols []datasession.Column, firstAbsolute i
 		if counts[header] > 1 {
 			at := firstAbsolute + i
 			if h.order != nil {
-				at = firstAbsolute + h.order.columns[i] - 1
+				at = h.order.position(firstAbsolute, i)
 			}
 			checks = append(checks, gridExportCheck{column: at, header: header})
 		}

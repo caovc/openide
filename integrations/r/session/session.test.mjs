@@ -1103,6 +1103,86 @@ test("column metadata ignores value labels and malformed attributes and bounds h
   assert.equal(columns[9].label, "Subject name");
 });
 
+test("table pins use the selected row order and field identities in one request", t => {
+  const { run } = fixture(t);
+  const field = { name: "score", type: "integer", ambiguous: true, label: "baseline" };
+  const pins = [
+    { column: 4, field: { name: "arm", type: "factor", storage: "integer" } },
+    { column: 1, field },
+    { column: 2, field: { name: "city", type: "character" } },
+  ];
+  const req = { op: "table", name: "visits", columnOffset: 1, columnLimit: 1,
+    filters: [{ column: 3, op: "ge", value: "5" }], sortColumn: 3, descending: true, pinColumns: pins };
+  const [setup, page, single, auto, change, changed, duplicate, excess, bad, healthy] = run(
+    execute('visits <- data.frame(score=1:4, city=c("Paris","Oslo","Lyon","Riga"), post=c(3L,6L,7L,5L), arm=factor(c("B",NA,"A","B"))); names(visits)[3] <- "score"; attr(visits[[1]],"label") <- "baseline"'),
+    req, { ...req, offset: 1, limit: 1 }, { ...req, op: "refreshTable", stableOnly: true },
+    execute('visits[[1]] <- 11:14; attr(visits[[1]],"label") <- "changed"; visits$arm <- factor(rep("C",4))'),
+    req, { ...req, pinColumns: [pins[0], pins[0]] },
+    { ...req, pinColumns: Array.from({length:33}, (_,i) => ({column:i+1,field})) },
+    { ...req, pinColumns: [{column:-2,field}] }, { op: "table", name: "visits" },
+  );
+  for (const r of [setup,page,single,auto,change,changed,healthy]) assert.ok(r.ok,r.error);
+  for (const r of [page,auto]) {
+    assert.equal(r.table.pinVersion,1);
+    assert.deepEqual(r.table.rows,[["Lyon"],["Oslo"],["Riga"]]);
+    assert.deepEqual(r.table.sourceRows,[3,2,4]);
+    assert.deepEqual(r.table.pinColumns,[
+      {...pins[0],values:["A",null,"B"]}, {...pins[1],values:["3","2","4"]},
+    ]);
+  }
+  assert.deepEqual(single.table.pinColumns.map(p => p.values),[[null],["2"]]);
+  assert.deepEqual(changed.table.pinColumns,[{...pins[0],values:["C","C","C"]}]);
+  for (const r of [duplicate,excess,bad]) assert.equal(r.ok,false);
+  assert.equal(healthy.table.pinColumns,undefined);
+});
+
+test("table pins skip unsafe getters and preserve independent cell and byte limits", t => {
+  const { run } = fixture(t);
+  const pin = (column, name, type="integer", extra={}) => ({column,field:{name,type,...extra}});
+  const [setup, safe, hits, matrix, empty, large, capped, full, escaped] = run(
+    execute([
+      'x <- data.frame(id=1:3, custom=4:6, day=as.Date("2024-01-01")+0:2)',
+      'hits <- 0L; class(x$custom) <- "probe"',
+      'registerS3method("[","probe",function(...) { hits <<- hits+1L; stop("pin called getter") }, envir=baseenv())',
+      'm <- matrix(1:9,ncol=3); colnames(m) <- c("a","b","c")',
+      'wide <- as.data.frame(matrix(1L,nrow=1000,ncol=26))',
+      'big <- data.frame(id=1L, plain=strrep("x",1048576L), escaped=strrep(intToUtf8(1L),200000L), short="ok")',
+    ].join("\n")),
+    {op:"table",name:"x",columnLimit:1,pinColumns:[pin(2,"custom","probe",{storage:"integer"}),pin(3,"day","Date",{storage:"double"})]},
+    execute("cat(hits)"),
+    {op:"table",name:"m",columnLimit:1,pinColumns:[pin(3,"c")]},
+    {op:"table",name:"m",columnLimit:1,offset:3,pinColumns:[pin(3,"c")]},
+    {op:"table",name:"big",columnLimit:1,pinColumns:[pin(2,"plain","character"),pin(4,"short","character")]},
+    {op:"table",name:"wide",columnLimit:24,limit:1000,pinColumns:[pin(26,"V26"),pin(25,"V25")]},
+    {op:"table",name:"wide",columnLimit:25,limit:1000,pinColumns:[pin(26,"V26")]},
+    {op:"table",name:"big",columnLimit:1,pinColumns:[pin(3,"escaped","character")]},
+  );
+  for (const r of [setup,safe,hits,matrix,empty,large,capped,full,escaped]) assert.ok(r.ok,r.error);
+  assert.equal(hits.output.trim(),"0");
+  assert.deepEqual(safe.table.pinColumns.map(p=>p.values),[["2024-01-01","2024-01-02","2024-01-03"]]);
+  assert.deepEqual(matrix.table.pinColumns[0].values,["7","8","9"]);
+  assert.deepEqual(empty.table.pinColumns[0].values,[]);
+  assert.deepEqual(large.table.pinColumns.map(p=>p.values),[["ok"]]);
+  assert.deepEqual(capped.table.pinColumns.map(p=>p.column),[26]);
+  assert.equal(full.table.pinColumns,undefined);
+  assert.equal(escaped.table.pinColumns,undefined);
+});
+
+test("table pins cannot make an otherwise valid full frame unreadable", t => {
+  const { run } = fixture(t);
+  // The total raw payload fits 8 MiB. Escape expansion pushes the full
+  // response over the frame budget but leaves the primary field usable.
+  const [setup, page] = run(
+    execute('x <- data.frame(main=strrep(intToUtf8(34L),8200000L), extra=strrep(intToUtf8(1L),165000L))'),
+    { op: "table", name: "x", columnLimit: 1,
+      pinColumns: [{ column: 2, field: { name: "extra", type: "character" } }] },
+  );
+  assert.ok(setup.ok, setup.error);
+  assert.ok(page.ok, page.error);
+  assert.equal(page.table.rows[0][0].length, 8200000);
+  assert.equal(page.table.pinColumns, undefined);
+});
+
 test("schema matches headers across a wide frame, unnamed matrices and empty tables", t => {
   const { run } = fixture(t);
   const schema = name => ({ op: "schema", name, stableOnly: true });

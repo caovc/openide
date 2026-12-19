@@ -72,7 +72,7 @@ func (a *App) scienceGridAggregate(c ui.C, g *scienceGrid) {
 
 func (a *App) gridAggregateColumn(c ui.C, s *gridAggregate) {
 	ui.Row(c).FillWidth().Height(30).PadX(4).Items(ui.Center).Gap(4).Children(func() {
-		icon, color := a.scienceColumnIcon(s.page.Columns[s.column-1])
+		icon, color := a.scienceColumnIcon(gridField(s.page, s.column))
 		ui.Icon(c, icon).Size(16, 16).Color(color).Shrink(0)
 		if len(s.columns) == 1 {
 			ui.Text(c, s.names[0]).Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)

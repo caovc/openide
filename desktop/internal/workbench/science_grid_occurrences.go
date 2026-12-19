@@ -83,8 +83,8 @@ func (g *scienceGrid) occurrenceColumnSpan() (first, end int, ok bool) {
 	if left < 1 {
 		left = 1
 	}
-	if right > len(g.page.Columns) {
-		right = len(g.page.Columns)
+	if right > gridFieldCount(g.page) {
+		right = gridFieldCount(g.page)
 	}
 	if right < left {
 		return 0, 0, false

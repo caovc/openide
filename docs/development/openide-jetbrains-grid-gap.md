@@ -2,7 +2,7 @@
 
 要核对两列同名的评分，先用**列概览**查列号和标签。想在保留所有行的情况下找一个值，用**表内查找**。拿到目标记录后，可直接比较两三格文本、统计选区，或用同一列的多个值起草筛选条件。
 
-本页与[数据表 75 项验收清单](openide-grid-gap.md)配合使用。JB 编号记录 JetBrains 视角，重叠项只排一次开发计划。21 项中，**11 项已有、10 项部分实现、0 项缺失**。状态指 OpenIDE 只读网格在下文指定范围内的实现情况，各平台实测另记。
+本页与[数据表 75 项验收清单](openide-grid-gap.md)配合使用。JB 编号记录 JetBrains 视角，重叠项只排一次开发计划。21 项中，**12 项已有、9 项部分实现、0 项缺失**。状态指 OpenIDE 只读网格在下文指定范围内的实现情况，各平台实测另记。
 
 ## 参照来自哪里
 
@@ -56,8 +56,8 @@ View(jb_nested)
 | JB-02 · P1 · 部分 | [调试变量入口][open]。新增。已有 [R 调试][debug]和[变量浏览][objects]，需核对暂停帧到数据表的完整联动。 | 函数局部和全局各有同名表。暂停后从局部打开，标题标出帧与对象。切帧、继续后冻结或失效，严禁退回同名全局表。 |
 | JB-03 · P1 · 部分 | [切片输入][slice]。GRID-003、021。可在已加载页选若干行和不相邻的列，返回时恢复父表。另有[按源行打开列表项](openide-grid-gap.md#复测列表列下钻)，[R 会话][session]按字段位置只读访问真实子表。尚不能在网格中执行任意 R 切片表达式。 | 选行 2–4、列 1 和 3，显示三行两列。页外位置、表达式和写成 1-3 的列范围均被拒绝。仅本地预览时不请求会话，保留 East 查询、第 31 列的 A 条件和第 2 列降序。另按 GRID-021 验证重名字段、子页定位、返回和父表失效。 |
 | JB-04 · P0 · 已有 | [二维异步读取][async]与[分页大小][pages]。GRID-064–071 已有[连续行滚动][scroll]。横向每次替换一个 30 列窗口：贴右缘读下一窗（先 30 再 60），只有真正向左滚动才读上一窗，两窗不拼接。过期或乱序回包不绘制。R 仍预取相邻行，SAS 列窗整段替换并校验重叠。 | 快速反向滚动并跨第 30、60 列，保留首个可见 id。贴右缘到达第 60 列窗口，向左滚回上一窗。请求乱序、断线与重试后无重复、无空洞。记录每次请求的行列、缓存峰值和等待时间，滚动条必须能到达末列 65008。 |
-| JB-05 · P1 · 部分 | [固定多列][pin]、[列清单][columns]、[只显示所选列][hide]。GRID-015、016、052 支持[跨页列概览][overview]和已加载窗口内的[多列固定][pin-test]。切换列页后不显示未加载的固定字段。 | 在 `jb_wide` 先固定第 4、2 列。列概览搜“随访”或 `#65` 并跳转，不把第 2 列的固定状态套在同名的第 65 列。再跳回第 2 列，先前两项依次对应本窗口第 3、1 列。按[冻结选区用例][frozen-selection]固定第 4 行，拖选滚动区第 3 至 5 行，复制与导出只含第 3、5 行及对应行名。 |
-| JB-06 · P1 · 部分 | [记录视图][record]。GRID-051 已有[行详情][detail]，可选当前列窗口内的字段并查阅完整单元格。记录检索可按列名和标签点到窗口外的列，但不读取未加载原值。 | 8 行降序表的当前列窗口只有绝对第 2 列 `score`。第 8 行是 `case-1`，该格原值 2008。搜 `score` 列出第 2 列原值 2008，以及未加载的第 65 列。第 65 列保持空白，界面说明该列不在当前列窗口、未读取原值，不得显示成 65008。搜 2008、65008、numeric 或 `case-1` 不命中列。上一条从 `case-1` 到 `case-2`，已加载的 `score` 为 1006。排序、筛选和这 8 行不变。上一条停在首行，下一条停在末行。关闭后回到第 8 行第 2 列，仍是 2008。这不是 SAS 行数。 |
+| JB-05 · P1 · 已有 | [固定多列][pin]、[列清单][columns]、[只显示所选列][hide]。GRID-015、016、052 支持[跨页列概览][overview]和[多列固定][pin-test]。R 与 SAS 可在同一次读表中[带回页外固定列][pin-proj]。 | 在 `jb_wide` 先固定第 4、2 列。列概览搜“随访”或 `#65` 并跳转，按[列跳转用例][catalogtest]核对首行 `case-07` 的 4007、2007、65007。两个同名的 `score` 分别是基线与随访分数。再跳回第 2 列，先前两项依次对应本窗口第 3、1 列。按[冻结选区用例][frozen-selection]固定第 4 行，拖选滚动区第 3 至 5 行，复制与导出只含第 3、5 行及对应行名。 |
+| JB-06 · P1 · 部分 | [记录视图][record]。GRID-051 已有[行详情][detail]，可查阅当前列页和已带回的页外固定字段。记录检索按列名和标签匹配其他列，未读取的原值保持空白。 | 8 行降序表的当前列窗口只有绝对第 2 列 `score`。第 8 行是 `case-1`，该格原值 2008。搜 `score` 列出第 2 列原值 2008，以及未加载的第 65 列。第 65 列保持空白，界面说明该列不在当前列窗口、未读取原值，不得显示成 65008。搜 2008、65008、numeric 或 `case-1` 不命中列。上一条从 `case-1` 到 `case-2`，已加载的 `score` 为 1006。排序、筛选和这 8 行不变。上一条停在首行，下一条停在末行。关闭后回到第 8 行第 2 列，仍是 2008。这不是 SAS 行数。 |
 | JB-07 · P2 · 部分 | [转置模型][transpose]。已加载页可临时互换不超过 12×12 的矩形，不发新的表格请求。大于 12×12 的已加载选区被拒绝，页上没有的范围不读取。这不是全表转置。 | 在小选区临时互换行列轴，行名转为标题，复制遵循显示方向并提示范围。再次切换还原。超大矩阵先选范围，不能整个拉到客户端。已加载的 3×2 矩形互换后，列标题变为行名 case-02、case-03，未命名行用绝对行号 7；新行是 city（Nanjing、NA、Suzhou）和 score（1006、缺失、原值 1.231）。复制从已加载选区起笔（行 5–7、列 31–32），并说明这不是源表行数，方向跟随互换后的表。再次切换还原为 Nanjing / 1006、NA / 空、Suzhou / 1.231。13 行选区、非矩形和已加载行全选都被拒绝。只读页上已有单元格，不发新的表格请求。查询保持 East，筛选第 31 列等于 A，第 2 列降序，行偏移 4，列窗口从 30 开始，Total 保持 100，SourceTotal 保持空。两位小数预览仍只作用于原网格单元格。打开另一张表会清除互换。大于 12×12 的已加载选区被拒绝，页外范围不读取。这不是全表转置，也不是 SAS 行数。 |
 
 ## 从选区得到答案
@@ -74,8 +74,10 @@ View(jb_nested)
 
 ### 固定、框选与隐藏列
 
-- [固定列测试][pin-test]在列偏移 30 的模拟表先固定第 34、32 列。两列都叫 `note`。拖选第一行的这两个字段，勾选附带行名后，依次复制 `case-1`、`approved`、`intake`。预览按 34、32 标出重名。取消固定后仍只选中两格，第 33 列不应高亮。选整行恢复加载时的字段顺序。
-- [窄窗截图][pin-visual]覆盖浅色英文、深色中文和 380 像素宽的分屏。空间不足时较晚固定的列先随表格滚动，加宽后恢复。取消所有列固定不会取消参照行。切换列页仅保留字段身份，返回时核对绝对序号和字段元数据，不复用上一页的单元格。
+- [固定列测试][pin-test]在列偏移 30 的模拟表先固定第 34、32 列。两列都叫 `note`。拖选第一行的这两个字段，勾选附带行名后，依次复制 `case-1`、`approved`、`intake`。预览按 34、32 标出重名。取消固定后仍只选中两格，第 33 列不应高亮。选整行恢复加载时的字段顺序。常量列被隐藏后，若选区锚点已不可见，Shift 加方向键或 Shift 点选不会把其他隐藏字段带入剪贴板。
+- [窄窗截图][pin-visual]覆盖浅色英文、深色中文和 380 像素宽的分屏。空间不足时较晚固定的列先随表格滚动，加宽后恢复。取消所有列固定不会取消参照行。
+- [跨页选区][pin-proj]改用第 61、62 列的窗口，模拟第 34、32 列已更新。按显示顺序框选 34、32、61，带行名复制应依次得到 `case-1`、`confirmed`、空字段、`Lyon`。表内查找 `confirmed` 定位至第 34 列。点该列标题可跳到原列页。选整行只复制 61、62 及可选的行名。取消页外固定时清除涉及该列的活动选区，已经打开的导出快照保持原值。
+- [读表协议][pin-wire]按固定顺序最多附加 32 项，每项都要核对绝对列号和字段信息。附加数据最多 1 MiB，当前列页与附加列合计最多 25,000 格，R 最多 256 列，SAS 最多 100 列。旧版桥、字段信息不符、R 嵌套或自定义类型、超出限额时，保留当前列页，提示缺少的固定列号。不会补发请求或借用旧页的值。[SAS 用例][pin-sas]用模拟工作区核对同一条 SQL 和行顺序，真实 Windows COM 待验。
 - [隐藏其他列][hide-test]使用另一张模拟表。仅保留城市和评分后，第 34 列解除固定。复制三行依次为 Nanjing/1006、Hangzhou/1005、Suzhou/1004。查询 East、第 2 列降序、第 31 列等于 A、列偏移 30 均不变。恢复后按备注、城市、评分、备注排列。隐藏状态保留到下一行页，列偏移改为 60 时清除。
 
 ### 逐列复测显示格式
@@ -123,7 +125,7 @@ View(jb_nested)
 
 ```bash
 Rscript --vanilla docs/development/openide-jetbrains-grid-demo.R
-node --test --test-name-pattern='^(schema |refreshTable |guarded refresh checks the full schema|column profile|column range|columns at the floating point limits|extreme integers|duplicate (groups|keys)|columnValues|query code quotes|haven (read_sas|value label)|tableDrill|nested frames|variable tree reads bounded positional)' integrations/r/session/session.test.mjs
+node --test --test-name-pattern='^(schema |table pins |refreshTable |guarded refresh checks the full schema|column profile|column range|columns at the floating point limits|extreme integers|duplicate (groups|keys)|columnValues|query code quotes|haven (read_sas|value label)|tableDrill|nested frames|variable tree reads bounded positional)' integrations/r/session/session.test.mjs
 plugin="$PWD/.artifacts/integrations/r-language/io.github.caovc.r"
 OPENIDE_TEST_R_PLUGIN="$plugin" OPENIDE_TEST_ARK_ADAPTER="$plugin/bin/openide-ark-lsp" \
 OPENIDE_TEST_R=1 LITHE_VISUAL_OUTPUT_DIR="$PWD/.artifacts/grid-viewer" \
@@ -194,6 +196,9 @@ OPENIDE_TEST_R=1 LITHE_VISUAL_OUTPUT_DIR="$PWD/.artifacts/grid-viewer" \
 [result]: ../../desktop/internal/workbench/science_grid_export_all.go
 [profileui]: ../../desktop/internal/workbench/science_grid_overview_stats.go
 [pin-test]: ../../desktop/internal/workbench/science_grid_pins_test.go
+[pin-proj]: ../../desktop/internal/workbench/science_grid_projection_test.go
+[pin-wire]: ../../desktop/internal/datasession/pinned_columns_test.go
+[pin-sas]: ../../integrations/sas/tests/Program.cs
 [pin-visual]: ../../desktop/internal/workbench/science_grid_pins_visual_test.go
 [hide-test]: ../../desktop/internal/workbench/science_grid_hide_test.go
 [frozen-selection]: ../../desktop/internal/workbench/science_grid_frozen_selection_test.go

@@ -23,13 +23,22 @@ type gridControls struct {
 
 func (g *scienceGrid) prepareHeading(a *App, column int) {
 	h := &g.headings[column]
-	h.hint = a.scienceColumnTooltip(g.page.Columns[column-1])
+	h.hint = a.scienceColumnTooltip(gridField(g.page, column))
 	h.direction = g.state.GetSortDirection(column)
+	if g.projected(column) {
+		h.hint += "\n" + g.referenceLabel(column)
+		if g.request.SortColumn == gridFieldNumber(g.page, column) {
+			h.direction = gfx.SortAscending
+			if g.request.Descending {
+				h.direction = gfx.SortDescending
+			}
+		}
+	}
 	h.rank = ""
 	if len(g.request.SortKeys) == 0 {
 		return
 	}
-	absolute := column + g.page.ColumnOffset
+	absolute := gridFieldNumber(g.page, column)
 	if g.request.SortColumn == absolute {
 		h.rank = "1"
 	}
@@ -61,7 +70,18 @@ func (h *gridHeading) sortWidth() float32 {
 // Cache line fitting on page, preference or width changes, not scroll events.
 func (g *scienceGrid) fitHeaderText(canvas *gfx.Canvas, column int, h *gridHeading, width, font, small float32) {
 	title, label := g.headerText(column)
-	h.title = canvas.FitLine(title, font, gfx.WeightMedium, width-gridHeaderInset-h.sortWidth())
+	available := width - gridHeaderInset - h.sortWidth()
+	h.reference, h.referenceWidth = "", 0
+	if g.projected(column) {
+		// An ordinal distinguishes two identically named references. Fit
+		// it once per width change, reserving room for the field name.
+		ref := "#" + strconv.Itoa(gridFieldNumber(g.page, column))
+		if w := canvas.TextWidth(ref, small) + 6; available >= w+32 {
+			h.reference, h.referenceWidth = ref, w
+			available -= w
+		}
+	}
+	h.title = canvas.FitLine(title, font, gfx.WeightMedium, available)
 	h.label = canvas.FitLine(label, small, gfx.WeightRegular, width-gridHeaderInset)
 }
 
@@ -390,7 +410,7 @@ func (a *App) drawColumnHeader(dc *ui.DrawContext, g *scienceGrid, column int, c
 	if canvas.Hovered() == sort {
 		canvas.Fill(target, dc.Fade(a.colors.Hover))
 	}
-	icon, color := a.scienceColumnIcon(g.page.Columns[column-1])
+	icon, color := a.scienceColumnIcon(gridField(g.page, column))
 	if g.columnFrozen(column) {
 		icon, color = icons.Pin, a.colors.Accent
 	}
@@ -399,6 +419,10 @@ func (a *App) drawColumnHeader(dc *ui.DrawContext, g *scienceGrid, column int, c
 		canvas.Fill(gfx.Rect{X: rect.X + 2, Y: rect.Y + rect.Height - 2, Width: rect.Width - 4, Height: 2}, dc.Fade(a.colors.Accent))
 	}
 	text := gfx.Rect{X: rect.X + gridHeaderStart, Y: center - 10, Width: rect.Width - gridHeaderInset - h.sortWidth(), Height: 20}
+	if h.reference != "" {
+		text.Width -= h.referenceWidth
+		canvas.Label(h.reference, gfx.Rect{X: text.Right() + 6, Y: text.Y, Width: h.referenceWidth - 5, Height: text.Height}, gfx.TextStyle{Size: m.FontSizeS, Color: dc.Fade(a.colors.Subtle)})
+	}
 	canvas.Label(h.title, text, gfx.TextStyle{Color: dc.Fade(a.colors.Text), Size: m.FontSizeM, Weight: gfx.WeightMedium})
 	if h.label != "" {
 		canvas.Label(h.label, gfx.Rect{X: text.X, Y: rect.Y + 23, Width: rect.Width - gridHeaderInset, Height: 18}, gfx.TextStyle{Size: m.FontSizeS, Color: dc.Fade(a.colors.Subtle)})
@@ -417,6 +441,15 @@ func (a *App) drawColumnHeader(dc *ui.DrawContext, g *scienceGrid, column int, c
 	filter := controls.filter.At(column)
 	filtered := g.columns[column].Filtered
 	button := gfx.Rect{X: right - 26, Y: center - 11, Width: 22, Height: 22}
+	if g.projected(column) {
+		canvas.HitWithOptions(filter, button, h.hint, gfx.HitOptions{Role: gfx.RoleButton, Description: g.titles[column]})
+		canvas.HoverHint(0, button, h.hint, filter)
+		if canvas.Hovered() == filter {
+			canvas.Rounded(button, 4, dc.Fade(a.colors.Active))
+		}
+		canvas.DrawIcon(icons.CornerDownRight, gfx.Rect{X: button.X + 4, Y: center - 7, Width: 14, Height: 14}, dc.Fade(a.colors.Subtle))
+		return
+	}
 	canvas.HitWithOptions(filter, button, controls.filterLabel, gfx.HitOptions{Role: gfx.RoleButton, Description: g.titles[column], Selected: filtered})
 	canvas.HoverHint(0, button, controls.filterLabel, filter)
 	ink := a.colors.Subtle

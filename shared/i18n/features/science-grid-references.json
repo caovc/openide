@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.context.pinUnavailable",
+      "description": "Some pinned fields in other column windows could not be read with this page",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "columns": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.context.pinUnavailable": "Pinned columns unavailable in this window · {columns}"
+    },
+    "zh-CN": {
+      "desktop.science.grid.context.pinUnavailable": "本列页无法显示的固定列 · {columns}"
+    }
+  }
+}

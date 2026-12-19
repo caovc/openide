@@ -33,6 +33,7 @@ type gridPresentation struct {
 	// contains the verified pins on this page in the order they were added.
 	// fixedCount excludes the index and pins that need to scroll in a narrow split.
 	pins                      []gridColumnPin
+	pinWarning                string
 	pinLocals                 []int
 	fixedCount                int
 	indexWidth, indexFitWidth float32
@@ -135,7 +136,9 @@ func (a *App) fitGridColumns(c ui.C, g *scienceGrid) {
 	}
 	g.indexWidth, g.indexFitWidth = g.columns[0].Width, 0
 	if len(g.widths) != len(g.columns) {
-		g.widths = make([]float32, len(g.columns))
+		widths := make([]float32, len(g.columns))
+		copy(widths, g.widths)
+		g.widths = widths
 	}
 	for column := 1; column < len(g.columns); column++ {
 		g.prepareHeading(a, column)
@@ -318,9 +321,17 @@ func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send, prefetch
 		}
 	}
 	if column, clicked := c.Canvas().ClickedIn(controls.filter); clicked && !busy {
-		g.openColumnQuery(column)
+		if g.projected(column) {
+			g.goToPinnedField(column, send)
+		} else {
+			g.openColumnQuery(column)
+		}
 	} else if column, clicked := c.Canvas().ClickedIn(controls.sort); clicked && !busy && column > 0 && column < len(g.columns) {
-		send(g.sorted(column))
+		if g.projected(column) {
+			g.goToPinnedField(column, send)
+		} else {
+			send(g.sorted(column))
+		}
 	}
 	grid := ui.Column(c.Part("grid")).FillHeight().MinWidth(0).Grow(1).Shrink(1).MinHeight(0).Clip()
 	if !busy && g.continuous && g.scrollError == "" {

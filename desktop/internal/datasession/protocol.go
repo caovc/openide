@@ -102,6 +102,10 @@ type Request struct {
 	SortKeys        []SortKey     `json:"sortKeys,omitempty"`
 	Filters         []Filter      `json:"filters,omitempty"`
 	ColumnGuards    []ColumnGuard `json:"columnGuards,omitempty"`
+	// Optional reference fields outside the continuous column window.
+	// Request them only from providers advertising PinVersion 1.
+	PinColumns []PinRequest `json:"pinColumns,omitempty"`
+
 	// A distinct-value lookup is independent of the row and column page.
 	ValueColumn int `json:"valueColumn,omitempty"`
 	// ProfileColumn is the one-based column for columnProfile. The page
@@ -601,8 +605,25 @@ type ValueMissing struct {
 	Code string `json:"code"`
 }
 
+// PinRequest is a one-based absolute ordinal and the accepted metadata.
+// The provider must look up the ordinal in its current schema.
+type PinRequest struct {
+	Column int    `json:"column"`
+	Field  Column `json:"field"`
+}
+
+// PinValues are returned by the same operation as Table.Rows. Values has
+// one element per displayed record. Nil elements represent missing cells.
+type PinValues struct {
+	Column int       `json:"column"`
+	Field  Column    `json:"field"`
+	Values []*string `json:"values"`
+}
+
 type Table struct {
-	Refreshable bool `json:"refreshable,omitempty"` // The R adapter permits guarded automatic reads.
+	PinVersion  int         `json:"pinVersion,omitempty"`
+	PinColumns  []PinValues `json:"pinColumns,omitempty"`
+	Refreshable bool        `json:"refreshable,omitempty"` // The R adapter permits guarded automatic reads.
 	// Version 1 confirms the provider understands compound filters and
 	// secondary ordering. Older bridges silently ignored either argument.
 	QueryVersion int `json:"queryVersion,omitempty"`

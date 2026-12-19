@@ -69,7 +69,7 @@ func (s *gridAggregate) sync(g *scienceGrid) bool {
 		return false
 	}
 	first, last := g.cellColumns()
-	if first < 1 || last > len(g.page.Columns) || first > last {
+	if first < 1 || last > gridFieldCount(g.page) || first > last {
 		s.reset()
 		return false
 	}
@@ -86,7 +86,7 @@ func (s *gridAggregate) collect(g *scienceGrid, first, last int) bool {
 		for pos := first; pos <= last; pos++ {
 			n := g.selectedColumn(pos)
 			s.columns = append(s.columns, n)
-			s.names = append(s.names, "#"+strconv.Itoa(g.page.ColumnOffset+n)+"  "+g.titles[n])
+			s.names = append(s.names, "#"+strconv.Itoa(gridFieldNumber(g.page, n))+"  "+g.titles[n])
 		}
 		s.column = g.selectedColumn(first)
 		if g.columnSelected(g.active) {
@@ -113,8 +113,7 @@ func (s *gridAggregate) calculate() {
 	s.note = ""
 	s.values[metricCount] = strconv.Itoa(len(s.rows))
 	defer s.describe()
-	index := s.column - 1
-	col := s.page.Columns[index]
+	col := gridField(s.page, s.column)
 	if col.Nested {
 		s.note = i18n.Shared(s.lang, "desktop.science.grid.profile.nested")
 		return
@@ -129,11 +128,11 @@ func (s *gridAggregate) calculate() {
 	}
 	missing, excluded := 0, 0
 	for _, row := range s.rows {
-		if index >= len(s.page.Rows[row]) {
+		v, present := gridFieldValue(s.page, row, s.column)
+		if !present {
 			s.note = i18n.Shared(s.lang, "desktop.science.grid.profile.incomplete")
 			return
 		}
-		v := s.page.Rows[row][index]
 		if v == nil || rDouble && *v == "NaN" || sasText && strings.Trim(*v, " ") == "" {
 			missing++
 			continue
@@ -238,7 +237,7 @@ func (s *gridAggregate) describe() {
 	}
 	parts := make([]string, 0, 4)
 	if s.last > s.first {
-		parts = append(parts, "#"+strconv.Itoa(s.page.ColumnOffset+s.column))
+		parts = append(parts, "#"+strconv.Itoa(gridFieldNumber(s.page, s.column)))
 	}
 	for _, id := range metrics {
 		if value := s.values[id]; value != "" {

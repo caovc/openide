@@ -182,6 +182,8 @@ func (a *App) scienceColumnTooltip(col datasession.Column) string {
 type gridHeading struct {
 	rect                     gfx.Rect
 	title, label, hint, rank string
+	reference                string
+	referenceWidth           float32
 	direction                gfx.SortDirection
 }
 
@@ -213,7 +215,7 @@ func (g *scienceGrid) headerText(column int) (string, string) {
 	if g.mode == gridHeaderNames {
 		return name, ""
 	}
-	col := g.page.Columns[column-1]
+	col := gridField(g.page, column)
 	label := strings.TrimSpace(col.Label)
 	if label == "" || label == col.Name {
 		return name, ""

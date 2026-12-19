@@ -32,8 +32,16 @@ func (g *scienceGrid) currentRow() int {
 // loaded ordinals at the time the user extends a selection. Resizing,
 // unpinning, or opening a save dialog must not add cells to that selection.
 type gridCellOrder struct {
-	columns []int
-	picked  []bool
+	columns  []int
+	ordinals []int
+	picked   []bool
+}
+
+func (order *gridCellOrder) position(first, index int) int {
+	if len(order.ordinals) > 0 {
+		return order.ordinals[index]
+	}
+	return first - 1 + order.columns[index]
 }
 
 // label reports the absolute source positions, preserving the order in
@@ -46,13 +54,13 @@ func (order *gridCellOrder) label(first, last int) string {
 	var out strings.Builder
 	for i := 0; i < len(order.columns); {
 		j := i
-		for j+1 < len(order.columns) && order.columns[j+1] == order.columns[j]+1 {
+		for j+1 < len(order.columns) && order.position(first, j+1) == order.position(first, j)+1 {
 			j++
 		}
 		if i > 0 {
 			out.WriteString(", ")
 		}
-		out.WriteString(gridAxisSpan(first-1+order.columns[i], first-1+order.columns[j]))
+		out.WriteString(gridAxisSpan(order.position(first, i), order.position(first, j)))
 		i = j + 1
 	}
 	return out.String()
@@ -61,6 +69,13 @@ func (order *gridCellOrder) label(first, last int) string {
 func (g *scienceGrid) captureCellOrder(column int) {
 	anchor := g.cells.anchorColumn
 	g.cells.order = nil
+	if anchor == column && g.projected(column) {
+		// A find or record jump can precede the first painted layout.
+		order := &gridCellOrder{columns: []int{column}, ordinals: []int{gridFieldNumber(g.page, column)}, picked: make([]bool, len(g.columns))}
+		order.picked[column] = true
+		g.cells.order = order
+		return
+	}
 	if anchor < 1 || column < 1 || anchor == column || len(g.display) == 0 {
 		return
 	}
@@ -71,7 +86,7 @@ func (g *scienceGrid) captureCellOrder(column int) {
 	shown := g.display[min(a, b) : max(a, b)+1]
 	ordered := true
 	for i, local := range shown {
-		if local != shown[0]+i {
+		if g.projected(local) || local != shown[0]+i {
 			ordered = false
 			break
 		}
@@ -80,7 +95,13 @@ func (g *scienceGrid) captureCellOrder(column int) {
 		return
 	}
 	order := &gridCellOrder{columns: slices.Clone(shown), picked: make([]bool, len(g.columns))}
-	for _, local := range shown {
+	if len(g.page.PinColumns) > 0 {
+		order.ordinals = make([]int, len(shown))
+	}
+	for i, local := range shown {
+		if len(order.ordinals) > 0 {
+			order.ordinals[i] = gridFieldNumber(g.page, local)
+		}
 		order.picked[local] = true
 	}
 	g.cells.order = order
@@ -128,6 +149,9 @@ func (g *scienceGrid) startCells(row, column int, reveal bool) {
 	}
 	g.occurrenceRows = nil
 	g.cells = gridCells{anchorRow: row, anchorColumn: column, row: row}
+	if g.active == column && g.projected(column) {
+		g.captureCellOrder(column)
+	}
 	// Selecting the same row again would preserve Viva's old Shift anchor.
 	g.state.Select(-1)
 	g.state.Select(g.tableSlot(row))
@@ -328,6 +352,9 @@ func (g *scienceGrid) followTableRows() {
 	}
 	if g.selected.Len() == 1 && row != s.anchorRow {
 		s.anchorRow, s.anchorColumn, s.order = row, g.active, nil
+		if g.projected(g.active) {
+			g.captureCellOrder(g.active)
+		}
 	} else if g.selected.Len() != g.cellSpanRows(row, s.anchorRow) {
 		g.cells = gridCells{}
 		return
@@ -450,7 +477,7 @@ func (g *scienceGrid) formatSelectionLabel() string {
 		return i18n.SharedFormat(g.language, "desktop.science.grid.size", map[string]string{"rows": rows, "columns": columns})
 	}
 	if left == right && g.selected.Len() == 1 {
-		return i18n.SharedFormat(g.language, "desktop.science.grid.cell", map[string]string{"row": strconv.Itoa(g.page.Offset + g.currentRow() + 1), "column": strconv.Itoa(g.page.ColumnOffset + g.selectedColumn(left))})
+		return i18n.SharedFormat(g.language, "desktop.science.grid.cell", map[string]string{"row": strconv.Itoa(g.page.Offset + g.currentRow() + 1), "column": strconv.Itoa(gridFieldNumber(g.page, g.selectedColumn(left)))})
 	}
 	return i18n.SharedFormat(g.language, "desktop.science.grid.selection", map[string]string{"rows": rows, "columns": columns})
 }

@@ -216,6 +216,7 @@ type gridColumnPin struct {
 // absolute position and metadata against the newly accepted column window.
 func (g *scienceGrid) retainColumnPins(page *datasession.Table) {
 	g.pinLocals = g.pinLocals[:0]
+	g.pinWarning = ""
 	if len(g.pins) == 0 {
 		return
 	}
@@ -230,18 +231,21 @@ func (g *scienceGrid) retainColumnPins(page *datasession.Table) {
 				continue
 			}
 			g.pinLocals = append(g.pinLocals, local)
+		} else if projected := gridProjectedSlot(page, pin); projected > 0 {
+			g.pinLocals = append(g.pinLocals, projected)
 		}
 		kept = append(kept, pin)
 	}
 	clear(g.pins[len(kept):])
 	g.pins = kept
+	g.pinWarning = g.missingPins(page)
 }
 
 func (g *scienceGrid) pinIndex(column int) int {
-	if g.page == nil || column < 1 || column > len(g.page.Columns) {
+	if g.page == nil || column < 1 || column > gridFieldCount(g.page) {
 		return -1
 	}
-	absolute := g.page.ColumnOffset + column
+	absolute := gridFieldNumber(g.page, column)
 	for i, pin := range g.pins {
 		if pin.absolute == absolute {
 			return i
@@ -251,12 +255,16 @@ func (g *scienceGrid) pinIndex(column int) int {
 }
 
 func (g *scienceGrid) toggleFrozenColumn(column int) {
-	if g.page == nil || column < 1 || column > len(g.page.Columns) {
+	if g.page == nil || column < 1 || column > gridFieldCount(g.page) {
 		return
 	}
 	if index := g.pinIndex(column); index >= 0 {
 		g.pins = slices.Delete(g.pins, index, index+1)
 		g.retainColumnPins(g.page)
+		g.dropProjectedSelection(false)
+		return
+	}
+	if g.projected(column) {
 		return
 	}
 	g.pins = append(g.pins, gridColumnPin{absolute: g.page.ColumnOffset + column, field: g.page.Columns[column-1]})
@@ -303,7 +311,7 @@ func (g *scienceGrid) syncFrozenColumns() ([]ui.TableColumn, int) {
 			g.columns[0].Width = min(g.indexWidth, max(44, width-gridWidthMin))
 		}
 	}
-	if len(g.pinLocals) == 0 && len(g.keptColumns) == 0 && len(g.suppressedConstants) == 0 {
+	if len(g.pinLocals) == 0 && len(g.keptColumns) == 0 && len(g.suppressedConstants) == 0 && (g.page == nil || len(g.page.PinColumns) == 0) {
 		g.display = g.display[:0]
 		g.displayOf = g.displayOf[:0]
 		return g.columns, 1
@@ -342,7 +350,7 @@ func (g *scienceGrid) syncFrozenColumns() ([]ui.TableColumn, int) {
 }
 
 func (g *scienceGrid) gridFreezeMenu(menu *ui.MenuItems, column int) {
-	if g.page == nil || column < 1 || column > len(g.page.Columns) {
+	if g.page == nil || column < 1 || column > gridFieldCount(g.page) {
 		return
 	}
 	label := i18n.Shared(g.language, "desktop.science.grid.context.freezeColumn")
@@ -359,7 +367,7 @@ func (g *scienceGrid) gridFreezeMenu(menu *ui.MenuItems, column int) {
 	}
 	if len(g.pins) > 1 || len(g.pins) == 1 && !pinned {
 		if menu.Item(i18n.Shared(g.language, "desktop.science.grid.context.unfreezeAllColumns")).Icon(icons.Undo2).Clicked() {
-			g.pins, g.pinLocals = nil, nil
+			g.removeAllPins()
 		}
 	}
 }

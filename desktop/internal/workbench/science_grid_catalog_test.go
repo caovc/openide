@@ -357,8 +357,8 @@ row.names(jb_wide) <- sprintf("case-%02d", 1:8)`})
 		}
 		send(tab, req)
 		if column == 65 {
-			if len(g.pinLocals) != 0 || len(g.pins) != 2 {
-				t.Fatalf("off-page pins attached to a duplicate score: %v / %v", g.pinLocals, g.pins)
+			if !slices.Equal(g.pinLocals, []int{2, 3}) || len(g.pins) != 2 || len(g.page.Columns) != 1 || len(g.page.PinColumns) != 2 || g.Cell(0, 2) != "4007" || g.Cell(0, 3) != "2007" || gridFieldNumber(g.page, 3) != 2 || g.pinWarning != "" {
+				t.Fatalf("cross-window pins lost source identity: %v / %v, page %+v", g.pinLocals, g.pins, g.page)
 			}
 		} else if !slices.Equal(g.pinLocals, []int{3, 1}) || g.Cell(0, 3) != "4007" || g.Cell(0, 1) != "2007" {
 			t.Fatalf("shifted R pin ordinals: %v, %q, %q", g.pinLocals, g.Cell(0, 3), g.Cell(0, 1))

@@ -2782,7 +2782,7 @@ local({
     if (!flag(request[["stableOnly"]]) || !nzchar(name) || name %in% system_names ||
         !all(names(request) %in% c("op", "id", "name", "stableOnly", "mergeConsole", "refresh", "interruptible",
           "offset", "limit", "columnOffset", "columnLimit", "sortColumn", "descending",
-          "sortKeys", "query", "filters", "columnGuards"))) stop("Invalid automatic refresh")
+          "sortKeys", "query", "filters", "columnGuards", "pinColumns"))) stop("Invalid automatic refresh")
     value <- object_value(name, list())
     if (!refresh_schema(value)) stop("Automatic refresh unavailable for this table")
     page <- table_page(request, value)
@@ -2912,6 +2912,59 @@ local({
     if (length(meta) > 1L) meta
   }
 
+  # Read reference fields from exactly the same source and row ordinals
+  # as the visible window. A pin never supplies an expression or a name
+  # for indexing. Missing or changed fields remain dormant.
+  table_pins <- function(pins, x, layout, width, page_cols, page_rows, raw_budget) {
+    if (!is.list(pins) || !is.null(names(pins)) || length(pins) > 32L)
+      stop("Invalid pinned columns")
+    ids <- vapply(pins, function(pin) {
+      if (!is.list(pin) || !is.list(pin[["field"]])) stop("Invalid pinned column")
+      index_field(pin[["column"]])
+    }, integer(1L))
+    if (any(ids < 1L) || anyDuplicated(ids)) stop("Invalid pinned column index")
+    capacity <- min(256L, 25000L %/% max(1L, length(page_rows))) - length(page_cols)
+    budget <- min(1024^2, raw_budget) - 2L
+    extra <- list()
+    for (i in seq_along(ids)) {
+      if (length(extra) >= capacity || budget <= 0L) break
+      j <- ids[[i]]
+      if (j > width || j %in% page_cols) next
+      expected <- pins[[i]][["field"]]
+      # Only accept basic vectors and the explicit built-in classes safe
+      # for automatic refresh. Do not invoke getters on off-screen objects.
+      field <- if (is.null(layout$matrix_type)) .subset2(x, j)
+      if (!is.null(field)) {
+        if (isS4(field) || !is.atomic(field) || !is.null(attr(field, "dim", exact = TRUE)) ||
+            is.object(attr(field, "names", exact = TRUE))) next
+        if (is.object(field) && !refresh_schema(structure(list(field), class = "data.frame",
+                                                          row.names = integer()))) next
+      } else if (is.object(x) || !is.atomic(x)) next
+      header <- table_header(layout, j, field)
+      same <- function(key) {
+        actual <- header[[key]]
+        wanted <- expected[[key]]
+        identical(if (is.null(actual)) "" else actual, if (is.null(wanted)) "" else wanted)
+      }
+      if (nchar(header$name, "bytes") > budget ||
+          !all(vapply(c("name", "type", "storage", "label", "format"), same, logical(1L))) ||
+          !identical(isTRUE(expected[["ambiguous"]]), isTRUE(header$ambiguous)) ||
+          isTRUE(expected[["nested"]]) || index_field(expected[["length"]]) != 0L) next
+      item <- tryCatch({
+        data <- if (is.null(field)) .subset(x, page_rows, j) else column_rows(field, page_rows)
+        text <- unname(cell_text(data))
+        if (length(text) == length(page_rows) && sum(nchar(text, "bytes"), na.rm = TRUE) <= budget)
+          list(column = j, field = header, values = I(text))
+      }, error = function(e) NULL)
+      if (is.null(item)) next
+      cost <- nchar(encode(item), type = "bytes") + 1L
+      if (cost > budget) next
+      budget <- budget - cost
+      extra[[length(extra) + 1L]] <- item
+    }
+    if (length(extra)) extra
+  }
+
   table_page <- function(request, x, cacheable = TRUE) {
     if (!is_table(x)) stop("Expected a data frame or matrix")
     offset <- index_field(request$offset)
@@ -3008,6 +3061,14 @@ local({
     if (length(row_names)) page$rowNames <- as.list(row_names)
     if (drillable) page$drillToken <- tryCatch(drill_register(request, x), error = function(e) NULL)
     page$cellDetails <- page_details(nested, length(page_rows), 8 * 1024^2 - bytes, !is.null(page$drillToken))
+    if (!exporting) {
+      page$pinVersion <- 1L
+      if (!is.null(request[["pinColumns"]]) && !length(rejected)) {
+        details <- sum(vapply(page$cellDetails, function(d) nchar(d$text, "bytes"), numeric(1L)))
+        page$pinColumns <- table_pins(request[["pinColumns"]], x, layout, page$totalColumns,
+                                      page_cols, page_rows, 8 * 1024^2 - bytes - details)
+      }
+    }
     page$previewID <- request$previewID
     if (length(rejected)) page$rejectedColumns <- as.list(rejected)
     else if (length(guarded$moved)) page$remappedColumns <- guarded$moved
@@ -7951,6 +8012,17 @@ local({
       id <- index_field(request$id)
       result <- process(request)
       payload <- encode(result)
+      # Drop optional references before touching the requested window.
+      if (!is.null(result[["table"]]$pinVersion) && nchar(payload, type = "bytes") > payload_limit) {
+        if (!is.null(result$table$pinColumns)) {
+          result$table$pinColumns <- NULL
+          payload <- encode(result)
+        }
+        if (nchar(payload, type = "bytes") > payload_limit) {
+          result$table$pinVersion <- NULL
+          payload <- encode(result)
+        }
+      }
       # Escaped quotes can nearly double a valid 8 MiB cell window.
       # Optional annotations must never displace an otherwise valid page.
       if ((!is.null(result[["table"]]$valueLabels) || !is.null(result[["table"]]$drillToken)) &&

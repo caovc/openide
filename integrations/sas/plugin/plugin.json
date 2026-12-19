@@ -3,7 +3,7 @@
   "pluginAPIVersion": 0,
   "id": "io.github.caovc.sas",
   "displayName": "OpenIDE SAS",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "vendor": {
     "id": "io.github.caovc",
     "displayName": "OpenIDE",

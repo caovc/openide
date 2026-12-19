@@ -15,6 +15,9 @@ func (g *scienceGrid) columnShown(local int) bool {
 	if local <= 0 {
 		return true
 	}
+	if g.projected(local) {
+		return slices.Contains(g.pinLocals, local)
+	}
 	if len(g.keptColumns) == 0 || g.page == nil {
 		return !g.constantSuppressed(local)
 	}
@@ -49,7 +52,11 @@ func (g *scienceGrid) columnsToKeep(column int) []int {
 		if g.columnSelected(column) && end-first+1 < len(g.page.Columns) {
 			kept := make([]int, 0, end-first+1)
 			for local := first; local <= end; local++ {
-				kept = append(kept, g.selectedColumn(local))
+				n := g.selectedColumn(local)
+				if g.projected(n) {
+					return nil
+				}
+				kept = append(kept, n)
 			}
 			slices.Sort(kept)
 			return kept

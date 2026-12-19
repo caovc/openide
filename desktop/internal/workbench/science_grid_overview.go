@@ -78,13 +78,16 @@ func (o *gridOverview) filter(g *scienceGrid, opening bool) int {
 		o.arrange(g)
 		return 0
 	}
-	picked := -1
+	picked, active := -1, 0
+	if g.active > 0 && g.active <= gridFieldCount(g.page) {
+		active = gridFieldNumber(g.page, g.active)
+	}
 	for index, col := range columns {
 		if query != "" && !strings.Contains(strings.ToLower(col.Name), query) &&
 			!strings.Contains(strings.ToLower(col.Label), query) {
 			continue
 		}
-		if index+1+offset == g.active+g.page.ColumnOffset && g.active != 0 {
+		if index+1+offset == active {
 			picked = index
 		}
 		o.matches = append(o.matches, index)

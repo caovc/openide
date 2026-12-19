@@ -121,6 +121,39 @@ Check(!failed.Ok && inaccessible is { BasicQueries: 1, CountQueries: 0, DataQuer
     "Do not guess ordinals or fetch records when the names and types cannot be read.");
 Console.WriteLine("PASS SAS page metadata, column offsets, bounded reads and dictionary fallback");
 
+var pricePin = new PinRequest(1, new Variable("Price", "numeric", "Price per unit", 8, "DOLLAR10.2"));
+var regionPin = new PinRequest(5, new Variable("Region", "character", "", 8, ""));
+var (pinned, projected) = Table(new { pinColumns = new[] { regionPin, pricePin }, sortColumn = 1, descending = true },
+    new FakeWorkspace(wide: true) { TotalRows = 2, PageRows = [["Amy", "West", "9"], ["Léa", "  ", "1"]] });
+Check(pinned is { Ok: true, Table: { PinVersion: 1, ColumnOffset: 1, Columns: [{ Name: "Customer" }],
+    Rows: [["Amy"], ["Léa"]], PinColumns: [
+        { Column: 5, Field.Name: "Region", Values: ["West", null] },
+        { Column: 1, Field.Name: "Price", Values: ["9", "1"] }
+    ] } } && projected is { CountQueries: 1, DataQueries: 1, SchemaQueries: 1 } &&
+    projected.Fetch.Sql.StartsWith("select 'Customer'n, 'Region'n, 'Price'n from WORK.'sales'n") &&
+    projected.Fetch.Sql.EndsWith("order by missing('Price'n) asc, 'Price'n desc"), "One sorted projection must preserve both windows and SAS missing values.");
+var (moved, protectedSource) = Table(new {
+    pinColumns = new[] { pricePin with { Field = pricePin.Field with { Name = "Price';run;" } }, regionPin with { Column = 2 } }
+});
+Check(moved is { Ok: true, Table.PinColumns: null } && protectedSource.DataQueries == 1 &&
+    !protectedSource.Fetch.Sql.Contains("Price"), "Mismatched pins must not change the SELECT.");
+var (bounded, _) = Table(new { pinColumns = new[] { regionPin } },
+    new FakeWorkspace(wide: true) { TotalRows = 1, PageRows = [["Bob", new string('保', 200000)]] });
+Check(bounded is { Ok: true, Table: { Rows: [["Bob"]], PinColumns: null } }, "Bound escaped pin payloads independently of the visible page.");
+var (duplicatePins, invalid) = Table(new { pinColumns = new[] { pricePin, pricePin } });
+Check(!duplicatePins.Ok && invalid.DataQueries == 0, "Duplicate reference ordinals cannot expand a query.");
+var (fullWidth, _) = Table(new { columnOffset = 0, columnLimit = 100, pinColumns = new[] {
+    new PinRequest(101, new Variable("V101","numeric","",8,"")) } },
+    new FakeWorkspace { TotalRows = 1, VariableRows = Enumerable.Range(1, 101)
+        .Select(i => new string?[] { $"V{i}", "num", "", "8", "" }).ToList(), PageRows = [new string?[100]] });
+Check(fullWidth is { Ok: true, Table: { Columns.Length: 100, PinColumns: null } },
+    "Additional fields must fit inside the existing 100-column budget.");
+var (fullFrame, _) = Table(new { pinColumns = new[] { regionPin } },
+    new FakeWorkspace(wide: true) { TotalRows = 1, PageRows = [[new string('x', 16_300_000), new string('保', 100000)]] });
+Check(fullFrame is { Ok: true, Table: { Rows: [[{Length: 16_300_000}]], PinColumns: null } },
+    "Drop optional pins if escaping would invalidate the primary frame.");
+Console.WriteLine("PASS SAS guarded same-query column pins, stale metadata and byte limits");
+
 var (blanks, pageSource) = Table(new { columnOffset = 2, columnLimit = 3, offset = 1, limit = 4 },
     new FakeWorkspace(wide: true) { TotalRows = 5, PageRows = [
         ["", "", "   "], [" ", "  ", null], [" \t ", "0", "\u00a0"], [" A ", null, "\r\n"]

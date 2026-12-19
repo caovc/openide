@@ -144,7 +144,7 @@ func (a *App) gridContextMenu(c ui.C, g *scienceGrid, grid ui.Box, controls grid
 			return
 		}
 		m.source = g.page
-		if m.row >= 0 && m.column > 0 && g.selected.Has(m.row) &&
+		if m.row >= 0 && m.column > 0 && !g.projected(m.column) && g.selected.Has(m.row) &&
 			(g.selected.Len() > 1 || g.cells.anchorColumn != 0 && g.cells.anchorColumn != g.active) {
 			m.keep = g.gridKeepRule(m, a.gridUsingSAS())
 		}
@@ -170,8 +170,10 @@ func (a *App) gridContextMenu(c ui.C, g *scienceGrid, grid ui.Box, controls grid
 			a.gridRowMenu(c, menu, g, m.row)
 		case m.row < 0:
 			a.gridColumnMenu(c, menu, g, m.column)
-			g.gridValueLabelMenu(menu, m.column)
-			a.gridScaleMenu(menu, g, m.column, send)
+			if !g.projected(m.column) {
+				g.gridValueLabelMenu(menu, m.column)
+				a.gridScaleMenu(menu, g, m.column, send)
+			}
 		default:
 			if level, ok := a.gridDrillTarget(g, m.row, m.column); ok {
 				if menu.Item(i18n.Shared(g.language, "desktop.science.grid.drill.open")).Icon(icons.ListTree).
@@ -180,6 +182,17 @@ func (a *App) gridContextMenu(c ui.C, g *scienceGrid, grid ui.Box, controls grid
 				}
 			}
 			a.gridCellMenu(c, menu, g, m, width)
+		}
+		if g.projected(m.column) {
+			menu.Separator()
+			if menu.Item(g.referenceLabel(m.column)).Icon(icons.CornerDownRight).Disabled(g.scrollPending()).Clicked() {
+				g.goToPinnedField(m.column, send)
+			}
+			g.gridFreezeMenu(menu, m.column)
+			if m.row >= 0 {
+				g.gridFreezeRowMenu(menu, m.row)
+			}
+			return
 		}
 		if m.column > 0 {
 			g.gridHideMenu(menu, m.column)
@@ -232,7 +245,7 @@ func (a *App) gridRowMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, row int) {
 
 func (a *App) gridColumnMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, column int) {
 	lang := g.language
-	name := g.page.Columns[column-1].Name
+	name := gridField(g.page, column).Name
 	if menu.Item(i18n.Shared(lang, "desktop.science.grid.context.copyColumn")).Icon(icons.Copy).Disabled(name == "").Clicked() {
 		a.copyMenuText(name)
 	}
@@ -246,14 +259,14 @@ func (a *App) gridColumnMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, column 
 		g.widths[column] = 0
 		g.measured = false
 	}
-	if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.columnFilter")).Icon(icons.ListFilter).Clicked() {
+	if !g.projected(column) && menu.Item(i18n.Shared(lang, "desktop.scienceGrid.columnFilter")).Icon(icons.ListFilter).Clicked() {
 		g.openColumnQuery(column)
 	}
 }
 
 func (a *App) gridCellMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, m *gridContext, width float32) {
 	lang := g.language
-	if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.copyCell")).Icon(icons.Copy).Disabled(m.column > len(g.page.Rows[m.row])).Clicked() {
+	if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.copyCell")).Icon(icons.Copy).Disabled(!g.projected(m.column) && m.column > len(g.page.Rows[m.row])).Clicked() {
 		if value := g.raw(m.row, m.column); value != nil {
 			a.copyMenuText(*value)
 		} else {
@@ -278,6 +291,9 @@ func (a *App) gridCellMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, m *gridCo
 	if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.details")).Icon(icons.PanelRight).Keys(0, "enter").Clicked() {
 		g.startCells(m.row, m.column, false)
 		g.showDetail()
+	}
+	if g.projected(m.column) {
+		return
 	}
 	menu.Separator()
 	if m.keep != nil {

@@ -76,7 +76,7 @@ func (g *scienceGrid) captureTranspose() gridTranspose {
 		return gridTranspose{notice: gridTransposeNoticeNeedRange}
 	}
 	left, right := g.cellColumns()
-	if left < 1 || right > len(g.page.Columns) || right < left || right >= len(g.titles) {
+	if left < 1 || right > gridFieldCount(g.page) || right < left || right >= len(g.titles) {
 		return gridTranspose{notice: gridTransposeNoticeNeedRange}
 	}
 	nRows, nCols := hi-lo+1, right-left+1

@@ -81,3 +81,74 @@ func TestVisualScienceGridPins(t *testing.T) {
 		})
 	}
 }
+
+func TestVisualScienceGridProjections(t *testing.T) {
+	dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR")
+	if dir == "" {
+		t.Skip("set LITHE_VISUAL_OUTPUT_DIR")
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name          string
+		lang          i18n.Language
+		dark          bool
+		width, height int
+	}{
+		{"light-en", i18n.English, false, 740, 510},
+		{"dark-zh", i18n.Chinese, true, 570, 490},
+		{"narrow-zh", i18n.Chinese, false, 295, 490},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := projectedPinGrid(tc.lang, tc.dark)
+			g := &f.tab.grid
+			g.toggleFrozenRow(1)
+			window, err := headless.Open(ui.Configure(f.page, app.Config{Width: tc.width, Height: tc.height}), nil, headless.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(window.Close)
+			d := window.Driver()
+			shot := func(name string) {
+				t.Helper()
+				if err := d.Move(1, 1); err != nil {
+					t.Fatal(err)
+				}
+				analysisPaint(t, d)
+				if err := window.Screenshot(filepath.Join(dir, "science-grid-references-"+tc.name+"-"+name+".png")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			analysisPaint(t, d)
+			g.startCells(0, 3, false)
+			g.extendCells(0, 1)
+			shot("selection")
+			g.state.Scroll.ScrollToX(0)
+			analysisPaint(t, d)
+			header, ok := g.headerRect(3)
+			if !ok {
+				t.Fatal("missing source reference")
+			}
+			if err := d.ClickButton(header.X+19, center(header).Y, gfx.PointerButtonSecondary); err != nil {
+				t.Fatal(err)
+			}
+			analysisPaint(t, d)
+			gridScrollHit(t, d, g.referenceLabel(3))
+			shot("menu")
+			if err := d.Key(gfx.KeyEscape, 0); err != nil {
+				t.Fatal(err)
+			}
+			analysisPaint(t, d)
+			unavailable := *g.page
+			unavailable.PinColumns = nil
+			unavailable.PinVersion = 0
+			g.accept(&unavailable, g.request, tc.lang)
+			analysisPaint(t, d)
+			shot("unavailable")
+			if len(f.sent) != 0 || g.pinWarning == "" {
+				t.Fatal("missing references lost the fallback notice or triggered a read")
+			}
+		})
+	}
+}

@@ -479,6 +479,7 @@ func (c *Client) exchangeInteractive(req Request, output func(string), input fun
 		if err := validate(c.dir, &result.Response); err != nil {
 			return Response{}, err
 		}
+		req.acceptTablePins(result.Table)
 		c.allowPlotRequests = result.AllowAutoRefresh
 		if c.ark != nil && req.Op == "stop" && result.OK {
 			c.ark.ready.Store(false)

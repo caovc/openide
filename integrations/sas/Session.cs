@@ -8,7 +8,11 @@ namespace OpenIDE.Sas;
 internal sealed record Request(long Id, string Op, string? Code, string? Name, string? Query,
     int Offset = 0, int Limit = 100, int ColumnOffset = 0, int ColumnLimit = 30,
     int SortColumn = 0, bool Descending = false, SortKey[]? SortKeys = null, ColumnFilter[]? Filters = null,
-    bool Html = false, int ValueColumn = 0, string? ValueSearch = null, ColumnGuard[]? ColumnGuards = null);
+    bool Html = false, int ValueColumn = 0, string? ValueSearch = null, ColumnGuard[]? ColumnGuards = null,
+    PinRequest[]? PinColumns = null);
+
+internal sealed record PinRequest(int Column, Variable Field);
+internal sealed record PinValues(int Column, Variable Field, string?[] Values);
 
 internal sealed record ColumnGuard(int Column, string Name, string Type, string? Format = null, bool Nested = false,
     bool Paused = false);
@@ -23,7 +27,7 @@ internal sealed record DataSet(string Name, string Type, string Summary, long Ro
     bool Table = true, bool Widget = false);
 internal sealed record Page(string Name, Variable[] Columns, List<string?[]> Rows,
     long Total, int TotalColumns, int Offset, int ColumnOffset, int[]? RejectedColumns = null,
-    long? SourceTotal = null, int QueryVersion = 0);
+    long? SourceTotal = null, int QueryVersion = 0, int? PinVersion = null, PinValues[]? PinColumns = null);
 
 internal sealed record Reply(long Id, bool Ok = true, string? Error = null, string? Output = null,
     string? Log = null, List<DataSet>? Objects = null, Page? Table = null, string[]? Plots = null,
@@ -89,6 +93,8 @@ internal static class Session
                 var json = JsonSerializer.Serialize(reply, Wire);
                 // System.Text.Json's default encoder escapes non-ASCII characters.
                 // Include the platform line terminator in the desktop's frame limit.
+                if (reply.Table is { PinVersion: not null } page && json.Length + output.NewLine.Length > 16 * 1024 * 1024)
+                    json = JsonSerializer.Serialize(reply with { Table = page with { PinVersion = null, PinColumns = null } }, Wire);
                 if (json.Length + output.NewLine.Length > 16 * 1024 * 1024)
                     json = JsonSerializer.Serialize(new Reply(reply.Id, false,
                         Message("SAS result exceeds 16 MiB.", "SAS 结果超过了 16 MiB。")), Wire);
@@ -414,6 +420,52 @@ internal static class Session
         return rejected.Count > 0 ? rejected.ToArray() : null;
     }
 
+    // Read pinned references with the ordinary SELECT. A second query
+    // cannot safely reconstruct the same order in a changing workspace.
+    private static PinRequest[] Pins(Variable[] fields, Request request, int width, int limit)
+    {
+        if (request.PinColumns is not { Length: > 0 } requested) return [];
+        if (requested.Length > 32) throw InvalidTableRequest();
+        var seen = new HashSet<int>();
+        var valid = new List<PinRequest>();
+        var capacity = Math.Min(100, 25000 / Math.Max(1, limit)) - width;
+        long budget = 1024 * 1024;
+        foreach (var pin in requested)
+        {
+            if (pin is null || pin.Field is null || pin.Column <= 0 || !seen.Add(pin.Column))
+                throw InvalidTableRequest();
+            if (valid.Count >= capacity || pin.Column > fields.Length ||
+                pin.Column > request.ColumnOffset && pin.Column <= request.ColumnOffset + width) continue;
+            var current = fields[pin.Column - 1];
+            if (current.Ambiguous == true || current != pin.Field) continue;
+            var expected = (long)limit * Math.Max(32, current.Length);
+            if (expected > budget) continue;
+            budget -= expected;
+            valid.Add(new PinRequest(pin.Column, current));
+        }
+        return valid.ToArray();
+    }
+
+    private static PinValues[]? SplitPins(PinRequest[] pins, int width, List<string?[]> rows)
+    {
+        if (pins.Length == 0) return null;
+        if (rows.Any(row => row.Length != width + pins.Length)) throw InvalidTableRequest();
+        var budget = 1024 * 1024 - 2;
+        var result = new List<PinValues>();
+        for (var i = 0; i < pins.Length; i++)
+        {
+            var cells = rows.Select(row => row[width + i]).ToArray();
+            if (cells.Sum(value => (long)(value?.Length ?? 0)) > budget) continue;
+            var item = new PinValues(pins[i].Column, pins[i].Field, cells);
+            var bytes = JsonSerializer.Serialize(item, Wire).Length + 1;
+            if (bytes > budget) continue;
+            budget -= bytes;
+            result.Add(item);
+        }
+        for (var i = 0; i < rows.Count; i++) rows[i] = rows[i][..width];
+        return result.Count > 0 ? result.ToArray() : null;
+    }
+
     private static Page ReadTable(IWorkspace workspace, Request request)
     {
         var table = DataSetName(request.Name);
@@ -434,23 +486,26 @@ internal static class Session
         var count = workspace.Query("select count(*)" + from, 0, 1);
         var total = long.Parse(count.Single()[0]!, CultureInfo.InvariantCulture);
         var columns = fields.Skip(request.ColumnOffset).Take(request.ColumnLimit).ToArray();
-        var select = string.Join(", ", columns.Select(c => Identifier(c.Name)));
         // A user can replace the data set between page requests. Keep even an
         // empty trailing page within the dimensions advertised to the desktop.
         var offset = (int)Math.Min(request.Offset, total);
         var limit = (int)Math.Min(request.Limit, total - offset);
+        var pins = rejected == null ? Pins(fields, request, columns.Length, limit) : [];
+        var selected = pins.Length == 0 ? columns : columns.Concat(pins.Select(pin => pin.Field)).ToArray();
+        var select = string.Join(", ", selected.Select(c => Identifier(c.Name)));
         var rows = limit == 0 ? [] : workspace.Query($"select {select}{from}{order}", offset, limit);
         // SAS treats a blank character value as missing. COM may already have
         // stripped all ASCII padding, leaving an empty string in its place.
         foreach (var row in rows)
         {
-            for (var i = 0; i < Math.Min(row.Length, columns.Length); i++)
-                if (columns[i].Type == "character" && row[i] is string value && value.AsSpan().Trim(' ').IsEmpty)
+            for (var i = 0; i < Math.Min(row.Length, selected.Length); i++)
+                if (selected[i].Type == "character" && row[i] is string value && value.AsSpan().Trim(' ').IsEmpty)
                     row[i] = null;
         }
         // COUNT(*) on filtered rows tells us nothing about the unfiltered
         // view. Avoid an additional full scan or stale catalog estimates.
         return new Page(request.Name!, columns, rows, total, fields.Length, offset, request.ColumnOffset, rejected,
-            SourceTotal: where.Length == 0 ? total : null, QueryVersion: 1);
+            SourceTotal: where.Length == 0 ? total : null, QueryVersion: 1, PinVersion: 1,
+            PinColumns: SplitPins(pins, columns.Length, rows));
     }
 }

@@ -8,7 +8,7 @@ import (
 )
 
 // A record field is one column of the open row. Local is the 1-based index
-// inside the loaded window, or 0 when that column is only known from the
+// of a loaded field or pinned reference, or 0 when the field is only in the
 // catalog. Value is set only for a loaded cell; an unread column stays empty
 // instead of borrowing another row or another window.
 type gridRecordField struct {
@@ -19,17 +19,18 @@ type gridRecordField struct {
 	Loaded, Missing bool
 }
 
-// recordFields matches column names and labels. An empty query stays inside
-// the loaded window. A catalog that still describes this page can name
-// columns outside that window, but it does not supply their values.
+// recordFields matches names and labels. Without a query, list the loaded
+// window and active references. The catalog can name other fields but never
+// supplies their values.
 func (g *scienceGrid) recordFields(query string) []gridRecordField {
 	if g == nil || g.page == nil {
 		return nil
 	}
 	query = strings.TrimSpace(query)
-	columns, offset := g.page.Columns, g.page.ColumnOffset
-	if query != "" && gridCatalogMatches(g.catalog.columns, g.page) {
-		columns, offset = g.catalog.columns, 0
+	catalog := query != "" && gridCatalogMatches(g.catalog.columns, g.page)
+	count := gridFieldCount(g.page)
+	if catalog {
+		count = len(g.catalog.columns)
 	}
 	folded := strings.ToLower(query)
 	exact := 0
@@ -41,8 +42,21 @@ func (g *scienceGrid) recordFields(query string) []gridRecordField {
 	}
 	row := g.currentRow()
 	var out []gridRecordField
-	for index, col := range columns {
-		number := offset + index + 1
+	for index := range count {
+		var col datasession.Column
+		var number int
+		local := index + 1
+		if catalog {
+			number = index + 1
+			col = g.catalog.columns[index]
+			local = number - g.page.ColumnOffset
+		} else {
+			if g.projected(local) && !g.columnShown(local) {
+				continue
+			}
+			col = gridField(g.page, local)
+			number = gridFieldNumber(g.page, local)
+		}
 		if query != "" {
 			if exact > 0 {
 				if number != exact {
@@ -53,11 +67,16 @@ func (g *scienceGrid) recordFields(query string) []gridRecordField {
 				continue
 			}
 		}
+		if catalog && (local < 1 || local > len(g.page.Columns)) {
+			local = gridProjectedSlot(g.page, gridColumnPin{absolute: number, field: col})
+			if local > 0 && !g.columnShown(local) {
+				local = 0
+			}
+		}
 		col.Label = strings.TrimSpace(col.Label)
 		field := gridRecordField{Column: col, Number: number}
-		local := number - g.page.ColumnOffset - 1
-		if local >= 0 && local < len(g.page.Columns) {
-			field.Local = local + 1
+		if local > 0 {
+			field.Local = local
 			if row >= 0 && row < g.Len() {
 				field.Loaded = true
 				if raw := g.raw(row, field.Local); raw == nil {
@@ -116,7 +135,7 @@ func (g *scienceGrid) closeDetail() {
 	g.inspecting = false
 	g.detail.outside = false
 	g.detail.outsideNumber = 0
-	if g.page == nil || column < 1 || row < 0 || row >= g.Len() || column >= len(g.columns) {
+	if g.page == nil || column < 1 || row < 0 || row >= g.Len() || column >= len(g.columns) || g.projected(column) && !g.columnShown(column) {
 		return
 	}
 	g.startCells(row, column, true)

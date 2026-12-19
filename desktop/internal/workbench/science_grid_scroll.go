@@ -384,7 +384,7 @@ func gridSourceOverlap(old, next *datasession.Table) bool {
 func sameGridOverlap(old, next *datasession.Table) bool {
 	first := max(old.Offset, next.Offset)
 	end := min(old.Offset+len(old.Rows), next.Offset+len(next.Rows))
-	if first >= end || !gridSourceOverlap(old, next) {
+	if first >= end || !gridSourceOverlap(old, next) || !sameGridPinOverlap(old, next, first, end) {
 		return false
 	}
 	for i := first; i < end; i++ {
@@ -558,7 +558,7 @@ func (g *scienceGrid) acceptArrivedPage(tab *scienceTableTab, lang i18n.Language
 		hold = false
 	}
 	g.accept(page, request, lang)
-	tab.request.SourceRow, tab.request.SourceColumn = 0, 0
+	tab.request.SourceRow, tab.request.SourceColumn, tab.request.PinColumns = 0, 0, nil
 	if !hold || g.page == nil || page != g.page || top < g.page.Offset || top >= g.page.Offset+g.Len() {
 		return
 	}
@@ -647,6 +647,8 @@ func (tab *scienceTableTab) receiveScrollRows(req datasession.Request, r datases
 		merged.RowNames = make([]string, end-start)
 	}
 	merged.CellDetails = nil
+	merged.PinColumns = mergeGridPins(old, part, start, end)
+	merged.PinVersion = part.PinVersion
 	var reusePreviews bool
 	merged.ValueLabels, reusePreviews = g.mergedValueLabels(part, start, end)
 	previews := make([][]string, end-start)
@@ -685,6 +687,16 @@ func (tab *scienceTableTab) acceptScrollWindow(page *datasession.Table, previews
 			bodyDelta++
 		}
 		g.frozenRow = 0
+	}
+	if !sameGridPinLayout(g.page, page) {
+		if g.dropProjectedSelection(true) {
+			current = -1
+		}
+		g.retainColumnPins(page)
+		g.fixedCount = 0
+		g.display, g.displayOf = g.display[:0], g.displayOf[:0]
+		g.configureGridColumns(page, g.language)
+		previews = make([][]string, len(page.Rows))
 	}
 	g.page, g.previews = page, previews
 	g.loadValueLabels(page, false)
