@@ -41,6 +41,16 @@
       "platforms": ["desktop"]
     },
     {
+      "id": "desktop.science.grid.exportPreview.encodingSingle",
+      "description": "One-column CSV and TSV files quote empty strings and missing cells to preserve blank records",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.exportPreview.encodingScope",
+      "description": "The option to distinguish empty strings from missing values applies to multi-column files only",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.grid.exportPreview.duplicates",
       "description": "Heading for duplicate export headers listed by absolute column",
       "platforms": ["desktop"]
@@ -122,6 +132,8 @@
       "desktop.science.grid.exportPreview.matching": "All matching",
       "desktop.science.grid.exportPreview.count": "{rows} rows × {columns} columns",
       "desktop.science.grid.exportPreview.encoding": "Empty strings and missing values are both written as empty fields. The file cannot tell them apart.",
+      "desktop.science.grid.exportPreview.encodingSingle": "In a one-column file, empty strings and missing values both use \"\" so readers keep every row.",
+      "desktop.science.grid.exportPreview.encodingScope": "Requires at least two file columns.",
       "desktop.science.grid.exportPreview.duplicates": "Duplicate headers, in absolute column order",
       "desktop.science.grid.exportPreview.duplicate": "Column {column} · {header}",
       "desktop.science.grid.exportPreview.unique": "Headers are unique in absolute column order.",
@@ -144,6 +156,8 @@
       "desktop.science.grid.exportPreview.matching": "全部匹配",
       "desktop.science.grid.exportPreview.count": "{rows} 行 × {columns} 列",
       "desktop.science.grid.exportPreview.encoding": "空字符串和缺失值都会写成空字段，文件里无法区分。",
+      "desktop.science.grid.exportPreview.encodingSingle": "单列文件中，空字符串和缺失值都写成两个双引号，以免读入时跳过空行。",
+      "desktop.science.grid.exportPreview.encodingScope": "至少导出两列时生效，行名也算一列。",
       "desktop.science.grid.exportPreview.duplicates": "重复的表头，按绝对列序",
       "desktop.science.grid.exportPreview.duplicate": "第 {column} 列 · {header}",
       "desktop.science.grid.exportPreview.unique": "按绝对列序，表头没有重复。",

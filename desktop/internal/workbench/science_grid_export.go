@@ -2,7 +2,6 @@ package workbench
 
 import (
 	"context"
-	"encoding/csv"
 	"errors"
 	"os"
 	"strconv"
@@ -87,36 +86,6 @@ func (g *scienceGrid) selection() *gridSelection {
 	return s
 }
 
-// Protect spreadsheet text from formula evaluation by default. Signed
-// numeric data stays numeric; raw export and clipboard keep original text.
-func spreadsheetText(value string) string {
-	text := strings.TrimLeft(value, " ")
-	if text == "" || !strings.ContainsRune("=+-@\t\r\n", rune(text[0])) {
-		return value
-	}
-	if text[0] == '+' || text[0] == '-' {
-		if _, err := strconv.ParseFloat(text, 64); err == nil {
-			return value
-		}
-	}
-	return "'" + value
-}
-
-// csvField encodes one field the way encoding/csv would, without the record newline.
-func csvField(delimiter rune, field string) (string, error) {
-	var buf strings.Builder
-	writer := csv.NewWriter(&buf)
-	writer.Comma = delimiter
-	if err := writer.Write([]string{field}); err != nil {
-		return "", err
-	}
-	writer.Flush()
-	if err := writer.Error(); err != nil {
-		return "", err
-	}
-	return strings.TrimSuffix(buf.String(), "\n"), nil
-}
-
 func recordQuotesEmpty(quote []bool) bool {
 	for _, on := range quote {
 		if on {
@@ -126,32 +95,15 @@ func recordQuotesEmpty(quote []bool) bool {
 	return false
 }
 
-// quotedEmptyRecord quotes only the marked empty strings. Other fields,
-// including a blank missing cell, keep encoding/csv's usual form.
-func quotedEmptyRecord(delimiter rune, record []string, quote []bool) (string, error) {
-	var line strings.Builder
-	for i, field := range record {
-		if i > 0 {
-			line.WriteRune(delimiter)
-		}
-		if i < len(quote) && quote[i] && field == "" {
-			line.WriteString(`""`)
-			continue
-		}
-		encoded, err := csvField(delimiter, field)
-		if err != nil {
-			return "", err
-		}
-		line.WriteString(encoded)
-	}
-	line.WriteByte('\n')
-	return line.String(), nil
+func (s *gridSelection) encode(ctx context.Context, delimiter rune, headers, safe bool) (string, error) {
+	return s.encodeLimit(ctx, delimiter, headers, safe, 0)
 }
 
-func (s *gridSelection) encode(ctx context.Context, delimiter rune, headers, safe bool) (string, error) {
-	var output strings.Builder
-	writer := csv.NewWriter(&output)
-	writer.Comma = delimiter
+func (s *gridSelection) encodeLimit(ctx context.Context, delimiter rune, headers, safe bool, limit int) (string, error) {
+	writer, err := newGridCSVText(delimiter, limit)
+	if err != nil {
+		return "", err
+	}
 	end := s.end
 	if end == 0 {
 		end = len(s.page.Columns)
@@ -167,38 +119,6 @@ func (s *gridSelection) encode(ctx context.Context, delimiter rune, headers, saf
 	if s.distinguishEmpty {
 		quoteEmpty = make([]bool, len(record))
 	}
-	write := func() error {
-		if safe {
-			for i, value := range record {
-				record[i] = spreadsheetText(value)
-			}
-		}
-		// csv.Writer emits a bare newline for one empty field, which CSV
-		// readers skip. Flush earlier records before quoting this one.
-		// A one-column missing value and a one-column empty string both
-		// stay quoted here so the row is kept.
-		if len(record) == 1 && record[0] == "" {
-			writer.Flush()
-			if err := writer.Error(); err != nil {
-				return err
-			}
-			output.WriteString("\"\"\n")
-			return nil
-		}
-		if recordQuotesEmpty(quoteEmpty) {
-			writer.Flush()
-			if err := writer.Error(); err != nil {
-				return err
-			}
-			line, err := quotedEmptyRecord(writer.Comma, record, quoteEmpty)
-			if err != nil {
-				return err
-			}
-			output.WriteString(line)
-			return nil
-		}
-		return writer.Write(record)
-	}
 	if headers {
 		if s.includeRowNames {
 			record[0] = "row.names"
@@ -206,8 +126,8 @@ func (s *gridSelection) encode(ctx context.Context, delimiter rune, headers, saf
 		for i, column := range s.page.Columns[s.first:end] {
 			record[prefix+i] = exportColumnHeader(column, s.labels)
 		}
-		if err := write(); err != nil {
-			return "", err
+		if !writer.record(record, quoteEmpty, safe) {
+			return writer.output.String(), nil
 		}
 	}
 	for _, row := range s.rows {
@@ -228,12 +148,11 @@ func (s *gridSelection) encode(ctx context.Context, delimiter rune, headers, saf
 				}
 			}
 		}
-		if err := write(); err != nil {
-			return "", err
+		if !writer.record(record, quoteEmpty, safe) {
+			return writer.output.String(), nil
 		}
 	}
-	writer.Flush()
-	return output.String(), writer.Error()
+	return writer.output.String(), nil
 }
 
 func (g *scienceGrid) selectionTSV() (string, error) {
@@ -340,12 +259,12 @@ func (a *App) exportFrozenSelection(g *scienceGrid, s *gridSelection, delimiter 
 				a.notifyError(i18n.SharedFormat(a.language(), "desktop.scienceGrid.exportFailed", map[string]string{"reason": treeErrorReason(err)}))
 				return
 			}
-			count := map[string]string{"count": strconv.Itoa(len(s.rows))}
+			count := strconv.Itoa(len(s.rows))
 			if neutral {
-				a.notifySuccess(i18n.SharedFormat(a.language(), "desktop.science.grid.exportPreview.saved", count))
+				a.notifySuccess(i18n.SharedFormat(a.language(), "desktop.science.grid.exportPreview.saved", map[string]string{"count": count}))
 				return
 			}
-			a.notifySuccess(i18n.SharedFormat(a.language(), "desktop.scienceGrid.exported", count))
+			a.notifySuccess(i18n.SharedFormat(a.language(), "desktop.scienceGrid.exported", map[string]string{"count": count}))
 		}
 	})
 }

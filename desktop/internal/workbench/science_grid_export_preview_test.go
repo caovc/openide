@@ -300,6 +300,7 @@ func TestScienceGridExportPreviewLabels(t *testing.T) {
 			t.Fatalf("label export read #%d: %+v", calls, q)
 		}
 		copy := *source
+		copy.ExportRevision = "r1"
 		return &copy, nil
 	}
 	path := filepath.Join(t.TempDir(), "labels.csv")
@@ -368,4 +369,56 @@ func TestScienceGridExportPreviewDialog(t *testing.T) {
 		shown.WriteByte('\n')
 	}
 	t.Fatalf("export preview did not show %q\n%s", header, shown.String())
+}
+
+func TestScienceGridExportPreviewEncoding(t *testing.T) {
+	empty, first, last := "", "A", "B"
+	g := previewGrid(&datasession.Table{
+		Name: "example", Total: 2, TotalColumns: 2, QueryVersion: 1,
+		Columns:  []datasession.Column{{Name: "id", Type: "character"}, {Name: "note", Type: "character"}},
+		Rows:     [][]*string{{&first, &empty}, {&last, nil}},
+		RowNames: []string{"r1", "r2"},
+	})
+	g.startCells(0, 2, false)
+	g.extendCells(1, 2)
+	g.export.omitHeaders = true
+	check := func(columns int, key, csv string) {
+		t.Helper()
+		plan := g.exportPreviewPlan(true)
+		want := csv
+		if g.export.preview.tsv {
+			want = strings.ReplaceAll(csv, ",", "\t")
+		}
+		if plan.columns != columns || plan.preview != want || plan.block != gridExportReady {
+			t.Fatalf("expected %d fields and %q, got %+v", columns, want, plan)
+		}
+		for _, lang := range []i18n.Language{i18n.English, i18n.Chinese} {
+			want := i18n.Shared(lang, key)
+			if got := plan.encodingHint(lang, g.export.distinguishEmpty); got != want || got == "" {
+				t.Fatalf("encoding note = %q, want %q", got, want)
+			}
+		}
+	}
+	const single = "desktop.science.grid.exportPreview.encodingSingle"
+	const same = "desktop.science.grid.exportPreview.encoding"
+	const separate = "desktop.scienceGrid.distinguishEmptyHint"
+	for _, tsv := range []bool{false, true} {
+		g.export.preview.tsv = tsv
+		g.export.preview.scope = gridExportScopeSelection
+		g.export.includeRowNames = false
+		g.export.distinguishEmpty = false
+		check(1, single, "\"\"\n\"\"\n")
+		g.export.distinguishEmpty = true
+		check(1, single, "\"\"\n\"\"\n")
+		g.export.includeRowNames = true
+		check(2, separate, "r1,\"\"\nr2,\n")
+		g.export.distinguishEmpty = false
+		check(2, same, "r1,\nr2,\n")
+		g.export.includeRowNames = false
+		g.export.preview.scope = gridExportScopeLoaded
+		check(2, same, "A,\nB,\n")
+		g.export.preview.scope = gridExportScopeMatching
+		g.export.distinguishEmpty = true
+		check(2, separate, "A,\"\"\nB,\n")
+	}
 }

@@ -1697,6 +1697,136 @@ test("a task callback can change an S3 sort key without replacing the table", t 
   assert.deepEqual(changed.table.rows, [["3", "1"]]);
 });
 
+test("only consecutive stable export windows share the same table revision", t => {
+  const { run } = fixture(t);
+  const window = { op: "table", name: "x", stableOnly: true, exportWindow: true, columnLimit: 1 };
+  const [setup, first, other, changedByRead, changed, next, normal, again, unsafe, read] = run(
+    execute([
+      'x <- data.frame(id=c("alice","bob"), mid=0L, result=c("A","B"))',
+      'y <- x; class(y) <- c("trigger","data.frame")',
+      'registerS3method("[[", "trigger", function(x,i,...) {',
+      '  assign("x",data.frame(id=c("bob","alice"),mid=0L,result=c("B","A")),envir=.GlobalEnv)',
+      '  .subset2(x,i)',
+      '}, envir=baseenv())',
+      'reads <- 0L; makeActiveBinding("active",function(){ reads <<- reads+1L; x },.GlobalEnv)',
+    ].join("\n")),
+    window, { ...window, columnOffset: 1 },
+    { op: "columnValues", name: "y", valueColumn: 1 },
+    { ...window, columnOffset: 2 }, { ...window, offset: 1 },
+    { ...window, exportWindow: false }, window,
+    { ...window, name: "active", stableOnly: false }, execute("cat(reads)"),
+  );
+  for (const r of [setup, first, other, changedByRead, changed, next, normal, again, read]) assert.ok(r.ok, r.error);
+  assert.ok(first.table.exportRevision);
+  assert.equal(first.table.exportRevision, other.table.exportRevision);
+  assert.notEqual(changed.table.exportRevision, first.table.exportRevision);
+  assert.equal(changed.table.exportRevision, next.table.exportRevision);
+  assert.equal(normal.table.exportRevision, undefined);
+  assert.notEqual(again.table.exportRevision, next.table.exportRevision);
+  assert.equal(unsafe.ok, false);
+  assert.equal(read.output, "0");
+});
+
+test("an export captures external S3 columns once even if its sort key changes between windows", t => {
+  const { run } = fixture(t);
+  const page = { op: "table", name: "x", sortColumn: 2, stableOnly: true,
+    exportWindow: true, limit: 2, columnLimit: 3 };
+  const [setup, first, second, fresh] = run(
+    execute([
+      'x <- data.frame(id=1:4,k=1:4,val=1:4); class(x) <- c("dynamic","data.frame")',
+      'sortkey <- 1:4; value <- 11:14',
+      'registerS3method("[[", "dynamic", function(x,i,...) {',
+      '  if(i==2L) return(get("sortkey",.GlobalEnv))',
+      '  if(i==3L) {',
+      '    out <- get("value",.GlobalEnv)',
+      '    assign("sortkey",4:1,.GlobalEnv); assign("value",14:11,.GlobalEnv); return(out)',
+      '  }',
+      '  .subset2(x,i)',
+      '}, envir=baseenv())',
+      'invisible(addTaskCallback(function(...) TRUE))',
+    ].join("\n")),
+    { ...page, exportStart: true }, { ...page, offset: 2 }, { ...page, exportStart: true },
+  );
+  for (const r of [setup, first, second, fresh]) assert.ok(r.ok, r.error);
+  assert.deepEqual(first.table.sourceRows, [1,2]);
+  assert.deepEqual(second.table.sourceRows, [3,4]);
+  assert.deepEqual(second.table.rows, [["3","3","13"],["4","4","14"]]);
+  assert.equal(first.table.exportRevision, second.table.exportRevision);
+  assert.notEqual(first.table.exportRevision, fresh.table.exportRevision);
+  assert.deepEqual(fresh.table.sourceRows, [4,3]);
+});
+
+test("export revisions preserve table labels and keep dynamic column values aligned", t => {
+  const { run } = fixture(t);
+  const page = { op: "table", name: "x", stableOnly: true, exportWindow: true, limit: 2 };
+  const [setup, first, second, labeled] = run(
+    execute([
+      'x <- data.frame(id=1:4,k=1:4); class(x$k) <- "dynamic_column"; sortkey <- 11:14',
+      'registerS3method("[", "dynamic_column", function(x,i,...) {',
+      '  key <- get("sortkey",.GlobalEnv); assign("sortkey",14:11,.GlobalEnv); key[i]',
+      '}, envir=baseenv())',
+      'y <- data.frame(id=1:2,val=4:5); class(y) <- c("tbl_df","tbl","data.frame")',
+      'attr(y, "variable.labels") <- c("Identifier","指标")',
+      'invisible(addTaskCallback(function(...) TRUE))',
+    ].join("\n")),
+    { ...page, exportStart: true }, { ...page, offset: 2 }, { ...page, name: "y", exportStart: true },
+  );
+  for (const r of [setup, first, second, labeled]) assert.ok(r.ok, r.error);
+  assert.deepEqual(first.table.rows, [["1","11"],["2","12"]]);
+  assert.deepEqual(second.table.rows, [["3","13"],["4","14"]]);
+  assert.equal(first.table.exportRevision, second.table.exportRevision);
+  assert.deepEqual(labeled.table.columns.map(c => c.label), ["Identifier", "指标"]);
+});
+
+test("a stateful S3 column without task callbacks stays fixed across export windows", t => {
+  const { run } = fixture(t);
+  const page = { op: "table", name: "x", stableOnly: true, exportWindow: true, limit: 2,
+    columnOffset: 1, columnLimit: 1 };
+  const [setup, first, middle, last] = run(
+    execute([
+      'stopifnot(!length(getTaskCallbackNames()))',
+      'x <- data.frame(id=1:6, source=1:6); class(x$source) <- "localstep"',
+      'registerS3method("[", "localstep", local({',
+      '  calls <- 0L',
+      '  function(x, i, ...) { calls <<- calls + 1L; unclass(x)[i] + 100L * calls }',
+      '}), envir=baseenv())',
+    ].join("\n")),
+    { ...page, exportStart: true }, { ...page, offset: 2 }, { ...page, offset: 4 },
+  );
+  for (const r of [setup, first, middle, last]) assert.ok(r.ok, r.error);
+  assert.equal(first.table.exportRevision, middle.table.exportRevision);
+  assert.equal(first.table.exportRevision, last.table.exportRevision);
+  assert.deepEqual([first, middle, last].flatMap(r => r.table.rows.flat()),
+    ["101", "102", "103", "104", "105", "106"]);
+});
+
+test("retrying a large export retains its first S3 sort order until explicit release", t => {
+  const {run} = fixture(t);
+  const page = {op:"table", name:"x", sortColumn:2, limit:50,
+    stableOnly:true, exportWindow:true, columnLimit:3};
+  const [setup, first, large, retry, end, released, fresh] = run(
+    execute([
+      'x <- data.frame(id=1:100,k=1:100,dc=rep(c("",strrep("a",180000L)),each=50L))',
+      'class(x$k) <- "external_key"; sortkey <- 1:100',
+      'registerS3method("xtfrm","external_key",function(x) {',
+      '  k <- get("sortkey",.GlobalEnv); assign("sortkey",c(1:50,100:51),.GlobalEnv); k',
+      '},envir=baseenv())',
+      'invisible(addTaskCallback(function(...) TRUE))',
+    ].join("\n")),
+    {...page,exportStart:true}, {...page,offset:50},
+    {...page,offset:50,limit:25,columnLimit:1}, {...page,offset:75,limit:25,columnLimit:1},
+    {op:"releaseTableExport"}, {...page,offset:50,limit:1,columnLimit:1},
+  );
+  for (const r of [setup,first,retry,end,released,fresh]) assert.ok(r.ok,r.error);
+  assert.equal(large.ok, false);
+  assert.match(large.error, /8 MiB/);
+  assert.equal(retry.table.exportRevision,first.table.exportRevision);
+  assert.equal(end.table.exportRevision,first.table.exportRevision);
+  assert.deepEqual([first,retry,end].flatMap(r => r.table.sourceRows),Array.from({length:100},(_,i) => i+1));
+  assert.notEqual(fresh.table.exportRevision, first.table.exportRevision);
+  assert.deepEqual(fresh.table.sourceRows,[100]);
+});
+
 test("page changes reuse the index, while refresh, other operations and preview changes invalidate it", t => {
   const { run } = fixture(t);
   const table = { op: "table", name: "x", sortColumn: 2, columnLimit: 1, limit: 1,

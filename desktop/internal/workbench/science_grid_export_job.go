@@ -124,12 +124,14 @@ func (a *App) exportGridResult(g *scienceGrid, delimiter rune, labels bool, save
 	a.background(p, 0, func(sessionCtx context.Context) func(*App) {
 		defer cancel()
 		var transport error
+		exportRead := false
 		// Interrupting an RPC destroys R. Cancel between replies instead,
 		// keeping the process usable after the export is cancelled.
 		fetch := func(next datasession.Request) (*datasession.Table, error) {
 			if err := writeCtx.Err(); err != nil {
 				return nil, err
 			}
+			exportRead = exportRead || next.ExportWindow
 			r, err := client.Do(sessionCtx, next)
 			if err != nil {
 				transport = err
@@ -160,8 +162,18 @@ func (a *App) exportGridResult(g *scienceGrid, delimiter rune, labels bool, save
 		if err == nil && path != "" {
 			err = exportScienceResultLabels(writeCtx, path, source, req, delimiter, headers, safe, names, labels, distinguish, fetch, progress)
 		}
+		// Cancellation applies to the write, not the session. Release a
+		// retained R snapshot even after a failed or cancelled export.
+		readFailed := transport != nil
+		if exportRead && transport == nil && sessionCtx.Err() == nil {
+			_, transport = client.Do(sessionCtx, datasession.Request{Op: "releaseTableExport", Silent: true})
+		}
 		return func(a *App) {
+			finished := datasession.Request{Op: "table", Silent: true}
 			if s.client != client {
+				// A native dialog can outlive the last table tab. Only the
+				// original console owns the outstanding request and its exit.
+				a.deliverScienceResult(p, client, finished, datasession.Response{OK: transport == nil}, transport, tab)
 				return
 			}
 			s.busy = false
@@ -169,8 +181,17 @@ func (a *App) exportGridResult(g *scienceGrid, delimiter rune, labels bool, save
 			if current {
 				g.export.result, g.export.cancel = nil, nil
 			}
+			if transport == nil && req.StableOnly && client.ArtifactContext().Err() != nil {
+				// The idle watcher defers an exit while we own the console,
+				// including when the user cancels without sending any RPC.
+				defer a.rSessionExited(p, client)
+			}
 			if transport != nil {
-				a.receiveScienceFor(p, datasession.Request{Op: "table", Silent: true}, datasession.Response{}, transport, tab)
+				// The file may have been committed before cleanup lost the
+				// connection. Keep the write outcome separate from that error.
+				defer a.deliverScienceResult(p, client, finished, datasession.Response{}, transport, tab)
+			}
+			if readFailed {
 				return
 			}
 			if !current || errors.Is(err, app.ErrCanceled) || errors.Is(err, context.Canceled) || err == nil && path == "" {

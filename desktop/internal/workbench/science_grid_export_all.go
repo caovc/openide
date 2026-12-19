@@ -60,6 +60,7 @@ func exportScienceResultLabels(ctx context.Context, path string, source *datases
 		source.Total < 0 || source.TotalColumns < 1 || source.SourceTotal != nil && *source.SourceTotal < source.Total ||
 		source.Offset < 0 || source.Offset > source.Total-len(source.Rows) ||
 		source.ColumnOffset < 0 || source.ColumnOffset > source.TotalColumns-len(source.Columns) ||
+		len(source.SourceRows) > 0 && len(source.SourceRows) != len(source.Rows) ||
 		len(source.RowNames) > 0 && len(source.RowNames) != len(source.Rows) {
 		return errScienceResultChanged
 	}
@@ -106,6 +107,25 @@ func exportScienceResultLabels(ctx context.Context, path string, source *datases
 	// R limits each request to 25,000 cells. Also bound the combined
 	// horizontal slices, not just the individual page received on the wire.
 	schema := make([]datasession.Column, source.TotalColumns)
+	seen := newGridExportOrdinals(source)
+	// A repeated boundary value is not enough to prove two independent
+	// windows are still aligned. Keep the first accepted revision across
+	// every horizontal window, row batch and retry of an oversized batch.
+	if req.StableOnly {
+		read, revision := fetch, ""
+		fetch = func(q datasession.Request) (*datasession.Table, error) {
+			q.ExportWindow, q.ExportStart = true, revision == ""
+			part, err := read(q)
+			if err != nil {
+				return nil, err
+			}
+			if part == nil || part.ExportRevision == "" || revision != "" && revision != part.ExportRevision {
+				return nil, errScienceResultChanged
+			}
+			revision = part.ExportRevision
+			return part, nil
+		}
+	}
 	step := max(1, source.Total)
 	if req.StableOnly {
 		step = min(req.Limit, 25_000/source.TotalColumns)
@@ -122,6 +142,11 @@ func exportScienceResultLabels(ctx context.Context, path string, source *datases
 		}
 		if err != nil {
 			return err
+		}
+		// Only a complete batch consumes source positions. A smaller retry
+		// must be free to read the same partial window again.
+		if !seen.add(page.SourceRows) {
+			return errScienceResultChanged
 		}
 		selection := gridSelection{page: page, rows: make([]int, n), includeRowNames: includeRowNames, labels: labels, distinguishEmpty: distinguishEmpty}
 		for i := range selection.rows {
@@ -149,11 +174,73 @@ func exportScienceResultLabels(ctx context.Context, path string, source *datases
 			break
 		}
 	}
+	if !seen.unique() {
+		return errScienceResultChanged
+	}
 	data.sum = [sha256.Size]byte(hash.Sum(nil))
 	if missing {
 		return documentio.WriteAtomicText(ctx, path, &data, nil, gridResultBytes)
 	}
 	return documentio.WriteAtomicText(ctx, path, &data, &before, gridResultBytes)
+}
+
+// A filter can select only a few rows from a much larger source. Use a
+// bitmap for dense source IDs, or one 32-bit ordinal per accepted row if
+// that costs less. Even the largest supported result takes at most 40 MB.
+// Ordinals are R's one-based signed integer positions.
+type gridExportOrdinals struct {
+	bound  int
+	bits   []uint64
+	sparse []uint32
+}
+
+func newGridExportOrdinals(source *datasession.Table) gridExportOrdinals {
+	var seen gridExportOrdinals
+	if len(source.SourceRows) == 0 || source.Total == 0 {
+		return seen
+	}
+	seen.bound = 1<<31 - 1
+	if source.SourceTotal != nil {
+		seen.bound = min(seen.bound, *source.SourceTotal)
+	}
+	words := (seen.bound-1)/64 + 1
+	if words <= max(1, source.Total/2) {
+		seen.bits = make([]uint64, words)
+	} else {
+		seen.sparse = make([]uint32, 0, source.Total)
+	}
+	return seen
+}
+
+func (s *gridExportOrdinals) add(rows []int) bool {
+	if s.bound == 0 {
+		return len(rows) == 0
+	}
+	for _, row := range rows {
+		if row < 1 || row > s.bound {
+			return false
+		}
+		if s.bits == nil {
+			s.sparse = append(s.sparse, uint32(row))
+			continue
+		}
+		i, mask := (row-1)/64, uint64(1)<<((row-1)%64)
+		if s.bits[i]&mask != 0 {
+			return false
+		}
+		s.bits[i] |= mask
+	}
+	return true
+}
+
+func (s *gridExportOrdinals) unique() bool {
+	slices.Sort(s.sparse)
+	for i := 1; i < len(s.sparse); i++ {
+		if s.sparse[i] == s.sparse[i-1] {
+			return false
+		}
+	}
+	return true
 }
 
 func gridResultRequest(source *datasession.Table, req datasession.Request) (datasession.Request, error) {
@@ -232,12 +319,13 @@ func gridResultBatch(ctx context.Context, source *datasession.Table, req datases
 			part.Total != source.Total || part.TotalColumns != source.TotalColumns ||
 			(part.SourceTotal == nil) != (source.SourceTotal == nil) || part.SourceTotal != nil && *part.SourceTotal != *source.SourceTotal ||
 			part.Offset != req.Offset || part.ColumnOffset != start || len(part.Rows) != n || len(part.Columns) != req.ColumnLimit ||
-			(len(part.RowNames) > 0) != (len(source.RowNames) > 0) || len(part.RowNames) > 0 && len(part.RowNames) != n {
+			!gridSourceRowShape(source, part) || (len(part.RowNames) > 0) != (len(source.RowNames) > 0) || len(part.RowNames) > 0 && len(part.RowNames) != n {
 			return nil, errScienceResultChanged
 		}
 		if filled == 0 {
 			batch.RowNames = part.RowNames
-		} else if !slices.Equal(batch.RowNames, part.RowNames) {
+			batch.SourceRows = part.SourceRows
+		} else if !slices.Equal(batch.RowNames, part.RowNames) || !slices.Equal(batch.SourceRows, part.SourceRows) {
 			return nil, errScienceResultChanged
 		}
 		for i, col := range part.Columns {
@@ -289,7 +377,8 @@ func gridResultBatch(ctx context.Context, source *datasession.Table, req datases
 		if j < 0 || j >= len(source.Rows) {
 			continue
 		}
-		if len(batch.RowNames) > 0 && batch.RowNames[i] != source.RowNames[j] ||
+		if len(batch.SourceRows) > 0 && batch.SourceRows[i] != source.SourceRows[j] ||
+			len(batch.RowNames) > 0 && batch.RowNames[i] != source.RowNames[j] ||
 			!slices.EqualFunc(row[source.ColumnOffset:source.ColumnOffset+len(source.Columns)], source.Rows[j], gridResultCellEqual) {
 			return nil, errScienceResultChanged
 		}

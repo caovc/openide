@@ -51,6 +51,8 @@ type ColumnGuard struct {
 type Request struct {
 	// Automatic reads and ACP must never run an active or lazy binding.
 	StableOnly   bool     `json:"stableOnly,omitempty"`
+	ExportWindow bool     `json:"exportWindow,omitempty"`
+	ExportStart  bool     `json:"exportStart,omitempty"`
 	MergeConsole bool     `json:"mergeConsole,omitempty"`
 	ScrollRows   bool     `json:"-"`
 	ScrollKey    uint64   `json:"-"`
@@ -493,6 +495,8 @@ type Table struct {
 	// Version 1 confirms the provider understands compound filters and
 	// secondary ordering. Older bridges silently ignored either argument.
 	QueryVersion int `json:"queryVersion,omitempty"`
+	// An opaque revision shared only by adjacent full-result export windows.
+	ExportRevision string `json:"exportRevision,omitempty"`
 	// Code following View(name) in the same submission may have changed it.
 	Stale bool `json:"stale,omitempty"`
 	// RejectedColumns contains the original ordinals that could not be

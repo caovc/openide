@@ -22,6 +22,9 @@ import (
 func gridExportFixture(req datasession.Request, total int) *datasession.Table {
 	const width = 65
 	p := &datasession.Table{QueryVersion: 1, Name: req.Name, PreviewID: req.PreviewID, Total: total, TotalColumns: width, Offset: req.Offset, ColumnOffset: req.ColumnOffset}
+	if req.ExportWindow {
+		p.ExportRevision = "r1"
+	}
 	for j := range min(req.ColumnLimit, width-req.ColumnOffset) {
 		name := "v" + strconv.Itoa(req.ColumnOffset+j+1)
 		p.Columns = append(p.Columns, datasession.Column{Name: name, Type: "character"})
@@ -414,5 +417,171 @@ func TestScienceGridExportAllAdaptiveWindows(t *testing.T) {
 		if got := readGridExport(t, path, ','); len(got) != 2 || got[1][64] != "1-v65" {
 			t.Fatal("an oversized cell replaced the target")
 		}
+	}
+}
+
+// Even identical row numbers and a constant overlapping column cannot
+// establish that the left and right halves still belong to the same row.
+func TestScienceGridExportAllRevision(t *testing.T) {
+	for _, mode := range []string{"horizontal", "vertical", "retry", "missing"} {
+		t.Run(mode, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "result.csv")
+			if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			req := datasession.Request{Op: "table", Name: "demo", StableOnly: true, Limit: 50, ColumnLimit: 1}
+			source := gridExportFixture(req, 100)
+			calls := 0
+			fetch := func(q datasession.Request) (*datasession.Table, error) {
+				calls++
+				if !q.ExportWindow {
+					t.Fatal("missing export guard")
+				}
+				part := gridExportFixture(q, 100)
+				switch {
+				case mode == "missing":
+					part.ExportRevision = ""
+				case mode == "retry" && calls == 2:
+					return nil, documentio.ErrTooLarge
+				case mode == "horizontal" && q.ColumnOffset > 0,
+					mode == "vertical" && q.Offset > 0, mode == "retry" && calls > 2:
+					part.ExportRevision = "r2"
+				}
+				return part, nil
+			}
+			err := exportScienceResult(t.Context(), path, source, req, ',', true, true, false, fetch, nil)
+			if !errors.Is(err, errScienceResultChanged) {
+				t.Fatalf("mixed revisions accepted after %d calls: %v", calls, err)
+			}
+			if got, err := os.ReadFile(path); err != nil || string(got) != "original" {
+				t.Fatalf("target changed: %q, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestScienceGridExportAllArkCallback(t *testing.T) {
+	adapter := os.Getenv("OPENIDE_TEST_ARK_ADAPTER")
+	if adapter == "" {
+		t.Skip("set OPENIDE_TEST_ARK_ADAPTER to test a live Ark task callback")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	root := t.TempDir()
+	client := datasession.NewWithArk(ctx, root, "", func(ctx context.Context) (string, error) {
+		return adapter, ctx.Err()
+	})
+	defer func() {
+		end, stop := context.WithTimeout(context.Background(), 10*time.Second)
+		defer stop()
+		if err := client.Wait(end); err != nil {
+			t.Error(err)
+		}
+	}()
+	query := func(q datasession.Request) (*datasession.Table, error) {
+		r, err := client.Do(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		if !r.OK {
+			return nil, errors.New(r.Error)
+		}
+		return r.Table, nil
+	}
+	// The installing command, visible page and first export window each
+	// trigger one top-level callback. Swap the table just before column 65.
+	_, err := query(datasession.Request{Op: "execute", Code: `x <- data.frame(id=c("alice","bob"),matrix(0L,nrow=2,ncol=63),tail=c("A","B"))
+n <- 0L
+invisible(addTaskCallback(function(...) {
+  n <<- n + 1L
+  if (n == 3L) {
+    changed <- x[2:1,]
+    rownames(changed) <- NULL
+    x <<- changed
+  }
+  TRUE
+}))`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := datasession.Request{Op: "table", Name: "x", StableOnly: true, Limit: 2, ColumnLimit: 1}
+	source, err := query(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if source.TotalColumns != 65 || *source.Rows[0][0] != "alice" {
+		t.Fatalf("bad initial page: %+v", source)
+	}
+	path := filepath.Join(root, "result.csv")
+	windows := 0
+	err = exportScienceResult(ctx, path, source, req, ',', true, true, false, func(q datasession.Request) (*datasession.Table, error) {
+		windows++
+		return query(q)
+	}, nil)
+	if windows != 2 || !errors.Is(err, errScienceResultChanged) {
+		t.Fatalf("wanted a changed second window, got %d, %v", windows, err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("published mixed rows: %v", err)
+	}
+	last, err := query(req)
+	if err != nil || *last.Rows[0][0] != "bob" {
+		t.Fatalf("callback did not replace the table: %+v, %v", last, err)
+	}
+}
+
+func TestScienceGridExportAllSourceRowIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		bound  int
+		change int
+	}{
+		{"dense repeat", 100, 1},
+		{"sparse repeat", 1_000_000_000, 1},
+		{"negative", -1, -1},
+		{"zero", 100, 0},
+		{"past end", 100, 101},
+		{"dense complete", 100, 51},
+		{"sparse complete", 1_000_000_000, 51},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := datasession.Request{Op: "table", Name: "demo", StableOnly: true, Limit: 50, ColumnLimit: 1}
+			source := gridExportFixture(req, 100)
+			bound := max(100, tc.bound)
+			source.SourceTotal = &bound
+			source.SourceRows = make([]int, len(source.Rows))
+			for i := range source.SourceRows {
+				source.SourceRows[i] = i + 1
+			}
+			path := filepath.Join(t.TempDir(), "guard.csv")
+			if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			fetch := func(q datasession.Request) (*datasession.Table, error) {
+				part := gridExportFixture(q, 100)
+				part.SourceTotal = &bound
+				part.SourceRows = make([]int, len(part.Rows))
+				for i := range part.SourceRows {
+					part.SourceRows[i] = q.Offset + i + 1
+				}
+				if q.Offset == 50 {
+					part.SourceRows[0] = tc.change
+				}
+				return part, nil
+			}
+			err := exportScienceResult(t.Context(), path, source, req, ',', true, true, false, fetch, nil)
+			if tc.change == 51 {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if !errors.Is(err, errScienceResultChanged) {
+				t.Fatalf("invalid ordinal was accepted: %v", err)
+			}
+			if got, err := os.ReadFile(path); err != nil || string(got) != "original" {
+				t.Fatalf("target changed: %q, %v", got, err)
+			}
+		})
 	}
 }

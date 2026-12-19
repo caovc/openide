@@ -2174,6 +2174,65 @@ local({
     identical(x, previous, num.eq = FALSE, single.NA = FALSE, attrib.as.set = FALSE)
   }
   index_cache <- NULL
+  # Adjacent export windows must come from the same table, including
+  # values that were never visible in the editor. The first unrelated
+  # operation releases this reference before any more user code runs.
+  export_read <- NULL
+  export_display <- function(data) {
+    # A custom [ or as.character method can be stateful even when no
+    # task callbacks are installed. Resolve those columns once in source
+    # order, with a separate budget for these exceptional snapshots.
+    matrix <- is_matrix(data)
+    if (matrix && !is.object(data)) return(NULL)
+    columns <- vector("list", ncol(data))
+    budget <- 128 * 1024^2
+    ordinary <- c("factor", "ordered", "Date", "POSIXct", "POSIXt", "difftime", "AsIs")
+    for (j in seq_along(columns)) {
+      if (!matrix) {
+        column <- .subset2(data, j)
+        if (!is.object(column) || all(class(column) %in% ordinary) || nested_column(column)) next
+      }
+      if (nrow(data) > budget / 8) stop("Export snapshot exceeds the memory limit")
+      values <- cell_text(table_column(data, j, seq_len(nrow(data))))
+      if (length(values) != nrow(data)) stop("Invalid export column length")
+      budget <- budget - as.double(utils::object.size(values))
+      if (budget < 0) stop("Export snapshot exceeds the memory limit")
+      columns[[j]] <- values
+    }
+    columns
+  }
+
+  export_revision <- function(request, x) {
+    key <- list(name = request$name, previewID = request$previewID,
+                scipen = getOption("scipen"), decimal = getOption("OutDec"),
+                timezone = Sys.getenv("TZ"))
+    if (!flag(request[["exportStart"]]) && identical(key, export_read$key) &&
+        same_table(x, export_read$source)) {
+      return(export_read$id)
+    }
+    data <- x
+    # A table subclass can implement [[ using an external key. Capture
+    # those columns once for all row and column windows in this export.
+    # Standard data frames only need the copy-on-modify reference above.
+    if (is.data.frame(x) && !identical(class(x), "data.frame")) {
+      if (inherits(x, "data.table") && length(getTaskCallbackNames())) {
+        # A callback can edit a data.table in place between windows.
+        if (!"data.table" %in% loadedNamespaces() || utils::object.size(x) > 128 * 1024^2) {
+          stop("Cannot snapshot this mutable table with task callbacks enabled")
+        }
+        data <- data.table::copy(x)
+      } else if (!inherits(x, "data.table")) {
+        columns <- lapply(seq_len(ncol(x)), function(j) x[[j]])
+        data <- structure(columns, names = attr(x, "names", exact = TRUE),
+                          row.names = .row_names_info(x, 0L), class = "data.frame")
+        attr(data, "variable.labels") <- attr(x, "variable.labels", exact = TRUE)
+      }
+    }
+    export_read <<- list(id = as.character(reply$id), key = key, source = x, data = data,
+                         display = export_display(data))
+    export_read$id
+  }
+
   table_index <- function(request, x, cacheable) {
     rules <- table_rules(request, ncol(x))
     if (!length(rules$columns) && !length(rules$filters) && !nzchar(rules$query)) {
@@ -2187,6 +2246,17 @@ local({
     # A task callback can mutate data by reference, swap an external S3
     # sort key or change the options used to format a text predicate.
     by_reference <- inherits(x, "data.table")
+    if (flag(request[["exportWindow"]])) {
+      # A frame-size error drops the general viewport cache. Keep this
+      # order with the export instead, including when a query exceeds the
+      # viewport's small-key limit. Retrying must not run xtfrm again.
+      index_cache <<- NULL
+      if (identical(key, export_read$index$key)) return(export_read$index$rows)
+      rows <- build_index(x, rules)
+      if (length(rows) > 10000000L) stop("Table export exceeds the row limit")
+      export_read$index <<- list(key = key, rows = rows)
+      return(rows)
+    }
     if (length(getTaskCallbackNames())) cacheable <- FALSE
     if (cacheable && identical(key, index_cache$key) && same_table(x, index_cache$source)) {
       return(index_cache$rows)
@@ -2388,7 +2458,9 @@ local({
         selected <- page_rows
       }
       columns[[i]] <- table_header(layout, j, column)
-      if (isTRUE(columns[[i]]$nested)) {
+      if (flag(request[["exportWindow"]]) && !is.null(export_read$display[[j]])) {
+        values[[i]] <- export_read$display[[j]][page_rows]
+      } else if (isTRUE(columns[[i]]$nested)) {
         if (is.null(selected)) selected <- seq_along(page_rows)
         nested[[i]] <- list(data = column, rows = selected)
         values[[i]] <- nested_rows(column, selected)
@@ -6156,6 +6228,8 @@ local({
 
   dispatch <- function(request) {
     op <- text_field(request$op, required = TRUE)
+    exporting <- op == "table" && flag(request[["exportWindow"]])
+    if (!exporting && op != "jobStatus") export_read <<- NULL
     if (op == "table") {
       if (flag(request$refresh)) index_cache <<- NULL
     } else if (op != "jobStatus" && (isTRUE(index_cache$by_reference) ||
@@ -6273,8 +6347,14 @@ local({
         source <- if (nzchar(preview_id)) lookup(name, preview_id, label) else object_value(name, path, env)
         reply$duplicateGroups <<- duplicate_groups(request, source)
       },
+      # The dispatch preamble dropped both the export reference and index.
+      releaseTableExport = invisible(NULL),
       table = {
         stable <- flag(request[["stableOnly"]])
+        if (exporting && (!stable || length(path) || nzchar(label) ||
+                          (name %in% system_names && !nzchar(preview_id)))) {
+          stop("Expected a stable named table or pinned preview")
+        }
         # An active binding can mutate other tables, replace itself, or throw
         # during lookup. Decide whether to reuse an index before reading it.
         if ((length(path) || nzchar(label) || name %in% system_names) && !nzchar(preview_id)) {
@@ -6298,7 +6378,12 @@ local({
         # Background pages, exports and agent reads must never invoke a
         # getter or force a promise. Explicit fresh reads retain that option.
         source <- if (stable && !nzchar(preview_id)) object_value(name, path, env) else lookup(name, preview_id, label)
+        if (exporting) {
+          revision <- export_revision(request, source)
+          source <- export_read$data
+        }
         reply$table <<- table_page(request, source, cacheable = !active)
+        if (exporting) reply$table$exportRevision <<- revision
       },
       queryCode = {
         # Translating a query must not run it or publish a page.

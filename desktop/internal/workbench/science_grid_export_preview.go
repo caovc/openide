@@ -95,6 +95,21 @@ type gridExportPlan struct {
 	remote        bool
 }
 
+// The writer quotes even a missing field in a one-column record. Count
+// every field in the file, including row names when the user requests them.
+func (plan gridExportPlan) encodingHint(lang i18n.Language, distinguish bool) string {
+	switch {
+	case plan.columns < 1:
+		return ""
+	case plan.columns == 1:
+		return i18n.Shared(lang, "desktop.science.grid.exportPreview.encodingSingle")
+	case distinguish:
+		return i18n.Shared(lang, "desktop.scienceGrid.distinguishEmptyHint")
+	default:
+		return i18n.Shared(lang, "desktop.science.grid.exportPreview.encoding")
+	}
+}
+
 // Names stay the file default. A label is used only when the preview asks
 // for labels and the column actually has one.
 func exportColumnHeader(column datasession.Column, labels bool) string {
@@ -158,7 +173,7 @@ func (s *gridSelection) previewEncode(delimiter rune, headers, safe bool) (strin
 	if len(view.rows) > gridExportPreviewLines {
 		view.rows = view.rows[:gridExportPreviewLines]
 	}
-	text, err := view.encode(context.Background(), delimiter, headers, safe)
+	text, err := view.encodeLimit(context.Background(), delimiter, headers, safe, gridExportPreviewBytes+1)
 	if err != nil {
 		return "", false
 	}
@@ -347,7 +362,9 @@ func (a *App) scienceGridExportPreview(c ui.C, g *scienceGrid, send func(datases
 				ui.Text(c, gridResultScope(lang, g.page)).FillWidth().Color(a.colors.Subtle)
 			}
 			a.exportPreviewOptions(c, g, lang)
-			ui.Paragraph(c, i18n.Shared(lang, "desktop.science.grid.exportPreview.encoding"), 3).FillWidth().Color(a.colors.Subtle)
+			if hint := plan.encodingHint(lang, g.export.distinguishEmpty); hint != "" {
+				ui.Paragraph(c, hint, 3).FillWidth().Color(a.colors.Subtle)
+			}
 			a.exportPreviewChecks(c, g, lang, plan, schemaPending)
 			a.exportPreviewBody(c, lang, plan)
 		})
@@ -448,7 +465,7 @@ func (a *App) exportPreviewOptions(c ui.C, g *scienceGrid, lang i18n.Language) {
 		}
 		ui.Checkbox(c.Part("omit-headers"), &g.export.omitHeaders, i18n.Shared(lang, "desktop.scienceGrid.omitHeaders"))
 		ui.Checkbox(c.Part("raw"), &g.export.raw, i18n.Shared(lang, "desktop.scienceGrid.raw")).Tooltip(i18n.Shared(lang, "desktop.scienceGrid.rawHint"))
-		ui.Checkbox(c.Part("distinguish-empty"), &g.export.distinguishEmpty, i18n.Shared(lang, "desktop.scienceGrid.distinguishEmpty")).Tooltip(i18n.Shared(lang, "desktop.scienceGrid.distinguishEmptyHint"))
+		ui.Checkbox(c.Part("distinguish-empty"), &g.export.distinguishEmpty, i18n.Shared(lang, "desktop.scienceGrid.distinguishEmpty")).Tooltip(i18n.Shared(lang, "desktop.science.grid.exportPreview.encodingScope"))
 	})
 }
 

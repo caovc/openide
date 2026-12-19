@@ -359,6 +359,14 @@ func (g *scienceGrid) prepareSASWindow(req *datasession.Request) bool {
 	return true
 }
 
+// Source positions are independent of row names and result offsets. Keep
+// older providers without positions interoperable, but never splice a page
+// with positions to one without them.
+func gridSourceRowShape(old, next *datasession.Table) bool {
+	return len(old.SourceRows) == 0 && len(next.SourceRows) == 0 ||
+		len(old.SourceRows) == len(old.Rows) && len(next.SourceRows) == len(next.Rows)
+}
+
 // Compare the complete overlap, including non-key fields and missing
 // values. A single changed row invalidates coordinates in the old result.
 func sameGridOverlap(old, next *datasession.Table) bool {

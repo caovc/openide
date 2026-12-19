@@ -1,13 +1,86 @@
 package workbench
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/app"
 )
+
+func TestScienceGridResultDialogSessionLifetime(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		park, exit bool
+	}{
+		{"close and switch", true, false},
+		{"parked exit", true, true},
+		{"active exit", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, s := scienceConsoleHarness(t)
+			a, p := h.app, h.app.project
+			client := datasession.New(p.ctx, &integrations.R, p.root)
+			t.Cleanup(client.Close)
+			t.Cleanup(func() { a.closeScience(p) })
+			s.client, s.rStarted, s.launcher = client, true, rSessionStubLauncher(p, "old")
+			value := "23"
+			page := &datasession.Table{
+				Name: "demo", Total: 1, TotalColumns: 1, QueryVersion: 1,
+				Columns: []datasession.Column{{Name: "age", Type: "integer"}},
+				Rows:    [][]*string{{&value}},
+			}
+			if !a.showScienceTable(p, nil, page, datasession.Request{Op: "table", Name: page.Name}) {
+				t.Fatal("could not open the export source")
+			}
+			h.redraw()
+			h.settleChain()
+			tab := s.tables.recent
+			done := make(chan struct{})
+			release := sync.OnceFunc(func() { close(done) })
+			defer release()
+			a.exportGridResult(&tab.grid, ',', false, func(app.SaveFileOptions) (string, error) {
+				select {
+				case <-done:
+					return "", app.ErrCanceled
+				case <-p.ctx.Done():
+					return "", context.Canceled
+				}
+			})
+			if !s.busy || tab.grid.export.result == nil {
+				t.Fatal("the native dialog did not reserve the export session")
+			}
+			if tc.park {
+				a.closeScienceTable(p, tab)
+				if !a.addScienceRSession(p, rSessionStubLauncher(p, "other")) {
+					t.Fatal("could not switch after closing the table")
+				}
+				s.console = "other session"
+			}
+			if tc.exit {
+				client.Close()
+				a.rSessionExited(p, client)
+			}
+			release()
+			h.settleChain()
+			if tc.park {
+				if s.busy || s.client != nil || s.console != "other session" {
+					t.Fatal("export mutated the wrong console")
+				}
+				if !a.switchScienceRSession(p, 0) {
+					t.Fatal("could not restore the original session")
+				}
+			}
+			if s.busy || tab.grid.export.result != nil || (s.client == client) == tc.exit {
+				t.Fatalf("dialog left console busy=%t, original client present=%t", s.busy, s.client == client)
+			}
+		})
+	}
+}
 
 func TestScienceGridResultJobRSession(t *testing.T) {
 	if os.Getenv("OPENIDE_TEST_R") != "1" {

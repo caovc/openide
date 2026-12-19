@@ -4,12 +4,14 @@
   "group": "数据表",
     "capability": "在数据表标签中分页或连续滚动，按列名、标签或序号跨页定位，查找已加载的值，比较单元格文本，统计选区、当前页和一次读得下的源表，应用多列排序与组合筛选，刷新、复制及导出。",
   "owner": "OpenIDE",
-  "verification": "同时打开两张表，切换、拆分和关闭标签。按 75 项清单核对复制范围、行列分页、排序优先级、筛选摘要及 CSV 和 TSV 导出。以 65 列宽表搜索同名 score 和 #65，在第 2 与第 65 列间往返，核对行名、排序、筛选和冻结预览。换列后刷新，确认无法核对的规则失效、旧页无法导出。查找上海并往返两处命中，退出时恢复选区。同列多选后按 Shift+F10，检查去重、缺失、取消、应用、暂停和清除条件。选前四个评分，核对合计 10、均值与中位数 2.5，切列并复制指标。比较两三格，覆盖换行、长值、空串和缺失。分开核对整页缺失分母、直方图和频数。打开净额第一页的列统计时，当前页仍为有效 75、缺失 25，并另标源表有效 90、缺失 30。用百万行 R 数据验证反向滚动、重试与选区逐出，跨列页导出全部匹配结果，检查行序、取消、源变化和目标冲突。对 YYMMDD10. 列打开预览，核对 0 与 730 在网格中为 1960-01-01 与 1961-12-31，详情、复制、过滤和导出仍为 0 与 730；同页 DATE9 仍为 01JAN1960 与 31DEC1961，DOLLAR、DOLLARX、EURO、EUROX 仍为原货币图，24:00:00 不变；查询、排序、筛选、Total 与 SourceTotal 不变且没有新的表格请求。对 MMDDYY10. 列打开预览，核对 0 与 730 在网格中为 01/01/1960 与 12/31/1961，详情、复制、过滤和导出仍为 0 与 730；同页 YYMMDD10 仍为 1960-01-01 与 1961-12-31，DATE9 仍为 01JAN1960 与 31DEC1961，24:00:00 不变；查询、排序、筛选、Total 与 SourceTotal 不变且没有新的表格请求。对 DDMMYY10. 列打开预览，核对 0 与 730 在网格中为 01/01/1960 与 31/12/1961，详情、复制、过滤和导出仍为 0 与 730；同页 MMDDYY10 仍为 01/01/1960 与 12/31/1961，YYMMDD10 仍为 1960-01-01 与 1961-12-31，DATE9 仍为 01JAN1960 与 31DEC1961，24:00:00 不变；查询、排序、筛选、Total 与 SourceTotal 不变且没有新的表格请求。对 DATE11. 列打开预览，核对 0 与 730 在网格中为 01-JAN-1960 与 31-DEC-1961，详情、复制、过滤和导出仍为 0 与 730；同页 MMDDYY10 仍为 01/01/1960 与 12/31/1961，DDMMYY10 仍为 01/01/1960 与 31/12/1961，DATE9 仍为 01JAN1960 与 31DEC1961，24:00:00 不变；查询、排序、筛选、Total 与 SourceTotal 不变且没有新的表格请求。对 MONYY7. 列打开预览，核对 0 与 730 在网格中为 JAN1960 与 DEC1961，详情、复制、过滤和导出仍为 0 与 730；同页 DATE11 仍为 01-JAN-1960 与 31-DEC-1961，MMDDYY10 仍为 12/31/1961，DDMMYY10 仍为 31/12/1961，24:00:00 不变；查询、排序、筛选、Total 与 SourceTotal 不变且没有新的表格请求。命名表的刷新页若带有 remappedColumns，已保存的筛选、排序和暂停条件改到新的绝对列号，离页的列仍用原来的名称和类型，已加载单元格不变，且不另发表格请求。无法核对的列仍整组清除规则并保留全文搜索。没有这份列表时不按列的新顺序猜测。在 R 中区分 1 和 1.000000000000001，执行复制的数值筛选代码并核对原行。交换含缺失水平的因子条件次序，核对行数和候选值。查重时交错的 NA 与 NaN 分属两组。核对筛选、倒序和分页后返回的源行号。分别测试常数、相邻双精度数、极值、长文本频数和超过十万行的计数，确认离群行号和直方图区间不受窗口影响。右键选中一个或多个值，已有条件分别使用或、与、括号和暂停。确认新增筛选只会缩小结果，超过八项时显示提示并保留原规则。",
+  "verification": "同时打开两张表，切换、拆分和关闭标签。按 75 项清单核对复制范围、行列分页、排序优先级、筛选摘要及 CSV 和 TSV 导出。以 65 列宽表搜索同名 score 和 #65，在第 2 与第 65 列间往返，核对行名、排序、筛选和冻结预览。换列后刷新，确认无法核对的规则失效、旧页无法导出。查找上海并往返两处命中，退出时恢复选区。同列多选后按 Shift+F10，检查去重、缺失、取消、应用、暂停和清除条件。选前四个评分，核对合计 10、均值与中位数 2.5，切列并复制指标。比较两三格，覆盖换行、长值、空串和缺失。分开核对整页缺失分母、直方图和频数。打开净额第一页的列统计时，当前页仍为有效 75、缺失 25，并另标源表有效 90、缺失 30。用百万行 R 数据验证反向滚动、重试与选区逐出，跨列页导出全部匹配结果，检查行序、取消、源变化和目标冲突。对 YYMMDD10. 列打开预览，核对 0 与 730 在网格中为 1960-01-01 与 1961-12-31，详情、复制、过滤和导出仍为 0 与 730；同页 DATE9 仍为 01JAN1960 与 31DEC1961，DOLLAR、DOLLARX、EURO、EUROX 仍为原货币图，24:00:00 不变；查询、排序、筛选、Total 与 SourceTotal 不变且没有新的表格请求。对 MMDDYY10. 列打开预览，核对 0 与 730 在网格中为 01/01/1960 与 12/31/1961，详情、复制、过滤和导出仍为 0 与 730；同页 YYMMDD10 仍为 1960-01-01 与 1961-12-31，DATE9 仍为 01JAN1960 与 31DEC1961，24:00:00 不变；查询、排序、筛选、Total 与 SourceTotal 不变且没有新的表格请求。对 DDMMYY10. 列打开预览，核对 0 与 730 在网格中为 01/01/1960 与 31/12/1961，详情、复制、过滤和导出仍为 0 与 730；同页 MMDDYY10 仍为 01/01/1960 与 12/31/1961，YYMMDD10 仍为 1960-01-01 与 1961-12-31，DATE9 仍为 01JAN1960 与 31DEC1961，24:00:00 不变；查询、排序、筛选、Total 与 SourceTotal 不变且没有新的表格请求。对 DATE11. 列打开预览，核对 0 与 730 在网格中为 01-JAN-1960 与 31-DEC-1961，详情、复制、过滤和导出仍为 0 与 730；同页 MMDDYY10 仍为 01/01/1960 与 12/31/1961，DDMMYY10 仍为 01/01/1960 与 31/12/1961，DATE9 仍为 01JAN1960 与 31DEC1961，24:00:00 不变；查询、排序、筛选、Total 与 SourceTotal 不变且没有新的表格请求。对 MONYY7. 列打开预览，核对 0 与 730 在网格中为 JAN1960 与 DEC1961，详情、复制、过滤和导出仍为 0 与 730；同页 DATE11 仍为 01-JAN-1960 与 31-DEC-1961，MMDDYY10 仍为 12/31/1961，DDMMYY10 仍为 31/12/1961，24:00:00 不变；查询、排序、筛选、Total 与 SourceTotal 不变且没有新的表格请求。命名表的刷新页若带有 remappedColumns，已保存的筛选、排序和暂停条件改到新的绝对列号，离页的列仍用原来的名称和类型，已加载单元格不变，且不另发表格请求。无法核对的列仍整组清除规则并保留全文搜索。没有这份列表时不按列的新顺序猜测。在 R 中区分 1 和 1.000000000000001，执行复制的数值筛选代码并核对原行。交换含缺失水平的因子条件次序，核对行数和候选值。查重时交错的 NA 与 NaN 分属两组。核对筛选、倒序和分页后返回的源行号。分别测试常数、相邻双精度数、极值、长文本频数和超过十万行的计数，确认离群行号和直方图区间不受窗口影响。右键选中一个或多个值，已有条件分别使用或、与、括号和暂停。确认新增筛选只会缩小结果，超过八项时显示提示并保留原规则。用 65 列数据复测跨页导出、超限窗口重读、源行重复、动态列、关表切换会话及取消时原文件保护。",
   "notes": "整表列信息按需读取，上限 4096 列，R 另限 4 MiB。命名表的规则列无法确认时阻止概览跳转。执行代码后命名表需刷新，表达式预览保持静态。连续滚动时 R 最多保留 1500 行。查找、比较与选区统计仅用已加载的返回文本，不能恢复源端精度。源表列统计只接受一次读完的结果，不用当前页估计。R 数值 NaN 计缺失，字符空串保留。选区多值筛选确认后对全部结果生效，排除匹配项也排除缺失。SAS 重叠窗口变化时提示刷新，筛选后源行数未知时不估算，全部结果导出限单次读取 500 行、100 列。Linux 无头测试及真实 R 会话仅覆盖部分路径，Windows SAS 实例尚未实测。列清单可按名称或类型重排，字段原序号、已应用的筛选和排序不变。已加载页上的 YYMMDD10. 列可在网格把整数日计数显示为 yyyy-mm-dd，0 为 1960-01-01，730 为 1961-12-31。已加载页上的 MMDDYY10. 列可在网格把整数日计数显示为 mm/dd/yyyy，0 为 01/01/1960，730 为 12/31/1961。详情、复制、过滤和导出仍用返回文本。DATE9 仍为 ddMMMyyyy，YYMMDD10 仍为 yyyy-mm-dd，MMDDYY10 仍为 mm/dd/yyyy，DOLLAR、DOLLARX、EURO、EUROX 的货币图和 TIME8. 的 24:00:00 不改写。已加载页上的 DDMMYY10. 列可在网格把整数日计数显示为 dd/mm/yyyy，0 为 01/01/1960，730 为 31/12/1961。详情、复制、过滤和导出仍用返回文本。已加载页上的 DATE11. 列可在网格把整数日计数显示为 dd-mmm-yyyy，0 为 01-JAN-1960，730 为 31-DEC-1961。详情、复制、过滤和导出仍用返回文本。DATE9 仍为 ddMMMyyyy，YYMMDD10 仍为 yyyy-mm-dd，MMDDYY10 仍为 mm/dd/yyyy，DDMMYY10 仍为 dd/mm/yyyy。已加载页上的 MONYY7. 列可在网格把整数日计数显示为 MMMyyyy，0 为 JAN1960，730 为 DEC1961。详情、复制、过滤和导出仍用返回文本。同页 DATE11 仍为 01-JAN-1960 与 31-DEC-1961，MMDDYY10 仍为 12/31/1961，DDMMYY10 仍为 31/12/1961。两位年份、MONYY5、两位宽度、分隔符后缀、MONYY7 与 DATE9、YYMMDD10、MMDDYY10、DDMMYY10、DATE11 以外的其他日期图、小数天、1000 到 9999 以外的年份、时间、NLDOLLAR、NLMNY、值标签和没有 SAS 长度的格式不在这次预览中，也不发送表格请求。已加载刷新页上的 remappedColumns 只改工作台保存的列号。页上的行已经是移动后的结果。拒绝列优先于这份列表。不自动刷新，也不在工作台重新判断列身份。",
   "macos": {
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_csv_test.go",
+      "desktop/internal/workbench/science_grid_export_preview_test.go",
       "desktop/internal/workbench/science_grid_intersection.go",
       "desktop/internal/workbench/science_grid_intersection_test.go",
       "desktop/internal/workbench/science_table_tab.go",
@@ -63,6 +65,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_csv_test.go",
+      "desktop/internal/workbench/science_grid_export_preview_test.go",
       "desktop/internal/workbench/science_grid_intersection.go",
       "desktop/internal/workbench/science_grid_intersection_test.go",
       "desktop/internal/workbench/science_table_tab.go",
@@ -117,6 +121,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_csv_test.go",
+      "desktop/internal/workbench/science_grid_export_preview_test.go",
       "desktop/internal/workbench/science_grid_intersection.go",
       "desktop/internal/workbench/science_grid_intersection_test.go",
       "desktop/internal/workbench/science_table_tab.go",
