@@ -162,7 +162,7 @@ func (a *App) statusPathValue(project string, crumbs statusCrumbs) string {
 // editor holds it.
 func (p *project) documentOwning(focused gfx.ID) *document {
 	for _, d := range p.docs.list {
-		if d.view.Owns(focused) {
+		if d.view.Owns(focused) || d.rNotebook != nil && !focused.IsZero() && d.rNotebook.fieldID == focused {
 			return d
 		}
 	}

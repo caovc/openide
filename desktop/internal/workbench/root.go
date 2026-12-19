@@ -120,6 +120,9 @@ func (a *App) sessionConfig() app.Config {
 		if conversation := a.agentComposerConversation(context.ID); conversation != nil {
 			return a.composerInput(conversation, input)
 		}
+		if cell := a.notebookInput(context.ID, input); cell != nil {
+			return cell
+		}
 		return a.scienceConsoleInput(context.ID, input)
 	}
 	// An open pointer hover follows the pointer over the whole window, before the element under

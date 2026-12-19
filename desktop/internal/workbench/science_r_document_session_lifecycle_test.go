@@ -18,15 +18,24 @@ func TestScienceRDocumentNotebookUsesSnapshot(t *testing.T) {
 	for _, ext := range []string{".qmd", ".Rmd", ".ipynb"} {
 		file := "report" + ext
 		p, d := openSyncDocumentText(t, h, h.app.project.root, file, "{}")
+		want := ""
+		if ext == ".ipynb" {
+			want = file
+		}
+		d.saving = true
+		if got := savedRDocumentPath(p, d); got != want {
+			t.Fatalf("saving %s: path %q, want %q", file, got, want)
+		}
+		d.saving = false
 		if err := d.view.ApplyEdits([]editorview.TextEdit{{Range: editorview.Range{Start: 1, End: 1}, Text: " "}}); err != nil {
 			t.Fatal(err)
 		}
-		if !d.dirty() || (savedRDocumentPath(p, d) == file) != (ext == ".ipynb") {
+		if !d.dirty() || savedRDocumentPath(p, d) != want {
 			t.Fatalf("wrong snapshot policy for %s", file)
 		}
 		d.saving = true
-		if savedRDocumentPath(p, d) != "" {
-			t.Fatal("accepted a document mid-save")
+		if got := savedRDocumentPath(p, d); got != want {
+			t.Fatalf("saving edited %s: path %q, want %q", file, got, want)
 		}
 		d.saving, d.conflicted = false, true
 		if savedRDocumentPath(p, d) != "" {

@@ -33,7 +33,7 @@ func (a *App) scienceRShortcut(event gfx.KeyEvent) bool {
 	if event.Release || event.Target.IsZero() || p == nil {
 		return false
 	}
-	if a.scienceRChunkShortcut(p, event) {
+	if a.notebookShortcut(p, event) || a.scienceRChunkShortcut(p, event) {
 		return true
 	}
 	// F1 has no text. The assignment and pipe chords below are unchanged.

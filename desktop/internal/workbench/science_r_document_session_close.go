@@ -64,8 +64,10 @@ func (a *App) confirmRDocumentClose(p *project, d *document) bool {
 		text:  text, actions: actions,
 		onAnswer: func(choice *int) {
 			d.rSessionClosing = false
+			defer a.resumeNotebookResult(p, d)
 			if choice == nil || *choice < 0 || *choice >= len(actions) || a.project != p || a.closingProject ||
-				p.docs.find(d.id) != d || d.path != path || d.view == nil || d.view.Revision() != rev || d.saving || d.dirty() || d.conflicted {
+				p.docs.find(d.id) != d || d.path != path || d.view == nil || d.view.Revision() != rev ||
+				d.saving || d.dirty() || d.conflicted || d.editorComposing() || d.pendingNotebookInput(p) {
 				return
 			}
 			if *choice == len(actions)-1 {

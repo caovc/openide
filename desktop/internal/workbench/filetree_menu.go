@@ -16,6 +16,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/fileicons"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/caovc/openide/desktop/internal/rnotebook"
 	"github.com/caovc/openide/desktop/internal/wslpath"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
@@ -41,6 +42,7 @@ type treePromptKind uint8
 const (
 	treePromptNone treePromptKind = iota
 	treePromptNewFile
+	treePromptNewRNotebook
 	treePromptNewDirectory
 	treePromptRename
 )
@@ -230,6 +232,9 @@ func (a *App) treeNewMenu(c ui.C, p *project, menu *ui.MenuItems, folder *treeNo
 		if sub.Item(i18n.Shared(language, "desktop.files.newFile")).Clicked() {
 			c.After(func() { a.openTreePrompt(p, treePromptNewFile, folder) })
 		}
+		if !p.standalone && p.remote == nil && sub.Item(i18n.Shared(language, "desktop.science.notebook.name")).Icon(icons.BookOpen).Clicked() {
+			c.After(func() { a.openTreePrompt(p, treePromptNewRNotebook, folder) })
+		}
 		if sub.Item(i18n.Shared(language, "desktop.files.newDirectory")).Icon(a.actionIcon(actionicons.NewFolder)).Clicked() {
 			c.After(func() { a.openTreePrompt(p, treePromptNewDirectory, folder) })
 		}
@@ -371,6 +376,8 @@ func (a *App) treePromptDialog(c ui.C, p *project) {
 	switch pr.kind {
 	case treePromptNewFile:
 		title, confirm = i18n.Shared(language, "desktop.files.newFileTitle"), i18n.Shared(language, "desktop.files.create")
+	case treePromptNewRNotebook:
+		title, confirm = i18n.Shared(language, "desktop.science.notebook.create"), i18n.Shared(language, "desktop.files.create")
 	case treePromptNewDirectory:
 		title, confirm = i18n.Shared(language, "desktop.files.newDirectoryTitle"), i18n.Shared(language, "desktop.files.create")
 	case treePromptRename:
@@ -409,7 +416,7 @@ func (a *App) submitTreePrompt(p *project) {
 		return
 	}
 	switch pr.kind {
-	case treePromptNewFile, treePromptNewDirectory:
+	case treePromptNewFile, treePromptNewRNotebook, treePromptNewDirectory:
 		a.createTreeItem(p)
 	case treePromptRename:
 		a.renameTreeItem(p)
@@ -438,6 +445,21 @@ func (a *App) createTreeItem(p *project) {
 	if !ok || !pr.node.dir {
 		return
 	}
+	var template *string
+	if pr.kind == treePromptNewRNotebook {
+		if p.remote != nil || p.standalone {
+			return
+		}
+		if !strings.EqualFold(path.Ext(name), ".ipynb") {
+			name += ".ipynb"
+		}
+		if strings.EqualFold(name, ".ipynb") {
+			pr.err = i18n.Shared(a.language(), "desktop.files.invalidName")
+			return
+		}
+		text := rnotebook.New()
+		template = &text
+	}
 	if p.remote != nil {
 		a.remoteCreateTreeItem(p, name)
 		return
@@ -450,7 +472,7 @@ func (a *App) createTreeItem(p *project) {
 		return
 	}
 	entryKind := "directory"
-	if kind == treePromptNewFile {
+	if kind == treePromptNewFile || kind == treePromptNewRNotebook {
 		entryKind = "file"
 	}
 	p.tree.promptSeq++
@@ -467,6 +489,7 @@ func (a *App) createTreeItem(p *project) {
 				Root: root,
 				Path: rel,
 				Kind: entryKind,
+				Text: template,
 			})
 		}
 		return func(a *App) {
@@ -495,7 +518,7 @@ func (a *App) createTreeItem(p *project) {
 					pr.open, pr.kind, pr.node, pr.err, pr.name, pr.busy, pr.seq = false, treePromptNone, nil, "", "", false, 0
 				}
 				a.listTree(p, parent)
-				if samePrompt && kind == treePromptNewFile {
+				if samePrompt && entryKind == "file" {
 					a.openFile(p, entry.FullPath)
 				}
 				a.loadGit(p)

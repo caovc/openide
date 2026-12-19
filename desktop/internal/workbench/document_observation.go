@@ -271,7 +271,7 @@ func (a *App) finishDocumentCheck(p *project, d *document, path string, missing 
 			for _, done := range waiters {
 				if d.conflicted {
 					done(false)
-				} else if d.dirty() || d.view.IsComposing() {
+				} else if d.dirty() || d.view.IsComposing() || d.pendingNotebookInput(p) {
 					if d.checkFailed {
 						done(false)
 					} else {
@@ -329,7 +329,7 @@ func (a *App) applyDocumentCheck(p *project, d *document, baseline rope.Rope, co
 	if d.conflicted {
 		state.Status = core.DocumentConflict
 		state.SavedRevision = uint64(min(d.savedRevision, d.view.Revision()))
-	} else if d.dirty() || d.view.IsComposing() {
+	} else if d.dirty() || d.view.IsComposing() || d.pendingNotebookInput(p) {
 		state.Status = core.DocumentDirty
 		state.SavedRevision = uint64(min(d.savedRevision, d.view.Revision()))
 	}
@@ -374,6 +374,12 @@ func (a *App) applyDocumentCheck(p *project, d *document, baseline rope.Rope, co
 			a.notifyError(d.name + ": " + i18n.Shared(a.language(), "desktop.document.externalReadFailed"))
 		}
 	case core.DocumentShowConflict:
+		// The conflict banner can switch a notebook straight to its JSON
+		// editor. Capture committed input here, even for a hidden tab that
+		// will not paint again. Marked text stays in its native editor.
+		if d.pendingNotebookInput(p) && !d.editorComposing() {
+			a.flushNotebook(p, d, d.rNotebook)
+		}
 		d.conflictMissing = errors.Is(err, os.ErrNotExist)
 		d.conflictContent = content
 		d.conflictBytes = observed

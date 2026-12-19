@@ -38,7 +38,7 @@ func (a *App) conflictMessage(d *document) string {
 // documentConflict declares the notice for d: a warning icon, the message and the two ways
 // out: keep the editor's text, or load the disk's version / discard a deleted document.
 func (a *App) documentConflict(c ui.C, d *document) {
-	busy := d.saving || d.checking || d.checkPending || d.resolvingConflict || d.view.IsComposing()
+	busy := d.saving || d.checking || d.checkPending || d.resolvingConflict || d.editorComposing()
 	background, border, foreground := gfx.RGB24(0xFFF6E9), gfx.RGB24(0xF4CD9A), gfx.RGB24(0x000000)
 	if a.colors.Dark {
 		background, border, foreground = gfx.RGB24(0x44321D), gfx.RGB24(0x694820), gfx.RGB24(0xD1D3D9)
@@ -77,7 +77,10 @@ func (a *App) documentConflict(c ui.C, d *document) {
 // discardDeletedDocument closes the preserved editor only after the user explicitly
 // discards it. Neither the missing path nor a replacement that appeared is written.
 func (a *App) discardDeletedDocument(p *project, d *document) {
-	if p == nil || a.project != p || p.docs.find(d.id) != d || !d.conflicted || !d.conflictMissing || d.saving || d.checking || d.checkPending || d.resolvingConflict || d.view.IsComposing() {
+	if p == nil || a.project != p || p.docs.find(d.id) != d || !d.conflicted || !d.conflictMissing || d.saving || d.checking || d.checkPending || d.resolvingConflict || d.editorComposing() {
+		return
+	}
+	if d.pendingNotebookInput(p) && !a.flushNotebook(p, d, d.rNotebook) {
 		return
 	}
 	a.recordLocalHistory(p, d.path, "unsavedDiscard", historyTexts{bufferText: d.view.TextSnapshot()}, historyByUser)
@@ -99,7 +102,10 @@ func (a *App) conflictDecision(p *project, d *document, event core.DocumentEvent
 // keepDocumentEditor acknowledges exactly the observed disk version. The guarded
 // writer still rejects a subsequent external change instead of forcing an overwrite.
 func (a *App) keepDocumentEditor(p *project, d *document) {
-	if a.project != p || p.docs.find(d.id) != d || !d.conflicted || d.saving || d.checking || d.checkPending || d.resolvingConflict || d.view.IsComposing() {
+	if a.project != p || p.docs.find(d.id) != d || !d.conflicted || d.saving || d.checking || d.checkPending || d.resolvingConflict || d.editorComposing() {
+		return
+	}
+	if d.pendingNotebookInput(p) && !a.flushNotebook(p, d, d.rNotebook) {
 		return
 	}
 	decision, err := a.conflictDecision(p, d, core.DocumentKeepEditor)
@@ -122,7 +128,10 @@ func (a *App) keepDocumentEditor(p *project, d *document) {
 // loadDocumentDisk reads on a worker and refuses to replace an editor changed while
 // the read was running. Undo restores the previous local contents if desired.
 func (a *App) loadDocumentDisk(p *project, d *document) {
-	if a.project != p || p.docs.find(d.id) != d || !d.conflicted || d.conflictMissing || d.saving || d.checking || d.checkPending || d.resolvingConflict || d.view.IsComposing() {
+	if a.project != p || p.docs.find(d.id) != d || !d.conflicted || d.conflictMissing || d.saving || d.checking || d.checkPending || d.resolvingConflict || d.editorComposing() {
+		return
+	}
+	if d.pendingNotebookInput(p) && !a.flushNotebook(p, d, d.rNotebook) {
 		return
 	}
 	decision, err := a.conflictDecision(p, d, core.DocumentLoadDisk)
@@ -158,7 +167,7 @@ func (a *App) loadDocumentDisk(p *project, d *document) {
 		}
 		return func(a *App) {
 			d.resolvingConflict = false
-			if p.docs.find(d.id) != d || !d.conflicted || d.conflictGeneration != generation || d.saving || d.checking || d.checkPending || d.view.Revision() != revision || d.view.IsComposing() {
+			if p.docs.find(d.id) != d || !d.conflicted || d.conflictGeneration != generation || d.saving || d.checking || d.checkPending || d.view.Revision() != revision || d.editorComposing() || d.pendingNotebookInput(p) {
 				return
 			}
 			if err != nil {

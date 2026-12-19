@@ -25,7 +25,8 @@ func (a *App) scienceRDocumentSessionPicker(c ui.C, p *project, d *document) {
 		label, glyph = dedicated, icons.FileCode
 	}
 	v := d.rChunks
-	disabled := d.rSessionClosing || v.belongs(p, d) && (v.run != nil || v.render != nil)
+	disabled := d.rSessionClosing || v.belongs(p, d) && (v.run != nil || v.render != nil) ||
+		d.rNotebook != nil && d.rNotebook.run != nil
 	anchor := ui.Button(c.Part("target"), label).Small().Ghost().Icon(glyph).Shrink(0).MaxWidth(190).Tooltip(label).Disabled(disabled)
 	extraActions := v.current(p, d) && (v.errorLine > 0 || v.run != nil)
 	if !c.AtLeast(ui.Width(620)) || extraActions && !c.AtLeast(ui.Width(1140)) {

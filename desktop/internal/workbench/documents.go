@@ -69,6 +69,8 @@ type document struct {
 	rRun *scienceRPreview
 	// Only Quarto and R Markdown editors allocate a chunk transcript.
 	rChunks *scienceRChunks
+	// Cell editing and the JSON text view share one file and undo history.
+	rNotebook *scienceNotebook
 	// The next chunk can use either the current console or a dedicated one.
 	rSessionMode                  rDocumentMode
 	rSessionMenu, rSessionClosing bool
@@ -810,6 +812,9 @@ func (a *App) saveDocumentMode(p *project, id int, mode saveMode) {
 	if d == nil || d.virtual {
 		return
 	}
+	if !a.prepareNotebookSave(p, d, mode) {
+		return
+	}
 	if d.recoveredConflict {
 		if !auto {
 			a.saveFailed(d.id, d.view.Revision(), d.name, documentio.ErrConflict)
@@ -999,6 +1004,15 @@ func (a *App) saveDocumentMode(p *project, id int, mode saveMode) {
 			if rel, relErr := filepath.Rel(p.root, path); relErr == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 				a.refreshIndexingForChangedFiles(p, []string{filepath.ToSlash(rel)})
 			}
+			if d.rNotebook != nil && (d.saveAgain || len(d.closeWaiters) > 0 || len(d.saveWaiters) > 0) {
+				next := mode
+				if len(d.closeWaiters) > 0 {
+					next = saveUser
+				}
+				if !a.prepareNotebookSave(p, d, next) {
+					return
+				}
+			}
 			if d.view.IsComposing() && d.dirty() && len(d.saveWaiters) > 0 {
 				// The text typed during the write is not settled; a plugin's save fails as busy.
 				a.finishSaveWaiters(d, errComposing)
@@ -1040,7 +1054,7 @@ func (a *App) saveBeforeClose(p *project, d *document, done func(bool)) {
 		done(true)
 		return
 	}
-	if d.recoveredConflict {
+	if d.recoveredConflict || !a.prepareNotebookSave(p, d, saveUser) {
 		done(false)
 		return
 	}
@@ -1205,7 +1219,7 @@ func (a *App) saveProjectDocuments(p *project, done func(bool)) {
 
 func (a *App) saveProjectPass(p *project, verified map[int]int, done func(bool)) {
 	for _, d := range p.docs.list {
-		if d.saving {
+		if d.saving || d.pendingNotebookInput(p) {
 			a.saveBeforeClose(p, d, func(ok bool) {
 				if !ok {
 					done(false)
@@ -1378,6 +1392,8 @@ func (d *document) caretView() *editorview.View {
 }
 
 func (d *document) closeEditorView() {
+	d.rNotebook.close()
+	d.rNotebook = nil
 	d.rChunks.cancelRender()
 	if d.rChunks != nil {
 		d.rChunks.releaseThumbnail()

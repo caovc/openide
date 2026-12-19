@@ -1,0 +1,252 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.notebook.name",
+      "description": "Name of the notebook editor.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.create",
+      "description": "Initialize an empty file as an R notebook.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.source",
+      "description": "Switch to the source JSON editor.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.open",
+      "description": "Return to the R cell editor.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.limit",
+      "description": "Keep documents exceeding editing limits accessible.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.invalid",
+      "description": "Invalid Jupyter document.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.kernel",
+      "description": "Do not run other languages as R.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.cells",
+      "description": "Accessible name for the cell outline.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.cell",
+      "description": "Notebook position.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "current": "string",
+        "total": "string"
+      }
+    },
+    {
+      "id": "desktop.science.notebook.code",
+      "description": "Code cell label.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.markdown",
+      "description": "Markdown cell label.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.raw",
+      "description": "Raw cell label.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.empty",
+      "description": "Empty notebook.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.addCode",
+      "description": "Insert an R cell after the current cell.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.addText",
+      "description": "Insert a Markdown cell after the current cell.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.delete",
+      "description": "Remove one cell and its output.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.remove",
+      "description": "Confirm removing the selected cell.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.up",
+      "description": "Move this cell up one place.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.down",
+      "description": "Move this cell down one place.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.next",
+      "description": "Go to the next cell.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.prev",
+      "description": "Go to the previous cell.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.actions",
+      "description": "Show available cell operations.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.run",
+      "description": "Run the selected R cell.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.advance",
+      "description": "Run this cell then move forward.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.all",
+      "description": "Run in document order and stop at the first error.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.busy",
+      "description": "Indicates which cell owns this submission.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "index": "string"
+      }
+    },
+    {
+      "id": "desktop.science.notebook.clear",
+      "description": "Drop execution count and outputs.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.output",
+      "description": "Stored notebook execution count.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "count": "string"
+      }
+    },
+    {
+      "id": "desktop.science.notebook.stale",
+      "description": "Prevent late responses from changing revised text.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.failed",
+      "description": "Invalid or oversized notebook output.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.unavailable",
+      "description": "A notebook cannot start in the selected console.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.editLimit",
+      "description": "Warn before rejecting an oversized edit.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.notebook.working",
+      "description": "Indexing saved Jupyter cell locations.",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.notebook.name": "R notebook",
+      "desktop.science.notebook.create": "Create R notebook",
+      "desktop.science.notebook.source": "Edit notebook JSON",
+      "desktop.science.notebook.open": "Open notebook editor",
+      "desktop.science.notebook.limit": "This notebook exceeds the editor limits. Use the JSON editor.",
+      "desktop.science.notebook.invalid": "Check the notebook format in the JSON editor.",
+      "desktop.science.notebook.kernel": "Only notebooks with R kernel metadata can run here.",
+      "desktop.science.notebook.cells": "Cells",
+      "desktop.science.notebook.cell": "Cell {current} of {total}",
+      "desktop.science.notebook.code": "R code",
+      "desktop.science.notebook.markdown": "Markdown",
+      "desktop.science.notebook.raw": "Raw text",
+      "desktop.science.notebook.empty": "Add a code or Markdown cell to get started.",
+      "desktop.science.notebook.addCode": "Add code cell",
+      "desktop.science.notebook.addText": "Add Markdown cell",
+      "desktop.science.notebook.delete": "Delete cell",
+      "desktop.science.notebook.remove": "Delete this cell and its saved output?",
+      "desktop.science.notebook.up": "Move cell up",
+      "desktop.science.notebook.down": "Move cell down",
+      "desktop.science.notebook.next": "Next cell",
+      "desktop.science.notebook.prev": "Previous cell",
+      "desktop.science.notebook.actions": "Cell actions",
+      "desktop.science.notebook.run": "Run cell",
+      "desktop.science.notebook.advance": "Run and advance",
+      "desktop.science.notebook.all": "Run all code cells",
+      "desktop.science.notebook.busy": "Running cell {index}",
+      "desktop.science.notebook.clear": "Clear cell output",
+      "desktop.science.notebook.output": "Output [{count}]",
+      "desktop.science.notebook.stale": "Cell changed. The new output was not saved.",
+      "desktop.science.notebook.failed": "Could not attach the output. The previous output is unchanged. Check the R console.",
+      "desktop.science.notebook.unavailable": "The selected session is unavailable. Check the R console or choose another session.",
+      "desktop.science.notebook.editLimit": "This change exceeds the notebook limits. Undo the edit or shorten the cell before saving.",
+      "desktop.science.notebook.working": "Reading notebook…"
+    },
+    "zh-CN": {
+      "desktop.science.notebook.name": "R 笔记本",
+      "desktop.science.notebook.create": "创建 R 笔记本",
+      "desktop.science.notebook.source": "编辑笔记本 JSON",
+      "desktop.science.notebook.open": "打开笔记本编辑器",
+      "desktop.science.notebook.limit": "笔记本超出单元格编辑器的限制，请使用 JSON 编辑器。",
+      "desktop.science.notebook.invalid": "请在 JSON 编辑器中检查笔记本格式。",
+      "desktop.science.notebook.kernel": "仅可在此运行标明使用 R 内核的笔记本。",
+      "desktop.science.notebook.cells": "单元格",
+      "desktop.science.notebook.cell": "第 {current} 格，共 {total} 格",
+      "desktop.science.notebook.code": "R 代码",
+      "desktop.science.notebook.markdown": "Markdown",
+      "desktop.science.notebook.raw": "原始文本",
+      "desktop.science.notebook.empty": "添加代码或 Markdown 单元格以开始。",
+      "desktop.science.notebook.addCode": "添加代码单元格",
+      "desktop.science.notebook.addText": "添加 Markdown 单元格",
+      "desktop.science.notebook.delete": "删除单元格",
+      "desktop.science.notebook.remove": "删除该单元格及其已保存的输出？",
+      "desktop.science.notebook.up": "上移单元格",
+      "desktop.science.notebook.down": "下移单元格",
+      "desktop.science.notebook.next": "下一格",
+      "desktop.science.notebook.prev": "上一格",
+      "desktop.science.notebook.actions": "单元格操作",
+      "desktop.science.notebook.run": "运行单元格",
+      "desktop.science.notebook.advance": "运行并前进",
+      "desktop.science.notebook.all": "运行全部代码单元格",
+      "desktop.science.notebook.busy": "正在运行第 {index} 格",
+      "desktop.science.notebook.clear": "清空单元格输出",
+      "desktop.science.notebook.output": "输出 [{count}]",
+      "desktop.science.notebook.stale": "单元格已变化，本次结果未写入笔记本。",
+      "desktop.science.notebook.failed": "无法写入这次结果，已保留原输出。请查看 R 控制台。",
+      "desktop.science.notebook.unavailable": "所选会话不可用，请检查 R 控制台或另选会话。",
+      "desktop.science.notebook.editLimit": "更改超出笔记本限制，请撤回本次编辑或缩短单元格后再保存。",
+      "desktop.science.notebook.working": "正在读取笔记本…"
+    }
+  }
+}

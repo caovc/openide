@@ -2062,7 +2062,7 @@ func (a *App) requestCloseProjectWithCancel(after, cancelled func()) {
 			a.confirmRemoteCloseWithCancel(p, func() {
 				p.tree.afterWrites(func() {
 					if a.project == p {
-						a.finishCloseProject(p, after)
+						a.finishNotebookSaves(p, after, cancelled)
 					} else if cancelled != nil {
 						cancelled()
 					}

@@ -102,7 +102,7 @@ func (a *App) scienceRDocumentBusy(p *project, d *document) bool {
 
 func savedRDocumentPath(p *project, d *document) string {
 	if p == nil || p.standalone || p.remote != nil || d == nil || d.virtual || d.scratch ||
-		d.view == nil || d.view.IsComposing() || d.saving || d.conflicted || d.conflictMissing || d.recreateMissing ||
+		d.view == nil || d.view.IsComposing() || d.conflicted || d.conflictMissing || d.recreateMissing ||
 		p.docs.find(d.id) != d {
 		return ""
 	}
@@ -110,7 +110,7 @@ func savedRDocumentPath(p *project, d *document) string {
 	// execution count and output edits already make the JSON dirty.
 	// Qmd/Rmd lookups still read disk and therefore require a saved buffer.
 	ext := strings.ToLower(filepath.Ext(d.path))
-	if ext != ".ipynb" && d.dirty() {
+	if ext != ".ipynb" && (d.dirty() || d.saving) {
 		return ""
 	}
 	switch ext {

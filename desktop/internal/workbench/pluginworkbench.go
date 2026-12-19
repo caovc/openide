@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/documentio"
 	"github.com/caovc/openide/desktop/internal/editorview"
 	"github.com/caovc/openide/desktop/internal/pluginservice"
 	"github.com/vivaui/viva/app"
@@ -311,6 +312,25 @@ func (w pluginWorkbench) Selections(ctx context.Context, root, id string) (plugi
 	})
 }
 
+// An edit committed to the native cell field changes the JSON version even
+// if a plugin writes before the next editor paint. Publish that edit before
+// checking the version used by both documents/edit and documents/save.
+func (a *App) checkPluginDocumentVersion(p *project, d *document, expected int) error {
+	if d.pendingNotebookInput(p) {
+		if d.editorComposing() {
+			return pluginSaveError(errComposing)
+		}
+		if !a.flushNotebook(p, d, d.rNotebook) {
+			return pluginSaveError(documentio.ErrTooLarge)
+		}
+	}
+	if current := d.view.Revision(); current != expected {
+		return &pluginservice.HostError{Code: pluginservice.CodeVersionConflict,
+			Message: "The document changed since the plugin read it.", Details: map[string]any{"currentVersion": current}}
+	}
+	return nil
+}
+
 // Edit applies a batch to the editor's own text, so it joins the undo stack as
 // one step and reaches the language-server session like typing does. A stale
 // version, a read-only view and an input-method composition are refused before
@@ -325,9 +345,8 @@ func (w pluginWorkbench) Edit(ctx context.Context, root string, request pluginse
 		if d == nil {
 			return pluginservice.EditResult{}, hostError(pluginservice.CodeNotFound, "The document is not open.")
 		}
-		if current := d.view.Revision(); current != request.ExpectedVersion {
-			return pluginservice.EditResult{}, &pluginservice.HostError{Code: pluginservice.CodeVersionConflict,
-				Message: "The document changed since the plugin read it.", Details: map[string]any{"currentVersion": current}}
+		if err := a.checkPluginDocumentVersion(p, d, request.ExpectedVersion); err != nil {
+			return pluginservice.EditResult{}, err
 		}
 		if d.view.ReadOnly() {
 			return pluginservice.EditResult{}, hostError(pluginservice.CodeReadOnly, "The document is read-only.")

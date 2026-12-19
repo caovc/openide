@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.notebookOutput.unsupported",
+      "description": "A notebook item has no passive text or PNG representation.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.notebookOutput.error",
+      "description": "Heading before a saved notebook exception.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.notebookOutput.badImage",
+      "description": "The selected notebook image could not be decoded safely.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.notebookOutput.previous",
+      "description": "Navigate to the preceding PNG embedded in the selected notebook cell.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.notebookOutput.next",
+      "description": "Navigate to the next PNG embedded in the selected notebook cell.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.notebookOutput.images",
+      "description": "Switch from saved plain text to the notebook cell's PNG output.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.notebookOutput.position",
+      "description": "The selected image's position among PNGs saved in the current cell.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "current": "string",
+        "total": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.notebookOutput.unsupported": "This output has no text or PNG alternative.",
+      "desktop.science.notebookOutput.error": "Cell error",
+      "desktop.science.notebookOutput.badImage": "This saved PNG is invalid or too large.",
+      "desktop.science.notebookOutput.previous": "Previous cell image",
+      "desktop.science.notebookOutput.next": "Next cell image",
+      "desktop.science.notebookOutput.images": "Show images",
+      "desktop.science.notebookOutput.position": "Image {current} of {total}"
+    },
+    "zh-CN": {
+      "desktop.science.notebookOutput.unsupported": "此输出不含可显示的文本或 PNG 图片。",
+      "desktop.science.notebookOutput.error": "单元格出错",
+      "desktop.science.notebookOutput.badImage": "保存的 PNG 图片无效或过大。",
+      "desktop.science.notebookOutput.previous": "上一张单元格图片",
+      "desktop.science.notebookOutput.next": "下一张单元格图片",
+      "desktop.science.notebookOutput.images": "显示图片",
+      "desktop.science.notebookOutput.position": "图片 {current} / {total}"
+    }
+  }
+}

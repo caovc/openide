@@ -35,22 +35,26 @@ type scienceConsoleHighlight struct {
 // history recall and undo outside the text input callback.
 func (a *App) highlightSciencePrompt(p *project, field ui.Box) {
 	v := &p.science.panels
+	a.highlightScienceField(p, field, scienceCodeLanguage(p.science.active()), &v.prompt, &v.promptColors)
+}
+
+func (a *App) highlightScienceField(p *project, field ui.Box, language string, prompt *ui.Field, colors **scienceConsoleHighlight) {
 	snapshot := &base.WidgetsOf(field.GetF()).GetTextareas()[field.N().Aux]
-	language, code := scienceCodeLanguage(p.science.active()), snapshot.Value
-	composing := v.prompt.GetEditor().CompositionActive()
-	if current := v.promptColors; current != nil {
+	code := snapshot.Value
+	composing := prompt.GetEditor().CompositionActive()
+	if current := *colors; current != nil {
 		if current.language == language && current.code == code && !composing {
 			current.layout, snapshot.PaintLine = snapshot.Layout, current.paint
 			return
 		}
 		current.cancel()
-		v.promptColors = nil
+		*colors = nil
 	}
 	if code == "" || language == "" || len(code) > sciencePromptColorBytes || composing {
 		return
 	}
 	next := &scienceConsoleHighlight{language: language, code: code}
-	v.promptColors = next
+	*colors = next
 	registry := a.syntaxRegistry()
 	next.cancel = a.background(p, 2*time.Second, func(ctx context.Context) func(*App) {
 		lines := scienceCodeTokens(ctx, registry, language, code)
@@ -59,7 +63,7 @@ func (a *App) highlightSciencePrompt(p *project, field ui.Box) {
 		}
 		tokens := sciencePromptTokens(code, lines)
 		return func(a *App) {
-			if v.promptColors != next || len(tokens) == 0 {
+			if *colors != next || len(tokens) == 0 {
 				return
 			}
 			next.tokens = tokens

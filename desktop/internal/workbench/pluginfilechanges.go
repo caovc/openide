@@ -91,8 +91,10 @@ func (a *App) pluginSave(p *project, d *document, plugin string, done func(error
 		done(hostError(pluginservice.CodePreconditionFailed, "An untitled document is saved with documents/saveAs."))
 	case d.recoveredConflict || d.conflicted || d.recreateMissing:
 		done(hostError(pluginservice.CodeDiskChanged, "The file changed on disk; the user chooses which version to keep."))
-	case d.view.IsComposing():
+	case d.editorComposing():
 		done(hostError(pluginservice.CodeBusy, "An input method composition is active."))
+	case d.pendingNotebookInput(p) && !a.flushNotebook(p, d, d.rNotebook):
+		done(pluginSaveError(documentio.ErrTooLarge))
 	case !d.saving && !d.dirty():
 		done(nil)
 	default:
@@ -165,10 +167,11 @@ func (w pluginWorkbench) SaveDocument(ctx context.Context, root, id string, expe
 			finish(pluginservice.DocumentSummary{}, documentNotOpen())
 			return
 		}
-		if current := d.view.Revision(); expectedVersion != nil && *expectedVersion != current {
-			finish(pluginservice.DocumentSummary{}, &pluginservice.HostError{Code: pluginservice.CodeVersionConflict,
-				Message: "The document changed since the plugin read it.", Details: map[string]any{"currentVersion": current}})
-			return
+		if expectedVersion != nil {
+			if err := a.checkPluginDocumentVersion(p, d, *expectedVersion); err != nil {
+				finish(pluginservice.DocumentSummary{}, err)
+				return
+			}
 		}
 		a.pluginSave(p, d, pluginCaller(ctx), func(err error) {
 			if err != nil {
@@ -196,8 +199,11 @@ func (w pluginWorkbench) SaveDocumentAs(ctx context.Context, root, id, target st
 		case d == nil:
 			fail(documentNotOpen())
 			return
-		case d.view.IsComposing():
+		case d.editorComposing():
 			fail(hostError(pluginservice.CodeBusy, "An input method composition is active."))
+			return
+		case d.pendingNotebookInput(p) && !a.flushNotebook(p, d, d.rNotebook):
+			fail(pluginSaveError(documentio.ErrTooLarge))
 			return
 		case d.scratch && d.saving:
 			// An untitled document has one Save As at a time; a document with a file writes a

@@ -746,7 +746,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	}
 	// Code can detach and reattach a different environment with the same
 	// name. Refresh that tree without replacing the global catalog or taking focus.
-	if name := objects.environment; name != "" && !s.busy && (req.Op == "execute" || req.Op == "load" || req.Op == "loadAll") {
+	if name := objects.environment; name != "" && !s.busy && req.NotebookToken == 0 && (req.Op == "execute" || req.Op == "load" || req.Op == "loadAll") {
 		objects.switchEnvironment(name, nil)
 		a.sendScience(p, datasession.Request{Op: "environment", Environment: name, Silent: true})
 	}
@@ -783,7 +783,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		a.selectScienceTool(p, itemScienceHelp)
 	case len(r.Plots) > 0:
 		a.selectScienceTool(p, itemSciencePlots)
-	case p.scienceProfile() == s.active() && s.active().Packages && a.chrome.isOpen(catalogIndex[itemSciencePackages]) && s.packages == nil && req.Op != "packages":
+	case req.NotebookToken == 0 && p.scienceProfile() == s.active() && s.active().Packages && a.chrome.isOpen(catalogIndex[itemSciencePackages]) && s.packages == nil && req.Op != "packages":
 		a.sendScience(p, datasession.Request{Op: "packages"})
 	}
 }

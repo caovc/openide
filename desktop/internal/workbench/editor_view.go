@@ -123,6 +123,10 @@ func (a *App) editorGroup(c ui.C, id string) ui.Box {
 // with its rendered page, an SVG file with its picture, an HTML file with its page), of the Diff
 // tab, of the viewer tab, the LSP Logs tab or the terminal.
 func (a *App) groupBody(c ui.C, id string, doc *document) {
+	if notebookDocument(a.project, doc) {
+		a.notebookBody(c, id, doc)
+		return
+	}
 	if isMarkdownDocument(doc) {
 		a.markdownDocument(c, a.project, id, doc)
 		return

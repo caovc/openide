@@ -33,6 +33,9 @@ type rSessionRecord struct {
 	arkDirectory string
 	away         *rSessionAway
 	document     *rDocumentSession
+	// A notebook count follows the actual kernel across console switches.
+	notebookClient *datasession.Client
+	notebookCount  int
 }
 
 // rSessionAway is a console that is still running but not shown.
@@ -595,6 +598,10 @@ func (a *App) rSessionExited(p *project, client *datasession.Client) {
 func (a *App) deliverScienceResult(p *project, client *datasession.Client, req datasession.Request, reply datasession.Response, err error, tab *scienceTableTab) {
 	if a.project != p {
 		return
+	}
+	if req.NotebookToken != 0 {
+		// Save the full reply, even if the console was cleared during the run.
+		defer a.receiveNotebook(p, client, req, reply, err)
 	}
 	// A final successful frame and an exit can race. In that case present
 	// the result before retiring the now-idle kernel.
