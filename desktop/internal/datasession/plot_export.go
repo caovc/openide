@@ -61,7 +61,7 @@ func (c *Client) ExportPlot(ctx context.Context, source, format string, widthIn,
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if c.in == nil || c.ctx.Err() != nil {
+	if c.in == nil || c.ctx.Err() != nil || !c.allowPlotRequests {
 		return nil, ErrUnavailable
 	}
 	dir, err := filepath.EvalSymlinks(c.dir)

@@ -29,7 +29,7 @@ func (c *Client) MatchPlotSource(ctx context.Context, png string, expected PlotS
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if ctx.Err() != nil || c.in == nil || c.ctx.Err() != nil || !c.allowPlotLookup {
+	if ctx.Err() != nil || c.in == nil || c.ctx.Err() != nil || !c.allowPlotRequests {
 		return false
 	}
 	dir, err := filepath.EvalSymlinks(c.dir)

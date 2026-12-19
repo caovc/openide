@@ -79,9 +79,18 @@ invisible(addTaskCallback(function(...) {hits <<- hits + 1L; TRUE}, name = "plot
 	if client.MatchPlotSource(ctx, png, loc) || client.next != sequence {
 		t.Fatal("lookup submitted a command with a user task callback pending")
 	}
+	if _, err := client.ExportPlot(ctx, png, "pdf", 4, 3); err != ErrUnavailable || client.next != sequence {
+		t.Fatal("vector export submitted a command with a user task callback pending")
+	}
+	if file, err := os.Stat(png); err != nil || file.Size() <= 0 {
+		t.Fatal("the PNG must remain available without an R request")
+	}
 	removed, err := client.Do(ctx, Request{Op: "execute", Code: `invisible(removeTaskCallback("plot-check")); cat(hits)`})
 	if err != nil || !removed.OK || strings.TrimSpace(removed.Output) != "1" || !client.MatchPlotSource(ctx, png, loc) {
 		t.Fatalf("lookup must resume after callback removal without running the callback: %v %q %s", err, removed.Output, removed.Error)
+	}
+	if _, err := client.ExportPlot(ctx, png, "pdf", 4, 3); err != nil {
+		t.Fatalf("vector export did not resume after callback removal: %v", err)
 	}
 	if err := os.Remove(script); err != nil {
 		t.Fatal(err)

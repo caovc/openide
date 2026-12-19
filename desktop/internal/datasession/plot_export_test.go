@@ -178,6 +178,7 @@ func TestExportPlotRequestCarriesPageSize(t *testing.T) {
 	c := &Client{
 		ctx: ctx, cancel: cancel, provider: &integrations.R,
 		dir: dir, in: inW, out: bufio.NewScanner(outR), done: make(chan struct{}),
+		allowPlotRequests: true,
 	}
 	// Close the pipes if the exchange never completes. The read below has no
 	// other deadline: ExportPlot drains the reply even after cancellation.
@@ -200,7 +201,7 @@ func TestExportPlotRequestCarriesPageSize(t *testing.T) {
 				return
 			}
 			id, _ := wire["id"].(float64)
-			fmt.Fprintf(outW, "{\"id\":%d,\"ok\":false,\"error\":\"checked\"}\n", int(id))
+			fmt.Fprintf(outW, "{\"id\":%d,\"ok\":false,\"error\":\"checked\",\"allowAutoRefresh\":true}\n", int(id))
 			done <- wire
 		}()
 		_, err := c.ExportPlot(ctx, source, format, width, height)
