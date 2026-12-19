@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -90,6 +91,9 @@ type outlineState struct {
 	pending             *semanticPending
 	// outlining is the request for a Markdown file's headings under way, nil for none.
 	outlining *outlineMarkdownRequest
+	// R Markdown and Quarto add localized chunk entries to Core's headings.
+	rMarkdown bool
+	rLanguage i18n.Language
 	// loaded says symbols holds an answer; failed says the last request failed; tooLarge says
 	// the Markdown file is over markdownPreviewMaxBytes and is not outlined, as it is not
 	// previewed.
@@ -170,14 +174,25 @@ func (a *App) outlineAvailabilityOf(d *document) outlineAvailability {
 // when its text changed. It returns the next time it wants a frame to try again, zero for none.
 func (a *App) outlineSync(p *project, d *document, now time.Time) (retryIn time.Duration) {
 	s := &a.editor.outline
-	if s.project != p || s.documentID != d.id {
+	availability := a.outlineAvailabilityOf(d)
+	// Prefer an active document-symbol provider. Without one, a reporting
+	// document needs no R process or language server to be navigable.
+	rMarkdown := false
+	if scienceRReportDocument(p, d) && (availability == outlineMarkdown || availability == outlineNoServer ||
+		availability == outlineUnsupported || availability == outlineServerDown) {
+		if _, ok := a.kernel.(markdownOutlineKernel); ok {
+			availability, rMarkdown = outlineMarkdown, true
+		}
+	}
+	if s.project != p || s.documentID != d.id || s.rMarkdown != rMarkdown || rMarkdown && s.rLanguage != a.language() {
 		a.outlineReset(p, d.id)
+		s.rMarkdown, s.rLanguage = rMarkdown, a.language()
 	}
 	revision := d.view.Revision()
 	if s.pending != nil && !a.editorRequestWaiting(s.pending) {
 		s.pending = nil
 	}
-	s.availability = a.outlineAvailabilityOf(d)
+	s.availability = availability
 	if s.availability == outlineMarkdown {
 		return a.outlineMarkdownSync(p, d, revision, now)
 	}
@@ -201,6 +216,11 @@ func (a *App) outlineSync(p *project, d *document, now time.Time) (retryIn time.
 // over markdownPreviewMaxBytes is not sent.
 func (a *App) outlineMarkdownSync(p *project, d *document, revision int, now time.Time) (retryIn time.Duration) {
 	s := &a.editor.outline
+	if s.rMarkdown && s.loaded && s.revision != revision {
+		// A moved fence can belong to an entirely different chunk. Retire
+		// its old rows even during the normal debounce interval.
+		s.symbols, s.rows, s.loaded, s.total, s.selected, s.rowsDirty = nil, nil, false, 0, -1, true
+	}
 	kernel, ok := a.kernel.(markdownOutlineKernel)
 	if !ok || s.outlining != nil || s.requested == revision {
 		return 0
@@ -216,10 +236,25 @@ func (a *App) outlineMarkdownSync(p *project, d *document, revision int, now tim
 	}
 	request := &outlineMarkdownRequest{revision: revision}
 	s.outlining = request
-	source := text.String()
+	report, lang := s.rMarkdown, s.rLanguage
 	a.background(p, markdownRenderTimeout, func(ctx context.Context) func(*App) {
-		symbols, err := kernel.MarkdownOutline(ctx, source)
-		return func(a *App) { a.applyMarkdownOutline(request, symbols, err) }
+		var symbols []core.DocumentSymbol
+		var err error
+		if report {
+			symbols, err = scienceRDocumentOutline(ctx, kernel, lang, text)
+		} else {
+			symbols, err = kernel.MarkdownOutline(ctx, text.String())
+		}
+		return func(a *App) {
+			if report && (a.project != p || p.docs.find(d.id) != d || d.view == nil ||
+				d.view.Revision() != revision || !text.Same(d.view.TextSnapshot())) {
+				if current := &a.editor.outline; current.outlining == request {
+					current.outlining, current.requested = nil, -1
+				}
+				return
+			}
+			a.applyMarkdownOutline(request, symbols, err)
+		}
 	})
 	return 0
 }

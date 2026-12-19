@@ -61,8 +61,14 @@ func scienceRChunkLookupLine(source rope.Rope, caret int, all bool) int {
 }
 
 func scienceRChunkDocument(p *project, d *document) bool {
+	return scienceRReportDocument(p, d) && !d.view.ReadOnly()
+}
+
+// A read-only report can still be navigated. Editing, execution and
+// replies use the stricter check above.
+func scienceRReportDocument(p *project, d *document) bool {
 	if p == nil || p.standalone || p.remote != nil || d == nil || d.virtual || d.scratch ||
-		d.large || d.view == nil || d.view.ReadOnly() {
+		d.large || d.view == nil {
 		return false
 	}
 	ext := filepath.Ext(d.path)

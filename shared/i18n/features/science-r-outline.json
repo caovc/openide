@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.rOutline.batchSkipped",
+      "description": "Status of a chunk with disabled or conditional evaluation in the document outline",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rOutline.empty",
+      "description": "Structure tool window empty state for Quarto and R Markdown files",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.rOutline.batchSkipped": "Skipped in Run All",
+      "desktop.science.rOutline.empty": "No headings or R chunks found"
+    },
+    "zh-CN": {
+      "desktop.science.rOutline.batchSkipped": "批量运行时跳过",
+      "desktop.science.rOutline.empty": "未找到标题或 R 代码块"
+    }
+  }
+}

@@ -143,7 +143,9 @@ func (a *App) outlinePanel(c ui.C, p *project) {
 	}
 	if len(s.symbols) == 0 {
 		empty := i18n.Shared(language, "desktop.outline.empty")
-		if s.availability == outlineMarkdown {
+		if s.rMarkdown {
+			empty = i18n.Shared(language, "desktop.science.rOutline.empty")
+		} else if s.availability == outlineMarkdown {
 			empty = i18n.Shared(language, "desktop.outline.noHeadings")
 		}
 		a.outlineNotice(c, empty, "", nil)
@@ -183,7 +185,15 @@ func (a *App) outlinePanel(c ui.C, p *project) {
 	}
 	if i, ok := s.view.Chosen(); ok && i < len(s.rows) {
 		symbol := s.rows[i].symbol
+		report, revision := s.rMarkdown, s.revision
+		if report && !d.hit.IsZero() {
+			c.Canvas().RequestFocusOnce(d.hit)
+		}
 		c.After(func() {
+			if report && (a.project != p || p.selectedDocument(p.docs.group) != d || !s.rMarkdown ||
+				!s.loaded || s.revision != revision || d.view == nil || d.view.Revision() != revision) {
+				return
+			}
 			s.selected = i
 			a.outlineGo(p, d, symbol)
 		})
@@ -324,11 +334,14 @@ func (a *App) outlineRowContent(c ui.C, row outlineRow) {
 		symbol := row.symbol
 		a.symbolBadge(c, symbol.Kind)
 		name := ui.Text(c, symbol.Name).FontSize(treeFontSize).Color(treelist.Text(a.colors.Dark)).Shrink(0)
+		if a.editor.outline.rMarkdown && symbol.Detail != nil {
+			name.MaxWidthPercent(50).Ellipsis().EllipsisTooltip(true)
+		}
 		if symbol.Deprecated || !row.match {
 			name.Color(a.colors.Subtle)
 		}
 		if symbol.Detail != nil && *symbol.Detail != "" {
-			ui.Text(c, *symbol.Detail).FontSize(treeFontSize - 1).Color(a.colors.Subtle).Shrink(1).Ellipsis()
+			ui.Text(c, *symbol.Detail).FontSize(treeFontSize - 1).Color(a.colors.Subtle).Shrink(1).Ellipsis().EllipsisTooltip(true)
 		}
 	}
 	if len(row.symbol.Children) > 0 {

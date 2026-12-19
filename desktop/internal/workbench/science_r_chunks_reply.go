@@ -29,12 +29,20 @@ type scienceRChunkGuard struct {
 // disk may have changed around an unchanged body. Scan the editor once
 // per lookup to disallow commented examples and nested fences.
 func newScienceRChunkGuard(source rope.Rope) scienceRChunkGuard {
-	guard := scienceRChunkGuard{source: source, closed: make(map[int]int)}
+	return scienceRChunkGuard{source: source, closed: scienceRChunkFences(source.String(), nil)}
+}
+
+// The outline also needs the spans hidden inside multiline HTML. Report
+// byte offsets without altering the source used to verify executable code.
+func scienceRChunkFences(input string, hidden func(int, int)) map[int]int {
+	fences := make(map[int]int)
 	var fence, html string
-	var open, number int
+	var open, number, offset int
 	var front bool
-	for line := range strings.SplitSeq(source.String(), "\n") {
+	for line := range strings.SplitSeq(input, "\n") {
 		number++
+		from := offset
+		offset += len(line) + 1
 		trimmed := strings.TrimRight(line, " \t\r")
 		if number == 1 && trimmed == "---" {
 			front = true
@@ -48,13 +56,20 @@ func newScienceRChunkGuard(source rope.Rope) scienceRChunkGuard {
 		indented := len(trimmed)-len(text) > 3
 		if fence != "" {
 			if !indented && strings.HasPrefix(text, fence) && strings.Trim(text, fence[:1]) == "" {
-				guard.closed[open] = number
+				fences[open] = number
 				fence = ""
 			}
 			continue
 		}
 		if html != "" {
 			_, rest, found := strings.Cut(strings.ToLower(line), html)
+			if hidden != nil {
+				if !found {
+					hidden(from, from+len(line))
+				} else if html == "-->" {
+					hidden(from, from+strings.Index(line, "-->"))
+				}
+			}
 			if found && strings.LastIndex(rest, "<!--") <= strings.LastIndex(rest, "-->") {
 				html = ""
 			} else if found {
@@ -82,7 +97,7 @@ func newScienceRChunkGuard(source rope.Rope) scienceRChunkGuard {
 			html = "-->"
 		}
 	}
-	return guard
+	return fences
 }
 
 // The session identifies the chunks. Verify each returned range against
