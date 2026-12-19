@@ -281,6 +281,37 @@ func TestLeavesDoNotSplitCharacters(t *testing.T) {
 	})
 }
 
+func TestAlmostFullLeavesKeepWholeRunes(t *testing.T) {
+	// Both ends of the four-byte rune fit, but no point between them does.
+	side := strings.Repeat("x", maxLeaf-utf8.UTFMax)
+	text := side + "🙂" + side
+	for _, extra := range []string{"", "x", "xx", "xxx", "xxxx"} {
+		full := text + extra
+		var b Builder
+		b.Append(full[:maxLeaf-2])
+		b.Append(full[maxLeaf-2:])
+		for _, r := range []Rope{FromString(full), b.Rope()} {
+			same(t, r, full)
+			leavesAreWhole(t, r, true)
+		}
+	}
+}
+
+func TestRuneBoundaryIncludesBothLimits(t *testing.T) {
+	for _, c := range []struct {
+		text         string
+		lo, hi, want int
+	}{
+		{"a🙂b", 1, 4, 1},
+		{"a🙂b", 2, 5, 5},
+		{"\x80\x80\x80\x80\x80\x80", 1, 5, 3},
+	} {
+		if got := runeBoundary(c.text, 3, c.lo, c.hi); got != c.want {
+			t.Fatalf("boundary in [%d,%d] of %q = %d, want %d", c.lo, c.hi, c.text, got, c.want)
+		}
+	}
+}
+
 func TestReplaceMatchesAStringModel(t *testing.T) {
 	random := rand.New(rand.NewPCG(1, 2))
 	alphabet := []string{"a", "b", "\n", "汉", "xyz", "\n\n", strings.Repeat("q", 300)}

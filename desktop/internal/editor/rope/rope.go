@@ -846,15 +846,15 @@ func cutPoint(text string) int {
 	return runeBoundary(text, maxLeaf, lo, maxLeaf)
 }
 
-// runeBoundary moves at back to the start of the UTF-8 sequence it is in, or forward past it
-// when going back would leave lo. Invalid UTF-8 is split anywhere after three tries.
+// runeBoundary moves at back to a character start in [lo, hi], or forward when going
+// back would cross lo. If invalid UTF-8 offers no nearby boundary, keep at.
 func runeBoundary(text string, at, lo, hi int) int {
-	for i := 0; i < utf8.UTFMax && at-i > lo; i++ {
+	for i := 0; i < utf8.UTFMax && at-i >= lo; i++ {
 		if utf8.RuneStart(text[at-i]) {
 			return at - i
 		}
 	}
-	for i := 1; i < utf8.UTFMax && at+i < hi; i++ {
+	for i := 1; i < utf8.UTFMax && at+i <= hi; i++ {
 		if utf8.RuneStart(text[at+i]) {
 			return at + i
 		}
