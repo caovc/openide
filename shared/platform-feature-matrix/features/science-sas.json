@@ -4,12 +4,13 @@
   "group": "SAS",
   "capability": "通过 .NET 提供 SAS 编辑服务，使用本机 Workspace COM 浏览逻辑库、设计和验证查询、创建任务、执行流程、查看日志和 ODS 报表。配置组合联接键、列别名与输入输出行数限制。",
   "owner": "OpenIDE",
-  "verification": "在装有 SAS 的 Windows 上检查补全，浏览 SASHELP.CLASS，构建查询与流程，验证错误时停止、日志、ODS HTML5 和共享数据表。在设计器中仅验证 SELECT，检查草稿、验证日志及输出表未变。在两张表上测试多对联接键、列别名、每表输入和输出行数限制，比较仅验证的 SELECT 与正式执行。",
+  "verification": "在装有 SAS 的 Windows 上检查补全，浏览 SASHELP.CLASS，构建查询与流程，验证错误时停止、日志、ODS HTML5 和共享数据表。在设计器中仅验证 SELECT，检查草稿、验证日志及输出表未变。在两张表上测试多对联接键、列别名、每表输入和输出行数限制，比较仅验证的 SELECT 与正式执行。在中英文亮暗主题的最小窗口同时显示会话日志截断提示和源文件已变更提示，切换结果及日志视图时检查控件标识、截断与悬浮说明。",
   "notes": "SAS 的可执行服务仅用于 Windows，COM 位数必须匹配。仅验证时不会创建结果表。缺少日志时无法确认结果。",
   "macos": {
     "implementationStatus": "platform-specific",
     "verificationStatus": "not-applicable",
     "evidence": [
+      "desktop/internal/workbench/science_sas_results_visual_test.go",
       "integrations/sas/Session.cs",
       "integrations/sas/LanguageServer.cs",
       "integrations/sas/tests/com.mjs"
@@ -19,6 +20,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_sas_results_visual_test.go",
       "integrations/sas/Session.cs",
       "integrations/sas/LanguageServer.cs",
       "integrations/sas/tests/com.mjs",
@@ -39,6 +41,7 @@
     "implementationStatus": "platform-specific",
     "verificationStatus": "not-applicable",
     "evidence": [
+      "desktop/internal/workbench/science_sas_results_visual_test.go",
       "integrations/sas/Session.cs",
       "integrations/sas/LanguageServer.cs",
       "integrations/sas/tests/com.mjs"

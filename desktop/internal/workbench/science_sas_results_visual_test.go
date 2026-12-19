@@ -49,6 +49,22 @@ func TestVisualSASResults(t *testing.T) {
 			if err := w.Screenshot(filepath.Join(dir, "openide-sas-narrow-"+v.theme+".png")); err != nil {
 				t.Fatal(err)
 			}
+			// Truncation and a stale jump can be visible simultaneously.
+			// Exercise both surfaces with dev identity validation enabled.
+			p.science.sasResults.staleJump = true
+			p.science.sasResults.logOmitted = true
+			for _, item := range []string{itemScienceLog, itemScienceViewer} {
+				a.openToolWindow(item)
+				a.invalidator.Invalidate()
+				h.settleChain()
+				h.frames()
+				if !p.science.sasResults.staleJump || !p.science.sasResults.logOmitted {
+					t.Fatal("lost stale or truncation notice while switching SAS output views")
+				}
+				if err := w.Screenshot(filepath.Join(dir, "openide-sas-notices-"+item+"-"+v.theme+".png")); err != nil {
+					t.Fatal(err)
+				}
+			}
 		})
 	}
 }

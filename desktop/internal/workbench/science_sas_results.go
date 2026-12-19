@@ -282,7 +282,7 @@ func (a *App) drawSASResults(c ui.C, p *project) {
 		})
 		ui.Divider(c)
 		if v.staleJump {
-			ui.Text(c.Part("stale"), i18n.Shared(lang, "desktop.sasResults.staleSource")).FillWidth().PadX(8).PadY(4).Ellipsis().EllipsisTooltip(true).Color(a.colors.Warning)
+			ui.Text(c, i18n.Shared(lang, "desktop.sasResults.staleSource")).FillWidth().PadX(8).PadY(4).Ellipsis().EllipsisTooltip(true).Color(a.colors.Warning)
 		}
 		if v.tab == sasReport {
 			a.drawScienceWidget(c, p)
@@ -445,10 +445,10 @@ func (a *App) drawSASLog(c ui.C, p *project) {
 		})
 		ui.Divider(c)
 		if notice := v.truncationNotice(lang, s.log); notice != "" {
-			ui.Text(c.Part("notice"), notice).FillWidth().PadX(8).PadY(4).Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
+			ui.Text(c, notice).FillWidth().PadX(8).PadY(4).Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
 		}
 		if v.staleJump {
-			ui.Text(c.Part("stale"), i18n.Shared(lang, "desktop.sasResults.staleSource")).FillWidth().PadX(8).PadY(4).Ellipsis().EllipsisTooltip(true).Color(a.colors.Warning)
+			ui.Text(c, i18n.Shared(lang, "desktop.sasResults.staleSource")).FillWidth().PadX(8).PadY(4).Ellipsis().EllipsisTooltip(true).Color(a.colors.Warning)
 		}
 		a.sasRunQuery(c, p)
 		a.scienceOutput(c, p, &s.panels.log, d.matching[d.level], s.panels.logFilter, a.text.Logs.Logs, i18n.Shared(lang, "desktop.science.panels.emptyLog"))
