@@ -147,6 +147,32 @@ GOMAXPROCS=1 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead' \
 
 另用 `-benchtime=200x` 固定步数，针对上表的两万行项目树和输出区交替运行改动前后两个版本，共 6 对，每对交换先后顺序。每步分配量中位数分别从 122.8 降至 88.9 KiB、从 53.4 降至 15.4 KiB。耗时中位数分别从 1.32 变为 1.26 ms、从 1.21 变为 1.18 ms。两组测量都显示分配量下降，耗时变化方向不一致。
 
+### 项目树局部刷新复测
+
+这次单独记录[初次加载和滚动](https://github.com/caovc/openide/commit/598278d)。初次读取的内存不计入滚动。前后两组都用同一份工作台和基准，基线将项目树相关实现还原至 [967fea7](https://github.com/caovc/openide/commit/967fea7)，再与[分支布局](https://github.com/caovc/openide/commit/10fe288)和[目录标记与宽度更新](https://github.com/caovc/openide/commit/2b8163b)比较。下表取 6 次测量的中位数。
+
+| 操作 | 优化前 | 优化后 |
+| --- | ---: | ---: |
+| 1,000 行，展开再收起含 100 个文件的目录 | 23.15 ms | 12.42 ms |
+| 20,000 行，展开再收起同样大小的目录 | 187.37 ms | 12.99 ms |
+| 20,000 行，每轮展开与收起的分配量 | 19.2 MiB，57,102 次 | 219 KiB，1,110 次 |
+| 20,000 行，初次加载至元数据就绪 | 847.5 ms | 702 ms |
+| 20,000 行，选择 | 10.07 ms | 10.13 ms |
+| 20,000 行，滚动一步 | 1.27 ms，16.4 KiB | 1.36 ms，12.0 KiB |
+
+展开的规模比从 8.09 倍降至 1.05 倍，低于 1.5 倍的预算。两万行滚动时，两组每步分配都低于 64 KiB。滚动耗时未见改善。1,000 行滚动在 200 ms 采样中从 1.26 ms 增至 1.49 ms，另按每轮 1,000 步交替运行 4 组后为 1.366 ms 与 1.372 ms。此次主机为 Linux amd64、Xeon Platinum 8573C，Go 1.27.4。参考机为 Apple M4，绝对耗时不参与预算判断。6 组中 4 组的相对指标或分配量符合预算，另 2 组无可判项目。
+
+复测时保持同一版基准，分别将两个版本的输出写入不同文件，再用 `report` 对照。实测预编译两个工作台测试程序，在没有其他编译或测试的时段串行运行。
+
+```sh
+export GOMAXPROCS=3 GOMEMLIMIT=13GiB LITHE_DESKTOP_CORE_PROFILE=release
+export GOFLAGS='-p=2 -tags=dev,vivahead'
+scripts/desktop/perf/workbench-bench.sh run --bench '^BenchmarkWorkbenchTree' \
+    --count 6 --benchtime 200ms --out .artifacts/workbench-perf/tree-final.txt
+scripts/desktop/perf/workbench-bench.sh report .artifacts/workbench-perf/tree-final.txt \
+    --base .artifacts/workbench-perf/tree-base.txt
+```
+
 ### R-008 多版本实测与后续验收
 
 同一项目最多保留四个 R 会话，各自保留控制台、草稿、历史、对象、补全索引和错误命令取回条。在 Linux 上用真实 Ark 运行[跨版本测试](../../desktop/internal/workbench/science_r_session_integration_test.go)，R 4.5.0 加载 jsonlite 1.9.1，R 4.2.2 加载 jsonlite 1.8.4。第一个内核等待输入时，另一个内核可使用同名变量绘图。将 `OPENIDE_TEST_R_ALTERNATE` 设为另一版本的 Rscript 绝对路径即可重测。软链接安装路径另有[库路径回归测试](../../desktop/internal/datasession/ark_test.go)。以下为包含待验场景的操作清单。
