@@ -1904,14 +1904,17 @@ test("a temporary source repository supports install, update and removal offline
       'options(pkgType = "source", repos = c(CRAN = ' + url + "))",
     ].join("\n"));
   }
-  const [, install, , update, remove] = run(
+  const [first, install, next, listed, update, current, remove] = run(
     repository("1.0"), { op: "install", name: pkg },
-    repository("1.1"), { op: "update", name: pkg },
+    repository("1.1"), { op: "packages", checkUpdates: true },
+    { op: "update", name: pkg }, { op: "packages", checkUpdates: true },
     { op: "remove", name: pkg },
   );
-  for (const reply of [install, update, remove]) assert.ok(reply.ok, reply.error);
+  for (const reply of [first, install, next, listed, update, current, remove]) assert.ok(reply.ok, reply.error);
   assert.equal(install.packages.find(p => p.name === pkg).version, "1.0");
+  assert.deepEqual(listed.updates, [{ name: pkg, version: "1.0", available: "1.1", loaded: false }]);
   assert.equal(update.packages.find(p => p.name === pkg).version, "1.1");
+  assert.deepEqual(current.updates, []);
   assert.ok(!remove.packages.some(p => p.name === pkg));
 });
 
@@ -1949,8 +1952,9 @@ test("package index reports newer installed packages and reuses that index time 
     '  meta <- file.path(Sys.getenv("R_LIBS_USER"), name, "Meta")',
     "  dir.create(meta, recursive = TRUE, showWarnings = FALSE)",
     "  desc <- c(Package = name, Version = version, Title = \"Index test\",",
-    '            Description = "Offline index.", License = "MIT")',
-    '  saveRDS(list(DESCRIPTION = desc), file.path(meta, "package.rds"))',
+    // installed.packages() rejects corrupt metadata when either Built field is missing.
+    '            Description = "Offline index.", License = "MIT", Built = paste("R", getRversion()))',
+    '  saveRDS(list(DESCRIPTION = desc, Built = list(R = getRversion())), file.path(meta, "package.rds"))',
     "}",
     'write_pkg("sessionExample", "1.0")',
     'write_pkg("sessionCurrent", "1.1")',
