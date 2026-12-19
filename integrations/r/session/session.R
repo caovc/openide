@@ -827,6 +827,7 @@ local({
         if (!is.null(kind) && !identical(kind, result$type)) result$kind <- kind
       }
       if (depth < object_depth) result$childCount <- child_count(x, shape)
+      if (typeof(x) == "list" && result$childCount > 0L) result$searchDescendants <- TRUE
       if (result$table) {
         if (is.null(shape)) shape <- c(.row_names_info(x, 2L), object_length(x))
         result$rows <- .subset2(shape, 1L)
@@ -844,7 +845,11 @@ local({
         if (is.atomic(x) && n > 0L) {
           preview <- .subset(x, seq_len(min(4L, n)))
           if (inherits(x, "factor")) preview <- .subset(attr(x, "levels"), preview)
-          if (identical(result$type, "Date")) preview <- as.Date.numeric(preview, origin = "1970-01-01")
+          if (identical(result$type, "Date") && is.numeric(preview)) {
+            # Avoid dispatch to user-registered Date formatters while browsing.
+            days <- .POSIXct(floor(preview) * 86400, "UTC")
+            preview <- format.POSIXlt(as.POSIXlt.POSIXct(days, tz = "UTC"), "%Y-%m-%d")
+          }
           text <- shorten(as.character(preview), 50L)
           if (is.character(x)) text <- encodeString(text, quote = '"', na.encode = FALSE)
           result$summary <- paste(text, collapse = ", ")
@@ -944,18 +949,108 @@ local({
 
   # Display labels only. attr(, "names") does not call names(), and a missing
   # or unusable label stays the same [[i]] placeholder children would show.
-  object_find_names <- function(x, scanned) {
+  object_find_names <- function(x, scanned, start = 0L) {
     if (scanned < 1L) return(character())
-    shown <- paste0("[[", seq_len(scanned), "]]")
+    shown <- paste0("[[", start + seq_len(scanned), "]]")
     labels <- attr(x, "names", exact = TRUE)
     if (is.object(labels)) labels <- unclass(labels)
-    if (!is.character(labels) || !length(labels)) return(shown)
-    raw <- labels[seq_len(min(length(labels), scanned))]
+    if (!is.character(labels) || length(labels) <= start) return(shown)
+    raw <- labels[start + seq_len(min(length(labels) - start, scanned))]
     keep <- which(!is.na(raw) & nzchar(raw))
     if (!length(keep)) return(shown)
     keep <- keep[Encoding(raw[keep]) != "bytes" & validEnc(raw[keep])]
     if (length(keep)) shown[keep] <- enc2utf8(raw[keep])
     shown
+  }
+
+  # Descend only through list storage, including data frames. A vector
+  # contributes its own display summary, never a scan of its individual
+  # cells. Environments, language objects and S4 slots stay opaque.
+  object_find_recursive <- function(request, x, path, needle, builtin) {
+    offset <- index_field(request[["offset"]], 0L, object_find_limit - 1L)
+    limit <- index_field(request[["limit"]], 50L, 50L)
+    if (typeof(x) != "list" || isS4(x)) stop("Select a list or data frame to search its descendants")
+    matched <- scanned <- used <- 0L
+    truncated <- depth_limited <- FALSE
+    matches <- paths <- list()
+    hit <- function(text) {
+      if (!is.character(text) || length(text) != 1L || is.na(text) || !nzchar(text)) return(FALSE)
+      grepl(needle, chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", text), fixed = TRUE)
+    }
+    # Plain numeric/logical scalars and plain lists have fixed display
+    # types and short summaries. Skip construction of a full row for every
+    # miss in an unclassed list of many thousands of individual values.
+    basic_types <- c(integer = "integer", double = "numeric", logical = "logical", list = "list")
+    basic_hits <- vapply(basic_types, hit, logical(1L))
+    null_hit <- hit("NULL")
+    walk <- function(node, positions, ancestors) {
+      depth <- length(positions) + 1L
+      n <- child_count(node)
+      end <- 0L
+      for (i in seq_len(n)) {
+        if (scanned >= object_find_limit) {
+          truncated <<- TRUE
+          return(invisible(NULL))
+        }
+        # Batch label matching without allocating a 100k vector at each
+        # depth. Only visited nodes contribute to counts or read a value.
+        if (i > end) {
+          start <- i - 1L
+          size <- min(256L, n - start, object_find_limit - scanned)
+          end <- start + size
+          labels <- object_find_names(node, size, start)
+          folded <- chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", labels)
+          name_hits <- grepl(needle, folded, fixed = TRUE)
+        }
+        scanned <<- scanned + 1L
+        label <- labels[[i - start]]
+        value <- .subset2(node, i)
+        item <- NULL
+        found <- name_hits[[i - start]]
+        if (!found) {
+          if (is.null(value)) {
+            found <- null_hit
+          } else if (!is.object(value) && is.null(attr(value, "dim", exact = TRUE)) &&
+                     typeof(value) %in% names(basic_hits) && (typeof(value) == "list" || length(value) == 1L)) {
+            found <- basic_hits[[typeof(value)]]
+            if (!found) {
+              text <- if (typeof(value) == "list") paste0("[", length(value), "]") else as.character(value)
+              found <- hit(if (is.na(text)) "NA" else text)
+            }
+          } else {
+            item <- object_summary("", value, depth)
+            found <- hit(item$type) || hit(item$summary)
+          }
+        }
+        if (found) {
+          matched <<- matched + 1L
+          if (matched > offset && used < limit) {
+            used <<- used + 1L
+            if (is.null(item)) item <- object_summary("", value, depth)
+            item$name <- shorten(label, 256L)
+            item$position <- i
+            if (builtin) item$builtin <- TRUE
+            matches[[used]] <<- item
+            paths[[used]] <<- list(path = as.list(c(positions, i)), ancestors = as.list(ancestors))
+          }
+        }
+        if (typeof(value) != "list" || isS4(value) || !child_count(value)) next
+        if (depth >= object_depth) {
+          depth_limited <<- TRUE
+        } else {
+          walk(value, c(positions, i), c(ancestors, shorten(label, 80L)))
+          if (truncated) return(invisible(NULL))
+        }
+      }
+      invisible(NULL)
+    }
+    walk(x, path, character())
+    result <- list(recursive = TRUE, childCount = child_count(x), scanned = scanned,
+                   matched = matched, matches = matches, paths = paths)
+    if (truncated) result$truncated <- TRUE
+    if (depth_limited) result$depthLimited <- TRUE
+    if (matched > offset + used) result$more <- TRUE
+    result
   }
 
   # The variable tree searches only the page it has loaded. This counts
@@ -974,11 +1069,16 @@ local({
       stop("Invalid object search")
     }
     if (length(path) >= object_depth) stop("Object path too deep")
+    recursive <- flag(request[["recursive"]])
     x <- object_value(name, path, env)
+    needle <- chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", enc2utf8(query))
+    if (recursive) {
+      builtin <- !identical(env, .GlobalEnv) || name %in% system_names
+      return(object_find_recursive(request, x, path, needle, builtin))
+    }
     n <- child_count(x)
     truncated <- n > object_find_limit
     scanned <- if (truncated) object_find_limit else n
-    needle <- chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", enc2utf8(query))
     shown <- object_find_names(x, scanned)
     folded <- chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", shown)
     name_hits <- if (length(folded)) which(grepl(needle, folded, fixed = TRUE)) else integer()

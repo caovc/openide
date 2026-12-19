@@ -36,6 +36,7 @@ type scienceObjectFind struct {
 	findCount     int // Includes hits already present on the regular child page.
 	findPositions map[int]bool
 	findReveal    bool
+	descendants   *scienceObjectDescendants
 }
 
 func scienceObjectFindQuery(raw string) (string, bool) {
@@ -96,6 +97,9 @@ func (parent scienceObjectRow) contains(row scienceObjectRow) bool {
 }
 
 func (v *scienceObjectCatalog) objectFindParent() (scienceObjectRow, bool) {
+	if v.recursive {
+		return v.descendantParent()
+	}
 	var selected, nearest, fallback scienceObjectRow
 	if v.selected != 0 {
 		for _, row := range v.rows {
@@ -153,6 +157,7 @@ func (v *scienceObjectCatalog) objectFindRequest(busy bool) (datasession.Request
 		return datasession.Request{}, false
 	}
 	req := parent.findRequest(query, 0)
+	req.Recursive = v.recursive
 	v.scienceObjectFind = scienceObjectFind{findToken: req.FindToken, findKey: parent.key, findQuery: query}
 	return req, true
 }
@@ -160,6 +165,10 @@ func (v *scienceObjectCatalog) objectFindRequest(busy bool) (datasession.Request
 func (v *scienceObjectCatalog) findParent() (scienceObjectRow, bool) {
 	if v == nil || v.findKey == 0 {
 		return scienceObjectRow{}, false
+	}
+	if v.recursive {
+		parent, ok := v.descendantParent()
+		return parent, ok && parent.key == v.findKey
 	}
 	for _, row := range v.rows {
 		if row.key == v.findKey && row.namesPastPage() {
@@ -199,12 +208,13 @@ func (v *scienceObjectCatalog) objectFindPage(busy bool, offset int) (datasessio
 		return datasession.Request{}, false
 	}
 	req := parent.findRequest(v.findQuery, offset)
+	req.Recursive = v.recursive
 	v.findToken = req.FindToken
 	return req, true
 }
 
 func (v *scienceObjectCatalog) acceptObjectFind(req datasession.Request, reply datasession.Response) bool {
-	if req.Op != "objectFind" || req.FindToken == 0 || req.FindToken != v.findToken ||
+	if req.Op != "objectFind" || req.FindToken == 0 || req.FindToken != v.findToken || req.Recursive != v.recursive ||
 		req.Offset < 0 || req.Offset >= scienceObjectFindLimit ||
 		req.ObjectKey == 0 || req.ObjectKey != v.findKey || req.Query != v.findQuery {
 		return false
@@ -217,12 +227,24 @@ func (v *scienceObjectCatalog) acceptObjectFind(req datasession.Request, reply d
 		return false
 	}
 	parent := v.rows[index]
-	if !parent.namesPastPage() || parent.root != req.Name || parent.environment != req.Environment || !slices.Equal(parent.path, req.ObjectPath) {
+	if parent.root != req.Name || parent.environment != req.Environment || !slices.Equal(parent.path, req.ObjectPath) ||
+		!req.Recursive && !parent.namesPastPage() {
 		v.resetObjectFind()
 		return false
 	}
 	found := reply.ObjectFind
-	if !reply.OK || found == nil || len(found.Matches) > scienceObjectPage || found.ChildCount < 0 ||
+	if req.Recursive {
+		if selected, ok := v.descendantParent(); !ok || selected.key != parent.key {
+			v.resetObjectFind()
+			return false
+		}
+		if !reply.OK {
+			found = nil
+		}
+		v.acceptDescendants(req, parent, found)
+		return true
+	}
+	if !reply.OK || found == nil || found.Recursive || len(found.Matches) > scienceObjectPage || found.ChildCount < 0 ||
 		found.Matched < 0 || found.Matched > found.ChildCount || req.Offset > found.Matched {
 		return true
 	}

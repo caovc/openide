@@ -19,6 +19,7 @@ const (
 type scienceObjectCatalog struct {
 	scienceEnvironment
 	scienceObjectFind
+	recursive                  bool
 	snapshot                   []datasession.Object
 	query                      ui.Field
 	applied                    string
@@ -110,6 +111,7 @@ func (v *scienceObjectCatalog) visible(i int) scienceObjectRow {
 }
 
 func (v *scienceObjectCatalog) collapseAll() {
+	v.recursive = false
 	v.selected, v.pending = 0, 0
 	v.savedFirst, v.savedSelection, v.dirty = 0, 0, true
 	v.indices = v.indices[:0]

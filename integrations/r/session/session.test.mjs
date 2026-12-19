@@ -3365,6 +3365,139 @@ test("object search matches a child type and summary past the loaded page withou
   assert.equal(state.output.replaceAll("\r\n", "\n").trim(), "[1] 0");
 });
 
+test("recursive object search returns absolute paths without forcing a binding or dispatching a method", t => {
+  const { run } = fixture(t);
+  const root = "odd ` root";
+  const find = { op: "objectFind", name: root, query: "needle", recursive: true };
+  const [setup, direct, all, nested, summary, date, getter, promised, badFlag, tooMany, code, safe] = run(
+    execute([
+      "hits <- 0L",
+      'trap <- function(...) { hits <<- hits + 1L; stop("method called") }',
+      'for (generic in c("length", "names", "dim", "is.matrix", "is.array", "[", "[[", "$", "as.character", "print", "is.na", "format"))',
+      '  registerS3method(generic, "bomb", trap, envir = baseenv())',
+      'registerS3method("as.character", "Date", trap, envir = baseenv())',
+      'registerS3method("format", "Date", trap, envir = baseenv())',
+      'makeActiveBinding("active", trap, .GlobalEnv)',
+      'delayedAssign("later", trap())',
+      'assign(' + JSON.stringify(root) + ', local({',
+      '  hidden <- new.env(parent = emptyenv())',
+      '  makeActiveBinding("needle", trap, hidden)',
+      '  delayedAssign("needle2", trap(), assign.env = hidden)',
+      '  frame <- data.frame(a = 1:2, b = c("Zebra", "Moon"), stringsAsFactors = FALSE)',
+      '  names(frame) <- c("needle", "needle")',
+      '  branch <- structure(list(NULL, frame, structure(0, class = "Date")), class = "bomb")',
+      '  names(branch) <- c("", "net sales", "date")',
+      '  structure(list(list(needle = 1L), branch, hidden, list(quote(needle))),',
+      '            names = c("group", "group", "env", "calls"), class = "bomb")',
+      '}), envir = .GlobalEnv)',
+    ].join("\n")),
+    { ...find, recursive: false }, find, { ...find, objectPath: [2] },
+    { ...find, query: "zEbRa" }, { ...find, query: "1970-01-01" },
+    { ...find, name: "active" }, { ...find, name: "later" }, { ...find, recursive: 1 },
+    { ...find, limit: 51 }, { ...find, code: "trap()" }, execute("cat(hits)"),
+  );
+  for (const result of [setup, direct, all, nested, summary, date, safe]) assert.ok(result.ok, result.error);
+  assert.equal(direct.objectFind.matched, 0);
+  assert.equal(direct.objectFind.paths, undefined);
+  assert.equal(all.objectFind.recursive, true);
+  assert.equal(all.objectFind.childCount, 4);
+  assert.equal(all.objectFind.matched, 3);
+  assert.equal(all.objectFind.scanned, 11);
+  assert.deepEqual(all.objectFind.paths, [
+    { path: [1, 1], ancestors: ["group"] },
+    { path: [2, 2, 1], ancestors: ["group", "net sales"] },
+    { path: [2, 2, 2], ancestors: ["group", "net sales"] },
+  ]);
+  assert.deepEqual(all.objectFind.matches.map(x => x.position), [1, 1, 2]);
+  assert.deepEqual(nested.objectFind.paths, [
+    { path: [2, 2, 1], ancestors: ["net sales"] },
+    { path: [2, 2, 2], ancestors: ["net sales"] },
+  ]);
+  assert.deepEqual(summary.objectFind.paths.map(x => x.path), [[2, 2, 2]]);
+  assert.deepEqual(date.objectFind.paths.map(x => x.path), [[2, 3]]);
+  for (const result of [getter, promised, badFlag, tooMany, code]) {
+    assert.equal(result.ok, false);
+    assert.equal(result.objectFind, undefined);
+  }
+  assert.match(getter.error, /binding/);
+  assert.match(promised.error, /binding/);
+  assert.match(code.error, /does not run code/);
+  assert.equal(safe.output.trim(), "0");
+});
+
+test("recursive object search pages inside one total node budget and reports depth separately", { timeout: 60000 }, t => {
+  const { run } = fixture(t, "", { timeout: 60000 });
+  const find = { op: "objectFind", name: "wide", query: "hit", recursive: true };
+  const [setup, first, last, deep, vector] = run(
+    execute([
+      'wide <- list(hit = setNames(vector("list", 100000L), rep("hit", 100000L)), hit = list(hit = 3))',
+      'deep <- list(needle = TRUE)',
+      'for (level in 1:16) deep <- list(branch = deep)',
+      'frame <- data.frame(id = 1:10000000)',
+    ].join("\n")), find, { ...find, offset: 99950 },
+    { ...find, name: "deep", query: "needle" }, { ...find, name: "frame", query: "id" },
+  );
+  for (const result of [setup, first, last, deep, vector]) assert.ok(result.ok, result.error);
+  for (const result of [first, last]) {
+    assert.equal(result.objectFind.scanned, 100000);
+    assert.equal(result.objectFind.matched, 100000);
+    assert.equal(result.objectFind.truncated, true);
+    assert.equal(result.objectFind.matches.length, 50);
+    assert.equal(result.objectFind.paths.length, 50);
+  }
+  assert.deepEqual(first.objectFind.paths[0], { path: [1], ancestors: [] });
+  assert.equal(first.objectFind.more, true);
+  assert.equal(last.objectFind.more, undefined);
+  assert.deepEqual(last.objectFind.paths.at(-1), { path: [1, 99999], ancestors: ["hit"] });
+  assert.equal(deep.objectFind.scanned, 16);
+  assert.equal(deep.objectFind.depthLimited, true);
+  assert.equal(deep.objectFind.truncated, undefined);
+  assert.equal(deep.objectFind.matched, 0);
+  assert.equal(vector.objectFind.scanned, 1);
+  assert.deepEqual(vector.objectFind.paths, [{ path: [1], ancestors: [] }]);
+});
+
+test("recursive object search preserves direct type and summary matching on scalar lists", t => {
+  const { run } = fixture(t);
+  const queries = ["numeric", "integer", "logical", "TRUE", "nA", "inf", "3.14", "NA", "257", "[[258]]"];
+  const find = { op: "objectFind", name: "values" };
+  const [setup, ...results] = run(
+    execute([
+      "values <- vector('list', 258L)",
+      "values[1:9] <- list(NA_integer_, 3.14, NA_real_, Inf, -Inf, FALSE, TRUE, NaN, NA)",
+      "values[[257]] <- 257L",
+      "values[[258]] <- 258L",
+    ].join("\n")),
+    ...queries.flatMap(query => [{ ...find, query }, { ...find, query, recursive: true }]),
+  );
+  assert.ok(setup.ok, setup.error);
+  for (let i = 0; i < results.length; i += 2) {
+    const [direct, recursive] = results.slice(i, i + 2);
+    assert.ok(direct.ok, direct.error);
+    assert.ok(recursive.ok, recursive.error);
+    assert.ok(direct.objectFind.matched > 0);
+    assert.equal(recursive.objectFind.matched, direct.objectFind.matched);
+    assert.deepEqual(recursive.objectFind.matches, direct.objectFind.matches);
+  }
+});
+
+test("recursive object search follows a fitted model independently of its icon", t => {
+  const { run } = fixture(t);
+  const [setup, result] = run(
+    execute("model <- stats::lm(mpg ~ wt, data = datasets::mtcars); vector <- 1:3"),
+    { op: "objectFind", name: "model", query: "qraux", recursive: true },
+  );
+  assert.ok(setup.ok, setup.error);
+  const model = setup.objects.find(x => x.name === "model");
+  assert.equal(model.type, "lm");
+  assert.equal(model.searchDescendants, true);
+  assert.equal(setup.objects.find(x => x.name === "vector").searchDescendants, undefined);
+  assert.ok(result.ok, result.error);
+  const index = result.objectFind.matches.findIndex(match => match.name === "qraux");
+  assert.ok(index >= 0);
+  assert.deepEqual(result.objectFind.paths[index].ancestors, ["qr"]);
+});
+
 test("global snapshots separate system bindings and keep their table pages pinned", t => {
   const { run } = fixture(t);
   const [start, refresh, random, shown, updated, second, loaded, cleared, end] = run(

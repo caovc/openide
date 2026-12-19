@@ -94,6 +94,7 @@ type Request struct {
 	Environment     string        `json:"environment,omitempty"`
 	ExpectedObjects []string      `json:"expectedObjects,omitempty"`
 	ObjectPath      []int         `json:"objectPath,omitempty"`
+	Recursive       bool          `json:"recursive,omitempty"`
 	DrillToken      string        `json:"drillToken,omitempty"`
 	DrillPath       []DrillStep   `json:"drillPath,omitempty"`
 	HTML            bool          `json:"html,omitempty"`
@@ -468,6 +469,19 @@ type ObjectFind struct {
 	Truncated  bool     `json:"truncated,omitempty"`
 	More       bool     `json:"more,omitempty"`
 	Matches    []Object `json:"matches"`
+	// Recursive scans count all visited descendants. ChildCount remains
+	// the size of the direct list. Each result has one positional path.
+	Recursive    bool             `json:"recursive,omitempty"`
+	Scanned      int              `json:"scanned,omitempty"`
+	DepthLimited bool             `json:"depthLimited,omitempty"`
+	Paths        []ObjectFindPath `json:"paths,omitempty"`
+}
+
+// Path includes the requested branch prefix. Ancestors are display-only
+// labels below that branch and above the match, never executable names.
+type ObjectFindPath struct {
+	Path      []int    `json:"path"`
+	Ancestors []string `json:"ancestors"`
 }
 
 type Object struct {
@@ -486,6 +500,8 @@ type Object struct {
 	Binding    string `json:"binding,omitempty"`
 	// Position is the 1-based child index from objectFind. Other replies leave it at zero.
 	Position int `json:"position,omitempty"`
+	// SearchDescendants identifies traversable list storage regardless of class.
+	SearchDescendants bool `json:"searchDescendants,omitempty"`
 }
 
 type Package struct {

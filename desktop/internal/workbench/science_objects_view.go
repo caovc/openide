@@ -128,7 +128,15 @@ func (a *App) scienceObjectBar(c ui.C, p *project, find func(datasession.Request
 		a.scienceRprojBar(c, p)
 	}
 	v.sync(v.items(s), s.panels.tablesOnly)
-	if v.filtering() {
+	if isR {
+		a.scienceObjectRecursiveBar(c, p)
+	}
+	recursive := isR && v.recursive && v.applied != ""
+	if recursive {
+		if find != nil && v.descendants != nil && !v.descendants.invalid {
+			a.scienceObjectFindBar(c, p, find)
+		}
+	} else if v.filtering() {
 		message := i18n.SharedFormat(lang, "desktop.science.objects.matches", map[string]string{
 			"matches": strconv.Itoa(v.matches), "loaded": strconv.Itoa(len(v.rows)),
 		})
@@ -137,7 +145,7 @@ func (a *App) scienceObjectBar(c ui.C, p *project, find func(datasession.Request
 			a.scienceObjectFindBar(c, p, find)
 		}
 	}
-	if v.findTruncated {
+	if !recursive && v.findTruncated {
 		message := i18n.SharedFormat(lang, "desktop.science.objects.findTruncated", map[string]string{
 			"total": strconv.Itoa(v.findTotal),
 		})
@@ -218,6 +226,10 @@ func (a *App) scienceObjectList(c ui.C, p *project, columns scienceCatalogColumn
 	s, lang := &p.science, a.language()
 	v := &s.panels.objects
 	a.scienceObjectBar(c, p, find)
+	if s.active() == &integrations.R && v.recursive && v.applied != "" {
+		a.scienceObjectDescendantList(c, p)
+		return
+	}
 	if len(v.indices) == 0 {
 		a.scienceListEmpty(c, s.busy, len(v.rows), i18n.Shared(lang, "desktop.science.panels.emptyObjects"))
 		return
