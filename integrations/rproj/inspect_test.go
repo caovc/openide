@@ -97,13 +97,13 @@ func TestInspectEmptyEncodingBlocksLaterValue(t *testing.T) {
 func TestInspectLastEncodingInOneRecordWins(t *testing.T) {
 	dir := t.TempDir()
 	name := filepath.Base(dir) + ".Rproj"
-	writeRproj(t, dir, name, "Encoding: UTF-8\nEncoding: latin1\n")
+	writeRproj(t, dir, name, "\uFEFFEncoding: UTF-8\r\n# Encoding: ignored\r\nEncoding: latin1\r\n")
 
 	report, err := Inspect(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !report.EncodingOK || report.EncodingValue != "latin1" || report.EncodingLine != 2 || report.Adopted != 1 || report.Ignored != 0 {
+	if !report.EncodingOK || report.EncodingValue != "latin1" || report.EncodingLine != 3 || report.Adopted != 1 || report.Ignored != 0 {
 		t.Fatalf("duplicate %+v", report)
 	}
 }
@@ -208,15 +208,15 @@ func TestInspectRejectsInvalidEncodingAndOversizedFile(t *testing.T) {
 func TestInspectInvalidUTF8AndCancelledContext(t *testing.T) {
 	dir := t.TempDir()
 	name := filepath.Base(dir) + ".Rproj"
-	if err := os.WriteFile(filepath.Join(dir, name), []byte("Encoding: UTF-8\n\xff\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	report, err := Inspect(context.Background(), dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if report.Problem != ProblemMalformed || report.Line != 2 || len(report.Fields) != 0 {
-		t.Fatalf("utf-8 %+v", report)
+	for _, bad := range []string{"\xff", "Label: private-label\x00tail"} {
+		writeRproj(t, dir, name, "Encoding: UTF-8\n"+bad+"\n")
+		report, err := Inspect(context.Background(), dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if report.Problem != ProblemMalformed || report.Line != 2 || len(report.Fields) != 0 {
+			t.Fatalf("invalid text %+v", report)
+		}
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())

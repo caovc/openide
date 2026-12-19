@@ -164,9 +164,7 @@ local({
     list(path = value, status = "applied", directory = normalized)
   }
 
-  external_libraries_report <- function() {
-    name <- tryCatch(renv_profile_name(), error = function(e) e)
-    if (inherits(name, "error")) stop(conditionMessage(name), call. = FALSE)
+  external_libraries_report <- function(name = renv_profile_name()) {
     relative <- external_settings_relative(name)
     full <- external_settings_full(relative)
     link <- suppressWarnings(Sys.readlink(full))
@@ -182,8 +180,9 @@ local({
     if (!is.null(loaded$problem)) return(list(path = relative, found = TRUE, problem = loaded$problem, items = list()))
     text <- loaded$text
     if (startsWith(text, "\ufeff")) text <- substring(text, 2L)
-    parsed <- tryCatch(jsonlite::fromJSON(text, simplifyVector = TRUE, simplifyDataFrame = FALSE, simplifyMatrix = FALSE),
-                       error = function(e) e)
+    # Parse only the bounded bytes above. fromJSON also accepts a filename
+    # or URL and may follow text from a malformed settings file.
+    parsed <- tryCatch(jsonlite::parse_json(text, simplifyVector = FALSE), error = function(e) e)
     if (inherits(parsed, "error") || !is.list(parsed) || is.null(names(parsed))) {
       return(list(path = relative, found = TRUE, problem = "malformed", items = list()))
     }
@@ -321,6 +320,7 @@ local({
     n <- length(raw)
     while (i <= n) {
       byte <- as.integer(raw[[i]])
+      if (byte == 0L) return(line)
       if (byte == 10L) {
         line <- line + 1L
         i <- i + 1L
@@ -353,6 +353,8 @@ local({
     raw <- readBin(path, "raw", n = size + 1L)
     if (length(raw) != size) return(list(problem = "malformed", line = 1L))
     if (!length(raw)) return(list(text = ""))
+    # rawToChar throws on embedded NUL and includes file content in its error.
+    if (any(raw == as.raw(0L))) return(list(problem = "malformed", line = project_bad_utf8_line(raw)))
     text <- rawToChar(raw)
     if (!validUTF8(text)) return(list(problem = "malformed", line = project_bad_utf8_line(raw)))
     Encoding(text) <- "UTF-8"
@@ -360,9 +362,14 @@ local({
   }
 
   project_scan <- function(text) {
+    if (startsWith(text, "\ufeff")) text <- substring(text, 2L)
     text <- gsub("\r\n", "\n", text, fixed = TRUE)
     text <- gsub("\r", "\n", text, fixed = TRUE)
     lines <- if (nzchar(text)) strsplit(text, "\n", fixed = TRUE)[[1L]] else character()
+    malformed <- function(i) {
+      warning("Malformed .Rproj field on line ", i, call. = FALSE)
+      list(problem = "malformed", line = i)
+    }
     records <- list()
     current <- list()
     flush_record <- function() {
@@ -388,7 +395,7 @@ local({
       }
       if (startsWith(line, "#")) next
       if (startsWith(line, " ") || startsWith(line, "\t")) {
-        if (!length(current)) return(list(problem = "malformed", line = i))
+        if (!length(current)) return(malformed(i))
         rest <- sub("^[ \t]+", "", line)
         if (nzchar(rest)) {
           last <- current[[length(current)]]
@@ -398,9 +405,9 @@ local({
         next
       }
       colon <- regexpr(":", line, fixed = TRUE)
-      if (colon <= 1L) return(list(problem = "malformed", line = i))
+      if (colon <= 1L) return(malformed(i))
       name <- project_trim(substr(line, 1L, colon - 1L))
-      if (!nzchar(name) || nchar(name) > 256L) return(list(problem = "malformed", line = i))
+      if (!nzchar(name) || nchar(name) > 256L) return(malformed(i))
       current[[length(current) + 1L]] <- list(
         name = name, value = substr(line, colon + 1L, nchar(line)), line = i
       )
@@ -497,28 +504,24 @@ local({
       if (!is.null(loaded$line)) report$line <- loaded$line
       return(report)
     }
+    # Use the same bounded snapshot for both the field report and the
+    # applied value. read.dcf() would reopen the file and reject # comments.
     scanned <- project_scan(loaded$text)
-    parsed <- tryCatch(read.dcf(project_file, fields = "Encoding"), error = function(e) e)
-    if (inherits(parsed, "error") || !is.null(scanned$problem)) {
-      if (inherits(parsed, "error")) warning(conditionMessage(parsed))
-      report$problem <- if (!is.null(scanned$problem)) scanned$problem else "malformed"
-      report$line <- if (!is.null(scanned$line)) scanned$line else 0L
+    if (!is.null(scanned$problem)) {
+      report$problem <- scanned$problem
+      report$line <- scanned$line
       return(report)
     }
-    # na.omit keeps an empty entry. That empty entry, not a later UTF-8
-    # record, is the one this session considers.
-    encoding <- stats::na.omit(parsed[, "Encoding"])
-    chosen <- if (length(encoding)) encoding[[1L]] else NULL
-    applied <- isTRUE(length(encoding) && encoding[[1L]] %in% iconvlist())
-    if (applied) options(encoding = encoding[[1L]])
     winner <- scanned$winner
-    if (!is.null(chosen)) {
-      report$encoding <- project_show(chosen)
-      if (!is.null(winner) && identical(winner$value, chosen)) report$encodingLine <- winner$line
-      report$encodingApplied <- applied
-      if (!applied) {
+    if (!is.null(winner)) {
+      report$encoding <- project_show(winner$value)
+      report$encodingLine <- winner$line
+      report$encodingApplied <- winner$value %in% iconvlist()
+      if (report$encodingApplied) {
+        options(encoding = winner$value)
+      } else {
         report$problem <- "encoding"
-        report$line <- if (!is.null(report$encodingLine)) report$encodingLine else 0L
+        report$line <- winner$line
       }
     }
     listed <- list()
@@ -526,10 +529,8 @@ local({
     adopted <- 0L
     for (field in scanned$fields) {
       status <- "ignored"
-      if (!is.null(winner) && !is.null(chosen) &&
-          identical(field$name, "Encoding") && identical(field$line, winner$line) &&
-          identical(field$value, chosen)) {
-        status <- if (applied) "adopted" else "corrupt"
+      if (!is.null(winner) && identical(field$line, winner$line)) {
+        status <- if (report$encodingApplied) "adopted" else "corrupt"
       }
       if (status == "ignored") ignored <- ignored + 1L else if (status == "adopted") adopted <- adopted + 1L
       if (length(listed) >= project_field_limit) {
@@ -546,18 +547,23 @@ local({
     project_preferences(report, scanned$fields)
   }
 
-  initialize_project <- function(skip_renv = FALSE) {
+  initialize_project <- function() {
     project_report <<- read_project()
-    # renvLibraries inspects settings before this runs. A symlink, a
-    # malformed file, or a file over 256 KiB must not reach renv::load.
-    if (!isTRUE(skip_renv) && has_renv()) {
+    if (has_renv()) {
       # Use the installed renv directly. Sourcing activate.R can bootstrap
       # packages from the network before the user has asked for a restore.
       # A profile that is not one safe path segment must not reach renv::load,
       # which would create whatever library path the file names.
-      profile <- tryCatch(apply_renv_profile(), error = function(e) e)
-      if (inherits(profile, "error")) {
-        warning(conditionMessage(profile))
+      # The desktop starts with a handshake. Validate the selected profile
+      # and its settings before any request can activate a project library.
+      settings <- tryCatch({
+        profile <- apply_renv_profile()
+        external_libraries_report(profile)
+      }, error = function(e) e)
+      if (inherits(settings, "error")) {
+        warning(conditionMessage(settings))
+      } else if (external_libraries_block_load(settings)) {
+        warning("renv could not activate this project", call. = FALSE)
       } else if (requireNamespace("renv", quietly = TRUE)) {
         # renv_init_libpaths creates every external library, including a
         # path that is not on disk yet. Hide the setting for this load.
@@ -569,7 +575,7 @@ local({
         if (inherits(loaded, "error")) {
           warning("renv could not activate this project", call. = FALSE)
         } else {
-          external_libraries_apply(external_libraries_report())
+          external_libraries_apply(settings)
         }
       } else {
         warning("This project uses renv. Install the renv package and restart R.")
@@ -5876,15 +5882,7 @@ local({
     if (op == "clearObjects" && !all(names(request) %in% c("id", "op", "expectedObjects"))) {
       stop("Expected only global object names")
     }
-    # Judge this operation's settings file before renv::load. file.exists
-    # follows a symlink, so has_renv() alone would let renv read the target
-    # and create the project library.
-    skip_renv <- FALSE
-    if (!initialized && identical(op, "renvLibraries")) {
-      inspected <- tryCatch(external_libraries_report(), error = function(e) e)
-      if (!inherits(inspected, "error") && external_libraries_block_load(inspected)) skip_renv <- TRUE
-    }
-    if (!initialized && op != "stop") initialize_project(skip_renv)
+    if (!initialized && op != "stop") initialize_project()
     if (op %in% c("load", "execute")) resolved <<- list()
     if (nzchar(label) || op %in% c("environment", "resolveObject")) {
       if (!op %in% c("environment", "resolveObject", "children", "objectFind", "inspect", "table", "columnValues", "columnProfile", "columnRange", "duplicateGroups", "schema", "widget", "queryCode")) {

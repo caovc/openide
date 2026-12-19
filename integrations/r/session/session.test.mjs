@@ -2306,12 +2306,14 @@ test("renv external libraries are recorded without loading packages or creating 
     { op: "renvLibraries" },
     execute("setwd(tempdir()); cat('moved')"),
     { op: "renvLibraries" },
+    // Keep the probe local. Global bindings are intentionally returned in
+    // the object catalog, including the text of a one-element character value.
     execute(
-      "norm <- normalizePath(.libPaths(), winslash='/', mustWork=FALSE); " +
+      "local({ norm <- normalizePath(.libPaths(), winslash='/', mustWork=FALSE); " +
       `hit <- normalizePath(${JSON.stringify(ext)}, winslash='/', mustWork=TRUE); ` +
       `rootMiss <- normalizePath(${JSON.stringify(join(root, "missing-root"))}, winslash='/', mustWork=FALSE); ` +
       "cat(match(hit, norm), rootMiss %in% norm, " +
-      '"secretpkg" %in% loadedNamespaces(), sep="|")',
+      '"secretpkg" %in% loadedNamespaces(), sep="|") })',
     ),
   );
   assert.equal(profileReport.ok, true, profileReport.error);
@@ -2383,7 +2385,24 @@ test("renv external libraries are recorded without loading packages or creating 
   assert.equal(linkedText.includes("secret-link-dir"), false);
   assert.equal(linkedText.includes("vcs.manage.ignores"), false);
 
+  // The desktop sends a start handshake before the first library request.
+  // That path must perform the same checks as a direct renvLibraries call.
+  const [linkedStart, afterStart, startLibs] = run({ op: "start" }, { op: "renvLibraries" }, showLibs);
+  assert.equal(linkedStart.ok, true, linkedStart.error);
+  assert.deepEqual(afterStart.renvLibraries, linked.renvLibraries);
+  assertLibrariesUnchanged(startLibs, beforeLink);
+  assert.equal(JSON.stringify([linkedStart, afterStart]).includes("secret-link-dir"), false);
+
   rmSync(settings);
+  // A path as the entire body is malformed JSON, never an instruction to
+  // read a second file as the configuration.
+  writeFileSync(settings, outside);
+  const [indirect, indirectLibs] = run({ op: "renvLibraries" }, showLibs);
+  assert.equal(indirect.renvLibraries.problem, "malformed");
+  assert.deepEqual(indirect.renvLibraries.libraries, []);
+  assertLibrariesUnchanged(indirectLibs, beforeLink);
+  assert.equal(JSON.stringify(indirect).includes("secret-link-dir"), false);
+
   writeFileSync(settings, "{\n");
   const beforeBroken = startupLibraries();
   const [broken, brokenLibs] = run({ op: "renvLibraries" }, showLibs);
@@ -5730,6 +5749,23 @@ test("project file reports the selected encoding and does not restore or run scr
   untouched();
   assert.equal(readFileSync(selected, "utf8"), source);
 
+  // A comment cannot split a record or start an Encoding entry. The last
+  // field in the first record wins, with its original physical line number.
+  const commented = "\uFEFFEncoding: invalid\r\n# Encoding: latin1\r\nEncoding: UTF-8\r\n\r\nEncoding: invalid\r\n";
+  writeFileSync(selected, commented);
+  const [duplicate, duplicateState] = run({ op: "start" }, execute('cat(getOption("encoding"))'));
+  assert.equal(duplicate.ok, true, duplicate.error);
+  assert.equal(duplicate.log, "");
+  assert.equal(duplicate.project.encodingLine, 3);
+  assert.equal(duplicate.project.encodingApplied, true);
+  assert.deepEqual(duplicate.project.fields, [
+    { name: "Encoding", value: "UTF-8", line: 3, status: "adopted" },
+    { name: "Encoding", value: "invalid", line: 5, status: "ignored" },
+  ]);
+  assert.equal(duplicateState.output.trim(), "UTF-8");
+  assert.equal(readFileSync(selected, "utf8"), commented);
+  untouched();
+
   writeFileSync(selected, "Encoding:\n\nEncoding: UTF-8\n");
   const [blocked, blockedState] = run(
     { op: "start" },
@@ -5769,13 +5805,14 @@ test("project file reports the selected encoding and does not restore or run scr
   assert.equal(damagedState.output.replaceAll("\r\n", "\n").trim(), "native.enc");
   untouched();
 
-  writeFileSync(selected, "Encoding: UTF-8\nnot a field\n");
+  writeFileSync(selected, "Encoding: UTF-8\nprivate-value not a field\n");
   const [malformed, malformedState] = run(
     { op: "start" },
     execute('cat(getOption("encoding"), exists("keep", inherits=FALSE), sep="|")'),
   );
   assert.equal(malformed.ok, true, malformed.error);
-  assert.match(malformed.log, /not a field/);
+  assert.match(malformed.log, /Malformed \.Rproj field on line 2/);
+  assert.doesNotMatch(JSON.stringify(malformed), /private-value/);
   assert.equal(malformed.project.problem, "malformed");
   assert.equal(malformed.project.line, 2);
   assert.equal(malformed.project.encodingApplied, false);
@@ -5795,6 +5832,16 @@ test("project file reports the selected encoding and does not restore or run scr
   assert.equal(bytes.project.line, 2);
   assert.equal(bytes.project.encodingApplied, false);
   assert.equal(bytes.project.file, "project.Rproj");
+  untouched();
+
+  writeFileSync(selected, "Encoding: UTF-8\nLabel: private-label\0tail\n");
+  const [binary] = run({ op: "start" });
+  assert.equal(binary.ok, true, binary.error);
+  assert.equal(binary.project.problem, "malformed");
+  assert.equal(binary.project.line, 2);
+  assert.equal(binary.project.encodingApplied, false);
+  assert.deepEqual(binary.project.fields, []);
+  assert.equal(JSON.stringify(binary).includes("private-label"), false);
   untouched();
 
   writeFileSync(selected, Buffer.concat([

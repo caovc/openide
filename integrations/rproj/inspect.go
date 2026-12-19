@@ -346,10 +346,10 @@ func encodingToken(value string) bool {
 
 // parseDCF follows R's read.dcf far enough to list project settings. Blank
 // lines separate records, '#' lines are comments, and a repeated tag in one
-// record keeps the last value. The returned winner is the first record's
-// Encoding, which is the value the session passes to na.omit.
+// record keeps the last value. The first record containing Encoding wins,
+// including when its value is empty, as in the R session.
 func parseDCF(body []byte) ([]rawField, rawField, bool, string, int) {
-	if line, ok := invalidUTF8Line(body); ok {
+	if line, ok := invalidTextLine(body); ok {
 		return nil, rawField{}, false, ProblemMalformed, line
 	}
 	text := string(body)
@@ -417,7 +417,7 @@ func parseDCF(body []byte) ([]rawField, rawField, bool, string, int) {
 	return flat, winner, found, "", 0
 }
 
-func invalidUTF8Line(body []byte) (int, bool) {
+func invalidTextLine(body []byte) (int, bool) {
 	line := 1
 	for i := 0; i < len(body); {
 		if body[i] == '\n' {
@@ -426,7 +426,7 @@ func invalidUTF8Line(body []byte) (int, bool) {
 			continue
 		}
 		r, size := utf8.DecodeRune(body[i:])
-		if r == utf8.RuneError && size == 1 {
+		if r == 0 || r == utf8.RuneError && size == 1 {
 			return line, true
 		}
 		i += size
