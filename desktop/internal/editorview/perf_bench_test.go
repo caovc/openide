@@ -48,7 +48,7 @@ func benchSyntax(kind editorperf.Kind) *syntax.Syntax {
 // window sets for every document so that a language server can follow its edits, so an edit costs
 // what reporting it costs. It stops the benchmark when a kind that has a language finds no syntax
 // for it, which would otherwise time plain text under the name of a colored document.
-func benchConfig(b *testing.B, kind editorperf.Kind, text []byte, highlight bool) Config {
+func benchConfig(b testing.TB, kind editorperf.Kind, text []byte, highlight bool) Config {
 	b.Helper()
 	cfg := Config{
 		HitID:           gfx.Item(1),
@@ -91,7 +91,7 @@ var sinkPosition int
 // into. The window paints every frame into the same canvas, which keeps the room it grew for the
 // first; a benchmark that started with a new canvas would count that growth, once, in its first
 // frame, and spread it over every frame it measures.
-func benchView(b *testing.B, canvas *gfx.Canvas, kind editorperf.Kind, size editorperf.Size, highlight bool, layout ...func(v *View)) *View {
+func benchView(b testing.TB, canvas *gfx.Canvas, kind editorperf.Kind, size editorperf.Size, highlight bool, layout ...func(v *View)) *View {
 	b.Helper()
 	v := New(benchConfig(b, kind, editorperf.Text(kind, size.Bytes), highlight))
 	b.Cleanup(v.Close)
@@ -483,13 +483,7 @@ func BenchmarkEditorViewScroll(b *testing.B) {
 		arrange func(v *View)
 	}{
 		{name: "go"},
-		{name: "large-fold", arrange: func(v *View) {
-			v.SetFoldRanges([]FoldRange{{8, min(1032, v.text.LineCount()-2)}})
-			if !v.ToggleFold(8) {
-				panic("large-fold fixture is too short")
-			}
-			v.scroll = 0
-		}},
+		{name: "large-fold", arrange: benchScrollFold},
 	}
 	for _, c := range cases {
 		for _, size := range editorperf.Sizes() {
@@ -508,19 +502,69 @@ func BenchmarkEditorViewScroll(b *testing.B) {
 	}
 }
 
+func benchScrollFold(v *View) {
+	v.SetFoldRanges([]FoldRange{{8, min(1032, v.text.LineCount()-2)}})
+	if !v.ToggleFold(8) {
+		panic("large-fold fixture is too short")
+	}
+	v.scroll = 0
+}
+
+func benchScrollFrame(b testing.TB, v *View, canvas *gfx.Canvas, delta float32) {
+	result, ok := v.Scroll(gfx.ScrollEvent{Target: v.cfg.HitID, DeltaY: delta, Precise: true})
+	if !ok || !result.Repaint {
+		b.Fatalf("scroll by %v did not move the view: handled %v, repaint %v", delta, ok, result.Repaint)
+	}
+	frame(v, canvas)
+}
+
 // benchScroll scrolls v three lines down and up on alternate iterations, with a frame after each.
 func benchScroll(b *testing.B, v *View, canvas *gfx.Canvas) {
 	step := 3 * v.lineH
+	// Show both positions on this canvas before timing. The first scroll grows
+	// the second sparse label buffer and formats labels for newly visible lines.
+	benchScrollFrame(b, v, canvas, step)
+	benchScrollFrame(b, v, canvas, -step)
 	for i := 0; b.Loop(); i++ {
 		delta := step
 		if i%2 != 0 {
 			delta = -step
 		}
-		result, ok := v.Scroll(gfx.ScrollEvent{Target: v.cfg.HitID, DeltaY: delta, Precise: true})
-		if !ok || !result.Repaint {
-			b.Fatalf("iteration %d did not scroll the view: handled %v, repaint %v", i, ok, result.Repaint)
-		}
-		frame(v, canvas)
+		benchScrollFrame(b, v, canvas, delta)
+	}
+}
+
+func TestLargeFoldScrollAllocations(t *testing.T) {
+	for _, size := range []editorperf.Size{editorperf.Small(), {Name: "10MiB", Bytes: editorperf.DefaultLargeBytes}} {
+		t.Run(size.Name, func(t *testing.T) {
+			canvas := new(gfx.Canvas)
+			v := benchView(t, canvas, editorperf.Go, size, true)
+			benchScrollFold(v)
+			frame(v, canvas)
+			settleFrames(v, canvas)
+			step := 3 * v.lineH
+
+			// Record the first scroll separately. Process-wide counters can include
+			// unrelated work, so only the repeatable steady state is an assertion.
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			benchScrollFrame(t, v, canvas, step)
+			runtime.ReadMemStats(&after)
+			t.Logf("first scroll frame: %d bytes in %d allocations", after.TotalAlloc-before.TotalAlloc, after.Mallocs-before.Mallocs)
+			if v.scroll != step || len(v.numberText.sparse) == 0 {
+				t.Fatal("scroll did not move three rows across the fold")
+			}
+			benchScrollFrame(t, v, canvas, -step)
+			if v.scroll != 0 {
+				t.Fatal("scroll did not return to the original viewport")
+			}
+			if allocs := testing.AllocsPerRun(20, func() {
+				benchScrollFrame(t, v, canvas, step)
+				benchScrollFrame(t, v, canvas, -step)
+			}); allocs != 0 {
+				t.Fatalf("scrolling back and forth allocates %v times, want none", allocs)
+			}
+		})
 	}
 }
 

@@ -253,6 +253,20 @@ func TestRepaintAcrossLargeFolds(t *testing.T) {
 	}
 }
 
+func TestSparseLabelBuffersFollowVisibleRows(t *testing.T) {
+	var numbers lineNumbers
+	for _, first := range []int{0, 1, 0} {
+		rows := []gutterNumber{{line: first}, {line: 2}, {line: 100_000_000}, {line: 100_000_001 + first}}
+		got := numbers.sparseLabels(rows)
+		if len(got) != len(rows) || got[2] != "100000001" {
+			t.Fatalf("unexpected labels across the fold: %v", got)
+		}
+		if limit := 3 * len(rows); cap(numbers.sparse) > limit || cap(numbers.spare) > limit || cap(numbers.labels) > limit {
+			t.Fatalf("capacities %d, %d, %d for %d visible rows", cap(numbers.sparse), cap(numbers.spare), cap(numbers.labels), len(rows))
+		}
+	}
+}
+
 // Scrolling a few rows while a large fold stays in view moves every line to another row, so the
 // labels are found by line: scrolling back and forth formats nothing once both positions were
 // shown, and the labels kept for lines out of view stay bounded by the viewport.

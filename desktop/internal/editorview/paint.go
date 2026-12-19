@@ -476,6 +476,14 @@ func (n *lineNumbers) sparseLabels(rows []gutterNumber) []string {
 	}
 	n.frame++
 	old, merged, labels := n.sparse, n.spare[:0], n.labels[:0]
+	// Size each buffer on first use from the visible rows, regardless of the
+	// number of lines in the fold. Leave room for half a screen of recent labels.
+	if merged == nil {
+		merged = make([]cachedLineNumber, 0, len(rows)+len(rows)/2)
+	}
+	if labels == nil {
+		labels = make([]string, 0, len(rows))
+	}
 	j := 0
 	for _, row := range rows {
 		for j < len(old) && old[j].line < row.line {
