@@ -6,8 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/caovc/openide/desktop/internal/core"
 )
 
 func TestVisualScienceDebugConsoleControls(t *testing.T) {
@@ -17,7 +15,7 @@ func TestVisualScienceDebugConsoleControls(t *testing.T) {
 	}{{"light", "en-US", 1}, {"dark", "zh-Hans", 2}} {
 		t.Run(tc.theme, func(t *testing.T) {
 			h, window := scienceHarnessAtScale(t, tc.theme, tc.lang, tc.scale)
-			a, p := h.app, h.app.project
+			p := h.app.project
 			capture := func(stage string) {
 				t.Helper()
 				if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
@@ -35,10 +33,7 @@ func TestVisualScienceDebugConsoleControls(t *testing.T) {
 			capture("inline")
 
 			// Measure a dock, then maximize it without changing the window.
-			a.layout.right = shellPanelMin
-			a.reduceChrome(core.MoveChrome(itemScience, core.ZoneRightBottom, ""))
-			a.selectScienceTool(p, itemScience)
-			h.settleChain()
+			dockNarrowScienceConsole(t, h)
 			scienceConsoleActions(t, h, "panelOptions")
 			hits := scienceConsoleHeaderHits(t, h)
 			scienceCompactConsolePicker(t, h, hits)

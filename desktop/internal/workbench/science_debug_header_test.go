@@ -68,6 +68,21 @@ func scienceCompactConsolePicker(t *testing.T, h *harness, hits map[string]gfx.H
 	return picker
 }
 
+// Moving a pane directly does not wake the test window. Post the change
+// so the narrow header is laid out even when the project is otherwise idle.
+func dockNarrowScienceConsole(t *testing.T, h *harness) {
+	t.Helper()
+	h.app.post(func(a *App) {
+		a.layout.right = shellPanelMin
+		a.reduceChrome(core.MoveChrome(itemScience, core.ZoneRightBottom, ""))
+		a.selectScienceTool(a.project, itemScience)
+	})
+	h.settleChain()
+	if h.app.chrome.zoneOf(catalogIndex[itemScience]) != zoneRightBottom || h.app.layout.right != shellPanelMin {
+		t.Fatal("the console did not move to the minimum-width right dock")
+	}
+}
+
 func TestScienceDebugConsoleButtonsAndNarrowMenu(t *testing.T) {
 	for _, tc := range []struct {
 		provider   *integrations.Provider
@@ -134,10 +149,7 @@ func TestScienceDebugConsoleButtonsAndNarrowMenu(t *testing.T) {
 			}
 			h.click(center(scienceConsoleHeaderHits(t, h)[label].Bounds))
 			refuse()
-			a.layout.right = shellPanelMin
-			a.reduceChrome(core.MoveChrome(itemScience, core.ZoneRightBottom, ""))
-			a.selectScienceTool(p, itemScience)
-			h.settleChain()
+			dockNarrowScienceConsole(t, h)
 			narrow := scienceConsoleHeaderHits(t, h)
 			if _, ok := narrow[label]; ok {
 				t.Fatal("the action should move into the narrow console menu")
