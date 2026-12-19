@@ -63,6 +63,8 @@ func arkTestAdapter(mode string) int {
 				return 6
 			}
 			resp.Output = strconv.FormatBool(req.MergeConsole)
+			resp.RScriptPath = filepath.Join(os.Getenv("R_HOME"), "bin", "Rscript")
+			resp.RVersion = "4.5.0"
 			resp.OK = mode != "fail"
 		} else if req.Code == "wait" {
 			if !req.Interruptible {
@@ -123,6 +125,9 @@ func TestArkTransport(t *testing.T) {
 	var dir, banner string
 	reply, err := c.DoWithStartup(ctx, req, func(text string) {
 		dir, banner = c.ArkDirectory(), text
+		if path, version := c.ArkInstallation(); path != filepath.Join(os.Getenv("R_HOME"), "bin", "Rscript") || version != "4.5.0" {
+			t.Errorf("implicit startup did not publish the selected interpreter: %q %q", path, version)
+		}
 	})
 	if err != nil || reply.OK || !reply.Interrupted || dir == "" || banner != "true" || calls != 1 {
 		t.Fatalf("Ark interrupt or implicit startup failed: %v, banner=%q, interrupted=%t", err, banner, reply.Interrupted)
@@ -147,6 +152,9 @@ func TestArkTransport(t *testing.T) {
 	}
 	if err := c.Wait(ctx); err != nil {
 		t.Fatal(err)
+	}
+	if path, version := c.ArkInstallation(); path != "" || version != "" {
+		t.Fatal("closed client still advertised an R installation")
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatalf("private session directory survived shutdown: %v", err)

@@ -1,0 +1,272 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.job.title",
+      "description": "Open the list of background jobs in this R console.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.editor",
+      "description": "Use the saved R file open in the current editor as the script.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.editorHint",
+      "description": "Explain how to choose the active R file.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.directory",
+      "description": "Working directory field for a background R script.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.directoryRoot",
+      "description": "Default working directory when the field is blank.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.directoryHint",
+      "description": "Explain the scope of the working directory field.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.scriptFolder",
+      "description": "Choose the parent folder of the selected script.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.invalidPath",
+      "description": "Indicate which script inputs are accepted before a launch.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.invalidDirectory",
+      "description": "Indicate which working directory inputs are accepted.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.saveFirst",
+      "description": "A launch or rerun reads the last saved script from disk.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.cancel",
+      "description": "Stop the background script while leaving the console available.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.cancelHint",
+      "description": "Explain the scope and consequences of stopping a running job.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.cancelFailed",
+      "description": "The job process has not exited after the stop request.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.invalidStatus",
+      "description": "The session returned an inconsistent job record.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.recent",
+      "description": "Choose an earlier background job from this R session.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.historyItem",
+      "description": "Identify a job by its session number and script.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "id": "integer",
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.job.copyLog",
+      "description": "Copy this job’s reported log, without the console transcript.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.logEnd",
+      "description": "Scroll the job output to its latest line.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.inputs",
+      "description": "Explicitly selected foreground bindings and maximum permitted count.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "count": "integer",
+        "limit": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.job.results",
+      "description": "Explicitly selected job results and maximum permitted count.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "count": "integer",
+        "limit": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.job.filterInputs",
+      "description": "Search within the names available to a new job.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.filterResults",
+      "description": "Search within the preview of a finished job.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.none",
+      "description": "The job completed without recording any result objects.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.replace",
+      "description": "Allow the selected results to replace only the same names shown as conflicts.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "count": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.job.changed",
+      "description": "The selected bindings differ from the conflict preview.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.skipped",
+      "description": "An object selected for transfer was left untouched by R.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.copied",
+      "description": "The selected binding was copied to the foreground.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.supplied",
+      "description": "The selected binding was copied to the job.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.protected",
+      "description": "The binding cannot be copied without evaluation.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.protectedHint",
+      "description": "Explain why these results cannot be imported.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.supplyReport",
+      "description": "How many selected inputs were sent to the child.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "count": "integer",
+        "total": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.job.copyReport",
+      "description": "How many selected outputs were imported.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "count": "integer",
+        "total": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.job.skipHint",
+      "description": "Explain a skipped input or result when a binding could not be transferred.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.job.rerunHint",
+      "description": "Explain what is reused by a rerun.",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.job.title": "Background jobs",
+      "desktop.science.job.editor": "Use active script",
+      "desktop.science.job.editorHint": "Use the current project’s saved R script. Save any edits before starting the job.",
+      "desktop.science.job.directory": "Working directory",
+      "desktop.science.job.directoryRoot": "Project root",
+      "desktop.science.job.directoryHint": "Enter a folder relative to the project root. Leave it blank to run from the project root.",
+      "desktop.science.job.scriptFolder": "Use script folder",
+      "desktop.science.job.invalidPath": "Choose a project-relative .R file without “..” or empty path segments.",
+      "desktop.science.job.invalidDirectory": "Use a project-relative folder without “..” or empty path segments.",
+      "desktop.science.job.saveFirst": "Save your edits before running this script in the background.",
+      "desktop.science.job.cancel": "Stop job",
+      "desktop.science.job.cancelHint": "Stop this job and discard its results. The R console stays open.",
+      "desktop.science.job.cancelFailed": "R could not stop the job. Refresh its status and try again.",
+      "desktop.science.job.invalidStatus": "Could not verify this job’s status. Refresh to try again.",
+      "desktop.science.job.recent": "Recent jobs",
+      "desktop.science.job.historyItem": "#{id} · {name}",
+      "desktop.science.job.copyLog": "Copy job log",
+      "desktop.science.job.logEnd": "Scroll to end of job log",
+      "desktop.science.job.inputs": "Inputs · {count}/{limit}",
+      "desktop.science.job.results": "Results · {count}/{limit}",
+      "desktop.science.job.filterInputs": "Filter inputs",
+      "desktop.science.job.filterResults": "Filter results",
+      "desktop.science.job.none": "No results to import",
+      "desktop.science.job.replace": "Replace existing objects ({count})",
+      "desktop.science.job.changed": "The names in this session changed. Preview again before importing.",
+      "desktop.science.job.skipped": "Skipped",
+      "desktop.science.job.copied": "Imported",
+      "desktop.science.job.supplied": "Sent",
+      "desktop.science.job.protected": "Unavailable",
+      "desktop.science.job.protectedHint": "R skips private objects, locked or active bindings and unevaluated expressions.",
+      "desktop.science.job.supplyReport": "Inputs sent · {count}/{total}",
+      "desktop.science.job.copyReport": "Imported · {count}/{total}",
+      "desktop.science.job.skipHint": "R skips protected bindings, unavailable values and objects above the transfer limit.",
+      "desktop.science.job.rerunHint": "Run the recorded script in the same folder, without sending any foreground objects."
+    },
+    "zh-CN": {
+      "desktop.science.job.title": "后台作业",
+      "desktop.science.job.editor": "用当前脚本",
+      "desktop.science.job.editorHint": "使用当前编辑器中的项目 R 脚本。启动作业前请先保存修改。",
+      "desktop.science.job.directory": "工作目录",
+      "desktop.science.job.directoryRoot": "项目根目录",
+      "desktop.science.job.directoryHint": "填写相对于项目根目录的文件夹路径。留空时在项目根目录运行。",
+      "desktop.science.job.scriptFolder": "用脚本目录",
+      "desktop.science.job.invalidPath": "请使用项目内 .R 文件的相对路径，路径中不能有“..”或空路径段。",
+      "desktop.science.job.invalidDirectory": "请使用项目内文件夹的相对路径，路径中不能有“..”或空路径段。",
+      "desktop.science.job.saveFirst": "请先保存修改，再在后台运行此脚本。",
+      "desktop.science.job.cancel": "停止作业",
+      "desktop.science.job.cancelHint": "停止此作业并丢弃作业结果，保留前台 R 会话。",
+      "desktop.science.job.cancelFailed": "R 未能停止作业，请刷新状态后重试。",
+      "desktop.science.job.invalidStatus": "无法确认此作业的状态，请重新刷新。",
+      "desktop.science.job.recent": "最近作业",
+      "desktop.science.job.historyItem": "第 {id} 个作业 · {name}",
+      "desktop.science.job.copyLog": "复制作业日志",
+      "desktop.science.job.logEnd": "滚动到作业日志末尾",
+      "desktop.science.job.inputs": "输入对象 · {count}/{limit}",
+      "desktop.science.job.results": "结果对象 · {count}/{limit}",
+      "desktop.science.job.filterInputs": "筛选输入对象",
+      "desktop.science.job.filterResults": "筛选结果对象",
+      "desktop.science.job.none": "没有可导入的结果",
+      "desktop.science.job.replace": "允许替换同名对象（{count}）",
+      "desktop.science.job.changed": "当前会话的对象名称已变化，请重新预览后再导入。",
+      "desktop.science.job.skipped": "已跳过",
+      "desktop.science.job.copied": "已导入",
+      "desktop.science.job.supplied": "已发送",
+      "desktop.science.job.protected": "不可复制",
+      "desktop.science.job.protectedHint": "R 会跳过私密对象、锁定或活动绑定和未求值的表达式，不会读取它们的值。",
+      "desktop.science.job.supplyReport": "已发送输入 · {count}/{total}",
+      "desktop.science.job.copyReport": "已导入 · {count}/{total}",
+      "desktop.science.job.skipHint": "R 会跳过受保护的绑定、不可用的值和超出传输限制的对象。",
+      "desktop.science.job.rerunHint": "在原工作目录重新运行记录的脚本，不会带入前台对象。"
+    }
+  }
+}

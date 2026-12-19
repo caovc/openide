@@ -36,6 +36,10 @@ func (a *App) setScienceWidget(p *project, path string) {
 		v.replaceWidget(path)
 		return
 	}
+	v.addWidget(path)
+}
+
+func (v *scienceViewers) addWidget(path string) {
 	if len(v.widgetPaths) == scienceWidgetLimit {
 		oldest := v.widgetPaths[0]
 		v.widgetPaths = slices.Delete(v.widgetPaths, 0, 1)

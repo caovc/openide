@@ -40,12 +40,29 @@ func (a *App) interruptScience(p *project, handle *datasession.Interrupt, surfac
 			return nil
 		}
 		return func(a *App) {
-			if s.interrupt != handle {
-				return
-			}
-			s.interrupting = false
-			a.operationFailed("science_interrupt", err)
-			a.notifyError(i18n.Shared(a.language(), "desktop.science.interruptFailed"))
+			a.failedScienceInterrupt(p, handle, err)
 		}
 	})
+}
+
+func (a *App) failedScienceInterrupt(p *project, handle *datasession.Interrupt, err error) {
+	if a.project != p {
+		return
+	}
+	s := &p.science
+	message := i18n.Shared(a.language(), "desktop.science.interruptFailed")
+	if s.interrupt == handle {
+		s.interrupting = false
+		a.operationFailed("science_interrupt", err)
+		a.notifyError(message)
+		return
+	}
+	for _, rec := range s.rSessions {
+		if away := rec.away; away != nil && away.interrupt == handle {
+			away.interrupting = false
+			a.operationFailed("science_interrupt", err)
+			scienceAppend(&away.console, "! "+message, i18n.Shared(a.language(), "desktop.science.truncated"))
+			return
+		}
+	}
 }

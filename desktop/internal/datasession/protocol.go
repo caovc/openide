@@ -72,8 +72,9 @@ type Request struct {
 	SourceRow      int    `json:"-"` // One-based source row for an explicit jump after a table reply.
 	DuplicateToken uint64 `json:"-"` // Only the requesting grid can accept a duplicateGroups reply.
 	QueryToken     uint64 `json:"-"` // Only the requesting grid can accept a queryCode reply.
-	JobToken       uint64 `json:"-"` // Only the requesting console can accept a jobStart, jobStatus, jobRerun, or jobImport reply.
+	JobToken       uint64 `json:"-"` // A background job reply belongs to one request in one console.
 	FindToken      uint64 `json:"-"` // Only the requesting variables tree can accept an objectFind reply.
+	ImportToken    uint64 `json:"-"` // Scoped to a single request from the open import dialog.
 	// The ordered draft is needed only while some rules are paused. Filters
 	// always contains only the active subset consumed by the interpreter.
 	FilterDraft []Filter `json:"-"`
@@ -118,6 +119,12 @@ type Request struct {
 	ColumnLimit  int     `json:"columnLimit,omitempty"`
 	SortColumn   int     `json:"sortColumn,omitempty"`
 	Descending   bool    `json:"descending,omitempty"`
+	// File readers and the read-only database use different selectors.
+	// Neither receives a submitted expression or user-provided SQL.
+	*ImportOptions
+	Connection int    `json:"connection,omitempty"`
+	Table      string `json:"table,omitempty"`
+	Replace    bool   `json:"replace,omitempty"`
 	// Job is the session's recorded background-job id. Status and rerun name
 	// that id only. They do not submit code or copy the job's objects.
 	// jobStart does not set Job. It names a project script in Path and, when
@@ -128,9 +135,15 @@ type Request struct {
 	// Plan lists a job's names without copying them. Omit it to copy Names.
 	// False is not sent: the session refuses plan:false instead of copying.
 	Plan bool `json:"plan,omitempty"`
-	// Path is the project-relative R script for jobStart. Status, rerun, and
-	// import leave it empty. Those operations do not choose a file.
+	// Path is a project-relative file for jobStart, importPreview,
+	// importData or connectionOpen.
 	Path string `json:"path,omitempty"`
+	// Directory is the job's project-relative working directory. Omit for
+	// the project root. Reruns use the directory the session recorded.
+	Directory string `json:"directory,omitempty"`
+	// Only a jobImport copy supplies ExpectedConflicts. An explicit [] means
+	// no replacements were approved. A missing field has legacy semantics.
+	ExpectedConflicts *[]string `json:"expectedConflicts,omitempty"`
 }
 
 type Library struct {
@@ -140,6 +153,9 @@ type Library struct {
 }
 
 type Response struct {
+	// The local R runtime reports its installation on startup for display only.
+	RScriptPath  string                     `json:"rscriptPath,omitempty"`
+	RVersion     string                     `json:"rVersion,omitempty"`
 	Interrupted  bool                       `json:"interrupted,omitempty"`
 	ConsoleIndex *integrations.ConsoleIndex `json:"consoleIndex,omitempty"`
 	// Unframed process output cannot be attributed to an approved tool call.
@@ -162,11 +178,15 @@ type Response struct {
 	// ObjectFind is the session's name search. The workbench does not scan
 	// names itself. Truncated on that result means the session stopped at its
 	// name cap and did not read later names.
-	ObjectFind *ObjectFind   `json:"objectFind,omitempty"`
-	Packages   []Package     `json:"packages"`
-	Document   *HelpDocument `json:"document,omitempty"`
-	Help       string        `json:"help"`
-	Table      *Table        `json:"table"`
+	ObjectFind        *ObjectFind    `json:"objectFind,omitempty"`
+	Packages          []Package      `json:"packages"`
+	Document          *HelpDocument  `json:"document,omitempty"`
+	Help              string         `json:"help"`
+	Table             *Table         `json:"table"`
+	ImportPreview     *ImportPreview `json:"importPreview,omitempty"`
+	Imported          string         `json:"imported,omitempty"`
+	Connection        *Connection    `json:"connection,omitempty"`
+	ConnectionPreview *ImportPreview `json:"connectionPreview,omitempty"`
 	// ColumnProfile counts every matching row in one column. Truncated means
 	// the session stopped without a mean. That mean is not taken from the page.
 	ColumnProfile *ColumnProfile `json:"columnProfile,omitempty"`
@@ -193,6 +213,7 @@ type Response struct {
 	// Imported is false for a preview. A copy reports only the names that
 	// were requested. This is not a replacement for Objects.
 	JobImport  *ScienceJobImport `json:"jobImport,omitempty"`
+	JobSupply  *ScienceJobSupply `json:"jobSupply,omitempty"`
 	Values     []string          `json:"values,omitempty"`
 	MoreValues bool              `json:"moreValues,omitempty"`
 	Plots      []string          `json:"plots"`
@@ -262,15 +283,25 @@ type ScienceJobImport struct {
 	Truncated bool                     `json:"truncated,omitempty"`
 	Conflicts int                      `json:"conflicts,omitempty"`
 	Objects   []ScienceJobImportObject `json:"objects,omitempty"`
+	// CopiedObjects describes only the bindings assigned by a guarded copy.
+	CopiedObjects []Object `json:"copiedObjects,omitempty"`
+}
+
+// ScienceJobSupply reports which explicitly selected inputs reached this job.
+type ScienceJobSupply struct {
+	Job      int                      `json:"job"`
+	Supplied bool                     `json:"supplied"`
+	Objects  []ScienceJobImportObject `json:"objects"`
 }
 
 // ScienceJobImportObject is one name in a job import reply.
-// Copied is true only when that name was assigned into the foreground.
+// Copied is true only when the name was assigned into the destination.
 type ScienceJobImportObject struct {
-	Name     string `json:"name"`
-	Kind     string `json:"kind,omitempty"`
-	Conflict bool   `json:"conflict,omitempty"`
-	Copied   bool   `json:"copied,omitempty"`
+	Name      string `json:"name"`
+	Kind      string `json:"kind,omitempty"`
+	Conflict  bool   `json:"conflict,omitempty"`
+	Protected bool   `json:"protected,omitempty"`
+	Copied    bool   `json:"copied,omitempty"`
 }
 
 // Help is retained as plain text for non-graphical clients. Index entries

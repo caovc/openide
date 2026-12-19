@@ -46,7 +46,14 @@ func TestArkSessionIntegration(t *testing.T) {
 	if !strings.Contains(start.Output, "The R Foundation for Statistical Computing") {
 		t.Fatal("missing R welcome on explicit start")
 	}
-	first := do(Request{Op: "execute", Code: `stopifnot(isTRUE(interactive()))
+	launcher, version := c.ArkInstallation()
+	if !filepath.IsAbs(launcher) || launcher != start.RScriptPath || version == "" || version != start.RVersion {
+		t.Fatalf("Ark did not report its own interpreter: %q %q", launcher, version)
+	}
+	if info, err := os.Stat(launcher); err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("reported Rscript is not installed: %q (%v)", launcher, err)
+	}
+	first := do(Request{Op: "execute", Code: `stopifnot(isTRUE(interactive()), identical(as.character(getRversion()), ` + strconv.Quote(version) + `))
 ark_step <- 7L
 ark_rows <- data.frame(id = 1:5, label = paste0("row-", 1:5))
 cat(Sys.getpid())`})

@@ -94,7 +94,9 @@ func (a *App) runScienceRequest(ctx context.Context, p *project, client *datases
 				return
 			}
 			if !current(a) {
-				if away := p.science.parkedExecution(live); away != nil && !away.interrupting && live.input == nil {
+				if away := p.science.parkedExecution(live); away != nil && !away.interrupting {
+					away.dropInput()
+					away.inputSequence++
 					live.input = &scienceRInput{request: request, focus: true}
 				}
 				return
@@ -146,20 +148,40 @@ func (a *App) sendRInput(p *project, in *scienceRInput) {
 	}
 	in.sending = true
 	in.field.Wipe()
+	live := s.live
 	a.background(p, 0, func(ctx context.Context) func(*App) {
 		err := request.Reply(ctx, value)
 		return func(a *App) {
-			// A fast script may have asked its next question or finished.
-			if s.live == nil || s.live.input != in {
-				return
-			}
-			s.dropRInput()
-			// log-exempt: 输入可能含密码。中断和会话关闭都会撤销问题。
-			if err != nil && !errors.Is(err, os.ErrClosed) && !errors.Is(err, context.Canceled) {
-				a.notifyError(i18n.Shared(a.language(), "desktop.science.input.failed"))
-			}
+			a.finishRInput(p, live, in, err)
 		}
 	})
+}
+
+func (a *App) finishRInput(p *project, live *scienceRExecution, in *scienceRInput, err error) {
+	// A fast script may have asked its next question or finished while
+	// another console was on screen. Only the original question may be wiped.
+	if a.project != p || live.input != in {
+		return
+	}
+	s := &p.science
+	away := s.parkedExecution(live)
+	if s.live == live {
+		s.dropRInput()
+	} else if away != nil {
+		away.dropInput()
+	} else {
+		return
+	}
+	// log-exempt: 输入可能含密码。中断和会话关闭都会撤销问题。
+	if err == nil || errors.Is(err, os.ErrClosed) || errors.Is(err, context.Canceled) {
+		return
+	}
+	message := i18n.Shared(a.language(), "desktop.science.input.failed")
+	if away != nil {
+		scienceAppend(&away.console, "! "+message, i18n.Shared(a.language(), "desktop.science.truncated"))
+	} else {
+		a.notifyError(message)
+	}
 }
 
 func (a *App) scienceRInputKey(event gfx.KeyEvent) bool {
@@ -188,7 +210,7 @@ func (a *App) scienceRInputKey(event gfx.KeyEvent) bool {
 // draft recovery or the syntax highlighter. Each question owns its undo stack.
 func (a *App) drawRInput(c ui.C, p *project, in *scienceRInput) {
 	s, lang := &p.science, a.language()
-	c = c.Key(strconv.Itoa(s.inputSequence))
+	c = c.Key(strconv.FormatUint(s.rGeneration, 10) + "/" + strconv.Itoa(s.inputSequence))
 	label := i18n.Shared(lang, "desktop.science.input.answer")
 	hint := i18n.Shared(lang, "desktop.science.input.submit")
 	disabled := in.sending || s.interrupting

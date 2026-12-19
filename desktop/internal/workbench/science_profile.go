@@ -58,7 +58,8 @@ func (a *App) canSwitchScienceProfile(p *project) bool {
 // Source detection must not relabel an existing draft or stale result with
 // a different interpreter, even before the first console execution.
 func (s *scienceState) unused() bool {
-	return s.client == nil && !s.busy && s.console == "" && s.log == "" && s.tables.recent == nil && len(s.tables.open) == 0 &&
+	return len(s.rSessions) == 0 && s.rSingle.id == "" && s.client == nil && !s.busy &&
+		s.console == "" && s.log == "" && s.tables.recent == nil && len(s.tables.open) == 0 &&
 		len(s.panels.history) == 0 && s.panels.prompt.Text() == "" && len(s.objects) == 0 && len(s.libraries) == 0 &&
 		len(s.plotPaths) == 0 && s.widgetPreview == nil && !s.sasFlowView.locked()
 }
@@ -139,6 +140,7 @@ func (a *App) installScienceProfile(p *project, provider *integrations.Provider,
 	}
 	a.dnd.tool.Cancel()
 	a.drag = dragState{}
+	p.science.stopRDiscovery()
 	l.initialized, l.profile, l.expanded, l.menu = true, provider, "", ""
 	record.applySizes(&a.layout)
 	l.sizes = scienceSizesFor(&a.layout)

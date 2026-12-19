@@ -455,6 +455,7 @@ func (a *App) overlays(c ui.C) {
 		// review opens Delete too, when the Project window may be closed.
 		a.treePromptDialog(c, p)
 		a.treeRemovalDialog(c, p)
+		a.scienceImportDialog(c, p)
 	}
 	a.newProjectModal(c)
 	// The update dialog shows on the welcome screen as on a project, over whatever is open.

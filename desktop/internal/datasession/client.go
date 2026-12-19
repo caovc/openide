@@ -311,7 +311,7 @@ func (c *Client) DoInteractive(ctx context.Context, req Request, started, output
 	if t := req.interrupt; t != nil {
 		// finish runs before this lock is released. Reusing a request or
 		// sending a copy to another client cannot rearm its old handle.
-		if t.client != c || t.finished || req.Op != "execute" {
+		if t.client != c || t.finished || !req.interruptible() {
 			req.interrupt = nil
 		} else {
 			defer t.finish()
@@ -350,6 +350,14 @@ func (c *Client) DoInteractive(ctx context.Context, req Request, started, output
 			return intro, fmt.Errorf("session startup: %s", intro.Error)
 		}
 		if c.ark != nil {
+			if path := intro.RScriptPath; filepath.IsAbs(path) && !strings.ContainsAny(path, "\x00\r\n") {
+				c.ark.launcher = path
+			}
+			// Project warnings can precede the welcome text. Only the
+			// handshake's runtime metadata identifies this installation.
+			if version := intro.RVersion; len(version) <= 64 && arkRVersion.MatchString(version) {
+				c.ark.version = version
+			}
 			c.ark.ready.Store(true)
 		}
 		if req.Op == "start" {

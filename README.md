@@ -18,6 +18,7 @@ OpenIDE is under active development on [feat/data-science-workbench](https://git
 | R debugging | Set a gutter breakpoint in a project `.R` or `.Rscript` file and click the bug icon next to Run File. Step through functions, inspect the call stack and locals, and watch expressions in the native Debug window. Requires the [R plugin 0.2.0 or newer](./integrations/r/language/README.md). |
 | R sessions | Run code, read messages and warnings in the console, and inspect variables, help and package documentation. Manage packages and use `renv` to initialize a project, check its status, take a snapshot or restore dependencies. |
 | Data and output | Page or scroll continuously through data frames, sort, filter and copy rows. Browse plot history and view htmlwidgets. Use an external browser on platforms without an embedded web view. |
+| Import and jobs | Preview CSV, Excel or local SQLite data and copy the R code before importing. Excel requires `readxl`. SQLite requires `DBI` and `RSQLite`. Run project scripts in a separate R process and review selected results before importing them into the session. |
 | SAS | Windows only. Match the .NET service to the x64 or x86 COM registration. Browse libraries, build queries, organize program flows and inspect reports. Live SAS Workspace connectivity still needs verification on Windows. |
 | AI agents | Connect Codex or Claude Agent through the [Agent Client Protocol](https://agentclientprotocol.com/). Install the appropriate CLI and sign in separately. |
 

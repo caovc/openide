@@ -24,10 +24,14 @@ type Interrupt struct {
 	armed, sent, finished bool
 }
 
-// PrepareInterrupt opts this execute request into the R readiness handshake.
+func (r Request) interruptible() bool {
+	return r.Op == "execute" || r.Op == "importPreview" || r.Op == "connectionPreview"
+}
+
+// PrepareInterrupt opts an execution or a read-only preview into the R readiness handshake.
 // Ark accepts a control frame on every platform. Legacy Rscript requires SIGINT.
 func (c *Client) PrepareInterrupt(req *Request) *Interrupt {
-	if c.provider != &integrations.R || req.Op != "execute" || c.ctx.Err() != nil {
+	if c.provider != &integrations.R || !req.interruptible() || c.ctx.Err() != nil {
 		return nil
 	}
 	if c.ark == nil && runtime.GOOS != "linux" && runtime.GOOS != "darwin" {

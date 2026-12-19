@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -20,9 +21,12 @@ import (
 	"github.com/caovc/openide/integrations/r/rhome"
 )
 
+var arkRVersion = regexp.MustCompile(`^[0-9]+(\.[0-9]+)+$`)
+
 type arkSession struct {
-	resolve func(context.Context) (string, error)
-	ready   atomic.Bool
+	resolve           func(context.Context) (string, error)
+	ready             atomic.Bool
+	launcher, version string
 }
 
 // NewWithArk resolves a verified adapter on the first request's worker.
@@ -41,6 +45,16 @@ func (c *Client) ArkDirectory() string {
 		return ""
 	}
 	return c.dir
+}
+
+// ArkInstallation is published by the same handshake as ArkDirectory. The
+// adapter can select R without a configured launcher. Never feed a path sent
+// by a kernel back into executable discovery or process creation.
+func (c *Client) ArkInstallation() (launcher, version string) {
+	if c.ark == nil || !c.ark.ready.Load() || c.ctx.Err() != nil {
+		return "", ""
+	}
+	return c.ark.launcher, c.ark.version
 }
 
 func (c *Client) sessionDirectory() (string, error) {

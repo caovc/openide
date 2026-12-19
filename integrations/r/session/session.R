@@ -115,6 +115,9 @@ local({
       raw <- if (nl[[1L]] == 1L) raw(0) else raw[seq_len(nl[[1L]] - 1L)]
     }
     if (!length(raw)) return(NULL)
+    # rawToChar silently drops trailing NULs and quotes the contents on an
+    # embedded NUL. Neither input is a valid profile name.
+    if (any(raw == as.raw(0L))) stop("The renv profile must name one profile inside the project", call. = FALSE)
     text <- rawToChar(raw)
     if (!validUTF8(text)) stop("The renv profile must name one profile inside the project", call. = FALSE)
     Encoding(text) <- "UTF-8"
@@ -3518,6 +3521,7 @@ local({
   # set, so a type string cannot select a reader.
   import_byte_limit <- 8L * 1024L^2
   import_column_limit <- 256L
+  import_cell_limit <- 1000000L
 
   import_header <- function(request) {
     if (!"header" %in% names(request)) return(TRUE)
@@ -3606,6 +3610,11 @@ local({
     name
   }
 
+  import_assignment <- function(object_name, expression) {
+    if (r_syntactic(object_name)) paste0(object_name, " <- ", expression) else
+      paste0("base::assign(", r_quote(object_name), ", ", expression, ", envir = base::globalenv())")
+  }
+
   import_statement <- function(object_name, relative, header, delimiter, encoding, markers, classes) {
     args <- c(
       r_quote(relative),
@@ -3619,6 +3628,7 @@ local({
       } else {
         "na.strings = character()"
       },
+      'numerals = "no.loss"',
       "stringsAsFactors = FALSE",
       "check.names = FALSE",
       "fill = TRUE",
@@ -3629,14 +3639,13 @@ local({
       args <- c(args, paste0("colClasses = c(", quoted, ")"))
     }
     call <- paste0("utils::read.table(", paste(args, collapse = ", "), ")")
-    if (r_syntactic(object_name)) paste0(object_name, " <- ", call) else
-      paste0("base::assign(", r_quote(object_name), ", ", call, ", envir = base::globalenv())")
+    import_assignment(object_name, call)
   }
 
   import_read <- function(full, header, delimiter, encoding, markers, classes, nrows) {
     args <- list(
       file = full, header = header, sep = delimiter, quote = "\"", comment.char = "",
-      fileEncoding = encoding, na.strings = markers, stringsAsFactors = FALSE,
+      fileEncoding = encoding, na.strings = markers, numerals = "no.loss", stringsAsFactors = FALSE,
       check.names = FALSE, fill = TRUE, blank.lines.skip = TRUE
     )
     if (!is.null(nrows)) args$nrows <- nrows
@@ -3698,6 +3707,10 @@ local({
     if (is.null(converted) || length(converted) != 1L || is.na(converted) || !validUTF8(converted)) {
       stop(if (utf8) "Import file is not valid UTF-8" else "Import file does not match the selected encoding")
     }
+    # read.table can discard several records on an unterminated quote.
+    # Its incomplete-line warning is also emitted for a valid missing final
+    # newline. Paired delimiters and doubled quotes each contribute two.
+    if (sum(charToRaw(converted) == as.raw(34L)) %% 2L) stop("Cannot read the import file")
     invisible(TRUE)
   }
 
@@ -3706,7 +3719,10 @@ local({
     if (bindingIsActive(object_name, .GlobalEnv) || bindingIsLocked(object_name, .GlobalEnv)) {
       stop("Cannot replace this binding")
     }
-    if (!replace) stop("Object already exists")
+    if (!replace) {
+      reply$errorCode <<- "importObjectExists"
+      stop("Object already exists")
+    }
     invisible(TRUE)
   }
 
@@ -3757,13 +3773,29 @@ local({
     value <- text_field(request[["range"]], required = TRUE)
     if (nchar(value, type = "bytes") > 32L || !grepl("^[A-Za-z0-9:$]+$", value)) stop("Invalid Excel range")
     parts <- strsplit(value, ":", fixed = TRUE)[[1L]]
-    if (length(parts) < 1L || length(parts) > 2L) stop("Invalid Excel range")
+    if (length(parts) < 1L || length(parts) > 2L || endsWith(value, ":")) stop("Invalid Excel range")
     start <- excel_cell(parts[[1L]])
     if (length(parts) == 2L) {
       end <- excel_cell(parts[[2L]])
       if (end[[1L]] < start[[1L]] || end[[2L]] < start[[2L]]) stop("Invalid Excel range")
+      width <- end[[1L]] - start[[1L]] + 1L
+      if (width > import_column_limit) stop("Import file exceeds 256 columns")
+      if (width * (end[[2L]] - start[[2L]] + 1L) > import_cell_limit) {
+        stop("Excel range exceeds 1000000 cells")
+      }
     }
     gsub("$", "", value, fixed = TRUE)
+  }
+
+  # readxl gives range precedence over n_max. Shorten the reader's
+  # rectangle, never the range in the copied expression or the full read.
+  excel_read_range <- function(range, header, n_max) {
+    if (is.null(n_max) || !grepl(":", range, fixed = TRUE)) return(range)
+    parts <- strsplit(range, ":", fixed = TRUE)[[1L]]
+    first <- excel_cell(parts[[1L]])[[2L]]
+    last <- first + n_max - as.integer(!header)
+    if (excel_cell(parts[[2L]])[[2L]] <= last) return(range)
+    sub("[0-9]+$", as.character(last), range)
   }
 
   excel_classes <- function(request) {
@@ -3810,8 +3842,11 @@ local({
   excel_read <- function(full, sheet, range, header, markers, classes, n_max) {
     args <- list(path = full, col_names = header, na = markers, trim_ws = FALSE,
                  progress = FALSE, .name_repair = "minimal")
+    # Guessing from readxl's default first 1,000 rows can turn later
+    # strings into NA. Inspect the selected rows, still bounding previews.
+    if (is.null(classes)) args$guess_max <- if (is.null(n_max)) 1048576L else n_max
     if (!is.null(sheet)) args$sheet <- sheet
-    if (!is.null(range)) args$range <- range
+    if (!is.null(range)) args$range <- excel_read_range(range, header, n_max)
     if (!is.null(classes)) args$col_types <- classes
     if (!is.null(n_max)) args$n_max <- n_max
     result <- tryCatch(suppressWarnings(suppressMessages(do.call(readxl::read_excel, args))),
@@ -3822,7 +3857,29 @@ local({
     frame <- as.data.frame(result, optional = TRUE, stringsAsFactors = FALSE)
     if (!ncol(frame)) stop("Cannot read the Excel workbook")
     if (ncol(frame) > import_column_limit) stop("Import file exceeds 256 columns")
+    if (nrow(frame) + as.integer(header) > import_cell_limit %/% ncol(frame)) {
+      stop("Excel range exceeds 1000000 cells")
+    }
     frame
+  }
+
+  # A small file can have millions of blank cells between populated rows.
+  # n_max alone silently loses a distant last row. Materialize just one
+  # column over the entire sheet to measure its height, including headers.
+  # Explicit names also check the width when one col_type would be recycled.
+  excel_sheet_limit <- function(full, sheet, width, header) {
+    args <- list(path = full, col_names = rep("V", width),
+                 col_types = c("text", rep("skip", width - 1L)),
+                 progress = FALSE, .name_repair = "minimal")
+    if (!is.null(sheet)) args$sheet <- sheet
+    probe <- tryCatch(suppressWarnings(suppressMessages(do.call(readxl::read_excel, args))),
+                      error = function(e) NULL)
+    if (!is.data.frame(probe) || ncol(probe) != 1L) {
+      stop("Cannot verify Excel sheet dimensions. Select a range of up to 1000000 cells.")
+    }
+    cap <- import_cell_limit %/% width
+    if (nrow(probe) > cap) stop("Excel range exceeds 1000000 cells")
+    cap + as.integer(!header)
   }
 
   # A text read is the source of truth for "this cell had a value". readxl
@@ -3880,6 +3937,7 @@ local({
       if (is.numeric(sheet)) paste0("sheet = ", sheet) else if (is.character(sheet)) paste0("sheet = ", r_quote(sheet)),
       if (!is.null(range)) paste0("range = ", r_quote(range)),
       paste0("col_names = ", if (header) "TRUE" else "FALSE"),
+      if (is.null(classes)) "guess_max = 1048576",
       if (!is.null(classes)) {
         paste0("col_types = c(", paste(vapply(classes, r_quote, character(1L)), collapse = ", "), ")")
       },
@@ -3896,8 +3954,7 @@ local({
       frame <- paste0("local({ value <- ", frame,
                       "; names(value) <- paste0(\"V\", seq_len(ncol(value))); value })")
     }
-    if (r_syntactic(object_name)) paste0(object_name, " <- ", frame) else
-      paste0("base::assign(", r_quote(object_name), ", ", frame, ", envir = base::globalenv())")
+    import_assignment(object_name, frame)
   }
 
   publish_excel <- function(request, commit, relative) {
@@ -3916,7 +3973,11 @@ local({
     sheets <- excel_sheet_names(full)
     chosen <- excel_sheet(request, sheets)
     n_max <- if (commit) NULL else sample_n + 1L
-    if (!is.null(classes)) {
+    if (commit && is.null(range)) {
+      width <- ncol(excel_read(full, chosen$value, NULL, header, markers, NULL, 32L))
+      n_max <- excel_sheet_limit(full, chosen$value, width, header)
+      if (!is.null(classes) && width != length(classes)) stop("Import column types do not match the file")
+    } else if (!is.null(classes)) {
       # One data row is enough to count columns. n_max = 0 with col_names
       # FALSE reports no columns, and a length mismatch makes readxl fail
       # with a message callers do not already handle.
@@ -4206,29 +4267,53 @@ local({
     "quit(save = \"no\")"
   )
 
-  # Signal 0 is an existence probe on Unix and a terminate call on Windows.
-  # psnice only queries the priority, on both platforms.
-  job_alive <- function(pid) {
+  # Linux may leave an exited job in /proc until the shell's replacement
+  # parent reaps it. psnice still succeeds for zombies. Remember the start
+  # time too, so cancellation cannot target a later owner of the same PID.
+  job_procfs <- identical(Sys.info()[["sysname"]], "Linux") && file.exists("/proc/self/stat")
+  job_pid_start <- function(pid) {
+    if (!job_procfs) return(NULL)
+    stat <- suppressWarnings(tryCatch(readBin(file.path("/proc", pid, "stat"), "raw", n = 4096L),
+                                      error = function(e) raw()))
+    # comm (field 2) may itself contain spaces, newlines and parentheses.
+    end <- which(stat == charToRaw(")"))
+    if (!length(end)) return(NA_character_)
+    begin <- end[[length(end)]] + 2L
+    if (begin > length(stat)) return(NA_character_)
+    fields <- strsplit(rawToChar(stat[begin:length(stat)]), " ", fixed = TRUE)[[1L]]
+    # State is field 3 and start time is field 22, in clock ticks.
+    if (length(fields) < 20L || fields[[1L]] %in% c("Z", "X", "x") ||
+        !grepl("^[0-9]+$", fields[[20L]])) return(NA_character_)
+    fields[[20L]]
+  }
+
+  job_alive <- function(job) {
+    pid <- job$pid
     if (!is.numeric(pid) || length(pid) != 1L || is.na(pid) || !is.finite(pid) || pid <= 0) return(FALSE)
+    if (job_procfs) {
+      return(!is.null(job$pidStart) && !is.na(job$pidStart) && identical(job$pidStart, job_pid_start(pid)))
+    }
+    # Signal 0 is a terminate call on Windows. psnice only queries priority.
     !is.na(suppressWarnings(tools::psnice(as.integer(pid))))
   }
 
-  job_kill <- function(pid) {
-    if (!job_alive(pid)) return(invisible())
-    pid <- as.integer(pid)
+  job_kill <- function(job) {
+    if (!job_alive(job)) return(invisible())
+    pid <- as.integer(job$pid)
     tools::pskill(pid, tools::SIGTERM)
     deadline <- proc.time()[[3L]] + 1
     repeat {
-      if (!job_alive(pid)) return(invisible())
+      if (!job_alive(job)) return(invisible())
       if (proc.time()[[3L]] >= deadline) break
       base::Sys.sleep(0.02)
     }
     signal <- tools::SIGKILL
     if (is.na(signal)) signal <- tools::SIGTERM
+    if (!job_alive(job)) return(invisible())
     tools::pskill(pid, signal)
     end <- proc.time()[[3L]] + 0.2
     repeat {
-      if (!job_alive(pid)) return(invisible())
+      if (!job_alive(job)) return(invisible())
       if (proc.time()[[3L]] >= end) return(invisible())
       base::Sys.sleep(0.02)
     }
@@ -4318,9 +4403,25 @@ local({
   }
 
   job_log <- function(path) {
+    link <- suppressWarnings(Sys.readlink(path))
+    if (length(link) == 1L && !is.na(link) && nzchar(link)) return("")
     info <- suppressWarnings(file.info(path, extra_cols = FALSE))
     if (length(info$size) != 1L || is.na(info$size) || info$size <= 0) return("")
-    read_stream(path)
+    # A long-running job can print far more than one reply can hold. Keep
+    # the latest output, including the final error, without reading the file
+    # from the beginning. Start on a UTF-8 character boundary.
+    limit <- 256L * 1024L
+    if (info$size <= limit) return(read_stream(path))
+    stream <- file(path, "rb")
+    on.exit(close(stream), add = TRUE)
+    offset <- info$size - limit
+    seek(stream, where = offset, origin = "start")
+    for (b in as.integer(readBin(stream, "raw", n = 3L))) {
+      if (b < 0x80 || b > 0xbf) break
+      offset <- offset + 1L
+    }
+    seek(stream, where = offset, origin = "start")
+    paste0("\u2026\n", read_stream(stream))
   }
 
   job_elapsed <- function(job) {
@@ -4351,7 +4452,7 @@ local({
   }
 
   job_public <- function(job) {
-    alive <- if (identical(job$state, "running")) job_alive(job$pid) else isTRUE(job$alive)
+    alive <- if (identical(job$state, "running")) job_alive(job) else isTRUE(job$alive)
     result <- list(id = job$id, name = job$name, state = job$state, alive = alive,
                    elapsed = job_elapsed(job), path = job$path, directory = job$directory,
                    log = job_log(job$log))
@@ -4360,28 +4461,33 @@ local({
     result
   }
 
-  job_finish <- function(job, state) {
-    job$state <- state
-    if (is.null(job$ended)) job$ended <- Sys.time()
-    deadline <- proc.time()[[3L]] + 1
-    repeat {
-      job$alive <- job_alive(job$pid)
-      if (!isTRUE(job$alive) || proc.time()[[3L]] >= deadline) break
-      base::Sys.sleep(0.02)
-    }
-    if (!isTRUE(job$alive)) job <- job_forget_pid(job)
-    job_store(job)
-  }
-
   job_reap <- function(job) {
     if (!identical(job$state, "running")) return(job)
+    # The exit file can precede process exit. A status poll must not hold
+    # the foreground console until the child exits or let another launch
+    # replace its PID while it is still alive.
+    if (job_alive(job)) return(job)
+    job$state <- "failed"
     if (file.exists(job$exit)) {
       text <- readLines(job$exit, warn = FALSE, n = 1L)
-      if (!length(text)) return(job)
-      return(job_finish(job, if (identical(text[[1L]], "0")) "finished" else "failed"))
+      if (length(text) && identical(text[[1L]], "0")) job$state <- "finished"
     }
-    if (!job_alive(job$pid)) return(job_finish(job, "failed"))
-    job
+    job$alive <- FALSE
+    job$ended <- Sys.time()
+    job_store(job_forget_pid(job))
+  }
+
+  job_cancel <- function(job) {
+    if (!identical(job$state, "running")) return(job)
+    job_kill(job)
+    # Keep the PID and running state on failure. Stop can then be retried,
+    # and the session finalizer still knows about this process.
+    if (job_alive(job)) return(job)
+    job$state <- "cancelled"
+    job$ended <- Sys.time()
+    job$alive <- FALSE
+    unlink(c(job$input, job$values, job$objects, job$exit), expand = FALSE)
+    job_store(job_forget_pid(job))
   }
 
   job_get <- function(request) {
@@ -4433,16 +4539,7 @@ local({
 
   job_shutdown <- function() {
     connection_shutdown()
-    for (id in names(jobs)) {
-      job <- jobs[[id]]
-      if (!identical(job$state, "running")) next
-      job$state <- "cancelled"
-      job$ended <- Sys.time()
-      job_kill(job$pid)
-      job$alive <- job_alive(job$pid)
-      if (!isTRUE(job$alive)) job <- job_forget_pid(job)
-      job_store(job)
-    }
+    for (id in names(jobs)) job_cancel(jobs[[id]])
     invisible()
   }
 
@@ -4548,9 +4645,10 @@ local({
   }
 
   # free: the name is not in the foreground. value: an ordinary binding.
-  # active, promise, and locked are reported and left untouched. None of
-  # these checks evaluate the binding.
+  # Private names, active bindings, promises and locked bindings stay
+  # untouched on input and output. These checks never evaluate a binding.
   job_foreground_slot <- function(name) {
+    if (name %in% private_names) return("private")
     if (!base::exists(name, envir = .GlobalEnv, inherits = FALSE)) return("free")
     if (base::bindingIsActive(name, .GlobalEnv)) return("active")
     if (base::bindingIsLocked(name, .GlobalEnv)) return("locked")
@@ -4637,7 +4735,7 @@ local({
   # field, and it refuses a request that does not name each object. Ordinary
   # values are assigned. Active bindings, promises, and locked bindings are
   # not forced and are not replaced. .Rprofile is not run.
-  job_copy_listed <- function(job, recorded, selected) {
+  job_copy_listed <- function(job, recorded, selected, expected) {
     index <- new.env(parent = emptyenv())
     for (item in recorded$items) index[[item$name]] <- item
     rows <- lapply(selected, function(name) {
@@ -4647,9 +4745,24 @@ local({
       list(name = name, kind = item$kind, conflict = !identical(slot, "free"),
            action = if (identical(item$kind, "value") && slot %in% c("free", "value")) "copy" else "skip")
     })
+    # A desktop copy carries the exact subset of selected names the user
+    # approved replacing. Recheck the entire selection before reading any
+    # values or assigning the first name. Older callers omit this field.
+    if (!is.null(expected)) {
+      actual <- selected[vapply(rows, function(item) isTRUE(item$conflict), logical(1L))]
+      if (!setequal(actual, expected)) {
+        reply$errorCode <<- "jobConflictsChanged"
+        stop("Job conflicts changed. Preview the results again.")
+      }
+    }
     wanted <- character()
     for (item in rows) if (identical(item$action, "copy")) wanted <- c(wanted, item$name)
     loaded <- if (length(wanted)) job_load_values(job$values, wanted) else new.env(parent = emptyenv())
+    if (base::environmentIsLocked(.GlobalEnv) &&
+        any(vapply(rows, function(item) identical(item$action, "copy") &&
+          !item$conflict && base::exists(item$name, envir = loaded, inherits = FALSE), logical(1L)))) {
+      stop("Cannot replace this binding")
+    }
     copied_names <- character()
     for (name in wanted) {
       if (!base::exists(name, envir = loaded, inherits = FALSE)) next
@@ -4669,6 +4782,13 @@ local({
       conflicts = sum(vapply(objects, function(item) isTRUE(item$conflict), logical(1L))),
       objects = objects
     )
+    # Send only summaries for bindings actually assigned. A replacement may
+    # have a different type, row count or shape from the previously shown one.
+    if (!is.null(expected) && length(copied_names)) {
+      reply$jobImport$copiedObjects <<- lapply(copied_names, function(name) {
+        object_summary(name, base::get(name, envir = loaded, inherits = FALSE))
+      })
+    }
   }
 
   publish_job_import <- function(request) {
@@ -4683,6 +4803,13 @@ local({
     }
     selected <- job_import_names(request)
     if (!planning && is.null(selected)) stop("Job import only previews name conflicts and does not copy objects")
+    expected <- NULL
+    if ("expectedConflicts" %in% names(request)) {
+      conflicts <- request[["expectedConflicts"]]
+      if (planning || !is.list(conflicts) || !is.null(names(conflicts))) stop("Invalid job import target")
+      expected <- if (length(conflicts)) job_import_names(list(names = conflicts)) else character()
+      if (!all(expected %in% selected)) stop("Invalid job import target")
+    }
     job <- job_get(request)
     if (identical(job$state, "running")) stop("Job is still running")
     if (!identical(job$state, "finished") && !identical(job$state, "failed")) {
@@ -4690,7 +4817,7 @@ local({
     }
     recorded <- job_object_list(job$objects)
     if (!planning) {
-      job_copy_listed(job, recorded, selected)
+      job_copy_listed(job, recorded, selected, expected)
       return(invisible(TRUE))
     }
     shown <- recorded$items
@@ -4704,8 +4831,13 @@ local({
     }
     foreground <- ls(envir = .GlobalEnv, all.names = TRUE)
     objects <- lapply(shown, function(item) {
-      list(name = item$name, kind = item$kind,
-           conflict = isTRUE(item$kind != "missing" && item$name %in% foreground))
+      row <- list(name = item$name, kind = item$kind,
+                  conflict = isTRUE(item$kind != "missing" && item$name %in% foreground))
+      if (item$name %in% private_names ||
+          (row$conflict && !identical(job_foreground_slot(item$name), "value"))) {
+        row$protected <- TRUE
+      }
+      row
     })
     reply$jobImport <<- list(
       job = job$id, state = job$state, imported = FALSE, truncated = isTRUE(recorded$truncated),
@@ -4897,9 +5029,10 @@ local({
     if (!file.create(input)) stop("Cannot record job input")
     if (!is.null(supply)) job_supply_write(input, supply$payloads)
     pid <- job_launch(script, exitfile, directory$full, log, input)
+    start <- job_pid_start(pid)
     writeLines(as.character(pid), pidfile)
     job_store(list(id = id, name = name, path = relative, directory = directory$relative,
-                   pid = pid, state = "running", started = Sys.time(), ended = NULL,
+                   pid = pid, pidStart = start, state = "running", started = Sys.time(), ended = NULL,
                    alive = TRUE, log = log, exit = exitfile, pidfile = pidfile, objects = objects,
                    progress = progress, values = values, input = input))
     job_public(job_reap(jobs[[as.character(id)]]))
@@ -5684,6 +5817,7 @@ local({
   connection_seq <- 0L
   connection_limit <- 8L
   connection_preview_cap <- 100L
+  connection_import_rows <- 100000L
 
   connection_stop <- function(message, secret) {
     if (nzchar(secret)) message <- gsub(secret, "[redacted]", message, fixed = TRUE)
@@ -5756,14 +5890,47 @@ local({
     })
   }
 
-  connection_code <- function(relative, sql) {
+  # R reserves -2^31 for NA_integer_. Even RSQLite's character mode
+  # treats -2^63 as the bit64 NA sentinel. Convert the entire affected
+  # column in SQLite, before the first value crosses the driver boundary.
+  # SQLite also permits text in a column with numeric affinity. A driver
+  # can coerce it to zero if the first row is numeric. NULL has no type.
+  # Never CAST a BLOB as text. Embedded zero bytes would be truncated
+  # before RSQLite can report an incompatible storage class.
+  # Reject embedded NULs in TEXT at the source (2). For a column requiring
+  # text conversion (1), keep the 17 digits needed to round-trip a double.
+  connection_probe <- paste0(
+    "CASE WHEN max(typeof(%1$s) = 'text' AND instr(%1$s, char(0)) > 0) THEN 2 ",
+    "WHEN NOT max(typeof(%1$s) = 'blob') AND (",
+    "max(typeof(%1$s) = 'integer' AND %1$s NOT BETWEEN -2147483647 AND 2147483647)",
+    " OR (max(typeof(%1$s) = 'text') AND max(typeof(%1$s) IN ('integer', 'real')))) THEN 1 ELSE 0 END"
+  )
+  connection_text <- paste0(
+    "CASE typeof(%1$s) WHEN 'real' THEN printf('%%!.17g', %1$s) ",
+    "ELSE CAST(%1$s AS TEXT) END AS %1$s"
+  )
+  connection_nul_error <- "SQLite text contains an embedded NUL byte"
+
+  # Check all rows when the copied expression is run. An out-of-range ID
+  # might occur after the preview, even in a column declared as NUMERIC.
+  connection_code <- function(relative, fields, source) {
     paste0(
-      "local({ con <- DBI::dbConnect(RSQLite::SQLite(), ", r_quote(relative),
-      ", flags = RSQLite::SQLITE_RO, bigint = \"integer\"); ",
-      "on.exit(DBI::dbDisconnect(con), add = TRUE); ",
-      "DBI::dbGetQuery(con, ", r_quote(sql), ") })"
+      "local({\n  con <- DBI::dbConnect(RSQLite::SQLite(), ", r_quote(relative),
+      ", flags = RSQLite::SQLITE_RO, bigint = \"character\")\n",
+      "  on.exit(DBI::dbDisconnect(con), add = TRUE)\n",
+      "  fields <- c(", paste(vapply(fields, r_quote, character(1L)), collapse = ", "), ")\n",
+      "  read_cols <- function(x) withCallingHandlers(DBI::dbGetQuery(con, paste0(\"SELECT \", paste(x, collapse = \", \"), ",
+      r_quote(paste0(" FROM ", source)), ")), warning = function(w) stop(conditionMessage(w)))\n",
+      "  DBI::dbWithTransaction(con, {\n",
+      "    probe <- unlist(read_cols(sprintf(", r_quote(connection_probe), ", fields)))\n",
+      "    if (any(probe == 2L)) stop(", r_quote(connection_nul_error), ")\n",
+      "    wide <- which(probe == 1L)\n",
+      "    fields[wide] <- sprintf(", r_quote(connection_text), ", fields[wide])\n",
+      "    read_cols(fields)\n  })\n})"
     )
   }
+
+  connection_schema <- function(con) DBI::dbGetQuery(con, "PRAGMA main.schema_version")[[1L]]
 
   # Each fetch is its own R call, so a pending interrupt can cancel the
   # preview before a partial page is published. A locked file returns at
@@ -5824,22 +5991,73 @@ local({
       if (!kept && !is.null(con)) tryCatch(DBI::dbDisconnect(con), error = function(e) NULL)
     }, add = TRUE)
     con <- connection_guard(
-      DBI::dbConnect(RSQLite::SQLite(), full, flags = RSQLite::SQLITE_RO, bigint = "integer"),
+      DBI::dbConnect(RSQLite::SQLite(), full, flags = RSQLite::SQLITE_RO, bigint = "character"),
       secret
     )
     connection_guard(RSQLite::sqliteSetBusyHandler(con, function(...) 0L), secret)
-    tables <- connection_guard(connection_catalog(con, secret), secret)
+    catalog <- connection_guard(DBI::dbWithTransaction(con, {
+      list(version = connection_schema(con), tables = connection_catalog(con, secret))
+    }), secret)
+    tables <- catalog$tables
     connection_seq <<- connection_seq + 1L
     id <- connection_seq
-    connections[[as.character(id)]] <<- list(con = con, path = relative, tables = tables)
+    connections[[as.character(id)]] <<- list(con = con, path = relative, tables = tables, version = catalog$version)
     kept <- TRUE
     reply$connection <<- list(id = id, path = relative, tables = tables)
   }
 
-  publish_connection_preview <- function(request) {
+  # Check the projected values in SQLite before copying them into R. Both
+  # reads use the same snapshot, so a concurrent writer cannot invalidate
+  # the budget check. A full import never assigns a truncated result.
+  connection_read <- function(id, item, fields, source, limit = NULL) {
+    con <- item$con
+    preview <- !is.null(limit)
+    cap <- if (preview) limit else min(connection_import_rows, import_cell_limit %/% length(fields))
+    bytes <- paste0("coalesce(length(CAST(", fields, " AS BLOB)), 0)", collapse = " + ")
+    probe <- paste(sprintf(connection_probe, fields), collapse = ", ")
+    size_query <- paste0("SELECT count(*), total(", bytes, "), ", probe, " FROM (SELECT ",
+                         paste(fields, collapse = ", "), " FROM ", source, " LIMIT ", cap + 1L, ")")
+    # A read-only snapshot also has to end on an interrupt, which is not
+    # an error condition in R. Release it even if a fetch was cancelled.
+    DBI::dbBegin(con)
+    on.exit(DBI::dbRollback(con), add = TRUE)
+    if (!identical(item$version, connection_schema(con))) {
+      on.exit(connection_drop(id), add = TRUE, after = TRUE)
+      reply$errorCode <<- "connectionSchemaChanged"
+      stop("The SQLite schema changed. Reconnect and preview the table again.")
+    }
+    size <- DBI::dbGetQuery(con, size_query)
+    if (preview) {
+      if (size[[2L]] > import_byte_limit) stop("SQLite preview exceeds 8 MiB")
+    } else if (size[[1L]] > cap || size[[2L]] > import_byte_limit) {
+      reply$errorCode <<- "connectionImportLimit"
+      stop("SQLite import exceeds the row, cell or byte limit")
+    }
+    storage <- unlist(size[-(1:2)], use.names = FALSE)
+    if (any(storage == 2L)) stop(connection_nul_error)
+    wide <- which(storage == 1L)
+    fields[wide] <- sprintf(connection_text, fields[wide])
+    sql <- paste0("SELECT ", paste(fields, collapse = ", "), " FROM ", source)
+    # A driver warning about a further incompatible storage class must
+    # never turn into an apparently successful, partially coerced import.
+    result <- withCallingHandlers({
+      if (preview) {
+        connection_fetch(con, sql, limit)
+      } else {
+        frame <- DBI::dbGetQuery(con, paste0(sql, " LIMIT ", cap + 1L))
+        if (nrow(frame) != size[[1L]]) stop("The SQLite table changed during import")
+        list(frame = frame)
+      }
+    }, warning = function(w) stop("Cannot read SQLite values without loss"))
+    result$wide <- wide
+    result
+  }
+
+  publish_connection_data <- function(request, commit) {
     secret <- connection_secret(request)
     connection_refuse_code(request, secret)
-    item <- connections[[connection_id(request)]]
+    id <- connection_id(request)
+    item <- connections[[id]]
     if (is.null(item)) connection_stop("Unknown connection", secret)
     name <- connection_labels(text_field(request[["table"]], required = TRUE), secret)
     found <- NULL
@@ -5847,26 +6065,40 @@ local({
       if (identical(candidate$name, name)) found <- candidate
     }
     if (is.null(found) || !length(found$columns)) connection_stop("Unknown table", secret)
-    limit <- index_field(request[["limit"]], 50L, connection_preview_cap)
+    if (commit && !all(names(request) %in% c("id", "op", "connection", "table", "name", "replace"))) {
+      connection_stop("Unexpected SQLite import option", secret)
+    }
     labels <- vapply(found$columns, function(column) column$name, character(1L))
-    sql <- paste0(
-      "SELECT ", paste(as.character(DBI::dbQuoteIdentifier(item$con, labels)), collapse = ", "),
-      " FROM ", as.character(DBI::dbQuoteIdentifier(item$con, name))
-    )
-    code <- connection_code(item$path, sql)
+    fields <- as.character(DBI::dbQuoteIdentifier(item$con, labels))
+    source <- as.character(DBI::dbQuoteIdentifier(item$con, name))
+    code <- connection_code(item$path, fields, source)
+    if (commit || "name" %in% names(request)) {
+      object_name <- import_object_name(request, required = TRUE)
+      code <- import_assignment(object_name, code)
+    }
     if (nzchar(secret) && grepl(secret, code, fixed = TRUE)) connection_stop("Cannot copy this query", secret)
-    fetched <- connection_guard(connection_fetch(item$con, sql, limit), secret)
+    if (commit) import_claim(object_name, import_replace(request))
+    limit <- if (commit) NULL else index_field(request[["limit"]], 50L, connection_preview_cap)
+    fetched <- connection_guard(connection_read(id, item, fields, source, limit), secret)
     frame <- fetched$frame
+    columns <- found$columns
+    for (i in fetched$wide) columns[[i]]$type <- "character"
+    payload <- list(code = code, columns = columns, textColumns = as.list(labels[fetched$wide]))
+    if (commit) {
+      payload$rowCount <- nrow(frame)
+      payload$columnCount <- ncol(frame)
+      base::assign(object_name, frame, envir = .GlobalEnv)
+      reply$importPreview <<- payload
+      reply$imported <<- object_name
+      return(invisible(TRUE))
+    }
     # Publish only after the fetch finishes, so an interrupt cannot leave a partial page.
-    reply$connectionPreview <<- list(
-      connection = as.integer(connection_id(request)),
-      table = name,
-      columns = found$columns,
-      rows = import_rows(frame),
-      sampled = nrow(frame),
-      truncated = fetched$truncated,
-      code = code
-    )
+    payload$connection <- as.integer(id)
+    payload$table <- name
+    payload$rows <- import_rows(frame)
+    payload$sampled <- nrow(frame)
+    payload$truncated <- fetched$truncated
+    reply$connectionPreview <<- payload
   }
 
   publish_connection_close <- function(request) {
@@ -5914,6 +6146,8 @@ local({
       start = {
         welcome()
         project_info()
+        reply$rscriptPath <<- file.path(R.home("bin"), if (.Platform$OS.type == "windows") "Rscript.exe" else "Rscript")
+        reply$rVersion <<- as.character(getRversion())
         reply$project <<- project_report
       },
       projectFile = {
@@ -6067,18 +6301,7 @@ local({
         publish_job_rerun(request)
       },
       jobStatus = reply$job <<- job_public(job_get(request)),
-      jobCancel = {
-        job <- job_get(request)
-        if (identical(job$state, "running")) {
-          job$state <- "cancelled"
-          job$ended <- Sys.time()
-          job_kill(job$pid)
-          job$alive <- job_alive(job$pid)
-          if (!isTRUE(job$alive)) job <- job_forget_pid(job)
-          job <- job_store(job)
-        }
-        reply$job <<- job_public(job)
-      },
+      jobCancel = reply$job <<- job_public(job_cancel(job_get(request))),
       jobImport = {
         if (length(path)) stop("This operation does not accept an object path")
         publish_job_import(request)
@@ -6095,9 +6318,9 @@ local({
         if (length(path)) stop("This operation does not accept an object path")
         publish_connection_open(request)
       },
-      connectionPreview = {
+      connectionPreview = , connectionImport = {
         if (length(path)) stop("This operation does not accept an object path")
-        publish_connection_preview(request)
+        publish_connection_data(request, identical(op, "connectionImport"))
       },
       connectionClose = {
         if (length(path)) stop("This operation does not accept an object path")
@@ -6186,7 +6409,8 @@ local({
     request[["interactiveInput"]] <- NULL
     plots <<- list()
     on.exit(active_plot_source <<- NULL, add = TRUE)
-    if (!ark && identical(request$op, "execute") && isTRUE(request[["interruptible"]]) && nzchar(reply_prefix)) {
+    if (!ark && isTRUE(request$op %in% c("execute", "importPreview", "connectionPreview")) &&
+        isTRUE(request[["interruptible"]]) && nzchar(reply_prefix)) {
       # Only the desktop opts into this extra frame. It must match both
       # the submitted request and the host-owned process before SIGINT.
       cat("\n", reply_prefix, encode(list(id = reply$id, executingPID = Sys.getpid())), "\n", sep = "")
@@ -6230,7 +6454,8 @@ local({
         reply$vectorPlotReasons <<- reasons
       }
       reply$plots <<- plots
-      if (isTRUE(request$op %in% c("start", "execute", "objects", "load", "loadAll", "clearObjects", "resolveObject"))) {
+      imported <- isTRUE(reply$ok) && isTRUE(request$op %in% c("importData", "connectionImport"))
+      if (imported || isTRUE(request$op %in% c("start", "execute", "objects", "load", "loadAll", "clearObjects", "resolveObject"))) {
         console_members <<- list()
         console_budget <<- 8192L
         keys <- ls(envir = .GlobalEnv, all.names = TRUE)

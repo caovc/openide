@@ -89,6 +89,7 @@ func (a *App) scienceObjectBar(c ui.C, p *project, find func(datasession.Request
 	if isR {
 		bar(c.Part("environment-bar")).Children(func() {
 			a.scienceObjectPicker(c, p)
+			a.scienceImportButton(c, p)
 			a.scienceObjectClearButton(c, p)
 			refresh()
 		})
@@ -142,7 +143,7 @@ func (a *App) scienceObjectBar(c ui.C, p *project, find func(datasession.Request
 		message := i18n.SharedFormat(lang, "desktop.science.objects.findTruncated", map[string]string{
 			"total": strconv.Itoa(v.findTotal),
 		})
-		ui.Text(c.Part("find-truncated"), message).PadX(8).PadY(3).FillWidth().MinWidth(0).Ellipsis().EllipsisTooltip(true).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
+		ui.Text(c, message).PadX(8).PadY(3).FillWidth().MinWidth(0).Ellipsis().EllipsisTooltip(true).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
 	}
 	ui.Divider(c)
 	// A name, type, or summary past the loaded page is one objectFind. The

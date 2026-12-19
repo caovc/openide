@@ -1,0 +1,355 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.import.title",
+      "description": "R data import dialog. Import data into R",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.file",
+      "description": "R data import dialog. Project file",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.fileHint",
+      "description": "R data import dialog. Choose a CSV, Excel or SQLite file in this project",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.picker",
+      "description": "R data import dialog. Choose a project data file",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.name",
+      "description": "R data import dialog. Object name",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.limit",
+      "description": "R data import dialog. Preview rows",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.header",
+      "description": "R data import dialog. First row contains column names",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.delimiter",
+      "description": "R data import dialog. Delimiter",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.comma",
+      "description": "R data import dialog. Comma (,)",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.tab",
+      "description": "R data import dialog. Tab",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.semicolon",
+      "description": "R data import dialog. Semicolon (;)",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.pipe",
+      "description": "R data import dialog. Pipe (|)",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.encoding",
+      "description": "R data import dialog. Encoding",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.markers",
+      "description": "R data import dialog. Missing values",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.markersHint",
+      "description": "R data import dialog. Separate markers with commas. Use NA, to match both NA and empty cells. Clear the field to disable markers.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.sheet",
+      "description": "R data import dialog. Worksheet",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.sheetHint",
+      "description": "R data import dialog. First worksheet",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.range",
+      "description": "R data import dialog. Cell range",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.rangeHint",
+      "description": "R data import dialog. All cells or A1:C100",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.types",
+      "description": "R data import dialog. Column types",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.typesHint",
+      "description": "R data import dialog. R infers types from the sample. Editing a column fixes the displayed types for all columns. Reset to infer types again on import.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.reset",
+      "description": "R data import dialog. Reset column types",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.tables",
+      "description": "R data import dialog. SQLite tables",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.connectionHint",
+      "description": "R data import dialog. Read-only SQLite connection. Expand a table to see its columns. Import reads up to 100,000 rows, 1 million cells and 8 MiB of values.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.disconnect",
+      "description": "R data import dialog. Disconnect",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.connect",
+      "description": "R data import dialog. Connect",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.preview",
+      "description": "R data import dialog. Preview",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.stop",
+      "description": "R data import dialog. Stop preview",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.sample",
+      "description": "R data import dialog. Rows shown {rows} · Columns {columns}",
+      "platforms": ["desktop"],
+      "parameters": {
+        "rows": "integer",
+        "columns": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.import.truncated",
+      "description": "R data import dialog. First {rows} rows · Columns {columns}",
+      "platforms": ["desktop"],
+      "parameters": {
+        "rows": "integer",
+        "columns": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.import.stale",
+      "description": "R data import dialog. Preview the data to check the columns and R code.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.code",
+      "description": "R data import dialog. R code",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.copy",
+      "description": "R data import dialog. Copy R code",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.commit",
+      "description": "R data import dialog. Import",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.invalid",
+      "description": "R data import dialog. Choose a supported file inside this project and enter an object name.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.replaceTitle",
+      "description": "R data import dialog. Replace R object?",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.replaceText",
+      "description": "R data import dialog. An object named “{name}” already exists in the global environment. Importing will replace it.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.import.replace",
+      "description": "R data import dialog. Replace",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.changed",
+      "description": "R data import dialog. The workspace or import options changed. Preview the data again.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.failed",
+      "description": "R data import dialog. R could not read the data. {detail}",
+      "platforms": ["desktop"],
+      "parameters": {
+        "detail": "string"
+      }
+    },
+    {
+      "id": "desktop.science.import.unavailable",
+      "description": "R data import dialog. R did not return the requested data. Check the file and try again.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.limitError",
+      "description": "R data import dialog. This table exceeds the import limit of 100,000 rows, 1 million cells or 8 MiB. Copy the R code to work with it separately.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.wideInteger",
+      "description": "SQLite columns with large integers or mixed values, preserved as text.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "columns": "string"
+      }
+    },
+    {
+      "id": "desktop.science.import.schemaChanged",
+      "description": "SQLite catalog changed since the file was opened.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.noTables",
+      "description": "R data import dialog. No tables found in this database.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.completed",
+      "description": "R data import dialog. Imported {name} · Rows {rows} · Columns {columns}",
+      "platforms": ["desktop"],
+      "parameters": {
+        "name": "string",
+        "rows": "integer",
+        "columns": "integer"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.import.title": "Import data into R",
+      "desktop.science.import.file": "Project file",
+      "desktop.science.import.fileHint": "Choose a CSV, Excel or SQLite file in this project",
+      "desktop.science.import.picker": "Choose a project data file",
+      "desktop.science.import.name": "Object name",
+      "desktop.science.import.limit": "Preview rows",
+      "desktop.science.import.header": "First row contains column names",
+      "desktop.science.import.delimiter": "Delimiter",
+      "desktop.science.import.comma": "Comma (,)",
+      "desktop.science.import.tab": "Tab",
+      "desktop.science.import.semicolon": "Semicolon (;)",
+      "desktop.science.import.pipe": "Pipe (|)",
+      "desktop.science.import.encoding": "Encoding",
+      "desktop.science.import.markers": "Missing values",
+      "desktop.science.import.markersHint": "Separate markers with commas. Use NA, to match both NA and empty cells. Clear the field to disable markers.",
+      "desktop.science.import.sheet": "Worksheet",
+      "desktop.science.import.sheetHint": "First worksheet",
+      "desktop.science.import.range": "Cell range",
+      "desktop.science.import.rangeHint": "All cells or A1:C100",
+      "desktop.science.import.types": "Column types",
+      "desktop.science.import.typesHint": "R infers types from the sample. Editing a column fixes the displayed types for all columns. Reset to infer types again on import.",
+      "desktop.science.import.reset": "Reset column types",
+      "desktop.science.import.tables": "SQLite tables",
+      "desktop.science.import.connectionHint": "Read-only SQLite connection. Expand a table to see its columns. Import reads up to 100,000 rows, 1 million cells and 8 MiB of values.",
+      "desktop.science.import.disconnect": "Disconnect",
+      "desktop.science.import.connect": "Connect",
+      "desktop.science.import.preview": "Preview",
+      "desktop.science.import.stop": "Stop preview",
+      "desktop.science.import.sample": "Rows shown {rows} · Columns {columns}",
+      "desktop.science.import.truncated": "First {rows} rows · Columns {columns}",
+      "desktop.science.import.stale": "Preview the data to check the columns and R code.",
+      "desktop.science.import.code": "R code",
+      "desktop.science.import.copy": "Copy R code",
+      "desktop.science.import.commit": "Import",
+      "desktop.science.import.invalid": "Choose a supported file inside this project and enter an object name.",
+      "desktop.science.import.replaceTitle": "Replace R object?",
+      "desktop.science.import.replaceText": "An object named “{name}” already exists in the global environment. Importing will replace it.",
+      "desktop.science.import.replace": "Replace",
+      "desktop.science.import.changed": "The workspace or import options changed. Preview the data again.",
+      "desktop.science.import.failed": "R could not read the data. {detail}",
+      "desktop.science.import.unavailable": "R did not return the requested data. Check the file and try again.",
+      "desktop.science.import.limitError": "This table exceeds the import limit of 100,000 rows, 1 million cells or 8 MiB. Copy the R code to work with it separately.",
+      "desktop.science.import.wideInteger": "R reads {columns} as text to preserve large integers or mixed values.",
+      "desktop.science.import.schemaChanged": "The database structure changed. Reconnect and preview the table again.",
+      "desktop.science.import.noTables": "No tables found in this database.",
+      "desktop.science.import.completed": "Imported {name} · Rows {rows} · Columns {columns}"
+    },
+    "zh-CN": {
+      "desktop.science.import.title": "导入数据到 R",
+      "desktop.science.import.file": "项目文件",
+      "desktop.science.import.fileHint": "选择项目内的 CSV、Excel 或 SQLite 文件",
+      "desktop.science.import.picker": "选择项目数据文件",
+      "desktop.science.import.name": "对象名",
+      "desktop.science.import.limit": "预览行数",
+      "desktop.science.import.header": "首行用作列名",
+      "desktop.science.import.delimiter": "分隔符",
+      "desktop.science.import.comma": "逗号 (,)",
+      "desktop.science.import.tab": "制表符",
+      "desktop.science.import.semicolon": "分号 (;)",
+      "desktop.science.import.pipe": "竖线 (|)",
+      "desktop.science.import.encoding": "编码",
+      "desktop.science.import.markers": "缺失值",
+      "desktop.science.import.markersHint": "用逗号分隔缺失标记。输入 NA, 可将 NA 和空单元格视为缺失值。清空此项可停用标记。",
+      "desktop.science.import.sheet": "工作表",
+      "desktop.science.import.sheetHint": "首张工作表",
+      "desktop.science.import.range": "单元格范围",
+      "desktop.science.import.rangeHint": "全部单元格或 A1:C100",
+      "desktop.science.import.types": "列类型",
+      "desktop.science.import.typesHint": "R 根据样本推断类型。修改任意一列后，所有列都按显示的类型导入。重置后，导入时会重新推断。",
+      "desktop.science.import.reset": "重新推断列类型",
+      "desktop.science.import.tables": "SQLite 表",
+      "desktop.science.import.connectionHint": "以只读方式连接 SQLite。展开表可查看各列。一次导入最多 10 万行、100 万个单元格、8 MiB 数据。",
+      "desktop.science.import.disconnect": "断开连接",
+      "desktop.science.import.connect": "连接",
+      "desktop.science.import.preview": "预览",
+      "desktop.science.import.stop": "停止预览",
+      "desktop.science.import.sample": "预览 {rows} 行 · {columns} 列",
+      "desktop.science.import.truncated": "前 {rows} 行 · {columns} 列",
+      "desktop.science.import.stale": "预览数据后可核对列和 R 代码。",
+      "desktop.science.import.code": "R 代码",
+      "desktop.science.import.copy": "复制 R 代码",
+      "desktop.science.import.commit": "导入",
+      "desktop.science.import.invalid": "请选择本项目内支持的文件，并填写对象名。",
+      "desktop.science.import.replaceTitle": "替换 R 对象？",
+      "desktop.science.import.replaceText": "全局环境中已有名为“{name}”的对象。继续导入将替换该对象。",
+      "desktop.science.import.replace": "替换",
+      "desktop.science.import.changed": "工作区或导入选项已更改，请重新预览。",
+      "desktop.science.import.failed": "R 无法读取数据。{detail}",
+      "desktop.science.import.unavailable": "R 未返回请求的数据，请检查文件后重试。",
+      "desktop.science.import.limitError": "此表超过 10 万行、100 万个单元格或 8 MiB 的导入限制。可复制 R 代码另行处理。",
+      "desktop.science.import.wideInteger": "为保留大整数或混合类型的值，R 将 {columns} 读作文本。",
+      "desktop.science.import.schemaChanged": "数据库结构已改变，请重新连接并预览该表。",
+      "desktop.science.import.noTables": "此数据库中没有表。",
+      "desktop.science.import.completed": "已导入 {name} · {rows} 行 · {columns} 列"
+    }
+  }
+}

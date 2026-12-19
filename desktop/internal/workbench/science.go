@@ -46,13 +46,19 @@ type scienceState struct {
 	packages           []datasession.Package
 	tables             scienceTables
 	jobs               scienceJobs
+	imports            *scienceImportDraft
 	panels             sciencePanels
 	rproj              scienceRprojState
 	scienceViewers
 	// rSessions is empty until a second R console exists. rActive is the
 	// record loaded into the fields above. arkClient is the kernel whose
 	// language service the editor still uses.
-	rSessions   []rSessionRecord
+	rSessions []rSessionRecord
+	// Keep a surviving console's identity and launcher when it becomes the
+	// only one again. A generation also distinguishes two idle (nil) clients.
+	rSingle     rSessionRecord
+	rGeneration uint64
+	rDiscovery  *scienceRDiscovery
 	rActive     int
 	rSessionSeq int
 	arkClient   *datasession.Client
@@ -86,6 +92,7 @@ func (a *App) closeScience(p *project) {
 			ownerParked = true
 		}
 	}
+	p.science.stopRDiscovery()
 	a.stopParkedRSessions(p)
 	if ownerParked {
 		p.science.rStarted = true
@@ -104,7 +111,7 @@ func (a *App) closeScience(p *project) {
 		a.stopScienceClient(s.client)
 	}
 	a.closeScienceTables(p)
-	p.science = scienceState{}
+	p.science = scienceState{rGeneration: p.science.rGeneration + 1}
 	// A reopened console reuses this address. Keep its search generation
 	// ahead of timers and worker replies from the previous session.
 	p.science.panels.console.find.generation = generation
@@ -126,11 +133,19 @@ func (a *App) changeScienceIf(p *project, provider *integrations.Provider, valid
 		return
 	}
 	client, current, draft := s.client, s.active(), s.panels.prompt.Text()
+	generation := s.rGeneration
+	leavingGroup := len(s.rSessions) > 1 && current == &integrations.R && provider != current
 	apply := func() {
-		if a.project != p || s.client != client || s.active() != current || s.panels.prompt.Text() != draft || valid != nil && !valid() {
+		if a.project != p || s.rGeneration != generation || s.client != client || s.active() != current || s.panels.prompt.Text() != draft || valid != nil && !valid() {
 			return
 		}
-		if len(s.rSessions) > 1 && current == &integrations.R && provider == &integrations.R {
+		if current == &integrations.R && s.imports != nil {
+			return
+		}
+		if current == &integrations.R && provider == current && (len(s.rSessions) > 1 || after != nil && s.rSingle.id != "") {
+			if a.rSessionSwitchBlocked(p) {
+				return
+			}
 			if after == nil {
 				a.stopActiveRSession(p)
 			} else {
@@ -157,7 +172,7 @@ func (a *App) changeScienceIf(p *project, provider *integrations.Provider, valid
 			s.console = i18n.Shared(a.language(), "desktop.science.stopped") + "\n"
 		}
 	}
-	if client == nil && draft == "" {
+	if client == nil && draft == "" && !leavingGroup {
 		apply()
 		return
 	}
@@ -173,8 +188,12 @@ func (a *App) changeScienceIf(p *project, provider *integrations.Provider, valid
 		msg = named
 	}
 	if draft != "" {
-		warning := i18n.SharedFormat(lang, "desktop.science.profilePreview.discard", map[string]string{"name": current.Name})
-		if client == nil {
+		name := current.Name
+		if current == &integrations.R && s.activeRRecord().name != "" {
+			name = s.activeRRecord().name
+		}
+		warning := i18n.SharedFormat(lang, "desktop.science.profilePreview.discard", map[string]string{"name": name})
+		if client == nil && !leavingGroup {
 			msg = warning
 		} else {
 			msg += "\n" + warning
@@ -283,7 +302,7 @@ func (a *App) runSciencePart(p *project, d *document, mode scienceRunMode) {
 	}
 	snapshot := d.view.TextSnapshot()
 	revision, path := d.view.Revision(), d.path
-	client, active := p.science.client, p.science.active()
+	client, active, generation := p.science.client, p.science.active(), p.science.rGeneration
 	whole := mode == scienceRunFile
 	anchor, caret := d.view.SelectionOffsets()
 	start, end := d.view.Selection()
@@ -309,7 +328,7 @@ func (a *App) runSciencePart(p *project, d *document, mode scienceRunMode) {
 	}
 	valid := func() bool {
 		if a.project != p || a.closingProject || !p.trust.allowed() || p.science.busy || a.selectedEditorDocument() != d ||
-			p.science.client != client || p.science.active() != active || p.science.sasFlowView.locked() ||
+			p.science.client != client || p.science.rGeneration != generation || p.science.active() != active || p.science.sasFlowView.locked() ||
 			p.docs.find(d.id) != d || d.path != path || scienceSource(p, d) != provider ||
 			d.view.Revision() != revision || !snapshot.Same(d.view.TextSnapshot()) || d.view.IsComposing() || d.large {
 			return false
@@ -399,8 +418,9 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 		a.notify(i18n.Shared(a.language(), "desktop.science.tooLarge"))
 		return
 	}
+	generation := p.science.rGeneration
 	a.requireProjectTrust(p, func() {
-		if p != a.project || p.science.busy || !p.trust.allowed() {
+		if p != a.project || p.science.rGeneration != generation || p.science.busy || !p.trust.allowed() {
 			return
 		}
 		if req.Op == "install" || req.Op == "update" {
@@ -413,11 +433,13 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 		firstRun := s.client == nil && s.active() == &integrations.R && req.Op == "execute"
 		if s.client == nil {
 			s.provider = s.active()
-			s.launcher = a.scienceLauncher(s.provider)
 			if s.provider == &integrations.R {
+				s.launcher = a.rSessionLauncher(s)
 				p.scienceLayout.rStartAttempted = true
 				s.client = datasession.NewWithArk(p.ctx, p.root, s.launcher, a.scienceArkResolver(p))
+				a.watchRSessionExit(p, s.client)
 			} else {
+				s.launcher = a.scienceLauncher(s.provider)
 				s.client = datasession.NewWithExecutable(p.ctx, s.provider, p.root, s.launcher)
 			}
 		}
@@ -462,7 +484,7 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 							return
 						}
 						if p.science.client != client {
-							p.science.appendParkedBanner(client, banner, i18n.Shared(a.language(), "desktop.science.truncated"))
+							p.science.appendParkedBanner(client, banner, req.Code, i18n.Shared(a.language(), "desktop.science.truncated"))
 							return
 						}
 						// A running command owns Ark's shell. Attach the LSP
@@ -487,6 +509,17 @@ func (a *App) receiveScience(p *project, req datasession.Request, r datasession.
 	a.receiveScienceFor(p, req, r, err, nil)
 }
 
+// A package binding and its pinned preview must agree with the requested
+// environment, even when their session is no longer visible.
+func scienceEnvironmentReply(lang i18n.Language, req datasession.Request, r datasession.Response) datasession.Response {
+	if r.OK && req.Environment != "" && (req.Environment != r.Environment ||
+		req.Op == "table" && (r.Table == nil || r.Table.PreviewID == "") ||
+		req.Op == "environment" && r.EnvironmentObjects == nil) {
+		return datasession.Response{Error: i18n.Shared(lang, "desktop.science.objects.environmentMismatch")}
+	}
+	return r
+}
+
 func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasession.Response, err error, tab *scienceTableTab) {
 	defer func() { a.scienceAgentFinished(p, req, r, err) }()
 	defer a.sasFlowFinished(p, req, r, err)
@@ -503,19 +536,25 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 			a.restartLSPServer(server)
 		}
 	}
-	if err == nil && r.OK && req.Environment != "" && (req.Environment != r.Environment ||
-		req.Op == "table" && (r.Table == nil || r.Table.PreviewID == "") ||
-		req.Op == "environment" && r.EnvironmentObjects == nil) {
-		r = datasession.Response{Error: i18n.Shared(lang, "desktop.science.objects.environmentMismatch")}
+	if err == nil {
+		r = scienceEnvironmentReply(lang, req, r)
+		// A background job can be the first request and return before any
+		// console output is appended. Its Ark handshake still identifies R.
+		if s.active() == &integrations.R {
+			s.noteRSessionVersion()
+		}
 	}
 	s.noteConsoleReply(req, r, err)
 	s.interrupt, s.interrupting = nil, false
+	if a.receiveScienceImport(p, req, r, err) {
+		return
+	}
 	if req.Op == "queryCode" && err == nil {
 		// The expression is copied as text. It must not publish a page or run.
 		a.receiveScienceQueryCode(p, tab, req, r)
 		return
 	}
-	if (req.Op == "jobStatus" || req.Op == "jobRerun" || req.Op == "jobImport" || req.Op == "jobStart") && err == nil {
+	if isScienceJobRequest(req) && err == nil {
 		// Progress, rerun, a chosen-name copy, and a background start stay on
 		// this record. They must not publish a page, replace the object list,
 		// or run a script in this session.
@@ -614,7 +653,6 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		// streams are adapter diagnostics or separate agent responses.
 		scienceAppend(&s.console, r.Log, omitted)
 		scienceAppend(&s.console, r.Diagnostics, omitted)
-		s.noteRSessionVersion()
 	} else if r.Log != "" || r.Diagnostics != "" {
 		s.panels.log.view.ScrollToEnd()
 	}
@@ -627,25 +665,18 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		s.rStarted = false
 		a.closeScienceTables(p)
 		s.objects, s.packages = nil, nil
+		s.jobs = scienceJobs{}
 		s.consoleIndex = integrations.ConsoleIndex{}
 		s.panels.suggestions.close()
 		s.scienceViewers.close()
 		s.libraries, s.schema, s.schemaName = nil, nil, ""
 		s.sasLibraryView = sasLibraryView{}
 		s.sasResults.clearHTML()
-		r.Error = i18n.SharedFormat(lang, "desktop.science.failed", map[string]string{"reason": err.Error()})
-		if provider == &integrations.R && r.ErrorCode == "missingJSONLite" {
-			r.Error = i18n.Shared(lang, "desktop.science.arkJsonlite")
-		} else if errors.Is(err, errScienceArkUnavailable) {
-			r.Error = i18n.Shared(lang, "desktop.science.arkSessionUnavailable")
-		} else if errors.Is(err, datasession.ErrUnavailable) {
-			if s.launcher != "" {
-				r.Error = i18n.SharedFormat(lang, "desktop.science.configuredUnavailable", map[string]string{"program": s.launcher})
-			} else if runtime.GOOS == "darwin" && provider == &integrations.R && provider.Executable == "Rscript" {
-				r.Error = i18n.Shared(lang, "desktop.science.rUnavailableMac")
-			} else {
-				r.Error = i18n.SharedFormat(lang, "desktop.science.unavailable", map[string]string{"program": provider.Executable})
-			}
+		r.Error = scienceSessionError(lang, provider, s.launcher, r, err)
+		if provider == &integrations.R {
+			rec := s.activeRRecord()
+			rec.failure, rec.arkDirectory, rec.version = r.Error, "", ""
+			s.arkClient = nil
 		}
 	}
 	if r.Error != "" {
@@ -731,6 +762,27 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	case p.scienceProfile() == s.active() && s.active().Packages && a.chrome.isOpen(catalogIndex[itemSciencePackages]) && s.packages == nil && req.Op != "packages":
 		a.sendScience(p, datasession.Request{Op: "packages"})
 	}
+}
+
+func scienceSessionError(lang i18n.Language, provider *integrations.Provider, launcher string, r datasession.Response, err error) string {
+	if errors.Is(err, errScienceRExited) {
+		return i18n.Shared(lang, "desktop.science.stopped")
+	}
+	reason := i18n.SharedFormat(lang, "desktop.science.failed", map[string]string{"reason": err.Error()})
+	if provider == &integrations.R && r.ErrorCode == "missingJSONLite" {
+		reason = i18n.Shared(lang, "desktop.science.arkJsonlite")
+	} else if errors.Is(err, errScienceArkUnavailable) {
+		reason = i18n.Shared(lang, "desktop.science.arkSessionUnavailable")
+	} else if errors.Is(err, datasession.ErrUnavailable) {
+		if launcher != "" {
+			reason = i18n.SharedFormat(lang, "desktop.science.configuredUnavailable", map[string]string{"program": launcher})
+		} else if runtime.GOOS == "darwin" && provider == &integrations.R && provider.Executable == "Rscript" {
+			reason = i18n.Shared(lang, "desktop.science.rUnavailableMac")
+		} else {
+			reason = i18n.SharedFormat(lang, "desktop.science.unavailable", map[string]string{"program": provider.Executable})
+		}
+	}
+	return reason
 }
 
 func (a *App) chooseScienceProject() {

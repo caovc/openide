@@ -14,13 +14,14 @@ import (
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/text"
-	"github.com/vivaui/viva/ui"
 )
 
 // Two same-version consoles plus one other installation, with room for one
 // more before the project has to close one. Each parked console keeps its
 // own process, draft, history, objects and completion index.
 const rSessionLimit = 4
+
+var errScienceRExited = errors.New("R kernel exited")
 
 // rSessionRecord is one R console in the project. The shown record has no
 // away value; its process and transcript live on scienceState.
@@ -54,6 +55,13 @@ type rSessionAway struct {
 	selStart, selEnd   int
 	topic              string
 	historyQuery       string
+	docs               scienceHelpBrowser
+	catalog            scienceObjectCatalog
+	tablesOnly         bool
+	packageQuery       string
+	recent             *scienceTableTab
+	viewers            scienceViewers
+	jobs               scienceJobs
 	// recall is the failed command offered on this console. It is not the
 	// session-start failure string on the record.
 	recall *scienceConsoleFailure
@@ -67,77 +75,35 @@ func cloneConsoleFailure(failure *scienceConsoleFailure) *scienceConsoleFailure 
 	return &copy
 }
 
-func rSessionVersion(console string) string {
-	line, _, _ := strings.Cut(console, "\n")
-	line = strings.TrimSpace(line)
-	if !strings.HasPrefix(line, "R version ") {
-		return ""
-	}
-	return truncateDisplayText(line, 80)
-}
-
 func rSessionLastLine(console string) string {
-	lines := strings.Split(console, "\n")
-	for i := len(lines) - 1; i >= 0; i-- {
-		line := strings.TrimSpace(lines[i])
-		if line != "" {
-			return truncateDisplayText(line, 80)
+	trimmed := strings.TrimSpace(console)
+	return truncateDisplayText(strings.TrimSpace(trimmed[strings.LastIndexByte(trimmed, '\n')+1:]), 80)
+}
+
+func (s *scienceState) activeRRecord() *rSessionRecord {
+	if s.rActive >= 0 && s.rActive < len(s.rSessions) {
+		return &s.rSessions[s.rActive]
+	}
+	return &s.rSingle
+}
+
+// A named session snapshots its launch choice, including an empty string
+// meaning Ark discovery. Editing application preferences must not retarget it.
+func (a *App) rSessionLauncher(s *scienceState) string {
+	rec := s.activeRRecord()
+	if rec.id == "" {
+		rec.launcher = a.scienceLauncher(&integrations.R)
+	}
+	rec.failure, rec.version, rec.arkDirectory = "", "", ""
+	return rec.launcher
+}
+
+func (rec *rSessionRecord) noteVersion(client *datasession.Client) {
+	if client != nil {
+		if _, version := client.ArkInstallation(); version != "" {
+			rec.version = version
 		}
 	}
-	return ""
-}
-
-func (s *scienceState) rSessionView(i int) (name, version, launcher, failure, last string, busy bool, client *datasession.Client) {
-	rec := s.rSessions[i]
-	if i == s.rActive && rec.away == nil {
-		version = rec.version
-		if version == "" {
-			version = rSessionVersion(s.displayConsole())
-		}
-		return rec.name, version, rec.launcher, rec.failure, rSessionLastLine(s.displayConsole()), s.busy, s.client
-	}
-	away := rec.away
-	if away == nil {
-		return rec.name, rec.version, rec.launcher, rec.failure, "", false, nil
-	}
-	text := away.console
-	if away.live != nil && away.live.preview != "" {
-		text = away.live.preview
-	}
-	version = rec.version
-	if version == "" {
-		version = rSessionVersion(text)
-	}
-	return rec.name, version, rec.launcher, rec.failure, rSessionLastLine(text), away.busy, away.client
-}
-
-func (a *App) rSessionStateLabel(lang i18n.Language, busy bool, client *datasession.Client, failure string) string {
-	switch {
-	case busy:
-		return i18n.Shared(lang, "desktop.science.busy")
-	case failure != "" && client == nil:
-		return i18n.Shared(lang, "desktop.science.session.failed")
-	case client != nil:
-		return i18n.Shared(lang, "desktop.science.running")
-	default:
-		return i18n.Shared(lang, "desktop.science.notStarted")
-	}
-}
-
-func (a *App) rSessionHeader(lang i18n.Language, s *scienceState, state string) string {
-	if s == nil || s.active() != &integrations.R || len(s.rSessions) < 2 || s.rActive < 0 || s.rActive >= len(s.rSessions) {
-		return ""
-	}
-	name, version, _, _, _, _, _ := s.rSessionView(s.rActive)
-	if name == "" {
-		return ""
-	}
-	if version == "" {
-		return i18n.SharedFormat(lang, "desktop.science.session.statusPlain", map[string]string{"name": name, "state": state})
-	}
-	return i18n.SharedFormat(lang, "desktop.science.session.status", map[string]string{
-		"name": name, "version": version, "state": state,
-	})
 }
 
 func (s *scienceState) noteActiveArkDirectory() {
@@ -150,12 +116,7 @@ func (s *scienceState) noteActiveArkDirectory() {
 }
 
 func (s *scienceState) noteRSessionVersion() {
-	if len(s.rSessions) == 0 || s.rActive < 0 || s.rActive >= len(s.rSessions) {
-		return
-	}
-	if version := rSessionVersion(s.displayConsole()); version != "" {
-		s.rSessions[s.rActive].version = version
-	}
+	s.activeRRecord().noteVersion(s.client)
 }
 
 func (s *scienceState) parkedByClient(client *datasession.Client) *rSessionRecord {
@@ -184,15 +145,14 @@ func (s *scienceState) parkedExecution(live *scienceRExecution) *rSessionAway {
 	return nil
 }
 
-func (s *scienceState) appendParkedBanner(client *datasession.Client, banner, omitted string) {
+func (s *scienceState) appendParkedBanner(client *datasession.Client, banner, code, omitted string) {
 	rec := s.parkedByClient(client)
-	if rec == nil || rec.away == nil || banner == "" {
+	if rec == nil || rec.away == nil {
 		return
 	}
 	scienceAppend(&rec.away.console, banner, omitted)
-	if version := rSessionVersion(rec.away.console); version != "" {
-		rec.version = version
-	}
+	rec.noteVersion(client)
+	scienceAppend(&rec.away.console, "> "+strings.ReplaceAll(code, "\n", "\n+ "), omitted)
 }
 
 func rSessionPrompt(v *sciencePanels) (prompt string, selStart, selEnd int) {
@@ -214,45 +174,36 @@ func (a *App) parkActiveRSession(p *project) {
 		return
 	}
 	s.noteActiveArkDirectory()
+	s.noteRSessionVersion()
+	// Keep only paths and the user's selection while away. A pending decoder
+	// or HTML preview belongs to the painted view and must not bind to its
+	// replacement. Already opened browser tabs keep their bounded sites.
+	s.plotLoading = nil
+	s.selectPlot(s.plotIndex)
+	s.replaceWidget("")
+	for path, site := range s.widgetBrowsers {
+		if site.url == "" {
+			s.closeWidgetBrowser(path)
+		}
+	}
 	v := &s.panels
 	prompt, selStart, selEnd := rSessionPrompt(v)
 	rec.away = &rSessionAway{
 		client: s.client, rStarted: s.rStarted, busy: s.busy,
 		interrupt: s.interrupt, interrupting: s.interrupting, live: s.live,
 		inputSequence: s.inputSequence, console: s.console, log: s.log, help: s.help,
-		objects: slices.Clone(s.objects), consoleIndex: s.consoleIndex, packages: slices.Clone(s.packages),
-		history: slices.Clone(v.history), depth: v.depth, draft: v.draft, draftCaret: v.draftCaret,
+		objects: s.objects, consoleIndex: s.consoleIndex, packages: s.packages,
+		docs: v.docs, catalog: v.objects, tablesOnly: v.tablesOnly, packageQuery: v.packages.query,
+		viewers: s.scienceViewers, jobs: s.jobs, recent: s.tables.recent,
+		history: v.history, depth: v.depth, draft: v.draft, draftCaret: v.draftCaret,
 		prompt: prompt, selStart: selStart, selEnd: selEnd, topic: v.topic, historyQuery: v.historyPane.query,
 		recall: cloneConsoleFailure(v.console.failure),
 	}
 	rec.launcher = s.launcher
-	if version := rSessionVersion(s.displayConsole()); version != "" {
-		rec.version = version
-	}
 }
 
 func (s *scienceState) clearShownRSession() {
-	s.client = nil
-	s.rStarted = false
-	s.busy = false
-	s.interrupt = nil
-	s.interrupting = false
-	s.live = nil
-	s.inputSequence = 0
-	s.console, s.log, s.help = "", "", ""
-	s.objects = nil
-	s.consoleIndex = integrations.ConsoleIndex{}
-	s.packages = nil
-	v := &s.panels
-	v.history = nil
-	v.depth = 0
-	v.draft = ""
-	v.draftCaret = 0
-	v.topic = ""
-	v.historyPane.query = ""
-	v.historyPane.applied = ""
-	v.historyPane.snapshot = nil
-	v.console.failure = nil
+	s.restoreRSession(&rSessionAway{})
 }
 
 func (s *scienceState) restoreRSession(away *rSessionAway) {
@@ -264,29 +215,41 @@ func (s *scienceState) restoreRSession(away *rSessionAway) {
 	s.live = away.live
 	s.inputSequence = away.inputSequence
 	s.console, s.log, s.help = away.console, away.log, away.help
-	s.objects = slices.Clone(away.objects)
+	s.objects = away.objects
 	s.consoleIndex = away.consoleIndex
-	s.packages = slices.Clone(away.packages)
+	s.packages = away.packages
+	s.jobs, s.tables.recent, s.scienceViewers = away.jobs, away.recent, away.viewers
+	if len(s.widgetPaths) > 0 {
+		s.selectWidget(s.widgetIndex)
+	}
+	s.arkRestart = nil
 	v := &s.panels
-	v.history = slices.Clone(away.history)
+	v.history = away.history
+	v.docs, v.objects, v.tablesOnly = away.docs, away.catalog, away.tablesOnly
+	v.objects.filterOpen, v.environmentMenu = false, false
+	v.packages = scienceCatalog[datasession.Package]{query: away.packageQuery}
+	v.installer.installed = nil
 	v.depth = away.depth
 	v.draft = away.draft
 	v.draftCaret = away.draftCaret
 	v.topic = away.topic
-	v.historyPane.query = away.historyQuery
-	v.historyPane.applied = ""
-	v.historyPane.snapshot = nil
+	v.historyPane = scienceHistoryPane{query: away.historyQuery}
 	v.console.failure = cloneConsoleFailure(away.recall)
 }
 
 func (a *App) presentShownRSession(p *project, prompt string, selStart, selEnd int) {
 	s := &p.science
 	v := &s.panels
+	s.rGeneration++
+	a.cancelScienceAgentCall(p)
 	v.suggestions.close()
-	v.search.open = false
-	if v.console.find.open {
-		a.closeOutputFind(&v.console.find, surfaceButton)
-	}
+	v.search = scienceConsoleSearch{}
+	v.console.find.dispose()
+	v.console.find.query.Wipe()
+	v.console.code = nil
+	v.console.view.Selection.Clear()
+	v.help = scienceTranscript{}
+	v.log = scienceTranscript{}
 	if editor := v.prompt.GetEditor(); editor != nil && !editor.CompositionActive() {
 		// Drop the undo stack so a later undo cannot pull the other session's draft back.
 		editor.ReplaceRange(text.Range{End: editor.RuneCount()}, prompt)
@@ -327,26 +290,42 @@ func (a *App) activateRSession(p *project, index int) {
 
 func (a *App) adoptPrimaryRSession(p *project) {
 	s := &p.science
-	s.rSessionSeq = 1
 	if s.rStarted && s.client != nil && s.arkClient == nil {
 		s.arkClient = s.client
 	}
-	dir := ""
-	if s.client != nil {
-		dir = s.client.ArkDirectory()
+	rec := s.rSingle
+	if rec.id == "" {
+		s.rSessionSeq = 1
+		rec.id = "1"
+		rec.name = i18n.SharedFormat(a.language(), "desktop.science.session.name", map[string]string{"index": rec.id})
+		if s.client == nil && s.launcher == "" {
+			s.launcher = a.scienceLauncher(&integrations.R)
+		}
 	}
-	s.rSessions = []rSessionRecord{{
-		id:           "1",
-		name:         i18n.SharedFormat(a.language(), "desktop.science.session.name", map[string]string{"index": "1"}),
-		launcher:     s.launcher,
-		version:      rSessionVersion(s.displayConsole()),
-		arkDirectory: dir,
-	}}
+	rec.launcher = s.launcher
+	s.rSessions, s.rSingle = []rSessionRecord{rec}, rSessionRecord{}
 	s.rActive = 0
 }
 
-func (a *App) sessionComposeBlocked(p *project) bool {
-	editor := p.science.panels.prompt.GetEditor()
+func (s *scienceState) rSessionDialogOpen() bool {
+	return s.imports != nil || s.plotDialog != nil || s.plotExport != nil ||
+		s.panels.confirming || s.panels.pending.Op != "" || s.panels.historyPane.confirming
+}
+
+func (a *App) rSessionSwitchBlocked(p *project) bool {
+	s := &p.science
+	if len(s.tables.open) > 0 {
+		a.operationRejected("science_session", "tables_open")
+		a.notify(i18n.Shared(a.language(), "desktop.science.session.tables"))
+		return true
+	}
+	if s.rSessionDialogOpen() || p.trust.asking {
+		return true
+	}
+	editor := s.panels.prompt.GetEditor()
+	if s.live != nil && s.live.input != nil {
+		editor = s.live.input.field.GetEditor()
+	}
 	if editor == nil || !editor.CompositionActive() {
 		return false
 	}
@@ -363,17 +342,12 @@ func (a *App) addScienceRSession(p *project, launcher string) bool {
 	if p.scienceProfile() != &integrations.R || s.active() != &integrations.R {
 		return false
 	}
-	if launcher != "" && !filepath.IsAbs(launcher) {
+	if launcher != "" && (!filepath.IsAbs(launcher) || strings.ContainsAny(launcher, "\r\n\x00")) {
 		a.operationRejected("science_session", "launcher")
 		a.notify(i18n.Shared(a.language(), "desktop.science.session.launcher"))
 		return false
 	}
-	if len(s.tables.open) > 0 {
-		a.operationRejected("science_session", "tables_open")
-		a.notify(i18n.Shared(a.language(), "desktop.science.session.tables"))
-		return false
-	}
-	if a.sessionComposeBlocked(p) {
+	if a.rSessionSwitchBlocked(p) {
 		return false
 	}
 	if len(s.rSessions) == 0 {
@@ -386,7 +360,6 @@ func (a *App) addScienceRSession(p *project, launcher string) bool {
 		}))
 		return false
 	}
-	a.performed("science.session.new", surfaceButton)
 	a.parkActiveRSession(p)
 	s.rSessionSeq++
 	s.rSessions = append(s.rSessions, rSessionRecord{
@@ -411,18 +384,27 @@ func (a *App) switchScienceRSession(p *project, index int) bool {
 	if index < 0 || index >= len(s.rSessions) || index == s.rActive {
 		return false
 	}
-	if len(s.tables.open) > 0 {
-		a.operationRejected("science_session", "tables_open")
-		a.notify(i18n.Shared(a.language(), "desktop.science.session.tables"))
-		return false
-	}
-	if a.sessionComposeBlocked(p) {
+	if a.rSessionSwitchBlocked(p) {
 		return false
 	}
 	a.performed("science.session.switch", surfaceButton)
 	a.parkActiveRSession(p)
 	a.activateRSession(p, index)
 	return true
+}
+
+// The chooser and a trust prompt can outlive the console that opened them.
+// Do not leave an idle extra console behind on cancellation.
+func (a *App) startScienceRSession(p *project, launcher string) {
+	if p == nil || a.project != p || a.closingProject || p.trust.asking {
+		return
+	}
+	generation := p.science.rGeneration
+	a.requireProjectTrust(p, func() {
+		if a.project == p && generation == p.science.rGeneration && p.trust.allowed() && a.addScienceRSession(p, launcher) {
+			a.sendScience(p, datasession.Request{Op: "start"})
+		}
+	})
 }
 
 func (a *App) browseScienceRSession(p *project) {
@@ -435,12 +417,13 @@ func (a *App) browseScienceRSession(p *project) {
 	if runtime.GOOS == "windows" {
 		options.Filters = []app.FileFilter{{Name: title, Pattern: "*.exe"}}
 	}
+	generation := p.science.rGeneration
 	a.performed("science.session.browse", surfaceButton)
 	a.background(p, 0, func(context.Context) func(*App) {
 		paths, err := app.OpenFiles(options)
 		return func(a *App) {
 			// log-exempt: 用户取消：关闭 Rscript 选择器不新建会话。
-			if errors.Is(err, app.ErrCanceled) || a.project != p {
+			if errors.Is(err, app.ErrCanceled) || a.project != p || generation != p.science.rGeneration {
 				return
 			}
 			if err != nil {
@@ -451,90 +434,42 @@ func (a *App) browseScienceRSession(p *project) {
 			if len(paths) == 0 || paths[0] == "" {
 				return
 			}
-			a.addScienceRSession(p, paths[0])
+			a.startScienceRSession(p, paths[0])
 		}
 	})
 }
 
-func (a *App) scienceRSessionMenu(c ui.C, menu *ui.MenuItems, p *project) {
-	if p == nil || p.scienceProfile() != &integrations.R || p.science.active() != &integrations.R {
-		return
-	}
-	s, lang := &p.science, a.language()
-	blocked := len(s.tables.open) > 0
-	for i := range s.rSessions {
-		name, _, launcher, failure, last, busy, client := s.rSessionView(i)
-		state := a.rSessionStateLabel(lang, busy, client, failure)
-		label := i18n.SharedFormat(lang, "desktop.science.session.item", map[string]string{"name": name, "state": state})
-		if label == "" {
-			label = name
-		}
-		current := i == s.rActive
-		row := menu.Item(label).Checked(current).Disabled(current || blocked)
-		if !current && !blocked && row.Clicked() {
-			index := i
-			c.After(func() {
-				if a.project == p {
-					a.switchScienceRSession(p, index)
-				}
-			})
-		}
-		if !current {
-			continue
-		}
-		path := launcher
-		if path == "" {
-			path = i18n.Shared(lang, "desktop.science.session.automatic")
-		}
-		if line := i18n.SharedFormat(lang, "desktop.science.session.path", map[string]string{"path": path}); line != "" {
-			menu.Item(line).Disabled(true)
-		}
-		output := last
-		if output == "" {
-			output = i18n.Shared(lang, "desktop.science.session.noOutput")
-		}
-		if line := i18n.SharedFormat(lang, "desktop.science.session.output", map[string]string{"output": output}); line != "" {
-			menu.Item(line).Disabled(true)
-		}
-	}
-	if len(s.rSessions) > 0 {
-		menu.Separator()
-	}
-	fresh := menu.Item(i18n.Shared(lang, "desktop.science.session.new")).Disabled(blocked || len(s.rSessions) >= rSessionLimit)
-	if !blocked && len(s.rSessions) < rSessionLimit && fresh.Clicked() {
-		c.After(func() {
-			if a.project == p {
-				a.addScienceRSession(p, a.scienceLauncher(&integrations.R))
-			}
-		})
-	}
-	browse := menu.Item(i18n.Shared(lang, "desktop.science.session.browse")).Disabled(blocked || len(s.rSessions) >= rSessionLimit)
-	if !blocked && len(s.rSessions) < rSessionLimit && browse.Clicked() {
-		c.After(func() {
-			if a.project == p {
-				a.browseScienceRSession(p)
-			}
-		})
-	}
-}
-
 func (a *App) rSessionChangeMessage(lang i18n.Language, s *scienceState, provider *integrations.Provider, restart bool) (string, bool) {
-	if s.client == nil || s.active() != &integrations.R || len(s.rSessions) < 2 || s.rActive < 0 || s.rActive >= len(s.rSessions) {
+	if s.active() != &integrations.R {
 		return "", false
 	}
-	rec := s.rSessions[s.rActive]
+	rec := s.activeRRecord()
+	if len(s.rSessions) < 2 {
+		if rec.id == "" || provider != &integrations.R {
+			return "", false
+		}
+		program := rec.program(lang, s.client)
+		if restart {
+			return i18n.SharedFormat(lang, "desktop.science.session.restartLast", map[string]string{"name": rec.name, "program": program}), true
+		}
+		return i18n.SharedFormat(lang, "desktop.science.session.stopLast", map[string]string{"name": rec.name, "program": program}), true
+	}
 	if provider != &integrations.R {
 		msg := i18n.SharedFormat(lang, "desktop.science.session.confirmLeave", map[string]string{
 			"name": provider.Name, "count": strconv.Itoa(len(s.rSessions)),
 		})
+		for _, other := range s.rSessions {
+			if other.away != nil && other.away.prompt != "" {
+				msg += "\n" + i18n.Shared(lang, "desktop.science.session.lostDrafts")
+				break
+			}
+		}
 		return msg, msg != ""
 	}
-	program := rec.launcher
-	if program == "" {
-		program = i18n.Shared(lang, "desktop.science.session.automatic")
-	}
+	program := rec.program(lang, s.client)
 	if restart {
 		msg := i18n.SharedFormat(lang, "desktop.science.session.confirmRestart", map[string]string{"name": rec.name, "program": program})
+		msg += "\n" + i18n.Shared(lang, "desktop.science.session.restartLoss")
 		return msg, msg != ""
 	}
 	msg := i18n.SharedFormat(lang, "desktop.science.session.confirmStop", map[string]string{"name": rec.name, "program": program})
@@ -548,7 +483,12 @@ func (a *App) stopParkedRSessions(p *project) {
 	s := &p.science
 	for i := range s.rSessions {
 		away := s.rSessions[i].away
-		if away == nil || away.client == nil || away.client == s.client {
+		if away == nil {
+			continue
+		}
+		away.viewers.close()
+		away.dropInput()
+		if away.client == nil || away.client == s.client {
 			continue
 		}
 		client := away.client
@@ -573,6 +513,7 @@ func (a *App) stopActiveRSession(p *project) {
 		s.client = nil
 	}
 	s.dropRInput()
+	s.scienceViewers.close()
 	idx := s.rActive
 	if idx >= 0 && idx < len(s.rSessions) {
 		s.rSessions = slices.Delete(s.rSessions, idx, idx+1)
@@ -586,9 +527,9 @@ func (a *App) stopActiveRSession(p *project) {
 	}
 	a.activateRSession(p, idx)
 	if len(s.rSessions) == 1 {
+		s.rSingle = s.rSessions[0]
 		s.rSessions = nil
 		s.rActive = 0
-		s.rSessionSeq = 0
 	}
 }
 
@@ -603,60 +544,121 @@ func (a *App) restartActiveRSession(p *project, after func()) {
 		a.stopScienceClient(client)
 	}
 	s.dropRInput()
-	launcher := s.launcher
-	if idx := s.rActive; idx >= 0 && idx < len(s.rSessions) {
-		launcher = s.rSessions[idx].launcher
-		s.rSessions[idx].failure = ""
-		s.rSessions[idx].version = ""
-		s.rSessions[idx].arkDirectory = ""
-	}
+	s.scienceViewers.close()
+	rec := s.activeRRecord()
+	rec.failure, rec.version, rec.arkDirectory = "", "", ""
 	s.clearShownRSession()
-	s.launcher = launcher
+	s.launcher = rec.launcher
 	a.presentShownRSession(p, "", 0, 0)
 	if after != nil {
 		after()
 	}
 }
 
+// An idle kernel can exit without a request to report the failure. Follow
+// its lifetime across console switches. Explicit stops remove the client
+// first, so a delayed notification cannot affect its replacement.
+func (a *App) watchRSessionExit(p *project, client *datasession.Client) {
+	context.AfterFunc(client.ArtifactContext(), func() {
+		a.post(func(a *App) { a.rSessionExited(p, client) })
+	})
+}
+
+func (a *App) rSessionExited(p *project, client *datasession.Client) {
+	if a.project != p || a.closingProject || !p.trust.allowed() || p.ctx.Err() != nil {
+		return
+	}
+	s := &p.science
+	if s.client == client {
+		if s.busy {
+			return
+		}
+		if pending := p.scienceAgent.pending; pending != nil && pending.client == client {
+			a.cancelScienceAgentCall(p)
+		}
+	} else if rec := s.parkedByClient(client); rec == nil || rec.away.busy {
+		return
+	}
+	a.deliverScienceResult(p, client, datasession.Request{Silent: true}, datasession.Response{}, errScienceRExited, nil)
+}
+
 func (a *App) deliverScienceResult(p *project, client *datasession.Client, req datasession.Request, reply datasession.Response, err error, tab *scienceTableTab) {
 	if a.project != p {
 		return
 	}
+	// A final successful frame and an exit can race. In that case present
+	// the result before retiring the now-idle kernel.
+	if err == nil && p.science.active() == &integrations.R && client != nil && client.ArtifactContext().Err() != nil {
+		defer a.rSessionExited(p, client)
+	}
 	if p.science.client != client {
-		a.finishParkedRSession(p, client, reply, err)
+		a.finishParkedRSession(p, client, req, reply, err, tab)
 		return
 	}
 	if err == nil {
 		a.scienceRStarted(p)
 	}
 	a.receiveScienceFor(p, req, reply, err, tab)
-	if n := len(p.science.rSessions); n > 0 && p.science.rActive >= 0 && p.science.rActive < n {
-		rec := &p.science.rSessions[p.science.rActive]
-		if err != nil {
-			rec.failure = "failed"
-		} else if reply.OK {
-			rec.failure = ""
-		}
+	if err == nil && p.science.active() == &integrations.R {
+		p.science.activeRRecord().failure = ""
 	}
 	a.resumeScienceLanguage(p)
 }
 
-func (a *App) finishParkedRSession(p *project, client *datasession.Client, reply datasession.Response, err error) bool {
+func (away *rSessionAway) dropInput() {
+	if away.live != nil && away.live.input != nil {
+		away.live.input.field.Wipe()
+		away.live.input = nil
+	}
+}
+
+func (a *App) finishParkedRSession(p *project, client *datasession.Client, req datasession.Request, reply datasession.Response, err error, target *scienceTableTab) {
 	s := &p.science
 	rec := s.parkedByClient(client)
 	if rec == nil || rec.away == nil {
-		return false
+		return
 	}
 	away := rec.away
 	lang := a.language()
 	omitted := i18n.Shared(lang, "desktop.science.truncated")
 	if away.live != nil {
 		reply.Output = away.live.finish(reply.Output, err != nil || reply.Interrupted || !reply.OK)
+		away.dropInput()
 		away.live = nil
 	}
 	away.busy = false
 	away.interrupt = nil
 	away.interrupting = false
+	if err == nil {
+		rec.failure = ""
+		away.rStarted = true
+		// Switching is blocked until the last editor closes. An in-flight
+		// grid-only response has no remaining target in this parked console.
+		if target != nil {
+			return
+		}
+		reply = scienceEnvironmentReply(lang, req, reply)
+		rec.noteVersion(client)
+		if isScienceJobRequest(req) {
+			// A job status or import has its own object and stale-page rules.
+			state := scienceState{jobs: away.jobs, objects: away.objects, tables: scienceTables{recent: away.recent}}
+			a.applyScienceJob(&state, req, reply)
+			away.jobs, away.objects = state.jobs, state.objects
+			return
+		}
+		if req.Op == "objectFind" {
+			if away.catalog.acceptObjectFind(req, reply) && !reply.OK && reply.Error != "" {
+				a.operationFailed("science_object_find", errors.New(reply.Error))
+				scienceAppend(&away.console, "! "+reply.Error, omitted)
+			}
+			return
+		}
+	}
+	previousEnvironment := away.catalog.environment
+	away.catalog.receive(req, reply, err)
+	if previousEnvironment != away.catalog.environment {
+		away.tablesOnly = false
+	}
 	if err == nil && reply.ConsoleIndex != nil {
 		away.consoleIndex.Update(reply.ConsoleIndex)
 	}
@@ -675,6 +677,10 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, reply
 		reply.Error = i18n.Shared(lang, "desktop.science.interrupted")
 	}
 	if err != nil {
+		a.operationFailed("data_session", err)
+		away.viewers.close()
+		away.jobs = scienceJobs{}
+		away.recent = nil
 		away.rStarted = false
 		away.objects = nil
 		away.packages = nil
@@ -692,21 +698,38 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, reply
 		if stopped != nil {
 			a.stopScienceClient(stopped)
 		}
-		rec.failure = "failed"
-		reply.Error = i18n.SharedFormat(lang, "desktop.science.failed", map[string]string{
-			"reason": truncateDisplayText(err.Error(), 200),
-		})
+		reply.Error = scienceSessionError(lang, &integrations.R, rec.launcher, reply, err)
+		rec.failure, rec.version = reply.Error, ""
 	} else {
-		rec.failure = ""
-		if reply.OK {
-			away.rStarted = true
+		if req.Op == "clearObjects" && reply.OK && away.recent != nil {
+			away.recent.markStale()
+		}
+		away.viewers.updatePlotVectors(reply.VectorPlots, reply.VectorPlotReasons)
+		if !req.Silent {
+			// View() or a new table can finish in the background. Retain it
+			// for Reopen without activating an editor or reviving a closed grid.
+			if page := reply.Table; page != nil && reply.OK && req.AgentCall == "" {
+				away.recent = s.tables.newTab(away.recent)
+				away.recent.receivePage(page, scienceTableRequest(page, req))
+			}
+			away.viewers.addPlots(reply.Plots)
+			if reply.Widget != "" {
+				away.viewers.addWidget(reply.Widget)
+			}
+			if reply.OK && (reply.Document != nil || reply.Help != "" || req.Op == "search" || req.Op == "help") {
+				state := scienceState{panels: sciencePanels{docs: away.docs}}
+				state.receiveHelp(req, reply)
+				away.docs, away.topic, away.help = state.panels.docs, state.panels.topic, state.help
+			}
 		}
 	}
 	if reply.Error != "" {
 		scienceAppend(&away.console, "! "+reply.Error, omitted)
+		scienceAppend(&away.log, reply.Error, omitted)
+		state := scienceState{provider: &integrations.R}
+		state.noteConsoleReply(req, reply, err)
+		if state.panels.console.failure != nil {
+			away.recall = state.panels.console.failure
+		}
 	}
-	if version := rSessionVersion(away.console); version != "" {
-		rec.version = version
-	}
-	return true
 }

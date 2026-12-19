@@ -192,12 +192,8 @@ func (a *App) selectScienceTool(p *project, id string) {
 }
 
 func (a *App) scienceHeader(c ui.C, p *project, id string) {
-	if id == itemScience {
-		a.scienceHeaderControls(c, p, id)
-		return
-	}
-	// Measure the room beside the shell's hide button. A docked pane can
-	// be much narrower than either its previous location or the window.
+	// Measure the room beside the shell's hide button for every pane.
+	// Without a container even a wide console takes the overflow path.
 	ui.Container(c.Part("controls")).Row().Grow(1).Basis(0).MinWidth(0).Height(panelHeaderHeight).
 		Items(ui.Center).Gap(shellHeaderGap).Children(func() { a.scienceHeaderControls(c, p, id) })
 }
@@ -310,6 +306,9 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 		})
 	}
 	if l.menu == id && !menuOpen {
+		if id == itemScience {
+			p.science.stopRDiscovery()
+		}
 		l.menu = ""
 	}
 }

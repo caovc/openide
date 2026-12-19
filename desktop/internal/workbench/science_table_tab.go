@@ -123,14 +123,7 @@ func (v *scienceTables) find(page *datasession.Table) *scienceTableTab {
 	return nil
 }
 
-// A page request initiated inside a grid must not steal focus or resurrect
-// the tab if the user closed it while the session was busy.
-func (a *App) showScienceTable(p *project, target *scienceTableTab, page *datasession.Table, req datasession.Request) bool {
-	if p == nil || p != a.project || page == nil {
-		return false
-	}
-	v := &p.science.tables
-	interactive := req.AgentCall == "" && !req.Silent
+func scienceTableRequest(page *datasession.Table, req datasession.Request) datasession.Request {
 	if req.Op != "table" {
 		req = datasession.Request{Op: "table"}
 	}
@@ -140,6 +133,29 @@ func (a *App) showScienceTable(p *project, target *scienceTableTab, page *datase
 		// Continue paging a pinned value even after leaving its package.
 		req.Environment, req.ObjectPath, req.ObjectKey = "", nil, 0
 	}
+	return req
+}
+
+// Member IDs are unique in the project's editor, including pages that
+// finished in the background and can be reopened in their own R session.
+func (v *scienceTables) newTab(recent *scienceTableTab) *scienceTableTab {
+	v.next++
+	tab := &scienceTableTab{member: scienceTableMember + strconv.FormatUint(v.next, 10)}
+	if recent != nil {
+		tab.grid.continuous = recent.grid.continuous
+	}
+	return tab
+}
+
+// A page request initiated inside a grid must not steal focus or resurrect
+// the tab if the user closed it while the session was busy.
+func (a *App) showScienceTable(p *project, target *scienceTableTab, page *datasession.Table, req datasession.Request) bool {
+	if p == nil || p != a.project || page == nil {
+		return false
+	}
+	v := &p.science.tables
+	interactive := req.AgentCall == "" && !req.Silent
+	req = scienceTableRequest(page, req)
 	if target != nil {
 		if v.open[target.member] != target || page.Name != target.page.Name || page.PreviewID != target.page.PreviewID ||
 			target.grid.stale && !req.Refresh {
@@ -154,11 +170,11 @@ func (a *App) showScienceTable(p *project, target *scienceTableTab, page *datase
 			a.notify(i18n.Shared(a.language(), "desktop.science.tableLimit"))
 			return false
 		}
-		v.next++
-		tab = &scienceTableTab{member: scienceTableMember + strconv.FormatUint(v.next, 10)}
-		if interactive && v.recent != nil {
-			tab.grid.continuous = v.recent.grid.continuous
+		var recent *scienceTableTab
+		if interactive {
+			recent = v.recent
 		}
+		tab = v.newTab(recent)
 	} else if !interactive {
 		// Agent-approved reads must stay within their requested bounds.
 		tab.grid.setContinuous(false)

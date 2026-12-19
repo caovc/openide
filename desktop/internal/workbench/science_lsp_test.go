@@ -172,14 +172,14 @@ func TestScienceEditorArkFollowsActiveSession(t *testing.T) {
 	dirB := filepath.Join(t.TempDir(), "ark-b")
 	s.client = clientA
 	s.rStarted = true
-	s.launcher = "/opt/a/Rscript"
+	s.launcher = rSessionStubLauncher(p, "a")
 	s.consoleIndex = integrations.ConsoleIndex{Members: []integrations.ConsoleMember{{Name: "demo"}}}
-	if !a.addScienceRSession(p, "/opt/b/Rscript") {
+	if !a.addScienceRSession(p, rSessionStubLauncher(p, "b")) {
 		t.Fatal("second session was rejected")
 	}
 	s.client = clientB
 	s.rStarted = true
-	s.launcher = "/opt/b/Rscript"
+	s.launcher = rSessionStubLauncher(p, "b")
 	s.consoleIndex = integrations.ConsoleIndex{Members: []integrations.ConsoleMember{{Name: "other"}}}
 	s.rSessions[0].arkDirectory = dirA
 	s.rSessions[1].arkDirectory = dirB
@@ -191,7 +191,7 @@ func TestScienceEditorArkFollowsActiveSession(t *testing.T) {
 		t.Fatalf("editor attach directory = %q, want %q", got, dirA)
 	}
 	if s.client != clientA || s.consoleIndex.Members[0].Name != "demo" || s.rSessions[1].away == nil ||
-		s.rSessions[1].away.consoleIndex.Members[0].Name != "other" || s.launcher != "/opt/a/Rscript" {
+		s.rSessions[1].away.consoleIndex.Members[0].Name != "other" || s.launcher != rSessionStubLauncher(p, "a") {
 		t.Fatal("switching attached the editor without keeping the other console index")
 	}
 
@@ -202,7 +202,7 @@ func TestScienceEditorArkFollowsActiveSession(t *testing.T) {
 		t.Fatalf("editor attach directory = %q, want %q", got, dirB)
 	}
 	if s.client != clientB || s.consoleIndex.Members[0].Name != "other" || s.rSessions[0].away == nil ||
-		s.rSessions[0].away.consoleIndex.Members[0].Name != "demo" || s.launcher != "/opt/b/Rscript" {
+		s.rSessions[0].away.consoleIndex.Members[0].Name != "demo" || s.launcher != rSessionStubLauncher(p, "b") {
 		t.Fatal("the second switch reused the first console index or launcher")
 	}
 	if clientA.ArtifactContext().Err() != nil || clientB.ArtifactContext().Err() != nil || len(s.rSessions) != 2 {

@@ -1,0 +1,43 @@
+package datasession
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func TestImportOptionsStayOnFileReads(t *testing.T) {
+	options := &ImportOptions{Header: false, NAStrings: []string{}, Delimiter: "\t", SampleRows: 5}
+	data, err := json.Marshal(Request{Op: "importPreview", Path: "a.tsv", Name: "d", ImportToken: 91, ImportOptions: options})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{`"header":false`, `"naStrings":[]`, `"delimiter":"\t"`, `"sampleRows":5`} {
+		if !strings.Contains(string(data), key) {
+			t.Fatalf("missing %s from %s", key, data)
+		}
+	}
+	if strings.Contains(string(data), "91") {
+		t.Fatalf("leaked desktop token: %s", data)
+	}
+	for _, op := range []string{"execute", "connectionPreview", "connectionImport", "connectionClose", "objects"} {
+		data, err := json.Marshal(Request{Op: op})
+		if err != nil || strings.Contains(string(data), "header") || strings.Contains(string(data), "naStrings") {
+			t.Fatalf("%s had file options: %s %v", op, data, err)
+		}
+	}
+	var r Response
+	err = json.Unmarshal([]byte(`{"ok":true,"connectionPreview":{"connection":17,"table":"data","sampled":1,"rows":[["",null]],"truncated":true}}`), &r)
+	sample := r.ConnectionPreview
+	if err != nil || sample == nil || sample.Connection != 17 || sample.Table != "data" || !sample.Truncated || sample.Sampled != 1 || len(sample.Rows) != 1 || len(sample.Rows[0]) != 2 || sample.Rows[0][0] == nil || *sample.Rows[0][0] != "" || sample.Rows[0][1] != nil {
+		t.Fatalf("sample lost empty or missing cells: %+v %v", sample, err)
+	}
+}
+
+func TestImportInterruptOnlyPreview(t *testing.T) {
+	for op, want := range map[string]bool{"importPreview": true, "connectionPreview": true, "importData": false, "connectionOpen": false, "connectionImport": false, "connectionClose": false} {
+		if (Request{Op: op}).interruptible() != want {
+			t.Fatalf("interruptibility of %s should be %v", op, want)
+		}
+	}
+}

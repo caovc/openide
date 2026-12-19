@@ -55,13 +55,7 @@ func (a *App) drawSciencePanels(c ui.C, p *project, pane string) {
 			a.scienceOutput(c, p, &s.panels.console, s.displayConsole(), "", a.toolTitle(catalog[catalogIndex[itemScience]]), i18n.Shared(a.language(), "desktop.science.panels.emptyConsole"))
 			if s.active() == &integrations.R {
 				ui.Divider(c)
-				a.scienceJobBar(c.Part("job"), p, func(req datasession.Request) {
-					c.After(func() {
-						if a.project == p && p.science.active() == &integrations.R {
-							a.sendScience(p, req)
-						}
-					})
-				})
+				a.scienceBackgroundJobs(c, p)
 			}
 			ui.Divider(c)
 			a.sciencePrompt(c, p)
@@ -141,8 +135,9 @@ func (a *App) submitSciencePrompt(p *project) {
 	}
 	// A trust prompt can outlive the draft. Keep it intact if the request is
 	// refused and never run a draft the user has since replaced.
+	generation := p.science.rGeneration
 	a.requireProjectTrust(p, func() {
-		if p != a.project || p.science.busy || !p.trust.allowed() || v.prompt.Text() != code ||
+		if p != a.project || p.science.rGeneration != generation || p.science.busy || !p.trust.allowed() || v.prompt.Text() != code ||
 			p.science.active() != provider || p.scienceProfile() != provider || v.prompt.GetEditor().CompositionActive() {
 			return
 		}

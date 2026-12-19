@@ -4,12 +4,15 @@
   "group": "工作台",
   "capability": "在标题栏一键切换 R 和 SAS 布局，分别配置面板、停靠位置与分隔条，按本地项目记住手动选择。",
   "owner": "OpenIDE",
-  "verification": "在 R 项目中移动日志、隐藏帮助、调整右栏宽度并保留控制台草稿。切换 SAS 布局，核对逻辑库、流程与任务、结果和日志。修改布局并切回 R，重开项目，检查两个布局互不覆盖。验证关闭项目后普通布局和插件位置不变。同时激活帮助面板和背景弹窗，检查侧栏间距、选中样式和较矮窗口的滚动与拖放。切换工作区并对照侧栏、菜单和标签的 R 控制台及 SAS 控制台名称和图标，确认系统终端保持独立。同时打开 SAS 逻辑库和 Git，缩短窗口并移动工具按钮，核对左右两侧选中态间距和拖放位置。",
+  "verification": "在 R 项目中移动日志、隐藏帮助、调整右栏宽度并保留控制台草稿。切换 SAS 布局，核对逻辑库、流程与任务、结果和日志。修改布局并切回 R，重开项目，检查两个布局互不覆盖。验证关闭项目后普通布局和插件位置不变。同时激活帮助面板和背景弹窗，检查侧栏间距、选中样式和较矮窗口的滚动与拖放。切换工作区并对照侧栏、菜单和标签的 R 控制台及 SAS 控制台名称和图标，确认系统终端保持独立。同时打开 SAS 逻辑库和 Git，缩短窗口并移动工具按钮，核对左右两侧选中态间距和拖放位置。打开会话、导入和后台作业面板，切换会话和解释器，确认图表、输入等待与结果都回到发起请求的会话。",
   "notes": "切换布局本身不执行脚本或终止当前进程。只有 Windows 能启动本地 SAS 会话。单文件和远程工作区不提供布局切换。",
   "macos": {
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_jobs_visual_test.go",
+      "desktop/internal/workbench/science_r_session_visual_test.go",
+      "desktop/internal/workbench/science_import_visual_test.go",
       "desktop/internal/workbench/science_layout.go",
       "desktop/internal/workbench/science_layout_test.go",
       "desktop/internal/workbench/science_workspace_visual_test.go",
@@ -37,6 +40,9 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_jobs_visual_test.go",
+      "desktop/internal/workbench/science_r_session_visual_test.go",
+      "desktop/internal/workbench/science_import_visual_test.go",
       "desktop/internal/workbench/science_layout.go",
       "desktop/internal/workbench/science_layout_test.go",
       "desktop/internal/workbench/science_workspace_visual_test.go",
@@ -64,6 +70,9 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_jobs_visual_test.go",
+      "desktop/internal/workbench/science_r_session_visual_test.go",
+      "desktop/internal/workbench/science_import_visual_test.go",
       "desktop/internal/workbench/science_layout.go",
       "desktop/internal/workbench/science_layout_test.go",
       "desktop/internal/workbench/science_workspace_visual_test.go",

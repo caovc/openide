@@ -65,7 +65,7 @@ func (a *App) drawScienceProfilePreview(c ui.C, p *project, id string, target *i
 		message = i18n.Shared(lang, "desktop.science.profilePreview.windowsOnly")
 		label = i18n.Shared(lang, "desktop.science.profilePreview.backToR")
 		icon = icons.Undo2
-	case p.science.client != nil:
+	case p.science.client != nil || len(p.science.rSessions) > 1:
 		message = i18n.SharedFormat(lang, "desktop.science.profilePreview.active", map[string]string{"name": p.science.active().Name})
 		label = i18n.SharedFormat(lang, "desktop.science.profilePreview.switchTo", map[string]string{"name": target.Name})
 		icon = icons.ArrowLeftRight
@@ -90,9 +90,10 @@ func (a *App) drawScienceProfilePreview(c ui.C, p *project, id string, target *i
 func (a *App) scienceProfilePreviewAction(p *project, target *integrations.Provider) func() {
 	s := &p.science
 	source, client, draft := s.active(), s.client, s.panels.prompt.Text()
+	generation := s.rGeneration
 	current := func() bool {
 		return a.canSwitchScienceProfile(p) && p.scienceProfile() == target && target != source &&
-			s.active() == source && s.client == client && s.panels.prompt.Text() == draft
+			s.rGeneration == generation && s.active() == source && s.client == client && s.panels.prompt.Text() == draft
 	}
 	return func() {
 		if !current() {

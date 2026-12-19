@@ -18,6 +18,7 @@ OpenIDE 是面向 **R 和 SAS 数据分析**的原生桌面 IDE。它沿用 Lith
 | R 调试 | 在项目内的 `.R` 或 `.Rscript` 脚本左侧设置断点，点击运行文件旁的调试按钮。使用原生调试窗口查看调用栈和变量、监视表达式和单步执行。需要 [R 插件 0.2.0 或更高版本](./integrations/r/language/README.md)。 |
 | R 会话 | 执行代码，在 R 控制台查看输出、消息和警告，检查变量、帮助和包文档。可加载和管理包，使用 `renv` 初始化环境、检查状态、生成快照和还原项目依赖。 |
 | 数据与输出 | 分页或连续滚动查看数据框，按列排序、筛选和复制数据。查看图表历史和 htmlwidgets，缺少内嵌网页支持时可用浏览器打开。 |
+| 导入与作业 | 在项目树或变量面板预览 CSV、Excel 和本地 SQLite 数据，核对 R 代码后导入。Excel 需要 `readxl`，SQLite 需要 `DBI` 和 `RSQLite`。可用独立进程运行项目脚本，再选择要带回当前会话的结果。 |
 | SAS | Windows 专用的 .NET 语言服务和执行服务。按本机 COM 位数选择 x64 或 x86。可浏览逻辑库、生成查询和分析程序、组织流程、检查日志和报表。实际 COM 连接仍需 Windows 环境验证。 |
 | AI 智能体 | 通过 [ACP](https://agentclientprotocol.com/) 接入 Codex 或 Claude Agent。需要单独安装对应的命令行工具并完成登录。 |
 

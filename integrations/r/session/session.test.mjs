@@ -2257,6 +2257,35 @@ test("renv profile that leaves the project is refused", t => {
   untouched();
 });
 
+test("renv profile rejects embedded and trailing NUL bytes without disclosing its contents", t => {
+  const { run, project, diagnostics } = fixture(t);
+  const renv = join(project, "renv");
+  const profile = join(renv, "profile");
+  mkdirSync(renv);
+  writeFileSync(join(renv, "activate.R"), "# stay\n");
+  for (const bytes of [Buffer.from("private-name\0private-tail\n"), Buffer.from("private-name\0\r\n")]) {
+    writeFileSync(profile, bytes);
+    const [started, libraries, init, state] = run(
+      { op: "start", mergeConsole: true }, { op: "renvLibraries" }, { op: "renvInit" },
+      execute('cat(Sys.getenv("RENV_PROFILE"))'),
+    );
+    const wire = JSON.stringify([started, libraries, init, state, diagnostics]);
+    assert.equal(wire.includes("private-name"), false);
+    assert.equal(wire.includes("private-tail"), false);
+    assert.ok(started.ok, started.error);
+    assert.match(started.output, /The renv profile must name one profile/);
+    for (const rejected of [libraries, init]) {
+      assert.equal(rejected.ok, false);
+      assert.match(rejected.error, /The renv profile must name one profile/);
+    }
+    assert.ok(state.ok, state.error);
+    assert.equal(state.output.trim(), "");
+    assert.equal(existsSync(join(renv, "profiles")), false);
+    assert.equal(existsSync(join(renv, "library")), false);
+    assert.deepEqual(readFileSync(profile), bytes);
+  }
+});
+
 test("renv external libraries are recorded without loading packages or creating missing paths", { timeout: 180000 }, t => {
   const { run, project, env } = fixture(t, "", { env: { RENV_PROFILE: "other" } });
   const root = dirname(project);
@@ -3367,6 +3396,39 @@ test("query code quotes names, missing values and sort keys without running", { 
   assert.doesNotMatch(output, /oops|nope/);
 });
 
+test("CSV import preserves long IDs, accepts a missing final newline and refuses unfinished quotes", async t => {
+  const { project, open } = fixture(t);
+  writeFileSync(join(project, "ids.csv"), 'id,n\n9007199254740993,"a""b"\n9223372036854775807,"two\nlines"');
+  const { send, stop } = open();
+  try {
+    const request = { path: "ids.csv", name: "ids" };
+    const preview = await send({ ...request, op: "importPreview" });
+    assert.ok(preview.ok, preview.error);
+    const expected = [["9007199254740993", 'a"b'], ["9223372036854775807", "two\nlines"]];
+    assert.deepEqual(preview.importPreview.rows, expected);
+    assert.match(preview.importPreview.code, /numerals = "no\.loss"/);
+    const copied = await send(execute(preview.importPreview.code + "; saved <- ids; rm(ids)"));
+    assert.ok(copied.ok, copied.error);
+    const imported = await send({ ...request, op: "importData" });
+    assert.ok(imported.ok, imported.error);
+    assert.equal(imported.importPreview.code, preview.importPreview.code);
+    assert.deepEqual((await send({ op: "table", name: "ids" })).table.rows, expected);
+    for (const end of ["\n", ""]) {
+      writeFileSync(join(project, "ids.csv"), 'id,n\n1,a\n2,"x\n3,c\n4,d' + end);
+      for (const op of ["importPreview", "importData"]) {
+        const refused = await send({ ...request, op, replace: true });
+        assert.equal(refused.ok, false);
+        assert.match(refused.error, /Cannot read the import file/);
+        assert.equal(refused.importPreview, undefined);
+        assert.equal(refused.imported, undefined);
+      }
+    }
+    assert.ok((await send(execute("stopifnot(identical(ids, saved))"))).ok);
+  } finally {
+    await stop();
+  }
+});
+
 test("CSV import preview quotes the read and does not assign until the name is free", { timeout: 40000 }, async t => {
   const { project, open } = fixture(t);
   const secret = "秘密不会进预览";
@@ -3472,6 +3534,8 @@ test("CSV import preview quotes the read and does not assign until the name is f
 
     const named = await send({ op: "importData", name: "净 额", ...typed });
     assert.ok(named.ok, named.error);
+    assert.ok(named.objects.some(x => x.name === "净 额" && x.table));
+    assert.deepEqual(named.consoleIndex.members.find(x => x.name === "净 额").fields, ["id", "净 额", "n"]);
     assert.match(named.importPreview.code, /^base::assign\("净 额", utils::read\.table\(/);
     const removed = await send(execute('rm(list = "净 额", envir = .GlobalEnv)'));
     assert.ok(removed.ok, removed.error);
@@ -3483,6 +3547,8 @@ test("CSV import preview quotes the read and does not assign until the name is f
     const clash = await send({ op: "importData", name: "scores", ...typed });
     assert.equal(clash.ok, false);
     assert.match(clash.error, /Object already exists/);
+    assert.equal(clash.errorCode, "importObjectExists");
+    assert.equal(clash.objects, undefined);
     const still = await send({ op: "table", name: "scores", limit: 1 });
     assert.equal(still.table.rows[0][0], "#keep");
     const broken = await send({ op: "importData", name: "scores", path: "bad.csv", replace: true, colClasses: typed.colClasses, naStrings: typed.naStrings });
@@ -3751,6 +3817,72 @@ ${names.map((name, i) => `<sheet name="${xmlText(name).replaceAll('"', "&quot;")
   writeFileSync(file, zipFiles(entries));
 }
 
+test("Excel whole-sheet imports check the full rectangle before allocating sparse columns", async t => {
+  const { project, open } = fixture(t);
+  const rows = [["a", "b", "c", "d", "e"], [1, 2, 3, 4, 5]];
+  const narrow = [["a"], [1]];
+  rows[200001] = narrow[200001] = [null, null, null, null, 15];
+  const wider = Array.from({ length: 32 }, () => [1]);
+  wider.push([2, "keep"]);
+  writeWorkbook(join(project, "sparse.xlsx"), { Wide: rows, Late: narrow, Wider: wider });
+  const { send, stop } = open();
+  try {
+    const request = { name: "sparse", path: "sparse.xlsx", sampleRows: 1 };
+    const preview = await send({ ...request, op: "importPreview" });
+    if (!preview.ok && /Install the readxl package/.test(preview.error || "")) {
+      return t.skip("optional readxl package unavailable");
+    }
+    assert.ok(preview.ok, preview.error);
+    assert.equal(preview.importPreview.sampled, 1);
+    for (const options of [{}, { header: false }, { colClasses: Array(5).fill("numeric") }, { sheet: "Late" }]) {
+      const refused = await send({ ...request, op: "importData", ...options });
+      assert.equal(refused.ok, false);
+      assert.match(refused.error, /1000000 cells/);
+      assert.equal(refused.imported, undefined);
+    }
+    const changedWidth = await send({ ...request, op: "importData", sheet: "Wider", header: false });
+    assert.equal(changedWidth.ok, false);
+    assert.match(changedWidth.error, /Select a range/);
+    const kept = await send({ op: "importData", name: "wider", path: request.path, sheet: "Wider",
+      header: false, range: "A1:B33" });
+    assert.ok(kept.ok, kept.error);
+    assert.deepEqual((await send({ op: "table", name: "wider", offset: 32 })).table.rows, [["2", "keep"]]);
+    const selected = await send({ ...request, op: "importData", range: "A1:E2" });
+    assert.ok(selected.ok, selected.error);
+    assert.equal(selected.importPreview.rowCount, 1);
+    assert.equal(selected.importPreview.columnCount, 5);
+  } finally {
+    await stop();
+  }
+});
+
+test("Excel import infers types beyond the first thousand rows without dropping text", async t => {
+  const { project, open } = fixture(t);
+  writeWorkbook(join(project, "labels.xlsx"), {
+    IDs: [["id"], ...Array.from({ length: 1000 }, (_, i) => [i + 1]), ["MISSING_TOKEN"]],
+  });
+  const { send, stop } = open();
+  try {
+    const request = { name: "labels", path: "labels.xlsx", sampleRows: 3 };
+    const preview = await send({ ...request, op: "importPreview" });
+    if (!preview.ok && /Install the readxl package/.test(preview.error || "")) {
+      return t.skip("optional readxl package unavailable");
+    }
+    assert.ok(preview.ok, preview.error);
+    assert.equal(preview.importPreview.sampled, 3);
+    const imported = await send({ ...request, op: "importData" });
+    assert.ok(imported.ok, imported.error);
+    const last = await send({ op: "table", name: "labels", offset: 1000 });
+    assert.deepEqual(last.table.rows, [["MISSING_TOKEN"]]);
+    assert.equal(imported.importPreview.code, preview.importPreview.code);
+    assert.match(preview.importPreview.code, /guess_max = 1048576/);
+    const copied = await send(execute("saved <- labels; " + preview.importPreview.code + "; stopifnot(identical(labels, saved))"));
+    assert.ok(copied.ok, copied.error);
+  } finally {
+    await stop();
+  }
+});
+
 test("Excel import reads the chosen sheet and range without assigning the preview", { timeout: 40000 }, async t => {
   const { project, open } = fixture(t);
   const secret = "秘密不会进预览";
@@ -3769,6 +3901,7 @@ test("Excel import reads the chosen sheet and range without assigning the previe
   });
   const wide = Array.from({ length: 257 }, (_, i) => "c" + i);
   writeWorkbook(join(project, "wide.xlsx"), { Wide: [wide, wide.map(() => 1)] });
+  writeWorkbook(join(project, "late.xlsx"), { Late: [["score"], [1], [2], [secret]] });
   writeFileSync(join(project, "fake.xlsx"), secret);
   writeFileSync(join(project, "fake.xls"), secret);
   writeFileSync(join(project, "macro.xlsm"), secret);
@@ -3790,6 +3923,15 @@ test("Excel import reads the chosen sheet and range without assigning the previe
     ));
     assert.equal(hidden.ok, true, hidden.error);
     assert.equal(hidden.output.replaceAll("\r\n", "\n").trim(), "FALSE");
+    // Even with readxl hidden, oversized rectangles must fail before a
+    // workbook reader can allocate the requested cells.
+    for (const [range, reason] of [["A1:IW2", /exceeds 256 columns/],
+      ["A1:B500001", /exceeds 1000000 cells/], ["A1:", /Invalid Excel range/]]) {
+      const refused = await send({ op: "importPreview", path: "scores.xlsx", range, sampleRows: 1 });
+      assert.equal(refused.ok, false, range);
+      assert.match(refused.error, reason);
+      assert.equal(refused.importPreview, undefined);
+    }
     const missing = await send({ op: "importPreview", name: "scores", path: "fake.xlsx" });
     assert.equal(missing.ok, false);
     assert.match(missing.error, /Install the readxl package and restart R/);
@@ -3819,7 +3961,7 @@ test("Excel import reads the chosen sheet and range without assigning the previe
     assert.equal(first.importPreview.sampled, 1);
     assert.equal(first.importPreview.truncated, false);
     assert.equal(first.importPreview.code,
-      'scores <- base::as.data.frame(readxl::read_excel("scores.xlsx", col_names = TRUE, na = c("NA"), trim_ws = FALSE, progress = FALSE, .name_repair = "minimal"), optional = TRUE, stringsAsFactors = FALSE)');
+      'scores <- base::as.data.frame(readxl::read_excel("scores.xlsx", col_names = TRUE, guess_max = 1048576, na = c("NA"), trim_ws = FALSE, progress = FALSE, .name_repair = "minimal"), optional = TRUE, stringsAsFactors = FALSE)');
 
     const named = await send({
       op: "importPreview", name: "scores", path: "scores.xlsx", sheet: "净 额", sampleRows: 2, ...typed,
@@ -3860,6 +4002,22 @@ test("Excel import reads the chosen sheet and range without assigning the previe
     assert.deepEqual(ranged.importPreview.rows, [["#keep", "10", " O'Brien"]]);
     assert.match(ranged.importPreview.code, /range = "A1:C4"/);
     assert.doesNotMatch(ranged.importPreview.code, /\$|n_max/);
+
+    // readxl ignores n_max for an explicit range. Only the first data
+    // row and the lookahead row are valid numbers here. Importing the
+    // full rectangle must still reject the conversion in its final row.
+    for (const [header, range] of [[true, "A1:A4"], [false, "A2:A4"]]) {
+      const selection = { name: "late", path: "late.xlsx", range, header, sampleRows: 1, colClasses: ["numeric"] };
+      const sampled = await send({ ...selection, op: "importPreview" });
+      assert.ok(sampled.ok, sampled.error);
+      assert.equal(sampled.importPreview.truncated, true);
+      assert.deepEqual(sampled.importPreview.rows, [["1"]]);
+      assert.ok(sampled.importPreview.code.includes('range = "' + range + '"'));
+      const all = await send({ ...selection, op: "importData" });
+      assert.equal(all.ok, false);
+      assert.match(all.error, /Cannot read the import file/);
+      assert.equal(all.imported, undefined);
+    }
 
     const keptMarker = await send({
       op: "importPreview", name: "labels", path: "scores.xlsx", sheet: "净 额",
@@ -4550,6 +4708,254 @@ test("job import copies only listed names into the foreground", { timeout: 45000
   if (slowPid) assert.throws(() => process.kill(slowPid, 0));
   const dumped = replies.map(reply => JSON.stringify(reply)).join("\n") + session.stderr();
   assert.equal(dumped.includes("secret-value-token"), false);
+});
+
+test("job polling and cancellation detect unreaped Linux children and reused PIDs",
+  { skip: process.platform !== "linux" || !existsSync("/proc/self/stat"), timeout: 45000 }, t => {
+    const { project, output } = fixture(t);
+    writeFileSync(join(output, "session.R"), readFileSync(service));
+    writeFileSync(join(project, "kernel.R"), String.raw`
+      local({
+        dir <- Sys.getenv("OPENIDE_ARK_SESSION_DIR")
+        source(file.path(dir, "session.R"), local = new.env(parent = baseenv()))
+        api <- environment(getOption("openide.ark.dispatch"))
+        # Keep this parent in charge of waitpid. Only collect after the
+        # session has observed the exited child and removed its PID file.
+        check <- function(cancel) {
+          child <- parallel::mcparallel(Sys.sleep(60), silent = TRUE, mc.set.seed = FALSE)
+          on.exit({
+            tools::pskill(child$pid, tools::SIGKILL)
+            suppressWarnings(parallel::mccollect(child))
+          })
+          path <- file.path("/proc", child$pid, "stat")
+          stat <- function() strsplit(sub("^.*\\) ", "", readLines(path, n = 1L)), " ", fixed = TRUE)[[1L]]
+          start <- stat()[[20L]]
+          job <- list(id = 1L, state = "running", pid = child$pid, pidStart = start,
+                      pidfile = file.path(dir, "child.pid"), exit = file.path(dir, "child.exit"))
+          writeLines(as.character(child$pid), job$pidfile)
+          writeLines("0", job$exit)
+          stopifnot(api$job_reap(job)$state == "running", file.exists(job$pidfile))
+          if (cancel) {
+            stale <- job
+            stale$pidStart <- paste0(start, "0")
+            stopifnot(api$job_reap(stale)$state == "finished")
+            api$job_cancel(stale)
+            stopifnot(stat()[[1L]] != "Z")
+            writeLines(as.character(child$pid), job$pidfile)
+            result <- api$job_cancel(job)
+            stopifnot(result$state == "cancelled", !file.exists(job$exit))
+          } else {
+            tools::pskill(child$pid, tools::SIGKILL)
+            deadline <- proc.time()[[3L]] + 5
+            while (stat()[[1L]] != "Z") {
+              if (proc.time()[[3L]] > deadline) stop("child still running")
+              Sys.sleep(0.01)
+            }
+            result <- api$job_reap(job)
+            stopifnot(result$state == "finished")
+          }
+          stopifnot(stat()[[1L]] == "Z", !result$alive, !file.exists(job$pidfile))
+        }
+        check(FALSE)
+        check(TRUE)
+      })
+    `);
+    const result = spawnSync("Rscript", ["--vanilla", "kernel.R"], {
+      cwd: project, encoding: "utf8", timeout: 30000,
+      env: { ...process.env, OPENIDE_ARK_SESSION_DIR: output },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+  });
+
+test("job transfers leave Ark password bindings private in both directions", { timeout: 45000 }, t => {
+  const { project, output } = fixture(t);
+  t.after(() => releaseJobPids(output));
+  writeFileSync(join(output, "session.R"), readFileSync(service));
+  writeFileSync(join(project, "result.R"), [
+    'stopifnot(!exists("pin", envir = globalenv(), inherits = FALSE))',
+    "pin <- 1L",
+    "score <- 2L",
+    "",
+  ].join("\n"));
+  // Keep the fake password prompt and its stand-in reply in this Rscript process.
+  writeFileSync(join(project, "kernel.R"), String.raw`
+    local({
+      dir <- Sys.getenv("OPENIDE_ARK_SESSION_DIR")
+      options(askpass = function(prompt) { .ps.ui.askForPassword(prompt) })
+      base::source(file.path(dir, "session.R"), local = base::new.env(parent = base::baseenv()))
+      marker <- paste0("private-", basename(tempfile()))
+      unlockBinding("readline", baseenv())
+      assign("readline", function(prompt) paste0("~", marker, "~"), envir = baseenv())
+      lockBinding("readline", baseenv())
+      id <- 0L
+      submit <- function(op, ...) {
+        id <<- id + 1L
+        req <- list(id = id, op = op, ...)
+        jsonlite::write_json(req, file.path(dir, "request.json"), auto_unbox = TRUE)
+        base::getOption("openide.ark.dispatch")()
+        raw <- readLines(file.path(dir, "response.json"), warn = FALSE)
+        stopifnot(!grepl(marker, raw, fixed = TRUE))
+        reply <- jsonlite::parse_json(raw, simplifyVector = FALSE)
+        stopifnot(reply$ok)
+        reply
+      }
+      stored <- submit("execute", code = 'pin <- getOption("askpass")("test")', interactiveInput = TRUE)
+      stopifnot(identical(get("pin", envir = .GlobalEnv), marker))
+      start <- submit("jobStart", path = "result.R", names = list("pin"))
+      stopifnot(!start$jobSupply$supplied, start$jobSupply$objects[[1L]]$kind == "private")
+      job <- start$job
+      deadline <- proc.time()[[3L]] + 10
+      while (job$state == "running") {
+        if (proc.time()[[3L]] > deadline) stop("job still running")
+        Sys.sleep(0.02)
+        job <- submit("jobStatus", job = job$id)$job
+      }
+      stopifnot(job$state == "finished")
+      preview <- submit("jobImport", job = job$id, plan = TRUE, names = list("pin"))
+      stopifnot(isTRUE(preview$jobImport$objects[[1L]]$protected))
+      copy <- submit("jobImport", job = job$id, names = list("pin", "score"), expectedConflicts = list("pin"))
+      stopifnot(!copy$jobImport$objects[[1L]]$copied, copy$jobImport$objects[[2L]]$copied,
+                length(copy$jobImport$copiedObjects) == 1L, copy$jobImport$copiedObjects[[1L]]$name == "score",
+                identical(get("pin", envir = .GlobalEnv), marker), identical(get("score", envir = .GlobalEnv), 2L))
+    }, envir = new.env(parent = baseenv()))
+  `);
+  const result = spawnSync("Rscript", ["--vanilla", "kernel.R"], {
+    cwd: project, encoding: "utf8", timeout: 30000,
+    env: { ...process.env, OPENIDE_ARK_SESSION_DIR: output, OPENIDE_ARK_PASSWORD_TOKEN: "isolated" },
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, "");
+});
+
+test("job cancellation discards transfer files but retains the last progress and log", { timeout: 45000 }, async t => {
+  const { project, output, open } = fixture(t);
+  t.after(() => releaseJobPids(output));
+  writeFileSync(join(project, "wait.R"), [
+    "stopifnot(input == 42L)",
+    'message("input received")',
+    "jobSetProgress(17L)",
+    "Sys.sleep(120)",
+    "",
+  ].join("\n"));
+  const session = open();
+  const send = request => session.send(request);
+  try {
+    const made = await send(execute("input <- 42L"));
+    assert.equal(made.ok, true, made.error);
+    const start = await send({ op: "jobStart", path: "wait.R", names: ["input"] });
+    assert.equal(start.ok, true, start.error);
+    const job = start.job.id;
+    await waitJobProgress(send, job, 17);
+    const file = ext => join(output, `job-${job}.${ext}`);
+    assert.ok(readFileSync(file("input")).length > 0);
+    const pid = Number(readFileSync(file("pid"), "utf8"));
+    const stop = await send({ op: "jobCancel", job });
+    assert.equal(stop.ok, true, stop.error);
+    assert.equal(stop.job.state, "cancelled");
+    assert.equal(stop.job.alive, false);
+    assert.throws(() => process.kill(pid, 0));
+    for (const ext of ["pid", "input", "objects", "values", "exit"]) {
+      assert.equal(existsSync(file(ext)), false, ext);
+    }
+    const status = await send({ op: "jobStatus", job });
+    assert.equal(status.job.progress, 17);
+    assert.match(status.job.log, /input received/);
+    assert.deepEqual((await send({ op: "jobCancel", job })).job, status.job);
+    assert.equal((await send({ op: "jobImport", job, plan: true })).ok, false);
+    assert.equal((await send(execute("stopifnot(input == 42L)"))).ok, true);
+  } finally {
+    await session.stop();
+  }
+});
+
+test("job log retains the final error after verbose output", { timeout: 45000 }, async t => {
+  const { project, output, open } = fixture(t);
+  t.after(() => releaseJobPids(output));
+  writeFileSync(join(project, "verbose.R"), [
+    'cat(strrep("正在计算", 30000L), "\\n", sep = "")',
+    'stop("模型未收敛")',
+    "",
+  ].join("\n"));
+  const session = open();
+  const send = request => session.send(request);
+  try {
+    const start = await send({ op: "jobStart", path: "verbose.R" });
+    assert.equal(start.ok, true, start.error);
+    const job = await settleJob(send, start.job);
+    assert.equal(job.state, "failed");
+    assert.ok(Buffer.byteLength(job.log) <= 256 * 1024 + 4);
+    assert.match(job.log.slice(0, 8), /^…\r?\n/);
+    assert.match(job.log.slice(-64), /模型未收敛/);
+    assert.doesNotMatch(job.log.slice(0, 16), /[?�]/);
+  } finally {
+    await session.stop();
+  }
+});
+
+test("job import rechecks only the explicitly confirmed conflicts before any assignment", { timeout: 45000 }, async t => {
+  const { project, output, open } = fixture(t);
+  t.after(() => releaseJobPids(output));
+  writeFileSync(join(project, "results.R"), "first <- 11L\nsecond <- 22L\nthird <- 33L\n");
+  const session = open();
+  const send = request => session.send(request);
+  try {
+    const start = await send({ op: "jobStart", path: "results.R" });
+    assert.equal(start.ok, true, start.error);
+    const job = await settleJob(send, start.job);
+    assert.equal(job.state, "finished", job.log);
+    const request = { op: "jobImport", job: job.id, names: ["first", "second"] };
+    const preview = await send({ ...request, plan: true });
+    assert.equal(preview.ok, true, preview.error);
+    assert.equal(preview.jobImport.conflicts, 0);
+    assert.equal((await send(execute("second <- -1L"))).ok, true);
+
+    const changed = await send({ ...request, expectedConflicts: [] });
+    assert.equal(changed.ok, false, "An intervening foreground assignment needs a new preview");
+    assert.equal(changed.errorCode, "jobConflictsChanged");
+    for (const expectedConflicts of [null, {}, [true], ["third"], ["second", "second"]]) {
+      const bad = await send({ ...request, expectedConflicts });
+      assert.equal(bad.ok, false, JSON.stringify(expectedConflicts));
+      assert.equal(bad.jobImport, undefined);
+    }
+    const untouched = await send(execute("stopifnot(!exists('first'), second == -1L, !exists('third'))"));
+    assert.equal(untouched.ok, true, untouched.error);
+
+    const confirmed = await send({ ...request, expectedConflicts: ["second"] });
+    assert.equal(confirmed.ok, true, confirmed.error);
+    assert.deepEqual(confirmed.jobImport.objects.map(item => item.copied), [true, true]);
+    assert.deepEqual(confirmed.jobImport.copiedObjects.map(item => item.name), ["first", "second"]);
+    assert.equal(confirmed.jobImport.copiedObjects[1].type, "integer");
+    assert.equal(confirmed.objects, undefined);
+    const verify = await send(execute("stopifnot(first == 11L, second == 22L, !exists('third'))"));
+    assert.equal(verify.ok, true, verify.error);
+    const fresh = await send({ ...request, names: ["third"], expectedConflicts: [] });
+    assert.equal(fresh.ok, true, fresh.error);
+    assert.equal(fresh.jobImport.imported, true);
+    assert.deepEqual(fresh.jobImport.copiedObjects.map(item => item.name), ["third"]);
+
+    assert.equal((await send(execute("rm(first)"))).ok, true);
+    const lost = await send({ ...request, expectedConflicts: ["first", "second"] });
+    assert.equal(lost.ok, false, "A stale replacement plan must fail even if a conflict disappeared");
+    assert.equal(lost.errorCode, "jobConflictsChanged");
+    assert.equal((await send(execute("stopifnot(!exists('first'))"))).ok, true);
+    const protect = await send(execute([
+      "reads <- 0L",
+      "rm(second)",
+      "makeActiveBinding('first', function() { reads <<- reads + 1L }, .GlobalEnv)",
+      "delayedAssign('second', { reads <- reads + 1L; 8L })",
+      "lockBinding('third', .GlobalEnv)",
+    ].join("\n")));
+    assert.equal(protect.ok, true, protect.error);
+    const blocked = await send({ op: "jobImport", job: job.id, plan: true });
+    assert.equal(blocked.ok, true, blocked.error);
+    assert.equal(blocked.jobImport.conflicts, 3);
+    assert.ok(blocked.jobImport.objects.every(item => item.protected));
+    assert.equal((await send(execute("stopifnot(reads == 0L)"))).ok, true);
+  } finally {
+    await session.stop();
+  }
 });
 
 test("job progress records a percent without copying objects or loading history", { timeout: 45000 }, async t => {
@@ -5359,6 +5765,196 @@ test("sqlite connection previews a quoted query without keeping the password or 
   } finally {
     await session.stop();
   }
+});
+
+test("sqlite mixed numeric and text values survive preview, import and copied code", async t => {
+  const { open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    const setup = await send(execute([
+      'local({',
+      '  db <- DBI::dbConnect(RSQLite::SQLite(), "items.sqlite")',
+      '  on.exit(DBI::dbDisconnect(db))',
+      '  DBI::dbExecute(db, "CREATE TABLE ambiguous(id INTEGER)")',
+      '  DBI::dbExecute(db, "INSERT INTO ambiguous VALUES(1),(2),(\'sku-01\'),(zeroblob(3))")',
+      '  DBI::dbExecute(db, "CREATE TABLE money(id INTEGER, amount REAL)")',
+      '  DBI::dbExecute(db, "INSERT INTO money VALUES(42,1),(\'sku-01\',\'notNumeric\'),(43,3),(NULL,NULL)")',
+      '  DBI::dbExecute(db, "INSERT INTO money VALUES(1,1.0000000000000002),(2,1.7976931348623157e308),(3,1e400),(4,-1e400)")',
+      '  DBI::dbExecute(db, "CREATE TABLE embedded(label TEXT)")',
+      '  DBI::dbExecute(db, "INSERT INTO embedded VALUES(\'a\'),(\'b\'),(\'abc\'||char(0)||\'def\')")',
+      '})',
+    ].join("\n")));
+    if (!setup.ok && /there is no package called .RSQLite./.test(setup.error || "")) {
+      return t.skip("optional RSQLite package unavailable");
+    }
+    assert.ok(setup.ok, setup.error);
+    const opened = await send({ op: "connectionOpen", path: "items.sqlite" });
+    assert.ok(opened.ok, opened.error);
+    const request = { connection: 1, table: "money", name: "items" };
+    const preview = await send({ ...request, op: "connectionPreview" });
+    assert.ok(preview.ok, preview.error);
+    const expected = [["42", "1.0"], ["sku-01", "notNumeric"], ["43", "3.0"], [null, null],
+      ["1", "1.0000000000000002"], ["2", "1.7976931348623157e+308"], ["3", "Inf"], ["4", "-Inf"]];
+    assert.deepEqual(preview.connectionPreview.rows, expected);
+    assert.deepEqual(preview.connectionPreview.textColumns, ["id", "amount"]);
+    const imported = await send({ ...request, op: "connectionImport" });
+    assert.ok(imported.ok, imported.error);
+    assert.deepEqual((await send({ op: "table", name: "items" })).table.rows, expected);
+    const copied = await send(execute("saved <- items; " + preview.connectionPreview.code +
+      "; stopifnot(identical(items, saved), identical(as.numeric(items$amount[4:8]), c(NA_real_, 1 + .Machine$double.eps, .Machine$double.xmax, Inf, -Inf)))"));
+    assert.ok(copied.ok, copied.error);
+    // A BLOB after the first two records normally raises a driver warning
+    // and is returned as zero. No path may publish this lossy conversion.
+    // A TEXT cell with an embedded NUL is silently cut short by RSQLite.
+    for (const table of ["ambiguous", "embedded"]) {
+      const bad = { ...request, name: table, table };
+      const sampled = await send({ ...bad, op: "connectionPreview", limit: 1 });
+      assert.ok(sampled.ok, sampled.error);
+      for (const op of ["connectionPreview", "connectionImport"]) {
+        const rejected = await send({ ...bad, op });
+        assert.equal(rejected.ok, false);
+        assert.match(rejected.error, table === "embedded" ? /embedded NUL/ : /without loss/);
+        assert.equal(rejected.connectionPreview, undefined);
+        assert.equal(rejected.imported, undefined);
+      }
+      const refused = await send(execute(sampled.connectionPreview.code));
+      assert.equal(refused.ok, false);
+      if (table === "embedded") assert.match(refused.error, /embedded NUL/);
+      assert.ok((await send(execute('stopifnot(!exists("' + table + '", inherits = FALSE))'))).ok);
+    }
+  } finally {
+    await stop();
+  }
+});
+
+test("sqlite keeps signed integers exact and rejects a changed schema before import", { timeout: 40000 }, async t => {
+  const { open } = fixture(t);
+  const { send, stop } = open();
+  const values = ["42", null, "2147483648", "9007199254740993", "9223372036854775807",
+    "-9223372036854775808", "-2147483648", "-9007199254740993", "0"];
+  const write = sql => execute([
+    'local({',
+    '  db <- DBI::dbConnect(RSQLite::SQLite(), "ids.sqlite")',
+    '  on.exit(DBI::dbDisconnect(db))',
+    ...sql.map(statement => '  DBI::dbExecute(db, ' + JSON.stringify(statement) + ')'),
+    '})',
+  ].join("\n"));
+  const connect = { op: "connectionOpen", path: "ids.sqlite" };
+  const preview = { op: "connectionPreview", connection: 1, table: "ids", name: "records" };
+  try {
+    const setup = await send(write([
+      'CREATE TABLE ids (counter INTEGER, "wide id" INTEGER)',
+      'INSERT INTO ids VALUES ' + values.map((value, i) => "(" + (i + 1) + "," + (value ?? "NULL") + ")").join(","),
+    ]));
+    if (!setup.ok && /there is no package called .RSQLite./.test(setup.error || "")) {
+      return t.skip("optional RSQLite package unavailable");
+    }
+    assert.ok(setup.ok, setup.error);
+    const opened = await send(connect);
+    assert.ok(opened.ok, opened.error);
+    const full = await send(preview);
+    assert.ok(full.ok, full.error);
+    assert.deepEqual(full.connectionPreview.rows, values.map((value, i) => [String(i + 1), value]));
+    assert.deepEqual(full.connectionPreview.textColumns, ["wide id"]);
+    assert.deepEqual(full.connectionPreview.columns.map(column => column.type), ["integer", "character"]);
+    const short = await send({ ...preview, limit: 1 });
+    assert.ok(short.ok, short.error);
+    assert.deepEqual(short.connectionPreview.rows, [["1", "42"]]);
+    // The minimum signed 64-bit integer is outside the sample. A copied
+    // expression must protect it too, without coercing the counter column.
+    const copied = await send(execute(short.connectionPreview.code + "; saved <- records; rm(records)"));
+    assert.ok(copied.ok, copied.error);
+    const imported = await send({ ...preview, op: "connectionImport" });
+    assert.ok(imported.ok, imported.error);
+    assert.deepEqual(imported.importPreview.textColumns, ["wide id"]);
+    assert.equal(imported.importPreview.code, full.connectionPreview.code);
+    const inspected = await send(execute('stopifnot(identical(records, saved), is.integer(records[[1]]), is.character(records[[2]])); cat(jsonlite::toJSON(records[[2]], na = "null"))'));
+    assert.ok(inspected.ok, inspected.error);
+    assert.deepEqual(JSON.parse(inspected.output), values);
+    const changed = await send(write(["ALTER TABLE ids ADD COLUMN extra TEXT"]));
+    assert.ok(changed.ok, changed.error);
+    const stale = await send({ ...preview, op: "connectionImport", replace: true });
+    assert.equal(stale.ok, false);
+    assert.equal(stale.errorCode, "connectionSchemaChanged");
+    assert.equal(stale.imported, undefined);
+    assert.equal(stale.objects, undefined);
+    assert.ok((await send(execute("stopifnot(identical(records, saved))"))).ok);
+    assert.match((await send(preview)).error, /Unknown connection/);
+    const reopened = await send(connect);
+    assert.ok(reopened.ok, reopened.error);
+    const fresh = await send({ ...preview, connection: reopened.connection.id });
+    assert.ok(fresh.ok, fresh.error);
+    assert.equal(fresh.connectionPreview.columns[2].name, "extra");
+  } finally {
+    await stop();
+  }
+});
+
+test("sqlite import checks the live catalog, size and destination before assigning", { timeout: 40000 }, t => {
+  const { run } = fixture(t);
+  const load = { op: "connectionImport", connection: 1, table: 'a"b', name: "净 额" };
+  const [setup, opened, preview, clash, kept, blocked, unknown, injected, tooLong, tooBig, tooBigToPreview,
+    replaced, assigned, closed, expired] = run(
+    execute([
+      'assign("净 额", 42); locked <- 1; lockBinding("locked", .GlobalEnv)',
+      'local({',
+      '  con <- DBI::dbConnect(RSQLite::SQLite(), "sales.sqlite")',
+      '  on.exit(DBI::dbDisconnect(con))',
+      '  DBI::dbWriteTable(con, \'a"b\', data.frame(id = 1:3, label = c("α", NA, "β")))',
+      '  DBI::dbExecute(con, "CREATE TABLE huge AS SELECT zeroblob(9000000) AS payload")',
+      '  DBI::dbWriteTable(con, "long", data.frame(id = seq_len(100001L)))',
+      '})',
+    ].join("\n")),
+    { op: "connectionOpen", path: "sales.sqlite" },
+    { ...load, op: "connectionPreview", limit: 1 },
+    load,
+    execute('cat(get("净 额"))'),
+    { ...load, name: "locked", replace: true },
+    { ...load, name: "missing", table: 'a"b; DROP TABLE huge' },
+    { ...load, name: "injected", sql: "SELECT 42" },
+    { ...load, table: "long", replace: true },
+    { ...load, table: "huge", replace: true },
+    { ...load, op: "connectionPreview", table: "huge", limit: 1 },
+    { ...load, replace: true },
+    execute('cat(nrow(get("净 额")), get("净 额")$label[[3L]], exists("con", inherits=FALSE), sep="|")'),
+    { op: "connectionClose", connection: 1 },
+    { ...load, name: "after" },
+  );
+  if (!setup.ok && /there is no package called .RSQLite./.test(setup.error || "")) {
+    return t.skip("optional RSQLite package unavailable");
+  }
+  assert.ok(setup.ok, setup.error);
+  assert.ok(opened.ok, opened.error);
+  assert.ok(preview.ok, preview.error);
+  assert.equal(preview.connectionPreview.sampled, 1);
+  assert.equal(preview.connectionPreview.truncated, true);
+  assert.match(preview.connectionPreview.code, /^base::assign\("净 额", local\(/);
+  assert.doesNotMatch(preview.connectionPreview.code, /LIMIT/);
+  assert.equal(clash.errorCode, "importObjectExists");
+  assert.equal(kept.output, "42");
+  assert.match(blocked.error, /Cannot replace this binding/);
+  assert.match(unknown.error, /Unknown table/);
+  assert.match(injected.error, /does not evaluate submitted code/);
+  for (const refused of [tooLong, tooBig]) {
+    assert.equal(refused.errorCode, "connectionImportLimit");
+  }
+  assert.match(tooBigToPreview.error, /preview exceeds 8 MiB/);
+  for (const refused of [clash, blocked, unknown, injected, tooLong, tooBig, tooBigToPreview, expired]) {
+    assert.equal(refused.ok, false);
+    assert.equal(refused.imported, undefined);
+    assert.equal(refused.objects, undefined);
+    assert.equal(refused.connectionPreview, undefined);
+  }
+  assert.ok(replaced.ok, replaced.error);
+  assert.equal(replaced.imported, "净 额");
+  assert.equal(replaced.importPreview.rowCount, 3);
+  assert.equal(replaced.importPreview.columnCount, 2);
+  assert.equal(replaced.importPreview.code, preview.connectionPreview.code);
+  assert.equal(replaced.importPreview.rows, undefined);
+  assert.ok(replaced.objects.some(x => x.name === "净 额" && x.rows === 3));
+  assert.equal(assigned.output, "3|β|FALSE");
+  assert.ok(closed.ok, closed.error);
+  assert.match(expired.error, /Unknown connection/);
 });
 
 test("Quarto chunk source returns one closed R chunk without running neighbors", { timeout: 40000 }, async t => {

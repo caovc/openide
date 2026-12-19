@@ -2,17 +2,17 @@ package workbench
 
 import (
 	"errors"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
-	"github.com/caovc/openide/desktop/internal/icons"
-	"github.com/caovc/openide/desktop/internal/treelist"
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/ui"
 )
@@ -24,41 +24,67 @@ var scienceJobToken atomic.Uint64
 const (
 	scienceJobImportNameLimit = 64
 	scienceJobPreviewVisible  = 4
+	scienceJobHistoryLimit    = 8 // The session retains the eight most recent jobs.
+	scienceJobRefreshInterval = time.Second
 )
 
-// scienceJobs is the one background job this console is showing. The percent,
-// elapsed milliseconds, and log text come from jobStatus. A start reply's
-// elapsed and log are not shown. An empty log is blank. A missing log is not
-// painted as a line, and elapsed is never read from the log. A rerun uses
-// jobRerun and does not copy objects or take a foreground name list. A
-// finished or failed job can list its names. Copy sends only the checked
-// names. A running job is not copied. Start runs one project script and sends
-// only the checked foreground names. Nothing in that list is checked until
-// the user checks it.
+// A console keeps one visible job and a bounded picker of previous runs.
+// Keep only identifiers and titles for previous runs. Their output and
+// results are requested from the owning R session when selected again.
 type scienceJobs struct {
-	current   *datasession.ScienceJob
-	token     uint64
-	names     []scienceJobPreviewName
-	pending   []string
-	truncated bool
-	nextName  int
-	list      ui.ListState
-	logLines  []string
-	logList   ui.ListState
+	open        bool
+	current     *datasession.ScienceJob
+	recent      []scienceJobRef
+	token       uint64
+	switching   int
+	nextPoll    time.Duration
+	paused      bool
+	firstStatus bool
+	failure     string
 
-	script     ui.Field
-	supply     []scienceJobPreviewName
-	nextSupply int
-	supplyList ui.ListState
+	logText  string
+	logLines []string
+	logList  ui.ListState
+
+	script, directory  ui.Field
+	supply             []scienceJobPreviewName
+	supplySource       []datasession.Object
+	nextSupply, inputs int
+	supplyCatalog      scienceCatalog[scienceJobPreviewName]
+	supplyReport       scienceJobTransfer
+
+	names                         []scienceJobPreviewName
+	pending                       []string
+	truncated, previewed, replace bool
+	nextName, chosen, conflicts   int
+	resultsCatalog                scienceCatalog[scienceJobPreviewName]
+	copyReport                    scienceJobTransfer
 }
 
-// scienceJobPreviewName is one name from a jobImport preview. id is local to
-// this list. The session name is not used as a row key.
+type scienceJobRef struct {
+	id   int
+	name string
+}
+
+type scienceJobTransfer struct {
+	copied, total int
+}
+
+// The row key belongs to this list, so the same binding in the input
+// and output lists can have different checks and transfer outcomes.
 type scienceJobPreviewName struct {
-	id       int
-	name     string
-	conflict bool
-	chosen   bool
+	id                        int
+	name                      string
+	conflict, chosen, blocked bool
+	attempted, copied         bool
+}
+
+func isScienceJobRequest(req datasession.Request) bool {
+	switch req.Op {
+	case "jobStart", "jobStatus", "jobCancel", "jobRerun", "jobImport":
+		return true
+	}
+	return false
 }
 
 func cloneScienceJob(job *datasession.ScienceJob) *datasession.ScienceJob {
@@ -78,13 +104,53 @@ func cloneScienceJob(job *datasession.ScienceJob) *datasession.ScienceJob {
 }
 
 func (s *scienceState) jobStatusRequest() (datasession.Request, bool) {
-	if s == nil || s.jobs.current == nil || s.jobs.current.ID <= 0 {
+	if s == nil || s.jobs.token != 0 || s.jobs.current == nil || s.jobs.current.ID <= 0 {
 		return datasession.Request{}, false
 	}
 	s.jobs.token = scienceJobToken.Add(1)
 	return datasession.Request{
 		Op: "jobStatus", Job: s.jobs.current.ID, Silent: true, JobToken: s.jobs.token,
 	}, true
+}
+
+func (s *scienceState) jobCancelRequest() (datasession.Request, bool) {
+	if s == nil || s.busy || s.active() != &integrations.R || s.jobs.current == nil ||
+		s.jobs.current.State != "running" {
+		return datasession.Request{}, false
+	}
+	req, ok := s.jobStatusRequest()
+	if !ok {
+		return datasession.Request{}, false
+	}
+	req.Op = "jobCancel"
+	return req, true
+}
+
+func (s *scienceState) jobHistoryRequest(id int) (datasession.Request, bool) {
+	if s == nil || s.busy || s.jobs.current == nil || s.jobs.current.State == "running" ||
+		id == s.jobs.current.ID || !slices.ContainsFunc(s.jobs.recent, func(item scienceJobRef) bool { return item.id == id }) {
+		return datasession.Request{}, false
+	}
+	req, ok := s.jobStatusRequest()
+	if !ok {
+		return datasession.Request{}, false
+	}
+	req.Job = id
+	s.jobs.switching = id
+	return req, true
+}
+
+// Only a visible, active console schedules a refresh. A failed refresh
+// waits for a manual retry, and a foreground evaluation always takes priority.
+func (s *scienceState) jobPoll(now time.Duration) (time.Duration, bool) {
+	j := &s.jobs
+	if s.busy || j.token != 0 || j.paused || j.current == nil || (!j.firstStatus && j.current.State != "running") {
+		return 0, false
+	}
+	if j.nextPoll == 0 {
+		j.nextPoll = now + scienceJobRefreshInterval
+	}
+	return j.nextPoll - now, true
 }
 
 // A running job stays the one child process. Start is only for when that
@@ -103,7 +169,7 @@ func (s *scienceState) jobStartRequest() (datasession.Request, bool) {
 	names := s.jobs.supplyNames()
 	s.jobs.token = scienceJobToken.Add(1)
 	req := datasession.Request{
-		Op: "jobStart", Path: path, Silent: true, JobToken: s.jobs.token,
+		Op: "jobStart", Path: path, Directory: strings.TrimSpace(s.jobs.directory.Text()), Silent: true, JobToken: s.jobs.token,
 	}
 	if len(names) > 0 {
 		req.Names = names
@@ -112,7 +178,7 @@ func (s *scienceState) jobStartRequest() (datasession.Request, bool) {
 }
 
 func (s *scienceState) jobStartReady() bool {
-	if s == nil || s.active() != &integrations.R {
+	if s == nil || s.busy || s.jobs.token != 0 || s.active() != &integrations.R {
 		return false
 	}
 	if s.jobs.current != nil && s.jobs.current.State == "running" {
@@ -121,17 +187,19 @@ func (s *scienceState) jobStartReady() bool {
 	if !scienceJobScriptPath(strings.TrimSpace(s.jobs.script.Text())) {
 		return false
 	}
-	return s.jobs.supplyCount() <= scienceJobImportNameLimit
+	dir := strings.TrimSpace(s.jobs.directory.Text())
+	return (dir == "" || scienceJobRelativePath(dir)) && s.jobs.supplyCount() <= scienceJobImportNameLimit
 }
 
 // scienceJobScriptPath is the syntactic half of a project R script. The
 // session still refuses a missing file, a symlink, and a path outside the
 // project, and it does not start a process for those.
 func scienceJobScriptPath(path string) bool {
+	return (strings.HasSuffix(path, ".R") || strings.HasSuffix(path, ".r")) && scienceJobRelativePath(path)
+}
+
+func scienceJobRelativePath(path string) bool {
 	if path == "" || len(path) > 4096 || !utf8.ValidString(path) {
-		return false
-	}
-	if !strings.HasSuffix(path, ".R") && !strings.HasSuffix(path, ".r") {
 		return false
 	}
 	if strings.Contains(path, "\\") || strings.HasPrefix(path, "/") {
@@ -153,10 +221,30 @@ func scienceJobScriptPath(path string) bool {
 	return true
 }
 
+func (a *App) scienceJobEditorScript(p *project) string {
+	d := a.selectedEditorDocument()
+	if a.project != p || scienceSource(p, d) != &integrations.R || d.dirty() || d.view.IsComposing() {
+		return ""
+	}
+	path, ok := projectRelative(p.root, d.path)
+	if !ok || !scienceJobScriptPath(path) || strings.TrimSpace(path) != path {
+		return ""
+	}
+	return path
+}
+
+func (p *project) scienceJobUnsaved(path string) bool {
+	if !scienceJobScriptPath(path) {
+		return false
+	}
+	d := p.docs.byPath(filepath.Join(p.root, filepath.FromSlash(path)))
+	return d != nil && d.view != nil && (d.dirty() || d.view.IsComposing())
+}
+
 // A running job stays the one child process. Rerun is only for a job that
 // has already stopped, and the request carries no code, path, import, or names.
 func (s *scienceState) jobRerunRequest() (datasession.Request, bool) {
-	if s == nil || s.jobs.current == nil || s.jobs.current.ID <= 0 || s.jobs.current.State == "running" {
+	if s == nil || s.busy || s.jobs.token != 0 || s.jobs.current == nil || s.jobs.current.ID <= 0 || s.jobs.current.State == "running" {
 		return datasession.Request{}, false
 	}
 	s.jobs.token = scienceJobToken.Add(1)
@@ -168,7 +256,7 @@ func (s *scienceState) jobRerunRequest() (datasession.Request, bool) {
 // Finished and failed jobs recorded names. A running job has not, and a
 // cancelled job does not keep them.
 func (s *scienceState) jobCanImport() bool {
-	if s == nil || s.jobs.current == nil || s.jobs.current.ID <= 0 {
+	if s == nil || s.busy || s.jobs.token != 0 || s.jobs.current == nil || s.jobs.current.ID <= 0 {
 		return false
 	}
 	switch s.jobs.current.State {
@@ -199,13 +287,19 @@ func (s *scienceState) jobImportCopyRequest() (datasession.Request, bool) {
 		return datasession.Request{}, false
 	}
 	names := s.jobs.chosenNames()
-	if len(names) == 0 || len(names) > scienceJobImportNameLimit {
+	if len(names) == 0 || len(names) > scienceJobImportNameLimit || (s.jobs.conflicts != 0 && !s.jobs.replace) {
 		return datasession.Request{}, false
 	}
 	s.jobs.token = scienceJobToken.Add(1)
-	s.jobs.pending = names
+	conflicts := make([]string, 0, s.jobs.conflicts)
+	for _, item := range s.jobs.names {
+		if item.chosen && item.conflict {
+			conflicts = append(conflicts, item.name)
+		}
+	}
+	s.jobs.pending = slices.Clone(names)
 	return datasession.Request{
-		Op: "jobImport", Job: s.jobs.current.ID, Names: names, Silent: true, JobToken: s.jobs.token,
+		Op: "jobImport", Job: s.jobs.current.ID, Names: names, ExpectedConflicts: &conflicts, Silent: true, JobToken: s.jobs.token,
 	}, true
 }
 
@@ -221,97 +315,80 @@ func scienceJobImportName(name string) bool {
 	return true
 }
 
-func (s *scienceJobs) chosenNames() []string {
-	if s == nil {
-		return nil
-	}
-	names := make([]string, 0, len(s.names))
-	seen := make(map[string]struct{}, len(s.names))
-	for _, item := range s.names {
-		if !item.chosen || !scienceJobImportName(item.name) {
-			continue
+// Both lists are deduplicated when the session publishes a snapshot.
+// Collect explicit names only on submission, never in the paint loop.
+func scienceJobSelection(items []scienceJobPreviewName) []string {
+	var names []string
+	for _, item := range items {
+		if item.chosen && !item.blocked {
+			names = append(names, item.name)
 		}
-		if _, ok := seen[item.name]; ok {
-			continue
-		}
-		seen[item.name] = struct{}{}
-		names = append(names, item.name)
 	}
 	return names
 }
 
-func (s *scienceJobs) chosenCount() int {
-	return len(s.chosenNames())
-}
+func (s *scienceJobs) chosenNames() []string { return scienceJobSelection(s.names) }
+func (s *scienceJobs) chosenCount() int      { return s.chosen }
+func (s *scienceJobs) supplyNames() []string { return scienceJobSelection(s.supply) }
+func (s *scienceJobs) supplyCount() int      { return s.inputs }
 
 func (s *scienceJobs) toggleName(id int) {
-	for i := range s.names {
-		if s.names[i].id != id {
-			continue
-		}
-		if !s.names[i].chosen && s.chosenCount() >= scienceJobImportNameLimit {
-			return
-		}
-		s.names[i].chosen = !s.names[i].chosen
+	if s.token != 0 {
 		return
 	}
-}
-
-func (s *scienceJobs) supplyNames() []string {
-	if s == nil {
-		return nil
-	}
-	var names []string
-	seen := make(map[string]struct{}, len(s.supply))
-	for _, item := range s.supply {
-		if !item.chosen || !scienceJobImportName(item.name) {
+	for i := range s.names {
+		item := &s.names[i]
+		if item.id != id || item.blocked {
 			continue
 		}
-		if _, ok := seen[item.name]; ok {
-			continue
+		if !item.chosen && s.chosen >= scienceJobImportNameLimit {
+			return
 		}
-		seen[item.name] = struct{}{}
-		names = append(names, item.name)
+		delta := 1
+		if item.chosen {
+			delta = -1
+		}
+		item.chosen = !item.chosen
+		s.chosen += delta
+		if item.conflict {
+			s.conflicts += delta
+		}
+		s.replace = false
+		return
 	}
-	return names
-}
-
-func (s *scienceJobs) supplyCount() int {
-	return len(s.supplyNames())
 }
 
 func (s *scienceJobs) toggleSupply(id int) {
 	for i := range s.supply {
-		if s.supply[i].id != id {
+		item := &s.supply[i]
+		if item.id != id || item.blocked {
 			continue
 		}
-		if !s.supply[i].chosen && s.supplyCount() >= scienceJobImportNameLimit {
+		if item.chosen {
+			s.inputs--
+		} else if s.inputs < scienceJobImportNameLimit {
+			s.inputs++
+		} else {
 			return
 		}
-		s.supply[i].chosen = !s.supply[i].chosen
+		item.chosen = !item.chosen
 		return
 	}
-}
-
-func scienceJobSameNames(items []scienceJobPreviewName, names []string) bool {
-	if len(items) != len(names) {
-		return false
-	}
-	for i := range items {
-		if items[i].name != names[i] {
-			return false
-		}
-	}
-	return true
 }
 
 // syncSupply keeps checks for names that are still in the foreground.
-// A name that was not checked stays unchecked, including one newly listed.
+// Never carry a check over to a private or unevaluated binding.
 func (s *scienceJobs) syncSupply(objects []datasession.Object) {
-	if s == nil {
+	if s == nil || len(s.supplySource) == len(objects) && (len(objects) == 0 || &s.supplySource[0] == &objects[0]) {
 		return
 	}
-	names := make([]string, 0, len(objects))
+	s.supplySource = objects
+	previous := make(map[string]scienceJobPreviewName, len(s.supply))
+	for _, item := range s.supply {
+		previous[item.name] = item
+	}
+	s.inputs = 0
+	next := make([]scienceJobPreviewName, 0, len(objects))
 	seen := make(map[string]struct{}, len(objects))
 	for _, object := range objects {
 		if !scienceJobImportName(object.Name) {
@@ -321,43 +398,57 @@ func (s *scienceJobs) syncSupply(objects []datasession.Object) {
 			continue
 		}
 		seen[object.Name] = struct{}{}
-		names = append(names, object.Name)
-	}
-	if scienceJobSameNames(s.supply, names) {
-		return
-	}
-	previous := make(map[string]scienceJobPreviewName, len(s.supply))
-	for _, item := range s.supply {
-		previous[item.name] = item
-	}
-	next := make([]scienceJobPreviewName, 0, len(names))
-	for _, name := range names {
-		row := scienceJobPreviewName{name: name}
-		if old, ok := previous[name]; ok {
-			row.id, row.chosen = old.id, old.chosen
-		} else {
+		row, exists := previous[object.Name]
+		if !exists {
 			s.nextSupply++
-			row.id = s.nextSupply
+			row.id, row.name = s.nextSupply, object.Name
+		}
+		row.blocked = object.Binding != ""
+		if row.blocked {
+			row.chosen = false
+		}
+		if row.chosen {
+			s.inputs++
 		}
 		next = append(next, row)
 	}
+	if slices.Equal(s.supply, next) {
+		return
+	}
 	s.supply = next
-	s.supplyList = ui.ListState{}
+	s.supplyCatalog.snapshot = nil
 }
 
 func (s *scienceJobs) clearNames() {
 	s.names = nil
 	s.pending = nil
-	s.truncated = false
-	s.list = ui.ListState{}
+	s.truncated, s.previewed, s.replace = false, false, false
+	s.chosen, s.conflicts = 0, 0
+	s.resultsCatalog = scienceCatalog[scienceJobPreviewName]{}
+	s.copyReport = scienceJobTransfer{}
 }
 
 // A new job, or a job that is running again, does not keep the previous
 // name list. Refreshing the same finished job keeps the checks.
 func (s *scienceJobs) adopt(job *datasession.ScienceJob) {
-	if job == nil || s.current == nil || s.current.ID != job.ID || job.State == "running" {
+	changed := job == nil || s.current == nil || s.current.ID != job.ID
+	if changed || job.State == "running" || job.State == "cancelled" {
 		s.clearNames()
 	}
+	if changed {
+		s.logLines, s.logText, s.logList = nil, "", ui.ListState{}
+		s.supplyReport = scienceJobTransfer{}
+		for i := range s.supply {
+			s.supply[i].attempted, s.supply[i].copied = false, false
+		}
+	}
+	if job != nil && !slices.ContainsFunc(s.recent, func(item scienceJobRef) bool { return item.id == job.ID }) {
+		if len(s.recent) >= scienceJobHistoryLimit {
+			s.recent = slices.Delete(s.recent, 0, 1)
+		}
+		s.recent = append(s.recent, scienceJobRef{id: job.ID, name: job.Name})
+	}
+	s.firstStatus, s.paused, s.nextPoll = false, false, 0
 	s.current = cloneScienceJob(job)
 }
 
@@ -366,6 +457,8 @@ func (s *scienceJobs) setPreview(items []datasession.ScienceJobImportObject, tru
 	for _, item := range s.names {
 		previous[item.name] = item
 	}
+	s.chosen, s.conflicts, s.replace, s.previewed = 0, 0, false, true
+	s.copyReport = scienceJobTransfer{}
 	next := make([]scienceJobPreviewName, 0, len(items))
 	seen := make(map[string]struct{}, len(items))
 	for _, item := range items {
@@ -376,9 +469,15 @@ func (s *scienceJobs) setPreview(items []datasession.ScienceJobImportObject, tru
 			continue
 		}
 		seen[item.Name] = struct{}{}
-		row := scienceJobPreviewName{name: item.Name, conflict: item.Conflict}
+		row := scienceJobPreviewName{name: item.Name, conflict: item.Conflict, blocked: item.Protected || item.Kind != "" && item.Kind != "value"}
 		if old, ok := previous[item.Name]; ok {
-			row.id, row.chosen = old.id, old.chosen
+			row.id, row.chosen = old.id, old.chosen && !row.blocked
+			if row.chosen {
+				s.chosen++
+				if row.conflict {
+					s.conflicts++
+				}
+			}
 		} else {
 			s.nextName++
 			row.id = s.nextName
@@ -387,140 +486,277 @@ func (s *scienceJobs) setPreview(items []datasession.ScienceJobImportObject, tru
 	}
 	s.names = next
 	s.truncated = truncated
-	s.list = ui.ListState{}
+	s.resultsCatalog.snapshot = nil
 }
 
-func scienceJobImportMatches(sent []string, report *datasession.ScienceJobImport) bool {
-	if report == nil || len(sent) == 0 || len(report.Objects) != len(sent) {
+// A transfer report is ordered like the submitted names, including
+// protected bindings which R skipped. It is never a workspace inventory.
+func scienceJobTransferMatches(sent []string, rows []datasession.ScienceJobImportObject, transferred bool) bool {
+	if len(sent) == 0 || len(rows) != len(sent) {
 		return false
 	}
-	copied := 0
+	copied := false
 	for i, name := range sent {
-		item := report.Objects[i]
-		if item.Name != name {
+		item := rows[i]
+		if item.Name != name || item.Copied && (item.Protected || item.Kind != "" && item.Kind != "value") {
 			return false
 		}
-		if item.Copied {
-			copied++
-		}
+		copied = copied || item.Copied
 	}
-	return report.Imported == (copied > 0)
+	return transferred == copied
 }
 
-// Only a copied name that was in the request is added. The rest of the
-// foreground list stays where it is.
-func appendCopiedJobNames(objects []datasession.Object, sent []string, report *datasession.ScienceJobImport) []datasession.Object {
-	allowed := make(map[string]struct{}, len(sent))
-	for _, name := range sent {
-		allowed[name] = struct{}{}
+func scienceJobImportMatches(req datasession.Request, report *datasession.ScienceJobImport) bool {
+	if report == nil || req.ExpectedConflicts == nil || !scienceJobTransferMatches(req.Names, report.Objects, report.Imported) {
+		return false
 	}
-	for _, item := range report.Objects {
-		if !item.Copied {
+	// Conflict rows follow the same order as the requested names. Neither
+	// an extra replacement nor a missing conflict matches this approval.
+	expected := *req.ExpectedConflicts
+	for _, row := range report.Objects {
+		if !row.Conflict {
 			continue
 		}
-		if _, ok := allowed[item.Name]; !ok || !scienceJobImportName(item.Name) {
-			continue
+		if len(expected) == 0 || expected[0] != row.Name {
+			return false
 		}
-		if slices.ContainsFunc(objects, func(object datasession.Object) bool { return object.Name == item.Name }) {
-			continue
-		}
-		objects = append(objects, datasession.Object{Name: item.Name})
+		expected = expected[1:]
 	}
-	return objects
+	if len(expected) != 0 {
+		return false
+	}
+	// Older sessions report only names. A session supplying summaries must
+	// include exactly the successful assignments, in the same order.
+	if report.CopiedObjects == nil {
+		return true
+	}
+	copied := 0
+	for _, row := range report.Objects {
+		if !row.Copied {
+			continue
+		}
+		if copied >= len(report.CopiedObjects) || report.CopiedObjects[copied].Name != row.Name {
+			return false
+		}
+		copied++
+	}
+	return len(report.CopiedObjects) == copied
+}
+
+func scienceJobOutcomes(items []scienceJobPreviewName, rows []datasession.ScienceJobImportObject) scienceJobTransfer {
+	transfer := scienceJobTransfer{total: len(rows)}
+	outcomes := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		outcomes[row.Name] = row.Copied
+		if row.Copied {
+			transfer.copied++
+		}
+	}
+	for i := range items {
+		items[i].copied, items[i].attempted = outcomes[items[i].name]
+	}
+	return transfer
+}
+
+// Only a copied name that was in the request is added. Clone the catalog
+// even for a replacement, so the Variables tree discards stale children.
+func appendCopiedJobNames(objects []datasession.Object, report *datasession.ScienceJobImport) []datasession.Object {
+	updates := make(map[string]datasession.Object, len(report.Objects))
+	for _, row := range report.Objects {
+		if row.Copied {
+			updates[row.Name] = datasession.Object{Name: row.Name}
+		}
+	}
+	for _, object := range report.CopiedObjects {
+		updates[object.Name] = object
+	}
+	next := make([]datasession.Object, len(objects), len(objects)+len(updates))
+	copy(next, objects)
+	for i, object := range next {
+		if value, ok := updates[object.Name]; ok {
+			next[i] = value
+			delete(updates, object.Name)
+		}
+	}
+	for _, row := range report.Objects {
+		if value, ok := updates[row.Name]; ok {
+			next = append(next, value)
+		}
+	}
+	return next
+}
+
+func (a *App) dispatchScienceJob(p *project, req datasession.Request) {
+	s := &p.science
+	if req.JobToken == 0 || s.jobs.token != req.JobToken {
+		return
+	}
+	valid := func() bool {
+		return a.canSwitchScienceProfile(p) && s.active() == &integrations.R && p.scienceProfile() == &integrations.R
+	}
+	if !valid() {
+		s.jobs.token, s.jobs.pending, s.jobs.switching = 0, nil, 0
+		return
+	}
+	if p.trust.allowed() {
+		a.sendScience(p, req)
+		return
+	}
+	s.jobs.token, s.jobs.pending, s.jobs.switching = 0, nil, 0
+	if req.Op != "jobStart" {
+		return
+	}
+	client, generation := s.client, s.rGeneration
+	s.jobs.open = false
+	a.requireProjectTrust(p, func() {
+		if !valid() || !p.trust.allowed() || s.client != client || s.rGeneration != generation {
+			return
+		}
+		s.jobs.syncSupply(s.objects)
+		if !s.jobStartReady() || strings.TrimSpace(s.jobs.script.Text()) != req.Path ||
+			strings.TrimSpace(s.jobs.directory.Text()) != req.Directory || p.scienceJobUnsaved(req.Path) ||
+			!slices.Equal(s.jobs.supplyNames(), req.Names) {
+			return
+		}
+		s.jobs.token = req.JobToken
+		a.sendScience(p, req)
+	})
 }
 
 func (a *App) receiveScienceJob(p *project, req datasession.Request, reply datasession.Response) {
 	if p == nil || p != a.project || p.science.active() != &integrations.R {
 		return
 	}
-	s := &p.science
-	if req.JobToken == 0 || s.jobs.token != req.JobToken {
+	a.applyScienceJob(&p.science, req, reply)
+}
+
+// The receiving console may have been parked while the request was in flight.
+// Never look up the currently selected console when publishing its result.
+func (a *App) applyScienceJob(s *scienceState, req datasession.Request, reply datasession.Response) {
+	j := &s.jobs
+	if req.JobToken == 0 || j.token != req.JobToken {
 		return
 	}
-	// Start can be the first job. Status, rerun, and import name one that
-	// is already on this panel.
-	if s.jobs.current == nil && req.Op != "jobStart" {
+	switching, sent := j.switching, j.pending
+	j.token, j.switching, j.pending, j.replace = 0, 0, nil, false
+	j.failure = ""
+	if j.current == nil && req.Op != "jobStart" {
 		return
 	}
-	s.jobs.token = 0
 	if !reply.OK {
+		if req.Op == "jobStatus" {
+			j.paused = true
+		}
+		if req.Op == "jobImport" && reply.ErrorCode == "jobConflictsChanged" {
+			j.clearNames()
+			a.operationRejected("science_job", "conflicts_changed")
+			a.scienceJobError(s, i18n.Shared(a.language(), "desktop.science.job.changed"))
+			return
+		}
 		if reply.Error != "" {
 			a.operationFailed("science_job", errors.New(reply.Error))
-			a.notifyError(reply.Error)
+			a.scienceJobError(s, reply.Error)
 		}
 		return
 	}
 	switch req.Op {
-	case "jobStart":
-		// reply.Objects, reply.Log, and the job log are not applied here.
-		// The names were sent with the request. A later click does not send
-		// them again while this job is running.
+	case "jobStart", "jobRerun":
+		if req.Op == "jobRerun" {
+			run := reply.JobRerun
+			if run == nil || run.Imported || reply.Job == nil || run.Source != j.current.ID ||
+				run.Source != req.Job || run.Job != reply.Job.ID || run.Source == run.Job {
+				a.operationRejected("science_job", "import")
+				a.scienceJobError(s, i18n.Shared(a.language(), "desktop.science.job.refusedImport"))
+				return
+			}
+		}
 		if reply.Job == nil || reply.Job.ID <= 0 || reply.Job.State == "" {
-			a.refuseScienceJobStart()
+			a.operationRejected("science_job", "start")
+			a.scienceJobError(s, i18n.Shared(a.language(), "desktop.science.job.refusedStart"))
 			return
 		}
-		// jobStatus paints elapsed and the log, including a reported zero.
-		// A start reply's count and log are not shown.
+		// Poll once even if a very short script has already finished.
+		// Only status replies publish the new job's elapsed time and log.
 		started := *reply.Job
-		started.Elapsed = nil
-		started.Log = ""
-		started.LogReported = false
-		s.jobs.adopt(&started)
-	case "jobStatus":
-		if reply.Job == nil || reply.Job.ID != req.Job || reply.Job.ID != s.jobs.current.ID {
+		started.Elapsed, started.Log, started.LogReported = nil, "", false
+		j.adopt(&started)
+		j.firstStatus = true
+		if r := reply.JobSupply; req.Op == "jobStart" && r != nil && r.Job == started.ID &&
+			scienceJobTransferMatches(req.Names, r.Objects, r.Supplied) {
+			j.supplyReport = scienceJobOutcomes(j.supply, r.Objects)
+			if j.supplyReport.copied < j.supplyReport.total {
+				a.operationRejected("science_job", "skipped_inputs")
+			}
+		}
+	case "jobStatus", "jobCancel":
+		job := reply.Job
+		if job == nil || job.State == "" || job.ID != req.Job || (req.Job != j.current.ID && req.Job != switching) {
+			j.paused = true
+			a.operationRejected("science_job", "status")
+			a.scienceJobError(s, i18n.Shared(a.language(), "desktop.science.job.invalidStatus"))
 			return
 		}
-		// Replace the record. A missing percent stays missing, including
-		// when the previous record had one.
-		s.jobs.adopt(reply.Job)
-	case "jobRerun":
-		if reply.JobRerun == nil || reply.JobRerun.Imported || reply.Job == nil ||
-			reply.JobRerun.Source != s.jobs.current.ID || reply.JobRerun.Job != reply.Job.ID {
-			a.operationRejected("science_job", "import")
-			a.notifyError(i18n.Shared(a.language(), "desktop.science.job.refusedImport"))
+		if req.Op == "jobCancel" && (job.State == "running" || job.Alive) {
+			a.operationRejected("science_job", "still_running")
+			a.scienceJobError(s, i18n.Shared(a.language(), "desktop.science.job.cancelFailed"))
 			return
 		}
-		// The new job has its own percent. Do not keep the previous one,
-		// and do not read reply.Objects into the foreground list.
-		s.jobs.adopt(reply.Job)
+		// A job may have finished between pressing Stop and receipt in R.
+		j.adopt(job)
 	case "jobImport":
-		// reply.Objects is not the chosen names. Leaving it unread keeps an
-		// unchosen name, including one listed in that catalog, out of the
-		// foreground.
+		// The top-level Objects slice is not the chosen names. Never read it.
 		report := reply.JobImport
-		if report == nil || report.Job != req.Job || report.Job != s.jobs.current.ID {
-			a.refuseScienceJobImport()
+		if report == nil || report.Job != req.Job || report.Job != j.current.ID || !s.jobCanImport() ||
+			(report.State != "" && report.State != j.current.State) {
+			a.refuseScienceJobImport(s)
 			return
 		}
 		if req.Plan {
-			if report.Imported || len(req.Names) != 0 {
-				a.refuseScienceJobImport()
+			if report.Imported || len(req.Names) != 0 || len(report.CopiedObjects) != 0 ||
+				slices.ContainsFunc(report.Objects, func(item datasession.ScienceJobImportObject) bool { return item.Copied }) {
+				a.refuseScienceJobImport(s)
 				return
 			}
-			s.jobs.setPreview(report.Objects, report.Truncated)
+			j.setPreview(report.Objects, report.Truncated)
 			return
 		}
-		if !scienceJobImportMatches(s.jobs.pending, report) {
-			s.jobs.pending = nil
-			a.refuseScienceJobImport()
+		if !slices.Equal(sent, req.Names) || !scienceJobImportMatches(req, report) {
+			a.refuseScienceJobImport(s)
 			return
 		}
-		sent := s.jobs.pending
-		s.jobs.pending = nil
+		j.copyReport = scienceJobOutcomes(j.names, report.Objects)
+		if j.copyReport.copied < j.copyReport.total {
+			a.operationRejected("science_job", "skipped_results")
+		}
+		// A second import now conflicts even if the previous one did not.
+		for i := range j.names {
+			item := &j.names[i]
+			if item.copied {
+				item.conflict = true
+			}
+			item.chosen = false
+		}
+		j.chosen, j.conflicts = 0, 0
 		if report.Imported {
-			s.objects = appendCopiedJobNames(s.objects, sent, report)
+			s.objects = appendCopiedJobNames(s.objects, report)
+			s.tables.markStale()
 		}
 	}
 }
 
-func (a *App) refuseScienceJobImport() {
+func (a *App) refuseScienceJobImport(s *scienceState) {
 	a.operationRejected("science_job", "names")
-	a.notifyError(i18n.Shared(a.language(), "desktop.science.job.refusedNames"))
+	a.scienceJobError(s, i18n.Shared(a.language(), "desktop.science.job.refusedNames"))
 }
 
-func (a *App) refuseScienceJobStart() {
-	a.operationRejected("science_job", "start")
-	a.notifyError(i18n.Shared(a.language(), "desktop.science.job.refusedStart"))
+func (a *App) scienceJobError(s *scienceState, message string) {
+	if a.project != nil && &a.project.science == s {
+		a.notifyError(message)
+		return
+	}
+	// A parked console may have its own job #1. Keep errors with their
+	// owner until it is shown again, away from the visible console's toasts.
+	s.jobs.failure = message
 }
 
 func scienceJobStateLabel(lang i18n.Language, state string) string {
@@ -573,231 +809,30 @@ func splitScienceJobLog(text string) []string {
 func (s *scienceJobs) reportedLogLines() []string {
 	if s == nil || s.current == nil || !s.current.LogReported || s.current.Log == "" {
 		if len(s.logLines) != 0 {
-			s.logLines = nil
+			s.logLines, s.logText = nil, ""
 			s.logList = ui.ListState{}
 		}
 		return nil
 	}
-	lines := splitScienceJobLog(s.current.Log)
-	if !slices.Equal(s.logLines, lines) {
-		s.logLines = lines
-		s.logList = ui.ListState{}
+	if s.logText != s.current.Log {
+		follow := len(s.logLines) == 0 || s.logList.AtEnd()
+		s.logText = s.current.Log
+		s.logLines = splitScienceJobLog(s.logText)
+		// A script may print the entire log as a single line. Bound text
+		// shaping for a visible row while keeping the full log for Copy.
+		const maxRowBytes = 4096
+		for i, line := range s.logLines {
+			if len(line) > maxRowBytes {
+				end := maxRowBytes - len("…")
+				for end > 0 && !utf8.RuneStart(line[end]) {
+					end--
+				}
+				s.logLines[i] = line[:end] + "…"
+			}
+		}
+		if follow {
+			s.logList.ScrollToEnd()
+		}
 	}
 	return s.logLines
-}
-
-// scienceJobBar shows the recorded job's session percent, elapsed
-// milliseconds, and log text, and offers rerun once that job is no longer
-// running. Start sends one new job and only the checked foreground names. A
-// finished or failed job can also list its names and copy the checked ones.
-// It draws nothing for another language.
-func (a *App) scienceJobBar(c ui.C, p *project, send func(datasession.Request)) {
-	if p == nil || p.science.active() != &integrations.R {
-		return
-	}
-	p.science.jobs.syncSupply(p.science.objects)
-	job := p.science.jobs.current
-	lang := a.language()
-	ui.Column(c).FillWidth().Shrink(0).Children(func() {
-		if job != nil {
-			ui.Row(c.Part("status")).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).PadX(8).Gap(6).Children(func() {
-				if job.Name != "" {
-					ui.Text(c.Part("name"), job.Name).Shrink(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
-				}
-				ui.Text(c.Part("state"), scienceJobStateLabel(lang, job.State)).Shrink(0).Color(a.colors.Subtle)
-				ui.Text(c.Part("progress"), scienceJobProgressLabel(lang, job.Progress)).Shrink(0)
-				if elapsed, ok := scienceJobElapsedLabel(lang, job.Elapsed); ok {
-					ui.Text(c.Part("elapsed"), elapsed).Shrink(0)
-				}
-				refresh := i18n.Shared(lang, "desktop.science.job.refresh")
-				if ui.Button(c.Part("refresh"), refresh).Small().Shrink(0).Clicked() {
-					if req, ok := p.science.jobStatusRequest(); ok {
-						send(req)
-					}
-				}
-				rerun := i18n.Shared(lang, "desktop.science.job.rerun")
-				if ui.Button(c.Part("rerun"), rerun).Small().Shrink(0).Disabled(job.State == "running").Clicked() {
-					if req, ok := p.science.jobRerunRequest(); ok {
-						send(req)
-					}
-				}
-			})
-			a.scienceJobLog(c, &p.science.jobs)
-		}
-		a.scienceJobStart(c, p, lang, send)
-		if job != nil {
-			a.scienceJobChooser(c, p, lang, p.science.jobCanImport(), send)
-		}
-	})
-}
-
-// scienceJobLog paints the session's log lines. An empty or omitted log
-// paints nothing, so a running job with no output yet has no placeholder line.
-func (a *App) scienceJobLog(c ui.C, jobs *scienceJobs) {
-	lines := jobs.reportedLogLines()
-	if len(lines) == 0 {
-		return
-	}
-	jobs.logList.Key = func(i int) int {
-		if i < 0 {
-			return 1
-		}
-		return i + 1
-	}
-	ui.List(c.Part("log"), &jobs.logList, len(lines), func(row ui.ListRow) {
-		if row.Index < 0 || row.Index >= len(lines) {
-			return
-		}
-		line := lines[row.Index]
-		box := a.scienceListRow(row)
-		box.Children(func() {
-			ui.Text(row.C, line).Mono().Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
-		})
-	}).Scrollbars().Label(i18n.Shared(a.language(), "desktop.science.job.log")).FillWidth().
-		Height(scienceJobPreviewHeight(len(lines))).Shrink(0)
-}
-
-// scienceJobStart is the one control that starts a background job. It sends
-// jobStart with the checked foreground names and has no control that sends
-// every foreground name.
-func (a *App) scienceJobStart(c ui.C, p *project, lang i18n.Language, send func(datasession.Request)) {
-	jobs := &p.science.jobs
-	ready := p.science.jobStartReady()
-	ui.Row(c.Part("launch")).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).PadX(8).Gap(6).Children(func() {
-		script := i18n.Shared(lang, "desktop.science.job.script")
-		ui.TextField(c.Part("script"), &jobs.script, script, script).Grow(1).MinWidth(0).Shrink(1)
-		start := i18n.Shared(lang, "desktop.science.job.start")
-		if ui.Button(c.Part("start"), start).Small().Shrink(0).Disabled(!ready).Clicked() {
-			a.performed("science.job.start", surfaceButton)
-			if req, ok := p.science.jobStartRequest(); ok {
-				send(req)
-			}
-		}
-		ui.Button(c.Part("start-help"), i18n.Shared(lang, "native.moreInformation")).Icon(icons.Info).IconOnly().Ghost().Size(18, 18).Shrink(0).
-			Tooltip(i18n.Shared(lang, "desktop.science.job.startHelp"))
-	})
-	a.scienceJobSupply(c, jobs)
-}
-
-// scienceJobChooser lists names from the preview and sends only the checked
-// ones. It has no control that copies every name.
-func (a *App) scienceJobChooser(c ui.C, p *project, lang i18n.Language, allowed bool, send func(datasession.Request)) {
-	jobs := &p.science.jobs
-	count := jobs.chosenCount()
-	ui.Row(c.Part("choose")).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).PadX(8).Gap(6).Children(func() {
-		preview := i18n.Shared(lang, "desktop.science.job.preview")
-		if ui.Button(c.Part("preview"), preview).Small().Shrink(0).Disabled(!allowed).Clicked() {
-			a.performed("science.job.previewNames", surfaceButton)
-			if req, ok := p.science.jobImportPreviewRequest(); ok {
-				send(req)
-			}
-		}
-		copyLabel := i18n.Shared(lang, "desktop.science.job.copySelected")
-		if ui.Button(c.Part("copy"), copyLabel).Small().Shrink(0).Disabled(!allowed || count == 0 || count > scienceJobImportNameLimit).Clicked() {
-			a.performed("science.job.copySelected", surfaceButton)
-			if req, ok := p.science.jobImportCopyRequest(); ok {
-				send(req)
-			}
-		}
-		ui.Button(c.Part("choose-help"), i18n.Shared(lang, "native.moreInformation")).Icon(icons.Info).IconOnly().Ghost().Size(18, 18).Shrink(0).
-			Tooltip(i18n.Shared(lang, "desktop.science.job.chooseHelp"))
-		if jobs.truncated {
-			ui.Text(c.Part("truncated"), i18n.Shared(lang, "desktop.science.job.truncated")).Shrink(1).MinWidth(0).Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
-		}
-		if count > scienceJobImportNameLimit {
-			ui.Text(c.Part("limit"), i18n.SharedFormat(lang, "desktop.science.job.tooMany", map[string]string{
-				"count": strconv.Itoa(scienceJobImportNameLimit),
-			})).Shrink(1).MinWidth(0).Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
-		}
-	})
-	a.scienceJobNames(c, jobs, allowed)
-}
-
-func scienceJobPreviewHeight(count int) float32 {
-	if count > scienceJobPreviewVisible {
-		count = scienceJobPreviewVisible
-	}
-	if count < 1 {
-		count = 1
-	}
-	return float32(count) * float32(treelist.RowHeight+4)
-}
-
-func (a *App) scienceJobNames(c ui.C, jobs *scienceJobs, enabled bool) {
-	if jobs == nil || len(jobs.names) == 0 {
-		return
-	}
-	lang := a.language()
-	jobs.list.Key = func(i int) int {
-		if i < 0 || i >= len(jobs.names) {
-			return i + 1
-		}
-		return jobs.names[i].id
-	}
-	jobs.list.Label = func(i int) string {
-		if i < 0 || i >= len(jobs.names) {
-			return ""
-		}
-		return jobs.names[i].name
-	}
-	full := jobs.chosenCount() >= scienceJobImportNameLimit
-	ui.List(c.Part("names"), &jobs.list, len(jobs.names), func(row ui.ListRow) {
-		if row.Index < 0 || row.Index >= len(jobs.names) {
-			return
-		}
-		item := jobs.names[row.Index]
-		chosen := item.chosen
-		blocked := !enabled || (!chosen && full)
-		box := a.scienceListRow(row)
-		toggle := false
-		box.Children(func() {
-			toggle = ui.Checkbox(row.C.Part("pick"), &chosen, "").Label(item.name).Disabled(blocked).Changed()
-			if item.conflict {
-				ui.Text(row.C.Part("conflict"), i18n.Shared(lang, "desktop.science.job.conflict")).Shrink(0).Color(a.colors.Subtle)
-			}
-		})
-		if !blocked && (toggle || box.Clicked()) {
-			id := item.id
-			row.C.After(func() { jobs.toggleName(id) })
-		}
-	}).Scrollbars().Label(i18n.Shared(lang, "desktop.science.job.names")).FillWidth().
-		Height(scienceJobPreviewHeight(len(jobs.names))).Shrink(0)
-}
-
-func (a *App) scienceJobSupply(c ui.C, jobs *scienceJobs) {
-	if jobs == nil || len(jobs.supply) == 0 {
-		return
-	}
-	lang := a.language()
-	jobs.supplyList.Key = func(i int) int {
-		if i < 0 || i >= len(jobs.supply) {
-			return i + 1
-		}
-		return jobs.supply[i].id
-	}
-	jobs.supplyList.Label = func(i int) string {
-		if i < 0 || i >= len(jobs.supply) {
-			return ""
-		}
-		return jobs.supply[i].name
-	}
-	full := jobs.supplyCount() >= scienceJobImportNameLimit
-	ui.List(c.Part("supply"), &jobs.supplyList, len(jobs.supply), func(row ui.ListRow) {
-		if row.Index < 0 || row.Index >= len(jobs.supply) {
-			return
-		}
-		item := jobs.supply[row.Index]
-		chosen := item.chosen
-		blocked := !chosen && full
-		box := a.scienceListRow(row)
-		toggle := false
-		box.Children(func() {
-			toggle = ui.Checkbox(row.C.Part("pick"), &chosen, "").Label(item.name).Disabled(blocked).Changed()
-		})
-		if !blocked && (toggle || box.Clicked()) {
-			id := item.id
-			row.C.After(func() { jobs.toggleSupply(id) })
-		}
-	}).Scrollbars().Label(i18n.Shared(lang, "desktop.science.job.supply")).FillWidth().
-		Height(scienceJobPreviewHeight(len(jobs.supply))).Shrink(0)
 }

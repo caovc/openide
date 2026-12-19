@@ -142,6 +142,7 @@ func (a *App) projectTreeMenu(c ui.C, p *project, row gfx.ID, n *treeNode, targe
 				a.activateTreeNode(p, n)
 			})
 		}
+		a.scienceImportTreeMenu(c, p, menu, n)
 		a.openInMenu(c, p, menu, full, n.dir)
 		menu.Separator()
 		if p.remote == nil {

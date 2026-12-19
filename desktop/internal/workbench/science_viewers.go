@@ -81,10 +81,13 @@ func (v *scienceViewers) clearPlots() {
 }
 
 func (a *App) addSciencePlots(p *project, paths []string) {
+	p.science.addPlots(paths)
+}
+
+func (v *scienceViewers) addPlots(paths []string) {
 	if len(paths) == 0 {
 		return
 	}
-	v := &p.science.scienceViewers
 	paths = paths[max(0, len(paths)-sciencePlotLimit):]
 	if drop := len(v.plotPaths) + len(paths) - sciencePlotLimit; drop > 0 {
 		v.plotPaths = slices.Delete(v.plotPaths, 0, drop)

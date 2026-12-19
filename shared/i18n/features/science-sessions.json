@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.session.installations",
+      "description": "Heading for R interpreters found on the computer when starting a new session.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.session.fromSettings",
+      "description": "Starts a new Ark session with the saved Rscript preference.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.session.fromArk",
+      "description": "No explicit launcher is configured. Ark chooses the installation at startup.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.session.installVersion",
+      "description": "Version of the base package supplied with an installed R interpreter.",
+      "platforms": ["desktop"],
+      "parameters": {"version": "string"}
+    },
+    {
+      "id": "desktop.science.session.unknownVersion",
+      "description": "An executable Rscript whose version will be reported by Ark on startup.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.session.noneFound",
+      "description": "No installed Rscript was found in the system search paths.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.session.searchFailed",
+      "description": "Some directories could not be inspected during R discovery. Browsing is still available.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.session.close",
+      "description": "Removes the active console when its process never started or has already failed.",
+      "platforms": ["desktop"],
+      "parameters": {"name": "string"}
+    },
+    {
+      "id": "desktop.science.session.lastOutput",
+      "description": "Last nonempty output line of the selected console.",
+      "platforms": ["desktop"],
+      "parameters": {"output": "string"}
+    },
+    {
+      "id": "desktop.science.session.lostDrafts",
+      "description": "Warns that switching providers also discards drafts held in other R sessions.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.session.restartLoss",
+      "description": "Warns that restarting the selected kernel drops its in-memory objects.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.session.stopLast",
+      "description": "Names the remaining R session and its interpreter before stopping it.",
+      "platforms": ["desktop"],
+      "parameters": {"name": "string", "program": "string"}
+    },
+    {
+      "id": "desktop.science.session.restartLast",
+      "description": "Names the remaining R session and its interpreter before restarting it.",
+      "platforms": ["desktop"],
+      "parameters": {"name": "string", "program": "string"}
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.session.installations": "Installed R versions",
+      "desktop.science.session.fromSettings": "Use Rscript from settings",
+      "desktop.science.session.fromArk": "Let Ark locate R at startup",
+      "desktop.science.session.installVersion": "R {version}",
+      "desktop.science.session.unknownVersion": "Rscript · Version available at startup",
+      "desktop.science.session.noneFound": "No other R installations found",
+      "desktop.science.session.searchFailed": "Some locations could not be checked. Choose Rscript manually.",
+      "desktop.science.session.close": "Close {name}",
+      "desktop.science.session.lastOutput": "Last output · {output}",
+      "desktop.science.session.lostDrafts": "Unsaved console drafts in other R sessions will also be discarded.",
+      "desktop.science.session.restartLoss": "Objects in this session will be lost.",
+      "desktop.science.session.stopLast": "Stop {name} ({program})? Objects in this session will be lost.",
+      "desktop.science.session.restartLast": "Restart {name} ({program})? Objects in this session will be lost."
+    },
+    "zh-CN": {
+      "desktop.science.session.installations": "已安装的 R 版本",
+      "desktop.science.session.fromSettings": "使用设置中的 Rscript",
+      "desktop.science.session.fromArk": "由 Ark 在启动时查找 R",
+      "desktop.science.session.installVersion": "R {version}",
+      "desktop.science.session.unknownVersion": "Rscript · 启动后显示版本",
+      "desktop.science.session.noneFound": "未找到其他 R 安装",
+      "desktop.science.session.searchFailed": "部分位置无法检查，请手动选择 Rscript。",
+      "desktop.science.session.close": "关闭 {name}",
+      "desktop.science.session.lastOutput": "最近输出 · {output}",
+      "desktop.science.session.lostDrafts": "其他 R 会话中尚未提交的控制台草稿也会丢失。",
+      "desktop.science.session.restartLoss": "此会话中的内存对象会丢失。",
+      "desktop.science.session.stopLast": "要停止 {name}（{program}）吗？此会话中的内存对象会丢失。",
+      "desktop.science.session.restartLast": "要重启 {name}（{program}）吗？此会话中的内存对象会丢失。"
+    }
+  }
+}

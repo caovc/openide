@@ -46,14 +46,14 @@ func (a *App) scienceMenuCommands() []command {
 		a.appendScienceFocusCommand(&list, p, group, profileNow, tool)
 	}
 	s := &p.science
-	provider, client := s.active(), s.client
+	provider, client, generation := s.active(), s.client, s.rGeneration
 	if !slices.Contains(providers, provider) {
 		return list
 	}
 	// A native menu can stay open across a project or interpreter change.
 	// Never apply its confirmation or selected text to a replacement.
 	current := func() bool {
-		return a.project == p && !p.standalone && p.remote == nil && s.active() == provider && s.client == client
+		return a.project == p && !p.standalone && p.remote == nil && s.active() == provider && s.client == client && s.rGeneration == generation
 	}
 	ready := func() bool {
 		return !s.busy && !s.sasFlowView.locked() && !p.trust.asking

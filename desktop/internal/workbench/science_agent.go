@@ -145,7 +145,7 @@ func (a *App) checkScienceAgent(p *project, c *scienceAgentCall) error {
 		(p.scienceAgent.pending != nil && p.scienceAgent.pending != c) {
 		return bridge.ErrBusy
 	}
-	if c.provider != nil && c.provider != s.active() && (s.client != nil || s.panels.prompt.Text() != "" || s.sasFlowView.locked()) {
+	if c.provider != nil && c.provider != s.active() && (s.client != nil || s.activeRRecord().id != "" || s.panels.prompt.Text() != "" || s.sasFlowView.locked()) {
 		return bridge.ErrUnavailable
 	}
 	return nil
