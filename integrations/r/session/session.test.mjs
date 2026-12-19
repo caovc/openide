@@ -2032,13 +2032,60 @@ test("package index reports newer installed packages and reuses that index time 
   assert.equal(recovered.packageIndexTime, stamp);
 });
 
+test("package index accepts local file URLs and isolates corrupt serialized mirrors", t => {
+  const { run, project } = fixture(t);
+  const encoded = pathToFileURL(join(project, "repo with space")).href;
+  const setup = [
+    'catalog <- function(folder) {',
+    '  dir.create(file.path(folder, "src", "contrib"), recursive = TRUE)',
+    '  file.path(folder, "src", "contrib", "PACKAGES.rds")',
+    '}',
+    'good <- catalog("repo with space")',
+    'broken <- catalog("broken")',
+    'saveRDS(matrix(c("jsonlite", "9999.2"), nrow = 1L, dimnames = list(NULL, c("Package", "Version"))), good)',
+    'writeLines("invalid index", broken)',
+    'Sys.setFileTime(good, as.POSIXct("2023-11-14 22:13:20", tz = "UTC"))',
+    'Sys.setFileTime(broken, as.POSIXct("2024-11-14 22:13:20", tz = "UTC"))',
+    'local_repo <- function(path) paste0("file:", normalizePath(path, winslash = "/"))',
+    'bad <- local_repo("broken")',
+    'good <- local_repo("repo with space")',
+    'options(pkgType = "source", repos = c(CRAN = good))',
+  ].join("\n");
+  const check = { op: "packages", checkUpdates: true };
+  const [start, short, escaped, standard, mixed, partial, down, offline] = run(
+    execute(setup), check,
+    execute("options(repos = c(CRAN = " + JSON.stringify(encoded) + "))"), check,
+    execute("options(repos = c(CRAN = bad, other = good))"), check,
+    execute("options(repos = c(CRAN = bad))"), check,
+  );
+  for (const response of [start, escaped, mixed, down]) assert.ok(response.ok, response.error);
+  for (const response of [short, standard, partial]) {
+    assert.ok(response.ok, response.error);
+    assert.equal(response.packageIndexError, undefined);
+    assert.equal(response.packageIndexStale, undefined);
+    assert.equal(response.packageIndexTime, "2023-11-14T22:13:20Z");
+    assert.deepEqual(response.updates.map(pkg => [pkg.name, pkg.available]), [["jsonlite", "9999.2"]]);
+  }
+  assert.ok(offline.ok, offline.error);
+  assert.match(offline.packageIndexError, /Cannot read the package index/);
+  assert.equal(offline.packageIndexStale, true);
+  assert.equal(offline.packageIndexTime, partial.packageIndexTime);
+  assert.deepEqual(offline.updates, partial.updates);
+});
+
 test("package index keeps the last update list on HTTP failure and accepts a working mirror", async t => {
   // Use an actual local failure response: available.packages() usually returns
   // an empty matrix and warns instead of throwing when downloads fail.
   const { createServer } = await import("node:http");
   let requests = 0;
+  let serving = false;
   const mirror = createServer((request, response) => {
     requests++;
+    if (serving && request.url === "/src/contrib/PACKAGES") {
+      response.writeHead(200, { "Content-Type": "text/plain", Connection: "close" });
+      response.end("Package: jsonlite\nVersion: 1234.5\n\n");
+      return;
+    }
     response.writeHead(503, { Connection: "close" });
     response.end();
   });
@@ -2099,6 +2146,26 @@ test("package index keeps the last update list on HTTP failure and accepts a wor
     assert.equal(empty.packageIndexError, undefined);
     assert.equal(empty.packageIndexStale, undefined);
     assert.deepEqual(empty.updates, []);
+
+    // An explicit refresh must reach the same URL again while R's normal
+    // repository cache is still fresh. A plain package list stays local.
+    assert.ok((await send(execute("options(repos = c(CRAN = down))"))).ok);
+    serving = true;
+    const online = await check();
+    assert.ok(online.ok, online.error);
+    assert.equal(online.packageIndexError, undefined);
+    assert.ok(online.packageIndexTime);
+    assert.deepEqual(online.updates.map(pkg => [pkg.name, pkg.available]), [["jsonlite", "1234.5"]]);
+    serving = false;
+    const served = requests;
+    assert.ok((await send({ op: "packages" })).ok);
+    assert.equal(requests, served);
+    const stale = await check();
+    assert.ok(requests > served);
+    assert.equal(stale.packageIndexStale, true);
+    assert.match(stale.packageIndexError, /Cannot read the package index/);
+    assert.equal(stale.packageIndexTime, online.packageIndexTime);
+    assert.deepEqual(stale.updates, online.updates);
   } finally {
     await stop();
   }

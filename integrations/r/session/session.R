@@ -2454,7 +2454,8 @@ local({
 
   index_file <- function(url) {
     if (!is.character(url) || length(url) != 1L || is.na(url) || !startsWith(url, "file:")) return("")
-    path <- utils::URLdecode(sub("^file://[^/]*", "", url))
+    # Match utils::available.packages() for file:/dir and file:///dir.
+    path <- if (startsWith(url, "file:///")) substring(url, 8L) else substring(url, 6L)
     # file:///C:/repo leaves a slash in front of the drive letter.
     if (.Platform$OS.type == "windows" && grepl("^/[A-Za-z]:", path)) path <- substring(path, 2L)
     if (!nzchar(path)) return("")
@@ -2465,36 +2466,59 @@ local({
     if (file.exists(serialized)) serialized else plain
   }
 
-  index_time <- function(repos, types) {
-    paths <- unique(unlist(lapply(types, function(type) {
-      vapply(utils::contrib.url(repos, type), index_file, character(1L))
-    }), use.names = FALSE))
-    paths <- paths[nzchar(paths) & file.exists(paths)]
+  index_time <- function(paths) {
+    paths <- unique(paths[nzchar(paths) & file.exists(paths)])
     when <- if (length(paths)) max(file.info(paths)$mtime) else Sys.time()
     format(when, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
   }
 
-  # A missing local catalog is not an empty one. Do not ask available.packages()
-  # to warn and then look like there is nothing to upgrade.
-  read_available <- function(repos, type) {
-    files <- vapply(utils::contrib.url(repos, type), index_file, character(1L))
-    # A missing local file makes read.dcf() throw before the other
-    # repositories can supply entries. Leave remote URLs in their order.
-    repos <- repos[!nzchar(files) | file.exists(files)]
-    if (!length(repos)) stop("Cannot read the package index")
-    # Download failures can produce a warning and a zero-row matrix. Do
-    # not overwrite a valid cache with that result. Entries from another
-    # mirror, or an empty index read without warnings, are still usable.
+  fetch_available <- function(repos, type, refresh) {
+    args <- list(repos = repos, type = type)
+    if (refresh) {
+      # Only an explicit update check should bypass R's HTTP cache.
+      # Older R versions pass unknown options on to download.file().
+      supported <- names(formals(utils::available.packages))
+      if ("max_repo_cache_age" %in% supported) args$max_repo_cache_age <- 0
+      else if ("ignore_repo_cache" %in% supported) args$ignore_repo_cache <- TRUE
+    }
+    # A failed download may emit a warning and return a zero-row matrix.
+    # A successful, genuinely empty repository remains a valid answer.
     warned <- FALSE
-    index <- withCallingHandlers(
-      utils::available.packages(repos = repos, type = type),
+    index <- tryCatch(withCallingHandlers(
+      do.call(utils::available.packages, args),
       warning = function(w) {
         warned <<- TRUE
         invokeRestart("muffleWarning")
-      })
-    if (warned && !nrow(index)) stop("Cannot read the package index")
+      }), error = function(e) NULL)
+    if (!is.matrix(index) || (warned && !nrow(index))) return(NULL)
     index
   }
+
+  read_package_index <- function(repos, type, refresh = FALSE) {
+    # R opens local paths directly. Decode their URI escapes exactly once,
+    # without changing the path or query of any remote mirror.
+    local <- startsWith(repos, "file:")
+    repos[local] <- vapply(repos[local], utils::URLdecode, character(1L))
+    files <- vapply(utils::contrib.url(repos, type), index_file, character(1L))
+    keep <- !nzchar(files) | file.exists(files)
+    repos <- repos[keep]
+    files <- files[keep]
+    if (!length(repos)) stop("Cannot read the package index")
+    index <- fetch_available(repos, type, refresh)
+    if (is.null(index) && length(repos) > 1L) {
+      # A corrupt local PACKAGES.rds aborts even a combined request.
+      # Isolate it only on failure, then let R apply its normal duplicate
+      # and platform filters to the usable mirrors in their original order.
+      readable <- vapply(repos, function(repo) !is.null(fetch_available(repo, type, refresh)), logical(1L))
+      repos <- repos[readable]
+      files <- files[readable]
+      if (length(repos)) index <- fetch_available(repos, type, refresh)
+    }
+    if (is.null(index)) stop("Cannot read the package index")
+    list(index = index, files = files)
+  }
+
+  read_available <- function(repos, type) read_package_index(repos, type)$index
 
   available_versions <- function(index, wanted) {
     if (!length(wanted) || !nrow(index) || !"Version" %in% colnames(index)) return(character())
@@ -2556,23 +2580,24 @@ local({
     installed <- installed_records()
     installed_names <- if (nrow(installed)) unname(installed[, "Package"]) else character()
     index <- tryCatch({
-      primary <- read_available(repos, kind$type)
-      versions <- available_versions(primary, installed_names)
-      types <- kind$type
+      primary <- read_package_index(repos, kind$type, refresh = TRUE)
+      versions <- available_versions(primary$index, installed_names)
+      files <- primary$files
       if (kind$both) {
         known <- if (length(versions)) names(versions) else character()
         missing <- setdiff(installed_names, known)
         # Match installation: consult source only for names absent from the
         # platform index, and only when pkgType is "both".
         if (length(missing)) {
-          extra <- available_versions(read_available(repos, "source"), missing)
+          source <- read_package_index(repos, "source", refresh = TRUE)
+          extra <- available_versions(source$index, missing)
           if (length(extra)) {
             versions <- if (length(versions)) c(versions, extra) else extra
-            types <- c(types, "source")
+            files <- c(files, source$files)
           }
         }
       }
-      list(versions = versions, time = index_time(repos, types))
+      list(versions = versions, time = index_time(files))
     }, error = function(e) e)
     if (inherits(index, "error")) {
       publish_stale_index()
