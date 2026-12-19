@@ -273,14 +273,16 @@ func (p *gridColumnProfile) summarizeNumbers(values []float64) {
 		p.bins = []gridProfileBin{gridNumericBin(lo, hi, len(values), true)}
 		return
 	}
-	// Interpolate across zero without subtracting opposite extremes.
-	// Adjacent representable numbers may have fewer than five intervals.
+	// Match R's rounded products before addition. Interpolation across
+	// zero can move integer boundaries by one ulp, so use it only if
+	// subtracting opposite extremes overflowed the span.
+	span := hi - lo
 	edges := []float64{lo}
 	for i := 1; i < gridProfileBars; i++ {
 		f := float64(i) / gridProfileBars
-		boundary := lo + (hi-lo)*f
-		if lo < 0 && hi > 0 {
-			boundary = lo*(1-f) + hi*f
+		boundary := lo + float64(span*f)
+		if math.IsInf(span, 0) {
+			boundary = float64(lo*(1-f)) + float64(hi*f)
 		}
 		if boundary > edges[len(edges)-1] && boundary < hi {
 			edges = append(edges, boundary)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -420,5 +421,185 @@ func TestScienceGridExportPreviewEncoding(t *testing.T) {
 		g.export.preview.scope = gridExportScopeMatching
 		g.export.distinguishEmpty = true
 		check(2, separate, "A,\"\"\nB,\n")
+	}
+}
+
+func TestScienceGridExportPreviewWrittenHeaders(t *testing.T) {
+	value := "a"
+	cols := []datasession.Column{
+		{Name: "row.names", Label: " First "},
+		{Name: "=1", Label: "  @x,\"y\"  "},
+		{Name: "'=1", Label: "'@x,\"y\""},
+		{Name: "-12", Label: " row.names "},
+		{Name: "'-12"},
+	}
+	page := &datasession.Table{
+		Name: "headers", Total: 1, TotalColumns: 34, ColumnOffset: 29, Columns: cols,
+		Rows: [][]*string{{&value, &value, &value, &value, &value}}, RowNames: []string{"r1"},
+	}
+	g := previewGrid(page)
+	for _, tsv := range []bool{false, true} {
+		g.export.preview = gridExportPreview{scope: gridExportScopeLoaded, tsv: tsv}
+		g.export.includeRowNames, g.export.raw, g.export.omitHeaders = true, false, false
+		check := func(want []string, duplicates ...gridExportCheck) {
+			t.Helper()
+			plan := g.exportPreviewPlan(true)
+			if plan.block != gridExportReady || plan.local == nil || plan.checksPartial || !slices.Equal(plan.checks, duplicates) {
+				t.Fatalf("duplicate checks = %+v, want %+v", plan.checks, duplicates)
+			}
+			delimiter := g.export.preview.delimiter()
+			file, err := plan.local.encode(t.Context(), delimiter, !g.export.omitHeaders, !g.export.raw)
+			if err != nil || file != plan.preview {
+				t.Fatalf("preview %q differs from output %q: %v", plan.preview, file, err)
+			}
+			rows := previewRecords(t, file, delimiter)
+			if len(rows) == 0 || !slices.Equal(rows[0], want) {
+				t.Fatalf("first file record = %q, want %q", rows, want)
+			}
+		}
+		check([]string{"row.names", "row.names", "'=1", "'=1", "-12", "'-12"},
+			gridExportCheck{0, "row.names"}, gridExportCheck{30, "row.names"}, gridExportCheck{31, "'=1"}, gridExportCheck{32, "'=1"})
+		g.export.raw = true
+		check([]string{"row.names", "row.names", "=1", "'=1", "-12", "'-12"},
+			gridExportCheck{0, "row.names"}, gridExportCheck{30, "row.names"})
+		g.export.raw, g.export.preview.labels = false, true
+		check([]string{"row.names", "First", "'@x,\"y\"", "'@x,\"y\"", "row.names", "'-12"},
+			gridExportCheck{0, "row.names"}, gridExportCheck{31, "'@x,\"y\""}, gridExportCheck{32, "'@x,\"y\""}, gridExportCheck{33, "row.names"})
+		g.export.preview.scope = gridExportScopeSelection
+		g.startCells(0, 4, false)
+		check([]string{"row.names", "row.names"}, gridExportCheck{0, "row.names"}, gridExportCheck{33, "row.names"})
+		g.export.includeRowNames = false
+		check([]string{"row.names"})
+		g.startCells(0, 3, false)
+		check([]string{"'@x,\"y\""})
+		g.extendCells(0, 2)
+		check([]string{"'@x,\"y\"", "'@x,\"y\""}, gridExportCheck{31, "'@x,\"y\""}, gridExportCheck{32, "'@x,\"y\""})
+		g.export.omitHeaders = true
+		check([]string{"a", "a"})
+	}
+}
+
+func TestScienceGridExportPreviewHeaderSchema(t *testing.T) {
+	value := "a"
+	cols := []datasession.Column{
+		{Name: "first", Label: "row.names", Type: "character"},
+		{Name: "middle", Label: "=1", Type: "character"},
+		{Name: "last", Label: "'=1", Type: "character"},
+	}
+	page := &datasession.Table{
+		Name: "wide", QueryVersion: 1, Total: 2, TotalColumns: 3, ColumnOffset: 1, Columns: cols[1:2],
+		Rows: [][]*string{{&value}}, RowNames: []string{"r1"},
+	}
+	f := newAnalysisGrid(page, datasession.Request{Op: "table", Name: page.Name, ColumnOffset: 1, ColumnLimit: 1}, i18n.English, false)
+	g := &f.tab.grid
+	g.export.preview = gridExportPreview{open: true, page: g.page, scope: gridExportScopeMatching, labels: true}
+	g.export.omitHeaders, g.export.includeRowNames = true, true
+	d := f.driver(t)
+	visible := func(text string) bool {
+		for _, row := range d.Snapshot().Texts {
+			if row.Value == text {
+				return true
+			}
+		}
+		return false
+	}
+	duplicates := i18n.Shared(g.language, "desktop.science.grid.exportPreview.duplicates")
+	unique := i18n.Shared(g.language, "desktop.science.grid.exportPreview.unique")
+	toggle := i18n.Shared(g.language, "desktop.scienceGrid.omitHeaders")
+	if p := g.exportPreviewPlan(true); p.checksPartial || len(f.sent) != 0 || visible(unique) || visible(duplicates) {
+		t.Fatal("a headerless export checked or fetched column names")
+	}
+	analysisClick(t, d, toggle)
+	if len(f.sent) != 1 || f.sent[0].Op != "schema" || f.sent[0].CatalogToken == 0 || !g.exportPreviewPlan(true).checksPartial {
+		t.Fatalf("expected one schema request for the missing headers, got %+v", f.sent)
+	}
+	f.tab.receiveCatalog(f.sent[0], datasession.Response{OK: true, Schema: cols})
+	analysisPaint(t, d)
+	want := []gridExportCheck{{0, "row.names"}, {1, "row.names"}, {2, "'=1"}, {3, "'=1"}}
+	plan := g.exportPreviewPlan(true)
+	if plan.checksPartial || !slices.Equal(plan.checks, want) || !visible(duplicates) || visible(unique) {
+		t.Fatalf("all matching did not check the complete output headers: %+v", plan.checks)
+	}
+	if label := want[0].label(g.language); !strings.Contains(label, i18n.Shared(g.language, "desktop.science.grid.rowNames")) || !visible(label) {
+		t.Fatalf("generated header lacked its own row-name label: %q", label)
+	}
+	analysisClick(t, d, toggle)
+	if p := g.exportPreviewPlan(true); len(p.checks) != 0 || visible(duplicates) || visible(unique) {
+		t.Fatal("omitting headers retained a header warning")
+	}
+	analysisClick(t, d, toggle)
+	if len(f.sent) != 1 || !visible(duplicates) {
+		t.Fatal("restoring headers did not reuse the accepted schema")
+	}
+}
+
+func TestScienceGridExportPreviewSchemaRetry(t *testing.T) {
+	value := "1"
+	page := &datasession.Table{
+		Name: "wide", QueryVersion: 1, Total: 2, TotalColumns: 2, ColumnOffset: 1,
+		Columns: []datasession.Column{{Name: "value", Type: "numeric"}}, Rows: [][]*string{{&value}},
+	}
+	f := newAnalysisGrid(page, datasession.Request{Op: "table", Name: page.Name, ColumnOffset: 1, ColumnLimit: 1}, i18n.English, false)
+	a, tab := f.app, f.tab
+	p, g := a.project, &tab.grid
+	p.science.busy = true
+	// Exercise the real UI queue. The session goes away before any read
+	// can start, so no subprocess, timers or background work are needed.
+	p.science.client = nil
+	g.export.preview = gridExportPreview{open: true, page: g.page, scope: gridExportScopeMatching}
+	f.page = ui.NewPage(ui.PageConfig{Theme: &a.theme, BarStyle: uistyle.Bars, View: func(c ui.C) { a.drawScienceGrid(c, p, tab) }})
+	d := f.driver(t)
+	pending := func() bool { return g.exportPreviewSchemaPending(g.exportPreviewPlan(true)) }
+	if g.catalog.token != 0 || !pending() {
+		t.Fatal("a busy session issued the read or prematurely unlocked the export")
+	}
+	p.science.busy = false
+	analysisPaint(t, d)
+	first := g.catalog.token
+	if first == 0 || !pending() {
+		t.Fatal("passive paint lost the schema read")
+	}
+	p.science.busy = true
+	a.drain()
+	if g.catalog.token != 0 || !pending() || g.catalog.failed {
+		t.Fatal("a competing operation consumed the only attempt")
+	}
+	p.science.busy = false
+	analysisPaint(t, d)
+	if g.catalog.token == 0 || g.catalog.token == first {
+		t.Fatal("the idle session did not retry once")
+	}
+	g.export.omitHeaders = true
+	a.drain()
+	if g.catalog.token != 0 || pending() || g.catalog.failed {
+		t.Fatal("an obsolete read locked the headerless export")
+	}
+	g.export.omitHeaders = false
+	analysisPaint(t, d)
+	if g.catalog.token == 0 {
+		t.Fatal("restoring the header did not request the schema")
+	}
+	a.drain()
+	analysisPaint(t, d)
+	if g.catalog.token != 0 || pending() || !g.catalog.failed || !g.exportPreviewPlan(true).checksPartial {
+		t.Fatal("lost session should leave an explicit partial check and stop retrying")
+	}
+
+	g.catalog = gridCatalog{}
+	g.export.preview.askedSchema = false
+	page.TotalColumns = gridCatalogLimit + 1
+	analysisPaint(t, d)
+	if g.catalog.token != 0 || pending() || !g.exportPreviewPlan(true).checksPartial {
+		t.Fatal("a table beyond the schema limit cannot wait for a full schema")
+	}
+	page.TotalColumns = 2
+	analysisPaint(t, d)
+	if g.catalog.token == 0 {
+		t.Fatal("no queued request to invalidate")
+	}
+	page.Stale = true
+	a.drain()
+	if g.catalog.token != 0 || g.catalog.failed || g.keepExportPreview() {
+		t.Fatal("an expired page kept its preview or applied an obsolete result")
 	}
 }

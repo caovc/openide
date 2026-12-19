@@ -612,3 +612,19 @@ func TestScienceGridAnalysisExtremeFences(t *testing.T) {
 		}
 	}
 }
+
+func TestScienceGridAnalysisHistogramAcrossZero(t *testing.T) {
+	// R uses low + span * (1:4 / 5) for finite spans, with an inclusive
+	// upper endpoint only on the last interval.
+	var p gridColumnProfile
+	p.summarizeNumbers([]float64{-3, -2, -1, 0, 1, 2})
+	if len(p.bins) != 5 {
+		t.Fatalf("got %d bins", len(p.bins))
+	}
+	for i, count := range []int{1, 1, 1, 1, 2} {
+		bin := p.bins[i]
+		if bin.lower != float64(i-3) || bin.upper != float64(i-2) || bin.count != count {
+			t.Fatalf("interval %d = %+v, want %d…%d with %d rows", i, bin, i-3, i-2, count)
+		}
+	}
+}

@@ -70,7 +70,7 @@ func (g *scienceGrid) keepExportPreview() bool {
 	if !g.export.preview.open {
 		return false
 	}
-	if g.stale || g.page == nil || g.export.preview.page != g.page {
+	if g.stale || g.page == nil || g.page.Stale || g.export.preview.page != g.page {
 		g.dropExportPreview()
 		return false
 	}
@@ -78,8 +78,17 @@ func (g *scienceGrid) keepExportPreview() bool {
 }
 
 type gridExportCheck struct {
-	column int
+	column int // one-based source column, zero for the generated row-name field
 	header string
+}
+
+func (item gridExportCheck) label(lang i18n.Language) string {
+	if item.column == 0 {
+		return i18n.Shared(lang, "desktop.science.grid.rowNames") + " · " + item.header
+	}
+	return i18n.SharedFormat(lang, "desktop.science.grid.exportPreview.duplicate", map[string]string{
+		"column": strconv.Itoa(item.column), "header": item.header,
+	})
 }
 
 type gridExportPlan struct {
@@ -143,20 +152,35 @@ func (g *scienceGrid) loadedExportSelection(labels, names bool) *gridSelection {
 	return &gridSelection{page: g.page, rows: rows, includeRowNames: names, labels: labels, distinguishEmpty: g.export.distinguishEmpty}
 }
 
-// Duplicate headers stay in the file under the chosen name or label. The
-// check lists each repeat with its absolute column so two "score" fields
-// are not treated as one.
-func gridExportDuplicates(cols []datasession.Column, firstAbsolute int, labels bool) []gridExportCheck {
-	if len(cols) == 0 {
+// Compare the fields a CSV or TSV reader sees. Delimiters and quotes are
+// escaped by the writer, but its spreadsheet protection adds a literal
+// apostrophe. The optional row-name field precedes the source columns.
+type gridExportHeaders struct {
+	labels, rowNames, safe bool
+}
+
+func (h gridExportHeaders) duplicates(cols []datasession.Column, firstAbsolute int) []gridExportCheck {
+	if len(cols) == 0 || len(cols) == 1 && !h.rowNames {
 		return nil
 	}
+	const rowHeader = "row.names"
 	counts := make(map[string]int, len(cols))
+	if h.rowNames {
+		counts[rowHeader]++
+	}
 	headers := make([]string, len(cols))
 	for i, col := range cols {
-		headers[i] = exportColumnHeader(col, labels)
-		counts[headers[i]]++
+		header := exportColumnHeader(col, h.labels)
+		if h.safe && gridSpreadsheetPrefix(header) {
+			header = "'" + header
+		}
+		headers[i] = header
+		counts[header]++
 	}
 	var checks []gridExportCheck
+	if h.rowNames && counts[rowHeader] > 1 {
+		checks = append(checks, gridExportCheck{header: rowHeader})
+	}
 	for i, header := range headers {
 		if counts[header] > 1 {
 			checks = append(checks, gridExportCheck{column: firstAbsolute + i, header: header})
@@ -224,7 +248,10 @@ func (g *scienceGrid) planLocal(plan gridExportPlan, s *gridSelection, headers, 
 	if s.includeRowNames {
 		plan.columns++
 	}
-	plan.checks = gridExportDuplicates(cols, start, s.labels)
+	if headers {
+		fields := gridExportHeaders{labels: s.labels, rowNames: s.includeRowNames, safe: safe}
+		plan.checks = fields.duplicates(cols, start)
+	}
 	plan.preview, plan.previewCut = s.previewEncode(delimiter, headers, safe)
 	plan.kind = gridExportPreviewExact
 	plan.block = gridExportReady
@@ -272,14 +299,11 @@ func (g *scienceGrid) planMatching(plan gridExportPlan, stable, labels, names, h
 		plan.block = gridExportNoPage
 		return plan
 	}
-	cols, start, partial := g.matchingExportColumns()
 	plan.rows = page.Total
 	plan.columns = page.TotalColumns
 	if names {
 		plan.columns++
 	}
-	plan.checks = gridExportDuplicates(cols, start, labels)
-	plan.checksPartial = partial
 	complete := page.Offset == 0 && page.ColumnOffset == 0 && len(page.Rows) == page.Total && len(page.Columns) == page.TotalColumns
 	if g.exportMatchingUnstable(stable) {
 		plan.block = gridExportUnstable
@@ -287,6 +311,12 @@ func (g *scienceGrid) planMatching(plan gridExportPlan, stable, labels, names, h
 	}
 	if complete {
 		return g.planLocal(plan, g.loadedExportSelection(labels, names), headers, safe, delimiter)
+	}
+	if headers {
+		cols, start, partial := g.matchingExportColumns()
+		fields := gridExportHeaders{labels: labels, rowNames: names, safe: safe}
+		plan.checks = fields.duplicates(cols, start)
+		plan.checksPartial = partial
 	}
 	fullWidth := page.Offset == 0 && page.ColumnOffset == 0 && len(page.Columns) == page.TotalColumns
 	if fullWidth {
@@ -306,7 +336,13 @@ func (g *scienceGrid) planMatching(plan gridExportPlan, stable, labels, names, h
 // A matching export can check duplicate names from the column list. That
 // read is one schema request, never a chain of data queries.
 func (g *scienceGrid) exportPreviewNeedsSchema(plan gridExportPlan) bool {
-	return plan.scope == gridExportScopeMatching && plan.block == gridExportReady && plan.checksPartial && g.catalog.token == 0 && !g.catalog.failed && !g.export.preview.askedSchema
+	return g.exportPreviewSchemaPending(plan) && g.catalog.token == 0
+}
+
+func (g *scienceGrid) exportPreviewSchemaPending(plan gridExportPlan) bool {
+	return plan.scope == gridExportScopeMatching && plan.block == gridExportReady && plan.checksPartial &&
+		g.page != nil && g.page.TotalColumns <= gridCatalogLimit && !g.catalog.failed &&
+		(g.catalog.token != 0 || !g.export.preview.askedSchema)
 }
 
 func (a *App) saveExportPreview(g *scienceGrid, plan gridExportPlan, schemaPending bool) {
@@ -331,18 +367,47 @@ func (a *App) saveExportPreview(g *scienceGrid, plan gridExportPlan, schemaPendi
 	a.exportFrozenSelection(g, plan.local, delimiter, true)
 }
 
-func (a *App) scienceGridExportPreview(c ui.C, g *scienceGrid, send func(datasession.Request)) {
+// Changing the scope or restoring headers can make the schema necessary
+// on a passive repaint. That repaint has no input event to run c.After.
+// Recheck the queued read against the page and current modal on the UI thread.
+func (a *App) postExportSchema(p *project, tab *scienceTableTab, req datasession.Request) {
+	page := tab.grid.page
+	a.post(func(a *App) {
+		g := &tab.grid
+		if req.CatalogToken == 0 || req.CatalogToken != g.catalog.token {
+			return
+		}
+		preview := &g.export.preview
+		if a.project != p || a.closingProject || p.science.tables.open[tab.member] != tab ||
+			g.stale || page == nil || page.Stale || g.page != page || tab.page != page ||
+			!preview.open || preview.page != page || preview.scope != gridExportScopeMatching ||
+			g.export.omitHeaders || p.science.busy {
+			// The next idle paint can retry if the same check is still needed.
+			g.catalog.token = 0
+			preview.askedSchema = false
+			return
+		}
+		if p.science.client != nil && p.trust.allowed() {
+			a.sendScienceTo(p, req, tab)
+		}
+		if !p.science.busy {
+			tab.receiveCatalog(req, datasession.Response{Interrupted: true})
+		}
+	})
+}
+
+func (a *App) scienceGridExportPreview(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
 	if !g.keepExportPreview() {
 		return
 	}
 	lang := a.language()
 	stable := a.project != nil && a.project.science.active() == &integrations.R
 	plan := g.exportPreviewPlan(stable)
-	if g.exportPreviewNeedsSchema(plan) {
+	if !busy && send != nil && g.exportPreviewNeedsSchema(plan) {
 		g.export.preview.askedSchema = true
 		send(g.catalogRequest())
 	}
-	schemaPending := plan.scope == gridExportScopeMatching && plan.checksPartial && plan.block == gridExportReady && !g.catalog.failed && (g.catalog.token != 0 || !g.export.preview.askedSchema)
+	schemaPending := send != nil && g.exportPreviewSchemaPending(plan)
 	saveDisabled := plan.block != gridExportReady || schemaPending || g.export.pending != nil || g.export.result != nil || plan.remote && a.gridResultTab(g) == nil || !plan.remote && plan.local == nil
 	title := i18n.Shared(lang, "desktop.science.grid.exportPreview.title")
 	if title == "" {
@@ -470,6 +535,9 @@ func (a *App) exportPreviewOptions(c ui.C, g *scienceGrid, lang i18n.Language) {
 }
 
 func (a *App) exportPreviewChecks(c ui.C, g *scienceGrid, lang i18n.Language, plan gridExportPlan, schemaPending bool) {
+	if g.export.omitHeaders {
+		return
+	}
 	if len(plan.checks) > 0 {
 		ui.Text(c, i18n.Shared(lang, "desktop.science.grid.exportPreview.duplicates")).FillWidth().Bold()
 		visible := min(len(plan.checks), 6)
@@ -477,19 +545,13 @@ func (a *App) exportPreviewChecks(c ui.C, g *scienceGrid, lang i18n.Language, pl
 			if i < 0 || i >= len(plan.checks) {
 				return ""
 			}
-			item := plan.checks[i]
-			return i18n.SharedFormat(lang, "desktop.science.grid.exportPreview.duplicate", map[string]string{
-				"column": strconv.Itoa(item.column), "header": item.header,
-			})
+			return plan.checks[i].label(lang)
 		}
 		ui.List(c.Part("duplicates"), &g.export.preview.duplicates, len(plan.checks), func(row ui.ListRow) {
 			if row.Index < 0 || row.Index >= len(plan.checks) {
 				return
 			}
-			item := plan.checks[row.Index]
-			line := i18n.SharedFormat(lang, "desktop.science.grid.exportPreview.duplicate", map[string]string{
-				"column": strconv.Itoa(item.column), "header": item.header,
-			})
+			line := plan.checks[row.Index].label(lang)
 			row.Element.FillWidth().Height(22).PadX(4).Items(ui.Center).Children(func() {
 				ui.Text(row.C, line).FillWidth().Ellipsis().EllipsisTooltip(true)
 			})

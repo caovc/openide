@@ -217,3 +217,93 @@ func TestScienceQueryValuesDialog(t *testing.T) {
 		t.Fatalf("canceling the second edit must preserve the first: %+v", sent)
 	}
 }
+
+// Changing a selection in the value picker commits only the inner draft.
+// Cancelling the rule editor must leave the accepted query and page intact.
+func TestScienceQueryValuesCancelAfterSearch(t *testing.T) {
+	a, tab := queryValuesFixture([]datasession.Filter{{Column: 31, Op: "in", Values: []string{"C"}}})
+	g := &tab.grid
+	page := *tab.page
+	value, note := "C", "accepted"
+	page.Total = page.Offset + 1
+	page.Rows = [][]*string{{&value, &note}}
+	tab.page = &page
+	g.accept(tab.page, tab.request, a.language())
+	g.openColumnQuery(1)
+	before := gridQuerySnapshot(g.request)
+	var searches []string
+	view := ui.NewPage(ui.PageConfig{Theme: &a.theme, BarStyle: uistyle.Bars, View: func(c ui.C) {
+		a.scienceGridPage(c, g, false, func(req datasession.Request) {
+			if req.Op != "columnValues" || req.ValueColumn != 31 || len(req.Filters) != 0 || req.Query != before.Query {
+				t.Fatalf("picker submitted a table query or reused its own filter: %+v", req)
+			}
+			searches = append(searches, req.ValueSearch)
+			matches := []string{"A", "B", "C"}
+			if req.ValueSearch == "B" {
+				matches = []string{"B"}
+			}
+			a.receiveScienceFor(a.project, req, datasession.Response{OK: true, Values: matches}, nil, tab)
+		})
+	}})
+	d, err := app.NewDriver(ui.Configure(view, app.Config{Width: 740, Height: 630}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	click := func(label string) { t.Helper(); analysisClick(t, d, label) }
+	key := func(key gfx.Key) {
+		t.Helper()
+		if err := d.Key(key, 0); err != nil {
+			t.Fatal(err)
+		}
+		analysisPaint(t, d)
+	}
+	selected := func(want ...string) string {
+		t.Helper()
+		if g.values == nil || !slices.Equal(g.values.selected, want) {
+			t.Fatalf("picker should retain %q, got %+v", want, g.values)
+		}
+		label := i18n.SharedFormat(a.language(), "desktop.scienceQuery.values.selected", map[string]string{
+			"count": strconv.Itoa(len(want)), "limit": "100",
+		})
+		if gridScrollHit(t, d, label).Disabled {
+			t.Fatalf("selected-only view is unavailable for %q", want)
+		}
+		return label
+	}
+	analysisPaint(t, d)
+	click(strconv.Quote(value))
+	click(i18n.Shared(a.language(), "ui.clear"))
+	click("A")
+	selected("A")
+	search := i18n.Shared(a.language(), "desktop.scienceQuery.values.find")
+	click(search)
+	if err := d.Type("B"); err != nil {
+		t.Fatal(err)
+	}
+	key(gfx.KeyEnter)
+	click("B")
+	click(selected("A", "B"))
+	if !g.values.selectedOnly {
+		t.Fatal("selected-only view did not open")
+	}
+	click("A")
+	selected("B")
+	click(search)
+	key(gfx.KeyEnd)
+	key(gfx.KeyBackspace)
+	key(gfx.KeyEnter)
+	selected("B")
+	if !slices.Equal(searches, []string{"", "B", ""}) || g.values.selectedOnly || !slices.Equal(g.values.matches, []string{"A", "B", "C"}) {
+		t.Fatalf("clearing the search failed to restore all candidates: %q %+v", searches, g.values)
+	}
+	click(i18n.Shared(a.language(), "desktop.scienceQuery.values.use"))
+	if !g.open || g.values != nil || len(g.filters) != 1 || !slices.Equal(g.filters[0].Values, []string{"B"}) || !sameGridQuery(g.request, before) {
+		t.Fatal("using the selected values changed the accepted rules or lost the draft")
+	}
+	click(i18n.Shared(a.language(), "ui.cancel"))
+	if g.open || g.page != &page || g.request.Offset != 500 || g.request.ColumnOffset != 30 || !sameGridQuery(g.request, before) ||
+		!sameGridFilters(tab.request.Filters, before.Filters) || !slices.Equal(searches, []string{"", "B", ""}) {
+		t.Fatalf("outer cancel changed the page or filters: %+v, lookups %q", g.request, searches)
+	}
+}

@@ -28,6 +28,10 @@ func (a *App) drawScienceGrid(c ui.C, p *project, tab *scienceTableTab) {
 			a.postGridAnalysis(p, tab, request)
 			return
 		}
+		if request.Op == "schema" && g.export.preview.open && g.export.preview.askedSchema {
+			a.postExportSchema(p, tab, request)
+			return
+		}
 		if request.ScrollRows {
 			a.postScienceScroll(p, tab, request)
 			return
@@ -60,7 +64,7 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 			a.scienceGridFindBar(c.Part("find-bar"), g)
 			a.scienceGridSliceBar(c.Part("slice-bar"), g)
 			a.scienceGridCompare(c.Part("compare-values"), g)
-			a.scienceGridExportPreview(c.Part("export-preview"), g, send)
+			a.scienceGridExportPreview(c.Part("export-preview"), g, busy, dispatch)
 			a.gridResultProgress(c, g)
 			a.scienceGridSummary(c.Part("summary"), g, busy, send)
 			a.gridScaleLegend(c, g)
