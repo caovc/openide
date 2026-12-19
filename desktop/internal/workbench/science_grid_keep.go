@@ -1,7 +1,6 @@
 package workbench
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 
@@ -99,59 +98,28 @@ func (g *scienceGrid) gridKeepRule(m *gridContext, sas bool) *gridKeepSelection 
 	return k
 }
 
-func (g *scienceGrid) openGridKeep(m *gridContext, exclude bool) {
-	k := m.keep
-	if g.open || g.stale || k == nil || k.issue != "" || m.source == nil || m.source != g.page ||
-		m.source.Stale || g.cells.menu != m || len(gridSavedFilters(g.request)) >= queryMaxFilters {
-		return
-	}
+func (k *gridKeepSelection) additions(exclude bool) []datasession.Filter {
 	rule := k.rule
 	if rule.Op == "missing" {
 		if exclude {
 			rule.Op = "present"
 		}
 	} else if exclude {
-		// Both providers implement not_in as present AND not in the set.
+		// Both providers exclude missing observations from not_in.
 		rule.Op = "not_in"
 	} else if k.missing {
-		// One column cannot be in the set and missing at once. Parentheses
-		// keep that OR together so a later condition still intersects it.
-		// Two new rules need two free slots; excluding the same selection
-		// still adds only one not_in rule.
-		if len(gridSavedFilters(g.request))+2 > queryMaxFilters {
-			return
-		}
-		g.openColumnQuery(0)
-		if !g.open {
-			return
-		}
-		id := nextFilterGroup(g.filters)
-		if id < 1 || id > 8 {
-			g.scienceQuery = scienceQuery{}
-			return
-		}
-		value := rule
-		value.Values = slices.Clone(rule.Values)
-		value.Group = id
-		missing := datasession.Filter{Column: rule.Column, Op: "missing", Group: id, Or: true}
-		g.filters = slices.Insert(g.filters, 0, value, missing)
-		return
+		rule.Group = 1
+		return []datasession.Filter{rule, {Column: rule.Column, Op: "missing", Group: 1, Or: true}}
 	}
-	rule.Values = slices.Clone(rule.Values)
-	g.openColumnQuery(0)
-	if g.open {
-		g.filters = slices.Insert(g.filters, 0, rule)
-	}
+	return []datasession.Filter{rule}
 }
 
-func nextFilterGroup(filters []datasession.Filter) int {
-	id := 1
-	for _, rule := range filters {
-		if rule.Group >= id {
-			id = rule.Group + 1
-		}
+func (g *scienceGrid) openGridKeep(m *gridContext, exclude bool) {
+	k := m.keep
+	if k == nil || k.issue != "" || m.source == nil || m.source != g.page || g.cells.menu != m {
+		return
 	}
-	return id
+	g.openGridIntersection(k.additions(exclude)...)
 }
 
 func (a *App) gridKeepMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, m *gridContext, width float32) {
@@ -177,16 +145,22 @@ func (a *App) gridKeepMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, m *gridCo
 		menu.Label(c.Canvas().FitLine(strings.Join(parts, ", "), a.theme.Metrics.FontSizeM, gfx.WeightMedium, width-40))
 		if k.missing {
 			menu.Label(i18n.Shared(lang, "desktop.science.grid.keep.mixed"))
-			if len(gridSavedFilters(g.request))+2 > queryMaxFilters {
-				menu.Label(i18n.Shared(lang, "desktop.science.grid.context.limit"))
-			}
 		}
 	}
-	keepFull := k.missing && k.rule.Op != "missing" && len(gridSavedFilters(g.request))+2 > queryMaxFilters
-	if menu.Item(keep).Icon(icons.ListFilter).Disabled(disabled || keepFull).Clicked() {
+	saved := gridSavedFilters(g.request)
+	_, canKeep := gridIntersectFilters(saved, k.additions(false)...)
+	_, canDrop := gridIntersectFilters(saved, k.additions(true)...)
+	if !disabled && (!canKeep || !canDrop) {
+		if len(saved)+len(k.additions(false)) > queryMaxFilters {
+			menu.Label(i18n.Shared(lang, "desktop.science.grid.context.limit"))
+		} else {
+			menu.Label(i18n.Shared(lang, "desktop.science.grid.context.combine"))
+		}
+	}
+	if menu.Item(keep).Icon(icons.ListFilter).Disabled(disabled || !canKeep).Clicked() {
 		g.openGridKeep(m, false)
 	}
-	if menu.Item(drop).Icon(icons.EyeOff).Disabled(disabled).Clicked() {
+	if menu.Item(drop).Icon(icons.EyeOff).Disabled(disabled || !canDrop).Clicked() {
 		g.openGridKeep(m, true)
 	}
 }

@@ -37,6 +37,13 @@
       ]
     },
     {
+      "id": "desktop.science.grid.context.combine",
+      "description": "The additional restriction cannot be expressed within the current filter groups",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
       "id": "desktop.science.grid.context.limit",
       "description": "Filter limit reached",
       "platforms": [
@@ -170,6 +177,7 @@
       "desktop.science.grid.context.missing": "Show only missing values…",
       "desktop.science.grid.context.present": "Exclude missing values…",
       "desktop.science.grid.context.and": "Add to current filters",
+      "desktop.science.grid.context.combine": "Simplify the current filter groups before narrowing the results.",
       "desktop.science.grid.context.limit": "Filter limit reached",
       "desktop.science.grid.context.tooLong": "Value exceeds filter limits",
       "desktop.science.grid.context.unsupported": "Value cannot be filtered",
@@ -194,6 +202,7 @@
       "desktop.science.grid.context.missing": "只看缺失值…",
       "desktop.science.grid.context.present": "排除缺失值…",
       "desktop.science.grid.context.and": "与已有筛选条件叠加",
+      "desktop.science.grid.context.combine": "请先简化现有筛选分组，再缩小结果范围。",
       "desktop.science.grid.context.limit": "筛选条件已达上限",
       "desktop.science.grid.context.tooLong": "值过长或包含控制字符",
       "desktop.science.grid.context.unsupported": "此值无法直接筛选",

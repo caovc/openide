@@ -1,7 +1,6 @@
 package workbench
 
 import (
-	"slices"
 	"strconv"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
@@ -274,6 +273,11 @@ func (a *App) gridCellMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, m *gridCo
 		menu.Separator()
 	}
 	rule, issue := g.gridValueRuleFor(m.row, m.column, a.gridUsingSAS())
+	if issue == "" {
+		if _, ok := gridIntersectFilters(gridSavedFilters(g.request), rule); !ok {
+			issue = i18n.Shared(lang, "desktop.science.grid.context.combine")
+		}
+	}
 	if issue != "" {
 		menu.Label(issue)
 	} else if len(g.request.Filters) > 0 || g.request.Query != "" {
@@ -296,7 +300,6 @@ func (a *App) gridCellMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, m *gridCo
 				rule.Op = "ne"
 			}
 		}
-		g.openColumnQuery(0)
-		g.filters = slices.Insert(g.filters, 0, rule)
+		g.openGridIntersection(rule)
 	}
 }
