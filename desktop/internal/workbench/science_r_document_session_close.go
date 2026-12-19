@@ -14,6 +14,15 @@ func (rec *rSessionRecord) rDocumentInUse(s *scienceState) bool {
 	return busy || jobs.token != 0 || jobs.current != nil && (jobs.current.State == "running" || jobs.current.Alive)
 }
 
+// History navigation can hide an unfinished draft behind a recalled command.
+// Keep both strings private and compare them again if Stop is chosen.
+func (rec *rSessionRecord) rDocumentDraft(s *scienceState) [2]string {
+	if rec.away != nil {
+		return [2]string{rec.away.prompt, rec.away.draft}
+	}
+	return [2]string{s.panels.prompt.Text(), s.panels.draft}
+}
+
 // Called only after saving. A prompt can outlive the document or its kernel,
 // so compare their identities again before removing either one.
 func (a *App) confirmRDocumentClose(p *project, d *document) bool {
@@ -36,9 +45,12 @@ func (a *App) confirmRDocumentClose(p *project, d *document) bool {
 	back := i18n.Shared(lang, "desktop.science.document.back")
 	actions := []string{i18n.Shared(lang, "desktop.science.document.stop"), keep, back}
 	protected := rec.rDocumentInUse(s)
+	draft := rec.rDocumentDraft(s)
 	if protected {
 		text += "\n" + i18n.Shared(lang, "desktop.science.document.inUse")
 		actions = []string{keep, back}
+	} else if draft != [2]string{} {
+		text += "\n" + i18n.Shared(lang, "desktop.science.document.unsent")
 	}
 	d.rSessionClosing = true
 	path, rev := d.path, d.view.Revision()
@@ -61,7 +73,8 @@ func (a *App) confirmRDocumentClose(p *project, d *document) bool {
 				return
 			}
 			stop := !protected && *choice == 0
-			if stop && (target.rDocumentInUse(s) || target.away == nil && a.rSessionSwitchBlocked(p)) {
+			if stop && (target.rDocumentInUse(s) || target.rDocumentDraft(s) != draft ||
+				target.away == nil && a.rSessionSwitchBlocked(p)) {
 				return
 			}
 			a.removeDocument(p, d)

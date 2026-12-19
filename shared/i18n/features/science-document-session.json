@@ -60,6 +60,11 @@
       }
     },
     {
+      "id": "desktop.science.document.unsent",
+      "description": "Warns that stopping the document's console also discards its unsubmitted input.",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.document.stop",
       "description": "Close the document and its idle R session.",
       "platforms": ["desktop"]
@@ -96,6 +101,7 @@
       "desktop.science.document.reconnect": "Reconnect to {session}",
       "desktop.science.document.close": "Close document",
       "desktop.science.document.closeText": "Keep {session} running after closing {path}? Stopping it will discard its workspace and console history.",
+      "desktop.science.document.unsent": "Stopping this session will also discard unsent code in its console.",
       "desktop.science.document.stop": "Stop session",
       "desktop.science.document.keep": "Keep session",
       "desktop.science.document.back": "Return to document",
@@ -112,6 +118,7 @@
       "desktop.science.document.reconnect": "重新连接 {session}",
       "desktop.science.document.close": "关闭文档",
       "desktop.science.document.closeText": "关闭 {path} 后，要保留 {session} 吗？停止会话将丢弃工作区变量和控制台历史记录。",
+      "desktop.science.document.unsent": "停止会话还会丢弃该控制台中尚未发送的代码。",
       "desktop.science.document.stop": "停止会话",
       "desktop.science.document.keep": "保留会话",
       "desktop.science.document.back": "返回文档",

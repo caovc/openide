@@ -138,6 +138,51 @@ func TestScienceRDocumentSessionCloseGuards(t *testing.T) {
 	}
 }
 
+func TestScienceRDocumentSessionCloseDraft(t *testing.T) {
+	h, d, client := pairedRDocumentHarness(t)
+	a, p := h.app, h.app.project
+	s := &p.science
+	warning := h.shared("desktop.science.document.unsent")
+	const private = "unsubmitted <- 42"
+	confirm := func(warn bool) {
+		t.Helper()
+		if !a.confirmRDocumentClose(p, d) || len(a.prompts.queue) != 1 {
+			t.Fatal("missing close prompt")
+		}
+		msg := a.prompts.queue[0].text
+		if strings.Contains(msg, warning) != warn || strings.Contains(msg, private) {
+			t.Fatal("draft warning did not describe the paired console privately")
+		}
+	}
+	stop, back := 0, 2
+	s.panels.prompt.SetText(private)
+	confirm(true)
+	s.panels.prompt.SetText(private + "\nprint(unsubmitted)")
+	a.answerPrompt(&stop)
+	if p.docs.find(d.id) != d || client.ArtifactContext().Err() != nil {
+		t.Fatal("an earlier prompt discarded a later edit")
+	}
+	if !a.switchScienceRSession(p, 0) {
+		t.Fatal("could not park the document")
+	}
+	confirm(true)
+	a.answerPrompt(&back)
+	away := s.rDocumentRecord(d).away
+	away.prompt = ""
+	s.panels.prompt.SetText(private)
+	confirm(false)
+	away.draft = private
+	a.answerPrompt(&stop)
+	if p.docs.find(d.id) != d || client.ArtifactContext().Err() != nil {
+		t.Fatal("a stale prompt discarded the parked history draft")
+	}
+	confirm(true)
+	a.answerPrompt(&stop)
+	if p.docs.find(d.id) != nil || client.ArtifactContext().Err() == nil || s.panels.prompt.Text() != private {
+		t.Fatal("stopping a parked console affected another draft")
+	}
+}
+
 func TestScienceRDocumentSessionParkedReply(t *testing.T) {
 	h, d, client := pairedRDocumentHarness(t)
 	a, p := h.app, h.app.project
