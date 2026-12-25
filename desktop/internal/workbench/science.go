@@ -823,6 +823,12 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		a.receiveSciencePackageUpdates(p, req, r)
 	}
 	s.updatePlotVectors(r.VectorPlots, r.VectorPlotReasons)
+	// The next report block or package-environment refresh can be sent
+	// synchronously below. It must already acknowledge this View() result.
+	tableShown := false
+	if !req.Silent && r.Table != nil {
+		tableShown = a.showScienceReplyTable(p, tab, r.Table, req)
+	}
 	if req.ChunkToken != 0 {
 		// Even a lookup can start Ark. Commit its welcome, warnings and
 		// completion index before dispatching code into that same session.
@@ -855,7 +861,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	if hasHelp {
 		s.receiveHelp(req, r)
 	}
-	if r.Table != nil && !a.showScienceTable(p, tab, r.Table, req) {
+	if r.Table != nil && !tableShown {
 		// Keep the agent response accurate if the open-tab limit was hit.
 		if req.AgentCall != "" && req.Op == "table" {
 			r.OK, r.Error = false, i18n.Shared(lang, "desktop.science.tableLimit")

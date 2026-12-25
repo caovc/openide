@@ -4789,7 +4789,9 @@ local({
       if (named) {
         view <- list(name = as.character(expr))
       } else {
-        view <- list(name = as.character(title)[1L], previewID = as.character(reply$id))
+        caption <- as.character(title)[1L]
+        if (is.na(caption)) caption <- deparse(expr, nlines = 1L)[1L]
+        view <- list(name = caption, previewID = as.character(reply$id))
       }
       reply$table <<- named_table_page(view, x)
       pending_preview <<- if (!is.null(view$previewID)) list(id = view$previewID, value = x)

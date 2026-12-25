@@ -4,7 +4,9 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/datasession"
@@ -180,7 +182,14 @@ func TestScienceTableTabPreviewRSession(t *testing.T) {
 		return s.tables.recent
 	}
 	first := exec("x <- data.frame(v = 1:202); View(x * 10, 'x')")
+	// Executing View() with a package selected immediately sends another
+	// environment RPC. It must include the tab from the same reply.
+	a.sendScience(p, datasession.Request{Op: "environment", Environment: "package:stats"})
+	h.settleChain()
 	second := exec("(function(x) View(x))(data.frame(v=301:502))")
+	if objects := &s.panels.objects; objects.environment != "package:stats" || len(objects.packageObjects) == 0 {
+		t.Fatal("package environment did not refresh after View()")
+	}
 	current := exec("View(x)")
 	if first == second || second == current || len(s.tables.open) != 3 || first.page.PreviewID == "" ||
 		second.page.PreviewID == "" || second.page.PreviewID == first.page.PreviewID || current.page.PreviewID != "" {
@@ -214,4 +223,45 @@ func TestScienceTableTabPreviewRSession(t *testing.T) {
 		t.Fatalf("retained preview IDs %v after closing both editors", ids)
 	}
 	verify(current, true, "102")
+}
+
+func TestScienceTableTabPreviewRunAll(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("OPENIDE_TEST_R=1 exercises report previews and chained reads in Ark")
+	}
+	const report = "# Batch\n" +
+		"```{r setup}\nView(data.frame(v=1:201), 'same')\n```\n" +
+		"```{r results}\nView(data.frame(v=301:501), 'same')\n```\n" +
+		"```{r finish}\nprint(42L)\n```\n"
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	a := h.app
+	p, d := openSyncDocumentText(t, h, a.project.root, "tables.Rmd", report)
+	t.Cleanup(func() { a.closeScience(p) })
+	d.view.SetSelection(0, 0)
+	h.redraw()
+	h.clickLabeled(h.shared("desktop.science.chunkAll.run"))
+	h.awaitWithin(45*time.Second, "three blocks with independent previews", func() bool {
+		v := d.rChunks
+		return v != nil && v.token > 0 && v.run == nil && !a.scienceRDocumentBusy(p, d)
+	})
+	if v := d.rChunks; len(v.history.items) != 3 || !strings.Contains(v.result, "[1] 42") || a.selectedEditorDocument() != d || d.dirty() {
+		t.Fatalf("View() interrupted the report or stole its editor: %d completed, %q", len(v.history.items), v.result)
+	}
+	var values []string
+	for _, tab := range p.science.tables.open {
+		req := tab.request
+		req.Offset, req.Limit = 100, 1
+		a.sendScienceTo(p, req, tab)
+		h.settleChain()
+		page := tab.page
+		if page.Name != "same" || page.PreviewID == "" || len(page.Rows) != 1 || len(page.Rows[0]) != 1 || page.Rows[0][0] == nil {
+			t.Fatal("a later report block released a previous preview")
+		}
+		values = append(values, *page.Rows[0][0])
+	}
+	slices.Sort(values)
+	if !slices.Equal(values, []string{"101", "401"}) {
+		t.Fatalf("unexpected preview rows %q", values)
+	}
 }

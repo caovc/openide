@@ -2234,6 +2234,19 @@ test("desktop View tabs pin independent same-title expressions and nested table 
   for (const result of [wrong, expired, empty]) assert.match(result.error, /expired/i);
 });
 
+test("desktop View tabs keep a pageable caption for missing and null titles", t => {
+  const { run } = fixture(t);
+  for (const title of ["NA_character_", "NULL"]) {
+    const name = "data.frame(v = 1:201)";
+    const [first, next] = run(
+      { ...execute("View(" + name + ", " + title + ")"), livePreviewIDs: [] },
+      { op: "table", name, previewID: "1", offset: 100, limit: 1, livePreviewIDs: ["1"] },
+    );
+    assert.equal(first.table.name, name);
+    assert.deepEqual(next.table.rows, [["101"]]);
+  }
+});
+
 test("desktop View tabs reject malformed acknowledgements before changing retained pages", t => {
   const { run } = fixture(t);
   const page = { op: "table", name: "safe", previewID: "1", limit: 1 };

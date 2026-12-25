@@ -170,6 +170,25 @@ func (v *scienceTables) newTab(recent *scienceTableTab) *scienceTableTab {
 	return tab
 }
 
+// Running all blocks must not stop at the first View(). Keep the report
+// selected while its queue is active. A single block still opens its table.
+func (a *App) showScienceReplyTable(p *project, target *scienceTableTab, page *datasession.Table, req datasession.Request) bool {
+	var source *document
+	if req.ChunkToken != 0 {
+		if d := a.selectedEditorDocument(); d != nil && d.id == req.ChunkDocument && d.rChunks != nil &&
+			d.rChunks.token == req.ChunkToken && d.rChunks.run != nil {
+			if run := d.rChunks.run; run.all || len(run.chunks) > 1 {
+				source = d
+			}
+		}
+	}
+	shown := a.showScienceTable(p, target, page, req)
+	if shown && source != nil {
+		a.selectDocument(p, source.id)
+	}
+	return shown
+}
+
 // A page request initiated inside a grid must not steal focus or resurrect
 // the tab if the user closed it while the session was busy.
 func (a *App) showScienceTable(p *project, target *scienceTableTab, page *datasession.Table, req datasession.Request) bool {
