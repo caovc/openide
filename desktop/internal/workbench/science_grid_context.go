@@ -147,19 +147,31 @@ func (g *scienceGrid) gridContextAt(c ui.C, controls gridControls) *gridContext 
 }
 
 func (a *App) gridContextMenu(c ui.C, g *scienceGrid, grid ui.Box, controls gridControls, busy bool, send func(datasession.Request)) {
-	// A header can hand focus to the profile. Keep the invoking target
-	// through its optional read and return to it only after dismissal.
-	if g.overview.open && g.cells.menu != nil && !g.cells.menu.open {
+	m := g.cells.menu
+	if g.stale || g.page == nil || g.page.Stale || m != nil && m.source != g.page {
+		g.cells.menu = nil
 		return
 	}
-	if g.stale || busy {
+	// A dismissed menu can lend focus to a profile or a filter draft. An
+	// outstanding read blocks new menus, not focus returning to this page.
+	if m != nil && !m.open {
+		if g.overview.open || g.open {
+			return
+		}
+		if !m.focus.IsZero() {
+			c.Canvas().RequestFocusOnce(m.focus)
+			c.Canvas().RequestFrame()
+		}
+		g.cells.menu = nil
+		return
+	}
+	if busy {
 		g.cells.menu = nil
 		return
 	}
 	if g.open {
 		return
 	}
-	m := g.cells.menu
 	if m == nil {
 		m = g.gridContextAt(c, controls)
 		if m == nil {
@@ -171,16 +183,6 @@ func (a *App) gridContextMenu(c ui.C, g *scienceGrid, grid ui.Box, controls grid
 			m.keep = g.gridKeepRule(m, a.gridUsingSAS())
 		}
 		g.cells.menu = m
-	} else if m.source != g.page {
-		g.cells.menu = nil
-		return
-	} else if !m.open {
-		// Dismissal, including cancellation of a filter draft, returns to
-		// the invoking row or header instead of the first row of the page.
-		c.Canvas().RequestFocusOnce(m.focus)
-		c.Canvas().RequestFrame()
-		g.cells.menu = nil
-		return
 	}
 	ui.ContextMenuAt(c, grid.LabelFor(m.focus), &m.open, m.at, func(menu *ui.MenuItems) {
 		width := min(float32(340), max(128, c.Bounds().Width-16))
