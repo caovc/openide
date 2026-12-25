@@ -271,3 +271,25 @@ func TestConsoleArkCommentAccess(t *testing.T) {
 		}
 	}
 }
+
+func TestConsoleArkCompletionDocument(t *testing.T) {
+	// | marks the original and transformed UTF-8 caret, including a
+	// multibyte suffix and text after the cursor.
+	for draft, want := range map[string]string{
+		"\n`x#y` $ # 注释\r\n# another\n  ab|cd + 1": "\n`x#y` $ab|cd + 1",
+		"x@\n \n净|额":              "x@净|额",
+		"x$ # foo\n# bar\n`gr|`":  "x$`gr|`",
+		"x[[ # foo\n# bar\nab|]]": "x[[ # foo\n# bar\nab|]]",
+		"x$ # foo\n  ab|":         "x$ # foo\n  ab|",
+		"x$\n# foo\n|":            "x$|",
+		"x + 1 # $\n# skip\nzz|":  "x + 1 # $\n# skip\nzz|",
+		"x@\n# skip\ny\nzz|":      "x@\n# skip\ny\nzz|",
+		"\"x$\n\nzz|\"":           "\"x$\n\nzz|\"",
+	} {
+		src := strings.Replace(draft, "|", "", 1)
+		text, caret := ConsoleArkCompletionDocument(src, strings.IndexByte(draft, '|'))
+		if caret < 0 || caret > len(text) || text[:caret]+"|"+text[caret:] != want {
+			t.Fatalf("completion document for %q: %q at %d, want %q", draft, text, caret, want)
+		}
+	}
+}

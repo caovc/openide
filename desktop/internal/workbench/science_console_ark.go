@@ -418,7 +418,8 @@ func selectedCandidateFunction(m *scienceConsoleSuggestions) (string, bool) {
 }
 
 func (r *scienceConsoleArk) complete(ctx context.Context, plugins *pluginservice.Service, draft string, caret int, allowed func() bool) []core.PluginSemanticCompletionItem {
-	event, ok := r.exchange(ctx, plugins, draft, caret, allowed, pluginSemanticCompletion, completionTriggerContext(), nil)
+	document, point := integrations.ConsoleArkCompletionDocument(draft, caret)
+	event, ok := r.exchange(ctx, plugins, document, point, allowed, pluginSemanticCompletion, completionTriggerContext(), nil)
 	if !ok {
 		return nil
 	}

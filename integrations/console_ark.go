@@ -367,8 +367,29 @@ func consoleArkAnotherStatement(text string) bool {
 // Ark can mark an S4 slot as a variable. Use the actual access
 // operator so unrelated globals with the same name never supply a preview.
 func consoleArkAccess(code string, start int) string {
+	op, _, _ := consoleArkOperator(code, start)
+	return op
+}
+
+// ConsoleArkCompletionDocument closes a gap in Ark's parser when blank or
+// comment lines separate a member from $ or @. Only the temporary completion
+// document changes. The original draft owns the replacement range. Leave [[
+// alone because computed subscripts need the full expression.
+func ConsoleArkCompletionDocument(code string, caret int) (string, int) {
+	start, _, ok := ConsoleArkRange(code, caret)
+	if !ok {
+		return code, caret
+	}
+	op, end, member := consoleArkOperator(code, start)
+	if (op != "$" && op != "@") || strings.Count(code[end:member], "\n") < 2 {
+		return code, caret
+	}
+	return code[:end] + code[member:], caret - (member - end)
+}
+
+func consoleArkOperator(code string, start int) (op string, end, member int) {
 	if start <= 0 || start > len(code) || len(code) > consoleMaxDraft {
-		return ""
+		return "", 0, 0
 	}
 	// Ignore a quote that starts the name we replace, but keep quoted
 	// owners intact. In particular a # in a backtick name is not a comment.
@@ -377,25 +398,28 @@ func consoleArkAccess(code string, start int) string {
 	}
 	var scanner rcode.Scanner
 	left := ""
+	offset := 0
 	for line := range strings.SplitSeq(code[:start], "\n") {
+		next := offset + len(line) + 1
 		scanner.Scan(line)
 		if i := scanner.Comment(); i >= 0 {
 			line = line[:i]
 		}
 		if part := strings.TrimRight(line, " \t\r\f"); part != "" {
-			left = part
+			left, end = part, offset+len(part)
 		}
+		offset = next
 	}
 	if scanner.InLiteral() || scanner.Comment() >= 0 {
-		return ""
+		return "", 0, 0
 	}
 	if strings.HasSuffix(left, "[[") {
-		return "[["
+		return "[[", end, start
 	}
 	if len(left) > 0 && (left[len(left)-1] == '@' || left[len(left)-1] == '$') {
-		return left[len(left)-1:]
+		return left[len(left)-1:], end, start
 	}
-	return ""
+	return "", 0, 0
 }
 
 func splitQualified(s string) (pkg, name, sep string, ok bool) {
