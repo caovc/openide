@@ -85,7 +85,8 @@ func gridMarkedText(raw, missing string) string {
 }
 
 func (a *App) gridWhitespaceLegend(c ui.C, g *scienceGrid) {
-	if !g.markWhitespace || g.slice.on || g.listDrill.on || g.transpose.on || g.inspecting && g.viewport < 580 {
+	preview := g.slice.on || g.transpose.on
+	if !g.markWhitespace || g.listDrill.on || !preview && g.inspecting && g.viewport < 580 {
 		return
 	}
 	lang := g.language
@@ -98,7 +99,9 @@ func (a *App) gridWhitespaceLegend(c ui.C, g *scienceGrid) {
 	ui.Row(c).FillWidth().Height(26).Shrink(0).Items(ui.Center).PadX(8).Gap(5).Clip().Children(func() {
 		ui.Text(c, shown).FontSize(a.theme.Metrics.FontSizeS).MinWidth(0).Grow(1).Shrink(1).Ellipsis().
 			HitWith(ui.ID(c.Part("legend")), full, gfx.HitOptions{Role: gfx.RoleStatus, Description: help, SkipFocus: true}).Tooltip(full + "\n" + help)
-		if !g.inspecting {
+		// A preview has its own active cell and copy command. The inspector
+		// describes the original selection, which may be outside the slice.
+		if !preview && !g.inspecting {
 			raw := i18n.Shared(lang, "desktop.science.grid.whitespace.raw")
 			_, selected := g.currentCell()
 			button := ui.Button(c.Part("raw"), raw).Small().Ghost().Icon(icons.Eye).Shrink(0).Disabled(!selected).Tooltip(help)

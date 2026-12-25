@@ -16,7 +16,7 @@ type gridPreviewTable struct {
 	columns              []ui.TableColumn
 	widths               []float32
 	label                string
-	font                 float32
+	font, left           float32
 	vertical, horizontal string
 	active               int
 	whitespace           bool
@@ -165,6 +165,7 @@ func (a *App) gridPreviewCells(c ui.C, g *scienceGrid) {
 			}
 			closeView = button.Clicked()
 			ui.Text(c, v.label).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).MinWidth(0).Grow(1).Shrink(1).Ellipsis().EllipsisTooltip(true)
+			a.gridPreviewEdges(c.Part("preview-edges"), v, g.viewport)
 		})
 		table := ui.Table(c.Part("preview"), &v.state, ui.TableSpec{
 			Source: source, Columns: v.columns, FrozenColumns: 1, RowHeight: g.rowHeight(), Striped: true,
@@ -194,12 +195,70 @@ func (a *App) gridPreviewCells(c ui.C, g *scienceGrid) {
 	})
 }
 
+// The table reports full cell geometry, even when the scrolling band clips
+// a column against its frozen row names. Move by a visible boundary so a
+// click on a partly visible value always reveals that whole field.
+func (v *gridPreviewTable) reveal(column int, width float32) {
+	v.active = column
+	var start float32
+	for i := 1; i < column; i++ {
+		start += v.columns[i].Width
+	}
+	end := start + v.columns[column].Width
+	room := max(1, width-v.columns[0].Width)
+	x := v.state.Scroll.OffsetX
+	if start < x {
+		v.state.Scroll.ScrollToX(start)
+	} else if end > x+room {
+		v.state.Scroll.ScrollToX(end - room)
+	}
+}
+
+func (v *gridPreviewTable) clippedColumns(width float32) (previous, next int) {
+	if width <= v.columns[0].Width {
+		return 0, 0
+	}
+	left := v.state.Scroll.OffsetX
+	right := left + width - v.columns[0].Width
+	var start float32
+	for i := 1; i < len(v.columns); i++ {
+		if start < left-.5 {
+			previous = i
+		}
+		start += v.columns[i].Width
+		if start > right+.5 {
+			return previous, i
+		}
+	}
+	return previous, 0
+}
+
+func (a *App) gridPreviewEdges(c ui.C, v *gridPreviewTable, width float32) {
+	previous, next := v.clippedColumns(width)
+	box := func(k ui.C, column int, name string, icon gfx.Icon) {
+		if _, click := a.toolIconButton(k, name, icon, false, false); click {
+			v.reveal(column, width)
+			c.Canvas().RequestFrame()
+		}
+	}
+	if previous > 0 {
+		box(c.Part("left"), previous, i18n.Shared(v.lang, "desktop.science.grid.profile.previous"), icons.ChevronLeft)
+	}
+	if next > 0 {
+		box(c.Part("right"), next, i18n.Shared(v.lang, "desktop.science.grid.profile.next"), icons.ChevronRight)
+	} else if previous > 0 {
+		// Keep the left action in place when the right one disappears.
+		ui.Spacer(c).Size(shellHideSize, shellHideSize).Grow(0).Shrink(0)
+	}
+}
+
 func (v *gridPreviewTable) navigate(c ui.C, g *scienceGrid, source gridPreviewRows) bool {
 	canvas := c.Canvas()
-	if _, event, ok := canvas.PointerIn(v.state.Rows()); ok && event.Kind == gfx.PointerDown {
+	if _, event, ok := canvas.PointerIn(v.state.Rows()); ok && event.Kind == gfx.PointerDown && event.X >= v.left+v.columns[0].Width {
 		for i := 1; i < len(v.columns); i++ {
 			if r, ok := v.state.HeaderRect(i); ok && event.X >= r.X && event.X < r.Right() {
-				v.active = i
+				v.reveal(i, g.viewport)
+				canvas.RequestFrame()
 				break
 			}
 		}
@@ -211,26 +270,12 @@ func (v *gridPreviewTable) navigate(c ui.C, g *scienceGrid, source gridPreviewRo
 	if ui.Shortcut(c, 0, "escape") {
 		return true
 	}
-	previous := v.active
 	if ui.Shortcut(c, 0, "left") {
-		v.active = max(1, v.active-1)
+		v.reveal(max(1, v.active-1), g.viewport)
+		canvas.RequestFrame()
 	}
 	if ui.Shortcut(c, 0, "right") {
-		v.active = min(len(v.columns)-1, v.active+1)
-	}
-	if previous != v.active {
-		var start float32
-		for i := 1; i < v.active; i++ {
-			start += v.columns[i].Width
-		}
-		end := start + v.columns[v.active].Width
-		room := max(1, g.viewport-v.columns[0].Width-6)
-		x := v.state.Scroll.OffsetX
-		if start < x {
-			v.state.Scroll.ScrollToX(start)
-		} else if end > x+room {
-			v.state.Scroll.ScrollToX(end - room)
-		}
+		v.reveal(min(len(v.columns)-1, v.active+1), g.viewport)
 		canvas.RequestFrame()
 	}
 	return false
@@ -241,6 +286,7 @@ func (a *App) drawPreviewCells(dc *ui.DrawContext, v *gridPreviewTable, source g
 		return
 	}
 	height := source.grid.rowHeight()
+	v.left = dc.Rect.X
 	clip := dc.Rect
 	clip.X += v.columns[0].Width
 	clip.Width = max(0, clip.Width-v.columns[0].Width)

@@ -27,7 +27,7 @@ func TestVisualScienceGridPreviewAxes(t *testing.T) {
 		lang  i18n.Language
 		dark  bool
 		scale float64
-	}{{"en-960", 960, i18n.English, false, 1}, {"zh-320", 320, i18n.Chinese, true, 2}} {
+	}{{"en-960", 960, i18n.English, false, 1}, {"zh-320", 320, i18n.Chinese, true, 2}, {"en-160", 160, i18n.English, false, 2}} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := gridPreviewFixture(12, 6, tc.lang, tc.dark)
 			g := &f.tab.grid
@@ -45,14 +45,31 @@ func TestVisualScienceGridPreviewAxes(t *testing.T) {
 				}
 			}
 			analysisPaint(t, d)
+			partial := func(mode string, v *gridPreviewTable) {
+				t.Helper()
+				if tc.width >= 960 {
+					return
+				}
+				_, next := v.clippedColumns(g.viewport)
+				area, ok := v.state.CellRect(2, next)
+				if !ok || next == 0 || area.X > float32(tc.width)-2 {
+					t.Fatalf("expected a clipped edge at %v", area)
+				}
+				if err := d.Click(area.X+1, center(area).Y); err != nil {
+					t.Fatal(err)
+				}
+				shot(mode + "-active")
+			}
 			previewGridSlice(t, g)
 			shot("slice")
+			partial("slice", g.slice.view)
 			g.restoreSlice()
 			g.slice.open = false
 			g.startCells(0, 1, false)
 			g.extendCells(4, 6)
 			g.toggleTranspose()
 			shot("transpose")
+			partial("transpose", g.transpose.view)
 			if !g.transpose.on || len(f.sent) != 0 {
 				t.Fatal("lost transposed selection")
 			}
