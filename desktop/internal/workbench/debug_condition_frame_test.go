@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
@@ -222,6 +223,141 @@ func TestDebugRConditionDialogFollowsTheStop(t *testing.T) {
 	if d.exceptionStop != nil {
 		t.Fatal("running retained a condition without a stack")
 	}
+}
+
+func TestDebugRFrameLocationsKeepProjectDirectories(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	d := &p.debug
+	d.activeSession().adapterID = integrations.R.DebugAdapterID
+	d.section = debugSectionThreads
+	first := filepath.Join(p.root, "分析 甲", "score.R")
+	second := filepath.Join(p.root, "tests", "score.R")
+	other := filepath.Join(p.root+"-other", "score.R")
+	single := filepath.Join(p.root, "scripts", "run.R")
+	ref := int64(2)
+	stack := []core.DebugStackFrame{
+		{ID: 1, Name: "score()", SourcePath: first, Line: 3, Column: 9},
+		{ID: 2, Name: "score()", SourcePath: second, Line: 3, Column: 9},
+		{ID: 3, Name: "external()", SourcePath: other, Line: 3, Column: 9},
+		{ID: 4, Name: "run()", SourcePath: single, Line: 1, Column: 1},
+		{ID: 5, Name: "nested()", SourcePath: single, Line: 9, Column: 1},
+		{ID: 6, Name: "generated()", SourcePath: filepath.Join(p.root, "build", "run.R"), SourceReference: &ref, Line: 1},
+	}
+	h.app.inspectDebugStack(p, d.selectedThread)
+	request := k.request(t, h, "stackTrace")
+	deliverInspection(h, p, request, core.DebugOperationResult{Kind: "stackTrace", StackFrames: stack})
+	request = k.request(t, h, "scopes")
+	deliverInspection(h, p, request, core.DebugOperationResult{Kind: "scopes"})
+	h.settle()
+	if len(d.frameFiles) != 3 || d.frameFiles[first] != "分析 甲/score.R" || d.frameFiles[second] != "tests/score.R" || d.frameFiles[other] != other {
+		t.Fatalf("wrong source labels for recursion, generated files or sibling roots: %q", d.frameFiles)
+	}
+	for label, want := range map[string]string{
+		"score() (分析 甲/score.R)": "分析 甲/score.R:3:9", "score() (tests/score.R)": "tests/score.R:3:9",
+		"run()": "scripts/run.R:1:1",
+	} {
+		h.rightClickNamed(label)
+		h.click(center(h.popupHit(h.shared("native.copyRelativeLocation"))))
+		if got := h.driver.Clipboard(); got != want {
+			t.Fatalf("copied %q for %s, want %q", got, label, want)
+		}
+	}
+	h.rightClickNamed("external() (" + other + ")")
+	if !h.pageHit(h.shared("native.copyRelativeLocation")).Disabled {
+		t.Fatal("offered a project-relative location for a script outside the project")
+	}
+	h.click(center(h.popupHit(h.shared("native.copySourceLocation"))))
+	if got := h.driver.Clipboard(); got != other+":3:9" || d.vars.frame != 0 || len(k.inspections) != 0 {
+		t.Fatalf("copying the external location changed the inspection or returned %q", got)
+	}
+	d.clearStop()
+	if d.frameFiles != nil || d.frameView.frame != nil {
+		t.Fatal("resuming retained locations from the previous call stack")
+	}
+}
+
+func TestDebugRStackKeepsManualBrowsingPerSession(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	d, list := &p.debug, &p.panels.frames
+	d.activeSession().adapterID = integrations.R.DebugAdapterID
+	d.section = debugSectionThreads
+	const caller = 45
+	stack := func() []core.DebugStackFrame {
+		frames := make([]core.DebugStackFrame, caller+4)
+		for i := range frames {
+			frames[i] = core.DebugStackFrame{ID: int64(i), Name: "library", IsFiltered: true}
+		}
+		frames[0].Name = "warning()"
+		frames[caller] = core.DebugStackFrame{ID: 90, Name: "caller()"}
+		return frames
+	}
+	paint := func() {
+		t.Helper()
+		h.app.invalidator.Invalidate()
+		h.settle()
+		// The first declaration measures the pane. Drive the following
+		// list scroll and selection paints on the virtual frame clock.
+		if err := h.driver.Advance(200 * time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(label string, row int) {
+		t.Helper()
+		paint()
+		hit, ok := h.findPageHit(label)
+		if !ok || !hit.Selected || list.Selected() != row {
+			first, last := list.Visible()
+			t.Fatalf("missing selected %s at %d: visible %d-%d, cursor %d", label, row, first, last, list.Selected())
+		}
+	}
+	d.frames, d.vars.frame = stack(), caller
+	check("caller()", caller)
+	h.clickNamed("caller()")
+	h.key(gfx.KeyUp)
+	if list.Selected() != caller-1 || d.vars.frame != caller || len(k.inspections) != 0 {
+		t.Fatal("browsing with an arrow changed the inspected frame or evaluated a call")
+	}
+	// Scroll to what the unpositioned list used to show at a deep
+	// condition. Repainting and refreshing locals must leave it there.
+	at := center(h.pageHit("caller()").Bounds)
+	if err := h.driver.Scroll(gfx.ScrollEvent{X: at.X, Y: at.Y, DeltaY: -40000, Precise: true}); err != nil {
+		t.Fatal(err)
+	}
+	paint()
+	d.vars.selection++
+	browsing := func() {
+		t.Helper()
+		paint()
+		_, top := h.findPageHit("warning()")
+		_, inspected := h.findPageHit("caller()")
+		if !top || inspected || list.Selected() != caller-1 || d.vars.frame != caller || len(k.inspections) != 0 {
+			t.Fatal("the browsed position, keyboard cursor or inspected frame changed")
+		}
+	}
+	browsing()
+	other := &debugSession{id: "second", adapterID: integrations.R.DebugAdapterID, ctx: p.ctx, generation: d.generation}
+	d.addSession(other)
+	defer d.removeSession(other)
+	d.state, d.frames, d.vars.frame = "paused", stack(), caller
+	check("caller()", caller)
+	d.selectSession(0)
+	browsing()
+	d.selectSession(1)
+	check("caller()", caller)
+	h.showDebugSection(h.shared("debugger.console"))
+	h.showDebugSection(h.shared("debugger.threadsAndVariables"))
+	check("caller()", caller)
+	d.hideFiltered = true
+	check("caller()", 2)
+	d.framesExpanded = true
+	check("caller()", caller)
+	d.selectSession(0)
+	browsing()
+	// A new stop may reuse both the frame ID and its row number.
+	d.frames = stack()
+	check("caller()", caller)
+	d.frames, d.vars.frame = d.frames[:1], 0
+	check("warning()", 0)
 }
 
 func TestDebugExceptionSelectsProjectRFrame(t *testing.T) {

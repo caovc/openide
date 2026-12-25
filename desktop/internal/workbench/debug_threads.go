@@ -76,7 +76,7 @@ func (a *App) selectDebugThread(p *project, threadID int64) {
 	d.pausedThread = &threadID
 	d.vars.reset()
 	d.exception = nil
-	d.frames = nil
+	d.clearStack()
 	d.memory.reset()
 	d.disassembly.reset()
 	d.watch.valuesCleared()
@@ -123,6 +123,9 @@ func (a *App) inspectDebugStack(p *project, threadID int64) {
 				return
 			}
 			d.frames, d.framesExpanded = frames, false
+			if d.activeSession().adapterID == integrations.R.DebugAdapterID {
+				d.frameFiles = debugRFrameFiles(p.root, frames)
+			}
 			// Switching away and back preserves a session's pending inspection.
 			// It may still populate the stack, but no longer owns navigation.
 			reveal := serial == d.vars.sourceSerial
@@ -328,7 +331,7 @@ func (a *App) debugThreadResumed(p *project, threadID int64) {
 	d.vars.reset()
 	d.disassembly.reset()
 	d.memory.reset()
-	d.frames = nil
+	d.clearStack()
 	d.exception = nil
 	d.watch.valuesCleared()
 }

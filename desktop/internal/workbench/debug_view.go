@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/desktop/internal/shortcuts"
@@ -418,6 +419,93 @@ func (a *App) removeBreakpoint(p *project, path string, line int64) {
 	}
 }
 
+// Calls from a single file, including recursion, can keep the basename.
+// An external script must not look like a file under the project root.
+func debugRFrameFiles(root string, frames []core.DebugStackFrame) map[string]string {
+	first := make(map[string]string)
+	var files map[string]string
+	for _, frame := range frames {
+		path := frame.SourcePath
+		if path == "" || frame.SourceReference != nil {
+			continue
+		}
+		name := debugFileName(path)
+		other := first[name]
+		if other == "" {
+			first[name] = path
+			continue
+		}
+		if other == path || files[path] != "" {
+			continue
+		}
+		if files == nil {
+			files = make(map[string]string)
+		}
+		for _, source := range []string{other, path} {
+			if relative, ok := debugScriptRelative(root, source); ok {
+				files[source] = relative
+			} else {
+				files[source] = source
+			}
+		}
+	}
+	return files
+}
+
+func debugFrameLocation(path string, frame core.DebugStackFrame) string {
+	return path + ":" + strconv.FormatInt(frame.Line, 10) + ":" + strconv.FormatInt(frame.Column, 10)
+}
+
+type debugFrameViewport struct {
+	frame   *core.DebugStackFrame
+	row     int
+	cursor  int
+	offset  float32
+	mounted bool
+}
+
+// Ark can pause dozens of calls above the user's code. Reveal the
+// inspected frame once, even if preceding library calls are collapsed.
+// A locals refresh keeps the same stack and must not move the list.
+func (d *debugState) followRFrame(c ui.C, list *ui.ListState, area ui.Box) {
+	if !d.currentRFrame() {
+		d.frameSession = ""
+		return
+	}
+	session, view := d.activeSession().id, &d.frameView
+	frame := &d.frames[d.vars.frame]
+	row := d.vars.frame
+	if d.hideFiltered && !d.framesExpanded {
+		for i, r := range d.frameRows {
+			if r.hidden == 0 && r.frame == d.vars.frame {
+				row = i
+				break
+			}
+		}
+	}
+	scroll := area.ScrollState()
+	switch {
+	case view.frame != frame || view.row != row:
+		// Declare the list before selecting: its previous length and
+		// scroll range can still belong to a much shorter stack.
+		*view = debugFrameViewport{frame: frame, row: row, cursor: row}
+		list.Select(row)
+		list.ScrollIntoView(row)
+	case d.frameSession != session || view.mounted && scroll.Viewport == 0:
+		// Another session used the list, or the tab was closed.
+		list.Select(view.cursor)
+		scroll.ScrollTo(view.offset)
+	default:
+		if scroll.Viewport > 0 {
+			view.cursor, view.offset, view.mounted = list.Selected(), scroll.Offset, true
+		}
+		return
+	}
+	view.mounted = scroll.Viewport > 0
+	d.frameSession = session
+	c.Canvas().RequestFrame()
+}
+
 // debugFrames declares the left pane of Threads & Variables: the thread picker and the paused
 // thread's call stack, each frame written "name (file:line)" as IntelliJ IDEA writes it and
 // faded when the stepping filters match it. A click selects the frame and opens its source.
@@ -425,6 +513,7 @@ func (a *App) debugFrames(c ui.C, p *project) {
 	t, d := a.text.Debug, &p.debug
 	a.debugThreadPicker(c, p)
 	if len(d.frames) == 0 {
+		d.frameSession = ""
 		message := i18n.Shared(a.language(), "debugger.stackEmpty")
 		if d.activeSession() != nil {
 			message = t.NoFrames
@@ -443,9 +532,13 @@ func (a *App) debugFrames(c ui.C, p *project) {
 		if r := rows[i]; r.hidden > 0 {
 			return hiddenLabel(r.hidden)
 		}
-		return d.frames[rows[i].frame].Name
+		frame := d.frames[rows[i].frame]
+		if file := d.frameFiles[frame.SourcePath]; file != "" {
+			return frame.Name + " (" + file + ")"
+		}
+		return frame.Name
 	}
-	ui.List(c, list, len(rows), func(row ui.ListRow) {
+	area := ui.List(c, list, len(rows), func(row ui.ListRow) {
 		r := rows[row.Index]
 		element := row.Element.Height(debugRowHeight).PadX(10).Items(ui.Center).Gap(4).Hover(ui.Look{}.Background(a.colors.Hover))
 		if r.hidden > 0 {
@@ -466,29 +559,45 @@ func (a *App) debugFrames(c ui.C, p *project) {
 			color = a.colors.Subtle
 		}
 		ui.Text(row.C, frame.Name).Shrink(1).FontSize(12.5).Color(color).Ellipsis()
+		file, qualified := d.frameFiles[frame.SourcePath]
+		if !qualified && frame.SourcePath != "" {
+			file = debugFileName(frame.SourcePath)
+		}
+		hint := t.OpenFrame
 		edited := frame.SourcePath != "" && d.activeSession().sourcePathEdited(p, frame.SourcePath)
 		if edited {
 			message := i18n.Shared(language, "desktop.debug.breakpoint.changed")
-			element.Tooltip(message)
+			hint = message
 			if index == d.vars.frame {
 				ui.Text(row.C, message).Shrink(1).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Warning).Ellipsis().EllipsisTooltip(true)
 			} else {
-				ui.Text(row.C, "("+debugFileName(frame.SourcePath)+")").Shrink(1).FontSize(12.5).Color(place).Ellipsis()
+				ui.Text(row.C, "("+file+")").Shrink(1).FontSize(12.5).Color(place).Ellipsis()
 			}
 		} else if frame.SourcePath != "" {
-			position := "(" + debugFileName(frame.SourcePath) + ":" + strconv.FormatInt(frame.Line, 10) + ")"
-			ui.Text(row.C, position).Shrink(0).FontSize(12.5).Color(place)
+			position := "(" + file + ":" + strconv.FormatInt(frame.Line, 10) + ")"
+			text := ui.Text(row.C, position).Shrink(0).FontSize(12.5).Color(place)
+			if qualified {
+				text.Shrink(1).Ellipsis()
+			}
 		}
 		ui.Spacer(row.C)
 		a.debugFrameMenu(row.C, element, p, index)
-		if frame.SourcePath != "" && !edited {
-			element.Tooltip(t.OpenFrame)
+		if frame.SourcePath != "" {
+			if qualified {
+				location := frame.SourcePath
+				if !edited {
+					location = debugFrameLocation(location, frame)
+				}
+				hint = location + "\n" + hint
+			}
+			element.Tooltip(hint)
 		}
 		if element.Clicked() {
 			session, selection := d.activeSession(), d.vars.selection
 			row.C.After(func() { a.activateDebugFrame(p, session, selection, index) })
 		}
 	}).Scrollbars().Label(t.Frames).Fill()
+	d.followRFrame(c, list, area)
 }
 
 // debugConsole declares the Console tab: the output the adapter reported for the session, in

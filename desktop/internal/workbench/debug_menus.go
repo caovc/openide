@@ -80,14 +80,18 @@ func (a *App) debugFrameMenu(c ui.C, row ui.Box, p *project, index int) {
 			}
 		}
 		if frame.SourcePath != "" {
-			line, column := strconv.FormatInt(frame.Line, 10), strconv.FormatInt(frame.Column, 10)
 			menu.Separator()
 			if menu.Item(i18n.Shared(lang, "native.copySourceLocation")).Clicked() {
-				location := frame.SourcePath + ":" + line + ":" + column
+				location := debugFrameLocation(frame.SourcePath, frame)
 				c.After(func() { a.copyDebugText("debug.frame.copyLocation", location) })
 			}
-			if menu.Item(i18n.Shared(lang, "native.copyRelativeLocation")).Clicked() {
-				location := filepath.Base(frame.SourcePath) + ":" + line + ":" + column
+			relative, local := filepath.Base(frame.SourcePath), true
+			if session := d.activeSession(); session != nil && session.adapterID == integrations.R.DebugAdapterID {
+				relative, local = debugScriptRelative(p.root, frame.SourcePath)
+				local = local && frame.SourceReference == nil
+			}
+			if menu.Item(i18n.Shared(lang, "native.copyRelativeLocation")).Disabled(!local).Clicked() {
+				location := debugFrameLocation(relative, frame)
 				c.After(func() { a.copyDebugText("debug.frame.copyRelativeLocation", location) })
 			}
 		}

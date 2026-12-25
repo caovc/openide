@@ -82,6 +82,8 @@ type debugState struct {
 	sessions   []*debugSession
 	current    int
 	generation uint64
+	// The call stack list is shared by the sessions in this window.
+	frameSession string
 	// keymap caches one Core projection so painting does not cross the ABI per chord.
 	keymap debugKeymapProjection
 	// remote is the non-local attach the user has not yet confirmed.
@@ -121,6 +123,11 @@ type debugSessionView struct {
 	framesExpanded bool
 	// frameRows is the call stack's rows of the last paint, kept to reuse its memory.
 	frameRows []debugFrameRow
+	// frameFiles qualifies ambiguous R source names once per stack.
+	frameFiles map[string]string
+	// Keep the keyboard cursor and scroll position independent of the
+	// inspected R frame while the user browses other calls.
+	frameView debugFrameViewport
 	// pausedThread is the thread the last stopped event named.
 	pausedThread *int64
 	// A pending continue or step belongs only to this stop and thread.
@@ -151,6 +158,11 @@ type debugSessionView struct {
 
 func (s *debugState) reset() { *s = debugState{} }
 
+func (d *debugSessionView) clearStack() {
+	d.frames, d.frameFiles = nil, nil
+	d.frameView = debugFrameViewport{}
+}
+
 // clearStop drops references and displayed results as soon as the stop
 // ends. A step can move directly to a new stop without a continued event.
 func (d *debugSessionView) clearStop() {
@@ -159,7 +171,8 @@ func (d *debugSessionView) clearStop() {
 	d.vars.reset()
 	d.disassembly.reset()
 	d.memory.reset()
-	d.frames, d.pausedThread = nil, nil
+	d.clearStack()
+	d.pausedThread = nil
 	d.threads, d.selectedThread, d.threadsFailure, d.resumedThreads = nil, 0, "", nil
 	d.exception, d.exceptionStop, d.pauseStop = nil, nil, nil
 	d.conditionDialog = nil

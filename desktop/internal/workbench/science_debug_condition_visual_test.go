@@ -210,6 +210,180 @@ caller()
 	}
 }
 
+// Both calls stop at score.R:3:3. Verify that the displayed row, clipboard,
+// source and inspected marker all follow the chosen script.
+func TestVisualScienceDebugRSameNamedFrames(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	for folder, text := range map[string]string{
+		"analysis": "score <- function() {\n  marker <- 2\n  warning('validation')\n}\n",
+		"tests":    "validate <- function() {\n  marker <- 91\n  score()\n}\n",
+	} {
+		dir := filepath.Join(p.root, folder)
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "score.R"), []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	main := openAgentContextFile(t, h, "run.R", `source("analysis/score.R", keep.source = TRUE)
+source("tests/score.R", keep.source = TRUE)
+validate()
+`)
+	d := &p.debug
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	wait("the R editor", func() bool {
+		server, ok := a.semanticServer(main)
+		return ok && server.isReady() && main.sync.opened
+	})
+	a.toggleBreakpointAt(p, main.path, 3)
+	if !a.debugScienceFile(p, main) {
+		t.Fatal("expected the R debugger")
+	}
+	wait("the caller before validation", func() bool {
+		return d.capabilities != nil && debugExecutionLine(d, main.path) == 2 && !d.vars.loading
+	})
+	a.setDebugException(p, "warning", true)
+	a.continueDebug(p)
+	check := func(name, path, marker string, click bool) {
+		t.Helper()
+		label := name + " (" + path + ")"
+		full := filepath.Join(p.root, filepath.FromSlash(path))
+		if click {
+			clickPausedDebugControl(t, h, label)
+		}
+		wait("the active script and locals for "+label, func() bool {
+			doc := p.docs.byPath(full)
+			if doc == nil || a.selectedEditorDocument() != doc || doc.debugGutter.execution != 2 {
+				return false
+			}
+			line, col := doc.view.Caret()
+			frame, visible := h.findPageHit(label)
+			_, local := h.findPageHit("marker = " + marker)
+			return line == 2 && col == 2 && visible && frame.Selected && local &&
+				d.showingException() && d.exceptionStop.Description == "validation"
+		})
+		row := h.pageHit(label)
+		if !strings.HasPrefix(row.Hint, full+":3:3\n") {
+			t.Fatalf("missing the full source location of %s: %q", label, row.Hint)
+		}
+		at := center(row.Bounds)
+		if err := h.driver.ClickButton(at.X, at.Y, gfx.PointerButtonSecondary); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.driver.Pump(); err != nil {
+			t.Fatal(err)
+		}
+		clickPausedDebugControl(t, h, h.shared("native.copyRelativeLocation"))
+		wait("the relative location of "+label, func() bool { return h.driver.Clipboard() == path+":3:3" })
+	}
+	check("score()", "analysis/score.R", "2", false)
+	check("validate()", "tests/score.R", "91", true)
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-stack-same-files.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("score()", "analysis/score.R", "2", true)
+	a.continueDebug(p)
+	wait("both modules to finish", func() bool { return d.activeSession() == nil })
+}
+
+// The first warning is in an external script, with the first project
+// frame far below the viewport. The second is directly in the caller.
+func TestVisualScienceDebugRDeepCondition(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	d := &p.debug
+	doc := openAgentContextFile(t, h, "caller.R", `caller <- function() {
+  marker <- 7
+  ext <- tempfile(fileext = ".R")
+  writeLines(c("dive <- function(n) {", "  marker <- n", "  if(n > 0) dive(n-1) else warning('deep condition')", "}"), ext)
+  source(ext, local = TRUE, keep.source = TRUE)
+  dive(24)
+  warning("short condition")
+}
+caller()
+`)
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	capture := func(name string) {
+		t.Helper()
+		if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := window.Screenshot(filepath.Join(dir, name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	wait("the R editor", func() bool {
+		server, ok := a.semanticServer(doc)
+		return ok && server.isReady() && doc.sync.opened
+	})
+	a.toggleBreakpointAt(p, doc.path, 2)
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("expected an R debugger")
+	}
+	wait("the initial breakpoint", func() bool {
+		return d.capabilities != nil && debugExecutionLine(d, doc.path) == 1 && !d.vars.loading
+	})
+	a.setDebugException(p, "warning", true)
+	reveal := func(message string, line int) gfx.Hit {
+		t.Helper()
+		a.continueDebug(p)
+		wait(message, func() bool {
+			frame, visible := h.findPageHit("caller()")
+			_, local := h.findPageHit("marker = 7")
+			return d.showingException() && d.exceptionStop.Description == message && visible && frame.Selected &&
+				doc.debugGutter.execution == line-1 && local && p.panels.frames.Selected() == d.vars.frame
+		})
+		return h.pageHit("caller()")
+	}
+	frame := reveal("deep condition", 6)
+	if d.vars.frame < 24 {
+		t.Fatalf("expected a deep recursion; got caller at %d", d.vars.frame)
+	}
+	capture("openide-r-deep-frame.png")
+	at := center(frame.Bounds)
+	if err := h.driver.Scroll(gfx.ScrollEvent{X: at.X, Y: at.Y, DeltaY: -40000, Precise: true}); err != nil {
+		t.Fatal(err)
+	}
+	wait("the top of the stack without changing the inspection", func() bool {
+		_, warning := h.findPageHit("warning()")
+		_, caller := h.findPageHit("caller()")
+		_, local := h.findPageHit("marker = 7")
+		return warning && !caller && local && doc.debugGutter.execution == 5
+	})
+	capture("openide-r-deep-frame-browsed.png")
+	reveal("short condition", 7)
+	capture("openide-r-shallow-frame.png")
+	a.continueDebug(p)
+	wait("the script to finish", func() bool { return d.activeSession() == nil })
+}
+
 // Pause in a sourced function, edit its file and continue in the already
 // loaded copy. Only a rerun of the caller should execute the new helper.
 func TestVisualScienceDebugRSourcedBreakpointRerun(t *testing.T) {
