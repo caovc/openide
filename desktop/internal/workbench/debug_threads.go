@@ -41,14 +41,10 @@ func (a *App) applyDebugThreads(p *project, threads []core.DebugThread) {
 	d := &p.debug
 	d.threads = threads
 	d.threadsFailure = ""
-	found := false
-	for _, thread := range threads {
-		if d.pausedThread != nil && thread.ID == d.selectedThread {
-			found = true
-			break
-		}
+	if q := d.queuedResume; q != nil && q.singleThread != nil && !d.hasThread(*q.singleThread) {
+		d.queuedResume = nil
 	}
-	if found {
+	if d.pausedThread != nil && d.hasThread(d.selectedThread) {
 		return
 	}
 	if len(threads) > 0 {
@@ -56,23 +52,23 @@ func (a *App) applyDebugThreads(p *project, threads []core.DebugThread) {
 	}
 }
 
+func (d *debugSessionView) hasThread(threadID int64) bool {
+	for _, thread := range d.threads {
+		if thread.ID == threadID {
+			return true
+		}
+	}
+	return false
+}
+
 // selectDebugThread shows one thread's stack. A thread the adapter no longer lists is ignored.
 func (a *App) selectDebugThread(p *project, threadID int64) {
 	d := &p.debug
-	if d.activeSession() == nil || d.pausedThread != nil && threadID == d.selectedThread {
-		return
-	}
-	found := false
-	for _, thread := range d.threads {
-		if thread.ID == threadID {
-			found = true
-			break
-		}
-	}
-	if !found {
+	if d.activeSession() == nil || d.pausedThread != nil && threadID == d.selectedThread || !d.hasThread(threadID) {
 		return
 	}
 	d.selectedThread = threadID
+	d.queuedResume = nil
 	d.pausedThread = &threadID
 	d.vars.reset()
 	d.exception = nil
@@ -187,7 +183,7 @@ func canExecuteDebugThread(d *debugState, threadID int64) (command string, enabl
 func (a *App) executeDebugThread(p *project, threadID int64) {
 	d := &p.debug
 	command, enabled := canExecuteDebugThread(d, threadID)
-	if !enabled {
+	if !enabled || d.queueResume(debugResume{command: command, singleThread: &threadID}) {
 		return
 	}
 	session := d.activeSession()

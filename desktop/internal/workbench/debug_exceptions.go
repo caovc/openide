@@ -75,21 +75,7 @@ func (a *App) sendDebugExceptions(p *project) {
 	if session == nil {
 		return
 	}
-	revision := session.exceptionRevision.Add(1)
-	a.writeDebugBreakpoints(p, session, func(ctx context.Context) error {
-		session.operationMu.Lock()
-		defer session.operationMu.Unlock()
-		if session.stopped.Load() || session.exceptionRevision.Load() != revision {
-			return nil
-		}
-		update, err := a.kernel.SetDebugExceptionBreakpoints(ctx, session.id, selection)
-		if err != nil {
-			return err
-		}
-		if err := session.writeFrames(update.OutboundFrames); err != nil {
-			return err
-		}
-		a.postDebugUpdate(p, session, update)
-		return nil
+	a.replaceDebugBreakpoints(p, session, &session.exceptionRevision, func(ctx context.Context) (core.DebugUpdate, error) {
+		return a.kernel.SetDebugExceptionBreakpoints(ctx, session.id, selection)
 	})
 }

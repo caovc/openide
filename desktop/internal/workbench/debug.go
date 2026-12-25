@@ -321,8 +321,8 @@ type debugSession struct {
 	muted atomic.Bool
 	// The window counts outstanding changes before a continue or step.
 	breakpointWrites int
-	// Exception choices may change while a previous send waits for operationMu.
-	exceptionRevision atomic.Uint64
+	// Each kind replaces its own set, independently of the others.
+	exceptionRevision, functionRevision, instructionRevision, dataRevision atomic.Uint64
 	// Each source has its own latest replacement, including an empty set.
 	// The window publishes the snapshot and only its worker can remove it.
 	pendingBreakpoints sync.Map // path -> *[]core.DebugSourceBreakpoint
@@ -742,6 +742,56 @@ func (a *App) executeDebug(p *project, command string) {
 type debugResume struct {
 	command, granularity string
 	thread               *int64
+	singleThread         *int64
+	remainingThreads     bool
+}
+
+func (d *debugState) currentResume(request *debugResume) bool {
+	if request == nil || request.thread != d.pausedThread {
+		return false
+	}
+	if target := request.singleThread; target != nil {
+		command, enabled := canExecuteDebugThread(d, *target)
+		return enabled && command == request.command
+	}
+	// A toolbar continue may intentionally target the remaining threads
+	// when the selected one was already running at the time of the click.
+	return request.remainingThreads || !d.resumedThreads[d.selectedThread]
+}
+
+// Keep the first command for this selection. A thread-menu target can be
+// different from the selected thread whose stop owns the pending command.
+func (d *debugState) queueResume(request debugResume) bool {
+	if request.command == "pause" || d.state != "paused" || d.activeSession().breakpointWrites == 0 {
+		return false
+	}
+	if !d.currentResume(d.queuedResume) {
+		request.thread = d.pausedThread
+		request.remainingThreads = request.command == "continue" && request.singleThread == nil && d.resumedThreads[d.selectedThread]
+		d.queuedResume = &request
+	}
+	return true
+}
+
+// Only the most recent replacement of a given kind should reach Core.
+func (a *App) replaceDebugBreakpoints(p *project, session *debugSession, latest *atomic.Uint64, replace func(context.Context) (core.DebugUpdate, error)) {
+	revision := latest.Add(1)
+	a.writeDebugBreakpoints(p, session, func(ctx context.Context) error {
+		session.operationMu.Lock()
+		defer session.operationMu.Unlock()
+		if session.stopped.Load() || latest.Load() != revision {
+			return nil
+		}
+		update, err := replace(ctx)
+		if err != nil {
+			return err
+		}
+		if err := session.writeFrames(update.OutboundFrames); err != nil {
+			return err
+		}
+		a.postDebugUpdate(p, session, update)
+		return nil
+	})
 }
 
 // A worker waiting for operationMu can be overtaken by a later worker.
@@ -769,8 +819,12 @@ func (a *App) writeDebugBreakpoints(p *project, session *debugSession, change fu
 			}
 			request := d.queuedResume
 			d.queuedResume = nil
-			if d.state == "paused" && d.generation == session.generation && !session.stopped.Load() &&
-				request.thread == d.pausedThread && !d.resumedThreads[d.selectedThread] {
+			if d.state != "paused" || d.generation != session.generation || session.stopped.Load() || !d.currentResume(request) {
+				return
+			}
+			if target := request.singleThread; target != nil {
+				a.executeDebugThread(p, *target)
+			} else {
 				a.executeDebugWithGranularity(p, request.command, request.granularity)
 			}
 		}
@@ -785,10 +839,7 @@ func (a *App) executeDebugWithGranularity(p *project, command, granularity strin
 	}
 	session := p.debug.activeSession()
 	thread := p.debug.pausedThread
-	if command != "pause" && p.debug.state == "paused" && session.breakpointWrites > 0 {
-		if queued := p.debug.queuedResume; queued == nil || queued.thread != thread {
-			p.debug.queuedResume = &debugResume{command: command, granularity: granularity, thread: thread}
-		}
+	if p.debug.queueResume(debugResume{command: command, granularity: granularity}) {
 		return
 	}
 	operationID := fmt.Sprintf("%s-%s", session.id, command)

@@ -213,21 +213,8 @@ func (a *App) sendFunctionBreakpoints(p *project) {
 	}
 	session := p.debug.activeSession()
 	breakpoints := slices.Clone(p.debug.functionBreakpoints)
-	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
-		session.operationMu.Lock()
-		defer session.operationMu.Unlock()
-		if session.stopped.Load() {
-			return nil
-		}
-		update, err := a.kernel.SetDebugFunctionBreakpoints(ctx, session.id, breakpoints)
-		if err != nil {
-			return func(a *App) { a.finishDebugError(p, session, err) }
-		}
-		if err := session.writeFrames(update.OutboundFrames); err != nil {
-			return func(a *App) { a.finishDebugError(p, session, err) }
-		}
-		a.postDebugUpdate(p, session, update)
-		return nil
+	a.replaceDebugBreakpoints(p, session, &session.functionRevision, func(ctx context.Context) (core.DebugUpdate, error) {
+		return a.kernel.SetDebugFunctionBreakpoints(ctx, session.id, breakpoints)
 	})
 }
 
@@ -280,21 +267,8 @@ func (a *App) sendInstructionBreakpoints(p *project) {
 	}
 	session := p.debug.activeSession()
 	breakpoints := slices.Clone(p.debug.instructionBreakpoints)
-	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
-		session.operationMu.Lock()
-		defer session.operationMu.Unlock()
-		if session.stopped.Load() {
-			return nil
-		}
-		update, err := a.kernel.SetDebugInstructionBreakpoints(ctx, session.id, breakpoints)
-		if err != nil {
-			return func(a *App) { a.finishDebugError(p, session, err) }
-		}
-		if err := session.writeFrames(update.OutboundFrames); err != nil {
-			return func(a *App) { a.finishDebugError(p, session, err) }
-		}
-		a.postDebugUpdate(p, session, update)
-		return nil
+	a.replaceDebugBreakpoints(p, session, &session.instructionRevision, func(ctx context.Context) (core.DebugUpdate, error) {
+		return a.kernel.SetDebugInstructionBreakpoints(ctx, session.id, breakpoints)
 	})
 }
 
@@ -373,21 +347,8 @@ func (a *App) sendDataBreakpoints(p *project) {
 	for _, breakpoint := range p.debug.dataBreakpoints {
 		breakpoints = append(breakpoints, breakpoint.DebugDataBreakpoint)
 	}
-	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
-		session.operationMu.Lock()
-		defer session.operationMu.Unlock()
-		if session.stopped.Load() {
-			return nil
-		}
-		update, err := a.kernel.SetDebugDataBreakpoints(ctx, session.id, breakpoints)
-		if err != nil {
-			return func(a *App) { a.finishDebugError(p, session, err) }
-		}
-		if err := session.writeFrames(update.OutboundFrames); err != nil {
-			return func(a *App) { a.finishDebugError(p, session, err) }
-		}
-		a.postDebugUpdate(p, session, update)
-		return nil
+	a.replaceDebugBreakpoints(p, session, &session.dataRevision, func(ctx context.Context) (core.DebugUpdate, error) {
+		return a.kernel.SetDebugDataBreakpoints(ctx, session.id, breakpoints)
 	})
 }
 

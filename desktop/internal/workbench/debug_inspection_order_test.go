@@ -243,7 +243,7 @@ func (k *breakpointOrderKernel) ExecuteDebug(_ context.Context, _, _, command st
 }
 
 func TestDebugResumeWaitsForPendingBreakpointChanges(t *testing.T) {
-	for _, tc := range []string{"continue", "step", "another session", "another thread", "next stop", "resumed", "stop", "canceled change"} {
+	for _, tc := range []string{"continue", "remaining threads", "step", "another session", "another thread", "next stop", "resumed", "stop", "canceled change"} {
 		t.Run(tc, func(t *testing.T) {
 			h, p, _ := deferredDebugInspections(t)
 			a, d := h.app, &p.debug
@@ -255,6 +255,11 @@ func TestDebugResumeWaitsForPendingBreakpointChanges(t *testing.T) {
 			d.capabilities = &core.DebugCapabilities{ExceptionBreakpointFilters: []core.DebugExceptionFilter{{Filter: "warning", Label: "Warnings"}}}
 			k := &breakpointOrderKernel{Kernel: a.kernel}
 			a.kernel = k
+			if tc == "remaining threads" {
+				a.selectDebugThread(p, 8)
+				h.settle()
+				a.debugThreadResumed(p, 8)
+			}
 			want := debugResume{command: "continue", thread: d.pausedThread}
 			if tc == "step" {
 				want.command, want.granularity = "next", "instruction"
@@ -268,7 +273,9 @@ func TestDebugResumeWaitsForPendingBreakpointChanges(t *testing.T) {
 			a.toggleMuteBreakpoints(p)
 			a.executeDebugWithGranularity(p, want.command, want.granularity)
 			a.continueDebug(p)
-			queued := s.breakpointWrites == 3 && d.queuedResume != nil && *d.queuedResume == want
+			pending := want
+			pending.remainingThreads = tc == "remaining threads"
+			queued := s.breakpointWrites == 3 && d.queuedResume != nil && *d.queuedResume == pending
 			switch tc {
 			case "another session":
 				other := &debugSession{id: "other", generation: s.generation, ctx: p.ctx}
@@ -283,6 +290,10 @@ func TestDebugResumeWaitsForPendingBreakpointChanges(t *testing.T) {
 				d.pausedThread, d.selectedThread = want.thread, *want.thread
 			case "resumed":
 				a.debugThreadResumed(p, *want.thread)
+			case "remaining threads":
+				// A duplicate event for the selected worker must not lose a
+				// global resume of the main thread that is still stopped.
+				a.debugThreadResumed(p, 8)
 			case "stop":
 				a.stopDebugByUser(p)
 			case "canceled change":
@@ -293,12 +304,122 @@ func TestDebugResumeWaitsForPendingBreakpointChanges(t *testing.T) {
 			if !queued || s.breakpointWrites != 0 || d.queuedResume != nil {
 				t.Fatal("the pending command was not queued and released exactly once")
 			}
-			if tc == "continue" || tc == "step" {
+			if tc == "continue" || tc == "step" || tc == "remaining threads" {
 				if len(k.executions) != 1 || k.executions[0] != want {
 					t.Fatalf("expected the original request after all three changes, got %+v", k.executions)
 				}
 			} else if len(k.executions) != 0 {
 				t.Fatalf("resumed a stale stop: %+v", k.executions)
+			}
+		})
+	}
+}
+
+// These adapter capabilities are independent. A newer change supersedes
+// only requests of its own kind that have not yet reached Core.
+type replacementOrderKernel struct {
+	Kernel
+	function, instruction, data []int
+	executions                  []string
+	thread                      int64
+}
+
+func (k *replacementOrderKernel) SetDebugFunctionBreakpoints(_ context.Context, _ string, points []core.DebugFunctionBreakpoint) (core.DebugUpdate, error) {
+	k.function = append(k.function, len(points))
+	return core.DebugUpdate{State: "paused"}, nil
+}
+
+func (k *replacementOrderKernel) SetDebugInstructionBreakpoints(_ context.Context, _ string, points []core.DebugInstructionBreakpoint) (core.DebugUpdate, error) {
+	k.instruction = append(k.instruction, len(points))
+	return core.DebugUpdate{State: "paused"}, nil
+}
+
+func (k *replacementOrderKernel) SetDebugDataBreakpoints(_ context.Context, _ string, points []core.DebugDataBreakpoint) (core.DebugUpdate, error) {
+	k.data = append(k.data, len(points))
+	return core.DebugUpdate{State: "paused"}, nil
+}
+
+func (k *replacementOrderKernel) record(command string, thread int64) (core.DebugUpdate, error) {
+	if len(k.function) != 1 || len(k.instruction) != 1 || len(k.data) != 1 {
+		command = "resumed before all changes were sent"
+	}
+	k.executions = append(k.executions, command)
+	k.thread = thread
+	return core.DebugUpdate{State: "paused"}, nil
+}
+
+func (k *replacementOrderKernel) ExecuteDebug(_ context.Context, _, _, command string, thread *int64, _ string) (core.DebugUpdate, error) {
+	return k.record(command, *thread)
+}
+
+func (k *replacementOrderKernel) ExecuteDebugThread(_ context.Context, _, _, command string, thread int64) (core.DebugUpdate, error) {
+	return k.record(command+" thread", thread)
+}
+
+func TestDebugThreadResumeWaitsForBreakpointReplacements(t *testing.T) {
+	for _, tc := range []string{"all", "single", "target resumed", "target gone", "capability lost", "other resumed", "new stop"} {
+		t.Run(tc, func(t *testing.T) {
+			h, p, _ := deferredDebugInspections(t)
+			a, d := h.app, &p.debug
+			s := d.activeSession()
+			k := &replacementOrderKernel{Kernel: a.kernel}
+			a.kernel = k
+			d.capabilities = &core.DebugCapabilities{SupportsSingleThreadExecutionRequests: true}
+			replace := func() {
+				a.sendFunctionBreakpoints(p)
+				a.sendInstructionBreakpoints(p)
+				a.sendDataBreakpoints(p)
+			}
+			s.operationMu.Lock()
+			d.functionBreakpoints = []core.DebugFunctionBreakpoint{{Name: "work", Enabled: true}}
+			d.instructionBreakpoints = []core.DebugInstructionBreakpoint{{InstructionReference: "0x40", Enabled: true}}
+			d.dataBreakpoints = []debugDataBreakpoint{{DebugDataBreakpoint: core.DebugDataBreakpoint{DataID: "flag", Enabled: true}}}
+			replace()
+			d.functionBreakpoints, d.instructionBreakpoints, d.dataBreakpoints = nil, nil, nil
+			replace()
+			if tc == "all" {
+				a.continueDebug(p)
+			} else {
+				a.executeDebugThread(p, 8)
+			}
+			// A second, different button cannot replace the first command.
+			a.continueDebug(p)
+			queued := s.breakpointWrites == 6 && d.queuedResume != nil
+			switch tc {
+			case "target resumed":
+				a.debugThreadResumed(p, 8)
+			case "other resumed":
+				a.debugThreadResumed(p, 7)
+			case "target gone":
+				a.applyDebugThreads(p, d.threads[:1])
+			case "capability lost":
+				d.capabilities.SupportsSingleThreadExecutionRequests = false
+			case "new stop":
+				d.clearStop()
+			}
+			s.operationMu.Unlock()
+			h.settleChain()
+			if !queued || s.breakpointWrites != 0 || d.queuedResume != nil {
+				t.Fatal("pending replacements did not hold and release the command")
+			}
+			for _, calls := range [][]int{k.function, k.instruction, k.data} {
+				if len(calls) != 1 || calls[0] != 0 {
+					t.Fatalf("expected only the latest empty set, got function=%v instruction=%v data=%v", k.function, k.instruction, k.data)
+				}
+			}
+			switch tc {
+			case "all":
+				if len(k.executions) != 1 || k.executions[0] != "continue" || k.thread != 7 {
+					t.Fatalf("wrong global request: %v on %d", k.executions, k.thread)
+				}
+			case "single", "other resumed":
+				if len(k.executions) != 1 || k.executions[0] != "continue thread" || k.thread != 8 {
+					t.Fatalf("lost single-thread target: %v on %d", k.executions, k.thread)
+				}
+			default:
+				if len(k.executions) != 0 {
+					t.Fatalf("stale command reached Core: %v", k.executions)
+				}
 			}
 		})
 	}
