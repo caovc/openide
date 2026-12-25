@@ -231,6 +231,13 @@ func (a *App) storeScienceRChunkResult(v *scienceRChunks, item datasession.RChun
 	record := scienceRChunkRecord{line: item.Line, end: item.EndLine, plots: reply.Plots}
 	record.summary, record.interrupted = scienceRChunkSnippet(reply), reply.Interrupted
 	record.label, record.source = scienceRChunkLocation(item)
+	if reply.OK && reply.Error == "" && !reply.Interrupted && reply.Widget != "" && v.owner != nil && a.project != nil {
+		p := a.project
+		d := p.docs.find(v.documentID)
+		if d != nil && d.rChunks == v && v.current(p, d) {
+			record.widget = a.recordCellWidget(p, d, v.owner, reply.Widget, v.generation == p.science.rGeneration)
+		}
+	}
 	scienceAppend(&record.text, scienceRChunkTitle(lang, item.Line, record.label), omitted)
 	scienceAppend(&record.text, reply.Output, omitted)
 	scienceAppend(&record.text, reply.Log, omitted)

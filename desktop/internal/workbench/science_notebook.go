@@ -35,7 +35,7 @@ type scienceNotebook struct {
 	colors                             *scienceConsoleHighlight
 	output                             scienceCellOutput
 	stale                              map[int]bool
-	widgets                            map[int]notebookWidget
+	widgets                            map[int]scienceCellWidget
 	widgetRevision                     int
 	run                                *notebookExecution
 }

@@ -81,6 +81,11 @@ func (record scienceRChunkRecord) inlineNote(lang i18n.Language) editorview.Line
 		if note.Text == "" {
 			note.Text = i18n.Shared(lang, "desktop.science.chunkInline.error")
 		}
+	case record.widget.owner != nil:
+		note.Icon, note.Text = icons.AppWindow, i18n.Shared(lang, "desktop.science.chunkInline.widget")
+		if record.summary != "" {
+			note.Text += " · " + record.summary
+		}
 	case len(record.plots) > 0:
 		note.Icon = icons.Image
 		note.Text = i18n.SharedFormat(lang, "desktop.science.chunkInline.plots", map[string]string{"count": strconv.Itoa(len(record.plots))})

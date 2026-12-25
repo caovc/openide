@@ -260,6 +260,7 @@ func (a *App) startScienceRChunks(p *project, d *document, op string) {
 			d.rChunks = &scienceRChunks{token: token, generation: p.science.rGeneration, path: path, revision: revision, documentID: d.id}
 		}
 		v := d.rChunks
+		v.generation = p.science.rGeneration
 		v.run = &scienceRChunkRun{
 			generation: p.science.rGeneration,
 			snapshot:   source, anchor: anchor, caret: caret, relative: relative, preview: preview, format: format,

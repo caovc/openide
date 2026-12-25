@@ -118,7 +118,7 @@ func TestScienceNotebookWidgetArk(t *testing.T) {
 	if !ok || session < 0 || s.client == original || entry != 0 {
 		t.Fatal("link did not follow its owning session")
 	}
-	a.revealNotebookWidget(p, d, v, 0, first, true)
+	a.revealCellWidget(p, d, first, true)
 	if s.client == original || len(*opened) != 1 {
 		t.Fatal("a delayed browser click switched sessions or launched a site")
 	}
@@ -144,7 +144,7 @@ func TestScienceNotebookWidgetArk(t *testing.T) {
 	if _, _, ok := second.lookup(p, d); ok || len(s.widgetBrowsers) != 0 {
 		t.Fatal("cleared history retained live content")
 	}
-	a.revealNotebookWidget(p, d, v, 0, second, true)
+	a.revealCellWidget(p, d, second, true)
 	if len(*opened) != 1 {
 		t.Fatal("expired action opened a browser")
 	}
@@ -199,7 +199,9 @@ func TestScienceNotebookWidgetGuards(t *testing.T) {
 		t.Fatal("live widget detached from the foreground session")
 	}
 	v.editor.SetText("new draft")
-	a.revealNotebookWidget(p, d, v, 0, w, true)
+	if v.widgetReady(p, d, 0, w) {
+		t.Fatal("a changed editor draft accepted a live link")
+	}
 	if len(*activated) != 0 || len(s.widgetBrowsers) != 0 {
 		t.Fatal("stale draft started browser")
 	}

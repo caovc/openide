@@ -31,6 +31,13 @@
       "parameters": {
         "count": "string"
       }
+    },
+    {
+      "id": "desktop.science.chunkInline.widget",
+      "description": "Interactive HTML output associated with a single report chunk",
+      "platforms": [
+        "desktop"
+      ]
     }
   ],
   "locales": {
@@ -38,13 +45,15 @@
       "desktop.science.chunkInline.completed": "Completed",
       "desktop.science.chunkInline.interrupted": "Interrupted",
       "desktop.science.chunkInline.error": "Error",
-      "desktop.science.chunkInline.plots": "Plots · {count}"
+      "desktop.science.chunkInline.plots": "Plots · {count}",
+      "desktop.science.chunkInline.widget": "Interactive output"
     },
     "zh-CN": {
       "desktop.science.chunkInline.completed": "已完成",
       "desktop.science.chunkInline.interrupted": "已中断",
       "desktop.science.chunkInline.error": "执行出错",
-      "desktop.science.chunkInline.plots": "图表 · {count}"
+      "desktop.science.chunkInline.plots": "图表 · {count}",
+      "desktop.science.chunkInline.widget": "交互结果"
     }
   }
 }

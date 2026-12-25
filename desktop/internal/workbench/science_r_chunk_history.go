@@ -24,6 +24,7 @@ type scienceRChunkRecord struct {
 	summary                      string
 	interrupted                  bool
 	plots                        []string
+	widget                       scienceCellWidget
 	batch                        uint64
 }
 

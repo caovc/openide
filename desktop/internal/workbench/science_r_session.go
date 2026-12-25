@@ -775,7 +775,7 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 				s.acceptParkedTable(away, req, page)
 			}
 			away.viewers.addPlots(reply.Plots, req.PlotSource)
-			if reply.Widget != "" {
+			if reply.Widget != "" && req.ChunkToken == 0 {
 				away.viewers.addWidget(reply.Widget)
 			}
 			if reply.OK && (reply.Document != nil || reply.Help != "" || req.Op == "search" || req.Op == "help") {

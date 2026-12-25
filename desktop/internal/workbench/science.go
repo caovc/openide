@@ -809,6 +809,8 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		// Even a lookup can start Ark. Commit its welcome, warnings and
 		// completion index before dispatching code into that same session.
 		a.receiveScienceRChunk(p, req, r, nil)
+		// The chunk owner publishes HTML only after validating the source.
+		r.Widget = ""
 		if req.Op != "execute" {
 			return
 		}

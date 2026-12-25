@@ -289,6 +289,16 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 			label := i18n.Shared(lang, "desktop.science.chunk.output")
 			if record, ok := display.selectedRecord(); ok {
 				label = scienceRChunkTitle(lang, record.line, record.label)
+				if record.widget.owner != nil && v != nil && !v.folded {
+					widget, line := record.widget, record.line
+					a.cellWidgetBar(c, p, d, widget, i18n.Shared(lang, "desktop.science.chunkInline.widget"), button, func() bool {
+						if d.rChunks != v || !v.current(p, d) || v.run != nil || v.render != nil || v.folded {
+							return false
+						}
+						selected, ok := v.selectedRecord()
+						return ok && selected.line == line && selected.widget == widget
+					})
+				}
 			}
 			if display.owner != nil {
 				rec := p.science.activeRRecord()
