@@ -79,9 +79,26 @@ func (sig *consoleSignature) current(editor *text.Editor) bool {
 		editor.Caret() == sig.caret && editor.String() == sig.draft
 }
 
-// "(" and "," ask for signature help. Any other insert stays on completion.
-func consoleSignatureTrigger(text string) bool {
-	return text == "(" || text == ","
+// Check the draft before applying the edit. A space after a comma should
+// refresh a visible or in-flight call, never a candidate's preview.
+func (m *scienceConsoleSuggestions) signatureInsert(editor *text.Editor, event app.TextEvent) bool {
+	if event.Kind != app.TextInsert || editor.CompositionActive() {
+		return false
+	}
+	switch event.Text {
+	case "(", ",":
+		return true
+	case " ":
+		sig := &m.signature
+		if m.open || sig.candidate != "" {
+			return false
+		}
+		if sig.pending != nil {
+			return sig.pending.fresh(m, editor, editor.String())
+		}
+		return sig.shown && sig.current(editor)
+	}
+	return false
 }
 
 // consoleCandidateFunction is the callable name of a function candidate.
@@ -202,7 +219,7 @@ func (s *scienceState) consoleTab(a *App) bool {
 		return false
 	}
 	if m.current(editor) {
-		v.insertSuggestion(m.list.Selected())
+		a.pickConsoleSuggestion(s, m.selectedSuggestion())
 		return true
 	}
 	if !scienceCompletionPrefix(editor) {
@@ -220,19 +237,49 @@ func scienceCompletionPrefix(editor *text.Editor) bool {
 
 // Manual Return accepts the selected candidate, including while that request
 // is still waiting. An automatic list leaves Return to run the draft.
-func (v *sciencePanels) suggestionEnter() bool {
+func (s *scienceState) suggestionEnter(a *App) bool {
+	v := &s.panels
 	m := &v.suggestions
 	if m.acceptEnter && m.current(v.editor) {
-		v.insertSuggestion(m.list.Selected())
+		a.pickConsoleSuggestion(s, m.selectedSuggestion())
 		return true
 	}
 	return m.ark != nil && m.ark.manual && m.matches(v.editor)
 }
 
-func (v *sciencePanels) insertSuggestion(index int) {
-	if v.suggestions.insert(v.editor, index) {
-		v.depth, v.draft, v.focusConsole = 0, "", true
+func (a *App) pickConsoleSuggestion(s *scienceState, index int) {
+	if a.project == nil || &a.project.science != s || a.closingProject {
+		return
 	}
+	v := &s.panels
+	trigger, ask := v.suggestions.signatureAfterCompletion(index)
+	if !v.suggestions.insert(v.editor, index) {
+		return
+	}
+	v.depth, v.draft, v.focusConsole = 0, "", true
+	if ask && !a.settings.Science.DisableRConsoleSuggestions {
+		// Ask about the edited draft. A signature preview for the selected
+		// name alone can miss the namespace or a function defined above it.
+		a.requestConsoleSignature(s, trigger)
+	}
+}
+
+// A reply can be accepted before the first paint. Viva does not know the
+// list length yet, so the initial Select(0) can still report no selection.
+func (m *scienceConsoleSuggestions) selectedSuggestion() int {
+	return max(0, m.list.Selected())
+}
+
+func (m *scienceConsoleSuggestions) signatureAfterCompletion(index int) (string, bool) {
+	if index < 0 || index >= len(m.edits.Items) {
+		return "", false
+	}
+	item := m.edits.Items[index]
+	if item.InsideCall {
+		return "(", true
+	}
+	// An existing "=" leaves the caret by the name, outside the value.
+	return "", item.Kind == integrations.ConsoleArgument && strings.HasSuffix(item.Insert, " = ")
 }
 
 func (m *scienceConsoleSuggestions) insert(editor *text.Editor, index int) bool {
@@ -343,7 +390,7 @@ func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextI
 		switch {
 		case command && event.Command == app.TextInsertTab && p.science.consoleTab(a):
 		case command && event.Command == app.TextInsertNewline:
-			if !v.suggestionEnter() {
+			if !p.science.suggestionEnter(a) {
 				a.submitSciencePrompt(p)
 			}
 		case command && event.Command == app.TextInsertLineBreak && p.science.active() == &integrations.R:
@@ -351,6 +398,7 @@ func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextI
 		default:
 			before, beforeCaret := editor.String(), editor.Caret()
 			composing := editor.CompositionActive()
+			signature := m.signatureInsert(editor, event)
 			event.Apply(editor)
 			changed := before != editor.String()
 			if changed || beforeCaret != editor.Caret() {
@@ -375,10 +423,7 @@ func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextI
 			inserted := event.Kind == app.TextInsert && !strings.ContainsAny(event.Text, "\r\n")
 			backspace := command && event.Command == app.TextDeleteBackward && m.open
 			if changed && !a.settings.Science.DisableRConsoleSuggestions && (inserted || backspace) {
-				// "(" and "," ask the attached service for signature help.
-				// Other inserts still ask for completion. With no service,
-				// signature help stays closed.
-				if inserted && consoleSignatureTrigger(event.Text) && a.consoleArkService(p) != nil {
+				if signature && a.consoleArkService(p) != nil {
 					a.requestConsoleSignature(&p.science, event.Text)
 				} else {
 					a.refreshScienceSuggestions(&p.science, false)
@@ -452,7 +497,7 @@ func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
 	case (m.open || m.ark != nil || m.signature.shown || m.signature.pending != nil) && event.Modifiers == 0 && event.Key == gfx.KeyEscape:
 		m.close()
 	case event.Modifiers == 0 && event.Key == gfx.KeyTab && p.science.consoleTab(a):
-	case event.Modifiers == 0 && event.Key == gfx.KeyEnter && v.suggestionEnter():
+	case event.Modifiers == 0 && event.Key == gfx.KeyEnter && p.science.suggestionEnter(a):
 	case m.open && event.Modifiers == 0 && scienceConsoleNavigate(event.Key, &m.list, len(m.edits.Items)):
 		m.acceptEnter = true
 		a.requestSelectedCandidateSignature(&p.science)

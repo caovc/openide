@@ -74,10 +74,42 @@ func TestVisualScienceConsoleSignatureArk(t *testing.T) {
 		}
 		pump()
 		check(step.active, step.draft+step.key)
+		if step.key == "," {
+			h.typeText(" ")
+			check(step.active, step.draft+", ")
+		}
 		if err := h.driver.Key(gfx.KeyEscape, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
+	// The function preview may still be pending when the selected candidate
+	// inserts parentheses. The next hint must belong to the qualified call.
+	assertScienceArkAnswer(t, h, "stats::medi", "median()")
+	pt = center(h.popupHit("median()"))
+	if err := h.driver.Click(pt.X, pt.Y); err != nil {
+		t.Fatal(err)
+	}
+	pump()
+	check("x", "stats::median()")
+	if v.suggestions.open || v.suggestions.signature.candidate != "" || v.editor.Caret() != len("stats::median(") {
+		t.Fatal("accepting the candidate left its preview or moved the caret outside the call")
+	}
+	if err := h.driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
+	const named = "stats::median(x, na.r"
+	place(named, named)
+	if err := h.driver.Key(gfx.KeySpace, gfx.ModifierControl); err != nil {
+		t.Fatal(err)
+	}
+	awaitStateWithin(t, h, 12*time.Second, "named parameter completion", func() bool { return v.suggestions.ark == nil })
+	pt = center(h.popupHit("na.rm ="))
+	if err := h.driver.Click(pt.X, pt.Y); err != nil {
+		t.Fatal(err)
+	}
+	pump()
+	check("na.rm = FALSE", "stats::median(x, na.rm = ")
+	h.key(gfx.KeyEscape)
 	const prefix = "result <- stats::median(\n  c(1, NA), na.rm = "
 	const draft = prefix + "TRUE)"
 	place(draft, prefix)

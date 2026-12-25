@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -71,19 +72,23 @@ func TestScienceNotebookLanguageIsolation(t *testing.T) {
 	v.run = nil
 	const draft = "x <- '猫'\n'📊'; mea"
 	notebookDraft(t, h, d, draft)
+	receive := func() core.PluginSemanticRequest {
+		t.Helper()
+		select {
+		case req := <-k.requests:
+			return req
+		case <-time.After(3 * time.Second):
+			t.Fatal("no cell language request")
+		}
+		return core.PluginSemanticRequest{}
+	}
 	trigger := func() core.PluginSemanticRequest {
 		t.Helper()
 		ctrlSpace()
 		if m.ark == nil || !m.ark.manual {
 			t.Fatal("cell did not ask Ark")
 		}
-		select {
-		case req := <-k.requests:
-			return req
-		case <-time.After(3 * time.Second):
-			t.Fatal("no cell completion request")
-		}
-		return core.PluginSemanticRequest{}
+		return receive()
 	}
 	reply := func(req core.PluginSemanticRequest) {
 		a.applyPluginSemanticEvent(server, core.BackendEvent{URI: req.URI, Method: pluginMethodCompletion, OperationID: req.OperationID, Result: completionResult(t,
@@ -106,6 +111,45 @@ func TestScienceNotebookLanguageIsolation(t *testing.T) {
 	if !strings.HasSuffix(v.editor.Text(), "mean.extra()") || v.editor.GetEditor().Caret() != utf8.RuneCountInString(v.editor.Text())-1 || v.book.Cells[1].Source != v.editor.Text() || m.open {
 		t.Fatalf("cell did not apply second candidate at the caret: %q", v.editor.Text())
 	}
+	req = receive()
+	if req.Position == nil || req.Position.Line != 1 || req.Position.UTF16Column != utf16Length("'📊'; mean.extra(") ||
+		req.Operation != string(pluginSemanticSignatureHelp) || !strings.Contains(string(req.SignatureHelpContext), `"triggerCharacter":"("`) {
+		t.Fatalf("wrong cell signature request: %+v", req)
+	}
+	answer := func(req core.PluginSemanticRequest) {
+		t.Helper()
+		a.applyPluginSemanticEvent(server, core.BackendEvent{URI: req.URI, Method: pluginMethodSignatureHelp, OperationID: req.OperationID,
+			Result: json.RawMessage(`{"signatureHelp":{"signatures":[{"label":"mean.extra(x)"}]}}`)})
+		h.await("cell signature", func() bool { return m.signature.pending == nil })
+	}
+	answer(req)
+	if !m.signature.shown || !m.signature.current(v.editor.GetEditor()) || m.signature.label != "mean.extra(x)" ||
+		s.panels.suggestions.signature.shown || server.session.Documents.IsOpen(req.URI) {
+		t.Fatal("accepted function lost its hint or affected the console")
+	}
+	h.key(gfx.KeyEscape)
+	a.settings.Science.DisableRConsoleSuggestions = true
+	notebookDraft(t, h, d, draft)
+	reply(trigger())
+	h.await("manual cell completion", func() bool { return m.ark == nil })
+	h.key(gfx.KeyDown)
+	h.key(gfx.KeyEnter)
+	if !strings.HasSuffix(v.editor.Text(), "mean.extra()") || v.language.active() {
+		t.Fatal("manual completion with automatic hints off did not leave a plain call")
+	}
+	if ok, err := h.driver.ShortcutChord(primaryModifier(), 'p'); err != nil || !ok || m.signature.pending == nil {
+		t.Fatalf("manual cell parameter help handled=%t, err=%v", ok, err)
+	}
+	req = receive()
+	if !strings.Contains(string(req.SignatureHelpContext), `"triggerKind":1`) {
+		t.Fatal("automatic signature request survived the setting")
+	}
+	s.rGeneration++
+	answer(req)
+	if m.signature.shown || server.session.Documents.IsOpen(req.URI) {
+		t.Fatal("answer for a replaced kernel reached the cell")
+	}
+	a.settings.Science.DisableRConsoleSuggestions = false
 	notebookDraft(t, h, d, draft)
 	req = trigger()
 	s.rGeneration++

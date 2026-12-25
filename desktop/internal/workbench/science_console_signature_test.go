@@ -11,6 +11,25 @@ import (
 	"github.com/vivaui/viva/gfx"
 )
 
+func TestScienceConsoleSignatureDocument(t *testing.T) {
+	for _, draft := range []string{"stats::median(x, ", "stats::rnorm(n = 12, sd = ", "f( ", "f(\n  净额 =  "} {
+		if got := consoleSignatureDocument(draft, len(draft)); got != draft+")" {
+			t.Fatalf("unexpected temporary document %q", got)
+		}
+		if got := consoleSignatureDocument(draft, len(draft)-1); got != draft {
+			t.Fatal("appended to a draft beyond the caret")
+		}
+	}
+	for _, draft := range []string{
+		"f(x, )", "f(x,", "f(x,)", "x = ", "if ( ", "m[i, ", "f(x] , ", "f(x, # y = ",
+		"f('a, ", "f(`a, ", "f(r\"(a, ", "f(outer(x, ", "f(" + strings.Repeat(" ", 16<<10),
+	} {
+		if got := consoleSignatureDocument(draft, len(draft)); got != draft {
+			t.Fatalf("changed a literal, comment or unrelated draft: %q", draft)
+		}
+	}
+}
+
 func TestScienceConsoleSignatureParameterDocs(t *testing.T) {
 	first, second := 0, 1
 	const usage = "f(数据, y)"

@@ -38,13 +38,14 @@ func (a *App) notebookInput(id gfx.ID, original *app.TextInput) *app.TextInput {
 		case command && event.Command == app.TextInsertNewline && a.notebookLanguageKey(p, d, v, gfx.KeyEvent{Key: gfx.KeyEnter}):
 		default:
 			before, caret := editor.String(), editor.Caret()
+			signature := v.language.suggestions.signatureInsert(editor, event)
 			event.Apply(editor)
 			// Make the edit visible to a concurrent save or kernel
 			// reply, even before the first frame showing it is painted.
 			if !editor.CompositionActive() && editor.String() != v.book.Cells[v.index].Source && !a.flushNotebook(p, d, v) {
 				v.language.close()
 			} else if before != editor.String() || caret != editor.Caret() || editor.CompositionActive() {
-				a.notebookLanguageChanged(p, d, v, event, before != editor.String())
+				a.notebookLanguageChanged(p, d, v, event, before != editor.String(), signature)
 			}
 		}
 		state := app.TextStateOf(editor)

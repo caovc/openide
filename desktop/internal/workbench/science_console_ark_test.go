@@ -238,15 +238,17 @@ func TestScienceConsoleArkPendingEnter(t *testing.T) {
 }
 
 func TestScienceConsoleArkAutomaticEnterRunsTheDraft(t *testing.T) {
-	var v sciencePanels
+	a := &App{project: &project{}}
+	s := &a.project.science
+	v := &s.panels
 	v.suggestions.ark = &scienceConsoleArk{}
-	if v.suggestionEnter() {
+	if s.suggestionEnter(a) {
 		t.Fatal("an automatic Ark request must leave Enter to run the draft")
 	}
 	v.suggestions.acceptEnter = false
 	v.suggestions.open = true
 	v.suggestions.ark = nil
-	if v.suggestionEnter() {
+	if s.suggestionEnter(a) {
 		t.Fatal("an automatic list must leave Enter to run the draft")
 	}
 }
@@ -523,7 +525,7 @@ func TestScienceConsoleSignatureHelp(t *testing.T) {
 			t.Fatalf("active parameter span = %q | %q | %q, want %q highlighted and %q left plain", sig.prefix, sig.highlighted, sig.suffix, active, firstParam)
 		}
 		assertConsoleSignatureHighlight(t, h, usage, firstParam, active)
-		if v.suggestionEnter() || a.semantics.signatureHelp.open || docs.IsOpen(req.URI) || len(v.history) != 0 {
+		if s.suggestionEnter(a) || a.semantics.signatureHelp.open || docs.IsOpen(req.URI) || len(v.history) != 0 {
 			t.Fatal("signature help took Enter, opened the editor popup, leaked the temporary document, or submitted the draft")
 		}
 	}
@@ -634,7 +636,7 @@ func TestScienceConsoleArkRuntimeSignature(t *testing.T) {
 	if visible(staticFormals) {
 		t.Fatal("attached console showed the static formals string")
 	}
-	if v.suggestionEnter() || v.prompt.Text() != "glm" || len(v.history) != 0 || s.client == nil {
+	if s.suggestionEnter(a) || v.prompt.Text() != "glm" || len(v.history) != 0 || s.client == nil {
 		t.Fatal("the signature changed completion or submitted the draft")
 	}
 
@@ -1168,6 +1170,33 @@ func TestScienceConsoleSignatureLateResponse(t *testing.T) {
 	if v.prompt.Text() != "mean(" || sig.pending != nil || !sig.shown || sig.label != "MEAN_USAGE" || sig.documentation != "mean help" {
 		t.Fatalf("newer signature missing: prompt=%q %+v", v.prompt.Text(), sig)
 	}
+
+	// A fast typist can reach the space before the UI sees the answer to
+	// the comma. Only the newer request owns this draft.
+	prepare("stats::median(x")
+	insert(",")
+	comma := recv()
+	queueBoundConsoleArk(t, a, v.suggestions.signature.pending, replyEvent(comma, "COMMA", "old"))
+	insert(" ")
+	space := recv()
+	applyQueued()
+	assertNotApplied("stats::median(x, ", len("stats::median(x, "))
+	ctx := string(space.SignatureHelpContext)
+	if space.Operation != string(pluginSemanticSignatureHelp) || space.OperationID == comma.OperationID ||
+		!strings.Contains(ctx, `"triggerKind":3`) || !strings.Contains(ctx, `"isRetrigger":true`) || strings.Contains(ctx, "triggerCharacter") {
+		t.Fatalf("space did not refresh the active call: %+v context=%s", space, ctx)
+	}
+	queueBoundConsoleArk(t, a, v.suggestions.signature.pending, replyEvent(space, "AFTER_SPACE", "new"))
+	applyQueued()
+	if v.suggestions.signature.label != "AFTER_SPACE" || !v.suggestions.signature.current(v.editor) {
+		t.Fatal("spacing after a comma lost the parameter hint")
+	}
+	v.editor.MoveTo(0, false)
+	insert(" ")
+	if req := recv(); req.Operation != string(pluginSemanticCompletion) || v.suggestions.signature.pending != nil {
+		t.Fatal("a stale call captured an unrelated edit")
+	}
+	v.suggestions.close()
 }
 
 func TestScienceConsoleArkDeletedObjectPreview(t *testing.T) {
@@ -1211,5 +1240,81 @@ func TestScienceConsoleArkDeletedObjectPreview(t *testing.T) {
 	}
 	if preview := consoleSnapshotPreviewFor(h.app.language(), s, v.suggestions.edits.Items, 0); preview.typeName != "" || preview.value != "" {
 		t.Fatalf("preview of a removed object = %+v", preview)
+	}
+}
+
+func TestScienceConsoleArkSignatureAfterAccept(t *testing.T) {
+	h, k, server := fakeConsoleArk(t)
+	a, s := h.app, &h.app.project.science
+	v, m := &s.panels, &s.panels.suggestions
+	const before = "values <- 1:3\n'📊'; stats::medi"
+	const after = "values <- 1:3\n'📊'; stats::median()"
+	const usage = "stats::median(x, na.rm = FALSE)"
+	result := json.RawMessage(`{"signatureHelp":{"signatures":[{"label":"` + usage + `"}]}}`)
+	prepare := func(suffix string) {
+		t.Helper()
+		m.close()
+		v.prompt.SetText(before + suffix)
+		caret := utf8.RuneCountInString(before)
+		h.redraw()
+		v.editor.MoveTo(caret, false)
+		m.edits = integrations.ConsoleSuggestions{Start: len(before) - len("medi"), End: len(before)}
+		if !m.edits.AppendArk(v.editor.String(), len(before), "median", "median($0)", true) {
+			t.Fatal("no function completion")
+		}
+		m.open, m.acceptEnter, m.draft, m.caret = true, true, v.editor.String(), caret
+		m.list.Select(0)
+	}
+	check := func(manual bool) {
+		t.Helper()
+		req := answerCandidateSignature(t, h, k, server, result)
+		context := string(req.SignatureHelpContext)
+		if req.Position == nil || req.Position.Line != 1 || req.Position.UTF16Column != utf16Length("'📊'; stats::median(") ||
+			manual != strings.Contains(context, `"triggerKind":1`) ||
+			!manual && (!strings.Contains(context, `"triggerKind":2`) || !strings.Contains(context, `"triggerCharacter":"("`)) ||
+			server.session.Documents.IsOpen(req.URI) || !m.signature.shown || m.signature.candidate != "" ||
+			m.signature.label != usage || m.signature.draft != after || !m.signature.current(v.editor) ||
+			v.prompt.Text() != after || m.open || s.busy || len(v.history) != 0 {
+			t.Fatalf("wrong accepted call or parameter hint: request=%+v context=%s draft=%q signature=%+v", req, context, v.prompt.Text(), m.signature)
+		}
+	}
+	for _, key := range []gfx.Key{gfx.KeyEnter, gfx.KeyTab} {
+		prepare("")
+		if !a.scienceConsoleKey(gfx.KeyEvent{Target: v.fieldID, Key: key}).Handled {
+			t.Fatal("candidate key not handled")
+		}
+		check(false)
+	}
+	for _, command := range []app.TextCommand{app.TextInsertTab, app.TextInsertNewline} {
+		prepare("")
+		input := a.scienceConsoleInput(v.fieldID, &app.TextInput{Editor: v.editor})
+		if _, err := input.OnEvent(app.TextEvent{Kind: app.TextCommandEvent, Command: command}); err != nil {
+			t.Fatal(err)
+		}
+		check(false)
+	}
+
+	prepare("(values)")
+	if !s.suggestionEnter(a) || v.prompt.Text() != strings.TrimSuffix(after, ")")+"values)" || m.signature.pending != nil {
+		t.Fatal("existing argument list gained another pair of parentheses or opened a hint outside the call")
+	}
+	prepare("")
+	a.settings.Science.DisableRConsoleSuggestions = true
+	if !s.suggestionEnter(a) || m.signature.pending != nil || v.prompt.Text() != after {
+		t.Fatal("disabled automatic hints must still allow manual completion")
+	}
+	if !a.scienceConsoleKey(gfx.KeyEvent{Target: v.fieldID, Modifiers: primaryModifier(), Text: "p"}).Handled {
+		t.Fatal("manual Parameter Info must remain available")
+	}
+	check(true)
+
+	a.settings.Science.DisableRConsoleSuggestions = false
+	prepare("")
+	if err := h.driver.Compose("数"); err != nil {
+		t.Fatal(err)
+	}
+	a.pickConsoleSuggestion(s, 0)
+	if !v.editor.CompositionActive() || s.suggestionEnter(a) || s.consoleTab(a) || m.signature.pending != nil || len(k.requests) != 0 {
+		t.Fatal("an old completion interfered with composition")
 	}
 }

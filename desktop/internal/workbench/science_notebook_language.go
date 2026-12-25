@@ -100,15 +100,17 @@ func (a *App) notebookSuggest(p *project, d *document, v *scienceNotebook, expli
 
 func (a *App) pickNotebookSuggestion(p *project, d *document, v *scienceNotebook, index int) bool {
 	l := &v.language
-	defer l.close()
-	if target, ok := a.notebookTarget(p, d, v); !ok || target != l.target {
+	target, ok := a.notebookTarget(p, d, v)
+	trigger, ask := l.suggestions.signatureAfterCompletion(index)
+	accepted := ok && target == l.target && l.suggestions.insert(v.editor.GetEditor(), index)
+	l.close()
+	if !accepted {
 		return false
 	}
-	if !l.suggestions.insert(v.editor.GetEditor(), index) {
-		return false
-	}
-	a.flushNotebook(p, d, v)
 	v.focus = true
+	if a.flushNotebook(p, d, v) && ask && target.server != nil && !a.settings.Science.DisableRConsoleSuggestions {
+		a.notebookSuggest(p, d, v, false, true, trigger)
+	}
 	return true
 }
 
@@ -155,7 +157,7 @@ func (a *App) notebookLanguageKey(p *project, d *document, v *scienceNotebook, e
 		return true
 	case event.Key == gfx.KeyTab:
 		if m.current(editor) {
-			return a.pickNotebookSuggestion(p, d, v, m.list.Selected())
+			return a.pickNotebookSuggestion(p, d, v, m.selectedSuggestion())
 		}
 		if editor.Selection().Start != editor.Selection().End || !scienceCompletionPrefix(editor) {
 			return false
@@ -164,7 +166,7 @@ func (a *App) notebookLanguageKey(p *project, d *document, v *scienceNotebook, e
 		return m.open || m.ark != nil
 	case event.Key == gfx.KeyEnter:
 		if m.acceptEnter && m.current(editor) {
-			return a.pickNotebookSuggestion(p, d, v, m.list.Selected())
+			return a.pickNotebookSuggestion(p, d, v, m.selectedSuggestion())
 		}
 		return m.ark != nil && m.ark.manual && m.matches(editor)
 	case m.current(editor) && scienceConsoleNavigate(event.Key, &m.list, len(m.edits.Items)):
@@ -177,7 +179,7 @@ func (a *App) notebookLanguageKey(p *project, d *document, v *scienceNotebook, e
 
 // A native paste can contain a complete script. Only short text inserts
 // and a backspace in an existing list trigger automatic requests.
-func (a *App) notebookLanguageChanged(p *project, d *document, v *scienceNotebook, event app.TextEvent, changed bool) {
+func (a *App) notebookLanguageChanged(p *project, d *document, v *scienceNotebook, event app.TextEvent, changed, signature bool) {
 	l := &v.language
 	open := l.suggestions.open
 	l.suggestions.noteInputChange()
@@ -188,7 +190,7 @@ func (a *App) notebookLanguageChanged(p *project, d *document, v *scienceNoteboo
 	}
 	inserted := event.Kind == app.TextInsert && len(event.Text) <= 4 && !strings.ContainsAny(event.Text, "\r\n")
 	backspace := event.Kind == app.TextCommandEvent && event.Command == app.TextDeleteBackward && open
-	if inserted && consoleSignatureTrigger(event.Text) {
+	if signature {
 		a.notebookSuggest(p, d, v, false, true, event.Text)
 	} else if (inserted || backspace) && scienceCompletionPrefix(v.editor.GetEditor()) {
 		a.notebookSuggest(p, d, v, false, false, "")

@@ -82,6 +82,48 @@ func TestVisualScienceNotebookLanguageArk(t *testing.T) {
 		}
 	}
 	complete(inside, outside)
+	notebookDraft(t, h, d, "stats::rnor")
+	if err := h.driver.Key(gfx.KeySpace, gfx.ModifierControl); err != nil {
+		t.Fatal(err)
+	}
+	awaitStateWithin(t, h, 12*time.Second, "notebook function completion", func() bool { return m.ark == nil })
+	index := slices.IndexFunc(m.edits.Items, func(item integrations.ConsoleSuggestion) bool {
+		return item.Source == "Ark" && item.Insert == "rnorm()" && item.InsideCall
+	})
+	if index < 0 || !m.current(v.editor.GetEditor()) {
+		t.Fatalf("missing rnorm completion: %+v", m.edits.Items)
+	}
+	m.list.Select(index)
+	h.key(gfx.KeyTab)
+	awaitStateWithin(t, h, 12*time.Second, "accepted notebook function", func() bool { return m.signature.pending == nil })
+	if !m.signature.shown || m.signature.highlighted != "n" || !m.signature.current(v.editor.GetEditor()) ||
+		v.editor.Text() != "stats::rnorm()" || v.book.Cells[v.index].Source != v.editor.Text() || s.client != kernel || s.busy {
+		t.Fatalf("wrong inserted call or hint in the dedicated notebook: %q, %+v", v.editor.Text(), m.signature)
+	}
+	capture("ark-accepted-function")
+	h.key(gfx.KeyEscape)
+	// Select the third parameter out of order. Only Ark's answer can tell
+	// the UI which default belongs to this named argument.
+	notebookDraft(t, h, d, "stats::rnorm(n = 12, sd")
+	if err := h.driver.Key(gfx.KeySpace, gfx.ModifierControl); err != nil {
+		t.Fatal(err)
+	}
+	awaitStateWithin(t, h, 12*time.Second, "notebook named parameter", func() bool { return m.ark == nil })
+	index = slices.IndexFunc(m.edits.Items, func(item integrations.ConsoleSuggestion) bool {
+		return item.Source == "Ark" && item.Insert == "sd = " && item.Kind == integrations.ConsoleArgument
+	})
+	if index < 0 || !m.current(v.editor.GetEditor()) {
+		t.Fatalf("missing sd completion: %+v", m.edits.Items)
+	}
+	m.list.Select(index)
+	h.key(gfx.KeyEnter)
+	awaitStateWithin(t, h, 12*time.Second, "named parameter hint", func() bool { return m.signature.pending == nil })
+	if !m.signature.shown || m.signature.highlighted != "sd = 1" || !m.signature.current(v.editor.GetEditor()) ||
+		v.editor.Text() != "stats::rnorm(n = 12, sd = " || v.book.Cells[v.index].Source != v.editor.Text() || s.client != kernel || s.busy {
+		t.Fatalf("wrong named parameter hint: %q, %+v", v.editor.Text(), m.signature)
+	}
+	capture("ark-accepted-argument")
+	h.key(gfx.KeyEscape)
 	notebookDraft(t, h, d, "stats::rnorm")
 	h.typeText("(")
 	awaitStateWithin(t, h, 12*time.Second, "notebook signature", func() bool { return m.signature.pending == nil })

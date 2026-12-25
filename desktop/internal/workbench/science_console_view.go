@@ -64,7 +64,9 @@ func (a *App) scienceSuggestions(c ui.C, s *scienceState, field ui.Box) {
 	if !m.open {
 		return
 	}
-	a.showScienceSuggestions(c, field, m, s, a.consoleArkService(a.project) != nil, v.insertSuggestion, components.PopoverTop)
+	a.showScienceSuggestions(c, field, m, s, a.consoleArkService(a.project) != nil, func(index int) {
+		a.pickConsoleSuggestion(s, index)
+	}, components.PopoverTop)
 }
 
 func (a *App) showScienceSuggestions(c ui.C, field ui.Box, m *scienceConsoleSuggestions, s *scienceState, attached bool, pick func(int), side components.PopoverSide) {

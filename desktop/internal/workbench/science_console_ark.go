@@ -13,6 +13,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/pluginlsp"
 	"github.com/caovc/openide/desktop/internal/pluginservice"
 	"github.com/caovc/openide/integrations"
+	"github.com/caovc/openide/integrations/rcode"
 	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
 )
@@ -244,7 +245,7 @@ func (a *App) requestRFieldCompletion(p *project, server *pluginServer, m *scien
 func (a *App) requestConsoleSignature(s *scienceState, trigger string) {
 	// An explicit Parameter Info shortcut uses the existing caret, even
 	// inside an earlier argument of an unsent multiline draft.
-	if s == nil || trigger != "" && !consoleSignatureTrigger(trigger) {
+	if s == nil {
 		return
 	}
 	p := a.project
@@ -259,6 +260,16 @@ func (a *App) requestConsoleSignature(s *scienceState, trigger string) {
 }
 
 func (a *App) requestRFieldSignature(p *project, server *pluginServer, m *scienceConsoleSuggestions, editor *text.Editor, trigger string, current func() bool) {
+	kind := 1 // Invoked
+	switch trigger {
+	case "":
+	case "(", ",":
+		kind = 2 // TriggerCharacter
+	case " ":
+		kind = 3 // ContentChange
+	default:
+		return
+	}
 	m.close()
 	if server == nil || editor == nil || editor.CompositionActive() || editor.Selection().Start != editor.Selection().End {
 		return
@@ -277,11 +288,7 @@ func (a *App) requestRFieldSignature(p *project, server *pluginServer, m *scienc
 	}
 	m.bindArkRequest(r, draft, runeCaret)
 	m.signature.pending = r
-	kind := 2
-	if trigger == "" {
-		kind = 1
-	}
-	sigCtx := a.buildSignatureHelpContext(kind, trigger, false, nil)
+	sigCtx := a.buildSignatureHelpContext(kind, trigger, kind == 3, nil)
 	plugins, trust := a.plugins, p.trust.revision
 	r.cancel = a.background(p, 7*time.Second, func(ctx context.Context) func(*App) {
 		help := r.signature(ctx, plugins, draft, caret, sigCtx, func() bool {
@@ -316,10 +323,7 @@ func (a *App) requestSelectedCandidateSignature(s *scienceState) {
 	if !m.open {
 		return
 	}
-	index := m.list.Selected()
-	if index < 0 {
-		index = 0
-	}
+	index := m.selectedSuggestion()
 	if index >= len(m.edits.Items) {
 		return
 	}
@@ -404,10 +408,7 @@ func selectedCandidateFunction(m *scienceConsoleSuggestions) (string, bool) {
 	if m == nil || !m.open {
 		return "", false
 	}
-	index := m.list.Selected()
-	if index < 0 {
-		index = 0
-	}
+	index := m.selectedSuggestion()
 	if index >= len(m.edits.Items) {
 		return "", false
 	}
@@ -426,8 +427,34 @@ func (r *scienceConsoleArk) complete(ctx context.Context, plugins *pluginservice
 	return items[:min(len(items), 8192)]
 }
 
+// Ark 0.1.252 loses the active call at trailing whitespace in an unfinished
+// argument list. Close just that call in the temporary document, after the
+// caret. The editor and the request's freshness check keep the exact draft.
+func consoleSignatureDocument(draft string, caret int) string {
+	if caret != len(draft) || len(draft) >= 16<<10 || !strings.HasSuffix(draft, " ") {
+		return draft
+	}
+	last := strings.TrimRight(draft, " \t")
+	if !strings.HasSuffix(last, "(") && !strings.HasSuffix(last, ",") && !strings.HasSuffix(last, "=") {
+		return draft
+	}
+	var scanner rcode.Scanner
+	for line := range strings.SplitSeq(draft, "\n") {
+		scanner.Scan(line)
+	}
+	if scanner.TopLevel() || scanner.InLiteral() || scanner.Comment() >= 0 || scanner.Invalid() {
+		return draft
+	}
+	scanner.Scan(")")
+	if scanner.Invalid() || scanner.Incomplete() {
+		return draft
+	}
+	return draft + ")"
+}
+
 func (r *scienceConsoleArk) signature(ctx context.Context, plugins *pluginservice.Service, draft string, caret int, sigCtx json.RawMessage, allowed func() bool) *core.PluginSemanticSignatureHelp {
-	event, ok := r.exchange(ctx, plugins, draft, caret, allowed, string(pluginSemanticSignatureHelp), nil, sigCtx)
+	document := consoleSignatureDocument(draft, caret)
+	event, ok := r.exchange(ctx, plugins, document, caret, allowed, string(pluginSemanticSignatureHelp), nil, sigCtx)
 	if !ok {
 		return nil
 	}
