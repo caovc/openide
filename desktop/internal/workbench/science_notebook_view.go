@@ -259,6 +259,9 @@ func (a *App) notebookToolbar(c ui.C, p *project, d *document, v *scienceNoteboo
 	ui.Row(c.Part("toolbar")).Height(32).Items(ui.Center).PadX(6).Gap(3).FillWidth().Shrink(0).Clip().Children(func() {
 		current := i18n.Shared(lang, "desktop.science.notebook.run")
 		withKeys := func(action string, keys keymap.Chord) string {
+			if !keys.Valid() {
+				return action
+			}
 			return i18n.SharedFormat(lang, "desktop.science.rExecution.actionKeys", map[string]string{"action": action, "keys": shortcuts.Keycaps(keys)})
 		}
 		keys := keymap.Chord{Modifiers: keymap.Primary, Key: gfx.KeyEnter}
@@ -272,7 +275,7 @@ func (a *App) notebookToolbar(c ui.C, p *project, d *document, v *scienceNoteboo
 		}
 		if c.AtLeast(ui.Width(340)) {
 			all := i18n.Shared(lang, "desktop.science.notebook.all")
-			button("all", all, withKeys(all, keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt, Char: 'r'}), icons.ListVideo, c.AtLeast(ui.Width(855)), ready && v.selected() && !a.scienceRDocumentBusy(p, d), func() { a.runNotebook(p, d, v, false, true) })
+			button("all", all, withKeys(all, a.scienceNotebookRunAllKey()), icons.ListVideo, c.AtLeast(ui.Width(855)), ready && v.selected() && !a.scienceRDocumentBusy(p, d), func() { a.runNotebook(p, d, v, false, true) })
 		}
 		ui.Row(c).Size(1, 14).Background(a.colors.Line).Shrink(0)
 		add := i18n.Shared(lang, "desktop.science.notebook.addCode")
@@ -306,8 +309,14 @@ func (a *App) notebookMenu(c ui.C, p *project, d *document, v *scienceNotebook, 
 			if menu.Item(i18n.Shared(lang, "desktop.science.notebook.advance")).Icon(icons.ArrowRight).Keys(ui.Shift, "enter").Disabled(!selected).Clicked() {
 				c.After(func() { p.docs.group = d.group; a.runNotebook(p, d, v, true, false) })
 			}
-			if !c.AtLeast(ui.Width(340)) && menu.Item(i18n.Shared(lang, "desktop.science.notebook.all")).Icon(icons.ListVideo).Keys(ui.Primary|gfx.ModifierAlt, "r").Disabled(!selected).Clicked() {
-				c.After(func() { p.docs.group = d.group; a.runNotebook(p, d, v, false, true) })
+			if !c.AtLeast(ui.Width(340)) {
+				all := menu.Item(i18n.Shared(lang, "desktop.science.notebook.all")).Icon(icons.ListVideo).Disabled(!selected)
+				if key := a.scienceNotebookRunAllKey(); key.Valid() {
+					all = all.Keys(key.Modifiers, key.Name())
+				}
+				if all.Clicked() {
+					c.After(func() { p.docs.group = d.group; a.runNotebook(p, d, v, false, true) })
+				}
 			}
 			if !c.AtLeast(ui.Width(365)) && menu.Item(i18n.Shared(lang, "desktop.science.notebook.addText")).Icon(icons.FileText).Disabled(!ready).Clicked() {
 				c.After(func() { a.editNotebook(p, d, v, notebookMarkdown) })

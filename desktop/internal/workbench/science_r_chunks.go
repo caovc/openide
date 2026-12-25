@@ -93,16 +93,14 @@ var scienceRChunkDefaults = [...]struct {
 }{
 	{"run", "chunkSource", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierShift, Key: gfx.KeyEnter}},
 	{"above", "chunksAbove", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierShift | gfx.ModifierAlt, Char: 'p'}},
-	{"all", "chunksAll", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt, Char: 'r'}},
+	{"all", "chunksAll", scienceRunAllChord},
 	{"insert", "", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt, Char: 'i'}},
 }
 
 func (a *App) scienceRChunkKey(part string) keymap.Chord {
 	for _, action := range scienceRChunkDefaults {
-		if action.part == part && !a.settings.Keymap.Changed("science.chunk."+part) {
-			if _, bound := a.settings.Keymap.Owner(action.key, ""); !bound {
-				return action.key
-			}
+		if action.part == part {
+			return a.scienceDocumentKey("science.chunk."+part, action.key)
 		}
 	}
 	return keymap.Chord{}

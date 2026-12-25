@@ -11,6 +11,32 @@ import (
 	"github.com/vivaui/viva/keymap"
 )
 
+// On macOS Core binds Option-Command-R to Continue. Keep the debugger's
+// default during startup and throughout a live session, even between stops.
+// Only that built-in binding can be shared with a focused R document.
+// Explicit user or plugin assignments still win, including a second owner.
+var scienceRunAllChord = keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt, Char: 'r'}
+
+func (a *App) scienceDocumentKey(id string, key keymap.Chord) keymap.Chord {
+	keys := a.settings.Keymap
+	if keys.Changed(id) {
+		return keymap.Chord{}
+	}
+	except := ""
+	if p := a.project; p != nil && key == scienceRunAllChord && !keys.Changed(shortcuts.Continue) &&
+		!p.debug.preparing && p.debug.activeSession() == nil {
+		except = shortcuts.Continue
+	}
+	if _, bound := keys.Owner(key, except); bound {
+		return keymap.Chord{}
+	}
+	return key
+}
+
+func (a *App) scienceNotebookRunAllKey() keymap.Chord {
+	return a.scienceDocumentKey("science.notebook.all", scienceRunAllChord)
+}
+
 // These local defaults only apply to a focused, editable R script. Resolve
 // them through the same check for the toolbar, menus and actual key presses.
 var scienceRScriptDefaults = [...]struct {
@@ -18,7 +44,7 @@ var scienceRScriptDefaults = [...]struct {
 	key keymap.Chord
 }{
 	{"science.runCell", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierShift, Key: gfx.KeyEnter}},
-	{"science.runFile", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt, Char: 'r'}},
+	{"science.runFile", scienceRunAllChord},
 	{"science.runCellsAbove", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierShift | gfx.ModifierAlt, Char: 'p'}},
 	{"science.insertCell", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierShift, Char: 'i'}},
 	{"science.insertSection", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierShift, Char: 'r'}},
@@ -73,10 +99,8 @@ func scienceRScriptDocument(p *project, d *document) bool {
 
 func (a *App) scienceRScriptKey(id string) keymap.Chord {
 	for _, action := range scienceRScriptDefaults {
-		if action.id == id && !a.settings.Keymap.Changed(id) {
-			if _, bound := a.settings.Keymap.Owner(action.key, ""); !bound {
-				return action.key
-			}
+		if action.id == id {
+			return a.scienceDocumentKey(id, action.key)
 		}
 	}
 	return keymap.Chord{}

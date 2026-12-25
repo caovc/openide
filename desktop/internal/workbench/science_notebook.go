@@ -387,7 +387,7 @@ func (a *App) notebookShortcut(p *project, event gfx.KeyEvent) bool {
 		a.runNotebook(p, d, v, event.Modifiers == ui.Shift, false)
 		return true
 	}
-	if event.Modifiers == ui.Primary|gfx.ModifierAlt && strings.EqualFold(event.Text, "r") {
+	if event.Modifiers == scienceRunAllChord.Modifiers && strings.EqualFold(event.Text, "r") && a.scienceNotebookRunAllKey().Valid() {
 		a.performed("science.notebook.all", surfaceShortcut)
 		a.runNotebook(p, d, v, false, true)
 		return true

@@ -470,3 +470,36 @@ func TestScienceRScriptShortcutSession(t *testing.T) {
 	scienceConsoleChord(t, h, ui.Primary|gfx.ModifierAlt, 'r')
 	check(src)
 }
+
+func TestScienceRunAllShortcutOwners(t *testing.T) {
+	p := &project{}
+	a := &App{project: p}
+	check := func(want bool) {
+		t.Helper()
+		for i, key := range []keymap.Chord{a.scienceRScriptKey("science.runFile"), a.scienceRChunkKey("all"), a.scienceNotebookRunAllKey()} {
+			if key.Valid() != want || want && key != scienceRunAllChord {
+				t.Fatalf("Run All action %d key=%v, want enabled=%v, overrides=%v", i, key, want, a.settings.Keymap)
+			}
+		}
+	}
+	// Exercise the platform's actual defaults, not a hard-coded assumption
+	// that every desktop uses F9 to resume the debugger.
+	owner, bound := a.settings.Keymap.Owner(scienceRunAllChord, "")
+	if bound && owner.ID != shortcuts.Continue {
+		t.Fatalf("unexpected platform owner %s", owner.ID)
+	}
+	check(true)
+	p.debug.preparing = true
+	check(!bound)
+	p.debug.preparing = false
+	p.debug.sessions = []*debugSession{{}}
+	check(!bound)
+	p.debug.reset()
+	check(true)
+	for _, id := range []string{shortcuts.Continue, "editor.find"} {
+		a.settings.Keymap = shortcuts.Overrides{id: {shortcuts.Encode(scienceRunAllChord)}}
+		check(false)
+	}
+	a.settings.Keymap = shortcuts.Overrides{"science.runFile": {}, "science.notebook.all": {}, "science.chunk.all": {}}
+	check(false)
+}
