@@ -530,6 +530,13 @@ func (a *App) sendScienceSubmission(p *project, req datasession.Request, tab *sc
 		// Cancelling an RPC closes the entire session. Interrupting an R
 		// calculation instead leaves this reader waiting for its final frame.
 		source := captureSciencePlotSource(p, req.PlotSource)
+		// Capture the owning kernel's pages on the UI thread. The console can
+		// be parked while the request is in flight, or an editor closed.
+		var retained *[]string
+		if s.active() == &integrations.R {
+			ids := s.tables.livePreviewIDs()
+			retained = &ids
+		}
 		a.background(p, 0, func(ctx context.Context) func(*App) {
 			req.PlotSource = source.confirm()
 			var onStart func(string)
@@ -553,7 +560,9 @@ func (a *App) sendScienceSubmission(p *project, req datasession.Request, tab *sc
 					})
 				}
 			}
-			reply, err := a.runScienceRequest(ctx, p, client, req, onStart, live)
+			wire := req
+			wire.LivePreviewIDs = retained
+			reply, err := a.runScienceRequest(ctx, p, client, wire, onStart, live)
 			return func(a *App) {
 				a.deliverScienceResult(p, client, req, reply, err, tab)
 			}

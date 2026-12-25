@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/caovc/openide/desktop/internal/core"
@@ -114,12 +115,28 @@ func (p *project) selectedScienceTable(group string) *scienceTableTab {
 	return nil
 }
 
-// Named tables have independent view state. The interpreter retains only
-// one anonymous View() result, so a new preview replaces that preview alone.
+// Each preview belongs to one R kernel. Keep the most recently closed
+// editor available for Reopen, but never include another console's IDs.
+// A non-nil empty slice releases all pins at the next RPC.
+func (v *scienceTables) livePreviewIDs() []string {
+	ids := make([]string, 0)
+	for _, tab := range v.open {
+		if tab.page != nil && tab.page.PreviewID != "" {
+			ids = append(ids, tab.page.PreviewID)
+		}
+	}
+	if tab := v.recent; tab != nil && v.open[tab.member] != tab && tab.page != nil && tab.page.PreviewID != "" {
+		ids = append(ids, tab.page.PreviewID)
+	}
+	slices.Sort(ids)
+	return slices.Compact(ids)
+}
+
+// Pinned expressions can share their title with live data and other tabs.
 func (v *scienceTables) find(page *datasession.Table) *scienceTableTab {
 	for _, tab := range v.open {
 		if page.PreviewID != "" {
-			if tab.page.PreviewID != "" {
+			if tab.page.PreviewID == page.PreviewID {
 				return tab
 			}
 		} else if tab.page.PreviewID == "" && tab.page.Name == page.Name {

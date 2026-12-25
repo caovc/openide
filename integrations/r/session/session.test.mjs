@@ -2202,6 +2202,54 @@ test("View pages keep the source of an expression or local variable with a globa
   assert.deepEqual(sorted.table.rows, [["450"]]);
 });
 
+test("desktop View tabs pin independent same-title expressions and nested table queries", t => {
+  const { run } = fixture(t);
+  const page = { op: "table", name: "x", limit: 1, offset: 2 };
+  const pins = ["1", "2", "3", "4"];
+  const query = { op: "queryCode", filters: [{ column: 1, op: "ge", value: "2" }], livePreviewIDs: pins };
+  const [expr, local, first, second, , page1, page2, page3, page4, code1, code2, wrong, expired, stillLive, empty] = run(
+    { ...execute('x <- data.frame(v = 1:8); box <- list(x, transform(x, v = 20 + v)); View(x * 10, "x")'), livePreviewIDs: [] },
+    { ...execute('(function(x) View(x))(data.frame(v = 301:308))'), livePreviewIDs: ["1"] },
+    { op: "table", name: "box", objectPath: [1], livePreviewIDs: ["1", "2"] },
+    { op: "table", name: "box", objectPath: [2], livePreviewIDs: ["1", "2", "3"] },
+    { ...execute("x$v <- 999; box[[1]]$v <- 0"), livePreviewIDs: pins },
+    { ...page, previewID: "1", livePreviewIDs: pins, sortColumn: 1, descending: true },
+    { ...page, previewID: "2", livePreviewIDs: pins },
+    { ...page, previewID: "3", name: "box[[1]]", livePreviewIDs: pins },
+    { ...page, previewID: "4", name: "box[[2]]", livePreviewIDs: pins },
+    { ...query, name: "box[[1]]", previewID: "3" },
+    { ...query, name: "box[[2]]", previewID: "4" },
+    { ...page, name: "wrong", previewID: "2", livePreviewIDs: pins },
+    { ...page, previewID: "1", livePreviewIDs: ["2"] },
+    { ...page, previewID: "2", livePreviewIDs: ["2"] },
+    { ...page, previewID: "2", livePreviewIDs: [] },
+  );
+  for (const result of [expr, local, first, second, page1, page2, page3, page4, code1, code2, stillLive]) {
+    assert.equal(result.ok, true, result.error);
+  }
+  assert.deepEqual([expr, local, first, second].map(r => r.table.previewID), pins);
+  assert.deepEqual([page1, page2, page3, page4, stillLive].map(r => r.table.rows[0][0]), ["60", "303", "3", "23", "303"]);
+  assert.match(code1.queryCode, /box\[\[1L\]\]/);
+  assert.match(code2.queryCode, /box\[\[2L\]\]/);
+  for (const result of [wrong, expired, empty]) assert.match(result.error, /expired/i);
+});
+
+test("desktop View tabs reject malformed acknowledgements before changing retained pages", t => {
+  const { run } = fixture(t);
+  const page = { op: "table", name: "safe", previewID: "1", limit: 1 };
+  const ids = Array.from({ length: 9 }, (_, i) => String(i + 1));
+  const bad = [null, "1", { id: "1" }, [1], ["1", "1"], ["-1"], ["01"], ["1\n"], [...ids, "10"]];
+  const [first, ...rest] = run(
+    { ...execute('View(data.frame(v = 42), "safe")'), livePreviewIDs: [] },
+    ...bad.map(livePreviewIDs => ({ ...page, livePreviewIDs })),
+    { ...page, livePreviewIDs: ids },
+  );
+  assert.equal(first.ok, true, first.error);
+  const last = rest.pop();
+  for (const result of rest) assert.match(result.error, /Invalid live table preview IDs/);
+  assert.deepEqual(last.table.rows, [["42"]]);
+});
+
 test("only a new, visible temporary table replaces the pinned View page", t => {
   const { run } = fixture(t);
   const page = { op: "table", name: "slice", previewID: "1", offset: 100 };

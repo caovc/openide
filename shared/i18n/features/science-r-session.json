@@ -82,6 +82,12 @@
       "parameters": {"table": "string", "name": "string"}
     },
     {
+      "id": "desktop.science.session.previewTab",
+      "description": "Distinguish a pinned preview from other tables with the same title in this console.",
+      "platforms": ["desktop"],
+      "parameters": {"table": "string", "id": "string"}
+    },
+    {
       "id": "desktop.science.session.tableOwner",
       "description": "Explains which session will resume a paused data table.",
       "platforms": ["desktop"],
@@ -141,6 +147,7 @@
       "desktop.science.session.confirmRestart": "Restart {name}? This ends the R process at {program} and starts it again. Other R sessions stay open.",
       "desktop.science.session.confirmLeave": "Switch to {name}? This stops all {count} R sessions in this project. Objects in those sessions are lost.",
       "desktop.science.session.tableTab": "{table} · {name}",
+      "desktop.science.session.previewTab": "{table} · Preview {id}",
       "desktop.science.session.tableOwner": "This table belongs to {name}",
       "desktop.science.session.switchTable": "Switch to {name}",
       "desktop.science.session.tables": "Finish the current operation or close the table tool before switching R sessions.",
@@ -165,6 +172,7 @@
       "desktop.science.session.confirmRestart": "要重启 {name} 吗？这将结束 {program} 上的 R 进程并重新启动。其他 R 会话保持打开。",
       "desktop.science.session.confirmLeave": "要切换到 {name} 吗？这将停止本项目中的全部 {count} 个 R 会话。这些会话中的对象会丢失。",
       "desktop.science.session.tableTab": "{table} · {name}",
+      "desktop.science.session.previewTab": "{table} · 预览 {id}",
       "desktop.science.session.tableOwner": "此数据表属于 {name}",
       "desktop.science.session.switchTable": "切换到 {name}",
       "desktop.science.session.tables": "请先结束当前操作或关闭表格工具，再切换 R 会话。",

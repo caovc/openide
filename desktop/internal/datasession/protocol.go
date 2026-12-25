@@ -129,9 +129,12 @@ type Request struct {
 	ValueSearch string `json:"valueSearch,omitempty"`
 	Refresh     bool   `json:"refresh,omitempty"`
 	PreviewID   string `json:"previewID,omitempty"`
-	ID          int    `json:"id"`
-	Op          string `json:"op"`
-	Format      string `json:"format,omitempty"`
+	// LivePreviewIDs acknowledges retained R pages. An empty list releases
+	// all pins. Omitted for SAS and clients without multiple preview tabs.
+	LivePreviewIDs *[]string `json:"livePreviewIDs,omitempty"`
+	ID             int       `json:"id"`
+	Op             string    `json:"op"`
+	Format         string    `json:"format,omitempty"`
 	// Only execute carries a source. A lookup carries a PNG name and its version.
 	PlotSource  *PlotSource `json:"plotSource,omitempty"`
 	PlotVersion string      `json:"version,omitempty"`

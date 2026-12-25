@@ -1361,13 +1361,25 @@ local({
     result
   }
 
-  # Only the most recent expression or local variable is pinned. Each RPC
-  # returns at most one preview, so its request ID identifies that preview.
-  # Display titles may collide with each other or with a .GlobalEnv binding.
-  preview <- NULL
+  # A request returns at most one preview. Its ID, never the display title,
+  # selects its pinned value in this kernel. Drop closed pages on the next
+  # desktop operation, without running an extra command or a task callback.
+  previews <- list()
   pending_preview <- NULL
+  retain_previews <- function(live) {
+    # Eight shared editor slots plus this session's last reopenable page.
+    if (!is.list(live) || !is.null(names(live)) || length(live) > 9L ||
+        !all(vapply(live, function(id) {
+          is.character(id) && length(id) == 1L && !is.na(id) &&
+            grepl("^[1-9][0-9]{0,9}\\z", id, perl = TRUE)
+        }, logical(1L))) || anyDuplicated(live)) {
+      stop("Invalid live table preview IDs")
+    }
+    if (length(previews)) previews <<- previews[names(previews) %in% unlist(live, use.names = FALSE)]
+  }
   lookup <- function(name, preview_id = "", label = "") {
     if (nzchar(preview_id)) {
+      preview <- previews[[preview_id]]
       if (!identical(preview_id, preview$id) ||
           (!is.null(preview$name) && !identical(name, preview$name)) ||
           (nzchar(label) && !identical(label, preview$environment))) {
@@ -2223,7 +2235,7 @@ local({
   query_source <- function(request, name, path, label, env) {
     preview_id <- text_field(request[["previewID"]])
     if (nzchar(preview_id)) {
-      list(value = lookup(name, preview_id, label), anchor = preview$anchor)
+      list(value = lookup(name, preview_id, label), anchor = previews[[preview_id]]$anchor)
     } else {
       if (!nzchar(name)) stop("Expected a table name")
       list(value = object_value(name, path, env),
@@ -8334,6 +8346,10 @@ local({
     request[["mergeConsole"]] <- NULL
     request[["streamConsole"]] <- NULL
     request[["interactiveInput"]] <- NULL
+    if ("livePreviewIDs" %in% names(request)) {
+      retain_previews(request[["livePreviewIDs"]])
+      request[["livePreviewIDs"]] <- NULL
+    }
     plots <<- list()
     on.exit(active_plot_source <<- NULL, add = TRUE)
     if (!ark && isTRUE(request$op %in% c("execute", "importPreview", "connectionPreview", "table", "refreshTable", "objectFind")) &&
@@ -8543,9 +8559,14 @@ local({
       if (!is.list(request) || !identical(request$op, "schema")) index_cache <<- NULL
       encoded <- if (workspace_applied()) workspace_receipt() else encode(list(id = id, ok = FALSE, error = "Session result exceeds 16 MiB"))
     } else if (!is.null(pending_preview) && identical(reply$table$previewID, pending_preview$id)) {
-      # Only the last visible View() can replace the previous temporary tab.
-      # Keep its data intact when opening a named table or rejecting a page.
-      preview <<- pending_preview
+      # Publish only a visible, encodable result. A legacy client has one
+      # temporary tab. The desktop acknowledges a new tab on its next request.
+      if (is.null(request[["livePreviewIDs"]])) {
+        previews <<- list()
+      } else {
+        pending_preview$name <<- reply$table$name
+      }
+      previews[[pending_preview$id]] <<- pending_preview
     }
     pending_preview <<- NULL
     list(encoded = encoded, stop = is.list(request) && identical(request$op, "stop"))

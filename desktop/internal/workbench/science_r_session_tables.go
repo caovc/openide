@@ -50,15 +50,26 @@ func (s *scienceState) openTableCount() int {
 }
 
 func (a *App) scienceTableTitle(tab *scienceTableTab, name string) string {
-	if a.project == nil || len(a.project.science.rSessions) < 2 {
+	if a.project == nil {
 		return name
 	}
 	s := &a.project.science
+	open := s.tables.open
 	rec := s.parkedTableOwner(tab)
 	if rec == nil {
 		rec = s.activeRRecord()
+	} else {
+		open = rec.away.openTables
 	}
-	if rec.name == "" {
+	if tab != nil && tab.page != nil && tab.page.PreviewID != "" {
+		for _, other := range open {
+			if other != tab && other.page != nil && other.page.Name == tab.page.Name {
+				name = i18n.SharedFormat(a.language(), "desktop.science.session.previewTab", map[string]string{"table": name, "id": tab.page.PreviewID})
+				break
+			}
+		}
+	}
+	if len(s.rSessions) < 2 || rec.name == "" {
 		return name
 	}
 	return i18n.SharedFormat(a.language(), "desktop.science.session.tableTab", map[string]string{"table": name, "name": rec.name})

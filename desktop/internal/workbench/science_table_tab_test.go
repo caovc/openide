@@ -1,6 +1,8 @@
 package workbench
 
 import (
+	"os"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -124,11 +126,26 @@ func TestScienceTableTabPreviewAndSessionReset(t *testing.T) {
 	first := p.science.tables.recent
 	open("values", "p1")
 	preview := p.science.tables.recent
-	open("values[[1]]", "p2")
-	if len(p.science.tables.open) != 2 || preview != p.science.tables.recent || preview.page.PreviewID != "p2" || preview.request.Code != "" || first.page.Name != "values" {
-		t.Fatal("temporary preview collided with named data")
+	open("values", "p2")
+	second := p.science.tables.recent
+	if len(p.science.tables.open) != 3 || preview == second || preview.page.PreviewID != "p1" || preview.request.Code != "" || first.page.Name != "values" {
+		t.Fatal("temporary preview collided with named data or another preview")
 	}
-	for i := 2; i < scienceTableLimit; i++ {
+	if a.scienceTableTitle(first, "values") != "values" || a.scienceTableTitle(preview, "values") == a.scienceTableTitle(second, "values") {
+		t.Fatal("duplicate preview titles were indistinguishable")
+	}
+	if !open("values", "p1") || p.science.tables.recent != preview || len(p.science.tables.open) != 3 {
+		t.Fatal("a subsequent preview page opened another tab")
+	}
+	a.closeScienceTable(p, second)
+	if !slices.Equal(p.science.tables.livePreviewIDs(), []string{"p1", "p2"}) {
+		t.Fatal("closed preview was not kept for Reopen")
+	}
+	a.openScienceTable(p)
+	if p.science.tables.recent != second || p.science.tables.open[second.member] != second {
+		t.Fatal("Reopen did not restore the original preview")
+	}
+	for i := 3; i < scienceTableLimit; i++ {
 		if !open(strconv.Itoa(i), "") {
 			t.Fatal(i)
 		}
@@ -140,4 +157,61 @@ func TestScienceTableTabPreviewAndSessionReset(t *testing.T) {
 	if p.scienceTableOpen() || p.terms.layout != nil || p.science.tables.recent != nil {
 		t.Fatal("closed session retained data")
 	}
+}
+
+// Exercise the live desktop wire path. A replacement may still have the
+// expected label and offset while silently paging another preview's rows.
+func TestScienceTableTabPreviewRSession(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("OPENIDE_TEST_R=1 exercises concurrent View() previews in Ark")
+	}
+	h := newHarnessWithLanguages(t, &testKernel{Client: core.NewClient()}, []string{"en-US"})
+	h.open(t.TempDir())
+	a, p := h.app, h.app.project
+	t.Cleanup(func() { a.closeScience(p) })
+	s := &p.science
+	exec := func(code string) *scienceTableTab {
+		t.Helper()
+		a.sendScience(p, datasession.Request{Op: "execute", Code: code})
+		h.settleChain()
+		if s.busy || s.tables.recent == nil || s.tables.recent.page == nil {
+			t.Fatal("View() did not open a page")
+		}
+		return s.tables.recent
+	}
+	first := exec("x <- data.frame(v = 1:202); View(x * 10, 'x')")
+	second := exec("(function(x) View(x))(data.frame(v=301:502))")
+	current := exec("View(x)")
+	if first == second || second == current || len(s.tables.open) != 3 || first.page.PreviewID == "" ||
+		second.page.PreviewID == "" || second.page.PreviewID == first.page.PreviewID || current.page.PreviewID != "" {
+		t.Fatal("same-title previews collided with each other or the global object")
+	}
+	verify := func(tab *scienceTableTab, descending bool, want string) {
+		t.Helper()
+		req := tab.request
+		req.Offset, req.Limit, req.SortColumn, req.Descending = 100, 1, 1, descending
+		a.sendScienceTo(p, req, tab)
+		h.settleChain()
+		page := tab.page
+		if s.busy || page == nil || len(page.Rows) != 1 || len(page.Rows[0]) != 1 ||
+			page.Rows[0][0] == nil || *page.Rows[0][0] != want || tab.request.LivePreviewIDs != nil {
+			t.Fatalf("paged preview %q did not return its own sorted value %q", req.PreviewID, want)
+		}
+	}
+	verify(first, true, "1020")
+	verify(second, false, "401")
+	verify(current, false, "101")
+	a.closeScienceTable(p, second)
+	verify(first, false, "1010")
+	a.openScienceTable(p)
+	if s.tables.open[second.member] != second {
+		t.Fatal("closed preview did not survive an unrelated page read")
+	}
+	verify(second, true, "402")
+	a.closeScienceTable(p, first)
+	a.closeScienceTable(p, second)
+	if ids := s.tables.livePreviewIDs(); !slices.Equal(ids, []string{second.page.PreviewID}) {
+		t.Fatalf("retained preview IDs %v after closing both editors", ids)
+	}
+	verify(current, true, "102")
 }
