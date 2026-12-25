@@ -75,7 +75,7 @@
     "en-US": {
       "desktop.science.grid.quality.open": "Missing rates",
       "desktop.science.grid.quality.title": "Data quality",
-      "desktop.science.grid.quality.help": "Counts missing values in the loaded rows and sorts columns from the highest missing rate. A page with no rows has no denominator. Choose a count to go to the first missing value in that column. Each column keeps its own missing rule. Missing values are not counted as a constant. The same non-missing value in every loaded cell is an entire-column constant. That value plus any missing cell is only a non-missing constant. An entirely missing column has no constant value.",
+      "desktop.science.grid.quality.help": "Counts missing values in the loaded rows and sorts columns from the highest missing rate. A page with no rows has no denominator. By default, choosing a count jumps to the first missing value in that column. Each column keeps its own missing rule. Missing values are not counted as a constant. The same non-missing value in every loaded cell is an entire-column constant. That value plus any missing cell is only a non-missing constant. An entirely missing column has no constant value.",
       "desktop.science.grid.quality.constantSame": "Entire column {value}",
       "desktop.science.grid.quality.constantValues": "Non-missing constant {value}",
       "desktop.science.grid.quality.constantMissing": "All missing",
@@ -89,7 +89,7 @@
     "zh-CN": {
       "desktop.science.grid.quality.open": "缺失率",
       "desktop.science.grid.quality.title": "数据质量",
-      "desktop.science.grid.quality.help": "统计已加载行里的缺失值，并按缺失率从高到低排列各列。没有行时没有分母。点缺失数可跳到该列第一个缺失值。每一列仍用自己的缺失规则。缺失不计入常量。已加载的格子都是同一个非缺失值时，这一列全列相同。这个值再夹有缺失时，只是非缺失值恒定。整列缺失则没有常量。",
+      "desktop.science.grid.quality.help": "统计已加载行里的缺失值，并按缺失率从高到低排列各列。没有行时没有分母。默认点击缺失数会跳到该列第一个缺失值。每一列仍用自己的缺失规则。缺失不计入常量。已加载的格子都是同一个非缺失值时，这一列全列相同。这个值再夹有缺失时，只是非缺失值恒定。整列缺失则没有常量。",
       "desktop.science.grid.quality.constantSame": "全列相同 {value}",
       "desktop.science.grid.quality.constantValues": "非缺失值恒定 {value}",
       "desktop.science.grid.quality.constantMissing": "全缺失",

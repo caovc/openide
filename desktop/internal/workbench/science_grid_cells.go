@@ -221,7 +221,12 @@ func (a *App) scienceGridKey(event gfx.KeyEvent) gfx.EventResult {
 	next := gridNextOccurrenceKey(event)
 	undo := gridUnselectOccurrenceKey(event)
 	matches := gridSelectAllOccurrencesKey(event)
-	if event.Release || event.Target.IsZero() || a.project == nil || !all && !find && !next && !undo && !matches && event.Modifiers != ui.Shift {
+	vertical := false
+	switch event.Key {
+	case gfx.KeyUp, gfx.KeyDown, gfx.KeyPageUp, gfx.KeyPageDown, gfx.KeyHome, gfx.KeyEnd:
+		vertical = event.Modifiers == ui.Shift || event.Modifiers == ui.Primary
+	}
+	if event.Release || event.Target.IsZero() || a.project == nil || !all && !find && !next && !undo && !matches && !vertical {
 		return gfx.EventResult{}
 	}
 	for _, tab := range a.project.science.tables.open {
@@ -262,21 +267,24 @@ func (a *App) scienceGridKey(event gfx.KeyEvent) gfx.EventResult {
 			g.selectPage()
 			return gfx.EventResult{Handled: true, Repaint: true}
 		}
-		if !inBody {
+		if !inBody || !vertical {
 			continue
+		}
+		// A Primary arrow moves only the cursor. Dispatch it without
+		// treating Viva's scrolling slots as a fresh selection, which would
+		// discard pinned rows and expand a sparse set of cells to whole rows.
+		if event.Modifiers == ui.Primary {
+			return g.state.Key(event)
 		}
 		// macOS preserves rows outside Viva's last Shift range. A drag or
 		// a column chosen from the menu also selected rows outside it.
 		// Let Viva move focus, then contract the entire cell rectangle.
-		switch event.Key {
-		case gfx.KeyUp, gfx.KeyDown, gfx.KeyPageUp, gfx.KeyPageDown, gfx.KeyHome, gfx.KeyEnd:
-			if g.cells.anchorColumn != 0 {
-				result := g.state.Key(event)
-				if result.Handled {
-					g.extendBodyCells(g.cursorRow(), g.active)
-				}
-				return result
+		if g.cells.anchorColumn != 0 {
+			result := g.state.Key(event)
+			if result.Handled {
+				g.extendBodyCells(g.cursorRow(), g.active)
 			}
+			return result
 		}
 	}
 	return gfx.EventResult{}

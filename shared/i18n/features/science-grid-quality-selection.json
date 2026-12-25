@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.quality.shortTitle", "description": "Data quality panel title in narrow windows", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.quality.hideShort", "description": "Hide constant columns in a narrow quality panel", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.quality.showShort", "description": "Show constant columns in a narrow quality panel", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.quality.selectAll", "description": "Select all missing cells in a column when activating its missing count", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.quality.selectAllHint", "description": "Explain the loaded-page scope and default behavior of missing count actions", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.quality.selectColumn", "description": "Action for one column in the missing values list when bulk selection is enabled", "platforms": ["desktop"], "parameters": {"column": "string", "count": "string"}}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.quality.shortTitle": "Quality",
+      "desktop.science.grid.quality.hideShort": "Hide constants",
+      "desktop.science.grid.quality.showShort": "Show constants",
+      "desktop.science.grid.quality.selectAll": "Select all missing",
+      "desktop.science.grid.quality.selectAllHint": "With “Select all missing” checked, choose a count or press Enter to select all missing cells in that column of the loaded rows. Filters stay unchanged.",
+      "desktop.science.grid.quality.selectColumn": "Select all missing cells in {column} · {count} in the loaded rows"
+    },
+    "zh-CN": {
+      "desktop.science.grid.quality.shortTitle": "质量",
+      "desktop.science.grid.quality.hideShort": "隐藏常量列",
+      "desktop.science.grid.quality.showShort": "显示常量列",
+      "desktop.science.grid.quality.selectAll": "全选缺失格",
+      "desktop.science.grid.quality.selectAllHint": "勾选“全选缺失格”后，点击缺失数或按回车，即可选中这一列在已加载行中的全部缺失格。筛选条件保持不变。",
+      "desktop.science.grid.quality.selectColumn": "选中 {column} 在已加载行中的全部 {count} 个缺失格"
+    }
+  }
+}

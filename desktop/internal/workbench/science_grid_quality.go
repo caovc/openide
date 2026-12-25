@@ -13,10 +13,12 @@ import (
 // gridQuality is one pass over the accepted page. It does not read another
 // column window, estimate unread rows, or replace the grid's filters.
 type gridQuality struct {
-	page    *datasession.Table
-	list    ui.ListState
-	columns []gridQualityColumn
-	rows    int
+	page      *datasession.Table
+	list      ui.ListState
+	columns   []gridQualityColumn
+	rows      int
+	stack     bool
+	selectAll bool
 }
 
 // A loaded-page constant uses the same missing rule as the quality counts.
@@ -34,10 +36,11 @@ const (
 
 type gridQualityColumn struct {
 	index, number, missing, rows, first int
-	name, ordinal, share, label         string
+	name, ordinal, share, label, status string
 	constantValue                       string
 	defined                             bool
 	constant                            gridConstant
+	rule                                gridMissingRule
 }
 
 func (q *gridQuality) current(g *scienceGrid) bool {
@@ -131,14 +134,14 @@ func gridQualityOf(g *scienceGrid) *gridQuality {
 		if q.rows > 0 && !col.Nested {
 			item.defined = true
 			item.rows = q.rows
-			missing := gridMissingFor(col, g.overview.sas)
+			item.rule = gridMissingFor(col, g.overview.sas)
 			for r, row := range page.Rows {
 				if i >= len(row) {
 					item.defined, item.missing, item.rows, item.first = false, 0, 0, -1
 					distinct = 0
 					break
 				}
-				if missing.matches(row[i]) {
+				if item.rule.matches(row[i]) {
 					item.missing++
 					if item.first < 0 {
 						item.first = r
@@ -161,15 +164,28 @@ func gridQualityOf(g *scienceGrid) *gridQuality {
 				item.constant = gridConstantAllMissing
 			case distinct == 1 && item.missing == 0:
 				item.constant = gridConstantSame
-				item.constantValue = gridText(only)
+				item.constantValue = gridMarkedText(only, g.missing)
 			case distinct == 1:
 				item.constant = gridConstantNonMissing
-				item.constantValue = gridText(only)
+				item.constantValue = gridMarkedText(only, g.missing)
 			}
 		}
 		item.label = item.ordinal + "  " + item.name
-		if item.share != "" {
-			item.label += "  " + item.share
+		switch {
+		case item.defined:
+			item.status = qualityConstantLabel(g.language, item)
+			item.label += "  ·  " + i18n.Shared(g.language, "desktop.science.grid.profile.missing") + " " +
+				item.share + " (" + gridProfilePercent(item.missing, item.rows) + ")"
+		case q.rows > 0 && col.Nested:
+			item.status = i18n.Shared(g.language, "desktop.science.grid.profile.nested")
+		case q.rows > 0:
+			item.status = i18n.Shared(g.language, "desktop.science.grid.quality.unavailable")
+		}
+		if item.status != "" {
+			item.label += "  ·  " + item.status
+			if len(item.name)+len(item.status)+len(item.share) > 40 {
+				q.stack = true
+			}
 		}
 		q.columns[i] = item
 	}
@@ -199,7 +215,7 @@ func compareQuality(a, b gridQualityColumn) int {
 	return a.index - b.index
 }
 
-// jumpQualityMissing selects the first missing cell in a loaded column.
+// Keep the first missing cell as the cursor in both selection modes.
 // The column window, filters, and sort stay where they are.
 func (g *scienceGrid) jumpQualityMissing(index int) bool {
 	q := g.overview.quality
@@ -218,6 +234,22 @@ func (g *scienceGrid) jumpQualityMissing(index int) bool {
 		return false
 	}
 	row, column := item.first, index+1
+	var selected ui.Selection
+	if q.selectAll && item.missing > 1 {
+		// A single explicit command scans one loaded field. Do not keep
+		// row lists for every column in the quality panel.
+		for i, values := range q.page.Rows {
+			if index >= len(values) {
+				return false
+			}
+			if item.rule.matches(values[index]) {
+				selected.Add(i)
+			}
+		}
+		if selected.Len() != item.missing || !selected.Has(row) {
+			return false
+		}
+	}
 	g.overview.open = false
 	g.overview.quality = nil
 	g.overview.profile = nil
@@ -225,6 +257,10 @@ func (g *scienceGrid) jumpQualityMissing(index int) bool {
 		g.inspecting = false
 	}
 	g.selectOverviewCell(row, column)
+	if selected.Len() > 0 {
+		g.selected = selected
+		g.syncGridSelection()
+	}
 	g.revealLoadedRow(row)
 	return true
 }
@@ -236,6 +272,12 @@ func (a *App) scienceGridQuality(c ui.C, g *scienceGrid, height float32) {
 		o.quality = nil
 		return
 	}
+	narrow := c.Bounds().Width < 310
+	stacked := narrow || q.stack
+	separateCount := c.Bounds().Width < 250
+	compact := c.Bounds().Width < 190
+	// Every rated column uses the same denominator, sorted by descending rate.
+	canSelectAll := len(q.columns) != 0 && q.columns[0].missing > 1
 	ui.Column(c.Part("quality")).FillWidth().Gap(5).Children(func() {
 		ui.Row(c.Part("header")).FillWidth().Items(ui.Center).Gap(5).PadX(3).Children(func() {
 			_, clicked := a.toolIconButton(c.Part("back"), i18n.Shared(lang, "desktop.science.grid.profile.back"), icons.ChevronLeft, false, false)
@@ -243,31 +285,68 @@ func (a *App) scienceGridQuality(c ui.C, g *scienceGrid, height float32) {
 				o.quality, o.refocus = nil, true
 				return
 			}
-			ui.Text(c, i18n.Shared(lang, "desktop.science.grid.quality.title")).Bold().MinWidth(0).Shrink(1).Ellipsis()
-			ui.Button(c.Part("help"), i18n.Shared(lang, "native.moreInformation")).Icon(icons.Info).IconOnly().Ghost().Size(18, 18).Shrink(0).
-				Tooltip(i18n.Shared(lang, "desktop.science.grid.quality.help"))
+			title := i18n.Shared(lang, "desktop.science.grid.quality.title")
+			if compact {
+				title = i18n.Shared(lang, "desktop.science.grid.quality.shortTitle")
+			}
+			ui.Text(c, title).Bold().Grow(1).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
+			if !narrow {
+				ui.Text(c, i18n.Shared(lang, "desktop.science.grid.profileScope.loaded")+" · "+strconv.Itoa(q.rows)).
+					FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Shrink(0)
+			}
+			help := i18n.Shared(lang, "desktop.science.grid.quality.help")
+			if canSelectAll {
+				help = i18n.Shared(lang, "desktop.science.grid.quality.selectAllHint") + "\n" + help
+			}
+			ui.Button(c.Part("help"), i18n.Shared(lang, "native.moreInformation")).Icon(icons.Info).IconOnly().Ghost().Size(18, 18).Shrink(0).Tooltip(help)
 		})
 		ui.Divider(c)
-		if len(g.suppressedConstants) > 0 {
-			show := ui.Button(c.Part("constants"), i18n.Shared(lang, "desktop.science.grid.quality.showConstants")).Small().FillWidth().Icon(icons.Undo2).
-				Tooltip(i18n.Shared(lang, "desktop.science.grid.quality.constantHideTip"))
-			if show.Clicked() {
-				g.showLoadedConstants()
+		show := len(g.suppressedConstants) > 0
+		if show || qualityHasLoadedConstant(q) {
+			label := i18n.Shared(lang, "desktop.science.grid.quality.hideConstants")
+			short := i18n.Shared(lang, "desktop.science.grid.quality.hideShort")
+			icon := icons.EyeOff
+			if show {
+				label = i18n.Shared(lang, "desktop.science.grid.quality.showConstants")
+				short = i18n.Shared(lang, "desktop.science.grid.quality.showShort")
+				icon = icons.Undo2
 			}
-		} else if qualityHasLoadedConstant(q) {
-			hide := ui.Button(c.Part("constants"), i18n.Shared(lang, "desktop.science.grid.quality.hideConstants")).Small().FillWidth().Icon(icons.EyeOff).
+			button := ui.Button(c.Part("constants"), label).Small().FillWidth().
 				Tooltip(i18n.Shared(lang, "desktop.science.grid.quality.constantHideTip"))
-			if hide.Clicked() {
-				g.hideLoadedConstants()
+			if separateCount {
+				// Retain the full accessible label while fitting the visible caption.
+				button.Children(func() {
+					if !compact {
+						ui.Icon(c, icon).Size(14, 14).Shrink(0)
+					}
+					ui.Text(c, short).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
+				})
+			} else {
+				button.Icon(icon)
+			}
+			if button.Clicked() {
+				if show {
+					g.showLoadedConstants()
+				} else {
+					g.hideLoadedConstants()
+				}
 			}
 		}
 		if q.rows == 0 {
 			ui.Paragraph(c, i18n.Shared(lang, "desktop.science.grid.quality.empty"), 3).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
 		}
-		visible := min(len(q.columns), 8)
-		if height > 200 {
-			visible = min(visible, max(1, int((height-160)/28)))
+		rowHeight := 28
+		if separateCount {
+			rowHeight = 68
+		} else if stacked {
+			rowHeight = 50
 		}
+		reserved := 160
+		if canSelectAll {
+			ui.Checkbox(c.Part("all-missing"), &q.selectAll, i18n.Shared(lang, "desktop.science.grid.quality.selectAll")).FillWidth()
+			reserved += 30
+		}
+		visible := min(len(q.columns), 8, max(1, (int(height)-reserved)/rowHeight))
 		q.list.Label = func(i int) string { return q.columns[i].label }
 		jump := func(index int) {
 			if g.jumpQualityMissing(index) {
@@ -276,29 +355,47 @@ func (a *App) scienceGridQuality(c ui.C, g *scienceGrid, height float32) {
 		}
 		ui.List(c.Part("rates"), &q.list, len(q.columns), func(row ui.ListRow) {
 			item := q.columns[row.Index]
-			box := row.Element.FillWidth().Height(28).Items(ui.Center).PadX(6).Gap(7).Radius(a.theme.Metrics.RadiusItem()).Tooltip(item.label)
+			box := row.Element.FillWidth().Height(float32(rowHeight)).Items(ui.Center).PadX(6).Gap(7).Radius(a.theme.Metrics.RadiusItem())
+			if stacked {
+				box = box.Column().Gap(0)
+			}
 			if row.Selected() {
 				box = box.Background(a.colors.Selection)
 			} else {
 				box = box.Hover(ui.Look{}.Background(a.colors.Hover))
 			}
-			box.Children(func() {
+			heading := func() {
 				col := g.page.Columns[item.index]
 				icon, color := a.scienceColumnIcon(col)
 				ui.Icon(row.C, icon).Size(16, 16).Shrink(0).Color(color)
 				ui.Text(row.C, item.ordinal).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Shrink(0)
 				ui.Text(row.C, item.name).Grow(1).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
-				if status := qualityConstantLabel(lang, item); status != "" {
-					ui.Text(row.C, status).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Shrink(1).MinWidth(0).Ellipsis()
-				}
-				if !item.defined {
-					if q.rows > 0 {
-						ui.Text(row.C, i18n.Shared(lang, "desktop.science.grid.quality.unavailable")).Color(a.colors.Subtle).Shrink(1).MinWidth(0).Ellipsis()
+			}
+			statusLine := func() {
+				if item.status != "" || stacked && item.defined {
+					status := item.status
+					if status == "" {
+						status = i18n.Shared(lang, "desktop.science.grid.profile.missing")
 					}
+					text := ui.Text(row.C, status).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Shrink(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+					if stacked {
+						text.Grow(1)
+					}
+				}
+			}
+			count := func() {
+				if !item.defined {
 					return
 				}
-				button := ui.Button(row.C.Part("count"), item.share).Small().Ghost().Disabled(item.missing == 0)
-				if item.missing > 0 {
+				if separateCount {
+					ui.Progress(row.C, float32(item.missing)/float32(item.rows)).Height(4).Grow(1).Basis(0).MinWidth(0)
+				}
+				button := ui.Button(row.C.Part("count"), item.share).Small().Ghost().Shrink(0).Disabled(item.missing == 0)
+				if q.selectAll && item.missing > 0 {
+					button = button.Tooltip(i18n.SharedFormat(lang, "desktop.science.grid.quality.selectColumn", map[string]string{
+						"column": item.ordinal + " " + item.name, "count": strconv.Itoa(item.missing),
+					}))
+				} else if item.missing > 0 {
 					if tip := i18n.SharedFormat(lang, "desktop.science.grid.quality.jump", map[string]string{"column": item.name}); tip != "" {
 						button = button.Tooltip(tip)
 					}
@@ -306,8 +403,26 @@ func (a *App) scienceGridQuality(c ui.C, g *scienceGrid, height float32) {
 				if button.Clicked() {
 					jump(item.index)
 				}
+			}
+			box.Children(func() {
+				if stacked {
+					ui.Row(row.C).FillWidth().Items(ui.Center).Gap(5).Height(22).Children(heading)
+					if separateCount {
+						ui.Row(row.C).FillWidth().Items(ui.Center).Height(18).Children(statusLine)
+						ui.Row(row.C).FillWidth().Items(ui.Center).Gap(5).Height(28).Children(count)
+						return
+					}
+					ui.Row(row.C).FillWidth().Items(ui.Center).Gap(5).Height(28).Children(func() {
+						statusLine()
+						count()
+					})
+					return
+				}
+				heading()
+				statusLine()
+				count()
 			})
-		}).Label(i18n.Shared(lang, "desktop.science.grid.quality.title")).FillWidth().Height(float32(28 * visible)).Shrink(0).Scrollbars()
+		}).Label(i18n.Shared(lang, "desktop.science.grid.quality.title")).FillWidth().Height(float32(rowHeight * visible)).Shrink(0).Scrollbars()
 		if row, ok := q.list.Submitted(); ok && row >= 0 && row < len(q.columns) {
 			jump(q.columns[row].index)
 		}
