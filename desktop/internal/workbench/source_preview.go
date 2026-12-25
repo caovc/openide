@@ -292,6 +292,7 @@ func (a *App) bindSourcePreview(p *project, sp *sourcePreview, d *document) {
 		view.GoToLine(sp.line)
 	}
 	sp.view, sp.doc, sp.project = view, d, p
+	view.SetIndentPreference(scriptIndentPreference(p, d))
 	a.syncSourcePreviewDecorations(d)
 	sp.applyTint()
 	sp.input = a.editablePreviewInput(p, d, view)

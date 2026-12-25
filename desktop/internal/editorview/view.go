@@ -182,6 +182,9 @@ type View struct {
 	lastEnd  int
 	// indentUnit is what Tab inserts: a tab in a file indented with tabs, spaces otherwise.
 	indentUnit string
+	// While an editor preference is active, keep the detected unit so clearing
+	// the preference works without reading or changing the document.
+	detectedIndent string
 	// widest is the most cells any line takes, for the horizontal scroll range. It only grows
 	// while the view is open.
 	widest int
@@ -639,7 +642,15 @@ func (v *View) replaceContent(content Content, fromDisk bool) bool {
 		return at
 	}
 	v.anchor, v.caret = boundary(v.anchor), boundary(v.caret)
-	v.indentUnit = content.indent
+	unit := content.indent
+	if unit == "" {
+		unit = indentUnit(content.text)
+	}
+	if v.detectedIndent != "" {
+		v.detectedIndent = unit
+	} else {
+		v.indentUnit = unit
+	}
 	v.widest = content.widest
 	v.lastKind, v.goal = editOther, -1
 	v.dirty = false

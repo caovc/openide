@@ -314,6 +314,7 @@ func (a *App) refreshIndexingForChangedFiles(p *project, relPaths []string) {
 		sharedPath = path.Clean(filepath.ToSlash(sharedPath))
 	}
 	gitIgnoreChanged := false
+	rprojChanged := false
 	sharedChanged := false
 	worktreeChanged := false
 	for _, raw := range relPaths {
@@ -323,12 +324,18 @@ func (a *App) refreshIndexingForChangedFiles(p *project, relPaths []string) {
 		}
 		worktreeChanged = true
 		base := path.Base(cleaned)
+		if p.rproj.root != "" && base == cleaned && strings.EqualFold(path.Ext(base), ".Rproj") {
+			rprojChanged = true
+		}
 		if base == ".gitignore" || (runtime.GOOS == "windows" && strings.EqualFold(base, ".gitignore")) {
 			gitIgnoreChanged = true
 		}
 		if sharedPath != "" && sharedRulesPathMatches(sharedPath, cleaned) {
 			sharedChanged = true
 		}
+	}
+	if rprojChanged {
+		a.reloadScienceRproj(p)
 	}
 	if gitIgnoreChanged {
 		if !p.safeMode() {

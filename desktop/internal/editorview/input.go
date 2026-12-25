@@ -356,7 +356,8 @@ func (v *View) tab(outdent bool) {
 		if unit != "\t" {
 			l := v.ref(first)
 			cells := v.cellsAt(l, start-l.start)
-			unit = strings.Repeat(" ", tabSize-cells%tabSize)
+			width, _ := v.IndentSettings()
+			unit = strings.Repeat(" ", width-cells%width)
 		}
 		v.insert(unit, editOther)
 		return
@@ -366,6 +367,15 @@ func (v *View) tab(outdent bool) {
 	}
 	// The lines are rewritten as one edit, so one undo takes it back.
 	from, to := v.text.LineStart(first), v.text.LineEnd(last)
+	joined := v.shiftIndent(from, to, outdent)
+	v.edit(from, to, joined, editOther)
+	v.anchor, v.caret = from, from+len(joined)
+}
+
+// shiftIndent applies the same space width to Tab, Shift-Tab and Vim shifts.
+// A literal tab still occupies a single byte regardless of the space width.
+func (v *View) shiftIndent(from, to int, outdent bool) string {
+	width, _ := v.IndentSettings()
 	lines := strings.Split(string(v.text.AppendRange(nil, from, to)), "\n")
 	for i, l := range lines {
 		switch {
@@ -377,15 +387,13 @@ func (v *View) tab(outdent bool) {
 			lines[i] = l[1:]
 		default:
 			n := 0
-			for n < len(l) && n < tabSize && l[n] == ' ' {
+			for n < len(l) && n < width && l[n] == ' ' {
 				n++
 			}
 			lines[i] = l[n:]
 		}
 	}
-	joined := strings.Join(lines, "\n")
-	v.edit(from, to, joined, editOther)
-	v.anchor, v.caret = from, from+len(joined)
+	return strings.Join(lines, "\n")
 }
 
 // TextInput resolves the platform's text surface for the focused view: a preedit surface at

@@ -92,26 +92,7 @@ func (v *View) vimLines(first, last int) (int, int, string) {
 // vimShift indents (op '>') or outdents (op '<') the lines first..last by one indent unit.
 func (v *View) vimShift(op byte, first, last int) {
 	from, to := v.text.LineStart(first), v.lineEnd(last)
-	lines := strings.Split(string(v.text.AppendRange(nil, from, to)), "\n")
-	for i, l := range lines {
-		if op == '>' {
-			if strings.TrimSpace(l) != "" {
-				lines[i] = v.indentUnit + l
-			}
-			continue
-		}
-		switch {
-		case strings.HasPrefix(l, "\t"):
-			lines[i] = l[1:]
-		default:
-			n := 0
-			for n < len(l) && n < tabSize && l[n] == ' ' {
-				n++
-			}
-			lines[i] = l[n:]
-		}
-	}
-	v.edit(from, to, strings.Join(lines, "\n"), editOther)
+	v.edit(from, to, v.shiftIndent(from, to, op == '<'), editOther)
 	v.moveTo(v.vimFirstNB(first), false)
 	v.vimClamp()
 }

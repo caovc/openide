@@ -266,3 +266,21 @@ func (v *View) SetIndentUnit(unit string) {
 		v.indentUnit = unit
 	}
 }
+
+// SetIndentPreference overrides indentation across content reloads. An empty
+// preference restores the unit detected in the most recently loaded file.
+func (v *View) SetIndentPreference(unit string) {
+	if unit == "" {
+		if v.detectedIndent != "" {
+			v.indentUnit, v.detectedIndent = v.detectedIndent, ""
+		}
+		return
+	}
+	if unit != "\t" && strings.Trim(unit, " ") != "" {
+		return
+	}
+	if v.detectedIndent == "" {
+		v.detectedIndent = v.indentUnit
+	}
+	v.indentUnit = unit
+}

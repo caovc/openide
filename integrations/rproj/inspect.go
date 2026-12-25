@@ -1,5 +1,5 @@
-// Package rproj reads an RStudio project file so the workbench can show which
-// file was selected and which settings the R session does not apply.
+// Package rproj reads an RStudio project file for the script editor and
+// the workbench's summary of settings used by the R session.
 //
 // The session in integrations/r/session/session.R starts with --vanilla, reads
 // only the Encoding field, and never runs .Rprofile or a workspace image.
@@ -67,6 +67,7 @@ type Field struct {
 // other project script.
 type Report struct {
 	File             string
+	Indent           Indent
 	Line             int
 	Problem          string
 	EncodingValue    string
@@ -91,8 +92,8 @@ type rawField struct {
 }
 
 type candidate struct {
-	name string
-	dir  bool
+	name       string
+	nonRegular bool
 }
 
 // Inspect lists .Rproj entries in root and parses the one the session would
@@ -124,7 +125,7 @@ func Inspect(ctx context.Context, root string) (Report, error) {
 	}
 	report.File = selected.name
 	report.Others, report.OthersTruncated = otherNames(cands, selected.name, truncated)
-	if selected.dir {
+	if selected.nonRegular {
 		report.Problem = ProblemNotFile
 		return report, nil
 	}
@@ -137,6 +138,9 @@ func Inspect(ctx context.Context, root string) (Report, error) {
 	}
 	if problem != "" {
 		report.Problem = problem
+		if problem == ProblemMalformed {
+			report.Line = 1
+		}
 		return report, nil
 	}
 	fields, winner, found, problem, line := parseDCF(body)
@@ -167,7 +171,7 @@ func collectProjects(ctx context.Context, entries []os.DirEntry, preferredName s
 			continue
 		}
 		count++
-		found := candidate{name: name, dir: info.IsDir()}
+		found := candidate{name: name, nonRegular: !info.Mode().IsRegular()}
 		if name == preferredName {
 			kept := found
 			preferred = &kept
@@ -230,6 +234,13 @@ func otherNames(cands []candidate, selected string, alreadyTruncated bool) ([]st
 }
 
 func readProjectFile(path string) (body []byte, problem string, err error) {
+	before, err := os.Lstat(path)
+	if err != nil {
+		return nil, "", err
+	}
+	if !before.Mode().IsRegular() {
+		return nil, ProblemNotFile, nil
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, "", err
@@ -243,7 +254,7 @@ func readProjectFile(path string) (body []byte, problem string, err error) {
 	if err != nil {
 		return nil, "", err
 	}
-	if !info.Mode().IsRegular() {
+	if !info.Mode().IsRegular() || !os.SameFile(before, info) {
 		return nil, ProblemNotFile, nil
 	}
 	if info.Size() > maxFileBytes {
@@ -256,10 +267,14 @@ func readProjectFile(path string) (body []byte, problem string, err error) {
 	if int64(len(body)) > maxFileBytes {
 		return nil, ProblemTooLarge, nil
 	}
+	if int64(len(body)) != info.Size() {
+		return nil, ProblemMalformed, nil
+	}
 	return body, "", nil
 }
 
 func finish(report Report, fields []rawField, winner rawField, found bool) Report {
+	report.Indent = readIndent(fields)
 	report.WorkspaceRestore = WorkspaceNotRestored
 	adopted, ignored := 0, 0
 	if found {

@@ -19,15 +19,20 @@ func (a *App) toggleIndentation(d *document) {
 	if d == nil || d.virtual {
 		return
 	}
-	insertsSpaces := func() bool {
-		_, spaces := d.view.IndentSettings()
-		return spaces
-	}()
-	if insertsSpaces {
-		d.view.SetIndentUnit("\t")
+	_, insertsSpaces := d.view.IndentSettings()
+	unit := "\t"
+	if !insertsSpaces {
+		unit = strings.Repeat(" ", statusIndentSpaceCount)
+		if width := projectScriptIndent(a.project, d); width != "" && width != "\t" {
+			unit = width
+		}
+	}
+	if rProjectScript(a.project, d) {
+		d.rIndentChoice = unit
+		a.applyScriptIndent(a.project, d)
 		return
 	}
-	d.view.SetIndentUnit(strings.Repeat(" ", statusIndentSpaceCount))
+	d.view.SetIndentUnit(unit)
 }
 
 // toggleLineEnding converts every line break of the document to the other style, as one undoable

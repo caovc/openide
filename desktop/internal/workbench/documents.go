@@ -69,6 +69,8 @@ type document struct {
 	rRun *scienceRPreview
 	// rFormat owns an optional Air request for the current revision.
 	rFormat *scienceAirFormat
+	// A manual choice from the status bar wins over later .Rproj replies.
+	rIndentChoice string
 	// Only Quarto and R Markdown editors allocate a chunk transcript.
 	rChunks *scienceRChunks
 	// Cell editing and the JSON text view share one file and undo history.

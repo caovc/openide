@@ -48,7 +48,6 @@ type scienceState struct {
 	jobs               scienceJobs
 	imports            *scienceImportDraft
 	panels             sciencePanels
-	rproj              scienceRprojState
 	scienceViewers
 	// rSessions is empty until a second R console exists. rActive is the
 	// record loaded into the fields above. arkClient is the kernel whose

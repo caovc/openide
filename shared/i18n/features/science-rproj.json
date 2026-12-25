@@ -2,6 +2,23 @@
   "schemaVersion": 1,
   "messages": [
     {
+      "id": "desktop.science.rproj.editorTabs",
+      "description": "The trusted RStudio project sets the default indentation for R scripts.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.rproj.editorSpaces",
+      "description": "The number of spaces Tab inserts into an R script by default.",
+      "platforms": ["desktop"],
+      "parameters": { "count": "unsignedInteger" }
+    },
+    {
+      "id": "desktop.science.rproj.indentInvalid",
+      "description": "The invalid indentation setting is not applied. The file determines the initial indentation.",
+      "platforms": ["desktop"],
+      "parameters": { "line": "unsignedInteger" }
+    },
+    {
       "id": "desktop.science.rproj.open",
       "description": "Opens the list of settings read from the selected RStudio project file.",
       "platforms": ["desktop"]
@@ -200,6 +217,9 @@
   ],
   "locales": {
     "en-US": {
+      "desktop.science.rproj.editorTabs": "R scripts use tabs by default.",
+      "desktop.science.rproj.editorSpaces": "Default indentation for R scripts (spaces) · {count}",
+      "desktop.science.rproj.indentInvalid": "Invalid indentation on line {line}. The editor uses the file’s indentation.",
       "desktop.science.rproj.open": "R project options",
       "desktop.science.rproj.loading": "Reading the R project file",
       "desktop.science.rproj.readFailed": "The R project file could not be read. The workspace is not restored, and project scripts are not run.",
@@ -224,13 +244,16 @@
       "desktop.science.rproj.restoreHelp": "OpenIDE starts R with --vanilla. It does not apply RestoreWorkspace, SaveWorkspace, or history settings from the project file, and it does not run .Rprofile or other project scripts. An untrusted project does not start a session.",
       "desktop.science.rproj.requested": "{name} is {value} in the project file and is not applied.",
       "desktop.science.rproj.requestedEmpty": "{name} is empty in the project file and is not applied.",
-      "desktop.science.rproj.untrusted": "This project is not trusted. Project scripts are not run.",
+      "desktop.science.rproj.untrusted": "Untrusted project. R scripts keep their own indentation and startup scripts are disabled.",
       "desktop.science.rproj.encodingCorrupt": "The encoding entry at line {line} is invalid, so it is not adopted.",
       "desktop.science.rproj.malformedDetail": "The project file could not be read at line {line}.",
       "desktop.science.rproj.emptyValue": "Empty",
       "desktop.science.rproj.fieldsTruncated": "Some settings are not listed."
     },
     "zh-CN": {
+      "desktop.science.rproj.editorTabs": "R 脚本默认使用制表符缩进。",
+      "desktop.science.rproj.editorSpaces": "R 脚本默认缩进 {count} 个空格。",
+      "desktop.science.rproj.indentInvalid": "第 {line} 行的缩进设置无效，编辑器会沿用文件的缩进。",
       "desktop.science.rproj.open": "R 项目选项",
       "desktop.science.rproj.loading": "正在读取 R 项目文件",
       "desktop.science.rproj.readFailed": "无法读取 R 项目文件。不会恢复工作区，也不会执行项目脚本。",
@@ -255,7 +278,7 @@
       "desktop.science.rproj.restoreHelp": "OpenIDE 使用 --vanilla 启动 R。不会采用项目文件中的 RestoreWorkspace、SaveWorkspace 或历史设置，也不会执行 .Rprofile 或其他项目脚本。未受信任的项目不会启动会话。",
       "desktop.science.rproj.requested": "项目文件中的 {name} 为 {value}，不会采用。",
       "desktop.science.rproj.requestedEmpty": "项目文件中的 {name} 为空，不会采用。",
-      "desktop.science.rproj.untrusted": "此项目未受信任，不会执行项目脚本。",
+      "desktop.science.rproj.untrusted": "此项目未受信任，保留文件缩进，不执行项目脚本。",
       "desktop.science.rproj.encodingCorrupt": "第 {line} 行的编码条目无效，因此不会采用。",
       "desktop.science.rproj.malformedDetail": "无法读取项目文件的第 {line} 行。",
       "desktop.science.rproj.emptyValue": "空",

@@ -278,6 +278,7 @@ func (a *App) applyProjectTrust(p *project, trusted bool) {
 		return
 	}
 	p.trust.revision++
+	a.updateScriptIndentTrust(p, trusted)
 	p.build.savedMarkerStamps = nil
 	p.build.watchMarkerStamps = nil
 	if !trusted {

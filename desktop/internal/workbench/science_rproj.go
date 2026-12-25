@@ -15,20 +15,21 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
-// scienceRprojState is the variables-panel summary of the selected .Rproj.
+// scienceRprojState shares one .Rproj read between the editors and the variables panel.
 // The report is filled off the UI thread. Open keeps the detail visible.
 type scienceRprojState struct {
 	open    bool
 	root    string
 	token   uint64
 	loading bool
+	pending bool
 	ready   bool
 	failed  bool
 	report  rproj.Report
 }
 
 func scienceRprojVisible(p *project) bool {
-	return p != nil && p.ctx != nil && !p.standalone && p.remote == nil && p.science.active() == &integrations.R
+	return localRProject(p) && p.science.active() == &integrations.R
 }
 
 func scienceRprojSummaryKind(v scienceRprojState) string {
@@ -61,10 +62,10 @@ func scienceRprojSummaryKind(v scienceRprojState) string {
 }
 
 func (a *App) ensureScienceRproj(p *project) {
-	if !scienceRprojVisible(p) {
+	if !localRProject(p) {
 		return
 	}
-	v := &p.science.rproj
+	v := &p.rproj
 	if v.root == p.root && (v.loading || v.ready || v.failed) {
 		return
 	}
@@ -72,10 +73,15 @@ func (a *App) ensureScienceRproj(p *project) {
 }
 
 func (a *App) reloadScienceRproj(p *project) {
-	if !scienceRprojVisible(p) || p.ctx == nil {
+	if !localRProject(p) || p.root == "" {
 		return
 	}
-	v := &p.science.rproj
+	v := &p.rproj
+	if v.loading && v.root == p.root {
+		v.pending = true
+		return
+	}
+	v.pending = false
 	v.token++
 	token := v.token
 	v.loading = true
@@ -85,11 +91,16 @@ func (a *App) reloadScienceRproj(p *project) {
 	a.background(p, 2*time.Second, func(ctx context.Context) func(*App) {
 		report, err := rproj.Inspect(ctx, root)
 		return func(a *App) {
-			if a.project != p || p.science.rproj.token != token {
+			if a.project != p || p.root != root || p.rproj.token != token {
 				return
 			}
-			state := &p.science.rproj
+			state := &p.rproj
 			state.loading = false
+			if state.pending {
+				a.reloadScienceRproj(p)
+				return
+			}
+			defer a.applyProjectIndents(p)
 			if err != nil {
 				state.ready = false
 				state.failed = true
@@ -117,7 +128,7 @@ func (a *App) reloadScienceRproj(p *project) {
 }
 
 func (a *App) scienceRprojBar(c ui.C, p *project) {
-	v := &p.science.rproj
+	v := &p.rproj
 	lang := a.language()
 	ui.Row(c.Part("rproj-bar")).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).Gap(6).PadX(8).Children(func() {
 		label := i18n.Shared(lang, "desktop.science.rproj.open")
@@ -128,7 +139,7 @@ func (a *App) scienceRprojBar(c ui.C, p *project) {
 				c.After(func() { a.reloadScienceRproj(p) })
 			}
 		}
-		text := a.scienceRprojSummaryText(lang, *v)
+		text := a.scienceRprojSummaryText(lang, p.projectOptions())
 		color := a.colors.Subtle
 		if v.failed || (v.ready && v.report.Problem != "") {
 			color = a.colors.Warning
@@ -182,9 +193,10 @@ func (a *App) scienceRprojSummaryText(lang i18n.Language, v scienceRprojState) s
 }
 
 func (a *App) scienceRprojDetail(c ui.C, p *project) {
-	v := &p.science.rproj
+	v := &p.rproj
 	lang := a.language()
 	report := v.report
+	indent := p.scriptIndent()
 	ui.Scroll(c.Part("rproj-detail")).Scrollbars().FillWidth().MaxHeight(220).PadX(8).Gap(6).Children(func() {
 		if report.File != "" {
 			ui.Text(c, i18n.SharedFormat(lang, "desktop.science.rproj.selected", map[string]string{"file": report.File})).FillWidth().MinWidth(0).Ellipsis().EllipsisTooltip(true)
@@ -214,8 +226,20 @@ func (a *App) scienceRprojDetail(c ui.C, p *project) {
 			ui.Text(c, i18n.SharedFormat(lang, "desktop.science.rproj.malformedDetail", map[string]string{
 				"line": strconv.Itoa(report.Line),
 			})).FillWidth().MinWidth(0).Color(a.colors.Warning)
-		default:
+		case indent.Unit == "":
 			ui.Text(c, i18n.Shared(lang, "desktop.science.rproj.adoptedNone")).FillWidth().MinWidth(0).Color(a.colors.Subtle)
+		}
+		switch {
+		case indent.Unit == "\t":
+			ui.Text(c, i18n.Shared(lang, "desktop.science.rproj.editorTabs")).FillWidth().MinWidth(0)
+		case indent.Unit != "":
+			ui.Text(c, i18n.SharedFormat(lang, "desktop.science.rproj.editorSpaces", map[string]string{
+				"count": strconv.Itoa(len(indent.Unit)),
+			})).FillWidth().MinWidth(0)
+		case indent.InvalidLine > 0:
+			ui.Text(c, i18n.SharedFormat(lang, "desktop.science.rproj.indentInvalid", map[string]string{
+				"line": strconv.Itoa(indent.InvalidLine),
+			})).FillWidth().MinWidth(0).Color(a.colors.Warning)
 		}
 		ui.Row(c.Part("rproj-restore")).FillWidth().Height(24).Items(ui.Center).Gap(4).Children(func() {
 			ui.Text(c, i18n.Shared(lang, "desktop.science.rproj.restore")).Shrink(0)
@@ -240,7 +264,7 @@ func (a *App) scienceRprojDetail(c ui.C, p *project) {
 		ignored := 0
 		var fieldKeys rowkey.Keys
 		for _, field := range report.Fields {
-			if field.Status == rproj.StatusAdopted || field.Status == rproj.StatusCorrupt {
+			if field.Status == rproj.StatusAdopted || field.Status == rproj.StatusCorrupt || indent.Applied(field.Line) {
 				continue
 			}
 			ignored++

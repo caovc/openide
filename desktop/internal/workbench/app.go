@@ -631,6 +631,7 @@ const (
 // keeps the pointer it started for and its result is dropped once a.project is a
 // different one (see App.background).
 type project struct {
+	rproj         scienceRprojState
 	science       scienceState
 	scienceAgent  scienceAgentState
 	scienceLayout scienceLayout

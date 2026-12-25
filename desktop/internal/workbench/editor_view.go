@@ -266,6 +266,7 @@ func (a *App) documentView(c ui.C, group string, d *document) {
 
 // documentInput makes the handlers and the painter of document d, once, when it is opened.
 func (a *App) documentInput(p *project, d *document) {
+	a.setupScriptIndent(p, d)
 	var wasFocused bool
 	var textInput app.TextInput
 	var applyTextEvent func(app.TextEvent) (app.TextState, error)
