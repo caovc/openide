@@ -20,6 +20,7 @@ const (
 	gridFindLiveCells  = 1024
 	gridFindLiveBytes  = 64 << 10
 	gridFindCheckBytes = 4096
+	gridFindRegexBytes = 64
 	gridFindRegexLimit = 512
 	gridFindTimeout    = 2 * time.Second
 )
@@ -126,10 +127,10 @@ func (s gridFindSource) scan(ctx context.Context, key gridFindKey, reuse []uint6
 		clear(result.matches)
 	}
 	for row, values := range s.page.Rows {
-		if ctx.Err() != nil {
-			return gridFindResult{}
-		}
 		for col, value := range values[:min(len(values), len(s.page.Columns))] {
+			if ctx.Err() != nil {
+				return gridFindResult{}
+			}
 			if value != nil && matcher.contains(*value) {
 				i := row*columns + col
 				result.matches[i/64] |= uint64(1) << uint(i%64)
@@ -152,6 +153,11 @@ func (s gridFindSource) scan(ctx context.Context, key gridFindKey, reuse []uint6
 				result.total++
 			}
 		}
+	}
+	// A canceled RuneReader looks like EOF to regexp, including when
+	// an end anchor matches the truncated last cell.
+	if ctx.Err() != nil {
+		return gridFindResult{}
 	}
 	return result
 }
@@ -215,9 +221,9 @@ func (m *gridCellMatcher) contains(value string) bool {
 			return m.literal.containsContext(m.reader.ctx, value)
 		}
 	}
-	// MatchString is cheaper for ordinary cells. A long cell uses one
-	// reused RuneReader so cancellation is observed within a single match.
-	if len(value) <= gridFindCheckBytes {
+	// Counted repetitions can require thousands of regexp states per
+	// rune. Keep the uninterruptible fast path to short cells only.
+	if len(value) <= gridFindRegexBytes {
 		return m.re.MatchString(value)
 	}
 	m.reader.text, m.reader.check = value, 0
@@ -238,7 +244,7 @@ func (r *gridFindReader) ReadRune() (rune, int, error) {
 		if err := r.ctx.Err(); err != nil {
 			return 0, 0, err
 		}
-		r.check = gridFindCheckBytes
+		r.check = gridFindRegexBytes
 	}
 	ch, n := utf8.DecodeRuneInString(r.text)
 	r.text, r.check = r.text[n:], r.check-n

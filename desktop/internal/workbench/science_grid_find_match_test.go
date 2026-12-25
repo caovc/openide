@@ -122,6 +122,48 @@ func TestScienceGridFindSnapshot(t *testing.T) {
 	t.Fatal("canceled search scanned the entire cell")
 }
 
+// Trigger cancellation on a known scan checkpoint, independently of CPU speed.
+type gridFindCancelContext struct {
+	context.Context
+	stop      context.CancelFunc
+	remaining int
+}
+
+func (c *gridFindCancelContext) Err() error {
+	c.remaining--
+	if c.remaining == 0 {
+		c.stop()
+	}
+	return c.Context.Err()
+}
+
+func TestScienceGridFindCancelWithinRow(t *testing.T) {
+	for _, tc := range []struct {
+		name, value, query string
+		columns            int
+	}{
+		{"between-cells", "a", "^a$", 5},
+		{"within-last-cell", strings.Repeat("a", 4096), ".{0,1000}Z", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page := gridFindData(1)
+			page.Columns, page.Rows[0] = page.Columns[:tc.columns], page.Rows[0][:tc.columns]
+			for i := range page.Rows[0] {
+				page.Rows[0][i] = &tc.value
+			}
+			source := newGridFindSource(&scienceGrid{page: page})
+			key := gridFindKey{query: tc.query, gridFindOptions: gridFindOptions{regex: true}}
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+			count := &gridFindCancelContext{Context: ctx, stop: stop, remaining: 5}
+			got := source.scan(count, key, nil)
+			if !errors.Is(ctx.Err(), context.Canceled) || got.matches != nil || got.total != 0 {
+				t.Fatalf("scan missed cancellation or published partial results: %v, %+v", ctx.Err(), got)
+			}
+		})
+	}
+}
+
 func BenchmarkScienceGridFindWindow(b *testing.B) {
 	source := newGridFindSource(&scienceGrid{page: gridFindData(1000)})
 	for _, tc := range []struct {
