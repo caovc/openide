@@ -308,10 +308,20 @@ func (a *App) debugVariableEdit(c ui.C, p *project) {
 		ui.Text(c, v.selected.name).Shrink(0).FontSize(12.5).Color(a.colors.Text).Weight(gfx.WeightMedium)
 		ui.TextField(c, &v.edit.field, t.EditValue, t.EditValue).Grow(1)
 		if ui.Button(c, t.SetValue).Clicked() {
-			node, text := v.selected, v.edit.field.Text()
-			c.After(func() { a.setDebugVariable(p, node, text) })
+			c.After(a.submitDebugVariableEdit(p))
 		}
 	})
+}
+
+func (a *App) submitDebugVariableEdit(p *project) func() {
+	v := &p.debug.vars
+	current := a.debugVariableActionGuard(p, true)
+	node, text := v.selected, v.edit.field.Text()
+	return func() {
+		if current() && !v.json && v.selected == node && v.edit.node == node && v.edit.field.Text() == text {
+			a.setDebugVariable(p, node, text)
+		}
+	}
 }
 
 // debugExceptionsView declares the breakpoints dialog's exception breakpoints: one checkbox per

@@ -6,6 +6,9 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
@@ -20,8 +23,12 @@ func (a *App) debugExceptionInfo(c ui.C, p *project) {
 	}
 	if d.showingException() && d.exceptionStop.Description != "" {
 		// This text is the adapter's condition, not an error in the session.
-		ui.Text(c, d.exceptionStop.Description).FillWidth().Shrink(0).PadX(8).LineHeight(debugRowHeight).
-			FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Warning).Ellipsis().EllipsisTooltip(true)
+		if d.activeSession().adapterID == integrations.R.DebugAdapterID {
+			a.debugRCondition(c.Part("r-condition"), p)
+		} else {
+			ui.Text(c, d.exceptionStop.Description).FillWidth().Shrink(0).PadX(8).LineHeight(debugRowHeight).
+				FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Warning).Ellipsis().EllipsisTooltip(true)
+		}
 	}
 	if d.pausedThread == nil || d.capabilities == nil || !d.capabilities.SupportsExceptionInfoRequest {
 		return
@@ -52,6 +59,65 @@ func (a *App) debugExceptionInfo(c ui.C, p *project) {
 			}
 		}
 	})
+}
+
+// Ark reports the R condition on stopped and offers no exceptionInfo
+// request. Preserve the exact message, including line breaks, without
+// guessing whether this stop was a warning or an error.
+type debugRConditionDialog struct {
+	open    bool
+	stop    *core.DebugEvent
+	message ui.Field
+}
+
+func (a *App) debugRCondition(c ui.C, p *project) {
+	d := &p.debug
+	stop := d.exceptionStop
+	title := i18n.Shared(a.language(), "desktop.science.debug.condition")
+	ui.Row(c).FillWidth().Height(debugRowHeight).Shrink(0).Items(ui.Center).Gap(4).PadX(8).Children(func() {
+		line, _, more := strings.Cut(strings.TrimSpace(stop.Description), "\n")
+		if more {
+			line += "…"
+		}
+		ui.Text(c, line).Grow(1).MinWidth(0).Shrink(1).FontSize(a.theme.Metrics.FontSizeS).
+			Color(a.colors.Warning).Ellipsis().EllipsisTooltip(true)
+		if ui.Button(c.Part("show"), title).Ghost().Icon(icons.Info).IconOnly().Size(20, 20).Shrink(0).Tooltip(title).Clicked() {
+			dialog := &debugRConditionDialog{open: true, stop: stop}
+			dialog.message.ReadOnly = true
+			dialog.message.SetText(stop.Description)
+			dialog.message.Select(0, 0)
+			d.conditionDialog = dialog
+		}
+	})
+	dialog := d.conditionDialog
+	if dialog == nil || dialog.stop != stop {
+		return
+	}
+	lang := a.language()
+	ui.Modal(c.Part("condition-dialog"), &dialog.open, title, ui.ModalSpec{Width: 576}, func() {
+		ui.TextArea(c.Part("message"), &dialog.message, title, "").FillWidth().
+			AutoGrow(14).MaxHeight(max(84, c.Bounds().Height-160))
+	}, func() {
+		if ui.Button(c.Part("copy"), i18n.Shared(lang, "desktop.science.debug.copyMessage")).Icon(icons.Copy).Outline().Clicked() {
+			c.After(func() { a.copyDebugRCondition(p, dialog) })
+		}
+		if ui.Button(c.Part("done"), i18n.Shared(lang, "ui.done")).Clicked() {
+			dialog.open = false
+		}
+	})
+	if !dialog.open {
+		d.conditionDialog = nil
+	}
+}
+
+func (a *App) copyDebugRCondition(p *project, dialog *debugRConditionDialog) {
+	d := &p.debug
+	if a.project != p || a.closingProject || d.state != "paused" || d.conditionDialog != dialog ||
+		d.exceptionStop != dialog.stop || !d.showingException() {
+		return
+	}
+	a.performed("debug.condition.copy", surfaceButton)
+	_ = app.SetClipboardText(dialog.stop.Description)
 }
 
 // requestExceptionInfo asks the adapter for the exception the paused thread stopped on.

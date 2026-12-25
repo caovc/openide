@@ -21,6 +21,16 @@
       "platforms": ["desktop"]
     },
     {
+      "id": "desktop.science.debug.condition",
+      "description": "Show the full message that Ark reported when pausing on an R condition",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.debug.copyMessage",
+      "description": "Copy the original R condition message including spaces and line breaks",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.debug.logMoved",
       "description": "Ark bound a log point to a different line, which logs without pausing",
       "platforms": ["desktop"],
@@ -68,6 +78,8 @@
       "desktop.debug.activeFrame": "Frame {number} · {name}",
       "desktop.debug.pause.pending": "Waiting for pause…",
       "desktop.debug.pause.timeout": "The debugger did not confirm the pause. Try again or stop the program.",
+      "desktop.science.debug.condition": "R condition message",
+      "desktop.science.debug.copyMessage": "Copy message",
       "desktop.science.debug.logMoved": "Logs on line {line}",
       "desktop.science.debug.scriptRequired": "To debug R, open a saved .R or .Rscript file inside this project.",
       "desktop.science.debug.scriptChanged": "Check that the script matches the file on disk, then try debugging again.",
@@ -80,6 +92,8 @@
       "desktop.debug.activeFrame": "栈帧 {number} · {name}",
       "desktop.debug.pause.pending": "正在等待程序暂停…",
       "desktop.debug.pause.timeout": "未收到暂停确认。可以再次暂停或终止程序。",
+      "desktop.science.debug.condition": "R 条件消息",
+      "desktop.science.debug.copyMessage": "复制消息",
       "desktop.science.debug.logMoved": "在第 {line} 行记录日志",
       "desktop.science.debug.scriptRequired": "请打开当前项目中已保存的 .R 或 .Rscript 文件后再调试。",
       "desktop.science.debug.scriptChanged": "请核对脚本与磁盘上的文件内容，确认一致后重新调试。",

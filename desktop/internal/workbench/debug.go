@@ -111,9 +111,10 @@ type debugSessionView struct {
 	exception   *core.DebugExceptionInfo
 	// The adapter can supply a condition on stopped even when it does not
 	// support a separate exceptionInfo request.
-	exceptionStop *core.DebugEvent
-	pauseStop     *core.DebugEvent
-	frames        []core.DebugStackFrame
+	exceptionStop   *core.DebugEvent
+	conditionDialog *debugRConditionDialog
+	pauseStop       *core.DebugEvent
+	frames          []core.DebugStackFrame
 	// hideFiltered collapses the frames the session's stepping filters match into one
 	// row per run; framesExpanded shows them again until the next stack arrives.
 	hideFiltered   bool
@@ -161,6 +162,7 @@ func (d *debugSessionView) clearStop() {
 	d.frames, d.pausedThread = nil, nil
 	d.threads, d.selectedThread, d.threadsFailure, d.resumedThreads = nil, 0, "", nil
 	d.exception, d.exceptionStop, d.pauseStop = nil, nil, nil
+	d.conditionDialog = nil
 	d.watch.valuesCleared()
 }
 
@@ -186,7 +188,8 @@ func (s *debugState) hasSession(session *debugSession) bool {
 // session it replaces keeps the view it had.
 func (s *debugState) addSession(session *debugSession) {
 	if shown := s.activeSession(); shown != nil {
-		s.watch.completion = nil
+		s.conditionDialog = nil
+		s.watch.leaveView()
 		s.queuedResume = nil
 		s.vars.discardSelectionRequests()
 		s.vars.cancelSource()
@@ -204,7 +207,8 @@ func (s *debugState) selectSession(index int) {
 		return
 	}
 	if shown := s.activeSession(); shown != nil {
-		s.watch.completion = nil
+		s.conditionDialog = nil
+		s.watch.leaveView()
 		s.queuedResume = nil
 		s.vars.discardSelectionRequests()
 		s.vars.cancelSource()
@@ -657,7 +661,8 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 			// Some adapters acknowledge execution before (or instead of)
 			// sending continued. Core has already invalidated the old stop.
 			if event.State == "running" {
-				if p.debug.pausedThread != nil || len(p.debug.frames) != 0 || len(p.debug.vars.pending) != 0 {
+				if p.debug.pausedThread != nil || p.debug.exceptionStop != nil || p.debug.pauseStop != nil ||
+					len(p.debug.frames) != 0 || len(p.debug.vars.pending) != 0 {
 					p.debug.clearStop()
 				}
 				p.debug.status = a.text.Debug.Running

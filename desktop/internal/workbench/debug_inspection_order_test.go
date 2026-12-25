@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/vivaui/viva/gfx"
 )
 
 // Record accepted requests without replying. The tests deliver the Core
@@ -51,6 +52,136 @@ func deferredDebugInspections(t *testing.T) (*harness, *project, *deferredInspec
 		d.removeSession(s)
 	})
 	return h, p, k
+}
+
+func TestDebugDelayedEditsStayOnTheDisplayedView(t *testing.T) {
+	for _, change := range []string{"new session", "session round trip", "frame", "resumed", "replaced row", "closing"} {
+		t.Run(change, func(t *testing.T) {
+			h, p, k := deferredDebugInspections(t)
+			a, d := h.app, &p.debug
+			v, w := &d.vars, &d.watch
+			s := d.activeSession()
+			assignRows := func() {
+				d.state, d.selectedThread = "paused", 7
+				d.capabilities = &core.DebugCapabilities{SupportsSetVariable: true}
+				d.frames = []core.DebugStackFrame{{ID: 12, Name: "caller"}}
+				v.selected = &debugVarNode{name: "x", parentRef: 31}
+				v.edit.node = v.selected
+				v.edit.field.SetText("42")
+				w.entries = []*debugWatchEntry{{expression: "x"}}
+				w.beginEdit(0)
+				w.edit.SetText("x + 1")
+			}
+			assignRows()
+			start := a.startDebugVariableEdit(p, &debugVarNode{name: "y", parentRef: 31})
+			submit := a.submitDebugVariableEdit(p)
+			edit := a.debugWatchAction(p, 0, func() { w.beginEdit(0) })
+			remove := a.debugWatchAction(p, 0, func() { a.removeDebugWatch(p, 0) })
+			commit := a.submitDebugWatchEdit(p)
+			switch change {
+			case "new session", "session round trip":
+				other := &debugSession{id: "child", generation: d.generation, ctx: p.ctx}
+				d.addSession(other)
+				assignRows()
+				if change == "session round trip" {
+					d.selectSession(0)
+				}
+				defer d.removeSession(other)
+			case "frame":
+				v.reset()
+				assignRows()
+			case "resumed":
+				d.state = "running"
+			case "replaced row":
+				// Same names, expressions, parent reference and list index.
+				assignRows()
+			case "closing":
+				a.closingProject = true
+			}
+			selected, entry := v.selected, w.entries[0]
+			submit()
+			start()
+			commit()
+			edit()
+			remove()
+			a.closingProject = false
+			if v.selected != selected || len(w.entries) != 1 || w.entries[0] != entry ||
+				!w.editOpen || w.edit.Text() != "x + 1" || len(v.pending) != 0 {
+				t.Fatal("a delayed callback changed the displayed variable, watch or draft")
+			}
+			w.endEdit()
+			d.selectSession(0)
+			d.watch.endEdit()
+			h.settle()
+			if d.activeSession() != s || k.writes != 0 || len(k.inspections) != 0 {
+				t.Fatal("a discarded action still reached the debugger")
+			}
+		})
+	}
+}
+
+func TestDebugWatchActionsWhileRunningNeedNoPausedFrame(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	d.state = "running"
+	w := &d.watch
+	w.entries = []*debugWatchEntry{{expression: "x"}}
+	a.debugWatchAction(p, 0, func() { w.beginEdit(0) })()
+	w.edit.SetText("nextValue()")
+	old := a.submitDebugWatchEdit(p)
+	w.edit.SetText("nextValue(2)")
+	old()
+	if !w.editOpen || w.entries[0].expression != "x" {
+		t.Fatal("the older edit committed the newer draft")
+	}
+	a.submitDebugWatchEdit(p)()
+	if w.editOpen || w.entries[0].expression != "nextValue(2)" {
+		t.Fatal("a running session lost a deliberate watch edit")
+	}
+	a.debugWatchAction(p, 0, func() { a.removeDebugWatch(p, 0) })()
+	h.settle()
+	if len(w.entries) != 0 || len(k.inspections) != 0 {
+		t.Fatal("a running session retained the watch or evaluated it")
+	}
+}
+
+func TestDebugWatchDraftWaitsForFocusAfterViewChanges(t *testing.T) {
+	for _, change := range []string{"stop", "frame", "session"} {
+		t.Run(change, func(t *testing.T) {
+			h, p, k := deferredDebugInspections(t)
+			a, d := h.app, &p.debug
+			d.section = debugSectionThreads
+			w := &d.watch
+			w.entries = []*debugWatchEntry{{expression: "x"}}
+			w.beginEdit(0)
+			w.edit.SetText("x + 1")
+			w.editFocus, w.editFocused = false, true
+			switch change {
+			case "stop":
+				d.clearStop()
+			case "frame":
+				d.vars.reset()
+				w.valuesCleared()
+			case "session":
+				other := &debugSession{id: "child", generation: d.generation, ctx: p.ctx}
+				d.addSession(other)
+				d.selectSession(0)
+				d.removeSession(other)
+			}
+			d.frames = []core.DebugStackFrame{{ID: 32, Name: "selected"}}
+			a.invalidator.Invalidate()
+			h.settle()
+			if !w.editOpen || w.edit.Text() != "x + 1" || w.entries[0].expression != "x" || len(k.inspections) != 0 {
+				t.Fatal("returning to an unfocused watch editor submitted or discarded its draft")
+			}
+			h.clickNamed(h.shared("native.editWatch"))
+			h.key(gfx.KeyEnter)
+			req := k.request(t, h, "evaluate")
+			if w.editOpen || req.Context != "watch" || req.Expression != "x + 1" || req.FrameID == nil || *req.FrameID != 32 {
+				t.Fatalf("the preserved edit did not commit on the chosen frame: %+v", req)
+			}
+		})
+	}
 }
 
 // Session operations are serialized. Drain the worker before reading its

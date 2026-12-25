@@ -71,6 +71,7 @@ func (a *App) selectDebugThread(p *project, threadID int64) {
 		return
 	}
 	d.selectedThread = threadID
+	d.conditionDialog = nil
 	d.queuedResume = nil
 	d.pausedThread = &threadID
 	d.vars.reset()
@@ -316,6 +317,7 @@ func (a *App) debugThreadResumed(p *project, threadID int64) {
 	}
 	if resumed(d.exceptionStop) {
 		d.exceptionStop = nil
+		d.conditionDialog = nil
 	}
 	if resumed(d.pauseStop) {
 		d.pauseStop = nil

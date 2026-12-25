@@ -24,7 +24,7 @@ func TestVisualScienceDebugRConditionFrames(t *testing.T) {
 	inside := filepath.Join(p.root, "inside.R")
 	if err := os.WriteFile(inside, []byte(`project_step <- function() {
   marker <- 13
-  warning("inside warning")
+  warning("inside warning\n拟合失败\n  x 不是有限值")
 }
 `), 0600); err != nil {
 		t.Fatal(err)
@@ -34,7 +34,7 @@ func TestVisualScienceDebugRConditionFrames(t *testing.T) {
   source("inside.R", local = TRUE, keep.source = TRUE)
   project_step()
   ext <- tempfile(fileext = ".R")
-  writeLines(c("external_step <- function() {", "  marker <- 77", "  stop('outside error')", "}"), ext)
+  writeLines(c("external_step <- function() {", "  marker <- 77", "  stop('outside error\\n缺少列\\t净额')", "}"), ext)
   source(ext, local = TRUE, keep.source = TRUE)
   external_step()
 }
@@ -77,8 +77,10 @@ caller()
 	a.rerunDebug(p)
 	wait("the configured session", func() bool { return d.activeSession() != first && stopped() })
 	a.continueDebug(p)
+	const warning = "inside warning\n拟合失败\n  x 不是有限值"
+	const problem = "outside error\n缺少列\t净额"
 	wait("the warning in the project helper", func() bool {
-		return d.showingException() && d.exceptionStop.Description == "inside warning" && debugExecutionLine(d, inside) == 2
+		return d.showingException() && d.exceptionStop.Description == warning && debugExecutionLine(d, inside) == 2
 	})
 	d.watch.input = "marker"
 	a.addDebugWatch(p)
@@ -115,6 +117,20 @@ caller()
 		}
 	}
 	capture("openide-r-helper-source.png")
+	checkCondition := func(message, screenshot string) {
+		t.Helper()
+		clickPausedDebugControl(t, h, h.shared("desktop.science.debug.condition"))
+		wait("the full R condition", func() bool {
+			_, ok := h.findPageHit(h.shared("desktop.science.debug.copyMessage"))
+			return ok && d.conditionDialog != nil && d.conditionDialog.message.Text() == message
+		})
+		capture(screenshot)
+		clickPausedDebugControl(t, h, h.shared("desktop.science.debug.copyMessage"))
+		wait("the unmodified R message", func() bool { return h.driver.Clipboard() == message })
+		h.key(gfx.KeyEscape)
+		wait("the condition dialog to close", func() bool { return d.conditionDialog == nil })
+	}
+	checkCondition(warning, "openide-r-condition-warning.png")
 	clickFrame := func(path string, line int, marker string) {
 		t.Helper()
 		for i, frame := range d.frames {
@@ -160,9 +176,10 @@ caller()
 	capture("openide-r-helper-edited.png")
 	a.continueDebug(p)
 	wait("the project caller of the external error", func() bool {
-		return d.showingException() && d.exceptionStop.Description == "outside error" &&
+		return d.showingException() && d.exceptionStop.Description == problem &&
 			a.selectedEditorDocument() == doc && doc.debugGutter.execution == 7 && watched("7")
 	})
+	checkCondition(problem, "openide-r-condition-error.png")
 	external := -1
 	for i, f := range d.frames {
 		if strings.Contains(f.Name, "external_step") {
@@ -177,7 +194,7 @@ caller()
 	wait("the external frame's own marker", func() bool { return watched("77") })
 	a.continueDebug(p)
 	wait("the failed script to exit", func() bool { return d.activeSession() == nil })
-	if d.exceptionStop != nil || !watched("") {
+	if d.exceptionStop != nil || d.conditionDialog != nil || !watched("") {
 		t.Fatal("the finished session retained a condition or a value")
 	}
 }

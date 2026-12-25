@@ -2,11 +2,114 @@ package workbench
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/gfx"
 )
+
+func TestDebugRConditionDialogFollowsTheStop(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	d.section = debugSectionThreads
+	s := d.activeSession()
+	thread := d.selectedThread
+	const end = "尾行甲乙"
+	message := "\n" + strings.Repeat("  item A\n", 600) + end
+	d.exceptionStop = &core.DebugEvent{Type: "stopped", Reason: "exception", ThreadID: &thread, Description: message}
+	title, copyLabel := h.shared("desktop.science.debug.condition"), h.shared("desktop.science.debug.copyMessage")
+	paint := func() {
+		a.invalidator.Invalidate()
+		h.settle()
+	}
+	paint()
+	if _, ok := h.findPageHit(title); ok {
+		t.Fatal("a different debugger offered an R condition")
+	}
+	s.adapterID = integrations.R.DebugAdapterID
+	open := func() *debugRConditionDialog {
+		t.Helper()
+		paint()
+		h.clickNamed(title)
+		if d.conditionDialog == nil || !d.conditionDialog.open || d.conditionDialog.stop != d.exceptionStop {
+			t.Fatal("the condition dialog did not follow the active stop")
+		}
+		return d.conditionDialog
+	}
+	dialog := open()
+	var field gfx.Hit
+	for _, hit := range h.driver.Snapshot().Hits {
+		if hit.Label == title && hit.Role == gfx.RoleTextField {
+			field = hit
+		}
+	}
+	if !field.ReadOnly || !field.Multiline || !field.Focusable || field.Value != message ||
+		h.driver.Snapshot().Focused != field.ID || h.shows(end) {
+		t.Fatal("the dialog did not focus a read-only message at its first line")
+	}
+	at := center(field.Bounds)
+	if err := h.driver.Scroll(gfx.ScrollEvent{X: at.X, Y: at.Y, DeltaY: 40000, Precise: true}); err != nil {
+		t.Fatal(err)
+	}
+	paint()
+	if !h.shows(end) {
+		t.Fatal("the final line of the condition cannot be reached")
+	}
+	h.clickNamed(copyLabel)
+	if got := h.driver.Clipboard(); got != message || len(k.inspections) != 0 {
+		t.Fatalf("copy returned %d bytes and triggered %d inspections", len(got), len(k.inspections))
+	}
+	h.key(gfx.KeyEscape)
+	if d.conditionDialog != nil {
+		t.Fatal("Escape retained the dialog")
+	}
+	h.driver.SetClipboard("keep")
+	stale := func(old *debugRConditionDialog) {
+		t.Helper()
+		paint()
+		a.copyDebugRCondition(p, old)
+		if _, ok := h.findPageHit(copyLabel); ok || d.conditionDialog != nil || h.driver.Clipboard() != "keep" {
+			t.Fatal("a stale condition survived or changed the clipboard")
+		}
+	}
+	stale(dialog)
+	dialog = open()
+	other := &debugSession{id: "other", generation: d.generation, ctx: p.ctx}
+	d.addSession(other)
+	d.selectSession(0)
+	d.removeSession(other)
+	stale(dialog)
+	dialog = open()
+	a.selectDebugThread(p, 8)
+	k.request(t, h, "stackTrace")
+	stale(dialog)
+	a.selectDebugThread(p, thread)
+	k.request(t, h, "stackTrace")
+	dialog = open()
+	a.debugThreadResumed(p, thread)
+	stale(dialog)
+	d.clearStop()
+	d.exceptionStop = &core.DebugEvent{Type: "stopped", Reason: "exception", Description: "new message"}
+	dialog = open()
+	a.applyDebugUpdate(p, s, core.DebugUpdate{State: "paused", Events: []core.DebugEvent{{Type: "stopped", Reason: "exception", Description: "another stop"}}})
+	k.request(t, h, "threads")
+	stale(dialog)
+	dialog = open()
+	a.applyDebugUpdate(p, s, core.DebugUpdate{State: "running", Events: []core.DebugEvent{{Type: "continued"}}})
+	stale(dialog)
+	// A stop without a thread or stack can get a running state
+	// notification instead of a separate continued event.
+	d.state = "paused"
+	d.exceptionStop = &core.DebugEvent{Type: "stopped", Reason: "exception", Description: "no thread"}
+	dialog = open()
+	a.applyDebugUpdate(p, s, core.DebugUpdate{State: "running", Events: []core.DebugEvent{{Type: "stateChanged", State: "running"}}})
+	stale(dialog)
+	if d.exceptionStop != nil {
+		t.Fatal("running retained a condition without a stack")
+	}
+}
 
 func TestDebugExceptionSelectsProjectRFrame(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)

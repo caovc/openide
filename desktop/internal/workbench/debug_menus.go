@@ -213,16 +213,41 @@ func (d *debugState) variableExpressions(lang i18n.Language, node *debugVarNode)
 	return "", ""
 }
 
+// A queued action belongs to the view that declared it. Leaving and
+// returning to a session cancels its source selection even if the same
+// thread, frame and watch rows are still present.
+func (a *App) debugViewActionGuard(p *project) func() bool {
+	d, v := &p.debug, &p.debug.vars
+	session, state, thread := d.activeSession(), d.state, d.selectedThread
+	selection, serial := v.selection, v.sourceSerial
+	return func() bool {
+		return a.project == p && !a.closingProject && d.activeSession() == session &&
+			(session == nil || !session.stopped.Load()) && d.state == state && d.selectedThread == thread &&
+			v.selection == selection && v.sourceSerial == serial
+	}
+}
+
 // A field path can disappear when any ancestor is collapsed. A menu click
 // delivered after a session or frame switch cannot use that old path.
 func (a *App) debugVariableActionGuard(p *project, field bool) func() bool {
-	d, v := &p.debug, &p.debug.vars
-	session, selection, version, serial := d.activeSession(), v.selection, v.version, v.sourceSerial
+	d := &p.debug
+	current := a.debugViewActionGuard(p)
+	version := d.vars.version
 	ready := !d.busyRLocals()
-	ark := session != nil && session.adapterID == integrations.R.DebugAdapterID
 	return func() bool {
-		return ready && a.project == p && !a.closingProject && d.activeSession() == session && v.selection == selection &&
-			d.state == "paused" && !d.busyRLocals() && (!field || v.version == version) && (!field && !ark || v.sourceSerial == serial)
+		return ready && current() && d.state == "paused" && !d.busyRLocals() && (!field || d.vars.version == version)
+	}
+}
+
+func (a *App) startDebugVariableEdit(p *project, node *debugVarNode) func() {
+	d := &p.debug
+	current, selected := a.debugVariableActionGuard(p, true), d.vars.selected
+	return func() {
+		if !current() || !canEditDebugVariable(d, node) || d.vars.selected != selected && d.vars.selected != node {
+			return
+		}
+		a.performed("debug.variable.setValue", surfaceContextMenu)
+		d.vars.json, d.vars.selected = false, node
 	}
 }
 
@@ -231,16 +256,12 @@ func (a *App) debugVariableActionGuard(p *project, field bool) func() bool {
 // Access watches it; Add to Watches evaluates its expression at each stop.
 func (a *App) debugVariableMenu(c ui.C, name ui.Box, p *project, node *debugVarNode) {
 	d := &p.debug
-	v := &d.vars
 	ui.ContextMenu(c, name, func(menu *ui.MenuItems) {
 		lang := a.language()
 		menu.WidthRange(180, 260)
 		edits := canEditDebugVariable(d, node)
 		if edits && menu.Item(i18n.Shared(lang, "native.setValue")).Clicked() {
-			c.After(func() {
-				a.performed("debug.variable.setValue", surfaceContextMenu)
-				v.json, v.selected = false, node
-			})
+			c.After(a.startDebugVariableEdit(p, node))
 		}
 		if !node.scope && node.parentRef > 0 && d.state == "paused" && d.capabilities != nil && d.capabilities.SupportsDataBreakpoints &&
 			menu.Item(i18n.Shared(lang, "native.breakOnFieldAccess")).Clicked() {
@@ -321,24 +342,25 @@ func (a *App) debugWatchMenu(c ui.C, row ui.Box, p *project, index int) {
 			})
 		}
 		if menu.Item(i18n.Shared(lang, "native.editWatch")).Clicked() {
-			c.After(func() {
+			c.After(a.debugWatchAction(p, index, func() {
 				a.performed("debug.watch.edit", surfaceContextMenu)
 				w.beginEdit(index)
-			})
+			}))
 		}
 		menu.Separator()
 		if menu.Item(i18n.Shared(lang, "native.copyValue")).Disabled(entry.value == "").Clicked() {
-			c.After(func() { a.copyDebugText("debug.watch.copyValue", entry.value) })
+			value := entry.value
+			c.After(func() { a.copyDebugText("debug.watch.copyValue", value) })
 		}
 		if menu.Item(i18n.Shared(lang, "native.copyExpression")).Clicked() {
 			c.After(func() { a.copyDebugText("debug.watch.copyExpression", entry.expression) })
 		}
 		menu.Separator()
 		if menu.Item(t.RemoveWatch).Clicked() {
-			c.After(func() {
+			c.After(a.debugWatchAction(p, index, func() {
 				a.performed("debug.watch.remove", surfaceContextMenu)
 				a.removeDebugWatch(p, index)
-			})
+			}))
 		}
 	})
 }

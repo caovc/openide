@@ -89,10 +89,18 @@ func (w *debugWatch) rememberExpression(expression string) {
 	}
 }
 
+// Preserve the draft across a change of stop, frame or session. A field
+// that had focus in the old view must not submit on the next paint just
+// because focus moved to a different debugger control.
+func (w *debugWatch) leaveView() {
+	w.completion = nil
+	w.editFocus, w.editFocused = false, false
+}
+
 // valuesCleared drops the values of one stop but keeps the expressions: the next stop
 // evaluates them again.
 func (w *debugWatch) valuesCleared() {
-	w.completion = nil
+	w.leaveView()
 	for _, entry := range w.entries {
 		*entry = debugWatchEntry{expression: entry.expression, label: entry.label, tooltip: entry.tooltip}
 	}
@@ -284,7 +292,12 @@ func (a *App) debugEvaluateField(c ui.C, p *project) {
 			return gfx.EventResult{Handled: true, Repaint: true}
 		})
 		if field.Submitted() {
-			c.After(func() { a.evaluateDebugInput(p) })
+			current, input := a.debugViewActionGuard(p), w.input
+			c.After(func() {
+				if current() && w.input == input {
+					a.evaluateDebugInput(p)
+				}
+			})
 		}
 		if len(w.history) > 0 {
 			// The recent expressions of this session: choosing one fills the field, to be
@@ -375,6 +388,19 @@ func (a *App) debugWatchText(c ui.C, entry *debugWatchEntry, whole bool) {
 	}
 }
 
+// Editing and removing watches are valid while running too. Validate
+// the exact entry, since another watch can move into its slot before
+// the callback runs, even one with an identical expression.
+func (a *App) debugWatchAction(p *project, index int, action func()) func() {
+	w := &p.debug.watch
+	current, entry := a.debugViewActionGuard(p), w.entries[index]
+	return func() {
+		if current() && index < len(w.entries) && w.entries[index] == entry {
+			action()
+		}
+	}
+}
+
 // debugWatchView declares the watches over the variables, each with its value at the current
 // stop: a double click edits one in place and its button removes it.
 func (a *App) debugWatchView(c ui.C, p *project) {
@@ -403,22 +429,30 @@ func (a *App) debugWatchView(c ui.C, p *project) {
 				ui.Icon(c, icons.Eye).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset).Color(a.colors.Subtle)
 				a.debugWatchText(k, entry, false)
 				ui.Spacer(c)
-				i := index
 				if _, clicked := a.toolIconButton(k.Key("remove"), t.RemoveWatch, icons.X, false, false); clicked {
-					c.After(func() { a.removeDebugWatch(p, i) })
+					c.After(a.debugWatchAction(p, index, func() { a.removeDebugWatch(p, index) }))
 				}
 			})
 			if row.DoubleClicked() {
-				i := index
-				c.After(func() {
+				c.After(a.debugWatchAction(p, index, func() {
 					a.performed("debug.watch.edit", surfaceButton)
-					w.beginEdit(i)
-				})
+					w.beginEdit(index)
+				}))
 			}
 			a.debugWatchMenu(k, row, p, index)
 		}
 	})
 	ui.Divider(c)
+}
+
+func (a *App) submitDebugWatchEdit(p *project) func() {
+	w := &p.debug.watch
+	index, draft := w.editIndex, w.edit.Text()
+	return a.debugWatchAction(p, index, func() {
+		if w.editOpen && w.editIndex == index && w.edit.Text() == draft {
+			a.commitDebugWatchEdit(p)
+		}
+	})
 }
 
 // debugWatchEditField declares the field that edits one watch in place: Enter or moving the
@@ -434,7 +468,7 @@ func (a *App) debugWatchEditField(c ui.C, p *project) {
 	case canvas.Focused() == id:
 		w.editFocused = true
 	case w.editFocused:
-		c.After(func() { a.commitDebugWatchEdit(p) })
+		c.After(a.submitDebugWatchEdit(p))
 	}
 	label := i18n.Shared(a.language(), "native.editWatch")
 	field := ui.TextField(c, &w.edit, label, a.text.Debug.WatchPlaceholder, ui.WithID(id)).FillWidth()
@@ -446,6 +480,6 @@ func (a *App) debugWatchEditField(c ui.C, p *project) {
 		return gfx.EventResult{Handled: true, Repaint: true}
 	})
 	if field.Submitted() {
-		c.After(func() { a.commitDebugWatchEdit(p) })
+		c.After(a.submitDebugWatchEdit(p))
 	}
 }
