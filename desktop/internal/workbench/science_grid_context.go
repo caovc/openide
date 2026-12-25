@@ -147,6 +147,11 @@ func (g *scienceGrid) gridContextAt(c ui.C, controls gridControls) *gridContext 
 }
 
 func (a *App) gridContextMenu(c ui.C, g *scienceGrid, grid ui.Box, controls gridControls, busy bool, send func(datasession.Request)) {
+	// A header can hand focus to the profile. Keep the invoking target
+	// through its optional read and return to it only after dismissal.
+	if g.overview.open && g.cells.menu != nil && !g.cells.menu.open {
+		return
+	}
 	if g.stale || busy {
 		g.cells.menu = nil
 		return
@@ -188,6 +193,14 @@ func (a *App) gridContextMenu(c ui.C, g *scienceGrid, grid ui.Box, controls grid
 		case m.row < 0:
 			a.gridColumnMenu(c, menu, g, m.column)
 			if !g.projected(m.column) {
+				if menu.Item(i18n.Shared(g.language, "desktop.science.grid.analysis.summary")).Icon(icons.ChartColumn).
+					Disabled(g.page.Stale || g.scrollPending()).Clicked() {
+					a.performed("science.grid.profile.open", surfaceMenu)
+					g.overview.open, g.overview.refocus = true, false
+					g.overview.search.SetText("#" + strconv.Itoa(g.page.ColumnOffset+m.column))
+					a.showGridProfile(g, m.column-1, busy, send)
+					c.Canvas().RequestFrame()
+				}
 				g.gridValueLabelMenu(menu, m.column)
 				a.gridScaleMenu(menu, g, m.column, send)
 			}

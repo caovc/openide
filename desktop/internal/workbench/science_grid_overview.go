@@ -446,15 +446,7 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 			profile := g.profileLabel()
 			if a.gridOverviewAction(c.Part("statistics"), profile, icons.ChartColumn, icons.ChevronRight, false) {
 				a.performed("science.grid.profile.open", surfaceButton)
-				o.showProfile(g, index)
-				if a.columnRangeReady(g) {
-					// The R session accepts one request at a time. A second
-					// concurrent table read would suppress the profile reply.
-					a.offerColumnProfile(g, busy, send)
-				} else if req, remote := g.prepareWholeProfile(a.gridUsingSAS()); remote && !busy && a.gridProfileCanRead() {
-					g.armWholeProfile(req)
-					send(req)
-				}
+				a.showGridProfile(g, index, busy, send)
 			}
 			pick := g.selectColumnLabel()
 			chosen := a.gridOverviewAction(c.Part("select-column"), pick, icons.Columns2, icons.CornerDownRight, g.Len() == 0)
@@ -470,6 +462,21 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 			}
 		})
 	})
+}
+
+// A header can open the same profile without first painting the catalog.
+// Establish the provider before interpreting blanks or numeric NaN.
+func (a *App) showGridProfile(g *scienceGrid, index int, busy bool, send func(datasession.Request)) {
+	g.overview.sas = a.gridUsingSAS()
+	g.overview.showProfile(g, index)
+	if a.columnRangeReady(g) {
+		// R accepts one request at a time. A concurrent table read
+		// would suppress the profile reply.
+		a.offerColumnProfile(g, busy, send)
+	} else if req, remote := g.prepareWholeProfile(g.overview.sas); remote && !busy && a.gridProfileCanRead() && send != nil {
+		g.armWholeProfile(req)
+		send(req)
+	}
 }
 
 func (a *App) gridOverviewOrder(c ui.C, g *scienceGrid) {
