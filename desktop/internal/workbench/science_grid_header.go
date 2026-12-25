@@ -160,15 +160,19 @@ func (a *App) scienceColumnIcon(col datasession.Column) (gfx.Icon, gfx.Color) {
 
 func (a *App) scienceColumnTooltip(col datasession.Column) string {
 	lang := a.language()
-	lines := make([]string, 0, 5)
+	lines := make([]string, 0, 7)
 	if col.Name != "" {
 		lines = append(lines, i18n.SharedFormat(lang, "desktop.science.grid.nameHint", map[string]string{"name": gridText(col.Name)}))
 	}
 	if col.Type != "" {
 		lines = append(lines, i18n.SharedFormat(lang, "desktop.science.grid.typeHint", map[string]string{"kind": gridText(col.Type)}))
 	}
-	if s := strings.TrimSpace(col.Label); s != "" && s != col.Name {
-		lines = append(lines, i18n.SharedFormat(lang, "desktop.science.grid.labelHint", map[string]string{"label": gridText(s)}))
+	if col.Storage != "" && col.Storage != col.Type {
+		lines = append(lines, i18n.SharedFormat(lang, "desktop.science.grid.headers.storage", map[string]string{"kind": gridText(col.Storage)}))
+	}
+	label := strings.TrimSpace(col.Label)
+	if label != "" && label != col.Name {
+		lines = append(lines, i18n.SharedFormat(lang, "desktop.science.grid.labelHint", map[string]string{"label": gridText(label)}))
 	}
 	if col.Format != "" {
 		lines = append(lines, i18n.SharedFormat(lang, "desktop.science.grid.formatHint", map[string]string{"format": gridText(col.Format)}))
@@ -176,12 +180,18 @@ func (a *App) scienceColumnTooltip(col datasession.Column) string {
 	if col.Length > 0 {
 		lines = append(lines, i18n.SharedFormat(lang, "desktop.science.grid.bytesHint", map[string]string{"length": strconv.Itoa(col.Length)}))
 	}
+	if len(col.Name) > gridTextPreviewBytes || len(col.Type) > gridTextPreviewBytes ||
+		len(col.Storage) > gridTextPreviewBytes || len(label) > gridTextPreviewBytes || len(col.Format) > gridTextPreviewBytes {
+		lines = append(lines, i18n.Shared(lang, "desktop.science.grid.headers.shortened"))
+	}
 	return strings.Join(lines, "\n")
 }
 
 type gridHeading struct {
 	rect                     gfx.Rect
 	title, label, hint, rank string
+	metadata                 string
+	keyboardTip              gridHeadingTip
 	reference                string
 	referenceWidth           float32
 	direction                gfx.SortDirection

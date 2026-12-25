@@ -252,10 +252,11 @@ func (g *scienceGrid) raw(row, column int) *string {
 
 var gridWhitespace = strings.NewReplacer("\r\n", "↵", "\n", "↵", "\r", "↵", "\t", "⇥")
 
+const gridTextPreviewBytes = 256
+
 func gridText(text string) string {
-	const limit = 256
-	if len(text) > limit {
-		end := limit
+	if len(text) > gridTextPreviewBytes {
+		end := gridTextPreviewBytes
 		for end > 0 && !utf8.RuneStart(text[end]) {
 			end--
 		}

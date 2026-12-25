@@ -23,7 +23,13 @@ type gridControls struct {
 
 func (g *scienceGrid) prepareHeading(a *App, column int) {
 	h := &g.headings[column]
-	h.hint = a.scienceColumnTooltip(gridField(g.page, column))
+	absolute := gridFieldNumber(g.page, column)
+	h.metadata = i18n.SharedFormat(g.language, "desktop.science.grid.ordinal", map[string]string{"index": strconv.Itoa(absolute)})
+	if detail := a.scienceColumnTooltip(gridField(g.page, column)); detail != "" {
+		h.metadata += "\n" + detail
+	}
+	h.keyboardTip = gridHeadingTip{}
+	h.hint = h.metadata
 	h.direction = g.state.GetSortDirection(column)
 	if g.projected(column) {
 		h.hint += "\n" + g.referenceLabel(column)
@@ -44,7 +50,6 @@ func (g *scienceGrid) prepareHeading(a *App, column int) {
 	if len(g.request.SortKeys) == 0 {
 		return
 	}
-	absolute := gridFieldNumber(g.page, column)
 	if g.request.SortColumn == absolute {
 		h.rank = "1"
 	}
@@ -95,6 +100,10 @@ func (g *scienceGrid) fitHeaderText(canvas *gfx.Canvas, column int, h *gridHeadi
 // Keep bounds even for zero-row results and off-screen selection endpoints.
 func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridControls) {
 	canvas := dc.Canvas
+	if focus := canvas.FocusVisible(); !focus.IsZero() {
+		// Wait until the pinned and scrolling header clips have both closed.
+		defer a.drawFocusedGridHeader(dc, g, controls, focus)
+	}
 	if dc.Rect.Width != g.body.Width && (len(g.pinLocals) > 0 || g.indexWidth > dc.Rect.Width-gridWidthMin || g.columns[0].Width < g.indexWidth) {
 		// Viva has just measured a resized pane. Refit its pinned prefix to
 		// the actual inner width on the next frame.
@@ -461,7 +470,7 @@ func (a *App) drawColumnHeader(dc *ui.DrawContext, g *scienceGrid, column int, c
 		canvas.DrawIcon(icons.CornerDownRight, gfx.Rect{X: button.X + 4, Y: center - 7, Width: 14, Height: 14}, dc.Fade(a.colors.Subtle))
 		return
 	}
-	canvas.HitWithOptions(filter, button, controls.filterLabel, gfx.HitOptions{Role: gfx.RoleButton, Description: g.titles[column], Selected: filtered})
+	canvas.HitWithOptions(filter, button, controls.filterLabel, gfx.HitOptions{Role: gfx.RoleButton, Description: h.metadata, Selected: filtered})
 	canvas.HoverHint(0, button, controls.filterLabel, filter)
 	ink := a.colors.Subtle
 	if filtered || canvas.Hovered() == filter {

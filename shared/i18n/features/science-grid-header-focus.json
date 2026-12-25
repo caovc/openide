@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.headers.shortened",
+      "description": "Warn when a long field name, label, type, or format was shortened in a grid header tip",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.headers.storage",
+      "description": "Storage type for a column with a distinct class such as factor or Date",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "kind": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.headers.shortened": "Long column details are shortened.",
+      "desktop.science.grid.headers.storage": "Storage type · {kind}"
+    },
+    "zh-CN": {
+      "desktop.science.grid.headers.shortened": "超长列信息已截断。",
+      "desktop.science.grid.headers.storage": "存储类型 · {kind}"
+    }
+  }
+}
