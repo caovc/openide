@@ -58,6 +58,15 @@ fit <- function(x) {
 }
 fit(3)
 `)
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		server, found := a.semanticServer(doc)
+		t.Logf("R editor language=%q current=%t opened=%t syncing=%t generation=%d plugin=%q server=%t ready=%t sameServer=%t sameClient=%t repository=%q",
+			doc.languageID, p.docs.byPath(doc.path) == doc, doc.sync.opened, doc.sync.running, doc.sync.generation, doc.sync.pluginID,
+			found, found && server.isReady(), server == editor, s.client == client, p.git.status.RepositoryRoot)
+	})
 	wait("R editor synchronization", func() bool {
 		server, ok := a.semanticServer(doc)
 		return ok && server == editor && server.isReady() && doc.sync.opened

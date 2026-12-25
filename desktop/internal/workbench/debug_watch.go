@@ -30,6 +30,10 @@ type debugWatchEntry struct {
 	typeName string
 	failure  string
 	pending  string
+	// A watch may have side effects. After an R console evaluation in
+	// this frame, keep its previous result until explicitly refreshed.
+	request string
+	earlier bool
 }
 
 // debugWatch is the Variables pane's evaluate field, the result it evaluated last, and the
@@ -219,10 +223,14 @@ func (a *App) evaluateDebugWatch(p *project, index int) {
 	}
 	entry := d.watch.entries[index]
 	d.vars.takePending(entry.pending)
+	if entry.earlier {
+		entry.value, entry.typeName, entry.failure, entry.earlier = "", "", "", false
+	}
 	entry.pending = a.evaluateDebugExpression(p, entry.expression, "watch", func(value, typeName, failure string) {
 		entry.pending = ""
 		entry.value, entry.typeName, entry.failure = value, typeName, failure
 	})
+	entry.request = entry.pending
 }
 
 // evaluateDebugExpression asks Core for one expression's value in dapContext, the DAP context, at the
@@ -240,9 +248,19 @@ func (a *App) evaluateDebugExpression(p *project, expression, dapContext string,
 	repl := dapContext == "repl"
 	finish := func(value, typeName, failure string, transport bool) {
 		done(value, typeName, failure)
+		if !repl || !d.currentRFrame() {
+			return
+		}
+		// A watch started before this command could still be waiting
+		// for its reply. A late answer must keep the same warning.
+		for _, entry := range d.watch.entries {
+			if entry.request != "" {
+				entry.earlier = true
+			}
+		}
 		// Even a failed R expression can have changed a binding before
 		// raising an error. A transport failure does not warrant a retry.
-		if repl && d.currentRFrame() && (!transport || d.vars.localsChanged) {
+		if !transport || d.vars.localsChanged {
 			d.vars.localsChanged = true
 			a.refreshScienceDebugLocals(p, true)
 		}
@@ -401,6 +419,20 @@ func (a *App) debugWatchAction(p *project, index int, action func()) func() {
 	}
 }
 
+func (a *App) refreshEarlierRWatch(p *project, index int) func() {
+	d := &p.debug
+	entry := d.watch.entries[index]
+	current, request := a.debugVariableActionGuard(p, false), entry.request
+	return func() {
+		if !current() || !d.currentRFrame() || !p.trust.allowed() || index >= len(d.watch.entries) ||
+			d.watch.entries[index] != entry || !entry.earlier || entry.pending != "" || entry.request != request {
+			return
+		}
+		a.performed("debug.watch.refresh", surfaceButton)
+		a.evaluateDebugWatch(p, index)
+	}
+}
+
 // debugWatchView declares the watches over the variables, each with its value at the current
 // stop: a double click edits one in place and its button removes it.
 func (a *App) debugWatchView(c ui.C, p *project) {
@@ -426,7 +458,20 @@ func (a *App) debugWatchView(c ui.C, p *project) {
 				Hover(ui.Look{}.Background(a.colors.Hover)).
 				HitWith(ui.ID(k), entry.expression, gfx.HitOptions{SkipFocus: true})
 			row.Children(func() {
-				ui.Icon(c, icons.Eye).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset).Color(a.colors.Subtle)
+				if entry.earlier && entry.pending == "" && d.currentRFrame() {
+					name := entry.label
+					if name == "" {
+						name = entry.expression
+					}
+					label := i18n.SharedFormat(a.language(), "desktop.science.debug.refreshWatch", map[string]string{"expression": name})
+					if a.runToolButton(c.Key(entry.request), label, icons.RefreshCw, a.colors.Warning, d.busyRLocals()) {
+						c.After(a.refreshEarlierRWatch(p, index))
+					}
+					debugRowText(ui.Text(c, i18n.Shared(a.language(), "desktop.science.debug.earlierWatch"))).
+						Shrink(0).Color(a.colors.Warning)
+				} else {
+					ui.Icon(c, icons.Eye).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset).Color(a.colors.Subtle)
+				}
 				a.debugWatchText(k, entry, false)
 				ui.Spacer(c)
 				if _, clicked := a.toolIconButton(k.Key("remove"), t.RemoveWatch, icons.X, false, false); clicked {

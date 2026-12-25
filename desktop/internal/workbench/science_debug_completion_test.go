@@ -399,6 +399,78 @@ func TestDebugRLocalRefreshKeepsEvaluationsAndWatches(t *testing.T) {
 	}
 }
 
+func TestDebugRLocalRefreshLabelsEarlierWatches(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	d.section = debugSectionThreads
+	reply := func(req core.DebugInspectRequest, value string) {
+		deliverInspection(h, p, req, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: value}})
+	}
+	a.addDebugWatchExpression(p, "readOnce()", "")
+	reply(k.request(t, h, "evaluate"), "1L")
+	a.addDebugWatchExpression(p, "localA", "")
+	early := k.request(t, h, "evaluate")
+	d.watch.input = "localA <- 41"
+	a.evaluateDebugInput(p)
+	reply(k.request(t, h, "evaluate"), "41")
+	scopes := k.request(t, h, "scopes")
+	busy := a.refreshEarlierRWatch(p, 0)
+	first, second := d.watch.entries[0], d.watch.entries[1]
+	deliverInspection(h, p, scopes, core.DebugOperationResult{Kind: "scopes"})
+	a.refreshEarlierRWatch(p, 1)()
+	reply(early, "7")
+	busy()
+	h.settle()
+	if len(k.inspections) != 0 || !first.earlier || !second.earlier || first.value != "1L" || second.value != "7" {
+		t.Fatal("an outstanding watch replaced a newer result or ran twice")
+	}
+	again := a.refreshEarlierRWatch(p, 1)
+	again()
+	again()
+	fresh := k.request(t, h, "evaluate")
+	if fresh.Context != "watch" || fresh.Expression != "localA" || second.value != "" || !first.earlier {
+		t.Fatalf("the refresh affected an unrelated expression: %+v", fresh)
+	}
+	reply(fresh, "41")
+	reply(early, "7")
+	again()
+	h.settle()
+	if len(k.inspections) != 0 || !first.earlier || second.earlier || second.value != "41" {
+		t.Fatal("an old watch reply or a repeated click replaced the explicit refresh")
+	}
+	late := a.refreshEarlierRWatch(p, 0)
+	other := &debugSession{id: "other", adapterID: integrations.R.DebugAdapterID, ctx: p.ctx}
+	d.addSession(other)
+	d.removeSession(other)
+	late()
+	removed := a.refreshEarlierRWatch(p, 0)
+	a.removeDebugWatch(p, 0)
+	removed()
+	h.settle()
+	if len(k.inspections) != 0 || len(d.watch.entries) != 1 || d.watch.entries[0] != second {
+		t.Fatal("a stale action evaluated the replacement watch")
+	}
+	d.watch.input = "stop('partial')"
+	a.evaluateDebugInput(p)
+	partial := k.request(t, h, "evaluate")
+	a.applyDebugUpdate(p, d.activeSession(), core.DebugUpdate{State: "paused", Events: []core.DebugEvent{{
+		Type: "operationFailed", OperationID: partial.OperationID, Message: "partial",
+	}}})
+	scopes = k.request(t, h, "scopes")
+	deliverInspection(h, p, scopes, core.DebugOperationResult{Kind: "scopes"})
+	if !second.earlier || second.value != "41" {
+		t.Fatal("a failed command could have partially changed a binding")
+	}
+	late = a.refreshEarlierRWatch(p, 0)
+	d.clearStop()
+	late()
+	h.settle()
+	if second.earlier || second.value != "" || len(k.inspections) != 0 {
+		t.Fatal("resume kept a result or allowed an old refresh")
+	}
+}
+
 func TestDebugRLocalRefreshDiscardsEarlierReads(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)
 	a, d := h.app, &p.debug

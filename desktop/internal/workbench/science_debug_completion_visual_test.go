@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/gfx"
 )
 
@@ -347,6 +348,8 @@ score()
 	wait("the original list", func() bool { return visible("original = 12") })
 	a.addDebugWatchExpression(p, "readOnce()", "")
 	wait("the first watch result", func() bool { return d.watch.entries[0].value == "1L" })
+	a.addDebugWatchExpression(p, "marker", "")
+	wait("the original marker watch", func() bool { return d.watch.entries[1].value == "7" })
 	input := func(value string) {
 		t.Helper()
 		click(debugEvaluateLabel(a))
@@ -365,6 +368,25 @@ score()
 	h.key(gfx.KeyEnter)
 	wait("the reassigned marker", func() bool {
 		return d.watch.evaluated != nil && d.watch.evaluated.value == "41" && visible("marker = 41")
+	})
+	refresh := i18n.SharedFormat(a.language(), "desktop.science.debug.refreshWatch", map[string]string{"expression": "marker"})
+	wait("previous results labelled separately from current locals", func() bool {
+		button, ok := h.findPageHit(refresh)
+		return ok && !button.Disabled && h.shows(h.shared("desktop.science.debug.earlierWatch")) &&
+			d.watch.entries[0].earlier && d.watch.entries[1].earlier && d.watch.entries[1].value == "7"
+	})
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-earlier-watch.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click(refresh)
+	wait("only the requested watch to run again", func() bool {
+		return !visible(refresh) && d.watch.entries[1].value == "41" && d.watch.entries[0].value == "1L" &&
+			d.watch.entries[0].earlier && d.watch.input == "marker <- 41"
 	})
 	selection := d.vars.selection
 	input("budget <- list(total = 18)")
@@ -387,7 +409,7 @@ score()
 	wait("manual refresh", func() bool {
 		return d.vars.selection != selection && visible("marker = 41") && visible("budget = <list>") && d.canRefreshScienceLocals()
 	})
-	if result == nil || result != d.watch.evaluated || d.watch.entries[0].value != "1L" || d.watch.input != "budget$to" || len(d.watch.history) != 3 {
+	if result == nil || result != d.watch.evaluated || d.watch.entries[0].value != "1L" || d.watch.input != "budget$to" || len(d.watch.history) != 4 {
 		t.Fatal("the refresh changed the watch, draft or evaluation history")
 	}
 	click("budget = <list>")
