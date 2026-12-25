@@ -45,10 +45,11 @@ func gridRuleLabel(lang i18n.Language, rule datasession.Filter) string {
 // Keep the last accepted query visible while the user changes a draft. The
 // local page is never used as an estimate of the size of the source table.
 type gridQuerySummary struct {
-	filters, matches, order  string
-	shortMatches, shortOrder string
-	sortCount, description   string
-	rowNumber, sortNumber    string
+	filters, matches, order    string
+	shortMatches, shortOrder   string
+	sortCount, description     string
+	rowNumber, sortNumber      string
+	filterNumber, pausedNumber string
 }
 
 func (g *scienceGrid) querySummary(lang i18n.Language) gridQuerySummary {
@@ -59,10 +60,11 @@ func (g *scienceGrid) querySummary(lang i18n.Language) gridQuerySummary {
 	}
 	var status gridQuerySummary
 	if active > 0 {
+		status.filterNumber = strconv.Itoa(active)
 		if active == 1 {
 			status.filters = i18n.Shared(lang, "desktop.science.grid.filteredOne")
 		} else {
-			status.filters = i18n.SharedFormat(lang, "desktop.science.grid.filteredCount", map[string]string{"count": strconv.Itoa(active)})
+			status.filters = i18n.SharedFormat(lang, "desktop.science.grid.filteredCount", map[string]string{"count": status.filterNumber})
 		}
 		count := strconv.Itoa(g.page.Total)
 		status.rowNumber = count
@@ -79,10 +81,11 @@ func (g *scienceGrid) querySummary(lang i18n.Language) gridQuerySummary {
 		}
 	}
 	if n := len(gridSavedFilters(r)) - len(r.Filters); n > 0 {
+		status.pausedNumber = strconv.Itoa(n)
 		if status.filters != "" {
 			status.filters += " · "
 		}
-		status.filters += i18n.SharedFormat(lang, "desktop.science.grid.pausedCount", map[string]string{"count": strconv.Itoa(n)})
+		status.filters += i18n.SharedFormat(lang, "desktop.science.grid.pausedCount", map[string]string{"count": status.pausedNumber})
 	}
 	if r.SortColumn > 0 {
 		status.sortNumber = strconv.Itoa(1 + len(r.SortKeys))
@@ -160,19 +163,22 @@ func (a *App) scienceGridSummary(c ui.C, g *scienceGrid, busy bool, send func(da
 	showCode := a.project != nil && a.project.science.active() == &integrations.R
 	ui.Container(c).FillWidth().MinWidth(0).Shrink(0).Children(func() {
 		narrow, compact := !c.AtLeast(ui.Width(480)), !c.AtLeast(ui.Width(300))
+		split := !c.AtLeast(ui.Width(240))
 		// The short fraction contains digits and ASCII separators only.
 		// Prefer an exact numerator to the first few digits of a long row
 		// count. The full fraction remains the tooltip and accessible name.
 		longCount := len(s.shortMatches) > 10
-		lowerCount := compact && longCount
+		lowerCount := compact && longCount || split && s.matches != ""
 		stacked := lowerCount || (narrow || longCount && !c.AtLeast(ui.Width(640))) && s.filters != "" && s.order != ""
 		fraction := s.shortMatches
-		if longCount && (compact || len(fraction) > 14 && !c.AtLeast(ui.Width(400))) {
+		if split || longCount && (compact || len(fraction) > 14 && !c.AtLeast(ui.Width(400))) {
 			fraction = s.rowNumber
 		}
 		line := func(content func()) {
 			row := ui.Row(c).FillWidth().Height(28).Items(ui.Center).Shrink(0).PadX(8).Gap(5).Clip()
-			if compact {
+			if split {
+				row.PadX(2).Gap(1)
+			} else if compact {
 				row.PadX(4).Gap(3)
 			}
 			row.Children(content)
@@ -208,12 +214,36 @@ func (a *App) scienceGridSummary(c ui.C, g *scienceGrid, busy bool, send func(da
 				g.summaryCollapsed = !collapsed
 			}
 		}
+		conditions := func() {
+			if s.filters == "" {
+				return
+			}
+			if !split {
+				box := text("conditions", s.filters, "").Shrink(0)
+				if !collapsed {
+					box.Color(a.colors.Subtle)
+				}
+				return
+			}
+			// A split at the minimum window width can be under 200 px.
+			// Keep active and paused counts separate and the full localized
+			// explanation available to screen readers and on hover.
+			ui.Row(c).Items(ui.Center).Gap(1).Shrink(0).HitWith(ui.ID(c.Part("conditions")), s.filters,
+				gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true}).Tooltip(s.filters).Children(func() {
+				if s.filterNumber != "" {
+					ui.Icon(c, icons.ListFilter).Size(12, 12).Color(a.colors.Subtle)
+					ui.Text(c, s.filterNumber).FontSize(a.theme.Metrics.FontSizeS)
+				}
+				if s.pausedNumber != "" {
+					ui.Icon(c, icons.Pause).Size(12, 12).Color(a.colors.Subtle)
+					ui.Text(c, s.pausedNumber).FontSize(a.theme.Metrics.FontSizeS)
+				}
+			})
+		}
 		if collapsed {
 			line(func() {
 				toggle()
-				if s.filters != "" {
-					text("conditions", s.filters, "").Shrink(0)
-				}
+				conditions()
 				if s.matches != "" {
 					ui.Divider(c).Height(14).Shrink(0)
 					text("matching-rows", s.matches, fraction)
@@ -250,7 +280,7 @@ func (a *App) scienceGridSummary(c ui.C, g *scienceGrid, busy bool, send func(da
 			if c.AtLeast(ui.Width(600)) {
 				ui.Icon(c, icons.ListFilter).Size(14, 14).Color(a.colors.Subtle).Shrink(0)
 			}
-			text("conditions", s.filters, "").Color(a.colors.Subtle).Shrink(0)
+			conditions()
 			if s.matches != "" && !lowerCount {
 				short := ""
 				if compact || showCode && !stacked && !c.AtLeast(ui.Width(400)) || (longCount || g.page.SourceTotal == nil) && !c.AtLeast(ui.Width(640)) {
@@ -282,7 +312,9 @@ func (a *App) scienceGridSummary(c ui.C, g *scienceGrid, busy bool, send func(da
 			if narrow || s.filters != "" && !c.AtLeast(ui.Width(600)) {
 				short = s.shortOrder
 			}
-			if lowerCount || compact && len(g.request.SortKeys) > 1 {
+			if split {
+				short = s.sortNumber
+			} else if lowerCount || compact && len(g.request.SortKeys) > 1 {
 				short = s.sortCount
 			}
 			text("sort-order", s.order, short).Color(a.colors.Subtle)
@@ -297,7 +329,7 @@ func (a *App) scienceGridSummary(c ui.C, g *scienceGrid, busy bool, send func(da
 			if !showCode {
 				return
 			}
-			if stacked {
+			if stacked && !split {
 				ui.Divider(c).Height(14)
 			}
 			if _, clicked := a.toolIconButton(c.Part("preview-query"), i18n.Shared(lang, "desktop.science.grid.queryPreview.open"), icons.FileCode, false, busy); clicked {

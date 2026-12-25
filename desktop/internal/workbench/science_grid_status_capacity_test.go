@@ -56,7 +56,7 @@ func TestScienceGridStatusAtLastRow(t *testing.T) {
 				t.Helper()
 				return gridScrollHit(t, d, i18n.Shared(lang, id))
 			}
-			for _, width := range []int{260, 320, 480, 500, 960} {
+			for _, width := range []int{160, 191, 260, 320, 480, 500, 960} {
 				if err := d.Resize(width, 390); err != nil {
 					t.Fatal(err)
 				}
@@ -108,6 +108,10 @@ func TestScienceGridStatusAtLastRow(t *testing.T) {
 							conditions = conditions || item.Value == g.summary.filters
 							matched = matched || strings.Contains(item.Value, count)
 						}
+					}
+					if width < 240 {
+						h := gridScrollHit(t, d, g.summary.filters)
+						conditions = h.Role == gfx.RoleStatus && h.Bounds.Width >= 32 && h.Bounds.Right() <= float32(width)
 					}
 					if !conditions || !matched || len(f.sent) != 0 || g.summaryCollapsed != folded {
 						t.Fatalf("lost count at %d, folded=%t: conditions=%t matched=%t", width, folded, conditions, matched)

@@ -98,7 +98,7 @@ func TestVisualScienceGridStatusAtLastRow(t *testing.T) {
 			}
 			t.Cleanup(win.Close)
 			d := win.Driver()
-			for _, width := range []int{260, 320, 480, 960} {
+			for _, width := range []int{160, 191, 260, 320, 480, 960} {
 				if err := d.Resize(width, 390); err != nil {
 					t.Fatal(err)
 				}

@@ -239,3 +239,50 @@ func TestScienceGridSplitFilterRSession(t *testing.T) {
 		t.Fatalf("clearing did not restore all source rows: %+v", g.page)
 	}
 }
+
+// Resizing a split should reveal a match without turning Find into a
+// persistent scroll lock. Moving the selection also relinquishes the match.
+func TestScienceGridSplitFindResize(t *testing.T) {
+	const lang = i18n.English
+	f := gridSplitStations(lang, false)
+	g, d := &f.tab.grid, f.driver(t)
+	analysisClick(t, d, i18n.Shared(lang, "desktop.science.grid.find.toggle"))
+	if err := d.Type("武汉"); err != nil {
+		t.Fatal(err)
+	}
+	awaitGridFind(t, d, g)
+	resize := func(width int) {
+		t.Helper()
+		if err := d.Resize(width, 320); err != nil {
+			t.Fatal(err)
+		}
+		analysisPaint(t, d)
+		analysisPaint(t, d)
+	}
+	resize(191)
+	checkSplitFindVisible(t, g)
+	if g.currentRow() != 7 || g.active != 2 || g.state.Scroll.Offset <= 0 || g.state.Scroll.OffsetX <= 0 {
+		t.Fatal("the last match wasn't brought into the smaller viewport")
+	}
+	at := center(g.body)
+	if err := d.Scroll(gfx.ScrollEvent{X: at.X, Y: at.Y, DeltaY: -8000, Precise: true}); err != nil {
+		t.Fatal(err)
+	}
+	analysisPaint(t, d)
+	analysisPaint(t, d)
+	if g.state.Scroll.Offset != 0 || g.currentRow() != 7 || !g.find.open {
+		t.Fatal("Find prevented browsing other records")
+	}
+	r, ok := g.cellRect(0, 2)
+	if !ok {
+		t.Fatal("first record missing after scrolling")
+	}
+	pt := center(r)
+	if err := d.Click(pt.X, pt.Y); err != nil {
+		t.Fatal(err)
+	}
+	resize(184)
+	if !g.find.open || g.active != 2 || g.currentRow() != 0 || g.state.Scroll.Offset != 0 || len(f.sent) != 0 {
+		t.Fatal("resizing after selecting another cell moved back to the previous match")
+	}
+}
