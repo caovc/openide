@@ -71,6 +71,10 @@ func (a *App) checkScienceDebugTarget(p *project, start debugStart) bool {
 	// may start with no open document at all.
 	root, revision, generation := p.root, p.trust.revision, p.debug.generation
 	target := p.docs.byPath(start.targetPath)
+	var scriptRevision int
+	if target != nil {
+		scriptRevision = target.view.Revision()
+	}
 	current := func() bool {
 		return a.project == p && !a.closingProject && p.root == root && p.trust.allowed() && p.trust.revision == revision &&
 			p.debug.generation == generation && p.debug.activeSession() == nil && p.docs.byPath(start.targetPath) == target
@@ -84,7 +88,11 @@ func (a *App) checkScienceDebugTarget(p *project, start debugStart) bool {
 			p.debug.failure = i18n.Shared(a.language(), "desktop.science.debug.scriptRequired")
 			return
 		}
-		if target != nil && (target.saving || target.dirty() || target.conflicted || target.editorComposing()) {
+		// Resolving the paths after a save takes another trip off the UI
+		// thread. A new disk check or reload can land during that interval.
+		if target != nil && (target.saving || target.dirty() || target.conflicted || target.editorComposing() ||
+			target.checkPending || target.checking || target.checkFailed || target.view.Revision() != scriptRevision) {
+			p.debug.failure = i18n.Shared(a.language(), "desktop.science.debug.scriptChanged")
 			return
 		}
 		start.scienceRoot = workspace
@@ -102,6 +110,11 @@ func (a *App) checkScienceDebugTarget(p *project, start debugStart) bool {
 			if !valid {
 				finish(nil)
 				return
+			}
+			// A clean tab can keep its text after an unreadable external
+			// change. Let a new launch retry that check through the editor.
+			if target != nil && target.checkFailed {
+				target.checkPending = true
 			}
 			if !a.projectHasPendingWrites(p) {
 				finish(workspace)

@@ -166,6 +166,79 @@ func TestScienceDebugKeepsOriginalRequestThroughPendingSave(t *testing.T) {
 	}
 }
 
+func TestScienceDebugVerifiesTargetAfterFinalDiskCheck(t *testing.T) {
+	for _, change := range []string{"checking", "queued", "failed", "reloaded"} {
+		t.Run(change, func(t *testing.T) {
+			h := newHarness(t, &testKernel{Client: core.NewClient()})
+			h.open(t.TempDir())
+			a, p := h.app, h.app.project
+			doc := openAgentContextFile(t, h, "target.R", "print(1)\n")
+			// Drive watcher notifications ourselves. The clean tab had one
+			// failed disk check, which a fresh launch must retry.
+			if dir := filepath.Dir(doc.path); p.docs.watches[dir] != nil {
+				p.docs.watches[dir].close()
+				delete(p.docs.watches, dir)
+			}
+			h.settleChain()
+			doc.checkFailed = true
+			started, blocked := make(chan struct{}), make(chan struct{})
+			signal := sync.OnceFunc(func() { close(started) })
+			release := sync.OnceFunc(func() { close(blocked) })
+			defer release()
+			a.documentReader = func(path string) ([]byte, error) {
+				signal()
+				<-blocked
+				if change == "failed" {
+					return nil, os.ErrPermission
+				}
+				return readDocument(path)
+			}
+			start := debugStart{request: "launch", targetPath: doc.path,
+				adapter: debugAdapter{Declaration: pluginservice.DebugAdapterDeclaration{AdapterID: integrations.R.DebugAdapterID}}}
+			previous := p.debug.generation
+			a.saveAndBeginDebug(p, start)
+			awaitValueWithin(t, h, 10*time.Second, started, "a retry of the failed disk check")
+			if !doc.checking || len(doc.checkWaiters) == 0 || !p.debug.preparing {
+				t.Fatal("the launch did not wait for the target check")
+			}
+			next := make(chan struct{})
+			resume := sync.OnceFunc(func() { close(next) })
+			defer resume()
+			// This waiter runs immediately after the save pass schedules its
+			// path resolution, before the window can process that reply.
+			doc.checkWaiters = append(doc.checkWaiters, func(ok bool) {
+				if !ok {
+					t.Fatal("the first save pass failed unexpectedly")
+				}
+				switch change {
+				case "queued":
+					p.docs.checking = documentChecksInFlight
+					doc.checkPending = true
+				case "checking":
+					a.documentReader = func(path string) ([]byte, error) { <-next; return readDocument(path) }
+					doc.checkPending = true
+				case "reloaded":
+					if !doc.view.Reload(editorview.PrepareAgainst(doc.view.SavedSnapshot(), []byte("print(2)\n"))) {
+						t.Fatal("external reload failed")
+					}
+				}
+			})
+			release()
+			awaitStateWithin(t, h, 10*time.Second, "the final launch check", func() bool { return !p.debug.preparing })
+			if p.debug.generation != previous || p.debug.activeSession() != nil ||
+				p.debug.failure != h.shared("desktop.science.debug.scriptChanged") {
+				t.Fatalf("the debugger accepted an unverified %s script: %q", change, p.debug.failure)
+			}
+			if change == "queued" {
+				p.docs.checking = 0
+				a.scheduleDocumentChecks(p)
+			}
+			resume()
+			h.settleChain()
+		})
+	}
+}
+
 // A rerun can have a closed script and wait on a completely different
 // document. Neither a workspace link nor the script link can redirect it.
 func TestScienceDebugRechecksLinksAfterPendingSave(t *testing.T) {
