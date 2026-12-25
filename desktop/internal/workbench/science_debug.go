@@ -63,7 +63,7 @@ func (a *App) checkScienceDebugTarget(p *project, start debugStart) bool {
 	if start.request != "launch" || start.adapter.Declaration.AdapterID != integrations.R.DebugAdapterID {
 		return false
 	}
-	if p.debug.preparing || p.debug.activeSession() != nil {
+	if a.closingProject || p.debug.preparing || p.debug.activeSession() != nil {
 		return true
 	}
 	// Keep the original target even if another tab is selected during a
@@ -72,7 +72,7 @@ func (a *App) checkScienceDebugTarget(p *project, start debugStart) bool {
 	root, revision, generation := p.root, p.trust.revision, p.debug.generation
 	target := p.docs.byPath(start.targetPath)
 	current := func() bool {
-		return a.project == p && p.root == root && p.trust.allowed() && p.trust.revision == revision &&
+		return a.project == p && !a.closingProject && p.root == root && p.trust.allowed() && p.trust.revision == revision &&
 			p.debug.generation == generation && p.debug.activeSession() == nil && p.docs.byPath(start.targetPath) == target
 	}
 	p.debug.preparing = true

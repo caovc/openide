@@ -79,7 +79,7 @@ func TestScienceDebugRefusedRerunLeavesUnrelatedEditsAlone(t *testing.T) {
 }
 
 func TestScienceDebugKeepsOriginalRequestThroughPendingSave(t *testing.T) {
-	for _, change := range []string{"closed", "replaced", "trust", "write failed"} {
+	for _, change := range []string{"closed", "replaced", "trust", "write failed", "project closing"} {
 		t.Run(change, func(t *testing.T) {
 			h := newHarness(t, &testKernel{Client: core.NewClient()})
 			h.open(t.TempDir())
@@ -115,6 +115,7 @@ func TestScienceDebugKeepsOriginalRequestThroughPendingSave(t *testing.T) {
 			if !p.debug.preparing || !note.saving || reruns != 0 || p.debug.activeSession() != nil {
 				t.Fatal("a second launch became available before the project was saved")
 			}
+			closed := false
 			switch change {
 			case "closed", "replaced":
 				a.removeDocument(p, script)
@@ -127,6 +128,11 @@ func TestScienceDebugKeepsOriginalRequestThroughPendingSave(t *testing.T) {
 			case "trust":
 				a.applyProjectTrust(p, false)
 				a.applyProjectTrust(p, true)
+			case "project closing":
+				// Keep the close request waiting on a tree write so cleanup
+				// cannot reset the generation and conceal a stray launch.
+				p.tree.beginWrite()
+				a.requestCloseProject(func() { closed = true })
 			}
 			release()
 			h.settleChain()
@@ -135,6 +141,21 @@ func TestScienceDebugKeepsOriginalRequestThroughPendingSave(t *testing.T) {
 			}
 			if note.dirty() != (change == "write failed") {
 				t.Fatal("unexpected save result")
+			}
+			if change == "project closing" {
+				if !a.closingProject || closed || a.project != p {
+					t.Fatal("the project did not wait for its tree write")
+				}
+				a.saveAndBeginDebug(p, start)
+				if p.debug.preparing {
+					t.Fatal("a closing project accepted a fresh launch")
+				}
+				p.tree.endWrite()
+				h.settleChain()
+				if !closed || a.project != nil || a.closingProject {
+					t.Fatal("the pending launch prevented a normal project close")
+				}
+				return
 			}
 			a.rerunDebug(p)
 			if reruns != 1 {
