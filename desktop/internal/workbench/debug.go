@@ -133,6 +133,9 @@ type debugSessionView struct {
 	pausedThread *int64
 	// A pending continue or step belongs only to this stop and thread.
 	queuedResume *debugResume
+	// A refused R command leaves this stop usable. Keep its message
+	// separate from session failures so a retry clears only that warning.
+	resumeFailure string
 	// This session's complete set, including identities valid for one run.
 	dataBreakpoints []debugDataBreakpoint
 	// threads is the adapter's thread list for the current stop and selectedThread the
@@ -168,6 +171,7 @@ func (d *debugSessionView) clearStack() {
 // ends. A step can move directly to a new stop without a continued event.
 func (d *debugSessionView) clearStop() {
 	d.queuedResume = nil
+	d.resumeFailure = ""
 	d.vars.cancelPending()
 	d.vars.reset()
 	d.disassembly.reset()
@@ -902,6 +906,9 @@ func (a *App) executeDebugWithGranularity(p *project, command, granularity strin
 	if command != "pause" && p.debug.resumingRFrame() {
 		return
 	}
+	if command != "pause" && p.debug.pausedRFrame() {
+		p.debug.resumeFailure = ""
+	}
 	if p.debug.queueResume(debugResume{command: command, granularity: granularity}) {
 		return
 	}
@@ -921,7 +928,7 @@ func (a *App) executeDebugWithGranularity(p *project, command, granularity strin
 			done: func(*App, core.DebugOperationResult) { d.vars.resumeID = "" },
 			failed: func(a *App, message string, _ bool) {
 				d.vars.resumeID = ""
-				d.failure, d.status = message, a.text.Debug.Failed
+				d.resumeFailure = message
 				if refresh := d.vars.refreshLocals; refresh != nil {
 					refresh()
 				}

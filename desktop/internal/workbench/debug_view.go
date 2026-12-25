@@ -54,6 +54,9 @@ func (a *App) debugView(c ui.C, p *project) {
 		a.debugBreakpointsDialog(c, p)
 		a.debugBreakpointEditor(c, p)
 		failure := d.failure
+		if failure == "" {
+			failure = d.resumeFailure
+		}
 		if s := d.activeSession(); s != nil && failure == "" {
 			failure = s.pause.failure
 		}

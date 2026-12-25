@@ -761,8 +761,13 @@ func TestDebugRResumeCanceledBeforeItReachesTheAdapter(t *testing.T) {
 	a.finishDebugOperationError(p, session, id, context.DeadlineExceeded)
 	session.operationMu.Unlock()
 	h.settleChain()
-	if id == "" || len(run.executions) != 0 || len(d.vars.pending) != 0 || !d.currentRFrame() || d.failure != a.text.Debug.TimedOut {
+	if id == "" || len(run.executions) != 0 || len(d.vars.pending) != 0 || !d.currentRFrame() || d.resumeFailure != a.text.Debug.TimedOut {
 		t.Fatal("a timed out R resume reached the adapter after its cancellation")
+	}
+	d.failure = "unrelated adapter failure"
+	d.clearStop()
+	if d.resumeFailure != "" || d.failure != "unrelated adapter failure" {
+		t.Fatal("leaving the stop should discard only the refused resume")
 	}
 }
 
@@ -774,6 +779,7 @@ func TestDebugRResumeOwnsTheDisplayedFrameWithoutAnEvaluation(t *testing.T) {
 			run := &breakpointOrderKernel{Kernel: k, source: 1, filters: 1, mute: 1}
 			a.kernel = run
 			debugLocalFixture(d)
+			d.status = a.text.Debug.Paused
 			session := d.activeSession()
 			d.watch.input = "sideEffect()"
 			a.executeDebug(p, command)
@@ -788,17 +794,21 @@ func TestDebugRResumeOwnsTheDisplayedFrameWithoutAnEvaluation(t *testing.T) {
 				t.Fatal("a control action accepted another request before the adapter replied")
 			}
 			a.finishDebugOperationError(p, session, id, context.DeadlineExceeded)
-			if !d.currentRFrame() || d.failure != a.text.Debug.TimedOut {
+			a.invalidator.Invalidate()
+			h.settle()
+			if !d.currentRFrame() || d.resumeFailure != a.text.Debug.TimedOut || d.status != a.text.Debug.Paused ||
+				!h.shows(a.text.Debug.TimedOut) {
 				t.Fatal("a timed out control left the R frame unusable")
 			}
-			d.failure = ""
 			a.executeDebug(p, command)
+			a.invalidator.Invalidate()
 			h.settleChain()
-			if len(run.executions) != 2 || run.operationID == id || !d.resumingRFrame() {
+			if len(run.executions) != 2 || run.operationID == id || !d.resumingRFrame() ||
+				d.resumeFailure != "" || h.shows(a.text.Debug.TimedOut) {
 				t.Fatal("the refused control could not be retried")
 			}
 			a.applyDebugUpdate(p, session, core.DebugUpdate{State: "paused", Events: []core.DebugEvent{{Type: "operationFailed", OperationID: id, Message: "late"}}})
-			if d.failure != "" || d.vars.resumeID != run.operationID {
+			if d.failure != "" || d.resumeFailure != "" || d.vars.resumeID != run.operationID {
 				t.Fatal("an old reply unlocked a newer request")
 			}
 			a.applyDebugUpdate(p, session, core.DebugUpdate{State: "running", Events: []core.DebugEvent{{Type: "stateChanged", State: "running"}}})
@@ -914,13 +924,13 @@ func TestDebugRLocalRefreshAfterQueuedResume(t *testing.T) {
 						{Type: "stateChanged", State: "running"}, refused,
 					}})
 					h.settleChain()
-					if d.vars.refreshLocals != nil || d.vars.resumeID != "" || d.failure != "" || len(k.inspections) != 0 {
+					if d.vars.refreshLocals != nil || d.vars.resumeID != "" || d.failure != "" || d.resumeFailure != "" || len(k.inspections) != 0 {
 						t.Fatal("a late refusal touched the resumed frame")
 					}
 					return
 				}
 				a.applyDebugUpdate(p, session, core.DebugUpdate{State: "paused", Events: []core.DebugEvent{refused}})
-				if d.failure != refused.Message {
+				if d.resumeFailure != refused.Message {
 					t.Fatal("the adapter refusal must stay visible")
 				}
 			case "new stop":
