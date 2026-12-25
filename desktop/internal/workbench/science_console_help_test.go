@@ -9,6 +9,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/text"
 )
 
 func scienceConsoleHelpDraft(t *testing.T, h *harness, s *scienceState) func() {
@@ -49,6 +50,14 @@ func TestScienceConsoleHelpGuards(t *testing.T) {
 	event.Modifiers = gfx.ModifierControl
 	check("modified F1")
 	event.Modifiers = 0
+	v.editor.SetMarkedText("编", text.Range{})
+	marked := v.editor.String()
+	if !v.editor.CompositionActive() || a.scienceRShortcut(event) || p.trust.asking || s.client != nil ||
+		v.topic != "" || !v.editor.CompositionActive() || v.editor.String() != marked {
+		t.Fatal("F1 interrupted the console input method or queried an unfinished topic")
+	}
+	v.editor.CancelComposition()
+	unchanged()
 	v.search.open = true
 	check("history")
 	v.search.open = false
