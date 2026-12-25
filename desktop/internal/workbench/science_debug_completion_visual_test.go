@@ -310,3 +310,100 @@ inspect()
 		t.Fatal("completion started another R session")
 	}
 }
+
+func TestVisualScienceDebugRRefreshLocals(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	doc := openAgentContextFile(t, h, "refresh.R", `calls <- 0L
+readOnce <- function() { calls <<- calls + 1L; calls }
+score <- function() {
+  marker <- 7
+  budget <- list(original = 12)
+  browser()
+  cat("marker=", marker, ", fields=", paste(names(budget), collapse=","), ", calls=", calls, sep="")
+}
+score()
+`)
+	d := &p.debug
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	visible := func(label string) bool { _, ok := h.findPageHit(label); return ok }
+	click := func(label string) { t.Helper(); clickPausedDebugControl(t, h, label) }
+	wait("the R document", func() bool { server, ok := a.semanticServer(doc); return ok && server.isReady() && doc.sync.opened })
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("could not start R debugging")
+	}
+	wait("the original variables", func() bool { return visible("marker = 7") && visible("budget = <list>") })
+	click("budget = <list>")
+	h.key(gfx.KeyRight)
+	wait("the original list", func() bool { return visible("original = 12") })
+	a.addDebugWatchExpression(p, "readOnce()", "")
+	wait("the first watch result", func() bool { return d.watch.entries[0].value == "1L" })
+	input := func(value string) {
+		t.Helper()
+		click(debugEvaluateLabel(a))
+		if editor := a.debugLocalEditor(d.watch.fieldID); editor != nil {
+			editor.MoveTo(0, false)
+			editor.MoveTo(len([]rune(editor.String())), true)
+		} else {
+			t.Fatal("missing debug expression field")
+		}
+		h.typeText(value)
+		if d.watch.input != value {
+			t.Fatalf("typed %q, got %q", value, d.watch.input)
+		}
+	}
+	input("marker <- 41")
+	h.key(gfx.KeyEnter)
+	wait("the reassigned marker", func() bool {
+		return d.watch.evaluated != nil && d.watch.evaluated.value == "41" && visible("marker = 41")
+	})
+	selection := d.vars.selection
+	input("budget <- list(total = 18)")
+	h.key(gfx.KeyEnter)
+	wait("the reassigned list", func() bool {
+		return d.vars.selection != selection && visible("budget = <list>") && d.canRefreshScienceLocals()
+	})
+	click("budget = <list>")
+	h.key(gfx.KeyRight)
+	wait("the new member", func() bool { return visible("total = 18") })
+	input("budget$to")
+	click(h.shared("desktop.science.debug.completeLocal"))
+	if got := debugCompletionLabels(d.watch.completion); !slices.Equal(got, []string{"total"}) || visible("original = 12") {
+		t.Fatalf("unexpected members after reassignment: %q", got)
+	}
+	h.key(gfx.KeyEscape)
+	result := d.watch.evaluated
+	selection = d.vars.selection
+	click(h.shared("desktop.science.debug.refreshLocals"))
+	wait("manual refresh", func() bool {
+		return d.vars.selection != selection && visible("marker = 41") && visible("budget = <list>") && d.canRefreshScienceLocals()
+	})
+	if result == nil || result != d.watch.evaluated || d.watch.entries[0].value != "1L" || d.watch.input != "budget$to" || len(d.watch.history) != 3 {
+		t.Fatal("the refresh changed the watch, draft or evaluation history")
+	}
+	click("budget = <list>")
+	h.key(gfx.KeyRight)
+	wait("the refreshed list", func() bool { return visible("total = 18") })
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-refreshed-locals.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.continueDebug(p)
+	wait("the browser to exit", func() bool { return d.activeSession() == nil })
+	if !strings.Contains(strings.Join(d.output, "\n"), "marker=41, fields=total, calls=1") || p.science.live != nil {
+		t.Fatal("the refresh replayed a watch or started an interactive console")
+	}
+}

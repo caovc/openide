@@ -218,6 +218,16 @@ func (a *App) evaluateDebugExpression(p *project, expression, dapContext string,
 		frameIndex = 0
 	}
 	frameID := d.frames[frameIndex].ID
+	repl := dapContext == "repl"
+	finish := func(value, typeName, failure string, transport bool) {
+		done(value, typeName, failure)
+		// Even a failed R expression can have changed a binding before
+		// raising an error. A transport failure does not warrant a retry.
+		if repl && d.currentRFrame() && (!transport || d.vars.localsChanged) {
+			d.vars.localsChanged = true
+			a.refreshScienceDebugLocals(p, true)
+		}
+	}
 	return a.debugOperation(p, "evaluate", func(ctx context.Context, session *debugSession, operationID string) (core.DebugUpdate, error) {
 		return a.kernel.InspectDebug(ctx, core.DebugInspectRequest{
 			SessionID:   session.id,
@@ -227,14 +237,14 @@ func (a *App) evaluateDebugExpression(p *project, expression, dapContext string,
 			Expression:  expression,
 			Context:     dapContext,
 		})
-	}, debugOperationHandlers{done: func(a *App, result core.DebugOperationResult) {
+	}, debugOperationHandlers{repl: repl, done: func(a *App, result core.DebugOperationResult) {
 		if result.Kind != "evaluate" || result.Variable == nil {
-			done("", "", a.text.Debug.EvaluateFailed)
+			finish("", "", a.text.Debug.EvaluateFailed, false)
 			return
 		}
-		done(result.Variable.Value, result.Variable.Type, "")
-	}, failed: func(_ *App, message string, _ bool) {
-		done("", "", message)
+		finish(result.Variable.Value, result.Variable.Type, "", false)
+	}, failed: func(_ *App, message string, transport bool) {
+		finish("", "", message, transport)
 	}})
 }
 

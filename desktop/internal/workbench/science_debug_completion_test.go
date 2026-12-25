@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -352,5 +353,124 @@ func TestDebugRLocalCompletionNavigatesBeforeFirstPaint(t *testing.T) {
 	h.settle()
 	if d.watch.input != "localB" || d.watch.evaluated != nil || len(k.inspections) > 0 {
 		t.Fatalf("wrong unpainted completion: %q", d.watch.input)
+	}
+}
+
+func TestDebugRLocalRefreshKeepsEvaluationsAndWatches(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	d.section = debugSectionThreads
+	a.addDebugWatchExpression(p, "readOnce()", "")
+	watch := k.request(t, h, "evaluate")
+	d.watch.input = "marker <- 41"
+	a.evaluateDebugInput(p)
+	req := k.request(t, h, "evaluate")
+	if req.Context != "repl" || watch.Context != "watch" || d.canRefreshScienceLocals() || d.hasLocalFrame() {
+		t.Fatal("offered old locals while user code was running")
+	}
+	d.watch.input = "unfinished +"
+	d.vars.selected = d.vars.scopes[0].container.nodes[0]
+	d.watch.completion = &debugLocalCompletion{}
+	guard := a.debugVariableActionGuard(p, true)
+	a.refreshScienceDebugLocals(p, false)
+	deliverInspection(h, p, req, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "41"}})
+	scopes := k.request(t, h, "scopes")
+	if scopes.FrameID == nil || *scopes.FrameID != 15 || d.canRefreshScienceLocals() || guard() ||
+		len(d.vars.scopes) != 0 || d.vars.selected != nil || d.watch.completion != nil {
+		t.Fatal("a new evaluation retained the previous tree, menu or completion")
+	}
+	a.refreshScienceDebugLocals(p, false)
+	deliverInspection(h, p, watch, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "1L"}})
+	deliverInspection(h, p, scopes, core.DebugOperationResult{Kind: "scopes", Scopes: []core.DebugScope{{
+		PresentationHint: "locals", VariablesReference: 19, Expensive: true,
+	}}})
+	if !d.canRefreshScienceLocals() {
+		t.Fatal("the refresh action did not become available after the scope reply")
+	}
+	a.invalidator.Invalidate()
+	h.settle()
+	h.clickNamed(h.shared("desktop.science.debug.refreshLocals"))
+	manual := k.request(t, h, "scopes")
+	if manual.FrameID == nil || *manual.FrameID != 15 || d.watch.input != "unfinished +" ||
+		d.watch.evaluated == nil || d.watch.evaluated.value != "41" || d.watch.entries[0].value != "1L" ||
+		!slices.Equal(d.watch.history, []string{"readOnce()", "marker <- 41"}) {
+		t.Fatalf("refresh replayed or cleared evaluations: %+v", d.watch)
+	}
+}
+
+func TestDebugRLocalRefreshDiscardsEarlierReads(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	evaluate := func(input string) core.DebugInspectRequest {
+		t.Helper()
+		d.watch.input = input
+		a.evaluateDebugInput(p)
+		return k.request(t, h, "evaluate")
+	}
+	first := evaluate("localA <- 1")
+	second := evaluate("localA <- 2")
+	deliverInspection(h, p, second, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "2"}})
+	h.settle()
+	if len(k.inspections) != 0 || d.canRefreshScienceLocals() {
+		t.Fatal("read locals between two outstanding expressions")
+	}
+	deliverInspection(h, p, first, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "1"}})
+	stale := k.request(t, h, "scopes")
+	if d.watch.evaluated == nil || d.watch.evaluated.value != "2" {
+		t.Fatal("an earlier reply replaced the latest result")
+	}
+	third := evaluate(`{localA <- 3; stop("partial")}`)
+	a.applyDebugUpdate(p, d.activeSession(), core.DebugUpdate{State: "paused", Events: []core.DebugEvent{{
+		Type: "operationFailed", OperationID: third.OperationID, Message: "partial",
+	}}})
+	latest := k.request(t, h, "scopes")
+	deliverInspection(h, p, stale, core.DebugOperationResult{Kind: "scopes", Scopes: []core.DebugScope{{VariablesReference: 99, Expensive: true}}})
+	if !d.vars.loading || len(d.vars.scopes) != 0 || d.watch.evaluated.failure != "partial" {
+		t.Fatal("an old scope reply repopulated the tree after a failed expression")
+	}
+	deliverInspection(h, p, latest, core.DebugOperationResult{Kind: "scopes"})
+	if !d.canRefreshScienceLocals() {
+		t.Fatal("an empty scope prevented a manual refresh")
+	}
+	finished, timedOut := evaluate("localA <- 4"), evaluate("nextValue()")
+	deliverInspection(h, p, finished, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "4"}})
+	a.finishDebugOperationError(p, d.activeSession(), timedOut.OperationID, context.DeadlineExceeded)
+	k.request(t, h, "scopes") // The timeout must not hide the earlier assignment.
+}
+
+func TestDebugRLocalRefreshOnlyCurrentFrame(t *testing.T) {
+	for _, scenario := range []string{"frame", "resume", "closing", "timeout", "other adapter"} {
+		t.Run(scenario, func(t *testing.T) {
+			h, p, k := deferredDebugInspections(t)
+			a, d := h.app, &p.debug
+			debugLocalFixture(d)
+			if scenario == "other adapter" {
+				d.activeSession().adapterID = "other"
+			}
+			d.watch.input = "x <- 1"
+			a.evaluateDebugInput(p)
+			req := k.request(t, h, "evaluate")
+			switch scenario {
+			case "frame":
+				a.selectDebugFrame(p, 1)
+				if r := k.request(t, h, "scopes"); r.FrameID == nil || *r.FrameID != 33 {
+					t.Fatal("wrong frame after selection")
+				}
+			case "resume":
+				d.clearStop()
+			case "closing":
+				a.closingProject = true
+				defer func() { a.closingProject = false }()
+			case "timeout":
+				a.finishDebugOperationError(p, d.activeSession(), req.OperationID, context.DeadlineExceeded)
+			}
+			deliverInspection(h, p, req, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "1"}})
+			h.settle()
+			if len(k.inspections) != 0 {
+				t.Fatalf("unexpected refresh on %s: %+v", scenario, k.inspections)
+			}
+		})
 	}
 }

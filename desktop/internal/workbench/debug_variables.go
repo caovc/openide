@@ -88,6 +88,8 @@ type debugVariables struct {
 	scopes  []*debugVarNode
 	loading bool
 	failure string
+	// At least one REPL reply arrived while other inputs were outstanding.
+	localsChanged bool
 	// rows is the flattened visible tree, rebuilt before each paint.
 	rows []*debugVarNode
 	tree ui.TreeState
@@ -219,6 +221,9 @@ func (v *debugVariables) registersScope() *debugVarNode {
 // optional: without it a refused request is shown as the Variables section's
 // failure and nothing else changes.
 type debugOperationHandlers struct {
+	// A typed expression can change local bindings. A refresh can discard
+	// old scope and variable reads, never user evaluations or watches.
+	localRead, repl bool
 	// A stop-scoped reply remains valid across frame selections.
 	stopScoped bool
 	// Only for requests tied to the visible session and frame. Called on
@@ -385,7 +390,7 @@ func (a *App) inspectDebugScopes(p *project) {
 	frameID := d.frames[index].ID
 	a.debugOperation(p, "scopes", func(ctx context.Context, session *debugSession, operationID string) (core.DebugUpdate, error) {
 		return a.kernel.InspectDebug(ctx, core.DebugInspectRequest{SessionID: session.id, OperationID: operationID, Kind: "scopes", FrameID: &frameID})
-	}, debugOperationHandlers{failed: d.vars.inspectionFailed, done: func(a *App, result core.DebugOperationResult) {
+	}, debugOperationHandlers{localRead: true, failed: d.vars.inspectionFailed, done: func(a *App, result core.DebugOperationResult) {
 		p.debug.vars.loading = false
 		if p.debug.vars.frame != index || result.Kind != "scopes" {
 			return
@@ -472,7 +477,7 @@ func (a *App) loadDebugContainer(p *project, node *debugVarNode) {
 			SessionID: session.id, OperationID: operationID, Kind: "variables",
 			VariablesReference: &reference, VariableFilter: requested.Filter, Start: &start, Count: &count,
 		})
-	}, debugOperationHandlers{done: func(a *App, result core.DebugOperationResult) {
+	}, debugOperationHandlers{localRead: true, done: func(a *App, result core.DebugOperationResult) {
 		if result.Kind != "variables" {
 			container.loading = false
 			return

@@ -25,11 +25,62 @@ type debugLocalCompletion struct {
 	choices            scienceConsoleSuggestions
 }
 
-func (d *debugState) hasLocalFrame() bool {
+func (d *debugState) currentRFrame() bool {
 	session := d.activeSession()
-	return session != nil && session.adapterID == integrations.R.DebugAdapterID &&
+	return session != nil && session.adapterID == integrations.R.DebugAdapterID && !session.stopped.Load() &&
 		d.state == "paused" && d.vars.frame >= 0 && d.vars.frame < len(d.frames) &&
-		!d.vars.loading && d.vars.failure == "" && len(d.vars.scopes) > 0
+		!d.resumedThreads[d.selectedThread] && d.queuedResume == nil
+}
+
+func (d *debugState) localInputPending() bool {
+	for _, op := range d.vars.pending {
+		if op.repl {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *debugState) hasLocalFrame() bool {
+	return d.currentRFrame() && !d.localInputPending() && !d.vars.loading && d.vars.failure == "" && len(d.vars.scopes) > 0
+}
+
+func (d *debugState) canRefreshScienceLocals() bool {
+	if !d.currentRFrame() || d.vars.loading || d.localInputPending() {
+		return false
+	}
+	for _, scope := range d.vars.scopes {
+		if scope.container != nil && scope.container.loading {
+			return false
+		}
+	}
+	return true
+}
+
+// Ark does not invalidate variables after REPL evaluation. In particular
+// an old list reference still returns the old members after reassignment.
+// Refresh only the tree, preserving the draft, one-off result and watches.
+// Several outstanding submissions share the read after their last reply.
+func (a *App) refreshScienceDebugLocals(p *project, afterInput bool) {
+	d, v := &p.debug, &p.debug.vars
+	if a.project != p || a.closingProject || !p.trust.allowed() || !d.currentRFrame() ||
+		d.localInputPending() || !afterInput && !d.canRefreshScienceLocals() {
+		return
+	}
+	for id, op := range v.pending {
+		if op.localRead {
+			v.takePending(id)
+		}
+	}
+	// Retire asynchronous page plans and reductions, including the ones
+	// which no longer have an outstanding DAP operation.
+	v.selection++
+	v.version++
+	v.localsChanged = false
+	v.scopes, v.rows, v.selected, v.jsonLines = nil, nil, nil, nil
+	v.edit = debugVariableEdit{}
+	d.watch.completion = nil
+	a.inspectDebugScopes(p)
 }
 
 // Ark reports unevaluated arguments as the underlying call or symbol.
@@ -300,6 +351,15 @@ func (a *App) debugLocalChoices(c ui.C, p *project, field ui.Box) {
 		return
 	}
 	id := field.N().ID
+	refresh := i18n.Shared(a.language(), "desktop.science.debug.refreshLocals")
+	if a.runToolButton(c.Part("refreshDebugLocals"), refresh, icons.RefreshCw, a.colors.Text, !d.canRefreshScienceLocals()) {
+		current := a.debugVariableActionGuard(p, true)
+		c.After(func() {
+			if current() {
+				a.refreshScienceDebugLocals(p, false)
+			}
+		})
+	}
 	label := i18n.Shared(a.language(), "desktop.science.debug.completeLocal")
 	if a.runToolButton(c.Part("debugLocals"), label, icons.Variable, a.colors.Accent, !d.hasLocalFrame()) {
 		// The button takes focus on press. Open the field's popup on
