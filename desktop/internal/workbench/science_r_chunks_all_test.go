@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/datasession"
@@ -210,14 +211,32 @@ func TestScienceRChunksAllSession(t *testing.T) {
 	t.Cleanup(func() { h.app.closeScience(p) })
 	d.view.SetSelection(0, 0)
 	h.redraw()
+	var previous uint64
 	check := func(output string) {
 		t.Helper()
-		h.settleChain()
+		// A previous result remains visible while the next lookup runs.
+		// Observe completion of this submission, including the last reply
+		// and session readiness, instead of pumping a fixed number of turns.
+		defer func() {
+			if !t.Failed() {
+				return
+			}
+			v := d.rChunks
+			if v != nil {
+				t.Logf("chunk token=%d previous=%d pending=%v history=%d errorLine=%d owned=%v current=%v", v.token, previous, v.run != nil, len(v.history.items), v.errorLine, v.ownsActive(p, d), v.current(p, d))
+			}
+			t.Logf("busy=%v trusted=%v active=%v focused=%v composing=%v conflict=%v saving=%v dirty=%v shortcut=%v", h.app.scienceRDocumentBusy(p, d), p.trust.allowed(), h.app.selectedEditorDocument() == d, d.view.Owns(h.driver.Snapshot().Focused), d.view.IsComposing(), d.conflicted, d.saving, d.dirty(), h.app.scienceRChunkKey("all"))
+		}()
+		h.awaitWithin(45*time.Second, "a fresh completed Run All batch for "+output, func() bool {
+			v := d.rChunks
+			return v != nil && v.token > previous && v.run == nil && !h.app.scienceRDocumentBusy(p, d)
+		})
 		v := d.rChunks
-		if v == nil || v.run != nil || v.errorLine != 0 || len(v.history.items) != 2 ||
+		if v.errorLine != 0 || len(v.history.items) != 2 ||
 			v.history.items[0].line != 2 || v.history.items[1].line != 11 || !strings.Contains(v.result, output) {
-			t.Fatalf("unexpected batch result, wanted %q: %q", output, p.science.console)
+			t.Fatalf("unexpected batch result, wanted %q, received %q", output, v.result)
 		}
+		previous = v.token
 		if anchor, caret := d.view.SelectionOffsets(); anchor != 0 || caret != 0 || d.dirty() || !d.view.Owns(h.driver.Snapshot().Focused) {
 			t.Fatal("Run All changed the source, caret or editor focus")
 		}

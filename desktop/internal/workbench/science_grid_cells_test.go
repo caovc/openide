@@ -167,7 +167,7 @@ func TestScienceGridRangeRetainsOriginalFields(t *testing.T) {
 	large, quoted, excluded := strings.Repeat("样", 300), "a\tb\nc", "extra"
 	g.accept(&datasession.Table{
 		Name: "notes", Columns: []datasession.Column{{Name: "first"}, {Name: "duplicate"}, {Name: "duplicate"}, {Name: "final"}},
-		Rows: [][]*string{{&excluded, &large, &quoted, &excluded}, {&excluded}},
+		Rows: [][]*string{{&excluded, &large, &quoted, &excluded}, {&excluded, nil, nil, nil}},
 	}, datasession.Request{}, i18n.English)
 	g.startCells(1, 3, false)
 	g.extendCells(0, 2)
@@ -176,6 +176,16 @@ func TestScienceGridRangeRetainsOriginalFields(t *testing.T) {
 	}
 	if got, err := g.selection().tsv(); err != nil || got != "extra\t"+large+"\t\"a\tb\nc\"\textra\nextra\t\t\t" {
 		t.Fatalf("full rows copied as %q (%v)", got, err)
+	}
+	// A short result row has unreturned fields, not missing values. Neither
+	// the rectangle nor whole-row copy may manufacture blank fields for it.
+	short := *g.page
+	short.Rows = [][]*string{g.page.Rows[0], {&excluded}}
+	for _, sel := range []*gridSelection{g.selectedFields(), g.selection()} {
+		sel.page = &short
+		if got, err := sel.tsv(); err != errScienceResultChanged || got != "" {
+			t.Fatalf("incomplete row copied as %q (%v)", got, err)
+		}
 	}
 	g.accept(nil, datasession.Request{}, i18n.English)
 	if g.selected.Len() != 0 || g.cells.anchorColumn != 0 {
