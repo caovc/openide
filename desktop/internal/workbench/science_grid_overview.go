@@ -37,7 +37,23 @@ type gridOverview struct {
 	matches       []int // schema order, zero-based indices within overviewColumns
 	shown         []int // display permutation of matches; nil keeps schema order
 	duplicates    map[string]int
+	index         *gridOverviewIndex
 }
+
+// Built only on the first text search or sort. Rows never enter this index.
+// One permutation and its membership mask serve every edit in that order.
+type gridOverviewIndex struct {
+	keys    []gridOverviewKey
+	order   gridOverviewOrder
+	sorted  []int
+	matched []bool
+}
+
+type gridOverviewKey struct {
+	name, label, kind string
+}
+
+const gridOverviewTextLimit = 2 << 20
 
 func (g *scienceGrid) overviewColumns() ([]datasession.Column, int) {
 	if g.catalog.columns != nil {
@@ -57,34 +73,41 @@ func (g *scienceGrid) overviewTitle(col datasession.Column, absolute int) string
 // preferences never hide the column's other name from search. Name and type
 // ordering permutes only the list; column numbers, filters and sorts stay.
 func (o *gridOverview) filter(g *scienceGrid, opening bool) int {
-	query := strings.TrimSpace(o.search.Text())
+	query := o.query
+	if !o.search.GetEditor().CompositionActive() {
+		query = strings.TrimSpace(o.search.Text())
+	}
 	if !opening && o.query == query && o.matches != nil {
 		return -1
 	}
 	columns, offset := g.overviewColumns()
 	if o.duplicates == nil || o.matches == nil {
+		o.index, o.shown = nil, nil
 		o.matches = make([]int, 0, len(columns))
 		o.duplicates = make(map[string]int, len(columns))
 		for _, col := range columns {
 			o.duplicates[col.Name]++
 		}
 	}
-	o.query, o.matches, o.shown = query, o.matches[:0], nil
+	o.query, o.matches, o.shown = query, o.matches[:0], o.shown[:0]
 	query = strings.ToLower(query)
 	if len(query) > 1 && query[0] == '#' && strings.Trim(query[1:], "0123456789") == "" {
 		if number, err := strconv.Atoi(query[1:]); err == nil && number > offset && number <= offset+len(columns) {
 			o.matches = append(o.matches, number-offset-1)
 		}
-		o.arrange(g)
 		return 0
 	}
 	picked, active := -1, 0
 	if g.active > 0 && g.active <= gridFieldCount(g.page) {
 		active = gridFieldNumber(g.page, g.active)
 	}
-	for index, col := range columns {
-		if query != "" && !strings.Contains(strings.ToLower(col.Name), query) &&
-			!strings.Contains(strings.ToLower(col.Label), query) {
+	var keys []gridOverviewKey
+	if query != "" {
+		keys = o.lowercase(columns)
+	}
+	for index := range columns {
+		if query != "" && !strings.Contains(keys[index].name, query) &&
+			!strings.Contains(keys[index].label, query) {
 			continue
 		}
 		if index+1+offset == active {
@@ -92,7 +115,7 @@ func (o *gridOverview) filter(g *scienceGrid, opening bool) int {
 		}
 		o.matches = append(o.matches, index)
 	}
-	o.arrange(g)
+	o.arrange(columns, keys)
 	if picked < 0 {
 		return 0
 	}
@@ -109,19 +132,74 @@ func (o *gridOverview) display() []int {
 	return o.shown
 }
 
-// Same-name and same-type ties keep the earlier schema index, so a duplicate
-// field cannot take another field's place in the list.
-func (o *gridOverview) arrange(g *scienceGrid) {
-	o.shown = nil
-	if g == nil || o.order == gridOverviewSchema || len(o.matches) < 2 {
+// Case conversion can dominate a 4096-column sort if repeated inside
+// the comparator. Cap retained text for unusually long names, but always
+// search the entire string and keep the same Unicode case semantics.
+func (o *gridOverview) lowercase(columns []datasession.Column) []gridOverviewKey {
+	if o.index == nil {
+		o.index = &gridOverviewIndex{}
+	}
+	if o.index.keys != nil {
+		return o.index.keys
+	}
+	keys := make([]gridOverviewKey, len(columns))
+	size := 0
+	for i, col := range columns {
+		key := gridOverviewKey{strings.ToLower(col.Name), strings.ToLower(col.Label), strings.ToLower(col.Type)}
+		keys[i] = key
+		size += len(key.name) + len(key.label) + len(key.kind)
+	}
+	if size <= gridOverviewTextLimit {
+		o.index.keys = keys
+	}
+	return keys
+}
+
+// Keep the accepted schema untouched. Order indices once, with the original
+// ordinal as final tie-breaker, then intersect the permutation with the
+// matching columns. Exact #ordinals never need this sort.
+func (o *gridOverview) arrange(columns []datasession.Column, keys []gridOverviewKey) {
+	o.shown = o.shown[:0]
+	if o.order == gridOverviewSchema || len(o.matches) < 2 {
 		return
 	}
-	columns, _ := g.overviewColumns()
-	shown := slices.Clone(o.matches)
-	slices.SortStableFunc(shown, func(a, b int) int {
-		return compareOverviewColumns(columns, a, b, o.order)
-	})
-	o.shown = shown
+	if o.index == nil || o.index.order != o.order {
+		if keys == nil {
+			keys = o.lowercase(columns)
+		}
+		idx := o.index
+		if idx.sorted == nil {
+			idx.sorted = make([]int, len(columns))
+			idx.matched = make([]bool, len(columns))
+			o.shown = make([]int, 0, len(columns))
+		}
+		for i := range idx.sorted {
+			idx.sorted[i] = i
+		}
+		idx.order = o.order
+		slices.SortFunc(idx.sorted, func(a, b int) int {
+			left, right := keys[a], keys[b]
+			if idx.order == gridOverviewType {
+				if cmp := strings.Compare(left.kind, right.kind); cmp != 0 {
+					return cmp
+				}
+			}
+			if cmp := strings.Compare(left.name, right.name); cmp != 0 {
+				return cmp
+			}
+			return a - b
+		})
+	}
+	idx := o.index
+	for _, n := range o.matches {
+		idx.matched[n] = true
+	}
+	for _, n := range idx.sorted {
+		if idx.matched[n] {
+			o.shown = append(o.shown, n)
+			idx.matched[n] = false
+		}
+	}
 }
 
 func (o *gridOverview) setOrder(g *scienceGrid, order gridOverviewOrder) {
@@ -135,7 +213,8 @@ func (o *gridOverview) setOrder(g *scienceGrid, order gridOverviewOrder) {
 		}
 	}
 	o.order = order
-	o.arrange(g)
+	columns, _ := g.overviewColumns()
+	o.arrange(columns, nil)
 }
 
 // pendingSelection resolves the list row to highlight. A fresh filter result
@@ -159,40 +238,6 @@ func (o *gridOverview) pendingSelection(initial int) int {
 		return 0
 	}
 	return at
-}
-
-func compareOverviewColumns(columns []datasession.Column, a, b int, order gridOverviewOrder) int {
-	if a == b {
-		return 0
-	}
-	if a < 0 || b < 0 || a >= len(columns) || b >= len(columns) {
-		if a < b {
-			return -1
-		}
-		return 1
-	}
-	left, right := columns[a], columns[b]
-	switch order {
-	case gridOverviewName:
-		if c := compareOverviewText(left.Name, right.Name); c != 0 {
-			return c
-		}
-	case gridOverviewType:
-		if c := compareOverviewText(left.Type, right.Type); c != 0 {
-			return c
-		}
-		if c := compareOverviewText(left.Name, right.Name); c != 0 {
-			return c
-		}
-	}
-	if a < b {
-		return -1
-	}
-	return 1
-}
-
-func compareOverviewText(left, right string) int {
-	return strings.Compare(strings.ToLower(left), strings.ToLower(right))
 }
 
 func gridOverviewOrderLabel(lang i18n.Language, order gridOverviewOrder) string {
@@ -245,6 +290,7 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 		// A scan may hold up to 100,000 source positions. Closing the
 		// popover releases the answer and invalidates pending tokens.
 		o.profile, o.duplicateScan, o.duplicateOpen = nil, nil, false
+		o.index, o.shown = nil, nil
 		o.book = nil
 		return
 	}
