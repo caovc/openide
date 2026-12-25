@@ -1,6 +1,8 @@
 package workbench
 
 import (
+	"fmt"
+
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
@@ -14,7 +16,45 @@ type scienceHeaderButton struct {
 	icon              gfx.Icon
 	tint              gfx.Color
 	disabled          bool
+	pausedFrame       bool
 	run               func()
+}
+
+func (a *App) hasPausedRDebugger(p *project) bool {
+	return a.project == p && !a.closingProject && p.trust.allowed() &&
+		p.scienceProfile() == &integrations.R && p.science.active() == &integrations.R &&
+		p.debug.currentRFrame()
+}
+
+// The narrow menu identifies its rows by index. A pointer pressed
+// over Show debugger must not launch a file if R exits before release.
+func scienceSessionControl(c ui.C, p *project, part string, paused bool) ui.C {
+	if paused {
+		d := &p.debug
+		return c.Key(fmt.Sprintf("%s/%d/%d/%d/%s", part, p.science.rGeneration, d.vars.selection, d.vars.sourceSerial, d.activeSession().id))
+	}
+	return c.Part(part)
+}
+
+func (a *App) pausedRDebuggerButton(p *project) scienceHeaderButton {
+	d, s := &p.debug, &p.science
+	current := a.debugViewActionGuard(p)
+	client, generation, trust := s.client, s.rGeneration, p.trust.revision
+	frame := d.vars.frame
+	return scienceHeaderButton{
+		part: "debug-paused", label: i18n.Shared(a.language(), "desktop.science.debug.showPaused"),
+		hint: a.debugFrameLabel(d.activeSession(), frame, d.frames[frame].Name),
+		icon: icons.Bug, tint: a.colors.Warning, pausedFrame: true,
+		run: func() {
+			if !current() || !a.hasPausedRDebugger(p) || p.trust.revision != trust ||
+				s.client != client || s.rGeneration != generation {
+				return
+			}
+			p.scienceLayout.expanded = ""
+			d.section = debugSectionThreads
+			a.openToolWindow(itemDebug)
+		},
+	}
 }
 
 func (a *App) scienceSessionActions(c ui.C, p *project, showButtons, compactStatus bool) {
@@ -57,10 +97,11 @@ func (a *App) scienceSessionActions(c ui.C, p *project, showButtons, compactStat
 	for _, action := range a.scienceSessionButtons(p) {
 		action := action
 		var clicked bool
+		control := scienceSessionControl(c, p, action.part, action.pausedFrame)
 		if action.hint != "" {
-			clicked = a.runToolButtonWithHint(c.Part(action.part), action.label, action.hint, action.icon, action.tint, action.disabled)
+			clicked = a.runToolButtonWithHint(control, action.label, action.hint, action.icon, action.tint, action.disabled)
 		} else {
-			clicked = a.runToolButton(c.Part(action.part), action.label, action.icon, action.tint, action.disabled)
+			clicked = a.runToolButton(control, action.label, action.icon, action.tint, action.disabled)
 		}
 		if clicked {
 			c.After(action.run)
@@ -94,13 +135,15 @@ func (a *App) scienceSessionButtons(p *project) []scienceHeaderButton {
 			part: "run-file", label: i18n.Shared(lang, "desktop.science.runFile"), icon: icons.FileCode, tint: a.colors.Success, disabled: s.busy,
 			run: func() { a.runScience(p, d, true) },
 		})
-		if canDebugScienceFile(p, d) {
-			buttons = append(buttons, scienceHeaderButton{
-				part: "debug-file", label: i18n.Shared(lang, "desktop.science.debug"), icon: icons.Bug, tint: a.colors.Success,
-				disabled: p.debug.activeSession() != nil || p.debug.preparing,
-				run:      func() { a.debugScienceFile(p, d) },
-			})
-		}
+	}
+	if a.hasPausedRDebugger(p) {
+		buttons = append(buttons, a.pausedRDebuggerButton(p))
+	} else if canDebugScienceFile(p, d) {
+		buttons = append(buttons, scienceHeaderButton{
+			part: "debug-file", label: i18n.Shared(lang, "desktop.science.debug"), icon: icons.Bug, tint: a.colors.Success,
+			disabled: p.debug.activeSession() != nil || p.debug.preparing,
+			run:      func() { a.debugScienceFile(p, d) },
+		})
 	}
 	if s.client == nil {
 		icon := icons.CircleDot
@@ -147,6 +190,9 @@ func (a *App) scienceSessionMenu(c ui.C, menu *ui.MenuItems, p *project) {
 	for _, action := range buttons {
 		action := action
 		row := menu.Item(action.label).Icon(action.icon).Disabled(action.disabled)
+		if action.pausedFrame {
+			row = row.Description(action.hint)
+		}
 		if !action.disabled && row.Clicked() {
 			c.After(func() {
 				if a.project == p && p.scienceProfile() == p.science.active() {

@@ -83,6 +83,115 @@ func dockNarrowScienceConsole(t *testing.T, h *harness) {
 	}
 }
 
+func pausedConsoleDebugger(t *testing.T, h *harness) *debugSession {
+	t.Helper()
+	a, p := h.app, h.app.project
+	a.applyProjectTrust(p, true)
+	d := &p.debug
+	session := &debugSession{id: "paused", adapterID: integrations.R.DebugAdapterID, generation: d.generation, ctx: p.ctx}
+	d.addSession(session)
+	d.state, d.section = "paused", debugSectionConsole
+	d.frames = []core.DebugStackFrame{{ID: 1, Name: "score()"}, {ID: 2, Name: "fit()"}}
+	d.vars.frame = 1
+	t.Cleanup(func() { d.removeSession(session) })
+	a.invalidator.Invalidate()
+	h.settle()
+	return session
+}
+
+func TestSciencePausedDebuggerActionsAreBoundToBothSessions(t *testing.T) {
+	h := newHarnessWithLanguages(t, &testKernel{Client: core.NewClient()}, []string{"en-US"})
+	h.open(t.TempDir())
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	session := pausedConsoleDebugger(t, h)
+	d, s := &p.debug, &p.science
+	button := func() (func(), bool) {
+		for _, action := range a.scienceSessionButtons(p) {
+			if action.pausedFrame {
+				return action.run, true
+			}
+		}
+		return nil, false
+	}
+	p.scienceLayout.expanded = itemScience
+	s.panels.prompt.SetText("draft <- 91")
+	d.watch.input = "draft + 1"
+	for _, tc := range []struct {
+		name   string
+		change func()
+	}{
+		{"resume", func() { d.state = "running" }},
+		{"frame", func() { d.vars.reset() }},
+		{"debugger", func() {
+			other := &debugSession{id: "other", adapterID: integrations.R.DebugAdapterID, ctx: p.ctx}
+			d.addSession(other)
+			d.removeSession(other)
+		}},
+		{"console", func() { s.rGeneration++ }},
+		{"trust", func() { p.trust.revision++ }},
+		{"closing", func() { a.closingProject = true }},
+		{"adapter", func() { session.adapterID = "other" }},
+		{"profile", func() { p.scienceLayout.profile = &integrations.SAS }},
+		{"language", func() { s.provider = &integrations.SAS }},
+	} {
+		run, ok := button()
+		if !ok {
+			t.Fatalf("%s: missing paused R action without an active document", tc.name)
+		}
+		tc.change()
+		run()
+		if d.section != debugSectionConsole || p.scienceLayout.expanded != itemScience || s.client != nil {
+			t.Fatalf("%s: a stale click affected the new view", tc.name)
+		}
+		if tc.name == "language" || tc.name == "adapter" || tc.name == "profile" || tc.name == "resume" {
+			if _, ok := button(); ok {
+				t.Fatalf("%s: unrelated session offered the paused R action", tc.name)
+			}
+		}
+		s.provider, p.scienceLayout.profile = &integrations.R, &integrations.R
+		a.closingProject, session.adapterID, d.state = false, integrations.R.DebugAdapterID, "paused"
+	}
+	run, ok := button()
+	if !ok {
+		t.Fatal("no way back to the same paused debugger")
+	}
+	run()
+	if !a.chrome.isOpen(catalogIndex[itemDebug]) || p.scienceLayout.expanded != "" ||
+		d.section != debugSectionThreads || s.client != nil || s.panels.prompt.Text() != "draft <- 91" || d.watch.input != "draft + 1" {
+		t.Fatal("showing the paused frame started a console, lost a draft or kept the console expanded")
+	}
+}
+
+func TestSciencePausedDebuggerReleasedAfterExit(t *testing.T) {
+	h := newHarnessWithLanguages(t, &testKernel{Client: core.NewClient()}, []string{"en-US"})
+	h.open(t.TempDir())
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	openAgentContextFile(t, h, "run.R", "print(91)\n")
+	session := pausedConsoleDebugger(t, h)
+	dockNarrowScienceConsole(t, h)
+	h.click(center(scienceConsoleHeaderHits(t, h)[h.shared("desktop.science.panelOptions")].Bounds))
+	row := h.pageHit(h.shared("desktop.science.debug.showPaused"))
+	point := center(row.Bounds)
+	if err := h.driver.Press(point.X, point.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	p.debug.removeSession(session)
+	a.invalidator.Invalidate()
+	h.settle()
+	if launch, ok := h.findPageHit(h.shared("desktop.science.debug")); ok && launch.ID == row.ID {
+		t.Fatal("the launch command reused the pressed row")
+	}
+	if err := h.driver.Release(point.X, point.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	h.settle()
+	if a.chrome.isOpen(catalogIndex[itemDebug]) || p.debug.failure != "" || p.debug.preparing || p.debug.activeSession() != nil {
+		t.Fatal("release over the replacement menu launched a new debug session")
+	}
+}
+
 func TestScienceDebugConsoleButtonsAndNarrowMenu(t *testing.T) {
 	for _, tc := range []struct {
 		provider   *integrations.Provider

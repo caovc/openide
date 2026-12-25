@@ -21,6 +21,11 @@
       "platforms": ["desktop"]
     },
     {
+      "id": "desktop.science.debug.showPaused",
+      "description": "Open the paused R debugger from the ordinary console without executing any code",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.debug.interrupts",
       "description": "Ark breakpoint filter for interrupted R execution",
       "platforms": ["desktop"]
@@ -98,6 +103,7 @@
       "desktop.debug.activeFrame": "Frame {number} · {name}",
       "desktop.debug.pause.pending": "Waiting for pause…",
       "desktop.debug.pause.timeout": "The debugger did not confirm the pause. Try again or stop the program.",
+      "desktop.science.debug.showPaused": "Show paused R debugger",
       "desktop.science.debug.interrupts": "Interrupts",
       "desktop.science.debug.errorHint": "Break on uncaught R errors",
       "desktop.science.debug.warningHint": "Break on R warnings",
@@ -116,6 +122,7 @@
       "desktop.debug.activeFrame": "栈帧 {number} · {name}",
       "desktop.debug.pause.pending": "正在等待程序暂停…",
       "desktop.debug.pause.timeout": "未收到暂停确认。可以再次暂停或终止程序。",
+      "desktop.science.debug.showPaused": "查看暂停的 R 调试会话",
       "desktop.science.debug.interrupts": "中断",
       "desktop.science.debug.errorHint": "遇到未捕获的 R 错误时暂停",
       "desktop.science.debug.warningHint": "R 发出警告时暂停",

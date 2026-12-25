@@ -82,10 +82,36 @@ fit(3)
 		d.vars.frame != 1 || d.watch.entries[0].value != "3" {
 		t.Fatal("selecting a frame and using the console mixed the two R environments")
 	}
-	a.openToolWindow(itemDebug)
+	// Use the ordinary console's shortcut back to this frame. Neither
+	// input draft is a command, even if the debugger last showed output.
+	session := d.activeSession()
+	s.panels.prompt.SetText("print(x)")
+	d.watch.input = "x + 1"
+	d.section = debugSectionConsole
+	a.selectScienceTool(p, itemScience)
 	a.invalidator.Invalidate()
-	frame := a.debugFrameLabel(d.activeSession(), 1, d.frames[1].Name)
-	wait("the separate debug session and caller label", func() bool { return h.shows(frame) })
+	frame := a.debugFrameLabel(session, 1, d.frames[1].Name)
+	show := h.shared("desktop.science.debug.showPaused")
+	wait("the paused debugger in the ordinary console toolbar", func() bool {
+		button, ok := h.findPageHit(show)
+		return ok && !button.Disabled && button.Hint == frame
+	})
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-console-paused.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clickPausedDebugControl(t, h, show)
+	wait("the separate debug session and caller label", func() bool {
+		return d.section == debugSectionThreads && h.shows(frame)
+	})
+	if d.activeSession() != session || s.client != client || s.busy || d.watch.entries[0].value != "3" ||
+		d.watch.input != "x + 1" || s.panels.prompt.Text() != "print(x)" || d.localInputPending() {
+		t.Fatal("returning to the caller changed the sessions, drafts or watched value")
+	}
 	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			t.Fatal(err)

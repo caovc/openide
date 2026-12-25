@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/vivaui/viva/gfx"
 )
 
 func TestVisualScienceDebugConsoleControls(t *testing.T) {
@@ -48,6 +50,33 @@ func TestVisualScienceDebugConsoleControls(t *testing.T) {
 			scienceConsoleActions(t, h, "run", "runFile", "debug", "start", "panelOptions")
 			if p.science.client != nil || p.debug.activeSession() != nil {
 				t.Fatal("resizing a console started a session")
+			}
+			session := pausedConsoleDebugger(t, h)
+			name := h.shared("desktop.science.debug.showPaused")
+			hint := h.app.debugFrameLabel(session, 1, "fit()")
+			actions := scienceConsoleHeaderHits(t, h)
+			if paused := actions[name]; paused.Disabled || !paused.Focusable || paused.Role != gfx.RoleButton || paused.Hint != hint {
+				t.Fatalf("the paused session is not an accessible button: %+v", paused)
+			}
+			if _, launch := actions[h.shared("desktop.science.debug")]; launch {
+				t.Fatal("a paused session also offered to launch the file")
+			}
+			capture("paused")
+			h.click(center(actions[h.shared("desktop.science.restorePane")].Bounds))
+			h.settleChain()
+			actions = scienceConsoleHeaderHits(t, h)
+			scienceCompactConsolePicker(t, h, actions)
+			h.click(center(actions[h.shared("desktop.science.panelOptions")].Bounds))
+			h.popupHit(name)
+			if !h.showsFitted(hint) {
+				t.Fatal("the narrow console menu omitted the separate R frame")
+			}
+			capture("paused-menu")
+			h.popupClick(name)
+			h.settleChain()
+			if p.debug.activeSession() != session || p.debug.vars.frame != 1 || p.debug.section != debugSectionThreads ||
+				!h.app.chrome.isOpen(catalogIndex[itemDebug]) || p.science.client != nil {
+				t.Fatal("the menu did not return to the existing frame")
 			}
 		})
 	}
