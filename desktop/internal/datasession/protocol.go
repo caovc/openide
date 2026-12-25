@@ -39,13 +39,14 @@ type Filter struct {
 // both interpreters check it against the full source, before applying rules.
 type ColumnGuard struct {
 	// Check identity without evaluating the paused condition or exposing its values.
-	Paused  bool   `json:"paused,omitempty"`
-	Storage string `json:"storage,omitempty"`
-	Column  int    `json:"column"`
-	Name    string `json:"name"`
-	Type    string `json:"type"`
-	Format  string `json:"format,omitempty"`
-	Nested  bool   `json:"nested,omitempty"`
+	Paused   bool   `json:"paused,omitempty"`
+	TimeZone string `json:"timeZone,omitempty"`
+	Storage  string `json:"storage,omitempty"`
+	Column   int    `json:"column"`
+	Name     string `json:"name"`
+	Type     string `json:"type"`
+	Format   string `json:"format,omitempty"`
+	Nested   bool   `json:"nested,omitempty"`
 }
 
 type Request struct {
@@ -523,6 +524,8 @@ type Package struct {
 }
 
 type Column struct {
+	// R formats POSIX timestamps as wall times in this zone. SAS datetimes have no zone.
+	TimeZone  string `json:"timeZone,omitempty"`
 	Storage   string `json:"storage,omitempty"`
 	Ambiguous bool   `json:"ambiguous,omitempty"`
 	Nested    bool   `json:"nested,omitempty"`

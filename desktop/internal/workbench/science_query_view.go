@@ -224,6 +224,15 @@ func (a *App) scienceConditionRow(c ui.C, q *scienceQuery, i int, columnLabel fu
 				submit = a.scienceConditionValue(c, q, i, busy)
 			})
 		}
+		if column := q.queryColumn(rule.Column); queryHasValue(rule.Op) {
+			if zone := gridTimeZoneHint(lang, column); zone != "" {
+				ui.Row(c.Part("zone")).FillWidth().Items(ui.Center).Gap(6).Children(func() {
+					ui.Icon(c, icons.Clock).Size(14, 14).Color(a.colors.Subtle)
+					ui.Text(c, zone+"  ·  "+queryValueHint(lang, column)).FontSize(a.theme.Metrics.FontSizeS).
+						Color(a.colors.Subtle).MinWidth(0).Grow(1).Ellipsis().EllipsisTooltip(true)
+				})
+			}
+		}
 	})
 	return submit
 }

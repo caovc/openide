@@ -365,7 +365,7 @@ func gridResultBatch(ctx context.Context, source *datasession.Table, req datases
 		for _, guard := range req.ColumnGuards {
 			col := schema[guard.Column-1]
 			if col.Ambiguous || col.Name != guard.Name || col.Type != guard.Type || col.Format != guard.Format ||
-				col.Storage != guard.Storage || col.Nested != guard.Nested {
+				col.Storage != guard.Storage || col.TimeZone != guard.TimeZone || col.Nested != guard.Nested {
 				return nil, errScienceResultChanged
 			}
 		}

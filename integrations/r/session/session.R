@@ -1232,6 +1232,17 @@ local({
     # A class such as ts or haven_labelled can hold text or numbers. Its
     # name alone cannot tell whether an old comparison is still meaningful.
     if (is.object(column)) header$storage <- typeof(column)
+    if (inherits(column, "POSIXt")) {
+      # The displayed wall time, comparisons and picker all use cell_text().
+      # POSIXlt can carry two additional seasonal abbreviations in tzone.
+      # Avoid Sys.timezone() here: it may launch a system probe per column.
+      zone <- attr(column, "tzone", exact = TRUE)
+      if (is.null(zone) || (is.character(zone) && !is.object(zone) && !isS4(zone))) {
+        zone <- if (length(zone)) .subset2(zone, 1L) else ""
+        if (identical(zone, "")) zone <- Sys.getenv("TZ")
+        header$timeZone <- header_text(zone, 100L)
+      }
+    }
     header$label <- header_text(attr(column, "label", exact = TRUE), 256L)
     if (is.null(header$label) && !is.null(labels)) {
       header$label <- header_text(.subset2(labels, j), 256L)
@@ -2586,7 +2597,7 @@ local({
     column <- .subset2(x, j)
     header <- column_header(fields[[j]], column, NULL, j)
     identical(guard[["type"]], header$type) && identical(guard[["storage"]], header$storage) &&
-      identical(guard[["format"]], header$format) &&
+      identical(guard[["format"]], header$format) && identical(guard[["timeZone"]], header$timeZone) &&
       identical(flag(guard[["nested"]]), nested_column(column))
   }
 
@@ -2979,7 +2990,7 @@ local({
         identical(if (is.null(actual)) "" else actual, if (is.null(wanted)) "" else wanted)
       }
       if (nchar(header$name, "bytes") > budget ||
-          !all(vapply(c("name", "type", "storage", "label", "format"), same, logical(1L))) ||
+          !all(vapply(c("name", "type", "storage", "label", "format", "timeZone"), same, logical(1L))) ||
           !identical(isTRUE(expected[["ambiguous"]]), isTRUE(header$ambiguous)) ||
           isTRUE(expected[["nested"]]) || index_field(expected[["length"]]) != 0L) next
       item <- tryCatch({

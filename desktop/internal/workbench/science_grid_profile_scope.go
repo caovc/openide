@@ -309,7 +309,7 @@ func gridProfileReadComplete(g *scienceGrid, req datasession.Request, table *dat
 	local, inWindow := queryPageColumn(page, p.absolute)
 	got := table.Columns[0]
 	if !inWindow || got.Name != local.Name || got.Type != local.Type || got.Storage != local.Storage ||
-		got.Format != local.Format || got.Label != local.Label || got.Nested != local.Nested {
+		got.Format != local.Format || got.TimeZone != local.TimeZone || got.Label != local.Label || got.Nested != local.Nested {
 		return false
 	}
 	switch scope {

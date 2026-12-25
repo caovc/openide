@@ -10,6 +10,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_time_zone_test.go",
+      "desktop/internal/workbench/science_grid_time_zone_visual_test.go",
       "desktop/internal/workbench/science_grid_export_options_test.go",
       "desktop/internal/workbench/science_grid_status_compact_test.go",
       "desktop/internal/workbench/science_grid_status_compact_visual_test.go",
@@ -110,6 +112,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_time_zone_test.go",
+      "desktop/internal/workbench/science_grid_time_zone_visual_test.go",
       "desktop/internal/workbench/science_grid_export_options_test.go",
       "desktop/internal/workbench/science_grid_status_compact_test.go",
       "desktop/internal/workbench/science_grid_status_compact_visual_test.go",
@@ -211,6 +215,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_time_zone_test.go",
+      "desktop/internal/workbench/science_grid_time_zone_visual_test.go",
       "desktop/internal/workbench/science_grid_export_options_test.go",
       "desktop/internal/workbench/science_grid_status_compact_test.go",
       "desktop/internal/workbench/science_grid_status_compact_visual_test.go",

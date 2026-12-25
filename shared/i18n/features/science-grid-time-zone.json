@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.timeZone.label",
+      "description": "Time zone used to display and filter this R timestamp column",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "zone": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.timeZone.session",
+      "description": "Shown for POSIX timestamps when R uses its local time zone",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.timeZone.label": "Time zone: {zone}",
+      "desktop.science.grid.timeZone.session": "R session default"
+    },
+    "zh-CN": {
+      "desktop.science.grid.timeZone.label": "时区：{zone}",
+      "desktop.science.grid.timeZone.session": "R 会话默认时区"
+    }
+  }
+}

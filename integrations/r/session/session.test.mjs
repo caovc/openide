@@ -738,7 +738,7 @@ test("table and View resolve metadata by position before slicing duplicate and t
     { name: "dup", type: "integer", label: "Study ID", format: "BEST8.", ambiguous: true },
     { name: "dup", type: "factor", storage: "integer", label: "组别", ambiguous: true },
     { name: "day", type: "Date", storage: "double", format: "YYMMDD10." },
-    { name: "seen", type: "POSIXct", storage: "double", format: "DATETIME20." },
+    { name: "seen", type: "POSIXct", storage: "double", timeZone: "UTC", format: "DATETIME20." },
     { name: "rank", type: "ordered", storage: "integer", format: "F1.0" },
     { name: "code", type: "character", format: "%9s" },
   ];
@@ -4374,6 +4374,48 @@ test("numeric and duration intervals validate offscreen bounds before returning 
     assert.equal(reply.table, undefined);
     if (i < 2 || i >= 5) assert.match(reply.error, /reversed/i);
   }
+});
+
+test("wall-time metadata, guarded reads and value selection follow the R column time zone", t => {
+  const { run } = fixture(t, "", { env: { TZ: "UTC" } });
+  const source = { op: "table", name: "events" };
+  const field = { name: "seen", type: "POSIXct", storage: "double", timeZone: "Asia/Shanghai" };
+  const guard = { column: 2, ...field };
+  const filter = { column: 2, op: "between", value: "2024-02-29 00:00:00", upper: "2024-02-29 23:59:59" };
+  const guarded = { ...source, columnGuards: [guard], filters: [filter], refresh: true };
+  const pinned = { ...source, columnLimit: 1, pinColumns: [{ column: 2, field }] };
+  const [setup, page, schema, values, both, last, pin, invalid, changed, next, rejected, unpinned] = run(
+    execute(`utc <- as.POSIXct("2024-02-28 16:00:00", tz="UTC") + c(0,86399,86400,NA_real_)
+      seen <- utc
+      attr(seen, "tzone") <- "Asia/Shanghai"
+      events <- data.frame(id=1:4, seen=seen, day=as.Date(seen, tz="Asia/Shanghai"), local=utc)
+      attr(events$local, "tzone") <- NULL
+      events$lt <- as.POSIXlt(seen, tz="Asia/Shanghai")`),
+    source, { ...source, op: "schema", stableOnly: true },
+    { ...source, op: "columnValues", valueColumn: 2 }, guarded,
+    { ...source, filters: [{ column: 2, op: "in", values: [filter.upper] }] }, pinned,
+    { ...source, filters: [{ column: 3, op: "eq", value: "2023-02-29" }] },
+    execute('Sys.setenv(TZ="America/New_York"); attr(events$seen, "tzone") <- "UTC"'),
+    source, guarded, pinned);
+  for (const r of [setup,page,schema,values,both,last,pin,changed,next,rejected,unpinned]) assert.ok(r.ok, r.error);
+  assert.deepEqual(page.table.columns[1], field);
+  assert.equal(page.table.columns[2].timeZone, undefined);
+  assert.equal(page.table.columns[3].timeZone, "UTC");
+  assert.equal(page.table.columns[4].timeZone, "Asia/Shanghai");
+  assert.deepEqual(schema.schema, page.table.columns);
+  assert.deepEqual(page.table.rows[0].slice(1), [filter.value, "2024-02-29", "2024-02-28 16:00:00", filter.value]);
+  assert.deepEqual(values.values, [filter.value, filter.upper, "2024-03-01 00:00:00"]);
+  assert.deepEqual(both.table.sourceRows, [1, 2]);
+  assert.deepEqual(last.table.sourceRows, [2]);
+  assert.deepEqual(pin.table.pinColumns[0].field, field);
+  assert.equal(invalid.ok, false);
+  assert.equal(next.table.columns[1].timeZone, "UTC");
+  assert.equal(next.table.columns[3].timeZone, "America/New_York");
+  assert.equal(next.table.rows[0][1], "2024-02-28 16:00:00");
+  assert.equal(next.table.rows[0][3], "2024-02-28 11:00:00");
+  assert.deepEqual(rejected.table.rejectedColumns, [2]);
+  assert.equal(rejected.table.total, 4);
+  assert.deepEqual(unpinned.table.pinColumns ?? [], []);
 });
 
 test("date comparisons reject impossible calendar dates and reversed bounds even on another page", t => {

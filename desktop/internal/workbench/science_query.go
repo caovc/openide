@@ -159,7 +159,7 @@ func (g *scienceGrid) refreshColumns() (guards []datasession.ColumnGuard, reject
 		}
 		guards = append(guards, datasession.ColumnGuard{
 			Paused: !gridActiveColumn(g.request, n),
-			Column: n, Name: col.Name, Type: col.Type, Storage: col.Storage, Format: col.Format, Nested: col.Nested,
+			Column: n, Name: col.Name, Type: col.Type, Storage: col.Storage, Format: col.Format, TimeZone: col.TimeZone, Nested: col.Nested,
 		})
 	}
 	return guards, rejected

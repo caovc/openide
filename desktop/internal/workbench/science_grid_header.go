@@ -158,6 +158,19 @@ func (a *App) scienceColumnIcon(col datasession.Column) (gfx.Icon, gfx.Color) {
 	return icons.Braces, a.colors.Subtle
 }
 
+// Use R's display zone, never the desktop's. Time-of-day fields and
+// unzoned SAS datetimes deliberately carry no implicit offset.
+func gridTimeZoneHint(lang i18n.Language, col datasession.Column) string {
+	zone := strings.TrimSpace(col.TimeZone)
+	if zone == "" {
+		if col.Type != "POSIXct" && col.Type != "POSIXlt" {
+			return ""
+		}
+		zone = i18n.Shared(lang, "desktop.science.grid.timeZone.session")
+	}
+	return i18n.SharedFormat(lang, "desktop.science.grid.timeZone.label", map[string]string{"zone": gridText(zone)})
+}
+
 func (a *App) scienceColumnTooltip(col datasession.Column) string {
 	lang := a.language()
 	lines := make([]string, 0, 7)
@@ -170,6 +183,9 @@ func (a *App) scienceColumnTooltip(col datasession.Column) string {
 	if col.Storage != "" && col.Storage != col.Type {
 		lines = append(lines, i18n.SharedFormat(lang, "desktop.science.grid.headers.storage", map[string]string{"kind": gridText(col.Storage)}))
 	}
+	if zone := gridTimeZoneHint(lang, col); zone != "" {
+		lines = append(lines, zone)
+	}
 	label := strings.TrimSpace(col.Label)
 	if label != "" && label != col.Name {
 		lines = append(lines, i18n.SharedFormat(lang, "desktop.science.grid.labelHint", map[string]string{"label": gridText(label)}))
@@ -181,7 +197,7 @@ func (a *App) scienceColumnTooltip(col datasession.Column) string {
 		lines = append(lines, i18n.SharedFormat(lang, "desktop.science.grid.bytesHint", map[string]string{"length": strconv.Itoa(col.Length)}))
 	}
 	if len(col.Name) > gridTextPreviewBytes || len(col.Type) > gridTextPreviewBytes ||
-		len(col.Storage) > gridTextPreviewBytes || len(label) > gridTextPreviewBytes || len(col.Format) > gridTextPreviewBytes {
+		len(col.Storage) > gridTextPreviewBytes || len(col.TimeZone) > gridTextPreviewBytes || len(label) > gridTextPreviewBytes || len(col.Format) > gridTextPreviewBytes {
 		lines = append(lines, i18n.Shared(lang, "desktop.science.grid.headers.shortened"))
 	}
 	return strings.Join(lines, "\n")
