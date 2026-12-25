@@ -25,6 +25,10 @@ func (a *App) drawScienceGrid(c ui.C, p *project, tab *scienceTableTab) {
 		return
 	}
 	a.scienceGridPage(c, g, s.busy, func(request datasession.Request) {
+		if request.CatalogToken != 0 && g.catalog.record != nil {
+			a.sendGridRecord(p, tab, request)
+			return
+		}
 		if request.Op == "columnProfile" || request.Op == "duplicateGroups" {
 			a.postGridAnalysis(p, tab, request)
 			return

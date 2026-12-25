@@ -15,6 +15,7 @@ var nextCatalogToken atomic.Uint64
 
 type gridCatalog struct {
 	columns []datasession.Column
+	record  *gridRecordRead
 	token   uint64
 	failed  bool
 	// A successful jump carries the column dictionary and viewport into
@@ -91,6 +92,11 @@ func (tab *scienceTableTab) receiveCatalog(req datasession.Request, r datasessio
 		return
 	}
 	g.catalog.token = 0
+	if read := g.catalog.record; read != nil {
+		g.catalog.record = nil
+		g.receiveRecordRead(read, req, r)
+		return
+	}
 	if !r.OK || r.Interrupted || r.Error != "" {
 		g.catalog.failed = true
 		return

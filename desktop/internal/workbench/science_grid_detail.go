@@ -23,6 +23,7 @@ type gridDetail struct {
 	originColumn  int
 	outside       bool
 	outsideNumber int
+	read          *gridRecordRead
 }
 
 // The inspector and cell menu share a sparse index of previews and drill
@@ -95,9 +96,10 @@ func (a *App) copyScienceCell(g *scienceGrid) {
 const gridDetailBytes = 16 << 10
 
 type gridTextPage struct {
-	view       textview.View
-	lines      textview.Strings
-	start, end int
+	view        textview.View
+	lines       textview.Strings
+	start, end  int
+	resetScroll bool
 }
 
 func (d *gridTextPage) load(value string, index int) {
@@ -112,7 +114,7 @@ func (d *gridTextPage) load(value string, index int) {
 	d.end = boundary((index + 1) * gridDetailBytes)
 	d.lines = strings.Split(value[d.start:d.end], "\n")
 	d.view = textview.View{}
-	d.view.ScrollTo(0)
+	d.resetScroll = true
 }
 
 func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
@@ -152,6 +154,9 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 			ui.TextField(c, &d.search, search, search).MinWidth(0).Grow(1).Tooltip(search)
 		})
 		row := g.currentRow()
+		if d.read != nil && (!g.recordReadCurrent(d.read) || a.project == nil || d.read.client != a.project.science.client) {
+			d.read = nil
+		}
 		fields := g.recordFields(d.search.Text())
 		d.fields.Label = func(i int) string {
 			if i < 0 || i >= len(fields) || fields[i].Column.Name == "" {
@@ -176,7 +181,14 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 				ui.Icon(line.C, icon).Size(14, 14).Color(ink).Shrink(0)
 				ui.Text(line.C, strconv.Itoa(field.Number)).Shrink(0).Color(a.colors.Subtle)
 				ui.Text(line.C, recordColumnName(lang, field.Column, field.Number)).WidthPercent(40).Shrink(1).Ellipsis().EllipsisTooltip(true)
-				shown, subtle := recordFieldShown(lang, field)
+				shownField := field
+				if r := d.read; !field.Loaded && r != nil && r.verified && r.number == field.Number {
+					shownField.Loaded, shownField.Missing = true, r.value == nil
+					if r.value != nil {
+						shownField.Value = *r.value
+					}
+				}
+				shown, subtle := recordFieldShown(lang, shownField)
 				if field.Loaded && !g.projected(field.Local) && g.showingValueLabels(field.Local) {
 					if display := g.Cell(row, field.Local); display != "" && display != g.missing {
 						shown, subtle = display, false
@@ -188,8 +200,12 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 				}
 			})
 		}).Scrollbars().Label(i18n.Shared(lang, "desktop.scienceGrid.fields")).FillWidth().HeightPercent(36).Shrink(1).MinHeight(0)
-		if selected := d.fields.Selected(); d.fields.Changed() && selected >= 0 && selected < len(fields) {
+		submitted, enter := d.fields.Submitted()
+		if selected := d.fields.Selected(); (d.fields.Changed() || enter && selected == submitted) && selected >= 0 && selected < len(fields) {
 			field := fields[selected]
+			if field.Loaded || d.outsideNumber != field.Number {
+				d.read = nil
+			}
 			if field.Loaded {
 				d.outside = false
 				d.outsideNumber = 0
@@ -211,9 +227,9 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 			}
 			if !found {
 				d.outside = false
+				d.read = nil
 			} else {
-				a.recordFieldHeading(c, field.Column, field.Number, nil)
-				ui.Text(c, i18n.Shared(lang, "desktop.science.grid.record.unloaded")).PadX(8).FillWidth().Color(a.colors.Subtle).Ellipsis()
+				a.gridRecordValue(c.Part("external"), g, field, enter && submitted == d.fields.Selected(), busy, send)
 				return
 			}
 		}
@@ -287,7 +303,16 @@ func (a *App) gridPagedText(c ui.C, d *gridTextPage, value, label string, spans 
 		Selection: a.colors.Selection, Copy: a.copyMenuText, Spans: spans,
 	}
 	spec.Font.Color = a.colors.Text
-	d.view.Declare(c.Part("value"), spec).FillWidth().Grow(1).Shrink(1).MinHeight(0)
+	box := d.view.Declare(c.Part("value"), spec).FillWidth().Grow(1).Shrink(1).MinHeight(0)
+	if d.resetScroll {
+		d.resetScroll = false
+		// View.ScrollTo centers a line, clipping half the first line when
+		// the viewport has not been measured yet. Reset the pixel offset.
+		if state := box.ScrollState(); state.Offset != 0 {
+			state.ScrollTo(0)
+			c.Canvas().RequestFrame()
+		}
+	}
 }
 
 func recordColumnName(lang i18n.Language, col datasession.Column, number int) string {

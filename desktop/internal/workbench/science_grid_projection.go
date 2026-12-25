@@ -57,6 +57,10 @@ func (g *scienceGrid) projected(local int) bool {
 // A new read always builds its own bounded list. No projection is sent
 // for another table, an export, or a bridge without explicit support.
 func (g *scienceGrid) addColumnPins(req *datasession.Request) {
+	if req.CatalogToken != 0 && req.CatalogToken == g.catalog.token && g.catalog.record != nil {
+		// This single-record read carries its own verification fields.
+		return
+	}
 	req.PinColumns = nil
 	if g.page == nil || g.page.PinVersion != 1 || g.page.Name != req.Name || g.page.PreviewID != req.PreviewID ||
 		req.Op != "table" && req.Op != "refreshTable" || req.ExportWindow || req.ExportStart {

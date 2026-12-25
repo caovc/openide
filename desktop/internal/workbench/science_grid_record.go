@@ -123,6 +123,7 @@ func (g *scienceGrid) stepRecord(delta int) bool {
 	if column < 1 || column >= len(g.columns) {
 		column = 1
 	}
+	g.detail.read = nil
 	outside, number := g.detail.outside, g.detail.outsideNumber
 	g.startCells(next, column, true)
 	g.detail.outside, g.detail.outsideNumber = outside, number
@@ -133,6 +134,7 @@ func (g *scienceGrid) stepRecord(delta int) bool {
 func (g *scienceGrid) closeDetail() {
 	row, column := g.detail.originRow, g.detail.originColumn
 	g.inspecting = false
+	g.detail.read = nil
 	g.detail.outside = false
 	g.detail.outsideNumber = 0
 	if g.page == nil || column < 1 || row < 0 || row >= g.Len() || column >= len(g.columns) || g.projected(column) && !g.columnShown(column) {
