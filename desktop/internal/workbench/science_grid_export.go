@@ -236,10 +236,13 @@ func (s *gridSelection) save(ctx context.Context, path string, delimiter rune, h
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	if missing {
-		return documentio.WriteMissingText(path, documentio.Bytes(value), limit)
+	// A tab can close or lose its source while the staged file is being
+	// synced. Check the same cancellation token immediately before install.
+	var expected documentio.Baseline
+	if !missing {
+		expected = documentio.Bytes(baseline)
 	}
-	return documentio.WriteGuardedText(path, documentio.Bytes(value), documentio.Bytes(baseline), nil, limit)
+	return documentio.WriteAtomicText(ctx, path, documentio.Bytes(value), expected, limit)
 }
 
 func (a *App) exportScienceRows(g *scienceGrid, delimiter rune) {
