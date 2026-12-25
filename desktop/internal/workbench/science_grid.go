@@ -38,6 +38,7 @@ type scienceGrid struct {
 	state               ui.TableState
 	selected            ui.Selection
 	occurrenceRows      []int
+	occurrenceBase      int // original selection size before adding matches
 	catalog             gridCatalog
 	find                gridFind
 	aggregate           gridAggregate

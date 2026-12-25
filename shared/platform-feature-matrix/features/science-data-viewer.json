@@ -10,6 +10,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_occurrences_session_test.go",
+      "desktop/internal/workbench/science_grid_occurrences_batch_test.go",
       "desktop/internal/workbench/science_grid_record_index_test.go",
       "desktop/internal/workbench/science_grid_overview_index_test.go",
       "desktop/internal/workbench/science_grid_status_toggle_test.go",
@@ -141,6 +143,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_occurrences_session_test.go",
+      "desktop/internal/workbench/science_grid_occurrences_batch_test.go",
       "desktop/internal/workbench/science_grid_record_index_test.go",
       "desktop/internal/workbench/science_grid_overview_index_test.go",
       "desktop/internal/workbench/science_grid_status_toggle_test.go",
@@ -272,6 +276,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_occurrences_session_test.go",
+      "desktop/internal/workbench/science_grid_occurrences_batch_test.go",
       "desktop/internal/workbench/science_grid_record_index_test.go",
       "desktop/internal/workbench/science_grid_overview_index_test.go",
       "desktop/internal/workbench/science_grid_status_toggle_test.go",
