@@ -653,16 +653,35 @@ local({
   # children pages stop at 100 rows. Search may look further, but not past
   # the largest list the browser can already address one page at a time.
   object_find_limit <- 100000L
-  object_path <- function(path) {
-    if (is.null(path)) return(integer())
+  object_path <- function(path, members = NULL) {
+    if (is.null(path)) path <- list()
     if (!is.list(path) || !is.null(names(path)) || length(path) > object_depth) {
       stop("Invalid object path")
     }
-    vapply(path, function(index) {
+    positions <- vapply(path, function(index) {
       value <- index_field(index)
       if (value == 0L) stop("Expected a one-based object position")
       value
     }, integer(1L))
+    if (!is.null(members)) {
+      if (!is.list(members) || !is.null(names(members)) || length(members) != length(path)) {
+        stop("Invalid object members")
+      }
+      keys <- vapply(members, function(key) {
+        if (!is.character(key) || length(key) != 1L || is.na(key) || Encoding(key) == "bytes" ||
+            !validUTF8(key) || nchar(key, "bytes") > 10001L ||
+            (nzchar(key) && (!startsWith(key, "@") || nchar(key) == 1L))) {
+          stop("Invalid object member")
+        }
+        enc2utf8(key)
+      }, character(1L))
+      if (any(nzchar(keys))) attr(positions, "members") <- keys
+    }
+    positions
+  }
+  path_members <- function(path) {
+    keys <- attr(path, "members", exact = TRUE)
+    if (is.null(keys)) rep("", length(path)) else keys
   }
 
   system_names <- c(".Last.value", ".Random.seed")
@@ -878,8 +897,32 @@ local({
     length(unclass(x))
   }
 
+  # Only stored slots are safe to browse. Enumerating class definitions or
+  # synthesizing .Data can load a namespace or invoke a user-defined method.
+  # Keep the exact name separately from the shortened label and the position.
+  object_members <- function(x) {
+    if (!isS4(x)) return(NULL)
+    slots <- names(attributes(x))
+    valid <- !is.na(slots) & nzchar(slots) & Encoding(slots) != "bytes" & validEnc(slots) &
+      !slots %in% c("class", ".Data", ".S3Class", ".xData", ".Environment")
+    slots <- enc2utf8(slots[valid])
+    slots <- slots[nchar(slots, "bytes") <= 10000L]
+    if (!length(slots)) return(character())
+    paste0("@", slots)
+  }
+  object_member_value <- function(x, key) {
+    # The non-generic slot accessor decodes a stored NULL correctly.
+    methods::slot(x, substring(key, 2L))
+  }
+  object_member_row <- function(x, key, depth) {
+    item <- object_summary(shorten(key, 256L), object_member_value(x, key), depth)
+    item$member <- key
+    item
+  }
+
   child_count <- function(x, shape = object_shape(x)) {
-    if (isS4(x) || length(shape) == 2L) return(0L)
+    if (isS4(x)) return(length(object_members(x)))
+    if (length(shape) == 2L) return(0L)
     if (typeof(x) == "list") return(object_length(x))
     if (is.atomic(x) && !is.object(x) && is.null(shape)) {
       n <- length(x)
@@ -892,9 +935,18 @@ local({
     item <- read_binding(env, name)
     if (!is.null(item$binding)) stop("Evaluate this binding first")
     value <- item$value
-    for (i in path) {
-      if (i > child_count(value)) stop("Object changed. Refresh variables.")
-      value <- .subset2(value, i)
+    keys <- path_members(path)
+    for (step in seq_along(path)) {
+      i <- path[[step]]
+      key <- keys[[step]]
+      members <- object_members(value)
+      if (is.null(members)) {
+        if (nzchar(key) || i > child_count(value)) stop("Object changed. Refresh variables.")
+        value <- .subset2(value, i)
+      } else {
+        if (i > length(members) || !identical(key, members[[i]])) stop("Object changed. Refresh variables.")
+        value <- object_member_value(value, key)
+      }
     }
     value
   }
@@ -930,6 +982,11 @@ local({
       result$type <- shorten(.subset2(class(x), 1L), 100L)
       if (isS4(x)) {
         result$kind <- "s4"
+        if (depth < object_depth) result$childCount <- child_count(x)
+        if (result$childCount > 0L) {
+          result$summary <- paste0("[", result$childCount, "]")
+          result$searchDescendants <- TRUE
+        }
         return(result)
       }
       shape <- object_shape(x)
@@ -1050,11 +1107,16 @@ local({
     limit <- index_field(request$limit, 50L, 100L)
     x <- object_value(name, path, env)
     n <- child_count(x)
+    members <- object_members(x)
     labels <- attr(x, "names", exact = TRUE)
     lapply(offset + seq_len(min(limit, max(n - offset, 0L))), function(i) {
-      label <- if (!is.null(labels)) .subset2(labels, i)
-      if (is.null(label) || is.na(label) || !nzchar(label)) label <- paste0("[[", i, "]]")
-      item <- object_summary(shorten(label, 256L), .subset2(x, i), length(path) + 1L)
+      if (!is.null(members)) {
+        item <- object_member_row(x, members[[i]], length(path) + 1L)
+      } else {
+        label <- if (!is.null(labels)) .subset2(labels, i)
+        if (is.null(label) || is.na(label) || !nzchar(label)) label <- paste0("[[", i, "]]")
+        item <- object_summary(shorten(label, 256L), .subset2(x, i), length(path) + 1L)
+      }
       if (!identical(env, .GlobalEnv) || name %in% system_names) item$builtin <- TRUE
       item
     })
@@ -1076,13 +1138,13 @@ local({
     shown
   }
 
-  # Descend only through list storage, including data frames. A vector
-  # contributes its own display summary, never a scan of its individual
-  # cells. Environments, language objects and S4 slots stay opaque.
+  # Descend through list storage (including data frames) and stored slots.
+  # A vector contributes its summary, never a scan of its individual cells.
+  # Environments and language objects stay opaque.
   object_find_recursive <- function(request, x, path, needle, builtin) {
     offset <- index_field(request[["offset"]], 0L, object_find_limit - 1L)
     limit <- index_field(request[["limit"]], 50L, 50L)
-    if (typeof(x) != "list" || isS4(x)) stop("Select a list or data frame to search its descendants")
+    if (typeof(x) != "list" && !isS4(x)) stop("Select a list, data frame or S4 object to search its descendants")
     matched <- scanned <- used <- 0L
     truncated <- depth_limited <- FALSE
     matches <- paths <- list()
@@ -1096,8 +1158,9 @@ local({
     basic_types <- c(integer = "integer", double = "numeric", logical = "logical", list = "list")
     basic_hits <- vapply(basic_types, hit, logical(1L))
     null_hit <- hit("NULL")
-    walk <- function(node, positions, ancestors) {
+    walk <- function(node, positions, ancestors, keys) {
       depth <- length(positions) + 1L
+      members <- object_members(node)
       n <- child_count(node)
       end <- 0L
       for (i in seq_len(n)) {
@@ -1111,13 +1174,14 @@ local({
           start <- i - 1L
           size <- min(256L, n - start, object_find_limit - scanned)
           end <- start + size
-          labels <- object_find_names(node, size, start)
+          labels <- if (is.null(members)) object_find_names(node, size, start) else members[start + seq_len(size)]
           folded <- chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", labels)
           name_hits <- grepl(needle, folded, fixed = TRUE)
         }
         scanned <<- scanned + 1L
         label <- labels[[i - start]]
-        value <- .subset2(node, i)
+        key <- if (is.null(members)) "" else members[[i]]
+        value <- if (is.null(members)) .subset2(node, i) else object_member_value(node, key)
         item <- NULL
         found <- name_hits[[i - start]]
         if (!found) {
@@ -1143,21 +1207,24 @@ local({
             item$name <- shorten(label, 256L)
             item$position <- i
             if (builtin) item$builtin <- TRUE
+            if (nzchar(key)) item$member <- key
             matches[[used]] <<- item
-            paths[[used]] <<- list(path = as.list(c(positions, i)), ancestors = as.list(ancestors))
+            trace <- list(path = as.list(c(positions, i)), ancestors = as.list(ancestors))
+            if (nzchar(key) || any(nzchar(keys))) trace$members <- as.list(c(keys, key))
+            paths[[used]] <<- trace
           }
         }
-        if (typeof(value) != "list" || isS4(value) || !child_count(value)) next
+        if ((typeof(value) != "list" && !isS4(value)) || !child_count(value)) next
         if (depth >= object_depth) {
           depth_limited <<- TRUE
         } else {
-          walk(value, c(positions, i), c(ancestors, shorten(label, 80L)))
+          walk(value, c(positions, i), c(ancestors, shorten(label, 80L)), c(keys, key))
           if (truncated) return(invisible(NULL))
         }
       }
       invisible(NULL)
     }
-    walk(x, path, character())
+    walk(x, path, character(), path_members(path))
     result <- list(recursive = TRUE, childCount = child_count(x), scanned = scanned,
                    matched = matched, matches = matches, paths = paths)
     if (truncated) result$truncated <- TRUE
@@ -1192,7 +1259,8 @@ local({
     n <- child_count(x)
     truncated <- n > object_find_limit
     scanned <- if (truncated) object_find_limit else n
-    shown <- object_find_names(x, scanned)
+    members <- object_members(x)
+    shown <- if (is.null(members)) object_find_names(x, scanned) else members[seq_len(scanned)]
     folded <- chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", shown)
     name_hits <- if (length(folded)) which(grepl(needle, folded, fixed = TRUE)) else integer()
     selected <- rep(FALSE, scanned)
@@ -1206,7 +1274,7 @@ local({
       depth <- length(path) + 1L
       for (i in seq_len(scanned)) {
         if (selected[[i]]) next
-        value <- .subset2(x, i)
+        value <- if (is.null(members)) .subset2(x, i) else object_member_value(x, members[[i]])
         # A long list of missing elements has one fixed display.
         if (is.null(value)) {
           if (grepl(needle, "null", fixed = TRUE)) selected[[i]] <- TRUE
@@ -1223,7 +1291,8 @@ local({
     depth <- length(path) + 1L
     builtin <- !identical(env, .GlobalEnv) || name %in% system_names
     matches <- lapply(page, function(i) {
-      item <- object_summary(shorten(shown[[i]], 256L), .subset2(x, i), depth)
+      item <- if (is.null(members)) object_summary(shorten(shown[[i]], 256L), .subset2(x, i), depth) else
+        object_member_row(x, members[[i]], depth)
       item$position <- i
       if (builtin) item$builtin <- TRUE
       item
@@ -2058,7 +2127,12 @@ local({
     } else {
       expr <- paste0("base::get(", r_quote(root), ", envir = base::globalenv())")
     }
-    for (index in anchor$path) expr <- paste0(expr, "[[", index, "L]]")
+    keys <- path_members(anchor$path)
+    for (step in seq_along(anchor$path)) {
+      key <- keys[[step]]
+      expr <- if (nzchar(key)) paste0("methods::slot(", expr, ", ", r_quote(substring(key, 2L)), ")") else
+        paste0(expr, "[[", anchor$path[[step]], "L]]")
+    }
     expr
   }
   query_kind <- function(column) {
@@ -7883,7 +7957,7 @@ local({
     }
     name <- text_field(request[["name"]])
     query <- text_field(request$query)
-    path <- object_path(request[["objectPath"]])
+    path <- object_path(request[["objectPath"]], request[["objectMembers"]])
     label <- text_field(request[["environment"]], required = "environment" %in% names(request))
     env <- .GlobalEnv
     preview_id <- text_field(request[["previewID"]])
@@ -8020,7 +8094,11 @@ local({
           # snapshot even if the containing list changes between requests.
           value <- object_value(name, path, env)
           request$name <- if (nzchar(label)) paste0(label, "::", name) else name
-          if (length(path)) request$name <- paste0(request$name, paste0("[[", path, "]]", collapse = ""))
+          keys <- path_members(path)
+          for (step in seq_along(path)) {
+            part <- if (nzchar(keys[[step]])) shorten(keys[[step]], 256L) else paste0("[[", path[[step]], "]]")
+            request$name <- paste0(request$name, part)
+          }
           request$previewID <- as.character(reply$id)
           reply$table <<- table_page(request, value)
           # Keep the binding and positions. The display name is not code.

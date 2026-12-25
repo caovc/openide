@@ -99,7 +99,7 @@ func (g *scienceGrid) duplicateGroupsRequest() (datasession.Request, bool) {
 	req := datasession.Request{
 		Op: "duplicateGroups", Name: page.Name, PreviewID: page.PreviewID,
 		KeyColumns: append([]int(nil), scan.keys...), DuplicateToken: scan.token,
-		Environment: g.request.Environment, ObjectPath: append([]int(nil), g.request.ObjectPath...),
+		Environment: g.request.Environment, ObjectPath: append([]int(nil), g.request.ObjectPath...), ObjectMembers: append([]string(nil), g.request.ObjectMembers...),
 		StableOnly: true, Silent: true,
 	}
 	if scan.scope == gridProfileScopeMatches {

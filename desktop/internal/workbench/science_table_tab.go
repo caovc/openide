@@ -137,7 +137,7 @@ func scienceTableRequest(page *datasession.Table, req datasession.Request) datas
 	req.Name, req.PreviewID = page.Name, page.PreviewID
 	if page.PreviewID != "" {
 		// Continue paging a pinned value even after leaving its package.
-		req.Environment, req.ObjectPath, req.ObjectKey = "", nil, 0
+		req.Environment, req.ObjectPath, req.ObjectMembers, req.ObjectKey = "", nil, nil, 0
 	}
 	return req
 }

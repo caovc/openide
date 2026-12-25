@@ -102,6 +102,7 @@ type Request struct {
 	WorkspacePort    int           `json:"workspacePort,omitempty"`
 	WorkspaceReplace bool          `json:"workspaceReplace,omitempty"`
 	ObjectPath       []int         `json:"objectPath,omitempty"`
+	ObjectMembers    []string      `json:"objectMembers,omitempty"` // Exact keys parallel ObjectPath. Empty strings denote positions.
 	Recursive        bool          `json:"recursive,omitempty"`
 	DrillToken       string        `json:"drillToken,omitempty"`
 	DrillPath        []DrillStep   `json:"drillPath,omitempty"`
@@ -503,6 +504,7 @@ type ObjectFind struct {
 type ObjectFindPath struct {
 	Path      []int    `json:"path"`
 	Ancestors []string `json:"ancestors"`
+	Members   []string `json:"members,omitempty"`
 }
 
 type Object struct {
@@ -521,7 +523,9 @@ type Object struct {
 	Binding    string `json:"binding,omitempty"`
 	// Position is the 1-based child index from objectFind. Other replies leave it at zero.
 	Position int `json:"position,omitempty"`
-	// SearchDescendants identifies traversable list storage regardless of class.
+	// Member is an exact named step, independent of the shortened display name.
+	Member string `json:"member,omitempty"`
+	// SearchDescendants identifies traversable storage regardless of class.
 	SearchDescendants bool `json:"searchDescendants,omitempty"`
 }
 

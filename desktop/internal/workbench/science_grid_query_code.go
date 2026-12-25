@@ -22,7 +22,7 @@ func (g *scienceGrid) queryCodeRequest(preview bool) (datasession.Request, bool)
 	return datasession.Request{
 		Op: "queryCode", Silent: true, QueryToken: g.queryCodeToken,
 		Name: g.page.Name, PreviewID: g.page.PreviewID,
-		Environment: g.request.Environment, ObjectPath: slices.Clone(g.request.ObjectPath),
+		Environment: g.request.Environment, ObjectPath: slices.Clone(g.request.ObjectPath), ObjectMembers: slices.Clone(g.request.ObjectMembers),
 		Query: g.request.Query, Filters: cloneQueryFilters(g.request.Filters),
 		SortColumn: g.request.SortColumn, Descending: g.request.Descending,
 		SortKeys: slices.Clone(g.request.SortKeys),

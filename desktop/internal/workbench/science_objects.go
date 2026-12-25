@@ -44,13 +44,14 @@ type scienceObjectRow struct {
 	item          *datasession.Object
 	root          string
 	path          []int
+	members       []string
 	key           int
 	offset, count int
 	found         bool // Temporary search hit or a descendant expanded beneath it.
 }
 
 func (r scienceObjectRow) request(op string) datasession.Request {
-	return datasession.Request{Op: op, Environment: r.environment, Name: r.root, ObjectPath: r.path, ObjectKey: r.key}
+	return datasession.Request{Op: op, Environment: r.environment, Name: r.root, ObjectPath: r.path, ObjectMembers: r.members, ObjectKey: r.key}
 }
 
 func (v *scienceObjectCatalog) newRow(root string, path []int, item *datasession.Object) scienceObjectRow {
@@ -203,8 +204,13 @@ func (v *scienceObjectCatalog) receive(req datasession.Request, r datasession.Re
 		return
 	}
 	parent := v.rows[i]
-	if parent.environment != req.Environment || parent.root != req.Name || !slices.Equal(parent.path, req.ObjectPath) {
+	if !parent.matchesPath(req) {
 		return
+	}
+	for j := range r.Children {
+		if !parent.validChild(r.Children[j].Member) {
+			return
+		}
 	}
 	v.collapse(i)
 	if len(r.Children) == 0 {
@@ -218,7 +224,7 @@ func (v *scienceObjectCatalog) receive(req datasession.Request, r datasession.Re
 			continue
 		}
 		open++
-		if row.root == parent.root && len(row.path) < len(parent.path) && slices.Equal(row.path, parent.path[:len(row.path)]) {
+		if row.root == parent.root && len(row.path) < len(parent.path) && row.ancestorOf(parent.path, parent.members) {
 			continue
 		}
 		if oldest < 0 || row.key < v.rows[oldest].key {
@@ -232,8 +238,7 @@ func (v *scienceObjectCatalog) receive(req datasession.Request, r datasession.Re
 	v.rows[i].offset, v.rows[i].count = req.Offset, len(r.Children)
 	children := make([]scienceObjectRow, len(r.Children))
 	for j := range r.Children {
-		path := append(slices.Clip(parent.path), req.Offset+j+1)
-		children[j] = v.newRow(parent.root, path, &r.Children[j])
+		children[j] = v.childRow(parent, req.Offset+j+1, &r.Children[j])
 		children[j].found = parent.found
 	}
 	v.rows = slices.Insert(v.rows, i+1, children...)

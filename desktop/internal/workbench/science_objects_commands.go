@@ -14,7 +14,7 @@ func (a *App) useScienceObjectReference(p *project, row scienceObjectRow, insert
 	if p == nil || p != a.project || p.science.active() != &integrations.R || p.science.panels.objects.environment != row.environment {
 		return
 	}
-	code := scienceObjectReference(row.environment, row.root, row.path)
+	code := row.reference()
 	if code == "" {
 		return
 	}
@@ -45,19 +45,37 @@ func (a *App) useScienceObjectReference(p *project, row scienceObjectRow, insert
 	a.selectScienceTool(p, itemScience)
 }
 
+// Tree actions run after the frame that scheduled them. A new session or
+// snapshot may already occupy the same position, even in the same project.
+func (a *App) afterScienceObject(p *project, row scienceObjectRow, action func()) func() {
+	s := &p.science
+	client, generation := s.client, s.rGeneration
+	return func() {
+		if a.project != p || a.closingProject || s.client != client || s.rGeneration != generation {
+			return
+		}
+		v := &s.panels.objects
+		items := v.items(s)
+		if len(items) == 0 || len(v.snapshot) != len(items) || &v.snapshot[0] != &items[0] || !v.currentRow(row) {
+			return
+		}
+		action()
+	}
+}
+
 func (a *App) scienceObjectMenu(c ui.C, p *project, name ui.Box, row scienceObjectRow) {
 	ui.ContextMenu(c, name, func(menu *ui.MenuItems) {
 		p.science.panels.objects.selected = row.key
 		lang := a.language()
 		menu.WidthRange(180, 290)
-		invalid := scienceObjectReference(row.environment, row.root, row.path) == ""
+		invalid := row.reference() == ""
 		if menu.Item(i18n.Shared(lang, "desktop.science.objects.copyExpression")).Icon(icons.Copy).Disabled(invalid).Clicked() {
-			c.After(func() { a.useScienceObjectReference(p, row, false, surfaceContextMenu) })
+			c.After(a.afterScienceObject(p, row, func() { a.useScienceObjectReference(p, row, false, surfaceContextMenu) }))
 		}
 		editor := p.science.panels.prompt.GetEditor()
 		if menu.Item(i18n.Shared(lang, "desktop.science.objects.insertExpression")).Icon(icons.TextCursorInput).
 			Disabled(invalid || editor != nil && editor.CompositionActive()).Clicked() {
-			c.After(func() { a.useScienceObjectReference(p, row, true, surfaceContextMenu) })
+			c.After(a.afterScienceObject(p, row, func() { a.useScienceObjectReference(p, row, true, surfaceContextMenu) }))
 		}
 	})
 }
@@ -66,17 +84,17 @@ func (a *App) scienceObjectReferenceBar(c ui.C, p *project, row scienceObjectRow
 	lang := a.language()
 	ui.Divider(c)
 	ui.Row(c.Part("expression")).FillWidth().Height(logToolbarHeight).Shrink(0).PadX(8).Items(ui.Center).Gap(4).Children(func() {
-		code := scienceObjectReference(row.environment, row.root, row.path)
+		code := row.reference()
 		ui.Text(c, code).Mono().Grow(1).Basis(0).MinWidth(0).Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
 		copyLabel := i18n.Shared(lang, "desktop.science.objects.copyExpression")
 		if _, clicked := a.toolIconButton(c.Part("copy-expression"), copyLabel, icons.Copy, false, code == ""); clicked {
-			c.After(func() { a.useScienceObjectReference(p, row, false, surfaceButton) })
+			c.After(a.afterScienceObject(p, row, func() { a.useScienceObjectReference(p, row, false, surfaceButton) }))
 		}
 		editor := p.science.panels.prompt.GetEditor()
 		disabled := code == "" || editor != nil && editor.CompositionActive()
 		insertLabel := i18n.Shared(lang, "desktop.science.objects.insertExpression")
 		if _, clicked := a.toolIconButton(c.Part("insert-expression"), insertLabel, icons.TextCursorInput, false, disabled); clicked {
-			c.After(func() { a.useScienceObjectReference(p, row, true, surfaceButton) })
+			c.After(a.afterScienceObject(p, row, func() { a.useScienceObjectReference(p, row, true, surfaceButton) }))
 		}
 	})
 }

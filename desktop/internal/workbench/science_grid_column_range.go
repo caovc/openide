@@ -65,7 +65,7 @@ func (g *scienceGrid) newColumnRangeRequest(r *gridColumnRange, absolute int) da
 	return datasession.Request{
 		Op: "columnRange", Name: g.page.Name, PreviewID: g.page.PreviewID,
 		RangeColumn: absolute, RangeToken: r.token,
-		Environment: g.request.Environment, ObjectPath: append([]int(nil), g.request.ObjectPath...),
+		Environment: g.request.Environment, ObjectPath: append([]int(nil), g.request.ObjectPath...), ObjectMembers: append([]string(nil), g.request.ObjectMembers...),
 		StableOnly: true, Silent: true,
 	}
 }

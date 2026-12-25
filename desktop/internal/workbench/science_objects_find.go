@@ -93,7 +93,7 @@ func (v *scienceObjectCatalog) dropFound() {
 
 func (parent scienceObjectRow) contains(row scienceObjectRow) bool {
 	return parent.root == row.root && parent.environment == row.environment &&
-		len(row.path) >= len(parent.path) && slices.Equal(row.path[:len(parent.path)], parent.path)
+		parent.ancestorOf(row.path, row.members)
 }
 
 func (v *scienceObjectCatalog) objectFindParent() (scienceObjectRow, bool) {
@@ -136,6 +136,7 @@ func (v *scienceObjectCatalog) objectFindParent() (scienceObjectRow, bool) {
 func (parent scienceObjectRow) findRequest(query string, offset int) datasession.Request {
 	req := parent.request("objectFind")
 	req.ObjectPath = slices.Clone(parent.path)
+	req.ObjectMembers = slices.Clone(parent.members)
 	req.Query, req.Offset, req.Limit = query, offset, scienceObjectPage
 	req.Silent = true
 	req.FindToken = scienceObjectFindToken.Add(1)
@@ -227,7 +228,7 @@ func (v *scienceObjectCatalog) acceptObjectFind(req datasession.Request, reply d
 		return false
 	}
 	parent := v.rows[index]
-	if parent.root != req.Name || parent.environment != req.Environment || !slices.Equal(parent.path, req.ObjectPath) ||
+	if !parent.matchesPath(req) ||
 		!req.Recursive && !parent.namesPastPage() {
 		v.resetObjectFind()
 		return false
@@ -258,7 +259,7 @@ func (v *scienceObjectCatalog) acceptObjectFind(req datasession.Request, reply d
 	for i := range found.Matches {
 		match := &found.Matches[i]
 		pos := match.Position
-		if match.Name == "" || pos < 1 || pos > min(found.ChildCount, scienceObjectFindLimit) || v.findPositions[pos] ||
+		if match.Name == "" || !parent.validChild(match.Member) || pos < 1 || pos > min(found.ChildCount, scienceObjectFindLimit) || v.findPositions[pos] ||
 			v.findOffset >= v.findMatched {
 			continue
 		}
@@ -266,7 +267,7 @@ func (v *scienceObjectCatalog) acceptObjectFind(req datasession.Request, reply d
 		if pos > parent.offset && pos <= parent.offset+parent.count {
 			continue
 		}
-		row := v.newRow(parent.root, append(slices.Clip(parent.path), pos), match)
+		row := v.childRow(parent, pos, match)
 		row.found = true
 		if pos <= parent.offset {
 			before = append(before, row)

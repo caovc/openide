@@ -76,7 +76,7 @@ func (g *scienceGrid) recordReadRequest(client *datasession.Client) (datasession
 	base := g.request
 	req := datasession.Request{
 		Op: "table", Name: page.Name, PreviewID: page.PreviewID, Silent: true, StableOnly: true,
-		Environment: base.Environment, ObjectPath: slices.Clone(base.ObjectPath), ObjectKey: base.ObjectKey,
+		Environment: base.Environment, ObjectPath: slices.Clone(base.ObjectPath), ObjectMembers: slices.Clone(base.ObjectMembers), ObjectKey: base.ObjectKey,
 		Query: base.Query, Filters: cloneQueryFilters(base.Filters), SortColumn: base.SortColumn, Descending: base.Descending, SortKeys: slices.Clone(base.SortKeys),
 		Offset: page.Offset + row, Limit: 1, ColumnOffset: n - 1, ColumnLimit: 1,
 	}

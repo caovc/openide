@@ -159,6 +159,7 @@ func (f scienceObjectFilter) matches(item *datasession.Object, needle string) bo
 		return false
 	}
 	return needle == "" || strings.Contains(strings.ToLower(item.Name), needle) ||
+		item.Member != "" && item.Member != item.Name && strings.Contains(strings.ToLower(item.Member), needle) ||
 		strings.Contains(strings.ToLower(item.Type), needle) ||
 		strings.Contains(strings.ToLower(item.Summary), needle)
 }

@@ -73,7 +73,7 @@ func (g *scienceGrid) columnProfileRequest() (datasession.Request, bool) {
 	req := datasession.Request{
 		Op: "columnProfile", Name: page.Name, PreviewID: page.PreviewID,
 		ProfileColumn: p.absolute, ColumnToken: m.token,
-		Environment: g.request.Environment, ObjectPath: slices.Clone(g.request.ObjectPath),
+		Environment: g.request.Environment, ObjectPath: slices.Clone(g.request.ObjectPath), ObjectMembers: slices.Clone(g.request.ObjectMembers),
 		StableOnly: true, Silent: true,
 	}
 	if m == &p.matched {

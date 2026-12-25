@@ -69,7 +69,7 @@ func (v *scienceObjectCatalog) acceptEnvironment(req datasession.Request, r data
 	}
 	item := r.ResolvedObject
 	if req.Op != "resolveObject" || v.environment != req.Environment || item == nil ||
-		!item.Builtin || item.Binding != "" || req.Name != item.Name || len(req.ObjectPath) != 0 {
+		!item.Builtin || item.Binding != "" || req.Name != item.Name || len(req.ObjectPath) != 0 || len(req.ObjectMembers) != 0 {
 		return
 	}
 	for _, row := range v.rows {

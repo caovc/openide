@@ -64,7 +64,7 @@ func exportScienceResultWithOptions(ctx context.Context, path string, source *da
 	}
 	if source == nil || source.Stale || source.QueryVersion != 1 || len(source.RejectedColumns) > 0 ||
 		source.Name == "" || req.Op != "table" || req.Name != source.Name || req.PreviewID != source.PreviewID ||
-		req.Environment != "" || len(req.ObjectPath) != 0 || req.AgentCall != "" ||
+		req.Environment != "" || len(req.ObjectPath) != 0 || len(req.ObjectMembers) != 0 || req.AgentCall != "" ||
 		source.Total < 0 || source.TotalColumns < 1 || source.SourceTotal != nil && *source.SourceTotal < source.Total ||
 		source.Offset < 0 || source.Offset > source.Total-len(source.Rows) ||
 		source.ColumnOffset < 0 || source.ColumnOffset > source.TotalColumns-len(source.Columns) ||

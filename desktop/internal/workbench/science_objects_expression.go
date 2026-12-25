@@ -39,8 +39,12 @@ func scienceObjectRootIn(name, envir string) string {
 }
 
 func scienceObjectLookup(name, envir string) string {
+	return "base::get(" + scienceObjectQuoted(name) + ", envir = " + envir + ", inherits = FALSE)"
+}
+
+func scienceObjectQuoted(name string) string {
 	var code strings.Builder
-	code.WriteString("base::get(\"")
+	code.WriteByte('"')
 	for _, r := range name {
 		switch {
 		case r == '"' || r == '\\':
@@ -54,9 +58,7 @@ func scienceObjectLookup(name, envir string) string {
 			fmt.Fprintf(&code, "\\U%08x", r)
 		}
 	}
-	code.WriteString("\", envir = ")
-	code.WriteString(envir)
-	code.WriteString(", inherits = FALSE)")
+	code.WriteByte('"')
 	return code.String()
 }
 

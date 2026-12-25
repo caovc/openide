@@ -142,7 +142,7 @@ func (g *scienceGrid) profileColumnRequest(scope gridProfileScope, sas bool) (da
 	base := g.request
 	req := datasession.Request{
 		Op: "table", Name: page.Name, PreviewID: page.PreviewID,
-		Environment: base.Environment, ObjectPath: slices.Clone(base.ObjectPath), ObjectKey: base.ObjectKey,
+		Environment: base.Environment, ObjectPath: slices.Clone(base.ObjectPath), ObjectMembers: slices.Clone(base.ObjectMembers), ObjectKey: base.ObjectKey,
 		StableOnly: true, Silent: true, ProfileToken: nextProfileToken.Add(1),
 		Offset: 0, Limit: limit, ColumnOffset: p.absolute - 1, ColumnLimit: 1,
 	}

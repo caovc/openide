@@ -3697,6 +3697,92 @@ test("variable tree reads bounded positional pages and pins a nested table for s
   assert.deepEqual(pinned.table.rows, [["1", "y"]]);
 });
 
+test("variable tree browses stored S4 slots by exact key and preserves nested table targets", t => {
+  const { run } = fixture(t);
+  const slot = '净额 "当前"';
+  const key = "@" + slot;
+  const table = { name: "box", objectPath: [1, 2, 2], objectMembers: ["", key, ""] };
+  const query = { op: "queryCode", filters: [{ column: 1, op: "ge", value: "2" }] };
+  const target = { name: "box", objectPath: [1] };
+  const find = { op: "objectFind", name: "box", recursive: true };
+  const [setup, slots, page, direct, deep, inSlot, inspected, opened, translated, pinnedCode,
+    changed, pinned, rejected, ...bad] = run(
+    execute(`
+      hits <- 0L
+      trap <- function(...) { hits <<- hits + 1L; stop("unexpected dispatch") }
+      key <- ${JSON.stringify(slot)}
+      methods::setClass("StoredFields", slots=setNames(c("ANY", "list", "ANY"), c("nothing", key, "tail")))
+      fields <- structure(list(data.frame(id=99L), data.frame(id=2:1)), names=c("twins", "twins"))
+      x <- methods::new("StoredFields", nothing=NULL, tail=42L)
+      methods::slot(x, key) <- fields
+      box <- list(branch=x)
+      for (g in c("length", "names", "dim", "[[", "$", "format", "as.character"))
+        registerS3method(g, "StoredFields", trap, envir=baseenv())
+    `),
+    { op: "children", ...target },
+    { op: "children", ...target, offset: 1, limit: 1 },
+    { op: "objectFind", ...target, query: "净额" },
+    { ...find, query: "twins" },
+    { ...find, query: "twins", objectPath: [1, 2], objectMembers: ["", key] },
+    { op: "inspect", name: "box", objectPath: [1, 3], objectMembers: ["", "@tail"] },
+    { op: "table", ...table, limit: 1 }, { ...table, ...query },
+    { ...query, name: "box[[1]]" + key + "[[2]]", previewID: "8" },
+    execute('box <- list(list(nothing=NULL, other=fields, tail=43L)); cat(hits)'),
+    { op: "table", name: "box[[1]]" + key + "[[2]]", previewID: "8", offset: 1 },
+    { op: "table", ...table },
+    ...[[], [""], ["", "@tail"], ["", "malformed", ""], [0, key, ""], ["", "@", ""]].map(
+      objectMembers => ({ op: "table", ...table, objectMembers })),
+  );
+  for (const result of [setup, slots, page, direct, deep, inSlot, inspected, opened, translated, pinnedCode, changed, pinned]) {
+    assert.ok(result.ok, result.error);
+  }
+  assert.deepEqual(slots.children.map(item => [item.name, item.member, item.type]), [
+    ["@nothing", "@nothing", "NULL"], [key, key, "list"], ["@tail", "@tail", "integer"],
+  ]);
+  assert.deepEqual(page.children, slots.children.slice(1, 2));
+  assert.equal(direct.objectFind.matches[0].position, 2);
+  assert.equal(direct.objectFind.matches[0].member, key);
+  assert.deepEqual(deep.objectFind.paths, [1, 2].map(index => ({
+    path: [1, 2, index], ancestors: ["branch", key], members: table.objectMembers,
+  })));
+  assert.deepEqual(inSlot.objectFind.paths, deep.objectFind.paths.map(path => ({ ...path, ancestors: [] })));
+  assert.match(inspected.output, /42/);
+  assert.deepEqual(opened.table.rows, [["2"]]);
+  assert.equal(opened.table.name, "box[[1]]" + key + "[[2]]");
+  assert.equal(translated.queryCode, pinnedCode.queryCode);
+  assert.ok(translated.queryCode.includes('methods::slot(box[[1L]], ' + JSON.stringify(slot) + ')[[2L]]'), translated.queryCode);
+  assert.equal(changed.output.trim(), "0");
+  assert.deepEqual(pinned.table.rows, [["1"]]);
+  assert.match(rejected.error, /Object changed/);
+  for (const invalid of bad) assert.equal(invalid.ok, false);
+});
+
+test("variable tree rejects an absent or reordered S4 slot key before accessing any value", t => {
+  const { run } = fixture(t);
+  const field = { op: "inspect", name: "record", objectPath: [1] };
+  const [setup, noKey, wrong, mismatch, first, found, changed, stale] = run(
+    execute(`
+      methods::setClass("ForwardFields", slots=c(alpha="integer", beta="integer"))
+      methods::setClass("ReversedFields", slots=c(beta="integer", alpha="integer"))
+      record <- methods::new("ForwardFields", alpha=13L, beta=42L)
+    `),
+    field, { ...field, objectMembers: ["@beta"] }, { ...field, objectMembers: ["@class"] },
+    { ...field, objectMembers: ["@alpha"] },
+    { op: "objectFind", name: "record", query: "42", recursive: true },
+    execute('record <- methods::new("ReversedFields", alpha=13L, beta=42L)'),
+    { ...field, objectMembers: ["@alpha"] },
+  );
+  for (const result of [setup, first, found, changed]) assert.ok(result.ok, result.error);
+  assert.match(first.output, /13/);
+  assert.deepEqual(found.objectFind.paths, [{ path: [2], members: ["@beta"], ancestors: [] }]);
+  assert.equal(found.objectFind.matches[0].member, "@beta");
+  for (const result of [noKey, wrong, mismatch, stale]) {
+    assert.equal(result.ok, false);
+    assert.match(result.error, /Object changed/);
+    assert.equal(result.output, "");
+  }
+});
+
 test("variable tree preserves the first class and reports compact kinds for S3, R6 and S4 objects", t => {
   const { run } = fixture(t);
   const [setup, expanded, checked] = run(
@@ -3749,7 +3835,8 @@ test("variable tree preserves the first class and reports compact kinds for S3, 
   assert.deepEqual([roots.box.type, roots.box.kind], ["custom", "environment"]);
   assert.deepEqual([roots.counter.type, roots.counter.kind], ["Counter", "r6"]);
   assert.deepEqual([roots.sample_s4.type, roots.sample_s4.kind], ["SummaryFixture", "s4"]);
-  assert.equal(roots.sample_s4.childCount, 0);
+  assert.equal(roots.sample_s4.childCount, 1);
+  assert.equal(roots.sample_s4.searchDescendants, true);
   assert.deepEqual([roots.matrix_root.kind, roots.matrix_root.summary, roots.matrix_root.childCount], ["matrix", "3 × 2", 0]);
   assert.equal(roots.named_root.childCount, 2);
   assert.equal(roots.date_root.summary, "1969-12-31, 1970-01-01, 1970-01-02, NA");

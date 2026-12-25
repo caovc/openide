@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
@@ -170,7 +171,7 @@ func (a *App) scienceObjectFindBar(c ui.C, p *project, find func(datasession.Req
 	if !ok {
 		return
 	}
-	scope := scienceObjectReference(parent.environment, parent.root, parent.path)
+	scope := parent.reference()
 	label := i18n.Shared(lang, "desktop.science.objects.findNone")
 	if v.findMatched > v.findOffset && v.findCount > 0 {
 		first, last := strconv.Itoa(v.findOffset+1), strconv.Itoa(min(v.findOffset+v.findCount, v.findMatched))
@@ -291,8 +292,8 @@ func (a *App) scienceObjectList(c ui.C, p *project, columns scienceCatalogColumn
 	}).Scrollbars().Label(i18n.Shared(lang, "desktop.science.variables")).FillWidth().Grow(1).MinHeight(0).PadY(treelist.PadY)
 	if i, ok := tree.Toggled(); ok {
 		c.Canvas().RequestFocus(tree.RowID(i))
-		index := v.indices[i]
-		c.After(func() { a.toggleScienceObject(p, index) })
+		row := v.visible(i)
+		c.After(a.afterScienceObject(p, row, func() { a.toggleScienceObject(p, row) }))
 	}
 	if i, ok := tree.Chosen(); ok {
 		index := v.indices[i]
@@ -302,9 +303,9 @@ func (a *App) scienceObjectList(c ui.C, p *project, columns scienceCatalogColumn
 		if info, clicked := c.Canvas().ClickInfo(); !clicked || info.Clicks >= 2 {
 			op := scienceObjectAction(*row.item).Op
 			if op == "inspect" && row.item.ChildCount > 0 {
-				c.After(func() { a.toggleScienceObject(p, index) })
+				c.After(a.afterScienceObject(p, row, func() { a.toggleScienceObject(p, row) }))
 			} else if !s.busy && row.item.Binding == "" {
-				c.After(func() { a.openScienceObject(p, row, op) })
+				c.After(a.afterScienceObject(p, row, func() { a.openScienceObject(p, row, op) }))
 			}
 		}
 	}
@@ -318,12 +319,14 @@ func (a *App) scienceObjectList(c ui.C, p *project, columns scienceCatalogColumn
 	}
 }
 
-func (a *App) toggleScienceObject(p *project, i int) {
+func (a *App) toggleScienceObject(p *project, row scienceObjectRow) {
 	v := &p.science.panels.objects
-	if i < 0 || i >= len(v.rows) {
+	i := slices.IndexFunc(v.rows, func(current scienceObjectRow) bool {
+		return current.key == row.key && current.item == row.item
+	})
+	if i < 0 || v.rows[i].count != row.count || v.rows[i].offset != row.offset {
 		return
 	}
-	row := v.rows[i]
 	v.selected = row.key
 	if row.count > 0 {
 		a.performed("science.objects.collapse", surfaceButton)
@@ -400,10 +403,10 @@ func (a *App) drawScienceObject(c ui.C, p *project, i int, columns scienceCatalo
 		ui.Row(c.Part("actions")).Width(objectActionsWidth).Shrink(0).Items(ui.Center).Justify(ui.End).Gap(catalogActionGap).Children(func() {
 			if paged {
 				if _, clicked := a.toolIconButton(c.Part("previous"), i18n.Shared(lang, "desktop.science.objects.previous"), icons.ChevronLeft, false, s.busy || row.offset == 0); clicked {
-					c.After(func() { a.pageScienceObject(p, row, max(0, row.offset-scienceObjectPage)) })
+					c.After(a.afterScienceObject(p, row, func() { a.pageScienceObject(p, row, max(0, row.offset-scienceObjectPage)) }))
 				}
 				if _, clicked := a.toolIconButton(c.Part("next"), i18n.Shared(lang, "desktop.science.objects.next"), icons.ChevronRight, false, s.busy || row.offset+row.count >= item.ChildCount); clicked {
-					c.After(func() { a.pageScienceObject(p, row, row.offset+row.count) })
+					c.After(a.afterScienceObject(p, row, func() { a.pageScienceObject(p, row, row.offset+row.count) }))
 				}
 				return
 			}
@@ -417,11 +420,11 @@ func (a *App) drawScienceObject(c ui.C, p *project, i int, columns scienceCatalo
 					label = i18n.Shared(lang, "desktop.science.panels.viewWidget")
 				}
 				if _, clicked := a.toolIconButton(c.Part("view"), label, icons.Eye, false, s.busy); clicked {
-					c.After(func() { a.openScienceObject(p, row, scienceObjectAction(*item).Op) })
+					c.After(a.afterScienceObject(p, row, func() { a.openScienceObject(p, row, scienceObjectAction(*item).Op) }))
 				}
 			}
 			if _, clicked := a.toolIconButton(c.Part("inspect"), i18n.Shared(lang, "desktop.science.panels.inspect"), icons.Info, false, s.busy); clicked {
-				c.After(func() { a.openScienceObject(p, row, "inspect") })
+				c.After(a.afterScienceObject(p, row, func() { a.openScienceObject(p, row, "inspect") }))
 			}
 		})
 	})

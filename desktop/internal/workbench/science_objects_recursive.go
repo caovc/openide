@@ -60,12 +60,12 @@ func (t scienceDescendantTarget) current(p *project) bool {
 	}
 	parent, ok := v.findParent()
 	if !ok || parent.item.ChildCount != v.findTotal || !parent.contains(row) || len(row.path) <= len(parent.path) ||
-		scienceObjectReference(row.environment, row.root, row.path) != t.hit.expression {
+		row.reference() != t.hit.expression {
 		return false
 	}
 	for _, i := range page.visible {
 		visible := page.rows[i].row
-		if visible.key == row.key && visible.item == row.item && slices.Equal(visible.path, row.path) {
+		if visible.key == row.key && visible.item == row.item && slices.Equal(visible.path, row.path) && slices.Equal(visible.members, row.members) {
 			return true
 		}
 	}
@@ -86,6 +86,7 @@ func (t scienceDescendantTarget) request(p *project, op string) (datasession.Req
 	}
 	req := t.hit.row.request(op)
 	req.ObjectPath = slices.Clone(req.ObjectPath)
+	req.ObjectMembers = slices.Clone(req.ObjectMembers)
 	return req, true
 }
 
@@ -159,7 +160,10 @@ func (v *scienceObjectCatalog) acceptDescendants(req datasession.Request, parent
 	for i := range found.Matches {
 		item, trace := &found.Matches[i], found.Paths[i]
 		path := trace.Path
-		if len(path) <= len(parent.path) || len(path) > scienceObjectMaxDepth || !slices.Equal(path[:len(parent.path)], parent.path) ||
+		if len(path) <= len(parent.path) || len(path) > scienceObjectMaxDepth || !parent.ancestorOf(path, trace.Members) ||
+			len(trace.Members) != 0 && len(trace.Members) != len(path) ||
+			!parent.validChild(scienceMemberAt(trace.Members, len(parent.path))) ||
+			scienceMemberAt(trace.Members, len(path)-1) != item.Member ||
 			len(trace.Ancestors) != len(path)-len(parent.path)-1 || item.Name == "" || item.Binding != "" ||
 			path[len(parent.path)] > found.ChildCount || path[len(path)-1] != item.Position ||
 			i > 0 && slices.Compare(found.Paths[i-1].Path, path) >= 0 {
@@ -177,11 +181,12 @@ func (v *scienceObjectCatalog) acceptDescendants(req datasession.Request, parent
 				return
 			}
 		}
-		code := scienceObjectReference(parent.environment, parent.root, path)
+		row := v.newRow(parent.root, slices.Clone(path), item)
+		row.members = slices.Clone(trace.Members)
+		code := row.reference()
 		if code == "" {
 			return
 		}
-		row := v.newRow(parent.root, slices.Clone(path), item)
 		rows[i] = scienceObjectHit{row: row, ancestors: strings.Join(trace.Ancestors, " › "), expression: code}
 	}
 	page.rows, page.invalid = rows, false

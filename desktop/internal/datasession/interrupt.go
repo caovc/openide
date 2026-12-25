@@ -34,7 +34,7 @@ func (r *Request) TakeInterrupt() *Interrupt {
 
 func (r Request) interruptible() bool {
 	if r.Op == "table" || r.Op == "refreshTable" {
-		if r.Name == "" || r.PreviewID != "" || r.Environment != "" || len(r.ObjectPath) != 0 ||
+		if r.Name == "" || r.PreviewID != "" || r.Environment != "" || len(r.ObjectPath) != 0 || len(r.ObjectMembers) != 0 ||
 			r.AgentCall != "" || r.FlowStep != "" || r.ScrollRows || r.ExportWindow || r.ExportStart {
 			return false
 		}

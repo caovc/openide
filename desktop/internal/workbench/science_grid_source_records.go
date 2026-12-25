@@ -82,7 +82,7 @@ func (g *scienceGrid) locateSourceRecord(records *gridSourceRecords, at int) (da
 	base := g.request
 	return datasession.Request{
 		Op: "table", Name: page.Name, PreviewID: page.PreviewID,
-		Environment: base.Environment, ObjectPath: slices.Clone(base.ObjectPath), ObjectKey: base.ObjectKey,
+		Environment: base.Environment, ObjectPath: slices.Clone(base.ObjectPath), ObjectMembers: slices.Clone(base.ObjectMembers), ObjectKey: base.ObjectKey,
 		StableOnly: true, Offset: source - 1, Limit: base.Limit,
 		ColumnOffset: page.ColumnOffset, ColumnLimit: base.ColumnLimit, SourceRow: source, SourceColumn: records.column,
 	}, true

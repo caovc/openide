@@ -35,7 +35,7 @@ func (a *App) scienceObjectRecursiveBar(c ui.C, p *project) {
 			count := i18n.SharedFormat(lang, "desktop.science.descendants.scanned", map[string]string{"count": strconv.Itoa(page.scanned)})
 			scienceCatalogText(c, count).MinWidth(0).Grow(1).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS)
 		} else if ok {
-			scope := scienceObjectReference(parent.environment, parent.root, parent.path)
+			scope := parent.reference()
 			scienceCatalogText(c, scope).Mono().MinWidth(0).Grow(1).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS)
 		} else {
 			scienceCatalogText(c, help).MinWidth(0).Grow(1).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS)
