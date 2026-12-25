@@ -44,7 +44,7 @@ func (o *gridOverview) showProfile(g *scienceGrid, index int) {
 	// Formatted SAS dates may look like ordinary serial numbers.
 	// Compare their displayed values without interpreting their units.
 	o.profile = &gridProfileView{
-		gridColumnProfile: profileGridColumn(g.page, index, gridProfileModeOf(g.page.Columns[index])),
+		gridColumnProfile: o.columnProfile(g.page, index),
 		focus:             true, scope: gridProfileScopeLoaded, local: index,
 		absolute: g.page.ColumnOffset + index + 1, preview: -1, field: g.page.Columns[index],
 	}

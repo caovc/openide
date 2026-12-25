@@ -176,7 +176,7 @@ func (g *scienceGrid) chooseProfileScope(scope gridProfileScope, sas bool) (data
 		return datasession.Request{}, false
 	}
 	if page, index, ok := g.localProfileColumn(scope); ok {
-		p.install(profileGridColumn(page, index, gridProfileModeOf(page.Columns[index])))
+		p.install(g.overview.columnProfile(page, index))
 		return datasession.Request{}, false
 	}
 	req, ok := g.profileColumnRequest(scope, sas)
@@ -212,7 +212,7 @@ func (g *scienceGrid) prepareWholeProfile(sas bool) (datasession.Request, bool) 
 	}
 	p.wholeScope = gridProfileScopeSource
 	if local, index, ok := g.localProfileColumn(gridProfileScopeSource); ok {
-		profile := profileGridColumn(local, index, gridProfileModeOf(local.Columns[index]))
+		profile := g.overview.columnProfile(local, index)
 		profile.column = p.local
 		p.whole = profile
 		p.wholeLoading = false
@@ -282,7 +282,7 @@ func (g *scienceGrid) finishWholeProfile(req datasession.Request, r datasession.
 		p.whole = nil
 		return nil
 	}
-	profile := profileGridColumn(r.Table, 0, gridProfileModeOf(r.Table.Columns[0]))
+	profile := g.overview.columnProfile(r.Table, 0)
 	profile.column = p.local
 	p.whole = profile
 	p.wholeScope = scope
@@ -348,7 +348,7 @@ func (tab *scienceTableTab) receiveProfile(req datasession.Request, r datasessio
 		p.loading = false
 		if page, index, ok := g.localProfileColumn(gridProfileScopeLoaded); ok {
 			p.scope = gridProfileScopeLoaded
-			p.install(profileGridColumn(page, index, gridProfileModeOf(page.Columns[index])))
+			p.install(g.overview.columnProfile(page, index))
 		} else {
 			p.clearSummary()
 		}
@@ -368,7 +368,7 @@ func (tab *scienceTableTab) receiveProfile(req datasession.Request, r datasessio
 		p.clearSummary()
 		return nil
 	}
-	p.install(profileGridColumn(r.Table, 0, gridProfileModeOf(r.Table.Columns[0])))
+	p.install(g.overview.columnProfile(r.Table, 0))
 	return nil
 }
 

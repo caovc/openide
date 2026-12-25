@@ -193,11 +193,11 @@ func TestScienceGridWhitespaceRSession(t *testing.T) {
 		if g.Cell(i, 1) != text {
 			t.Fatalf("row %d: %q, want %q", i, g.Cell(i, 1), text)
 		}
-		if gridQualityMissing(page.Columns[0], g.raw(i, 1)) {
+		if gridMissingFor(page.Columns[0], false).matches(g.raw(i, 1)) {
 			missing = append(missing, i)
 		}
 	}
-	if !slices.Equal(missing, []int{0}) || !gridQualityMissing(page.Columns[1], g.raw(0, 2)) || g.Cell(1, 2) != "Inf" || g.Cell(2, 2) != "-Inf" || g.Cell(0, 3) != "TRUE" || g.Cell(1, 3) != "FALSE" {
+	if !slices.Equal(missing, []int{0}) || !gridMissingFor(page.Columns[1], false).matches(g.raw(0, 2)) || g.Cell(1, 2) != "Inf" || g.Cell(2, 2) != "-Inf" || g.Cell(0, 3) != "TRUE" || g.Cell(1, 3) != "FALSE" {
 		t.Fatal("missing, NaN, signed infinity or boolean values changed")
 	}
 	if got, err := g.selectionTSV(); err != nil || got != original || g.page != page || p.science.busy {

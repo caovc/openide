@@ -2,7 +2,6 @@ package workbench
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
@@ -57,7 +56,6 @@ func (s *gridAggregate) distributionChart() *gridAggregateChart {
 		}
 		return d
 	}
-	sasText := (s.sas || col.Length > 0) && gridKindOf(col) == gridTextual
 	values := make([]*string, len(s.rows))
 	rows := make([][]*string, len(values))
 	for i, row := range s.rows {
@@ -66,12 +64,10 @@ func (s *gridAggregate) distributionChart() *gridAggregateChart {
 			d.note = i18n.Shared(s.lang, "desktop.science.grid.profile.incomplete")
 			return d
 		}
-		if v != nil && (!sasText || strings.Trim(*v, " ") != "") {
-			values[i] = v
-		}
+		values[i] = v
 		rows[i] = values[i : i+1]
 	}
-	p := profileGridColumn(&datasession.Table{Columns: []datasession.Column{col}, Rows: rows}, 0, mode)
+	p := profileGridColumnFor(&datasession.Table{Columns: []datasession.Column{col}, Rows: rows}, 0, mode, s.sas)
 	if p.incomplete || p.valid <= 0 || p.valid+p.missing+p.excluded != len(rows) {
 		d.note = i18n.Shared(s.lang, "desktop.science.grid.profile.incomplete")
 		return d

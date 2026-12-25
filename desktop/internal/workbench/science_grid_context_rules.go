@@ -2,7 +2,6 @@ package workbench
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
@@ -18,11 +17,6 @@ func (g *scienceGrid) gridValueRule(row, column int) (datasession.Filter, string
 	return g.gridValueRuleFor(row, column, false)
 }
 
-func gridFilterMissing(col datasession.Column, raw *string, sas bool) bool {
-	return raw == nil || !sas && gridRDouble(col) && *raw == "NaN" ||
-		(sas || col.Length > 0) && col.Type == "character" && strings.Trim(*raw, " ") == ""
-}
-
 func (g *scienceGrid) gridValueRuleFor(row, column int, sas bool) (datasession.Filter, string) {
 	lang := g.language
 	if g.stale || g.page == nil || row < 0 || row >= g.Len() || column < 1 || column > len(g.page.Columns) ||
@@ -34,7 +28,7 @@ func (g *scienceGrid) gridValueRuleFor(row, column int, sas bool) (datasession.F
 	}
 	col, raw := g.page.Columns[column-1], g.raw(row, column)
 	rule := datasession.Filter{Column: g.page.ColumnOffset + column, Op: "missing"}
-	if gridFilterMissing(col, raw, sas) {
+	if gridMissingFor(col, sas).matches(raw) {
 		return rule, ""
 	}
 	if !validQueryText(*raw) {
@@ -46,7 +40,7 @@ func (g *scienceGrid) gridValueRuleFor(row, column int, sas bool) (datasession.F
 	// own formatter. Matching the displayed token as a one-element set
 	// keeps the clicked row even when reparsing would change its value.
 	// SAS may return the underlying numeric serial for a temporal field.
-	if (gridRDouble(col) || col.Type == "integer64") && kind != gridBoolean && kind != gridDate && kind != gridDateTime && !queryIsDuration(col) {
+	if !sas && (gridRDouble(col) || col.Type == "integer64") && kind != gridBoolean && kind != gridDate && kind != gridDateTime && !queryIsDuration(col) {
 		rule.Op, rule.Value, rule.Values = "in", "", []string{*raw}
 	} else if col.Length > 0 && (kind == gridDate || kind == gridTime || kind == gridDateTime) {
 		if _, ok := gridProfileNumber(*raw); ok {

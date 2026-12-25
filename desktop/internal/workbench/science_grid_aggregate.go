@@ -124,8 +124,7 @@ func (s *gridAggregate) calculate() {
 	}
 	kind := gridKindOf(col)
 	integer64 := strings.EqualFold(col.Type, "integer64")
-	rDouble := gridRDouble(col)
-	sasText := (s.sas || col.Length > 0) && kind == gridTextual
+	rule := gridMissingFor(col, s.sas)
 	var numbers []float64
 	if kind == gridNumber {
 		numbers = make([]float64, 0, len(s.rows))
@@ -137,7 +136,7 @@ func (s *gridAggregate) calculate() {
 			s.note = i18n.Shared(s.lang, "desktop.science.grid.profile.incomplete")
 			return
 		}
-		if v == nil || rDouble && *v == "NaN" || sasText && strings.Trim(*v, " ") == "" {
+		if rule.matches(v) {
 			missing++
 			continue
 		}

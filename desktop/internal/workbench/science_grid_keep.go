@@ -49,6 +49,7 @@ func (g *scienceGrid) gridKeepRule(m *gridContext, sas bool) *gridKeepSelection 
 		return invalid(i18n.Shared(lang, "desktop.science.grid.keep.type"))
 	}
 	k := &gridKeepSelection{rule: datasession.Filter{Op: "in", Column: p.ColumnOffset + m.column}}
+	missing := gridMissingFor(col, sas)
 	seen := make(map[string]bool)
 	count := 0
 	for row, record := range p.Rows {
@@ -60,7 +61,7 @@ func (g *scienceGrid) gridKeepRule(m *gridContext, sas bool) *gridKeepSelection 
 			return invalid(i18n.Shared(lang, "desktop.science.grid.context.unsupported"))
 		}
 		raw := record[m.column-1]
-		if gridFilterMissing(col, raw, sas) {
+		if missing.matches(raw) {
 			k.missing = true
 			continue
 		}

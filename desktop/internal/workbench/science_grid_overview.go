@@ -22,6 +22,7 @@ const (
 
 type gridOverview struct {
 	open          bool
+	sas           bool
 	profile       *gridProfileView
 	book          *gridValueBook
 	quality       *gridQuality
@@ -295,6 +296,7 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 		return
 	}
 	bounds := c.Bounds()
+	o.sas = a.gridUsingSAS()
 	searchID := ui.ID(c.Part("search"))
 	if o.quality != nil && !o.quality.current(g) {
 		o.quality = nil

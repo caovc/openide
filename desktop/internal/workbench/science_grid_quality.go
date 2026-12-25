@@ -3,7 +3,6 @@ package workbench
 import (
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
@@ -53,23 +52,6 @@ func (o *gridOverview) showQuality(g *scienceGrid) {
 	o.duplicateOpen = false
 	o.duplicateScan = nil
 	o.quality = gridQualityOf(g)
-}
-
-// A nil cell is missing for every scalar column. That includes a haven
-// user-missing value the provider already reported as missing. An R double
-// keeps NaN visible as the text "NaN"; that token is missing, while the
-// same text in a character, factor, or native SAS number is not. A native
-// SAS character column has a positive length: an empty value or one made
-// only of ordinary spaces is missing. A tab or a non-breaking space is not,
-// and neither is a character "NA" or a space in an R column.
-func gridQualityMissing(col datasession.Column, value *string) bool {
-	if value == nil {
-		return true
-	}
-	if gridRDouble(col) && *value == "NaN" {
-		return true
-	}
-	return col.Length > 0 && gridKindOf(col) == gridTextual && strings.Trim(*value, " ") == ""
 }
 
 func gridQualityShare(missing, rows int) string {
@@ -149,13 +131,14 @@ func gridQualityOf(g *scienceGrid) *gridQuality {
 		if q.rows > 0 && !col.Nested {
 			item.defined = true
 			item.rows = q.rows
+			missing := gridMissingFor(col, g.overview.sas)
 			for r, row := range page.Rows {
 				if i >= len(row) {
 					item.defined, item.missing, item.rows, item.first = false, 0, 0, -1
 					distinct = 0
 					break
 				}
-				if gridQualityMissing(col, row[i]) {
+				if missing.matches(row[i]) {
 					item.missing++
 					if item.first < 0 {
 						item.first = r

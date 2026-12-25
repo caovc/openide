@@ -74,6 +74,14 @@ func gridRDouble(col datasession.Column) bool {
 // Count only the requested column of the accepted page. Numeric input is
 // the provider's text, before the grid shortens long cells for rendering.
 func profileGridColumn(page *datasession.Table, index int, mode gridProfileMode) *gridColumnProfile {
+	return profileGridColumnFor(page, index, mode, false)
+}
+
+func (o *gridOverview) columnProfile(page *datasession.Table, index int) *gridColumnProfile {
+	return profileGridColumnFor(page, index, gridProfileModeOf(page.Columns[index]), o.sas)
+}
+
+func profileGridColumnFor(page *datasession.Table, index int, mode gridProfileMode, sas bool) *gridColumnProfile {
 	col := page.Columns[index]
 	p := &gridColumnProfile{column: index, rows: len(page.Rows), mode: mode, nested: col.Nested}
 	if p.nested || p.rows == 0 {
@@ -86,7 +94,7 @@ func profileGridColumn(page *datasession.Table, index int, mode gridProfileMode)
 		groups = make(map[string]int)
 	}
 	integer64 := strings.EqualFold(col.Type, "integer64")
-	rDouble := gridRDouble(col)
+	missing := gridMissingFor(col, sas)
 	var samples []gridProfileSample
 	for r, row := range page.Rows {
 		if index >= len(row) {
@@ -95,7 +103,7 @@ func profileGridColumn(page *datasession.Table, index int, mode gridProfileMode)
 			return p
 		}
 		value := row[index]
-		if value == nil || rDouble && *value == "NaN" {
+		if missing.matches(value) {
 			p.missing++
 			continue
 		}
