@@ -58,7 +58,7 @@ source("docs/development/openide-shiny-demo.R", encoding = "UTF-8")
 
 | 平台 | 内嵌预览 |
 | --- | --- |
-| Linux | 用 `vivagtk` 构建且系统安装兼容的 WebKitGTK 时可用。默认 X11 后端使用外部浏览器。 |
+| Linux | 默认 X11 后端使用外部浏览器。GTK 后端可内嵌 Shiny。静态 htmlwidgets 在 WebKitGTK 2.52.6 上有[脚本加载问题](#复验静态-htmlwidgets)，遇到空白请用“在浏览器中打开”。 |
 | Windows | 需要支持独立临时存储和按页面强制代理的 WebView2。尚待 Windows 真机验证。 |
 | macOS | 当前 Viva 的 WKWebView 后端无法强制所有流量经过指定代理，使用外部浏览器。 |
 
@@ -99,3 +99,15 @@ OPENIDE_TEST_SHINY_GTK=1 xvfb-run -a dbus-run-session -- \
   ./scripts/desktop/desktop-go.sh test -tags 'dev vivagtk' -count=1 -timeout 3m \
   -run '^TestShinyPreviewNativeGTK$' -v ./internal/webpreview
 ```
+
+### 复验静态 htmlwidgets
+
+[GTK 集成测试](../../desktop/internal/webpreview/widget_native_linux_test.go)在同一个窗口中依次替换页面。它用[测试脚本](../../desktop/internal/webpreview/testdata/widget-gtk.js)核对 DT 的排序、翻页、焦点、搜索“上海”和选行，放大含 150 个点的 Plotly 与 32 个点的 ggplotly 图，拖动 dygraphs 的时间范围和 networkD3 的节点。关闭窗口后再次检查 Ark 的进程号、交互模式和计算结果。沿用上面的虚拟显示器和 Ark 设置，另装五种示例的依赖包。
+
+```sh
+OPENIDE_TEST_WIDGETS_GTK=1 xvfb-run -a dbus-run-session -- \
+  ./scripts/desktop/desktop-go.sh test -tags 'dev vivagtk' -count=1 -timeout 5m \
+  -run '^TestWidgetPreviewNativeGTK$' -v ./internal/webpreview
+```
+
+在 Debian 13、WebKitGTK 2.52.6、R 4.5.0 和 Ark 插件 0.2.7 上，当前锁定的 Viva `4871f65e66f4` 可复现 `dt: failed-initial`。Core 已返回脚本，GTK 自定义协议的 HTTP 响应头却少了 `Content-Type`。WebKitGTK 会按 `nosniff` 拒绝执行这些脚本。用独立 Viva 副本保留响应头后，上述五组操作全部通过，包括启用 Go 竞态检测的复测。正式构建仍使用原依赖。该问题与通过本机 HTTP 服务打开的 Shiny 及外部浏览器路径分开验收。
