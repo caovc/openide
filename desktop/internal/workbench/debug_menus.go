@@ -163,26 +163,31 @@ func (d *debugState) variableExpressions(node *debugVarNode) (copyText, watch st
 			}
 		}
 	}
-	if node.depth == 2 && d.hasLocalFrame() {
-		for object := range d.localObjects {
-			if object.ref != node.parentRef {
-				continue
-			}
-			for child := range object.container.namedFields {
-				if child != node {
-					continue
-				}
-				// The readable expression can be copied into an R script.
-				// Watches are run repeatedly, so avoid partial matching,
-				// global fallback and dispatching a user-defined [[ method.
-				const frame = "base::environment()"
-				key := strconv.Quote(child.name)
-				return scienceObjectRootIn(object.name, frame) + "[[" + key + "]]",
-					"base::.subset2(" + scienceObjectLookup(object.name, frame) + ", " + key + ")"
-			}
+	if path := d.localFieldPath(node); len(path) > 0 {
+		// The readable expression can be copied into an R script.
+		// Watches run repeatedly. Avoid partial matching, global fallback
+		// and dispatching a user-defined [[ method at any level.
+		const frame = "base::environment()"
+		copyText, watch = scienceObjectRootIn(path[0], frame), scienceObjectLookup(path[0], frame)
+		for _, name := range path[1:] {
+			key := strconv.Quote(name)
+			copyText += "[[" + key + "]]"
+			watch = "base::.subset2(" + watch + ", " + key + ")"
 		}
+		return copyText, watch
 	}
 	return "", ""
+}
+
+// A field path can disappear when any ancestor is collapsed. A menu click
+// delivered after a session or frame switch cannot use that old path.
+func (a *App) debugVariableActionGuard(p *project, field bool) func() bool {
+	d, v := &p.debug, &p.debug.vars
+	session, selection, version, serial := d.activeSession(), v.selection, v.version, v.sourceSerial
+	return func() bool {
+		return a.project == p && !a.closingProject && d.activeSession() == session && v.selection == selection &&
+			d.state == "paused" && (!field || v.version == version && v.sourceSerial == serial)
+	}
 }
 
 // debugVariableMenu is the menu of one variable, opened from its name or anywhere on its row:
@@ -210,6 +215,7 @@ func (a *App) debugVariableMenu(c ui.C, name ui.Box, p *project, node *debugVarN
 			})
 		}
 		expression, watched := d.variableExpressions(node)
+		field := node.evaluateName == "" && node.depth >= 2 && watched != ""
 		if !node.scope {
 			menu.Separator()
 			if menu.Item(i18n.Shared(lang, "native.copyValue")).Clicked() {
@@ -217,7 +223,12 @@ func (a *App) debugVariableMenu(c ui.C, name ui.Box, p *project, node *debugVarN
 				c.After(func() { a.copyDebugText("debug.variable.copyValue", value) })
 			}
 			if expression != "" && menu.Item(i18n.Shared(lang, "native.copyExpression")).Clicked() {
-				c.After(func() { a.copyDebugText("debug.variable.copyExpression", expression) })
+				current := a.debugVariableActionGuard(p, field)
+				c.After(func() {
+					if !field || current() {
+						a.copyDebugText("debug.variable.copyExpression", expression)
+					}
+				})
 			}
 		}
 		if menu.Item(i18n.Shared(lang, "native.copyName")).Clicked() {
@@ -227,8 +238,7 @@ func (a *App) debugVariableMenu(c ui.C, name ui.Box, p *project, node *debugVarN
 		if watched != "" {
 			menu.Separator()
 			if menu.Item(i18n.Shared(lang, "native.addToWatches")).Disabled(d.state != "paused").Clicked() {
-				session, selection, version := d.activeSession(), v.selection, v.version
-				field := node.evaluateName == "" && node.depth == 2
+				current := a.debugVariableActionGuard(p, field)
 				label := ""
 				if field {
 					label = expression
@@ -239,7 +249,7 @@ func (a *App) debugVariableMenu(c ui.C, name ui.Box, p *project, node *debugVarN
 					label = quoted[1 : len(quoted)-1]
 				}
 				c.After(func() {
-					if d.activeSession() != session || v.selection != selection || d.state != "paused" || field && v.version != version {
+					if !current() {
 						return
 					}
 					a.performed("debug.variable.addWatch", surfaceContextMenu)

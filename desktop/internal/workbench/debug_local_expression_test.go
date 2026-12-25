@@ -138,3 +138,99 @@ func TestDebugRLocalExpressionsKeepManualWatches(t *testing.T) {
 		t.Fatal("manual watches retained a generated label or the submitted input")
 	}
 }
+
+func TestDebugRNestedFieldRequiresVisibleUnambiguousAncestors(t *testing.T) {
+	var d debugState
+	d.addSession(&debugSession{})
+	debugLocalFixture(&d)
+	scope := d.vars.scopes[0]
+	scope.expanded = true
+	add := func(parent *debugVarNode, name, kind string, ref int64) *debugVarNode {
+		n := &debugVarNode{name: name, typeName: kind, ref: ref, parentRef: parent.ref, parent: parent, depth: parent.depth + 1, expanded: true, container: &debugVarContainer{ref: ref, complete: true}}
+		parent.container.nodes = append(parent.container.nodes, n)
+		return n
+	}
+	root := add(scope, "model", "<list>", 10)
+	fit := add(root, "拟合 甲", "<list>", 11)
+	table := add(fit, "result", "<data.frame>", 12)
+	key := add(table, "净 额", "<double>", 0)
+	const readable = `model[["拟合 甲"]][["result"]][["净 额"]]`
+	const watched = `base::.subset2(base::.subset2(base::.subset2(base::get("model", envir = base::environment(), inherits = FALSE), "拟合 甲"), "result"), "净 额")`
+	check := func(ok bool) {
+		t.Helper()
+		copyText, watch := d.variableExpressions(key)
+		if ok && (copyText != readable || watch != watched) || !ok && (copyText != "" || watch != "") {
+			t.Fatalf("unexpected expressions at valid=%t: copy=%q, watch=%q", ok, copyText, watch)
+		}
+	}
+	check(true)
+	for _, ancestor := range []*debugVarNode{root, fit, table} {
+		for _, flag := range []*bool{&ancestor.expanded, &ancestor.container.complete, &ancestor.container.loading, &ancestor.container.omittedDuplicate} {
+			*flag = !*flag
+			check(false)
+			*flag = !*flag
+		}
+		typ := ancestor.typeName
+		ancestor.typeName = "<environment>"
+		check(false)
+		ancestor.typeName = typ
+		ancestor.container.ref++
+		check(false)
+		ancestor.container.ref--
+		duplicate := *ancestor.container.nodes[0]
+		ancestor.container.nodes = append(ancestor.container.nodes, &duplicate)
+		check(false)
+		ancestor.container.nodes = ancestor.container.nodes[:1]
+	}
+	for _, name := range []string{"", "1", "a\nb", "\x00"} {
+		fit.name = name
+		check(false)
+	}
+	fit.name = "拟合 甲"
+	// The same adapter reference at another path cannot identify the row.
+	alias := add(root, "别名", "<list>", fit.ref)
+	table.parent = alias
+	check(false)
+	table.parent = fit
+	table.depth++
+	check(false)
+	table.depth--
+	table.parent = nil
+	check(false)
+	table.parent = fit
+	check(true)
+	d.vars.scopes = nil
+	check(false)
+}
+
+func TestDebugRNestedFieldActionRejectsLateClicks(t *testing.T) {
+	for _, change := range []string{"closed branch", "frame", "session round trip", "project closing", "resumed"} {
+		t.Run(change, func(t *testing.T) {
+			p := &project{}
+			a := &App{project: p}
+			d := &p.debug
+			d.addSession(&debugSession{})
+			debugLocalFixture(d)
+			current := a.debugVariableActionGuard(p, true)
+			if !current() {
+				t.Fatal("fresh field action disabled")
+			}
+			switch change {
+			case "closed branch":
+				d.vars.version++
+			case "frame":
+				d.vars.reset()
+			case "session round trip":
+				d.addSession(&debugSession{})
+				d.selectSession(0)
+			case "project closing":
+				a.closingProject = true
+			case "resumed":
+				d.state = "running"
+			}
+			if current() {
+				t.Fatal("an old field menu can still copy or evaluate")
+			}
+		})
+	}
+}

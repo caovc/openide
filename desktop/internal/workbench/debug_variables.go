@@ -33,8 +33,11 @@ type debugVarNode struct {
 	// parentRef is the container the variable lives in, which setVariable needs;
 	// zero for a scope.
 	parentRef int64
-	depth     int
-	expanded  bool
+	// The same adapter reference can appear at multiple paths. Keep the
+	// actual parent row for an action on a nested variable.
+	parent   *debugVarNode
+	depth    int
+	expanded bool
 	// container holds the children once the node was expanded.
 	container *debugVarContainer
 	// scope marks a top-level scope row.
@@ -525,7 +528,7 @@ func (a *App) reduceDebugVariablePage(p *project, node *debugVarNode, requested 
 					container.nodes = append(container.nodes, &debugVarNode{
 						name: variable.Name, value: variable.Value, typeName: variable.Type, evaluateName: variable.EvaluateName,
 						ref: variable.VariablesReference, named: variable.NamedVariables, indexed: variable.IndexedVariables,
-						parentRef: container.ref, depth: node.depth + 1,
+						parentRef: container.ref, parent: node, depth: node.depth + 1,
 					})
 				}
 				p.debug.vars.version++

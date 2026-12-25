@@ -228,3 +228,85 @@ cat("methods untouched")
 		t.Fatal("the watch ran an R method, kept a stale value or started an interactive console")
 	}
 }
+
+func TestVisualScienceDebugRNestedFieldWatchMenu(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	doc := openAgentContextFile(t, h, "nested-watch.R", `called <- FALSE
+assign("[[.special", function(...) { called <<- TRUE; 999 })
+model <- list("拟合 甲" = list(result = list("净 额" = 99)))
+inner <- function() {
+  model <- list("拟合 甲" = list(result = data.frame("净 额" = 34, cost = 12, check.names = FALSE)))
+  browser()
+  invisible(NULL)
+}
+outer <- function() {
+  model <- list("拟合 甲" = structure(list(result = list("净 额 external" = 809)), class = "special"))
+  inner()
+}
+run <- function() { outer() }
+run()
+stopifnot(!called)
+cat("nested methods untouched")
+`)
+	d := &p.debug
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 40*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	wait("the R document", func() bool { server, ok := a.semanticServer(doc); return ok && server.isReady() && doc.sync.opened })
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("expected the R debugger")
+	}
+	visible := func(label string) bool { _, ok := h.findPageHit(label); return ok }
+	for _, parent := range []string{"model = <list>", "拟合 甲 = <list>", "result = <data.frame>"} {
+		wait(parent, func() bool { return visible(parent) })
+		at := center(h.pageHit(parent).Bounds)
+		if err := h.driver.Click(at.X, at.Y); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.driver.Pump(); err != nil {
+			t.Fatal(err)
+		}
+		h.key(gfx.KeyRight)
+	}
+	const row, expression = "净 额 = 34", `model[["拟合 甲"]][["result"]][["净 额"]]`
+	wait("the nested column", func() bool { return visible(row) && len(d.frames) > 2 && strings.Contains(d.frames[1].Name, "outer") })
+	d.watch.input = "unfinished +"
+	chooseDebugVariableMenu(t, h, row, "native.copyExpression")
+	wait("the nested expression", func() bool { return h.driver.Clipboard() == expression })
+	if len(d.watch.entries) != 0 || len(d.watch.history) != 0 || d.watch.evaluated != nil {
+		t.Fatal("copying the nested path submitted an evaluation")
+	}
+	chooseDebugVariableMenu(t, h, row, "native.addToWatches")
+	wait("the frame's nested column", func() bool { return len(d.watch.entries) == 1 && d.watch.entries[0].value == "34" })
+	entry := d.watch.entries[0]
+	if entry.label != expression || d.watch.input != "unfinished +" {
+		t.Fatal("watch lost the path or changed the draft")
+	}
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-nested-watch.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.selectDebugFrame(p, 1)
+	wait("no user method or partial match", func() bool { return entry.value == "NULL" && entry.failure == "" })
+	a.selectDebugFrame(p, 2)
+	wait("no global fallback", func() bool { return entry.value == "" && entry.failure != "" })
+	a.selectDebugFrame(p, 0)
+	wait("the original frame", func() bool { return entry.value == "34" && entry.failure == "" })
+	a.continueDebug(p)
+	wait("the browser to exit", func() bool { return d.activeSession() == nil })
+	if !strings.Contains(strings.Join(d.output, "\n"), "nested methods untouched") || entry.value != "" || p.science.live != nil {
+		t.Fatal("the nested watch dispatched a method, kept stale data or started a console")
+	}
+}

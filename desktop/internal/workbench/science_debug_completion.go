@@ -79,21 +79,25 @@ func debugLocalName(name string) bool {
 // Only an already expanded list or data frame with a complete set of
 // children can identify a field by name. Neither completion nor opening
 // a context menu should fetch or evaluate additional variables.
+func (n *debugVarNode) loadedLocalObject() bool {
+	if n == nil || !n.expanded || n.ref <= 0 {
+		return false
+	}
+	switch strings.Trim(n.typeName, "<> ") {
+	case "list", "data.frame":
+	default:
+		return false
+	}
+	c := n.container
+	return c != nil && c.ref == n.ref && c.complete && !c.loading && c.failure == "" && !c.omittedDuplicate && len(c.nodes) <= 4096
+}
+
 func (d *debugState) localObjects(yield func(*debugVarNode) bool) {
 	if d.vars.json || d.vars.registersView {
 		return
 	}
 	for scope, n := range d.localBindings {
-		if !scope.expanded || !n.expanded || n.ref <= 0 || strings.HasPrefix(n.name, "..") || !debugLocalName(n.name) {
-			continue
-		}
-		switch strings.Trim(n.typeName, "<> ") {
-		case "list", "data.frame":
-		default:
-			continue
-		}
-		c := n.container
-		if c == nil || c.ref != n.ref || !c.complete || c.loading || c.failure != "" || c.omittedDuplicate || len(c.nodes) > 4096 {
+		if !scope.expanded || !n.loadedLocalObject() || strings.HasPrefix(n.name, "..") || !debugLocalName(n.name) {
 			continue
 		}
 		if !yield(n) {
@@ -102,7 +106,8 @@ func (d *debugState) localObjects(yield func(*debugVarNode) bool) {
 	}
 }
 
-func (c *debugVarContainer) namedFields(yield func(*debugVarNode, string) bool) {
+func (n *debugVarNode) namedFields(yield func(*debugVarNode, string) bool) {
+	c := n.container
 	// Count the full visible set before matching a prefix. R's $ would
 	// otherwise silently choose the first of two equally named columns.
 	counts := make(map[string]int, len(c.nodes))
@@ -111,7 +116,7 @@ func (c *debugVarContainer) namedFields(yield func(*debugVarNode, string) bool) 
 	}
 	for _, child := range c.nodes {
 		// Ark uses numeric positions for unnamed elements.
-		if child.parentRef != c.ref || child.depth != 2 || child.scope || child.moreFor != nil ||
+		if child.parentRef != c.ref || child.depth != n.depth+1 || child.scope || child.moreFor != nil ||
 			counts[child.name] != 1 || strings.Trim(child.name, "0123456789") == "" || !debugLocalName(child.name) {
 			continue
 		}
@@ -121,10 +126,45 @@ func (c *debugVarContainer) namedFields(yield func(*debugVarNode, string) bool) 
 	}
 }
 
+func (n *debugVarNode) ownsLocalField(field *debugVarNode) bool {
+	if !n.loadedLocalObject() || field.parentRef != n.ref || field.parent != nil && field.parent != n {
+		return false
+	}
+	for child := range n.namedFields {
+		if child == field {
+			return true
+		}
+	}
+	return false
+}
+
+// Walk only the displayed ancestors. Verify each link, including the
+// root's membership in this frame. No DAP request or R evaluation is needed.
+func (d *debugState) localFieldPath(field *debugVarNode) []string {
+	if field.depth < 2 || field.depth > 16 || !d.hasLocalFrame() {
+		return nil
+	}
+	path := make([]string, field.depth)
+	for field.depth > 2 {
+		if !field.parent.ownsLocalField(field) {
+			return nil
+		}
+		path[field.depth-1] = field.name
+		field = field.parent
+	}
+	for root := range d.localObjects {
+		if root.ownsLocalField(field) {
+			path[0], path[1] = root.name, field.name
+			return path
+		}
+	}
+	return nil
+}
+
 func (d *debugState) localTables(yield func(string, integrations.ConsoleNames) bool) {
 	for object := range d.localObjects {
 		if !yield(object.name, func(field func(string, string) bool) {
-			for child, typ := range object.container.namedFields {
+			for child, typ := range object.namedFields {
 				if !field(child.name, typ) {
 					return
 				}
@@ -218,7 +258,7 @@ func (a *App) debugLocalKey(event gfx.KeyEvent) bool {
 		d.watch.completion = nil
 		return true
 	case gfx.KeyEnter, gfx.KeyTab:
-		d.insertLocalCompletion(offered, editor, offered.choices.list.Selected())
+		d.insertLocalCompletion(offered, editor, offered.choices.selectedSuggestion())
 		return true
 	}
 	return offered.current(d) && scienceConsoleNavigate(event.Key, &offered.choices.list, len(offered.choices.edits.Items))
