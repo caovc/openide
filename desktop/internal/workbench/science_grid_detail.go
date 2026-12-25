@@ -17,6 +17,7 @@ type gridDetail struct {
 	structures    map[[2]int]string
 	drillKinds    map[[2]int]string
 	fields        ui.ListState
+	index         gridRecordIndex
 	search        ui.Field
 	row, column   int
 	originRow     int
@@ -149,6 +150,9 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 				g.closeDetail()
 			}
 		})
+		if !g.inspecting {
+			return
+		}
 		search := i18n.Shared(lang, "desktop.science.grid.record.search")
 		ui.Row(c).FillWidth().Height(28).Shrink(0).PadX(8).Items(ui.Center).Children(func() {
 			ui.TextField(c, &d.search, search, search).MinWidth(0).Grow(1).Tooltip(search)
@@ -157,18 +161,18 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 		if d.read != nil && (!g.recordReadCurrent(d.read) || a.project == nil || d.read.client != a.project.science.client) {
 			d.read = nil
 		}
-		fields := g.recordFields(d.search.Text())
+		fields := g.recordMatches()
 		d.fields.Label = func(i int) string {
-			if i < 0 || i >= len(fields) || fields[i].Column.Name == "" {
+			if i < 0 || i >= len(fields) || fields[i].name == "" {
 				if i >= 0 && i < len(fields) {
-					return strconv.Itoa(fields[i].Number)
+					return strconv.Itoa(fields[i].number)
 				}
 				return ""
 			}
-			return fields[i].Column.Name
+			return fields[i].name
 		}
 		ui.List(c.Part("fields"), &d.fields, len(fields), func(line ui.ListRow) {
-			field := fields[line.Index]
+			field := g.recordField(fields[line.Index])
 			chosen := d.outside && field.Number == d.outsideNumber || !d.outside && field.Local > 0 && field.Local == g.active
 			box := line.Element.FillWidth().Height(24).PadX(8).Items(ui.Center).Gap(8)
 			if chosen {
@@ -205,7 +209,7 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 		}).Scrollbars().Label(i18n.Shared(lang, "desktop.scienceGrid.fields")).FillWidth().HeightPercent(36).Shrink(1).MinHeight(0)
 		submitted, enter := d.fields.Submitted()
 		if selected := d.fields.Selected(); (d.fields.Changed() || enter && selected == submitted) && selected >= 0 && selected < len(fields) {
-			field := fields[selected]
+			field := g.recordField(fields[selected])
 			if field.Loaded || d.outsideNumber != field.Number {
 				d.read = nil
 			}
@@ -223,8 +227,9 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 			var field gridRecordField
 			found := false
 			for _, item := range fields {
-				if !item.Loaded && item.Number == d.outsideNumber {
-					field, found = item, true
+				if item.number == d.outsideNumber {
+					field = g.recordField(item)
+					found = !field.Loaded
 					break
 				}
 			}

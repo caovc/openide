@@ -8,6 +8,16 @@ import (
 	"github.com/caovc/openide/desktop/internal/i18n"
 )
 
+// Collect a snapshot for assertions. The UI resolves only visible fields.
+func (g *scienceGrid) recordFields(query string) []gridRecordField {
+	matches := g.matchRecordColumns(query)
+	fields := make([]gridRecordField, len(matches))
+	for i, match := range matches {
+		fields[i] = g.recordField(match)
+	}
+	return fields
+}
+
 // The loaded window is only absolute column 2. The catalog also names column
 // 65 score. This page is already sorted descending, so row 8 is case-1 and
 // its loaded score is 2008. Column 65 is not on the page, so 65008 must not appear.

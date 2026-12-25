@@ -243,7 +243,7 @@ func (g *scienceGrid) focusColumn(column int, reveal bool) {
 	if column == 0 {
 		return
 	}
-	if !g.detail.outside {
+	if g.inspecting && !g.detail.outside {
 		if index := g.recordListIndex(column); index >= 0 {
 			g.detail.fields.Select(index)
 			g.detail.fields.ScrollIntoView(index)

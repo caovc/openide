@@ -19,91 +19,135 @@ type gridRecordField struct {
 	Loaded, Missing bool
 }
 
-// recordFields matches names and labels. Without a query, list the loaded
-// window and active references. The catalog can name other fields but never
-// supplies their values.
-func (g *scienceGrid) recordFields(query string) []gridRecordField {
+// A match carries just enough metadata for list navigation and accessible
+// labels. Local is zero for a catalog entry. Resolve projected fields and
+// cell values when a row becomes visible, never from a previous record.
+type gridRecordMatch struct {
+	number, local int
+	name          string
+}
+
+type gridRecordIndex struct {
+	query   string
+	schema  *datasession.Column
+	matches []gridRecordMatch
+}
+
+func (g *scienceGrid) recordMatches() []gridRecordMatch {
+	d := &g.detail
+	query := d.search.Text()
+	if d.search.GetEditor().CompositionActive() {
+		query = d.index.query
+	}
+	return g.matchRecordColumns(query)
+}
+
+// A nonempty search can use the accepted dictionary. Its columns are
+// immutable, whereas visible pins can change as the same page is displayed.
+// Recheck the small local window and pins, cache only the catalog search.
+func (g *scienceGrid) matchRecordColumns(query string) []gridRecordMatch {
 	if g == nil || g.page == nil {
 		return nil
 	}
 	query = strings.TrimSpace(query)
-	catalog := query != "" && gridCatalogMatches(g.catalog.columns, g.page)
+	cache := &g.detail.index
+	var schema *datasession.Column
 	count := gridFieldCount(g.page)
-	if catalog {
+	if query != "" && gridCatalogMatches(g.catalog.columns, g.page) {
+		schema = &g.catalog.columns[0]
 		count = len(g.catalog.columns)
-	}
-	folded := strings.ToLower(query)
-	exact := 0
-	if len(folded) > 1 && folded[0] == '#' && strings.Trim(folded[1:], "0123456789") == "" {
-		exact, _ = strconv.Atoi(folded[1:])
-		if exact <= 0 {
-			return nil
+		if cache.schema == schema && cache.query == query {
+			return cache.matches
 		}
 	}
-	row := g.currentRow()
-	var out []gridRecordField
-	for index := range count {
+	if cache.schema != schema {
+		cache.matches = nil
+	}
+	cache.query, cache.schema = query, schema
+	cache.matches = cache.matches[:0]
+	exact := 0
+	if len(query) > 1 && query[0] == '#' && strings.Trim(query[1:], "0123456789") == "" {
+		var err error
+		exact, err = strconv.Atoi(query[1:])
+		if err != nil || exact <= 0 {
+			return nil
+		}
+		if schema != nil {
+			if exact <= count {
+				cache.matches = append(cache.matches, gridRecordMatch{number: exact, name: g.catalog.columns[exact-1].Name})
+			}
+			return cache.matches
+		}
+	}
+	if cap(cache.matches) < count {
+		cache.matches = make([]gridRecordMatch, 0, count)
+	}
+	folded := strings.ToLower(query)
+	for i := range count {
 		var col datasession.Column
-		var number int
-		local := index + 1
-		if catalog {
-			number = index + 1
-			col = g.catalog.columns[index]
-			local = number - g.page.ColumnOffset
+		number, local := i+1, 0
+		if schema != nil {
+			col = g.catalog.columns[i]
 		} else {
+			local = i + 1
 			if g.projected(local) && !g.columnShown(local) {
 				continue
 			}
-			col = gridField(g.page, local)
-			number = gridFieldNumber(g.page, local)
+			col, number = gridField(g.page, local), gridFieldNumber(g.page, local)
 		}
-		if query != "" {
-			if exact > 0 {
-				if number != exact {
-					continue
-				}
-			} else if !strings.Contains(strings.ToLower(col.Name), folded) &&
-				!strings.Contains(strings.ToLower(strings.TrimSpace(col.Label)), folded) {
+		if exact > 0 {
+			if number != exact {
 				continue
 			}
+		} else if folded != "" && !strings.Contains(strings.ToLower(col.Name), folded) &&
+			!strings.Contains(strings.ToLower(strings.TrimSpace(col.Label)), folded) {
+			continue
 		}
-		if catalog && (local < 1 || local > len(g.page.Columns)) {
+		cache.matches = append(cache.matches, gridRecordMatch{number: number, local: local, name: col.Name})
+	}
+	return cache.matches
+}
+
+func (g *scienceGrid) recordField(match gridRecordMatch) gridRecordField {
+	number, local := match.number, match.local
+	var col datasession.Column
+	if local != 0 {
+		col = gridField(g.page, local)
+	} else {
+		col = g.catalog.columns[number-1]
+		local = number - g.page.ColumnOffset
+		if local < 1 || local > len(g.page.Columns) {
 			local = gridProjectedSlot(g.page, gridColumnPin{absolute: number, field: col})
 			if local > 0 && !g.columnShown(local) {
 				local = 0
 			}
 		}
-		col.Label = strings.TrimSpace(col.Label)
-		field := gridRecordField{Column: col, Number: number}
-		if local > 0 {
-			field.Local = local
-			if row >= 0 && row < g.Len() {
-				field.Loaded = true
-				if raw := g.raw(row, field.Local); raw == nil {
-					field.Missing = true
-				} else {
-					field.Value = *raw
-				}
-			}
-		}
-		out = append(out, field)
 	}
-	return out
+	col.Label = strings.TrimSpace(col.Label)
+	field := gridRecordField{Column: col, Number: number, Local: local}
+	if row := g.currentRow(); local > 0 && row >= 0 && row < g.Len() {
+		field.Loaded = true
+		if raw := g.raw(row, local); raw == nil {
+			field.Missing = true
+		} else {
+			field.Value = *raw
+		}
+	}
+	return field
 }
 
-// recordListIndex is the field list row for a loaded column. A name search
-// drops columns that did not match, so the row is not the page index.
+// The list may have been narrowed by a name or label search. Compare
+// absolute ordinals so repeated names and fields pinned from other windows
+// cannot take the place of the chosen column.
 func (g *scienceGrid) recordListIndex(column int) int {
-	if column < 1 {
+	if column < 1 || g.page == nil || column > gridFieldCount(g.page) || g.projected(column) && !g.columnShown(column) {
 		return -1
 	}
-	for i, field := range g.recordFields(g.detail.search.Text()) {
-		if field.Local == column {
+	number := gridFieldNumber(g.page, column)
+	for i, match := range g.recordMatches() {
+		if match.number == number {
 			return i
 		}
-	}
-	if strings.TrimSpace(g.detail.search.Text()) == "" {
-		return column - 1
 	}
 	return -1
 }
@@ -134,9 +178,7 @@ func (g *scienceGrid) stepRecord(delta int) bool {
 func (g *scienceGrid) closeDetail() {
 	row, column := g.detail.originRow, g.detail.originColumn
 	g.inspecting = false
-	g.detail.read = nil
-	g.detail.outside = false
-	g.detail.outsideNumber = 0
+	g.detail = gridDetail{}
 	if g.page == nil || column < 1 || row < 0 || row >= g.Len() || column >= len(g.columns) || g.projected(column) && !g.columnShown(column) {
 		return
 	}
