@@ -15,6 +15,7 @@ const queryMaxValues = 100
 var scienceValueToken atomic.Uint64
 
 type scienceQueryValues struct {
+	open                                bool
 	rule, column                        int
 	selected, matches                   []string
 	search, submitted                   string
@@ -31,11 +32,11 @@ func (q *scienceQuery) openQueryValues(i int) {
 	if rule.Op != "in" && rule.Op != "not_in" {
 		return
 	}
-	q.values = &scienceQueryValues{rule: i, column: rule.Column, selected: slices.Clone(rule.Values)}
+	q.values = &scienceQueryValues{open: true, rule: i, column: rule.Column, selected: slices.Clone(rule.Values)}
 }
 
 func (q *scienceQuery) editingValues(v *scienceQueryValues) bool {
-	if v == nil || !q.open || q.values != v || v.rule < 0 || v.rule >= len(q.filters) {
+	if v == nil || !v.open || !q.open || q.values != v || v.rule < 0 || v.rule >= len(q.filters) {
 		return false
 	}
 	rule := q.filters[v.rule]
@@ -55,7 +56,7 @@ func (q *scienceQuery) useQueryValues(v *scienceQueryValues) {
 // this column. Paging, sorting and uncommitted edits do not restrict choices.
 func (g *scienceGrid) queryValuesRequest() (datasession.Request, bool) {
 	v := g.values
-	if g.page == nil || g.source != g.page || !g.editingValues(v) || !validQueryText(v.search) {
+	if g.page == nil || g.stale || g.page.Stale || g.source != g.page || !g.editingValues(v) || !validQueryText(v.search) {
 		return datasession.Request{}, false
 	}
 	v.started, v.failed, v.more, v.selectedOnly = true, false, false, false
@@ -79,23 +80,23 @@ func (g *scienceGrid) queryValuesRequest() (datasession.Request, bool) {
 }
 
 func (a *App) receiveScienceValues(p *project, tab *scienceTableTab, req datasession.Request, reply datasession.Response) {
-	if tab == nil || p.science.tables.open[tab.member] != tab || tab.page == nil || tab.page != tab.grid.page {
+	if p == nil || p != a.project || tab == nil || p.science.tables.open[tab.member] != tab || tab.page == nil || tab.page != tab.grid.page {
 		return
 	}
 	g := &tab.grid
 	v := g.values
-	if !g.editingValues(v) || g.source != tab.page || req.ValueToken == 0 || v.token != req.ValueToken ||
+	if req.Op != "columnValues" || !g.editingValues(v) || g.source != tab.page || req.ValueToken == 0 || v.token != req.ValueToken ||
 		v.column != req.ValueColumn || v.submitted != req.ValueSearch || tab.page.Name != req.Name || tab.page.PreviewID != req.PreviewID {
 		return
 	}
-	if p != a.project || p.selectedScienceTable(p.docs.group) != tab {
+	if g.stale || tab.page.Stale || p.selectedScienceTable(p.docs.group) != tab {
 		// The lookup finished after focus moved. Returning to the table
 		// should reveal the unchanged rule, never a stranded loading state.
 		g.values = nil
 		return
 	}
 	v.token = 0
-	v.failed = !reply.OK || reply.Error != ""
+	v.failed = !reply.OK || reply.Error != "" || reply.Interrupted
 	if v.failed {
 		return
 	}

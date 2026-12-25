@@ -8,6 +8,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -16,14 +17,24 @@ func (a *App) scienceQueryValuesPage(c ui.C, g *scienceGrid, title string, busy 
 	q, v, lang := &g.scienceQuery, g.values, a.language()
 	search, use := false, false
 	column := q.columnName(lang, v.column)
-	ui.Modal(c, &q.open, title, scienceQuerySize(), func() {
+	compact := c.Bounds().Width < 400
+	// Bind dismissal to the picker: Escape and the title-bar close button
+	// cancel this list, just like Cancel, while preserving unsaved rules.
+	ui.Modal(c, &v.open, title, scienceQuerySize(), func() {
 		ui.Column(c.Part("values")).Fill().Gap(8).Children(func() {
 			ui.Text(c, column).Bold().FillWidth().Shrink(0).Ellipsis().EllipsisTooltip(true)
 			ui.Row(c.Part("search-bar")).FillWidth().Shrink(0).Items(ui.Center).Gap(6).Children(func() {
 				label := i18n.Shared(lang, "desktop.scienceQuery.values.find")
-				search = ui.TextField(c.Part("needle"), &v.search, label, label).Icon(icons.Search).Grow(1).MinWidth(0).Submitted()
-				if ui.Button(c.Part("search"), i18n.Shared(lang, "desktop.scienceQuery.values.search")).Outline().
-					Disabled(busy || !validQueryText(v.search)).Clicked() {
+				field := ui.TextField(c.Part("needle"), &v.search, label, label).Grow(1).MinWidth(0)
+				searchLabel := i18n.Shared(lang, "desktop.scienceQuery.values.search")
+				button := ui.Button(c.Part("search"), searchLabel).Outline().Disabled(busy || !v.canSearch())
+				if compact {
+					button.Icon(icons.Search).IconOnly().Size(28, 28).Tooltip(searchLabel)
+				} else {
+					field.Icon(icons.Search)
+				}
+				search = field.Submitted()
+				if button.Clicked() {
 					search = true
 				}
 			})
@@ -35,8 +46,13 @@ func (a *App) scienceQueryValuesPage(c ui.C, g *scienceGrid, title string, busy 
 					v.list = ui.ListState{}
 				}
 				ui.Spacer(c)
-				if ui.Button(c.Part("select-shown"), i18n.Shared(lang, "desktop.scienceQuery.values.selectAll")).Small().Ghost().
-					Disabled(v.selectedOnly || v.submitted != v.search || len(v.matches) == 0 || len(v.selected) == queryMaxValues).Clicked() {
+				all := i18n.Shared(lang, "desktop.scienceQuery.values.selectAll")
+				button := ui.Button(c.Part("select-shown"), all).Small().Ghost().
+					Disabled(v.selectedOnly || v.submitted != v.search || len(v.matches) == 0 || len(v.selected) == queryMaxValues)
+				if compact {
+					button.Icon(icons.ListChecks).IconOnly().Size(28, 28).Tooltip(all)
+				}
+				if button.Clicked() {
 					v.selectShown()
 				}
 			})
@@ -47,29 +63,45 @@ func (a *App) scienceQueryValuesPage(c ui.C, g *scienceGrid, title string, busy 
 				if warn {
 					color = a.theme.Danger
 				}
-				ui.Paragraph(c, hint, 3).FillWidth().Shrink(0).Color(color)
+				ui.Paragraph(c, hint, 3).FillWidth().Shrink(0).Color(color).
+					HitWith(ui.ID(c.Part("hint")), hint, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Live: gfx.LivePolite})
 			}
 		})
 	}, func() {
-		if ui.Button(c.Part("clear-values"), i18n.Shared(lang, "ui.clear")).Ghost().Disabled(len(v.selected) == 0).Clicked() {
+		clearLabel := i18n.Shared(lang, "ui.clear")
+		clearButton := ui.Button(c.Part("clear-values"), clearLabel).Ghost().Disabled(len(v.selected) == 0)
+		if compact {
+			clearButton.Icon(icons.Eraser).IconOnly().Size(28, 28).Tooltip(clearLabel)
+		}
+		if clearButton.Clicked() {
 			v.selected, v.selectedOnly, v.list = nil, false, ui.ListState{}
 		}
 		ui.Spacer(c)
-		if ui.Button(c.Part("cancel-values"), i18n.Shared(lang, "ui.cancel")).Outline().Clicked() {
+		cancel := ui.Button(c.Part("cancel-values"), i18n.Shared(lang, "ui.cancel")).Outline()
+		apply := ui.Button(c.Part("use-values"), i18n.Shared(lang, "desktop.scienceQuery.values.use")).Disabled(len(v.selected) == 0)
+		if compact {
+			cancel.Small().MinWidth(56)
+			apply.Small()
+		}
+		if cancel.Clicked() {
 			q.values = nil
 		}
-		use = ui.Button(c.Part("use-values"), i18n.Shared(lang, "desktop.scienceQuery.values.use")).Disabled(len(v.selected) == 0).Clicked()
+		use = apply.Clicked()
 	})
 	switch {
-	case !q.open:
-		*q = scienceQuery{}
+	case !v.open:
+		q.values = nil
 	case use:
 		q.useQueryValues(v)
-	case search && !busy:
+	case search && !busy && v.canSearch():
 		if request, ok := g.queryValuesRequest(); ok {
 			send(request)
 		}
 	}
+}
+
+func (v *scienceQueryValues) canSearch() bool {
+	return validQueryText(v.search) && (v.token == 0 || v.submitted != v.search)
 }
 
 func (v *scienceQueryValues) hint(lang i18n.Language) (string, bool) {
@@ -102,13 +134,15 @@ func (a *App) scienceQueryValueList(c ui.C, v *scienceQueryValues, column string
 	if len(rows) == 0 {
 		text := ""
 		switch {
-		case v.token != 0:
+		case v.token != 0 && v.search == v.submitted:
 			text = i18n.Shared(lang, "native.loading")
 		case v.search == v.submitted && !v.failed:
 			text = i18n.Shared(lang, "native.noMatches")
 		}
 		ui.Column(c.Part("message")).FillWidth().Grow(1).MinHeight(0).Center().Children(func() {
-			ui.Text(c, text).Color(a.colors.Subtle)
+			if text != "" {
+				ui.Text(c, text).Color(a.colors.Subtle).HitWith(ui.ID(c.Part("state")), text, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Live: gfx.LivePolite})
+			}
 		})
 		return
 	}
