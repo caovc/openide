@@ -55,7 +55,7 @@ func canReadHistory(v *sciencePanels) bool {
 	return !v.historyPane.confirming && v.historyPane.file == nil && (editor == nil || !editor.CompositionActive())
 }
 
-func (a *App) historyFileButtons(c ui.C, p *project) {
+func (a *App) historyFileButtons(c ui.C, p *project) bool {
 	v, lang := &p.science.panels, a.language()
 	load := i18n.Shared(lang, "desktop.science.history.loadFile")
 	save := i18n.Shared(lang, "desktop.science.history.saveFile")
@@ -63,11 +63,14 @@ func (a *App) historyFileButtons(c ui.C, p *project) {
 	if _, clicked := a.toolIconButton(c.Part("load-history"), load, icons.FolderOpen, false, !enabled); clicked {
 		a.performed("science.history.load", surfaceButton)
 		c.After(func() { a.chooseHistoryFile(p, false, nativeHistoryPath) })
+		return true
 	}
 	if _, clicked := a.toolIconButton(c.Part("save-history"), save, icons.Save, false, !enabled || len(v.history) == 0); clicked {
 		a.performed("science.history.save", surfaceButton)
 		c.After(func() { a.chooseHistoryFile(p, true, nativeHistoryPath) })
+		return true
 	}
+	return false
 }
 
 func nativeHistoryPath(lang i18n.Language, saving bool) (string, error) {

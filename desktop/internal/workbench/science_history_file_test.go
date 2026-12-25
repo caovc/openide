@@ -318,6 +318,7 @@ func TestScienceHistoryFileToolbar(t *testing.T) {
 	v.remember("previous()")
 	v.prompt.SetText("草稿")
 	a.selectScienceTool(p, itemScienceHistory)
+	h.redraw()
 	h.settleChain()
 	if err := h.driver.QueueOpenFiles([]string{path}, nil); err != nil {
 		t.Fatal(err)
@@ -369,6 +370,7 @@ func TestScienceHistoryFileTrustTarget(t *testing.T) {
 			v.remember("previous()")
 			v.remember("print(42)")
 			a.selectScienceTool(p, itemScienceHistory)
+			h.redraw()
 			h.settleChain()
 			h.clickShared("desktop.science.history.run")
 			h.settleChain()

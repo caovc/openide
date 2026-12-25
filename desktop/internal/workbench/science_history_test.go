@@ -26,6 +26,7 @@ func TestScienceHistoryNarrowDock(t *testing.T) {
 	}
 	a.reduceChrome(core.MoveChrome(itemScienceHistory, core.ZoneRightBottom, ""))
 	a.selectScienceTool(p, itemScienceHistory)
+	h.redraw()
 	h.settleChain()
 	field := h.shared("desktop.science.console.historySearch")
 	h.clickLabeled(field)
@@ -98,6 +99,64 @@ func TestScienceHistoryNarrowDock(t *testing.T) {
 	t.Fatal("narrow tab picker did not offer Help")
 }
 
+func TestScienceHistoryShortDock(t *testing.T) {
+	h, s := scienceConsoleHarness(t)
+	a, p := h.app, h.app.project
+	s.panels.remember("head(mtcars)")
+	s.panels.remember("summary(iris)")
+	s.panels.prompt.SetText("draft")
+	a.selectScienceTool(p, itemScienceVariables)
+	a.reduceChrome(core.MoveChrome(itemScienceHistory, core.ZoneRightBottom, ""))
+	a.selectScienceTool(p, itemScienceHistory)
+	a.layout.right = shellPanelMin
+	resize := func(height float32) {
+		h.app.layout.rightLower = height
+		h.redraw()
+		h.settleChain()
+		h.redraw()
+	}
+	resize(shellPanelHeightMin)
+	h.clickShared("desktop.science.console.historySearch")
+	h.typeText("iris")
+	h.settleChain()
+	search := h.hitLabeled(h.shared("desktop.science.console.historySearch"))
+	action := h.hitLabeled(h.shared("desktop.science.history.details"))
+	reset := h.hitLabeled(h.shared("desktop.science.history.clearSearch"))
+	row := h.hit(s.panels.historyPane.list.RowID(0))
+	if search.Width < 76 || search.X+search.Width > reset.X || reset.X+reset.Width > action.X ||
+		action.Width != shellHideSize || row.Height < 20 || row.Y < action.Y+action.Height {
+		t.Fatalf("minimum history layout: search=%+v reset=%+v actions=%+v row=%+v", search, reset, action, row)
+	}
+	h.click(center(action))
+	h.settleChain()
+	for _, key := range []string{"loadFile", "saveFile", "clear", "recall", "insert", "copy", "run"} {
+		btn := h.hitLabeled(h.shared("desktop.science.history." + key))
+		if btn.Width < shellHideSize || btn.Height < shellHideSize {
+			t.Fatalf("%s was clipped: %+v", key, btn)
+		}
+	}
+	if s.panels.historyPane.preview.source != "summary(iris)" || s.panels.prompt.Text() != "draft" || s.client != nil {
+		t.Fatal("opening details must only preview the selected command")
+	}
+	h.key(gfx.KeyEscape)
+	h.settleChain()
+	h.clickShared("desktop.science.history.clearSearch")
+	resize(110)
+	h.clickShared("desktop.science.history.details")
+	h.settleChain()
+	h.clickShared("desktop.science.history.clear")
+	h.settleChain()
+	if !s.panels.historyPane.confirming || len(s.panels.history) != 2 {
+		t.Fatal("missing clear confirmation")
+	}
+	h.clickShared("ui.cancel")
+	h.settleChain()
+	resize(shellColumnLowerDefault)
+	if b := h.hitLabeled(h.shared("desktop.science.history.loadFile")); b.Y <= search.Height || len(s.panels.history) != 2 || s.client != nil {
+		t.Fatalf("regular history layout not restored: %+v", b)
+	}
+}
+
 func TestScienceHistoryPane(t *testing.T) {
 	h, s := scienceConsoleHarness(t)
 	a, p, v := h.app, h.app.project, &s.panels
@@ -105,6 +164,7 @@ func TestScienceHistoryPane(t *testing.T) {
 	v.remember("print(1)")
 	v.prompt.SetText("draft")
 	a.selectScienceTool(p, itemScienceHistory)
+	h.redraw()
 	h.settleChain()
 	h.click(center(h.hit(v.historyPane.list.RowID(1))))
 	h.settleChain()
@@ -127,6 +187,7 @@ func TestScienceHistoryPane(t *testing.T) {
 	v.recall(0)
 	a.reduceChrome(core.MoveChrome(itemScienceHistory, core.ZoneBottomRight, ""))
 	a.selectScienceTool(p, itemScienceHistory)
+	h.redraw()
 	h.settleChain()
 	h.clickLabeled(h.shared("desktop.science.console.historySearch"))
 	h.typeText("PRINT")

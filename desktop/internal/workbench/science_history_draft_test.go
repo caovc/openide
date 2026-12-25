@@ -129,6 +129,7 @@ func TestScienceHistoryDraftClear(t *testing.T) {
 	}
 	editor.CancelComposition()
 	a.selectScienceTool(p, itemScienceHistory)
+	h.redraw()
 	h.settleChain()
 	h.clickShared("desktop.science.history.clear")
 	h.settleChain()
