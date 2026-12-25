@@ -10,6 +10,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_profile_frequencies_test.go",
+      "desktop/internal/workbench/science_grid_profile_frequencies_visual_test.go",
       "desktop/internal/workbench/science_grid_copy_names_test.go",
       "desktop/internal/workbench/science_grid_profile_focus_busy_test.go",
       "desktop/internal/workbench/science_grid_preview_edges_test.go",
@@ -173,6 +175,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_profile_frequencies_test.go",
+      "desktop/internal/workbench/science_grid_profile_frequencies_visual_test.go",
       "desktop/internal/workbench/science_grid_copy_names_test.go",
       "desktop/internal/workbench/science_grid_profile_focus_busy_test.go",
       "desktop/internal/workbench/science_grid_preview_edges_test.go",
@@ -336,6 +340,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_profile_frequencies_test.go",
+      "desktop/internal/workbench/science_grid_profile_frequencies_visual_test.go",
       "desktop/internal/workbench/science_grid_copy_names_test.go",
       "desktop/internal/workbench/science_grid_profile_focus_busy_test.go",
       "desktop/internal/workbench/science_grid_preview_edges_test.go",

@@ -37,6 +37,7 @@ type gridProfileView struct {
 	matched, source          gridMatchedProfile
 	remote                   *gridMatchedProfile
 	outliers                 *gridSourceRecords
+	frequencies              *gridFrequencyList
 	columnRange              gridColumnRange
 }
 
@@ -61,6 +62,10 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 	o, lang := &g.overview, g.language
 	p := o.profile
 	ui.Column(c.Part("profile")).FillWidth().Gap(5).Children(func() {
+		if p.frequencies != nil {
+			a.gridFrequencyBrowser(c.Part("frequencies"), g, p, height, busy)
+			return
+		}
 		if p.outliers != nil {
 			ui.Row(c.Part("outlier-header")).FillWidth().Items(ui.Center).Gap(5).PadX(3).Children(func() {
 				if _, clicked := a.toolIconButton(c.Part("back"), i18n.Shared(lang, "desktop.science.grid.analysis.backToProfile"), icons.ChevronLeft, false, false); clicked {
@@ -132,6 +137,10 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 			}
 		}
 		ui.Divider(c)
+		expand := p.gridColumnProfile != nil && (len(p.ranks) > 0 || p.remote != nil && len(p.remote.returned) > 0)
+		if expand {
+			height -= 33
+		}
 		stats := ui.Scroll(c.Part("statistics")).Scrollbars().FillWidth().MaxHeight(max(88, height-148)).PadX(6).PadY(4).Gap(gap)
 		if p.resetScroll {
 			stats.ScrollState().Offset = 0
@@ -271,6 +280,11 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 		}
 		if p.span != nil {
 			a.gridProfileRangeBar(c.Part("range"), g, busy)
+		}
+		if expand && a.gridOverviewAction(c.Part("more-values"), i18n.Shared(lang, "desktop.science.grid.frequency.open"), icons.ListOrdered, icons.ChevronRight, g.stale || g.scrollPending()) {
+			p.openFrequencyList(lang)
+			c.Canvas().RequestFrame()
+			return
 		}
 		a.gridProfileCategoryPreview(c, g)
 		a.gridProfileSelectLoaded(c.Part("select-loaded"), g, busy)
@@ -530,7 +544,8 @@ func (a *App) gridDistributionFilter(c ui.C, g *scienceGrid, busy bool) {
 	if p.span != nil {
 		rules = g.profileRangeRules(p.span.first, p.span.end)
 	} else {
-		rules = g.profileBinRules(p.bars.Selected())
+		_, i := p.choiceBins()
+		rules = g.profileBinRules(i)
 	}
 	if len(rules) == 0 {
 		return

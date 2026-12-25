@@ -22,6 +22,7 @@ type gridMatchedProfile struct {
 	hasCounts, hasMean, hasRange, hasFences bool
 	outside                                 int
 	outsideRows                             []int
+	returned                                []datasession.ProfileCount
 }
 
 // Column-profile replies stay on the desktop. The interpreter never sees the token.
@@ -280,6 +281,9 @@ func (m *gridMatchedProfile) frequencies(got *datasession.ColumnProfile) {
 	}
 	if other > 0 {
 		m.bins = append(m.bins, gridProfileBin{others: other, count: remaining})
+		if validMoreFrequencies(got.Counts, m.distinct, m.valid) {
+			m.returned = got.Counts
+		}
 	}
 }
 

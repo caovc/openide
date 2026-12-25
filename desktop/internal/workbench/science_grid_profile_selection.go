@@ -33,17 +33,17 @@ func (g *scienceGrid) loadedProfileSelection() (gridProfileSelection, bool) {
 	if p == nil {
 		return gridProfileSelection{}, false
 	}
-	first := p.bars.Selected()
+	bins, first := p.choiceBins()
 	end := first + 1
 	if p.span != nil {
 		first, end = p.span.first, p.span.end
 	}
-	if first < 0 || first >= end || end > len(p.bins) ||
+	if first < 0 || first >= end || end > len(bins) ||
 		p.mode != gridProfileNumbers && (p.mode != gridProfileValues || end != first+1) {
 		return gridProfileSelection{}, false
 	}
 	count := 0
-	for _, bin := range p.bins[first:end] {
+	for _, bin := range bins[first:end] {
 		if bin.truncated || bin.others != 0 || bin.count < 0 || bin.count > p.rows-count {
 			return gridProfileSelection{}, false
 		}
@@ -60,9 +60,10 @@ func (g *scienceGrid) selectLoadedProfile() bool {
 		return false
 	}
 	p := g.overview.profile
-	bin := p.bins[selection.first]
-	upper := p.bins[selection.end-1].upper
-	inclusive := selection.end == len(p.bins)
+	bins, _ := p.choiceBins()
+	bin := bins[selection.first]
+	upper := bins[selection.end-1].upper
+	inclusive := selection.end == len(bins)
 	missing := gridMissingFor(p.field, p.loadedSAS)
 	integer64 := strings.EqualFold(p.field.Type, "integer64")
 	rows := make([]int, 0, selection.count)

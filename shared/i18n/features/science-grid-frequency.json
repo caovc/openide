@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.frequency.open",
+      "description": "Browse additional category frequencies from the selected scope",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.frequency.search",
+      "description": "Search the returned frequency values by case-sensitive substring",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.frequency.scope",
+      "description": "Show {shown} of {total} categories and the original {valid} valid rows",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "shown": "integer",
+        "total": "integer",
+        "valid": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.frequency.prefix",
+      "description": "Only part of this category was returned. No filter can be built from a prefix.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.frequency.open": "More frequencies",
+      "desktop.science.grid.frequency.search": "Search values",
+      "desktop.science.grid.frequency.scope": "{shown} of {total} values · {valid} valid rows",
+      "desktop.science.grid.frequency.prefix": "Only a prefix was returned. Filtering is unavailable."
+    },
+    "zh-CN": {
+      "desktop.science.grid.frequency.open": "更多频数",
+      "desktop.science.grid.frequency.search": "搜索取值",
+      "desktop.science.grid.frequency.scope": "{total} 种取值中列出 {shown} 种 · 有效 {valid} 行",
+      "desktop.science.grid.frequency.prefix": "只返回了开头，无法用于筛选。"
+    }
+  }
+}

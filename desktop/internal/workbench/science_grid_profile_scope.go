@@ -65,6 +65,7 @@ func (p *gridProfileView) install(profile *gridColumnProfile) {
 	}
 	profile.column = p.local
 	p.gridColumnProfile = profile
+	p.frequencies = nil
 	p.bars = ui.ListState{}
 	p.span = nil
 	p.preview = -1
@@ -81,6 +82,7 @@ func (p *gridProfileView) clearSummary() {
 		mode = p.mode
 	}
 	p.gridColumnProfile = &gridColumnProfile{column: p.local, mode: mode}
+	p.frequencies = nil
 	p.bars = ui.ListState{}
 	p.span = nil
 	p.preview = -1
@@ -414,13 +416,17 @@ func (g *scienceGrid) profileBinRules(index int) []datasession.Filter {
 
 func (g *scienceGrid) profileRangeRules(first, end int) []datasession.Filter {
 	p := g.overview.profile
-	if p == nil || p.loading || p.failed || p.unavailable || p.incomplete || p.nested ||
-		first < 0 || first >= end || end > len(p.bins) || g.stale || g.page == nil || g.page.Stale ||
+	if p == nil || p.gridColumnProfile == nil {
+		return nil
+	}
+	bins, _ := p.choiceBins()
+	if p.loading || p.failed || p.unavailable || p.incomplete || p.nested ||
+		first < 0 || first >= end || end > len(bins) || g.stale || g.page == nil || g.page.Stale ||
 		p.local < 0 || p.local >= len(g.page.Columns) || p.absolute != g.page.ColumnOffset+p.local+1 ||
 		p.field != g.page.Columns[p.local] {
 		return nil
 	}
-	bin := p.bins[first]
+	bin := bins[first]
 	if bin.truncated || bin.others != 0 {
 		return nil
 	}

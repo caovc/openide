@@ -50,6 +50,7 @@ type gridColumnProfile struct {
 	distinct                       int
 	shortened                      bool
 	bins                           []gridProfileBin
+	ranks                          []gridProfileFrequency
 	fences                         bool
 	q1, q3, lowerFence, upperFence float64
 	outside                        []string // returned text, row order
@@ -169,6 +170,11 @@ func profileGridRows(page *datasession.Table, index int, mode gridProfileMode, s
 			}
 		case gridProfileValues:
 			p.summarizeValues(frequencies)
+			if selection == nil && len(frequencies) > gridProfileBars {
+				// Reuse the counts already built for this column. The
+				// selection summary needs only its five compact bars.
+				p.ranks = frequencies
+			}
 		}
 	}
 	return p
