@@ -334,13 +334,17 @@ func (a *App) drawGridMatches(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect)
 func (a *App) drawGridMatch(dc *ui.DrawContext, cell gfx.Rect, active bool) {
 	canvas := dc.Canvas
 	wash := dc.Fade(a.colors.Warning)
+	// Body highlights cover already-rendered glyphs. Keep the wash
+	// light and mark the current match by its outline as well as color.
 	if active {
-		canvas.RoundedOutline(cell, 0, 2, wash)
-		wash.Alpha *= 0.31
+		wash.Alpha *= 0.18
 	} else {
-		wash.Alpha *= 0.16
+		wash.Alpha *= 0.13
 	}
 	canvas.Fill(cell, wash)
+	if active {
+		canvas.RoundedOutline(cell, 0, 2, dc.Fade(a.colors.Accent))
+	}
 }
 
 func (a *App) gridOutlierColor(dc *ui.DrawContext) gfx.Color {

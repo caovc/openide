@@ -8,6 +8,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -44,7 +45,8 @@ func gridRuleLabel(lang i18n.Language, rule datasession.Filter) string {
 // Keep the last accepted query visible while the user changes a draft. The
 // local page is never used as an estimate of the size of the source table.
 type gridQuerySummary struct {
-	filters, matches, order string
+	filters, matches, order  string
+	shortMatches, shortOrder string
 }
 
 func (g *scienceGrid) querySummary(lang i18n.Language) gridQuerySummary {
@@ -62,12 +64,14 @@ func (g *scienceGrid) querySummary(lang i18n.Language) gridQuerySummary {
 		}
 		count := strconv.Itoa(g.page.Total)
 		if n := g.page.SourceTotal; n != nil {
+			status.shortMatches = count + " / " + strconv.Itoa(*n)
 			if *n > 0 {
 				status.matches = profileShare(g.page.Total, *n)
 			} else {
-				status.matches = count + " / " + strconv.Itoa(*n)
+				status.matches = status.shortMatches
 			}
 		} else {
+			status.shortMatches = count + " / ?"
 			status.matches = i18n.SharedFormat(lang, "desktop.science.grid.unknownCount", map[string]string{"count": count})
 		}
 	}
@@ -79,16 +83,21 @@ func (g *scienceGrid) querySummary(lang i18n.Language) gridQuerySummary {
 	}
 	if r.SortColumn > 0 {
 		q := scienceQuery{source: g.page, metadata: g.queryMetadata}
-		key := func(n int, desc bool) string {
+		key := func(n int, desc bool) {
 			mark := " ↑"
 			if desc {
 				mark = " ↓"
 			}
-			return q.columnName(lang, n) + mark
+			if status.order != "" {
+				status.order += "  ·  "
+				status.shortOrder += "  ·  "
+			}
+			status.order += q.columnName(lang, n) + mark
+			status.shortOrder += "#" + strconv.Itoa(n) + mark
 		}
-		status.order = key(r.SortColumn, r.Descending)
+		key(r.SortColumn, r.Descending)
 		for _, k := range r.SortKeys {
-			status.order += "  ·  " + key(k.Column, k.Descending)
+			key(k.Column, k.Descending)
 		}
 	}
 	return status
@@ -123,25 +132,59 @@ func (g *scienceGrid) emptyLabel(lang i18n.Language) string {
 
 func (a *App) scienceGridSummary(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
 	s, lang := g.summary, a.language()
-	undo, canUndo := g.undoFilterRequest()
+	canUndo := g.canUndoGridFilter()
 	if s.filters == "" && s.order == "" && !canUndo {
 		return
 	}
-	ui.Row(c).FillWidth().Height(28).Items(ui.Center).Shrink(0).PadX(8).Gap(5).Clip().Children(func() {
-		text := func(value string) {
-			ui.Text(c, value).MinWidth(0).Shrink(1).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
-		}
-		if canUndo {
-			if _, clicked := a.toolIconButton(c.Part("undo-filter"), i18n.Shared(lang, "desktop.science.grid.undoFilter"), icons.Undo2, false, busy); clicked {
-				g.filterUndo = nil
-				send(undo)
+	showCode := a.project != nil && a.project.science.active() == &integrations.R
+	ui.Container(c).FillWidth().MinWidth(0).Shrink(0).Children(func() {
+		narrow, compact := !c.AtLeast(ui.Width(480)), !c.AtLeast(ui.Width(300))
+		stacked := narrow && s.filters != "" && s.order != ""
+		line := func(content func()) {
+			row := ui.Row(c).FillWidth().Height(28).Items(ui.Center).Shrink(0).PadX(8).Gap(5).Clip()
+			if compact {
+				row.PadX(4).Gap(3)
 			}
+			row.Children(content)
 		}
-		if s.filters != "" {
-			ui.Icon(c, icons.ListFilter).Size(14, 14).Color(a.colors.Subtle)
-			text(s.filters)
+		text := func(part, value, compact string) ui.Box {
+			shown := value
+			if compact != "" {
+				shown = compact
+			}
+			box := ui.Text(c, shown).MinWidth(0).Shrink(1).FontSize(a.theme.Metrics.FontSizeS).Ellipsis().EllipsisTooltip(true)
+			if shown != value {
+				// Preserve the full names and denominator for assistive
+				// technology, even when there is room for ordinals only.
+				box.HitWith(ui.ID(c.Part(part)), value, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true}).Tooltip(value)
+			}
+			return box
+		}
+		filters := func() {
+			if canUndo {
+				if _, clicked := a.toolIconButton(c.Part("undo-filter"), i18n.Shared(lang, "desktop.science.grid.undoFilter"), icons.Undo2, false, busy); clicked {
+					if undo, ok := g.undoFilterRequest(); ok {
+						g.filterUndo = nil
+						send(undo)
+					}
+				}
+			}
+			if s.filters == "" {
+				return
+			}
+			if !compact {
+				ui.Icon(c, icons.ListFilter).Size(14, 14).Color(a.colors.Subtle).Shrink(0)
+			}
+			text("conditions", s.filters, "").Color(a.colors.Subtle)
 			if s.matches != "" {
-				ui.Text(c, s.matches).MinWidth(0).Shrink(1).FontSize(a.theme.Metrics.FontSizeS).Ellipsis().EllipsisTooltip(true)
+				short := ""
+				if compact || showCode && !stacked && !c.AtLeast(ui.Width(400)) {
+					short = s.shortMatches
+				}
+				text("matching-rows", s.matches, short)
+			}
+			if stacked {
+				ui.Spacer(c)
 			}
 			if g.Len() > 0 || s.matches == "" || g.page.Total > 0 {
 				if _, clicked := a.toolIconButton(c.Part("clear-filters"), i18n.Shared(lang, "desktop.science.grid.clearFilters"), icons.X, false, busy); clicked {
@@ -149,17 +192,33 @@ func (a *App) scienceGridSummary(c ui.C, g *scienceGrid, busy bool, send func(da
 				}
 			}
 		}
-		if s.order != "" {
-			if s.filters != "" {
+		order := func() {
+			if s.order == "" {
+				return
+			}
+			if s.filters != "" && !stacked {
 				ui.Divider(c).Height(14)
 			}
-			ui.Icon(c, icons.ArrowDownAZ).Size(14, 14).Color(a.colors.Subtle)
-			text(s.order)
+			ui.Icon(c, icons.ArrowDownAZ).Size(14, 14).Color(a.colors.Subtle).Shrink(0)
+			short := ""
+			if narrow || s.filters != "" && !c.AtLeast(ui.Width(600)) {
+				short = s.shortOrder
+			}
+			text("sort-order", s.order, short).Color(a.colors.Subtle)
+			if stacked {
+				ui.Spacer(c)
+			}
 			if _, clicked := a.toolIconButton(c.Part("clear-sort"), i18n.Shared(lang, "desktop.science.grid.clearSort"), icons.X, false, busy); clicked {
 				send(g.withoutSort())
 			}
 		}
-		if a.project != nil && a.project.science.active() == &integrations.R {
+		actions := func() {
+			if !showCode {
+				return
+			}
+			if stacked {
+				ui.Divider(c).Height(14)
+			}
 			if _, clicked := a.toolIconButton(c.Part("preview-query"), i18n.Shared(lang, "desktop.science.grid.queryPreview.open"), icons.FileCode, false, busy); clicked {
 				if req, ok := g.queryCodeRequest(true); ok {
 					send(req)
@@ -170,6 +229,12 @@ func (a *App) scienceGridSummary(c ui.C, g *scienceGrid, busy bool, send func(da
 					send(req)
 				}
 			}
+		}
+		if stacked {
+			line(filters)
+			line(func() { order(); actions() })
+		} else {
+			line(func() { filters(); order(); actions() })
 		}
 	})
 }

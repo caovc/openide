@@ -67,13 +67,19 @@ func (g *scienceGrid) noteFilterUndo(differentSource bool) {
 	}
 }
 
+// A paint only needs to know whether Undo is available. Copy the saved
+// filter and sort operands only when the user actually invokes it.
+func (g *scienceGrid) canUndoGridFilter() bool {
+	return g != nil && g.filterUndo != nil && g.page != nil && !g.stale && !g.page.Stale && sameGridQuery(g.request, g.filterUndo.after)
+}
+
 // undoFilterRequest repeats the query from before Apply on the current column
 // window, starting at the first row. It does not change the loaded page.
 func (g *scienceGrid) undoFilterRequest() (datasession.Request, bool) {
-	u := g.filterUndo
-	if g == nil || u == nil || g.page == nil || g.stale || g.page.Stale || !sameGridQuery(g.request, u.after) {
+	if !g.canUndoGridFilter() {
 		return datasession.Request{}, false
 	}
+	u := g.filterUndo
 	next := g.request
 	next.Op = "table"
 	next.Offset = 0

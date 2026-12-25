@@ -542,6 +542,13 @@ func (g *scienceGrid) nextSelectionBand(slot int) (gfx.Rect, int, bool) {
 }
 
 func (a *App) gridSelectionColors(dc *ui.DrawContext, g *scienceGrid) (gfx.Color, gfx.Color) {
+	// Find keeps the input focused while it selects a match. Don't mute
+	// that outline or draw a second selection tint over the matched text.
+	if g.find.open && g.selected.Len() == 1 && g.cells.anchorColumn == g.active && !a.windowInactive {
+		if _, current := g.findHit(g.currentRow(), g.active); current {
+			return dc.Fade(a.colors.Accent), gfx.Color{}
+		}
+	}
 	line := a.colors.Accent
 	if _, focused := dc.Canvas.Focused().In(g.state.Rows()); !focused || a.windowInactive {
 		line = a.colors.Subtle

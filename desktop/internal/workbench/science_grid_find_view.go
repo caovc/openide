@@ -131,7 +131,8 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 				if f.total == 0 && !f.pending {
 					color = a.colors.Warning
 				}
-				ui.Text(c, f.count).Color(color).FontSize(a.theme.Metrics.FontSizeS).MinWidth(0).MaxWidth(108).Shrink(1).Ellipsis().EllipsisTooltip(true)
+				ui.Text(c, f.count).Color(color).FontSize(a.theme.Metrics.FontSizeS).MinWidth(0).MaxWidth(108).Shrink(1).Ellipsis().EllipsisTooltip(true).
+					HitWith(ui.ID(c.Part("result-count")), f.count, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Live: gfx.LivePolite, Value: f.location, Description: i18n.Shared(lang, "desktop.science.grid.find.scope")})
 			}
 			if _, clicked := a.toolIconButton(c.Part("previous"), i18n.Shared(lang, "desktop.science.grid.find.previous"), icons.ChevronUp, false, f.total == 0); clicked {
 				g.moveFind(true)
@@ -155,7 +156,9 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 			line().Children(func() { field(); controls() })
 		}
 		if f.open && f.field.Invalid {
-			ui.Wrap(c.Part("find-validation"), f.problem.label(lang)).FillWidth().PadX(8).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Deleted)
+			message := f.problem.label(lang)
+			ui.Wrap(c.Part("find-validation"), message).FillWidth().PadX(8).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Deleted).
+				HitWith(ui.ID(c.Part("validation-status")), message, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Live: gfx.LivePolite})
 		}
 	})
 }
