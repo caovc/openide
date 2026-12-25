@@ -3783,6 +3783,161 @@ test("variable tree rejects an absent or reordered S4 slot key before accessing 
   }
 });
 
+test("variable tree browses anonymous environments without touching parents, active bindings or promises", t => {
+  const { run } = fixture(t);
+  const name = "counter";
+  const page = { op: "children", name };
+  const find = { op: "objectFind", name };
+  const path = { name, objectPath: [2], objectMembers: ['$data "明细"'] };
+  const table = { ...path, objectPath: [2, 1, 2], objectMembers: [...path.objectMembers, "@rows", ""] };
+  const [setup, rows, single, hit, summary, active, promise, denied, inner, nested, opened, query, changed,
+    stale, pinned, global, pkg, ns, scope, safe] = run(
+    execute(`
+      visits <- 0L
+      trap <- function(...) { visits <<- visits + 1L; stop("unexpected dispatch") }
+      parent <- list2env(list(inherited="hidden parent"))
+      counter <- new.env(parent=parent)
+      counter$.__enclos_env__ <- list(private="R6 private marker")
+      makeActiveBinding("active", trap, counter)
+      delayedAssign("promise", trap(), assign.env=counter)
+      methods::setClass("EnvBox", slots=c(rows="list"))
+      cells <- list(twin=1L, twin=data.frame(amount=42:41))
+      assign('data "明细"', methods::new("EnvBox", rows=cells), envir=counter)
+      counter$self <- counter
+      counter$z <- 123L
+      class(counter) <- c("Bounded", "R6")
+      global <- .GlobalEnv
+      pkg <- as.environment("package:stats")
+      ns <- getNamespace("stats")
+      wrapper <- list(instance=counter)
+      for (g in c("length", "names", "dim", "[[", "$", "format", "as.character"))
+        registerS3method(g, "Bounded", trap, envir=baseenv())
+    `),
+    page, { ...page, limit: 1, offset: 1 },
+    { ...find, query: "明细" }, { ...find, query: "123" },
+    { op: "inspect", name, objectPath: [1], objectMembers: ["$active"] },
+    { ...page, objectPath: [3], objectMembers: ["$promise"] },
+    { ...find, recursive: true, query: "twin" },
+    { op: "children", ...path }, { ...find, ...path, recursive: true, query: "twin" },
+    { ...table, op: "table", limit: 1 }, { ...table, op: "queryCode" },
+    execute('assign("a", 1L, envir=counter)'),
+    { ...table, op: "table" },
+    { op: "table", name: 'counter$data "明细"@rows[[2]]', previewID: "11", offset: 1, limit: 1 },
+    ...["global", "pkg", "ns"].map(name => ({ op: "children", name })),
+    { op: "objectFind", name: "wrapper", recursive: true, query: "twin" },
+    execute("cat(visits)"),
+  );
+  for (const result of [setup, rows, single, hit, summary, inner, nested, opened, query, changed, pinned, global, pkg, ns, scope, safe]) {
+    assert.ok(result.ok, result.error);
+  }
+  const root = setup.objects.find(item => item.name === name);
+  assert.equal(root.kind, "r6");
+  assert.equal(root.childCount, 5);
+  assert.ok(!root.searchDescendants);
+  assert.deepEqual(rows.children.map(x => x.member), ["$active", '$data "明细"', "$promise", "$self", "$z"]);
+  assert.deepEqual(single.children, rows.children.slice(1, 2));
+  assert.equal(rows.children[0].binding, "active");
+  assert.equal(rows.children[2].binding, "lazy");
+  assert.equal(rows.children[3].kind, "r6");
+  assert.equal(hit.objectFind.matches[0].position, 2);
+  assert.equal(summary.objectFind.matches[0].member, "$z");
+  for (const blocked of [active, promise, denied, stale]) assert.equal(blocked.ok, false);
+  assert.equal(inner.children[0].member, "@rows");
+  assert.deepEqual(nested.objectFind.paths[1].members, table.objectMembers);
+  assert.deepEqual(opened.table.rows, [["42"]]);
+  assert.ok(query.queryCode.includes('methods::slot(base::get(' + JSON.stringify('data "明细"') +
+    ', envir = counter, inherits = FALSE), "rows")[[2L]]'), query.queryCode);
+  assert.deepEqual(pinned.table.rows, [["41"]]);
+  for (const opaque of [global, pkg, ns]) assert.deepEqual(opaque.children, []);
+  assert.equal(scope.objectFind.matched, 0);
+  assert.equal(safe.output.trim(), "0");
+});
+
+test("variable tree pages public environment fields with stable ordering and exact keys", t => {
+  const { run } = fixture(t);
+  const name = "cache";
+  const [setup, last, direct, frame, wrong, ordinary, checked] = run(
+    execute(`
+      cache <- list2env(setNames(as.list(100:1), sprintf("row%03d", 100:1)))
+      cache$y <- data.frame(id=9L)
+      cache$.hidden <- "private"
+      registerS3method("length", "environment", function(...) stop("no dispatch"), envir=baseenv())
+    `),
+    { op: "children", name, offset: 99, limit: 2 },
+    { op: "objectFind", name, query: "data.frame" },
+    { op: "table", name, objectPath: [101], objectMembers: ["$y"] },
+    { op: "table", name, objectPath: [101], objectMembers: ["@y"] },
+    { op: "table", name, objectPath: [101] },
+    { op: "children", name, objectPath: [102], objectMembers: ["$.hidden"] },
+  );
+  assert.ok(setup.ok, setup.error);
+  assert.equal(setup.objects.find(item => item.name === name).childCount, 101);
+  assert.deepEqual(last.children.map(item => item.name), ["$row100", "$y"]);
+  assert.equal(direct.objectFind.matches[0].position, 101);
+  assert.deepEqual(frame.table.rows, [["9"]]);
+  for (const refused of [wrong, ordinary, checked]) assert.equal(refused.ok, false);
+});
+
+test("variable tree keeps frame siblings readable and counts cyclic environment aliases per request", t => {
+  const { run } = fixture(t);
+  const visit = { op: "children", name: "frame" };
+  const [setup, page, read, search, changed, refreshed, final] = run(
+    execute(`
+      visits <- 0L
+      trap <- function(...) { visits <<- visits + 1L; stop("unexpected read") }
+      f <- function(absent, later=trap()) { loaded <- 41L; environment() }
+      frame <- f()
+      cyclic <- new.env(parent=emptyenv())
+      for (i in 1:500) assign(paste0("alias", i), cyclic, envir=cyclic)
+      makeActiveBinding("active", trap, cyclic)
+    `),
+    visit,
+    { op: "objectFind", name: "frame", query: "41" },
+    { op: "objectFind", name: "cyclic", query: "[501]", limit: 1 },
+    execute("cyclic$extra <- 1L"),
+    { op: "children", name: "cyclic", limit: 2 }, execute("cat(visits)"),
+  );
+  for (const result of [setup, page, read, search, changed, refreshed, final]) assert.ok(result.ok, result.error);
+  const fields = Object.fromEntries(page.children.map(item => [item.member, item]));
+  assert.ok(["lazy", "unavailable"].includes(fields.$absent.binding));
+  assert.equal(fields.$later.binding, "lazy");
+  assert.equal(fields.$loaded.summary, "41");
+  assert.equal(read.objectFind.matches[0].member, "$loaded");
+  assert.equal(search.objectFind.matched, 500);
+  assert.equal(search.objectFind.matches[0].childCount, 501);
+  assert.equal(refreshed.children[1].childCount, 502);
+  assert.equal(final.output.trim(), "0");
+});
+
+test("variable tree lists public R6 fields and methods without invoking active or private members", t => {
+  const { run } = fixture(t);
+  const [setup, page, found, final] = run(
+    execute(`
+      visits <- 0L
+      if (requireNamespace("R6", quietly=TRUE)) {
+        Box <- R6::R6Class("FieldsFixture",
+          public=list(sample=data.frame(id=42L), read=function() self$sample),
+          private=list(secret="private sentinel"),
+          active=list(computed=function() { visits <<- visits + 1L; 123L }))
+        instance <- Box$new()
+      } else cat("no R6")
+    `),
+    { op: "children", name: "instance" },
+    { op: "objectFind", name: "instance", query: "sentinel" },
+    execute("cat(visits)"),
+  );
+  assert.ok(setup.ok, setup.error);
+  if (setup.output?.includes("no R6")) return t.skip("R6 is optional");
+  for (const result of [page, found, final]) assert.ok(result.ok, result.error);
+  const members = Object.fromEntries(page.children.map(item => [item.member, item]));
+  assert.equal(members.$computed.binding, "active");
+  assert.equal(members.$sample.table, true);
+  assert.equal(members.$read.type, "function");
+  assert.doesNotMatch(JSON.stringify(page.children), /sentinel|enclos_env|secret/);
+  assert.equal(found.objectFind.matched, 0);
+  assert.equal(final.output.trim(), "0");
+});
+
 test("variable tree preserves the first class and reports compact kinds for S3, R6 and S4 objects", t => {
   const { run } = fixture(t);
   const [setup, expanded, checked] = run(

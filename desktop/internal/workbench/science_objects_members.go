@@ -8,7 +8,7 @@ import (
 )
 
 // Positional paths keep blank and duplicate list names addressable. A stored
-// slot additionally requires its exact key at the same index. Plain paths
+// slot or environment field also needs its exact key at that index. Plain paths
 // use nil, keeping existing R replies and large list pages unchanged.
 func scienceMemberAt(keys []string, step int) string {
 	if len(keys) <= step {
@@ -18,7 +18,7 @@ func scienceMemberAt(keys []string, step int) string {
 }
 
 func validScienceMember(key string) bool {
-	return len(key) > 1 && len(key) <= 10001 && key[0] == '@' && validScienceObjectRoot(key[1:])
+	return len(key) > 1 && len(key) <= 10001 && (key[0] == '@' || key[0] == '$' && key[1] != '.') && validScienceObjectRoot(key[1:])
 }
 
 func (r scienceObjectRow) matchesPath(req datasession.Request) bool {
@@ -27,10 +27,17 @@ func (r scienceObjectRow) matchesPath(req datasession.Request) bool {
 }
 
 func (r scienceObjectRow) validChild(key string) bool {
-	if r.item != nil && r.item.Kind == "s4" {
-		return validScienceMember(key)
+	if r.item == nil {
+		return false
 	}
-	return key == ""
+	switch r.item.Kind {
+	case "s4":
+		return validScienceMember(key) && key[0] == '@'
+	case "environment", "r6":
+		return validScienceMember(key) && key[0] == '$'
+	default:
+		return key == ""
+	}
 }
 
 func (r scienceObjectRow) ancestorOf(path []int, keys []string) bool {
@@ -69,11 +76,19 @@ func (r scienceObjectRow) reference() string {
 	// Wrap the full path so far. A name with quotes, controls or R source
 	// is always a string literal, never an expression or a display label.
 	var code strings.Builder
-	for _, key := range r.members {
-		if key != "" {
-			if !validScienceMember(key) {
-				return ""
-			}
+	for i := len(r.members) - 1; i >= 0; i-- {
+		key := r.members[i]
+		if key == "" {
+			continue
+		}
+		if !validScienceMember(key) {
+			return ""
+		}
+		if key[0] == '$' {
+			code.WriteString("base::get(")
+			code.WriteString(scienceObjectQuoted(key[1:]))
+			code.WriteString(", envir = ")
+		} else {
 			code.WriteString("methods::slot(")
 		}
 	}
@@ -84,6 +99,10 @@ func (r scienceObjectRow) reference() string {
 		}
 		if key == "" {
 			code.WriteString(scienceObjectPath("", r.path[step:step+1]))
+			continue
+		}
+		if key[0] == '$' {
+			code.WriteString(", inherits = FALSE)")
 			continue
 		}
 		code.WriteString(", ")

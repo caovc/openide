@@ -369,6 +369,8 @@ func (a *App) drawScienceObject(c ui.C, p *project, i int, columns scienceCatalo
 	}
 	kind, summary := item.Type, item.Summary
 	switch item.Binding {
+	case "unavailable":
+		kind, summary = i18n.Shared(lang, "desktop.science.objects.unavailable"), i18n.Shared(lang, "desktop.science.objects.deferred")
 	case "private":
 		kind, summary = i18n.Shared(lang, "desktop.science.objects.protected"), i18n.Shared(lang, "desktop.science.objects.protectedValue")
 	case "active":

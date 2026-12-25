@@ -670,7 +670,7 @@ local({
       keys <- vapply(members, function(key) {
         if (!is.character(key) || length(key) != 1L || is.na(key) || Encoding(key) == "bytes" ||
             !validUTF8(key) || nchar(key, "bytes") > 10001L ||
-            (nzchar(key) && (!startsWith(key, "@") || nchar(key) == 1L))) {
+            (nzchar(key) && (!substr(key, 1L, 1L) %in% c("@", "$") || nchar(key) == 1L))) {
           stop("Invalid object member")
         }
         enc2utf8(key)
@@ -855,14 +855,14 @@ local({
   # keep package bindings opaque until an explicit resolveObject request.
   lazy_bindings <- if (requireNamespace("rlang", quietly = TRUE)) rlang::env_binding_are_lazy
   resolved <- list()
-  global_snapshot <- function(name) {
+  binding_snapshot <- function(name, env) {
     # substitute() deliberately skips .GlobalEnv. Copy the binding, not its
     # value, into a private frame using the same primitive as importIntoEnv.
     # A promise yields its unevaluated expression. If the interpreter cannot
     # copy it, treat it as opaque rather than trying get() as a fallback.
     frame <- new.env(hash = FALSE, parent = emptyenv())
     tryCatch({
-      .Internal(importIntoEnv(frame, "item", .GlobalEnv, name))
+      .Internal(importIntoEnv(frame, "item", env, name))
       substitute(item, frame)
     }, error = function(e) quote(item))
   }
@@ -870,7 +870,7 @@ local({
   # Keep names only, even after reassignment. Explicit user output and later
   # transformations in R code cannot be controlled by the object browser.
   private_names <- character()
-  read_binding <- function(env, name, lazy = NULL) {
+  read_binding <- function(env, name, lazy = NULL, member = FALSE) {
     if (identical(env, .GlobalEnv) && name %in% private_names) return(list(binding = "private"))
     if (bindingIsActive(name, env)) return(list(binding = "active"))
     if (!is.null(lazy_bindings)) {
@@ -878,12 +878,12 @@ local({
       if (isTRUE(lazy)) return(list(binding = "lazy"))
       return(list(value = get(name, envir = env, inherits = FALSE)))
     }
-    if (!identical(env, .GlobalEnv)) {
+    if (!member && !identical(env, .GlobalEnv)) {
       saved <- resolved[[environmentName(env)]][[name]]
       if (!is.null(saved)) return(saved)
       return(list(binding = "lazy"))
     }
-    value <- global_snapshot(name)
+    value <- binding_snapshot(name, env)
     if ((is.call(value) || is.symbol(value)) && !is.object(value)) return(list(binding = "lazy"))
     list(value = value)
   }
@@ -897,11 +897,47 @@ local({
     length(unclass(x))
   }
 
+  # Browse an anonymous user environment one level at a time. No parents,
+  # search path, namespaces, R6 private state or hidden infrastructure.
+  # An input helper can put a password in a pre-existing environment by
+  # reference without changing its root binding. Do not revisit its fields.
+  environment_keys <- function(x) {
+    if (workspace_password_used || identical(x, .GlobalEnv) || identical(x, baseenv()) ||
+        identical(x, emptyenv()) || exists(".__NAMESPACE__.", envir = x, inherits = FALSE) ||
+        nzchar(environmentName(x)) || inherits(x, "R6ClassGenerator")) return(character())
+    keys <- ls(envir = x, all.names = FALSE, sorted = FALSE)
+    valid <- !is.na(keys) & nzchar(keys) & Encoding(keys) != "bytes" & validEnc(keys)
+    keys <- enc2utf8(keys[valid])
+    keys[nchar(keys, "bytes") <= 10000L]
+  }
+  # Environments can have aliases or cycles. Count their public fields
+  # once per request by identity, without sorting or retaining the names.
+  # Never reuse a count after code has had a chance to mutate the fields.
+  environment_counts <- NULL
+  count_environment <- function(x, keys = NULL) {
+    if (is.null(environment_counts)) environment_counts <<- utils::hashtab("address")
+    if (is.null(keys)) {
+      count <- utils::gethash(environment_counts, x)
+      if (!is.null(count)) return(count)
+      keys <- environment_keys(x)
+    }
+    count <- length(keys)
+    utils::sethash(environment_counts, x, count)
+    count
+  }
+  environment_members <- function(x) {
+    keys <- environment_keys(x)
+    if (!count_environment(x, keys)) return(character())
+    # Independent of the user's collation locale. Paths check the original
+    # name too, so inserting an earlier binding cannot redirect a stale click.
+    paste0("$", sort(keys, method = "radix"))
+  }
+
   # Only stored slots are safe to browse. Enumerating class definitions or
   # synthesizing .Data can load a namespace or invoke a user-defined method.
   # Keep the exact name separately from the shortened label and the position.
   object_members <- function(x) {
-    if (!isS4(x)) return(NULL)
+    if (!isS4(x)) return(if (is.environment(x)) environment_members(x))
     slots <- names(attributes(x))
     valid <- !is.na(slots) & nzchar(slots) & Encoding(slots) != "bytes" & validEnc(slots) &
       !slots %in% c("class", ".Data", ".S3Class", ".xData", ".Environment")
@@ -911,17 +947,32 @@ local({
     paste0("@", slots)
   }
   object_member_value <- function(x, key) {
+    name <- substring(key, 2L)
     # The non-generic slot accessor decodes a stored NULL correctly.
-    methods::slot(x, substring(key, 2L))
+    if (startsWith(key, "@")) return(methods::slot(x, name))
+    item <- read_binding(x, name, member = TRUE)
+    if (!is.null(item$binding)) stop("Evaluate this binding first")
+    item$value
   }
   object_member_row <- function(x, key, depth) {
-    item <- object_summary(shorten(key, 256L), object_member_value(x, key), depth)
+    label <- shorten(key, 256L)
+    if (startsWith(key, "@")) {
+      item <- object_summary(label, object_member_value(x, key), depth)
+    } else {
+      # A call frame may contain a missing formal with no default.
+      # Leave that binding opaque without dropping its siblings.
+      entry <- tryCatch(read_binding(x, substring(key, 2L), member = TRUE),
+                        error = function(e) list(binding = "unavailable"))
+      item <- if (is.null(entry$binding)) object_summary(label, entry$value, depth) else
+        list(name = label, type = entry$binding, binding = entry$binding)
+    }
     item$member <- key
     item
   }
 
   child_count <- function(x, shape = object_shape(x)) {
     if (isS4(x)) return(length(object_members(x)))
+    if (is.environment(x)) return(count_environment(x))
     if (length(shape) == 2L) return(0L)
     if (typeof(x) == "list") return(object_length(x))
     if (is.atomic(x) && !is.object(x) && is.null(shape)) {
@@ -980,12 +1031,12 @@ local({
                    table = FALSE, widget = FALSE, childCount = 0L)
     tryCatch({
       result$type <- shorten(.subset2(class(x), 1L), 100L)
-      if (isS4(x)) {
-        result$kind <- "s4"
+      if (isS4(x) || is.environment(x)) {
+        result$kind <- if (isS4(x)) "s4" else object_kind(x, NULL)
         if (depth < object_depth) result$childCount <- child_count(x)
         if (result$childCount > 0L) {
           result$summary <- paste0("[", result$childCount, "]")
-          result$searchDescendants <- TRUE
+          if (isS4(x)) result$searchDescendants <- TRUE
         }
         return(result)
       }
@@ -1106,8 +1157,8 @@ local({
     offset <- index_field(request$offset)
     limit <- index_field(request$limit, 50L, 100L)
     x <- object_value(name, path, env)
-    n <- child_count(x)
     members <- object_members(x)
+    n <- if (is.null(members)) child_count(x) else length(members)
     labels <- attr(x, "names", exact = TRUE)
     lapply(offset + seq_len(min(limit, max(n - offset, 0L))), function(i) {
       if (!is.null(members)) {
@@ -1140,7 +1191,7 @@ local({
 
   # Descend through list storage (including data frames) and stored slots.
   # A vector contributes its summary, never a scan of its individual cells.
-  # Environments and language objects stay opaque.
+  # Do not follow environments or language objects during a recursive search.
   object_find_recursive <- function(request, x, path, needle, builtin) {
     offset <- index_field(request[["offset"]], 0L, object_find_limit - 1L)
     limit <- index_field(request[["limit"]], 50L, 50L)
@@ -1256,10 +1307,10 @@ local({
       builtin <- !identical(env, .GlobalEnv) || name %in% system_names
       return(object_find_recursive(request, x, path, needle, builtin))
     }
-    n <- child_count(x)
+    members <- object_members(x)
+    n <- if (is.null(members)) child_count(x) else length(members)
     truncated <- n > object_find_limit
     scanned <- if (truncated) object_find_limit else n
-    members <- object_members(x)
     shown <- if (is.null(members)) object_find_names(x, scanned) else members[seq_len(scanned)]
     folded <- chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", shown)
     name_hits <- if (length(folded)) which(grepl(needle, folded, fixed = TRUE)) else integer()
@@ -1274,6 +1325,11 @@ local({
       depth <- length(path) + 1L
       for (i in seq_len(scanned)) {
         if (selected[[i]]) next
+        if (is.environment(x) && !isS4(x)) {
+          item <- object_member_row(x, members[[i]], depth)
+          if (matches_text(item$type) || matches_text(item$summary)) selected[[i]] <- TRUE
+          next
+        }
         value <- if (is.null(members)) .subset2(x, i) else object_member_value(x, members[[i]])
         # A long list of missing elements has one fixed display.
         if (is.null(value)) {
@@ -2130,8 +2186,11 @@ local({
     keys <- path_members(anchor$path)
     for (step in seq_along(anchor$path)) {
       key <- keys[[step]]
-      expr <- if (nzchar(key)) paste0("methods::slot(", expr, ", ", r_quote(substring(key, 2L)), ")") else
-        paste0(expr, "[[", anchor$path[[step]], "L]]")
+      expr <- if (startsWith(key, "$")) {
+        paste0("base::get(", r_quote(substring(key, 2L)), ", envir = ", expr, ", inherits = FALSE)")
+      } else if (startsWith(key, "@")) {
+        paste0("methods::slot(", expr, ", ", r_quote(substring(key, 2L)), ")")
+      } else paste0(expr, "[[", anchor$path[[step]], "L]]")
     }
     expr
   }
@@ -8265,6 +8324,7 @@ local({
   }
 
   process <- function(request) {
+    on.exit(environment_counts <<- NULL, add = TRUE)
     reply <<- list(id = index_field(request$id), ok = TRUE)
     merge <- flag(request[["mergeConsole"]])
     stream <- flag(request[["streamConsole"]]) && ark && merge && reply$id > 0L &&

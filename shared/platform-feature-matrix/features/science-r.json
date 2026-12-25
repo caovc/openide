@@ -10,6 +10,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_objects_fields_test.go",
       "integrations/console_ark_test.go",
       "desktop/internal/workbench/debug_inspection_order_test.go",
       "desktop/internal/workbench/science_objects_members_test.go",
@@ -198,6 +199,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_objects_fields_test.go",
       "integrations/console_ark_test.go",
       "desktop/internal/workbench/debug_inspection_order_test.go",
       "desktop/internal/workbench/science_objects_members_test.go",
@@ -382,6 +384,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_objects_fields_test.go",
       "integrations/console_ark_test.go",
       "desktop/internal/workbench/debug_inspection_order_test.go",
       "desktop/internal/workbench/science_objects_members_test.go",
