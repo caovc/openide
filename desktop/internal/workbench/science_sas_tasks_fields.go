@@ -55,6 +55,10 @@ func (a *App) sasTaskSettings(c ui.C, p *project, d *sasTaskDraft) {
 				c.After(func() { a.sasTaskFile(p, d) })
 			}
 		})
+		if t.Mode == "export" {
+			ui.Wrap(c, i18n.Shared(lang, "desktop.sasTasks.exportScope")).
+				FillWidth().MinWidth(0).Shrink(0).Color(a.colors.Subtle)
+		}
 	}
 	if t.Mode == "query" || t.Mode == "import" || t.Mode == "sort" {
 		label := i18n.Shared(lang, "desktop.sasTasks.output")

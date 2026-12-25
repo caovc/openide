@@ -10,6 +10,8 @@
     "implementationStatus": "platform-specific",
     "verificationStatus": "not-applicable",
     "evidence": [
+      "desktop/internal/workbench/science_grid_sas_scope_test.go",
+      "desktop/internal/workbench/science_grid_sas_scope_visual_test.go",
       "desktop/internal/workbench/science_sas_results_visual_test.go",
       "integrations/sas/Session.cs",
       "integrations/sas/LanguageServer.cs",
@@ -20,6 +22,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_sas_scope_test.go",
+      "desktop/internal/workbench/science_grid_sas_scope_visual_test.go",
       "desktop/internal/workbench/science_sas_results_visual_test.go",
       "integrations/sas/Session.cs",
       "integrations/sas/LanguageServer.cs",
@@ -41,6 +45,8 @@
     "implementationStatus": "platform-specific",
     "verificationStatus": "not-applicable",
     "evidence": [
+      "desktop/internal/workbench/science_grid_sas_scope_test.go",
+      "desktop/internal/workbench/science_grid_sas_scope_visual_test.go",
       "desktop/internal/workbench/science_sas_results_visual_test.go",
       "integrations/sas/Session.cs",
       "integrations/sas/LanguageServer.cs",

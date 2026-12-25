@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.sasTasks.exportScope", "description": "Scope of the SAS PROC EXPORT task, independent of the desktop grid", "platforms": ["desktop"]}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.sasTasks.exportScope": "SAS exports the entire source table, regardless of filters or selections in the grid."
+    },
+    "zh-CN": {
+      "desktop.sasTasks.exportScope": "SAS 会导出整张源表，不受表格筛选和选区影响。"
+    }
+  }
+}
