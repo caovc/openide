@@ -10,6 +10,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_history_file_test.go",
+      "integrations/rcode/history_test.go",
       "desktop/internal/workbench/science_r_session_tables_test.go",
       "desktop/internal/workbench/science_r_session_tables_ark_test.go",
       "desktop/internal/workbench/science_r_session_tables_visual_test.go",
@@ -179,6 +181,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_history_file_test.go",
+      "integrations/rcode/history_test.go",
       "desktop/internal/workbench/science_r_session_tables_test.go",
       "desktop/internal/workbench/science_r_session_tables_ark_test.go",
       "desktop/internal/workbench/science_r_session_tables_visual_test.go",
@@ -344,6 +348,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_history_file_test.go",
+      "integrations/rcode/history_test.go",
       "desktop/internal/workbench/science_r_session_tables_test.go",
       "desktop/internal/workbench/science_r_session_tables_ark_test.go",
       "desktop/internal/workbench/science_r_session_tables_visual_test.go",

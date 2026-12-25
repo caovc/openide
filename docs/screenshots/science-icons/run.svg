@@ -220,4 +220,20 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">启动 SAS 会话</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">RUN-25</text>
   </g>
+  <g transform="translate(156 428)" data-icon="FolderOpen">
+    <title>RUN-26 · 载入 R 历史</title>
+    <desc>选择 `.Rhistory`，核对新增和将被移除的条数。确认后追加到当前会话，命令不会自动运行。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 14 L7.5 11.1 C7.83229 10.4401 8.50134 10.0171 9.24 10 L20 10 C20.6192 9.99891 21.204 10.2847 21.5836 10.7739 C21.9632 11.263 22.0948 11.9005 21.94 12.5 L20.4 18.5 C20.1708 19.3879 19.367 20.0062 18.45 20 L4 20 C2.89543 20 2 19.1046 2 18 L2 5 C2 3.89543 2.89543 3 4 3 L7.9 3 C8.57967 2.99334 9.2162 3.33232 9.59 3.9 L10.4 5.1 C10.7699 5.66172 11.3974 5.99989 12.07 6 L18 6 C19.1046 6 20 6.89543 20 8 L20 10"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">载入 R 历史</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">RUN-26</text>
+  </g>
+  <g transform="translate(300 428)" data-icon="Save">
+    <title>RUN-27 · 保存 R 历史</title>
+    <desc>保存当前 R 会话的全部历史，忽略面板搜索条件，不含草稿和输出。写入前提示是否覆盖。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15.2 3 C15.7275 3.00751 16.2307 3.22317 16.6 3.6 L20.4 7.4 C20.7768 7.76926 20.9925 8.27246 21 8.8 L21 19 C21 20.1046 20.1046 21 19 21 L5 21 C3.89543 21 3 20.1046 3 19 L3 5 C3 3.89543 3.89543 3 5 3 Z M17 21 L17 14 C17 13.4477 16.5523 13 16 13 L8 13 C7.44772 13 7 13.4477 7 14 L7 21 M7 3 L7 7 C7 7.55228 7.44772 8 8 8 L15 8"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">保存 R 历史</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">RUN-27</text>
+  </g>
 </svg>

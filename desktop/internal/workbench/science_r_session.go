@@ -180,6 +180,7 @@ func (a *App) parkActiveRSession(p *project) {
 	if rec.away != nil {
 		return
 	}
+	a.cancelHistoryFile(p)
 	s.noteActiveArkDirectory()
 	s.noteRSessionVersion()
 	s.live.closeShinyPage()
@@ -327,7 +328,7 @@ func (a *App) adoptPrimaryRSession(p *project) {
 
 func (s *scienceState) rSessionDialogOpen() bool {
 	return s.imports != nil || s.plotDialog != nil || s.plotExport != nil ||
-		s.panels.confirming || s.panels.pending.Op != "" || s.panels.historyPane.confirming
+		s.panels.confirming || s.panels.pending.Op != "" || s.panels.historyPane.confirming || s.panels.historyPane.file != nil
 }
 
 func (a *App) rSessionSwitchBlocked(p *project) bool {
@@ -526,6 +527,7 @@ func (a *App) stopParkedRSessions(p *project) {
 }
 
 func (a *App) stopActiveRSession(p *project) {
+	a.cancelHistoryFile(p)
 	s := &p.science
 	client := s.client
 	if client != nil && s.arkClient == client {
@@ -559,6 +561,7 @@ func (a *App) stopActiveRSession(p *project) {
 }
 
 func (a *App) restartActiveRSession(p *project, after func()) {
+	a.cancelHistoryFile(p)
 	s := &p.science
 	client := s.client
 	if client != nil && s.arkClient == client {

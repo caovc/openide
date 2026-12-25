@@ -81,14 +81,19 @@ func (v *sciencePanels) remember(code string) {
 	v.console.failure = nil
 	v.suggestions.close()
 	v.search.open = false
-	if len(code) > 64<<10 || strings.TrimSpace(code) == "" {
+	v.appendHistory(code)
+}
+
+// Importing text is not an execution. Keep the console's error recovery,
+// current line, selection and any hidden draft.
+func (v *sciencePanels) appendHistory(code string) {
+	if len(code) > rcode.MaxHistoryCommand || strings.TrimSpace(code) == "" {
 		return
 	}
 	if n := len(v.history); n != 0 && v.history[n-1] == code {
 		return
 	}
-	const limit = 100
-	if len(v.history) == limit {
+	if len(v.history) == rcode.MaxHistoryEntries {
 		v.history = slices.Delete(v.history, 0, 1)
 	}
 	v.history = append(v.history, strings.Clone(code))

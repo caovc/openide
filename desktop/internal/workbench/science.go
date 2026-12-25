@@ -93,6 +93,7 @@ func (a *App) closeScience(p *project) {
 		}
 	}
 	p.science.stopRDiscovery()
+	a.cancelHistoryFile(p)
 	a.stopParkedRSessions(p)
 	if ownerParked {
 		p.science.rStarted = true

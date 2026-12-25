@@ -21,6 +21,7 @@ type scienceHistoryPane struct {
 	list             ui.ListState
 	preview          scienceTranscript
 	confirming       bool
+	file             *scienceHistoryFile
 }
 
 func (h *scienceHistoryPane) filter(history []string) {
@@ -69,7 +70,7 @@ func (a *App) editScienceHistory(p *project, depth int, insert bool) {
 
 func (v *sciencePanels) canClearHistory() bool {
 	editor := v.prompt.GetEditor()
-	return len(v.history) != 0 && (editor == nil || !editor.CompositionActive())
+	return v.historyPane.file == nil && len(v.history) != 0 && (editor == nil || !editor.CompositionActive())
 }
 
 func (v *sciencePanels) clearHistory() {
@@ -83,6 +84,29 @@ func (v *sciencePanels) clearHistory() {
 	v.suggestions.close()
 	v.search = scienceConsoleSearch{}
 	v.historyPane = scienceHistoryPane{}
+}
+
+// A trust prompt can outlive the selected command or its R session.
+func (a *App) runSelectedHistory(p *project, generation uint64, depth int, code string) {
+	selected := func() bool {
+		if a.project != p || a.closingProject || p.science.rGeneration != generation || p.scienceProfile() != &integrations.R ||
+			p.science.active() != &integrations.R || p.science.busy {
+			return false
+		}
+		v := &p.science.panels
+		h := &v.historyPane
+		i := h.list.Selected()
+		return depth > 0 && depth <= len(v.history) && v.history[len(v.history)-depth] == code &&
+			i >= 0 && i < len(h.depths) && h.depths[i] == depth && h.applied == h.query
+	}
+	if selected() {
+		a.requireProjectTrust(p, func() {
+			if selected() && p.trust.allowed() {
+				a.selectScienceTool(p, itemScience)
+				a.sendScience(p, datasession.Request{Op: "execute", Code: code})
+			}
+		})
+	}
 }
 
 func (a *App) drawScienceHistory(c ui.C, p *project) {
@@ -99,6 +123,7 @@ func (a *App) drawScienceHistory(c ui.C, p *project) {
 				}
 			}
 			ui.Spacer(c)
+			a.historyFileButtons(c, p)
 			if _, clicked := a.toolIconButton(c.Part("clear"), clearLabel, icons.Eraser, false, !v.canClearHistory()); clicked {
 				h.confirming = true
 			}
@@ -151,14 +176,8 @@ func (a *App) drawScienceHistory(c ui.C, p *project) {
 			}
 			if button.Clicked() {
 				a.performed("science.history.run", surfaceButton)
-				c.After(func() {
-					a.requireProjectTrust(p, func() {
-						if p == a.project && p.science.active() == &integrations.R && !p.science.busy && p.trust.allowed() {
-							a.selectScienceTool(p, itemScience)
-							a.sendScience(p, datasession.Request{Op: "execute", Code: code})
-						}
-					})
-				})
+				generation := p.science.rGeneration
+				c.After(func() { a.runSelectedHistory(p, generation, depth, code) })
 			}
 		})
 		if h.preview.source != code {

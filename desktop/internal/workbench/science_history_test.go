@@ -25,7 +25,18 @@ func TestScienceHistoryNarrowDock(t *testing.T) {
 	a.reduceChrome(core.MoveChrome(itemScienceHistory, core.ZoneRightBottom, ""))
 	a.selectScienceTool(p, itemScienceHistory)
 	h.settleChain()
-	var previous gfx.Rect
+	previous := h.hitLabeled(h.shared("desktop.science.console.historySearch"))
+	if previous.Width < 48 {
+		t.Fatalf("history search too narrow: %+v", previous)
+	}
+	for _, key := range []string{"loadFile", "saveFile", "clear"} {
+		button := h.hitLabeled(h.shared("desktop.science.history." + key))
+		if button.Width != shellHideSize || previous.X+previous.Width > button.X {
+			t.Fatalf("history file action %s overlaps or was clipped, %+v after %+v", key, button, previous)
+		}
+		previous = button
+	}
+	previous = gfx.Rect{}
 	for _, key := range []string{"recall", "insert", "copy", "run"} {
 		button := h.hitLabeled(h.shared("desktop.science.history." + key))
 		if button.Width != shellHideSize || previous.X+previous.Width > button.X {

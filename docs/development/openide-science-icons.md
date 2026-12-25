@@ -273,8 +273,10 @@ icon_examples <- list(
 | RUN-23 | 中断 R 计算 | `CircleSlash` | macOS 和 Linux 上执行代码时可用。控制台输入框中也可按 Esc。保留会话，已执行的修改不会回滚。 |
 | RUN-24 | 正在中断 | `LoaderCircle` | 等待 R 返回提示符，期间禁用重复中断。 |
 | RUN-25 | 启动 SAS 会话 | `SquareTerminal` | 在 SAS 控制台内连接本机 SAS 会话。 |
+| RUN-26 | 载入 R 历史 | `FolderOpen` | 选择 `.Rhistory`，核对新增和将被移除的条数。确认后追加到当前会话，命令不会自动运行。 |
+| RUN-27 | 保存 R 历史 | `Save` | 保存当前 R 会话的全部历史，忽略面板搜索条件，不含草稿和输出。写入前提示是否覆盖。 |
 
-[会话](../../desktop/internal/workbench/science_view.go) · [控制台与日志](../../desktop/internal/workbench/science_panels.go) · [补全和快速历史](../../desktop/internal/workbench/science_console_view.go) · [历史面板](../../desktop/internal/workbench/science_history.go) · [语言服务](../../desktop/internal/workbench/science_lsp.go)
+[会话](../../desktop/internal/workbench/science_view.go) · [控制台与日志](../../desktop/internal/workbench/science_panels.go) · [补全和快速历史](../../desktop/internal/workbench/science_console_view.go) · [历史面板](../../desktop/internal/workbench/science_history.go) · [历史文件](../../desktop/internal/workbench/science_history_file.go) · [语言服务](../../desktop/internal/workbench/science_lsp.go)
 
 ## R 调试工具栏
 

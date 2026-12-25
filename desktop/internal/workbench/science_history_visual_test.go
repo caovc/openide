@@ -37,6 +37,24 @@ func TestVisualScienceHistory(t *testing.T) {
 			if err := window.Screenshot(filepath.Join(dir, "science-history-narrow-"+mode.theme+"-"+mode.lang+".png")); err != nil {
 				t.Fatal(err)
 			}
+			path := filepath.Join(p.root, ".Rhistory")
+			if err := os.WriteFile(path, []byte("z <- 18\nsummary(z)\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			historyQuestion(t, h, false, path)
+			h.redraw()
+			if err := window.Screenshot(filepath.Join(dir, "science-history-load-"+mode.theme+"-"+mode.lang+".png")); err != nil {
+				t.Fatal(err)
+			}
+			h.app.answerPrompt(nil)
+			h.redraw()
+			historyQuestion(t, h, true, path)
+			h.redraw()
+			if err := window.Screenshot(filepath.Join(dir, "science-history-replace-"+mode.theme+"-"+mode.lang+".png")); err != nil {
+				t.Fatal(err)
+			}
+			h.app.answerPrompt(nil)
+			h.redraw()
 			p.science.panels.topic = "lm"
 			h.app.selectScienceTool(p, itemScienceHelp)
 			h.settleChain()
