@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.import.field",
+      "description": "Choose a column by its original position and name when importing a file.",
+      "platforms": ["desktop"],
+      "parameters": {
+        "index": "integer",
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.import.headerLimit",
+      "description": "Column headers are too large to verify the column positions in a delimited import.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.import.fieldsChanged",
+      "description": "A file header changed after choosing columns in the import dialog.",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.import.headerLimit": "Column names exceed 1 MiB in total. Shorten them or turn off the header row.",
+      "desktop.science.import.field": "Include column {index} · {name}",
+      "desktop.science.import.fieldsChanged": "The source columns changed. Preview the file again and choose the columns to import."
+    },
+    "zh-CN": {
+      "desktop.science.import.headerLimit": "列名合计超过 1 MiB，请缩短列名或取消首行作为列名。",
+      "desktop.science.import.field": "导入第 {index} 列 · {name}",
+      "desktop.science.import.fieldsChanged": "源文件的列已变化，请重新预览并选择要导入的列。"
+    }
+  }
+}

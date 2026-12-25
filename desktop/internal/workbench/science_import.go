@@ -127,6 +127,9 @@ func (d *scienceImportDraft) resetSource() {
 func (d *scienceImportDraft) clearColumns() {
 	d.columns, d.classes, d.explicit = nil, nil, false
 	d.fields = ui.ListState{}
+	if d.db == nil {
+		d.projection = scienceImportProjection{}
+	}
 }
 
 func (d *scienceImportDraft) clearPreview() {
@@ -160,7 +163,7 @@ func (d *scienceImportDraft) edited() bool {
 	}
 	if old.delimiter != d.delimiter || old.header != d.header || old.sheet != d.sheet || old.cellRange != d.cellRange || old.skipRows != d.skipRows ||
 		old.catalogFile != d.catalogFile || old.catalogEncoding != d.catalogEncoding ||
-		old.encoding != d.encoding && scienceImportSource(d.path) == importHaven {
+		old.encoding != d.encoding {
 		d.clearColumns()
 	}
 	d.seen = d.scienceImportSettings
@@ -208,10 +211,19 @@ func (d *scienceImportDraft) request(commit bool) datasession.Request {
 	options := &datasession.ImportOptions{Header: d.header, NAStrings: []string{}, SampleRows: d.limit}
 	if kind == importExcel || kind == importDelimited {
 		skip, ok := d.skipCount()
-		if !ok {
+		if !ok || d.emptySelection() {
 			return datasession.Request{}
 		}
 		options.Skip = skip
+		if d.projection.count < len(d.projection.checked) {
+			if len(d.columns) != len(d.projection.checked) {
+				return datasession.Request{}
+			}
+			options.Fields = make([]datasession.ImportField, len(d.columns))
+			for i, column := range d.columns {
+				options.Fields[i] = datasession.ImportField{Name: column.Name, Keep: d.projection.checked[i]}
+			}
+		}
 	}
 	if d.markers != "" {
 		options.NAStrings = strings.Split(d.markers, ",")
@@ -428,7 +440,9 @@ func (d *scienceImportDraft) acceptPreview(sample *datasession.ImportPreview, la
 		d.sheets, d.sheet = sample.Sheets, sample.Sheet
 	}
 	if d.db == nil {
-		d.columns = sample.Columns
+		if !d.acceptSourceColumns(sample) {
+			return false
+		}
 		if !d.explicit {
 			d.classes = make([]string, len(d.columns))
 			for i := range d.columns {
@@ -508,6 +522,12 @@ func (a *App) receiveScienceImport(p *project, req datasession.Request, r datase
 			}
 		}
 		switch {
+		case r.ErrorCode == "importHeaderLimit":
+			d.problem = i18n.Shared(lang, "desktop.science.import.headerLimit")
+		case r.ErrorCode == "importFieldsChanged":
+			d.clearColumns()
+			d.clearPreview()
+			d.problem = i18n.Shared(lang, "desktop.science.import.fieldsChanged")
 		case r.ErrorCode == "importAmbiguousDelimiter":
 			d.problem = i18n.Shared(lang, "desktop.science.import.ambiguous")
 		case r.ErrorCode == "importHavenMissing":

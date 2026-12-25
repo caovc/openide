@@ -43,6 +43,25 @@ func TestImportInterruptOnlyPreview(t *testing.T) {
 	}
 }
 
+func TestImportFieldPositionsSurviveTheWire(t *testing.T) {
+	fields := []ImportField{{Name: "编号", Keep: false}, {Name: "编号", Keep: true}, {Name: "", Keep: true}}
+	for _, op := range []string{"importPreview", "importData"} {
+		data, err := json.Marshal(Request{Op: op, ImportOptions: &ImportOptions{Header: true, Fields: fields}})
+		if err != nil || !strings.Contains(string(data), `"keep":false`) {
+			t.Fatalf("missing explicit exclusion: %s %v", data, err)
+		}
+		var decoded Request
+		if err := json.Unmarshal(data, &decoded); err != nil || decoded.ImportOptions == nil || !slices.Equal(decoded.Fields, fields) {
+			t.Fatalf("lost a field position: %s %v", data, err)
+		}
+	}
+	var reply Response
+	err := json.Unmarshal([]byte(`{"ok":true,"importPreview":{"columns":[{"name":"b"}],"sourceColumns":[{"name":"a"},{"name":"b"}]}}`), &reply)
+	if err != nil || reply.ImportPreview == nil || len(reply.ImportPreview.SourceColumns) != 2 || len(reply.ImportPreview.Columns) != 1 {
+		t.Fatalf("lost the original columns in the sample: %+v %v", reply.ImportPreview, err)
+	}
+}
+
 func TestImportSQLiteColumnSelectionIsExplicit(t *testing.T) {
 	for _, names := range [][]string{{}, {"净 额", "a\"b"}} {
 		for _, op := range []string{"connectionPreview", "connectionImport"} {

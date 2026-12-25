@@ -190,7 +190,7 @@ func (a *App) scienceImportDialog(c ui.C, p *project) {
 			if scienceImportSource(d.path) == importSQLite && d.db == nil {
 				label = i18n.Shared(lang, "desktop.science.import.connect")
 			}
-			if ui.Button(c.Part("preview-action"), label).Outline().Disabled(busy || d.path == "" || d.db != nil && d.projection.count == 0).Clicked() {
+			if ui.Button(c.Part("preview-action"), label).Outline().Disabled(busy || d.path == "" || d.emptySelection()).Clicked() {
 				a.performed("science.import.preview", surfaceButton)
 				submit = true
 			}
@@ -218,7 +218,7 @@ func (a *App) scienceImportDialog(c ui.C, p *project) {
 	if d.edited() {
 		d.previewAt = 0
 		reading := d.db != nil && d.projection.count > 0 || (scienceImportSource(d.path) != importSQLite && d.sent.path == d.path)
-		if d.path != "" && oldPath == d.path && reading {
+		if d.path != "" && oldPath == d.path && reading && !d.emptySelection() {
 			d.previewAt = now + 450*time.Millisecond
 		}
 	}

@@ -4611,6 +4611,9 @@ local({
   # set, so a type string cannot select a reader.
   import_byte_limit <- 8L * 1024L^2
   import_column_limit <- 256L
+  # Bound the complete header copied into R code, not each CSV name.
+  # A wide description in one field must not prevent dropping that field.
+  import_header_limit <- 1024L * 1024L
   import_cell_limit <- 1000000L
 
   import_header <- function(request) {
@@ -4743,7 +4746,70 @@ local({
     name
   }
 
-  import_assignment <- function(object_name, expression) {
+  import_header_size <- function(labels) {
+    if (sum(nchar(enc2utf8(labels), type = "bytes")) > import_header_limit) {
+      reply$errorCode <<- "importHeaderLimit"
+      stop("Column names exceed 1 MiB in total")
+    }
+  }
+
+  # Keep one entry for each source position. Names alone are ambiguous for
+  # duplicated or blank headers. Excluded fields do not impose a user type.
+  import_fields <- function(request, classes, automatic) {
+    if (!"fields" %in% names(request)) return(list(classes = classes))
+    fields <- request[["fields"]]
+    if (!is.list(fields) || !is.null(names(fields)) || !length(fields) || length(fields) > import_column_limit ||
+        (!is.null(classes) && length(classes) != length(fields))) stop("Invalid import field selection")
+    labels <- character(length(fields))
+    keep <- logical(length(fields))
+    for (i in seq_along(fields)) {
+      field <- fields[[i]]
+      if (!is.list(field) || length(field) != 2L || !setequal(names(field), c("name", "keep"))) {
+        stop("Invalid import field selection")
+      }
+      label <- field[["name"]]
+      checked <- field[["keep"]]
+      if (!is.character(label) || length(label) != 1L || is.na(label) || !validUTF8(label) ||
+          (!isTRUE(checked) && !isFALSE(checked))) {
+        stop("Invalid import field selection")
+      }
+      labels[[i]] <- label
+      keep[[i]] <- checked
+    }
+    import_header_size(labels)
+    if (!any(keep)) stop("Choose at least one import column")
+    if (!is.null(classes)) classes[!keep] <- automatic
+    list(classes = classes, keep = which(keep), labels = labels)
+  }
+
+  # Check before forced conversions, too. A shifted text field can make
+  # the numeric read fail before the final projection sees the new header.
+  import_check_fields <- function(selection, labels = NULL, width = length(labels)) {
+    if (!is.null(selection$keep) && (width != length(selection$labels) ||
+        (!is.null(labels) && !identical(labels, selection$labels)))) {
+      reply$errorCode <<- "importFieldsChanged"
+      stop("The source columns changed. Preview the file again.")
+    }
+  }
+
+  import_project <- function(frame, columns, selection) {
+    keep <- selection$keep
+    if (is.null(keep)) return(list(frame = frame, columns = columns))
+    import_check_fields(selection, names(frame))
+    # [.data.frame repairs duplicate names when selecting columns.
+    result <- frame[keep]
+    names(result) <- names(frame)[keep]
+    list(frame = result, columns = columns[keep], sourceColumns = columns)
+  }
+
+  import_assignment <- function(object_name, expression, selection = NULL) {
+    if (!is.null(selection$keep)) {
+      headers <- vapply(selection$labels, r_quote, character(1L), USE.NAMES = FALSE)
+      expression <- paste0("local({\n  keep <- c(", paste(selection$keep, collapse = ", "), ")",
+                           "\n  value <- ", expression,
+                           "\n  stopifnot(identical(names(value), c(", paste(headers, collapse = ", "), ")))",
+                           "\n  result <- value[keep]\n  names(result) <- names(value)[keep]\n  result\n})")
+    }
     if (r_syntactic(object_name)) paste0(object_name, " <- ", expression) else
       paste0("base::assign(", r_quote(object_name), ", ", expression, ", envir = base::globalenv())")
   }
@@ -4756,7 +4822,7 @@ local({
     which(classes == "numeric")
   }
 
-  import_statement <- function(object_name, relative, header, delimiter, encoding, markers, classes, layout) {
+  import_statement <- function(object_name, relative, header, delimiter, encoding, markers, classes, layout, selection) {
     numeric_columns <- import_decimal_columns(classes, layout)
     if (length(numeric_columns)) classes[numeric_columns] <- NA_character_
     filter <- !is.null(layout$lines)
@@ -4803,7 +4869,7 @@ local({
                      "    x <- value[[j]]\n    stopifnot(is.numeric(x) || all(is.na(x)))\n",
                      "    value[[j]] <- as.double(x)\n  }\n  value\n})")
     }
-    import_assignment(object_name, call)
+    import_assignment(object_name, call, selection)
   }
 
   import_read <- function(full, header, delimiter, encoding, markers, classes, nrows, layout) {
@@ -4853,6 +4919,7 @@ local({
   }
 
   import_columns <- function(frame) {
+    import_header_size(names(frame))
     lapply(seq_len(ncol(frame)), function(j) {
       column <- .subset2(frame, j)
       label <- names(frame)[[j]]
@@ -4938,6 +5005,18 @@ local({
     # can split extra fields into a new row. Short rows still use fill=TRUE.
     initial <- if (header) counts[[1L]] else max(counts[seq_len(min(5L, records))])
     if (width > initial) stop("Cannot read the import file")
+    # read.table pushes its first few rows back twice. Reading a very long
+    # header out of that buffer can take minutes. Check the same unquoted
+    # names directly on a fresh connection before paying that cost.
+    if (header && length(bytes) > import_header_limit) {
+      source <- if (is.null(lines)) rawConnection(bytes) else textConnection(lines)
+      labels <- tryCatch(scan(source, what = "", nmax = initial, sep = delimiter, quote = "\"",
+                              strip.white = TRUE, blank.lines.skip = skip_blank, na.strings = character(),
+                              comment.char = "", quiet = TRUE, encoding = "UTF-8"),
+                         error = function(e) NULL, finally = close(source))
+      if (is.null(labels)) stop("Cannot read the import file")
+      import_header_size(labels)
+    }
     if (commit && records > import_cell_limit %/% max(1L, width)) stop("Import file exceeds 1000000 cells")
     list(records = records - as.integer(header), skip_blank = skip_blank, lines = lines,
          skip = skip, delimiter = delimiter, decimal = decimal)
@@ -5179,7 +5258,7 @@ local({
     })
   }
 
-  excel_statement <- function(object_name, relative, sheet, range, header, markers, classes, skip) {
+  excel_statement <- function(object_name, relative, sheet, range, header, markers, classes, skip, selection) {
     args <- c(
       r_quote(relative),
       if (is.numeric(sheet)) paste0("sheet = ", sheet) else if (is.character(sheet)) paste0("sheet = ", r_quote(sheet)),
@@ -5203,7 +5282,7 @@ local({
       frame <- paste0("local({ value <- ", frame,
                       "; names(value) <- paste0(\"V\", seq_len(ncol(value))); value })")
     }
-    import_assignment(object_name, frame)
+    import_assignment(object_name, frame, selection)
   }
 
   publish_excel <- function(request, commit, relative) {
@@ -5212,7 +5291,8 @@ local({
     skip <- import_skip(request)
     if (skip && !is.null(range)) stop("Use either an Excel range or rows to skip")
     markers <- import_markers(request)
-    classes <- excel_classes(request)
+    selection <- import_fields(request, excel_classes(request), "guess")
+    classes <- selection$classes
     sample_n <- import_sample_size(request)
     object_name <- import_object_name(request, required = commit)
     if (commit) import_claim(object_name, import_replace(request))
@@ -5243,11 +5323,13 @@ local({
       corners <- strsplit(range, ":", fixed = TRUE)[[1L]]
       width <- excel_cell(corners[[length(corners)]])[[1L]] - excel_cell(corners[[1L]])[[1L]] + 1L
     }
-    if (!is.null(classes) && width != length(classes)) stop("Import column types do not match the file")
     if (is.null(classes)) {
       frame <- excel_read(full, chosen$value, range, header, markers, NULL, n_max, skip)
     } else {
+      import_check_fields(selection, width = width)
+      if (width != length(classes)) stop("Import column types do not match the file")
       chars <- excel_read(full, chosen$value, range, header, markers, rep("text", length(classes)), n_max, skip)
+      if (header) import_check_fields(selection, names(chars))
       frame <- excel_read(full, chosen$value, range, header, markers, classes, n_max, skip)
       if (!excel_types_fit(chars, frame, classes)) stop("Cannot read the import file")
     }
@@ -5257,9 +5339,12 @@ local({
       frame <- frame[seq_len(sample_n), , drop = FALSE]
     }
     frame <- excel_prepare_names(frame, header)
-    statement <- excel_statement(object_name, relative, chosen$value, range, header, markers, classes, skip)
-    payload <- list(code = statement, columns = excel_columns(frame), sheets = as.list(sheets),
+    view <- import_project(frame, excel_columns(frame), selection)
+    frame <- view$frame
+    statement <- excel_statement(object_name, relative, chosen$value, range, header, markers, classes, skip, selection)
+    payload <- list(code = statement, columns = view$columns, sheets = as.list(sheets),
                     sheet = chosen$name, sheetIndex = chosen$index)
+    if (!commit) payload$sourceColumns <- view$sourceColumns
     if (commit) {
       base::assign(object_name, frame, envir = .GlobalEnv)
       payload$rowCount <- nrow(frame)
@@ -5282,7 +5367,7 @@ local({
       stop(message, call. = FALSE)
     }
     if (!import_header(request) || length(request[["naStrings"]]) ||
-        any(c("delimiter", "decimal", "skip", "sheet", "range", "colClasses", "catalog") %in% names(request))) {
+        any(c("delimiter", "decimal", "skip", "sheet", "range", "colClasses", "fields", "catalog") %in% names(request))) {
       stop("Statistical files use their stored column definitions")
     }
     sample_n <- import_sample_size(request)
@@ -5427,7 +5512,8 @@ local({
     delimiter <- import_delimiter(request)
     encoding <- import_encoding(request)
     markers <- import_markers(request)
-    classes <- import_classes(request)
+    selection <- import_fields(request, import_classes(request), NA_character_)
+    classes <- selection$classes
     sample_n <- import_sample_size(request)
     object_name <- import_object_name(request, required = commit)
     if (commit) import_claim(object_name, import_replace(request))
@@ -5441,6 +5527,7 @@ local({
       chars <- import_read(full, header, delimiter, encoding, markers, "character", nrows, layout)
       if (inherits(chars, "error") || !is.data.frame(chars)) stop("Cannot read the import file")
       if (ncol(chars) > import_column_limit) stop("Import file exceeds 256 columns")
+      import_check_fields(selection, names(chars))
       if (length(classes) != ncol(chars)) stop("Import column types do not match the file")
     }
     frame <- import_read(full, header, delimiter, encoding, markers, classes, nrows, layout)
@@ -5453,10 +5540,12 @@ local({
       truncated <- TRUE
       frame <- frame[seq_len(sample_n), , drop = FALSE]
     }
-    statement <- import_statement(object_name, relative, header, delimiter, encoding, markers, classes, layout)
-    columns <- import_columns(frame)
+    view <- import_project(frame, import_columns(frame), selection)
+    frame <- view$frame
+    statement <- import_statement(object_name, relative, header, delimiter, encoding, markers, classes, layout, selection)
     if (commit) base::assign(object_name, frame, envir = .GlobalEnv)
-    payload <- list(code = statement, columns = columns, delimiter = delimiter)
+    payload <- list(code = statement, columns = view$columns, delimiter = delimiter)
+    if (!commit) payload$sourceColumns <- view$sourceColumns
     if (commit) {
       payload$rowCount <- nrow(frame)
       payload$columnCount <- ncol(frame)

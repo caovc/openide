@@ -19,12 +19,14 @@ func (a *App) scienceImportHelp(c ui.C, hint string) {
 func (a *App) scienceImportOptions(c ui.C, d *scienceImportDraft, busy bool, height float32) bool {
 	lang := a.language()
 	excel := scienceImportSource(d.path) == importExcel
+	hasColumns := len(d.columns) > 0 && len(d.classes) == len(d.columns) && len(d.projection.checked) == len(d.columns)
+	compact := height < 510
 	submit := false
-	formHeight := float32(230)
+	formHeight := float32(196)
 	if excel {
-		formHeight = 192
+		formHeight = 164
 	}
-	ui.Scroll(c.Part("form")).FillWidth().Height(min(formHeight, max(82, height-310))).Shrink(0).Gap(7).PadX(2).Scrollbars().Children(func() {
+	ui.Scroll(c.Part("form")).FillWidth().Height(min(formHeight, max(68, height-355))).Shrink(0).Gap(7).PadX(2).Scrollbars().Children(func() {
 		option := func(k ui.C, label string, control func()) {
 			ui.Row(k).FillWidth().Items(ui.Center).Gap(6).Shrink(0).Children(func() {
 				ui.Text(k, label).Width(100).Ellipsis().EllipsisTooltip(true)
@@ -91,6 +93,11 @@ func (a *App) scienceImportOptions(c ui.C, d *scienceImportDraft, busy bool, hei
 			a.scienceImportHelp(c.Part("markers-help"), i18n.Shared(lang, "desktop.science.import.markersHint"))
 		})
 		ui.Checkbox(c.Part("header"), &d.header, i18n.Shared(lang, "desktop.science.import.header")).FillWidth().Shrink(0).Disabled(busy)
+		// On short windows keep the column rows visible and move the
+		// search and bulk actions into the scrollable options.
+		if compact && hasColumns {
+			a.scienceImportColumnFilter(c, d, busy)
+		}
 	})
 	ui.Divider(c)
 	label := i18n.Shared(lang, "desktop.science.import.types")
@@ -100,19 +107,26 @@ func (a *App) scienceImportOptions(c ui.C, d *scienceImportDraft, busy bool, hei
 		ui.Spacer(c)
 		if _, clicked := a.toolIconButton(c.Part("reset"), i18n.Shared(lang, "desktop.science.import.reset"), icons.RotateCcw, false, busy || !d.explicit); clicked {
 			a.performed("science.import.infer", surfaceButton)
-			d.clearColumns()
+			for i := range d.classes {
+				d.classes[i] = "auto"
+			}
+			d.explicit = false
 			d.typeRevision++
-			submit = true
+			submit = !d.emptySelection()
 		}
 	})
-	if len(d.columns) > 0 && len(d.classes) == len(d.columns) {
+	if hasColumns {
+		if !compact {
+			a.scienceImportColumnFilter(c, d, busy)
+		}
 		allowed := []string{"auto", "character", "integer", "numeric", "logical"}
 		if excel {
 			allowed = []string{"auto", "text", "numeric", "logical", "date"}
 		}
-		d.fields.Label = func(i int) string { return d.columns[i].Name }
-		ui.List(c.Part("fields"), &d.fields, len(d.columns), func(row ui.ListRow) {
-			i := row.Index
+		shown := d.projection.shown
+		d.fields.Label = func(i int) string { return d.columns[shown[i]].Name }
+		ui.List(c.Part("fields"), &d.fields, len(shown), func(row ui.ListRow) {
+			i := shown[row.Index]
 			if i < 0 || i >= len(d.classes) {
 				return
 			}
@@ -121,6 +135,13 @@ func (a *App) scienceImportOptions(c ui.C, d *scienceImportDraft, busy bool, hei
 				name = i18n.SharedFormat(lang, "desktop.scienceGrid.unnamed", map[string]string{"index": strconv.Itoa(i + 1)})
 			}
 			row.Element.FillWidth().Height(36).Items(ui.Center).PadX(3).Gap(6).Children(func() {
+				checked := d.projection.checked[i]
+				include := i18n.SharedFormat(lang, "desktop.science.import.field", map[string]string{"name": name, "index": strconv.Itoa(i + 1)})
+				if ui.Checkbox(row.C.Part("include"), &checked, "").Label(include).Disabled(busy).Changed() {
+					a.performed("science.import.column", surfaceButton)
+					d.checkColumn(i, checked)
+				}
+				ui.Text(row.C, strconv.Itoa(i+1)).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Shrink(0)
 				ui.Text(row.C, name).Mono().MinWidth(0).Grow(1).Ellipsis().EllipsisTooltip(true)
 				kind := d.classes[i]
 				auto := i18n.Shared(lang, "desktop.science.session.automatic")
@@ -132,7 +153,7 @@ func (a *App) scienceImportOptions(c ui.C, d *scienceImportDraft, busy bool, hei
 						return auto
 					}
 					return t
-				}).Label(name).Width(148).Disabled(busy)
+				}).Label(name).Width(148).Disabled(busy || !checked)
 				if picker.Changed() && kind != d.classes[i] {
 					a.performed("science.import.type", surfaceButton)
 					d.setType(i, kind)
@@ -282,7 +303,7 @@ func (a *App) scienceImportSample(c ui.C, p *project, d *scienceImportDraft) {
 			if d.path == "" {
 				hint = i18n.Shared(lang, "desktop.science.import.fileHint")
 			}
-			if d.db != nil && d.projection.count == 0 {
+			if d.emptySelection() {
 				hint = i18n.Shared(lang, "desktop.science.import.chooseColumns")
 			}
 			if d.pending != "" {

@@ -109,7 +109,12 @@ function fixture(t, replyPrefix = "", { baseLibraries = false, env: extraEnv = {
           reject(new Error(`session deadline\n${stderr}`));
           return;
         }
-        const timer = setTimeout(() => reject(new Error(`session reply timed out\n${stderr}`)), left);
+        const timer = setTimeout(() => {
+          // A timed-out request can still own stdin. Never wait indefinitely
+          // for it to read the stop command during fixture cleanup.
+          reject(new Error(`session reply timed out\n${stderr}`));
+          child.kill("SIGKILL");
+        }, left);
         pending.push({
           resolve: reply => { clearTimeout(timer); resolve(reply); },
           reject: error => { clearTimeout(timer); reject(error); },
@@ -118,7 +123,9 @@ function fixture(t, replyPrefix = "", { baseLibraries = false, env: extraEnv = {
       });
     }
     async function stop() {
-      try { await send({ op: "stop" }); } catch { /* The deadline or exit already ended the exchange. */ }
+      try { await send({ op: "stop" }); } catch {
+        if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+      }
       try { child.stdin.end(); } catch { /* The process may already have closed the pipe. */ }
       if (child.exitCode === null && child.signalCode === null) {
         await new Promise(resolve => child.once("close", resolve));
@@ -5358,6 +5365,121 @@ ${names.map((name, i) => `<sheet name="${xmlText(name).replaceAll('"', "&quot;")
   ];
   writeFileSync(file, zipFiles(entries));
 }
+
+test("CSV and Excel projections keep original positions, duplicate names, types and copied code", async t => {
+  const { project, open } = fixture(t);
+  const labels = ["编号", "drop", "重复", "重复", "", "x);stop(1)"];
+  const rows = [["001", "hidden", 1, 4, "A", 9], ["002", "unselected", 2, 5, "B", 7]];
+  writeFileSync(join(project, "fields.csv"), [labels, ...rows].map(r => r.join(",")).join("\n"));
+  writeWorkbook(join(project, "fields.xlsx"), { Data: [labels, ...rows] });
+  const { send, stop } = open();
+  try {
+    for (const [path, text] of [["fields.csv", "character"], ["fields.xlsx", "text"]]) {
+      const fields = labels.map((name, i) => ({ name, keep: i !== 1 }));
+      const base = { path, name: "selected", fields, colClasses: [text, "numeric", "auto", "auto", "auto", "auto"] };
+      const preview = await send({ ...base, op: "importPreview", sampleRows: 1 });
+      assert.ok(preview.ok, path + " " + preview.error);
+      const sample = preview.importPreview;
+      assert.deepEqual(sample.sourceColumns.map(c => c.name), labels);
+      assert.deepEqual(sample.columns.map(c => c.name), ["编号", "重复", "重复", "", "x);stop(1)"]);
+      assert.deepEqual(sample.rows, [["001", "1", "4", "A", "9"]]);
+      assert.equal(sample.truncated, true);
+      assert.equal(sample.code.includes("hidden"), false);
+      assert.equal(sample.code.includes("unselected"), false);
+      const imported = await send({ ...base, op: "importData", replace: true });
+      assert.ok(imported.ok, imported.error);
+      assert.equal(imported.importPreview.columnCount, 5);
+      assert.equal(imported.importPreview.code, sample.code);
+      const check = await send(execute("expected <- selected; rm(selected)\n" + sample.code +
+        '\nstopifnot(identical(selected, expected), identical(names(selected), c("编号","重复","重复","","x);stop(1)")),' +
+        'identical(selected[[1]], c("001","002")), selected[[3]][[1]] == 4)'));
+      assert.ok(check.ok, check.error);
+      const one = await send({ op: "importPreview", path, fields: labels.map((name, i) => ({ name, keep: i === 3 })) });
+      assert.ok(one.ok, one.error);
+      assert.deepEqual(one.importPreview.rows, [["4"], ["5"]]);
+      assert.deepEqual(one.importPreview.columns.map(c => c.name), ["重复"]);
+      const single = await send(execute(one.importPreview.code + "\nstopifnot(is.data.frame(imported), ncol(imported)==1L, imported[[1]][[2]]==5)"));
+      assert.ok(single.ok, single.error);
+      const headless = await send({ op: "importPreview", path, header: false, colClasses: labels.map(() => text),
+        fields: labels.map((_, i) => ({ name: "V"+(i+1), keep: i === 1 || i === 3 })) });
+      assert.ok(headless.ok, headless.error);
+      assert.deepEqual(headless.importPreview.columns.map(c => c.name), ["V2", "V4"]);
+      assert.deepEqual(headless.importPreview.rows[0], ["drop", "重复"]);
+    }
+  } finally { await stop(); }
+});
+
+test("CSV projections can omit a long label and enforce the same total size limit as preview", async t => {
+  const { project, open } = fixture(t);
+  const path = "long-header.csv";
+  const label = "测".repeat(1400);
+  const fields = [{ name: "ok", keep: true }, { name: label, keep: false }];
+  writeFileSync(join(project, path), "ok," + label + "\n1,2\n");
+  const { send, stop } = open();
+  try {
+    const first = await send({ op: "importPreview", path });
+    assert.ok(first.ok, first.error);
+    assert.equal(first.importPreview.columns[1].name, label);
+    const selected = await send({ op: "importData", path, fields, name: "selected" });
+    assert.ok(selected.ok, selected.error);
+    assert.equal(selected.importPreview.columnCount, 1);
+    const copied = await send(execute("saved <- selected; rm(selected)\n" + selected.importPreview.code +
+      '\nstopifnot(identical(selected, saved), identical(names(selected), "ok"))'));
+    assert.ok(copied.ok, copied.error);
+    const wide = Array.from({ length: 128 }, (_, i) => i + "x".repeat(8192));
+    // A leading blank line is not the first complete record.
+    writeFileSync(join(project, path), "\n" + wide.join(",") + "\n" + wide.map(() => 2).join(",") + "\n");
+    const failed = await send({ op: "importPreview", path });
+    assert.equal(failed.errorCode, "importHeaderLimit", failed.error);
+    const filtered = await send({ op: "importData", path, name: "selected", replace: true,
+      fields: wide.map((name, i) => ({ name, keep: i === 0 })) });
+    assert.equal(filtered.errorCode, "importHeaderLimit", filtered.error);
+    assert.ok((await send(execute("stopifnot(identical(selected, saved))"))).ok);
+  } finally { await stop(); }
+});
+
+test("CSV and Excel projections reject empty, malformed and stale selections before assigning", async t => {
+  const { project, open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    const setup = await send(execute("original <- 17L"));
+    assert.ok(setup.ok, setup.error);
+    for (const path of ["values.csv", "values.xlsx"]) {
+      const write = rows => path.endsWith(".csv")
+        ? writeFileSync(join(project, path), rows.map(row => row.join(",")).join("\n"))
+        : writeWorkbook(join(project, path), { Data: rows });
+      write([["name", "value"], ["A", 2]]);
+      const base = { path, name: "original", op: "importData", replace: true };
+      const first = { name: "name", keep: false }, second = { name: "value", keep: true };
+      for (const fields of [[], null, "x", [true, false], [first], [first, first],
+        [first, { ...second, keep: 1 }], [first, { ...second, keep: null }],
+        [first, { ...second, keep: false }], [first, { ...second, name: 1 }],
+        [first, { ...second, extra: 1 }], Array(257).fill(second)]) {
+        const failed = await send({ ...base, fields });
+        assert.equal(failed.ok, false);
+        assert.equal(failed.importPreview, undefined);
+      }
+      const fields = [first, second];
+      const preview = await send({ ...base, op: "importPreview", fields });
+      assert.ok(preview.ok, preview.error);
+      write([["value", "name"], [8, "B"]]);
+      const stale = await send({ ...base, fields });
+      assert.equal(stale.ok, false);
+      assert.equal(stale.errorCode, "importFieldsChanged");
+      assert.equal(stale.imported, undefined);
+      const copied = await send(execute(preview.importPreview.code));
+      assert.equal(copied.ok, false);
+      const typed = { ...base, fields, colClasses: ["auto", "numeric"] };
+      const shifted = await send(typed);
+      assert.equal(shifted.errorCode, "importFieldsChanged");
+      write([["name", "value", "added"], ["A", 2, 3]]);
+      const resized = await send(typed);
+      assert.equal(resized.errorCode, "importFieldsChanged");
+      const unchanged = await send(execute("stopifnot(identical(original,17L))"));
+      assert.ok(unchanged.ok, unchanged.error);
+    }
+  } finally { await stop(); }
+});
 
 test("Delimited previews suggest stable separators and keep decimal commas in copied code", async t => {
   const { project, open } = fixture(t);

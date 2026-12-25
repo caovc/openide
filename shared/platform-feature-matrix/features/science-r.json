@@ -10,6 +10,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_import_fields_test.go",
       "desktop/internal/rformat/air_test.go",
       "desktop/internal/settingswindow/science_air_test.go",
       "desktop/internal/workbench/science_air_test.go",
@@ -161,6 +162,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_import_fields_test.go",
       "desktop/internal/rformat/air_test.go",
       "desktop/internal/settingswindow/science_air_test.go",
       "desktop/internal/workbench/science_air_test.go",
@@ -308,6 +310,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_import_fields_test.go",
       "desktop/internal/rformat/air_test.go",
       "desktop/internal/settingswindow/science_air_test.go",
       "desktop/internal/workbench/science_air_test.go",

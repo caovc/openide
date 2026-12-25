@@ -16,6 +16,15 @@ type ImportOptions struct {
 
 	CatalogFile     string `json:"catalogFile,omitempty"`
 	CatalogEncoding string `json:"catalogEncoding,omitempty"`
+
+	Fields []ImportField `json:"fields,omitempty"`
+}
+
+// ImportField describes one original file position, including unchecked
+// positions. Blank and duplicate names remain distinct.
+type ImportField struct {
+	Name string `json:"name"`
+	Keep bool   `json:"keep"`
 }
 
 // ImportPreview is a bounded sample and an unevaluated expression. Successful
@@ -36,7 +45,8 @@ type ImportPreview struct {
 	RowCount    int         `json:"rowCount"`
 	ColumnCount int         `json:"columnCount"`
 
-	CatalogColumns int `json:"catalogColumns,omitempty"`
+	CatalogColumns int      `json:"catalogColumns,omitempty"`
+	SourceColumns  []Column `json:"sourceColumns,omitempty"`
 }
 
 // Connection is local to one R process. Closing returns its ID and open=false.

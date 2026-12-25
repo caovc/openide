@@ -17,14 +17,18 @@ type scienceImportProjection struct {
 	query   string
 }
 
-func (d *scienceImportDraft) chooseTable(index int) {
-	table := d.db.Tables[index]
-	d.expanded, d.table = index, table.Name
-	d.projection = scienceImportProjection{table: index, checked: make([]bool, len(table.Columns)), count: len(table.Columns)}
+func (d *scienceImportDraft) resetSelection(index, count int) {
+	d.projection = scienceImportProjection{table: index, checked: make([]bool, count), count: count}
 	for i := range d.projection.checked {
 		d.projection.checked[i] = true
 	}
 	d.filterColumns("")
+}
+
+func (d *scienceImportDraft) chooseTable(index int) {
+	table := d.db.Tables[index]
+	d.expanded, d.table = index, table.Name
+	d.resetSelection(index, len(table.Columns))
 	d.showSQL = false
 	d.projectionRevision++
 }
@@ -35,10 +39,18 @@ func (d *scienceImportDraft) filterColumns(query string) {
 	v := &d.projection
 	v.query, v.shown = query, v.shown[:0]
 	term := strings.ToLower(strings.TrimSpace(query))
-	for i, column := range d.db.Tables[v.table].Columns {
+	columns := d.columns
+	if d.db != nil {
+		columns = d.db.Tables[v.table].Columns
+	}
+	for i, column := range columns {
 		if term == "" || strings.Contains(strings.ToLower(column.Name), term) {
 			v.shown = append(v.shown, i)
 		}
+	}
+	if d.db == nil {
+		d.fields = ui.ListState{}
+		return
 	}
 	d.expanded = v.table
 	d.catalog = ui.TreeState{}
@@ -77,7 +89,9 @@ func (d *scienceImportDraft) checkShown(checked bool) {
 	for _, index := range d.projection.shown {
 		d.checkColumn(index, checked)
 	}
-	d.expanded = d.projection.table
+	if d.db != nil {
+		d.expanded = d.projection.table
+	}
 }
 
 func (d *scienceImportDraft) selectedColumns() []string {
