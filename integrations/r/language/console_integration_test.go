@@ -91,7 +91,7 @@ func TestConsoleArkReattachIntegration(t *testing.T) {
 	}
 	send(`{"id":1,"op":"start"}`)
 	receive(1, true)
-	send(`{"id":2,"op":"execute","code":"stopifnot(interactive(), !nzchar(Sys.getenv('OPENIDE_REPLY_PREFIX'))); ark_reattach_7159 <- 41L; ark_data <- list(grossAmount = 17L); grossFunction <- function() 5L; score <- as.function(c(list(数据 = 1), setNames(as.list(rep(0, 60)), paste0('amount_', 1:60)), list(净额 = FALSE, quote(NULL)))); cat(Sys.getpid())"}`)
+	send(`{"id":2,"op":"execute","code":"stopifnot(interactive(), !nzchar(Sys.getenv('OPENIDE_REPLY_PREFIX'))); ark_reattach_7159 <- 41L; ark_data <- list(grossAmount = 17L, 9L); grossFunction <- function() 5L; score <- as.function(c(list(数据 = 1), setNames(as.list(rep(0, 60)), paste0('amount_', 1:60)), list(净额 = FALSE, quote(NULL)))); cat(Sys.getpid())"}`)
 	pid := receive(2, true)["output"]
 	if pid == nil || pid == "" {
 		t.Fatal("missing kernel PID")
@@ -231,16 +231,18 @@ func consoleLSPCompletion(t *testing.T, in io.Writer, out *bufio.Reader) {
 	if json.Unmarshal(result, &list) != nil && json.Unmarshal(result, &list.Items) != nil {
 		t.Fatal("malformed index completions")
 	}
-	field, function := -1, -1
+	field, function, anonymous := -1, -1, false
 	for at, it := range list.Items {
 		switch it.Label {
+		case "":
+			anonymous = true
 		case "grossAmount":
 			field = at
 		case "grossFunction":
 			function = at
 		}
 	}
-	if field < 0 || function <= field || list.Items[field].SortText == "" || list.Items[field].SortText >= list.Items[function].SortText {
+	if !anonymous || field < 0 || function <= field || list.Items[field].SortText == "" || list.Items[field].SortText >= list.Items[function].SortText {
 		t.Fatalf("expected Ark field before expression, got field %d, function %d out of %d", field, function, len(list.Items))
 	}
 	send(`{"jsonrpc":"2.0","id":4,"method":"shutdown"}`)

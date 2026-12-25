@@ -87,3 +87,20 @@ func TestArkCompletionTransportScopesAndReleasesIDs(t *testing.T) {
 		pass(false, reply)
 	}
 }
+func TestArkOrdersCompletionsWithUnnamedMembers(t *testing.T) {
+	const anon = `{"label":"","sortText":"2-","insertText":"\"\"","kind":6}`
+	const field = `{"label":"grossAmount","sortText":"2-grossAmount","insertText":"\"grossAmount\"","kind":6}`
+	const fn = `{"label":"grouping","sortText":"4-1-grouping","kind":3}`
+	join := func(a, b, c string) string { return "[" + strings.Join([]string{a, b, c}, ",") + "]" }
+	want := join(anon, field, fn)
+	raw := join(fn, anon, field)
+	if got := orderArkCompletions([]byte(raw), []byte(raw)); string(got) != want {
+		t.Fatalf("unnamed member suppressed ordering: %s", got)
+	}
+	for _, bad := range []string{`{"sortText":"2-"}`, `{"label":null,"sortText":"2-"}`, `{"label":42}`} {
+		raw = join(fn, bad, field)
+		if got := orderArkCompletions([]byte(raw), []byte(raw)); got != nil {
+			t.Fatalf("rewrote malformed member: %s", got)
+		}
+	}
+}

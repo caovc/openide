@@ -29,7 +29,7 @@ func orderArkCompletions(body, result []byte) []byte {
 		return nil
 	}
 	type candidate struct {
-		Label    string
+		Label    *string
 		SortText string
 		raw      []byte
 	}
@@ -46,12 +46,12 @@ func orderArkCompletions(body, result []byte) []byte {
 		}
 		start := d.InputOffset()
 		var item candidate
-		if err := d.Decode(&item); err != nil || item.Label == "" {
+		if err := d.Decode(&item); err != nil || item.Label == nil {
 			return nil
 		}
 		item.raw = bytes.TrimLeft(items[start:d.InputOffset()], ", \r\n\t")
 		if item.SortText == "" {
-			item.SortText = item.Label
+			item.SortText = *item.Label
 		} else {
 			hasKey = true
 		}
@@ -61,7 +61,7 @@ func orderArkCompletions(body, result []byte) []byte {
 		if c := cmp.Compare(a.SortText, b.SortText); c != 0 {
 			return c
 		}
-		return cmp.Compare(a.Label, b.Label)
+		return cmp.Compare(*a.Label, *b.Label)
 	}
 	if !hasKey || slices.IsSortedFunc(ranked, compare) {
 		return nil
