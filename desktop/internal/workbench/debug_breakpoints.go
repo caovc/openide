@@ -294,19 +294,31 @@ func dataBreakpointAccess(types []string) string {
 // requestDataBreakpoint asks the adapter for the identity of a paused variable. The answer comes back
 // as an operation result and is stored by addDataBreakpoint.
 func (a *App) requestDataBreakpoint(p *project, name string, variablesReference int64) {
-	if p == nil || p.debug.activeSession() == nil {
+	if p == nil || a.project != p || a.closingProject || p.debug.state != "paused" || p.debug.activeSession() == nil ||
+		p.debug.capabilities == nil || !p.debug.capabilities.SupportsDataBreakpoints || variablesReference <= 0 {
 		return
 	}
+	// Continuing before dataBreakpointInfo returns invalidates the variable
+	// reference. Hand off to the actual write before releasing this lookup.
+	s := p.debug.activeSession()
+	s.breakpointWrites++
+	discard := func() { a.finishDebugBreakpointChange(p, s, false) }
 	a.debugOperation(p, "dataBreakpointInfo", func(ctx context.Context, session *debugSession, operationID string) (core.DebugUpdate, error) {
 		return a.kernel.DebugDataBreakpointInfo(ctx, session.id, operationID, name, variablesReference)
-	}, debugOperationHandlers{done: func(a *App, result core.DebugOperationResult) {
-		if result.Kind != "dataBreakpointInfo" || result.DataID == "" {
+	}, debugOperationHandlers{discard: discard, failed: func(_ *App, message string, _ bool) {
+		p.debug.vars.failure = message
+		discard()
+	}, done: func(a *App, result core.DebugOperationResult) {
+		if result.Kind != "dataBreakpointInfo" || result.DataID == "" ||
+			p.debug.capabilities == nil || !p.debug.capabilities.SupportsDataBreakpoints {
 			// The adapter has no data breakpoint for the variable.
+			discard()
 			a.operationRejected("debug_data_breakpoint", "data_unavailable")
 			a.notifyError(a.text.Debug.Breakpoint.DataUnavailable)
 			return
 		}
 		a.addDataBreakpoint(p, result)
+		a.finishDebugBreakpointChange(p, s, true)
 	}})
 }
 

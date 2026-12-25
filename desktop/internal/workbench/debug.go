@@ -185,6 +185,7 @@ func (s *debugState) addSession(session *debugSession) {
 	if shown := s.activeSession(); shown != nil {
 		s.watch.completion = nil
 		s.queuedResume = nil
+		s.vars.discardSelectionRequests()
 		s.vars.cancelSource()
 		shown.view = s.debugSessionView
 	}
@@ -201,6 +202,7 @@ func (s *debugState) selectSession(index int) {
 	if shown := s.activeSession(); shown != nil {
 		s.watch.completion = nil
 		s.queuedResume = nil
+		s.vars.discardSelectionRequests()
 		s.vars.cancelSource()
 		shown.view = s.debugSessionView
 	}
@@ -320,7 +322,7 @@ type debugSession struct {
 	// muted is the project's mute switch as this session should have it; written on the
 	// window thread, read by the operations that tell Core (see debug_mute.go).
 	muted atomic.Bool
-	// The window counts outstanding changes before a continue or step.
+	// Includes a pending data breakpoint lookup until its replacement is queued.
 	breakpointWrites int
 	// Each kind replaces its own set, independently of the others.
 	exceptionRevision, functionRevision, instructionRevision, dataRevision atomic.Uint64
@@ -807,32 +809,37 @@ func (a *App) writeDebugBreakpoints(p *project, session *debugSession, change fu
 		err := change(ctx)
 		expired := ctx.Err() != nil
 		return func(a *App) {
-			session.breakpointWrites--
-			d := &p.debug
-			if err != nil || expired {
-				if d.activeSession() == session {
-					d.queuedResume = nil
-				}
-				if err != nil {
-					a.finishDebugError(p, session, err)
-				}
-				return
-			}
-			if d.activeSession() != session || session.breakpointWrites != 0 || d.queuedResume == nil {
-				return
-			}
-			request := d.queuedResume
-			d.queuedResume = nil
-			if d.state != "paused" || d.generation != session.generation || session.stopped.Load() || !d.currentResume(request) {
-				return
-			}
-			if target := request.singleThread; target != nil {
-				a.executeDebugThread(p, *target)
-			} else {
-				a.executeDebugWithGranularity(p, request.command, request.granularity)
+			a.finishDebugBreakpointChange(p, session, err == nil && !expired)
+			if err != nil {
+				a.finishDebugError(p, session, err)
 			}
 		}
 	})
+}
+
+func (a *App) finishDebugBreakpointChange(p *project, session *debugSession, ok bool) {
+	session.breakpointWrites--
+	d := &p.debug
+	if d.activeSession() != session || d.queuedResume == nil {
+		return
+	}
+	if !ok {
+		d.queuedResume = nil
+		return
+	}
+	if session.breakpointWrites != 0 {
+		return
+	}
+	request := d.queuedResume
+	d.queuedResume = nil
+	if d.state != "paused" || d.generation != session.generation || session.stopped.Load() || !d.currentResume(request) {
+		return
+	}
+	if target := request.singleThread; target != nil {
+		a.executeDebugThread(p, *target)
+	} else {
+		a.executeDebugWithGranularity(p, request.command, request.granularity)
+	}
 }
 
 // executeDebugWithGranularity asks for one control command at an explicit step

@@ -424,3 +424,115 @@ func TestDebugThreadResumeWaitsForBreakpointReplacements(t *testing.T) {
 		})
 	}
 }
+
+type dataBreakpointOrderKernel struct {
+	Kernel
+	requests map[string]string
+	sent     []int
+	resumed  []int
+}
+
+func (k *dataBreakpointOrderKernel) DebugDataBreakpointInfo(_ context.Context, _, id, name string, _ int64) (core.DebugUpdate, error) {
+	k.requests[name] = id
+	return core.DebugUpdate{State: "paused"}, nil
+}
+
+func (k *dataBreakpointOrderKernel) SetDebugDataBreakpoints(_ context.Context, _ string, points []core.DebugDataBreakpoint) (core.DebugUpdate, error) {
+	k.sent = append(k.sent, len(points))
+	return core.DebugUpdate{State: "paused"}, nil
+}
+
+func (k *dataBreakpointOrderKernel) ExecuteDebug(_ context.Context, _, _, _ string, _ *int64, _ string) (core.DebugUpdate, error) {
+	k.resumed = append(k.resumed, len(k.sent))
+	return core.DebugUpdate{State: "paused"}, nil
+}
+
+func TestDebugResumeWaitsForDataBreakpointIdentity(t *testing.T) {
+	for _, scenario := range []string{"one", "multiple", "duplicate", "empty", "rejected", "timeout", "frame", "session", "stop", "capability lost", "one failed"} {
+		t.Run(scenario, func(t *testing.T) {
+			h, p, _ := deferredDebugInspections(t)
+			a, d := h.app, &p.debug
+			s := d.activeSession()
+			k := &dataBreakpointOrderKernel{Kernel: a.kernel, requests: map[string]string{}}
+			a.kernel = k
+			d.capabilities = &core.DebugCapabilities{}
+			a.requestDataBreakpoint(p, "unsupported", 3)
+			if s.breakpointWrites != 0 || len(d.vars.pending) != 0 {
+				t.Fatal("an adapter without data breakpoints started an identity request")
+			}
+			d.capabilities.SupportsDataBreakpoints = true
+			two := scenario == "multiple" || scenario == "duplicate" || scenario == "one failed"
+			s.operationMu.Lock()
+			a.requestDataBreakpoint(p, "first", 3)
+			if two {
+				a.requestDataBreakpoint(p, "second", 3)
+			}
+			a.continueDebug(p)
+			a.continueDebug(p)
+			s.operationMu.Unlock()
+			h.settle()
+			if d.queuedResume == nil || len(k.resumed) != 0 || len(k.sent) != 0 || k.requests["first"] == "" || two && k.requests["second"] == "" {
+				t.Fatalf("continue overtook dataBreakpointInfo: requests=%v sent=%v resumed=%v", k.requests, k.sent, k.resumed)
+			}
+			reply := func(name, id string) {
+				t.Helper()
+				deliverInspection(h, p, core.DebugInspectRequest{OperationID: k.requests[name]}, core.DebugOperationResult{Kind: "dataBreakpointInfo", DataID: id, AccessTypes: []string{"write"}})
+			}
+			if two {
+				reply("second", "B")
+				h.settleChain()
+				if len(k.resumed) != 0 || s.breakpointWrites != 1 || d.queuedResume == nil {
+					t.Fatal("one lookup released another pending identity")
+				}
+			}
+			switch scenario {
+			case "one", "multiple":
+				reply("first", "A")
+			case "duplicate":
+				reply("first", "B")
+			case "empty", "one failed":
+				reply("first", "")
+			case "rejected":
+				a.applyDebugUpdate(p, s, core.DebugUpdate{State: "paused", Events: []core.DebugEvent{{Type: "operationFailed", OperationID: k.requests["first"], Message: "no access"}}})
+			case "timeout":
+				expireDebugInspection(t, h, p, core.DebugInspectRequest{Kind: "dataBreakpointInfo", OperationID: k.requests["first"]})
+			case "frame":
+				d.frames = []core.DebugStackFrame{{ID: 1}, {ID: 2}}
+				a.selectDebugFrame(p, 1)
+			case "session":
+				other := &debugSession{id: "other", generation: s.generation, ctx: p.ctx}
+				d.addSession(other)
+				d.selectSession(0)
+				d.removeSession(other)
+			case "stop":
+				d.clearStop()
+			case "capability lost":
+				d.capabilities.SupportsDataBreakpoints = false
+			}
+			// Neither duplicates nor replies for retired requests may re-arm a
+			// canceled command or install another identity.
+			reply("first", "late")
+			h.settleChain()
+			if s.breakpointWrites != 0 || d.queuedResume != nil {
+				t.Fatalf("leaked waits: writes=%d queued=%+v", s.breakpointWrites, d.queuedResume)
+			}
+			writes := 0
+			if two || scenario == "one" {
+				writes++
+			}
+			if scenario == "multiple" {
+				writes++
+			}
+			if len(k.sent) != writes || len(d.dataBreakpoints) != writes || writes > 0 && k.sent[writes-1] != writes {
+				t.Fatalf("wrong data breakpoint set: sent=%v stored=%+v", k.sent, d.dataBreakpoints)
+			}
+			if scenario == "one" || scenario == "multiple" || scenario == "duplicate" {
+				if len(k.resumed) != 1 || k.resumed[0] != writes {
+					t.Fatalf("wrong resume order: %v", k.resumed)
+				}
+			} else if len(k.resumed) != 0 {
+				t.Fatalf("resumed after an invalid lookup: %v", k.resumed)
+			}
+		})
+	}
+}

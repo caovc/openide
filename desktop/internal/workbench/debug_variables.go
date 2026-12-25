@@ -120,6 +120,7 @@ type debugVariables struct {
 // unique, including when the user switches back before the first reply.
 func (v *debugVariables) reset() {
 	v.cancelSource()
+	v.discardSelectionRequests()
 	for id, op := range v.pending {
 		if !op.stopScoped {
 			v.takePending(id)
@@ -133,8 +134,20 @@ func (v *debugVariables) reset() {
 
 func (v *debugVariables) cancelPending() {
 	v.cancelSource()
+	v.discardSelectionRequests()
 	for id := range v.pending {
 		v.takePending(id)
+	}
+}
+
+// Unlike a passive inspection, changing a breakpoint would still affect
+// execution after leaving this session. Discard that intent with the frame.
+func (v *debugVariables) discardSelectionRequests() {
+	for id, op := range v.pending {
+		if op.discard != nil {
+			v.takePending(id)
+			op.discard()
+		}
 	}
 }
 
@@ -205,9 +218,12 @@ func (v *debugVariables) registersScope() *debugVarNode {
 type debugOperationHandlers struct {
 	// A stop-scoped reply remains valid across frame selections.
 	stopScoped bool
-	done       func(*App, core.DebugOperationResult)
-	failed     func(a *App, message string, transport bool)
-	timer      *time.Timer
+	// Only for requests tied to the visible session and frame. Called on
+	// selection loss instead of done or failed, exactly once.
+	discard func()
+	done    func(*App, core.DebugOperationResult)
+	failed  func(a *App, message string, transport bool)
+	timer   *time.Timer
 	// Invalidate work waiting for the session lock before a subsequent
 	// frame can reuse a variablesReference or receive an evaluation.
 	cancel context.CancelFunc
