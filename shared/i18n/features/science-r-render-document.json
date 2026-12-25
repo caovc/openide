@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.render.document.word",
+      "description": "Render Word (.docx)",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.render.document.pdf",
+      "description": "Render PDF",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.render.document.formats",
+      "description": "More output formats",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.render.document.running",
+      "description": "Rendering {format}…",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "format": "string"
+      }
+    },
+    {
+      "id": "desktop.science.render.document.ready",
+      "description": "{format} document ready",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "format": "string"
+      }
+    },
+    {
+      "id": "desktop.science.render.document.save",
+      "description": "Save {format} as…",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "format": "string"
+      }
+    },
+    {
+      "id": "desktop.science.render.document.large",
+      "description": "The document exceeds 8 MiB. Reduce the size of images and other embedded resources.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.render.document.failedWord",
+      "description": "Could not render Word. Check the render log and your Pandoc installation.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.render.document.failedPDF",
+      "description": "Could not render PDF. Check the render log and your LaTeX installation.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.render.document.saveFailed",
+      "description": "Could not save the document. Check the extension and destination.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.render.document.word": "Render Word (.docx)",
+      "desktop.science.render.document.pdf": "Render PDF",
+      "desktop.science.render.document.formats": "More output formats",
+      "desktop.science.render.document.running": "Rendering {format}…",
+      "desktop.science.render.document.ready": "{format} document ready",
+      "desktop.science.render.document.save": "Save {format} as…",
+      "desktop.science.render.document.large": "The document exceeds 8 MiB. Reduce the size of images and other embedded resources.",
+      "desktop.science.render.document.failedWord": "Could not render Word. Check the render log and your Pandoc installation.",
+      "desktop.science.render.document.failedPDF": "Could not render PDF. Check the render log and your LaTeX installation.",
+      "desktop.science.render.document.saveFailed": "Could not save the document. Check the extension and destination."
+    },
+    "zh-CN": {
+      "desktop.science.render.document.word": "渲染为 Word (.docx)",
+      "desktop.science.render.document.pdf": "渲染为 PDF",
+      "desktop.science.render.document.formats": "更多输出格式",
+      "desktop.science.render.document.running": "正在渲染 {format}…",
+      "desktop.science.render.document.ready": "{format} 文档已生成",
+      "desktop.science.render.document.save": "另存 {format} 为…",
+      "desktop.science.render.document.large": "文档超过 8 MiB，请减小图片等嵌入资源的大小。",
+      "desktop.science.render.document.failedWord": "无法生成 Word 文档。请查看渲染日志并检查 Pandoc 安装。",
+      "desktop.science.render.document.failedPDF": "无法生成 PDF。请查看渲染日志并检查 LaTeX 安装。",
+      "desktop.science.render.document.saveFailed": "无法保存文档，请检查文件扩展名及保存位置。"
+    }
+  }
+}

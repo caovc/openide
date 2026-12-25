@@ -1,0 +1,26 @@
+---
+title: "Fuel economy by transmission"
+output: html_document
+---
+
+This sample uses the 32 cars in R's built-in `mtcars` data. It compares the
+two transmission groups in this sample, without adjusting for vehicle weight
+or other differences.
+
+```{r prepare, echo=FALSE}
+cars <- transform(mtcars, transmission = factor(am, levels = 0:1,
+                                               labels = c("Automatic", "Manual")))
+means <- tapply(cars$mpg, cars$transmission, mean)
+```
+
+The **`r sum(cars$am == 0)` automatic cars** average
+`r round(means[["Automatic"]], 1)` mpg. The **`r sum(cars$am == 1)` manual cars**
+average `r round(means[["Manual"]], 1)` mpg.
+
+```{r compare, echo=FALSE, fig.width=5.5, fig.height=3.1}
+par(mar = c(3, 4, 1, 1), las = 1, bty = "l")
+boxplot(mpg ~ transmission, data = cars, ylab = "Miles per gallon", xlab = "",
+        col = c("#A8D5ED", "#8BD3BB"), border = "#244B63", outline = FALSE)
+stripchart(mpg ~ transmission, data = cars, method = "stack", vertical = TRUE,
+           pch = 16, cex = 0.7, add = TRUE, col = "#244B63")
+```

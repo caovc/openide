@@ -83,7 +83,7 @@ Save a selection as CSV or TSV, or use **… → Export all results** to keep th
 ### Scripts, reports and notebooks
 
 - Mark R cells with `# %%` or `# +`. Use the script toolbar to run a cell, run earlier cells or jump between sections such as `# Import ----`.
-- In `.Rmd` and `.qmd` files, run individual R chunks or a batch. The end of each fence shows a short result. Open the output panel for full text and plots. R Markdown uses the active console by default. Quarto starts a separate document session. Rendering HTML requires `rmarkdown` or Quarto and can run document code.
+- In `.Rmd` and `.qmd` files, run individual R chunks or a batch. The end of each fence shows a short result. Open the output panel for full text and plots. R Markdown uses the active console by default. Quarto starts a separate document session. Use the arrow next to HTML preview to render Word or PDF, then save the result. In narrow editors, use the overflow menu. Rendering runs document code and requires `rmarkdown` with Pandoc or Quarto. PDF also needs LaTeX. Try the [R Markdown](./docs/development/openide-report-demo.Rmd) or [Quarto](./docs/development/openide-report-demo.qmd) sample.
 - Try the [R notebook](./docs/development/openide-notebook-demo.ipynb). Press Ctrl+Enter (⌘Enter on macOS) to run a code cell in place, or Shift+Enter to advance. Switch between the cell editor and JSON. Markdown preview stays local and saved active content is never executed on open.
 
 ## Build and run

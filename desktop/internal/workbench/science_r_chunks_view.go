@@ -119,8 +119,44 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 			})
 		}
 	}
+	showMore := func() {
+		// Never keep a menu open when switching sources or moving
+		// actions to another row index at a resize breakpoint.
+		state := ui.State[menuState](c, "chunk-more")
+		if state.document != d.id || state.entries != len(more) {
+			*state = menuState{document: d.id, entries: len(more)}
+		}
+		if len(more) > 0 {
+			title := i18n.Shared(lang, "desktop.science.chunk.more")
+			icon := icons.Ellipsis
+			if !compact {
+				title = i18n.Shared(lang, "desktop.science.render.document.formats")
+				icon = icons.ChevronDown
+			}
+			anchor := ui.Button(c.Part("more"), title).Ghost().Small().Icon(icon).IconOnly().Size(24, 24).Shrink(0).Tooltip(title)
+			if anchor.Clicked() {
+				state.open = !state.open
+			}
+			if state.open {
+				ui.Menu(c.Part("chunk-actions"), anchor, &state.open, func(menu *ui.MenuItems) {
+					for _, entry := range more {
+						item := menu.Item(entry.label).Icon(entry.icon).Disabled(!entry.enabled)
+						if key := a.scienceRChunkKey(entry.part); key.Valid() {
+							item = item.Keys(key.Modifiers, key.Name())
+						}
+						if item.Clicked() {
+							focus(func() {
+								a.performed("science.chunk."+entry.part, surfaceMenu)
+								entry.action()
+							})
+						}
+					}
+				})
+			}
+		}
+	}
 	ui.Container(c).FillWidth().MinWidth(0).Shrink(0).Clip().Children(func() {
-		compact, narrow = !c.AtLeast(ui.Width(320)), !c.AtLeast(ui.Width(220))
+		compact, narrow = !c.AtLeast(ui.Width(350)), !c.AtLeast(ui.Width(220))
 		ui.Row(c.Part("actions")).FillWidth().Height(30).Items(ui.Center).Gap(3).PadX(5).Children(func() {
 			current := i18n.Shared(lang, "desktop.science.chunk.current")
 			button("run", current, current, icons.Play, c.AtLeast(ui.Width(355)), canRun, func() {
@@ -150,6 +186,16 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 				icons.FileOutput, showPreview, canRun && p.science.render == nil, func() {
 					a.startScienceRChunks(p, d, "previewHTML")
 				})
+			canRender := canRun && p.science.render == nil
+			more = append(more,
+				menuAction{"word", i18n.Shared(lang, "desktop.science.render.document.word"), icons.FileText, canRender, func() { a.startScienceRChunks(p, d, "renderWord") }},
+				menuAction{"pdf", i18n.Shared(lang, "desktop.science.render.document.pdf"), icons.FileOutput, canRender, func() { a.startScienceRChunks(p, d, "renderPDF") }},
+			)
+			// Keep the format dropdown adjacent to HTML preview. At compact widths
+			// all three formats share the overflow menu at the end of the toolbar.
+			if !compact {
+				showMore()
+			}
 			ui.Spacer(c)
 			a.scienceRDocumentSessionPicker(c.Key("session"), p, d)
 			if v != nil && v.run != nil && v.ownsActive(p, d) && p.science.busy && p.science.interrupt != nil {
@@ -185,41 +231,16 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 					display.clear()
 				}
 			})
-			// Never keep a menu open when switching sources or moving
-			// actions to another row index at a resize breakpoint.
-			state := ui.State[menuState](c, "chunk-more")
-			if state.document != d.id || state.entries != len(more) {
-				*state = menuState{document: d.id, entries: len(more)}
-			}
-			if len(more) > 0 {
-				title := i18n.Shared(lang, "desktop.science.chunk.more")
-				anchor := ui.Button(c.Part("more"), title).Ghost().Small().Icon(icons.Ellipsis).IconOnly().Size(24, 24).Shrink(0).Tooltip(title)
-				if anchor.Clicked() {
-					state.open = !state.open
-				}
-				if state.open {
-					ui.Menu(c.Part("chunk-actions"), anchor, &state.open, func(menu *ui.MenuItems) {
-						for _, entry := range more {
-							item := menu.Item(entry.label).Icon(entry.icon).Disabled(!entry.enabled)
-							if key := a.scienceRChunkKey(entry.part); key.Valid() {
-								item = item.Keys(key.Modifiers, key.Name())
-							}
-							if item.Clicked() {
-								focus(func() {
-									a.performed("science.chunk."+entry.part, surfaceMenu)
-									entry.action()
-								})
-							}
-						}
-					})
-				}
+			if compact {
+				showMore()
 			}
 		})
-		if rendering || v != nil && v.preview != nil && slices.Contains(p.science.renderPaths, v.preview.path) {
+		readyToSave := v != nil && v.preview != nil && (slices.Contains(p.science.renderPaths, v.preview.path) || slices.Contains(p.science.reportPaths, v.preview.path))
+		if rendering || readyToSave {
 			ui.Row(c.Part("render")).FillWidth().Height(28).Items(ui.Center).Gap(6).PadX(8).Children(func() {
 				if rendering {
 					job := v.render
-					ui.Text(c, i18n.Shared(lang, "desktop.science.render.running")).Color(a.colors.Subtle).
+					ui.Text(c, job.format.status(lang, true)).Color(a.colors.Subtle).
 						FontSize(a.theme.Metrics.FontSizeS).Grow(1).MinWidth(0).Ellipsis()
 					if a.runToolButton(c.Part("stop-render"), i18n.Shared(lang, "desktop.science.render.stop"), icons.Square, a.theme.Danger, job.stopped) {
 						c.After(func() {
@@ -228,13 +249,13 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 						})
 					}
 				} else {
-					ui.Text(c, i18n.Shared(lang, "desktop.science.render.success")).Color(a.colors.Success).
+					ui.Text(c, v.preview.format.status(lang, false)).Color(a.colors.Success).
 						FontSize(a.theme.Metrics.FontSizeS).Grow(1).MinWidth(0).Ellipsis()
 					if v.renderLog && v.result != "" {
 						log := i18n.Shared(lang, "desktop.science.render.log")
 						button("log", log, log, icons.ScrollText, false, ready, func() { v.logOpen = !v.logOpen })
 					}
-					save := i18n.Shared(lang, "desktop.science.render.save")
+					save := v.preview.format.saveLabel(lang)
 					button("save", save, save, icons.Save, c.AtLeast(ui.Width(365)), ready && !v.savingPreview, func() {
 						a.saveScienceRPreview(p, d, v)
 					})
@@ -247,7 +268,13 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 				if v.engine.Engine == "" {
 					color = a.colors.Warning
 				}
-				ui.Text(c, scienceRChunkEngine(lang, v.engine)).Color(color).FontSize(a.theme.Metrics.FontSizeS).
+				info := *v.engine
+				if rendering {
+					info.Format = v.render.format.name()
+				} else if readyToSave {
+					info.Format = v.preview.format.name()
+				}
+				ui.Text(c, scienceRChunkEngine(lang, &info)).Color(color).FontSize(a.theme.Metrics.FontSizeS).
 					Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
 				if a.runToolButton(c.Part("hide"), i18n.Shared(lang, "ui.done"), icons.X, a.colors.Subtle, false) {
 					c.After(func() {

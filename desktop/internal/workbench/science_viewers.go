@@ -38,6 +38,7 @@ type scienceViewers struct {
 	widgetBrowsers                map[string]*scienceBrowserSite
 	render                        *scienceRRender
 	renderPaths                   []string
+	reportPaths                   []string
 }
 
 const (

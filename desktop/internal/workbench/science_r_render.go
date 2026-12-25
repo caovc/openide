@@ -16,6 +16,7 @@ import (
 )
 
 type scienceRRender struct {
+	format  scienceRRenderFormat
 	cancel  context.CancelFunc
 	stopped bool
 }
@@ -82,14 +83,14 @@ func (a *App) startScienceRRender(p *project, d *document, v *scienceRChunks, ru
 	}
 	revision := p.trust.revision
 	req := scienceRRenderRequest{
-		root: p.root, relative: run.relative, snapshot: run.snapshot, engine: v.engine.Engine,
+		root: p.root, relative: run.relative, snapshot: run.snapshot, engine: v.engine.Engine, format: run.format,
 		launcher: s.launcher, artifacts: client.ArkDirectory(), allowed: p.trust.allowed,
 	}
 	v.resetPanel()
 	v.history.log, v.history.logLine = "", 0
 	v.history.cursor = run.snapshot.LineOf(run.caret) + 1
 	v.preview = nil
-	job := &scienceRRender{}
+	job := &scienceRRender{format: req.format}
 	s.render, v.render = job, job
 	job.cancel = a.background(p, 5*time.Minute, func(ctx context.Context) func(*App) {
 		child, cancel := context.WithCancel(ctx)
@@ -124,14 +125,18 @@ func (a *App) startScienceRRender(p *project, d *document, v *scienceRChunks, ru
 			if err != nil {
 				v.logOpen = true
 				a.discardScienceRPreview(result.path)
-				message := i18n.Shared(lang, "desktop.science.render.failed")
+				message := req.format.failed(lang)
 				switch {
 				case errors.Is(err, context.Canceled):
 					message = i18n.Shared(lang, "desktop.science.render.stopped")
 				case errors.Is(err, context.DeadlineExceeded):
 					message = i18n.Shared(lang, "desktop.science.render.timeout")
 				case errors.Is(err, documentio.ErrTooLarge):
-					message = i18n.Shared(lang, "desktop.science.render.large")
+					if req.format == rRenderHTML {
+						message = i18n.Shared(lang, "desktop.science.render.large")
+					} else {
+						message = i18n.Shared(lang, "desktop.science.render.document.large")
+					}
 				case errors.Is(err, errRRenderChanged):
 					message = i18n.Shared(lang, "desktop.science.chunk.changed")
 				case errors.Is(err, errRRenderTool), errors.Is(err, errRBuildLauncher), errors.Is(err, errRBuildRenv):
@@ -151,6 +156,16 @@ func (a *App) startScienceRRender(p *project, d *document, v *scienceRChunks, ru
 			v.output.view.ScrollToEnd()
 			result.log = ""
 			v.preview = &result
+			// Binary reports are saved explicitly. Keep them separate so
+			// repeated exports cannot evict the currently displayed HTML.
+			if result.format != rRenderHTML {
+				s.reportPaths = append(s.reportPaths, result.path)
+				if len(s.reportPaths) > scienceWidgetLimit {
+					a.discardScienceRPreview(s.reportPaths[0])
+					s.reportPaths = s.reportPaths[1:]
+				}
+				return
+			}
 			a.setScienceWidget(p, result.path)
 			s.renderPaths = append(s.renderPaths, result.path)
 			if len(s.renderPaths) > scienceWidgetLimit {

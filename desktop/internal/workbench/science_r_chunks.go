@@ -46,6 +46,7 @@ type scienceRChunkRun struct {
 	chunks         []datasession.RChunk
 	all            bool
 	preview        bool
+	format         scienceRRenderFormat
 	refocus        bool
 	stopAfterBlock bool
 }
@@ -184,7 +185,14 @@ func (a *App) startScienceRChunks(p *project, d *document, op string) {
 		p.trust.asking || a.closingProject || d.view.IsComposing() || p.science.sasFlowView.locked() {
 		return
 	}
-	preview := op == "previewHTML"
+	format := rRenderHTML
+	switch op {
+	case "renderWord":
+		format = rRenderWord
+	case "renderPDF":
+		format = rRenderPDF
+	}
+	preview := op == "previewHTML" || format != rRenderHTML
 	all := op == "chunksAll"
 	if preview {
 		op = "renderEngine"
@@ -254,7 +262,7 @@ func (a *App) startScienceRChunks(p *project, d *document, op string) {
 		v := d.rChunks
 		v.run = &scienceRChunkRun{
 			generation: p.science.rGeneration,
-			snapshot:   source, anchor: anchor, caret: caret, relative: relative, preview: preview,
+			snapshot:   source, anchor: anchor, caret: caret, relative: relative, preview: preview, format: format,
 			all: all, refocus: op != "renderEngine",
 		}
 		a.sendScienceRChunk(p, d, req)

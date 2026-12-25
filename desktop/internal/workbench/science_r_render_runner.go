@@ -25,12 +25,14 @@ import (
 // Render a saved source copy. The original directory supplies data and
 // images to the document, never a destination for the IDE's generated files.
 type scienceRRenderRequest struct {
+	format                                      scienceRRenderFormat
 	root, relative, engine, launcher, artifacts string
 	snapshot                                    rope.Rope
 	allowed                                     func() bool
 }
 
 type scienceRRenderResult struct {
+	format scienceRRenderFormat
 	path   string
 	digest [sha256.Size]byte
 	log    string
@@ -39,18 +41,29 @@ type scienceRRenderResult struct {
 var (
 	errRRenderChanged = errors.New("R document changed")
 	errRRenderTool    = errors.New("R document tool unavailable")
-	errRRenderOutput  = errors.New("missing or invalid HTML preview")
+	errRRenderOutput  = errors.New("missing or invalid R render output")
 )
 
-const rRenderScript = `src <- commandArgs(trailingOnly = TRUE)[[1L]]
+const rRenderScript = `args <- commandArgs(trailingOnly = TRUE)
+src <- args[[1L]]
+ext <- if (length(args) > 1L) args[[2L]] else "html"
+format <- switch(ext, html = "html_document", docx = "word_document",
+                 pdf = "pdf_document", stop("Unsupported render format"))
 resources <- paste(".", src, sep = .Platform$path.sep)
-rmarkdown::render("source.Rmd", output_format = "html_document",
-  output_options = list(self_contained = TRUE, pandoc_args = c("--resource-path", resources)),
-  output_file = "preview.html", knit_root_dir = src, quiet = TRUE,
+opts <- list(pandoc_args = c("--resource-path", resources))
+if (ext == "html") opts$self_contained <- TRUE
+if (ext == "pdf") options(tinytex.install_packages = FALSE)
+rmarkdown::render("source.Rmd", output_format = format,
+  output_options = opts,
+  output_file = paste0("preview.", ext), knit_root_dir = src, quiet = TRUE,
   envir = new.env(parent = globalenv()))`
 
 func (r scienceRRenderRequest) command(ctx context.Context, dir, input string) (buildprocess.Spec, error) {
 	var spec buildprocess.Spec
+	ext := r.format.extension()
+	if ext == "" {
+		return spec, errRRenderOutput
+	}
 	launcher := r.launcher
 	if launcher == "" {
 		var err error
@@ -78,6 +91,9 @@ func (r scienceRRenderRequest) command(ctx context.Context, dir, input string) (
 	case "rmarkdown":
 		spec.Executable = launcher
 		spec.Arguments = []string{"--vanilla", "-e", rRenderScript, src}
+		if r.format != rRenderHTML {
+			spec.Arguments = append(spec.Arguments, ext)
+		}
 	case "quarto":
 		exe, err := toolchain.LookupCommand("quarto")
 		if err != nil || !filepath.IsAbs(exe) {
@@ -93,9 +109,15 @@ func (r scienceRRenderRequest) command(ctx context.Context, dir, input string) (
 		// manager's launcher can live outside that installation.
 		env["QUARTO_R"] = filepath.Join(env["R_HOME"], "bin")
 		spec.Executable = exe
-		spec.Arguments = []string{"render", input, "--to", "html", "--output", "preview.html",
-			"--execute-dir", src, "--embed-resources", "--no-cache", "--execute-daemon", "0",
+		spec.Arguments = []string{"render", input, "--to", ext, "--output", "preview." + ext,
+			"--execute-dir", src, "--no-cache", "--execute-daemon", "0",
 			"-M", "resource-path:" + string(resources)}
+		switch r.format {
+		case rRenderHTML:
+			spec.Arguments = append(spec.Arguments, "--embed-resources")
+		case rRenderPDF:
+			spec.Arguments = append(spec.Arguments, "-M", "latex-auto-install:false")
+		}
 	default:
 		return spec, errRRenderTool
 	}
@@ -229,12 +251,10 @@ func (r scienceRRenderRequest) run(ctx context.Context) (result scienceRRenderRe
 	if _, err := r.source(); err != nil {
 		return result, err
 	}
-	html, err := readScienceRRenderFile(dir, "preview.html", htmlPreviewMaxBytes)
-	if errors.Is(err, documentio.ErrTooLarge) {
+	file := "preview." + r.format.extension()
+	output, err := r.format.read(dir, file)
+	if err != nil {
 		return result, err
-	}
-	if err != nil || !bytes.Contains(bytes.ToLower(html[:min(4096, len(html))]), []byte("<html")) {
-		return result, errRRenderOutput
 	}
 	// Never serve from the render directory or the project. The Viewer
 	// needs exactly one file in its own private, session-owned site.
@@ -245,10 +265,11 @@ func (r scienceRRenderRequest) run(ctx context.Context) (result scienceRRenderRe
 	if err != nil {
 		return result, err
 	}
-	result.path = filepath.Join(site, "preview.html")
-	if err := os.WriteFile(result.path, html, 0600); err != nil {
+	result.path = filepath.Join(site, file)
+	result.format = r.format
+	if err := os.WriteFile(result.path, output, 0600); err != nil {
 		return result, errors.Join(err, os.RemoveAll(site))
 	}
-	result.digest = sha256.Sum256(html)
+	result.digest = sha256.Sum256(output)
 	return result, nil
 }
