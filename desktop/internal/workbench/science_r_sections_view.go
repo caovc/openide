@@ -77,15 +77,17 @@ func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document, canRun bool) 
 		generation                       uint64
 		path                             string
 		index                            *scienceRSections
+		file                             scienceBuildFile
 		compact, cells                   bool
 	}
 	type menuState struct {
 		target source
 		open   bool
 	}
+	file := a.scienceBuildFileFor(p, d)
 	hasCells := d.rRun != nil && d.rRun.targets.Cells
 	target := source{document: d.id, revision: revision, start: start, caret: caret, generation: generation, path: path,
-		index: index, compact: compact, cells: hasCells}
+		index: index, file: file, compact: compact, cells: hasCells}
 	state := ui.State[menuState](c, "script-actions")
 	if disabled || state.target != target {
 		*state = menuState{target: target}
@@ -124,6 +126,16 @@ func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document, canRun bool) 
 					}
 				}
 			}).Icon(icons.Braces)
+		}
+		if file.current != "" {
+			menu.Separator()
+			test, peer := file.actions(lang)
+			if menu.Item(test.title).Icon(test.icon).Disabled(a.scienceBuildBusy(p)).Clicked() {
+				choose("science.build.testFile", surfaceMenu, func() { a.useScienceBuildFile(p, d, file, true) })
+			}
+			if menu.Item(peer.title).Icon(peer.icon).Disabled(p.trust.asking).Clicked() {
+				choose("science.build.peer", surfaceMenu, func() { a.useScienceBuildFile(p, d, file, false) })
+			}
 		}
 		if index == nil {
 			return

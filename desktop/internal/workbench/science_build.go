@@ -61,21 +61,43 @@ func (a *App) scienceBuildLauncher(s *scienceState) string {
 	return a.scienceLauncher(&integrations.R)
 }
 
+// Reruns must respect the same in-progress picker and console request as
+// the Build rows and script menu. Otherwise a new run could lose a pending
+// load_all or failure-location reply.
+func (a *App) scienceBuildBusy(p *project) bool {
+	r := p.build.rPackage
+	return p.build.operation != nil || p.trust.asking || a.closingProject ||
+		r != nil && (r.choosing || r.session.token != 0 && r.session.current(p) && p.science.busy)
+}
+
 func (a *App) requestScienceBuild(p *project, pkg scienceBuildPackage, task scienceBuildTask) {
-	if !a.localScienceBuild(p) || p.build.operation != nil || pkg.name == "" {
+	a.requestScienceBuildTarget(p, pkg, task, scienceBuildFile{}, nil)
+}
+
+func (a *App) requestScienceBuildTarget(p *project, pkg scienceBuildPackage, task scienceBuildTask, file scienceBuildFile, current func() bool) {
+	if !a.localScienceBuild(p) || a.scienceBuildBusy(p) || pkg.name == "" || current != nil && !current() {
 		return
+	}
+	root, generation := p.root, p.science.rGeneration
+	launcher := a.scienceBuildLauncher(&p.science)
+	sameTarget := func() bool {
+		return a.localScienceBuild(p) && p.root == root && p.science.rGeneration == generation &&
+			a.scienceBuildLauncher(&p.science) == launcher
 	}
 	if !p.trust.allowed() {
-		a.requireProjectTrust(p, func() { a.requestScienceBuild(p, pkg, task) })
+		a.requireProjectTrust(p, func() {
+			if sameTarget() {
+				a.requestScienceBuildTarget(p, pkg, task, file, current)
+			}
+		})
 		return
 	}
-	revision, generation := p.trust.revision, p.science.rGeneration
-	request := scienceBuildRequest{pkg: pkg, task: task, root: p.root, launcher: a.scienceBuildLauncher(&p.science)}
+	revision := p.trust.revision
+	request := scienceBuildRequest{pkg: pkg, task: task, file: file, root: root, launcher: launcher}
 	request.allowed = p.trust.allowed
 	ready := func() bool {
-		return a.localScienceBuild(p) && p.trust.allowed() && p.trust.revision == revision &&
-			p.build.operation == nil && p.root == request.root && p.science.rGeneration == generation &&
-			a.scienceBuildLauncher(&p.science) == request.launcher
+		return sameTarget() && p.trust.allowed() && p.trust.revision == revision &&
+			!a.scienceBuildBusy(p) && (current == nil || current())
 	}
 	start := func() {
 		if !ready() {
@@ -155,15 +177,26 @@ func (a *App) confirmScienceBuild(request scienceBuildRequest, start func()) {
 	})
 }
 
+func (a *App) cancelScienceBuild(p *project) {
+	if op := p.build.operation; op != nil && op.scienceBuild && !op.cancelled {
+		a.stopOperation(p, op)
+	}
+}
+
 func (a *App) startScienceBuild(p *project, request scienceBuildRequest) {
 	pkg, task := request.pkg, request.task
 	if state := p.build.rPackage; state != nil && state.pkg == pkg {
 		state.session = scienceBuildSession{}
 	}
-	label := pkg.name + " · " + scienceBuildActions(a.language())[task].title
+	label := pkg.name + " · " + request.taskTitle(a.language())
+	file, root := request.file, request.root
 	op := a.beginBuildOperation(p, "build", label, "", func(a *App, p *project) {
-		a.requestScienceBuild(p, pkg, task)
+		// Rerun the original target, even after the editor changes.
+		if p.root == root {
+			a.requestScienceBuildTarget(p, pkg, task, file, nil)
+		}
 	})
+	op.scienceBuild = true
 	a.showBuildConsole(p)
 	logs := a.logSink
 	lang := a.language()
@@ -191,7 +224,7 @@ func (a *App) startScienceBuild(p *project, request scienceBuildRequest) {
 			line.WriteString(strconv.Quote(spec.Executable))
 			if task == rBuildTest || task == rBuildDocument {
 				// The script reports the actual entry point it selected.
-				line.WriteString(" --vanilla · " + scienceBuildActions(lang)[task].title)
+				line.WriteString(" --vanilla · " + request.taskTitle(lang))
 			} else {
 				for _, arg := range spec.Arguments {
 					line.WriteString(" " + strconv.Quote(arg))
@@ -233,6 +266,8 @@ func (a *App) startScienceBuild(p *project, request scienceBuildRequest) {
 			case errors.Is(err, errRBuildChanged):
 				p.build.rPackage = nil
 				err = errors.New(i18n.Shared(lang, "desktop.science.build.packageChanged"))
+			case errors.Is(err, errRBuildTestFile):
+				err = errors.New(scienceBuildFileUnavailable(lang, request.file.test))
 			case errors.Is(err, errRBuildLauncher):
 				err = errors.New(i18n.Shared(lang, "desktop.science.build.launcher"))
 			case errors.Is(err, errRBuildArchive):

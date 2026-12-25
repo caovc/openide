@@ -292,6 +292,7 @@ func (a *App) applyProjectTrust(p *project, trusted bool) {
 		flow, provider := p.science.sasFlowView.stopped(), p.science.provider
 		a.closeScience(p)
 		p.science.sasFlowView, p.science.provider = flow, provider
+		a.cancelScienceBuild(p)
 		a.cancelBuildBackendActivation(p)
 		a.clearFileGitMenu()
 		a.closeGitObservation(p)

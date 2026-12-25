@@ -50,7 +50,7 @@ var runPreparationTimeout = buildRequestTimeout
 // read and written on the window thread; provider and process objects may be
 // used from background goroutines but their own operations are synchronized.
 type buildState struct {
-	// rPackage is populated on first opening Build for a local project.
+	// Probe DESCRIPTION once for Build or an R package source/test editor.
 	rPackage *scienceBuildState
 	loaded   bool
 	loading  bool
@@ -180,6 +180,8 @@ type buildInstance struct {
 // attached once it exists. Its fields belong to the window thread; the goroutine preparing it
 // reads only stopped, through bind.
 type buildOperation struct {
+	// scienceBuild marks an R package operation even if DESCRIPTION is reloaded.
+	scienceBuild bool
 	// configuration is the run configuration the operation runs, "" for anything else.
 	configuration string
 	// key names what an application run runs: its configuration, or its target or command

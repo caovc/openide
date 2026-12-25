@@ -63,8 +63,8 @@ func (a *App) scienceBuildPane(c ui.C, p *project, r *scienceBuildState, only bo
 		}
 		list.Children(func() {
 			ui.Column(c).FillWidth().PadX(6).PadY(2).Children(func() {
-				a.scienceBuildSessionRows(c, p, r)
-				disabled := p.build.operation != nil || r.session.token != 0 && r.session.current(p) && p.science.busy || r.choosing || p.trust.asking || a.closingProject
+				disabled := a.scienceBuildBusy(p)
+				a.scienceBuildSessionRows(c, p, r, disabled)
 				for i, action := range scienceBuildActions(lang) {
 					task := scienceBuildTask(i)
 					k := c.KeyInt(i)
@@ -117,7 +117,7 @@ func (a *App) scienceBuildActionRow(c ui.C, action scienceBuildAction, disabled 
 	return button.Clicked() && !disabled
 }
 
-func (a *App) scienceBuildSessionRows(c ui.C, p *project, r *scienceBuildState) {
+func (a *App) scienceBuildSessionRows(c ui.C, p *project, r *scienceBuildState, taskDisabled bool) {
 	lang := a.language()
 	path := i18n.SharedFormat(lang, "desktop.science.build.root", map[string]string{"path": p.root})
 	ui.Row(c.Part("root")).FillWidth().Height(buildRowHeight).PadX(8).Items(ui.Center).Children(func() {
@@ -143,9 +143,28 @@ func (a *App) scienceBuildSessionRows(c ui.C, p *project, r *scienceBuildState) 
 			})
 		}
 	}
+	// Keep file actions in view when Build shares a column with plots.
+	d := p.selectedDocument(p.docs.group)
+	f := a.scienceBuildFileFor(p, d)
+	var test, peer scienceBuildAction
+	if f.current != "" {
+		test, peer = f.actions(lang)
+		if a.scienceBuildActionRow(c.Key("peer"), peer, d.view.IsComposing() || p.trust.asking) {
+			c.After(func() {
+				a.performed("science.build.peer", surfaceButton)
+				a.useScienceBuildFile(p, d, f, false)
+			})
+		}
+	}
 	ui.Row(c.Part("separate")).FillWidth().Height(buildRowHeight).PadX(8).Items(ui.Center).Children(func() {
 		ui.Text(c, i18n.Shared(lang, "desktop.science.build.separate")).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).MinWidth(0).Ellipsis().EllipsisTooltip(true)
 	})
+	if f.current != "" && a.scienceBuildActionRow(c.Key("test-file"), test, taskDisabled || d.view.IsComposing()) {
+		c.After(func() {
+			a.performed("science.build.testFile", surfaceButton)
+			a.useScienceBuildFile(p, d, f, true)
+		})
+	}
 }
 
 func (a *App) scienceBuildLocations(c ui.C, p *project, r *scienceBuildState) {

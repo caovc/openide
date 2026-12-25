@@ -22,11 +22,23 @@ const scienceBuildTools = `local({
   }
 `
 
+// testthat loads source via pkgload from its test directory. A nested
+// package (even one with the same name) can otherwise silently replace the
+// package detected by Build. Check before any helper or package code runs.
+const scienceBuildTestTools = `
+  if (!has("testthat") || !has("pkgload") || utils::packageVersion("testthat") < "3.0.0")
+    stop(Sys.getenv("OPENIDE_BUILD_TOOL_ERROR"), call. = FALSE)
+  if (!dir.exists("tests/testthat")) stop(Sys.getenv("OPENIDE_BUILD_NO_TESTS"), call. = FALSE)
+  root <- normalizePath(".", winslash = "/")
+  tests <- normalizePath("tests/testthat", winslash = "/")
+  if (!identical(tests, file.path(root, "tests", "testthat")) ||
+      !identical(root, tryCatch(normalizePath(pkgload::pkg_path(tests), winslash = "/"), error = function(e) "")))
+    stop(Sys.getenv("OPENIDE_BUILD_TEST_ROOT_ERROR"), call. = FALSE)
+`
+
 // Keep file and line information in the plain Run log, even on systems
 // where the default reporter is interactive or a project prefers silence.
 const scienceBuildTests = `
-  if (!has("testthat")) stop(Sys.getenv("OPENIDE_BUILD_TOOL_ERROR"), call. = FALSE)
-  if (!dir.exists("tests/testthat")) stop(Sys.getenv("OPENIDE_BUILD_NO_TESTS"), call. = FALSE)
   result <- if (has("devtools")) {
     message("devtools::test()")
     devtools::test(pkg = ".", reporter = "summary", stop_on_failure = TRUE)
@@ -63,7 +75,14 @@ func (b scienceBuildRequest) developmentScript(env map[string]string) string {
 	if b.task == rBuildTest {
 		env["OPENIDE_BUILD_TOOL_ERROR"] = i18n.Shared(b.language, "desktop.science.build.needTestthat")
 		env["OPENIDE_BUILD_NO_TESTS"] = i18n.Shared(b.language, "desktop.science.build.noTests")
-		return scienceBuildTools + scienceBuildTests
+		env["OPENIDE_BUILD_TEST_ROOT_ERROR"] = i18n.Shared(b.language, "desktop.science.buildFile.testRoot")
+		if b.file.test != "" {
+			env["OPENIDE_BUILD_TEST_FILE"] = b.file.test
+			env["OPENIDE_BUILD_PACKAGE"] = b.pkg.name
+			env["OPENIDE_BUILD_FILE_ERROR"] = scienceBuildFileUnavailable(b.language, b.file.test)
+			return scienceBuildTools + scienceBuildTestTools + scienceBuildOneTest
+		}
+		return scienceBuildTools + scienceBuildTestTools + scienceBuildTests
 	}
 	env["OPENIDE_BUILD_TOOL_ERROR"] = i18n.Shared(b.language, "desktop.science.build.needRoxygen")
 	return scienceBuildTools + scienceBuildDocumentation

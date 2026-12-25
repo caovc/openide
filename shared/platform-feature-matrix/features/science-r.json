@@ -10,6 +10,9 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_build_file_test.go",
+      "desktop/internal/workbench/science_build_file_tool_test.go",
+      "desktop/internal/workbench/science_build_file_visual_test.go",
       "desktop/internal/workbench/debug_script_edits_test.go",
       "desktop/internal/workbench/science_debug_completion_test.go",
       "desktop/internal/workbench/science_debug_completion_visual_test.go",
@@ -168,6 +171,9 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_build_file_test.go",
+      "desktop/internal/workbench/science_build_file_tool_test.go",
+      "desktop/internal/workbench/science_build_file_visual_test.go",
       "desktop/internal/workbench/debug_script_edits_test.go",
       "desktop/internal/workbench/science_debug_completion_test.go",
       "desktop/internal/workbench/science_debug_completion_visual_test.go",
@@ -322,6 +328,9 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_build_file_test.go",
+      "desktop/internal/workbench/science_build_file_tool_test.go",
+      "desktop/internal/workbench/science_build_file_visual_test.go",
       "desktop/internal/workbench/debug_script_edits_test.go",
       "desktop/internal/workbench/science_debug_completion_test.go",
       "desktop/internal/workbench/science_debug_completion_visual_test.go",

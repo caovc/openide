@@ -129,6 +129,7 @@ func readScienceBuildPackage(root string) (scienceBuildPackage, error) {
 type scienceBuildRequest struct {
 	pkg                                 scienceBuildPackage
 	task                                scienceBuildTask
+	file                                scienceBuildFile
 	language                            i18n.Language
 	root, launcher, outputBase, library string
 	allowed                             func() bool
@@ -244,9 +245,16 @@ func (b scienceBuildRequest) run(ctx context.Context, step func(buildprocess.Spe
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
+	if b.allowed != nil && !b.allowed() {
+		return "", context.Canceled
+	}
 	pkg, err := readScienceBuildPackage(b.root)
 	if err != nil || pkg.name == "" || pkg != b.pkg {
 		return "", errRBuildChanged
+	}
+	one := b.file != (scienceBuildFile{})
+	if one && (b.task != rBuildTest || pkg.built || !b.file.valid(b.root)) {
+		return "", errRBuildTestFile
 	}
 	executable, err := b.executable(ctx)
 	if err != nil {
@@ -260,6 +268,9 @@ func (b scienceBuildRequest) run(ctx context.Context, step func(buildprocess.Spe
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		if b.allowed != nil && !b.allowed() {
+			return context.Canceled
+		}
 		return step(buildprocess.Spec{
 			Kind: processledger.KindBuild, Executable: executable,
 			WorkingDirectory: dir, Arguments: args, Environment: env,
@@ -267,6 +278,14 @@ func (b scienceBuildRequest) run(ctx context.Context, step func(buildprocess.Spe
 	}
 	switch b.task {
 	case rBuildTest, rBuildDocument:
+		// The launcher or renv discovery may have taken time. Recheck
+		// before loading package code directly from this working tree.
+		if pkg, err := readScienceBuildPackage(b.root); err != nil || pkg != b.pkg {
+			return "", errRBuildChanged
+		}
+		if one && !b.file.valid(b.root) {
+			return "", errRBuildTestFile
+		}
 		return "", run(b.root, "--vanilla", "-e", b.developmentScript(env))
 	case rBuildInstall:
 		b.library, err = b.installLibrary()

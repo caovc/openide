@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.buildFile.test",
+      "description": "Run a single named test file with testthat.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "file": "string"
+      }
+    },
+    {
+      "id": "desktop.science.buildFile.testTip",
+      "description": "Describe the testthat action for a source or test script.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "path": "string"
+      }
+    },
+    {
+      "id": "desktop.science.buildFile.openTest",
+      "description": "Open the matching testthat file for a package source file.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.buildFile.openSource",
+      "description": "Open the corresponding file in the R source directory.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.buildFile.openTip",
+      "description": "Describe switching between a package source file and a test file.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "path": "string"
+      }
+    },
+    {
+      "id": "desktop.science.buildFile.testRoot",
+      "description": "Test discovery resolved a nested package or a linked test directory.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.buildFile.unavailable",
+      "description": "The selected source or test must be a regular project file.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "path": "string"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.buildFile.test": "Run tests in {file}",
+      "desktop.science.buildFile.testTip": "Save changes and run only {path} with testthat in a separate R process.",
+      "desktop.science.buildFile.openTest": "Open test file",
+      "desktop.science.buildFile.openSource": "Open source file",
+      "desktop.science.buildFile.openTip": "Open {path} in the editor.",
+      "desktop.science.buildFile.testRoot": "The tests must belong to the package at the project root. Check for symbolic links or nested DESCRIPTION files under tests.",
+      "desktop.science.buildFile.unavailable": "Cannot open {path}. Check that the file exists in the package and that its path contains no symbolic links."
+    },
+    "zh-CN": {
+      "desktop.science.buildFile.test": "测试 {file}",
+      "desktop.science.buildFile.testTip": "保存更改，在单独的 R 进程中使用 testthat 仅运行 {path}。",
+      "desktop.science.buildFile.openTest": "打开测试文件",
+      "desktop.science.buildFile.openSource": "打开源码文件",
+      "desktop.science.buildFile.openTip": "在编辑器中打开 {path}。",
+      "desktop.science.buildFile.testRoot": "测试必须属于项目根目录中的包。请检查 tests 目录下的符号链接或嵌套的 DESCRIPTION 文件。",
+      "desktop.science.buildFile.unavailable": "无法打开 {path}。请确认文件位于包内且路径中没有符号链接。"
+    }
+  }
+}
