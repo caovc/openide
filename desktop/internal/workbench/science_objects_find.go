@@ -24,19 +24,21 @@ var scienceObjectFindToken atomic.Uint64
 // One search covers the loaded tree plus the direct children of one
 // expanded list. The hit page never replaces that list's regular child page.
 type scienceObjectFind struct {
-	findToken     uint64
-	findKey       int
-	findQuery     string
-	findAnswered  bool
-	findTruncated bool
-	findMore      bool
-	findTotal     int // Full list size, including items beyond the scan cap.
-	findMatched   int // Hits in the part of the list R actually searched.
-	findOffset    int // Number of hits preceding this page.
-	findCount     int // Includes hits already present on the regular child page.
-	findPositions map[int]bool
-	findReveal    bool
-	descendants   *scienceObjectDescendants
+	findToken       uint64
+	findKey         int
+	findQuery       string
+	findAnswered    bool
+	findStopped     uint64 // Stopped request, used to reject stale retries.
+	findRetryOffset int
+	findTruncated   bool
+	findMore        bool
+	findTotal       int // Full list size, including items beyond the scan cap.
+	findMatched     int // Hits in the part of the list R actually searched.
+	findOffset      int // Number of hits preceding this page.
+	findCount       int // Includes hits already present on the regular child page.
+	findPositions   map[int]bool
+	findReveal      bool
+	descendants     *scienceObjectDescendants
 }
 
 func scienceObjectFindQuery(raw string) (string, bool) {
@@ -210,7 +212,30 @@ func (v *scienceObjectCatalog) objectFindPage(busy bool, offset int) (datasessio
 	}
 	req := parent.findRequest(v.findQuery, offset)
 	req.Recursive = v.recursive
-	v.findToken = req.FindToken
+	v.findToken, v.findStopped = req.FindToken, 0
+	return req, true
+}
+
+func (v *scienceObjectCatalog) finishFindInterrupt(req *datasession.Request) {
+	if req.Op == "objectFind" && req.TakeInterrupt() == v.findInterrupt {
+		v.findInterrupt = nil
+	}
+}
+
+// Keep the last accepted page while a retry is pending. A new query,
+// branch or session must never restart an earlier scan.
+func (v *scienceObjectCatalog) retryObjectFind(stopped uint64, busy bool) (datasession.Request, bool) {
+	if stopped == 0 || v.findStopped != stopped || busy || v.pending != 0 || v.findToken != 0 ||
+		strings.TrimSpace(v.query.Text()) != v.findQuery {
+		return datasession.Request{}, false
+	}
+	parent, ok := v.objectFindParent()
+	if !ok || parent.key != v.findKey {
+		return datasession.Request{}, false
+	}
+	req := parent.findRequest(v.findQuery, v.findRetryOffset)
+	req.Recursive = v.recursive
+	v.findToken, v.findStopped = req.FindToken, 0
 	return req, true
 }
 
@@ -219,6 +244,19 @@ func (v *scienceObjectCatalog) acceptObjectFind(req datasession.Request, reply d
 		req.Offset < 0 || req.Offset >= scienceObjectFindLimit ||
 		req.ObjectKey == 0 || req.ObjectKey != v.findKey || req.Query != v.findQuery {
 		return false
+	}
+	if reply.Interrupted {
+		// A partial result must neither replace the old page nor auto-submit
+		// itself on the very next paint. Only an explicit retry restarts it.
+		parent, ok := v.findParent()
+		if !ok || !parent.matchesPath(req) || strings.TrimSpace(v.query.Text()) != req.Query {
+			v.dropFound()
+			v.resetObjectFind()
+			return false
+		}
+		v.findToken, v.findAnswered = 0, true
+		v.findStopped, v.findRetryOffset = req.FindToken, req.Offset
+		return true
 	}
 	v.dropFound()
 	v.scienceObjectFind = scienceObjectFind{findKey: req.ObjectKey, findQuery: req.Query, findAnswered: true}
@@ -321,7 +359,7 @@ func (a *App) receiveScienceObjectFind(p *project, req datasession.Request, repl
 	if !v.acceptObjectFind(req, reply) {
 		return
 	}
-	if reply.OK || reply.Error == "" {
+	if reply.OK || reply.Interrupted || reply.Error == "" {
 		return
 	}
 	a.operationFailed("science_object_find", errors.New(reply.Error))

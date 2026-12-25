@@ -1,6 +1,8 @@
 package workbench
 
 import (
+	"strconv"
+
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
@@ -53,8 +55,12 @@ func (a *App) gridInterruptButton(c ui.C, g *scienceGrid) bool {
 		hint, icon = i18n.Shared(g.language, "desktop.science.interrupting"), icons.LoaderCircle
 	}
 	label := i18n.Shared(g.language, "desktop.science.interrupt")
-	if _, clicked := a.iconButtonWithTooltip(c, label, hint, icon, false, stopping); clicked {
-		a.interruptScience(p, handle, surfaceButton)
-	}
+	s := &p.science
+	key := "read-stop/" + strconv.FormatUint(s.rGeneration, 10) + "/" + strconv.FormatUint(s.interruptSerial, 10)
+	ui.Row(c.Key(key)).Shrink(0).Children(func() {
+		if a.runToolButtonWithHint(c, label, hint, icon, a.colors.Warning, stopping) {
+			c.After(func() { a.interruptScience(p, handle, surfaceButton) })
+		}
+	})
 	return true
 }

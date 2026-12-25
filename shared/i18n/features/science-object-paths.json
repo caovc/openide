@@ -87,6 +87,27 @@
       "parameters": {
         "total": "integer"
       }
+    },
+    {
+      "id": "desktop.science.objects.findStop",
+      "description": "Stop object search",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.findStopped",
+      "description": "Search stopped",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.findRetry",
+      "description": "Retry object search",
+      "platforms": [
+        "desktop"
+      ]
     }
   ],
   "locales": {
@@ -100,7 +121,10 @@
       "desktop.science.objects.findRange": "{first}–{last} of {total} matches",
       "desktop.science.objects.findRangeCompact": "{first}–{last} / {total}",
       "desktop.science.objects.findNext": "Next matches",
-      "desktop.science.objects.findTruncated": "Searched the first 100,000 of {total} items. Later items were skipped."
+      "desktop.science.objects.findTruncated": "Searched the first 100,000 of {total} items. Later items were skipped.",
+      "desktop.science.objects.findStop": "Stop object search",
+      "desktop.science.objects.findStopped": "Search stopped",
+      "desktop.science.objects.findRetry": "Retry object search"
     },
     "zh-CN": {
       "desktop.science.objects.copyExpression": "复制 R 表达式",
@@ -112,7 +136,10 @@
       "desktop.science.objects.findRange": "匹配 {first}–{last} / {total}",
       "desktop.science.objects.findRangeCompact": "{first}–{last} / {total}",
       "desktop.science.objects.findNext": "下一批匹配",
-      "desktop.science.objects.findTruncated": "共 {total} 项，已搜索前 100,000 项，其余项未搜索。"
+      "desktop.science.objects.findTruncated": "共 {total} 项，已搜索前 100,000 项，其余项未搜索。",
+      "desktop.science.objects.findStop": "停止对象搜索",
+      "desktop.science.objects.findStopped": "搜索已停止",
+      "desktop.science.objects.findRetry": "重试对象搜索"
     }
   }
 }

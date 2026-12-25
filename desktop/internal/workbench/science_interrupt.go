@@ -27,11 +27,17 @@ func (a *App) scienceInterruptKey(event gfx.KeyEvent) bool {
 }
 
 func (a *App) interruptScience(p *project, handle *datasession.Interrupt, surface actionSurface) {
+	if a.beginScienceInterrupt(p, handle) {
+		a.performed("science.interrupt", surface)
+	}
+}
+
+// A superseded search also stops its own scan, without recording a button click.
+func (a *App) beginScienceInterrupt(p *project, handle *datasession.Interrupt) bool {
 	s := &p.science
 	if p != a.project || !s.busy || s.interrupting || handle == nil || s.interrupt != handle {
-		return
+		return false
 	}
-	a.performed("science.interrupt", surface)
 	s.live.closeShinyPage()
 	s.interrupting = true
 	a.background(p, 0, func(ctx context.Context) func(*App) {
@@ -44,6 +50,7 @@ func (a *App) interruptScience(p *project, handle *datasession.Interrupt, surfac
 			a.failedScienceInterrupt(p, handle, err)
 		}
 	})
+	return true
 }
 
 func (a *App) failedScienceInterrupt(p *project, handle *datasession.Interrupt, err error) {

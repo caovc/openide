@@ -675,6 +675,7 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 		away.live = nil
 	}
 	away.busy = false
+	away.catalog.finishFindInterrupt(&req)
 	away.interrupt = nil
 	away.interrupting = false
 	tables := scienceTables{open: away.openTables, recent: away.recent}
@@ -707,7 +708,7 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 			return
 		}
 		if req.Op == "objectFind" {
-			if away.catalog.acceptObjectFind(req, reply) && !reply.OK && reply.Error != "" {
+			if away.catalog.acceptObjectFind(req, reply) && !reply.OK && !reply.Interrupted && reply.Error != "" {
 				a.operationFailed("science_object_find", errors.New(reply.Error))
 				scienceAppend(&away.console, "! "+reply.Error, omitted)
 			}

@@ -21,6 +21,8 @@ type scienceObjectCatalog struct {
 	workspaceBlocked bool
 	scienceEnvironment
 	scienceObjectFind
+	// Kept outside the query so editing or collapsing it can stop the old scan.
+	findInterrupt              *datasession.Interrupt
 	recursive                  bool
 	snapshot                   []datasession.Object
 	query                      ui.Field

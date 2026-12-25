@@ -29,6 +29,9 @@ func (a *App) hasPausedRDebugger(p *project) bool {
 // Menu items and icon hits use their position in their parent. A press
 // over Show debugger must not launch a file if R exits before release.
 func scienceSessionControl(c ui.C, p *project, part string, paused bool) ui.C {
+	if part == "interrupt" {
+		return c.Key(fmt.Sprintf("interrupt/%d/%d", p.science.rGeneration, p.science.interruptSerial))
+	}
 	if paused {
 		d := &p.debug
 		return c.Key(fmt.Sprintf("%s/%d/%d/%d/%s", part, p.science.rGeneration, d.vars.selection, d.vars.sourceSerial, d.activeSession().id))

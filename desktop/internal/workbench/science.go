@@ -38,6 +38,7 @@ type scienceState struct {
 	busy               bool
 	interrupt          *datasession.Interrupt
 	interrupting       bool
+	interruptSerial    uint64 // Pairs toolbar presses with one request.
 	live               *scienceRExecution
 	inputSequence      int
 	console, log, help string
@@ -487,11 +488,18 @@ func (a *App) sendScienceSubmission(p *project, req datasession.Request, tab *sc
 		}
 		client := s.client
 		s.busy = true
+		s.interruptSerial++
 		var live *scienceRExecution
 		if req.Op == "table" || req.Op == "refreshTable" {
 			s.interrupt = tab.prepareGridRead(client, &req)
 		} else {
 			s.interrupt = client.PrepareInterrupt(&req)
+			if req.Op == "objectFind" && req.FindToken != 0 && s.panels.objects.findToken == req.FindToken {
+				s.panels.objects.findInterrupt = s.interrupt
+				// Typing starts a read after the toolbar was drawn. Show its stop
+				// action immediately, even if no more input events arrive.
+				a.invalidator.Invalidate()
+			}
 			if s.interrupt != nil && req.MergeConsole && !req.Silent {
 				live = &scienceRExecution{shiny: shiny}
 			}
@@ -602,6 +610,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		}
 	}
 	s.noteConsoleReply(req, r, err)
+	s.panels.objects.finishFindInterrupt(&req)
 	s.interrupt, s.interrupting = nil, false
 	if (req.Op == "table" || req.Op == "refreshTable") && a.finishGridRead(p, tab, req.TakeInterrupt(), r.Interrupted && err == nil) {
 		return

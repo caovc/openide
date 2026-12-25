@@ -77,6 +77,9 @@ func (a *App) scienceObjectBar(c ui.C, p *project, find func(datasession.Request
 	}
 	isR := s.active() == &integrations.R
 	refresh := func() {
+		if find != nil && isR && a.objectFindStopButton(c, p) {
+			return
+		}
 		if _, clicked := a.toolIconButton(c.Part("refresh"), i18n.Shared(lang, "ui.refresh"), icons.RefreshCw, false, s.busy); clicked {
 			c.After(func() {
 				if v.environment != "" {
@@ -147,6 +150,17 @@ func (a *App) scienceObjectBar(c ui.C, p *project, find func(datasession.Request
 			a.scienceObjectFindBar(c, p, find)
 		}
 	}
+	if isR && find != nil {
+		// Changing the query, collapsing a branch or leaving recursive mode
+		// invalidates the token. Stop just the scan that lost its owner.
+		if handle := v.findInterrupt; handle != nil && v.findToken == 0 && a.project == p {
+			v.findInterrupt = nil
+			a.beginScienceInterrupt(p, handle)
+		}
+		if v.findStopped != 0 {
+			a.objectFindRetryBar(c, p, find)
+		}
+	}
 	if !recursive && v.findTruncated {
 		message := i18n.SharedFormat(lang, "desktop.science.objects.findTruncated", map[string]string{
 			"total": strconv.Itoa(v.findTotal),
@@ -158,10 +172,53 @@ func (a *App) scienceObjectBar(c ui.C, p *project, find func(datasession.Request
 	// session scans; this paint only records a new query. Further pages wait
 	// for an explicit click. AfterPaint does not run for typing.
 	if find != nil && s.active() == &integrations.R {
-		if req, ok := v.objectFindRequest(s.busy); ok {
+		if req, ok := v.objectFindRequest(s.busy || s.workspaceFile != nil); ok {
 			find(req)
 		}
 	}
+}
+
+func (a *App) objectFindStopButton(c ui.C, p *project) bool {
+	s, lang := &p.science, a.language()
+	handle := s.panels.objects.findInterrupt
+	if handle == nil || !s.busy || s.interrupt != handle {
+		return false
+	}
+	label := i18n.Shared(lang, "desktop.science.objects.findStop")
+	hint, icon := label, icons.CircleSlash
+	if s.interrupting {
+		hint, icon = i18n.Shared(lang, "desktop.science.interrupting"), icons.LoaderCircle
+	}
+	// Key the parent of the hit, not just the icon helper's first box.
+	// A release after the original search ended cannot stop its replacement.
+	key := "stop-find/" + strconv.FormatUint(s.panels.objects.findToken, 10)
+	ui.Row(c.Key(key)).Shrink(0).Children(func() {
+		if a.runToolButtonWithHint(c, label, hint, icon, a.colors.Warning, s.interrupting) {
+			c.After(func() { a.interruptScience(p, handle, surfaceButton) })
+		}
+	})
+	return true
+}
+
+func (a *App) objectFindRetryBar(c ui.C, p *project, find func(datasession.Request)) {
+	s, lang := &p.science, a.language()
+	v := &s.panels.objects
+	token, generation := v.findStopped, s.rGeneration
+	ui.Row(c.Key("stopped-find/" + strconv.FormatUint(token, 10))).FillWidth().Height(logToolbarHeight).Shrink(0).PadX(8).Items(ui.Center).Gap(4).Children(func() {
+		scienceCatalogText(c, i18n.Shared(lang, "desktop.science.objects.findStopped")).
+			MinWidth(0).Grow(1).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS)
+		label := i18n.Shared(lang, "desktop.science.objects.findRetry")
+		if a.runToolButton(c.Part("retry"), label, icons.RotateCcw, a.colors.Accent, s.busy || v.pending != 0) {
+			c.After(func() {
+				if a.project != p || generation != s.rGeneration || s.active() != &integrations.R {
+					return
+				}
+				if req, ok := v.retryObjectFind(token, s.busy || s.workspaceFile != nil); ok {
+					find(req)
+				}
+			})
+		}
+	})
 }
 
 func (a *App) scienceObjectFindBar(c ui.C, p *project, find func(datasession.Request)) {
@@ -192,7 +249,7 @@ func (a *App) scienceObjectFindBar(c ui.C, p *project, find func(datasession.Req
 			if a.project != p || s.rGeneration != generation || v.findKey != parent.key || v.findQuery != query {
 				return
 			}
-			if req, ok := v.objectFindPage(s.busy, offset); ok {
+			if req, ok := v.objectFindPage(s.busy || s.workspaceFile != nil, offset); ok {
 				find(req)
 			}
 		})
@@ -238,6 +295,11 @@ func (a *App) scienceObjectList(c ui.C, p *project, columns scienceCatalogColumn
 				ui.Text(c, i18n.Shared(lang, "desktop.science.rWorkspace.compact")).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
 			})
 		}
+	}
+	// The stopped bar is the empty state until the user retries. Do not
+	// report zero matches or ask them to select an already selected branch.
+	if v.findStopped != 0 && (v.recursive && v.descendants == nil || !v.recursive && len(v.indices) == 0) {
+		return
 	}
 	if s.active() == &integrations.R && v.recursive && v.applied != "" {
 		a.scienceObjectDescendantList(c, p)
