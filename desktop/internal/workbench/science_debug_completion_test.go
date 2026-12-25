@@ -440,6 +440,81 @@ func TestDebugRLocalRefreshDiscardsEarlierReads(t *testing.T) {
 	k.request(t, h, "scopes") // The timeout must not hide the earlier assignment.
 }
 
+func TestDebugRLocalRefreshBlocksOldActionsDuringInput(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	d.section = debugSectionThreads
+	root := d.vars.scopes[0]
+	list := &debugVarNode{name: "table", typeName: "<list>", value: "<list>", depth: 1, parentRef: root.ref, ref: 19}
+	root.expanded = true
+	root.container.nodes = []*debugVarNode{list}
+	a.invalidator.Invalidate()
+	h.settle()
+	current := a.debugVariableActionGuard(p, false)
+	if !current() {
+		t.Fatal("fresh root action was unavailable")
+	}
+	d.watch.input = "table <- list(total = 42)"
+	a.evaluateDebugInput(p)
+	req := k.request(t, h, "evaluate")
+	if current() || !d.busyRLocals() {
+		t.Fatal("a pending REPL request left the earlier variable menu active")
+	}
+	late := a.debugVariableActionGuard(p, false)
+	h.clickNamed("table = <list>")
+	h.key(gfx.KeyRight)
+	h.settleChain()
+	if list.expanded || d.vars.selected != nil || len(k.inspections) > 0 {
+		t.Fatal("the old tree used a stale reference while input was pending")
+	}
+	h.clickNamed(debugEvaluateLabel(a))
+	if !a.debugLocalKey(gfx.KeyEvent{Target: d.watch.fieldID, Key: gfx.KeySpace, Modifiers: gfx.ModifierControl}) ||
+		d.watch.completion != nil || d.watch.input != req.Expression {
+		t.Fatal("completion during evaluation used an old binding or changed the draft")
+	}
+	deliverInspection(h, p, req, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "<list>"}})
+	scopes := k.request(t, h, "scopes")
+	deliverInspection(h, p, scopes, core.DebugOperationResult{Kind: "scopes"})
+	if d.busyRLocals() || late() || current() || !a.debugVariableActionGuard(p, false)() {
+		t.Fatal("new locals retained a menu from the previous variable tree")
+	}
+}
+
+func TestDebugRLocalRefreshAndRetryShareOneRead(t *testing.T) {
+	for _, first := range []string{"refresh", "retry", "typing", "changed frame"} {
+		t.Run(first, func(t *testing.T) {
+			h, p, k := deferredDebugInspections(t)
+			a, d := h.app, &p.debug
+			debugLocalFixture(d)
+			d.vars.scopes, d.vars.failure = nil, "timed out"
+			retry := a.retryDebugInspection(p)
+			frame := int64(15)
+			switch first {
+			case "refresh":
+				a.refreshScienceDebugLocals(p, false)
+				retry()
+			case "retry":
+				retry()
+				a.refreshScienceDebugLocals(p, false)
+			case "typing":
+				d.watch.input = "x <- 1"
+				a.evaluateDebugInput(p)
+				retry()
+				req := k.request(t, h, "evaluate")
+				deliverInspection(h, p, req, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "1"}})
+			case "changed frame":
+				a.selectDebugFrame(p, 1)
+				frame = 33
+				retry()
+			}
+			if req := k.request(t, h, "scopes"); req.FrameID == nil || *req.FrameID != frame {
+				t.Fatalf("wrong frame on retry: %+v", req)
+			}
+		})
+	}
+}
+
 func TestDebugRLocalRefreshOnlyCurrentFrame(t *testing.T) {
 	for _, scenario := range []string{"frame", "resume", "closing", "timeout", "other adapter"} {
 		t.Run(scenario, func(t *testing.T) {

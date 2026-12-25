@@ -137,14 +137,8 @@ func (a *App) debugVariablesView(c ui.C, p *project) {
 				ui.Text(c, v.failure).Shrink(1).FontSize(a.theme.Metrics.FontSizeS).Color(a.theme.Danger).Ellipsis().EllipsisTooltip(true)
 				if d.activeSession() != nil && d.state == "paused" && !v.loading && len(v.scopes) == 0 &&
 					!d.resumedThreads[d.selectedThread] && (len(d.frames) != 0 || d.pausedThread != nil) {
-					if ui.Button(c.Part("inspection-retry"), i18n.Shared(a.language(), "ui.retry")).Small().Outline().Clicked() {
-						c.After(func() {
-							if len(d.frames) == 0 {
-								a.inspectDebugStack(p, d.selectedThread)
-							} else {
-								a.inspectDebugScopes(p)
-							}
-						})
+					if ui.Button(c.Part("inspection-retry"), i18n.Shared(a.language(), "ui.retry")).Small().Outline().Disabled(d.busyRLocals()).Clicked() {
+						c.After(a.retryDebugInspection(p))
 					}
 				}
 			}
@@ -167,6 +161,27 @@ func (a *App) debugVariablesView(c ui.C, p *project) {
 	a.debugVariableBreak(c, p)
 }
 
+// Capture which failure the user saw. A retry from an earlier paint cannot
+// race a new stack request or a simultaneous manual refresh.
+func (a *App) retryDebugInspection(p *project) func() {
+	d := &p.debug
+	current := a.debugVariableActionGuard(p, true)
+	thread, stack := d.selectedThread, len(d.frames) == 0
+	return func() {
+		if !current() || d.vars.loading || d.vars.failure == "" || len(d.vars.scopes) != 0 ||
+			d.selectedThread != thread || stack != (len(d.frames) == 0) {
+			return
+		}
+		if stack {
+			a.inspectDebugStack(p, thread)
+		} else if d.currentRFrame() {
+			a.refreshScienceDebugLocals(p, false)
+		} else {
+			a.inspectDebugScopes(p)
+		}
+	}
+}
+
 func (a *App) debugVariablesTree(c ui.C, p *project) {
 	t := a.text.Debug
 	v := &p.debug.vars
@@ -185,7 +200,11 @@ func (a *App) debugVariablesTree(c ui.C, p *project) {
 	}).Scrollbars().Grow(1).FillWidth()
 	if i, ok := v.tree.Toggled(); ok && i < len(rows) {
 		node := rows[i]
+		current := a.debugVariableActionGuard(p, true)
 		c.After(func() {
+			if !current() {
+				return
+			}
 			if node.expanded {
 				a.collapseDebugNode(p, node)
 			} else {
@@ -195,7 +214,12 @@ func (a *App) debugVariablesTree(c ui.C, p *project) {
 	}
 	if i, ok := v.tree.Chosen(); ok && i < len(rows) {
 		node := rows[i]
-		c.After(func() { a.chooseDebugVariable(p, node) })
+		current := a.debugVariableActionGuard(p, node.moreFor != nil)
+		c.After(func() {
+			if current() {
+				a.chooseDebugVariable(p, node)
+			}
+		})
 	}
 }
 

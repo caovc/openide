@@ -41,6 +41,15 @@ func (d *debugState) localInputPending() bool {
 	return false
 }
 
+// The previous tree stays readable while the user runs code. Do not start
+// another operation with its references or replay watches during that time.
+// Stack retries are also valid before the first frame has arrived.
+func (d *debugState) busyRLocals() bool {
+	session := d.activeSession()
+	return session != nil && session.adapterID == integrations.R.DebugAdapterID &&
+		(session.stopped.Load() || d.queuedResume != nil || d.resumedThreads[d.selectedThread] || d.vars.loading || d.localInputPending())
+}
+
 func (d *debugState) hasLocalFrame() bool {
 	return d.currentRFrame() && !d.localInputPending() && !d.vars.loading && d.vars.failure == "" && len(d.vars.scopes) > 0
 }
@@ -331,6 +340,10 @@ func (a *App) debugLocalKey(event gfx.KeyEvent) bool {
 		return false
 	}
 	if trigger {
+		if d.busyRLocals() {
+			d.watch.completion = nil
+			return true
+		}
 		return d.openLocalCompletion(id, editor)
 	}
 	switch event.Key {

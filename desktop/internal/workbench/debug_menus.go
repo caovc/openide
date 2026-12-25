@@ -209,9 +209,11 @@ func (d *debugState) variableExpressions(node *debugVarNode) (copyText, watch st
 func (a *App) debugVariableActionGuard(p *project, field bool) func() bool {
 	d, v := &p.debug, &p.debug.vars
 	session, selection, version, serial := d.activeSession(), v.selection, v.version, v.sourceSerial
+	ready := !d.busyRLocals()
+	ark := session != nil && session.adapterID == integrations.R.DebugAdapterID
 	return func() bool {
-		return a.project == p && !a.closingProject && d.activeSession() == session && v.selection == selection &&
-			d.state == "paused" && (!field || v.version == version && v.sourceSerial == serial)
+		return ready && a.project == p && !a.closingProject && d.activeSession() == session && v.selection == selection &&
+			d.state == "paused" && !d.busyRLocals() && (!field || v.version == version) && (!field && !ark || v.sourceSerial == serial)
 	}
 }
 
@@ -266,7 +268,7 @@ func (a *App) debugVariableMenu(c ui.C, name ui.Box, p *project, node *debugVarN
 		}
 		if watched != "" {
 			menu.Separator()
-			if menu.Item(i18n.Shared(lang, "native.addToWatches")).Disabled(d.state != "paused").Clicked() {
+			if menu.Item(i18n.Shared(lang, "native.addToWatches")).Disabled(d.state != "paused" || d.busyRLocals()).Clicked() {
 				current := a.debugVariableActionGuard(p, field)
 				label := ""
 				if field {
@@ -299,8 +301,12 @@ func (a *App) debugWatchMenu(c ui.C, row ui.Box, p *project, index int) {
 		lang := a.language()
 		entry := w.entries[index]
 		menu.WidthRange(160, 240)
-		if menu.Item(i18n.Shared(lang, "native.refreshWatches")).Clicked() {
+		if menu.Item(i18n.Shared(lang, "native.refreshWatches")).Disabled(p.debug.busyRLocals()).Clicked() {
+			current := a.debugVariableActionGuard(p, false)
 			c.After(func() {
+				if !current() || index >= len(w.entries) || w.entries[index] != entry {
+					return
+				}
 				a.performed("debug.watch.refresh", surfaceContextMenu)
 				a.refreshDebugWatches(p)
 			})
