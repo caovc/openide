@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/editor/syntax"
 	"github.com/caovc/openide/desktop/internal/editorview"
 	"github.com/caovc/openide/integrations"
@@ -20,6 +21,7 @@ type scienceDebugSource struct {
 	root       string
 	trust      uint64
 	foreground sciencePlotForeground
+	explicit   bool
 	cancel     context.CancelFunc
 }
 
@@ -32,10 +34,29 @@ func (a *App) captureScienceDebugSource(p *project) *scienceDebugSource {
 }
 
 func (v *debugVariables) cancelSource() {
+	v.sourceSerial++
 	if v.source != nil {
 		v.source.cancel()
 		v.source = nil
 	}
+}
+
+// Unlike an automatic reveal a click can open a filtered frame, recover
+// an editor draft or decode a non-UTF-8 file. Keep those options tied to
+// the exact frame whose source the user requested.
+func (a *App) openScienceDebugFrame(p *project, session *debugSession, frame core.DebugStackFrame) bool {
+	if session.adapterID != integrations.R.DebugAdapterID || p.remote != nil || p.standalone ||
+		frame.SourceReference != nil || frame.Line <= 0 || integrations.ForSource(frame.SourcePath) != &integrations.R {
+		return false
+	}
+	if _, local := projectRelative(p.root, frame.SourcePath); !local {
+		return false
+	}
+	if r := a.captureScienceDebugSource(p); r != nil && r.current(a, p) {
+		r.explicit = true
+		r.open(a, p)
+	}
+	return true
 }
 
 func (r *scienceDebugSource) current(a *App, p *project) bool {
@@ -51,9 +72,9 @@ func (r *scienceDebugSource) follow(a *App, p *project) {
 	}
 	// bindSession temporarily shows even a background session while its
 	// update is applied. Check the actual visible session after it returns.
-	selection := p.debug.vars.selection
+	selection, serial := p.debug.vars.selection, p.debug.vars.sourceSerial
 	a.post(func(a *App) {
-		if r.current(a, p) && p.debug.vars.selection == selection {
+		if r.current(a, p) && p.debug.vars.selection == selection && p.debug.vars.sourceSerial == serial {
 			r.open(a, p)
 		}
 	})
@@ -67,13 +88,13 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 	frame := d.frames[d.vars.frame]
 	path := frame.SourcePath
 	relative, local := projectRelative(r.root, path)
-	if frame.SourceReference != nil || frame.IsFiltered || frame.Line <= 0 || !local ||
+	if frame.SourceReference != nil || frame.IsFiltered && !r.explicit || frame.Line <= 0 || !local ||
 		!filepath.IsAbs(path) || filepath.Clean(path) != path || integrations.ForSource(path) != &integrations.R ||
 		strings.ContainsAny(relative, "\\:") || strings.IndexFunc(relative, unicode.IsControl) >= 0 {
 		return
 	}
 	tab := p.docs.byPath(path)
-	line, column := int(frame.Line-1), max(0, int(frame.Column)-1)
+	line, column := int(frame.Line-1), int(max(1, frame.Column)-1)
 	available := func() bool {
 		return !p.docs.opening[path] && p.docs.byPath(path) == tab && !r.session.sourcePathEdited(p, path) &&
 			(tab == nil || !tab.virtual && !tab.large && !tab.scratch && !tab.dirty() && !tab.saving &&
@@ -85,6 +106,7 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 	registry, recovery := a.syntaxRegistry(), a.recovery
 	codec, _ := a.kernel.(editorKernel)
 	var read documentRead
+	var restored recoveredDocument
 	var content editorview.Content
 	var grammar *syntax.Syntax
 	var language string
@@ -95,7 +117,7 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 			return ok, ctx.Err()
 		}
 		// Let the normal open action handle a recoverable editor draft.
-		if recovery != nil {
+		if !r.explicit && recovery != nil {
 			if _, draft, err := recovery.store.Load(r.root, path); err != nil || draft {
 				return false, err
 			}
@@ -105,6 +127,9 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 		}
 		var err error
 		read, err = readDocumentEncoded(ctx, codec, func(_ context.Context, _ string, limit int64) ([]byte, error) {
+			if r.explicit {
+				return readScienceProjectFile(r.root, relative, limit)
+			}
 			return readScienceRRenderFile(r.root, relative, limit)
 		}, path)
 		if err != nil {
@@ -113,8 +138,18 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 		if err := ctx.Err(); err != nil {
 			return false, err
 		}
-		content = editorview.Prepare(read.text)
-		if frame.Line > int64(content.Snapshot().LineCount()) {
+		if r.explicit {
+			restored = a.prepareRecoveredDocument(ctx, p, path, read.text, nil)
+			if restored.err != nil {
+				return false, restored.err
+			}
+		}
+		if restored.found {
+			content = restored.disk
+		} else {
+			content = editorview.Prepare(read.text)
+		}
+		if !restored.found && frame.Line > int64(content.Snapshot().LineCount()) {
 			return false, nil
 		}
 		language, grammar = a.resolveDocumentLanguage(ctx, registry, path, content.Snapshot())
@@ -132,6 +167,9 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 				return
 			}
 			if !ok || err != nil {
+				if r.explicit && err != nil && !errors.Is(err, context.Canceled) {
+					a.notifyError(a.text.Editor.OpenFailed(filepath.Base(path), a.documentReason(err)))
+				}
 				// log-exempt: 预期的缺失：调试器的临时源文件可能已删除。
 				if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, context.Canceled) {
 					a.backgroundFailed("debug_source", documentLogError(err))
@@ -144,7 +182,7 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 			defer func() { a.focus = focus }()
 			// Preserve the caller for Back without filling the history with
 			// every step made inside the same script.
-			if tab == nil || tab != a.selectedEditorDocument() {
+			if r.explicit || tab == nil || tab != a.selectedEditorDocument() {
 				a.recordNavigationJump(p, path, line, column)
 			}
 			if tab == nil {
@@ -154,13 +192,14 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 					return
 				}
 				tab.encoding, tab.hasBOM, tab.diskBytes = read.encoding, read.hasBOM, read.disk
+				a.applyRecoveredDocument(p, tab, restored)
 				if language != "" {
 					a.startPluginServer(language)
 				}
 			} else if tab != a.selectedEditorDocument() {
 				a.selectDocument(p, tab.id)
 			}
-			if tab == a.selectedEditorDocument() {
+			if !restored.found && tab == a.selectedEditorDocument() {
 				tab.view.GoToNavigation(line, column, false)
 			}
 		}

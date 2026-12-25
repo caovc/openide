@@ -102,9 +102,21 @@ func (r scienceRRenderRequest) command(ctx context.Context, dir, input string) (
 	return spec, nil
 }
 
-// Reject redirects and non-files before opening. Both the source and
-// generated HTML are bounded, even if replaced between inspection and read.
 func readScienceRRenderFile(root, path string, limit int64) ([]byte, error) {
+	data, err := readScienceProjectFile(root, path, limit)
+	if err != nil {
+		return nil, err
+	}
+	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+		return nil, os.ErrInvalid
+	}
+	return data, nil
+}
+
+// Reject redirects and non-files before opening. Keep the read bounded even
+// if a file is replaced between inspection and read. Only the editor can
+// decode sources other than UTF-8, and only on an explicit open.
+func readScienceProjectFile(root, path string, limit int64) ([]byte, error) {
 	if !filepath.IsAbs(root) || !fs.ValidPath(path) || !filepath.IsLocal(path) || strings.ContainsAny(path, "\\\x00\r\n") {
 		return nil, os.ErrInvalid
 	}
@@ -141,7 +153,7 @@ func readScienceRRenderFile(root, path string, limit int64) ([]byte, error) {
 	if int64(len(data)) > limit {
 		return nil, documentio.ErrTooLarge
 	}
-	if err != nil || int64(len(data)) != info.Size() || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+	if err != nil || int64(len(data)) != info.Size() {
 		return nil, os.ErrInvalid
 	}
 	return data, nil

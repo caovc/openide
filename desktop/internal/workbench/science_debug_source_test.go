@@ -1,9 +1,12 @@
 package workbench
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/draftstore"
@@ -135,7 +138,7 @@ func TestDebugRSourcePreservesNavigationAndRecovery(t *testing.T) {
 	if doc := a.selectedEditorDocument(); doc == nil || doc.path != helper {
 		t.Fatal("skipping a draft discarded Forward history")
 	}
-	a.openFile(p, draft)
+	a.activateDebugFrame(p, s, d.vars.selection, 0)
 	h.settleChain()
 	doc := p.docs.byPath(draft)
 	if doc == nil || !doc.dirty() || doc.conflicted || documentText(doc) != unsaved {
@@ -143,6 +146,91 @@ func TestDebugRSourcePreservesNavigationAndRecovery(t *testing.T) {
 	}
 	if line, col := doc.view.Caret(); line != 1 || col != 4 {
 		t.Fatalf("recovered caret %d:%d", line, col)
+	}
+	if !s.sourcePathEdited(p, draft) {
+		t.Fatal("restoring a draft should invalidate the running script's location")
+	}
+}
+
+type delayedDebugSourceKernel struct {
+	*deferredInspectionKernel
+	editorKernel
+	first    sync.Once
+	decoding chan context.Context
+	release  chan struct{}
+}
+
+func (k *delayedDebugSourceKernel) DecodeFileBytes(ctx context.Context, data []byte, encoding string) (core.DecodedFile, error) {
+	decoded, err := k.editorKernel.DecodeFileBytes(ctx, data, encoding)
+	k.first.Do(func() {
+		k.decoding <- ctx
+		<-k.release // Deliver a successful read even if the user has moved on.
+	})
+	return decoded, err
+}
+
+func TestDebugRSourceClickKeepsLatestFrame(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	main := openAgentContextFile(t, h, "main.R", "run()\n")
+	h.settleChain()
+	gate := &delayedDebugSourceKernel{
+		deferredInspectionKernel: k, editorKernel: k.Kernel.(editorKernel),
+		decoding: make(chan context.Context, 2), release: make(chan struct{}),
+	}
+	a.kernel = gate
+	release := sync.OnceFunc(func() { close(gate.release) })
+	defer release()
+	s := d.activeSession()
+	s.adapterID = integrations.R.DebugAdapterID
+	s.captureDebugScripts(p)
+	late, next := filepath.Join(p.root, "late.R"), filepath.Join(p.root, "next.R")
+	const text = "# 注释\n  run()\n"
+	if err := os.WriteFile(late, encodeWhole(t, text, "utf-16le", true), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(next, []byte(text), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d.frames = []core.DebugStackFrame{
+		{ID: 1, SourcePath: late, Line: 2, Column: 3},
+		{ID: 2, SourcePath: next, Line: 2, Column: 4},
+	}
+	// Deliver the auto-reveal after the first click on that same frame.
+	// Its more restrictive read must not supersede an explicit request.
+	original := d.vars.selection
+	a.captureScienceDebugSource(p).follow(a, p)
+	a.activateDebugFrame(p, s, original, 0)
+	reading := awaitValueWithin(t, h, 10*time.Second, gate.decoding, "the first source decode")
+	if reading.Err() != nil || a.selectedEditorDocument() != main {
+		t.Fatal("automatic navigation displaced an explicit click")
+	}
+	a.activateDebugFrame(p, s, original, 1)
+	if reading.Err() == nil {
+		t.Fatal("switching frames left the previous read active")
+	}
+	awaitStateWithin(t, h, 10*time.Second, "the second frame before the first read returns", func() bool {
+		doc := a.selectedEditorDocument()
+		return doc != nil && doc.path == next && d.vars.source == nil
+	})
+	release()
+	if scopes := k.request(t, h, "scopes"); scopes.FrameID == nil || *scopes.FrameID != 2 {
+		t.Fatalf("wrong frame requested: %+v", scopes)
+	}
+	a.activateDebugFrame(p, s, original, 0) // A click queued by the old paint.
+	h.settle()
+	doc := a.selectedEditorDocument()
+	if doc == nil || doc.path != next || p.docs.byPath(late) != nil || d.vars.frame != 1 {
+		t.Fatal("late result selected the previous frame or opened its tab")
+	}
+	if line, col := doc.view.Caret(); line != 1 || col != 3 {
+		t.Fatalf("second source caret %d:%d", line, col)
+	}
+	a.activateDebugFrame(p, s, d.vars.selection, 0)
+	h.settleChain()
+	doc = a.selectedEditorDocument()
+	if doc == nil || doc.path != late || !doc.hasBOM || documentText(doc) != text {
+		t.Fatal("a fresh click could not open the older frame with its original encoding")
 	}
 }
 

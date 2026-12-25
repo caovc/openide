@@ -83,7 +83,15 @@ caller()
 	d.watch.input = "marker"
 	a.addDebugWatch(p)
 	watched := func(value string) bool { return len(d.watch.entries) == 1 && d.watch.entries[0].value == value }
-	wait("the helper's marker", func() bool { return watched("13") })
+	hasMarker := func(value string) bool {
+		for _, node := range d.vars.flatten() {
+			if node.name == "marker" && node.value == value {
+				return watched(value)
+			}
+		}
+		return false
+	}
+	wait("the helper's marker", func() bool { return hasMarker("13") })
 	// The selected frame should reveal the helper without a click even
 	// though the file had no tab or breakpoint when the session began.
 	wait("the helper's execution line", func() bool {
@@ -107,6 +115,27 @@ caller()
 		}
 	}
 	capture("openide-r-helper-source.png")
+	clickFrame := func(target *document, line int, marker string) {
+		t.Helper()
+		for i, frame := range d.frames {
+			if frame.SourcePath != target.path || frame.Line != int64(line) {
+				continue
+			}
+			at := center(h.pageHit(frame.Name).Bounds)
+			if err := h.driver.Click(at.X, at.Y); err != nil {
+				t.Fatal(err)
+			}
+			wait("the clicked frame's source, locals and watch", func() bool {
+				row, col := target.view.Caret()
+				return d.vars.frame == i && a.selectedEditorDocument() == target && target.debugGutter.execution == row &&
+					row == line-1 && col == int(max(1, frame.Column)-1) && hasMarker(marker)
+			})
+			return
+		}
+		t.Fatalf("missing frame for %s:%d", target.name, line)
+	}
+	clickFrame(doc, 4, "7")
+	clickFrame(helper, 3, "13")
 	a.post(func(a *App) {
 		if !helper.view.ApplyEdit(editorview.Edit{Text: "# shifted\n"}, true) {
 			t.Error("helper edit refused")

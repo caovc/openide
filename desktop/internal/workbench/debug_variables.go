@@ -105,8 +105,10 @@ type debugVariables struct {
 	// planning and reduction, which have no DAP operation ID.
 	sequence  uint64
 	selection uint64
-	// An automatic source lookup belongs to this same frame selection.
-	source *scienceDebugSource
+	// A reveal belongs to this selection. Repeated clicks on that same
+	// frame must also invalidate a queued automatic reveal.
+	source       *scienceDebugSource
+	sourceSerial uint64
 	// nextID hands out row ids; it only grows, so an id is never reused.
 	nextID int
 }
@@ -308,6 +310,28 @@ func (a *App) completeDebugOperation(p *project, event core.DebugEvent) bool {
 		handlers.reject(a, p, event.Message, false)
 	}
 	return true
+}
+
+// activateDebugFrame handles a stack row click. Even a second click on the
+// same frame replaces a pending source reveal, without repeating evaluations.
+func (a *App) activateDebugFrame(p *project, session *debugSession, selection uint64, index int) {
+	d := &p.debug
+	if a.project != p || session == nil || d.activeSession() != session || d.state != "paused" ||
+		d.vars.selection != selection || index < 0 || index >= len(d.frames) {
+		return
+	}
+	if index != d.vars.frame {
+		a.selectDebugFrame(p, index)
+	} else {
+		d.vars.cancelSource()
+	}
+	frame := d.frames[index]
+	if frame.SourcePath == "" || session.sourcePathEdited(p, frame.SourcePath) || a.openScienceDebugFrame(p, session, frame) {
+		return
+	}
+	// Explicitly selected library files and other adapters keep the regular
+	// editor open action.
+	a.openFileAtPosition(p, frame.SourcePath, int(max(1, frame.Line)-1), 0)
 }
 
 // selectDebugFrame loads the selected frame once for both a new stack and

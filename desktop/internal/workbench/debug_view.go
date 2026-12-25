@@ -466,20 +466,12 @@ func (a *App) debugFrames(c ui.C, p *project) {
 		}
 		ui.Spacer(row.C)
 		a.debugFrameMenu(row.C, element, p, index)
-		if element.Clicked() && index != d.vars.frame {
-			// The selected frame decides which scopes and variables are shown.
-			row.C.After(func() { a.selectDebugFrame(p, index) })
+		if frame.SourcePath != "" && !edited {
+			element.Tooltip(t.OpenFrame)
 		}
-		if frame.SourcePath == "" || edited {
-			return
-		}
-		element.Tooltip(t.OpenFrame)
 		if element.Clicked() {
-			line := int(frame.Line)
-			if line > 0 {
-				line--
-			}
-			row.C.After(func() { a.openFileAtPosition(p, frame.SourcePath, line, 0) })
+			session, selection := d.activeSession(), d.vars.selection
+			row.C.After(func() { a.activateDebugFrame(p, session, selection, index) })
 		}
 	}).Scrollbars().Label(t.Frames).Fill()
 }
