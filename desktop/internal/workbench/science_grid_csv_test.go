@@ -69,6 +69,16 @@ func gridExportLongCellSelection(value string) *gridSelection {
 	}
 }
 
+func gridCSVPreview(t *testing.T, s *gridSelection, delimiter rune, headers, safe bool) (string, bool) {
+	t.Helper()
+	var plan gridExportPlan
+	plan.sample(s, delimiter, headers, safe)
+	if plan.block != gridExportReady {
+		t.Fatalf("unexpected preview block: %v", plan.block)
+	}
+	return plan.preview, plan.previewCut
+}
+
 func TestScienceGridCSVPreviewLongField(t *testing.T) {
 	for _, value := range []string{
 		"=" + strings.Repeat("中文", 3000),
@@ -85,7 +95,7 @@ func TestScienceGridCSVPreviewLongField(t *testing.T) {
 				t.Fatal(err)
 			}
 			want, cut := trimExportPreview(all)
-			got, truncated := s.previewEncode(delim, true, true)
+			got, truncated := gridCSVPreview(t, s, delim, true, true)
 			if got != want || truncated != cut || !utf8.ValidString(got) || len(got) > gridExportPreviewBytes {
 				t.Fatalf("got %d bytes, cut %v; wanted %d bytes, cut %v", len(got), truncated, len(want), cut)
 			}
@@ -99,11 +109,11 @@ func TestScienceGridCSVPreviewLongField(t *testing.T) {
 func TestScienceGridCSVProtectLongSignedText(t *testing.T) {
 	for _, value := range []string{"+abc" + strings.Repeat("x", 1<<20), "-" + strings.Repeat("0", 8192) + "1"} {
 		s := gridExportLongCellSelection(value)
-		got, cut := s.previewEncode(',', false, true)
+		got, cut := gridCSVPreview(t, s, ',', false, true)
 		if !strings.HasPrefix(got, ",'"+value[:3]) || !cut {
 			t.Fatal("long signed text was not protected")
 		}
-		raw, _ := s.previewEncode(',', false, false)
+		raw, _ := gridCSVPreview(t, s, ',', false, false)
 		if !strings.HasPrefix(raw, ","+value[:3]) {
 			t.Fatal("raw export changed a signed text cell")
 		}
@@ -122,8 +132,9 @@ func BenchmarkScienceGridExportPreviewLongCell(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				got, cut := s.previewEncode(',', true, true)
-				if !cut || len(got) > gridExportPreviewBytes {
+				var plan gridExportPlan
+				plan.sample(s, ',', true, true)
+				if plan.block != gridExportReady || !plan.previewCut || len(plan.preview) > gridExportPreviewBytes {
 					b.Fatal("unbounded preview")
 				}
 			}

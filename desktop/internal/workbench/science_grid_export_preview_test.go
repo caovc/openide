@@ -305,7 +305,7 @@ func TestScienceGridExportPreviewLabels(t *testing.T) {
 		return &copy, nil
 	}
 	path := filepath.Join(t.TempDir(), "labels.csv")
-	if err := exportScienceResultLabels(t.Context(), path, source, req, ',', true, true, false, true, false, fetch, nil); err != nil {
+	if err := exportScienceResultWithOptions(t.Context(), path, source, req, ',', gridFileOptions{headers: true, safe: true, labels: true}, fetch, nil); err != nil {
 		t.Fatal(err)
 	}
 	rows := readGridExport(t, path, ',')
@@ -313,7 +313,7 @@ func TestScienceGridExportPreviewLabels(t *testing.T) {
 		t.Fatalf("calls %d rows %#v", calls, rows)
 	}
 	calls = 0
-	if err := exportScienceResultLabels(t.Context(), path, source, req, ',', true, true, false, false, false, fetch, nil); err != nil {
+	if err := exportScienceResultWithOptions(t.Context(), path, source, req, ',', gridFileOptions{headers: true, safe: true}, fetch, nil); err != nil {
 		t.Fatal(err)
 	}
 	rows = readGridExport(t, path, ',')
@@ -323,7 +323,7 @@ func TestScienceGridExportPreviewLabels(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "partial.csv")
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := exportScienceResultLabels(ctx, missing, source, req, ',', true, true, false, true, false, fetch, nil); !errors.Is(err, context.Canceled) {
+	if err := exportScienceResultWithOptions(ctx, missing, source, req, ',', gridFileOptions{headers: true, safe: true, labels: true}, fetch, nil); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(missing); !os.IsNotExist(err) {

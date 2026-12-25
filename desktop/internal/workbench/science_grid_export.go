@@ -15,9 +15,14 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
+const gridMissingMarker = "<NA>"
+
+var errGridMarkerCollision = errors.New("missing value marker already present in the exported data")
+
 type gridExport struct {
 	result                                              *gridResultJob
 	omitHeaders, raw, includeRowNames, distinguishEmpty bool
+	markMissing                                         bool
 	pending                                             *gridSelection
 	cancel                                              context.CancelFunc
 	preview                                             gridExportPreview
@@ -44,8 +49,9 @@ type gridSelection struct {
 	order           *gridCellOrder // an immutable snapshot of a reordered cell selection
 	includeRowNames bool
 	labels          bool
-	// distinguishEmpty quotes a loaded empty string. A nil cell stays blank.
-	distinguishEmpty bool
+	// File options are frozen before the save dialog opens. Clipboard
+	// encoding has a separate contract, independent of these options.
+	distinguishEmpty, markMissing bool
 }
 
 // Absolute coordinates in the current result, excluding an optional row-name
@@ -72,7 +78,7 @@ func (g *scienceGrid) includeRowNames() bool {
 }
 
 func (g *scienceGrid) selection() *gridSelection {
-	s := &gridSelection{page: g.page, rows: make([]int, 0, g.selected.Len()), includeRowNames: g.includeRowNames(), distinguishEmpty: g.export.distinguishEmpty}
+	s := &gridSelection{page: g.page, rows: make([]int, 0, g.selected.Len()), includeRowNames: g.includeRowNames(), distinguishEmpty: g.export.distinguishEmpty, markMissing: g.export.markMissing}
 	for row := range g.page.Rows {
 		if g.selected.Has(row) {
 			s.rows = append(s.rows, row)
@@ -129,7 +135,7 @@ func (s *gridSelection) encodeLimit(ctx context.Context, delimiter rune, headers
 	}
 	record := make([]string, prefix+end-s.first)
 	var quoteEmpty []bool
-	if s.distinguishEmpty {
+	if s.distinguishEmpty || s.markMissing {
 		quoteEmpty = make([]bool, len(record))
 	}
 	if headers {
@@ -151,9 +157,23 @@ func (s *gridSelection) encodeLimit(ctx context.Context, delimiter rune, headers
 		clear(quoteEmpty)
 		if s.includeRowNames && row < len(s.page.RowNames) {
 			record[0] = s.page.RowNames[row]
+			if s.markMissing && record[0] == gridMissingMarker {
+				return "", errGridMarkerCollision
+			}
 		}
 		for i := s.first; i < end; i++ {
-			if value, _ := gridFieldValue(s.page, row, s.sourceIndex(i)+1); value != nil {
+			value, loaded := gridFieldValue(s.page, row, s.sourceIndex(i)+1)
+			if !loaded {
+				return "", errScienceResultChanged
+			}
+			if value == nil {
+				if s.markMissing {
+					record[prefix+i-s.first] = gridMissingMarker
+				}
+			} else {
+				if s.markMissing && *value == gridMissingMarker {
+					return "", errGridMarkerCollision
+				}
 				record[prefix+i-s.first] = *value
 				if quoteEmpty != nil && *value == "" {
 					quoteEmpty[prefix+i-s.first] = true
@@ -192,7 +212,7 @@ func (s *gridSelection) tsv() (string, error) {
 	// A saved file still follows the option, which defaults to both blank.
 	// A one-column record still writes both as "" so the row is kept.
 	copied := *s
-	copied.distinguishEmpty = true
+	copied.distinguishEmpty, copied.markMissing = true, false
 	value, err := copied.encode(context.Background(), '\t', false, false)
 	return strings.TrimSuffix(value, "\n"), err
 }
@@ -267,6 +287,10 @@ func (a *App) exportFrozenSelection(g *scienceGrid, s *gridSelection, delimiter 
 				return
 			}
 			if err != nil {
+				if errors.Is(err, errGridMarkerCollision) {
+					a.notifyError(i18n.Shared(a.language(), "desktop.science.grid.missing.conflict"))
+					return
+				}
 				a.operationFailed("table_export", documentLogError(err))
 				a.notifyError(i18n.SharedFormat(a.language(), "desktop.scienceGrid.exportFailed", map[string]string{"reason": treeErrorReason(err)}))
 				return
@@ -386,8 +410,12 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
 				g.export.raw = !g.export.raw
 			}
 			if sub.Item(i18n.Shared(lang, "desktop.scienceGrid.distinguishEmpty")).Description(i18n.Shared(lang, "desktop.science.grid.exportPreview.encodingScope")).
-				Checked(g.export.distinguishEmpty).Disabled(pending).Toggled() {
+				Checked(g.export.distinguishEmpty || g.export.markMissing).Disabled(pending || g.export.markMissing).Toggled() {
 				g.export.distinguishEmpty = !g.export.distinguishEmpty
+			}
+			if sub.Item(i18n.Shared(lang, "desktop.science.grid.missing.option")).Description(i18n.Shared(lang, "desktop.science.grid.missing.hint")).
+				Checked(g.export.markMissing).Disabled(pending).Toggled() {
+				g.export.markMissing = !g.export.markMissing
 			}
 		}).Icon(icons.Settings)
 		if menu.Item(i18n.Shared(lang, "desktop.science.grid.exportPreview.open")).Icon(icons.Eye).Disabled(pending || g.page == nil).Clicked() {

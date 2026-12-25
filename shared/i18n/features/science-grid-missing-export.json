@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.missing.option",
+      "description": "Mark missing values as <NA>",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.missing.hint",
+      "description": "Empty strings are quoted. Saving stops if a value or row name already equals <NA>.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.missing.conflict",
+      "description": "A value or row name is already <NA>. Turn off the missing-value marker and save again.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.missing.option": "Mark missing values as <NA>",
+      "desktop.science.grid.missing.hint": "Empty strings are quoted. Saving stops if a value or row name already equals <NA>.",
+      "desktop.science.grid.missing.conflict": "A value or row name is already <NA>. Turn off the missing-value marker and save again."
+    },
+    "zh-CN": {
+      "desktop.science.grid.missing.option": "缺失值写为 <NA>",
+      "desktop.science.grid.missing.hint": "空字符串加引号。若导出的值或行名已是 <NA>，将中止保存。",
+      "desktop.science.grid.missing.conflict": "原值或行名已是 <NA>。请关闭缺失值标记再保存。"
+    }
+  }
+}

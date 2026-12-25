@@ -115,8 +115,10 @@ func (a *App) exportGridResult(g *scienceGrid, delimiter rune, labels bool, save
 		SuggestedName: i18n.SharedFormat(lang, "desktop.scienceGrid.filename", map[string]string{"extension": extension}),
 		Filters:       []app.FileFilter{{Name: title, Pattern: "*." + extension}},
 	}
-	headers, safe, names := !g.export.omitHeaders, !g.export.raw, g.includeRowNames()
-	distinguish := g.export.distinguishEmpty
+	opts := gridFileOptions{
+		headers: !g.export.omitHeaders, safe: !g.export.raw, includeRowNames: g.includeRowNames(), labels: labels,
+		distinguishEmpty: g.export.distinguishEmpty, markMissing: g.export.markMissing,
+	}
 	job := &gridResultJob{total: source.Total}
 	writeCtx, cancel := context.WithCancel(p.ctx)
 	g.export.result, g.export.cancel = job, cancel
@@ -160,7 +162,7 @@ func (a *App) exportGridResult(g *scienceGrid, delimiter rune, labels bool, save
 		}
 		path, err := save(options)
 		if err == nil && path != "" {
-			err = exportScienceResultLabels(writeCtx, path, source, req, delimiter, headers, safe, names, labels, distinguish, fetch, progress)
+			err = exportScienceResultWithOptions(writeCtx, path, source, req, delimiter, opts, fetch, progress)
 		}
 		// Cancellation applies to the write, not the session. Release a
 		// retained R snapshot even after a failed or cancelled export.
@@ -201,6 +203,8 @@ func (a *App) exportGridResult(g *scienceGrid, delimiter rune, labels bool, save
 			switch {
 			case err == nil:
 				a.notifySuccess(i18n.SharedFormat(lang, "desktop.scienceGrid.exported", map[string]string{"count": strconv.Itoa(source.Total)}))
+			case errors.Is(err, errGridMarkerCollision):
+				a.notifyError(i18n.Shared(lang, "desktop.science.grid.missing.conflict"))
 			case errors.Is(err, errScienceResultChanged):
 				tab.markStale()
 				a.notifyError(i18n.Shared(lang, "desktop.science.result.changed"))

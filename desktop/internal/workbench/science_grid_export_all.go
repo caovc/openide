@@ -44,10 +44,18 @@ func gridResultPageTooLarge(message string) bool {
 // the accepted result, never execute code or re-evaluate an object path. A
 // pinned preview stays pinned even if the original name was reassigned.
 func exportScienceResult(ctx context.Context, path string, source *datasession.Table, req datasession.Request, delimiter rune, headers, safe, includeRowNames bool, fetch func(datasession.Request) (*datasession.Table, error), progress func(done, total int)) error {
-	return exportScienceResultLabels(ctx, path, source, req, delimiter, headers, safe, includeRowNames, false, false, fetch, progress)
+	opts := gridFileOptions{headers: headers, safe: safe, includeRowNames: includeRowNames}
+	return exportScienceResultWithOptions(ctx, path, source, req, delimiter, opts, fetch, progress)
 }
 
-func exportScienceResultLabels(ctx context.Context, path string, source *datasession.Table, req datasession.Request, delimiter rune, headers, safe, includeRowNames, labels, distinguishEmpty bool, fetch func(datasession.Request) (*datasession.Table, error), progress func(done, total int)) (err error) {
+// Captured on the UI thread before the file chooser opens. Every batch
+// uses the same field names, encoding and missing-value representation.
+type gridFileOptions struct {
+	headers, safe, includeRowNames, labels bool
+	distinguishEmpty, markMissing          bool
+}
+
+func exportScienceResultWithOptions(ctx context.Context, path string, source *datasession.Table, req datasession.Request, delimiter rune, opts gridFileOptions, fetch func(datasession.Request) (*datasession.Table, error), progress func(done, total int)) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -148,11 +156,14 @@ func exportScienceResultLabels(ctx context.Context, path string, source *datases
 		if !seen.add(page.SourceRows) {
 			return errScienceResultChanged
 		}
-		selection := gridSelection{page: page, rows: make([]int, n), includeRowNames: includeRowNames, labels: labels, distinguishEmpty: distinguishEmpty}
+		selection := gridSelection{
+			page: page, rows: make([]int, n), includeRowNames: opts.includeRowNames, labels: opts.labels,
+			distinguishEmpty: opts.distinguishEmpty, markMissing: opts.markMissing,
+		}
 		for i := range selection.rows {
 			selection.rows[i] = i
 		}
-		text, err := selection.encode(ctx, delimiter, headers && offset == 0, safe)
+		text, err := selection.encode(ctx, delimiter, opts.headers && offset == 0, opts.safe)
 		if err != nil {
 			return err
 		}

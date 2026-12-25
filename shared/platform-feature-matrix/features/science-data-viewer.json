@@ -10,6 +10,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_missing_export_test.go",
       "desktop/internal/workbench/science_grid_whitespace_test.go",
       "desktop/internal/workbench/science_grid_whitespace_visual_test.go",
       "desktop/internal/workbench/science_grid_time_zone_test.go",
@@ -114,6 +115,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_missing_export_test.go",
       "desktop/internal/workbench/science_grid_whitespace_test.go",
       "desktop/internal/workbench/science_grid_whitespace_visual_test.go",
       "desktop/internal/workbench/science_grid_time_zone_test.go",
@@ -219,6 +221,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_missing_export_test.go",
       "desktop/internal/workbench/science_grid_whitespace_test.go",
       "desktop/internal/workbench/science_grid_whitespace_visual_test.go",
       "desktop/internal/workbench/science_grid_time_zone_test.go",

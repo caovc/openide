@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -28,6 +29,7 @@ const (
 	gridExportNoSelection
 	gridExportUnstable
 	gridExportNoPage
+	gridExportMarkerConflict
 )
 
 type gridExportPreviewKind uint8
@@ -92,6 +94,7 @@ func (item gridExportCheck) label(lang i18n.Language) string {
 }
 
 type gridExportPlan struct {
+	markMissing   bool
 	scope         gridExportScope
 	block         gridExportBlock
 	rows, columns int
@@ -110,6 +113,8 @@ func (plan gridExportPlan) encodingHint(lang i18n.Language, distinguish bool) st
 	switch {
 	case plan.columns < 1:
 		return ""
+	case plan.markMissing:
+		return i18n.Shared(lang, "desktop.science.grid.missing.hint")
 	case plan.columns == 1:
 		return i18n.Shared(lang, "desktop.science.grid.exportPreview.encodingSingle")
 	case distinguish:
@@ -159,7 +164,7 @@ func (g *scienceGrid) loadedExportSelection(labels, names bool) *gridSelection {
 	for i := range rows {
 		rows[i] = i
 	}
-	return &gridSelection{page: g.page, rows: rows, includeRowNames: names, labels: labels, distinguishEmpty: g.export.distinguishEmpty}
+	return &gridSelection{page: g.page, rows: rows, includeRowNames: names, labels: labels, distinguishEmpty: g.export.distinguishEmpty, markMissing: g.export.markMissing}
 }
 
 // Compare the fields a CSV or TSV reader sees. Delimiters and quotes are
@@ -204,19 +209,25 @@ func (h gridExportHeaders) duplicates(cols []datasession.Column, firstAbsolute i
 	return checks
 }
 
-func (s *gridSelection) previewEncode(delimiter rune, headers, safe bool) (string, bool) {
+func (plan *gridExportPlan) sample(s *gridSelection, delimiter rune, headers, safe bool) {
 	if s == nil || s.page == nil {
-		return "", false
+		plan.block = gridExportNoPage
+		return
 	}
 	view := *s
 	if len(view.rows) > gridExportPreviewLines {
 		view.rows = view.rows[:gridExportPreviewLines]
 	}
 	text, err := view.encodeLimit(context.Background(), delimiter, headers, safe, gridExportPreviewBytes+1)
-	if err != nil {
-		return "", false
+	switch {
+	case errors.Is(err, errGridMarkerCollision):
+		plan.block = gridExportMarkerConflict
+	case err != nil:
+		plan.block = gridExportNoPage
+	default:
+		plan.block = gridExportReady
+		plan.preview, plan.previewCut = trimExportPreview(text)
 	}
-	return trimExportPreview(text)
 }
 
 func trimExportPreview(text string) (string, bool) {
@@ -267,9 +278,8 @@ func (g *scienceGrid) planLocal(plan gridExportPlan, s *gridSelection, headers, 
 		fields := gridExportHeaders{labels: s.labels, rowNames: s.includeRowNames, safe: safe, order: s.order}
 		plan.checks = fields.duplicates(cols, start)
 	}
-	plan.preview, plan.previewCut = s.previewEncode(delimiter, headers, safe)
+	plan.sample(s, delimiter, headers, safe)
 	plan.kind = gridExportPreviewExact
-	plan.block = gridExportReady
 	plan.remote = false
 	plan.checksPartial = false
 	return plan
@@ -284,7 +294,7 @@ func (g *scienceGrid) exportPreviewPlan(stable bool) gridExportPlan {
 		return gridExportPlan{block: gridExportNoPage}
 	}
 	chosen := g.export.preview.scope
-	plan := gridExportPlan{scope: chosen}
+	plan := gridExportPlan{scope: chosen, markMissing: g.export.markMissing}
 	labels := g.export.preview.labels
 	names := g.includeRowNames()
 	headers := !g.export.omitHeaders
@@ -336,10 +346,9 @@ func (g *scienceGrid) planMatching(plan gridExportPlan, stable, labels, names, h
 	fullWidth := page.Offset == 0 && page.ColumnOffset == 0 && len(page.Columns) == page.TotalColumns
 	if fullWidth {
 		sample := g.loadedExportSelection(labels, names)
-		plan.preview, plan.previewCut = sample.previewEncode(delimiter, headers, safe)
+		plan.sample(sample, delimiter, headers, safe)
 		plan.kind = gridExportPreviewPrefix
 		plan.remote = true
-		plan.block = gridExportReady
 		return plan
 	}
 	plan.kind = gridExportPreviewUnavailable
@@ -545,7 +554,12 @@ func (a *App) exportPreviewOptions(c ui.C, g *scienceGrid, lang i18n.Language) {
 		}
 		ui.Checkbox(c.Part("omit-headers"), &g.export.omitHeaders, i18n.Shared(lang, "desktop.scienceGrid.omitHeaders"))
 		ui.Checkbox(c.Part("raw"), &g.export.raw, i18n.Shared(lang, "desktop.scienceGrid.raw")).Tooltip(i18n.Shared(lang, "desktop.scienceGrid.rawHint"))
-		ui.Checkbox(c.Part("distinguish-empty"), &g.export.distinguishEmpty, i18n.Shared(lang, "desktop.scienceGrid.distinguishEmpty")).Tooltip(i18n.Shared(lang, "desktop.science.grid.exportPreview.encodingScope"))
+		distinguish := g.export.distinguishEmpty || g.export.markMissing
+		if ui.Checkbox(c.Part("distinguish-empty"), &distinguish, i18n.Shared(lang, "desktop.scienceGrid.distinguishEmpty")).
+			Disabled(g.export.markMissing).Tooltip(i18n.Shared(lang, "desktop.science.grid.exportPreview.encodingScope")).Changed() {
+			g.export.distinguishEmpty = distinguish
+		}
+		ui.Checkbox(c.Part("mark-missing"), &g.export.markMissing, i18n.Shared(lang, "desktop.science.grid.missing.option")).Tooltip(i18n.Shared(lang, "desktop.science.grid.missing.hint"))
 	})
 }
 
@@ -589,6 +603,9 @@ func (a *App) exportPreviewBody(c ui.C, lang i18n.Language, plan gridExportPlan)
 		return
 	case gridExportNoSelection:
 		ui.Paragraph(c, i18n.Shared(lang, "desktop.science.grid.exportPreview.noSelection"), 2).FillWidth().Color(a.colors.Subtle)
+		return
+	case gridExportMarkerConflict:
+		ui.Paragraph(c, i18n.Shared(lang, "desktop.science.grid.missing.conflict"), 3).FillWidth().Color(a.colors.Warning)
 		return
 	case gridExportNoPage:
 		return

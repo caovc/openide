@@ -171,4 +171,13 @@ func checkGridExportOptions(t *testing.T, live bool) {
 		}
 		save("single."+ext, "\"\"\n\"\"\n", [][]string{{""}, {""}})
 	}
+	pick(menu)
+	pick(options)
+	pick("desktop.science.grid.missing.option")
+	h.key(gfx.KeyLeft)
+	save("marked.csv", "\"\"\n<NA>\n", [][]string{{""}, {"<NA>"}})
+	pick(menu)
+	pick("desktop.science.grid.exportPreview.open")
+	pick("desktop.science.grid.exportPreview.tsv")
+	save("marked.tsv", "\"\"\n<NA>\n", [][]string{{""}, {"<NA>"}})
 }
