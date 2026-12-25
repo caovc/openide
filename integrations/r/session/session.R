@@ -4516,12 +4516,13 @@ local({
     # can itself run View(), mutate that table and return a scalar.
     published <- FALSE
     on.exit(completed_named_view <<- published, add = TRUE)
-    # Inspect the binding before even inherits() forces x. A getter can
-    # replace itself with an ordinary table during that very first read.
+    # Inspect the binding before even inherits() forces x. A getter or a
+    # delayed assignment can replace itself during that first read. Use
+    # the browser guard so only a plain binding can become a named page.
     expr <- substitute(x)
     named <- is.symbol(expr) && !as.character(expr) %in% system_names && identical(parent.frame(), .GlobalEnv) &&
       exists(as.character(expr), envir = .GlobalEnv, inherits = FALSE) &&
-      !bindingIsActive(as.character(expr), .GlobalEnv)
+      is.null(read_binding(.GlobalEnv, as.character(expr))[["binding"]])
     if (inherits(x, "htmlwidget")) {
       reply$widget <<- save_widget(x)
     } else if (is_table(x)) {
@@ -4532,7 +4533,11 @@ local({
       }
       reply$table <<- named_table_page(view, x)
       pending_preview <<- if (!is.null(view$previewID)) list(id = view$previewID, value = x)
-      published <- named
+      # A registered method can reassign the source while rendering the
+      # page. For auto-refreshable pages named_table_page already checked
+      # the binding. For other named pages use the same non-forcing guard.
+      published <- named && (isTRUE(reply$table$refreshable) ||
+        tryCatch(refresh_binding(view$name, x), error = function(e) FALSE))
     } else {
       utils::str(x)
     }

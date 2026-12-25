@@ -832,6 +832,66 @@ test("a wrapper around the View hook cannot confirm an earlier page or trigger a
   assert.equal(count.output.trim(), "1");
 });
 
+test("View pins a self-replacing delayed assignment before forcing it", t => {
+  for (const baseLibraries of [false, true]) {
+    const { run } = fixture(t, "", { baseLibraries });
+    const [view, current, pinned, named] = run(
+      execute(`hits <- 0L
+        delayedAssign("d", {
+          hits <<- hits + 1L
+          rm(d, envir=.GlobalEnv)
+          assign("d", data.frame(id=31:32), envir=.GlobalEnv)
+          data.frame(id=1:2)
+        })
+        View(d)`),
+      execute("cat(hits, d$id)"),
+      { op: "table", name: "d", previewID: "1", offset: 1 },
+      execute("View(d)"),
+    );
+    for (const result of [view, current, pinned, named]) assert.equal(result.ok, true, result.error);
+    assert.equal(view.table.previewID, "1");
+    assert.equal(view.table.refreshable, undefined);
+    assert.equal(view.table.stale, undefined);
+    assert.deepEqual(view.table.rows, [["1"], ["2"]]);
+    assert.equal(current.output.trim(), "1 31 32");
+    assert.deepEqual(pinned.table.rows, [["2"]]);
+    assert.equal(named.table.previewID, undefined);
+    assert.equal(named.table.stale, undefined);
+    assert.deepEqual(named.table.rows, [["31"], ["32"]]);
+  }
+});
+
+test("View detects a registered display method changing its named source", t => {
+  const { run } = fixture(t);
+  const [stable, changed, current, active, count] = run(
+    execute(`d <- structure(data.frame(id=7:8), class=c("viewProbe", "data.frame"))
+      View(d)`),
+    execute(`registerS3method("[[", "viewProbe", function(x, i, ...) {
+        assign("d", data.frame(id=11:12), envir=.GlobalEnv)
+        NextMethod()
+      }, envir=asNamespace("base"))
+      View(d)`),
+    execute("cat(d$id)"),
+    execute(`hits <- 0L
+      d <- structure(data.frame(id=21:22), class=c("viewProbe", "data.frame"))
+      registerS3method("[[", "viewProbe", function(x, i, ...) {
+        rm(d, envir=.GlobalEnv)
+        makeActiveBinding("d", function() { hits <<- hits + 1L; data.frame(id=31:32) }, .GlobalEnv)
+        NextMethod()
+      }, envir=asNamespace("base"))
+      View(d)`),
+    execute("cat(hits)"),
+  );
+  for (const result of [stable, changed, current, active, count]) assert.equal(result.ok, true, result.error);
+  assert.equal(stable.table.stale, undefined);
+  assert.equal(changed.table.stale, true);
+  assert.deepEqual(changed.table.rows, [["7"], ["8"]]);
+  assert.equal(current.output.trim(), "11 12");
+  assert.equal(active.table.stale, true);
+  assert.deepEqual(active.table.rows, [["21"], ["22"]]);
+  assert.equal(count.output.trim(), "0");
+});
+
 test("guarded refresh detects a numeric to character change behind the same R class", t => {
   const { run } = fixture(t);
   const req = { op: "table", name: "x", refresh: true, filters: [{ column: 1, op: "ge", value: "10" }],
