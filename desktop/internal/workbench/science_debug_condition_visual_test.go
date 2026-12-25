@@ -115,10 +115,10 @@ caller()
 		}
 	}
 	capture("openide-r-helper-source.png")
-	clickFrame := func(target *document, line int, marker string) {
+	clickFrame := func(path string, line int, marker string) {
 		t.Helper()
 		for i, frame := range d.frames {
-			if frame.SourcePath != target.path || frame.Line != int64(line) {
+			if frame.SourcePath != path || frame.Line != int64(line) {
 				continue
 			}
 			at := center(h.pageHit(frame.Name).Bounds)
@@ -126,16 +126,26 @@ caller()
 				t.Fatal(err)
 			}
 			wait("the clicked frame's source, locals and watch", func() bool {
+				target := p.docs.byPath(path)
+				if target == nil {
+					return false
+				}
 				row, col := target.view.Caret()
 				return d.vars.frame == i && a.selectedEditorDocument() == target && target.debugGutter.execution == row &&
 					row == line-1 && col == int(max(1, frame.Column)-1) && hasMarker(marker)
 			})
 			return
 		}
-		t.Fatalf("missing frame for %s:%d", target.name, line)
+		t.Fatalf("missing frame for %s:%d", filepath.Base(path), line)
 	}
-	clickFrame(doc, 4, "7")
-	clickFrame(helper, 3, "13")
+	clickFrame(doc.path, 4, "7")
+	a.closeDocument(p, helper.id)
+	wait("the unmodified helper to close", func() bool { return p.docs.byPath(inside) == nil })
+	clickFrame(inside, 3, "13")
+	if p.docs.byPath(inside) == helper {
+		t.Fatal("the unchanged helper did not reopen")
+	}
+	helper = p.docs.byPath(inside)
 	a.post(func(a *App) {
 		if !helper.view.ApplyEdit(editorview.Edit{Text: "# shifted\n"}, true) {
 			t.Error("helper edit refused")

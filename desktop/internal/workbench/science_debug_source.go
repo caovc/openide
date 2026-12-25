@@ -41,9 +41,8 @@ func (v *debugVariables) cancelSource() {
 	}
 }
 
-// Unlike an automatic reveal a click can open a filtered frame, recover
-// an editor draft or decode a non-UTF-8 file. Keep those options tied to
-// the exact frame whose source the user requested.
+// A click can also open a filtered frame or recover a draft. Keep those
+// options tied to the exact frame whose source the user requested.
 func (a *App) openScienceDebugFrame(p *project, session *debugSession, frame core.DebugStackFrame) bool {
 	if session.adapterID != integrations.R.DebugAdapterID || p.remote != nil || p.standalone ||
 		frame.SourceReference != nil || frame.Line <= 0 || integrations.ForSource(frame.SourcePath) != &integrations.R {
@@ -57,6 +56,32 @@ func (a *App) openScienceDebugFrame(p *project, session *debugSession, frame cor
 		r.open(a, p)
 	}
 	return true
+}
+
+// Use the editor's own encoding detection. A lossy or binary result cannot
+// be used to position an execution marker, even when an adapter supplied a
+// valid file name and line number.
+type debugSourceDecoder struct{ editorKernel }
+
+func (d debugSourceDecoder) DecodeFileBytes(ctx context.Context, raw []byte, encoding string) (core.DecodedFile, error) {
+	if d.editorKernel == nil {
+		return core.DecodedFile{}, errUnsupportedEncoding
+	}
+	decoded, err := d.editorKernel.DecodeFileBytes(ctx, raw, encoding)
+	if err != nil {
+		return core.DecodedFile{}, err
+	}
+	if decoded.Lossy {
+		return core.DecodedFile{}, errLossyDecode
+	}
+	kind, err := core.ClassifyDocumentString(decoded.Text)
+	if err != nil {
+		return core.DecodedFile{}, err
+	}
+	if kind != core.DocumentPlainText {
+		return core.DecodedFile{}, errNotText
+	}
+	return decoded, nil
 }
 
 func (r *scienceDebugSource) current(a *App, p *project) bool {
@@ -129,11 +154,8 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 			return false, err
 		}
 		var err error
-		read, err = readDocumentEncoded(ctx, codec, func(_ context.Context, _ string, limit int64) ([]byte, error) {
-			if r.explicit {
-				return readScienceProjectFile(r.root, relative, limit)
-			}
-			return readScienceRRenderFile(r.root, relative, limit)
+		read, err = readDocumentEncoded(ctx, debugSourceDecoder{codec}, func(_ context.Context, _ string, limit int64) ([]byte, error) {
+			return readScienceProjectFile(r.root, relative, limit)
 		}, path)
 		if err != nil {
 			return false, err

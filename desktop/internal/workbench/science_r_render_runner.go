@@ -114,8 +114,8 @@ func readScienceRRenderFile(root, path string, limit int64) ([]byte, error) {
 }
 
 // Reject redirects and non-files before opening. Keep the read bounded even
-// if a file is replaced between inspection and read. Only the editor can
-// decode sources other than UTF-8, and only on an explicit open.
+// if a file is replaced between inspection and read. The editor can decode
+// additional text encodings while the renderer requires UTF-8.
 func readScienceProjectFile(root, path string, limit int64) ([]byte, error) {
 	if !filepath.IsAbs(root) || !fs.ValidPath(path) || !filepath.IsLocal(path) || strings.ContainsAny(path, "\\\x00\r\n") {
 		return nil, os.ErrInvalid

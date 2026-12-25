@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -149,6 +150,68 @@ func TestDebugRSourcePreservesNavigationAndRecovery(t *testing.T) {
 	}
 	if !s.sourcePathEdited(p, draft) {
 		t.Fatal("restoring a draft should invalidate the running script's location")
+	}
+}
+
+type debugSourceDecodeFixture struct {
+	Kernel
+	editorKernel
+	decoded core.DecodedFile
+}
+
+func (k *debugSourceDecodeFixture) DecodeFileBytes(context.Context, []byte, string) (core.DecodedFile, error) {
+	return k.decoded, nil
+}
+
+func TestDebugRSourceAutoDecodesOnlyLosslessText(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	h.settleChain()
+	a, p := h.app, h.app.project
+	d := &p.debug
+	s := &debugSession{id: "paused", adapterID: integrations.R.DebugAdapterID, generation: d.generation, ctx: p.ctx}
+	s.captureDebugScripts(p)
+	d.addSession(s)
+	d.state = "paused"
+	t.Cleanup(func() {
+		d.clearStop()
+		d.removeSession(s)
+	})
+	reveal := func(name string, data []byte) *document {
+		t.Helper()
+		path := filepath.Join(p.root, name)
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		d.frames = []core.DebugStackFrame{{ID: 1, SourcePath: path, Line: 2, Column: 3}}
+		a.captureScienceDebugSource(p).open(a, p)
+		h.settleChain()
+		return p.docs.byPath(path)
+	}
+	const text = "# 调试\n  print('résumé')\n"
+	data := encodeWhole(t, text, "utf-16le", true)
+	doc := reveal("report.R", data)
+	if doc == nil || a.selectedEditorDocument() != doc || !doc.hasBOM || documentText(doc) != text ||
+		!bytes.Equal(doc.diskBytes, data) || doc.dirty() {
+		t.Fatal("automatic reveal did not preserve a UTF-16 script and its disk baseline")
+	}
+	if line, col := doc.view.Caret(); line != 1 || col != 2 {
+		t.Fatalf("decoded source caret %d:%d", line, col)
+	}
+	if reveal("binary.R", []byte{0, 0, 0, 0, 0, 0}) != nil {
+		t.Fatal("automatically opened a binary file")
+	}
+	// A decoder can return text alongside a lossy result. A seemingly
+	// usable position in it is not a position in the running script.
+	codec := &debugSourceDecodeFixture{Kernel: a.kernel, editorKernel: a.kernel.(editorKernel)}
+	a.kernel = codec
+	codec.decoded = core.DecodedFile{Text: text, Lossy: true}
+	if reveal("lossy.R", data) != nil {
+		t.Fatal("lossy replacement text became executable source")
+	}
+	codec.decoded = core.DecodedFile{Text: "# header\n  \x00\n"}
+	if reveal("control.R", data) != nil || a.selectedEditorDocument() != doc || len(p.docs.list) != 1 {
+		t.Fatal("control bytes displaced the last valid source")
 	}
 }
 
