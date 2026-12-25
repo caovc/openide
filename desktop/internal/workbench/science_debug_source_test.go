@@ -350,6 +350,19 @@ func TestDebugRSourceLookupCannotOvertakeUserNavigation(t *testing.T) {
 	if a.selectedEditorDocument() != main || p.docs.byPath(path) != nil {
 		t.Fatal("a late stack displaced the user's caret")
 	}
+	// A round trip through another session does not change the visible
+	// document, caret or original session pointer.
+	a.inspectDebugStack(p, d.selectedThread)
+	req = k.request(t, h, "stackTrace")
+	child := &debugSession{parent: s}
+	d.addSession(child)
+	d.removeSession(child)
+	deliverInspection(h, p, req, core.DebugOperationResult{Kind: "stackTrace", StackFrames: frames})
+	k.request(t, h, "scopes")
+	h.settle()
+	if a.selectedEditorDocument() != main || p.docs.byPath(path) != nil {
+		t.Fatal("an earlier session visit still owned navigation")
+	}
 	for _, cause := range []string{"move caret", "frame", "session", "resume", "trust"} {
 		t.Run(cause, func(t *testing.T) {
 			d.state, d.frames = "paused", frames

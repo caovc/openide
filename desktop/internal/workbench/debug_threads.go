@@ -92,6 +92,7 @@ func (a *App) selectDebugThread(p *project, threadID int64) {
 func (a *App) inspectDebugStack(p *project, threadID int64) {
 	d := &p.debug
 	source := a.captureScienceDebugSource(p)
+	serial := d.vars.sourceSerial
 	d.vars.loading, d.vars.failure = true, ""
 	a.debugOperation(p, "stackTrace", func(ctx context.Context, session *debugSession, operationID string) (core.DebugUpdate, error) {
 		return a.kernel.InspectDebug(ctx, core.DebugInspectRequest{
@@ -117,8 +118,13 @@ func (a *App) inspectDebugStack(p *project, threadID int64) {
 		if d.showingException() || pausedR {
 			index = debugConditionFrame(p, frames)
 		}
+		// Switching away and back preserves a session's pending inspection.
+		// It may still populate the stack, but no longer owns navigation.
+		reveal := serial == d.vars.sourceSerial
 		a.selectDebugFrame(p, index)
-		source.follow(a, p)
+		if reveal {
+			source.follow(a, p)
+		}
 	}})
 }
 
