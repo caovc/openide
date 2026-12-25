@@ -109,6 +109,7 @@ func assertScienceArkKernel(t *testing.T, h *harness) {
 methods::setClass("ArkSlotProbe", slots=c(records="list", count="integer", "净收入"="numeric","net amount"="numeric"))
 openide_slots_9246 <- methods::new("ArkSlotProbe", records=list(), count=9L)
 openide_records_9246 <- setNames(list(101L), "gross\\tUSD")
+assign("oi_idx_9246\\t USD", 1L)
 cat("interactive=", interactive(), "\n", sep="")
 message("middle")
 warning("last", call.=FALSE)
@@ -123,19 +124,26 @@ print(openide_kernel_symbol_9246 + 1L)`})
 	for _, tc := range []struct{ draft, want, prefix string }{
 		{"openide_kernel_sym", "openide_kernel_symbol_9246", ""},
 		{"openide_slots_9246@re", "records", "openide_slots_9246@"},
+		{"openide_slots_9246@ # member\nre", "records", "openide_slots_9246@ # member\n"},
 		{"openide_slots_9246@净", "净收入", "openide_slots_9246@"},
 		{"openide_slots_9246@ne", "`net amount`", "openide_slots_9246@"},
 		{"openide_records_9246$gro", "`gross\\\\tUSD`", "openide_records_9246$"},
+		{"openide_records_9246$ # name\ngro", "`gross\\\\tUSD`", "openide_records_9246$ # name\n"},
+		{"openide_records_9246[[ # key\ngro", "\"gross\\\\tUSD\"", "openide_records_9246[[ # key\n"},
+		{"openide_records_9246[[oi_idx_92", "`oi_idx_9246\\\\t USD`", "openide_records_9246[["},
 		{"openide_records_9246[[", "\"gross\\\\tUSD\"", "openide_records_9246[["},
 	} {
 		assertScienceArkAnswer(t, h, tc.draft, tc.want)
 		if tc.prefix != "" {
 			kind := integrations.ConsoleColumn
-			if strings.HasSuffix(tc.prefix, "@") {
+			if strings.HasPrefix(tc.prefix, "openide_slots_9246@") {
 				kind = integrations.ConsoleSlot
 			}
 			item := s.panels.suggestions.edits.Items[0]
-			if item.Kind != kind || consoleSuggestionObjectName(item) != "" {
+			if strings.HasPrefix(tc.want, "`oi_idx_") {
+				kind = integrations.ConsoleExport
+			}
+			if item.Kind != kind || kind != integrations.ConsoleExport && consoleSuggestionObjectName(item) != "" {
 				t.Fatalf("incorrect Ark member preview for %q: %+v", tc.draft, item)
 			}
 			if err := h.driver.Key(gfx.KeyTab, 0); err != nil {

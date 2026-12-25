@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/caovc/openide/integrations/rcode"
 )
 
 // ConsoleArkCandidate is one completion item already returned by the language
@@ -54,11 +56,27 @@ func (edits *ConsoleSuggestions) AppendArk(code string, caret int, label, insert
 // A second statement is rejected. Detail and Documentation are copied from the
 // item and are not inferred.
 func (edits *ConsoleSuggestions) AppendArkCandidate(code string, caret int, in ConsoleArkCandidate) bool {
+	return edits.ArkAppender(code, caret)(in)
+}
+
+// ArkAppender returns a collector for one completion response. Determine the
+// operator once per draft, even when Ark returns thousands of candidates.
+func (edits *ConsoleSuggestions) ArkAppender(code string, caret int) func(ConsoleArkCandidate) bool {
+	start := edits.Start
+	op := consoleArkAccess(code, start)
+	return func(in ConsoleArkCandidate) bool {
+		if edits.Start != start {
+			return false
+		}
+		return edits.appendArk(code, caret, op, in)
+	}
+}
+
+func (edits *ConsoleSuggestions) appendArk(code string, caret int, op string, in ConsoleArkCandidate) bool {
 	if len(edits.Items) >= consoleMaxSuggestions || edits.Start < 0 || edits.Start > caret ||
 		caret > edits.End || edits.End > len(code) {
 		return false
 	}
-	op := consoleArkAccess(code, edits.Start)
 	// Keep real function calls after $ and computed indices such as
 	// x[[which(...)]] on their ordinary completion paths.
 	if op == "@" || op == "$" && !in.Function ||
@@ -84,8 +102,15 @@ func (edits *ConsoleSuggestions) appendArkMember(code string, caret int, in Cons
 	var text, arkQuoted string
 	switch op {
 	case "[[":
-		text = strconv.Quote(name)
-		arkQuoted = "\"" + name + "\""
+		// Ark can return both "key" (a literal field) and `key` (a
+		// variable to evaluate as an index) at the same position.
+		if in.Column || !strings.HasPrefix(in.Insert, "`") {
+			text = strconv.Quote(name)
+			arkQuoted = "\"" + name + "\""
+			break
+		}
+		kind = ConsoleExport
+		fallthrough
 	case "@", "$":
 		if op == "@" {
 			kind = ConsoleSlot
@@ -110,7 +135,9 @@ func (edits *ConsoleSuggestions) appendArkMember(code string, caret int, in Cons
 	}
 	item := ConsoleSuggestion{Kind: kind, Source: "Ark", Label: text, Insert: text}
 	item.noteArk(in)
-	return edits.keepArk(code, from, to, name, item)
+	// A variable and a quoted field may have the same source label but
+	// evaluate to different subscripts. Deduplicate the inserted spelling.
+	return edits.keepArk(code, from, to, text, item)
 }
 
 func (edits *ConsoleSuggestions) appendPlainArk(code string, caret int, in ConsoleArkCandidate) bool {
@@ -147,7 +174,7 @@ func (edits *ConsoleSuggestions) appendPlainArk(code string, caret int, in Conso
 		}
 	}
 	item.noteArk(in)
-	item.contextArk(code, edits.Start, in)
+	item.contextArk(in)
 	return edits.keepArk(code, edits.Start, edits.End, name, item)
 }
 
@@ -239,7 +266,7 @@ func (edits *ConsoleSuggestions) appendRelaxedArk(code string, caret int, in Con
 		return false
 	}
 	item.noteArk(in)
-	item.contextArk(code, from, in)
+	item.contextArk(in)
 	return edits.keepArk(code, from, to, text, item)
 }
 
@@ -273,12 +300,12 @@ func (item *ConsoleSuggestion) noteArk(in ConsoleArkCandidate) {
 	item.Documentation = consoleArkNote(in.Documentation)
 }
 
-func (item *ConsoleSuggestion) contextArk(code string, start int, in ConsoleArkCandidate) {
+func (item *ConsoleSuggestion) contextArk(in ConsoleArkCandidate) {
 	if item.Kind != ConsoleExport {
 		return
 	}
 	switch {
-	case in.Column || consoleArkAccess(code, start) != "":
+	case in.Column:
 		item.Kind = ConsoleColumn
 	case in.Package:
 		item.Kind = ConsolePackageName
@@ -340,13 +367,27 @@ func consoleArkAnotherStatement(text string) bool {
 // Ark can mark an S4 slot as a variable. Use the actual access
 // operator so unrelated globals with the same name never supply a preview.
 func consoleArkAccess(code string, start int) string {
-	if start < 0 || start > len(code) {
+	if start <= 0 || start > len(code) || len(code) > consoleMaxDraft {
 		return ""
 	}
-	left := strings.TrimRight(code[:start], " \t\r\n")
-	last, size := utf8.DecodeLastRuneInString(left)
-	if last == '"' || last == '\'' || last == '`' {
-		left = strings.TrimRight(left[:len(left)-size], " \t\r\n")
+	// Ignore a quote that starts the name we replace, but keep quoted
+	// owners intact. In particular a # in a backtick name is not a comment.
+	if last := code[start-1]; last == '"' || last == '\'' || last == '`' {
+		start--
+	}
+	var scanner rcode.Scanner
+	left := ""
+	for line := range strings.SplitSeq(code[:start], "\n") {
+		scanner.Scan(line)
+		if i := scanner.Comment(); i >= 0 {
+			line = line[:i]
+		}
+		if part := strings.TrimRight(line, " \t\r\f"); part != "" {
+			left = part
+		}
+	}
+	if scanner.InLiteral() || scanner.Comment() >= 0 {
+		return ""
 	}
 	if strings.HasSuffix(left, "[[") {
 		return "[["

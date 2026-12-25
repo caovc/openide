@@ -204,3 +204,70 @@ func TestConsoleArkComputedIndex(t *testing.T) {
 		}
 	}
 }
+
+func TestConsoleArkIndexAndField(t *testing.T) {
+	for _, test := range []struct {
+		prefix, name, quoted, index, field string
+	}{
+		{"env[[", "ab value", "`ab value`", "`ab value`", "\"ab value\""},
+		{"`a#b`[[ # notes\r\n # more\n\t", "ab\\t", "`ab\\t`", "`ab\\\\t`", "\"ab\\\\t\""},
+		{"x[[ # $ and @\n", "ab`x", "`ab\\`x`", "`ab\\`x`", "\"ab`x\""},
+	} {
+		code := test.prefix + "ab"
+		edits := ConsoleSuggestions{Start: len(test.prefix), End: len(code)}
+		add := edits.ArkAppender(code, len(code))
+		if !add(ConsoleArkCandidate{Label: test.name, Insert: test.quoted}) ||
+			!add(ConsoleArkCandidate{Label: test.name, Insert: "\"" + test.name + "\""}) {
+			t.Fatalf("lost a choice in %q: %+v", code, edits.Items)
+		}
+		index, field := edits.Items[0], edits.Items[1]
+		if index.Kind != ConsoleExport || index.Insert != test.index || field.Kind != ConsoleColumn || field.Insert != test.field {
+			t.Fatalf("index or literal field in %q: %+v", code, edits.Items)
+		}
+		if add(ConsoleArkCandidate{Label: "ab value", Insert: "`ab wrong`; foo()`"}) {
+			t.Fatalf("accepted mismatched code in %q", code)
+		}
+	}
+}
+
+func TestConsoleArkIndexOrder(t *testing.T) {
+	// x <- c(abvar=100L, other=200L); abvar <- 2L
+	// x[["abvar"]] selects 100, x[[abvar]] selects 200.
+	for _, literalFirst := range []bool{true, false} {
+		field := ConsoleArkCandidate{Label: "abvar", Insert: "\"abvar\""}
+		variable := ConsoleArkCandidate{Label: "abvar"}
+		first, second := variable, field
+		if literalFirst {
+			first, second = second, first
+		}
+		edits := ConsoleSuggestions{Start: 3, End: 6}
+		add := edits.ArkAppender("x[[abv", 6)
+		if !add(first) || !add(second) || add(first) || add(second) || len(edits.Items) != 2 {
+			t.Fatalf("literalFirst=%v: %+v", literalFirst, edits.Items)
+		}
+		for _, item := range edits.Items {
+			if (item.Insert != "abvar" || item.Kind != ConsoleExport) && (item.Insert != field.Insert || item.Kind != ConsoleColumn) {
+				t.Fatalf("wrong subscript %+v", item)
+			}
+		}
+	}
+}
+
+func TestConsoleArkCommentAccess(t *testing.T) {
+	for code, want := range map[string]string{
+		"obj$ # ignored @\n ":              "$",
+		"obj@ # ' [[ \n # #\n ":            "@",
+		"obj[[ # ' \n\"":                   "[[",
+		"f(\"#\")$ # comment\n":            "$",
+		"f(r\"(a # ' \"\n b)\")@ # more\n": "@",
+		"`a\\`#b`$ # comment\n`":           "$",
+		"obj # not an operator $\n":        "",
+		"obj$ # typed inside comment @":    "",
+		"obj$ \nother\n":                   "",
+		"\"foo$\n":                         "",
+	} {
+		if got := consoleArkAccess(code, len(code)); got != want {
+			t.Errorf("access after %q = %q, want %q", code, got, want)
+		}
+	}
+}

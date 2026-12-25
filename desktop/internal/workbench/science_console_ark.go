@@ -161,6 +161,7 @@ const (
 // rejected by AppendArkCandidate, and an item that carries additional text
 // edits is skipped here.
 func applyConsoleArkItems(edits *integrations.ConsoleSuggestions, code string, caret int, items []core.PluginSemanticCompletionItem) {
+	appendCandidate := edits.ArkAppender(code, caret)
 	for _, item := range items {
 		if len(item.AdditionalTextEdits) > 0 {
 			continue
@@ -173,7 +174,7 @@ func applyConsoleArkItems(edits *integrations.ConsoleSuggestions, code string, c
 		if item.Kind != nil {
 			kind = *item.Kind
 		}
-		edits.AppendArkCandidate(code, caret, integrations.ConsoleArkCandidate{
+		appendCandidate(integrations.ConsoleArkCandidate{
 			Label: item.Label, Insert: insert, Detail: item.Detail, Documentation: item.Documentation,
 			Function: kind == consoleLSPFunction, Package: kind == consoleLSPModule, Column: kind == consoleLSPField,
 		})
