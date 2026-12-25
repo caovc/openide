@@ -51,8 +51,18 @@ func (a *App) applyDebugThreads(p *project, threads []core.DebugThread) {
 		return
 	}
 	if len(threads) > 0 {
-		a.selectDebugThread(p, threads[0].ID)
+		d.withPausedThread(func() { a.selectDebugThread(p, threads[0].ID) })
 	}
+}
+
+// A late stack must not move the editor or evaluate a watch during a
+// Continue or Step. A refusal can still use the original reply.
+func (d *debugState) withPausedThread(show func()) {
+	if d.resumingRFrame() {
+		d.vars.deferredStack = show
+		return
+	}
+	show()
 }
 
 func (d *debugSessionView) hasThread(threadID int64) bool {
@@ -118,7 +128,7 @@ func (a *App) inspectDebugStack(p *project, threadID int64) {
 		if d.showingException() || pausedR {
 			index = debugConditionFrame(p, frames)
 		}
-		show := func(index int) {
+		publish := func(index int) {
 			if d.state != "paused" || d.selectedThread != threadID || d.resumedThreads[threadID] {
 				return
 			}
@@ -135,9 +145,12 @@ func (a *App) inspectDebugStack(p *project, threadID int64) {
 				source.follow(a, p)
 			}
 		}
+		show := func(index int) {
+			d.withPausedThread(func() { publish(index) })
+		}
 		if pausedR && !d.showingException() && index+1 < len(frames) && rPauseIndexPair(p, frames[index], frames[index+1]) {
 			d.vars.loading = true
-			a.inspectRPausePair(p, frames, index, show)
+			d.withPausedThread(func() { a.inspectRPausePair(p, frames, index, show) })
 			return
 		}
 		show(index)

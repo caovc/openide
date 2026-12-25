@@ -559,7 +559,7 @@ func TestDebugRPrintRejectsChangedInputAndFrames(t *testing.T) {
 			case "closing":
 				a.closingProject = true
 			case "busy":
-				d.vars.resumeID = "continue"
+				d.resumeID = "continue"
 			case "adapter":
 				d.activeSession().adapterID = "other"
 			}
@@ -787,7 +787,7 @@ func TestDebugRSelectionRevalidatesEditorAndSession(t *testing.T) {
 			case "closing":
 				a.closingProject = true
 			case "continue":
-				d.vars.resumeID = "pending"
+				d.resumeID = "pending"
 			case "selection":
 				doc.view.SetSelection(7, 13)
 			case "document":
@@ -821,7 +821,7 @@ func TestDebugRResumeCanceledBeforeItReachesTheAdapter(t *testing.T) {
 	session := d.activeSession()
 	session.operationMu.Lock()
 	a.continueDebug(p)
-	id := d.vars.resumeID
+	id := d.resumeID
 	a.finishDebugOperationError(p, session, id, context.DeadlineExceeded)
 	session.operationMu.Unlock()
 	h.settleChain()
@@ -832,6 +832,95 @@ func TestDebugRResumeCanceledBeforeItReachesTheAdapter(t *testing.T) {
 	d.clearStop()
 	if d.resumeFailure != "" || d.failure != "unrelated adapter failure" {
 		t.Fatal("leaving the stop should discard only the refused resume")
+	}
+}
+
+func TestDebugRResumeBeforeStackTrace(t *testing.T) {
+	for _, outcome := range []string{"refused", "continued", "canceled queue", "stack failed", "thread list"} {
+		t.Run(outcome, func(t *testing.T) {
+			h, p, k := deferredDebugInspections(t)
+			a, d := h.app, &p.debug
+			run := &breakpointOrderKernel{Kernel: k, source: 1, filters: 1, mute: 1}
+			a.kernel = run
+			debugLocalFixture(d)
+			session := d.activeSession()
+			d.frames = nil
+			d.vars.reset()
+			var stack core.DebugInspectRequest
+			if outcome == "thread list" {
+				d.threads, d.pausedThread, d.selectedThread = nil, nil, 0
+			} else {
+				a.inspectDebugStack(p, 7)
+				stack = k.request(t, h, "stackTrace")
+				if outcome == "stack failed" {
+					a.finishDebugOperationError(p, session, stack.OperationID, context.DeadlineExceeded)
+				}
+			}
+			if outcome == "canceled queue" {
+				session.breakpointWrites = 1
+			}
+			a.executeDebug(p, "next")
+			a.executeDebug(p, "next")
+			h.settleChain()
+			control := d.resumeID
+			switch outcome {
+			case "thread list":
+				a.applyDebugThreads(p, []core.DebugThread{{ID: 7, Name: "main"}})
+			case "stack failed":
+			default:
+				deliverInspection(h, p, stack, core.DebugOperationResult{
+					Kind: "stackTrace", StackFrames: []core.DebugStackFrame{{ID: 15, Name: "inner()"}},
+				})
+			}
+			a.continueDebug(p)
+			h.settleChain()
+			if !d.resumingRFrame() || len(d.frames) != 0 || len(k.inspections) != 0 || control != d.resumeID {
+				t.Fatal("a late stack reset the pending command or started an inspection")
+			}
+			if outcome == "canceled queue" {
+				if len(run.executions) != 0 || d.queuedResume == nil {
+					t.Fatal("a step bypassed the pending breakpoint change")
+				}
+				a.finishDebugBreakpointChange(p, session, false)
+			} else {
+				if len(run.executions) != 1 || run.executions[0].command != "next" || control == "" || control != run.operationID {
+					t.Fatal("the same stop accepted more than one command before its stack arrived")
+				}
+				if outcome == "continued" {
+					a.applyDebugUpdate(p, session, core.DebugUpdate{State: "running", Events: []core.DebugEvent{{Type: "continued"}}})
+					h.settleChain()
+					if d.resumingRFrame() || d.vars.deferredStack != nil || len(k.inspections) != 0 || len(d.frames) != 0 {
+						t.Fatal("a resumed stop published the old stack")
+					}
+					return
+				}
+				a.applyDebugUpdate(p, session, core.DebugUpdate{State: "paused", Events: []core.DebugEvent{{
+					Type: "operationFailed", OperationID: control, Message: "cannot step",
+				}}})
+				if d.resumeFailure != "cannot step" {
+					t.Fatal("the late stack hid the adapter refusal")
+				}
+			}
+			if d.resumingRFrame() || d.vars.deferredStack != nil {
+				t.Fatal("a canceled control did not release its stop")
+			}
+			switch outcome {
+			case "stack failed":
+				if d.vars.failure != a.text.Debug.TimedOut || d.vars.loading {
+					t.Fatal("the original stack failure is no longer retryable")
+				}
+			case "thread list":
+				request := k.request(t, h, "stackTrace")
+				if request.ThreadID == nil || *request.ThreadID != 7 {
+					t.Fatal("the paused thread was not restored")
+				}
+			default:
+				request := k.request(t, h, "scopes")
+				if request.FrameID == nil || *request.FrameID != 15 || len(d.frames) != 1 {
+					t.Fatal("the deferred stack was not restored after a refusal")
+				}
+			}
+		})
 	}
 }
 
@@ -853,7 +942,7 @@ func TestDebugRResumeOwnsTheDisplayedFrameWithoutAnEvaluation(t *testing.T) {
 			a.addDebugWatch(p)
 			h.settleChain()
 			id := run.operationID
-			if id == "" || d.vars.resumeID != id || len(run.executions) != 1 || run.executions[0].command != command ||
+			if id == "" || d.resumeID != id || len(run.executions) != 1 || run.executions[0].command != command ||
 				d.vars.frame != 0 || d.currentRFrame() || len(k.inspections) != 0 || d.watch.input != "sideEffect()" || len(d.watch.entries) != 0 {
 				t.Fatal("a control action accepted another request before the adapter replied")
 			}
@@ -872,11 +961,11 @@ func TestDebugRResumeOwnsTheDisplayedFrameWithoutAnEvaluation(t *testing.T) {
 				t.Fatal("the refused control could not be retried")
 			}
 			a.applyDebugUpdate(p, session, core.DebugUpdate{State: "paused", Events: []core.DebugEvent{{Type: "operationFailed", OperationID: id, Message: "late"}}})
-			if d.failure != "" || d.resumeFailure != "" || d.vars.resumeID != run.operationID {
+			if d.failure != "" || d.resumeFailure != "" || d.resumeID != run.operationID {
 				t.Fatal("an old reply unlocked a newer request")
 			}
 			a.applyDebugUpdate(p, session, core.DebugUpdate{State: "running", Events: []core.DebugEvent{{Type: "stateChanged", State: "running"}}})
-			if d.resumingRFrame() || d.vars.resumeID != "" || len(d.vars.pending) != 0 {
+			if d.resumingRFrame() || d.resumeID != "" || len(d.vars.pending) != 0 {
 				t.Fatal("the completed command outlived its stop")
 			}
 		})
@@ -932,7 +1021,7 @@ func TestDebugRLocalRefreshAfterQueuedResume(t *testing.T) {
 					t.Fatalf("pending Continue: refresh=%v disabled=%v value=%v warning=%v", ok, button.Disabled, h.shows("7"), h.shows(h.shared("desktop.science.debug.earlierWatch")))
 				}
 				if outcome == "refused" || outcome == "refused after late input" {
-					control, queued := d.vars.resumeID, d.queuedResume
+					control, queued := d.resumeID, d.queuedResume
 					a.activateDebugFrame(p, session, d.vars.selection, 1)
 					a.selectDebugThread(p, 8)
 					d.watch.input = "sideEffect()"
@@ -942,7 +1031,7 @@ func TestDebugRLocalRefreshAfterQueuedResume(t *testing.T) {
 					d.watch.edit.SetText("changed()")
 					a.commitDebugWatchEdit(p)
 					h.settle()
-					if d.vars.resumeID != control || d.queuedResume != queued || d.selectedThread != 7 || d.vars.frame != 0 ||
+					if d.resumeID != control || d.queuedResume != queued || d.selectedThread != 7 || d.vars.frame != 0 ||
 						d.watch.input != "sideEffect()" || !d.watch.editOpen || d.watch.edit.Text() != "changed()" ||
 						len(d.watch.entries) != 1 || d.watch.entries[0] != entry || len(k.inspections) != 0 {
 						t.Fatal("a pending Continue let an action replace the frame, run code or commit a draft")
@@ -988,7 +1077,7 @@ func TestDebugRLocalRefreshAfterQueuedResume(t *testing.T) {
 						{Type: "stateChanged", State: "running"}, refused,
 					}})
 					h.settleChain()
-					if d.vars.refreshLocals != nil || d.vars.resumeID != "" || d.failure != "" || d.resumeFailure != "" || len(k.inspections) != 0 {
+					if d.vars.refreshLocals != nil || d.resumeID != "" || d.failure != "" || d.resumeFailure != "" || len(k.inspections) != 0 {
 						t.Fatal("a late refusal touched the resumed frame")
 					}
 					return

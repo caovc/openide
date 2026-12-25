@@ -96,7 +96,9 @@ type debugVariables struct {
 	// One deferred read for this frame, while another REPL input or a
 	// requested resume is outstanding. reset drops it with the selection.
 	refreshLocals func()
-	resumeID      string
+	// A stack can arrive after the user already requested a step.
+	// Only select it and run its watches if this stop survives.
+	deferredStack func()
 	// rows is the flattened visible tree, rebuilt before each paint.
 	rows []*debugVarNode
 	tree ui.TreeState

@@ -133,6 +133,7 @@ type debugSessionView struct {
 	pausedThread *int64
 	// A pending continue or step belongs only to this stop and thread.
 	queuedResume *debugResume
+	resumeID     string
 	// A refused R command leaves this stop usable. Keep its message
 	// separate from session failures so a retry clears only that warning.
 	resumeFailure string
@@ -171,6 +172,7 @@ func (d *debugSessionView) clearStack() {
 // ends. A step can move directly to a new stop without a continued event.
 func (d *debugSessionView) clearStop() {
 	d.queuedResume = nil
+	d.resumeID = ""
 	d.resumeFailure = ""
 	d.vars.cancelPending()
 	d.vars.reset()
@@ -852,17 +854,28 @@ func (a *App) writeDebugBreakpoints(p *project, session *debugSession, change fu
 	})
 }
 
-// When the user stays at the same stop, complete a deferred locals read
-// before saving the session's view. The read belongs to this frame even
-// if its reply arrives while another session is visible.
+// A refused or canceled control leaves the stop usable. Finish selecting
+// its stack, or refresh the locals of an already selected frame.
+func (d *debugState) finishDeferredInspection() {
+	if !d.pausedRStop() || d.resumingRFrame() {
+		return
+	}
+	if show := d.vars.deferredStack; show != nil {
+		d.vars.deferredStack = nil
+		show()
+	} else if refresh := d.vars.refreshLocals; refresh != nil {
+		refresh()
+	}
+}
+
 func (d *debugState) cancelQueuedResume() {
 	if d.queuedResume == nil {
 		return
 	}
 	d.queuedResume = nil
 	session := d.activeSession()
-	if refresh := d.vars.refreshLocals; refresh != nil && session != nil && session.generation == d.generation {
-		refresh()
+	if session != nil && session.generation == d.generation {
+		d.finishDeferredInspection()
 	}
 }
 
@@ -906,7 +919,7 @@ func (a *App) executeDebugWithGranularity(p *project, command, granularity strin
 	if command != "pause" && p.debug.resumingRFrame() {
 		return
 	}
-	if command != "pause" && p.debug.pausedRFrame() {
+	if command != "pause" && p.debug.pausedRStop() {
 		p.debug.resumeFailure = ""
 	}
 	if p.debug.queueResume(debugResume{command: command, granularity: granularity}) {
@@ -918,20 +931,21 @@ func (a *App) executeDebugWithGranularity(p *project, command, granularity strin
 			return
 		}
 		operationID = session.beginPause()
-	} else if d := &p.debug; d.pausedRFrame() {
-		// Even without a REPL edit, keep this frame until Ark accepts
-		// the command. An actual resume or a new stop cancels the
-		// request. A refusal or timeout restores this same frame.
-		d.vars.resumeID = a.debugOperation(p, command, func(ctx context.Context, session *debugSession, id string) (core.DebugUpdate, error) {
+	} else if d := &p.debug; d.pausedRStop() {
+		// Continue and step belong to the stop, even before stackTrace
+		// arrives or if it failed. Frame selection cannot cancel them.
+		d.resumeID = a.debugOperation(p, command, func(ctx context.Context, session *debugSession, id string) (core.DebugUpdate, error) {
 			return a.kernel.ExecuteDebug(ctx, session.id, id, command, thread, granularity)
 		}, debugOperationHandlers{
-			done: func(*App, core.DebugOperationResult) { d.vars.resumeID = "" },
-			failed: func(a *App, message string, _ bool) {
-				d.vars.resumeID = ""
+			stopScoped: true,
+			done: func(*App, core.DebugOperationResult) {
+				d.resumeID = ""
+				d.finishDeferredInspection()
+			},
+			failed: func(_ *App, message string, _ bool) {
+				d.resumeID = ""
 				d.resumeFailure = message
-				if refresh := d.vars.refreshLocals; refresh != nil {
-					refresh()
-				}
+				d.finishDeferredInspection()
 			},
 		})
 		return

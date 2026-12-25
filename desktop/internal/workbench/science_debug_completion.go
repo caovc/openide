@@ -27,21 +27,25 @@ type debugLocalCompletion struct {
 
 // A pending Continue still belongs to the same stop. A REPL reply for it
 // can invalidate displayed results, but must not start another read yet.
-func (d *debugState) pausedRFrame() bool {
+func (d *debugState) pausedRStop() bool {
 	session := d.activeSession()
 	return session != nil && session.adapterID == integrations.R.DebugAdapterID && !session.stopped.Load() &&
-		d.state == "paused" && d.vars.frame >= 0 && d.vars.frame < len(d.frames) &&
+		d.state == "paused"
+}
+
+func (d *debugState) pausedRFrame() bool {
+	return d.pausedRStop() && d.vars.frame >= 0 && d.vars.frame < len(d.frames) &&
 		!d.resumedThreads[d.selectedThread]
 }
 
 func (d *debugState) currentRFrame() bool {
-	return d.queuedResume == nil && d.vars.resumeID == "" && d.pausedRFrame()
+	return d.queuedResume == nil && d.resumeID == "" && d.pausedRFrame()
 }
 
 // Keep the displayed R frame intact while Continue waits for pending
 // breakpoints or for a reply that may reject the requested resume.
 func (d *debugState) resumingRFrame() bool {
-	return (d.queuedResume != nil || d.vars.resumeID != "") && d.rWatchSession() != nil
+	return (d.queuedResume != nil || d.resumeID != "") && d.rWatchSession() != nil
 }
 
 func (d *debugState) localInputPending() bool {
@@ -59,7 +63,7 @@ func (d *debugState) localInputPending() bool {
 func (d *debugState) busyRLocals() bool {
 	session := d.activeSession()
 	return session != nil && session.adapterID == integrations.R.DebugAdapterID &&
-		(session.stopped.Load() || d.queuedResume != nil || d.vars.resumeID != "" ||
+		(session.stopped.Load() || d.queuedResume != nil || d.resumeID != "" ||
 			d.resumedThreads[d.selectedThread] || d.vars.loading || d.localInputPending())
 }
 
