@@ -163,3 +163,71 @@ score()
 		})
 	}
 }
+
+// Change the warning filter and resume in the same window turn, so the
+// test cannot depend on a dialog close giving the worker time to write.
+func TestVisualScienceDebugRLiveWarningFilter(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	d := &p.debug
+	doc := openAgentContextFile(t, h, "warnings.R", `score <- function() {
+  marker <- 7
+  warning("first warning")
+  warning("second warning")
+  cat("score finished")
+}
+score()
+`)
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	wait("the R document", func() bool {
+		server, ok := a.semanticServer(doc)
+		return ok && server.isReady() && doc.sync.opened
+	})
+	a.toggleBreakpointAt(p, doc.path, 2)
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("expected the R debugger")
+	}
+	wait("the initial breakpoint", func() bool {
+		return d.capabilities != nil && debugExecutionLine(d, doc.path) == 1 && !d.vars.loading
+	})
+	session := d.activeSession()
+	a.setDebugException(p, "warning", true)
+	a.continueDebug(p)
+	wait("the first warning in the original session", func() bool {
+		if d.activeSession() != session {
+			t.Fatalf("missed the live warning change: %q", d.output)
+		}
+		_, local := h.findPageHit("marker = 7")
+		return local && d.showingException() && d.exceptionStop.Description == "first warning" &&
+			debugExecutionLine(d, doc.path) == 2 && h.shows("first warning")
+	})
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-live-warning.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.setDebugException(p, "warning", false)
+	a.continueDebug(p)
+	wait("the script to finish without another stop", func() bool {
+		if d.showingException() && d.exceptionStop.Description == "second warning" {
+			t.Fatal("disabling warning stops took effect too late")
+		}
+		return d.activeSession() == nil
+	})
+	output := strings.Join(d.output, "")
+	if !strings.Contains(output, "score finished") || !strings.Contains(output, "second warning") {
+		t.Fatalf("expected both normal completion and the propagated warning: %q", output)
+	}
+}

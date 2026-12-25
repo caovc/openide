@@ -211,3 +211,95 @@ func TestDebugDiscardedFrameCancelsQueuedEvaluationAndEdit(t *testing.T) {
 		t.Fatal("switching frames must send only the current scope request")
 	}
 }
+
+// Operations of this fixture's single session run under its operationMu.
+type breakpointOrderKernel struct {
+	Kernel
+	source, filters, mute int
+	executions            []debugResume
+}
+
+func (k *breakpointOrderKernel) SetDebugBreakpoints(context.Context, string, string, []core.DebugSourceBreakpoint) (core.DebugUpdate, error) {
+	k.source++
+	return core.DebugUpdate{State: "paused"}, nil
+}
+
+func (k *breakpointOrderKernel) SetDebugExceptionBreakpoints(context.Context, string, []core.DebugExceptionBreakpoint) (core.DebugUpdate, error) {
+	k.filters++
+	return core.DebugUpdate{State: "paused"}, nil
+}
+
+func (k *breakpointOrderKernel) SetDebugBreakpointsMuted(context.Context, string, bool) (core.DebugUpdate, error) {
+	k.mute++
+	return core.DebugUpdate{State: "paused"}, nil
+}
+
+func (k *breakpointOrderKernel) ExecuteDebug(_ context.Context, _, _, command string, thread *int64, granularity string) (core.DebugUpdate, error) {
+	if k.source != 1 || k.filters != 1 || k.mute != 1 {
+		command = "executed before the breakpoint changes"
+	}
+	k.executions = append(k.executions, debugResume{command: command, granularity: granularity, thread: thread})
+	return core.DebugUpdate{State: "paused"}, nil
+}
+
+func TestDebugResumeWaitsForPendingBreakpointChanges(t *testing.T) {
+	for _, tc := range []string{"continue", "step", "another session", "another thread", "next stop", "resumed", "stop", "canceled change"} {
+		t.Run(tc, func(t *testing.T) {
+			h, p, _ := deferredDebugInspections(t)
+			a, d := h.app, &p.debug
+			s := d.activeSession()
+			s.ctx, s.cancel = context.WithCancel(p.ctx)
+			defer s.cancel()
+			s.created, s.coreGone, s.startupDone = true, true, make(chan struct{})
+			close(s.startupDone)
+			d.capabilities = &core.DebugCapabilities{ExceptionBreakpointFilters: []core.DebugExceptionFilter{{Filter: "warning", Label: "Warnings"}}}
+			k := &breakpointOrderKernel{Kernel: a.kernel}
+			a.kernel = k
+			want := debugResume{command: "continue", thread: d.pausedThread}
+			if tc == "step" {
+				want.command, want.granularity = "next", "instruction"
+			}
+
+			// Start the three updates and request execution while none of
+			// the writes can get through. Repeated clicks should resume once.
+			s.operationMu.Lock()
+			a.toggleBreakpointAt(p, "test.R", 3)
+			a.setDebugException(p, "warning", true)
+			a.toggleMuteBreakpoints(p)
+			a.executeDebugWithGranularity(p, want.command, want.granularity)
+			a.continueDebug(p)
+			queued := s.breakpointWrites == 3 && d.queuedResume != nil && *d.queuedResume == want
+			switch tc {
+			case "another session":
+				other := &debugSession{id: "other", generation: s.generation, ctx: p.ctx}
+				d.addSession(other)
+				d.selectSession(0)
+				d.removeSession(other)
+			case "another thread":
+				a.selectDebugThread(p, 8)
+				a.selectDebugThread(p, 7)
+			case "next stop":
+				d.clearStop()
+				d.pausedThread, d.selectedThread = want.thread, *want.thread
+			case "resumed":
+				a.debugThreadResumed(p, *want.thread)
+			case "stop":
+				a.stopDebugByUser(p)
+			case "canceled change":
+				a.writeDebugBreakpoints(p, s, func(context.Context) error { return context.Canceled })
+			}
+			s.operationMu.Unlock()
+			h.settleChain()
+			if !queued || s.breakpointWrites != 0 || d.queuedResume != nil {
+				t.Fatal("the pending command was not queued and released exactly once")
+			}
+			if tc == "continue" || tc == "step" {
+				if len(k.executions) != 1 || k.executions[0] != want {
+					t.Fatalf("expected the original request after all three changes, got %+v", k.executions)
+				}
+			} else if len(k.executions) != 0 {
+				t.Fatalf("resumed a stale stop: %+v", k.executions)
+			}
+		})
+	}
+}

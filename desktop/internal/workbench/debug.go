@@ -120,6 +120,8 @@ type debugSessionView struct {
 	frameRows []debugFrameRow
 	// pausedThread is the thread the last stopped event named.
 	pausedThread *int64
+	// A pending continue or step belongs only to this stop and thread.
+	queuedResume *debugResume
 	// threads is the adapter's thread list for the current stop and selectedThread the
 	// one its stack shows; both are cleared when the debuggee continues.
 	threads        []core.DebugThread
@@ -147,6 +149,7 @@ func (s *debugState) reset() { *s = debugState{} }
 // clearStop drops references and displayed results as soon as the stop
 // ends. A step can move directly to a new stop without a continued event.
 func (d *debugSessionView) clearStop() {
+	d.queuedResume = nil
 	d.vars.cancelPending()
 	d.vars.reset()
 	d.disassembly.reset()
@@ -180,6 +183,7 @@ func (s *debugState) hasSession(session *debugSession) bool {
 func (s *debugState) addSession(session *debugSession) {
 	if shown := s.activeSession(); shown != nil {
 		s.watch.completion = nil
+		s.queuedResume = nil
 		s.vars.cancelSource()
 		shown.view = s.debugSessionView
 	}
@@ -195,6 +199,7 @@ func (s *debugState) selectSession(index int) {
 	}
 	if shown := s.activeSession(); shown != nil {
 		s.watch.completion = nil
+		s.queuedResume = nil
 		s.vars.cancelSource()
 		shown.view = s.debugSessionView
 	}
@@ -314,6 +319,8 @@ type debugSession struct {
 	// muted is the project's mute switch as this session should have it; written on the
 	// window thread, read by the operations that tell Core (see debug_mute.go).
 	muted atomic.Bool
+	// The window counts outstanding changes before a continue or step.
+	breakpointWrites int
 	// Exception choices may change while a previous send waits for operationMu.
 	exceptionRevision atomic.Uint64
 	// Each source has its own latest replacement, including an empty set.
@@ -732,6 +739,44 @@ func (a *App) executeDebug(p *project, command string) {
 	a.executeDebugWithGranularity(p, command, "")
 }
 
+type debugResume struct {
+	command, granularity string
+	thread               *int64
+}
+
+// A worker waiting for operationMu can be overtaken by a later worker.
+// Finish sending the pending changes before scheduling execution. Neither
+// Stop nor Pause waits for these callbacks.
+func (a *App) writeDebugBreakpoints(p *project, session *debugSession, change func(context.Context) error) {
+	session.breakpointWrites++
+	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
+		err := change(ctx)
+		expired := ctx.Err() != nil
+		return func(a *App) {
+			session.breakpointWrites--
+			d := &p.debug
+			if err != nil || expired {
+				if d.activeSession() == session {
+					d.queuedResume = nil
+				}
+				if err != nil {
+					a.finishDebugError(p, session, err)
+				}
+				return
+			}
+			if d.activeSession() != session || session.breakpointWrites != 0 || d.queuedResume == nil {
+				return
+			}
+			request := d.queuedResume
+			d.queuedResume = nil
+			if d.state == "paused" && d.generation == session.generation && !session.stopped.Load() &&
+				request.thread == d.pausedThread && !d.resumedThreads[d.selectedThread] {
+				a.executeDebugWithGranularity(p, request.command, request.granularity)
+			}
+		}
+	})
+}
+
 // executeDebugWithGranularity asks for one control command at an explicit step
 // granularity, so the disassembly view can step one instruction at a time.
 func (a *App) executeDebugWithGranularity(p *project, command, granularity string) {
@@ -740,6 +785,12 @@ func (a *App) executeDebugWithGranularity(p *project, command, granularity strin
 	}
 	session := p.debug.activeSession()
 	thread := p.debug.pausedThread
+	if command != "pause" && p.debug.state == "paused" && session.breakpointWrites > 0 {
+		if queued := p.debug.queuedResume; queued == nil || queued.thread != thread {
+			p.debug.queuedResume = &debugResume{command: command, granularity: granularity, thread: thread}
+		}
+		return
+	}
 	operationID := fmt.Sprintf("%s-%s", session.id, command)
 	if command == "pause" {
 		if !p.debug.canPause() {
@@ -845,7 +896,7 @@ func (a *App) sendSessionBreakpoints(p *project, session *debugSession, path str
 	// Workers may acquire operationMu in any order. Use the snapshot's
 	// identity so even two clears of the same path are distinct requests.
 	session.pendingBreakpoints.Store(path, &points)
-	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
+	a.writeDebugBreakpoints(p, session, func(ctx context.Context) error {
 		defer session.pendingBreakpoints.CompareAndDelete(path, &points)
 		// A session still starting takes the change once Core has it; one that never
 		// got that far has no breakpoints to replace.
@@ -864,10 +915,10 @@ func (a *App) sendSessionBreakpoints(p *project, session *debugSession, path str
 		}
 		update, err := a.kernel.SetDebugBreakpoints(ctx, session.id, path, points)
 		if err != nil {
-			return func(a *App) { a.finishDebugError(p, session, err) }
+			return err
 		}
 		if err := session.writeFrames(update.OutboundFrames); err != nil {
-			return func(a *App) { a.finishDebugError(p, session, err) }
+			return err
 		}
 		a.postDebugUpdate(p, session, update)
 		return nil

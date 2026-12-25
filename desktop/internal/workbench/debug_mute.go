@@ -33,7 +33,7 @@ func (a *App) sendSessionMuted(p *project, session *debugSession) {
 	if session == nil || session.stopped.Load() {
 		return
 	}
-	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
+	a.writeDebugBreakpoints(p, session, func(ctx context.Context) error {
 		// A session still starting applies the state itself once Core has it; one that never
 		// got that far has nothing to mute.
 		select {
@@ -51,10 +51,10 @@ func (a *App) sendSessionMuted(p *project, session *debugSession) {
 		}
 		update, err := a.kernel.SetDebugBreakpointsMuted(ctx, session.id, session.muted.Load())
 		if err != nil {
-			return func(a *App) { a.finishDebugError(p, session, err) }
+			return err
 		}
 		if err := session.writeFrames(update.OutboundFrames); err != nil {
-			return func(a *App) { a.finishDebugError(p, session, err) }
+			return err
 		}
 		a.postDebugUpdate(p, session, update)
 		return nil
