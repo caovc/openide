@@ -33,6 +33,26 @@ func renderWordFixture(t *testing.T, names ...string) []byte {
 	return b.Bytes()
 }
 
+func TestScienceRRenderOutputLimit(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "report.pdf")
+	data := make([]byte, htmlPreviewMaxBytes)
+	copy(data, "%PDF-1.7\n")
+	copy(data[len(data)-6:], "%%EOF\n")
+	if err := os.WriteFile(file, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := rRenderPDF.read(dir, filepath.Base(file)); err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("exactly 8 MiB: %v", err)
+	}
+	if err := os.WriteFile(file, append(data, ' '), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := rRenderPDF.read(dir, filepath.Base(file)); !errors.Is(err, documentio.ErrTooLarge) || got != nil {
+		t.Fatalf("oversized PDF: %v", err)
+	}
+}
+
 func TestScienceRRenderOutputGuard(t *testing.T) {
 	root := t.TempDir()
 	correctWord := renderWordFixture(t, "[Content_Types].xml", "word/document.xml")

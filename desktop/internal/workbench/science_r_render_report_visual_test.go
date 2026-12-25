@@ -5,6 +5,9 @@ package workbench
 import (
 	"archive/zip"
 	"bytes"
+	"image"
+	"image/color"
+	"image/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -29,12 +32,28 @@ func TestVisualScienceRRenderReports(t *testing.T) {
 	} {
 		t.Run(tc.ext, func(t *testing.T) {
 			h, window := scienceHarness(t, tc.theme, tc.lang)
-			root := h.app.project.root
+			root := filepath.Join(h.app.project.root, "R 研究")
+			if err := os.Mkdir(root, 0700); err != nil {
+				t.Fatal(err)
+			}
+			var diagram bytes.Buffer
+			img := image.NewRGBA(image.Rect(0, 0, 64, 32))
+			for i := range 64 {
+				for j := range 32 {
+					img.SetRGBA(i, j, color.RGBA{R: uint8(i * 3), G: uint8(j * 7), B: 128, A: 255})
+				}
+			}
+			if err := png.Encode(&diagram, img); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "diagram.png"), diagram.Bytes(), 0600); err != nil {
+				t.Fatal(err)
+			}
 			if err := os.WriteFile(filepath.Join(root, "score.txt"), []byte("42\n"), 0600); err != nil {
 				t.Fatal(err)
 			}
 			source := "---\ntitle: Cohort summary\n" + tc.yaml + "\n---\n\n" +
-				"```{r score}\nvalue <- readLines('score.txt')\ncat('x',file='render-count',append=TRUE)\ncat('Score', as.numeric(value)+7)\n```\n"
+				"```{r score}\nvalue <- readLines('score.txt')\ncat('x',file='render-count',append=TRUE)\ncat('Score', as.numeric(value)+7)\n```\n\n![Diagram](diagram.png)\n"
 			p, d := openSyncDocumentText(t, h, root, "report"+tc.ext, source)
 			d.rSessionMode = rDocumentUseCurrent
 			t.Cleanup(func() { h.app.closeScience(p) })
@@ -77,6 +96,8 @@ func TestVisualScienceRRenderReports(t *testing.T) {
 				}
 				if f == rRenderWord {
 					checkScienceRenderedWord(t, data)
+				} else if !bytes.Contains(data, []byte("/Image")) {
+					t.Fatal("PDF lacks the image beside the original source")
 				}
 				if err := h.driver.Move(32, 82); err != nil {
 					t.Fatal(err)
@@ -114,6 +135,15 @@ func checkScienceRenderedWord(t *testing.T, data []byte) {
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		t.Fatal(err)
+	}
+	imageFound := false
+	for _, entry := range z.File {
+		if strings.HasPrefix(entry.Name, "word/media/") && strings.HasSuffix(entry.Name, ".png") && entry.UncompressedSize64 > 0 {
+			imageFound = true
+		}
+	}
+	if !imageFound {
+		t.Fatal("Word lacks the image beside the original source")
 	}
 	part, err := z.Open("word/document.xml")
 	if err != nil {

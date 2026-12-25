@@ -52,7 +52,14 @@ format <- switch(ext, html = "html_document", docx = "word_document",
 resources <- paste(".", src, sep = .Platform$path.sep)
 opts <- list(pandoc_args = c("--resource-path", resources))
 if (ext == "html") opts$self_contained <- TRUE
-if (ext == "pdf") options(tinytex.install_packages = FALSE)
+if (ext == "pdf") {
+  options(tinytex.install_packages = FALSE)
+  # Pandoc can resolve images when writing Word, but the TeX engine
+  # opens them independently, in the isolated render directory.
+  if (grepl(.Platform$path.sep, src, fixed = TRUE)) stop("Invalid TeX resource directory")
+  inputs <- Sys.getenv("TEXINPUTS")
+  Sys.setenv(TEXINPUTS = paste(inputs, normalizePath(src, winslash = "/", mustWork = TRUE), sep = .Platform$path.sep))
+}
 rmarkdown::render("source.Rmd", output_format = format,
   output_options = opts,
   output_file = paste0("preview.", ext), knit_root_dir = src, quiet = TRUE,
