@@ -79,8 +79,8 @@ func (a *App) showScienceSuggestions(c ui.C, field ui.Box, m *scienceConsoleSugg
 			keys = i18n.Shared(lang, "desktop.science.console.manualKeys")
 		}
 		ui.Column(c).FillWidth().Children(func() {
-			preview := consoleSnapshotPreviewFor(lang, s, m.edits.Items, m.list.Selected())
-			preview = consoleCandidateHintPreview(attached, preview, m.edits.Items, m.list.Selected(), m.signature)
+			preview := consoleSnapshotPreviewFor(lang, s, m.edits.Items, m.selectedSuggestion())
+			preview = consoleCandidateHintPreview(attached, preview, m.edits.Items, m.selectedSuggestion(), m.signature)
 			a.scienceConsoleChoices(c, &m.list, len(m.edits.Items), label, keys, func(i int) (gfx.Icon, string, string) {
 				item := candidateForDisplay(attached, m.edits.Items[i], m.signature)
 				source := item.Source
@@ -90,6 +90,7 @@ func (a *App) showScienceSuggestions(c ui.C, field ui.Box, m *scienceConsoleSugg
 				icon, name, detail := consoleSuggestionChoice(lang, item, source)
 				return icon, name, withConsoleNote(detail, item.Documentation)
 			}, pick, preview)
+			m.syncSelection(c)
 		})
 	}) {
 		m.close()

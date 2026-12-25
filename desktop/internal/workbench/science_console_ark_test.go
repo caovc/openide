@@ -1318,3 +1318,51 @@ func TestScienceConsoleArkSignatureAfterAccept(t *testing.T) {
 		t.Fatal("an old completion interfered with composition")
 	}
 }
+
+func TestScienceConsoleNavigatesSuggestionsBeforeFirstPaint(t *testing.T) {
+	h, s := scienceConsoleHarness(t)
+	v, m := &s.panels, &s.panels.suggestions
+	s.objects = []datasession.Object{{Name: "flowA"}, {Name: "flowB"}, {Name: "flowC"}}
+	key := func(key gfx.Key) {
+		t.Helper()
+		if !h.app.scienceConsoleKey(gfx.KeyEvent{Target: v.fieldID, Key: key}).Handled {
+			t.Fatalf("key %v was not handled", key)
+		}
+	}
+	offer := func() {
+		t.Helper()
+		v.prompt.SetText("flo")
+		v.editor.MoveTo(3, false)
+		s.suggest(true)
+		if !m.open || len(m.edits.Items) != 3 || m.selectedSuggestion() != 0 {
+			t.Fatalf("wrong initial row: %+v", m.edits.Items)
+		}
+	}
+	// No layout between receiving candidates, navigating and accepting.
+	offer()
+	key(gfx.KeyDown)
+	key(gfx.KeyEnter)
+	if v.prompt.Text() != "flowB" || m.open || len(v.history) != 0 {
+		t.Fatalf("Down and Enter accepted %q", v.prompt.Text())
+	}
+	offer()
+	key(gfx.KeyUp)
+	key(gfx.KeyTab)
+	if v.prompt.Text() != "flowC" {
+		t.Fatalf("Up and Tab accepted %q", v.prompt.Text())
+	}
+	offer()
+	key(gfx.KeyDown)
+	key(gfx.KeyDown)
+	key(gfx.KeyEscape)
+	offer()
+	key(gfx.KeyPageDown)
+	h.redraw()
+	if m.pendingRow != 0 || m.list.Selected() != 1 {
+		t.Fatalf("first layout lost the requested row: %d, pending %d", m.list.Selected(), m.pendingRow)
+	}
+	key(gfx.KeyEnter)
+	if v.prompt.Text() != "flowB" {
+		t.Fatal("the highlighted row and accepted row disagreed")
+	}
+}

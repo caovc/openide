@@ -131,3 +131,41 @@ func TestConsoleFunctionParameterHint(t *testing.T) {
 		t.Fatalf("unknown function = %+v in %+v", zebra, partial.Items)
 	}
 }
+
+func TestConsoleSuggestionsFromLoadedFieldPath(t *testing.T) {
+	for _, tc := range []struct {
+		before string
+		path   []string
+	}{
+		{"table$", []string{"table"}},
+		{"sum(model $ `拟合 甲` $ result $ ", []string{"model", "拟合 甲", "result"}},
+		{"x <- `数据`$`环$比`$`if`$", []string{"数据", "环$比", "if"}},
+		{"数据$" + rConsoleName("a\\b`x") + "$", []string{"数据", "a\\b`x"}},
+		{"x %in% 结果$测试$", []string{"结果", "测试"}},
+		{"# model$fit$", nil}, {"'model$fit$", nil}, {"r\"(model$fit$", nil},
+		{"model()$fit$", nil}, {"model[['x']]$fit$", nil}, {"(model)$fit$", nil},
+		{"other::model$fit$", nil}, {"other@model$fit$", nil}, {"%model$fit$", nil},
+		{"model$$fit$", nil}, {"$model$fit$", nil}, {"model$1$", nil}, {"model$if$", nil},
+		{"model$`bad\\n`$", nil}, {"model$`bad\\u1234`$", nil}, {"foo model$fit$", nil},
+		{strings.Repeat("model$", 17), nil},
+	} {
+		var path []string
+		scope := ConsoleScope{Fields: func(names []string) ConsoleNames {
+			path = slices.Clone(names)
+			return consoleNames("净 额", "other")
+		}}
+		result := R.ConsoleSuggestions(tc.before+"净", len(tc.before+"净"), true, scope)
+		if !slices.Equal(path, tc.path) {
+			t.Errorf("%q resolved %q, want %q", tc.before, path, tc.path)
+		}
+		if tc.path == nil {
+			if len(result.Items) > 0 {
+				t.Errorf("unexpected completion in %q: %+v", tc.before, result)
+			}
+			continue
+		}
+		if len(result.Items) != 1 || result.Items[0].Insert != "`净 额`" || result.Items[0].Kind != ConsoleColumn || result.Start != len(tc.before) {
+			t.Errorf("bad field suggestion for %q: %+v", tc.before, result)
+		}
+	}
+}

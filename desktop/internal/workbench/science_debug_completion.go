@@ -96,8 +96,13 @@ func (d *debugState) localObjects(yield func(*debugVarNode) bool) {
 	if d.vars.json || d.vars.registersView {
 		return
 	}
+	counts := make(map[string]int)
+	for _, n := range d.localBindings {
+		counts[n.name]++
+	}
 	for scope, n := range d.localBindings {
-		if !scope.expanded || !n.loadedLocalObject() || strings.HasPrefix(n.name, "..") || !debugLocalName(n.name) {
+		if !scope.expanded || scope.container.omittedDuplicate || counts[n.name] != 1 ||
+			!n.loadedLocalObject() || strings.HasPrefix(n.name, "..") || !debugLocalName(n.name) {
 			continue
 		}
 		if !yield(n) {
@@ -116,7 +121,7 @@ func (n *debugVarNode) namedFields(yield func(*debugVarNode, string) bool) {
 	}
 	for _, child := range c.nodes {
 		// Ark uses numeric positions for unnamed elements.
-		if child.parentRef != c.ref || child.depth != n.depth+1 || child.scope || child.moreFor != nil ||
+		if child.parentRef != c.ref || child.parent != nil && child.parent != n || child.depth != n.depth+1 || child.scope || child.moreFor != nil ||
 			counts[child.name] != 1 || strings.Trim(child.name, "0123456789") == "" || !debugLocalName(child.name) {
 			continue
 		}
@@ -161,16 +166,40 @@ func (d *debugState) localFieldPath(field *debugVarNode) []string {
 	return nil
 }
 
-func (d *debugState) localTables(yield func(string, integrations.ConsoleNames) bool) {
-	for object := range d.localObjects {
-		if !yield(object.name, func(field func(string, string) bool) {
-			for child, typ := range object.namedFields {
-				if !field(child.name, typ) {
-					return
-				}
+// Follow exactly the path already typed. A collapsed row or an ambiguous
+// name ends the search without expanding nodes or inspecting another frame.
+func (d *debugState) localFields(path []string) integrations.ConsoleNames {
+	if len(path) == 0 || len(path) >= 16 || !d.hasLocalFrame() {
+		return nil
+	}
+	var object *debugVarNode
+	for root := range d.localObjects {
+		if root.name == path[0] {
+			object = root
+			break
+		}
+	}
+	if object == nil {
+		return nil
+	}
+	for _, key := range path[1:] {
+		var next *debugVarNode
+		for child := range object.namedFields {
+			if child.name == key {
+				next = child
+				break
 			}
-		}) {
-			return
+		}
+		if !next.loadedLocalObject() {
+			return nil
+		}
+		object = next
+	}
+	return func(yield func(string, string) bool) {
+		for child, typ := range object.namedFields {
+			if !yield(child.name, typ) {
+				return
+			}
 		}
 	}
 }
@@ -184,7 +213,7 @@ func (d *debugState) openLocalCompletion(field gfx.ID, editor *text.Editor) bool
 	// but keep neither built-in snippets nor argument or history candidates.
 	draft, caret := editor.String(), editor.Caret()
 	edits := integrations.R.ConsoleSuggestions(draft, editor.ByteOffset(caret), true, integrations.ConsoleScope{
-		Variables: d.localNames, Tables: d.localTables,
+		Variables: d.localNames, Fields: d.localFields,
 	})
 	items := edits.Items[:0]
 	for _, item := range edits.Items {
@@ -261,7 +290,7 @@ func (a *App) debugLocalKey(event gfx.KeyEvent) bool {
 		d.insertLocalCompletion(offered, editor, offered.choices.selectedSuggestion())
 		return true
 	}
-	return offered.current(d) && scienceConsoleNavigate(event.Key, &offered.choices.list, len(offered.choices.edits.Items))
+	return offered.current(d) && offered.choices.navigate(event.Key)
 }
 
 func (a *App) debugLocalChoices(c ui.C, p *project, field ui.Box) {
@@ -322,6 +351,7 @@ func (a *App) debugLocalChoices(c ui.C, p *project, field ui.Box) {
 					c.Canvas().RequestFrame()
 				}
 			}, consoleSnapshotPreview{})
+			choices.syncSelection(c)
 		})
 	}) {
 		d.watch.completion = nil

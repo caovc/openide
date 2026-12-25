@@ -231,3 +231,82 @@ outer()
 		t.Fatal("field completion started an interactive console")
 	}
 }
+
+// A paused debug session keeps a background task alive. Pump the click
+// instead of waiting for every background task to settle.
+func clickPausedDebugControl(t *testing.T, h *harness, label string) {
+	t.Helper()
+	at := center(h.popupHit(label))
+	if err := h.driver.Click(at.X, at.Y); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.driver.Pump(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestVisualScienceDebugRNestedFieldCompletion(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	doc := openAgentContextFile(t, h, "nested.R", `inspect <- function() {
+  model <- list("拟合 甲" = list(result = data.frame("净 额" = 34, cost = 12, check.names = FALSE)))
+  result <- list("净额 local" = 99)
+  browser()
+  invisible(NULL)
+}
+inspect()
+`)
+	d := &p.debug
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	wait("the R document", func() bool { server, ok := a.semanticServer(doc); return ok && server.isReady() && doc.sync.opened })
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("could not start R debugging")
+	}
+	visible := func(label string) bool { _, ok := h.findPageHit(label); return ok }
+	for _, parent := range []string{"model = <list>", "拟合 甲 = <list>", "result = <data.frame>"} {
+		wait(parent, func() bool { return visible(parent) })
+		clickPausedDebugControl(t, h, parent)
+		h.key(gfx.KeyRight)
+	}
+	wait("the data frame column", func() bool { return visible("净 额 = 34") })
+	clickPausedDebugControl(t, h, debugEvaluateLabel(a))
+	h.typeText("model$`拟合 甲`$result$净")
+	if err := h.driver.Key(gfx.KeySpace, gfx.ModifierControl); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.driver.Pump(); err != nil {
+		t.Fatal(err)
+	}
+	if got := debugCompletionLabels(d.watch.completion); !slices.Equal(got, []string{"净 额"}) {
+		t.Fatalf("unexpected candidates in %q: %q", d.watch.input, got)
+	}
+	h.popupHit("净 额")
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-nested-fields.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.key(gfx.KeyTab)
+	if d.watch.input != "model$`拟合 甲`$result$`净 额`" || d.watch.evaluated != nil || len(d.watch.history) != 0 {
+		t.Fatalf("Tab did more than complete the field: %q", d.watch.input)
+	}
+	h.key(gfx.KeyEnter)
+	wait("the explicitly evaluated column", func() bool { return d.watch.evaluated != nil && d.watch.evaluated.value == "34" })
+	a.continueDebug(p)
+	wait("the script to end", func() bool { return d.activeSession() == nil })
+	if p.science.live != nil {
+		t.Fatal("completion started another R session")
+	}
+}

@@ -2,10 +2,13 @@ package integrations
 
 import (
 	"iter"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/caovc/openide/integrations/rcode"
 )
 
 // ConsoleNames yields the display name and type of an object or column.
@@ -18,6 +21,9 @@ type ConsoleScope struct {
 	Variables ConsoleNames
 	Tables    iter.Seq2[string, ConsoleNames] // object name, columns on its current page
 	History   []string                        // oldest first
+	// Fields optionally resolves a chain of exact $ names in a preloaded
+	// tree. When present it is authoritative, including a missing path.
+	Fields func(path []string) ConsoleNames
 }
 
 type ConsoleKind uint8
@@ -262,6 +268,13 @@ func (scope ConsoleScope) packages() []ConsolePackage {
 }
 
 func (scope ConsoleScope) fields(owner string) (string, ConsoleNames) {
+	if scope.Fields != nil {
+		path := rConsoleFieldPath(owner)
+		if len(path) == 0 {
+			return "", nil
+		}
+		return path[len(path)-1], scope.Fields(path)
+	}
 	for _, member := range scope.Index.Members[:min(len(scope.Index.Members), consoleMaxNames)] {
 		if validConsoleName(member.Name) && rConsoleOwner(owner, member.Name) {
 			return member.Name, func(yield func(string, string) bool) {
@@ -311,4 +324,47 @@ func rConsoleName(name string) string {
 		return name
 	}
 	return "`" + strings.ReplaceAll(strings.ReplaceAll(name, "\\", "\\\\"), "`", "\\`") + "`"
+}
+
+// Match only direct identifiers and backtick names, with the same escapes
+// rConsoleName emits. A dollar sign inside a backtick name is not a separator.
+var (
+	rConsoleFieldToken   = regexp.MustCompile("([\\p{L}\\p{Nd}_.]+|`(?:[^`\\\\]|\\\\[`\\\\])+`)$")
+	rConsoleFieldUnquote = strings.NewReplacer("\\\\", "\\", "\\`", "`")
+)
+
+// rConsoleContext has already checked the surrounding call. Walk backwards
+// from the last $ so a qualified or computed receiver cannot be mistaken
+// for an unrelated local variable with the same final name.
+func rConsoleFieldPath(owner string) []string {
+	if !rcode.CanInsertOperator(owner, len(owner), len(owner)) {
+		return nil
+	}
+	var path []string
+	for len(path) < 16 {
+		token := rConsoleFieldToken.FindString(owner)
+		if token == "" {
+			return nil
+		}
+		name := token
+		if token[0] == '`' {
+			name = rConsoleFieldUnquote.Replace(token[1 : len(token)-1])
+		} else if rConsoleName(token) != token {
+			return nil
+		}
+		if !validConsoleName(name) {
+			return nil
+		}
+		path = append(path, name)
+		left := strings.TrimRight(owner[:len(owner)-len(token)], " \t\r\n")
+		if !strings.HasSuffix(left, "$") {
+			if left != "" && !strings.ContainsRune("([{,;=+-*/^<>!&|~?%", rune(left[len(left)-1])) {
+				return nil
+			}
+			slices.Reverse(path)
+			return path
+		}
+		owner = strings.TrimRight(left[:len(left)-1], " \t\r\n")
+	}
+	return nil
 }

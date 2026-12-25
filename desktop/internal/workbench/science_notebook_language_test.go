@@ -201,3 +201,26 @@ func TestScienceNotebookLanguageDraft(t *testing.T) {
 		t.Fatal("Markdown started completion or R")
 	}
 }
+
+func TestScienceNotebookLanguageNavigatesBeforeFirstPaint(t *testing.T) {
+	h, s := scienceConsoleHarness(t)
+	a, p := h.app, h.app.project
+	d, v := openNotebookForCompletion(t, h)
+	notebookDraft(t, h, d, "me")
+	m := &v.language.suggestions
+	key := func(key gfx.Key, mods gfx.Modifiers) {
+		t.Helper()
+		if !a.notebookLanguageKey(p, d, v, gfx.KeyEvent{Target: v.fieldID, Key: key, Modifiers: mods}) {
+			t.Fatalf("unhandled notebook key %v", key)
+		}
+	}
+	key(gfx.KeySpace, gfx.ModifierControl)
+	if !m.open || len(m.edits.Items) < 2 || m.edits.Items[0].Insert != "mean()" || m.edits.Items[1].Insert != "median()" {
+		t.Fatalf("missing initial suggestions: %+v", m.edits.Items)
+	}
+	key(gfx.KeyDown, 0)
+	key(gfx.KeyEnter, 0)
+	if v.editor.Text() != "median()" || v.book.Cells[v.index].Source != "median()" || m.open || s.client != nil {
+		t.Fatalf("wrong cell completion before layout: %q", v.editor.Text())
+	}
+}

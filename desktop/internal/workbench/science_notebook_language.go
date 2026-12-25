@@ -169,7 +169,7 @@ func (a *App) notebookLanguageKey(p *project, d *document, v *scienceNotebook, e
 			return a.pickNotebookSuggestion(p, d, v, m.selectedSuggestion())
 		}
 		return m.ark != nil && m.ark.manual && m.matches(editor)
-	case m.current(editor) && scienceConsoleNavigate(event.Key, &m.list, len(m.edits.Items)):
+	case m.current(editor) && m.navigate(event.Key):
 		m.acceptEnter = true
 		return true
 	default:

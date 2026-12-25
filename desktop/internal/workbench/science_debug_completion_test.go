@@ -263,3 +263,94 @@ func TestDebugRLocalCompletionButtonKeepsTheCaret(t *testing.T) {
 		t.Fatalf("after click, draft %q, focus on field %v, calls %+v", d.watch.input, h.driver.Snapshot().Focused == d.watch.fieldID, k.inspections)
 	}
 }
+
+func TestDebugRLocalCompletionResolvesOnlyTheDisplayedPath(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	d := &p.debug
+	debugLocalFixture(d)
+	scope := d.vars.scopes[0]
+	scope.expanded = true
+	add := func(parent *debugVarNode, name, typ string, ref int64) *debugVarNode {
+		node := &debugVarNode{name: name, typeName: typ, ref: ref, depth: parent.depth + 1, parentRef: parent.ref, parent: parent,
+			expanded: true, container: &debugVarContainer{ref: ref, complete: true}}
+		parent.container.nodes = append(parent.container.nodes, node)
+		return node
+	}
+	model := add(scope, "model", "<list>", 14)
+	fit := add(model, "拟合 甲", "<list>", 15)
+	result := add(fit, "result", "<data.frame>", 16)
+	amount := add(result, "净 额", "<double>", 0)
+	add(add(scope, "result", "<list>", 17), "净额 local", "<double>", 0)
+	var field ui.Field
+	const prefix = "sum(model$`拟合 甲`$result$净"
+	const draft = prefix + "Old)"
+	check := func(want ...string) {
+		t.Helper()
+		field.SetText(draft)
+		e := field.GetEditor()
+		e.MoveTo(len([]rune(prefix)), false)
+		if !d.openLocalCompletion(field.ID, e) {
+			t.Fatal("the expression field had no frame")
+		}
+		if got := debugCompletionLabels(d.watch.completion); !slices.Equal(got, want) {
+			t.Fatalf("unexpected labels: %q, want %q", got, want)
+		}
+	}
+	check("净 额")
+	offered := d.watch.completion
+	d.vars.selection += 2 // Away and back before the click arrives.
+	if d.insertLocalCompletion(offered, field.GetEditor(), 0) || field.Text() != draft {
+		t.Fatal("accepted a field from another selection")
+	}
+	for _, node := range []*debugVarNode{model, fit, result, amount} {
+		c := node.parent.container
+		duplicate := *node
+		duplicate.expanded = false
+		c.nodes = append(c.nodes, &duplicate)
+		check()
+		c.nodes = c.nodes[:len(c.nodes)-1]
+	}
+	for _, flag := range []*bool{&scope.expanded, &model.expanded, &fit.expanded, &result.expanded, &fit.container.complete, &fit.container.loading, &fit.container.omittedDuplicate} {
+		*flag = !*flag
+		check()
+		*flag = !*flag
+	}
+	result.parent = model
+	check()
+	result.parent = fit
+	check("净 额")
+	if !d.insertLocalCompletion(d.watch.completion, field.GetEditor(), 0) || d.watch.input != "sum(model$`拟合 甲`$result$`净 额`)" {
+		t.Fatalf("bad field insertion: %q", field.Text())
+	}
+	d.frames = nil
+	if d.openLocalCompletion(field.ID, field.GetEditor()) || d.localFields([]string{"model", "拟合 甲", "result"}) != nil {
+		t.Fatal("offered a path without a frame")
+	}
+	h.settle()
+	if len(k.inspections) != 0 || d.watch.evaluated != nil || len(d.watch.history) != 0 {
+		t.Fatal("a field completion sent an inspection or evaluation")
+	}
+}
+
+func TestDebugRLocalCompletionNavigatesBeforeFirstPaint(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	d.section = debugSectionThreads
+	a.invalidator.Invalidate()
+	h.typeInto(debugEvaluateLabel(a), func() { d.watch.input = "" }, "lo")
+	for _, event := range []gfx.KeyEvent{
+		{Key: gfx.KeySpace, Modifiers: gfx.ModifierControl},
+		{Key: gfx.KeyDown},
+		{Key: gfx.KeyEnter},
+	} {
+		event.Target = d.watch.fieldID
+		if !a.debugLocalKey(event) {
+			t.Fatalf("debug expression ignored key %v", event.Key)
+		}
+	}
+	h.settle()
+	if d.watch.input != "localB" || d.watch.evaluated != nil || len(k.inspections) > 0 {
+		t.Fatalf("wrong unpainted completion: %q", d.watch.input)
+	}
+}

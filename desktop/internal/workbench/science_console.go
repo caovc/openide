@@ -16,9 +16,12 @@ type scienceConsoleSuggestions struct {
 	ark               *scienceConsoleArk
 	open, acceptEnter bool
 	list              ui.ListState
-	edits             integrations.ConsoleSuggestions
-	draft             string
-	caret             int
+	// pendingRow is a positive row requested before Viva knows the new
+	// list length. Zero uses the current row, or the first when unpainted.
+	pendingRow int
+	edits      integrations.ConsoleSuggestions
+	draft      string
+	caret      int
 	// inputGen changes when the draft, caret, or prompt changes, and again
 	// when a completion or signatureHelp request is issued for that input.
 	inputGen uint64
@@ -51,6 +54,7 @@ func (m *scienceConsoleSuggestions) close() {
 	m.clearSignature()
 	m.signature.miss = ""
 	m.open, m.acceptEnter = false, false
+	m.pendingRow = 0
 	m.edits = integrations.ConsoleSuggestions{}
 	m.draft = ""
 }
@@ -267,7 +271,35 @@ func (a *App) pickConsoleSuggestion(s *scienceState, index int) {
 // A reply can be accepted before the first paint. Viva does not know the
 // list length yet, so the initial Select(0) can still report no selection.
 func (m *scienceConsoleSuggestions) selectedSuggestion() int {
+	if m.pendingRow > 0 && m.pendingRow < len(m.edits.Items) {
+		return m.pendingRow
+	}
 	return max(0, m.list.Selected())
+}
+
+func (m *scienceConsoleSuggestions) navigate(key gfx.Key) bool {
+	next, ok := scienceConsoleNext(key, m.selectedSuggestion(), len(m.edits.Items))
+	if ok && next >= 0 {
+		m.list.Select(next)
+		m.list.ScrollIntoView(next)
+		m.pendingRow = 0
+		if m.list.Selected() != next {
+			m.pendingRow = next
+		}
+	}
+	return ok
+}
+
+// A previously empty or shorter list clamps Select until ui.List has
+// received the new count. Reconcile it once and repaint the highlight.
+func (m *scienceConsoleSuggestions) syncSelection(c ui.C) {
+	if m.pendingRow > 0 {
+		row := m.selectedSuggestion()
+		m.pendingRow = 0
+		m.list.Select(row)
+		m.list.ScrollIntoView(row)
+		c.Canvas().RequestFrame()
+	}
 }
 
 func (m *scienceConsoleSuggestions) signatureAfterCompletion(index int) (string, bool) {
@@ -439,7 +471,7 @@ func (a *App) scienceConsoleInput(id gfx.ID, original *app.TextInput) *app.TextI
 	return &v.input
 }
 
-func scienceConsoleNavigate(key gfx.Key, list *ui.ListState, count int) bool {
+func scienceConsoleNext(key gfx.Key, current, count int) (int, bool) {
 	delta := 1
 	switch key {
 	case gfx.KeyUp:
@@ -450,14 +482,12 @@ func scienceConsoleNavigate(key gfx.Key, list *ui.ListState, count int) bool {
 	case gfx.KeyPageDown:
 		delta = scienceConsoleVisibleRows
 	default:
-		return false
+		return -1, false
 	}
-	if count > 0 {
-		next := (list.Selected() + delta%count + count) % count
-		list.Select(next)
-		list.ScrollIntoView(next)
+	if count == 0 {
+		return -1, true
 	}
-	return true
+	return (current + delta%count + count) % count, true
 }
 
 func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
@@ -477,9 +507,15 @@ func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
 			h.open, v.focusConsole = false, true
 		case event.Key == gfx.KeyEnter || event.Key == gfx.KeyTab:
 			v.pickHistory(h.list.Selected(), event.Key == gfx.KeyTab)
-		case scienceConsoleNavigate(event.Key, &h.list, len(h.depths)):
 		default:
-			return gfx.EventResult{}
+			next, ok := scienceConsoleNext(event.Key, h.list.Selected(), len(h.depths))
+			if !ok {
+				return gfx.EventResult{}
+			}
+			if next >= 0 {
+				h.list.Select(next)
+				h.list.ScrollIntoView(next)
+			}
 		}
 		return handled
 	}
@@ -498,7 +534,7 @@ func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
 		m.close()
 	case event.Modifiers == 0 && event.Key == gfx.KeyTab && p.science.consoleTab(a):
 	case event.Modifiers == 0 && event.Key == gfx.KeyEnter && p.science.suggestionEnter(a):
-	case m.open && event.Modifiers == 0 && scienceConsoleNavigate(event.Key, &m.list, len(m.edits.Items)):
+	case m.open && event.Modifiers == 0 && m.navigate(event.Key):
 		m.acceptEnter = true
 		a.requestSelectedCandidateSignature(&p.science)
 	case event.Key == gfx.KeyEnter && event.Modifiers == ui.Shift && p.science.active() == &integrations.R:

@@ -227,6 +227,7 @@ func (a *App) requestRFieldCompletion(p *project, server *pluginServer, m *scien
 				return
 			}
 			m.draft, m.caret = r.draft, r.caret
+			m.pendingRow = 0
 			m.list.Select(0)
 			m.list.ScrollTo(0, ui.ListStart)
 			m.open, m.acceptEnter, m.edits = true, explicit, edits
