@@ -66,7 +66,8 @@ type debugStart struct {
 	startRequestID string
 	// targetPath is the file a launch of the open file debugs; empty means the file selected
 	// when the session begins. A rerun keeps the file the first start debugged.
-	targetPath string
+	targetPath  string
+	scienceRoot *scienceDebugRoot
 	// rerun starts this session again the way it was first started, for the Debug window's
 	// Rerun; nil for a start the window cannot repeat.
 	rerun func()
@@ -464,6 +465,7 @@ func (a *App) beginDebug(p *project, start debugStart) {
 	session := &debugSession{
 		id:             id,
 		adapterID:      adapter.Declaration.AdapterID,
+		scienceRoot:    start.scienceRoot,
 		project:        p,
 		cancel:         cancel,
 		ctx:            ctx,

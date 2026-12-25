@@ -109,6 +109,7 @@ func (a *App) inspectDebugStack(p *project, threadID int64) {
 		if len(frames) > debugMaxFrames {
 			frames = frames[:debugMaxFrames]
 		}
+		frames = source.projectFrames(frames)
 		index := 0
 		stop := d.pauseStop
 		pausedR := stop != nil && (stop.ThreadID == nil || *stop.ThreadID == threadID) &&

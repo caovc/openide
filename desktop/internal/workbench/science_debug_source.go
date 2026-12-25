@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -31,6 +32,55 @@ func (a *App) captureScienceDebugSource(p *project) *scienceDebugSource {
 		return nil
 	}
 	return &scienceDebugSource{session: s, root: p.root, trust: p.trust.revision, foreground: currentSciencePlotForeground(p)}
+}
+
+// Normalize Ark's physical paths before selecting a project frame, so the
+// stack, variables, gutter and editor all refer to the same document. This
+// step is lexical only. File access still verifies the directory and each
+// path component off the window thread.
+func (r *scienceDebugSource) projectFrames(frames []core.DebugStackFrame) []core.DebugStackFrame {
+	if r == nil {
+		return frames
+	}
+	root := r.session.scienceRoot
+	if root == nil || root.path != r.root || root.path == root.resolved {
+		return frames
+	}
+	frames = slices.Clone(frames)
+	for i, frame := range frames {
+		path := frame.SourcePath
+		if frame.SourceReference != nil || frame.Line <= 0 || !filepath.IsAbs(path) || filepath.Clean(path) != path ||
+			integrations.ForSource(path) != &integrations.R {
+			continue
+		}
+		// The launch script already uses the editor's spelling. The link
+		// itself may even live inside the resolved directory.
+		if _, local := projectRelative(root.path, path); local {
+			continue
+		}
+		if relative, ok := debugScriptRelative(root.resolved, path); ok {
+			frames[i].SourcePath = filepath.Join(root.path, filepath.FromSlash(relative))
+		}
+	}
+	return frames
+}
+
+func debugScriptRelative(root, path string) (string, bool) {
+	relative, local := projectRelative(root, path)
+	return relative, local && filepath.IsLocal(relative) && !strings.ContainsAny(relative, "\\:") &&
+		strings.IndexFunc(relative, unicode.IsControl) < 0
+}
+
+func (root *scienceDebugRoot) unchanged(path string) bool {
+	if root == nil {
+		return true
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil || path != root.path || resolved != root.resolved {
+		return false
+	}
+	info, err := os.Lstat(resolved)
+	return err == nil && info.IsDir() && os.SameFile(root.info, info)
 }
 
 func (v *debugVariables) cancelSource() {
@@ -112,10 +162,9 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 	}
 	frame := d.frames[d.vars.frame]
 	path := frame.SourcePath
-	relative, local := projectRelative(r.root, path)
+	relative, local := debugScriptRelative(r.root, path)
 	if frame.SourceReference != nil || frame.IsFiltered && !r.explicit || frame.Line <= 0 || !local ||
-		!filepath.IsAbs(path) || filepath.Clean(path) != path || integrations.ForSource(path) != &integrations.R ||
-		strings.ContainsAny(relative, "\\:") || strings.IndexFunc(relative, unicode.IsControl) >= 0 {
+		!filepath.IsAbs(path) || filepath.Clean(path) != path || integrations.ForSource(path) != &integrations.R {
 		return
 	}
 	tab := p.docs.byPath(path)
@@ -138,10 +187,18 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 	var content editorview.Content
 	var grammar *syntax.Syntax
 	var language string
+	root := r.session.scienceRoot
 	prepare := func(ctx context.Context) (bool, error) {
+		base := r.root
+		if root != nil {
+			if !root.unchanged(r.root) {
+				return false, nil
+			}
+			base = root.resolved
+		}
 		if tab != nil {
 			// Stepping through a file already open needs no second copy.
-			_, ok := scienceBuildProjectFile(r.root, relative)
+			_, ok := scienceBuildProjectFile(base, relative)
 			return ok, ctx.Err()
 		}
 		// Let the normal open action handle a recoverable editor draft.
@@ -155,7 +212,7 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 		}
 		var err error
 		read, err = readDocumentEncoded(ctx, debugSourceDecoder{codec}, func(_ context.Context, _ string, limit int64) ([]byte, error) {
-			return readScienceProjectFile(r.root, relative, limit)
+			return readScienceProjectFile(base, relative, limit)
 		}, path)
 		if err != nil {
 			return false, err
@@ -190,6 +247,9 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 	d.vars.source = r
 	r.cancel = a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
 		ok, err := prepare(ctx)
+		if (ok || changed) && !root.unchanged(r.root) {
+			ok, changed = false, false
+		}
 		return func(a *App) {
 			if d.vars.source != r {
 				return

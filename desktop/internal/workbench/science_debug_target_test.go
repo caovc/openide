@@ -14,6 +14,7 @@ import (
 )
 
 func TestScienceDebugScriptResolvesBothWorkspaceAndSource(t *testing.T) {
+	scienceDebugScript := func(root, script string) bool { return resolveScienceDebugScript(root, script) != nil }
 	root, outside := t.TempDir(), t.TempDir()
 	write := func(dir, name string) string {
 		t.Helper()

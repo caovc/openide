@@ -401,3 +401,105 @@ func TestDebugRSourceLookupCannotOvertakeUserNavigation(t *testing.T) {
 		})
 	}
 }
+
+func TestDebugRSourceUsesOnlyTheLaunchRoot(t *testing.T) {
+	parent := t.TempDir()
+	alias, physical := filepath.Join(parent, "project"), filepath.Join(parent, "files")
+	if err := os.Mkdir(physical, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(physical, alias); err != nil {
+		t.Skipf("directory links unavailable: %v", err)
+	}
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(alias)
+	a, p := h.app, h.app.project
+	main := openAgentContextFile(t, h, "main.R", "run()\n")
+	root := resolveScienceDebugScript(p.root, main.path)
+	if root == nil || root.path != alias || !root.unchanged(alias) {
+		t.Fatal("the linked project was not identified")
+	}
+	write := func(dir, name string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("run <- function() 1\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	helper := write(root.resolved, "计算.R")
+	s := &debugSession{id: "manual", adapterID: integrations.R.DebugAdapterID, scienceRoot: root,
+		generation: p.debug.generation, ctx: p.ctx}
+	s.captureDebugScripts(p)
+	d := &p.debug
+	d.addSession(s)
+	d.state = "paused"
+	t.Cleanup(func() {
+		d.clearStop()
+		d.removeSession(s)
+	})
+	follow := func(path string) {
+		t.Helper()
+		source := a.captureScienceDebugSource(p)
+		if source == nil {
+			t.Fatal("missing project source")
+		}
+		raw := []core.DebugStackFrame{{ID: 1, SourcePath: path, Line: 1}}
+		d.frames = source.projectFrames(raw)
+		if raw[0].SourcePath != path {
+			t.Fatal("changed the adapter's result")
+		}
+		source.open(a, p)
+		h.settleChain()
+	}
+	follow(helper)
+	doc := p.docs.byPath(filepath.Join(alias, "计算.R"))
+	if doc == nil || a.selectedEditorDocument() != doc || p.docs.byPath(helper) != nil {
+		t.Fatal("the physical helper did not open under the project path")
+	}
+	follow(main.path)
+	if a.selectedEditorDocument() != main {
+		t.Fatal("the launch script lost its original path")
+	}
+	ref := int64(3)
+	frames := []core.DebugStackFrame{
+		{SourcePath: helper, SourceReference: &ref, Line: 1},
+		{SourcePath: filepath.Join(root.resolved, "other.txt"), Line: 1},
+		{SourcePath: filepath.Join(root.resolved+"-other", "external.R"), Line: 1},
+		{SourcePath: root.resolved + "/tmp/../invalid.R", Line: 1},
+	}
+	for i, frame := range a.captureScienceDebugSource(p).projectFrames(frames) {
+		if frames[i].SourcePath != frame.SourcePath {
+			t.Fatalf("unrelated frame mapped into this project: %s", frame.SourcePath)
+		}
+	}
+	refuse := func(name string) {
+		t.Helper()
+		follow(filepath.Join(root.resolved, name))
+		if a.selectedEditorDocument() != main || len(p.docs.list) != 2 {
+			t.Fatalf("opened %s after its identity changed", name)
+		}
+	}
+	if err := os.Symlink(helper, filepath.Join(physical, "linked.R")); err != nil {
+		t.Fatal(err)
+	}
+	refuse("linked.R")
+	if err := os.Rename(physical, filepath.Join(parent, "previous")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(physical, 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(physical, "replaced.R")
+	refuse("replaced.R")
+	if err := os.Rename(alias, filepath.Join(parent, "previous-link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(alias, alias); err != nil {
+		t.Fatal(err)
+	}
+	if resolveScienceDebugScript(alias, main.path) != nil || root.unchanged(alias) {
+		t.Fatal("a link loop cannot identify a workspace")
+	}
+	refuse("replaced.R")
+}

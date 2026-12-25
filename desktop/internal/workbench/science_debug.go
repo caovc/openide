@@ -77,7 +77,8 @@ func (a *App) checkScienceDebugTarget(p *project, start debugStart) bool {
 	}
 	p.debug.preparing = true
 	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
-		valid := scienceDebugScript(root, start.targetPath) && ctx.Err() == nil
+		workspace := resolveScienceDebugScript(root, start.targetPath)
+		valid := workspace != nil && ctx.Err() == nil
 		return func(a *App) {
 			if !current() {
 				p.debug.preparing = false
@@ -91,6 +92,7 @@ func (a *App) checkScienceDebugTarget(p *project, start debugStart) bool {
 			a.saveDebugDocuments(p, func(ok bool) {
 				p.debug.preparing = false
 				if ok && current() {
+					start.scienceRoot = workspace
 					a.beginDebug(p, start)
 				}
 			})
@@ -99,24 +101,39 @@ func (a *App) checkScienceDebugTarget(p *project, start debugStart) bool {
 	return true
 }
 
-func scienceDebugScript(root, script string) bool {
-	if !filepath.IsAbs(script) || integrations.ForSource(script) != &integrations.R {
-		return false
+// Ark can report a sourced script under the physical project directory
+// while the editor keeps the path chosen by the user. Only the workspace
+// verified for this launch can relate those two names.
+type scienceDebugRoot struct {
+	path, resolved string
+	info           os.FileInfo
+}
+
+func resolveScienceDebugScript(root, script string) *scienceDebugRoot {
+	if !filepath.IsAbs(root) || !filepath.IsAbs(script) || integrations.ForSource(script) != &integrations.R {
+		return nil
 	}
 	base, err := filepath.EvalSymlinks(root)
 	if err != nil {
-		return false
+		return nil
+	}
+	dir, err := os.Lstat(base)
+	if err != nil || !dir.IsDir() {
+		return nil
 	}
 	target, err := filepath.EvalSymlinks(script)
 	if err != nil || integrations.ForSource(target) != &integrations.R {
-		return false
+		return nil
 	}
 	rel, err := filepath.Rel(base, target)
 	if err != nil || !filepath.IsLocal(rel) {
-		return false
+		return nil
 	}
 	info, err := os.Stat(target)
-	return err == nil && info.Mode().IsRegular()
+	if err != nil || !info.Mode().IsRegular() {
+		return nil
+	}
+	return &scienceDebugRoot{path: root, resolved: base, info: dir}
 }
 
 // The debugger owns a separate R process, even when no interactive

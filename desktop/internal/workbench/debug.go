@@ -287,12 +287,13 @@ func (s *debugState) bindSession(session *debugSession) (restore func()) {
 var debugSessionSequence atomic.Uint64
 
 type debugSession struct {
-	id        string
-	adapterID string
-	project   *project
-	bindings  debugBreakpointStatus
-	pause     debugPause
-	process   atomic.Pointer[buildprocess.Process]
+	id          string
+	adapterID   string
+	project     *project
+	scienceRoot *scienceDebugRoot
+	bindings    debugBreakpointStatus
+	pause       debugPause
+	process     atomic.Pointer[buildprocess.Process]
 	// transport is the write side of the adapter's byte stream: the adapter
 	// process's stdin, or the TCP stream of a tcpLanguageServer or tcpAnnounced
 	// adapter.

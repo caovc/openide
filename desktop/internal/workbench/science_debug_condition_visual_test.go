@@ -279,3 +279,62 @@ cat("second=", calc(8), "\n", sep = "")
 	a.toggleBreakpointAt(p, helper.path, 4)
 	finish("27", "36")
 }
+
+// Ark resolves source() relative to the physical project, whereas the
+// editor deliberately keeps the workspace path the user chose.
+func TestVisualScienceDebugRLinkedProject(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	physical, alias := t.TempDir(), filepath.Join(t.TempDir(), "project")
+	if err := os.Symlink(physical, alias); err != nil {
+		t.Skipf("directory links unavailable: %v", err)
+	}
+	a := h.app
+	a.openProjectHere(alias)
+	h.settleUntil("the linked project", func() bool { return a.project != nil && a.project.root == alias })
+	p := a.project
+	a.ensureScienceLayout(p)
+	helper := openAgentContextFile(t, h, "helper.R", "score <- function(x) {\n  marker <- x + 1\n  marker * 3\n}\n")
+	caller := openAgentContextFile(t, h, "caller.R", "source('helper.R')\ncat('result=', score(6), '\\n', sep='')\n")
+	d := &p.debug
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	a.openToolWindow(itemDebug)
+	wait("the R adapter and caller", func() bool {
+		server, ok := a.semanticServer(caller)
+		return d.loaded && ok && server.isReady() && caller.sync.opened
+	})
+	a.toggleBreakpointAt(p, helper.path, 3)
+	if !a.debugScienceFile(p, caller) {
+		t.Fatal("cannot debug the linked project")
+	}
+	wait("the original helper tab and verified source breakpoint", func() bool {
+		s := d.activeSession()
+		_, local := h.findPageHit("marker = 7")
+		return s != nil && s.scienceRoot != nil && d.state == "paused" && local &&
+			a.selectedEditorDocument() == helper && helper.debugGutter.execution == 2 &&
+			s.bindings.reports[helper.path][3].Verified
+	})
+	if len(p.docs.list) != 2 || p.docs.byPath(filepath.Join(d.activeSession().scienceRoot.resolved, "helper.R")) != nil {
+		t.Fatal("the same file was opened a second time")
+	}
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-linked-project.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.continueDebug(p)
+	wait("the end of the linked script", func() bool { return d.activeSession() == nil })
+	if !strings.Contains(strings.Join(d.output, ""), "result=21") {
+		t.Fatal("the original helper did not finish")
+	}
+}
