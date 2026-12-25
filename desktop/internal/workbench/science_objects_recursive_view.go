@@ -99,12 +99,18 @@ func (a *App) scienceObjectDescendantList(c ui.C, p *project) {
 }
 
 func (a *App) openScienceDescendant(p *project, target scienceDescendantTarget, op string, surface actionSurface) {
-	if a.project != p {
+	if a.closingProject || a.project != p {
 		return
 	}
 	if req, ok := target.request(p, op); ok {
 		a.performed("science.objects.open", surface)
 		a.sendScience(p, req)
+	}
+}
+
+func (a *App) useScienceDescendant(p *project, target scienceDescendantTarget, insert bool, surface actionSurface) {
+	if !a.closingProject && a.project == p && target.current(p) {
+		a.useScienceObjectReference(p, target.hit.row, insert, surface)
 	}
 }
 
@@ -117,11 +123,7 @@ func (a *App) scienceObjectDescendantRow(row ui.ListRow, p *project, page *scien
 		return p.remote == nil && !p.standalone && (editor == nil || !editor.CompositionActive())
 	}
 	use := func(insert bool, surface actionSurface) {
-		c.After(func() {
-			if a.project == p && target.current(p) {
-				a.useScienceObjectReference(p, hit.row, insert, surface)
-			}
-		})
+		c.After(func() { a.useScienceDescendant(p, target, insert, surface) })
 	}
 	open := func(op string, surface actionSurface) {
 		c.After(func() { a.openScienceDescendant(p, target, op, surface) })
@@ -130,7 +132,7 @@ func (a *App) scienceObjectDescendantRow(row ui.ListRow, p *project, page *scien
 	insertLabel := i18n.Shared(lang, "desktop.science.objects.insertExpression")
 	inspectLabel := i18n.Shared(lang, "desktop.science.panels.inspect")
 	tableLabel := i18n.Shared(lang, "desktop.science.panels.viewTable")
-	pending := v.findToken != 0
+	pending := a.closingProject || v.findToken != 0
 	disabled := pending || !target.canRead(p)
 	box := row.Element.Column().FillWidth().Height(55).PadX(8).PadY(4).Gap(1)
 	if row.Selected() {

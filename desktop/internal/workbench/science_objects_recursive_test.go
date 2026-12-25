@@ -307,6 +307,41 @@ func TestScienceObjectFindRecursiveRejectsStaleOpen(t *testing.T) {
 	}
 }
 
+func TestScienceObjectFindRecursiveIgnoresClosingProject(t *testing.T) {
+	h, s := scienceConsoleHarness(t)
+	a, p := h.app, h.app.project
+	if s.client == nil {
+		s.client = datasession.New(t.Context(), &integrations.R, p.root)
+		t.Cleanup(s.client.Close)
+	}
+	const draft = "result <- "
+	s.panels.prompt.SetText(draft)
+	v := prepareScienceRecursive(t, s)
+	page := v.descendants
+	page.filterRows(v.appliedFilter)
+	target := p.descendantTarget(page, page.rows[0])
+
+	// A result clicked before the close request can still be queued in
+	// c.After. Keep both the project and its session current until it runs.
+	p.tree.beginWrite()
+	closed := false
+	a.requestCloseProjectWithCancel(func() { closed = true }, nil)
+	if _, ok := target.request(p, "inspect"); !ok || !a.closingProject || a.project != p || closed {
+		t.Fatal("the close request did not leave a current result while waiting")
+	}
+	a.useScienceDescendant(p, target, true, surfaceContextMenu)
+	a.openScienceDescendant(p, target, "inspect", surfaceButton)
+	if s.busy || s.panels.prompt.Text() != draft {
+		t.Fatal("a late result action changed the draft or started an inspection")
+	}
+	a.closeScience(p)
+	p.tree.endWrite()
+	h.settleChain()
+	if !closed || a.project != nil || a.closingProject {
+		t.Fatal("the project did not close after its pending write")
+	}
+}
+
 func openScienceRecursivePreview(t *testing.T, h *harness, buttons bool) scienceDescendantTarget {
 	t.Helper()
 	a, p := h.app, h.app.project
