@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
@@ -141,6 +142,32 @@ func (a *App) debugInstructionMenu(c ui.C, row ui.Box, p *project, instruction c
 	})
 }
 
+// A generated R watch runs again in different frames. Keep the helpers
+// isolated from shadowing in the user's frame and copy only the binding,
+// as in the R session browser. substitute() on the original global frame
+// skips its bindings. A private copy can be examined without forcing a
+// delayed argument, including when its expression is still a call or name.
+func debugRLocalWatch(root string, fields ...string) string {
+	body := `v <- NULL; if(!base::bindingIsActive(n,e)) { ` +
+		`box <- new.env(parent=emptyenv()); .Internal(importIntoEnv(box,"item",e,n)); ` +
+		`v <- substitute(item,box); if(is.call(v)||is.symbol(v)) v <- NULL }`
+	args := `n=` + strconv.Quote(root) + `,e=base::environment()`
+	if len(fields) != 0 {
+		// A new owner may have an active environment member, duplicate
+		// labels or a custom [[ method. Only an exact, unique list position
+		// is safe. Even the names vector must not dispatch a comparison.
+		body += `; for(k in keys) { if(base::typeof(v)!="list") {v <- NULL; break}; ` +
+			`b <- base::attr(v,"names",exact=TRUE); if(is.object(b)||base::typeof(b)!="character") {v <- NULL; break}; ` +
+			`i <- which(b==k); if(length(i)!=1L) {v <- NULL; break}; v <- base::.subset2(v,i) }`
+		keys := make([]string, len(fields))
+		for i, key := range fields {
+			keys[i] = strconv.Quote(key)
+		}
+		args += `,keys=base::c(` + strings.Join(keys, ",") + `)`
+	}
+	return `base::eval(base::quote({` + body + `; v}),base::list(` + args + `),base::baseenv())`
+}
+
 // Ark omits evaluateName even for a local binding. A direct local can be
 // used as an R symbol. A child needs a verified owner and an exact key.
 func (d *debugState) variableExpressions(node *debugVarNode) (copyText, watch string) {
@@ -159,7 +186,7 @@ func (d *debugState) variableExpressions(node *debugVarNode) (copyText, watch st
 				// A watch also runs after changing frames. Without the
 				// explicit lookup R can silently return a global instead.
 				const frame = "base::environment()"
-				return scienceObjectRootIn(node.name, frame), scienceObjectLookup(node.name, frame)
+				return scienceObjectRootIn(node.name, frame), debugRLocalWatch(node.name)
 			}
 		}
 	}
@@ -168,13 +195,11 @@ func (d *debugState) variableExpressions(node *debugVarNode) (copyText, watch st
 		// Watches run repeatedly. Avoid partial matching, global fallback
 		// and dispatching a user-defined [[ method at any level.
 		const frame = "base::environment()"
-		copyText, watch = scienceObjectRootIn(path[0], frame), scienceObjectLookup(path[0], frame)
+		copyText = scienceObjectRootIn(path[0], frame)
 		for _, name := range path[1:] {
-			key := strconv.Quote(name)
-			copyText += "[[" + key + "]]"
-			watch = "base::.subset2(" + watch + ", " + key + ")"
+			copyText += "[[" + strconv.Quote(name) + "]]"
 		}
-		return copyText, watch
+		return copyText, debugRLocalWatch(path[0], path[1:]...)
 	}
 	return "", ""
 }

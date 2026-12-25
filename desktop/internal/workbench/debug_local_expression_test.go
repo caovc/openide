@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
@@ -28,7 +29,8 @@ func TestDebugRFieldExpressionsBelongToTheDisplayedObject(t *testing.T) {
 		copyText, watch := d.variableExpressions(field)
 		key := strconv.Quote(tc.child)
 		if copyText != scienceObjectRootIn(tc.parent, frame)+"[["+key+"]]" ||
-			watch != "base::.subset2("+scienceObjectLookup(tc.parent, frame)+", "+key+")" {
+			!strings.Contains(watch, `n=`+strconv.Quote(tc.parent)+`,e=base::environment(),keys=base::c(`+key+`)`) ||
+			!strings.Contains(watch, "base::.subset2(v,i)") {
 			t.Fatalf("incorrect expression for %q and %q: %q, %q", tc.parent, tc.child, copyText, watch)
 		}
 	}
@@ -74,7 +76,8 @@ func TestDebugRLocalExpressionsAreSymbols(t *testing.T) {
 	} {
 		node := &debugVarNode{name: tc.name, parentRef: 7, depth: 1}
 		copyText, watch := d.variableExpressions(node)
-		if copyText != tc.expected || watch != scienceObjectLookup(tc.name, "base::environment()") {
+		if copyText != tc.expected || !strings.Contains(watch, `n=`+strconv.Quote(tc.name)+`,e=base::environment()`) ||
+			!strings.Contains(watch, "base::bindingIsActive(n,e)") || strings.Contains(watch, "base::get(") {
 			t.Errorf("%q: copy %q, watch %q, want %q and a frame-local lookup", tc.name, copyText, watch, tc.expected)
 		}
 	}
@@ -115,7 +118,7 @@ func TestDebugRLocalExpressionsKeepManualWatches(t *testing.T) {
 		}
 		deliverInspection(h, p, req, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "42"}})
 	}
-	const lookup = `base::get("marker", envir = base::environment(), inherits = FALSE)`
+	lookup := debugRLocalWatch("marker")
 	d.vars.scopes = []*debugVarNode{{ref: 7, scope: true, locals: true}}
 	_, expression := d.variableExpressions(&debugVarNode{name: "marker", parentRef: 7, depth: 1})
 	a.addDebugWatchExpression(p, expression, "marker")
@@ -155,7 +158,7 @@ func TestDebugRNestedFieldRequiresVisibleUnambiguousAncestors(t *testing.T) {
 	table := add(fit, "result", "<data.frame>", 12)
 	key := add(table, "净 额", "<double>", 0)
 	const readable = `model[["拟合 甲"]][["result"]][["净 额"]]`
-	const watched = `base::.subset2(base::.subset2(base::.subset2(base::get("model", envir = base::environment(), inherits = FALSE), "拟合 甲"), "result"), "净 额")`
+	watched := debugRLocalWatch("model", "拟合 甲", "result", "净 额")
 	check := func(ok bool) {
 		t.Helper()
 		copyText, watch := d.variableExpressions(key)

@@ -245,7 +245,26 @@ outer <- function() {
   model <- list("拟合 甲" = structure(list(result = list("净 额 external" = 809)), class = "special"))
   inner()
 }
-run <- function() { outer() }
+touch <- function(...) { called <<- TRUE; list("净 额" = 999) }
+duplicate <- function() {
+  model <- list("拟合 甲" = list(result = list("净 额" = 809, "净 额" = 908)))
+  outer()
+}
+binding <- function() {
+  env <- new.env()
+  makeActiveBinding("result", touch, env)
+  model <- list("拟合 甲" = env)
+  duplicate()
+}
+active <- function() {
+  makeActiveBinding("model", touch, environment())
+  binding()
+}
+lazy <- function() {
+  delayedAssign("model", touch())
+  active()
+}
+run <- function() { lazy() }
 run()
 stopifnot(!called)
 cat("nested methods untouched")
@@ -298,10 +317,20 @@ cat("nested methods untouched")
 			t.Fatal(err)
 		}
 	}
-	a.selectDebugFrame(p, 1)
-	wait("no user method or partial match", func() bool { return entry.value == "NULL" && entry.failure == "" })
-	a.selectDebugFrame(p, 2)
+	for i, name := range []string{"outer", "duplicate", "binding", "active", "lazy"} {
+		frame := i + 1
+		if len(d.frames) <= frame || !strings.Contains(d.frames[frame].Name, name) {
+			t.Fatalf("missing %s frame in %+v", name, d.frames)
+		}
+		a.selectDebugFrame(p, frame)
+		wait("no dispatch or ambiguous lookup in "+name, func() bool {
+			return entry.pending == "" && entry.value == "NULL" && entry.failure == ""
+		})
+	}
+	a.selectDebugFrame(p, 6)
 	wait("no global fallback", func() bool { return entry.value == "" && entry.failure != "" })
+	a.selectDebugFrame(p, 7)
+	wait("the explicitly selected global frame", func() bool { return entry.value == "99" && entry.failure == "" })
 	a.selectDebugFrame(p, 0)
 	wait("the original frame", func() bool { return entry.value == "34" && entry.failure == "" })
 	a.continueDebug(p)
