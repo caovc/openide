@@ -14,6 +14,12 @@ import (
 )
 
 func TestDebugRCleanScriptReopenRechecksContentsBeforeBinding(t *testing.T) {
+	t.Run("tab", func(t *testing.T) { checkDebugRCleanScriptReopen(t, false) })
+	t.Run("editable preview", func(t *testing.T) { checkDebugRCleanScriptReopen(t, true) })
+}
+
+func checkDebugRCleanScriptReopen(t *testing.T, preview bool) {
+	t.Helper()
 	h, p, _ := deferredDebugInspections(t)
 	a, d := h.app, &p.debug
 	const source = "# résumé\nvalue <- 23\n"
@@ -38,10 +44,20 @@ func TestDebugRCleanScriptReopenRechecksContentsBeforeBinding(t *testing.T) {
 		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
 			t.Fatal(err)
 		}
+		if preview {
+			// A writable diff or Problems view can reopen the document
+			// before the editor asks for a tab.
+			a.openTablessDocument(p, path)
+			h.settleChain()
+			tabless := p.docs.byPath(path)
+			if tabless == nil || !tabless.tabless || s.bindings.scripts[path].closed != nil {
+				t.Fatal("the editable preview skipped source verification")
+			}
+		}
 		a.openFile(p, path)
 		h.settleChain()
 		next := p.docs.byPath(path)
-		if next == nil || next.id == doc.id {
+		if next == nil || next.id == doc.id || next.tabless {
 			t.Fatal("the file did not reopen in a new tab")
 		}
 		a.applyDebugGutter(p, next)

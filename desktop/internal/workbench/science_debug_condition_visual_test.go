@@ -181,3 +181,101 @@ caller()
 		t.Fatal("the finished session retained a condition or a value")
 	}
 }
+
+// Pause in a sourced function, edit its file and continue in the already
+// loaded copy. Only a rerun of the caller should execute the new helper.
+func TestVisualScienceDebugRSourcedBreakpointRerun(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	a.settings.DisableAutoSave = true
+	contextDoc := openAgentContextFile(t, h, "context.R", "seed <- 1\n")
+	helper := openAgentContextFile(t, h, "helper.R", `calc <- function(x) {
+  v <- x + 1
+  v * 3
+}
+`)
+	caller := openAgentContextFile(t, h, "caller.R", `source("context.R", keep.source = TRUE)
+source("helper.R")
+cat("first=", calc(5), "\n", sep = "")
+cat("second=", calc(8), "\n", sep = "")
+`)
+	d := &p.debug
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	a.openToolWindow(itemDebug)
+	wait("the caller and the R adapter", func() bool {
+		server, ok := a.semanticServer(caller)
+		return d.loaded && ok && server.isReady() && caller.sync.opened
+	})
+	edit := func(row int, value string) {
+		t.Helper()
+		const column = len("  v <- x + ")
+		if !helper.view.ApplyEdit(editorview.Edit{StartLine: row, EndLine: row, StartColumn: column, EndColumn: column + 1, Text: value}, true) || !helper.dirty() {
+			t.Fatal("expected an unsaved change in the helper")
+		}
+	}
+	a.toggleBreakpointAt(p, contextDoc.path, 1)
+	a.toggleBreakpointAt(p, helper.path, 3)
+	edit(1, "2")
+	if !a.debugScienceFile(p, caller) {
+		t.Fatal("could not start R debugging")
+	}
+	stopped := func(line int64, value string) {
+		t.Helper()
+		wait("a verified breakpoint in the helper with v = "+value, func() bool {
+			s := d.activeSession()
+			_, local := h.findPageHit("v = " + value)
+			return s != nil && local && d.state == "paused" && a.selectedEditorDocument() == helper &&
+				helper.debugGutter.execution == int(line-1) && s.bindings.reports[helper.path][line].Verified
+		})
+		raw, err := os.ReadFile(helper.path)
+		if err != nil || helper.dirty() || string(raw) != documentText(helper) || d.activeSession().sourceEdited(helper) {
+			t.Fatalf("the saved helper does not match the current run: %v", err)
+		}
+		// Ark 0.1.252 does not verify the other point under explicit
+		// keep.source. Leave that call and its status under Ark's control.
+		point := d.breakpoints[contextDoc.path][0]
+		if label, _ := a.breakpointStatus(p, contextDoc.path, point); label != h.shared("desktop.debug.breakpoint.pending") {
+			t.Fatalf("an unconfirmed source breakpoint changed state: %s", label)
+		}
+	}
+	finish := func(first, second string) {
+		t.Helper()
+		a.continueDebug(p)
+		wait("both calls to finish without another stop", func() bool { return d.activeSession() == nil })
+		output := strings.Join(d.output, "")
+		if !strings.Contains(output, "first="+first) || !strings.Contains(output, "second="+second) {
+			t.Fatalf("unexpected results from the two calls: %q", output)
+		}
+	}
+	stopped(3, "7")
+	if !helper.view.ApplyEdit(editorview.Edit{Text: "# shifted\n"}, true) {
+		t.Fatal("could not insert a line")
+	}
+	edit(2, "4")
+	if points := d.breakpoints[helper.path]; len(points) != 1 || points[0].line != 4 || !d.activeSession().sourceEdited(helper) ||
+		d.activeSession().sourceEdited(caller) || len(d.activeSession().bindings.reports[helper.path]) != 0 {
+		t.Fatal("the edit did not isolate the helper's relocated breakpoint")
+	}
+	finish("21", "30")
+	a.rerunDebug(p)
+	stopped(4, "9")
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-sourced-breakpoint.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.toggleBreakpointAt(p, helper.path, 4)
+	finish("27", "36")
+}

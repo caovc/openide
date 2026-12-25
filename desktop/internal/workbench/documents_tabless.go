@@ -92,6 +92,7 @@ func (a *App) addTablessDocument(p *project, path string, file tablessFile) *doc
 	d.encoding, d.hasBOM, d.diskBytes = file.read.encoding, file.read.hasBOM, file.read.disk
 	d.tabless = true
 	p.docs.list = append(p.docs.list, d)
+	a.reopenedDebugScript(p, d)
 	for _, t := range p.diffs.list {
 		if diffWritable(t) && t.documentPath(p) == path {
 			a.rebuildDiff(t)
