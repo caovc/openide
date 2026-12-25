@@ -65,9 +65,10 @@ type debugVarContainer struct {
 	planned bool
 	page    core.DebugVariablePageState
 	nodes   []*debugVarNode
-	// seen fingerprints the children already shown, so Core can count the new
-	// ones of a page and recognize an adapter that repeats one.
-	seen map[string]struct{}
+	// Index each fingerprint by its first displayed row. Identical R
+	// list elements in one result page are distinct, but an adapter
+	// can repeat earlier rows on a later page.
+	seen map[string]int
 	// Identical children can share a fingerprint. In that case a visible
 	// name alone is not sufficient to identify an unambiguous field.
 	omittedDuplicate bool
@@ -450,7 +451,7 @@ func (a *App) expandDebugNode(p *project, node *debugVarNode) {
 	node.expanded = true
 	p.debug.vars.version++
 	if node.container == nil {
-		node.container = &debugVarContainer{ref: node.ref, seen: make(map[string]struct{})}
+		node.container = &debugVarContainer{ref: node.ref, seen: make(map[string]int)}
 	}
 	a.loadDebugContainer(p, node)
 }
@@ -550,13 +551,15 @@ func (a *App) reduceDebugVariablePage(p *project, node *debugVarNode, requested 
 			}
 			container.page = next
 			if accept {
+				first := len(container.nodes)
 				for _, variable := range page {
 					key := debugVariableKey(variable.Name, variable.Value, variable.Type, variable.EvaluateName, variable.VariablesReference)
-					if _, known := container.seen[key]; known {
+					if index, known := container.seen[key]; !known {
+						container.seen[key] = len(container.nodes)
+					} else if node.resultOf == nil || index < first {
 						container.omittedDuplicate = true
 						continue
 					}
-					container.seen[key] = struct{}{}
 					container.nodes = append(container.nodes, &debugVarNode{
 						name: variable.Name, value: variable.Value, typeName: variable.Type, evaluateName: variable.EvaluateName,
 						ref: variable.VariablesReference, named: variable.NamedVariables, indexed: variable.IndexedVariables,

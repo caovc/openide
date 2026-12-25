@@ -435,7 +435,7 @@ inside()
 		t.Fatal("could not start R debugging")
 	}
 	wait("the initial counter", func() bool { return visible("calls = 0") })
-	const expression = `calls <- calls + 1; list("拟 合" = data.frame("净 额" = 85, check.names=FALSE), other = 42)`
+	const expression = `calls <- calls + 1; list("拟 合" = data.frame("净 额" = 85, check.names=FALSE), x=1, x=1, other = 42)`
 	clickPausedDebugControl(t, h, debugEvaluateLabel(a))
 	h.typeText(expression)
 	h.key(gfx.KeyEnter)
@@ -451,6 +451,11 @@ inside()
 		wait("the returned field "+child, func() bool { return visible(child) })
 	}
 	expand(label, "拟 合 = <data.frame>")
+	children := d.vars.evaluation.container.nodes
+	if len(children) != 4 || children[1].name != "x" || children[2].name != "x" ||
+		children[1].value != "1" || children[2].value != "1" || children[3].name != "other" {
+		t.Fatalf("Ark list slots were lost or reordered: %v", children)
+	}
 	expand("拟 合 = <data.frame>", "净 额 = 85")
 	for name := range d.localNames {
 		if name == "拟 合" || name == "净 额" || name == "other" {

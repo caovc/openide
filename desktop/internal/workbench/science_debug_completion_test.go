@@ -597,7 +597,7 @@ func TestDebugREvaluationPagesAreReadOnlyAndBoundToOneResult(t *testing.T) {
 	d.watch.input = "readOnce()"
 	a.evaluateDebugInput(p)
 	deliverInspection(h, p, k.request(t, h, "evaluate"), core.DebugOperationResult{
-		Kind: "evaluate", Variable: &core.DebugVariable{Value: "<list>", VariablesReference: 5, NamedVariables: debugVariablePageSize + 1},
+		Kind: "evaluate", Variable: &core.DebugVariable{Value: "<list>", VariablesReference: 5, NamedVariables: debugVariablePageSize + 2},
 	})
 	refresh()
 	root := d.vars.evaluation
@@ -614,12 +614,16 @@ func TestDebugREvaluationPagesAreReadOnlyAndBoundToOneResult(t *testing.T) {
 	for i := range page {
 		page[i] = core.DebugVariable{Name: "item" + strconv.Itoa(i), Value: "7", EvaluateName: "readOnce()"}
 	}
+	page[1] = page[0] // two indistinguishable but separate list slots
 	deliverInspection(h, p, read, core.DebugOperationResult{Kind: "variables", Variables: page})
 	h.settleChain()
 	if n := len(root.container.nodes); n != len(page) || root.container.complete {
 		t.Fatalf("result contains %d entries and complete=%t", n, root.container.complete)
 	}
 	child := root.container.nodes[0]
+	if next := root.container.nodes[1]; child == next || child.name != next.name || child.value != next.value {
+		t.Fatal("an identical sibling in one result page was lost")
+	}
 	// The result even reuses the reference reported for Locals. Neither
 	// that coincidence nor an evaluateName permits replaying the call.
 	if copyText, watch := d.variableExpressions(a.language(), child); copyText != "" || watch != "" ||
@@ -632,13 +636,13 @@ func TestDebugREvaluationPagesAreReadOnlyAndBoundToOneResult(t *testing.T) {
 	}
 	a.chooseDebugVariable(p, root.container.status)
 	last := inspect()
-	if last.Start == nil || *last.Start != debugVariablePageSize || last.Count == nil || *last.Count != 1 {
+	if last.Start == nil || *last.Start != debugVariablePageSize || last.Count == nil || *last.Count != 2 {
 		t.Fatalf("wrong final result page: %+v", last)
 	}
-	deliverInspection(h, p, last, core.DebugOperationResult{Kind: "variables", Variables: []core.DebugVariable{{Name: "last", Value: "9"}}})
+	deliverInspection(h, p, last, core.DebugOperationResult{Kind: "variables", Variables: []core.DebugVariable{page[0], {Name: "last", Value: "9"}}})
 	h.settleChain()
-	if !root.container.complete || len(root.container.nodes) != debugVariablePageSize+1 {
-		t.Fatal("last item of the result was lost")
+	if !root.container.complete || len(root.container.nodes) != debugVariablePageSize+1 || root.container.nodes[debugVariablePageSize].name != "last" {
+		t.Fatal("the final page repeated an earlier row or lost the new row")
 	}
 	// Refreshing the frame must not replay the expression. An old page
 	// cannot reappear even when another evaluation uses the same text.
