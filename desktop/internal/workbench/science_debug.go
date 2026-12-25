@@ -75,6 +75,21 @@ func (a *App) checkScienceDebugTarget(p *project, start debugStart) bool {
 		return a.project == p && !a.closingProject && p.root == root && p.trust.allowed() && p.trust.revision == revision &&
 			p.debug.generation == generation && p.debug.activeSession() == nil && p.docs.byPath(start.targetPath) == target
 	}
+	finish := func(workspace *scienceDebugRoot) {
+		p.debug.preparing = false
+		if !current() {
+			return
+		}
+		if workspace == nil {
+			p.debug.failure = i18n.Shared(a.language(), "desktop.science.debug.scriptRequired")
+			return
+		}
+		if target != nil && (target.saving || target.dirty() || target.conflicted || target.editorComposing()) {
+			return
+		}
+		start.scienceRoot = workspace
+		a.beginDebug(p, start)
+	}
 	p.debug.preparing = true
 	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
 		workspace := resolveScienceDebugScript(root, start.targetPath)
@@ -85,16 +100,28 @@ func (a *App) checkScienceDebugTarget(p *project, start debugStart) bool {
 				return
 			}
 			if !valid {
-				p.debug.preparing = false
-				p.debug.failure = i18n.Shared(a.language(), "desktop.science.debug.scriptRequired")
+				finish(nil)
+				return
+			}
+			if !a.projectHasPendingWrites(p) {
+				finish(workspace)
 				return
 			}
 			a.saveDebugDocuments(p, func(ok bool) {
-				p.debug.preparing = false
-				if ok && current() {
-					start.scienceRoot = workspace
-					a.beginDebug(p, start)
+				if !ok || !current() {
+					p.debug.preparing = false
+					return
 				}
+				// A save may replace the script atomically. Its resolved name
+				// and the containing workspace must still match the request.
+				a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
+					after := resolveScienceDebugScript(root, start.targetPath)
+					if after == nil || after.resolved != workspace.resolved || after.script != workspace.script ||
+						!os.SameFile(after.info, workspace.info) || ctx.Err() != nil {
+						after = nil
+					}
+					return func(*App) { finish(after) }
+				})
 			})
 		}
 	})
@@ -105,8 +132,8 @@ func (a *App) checkScienceDebugTarget(p *project, start debugStart) bool {
 // while the editor keeps the path chosen by the user. Only the workspace
 // verified for this launch can relate those two names.
 type scienceDebugRoot struct {
-	path, resolved string
-	info           os.FileInfo
+	path, resolved, script string
+	info                   os.FileInfo
 }
 
 func resolveScienceDebugScript(root, script string) *scienceDebugRoot {
@@ -133,7 +160,7 @@ func resolveScienceDebugScript(root, script string) *scienceDebugRoot {
 	if err != nil || !info.Mode().IsRegular() {
 		return nil
 	}
-	return &scienceDebugRoot{path: root, resolved: base, info: dir}
+	return &scienceDebugRoot{path: root, resolved: base, script: target, info: dir}
 }
 
 // The debugger owns a separate R process, even when no interactive

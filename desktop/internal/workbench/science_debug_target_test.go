@@ -165,3 +165,71 @@ func TestScienceDebugKeepsOriginalRequestThroughPendingSave(t *testing.T) {
 		})
 	}
 }
+
+// A rerun can have a closed script and wait on a completely different
+// document. Neither a workspace link nor the script link can redirect it.
+func TestScienceDebugRechecksLinksAfterPendingSave(t *testing.T) {
+	for _, change := range []string{"workspace", "script"} {
+		t.Run(change, func(t *testing.T) {
+			workspace, other := t.TempDir(), t.TempDir()
+			alias := filepath.Join(t.TempDir(), "linked")
+			if err := os.Symlink(workspace, alias); err != nil {
+				t.Skipf("directory links unavailable: %v", err)
+			}
+			for _, dir := range []string{workspace, other} {
+				for _, name := range []string{"one.R", "two.R"} {
+					if err := os.WriteFile(filepath.Join(dir, name), []byte("print(1)\n"), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := os.Symlink("one.R", filepath.Join(dir, "main.R")); err != nil {
+					t.Skipf("file links unavailable: %v", err)
+				}
+			}
+			h := newHarness(t, &testKernel{Client: core.NewClient()})
+			h.open(alias)
+			a, p := h.app, h.app.project
+			a.settings.DisableAutoSave = true
+			note := openAgentContextFile(t, h, "notes.txt", "original\n")
+			if !note.view.ApplyEdit(editorview.Edit{Text: "new\n"}, true) {
+				t.Fatal("edit refused")
+			}
+			// Keep the edited note identical in both places so the normal
+			// post-save content check cannot mask a launch against the wrong root.
+			if err := os.WriteFile(filepath.Join(other, "notes.txt"), []byte(documentText(note)), 0600); err != nil {
+				t.Fatal(err)
+			}
+			written, blocked := make(chan struct{}), make(chan struct{})
+			release := sync.OnceFunc(func() { close(blocked) })
+			defer release()
+			write := a.documentWriter
+			a.documentWriter = func(path string, data, expected []byte) error {
+				err := write(path, data, expected)
+				close(written)
+				<-blocked
+				return err
+			}
+			start := debugStart{request: "launch", targetPath: filepath.Join(alias, "main.R"),
+				adapter: debugAdapter{Declaration: pluginservice.DebugAdapterDeclaration{AdapterID: integrations.R.DebugAdapterID}}}
+			previous := p.debug.generation
+			a.saveAndBeginDebug(p, start)
+			awaitValueWithin(t, h, 10*time.Second, written, "the pending save callback")
+			link, target := alias, other
+			if change == "script" {
+				link, target = start.targetPath, "two.R"
+			}
+			if err := os.Rename(link, link+".old"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, link); err != nil {
+				t.Fatal(err)
+			}
+			release()
+			h.settleChain()
+			if note.dirty() || p.debug.preparing || p.debug.generation != previous || p.debug.activeSession() != nil ||
+				p.debug.failure != h.shared("desktop.science.debug.scriptRequired") {
+				t.Fatalf("a pending save allowed a different %s or left the debugger busy: %q", change, p.debug.failure)
+			}
+		})
+	}
+}
