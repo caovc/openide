@@ -544,6 +544,68 @@ func TestDebugResumeWaitsForDataBreakpointIdentity(t *testing.T) {
 	}
 }
 
+func TestDebugRemovingDataBreakpointSupersedesEarlierLookups(t *testing.T) {
+	for _, scenario := range []string{"same", "other", "request again"} {
+		t.Run(scenario, func(t *testing.T) {
+			h, p, _ := deferredDebugInspections(t)
+			a, d := h.app, &p.debug
+			s := d.activeSession()
+			k := &dataBreakpointOrderKernel{Kernel: a.kernel, requests: map[string]string{}}
+			a.kernel = k
+			d.capabilities = &core.DebugCapabilities{SupportsDataBreakpoints: true}
+			a.requestDataBreakpoint(p, "first", 3)
+			a.requestDataBreakpoint(p, "second", 3)
+			a.continueDebug(p)
+			h.settle()
+			reply := func(name, id string) {
+				t.Helper()
+				deliverInspection(h, p, core.DebugInspectRequest{OperationID: k.requests[name]}, core.DebugOperationResult{
+					Kind: "dataBreakpointInfo", DataID: id, Description: name, CanPersist: true,
+				})
+				h.settleChain()
+			}
+			reply("second", "B")
+			a.removeDataBreakpoint(p, 0)
+			h.settleChain()
+			if len(k.sentIDs) != 2 || !slices.Equal(k.sentIDs[0], []string{s.id, "B"}) || !slices.Equal(k.sentIDs[1], []string{s.id}) ||
+				len(k.resumed) != 0 || d.queuedResume == nil || s.breakpointWrites != 1 {
+				t.Fatalf("removal lost the remaining lookup: sent=%v resumed=%v", k.sentIDs, k.resumed)
+			}
+			wantID, wantLabel := "", ""
+			switch scenario {
+			case "other":
+				reply("first", "A")
+				wantID, wantLabel = "A", "first"
+			case "request again":
+				a.requestDataBreakpoint(p, "new", 3)
+				h.settle()
+				reply("first", "B")
+				if len(d.dataBreakpoints) != 0 || len(k.resumed) != 0 {
+					t.Fatal("an old lookup superseded a more recent request")
+				}
+				reply("new", "B")
+				wantID, wantLabel = "B", "new"
+			default:
+				reply("first", "B")
+			}
+			wantSet := []string{s.id}
+			if wantID != "" {
+				wantSet = append(wantSet, wantID)
+			}
+			writes := 1 + len(wantSet)
+			if len(k.sentIDs) != writes || !slices.Equal(k.sentIDs[writes-1], wantSet) || !slices.Equal(k.resumed, []int{writes}) ||
+				s.breakpointWrites != 0 || d.queuedResume != nil || len(s.removedDataIDs) != 0 {
+				t.Fatalf("wrong replacement order: sent=%v resumed=%v", k.sentIDs, k.resumed)
+			}
+			for _, points := range [][]debugDataBreakpoint{d.dataBreakpoints, d.savedDataBreakpoints[s.dataOwner()]} {
+				if len(points) != len(wantSet)-1 || len(points) > 0 && (points[0].DataID != wantID || points[0].Label != wantLabel) {
+					t.Fatalf("unexpected live or saved points: %+v", points)
+				}
+			}
+		})
+	}
+}
+
 func TestDebugDataBreakpointsStayWithTheirResolvingSession(t *testing.T) {
 	for _, id := range []string{"same", "other"} {
 		t.Run(id, func(t *testing.T) {

@@ -330,6 +330,9 @@ type debugSession struct {
 	muted atomic.Bool
 	// Includes a pending data breakpoint lookup until its replacement is queued.
 	breakpointWrites int
+	// Last inspection sequence at removal, only while lookups can be
+	// outstanding. Like breakpointWrites, owned by the window thread.
+	removedDataIDs map[string]uint64
 	// Each kind replaces its own set, independently of the others.
 	exceptionRevision, functionRevision, instructionRevision, dataRevision atomic.Uint64
 	// Each source has its own latest replacement, including an empty set.
@@ -825,6 +828,9 @@ func (a *App) writeDebugBreakpoints(p *project, session *debugSession, change fu
 
 func (a *App) finishDebugBreakpointChange(p *project, session *debugSession, ok bool) {
 	session.breakpointWrites--
+	if session.breakpointWrites == 0 {
+		session.removedDataIDs = nil
+	}
 	d := &p.debug
 	if d.activeSession() != session || d.queuedResume == nil {
 		return

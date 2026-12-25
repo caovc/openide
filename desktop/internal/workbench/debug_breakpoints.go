@@ -343,6 +343,10 @@ func (a *App) requestDataBreakpoint(p *project, name string, variablesReference 
 	// Continuing before dataBreakpointInfo returns invalidates the variable
 	// reference. Hand off to the actual write before releasing this lookup.
 	s := p.debug.activeSession()
+	// The adapter may give two different bindings the same opaque ID.
+	// Remember the sequence before this inspection so a later removal
+	// overrides its answer, without blocking a fresh user request.
+	before := p.debug.vars.sequence
 	s.breakpointWrites++
 	discard := func() { a.finishDebugBreakpointChange(p, s, false) }
 	a.debugOperation(p, "dataBreakpointInfo", func(ctx context.Context, session *debugSession, operationID string) (core.DebugUpdate, error) {
@@ -359,7 +363,9 @@ func (a *App) requestDataBreakpoint(p *project, name string, variablesReference 
 			a.notifyError(a.text.Debug.Breakpoint.DataUnavailable)
 			return
 		}
-		a.addDataBreakpoint(p, result)
+		if s.removedDataIDs[result.DataID] <= before {
+			a.addDataBreakpoint(p, result)
+		}
 		a.finishDebugBreakpointChange(p, s, true)
 	}})
 }
@@ -389,10 +395,18 @@ func (a *App) addDataBreakpoint(p *project, result core.DebugOperationResult) {
 
 // removeDataBreakpoint drops one data breakpoint and sends the rest.
 func (a *App) removeDataBreakpoint(p *project, index int) {
-	if p.debug.activeSession() == nil || index < 0 || index >= len(p.debug.dataBreakpoints) {
+	s := p.debug.activeSession()
+	if s == nil || index < 0 || index >= len(p.debug.dataBreakpoints) {
 		return
 	}
-	p.debug.saveDataBreakpoint(p.debug.dataBreakpoints[index], true)
+	point := p.debug.dataBreakpoints[index]
+	if s.breakpointWrites > 0 {
+		if s.removedDataIDs == nil {
+			s.removedDataIDs = make(map[string]uint64)
+		}
+		s.removedDataIDs[point.DataID] = p.debug.vars.sequence
+	}
+	p.debug.saveDataBreakpoint(point, true)
 	p.debug.dataBreakpoints = slices.Delete(p.debug.dataBreakpoints, index, index+1)
 	a.sendDataBreakpoints(p)
 }
