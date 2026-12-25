@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
@@ -11,6 +12,7 @@ import (
 func TestScienceHistoryNarrowDock(t *testing.T) {
 	h, s := scienceConsoleHarness(t)
 	a, p := h.app, h.app.project
+	s.panels.remember("head(mtcars)")
 	s.panels.remember("summary(iris)")
 	a.selectScienceTool(p, itemScienceHelp)
 	a.layout.right = shellPanelMin
@@ -25,16 +27,41 @@ func TestScienceHistoryNarrowDock(t *testing.T) {
 	a.reduceChrome(core.MoveChrome(itemScienceHistory, core.ZoneRightBottom, ""))
 	a.selectScienceTool(p, itemScienceHistory)
 	h.settleChain()
-	previous := h.hitLabeled(h.shared("desktop.science.console.historySearch"))
-	if previous.Width < 48 {
-		t.Fatalf("history search too narrow: %+v", previous)
+	field := h.shared("desktop.science.console.historySearch")
+	h.clickLabeled(field)
+	h.typeText("iris")
+	h.settleChain()
+	search := h.hitLabeled(field)
+	reset := h.hitLabeled(h.shared("desktop.science.history.clearSearch"))
+	if search.Width < 100 || reset.Width != shellHideSize || search.X+search.Width > reset.X ||
+		reset.Y > center(search).Y || reset.Y+reset.Height < center(search).Y ||
+		s.panels.historyPane.query != "iris" || len(s.panels.historyPane.depths) != 1 {
+		t.Fatalf("typed history filter clipped or ineffective: search=%+v reset=%+v", search, reset)
 	}
+	var textWidth float32
+	snapshot := h.driver.Snapshot()
+	for i, hit := range snapshot.Hits {
+		if hit.Role == gfx.RoleTextField && hit.Label == field {
+			if geometry, ok := snapshot.HitTextAt(i); ok {
+				textWidth = geometry.Bounds.Width
+			}
+		}
+	}
+	if textWidth < 56 {
+		t.Fatalf("no room for the entered history query: %v", textWidth)
+	}
+	var previous gfx.Rect
 	for _, key := range []string{"loadFile", "saveFile", "clear"} {
 		button := h.hitLabeled(h.shared("desktop.science.history." + key))
-		if button.Width != shellHideSize || previous.X+previous.Width > button.X {
+		if button.Y < search.Y+search.Height || button.Width != shellHideSize || previous.X+previous.Width > button.X {
 			t.Fatalf("history file action %s overlaps or was clipped, %+v after %+v", key, button, previous)
 		}
 		previous = button
+	}
+	h.click(center(reset))
+	h.settleChain()
+	if s.panels.historyPane.query != "" || len(s.panels.historyPane.depths) != 2 || !slices.Equal(s.panels.history, []string{"head(mtcars)", "summary(iris)"}) {
+		t.Fatal("clearing a search must restore the whole history")
 	}
 	previous = gfx.Rect{}
 	for _, key := range []string{"recall", "insert", "copy", "run"} {

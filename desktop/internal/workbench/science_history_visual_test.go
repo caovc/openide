@@ -33,10 +33,19 @@ func TestVisualScienceHistory(t *testing.T) {
 			h.app.layout.right = shellPanelMin
 			h.app.reduceChrome(core.MoveChrome(itemScienceHistory, core.ZoneRightBottom, ""))
 			h.app.selectScienceTool(p, itemScienceHistory)
+			h.redraw()
 			h.settleChain()
 			if err := window.Screenshot(filepath.Join(dir, "science-history-narrow-"+mode.theme+"-"+mode.lang+".png")); err != nil {
 				t.Fatal(err)
 			}
+			h.clickShared("desktop.science.console.historySearch")
+			h.typeText("iris")
+			h.settleChain()
+			if err := window.Screenshot(filepath.Join(dir, "science-history-search-"+mode.theme+"-"+mode.lang+".png")); err != nil {
+				t.Fatal(err)
+			}
+			h.clickShared("desktop.science.history.clearSearch")
+			h.settleChain()
 			path := filepath.Join(p.root, ".Rhistory")
 			if err := os.WriteFile(path, []byte("z <- 18\nsummary(z)\n"), 0600); err != nil {
 				t.Fatal(err)

@@ -44,6 +44,13 @@
       ]
     },
     {
+      "id": "desktop.science.history.clearSearch",
+      "description": "Clear the history search field without removing any commands",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
       "id": "desktop.science.history.clear",
       "description": "Clear history",
       "platforms": [
@@ -73,6 +80,7 @@
       "desktop.science.history.insert": "Insert at cursor",
       "desktop.science.history.run": "Run selected command",
       "desktop.science.history.copy": "Copy selected command",
+      "desktop.science.history.clearSearch": "Clear history search",
       "desktop.science.history.clear": "Clear history",
       "desktop.science.history.confirm": "Clear all commands from this project's R console history? Your current draft will be kept.",
       "desktop.science.history.preview": "Selected command"
@@ -84,6 +92,7 @@
       "desktop.science.history.insert": "插入光标处",
       "desktop.science.history.run": "运行所选命令",
       "desktop.science.history.copy": "复制所选命令",
+      "desktop.science.history.clearSearch": "清除历史搜索条件",
       "desktop.science.history.clear": "清空历史",
       "desktop.science.history.confirm": "清空此项目的 R 控制台全部历史命令？当前草稿将保留。",
       "desktop.science.history.preview": "所选命令"

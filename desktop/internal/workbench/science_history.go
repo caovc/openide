@@ -114,20 +114,31 @@ func (a *App) drawScienceHistory(c ui.C, p *project) {
 	h := &v.historyPane
 	clearLabel := i18n.Shared(lang, "desktop.science.history.clear")
 	ui.Container(c.Part("history")).Fill().Clip().Background(a.colors.Editor).Children(func() {
-		ui.Row(c.Part("filter-bar")).FillWidth().Height(logToolbarHeight).Shrink(0).PadX(8).Items(ui.Center).Gap(4).Children(func() {
-			search := i18n.Shared(lang, "desktop.science.console.historySearch")
-			ui.TextField(c.Part("filter"), &h.query, search, search).Icon(icons.Search).Tooltip(search).Width(360).MinWidth(0).Shrink(1)
-			if h.query != "" {
-				if _, clicked := a.toolIconButton(c.Part("reset"), i18n.Shared(lang, "ui.clear"), icons.X, false, false); clicked {
-					h.query = ""
-				}
-			}
+		// The reset button appears only after typing. Reserve its footprint
+		// when deciding whether file actions can share the search row.
+		stacked := !c.AtLeast(ui.Width(228))
+		actions := func() {
 			ui.Spacer(c)
 			a.historyFileButtons(c, p)
 			if _, clicked := a.toolIconButton(c.Part("clear"), clearLabel, icons.Eraser, false, !v.canClearHistory()); clicked {
 				h.confirming = true
 			}
+		}
+		ui.Row(c.Part("filter-bar")).FillWidth().Height(logToolbarHeight).Shrink(0).PadX(8).Items(ui.Center).Gap(4).Children(func() {
+			search := i18n.Shared(lang, "desktop.science.console.historySearch")
+			ui.TextField(c.Part("filter"), &h.query, search, search).Icon(icons.Search).Tooltip(search).Width(360).MinWidth(0).Shrink(1)
+			if h.query != "" {
+				if _, clicked := a.toolIconButton(c.Part("reset"), i18n.Shared(lang, "desktop.science.history.clearSearch"), icons.X, false, false); clicked {
+					h.query = ""
+				}
+			}
+			if !stacked {
+				actions()
+			}
 		})
+		if stacked {
+			ui.Row(c.Part("history-files")).FillWidth().Height(logToolbarHeight).Shrink(0).PadX(8).Items(ui.Center).Gap(4).Children(actions)
+		}
 		ui.Divider(c)
 		h.filter(v.history)
 		if len(h.depths) == 0 {
