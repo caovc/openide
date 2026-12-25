@@ -531,6 +531,17 @@ func TestVisualScienceDebugRConflictingSourcePaths(t *testing.T) {
 	}
 	clickPausedDebugControl(t, h, h.shared("native.viewBreakpoints"))
 	wait("the conflicting file in the breakpoint list", func() bool { return h.showsWrapped(message) || h.showsFitted(message) })
+	row := h.pageHit("src name.R:3")
+	var fullName bool
+	for _, label := range h.driver.Snapshot().Labels {
+		at := center(label.Bounds)
+		if label.Value == "src name.R" && pointInRect(row.Bounds, at.X, at.Y) {
+			fullName = true
+		}
+	}
+	if !fullName || !strings.HasPrefix(row.Hint, "src name.R:3\n") || !strings.Contains(row.Hint, message) {
+		t.Fatalf("the conflict warning obscured the affected script: %q", row.Hint)
+	}
 	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			t.Fatal(err)

@@ -450,7 +450,8 @@ func (a *App) debugBreakpoints(c ui.C, p *project) {
 			spec := rows[row.Index]
 			status, tint := a.breakpointStatus(p, spec.path, spec.breakpoint)
 			hint := t.RemoveBreakpoint
-			if status == "" && d.muted && (debugBreakpointEdit{path: spec.path}).usesArk(p) {
+			ark := (debugBreakpointEdit{path: spec.path}).usesArk(p)
+			if status == "" && d.muted && ark {
 				status = i18n.Shared(a.language(), "desktop.debug.breakpoint.muted")
 				tint = a.colors.Subtle
 			}
@@ -461,7 +462,7 @@ func (a *App) debugBreakpoints(c ui.C, p *project) {
 				})
 			}
 			hint = a.debugBreakpointDetails(p, spec.path, spec.breakpoint, hint)
-			if spec.short != "" {
+			if spec.short != "" || ark && status != "" {
 				hint = list.Label(row.Index) + "\n" + hint
 			}
 			row.Element.Height(debugRowHeight).PadX(10).Items(ui.Center).Gap(6).Tooltip(hint).
@@ -475,7 +476,12 @@ func (a *App) debugBreakpoints(c ui.C, p *project) {
 			if spec.short != "" {
 				debugSourceCaption(row.C, spec.file, spec.short, 260, a.colors.Text)
 			} else {
-				ui.Text(row.C, spec.file).MinWidth(0).Shrink(1).FontSize(12.5).Color(a.colors.Text).Ellipsis()
+				name := ui.Text(row.C, spec.file).MinWidth(0).Shrink(1).FontSize(12.5).Color(a.colors.Text).Ellipsis()
+				if ark && status != "" {
+					// The warning can itself name another R script. Keep
+					// the affected file legible beside that long message.
+					name.MinWidth(min(180, c.Canvas().TextWidth(spec.file, 12.5)+1))
+				}
 			}
 			ui.Text(row.C, ":"+strconv.FormatInt(spec.breakpoint.line, 10)).Shrink(0).FontSize(11.5).Color(a.colors.Subtle)
 			if marker := breakpointMarker(spec.breakpoint, t.Breakpoint.Conditional, t.Breakpoint.LogPoint); marker != "" {
@@ -484,7 +490,7 @@ func (a *App) debugBreakpoints(c ui.C, p *project) {
 			if status != "" {
 				label := ui.Text(row.C, status).Grow(1).MinWidth(0).Shrink(1).TextEnd().
 					FontSize(a.theme.Metrics.FontSizeS).Color(tint).Ellipsis().EllipsisTooltip(true)
-				if spec.short != "" {
+				if spec.short != "" || ark {
 					label.MinWidth(80)
 				}
 			}
