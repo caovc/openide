@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf16"
 )
 
 // Exercise the packaged stdio executable and a real Ark installation. The
@@ -90,7 +91,7 @@ func TestConsoleArkReattachIntegration(t *testing.T) {
 	}
 	send(`{"id":1,"op":"start"}`)
 	receive(1, true)
-	send(`{"id":2,"op":"execute","code":"stopifnot(interactive(), !nzchar(Sys.getenv('OPENIDE_REPLY_PREFIX'))); ark_reattach_7159 <- 41L; cat(Sys.getpid())"}`)
+	send(`{"id":2,"op":"execute","code":"stopifnot(interactive(), !nzchar(Sys.getenv('OPENIDE_REPLY_PREFIX'))); ark_reattach_7159 <- 41L; score <- as.function(c(list(数据 = 1), setNames(as.list(rep(0, 60)), paste0('amount_', 1:60)), list(净额 = FALSE, quote(NULL)))); cat(Sys.getpid())"}`)
 	pid := receive(2, true)["output"]
 	if pid == nil || pid == "" {
 		t.Fatal("missing kernel PID")
@@ -193,7 +194,34 @@ func consoleLSPCompletion(t *testing.T, in io.Writer, out *bufio.Reader) {
 	if !found {
 		t.Fatal("Ark did not complete the live console variable")
 	}
-	send(`{"jsonrpc":"2.0","id":3,"method":"shutdown"}`)
-	response(3)
+	// The named argument follows >800 characters of formals. Its original
+	// byte offsets exceed the full UTF-16 label, even before Core bounds it.
+	send(`{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"untitled:ark-session.R","version":2},"contentChanges":[{"text":"score(数据 = 1, 净额 = TRUE)"}]}}`)
+	send(`{"jsonrpc":"2.0","id":3,"method":"textDocument/signatureHelp","params":{"textDocument":{"uri":"untitled:ark-session.R"},"position":{"line":0,"character":19}}}`)
+	var help struct {
+		ActiveParameter int
+		Signatures      []struct {
+			Label           string
+			Parameters      []struct{ Label [2]int }
+			ActiveParameter *int
+		}
+	}
+	if err := json.Unmarshal(response(3), &help); err != nil || len(help.Signatures) != 1 {
+		t.Fatalf("missing long signature: %v", err)
+	}
+	sig := help.Signatures[0]
+	index := help.ActiveParameter
+	if sig.ActiveParameter != nil {
+		index = *sig.ActiveParameter
+	}
+	if index < 0 || index >= len(sig.Parameters) || !strings.HasPrefix(sig.Label, "score(") || !strings.Contains(sig.Label, "…") || len([]rune(sig.Label)) > signatureLabelLimit {
+		t.Fatalf("unexpected bounded signature: %s (active %d)", sig.Label, index)
+	}
+	pair, units := sig.Parameters[index].Label, utf16.Encode([]rune(sig.Label))
+	if pair[0] < 0 || pair[0] >= pair[1] || pair[1] > len(units) || string(utf16.Decode(units[pair[0]:pair[1]])) != "净额 = FALSE" {
+		t.Fatalf("wrong UTF-16 argument at %v: %s", pair, sig.Label)
+	}
+	send(`{"jsonrpc":"2.0","id":4,"method":"shutdown"}`)
+	response(4)
 	send(`{"jsonrpc":"2.0","method":"exit"}`)
 }

@@ -7,13 +7,19 @@ references, rename, symbols and folding, subject to the editor’s LSP support.
 For R Markdown and Quarto, the language plugin does not provide whole-document LSP support.
 The workbench highlights R chunks and runs them in the active or a dedicated Ark session.
 
+The adapter in 0.2.7 accounts for the UTF-8 byte offsets that Ark 0.1.252
+uses in parameter labels. It converts matching signature replies to UTF-16
+and, when necessary, keeps the active parameter and its documentation
+within the editor’s length limits. This works in an attached console and
+in a standalone language server. Other replies retain their original bytes.
+
 ## Build and install
 
 Packaged OpenIDE includes this plugin. The first launch installs it into the
 user plugin directory. OpenIDE applies newer bundled patches to its own
 enabled, unmodified installation when the requested permissions and program
 declarations stay within the previous approval. Manual installs, disabled
-or removed plugins and competing R providers take precedence. The console requires the verified plugin included with this build (0.2.6).
+or removed plugins and competing R providers take precedence. The console requires the verified plugin included with this build (0.2.7).
 A manual install must match the bundled files. For a development build, run
 `./scripts/desktop/with-ark.sh run -tags dev ./cmd/openide` at the repo root.
 

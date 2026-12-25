@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -183,11 +182,11 @@ func (s session) shutdown(port uint16, process *os.Process, done <-chan int) {
 	<-done
 }
 
-// Preserve JSON-RPC framing, IDs, server requests and all future methods.
 func forward(ctx context.Context, conn net.Conn) error {
+	var signatures signatureTransport
 	ended := make(chan error, 2)
-	go func() { _, err := io.Copy(conn, os.Stdin); ended <- err }()
-	go func() { _, err := io.Copy(os.Stdout, conn); ended <- err }()
+	go func() { ended <- signatures.copyFrames(conn, os.Stdin, true) }()
+	go func() { ended <- signatures.copyFrames(os.Stdout, conn, false) }()
 	select {
 	case <-ctx.Done():
 		return errors.New("Ark stopped")
