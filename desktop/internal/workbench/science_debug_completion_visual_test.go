@@ -557,6 +557,62 @@ func TestVisualScienceDebugREvaluateSelection(t *testing.T) {
 	}
 }
 
+func TestVisualScienceDebugREvaluateSelectionMenu(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	const selected = "marker <- marker + 1\n  marker * 2"
+	const script = "example <- function() {\n  " + selected + "\n}\n" +
+		"inspect <- function() {\n  marker <- 6\n  browser()\n  cat(\"marker=\",marker,\"\\n\",sep=\"\")\n}\ninspect()\n"
+	doc := openAgentContextFile(t, h, "selected.R", script)
+	d := &p.debug
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	wait("the R document", func() bool { server, ok := a.semanticServer(doc); return ok && server.isReady() && doc.sync.opened })
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("could not start R debugging")
+	}
+	wait("the paused variable", func() bool {
+		_, ok := h.findPageHit("marker = 6")
+		return ok && d.vars.source == nil
+	})
+	clickPausedDebugControl(t, h, debugEvaluateLabel(a))
+	h.typeText("unsent")
+	from := strings.Index(script, selected)
+	at := center(openDebugRSelectionMenu(t, h, doc, from, from+len(selected), 1))
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-debug-selection-menu.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := h.driver.Click(at.X, at.Y); err != nil {
+		t.Fatal(err)
+	}
+	wait("the new value in Variables", func() bool {
+		_, ok := h.findPageHit("marker = 7")
+		return ok && d.watch.evaluated != nil && d.watch.evaluated.value == "14"
+	})
+	if d.section != debugSectionThreads || d.watch.input != "unsent" || len(d.watch.history) != 0 ||
+		doc.view.SelectedText() != selected || d.watch.evaluated.expression != selected || p.science.client != nil {
+		t.Fatal("editor evaluation changed the draft, selection, history or R console")
+	}
+	a.continueDebug(p)
+	wait("the final R value", func() bool { return d.activeSession() == nil })
+	if out := strings.Join(d.output, ""); !strings.Contains(out, "marker=7") {
+		t.Fatalf("selection ran more than once: %s", out)
+	}
+}
+
 func TestVisualScienceDebugRRefreshLocals(t *testing.T) {
 	h, window := scienceArkHarness(t, false)
 	a, p := h.app, h.app.project

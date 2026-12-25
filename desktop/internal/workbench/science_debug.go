@@ -32,6 +32,7 @@ type scienceDebugSelection struct {
 	doc                      *document
 	path                     string
 	revision, start, end     int
+	frame                    int
 	frameID                  int64
 	selection, serial, trust uint64
 }
@@ -51,8 +52,14 @@ func (a *App) selectedDebugCode(p *project) (scienceDebugSelection, bool) {
 	}
 	return scienceDebugSelection{
 		session: d.activeSession(), doc: doc, path: doc.path, revision: doc.view.Revision(), start: start, end: end,
-		frameID: d.frames[d.vars.frame].ID, selection: d.vars.selection, serial: d.vars.sourceSerial, trust: p.trust.revision,
+		frame: d.vars.frame, frameID: d.frames[d.vars.frame].ID, selection: d.vars.selection, serial: d.vars.sourceSerial, trust: p.trust.revision,
 	}, true
+}
+
+func (s scienceDebugSelection) label(lang i18n.Language) string {
+	return i18n.SharedFormat(lang, "desktop.science.debug.evaluateSelection", map[string]string{
+		"number": strconv.Itoa(s.frame + 1),
+	})
 }
 
 func (a *App) debugScienceSelectionButton(c ui.C, p *project) {
@@ -63,9 +70,7 @@ func (a *App) debugScienceSelectionButton(c ui.C, p *project) {
 	// A different file, selection or stop between press and release
 	// must not turn that press into a request to run different code.
 	key := fmt.Sprintf("r-selection/%s/%d/%d/%d/%d/%d/%d/%d/%d", s.session.id, s.frameID, s.selection, s.serial, s.doc.id, s.revision, s.start, s.end, s.trust)
-	label := i18n.SharedFormat(a.language(), "desktop.science.debug.evaluateSelection", map[string]string{
-		"number": strconv.Itoa(p.debug.vars.frame + 1),
-	})
+	label := s.label(a.language())
 	// runToolButton names its icon container before it asks Viva for
 	// the hit ID. Key the parent so both change with the selection.
 	ui.Row(c.Key(key)).Shrink(0).Children(func() {
@@ -75,9 +80,13 @@ func (a *App) debugScienceSelectionButton(c ui.C, p *project) {
 	})
 }
 
-func (a *App) evaluateScienceSelection(p *project, shown scienceDebugSelection) {
+func (a *App) canEvaluateScienceSelection(p *project, shown scienceDebugSelection) bool {
 	current, ok := a.selectedDebugCode(p)
-	if !ok || current != shown || p.debug.busyRLocals() {
+	return ok && current == shown && !p.debug.busyRLocals()
+}
+
+func (a *App) evaluateScienceSelection(p *project, shown scienceDebugSelection) {
+	if !a.canEvaluateScienceSelection(p, shown) {
 		return
 	}
 	if shown.end-shown.start > scienceCodeLimit {
@@ -85,6 +94,9 @@ func (a *App) evaluateScienceSelection(p *project, shown scienceDebugSelection) 
 		return
 	}
 	if expression := strings.TrimSpace(shown.doc.view.SelectedText()); expression != "" {
+		p.scienceLayout.expanded = ""
+		p.debug.section = debugSectionThreads
+		a.openToolWindow(itemDebug)
 		a.evaluateDebugOnce(p, expression, false)
 	}
 }

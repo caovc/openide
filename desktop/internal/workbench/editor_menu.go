@@ -50,6 +50,12 @@ func (a *App) gutterMenuPainted(d *document, shown bool) {
 func (a *App) editorMenuItems(c ui.C, p *project, d *document) func(*ui.MenuItems) {
 	language := a.language()
 	primary := primaryModifier()
+	// Menu rows keep their hit identity until the menu closes. Keep
+	// the initial R selection for that same interval, including when
+	// the submenu has not been shown yet. A closed menu drops it.
+	selection := ui.State[*scienceDebugSelection](c, "debug-editor-selection")
+	shown := *selection
+	*selection = nil
 	return func(menu *ui.MenuItems) {
 		menu.WidthRange(240, 300)
 		if press := d.gutterMenu; press != nil {
@@ -98,7 +104,12 @@ func (a *App) editorMenuItems(c ui.C, p *project, d *document) func(*ui.MenuItem
 				a.docCommentMenuItems(c, d, sub)
 			})
 		}
-		a.editorRunMenu(c, p, d, menu)
+		if shown == nil {
+			s, _ := a.selectedDebugCode(p)
+			shown = &s
+		}
+		*selection = shown
+		a.editorRunMenu(c, p, d, menu, *shown)
 		menu.Separator()
 		_, inside := projectRelative(p.root, d.path)
 		a.openInMenu(c, p, menu, d.path, false)
@@ -340,7 +351,7 @@ func (a *App) editorCodeMenu(c ui.C, p *project, d *document, menu *ui.MenuItems
 // and the More Run/Debug submenu: the plugin actions that start on the caret line, the run
 // configurations, and evaluating the selection while the debuggee is paused. A project on a
 // remote host runs nothing from here, as its title bar runs nothing.
-func (a *App) editorRunMenu(c ui.C, p *project, d *document, menu *ui.MenuItems) {
+func (a *App) editorRunMenu(c ui.C, p *project, d *document, menu *ui.MenuItems, shown scienceDebugSelection) {
 	if p.standalone || p.remote != nil || d.syntaxOnly() {
 		return
 	}
@@ -374,10 +385,24 @@ func (a *App) editorRunMenu(c ui.C, p *project, d *document, menu *ui.MenuItems)
 		if !paused {
 			return
 		}
+		if shown.session != nil || p.debug.rWatchSession() != nil {
+			if shown.doc != d {
+				return
+			}
+			sub.Separator()
+			if sub.Item(shown.label(language)).Icon(a.actionIcon(actionicons.EvaluateExpression)).
+				Disabled(!a.canEvaluateScienceSelection(p, shown)).Clicked() {
+				c.After(func() { a.evaluateScienceSelection(p, shown) })
+			}
+			return
+		}
 		sub.Separator()
 		expression := d.view.SelectedText()
 		if sub.Item(i18n.Shared(language, "native.evaluateExpression")).Icon(a.actionIcon(actionicons.EvaluateExpression)).Disabled(expression == "").Clicked() {
 			c.After(func() {
+				if p.debug.rWatchSession() != nil {
+					return
+				}
 				a.openToolWindow(itemDebug)
 				p.debug.watch.input = expression
 				a.evaluateDebugInput(p)

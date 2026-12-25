@@ -690,6 +690,66 @@ func TestDebugRSelectionRunsOnlyOnceInTheDisplayedFrame(t *testing.T) {
 	}
 }
 
+// Use the editor menu with the Debug console visible, so the action can
+// only come from the popup and not the similarly named toolbar button.
+func openDebugRSelectionMenu(t *testing.T, h *harness, doc *document, from, to, line int) gfx.Rect {
+	t.Helper()
+	p := h.app.project
+	p.debug.section = debugSectionConsole
+	x, y, _ := editorPointAt(t, h, doc.view, line, 3)
+	doc.view.SetSelection(from, to)
+	h.app.invalidator.Invalidate()
+	if err := h.driver.ClickButton(x, y, gfx.PointerButtonSecondary); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.driver.Pump(); err != nil {
+		t.Fatal(err)
+	}
+	at := center(h.popupHit(h.shared("desktop.contextMenu.moreRunDebug")))
+	if err := h.driver.Click(at.X, at.Y); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.driver.Pump(); err != nil {
+		t.Fatal(err)
+	}
+	label := i18n.SharedFormat(h.app.language(), "desktop.science.debug.evaluateSelection", map[string]string{
+		"number": strconv.Itoa(p.debug.vars.frame + 1),
+	})
+	return h.popupHit(label)
+}
+
+func TestDebugRSelectionMenuRejectsStalePress(t *testing.T) {
+	for _, change := range []string{"selection", "frame", "trust"} {
+		t.Run(change, func(t *testing.T) {
+			h, p, k := deferredDebugInspections(t)
+			a, d := h.app, &p.debug
+			doc := openAgentContextFile(t, h, "inspect.R", "localA\nlocalB\n")
+			debugLocalFixture(d)
+			d.watch.input = "unsent"
+			at := center(openDebugRSelectionMenu(t, h, doc, 0, 6, 0))
+			if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+				t.Fatal(err)
+			}
+			switch change {
+			case "selection":
+				doc.view.SetSelection(7, 13)
+			case "frame":
+				d.vars.frame = 1
+			case "trust":
+				p.trust.revision++
+			}
+			a.invalidator.Invalidate()
+			if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+				t.Fatal(err)
+			}
+			h.settleChain()
+			if d.watch.evaluated != nil || len(k.inspections) != 0 || d.watch.input != "unsent" || d.section != debugSectionConsole {
+				t.Fatalf("a menu press survived a change to %s", change)
+			}
+		})
+	}
+}
+
 func TestDebugRSelectionRevalidatesEditorAndSession(t *testing.T) {
 	for _, change := range []string{"frame", "new stop", "another session", "session round trip", "adapter", "trust", "closing", "continue", "selection", "document", "edited", "extra caret"} {
 		t.Run(change, func(t *testing.T) {
