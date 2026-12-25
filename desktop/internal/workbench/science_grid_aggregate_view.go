@@ -6,6 +6,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/vivaui/viva/components"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -13,6 +14,10 @@ import (
 // the sigma button still exposes the full summary as a tooltip.
 func (a *App) scienceGridAggregate(c ui.C, g *scienceGrid) {
 	s := &g.aggregate
+	if sas := a.gridUsingSAS(); sas != s.sas {
+		s.reset()
+		s.sas = sas
+	}
 	if !s.sync(g) {
 		return
 	}
@@ -40,6 +45,7 @@ func (a *App) scienceGridAggregate(c ui.C, g *scienceGrid) {
 		}
 	}
 	if !s.open {
+		s.distribution, s.chart = false, nil
 		return
 	}
 	bounds := c.Bounds()
@@ -49,13 +55,24 @@ func (a *App) scienceGridAggregate(c ui.C, g *scienceGrid) {
 			ui.Row(c).FillWidth().Items(ui.Center).PadX(5).Gap(6).Height(24).Children(func() {
 				ui.Icon(c, icons.Sigma).Size(16, 16).Color(a.colors.Subtle).Shrink(0)
 				ui.Text(c, title).Bold().MinWidth(0).Grow(1).Ellipsis()
-				if _, click := a.toolIconButton(c.Part("close"), i18n.Shared(s.lang, "desktop.scienceGrid.close"), icons.X, false, false); click {
+				if _, click := a.toolIconButton(c.Part("close"), i18n.Shared(s.lang, "desktop.science.grid.aggregate.close"), icons.X, false, false); click {
 					s.open = false
 				}
 			})
-			ui.Text(c, i18n.Shared(s.lang, "desktop.science.grid.aggregate.scope")).PadX(5).FillWidth().FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
+			if !s.open {
+				return
+			}
+			source := i18n.Shared(s.lang, "desktop.science.grid.aggregate.source")
+			ui.Text(c, s.scope).PadX(5).FillWidth().FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().
+				HitWith(ui.ID(c.Part("scope")), s.scope, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Description: source}).
+				Tooltip(s.scope + "\n" + source)
 			a.gridAggregateColumn(c.Part("column"), s)
-			ui.Divider(c)
+			a.gridAggregateTabs(c.Part("views"), s, spec.Width)
+			if s.distribution {
+				a.gridAggregateDistribution(c.Part("distribution"), s, bounds.Height)
+				return
+			}
+			s.chart = nil
 			ui.Scroll(c.Part("values")).Scrollbars().FillWidth().MaxHeight(max(64, bounds.Height-178)).Gap(1).Children(func() {
 				for id := metricCount; id < metricEnd; id++ {
 					if s.values[id] != "" {
@@ -68,6 +85,9 @@ func (a *App) scienceGridAggregate(c ui.C, g *scienceGrid) {
 			})
 		})
 	})
+	if !s.open {
+		s.distribution, s.chart = false, nil
+	}
 }
 
 func (a *App) gridAggregateColumn(c ui.C, s *gridAggregate) {

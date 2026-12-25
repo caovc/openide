@@ -30,17 +30,19 @@ const (
 // The accepted table is immutable. Keep only a row identity snapshot and
 // the statistics for the single column currently being inspected.
 type gridAggregate struct {
-	open                bool
-	page                *datasession.Table
-	lang                i18n.Language
-	rows                []int
-	first, last, column int
-	order               *gridCellOrder
-	columns             []int
-	names               []string
-	pinned              gridMetric
-	values              [metricEnd]string
-	note, summary, hint string
+	open, distribution, sas bool
+	chart                   *gridAggregateChart
+	scope                   string
+	page                    *datasession.Table
+	lang                    i18n.Language
+	rows                    []int
+	first, last, column     int
+	order                   *gridCellOrder
+	columns                 []int
+	names                   []string
+	pinned                  gridMetric
+	values                  [metricEnd]string
+	note, summary, hint     string
 }
 
 func (s *gridAggregate) reset() {
@@ -109,9 +111,11 @@ func (s *gridAggregate) collect(g *scienceGrid, first, last int) bool {
 }
 
 func (s *gridAggregate) calculate() {
+	s.chart = nil
 	s.values = [metricEnd]string{}
 	s.note = ""
 	s.values[metricCount] = strconv.Itoa(len(s.rows))
+	s.scope = i18n.SharedFormat(s.lang, "desktop.science.grid.aggregate.selected", map[string]string{"count": s.values[metricCount]})
 	defer s.describe()
 	col := gridField(s.page, s.column)
 	if col.Nested {
@@ -121,7 +125,7 @@ func (s *gridAggregate) calculate() {
 	kind := gridKindOf(col)
 	integer64 := strings.EqualFold(col.Type, "integer64")
 	rDouble := gridRDouble(col)
-	sasText := col.Length > 0 && kind == gridTextual
+	sasText := (s.sas || col.Length > 0) && kind == gridTextual
 	var numbers []float64
 	if kind == gridNumber {
 		numbers = make([]float64, 0, len(s.rows))
@@ -151,6 +155,8 @@ func (s *gridAggregate) calculate() {
 	if excluded > 0 {
 		s.values[metricExcluded] = strconv.Itoa(excluded)
 		s.note = i18n.Shared(s.lang, "desktop.science.grid.aggregate.unusable")
+	} else if gridProfileModeOf(col) == gridProfileValues {
+		s.note = i18n.Shared(s.lang, "desktop.science.grid.aggregate.frequencyHint")
 	} else if kind != gridNumber {
 		s.note = i18n.Shared(s.lang, "desktop.science.grid.profile.countsOnly")
 	} else if len(numbers) == 0 {

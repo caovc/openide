@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.aggregate.close", "description": "Dismiss the selection statistics popover", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.aggregate.metrics", "description": "Tab for the existing copyable selection metrics", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.aggregate.distribution", "description": "Tab showing frequencies or numeric bins for this column of the selection", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.aggregate.selected", "description": "Scope and total for the current column, including missing and excluded values", "platforms": ["desktop"], "parameters": {"count": "string"}},
+    {"id": "desktop.science.grid.aggregate.source", "description": "Explain which values contribute to the local selection statistics", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.aggregate.breakdown", "description": "Three disjoint groups covering every selected cell in the current column", "platforms": ["desktop"], "parameters": {"valid": "string", "missing": "string", "excluded": "string"}},
+    {"id": "desktop.science.grid.aggregate.noValid", "description": "Missing or excluded cells leave no denominator for the selection distribution", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.aggregate.frequencyHint", "description": "Open the adjacent tab for a frequency chart of the selected values", "platforms": ["desktop"]}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.aggregate.close": "Close selection statistics",
+      "desktop.science.grid.aggregate.metrics": "Metrics",
+      "desktop.science.grid.aggregate.distribution": "Distribution",
+      "desktop.science.grid.aggregate.selected": "Selected cells in this column · {count}",
+      "desktop.science.grid.aggregate.source": "Only selected rows in this column are included. Calculations use the values returned by the session before display formatting.",
+      "desktop.science.grid.aggregate.breakdown": "Valid {valid} · Missing {missing} · Excluded {excluded}",
+      "desktop.science.grid.aggregate.noValid": "No valid values in the selection.",
+      "desktop.science.grid.aggregate.frequencyHint": "Open Distribution to see how often each selected value occurs."
+    },
+    "zh-CN": {
+      "desktop.science.grid.aggregate.close": "关闭选区统计",
+      "desktop.science.grid.aggregate.metrics": "统计",
+      "desktop.science.grid.aggregate.distribution": "分布",
+      "desktop.science.grid.aggregate.selected": "本列选中的单元格 · {count} 个",
+      "desktop.science.grid.aggregate.source": "仅统计本列选中的行。计算使用会话返回的值，不受表格显示格式影响。",
+      "desktop.science.grid.aggregate.breakdown": "有效 {valid} · 缺失 {missing} · 已排除 {excluded}",
+      "desktop.science.grid.aggregate.noValid": "选区内没有有效值。",
+      "desktop.science.grid.aggregate.frequencyHint": "在“分布”中查看选中值的出现次数。"
+    }
+  }
+}
