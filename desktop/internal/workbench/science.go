@@ -221,7 +221,7 @@ func (a *App) scienceKey(event gfx.KeyEvent) gfx.EventResult {
 	if result := a.scienceGridKey(event); result.Handled {
 		return result
 	}
-	if a.scienceFindEscape(event) || a.scienceRInputKey(event) || a.scienceRShortcut(event) {
+	if a.debugLocalKey(event) || a.scienceFindEscape(event) || a.scienceRInputKey(event) || a.scienceRShortcut(event) {
 		return gfx.EventResult{Handled: true, Repaint: true}
 	}
 	if result := a.scienceConsoleKey(event); result.Handled {

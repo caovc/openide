@@ -10,6 +10,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_completion_test.go",
+      "desktop/internal/workbench/science_debug_completion_visual_test.go",
       "desktop/internal/datasession/shiny_integration_test.go",
       "desktop/internal/webpreview/shiny_test.go",
       "desktop/internal/workbench/science_shiny_page_test.go",
@@ -165,6 +167,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_completion_test.go",
+      "desktop/internal/workbench/science_debug_completion_visual_test.go",
       "desktop/internal/datasession/shiny_integration_test.go",
       "desktop/internal/webpreview/shiny_test.go",
       "desktop/internal/workbench/science_shiny_page_test.go",
@@ -316,6 +320,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_completion_test.go",
+      "desktop/internal/workbench/science_debug_completion_visual_test.go",
       "desktop/internal/datasession/shiny_integration_test.go",
       "desktop/internal/webpreview/shiny_test.go",
       "desktop/internal/workbench/science_shiny_page_test.go",

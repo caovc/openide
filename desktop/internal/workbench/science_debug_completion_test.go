@@ -1,0 +1,200 @@
+package workbench
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/shortcuts"
+	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
+)
+
+func debugLocalFixture(d *debugState) {
+	d.activeSession().adapterID = integrations.R.DebugAdapterID
+	d.state = "paused"
+	d.frames = []core.DebugStackFrame{{ID: 15, Name: "inner()"}, {ID: 33, Name: "outer()"}}
+	d.vars.scopes = []*debugVarNode{
+		{scope: true, locals: true, ref: 5, name: "Locals", container: &debugVarContainer{ref: 5, complete: true, nodes: []*debugVarNode{
+			{name: "localA", typeName: "<double>", depth: 1, parentRef: 5},
+			{name: "localB", typeName: "function", depth: 1, parentRef: 5},
+			{name: "净 额", depth: 1, parentRef: 5},
+			{name: "dispatch()", depth: 1, parentRef: 5},
+			{name: "..1", depth: 1, parentRef: 5},
+			{name: "nested", depth: 2, parentRef: 5},
+			{name: "foreign", depth: 1, parentRef: 8},
+			{name: "lazy", depth: 1, parentRef: 5, typeName: "promise"},
+			{name: "lazyArg", depth: 1, parentRef: 5, typeName: "<call>"},
+			{name: "lazyAlias", depth: 1, parentRef: 5, typeName: "<symbol>"},
+			{name: "active", depth: 1, parentRef: 5, typeName: "<active binding>"},
+		}}},
+		{scope: true, ref: 8, name: "Locals", container: &debugVarContainer{ref: 8, nodes: []*debugVarNode{{name: "global", depth: 1, parentRef: 8}}}},
+	}
+}
+
+func debugCompletionLabels(m *debugLocalCompletion) []string {
+	if m == nil {
+		return nil
+	}
+	var names []string
+	for _, item := range m.choices.edits.Items {
+		names = append(names, item.Label)
+	}
+	return names
+}
+
+func TestDebugRLocalCompletionUsesOnlyTheLoadedScope(t *testing.T) {
+	var d debugState
+	d.addSession(&debugSession{})
+	debugLocalFixture(&d)
+	var field ui.Field
+	open := func(code string) *debugLocalCompletion {
+		t.Helper()
+		field.SetText(code)
+		if !d.openLocalCompletion(field.ID, field.GetEditor()) {
+			t.Fatal("the loaded frame had no completion")
+		}
+		return d.watch.completion
+	}
+	all := open("")
+	want := []string{"localA", "localB", "净 额", "dispatch()", "..1"}
+	if got := debugCompletionLabels(all); !slices.Equal(got, want) {
+		t.Fatalf("local names %q, want %q", got, want)
+	}
+	expected := []string{"localA", "localB", "`净 额`", "`dispatch()`", `base::get("..1", envir = base::environment(), inherits = FALSE)`}
+	for i, item := range all.choices.edits.Items {
+		if item.Insert != expected[i] || item.InsideCall {
+			t.Fatalf("name %q became %q", item.Label, item.Insert)
+		}
+	}
+	for _, draft := range []string{"# lo", `"lo`, "list$lo", "stats::lo", "obj@lo", "missing"} {
+		if got := debugCompletionLabels(open(draft)); len(got) != 0 {
+			t.Fatalf("unexpected candidates in %q: %q", draft, got)
+		}
+	}
+	const draft = "净值 + loTail + 3"
+	field.SetText(draft)
+	editor := field.GetEditor()
+	editor.MoveTo(len([]rune("净值 + lo")), false)
+	if !d.openLocalCompletion(field.ID, editor) || !d.insertLocalCompletion(d.watch.completion, editor, 1) || d.watch.input != "净值 + localB + 3" {
+		t.Fatalf("replaced the wrong token: %q", editor.String())
+	}
+	if !editor.Undo() || editor.String() != draft {
+		t.Fatalf("undo gave %q", editor.String())
+	}
+	field.Select(0, 2)
+	if d.openLocalCompletion(field.ID, editor) {
+		t.Fatal("replaced a selection")
+	}
+}
+
+func TestDebugRLocalCompletionRejectsStaleSelections(t *testing.T) {
+	for _, what := range []string{"frame", "step", "session", "variables", "caret", "draft", "resume", "adapter"} {
+		t.Run(what, func(t *testing.T) {
+			var d debugState
+			d.addSession(&debugSession{})
+			debugLocalFixture(&d)
+			var f ui.Field
+			f.SetText("lo")
+			e := f.GetEditor()
+			if !d.openLocalCompletion(f.ID, e) {
+				t.Fatal("could not open")
+			}
+			offered := d.watch.completion
+			switch what {
+			case "frame":
+				d.vars.frame = 1
+			case "step":
+				d.clearStop()
+				debugLocalFixture(&d)
+			case "session":
+				d.addSession(&debugSession{})
+				d.selectSession(0)
+			case "variables":
+				d.vars.version++
+			case "caret":
+				e.MoveTo(0, false)
+			case "draft":
+				e.Insert("d")
+			case "resume":
+				d.state = "running"
+			case "adapter":
+				d.activeSession().adapterID = "other"
+			}
+			before := e.String()
+			if d.insertLocalCompletion(offered, e, 0) || before != e.String() {
+				t.Fatalf("applied stale item to %q", e.String())
+			}
+			if (what == "resume" || what == "adapter") && d.openLocalCompletion(f.ID, e) {
+				t.Fatal("completion outside a paused R frame")
+			}
+		})
+	}
+}
+
+func debugEvaluateLabel(a *App) string {
+	return i18n.SharedFormat(a.language(), "desktop.debug.evaluatePlaceholder", map[string]string{
+		"evaluate": shortcuts.Keycaps(debugEvaluateChord), "watch": shortcuts.Keycaps(debugAddWatchChord),
+	})
+}
+
+func TestDebugRLocalCompletionInsertsWithoutEvaluation(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	d := &p.debug
+	debugLocalFixture(d)
+	d.section = debugSectionThreads
+	h.app.invalidator.Invalidate()
+	h.typeInto(debugEvaluateLabel(h.app), func() { d.watch.input = "" }, "lo")
+	trigger := gfx.KeyEvent{Key: gfx.KeySpace, Modifiers: gfx.ModifierControl}
+	if h.app.debugLocalKey(trigger) {
+		t.Fatal("handled a shortcut outside the expression field")
+	}
+	trigger.Target, trigger.Release = d.watch.fieldID, true
+	if h.app.debugLocalKey(trigger) {
+		t.Fatal("handled a shortcut release")
+	}
+	if err := h.driver.Key(gfx.KeySpace, gfx.ModifierControl); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.driver.Pump(); err != nil {
+		t.Fatal(err)
+	}
+	if names := debugCompletionLabels(d.watch.completion); !slices.Equal(names, []string{"localA", "localB"}) {
+		t.Fatalf("Ctrl+Space did not offer frame names: %q", names)
+	}
+	h.key(gfx.KeyDown)
+	h.key(gfx.KeyEnter)
+	h.settle()
+	if d.watch.input != "localB" || d.watch.completion != nil || d.watch.evaluated != nil || len(d.watch.entries) != 0 || len(k.inspections) != 0 {
+		t.Fatalf("completion did more than insert a name: %q, calls %+v", d.watch.input, k.inspections)
+	}
+	h.key(gfx.KeyEnter)
+	req := k.request(t, h, "evaluate")
+	if req.FrameID == nil || *req.FrameID != 15 || req.Expression != "localB" || req.Context != "repl" {
+		t.Fatalf("evaluation went to the wrong frame: %+v", req)
+	}
+	deliverInspection(h, p, req, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "1"}})
+}
+
+func TestDebugRLocalCompletionButtonKeepsTheCaret(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	d := &p.debug
+	debugLocalFixture(d)
+	d.section = debugSectionThreads
+	h.app.invalidator.Invalidate()
+	h.typeInto(debugEvaluateLabel(h.app), func() { d.watch.input = "" }, "1 + loc")
+	h.clickNamed(h.shared("desktop.science.debug.completeLocal"))
+	if names := debugCompletionLabels(d.watch.completion); !slices.Equal(names, []string{"localA", "localB"}) {
+		t.Fatalf("button did not open at the caret, got %q, focus on field %v", names, h.driver.Snapshot().Focused == d.watch.fieldID)
+	}
+	point := center(h.popupHit("localB"))
+	if err := h.driver.Click(point.X, point.Y); err != nil {
+		t.Fatal(err)
+	}
+	h.settle()
+	if d.watch.input != "1 + localB" || d.watch.completion != nil || h.driver.Snapshot().Focused != d.watch.fieldID || len(k.inspections) != 0 {
+		t.Fatalf("after click, draft %q, focus on field %v, calls %+v", d.watch.input, h.driver.Snapshot().Focused == d.watch.fieldID, k.inspections)
+	}
+}

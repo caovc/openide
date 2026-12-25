@@ -38,6 +38,9 @@ type debugWatch struct {
 	// evaluation attached to the entry, even for identical expressions.
 	entries []*debugWatchEntry
 	input   string
+	fieldID gfx.ID
+	// A local completion belongs to one visible, paused R frame.
+	completion *debugLocalCompletion
 	// evaluated is the expression Enter evaluated in the field and its result; nil before one,
 	// and its value is dropped with the stop it belongs to.
 	evaluated *debugWatchEntry
@@ -84,6 +87,7 @@ func (w *debugWatch) rememberExpression(expression string) {
 // valuesCleared drops the values of one stop but keeps the expressions: the next stop
 // evaluates them again.
 func (w *debugWatch) valuesCleared() {
+	w.completion = nil
 	for _, entry := range w.entries {
 		*entry = debugWatchEntry{expression: entry.expression, label: entry.label}
 	}
@@ -99,6 +103,7 @@ func (a *App) addDebugWatch(p *project) {
 		return
 	}
 	a.performed("debug.watch.add", surfaceButton)
+	d.watch.completion = nil
 	d.watch.input = ""
 	a.addDebugWatchExpression(p, expression, "")
 }
@@ -124,6 +129,7 @@ func (a *App) evaluateDebugInput(p *project) {
 		return
 	}
 	a.performed("debug.evaluate", surfaceButton)
+	w.completion = nil
 	w.rememberExpression(expression)
 	entry := &debugWatchEntry{expression: expression}
 	w.evaluated = entry
@@ -243,7 +249,9 @@ func (a *App) debugEvaluateField(c ui.C, p *project) {
 		"watch":    watch,
 	})
 	ui.Row(c).FillWidth().Height(panelHeaderHeight).Shrink(0).Items(ui.Center).Gap(6).PadX(8).Children(func() {
-		field := ui.TextField(c.Key("watchInput"), &w.input, placeholder, placeholder).Grow(1)
+		field := ui.TextField(c.Key("watchInput"), &w.input, placeholder, placeholder).Grow(1).MinWidth(0)
+		w.fieldID = field.N().ID
+		a.debugLocalChoices(c, p, field)
 		field.OnKey(func(event gfx.KeyEvent) gfx.EventResult {
 			if event.Release || !isDebugAddWatch(event) {
 				return gfx.EventResult{}
@@ -260,6 +268,7 @@ func (a *App) debugEvaluateField(c ui.C, p *project) {
 			ui.Select(c.Key("watchHistory"), &w.pick, w.history, func(expression string) string { return expression }).
 				Label(a.text.Debug.Watches).Width(140).Shrink(0)
 			if w.pick != "" {
+				w.completion = nil
 				w.input, w.pick = w.pick, ""
 			}
 		}
