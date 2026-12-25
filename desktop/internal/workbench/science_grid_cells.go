@@ -203,6 +203,16 @@ func (g *scienceGrid) selectPage() {
 	g.syncGridSelection()
 }
 
+// The pinned row has one hit per field, including its row number.
+// Its field index is not a slot in the scrolling body.
+func (g *scienceGrid) frozenCellTarget(target gfx.ID) bool {
+	if g.frozenCells.IsZero() || g.frozenLocal() < 0 {
+		return false
+	}
+	column, ok := target.In(g.frozenCells)
+	return ok && column >= 0 && column < len(g.columns) && g.columnShown(column)
+}
+
 // A row selection cannot distinguish Select All from extending a single
 // column to the last row. Handle the explicit chord before Viva's table.
 func (a *App) scienceGridKey(event gfx.KeyEvent) gfx.EventResult {
@@ -221,17 +231,12 @@ func (a *App) scienceGridKey(event gfx.KeyEvent) gfx.EventResult {
 		}
 		row, inBody := event.Target.In(g.state.Rows())
 		inBody = inBody && row >= 0 && row < g.tableLen()
+		if !inBody && (a.project.science.busy || !g.frozenCellTarget(event.Target)) {
+			continue
+		}
 		if next || undo || matches {
 			if a.project.science.busy {
 				continue
-			}
-			// The pinned row has one hit per field, including its row number.
-			// Its field index is not a slot in the scrolling body.
-			if !inBody {
-				column, onPin := event.Target.In(g.frozenCells)
-				if !onPin || g.frozenCells.IsZero() || g.frozenLocal() < 0 || column < 0 || column >= len(g.columns) || !g.columnShown(column) {
-					continue
-				}
 			}
 			var moved bool
 			switch {
@@ -249,9 +254,6 @@ func (a *App) scienceGridKey(event gfx.KeyEvent) gfx.EventResult {
 			}
 			return result
 		}
-		if !inBody {
-			continue
-		}
 		if find {
 			g.toggleFind()
 			return gfx.EventResult{Handled: true, Repaint: true}
@@ -259,6 +261,9 @@ func (a *App) scienceGridKey(event gfx.KeyEvent) gfx.EventResult {
 		if all {
 			g.selectPage()
 			return gfx.EventResult{Handled: true, Repaint: true}
+		}
+		if !inBody {
+			continue
 		}
 		// macOS preserves rows outside Viva's last Shift range. A drag or
 		// a column chosen from the menu also selected rows outside it.
@@ -438,7 +443,7 @@ func (a *App) gridSelectionInput(c ui.C, g *scienceGrid, table ui.Box, frozen gf
 	at, focused := canvas.Focused().In(g.state.Rows())
 	if focused && at >= 0 && at < g.tableLen() {
 		at = g.dataRow(at)
-	} else if _, onPin := canvas.Focused().In(frozen); onPin && g.frozenLocal() >= 0 {
+	} else if g.frozenCellTarget(canvas.Focused()) {
 		at = g.frozenLocal()
 	} else {
 		return
@@ -454,6 +459,7 @@ func (a *App) gridSelectionInput(c ui.C, g *scienceGrid, table ui.Box, frozen gf
 	}
 	for i, key := range [...]string{"left", "right"} {
 		delta := 2*i - 1
+		previous := g.active
 		if ui.Shortcut(c, 0, key) {
 			g.startCells(at, g.adjacentColumn(delta), true)
 		}
@@ -462,6 +468,9 @@ func (a *App) gridSelectionInput(c ui.C, g *scienceGrid, table ui.Box, frozen gf
 				g.startCells(at, g.adjacentColumn(0), true)
 			}
 			g.focusColumn(g.adjacentColumn(delta), true)
+		}
+		if !focused && g.active != previous {
+			g.focusLoadedRow(canvas, at)
 		}
 	}
 }

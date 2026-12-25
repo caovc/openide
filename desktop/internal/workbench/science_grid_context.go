@@ -84,7 +84,14 @@ func (g *scienceGrid) gridContextAt(c ui.C, controls gridControls) *gridContext 
 	focus := canvas.Focused()
 	row, focused := focus.In(rows)
 	column := g.active
-	if !focused {
+	if focused {
+		if row < 0 || row >= g.tableLen() {
+			return nil
+		}
+		row = g.dataRow(row)
+	} else if g.frozenCellTarget(focus) {
+		row = g.frozenLocal()
+	} else {
 		column, focused = focus.In(controls.sort)
 		if !focused {
 			column, focused = focus.In(controls.filter)
@@ -93,17 +100,16 @@ func (g *scienceGrid) gridContextAt(c ui.C, controls gridControls) *gridContext 
 			return nil
 		}
 		row = -1
-	} else if row < 0 || row >= g.tableLen() {
-		return nil
-	} else if ui.Shortcut(c, ui.Ctrl|ui.Shift, "f10") {
-		row, column = -1, max(1, column)
-	} else if ui.Shortcut(c, ui.Alt|ui.Shift, "f10") {
-		column = 0
-	} else if !ui.Shortcut(c, ui.Shift, "f10") {
-		return nil
 	}
 	if row >= 0 {
-		row = g.dataRow(row)
+		switch {
+		case ui.Shortcut(c, ui.Ctrl|ui.Shift, "f10"):
+			row, column = -1, max(1, column)
+		case ui.Shortcut(c, ui.Alt|ui.Shift, "f10"):
+			column = 0
+		case !ui.Shortcut(c, ui.Shift, "f10"):
+			return nil
+		}
 	}
 	var rect gfx.Rect
 	var ok bool
