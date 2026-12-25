@@ -73,6 +73,15 @@ plot(cars4$wt, cars4$mpg, xlab = "Weight", ylab = "MPG")
 
 在解压目录运行 `Rscript --vanilla OpenIDE-Session-Demo.R` 也能检查示例数据和帮助查询。命令行检查不会打开帮助窗口。
 
+在全局环境的「变量」面板打开「R 工作区文件 → 保存全局对象…」，将刚才的对象保存为 `demo.RData`。新开一个空白 R 会话，用「载入工作区…」预览对象和同名冲突，再确认载入。请只预览可信文件，R 反序列化时可能执行代码。输入过密码的会话无法保存整个工作区。
+
+## 试用 Notebook 和报告
+
+请在空白项目和新的 R 会话中使用示例，避免覆盖同名对象。
+
+1. 打开 `OpenIDE-Notebook-Demo.ipynb`，逐个按 Shift+Enter 运行单元，检查 `cars_by_gearbox`、列标签、分组统计和车重与燃油经济性散点图。保存到项目后再打开，检查输出是否保留。
+2. 打开 `OpenIDE-Report-Demo.Rmd` 或 `OpenIDE-Report-Demo.qmd`，依次运行 R 代码块。两份报告都使用内置的 `mtcars`，应得到自动挡 19 辆、手动挡 13 辆。运行代码块只需基础 R 环境。要渲染文档，请按格式准备 rmarkdown 和 Pandoc 或 Quarto CLI 和 knitr。导出 PDF 还需 LaTeX。
+
 ## 包安装与构建
 
 在「设置 → R」配置 CRAN 镜像和其他包源。在「包管理 → 安装包」输入 `ggplot2, dpl`，选择 dplyr 候选。确认仍有两个包名，再决定是否安装。目录索引用于补全，实际版本由 R 或 renv 决定。`CRAN.txt` 标明打包机上公共镜像的检查结果或网络不可用导致的跳过。

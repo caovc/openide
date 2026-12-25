@@ -184,6 +184,25 @@ preview_tests=(
     TestScienceGridExportAllGuarded TestScienceGridFindNavigation TestScienceGridFindLongPrefix
     TestScienceGridAggregateLargeIntegers TestScienceGridKeepKeys TestScienceGridCompareDialog
     TestScienceGridCatalogOrdinal TestScienceGridCatalogRowNames
+    TestScienceHistoryFileLoad TestScienceHistoryFileToolbar TestScienceHistoryNarrowDock
+    TestScienceNotebookDemoArk TestScienceNotebookKeyboardArk TestScienceNotebookSaveIME
+    TestScienceNotebookMarkdownPassive TestScienceNotebookNavigation TestScienceRChunksAllSession
+    TestScienceRDocumentSessionCloseDraft TestScienceRChunkInlineInterruptSession TestScienceRRenderOutputGuard
+    TestScienceOperatorMultiCaret TestScienceAirScope TestScienceAirCancellation
+    TestScienceGridProjectionSelection TestScienceGridDrillRSession TestScienceGridQueryPreviewRSession
+    TestScienceGridTimeZoneRSession TestScienceGridProfileRangeRSession TestScienceGridRecordReadRSession
+    TestScienceGridPinsHiddenAnchor TestScienceGridMissingExport TestScienceGridMissingExportLateCollision
+    TestScienceGridExportOptionsRSession TestScienceGridClippedHeader TestScienceGridStatusWidths
+    TestScienceQueryValuesRSession TestScienceGridWhitespaceRSession TestScienceObjectFindRecursiveOpensNestedMatches
+    TestScienceRSessionTableConcurrentArk TestScienceConsoleSignatureKeepsActiveArgument TestVisualScienceConsoleSignatureArk
+    TestScienceRWorkspaceFile TestScienceRWorkspacePickerGuards TestScienceRWorkspaceCatalogRecovery
+    TestScienceNotebookWidgetGuards TestScienceNotebookWidgetBackground TestScienceGridCatalogRSession
+    TestScienceGridSplitFilterRSession TestScienceGridStatusAtLastRow TestScienceGridStatusDisclosure
+    TestScienceGridOverviewIndexedSearch TestScienceGridOverviewComposition TestScienceGridRecordIndexedSearch
+    TestScienceGridMatrixRSession TestScienceGridOverviewIndexLimit TestScienceGridSplitGroups
+    TestScienceGridEqualRowsKeepRSession TestScienceGridProfileRMissingSession TestScienceRChunkWidgetStale
+    TestScienceRWorkspaceCloseAborted TestWorkspaceProtocol TestWorkspaceStream
+    TestArkWorkspaceTransfer TestArkWorkspaceRejectsIndirectSecrets
 )
 preview_pattern="$(IFS='|'; printf '^(%s)$' "${preview_tests[*]}")"
 run_desktop_checks() {
@@ -193,7 +212,7 @@ run_desktop_checks() {
         (cd "desktop/$package" && env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_library" \
             OPENIDE_TEST_R=1 OPENIDE_TEST_R_PLUGIN="$r_test_tmp/console/io.github.caovc.r" \
             OPENIDE_TEST_ARK_ADAPTER="$r_test_tmp/console/io.github.caovc.r/bin/openide-ark-lsp" \
-            "$checks/${package##*/}.test" -test.v -test.count=1 -test.timeout=300s -test.run="$preview_pattern") || return 1
+            "$checks/${package##*/}.test" -test.v -test.count=1 -test.timeout=420s -test.run="$preview_pattern") || return 1
     done
 }
 if ! run_desktop_checks 2>&1 | tee "$work/console.log"; then
@@ -240,6 +259,9 @@ fi
 cp docs/development/openide-jetbrains-grid-demo.R "$out/OpenIDE-Grid-Checks.R"
 cp docs/development/openide-grid-demo.R "$out/OpenIDE-Grid-Demo.R"
 cp docs/development/openide-session-demo.R "$out/OpenIDE-Session-Demo.R"
+cp docs/development/openide-notebook-demo.ipynb "$out/OpenIDE-Notebook-Demo.ipynb"
+cp docs/development/openide-report-demo.Rmd "$out/OpenIDE-Report-Demo.Rmd"
+cp docs/development/openide-report-demo.qmd "$out/OpenIDE-Report-Demo.qmd"
 # Run each packaged dataset in a fresh session with the same Homebrew R as Ark.
 env -u R_HOME TMPDIR="$r_test_tmp" python3 - "$r_bin/Rscript" "$out/OpenIDE-Session-Demo.R" \
     "$out/OpenIDE-Grid-Demo.R" "$out/OpenIDE-Grid-Checks.R" <<'PY'
@@ -261,7 +283,9 @@ cp docs/development/macos-arm64.md "$out/README.md"
     unzip -tq Plugins/R-Posit-Ark.zip
     unzip -tq Plugins/OpenIDE-ACP.zip
     shasum -a 256 OpenIDE-arm64.dmg Plugins/*.zip OpenIDE-Icons.html OpenIDE-Session-Demo.R \
-        OpenIDE-Grid-Demo.R OpenIDE-Grid-Checks.R OpenIDE-Widgets-Demo.R OpenIDE-Shiny-Demo.R \
+        OpenIDE-Grid-Demo.R OpenIDE-Grid-Checks.R OpenIDE-Notebook-Demo.ipynb \
+        OpenIDE-Report-Demo.Rmd OpenIDE-Report-Demo.qmd \
+        OpenIDE-Widgets-Demo.R OpenIDE-Shiny-Demo.R \
         README.md CRAN.txt COMMIT.txt VERSION.txt > SHA256SUMS.txt
     shasum -a 256 -c SHA256SUMS.txt
 )
