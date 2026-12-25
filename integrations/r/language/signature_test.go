@@ -142,7 +142,7 @@ func TestSignatureTransportScopesAndReleasesIDs(t *testing.T) {
 		body   string
 	}{
 		{true, `{"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":3}}`},
-		{true, `{"jsonrpc":"2.0","id":3,"method":"textDocument/completion"}`},
+		{true, `{"jsonrpc":"2.0","id":3,"method":"textDocument/hover"}`},
 		{true, `{"jsonrpc":"2.0","id":"bye","method":"shutdown"}`},
 		{false, `{"jsonrpc":"2.0","id":3,"error":{"code":-32800,"message":"cancelled"}}`},
 		{false, `{"jsonrpc":"2.0","id":3,"result":null}`},

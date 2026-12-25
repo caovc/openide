@@ -91,7 +91,7 @@ func TestConsoleArkReattachIntegration(t *testing.T) {
 	}
 	send(`{"id":1,"op":"start"}`)
 	receive(1, true)
-	send(`{"id":2,"op":"execute","code":"stopifnot(interactive(), !nzchar(Sys.getenv('OPENIDE_REPLY_PREFIX'))); ark_reattach_7159 <- 41L; score <- as.function(c(list(数据 = 1), setNames(as.list(rep(0, 60)), paste0('amount_', 1:60)), list(净额 = FALSE, quote(NULL)))); cat(Sys.getpid())"}`)
+	send(`{"id":2,"op":"execute","code":"stopifnot(interactive(), !nzchar(Sys.getenv('OPENIDE_REPLY_PREFIX'))); ark_reattach_7159 <- 41L; ark_data <- list(grossAmount = 17L); grossFunction <- function() 5L; score <- as.function(c(list(数据 = 1), setNames(as.list(rep(0, 60)), paste0('amount_', 1:60)), list(净额 = FALSE, quote(NULL)))); cat(Sys.getpid())"}`)
 	pid := receive(2, true)["output"]
 	if pid == nil || pid == "" {
 		t.Fatal("missing kernel PID")
@@ -182,7 +182,7 @@ func consoleLSPCompletion(t *testing.T, in io.Writer, out *bufio.Reader) {
 	send(`{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"untitled:ark-session.R","languageId":"r","version":1,"text":"ark_reatt"}}}`)
 	send(`{"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{"textDocument":{"uri":"untitled:ark-session.R"},"position":{"line":0,"character":9}}}`)
 	result := response(2)
-	type item struct{ Label string }
+	type item struct{ Label, SortText string }
 	var list struct{ Items []item }
 	if json.Unmarshal(result, &list) != nil && json.Unmarshal(result, &list.Items) != nil {
 		t.Fatal("malformed completion response")
@@ -220,6 +220,28 @@ func consoleLSPCompletion(t *testing.T, in io.Writer, out *bufio.Reader) {
 	pair, units := sig.Parameters[index].Label, utf16.Encode([]rune(sig.Label))
 	if pair[0] < 0 || pair[0] >= pair[1] || pair[1] > len(units) || string(utf16.Decode(units[pair[0]:pair[1]])) != "净额 = FALSE" {
 		t.Fatalf("wrong UTF-16 argument at %v: %s", pair, sig.Label)
+	}
+	// The multiline index offers both fields and expressions. Ark assigns
+	// the higher rank to the field even when its raw response starts with
+	// a function. Check the actual attached adapter, including large lists.
+	send(`{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"untitled:ark-session.R","version":3},"contentChanges":[{"text":"ark_data[[ # value\ngro"}]}}`)
+	send(`{"jsonrpc":"2.0","id":5,"method":"textDocument/completion","params":{"textDocument":{"uri":"untitled:ark-session.R"},"position":{"line":1,"character":3}}}`)
+	list.Items = nil
+	result = response(5)
+	if json.Unmarshal(result, &list) != nil && json.Unmarshal(result, &list.Items) != nil {
+		t.Fatal("malformed index completions")
+	}
+	field, function := -1, -1
+	for at, it := range list.Items {
+		switch it.Label {
+		case "grossAmount":
+			field = at
+		case "grossFunction":
+			function = at
+		}
+	}
+	if field < 0 || function <= field || list.Items[field].SortText == "" || list.Items[field].SortText >= list.Items[function].SortText {
+		t.Fatalf("expected Ark field before expression, got field %d, function %d out of %d", field, function, len(list.Items))
 	}
 	send(`{"jsonrpc":"2.0","id":4,"method":"shutdown"}`)
 	response(4)

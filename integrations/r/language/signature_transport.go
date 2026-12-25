@@ -10,15 +10,16 @@ import (
 	"sync"
 )
 
-// A server request may reuse a client request's ID. Only a response to a
-// still-pending client signatureHelp request may be adjusted on the way back.
+// A server request may reuse a client request's ID. Only a response to the
+// corresponding pending client request can be adjusted on the way back.
 type signatureTransport struct {
 	mu      sync.Mutex
-	pending map[string]bool
+	pending map[string]string
 }
 
 const (
 	signatureMethod      = "textDocument/signatureHelp"
+	completionMethod     = "textDocument/completion"
 	maxSignatureFrame    = 8 << 20
 	maxSignatureRequests = 128
 )
@@ -50,10 +51,10 @@ func signatureRequestID(raw json.RawMessage) string {
 	return ""
 }
 
-func (s *signatureTransport) matchesResponse(body []byte, fromClient bool) bool {
+func (s *signatureTransport) match(body []byte, fromClient bool) (string, json.RawMessage) {
 	// Most frames are unrelated (document changes, progress, diagnostics).
-	if !s.waiting() && (!fromClient || !bytes.Contains(body, []byte("signatureHelp"))) {
-		return false
+	if !s.waiting() && (!fromClient || !bytes.Contains(body, []byte("signatureHelp")) && !bytes.Contains(body, []byte("completion"))) {
+		return "", nil
 	}
 	var msg struct {
 		JSONRPC string
@@ -64,7 +65,7 @@ func (s *signatureTransport) matchesResponse(body []byte, fromClient bool) bool 
 		Error   json.RawMessage
 	}
 	if json.Unmarshal(body, &msg) != nil || msg.JSONRPC != "2.0" {
-		return false
+		return "", nil
 	}
 	id := signatureRequestID(msg.ID)
 	s.mu.Lock()
@@ -81,21 +82,25 @@ func (s *signatureTransport) matchesResponse(body []byte, fromClient bool) bool 
 		case "": // Reply to a server request.
 		default:
 			delete(s.pending, id)
-			if id == "" || msg.Method != signatureMethod || len(s.pending) >= maxSignatureRequests {
-				return false
+			if id == "" || (msg.Method != signatureMethod && msg.Method != completionMethod) || len(s.pending) >= maxSignatureRequests {
+				return "", nil
 			}
 			if s.pending == nil {
-				s.pending = make(map[string]bool)
+				s.pending = make(map[string]string)
 			}
-			s.pending[id] = true
+			s.pending[id] = msg.Method
 		}
-		return false
+		return "", nil
 	}
-	if msg.Method != "" || !s.pending[id] || msg.Result == nil && msg.Error == nil {
-		return false
+	method := s.pending[id]
+	if msg.Method != "" || method == "" || msg.Result == nil && msg.Error == nil {
+		return "", nil
 	}
 	delete(s.pending, id)
-	return msg.Error == nil
+	if msg.Error != nil {
+		return "", nil
+	}
+	return method, msg.Result
 }
 
 // Keep all headers and opaque payloads byte-for-byte, replacing only the
@@ -160,11 +165,17 @@ func (s *signatureTransport) copyFrames(dst io.Writer, src io.Reader, fromClient
 		if _, err := io.ReadFull(r, body); err != nil {
 			return err
 		}
-		if s.matchesResponse(body, fromClient) {
-			if updated := fixSignatureHelp(body); updated != nil {
-				header = append(strconv.AppendInt(header[:start:start], int64(len(updated)), 10), header[end:]...)
-				body = updated
-			}
+		method, result := s.match(body, fromClient)
+		var updated []byte
+		switch method {
+		case signatureMethod:
+			updated = fixSignatureHelp(body)
+		case completionMethod:
+			updated = orderArkCompletions(body, result)
+		}
+		if updated != nil {
+			header = append(strconv.AppendInt(header[:start:start], int64(len(updated)), 10), header[end:]...)
+			body = updated
 		}
 		if _, err := dst.Write(header); err != nil {
 			return err
