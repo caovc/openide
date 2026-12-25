@@ -10,6 +10,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/datasession/ark_table_scale_test.go",
       "integrations/r/language/signature_test.go",
       "desktop/internal/workbench/science_history_file_test.go",
       "integrations/rcode/history_test.go",
@@ -182,6 +183,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/datasession/ark_table_scale_test.go",
       "integrations/r/language/signature_test.go",
       "desktop/internal/workbench/science_history_file_test.go",
       "integrations/rcode/history_test.go",
@@ -350,6 +352,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/datasession/ark_table_scale_test.go",
       "integrations/r/language/signature_test.go",
       "desktop/internal/workbench/science_history_file_test.go",
       "integrations/rcode/history_test.go",
