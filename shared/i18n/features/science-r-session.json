@@ -76,8 +76,26 @@
       "parameters": {"name": "string", "count": "unsignedInteger"}
     },
     {
+      "id": "desktop.science.session.tableTab",
+      "description": "Data table editor title when multiple R consoles are open.",
+      "platforms": ["desktop"],
+      "parameters": {"table": "string", "name": "string"}
+    },
+    {
+      "id": "desktop.science.session.tableOwner",
+      "description": "Explains which session will resume a paused data table.",
+      "platforms": ["desktop"],
+      "parameters": {"name": "string"}
+    },
+    {
+      "id": "desktop.science.session.switchTable",
+      "description": "Returns to the console that owns this table.",
+      "platforms": ["desktop"],
+      "parameters": {"name": "string"}
+    },
+    {
       "id": "desktop.science.session.tables",
-      "description": "Explains that open data tables must be closed before creating or switching R sessions.",
+      "description": "Explains when data table operations temporarily block switching consoles.",
       "platforms": ["desktop"]
     },
     {
@@ -122,7 +140,10 @@
       "desktop.science.session.confirmStop": "Stop {name}? This ends the R process at {program}. Objects in that session are lost. Other R sessions stay open.",
       "desktop.science.session.confirmRestart": "Restart {name}? This ends the R process at {program} and starts it again. Other R sessions stay open.",
       "desktop.science.session.confirmLeave": "Switch to {name}? This stops all {count} R sessions in this project. Objects in those sessions are lost.",
-      "desktop.science.session.tables": "Close data tables before opening or switching R sessions.",
+      "desktop.science.session.tableTab": "{table} · {name}",
+      "desktop.science.session.tableOwner": "This table belongs to {name}",
+      "desktop.science.session.switchTable": "Switch to {name}",
+      "desktop.science.session.tables": "Finish the current operation or close the table tool before switching R sessions.",
       "desktop.science.session.limit": "This project already has {limit} R sessions.",
       "desktop.science.session.composing": "Finish the current input before switching R sessions.",
       "desktop.science.session.launcher": "Choose an absolute path to Rscript.",
@@ -143,7 +164,10 @@
       "desktop.science.session.confirmStop": "要停止 {name} 吗？这将结束 {program} 上的 R 进程。该会话中的对象会丢失。其他 R 会话保持打开。",
       "desktop.science.session.confirmRestart": "要重启 {name} 吗？这将结束 {program} 上的 R 进程并重新启动。其他 R 会话保持打开。",
       "desktop.science.session.confirmLeave": "要切换到 {name} 吗？这将停止本项目中的全部 {count} 个 R 会话。这些会话中的对象会丢失。",
-      "desktop.science.session.tables": "请先关闭数据表，再新建或切换 R 会话。",
+      "desktop.science.session.tableTab": "{table} · {name}",
+      "desktop.science.session.tableOwner": "此数据表属于 {name}",
+      "desktop.science.session.switchTable": "切换到 {name}",
+      "desktop.science.session.tables": "请先结束当前操作或关闭表格工具，再切换 R 会话。",
       "desktop.science.session.limit": "本项目已有 {limit} 个 R 会话。",
       "desktop.science.session.composing": "请先完成当前输入，再切换 R 会话。",
       "desktop.science.session.launcher": "请选择 Rscript 的绝对路径。",

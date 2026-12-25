@@ -169,7 +169,7 @@ func (a *App) tabLook(member string) (string, gfx.Icon, bool) {
 		tab := shownTab{lsp: true}
 		return a.tabLabel(tab), a.tabIcon(tab), true
 	}
-	if page := p.science.tables.open[member]; page != nil {
+	if page := p.science.editorTable(member); page != nil {
 		tab := shownTab{table: page}
 		return a.tabLabel(tab), a.tabIcon(tab), true
 	}

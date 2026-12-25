@@ -155,6 +155,13 @@ func (a *App) groupBody(c ui.C, id string, doc *document) {
 		a.lspLogView(c)
 		return
 	}
+	if group := a.project.terms.bench.Group(id); group != nil {
+		s := &a.project.science
+		if tab := s.editorTable(group.Selected); tab != nil && s.tables.open[group.Selected] != tab {
+			a.parkedTablePanel(c.Key(tab.member), a.project, tab)
+			return
+		}
+	}
 	if tab := a.project.selectedScienceTable(id); tab != nil {
 		p := a.project
 		grid := ui.Column(c.Key(tab.member)).Fill().Clip().Children(func() {

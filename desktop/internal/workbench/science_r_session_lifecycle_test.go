@@ -338,19 +338,22 @@ func TestScienceRSessionHiddenTableBecomesReopenable(t *testing.T) {
 	}
 	visible := s.tables.recent
 	a.deliverScienceResult(p, client, datasession.Request{Op: "execute", Code: "View(data)"}, datasession.Response{OK: true, Table: first}, nil, nil)
-	if s.tables.recent != visible || visible.page != second || len(s.tables.open) != 1 || a.switchScienceRSession(p, 0) {
-		t.Fatal("background View took over an open table or bypassed its guard")
+	if s.tables.recent != visible || visible.page != second || len(s.tables.open) != 1 {
+		t.Fatal("background View took over an open table")
 	}
 	// A new package binding must not replace the accepted preview with
 	// another package's identically named data set.
 	s.rSessions[0].away.busy = true
 	a.deliverScienceResult(p, client, datasession.Request{Op: "table", Environment: "package:stats"},
 		datasession.Response{OK: true, Environment: "package:tools", Table: second}, nil, nil)
-	a.closeScienceTable(p, visible)
-	if !a.switchScienceRSession(p, 0) {
-		t.Fatal("could not return after closing the foreground grid")
+	if !a.switchScienceRSession(p, 0) || s.editorTable(visible.member) != visible {
+		t.Fatal("could not return with the other session's grid still open")
 	}
 	hidden := s.tables.recent
+	a.closeScienceTable(p, visible)
+	if s.tables.recent != hidden || s.editorTable(visible.member) != nil || s.rSessions[1].away.recent != visible {
+		t.Fatal("closing a parked grid affected the shown session")
+	}
 	if hidden == nil || hidden.page != first || hidden.request.PreviewID != first.PreviewID ||
 		hidden.request.Op != "table" || hidden.request.Code != "" || hidden.member == visible.member || len(s.tables.open) != 0 {
 		t.Fatal("View was lost or left the wrong reopen target")

@@ -65,6 +65,8 @@ type rSessionAway struct {
 	packageQuery       string
 	packageUpdates     sciencePackageUpdates
 	recent             *scienceTableTab
+	openTables         map[string]*scienceTableTab
+	selectedTable      *scienceTableTab
 	viewers            scienceViewers
 	jobs               scienceJobs
 	// recall is the failed command offered on this console. It is not the
@@ -196,6 +198,7 @@ func (a *App) parkActiveRSession(p *project) {
 	}
 	v := &s.panels
 	prompt, selStart, selEnd := rSessionPrompt(v)
+	s.tables.pauseRefreshes()
 	rec.away = &rSessionAway{
 		client: s.client, rStarted: s.rStarted, busy: s.busy,
 		interrupt: s.interrupt, interrupting: s.interrupting, live: s.live,
@@ -203,7 +206,8 @@ func (a *App) parkActiveRSession(p *project) {
 		objects: s.objects, consoleIndex: s.consoleIndex, packages: s.packages,
 		docs: v.docs, catalog: v.objects, tablesOnly: v.tablesOnly, packageQuery: v.packages.query,
 		packageUpdates: v.updates,
-		viewers:        s.scienceViewers, jobs: s.jobs, recent: s.tables.recent,
+		openTables:     s.tables.open, selectedTable: p.selectedScienceTable(p.docs.group),
+		viewers: s.scienceViewers, jobs: s.jobs, recent: s.tables.recent,
 		history: v.history, depth: v.depth, draft: v.draft, draftCaret: v.draftCaret,
 		prompt: prompt, selStart: selStart, selEnd: selEnd, topic: v.topic, historyQuery: v.historyPane.query,
 		recall: cloneConsoleFailure(v.console.failure),
@@ -227,6 +231,7 @@ func (s *scienceState) restoreRSession(away *rSessionAway) {
 	s.objects = away.objects
 	s.consoleIndex = away.consoleIndex
 	s.packages = away.packages
+	s.tables.open = away.openTables
 	s.jobs, s.tables.recent, s.scienceViewers = away.jobs, away.recent, away.viewers
 	if len(s.widgetPaths) > 0 {
 		s.selectWidget(s.widgetIndex)
@@ -283,18 +288,21 @@ func (a *App) activateRSession(p *project, index int) {
 		return
 	}
 	rec := &s.rSessions[index]
+	var selected *scienceTableTab
 	prompt, selStart, selEnd := "", 0, 0
 	if rec.away == nil {
 		s.clearShownRSession()
 		s.launcher = rec.launcher
 	} else {
 		prompt, selStart, selEnd = rec.away.prompt, rec.away.selStart, rec.away.selEnd
+		selected = rec.away.selectedTable
 		s.restoreRSession(rec.away)
 		rec.away = nil
 		s.launcher = rec.launcher
 	}
 	s.rActive = index
 	a.presentShownRSession(p, prompt, selStart, selEnd)
+	a.resumeRSessionTables(p, selected)
 	a.followActiveEditorArk(p)
 }
 
@@ -324,11 +332,16 @@ func (s *scienceState) rSessionDialogOpen() bool {
 
 func (a *App) rSessionSwitchBlocked(p *project) bool {
 	s := &p.science
-	if len(s.tables.open) > 0 {
-		a.operationRejected("science_session", "tables_open")
+	if s.tableSwitchBlocked() {
+		a.operationRejected("science_session", "table_operation")
 		a.notify(i18n.Shared(a.language(), "desktop.science.session.tables"))
 		return true
 	}
+	return a.rSessionActionBlocked(p)
+}
+
+func (a *App) rSessionActionBlocked(p *project) bool {
+	s := &p.science
 	if s.rSessionDialogOpen() || p.trust.asking {
 		return true
 	}
@@ -496,6 +509,7 @@ func (a *App) stopParkedRSessions(p *project) {
 		if away == nil {
 			continue
 		}
+		a.closeParkedTables(p, away)
 		away.viewers.close()
 		away.dropInput()
 		if away.client == nil || away.client == s.client {
@@ -524,6 +538,7 @@ func (a *App) stopActiveRSession(p *project) {
 	}
 	s.dropRInput()
 	s.scienceViewers.close()
+	a.closeScienceTables(p)
 	idx := s.rActive
 	if idx >= 0 && idx < len(s.rSessions) {
 		s.rSessions = slices.Delete(s.rSessions, idx, idx+1)
@@ -555,6 +570,7 @@ func (a *App) restartActiveRSession(p *project, after func()) {
 	}
 	s.dropRInput()
 	s.scienceViewers.close()
+	a.closeScienceTables(p)
 	rec := s.activeRRecord()
 	rec.failure, rec.version, rec.arkDirectory = "", "", ""
 	if rec.document != nil && rec.document.id == 0 {
@@ -654,6 +670,13 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 	away.busy = false
 	away.interrupt = nil
 	away.interrupting = false
+	tables := scienceTables{open: away.openTables, recent: away.recent}
+	if !reply.AllowAutoRefresh {
+		tables.cancelGridRefresh()
+	} else if req.Op == "execute" && err == nil && reply.OK && !reply.Interrupted && p.trust.allowed() {
+		// Only activation assigns a current generation and schedules reads.
+		defer tables.armRefreshes(client, 0, p.trust.revision)
+	}
 	if req.ChunkToken != 0 {
 		// An already executed chunk still belongs to its document. A parked
 		// lookup must never launch more code into the current console.
@@ -662,8 +685,8 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 	if err == nil {
 		rec.failure = ""
 		away.rStarted = true
-		// Switching is blocked until the last editor closes. An in-flight
-		// grid-only response has no remaining target in this parked console.
+		// A targeted request can only be parked after its editor was closed.
+		// Never revive it as another tab or replace the owning session's recent page.
 		if target != nil {
 			return
 		}
@@ -671,7 +694,7 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 		rec.noteVersion(client)
 		if isScienceJobRequest(req) {
 			// A job status or import has its own object and stale-page rules.
-			state := scienceState{jobs: away.jobs, objects: away.objects, tables: scienceTables{recent: away.recent}}
+			state := scienceState{jobs: away.jobs, objects: away.objects, tables: tables}
 			a.applyScienceJob(&state, req, reply)
 			away.jobs, away.objects = state.jobs, state.objects
 			return
@@ -709,6 +732,7 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 	}
 	if err != nil {
 		a.operationFailed("data_session", err)
+		a.closeParkedTables(p, away)
 		away.viewers.close()
 		away.jobs = scienceJobs{}
 		away.recent = nil
@@ -733,16 +757,15 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 		reply.Error = scienceSessionError(lang, &integrations.R, rec.launcher, reply, err)
 		rec.failure, rec.version = reply.Error, ""
 	} else {
-		if req.Op == "clearObjects" && reply.OK && away.recent != nil {
-			away.recent.markStale()
+		if req.Op == "clearObjects" && reply.OK {
+			tables.markStale()
 		}
 		away.viewers.updatePlotVectors(reply.VectorPlots, reply.VectorPlotReasons)
 		if !req.Silent {
 			// View() or a new table can finish in the background. Retain it
 			// for Reopen without activating an editor or reviving a closed grid.
 			if page := reply.Table; page != nil && reply.OK && req.AgentCall == "" {
-				away.recent = s.tables.newTab(away.recent)
-				away.recent.receivePage(page, scienceTableRequest(page, req))
+				s.acceptParkedTable(away, req, page)
 			}
 			away.viewers.addPlots(reply.Plots, req.PlotSource)
 			if reply.Widget != "" {

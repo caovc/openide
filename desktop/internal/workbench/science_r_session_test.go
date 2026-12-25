@@ -182,7 +182,7 @@ func TestScienceRSessionGuards(t *testing.T) {
 	}
 	s.tables.open = map[string]*scienceTableTab{"science:table:1": {member: "science:table:1"}}
 	if a.addScienceRSession(p, rSessionStubLauncher(p, "b")) || len(s.rSessions) != 0 {
-		t.Fatal("opened a session while a data table was open")
+		t.Fatal("opened a session with an incomplete data table")
 	}
 	s.tables.open = nil
 	if err := h.driver.Compose("中"); err != nil {

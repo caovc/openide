@@ -143,7 +143,7 @@ func (a *App) changeScienceIf(p *project, provider *integrations.Provider, valid
 			return
 		}
 		if current == &integrations.R && provider == current && (len(s.rSessions) > 1 || after != nil && s.rSingle.id != "") {
-			if a.rSessionSwitchBlocked(p) {
+			if a.rSessionActionBlocked(p) {
 				return
 			}
 			if after == nil {
@@ -414,6 +414,11 @@ func (a *App) sendScienceSubmission(p *project, req datasession.Request, tab *sc
 	if p == nil || p != a.project || p.standalone || p.remote != nil || p.science.busy {
 		return
 	}
+	// A queued grid callback must not resolve a same-named object in
+	// another kernel after a console switch or a tab close.
+	if tab != nil && p.science.tables.open[tab.member] != tab {
+		return
+	}
 	if req.Op == "install" || req.Op == "update" {
 		repos, err := a.settings.Science.Repositories()
 		if err != nil {
@@ -443,7 +448,8 @@ func (a *App) sendScienceSubmission(p *project, req datasession.Request, tab *sc
 	}
 	generation := p.science.rGeneration
 	a.requireProjectTrust(p, func() {
-		if p != a.project || p.science.rGeneration != generation || p.science.busy || !p.trust.allowed() {
+		if p != a.project || p.science.rGeneration != generation || p.science.busy || !p.trust.allowed() ||
+			tab != nil && p.science.tables.open[tab.member] != tab {
 			return
 		}
 		if req.Op == "install" || req.Op == "update" {

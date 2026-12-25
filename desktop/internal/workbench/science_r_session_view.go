@@ -84,7 +84,7 @@ func (a *App) scienceRSessionMenu(c ui.C, menu *ui.MenuItems, p *project) {
 		return
 	}
 	s, lang := &p.science, a.language()
-	blocked := len(s.tables.open) > 0 || s.rSessionDialogOpen() || p.trust.asking
+	blocked := s.tableSwitchBlocked() || s.rSessionDialogOpen() || p.trust.asking
 	generation := s.rGeneration
 	records := s.rSessions
 	if len(records) == 0 && (s.client != nil || s.rSingle.id != "" || s.rSingle.failure != "") {
@@ -129,7 +129,7 @@ func (a *App) scienceRSessionMenu(c ui.C, menu *ui.MenuItems, p *project) {
 			})
 		}
 	}
-	if len(s.tables.open) > 0 {
+	if s.tableSwitchBlocked() {
 		menu.Label(i18n.Shared(lang, "desktop.science.session.tables"))
 	}
 	disabled := blocked || len(s.rSessions) >= rSessionLimit

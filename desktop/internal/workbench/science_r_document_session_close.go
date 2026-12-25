@@ -9,7 +9,7 @@ import (
 func (rec *rSessionRecord) rDocumentInUse(s *scienceState) bool {
 	busy, jobs := s.busy || s.render != nil || len(s.tables.open) > 0 || s.rSessionDialogOpen(), &s.jobs
 	if rec.away != nil {
-		busy, jobs = rec.away.busy, &rec.away.jobs
+		busy, jobs = rec.away.busy || len(rec.away.openTables) != 0, &rec.away.jobs
 	}
 	return busy || jobs.token != 0 || jobs.current != nil && (jobs.current.State == "running" || jobs.current.Alive)
 }
@@ -115,6 +115,7 @@ func (a *App) stopRDocumentSession(p *project, target *rSessionRecord) {
 			continue
 		}
 		away := target.away
+		a.closeParkedTables(p, away)
 		away.dropInput()
 		away.viewers.close()
 		if away.client != nil && away.client != s.client {

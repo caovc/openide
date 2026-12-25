@@ -104,7 +104,7 @@ func (v *scienceTables) noteReply(req datasession.Request, tab *scienceTableTab,
 }
 
 func (p *project) scienceTableOpen() bool {
-	return p != nil && len(p.science.tables.open) != 0
+	return p != nil && p.science.openTableCount() != 0
 }
 
 func (p *project) selectedScienceTable(group string) *scienceTableTab {
@@ -172,10 +172,6 @@ func (a *App) showScienceTable(p *project, target *scienceTableTab, page *datase
 	}
 	tab := v.find(page)
 	if tab == nil {
-		if len(v.open) >= scienceTableLimit {
-			a.notify(i18n.Shared(a.language(), "desktop.science.tableLimit"))
-			return false
-		}
 		var recent *scienceTableTab
 		if interactive {
 			recent = v.recent
@@ -201,6 +197,13 @@ func (a *App) presentScienceTable(p *project, tab *scienceTableTab) bool {
 	}
 	v := &p.science.tables
 	if v.open[tab.member] == nil {
+		if p.science.editorTable(tab.member) != nil {
+			return false
+		}
+		if p.science.openTableCount() >= scienceTableLimit {
+			a.notify(i18n.Shared(a.language(), "desktop.science.tableLimit"))
+			return false
+		}
 		if _, ok := a.placeEditorMember(p, tab.member); !ok {
 			return false
 		}
@@ -215,13 +218,15 @@ func (a *App) presentScienceTable(p *project, tab *scienceTableTab) bool {
 
 func (a *App) selectScienceTable(p *project, tab *scienceTableTab) bool {
 	g := p.terms.bench.GroupOf(tab.member)
-	if g == nil || p.science.tables.open[tab.member] != tab {
+	if g == nil || p.science.editorTable(tab.member) != tab {
 		return false
 	}
 	if g.Selected != tab.member && !a.reduceTerminals(p, p.terms.bench, core.ActivateEditor(g.ID, tab.member)) {
 		return false
 	}
-	p.science.tables.recent = tab
+	if p.science.tables.open[tab.member] == tab {
+		p.science.tables.recent = tab
+	}
 	p.docs.group = g.ID
 	a.focus = focusTarget{}
 	return true
@@ -237,7 +242,7 @@ func (a *App) closeScienceTables(p *project) {
 }
 
 func (a *App) closeScienceTable(p *project, tab *scienceTableTab) {
-	if p == nil || tab == nil || p.science.tables.open[tab.member] != tab {
+	if p == nil || tab == nil || p.science.editorTable(tab.member) != tab {
 		return
 	}
 	g := p.terms.bench.GroupOf(tab.member)
@@ -255,8 +260,16 @@ func (a *App) closeScienceTable(p *project, tab *scienceTableTab) {
 	tab.grid.overview, tab.grid.catalog = gridOverview{}, gridCatalog{}
 	tab.grid.scienceQuery = scienceQuery{}
 	tab.grid.export.invalidate()
-	delete(p.science.tables.open, tab.member)
-	p.science.tables.recent = tab
+	if rec := p.science.parkedTableOwner(tab); rec != nil {
+		delete(rec.away.openTables, tab.member)
+		rec.away.recent = tab
+		if rec.away.selectedTable == tab {
+			rec.away.selectedTable = nil
+		}
+	} else {
+		delete(p.science.tables.open, tab.member)
+		p.science.tables.recent = tab
+	}
 	if !active || a.project != p {
 		return
 	}

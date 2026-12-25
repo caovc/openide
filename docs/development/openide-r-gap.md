@@ -175,7 +175,11 @@ scripts/desktop/perf/workbench-bench.sh report .artifacts/workbench-perf/tree-fi
 
 ### R-008 多版本实测与后续验收
 
-同一项目最多保留四个 R 会话，各自保留控制台、草稿、历史、对象、补全索引和错误命令取回条。在 Linux 上用真实 Ark 运行[跨版本测试](../../desktop/internal/workbench/science_r_session_integration_test.go)，R 4.5.0 加载 jsonlite 1.9.1，R 4.2.2 加载 jsonlite 1.8.4。第一个内核等待输入时，另一个内核可使用同名变量绘图。将 `OPENIDE_TEST_R_ALTERNATE` 设为另一版本的 Rscript 绝对路径即可重测。软链接安装路径另有[库路径回归测试](../../desktop/internal/datasession/ark_test.go)。以下为包含待验场景的操作清单。
+同一项目最多保留四个 R 会话，各自保留控制台、草稿、历史、对象、补全索引和错误命令取回条。在 Linux 上用真实 Ark 运行[跨版本测试](../../desktop/internal/workbench/science_r_session_integration_test.go)，R 4.5.0 加载 jsonlite 1.9.1，R 4.2.2 加载 jsonlite 1.8.4。第一个内核等待输入时，另一个内核可使用同名变量绘图。将 `OPENIDE_TEST_R_ALTERNATE` 设为另一版本的 Rscript 绝对路径即可重测。软链接安装路径另有[库路径回归测试](../../desktop/internal/datasession/ark_test.go)。
+
+2026-12-25 在 Linux 用 0.2.6 插件完成[同名表跨版本测试](../../desktop/internal/workbench/science_r_session_tables_ark_test.go)。R 4.5.0 和 R 4.2.2 均打开 `demo`。前者按 id ≥ 3 降序，改值后刷新，首行由 5 变为 30，命中从 3 增到 4。后者另行刷新，首行仍为 91。停止后者只关闭它的表。对另一个会话的表格可选“切换到 R 1”回到原进程。项目共用八个表格标签名额，未完成的读写、筛选弹层和输入法组字会暂时阻止切换。[生命周期测试](../../desktop/internal/workbench/science_r_session_tables_test.go)检查后台回复、重启、撤权以及自动刷新。
+
+以下为包含待验场景的操作清单。
 
 1. 在控制台选择「新建会话」，选择已检测的 R 安装或浏览到其他路径。可并行创建两个同版本会话和一个其他版本会话，显示名称、版本、路径、忙闲和启动失败原因。
 2. 分别定义同名对象并打印不同值，切换后核对控制台输出、未提交草稿、历史、对象、表格、图表和浏览器记录。编辑器运行目标和 Ark 补全跟随当前会话。旧回调只能更新原会话。
@@ -219,7 +223,7 @@ score(demo[["净 额"]])
 | R-005 · P0 · 已有 | [Positron 执行命令][pos-keyboard-shortcuts]及 JB 插件的[选区][jb8]和[语法范围][jb9]支持完整语句。当前[编辑器执行](../../desktop/internal/workbench/science_r_execution.go)以[词法扫描](../../integrations/rcode/expression.go)识别当前表达式，优先执行选区。工具栏预览行列范围。完整语法仍由 R 校验。 | 在 `score` 函数体中间、跨行管道和分号连接的语句上分别按主键+Enter。显示即将运行的范围，一次执行一个完整表达式，滚动到下一处。空行、注释和未闭合括号不应误送半条命令。 |
 | R-006 · P0 · 已有 | [Positron 解释器管理][pos-managing-interpreters]区分忙碌和停止。[OpenIDE 会话][science]按本机项目持有活动客户端，停止、重启或切换前确认。[R 设置](../screenshots/checks/science-settings-r-dark-default.png)可指定新会话的 Rscript，清空并应用恢复自动查找。 | 建立变量后运行短暂的 `Sys.sleep(2)`，再次执行应提示忙碌。取消重启仍能读取 demo，确认重启后旧结果标签和对象失效。延迟到达的旧响应不得重建它们。更改路径后当前会话仍可读到对象。重启时必须使用新路径，无效路径不能悄悄改用其他 R。 |
 | R-007 · P0 · 部分 | [RStudio 控制台][rs-console]有中断按钮和 Esc。JB 插件[区分选择与中断][jb13]。OpenIDE 在 macOS 和 Linux 支持从[控制台][interrupt]中断当前 R 代码执行。[客户端][interrupt-client]按本次执行编号发送签名中断请求，等待 Ark 恢复空闲。Ark 适配器 0.2.6 增加[读表中断](../../desktop/internal/workbench/science_grid_interrupt.go)。手动读表或自动刷新期间可保留旧结果、取消本次操作并重试。中断只在收到对应读取已开始的标记后发送。Windows 端有协议实现，仍需真机验收。 | 执行 `Sys.sleep(15)`，分别用中断按钮和输入框内的 Esc 复测。[中断测试][interrupt-tests]检查防重复、草稿及会话保留。补全、历史、弹窗和输入法组字优先处理 Esc。中断后 `nrow(demo)` 仍应为 120。若计算不响应，仍可确认停止整个会话，内存对象会丢失。 |
-| R-008 · P1 · 部分 | [Positron 解释器][pos-managing-interpreters]和 [JB 插件控制台管理][jb15]支持选择多个会话。[会话菜单](../../desktop/internal/workbench/science_r_session_view.go)在同一项目中管理至多四个 Ark 会话，可选择发现的 R 或指定 Rscript。各自保留路径、版本、输入、历史、变量、最近表格与图形。Linux 已验证 R 4.5.0 和 R 4.2.2 同时运行、等待输入时切换、绘图、系统库与包库隔离。独立构建跟随活动会话选择，已双向核对 Rscript、R CMD 和 renv 的实际运行版本、R.home 与 jsonlite 来源。打开数据表时切换及各平台实机验证仍待完善。 | 选择两个不同 R，显示可执行路径、版本、会话名、运行状态和最后输出。对同一变量赋不同值，切换后执行位置、变量、补全和历史须同步。关闭当前会话时说明将终止哪个进程。 |
+| R-008 · P1 · 部分 | [Positron 解释器][pos-managing-interpreters]和 [JB 插件控制台管理][jb15]支持选择多个会话。[会话菜单](../../desktop/internal/workbench/science_r_session_view.go)在同一项目中管理至多四个 Ark 会话，可选择发现的 R 或指定 Rscript。各自保留路径、版本、输入、历史、变量、最近表格与图形。Linux 已验证 R 4.5.0 和 R 4.2.2 同时运行、等待输入时切换、绘图、系统库与包库隔离。独立构建跟随活动会话选择，已双向核对 Rscript、R CMD 和 renv 的实际运行版本、R.home 与 jsonlite 来源。开着数据表也可切换会话，表格的标签、筛选、选区与刷新请求按会话隔离。仍需在 macOS 和 Windows 核对双版本安装。 | 选择两个不同 R，显示可执行路径、版本、会话名、运行状态和最后输出。对同一变量赋不同值，切换后执行位置、变量、补全和历史须同步。关闭当前会话时说明将终止哪个进程。 |
 
 ## 编辑、控制台与历史
 

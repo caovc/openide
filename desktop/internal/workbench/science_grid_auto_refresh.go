@@ -64,12 +64,16 @@ func (a *App) armGridRefresh(p *project, client *datasession.Client, generation 
 		p.science.client != client || p.science.rGeneration != generation || p.science.active() != &integrations.R {
 		return
 	}
-	for _, tab := range p.science.tables.open {
+	p.science.tables.armRefreshes(client, generation, p.trust.revision)
+}
+
+func (v *scienceTables) armRefreshes(client *datasession.Client, generation, trust uint64) {
+	for _, tab := range v.open {
 		g := &tab.grid
 		if g.auto.enabled && g.stale && gridRefreshable(tab.page) {
 			g.auto.cancel()
 			g.auto.pending = &gridRefreshRead{page: tab.page, client: client, generation: generation,
-				trust: p.trust.revision, key: nextGridRefresh.Add(1)}
+				trust: trust, key: nextGridRefresh.Add(1)}
 		}
 	}
 }

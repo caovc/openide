@@ -216,7 +216,7 @@ func (a *App) groupTabs(group string) ([]shownTab, string) {
 			}
 		} else if member == lspLogMember {
 			shown = append(shown, shownTab{lsp: true})
-		} else if tab := p.science.tables.open[member]; tab != nil {
+		} else if tab := p.science.editorTable(member); tab != nil {
 			shown = append(shown, shownTab{table: tab})
 		} else if id, ok := memberPullRequest(member); ok {
 			if tab := p.pullRequestTabs.find(id); tab != nil {
@@ -661,9 +661,9 @@ func (a *App) tabLabel(t shownTab) string {
 		return i18n.Shared(a.language(), "logs.language.tabTitle")
 	case t.table != nil:
 		if page := t.table.page; page != nil && page.Name != "" {
-			return page.Name
+			return a.scienceTableTitle(t.table, page.Name)
 		}
-		return i18n.Shared(a.language(), "desktop.science.table")
+		return a.scienceTableTitle(t.table, i18n.Shared(a.language(), "desktop.science.table"))
 	case t.agent != nil:
 		return agentConversationTitle(t.agent)
 	case t.pr != nil:
