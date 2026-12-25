@@ -139,6 +139,78 @@ func chooseDebugVariableMenu(t *testing.T, h *harness, row, key string) {
 		t.Fatal(err)
 	}
 }
+func TestVisualScienceDebugRLongLocalNames(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	prefix := "业务报表" + strings.Repeat("月度来源", 16)
+	first, second := prefix+"甲", prefix+"乙"
+	doc := openAgentContextFile(t, h, "long-labels.R", "score <- function() {\n"+
+		"  assign('"+first+"', 11)\n  assign('"+second+"', 12)\n"+
+		"  report <- setNames(list(41, 42, 43), c('"+first+"', '"+second+"', '月度\\n净额'))\n"+
+		"  browser()\n  invisible(NULL)\n}\nscore()\n")
+	d := &p.debug
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	wait("the R document", func() bool {
+		server, ok := a.semanticServer(doc)
+		return ok && server.isReady() && doc.sync.opened
+	})
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("expected the R debugger")
+	}
+	visible := func(label string) bool { _, ok := h.findPageHit(label); return ok }
+	wait("the long local names", func() bool {
+		return visible("report = <list>") && visible(first+" = 11") && visible(second+" = 12")
+	})
+	clickPausedDebugControl(t, h, "report = <list>")
+	h.key(gfx.KeyRight)
+	wait("the original field names", func() bool {
+		return visible(first+" = 41") && visible(second+" = 42") && visible("月度\n净额 = 43")
+	})
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-long-locals.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, sample := range []struct{ name, tail, value string }{
+		{first, "甲", "11"}, {second, "乙", "12"}, {first, "甲", "41"}, {second, "乙", "42"}, {"月度\n净额", "月度\\n净额", "43"},
+	} {
+		row := h.pageHit(sample.name + " = " + sample.value)
+		nameVisible, valueVisible := false, false
+		for _, label := range h.driver.Snapshot().Labels {
+			at := center(label.Bounds)
+			if at.Y < row.Bounds.Y || at.Y >= row.Bounds.Bottom() || at.X < row.Bounds.X || at.X >= row.Bounds.Right() {
+				continue
+			}
+			nameVisible = nameVisible || strings.HasSuffix(label.Value, sample.tail)
+			valueVisible = valueVisible || label.Value == sample.value
+		}
+		if !nameVisible || !valueVisible {
+			t.Fatalf("could not distinguish field %q with value %q", sample.tail, sample.value)
+		}
+	}
+	chooseDebugVariableMenu(t, h, second+" = 42", "native.copyName")
+	wait("the entire field name on the clipboard", func() bool { return h.driver.Clipboard() == second })
+	chooseDebugVariableMenu(t, h, first+" = 41", "native.copyValue")
+	wait("the other field's value on the clipboard", func() bool { return h.driver.Clipboard() == "41" })
+	if d.watch.evaluated != nil || len(d.watch.entries) != 0 {
+		t.Fatal("copying a long field ran code in the paused frame")
+	}
+	a.continueDebug(p)
+	wait("the browser to exit", func() bool { return d.activeSession() == nil })
+}
+
 func TestVisualScienceDebugRFieldWatchMenu(t *testing.T) {
 	h, window := scienceArkHarness(t, false)
 	a, p := h.app, h.app.project

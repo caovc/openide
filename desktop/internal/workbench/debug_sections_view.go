@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
@@ -235,17 +236,43 @@ func (a *App) debugVariableRow(c ui.C, p *project, row gfx.ID, node *debugVarNod
 		icon = icons.Braces
 	}
 	ui.Icon(c, icon).Size(treelist.Icon, treelist.Icon).Shrink(0).Color(a.colors.Subtle)
-	name := ui.Text(c, node.name).Shrink(0).FontSize(12.5).Color(treelist.Text(a.colors.Dark)).Weight(gfx.WeightMedium).LabelFor(row)
+	local := !node.scope && p.debug.currentRFrame()
+	caption := node.name
+	if local {
+		// Ark preserves column names, even line breaks and suffixes that
+		// distinguish two long headings. Keep the original in the menu and
+		// tree label, and reserve space for the value on this one line.
+		if strings.IndexFunc(caption, unicode.IsControl) >= 0 {
+			quoted := strconv.Quote(caption)
+			caption = quoted[1 : len(quoted)-1]
+		}
+		caption = c.Canvas().FitLineMiddle(caption, 12.5, gfx.WeightMedium, 148)
+	}
+	name := ui.Text(c, caption).Shrink(0).FontSize(12.5).Color(treelist.Text(a.colors.Dark)).Weight(gfx.WeightMedium).LabelFor(row)
+	if local {
+		name.MinWidth(0).Shrink(1).Ellipsis()
+		if caption != node.name {
+			name.OverflowTooltip(node.name)
+		} else {
+			name.EllipsisTooltip(true)
+		}
+	}
 	a.debugVariableMenu(c, name, p, node)
 	if node.scope || (node.value == "" && node.typeName == "") {
 		return
 	}
 	ui.Text(c, "=").Shrink(0).FontSize(12.5).Color(a.colors.Subtle)
 	if node.typeName != "" {
-		ui.Text(c, "{"+node.typeName+"}").Shrink(0).FontSize(12.5).Color(a.colors.Subtle)
+		kind := ui.Text(c, "{"+node.typeName+"}").Shrink(0).FontSize(12.5).Color(a.colors.Subtle)
+		if local {
+			kind.MaxWidth(100).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
+		}
 	}
 	if node.value != "" {
-		ui.Text(c, node.value).Shrink(1).FontSize(12.5).Color(a.colors.Text).Ellipsis().Mono()
+		value := ui.Text(c, node.value).Shrink(1).FontSize(12.5).Color(a.colors.Text).Ellipsis().Mono()
+		if local {
+			value.MinWidth(0).EllipsisTooltip(true)
+		}
 	}
 }
 

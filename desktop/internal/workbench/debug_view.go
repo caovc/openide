@@ -80,40 +80,54 @@ func (a *App) debugToolbar(c ui.C, p *project) {
 	t, d := a.text.Debug, &p.debug
 	lang := a.language()
 	session := d.activeSession()
-	ui.Row(c).FillWidth().Height(panelHeaderHeight).Shrink(0).Items(ui.Center).Gap(2).PadX(6).Children(func() {
+	// Stop and Start occupy the same slot. A mouse release must still
+	// belong to the session on which the press began, even when the
+	// debuggee exits or another session becomes visible between paints.
+	scope := "debug-idle"
+	if session != nil {
+		scope = "debug-session-" + session.id
+	}
+	after := func(action func()) {
+		c.After(func() {
+			if a.project == p && d.activeSession() == session {
+				action()
+			}
+		})
+	}
+	ui.Row(c.Key(scope)).FillWidth().Height(panelHeaderHeight).Shrink(0).Items(ui.Center).Gap(2).PadX(6).Children(func() {
 		if a.runToolButton(c.Part("rerun"), i18n.Shared(lang, "native.rerun"), icons.RotateCcw, a.colors.Success, d.rerun == nil || d.preparing) {
-			c.After(func() { a.rerunDebug(p) })
+			after(func() { a.rerunDebug(p) })
 		}
 		if session == nil {
 			if a.runToolButtonWithHint(c.Part("start"), t.Start, a.actionTooltip(t.Start, "debug.start"), icons.Bug, a.colors.Success, len(d.adapters) == 0 || d.preparing) {
-				c.After(func() {
+				after(func() {
 					a.performed("debug.start", surfaceButton)
 					a.startDebug(p)
 				})
 			}
 		} else if a.runToolButtonWithHint(c.Part("stop"), t.Stop, a.actionTooltip(t.Stop, shortcuts.Stop), icons.Square, a.theme.Danger, false) {
-			c.After(func() { a.stopDebugByUser(p) })
+			after(func() { a.stopDebugByUser(p) })
 		}
 		a.debugToolbarDivider(c)
 		paused := session != nil && d.state == "paused"
 		if a.runToolButtonWithHint(c.Part("continue"), t.Continue, a.actionTooltip(t.Continue, shortcuts.Continue), icons.Play, a.colors.Success, !paused) {
-			c.After(func() { a.continueDebug(p) })
+			after(func() { a.continueDebug(p) })
 		}
 		if a.runToolButtonWithHint(c.Part("pause"), t.Pause, a.actionTooltip(t.Pause, shortcuts.Pause), icons.Pause, a.colors.Warning, !d.canPause()) {
-			c.After(func() { a.pauseDebug(p) })
+			after(func() { a.pauseDebug(p) })
 		}
 		// Steps need a stopped debuggee and a stopped thread to step; the adapter decides
 		// which commands it serves and Core rejects the rest with a visible failure.
 		stepDisabled := !paused || (d.pausedThread != nil && d.resumedThreads[*d.pausedThread])
 		granularity := debugStepGranularity(d)
 		if _, clicked := a.toolIconButtonWithShortcut(c.Part("step-over"), t.StepOver, shortcuts.StepOver, icons.RedoDot, false, stepDisabled); clicked {
-			c.After(func() { a.executeDebugWithGranularity(p, "next", granularity) })
+			after(func() { a.executeDebugWithGranularity(p, "next", granularity) })
 		}
 		if _, clicked := a.toolIconButtonWithShortcut(c.Part("step-into"), t.StepInto, shortcuts.StepInto, icons.ArrowDownToDot, false, stepDisabled); clicked {
-			c.After(func() { a.executeDebugWithGranularity(p, "stepIn", granularity) })
+			after(func() { a.executeDebugWithGranularity(p, "stepIn", granularity) })
 		}
 		if _, clicked := a.toolIconButtonWithShortcut(c.Part("step-out"), t.StepOut, shortcuts.StepOut, icons.ArrowUpFromDot, false, stepDisabled); clicked {
-			c.After(func() { a.executeDebugWithGranularity(p, "stepOut", granularity) })
+			after(func() { a.executeDebugWithGranularity(p, "stepOut", granularity) })
 		}
 		a.debugToolbarDivider(c)
 		if _, clicked := a.toolIconButton(c.Part("view-breakpoints"), i18n.Shared(lang, "native.viewBreakpoints"), icons.CircleDot, p.panels.breakpointsOpen, false); clicked {

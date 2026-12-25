@@ -26,7 +26,7 @@ func (a *App) hasPausedRDebugger(p *project) bool {
 		p.debug.currentRFrame()
 }
 
-// The narrow menu identifies its rows by index. A pointer pressed
+// Menu items and icon hits use their position in their parent. A press
 // over Show debugger must not launch a file if R exits before release.
 func scienceSessionControl(c ui.C, p *project, part string, paused bool) ui.C {
 	if paused {
@@ -96,16 +96,20 @@ func (a *App) scienceSessionActions(c ui.C, p *project, showButtons, compactStat
 	}
 	for _, action := range a.scienceSessionButtons(p) {
 		action := action
-		var clicked bool
 		control := scienceSessionControl(c, p, action.part, action.pausedFrame)
-		if action.hint != "" {
-			clicked = a.runToolButtonWithHint(control, action.label, action.hint, action.icon, action.tint, action.disabled)
-		} else {
-			clicked = a.runToolButton(control, action.label, action.icon, action.tint, action.disabled)
-		}
-		if clicked {
-			c.After(action.run)
-		}
+		// Name the parent of the hit. The icon helper consumes its
+		// container name before asking Viva for the button's hit ID.
+		ui.Row(control).Shrink(0).Children(func() {
+			var clicked bool
+			if action.hint != "" {
+				clicked = a.runToolButtonWithHint(c, action.label, action.hint, action.icon, action.tint, action.disabled)
+			} else {
+				clicked = a.runToolButton(c, action.label, action.icon, action.tint, action.disabled)
+			}
+			if clicked {
+				c.After(action.run)
+			}
+		})
 	}
 }
 

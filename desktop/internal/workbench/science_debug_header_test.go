@@ -192,6 +192,83 @@ func TestSciencePausedDebuggerReleasedAfterExit(t *testing.T) {
 	}
 }
 
+func TestSciencePausedDebuggerWideReleasedAfterExit(t *testing.T) {
+	h := newHarnessWithLanguages(t, &testKernel{Client: core.NewClient()}, []string{"en-US"})
+	h.open(t.TempDir())
+	a, p := h.app, h.app.project
+	if err := h.driver.Resize(1440, 900); err != nil {
+		t.Fatal(err)
+	}
+	a.ensureScienceLayout(p)
+	openAgentContextFile(t, h, "run.R", "print(91)\n")
+	a.selectScienceTool(p, itemScience)
+	h.settleChain()
+	session := pausedConsoleDebugger(t, h)
+	scienceConsoleActions(t, h, "debug.showPaused")
+	row := scienceConsoleHeaderHits(t, h)[h.shared("desktop.science.debug.showPaused")]
+	at := center(row.Bounds)
+	if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	p.debug.removeSession(session)
+	a.invalidator.Invalidate()
+	h.settle()
+	launch, ok := scienceConsoleHeaderHits(t, h)[h.shared("desktop.science.debug")]
+	if !ok || launch.Disabled || row.ID == launch.ID || center(launch.Bounds) != at {
+		t.Fatalf("expected a new launch action at the same point, show=%+v launch=%+v", row, launch)
+	}
+	if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	h.settle()
+	if a.chrome.isOpen(catalogIndex[itemDebug]) || p.debug.failure != "" || p.debug.preparing || p.debug.activeSession() != nil {
+		t.Fatal("release over the wide replacement button launched a debug session")
+	}
+}
+
+func TestDebugRToolbarKeepsPressInSession(t *testing.T) {
+	h, p, _ := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	session := d.activeSession()
+	debugLocalFixture(d)
+	a.invalidator.Invalidate()
+	h.settle()
+	replace := func(action, next string, change func()) {
+		t.Helper()
+		button := h.pageHit(action)
+		at := center(button.Bounds)
+		if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+			t.Fatal(err)
+		}
+		change()
+		a.invalidator.Invalidate()
+		h.settle()
+		current := h.pageHit(next)
+		if current.ID == button.ID || current.Disabled || center(current.Bounds) != at {
+			t.Fatalf("expected a different action at the same point, original=%+v current=%+v", button, current)
+		}
+		if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+	}
+	other := &debugSession{id: "other", ctx: p.ctx, generation: d.generation, breakpointWrites: 1}
+	replace(a.text.Debug.Continue, a.text.Debug.Continue, func() {
+		d.addSession(other)
+		debugLocalFixture(d)
+	})
+	if d.activeSession() != other || d.queuedResume != nil {
+		t.Fatal("release resumed the replacement session")
+	}
+	d.removeSession(other)
+	a.invalidator.Invalidate()
+	h.settle()
+	replace(a.text.Debug.Stop, a.text.Debug.Start, func() { d.removeSession(session) })
+	if d.activeSession() != nil || d.preparing || d.failure != "" {
+		t.Fatal("release of Stop started a replacement process")
+	}
+}
+
 func TestScienceDebugConsoleButtonsAndNarrowMenu(t *testing.T) {
 	for _, tc := range []struct {
 		provider   *integrations.Provider
