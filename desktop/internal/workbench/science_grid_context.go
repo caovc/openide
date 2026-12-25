@@ -309,6 +309,7 @@ func (a *App) gridCellMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, m *gridCo
 	if menu.Item(i18n.Shared(lang, "desktop.science.grid.copySelection")).Icon(icons.SquareDashedMousePointer).Keys(ui.Primary, "c").Disabled(g.selected.Len() == 0).Clicked() {
 		a.copyScienceSelection(g)
 	}
+	a.gridCopyNamesMenu(menu, g)
 	modifiers, key := gridNextOccurrenceChord()
 	if menu.Item(i18n.Shared(lang, "desktop.command.addNextOccurrence")).Icon(icons.ListPlus).Keys(modifiers, key).Disabled(!g.hasNextEqualRow()).Clicked() {
 		g.selectNextOccurrence()

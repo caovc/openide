@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.copyNames", "description": "Copy the selected cells with original column names", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.copyNamesHint", "description": "Explain the tab delimiter and spreadsheet formula protection", "platforms": ["desktop"]}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.copyNames": "Copy selection with column names",
+      "desktop.science.grid.copyNamesHint": "Tab-separated. A leading apostrophe protects against formulas."
+    },
+    "zh-CN": {
+      "desktop.science.grid.copyNames": "连同列名复制选区",
+      "desktop.science.grid.copyNamesHint": "用制表符分隔。可能被当作公式的值会加上前导单引号。"
+    }
+  }
+}

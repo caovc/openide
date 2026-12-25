@@ -208,13 +208,30 @@ func (g *scienceGrid) selectedFields() *gridSelection {
 }
 
 func (s *gridSelection) tsv() (string, error) {
+	return s.clipboardTSV(false, false)
+}
+
+func (s *gridSelection) clipboardTSV(headers, safe bool) (string, error) {
 	// Clipboard quotes a loaded empty string. A nil cell stays a blank field.
 	// A saved file still follows the option, which defaults to both blank.
 	// A one-column record still writes both as "" so the row is kept.
 	copied := *s
 	copied.distinguishEmpty, copied.markMissing = true, false
-	value, err := copied.encode(context.Background(), '\t', false, false)
+	value, err := copied.encode(context.Background(), '\t', headers, safe)
 	return strings.TrimSuffix(value, "\n"), err
+}
+
+func (a *App) gridCopyNamesMenu(menu *ui.MenuItems, g *scienceGrid) {
+	// A preview owns a different set of axes. Do not copy the hidden grid
+	// behind it. The transpose command already copies its own headings.
+	if g.transpose.on || g.slice.on || g.listDrill.on {
+		return
+	}
+	disabled := g.stale || g.page == nil || g.page.Stale || g.selected.Len() == 0 || len(g.page.Columns) == 0
+	if menu.Item(i18n.Shared(g.language, "desktop.science.grid.copyNames")).Icon(icons.Columns2).
+		Description(i18n.Shared(g.language, "desktop.science.grid.copyNamesHint")).Disabled(disabled).Clicked() && !disabled {
+		a.copyGridText(g.selectedFields().clipboardTSV(true, true))
+	}
 }
 
 // Use the same guarded native write as other workbench exports, distinguishing
@@ -421,6 +438,7 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid, paneWidth float32) {
 				Checked(g.export.markMissing).Disabled(pending).Toggled() {
 				g.export.markMissing = !g.export.markMissing
 			}
+			a.gridCopyNamesMenu(sub, g)
 		}).Icon(icons.Settings)
 		if menu.Item(i18n.Shared(lang, "desktop.science.grid.exportPreview.open")).Icon(icons.Eye).Disabled(pending || g.page == nil).Clicked() {
 			a.performed("science.grid.exportPreview", surfaceMenu)
