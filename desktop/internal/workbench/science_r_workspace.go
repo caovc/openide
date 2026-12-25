@@ -256,7 +256,22 @@ func rWorkspaceError(lang i18n.Language, code string) string {
 }
 
 func (a *App) receiveRWorkspace(p *project, req datasession.Request, r datasession.Response) {
-	if a.project != p || a.closingProject || req.Op == "workspaceCancel" {
+	if a.project != p || req.Op == "workspaceCancel" {
+		return
+	}
+	// A close can still be abandoned at the next save prompt. Reconcile
+	// an accepted merge and release any unreviewed preview in either case.
+	if req.Op == "workspaceApply" && r.OK && r.Workspace != nil {
+		if r.Workspace.Count > 0 {
+			p.science.tables.markStale()
+		}
+		if r.Workspace.CatalogOmitted {
+			p.science.consoleIndex = integrations.ConsoleIndex{}
+			p.science.panels.suggestions.close()
+		}
+	}
+	if a.closingProject {
+		a.cancelRWorkspace(p)
 		return
 	}
 	lang := a.language()
@@ -273,12 +288,7 @@ func (a *App) receiveRWorkspace(p *project, req datasession.Request, r datasessi
 	case "workspacePreview":
 		a.reviewRWorkspace(p, req.WorkspacePath, r.Workspace)
 	case "workspaceApply":
-		if r.Workspace.Count > 0 {
-			p.science.tables.markStale()
-		}
 		if r.Workspace.CatalogOmitted {
-			p.science.consoleIndex = integrations.ConsoleIndex{}
-			p.science.panels.suggestions.close()
 			a.notify(i18n.SharedFormat(lang, "desktop.science.rWorkspace.noCatalog", map[string]string{"count": count}))
 			return
 		}

@@ -284,3 +284,44 @@ func TestScienceRWorkspaceCatalogRecovery(t *testing.T) {
 		t.Fatal("refresh did not restore matching rows and value previews")
 	}
 }
+
+func TestScienceRWorkspaceCloseAborted(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("requires Ark")
+	}
+	h, s := scienceConsoleHarness(t)
+	a, p := h.app, h.app.project
+	prepareScienceObjectsClear(t, h)
+	a.sendScience(p, datasession.Request{Op: "execute", Code: "View(iris_sample)"})
+	h.settleChain()
+	tab := s.tables.recent
+	if tab == nil || tab.grid.stale || len(s.consoleIndex.Members) == 0 {
+		t.Fatal("missing initial table or completion state")
+	}
+	before := len(noticeTexts(a))
+	// A project close can be abandoned if a later save fails. The same
+	// interpreter must then accept work without showing obsolete prompts.
+	for _, op := range []string{"workspacePreview", "workspaceApply"} {
+		s.busy, s.workspaceFile = true, &rWorkspaceFile{}
+		a.closingProject = true
+		r := datasession.Response{OK: true, Workspace: &datasession.WorkspaceSummary{Count: 1}}
+		if op == "workspaceApply" {
+			r.Workspace.CatalogOmitted = true
+			r.Objects = []datasession.Object{}
+		}
+		a.receiveScience(p, datasession.Request{Op: op, Silent: true}, r, nil)
+		a.closingProject = false
+		if s.workspaceFile != nil || s.busy || len(a.prompts.queue) != 0 || !a.canUseRWorkspace(p) || len(noticeTexts(a)) != before {
+			t.Fatalf("%s kept a reservation or displayed obsolete prompts", op)
+		}
+		merged := op == "workspaceApply"
+		if tab.grid.stale != merged || (len(s.consoleIndex.Members) == 0) != merged {
+			t.Fatalf("%s lost the merge state", op)
+		}
+	}
+	a.sendScience(p, datasession.Request{Op: "execute", Code: "cat(54L+4L)"})
+	h.settleChain()
+	if s.busy || len(s.objects) == 0 || !strings.Contains(s.console, "58") {
+		t.Fatal("workspace did not recover after the close was abandoned")
+	}
+}
