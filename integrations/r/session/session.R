@@ -668,6 +668,118 @@ local({
   system_names <- c(".Last.value", ".Random.seed")
   user_names <- function() setdiff(ls(envir = .GlobalEnv, all.names = TRUE), system_names)
 
+  # Only a trusted desktop file picker can stage an image. No request carries
+  # a project path or an expression. Unserialization is explicitly authorized
+  # before preview; this environment isolates bindings, not executable content.
+  workspace_pending <- NULL
+  workspace_limit <- 64 * 1024^2
+  workspace_protected <- function(keys) {
+    keys[vapply(keys, function(k) {
+      k %in% private_names || bindingIsActive(k, .GlobalEnv) || bindingIsLocked(k, .GlobalEnv)
+    }, logical(1L), USE.NAMES = FALSE)]
+  }
+  workspace_names <- function(env) {
+    keys <- setdiff(ls(envir = env, all.names = TRUE), system_names)
+    if (length(keys) > 10000L || any(!nzchar(keys)) ||
+        any(nchar(keys, type = "bytes") > 1024L) || anyNA(keys)) {
+      stop("Unsupported R workspace object names or count")
+    }
+    keys
+  }
+  # The global catalog repeats names in the object tree and completions.
+  # Count escaped bytes before importing anything, including names already
+  # in the destination. A tiny compressed image can have enormous metadata.
+  workspace_budget <- function(keys) {
+    if (length(keys) > 10000L || nchar(encode(keys), type = "bytes") > 1024^2) {
+      reply$errorCode <<- "workspaceNames"
+      stop("Workspace object names exceed the catalog budget")
+    }
+  }
+  workspace_op <- function(request) {
+    op <- request[["op"]]
+    id <- text_field(request[["workspaceId"]], required = TRUE)
+    allowed <- c("op", "id", "workspaceId", if (op == "workspaceApply") "workspaceReplace",
+                 if (op == "workspaceSave") c("workspacePort", "workspacePeer"))
+    if (!initialized || !all(names(request) %in% allowed) ||
+        !grepl("^[A-Za-z0-9]{26}$", id) || nchar(id, type = "bytes") != 26L) {
+      stop("Invalid workspace request")
+    }
+    path <- file.path(output_dir, paste0("workspace-", id, ".RData"))
+    if (op == "workspaceSave") {
+      keys <- workspace_names(.GlobalEnv)
+      workspace_budget(keys)
+      if (!length(keys)) stop("No global objects to save")
+      # A saved image cannot preserve the session's private binding flags.
+      # Refuse the entire save rather than silently omit objects or expose
+      # values obtained via askpass in a new session.
+      if (any(keys %in% private_names)) {
+        reply$errorCode <<- "workspacePrivate"
+        stop("Cannot save private bindings in the global environment")
+      }
+      if (any(vapply(keys, bindingIsActive, logical(1L), env = .GlobalEnv))) {
+        stop("Cannot save active bindings in the global environment")
+      }
+      # The desktop bounds this one-shot stream during serialization.
+      # Authenticate both directions before writing any workspace data.
+      port <- index_field(request[["workspacePort"]], 0L, 65535L)
+      peer <- text_field(request[["workspacePeer"]], required = TRUE)
+      if (port <= 0L || !grepl("^[A-Za-z0-9]{26}$", peer) || nchar(peer, type = "bytes") != 26L) {
+        stop("Invalid workspace transfer")
+      }
+      target <- socketConnection(host = "127.0.0.1", port = port, blocking = TRUE,
+                                 open = "w+b", timeout = 30L)
+      on.exit(close(target), add = TRUE)
+      writeBin(charToRaw(id), target)
+      flush(target)
+      if (!identical(readBin(target, "raw", n = 26L), charToRaw(peer))) {
+        stop("Invalid workspace receiver")
+      }
+      base::save(list = keys, file = target, envir = .GlobalEnv, version = 3L,
+                 eval.promises = FALSE)
+      flush(target)
+      return(list(id = id, count = length(keys)))
+    }
+    if (op == "workspacePreview") {
+      link <- suppressWarnings(Sys.readlink(path))
+      if ((!is.na(link) && nzchar(link)) || !isTRUE(utils::file_test("-f", path)) ||
+          !isTRUE(file.size(path) <= workspace_limit)) stop("Invalid workspace image")
+      stage <- new.env(parent = .GlobalEnv)
+      base::load(path, envir = stage)
+      keys <- workspace_names(stage)
+      if (any(vapply(keys, bindingIsActive, logical(1L), env = stage))) {
+        stop("Cannot restore active bindings")
+      }
+      workspace_budget(union(keys, user_names()))
+      existing <- intersect(keys, user_names())
+      protected <- workspace_protected(existing)
+      workspace_pending <<- list(id = id, stage = stage, keys = keys, existing = existing)
+      return(list(id = id, count = length(keys), conflicts = length(existing),
+                  protected = length(protected), examples = as.list(utils::head(setdiff(keys, existing), 5L)),
+                  duplicates = as.list(utils::head(existing, 5L))))
+    }
+    pending <- workspace_pending
+    if (is.null(pending) || !identical(id, pending$id)) stop("The workspace preview expired")
+    workspace_pending <<- NULL
+    if (op == "workspaceCancel") return(list(id = id, count = 0L))
+    replace <- flag(request[["workspaceReplace"]])
+    keys <- pending$keys
+    workspace_budget(union(keys, user_names()))
+    conflicts <- intersect(keys, user_names())
+    if (!identical(pending$existing, conflicts) || environmentIsLocked(.GlobalEnv) ||
+        (replace && length(workspace_protected(conflicts)))) {
+      stop("Cannot replace protected or changed global objects")
+    }
+    selected <- if (replace) keys else setdiff(keys, conflicts)
+    if (length(selected)) {
+      # Copy the bindings as a group after checking every target, including
+      # hidden names. list2env would force pending promises.
+      suspendInterrupts(.Internal(importIntoEnv(.GlobalEnv, selected, pending$stage, selected)))
+      resolved <<- list()
+      drill_roots <<- list()
+    }
+    list(id = id, count = length(selected), conflicts = length(conflicts))
+  }
+
   # search() may also contain arbitrary environments named "package:...".
   # Never load a namespace in response to a browser request. Reject aliases,
   # duplicated names and anything other than the currently attached package.
@@ -7747,6 +7859,16 @@ local({
 
   dispatch <- function(request) {
     op <- text_field(request$op, required = TRUE)
+    if (op %in% c("workspacePreview", "workspaceApply", "workspaceCancel", "workspaceSave")) {
+      if (op %in% c("workspacePreview", "workspaceSave")) workspace_pending <<- NULL
+      index_cache <<- NULL
+      export_read <<- NULL
+      reply$workspace <<- workspace_op(request)
+      return(invisible(TRUE))
+    }
+    # Any other foreground request releases the preview and makes a late
+    # confirmation harmless. A background job status poll does not execute.
+    if (!is.null(workspace_pending) && op != "jobStatus") workspace_pending <<- NULL
     if (op == "refreshTable" && !is.null(export_read)) stop("Table export is active")
     exporting <- op == "table" && flag(request[["exportWindow"]])
     if (op %in% c("execute", "load", "loadAll", "clearObjects", "resolveObject", "cmdSource",
@@ -8129,7 +8251,8 @@ local({
       }
       reply$plots <<- plots
       imported <- isTRUE(reply$ok) && isTRUE(request$op %in% c("importData", "connectionImport"))
-      if (imported || isTRUE(request$op %in% c("start", "execute", "objects", "load", "loadAll", "clearObjects", "resolveObject"))) {
+      if (imported || isTRUE(request$op %in% c("start", "execute", "objects", "load", "loadAll", "clearObjects", "resolveObject")) ||
+          (isTRUE(reply$ok) && identical(request$op, "workspaceApply"))) {
         console_members <<- list()
         console_budget <<- 8192L
         keys <- ls(envir = .GlobalEnv, all.names = TRUE)
@@ -8160,7 +8283,38 @@ local({
     reply
   }
 
+  # A large catalog is an array of scalar records. Let jsonlite encode the
+  # columns in batches instead of dispatching once per field per object.
+  # Missing optional keys become NA and are omitted by the data-frame
+  # writer. Callers with real NA values keep the ordinary null encoding.
+  catalog_records <- function(items) {
+    keys <- unique(unlist(lapply(items, names), use.names = FALSE))
+    columns <- lapply(keys, function(key) {
+      blank <- switch(key,
+        name = , type = , summary = , binding = , kind = NA_character_,
+        rows = , columns = , childCount = NA_real_,
+        NA)
+      vapply(items, function(item) {
+        value <- item[[key]]
+        if (is.null(value)) blank else value
+      }, blank, USE.NAMES = FALSE)
+    })
+    structure(columns, names = keys, class = "data.frame",
+              row.names = c(NA_integer_, -length(items)))
+  }
+
   encode <- function(response) {
+    if (is.list(response)) {
+      for (key in c("objects", "environmentObjects")) {
+        if (length(response[[key]]) < 512L) next
+        if (anyNA(response, recursive = TRUE)) break
+        records <- tryCatch(catalog_records(response[[key]]), error = function(e) NULL)
+        if (!is.null(records)) {
+          response[[key]] <- records
+          return(jsonlite::toJSON(response, auto_unbox = TRUE, digits = 17L, null = "null"))
+        }
+      }
+    }
     # Four decimal places (jsonlite's default) can reduce a complete
     # column range to zero. Keep enough significant digits for doubles.
     jsonlite::toJSON(response, auto_unbox = TRUE, digits = 17L, na = "null", null = "null")
@@ -8171,6 +8325,20 @@ local({
   process_frame <- function(line) {
     request <- NULL
     id <- 0L
+    # After importIntoEnv succeeds, optional object descriptions must not
+    # turn the confirmed mutation into a reported failure. Discard both
+    # catalog caches and return just the receipt if refresh or encoding fails.
+    workspace_applied <- function() {
+      is.list(request) && identical(request[["op"]], "workspaceApply") &&
+        isTRUE(reply$ok) && identical(id, reply$id) && !is.null(reply[["workspace"]]) &&
+        identical(request[["workspaceId"]], reply$workspace$id)
+    }
+    workspace_receipt <- function() {
+      console_path <<- NULL
+      console_members <<- list()
+      encode(list(id = id, ok = TRUE, objects = list(), builtinObjects = list(),
+                  workspace = c(reply$workspace, list(catalogOmitted = TRUE))))
+    }
     encoded <- tryCatch({
       request <- jsonlite::parse_json(line, simplifyVector = FALSE)
       id <- index_field(request$id)
@@ -8198,17 +8366,40 @@ local({
         }
         payload <- encode(result)
       }
+      # A catalog accompanies most executions, including failed ones. It
+      # must never turn successful code into a failure or hide its original
+      # error. Retain every name and its action guards in the compact form.
+      if (!is.null(result[["objects"]]) && nchar(payload, type = "bytes") > payload_limit) {
+        result$objects <- lapply(result$objects, function(item) {
+          item$summary <- NULL
+          item
+        })
+        result$catalogStatus <- "compact"
+        payload <- encode(result)
+        if (nchar(payload, type = "bytes") > payload_limit) {
+          console_path <<- NULL
+          result$consoleIndex <- list(members = list(), packages = list())
+          payload <- encode(result)
+        }
+        if (nchar(payload, type = "bytes") > payload_limit && !workspace_applied()) {
+          # Never send a partial list that could later be used to clear a
+          # different set of objects. Discard stale names on the desktop.
+          result$objects <- result$builtinObjects <- list()
+          result$catalogStatus <- "omitted"
+          payload <- encode(result)
+        }
+      }
       payload
     }, error = function(e) {
       if (!is.list(request) || !identical(request$op, "schema")) index_cache <<- NULL
       pending_preview <<- NULL
-      encode(list(id = id, ok = FALSE, error = conditionMessage(e)))
+      if (workspace_applied()) workspace_receipt() else encode(list(id = id, ok = FALSE, error = conditionMessage(e)))
     })
     # Avoid losing an index update after a rejected oversized response.
     if (nchar(encoded, type = "bytes") > payload_limit) {
       console_path <<- NULL
       if (!is.list(request) || !identical(request$op, "schema")) index_cache <<- NULL
-      encoded <- encode(list(id = id, ok = FALSE, error = "Session result exceeds 16 MiB"))
+      encoded <- if (workspace_applied()) workspace_receipt() else encode(list(id = id, ok = FALSE, error = "Session result exceeds 16 MiB"))
     } else if (!is.null(pending_preview) && identical(reply$table$previewID, pending_preview$id)) {
       # Only the last visible View() can replace the previous temporary tab.
       # Keep its data intact when opening a named table or rejecting a page.

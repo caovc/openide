@@ -181,6 +181,152 @@ function execute(code) {
   return { op: "execute", code };
 }
 
+// The file is in the private output folder. Native paths are never RPC fields.
+const workspaceId = "entry123456789012345678901";
+function workspaceRequest(op, extra = {}) {
+  return { op: "workspace" + op, workspaceId, ...extra };
+}
+
+test("R workspace preview, keep existing and replace use a single staged image", t => {
+  const { run, output } = fixture(t);
+  const [init, made, saved, edited, preview, merged, verified, again, replaced, after] = run(
+    { op: "start" },
+    execute("model <- 9L; .hidden <- 'safe'; visits <- data.frame(id=1:3, note=c('甲','乙','丙')); set.seed(104)"),
+    execute("save(model,.hidden,visits,file=" + JSON.stringify(join(output,"workspace-"+workspaceId+".RData")) + ")"),
+    execute("rm(.hidden, visits); model <- -1L; extra <- TRUE"),
+    workspaceRequest("Preview"), workspaceRequest("Apply"),
+    execute("stopifnot(model == -1L, .hidden == 'safe', visits$note[2] == '乙', extra)"),
+    workspaceRequest("Preview"), workspaceRequest("Apply", { workspaceReplace: true }),
+    execute("stopifnot(model == 9L, .hidden == 'safe', identical(visits$id,1:3), extra)"));
+  for (const reply of [init, made, saved, edited, preview, merged, verified, again, replaced, after]) {
+    assert.ok(reply.ok, reply.error);
+  }
+  assert.equal(preview.objects, undefined);
+  assert.equal(preview.workspace.count, 3);
+  assert.deepEqual(preview.workspace.duplicates, ["model"]);
+  assert.equal(preview.workspace.protected, 0);
+  assert.deepEqual(preview.workspace.examples.sort(), [".hidden", "visits"]);
+  assert.equal(merged.workspace.count, 2);
+  assert.equal(merged.workspace.conflicts, 1);
+  assert.deepEqual(merged.objects.map(o => o.name).sort(), [".hidden", "extra", "model", "visits"]);
+  assert.equal(replaced.workspace.count, 3);
+  assert.ok(existsSync(join(output, "workspace-" + workspaceId + ".RData")));
+});
+
+test("R workspace rejects lost previews, wrong tickets, untrusted fields and overwrites", t => {
+  const { run, output } = fixture(t);
+  const [cold, created, saved, overwrite, edit, wrong, preview, cancel, undone, fresh, mismatch, valid,
+    second, stale, refused, badId, badField, later, final] = run(
+    workspaceRequest("Save"), execute("x <- 2L"), execute("save(x,file=" + JSON.stringify(join(output,"workspace-"+workspaceId+".RData")) + ")"),
+    workspaceRequest("Save"), execute("rm(x)"), workspaceRequest("Preview", { path: "out" }),
+    workspaceRequest("Preview"), workspaceRequest("Cancel"), workspaceRequest("Apply"),
+    workspaceRequest("Preview"), workspaceRequest("Apply", { workspaceId: "a".repeat(26) }),
+    workspaceRequest("Apply"), workspaceRequest("Preview"), execute("x <- 4L"),
+    workspaceRequest("Apply", { workspaceReplace: true }),
+    workspaceRequest("Preview", { workspaceId: "../" + "x".repeat(23) }),
+    workspaceRequest("Preview", { code: "stop('test')" }),
+    workspaceRequest("Apply"), execute("stopifnot(x == 4L)"));
+  for (const reply of [cold, overwrite, wrong, undone, mismatch, refused, badId, badField, later]) {
+    assert.equal(reply.ok, false, JSON.stringify(reply).slice(0, 200));
+  }
+  for (const reply of [created, saved, edit, preview, cancel, fresh, valid, second, stale, final]) {
+    assert.ok(reply.ok, reply.error);
+  }
+  assert.equal(valid.workspace.count, 1);
+  writeFileSync(join(output, "workspace-" + workspaceId + ".RData"), "bad input");
+  const [, broken, untouched] = run(execute("keep <- 3"), workspaceRequest("Preview"), execute("stopifnot(keep == 3)"));
+  assert.equal(broken.ok, false);
+  assert.ok(untouched.ok, untouched.error);
+});
+
+test("R workspace checks escaped object names before changing the active environment", t => {
+  const { run, output } = fixture(t);
+  const target = JSON.stringify(join(output, "workspace-" + workspaceId + ".RData"));
+  const [made, rejected, unchanged] = run(
+    execute("study <- 2L; local({ incoming <- new.env(parent=emptyenv()); incoming$study <- 31L; " +
+      "for(i in 1:3200) assign(paste0('g',i,strrep(intToUtf8(1),930)), i, envir=incoming); " +
+      "save(list=ls(incoming),envir=incoming,file=" + target + ") })"),
+    workspaceRequest("Preview"), execute("stopifnot(study==2L,length(ls())==1L)"));
+  assert.ok(made.ok, made.error);
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.errorCode, "workspaceNames");
+  assert.ok(unchanged.ok, unchanged.error);
+});
+
+test("R workspace returns a confirmed receipt if the refreshed catalog exceeds the frame", t => {
+  const { output, project } = fixture(t);
+  writeFileSync(join(output, "session.R"), readFileSync(service));
+  const script = String.raw`
+    local({
+      root <- Sys.getenv("OPENIDE_ARK_SESSION_DIR")
+      svc <- new.env(parent=baseenv())
+      source(file.path(root, "session.R"), local=svc)
+      call <- function(id, op, ...) {
+        jsonlite::write_json(list(id=id,op=op,...),file.path(root,"request.json"),auto_unbox=TRUE)
+        getOption("openide.ark.dispatch")()
+        jsonlite::read_json(file.path(root,"response.json"))
+      }
+      ticket <- strrep("w",26L)
+      stopifnot(call(1L,"execute",code="study <- 2L")$ok)
+      study <- 31L
+      save(study,file=file.path(root,paste0("workspace-",ticket,".RData")))
+      stopifnot(call(2L,"workspacePreview",workspaceId=ticket)$ok)
+      service <- environment(getOption("openide.ark.dispatch"))
+      old <- service$payload_limit
+      stopifnot(old > 1000)
+      service$payload_limit <- 210L
+      result <- call(3L,"workspaceApply",workspaceId=ticket,workspaceReplace=TRUE)
+      stopifnot(result$ok,isTRUE(result$workspace$catalogOmitted),result$workspace$count==1L,
+                identical(result$workspace$id,ticket),identical(.GlobalEnv$study,31L),
+                length(result$objects)==0L,is.null(result$consoleIndex))
+      # A large catalog must also not mask later outputs or errors.
+      service$payload_limit <- 600L
+      nextStep <- call(4L,"execute",code="study <- study+1L; data <- as.list(1:100); cat(study)")
+      stopifnot(nextStep$ok,trimws(nextStep$output)=="32",identical(nextStep$catalogStatus,"omitted"))
+      failed <- call(5L,"execute",code="stop('original problem')")
+      stopifnot(!failed$ok,failed$error=="original problem",identical(failed$catalogStatus,"omitted"))
+      service$payload_limit <- old
+      refreshed <- call(6L,"execute",code="rm(data)")
+      stopifnot(refreshed$ok,length(refreshed$objects)==1L,refreshed$objects[[1L]]$name=="study",
+                length(refreshed$consoleIndex$packages)>0L)
+    },envir=new.env(parent=baseenv()))
+  `;
+  writeFileSync(join(project,"workspace.R"), script);
+  const check = spawnSync("Rscript", ["--vanilla","workspace.R"], {
+    cwd:project,encoding:"utf8",timeout:30000,env:{...process.env,OPENIDE_ARK_SESSION_DIR:output},
+  });
+  assert.ifError(check.error);
+  assert.equal(check.status,0,check.stderr);
+});
+
+test("R workspace protects bindings, avoids running delayed promises, and reads base R gzip files", t => {
+  const { run, output, project } = fixture(t);
+  const path = JSON.stringify(join(output, "workspace-" + workspaceId + ".RData"));
+  const [setup, preview, rejected, unchanged, preview2, keep, check, save] = run(
+    execute("set.seed(1); a <- 1; b <- 2; c1 <- 3; save(a,b,c1,.Random.seed,file=" + path + "); " +
+      "rm(a,b,c1); set.seed(502); before <- .Random.seed; " +
+      "makeActiveBinding('a',function(x) { file.create('activated');stop('active') },.GlobalEnv); " +
+      "b <- 22L; lockBinding('b',.GlobalEnv)"),
+    workspaceRequest("Preview"), workspaceRequest("Apply", { workspaceReplace: true }),
+    execute("stopifnot(!exists('c1', .GlobalEnv, inherits=FALSE), b==22L)"),
+    workspaceRequest("Preview"), workspaceRequest("Apply"),
+    execute("stopifnot(b==22L,c1==3,identical(before,.Random.seed))"),
+    workspaceRequest("Save", { workspaceId: "g".repeat(26) }));
+  for (const reply of [setup, preview, unchanged, preview2, keep, check]) assert.ok(reply.ok, reply.error);
+  assert.equal(rejected.ok, false);
+  assert.equal(save.ok, false);
+  assert.equal(preview.workspace.count, 3);
+  assert.equal(preview.workspace.protected, 2);
+  assert.equal(keep.workspace.count, 1);
+  assert.equal(existsSync(join(project, "activated")), false);
+  const ticket = { workspaceId: "p".repeat(26) };
+  const lazy = run(execute("delayedAssign('x',{ file.create('forced'); 42 })"),
+    execute("save(x,eval.promises=FALSE,file=" + JSON.stringify(join(output,"workspace-"+ticket.workspaceId+".RData")) + ")"),
+    execute("rm(x)"), workspaceRequest("Preview", ticket), workspaceRequest("Apply", ticket));
+  for (const reply of lazy) assert.ok(reply.ok, reply.error);
+  assert.equal(existsSync(join(project, "forced")), false);
+});
+
 // Reading a hidden column emits a marker, so tests can verify that a key
 // was rebuilt without relying on elapsed time or exposing test-only RPCs.
 function observedTable(expression) {
@@ -323,6 +469,28 @@ test("Ark askpass requests masked input without printing or retaining the result
         stopifnot(result$ok, result$log == "", identical(trimws(result$output), "[1] 43"))
         stored <- submit(2, 'token <- "old"; token <- getOption("askpass")("密码 please")')
         stopifnot(stored$ok, identical(get("token", envir = .GlobalEnv), paste0("  ", marker, " 中 ")))
+        # Every request uses only the public dispatch protocol. Saving must
+        # stop before it creates an artifact, and loading cannot replace a
+        # protected binding even if it is unlocked in R.
+        ticket <- strrep("t", 26L)
+        target <- file.path(dir, paste0("workspace-", ticket, ".RData"))
+        image <- function(id, op, ...) {
+          request <- list(id = id, op = op, workspaceId = ticket, ...)
+          jsonlite::write_json(request, file.path(dir, "request.json"), auto_unbox = TRUE)
+          base::getOption("openide.ark.dispatch")()
+          raw <- readLines(file.path(dir, "response.json"), warn = FALSE)
+          stopifnot(!grepl(marker, raw, fixed = TRUE))
+          jsonlite::parse_json(raw, simplifyVector = FALSE)
+        }
+        blocked <- image(21L, "workspaceSave")
+        stopifnot(!blocked$ok, identical(blocked$errorCode, "workspacePrivate"), !file.exists(target))
+        token <- "not private"
+        save(token, file = target)
+        preview <- image(22L, "workspacePreview")
+        stopifnot(preview$ok, preview$workspace$protected == 1L,
+                  !image(23L, "workspaceApply", workspaceReplace = TRUE)$ok,
+                  identical(get("token", envir = .GlobalEnv), paste0("  ", marker, " 中 ")))
+        unlink(target)
         failed <- submit(3, '{ assign("other", getOption("askpass")("密码 please")); stop("abort") }')
         stopifnot(!failed$ok, failed$error == "abort")
         objects <- submit(4, op = "objects")$objects
@@ -3578,6 +3746,31 @@ test("variable tree preserves the first class and reports compact kinds for S3, 
   });
   assert.doesNotMatch(JSON.stringify(expanded.children), /secret|delayed|ggplot2::ggplot/);
   assert.match(checked.output, /^\[1\] 0\n$/);
+});
+
+test("variable tree batches mixed catalogs without changing optional fields or forcing bindings", t => {
+  const { run } = fixture(t);
+  const [small, large, refreshed, pkg, check] = run(
+    execute('hits <- 0L; makeActiveBinding("active", function() {hits <<- hits+1L; 0}, .GlobalEnv); ' +
+      'delayedAssign("later", {hits <<- hits+1L; 1L}); .hidden <- NULL; ' +
+      'd <- head(iris); f <- function(x, y = 42) x; fac <- factor(c("x", NA)); ' +
+      'm <- matrix(1:12, ncol=4); custom <- structure(list("甲"=1:3), class="nested"); ' +
+      'assign("非 标准名", c(1,NA), envir=.GlobalEnv)'),
+    execute('invisible(list2env(setNames(as.list(seq_len(512)), sprintf("padding%03d",1:512)), .GlobalEnv))'),
+    { op: "objects" },
+    { op: "environment", environment: "package:base" },
+    execute('stopifnot(hits==0L); cat("still here")'),
+  );
+  for (const reply of [small, large, refreshed, pkg, check]) assert.equal(reply.ok, true, reply.error);
+  assert.equal(large.objects.length, 512 + small.objects.length);
+  assert.deepEqual(large.objects.filter(x => !x.name.startsWith("padding")), small.objects);
+  assert.deepEqual(refreshed.objects, large.objects);
+  assert.equal(large.objects.find(x => x.name === "active").binding, "active");
+  assert.equal(large.objects.find(x => x.name === "later").binding, "lazy");
+  assert.equal(large.objects.find(x => x.name === "m").columns, 4);
+  assert.ok(pkg.environmentObjects.length > 512);
+  assert.ok(pkg.environmentObjects.every(x => x.builtin === true && !("_row" in x)));
+  assert.equal(check.output.trim(), "still here");
 });
 
 test("variable tree avoids active bindings, promises and class methods during automatic inspection", t => {

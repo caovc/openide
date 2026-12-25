@@ -93,16 +93,22 @@ type Request struct {
 	// One-based positions below Name. Never a user expression or a display label.
 	// Only the variables panel supplies an attached package environment.
 	// An empty name always means the global workspace.
-	Environment     string        `json:"environment,omitempty"`
-	ExpectedObjects []string      `json:"expectedObjects,omitempty"`
-	ObjectPath      []int         `json:"objectPath,omitempty"`
-	Recursive       bool          `json:"recursive,omitempty"`
-	DrillToken      string        `json:"drillToken,omitempty"`
-	DrillPath       []DrillStep   `json:"drillPath,omitempty"`
-	HTML            bool          `json:"html,omitempty"`
-	SortKeys        []SortKey     `json:"sortKeys,omitempty"`
-	Filters         []Filter      `json:"filters,omitempty"`
-	ColumnGuards    []ColumnGuard `json:"columnGuards,omitempty"`
+	Environment      string        `json:"environment,omitempty"`
+	ExpectedObjects  []string      `json:"expectedObjects,omitempty"`
+	WorkspaceNewFile bool          `json:"-"` // An implicit extension must never replace an existing file.
+	WorkspacePath    string        `json:"-"` // Local file picker only, never an RPC path.
+	WorkspaceID      string        `json:"workspaceId,omitempty"`
+	WorkspacePeer    string        `json:"workspacePeer,omitempty"`
+	WorkspacePort    int           `json:"workspacePort,omitempty"`
+	WorkspaceReplace bool          `json:"workspaceReplace,omitempty"`
+	ObjectPath       []int         `json:"objectPath,omitempty"`
+	Recursive        bool          `json:"recursive,omitempty"`
+	DrillToken       string        `json:"drillToken,omitempty"`
+	DrillPath        []DrillStep   `json:"drillPath,omitempty"`
+	HTML             bool          `json:"html,omitempty"`
+	SortKeys         []SortKey     `json:"sortKeys,omitempty"`
+	Filters          []Filter      `json:"filters,omitempty"`
+	ColumnGuards     []ColumnGuard `json:"columnGuards,omitempty"`
 	// Optional reference fields outside the continuous column window.
 	// Request them only from providers advertising PinVersion 1.
 	PinColumns []PinRequest `json:"pinColumns,omitempty"`
@@ -194,22 +200,24 @@ type Response struct {
 	Interrupted  bool                       `json:"interrupted,omitempty"`
 	ConsoleIndex *integrations.ConsoleIndex `json:"consoleIndex,omitempty"`
 	// Unframed process output cannot be attributed to an approved tool call.
-	Diagnostics        string    `json:"-"`
-	Libraries          []Library `json:"libraries"`
-	Schema             []Column  `json:"schema"`
-	ID                 int       `json:"id"`
-	OK                 bool      `json:"ok"`
-	Error              string    `json:"error"`
-	ErrorCode          string    `json:"errorCode,omitempty"`
-	Output             string    `json:"output"`
-	Log                string    `json:"log"`
-	Objects            []Object  `json:"objects"`
-	BuiltinObjects     []Object  `json:"builtinObjects,omitempty"`
-	Environments       []string  `json:"environments,omitempty"`
-	Environment        string    `json:"environment,omitempty"`
-	EnvironmentObjects []Object  `json:"environmentObjects,omitempty"`
-	ResolvedObject     *Object   `json:"resolvedObject,omitempty"`
-	Children           []Object  `json:"children"`
+	Diagnostics        string            `json:"-"`
+	Libraries          []Library         `json:"libraries"`
+	Schema             []Column          `json:"schema"`
+	ID                 int               `json:"id"`
+	OK                 bool              `json:"ok"`
+	Error              string            `json:"error"`
+	ErrorCode          string            `json:"errorCode,omitempty"`
+	Workspace          *WorkspaceSummary `json:"workspace,omitempty"`
+	Output             string            `json:"output"`
+	Log                string            `json:"log"`
+	CatalogStatus      string            `json:"catalogStatus,omitempty"`
+	Objects            []Object          `json:"objects"`
+	BuiltinObjects     []Object          `json:"builtinObjects,omitempty"`
+	Environments       []string          `json:"environments,omitempty"`
+	Environment        string            `json:"environment,omitempty"`
+	EnvironmentObjects []Object          `json:"environmentObjects,omitempty"`
+	ResolvedObject     *Object           `json:"resolvedObject,omitempty"`
+	Children           []Object          `json:"children"`
 	// ObjectFind is the session's name search. The workbench does not scan
 	// names itself. Truncated on that result means the session stopped at its
 	// name cap and did not read later names.
