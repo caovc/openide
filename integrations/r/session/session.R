@@ -1101,13 +1101,15 @@ local({
   }
   remember_member <- function(name, value) {
     if (console_budget <= 0L || length(console_members) >= 512L || isS4(value)) return()
+    # Keep zero and single names as JSON arrays while encoding all keys
+    # in one pass. Boxing thousands of fields stalls every execution.
     if (is.function(value)) {
       keys <- console_names(names(formals(value)), min(100L, console_budget))
-      item <- list(name = name, arguments = as.list(keys))
+      item <- list(name = name, arguments = I(keys))
     } else if (typeof(value) == "list") {
       keys <- console_names(attr(value, "names", exact = TRUE), min(4096L, console_budget))
       if (!length(keys)) return()
-      item <- list(name = name, fields = as.list(keys))
+      item <- list(name = name, fields = I(keys))
     } else return()
     console_members[[length(console_members) + 1L]] <<- item
     console_budget <<- console_budget - length(keys)

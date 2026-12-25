@@ -38,7 +38,7 @@
 
 **单项目共享 Ark 内核已接入。** 进入受信任的本地 R 布局时[默认启动](../../desktop/internal/workbench/science_autostart.go)一个交互式会话。关闭「自动启动 R 会话」后可按需启动。普通目录的默认语言、SAS 布局、独立文件和未授权的工作区都不能触发隐式执行。手动停止后切换标签不应重新启动。R 输出、警告和消息进入控制台，SAS 日志独立。
 
-[会话客户端](../../desktop/internal/datasession/ark.go)通过[适配器](../../integrations/r/language/console.go)向同一内核发送 Jupyter 请求。R 控制台、变量、表格、帮助、图表、包管理和授权的代理操作共享对象。编辑器和控制台补全通过 LSP 使用这个内核。[桌面验收](../../desktop/internal/workbench/science_lsp_visual_test.go)清空本地候选缓存后仅提供名称前缀，验证能补全之前执行的变量。另测先开脚本、后开控制台、执行中重启语言服务、停止控制台后继续编辑、撤销信任。调试脚本使用独立的 Ark 调试内核。
+[会话客户端](../../desktop/internal/datasession/ark.go)通过[适配器](../../integrations/r/language/console.go)向同一内核发送 Jupyter 请求。R 控制台、变量、表格、帮助、图表、包管理和授权的代理操作共享对象。编辑器和控制台补全通过 LSP 使用这个内核。控制台执行后，函数参数和命名列表的字段按向量生成索引，保留顺序和单元素数组。验证时在同一个会话中执行 `a <- setNames(as.list(seq_len(4096)), paste0("col", seq_len(4096))); b <- a`，连续运行 `print(42)`，检查输出和两个列表的末尾字段补全。[桌面验收](../../desktop/internal/workbench/science_lsp_visual_test.go)清空本地候选缓存后仅提供名称前缀，验证能补全之前执行的变量。另测先开脚本、后开控制台、执行中重启语言服务、停止控制台后继续编辑、撤销信任。调试脚本使用独立的 Ark 调试内核。
 
 Linux 下用 R 4.5.0 和 Ark 0.1.252 验证过 `interactive()` 返回 `TRUE`、赋值后跨命令读取、[同一 PID 内的中断与重连](../../integrations/r/language/console_integration_test.go)以及 [Shiny 本机浏览器](openide-widget-checks.md)。Windows 端仍需真机验证交互、中断及恢复。
 

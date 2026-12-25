@@ -5018,6 +5018,27 @@ test("date comparisons reject impossible calendar dates and reversed bounds even
   for (const reply of replies) assert.equal(reply.ok, false);
 });
 
+test("console index keeps empty, single and wide names as ordered arrays across executions", t => {
+  const { run } = fixture(t);
+  const [small, wide, again] = run(
+    execute('f0 <- function() 42L; f1 <- function(参数) 参数; one <- list("净 额"=1L)'),
+    execute('rm(f0, f1, one); a <- as.list(seq_len(4097L)); names(a) <- paste0("列", seq_along(a)); b <- a'),
+    execute("print(42L)")
+  );
+  for (const reply of [small, wide, again]) assert.ok(reply.ok, reply.error);
+  const members = small.consoleIndex.members;
+  assert.deepEqual(members.find(x => x.name === "f0").arguments, []);
+  assert.deepEqual(members.find(x => x.name === "f1").arguments, ["参数"]);
+  assert.deepEqual(members.find(x => x.name === "one").fields, ["净 额"]);
+  const keys = Array.from({ length: 4096 }, (_, i) => "列" + (i + 1));
+  for (const reply of [wide, again]) {
+    for (const name of ["a", "b"]) {
+      assert.deepEqual(reply.consoleIndex.members.find(x => x.name === name).fields, keys);
+    }
+  }
+  assert.equal(again.output.trim(), "[1] 42");
+});
+
 test("console index follows packages and members without evaluating user code", t => {
   const {run} = fixture(t);
   const [start, created, refreshed, removed, changed] = run(
