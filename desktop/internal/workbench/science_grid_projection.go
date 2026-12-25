@@ -156,8 +156,12 @@ func (g *scienceGrid) dropProjectedSelection(all bool) bool {
 		if !all && slices.Contains(g.pinLocals, local) {
 			continue
 		}
-		// A saved find anchor must not reactivate a removed reference.
-		g.find = gridFind{}
+		// End the search before inspecting the selection. A hidden match
+		// was revealed temporarily and cannot remain the copy target.
+		// Retired pins from a previous search are still in the page.
+		if g.find.open && g.find.gridFindSession != nil && slices.Contains(g.find.pins, local) {
+			g.toggleFind()
+		}
 		if g.active == local || g.cells.anchorColumn > 0 && g.columnSelected(local) {
 			g.cells = gridCells{}
 			g.active = 0
@@ -166,7 +170,9 @@ func (g *scienceGrid) dropProjectedSelection(all bool) bool {
 			g.state.Select(-1)
 			g.detail = gridDetail{}
 			g.inspecting = false
-			g.occurrenceRows = nil
+			g.occurrenceRows, g.occurrenceBase = nil, 0
+			g.pendingColumn = 0
+			g.find.restoreFocus = false
 			g.selectionDropped = all
 			return true
 		}
