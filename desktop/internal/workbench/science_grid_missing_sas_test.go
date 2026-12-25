@@ -11,8 +11,8 @@ import (
 )
 
 // Exercise the shared desktop with the actual SAS provider selection and
-// the shape Session returns after COM blank normalization. No R row names,
-// no known source count and no synthetic empty strings.
+// the unfiltered page Session returns after COM blank normalization. No R
+// row names or synthetic empty strings.
 func TestScienceGridMissingExportSASDialog(t *testing.T) {
 	h := newHarnessWithLanguages(t, &testKernel{Client: core.NewClient()}, []string{"zh-Hans"})
 	h.open(t.TempDir())
@@ -21,7 +21,7 @@ func TestScienceGridMissingExportSASDialog(t *testing.T) {
 	t.Cleanup(func() { a.closeScience(p) })
 	s.provider = &integrations.SAS
 	page := &datasession.Table{
-		Name: "WORK.VISITS", QueryVersion: 1, Total: 3, TotalColumns: 2,
+		Name: "WORK.VISITS", QueryVersion: 1, Total: 3, SourceTotal: new(3), TotalColumns: 2,
 		Columns: []datasession.Column{
 			{Name: "VISIT", Type: "numeric", Length: 8, Label: "访视"},
 			{Name: "NOTE", Type: "character", Length: 64, Label: "备注"},
