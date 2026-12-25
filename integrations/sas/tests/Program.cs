@@ -210,6 +210,18 @@ static string WhereOf((Reply Reply, FakeWorkspace Workspace) result)
     Check(at >= 0 && result.Workspace.Fetch.Sql?.Contains(sql[at..]) == true, sql);
     return sql[at..];
 }
+var members = new ColumnFilter(2, "in", Values: ["A", "B"]);
+const string memberSql = " where (missing('Customer'n)=0 and 'Customer'n in ('A', 'B'))";
+Check(WhereOf(Table(new { filters = new[] { members } })) == memberSql, "Two choices must be one condition.");
+Check(WhereOf(Table(new { filters = new[] { members, new ColumnFilter(1, "between", "101", "120") } })) ==
+    memberSql + " and (missing('Price'n)=0 and 'Price'n >= 101 and 'Price'n <= 120)",
+    "Combine choices and an inclusive range in both count and fetch.");
+Check(WhereOf(Table(new { filters = new[] {
+    new ColumnFilter(2, "not_in", Values: ["NA", "a,b", "O'Brien", "\"quoted\"", "50%_&name"])
+} })) == " where (missing('Customer'n)=0 and 'Customer'n not in ('NA', 'a,b', 'O''Brien', '\"quoted\"', '50%_&name'))",
+    "Exclusions must preserve quotes and punctuation and must not match missing cells.");
+Console.WriteLine("PASS table membership, punctuation and combined numeric ranges");
+
 var orGroup = new object[] {
     new { column = 2, op = "eq", value = "A", group = 1 },
     new { column = 4, op = "missing", group = 1, or = true }

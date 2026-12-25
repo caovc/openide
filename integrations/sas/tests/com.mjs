@@ -7,6 +7,17 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 
 if (process.platform !== "win32") throw new Error("Windows with SAS Integration Technologies is required.");
 const server = join(import.meta.dirname, "../../../.artifacts/integrations/sas/OpenIDE.Sas.exe");
+// Keep the source ordinal in column 1 so the same cases can verify every
+// returned ID in Ark and in a real SAS workspace. Use SAS single-quoted
+// constants for macro-like text and punctuation, including apostrophes.
+const { notes, steps, text } = JSON.parse(readFileSync(
+  new URL("../../testdata/grid-filter-cases.json", import.meta.url), "utf8"
+));
+const cases = [...steps, ...text.map(({ name, filter, ids }) => ({ name, filters: [filter], ids }))];
+const gridData = "data work.gridcases; length id 8 arm $ 1 note $ 80; " +
+  "do id=1 to 120; arm=substr('ABC',mod(id-1,3)+1,1); note=' '; " +
+  notes.map((note, i) => note === null ? "" : `if id=${i + 1} then note='${note.replaceAll("'", "''")}';`).join(" ") +
+  " output; end; run;";
 const scratch = mkdtempSync(join(tmpdir(), "openide-sas-"));
 try {
   const input = [
@@ -53,12 +64,16 @@ try {
         { column: 1, op: "in", values: ["Alfred", "Alice"] }
       ]
     },
+    { op: "execute", code: gridData },
+    ...cases.map(({ filters }) => ({
+      op: "table", name: "WORK.GRIDCASES", limit: 250, columnLimit: 1, sortColumn: 1, filters
+    })),
     { op: "stop" }
   ].map((msg, id) => JSON.stringify({ ...msg, id }) + "\n").join("");
   const replies = execFileSync(server, ["--session", scratch], {
     input, encoding: "utf8", timeout: 90000, maxBuffer: 16 << 20
   }).trim().split("\n").map(row => JSON.parse(row));
-  assert.equal(replies.length, 15);
+  assert.equal(replies.length, 16 + cases.length);
   for (const [id, reply] of replies.entries()) {
     assert.equal(reply.id, id);
     assert.equal(reply.ok, id !== 8, reply.error);
@@ -91,6 +106,11 @@ try {
   assert.deepEqual(replies[12].values, ["Alfred"]);
   assert.equal(replies[12].moreValues, false);
   assert.deepEqual(replies[13].table.rows, [["Alfred"]]);
+  for (const [index, { name, ids }] of cases.entries()) {
+    const { table } = replies[15 + index];
+    assert.equal(table.total, ids.length, name);
+    assert.deepEqual(table.rows.map(row => Number(row[0])), ids, name);
+  }
   const report = replies[7];
   assert.match(report.output, /Alfred/);
   assert.ok(report.log.length > 0);

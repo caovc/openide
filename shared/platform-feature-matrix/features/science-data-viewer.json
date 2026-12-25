@@ -10,6 +10,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_filter_parity_test.go",
+      "integrations/sas/tests/com.mjs",
       "desktop/internal/datasession/ark_table_scale_test.go",
       "desktop/internal/workbench/science_grid_missing_sas_test.go",
       "desktop/internal/workbench/science_query_values_boundary_test.go",
@@ -124,6 +126,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_filter_parity_test.go",
+      "integrations/sas/tests/com.mjs",
       "desktop/internal/datasession/ark_table_scale_test.go",
       "desktop/internal/workbench/science_grid_missing_sas_test.go",
       "desktop/internal/workbench/science_query_values_boundary_test.go",
@@ -239,6 +243,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_grid_filter_parity_test.go",
+      "integrations/sas/tests/com.mjs",
       "desktop/internal/datasession/ark_table_scale_test.go",
       "desktop/internal/workbench/science_grid_missing_sas_test.go",
       "desktop/internal/workbench/science_query_values_boundary_test.go",
