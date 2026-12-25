@@ -134,3 +134,100 @@ cat("bindings untouched")
 		t.Fatal("completion forced an R binding or started a console")
 	}
 }
+
+func TestVisualScienceDebugRFieldCompletion(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	doc := openAgentContextFile(t, h, "fields.R", `table <- list(net_global = 99)
+inner <- function() {
+  table <- data.frame(sales = 12, "net price" = 34, check.names = FALSE)
+  browser()
+  invisible(NULL)
+}
+outer <- function() {
+  table <- list(net_total = 41)
+  inner()
+}
+outer()
+`)
+	d := &p.debug
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	click := func(label string) {
+		t.Helper()
+		at := center(h.popupHit(label))
+		if err := h.driver.Click(at.X, at.Y); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.driver.Pump(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	visible := func(label string) bool {
+		_, ok := h.findPageHit(label)
+		return ok
+	}
+	wait("the R document", func() bool { server, ok := a.semanticServer(doc); return ok && server.isReady() && doc.sync.opened })
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("could not start the R debugger")
+	}
+	wait("the inner data frame", func() bool { return visible("table = <data.frame>") && len(d.frames) > 1 })
+	click(debugEvaluateLabel(a))
+	h.typeText("table$ne")
+	check := func(want ...string) {
+		t.Helper()
+		click(h.shared("desktop.science.debug.completeLocal"))
+		if got := debugCompletionLabels(d.watch.completion); !slices.Equal(got, want) {
+			t.Fatalf("frame %d, draft %q, fields %q, want %q", d.vars.frame, d.watch.input, got, want)
+		}
+		if len(want) == 0 {
+			h.key(gfx.KeyEscape)
+		} else {
+			h.popupHit(want[0])
+		}
+	}
+	expand := func(label, child string) {
+		t.Helper()
+		click(label)
+		h.key(gfx.KeyRight)
+		wait("the expanded variable "+child, func() bool { return visible(child) })
+	}
+	check() // No implicit lookup of table or its global namesake.
+	expand("table = <data.frame>", "net price = 34")
+	check("net price")
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-local-fields.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.selectDebugFrame(p, 1)
+	wait("the outer list", func() bool { return d.vars.frame == 1 && visible("table = <list>") })
+	if d.watch.completion != nil || d.watch.input != "table$ne" {
+		t.Fatal("a frame switch left stale fields or lost the draft")
+	}
+	check()
+	expand("table = <list>", "net_total = 41")
+	check("net_total")
+	click("net_total")
+	if d.watch.input != "table$net_total" || d.watch.evaluated != nil || len(d.watch.entries) != 0 || len(d.watch.history) != 0 {
+		t.Fatal("accepting a field evaluated it or changed the wrong draft")
+	}
+	h.key(gfx.KeyEnter)
+	wait("the selected list member", func() bool { return d.watch.evaluated != nil && d.watch.evaluated.value == "41" })
+	a.continueDebug(p)
+	wait("the script to finish", func() bool { return d.activeSession() == nil })
+	if p.science.live != nil {
+		t.Fatal("field completion started an interactive console")
+	}
+}

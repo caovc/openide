@@ -62,6 +62,9 @@ type debugVarContainer struct {
 	// seen fingerprints the children already shown, so Core can count the new
 	// ones of a page and recognize an adapter that repeats one.
 	seen map[string]struct{}
+	// Identical children can share a fingerprint. In that case a visible
+	// name alone is not sufficient to identify an unambiguous field.
+	omittedDuplicate bool
 	// status is the row after the children while more pages exist.
 	status   *debugVarNode
 	loading  bool
@@ -499,6 +502,7 @@ func (a *App) reduceDebugVariablePage(p *project, node *debugVarNode, requested 
 				for _, variable := range page {
 					key := debugVariableKey(variable.Name, variable.Value, variable.Type, variable.EvaluateName, variable.VariablesReference)
 					if _, known := container.seen[key]; known {
+						container.omittedDuplicate = true
 						continue
 					}
 					container.seen[key] = struct{}{}

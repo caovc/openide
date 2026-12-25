@@ -134,6 +134,71 @@ func TestDebugRLocalCompletionRejectsStaleSelections(t *testing.T) {
 	}
 }
 
+func TestDebugRLocalCompletionUsesOnlyVisibleNamedFields(t *testing.T) {
+	var d debugState
+	d.addSession(&debugSession{})
+	debugLocalFixture(&d)
+	scope := d.vars.scopes[0]
+	scope.expanded = true
+	table := &debugVarNode{name: "sales", typeName: "<data.frame>", depth: 1, parentRef: scope.ref, ref: 18, expanded: true}
+	scope.container.nodes = append(scope.container.nodes, table)
+	c := &debugVarContainer{ref: table.ref, complete: true, nodes: []*debugVarNode{
+		{name: "net price", typeName: "<double>", depth: 2, parentRef: table.ref},
+		{name: "gross", typeName: "<double>", depth: 2, parentRef: table.ref},
+		{name: "profit", value: "1", depth: 2, parentRef: table.ref},
+		{name: "profit", value: "2", depth: 2, parentRef: table.ref},
+		{name: "1", depth: 2, parentRef: table.ref},
+		{name: "", depth: 2, parentRef: table.ref},
+		{name: "other", depth: 2, parentRef: 99},
+		{name: "grandchild", depth: 3, parentRef: table.ref},
+		{name: "later", typeName: "<promise>", depth: 2, parentRef: table.ref},
+		{name: "active", typeName: "<active binding>", depth: 2, parentRef: table.ref},
+	}}
+	table.container = c
+	var field ui.Field
+	check := func(text string, want ...string) {
+		t.Helper()
+		field.SetText(text)
+		if !d.openLocalCompletion(field.ID, field.GetEditor()) {
+			t.Fatal("could not open completion")
+		}
+		if got := debugCompletionLabels(d.watch.completion); !slices.Equal(got, want) {
+			t.Fatalf("completion in %q: %q, want %q", text, got, want)
+		}
+	}
+	check("sales$", "net price", "gross")
+	check("sales$gr", "gross")
+	for _, txt := range []string{"# sales$", "\"sales$", "object$sales$", "outer::sales$", "other$", "get('sales')$"} {
+		check(txt)
+	}
+	const draft = "sum(sales$neOld)"
+	field.SetText(draft)
+	editor := field.GetEditor()
+	editor.MoveTo(len("sum(sales$ne"), false)
+	if !d.openLocalCompletion(field.ID, editor) || !d.insertLocalCompletion(d.watch.completion, editor, 0) ||
+		d.watch.input != "sum(sales$`net price`)" || !editor.Undo() || editor.String() != draft {
+		t.Fatalf("incorrect field replacement or undo: %q", editor.String())
+	}
+	for _, flag := range []*bool{&scope.expanded, &table.expanded, &c.complete, &c.loading, &c.omittedDuplicate, &d.vars.json, &d.vars.registersView} {
+		*flag = !*flag
+		check("sales$")
+		*flag = !*flag
+	}
+	c.failure = "unavailable"
+	check("sales$")
+	c.failure = ""
+	table.typeName = "<environment>"
+	check("sales$")
+	table.typeName = "<list>"
+	check("sales$", "net price", "gross")
+	offered := d.watch.completion
+	table.expanded = false
+	d.vars.version++
+	if d.insertLocalCompletion(offered, editor, 0) || editor.String() != "sales$" {
+		t.Fatal("a closed variable still accepted a field completion")
+	}
+}
+
 func debugEvaluateLabel(a *App) string {
 	return i18n.SharedFormat(a.language(), "desktop.debug.evaluatePlaceholder", map[string]string{
 		"evaluate": shortcuts.Keycaps(debugEvaluateChord), "watch": shortcuts.Keycaps(debugAddWatchChord),

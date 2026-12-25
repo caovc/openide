@@ -31,9 +31,20 @@ func (d *debugState) hasLocalFrame() bool {
 		!d.vars.loading && d.vars.failure == "" && len(d.vars.scopes) > 0
 }
 
-// Do not descend into objects or ask the adapter for another page. Ark
-// reports unevaluated arguments as the underlying call or symbol.
-func (d *debugState) localNames(yield func(string, string) bool) {
+// Ark reports unevaluated arguments as the underlying call or symbol.
+func debugLocalType(typ string) (string, bool) {
+	switch strings.ToLower(strings.Trim(typ, "<> ")) {
+	case "promise", "lazy promise", "active binding", "call", "symbol", "language":
+		return "", false
+	case "function", "closure":
+		// A completion names the binding. It never inserts a call.
+		return "", true
+	}
+	return typ, true
+}
+
+// Only direct bindings of this frame's local scopes can own a suggestion.
+func (d *debugState) localBindings(yield func(scope, binding *debugVarNode) bool) {
 	for _, scope := range d.vars.scopes {
 		if !scope.scope || !scope.locals || scope.ref <= 0 || scope.container == nil ||
 			scope.container.ref != scope.ref || scope.container.failure != "" {
@@ -43,17 +54,61 @@ func (d *debugState) localNames(yield func(string, string) bool) {
 			if n.scope || n.moreFor != nil || n.parentRef != scope.ref || n.depth != 1 {
 				continue
 			}
-			typ := n.typeName
-			switch strings.ToLower(strings.Trim(typ, "<> ")) {
-			case "promise", "lazy promise", "active binding", "call", "symbol", "language":
-				continue
-			case "function", "closure":
-				// A completion names the binding. It never inserts a call.
-				typ = ""
-			}
-			if !yield(n.name, typ) {
+			if !yield(scope, n) {
 				return
 			}
+		}
+	}
+}
+
+func (d *debugState) localNames(yield func(string, string) bool) {
+	for _, n := range d.localBindings {
+		if typ, ok := debugLocalType(n.typeName); ok && !yield(n.name, typ) {
+			return
+		}
+	}
+}
+
+// A dollar sign never causes a variables request. Only an already expanded
+// list or data frame with a complete set of children can identify a field
+// by name. Ark uses numeric positions for unnamed elements.
+func (d *debugState) localTables(yield func(string, integrations.ConsoleNames) bool) {
+	if d.vars.json || d.vars.registersView {
+		return
+	}
+	for scope, n := range d.localBindings {
+		if !scope.expanded || !n.expanded || n.ref <= 0 || strings.HasPrefix(n.name, "..") {
+			continue
+		}
+		switch strings.Trim(n.typeName, "<> ") {
+		case "list", "data.frame":
+		default:
+			continue
+		}
+		c := n.container
+		if c == nil || c.ref != n.ref || !c.complete || c.loading || c.failure != "" || c.omittedDuplicate || len(c.nodes) > 4096 {
+			continue
+		}
+		if !yield(n.name, c.localFields) {
+			return
+		}
+	}
+}
+
+func (c *debugVarContainer) localFields(yield func(string, string) bool) {
+	// Count the full visible set before matching a prefix. R's $ would
+	// otherwise silently choose the first of two equally named columns.
+	counts := make(map[string]int, len(c.nodes))
+	for _, child := range c.nodes {
+		counts[child.name]++
+	}
+	for _, child := range c.nodes {
+		if child.parentRef != c.ref || child.depth != 2 || child.scope || child.moreFor != nil ||
+			counts[child.name] != 1 || strings.Trim(child.name, "0123456789") == "" || strings.TrimSpace(child.name) == "" {
+			continue
+		}
+		if typ, ok := debugLocalType(child.typeName); ok && !yield(child.name, typ) {
+			return
 		}
 	}
 }
@@ -66,13 +121,20 @@ func (d *debugState) openLocalCompletion(field gfx.ID, editor *text.Editor) bool
 	// Reuse the console's R token boundaries, prefix matching and limits,
 	// but keep neither built-in snippets nor argument or history candidates.
 	draft, caret := editor.String(), editor.Caret()
-	edits := integrations.R.ConsoleSuggestions(draft, editor.ByteOffset(caret), true, integrations.ConsoleScope{Variables: d.localNames})
+	edits := integrations.R.ConsoleSuggestions(draft, editor.ByteOffset(caret), true, integrations.ConsoleScope{
+		Variables: d.localNames, Tables: d.localTables,
+	})
 	items := edits.Items[:0]
 	for _, item := range edits.Items {
-		if item.Kind == integrations.ConsoleVariable {
+		switch item.Kind {
+		case integrations.ConsoleVariable:
 			item.Insert = scienceObjectRootIn(item.Label, "base::environment()")
-			items = append(items, item)
+		case integrations.ConsoleColumn:
+			// Keep the console's quoted R field name, with no evaluation.
+		default:
+			continue
 		}
+		items = append(items, item)
 	}
 	edits.Items = items
 	d.watch.completion = &debugLocalCompletion{
@@ -188,6 +250,9 @@ func (a *App) debugLocalChoices(c ui.C, p *project, field ui.Box) {
 		ui.Column(c).FillWidth().Children(func() {
 			a.scienceConsoleChoices(c, &choices.list, len(choices.edits.Items), frame, keys, func(i int) (gfx.Icon, string, string) {
 				item := choices.edits.Items[i]
+				if item.Kind == integrations.ConsoleColumn {
+					return consoleSuggestionChoice(a.language(), item, item.Source)
+				}
 				return icons.Variable, item.Label, item.Type
 			}, func(index int) {
 				if a.project == p && d.insertLocalCompletion(m, editor, index) {
