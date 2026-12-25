@@ -19,6 +19,8 @@ type gridFind struct {
 	*gridFindSession
 }
 
+// A cached caret can outlive the Find bar. Allocate the field separately
+// so pointers into it cannot retain the page, match bitmap or selection.
 type gridFindSession struct {
 	gridFindSource
 	options              gridFindOptions
@@ -26,7 +28,7 @@ type gridFindSession struct {
 	effect               *ui.EffectState[gridFindResult, gridFindKey]
 	pending              bool
 	problem              gridFindProblem
-	field                ui.Field
+	field                *ui.Field
 	focus                bool
 	matches              []uint64
 	cell, current, total int
@@ -62,7 +64,7 @@ func (g *scienceGrid) toggleFind() {
 		return
 	}
 	g.find = gridFind{open: true, gridFindSession: &gridFindSession{
-		gridFindSource: newGridFindSource(g), focus: true, cell: -1,
+		gridFindSource: newGridFindSource(g), field: new(ui.Field), focus: true, cell: -1,
 		before: gridFindAnchor{
 			table: g.state, rows: slices.Collect(g.selected.All()), cells: g.cells,
 			active: g.active, rowHeight: g.rowHeight(), inspecting: g.inspecting, dropped: g.selectionDropped,

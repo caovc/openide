@@ -127,9 +127,7 @@ func (a *App) resumeRSessionTables(p *project, selected *scienceTableTab) {
 }
 
 func (a *App) closeParkedTables(p *project, away *rSessionAway) {
-	for _, tab := range away.openTables {
-		a.closeScienceTable(p, tab)
-	}
+	a.discardSessionTables(p, away.openTables, away.recent)
 	away.openTables, away.recent, away.selectedTable = nil, nil, nil
 }
 

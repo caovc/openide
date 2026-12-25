@@ -71,6 +71,14 @@
 
 RSS 是关闭前采样，不能据此推断峰值或长期内存上限。输入阶段通过协议回复，未测键盘事件到屏幕显示的耗时。
 
+### 重复浏览与释放
+
+[生命周期测试](../../desktop/internal/workbench/science_grid_lifecycle_test.go)分 10 轮，每轮新建一个 Ark 会话，依次打开 8 张各有 100 万行的表，读取 16 个页面，交替关闭、切到脚本输入、重开标签，再请求重启。每轮结束时检查原客户端已经失效、表格标签及最近表格全部移除。重启计时到释放旧客户端，下轮启动新内核的耗时另计。
+
+- 修复前，绘制并触发回收后每轮仍能读到 1 个页面的弱引用。旧表格控件和查找输入框留在 Viva 的控件缓存里，指向已关闭的标签和查找状态。现在仅在会话终止时清除它们对表格的引用。普通关闭仍可重开，其他会话和进行中的导出保留自己的数据。
+- 修复后每轮都未观察到旧页，最后一轮累计检查 160 个页面。工作台每次回收后的 Go 堆为 21,776 至 21,799 KiB，goroutine 数为 5。约每 300 毫秒采样，工作台 RSS 最高 142,680 KiB，子进程 RSS 合计最高 172,340 KiB。观察到的 31 个子进程在测试结束时全部退出。弱引用和内存是观测值，不作跨平台判定条件。
+- 修复后的 10 轮共耗时 133.01 秒。每轮取页的第 9 个有序值在 40.44 至 225.37 毫秒之间，最慢一次达到 6.12 秒。关闭、切换和输入耗时 62.89 至 941.12 毫秒，释放旧客户端耗时 57.32 至 455.81 毫秒。期间另有调试测试和编译，不能与空载往返样本直接比较。
+
 ## 复测
 
 从仓库根目录执行。需要已配置的桌面构建工具、Node.js、R、jsonlite 和 Ark 发布存档或下载权限。应在无并发构建的空闲主机上运行。下面的命令使用当前源码和当前插件。复现版本对照时，请只编译一次 `internal/datasession` 的测试二进制，在该目录下按表中顺序将 `OPENIDE_TEST_ARK_ADAPTER` 指向各自插件的 `bin/openide-ark-lsp`，分别执行 `session.test -test.v -test.run '^TestArkTableMillion$'`。核对输出中的 `PASS` 数和 `SKIP` 数，缺少开关或插件时集成测试会跳过。
@@ -82,6 +90,8 @@ export OPENIDE_TEST_ARK_SCALE=1 OPENIDE_TEST_ARK_RESTART=1
   -count=2 -timeout 20m -v -run '^TestArkTableMillion$' ./internal/datasession
 ./scripts/desktop/with-ark.sh test -tags 'dev vivahead lithevisual' \
   -count=1 -timeout 12m -v -run '^TestArkRepeatedShutdown$' ./internal/datasession
+./scripts/desktop/with-ark.sh test -tags 'dev vivahead lithevisual' \
+  -count=1 -timeout 20m -v -run '^TestScienceGridTableLifecycleArkScale$' ./internal/workbench
 node integrations/r/session/benchmark.mjs
 ./scripts/desktop/with-ark.sh test -tags 'dev vivahead lithevisual' \
   -gcflags='github.com/caovc/openide/desktop/internal/workbench=-N -l -dwarf=false' \

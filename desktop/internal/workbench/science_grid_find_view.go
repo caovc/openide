@@ -59,7 +59,7 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 		stacked := !c.AtLeast(ui.Width(520))
 		field := func() {
 			label := i18n.Shared(lang, "desktop.science.grid.find.input")
-			entry := ui.TextField(c, &f.field, label, label, ui.WithID(id)).MinWidth(0).Grow(1).Basis(0).
+			entry := ui.TextField(c, f.field, label, label, ui.WithID(id)).MinWidth(0).Grow(1).Basis(0).
 				Tooltip(i18n.Shared(lang, "desktop.science.grid.find.scopeHint")).OnKey(g.findKey)
 			if f.field.Text() != "" && entry.Action(icons.X, i18n.Shared(lang, "desktop.science.grid.find.clear")).ActionClicked() {
 				f.field.SetText("")

@@ -232,10 +232,31 @@ func (a *App) selectScienceTable(p *project, tab *scienceTableTab) bool {
 	return true
 }
 
-func (a *App) closeScienceTables(p *project) {
-	for _, tab := range p.science.tables.open {
-		a.closeScienceTable(p, tab)
+// Discard one session's tables only when the session itself is ending.
+// Ordinary tab closes keep the latest page for Reopen. Frame storage can
+// retain pointers into a table or field after it disappears, so dropping
+// the session's map alone would still pin a page and its preview cache.
+func (a *App) discardSessionTables(p *project, open map[string]*scienceTableTab, recent *scienceTableTab) {
+	retired := make([]*scienceTableTab, 0, len(open)+1)
+	if recent != nil && open[recent.member] != recent {
+		retired = append(retired, recent)
 	}
+	for _, tab := range open {
+		if tab != nil {
+			a.closeScienceTable(p, tab)
+			retired = append(retired, tab)
+		}
+	}
+	// Closing one editor can focus another. Wait until all are closed
+	// before releasing their references. Keep the member for late replies
+	// and never mutate an immutable page borrowed by an ongoing export.
+	for _, tab := range retired {
+		*tab = scienceTableTab{member: tab.member}
+	}
+}
+
+func (a *App) closeScienceTables(p *project) {
+	a.discardSessionTables(p, p.science.tables.open, p.science.tables.recent)
 	// A failed kernel loses its pages, but other consoles can still
 	// reopen theirs. Only closing the whole project session resets IDs.
 	p.science.tables = scienceTables{next: p.science.tables.next}
