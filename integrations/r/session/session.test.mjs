@@ -4345,6 +4345,33 @@ test("plot source returns the recorded line only while the document version stil
   }
 });
 
+test("numeric and duration intervals validate offscreen bounds before returning an empty page", t => {
+  const { run } = fixture(t);
+  const page = (column, value, upper) => ({
+    op: "table", name: "ranges", columnLimit: 1, filters: [{ column, op: "between", value, upper }],
+  });
+  const [setup, inclusive, equal, negative, duration, ...invalid] = run(
+    execute(`ranges <- data.frame(id=1:5, amount=c(2,10,100,-1,NA))
+      ranges$elapsed <- structure(c(2,10,100,-1,NA), units="secs", class=c("hms", "difftime"))`),
+    page(2, "2e0", "10"), page(2, "1e+2", "100"), page(2, "-2", "1"),
+    page(3, "-00:00:01", "00:00:10"),
+    page(2, "15", "14"), page(3, "00:00:10", "-00:00:01"),
+    page(2, "2", undefined), page(2, "2", "Inf"), page(2, "bad", "2"),
+    { ...page(2, "15", "14"), op: "columnValues", valueColumn: 1 },
+    { ...page(2, "15", "14"), filters: [{ column: 1, op: "lt", value: "0" }, ...page(2, "15", "14").filters] },
+  );
+  for (const reply of [setup, inclusive, equal, negative, duration]) assert.ok(reply.ok, reply.error);
+  assert.deepEqual(inclusive.table.sourceRows, [1, 2]);
+  assert.deepEqual(equal.table.sourceRows, [3]);
+  assert.deepEqual(negative.table.sourceRows, [4]);
+  assert.deepEqual(duration.table.sourceRows, [1, 2, 4]);
+  for (const [i, reply] of invalid.entries()) {
+    assert.equal(reply.ok, false, `invalid case ${i} accepted`);
+    assert.equal(reply.table, undefined);
+    if ([0, 1, 5, 6].includes(i)) assert.match(reply.error, /reversed/i);
+  }
+});
+
 test("date comparisons reject impossible calendar dates and reversed bounds even on another page", t => {
   const { run } = fixture(t);
   const requests = [

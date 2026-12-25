@@ -1806,6 +1806,7 @@ local({
       if (!all(is.finite(seconds))) stop("Expected a finite time")
       target <- ifelse(startsWith(target, "-"), -seconds, seconds)
       target <- round(target, 9L)
+      if (op == "between" && target[1L] > target[2L]) stop("Reversed duration interval in column ", filter$column)
       column <- round(as.numeric(column, units = "secs"), 9L)
     } else if (inherits(column, "Date") || inherits(column, "POSIXt")) {
       # A saved rule can refer to a column no longer on the visible page.
@@ -1822,6 +1823,7 @@ local({
         stop("Expected a finite decimal number")
       }
       target <- as.numeric(target)
+      if (op == "between" && target[1L] > target[2L]) stop("Reversed numeric interval in column ", filter$column)
     } else {
       column <- enc2utf8(cell_text(column))
       target <- enc2utf8(target)
