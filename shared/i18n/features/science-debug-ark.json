@@ -21,6 +21,26 @@
       "platforms": ["desktop"]
     },
     {
+      "id": "desktop.science.debug.interrupts",
+      "description": "Ark breakpoint filter for interrupted R execution",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.debug.errorHint",
+      "description": "Ark's description of the R error breakpoint filter",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.debug.warningHint",
+      "description": "Ark's description of the R warning breakpoint filter",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.debug.interruptHint",
+      "description": "Ark's description of the R interrupt breakpoint filter",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.debug.condition",
       "description": "Show the full message that Ark reported when pausing on an R condition",
       "platforms": ["desktop"]
@@ -78,6 +98,10 @@
       "desktop.debug.activeFrame": "Frame {number} · {name}",
       "desktop.debug.pause.pending": "Waiting for pause…",
       "desktop.debug.pause.timeout": "The debugger did not confirm the pause. Try again or stop the program.",
+      "desktop.science.debug.interrupts": "Interrupts",
+      "desktop.science.debug.errorHint": "Break on uncaught R errors",
+      "desktop.science.debug.warningHint": "Break on R warnings",
+      "desktop.science.debug.interruptHint": "Break when execution is interrupted",
       "desktop.science.debug.condition": "R condition message",
       "desktop.science.debug.copyMessage": "Copy message",
       "desktop.science.debug.logMoved": "Logs on line {line}",
@@ -92,6 +116,10 @@
       "desktop.debug.activeFrame": "栈帧 {number} · {name}",
       "desktop.debug.pause.pending": "正在等待程序暂停…",
       "desktop.debug.pause.timeout": "未收到暂停确认。可以再次暂停或终止程序。",
+      "desktop.science.debug.interrupts": "中断",
+      "desktop.science.debug.errorHint": "遇到未捕获的 R 错误时暂停",
+      "desktop.science.debug.warningHint": "R 发出警告时暂停",
+      "desktop.science.debug.interruptHint": "R 的执行被中断时暂停",
       "desktop.science.debug.condition": "R 条件消息",
       "desktop.science.debug.copyMessage": "复制消息",
       "desktop.science.debug.logMoved": "在第 {line} 行记录日志",

@@ -10,6 +10,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/desktop/internal/rowkey"
 	"github.com/caovc/openide/desktop/internal/treelist"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
@@ -324,6 +325,39 @@ func (a *App) submitDebugVariableEdit(p *project) func() {
 	}
 }
 
+// Translate only the filters shipped by Ark. Another adapter, or a
+// custom Ark build using the same id with different semantics, keeps
+// its original label and description.
+func debugExceptionText(lang i18n.Language, session *debugSession, filter core.DebugExceptionFilter) (string, string) {
+	if session != nil && session.adapterID == integrations.R.DebugAdapterID {
+		switch filter.Filter {
+		case "error":
+			if filter.Label == "Errors" && filter.Description == "Break on uncaught R errors" {
+				return i18n.Shared(lang, "desktop.problems.severity.error"), i18n.Shared(lang, "desktop.science.debug.errorHint")
+			}
+		case "warning":
+			if filter.Label == "Warnings" && filter.Description == "Break on R warnings" {
+				return i18n.Shared(lang, "desktop.problems.severity.warning"), i18n.Shared(lang, "desktop.science.debug.warningHint")
+			}
+		case "interrupt":
+			if filter.Label == "Interrupts" && filter.Description == "Break when execution is interrupted" {
+				return i18n.Shared(lang, "desktop.science.debug.interrupts"), i18n.Shared(lang, "desktop.science.debug.interruptHint")
+			}
+		}
+	}
+	return filter.Label, filter.Description
+}
+
+func (a *App) changeDebugExceptionFilter(p *project, filter core.DebugExceptionFilter, enabled bool) func() {
+	current, capabilities := a.debugViewActionGuard(p), p.debug.capabilities
+	return func() {
+		if current() && capabilities != nil && capabilities == p.debug.capabilities &&
+			slices.Contains(capabilities.ExceptionBreakpointFilters, filter) {
+			a.setDebugException(p, filter.Filter, enabled)
+		}
+	}
+}
+
 // debugExceptionsView declares the breakpoints dialog's exception breakpoints: one checkbox per
 // filter the adapter offers. The choice is the user's and outlives the session.
 func (a *App) debugExceptionsView(c ui.C, p *project) {
@@ -338,9 +372,13 @@ func (a *App) debugExceptionsView(c ui.C, p *project) {
 		var keys rowkey.Keys
 		for _, filter := range d.capabilities.ExceptionBreakpointFilters {
 			enabled := d.exceptions.exceptionEnabled(filter)
-			if ui.Checkbox(c.Key(keys.Next(filter.Filter)), &enabled, filter.Label).Clicked() {
-				name, value := filter.Filter, enabled
-				c.After(func() { a.setDebugException(p, name, value) })
+			label, description := debugExceptionText(a.language(), d.activeSession(), filter)
+			check := ui.Checkbox(c.Key(keys.Next(filter.Filter)), &enabled, label)
+			if description != "" {
+				check = check.Tooltip(description)
+			}
+			if check.Clicked() {
+				c.After(a.changeDebugExceptionFilter(p, filter, enabled))
 			}
 		}
 	})

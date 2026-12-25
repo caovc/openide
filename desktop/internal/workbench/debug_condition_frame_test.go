@@ -6,9 +6,122 @@ import (
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
 )
+
+func TestDebugRExceptionFiltersPreserveCustomLabels(t *testing.T) {
+	ark := &debugSession{adapterID: integrations.R.DebugAdapterID}
+	for _, tc := range []struct {
+		filter             core.DebugExceptionFilter
+		label, description string
+	}{
+		{core.DebugExceptionFilter{Filter: "error", Label: "Errors", Description: "Break on uncaught R errors"}, "desktop.problems.severity.error", "desktop.science.debug.errorHint"},
+		{core.DebugExceptionFilter{Filter: "warning", Label: "Warnings", Description: "Break on R warnings"}, "desktop.problems.severity.warning", "desktop.science.debug.warningHint"},
+		{core.DebugExceptionFilter{Filter: "interrupt", Label: "Interrupts", Description: "Break when execution is interrupted"}, "desktop.science.debug.interrupts", "desktop.science.debug.interruptHint"},
+	} {
+		for _, lang := range []i18n.Language{i18n.Chinese, i18n.English} {
+			label, description := debugExceptionText(lang, ark, tc.filter)
+			if label != i18n.Shared(lang, tc.label) || description != i18n.Shared(lang, tc.description) ||
+				lang == i18n.English && (label != tc.filter.Label || description != tc.filter.Description) {
+				t.Fatalf("wrong translation of %s: %q, %q", tc.filter.Filter, label, description)
+			}
+		}
+		unchanged := func(s *debugSession, f core.DebugExceptionFilter) {
+			t.Helper()
+			label, description := debugExceptionText(i18n.Chinese, s, f)
+			if label != f.Label || description != f.Description {
+				t.Fatalf("custom filter changed: %+v", f)
+			}
+		}
+		unchanged(nil, tc.filter)
+		unchanged(&debugSession{adapterID: "other"}, tc.filter)
+		id, label, hint := tc.filter, tc.filter, tc.filter
+		id.Filter, label.Label, hint.Description = "other", "Custom filter", "Only in this package"
+		unchanged(ark, id)
+		unchanged(ark, label)
+		unchanged(ark, hint)
+	}
+}
+
+func TestDebugRExceptionFiltersRejectDelayedChanges(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	owner := debugExceptionOwner{adapter: "same"}
+	filter := core.DebugExceptionFilter{Filter: "warning", Label: "Warnings", Description: "Break on R warnings"}
+	capabilities := &core.DebugCapabilities{ExceptionBreakpointFilters: []core.DebugExceptionFilter{filter}}
+	initialize := func() {
+		d.activeSession().adapterID = integrations.R.DebugAdapterID
+		d.state, d.selectedThread, d.capabilities = "paused", 7, capabilities
+		d.exceptions = debugExceptions{owner: owner, enabled: map[string]bool{"warning": false}}
+	}
+	initialize()
+	late := a.changeDebugExceptionFilter(p, filter, true)
+	other := &debugSession{id: "other", ctx: p.ctx, generation: d.generation}
+	d.addSession(other)
+	defer d.removeSession(other)
+	initialize()
+	late()
+	h.settle()
+	if len(k.filters) != 0 || d.exceptions.exceptionEnabled(filter) {
+		t.Fatal("a different session received the old warning preference")
+	}
+	a.changeDebugExceptionFilter(p, filter, true)()
+	h.settle()
+	if len(k.filters) != 1 || len(k.filters[0]) != 1 || k.filters[0][0].Filter != "warning" || !k.filters[0][0].Enabled {
+		t.Fatalf("missing the deliberate change: %+v", k.filters)
+	}
+	d.selectSession(0)
+	late()
+	renegotiated := a.changeDebugExceptionFilter(p, filter, true)
+	d.capabilities = &core.DebugCapabilities{ExceptionBreakpointFilters: []core.DebugExceptionFilter{filter}}
+	renegotiated()
+	removed := a.changeDebugExceptionFilter(p, filter, true)
+	d.capabilities.ExceptionBreakpointFilters = nil
+	removed()
+	h.settle()
+	if d.exceptions.exceptionEnabled(filter) || len(k.filters) != 1 {
+		t.Fatal("an expired checkbox still changed the earlier session")
+	}
+	d.selectSession(1)
+	if !d.exceptions.exceptionEnabled(filter) {
+		t.Fatal("the live session lost its warning preference")
+	}
+}
+
+func TestDebugRConditionInConsoleKeepsTheOutput(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	s := d.activeSession()
+	s.adapterID = integrations.R.DebugAdapterID
+	d.section = debugSectionConsole
+	const message = "result missing\n未读取金额"
+	d.exceptionStop = &core.DebugEvent{Type: "stopped", Reason: "exception", Description: message}
+	paint := func() { a.invalidator.Invalidate(); h.settle() }
+	paint()
+	if !h.shows("result missing") || !h.showsWrapped(h.shared("desktop.debug.consoleEmpty")) {
+		t.Fatal("R paused before its first output without showing the condition")
+	}
+	d.addOutput("earlier result")
+	paint()
+	h.clickShared("desktop.science.debug.condition")
+	h.clickShared("desktop.science.debug.copyMessage")
+	if h.driver.Clipboard() != message || len(k.inspections) != 0 {
+		t.Fatal("copy did not use the condition from the stop")
+	}
+	h.key(gfx.KeyEscape)
+	h.showDebugSection(h.shared("debugger.threadsAndVariables"))
+	h.showDebugSection(h.shared("debugger.console"))
+	if !h.shows("earlier result") || !h.shows("result missing") {
+		t.Fatal("the current message obscured the console output")
+	}
+	a.applyDebugUpdate(p, s, core.DebugUpdate{State: "running", Events: []core.DebugEvent{{Type: "continued"}}})
+	paint()
+	if h.shows("result missing") || !h.shows("earlier result") || d.outputCount != 1 || len(d.output) != 1 || d.output[0] != "earlier result" {
+		t.Fatal("the temporary condition changed the output history or survived continue")
+	}
+}
 
 func TestDebugRConditionDialogFollowsTheStop(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)

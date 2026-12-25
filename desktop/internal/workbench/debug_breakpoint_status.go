@@ -175,6 +175,34 @@ func (s *debugSession) sourcePathEdited(p *project, path string) bool {
 	return s != nil && s.bindings.scripts != nil && (s.bindings.scripts[path].edited || s.sourceEdited(p.docs.byPath(path)))
 }
 
+// Same-named R scripts can be sourced from several directories. Keep
+// their requested paths as identities and qualify only the labels that
+// collide. The dialog counts names once for all its rows. A single edit
+// or refusal needs only a scan up to the first match.
+func (p *project) debugBreakpointFile(path string, counts map[string]int) string {
+	name := debugFileName(path)
+	if len(p.debug.breakpoints) < 2 || integrations.ForSource(path) != &integrations.R {
+		return name
+	}
+	duplicate := counts[name] > 1
+	if counts == nil {
+		for other, points := range p.debug.breakpoints {
+			if other != path && len(points) != 0 && debugFileName(other) == name {
+				duplicate = true
+				break
+			}
+		}
+	}
+	if !duplicate {
+		return name
+	}
+	if relative, ok := projectRelative(p.root, path); ok {
+		return relative
+	}
+	// An external script does not belong under the project root.
+	return path
+}
+
 // Core associates each asynchronous adapter report with its source request.
 // Ignore unrelated kinds of breakpoint and lines the user has since removed.
 func (s *debugSession) reportBreakpoint(p *project, report *core.DebugBreakpoint) {
@@ -200,7 +228,7 @@ func (s *debugSession) reportBreakpoint(p *project, report *core.DebugBreakpoint
 	b := *report
 	b.Message = strings.TrimSpace(b.Message)
 	if !b.Verified && b.Message != "" && b.Message != byLine[line].Message {
-		p.debug.addOutput(debugFileName(path) + ":" + strconv.FormatInt(line, 10) + "  " + b.Message)
+		p.debug.addOutput(p.debugBreakpointFile(path, nil) + ":" + strconv.FormatInt(line, 10) + "  " + b.Message)
 	}
 	byLine[line] = b
 }

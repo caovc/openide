@@ -148,8 +148,13 @@ func (a *App) debugBreakpointEditor(c ui.C, p *project) {
 	}
 	t := a.text.Debug.Breakpoint
 	open := true
-	title := t.Title(debugFileName(edit.path), strconv.FormatInt(edit.line, 10))
-	closed := ui.Modal(c, &open, title, ui.ModalSpec{Width: 460}, func() {
+	name := debugFileName(edit.path)
+	title := t.Title(name, strconv.FormatInt(edit.line, 10))
+	spec := ui.ModalSpec{Width: 460}
+	if file := p.debugBreakpointFile(edit.path, nil); file != name {
+		spec.Description = file
+	}
+	closed := ui.Modal(c, &open, title, spec, func() {
 		ui.Column(c.Part("breakpoint-editor")).FillWidth().Gap(10).Children(func() {
 			ui.TextField(c.Part("condition"), &edit.condition, t.Condition, t.ConditionPlaceholder).FillWidth()
 			ark, placeholder := edit.usesArk(p), t.HitConditionPlaceholder

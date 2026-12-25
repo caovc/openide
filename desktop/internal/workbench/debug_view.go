@@ -276,21 +276,28 @@ func (a *App) debugRemotePrompt(c ui.C, p *project) {
 
 // debugBreakpointRow is one stored breakpoint line.
 type debugBreakpointRow struct {
-	path       string
+	path, file string
 	breakpoint debugBreakpoint
 }
 
 // debugBreakpointList lists the stored breakpoints by file and line.
-func debugBreakpointList(d *debugState) []debugBreakpointRow {
+func debugBreakpointList(p *project) []debugBreakpointRow {
+	d := &p.debug
 	paths := make([]string, 0, len(d.breakpoints))
-	for path := range d.breakpoints {
+	counts := make(map[string]int)
+	for path, points := range d.breakpoints {
+		if len(points) == 0 {
+			continue
+		}
+		counts[debugFileName(path)]++
 		paths = append(paths, path)
 	}
 	sort.Strings(paths)
 	var rows []debugBreakpointRow
 	for _, path := range paths {
+		file := p.debugBreakpointFile(path, counts)
 		for _, breakpoint := range d.breakpoints[path] {
-			rows = append(rows, debugBreakpointRow{path: path, breakpoint: breakpoint})
+			rows = append(rows, debugBreakpointRow{path: path, file: file, breakpoint: breakpoint})
 		}
 	}
 	return rows
@@ -338,7 +345,7 @@ func (a *App) debugBreakpoints(c ui.C, p *project) {
 			})
 		}
 	})
-	rows := debugBreakpointList(d)
+	rows := debugBreakpointList(p)
 	ui.Column(c).FillWidth().Height(debugBreakpointsHeight).Shrink(0).Border(1, a.colors.Line).Clip().Children(func() {
 		if len(rows) == 0 {
 			a.panelMessage(c, t.NoBreakpoints, a.colors.Subtle)
@@ -346,7 +353,7 @@ func (a *App) debugBreakpoints(c ui.C, p *project) {
 		}
 		list := &p.panels.breakpoints
 		list.Label = func(i int) string {
-			return debugFileName(rows[i].path) + ":" + strconv.FormatInt(rows[i].breakpoint.line, 10)
+			return rows[i].file + ":" + strconv.FormatInt(rows[i].breakpoint.line, 10)
 		}
 		ui.List(c, list, len(rows), func(row ui.ListRow) {
 			spec := rows[row.Index]
@@ -363,6 +370,9 @@ func (a *App) debugBreakpoints(c ui.C, p *project) {
 				})
 			}
 			hint = a.debugBreakpointDetails(p, spec.path, spec.breakpoint, hint)
+			if spec.file != debugFileName(spec.path) {
+				hint = list.Label(row.Index) + "\n" + hint
+			}
 			row.Element.Height(debugRowHeight).PadX(10).Items(ui.Center).Gap(6).Tooltip(hint).
 				Hover(ui.Look{}.Background(a.colors.Hover))
 			// A disabled breakpoint is shown faded, as the earlier client's list showed it, and
@@ -371,7 +381,7 @@ func (a *App) debugBreakpoints(c ui.C, p *project) {
 				row.Element.Opacity(debugDisabledOpacity)
 			}
 			ui.Icon(row.C, icons.CircleX).Size(12, 12).Shrink(0).Color(a.theme.Danger)
-			ui.Text(row.C, debugFileName(spec.path)).Shrink(1).FontSize(12.5).Color(a.colors.Text).Ellipsis()
+			ui.Text(row.C, spec.file).MinWidth(0).Shrink(1).FontSize(12.5).Color(a.colors.Text).Ellipsis()
 			ui.Text(row.C, ":"+strconv.FormatInt(spec.breakpoint.line, 10)).Shrink(0).FontSize(11.5).Color(a.colors.Subtle)
 			if marker := breakpointMarker(spec.breakpoint, t.Breakpoint.Conditional, t.Breakpoint.LogPoint); marker != "" {
 				ui.Text(row.C, marker).Shrink(0).FontSize(11.5).Color(a.colors.Accent).Ellipsis()
@@ -485,6 +495,12 @@ func (a *App) debugFrames(c ui.C, p *project) {
 // a list that follows new lines while it shows its end.
 func (a *App) debugConsole(c ui.C, p *project) {
 	d, panels := &p.debug, &p.panels
+	// A condition can stop R before it prints anything. Keep that
+	// transient message separate from the adapter's output history.
+	if d.showingRCondition() {
+		a.debugRCondition(c.Part("r-condition"), p)
+		ui.Divider(c)
+	}
 	if len(d.output) == 0 {
 		a.panelMessage(c, i18n.Shared(a.language(), "desktop.debug.consoleEmpty"), a.colors.Subtle)
 		return

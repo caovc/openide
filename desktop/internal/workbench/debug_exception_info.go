@@ -21,14 +21,12 @@ func (a *App) debugExceptionInfo(c ui.C, p *project) {
 	if d.state != "paused" || d.activeSession() == nil {
 		return
 	}
-	if d.showingException() && d.exceptionStop.Description != "" {
+	if d.showingRCondition() {
+		a.debugRCondition(c.Part("r-condition"), p)
+	} else if d.showingException() && d.exceptionStop.Description != "" {
 		// This text is the adapter's condition, not an error in the session.
-		if d.activeSession().adapterID == integrations.R.DebugAdapterID {
-			a.debugRCondition(c.Part("r-condition"), p)
-		} else {
-			ui.Text(c, d.exceptionStop.Description).FillWidth().Shrink(0).PadX(8).LineHeight(debugRowHeight).
-				FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Warning).Ellipsis().EllipsisTooltip(true)
-		}
+		ui.Text(c, d.exceptionStop.Description).FillWidth().Shrink(0).PadX(8).LineHeight(debugRowHeight).
+			FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Warning).Ellipsis().EllipsisTooltip(true)
 	}
 	if d.pausedThread == nil || d.capabilities == nil || !d.capabilities.SupportsExceptionInfoRequest {
 		return
@@ -68,6 +66,12 @@ type debugRConditionDialog struct {
 	open    bool
 	stop    *core.DebugEvent
 	message ui.Field
+}
+
+func (d *debugState) showingRCondition() bool {
+	s := d.activeSession()
+	return s != nil && s.adapterID == integrations.R.DebugAdapterID && d.state == "paused" &&
+		d.showingException() && d.exceptionStop.Description != ""
 }
 
 func (a *App) debugRCondition(c ui.C, p *project) {

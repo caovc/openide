@@ -1,12 +1,62 @@
 package workbench
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
 )
+
+func TestDebugBreakpointStatusQualifiesOnlyCollidingRScripts(t *testing.T) {
+	base := t.TempDir()
+	p := &project{root: filepath.Join(base, "report")}
+	inside := filepath.Join(p.root, "models", "run.R")
+	outside := filepath.Join(base, "report-other", "models", "run.R")
+	top := filepath.Join(p.root, "run.R")
+	other := filepath.Join(p.root, "nested", "helper.R")
+	goA := filepath.Join(p.root, "src", "main.go")
+	goB := filepath.Join(p.root, "cmd", "main.go")
+	p.debug.breakpoints = map[string][]debugBreakpoint{
+		inside:  {{line: 2}, {line: 9}},
+		top:     {{line: 2}},
+		outside: {{line: 2}},
+		other:   {{line: 2}},
+		goA:     {{line: 4}},
+		goB:     {{line: 6}},
+		filepath.Join(p.root, "unused", "helper.R"): nil,
+	}
+	want := map[string]string{
+		inside: "models/run.R", top: "run.R", outside: outside,
+		other: "helper.R", goA: "main.go", goB: "main.go",
+	}
+	rows := debugBreakpointList(p)
+	if len(rows) != 7 {
+		t.Fatalf("wrong row count: %d", len(rows))
+	}
+	for i, row := range rows {
+		if row.file != want[row.path] || p.debugBreakpointFile(row.path, nil) != row.file {
+			t.Fatalf("inconsistent display path: %+v", row)
+		}
+		if i > 0 && (rows[i-1].path > row.path || rows[i-1].path == row.path && rows[i-1].breakpoint.line >= row.breakpoint.line) {
+			t.Fatalf("qualifying paths reordered the stored locations: %+v", rows)
+		}
+	}
+	s := &debugSession{}
+	line := int64(2)
+	for i, path := range []string{inside, outside, top} {
+		s.reportBreakpoint(p, &core.DebugBreakpoint{SourcePath: path, RequestedLine: &line, Message: "unreachable"})
+		if len(p.debug.output) != i+1 || !strings.Contains(p.debug.output[i], want[path]+":2  unreachable") {
+			t.Fatalf("ambiguous refusal: %q", p.debug.output)
+		}
+	}
+	delete(p.debug.breakpoints, top)
+	delete(p.debug.breakpoints, outside)
+	if got := p.debugBreakpointFile(inside, nil); got != "run.R" {
+		t.Fatalf("two lines of the same script require no directory: %q", got)
+	}
+}
 
 func TestDebugBreakpointStatusUsesCoreBinding(t *testing.T) {
 	h, p := pausedDebugSession(t)

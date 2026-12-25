@@ -24,6 +24,60 @@ func visibleDebugBreakpointStatus(h *harness, text string) bool {
 	return false
 }
 
+func TestVisualScienceDebugRSameNamedBreakpoints(t *testing.T) {
+	h, window := scienceHarnessAtScale(t, "dark", "zh-Hans", 1)
+	a, p := h.app, h.app.project
+	first := openAgentContextFile(t, h, "analysis/score.R", "x <- 1\nprint(x)\n")
+	second := openAgentContextFile(t, h, "tests/score.R", "x <- 2\nprint(x)\n")
+	long := "scripts/" + strings.Repeat("项目分析/", 11) + "score.R"
+	longPath := filepath.Join(p.root, filepath.FromSlash(long))
+	h.settleChain()
+	a.post(func(a *App) {
+		a.toggleBreakpointAt(p, first.path, 2)
+		a.toggleBreakpointAt(p, second.path, 2)
+		a.toggleBreakpointAt(p, longPath, 2)
+		a.openToolWindow(itemDebug)
+		p.panels.breakpointsOpen = true
+	})
+	h.settleChain()
+	for _, label := range []string{"analysis/score.R:2", "tests/score.R:2", long + ":2"} {
+		row := h.pageHit(label)
+		if !strings.HasPrefix(row.Hint, label+"\n") || !strings.Contains(row.Hint, a.text.Debug.RemoveBreakpoint) {
+			t.Fatalf("incomplete row hint: %q", row.Hint)
+		}
+	}
+	d := &p.debug
+	h.rightClickNamed("tests/score.R:2")
+	h.click(center(h.popupHit(h.shared("debugger.disableBreakpoint"))))
+	if d.breakpoints[first.path][0].disabled || !d.breakpoints[second.path][0].disabled || d.breakpoints[longPath][0].disabled {
+		t.Fatal("disabled the wrong script at line 2")
+	}
+	capture := func(name string) {
+		t.Helper()
+		if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := window.Screenshot(filepath.Join(dir, name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	capture("openide-r-breakpoint-same-files.png")
+	h.rightClickNamed("tests/score.R:2")
+	h.click(center(h.popupHit(a.text.Debug.Breakpoint.Edit)))
+	if !d.breakpointEdit.open || d.breakpointEdit.path != second.path || d.breakpointEdit.line != 2 {
+		t.Fatal("edited the wrong R breakpoint")
+	}
+	capture("openide-r-breakpoint-same-edit.png")
+	h.clickNamed(a.text.Debug.Breakpoint.Cancel)
+	h.clickNamed("tests/score.R:2")
+	h.clickNamed(long + ":2")
+	if len(d.breakpoints) != 1 || len(d.breakpoints[first.path]) != 1 || h.pageHit("score.R:2").Disabled {
+		t.Fatal("deleting the other locations changed the remaining breakpoint")
+	}
+}
+
 func TestVisualScienceDebugRBreakpointHover(t *testing.T) {
 	for _, tc := range []struct {
 		theme, lang string

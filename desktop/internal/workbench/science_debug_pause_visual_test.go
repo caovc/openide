@@ -100,17 +100,27 @@ score()
 				before := d.activeSession()
 				click(h.shared("native.viewBreakpoints"))
 				wait("the negotiated exception filters", func() bool { return p.panels.breakpointsOpen && d.capabilities != nil })
-				labels := make(map[string]string)
-				for _, filter := range d.capabilities.ExceptionBreakpointFilters {
-					labels[filter.Filter] = filter.Label
-				}
-				for _, name := range []string{"error", "warning", "interrupt"} {
-					if labels[name] == "" || h.pageHit(labels[name]).Disabled {
-						t.Fatalf("no negotiated %s filter", name)
+				for _, filter := range []struct{ label, hint string }{
+					{"desktop.problems.severity.error", "desktop.science.debug.errorHint"},
+					{"desktop.problems.severity.warning", "desktop.science.debug.warningHint"},
+					{"desktop.science.debug.interrupts", "desktop.science.debug.interruptHint"},
+				} {
+					hit := h.pageHit(h.shared(filter.label))
+					if hit.Disabled || hit.Hint != h.shared(filter.hint) {
+						t.Fatalf("missing filter or description: %q, %q", hit.Label, hit.Hint)
 					}
 				}
-				click(labels["error"])
-				wait("enabled error stops", func() bool { return d.exceptions.enabled["error"] })
+				errors := h.shared("desktop.problems.severity.error")
+				click(errors)
+				wait("enabled error stops", func() bool { return d.exceptions.enabled["error"] && h.pageHit(errors).Checked })
+				if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+					if err := os.MkdirAll(dir, 0755); err != nil {
+						t.Fatal(err)
+					}
+					if err := window.Screenshot(filepath.Join(dir, "openide-r-condition-filters.png")); err != nil {
+						t.Fatal(err)
+					}
+				}
 				click(h.shared("ui.done"))
 				wait("the breakpoint dialog to close", func() bool { return !p.panels.breakpointsOpen })
 				// Relaunch to apply the selected filters during configuration,

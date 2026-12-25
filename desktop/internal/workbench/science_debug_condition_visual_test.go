@@ -174,12 +174,23 @@ caller()
 		t.Fatal("editing a helper changed the running frame or invalidated its caller")
 	}
 	capture("openide-r-helper-edited.png")
+	clickPausedDebugControl(t, h, h.shared("debugger.console"))
+	wait("the warning in the console tab", func() bool {
+		_, ok := h.findPageHit(h.shared("desktop.science.debug.condition"))
+		return d.section == debugSectionConsole && ok && h.shows("inside warning")
+	})
 	a.continueDebug(p)
 	wait("the project caller of the external error", func() bool {
-		return d.showingException() && d.exceptionStop.Description == problem &&
+		return d.section == debugSectionConsole && d.showingException() && d.exceptionStop.Description == problem &&
 			a.selectedEditorDocument() == doc && doc.debugGutter.execution == 7 && watched("7")
 	})
+	capture("openide-r-condition-console.png")
 	checkCondition(problem, "openide-r-condition-error.png")
+	clickPausedDebugControl(t, h, h.shared("debugger.threadsAndVariables"))
+	wait("the caller's actual variables again", func() bool {
+		_, ok := h.findPageHit("marker = 7")
+		return d.section == debugSectionThreads && ok && hasMarker("7")
+	})
 	external := -1
 	for i, f := range d.frames {
 		if strings.Contains(f.Name, "external_step") {
