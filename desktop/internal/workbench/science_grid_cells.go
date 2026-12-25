@@ -221,12 +221,15 @@ func (a *App) scienceGridKey(event gfx.KeyEvent) gfx.EventResult {
 	next := gridNextOccurrenceKey(event)
 	undo := gridUnselectOccurrenceKey(event)
 	matches := gridSelectAllOccurrencesKey(event)
-	vertical := false
+	vertical, transfer := false, false
 	switch event.Key {
-	case gfx.KeyUp, gfx.KeyDown, gfx.KeyPageUp, gfx.KeyPageDown, gfx.KeyHome, gfx.KeyEnd:
+	case gfx.KeyUp, gfx.KeyDown, gfx.KeyHome, gfx.KeyEnd:
+		transfer = event.Modifiers == 0 || event.Modifiers == ui.Primary
+		fallthrough
+	case gfx.KeyPageUp, gfx.KeyPageDown:
 		vertical = event.Modifiers == ui.Shift || event.Modifiers == ui.Primary
 	}
-	if event.Release || event.Target.IsZero() || a.project == nil || !all && !find && !next && !undo && !matches && !vertical {
+	if event.Release || event.Target.IsZero() || a.project == nil || !all && !find && !next && !undo && !matches && !vertical && !transfer {
 		return gfx.EventResult{}
 	}
 	for _, tab := range a.project.science.tables.open {
@@ -266,6 +269,11 @@ func (a *App) scienceGridKey(event gfx.KeyEvent) gfx.EventResult {
 		if all {
 			g.selectPage()
 			return gfx.EventResult{Handled: true, Repaint: true}
+		}
+		if transfer && !a.project.science.busy {
+			if result := g.moveFrozenFocus(event, row, inBody); result.Handled {
+				return result
+			}
 		}
 		if !inBody || !vertical {
 			continue

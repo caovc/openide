@@ -234,19 +234,20 @@ func (g *scienceGrid) jumpQualityMissing(index int) bool {
 		return false
 	}
 	row, column := item.first, index+1
-	var selected ui.Selection
+	var selected []int
 	if q.selectAll && item.missing > 1 {
 		// A single explicit command scans one loaded field. Do not keep
 		// row lists for every column in the quality panel.
+		selected = make([]int, 0, item.missing)
 		for i, values := range q.page.Rows {
 			if index >= len(values) {
 				return false
 			}
 			if item.rule.matches(values[index]) {
-				selected.Add(i)
+				selected = append(selected, i)
 			}
 		}
-		if selected.Len() != item.missing || !selected.Has(row) {
+		if len(selected) != item.missing || selected[0] != row {
 			return false
 		}
 	}
@@ -257,8 +258,10 @@ func (g *scienceGrid) jumpQualityMissing(index int) bool {
 		g.inspecting = false
 	}
 	g.selectOverviewCell(row, column)
-	if selected.Len() > 0 {
-		g.selected = selected
+	if len(selected) > 0 {
+		for _, match := range selected {
+			g.selected.Add(match)
+		}
 		g.syncGridSelection()
 	}
 	g.revealLoadedRow(row)

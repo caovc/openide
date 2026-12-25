@@ -4,7 +4,6 @@ import (
 	"github.com/caovc/openide/desktop/internal/shortcuts"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/keymap"
-	"github.com/vivaui/viva/ui"
 )
 
 var gridFindColumnKeys = shortcuts.Keycaps(keymap.Chord{Modifiers: gfx.ModifierAlt, Key: gfx.KeyEnter})
@@ -32,15 +31,7 @@ func (g *scienceGrid) selectFindColumn() bool {
 	if projected && !g.columnShown(column) {
 		return false
 	}
-	var matches ui.Selection
-	stride := gridFieldCount(g.page)
-	for r := range g.page.Rows {
-		bit := r*stride + column - 1
-		if f.matches[bit/64]&(uint64(1)<<uint(bit%64)) != 0 {
-			matches.Add(r)
-		}
-	}
-	if !matches.Has(row) {
+	if hit, _ := g.findHit(row, column); !hit {
 		return false
 	}
 	// This command commits a selection. Esc and Close still restore the
@@ -51,7 +42,15 @@ func (g *scienceGrid) selectFindColumn() bool {
 	} else {
 		g.selectOverviewCell(row, column)
 	}
-	g.selected = matches
+	// startCells clears the live selection. Saved exports and Find anchors
+	// keep independent row lists, so the grid can reuse its key storage.
+	stride := gridFieldCount(g.page)
+	for r := range g.page.Rows {
+		bit := r*stride + column - 1
+		if f.matches[bit/64]&(uint64(1)<<uint(bit%64)) != 0 {
+			g.selected.Add(r)
+		}
+	}
 	g.syncGridSelection()
 	g.revealLoadedRow(row)
 	return true

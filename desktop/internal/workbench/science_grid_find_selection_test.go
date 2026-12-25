@@ -50,6 +50,17 @@ func TestScienceGridFindSelectColumn(t *testing.T) {
 			if g.find.total != 5 || g.find.reveal != 3 || g.currentRow() != 5 {
 				t.Fatal("expected one city and four region matches, ending at the pinned row")
 			}
+			if width < 520 {
+				shown := false
+				for _, item := range d.Snapshot().Texts {
+					if item.Value == g.find.compactLocation {
+						shown = true
+					}
+				}
+				if !shown {
+					t.Fatalf("clipped result coordinates %q", g.find.compactLocation)
+				}
+			}
 			hit := gridScrollHit(t, d, selectLabel)
 			next := gridScrollHit(t, d, i18n.Shared(lang, "desktop.science.grid.find.next"))
 			closeHit := gridScrollHit(t, d, i18n.Shared(lang, "desktop.science.grid.find.close"))

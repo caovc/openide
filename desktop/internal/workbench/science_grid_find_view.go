@@ -175,7 +175,12 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 		case compact:
 			line().Children(field)
 			line().Height(shellHideSize + 3).Children(func() { modes(); ui.Spacer(c); count() })
-			line().Height(shellHideSize + 3).Justify(ui.End).Children(controls)
+			navigation := line().Height(shellHideSize + 3).Justify(ui.End)
+			if !c.AtLeast(ui.Width(190)) {
+				// Retain both coordinates without shrinking any click target.
+				navigation.Gap(0).PadX(4)
+			}
+			navigation.Children(controls)
 		case stacked:
 			line().Children(func() { field(); modes() })
 			line().Height(shellHideSize + 3).Justify(ui.End).Children(controls)

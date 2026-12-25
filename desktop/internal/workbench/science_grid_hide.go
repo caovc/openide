@@ -42,6 +42,13 @@ func (g *scienceGrid) selectOverviewCell(row, column int) {
 	}
 	absolute := g.page.ColumnOffset + column
 	changed := false
+	// Choosing a column or its missing cells commits a new selection.
+	// Discard Find's old anchor and temporary reveal only on that action.
+	// The destination below might itself be the temporarily visible field.
+	if g.find.open {
+		changed = g.find.gridFindSession != nil && g.find.reveal != 0
+		g.find = gridFind{}
+	}
 	if len(g.keptColumns) > 0 {
 		if at, kept := slices.BinarySearch(g.keptColumns, absolute); !kept {
 			g.keptColumns = slices.Insert(g.keptColumns, at, absolute)
