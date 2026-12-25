@@ -220,6 +220,10 @@ name = "OpenIDE .ipp"
 extensions = ["ipp"]
 
 [[app.file_types]]
+name = "OpenIDE .ipynb"
+extensions = ["ipynb"]
+
+[[app.file_types]]
 name = "OpenIDE .jav"
 extensions = ["jav"]
 

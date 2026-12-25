@@ -10,7 +10,10 @@ fi
 # Use the same staged release Core for every desktop command, including
 # the live CRAN check. The preview runner caches only this profile.
 export LITHE_DESKTOP_CORE_PROFILE=release
-trap 'printf "::error title=Apple Silicon preview::Failure at preview.sh line %s.\\n" "$LINENO"' ERR
+preview_check="${1:-all}"
+# The default macOS Bash may report the final line of an enclosing if.
+# Keep a named check so a failed build can be identified from annotations.
+trap 'printf "::error title=Apple Silicon preview::Failed during %s (preview.sh line %s).\n" "$preview_check" "$LINENO"' ERR
 work="$(mktemp -d "${TMPDIR:-/tmp}/openide-preview.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
 out="$PWD/dist/desktop/preview-darwin-arm64"
@@ -23,6 +26,27 @@ case "$phase" in
     compile) : "${OPENIDE_PREVIEW_TEST_DIR:?Set a shared directory for the desktop test binaries}" ;;
     *) printf 'Unexpected preview phase: %s\n' "$phase" >&2; exit 2 ;;
 esac
+# Surface compiler locations in the checks view even when job logs expire.
+# Never include raw commands, credentials or download URLs in annotations.
+compile_check() {
+    if "$@" 2>&1 | tee "$work/build.log"; then
+        return 0
+    fi
+    python3 - "$work/build.log" <<'PY'
+import pathlib, re, sys
+lines = pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines()
+reported = 0
+for line in lines:
+    match = re.search(r"([A-Za-z0-9_./-]+\.(?:go|m|c|rs):\d+(?::\d+)?: .+)", line)
+    if not match or re.search(r"://|token|password|secret|authorization", line, re.I):
+        continue
+    print("::error title=OpenIDE compiler::" + match.group(1)[:450].replace("%", "%25"))
+    reported += 1
+    if reported == 5:
+        break
+PY
+    return 1
+}
 r_version="$(node -p "require('./integrations/r/language/io.github.caovc.r/plugin.json').version")"
 if [[ "$phase" == all || "$phase" == r-runtime ]]; then
     if [[ ! -x "$(brew --prefix)/opt/r/bin/R" ]]; then
@@ -31,6 +55,7 @@ if [[ "$phase" == all || "$phase" == r-runtime ]]; then
     if [[ "$phase" == r-runtime ]]; then exit 0; fi
 fi
 if [[ "$phase" == all || "$phase" == package ]]; then
+    preview_check="AppKit menu checks"
     # Exercise the native menu arrangement without opening any document or window.
     # Test the manual ownership used by cgo as well as ARC builds.
     for mode in no-objc-arc objc-arc; do
@@ -43,11 +68,18 @@ subprocess.run([sys.argv[1]], check=True, timeout=30)
 PYTHON
     done
     # Keep the packaged guide in sync with both families of desktop glyphs.
+    preview_check="science file icons and icon guide"
     ./scripts/desktop/generate-desktop-file-icons.sh --science-only
     git diff --exit-code -- desktop/internal/fileicons/icons_science.go
     node scripts/desktop/science-icon-preview.mjs --check
     node scripts/desktop/science-icon-preview.mjs --html "$out/OpenIDE-Icons.html"
-    ./scripts/desktop/package-desktop.sh --arch arm64 --format app,dmg --out "$work" --ad-hoc-sign
+    preview_check="file associations (regenerate with scripts/desktop/generate-file-associations.sh)"
+    ./scripts/desktop/generate-file-associations.sh --check
+    preview_check="compiling and signing OpenIDE and its DMG"
+    # This phase just verified the file associations on the same native host.
+    compile_check ./scripts/desktop/package-desktop.sh --arch arm64 --format app,dmg --out "$work" --ad-hoc-sign \
+        --skip-file-associations-check
+    preview_check="application identity, version and signature"
     app="$work/OpenIDE.app"
     plist="$app/Contents/Info.plist"
     [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" == io.github.caovc.openide ]]
@@ -65,7 +97,8 @@ PYTHON
     codesign --verify --strict "$work"/*.dmg
     cp "$work"/*.dmg "$out/OpenIDE-arm64.dmg"
 
-    bash integrations/agents/build.sh
+    preview_check="bundled Ark, ACP and icon resources"
+    compile_check bash integrations/agents/build.sh
     plugins="$PWD/.artifacts/integrations"
     for binary in "$plugins/r-language/io.github.caovc.r/bin/ark" \
                   "$plugins/r-language/io.github.caovc.r/bin/openide-ark-lsp" \
@@ -160,7 +193,8 @@ checks="$(cd "$checks" && pwd -P)"
 if [[ "$phase" != desktop || -z "${OPENIDE_PREVIEW_TEST_DIR:-}" ]]; then
     # Skip compiler optimizations only for the large headless workbench test
     # package. The signed app was built with normal release optimizations.
-    ./scripts/desktop/desktop-go.sh test -c -p=1 -o "$checks/" \
+    preview_check="compiling the desktop tests"
+    compile_check ./scripts/desktop/desktop-go.sh test -c -p=1 -o "$checks/" \
         -gcflags='github.com/caovc/openide/desktop/internal/workbench=-N -l -dwarf=false' \
         -tags 'vivahead lithevisual openide_bundled_plugin' "${packages[@]}"
     git rev-parse HEAD > "$checks/COMMIT.txt"
@@ -201,6 +235,8 @@ preview_tests=(
     TestScienceGridOverviewIndexedSearch TestScienceGridOverviewComposition TestScienceGridRecordIndexedSearch
     TestScienceGridMatrixRSession TestScienceGridOverviewIndexLimit TestScienceGridSplitGroups
     TestScienceGridEqualRowsKeepRSession TestScienceGridProfileRMissingSession TestScienceRChunkWidgetStale
+    TestScienceGridAggregateDistributionRSession TestScienceGridMissingAcrossViews
+    TestScienceGridHiddenQualityJump TestScienceGridHiddenFindRestoresSelection
     TestScienceRWorkspaceCloseAborted TestWorkspaceProtocol TestWorkspaceStream
     TestArkWorkspaceTransfer TestArkWorkspaceRejectsIndirectSecrets
 )
@@ -215,6 +251,7 @@ run_desktop_checks() {
             "$checks/${package##*/}.test" -test.v -test.count=1 -test.timeout=420s -test.run="$preview_pattern") || return 1
     done
 }
+preview_check="running the desktop tests"
 if ! run_desktop_checks 2>&1 | tee "$work/console.log"; then
     # Go's timeout panic names the running test on a separate line. Include
     # its last start and test source frames in the check summary.
