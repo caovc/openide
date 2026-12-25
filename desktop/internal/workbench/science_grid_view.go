@@ -202,7 +202,8 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 	if width == 0 {
 		width = c.Bounds().Width
 	}
-	compact, narrow := width < 500, width < 300
+	compact, narrow := width < 500, width < 360
+	snapshot := g.page.PreviewID != ""
 	toolbar := ui.Row(c).FillWidth().Height(logToolbarHeight).Items(ui.Center).PadX(8).Gap(4).Shrink(0)
 	if narrow {
 		toolbar.PadX(4).Gap(2)
@@ -211,7 +212,7 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 		// The trailing buttons can be clipped in a narrow editor split.
 		interruptFirst := narrow && busy && a.gridInterruptButton(c.Part("interrupt-read"), g)
 		a.scienceQueryButton(c.Part("query"), g, busy, send)
-		if g.page.PreviewID != "" {
+		if snapshot && !narrow {
 			ui.Text(c, i18n.Shared(lang, "desktop.science.grid.snapshot")).FontSize(a.theme.Metrics.FontSizeS).
 				Color(a.colors.Subtle).Shrink(0).PadX(4)
 		}
@@ -219,27 +220,10 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 			ui.Text(c, g.page.Name).Bold().MaxWidthPercent(30).Shrink(1).MinWidth(0).PadX(4).Ellipsis().EllipsisTooltip(true)
 			ui.Spacer(c)
 		}
-		label := i18n.Shared(lang, "desktop.scienceGrid.filter")
-		g.filter.Disabled = busy
-		field := ui.TextField(c.Part("filter"), &g.filter, label, label).Width(228).MinWidth(0).Shrink(1)
-		if g.filter.Text() != "" {
-			field.Action(icons.X, i18n.Shared(lang, "desktop.scienceGrid.clear"))
-		}
-		if compact {
-			field.Grow(1)
-		}
-		if field.ActionClicked() && !busy {
-			g.filter.SetText("")
-			if g.request.Query != "" {
-				send(g.filtered(""))
-			}
-		}
-		dirty := g.filter.Text() != g.request.Query
-		_, apply := a.toolIconButton(c.Part("apply"), i18n.Shared(lang, "desktop.scienceGrid.apply"), icons.ListFilter, g.request.Query != "", busy || !dirty)
-		if !busy && dirty && (apply || field.Submitted()) {
-			send(g.filtered(g.filter.Text()))
-		}
-		if !narrow {
+		a.scienceGridRowFilter(c.Part("row-filter"), g, width, narrow || snapshot && compact, busy, send)
+		if narrow {
+			ui.Spacer(c)
+		} else {
 			ui.Divider(c).Height(16)
 		}
 		a.scienceGridFindButton(c.Part("find-in-grid"), g)
@@ -274,6 +258,9 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 		}
 		a.scienceGridActions(c.Part("actions"), g)
 	})
+	if snapshot && narrow {
+		ui.Text(c, i18n.Shared(lang, "desktop.science.grid.snapshot")).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Shrink(0).PadX(8)
+	}
 }
 
 // Each axis has its own page and can jump directly to a one-based position.

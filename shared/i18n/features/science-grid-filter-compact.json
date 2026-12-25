@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.filterRows",
+      "description": "Open the row filter in a narrow table split",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.filterRows": "Filter rows"
+    },
+    "zh-CN": {
+      "desktop.science.grid.filterRows": "筛选行"
+    }
+  }
+}

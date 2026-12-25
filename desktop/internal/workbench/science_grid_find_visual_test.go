@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/headless"
 )
 
@@ -45,6 +46,12 @@ func TestVisualScienceGridFind(t *testing.T) {
 			}
 			click := func(key string) { t.Helper(); gridFindClick(t, d, i18n.Shared(tc.lang, key)) }
 			must(d.Pump())
+			if tc.width < 360 {
+				click("desktop.science.grid.filterRows")
+				must(window.Screenshot(filepath.Join(dir, "science-grid-find-"+tc.name+"-filter.png")))
+				must(d.Key(gfx.KeyEscape, 0))
+				must(d.Pump())
+			}
 			click("desktop.science.grid.find.toggle")
 			must(d.Type("上海"))
 			must(d.Pump())

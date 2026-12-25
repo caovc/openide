@@ -71,12 +71,18 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 			}
 			toggle := func(part, label, mark, hint string, enabled *bool) {
 				button := ui.Toggle(c.Part(part), enabled, label).Small().Size(26, shellHideSize).Shrink(0).Pad(0).Tooltip(hint)
-				button.Children(func() {
-					ui.Text(c, mark).Mono().FontSize(a.theme.Metrics.FontSizeM)
-				})
 				if button.Changed() {
 					c.Canvas().RequestFocusOnce(id)
 				}
+				if *enabled {
+					button = button.Background(a.colors.Selection).Border(1, a.colors.Accent)
+				}
+				button.Children(func() {
+					text := ui.Text(c, mark).Mono().FontSize(a.theme.Metrics.FontSizeM)
+					if *enabled {
+						text.Bold()
+					}
+				})
 			}
 			caseLabel := i18n.Shared(lang, "desktop.editorFind.case")
 			wholeLabel := i18n.Shared(lang, "desktop.science.grid.find.whole")

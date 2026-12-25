@@ -102,7 +102,7 @@ func (g *scienceGrid) gridInteractionBlocked() bool {
 	if g.aggregate.open || g.compare.open || g.queryPreview != nil || g.catalog.token != 0 || g.drill != nil && g.drill.open {
 		return true
 	}
-	return g.open || g.actionsOpen || g.overview.open || g.rowJump.open || g.columnJump.open ||
+	return g.open || g.filterPopover || g.actionsOpen || g.overview.open || g.rowJump.open || g.columnJump.open ||
 		g.cells.menu != nil || g.cells.dragging || g.state.Scroll.Dragging() || g.resize.column != 0
 }
 

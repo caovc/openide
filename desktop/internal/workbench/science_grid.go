@@ -43,6 +43,7 @@ type scienceGrid struct {
 	aggregate           gridAggregate
 	compare             gridCompare
 	filter              ui.Field
+	filterPopover       bool
 	rowJump, columnJump gridJump
 	language            i18n.Language
 	columns             []ui.TableColumn
@@ -59,6 +60,7 @@ func (g *scienceGrid) resetSelectionTools() {
 	g.queryCodeToken, g.previewQueryCode, g.queryPreview = 0, false, nil
 	g.drill = nil
 	g.find = gridFind{}
+	g.filterPopover = false
 	g.aggregate.reset()
 	g.compare = gridCompare{}
 }
