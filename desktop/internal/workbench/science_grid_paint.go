@@ -80,6 +80,7 @@ func (h *gridHeading) sortWidth() float32 {
 
 // Cache line fitting on page, preference or width changes, not scroll events.
 func (g *scienceGrid) fitHeaderText(canvas *gfx.Canvas, column int, h *gridHeading, width, font, small float32) {
+	g.clipCaptions = [2]gridCaptionCache{}
 	title, label := g.headerText(column)
 	available := width - gridHeaderInset - h.sortWidth()
 	h.reference, h.referenceWidth = "", 0
@@ -143,7 +144,7 @@ func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridCon
 		wash.Alpha *= 0.055
 		canvas.Fill(rect, dc.Fade(wash))
 		canvas.Fill(gfx.Rect{X: rect.X - 1, Y: rect.Y, Width: 1, Height: rect.Height}, dc.Fade(a.theme.Border))
-		a.drawColumnHeader(dc, g, local, controls)
+		a.drawColumnHeader(dc, g, local, controls, header)
 		a.drawGridColumnGrip(canvas, dc, g, controls, local, rect.Right(), header.Y, header.Height)
 	}
 	if g.fixedCount > 0 {
@@ -182,7 +183,7 @@ func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridCon
 		if x <= band.X || rect.X >= band.X+band.Width {
 			continue
 		}
-		a.drawColumnHeader(dc, g, column, controls)
+		a.drawColumnHeader(dc, g, column, controls, band)
 		if x > band.X+band.Width {
 			continue
 		}
@@ -412,7 +413,7 @@ func (a *App) drawGridColumnGrip(canvas *gfx.Canvas, dc *ui.DrawContext, g *scie
 	canvas.Fill(gfx.Rect{X: edge - 1, Y: y, Width: 1, Height: dc.Rect.Height}, dc.Fade(line))
 }
 
-func (a *App) drawColumnHeader(dc *ui.DrawContext, g *scienceGrid, column int, controls gridControls) {
+func (a *App) drawColumnHeader(dc *ui.DrawContext, g *scienceGrid, column int, controls gridControls, clip gfx.Rect) {
 	h := &g.headings[column]
 	canvas := dc.Canvas
 	rect := h.rect
@@ -434,31 +435,34 @@ func (a *App) drawColumnHeader(dc *ui.DrawContext, g *scienceGrid, column int, c
 	if canvas.Hovered() == sort {
 		canvas.Fill(target, dc.Fade(a.colors.Hover))
 	}
-	icon, color := a.scienceColumnIcon(gridField(g.page, column))
-	if g.columnFrozen(column) {
-		icon, color = icons.Pin, a.colors.Accent
+	caption := a.gridHeaderCaption(canvas, g, column, target, clip)
+	if caption.icon {
+		icon, color := a.scienceColumnIcon(gridField(g.page, column))
+		if g.columnFrozen(column) {
+			icon, color = icons.Pin, a.colors.Accent
+		}
+		canvas.DrawIcon(icon, gfx.Rect{X: caption.start - 20, Y: center - 7, Width: 14, Height: 14}, dc.Fade(color))
 	}
-	canvas.DrawIcon(icon, gfx.Rect{X: rect.X + 8, Y: center - 7, Width: 14, Height: 14}, dc.Fade(color))
 	if column == g.scaleColumn() {
 		canvas.Fill(gfx.Rect{X: rect.X + 2, Y: rect.Y + rect.Height - 2, Width: rect.Width - 4, Height: 2}, dc.Fade(a.colors.Accent))
 	}
-	text := gfx.Rect{X: rect.X + gridHeaderStart, Y: center - 10, Width: rect.Width - gridHeaderInset - h.sortWidth(), Height: 20}
-	if h.reference != "" {
+	text := gfx.Rect{X: caption.start, Y: center - 10, Width: caption.end - caption.start - caption.sortWidth, Height: 20}
+	if caption.referenceWidth > 0 {
 		text.Width -= h.referenceWidth
 		canvas.Label(h.reference, gfx.Rect{X: text.Right() + 6, Y: text.Y, Width: h.referenceWidth - 5, Height: text.Height}, gfx.TextStyle{Size: m.FontSizeS, Color: dc.Fade(a.colors.Subtle)})
 	}
-	canvas.Label(h.title, text, gfx.TextStyle{Color: dc.Fade(a.colors.Text), Size: m.FontSizeM, Weight: gfx.WeightMedium})
-	if h.label != "" {
-		canvas.Label(h.label, gfx.Rect{X: text.X, Y: rect.Y + 23, Width: rect.Width - gridHeaderInset, Height: 18}, gfx.TextStyle{Size: m.FontSizeS, Color: dc.Fade(a.colors.Subtle)})
+	canvas.Label(caption.title, text, gfx.TextStyle{Color: dc.Fade(a.colors.Text), Size: caption.font, Weight: gfx.WeightMedium})
+	if caption.label != "" {
+		canvas.Label(caption.label, gfx.Rect{X: text.X, Y: rect.Y + 23, Width: caption.end - caption.start, Height: 18}, gfx.TextStyle{Size: m.FontSizeS, Color: dc.Fade(a.colors.Subtle)})
 	}
-	if h.direction != gfx.SortNone {
+	if caption.sortWidth > 0 {
 		arrow := icons.ArrowUp
 		if h.direction == gfx.SortDescending {
 			arrow = icons.ArrowDown
 		}
-		x := right - gridHeaderEnd - h.sortWidth() + 2
+		x := caption.end - caption.sortWidth + 2
 		canvas.DrawIcon(arrow, gfx.Rect{X: x, Y: center - 6, Width: 12, Height: 12}, dc.Fade(a.colors.Accent))
-		if h.rank != "" {
+		if h.rank != "" && caption.sortWidth == h.sortWidth() {
 			canvas.LabelCenter(h.rank, gfx.Rect{X: x + 12, Y: center - 8, Width: 9, Height: 16}, gfx.TextStyle{Color: dc.Fade(a.colors.Accent), Size: m.FontSizeS, Weight: gfx.WeightMedium})
 		}
 	}

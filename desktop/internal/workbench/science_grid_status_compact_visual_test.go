@@ -30,6 +30,7 @@ func TestVisualScienceGridStatusWidths(t *testing.T) {
 	}{
 		{"r-en", i18n.English, true, false, 2},
 		{"sas-zh", i18n.Chinese, false, true, 1.5},
+		{"sas-en", i18n.English, true, true, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := gridCompactStatusFixture(tc.lang, tc.dark, tc.sas)

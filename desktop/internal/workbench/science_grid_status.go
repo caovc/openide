@@ -178,7 +178,7 @@ func (a *App) scienceGridSummary(c ui.C, g *scienceGrid, busy bool, send func(da
 			text("conditions", s.filters, "").Color(a.colors.Subtle)
 			if s.matches != "" {
 				short := ""
-				if compact || showCode && !stacked && !c.AtLeast(ui.Width(400)) {
+				if compact || showCode && !stacked && !c.AtLeast(ui.Width(400)) || g.page.SourceTotal == nil && !c.AtLeast(ui.Width(640)) {
 					short = s.shortMatches
 				}
 				text("matching-rows", s.matches, short)

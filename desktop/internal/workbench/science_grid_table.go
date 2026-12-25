@@ -22,6 +22,7 @@ type gridPresentation struct {
 	labelled, hideRowNames            bool
 	markWhitespace                    bool
 	headings                          []gridHeading
+	clipCaptions                      [2]gridCaptionCache
 	active                            int // local column, 0 for the row number
 	cells                             gridCells
 	status                            gridStatus

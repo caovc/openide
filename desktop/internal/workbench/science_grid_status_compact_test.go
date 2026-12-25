@@ -20,6 +20,9 @@ func gridCompactStatusFixture(lang i18n.Language, dark, sas bool) *analysisGrid 
 	r := g.request
 	r.FilterDraft = append(cloneQueryFilters(r.Filters), datasession.Filter{Column: 3, Op: "gt", Value: "10", Paused: true})
 	page := *g.page
+	if sas {
+		page.SourceTotal = nil
+	}
 	g.accept(&page, r, lang)
 	f.tab.page = &page
 	f.tab.request = r
@@ -31,11 +34,13 @@ func gridCompactStatusFixture(lang i18n.Language, dark, sas bool) *analysisGrid 
 }
 
 func TestScienceGridStatusWidths(t *testing.T) {
-	for _, sas := range []bool{true, false} {
-		lang := i18n.English
-		if sas {
-			lang = i18n.Chinese
-		}
+	for _, tc := range []struct {
+		lang i18n.Language
+		sas  bool
+	}{
+		{i18n.Chinese, true}, {i18n.English, true}, {i18n.English, false},
+	} {
+		lang, sas := tc.lang, tc.sas
 		f := gridCompactStatusFixture(lang, !sas, sas)
 		g := &f.tab.grid
 		d := f.driver(t)
@@ -72,11 +77,21 @@ func TestScienceGridStatusWidths(t *testing.T) {
 				lines.WriteByte('\n')
 			}
 			matches, order := g.summary.matches, g.summary.order
-			if width < 300 {
+			if width < 300 || sas && width < 640 {
 				matches = g.summary.shortMatches
 			}
 			if width < 600 {
 				order = g.summary.shortOrder
+			}
+			if sas {
+				if page.SourceTotal != nil || !strings.Contains(g.summary.shortMatches, "?") || strings.Contains(g.summary.matches, "%") {
+					t.Fatal("SAS summary assumed a source total")
+				}
+				if matches != g.summary.matches {
+					if h := gridScrollHit(t, d, g.summary.matches); h.Role != gfx.RoleStatus || h.Focusable {
+						t.Fatal("compact summary lost its unknown denominator explanation")
+					}
+				}
 			}
 			if order != g.summary.order {
 				if full := gridScrollHit(t, d, g.summary.order); full.Role != gfx.RoleStatus || full.Focusable {
