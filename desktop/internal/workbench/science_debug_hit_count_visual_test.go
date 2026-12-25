@@ -66,6 +66,18 @@ caller()
 		t.Fatal("expected the R debugger")
 	}
 	wait("browser() without a breakpoint on its line", func() bool { return debugExecutionLine(d, doc.path) == 2 })
+	editor := h.topHit(doc.hit)
+	if err := h.driver.Move(editor.X+16, doc.view.LineTop(4)+doc.view.LineHeight()/2); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.driver.Pump(); err != nil {
+		t.Fatal(err)
+	}
+	titles := a.text.Debug.Breakpoint
+	want := h.shared("desktop.debug.breakpoint.verified") + "\n" + titles.Condition + " · i %% 2 == 0\n" +
+		titles.HitCondition + " ≥ 3\n" + titles.LogMessage + " · iteration {i}"
+	wait("the conditional log point preview", func() bool { return visibleDebugBreakpointStatus(h, want) })
+	capture("openide-r-log-point-details.png")
 	d.watch.input = "marker"
 	a.addDebugWatch(p)
 	wait("the browser's frame", func() bool { return len(d.watch.entries) == 1 && d.watch.entries[0].value == "7" })

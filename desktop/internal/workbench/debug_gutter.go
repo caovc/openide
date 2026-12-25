@@ -38,11 +38,11 @@ func (a *App) debugBreakpointHover(p *project, d *document, line int) string {
 	if !found {
 		return ""
 	}
-	if p.debug.muted && !points[i].disabled {
-		return i18n.Shared(a.language(), "desktop.debug.breakpoint.muted")
-	}
 	text, _ := a.breakpointStatus(p, d.path, points[i])
-	return text
+	if p.debug.muted && !points[i].disabled {
+		text = i18n.Shared(a.language(), "desktop.debug.breakpoint.muted")
+	}
+	return a.debugBreakpointDetails(p, d.path, points[i], text)
 }
 
 // applyDebugGutter gives the view of d the file's breakpoints and the paused line when they

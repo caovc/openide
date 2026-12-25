@@ -352,12 +352,17 @@ func (a *App) debugBreakpoints(c ui.C, p *project) {
 			spec := rows[row.Index]
 			status, tint := a.breakpointStatus(p, spec.path, spec.breakpoint)
 			hint := t.RemoveBreakpoint
+			if status == "" && d.muted && (debugBreakpointEdit{path: spec.path}).usesArk(p) {
+				status = i18n.Shared(a.language(), "desktop.debug.breakpoint.muted")
+				tint = a.colors.Subtle
+			}
 			if status != "" {
 				// The row's tooltip is also its accessible description.
 				hint = i18n.SharedFormat(a.language(), "desktop.debug.breakpoint.tooltip", map[string]string{
 					"status": status, "action": t.RemoveBreakpoint,
 				})
 			}
+			hint = a.debugBreakpointDetails(p, spec.path, spec.breakpoint, hint)
 			row.Element.Height(debugRowHeight).PadX(10).Items(ui.Center).Gap(6).Tooltip(hint).
 				Hover(ui.Look{}.Background(a.colors.Hover))
 			// A disabled breakpoint is shown faded, as the earlier client's list showed it, and

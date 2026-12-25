@@ -5,7 +5,9 @@ package workbench
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
@@ -26,12 +28,12 @@ func TestVisualScienceDebugRBreakpointHover(t *testing.T) {
 	for _, tc := range []struct {
 		theme, lang string
 		scale       float64
-	}{{"light", "en-US", 1}, {"dark", "zh-Hans", 2}} {
-		t.Run(tc.theme, func(t *testing.T) {
+	}{{"light", "en-US", 1}, {"dark", "zh-Hans", 2}, {"light", "zh-Hans", 2}, {"dark", "en-US", 1}} {
+		t.Run(tc.theme+"/"+tc.lang, func(t *testing.T) {
 			h, window := scienceHarnessAtScale(t, tc.theme, tc.lang, tc.scale)
 			a, p := h.app, h.app.project
 			other := openAgentContextFile(t, h, "other.R", "print(1)\n")
-			doc := openAgentContextFile(t, h, "score.R", "score <- function(x) {\n\n  round(x)\n}\nscore(2.5)\n")
+			doc := openAgentContextFile(t, h, "score.R", "score <- function(x) {\n\n  round(x)\n}\nscore(2.5)\n"+strings.Repeat("# detail\n", 70))
 			h.settleChain()
 			requested, bound := int64(2), int64(3)
 			d := &p.debug
@@ -96,9 +98,33 @@ func TestVisualScienceDebugRBreakpointHover(t *testing.T) {
 				if err := os.MkdirAll(dir, 0755); err != nil {
 					t.Fatal(err)
 				}
-				if err := window.Screenshot(filepath.Join(dir, "openide-r-breakpoint-hover-"+tc.theme+".png")); err != nil {
+				if err := window.Screenshot(filepath.Join(dir, "openide-r-breakpoint-hover-"+tc.theme+"-"+tc.lang+".png")); err != nil {
 					t.Fatal(err)
 				}
+			}
+			const condition = "x > 0 &&\n  is.finite(x)"
+			log := "step {x}\t净 额\x1b " + strings.Repeat("火箭 🚀 sample ", 50)
+			preview := debugBreakpointPreview(log)
+			if !utf8.ValidString(preview) || !strings.HasSuffix(preview, "…") || !strings.HasPrefix(preview, `step {x}\t净 额\x1b `) ||
+				utf8.RuneCountInString(preview) > 73 || strings.ContainsAny(preview, "\t\n\x1b") {
+				t.Fatalf("invalid or unbounded preview: %q", preview)
+			}
+			options := debugBreakpoint{line: requested, condition: condition, hitCondition: "3", logMessage: log}
+			a.post(func(*App) { d.breakpoints[doc.path][0] = options })
+			labels := a.text.Debug.Breakpoint
+			detail := "\n" + labels.Condition + ` · x > 0 &&\n  is.finite(x)` +
+				"\n" + labels.HitCondition + " ≥ 3\n" + labels.LogMessage + " · " + preview
+			logMoved := i18n.SharedFormat(a.language(), "desktop.science.debug.logMoved", map[string]string{"line": "3"})
+			check(logMoved + detail)
+			if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+				if err := window.Screenshot(filepath.Join(dir, "openide-r-breakpoint-options-"+tc.theme+"-"+tc.lang+".png")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			report(false, reason)
+			check(reason + detail)
+			if d.breakpoints[doc.path][0] != options {
+				t.Fatal("rendering the preview changed the options sent to Ark")
 			}
 			a.post(func(a *App) {
 				// An unrelated plugin collection can finish, including
@@ -106,26 +132,56 @@ func TestVisualScienceDebugRBreakpointHover(t *testing.T) {
 				a.clearEditorActions(doc)
 				s.bindings.scripts[doc.path] = debugScriptVersion{document: doc.id, revision: doc.view.Revision() - 1}
 			})
-			check(h.shared("desktop.debug.breakpoint.changed"))
+			check(h.shared("desktop.debug.breakpoint.changed") + detail)
 			a.post(func(a *App) {
 				a.presentEditorActions(p, editorActionSnapshot{
 					documentID: doc.id, version: doc.view.Revision(), collection: doc.actionCollection,
 				}, nil, nil, nil)
 				d.muted = true
 			})
-			check(h.shared("desktop.debug.breakpoint.muted"))
+			check(h.shared("desktop.debug.breakpoint.muted") + detail)
 			a.post(func(*App) { d.breakpoints[doc.path][0].disabled = true })
-			check(h.shared("native.disabled.variant2"))
+			check(h.shared("native.disabled.variant2") + detail)
 			move(2)
 			if doc.actionPanel.hoverOpen {
 				t.Fatal("the next line retained the breakpoint tooltip")
 			}
 			move(1)
-			check(h.shared("native.disabled.variant2"))
+			check(h.shared("native.disabled.variant2") + detail)
+			// A long log template at the last visible row grows upward,
+			// preserving the final line and the edge of the editor.
+			last := int((editor.Bottom()-doc.view.LineTop(0))/doc.view.LineHeight()) - 1
+			lower := options
+			lower.line, lower.disabled = int64(last+1), true
+			a.post(func(*App) { d.breakpoints[doc.path] = append(d.breakpoints[doc.path], lower) })
+			h.settle()
+			move(last)
+			disabled := h.shared("native.disabled.variant2") + detail
+			check(disabled)
+			for _, hit := range h.driver.Snapshot().Hits {
+				if hit.Role == gfx.RoleStatus && hit.Label == disabled &&
+					(hit.Bounds.Y < 0 || hit.Bounds.Bottom() > doc.view.LineTop(last)+doc.view.LineHeight()+2) {
+					t.Fatalf("lower breakpoint preview escaped the editor: %+v, line %v", hit.Bounds, doc.view.LineTop(last))
+				}
+			}
+			if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+				if err := window.Screenshot(filepath.Join(dir, "openide-r-breakpoint-bottom-"+tc.theme+"-"+tc.lang+".png")); err != nil {
+					t.Fatal(err)
+				}
+			}
 			a.post(func(a *App) { a.selectDocument(p, other.id) })
 			h.settle()
 			if doc.actionPanel.hoverOpen {
 				t.Fatal("the old document retained a breakpoint tooltip")
+			}
+			a.post(func(a *App) {
+				a.openToolWindow(itemDebug)
+				p.panels.breakpointsOpen = true
+			})
+			h.settle()
+			row := h.pageHit("score.R:2")
+			if !strings.Contains(row.Hint, detail) || !strings.Contains(row.Hint, a.text.Debug.RemoveBreakpoint) {
+				t.Fatalf("breakpoint keyboard description lost its settings or action: %q", row.Hint)
 			}
 		})
 	}

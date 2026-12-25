@@ -628,9 +628,16 @@ func (a *App) editorActionHoverPopup(c ui.C, p *project, d *document) {
 	x, y := popupOrigin(anchor.Right()+6, anchor.Y, width, bounds)
 	ui.Stack(c.Part("editor-action-hover-layer")).Fill().Children(func() {
 		hc := c.Part("editor-action-hover-card")
-		card := ui.Column(hc).Absolute().Left(x).Top(y).Width(width).PadX(8).PadY(5).Gap(2).
+		card := ui.Column(hc).Absolute().Left(x).Width(width).PadX(8).PadY(5).Gap(2).
 			Background(a.theme.Popover).Border(1, a.theme.Border).
 			Radius(a.theme.Metrics.RadiusPopup()).Shadow(gfx.ShadowMD)
+		// A breakpoint may have several lines of wrapped settings.
+		// Let the card grow up near the bottom of the window.
+		if breakpoint && anchor.Y > bounds.Y+bounds.Height/2 {
+			card = card.Bottom(max(4, bounds.Bottom()-anchor.Bottom()))
+		} else {
+			card = card.Top(y)
+		}
 		if breakpoint {
 			// The status can cover the first symbol of the line. A
 			// semantic region lets the editor receive the next move.

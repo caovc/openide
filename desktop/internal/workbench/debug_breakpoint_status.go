@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/editor/rope"
@@ -214,6 +215,57 @@ func debugBreakpointMark(b core.DebugBreakpoint) editorview.BreakpointStatus {
 	return editorview.BreakpointPending
 }
 
+// The gutter hint is measured on each paint. Limit each option separately
+// so even a long multi-line condition leaves room for the hit count and
+// the log template. Keep line breaks and terminal controls in plain text.
+func debugBreakpointPreview(text string) string {
+	left := 72
+	var out strings.Builder
+	for _, r := range text {
+		if unicode.IsPrint(r) {
+			if left == 0 {
+				out.WriteRune('…')
+				break
+			}
+			out.WriteRune(r)
+			left--
+			continue
+		}
+		quoted := strconv.QuoteRune(r)
+		escaped := quoted[1 : len(quoted)-1]
+		if len(escaped) > left {
+			out.WriteRune('…')
+			break
+		}
+		out.WriteString(escaped)
+		left -= len(escaped)
+	}
+	return out.String()
+}
+
+// A conditional log point can have all three settings. Both the keyboard
+// description and gutter hover show them without evaluating expressions.
+func (a *App) debugBreakpointDetails(p *project, path string, point debugBreakpoint, summary string) string {
+	if point.condition == "" && point.hitCondition == "" && point.logMessage == "" ||
+		!(debugBreakpointEdit{path: path}).usesArk(p) {
+		return summary
+	}
+	t := a.text.Debug.Breakpoint
+	lines := []string{summary}
+	if point.condition != "" {
+		lines = append(lines, t.Condition+" · "+debugBreakpointPreview(point.condition))
+	}
+	if point.hitCondition != "" {
+		// Ark starts stopping or logging at this number of matches and
+		// continues doing so on every later matching visit.
+		lines = append(lines, t.HitCondition+" ≥ "+debugBreakpointPreview(point.hitCondition))
+	}
+	if point.logMessage != "" {
+		lines = append(lines, t.LogMessage+" · "+debugBreakpointPreview(point.logMessage))
+	}
+	return strings.Join(lines, "\n")
+}
+
 func (a *App) breakpointStatus(p *project, path string, point debugBreakpoint) (string, gfx.Color) {
 	s := p.debug.activeSession()
 	if point.disabled {
@@ -240,6 +292,11 @@ func (a *App) breakpointStatus(p *project, path string, point debugBreakpoint) (
 		return i18n.Shared(lang, "desktop.debug.breakpoint.pending"), a.colors.Subtle
 	}
 	if b.Line != nil && *b.Line > 0 && *b.Line != point.line {
+		if point.logMessage != "" && s.adapterID == integrations.R.DebugAdapterID {
+			return i18n.SharedFormat(lang, "desktop.science.debug.logMoved", map[string]string{
+				"line": strconv.FormatInt(*b.Line, 10),
+			}), a.colors.Success
+		}
 		return i18n.SharedFormat(lang, "desktop.debug.breakpoint.moved", map[string]string{
 			"line": strconv.FormatInt(*b.Line, 10),
 		}), a.colors.Success
