@@ -77,10 +77,10 @@ plot(cars4$wt, cars4$mpg, xlab = "Weight", ylab = "MPG")
 
 ## 试用 Notebook 和报告
 
-请在空白项目和新的 R 会话中使用示例，避免覆盖同名对象。
+把下面三份示例文件复制到本地空白项目，在项目中打开文件并启动新的 R 会话，避免覆盖已有对象。
 
 1. 打开 `OpenIDE-Notebook-Demo.ipynb`，逐个按 Shift+Enter 运行单元，检查 `cars_by_gearbox`、列标签、分组统计和车重与燃油经济性散点图。保存到项目后再打开，检查输出是否保留。
-2. 打开 `OpenIDE-Report-Demo.Rmd` 或 `OpenIDE-Report-Demo.qmd`，依次运行 R 代码块。两份报告都使用内置的 `mtcars`，应得到自动挡 19 辆、手动挡 13 辆。运行代码块只需基础 R 环境。要渲染文档，请按格式准备 rmarkdown 和 Pandoc 或 Quarto CLI 和 knitr。导出 PDF 还需 LaTeX。
+2. 打开 `OpenIDE-Report-Demo.Rmd` 或 `OpenIDE-Report-Demo.qmd`，依次运行 R 代码块。两份报告都使用内置的 `mtcars`。运行代码块后，在同一会话中执行 `table(cars$transmission)`，应得到自动挡 19 辆、手动挡 13 辆。只运行代码块和查询时无需渲染依赖。要渲染文档，请按格式准备 rmarkdown 和 Pandoc 或 Quarto CLI 和 knitr。导出 PDF 还需 LaTeX。
 
 ## 包安装与构建
 
