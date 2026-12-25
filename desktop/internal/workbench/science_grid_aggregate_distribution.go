@@ -119,17 +119,17 @@ const gridCompactBarHeight = 34
 
 func (a *App) gridCompactBar(row ui.ListRow, bar gridAggregateBar, selected bool) {
 	small := a.theme.Metrics.FontSizeS
-	box := row.Element.Column().FillWidth().Height(gridCompactBarHeight).PadX(5).PadY(4).Gap(3).Radius(a.theme.Metrics.RadiusItem()).Tooltip(bar.description)
+	box := row.Element.Column().FillWidth().Height(gridCompactBarHeight).PadX(3).PadY(4).Gap(3).Radius(a.theme.Metrics.RadiusItem()).Tooltip(bar.description)
 	if selected {
 		box = box.Background(a.colors.Selection)
 	} else {
 		box = box.Hover(ui.Look{}.Background(a.colors.Hover))
 	}
 	box.Children(func() {
-		ui.Row(row.C).FillWidth().Items(ui.Center).Gap(7).Height(18).Children(func() {
-			ui.Text(row.C, bar.name).MinWidth(0).Grow(1).Shrink(1).Ellipsis()
+		ui.Row(row.C).FillWidth().Items(ui.Center).Gap(4).Height(18).Children(func() {
+			ui.Text(row.C, bar.name).FontSize(small).MinWidth(0).Grow(1).Shrink(1).Ellipsis()
 			ui.Text(row.C, bar.count).Mono().FontSize(small).TextEnd().Shrink(0)
-			ui.Text(row.C, bar.percent).Mono().FontSize(small).Width(48).TextEnd().Color(a.colors.Subtle).Shrink(0)
+			ui.Text(row.C, bar.percent).Mono().FontSize(small).MinWidth(38).TextEnd().Color(a.colors.Subtle).Shrink(0)
 		})
 		ui.Progress(row.C, bar.fraction).FillWidth().Height(4).Shrink(0)
 	})

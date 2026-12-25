@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.profile.previous", "description": "Show the previous loaded column in schema order", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.profile.next", "description": "Show the next loaded column in schema order", "platforms": ["desktop"]}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.profile.previous": "Previous loaded column",
+      "desktop.science.grid.profile.next": "Next loaded column"
+    },
+    "zh-CN": {
+      "desktop.science.grid.profile.previous": "已加载的上一列",
+      "desktop.science.grid.profile.next": "已加载的下一列"
+    }
+  }
+}

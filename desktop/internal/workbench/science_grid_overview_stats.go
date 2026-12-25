@@ -21,6 +21,7 @@ type gridProfileView struct {
 	field                    datasession.Column
 	span                     *gridProfileRange
 	focus                    bool
+	resetScroll              bool
 	scope                    gridProfileScope
 	picker                   gridProfileScope
 	local, absolute, preview int
@@ -74,7 +75,9 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 			}
 			return
 		}
-		ui.Row(c.Part("header")).FillWidth().Items(ui.Center).Gap(5).PadX(3).Children(func() {
+		compact := c.Bounds().Width < 245
+		browse := p.scope == gridProfileScopeLoaded && len(g.page.Columns) > 1
+		ui.Row(c.Part("header")).FillWidth().Items(ui.Center).Gap(4).PadX(3).Children(func() {
 			back, clicked := a.toolIconButton(c.Part("back"), i18n.Shared(lang, "desktop.science.grid.profile.back"), icons.ChevronLeft, false, false)
 			if clicked {
 				o.profile, o.refocus = nil, true
@@ -83,16 +86,28 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 				c.Canvas().RequestFocusOnce(back.N().ID)
 				p.focus = false
 			}
-			if c.Bounds().Width >= 245 {
+			if !compact && (!browse || c.Bounds().Width >= 360) {
 				ui.Text(c, i18n.Shared(lang, "desktop.science.grid.analysis.summary")).Bold().Shrink(0)
 			}
 			ui.Button(c.Part("scope-help"), i18n.Shared(lang, "native.moreInformation")).Icon(icons.Info).IconOnly().Ghost().Size(18, 18).Shrink(0).
 				Tooltip(i18n.Shared(lang, "desktop.science.grid.analysis.scopeHelp"))
-			name := strconv.Itoa(g.page.ColumnOffset+p.column+1) + "  " + g.titles[p.column+1]
-			ui.Text(c, name).Grow(1).MinWidth(0).Shrink(1).TextEnd().Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
+			if compact && browse {
+				ui.Spacer(c)
+			} else {
+				a.gridProfileField(c, g, p)
+			}
+			if browse && o.profile == p {
+				a.gridProfileBrowse(c, g, p, busy, send)
+			}
 		})
-		if o.profile == nil {
+		if o.profile != p {
 			return
+		}
+		if compact && browse {
+			ui.Row(c.Part("field")).FillWidth().Height(20).Gap(4).PadX(3).Items(ui.Center).Children(func() {
+				a.gridProfileField(c, g, p)
+			})
+			height -= 25
 		}
 		a.gridProfileScopes(c, g, busy, send)
 		a.offerColumnProfile(g, busy, send)
@@ -118,7 +133,10 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 		}
 		ui.Divider(c)
 		stats := ui.Scroll(c.Part("statistics")).Scrollbars().FillWidth().MaxHeight(max(88, height-148)).PadX(6).PadY(4).Gap(gap)
-		if moved {
+		if p.resetScroll {
+			stats.ScrollState().Offset = 0
+			p.resetScroll = false
+		} else if moved {
 			// Reveal the affected bars on a slider gesture in a short split.
 			// Leave the initial summary and manual scrolling alone.
 			stats.ScrollState().ScrollToEnd()
@@ -320,8 +338,12 @@ func (a *App) gridProfileDistribution(c ui.C, p *gridProfileView, lang i18n.Lang
 			ui.Text(row.C, bar.percent).Mono().Width(54).Shrink(0).TextEnd()
 		})
 	}).FillWidth().Height(rowHeight * float32(len(chart.items))).Shrink(0).Label(chart.title).Scrollbars()
-	if p.focus {
+	// Viva clamps Select to the declared list length. A neighboring
+	// column may keep focus on its arrow but still needs an initial bin.
+	if p.focus || p.span == nil && p.bars.Selected() < 0 {
 		p.bars.Select(0)
+	}
+	if p.focus {
 		c.Canvas().RequestFocusOnce(p.bars.RowID(0))
 		p.focus = false
 	}
