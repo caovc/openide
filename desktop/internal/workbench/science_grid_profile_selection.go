@@ -13,16 +13,24 @@ type gridProfileSelection struct {
 	first, end, count int
 }
 
-// Resolve only the displayed bins here. A repaint never scans the data.
 // A source or matched profile may cover the same number of rows but use
 // different values, precision or ordering. Only the loaded view is local.
-func (g *scienceGrid) loadedProfileSelection() (gridProfileSelection, bool) {
+func (g *scienceGrid) currentLoadedProfile() *gridProfileView {
 	p := g.overview.profile
 	if !g.overview.open || p == nil || p.gridColumnProfile == nil || p.scope != gridProfileScopeLoaded ||
 		p.remote != nil || p.loading || p.failed || p.unavailable || p.incomplete || p.nested || p.valid <= 0 ||
-		g.page == nil || g.stale || g.page.Stale || p.loadedPage != g.page || p.loadedSAS != g.overview.sas ||
+		g.page == nil || g.stale || g.page.Stale || g.scrollPending() || p.loadedPage != g.page || p.loadedSAS != g.overview.sas ||
 		p.rows != g.Len() || p.column != p.local || p.local < 0 || p.local >= len(g.page.Columns) ||
 		p.absolute != g.page.ColumnOffset+p.local+1 || p.field != g.page.Columns[p.local] {
+		return nil
+	}
+	return p
+}
+
+// Resolve only the displayed bins here. A repaint never scans the data.
+func (g *scienceGrid) loadedProfileSelection() (gridProfileSelection, bool) {
+	p := g.currentLoadedProfile()
+	if p == nil {
 		return gridProfileSelection{}, false
 	}
 	first := p.bars.Selected()

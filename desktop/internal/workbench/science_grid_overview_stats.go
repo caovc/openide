@@ -141,6 +141,7 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 			// Leave the initial summary and manual scrolling alone.
 			stats.ScrollState().ScrollToEnd()
 		}
+		selectOutliers := false
 		stats.Children(func() {
 			note := func(text string) {
 				ui.Paragraph(c, text, 0).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
@@ -247,8 +248,9 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 							note(i18n.Shared(lang, "desktop.science.grid.profile.inside"))
 						} else {
 							note(i18n.SharedFormat(lang, "desktop.science.grid.profile.outside", map[string]string{
-								"count": strconv.Itoa(len(p.outside)), "values": p.outsideLabel(),
+								"count": strconv.Itoa(len(p.outside)), "values": p.outsidePreview,
 							}))
+							selectOutliers = a.gridSelectOutliers(c, g, busy)
 						}
 					}
 				}
@@ -263,6 +265,10 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 				}
 			}
 		})
+		if selectOutliers && g.selectLoadedOutliers() {
+			g.focusLoadedRow(c.Canvas(), g.currentRow())
+			return
+		}
 		if p.span != nil {
 			a.gridProfileRangeBar(c.Part("range"), g, busy)
 		}

@@ -53,7 +53,8 @@ type gridColumnProfile struct {
 	fences                         bool
 	q1, q3, lowerFence, upperFence float64
 	outside                        []string // returned text, row order
-	marked                         []bool   // profiled rows strictly outside the fences
+	outsidePreview                 string
+	marked                         []bool // profiled rows strictly outside the fences
 }
 
 // A finite number kept for the quartile fences, with the returned text and
@@ -209,10 +210,22 @@ func (p *gridColumnProfile) noteQuartileFences(samples []gridProfileSample, sort
 			p.marked[sample.row] = true
 		}
 	}
+	p.outsidePreview = p.outsideLabel()
 }
 
+// Bound both the number and size of examples in the popover. The complete
+// returned text and row marks remain available for selection and copy.
 func (p *gridColumnProfile) outsideLabel() string {
-	return strings.Join(p.outside, ", ")
+	var examples [4]string
+	n := min(len(p.outside), 3)
+	for i, value := range p.outside[:n] {
+		examples[i] = gridShortLabel(value, 24)
+	}
+	if len(p.outside) > n {
+		examples[n] = "…"
+		n++
+	}
+	return strings.Join(examples[:n], ", ")
 }
 
 // gridQuantileType7 is R's default sample quantile. h is a 1-based position,

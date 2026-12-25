@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.profile.selectOutliers", "description": "Select all outlier cells from the active loaded column profile", "platforms": ["desktop"], "parameters": {"count": "string"}},
+    {"id": "desktop.science.grid.profile.outliersHint", "description": "Only loaded values strictly outside the loaded fences will be selected", "platforms": ["desktop"], "parameters": {"column": "string"}}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.profile.selectOutliers": "Select outliers ({count})",
+      "desktop.science.grid.profile.outliersHint": "Select all cells in loaded column #{column} beyond the fences for these rows. Filters and sorting stay unchanged."
+    },
+    "zh-CN": {
+      "desktop.science.grid.profile.selectOutliers": "选中离群值（{count}）",
+      "desktop.science.grid.profile.outliersHint": "按已加载行的围栏，选中第 {column} 列中所有越界的单元格。筛选和排序保持不变。"
+    }
+  }
+}
