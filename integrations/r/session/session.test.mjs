@@ -468,8 +468,9 @@ test("Ark askpass requests masked input without printing or retaining the result
         # protected binding even if it is unlocked in R.
         ticket <- strrep("t", 26L)
         target <- file.path(dir, paste0("workspace-", ticket, ".RData"))
-        image <- function(id, op, ...) {
-          request <- list(id = id, op = op, workspaceId = ticket, ...)
+        image <- function(id, op, ...) dispatch(id, op, workspaceId = ticket, ...)
+        dispatch <- function(id, op, ...) {
+          request <- list(id = id, op = op, ...)
           jsonlite::write_json(request, file.path(dir, "request.json"), auto_unbox = TRUE)
           base::getOption("openide.ark.dispatch")()
           raw <- readLines(file.path(dir, "response.json"), warn = FALSE)
@@ -495,6 +496,13 @@ test("Ark askpass requests masked input without printing or retaining the result
                   identical(.GlobalEnv$creds$password, paste0("  ", marker, " 中 ")),
                   identical(.GlobalEnv$old[5L], .GlobalEnv$creds$password),
                   identical(.GlobalEnv$other$password, .GlobalEnv$creds$password))
+        # Browsing an existing environment after askpass must reveal
+        # neither a field name nor a value, even via a direct request.
+        fields <- dispatch(39, "children", name = "other")
+        search <- dispatch(40, "objectFind", name = "other", query = "password")
+        stopifnot(fields$ok, length(fields$children) == 0L, search$ok,
+                  search$objectFind$childCount == 0L, search$objectFind$matched == 0L,
+                  length(search$objectFind$matches) == 0L)
         refused <- image(35, "workspaceSave")
         stopifnot(!refused$ok, identical(refused$errorCode, "workspacePrivate"))
         cleared <- submit(36, 'rm(creds, other, old, renew); harmless <- 1L')
