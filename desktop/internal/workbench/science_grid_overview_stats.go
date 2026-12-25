@@ -285,7 +285,11 @@ func (a *App) gridProfileDistribution(c ui.C, p *gridProfileView, lang i18n.Lang
 			box = box.Hover(ui.Look{}.Background(a.colors.Hover))
 		}
 		box.Children(func() {
-			ui.Text(row.C, label(row.Index)).WidthPercent(39).MinWidth(0).Shrink(1).Ellipsis()
+			text := bin.compact
+			if text == "" {
+				text = label(row.Index)
+			}
+			ui.Text(row.C, text).WidthPercent(39).MinWidth(0).Shrink(1).Ellipsis()
 			ui.Progress(row.C, float32(bin.count)/float32(p.valid)).Grow(1).Basis(0).MinWidth(0).Height(5)
 			ui.Text(row.C, strconv.Itoa(bin.count)).Mono().Width(float32(max(27, len(strconv.Itoa(p.valid))*9))).Shrink(0).TextEnd()
 			ui.Text(row.C, gridProfilePercent(bin.count, p.valid)).Mono().Width(54).Shrink(0).TextEnd()

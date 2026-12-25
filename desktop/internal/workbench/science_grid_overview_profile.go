@@ -28,6 +28,7 @@ const (
 
 type gridProfileBin struct {
 	label        string
+	compact      string // optional display only, never used for filtering or tooltips
 	count        int
 	others       int    // number of distinct values rolled up in this bin
 	value        string // full returned text; empty for numeric bins and the rolled-up remainder
@@ -74,16 +75,22 @@ func gridRDouble(col datasession.Column) bool {
 // Count only the requested column of the accepted page. Numeric input is
 // the provider's text, before the grid shortens long cells for rendering.
 func profileGridColumn(page *datasession.Table, index int, mode gridProfileMode) *gridColumnProfile {
-	return profileGridColumnFor(page, index, mode, false)
+	return profileGridRows(page, index, mode, false, nil)
 }
 
 func (o *gridOverview) columnProfile(page *datasession.Table, index int) *gridColumnProfile {
-	return profileGridColumnFor(page, index, gridProfileModeOf(page.Columns[index]), o.sas)
+	return profileGridRows(page, index, gridProfileModeOf(page.Columns[index]), o.sas, nil)
 }
 
-func profileGridColumnFor(page *datasession.Table, index int, mode gridProfileMode, sas bool) *gridColumnProfile {
-	col := page.Columns[index]
+// A nil selection describes the entire loaded column. A selection is the
+// exact set of loaded row indexes used for the metrics beside the chart.
+// It needs the same bins, but no second exact mean or quartile calculation.
+func profileGridRows(page *datasession.Table, index int, mode gridProfileMode, sas bool, selection []int) *gridColumnProfile {
+	col := gridField(page, index+1)
 	p := &gridColumnProfile{column: index, rows: len(page.Rows), mode: mode, nested: col.Nested}
+	if selection != nil {
+		p.rows = len(selection)
+	}
 	if p.nested || p.rows == 0 {
 		return p
 	}
@@ -96,13 +103,17 @@ func profileGridColumnFor(page *datasession.Table, index int, mode gridProfileMo
 	integer64 := strings.EqualFold(col.Type, "integer64")
 	missing := gridMissingFor(col, sas)
 	var samples []gridProfileSample
-	for r, row := range page.Rows {
-		if index >= len(row) {
+	for r := range p.rows {
+		row := r
+		if selection != nil {
+			row = selection[r]
+		}
+		value, present := gridFieldValue(page, row, index+1)
+		if !present {
 			// A short row supplies no evidence of a missing value.
 			p.incomplete = true
 			return p
 		}
-		value := row[index]
 		if missing.matches(value) {
 			p.missing++
 			continue
@@ -116,10 +127,14 @@ func profileGridColumnFor(page *datasession.Table, index int, mode gridProfileMo
 			}
 			if numbers == nil {
 				numbers = make([]float64, 0, p.rows)
-				samples = make([]gridProfileSample, 0, p.rows)
+				if selection == nil {
+					samples = make([]gridProfileSample, 0, p.rows)
+				}
 			}
 			numbers = append(numbers, number)
-			samples = append(samples, gridProfileSample{row: r, text: *value, value: number})
+			if selection == nil {
+				samples = append(samples, gridProfileSample{row: r, text: *value, value: number})
+			}
 		case gridProfileValues:
 			at, seen := groups[*value]
 			if !seen {
@@ -144,8 +159,13 @@ func profileGridColumnFor(page *datasession.Table, index int, mode gridProfileMo
 	if p.valid > 0 {
 		switch mode {
 		case gridProfileNumbers:
-			p.summarizeNumbers(numbers)
-			p.noteQuartileFences(samples, numbers)
+			if selection == nil {
+				p.summarizeNumbers(numbers)
+				p.noteQuartileFences(samples, numbers)
+			} else {
+				p.minimum, p.maximum = slices.Min(numbers), slices.Max(numbers)
+				p.binNumbers(numbers)
+			}
 		case gridProfileValues:
 			p.summarizeValues(frequencies)
 		}
@@ -253,14 +273,24 @@ func gridProfileNumber(text string) (float64, bool) {
 
 func gridNumericBin(lo, hi float64, count int, last bool) gridProfileBin {
 	label := profileNumberText(lo)
+	var compact string
 	if lo != hi {
 		close := ")"
 		if last {
 			close = "]"
 		}
 		label = "[" + label + ", " + profileNumberText(hi) + close
+		// Avoid filling a narrow chart with binary64 interpolation noise.
+		// Adjacent doubles can round to the same decimal. Never render
+		// an interval as empty when its endpoints really differ.
+		if len(label) > 16 {
+			a, b := strconv.FormatFloat(lo, 'g', 6, 64), strconv.FormatFloat(hi, 'g', 6, 64)
+			if a != b && len(a)+len(b)+7 < len(label) {
+				compact = "≈[" + a + ", " + b + close
+			}
+		}
 	}
-	return gridProfileBin{label: label, count: count, lower: lo, upper: hi}
+	return gridProfileBin{label: label, compact: compact, count: count, lower: lo, upper: hi}
 }
 
 func (p *gridColumnProfile) summarizeNumbers(values []float64) {
@@ -276,6 +306,10 @@ func (p *gridColumnProfile) summarizeNumbers(values []float64) {
 		sum.Add(&sum, term.SetFloat64(v))
 	}
 	p.mean, _ = sum.Quo(&sum, term.SetInt64(int64(len(values)))).Float64()
+	p.binNumbers(values)
+}
+
+func (p *gridColumnProfile) binNumbers(values []float64) {
 	lo, hi := p.minimum, p.maximum
 	if lo == hi {
 		p.bins = []gridProfileBin{gridNumericBin(lo, hi, len(values), true)}

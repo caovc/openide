@@ -3,7 +3,6 @@ package workbench
 import (
 	"strconv"
 
-	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/vivaui/viva/gfx"
@@ -23,9 +22,8 @@ type gridAggregateBar struct {
 	fraction                          float32
 }
 
-// Only the explicit Distribution tab needs a histogram. Gather references
-// for the selected rows in one ordinary or projected column, then reuse the
-// same interval boundaries and tie handling as the column profile.
+// Use only the selected cells of the current column, including a projected
+// pin. The ordinary selection summary never builds a histogram.
 func (s *gridAggregate) distributionChart() *gridAggregateChart {
 	if s.chart != nil {
 		return s.chart
@@ -56,19 +54,8 @@ func (s *gridAggregate) distributionChart() *gridAggregateChart {
 		}
 		return d
 	}
-	values := make([]*string, len(s.rows))
-	rows := make([][]*string, len(values))
-	for i, row := range s.rows {
-		v, present := gridFieldValue(s.page, row, s.column)
-		if !present {
-			d.note = i18n.Shared(s.lang, "desktop.science.grid.profile.incomplete")
-			return d
-		}
-		values[i] = v
-		rows[i] = values[i : i+1]
-	}
-	p := profileGridColumnFor(&datasession.Table{Columns: []datasession.Column{col}, Rows: rows}, 0, mode, s.sas)
-	if p.incomplete || p.valid <= 0 || p.valid+p.missing+p.excluded != len(rows) {
+	p := profileGridRows(s.page, s.column-1, mode, s.sas, s.rows)
+	if p.incomplete || p.valid <= 0 || p.valid+p.missing+p.excluded != len(s.rows) {
 		d.note = i18n.Shared(s.lang, "desktop.science.grid.profile.incomplete")
 		return d
 	}
@@ -86,6 +73,9 @@ func (s *gridAggregate) distributionChart() *gridAggregateChart {
 		d.items[i] = gridAggregateBar{
 			name: name, count: strconv.Itoa(bin.count), percent: gridProfilePercent(bin.count, p.valid),
 			description: name + "  ·  " + profileShare(bin.count, p.valid), fraction: float32(bin.count) / float32(p.valid),
+		}
+		if bin.compact != "" {
+			d.items[i].name = bin.compact
 		}
 	}
 	d.list.Label = func(i int) string {
