@@ -104,6 +104,48 @@ func TestDebugRBreakpointSourceAliases(t *testing.T) {
 	}
 }
 
+func TestDebugRBreakpointNativeNamesAndURLWhitespace(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "src.R")
+	if err := os.WriteFile(target, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	s := &debugSession{adapterID: integrations.R.DebugAdapterID, scienceRoot: resolveScienceDebugScript(root, target)}
+	points := []core.DebugSourceBreakpoint{{Line: 1, Enabled: true}}
+	for _, tc := range []struct{ name, key string }{
+		{"src.R#v:1", "src.R"}, {"src.R?id=19:30", "src.R"},
+		{"src.R#tag\\x", "src.R"}, {"src.R#v\t1", "src.R"},
+		{"src.R ", "src.R"}, {"src.R\t", "src.R"}, {"sr\tc.R", "src.R"},
+		{"s\rr\nc.R\x01", "src.R"}, {"src.R%20", "src.R "},
+		{" src.R", " src.R"}, {"src.R #x", "src.R "}, {"sr%09c.R", "sr\tc.R"},
+	} {
+		if got := scienceDebugURIName(tc.name); got != tc.key {
+			t.Errorf("Ark key for %q = %q, want %q", tc.name, got, tc.key)
+		}
+		if runtime.GOOS == "windows" {
+			continue // Native names may be reserved or normalized by Win32.
+		}
+		path := filepath.Join(root, tc.name)
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		want := ""
+		if tc.key == "src.R" {
+			want = tc.name
+		}
+		if got := (scienceDebugDirectories{}).conflict(context.Background(), s, target, points); got != want {
+			t.Errorf("sibling %q: conflict = %q, want %q", tc.name, got, want)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if text := (&App{}).ambiguousSourceMessage("src.R#\t\r\n"); strings.ContainsAny(text, "\t\r\n") ||
+		!strings.Contains(text, "src.R#\\t\\r\\n") {
+		t.Errorf("unescaped breakpoint diagnostic: %q", text)
+	}
+}
+
 func TestDebugRSourceDirectoryWorkIsBounded(t *testing.T) {
 	for _, stop := range []bool{false, true} {
 		ctx, cancel := context.WithCancel(context.Background())

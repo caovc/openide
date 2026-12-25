@@ -21,6 +21,19 @@ import (
 // native paths. Only use this comparison to reject a proven collision,
 // never to redirect a source, a breakpoint or an editor read.
 func scienceDebugURIName(name string) string {
+	// The raw name follows the last slash of a file: URL. The URL
+	// parser trims trailing C0 and spaces, and removes ASCII tabs and
+	// newlines anywhere, before parsing the fragment or decoding %HH.
+	name = strings.TrimRightFunc(name, func(r rune) bool { return r <= ' ' })
+	if strings.ContainsAny(name, "\t\r\n") {
+		name = strings.Map(func(r rune) rune {
+			switch r {
+			case '\t', '\r', '\n':
+				return -1
+			}
+			return r
+		}, name)
+	}
 	name, _, _ = strings.Cut(name, "#")
 	name, _, _ = strings.Cut(name, "?")
 	if !strings.Contains(name, "%") {
@@ -104,8 +117,10 @@ func scienceDebugSiblingNames(ctx context.Context, read func(int) ([]string, err
 		for _, name := range names {
 			// source() accepts any suffix, including a bare fragment
 			// after an R file name. Only its decoded target must be R.
-			if strings.ContainsAny(name, "%#?") && !strings.ContainsAny(name, "\\:") &&
-				strings.IndexFunc(name, unicode.IsControl) < 0 {
+			// Keep native names as read. A colon or backslash after a
+			// fragment marker can be a legal part of a Unix basename.
+			if len(name) > 0 && (name[len(name)-1] <= ' ' || strings.ContainsAny(name, "%#?\t\r\n")) &&
+				utf8.ValidString(name) && filepath.IsLocal(name) && filepath.Base(name) == name {
 				candidates = append(candidates, name)
 			}
 		}
@@ -121,7 +136,7 @@ func (root *scienceDebugRoot) sourceAliases(ctx context.Context, parent string) 
 	if !filepath.IsLocal(parent) || filepath.Clean(parent) != parent || ctx.Err() != nil {
 		return nil
 	}
-	dir := filepath.Join(root.resolved, parent)
+	dir := filepath.Join(root.resolved, parent) + string(filepath.Separator)
 	if scienceDebugURIName(dir) != dir || !root.unchanged(root.path) {
 		return nil
 	}
@@ -175,6 +190,10 @@ func (s *debugSession) ambiguousSource(path string) string {
 }
 
 func (a *App) ambiguousSourceMessage(other string) string {
+	if strings.IndexFunc(other, unicode.IsControl) >= 0 {
+		quoted := strconv.Quote(other)
+		other = quoted[1 : len(quoted)-1]
+	}
 	return i18n.SharedFormat(a.language(), "desktop.science.debug.ambiguousSource", map[string]string{"file": other})
 }
 
