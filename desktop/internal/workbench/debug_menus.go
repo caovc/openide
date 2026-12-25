@@ -141,9 +141,8 @@ func (a *App) debugInstructionMenu(c ui.C, row ui.Box, p *project, instruction c
 	})
 }
 
-// Ark omits evaluateName even for a local binding. Only a direct child of
-// the selected frame's locals scope has a name we can use as an R symbol.
-// A nested label may be an index or a shortened display name.
+// Ark omits evaluateName even for a local binding. A direct local can be
+// used as an R symbol. A child needs a verified owner and an exact key.
 func (d *debugState) variableExpressions(node *debugVarNode) (copyText, watch string) {
 	if node.scope || node.moreFor != nil {
 		return "", ""
@@ -161,6 +160,25 @@ func (d *debugState) variableExpressions(node *debugVarNode) (copyText, watch st
 				// explicit lookup R can silently return a global instead.
 				const frame = "base::environment()"
 				return scienceObjectRootIn(node.name, frame), scienceObjectLookup(node.name, frame)
+			}
+		}
+	}
+	if node.depth == 2 && d.hasLocalFrame() {
+		for object := range d.localObjects {
+			if object.ref != node.parentRef {
+				continue
+			}
+			for child := range object.container.namedFields {
+				if child != node {
+					continue
+				}
+				// The readable expression can be copied into an R script.
+				// Watches are run repeatedly, so avoid partial matching,
+				// global fallback and dispatching a user-defined [[ method.
+				const frame = "base::environment()"
+				key := strconv.Quote(child.name)
+				return scienceObjectRootIn(object.name, frame) + "[[" + key + "]]",
+					"base::.subset2(" + scienceObjectLookup(object.name, frame) + ", " + key + ")"
 			}
 		}
 	}
@@ -209,16 +227,19 @@ func (a *App) debugVariableMenu(c ui.C, name ui.Box, p *project, node *debugVarN
 		if watched != "" {
 			menu.Separator()
 			if menu.Item(i18n.Shared(lang, "native.addToWatches")).Disabled(d.state != "paused").Clicked() {
-				session, selection := d.activeSession(), v.selection
+				session, selection, version := d.activeSession(), v.selection, v.version
+				field := node.evaluateName == "" && node.depth == 2
 				label := ""
-				if node.evaluateName == "" {
+				if field {
+					label = expression
+				} else if node.evaluateName == "" {
 					// The synthesized lookup can exceed the pane width.
 					// Show the variable name with control characters escaped.
 					quoted := strconv.Quote(node.name)
 					label = quoted[1 : len(quoted)-1]
 				}
 				c.After(func() {
-					if d.activeSession() != session || v.selection != selection || d.state != "paused" {
+					if d.activeSession() != session || v.selection != selection || d.state != "paused" || field && v.version != version {
 						return
 					}
 					a.performed("debug.variable.addWatch", surfaceContextMenu)

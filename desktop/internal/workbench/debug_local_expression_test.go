@@ -1,11 +1,61 @@
 package workbench
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/integrations"
 )
+
+func TestDebugRFieldExpressionsBelongToTheDisplayedObject(t *testing.T) {
+	var d debugState
+	d.addSession(&debugSession{})
+	debugLocalFixture(&d)
+	scope := d.vars.scopes[0]
+	scope.expanded = true
+	field := &debugVarNode{name: "net price", typeName: "<double>", depth: 2, parentRef: 21}
+	object := &debugVarNode{
+		name: "table", typeName: "<data.frame>", depth: 1, parentRef: scope.ref, ref: field.parentRef, expanded: true,
+		container: &debugVarContainer{ref: field.parentRef, complete: true, nodes: []*debugVarNode{field}},
+	}
+	scope.container.nodes = append(scope.container.nodes, object)
+	const frame = "base::environment()"
+	for _, tc := range []struct{ parent, child string }{
+		{"table", "net price"}, {"成本 表", "总额"}, {"a`b", "if"}, {"list", "name\"]; stop('oops'); [\""},
+	} {
+		object.name, field.name = tc.parent, tc.child
+		copyText, watch := d.variableExpressions(field)
+		key := strconv.Quote(tc.child)
+		if copyText != scienceObjectRootIn(tc.parent, frame)+"[["+key+"]]" ||
+			watch != "base::.subset2("+scienceObjectLookup(tc.parent, frame)+", "+key+")" {
+			t.Fatalf("incorrect expression for %q and %q: %q, %q", tc.parent, tc.child, copyText, watch)
+		}
+	}
+	reject := func(node *debugVarNode) {
+		t.Helper()
+		if copyText, watch := d.variableExpressions(node); copyText != "" || watch != "" {
+			t.Fatalf("offered expressions for an unavailable field: %q, %q", copyText, watch)
+		}
+	}
+	detached := *field
+	reject(&detached)
+	object.container.nodes = append(object.container.nodes, &detached)
+	reject(field)
+	object.container.nodes = object.container.nodes[:1]
+	for _, name := range []string{"1", "", "line\nbreak", "\x00", "\xff"} {
+		field.name = name
+		reject(field)
+	}
+	field.name = "value"
+	for _, flag := range []*bool{&object.expanded, &scope.expanded, &object.container.complete, &object.container.omittedDuplicate} {
+		*flag = !*flag
+		reject(field)
+		*flag = !*flag
+	}
+	d.state = "running"
+	reject(field)
+}
 
 func TestDebugRLocalExpressionsAreSymbols(t *testing.T) {
 	var d debugState

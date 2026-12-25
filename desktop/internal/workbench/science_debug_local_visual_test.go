@@ -59,31 +59,17 @@ cat("no call was made")
 		_, ok := h.findPageHit("dispatch() = 12")
 		return ok && d.state == "paused" && len(d.frames) > 1 && strings.Contains(d.frames[1].Name, "outer")
 	})
-	choose := func(row, key string) {
-		t.Helper()
-		at := center(h.pageHit(row).Bounds)
-		if err := h.driver.ClickButton(at.X, at.Y, gfx.PointerButtonSecondary); err != nil {
-			t.Fatal(err)
-		}
-		if err := h.driver.Pump(); err != nil {
-			t.Fatal(err)
-		}
-		choice := center(h.popupHit(h.shared(key)))
-		if err := h.driver.Click(choice.X, choice.Y); err != nil {
-			t.Fatal(err)
-		}
-	}
 	d.watch.input = "unfinished +"
-	choose("dispatch() = 12", "native.copyExpression")
+	chooseDebugVariableMenu(t, h, "dispatch() = 12", "native.copyExpression")
 	wait("the quoted R symbol", func() bool { return h.driver.Clipboard() == "`dispatch()`" })
 	if len(d.watch.entries) != 0 || d.watch.evaluated != nil {
 		t.Fatal("copying a symbol evaluated it")
 	}
-	choose("dispatch() = 12", "native.addToWatches")
+	chooseDebugVariableMenu(t, h, "dispatch() = 12", "native.addToWatches")
 	wait("the symbol's value", func() bool { return len(d.watch.entries) == 1 && d.watch.entries[0].value == "12" })
-	choose("..1 = 20", "native.addToWatches")
+	chooseDebugVariableMenu(t, h, "..1 = 20", "native.addToWatches")
 	wait("the second value", func() bool { return len(d.watch.entries) == 2 && d.watch.entries[1].value == "20" })
-	choose("only_here = 42", "native.addToWatches")
+	chooseDebugVariableMenu(t, h, "only_here = 42", "native.addToWatches")
 	values := func(first, second, third string) bool {
 		return len(d.watch.entries) == 3 && d.watch.entries[0].value == first &&
 			d.watch.entries[1].value == second && d.watch.entries[2].value == third
@@ -136,5 +122,109 @@ cat("no call was made")
 	wait("the browser to exit", func() bool { return d.activeSession() == nil })
 	if !strings.Contains(strings.Join(d.output, "\n"), "no call was made") || !values("", "", "") {
 		t.Fatal("the menu ran a function or kept stale values")
+	}
+}
+
+func chooseDebugVariableMenu(t *testing.T, h *harness, row, key string) {
+	t.Helper()
+	at := center(h.pageHit(row).Bounds)
+	if err := h.driver.ClickButton(at.X, at.Y, gfx.PointerButtonSecondary); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.driver.Pump(); err != nil {
+		t.Fatal(err)
+	}
+	choice := center(h.popupHit(h.shared(key)))
+	if err := h.driver.Click(choice.X, choice.Y); err != nil {
+		t.Fatal(err)
+	}
+}
+func TestVisualScienceDebugRFieldWatchMenu(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	doc := openAgentContextFile(t, h, "field-watch.R", `called <- FALSE
+assign("[[.watched", function(...) { called <<- TRUE; 999 })
+table <- list("net price" = 99)
+inner <- function() {
+  table <- data.frame("net price" = 34, sales = 12, check.names = FALSE)
+  browser()
+  invisible(NULL)
+}
+outer <- function() {
+  table <- structure(list("net price within" = 809), class = "watched")
+  inner()
+}
+run <- function() {
+  outer()
+}
+run()
+stopifnot(!called)
+cat("methods untouched")
+`)
+	d := &p.debug
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	wait("the R document", func() bool {
+		server, ok := a.semanticServer(doc)
+		return ok && server.isReady() && doc.sync.opened
+	})
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("expected the R debugger")
+	}
+	wait("the local table", func() bool {
+		_, ok := h.findPageHit("table = <data.frame>")
+		return ok && len(d.frames) > 2 && strings.Contains(d.frames[1].Name, "outer")
+	})
+	at := center(h.pageHit("table = <data.frame>").Bounds)
+	if err := h.driver.Click(at.X, at.Y); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.driver.Pump(); err != nil {
+		t.Fatal(err)
+	}
+	h.key(gfx.KeyRight)
+	const row, expression = "net price = 34", `table[["net price"]]`
+	wait("the data frame column", func() bool {
+		_, ok := h.findPageHit(row)
+		return ok
+	})
+	d.watch.input = "unfinished +"
+	chooseDebugVariableMenu(t, h, row, "native.copyExpression")
+	wait("the quoted column name", func() bool { return h.driver.Clipboard() == expression })
+	if len(d.watch.entries) != 0 || d.watch.evaluated != nil {
+		t.Fatal("copying the field evaluated it")
+	}
+	chooseDebugVariableMenu(t, h, row, "native.addToWatches")
+	wait("the field watch", func() bool { return len(d.watch.entries) == 1 && d.watch.entries[0].value == "34" })
+	entry := d.watch.entries[0]
+	if entry.label != expression || d.watch.input != "unfinished +" {
+		t.Fatal("the watch used a generated lookup as the label or replaced the draft")
+	}
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-field-watch.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.selectDebugFrame(p, 1)
+	wait("no partial match or method call", func() bool { return entry.value == "NULL" && entry.failure == "" })
+	a.selectDebugFrame(p, 2)
+	wait("no global fallback", func() bool { return entry.value == "" && entry.failure != "" })
+	a.selectDebugFrame(p, 0)
+	wait("the original column", func() bool { return entry.value == "34" && entry.failure == "" })
+	a.continueDebug(p)
+	wait("the browser to exit", func() bool { return d.activeSession() == nil })
+	if !strings.Contains(strings.Join(d.output, "\n"), "methods untouched") || entry.value != "" || p.science.live != nil {
+		t.Fatal("the watch ran an R method, kept a stale value or started an interactive console")
 	}
 }

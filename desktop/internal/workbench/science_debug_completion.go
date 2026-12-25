@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"strings"
+	"unicode"
 
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
@@ -69,15 +70,21 @@ func (d *debugState) localNames(yield func(string, string) bool) {
 	}
 }
 
-// A dollar sign never causes a variables request. Only an already expanded
-// list or data frame with a complete set of children can identify a field
-// by name. Ark uses numeric positions for unnamed elements.
-func (d *debugState) localTables(yield func(string, integrations.ConsoleNames) bool) {
+// Use the same name limits for field actions as for console suggestions.
+func debugLocalName(name string) bool {
+	return len(name) <= 1024 && validScienceObjectRoot(name) && strings.TrimSpace(name) != "" &&
+		strings.IndexFunc(name, unicode.IsControl) < 0
+}
+
+// Only an already expanded list or data frame with a complete set of
+// children can identify a field by name. Neither completion nor opening
+// a context menu should fetch or evaluate additional variables.
+func (d *debugState) localObjects(yield func(*debugVarNode) bool) {
 	if d.vars.json || d.vars.registersView {
 		return
 	}
 	for scope, n := range d.localBindings {
-		if !scope.expanded || !n.expanded || n.ref <= 0 || strings.HasPrefix(n.name, "..") {
+		if !scope.expanded || !n.expanded || n.ref <= 0 || strings.HasPrefix(n.name, "..") || !debugLocalName(n.name) {
 			continue
 		}
 		switch strings.Trim(n.typeName, "<> ") {
@@ -89,13 +96,13 @@ func (d *debugState) localTables(yield func(string, integrations.ConsoleNames) b
 		if c == nil || c.ref != n.ref || !c.complete || c.loading || c.failure != "" || c.omittedDuplicate || len(c.nodes) > 4096 {
 			continue
 		}
-		if !yield(n.name, c.localFields) {
+		if !yield(n) {
 			return
 		}
 	}
 }
 
-func (c *debugVarContainer) localFields(yield func(string, string) bool) {
+func (c *debugVarContainer) namedFields(yield func(*debugVarNode, string) bool) {
 	// Count the full visible set before matching a prefix. R's $ would
 	// otherwise silently choose the first of two equally named columns.
 	counts := make(map[string]int, len(c.nodes))
@@ -103,11 +110,26 @@ func (c *debugVarContainer) localFields(yield func(string, string) bool) {
 		counts[child.name]++
 	}
 	for _, child := range c.nodes {
+		// Ark uses numeric positions for unnamed elements.
 		if child.parentRef != c.ref || child.depth != 2 || child.scope || child.moreFor != nil ||
-			counts[child.name] != 1 || strings.Trim(child.name, "0123456789") == "" || strings.TrimSpace(child.name) == "" {
+			counts[child.name] != 1 || strings.Trim(child.name, "0123456789") == "" || !debugLocalName(child.name) {
 			continue
 		}
-		if typ, ok := debugLocalType(child.typeName); ok && !yield(child.name, typ) {
+		if typ, ok := debugLocalType(child.typeName); ok && !yield(child, typ) {
+			return
+		}
+	}
+}
+
+func (d *debugState) localTables(yield func(string, integrations.ConsoleNames) bool) {
+	for object := range d.localObjects {
+		if !yield(object.name, func(field func(string, string) bool) {
+			for child, typ := range object.container.namedFields {
+				if !field(child.name, typ) {
+					return
+				}
+			}
+		}) {
 			return
 		}
 	}
