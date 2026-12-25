@@ -1,6 +1,11 @@
 package workbench
 
 import (
+	"context"
+	"errors"
+	"strconv"
+	"time"
+
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/vivaui/viva/gfx"
@@ -34,9 +39,9 @@ func (g *scienceGrid) findKey(event gfx.KeyEvent) gfx.EventResult {
 	switch {
 	case event.Key == gfx.KeyEscape && event.Modifiers == 0:
 		g.toggleFind()
-	case event.Key == gfx.KeyEnter && event.Modifiers == ui.Shift, event.Key == gfx.KeyUp && event.Modifiers == 0:
+	case (event.Key == gfx.KeyEnter || event.Key == gfx.KeyF3) && event.Modifiers == ui.Shift, event.Key == gfx.KeyUp && event.Modifiers == 0:
 		g.moveFind(true)
-	case (event.Key == gfx.KeyEnter || event.Key == gfx.KeyDown) && event.Modifiers == 0:
+	case (event.Key == gfx.KeyEnter || event.Key == gfx.KeyDown || event.Key == gfx.KeyF3) && event.Modifiers == 0:
 		g.moveFind(false)
 	default:
 		return gfx.EventResult{}
@@ -51,11 +56,11 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 	}
 	ui.Container(c).FillWidth().Shrink(0).MinWidth(0).Background(a.colors.Panel).Children(func() {
 		id := ui.ID(c.Part("find-cell"))
-		stacked := !c.AtLeast(ui.Width(420))
+		stacked := !c.AtLeast(ui.Width(520))
 		field := func() {
 			label := i18n.Shared(lang, "desktop.science.grid.find.input")
 			entry := ui.TextField(c, &f.field, label, label, ui.WithID(id)).MinWidth(0).Grow(1).Basis(0).
-				Tooltip(i18n.Shared(lang, "desktop.science.grid.find.hint")).OnKey(g.findKey)
+				Tooltip(i18n.Shared(lang, "desktop.science.grid.find.scopeHint")).OnKey(g.findKey)
 			if f.field.Text() != "" && entry.Action(icons.X, i18n.Shared(lang, "desktop.science.grid.find.clear")).ActionClicked() {
 				f.field.SetText("")
 				f.focus = true
@@ -64,24 +69,60 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 				c.Canvas().RequestFocusOnce(id)
 				f.focus = false
 			}
-			g.updateFind()
-		}
-		controls := func() {
-			if c.AtLeast(ui.Width(480)) || stacked {
-				ui.Text(c, i18n.Shared(lang, "desktop.science.grid.find.scope")).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).
-					Shrink(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
-				if stacked {
-					ui.Spacer(c)
+			toggle := func(part, label, mark, hint string, enabled *bool) {
+				button := ui.Toggle(c.Part(part), enabled, label).Small().Size(26, shellHideSize).Shrink(0).Pad(0).Tooltip(hint)
+				button.Children(func() {
+					ui.Text(c, mark).Mono().FontSize(a.theme.Metrics.FontSizeM)
+				})
+				if button.Changed() {
+					c.Canvas().RequestFocusOnce(id)
 				}
 			}
-			if f.location != "" && c.AtLeast(ui.Width(730)) {
-				ui.Divider(c).Height(14)
-				ui.Text(c, f.location).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
-				ui.Divider(c).Height(14)
+			caseLabel := i18n.Shared(lang, "desktop.editorFind.case")
+			wholeLabel := i18n.Shared(lang, "desktop.science.grid.find.whole")
+			regexHint := i18n.SharedFormat(lang, "desktop.science.grid.find.regexHint", map[string]string{"seconds": strconv.Itoa(int(gridFindTimeout / time.Second))})
+			toggle("match-case", caseLabel, i18n.Shared(lang, "desktop.science.grid.find.caseMark"), caseLabel, &f.options.matchCase)
+			toggle("whole-cell", wholeLabel, i18n.Shared(lang, "desktop.science.grid.find.cellMark"), wholeLabel, &f.options.whole)
+			toggle("regex", i18n.Shared(lang, "desktop.editorFind.regex"), i18n.Shared(lang, "desktop.science.grid.find.regexMark"), regexHint, &f.options.regex)
+			g.updateFind()
+			if f.pending {
+				ui.Effect(c, f.effect, f.key)
+				if result, err, ready := f.effect.Take(); ready {
+					if err != nil {
+						if !errors.Is(err, context.Canceled) {
+							a.operationFailed("grid_find", err)
+							result.problem.timeout = true
+						}
+					}
+					g.applyGridFind(result)
+					c.Canvas().RequestFrame()
+				}
+			}
+		}
+		controls := func() {
+			if f.location == "" || c.AtLeast(ui.Width(820)) {
+				ui.Text(c, i18n.Shared(lang, "desktop.science.grid.find.scope")).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).
+					Shrink(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+			}
+			if f.location != "" {
+				location := f.location
+				if !c.AtLeast(ui.Width(600)) {
+					location = f.compactLocation
+				}
+				if c.AtLeast(ui.Width(820)) {
+					ui.Divider(c).Height(14)
+				}
+				ui.Text(c, location).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true).OverflowTooltip(f.location)
+				if !stacked {
+					ui.Divider(c).Height(14)
+				}
+			}
+			if stacked {
+				ui.Spacer(c)
 			}
 			if f.count != "" {
 				color := a.colors.Text
-				if f.total == 0 {
+				if f.total == 0 && !f.pending {
 					color = a.colors.Warning
 				}
 				ui.Text(c, f.count).Color(color).FontSize(a.theme.Metrics.FontSizeS).MinWidth(0).MaxWidth(108).Shrink(1).Ellipsis().EllipsisTooltip(true)
@@ -106,6 +147,9 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 			line().Height(shellHideSize + 3).Justify(ui.End).Children(controls)
 		} else {
 			line().Children(func() { field(); controls() })
+		}
+		if f.open && f.field.Invalid {
+			ui.Wrap(c.Part("find-validation"), f.problem.label(lang)).FillWidth().PadX(8).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Deleted)
 		}
 	})
 }

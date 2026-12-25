@@ -1,0 +1,279 @@
+package workbench
+
+import (
+	"context"
+	"errors"
+	"io"
+	"regexp"
+	"regexp/syntax"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/caovc/openide/desktop/internal/datasession"
+	"github.com/caovc/openide/desktop/internal/i18n"
+)
+
+const (
+	gridFindLiveCells  = 1024
+	gridFindLiveBytes  = 64 << 10
+	gridFindCheckBytes = 4096
+	gridFindRegexLimit = 512
+	gridFindTimeout    = 2 * time.Second
+)
+
+type gridFindOptions struct {
+	matchCase, whole, regex bool
+}
+
+type gridFindKey struct {
+	gridFindOptions
+	query string
+}
+
+// The table window is immutable. Only the live reference ordinals are
+// mutable, so copy those once when opening Find. Removing a projection
+// closes the search before the view can reuse its result.
+type gridFindSource struct {
+	page  *datasession.Table
+	pins  []int
+	small bool
+}
+
+func newGridFindSource(g *scienceGrid) gridFindSource {
+	s := gridFindSource{page: g.page, pins: slices.Clone(g.pinLocals)}
+	if len(s.page.Rows)*gridFieldCount(s.page) > gridFindLiveCells {
+		return s
+	}
+	remaining := gridFindLiveBytes
+	for _, row := range s.page.Rows {
+		for _, v := range row {
+			if v != nil {
+				remaining -= len(*v)
+				if remaining < 0 {
+					return s
+				}
+			}
+		}
+	}
+	for _, pin := range s.page.PinColumns {
+		for _, v := range pin.Values {
+			if v != nil {
+				remaining -= len(*v)
+				if remaining < 0 {
+					return s
+				}
+			}
+		}
+	}
+	s.small = true
+	return s
+}
+
+type gridFindResult struct {
+	matches []uint64
+	total   int
+	problem gridFindProblem
+}
+
+type gridFindProblem struct {
+	at            int
+	long, timeout bool
+}
+
+func (p gridFindProblem) label(lang i18n.Language) string {
+	switch {
+	case p.timeout:
+		return i18n.SharedFormat(lang, "desktop.science.grid.find.timeout", map[string]string{"seconds": strconv.Itoa(int(gridFindTimeout / time.Second))})
+	case p.long:
+		return i18n.SharedFormat(lang, "desktop.science.grid.find.limit", map[string]string{"limit": strconv.Itoa(gridFindRegexLimit)})
+	case p.at > 0:
+		return i18n.SharedFormat(lang, "desktop.science.grid.find.invalid", map[string]string{"at": strconv.Itoa(p.at)})
+	}
+	return ""
+}
+
+func (s gridFindSource) search(ctx context.Context, key gridFindKey) (gridFindResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, gridFindTimeout)
+	defer cancel()
+	result := s.scan(ctx, key, nil)
+	if err := ctx.Err(); err != nil {
+		return gridFindResult{}, err
+	}
+	return result, nil
+}
+
+// A cell contributes at most one bit, even for a zero-width expression.
+// Search raw values, skipping missing cells, headers and display placeholders.
+func (s gridFindSource) scan(ctx context.Context, key gridFindKey, reuse []uint64) gridFindResult {
+	var result gridFindResult
+	if key.query == "" || ctx.Err() != nil {
+		return result
+	}
+	matcher, problem := newGridCellMatcher(ctx, key)
+	if problem != (gridFindProblem{}) {
+		result.problem = problem
+		return result
+	}
+	columns := gridFieldCount(s.page)
+	words := (len(s.page.Rows)*columns + 63) / 64
+	if cap(reuse) < words {
+		result.matches = make([]uint64, words)
+	} else {
+		result.matches = reuse[:words]
+		clear(result.matches)
+	}
+	for row, values := range s.page.Rows {
+		if ctx.Err() != nil {
+			return gridFindResult{}
+		}
+		for col, value := range values[:min(len(values), len(s.page.Columns))] {
+			if value != nil && matcher.contains(*value) {
+				i := row*columns + col
+				result.matches[i/64] |= uint64(1) << uint(i%64)
+				result.total++
+			}
+		}
+	}
+	for _, local := range s.pins {
+		if local <= len(s.page.Columns) || local > columns {
+			continue
+		}
+		pin := &s.page.PinColumns[local-len(s.page.Columns)-1]
+		for row, value := range pin.Values[:min(len(pin.Values), len(s.page.Rows))] {
+			if ctx.Err() != nil {
+				return gridFindResult{}
+			}
+			if value != nil && matcher.contains(*value) {
+				i := row*columns + local - 1
+				result.matches[i/64] |= uint64(1) << uint(i%64)
+				result.total++
+			}
+		}
+	}
+	return result
+}
+
+type gridCellMatcher struct {
+	gridFindKey
+	literal gridFindPattern
+	re      *regexp.Regexp
+	reader  gridFindReader
+}
+
+func newGridCellMatcher(ctx context.Context, key gridFindKey) (gridCellMatcher, gridFindProblem) {
+	m := gridCellMatcher{gridFindKey: key, reader: gridFindReader{ctx: ctx}}
+	if !key.regex {
+		if !key.matchCase && !key.whole {
+			m.literal = newGridFindPattern(key.query)
+		}
+		return m, gridFindProblem{}
+	}
+	if len(key.query) > gridFindRegexLimit*utf8.UTFMax || utf8.RuneCountInString(key.query) > gridFindRegexLimit {
+		return m, gridFindProblem{long: true}
+	}
+	pattern := key.query
+	if !key.matchCase {
+		pattern = "(?i)" + pattern
+	}
+	if key.whole {
+		// Validate before adding anchors so a stray parenthesis cannot
+		// close our group. Reprint quoted text to finish an open \Q.
+		parsed, err := syntax.Parse(pattern, syntax.Perl)
+		if err != nil {
+			// log-exempt: 随输入实时重算的正则校验，不记录单元格查找内容。
+			return m, gridFindProblem{at: gridRegexProblemAt(key.query, err)}
+		}
+		if strings.Contains(pattern, "\\Q") {
+			pattern = parsed.String()
+		}
+		// Force alternatives like "a|ab" to consume the entire cell.
+		// MatchString can then avoid allocating a span for every hit.
+		pattern = "\\A(?:" + pattern + ")\\z"
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		// log-exempt: 随输入实时重算的校验提示：用户仍在编辑表达式，不记录用户输入。
+		return m, gridFindProblem{at: gridRegexProblemAt(key.query, err)}
+	}
+	m.re = re
+	return m, gridFindProblem{}
+}
+
+func (m *gridCellMatcher) contains(value string) bool {
+	if m.re == nil {
+		switch {
+		case m.whole && m.matchCase:
+			return value == m.query
+		case m.whole:
+			return strings.EqualFold(value, m.query)
+		case m.matchCase:
+			return strings.Contains(value, m.query)
+		default:
+			return m.literal.containsContext(m.reader.ctx, value)
+		}
+	}
+	// MatchString is cheaper for ordinary cells. A long cell uses one
+	// reused RuneReader so cancellation is observed within a single match.
+	if len(value) <= gridFindCheckBytes {
+		return m.re.MatchString(value)
+	}
+	m.reader.text, m.reader.check = value, 0
+	return m.re.MatchReader(&m.reader)
+}
+
+type gridFindReader struct {
+	ctx   context.Context
+	text  string
+	check int
+}
+
+func (r *gridFindReader) ReadRune() (rune, int, error) {
+	if len(r.text) == 0 {
+		return 0, 0, io.EOF
+	}
+	if r.check <= 0 {
+		if err := r.ctx.Err(); err != nil {
+			return 0, 0, err
+		}
+		r.check = gridFindCheckBytes
+	}
+	ch, n := utf8.DecodeRuneInString(r.text)
+	r.text, r.check = r.text[n:], r.check-n
+	return ch, n, nil
+}
+
+// syntax.Error identifies the offending fragment. Never show its raw
+// message or count the internal case-fold flag in the user's position.
+func gridRegexProblemAt(query string, err error) int {
+	var issue *syntax.Error
+	if !errors.As(err, &issue) {
+		return 1
+	}
+	switch issue.Code {
+	case syntax.ErrMissingParen:
+		return utf8.RuneCountInString(query) + 1
+	case syntax.ErrMissingBracket:
+		if strings.HasSuffix(query, issue.Expr) {
+			return utf8.RuneCountInString(query[:len(query)-len(issue.Expr)]) + 1
+		}
+	case syntax.ErrTrailingBackslash:
+		return utf8.RuneCountInString(query)
+	case syntax.ErrUnexpectedParen:
+		for i, r := range query {
+			if r != ')' {
+				continue
+			}
+			_, err := syntax.Parse(query[:i+1], syntax.Perl)
+			if errors.As(err, &issue) && issue.Code == syntax.ErrUnexpectedParen {
+				return utf8.RuneCountInString(query[:i]) + 1
+			}
+		}
+	}
+	if at := strings.Index(query, issue.Expr); at >= 0 {
+		return utf8.RuneCountInString(query[:at]) + 1
+	}
+	return 1
+}

@@ -62,6 +62,22 @@ func TestVisualScienceGridFind(t *testing.T) {
 				t.Fatal("empty search results changed the table")
 			}
 			must(window.Screenshot(filepath.Join(dir, "science-grid-find-"+tc.name+"-empty.png")))
+			click("desktop.science.grid.find.clear")
+			click("desktop.editorFind.case")
+			click("desktop.science.grid.find.whole")
+			click("desktop.editorFind.regex")
+			must(d.Type("E[ae]st"))
+			awaitGridFind(t, d, g)
+			if g.find.total != 4 || g.currentRow() != 0 || g.active != 3 {
+				t.Fatal("expected four matching region codes")
+			}
+			must(window.Screenshot(filepath.Join(dir, "science-grid-find-"+tc.name+"-modes.png")))
+			must(d.Type("["))
+			awaitGridFind(t, d, g)
+			if !g.find.field.Invalid || g.find.problem.at != 8 || g.find.total != 0 {
+				t.Fatal("missing diagnostic for unclosed character class")
+			}
+			must(window.Screenshot(filepath.Join(dir, "science-grid-find-"+tc.name+"-error.png")))
 		})
 	}
 }

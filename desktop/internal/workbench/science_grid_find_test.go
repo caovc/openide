@@ -138,6 +138,14 @@ func TestScienceGridFindLongPrefix(t *testing.T) {
 	g.toggleFind()
 	g.find.field.SetText(query)
 	g.updateFind()
+	if !g.find.pending || g.find.effect == nil {
+		t.Fatal("large cell scan started in the paint path")
+	}
+	result, err := g.find.search(t.Context(), g.find.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.applyGridFind(result)
 	if g.find.total != 0 {
 		t.Fatal("matched a prefix missing the final character")
 	}

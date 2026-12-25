@@ -1,13 +1,13 @@
 package workbench
 
 import (
+	"context"
 	"math/bits"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 
-	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/ui"
 )
@@ -20,14 +20,19 @@ type gridFind struct {
 }
 
 type gridFindSession struct {
-	page                 *datasession.Table
+	gridFindSource
+	options              gridFindOptions
+	key                  gridFindKey
+	effect               *ui.EffectState[gridFindResult, gridFindKey]
+	pending              bool
+	problem              gridFindProblem
 	field                ui.Field
 	focus                bool
-	query                string
 	matches              []uint64
 	cell, current, total int
 	lang                 i18n.Language
 	count, location      string
+	compactLocation      string
 	before               gridFindAnchor
 }
 
@@ -57,7 +62,7 @@ func (g *scienceGrid) toggleFind() {
 		return
 	}
 	g.find = gridFind{open: true, gridFindSession: &gridFindSession{
-		page: g.page, focus: true, cell: -1,
+		gridFindSource: newGridFindSource(g), focus: true, cell: -1,
 		before: gridFindAnchor{
 			table: g.state, rows: slices.Collect(g.selected.All()), cells: g.cells,
 			active: g.active, rowHeight: g.rowHeight(), inspecting: g.inspecting, dropped: g.selectionDropped,
@@ -86,62 +91,45 @@ func (g *scienceGrid) restoreGridFind() {
 	g.focusColumn(b.active, false)
 }
 
-// Search the original values. The 256-byte display preview, row names and
-// localized missing-value placeholder are not data cells. A bit per cell also
-// bounds memory for a common value matching every row in a continuous window.
+// Keep ordinary, small literal searches synchronous. Regex work and larger
+// snapshots are owned by a cancellable page effect. Neither path reads R or SAS.
 func (g *scienceGrid) updateFind() {
 	f := &g.find
 	if !f.open || f.gridFindSession == nil || f.page != g.page || g.stale {
 		return
 	}
-	query := f.field.Text()
-	if f.query == query {
+	key := gridFindKey{query: f.field.Text(), gridFindOptions: f.options}
+	if f.key == key {
 		if f.lang != g.language {
 			f.labels(g.language)
 		}
 		return
 	}
-	f.query = query
+	f.key = key
 	f.cell, f.current, f.total = -1, 0, 0
 	f.matches = f.matches[:0]
-	if query == "" {
+	f.problem, f.pending, f.field.Invalid = gridFindProblem{}, false, false
+	if key.query == "" {
 		g.restoreGridFind()
 		f.labels(g.language)
 		return
 	}
-	columns := gridFieldCount(f.page)
-	words := (len(f.page.Rows)*columns + 63) / 64
-	if cap(f.matches) < words {
-		f.matches = make([]uint64, words)
-	} else {
-		f.matches = f.matches[:words]
-		clear(f.matches)
-	}
-	pattern := newGridFindPattern(query)
-	for row, values := range f.page.Rows {
-		for col, value := range values[:min(len(values), len(f.page.Columns))] {
-			if value != nil && pattern.contains(*value) {
-				i := row*columns + col
-				f.matches[i/64] |= uint64(1) << uint(i%64)
-				f.total++
-			}
+	if key.regex || !f.small || len(key.query) > gridFindLiveBytes {
+		if f.effect == nil {
+			f.effect = ui.NewEffectKeyed(f.gridFindSource.search).Sequential()
 		}
+		f.pending = true
+		g.restoreGridFind()
+		f.labels(g.language)
+		return
 	}
-	// Reference fields share the accepted rows. Visit only active pins,
-	// preserving the fast contiguous loop over the ordinary window.
-	for _, local := range g.pinLocals {
-		if !g.projected(local) {
-			continue
-		}
-		pin := &f.page.PinColumns[local-len(f.page.Columns)-1]
-		for row, value := range pin.Values {
-			if value != nil && pattern.contains(*value) {
-				i := row*columns + local - 1
-				f.matches[i/64] |= uint64(1) << uint(i%64)
-				f.total++
-			}
-		}
-	}
+	g.applyGridFind(f.scan(context.Background(), key, f.matches))
+}
+
+func (g *scienceGrid) applyGridFind(result gridFindResult) {
+	f := &g.find
+	f.matches, f.total, f.problem = result.matches, result.total, result.problem
+	f.pending, f.field.Invalid = false, result.problem != (gridFindProblem{})
 	if f.total == 0 {
 		g.restoreGridFind()
 		f.labels(g.language)
@@ -192,6 +180,10 @@ func (p gridFindPattern) advance(n int, r rune) int {
 }
 
 func (p gridFindPattern) contains(text string) bool {
+	return p.containsContext(context.Background(), text)
+}
+
+func (p gridFindPattern) containsContext(ctx context.Context, text string) bool {
 	if len(p.chars) == 0 {
 		return true
 	}
@@ -208,8 +200,14 @@ func (p gridFindPattern) contains(text string) bool {
 			return false
 		}
 	}
-	n := 0
-	for _, r := range text {
+	n, check := 0, gridFindCheckBytes
+	for at, r := range text {
+		if at >= check {
+			if ctx.Err() != nil {
+				return false
+			}
+			check = at + gridFindCheckBytes
+		}
 		if r > unicode.MaxASCII {
 			r = gridFindFold(r)
 		} else if 'a' <= r && r <= 'z' {
@@ -281,8 +279,12 @@ func (f *gridFindSession) position() (int, int) {
 }
 
 func (f *gridFindSession) labels(lang i18n.Language) {
-	f.lang, f.count, f.location = lang, "", ""
-	if f.query == "" {
+	f.lang, f.count, f.location, f.compactLocation = lang, "", "", ""
+	if f.pending {
+		f.count = i18n.Shared(lang, "desktop.editorFind.loading")
+		return
+	}
+	if f.key.query == "" || f.field.Invalid {
 		return
 	}
 	if f.total == 0 {
@@ -291,5 +293,7 @@ func (f *gridFindSession) labels(lang i18n.Language) {
 	}
 	row, col := f.position()
 	f.count = i18n.SharedFormat(lang, "desktop.science.grid.find.count", map[string]string{"current": strconv.Itoa(f.current), "total": strconv.Itoa(f.total)})
-	f.location = i18n.SharedFormat(lang, "desktop.science.grid.find.location", map[string]string{"row": strconv.Itoa(f.page.Offset + row + 1), "column": strconv.Itoa(gridFieldNumber(f.page, col))})
+	r, c := strconv.Itoa(f.page.Offset+row+1), strconv.Itoa(gridFieldNumber(f.page, col))
+	f.location = i18n.SharedFormat(lang, "desktop.science.grid.find.location", map[string]string{"row": r, "column": c})
+	f.compactLocation = i18n.SharedFormat(lang, "desktop.science.grid.find.compactLocation", map[string]string{"row": r, "column": c})
 }

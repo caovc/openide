@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.find.caseMark",
+      "description": "Short match-case toggle on the table search bar",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.find.cellMark",
+      "description": "Short whole-cell toggle on the table search bar",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.find.regexMark",
+      "description": "Short regular-expression toggle on the table search bar",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.find.whole",
+      "description": "Match the complete text of a cell",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.find.regexHint",
+      "description": "Meaning, time limit and cancellation of table regular expressions",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "seconds": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.find.scopeHint",
+      "description": "Loaded rows and fields include pinned columns, without requesting other pages",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.find.compactLocation",
+      "description": "Short one-based coordinates in a narrow grid",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "row": "integer",
+        "column": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.find.invalid",
+      "description": "Position of a regular expression error, counted in Unicode characters",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "at": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.find.timeout",
+      "description": "Time limit reached and no partial results shown",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "seconds": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.grid.find.limit",
+      "description": "Maximum size of a regular expression before compilation",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "limit": "integer"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.find.caseMark": "Aa",
+      "desktop.science.grid.find.cellMark": "=",
+      "desktop.science.grid.find.regexMark": ".*",
+      "desktop.science.grid.find.whole": "Match entire cell",
+      "desktop.science.grid.find.regexHint": "Regular expression (RE2) · Search each loaded cell separately. Stops after {seconds} seconds. Esc cancels.",
+      "desktop.science.grid.find.scopeHint": "Search loaded cells and pinned columns only. Change pages to search other rows or columns.",
+      "desktop.science.grid.find.compactLocation": "R{row} · C{column}",
+      "desktop.science.grid.find.invalid": "Invalid regular expression near character {at}.",
+      "desktop.science.grid.find.timeout": "Search stopped after {seconds} seconds. Try a simpler pattern.",
+      "desktop.science.grid.find.limit": "Use at most {limit} characters in a regular expression."
+    },
+    "zh-CN": {
+      "desktop.science.grid.find.caseMark": "Aa",
+      "desktop.science.grid.find.cellMark": "=",
+      "desktop.science.grid.find.regexMark": ".*",
+      "desktop.science.grid.find.whole": "匹配整个单元格",
+      "desktop.science.grid.find.regexHint": "正则表达式（RE2）· 逐格查找已加载的内容。{seconds} 秒后停止，按 Esc 取消。",
+      "desktop.science.grid.find.scopeHint": "仅查找已加载的单元格和固定列。要查找其他行列，请先翻页。",
+      "desktop.science.grid.find.compactLocation": "{row} 行 · {column} 列",
+      "desktop.science.grid.find.invalid": "第 {at} 个字符附近的正则表达式无效。",
+      "desktop.science.grid.find.timeout": "查找已在 {seconds} 秒后停止。请简化查找条件。",
+      "desktop.science.grid.find.limit": "正则表达式最多可用 {limit} 个字符。"
+    }
+  }
+}
