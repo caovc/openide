@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/gfx"
 )
 
 func TestDebugRFieldExpressionsBelongToTheDisplayedObject(t *testing.T) {
@@ -26,7 +28,7 @@ func TestDebugRFieldExpressionsBelongToTheDisplayedObject(t *testing.T) {
 		{"table", "net price"}, {"成本 表", "总额"}, {"a`b", "if"}, {"list", "name\"]; stop('oops'); [\""},
 	} {
 		object.name, field.name = tc.parent, tc.child
-		copyText, watch := d.variableExpressions(field)
+		copyText, watch := d.variableExpressions(i18n.English, field)
 		key := strconv.Quote(tc.child)
 		if copyText != scienceObjectRootIn(tc.parent, frame)+"[["+key+"]]" ||
 			!strings.Contains(watch, `n=`+strconv.Quote(tc.parent)+`,e=base::environment(),keys=base::c(`+key+`)`) ||
@@ -36,7 +38,7 @@ func TestDebugRFieldExpressionsBelongToTheDisplayedObject(t *testing.T) {
 	}
 	reject := func(node *debugVarNode) {
 		t.Helper()
-		if copyText, watch := d.variableExpressions(node); copyText != "" || watch != "" {
+		if copyText, watch := d.variableExpressions(i18n.English, node); copyText != "" || watch != "" {
 			t.Fatalf("offered expressions for an unavailable field: %q, %q", copyText, watch)
 		}
 	}
@@ -75,9 +77,10 @@ func TestDebugRLocalExpressionsAreSymbols(t *testing.T) {
 		{"line\nname", `base::get("line\u000aname", envir = base::environment(), inherits = FALSE)`},
 	} {
 		node := &debugVarNode{name: tc.name, parentRef: 7, depth: 1}
-		copyText, watch := d.variableExpressions(node)
+		copyText, watch := d.variableExpressions(i18n.English, node)
 		if copyText != tc.expected || !strings.Contains(watch, `n=`+strconv.Quote(tc.name)+`,e=base::environment()`) ||
-			!strings.Contains(watch, "base::bindingIsActive(n,e)") || strings.Contains(watch, "base::get(") {
+			!strings.Contains(watch, "base::bindingIsActive(n,e)") || !strings.Contains(watch, `base::get("item",envir=box,inherits=FALSE)`) ||
+			!strings.Contains(watch, `!isNamespaceLoaded("rlang")`) || !strings.Contains(watch, `rlang::env_binding_are_lazy(box,"item")`) {
 			t.Errorf("%q: copy %q, watch %q, want %q and a frame-local lookup", tc.name, copyText, watch, tc.expected)
 		}
 	}
@@ -89,17 +92,17 @@ func TestDebugRLocalExpressionsAreSymbols(t *testing.T) {
 		{name: "bad\x00name", parentRef: 7, depth: 1},
 		{name: "\xff", parentRef: 7, depth: 1},
 	} {
-		if copyText, watch := d.variableExpressions(node); copyText != "" || watch != "" {
+		if copyText, watch := d.variableExpressions(i18n.English, node); copyText != "" || watch != "" {
 			t.Errorf("invented an expression for %q: %q, %q", node.name, copyText, watch)
 		}
 	}
 	node := &debugVarNode{name: "child", depth: 2, evaluateName: "parent[[1]]"}
-	if copyText, watch := d.variableExpressions(node); copyText != node.evaluateName || watch != node.evaluateName {
+	if copyText, watch := d.variableExpressions(i18n.English, node); copyText != node.evaluateName || watch != node.evaluateName {
 		t.Fatal("discarded the adapter's explicit evaluation name")
 	}
 	s.adapterID = "other"
 	node = &debugVarNode{name: "marker", parentRef: 7, depth: 1}
-	if copyText, watch := d.variableExpressions(node); copyText != "marker" || watch != "" {
+	if copyText, watch := d.variableExpressions(i18n.English, node); copyText != "marker" || watch != "" {
 		t.Fatal("changed another adapter's copy or watch action")
 	}
 }
@@ -118,9 +121,9 @@ func TestDebugRLocalExpressionsKeepManualWatches(t *testing.T) {
 		}
 		deliverInspection(h, p, req, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "42"}})
 	}
-	lookup := debugRLocalWatch("marker")
+	lookup := debugRLocalWatch(i18n.English, "marker")
 	d.vars.scopes = []*debugVarNode{{ref: 7, scope: true, locals: true}}
-	_, expression := d.variableExpressions(&debugVarNode{name: "marker", parentRef: 7, depth: 1})
+	_, expression := d.variableExpressions(i18n.English, &debugVarNode{name: "marker", parentRef: 7, depth: 1})
 	a.addDebugWatchExpression(p, expression, "marker")
 	check(lookup)
 	d.watch.valuesCleared()
@@ -142,6 +145,71 @@ func TestDebugRLocalExpressionsKeepManualWatches(t *testing.T) {
 	}
 }
 
+func TestDebugRHistoryKeepsGeneratedSourceBehindItsLabel(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	d.section = debugSectionThreads
+	w := &d.watch
+	const path = "dispatch()"
+	expression := debugRLocalWatch(i18n.English, path)
+	w.rememberExpression(path)
+	a.addDebugWatchExpression(p, expression, path)
+	watch := k.request(t, h, "evaluate")
+	deliverInspection(h, p, watch, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "12"}})
+	a.invalidator.Invalidate()
+	h.settle()
+	var tip string
+	for _, label := range h.driver.Snapshot().Labels {
+		if label.Value != path {
+			continue
+		}
+		at := center(label.Bounds)
+		if err := h.driver.Move(at.X, at.Y); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.driver.Pump(); err != nil {
+			t.Fatal(err)
+		}
+		tip = a.root.HoveredText().Text
+		break
+	}
+	if tip != path+"\n"+expression {
+		t.Fatalf("the generated watch lost its complete tooltip: %q", tip)
+	}
+	a.removeDebugWatch(p, 0)
+	a.invalidator.Invalidate()
+	h.settle()
+	h.clickNamed(a.text.Debug.Watches)
+	generated := path + " · " + a.text.Debug.Watches
+	// Stack frames underneath the picker also expose RoleOption.
+	layer := h.pageHit(generated).Layer
+	var options []string
+	for _, hit := range h.driver.Snapshot().Hits {
+		if hit.Role == gfx.RoleOption && hit.Layer == layer {
+			options = append(options, hit.Label)
+		}
+	}
+	if len(options) != 2 || options[0] != path || options[1] != generated {
+		t.Fatalf("history confused a function call and a binding: %q", options)
+	}
+	h.click(center(h.popupHit(generated)))
+	if w.input != expression || w.evaluated != nil || len(k.inspections) != 0 {
+		t.Fatal("picking a generated history item ran code or inserted its label")
+	}
+	a.evaluateDebugInput(p)
+	req := k.request(t, h, "evaluate")
+	if req.Expression != expression || req.Context != "repl" || w.evaluated == nil || w.evaluated.label != path {
+		t.Fatal("history did not retain the exact lookup with a short result label")
+	}
+	for i := range maxWatchHistory {
+		w.rememberExpression(strconv.Itoa(i))
+	}
+	if len(w.history) != maxWatchHistory || len(w.historyLabels) != 0 {
+		t.Fatal("discarded lookup retained a stale history label")
+	}
+}
+
 func TestDebugRNestedFieldRequiresVisibleUnambiguousAncestors(t *testing.T) {
 	var d debugState
 	d.addSession(&debugSession{})
@@ -158,10 +226,10 @@ func TestDebugRNestedFieldRequiresVisibleUnambiguousAncestors(t *testing.T) {
 	table := add(fit, "result", "<data.frame>", 12)
 	key := add(table, "净 额", "<double>", 0)
 	const readable = `model[["拟合 甲"]][["result"]][["净 额"]]`
-	watched := debugRLocalWatch("model", "拟合 甲", "result", "净 额")
+	watched := debugRLocalWatch(i18n.English, "model", "拟合 甲", "result", "净 额")
 	check := func(ok bool) {
 		t.Helper()
-		copyText, watch := d.variableExpressions(key)
+		copyText, watch := d.variableExpressions(i18n.English, key)
 		if ok && (copyText != readable || watch != watched) || !ok && (copyText != "" || watch != "") {
 			t.Fatalf("unexpected expressions at valid=%t: copy=%q, watch=%q", ok, copyText, watch)
 		}

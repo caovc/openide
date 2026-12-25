@@ -147,10 +147,19 @@ func (a *App) debugInstructionMenu(c ui.C, row ui.Box, p *project, instruction c
 // as in the R session browser. substitute() on the original global frame
 // skips its bindings. A private copy can be examined without forcing a
 // delayed argument, including when its expression is still a call or name.
-func debugRLocalWatch(root string, fields ...string) string {
+func debugRLocalWatch(lang i18n.Language, root string, fields ...string) string {
+	// substitute() can keep the original expression even after force().
+	// Only an already loaded rlang can distinguish it from a lazy argument.
+	// Query the private copy and read that same binding only on a definite
+	// FALSE. An unavailable watch is a DAP failure, distinct from R NULL
+	// or any symbol the user's model happens to contain.
+	unverified := strconv.Quote(i18n.Shared(lang, "desktop.science.debug.argumentUnverified"))
 	body := `v <- NULL; if(!base::bindingIsActive(n,e)) { ` +
 		`box <- new.env(parent=emptyenv()); .Internal(importIntoEnv(box,"item",e,n)); ` +
-		`v <- substitute(item,box); if(is.call(v)||is.symbol(v)) v <- NULL }`
+		`v <- substitute(item,box); if(is.call(v)||is.symbol(v)) { ` +
+		`if(!isNamespaceLoaded("rlang") || !("env_binding_are_lazy" %in% getNamespaceExports("rlang")) || ` +
+		`!identical(unname(rlang::env_binding_are_lazy(box,"item")),FALSE)) base::stop(` + unverified + `,call.=FALSE); ` +
+		`v <- base::get("item",envir=box,inherits=FALSE) } }`
 	args := `n=` + strconv.Quote(root) + `,e=base::environment()`
 	if len(fields) != 0 {
 		// A new owner may have an active environment member, duplicate
@@ -170,7 +179,7 @@ func debugRLocalWatch(root string, fields ...string) string {
 
 // Ark omits evaluateName even for a local binding. A direct local can be
 // used as an R symbol. A child needs a verified owner and an exact key.
-func (d *debugState) variableExpressions(node *debugVarNode) (copyText, watch string) {
+func (d *debugState) variableExpressions(lang i18n.Language, node *debugVarNode) (copyText, watch string) {
 	if node.scope || node.moreFor != nil {
 		return "", ""
 	}
@@ -186,7 +195,7 @@ func (d *debugState) variableExpressions(node *debugVarNode) (copyText, watch st
 				// A watch also runs after changing frames. Without the
 				// explicit lookup R can silently return a global instead.
 				const frame = "base::environment()"
-				return scienceObjectRootIn(node.name, frame), debugRLocalWatch(node.name)
+				return scienceObjectRootIn(node.name, frame), debugRLocalWatch(lang, node.name)
 			}
 		}
 	}
@@ -199,7 +208,7 @@ func (d *debugState) variableExpressions(node *debugVarNode) (copyText, watch st
 		for _, name := range path[1:] {
 			copyText += "[[" + strconv.Quote(name) + "]]"
 		}
-		return copyText, debugRLocalWatch(path[0], path[1:]...)
+		return copyText, debugRLocalWatch(lang, path[0], path[1:]...)
 	}
 	return "", ""
 }
@@ -245,7 +254,7 @@ func (a *App) debugVariableMenu(c ui.C, name ui.Box, p *project, node *debugVarN
 				a.requestDataBreakpoint(p, name, parent)
 			})
 		}
-		expression, watched := d.variableExpressions(node)
+		expression, watched := d.variableExpressions(lang, node)
 		field := node.evaluateName == "" && node.depth >= 2 && watched != ""
 		if !node.scope {
 			menu.Separator()

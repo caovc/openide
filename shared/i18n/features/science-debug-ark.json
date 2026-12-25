@@ -41,6 +41,11 @@
       "platforms": ["desktop"]
     },
     {
+      "id": "desktop.science.debug.argumentUnverified",
+      "description": "A generated R watch could not safely inspect a potentially unevaluated binding",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.debug.activeFrame",
       "description": "The R debugger runs in a separate session from the interactive R console",
       "platforms": ["desktop"],
@@ -59,6 +64,7 @@
       "desktop.science.debug.scriptChanged": "Check that the script matches the file on disk, then try debugging again.",
       "desktop.science.debug.completeLocal": "Complete a local name in this frame (Ctrl+Space)",
       "desktop.science.debug.refreshLocals": "Refresh local variables in this frame",
+      "desktop.science.debug.argumentUnverified": "Cannot confirm whether this variable has been evaluated.",
       "desktop.science.debug.activeFrame": "Separate R session · Frame {number} · {name}"
     },
     "zh-CN": {
@@ -69,6 +75,7 @@
       "desktop.science.debug.scriptChanged": "请核对脚本与磁盘上的文件内容，确认一致后重新调试。",
       "desktop.science.debug.completeLocal": "补全当前栈帧的局部变量名（Ctrl+Space）",
       "desktop.science.debug.refreshLocals": "刷新当前栈帧的局部变量",
+      "desktop.science.debug.argumentUnverified": "无法确认该变量是否已求值。",
       "desktop.science.debug.activeFrame": "独立 R 会话 · 栈帧 {number} · {name}"
     }
   }

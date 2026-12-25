@@ -25,6 +25,7 @@ type debugWatchEntry struct {
 	// label is a shorter name for a generated expression. Editing, copying
 	// and history always use the expression sent to the selected frame.
 	label    string
+	tooltip  string
 	value    string
 	typeName string
 	failure  string
@@ -48,6 +49,9 @@ type debugWatch struct {
 	// pick is what the recent-expressions picker chose last.
 	history []string
 	pick    string
+	// Generated R watches can share a long lookup prefix. Keep the
+	// human-readable path only while its exact expression is in history.
+	historyLabels map[string]string
 	// editOpen shows the watch at editIndex as a field holding edit. editFocus asks for the
 	// keyboard on the next paint, and editFocused records that the field had it, so moving
 	// the keyboard elsewhere ends the edit the way Enter does.
@@ -80,6 +84,7 @@ func (w *debugWatch) rememberExpression(expression string) {
 	w.history = slices.DeleteFunc(w.history, func(item string) bool { return item == expression })
 	w.history = append(w.history, expression)
 	if len(w.history) > maxWatchHistory {
+		delete(w.historyLabels, w.history[0])
 		w.history = w.history[len(w.history)-maxWatchHistory:]
 	}
 }
@@ -89,7 +94,7 @@ func (w *debugWatch) rememberExpression(expression string) {
 func (w *debugWatch) valuesCleared() {
 	w.completion = nil
 	for _, entry := range w.entries {
-		*entry = debugWatchEntry{expression: entry.expression, label: entry.label}
+		*entry = debugWatchEntry{expression: entry.expression, label: entry.label, tooltip: entry.tooltip}
 	}
 	w.evaluated = nil
 }
@@ -113,6 +118,12 @@ func (a *App) addDebugWatchExpression(p *project, expression, label string) {
 	d := &p.debug
 	d.watch.entries = append(d.watch.entries, &debugWatchEntry{expression: expression, label: label})
 	d.watch.rememberExpression(expression)
+	if label != "" {
+		if d.watch.historyLabels == nil {
+			d.watch.historyLabels = make(map[string]string)
+		}
+		d.watch.historyLabels[expression] = label
+	}
 	if d.activeSession() != nil && d.state == "paused" {
 		a.evaluateDebugWatch(p, len(d.watch.entries)-1)
 	}
@@ -131,7 +142,7 @@ func (a *App) evaluateDebugInput(p *project) {
 	a.performed("debug.evaluate", surfaceButton)
 	w.completion = nil
 	w.rememberExpression(expression)
-	entry := &debugWatchEntry{expression: expression}
+	entry := &debugWatchEntry{expression: expression, label: w.historyLabels[expression]}
 	w.evaluated = entry
 	a.evaluateDebugExpression(p, expression, "repl", func(value, typeName, failure string) {
 		if w.evaluated != entry {
@@ -260,6 +271,9 @@ func (a *App) debugEvaluateField(c ui.C, p *project) {
 	})
 	ui.Row(c).FillWidth().Height(panelHeaderHeight).Shrink(0).Items(ui.Center).Gap(6).PadX(8).Children(func() {
 		field := ui.TextField(c.Key("watchInput"), &w.input, placeholder, placeholder).Grow(1).MinWidth(0)
+		if w.historyLabels[w.input] != "" {
+			field.Tooltip(w.input)
+		}
 		w.fieldID = field.N().ID
 		a.debugLocalChoices(c, p, field)
 		field.OnKey(func(event gfx.KeyEvent) gfx.EventResult {
@@ -275,8 +289,18 @@ func (a *App) debugEvaluateField(c ui.C, p *project) {
 		if len(w.history) > 0 {
 			// The recent expressions of this session: choosing one fills the field, to be
 			// evaluated as typed.
-			ui.Select(c.Key("watchHistory"), &w.pick, w.history, func(expression string) string { return expression }).
+			history := ui.Select(c.Key("watchHistory"), &w.pick, w.history, func(expression string) string {
+				// Distinguish a generated lookup from typing the same path
+				// as ordinary R code. The picker still inserts the exact source.
+				if label := w.historyLabels[expression]; label != "" {
+					return label + " · " + a.text.Debug.Watches
+				}
+				return expression
+			}).
 				Label(a.text.Debug.Watches).Width(140).Shrink(0)
+			if p.debug.currentRFrame() {
+				history.Placeholder(i18n.Shared(a.language(), "native.history")).Width(100)
+			}
 			if w.pick != "" {
 				w.completion = nil
 				w.input, w.pick = w.pick, ""
@@ -327,7 +351,10 @@ func debugRowText(text ui.Box) ui.Box {
 // IDEA does.
 func (a *App) debugWatchText(c ui.C, entry *debugWatchEntry, whole bool) {
 	if entry.label != "" {
-		debugRowText(ui.Text(c, entry.label)).MaxWidth(180).Shrink(1).Ellipsis().EllipsisTooltip(true).
+		if entry.tooltip == "" {
+			entry.tooltip = entry.label + "\n" + entry.expression
+		}
+		debugRowText(ui.Text(c, entry.label)).MaxWidth(180).Shrink(1).Ellipsis().OverflowTooltip(entry.tooltip).
 			Color(treelist.Text(a.colors.Dark)).Weight(gfx.WeightMedium)
 	} else {
 		debugRowText(ui.Text(c, entry.expression)).Shrink(0).Color(treelist.Text(a.colors.Dark)).Weight(gfx.WeightMedium)

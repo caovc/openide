@@ -317,6 +317,17 @@ cat("nested methods untouched")
 			t.Fatal(err)
 		}
 	}
+	clickPausedDebugControl(t, h, a.text.Debug.Watches)
+	h.popupHit(expression + " · " + a.text.Debug.Watches)
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-watch-history.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.key(gfx.KeyEscape)
+	if d.watch.input != "unfinished +" || d.watch.evaluated != nil {
+		t.Fatal("closing the generated history list modified the draft")
+	}
 	for i, name := range []string{"outer", "duplicate", "binding", "active", "lazy"} {
 		frame := i + 1
 		if len(d.frames) <= frame || !strings.Contains(d.frames[frame].Name, name) {
@@ -324,6 +335,9 @@ cat("nested methods untouched")
 		}
 		a.selectDebugFrame(p, frame)
 		wait("no dispatch or ambiguous lookup in "+name, func() bool {
+			if name == "lazy" {
+				return entry.pending == "" && entry.value == "" && strings.Contains(entry.failure, h.shared("desktop.science.debug.argumentUnverified"))
+			}
 			return entry.pending == "" && entry.value == "NULL" && entry.failure == ""
 		})
 	}
@@ -337,5 +351,109 @@ cat("nested methods untouched")
 	wait("the browser to exit", func() bool { return d.activeSession() == nil })
 	if !strings.Contains(strings.Join(d.output, "\n"), "nested methods untouched") || entry.value != "" || p.science.live != nil {
 		t.Fatal("the nested watch dispatched a method, kept stale data or started a console")
+	}
+}
+
+func TestVisualScienceDebugRWatchEvaluatedArguments(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	doc := openAgentContextFile(t, h, "arguments.R", `calls <- 0L
+touch <- function(...) { calls <<- calls + 1L; invisible(NULL) }
+options(error = touch)
+inspect <- function(model) {
+  force(model)
+  available <- isNamespaceLoaded("rlang") && "env_binding_are_lazy" %in% getNamespaceExports("rlang")
+  browser()
+  invisible(NULL)
+}
+symbolFrame <- function() {
+  model <- list(fit = list(result = as.name("<promise>")))
+  inspect(list(fit = list(result = 34)))
+}
+nullFrame <- function() {
+  model <- list(fit = list(result = NULL))
+  symbolFrame()
+}
+lazyFrame <- function(model) { nullFrame() }
+loaded <- isNamespaceLoaded("rlang")
+withCallingHandlers(lazyFrame(touch()), error = touch)
+stopifnot(calls == 0L, loaded == isNamespaceLoaded("rlang"))
+if (requireNamespace("rlang", quietly = TRUE) && "env_binding_are_lazy" %in% getNamespaceExports("rlang")) {
+  withCallingHandlers(lazyFrame(touch()), error = touch)
+} else cat("predicate unavailable")
+stopifnot(calls == 0L)
+cat("arguments untouched")
+`)
+	d := &p.debug
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" || d.showingException() {
+				t.Fatalf("%s: %s, unexpected stop %+v", what, d.failure, d.exceptionStop)
+			}
+			return ready()
+		})
+	}
+	visible := func(label string) bool { _, ok := h.findPageHit(label); return ok }
+	wait("the R document", func() bool { server, ok := a.semanticServer(doc); return ok && server.isReady() && doc.sync.opened })
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("expected the R debugger")
+	}
+	wait("the function argument", func() bool { return visible("model = <list>") && len(d.frames) >= 4 })
+	loaded := visible("available = TRUE")
+	a.setDebugException(p, "error", true)
+	a.setDebugException(p, "warning", true)
+	for _, parent := range []string{"model = <list>", "fit = <list>"} {
+		wait(parent, func() bool { return visible(parent) })
+		clickPausedDebugControl(t, h, parent)
+		h.key(gfx.KeyRight)
+	}
+	wait("the forced argument", func() bool { return visible("result = 34") })
+	chooseDebugVariableMenu(t, h, "result = 34", "native.addToWatches")
+	wait("the generated watch", func() bool { return len(d.watch.entries) == 1 })
+	entry := d.watch.entries[0]
+	unverified := func() bool {
+		return entry.pending == "" && entry.value == "" && strings.Contains(entry.failure, h.shared("desktop.science.debug.argumentUnverified"))
+	}
+	value := func(want string) bool { return entry.pending == "" && entry.failure == "" && entry.value == want }
+	if loaded {
+		wait("the verified argument", func() bool { return value("34") })
+	} else {
+		wait("the unavailable argument", unverified)
+	}
+	checkOtherFrames := func() {
+		t.Helper()
+		a.selectDebugFrame(p, 1)
+		wait("the exact user symbol", func() bool { return value("<promise>") && entry.typeName == "<symbol>" })
+		a.selectDebugFrame(p, 2)
+		wait("a real NULL", func() bool { return value("NULL") })
+		a.selectDebugFrame(p, 3)
+		wait("the unforced argument", unverified)
+	}
+	checkOtherFrames()
+	selection := d.vars.selection
+	a.continueDebug(p)
+	// The script, never the generated watch, optionally loads rlang.
+	wait("the next call or the end of the script", func() bool {
+		return d.activeSession() == nil || d.vars.selection != selection && visible("available = TRUE") && value("34")
+	})
+	if d.activeSession() != nil {
+		if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := window.Screenshot(filepath.Join(dir, "openide-r-watch-arguments.png")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		checkOtherFrames()
+		a.continueDebug(p)
+		wait("the script to end", func() bool { return d.activeSession() == nil })
+	} else if !strings.Contains(strings.Join(d.output, "\n"), "predicate unavailable") {
+		t.Fatal("the second call was skipped despite a usable predicate")
+	}
+	if !strings.Contains(strings.Join(d.output, "\n"), "arguments untouched") || p.science.live != nil {
+		t.Fatal("the watch forced an argument, called an error handler or started an interactive console")
 	}
 }
