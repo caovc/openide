@@ -831,6 +831,12 @@ func (a *App) sendSessionBreakpoints(p *project, session *debugSession, path str
 	delete(session.bindings.reports, path)
 	lines := p.debug.breakpoints[path]
 	if session.sourcePathEdited(p, path) {
+		if version := session.bindings.scripts[path]; version.closed != nil {
+			// A point toggled before the reopen comparison finishes can
+			// be installed only if the original source is confirmed.
+			version.resend = len(lines) > 0
+			session.bindings.scripts[path] = version
+		}
 		// The relocated lines describe a future run. Do not set them in
 		// the copy Ark already loaded.
 		lines = nil

@@ -94,9 +94,11 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 		return
 	}
 	tab := p.docs.byPath(path)
+	closed := r.session.bindings.scripts[path].closed
 	line, column := int(frame.Line-1), int(max(1, frame.Column)-1)
 	available := func() bool {
 		return !p.docs.opening[path] && p.docs.byPath(path) == tab && !r.session.sourcePathEdited(p, path) &&
+			r.session.bindings.scripts[path].closed == closed &&
 			(tab == nil || !tab.virtual && !tab.large && !tab.scratch && !tab.dirty() && !tab.saving &&
 				!tab.conflicted && !tab.conflictMissing && !tab.editorComposing() && frame.Line <= int64(tab.view.TextSnapshot().LineCount()))
 	}
@@ -106,6 +108,7 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 	registry, recovery := a.syntaxRegistry(), a.recovery
 	codec, _ := a.kernel.(editorKernel)
 	var read documentRead
+	var changed bool
 	var restored recoveredDocument
 	var content editorview.Content
 	var grammar *syntax.Syntax
@@ -149,6 +152,13 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 		} else {
 			content = editorview.Prepare(read.text)
 		}
+		if closed != nil && !restored.found {
+			same, err := closed.matches(ctx, content.Snapshot())
+			if !same || err != nil {
+				changed = err == nil
+				return false, err
+			}
+		}
 		if !restored.found && frame.Line > int64(content.Snapshot().LineCount()) {
 			return false, nil
 		}
@@ -164,6 +174,10 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 			}
 			d.vars.source = nil
 			if !r.current(a, p) || !available() {
+				return
+			}
+			if changed {
+				a.invalidateSessionScript(p, r.session, path)
 				return
 			}
 			if !ok || err != nil {
@@ -192,6 +206,9 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 					return
 				}
 				tab.encoding, tab.hasBOM, tab.diskBytes = read.encoding, read.hasBOM, read.disk
+				if closed != nil && !restored.found {
+					r.session.bindings.scripts[path] = debugScriptVersion{document: tab.id, revision: tab.view.Revision()}
+				}
 				a.applyRecoveredDocument(p, tab, restored)
 				if language != "" {
 					a.startPluginServer(language)

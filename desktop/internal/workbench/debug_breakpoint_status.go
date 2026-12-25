@@ -1,10 +1,13 @@
 package workbench
 
 import (
+	"context"
+	"crypto/sha256"
 	"strconv"
 	"strings"
 
 	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/editor/rope"
 	"github.com/caovc/openide/desktop/internal/editorview"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/integrations"
@@ -21,11 +24,12 @@ type debugBreakpointStatus struct {
 type debugScriptVersion struct {
 	document, revision int
 	edited             bool
+	closed             *debugScriptDigest
+	resend             bool
 }
 
-// Ark sources the saved code on launch. Record document identities and
-// revision counters only. Keeping a copy of each script would retain text
-// even after a tab closes.
+// Ark sources the saved code on launch. Document identity and revision
+// suffice while a tab is open, with no need to scan the scripts at launch.
 func (s *debugSession) captureDebugScripts(p *project) {
 	if s.adapterID != integrations.R.DebugAdapterID {
 		return
@@ -38,21 +42,116 @@ func (s *debugSession) captureDebugScripts(p *project) {
 	}
 }
 
+// Closing a clean tab is not an edit. Compare its decoded text on reopen
+// without retaining the old document, keeping its editor alive, or reading
+// the whole project. A fast reopen can start before the digest is ready.
+type debugScriptDigest struct {
+	ready chan struct{}
+	sum   [sha256.Size]byte
+	err   error
+}
+
+func debugScriptHash(text rope.Rope) ([sha256.Size]byte, error) {
+	hash := sha256.New()
+	_, err := text.WriteTo(hash)
+	return [sha256.Size]byte(hash.Sum(nil)), err
+}
+
+func (digest *debugScriptDigest) matches(ctx context.Context, text rope.Rope) (bool, error) {
+	select {
+	case <-ctx.Done():
+		return false, ctx.Err()
+	case <-digest.ready:
+	}
+	if digest.err != nil {
+		return false, digest.err
+	}
+	sum, err := debugScriptHash(text)
+	return err == nil && sum == digest.sum, err
+}
+
+func (a *App) closingDebugScript(p *project, doc *document) {
+	if len(p.debug.sessions) == 0 || doc.large || doc.scratch || scienceSource(p, doc) != &integrations.R || doc.dirty() {
+		return
+	}
+	var digest *debugScriptDigest
+	for _, s := range p.debug.sessions {
+		if s.bindings.scripts == nil || s.sourceEdited(doc) {
+			continue
+		}
+		if digest == nil {
+			digest = &debugScriptDigest{ready: make(chan struct{})}
+		}
+		s.bindings.scripts[doc.path] = debugScriptVersion{document: doc.id, revision: doc.view.Revision(), closed: digest}
+	}
+	if digest != nil {
+		text := doc.view.TextSnapshot()
+		a.background(p, debugOperationTimeout, func(context.Context) func(*App) {
+			digest.sum, digest.err = debugScriptHash(text)
+			close(digest.ready)
+			return nil
+		})
+	}
+}
+
+func (a *App) reopenedDebugScript(p *project, doc *document) {
+	if len(p.debug.sessions) == 0 || doc.large || doc.scratch || scienceSource(p, doc) != &integrations.R {
+		return
+	}
+	path, id, revision := doc.path, doc.id, doc.view.Revision()
+	for _, s := range p.debug.sessions {
+		digest := s.bindings.scripts[path].closed
+		if digest == nil {
+			continue
+		}
+		text := doc.view.TextSnapshot()
+		a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
+			same, err := digest.matches(ctx, text)
+			return func(a *App) {
+				current := p.docs.byPath(path)
+				version := s.bindings.scripts[path]
+				if !p.debug.hasSession(s) || version.closed != digest || current == nil ||
+					current.id != id || current.view.Revision() != revision {
+					return
+				}
+				if err != nil {
+					a.backgroundFailed("debug_source", documentLogError(err))
+				}
+				if !same {
+					a.invalidateSessionScript(p, s, path)
+					return
+				}
+				s.bindings.scripts[path] = debugScriptVersion{document: id, revision: revision}
+				if version.resend {
+					a.sendSessionBreakpoints(p, s, path)
+				}
+			}
+		})
+	}
+}
+
 // source() can open a helper in the debugger after launch. Remember the
 // first edit even if this file had no tab or breakpoint at launch. A save
 // or a closed tab cannot update the code already running in Ark.
 func (a *App) invalidateDebugScript(p *project, doc *document) {
+	if scienceSource(p, doc) != &integrations.R {
+		return
+	}
 	for _, session := range p.debug.sessions {
-		scripts := session.bindings.scripts
-		if scripts == nil || scripts[doc.path].edited || scienceSource(p, doc) != &integrations.R {
-			continue
-		}
-		scripts[doc.path] = debugScriptVersion{edited: true}
-		if len(p.debug.breakpoints[doc.path]) > 0 {
-			// Drop the old bindings once even if all breakpoints are above
-			// the edit and the relocation below has no work to do.
-			a.sendSessionBreakpoints(p, session, doc.path)
-		}
+		a.invalidateSessionScript(p, session, doc.path)
+	}
+}
+
+func (a *App) invalidateSessionScript(p *project, session *debugSession, path string) {
+	scripts := session.bindings.scripts
+	if scripts == nil || scripts[path].edited {
+		return
+	}
+	scripts[path] = debugScriptVersion{edited: true}
+	if len(p.debug.breakpoints[path]) > 0 {
+		// Drop the old bindings once even if all breakpoints are above
+		// the edit and the relocation below has no work to do.
+		a.sendSessionBreakpoints(p, session, path)
 	}
 }
 
