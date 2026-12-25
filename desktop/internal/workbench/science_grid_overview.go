@@ -289,7 +289,7 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 	if !o.open {
 		// A scan may hold up to 100,000 source positions. Closing the
 		// popover releases the answer and invalidates pending tokens.
-		o.profile, o.duplicateScan, o.duplicateOpen = nil, nil, false
+		o.profile, o.quality, o.duplicateScan, o.duplicateOpen = nil, nil, nil, false
 		o.index, o.shown = nil, nil
 		o.book = nil
 		return
@@ -461,7 +461,7 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 				if g.viewport < 580 {
 					g.inspecting = false
 				}
-				g.startCells(g.Len()-1, index+1, true)
+				g.selectOverviewCell(g.Len()-1, index+1)
 				g.extendCells(0, index+1)
 				g.state.Scroll.ScrollTo(0)
 				g.focusLoadedRow(c.Canvas(), 0)

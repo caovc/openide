@@ -32,6 +32,7 @@ type gridFindSession struct {
 	focus                bool
 	matches              []uint64
 	cell, current, total int
+	reveal               int // temporarily show a hidden local column
 	lang                 i18n.Language
 	count, location      string
 	compactLocation      string
@@ -43,6 +44,8 @@ type gridFindSession struct {
 type gridFindAnchor struct {
 	table               ui.TableState
 	rows                []int
+	occurrences         []int
+	occurrenceBase      int
 	cells               gridCells
 	active              int
 	rowHeight           float32
@@ -67,6 +70,7 @@ func (g *scienceGrid) toggleFind() {
 		gridFindSource: newGridFindSource(g), field: new(ui.Field), focus: true, cell: -1,
 		before: gridFindAnchor{
 			table: g.state, rows: slices.Collect(g.selected.All()), cells: g.cells,
+			occurrences: slices.Clone(g.occurrenceRows), occurrenceBase: g.occurrenceBase,
 			active: g.active, rowHeight: g.rowHeight(), inspecting: g.inspecting, dropped: g.selectionDropped,
 		},
 	}}
@@ -78,7 +82,9 @@ func (g *scienceGrid) restoreGridFind() {
 		return
 	}
 	b := &f.before
+	f.reveal = 0
 	g.state, g.cells, g.active = b.table, b.cells, b.active
+	g.occurrenceRows, g.occurrenceBase = slices.Clone(b.occurrences), b.occurrenceBase
 	// If the user changed row spacing while searching, keep the same
 	// top record (and the same fraction of a partially visible record).
 	if h := g.rowHeight(); h != b.rowHeight {
@@ -290,7 +296,17 @@ func (g *scienceGrid) moveFind(back bool) {
 	if g.inspecting && g.viewport < 580 {
 		g.inspecting = false
 	}
-	g.startCells(row, column, true)
+	// Keep only the active hidden match visible. Changing this override
+	// moves other headers too, so reveal the new target after layout.
+	previous := f.reveal
+	f.reveal = 0
+	if column <= len(g.page.Columns) && !g.columnShown(column) {
+		f.reveal = column
+	}
+	g.startCells(row, column, previous == f.reveal)
+	if previous != f.reveal {
+		g.pendingColumn = column
+	}
 	g.revealLoadedRow(row)
 	f.labels(g.language)
 }

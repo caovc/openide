@@ -241,7 +241,7 @@ func (g *scienceGrid) jumpQualityMissing(index int) bool {
 	if g.viewport < 580 {
 		g.inspecting = false
 	}
-	g.startCells(row, column, true)
+	g.selectOverviewCell(row, column)
 	g.revealLoadedRow(row)
 	return true
 }

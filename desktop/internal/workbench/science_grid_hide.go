@@ -18,6 +18,9 @@ func (g *scienceGrid) columnShown(local int) bool {
 	if g.projected(local) {
 		return slices.Contains(g.pinLocals, local)
 	}
+	if g.find.open && g.find.gridFindSession != nil && g.find.reveal == local {
+		return true
+	}
 	if len(g.keptColumns) == 0 || g.page == nil {
 		return !g.constantSuppressed(local)
 	}
@@ -28,6 +31,35 @@ func (g *scienceGrid) columnShown(local int) bool {
 		return false
 	}
 	return !g.constantSuppressed(local)
+}
+
+// An explicit jump from the column or quality list should leave its
+// destination visible. Restore just that field in source order, including
+// when both hide mechanisms applied to it. Find uses a temporary override.
+func (g *scienceGrid) selectOverviewCell(row, column int) {
+	if g.page == nil || row < 0 || row >= g.Len() || column < 1 || column > len(g.page.Columns) {
+		return
+	}
+	absolute := g.page.ColumnOffset + column
+	changed := false
+	if len(g.keptColumns) > 0 {
+		if at, kept := slices.BinarySearch(g.keptColumns, absolute); !kept {
+			g.keptColumns = slices.Insert(g.keptColumns, at, absolute)
+			if len(g.keptColumns) == len(g.page.Columns) {
+				g.keptColumns = nil
+			}
+			changed = true
+		}
+	}
+	if at, hidden := slices.BinarySearch(g.suppressedConstants, absolute); hidden {
+		g.suppressedConstants = slices.Delete(g.suppressedConstants, at, at+1)
+		changed = true
+	}
+	g.startCells(row, column, !changed)
+	if changed {
+		// The header still describes the old layout until the next paint.
+		g.pendingColumn = column
+	}
 }
 
 // constantSuppressed reports a loaded column hidden by the quality panel.
