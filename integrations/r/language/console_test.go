@@ -100,10 +100,10 @@ func TestConsoleInterruptCorrelation(t *testing.T) {
 	}{
 		{"execute", true}, {"execute", false}, {"importPreview", true}, {"connectionPreview", true},
 		{"loadAll", true}, {"loadAll", false}, {"table", true}, {"table", false},
-		{"refreshTable", true}, {"refreshTable", false},
+		{"refreshTable", true}, {"refreshTable", false}, {"objectFind", true}, {"objectFind", false},
 	} {
 		early := tc.early
-		confirmed := !early && tc.op == "refreshTable"
+		confirmed := !early && (tc.op == "refreshTable" || tc.op == "objectFind")
 		t.Run(fmt.Sprintf("%s/early=%v", tc.op, early), func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
@@ -114,7 +114,9 @@ func TestConsoleInterruptCorrelation(t *testing.T) {
 				req.Load = true
 				req.data = []byte(`{"id":7,"op":"loadAll","load":true}`)
 			}
-			if tc.op == "table" || tc.op == "refreshTable" {
+			if tc.op == "objectFind" {
+				req.data = []byte(`{"id":7,"op":"objectFind","name":"cache","query":"needle","interruptible":true}`)
+			} else if tc.op == "table" || tc.op == "refreshTable" {
 				req.data = []byte(fmt.Sprintf(`{"id":7,"op":%q,"name":"scores","stableOnly":true,"interruptible":true}`, tc.op))
 			}
 			request, response := filepath.Join(c.dir, "request.json"), filepath.Join(c.dir, "response.json")
@@ -143,7 +145,7 @@ func TestConsoleInterruptCorrelation(t *testing.T) {
 					if data, err := readConsoleFile(request, maxConsoleFrame, true); err != nil || !bytes.Equal(data, req.data) {
 						t.Fatalf("request not private: %v", err)
 					}
-					if tc.op == "table" || tc.op == "refreshTable" {
+					if tc.op == "table" || tc.op == "refreshTable" || tc.op == "objectFind" {
 						if err := os.WriteFile(filepath.Join(c.dir, "reading-7.ready"), nil, 0600); err != nil {
 							t.Fatal(err)
 						}
@@ -253,6 +255,8 @@ func TestConsoleTableInterruptConfirmation(t *testing.T) {
 	}{
 		{"table", `{"id":7,"ok":false,"interrupted":true}`, true},
 		{"refreshTable", `{"id":7,"ok":false,"interrupted":true}`, true},
+		{"objectFind", `{"id":7,"ok":false,"interrupted":true}`, true},
+		{"objectFind", `{"id":8,"ok":false,"interrupted":true}`, false},
 		{"execute", `{"id":7,"ok":false,"interrupted":true}`, false},
 		{"table", `{"id":8,"ok":false,"interrupted":true}`, false},
 		{"table", `{"id":7,"interrupted":true}`, false},
@@ -263,7 +267,7 @@ func TestConsoleTableInterruptConfirmation(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(c.dir, "response.json"), []byte(tc.data), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if got := c.consumedTableInterrupt(consoleRequest{ID: 7, Op: tc.op}); got != tc.want {
+		if got := c.consumedReadInterrupt(consoleRequest{ID: 7, Op: tc.op}); got != tc.want {
 			t.Errorf("%s %s confirmation = %t", tc.op, tc.data, got)
 		}
 	}

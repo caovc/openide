@@ -50,9 +50,14 @@ func TestSessionRTableInterrupt(t *testing.T) {
 }
 
 func TestArkTableInterrupt(t *testing.T) {
+	testTableInterrupt(t, interruptArkClient(t))
+}
+
+func interruptArkClient(t *testing.T) *Client {
+	t.Helper()
 	adapter := os.Getenv("OPENIDE_TEST_ARK_ADAPTER")
 	if adapter == "" {
-		t.Skip("OPENIDE_TEST_ARK_ADAPTER exercises interruptible named table reads")
+		t.Skip("OPENIDE_TEST_ARK_ADAPTER exercises interruptible R reads")
 	}
 	c := NewWithArk(t.Context(), t.TempDir(), "", func(ctx context.Context) (string, error) {
 		return adapter, ctx.Err()
@@ -64,7 +69,7 @@ func TestArkTableInterrupt(t *testing.T) {
 			t.Errorf("Ark shutdown: %v", err)
 		}
 	})
-	testTableInterrupt(t, c)
+	return c
 }
 
 func testTableInterrupt(t *testing.T, c *Client) {

@@ -240,11 +240,17 @@ func (c *console) exchange(ctx context.Context, req consoleRequest) error {
 	return c.reply(data)
 }
 
-// The table handler catches an interrupt only inside allowInterrupts.
+// These reads publish a private per-request marker inside the R handler.
+// Ark's initial busy status alone is too early to signal the scan.
+func (req consoleRequest) guardedRead() bool {
+	return req.Op == "table" || req.Op == "refreshTable" || req.Op == "objectFind"
+}
+
+// Each read handler catches an interrupt only inside allowInterrupts.
 // Once its matching failure frame is published and all three kernel
 // replies arrived, another evaluation would fire user task callbacks.
-func (c *console) consumedTableInterrupt(req consoleRequest) bool {
-	if req.Op != "table" && req.Op != "refreshTable" {
+func (c *console) consumedReadInterrupt(req consoleRequest) bool {
+	if !req.guardedRead() {
 		return false
 	}
 	data, err := readConsoleFile(filepath.Join(c.dir, "response.json"), maxConsoleFrame, false)
@@ -295,14 +301,14 @@ func (c *console) execute(ctx context.Context, req consoleRequest, code string) 
 		return c.sendID(c.control, controlID, "interrupt_request", nil, struct{}{})
 	}
 	arm := func() error {
-		// The desktop opts in only for interactive table reads and guarded
-		// refreshes. Background exports still own their snapshots to the end.
+		// The desktop opts in for interactive reads. Background exports
+		// still own their snapshots to the end.
 		allowed := req.Op == "execute" || req.Op == "importPreview" || req.Op == "connectionPreview" ||
-			req.Op == "table" || req.Op == "refreshTable" || req.Op == "loadAll" && req.Load
+			req.guardedRead() || req.Op == "loadAll" && req.Load
 		if armed || replied || idle || !req.Interruptible || !allowed {
 			return nil
 		}
-		if req.Op == "table" || req.Op == "refreshTable" {
+		if req.guardedRead() {
 			// Ark's busy message can precede entry into R. An interrupt
 			// in that interval may be consumed before the scan starts.
 			path := filepath.Join(c.dir, fmt.Sprintf("reading-%d.ready", req.ID))
@@ -440,7 +446,7 @@ func (c *console) execute(ctx context.Context, req consoleRequest, code string) 
 		}
 	}
 	if interrupted && code == consoleDispatch {
-		if failed == nil && ok && c.consumedTableInterrupt(req) {
+		if failed == nil && ok && c.consumedReadInterrupt(req) {
 			return nil
 		}
 		// Ark acknowledges sending the interrupt, not its delivery on R's

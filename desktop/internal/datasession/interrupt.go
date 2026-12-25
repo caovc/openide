@@ -33,6 +33,12 @@ func (r *Request) TakeInterrupt() *Interrupt {
 }
 
 func (r Request) interruptible() bool {
+	if r.Op == "objectFind" {
+		// Only a user search in a live variables tree owns this local
+		// token. Neither an agent request nor a refresh can claim it.
+		return r.FindToken != 0 && r.Silent && r.Name != "" && r.Query != "" && r.Code == "" &&
+			r.AgentCall == "" && r.FlowStep == "" && r.PreviewID == ""
+	}
 	if r.Op == "table" || r.Op == "refreshTable" {
 		if r.Name == "" || r.PreviewID != "" || r.Environment != "" || len(r.ObjectPath) != 0 || len(r.ObjectMembers) != 0 ||
 			r.AgentCall != "" || r.FlowStep != "" || r.ScrollRows || r.ExportWindow || r.ExportStart {
@@ -44,7 +50,7 @@ func (r Request) interruptible() bool {
 }
 
 // PrepareInterrupt opts an execution, a read-only preview, a named table
-// read or an explicit in-session package load into the R readiness handshake.
+// read, an object search or an in-session package load into the readiness handshake.
 // Ark accepts a control frame on every platform. Legacy Rscript requires SIGINT.
 func (c *Client) PrepareInterrupt(req *Request) *Interrupt {
 	if c.provider != &integrations.R || !req.interruptible() || c.ctx.Err() != nil {

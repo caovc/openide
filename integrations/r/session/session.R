@@ -8336,7 +8336,7 @@ local({
     request[["interactiveInput"]] <- NULL
     plots <<- list()
     on.exit(active_plot_source <<- NULL, add = TRUE)
-    if (!ark && isTRUE(request$op %in% c("execute", "importPreview", "connectionPreview", "table", "refreshTable")) &&
+    if (!ark && isTRUE(request$op %in% c("execute", "importPreview", "connectionPreview", "table", "refreshTable", "objectFind")) &&
         isTRUE(request[["interruptible"]]) && nzchar(reply_prefix)) {
       # Only the desktop opts into this extra frame. It must match both
       # the submitted request and the host-owned process before SIGINT.
@@ -8362,7 +8362,7 @@ local({
     tryCatch({
       if (stream) marker <- publish_marker(paste0("stream-", reply$id, ".txt"), out)
       if (ark && reply$id > 0L && isTRUE(request[["interruptible"]]) &&
-          isTRUE(request$op %in% c("table", "refreshTable"))) {
+          isTRUE(request$op %in% c("table", "refreshTable", "objectFind"))) {
         marker <- publish_marker(paste0("reading-", reply$id, ".ready"))
       }
       tryCatch(allowInterrupts(if (merge) dispatch_console(request) else dispatch(request)), interrupt = function(e) {

@@ -19,7 +19,7 @@ Packaged OpenIDE includes this plugin. The first launch installs it into the
 user plugin directory. OpenIDE applies newer bundled patches to its own
 enabled, unmodified installation when the requested permissions and program
 declarations stay within the previous approval. Manual installs, disabled
-or removed plugins and competing R providers take precedence. The console requires the verified plugin included with this build (0.2.7).
+or removed plugins and competing R providers take precedence. The console requires the verified plugin included with this build (0.2.8).
 A manual install must match the bundled files. For a development build, run
 `./scripts/desktop/with-ark.sh run -tags dev ./cmd/openide` at the repo root.
 
@@ -82,6 +82,10 @@ The console can also interrupt a local package load started in the Build
 panel. OpenIDE waits for that submission's readiness event before sending
 the interrupt. A late click cannot interrupt the next command. Interrupting
 an R hook may leave side effects from code which has already run.
+
+Version 0.2.8 extends the same request-scoped interrupt to variable searches.
+The desktop waits for the current search to enter R before it can cancel
+the scan. A subsequent search and the console keep the same process.
 
 While R reads a named table, use the stop button in the grid to interrupt
 the read and keep the last page visible. This also works when a table
