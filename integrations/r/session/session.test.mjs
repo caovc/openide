@@ -771,6 +771,67 @@ test("named View results warn about later statements without resolving the bindi
   assert.ok(snapshot.table.previewID);
 });
 
+test("a later View must publish the named page before it can be current", t => {
+  const { run } = fixture(t);
+  const [changed, renamed, removed, replaced, snapshot, nested, shadowed] = run(
+    execute("d <- data.frame(id=1:2); View(d); d$id <- 2:3; View(1L)"),
+    execute("View(d); names(d) <- 'key'; View(1:2)"),
+    execute("View(d); rm(d); View(FALSE)"),
+    execute("d <- data.frame(id=4:5); View(d); d$id <- 5:6; View(d)"),
+    execute("View(head(d)); rm(d); View(1L)"),
+    execute("d <- data.frame(id=7:8); View({ View(d); d$id <- 8:9; 1L })"),
+    execute("View(d); rm(d); View <- function(...) invisible(NULL); View(0)"),
+  );
+  for (const result of [changed, renamed, removed, nested, shadowed]) {
+    assert.equal(result.ok, true);
+    assert.equal(result.table.name, "d");
+    assert.equal(result.table.stale, true);
+  }
+  assert.deepEqual(changed.table.rows, [["1"], ["2"]]);
+  assert.equal(renamed.table.columns[0].name, "id");
+  assert.equal(removed.table.columns[0].name, "key");
+  assert.equal(replaced.table.stale, undefined);
+  assert.deepEqual(replaced.table.rows, [["5"], ["6"]]);
+  assert.equal(snapshot.table.stale, undefined);
+  assert.ok(snapshot.table.previewID);
+  assert.deepEqual(snapshot.table.rows, replaced.table.rows);
+  assert.deepEqual(nested.table.rows, [["7"], ["8"]]);
+});
+
+test("a wrapper around the View hook cannot confirm an earlier page or trigger an extra getter read", t => {
+  const { run } = fixture(t);
+  const [masked, replaced, active, count] = run(
+    execute(`d <- data.frame(id=1:2)
+      original <- View
+      View <- function(x) {
+        evalq(original(d), .GlobalEnv)
+        d$id <<- 3:4
+        rm(View, envir=.GlobalEnv)
+      }
+      View(d)`),
+    execute(`h <- as.environment("tools:openide")
+      h$View <- function(x) {
+        evalq(original(d), .GlobalEnv)
+        d$id <<- 5:6
+      }
+      View(d)`),
+    execute(`rm("View", envir=h)
+      hits <- 0L
+      makeActiveBinding("View", function() { hits <<- hits + 1L; original }, h)
+      View(d)`),
+    execute("cat(hits)"),
+  );
+  for (const result of [masked, replaced, active]) {
+    assert.equal(result.ok, true);
+    assert.equal(result.table.name, "d");
+    assert.equal(result.table.stale, true);
+  }
+  assert.deepEqual(masked.table.rows, [["1"], ["2"]]);
+  assert.deepEqual(replaced.table.rows, [["3"], ["4"]]);
+  assert.deepEqual(active.table.rows, [["5"], ["6"]]);
+  assert.equal(count.output.trim(), "1");
+});
+
 test("guarded refresh detects a numeric to character change behind the same R class", t => {
   const { run } = fixture(t);
   const req = { op: "table", name: "x", refresh: true, filters: [{ column: 1, op: "ge", value: "10" }],

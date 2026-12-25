@@ -4510,7 +4510,12 @@ local({
 
   reply <- NULL
   hooks <- attach(NULL, name = "tools:openide")
-  hooks$View <- function(x, title = deparse(substitute(x), nlines = 1L)) {
+  completed_named_view <- FALSE
+  view_hook <- function(x, title = deparse(substitute(x), nlines = 1L)) {
+    # The outer call decides whether it published a named page. Forcing x
+    # can itself run View(), mutate that table and return a scalar.
+    published <- FALSE
+    on.exit(completed_named_view <<- published, add = TRUE)
     # Inspect the binding before even inherits() forces x. A getter can
     # replace itself with an ordinary table during that very first read.
     expr <- substitute(x)
@@ -4527,10 +4532,26 @@ local({
       }
       reply$table <<- named_table_page(view, x)
       pending_preview <<- if (!is.null(view$previewID)) list(id = view$previewID, value = x)
+      published <- named
     } else {
       utils::str(x)
     }
     invisible(NULL)
+  }
+  hooks$View <- view_hook
+
+  # Check before evaluation. A wrapper can call the original hook in
+  # .GlobalEnv, then mutate the source or even remove its own binding.
+  # Neither inspection of the search path nor comparison of the hook
+  # may force a promise or invoke an active binding.
+  direct_view_hook <- function() {
+    env <- .GlobalEnv
+    while (!identical(env, hooks)) {
+      if (identical(env, emptyenv()) || exists("View", env, inherits = FALSE)) return(FALSE)
+      env <- parent.env(env)
+    }
+    exists("View", hooks, inherits = FALSE) && !bindingIsActive("View", hooks) &&
+      identical(substitute(View, hooks), view_hook)
   }
 
   # A helper can overwrite an existing global through <<- or assign(key, ...).
@@ -4584,6 +4605,8 @@ local({
     }, add = TRUE)
     for (expr in parse(text = code, encoding = "UTF-8")) {
       terminal_view <- FALSE
+      direct_view <- is.call(expr) && identical(expr[[1L]], quote(View)) && direct_view_hook()
+      if (direct_view) completed_named_view <<- FALSE
       password_before <<- FALSE
       value <- tryCatch(withVisible(eval(expr, envir = .GlobalEnv)), finally = {
         if (is.list(password_before)) suspendInterrupts({
@@ -4592,7 +4615,9 @@ local({
           protect_assignments(expr)
         })
       })
-      terminal_view <- is.call(expr) && identical(expr[[1L]], quote(View))
+      # A final View(1) or a shadowed View function leaves the preceding
+      # table in the reply. Neither confirms that the binding is current.
+      terminal_view <- direct_view && completed_named_view
       # Do not print or retain a password-bearing expression's result.
       if (is.null(password_before)) next
       assign(".Last.value", value$value, envir = .GlobalEnv)
