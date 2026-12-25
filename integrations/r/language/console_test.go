@@ -241,9 +241,19 @@ func TestConsoleTableInterruptRequiresCurrentMarker(t *testing.T) {
 		c.incoming <- message{Kind: "execute_reply", parent: m.header, content: []byte(`{"status":"ok"}`)}
 		c.incoming <- message{Kind: "status", parent: m.header, content: []byte(`{"execution_state":"idle"}`)}
 	}}
-	req := consoleRequest{ID: 7, Op: "refreshTable", Interruptible: true}
-	if err := c.execute(ctx, req, consoleDispatch); err != nil || out.Len() != 0 {
-		t.Fatalf("an old or occupied marker armed the request: %q %v", out.String(), err)
+	for _, req := range []consoleRequest{
+		{ID: 6, Op: "objectFind", Interruptible: true},
+		{ID: 7, Op: "refreshTable", Interruptible: true},
+		{ID: 8, Op: "table", Interruptible: true},
+	} {
+		if err := c.execute(ctx, req, consoleDispatch); err != nil || out.Len() != 0 {
+			t.Fatalf("old or occupied marker armed %s: %q %v", req.Op, out.String(), err)
+		}
+	}
+	for name, want := range map[string]string{"reading-6.ready": "", "reading-7.ready": "other"} {
+		if got, err := os.ReadFile(filepath.Join(c.dir, name)); err != nil || string(got) != want {
+			t.Fatalf("read changed %s: %q %v", name, got, err)
+		}
 	}
 }
 

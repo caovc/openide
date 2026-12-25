@@ -272,6 +272,16 @@ var errConsoleJSONLite = errors.New("The R session requires the jsonlite package
 // can arrive in any order, including after an unrelated LSP comm message.
 func (c *console) execute(ctx context.Context, req consoleRequest, code string) error {
 	id := rand.Text()
+	// Only a marker that appears after dispatch can signal readiness. A
+	// pre-existing file (even an empty one) belongs to someone else. Leave
+	// it alone and run this single read without an interrupt handle.
+	var readMarker string
+	if req.guardedRead() && req.Interruptible {
+		readMarker = filepath.Join(c.dir, fmt.Sprintf("reading-%d.ready", req.ID))
+		if _, err := os.Lstat(readMarker); !os.IsNotExist(err) {
+			req.Interruptible = false
+		}
+	}
 	allowInput := code == consoleDispatch && req.Op == "execute" && req.Interruptible && req.InteractiveInput
 	if err := c.sendID(c.shell, id, "execute_request", nil, map[string]any{
 		"code": code, "silent": true, "store_history": false, "allow_stdin": allowInput,
@@ -311,8 +321,7 @@ func (c *console) execute(ctx context.Context, req consoleRequest, code string) 
 		if req.guardedRead() {
 			// Ark's busy message can precede entry into R. An interrupt
 			// in that interval may be consumed before the scan starts.
-			path := filepath.Join(c.dir, fmt.Sprintf("reading-%d.ready", req.ID))
-			if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() || info.Size() != 0 {
+			if info, err := os.Lstat(readMarker); err != nil || !info.Mode().IsRegular() || info.Size() != 0 {
 				readReady = time.After(10 * time.Millisecond)
 				return nil
 			}
