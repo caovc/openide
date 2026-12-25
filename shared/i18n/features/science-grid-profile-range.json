@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.profileRange.lower",
+      "description": "Name of the lower histogram range thumb for assistive technology",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profileRange.upper",
+      "description": "Name of the upper histogram range thumb before the final bin",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profileRange.last",
+      "description": "Name of the upper histogram range thumb at the last bin",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profileRange.selection",
+      "description": "Live number selected out of the valid values in the chosen histogram scope",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "scope": "string",
+        "share": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.profileRange.hint",
+      "description": "How to change histogram boundaries and interpret the count before applying a filter",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profileRange.local",
+      "description": "The profile uses returned numeric values and cannot create a precise condition",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.profileRange.lower": "Lower bound, inclusive",
+      "desktop.science.grid.profileRange.upper": "Upper bound, exclusive",
+      "desktop.science.grid.profileRange.last": "Upper bound, inclusive",
+      "desktop.science.grid.profileRange.selection": "{scope} · {share}",
+      "desktop.science.grid.profileRange.hint": "Drag either handle or use the arrow keys to move by one bin. The count covers valid values in this scope. A new filter also keeps existing conditions.",
+      "desktop.science.grid.profileRange.local": "Drag either handle or use the arrow keys to move by one bin. Counts use the returned values. Filtering by range requires exact stored values."
+    },
+    "zh-CN": {
+      "desktop.science.grid.profileRange.lower": "下界（含）",
+      "desktop.science.grid.profileRange.upper": "上界（不含）",
+      "desktop.science.grid.profileRange.last": "上界（含）",
+      "desktop.science.grid.profileRange.selection": "{scope} · {share}",
+      "desktop.science.grid.profileRange.hint": "拖动端点或按方向键，每次调整一个分箱。计数仅含当前范围内的有效值。新增筛选会保留已有条件。",
+      "desktop.science.grid.profileRange.local": "拖动端点或按方向键，每次调整一个分箱。计数基于返回值。按范围筛选需要精确的存储值。"
+    }
+  }
+}

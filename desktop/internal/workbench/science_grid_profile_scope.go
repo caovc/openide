@@ -66,6 +66,7 @@ func (p *gridProfileView) install(profile *gridColumnProfile) {
 	profile.column = p.local
 	p.gridColumnProfile = profile
 	p.bars = ui.ListState{}
+	p.span = nil
 	p.preview = -1
 	p.focus = len(profile.bins) > 0
 	p.loading = false
@@ -81,6 +82,7 @@ func (p *gridProfileView) clearSummary() {
 	}
 	p.gridColumnProfile = &gridColumnProfile{column: p.local, mode: mode}
 	p.bars = ui.ListState{}
+	p.span = nil
 	p.preview = -1
 	p.focus = false
 }
@@ -407,12 +409,18 @@ func (p *gridProfileView) cancelCategoryPreview() {
 // explicit conditions preserve the exclusive endpoint in the query editor;
 // a closed interval uses the editor's ordinary between control.
 func (g *scienceGrid) profileBinRules(index int) []datasession.Filter {
+	return g.profileRangeRules(index, index+1)
+}
+
+func (g *scienceGrid) profileRangeRules(first, end int) []datasession.Filter {
 	p := g.overview.profile
-	if p == nil || p.loading || p.failed || p.unavailable || index < 0 || index >= len(p.bins) ||
-		g.page == nil || p.local < 0 || p.local >= len(g.page.Columns) {
+	if p == nil || p.loading || p.failed || p.unavailable || p.incomplete || p.nested ||
+		first < 0 || first >= end || end > len(p.bins) || g.stale || g.page == nil || g.page.Stale ||
+		p.local < 0 || p.local >= len(g.page.Columns) || p.absolute != g.page.ColumnOffset+p.local+1 ||
+		p.field != g.page.Columns[p.local] {
 		return nil
 	}
-	bin := p.bins[index]
+	bin := p.bins[first]
 	if bin.truncated || bin.others != 0 {
 		return nil
 	}
@@ -420,21 +428,25 @@ func (g *scienceGrid) profileBinRules(index int) []datasession.Filter {
 	rule := datasession.Filter{Column: p.absolute}
 	switch p.mode {
 	case gridProfileNumbers:
-		if p.remote == nil || gridKindOf(column) != gridNumber {
+		// Returned cell strings may be rounded. Only a complete stored-value
+		// histogram for this field and scope can furnish filter endpoints.
+		if p.remote == nil || p.scope == gridProfileScopeLoaded || p.remote != g.sessionProfile(p.scope) ||
+			p.gridColumnProfile != &p.remote.gridColumnProfile || !p.remote.hasRange || gridKindOf(column) != gridNumber {
 			return nil
 		}
+		bin.upper = p.bins[end-1].upper
 		rule.Value = profileNumberText(bin.lower)
 		switch {
 		case bin.lower == bin.upper:
 			rule.Op = "eq"
-		case index == len(p.bins)-1:
+		case end == len(p.bins):
 			rule.Op, rule.Upper = "between", profileNumberText(bin.upper)
 		default:
 			rule.Op = "ge"
 			return []datasession.Filter{rule, {Column: p.absolute, Op: "lt", Value: profileNumberText(bin.upper)}}
 		}
 	case gridProfileValues:
-		if !validQueryText(bin.value) {
+		if end != first+1 || !validQueryText(bin.value) {
 			return nil
 		}
 		if gridKindOf(column) == gridBoolean {

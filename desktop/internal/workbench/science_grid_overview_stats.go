@@ -14,6 +14,8 @@ import (
 type gridProfileView struct {
 	*gridColumnProfile
 	bars                     ui.ListState
+	field                    datasession.Column
+	span                     *gridProfileRange
 	focus                    bool
 	scope                    gridProfileScope
 	local, absolute, preview int
@@ -44,7 +46,7 @@ func (o *gridOverview) showProfile(g *scienceGrid, index int) {
 	o.profile = &gridProfileView{
 		gridColumnProfile: profileGridColumn(g.page, index, gridProfileModeOf(g.page.Columns[index])),
 		focus:             true, scope: gridProfileScopeLoaded, local: index,
-		absolute: g.page.ColumnOffset + index + 1, preview: -1,
+		absolute: g.page.ColumnOffset + index + 1, preview: -1, field: g.page.Columns[index],
 	}
 }
 
@@ -86,8 +88,25 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 		}
 		a.gridProfileScopes(c, g, busy, send)
 		a.offerColumnProfile(g, busy, send)
+		moved := p.syncProfileRange(lang)
+		gap := float32(7)
+		if p.span != nil {
+			gap = 3
+			// Keep both handles and review accessible below the scrolling bars.
+			if p.remote == nil {
+				height -= 44
+			} else {
+				height -= 76
+			}
+		}
 		ui.Divider(c)
-		ui.Scroll(c.Part("statistics")).Scrollbars().FillWidth().MaxHeight(max(88, height-148)).PadX(6).PadY(4).Gap(7).Children(func() {
+		stats := ui.Scroll(c.Part("statistics")).Scrollbars().FillWidth().MaxHeight(max(88, height-148)).PadX(6).PadY(4).Gap(gap)
+		if moved {
+			// Reveal the affected bars on a slider gesture in a short split.
+			// Leave the initial summary and manual scrolling alone.
+			stats.ScrollState().ScrollToEnd()
+		}
+		stats.Children(func() {
 			note := func(text string) {
 				ui.Paragraph(c, text, 0).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
 			}
@@ -193,13 +212,18 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 				}
 				if len(p.bins) > 0 {
 					a.gridProfileDistribution(c, p, lang)
-					a.gridDistributionFilter(c, g, busy)
+					if p.span == nil {
+						a.gridDistributionFilter(c, g, busy)
+					}
 				}
 				if p.shortened {
 					note(i18n.Shared(lang, "desktop.science.grid.profile.shortened"))
 				}
 			}
 		})
+		if p.span != nil {
+			a.gridProfileRangeBar(c.Part("range"), g, busy)
+		}
 		a.gridProfileCategoryPreview(c, g)
 	})
 }
@@ -244,10 +268,18 @@ func (a *App) gridProfileDistribution(c ui.C, p *gridProfileView, lang i18n.Lang
 	p.bars.Label = func(i int) string {
 		return label(i) + "  ·  " + profileShare(p.bins[i].count, p.valid)
 	}
+	rowHeight := float32(27)
+	if p.span != nil {
+		rowHeight = 24
+	}
 	ui.List(c.Part("distribution"), &p.bars, len(p.bins), func(row ui.ListRow) {
 		bin := p.bins[row.Index]
-		box := row.Element.FillWidth().Height(27).Items(ui.Center).PadX(5).Gap(5).Radius(a.theme.Metrics.RadiusItem()).Tooltip(p.bars.Label(row.Index))
-		if row.Selected() {
+		box := row.Element.FillWidth().Height(rowHeight).Items(ui.Center).PadX(5).Gap(5).Radius(a.theme.Metrics.RadiusItem()).Tooltip(p.bars.Label(row.Index))
+		selected := row.Selected()
+		if p.span != nil {
+			selected = row.Index >= p.span.first && row.Index < p.span.end
+		}
+		if selected {
 			box = box.Background(a.colors.Selection)
 		} else {
 			box = box.Hover(ui.Look{}.Background(a.colors.Hover))
@@ -258,7 +290,7 @@ func (a *App) gridProfileDistribution(c ui.C, p *gridProfileView, lang i18n.Lang
 			ui.Text(row.C, strconv.Itoa(bin.count)).Mono().Width(float32(max(27, len(strconv.Itoa(p.valid))*9))).Shrink(0).TextEnd()
 			ui.Text(row.C, gridProfilePercent(bin.count, p.valid)).Mono().Width(54).Shrink(0).TextEnd()
 		})
-	}).FillWidth().Height(float32(27 * len(p.bins))).Shrink(0).Label(title).Scrollbars()
+	}).FillWidth().Height(rowHeight * float32(len(p.bins))).Shrink(0).Label(title).Scrollbars()
 	if p.focus {
 		p.bars.Select(0)
 		c.Canvas().RequestFocusOnce(p.bars.RowID(0))
@@ -268,13 +300,13 @@ func (a *App) gridProfileDistribution(c ui.C, p *gridProfileView, lang i18n.Lang
 	// focus does not, so opening the chart does not preview a condition.
 	if p.bars.Changed() {
 		if i := p.bars.Selected(); i >= 0 {
-			p.armCategory(i)
+			p.chooseProfileBin(i, lang)
 		}
 	}
 	if row, ok := p.bars.Submitted(); ok {
-		p.armCategory(row)
+		p.chooseProfileBin(row, lang)
 	}
-	if i := p.bars.Selected(); i >= 0 && i < len(p.bins) {
+	if i := p.bars.Selected(); p.span == nil && i >= 0 && i < len(p.bins) {
 		// Keyboard users get the same bounds, denominator and percentage as
 		// the hover tooltip even when a narrow row elides its label.
 		ui.Paragraph(c, p.bars.Label(i), 0).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS)
@@ -417,14 +449,15 @@ func (a *App) gridProfileOutliers(c ui.C, g *scienceGrid) {
 
 func (a *App) gridDistributionFilter(c ui.C, g *scienceGrid, busy bool) {
 	p := g.overview.profile
-	row := p.bars.Selected()
-	if row < 0 || row >= len(p.bins) || p.scope == gridProfileScopeLoaded && p.mode == gridProfileNumbers {
-		return
-	}
 	// A click opens an editable draft. It never executes a condition on the
 	// active page or changes the existing query without an explicit Apply.
 	lang := g.language
-	rules := g.profileBinRules(row)
+	var rules []datasession.Filter
+	if p.span != nil {
+		rules = g.profileRangeRules(p.span.first, p.span.end)
+	} else {
+		rules = g.profileBinRules(p.bars.Selected())
+	}
 	if len(rules) == 0 {
 		return
 	}
