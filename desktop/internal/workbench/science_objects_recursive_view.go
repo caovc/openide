@@ -88,25 +88,50 @@ func (a *App) scienceObjectDescendantList(c ui.C, p *project) {
 	ui.List(c.Part("descendant-results"), &page.list, len(page.visible), func(row ui.ListRow) {
 		a.scienceObjectDescendantRow(row, p, page, hit(row.Index))
 	}).Scrollbars().FillWidth().Grow(1).MinHeight(0).Label(i18n.Shared(lang, "desktop.science.descendants.list"))
+	if i, ok := page.list.Submitted(); ok && i >= 0 && i < len(page.visible) {
+		target := p.descendantTarget(page, hit(i))
+		op := "inspect"
+		if target.hit.row.item.Table {
+			op = "table"
+		}
+		c.After(func() { a.openScienceDescendant(p, target, op, surfaceButton) })
+	}
+}
+
+func (a *App) openScienceDescendant(p *project, target scienceDescendantTarget, op string, surface actionSurface) {
+	if a.project != p {
+		return
+	}
+	if req, ok := target.request(p, op); ok {
+		a.performed("science.objects.open", surface)
+		a.sendScience(p, req)
+	}
 }
 
 func (a *App) scienceObjectDescendantRow(row ui.ListRow, p *project, page *scienceObjectDescendants, hit scienceObjectHit) {
 	c, lang, item := row.C, a.language(), hit.row.item
 	v := &p.science.panels.objects
+	target := p.descendantTarget(page, hit)
 	canInsert := func() bool {
 		editor := p.science.panels.prompt.GetEditor()
 		return p.remote == nil && !p.standalone && (editor == nil || !editor.CompositionActive())
 	}
 	use := func(insert bool, surface actionSurface) {
 		c.After(func() {
-			if a.project == p && v.descendants == page && v.recursive && v.findToken == 0 && strings.TrimSpace(v.query.Text()) == v.findQuery {
+			if a.project == p && target.current(p) {
 				a.useScienceObjectReference(p, hit.row, insert, surface)
 			}
 		})
 	}
+	open := func(op string, surface actionSurface) {
+		c.After(func() { a.openScienceDescendant(p, target, op, surface) })
+	}
 	copyLabel := i18n.Shared(lang, "desktop.science.objects.copyExpression")
 	insertLabel := i18n.Shared(lang, "desktop.science.objects.insertExpression")
+	inspectLabel := i18n.Shared(lang, "desktop.science.panels.inspect")
+	tableLabel := i18n.Shared(lang, "desktop.science.panels.viewTable")
 	pending := v.findToken != 0
+	disabled := pending || !target.canRead(p)
 	box := row.Element.Column().FillWidth().Height(55).PadX(8).PadY(4).Gap(1)
 	if row.Selected() {
 		box.Background(a.colors.Selection)
@@ -123,6 +148,13 @@ func (a *App) scienceObjectDescendantRow(row ui.ListRow, p *project, page *scien
 			hint := strings.TrimSpace(hit.ancestors + "\n" + label + "  " + item.Type + "\n" + item.Summary)
 			name := ui.Text(c, label).Bold().MinWidth(0).Grow(1).Ellipsis().OverflowTooltip(hint).LabelFor(row.ID)
 			ui.ContextMenu(c, name, func(menu *ui.MenuItems) {
+				if item.Table && menu.Item(tableLabel).Icon(icons.Eye).Disabled(disabled).Clicked() {
+					open("table", surfaceContextMenu)
+				}
+				if menu.Item(inspectLabel).Icon(icons.Info).Disabled(disabled).Clicked() {
+					open("inspect", surfaceContextMenu)
+				}
+				menu.Separator()
 				if menu.Item(copyLabel).Icon(icons.Copy).Disabled(pending).Clicked() {
 					use(false, surfaceContextMenu)
 				}
@@ -132,6 +164,13 @@ func (a *App) scienceObjectDescendantRow(row ui.ListRow, p *project, page *scien
 			})
 			if c.AtLeast(ui.Width(268)) && hit.ancestors != "" {
 				scienceCatalogText(c, hit.ancestors).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).MinWidth(0).Shrink(1)
+			}
+			op, action, icon := "inspect", inspectLabel, icons.Info
+			if item.Table {
+				op, action, icon = "table", tableLabel, icons.Eye
+			}
+			if _, clicked := a.toolIconButton(c.Part("open"), action, icon, false, disabled); clicked {
+				open(op, surfaceButton)
 			}
 			if _, clicked := a.toolIconButton(c.Part("copy"), copyLabel, icons.Copy, false, pending); clicked {
 				use(false, surfaceButton)

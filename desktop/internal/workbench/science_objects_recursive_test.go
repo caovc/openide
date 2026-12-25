@@ -159,10 +159,11 @@ func TestScienceObjectFindRecursiveNarrowControls(t *testing.T) {
 			t.Fatal(err)
 		}
 		f := scienceCatalogFrame{t, page, driver, driver.Snapshot(), lang}
+		inspect := f.buttons("desktop.science.panels.inspect", 3)
 		copyButton := f.buttons("desktop.science.objects.copyExpression", 3)
 		insert := f.buttons("desktop.science.objects.insertExpression", 3)
-		if copyButton.Right() > insert.X || insert.Right() > shellPanelMin {
-			t.Fatalf("overlapping search actions at minimum width: %+v %+v", copyButton, insert)
+		if inspect.X < 0 || inspect.Right() > copyButton.X || copyButton.Right() > insert.X || insert.Right() > shellPanelMin {
+			t.Fatalf("overlapping search actions at minimum width: %+v %+v %+v", inspect, copyButton, insert)
 		}
 		f.text("report[[1]]")
 	}
@@ -215,5 +216,206 @@ func TestScienceObjectFindRecursiveArk(t *testing.T) {
 	h.settleChain()
 	if v.descendants != nil || v.selected != key || v.query.Text() != "" {
 		t.Fatal("Esc lost the collapsed branch selection")
+	}
+}
+
+func TestScienceObjectFindRecursiveRejectsStaleOpen(t *testing.T) {
+	for _, change := range []string{
+		"query", "pending", "page", "filter", "hidden", "scope", "resized", "path", "binding",
+		"list", "busy", "another session", "returned session", "closed", "trust", "environment",
+	} {
+		t.Run(change, func(t *testing.T) {
+			p := &project{}
+			p.trust.codeAllowed.Store(true)
+			s := &p.science
+			client := datasession.New(t.Context(), &integrations.R, "")
+			defer client.Close()
+			s.client = client
+			v := prepareScienceRecursiveScope(t, s)
+			req := scienceRecursiveRequest(t, s)
+			reply := scienceRecursiveResults(req, 52)
+			reply.ObjectFind.Matches[1].Table = true
+			if !v.acceptObjectFind(req, reply) {
+				t.Fatal("missing recursive results")
+			}
+			v.sync(s.objects, false)
+			page := v.descendants
+			page.filterRows(v.appliedFilter)
+			target := p.descendantTarget(page, page.rows[1])
+			table, ok := target.request(p, "table")
+			if !ok || table.Op != "table" || table.Name != "report" || table.Code != "" ||
+				!slices.Equal(table.ObjectPath, []int{2, 2, 2}) {
+				t.Fatalf("wrong table request: %+v", table)
+			}
+			table.ObjectPath[0] = 99
+			if _, ok := target.request(p, "inspect"); !ok {
+				t.Fatal("a request shared the resolved path")
+			}
+			if _, ok := p.descendantTarget(page, page.rows[0]).request(p, "table"); ok {
+				t.Fatal("a scalar was opened as a table")
+			}
+			if _, ok := target.request(p, "execute"); ok {
+				t.Fatal("a search result became executable code")
+			}
+			switch change {
+			case "query":
+				v.query.SetText("new")
+			case "pending":
+				if _, ok := v.objectFindPage(false, scienceObjectPage); !ok {
+					t.Fatal("could not request the next page")
+				}
+			case "page":
+				last, ok := v.objectFindPage(false, scienceObjectPage)
+				if !ok || !v.acceptObjectFind(last, scienceRecursiveResults(last, 52)) {
+					t.Fatal("could not replace the page")
+				}
+			case "filter":
+				s.panels.tablesOnly = true
+			case "hidden":
+				page.visible = page.visible[2:]
+			case "scope":
+				v.selected = v.rows[0].key
+			case "resized":
+				v.rows[2].item.ChildCount--
+			case "path":
+				page.rows[1].row.path[1] = 1
+			case "binding":
+				page.rows[1].row.item.Binding = "active"
+			case "list":
+				s.objects = slices.Clone(s.objects)
+			case "busy":
+				s.busy = true
+			case "another session":
+				s.client = datasession.New(t.Context(), &integrations.R, "")
+				defer s.client.Close()
+			case "returned session":
+				s.rGeneration++
+			case "closed":
+				client.Close()
+			case "trust":
+				p.trust.revision++
+			case "environment":
+				v.environment = "package:datasets"
+			}
+			if _, ok := target.request(p, "table"); ok {
+				t.Fatal("a stale table target survived")
+			}
+			if _, ok := target.request(p, "inspect"); ok {
+				t.Fatal("a stale object was inspected")
+			}
+		})
+	}
+}
+
+func openScienceRecursivePreview(t *testing.T, h *harness, buttons bool) scienceDescendantTarget {
+	t.Helper()
+	a, p := h.app, h.app.project
+	s := &p.science
+	t.Cleanup(func() { a.closeScience(p) })
+	a.sendScience(p, datasession.Request{Op: "execute", Code: `report <- list(
+  group = list("净额" = 111L),
+  group = list("净额" = data.frame("单价" = c(203L, 204L)))
+)`})
+	h.settleChain()
+	a.openToolWindow(itemScienceVariables)
+	h.redraw()
+	v := &s.panels.objects
+	index := slices.IndexFunc(v.indices, func(i int) bool { return v.rows[i].root == "report" })
+	if index < 0 {
+		t.Fatalf("missing local list: %s %s", s.console, s.log)
+	}
+	h.click(center(h.hit(v.tree.RowID(index))))
+	h.settleChain()
+	h.clickLabeled(h.shared("desktop.science.descendants.toggle"))
+	h.clickLabeled(h.shared("desktop.science.panels.variables"))
+	h.typeText("净额")
+	h.settleChain()
+	page := v.descendants
+	if page == nil || page.invalid || len(page.rows) != 2 || page.rows[0].row.item.Table || !page.rows[1].row.item.Table {
+		t.Fatalf("expected a scalar and a table under duplicate names: %+v", page)
+	}
+	target := p.descendantTarget(page, page.rows[1])
+	before := s.console
+	point := func(index int) gfx.Point {
+		box := h.hit(page.list.RowID(index))
+		return gfx.Point{X: box.X + 12, Y: box.Bottom() - 9}
+	}
+	if buttons {
+		h.clickShared("desktop.science.panels.inspect")
+	} else {
+		h.click(point(0))
+		if s.busy || s.console != before || page.list.Selected() != 0 {
+			t.Fatal("single click should only select the result")
+		}
+		h.key(gfx.KeyEnter)
+	}
+	h.settleChain()
+	if out := strings.TrimPrefix(s.console, before); !strings.Contains(out, "111") || strings.Contains(out, "203") {
+		t.Fatalf("expected the first matching integer: %q", out)
+	}
+	a.openToolWindow(itemScienceVariables)
+	h.redraw()
+	if buttons {
+		h.clickShared("desktop.science.panels.viewTable")
+	} else {
+		at := point(1)
+		if err := h.driver.DoubleClick(at.X, at.Y); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.settleChain()
+	tab := s.tables.recent
+	if tab == nil || tab.page == nil || tab.page.PreviewID == "" || tab.page.Name != "report[[2]][[1]]" ||
+		len(tab.page.Rows) != 2 || len(tab.page.Rows[0]) != 1 || tab.page.Rows[0][0] == nil || *tab.page.Rows[0][0] != "203" {
+		t.Fatalf("expected a preview of the second match: %s %s", s.console, s.log)
+	}
+	return target
+}
+
+func TestScienceObjectFindRecursiveOpensNestedMatches(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("requires a local R session")
+	}
+	h, s := scienceConsoleHarness(t)
+	target := openScienceRecursivePreview(t, h, false)
+	a, p := h.app, h.app.project
+	v := &s.panels.objects
+	selected := v.selected
+	a.openToolWindow(itemScienceVariables)
+	h.redraw()
+	h.clickLabeled(h.shared("desktop.science.panels.variables"))
+	h.key(gfx.KeyEscape)
+	h.settleChain()
+	if v.descendants != nil || v.selected != selected || v.query.Text() != "" {
+		t.Fatal("opening the search results lost the original branch")
+	}
+	if _, ok := target.request(p, "table"); ok {
+		t.Fatal("a dismissed result still opened a table")
+	}
+	h.clickLabeled(h.shared("desktop.science.panels.variables"))
+	h.typeText("净额")
+	h.settleChain()
+	if v.descendants == nil || len(v.descendants.rows) != 2 {
+		t.Fatal("could not repeat the original search")
+	}
+	target = p.descendantTarget(v.descendants, v.descendants.rows[1])
+	if _, ok := target.request(p, "table"); !ok {
+		t.Fatal("a fresh result was not available before the replacement")
+	}
+	a.sendScience(p, datasession.Request{Op: "execute", Code: "report[[2]][[1]] <- data.frame(value = 999L)"})
+	h.settleChain()
+	if _, ok := target.request(p, "table"); ok {
+		t.Fatal("the old result still targets a replacement object")
+	}
+	tab := s.tables.recent
+	if tab == nil || tab.page == nil || tab.page.PreviewID == "" {
+		t.Fatal("the replacement removed the existing preview")
+	}
+	req := tab.grid.refreshRequest()
+	a.sendScienceTo(p, req, tab)
+	h.settleChain()
+	if tab.page == nil || tab.page.PreviewID != req.PreviewID || len(tab.page.Rows) != 2 ||
+		len(tab.page.Rows[0]) != 1 || tab.page.Rows[0][0] == nil || *tab.page.Rows[0][0] != "203" {
+		t.Fatal("the preview followed the changed position")
 	}
 }

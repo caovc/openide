@@ -45,3 +45,24 @@ func TestVisualScienceObjectFindRecursive(t *testing.T) {
 		})
 	}
 }
+
+func TestVisualScienceObjectFindRecursivePreview(t *testing.T) {
+	dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR")
+	if dir == "" || os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("set LITHE_VISUAL_OUTPUT_DIR and OPENIDE_TEST_R=1")
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	h, window := scienceHarness(t, "light", "zh-Hans")
+	target := openScienceRecursivePreview(t, h, true)
+	h.app.openToolWindow(itemScienceVariables)
+	h.redraw()
+	h.settleChain()
+	if !target.current(h.app.project) {
+		t.Fatal("opening the table dismissed the search results")
+	}
+	if err := window.Screenshot(filepath.Join(dir, "science-descendants-preview-zh-Hans.png")); err != nil {
+		t.Fatal(err)
+	}
+}

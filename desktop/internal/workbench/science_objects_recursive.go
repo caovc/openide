@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -27,6 +28,65 @@ type scienceObjectHit struct {
 	row        scienceObjectRow
 	ancestors  string
 	expression string
+}
+
+// A result is identified by its positions in this session's snapshot.
+// Neither a shortened label nor a duplicate name identifies an object.
+type scienceDescendantTarget struct {
+	page              *scienceObjectDescendants
+	hit               scienceObjectHit
+	client            *datasession.Client
+	generation, trust uint64
+}
+
+func (p *project) descendantTarget(page *scienceObjectDescendants, hit scienceObjectHit) scienceDescendantTarget {
+	return scienceDescendantTarget{page: page, hit: hit, client: p.science.client, generation: p.science.rGeneration, trust: p.trust.revision}
+}
+
+func (t scienceDescendantTarget) current(p *project) bool {
+	s, v := &p.science, &p.science.panels.objects
+	page, row := t.page, t.hit.row
+	if s.active() != &integrations.R || t.generation != s.rGeneration || t.client != s.client || t.trust != p.trust.revision ||
+		page == nil || page.invalid || page != v.descendants || !v.recursive || v.findToken != 0 || !v.findAnswered ||
+		strings.TrimSpace(v.query.Text()) != v.findQuery || page.filter != v.objectFilter(s.panels.tablesOnly) ||
+		row.item == nil || row.item.Binding != "" || row.environment != v.environment {
+		return false
+	}
+	// A replacement object list can arrive before the next paint rebuilds
+	// the tree. A path in the old list could now name a different table.
+	items := v.items(s)
+	if len(items) == 0 || len(items) != len(v.snapshot) || &items[0] != &v.snapshot[0] {
+		return false
+	}
+	parent, ok := v.findParent()
+	if !ok || parent.item.ChildCount != v.findTotal || !parent.contains(row) || len(row.path) <= len(parent.path) ||
+		scienceObjectReference(row.environment, row.root, row.path) != t.hit.expression {
+		return false
+	}
+	for _, i := range page.visible {
+		visible := page.rows[i].row
+		if visible.key == row.key && visible.item == row.item && slices.Equal(visible.path, row.path) {
+			return true
+		}
+	}
+	return false
+}
+
+func (t scienceDescendantTarget) canRead(p *project) bool {
+	if p.standalone || p.remote != nil || !p.trust.allowed() || p.science.busy || t.client == nil {
+		return false
+	}
+	ctx := t.client.ArtifactContext()
+	return ctx != nil && ctx.Err() == nil
+}
+
+func (t scienceDescendantTarget) request(p *project, op string) (datasession.Request, bool) {
+	if !t.canRead(p) || !t.current(p) || op != "inspect" && (op != "table" || !t.hit.row.item.Table) {
+		return datasession.Request{}, false
+	}
+	req := t.hit.row.request(op)
+	req.ObjectPath = slices.Clone(req.ObjectPath)
+	return req, true
 }
 
 func (row scienceObjectRow) canSearchDescendants() bool {
