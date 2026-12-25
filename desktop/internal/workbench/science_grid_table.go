@@ -211,16 +211,24 @@ func (g *scienceGrid) frozenCellRect(column int) (gfx.Rect, bool) {
 	return gfx.Rect{X: header.X, Y: header.Y + header.Height, Width: header.Width, Height: g.rowHeight()}, true
 }
 
-// A loaded row is either a scrolling slot or the independent row of cells
-// under the header. Hand focus back to the same record after a menu closes.
-func (g *scienceGrid) focusLoadedRow(canvas *gfx.Canvas, row int) {
+// Share the target between keyboard navigation and menu dismissal. A
+// pinned row has individual cell hits instead of a scrolling row slot.
+func (g *scienceGrid) loadedRowFocus(row int) gfx.ID {
 	if row < 0 || row >= g.Len() {
-		return
+		return gfx.ID{}
 	}
 	if slot := g.tableSlot(row); slot >= 0 {
-		canvas.RequestFocusOnce(g.state.Rows().At(slot))
-	} else if !g.frozenCells.IsZero() {
-		canvas.RequestFocusOnce(g.frozenCells.At(g.active))
+		return g.state.Rows().At(slot)
+	}
+	if !g.frozenCells.IsZero() {
+		return g.frozenCells.At(g.active)
+	}
+	return gfx.ID{}
+}
+
+func (g *scienceGrid) focusLoadedRow(canvas *gfx.Canvas, row int) {
+	if target := g.loadedRowFocus(row); !target.IsZero() {
+		canvas.RequestFocusOnce(target)
 	}
 }
 

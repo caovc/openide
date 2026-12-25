@@ -216,23 +216,41 @@ func (a *App) scienceGridKey(event gfx.KeyEvent) gfx.EventResult {
 	}
 	for _, tab := range a.project.science.tables.open {
 		g := &tab.grid
-		if g.page == nil || g.page != tab.page || g.stale || g.gridInteractionBlocked() {
+		if g.page == nil || g.page != tab.page || g.stale || g.page.Stale || g.gridInteractionBlocked() {
 			continue
 		}
-		if row, ok := event.Target.In(g.state.Rows()); !ok || row < 0 || row >= g.tableLen() {
+		row, inBody := event.Target.In(g.state.Rows())
+		inBody = inBody && row >= 0 && row < g.tableLen()
+		if next || undo || matches {
+			if a.project.science.busy {
+				continue
+			}
+			// The pinned row has one hit per field, including its row number.
+			// Its field index is not a slot in the scrolling body.
+			if !inBody {
+				column, onPin := event.Target.In(g.frozenCells)
+				if !onPin || g.frozenCells.IsZero() || g.frozenLocal() < 0 || column < 0 || column >= len(g.columns) || !g.columnShown(column) {
+					continue
+				}
+			}
+			var moved bool
+			switch {
+			case undo:
+				moved = g.unselectOccurrence()
+			case next:
+				moved = g.selectNextOccurrence()
+			case matches:
+				moved = g.selectAllOccurrences()
+			}
+			result := gfx.EventResult{Handled: true, Repaint: true}
+			if moved {
+				result.Focus = g.loadedRowFocus(g.currentRow())
+				result.FocusVisible = true
+			}
+			return result
+		}
+		if !inBody {
 			continue
-		}
-		if undo {
-			g.unselectOccurrence()
-			return gfx.EventResult{Handled: true, Repaint: true}
-		}
-		if next {
-			g.selectNextOccurrence()
-			return gfx.EventResult{Handled: true, Repaint: true}
-		}
-		if matches {
-			g.selectAllOccurrences()
-			return gfx.EventResult{Handled: true, Repaint: true}
 		}
 		if find {
 			g.toggleFind()
