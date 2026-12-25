@@ -105,6 +105,8 @@ type debugVariables struct {
 	// planning and reduction, which have no DAP operation ID.
 	sequence  uint64
 	selection uint64
+	// An automatic source lookup belongs to this same frame selection.
+	source *scienceDebugSource
 	// nextID hands out row ids; it only grows, so an id is never reused.
 	nextID int
 }
@@ -112,6 +114,7 @@ type debugVariables struct {
 // A new frame can reuse a reference from the same stop. Keep operation IDs
 // unique, including when the user switches back before the first reply.
 func (v *debugVariables) reset() {
+	v.cancelSource()
 	for id, op := range v.pending {
 		if !op.stopScoped {
 			v.takePending(id)
@@ -124,6 +127,7 @@ func (v *debugVariables) reset() {
 }
 
 func (v *debugVariables) cancelPending() {
+	v.cancelSource()
 	for id := range v.pending {
 		v.takePending(id)
 	}

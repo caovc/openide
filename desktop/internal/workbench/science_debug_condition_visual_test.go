@@ -84,17 +84,29 @@ caller()
 	a.addDebugWatch(p)
 	watched := func(value string) bool { return len(d.watch.entries) == 1 && d.watch.entries[0].value == value }
 	wait("the helper's marker", func() bool { return watched("13") })
-	// source() loaded this helper after launch. Click its stack frame to
-	// open the file in the editor. It has no breakpoint of its own.
-	frame := center(h.pageHit(d.frames[d.vars.frame].Name).Bounds)
-	if err := h.driver.Click(frame.X, frame.Y); err != nil {
-		t.Fatal(err)
-	}
+	// The selected frame should reveal the helper without a click even
+	// though the file had no tab or breakpoint when the session began.
 	wait("the helper's execution line", func() bool {
 		helper := p.docs.byPath(inside)
-		return helper != nil && helper.debugGutter.execution == 2
+		if helper == nil || a.selectedEditorDocument() != helper || helper.debugGutter.execution != 2 {
+			return false
+		}
+		line, _ := helper.view.Caret()
+		return line == 2
 	})
 	helper := p.docs.byPath(inside)
+	capture := func(name string) {
+		t.Helper()
+		if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := window.Screenshot(filepath.Join(dir, name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	capture("openide-r-helper-source.png")
 	a.post(func(a *App) {
 		if !helper.view.ApplyEdit(editorview.Edit{Text: "# shifted\n"}, true) {
 			t.Error("helper edit refused")
@@ -106,18 +118,11 @@ caller()
 	if !watched("13") || d.activeSession().sourceEdited(doc) {
 		t.Fatal("editing a helper changed the running frame or invalidated its caller")
 	}
-	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
-		if err := os.MkdirAll(dir, 0755); err != nil {
-			t.Fatal(err)
-		}
-		if err := window.Screenshot(filepath.Join(dir, "openide-r-helper-edited.png")); err != nil {
-			t.Fatal(err)
-		}
-	}
+	capture("openide-r-helper-edited.png")
 	a.continueDebug(p)
 	wait("the project caller of the external error", func() bool {
 		return d.showingException() && d.exceptionStop.Description == "outside error" &&
-			debugExecutionLine(d, doc.path) == 7 && watched("7")
+			a.selectedEditorDocument() == doc && doc.debugGutter.execution == 7 && watched("7")
 	})
 	external := -1
 	for i, f := range d.frames {

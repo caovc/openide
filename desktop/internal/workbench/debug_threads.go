@@ -91,6 +91,7 @@ func (a *App) selectDebugThread(p *project, threadID int64) {
 // A unique request ID also distinguishes two visits to the same thread.
 func (a *App) inspectDebugStack(p *project, threadID int64) {
 	d := &p.debug
+	source := a.captureScienceDebugSource(p)
 	d.vars.loading, d.vars.failure = true, ""
 	a.debugOperation(p, "stackTrace", func(ctx context.Context, session *debugSession, operationID string) (core.DebugUpdate, error) {
 		return a.kernel.InspectDebug(ctx, core.DebugInspectRequest{
@@ -114,6 +115,7 @@ func (a *App) inspectDebugStack(p *project, threadID int64) {
 			index = debugConditionFrame(p, frames)
 		}
 		a.selectDebugFrame(p, index)
+		source.follow(a, p)
 	}})
 }
 

@@ -179,6 +179,7 @@ func (s *debugState) hasSession(session *debugSession) bool {
 func (s *debugState) addSession(session *debugSession) {
 	if shown := s.activeSession(); shown != nil {
 		s.watch.completion = nil
+		s.vars.cancelSource()
 		shown.view = s.debugSessionView
 	}
 	s.sessions = append(s.sessions, session)
@@ -193,6 +194,7 @@ func (s *debugState) selectSession(index int) {
 	}
 	if shown := s.activeSession(); shown != nil {
 		s.watch.completion = nil
+		s.vars.cancelSource()
 		shown.view = s.debugSessionView
 	}
 	s.current = index

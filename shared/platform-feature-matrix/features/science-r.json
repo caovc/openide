@@ -10,6 +10,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_source_test.go",
       "integrations/rproj/indent_test.go",
       "desktop/internal/editorview/indent_preference_test.go",
       "desktop/internal/workbench/science_rproj_indent_test.go",
@@ -175,6 +176,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_source_test.go",
       "integrations/rproj/indent_test.go",
       "desktop/internal/editorview/indent_preference_test.go",
       "desktop/internal/workbench/science_rproj_indent_test.go",
@@ -336,6 +338,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_source_test.go",
       "integrations/rproj/indent_test.go",
       "desktop/internal/editorview/indent_preference_test.go",
       "desktop/internal/workbench/science_rproj_indent_test.go",
