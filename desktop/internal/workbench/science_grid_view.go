@@ -197,6 +197,49 @@ func (a *App) copyGridText(value string, err error) {
 	a.copyMenuText(value)
 }
 
+// Keep Refresh (or Interrupt) and the actions menu reachable even in
+// two editors side by side at the minimum supported window width.
+const (
+	gridViewMenuWidth   = 244
+	gridDetailMenuWidth = 190
+)
+
+func (a *App) toggleGridList(g *scienceGrid, surface actionSurface) {
+	a.performed("science.grid.listDrill", surface)
+	if g.listDrill.on {
+		g.closeLoadedList()
+	} else if !g.openLoadedList() {
+		a.operationRejected("science_grid_list_drill", "not_loaded")
+	}
+}
+
+func (g *scienceGrid) toggleDetail() {
+	if g.inspecting {
+		g.closeDetail()
+	} else {
+		g.showDetail()
+	}
+}
+
+func (a *App) gridToolbarOverflow(menu *ui.MenuItems, g *scienceGrid, width float32) {
+	if width >= gridViewMenuWidth {
+		return
+	}
+	lang := a.language()
+	empty := g.Len() == 0 || len(g.page.Columns) == 0
+	if menu.Item(i18n.Shared(lang, "desktop.science.grid.slice.open")).Icon(icons.LayoutGrid).Chosen(g.slice.open).Disabled(empty).Clicked() {
+		a.performed("science.grid.slice.open", surfaceMenu)
+		g.slice.open = !g.slice.open
+	}
+	if menu.Item(i18n.Shared(lang, "desktop.science.grid.listDrill.open")).Icon(icons.ListTree).Chosen(g.listDrill.on).Disabled(!g.loadedListReady()).Clicked() {
+		a.toggleGridList(g, surfaceMenu)
+	}
+	if width < gridDetailMenuWidth && menu.Item(i18n.Shared(lang, "desktop.scienceGrid.details")).Icon(icons.PanelRight).Chosen(g.inspecting).Disabled(empty).Clicked() {
+		g.toggleDetail()
+	}
+	menu.Separator()
+}
+
 func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
 	lang := a.language()
 	width := g.viewport
@@ -206,7 +249,9 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 	compact, narrow := width < 500, width < 360
 	snapshot := g.page.PreviewID != ""
 	toolbar := ui.Row(c).FillWidth().Height(logToolbarHeight).Items(ui.Center).PadX(8).Gap(4).Shrink(0)
-	if narrow {
+	if width < gridViewMenuWidth {
+		toolbar.PadX(2).Gap(1)
+	} else if narrow {
 		toolbar.PadX(4).Gap(2)
 	}
 	toolbar.Children(func() {
@@ -228,24 +273,20 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 			ui.Divider(c).Height(16)
 		}
 		a.scienceGridFindButton(c.Part("find-in-grid"), g)
-		if _, clicked := a.toolIconButton(c.Part("slice"), i18n.Shared(lang, "desktop.science.grid.slice.open"), icons.LayoutGrid, g.slice.open, g.page == nil || g.Len() == 0 || len(g.page.Columns) == 0); clicked {
-			a.performed("science.grid.slice.open", surfaceButton)
-			g.slice.open = !g.slice.open
-		}
-		if _, clicked := a.toolIconButton(c.Part("list-drill"), i18n.Shared(lang, "desktop.science.grid.listDrill.open"), icons.ListTree, g.listDrill.on, !g.loadedListReady()); clicked {
-			a.performed("science.grid.listDrill", surfaceButton)
-			if g.listDrill.on {
-				g.closeLoadedList()
-			} else if !g.openLoadedList() {
-				a.operationRejected("science_grid_list_drill", "not_loaded")
+		empty := g.Len() == 0 || len(g.page.Columns) == 0
+		if width >= gridViewMenuWidth {
+			if _, clicked := a.toolIconButton(c.Part("slice"), i18n.Shared(lang, "desktop.science.grid.slice.open"), icons.LayoutGrid, g.slice.open, empty); clicked {
+				a.performed("science.grid.slice.open", surfaceButton)
+				g.slice.open = !g.slice.open
+			}
+			if _, clicked := a.toolIconButton(c.Part("list-drill"), i18n.Shared(lang, "desktop.science.grid.listDrill.open"), icons.ListTree, g.listDrill.on, !g.loadedListReady()); clicked {
+				a.toggleGridList(g, surfaceButton)
 			}
 		}
 		a.scienceGridOverview(c.Part("overview"), g, busy, send)
-		if _, clicked := a.toolIconButton(c.Part("inspect"), i18n.Shared(lang, "desktop.scienceGrid.details"), icons.PanelRight, g.inspecting, g.Len() == 0 || len(g.page.Columns) == 0); clicked {
-			if g.inspecting {
-				g.closeDetail()
-			} else {
-				g.showDetail()
+		if width >= gridDetailMenuWidth {
+			if _, clicked := a.toolIconButton(c.Part("inspect"), i18n.Shared(lang, "desktop.scienceGrid.details"), icons.PanelRight, g.inspecting, empty); clicked {
+				g.toggleDetail()
 			}
 		}
 		if busy || g.scrollPending() {
@@ -257,7 +298,7 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 		} else if a.gridRefreshButton(c.Part("refresh"), g) {
 			send(g.refreshRequest())
 		}
-		a.scienceGridActions(c.Part("actions"), g)
+		a.scienceGridActions(c.Part("actions"), g, width)
 	})
 	if snapshot && narrow {
 		ui.Text(c, i18n.Shared(lang, "desktop.science.grid.snapshot")).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Shrink(0).PadX(8)

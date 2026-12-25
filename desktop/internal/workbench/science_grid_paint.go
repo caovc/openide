@@ -110,6 +110,7 @@ func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridCon
 		// the actual inner width on the next frame.
 		canvas.RequestFrame()
 	}
+	resized := dc.Rect.Width != g.body.Width || dc.Rect.Height != g.body.Height
 	g.body = dc.Rect
 	for i := range g.headings {
 		g.headings[i].rect = gfx.Rect{}
@@ -200,6 +201,9 @@ func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridCon
 		edge := a.colors.Accent
 		edge.Alpha *= 0.40
 		canvas.Fill(gfx.Rect{X: band.X - 1, Y: header.Y, Width: 1, Height: dc.Rect.Height}, dc.Fade(edge))
+	}
+	if resized && g.find.open && g.revealResizedFind() {
+		canvas.RequestFrame()
 	}
 }
 

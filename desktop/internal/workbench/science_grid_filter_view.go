@@ -30,7 +30,7 @@ func (a *App) scienceGridRowFilter(c ui.C, g *scienceGrid, width float32, collap
 				return
 			}
 		}
-		dirty := g.filter.Text() != g.request.Query
+		dirty := !g.filter.GetEditor().CompositionActive() && g.filter.Text() != g.request.Query
 		_, apply := a.toolIconButton(c.Part("apply"), i18n.Shared(lang, "desktop.scienceGrid.apply"), icons.ListFilter, g.request.Query != "", busy || !dirty)
 		if !busy && dirty && (apply || field.Submitted()) {
 			g.filterPopover = false

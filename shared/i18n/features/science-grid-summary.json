@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.summary.collapse", "description": "Collapse the applied filter and sort bar for this table", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.summary.expand", "description": "Expand the applied filter and sort bar for this table", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.summary.sortOne", "description": "One column determines sort order", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.summary.sortCount", "description": "Number of columns determining sort order", "platforms": ["desktop"], "parameters": {"count": "string"}}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.summary.collapse": "Collapse filters and sorting",
+      "desktop.science.grid.summary.expand": "Expand filters and sorting",
+      "desktop.science.grid.summary.sortOne": "1 sort key",
+      "desktop.science.grid.summary.sortCount": "{count} sort keys"
+    },
+    "zh-CN": {
+      "desktop.science.grid.summary.collapse": "收起筛选和排序栏",
+      "desktop.science.grid.summary.expand": "展开筛选和排序栏",
+      "desktop.science.grid.summary.sortOne": "1 列排序",
+      "desktop.science.grid.summary.sortCount": "{count} 列排序"
+    }
+  }
+}

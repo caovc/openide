@@ -100,6 +100,11 @@ func (g *scienceGrid) updateFind() {
 	if !f.open || f.gridFindSession == nil || f.page != g.page || g.stale {
 		return
 	}
+	// Field.Text includes provisional IME input. Keep the last committed
+	// selection and avoid scanning a large page for each candidate.
+	if f.field.GetEditor().CompositionActive() {
+		return
+	}
 	key := gridFindKey{query: f.field.Text(), gridFindOptions: f.options}
 	if f.key == key {
 		if f.lang != g.language {
@@ -230,6 +235,21 @@ func (g *scienceGrid) findHit(row, column int) (matched, current bool) {
 	}
 	i := row*gridFieldCount(f.page) + column - 1
 	return f.matches[i/64]&(uint64(1)<<uint(i%64)) != 0, i == f.cell
+}
+
+// A split can shrink after Find used the previous frame's viewport.
+// Once the new headers and body are measured, keep only the still-active
+// match in view. Normal scrolling must not snap back to it each frame.
+func (g *scienceGrid) revealResizedFind() bool {
+	row := g.currentRow()
+	if _, current := g.findHit(row, g.active); !current {
+		return false
+	}
+	scroll := &g.state.Scroll
+	x, y := scroll.OffsetX, scroll.Offset
+	g.focusColumn(g.active, true)
+	g.revealLoadedRow(row)
+	return scroll.OffsetX != x || scroll.Offset != y
 }
 
 // Move in row-major order. Skip whole empty words and wrap at either end.

@@ -308,7 +308,7 @@ func (a *App) exportFrozenSelection(g *scienceGrid, s *gridSelection, delimiter 
 	})
 }
 
-func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
+func (a *App) scienceGridActions(c ui.C, g *scienceGrid, paneWidth float32) {
 	lang := a.language()
 	label := i18n.Shared(lang, "desktop.scienceGrid.actions")
 	hint := label
@@ -358,6 +358,7 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
 		}
 
 		menu.Separator()
+		a.gridToolbarOverflow(menu, g, paneWidth)
 		a.gridRefreshChoice(menu, g)
 		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.fit")).Icon(icons.ArrowLeftRight).Disabled(len(g.page.Columns) == 0).Clicked() {
 			g.widths = nil
