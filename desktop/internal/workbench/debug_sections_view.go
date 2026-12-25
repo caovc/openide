@@ -148,7 +148,7 @@ func (a *App) debugVariablesView(c ui.C, p *project) {
 		})
 	}
 	switch {
-	case d.activeSession() == nil || len(v.scopes) == 0:
+	case d.activeSession() == nil || len(v.scopes) == 0 && (v.evaluation == nil || v.json):
 		message := t.NoVariables
 		if v.loading {
 			message = t.LoadingVariables

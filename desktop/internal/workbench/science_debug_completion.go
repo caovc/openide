@@ -100,6 +100,11 @@ func (a *App) refreshScienceDebugLocals(p *project, afterInput bool) {
 	v.version++
 	v.refreshLocals = nil
 	v.scopes, v.rows, v.selected, v.jsonLines = nil, nil, nil, nil
+	if result := v.evaluation; result != nil {
+		// A manual refresh cancels in-flight pages. Keep the original
+		// value, but let the next expansion start a fresh page plan.
+		result.expanded, result.container = false, nil
+	}
 	v.edit = debugVariableEdit{}
 	d.watch.completion = nil
 	a.inspectDebugScopes(p)

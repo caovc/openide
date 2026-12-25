@@ -187,7 +187,7 @@ func debugRLocalWatch(lang i18n.Language, root string, fields ...string) string 
 // Ark omits evaluateName even for a local binding. A direct local can be
 // used as an R symbol. A child needs a verified owner and an exact key.
 func (d *debugState) variableExpressions(lang i18n.Language, node *debugVarNode) (copyText, watch string) {
-	if node.scope || node.moreFor != nil {
+	if node.scope || node.moreFor != nil || node.resultOf != nil {
 		return "", ""
 	}
 	if node.evaluateName != "" {
@@ -270,7 +270,7 @@ func (a *App) debugVariableMenu(c ui.C, name ui.Box, p *project, node *debugVarN
 		if edits && menu.Item(i18n.Shared(lang, "native.setValue")).Clicked() {
 			c.After(a.startDebugVariableEdit(p, node))
 		}
-		if !node.scope && node.parentRef > 0 && d.state == "paused" && d.capabilities != nil && d.capabilities.SupportsDataBreakpoints &&
+		if !node.scope && node.resultOf == nil && node.parentRef > 0 && d.state == "paused" && d.capabilities != nil && d.capabilities.SupportsDataBreakpoints &&
 			menu.Item(i18n.Shared(lang, "native.breakOnFieldAccess")).Clicked() {
 			name, parent := node.name, node.parentRef
 			current := a.debugVariableActionGuard(p, true)

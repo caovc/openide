@@ -312,6 +312,76 @@ inspect()
 	}
 }
 
+func TestVisualScienceDebugREvaluationTree(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	doc := openAgentContextFile(t, h, "result.R", `inside <- function() {
+  calls <- 0
+  browser()
+  cat("calls=", calls, "\n", sep="")
+}
+inside()
+`)
+	d := &p.debug
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	visible := func(label string) bool { _, ok := h.findPageHit(label); return ok }
+	wait("the R document", func() bool { server, ok := a.semanticServer(doc); return ok && server.isReady() && doc.sync.opened })
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("could not start R debugging")
+	}
+	wait("the initial counter", func() bool { return visible("calls = 0") })
+	const expression = `calls <- calls + 1; list("拟 合" = data.frame("净 额" = 85, check.names=FALSE), other = 42)`
+	clickPausedDebugControl(t, h, debugEvaluateLabel(a))
+	h.typeText(expression)
+	h.key(gfx.KeyEnter)
+	label := h.shared("desktop.science.debug.evaluationResult")
+	wait("the one-off result and refreshed counter", func() bool { return visible(label) && visible("calls = 1") })
+	if d.vars.evaluation == nil || d.vars.evaluation.container != nil {
+		t.Fatal("read result fields without a request")
+	}
+	expand := func(from, child string) {
+		t.Helper()
+		clickPausedDebugControl(t, h, from)
+		h.key(gfx.KeyRight)
+		wait("the returned field "+child, func() bool { return visible(child) })
+	}
+	expand(label, "拟 合 = <data.frame>")
+	expand("拟 合 = <data.frame>", "净 额 = 85")
+	for name := range d.localNames {
+		if name == "拟 合" || name == "净 额" || name == "other" {
+			t.Fatalf("result field %q leaked into R completions", name)
+		}
+	}
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-debug-evaluation-tree.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.refreshScienceDebugLocals(p, false)
+	wait("a manual refresh without evaluating again", func() bool {
+		return visible("calls = 1") && visible(label) && !visible("净 额 = 85")
+	})
+	expand(label, "拟 合 = <data.frame>")
+	expand("拟 合 = <data.frame>", "净 额 = 85")
+	a.continueDebug(p)
+	wait("the script to exit", func() bool { return d.activeSession() == nil })
+	if out := strings.Join(d.output, ""); d.vars.evaluation != nil || !strings.Contains(out, "calls=1") {
+		t.Fatalf("result was replayed or outlived its frame: %s", out)
+	}
+}
+
 func TestVisualScienceDebugREvaluateSelection(t *testing.T) {
 	h, window := scienceArkHarness(t, false)
 	a, p := h.app, h.app.project

@@ -173,13 +173,26 @@ func (a *App) evaluateDebugOnce(p *project, expression string) {
 	w := &p.debug.watch
 	a.performed("debug.evaluate", surfaceButton)
 	w.completion = nil
+	p.debug.vars.clearEvaluationTree()
 	entry := &debugWatchEntry{expression: expression, label: w.historyLabels[expression]}
 	w.evaluated = entry
-	entry.request = a.evaluateDebugExpression(p, expression, "repl", func(value, typeName, failure string) {
+	entry.request = a.evaluateDebugExpression(p, expression, "repl", func(value core.DebugVariable, failure string) {
 		if w.evaluated != entry {
 			return
 		}
-		entry.value, entry.typeName, entry.failure = value, typeName, failure
+		entry.value, entry.typeName, entry.failure = value.Value, value.Type, failure
+		// Ark returns only a short summary for lists and data frames.
+		// Keep the reference for explicit expansion without replaying R.
+		if value.VariablesReference > 0 && p.debug.pausedRFrame() {
+			v := &p.debug.vars
+			v.evaluation = &debugVarNode{
+				name: i18n.Shared(a.language(), "desktop.science.debug.evaluationResult"),
+				ref:  value.VariablesReference, named: value.NamedVariables, indexed: value.IndexedVariables,
+				scope: true, resultOf: entry,
+			}
+			v.version++
+			v.tree.ScrollTo(0, ui.ListStart)
+		}
 	})
 }
 
@@ -251,9 +264,9 @@ func (a *App) evaluateDebugWatch(p *project, index int) {
 	if entry.earlier {
 		entry.value, entry.typeName, entry.failure, entry.earlier = "", "", "", false
 	}
-	entry.pending = a.evaluateDebugExpression(p, entry.expression, "watch", func(value, typeName, failure string) {
+	entry.pending = a.evaluateDebugExpression(p, entry.expression, "watch", func(value core.DebugVariable, failure string) {
 		entry.pending = ""
-		entry.value, entry.typeName, entry.failure = value, typeName, failure
+		entry.value, entry.typeName, entry.failure = value.Value, value.Type, failure
 	})
 	entry.request = entry.pending
 	entry.rowID = 0
@@ -261,7 +274,7 @@ func (a *App) evaluateDebugWatch(p *project, index int) {
 
 // evaluateDebugExpression asks Core for one expression's value in dapContext, the DAP context, at the
 // selected frame. The callback only runs if the operation is still pending.
-func (a *App) evaluateDebugExpression(p *project, expression, dapContext string, done func(value, typeName, failure string)) string {
+func (a *App) evaluateDebugExpression(p *project, expression, dapContext string, done func(core.DebugVariable, string)) string {
 	d := &p.debug
 	if d.activeSession() == nil || len(d.frames) == 0 {
 		return ""
@@ -272,8 +285,8 @@ func (a *App) evaluateDebugExpression(p *project, expression, dapContext string,
 	}
 	frameID := d.frames[frameIndex].ID
 	repl := dapContext == "repl"
-	finish := func(value, typeName, failure string, transport bool) {
-		done(value, typeName, failure)
+	finish := func(value core.DebugVariable, failure string, transport bool) {
+		done(value, failure)
 		if !repl || !d.pausedRFrame() {
 			return
 		}
@@ -304,12 +317,12 @@ func (a *App) evaluateDebugExpression(p *project, expression, dapContext string,
 		})
 	}, debugOperationHandlers{repl: repl, done: func(a *App, result core.DebugOperationResult) {
 		if result.Kind != "evaluate" || result.Variable == nil {
-			finish("", "", a.text.Debug.EvaluateFailed, false)
+			finish(core.DebugVariable{}, a.text.Debug.EvaluateFailed, false)
 			return
 		}
-		finish(result.Variable.Value, result.Variable.Type, "", false)
+		finish(*result.Variable, "", false)
 	}, failed: func(_ *App, message string, transport bool) {
-		finish("", "", message, transport)
+		finish(core.DebugVariable{}, message, transport)
 	}})
 }
 

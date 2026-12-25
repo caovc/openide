@@ -42,6 +42,9 @@ type debugVarNode struct {
 	container *debugVarContainer
 	// scope marks a top-level scope row.
 	scope bool
+	// A one-off R result and its descendants are read-only. Even if
+	// their names match locals they are not bindings in the frame.
+	resultOf *debugWatchEntry
 	// locals is set only on a scope with the DAP locals hint.
 	locals bool
 	// moreFor marks the status row at the end of an expanded container: it
@@ -84,10 +87,11 @@ type debugVariableEdit struct {
 // debugVariables is the Variables section of the Debug tool window.
 type debugVariables struct {
 	// frame is the selected index into debugState.frames.
-	frame   int
-	scopes  []*debugVarNode
-	loading bool
-	failure string
+	frame      int
+	scopes     []*debugVarNode
+	evaluation *debugVarNode
+	loading    bool
+	failure    string
 	// One deferred read for this frame, while another REPL input or a
 	// requested resume is outstanding. reset drops it with the selection.
 	refreshLocals func()
@@ -121,6 +125,24 @@ type debugVariables struct {
 	sourceSerial uint64
 	// nextID hands out row ids; it only grows, so an id is never reused.
 	nextID int
+}
+
+// The next expression replaces its predecessor immediately. Cancel only
+// page requests for that result, leaving the other scopes and watches alone.
+func (v *debugVariables) clearEvaluationTree() {
+	if v.evaluation == nil {
+		return
+	}
+	for id, op := range v.pending {
+		if op.resultRead {
+			v.takePending(id)
+		}
+	}
+	if v.selected != nil && v.selected.resultOf != nil {
+		v.selected = nil
+	}
+	v.evaluation = nil
+	v.version++
 }
 
 // A new frame can reuse a reference from the same stop. Keep operation IDs
@@ -201,7 +223,10 @@ func (v *debugVariables) flatten() []*debugVarNode {
 // visibleScopes are the scopes the current tab lists: the registers on the Registers tab, every other scope
 // on the Variables tab.
 func (v *debugVariables) visibleScopes() []*debugVarNode {
-	shown := make([]*debugVarNode, 0, len(v.scopes))
+	shown := make([]*debugVarNode, 0, len(v.scopes)+1)
+	if v.evaluation != nil && !v.registersView {
+		shown = append(shown, v.evaluation)
+	}
 	for _, scope := range v.scopes {
 		if scope.registers == v.registersView {
 			shown = append(shown, scope)
@@ -225,7 +250,7 @@ func (v *debugVariables) registersScope() *debugVarNode {
 type debugOperationHandlers struct {
 	// A typed expression can change local bindings. A refresh can discard
 	// old scope and variable reads, never user evaluations or watches.
-	localRead, repl bool
+	localRead, resultRead, repl bool
 	// A stop-scoped reply remains valid across frame selections.
 	stopScoped bool
 	// Only for requests tied to the visible session and frame. Called on
@@ -454,7 +479,7 @@ func (a *App) loadDebugContainer(p *project, node *debugVarNode) {
 					return
 				}
 				defer p.debug.bindSession(session)()
-				if p.debug.vars.selection != selection {
+				if p.debug.vars.selection != selection || node.resultOf != nil && node.resultOf != p.debug.watch.evaluated {
 					return
 				}
 				container.loading = false
@@ -479,7 +504,7 @@ func (a *App) loadDebugContainer(p *project, node *debugVarNode) {
 			SessionID: session.id, OperationID: operationID, Kind: "variables",
 			VariablesReference: &reference, VariableFilter: requested.Filter, Start: &start, Count: &count,
 		})
-	}, debugOperationHandlers{localRead: true, done: func(a *App, result core.DebugOperationResult) {
+	}, debugOperationHandlers{localRead: true, resultRead: node.resultOf != nil, done: func(a *App, result core.DebugOperationResult) {
 		if result.Kind != "variables" {
 			container.loading = false
 			return
@@ -515,7 +540,7 @@ func (a *App) reduceDebugVariablePage(p *project, node *debugVarNode, requested 
 				return
 			}
 			defer p.debug.bindSession(session)()
-			if p.debug.vars.selection != selection {
+			if p.debug.vars.selection != selection || node.resultOf != nil && node.resultOf != p.debug.watch.evaluated {
 				return
 			}
 			container.loading = false
@@ -535,7 +560,7 @@ func (a *App) reduceDebugVariablePage(p *project, node *debugVarNode, requested 
 					container.nodes = append(container.nodes, &debugVarNode{
 						name: variable.Name, value: variable.Value, typeName: variable.Type, evaluateName: variable.EvaluateName,
 						ref: variable.VariablesReference, named: variable.NamedVariables, indexed: variable.IndexedVariables,
-						parentRef: container.ref, parent: node, depth: node.depth + 1,
+						parentRef: container.ref, parent: node, depth: node.depth + 1, resultOf: node.resultOf,
 					})
 				}
 				p.debug.vars.version++
@@ -551,7 +576,7 @@ func (a *App) reduceDebugVariablePage(p *project, node *debugVarNode, requested 
 // value: Core allows setVariable only while paused and when the adapter
 // advertised it, so the host only mirrors that rule to enable the control.
 func canEditDebugVariable(d *debugState, node *debugVarNode) bool {
-	return node != nil && !node.scope && node.parentRef > 0 && d.state == "paused" &&
+	return node != nil && node.resultOf == nil && !node.scope && node.parentRef > 0 && d.state == "paused" &&
 		d.capabilities != nil && d.capabilities.SupportsSetVariable
 }
 

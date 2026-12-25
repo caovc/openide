@@ -3,6 +3,7 @@ package workbench
 import (
 	"context"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
@@ -496,6 +497,92 @@ func TestDebugRLocalEvaluationCopyTracksDisplayedResult(t *testing.T) {
 	d.removeSession(other)
 	if h.driver.Clipboard() != w.evaluated.failure {
 		t.Fatal("a delayed copy crossed sessions")
+	}
+}
+
+func TestDebugREvaluationPagesAreReadOnlyAndBoundToOneResult(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	d.section = debugSectionThreads
+	d.capabilities = &core.DebugCapabilities{SupportsSetVariable: true, SupportsDataBreakpoints: true}
+	inspect := func() core.DebugInspectRequest {
+		t.Helper()
+		h.settleChain()
+		return k.request(t, h, "variables")
+	}
+	refresh := func() {
+		t.Helper()
+		deliverInspection(h, p, k.request(t, h, "scopes"), core.DebugOperationResult{
+			Kind: "scopes", Scopes: []core.DebugScope{{Name: "Local", PresentationHint: "locals", VariablesReference: 5, Expensive: true}},
+		})
+		h.settle()
+		if len(k.inspections) != 0 {
+			t.Fatalf("unexpected automatic evaluation or result read: %+v", k.inspections)
+		}
+	}
+	d.watch.input = "readOnce()"
+	a.evaluateDebugInput(p)
+	deliverInspection(h, p, k.request(t, h, "evaluate"), core.DebugOperationResult{
+		Kind: "evaluate", Variable: &core.DebugVariable{Value: "<list>", VariablesReference: 5, NamedVariables: debugVariablePageSize + 1},
+	})
+	refresh()
+	root := d.vars.evaluation
+	if root == nil || root.ref != 5 || root.expanded || len(d.vars.scopes) != 1 || d.vars.flatten()[0] != root {
+		t.Fatal("missing collapsed result or mixed with the frame scopes")
+	}
+	a.expandDebugNode(p, root)
+	read := inspect()
+	if read.VariablesReference == nil || *read.VariablesReference != root.ref || read.Start == nil || *read.Start != 0 ||
+		read.Count == nil || *read.Count != debugVariablePageSize || read.VariableFilter != "named" {
+		t.Fatalf("wrong first result page: %+v", read)
+	}
+	page := make([]core.DebugVariable, debugVariablePageSize)
+	for i := range page {
+		page[i] = core.DebugVariable{Name: "item" + strconv.Itoa(i), Value: "7", EvaluateName: "readOnce()"}
+	}
+	deliverInspection(h, p, read, core.DebugOperationResult{Kind: "variables", Variables: page})
+	h.settleChain()
+	if n := len(root.container.nodes); n != len(page) || root.container.complete {
+		t.Fatalf("result contains %d entries and complete=%t", n, root.container.complete)
+	}
+	child := root.container.nodes[0]
+	// The result even reuses the reference reported for Locals. Neither
+	// that coincidence nor an evaluateName permits replaying the call.
+	if copyText, watch := d.variableExpressions(a.language(), child); copyText != "" || watch != "" ||
+		canEditDebugVariable(d, child) || child.resultOf != d.watch.evaluated {
+		t.Fatal("a result item was treated as a local binding")
+	}
+	d.vars.flatten()
+	if root.container.status == nil {
+		t.Fatal("a large result had no row to load its remaining items")
+	}
+	a.chooseDebugVariable(p, root.container.status)
+	last := inspect()
+	if last.Start == nil || *last.Start != debugVariablePageSize || last.Count == nil || *last.Count != 1 {
+		t.Fatalf("wrong final result page: %+v", last)
+	}
+	deliverInspection(h, p, last, core.DebugOperationResult{Kind: "variables", Variables: []core.DebugVariable{{Name: "last", Value: "9"}}})
+	h.settleChain()
+	if !root.container.complete || len(root.container.nodes) != debugVariablePageSize+1 {
+		t.Fatal("last item of the result was lost")
+	}
+	// Refreshing the frame must not replay the expression. An old page
+	// cannot reappear even when another evaluation uses the same text.
+	a.refreshScienceDebugLocals(p, false)
+	refresh()
+	if root.container != nil || root.expanded {
+		t.Fatal("manual refresh retained result children")
+	}
+	a.expandDebugNode(p, root)
+	stale := inspect()
+	a.evaluateDebugInput(p)
+	again := k.request(t, h, "evaluate")
+	deliverInspection(h, p, stale, core.DebugOperationResult{Kind: "variables", Variables: page})
+	deliverInspection(h, p, again, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "42"}})
+	refresh()
+	if d.vars.evaluation != nil || len(root.container.nodes) != 0 || d.watch.evaluated.value != "42" {
+		t.Fatal("a late page restored the previous result")
 	}
 }
 
