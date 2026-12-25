@@ -32,6 +32,16 @@ func TestDebugRBreakpointSourceAliases(t *testing.T) {
 	encoded := write(filepath.Join(dir, "src%20name.R"))
 	write(filepath.Join(dir, "hash.R"))
 	write(filepath.Join(dir, "hash.R#1.R"))
+	write(filepath.Join(dir, "plain.R"))
+	write(filepath.Join(dir, "plain.R#1"))
+	write(filepath.Join(dir, "suffix.R"))
+	write(filepath.Join(dir, "suffix.R#1.txt"))
+	write(filepath.Join(dir, "100 done%.R"))
+	write(filepath.Join(dir, "100%20done%.R"))
+	write(filepath.Join(dir, "%test data.R"))
+	write(filepath.Join(dir, "%test%20data.R"))
+	write(filepath.Join(dir, "no extension.R"))
+	write(filepath.Join(dir, "no%20extension%2ER"))
 	write(filepath.Join(dir, "caps Name.R"))
 	write(filepath.Join(dir, "caps%20name.R"))
 	write(filepath.Join(dir, "other.R"))
@@ -39,6 +49,8 @@ func TestDebugRBreakpointSourceAliases(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		write(filepath.Join(dir, "query.R"))
 		write(filepath.Join(dir, "query.R?1.R"))
+		write(filepath.Join(dir, "short.R"))
+		write(filepath.Join(dir, "short.R?1"))
 	}
 	ctx := context.Background()
 	cache := scienceDebugDirectories{}
@@ -51,9 +63,15 @@ func TestDebugRBreakpointSourceAliases(t *testing.T) {
 	check(plain, "src%20name.R")
 	check(encoded, "")
 	check(filepath.Join(dir, "hash.R"), "hash.R#1.R")
+	check(filepath.Join(dir, "plain.R"), "plain.R#1")
+	check(filepath.Join(dir, "suffix.R"), "suffix.R#1.txt")
+	check(filepath.Join(dir, "100 done%.R"), "100%20done%.R")
+	check(filepath.Join(dir, "%test data.R"), "%test%20data.R")
+	check(filepath.Join(dir, "no extension.R"), "no%20extension%2ER")
 	check(filepath.Join(dir, "other.R"), "")
 	if runtime.GOOS != "windows" {
 		check(filepath.Join(dir, "query.R"), "query.R?1.R")
+		check(filepath.Join(dir, "short.R"), "short.R?1")
 	}
 	// A case-insensitive volume resolves both case variants to one file.
 	want := ""

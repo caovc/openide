@@ -2,10 +2,10 @@ package workbench
 
 import (
 	"context"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -23,11 +23,26 @@ import (
 func scienceDebugURIName(name string) string {
 	name, _, _ = strings.Cut(name, "#")
 	name, _, _ = strings.Cut(name, "?")
-	decoded, err := url.PathUnescape(name)
-	if err != nil || !utf8.ValidString(decoded) {
+	if !strings.Contains(name, "%") {
 		return name
 	}
-	return decoded
+	// Rust's URL decoder consumes each valid %HH on its own. A bare
+	// percent elsewhere in the name does not cancel earlier escapes.
+	var out strings.Builder
+	for i := 0; i < len(name); i++ {
+		if name[i] == '%' && i+2 < len(name) {
+			if value, err := strconv.ParseUint(name[i+1:i+3], 16, 8); err == nil {
+				out.WriteByte(byte(value))
+				i += 2
+				continue
+			}
+		}
+		out.WriteByte(name[i])
+	}
+	if !utf8.ValidString(out.String()) {
+		return name
+	}
+	return out.String()
 }
 
 type scienceDebugAlias struct {
@@ -87,8 +102,10 @@ func scienceDebugSiblingNames(ctx context.Context, read func(int) ([]string, err
 		names, err := read(min(128, scienceDebugSiblingLimit-n))
 		n += len(names)
 		for _, name := range names {
+			// source() accepts any suffix, including a bare fragment
+			// after an R file name. Only its decoded target must be R.
 			if strings.ContainsAny(name, "%#?") && !strings.ContainsAny(name, "\\:") &&
-				strings.IndexFunc(name, unicode.IsControl) < 0 && integrations.ForSource(name) == &integrations.R {
+				strings.IndexFunc(name, unicode.IsControl) < 0 {
 				candidates = append(candidates, name)
 			}
 		}
