@@ -212,7 +212,15 @@ async function verify(browser, kind, url) {
   page.on("pageerror", error => errors.push(error.message));
   page.on("requestfailed", request => errors.push(request.failure()?.errorText));
   page.on("console", event => { if (event.type() === "error") errors.push(event.text()); });
-  await page.goto(url.href, { waitUntil: "load" });
+  // Plotly loads several megabytes through Playwright's offline route.
+  // Give the initial load its own deadline within the same 25 s check.
+  // Keep the shorter limits for individual fetches and interactions.
+  const started = performance.now();
+  try {
+    await page.goto(url.href, { waitUntil: "load", timeout: 15000 });
+  } finally {
+    console.log("Initial load", Math.round(performance.now() - started), "ms,", errors.length, "resource or script errors");
+  }
   assert.deepEqual(errors, []);
   await checks[kind](page, kind);
   if (process.env.OPENIDE_WIDGET_SCREENSHOTS) {
