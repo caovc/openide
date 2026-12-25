@@ -361,8 +361,12 @@ func (a *App) debugEvaluateField(c ui.C, p *project) {
 				row.HitWith(ui.ID(c.Key("evaluation-copy")), entry.expression, gfx.HitOptions{SkipFocus: true})
 			}
 			row.Children(func() {
-				ui.Icon(c, icons.Variable).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset).Color(a.colors.Accent)
-				a.debugWatchText(c, entry, true, session != nil)
+				if p.debug.pendingRExpression(entry) {
+					ui.Spinner(c).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset)
+				} else {
+					ui.Icon(c, icons.Variable).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset).Color(a.colors.Accent)
+				}
+				a.debugWatchText(c, &p.debug, entry, true)
 			})
 			if session != nil {
 				a.debugEvaluationMenu(c, row, p, entry)
@@ -383,6 +387,12 @@ func (d *debugState) rWatchSession() *debugSession {
 		return session
 	}
 	return nil
+}
+
+// An outstanding evaluation can belong to a different input or to an
+// earlier value of the same expression. Only mark the displayed request.
+func (d *debugState) pendingRExpression(entry *debugWatchEntry) bool {
+	return entry.request != "" && d.rWatchSession() != nil && d.vars.pending[entry.request] != nil
 }
 
 // debugEvaluateChord evaluates the expression in the field once.
@@ -417,7 +427,8 @@ func debugRowText(text ui.Box) ui.Box {
 // "expression = {type} value", or with the reason it has none. The reason always wraps to be
 // read whole; whole wraps the value too, where watches keep theirs to one line as IntelliJ
 // IDEA does.
-func (a *App) debugWatchText(c ui.C, entry *debugWatchEntry, whole, rSession bool) {
+func (a *App) debugWatchText(c ui.C, d *debugState, entry *debugWatchEntry, whole bool) {
+	rSession := d.rWatchSession() != nil
 	if entry.label != "" {
 		if entry.tooltip == "" {
 			entry.tooltip = entry.label + "\n" + entry.expression
@@ -440,6 +451,9 @@ func (a *App) debugWatchText(c ui.C, entry *debugWatchEntry, whole, rSession boo
 		debugRowText(ui.Text(c, entry.expression)).Shrink(0).Color(treelist.Text(a.colors.Dark)).Weight(gfx.WeightMedium)
 	}
 	switch {
+	case d.pendingRExpression(entry):
+		debugRowText(ui.Text(c, i18n.Shared(a.language(), "desktop.science.debug.evaluating"))).
+			Shrink(0).Color(a.colors.Subtle)
 	case entry.failure != "":
 		debugRowText(ui.Wrap(c, entry.failure)).Grow(1).Shrink(1).Color(a.theme.Danger)
 	case entry.value != "" || entry.typeName != "":
@@ -481,16 +495,35 @@ func (a *App) debugWatchAction(p *project, index int, action func()) func() {
 	}
 }
 
+func (e *debugWatchEntry) refreshLabel(lang i18n.Language, menu bool) string {
+	name := e.label
+	if name == "" {
+		name = e.expression
+	}
+	if menu {
+		name = debugExpressionPreview(name)
+	}
+	return i18n.SharedFormat(lang, "desktop.science.debug.refreshWatch", map[string]string{"expression": name})
+}
+
 func (a *App) refreshEarlierRWatch(p *project, index int) func() {
+	return a.refreshRWatch(p, index, surfaceButton)
+}
+
+// The button only applies to earlier results. The menu can also retry a
+// failed expression or refresh one watch without running its neighbours.
+func (a *App) refreshRWatch(p *project, index int, surface actionSurface) func() {
 	d := &p.debug
 	entry := d.watch.entries[index]
 	current, request := a.debugVariableActionGuard(p, false), entry.request
+	ready := d.currentRFrame() && p.trust.allowed() && entry.pending == ""
 	return func() {
-		if !current() || !d.currentRFrame() || !p.trust.allowed() || index >= len(d.watch.entries) ||
-			d.watch.entries[index] != entry || !entry.earlier || entry.pending != "" || entry.request != request {
+		if !ready || !current() || !d.currentRFrame() || !p.trust.allowed() || index >= len(d.watch.entries) ||
+			d.watch.entries[index] != entry || entry.pending != "" || entry.request != request || surface == surfaceButton && !entry.earlier {
 			return
 		}
-		a.performed("debug.watch.refresh", surfaceButton)
+		a.performed("debug.watch.refresh", surface)
+		entry.value, entry.typeName, entry.failure, entry.earlier = "", "", "", false
 		a.evaluateDebugWatch(p, index)
 	}
 }
@@ -540,28 +573,47 @@ func (a *App) debugWatchView(c ui.C, p *project) {
 				}
 				key = entry.rowID
 			}
-			k := c.KeyInt(key)
-			row := ui.Row(k).FillWidth().MinHeight(debugRowHeight).Shrink(0).Items(ui.Start).Gap(6).PadX(10).
+			earlier := entry.earlier && entry.pending == "" && d.currentRFrame()
+			var row ui.Box
+			if earlier {
+				row = ui.Container(c.KeyInt(key)).Row()
+			} else {
+				row = ui.Row(c.KeyInt(key))
+			}
+			row.FillWidth().MinHeight(debugRowHeight).Shrink(0).Items(ui.Start).Gap(6).PadX(10).
 				Hover(ui.Look{}.Background(a.colors.Hover))
 			row.Children(func() {
 				row.HitWith(ui.ID(c.Part("watch")), entry.expression, gfx.HitOptions{SkipFocus: true})
-				if entry.earlier && entry.pending == "" && d.currentRFrame() {
-					name := entry.label
-					if name == "" {
-						name = entry.expression
-					}
-					label := i18n.SharedFormat(a.language(), "desktop.science.debug.refreshWatch", map[string]string{"expression": name})
+				if earlier {
+					label := entry.refreshLabel(a.language(), false)
 					if a.runToolButton(c.Part("refresh"), label, icons.RefreshCw, a.colors.Warning, d.busyRLocals()) {
 						c.After(a.refreshEarlierRWatch(p, index))
 					}
-					debugRowText(ui.Text(c, i18n.Shared(a.language(), "desktop.science.debug.earlierWatch"))).
-						Shrink(0).Color(a.colors.Warning)
+				} else if d.pendingRExpression(entry) {
+					ui.Spinner(c).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset)
 				} else {
 					ui.Icon(c, icons.Eye).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset).Color(a.colors.Subtle)
 				}
-				a.debugWatchText(k, entry, false, session != nil)
-				ui.Spacer(c)
-				if _, clicked := a.toolIconButton(k.Key("remove"), t.RemoveWatch, icons.X, false, false); clicked {
+				status := func() {
+					debugRowText(ui.Text(c, i18n.Shared(a.language(), "desktop.science.debug.earlierWatch"))).
+						Shrink(0).Color(a.colors.Warning)
+				}
+				result := func() { a.debugWatchText(c, d, entry, false) }
+				if earlier && !c.AtLeast(ui.Width(280)) {
+					// At the split pane's minimum width, an inline warning
+					// leaves only an ellipsis for the expression.
+					ui.Column(c.Part("details")).Grow(1).MinWidth(0).Shrink(1).Children(func() {
+						status()
+						ui.Row(c).FillWidth().Items(ui.Start).Gap(4).Children(result)
+					})
+				} else {
+					if earlier {
+						status()
+					}
+					result()
+					ui.Spacer(c)
+				}
+				if _, clicked := a.toolIconButton(c.Key("remove"), t.RemoveWatch, icons.X, false, false); clicked {
 					c.After(a.debugWatchAction(p, index, func() { a.removeDebugWatch(p, index) }))
 				}
 			})
@@ -571,7 +623,7 @@ func (a *App) debugWatchView(c ui.C, p *project) {
 					w.beginEdit(index)
 				}))
 			}
-			a.debugWatchMenu(k, row, p, index)
+			a.debugWatchMenu(c, row, p, index)
 		}
 	})
 	ui.Divider(c)

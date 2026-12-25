@@ -366,9 +366,28 @@ score()
 	}
 	const change = "marker <- marker + 34"
 	input(change)
-	h.key(gfx.KeyEnter)
+	func() {
+		// Hold the request at the adapter boundary, so even a fast local
+		// assignment has a deterministic paint before the reply.
+		session := d.activeSession()
+		session.operationMu.Lock()
+		defer session.operationMu.Unlock()
+		h.key(gfx.KeyEnter)
+		if !h.shows(h.shared("desktop.science.debug.evaluating")) || d.watch.input != change {
+			t.Fatal("the submitted expression did not show its pending state")
+		}
+		if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := window.Screenshot(filepath.Join(dir, "openide-r-evaluating.png")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}()
 	wait("the reassigned marker", func() bool {
-		return d.watch.evaluated != nil && d.watch.evaluated.value == "41" && visible("marker = 41")
+		return d.watch.evaluated != nil && d.watch.evaluated.value == "41" && visible("marker = 41") &&
+			!h.shows(h.shared("desktop.science.debug.evaluating"))
 	})
 	chooseDebugVariableMenu(t, h, change, "native.copyValue")
 	wait("copying the result without a second assignment", func() bool { return h.driver.Clipboard() == "41" })
@@ -392,6 +411,26 @@ score()
 	wait("only the requested watch to run again", func() bool {
 		return !visible(refresh) && d.watch.entries[1].value == "41" && d.watch.entries[0].value == "1L" &&
 			d.watch.entries[0].earlier && d.watch.input == change
+	})
+	// A current result has no earlier-result button. Its menu must still
+	// let the user re-read just this value, leaving readOnce() untouched.
+	previous := d.watch.entries[1].request
+	openDebugVariableMenu(t, h, "marker")
+	if !h.hasPopupItem(h.shared("native.refreshWatches")) {
+		t.Fatal("the single-watch command replaced the refresh-all command")
+	}
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-watch-actions.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := center(h.popupHit(refresh))
+	if err := h.driver.Click(at.X, at.Y); err != nil {
+		t.Fatal(err)
+	}
+	wait("a second read of the same watch", func() bool {
+		return d.watch.entries[1].request != previous && d.watch.entries[1].value == "41" &&
+			d.watch.entries[0].earlier && d.watch.entries[0].value == "1L" && d.watch.input == change
 	})
 	input("pending + 9")
 	h.key(gfx.KeyUp)

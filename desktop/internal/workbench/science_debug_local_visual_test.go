@@ -125,7 +125,7 @@ cat("no call was made")
 	}
 }
 
-func chooseDebugVariableMenu(t *testing.T, h *harness, row, key string) {
+func openDebugVariableMenu(t *testing.T, h *harness, row string) {
 	t.Helper()
 	at := center(h.pageHit(row).Bounds)
 	if err := h.driver.ClickButton(at.X, at.Y, gfx.PointerButtonSecondary); err != nil {
@@ -134,11 +134,17 @@ func chooseDebugVariableMenu(t *testing.T, h *harness, row, key string) {
 	if err := h.driver.Pump(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func chooseDebugVariableMenu(t *testing.T, h *harness, row, key string) {
+	t.Helper()
+	openDebugVariableMenu(t, h, row)
 	choice := center(h.popupHit(h.shared(key)))
 	if err := h.driver.Click(choice.X, choice.Y); err != nil {
 		t.Fatal(err)
 	}
 }
+
 func TestVisualScienceDebugRLongLocalNames(t *testing.T) {
 	h, window := scienceArkHarness(t, false)
 	a, p := h.app, h.app.project
@@ -204,6 +210,17 @@ func TestVisualScienceDebugRLongLocalNames(t *testing.T) {
 	wait("the entire field name on the clipboard", func() bool { return h.driver.Clipboard() == second })
 	chooseDebugVariableMenu(t, h, first+" = 41", "native.copyValue")
 	wait("the other field's value on the clipboard", func() bool { return h.driver.Clipboard() == "41" })
+	// Ark supplies no evaluateName for this field. Its escaped display
+	// label must never become a synthesized watch or replace the real key.
+	openDebugVariableMenu(t, h, "月度\n净额 = 43")
+	if h.hasPopupItem(h.shared("native.addToWatches")) {
+		t.Fatal("a field with a line break offered a generated watch")
+	}
+	copyName := center(h.popupHit(h.shared("native.copyName")))
+	if err := h.driver.Click(copyName.X, copyName.Y); err != nil {
+		t.Fatal(err)
+	}
+	wait("the unescaped name on the clipboard", func() bool { return h.driver.Clipboard() == "月度\n净额" })
 	if d.watch.evaluated != nil || len(d.watch.entries) != 0 {
 		t.Fatal("copying a long field ran code in the paused frame")
 	}

@@ -355,14 +355,20 @@ func (a *App) copyDebugEvaluation(p *project, entry *debugWatchEntry, action, te
 
 // debugWatchMenu is the menu of the watch at index.
 func (a *App) debugWatchMenu(c ui.C, row ui.Box, p *project, index int) {
+	d, w := &p.debug, &p.debug.watch
+	session, entry := d.activeSession(), w.entries[index]
 	ui.ContextMenu(c, row, func(menu *ui.MenuItems) {
-		t, w := a.text.Debug, &p.debug.watch
-		if index >= len(w.entries) {
+		if d.activeSession() != session || index >= len(w.entries) || w.entries[index] != entry {
 			return
 		}
-		lang := a.language()
-		entry := w.entries[index]
+		t, lang := a.text.Debug, a.language()
 		menu.WidthRange(160, 240)
+		if d.pausedRFrame() {
+			busy := d.busyRLocals() || entry.pending != "" || !p.trust.allowed()
+			if menu.Item(entry.refreshLabel(lang, true)).Disabled(busy).Clicked() {
+				c.After(a.refreshRWatch(p, index, surfaceContextMenu))
+			}
+		}
 		if menu.Item(i18n.Shared(lang, "native.refreshWatches")).Disabled(p.debug.busyRLocals()).Clicked() {
 			current := a.debugVariableActionGuard(p, false)
 			c.After(func() {
@@ -380,7 +386,17 @@ func (a *App) debugWatchMenu(c ui.C, row ui.Box, p *project, index int) {
 			}))
 		}
 		menu.Separator()
-		if menu.Item(i18n.Shared(lang, "native.copyValue")).Disabled(entry.value == "").Clicked() {
+		pending := d.pendingRExpression(entry)
+		if d.pausedRFrame() && entry.failure != "" && !pending {
+			if menu.Item(i18n.Shared(lang, "desktop.science.debug.copyMessage")).Clicked() {
+				request, message := entry.request, entry.failure
+				c.After(a.debugWatchAction(p, index, func() {
+					if d.currentRFrame() && p.trust.allowed() && entry.request == request && entry.failure == message {
+						a.copyDebugText("debug.watch.copyMessage", message)
+					}
+				}))
+			}
+		} else if menu.Item(i18n.Shared(lang, "native.copyValue")).Disabled(pending || entry.value == "").Clicked() {
 			value := entry.value
 			c.After(func() { a.copyDebugText("debug.watch.copyValue", value) })
 		}

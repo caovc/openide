@@ -101,6 +101,32 @@ func TestVisualScienceDebugRScrollableWatches(t *testing.T) {
 			if got.Bounds.Y != local.Bounds.Y || !h.shows("18") {
 				t.Fatal("scrolling watches moved the locals or hid the updated result")
 			}
+			p.panels.debugSplit.Ratio = .999
+			a.invalidator.Invalidate()
+			h.settleChain()
+			at = center(h.pageHit("tax").Bounds)
+			if err := h.driver.Scroll(gfx.ScrollEvent{X: at.X, Y: at.Y, DeltaY: 4000, Precise: true}); err != nil {
+				t.Fatal(err)
+			}
+			h.settleChain()
+			if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+				if err := window.Screenshot(filepath.Join(dir, "openide-r-watch-list-narrow-"+tc.language+".png")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			row = h.pageHit(long)
+			name := false
+			for _, label := range h.driver.Snapshot().Labels {
+				at := center(label.Bounds)
+				if at.Y >= row.Bounds.Y && at.Y < row.Bounds.Bottom() && strings.HasPrefix(label.Value, "sum(") {
+					name = true
+				}
+			}
+			if row.Bounds.Width > debugVariablesMinWidth+1 || row.Bounds.Height <= debugRowHeight || !name ||
+				!h.shows("93") || !h.shows(h.shared("desktop.science.debug.earlierWatch")) ||
+				h.pageHit("localA = 85").Bounds.Y < row.Bounds.Bottom() {
+				t.Fatalf("minimum-width watches lost their expression, warning, value or locals: %v", row.Bounds)
+			}
 		})
 	}
 }
