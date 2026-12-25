@@ -36,6 +36,7 @@ const (
 	ConsoleArgument
 	ConsoleExport
 	ConsolePackageName
+	ConsoleSlot
 )
 
 type ConsoleSuggestion struct {

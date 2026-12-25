@@ -103,6 +103,12 @@ func consoleSuggestionChoice(lang i18n.Language, item integrations.ConsoleSugges
 		detail = item.Detail
 	}
 	switch item.Kind {
+	case integrations.ConsoleSlot:
+		text := source + " · " + i18n.Shared(lang, "desktop.science.console.slot")
+		if detail != "" {
+			text += " · " + detail
+		}
+		return icons.Component, item.Label, text
 	case integrations.ConsoleColumn:
 		if detail == "" {
 			detail = i18n.Shared(lang, "desktop.science.console.column")
@@ -212,7 +218,7 @@ type consoleSnapshotPreview struct {
 }
 
 // consoleSnapshotPreviewFor reads the current object snapshot. It does not
-// evaluate the draft, and a column after "$" or "[[" keeps the name Ark
+// evaluate the draft, and a member after "$", "@" or "[[" keeps the name Ark
 // already returned. An entry removed from that snapshot contributes no preview.
 func consoleSnapshotPreviewFor(lang i18n.Language, s *scienceState, items []integrations.ConsoleSuggestion, selected int) consoleSnapshotPreview {
 	if s == nil || len(items) == 0 {
@@ -283,7 +289,7 @@ func consoleCandidateHintPreview(attached bool, preview consoleSnapshotPreview, 
 
 func consoleSuggestionObjectName(item integrations.ConsoleSuggestion) string {
 	switch item.Kind {
-	case integrations.ConsoleColumn, integrations.ConsoleHistory, integrations.ConsoleArgument, integrations.ConsolePackageName:
+	case integrations.ConsoleSlot, integrations.ConsoleColumn, integrations.ConsoleHistory, integrations.ConsoleArgument, integrations.ConsolePackageName:
 		return ""
 	}
 	name := item.Label

@@ -236,7 +236,7 @@ func (s *scienceState) consoleTab(a *App) bool {
 func scienceCompletionPrefix(editor *text.Editor) bool {
 	before := editor.String()[:editor.ByteOffset(editor.Caret())]
 	last, _ := utf8.DecodeLastRuneInString(before)
-	return unicode.IsLetter(last) || unicode.IsDigit(last) || last == '.' || last == '_' || last == '$' || strings.HasSuffix(before, "::")
+	return unicode.IsLetter(last) || unicode.IsDigit(last) || last == '.' || last == '_' || last == '$' || last == '@' || strings.HasSuffix(before, "::")
 }
 
 // Manual Return accepts the selected candidate, including while that request

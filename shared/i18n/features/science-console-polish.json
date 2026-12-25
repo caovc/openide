@@ -51,6 +51,13 @@
       ]
     },
     {
+      "id": "desktop.science.console.slot",
+      "description": "S4 object slot in R console completion",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
       "id": "desktop.science.console.column",
       "description": "Column",
       "platforms": [
@@ -75,6 +82,7 @@
       "desktop.science.console.function": "Function",
       "desktop.science.console.variable": "Variable",
       "desktop.science.console.column": "Column",
+      "desktop.science.console.slot": "S4 slot",
       "desktop.science.console.recent": "History"
     },
     "zh-CN": {
@@ -86,6 +94,7 @@
       "desktop.science.console.function": "函数",
       "desktop.science.console.variable": "变量",
       "desktop.science.console.column": "列",
+      "desktop.science.console.slot": "S4 槽",
       "desktop.science.console.recent": "历史命令"
     }
   }

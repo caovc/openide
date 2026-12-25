@@ -2,6 +2,7 @@ package integrations
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -15,7 +16,7 @@ type ConsoleArkCandidate struct {
 }
 
 // ConsoleArkRange is the identifier the console replaces. It stays on the
-// name after ":::", "::", "$" or "[[", where the local snapshot has no items.
+// name after ":::", "::", "$", "@" or "[[", where the local snapshot has no items.
 // The characters themselves are not a completion list.
 func ConsoleArkRange(code string, caret int) (start, end int, ok bool) {
 	if len(code) > consoleMaxDraft || caret < 0 || caret > len(code) ||
@@ -47,8 +48,8 @@ func (edits *ConsoleSuggestions) AppendArk(code string, caret int, label, insert
 }
 
 // AppendArkCandidate keeps an Ark insertion that is an ordinary identifier, a
-// package name, pkg::name, pkg:::name, a quoted name, "name = ", or a column
-// name after "$" or "[[". It does not consult the global snapshot, so a
+// package name, pkg::name, pkg:::name, a quoted name, "name = ", or a member
+// name after "$", "@" or "[[". It does not consult the global snapshot, so a
 // debug-frame local or a current-namespace binding survives in those forms.
 // A second statement is rejected. Detail and Documentation are copied from the
 // item and are not inferred.
@@ -57,10 +58,59 @@ func (edits *ConsoleSuggestions) AppendArkCandidate(code string, caret int, in C
 		caret > edits.End || edits.End > len(code) {
 		return false
 	}
+	op := consoleArkAccess(code, edits.Start)
+	// Keep real function calls after $ and computed indices such as
+	// x[[which(...)]] on their ordinary completion paths.
+	if op == "@" || op == "$" && !in.Function ||
+		op == "[[" && !in.Function && (in.Column || in.Insert != "" && in.Insert != in.Label) {
+		return edits.appendArkMember(code, caret, in, op)
+	}
 	if edits.appendPlainArk(code, caret, in) {
 		return true
 	}
 	return edits.appendRelaxedArk(code, caret, in)
+}
+
+// Ark returns member names as labels. Its quoted insertions can leave
+// literal backslashes untouched, changing the name R reads (for example a
+// backslash followed by t becomes a tab). Check the returned spelling and
+// quote the original label once, using R syntax for the actual operator.
+func (edits *ConsoleSuggestions) appendArkMember(code string, caret int, in ConsoleArkCandidate, op string) bool {
+	name := in.Label
+	if !validConsoleName(name) || !hasFoldPrefix(name, code[edits.Start:caret]) {
+		return false
+	}
+	kind := ConsoleColumn
+	var text, arkQuoted string
+	switch op {
+	case "[[":
+		text = strconv.Quote(name)
+		arkQuoted = "\"" + name + "\""
+	case "@", "$":
+		if op == "@" {
+			kind = ConsoleSlot
+		}
+		text = rConsoleName(name)
+		arkQuoted = "`" + strings.ReplaceAll(name, "`", "\\`") + "`"
+	default:
+		return false
+	}
+	if in.Insert != "" && in.Insert != name && in.Insert != text && in.Insert != arkQuoted {
+		return false
+	}
+	from, to := edits.Start, edits.End
+	if from > 0 {
+		switch quote := code[from-1]; quote {
+		case '`', '"', '\'':
+			from--
+			if to < len(code) && code[to] == quote {
+				to++
+			}
+		}
+	}
+	item := ConsoleSuggestion{Kind: kind, Source: "Ark", Label: text, Insert: text}
+	item.noteArk(in)
+	return edits.keepArk(code, from, to, name, item)
 }
 
 func (edits *ConsoleSuggestions) appendPlainArk(code string, caret int, in ConsoleArkCandidate) bool {
@@ -224,9 +274,13 @@ func (item *ConsoleSuggestion) noteArk(in ConsoleArkCandidate) {
 }
 
 func (item *ConsoleSuggestion) contextArk(code string, start int, in ConsoleArkCandidate) {
-	if item.Kind == ConsoleExport && (in.Column || consoleArkColumn(code, start)) {
+	if item.Kind != ConsoleExport {
+		return
+	}
+	switch {
+	case in.Column || consoleArkAccess(code, start) != "":
 		item.Kind = ConsoleColumn
-	} else if in.Package && item.Kind == ConsoleExport {
+	case in.Package:
 		item.Kind = ConsolePackageName
 	}
 }
@@ -283,23 +337,24 @@ func consoleArkAnotherStatement(text string) bool {
 	return false
 }
 
-func consoleArkColumn(code string, start int) bool {
+// Ark can mark an S4 slot as a variable. Use the actual access
+// operator so unrelated globals with the same name never supply a preview.
+func consoleArkAccess(code string, start int) string {
 	if start < 0 || start > len(code) {
-		return false
+		return ""
 	}
-	left := strings.TrimRight(code[:start], " \t")
-	if strings.HasSuffix(left, "$") || strings.HasSuffix(left, "[[") {
-		return true
-	}
-	if left == "" {
-		return false
-	}
+	left := strings.TrimRight(code[:start], " \t\r\n")
 	last, size := utf8.DecodeLastRuneInString(left)
-	if last != '"' && last != '\'' && last != '`' {
-		return false
+	if last == '"' || last == '\'' || last == '`' {
+		left = strings.TrimRight(left[:len(left)-size], " \t\r\n")
 	}
-	left = strings.TrimRight(left[:len(left)-size], " \t")
-	return strings.HasSuffix(left, "$") || strings.HasSuffix(left, "[[")
+	if strings.HasSuffix(left, "[[") {
+		return "[["
+	}
+	if len(left) > 0 && (left[len(left)-1] == '@' || left[len(left)-1] == '$') {
+		return left[len(left)-1:]
+	}
+	return ""
 }
 
 func splitQualified(s string) (pkg, name, sep string, ok bool) {

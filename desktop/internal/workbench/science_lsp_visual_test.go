@@ -106,6 +106,9 @@ func assertScienceArkKernel(t *testing.T, h *harness) {
 		t.Fatal("expected an Ark console without an R log panel")
 	}
 	a.sendScience(p, datasession.Request{Op: "execute", Code: `openide_kernel_symbol_9246 <- 41L
+methods::setClass("ArkSlotProbe", slots=c(records="list", count="integer", "净收入"="numeric","net amount"="numeric"))
+openide_slots_9246 <- methods::new("ArkSlotProbe", records=list(), count=9L)
+openide_records_9246 <- setNames(list(101L), "gross\\tUSD")
 cat("interactive=", interactive(), "\n", sep="")
 message("middle")
 warning("last", call.=FALSE)
@@ -117,14 +120,38 @@ print(openide_kernel_symbol_9246 + 1L)`})
 	objects, index := s.objects, s.consoleIndex
 	s.objects, s.consoleIndex = nil, integrations.ConsoleIndex{}
 	defer func() { s.objects, s.consoleIndex = objects, index }()
-	assertScienceArkAnswer(t, h, "openide_kernel_sym", "openide_kernel_symbol_9246")
-	if err := h.driver.Key(gfx.KeyEscape, 0); err != nil {
-		t.Fatal(err)
-	}
-	s.panels.prompt.SetText("")
-	h.app.invalidator.Invalidate()
-	if err := h.driver.Pump(); err != nil {
-		t.Fatal(err)
+	for _, tc := range []struct{ draft, want, prefix string }{
+		{"openide_kernel_sym", "openide_kernel_symbol_9246", ""},
+		{"openide_slots_9246@re", "records", "openide_slots_9246@"},
+		{"openide_slots_9246@净", "净收入", "openide_slots_9246@"},
+		{"openide_slots_9246@ne", "`net amount`", "openide_slots_9246@"},
+		{"openide_records_9246$gro", "`gross\\\\tUSD`", "openide_records_9246$"},
+		{"openide_records_9246[[", "\"gross\\\\tUSD\"", "openide_records_9246[["},
+	} {
+		assertScienceArkAnswer(t, h, tc.draft, tc.want)
+		if tc.prefix != "" {
+			kind := integrations.ConsoleColumn
+			if strings.HasSuffix(tc.prefix, "@") {
+				kind = integrations.ConsoleSlot
+			}
+			item := s.panels.suggestions.edits.Items[0]
+			if item.Kind != kind || consoleSuggestionObjectName(item) != "" {
+				t.Fatalf("incorrect Ark member preview for %q: %+v", tc.draft, item)
+			}
+			if err := h.driver.Key(gfx.KeyTab, 0); err != nil {
+				t.Fatal(err)
+			}
+			if got := s.panels.prompt.Text(); got != tc.prefix+tc.want || s.busy {
+				t.Fatalf("accepting %q changed the command: %q, busy=%v", tc.draft, got, s.busy)
+			}
+		} else if err := h.driver.Key(gfx.KeyEscape, 0); err != nil {
+			t.Fatal(err)
+		}
+		s.panels.prompt.SetText("")
+		h.app.invalidator.Invalidate()
+		if err := h.driver.Pump(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

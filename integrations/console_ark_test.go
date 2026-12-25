@@ -114,3 +114,93 @@ func TestConsoleArkRetainsSuffix(t *testing.T) {
 		}
 	}
 }
+
+func TestConsoleArkSlot(t *testing.T) {
+	for _, tc := range []struct{ code, prefix, label, insert, want string }{
+		{"box@", "", "records", "", "box@records"},
+		{"box@\n  ab", "ab", "ab\\tcd", "`ab\\tcd`", "box@\n  `ab\\\\tcd`"},
+		{"box@ab", "ab", "ab\\", "`ab\\`", "box@`ab\\\\`"},
+		{"box@ab", "ab", "ab`cd", "`ab\\`cd`", "box@`ab\\`cd`"},
+		{"box@a", "a", "a(b)", "`a(b)`", "box@`a(b)`"},
+		{"box@\"co\"", "co", "count", "", "box@count"},
+		{"box@'if'", "if", "if", "`if`", "box@`if`"},
+		{"box@re + y", "re", "records", "", "box@records + y"},
+		{"例子@净", "净", "净收入", "", "例子@净收入"},
+		{"box @ ne", "ne", "net amount", "`net amount`", "box @ `net amount`"},
+		{"box@`ne`", "ne", "net amount", "`net amount`", "box@`net amount`"},
+		{"data@data[[1L]]@大小", "大小", "大小值", "", "data@data[[1L]]@大小值"},
+	} {
+		caret := strings.LastIndex(tc.code, tc.prefix) + len(tc.prefix)
+		start, end, ok := ConsoleArkRange(tc.code, caret)
+		edit := ConsoleSuggestions{Start: start, End: end}
+		if !ok || !edit.AppendArkCandidate(tc.code, caret, ConsoleArkCandidate{Label: tc.label, Insert: tc.insert, Detail: "box"}) {
+			t.Fatalf("%q missing %q", tc.code, tc.label)
+		}
+		item := edit.Items[0]
+		if item.ReplaceSpan {
+			start, end = item.ReplaceFrom, item.ReplaceTo
+		}
+		got := tc.code[:start] + item.Insert + tc.code[end:]
+		if item.Kind != ConsoleSlot || item.Source != "Ark" || item.Detail != "box" || got != tc.want || item.InsideCall {
+			t.Fatalf("%q got %q, %+v", tc.code, got, item)
+		}
+	}
+	code := "box@re"
+	edit := ConsoleSuggestions{Start: 4, End: len(code)}
+	if edit.AppendArk(code, len(code), "records", "records; f()", false) {
+		t.Fatal("accepted a second statement")
+	}
+}
+
+func TestConsoleArkFieldEncoding(t *testing.T) {
+	for _, tc := range []struct{ code, name, insert, want string }{
+		{"df$ab", "ab\\tcd", "`ab\\tcd`", "df$`ab\\\\tcd`"},
+		{"df$ab", "ab`x", "`ab\\`x`", "df$`ab\\`x`"},
+		{"df$\n  ab", "ab\\", "`ab\\`", "df$\n  `ab\\\\`"},
+		{"df[[", "a\"b", "\"a\"b\"", "df[[\"a\\\"b\""},
+		{"df[[", "a\\t", "\"a\\t\"", "df[[\"a\\\\t\""},
+		{"df[[", "if", "\"if\"", "df[[\"if\""},
+		{"df[[", "ab\\", "\"ab\\\"", "df[[\"ab\\\\\""},
+		{"df[[", "ab\"); q(); #", "\"ab\"); q(); #\"", "df[[\"ab\\\"); q(); #\""},
+	} {
+		caret := len(tc.code)
+		start, end, ok := ConsoleArkRange(tc.code, caret)
+		edit := ConsoleSuggestions{Start: start, End: end}
+		if !ok || !edit.AppendArk(tc.code, caret, tc.name, tc.insert, false) {
+			t.Fatalf("refused %q in %q", tc.name, tc.code)
+		}
+		item := edit.Items[0]
+		if got := tc.code[:start] + item.Insert + tc.code[end:]; got != tc.want || item.Kind != ConsoleColumn {
+			t.Fatalf("%q got %q, %+v, want %q", tc.code, got, item, tc.want)
+		}
+	}
+	for _, code := range []string{"df$", "df@", "df[["} {
+		edits := ConsoleSuggestions{Start: len(code), End: len(code)}
+		for _, bad := range []string{"wrong", "`wrong`", "\"ok\"; system()", "ok; system()"} {
+			if edits.AppendArk(code, len(code), "ok", bad, false) {
+				t.Fatalf("accepted %q instead of the returned name for %q", bad, code)
+			}
+		}
+	}
+}
+
+func TestConsoleArkComputedIndex(t *testing.T) {
+	for _, tc := range []struct {
+		code, name, insert, want string
+		fn                       bool
+	}{
+		{"df[[se", "selected", "selected", "df[[selected", false},
+		{"df[[wh", "which", "which($0)", "df[[which()", true},
+		{"counter$ge", "get_count", "get_count($0)", "counter$get_count()", true},
+	} {
+		caret := len(tc.code)
+		start, end, ok := ConsoleArkRange(tc.code, caret)
+		edit := ConsoleSuggestions{Start: start, End: end}
+		if !ok || !edit.AppendArk(tc.code, caret, tc.name, tc.insert, tc.fn) {
+			t.Fatalf("refused %q in %q", tc.name, tc.code)
+		}
+		if got := tc.code[:start] + edit.Items[0].Insert + tc.code[end:]; got != tc.want {
+			t.Fatalf("got %q, want %q", got, tc.want)
+		}
+	}
+}
