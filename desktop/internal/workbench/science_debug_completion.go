@@ -25,7 +25,7 @@ type debugLocalCompletion struct {
 	choices            scienceConsoleSuggestions
 }
 
-// A queued Continue still belongs to the same stop. A REPL reply for it
+// A pending Continue still belongs to the same stop. A REPL reply for it
 // can invalidate displayed results, but must not start another read yet.
 func (d *debugState) pausedRFrame() bool {
 	session := d.activeSession()
@@ -35,7 +35,7 @@ func (d *debugState) pausedRFrame() bool {
 }
 
 func (d *debugState) currentRFrame() bool {
-	return d.queuedResume == nil && d.pausedRFrame()
+	return d.queuedResume == nil && d.vars.resumeID == "" && d.pausedRFrame()
 }
 
 func (d *debugState) localInputPending() bool {
@@ -53,7 +53,8 @@ func (d *debugState) localInputPending() bool {
 func (d *debugState) busyRLocals() bool {
 	session := d.activeSession()
 	return session != nil && session.adapterID == integrations.R.DebugAdapterID &&
-		(session.stopped.Load() || d.queuedResume != nil || d.resumedThreads[d.selectedThread] || d.vars.loading || d.localInputPending())
+		(session.stopped.Load() || d.queuedResume != nil || d.vars.resumeID != "" ||
+			d.resumedThreads[d.selectedThread] || d.vars.loading || d.localInputPending())
 }
 
 func (d *debugState) hasLocalFrame() bool {
@@ -79,7 +80,7 @@ func (d *debugState) canRefreshScienceLocals() bool {
 func (a *App) refreshScienceDebugLocals(p *project, afterInput bool) {
 	d, v := &p.debug, &p.debug.vars
 	if a.project != p || a.closingProject || !p.trust.allowed() || !d.currentRFrame() ||
-		d.localInputPending() || afterInput && v.resumeID != "" || !afterInput && !d.canRefreshScienceLocals() {
+		d.localInputPending() || !afterInput && !d.canRefreshScienceLocals() {
 		return
 	}
 	for id, op := range v.pending {

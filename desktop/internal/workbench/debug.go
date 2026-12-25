@@ -357,6 +357,9 @@ type debugSession struct {
 	// Each source has its own latest replacement, including an empty set.
 	// The window publishes the snapshot and only its worker can remove it.
 	pendingBreakpoints sync.Map // path -> *[]core.DebugSourceBreakpoint
+	// An Ark source alias can make an otherwise valid point match a
+	// different file. The worker publishes the affected paths for the UI.
+	ambiguousSources sync.Map // breakpoint path -> conflicting sibling name
 	// exitCode is the debuggee's exit code from the terminated event, when the
 	// adapter reported one. ended, when set, receives it once the session is released.
 	exitCode atomic.Pointer[int]
@@ -916,7 +919,7 @@ func (a *App) executeDebugWithGranularity(p *project, command, granularity strin
 			return
 		}
 		operationID = session.beginPause()
-	} else if d := &p.debug; d.currentRFrame() && (d.vars.refreshLocals != nil || d.localInputPending()) {
+	} else if d := &p.debug; d.pausedRFrame() && (d.vars.refreshLocals != nil || d.localInputPending()) {
 		// A successful write does not guarantee that the adapter will
 		// resume. Keep the deferred read until this stop actually ends.
 		d.vars.sequence++
@@ -1045,12 +1048,17 @@ func (a *App) sendSessionBreakpoints(p *project, session *debugSession, path str
 		if !session.created {
 			return nil
 		}
-		session.operationMu.Lock()
-		defer session.operationMu.Unlock()
 		if latest, _ := session.pendingBreakpoints.Load(path); session.stopped.Load() || latest != &points {
 			return nil
 		}
-		update, err := a.kernel.SetDebugBreakpoints(ctx, session.id, path, points)
+		other := scienceDebugDirectories{}.conflict(ctx, session, path, points)
+		session.operationMu.Lock()
+		defer session.operationMu.Unlock()
+		if latest, _ := session.pendingBreakpoints.Load(path); ctx.Err() != nil || session.stopped.Load() || latest != &points {
+			return nil
+		}
+		checked := a.checkedScienceBreakpoints(p, session, path, other, points)
+		update, err := a.kernel.SetDebugBreakpoints(ctx, session.id, path, checked)
 		if err != nil {
 			return err
 		}

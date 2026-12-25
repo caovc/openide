@@ -653,8 +653,15 @@ func (a *App) beginDebug(p *project, start debugStart) {
 			}
 			a.postDebugUpdate(p, session, update)
 		}
+		directories := scienceDebugDirectories{}
 		for path, lines := range breakpoints {
-			update, err := a.kernel.SetDebugBreakpoints(ctx, session.id, path, sourceBreakpoints(lines))
+			points := sourceBreakpoints(lines)
+			other := directories.conflict(ctx, session, path, points)
+			if ctx.Err() != nil || session.stopped.Load() {
+				return nil
+			}
+			checked := a.checkedScienceBreakpoints(p, session, path, other, points)
+			update, err := a.kernel.SetDebugBreakpoints(ctx, session.id, path, checked)
 			if err != nil {
 				return func(a *App) { a.finishDebugError(p, session, err) }
 			}

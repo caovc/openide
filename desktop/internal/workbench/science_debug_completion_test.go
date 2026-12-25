@@ -549,6 +549,13 @@ func TestDebugRLocalRefreshAfterQueuedResume(t *testing.T) {
 			switch outcome {
 			case "continued", "refused", "refused after late input":
 				h.settleChain()
+				if !d.pausedRFrame() || d.currentRFrame() || d.hasLocalFrame() || !d.busyRLocals() ||
+					d.canRefreshScienceLocals() || a.debugVariableActionGuard(p, true)() {
+					t.Fatal("the old variable references remained usable after sending Continue")
+				}
+				a.refreshScienceDebugLocals(p, false)
+				a.refreshEarlierRWatch(p, 0)()
+				h.settle()
 				if len(run.executions) != 1 || run.operationID == "" || len(k.inspections) != 0 {
 					t.Fatal("the deferred read ran before the adapter answered Continue")
 				}
@@ -593,7 +600,7 @@ func TestDebugRLocalRefreshAfterQueuedResume(t *testing.T) {
 				d.removeSession(other)
 			}
 			h.settleChain()
-			if d.queuedResume != nil || d.vars.refreshLocals != nil || len(d.vars.scopes) != 1 || d.vars.scopes[0].ref != 19 ||
+			if !d.canRefreshScienceLocals() || d.vars.refreshLocals != nil || len(d.vars.scopes) != 1 || d.vars.scopes[0].ref != 19 ||
 				d.watch.evaluated == nil || d.watch.evaluated.value != "41" || !entry.earlier || entry.value != "7" ||
 				len(k.inspections) != 0 || len(run.executions) != wantExecutions {
 				t.Fatal("cancelling Continue lost the assignment, repeated the watch, or kept old locals")

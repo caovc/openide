@@ -72,6 +72,7 @@ func (a *App) applyDebugGutter(p *project, d *document) {
 	}
 	session := p.debug.activeSession()
 	edited := session.sourceEdited(d)
+	ambiguous := !edited && session.ambiguousSource(d.path) != ""
 	var reports map[int64]core.DebugBreakpoint
 	if session != nil && !edited {
 		reports = session.bindings.reports[d.path]
@@ -81,6 +82,9 @@ func (a *App) applyDebugGutter(p *project, d *document) {
 		status := editorview.BreakpointSet
 		if !disabled && (session != nil || d.languageID == "r") {
 			status = debugBreakpointMark(reports[point.line])
+			if ambiguous {
+				status = editorview.BreakpointRejected
+			}
 		}
 		g.next = append(g.next, editorview.Breakpoint{
 			Line:        int(point.line - 1),

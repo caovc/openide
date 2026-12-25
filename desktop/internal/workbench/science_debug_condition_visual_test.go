@@ -482,6 +482,71 @@ cat("second=", calc(8), "\n", sep = "")
 	finish("27", "36")
 }
 
+func TestVisualScienceDebugRConflictingSourcePaths(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	// Ark 0.1.252 would instrument fit() with the inactive file's
+	// breakpoint, then report its stack path as "src name.R".
+	plain := openAgentContextFile(t, h, "src name.R", "other <- function(x) {\n  v <- x - 1\n  v * 8\n}\n")
+	const other = "src%20name.R"
+	if err := os.WriteFile(filepath.Join(p.root, other), []byte("fit <- function(x) {\n  v <- x + 1\n  v * 3\n}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	caller := openAgentContextFile(t, h, "run.R", "source(\"src%20name.R\")\nanswer <- fit(7)\ncat(\"actual=\", answer, \"\\n\", sep = \"\")\n")
+	d := &p.debug
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	a.openToolWindow(itemDebug)
+	wait("the R adapter and caller", func() bool {
+		server, ok := a.semanticServer(caller)
+		return d.loaded && ok && server.isReady() && caller.sync.opened
+	})
+	a.toggleBreakpointAt(p, plain.path, 3)
+	a.toggleBreakpointAt(p, caller.path, 3)
+	if !a.debugScienceFile(p, caller) {
+		t.Fatal("could not start R debugging")
+	}
+	wait("only the caller's real breakpoint", func() bool {
+		s := d.activeSession()
+		if s == nil || d.state != "paused" || len(d.frames) == 0 {
+			return false
+		}
+		if d.frames[0].SourcePath == plain.path {
+			t.Fatal("the unsourced sibling was reported as executing")
+		}
+		return caller.debugGutter.execution == 2 && s.bindings.reports[caller.path][3].Verified
+	})
+	message := a.ambiguousSourceMessage(other)
+	if status, _ := a.breakpointStatus(p, plain.path, d.breakpoints[plain.path][0]); status != message ||
+		!strings.Contains(strings.Join(d.output, "\n"), message) || plain.debugGutter.executionSet && plain.debugGutter.execution >= 0 {
+		t.Fatalf("missing collision diagnostic for the unsourced sibling: %q", status)
+	}
+	clickPausedDebugControl(t, h, h.shared("native.viewBreakpoints"))
+	wait("the conflicting file in the breakpoint list", func() bool { return h.showsWrapped(message) || h.showsFitted(message) })
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-source-conflict.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.key(gfx.KeyEscape)
+	a.continueDebug(p)
+	wait("the original source to finish", func() bool { return d.activeSession() == nil })
+	if !strings.Contains(strings.Join(d.output, ""), "actual=24") || len(d.breakpoints[plain.path]) != 1 {
+		t.Fatal("the guard changed the script or dropped the requested breakpoint")
+	}
+}
+
 // Ark resolves source() relative to the physical project, whereas the
 // editor deliberately keeps the workspace path the user chose.
 func TestVisualScienceDebugRLinkedProject(t *testing.T) {

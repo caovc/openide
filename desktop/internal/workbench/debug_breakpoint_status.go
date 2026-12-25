@@ -212,7 +212,7 @@ func (s *debugSession) reportBreakpoint(p *project, report *core.DebugBreakpoint
 	path, line := report.SourcePath, *report.RequestedLine
 	points := p.debug.breakpoints[path]
 	at, found := breakpointIndex(points, line)
-	if !found || points[at].disabled || s.sourcePathEdited(p, path) {
+	if !found || points[at].disabled || s.sourcePathEdited(p, path) || s.ambiguousSource(path) != "" {
 		return
 	}
 	if s.bindings.reports == nil {
@@ -312,11 +312,17 @@ func (a *App) breakpointStatus(p *project, path string, point debugBreakpoint) (
 	if s.sourcePathEdited(p, path) {
 		return i18n.Shared(lang, "desktop.debug.breakpoint.changed"), a.colors.Warning
 	}
+	if other := s.ambiguousSource(path); other != "" {
+		return a.ambiguousSourceMessage(other), a.colors.Warning
+	}
 	b := s.bindings.reports[path][point.line]
 	switch debugBreakpointMark(b) {
 	case editorview.BreakpointRejected:
 		return b.Message, a.colors.Warning
 	case editorview.BreakpointPending:
+		if s.adapterID == integrations.R.DebugAdapterID && scienceDebugURIName(path) != path {
+			return i18n.Shared(lang, "desktop.science.debug.pathPending"), a.colors.Warning
+		}
 		return i18n.Shared(lang, "desktop.debug.breakpoint.pending"), a.colors.Subtle
 	}
 	if b.Line != nil && *b.Line > 0 && *b.Line != point.line {
