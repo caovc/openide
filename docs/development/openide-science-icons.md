@@ -321,6 +321,8 @@ icon_examples <- list(
 | PLOT-11 | 更多操作 | `Ellipsis` | 窄栏收纳缩放、适配、编辑区查看和移除动作。 |
 | PLOT-12 | 刷新网页 | `RefreshCw` | 重新加载当前 HTML 预览。 |
 | PLOT-13 | 外部浏览器 | `ExternalLink` | 在系统浏览器打开当前组件。R 网页组件使用临时本机地址，清除记录或停止会话后失效。 |
+| PLOT-14 | 回看交互结果 | `AppWindow` | 从单元格重新打开对应的交互结果。若来自其他会话，提示将切换到哪个会话。 |
+| PLOT-15 | 用浏览器打开单元格结果 | `ExternalLink` | 在系统浏览器打开当前会话中此单元格的组件，不执行单元格代码。 |
 
 [图表和网页](../../desktop/internal/workbench/science_viewers_view.go) · [导出](../../desktop/internal/workbench/science_plot_export.go)
 

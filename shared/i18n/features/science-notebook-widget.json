@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.notebookWidget.label",
+      "description": "Interactive output [{count}]",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string"
+      }
+    },
+    {
+      "id": "desktop.science.notebookWidget.show",
+      "description": "Open in Viewer",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.notebookWidget.browser",
+      "description": "Open widget in external browser",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.notebookWidget.switch",
+      "description": "Switch to {session} and open in Viewer",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "session": "string"
+      }
+    },
+    {
+      "id": "desktop.science.notebookWidget.expired",
+      "description": "This output expired. Run the cell again.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.notebookWidget.notice",
+      "description": "Interactive R widget. Run this cell in a trusted session to view it.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.notebookWidget.label": "Interactive output [{count}]",
+      "desktop.science.notebookWidget.show": "Open in Viewer",
+      "desktop.science.notebookWidget.browser": "Open widget in external browser",
+      "desktop.science.notebookWidget.switch": "Switch to {session} and open in Viewer",
+      "desktop.science.notebookWidget.expired": "This output expired. Run the cell again.",
+      "desktop.science.notebookWidget.notice": "Interactive R widget. Run this cell in a trusted session to view it."
+    },
+    "zh-CN": {
+      "desktop.science.notebookWidget.label": "交互结果 [{count}]",
+      "desktop.science.notebookWidget.show": "在查看器中打开",
+      "desktop.science.notebookWidget.browser": "在外部浏览器中打开交互结果",
+      "desktop.science.notebookWidget.switch": "切换到 {session} 并在查看器中打开",
+      "desktop.science.notebookWidget.expired": "交互结果已过期，请重新运行单元格。",
+      "desktop.science.notebookWidget.notice": "这是 R 交互组件。在可信的会话中运行此单元格即可查看。"
+    }
+  }
+}

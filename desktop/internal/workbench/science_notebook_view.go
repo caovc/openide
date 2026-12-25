@@ -217,6 +217,9 @@ func (a *App) notebookCell(c ui.C, p *project, d *document, v *scienceNotebook) 
 	if cell.Kind == "markdown" && v.markdown.enabled {
 		a.drawNotebookMarkdown(c, p, d, v)
 	}
+	if widget, ok := v.widgets[v.index]; ok {
+		a.notebookWidgetBar(c, p, d, v, widget)
+	}
 	if v.output.hasOutput() {
 		ui.Row(c).FillWidth().Height(1).Shrink(0).Background(a.colors.Line)
 		title := i18n.SharedFormat(lang, "desktop.science.notebook.output", map[string]string{"count": strconv.Itoa(cell.Count)})

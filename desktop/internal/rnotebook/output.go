@@ -122,18 +122,19 @@ func readOutputs(src string) ([]Output, error) {
 type Result struct {
 	Count       int
 	Text, Error string
+	DisplayText string // A passive text/plain alternative for other notebook readers.
 	Images      [][]byte
 }
 
 func (result Result) encode() (string, error) {
-	if result.Count <= 0 || len(result.Text)+len(result.Error) > MaxText || len(result.Images) > MaxOutputs-2 {
+	if result.Count <= 0 || len(result.Text)+len(result.Error)+len(result.DisplayText) > MaxText || len(result.Images) > MaxOutputs-2 {
 		return "", ErrLimit
 	}
 	items := make([]map[string]any, 0, len(result.Images)+2)
 	if result.Text != "" {
 		items = append(items, map[string]any{"output_type": "stream", "name": "stdout", "text": result.Text})
 	}
-	size := len(result.Text) + len(result.Error)
+	size := len(result.Text) + len(result.Error) + len(result.DisplayText)
 	pixels := 0
 	for _, image := range result.Images {
 		picture, err := decodePNG(image)
@@ -152,6 +153,12 @@ func (result Result) encode() (string, error) {
 	}
 	if result.Error != "" {
 		items = append(items, map[string]any{"output_type": "error", "ename": "Error", "evalue": result.Error, "traceback": []string{result.Error}})
+	}
+	if result.DisplayText != "" {
+		items = append(items, map[string]any{"output_type": "display_data", "metadata": struct{}{}, "data": map[string]string{"text/plain": result.DisplayText}})
+	}
+	if len(items) > MaxOutputs {
+		return "", ErrLimit
 	}
 	data, err := json.Marshal(items)
 	return string(data), err

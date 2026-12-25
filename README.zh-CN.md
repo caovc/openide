@@ -85,7 +85,7 @@ CSV、TSV 支持导出选区，或从 **… → 导出全部结果** 保留当�
 
 - 用 `# %%` 或 `# +` 划分 R 脚本单元。从工具栏运行当前单元、运行上方单元，或者在 `# 导入数据 ----` 这样的章节间跳转。
 - 在 `.Rmd` 和 `.qmd` 文档中单独或批量执行 R 代码块。结束围栏旁显示结果摘要，完整文本和图表可在输出区查看。R Markdown 默认沿用活动控制台，Quarto 默认启动文档专属会话。从 HTML 预览旁的下拉箭头选择 Word 或 PDF，渲染完成后另存。窄窗口中从更多菜单进入。渲染会执行文档代码，需要 `rmarkdown` 配合 Pandoc 或 Quarto。PDF 还需要 LaTeX。可试用 [R Markdown](./docs/development/openide-report-demo.Rmd) 或 [Quarto](./docs/development/openide-report-demo.qmd) 示例。
-- 试用 [R 笔记本](./docs/development/openide-notebook-demo.ipynb)。按 Ctrl+Enter（macOS 为 ⌘Enter）运行并留在当前单元，Shift+Enter 运行后前进。可切换单元编辑器和 JSON 源码。Markdown 在本机预览，打开文件时不会执行已保存的活动内容。
+- 试用 [R 笔记本](./docs/development/openide-notebook-demo.ipynb)。按 Ctrl+Enter（macOS 为 ⌘Enter）运行并留在当前单元，Shift+Enter 运行后前进。可切换单元编辑器和 JSON 源码。Markdown 在本机预览，打开文件时不会执行已保存的活动内容。安装 DT 后，运行 `DT::datatable(head(iris))` 体验交互表格。会话和查看器历史仍有效时，可从单元格回看或用浏览器打开。保存笔记本时，交互组件只保留文字说明。
 
 ## 从源码启动
 

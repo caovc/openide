@@ -243,3 +243,25 @@ func TestInsertedCellKeepsMinorVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestInteractiveOutputKeepsOnlyPassiveText(t *testing.T) {
+	const notice = "R 交互组件"
+	book := must(t, testNotebook)
+	result := Result{Count: 5, Text: "done\n", DisplayText: notice}
+	edits, err := book.Results(1, &result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded := apply(t, testNotebook, edits...)
+	if !strings.Contains(encoded, "\"text/plain\"") || strings.Contains(encoded, "text/html") {
+		t.Fatal("unexpected widget representation")
+	}
+	got := must(t, encoded).Cells[1]
+	if got.Count != 5 || len(got.Outputs) != 2 || got.Outputs[0].Text != "done\n" || got.Outputs[1] != (Output{Text: notice}) {
+		t.Fatalf("passive result: %#v", got.Outputs)
+	}
+	result.Text = strings.Repeat("v", MaxText)
+	if _, err = book.Results(1, &result); !errors.Is(err, ErrLimit) {
+		t.Fatalf("notice bypassed text budget: %v", err)
+	}
+}

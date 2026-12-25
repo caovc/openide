@@ -40,15 +40,26 @@ func (a *App) setScienceWidget(p *project, path string) {
 }
 
 func (v *scienceViewers) addWidget(path string) {
+	v.recordWidget(path, true)
+}
+
+func (v *scienceViewers) recordWidget(path string, show bool) {
 	if len(v.widgetPaths) == scienceWidgetLimit {
 		oldest := v.widgetPaths[0]
 		v.widgetPaths = slices.Delete(v.widgetPaths, 0, 1)
+		if v.widgetIndex > 0 {
+			v.widgetIndex--
+		} else if !show && v.widgetPreview != nil {
+			v.selectWidget(0)
+		}
 		if oldest != path && !slices.Contains(v.widgetPaths, oldest) {
 			v.closeWidgetBrowser(oldest)
 		}
 	}
 	v.widgetPaths = append(v.widgetPaths, path)
-	v.selectWidget(len(v.widgetPaths) - 1)
+	if show {
+		v.selectWidget(len(v.widgetPaths) - 1)
+	}
 }
 
 func (v *scienceViewers) selectWidget(index int) {

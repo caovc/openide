@@ -631,6 +631,8 @@ func (a *App) deliverScienceResult(p *project, client *datasession.Client, req d
 	if req.NotebookToken != 0 {
 		// Save the full reply, even if the console was cleared during the run.
 		defer a.receiveNotebook(p, client, req, reply, err)
+		// Only publish a live widget after the cell revision is accepted.
+		reply.Widget = ""
 	}
 	// A final successful frame and an exit can race. In that case present
 	// the result before retiring the now-idle kernel.

@@ -24,6 +24,7 @@ type notebookExecution struct {
 	index, revision, count   int
 	path                     string
 	advance, all             bool
+	widgetNotice             string
 	pending                  func(*App)
 }
 
@@ -157,7 +158,7 @@ func (run *notebookExecution) current(p *project, v *scienceNotebook) bool {
 // Validation and all image/file work stay off the render thread. Use only
 // local plot files accepted by the session client, never notebook paths.
 func (run *notebookExecution) results(ctx context.Context, src rope.Rope, reply datasession.Response) ([]rnotebook.Edit, *rnotebook.Book, error) {
-	result := rnotebook.Result{Count: run.count, Text: reply.Output, Error: reply.Error}
+	result := rnotebook.Result{Count: run.count, Text: reply.Output, Error: reply.Error, DisplayText: run.widgetNotice}
 	if len(reply.Plots) > rnotebook.MaxOutputs-2 {
 		return nil, nil, rnotebook.ErrLimit
 	}
@@ -213,6 +214,9 @@ func (a *App) receiveNotebook(p *project, client *datasession.Client, req datase
 	} else if !reply.OK && reply.Error == "" {
 		reply.Error = i18n.Shared(a.language(), "desktop.science.notebook.failed")
 	}
+	if reply.Widget != "" && reply.OK && !reply.Interrupted && reply.Error == "" {
+		run.widgetNotice = i18n.Shared(a.language(), "desktop.science.notebookWidget.notice")
+	}
 	snapshot := d.view.TextSnapshot()
 	a.background(p, 0, func(ctx context.Context) func(*App) {
 		edits, book, err := run.results(ctx, snapshot, reply)
@@ -237,11 +241,11 @@ func (a *App) receiveNotebook(p *project, client *datasession.Client, req datase
 			}
 			v.book, v.revision = book, d.view.Revision()
 			delete(v.stale, run.index)
+			a.commitNotebookWidget(p, v, run, reply)
 			if v.index != run.index {
 				return
 			}
-			v.output.clear()
-			v.output.setNotebookOutputs(a.language(), book.Cells[run.index].Outputs)
+			v.setCellOutputs(a.language())
 			// Background completion may save this cell, never start another
 			// one or steal focus after switching documents or consoles.
 			if !reply.OK || reply.Interrupted || reply.Error != "" || a.selectedEditorDocument() != d ||

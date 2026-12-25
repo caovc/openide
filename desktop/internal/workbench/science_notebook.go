@@ -35,6 +35,8 @@ type scienceNotebook struct {
 	colors                             *scienceConsoleHighlight
 	output                             scienceCellOutput
 	stale                              map[int]bool
+	widgets                            map[int]notebookWidget
+	widgetRevision                     int
 	run                                *notebookExecution
 }
 
@@ -53,6 +55,7 @@ func (v *scienceNotebook) close() {
 	}
 	v.stopColoring()
 	v.output.clear()
+	v.widgets = nil
 	v.run = nil
 }
 
@@ -91,7 +94,7 @@ func (v *scienceNotebook) showCell(lang i18n.Language, index int, focus bool) {
 	cell := v.book.Cells[index]
 	v.editor.SetText(cell.Source)
 	v.editor.GetEditor().ClearHistory()
-	v.output.setNotebookOutputs(lang, cell.Outputs)
+	v.setCellOutputs(lang)
 }
 
 // Large JSON and base64 values are only parsed on a worker. Switching off
@@ -116,6 +119,11 @@ func (a *App) readNotebook(p *project, d *document, v *scienceNotebook) {
 	v.menu, v.remove = false, false
 	revision := d.view.Revision()
 	v.revision = revision
+	// An external reload, raw JSON edit or undo may replace a cell with
+	// an identical-looking one. Never reconstruct live links from disk.
+	if v.widgetRevision != revision {
+		v.widgets = nil
+	}
 	snapshot := d.view.TextSnapshot()
 	v.empty = snapshot.Len() == 0
 	if v.empty {
@@ -223,6 +231,11 @@ func (a *App) flushNotebook(p *project, d *document, v *scienceNotebook) bool {
 		return false
 	}
 	v.book, v.revision = book, d.view.Revision()
+	v.widgetRevision = v.revision
+	if _, ok := v.widgets[v.index]; ok {
+		delete(v.widgets, v.index)
+		v.setCellOutputs(a.language())
+	}
 	if len(cell.Outputs) > 0 {
 		if v.stale == nil {
 			v.stale = map[int]bool{}
@@ -299,9 +312,22 @@ func (a *App) editNotebook(p *project, d *document, v *scienceNotebook, kind not
 		a.notifyError(i18n.Shared(a.language(), "desktop.science.notebook.editLimit"))
 		return
 	}
-	// Keep stale output markers attached to their own cells after a move.
-	updated := make(map[int]bool, len(v.stale))
-	for k := range v.stale {
+	// Stale flags and live results must follow exactly the same permutation.
+	v.stale = moveNotebookValues(v.stale, kind, i, next)
+	v.widgets = moveNotebookValues(v.widgets, kind, i, next)
+	v.widgetRevision = d.view.Revision()
+	v.book = nil // the remapped markers already refer to the new order
+	v.revision = -1
+	v.index, v.focus = next, true
+	a.readNotebook(p, d, v)
+}
+
+func moveNotebookValues[T any](items map[int]T, kind notebookAction, i, next int) map[int]T {
+	if len(items) == 0 {
+		return nil
+	}
+	updated := make(map[int]T, len(items))
+	for k, value := range items {
 		switch kind {
 		case notebookCode, notebookMarkdown:
 			if k >= next {
@@ -326,13 +352,9 @@ func (a *App) editNotebook(p *project, d *document, v *scienceNotebook, kind not
 				continue
 			}
 		}
-		updated[k] = true
+		updated[k] = value
 	}
-	v.stale = updated
-	v.book = nil // the remapped markers already refer to the new order
-	v.revision = -1
-	v.index, v.focus = next, true
-	a.readNotebook(p, d, v)
+	return updated
 }
 
 // Only handle notebook chords on the native cell input. The JSON editor,
