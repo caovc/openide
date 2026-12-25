@@ -170,8 +170,20 @@ func (a *App) showScienceSignature(c ui.C, field ui.Box, sig *consoleSignature) 
 			HitWith(ui.ID(c.Part("signature-card")), title, gfx.HitOptions{Role: gfx.RoleGroup, SkipFocus: true}).
 			Children(func() {
 				ui.Text(c, i18n.Shared(lang, "desktop.science.console.signature.help")).FontSize(11).Color(a.colors.Subtle)
-				if sig.highlighted == "" {
+				// A long default or identifier may consume the whole line. Give
+				// it a wrapping row while keeping the function name in view.
+				const activePadding, contextWidth = 3, 64
+				inlineRoom := width - 2*(spec.Padding+activePadding) - contextWidth
+				wide := sig.highlighted != "" && c.Canvas().TextWidthStyle(sig.highlighted, gfx.TextStyle{
+					Mono: true, Size: 12, Weight: gfx.WeightBold,
+				}) > inlineRoom
+				if sig.highlighted == "" || wide {
 					ui.Text(c, sig.label).Mono().FillWidth().Ellipsis().EllipsisTooltip(true).FontSize(12).Color(a.colors.Text)
+					if wide {
+						ui.Text(c.Part("active-param"), sig.highlighted).Mono().FillWidth().FontSize(12).Weight(gfx.WeightBold).
+							Color(a.colors.Text).PadX(activePadding).PadY(1).Radius(3).Background(a.colors.Active).
+							LineHeight(17).MaxLines(3).EllipsisTooltip(true)
+					}
 				} else {
 					ui.Row(c).FillWidth().Items(ui.Center).Gap(0).Clip().Children(func() {
 						a.drawSignatureParameter(c, sig.prefix, sig.highlighted, sig.suffix)

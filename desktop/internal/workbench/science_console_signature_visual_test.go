@@ -5,11 +5,13 @@ package workbench
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
 
+	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
 )
@@ -88,6 +90,48 @@ func TestVisualScienceConsoleSignatureArk(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := window.Screenshot(filepath.Join(dir, "science-console-signature-ark.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Exercise a live, undocumented function whose usage line exceeds both
+	// the console preview and a narrow popover. Never submit the call draft.
+	if err := h.driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
+	const amount = "projected_net_amount_after_tax_and_quarterly_adjustments_for_the_current_year"
+	params := []string{"x", amount + " = FALSE"}
+	for i := range 56 {
+		params = append(params, "amount_"+strconv.Itoa(i)+" = 0")
+	}
+	a.sendScience(p, datasession.Request{Op: "execute", Code: "score <- function(" + strings.Join(params, ", ") + ") x"})
+	awaitStateWithin(t, h, 20*time.Second, "a long user function in the attached R session", func() bool { return !s.busy })
+	if err := window.Resize(680, 560); err != nil {
+		t.Fatal(err)
+	}
+	pump()
+	pt = center(h.pageHit(h.shared("desktop.science.panels.input")).Bounds)
+	if err := h.driver.Click(pt.X, pt.Y); err != nil {
+		t.Fatal(err)
+	}
+	pump()
+	history, console = len(v.history), s.console
+	before := "score('数据', "
+	call := before + "TRUE)"
+	place(call, before)
+	if ok, err := h.driver.ShortcutChord(primaryModifier(), 'p'); err != nil || !ok {
+		t.Fatalf("parameter info shortcut for a long signature handled=%t, err=%v", ok, err)
+	}
+	sig := &v.suggestions.signature
+	awaitStateWithin(t, h, 15*time.Second, "long Ark signature", func() bool { return sig.pending == nil })
+	pump()
+	if !sig.shown || !strings.HasPrefix(sig.label, "score(") || !strings.Contains(sig.label, "…") ||
+		sig.highlighted != amount+" = FALSE" || !h.shows(sig.highlighted) ||
+		v.prompt.Text() != call || len(v.history) != history || s.client != client || s.console != console {
+		t.Fatalf("long signature lost the active argument or changed the console: usage=%q active=%q", sig.label, sig.highlighted)
+	}
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := window.Screenshot(filepath.Join(dir, "science-console-signature-long.png")); err != nil {
 			t.Fatal(err)
 		}
 	}

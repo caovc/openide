@@ -54,6 +54,51 @@ func TestScienceConsoleSignatureParameterDocs(t *testing.T) {
 	}
 }
 
+func TestScienceConsoleSignatureKeepsActiveArgument(t *testing.T) {
+	const target = "目标值 = FALSE"
+	long := strings.Repeat("测量, ", 160)
+	for _, tc := range []struct {
+		name, prefix, parameter, suffix, label string
+	}{
+		{"multiline", "  demo::f(数据,\r\n", "目标值 =\nFALSE", ",\n...)\n", "demo::f(数据, 目标值 = FALSE, ...)"},
+		{"early", "demo::f(", target, ", " + long + "...)", ""},
+		{"middle", "demo::f(" + long, target, ", " + long + "...)", ""},
+		{"late", "demo::f(" + long, target, ")", ""},
+		{"large default", "demo::f(", "目标值 = " + strings.Repeat("列", 600), ")", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			active, start, end := 0, len(tc.prefix), len(tc.prefix)+len(tc.parameter)
+			doc := "Definition of the active argument."
+			sig := core.PluginSemanticSignatureInfo{
+				Label:      tc.prefix + tc.parameter + tc.suffix,
+				Parameters: []core.PluginSemanticParameterInfo{{ByteStart: &start, ByteEnd: &end, Documentation: &doc}},
+			}
+			help := &core.PluginSemanticSignatureHelp{ActiveParameter: &active, Signatures: []core.PluginSemanticSignatureInfo{sig}}
+			d, ok := consoleSignatureText(help)
+			if !ok || !utf8.ValidString(d.label) || utf8.RuneCountInString(d.label) > consoleSignatureLimit ||
+				!strings.HasPrefix(d.prefix, "demo::f(") || d.prefix+d.highlighted+d.suffix != d.label ||
+				d.candidateHelp() != d.highlighted+" · "+doc || d.parameterDoc != doc {
+				t.Fatalf("invalid display or missing parameter help: %+v", d)
+			}
+			if tc.label != "" && d.label != tc.label || tc.label == "" && !strings.Contains(d.label, "…") {
+				t.Fatalf("wrong normalization or truncation: %q", d.label)
+			}
+			if tc.name == "large default" {
+				if !strings.HasPrefix(d.highlighted, "目标值 = 列") || !strings.HasSuffix(d.highlighted, "…") || d.suffix != ")" {
+					t.Fatalf("lost argument name or closing paren: %q", d.label)
+				}
+			} else if d.highlighted != target {
+				t.Fatalf("active argument = %q, want %q", d.highlighted, target)
+			}
+			help.ActiveParameter = nil
+			d, _ = consoleSignatureText(help)
+			if d.highlighted != "" || d.parameterDoc != "" || d.label != truncateDisplayText(sig.Label, consoleSignatureLimit) {
+				t.Fatal("usage without a selected parameter must retain the ordinary leading preview")
+			}
+		})
+	}
+}
+
 func TestScienceConsoleSignatureShortcut(t *testing.T) {
 	h, k, server := fakeConsoleArk(t)
 	a, s := h.app, &h.app.project.science
