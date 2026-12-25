@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -21,27 +20,11 @@ import (
 // with its owning console, unlike a saved htmlwidget or a browser history item.
 type scienceShiny struct {
 	path, address string
-}
-
-// Accept only a complete line from our explicitly requested loopback run.
-// Output is never an instruction to open a browser. The user must click Open.
-func scienceShinyOrigin(output string) string {
-	const prefix = "Listening on http://127.0.0.1:"
-	for {
-		line, rest, ok := strings.Cut(output, "\n")
-		if !ok {
-			return ""
-		}
-		output = rest
-		port, ok := strings.CutPrefix(strings.TrimSuffix(line, "\r"), prefix)
-		if !ok || len(port) == 0 || len(port) > 5 || port[0] == '0' {
-			continue
-		}
-		n, err := strconv.ParseUint(port, 10, 16)
-		if err == nil && n >= 1024 && strconv.FormatUint(n, 10) == port {
-			return "http://127.0.0.1:" + port + "/"
-		}
-	}
+	trust         uint64
+	ctx           context.Context
+	end           context.CancelFunc
+	page          *scienceShinyPage
+	failed        bool
 }
 
 func scienceShinyScript(p *project, d *document) string {
@@ -118,13 +101,7 @@ func scienceShinyCommand(root, relative string) (string, bool) {
 	if !utf8.ValidString(target) || strings.IndexFunc(target, unicode.IsControl) >= 0 {
 		return "", false
 	}
-	arg := strconv.Quote(filepath.ToSlash(target))
-	if pair {
-		// Passing a string directly misidentifies directories ending in .R.
-		arg = "shiny::shinyAppDir(" + arg + ")"
-	}
-	code := "shiny::runApp(" + arg + ", host = \"127.0.0.1\", port = NULL, launch.browser = FALSE, quiet = FALSE)"
-	return code, true
+	return datasession.ShinyCommand(target, pair), true
 }
 
 func (a *App) startScienceShiny(p *project, d *document) {
@@ -173,11 +150,14 @@ func (a *App) startScienceShiny(p *project, d *document) {
 					a.notifyError(i18n.Shared(a.language(), "desktop.science.shiny.invalid"))
 					return
 				}
-				a.sendScience(p, datasession.Request{Op: "execute", Code: code})
-				if live := p.science.live; live != nil {
-					live.shiny = &scienceShiny{path: relative}
-					a.openToolWindow(itemScienceViewer)
+				run := &scienceShiny{path: relative, trust: trust}
+				run.ctx, run.end = context.WithCancel(p.ctx)
+				a.sendScienceSubmission(p, datasession.Request{Op: "execute", Code: code}, nil, run)
+				if live := p.science.live; live == nil || live.shiny != run {
+					run.end()
+					return
 				}
+				a.openToolWindow(itemScienceViewer)
 			}
 		})
 	})
@@ -221,14 +201,24 @@ func (a *App) scienceShinyToolbar(c ui.C, p *project) bool {
 			}
 			return
 		}
+		ready := a.shinyAvailable(p, run)
+		if run.page != nil {
+			if a.runToolButton(c.Part("hide"), i18n.Shared(lang, "desktop.science.shiny.hide"), icons.X, a.colors.Text, false) {
+				c.After(live.closeShinyPage)
+			}
+		} else if a.shinyPreviewOffered() {
+			if a.runToolButton(c.Part("preview"), i18n.Shared(lang, "desktop.science.shiny.preview"), icons.Monitor, a.colors.Accent, !ready) {
+				c.After(func() { a.openShinyPage(p, run) })
+			}
+		}
 		open := i18n.Shared(lang, "desktop.science.shiny.open")
 		hint := open
 		if run.address != "" {
 			hint += " · " + run.address
 		}
-		if a.runToolButtonWithHint(c.Part("open"), open, hint, icons.ExternalLink, a.colors.Accent, run.address == "" || s.interrupting) {
+		if a.runToolButtonWithHint(c.Part("open"), open, hint, icons.ExternalLink, a.colors.Accent, !ready) {
 			c.After(func() {
-				if a.project == p && p.trust.allowed() && s.live == live && s.busy && !s.interrupting && run.address != "" {
+				if a.shinyAvailable(p, run) {
 					a.launchWidgetBrowser(run.address)
 				}
 			})

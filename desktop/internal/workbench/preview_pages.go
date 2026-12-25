@@ -136,6 +136,12 @@ func (a *App) openPreviewPage(config webpreview.Config, alive func() bool) *prev
 	}
 	view, err := open(config)
 	if err != nil {
+		if config.Page == webpreview.ShinyPage {
+			// The engine may not support a mandatory proxy. Keep other
+			// previews available and offer this app in the system browser.
+			a.operationFailed("web_preview_shiny", err)
+			return nil
+		}
 		if config.Page == webpreview.SitePage {
 			a.previews.siteFailed = true
 		} else {

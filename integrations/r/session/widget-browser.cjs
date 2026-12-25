@@ -119,25 +119,27 @@ const checks = { dt: dataTable, plotly: scatter, ggplotly: scatter, dygraphs: ti
 
 // Shiny needs a live WebSocket. Allow only the captured app's origin for
 // both transports and do not relax the static-widget checks below.
-async function shiny(browser, kind, url) {
+async function shiny(browser, kind, url, embedded) {
   const context = await browser.newContext({
     viewport: { width: 840, height: 580 }, locale: "zh-CN", serviceWorkers: "block",
   });
   context.setDefaultTimeout(12000);
   const errors = [];
-  await context.route("**/*", route => {
-    if (new URL(route.request().url()).origin === url.origin) return route.continue();
-    errors.push("Unexpected HTTP origin");
-    return route.abort();
-  });
-  await context.routeWebSocket(/.*/, socket => {
-    if (new URL(socket.url()).origin === "ws://" + url.host) {
-      socket.connectToServer();
-    } else {
-      errors.push("Unexpected WebSocket origin");
-      return socket.close();
-    }
-  });
+  if (!embedded) {
+    await context.route("**/*", route => {
+      if (new URL(route.request().url()).origin === url.origin) return route.continue();
+      errors.push("Unexpected HTTP origin");
+      return route.abort();
+    });
+    await context.routeWebSocket(/.*/, socket => {
+      if (new URL(socket.url()).origin === "ws://" + url.host) {
+        socket.connectToServer();
+      } else {
+        errors.push("Unexpected WebSocket origin");
+        return socket.close();
+      }
+    });
+  }
   const page = await context.newPage();
   page.on("pageerror", error => errors.push(error.message));
   const response = await page.goto(url.href, { waitUntil: "load" });
@@ -226,17 +228,26 @@ async function main() {
   const live = kind === "shiny-demo" || kind === "shiny-hello";
   assert.ok(process.argv.length === 4 && (live || Object.hasOwn(checks, kind)), "Expected a widget kind and loopback URL");
   const url = new URL(input);
-  assert.ok(url.protocol === "http:" && url.hostname === "127.0.0.1" && Number(url.port) > 0 &&
-    !url.username && !url.password, "Expected an HTTP widget on a loopback port");
+  const proxy = process.env.OPENIDE_TEST_SHINY_PROXY;
+  const args = ["--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"];
+  if (proxy) {
+    assert.ok(live && /^127\.0\.0\.1:[1-9][0-9]{3,4}$/.test(proxy) &&
+      /^http:\/\/shiny-[a-f0-9]{32}\.invalid\/$/.test(input), "Expected an isolated Shiny page");
+    args.push("--proxy-server=socks5://" + proxy, "--proxy-bypass-list=<-loopback>",
+      "--force-webrtc-ip-handling-policy=disable_non_proxied_udp");
+  } else {
+    assert.ok(url.protocol === "http:" && url.hostname === "127.0.0.1" && Number(url.port) > 0 &&
+      !url.username && !url.password, "Expected an HTTP widget on a loopback port");
+  }
   const browser = await chromium.launch({
     headless: true, timeout: 10000, executablePath: process.env.OPENIDE_TEST_CHROMIUM || undefined,
-    args: ["--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
+    args,
   });
   let timer;
   try {
     console.log("Chromium", browser.version(), kind);
     await Promise.race([
-      live ? shiny(browser, kind, url) : verify(browser, kind, url),
+      live ? shiny(browser, kind, url, Boolean(proxy)) : verify(browser, kind, url),
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Widget check timed out")), 25000); }),
     ]);
     console.log(kind, "PASS");

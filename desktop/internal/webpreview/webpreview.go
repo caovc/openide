@@ -1,6 +1,6 @@
 // Package webpreview opens the pages the editor area shows in a web view: the rendered page of a
 // Markdown file, the viewer of an image or an SVG file, a PDF document, and an HTML file with its
-// site (site.go).
+// site (site.go). A running Shiny app has a separate, one-use route (shiny_page.go).
 //
 // The pages and the scripts they use are embedded in the application and served through the
 // "lithe-preview" scheme, one scheme server per page. What a page is served of the user's files
@@ -128,8 +128,10 @@ type Message struct {
 type Config struct {
 	// Host opens the web view.
 	Host *app.WebHost
-	// Page is MarkdownPage, ImagePage, PDFPage or SitePage.
+	// Page is MarkdownPage, ImagePage, PDFPage, SitePage or ShinyPage.
 	Page string
+	// Shiny grants one window access to one running app for this execution.
+	Shiny *ShinySite
 	// File is the file a viewer shows: an image for ImagePage without a document, a PDF for
 	// PDFPage. FileLimit bounds what is read of it.
 	File      string
@@ -179,7 +181,7 @@ func Open(config Config) (*Page, error) {
 		return nil, errors.New("webpreview: no web host")
 	}
 	switch config.Page {
-	case MarkdownPage, ImagePage, PDFPage, SitePage:
+	case MarkdownPage, ImagePage, PDFPage, SitePage, ShinyPage:
 	default:
 		return nil, errors.New("webpreview: unknown page " + config.Page)
 	}
@@ -201,9 +203,17 @@ func Open(config Config) (*Page, error) {
 		web.OnLoad = p.siteLoaded
 		web.Ephemeral = true
 	}
+	if config.Page == ShinyPage {
+		var err error
+		web, err = p.shinyWeb()
+		if err != nil {
+			cancel()
+			return nil, err
+		}
+	}
 	view, err := config.Host.Open(web)
 	if err != nil {
-		cancel()
+		p.cancel()
 		return nil, err
 	}
 	p.view = view

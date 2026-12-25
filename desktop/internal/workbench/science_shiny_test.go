@@ -7,17 +7,6 @@ import (
 	"testing"
 )
 
-func TestScienceShinyOrigin(t *testing.T) {
-	for _, value := range []string{"http://127.0.0.1:5555", "http://127.0.0.1:80\n", "https://127.0.0.1:5555\n", "http://127.0.0.1:65536\n", "http://127.0.0.1:5678@other\n", "http://localhost:5123\n", "http://127.0.0.1:5123/?x\n"} {
-		if scienceShinyOrigin("Listening on "+value) != "" {
-			t.Fatal("unexpected accepted location", value)
-		}
-	}
-	if got := scienceShinyOrigin("Starting…\nListening on http://127.0.0.1:5555\r\nmore"); got != "http://127.0.0.1:5555/" {
-		t.Fatalf("origin %q", got)
-	}
-}
-
 func TestScienceShinyScript(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range []string{"app.R", "notes.R", "ui.R", "server.R"} {

@@ -39,6 +39,9 @@ func (s *scienceState) displayConsole() string {
 }
 
 func (live *scienceRExecution) finish(final string, failed bool) string {
+	if live.shiny != nil {
+		live.closeShinyPage()
+	}
 	if failed && final == "" {
 		final = live.latest
 	}
@@ -46,9 +49,6 @@ func (live *scienceRExecution) finish(final string, failed bool) string {
 }
 
 func (live *scienceRExecution) show(s *scienceState, snapshot, omitted string) {
-	if live.shiny != nil && live.shiny.address == "" {
-		live.shiny.address = scienceShinyOrigin(snapshot)
-	}
 	live.latest = snapshot
 	live.preview = s.console
 	scienceAppend(&live.preview, strings.TrimPrefix(snapshot, live.cleared), omitted)
@@ -119,6 +119,21 @@ func (a *App) runScienceRequest(ctx context.Context, p *project, client *datases
 			} else {
 				a.notify(i18n.Shared(a.language(), "desktop.science.input.waiting"))
 			}
+		})
+	}
+	if run := live.shiny; run != nil {
+		// Revoke the route on the worker as soon as Ark returns, even if
+		// the window has not yet processed its final response.
+		defer run.end()
+		return client.DoShiny(ctx, req, started, output, input, func(address string) {
+			a.post(func(a *App) {
+				if a.project != p || !p.trust.allowed() || p.trust.revision != run.trust || run.ctx.Err() != nil || run.address != "" {
+					return
+				}
+				if current(a) || p.science.parkedExecution(live) != nil {
+					run.address = address
+				}
+			})
 		})
 	}
 	return client.DoInteractive(ctx, req, started, output, input)

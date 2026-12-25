@@ -82,6 +82,7 @@ func (a *App) stopScienceClient(client *datasession.Client) {
 }
 
 func (a *App) closeScience(p *project) {
+	p.science.live.closeShinyPage()
 	// Release the language service here only when a hidden console owns it.
 	// The shown console still uses the release below, after a caller that
 	// asked to keep the editor has already run.
@@ -407,6 +408,10 @@ func (a *App) keepSASPanel(s *scienceState, req datasession.Request) bool {
 }
 
 func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTableTab) {
+	a.sendScienceSubmission(p, req, tab, nil)
+}
+
+func (a *App) sendScienceSubmission(p *project, req datasession.Request, tab *scienceTableTab, shiny *scienceShiny) {
 	if p == nil || p != a.project || p.standalone || p.remote != nil || p.science.busy {
 		return
 	}
@@ -470,7 +475,7 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 		} else {
 			s.interrupt = client.PrepareInterrupt(&req)
 			if s.interrupt != nil && req.MergeConsole && !req.Silent {
-				live = &scienceRExecution{}
+				live = &scienceRExecution{shiny: shiny}
 			}
 		}
 		s.live = live

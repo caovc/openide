@@ -51,12 +51,18 @@ source("docs/development/openide-shiny-demo.R", encoding = "UTF-8")
 
 1. 在可信的本地项目中打开并保存 `app.R`。双文件应用需在同一目录保存 `ui.R` 和 `server.R`，再选中其中一个文件。目录中混用两种入口时，请明确选择 `app.R`。
 2. 打开 **查看器**，点击绿色的 **运行 Shiny 应用**。当前 R 会话运行该应用并监听 `127.0.0.1` 的可用端口。
-3. 状态变为运行中后，在 **在浏览器中打开 Shiny** 上悬停核对地址，再点击按钮。OpenIDE 不会因为控制台里出现一个链接就自动打开浏览器。
-4. 关闭浏览器标签页后服务仍在运行，可再次打开。点击 **停止 Shiny 应用** 中断该次调用，或使用应用自身提供的停止操作。回到 R 控制台可继续使用原变量。
+3. 状态变为运行中后，点击 **在查看器中打开**。若当前窗口无法隔离应用，使用 **在浏览器中打开**。工具栏上的 **在浏览器中打开 Shiny** 始终可用，悬停可核对本次监听地址。
+4. 点击 **关闭 Shiny 预览** 只关闭页面。切换 R 会话也会关闭预览，回到原会话后可以重新打开。点击 **停止 Shiny 应用** 中断该次调用，或使用应用自身提供的停止操作。回到 R 控制台可继续使用原变量。
 
-运行中的应用占用所属控制台。应用页使用系统浏览器，未内嵌于 htmlwidgets 历史，也不自动重连。直接在控制台执行的其他 `runApp()` 调用可使用控制台的中断操作。
+运行中的应用占用所属控制台。查看器只接受本次启动回调写入 Ark 私有目录的一次性地址。即使应用自行打印监听地址或启动日志超过 256 KiB，仍以该回执为准。每次预览使用独立的临时存储和本机代理，仅转发到该端口的网页资源和同源 WebSocket。外站资源、重定向、子框架、弹窗和下载均受限。需要这些功能时可选择系统浏览器。停止应用、撤销项目信任或关闭项目都会断开预览。预览不进入 htmlwidgets 历史，不会自动重连。
 
-[原生工作台测试](../../desktop/internal/workbench/science_shiny_visual_test.go)在 Linux 上用 Ark 插件 0.2.5 与 shiny 1.10.0 验证了上述按钮、传给浏览器的地址、中断前后进程号和变量。浏览器调用在这一项测试中由记录地址的函数代替。下方的 Chromium 测试另行验证页面交互。
+| 平台 | 内嵌预览 |
+| --- | --- |
+| Linux | 用 `vivagtk` 构建且系统安装兼容的 WebKitGTK 时可用。默认 X11 后端使用外部浏览器。 |
+| Windows | 需要支持独立临时存储和按页面强制代理的 WebView2。尚待 Windows 真机验证。 |
+| macOS | 当前 Viva 的 WKWebView 后端无法强制所有流量经过指定代理，使用外部浏览器。 |
+
+[工作台测试](../../desktop/internal/workbench/science_shiny_visual_test.go)在 Linux 上使用 Ark 插件 0.2.6 与 shiny 1.10.0，向控制台额外输出一条错误的监听地址，检查打开的是实际监听端口。测试用替身记录网页打开和关闭，随后中断应用并核对进程号与变量。下方的 Chromium 和 WebKitGTK 测试另行验证页面交互。
 
 ## 重跑网页组件测试
 
@@ -76,7 +82,20 @@ export OPENIDE_WIDGET_SCREENSHOTS="$PWD/.artifacts/widget-checks"
 export OPENIDE_TEST_ARK_ADAPTER="$PWD/.artifacts/integrations/r-language/io.github.caovc.r/bin/openide-ark-lsp"
 export OPENIDE_TEST_SHINY=1
 ./scripts/desktop/desktop-go.sh test -tags 'dev vivahead' -count=1 -timeout 13m \
-  -run '^TestWidget(Interactions|ShinySession)$' -v ./internal/webpreview
+  -run '^Test(Widget(Interactions|ShinySession)|ShinyPreview.*|ShinyReceipt.*|ArkShinyReceiptLifecycle)$' -v \
+  ./internal/webpreview ./internal/datasession
 ```
 
-Shiny 用例仅允许测试页面访问捕获的本机端口。它依次打开仓库示例和官方直方图，在网页内停止前者、通过 Ark 中断后者。两个应用结束后都要检查原进程、原变量及端口。静态组件仍通过独立的只读资源通路加载。
+`TestWidgetShinySession` 用 Chromium 打开捕获的本机地址。`TestShinyPreviewSession` 让 Chromium 的网页资源和 WebSocket 均经过查看器的专用代理。两组测试依次打开仓库示例和官方直方图，在网页内停止前者，通过 Ark 中断后者。查看器再关闭并重新打开直方图，验证新的连接也能更新分箱数。两个应用结束后都检查原进程、原变量及端口。[回执测试](../../desktop/internal/datasession/shiny_integration_test.go)在同一内核中依次验证启动失败、启动日志超过 256 KiB 以及再次启动，逐次检查回执已清理。静态组件仍通过独立的只读资源通路加载。
+
+### 复验 Linux 原生查看器
+
+[原生窗口测试](../../desktop/internal/webpreview/shiny_native_linux_test.go)使用 Viva 的 GTK 后端，在 WebKitGTK 中打开仓库的 Shiny 示例。它先检查输入 20、输出 40，再改为 21，等输出更新到 42 才点击网页的停止按钮。最后在同一 R 进程中计算 `6 * 7`。
+
+实测环境为 Debian 13、WebKitGTK 2.52.6、R 4.5.0、shiny 1.10.0 和 Ark 插件 0.2.6。准备 GTK 3、WebKitGTK 4.1、Xvfb、xauth 和 dbus-run-session，沿用上面的 `OPENIDE_TEST_ARK_ADAPTER`。在独立的虚拟显示器中执行以下命令。该测试无需 Chromium 或 Playwright。
+
+```sh
+OPENIDE_TEST_SHINY_GTK=1 xvfb-run -a dbus-run-session -- \
+  ./scripts/desktop/desktop-go.sh test -tags 'dev vivagtk' -count=1 -timeout 3m \
+  -run '^TestShinyPreviewNativeGTK$' -v ./internal/webpreview
+```

@@ -310,6 +310,10 @@ func (c *Client) DoWithStartup(ctx context.Context, req Request, started func(st
 // prompts during a local, interruptible Ark execution. Callbacks must enqueue
 // work without waiting for the UI. No callback outlives the current request.
 func (c *Client) DoInteractive(ctx context.Context, req Request, started, output func(string), input func(*InputRequest)) (resp Response, err error) {
+	return c.doInteractive(ctx, req, started, output, input, nil)
+}
+
+func (c *Client) doInteractive(ctx context.Context, req Request, started, output func(string), input func(*InputRequest), publish func(string)) (resp Response, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if t := req.interrupt; t != nil {
@@ -371,7 +375,7 @@ func (c *Client) DoInteractive(ctx context.Context, req Request, started, output
 		if started != nil {
 			started(intro.Output)
 		}
-		resp, err = c.exchangeInteractive(req, output, input)
+		resp, err = c.exchangeInteractive(req, output, input, publish)
 		// Startup text includes local workspace and library paths.
 		if req.AgentCall == "" {
 			if started == nil {
@@ -396,14 +400,14 @@ func (c *Client) DoInteractive(ctx context.Context, req Request, started, output
 		}
 		return resp, err
 	}
-	return c.exchangeInteractive(req, output, input)
+	return c.exchangeInteractive(req, output, input, publish)
 }
 
 func (c *Client) exchange(req Request) (Response, error) {
-	return c.exchangeInteractive(req, nil, nil)
+	return c.exchangeInteractive(req, nil, nil, nil)
 }
 
-func (c *Client) exchangeInteractive(req Request, output func(string), input func(*InputRequest)) (Response, error) {
+func (c *Client) exchangeInteractive(req Request, output func(string), input func(*InputRequest), publish func(string)) (Response, error) {
 	c.allowPlotRequests = false
 	c.next++
 	req.ID = c.next
@@ -413,6 +417,18 @@ func (c *Client) exchangeInteractive(req Request, output func(string), input fun
 	var preview *consolePreview
 	if output != nil {
 		preview = prepareConsolePreview(c.dir, req.ID)
+	}
+	if publish != nil {
+		if preview == nil {
+			return Response{ID: req.ID, ErrorCode: "shinyPrepareFailed"}, nil
+		}
+		receipt, err := prepareShinyReceipt(c.dir, req.ID, publish)
+		if err != nil {
+			return Response{ID: req.ID, ErrorCode: "shinyPrepareFailed"}, nil
+		}
+		defer receipt.close()
+		preview.shiny = receipt
+		req.Code = receipt.launch(req.Code)
 	}
 	frame := struct {
 		Request

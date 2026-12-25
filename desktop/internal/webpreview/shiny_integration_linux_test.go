@@ -19,6 +19,17 @@ import (
 // through the static widget transport. Intercept the Linux desktop launcher
 // before it can open a user's browser, then exercise the requested address.
 func TestWidgetShinySession(t *testing.T) {
+	testShinySession(t, false)
+}
+
+// Exercise the same demo through the isolated proxy that Viva receives.
+// Chromium itself carries the requests and upgrades; Playwright does not
+// intercept or forward them in this version of the test.
+func TestShinyPreviewSession(t *testing.T) {
+	testShinySession(t, true)
+}
+
+func testShinySession(t *testing.T, embedded bool) {
 	if os.Getenv("OPENIDE_TEST_SHINY") != "1" {
 		t.Skip("OPENIDE_TEST_SHINY=1 requires Ark, shiny, Chromium and Playwright")
 	}
@@ -103,13 +114,11 @@ func TestWidgetShinySession(t *testing.T) {
 				(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
 				t.Fatal("unexpected Shiny origin")
 			}
-			driver := filepath.Join(root, "integrations", "r", "session", "widget-browser.cjs")
-			cmd := exec.CommandContext(ctx, "node", driver, tc.name, address)
-			cmd.WaitDelay = 3 * time.Second
-			data, err := cmd.CombinedOutput()
-			t.Log(strings.TrimSpace(strings.ReplaceAll(string(data), address, "[Shiny]")))
-			if err != nil {
-				t.Fatalf("browser: %v", err)
+			checkShinyBrowser(t, ctx, tc.name, address, embedded)
+			if embedded && tc.interrupt {
+				// Closing a view drops its socket and origin. The same app
+				// keeps running and must accept a new isolated viewer.
+				checkShinyBrowser(t, ctx, tc.name, address, true)
 			}
 			if tc.interrupt {
 				if err := token.Send(ctx); err != nil {
@@ -137,5 +146,33 @@ func TestWidgetShinySession(t *testing.T) {
 			return
 		}
 		check("stopifnot(interactive(), identical(widget_pid, Sys.getpid()), identical(shiny_state, 42L))")
+	}
+}
+
+func checkShinyBrowser(t *testing.T, ctx context.Context, kind, address string, embedded bool) {
+	t.Helper()
+	driver := filepath.Join("..", "..", "..", "integrations", "r", "session", "widget-browser.cjs")
+	var proxy string
+	if embedded {
+		site, err := OpenShinySite(ctx, strings.TrimSuffix(address, "/")+"/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		page := &Page{config: Config{Page: ShinyPage, Shiny: site}, cancel: func() {}}
+		web, err := page.shinyWeb()
+		if err != nil {
+			site.Close()
+			t.Fatal(err)
+		}
+		defer page.cancel()
+		address, proxy = web.URL, web.Proxy
+	}
+	cmd := exec.CommandContext(ctx, "node", driver, kind, address)
+	cmd.Env = append(os.Environ(), "OPENIDE_TEST_SHINY_PROXY="+proxy)
+	cmd.WaitDelay = 3 * time.Second
+	data, err := cmd.CombinedOutput()
+	t.Log(strings.TrimSpace(strings.ReplaceAll(string(data), address, "[Shiny]")))
+	if err != nil {
+		t.Fatalf("browser: %v", err)
 	}
 }

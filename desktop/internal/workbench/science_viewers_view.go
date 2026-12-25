@@ -36,6 +36,9 @@ func (a *App) drawScienceWidget(c ui.C, p *project) {
 	w, lang := p.science.widgetPreview, a.language()
 	ui.Container(c.Key("science-widget")).Fill().Clip().Background(a.colors.Editor).Children(func() {
 		managed := a.scienceShinyToolbar(c, p)
+		if managed && a.drawShinyPage(c, p, w != nil) {
+			return
+		}
 		if w == nil {
 			message := i18n.Shared(lang, "desktop.science.noWidget")
 			if managed {

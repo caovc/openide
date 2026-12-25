@@ -43,11 +43,26 @@ func (p *consolePreview) watch(c *Client, output func(string)) func() {
 		}
 		ticker := time.NewTicker(100 * time.Millisecond)
 		defer ticker.Stop()
-		for len(p.raw) < maxLog {
+		for len(p.raw) < maxLog || p.shiny != nil {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				// Startup messages can exhaust the preview before runApp has
+				// bound its listener. The receipt has an independent byte limit.
+				if receipt := p.shiny; receipt != nil {
+					if address := receipt.address(); address != "" {
+						p.shiny = nil
+						p.callbacks.Lock()
+						if ctx.Err() == nil {
+							receipt.publish(address)
+						}
+						p.callbacks.Unlock()
+					}
+				}
+				if len(p.raw) >= maxLog {
+					continue
+				}
 				if text := p.poll(root); text != "" {
 					p.callbacks.Lock()
 					if ctx.Err() == nil {
@@ -65,6 +80,7 @@ func (p *consolePreview) watch(c *Client, output func(string)) func() {
 }
 
 type consolePreview struct {
+	shiny        *shinyReceipt
 	callbacks    sync.Mutex
 	marker, name string
 	sink         os.FileInfo

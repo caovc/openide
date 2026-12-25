@@ -32,6 +32,7 @@ func (a *App) interruptScience(p *project, handle *datasession.Interrupt, surfac
 		return
 	}
 	a.performed("science.interrupt", surface)
+	s.live.closeShinyPage()
 	s.interrupting = true
 	a.background(p, 0, func(ctx context.Context) func(*App) {
 		err := handle.Send(ctx)

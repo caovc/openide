@@ -99,6 +99,7 @@ plot(cars4$wt, cars4$mpg, xlab = "Weight", ylab = "MPG")
 1. 安装 DT 后，运行 `source("OpenIDE-Widgets-Demo.R", encoding = "UTF-8")`，再单独执行 `openide_widget("dt")`。在查看器中点击列头排序、翻页，搜索「上海」。点击「在浏览器中打开」可在默认浏览器里操作同一份数据。浏览器中的选择与筛选独立于面板。清除预览记录或停止会话后，临时网址会失效。
 2. 把参数改为 `"plotly"`、`"ggplotly"`、`"dygraphs"` 或 `"networkD3"` 可试用交互图。前两项需要 plotly，第二项还需要 ggplot2，后两项各需要同名包。
 3. 安装 shiny 后执行 `source("OpenIDE-Shiny-Demo.R", encoding = "UTF-8")`。示例会启动本机服务并打开默认浏览器。把 20 改为 21，结果应从 40 变成 42。点击网页里的「停止应用」后可以继续使用当前 R 控制台。单独关闭网页不会停止服务，必要时在控制台中断计算。
+4. 项目中的 `app.R` 或成对的 `ui.R` 和 `server.R` 保存后，也可在「查看器」点击「运行 Shiny 应用」，再点击「在浏览器中打开」。当前 macOS 版使用外部浏览器。用「停止 Shiny 应用」结束本次运行，原会话和已有变量仍可使用。
 
 ## 可选的 AI 助手
 

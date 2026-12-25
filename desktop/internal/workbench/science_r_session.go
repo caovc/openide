@@ -180,6 +180,7 @@ func (a *App) parkActiveRSession(p *project) {
 	}
 	s.noteActiveArkDirectory()
 	s.noteRSessionVersion()
+	s.live.closeShinyPage()
 	s.render.stop()
 	s.render = nil
 	// Keep only paths and the user's selection while away. A pending decoder
@@ -598,6 +599,13 @@ func (a *App) rSessionExited(p *project, client *datasession.Client) {
 func (a *App) deliverScienceResult(p *project, client *datasession.Client, req datasession.Request, reply datasession.Response, err error, tab *scienceTableTab) {
 	if a.project != p {
 		return
+	}
+	// A Shiny launch can finish after switching away from its console.
+	switch reply.ErrorCode {
+	case "shinyNeedsArk":
+		reply.Error = i18n.Shared(a.language(), "desktop.science.shiny.needsArk")
+	case "shinyPrepareFailed":
+		reply.Error = i18n.Shared(a.language(), "desktop.science.shiny.prepareFailed")
 	}
 	if req.NotebookToken != 0 {
 		// Save the full reply, even if the console was cleared during the run.
