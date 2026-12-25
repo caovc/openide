@@ -67,7 +67,7 @@ func (d *debugSessionView) hasThread(threadID int64) bool {
 // selectDebugThread shows one thread's stack. A thread the adapter no longer lists is ignored.
 func (a *App) selectDebugThread(p *project, threadID int64) {
 	d := &p.debug
-	if d.activeSession() == nil || d.pausedThread != nil && threadID == d.selectedThread || !d.hasThread(threadID) {
+	if d.activeSession() == nil || d.resumingRFrame() || d.pausedThread != nil && threadID == d.selectedThread || !d.hasThread(threadID) {
 		return
 	}
 	d.selectedThread = threadID

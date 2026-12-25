@@ -699,7 +699,7 @@ func (a *App) debugFrames(c ui.C, p *project) {
 			}
 			element.Tooltip(hint)
 		}
-		if element.Clicked() {
+		if element.Clicked() && !d.resumingRFrame() {
 			session, selection := d.activeSession(), d.vars.selection
 			row.C.After(func() { a.activateDebugFrame(p, session, selection, index) })
 		}

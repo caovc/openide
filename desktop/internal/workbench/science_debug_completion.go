@@ -38,6 +38,12 @@ func (d *debugState) currentRFrame() bool {
 	return d.queuedResume == nil && d.vars.resumeID == "" && d.pausedRFrame()
 }
 
+// Keep the displayed R frame intact while Continue waits for pending
+// breakpoints or for a reply that may reject the requested resume.
+func (d *debugState) resumingRFrame() bool {
+	return (d.queuedResume != nil || d.vars.resumeID != "") && d.rWatchSession() != nil
+}
+
 func (d *debugState) localInputPending() bool {
 	for _, op := range d.vars.pending {
 		if op.repl {

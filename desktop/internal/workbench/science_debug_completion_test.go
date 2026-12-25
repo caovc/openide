@@ -597,6 +597,11 @@ func TestDebugRLocalRefreshAfterQueuedResume(t *testing.T) {
 			a.kernel = run
 			session := d.activeSession()
 			other := &debugSession{id: "other", ctx: p.ctx, generation: d.generation, adapterID: integrations.R.DebugAdapterID}
+			defer func() {
+				if d.hasSession(other) {
+					d.removeSession(other)
+				}
+			}()
 			if outcome == "switch" {
 				d.addSession(other)
 				d.selectSession(0)
@@ -621,6 +626,37 @@ func TestDebugRLocalRefreshAfterQueuedResume(t *testing.T) {
 			}
 			reply("41")
 			h.settle()
+			checkEarlier := func() {
+				t.Helper()
+				// deliverInspection injects the event directly, without the
+				// transport callback that normally schedules the next paint.
+				a.invalidator.Invalidate()
+				h.settle()
+				button, ok := h.findPageHit(entry.refreshLabel(a.language(), false))
+				if !ok || !button.Disabled || !h.shows("7") || !h.shows(h.shared("desktop.science.debug.earlierWatch")) {
+					t.Fatalf("pending Continue: refresh=%v disabled=%v value=%v warning=%v", ok, button.Disabled, h.shows("7"), h.shows(h.shared("desktop.science.debug.earlierWatch")))
+				}
+				if outcome == "refused" || outcome == "refused after late input" {
+					control, queued := d.vars.resumeID, d.queuedResume
+					a.activateDebugFrame(p, session, d.vars.selection, 1)
+					a.selectDebugThread(p, 8)
+					d.watch.input = "sideEffect()"
+					a.evaluateDebugInput(p)
+					a.addDebugWatch(p)
+					d.watch.beginEdit(0)
+					d.watch.edit.SetText("changed()")
+					a.commitDebugWatchEdit(p)
+					h.settle()
+					if d.vars.resumeID != control || d.queuedResume != queued || d.selectedThread != 7 || d.vars.frame != 0 ||
+						d.watch.input != "sideEffect()" || !d.watch.editOpen || d.watch.edit.Text() != "changed()" ||
+						len(d.watch.entries) != 1 || d.watch.entries[0] != entry || len(k.inspections) != 0 {
+						t.Fatal("a pending Continue let an action replace the frame, run code or commit a draft")
+					}
+					d.watch.endEdit()
+					h.settle()
+				}
+			}
+			checkEarlier()
 			if (d.queuedResume == nil) != (outcome == "refused after late input") || !entry.earlier || entry.value != "7" || len(k.inspections) != 0 {
 				t.Fatal("a completed assignment must label the watch but defer reading the frame")
 			}
@@ -639,6 +675,7 @@ func TestDebugRLocalRefreshAfterQueuedResume(t *testing.T) {
 			switch outcome {
 			case "continued", "refused", "refused after late input":
 				h.settleChain()
+				checkEarlier()
 				if !d.pausedRFrame() || d.currentRFrame() || d.hasLocalFrame() || !d.busyRLocals() ||
 					d.canRefreshScienceLocals() || a.debugVariableActionGuard(p, true)() {
 					t.Fatal("the old variable references remained usable after sending Continue")

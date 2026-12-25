@@ -122,7 +122,7 @@ func (w *debugWatch) valuesCleared() {
 func (a *App) addDebugWatch(p *project) {
 	d := &p.debug
 	expression := strings.TrimSpace(d.watch.input)
-	if expression == "" {
+	if expression == "" || d.resumingRFrame() {
 		return
 	}
 	a.performed("debug.watch.add", surfaceButton)
@@ -135,6 +135,9 @@ func (a *App) addDebugWatch(p *project) {
 // Adding a variable from its menu leaves the user's draft in the field.
 func (a *App) addDebugWatchExpression(p *project, expression, label string) {
 	d := &p.debug
+	if d.resumingRFrame() {
+		return
+	}
 	d.watch.entries = append(d.watch.entries, &debugWatchEntry{expression: expression, label: label})
 	d.watch.revealAdded = d.rWatchSession() != nil
 	d.watch.rememberExpression(expression)
@@ -156,7 +159,7 @@ func (a *App) evaluateDebugInput(p *project) {
 	d := &p.debug
 	w := &d.watch
 	expression := strings.TrimSpace(w.input)
-	if expression == "" || d.activeSession() == nil || d.state != "paused" || len(d.frames) == 0 {
+	if expression == "" || d.activeSession() == nil || d.state != "paused" || d.resumingRFrame() || len(d.frames) == 0 {
 		return
 	}
 	w.recall = nil
@@ -203,6 +206,12 @@ func (a *App) removeDebugWatch(p *project, index int) {
 func (a *App) commitDebugWatchEdit(p *project) {
 	d := &p.debug
 	w := &d.watch
+	if d.resumingRFrame() {
+		// A blur during Continue must not commit itself on a later paint
+		// after that command is rejected. Keep the editable draft.
+		w.editFocused = false
+		return
+	}
 	if !w.editOpen {
 		return
 	}
@@ -234,7 +243,7 @@ func (a *App) refreshDebugWatches(p *project) {
 // evaluateDebugWatch evaluates one watch with the DAP "watch" context at the selected frame.
 func (a *App) evaluateDebugWatch(p *project, index int) {
 	d := &p.debug
-	if index < 0 || index >= len(d.watch.entries) {
+	if index < 0 || index >= len(d.watch.entries) || d.resumingRFrame() {
 		return
 	}
 	entry := d.watch.entries[index]
@@ -328,7 +337,7 @@ func (a *App) debugEvaluateField(c ui.C, p *project) {
 			a.addDebugWatch(p)
 			return gfx.EventResult{Handled: true, Repaint: true}
 		})
-		if field.Submitted() {
+		if field.Submitted() && !p.debug.resumingRFrame() {
 			current, input := a.debugViewActionGuard(p), w.input
 			c.After(func() {
 				if current() && w.input == input {
@@ -580,7 +589,10 @@ func (a *App) debugWatchView(c ui.C, p *project) {
 				}
 				key = entry.rowID
 			}
-			earlier := entry.earlier && entry.pending == "" && d.currentRFrame()
+			// Continue may still be queued or declined. As long as the
+			// old value is on screen, retain its warning. busyRLocals
+			// separately prevents replaying it during the transition.
+			earlier := entry.earlier && entry.pending == "" && d.pausedRFrame()
 			var row ui.Box
 			if earlier {
 				row = ui.Container(c.KeyInt(key)).Row()
@@ -639,8 +651,13 @@ func (a *App) debugWatchView(c ui.C, p *project) {
 func (a *App) submitDebugWatchEdit(p *project) func() {
 	w := &p.debug.watch
 	index, draft := w.editIndex, w.edit.Text()
+	ready := !p.debug.resumingRFrame()
 	return a.debugWatchAction(p, index, func() {
 		if w.editOpen && w.editIndex == index && w.edit.Text() == draft {
+			if !ready {
+				w.editFocused = false
+				return
+			}
 			a.commitDebugWatchEdit(p)
 		}
 	})

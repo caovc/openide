@@ -102,6 +102,9 @@ func (a *App) debugFrameMenu(c ui.C, row ui.Box, p *project, index int) {
 // showFrameDisassembly makes the frame at index current and shows the Disassembly section,
 // which loads the code around that frame's instruction pointer.
 func (a *App) showFrameDisassembly(p *project, index int) {
+	if p.debug.resumingRFrame() {
+		return
+	}
 	a.performed("debug.frame.showDisassembly", surfaceContextMenu)
 	if index != p.debug.vars.frame {
 		a.selectDebugFrame(p, index)

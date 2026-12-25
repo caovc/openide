@@ -345,7 +345,7 @@ func (a *App) completeDebugOperation(p *project, event core.DebugEvent) bool {
 // same frame replaces a pending source reveal, without repeating evaluations.
 func (a *App) activateDebugFrame(p *project, session *debugSession, selection uint64, index int) {
 	d := &p.debug
-	if a.project != p || session == nil || d.activeSession() != session || d.state != "paused" ||
+	if a.project != p || session == nil || d.activeSession() != session || d.state != "paused" || d.resumingRFrame() ||
 		d.vars.selection != selection || index < 0 || index >= len(d.frames) {
 		return
 	}
