@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.scienceQuery.values.title", "description": "Title of the nested value picker, distinct from the filters and sorting dialog", "platforms": ["desktop"]}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.scienceQuery.values.title": "Choose filter values"
+    },
+    "zh-CN": {
+      "desktop.scienceQuery.values.title": "选择筛选值"
+    }
+  }
+}

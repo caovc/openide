@@ -18,6 +18,7 @@ type scienceQueryValues struct {
 	open                                bool
 	rule, column                        int
 	selected, matches                   []string
+	picks                               map[string]bool
 	search, submitted                   string
 	token                               uint64
 	started, more, failed, selectedOnly bool
@@ -100,36 +101,73 @@ func (a *App) receiveScienceValues(p *project, tab *scienceTableTab, req datases
 	if v.failed {
 		return
 	}
-	v.more = reply.MoreValues || len(reply.Values) > queryMaxValues
-	for _, value := range reply.Values[:min(len(reply.Values), queryMaxValues)] {
+	v.acceptChoices(reply.Values, reply.MoreValues)
+}
+
+func (v *scienceQueryValues) acceptChoices(values []string, more bool) {
+	v.more = more || len(values) > queryMaxValues
+	values = values[:min(len(values), queryMaxValues)]
+	v.matches = make([]string, 0, len(values))
+	seen := make(map[string]bool, len(values))
+	for _, value := range values {
 		if !validQueryText(value) {
 			v.more = true
 			continue
 		}
-		if !slices.Contains(v.matches, value) {
+		if !seen[value] {
 			v.matches = append(v.matches, value)
+			seen[value] = true
 		}
+	}
+}
+
+// Preserve selection order for the filter draft. A single small selection
+// needs no index, but repeated scans for every painted row can compare many
+// long strings when the user selects the full list.
+func (v *scienceQueryValues) picked(value string) bool {
+	if v.picks == nil {
+		if len(v.selected) <= 8 {
+			return slices.Contains(v.selected, value)
+		}
+		v.picks = make(map[string]bool, min(queryMaxValues, cap(v.selected)))
+		for _, selected := range v.selected {
+			v.picks[selected] = true
+		}
+	}
+	return v.picks[value]
+}
+
+func (v *scienceQueryValues) addPick(value string) {
+	v.selected = append(v.selected, value)
+	if v.picks != nil {
+		v.picks[value] = true
 	}
 }
 
 func (v *scienceQueryValues) toggle(value string) {
 	if i := slices.Index(v.selected, value); i >= 0 {
 		v.selected = slices.Delete(v.selected, i, i+1)
+		delete(v.picks, value)
 		if len(v.selected) == 0 {
 			v.selectedOnly = false
 		}
 	} else if len(v.selected) < queryMaxValues && slices.Contains(v.matches, value) {
-		v.selected = append(v.selected, value)
+		v.addPick(value)
 	}
 }
 
 func (v *scienceQueryValues) selectShown() {
+	free := queryMaxValues - len(v.selected)
+	if free <= 0 {
+		return
+	}
+	v.selected = slices.Grow(v.selected, min(free, len(v.matches)))
 	for _, value := range v.matches {
 		if len(v.selected) == queryMaxValues {
 			break
 		}
-		if !slices.Contains(v.selected, value) {
-			v.selected = append(v.selected, value)
+		if !v.picked(value) {
+			v.addPick(value)
 		}
 	}
 }

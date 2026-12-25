@@ -36,6 +36,17 @@ func checkQueryValuesWidth(t *testing.T, d *app.Driver, lang i18n.Language, widt
 	analysisPaint(t, d)
 	analysisPaint(t, d)
 	label := func(key string) string { return i18n.Shared(lang, key) }
+	title := label("desktop.scienceQuery.values.title")
+	visible := false
+	for _, item := range d.Snapshot().Texts {
+		if item.Value == title {
+			visible = true
+			break
+		}
+	}
+	if title == "" || !visible {
+		t.Fatalf("missing picker title %q in %d pixels", title, width)
+	}
 	check := func(names ...string) {
 		t.Helper()
 		var previous gfx.Rect

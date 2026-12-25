@@ -1,7 +1,6 @@
 package workbench
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 
@@ -13,9 +12,10 @@ import (
 )
 
 // Reuse the rule editor's modal and keep a separate draft until confirmation.
-func (a *App) scienceQueryValuesPage(c ui.C, g *scienceGrid, title string, busy bool, send func(datasession.Request)) {
+func (a *App) scienceQueryValuesPage(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
 	q, v, lang := &g.scienceQuery, g.values, a.language()
 	search, use := false, false
+	title := i18n.Shared(lang, "desktop.scienceQuery.values.title")
 	column := q.columnName(lang, v.column)
 	compact := c.Bounds().Width < 400
 	// Bind dismissal to the picker: Escape and the title-bar close button
@@ -48,7 +48,7 @@ func (a *App) scienceQueryValuesPage(c ui.C, g *scienceGrid, title string, busy 
 				ui.Spacer(c)
 				all := i18n.Shared(lang, "desktop.scienceQuery.values.selectAll")
 				button := ui.Button(c.Part("select-shown"), all).Small().Ghost().
-					Disabled(v.selectedOnly || v.submitted != v.search || len(v.matches) == 0 || len(v.selected) == queryMaxValues)
+					Disabled(v.selectedOnly || v.submitted != v.search || len(v.matches) == 0 || len(v.selected) >= queryMaxValues)
 				if compact {
 					button.Icon(icons.ListChecks).IconOnly().Size(28, 28).Tooltip(all)
 				}
@@ -74,7 +74,8 @@ func (a *App) scienceQueryValuesPage(c ui.C, g *scienceGrid, title string, busy 
 			clearButton.Icon(icons.Eraser).IconOnly().Size(28, 28).Tooltip(clearLabel)
 		}
 		if clearButton.Clicked() {
-			v.selected, v.selectedOnly, v.list = nil, false, ui.ListState{}
+			v.selected, v.picks = nil, nil
+			v.selectedOnly, v.list = false, ui.ListState{}
 		}
 		ui.Spacer(c)
 		cancel := ui.Button(c.Part("cancel-values"), i18n.Shared(lang, "ui.cancel")).Outline()
@@ -112,7 +113,7 @@ func (v *scienceQueryValues) hint(lang i18n.Language) (string, bool) {
 		return i18n.Shared(lang, "desktop.scienceQuery.values.pending"), false
 	case v.failed:
 		return i18n.Shared(lang, "desktop.scienceQuery.values.failed"), true
-	case len(v.selected) == queryMaxValues:
+	case len(v.selected) >= queryMaxValues:
 		return i18n.SharedFormat(lang, "desktop.scienceQuery.values.full", map[string]string{"limit": strconv.Itoa(queryMaxValues)}), false
 	case v.token != 0 || v.selectedOnly:
 		return "", false
@@ -160,8 +161,8 @@ func (a *App) scienceQueryValueList(c ui.C, v *scienceQueryValues, column string
 	}
 	ui.List(c.Part("choices"), &v.list, len(rows), func(row ui.ListRow) {
 		value, label := rows[row.Index], v.list.Label(row.Index)
-		checked := slices.Contains(v.selected, value)
-		disabled := !checked && len(v.selected) == queryMaxValues
+		checked := v.selectedOnly || v.picked(value)
+		disabled := !checked && len(v.selected) >= queryMaxValues
 		box := a.scienceListRow(row)
 		toggle := false
 		box.Children(func() {

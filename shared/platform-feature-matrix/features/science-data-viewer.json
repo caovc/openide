@@ -10,6 +10,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_query_values_boundary_test.go",
+      "desktop/internal/workbench/science_query_values_perf_test.go",
       "desktop/internal/workbench/science_query_values_flow_test.go",
       "desktop/internal/workbench/science_query_values_session_test.go",
       "desktop/internal/workbench/science_query_values_compact_test.go",
@@ -120,6 +122,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_query_values_boundary_test.go",
+      "desktop/internal/workbench/science_query_values_perf_test.go",
       "desktop/internal/workbench/science_query_values_flow_test.go",
       "desktop/internal/workbench/science_query_values_session_test.go",
       "desktop/internal/workbench/science_query_values_compact_test.go",
@@ -231,6 +235,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_query_values_boundary_test.go",
+      "desktop/internal/workbench/science_query_values_perf_test.go",
       "desktop/internal/workbench/science_query_values_flow_test.go",
       "desktop/internal/workbench/science_query_values_session_test.go",
       "desktop/internal/workbench/science_query_values_compact_test.go",

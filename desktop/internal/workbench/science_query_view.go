@@ -15,7 +15,7 @@ func scienceQuerySize() ui.ModalSpec { return ui.ModalSpec{Width: 688, Height: 4
 func (a *App) scienceQueryDialog(c ui.C, g *scienceGrid, title string, busy bool, send func(datasession.Request)) {
 	q, lang := &g.scienceQuery, a.language()
 	if q.values != nil {
-		a.scienceQueryValuesPage(c, g, title, busy, send)
+		a.scienceQueryValuesPage(c, g, busy, send)
 		return
 	}
 	submit, problem := false, ""
