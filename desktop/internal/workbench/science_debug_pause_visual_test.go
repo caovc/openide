@@ -86,24 +86,14 @@ score()
 				})
 				click(a.text.Debug.Pause)
 				wait("the interrupted R loop", func() bool {
-					if d.state != "paused" {
+					if d.state != "paused" || d.vars.frame < 0 || d.vars.frame >= len(d.frames) {
 						return false
 					}
-					for _, f := range d.frames {
-						if f.SourcePath == doc.path && strings.Contains(f.Name, "bounded") {
-							return true
-						}
-					}
-					return false
+					f := d.frames[d.vars.frame]
+					line, _ := doc.view.Caret()
+					return f.SourcePath == doc.path && strings.Contains(f.Name, "bounded") &&
+						f.Line > 0 && line == int(f.Line-1) && doc.debugGutter.execution == line
 				})
-				for i, f := range d.frames {
-					if f.SourcePath == doc.path && strings.Contains(f.Name, "bounded") {
-						if i != d.vars.frame {
-							click(f.Name)
-						}
-						break
-					}
-				}
 			} else {
 				stopped := func() bool { return d.state == "paused" && debugExecutionLine(d, doc.path) == 1 }
 				wait("the bootstrap breakpoint", stopped)

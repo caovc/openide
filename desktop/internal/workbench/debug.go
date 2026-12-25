@@ -110,6 +110,7 @@ type debugSessionView struct {
 	// The adapter can supply a condition on stopped even when it does not
 	// support a separate exceptionInfo request.
 	exceptionStop *core.DebugEvent
+	pauseStop     *core.DebugEvent
 	frames        []core.DebugStackFrame
 	// hideFiltered collapses the frames the session's stepping filters match into one
 	// row per run; framesExpanded shows them again until the next stack arrives.
@@ -152,7 +153,7 @@ func (d *debugSessionView) clearStop() {
 	d.memory.reset()
 	d.frames, d.pausedThread = nil, nil
 	d.threads, d.selectedThread, d.threadsFailure, d.resumedThreads = nil, 0, "", nil
-	d.exception, d.exceptionStop = nil, nil
+	d.exception, d.exceptionStop, d.pauseStop = nil, nil, nil
 	d.watch.valuesCleared()
 }
 
@@ -645,8 +646,11 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 		case "stopped":
 			session.pause.clear()
 			p.debug.clearStop()
-			if event.Reason == "exception" {
+			switch event.Reason {
+			case "exception":
 				p.debug.exceptionStop = &event
+			case "pause":
+				p.debug.pauseStop = &event
 			}
 			p.debug.pausedThread = event.ThreadID
 			p.debug.status = a.text.Debug.Paused

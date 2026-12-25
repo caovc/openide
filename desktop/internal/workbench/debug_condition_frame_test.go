@@ -45,3 +45,43 @@ func TestDebugExceptionSelectsProjectRFrame(t *testing.T) {
 	d.exceptionStop = nil
 	inspect(frames, 0)
 }
+
+func TestDebugPauseSelectsRScriptOnlyOnStoppedThread(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	d := &p.debug
+	thread := d.selectedThread
+	s := d.activeSession()
+	s.adapterID = integrations.R.DebugAdapterID
+	d.pauseStop = &core.DebugEvent{Type: "stopped", Reason: "pause", ThreadID: &thread}
+	frames := []core.DebugStackFrame{
+		{ID: 1, Name: "proc.time()"},
+		{ID: 2, Name: "library()", SourcePath: filepath.Join(t.TempDir(), "external.R"), Line: 2},
+		{ID: 3, Name: "internal()", SourcePath: filepath.Join(p.root, "internal.R"), Line: 3, IsFiltered: true},
+		{ID: 4, Name: "wrapper()", SourcePath: filepath.Join(p.root, "library", "DESCRIPTION"), Line: 3},
+		{ID: 5, Name: "bounded()", SourcePath: filepath.Join(p.root, "run.R"), Line: 7},
+	}
+	inspect := func(frames []core.DebugStackFrame, want int) {
+		t.Helper()
+		h.app.inspectDebugStack(p, d.selectedThread)
+		stack := k.request(t, h, "stackTrace")
+		deliverInspection(h, p, stack, core.DebugOperationResult{Kind: "stackTrace", StackFrames: frames})
+		scopes := k.request(t, h, "scopes")
+		if d.vars.frame != want || scopes.FrameID == nil || *scopes.FrameID != frames[want].ID || d.showingException() {
+			t.Fatalf("selected frame %d, scopes %+v, want frame %d", d.vars.frame, scopes, want)
+		}
+	}
+	inspect(frames, 4)
+	inspect(frames[:4], 0)
+	s.adapterID = "other"
+	inspect(frames, 0)
+	s.adapterID = integrations.R.DebugAdapterID
+	d.selectedThread = 8
+	inspect(frames, 0)
+	h.app.debugThreadResumed(p, 8)
+	d.selectedThread = thread
+	inspect(frames, 4)
+	h.app.debugThreadResumed(p, thread)
+	if d.pauseStop != nil {
+		t.Fatal("resuming a paused thread left its preferred frame active")
+	}
+}

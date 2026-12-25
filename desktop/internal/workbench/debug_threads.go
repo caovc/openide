@@ -111,7 +111,10 @@ func (a *App) inspectDebugStack(p *project, threadID int64) {
 		}
 		d.frames, d.framesExpanded = frames, false
 		index := 0
-		if d.showingException() {
+		stop := d.pauseStop
+		pausedR := stop != nil && (stop.ThreadID == nil || *stop.ThreadID == threadID) &&
+			d.activeSession().adapterID == integrations.R.DebugAdapterID
+		if d.showingException() || pausedR {
 			index = debugConditionFrame(p, frames)
 		}
 		a.selectDebugFrame(p, index)
@@ -119,12 +122,11 @@ func (a *App) inspectDebugStack(p *project, threadID int64) {
 	}})
 }
 
-// A condition can start in a built-in routine. Ark can also point to a
-// temporary source or a library before the project's caller. Keep those
-// frames selectable but start in the first project frame when available.
+// Pausing or raising a condition can land inside a built-in or library
+// routine. Keep those frames selectable but prefer the project's R source.
 func debugConditionFrame(p *project, frames []core.DebugStackFrame) int {
 	preferProject := p.debug.activeSession().adapterID == integrations.R.DebugAdapterID
-	first := -1
+	first, project := -1, -1
 	for i, frame := range frames {
 		if frame.SourcePath == "" || frame.Line <= 0 || frame.SourceReference != nil {
 			continue
@@ -136,8 +138,21 @@ func debugConditionFrame(p *project, frames []core.DebugStackFrame) int {
 			first = i
 		}
 		if _, ok := projectRelative(p.root, frame.SourcePath); ok {
-			return i
+			if !frame.IsFiltered && integrations.ForSource(frame.SourcePath) == &integrations.R {
+				return i
+			}
+			if project < 0 {
+				project = i
+			}
 		}
+	}
+	// A plain pause with no project script should show the actual top
+	// frame. Conditions retain their first source location as a fallback.
+	if !p.debug.showingException() {
+		return 0
+	}
+	if project >= 0 {
+		return project
 	}
 	return max(first, 0)
 }
@@ -198,14 +213,20 @@ func (a *App) debugThreadResumed(p *project, threadID int64) {
 		d.resumedThreads = make(map[int64]bool)
 	}
 	d.resumedThreads[threadID] = true
-	if stop := d.exceptionStop; stop != nil {
-		owner := d.selectedThread
+	resumed := func(stop *core.DebugEvent) bool {
+		if stop == nil {
+			return false
+		}
 		if stop.ThreadID != nil {
-			owner = *stop.ThreadID
+			return *stop.ThreadID == threadID
 		}
-		if owner == threadID {
-			d.exceptionStop = nil
-		}
+		return d.selectedThread == threadID
+	}
+	if resumed(d.exceptionStop) {
+		d.exceptionStop = nil
+	}
+	if resumed(d.pauseStop) {
+		d.pauseStop = nil
 	}
 	if threadID != d.selectedThread {
 		return
