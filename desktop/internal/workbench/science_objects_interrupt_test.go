@@ -226,3 +226,49 @@ func TestScienceObjectFindStopDoesNotCrossRequests(t *testing.T) {
 		}
 	}
 }
+
+func TestScienceObjectFindPagePressDoesNotCrossAnswers(t *testing.T) {
+	h, s := scienceConsoleHarness(t)
+	a, p := h.app, h.app.project
+	p.trust.codeAllowed.Store(false)
+	a.openToolWindow(itemScienceVariables)
+	v := prepareScienceRecursiveScope(t, s)
+	req := scienceRecursiveRequest(t, s)
+	if !v.acceptObjectFind(req, scienceRecursiveResults(req, 120)) {
+		t.Fatal("missing first page")
+	}
+	for _, changeSession := range []bool{false, true} {
+		h.redraw()
+		label := h.shared("desktop.science.objects.findNext")
+		at := center(h.pageHit(label).Bounds)
+		if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.driver.Pump(); err != nil {
+			t.Fatal(err)
+		}
+		if changeSession {
+			s.rGeneration++
+		} else {
+			v.resetObjectFind()
+			v.sync(s.objects, false)
+			other, ok := v.objectFindRequest(false)
+			if !ok || other.FindToken == req.FindToken || !v.acceptObjectFind(other, scienceRecursiveResults(other, 120)) {
+				t.Fatal("could not repeat the same search")
+			}
+		}
+		h.redraw()
+		if center(h.pageHit(label).Bounds) != at {
+			t.Fatal("test did not place the new action at the original coordinates")
+		}
+		if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.driver.Pump(); err != nil {
+			t.Fatal(err)
+		}
+		if v.findToken != 0 || v.findOffset != 0 || s.client != nil || s.busy || p.trust.asking {
+			t.Fatalf("old press requested another page after session change=%v", changeSession)
+		}
+	}
+}

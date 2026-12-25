@@ -25,6 +25,7 @@ var scienceObjectFindToken atomic.Uint64
 // expanded list. The hit page never replaces that list's regular child page.
 type scienceObjectFind struct {
 	findToken       uint64
+	findPageToken   uint64 // Accepted page under the pointer, independent of a pending read.
 	findKey         int
 	findQuery       string
 	findAnswered    bool
@@ -259,7 +260,7 @@ func (v *scienceObjectCatalog) acceptObjectFind(req datasession.Request, reply d
 		return true
 	}
 	v.dropFound()
-	v.scienceObjectFind = scienceObjectFind{findKey: req.ObjectKey, findQuery: req.Query, findAnswered: true}
+	v.scienceObjectFind = scienceObjectFind{findKey: req.ObjectKey, findQuery: req.Query, findAnswered: true, findPageToken: req.FindToken}
 	index := slices.IndexFunc(v.rows, func(row scienceObjectRow) bool { return row.key == req.ObjectKey })
 	if index < 0 || strings.TrimSpace(v.query.Text()) != req.Query {
 		v.resetObjectFind()

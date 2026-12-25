@@ -243,10 +243,10 @@ func (a *App) scienceObjectFindBar(c ui.C, p *project, find func(datasession.Req
 			})
 		}
 	}
-	generation, query := s.rGeneration, v.findQuery
+	generation, query, page := s.rGeneration, v.findQuery, v.findPageToken
 	navigate := func(offset int) {
 		c.After(func() {
-			if a.project != p || s.rGeneration != generation || v.findKey != parent.key || v.findQuery != query {
+			if a.project != p || s.rGeneration != generation || v.findPageToken != page || v.findKey != parent.key || v.findQuery != query {
 				return
 			}
 			if req, ok := v.objectFindPage(s.busy || s.workspaceFile != nil, offset); ok {
@@ -258,7 +258,10 @@ func (a *App) scienceObjectFindBar(c ui.C, p *project, find func(datasession.Req
 	if !wide {
 		ui.Text(c, scope).Mono().PadX(8).FillWidth().MinWidth(0).Ellipsis().EllipsisTooltip(true).FontSize(a.theme.Metrics.FontSizeS)
 	}
-	ui.Row(c.Part("find-page")).FillWidth().Height(logToolbarHeight).Shrink(0).PadX(8).Items(ui.Center).Gap(4).Children(func() {
+	// A press belongs to the page it started on, including after switching
+	// to a console with the same query at the same screen coordinates.
+	key := "find-page/" + strconv.FormatUint(generation, 10) + "/" + strconv.FormatUint(page, 10)
+	ui.Row(c.Key(key)).FillWidth().Height(logToolbarHeight).Shrink(0).PadX(8).Items(ui.Center).Gap(4).Children(func() {
 		if wide {
 			ui.Text(c, scope).Mono().Grow(1).Basis(0).MinWidth(0).Ellipsis().EllipsisTooltip(true).FontSize(a.theme.Metrics.FontSizeS)
 		}
