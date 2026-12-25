@@ -313,6 +313,9 @@ type debugSession struct {
 	muted atomic.Bool
 	// Exception choices may change while a previous send waits for operationMu.
 	exceptionRevision atomic.Uint64
+	// Each source has its own latest replacement, including an empty set.
+	// The window publishes the snapshot and only its worker can remove it.
+	pendingBreakpoints sync.Map // path -> *[]core.DebugSourceBreakpoint
 	// exitCode is the debuggee's exit code from the terminated event, when the
 	// adapter reported one. ended, when set, receives it once the session is released.
 	exitCode atomic.Pointer[int]
@@ -827,7 +830,11 @@ func (a *App) sendSessionBreakpoints(p *project, session *debugSession, path str
 		lines = nil
 	}
 	points := sourceBreakpoints(lines)
+	// Workers may acquire operationMu in any order. Use the snapshot's
+	// identity so even two clears of the same path are distinct requests.
+	session.pendingBreakpoints.Store(path, &points)
 	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
+		defer session.pendingBreakpoints.CompareAndDelete(path, &points)
 		// A session still starting takes the change once Core has it; one that never
 		// got that far has no breakpoints to replace.
 		select {
@@ -840,7 +847,7 @@ func (a *App) sendSessionBreakpoints(p *project, session *debugSession, path str
 		}
 		session.operationMu.Lock()
 		defer session.operationMu.Unlock()
-		if session.stopped.Load() {
+		if latest, _ := session.pendingBreakpoints.Load(path); session.stopped.Load() || latest != &points {
 			return nil
 		}
 		update, err := a.kernel.SetDebugBreakpoints(ctx, session.id, path, points)

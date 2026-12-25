@@ -20,6 +20,7 @@ type debugBreakpointStatus struct {
 
 type debugScriptVersion struct {
 	document, revision int
+	edited             bool
 }
 
 // Ark sources the saved code on launch. Record document identities and
@@ -32,7 +33,25 @@ func (s *debugSession) captureDebugScripts(p *project) {
 	s.bindings.scripts = make(map[string]debugScriptVersion)
 	for _, doc := range p.docs.list {
 		if scienceSource(p, doc) == &integrations.R {
-			s.bindings.scripts[doc.path] = debugScriptVersion{doc.id, doc.view.Revision()}
+			s.bindings.scripts[doc.path] = debugScriptVersion{document: doc.id, revision: doc.view.Revision()}
+		}
+	}
+}
+
+// source() can open a helper in the debugger after launch. Remember the
+// first edit even if this file had no tab or breakpoint at launch. A save
+// or a closed tab cannot update the code already running in Ark.
+func (a *App) invalidateDebugScript(p *project, doc *document) {
+	for _, session := range p.debug.sessions {
+		scripts := session.bindings.scripts
+		if scripts == nil || scripts[doc.path].edited || scienceSource(p, doc) != &integrations.R {
+			continue
+		}
+		scripts[doc.path] = debugScriptVersion{edited: true}
+		if len(p.debug.breakpoints[doc.path]) > 0 {
+			// Drop the old bindings once even if all breakpoints are above
+			// the edit and the relocation below has no work to do.
+			a.sendSessionBreakpoints(p, session, doc.path)
 		}
 	}
 }
@@ -42,11 +61,11 @@ func (s *debugSession) sourceEdited(doc *document) bool {
 		return false
 	}
 	version, ok := s.bindings.scripts[doc.path]
-	return ok && (doc.id != version.document || doc.view.Revision() != version.revision)
+	return ok && (version.edited || doc.id != version.document || doc.view.Revision() != version.revision)
 }
 
 func (s *debugSession) sourcePathEdited(p *project, path string) bool {
-	return s != nil && s.bindings.scripts != nil && s.sourceEdited(p.docs.byPath(path))
+	return s != nil && s.bindings.scripts != nil && (s.bindings.scripts[path].edited || s.sourceEdited(p.docs.byPath(path)))
 }
 
 // Core associates each asynchronous adapter report with its source request.

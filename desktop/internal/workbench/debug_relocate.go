@@ -26,7 +26,13 @@ import (
 func (a *App) relocateDocumentBreakpoints(p *project, d *document, edit editorview.Edit) {
 	before := d.breakpointText
 	d.breakpointText = d.view.TextSnapshot()
-	if p == nil || a.project != p || d.path == "" || d.large || len(p.debug.breakpoints[d.path]) == 0 || before.Len() == 0 {
+	if p == nil || a.project != p || d.path == "" || d.large {
+		return
+	}
+	if len(p.debug.sessions) > 0 {
+		a.invalidateDebugScript(p, d)
+	}
+	if len(p.debug.breakpoints[d.path]) == 0 || before.Len() == 0 {
 		return
 	}
 	first, lineCount := edit.StartLine, before.LineCount()
@@ -135,8 +141,10 @@ func (a *App) relocateDocumentBreakpoints(p *project, d *document, edit editorvi
 	} else {
 		p.debug.breakpoints[d.path] = next
 	}
-	if p.debug.activeSession() != nil {
-		a.sendDebugBreakpoints(p, d.path)
+	for _, session := range p.debug.sessions {
+		if !session.bindings.scripts[d.path].edited {
+			a.sendSessionBreakpoints(p, session, d.path)
+		}
 	}
 }
 
