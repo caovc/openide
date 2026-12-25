@@ -85,3 +85,145 @@ func TestDebugPauseSelectsRScriptOnlyOnStoppedThread(t *testing.T) {
 		t.Fatal("resuming a paused thread left its preferred frame active")
 	}
 }
+
+func TestDebugPauseRecognizesRequestedRStepOnly(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	s := p.debug.activeSession()
+	for _, tc := range []struct {
+		adapter, reason string
+		requested, want bool
+	}{
+		{integrations.R.DebugAdapterID, "step", true, true},
+		{integrations.R.DebugAdapterID, "step", false, false},
+		{integrations.R.DebugAdapterID, "breakpoint", true, false},
+		{"other", "step", true, false},
+		{integrations.R.DebugAdapterID, "pause", false, true},
+	} {
+		s.adapterID = tc.adapter
+		if tc.requested {
+			s.beginPause()
+		}
+		h.app.applyDebugUpdate(p, s, core.DebugUpdate{State: "paused", Events: []core.DebugEvent{{Type: "stopped", Reason: tc.reason}}})
+		k.request(t, h, "threads")
+		if stop := p.debug.pauseStop; (stop != nil) != tc.want || stop != nil && stop.Reason != tc.reason || s.pause.id != "" {
+			t.Fatalf("wrong pause for %+v: %+v", tc, stop)
+		}
+	}
+}
+
+func TestDebugPauseIndexPairRequiresSameUserLocation(t *testing.T) {
+	p := &project{root: t.TempDir()}
+	file := filepath.Join(p.root, "measure.R")
+	top := core.DebugStackFrame{ID: 3, Name: "clock()[2]", SourcePath: file, Line: 5, Column: 3}
+	caller := core.DebugStackFrame{ID: 4, Name: "score()", SourcePath: file, Line: 5, Column: 3}
+	for _, tc := range []struct {
+		first, second string
+		want          bool
+	}{
+		{"clock()[2]", "score()", true},
+		{"base::clock()[2L]", "`score [Q]`()", true},
+		{"测量()[3]", "(function() {", true},
+		{"visit()", "visit()", false},
+		{"`clock()[2]`()", "score()", false},
+		{"`[`()", "score()", false},
+		{"1L[1L]", "score()", false},
+		{"clock()[2]", "clock()[2]", false},
+		{"clock()[2]", "<global>", false},
+	} {
+		f, c := top, caller
+		f.Name, c.Name = tc.first, tc.second
+		if rPauseIndexPair(p, f, c) != tc.want {
+			t.Fatalf("wrong frame pair %+v", tc)
+		}
+	}
+	for _, mutate := range []func(*core.DebugStackFrame){
+		func(f *core.DebugStackFrame) { f.IsFiltered = true },
+		func(f *core.DebugStackFrame) { f.SourceReference = &f.ID },
+		func(f *core.DebugStackFrame) { f.SourcePath = filepath.Join(p.root, "other.R") },
+		func(f *core.DebugStackFrame) { f.Line++ },
+		func(f *core.DebugStackFrame) { f.Column++ },
+	} {
+		c := caller
+		mutate(&c)
+		if rPauseIndexPair(p, top, c) {
+			t.Fatalf("unrelated caller selected: %+v", c)
+		}
+	}
+}
+
+func TestDebugPauseIndexPairChecksLocalsBeforeChoosing(t *testing.T) {
+	for _, scenario := range []string{"caller", "own locals", "both empty", "expensive", "timed out", "thread changed"} {
+		t.Run(scenario, func(t *testing.T) {
+			h, p, k := deferredDebugInspections(t)
+			a, d := h.app, &p.debug
+			s := d.activeSession()
+			s.adapterID = integrations.R.DebugAdapterID
+			thread := d.selectedThread
+			d.pauseStop = &core.DebugEvent{Type: "stopped", Reason: "step", ThreadID: &thread}
+			path := filepath.Join(p.root, "計算.R")
+			frames := []core.DebugStackFrame{
+				{ID: 1, Name: "clock()[2]", SourcePath: path, Line: 5, Column: 3},
+				{ID: 2, Name: "`score [Q]`()", SourcePath: path, Line: 5, Column: 3},
+			}
+			stack := func() {
+				req := k.request(t, h, "stackTrace")
+				deliverInspection(h, p, req, core.DebugOperationResult{Kind: "stackTrace", StackFrames: frames})
+			}
+			scope := func(index int) core.DebugInspectRequest {
+				req := k.request(t, h, "scopes")
+				if req.FrameID == nil || *req.FrameID != frames[index].ID {
+					t.Fatalf("wrong scope for frame %d: %+v", index, req)
+				}
+				return req
+			}
+			locals := func(req core.DebugInspectRequest, ref int64, present bool) {
+				deliverInspection(h, p, req, core.DebugOperationResult{Kind: "scopes", Scopes: []core.DebugScope{{PresentationHint: "locals", VariablesReference: ref, Expensive: scenario == "expensive"}}})
+				if scenario == "expensive" {
+					return
+				}
+				values := k.request(t, h, "variables")
+				if values.VariablesReference == nil || *values.VariablesReference != ref || values.Count == nil || *values.Count != 1 {
+					t.Fatalf("wanted one local, got %+v", values)
+				}
+				result := core.DebugOperationResult{Kind: "variables"}
+				if present {
+					result.Variables = []core.DebugVariable{{Name: "marker", Value: "7"}}
+				}
+				deliverInspection(h, p, values, result)
+			}
+			a.inspectDebugStack(p, thread)
+			stack()
+			first := scope(0)
+			want := 0
+			switch scenario {
+			case "timed out":
+				expireDebugInspection(t, h, p, first)
+				deliverInspection(h, p, first, core.DebugOperationResult{Kind: "scopes"})
+			case "thread changed":
+				a.selectDebugThread(p, 8)
+				deliverInspection(h, p, first, core.DebugOperationResult{Kind: "scopes"})
+				stack()
+			case "own locals", "expensive":
+				locals(first, 11, true)
+			default:
+				locals(first, 11, false)
+				locals(scope(1), 12, scenario == "caller")
+				if scenario == "caller" {
+					want = 1
+				}
+			}
+			active := scope(want)
+			if len(d.frames) != 2 || d.vars.frame != want || d.vars.failure != "" {
+				t.Fatalf("wrong final selection: %d %s", d.vars.frame, d.vars.failure)
+			}
+			if scenario == "caller" {
+				a.activateDebugFrame(p, s, d.vars.selection, 0)
+				deliverInspection(h, p, active, core.DebugOperationResult{Kind: "scopes"})
+				scope(0)
+				if d.vars.frame != 0 {
+					t.Fatal("explicit choice did not keep the indexed frame selected")
+				}
+			}
+		})
+	}
+}

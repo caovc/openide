@@ -21,6 +21,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/pluginservice"
+	"github.com/caovc/openide/integrations"
 )
 
 const (
@@ -651,12 +652,15 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 				p.debug.status = a.text.Debug.Running
 			}
 		case "stopped":
+			// Ark can report "step" for a requested interrupt. Keep the real
+			// stop reason and prefer user source only for that live request.
+			interrupted := event.Reason == "step" && session.pause.id != "" && session.adapterID == integrations.R.DebugAdapterID
 			session.pause.clear()
 			p.debug.clearStop()
-			switch event.Reason {
-			case "exception":
+			switch {
+			case event.Reason == "exception":
 				p.debug.exceptionStop = &event
-			case "pause":
+			case event.Reason == "pause" || interrupted:
 				p.debug.pauseStop = &event
 			}
 			p.debug.pausedThread = event.ThreadID

@@ -85,14 +85,14 @@ score()
 					return d.state == "running" && strings.Contains(output(), "loop ready")
 				})
 				click(a.text.Debug.Pause)
-				wait("the interrupted R loop", func() bool {
+				wait("the interrupted R loop and its local frame", func() bool {
 					if d.state != "paused" || d.vars.frame < 0 || d.vars.frame >= len(d.frames) {
 						return false
 					}
 					f := d.frames[d.vars.frame]
 					line, _ := doc.view.Caret()
 					return f.SourcePath == doc.path && strings.Contains(f.Name, "bounded") &&
-						f.Line > 0 && line == int(f.Line-1) && doc.debugGutter.execution == line
+						f.Line >= 4 && f.Line <= 7 && line == int(f.Line-1) && doc.debugGutter.execution == line
 				})
 			} else {
 				stopped := func() bool { return d.state == "paused" && debugExecutionLine(d, doc.path) == 1 }

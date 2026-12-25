@@ -3,6 +3,9 @@ package workbench
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"strings"
+	"time"
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
@@ -106,7 +109,6 @@ func (a *App) inspectDebugStack(p *project, threadID int64) {
 		if len(frames) > debugMaxFrames {
 			frames = frames[:debugMaxFrames]
 		}
-		d.frames, d.framesExpanded = frames, false
 		index := 0
 		stop := d.pauseStop
 		pausedR := stop != nil && (stop.ThreadID == nil || *stop.ThreadID == threadID) &&
@@ -114,14 +116,101 @@ func (a *App) inspectDebugStack(p *project, threadID int64) {
 		if d.showingException() || pausedR {
 			index = debugConditionFrame(p, frames)
 		}
-		// Switching away and back preserves a session's pending inspection.
-		// It may still populate the stack, but no longer owns navigation.
-		reveal := serial == d.vars.sourceSerial
-		a.selectDebugFrame(p, index)
-		if reveal {
-			source.follow(a, p)
+		show := func(index int) {
+			if d.state != "paused" || d.selectedThread != threadID || d.resumedThreads[threadID] {
+				return
+			}
+			d.frames, d.framesExpanded = frames, false
+			// Switching away and back preserves a session's pending inspection.
+			// It may still populate the stack, but no longer owns navigation.
+			reveal := serial == d.vars.sourceSerial
+			a.selectDebugFrame(p, index)
+			if reveal {
+				source.follow(a, p)
+			}
 		}
+		if pausedR && !d.showingException() && index+1 < len(frames) && rPauseIndexPair(p, frames[index], frames[index+1]) {
+			d.vars.loading = true
+			a.inspectRPausePair(p, frames, index, show)
+			return
+		}
+		show(index)
 	}})
+}
+
+// Ark may put a subscript of a call above the paused function at exactly
+// the same source location. A label alone cannot distinguish that frame
+// from a user's own implementation of the subscript operator.
+var rPauseIndexedCall = regexp.MustCompile(`^(?:[\pL.][\pL\pN._]*:{2,3})?[\pL.][\pL\pN._]*\(\)\[[0-9]+L?\]$`)
+
+func rPauseIndexPair(p *project, frame, caller core.DebugStackFrame) bool {
+	if frame.IsFiltered || caller.IsFiltered || frame.SourceReference != nil || caller.SourceReference != nil ||
+		frame.SourcePath != caller.SourcePath || frame.Line <= 0 || frame.Column <= 0 ||
+		frame.Line != caller.Line || frame.Column != caller.Column || frame.ID == caller.ID ||
+		!rPauseIndexedCall.MatchString(frame.Name) || integrations.ForSource(frame.SourcePath) != &integrations.R {
+		return false
+	}
+	_, local := projectRelative(p.root, frame.SourcePath)
+	return local && (strings.HasSuffix(caller.Name, "()") || strings.HasPrefix(caller.Name, "(function("))
+}
+
+// Decide once before publishing the stack so watches never run in two
+// frames. Ask only for the first item of a single cheap Locals scope.
+// Any missing evidence keeps the original selection. These operations
+// share a short deadline and the usual stop and selection cancellation.
+func (a *App) inspectRPausePair(p *project, frames []core.DebugStackFrame, index int, show func(int)) {
+	deadline := time.Now().Add(2 * time.Second)
+	inspect := func(req core.DebugInspectRequest, done func(core.DebugOperationResult)) {
+		if time.Now().After(deadline) {
+			show(index)
+			return
+		}
+		id := a.debugOperation(p, req.Kind, func(ctx context.Context, s *debugSession, id string) (core.DebugUpdate, error) {
+			req.SessionID, req.OperationID = s.id, id
+			return a.kernel.InspectDebug(ctx, req)
+		}, debugOperationHandlers{
+			failed: func(*App, string, bool) { show(index) },
+			done: func(_ *App, result core.DebugOperationResult) {
+				if result.Kind != req.Kind || time.Now().After(deadline) {
+					show(index)
+					return
+				}
+				done(result)
+			},
+		})
+		if op := p.debug.vars.pending[id]; op != nil {
+			op.timer.Reset(time.Until(deadline))
+		}
+	}
+	hasLocals := func(frameID int64, answer func(bool)) {
+		inspect(core.DebugInspectRequest{Kind: "scopes", FrameID: &frameID}, func(result core.DebugOperationResult) {
+			if len(result.Scopes) != 1 {
+				show(index)
+				return
+			}
+			scope := result.Scopes[0]
+			if scope.PresentationHint != "locals" || scope.Expensive || scope.VariablesReference <= 0 {
+				show(index)
+				return
+			}
+			start, count := int64(0), int64(1)
+			inspect(core.DebugInspectRequest{Kind: "variables", VariablesReference: &scope.VariablesReference, Start: &start, Count: &count},
+				func(result core.DebugOperationResult) { answer(len(result.Variables) > 0) })
+		})
+	}
+	hasLocals(frames[index].ID, func(present bool) {
+		if present {
+			show(index)
+			return
+		}
+		hasLocals(frames[index+1].ID, func(present bool) {
+			if present {
+				show(index + 1)
+			} else {
+				show(index)
+			}
+		})
+	})
 }
 
 // Pausing or raising a condition can land inside a built-in or library
