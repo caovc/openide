@@ -325,6 +325,34 @@ func (a *App) debugVariableMenu(c ui.C, name ui.Box, p *project, node *debugVarN
 	})
 }
 
+// The R Evaluate field can already hold a new draft. Copy exactly what
+// the user selected in the previous result, without another DAP request.
+func (a *App) debugEvaluationMenu(c ui.C, row ui.Box, p *project, entry *debugWatchEntry) {
+	ui.ContextMenu(c, row, func(menu *ui.MenuItems) {
+		lang := a.language()
+		menu.WidthRange(160, 240)
+		if entry.failure != "" {
+			if menu.Item(i18n.Shared(lang, "desktop.science.debug.copyMessage")).Clicked() {
+				c.After(a.copyDebugEvaluation(p, entry, "debug.evaluate.copyMessage", entry.failure))
+			}
+		} else if menu.Item(i18n.Shared(lang, "native.copyValue")).Disabled(entry.value == "").Clicked() {
+			c.After(a.copyDebugEvaluation(p, entry, "debug.evaluate.copyValue", entry.value))
+		}
+		if menu.Item(i18n.Shared(lang, "native.copyExpression")).Clicked() {
+			c.After(a.copyDebugEvaluation(p, entry, "debug.evaluate.copyExpression", entry.expression))
+		}
+	})
+}
+
+func (a *App) copyDebugEvaluation(p *project, entry *debugWatchEntry, action, text string) func() {
+	current := a.debugViewActionGuard(p)
+	return func() {
+		if current() && p.trust.allowed() && p.debug.currentRFrame() && p.debug.watch.evaluated == entry {
+			a.copyDebugText(action, text)
+		}
+	}
+}
+
 // debugWatchMenu is the menu of the watch at index.
 func (a *App) debugWatchMenu(c ui.C, row ui.Box, p *project, index int) {
 	ui.ContextMenu(c, row, func(menu *ui.MenuItems) {

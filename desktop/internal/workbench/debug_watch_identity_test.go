@@ -4,7 +4,68 @@ import (
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/vivaui/viva/gfx"
 )
+
+func TestDebugRWatchPressTracksDisplayedEntry(t *testing.T) {
+	for _, action := range []string{"refresh", "remove", "remove while running"} {
+		t.Run(action, func(t *testing.T) {
+			h, p, k := deferredDebugInspections(t)
+			a, d := h.app, &p.debug
+			debugLocalFixture(d)
+			d.section = debugSectionThreads
+			entry := func(id string) *debugWatchEntry {
+				e := &debugWatchEntry{expression: "readOnce()"}
+				if action != "remove while running" {
+					e.earlier, e.request, e.value = true, id, "7"
+				}
+				return e
+			}
+			if action == "remove while running" {
+				d.clearStop()
+				d.state = "running"
+			}
+			old, next := entry("old"), entry("new")
+			d.watch.entries = []*debugWatchEntry{old}
+			a.invalidator.Invalidate()
+			h.settle()
+			label := a.text.Debug.RemoveWatch
+			if action == "refresh" {
+				label = i18n.SharedFormat(a.language(), "desktop.science.debug.refreshWatch", map[string]string{"expression": old.expression})
+			}
+			button, row := h.pageHit(label), h.pageHit(old.expression)
+			at := center(button.Bounds)
+			if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+				t.Fatal(err)
+			}
+			// An identical expression can still have different side effects.
+			a.removeDebugWatch(p, 0)
+			d.watch.entries = append(d.watch.entries, next)
+			a.invalidator.Invalidate()
+			h.settle()
+			current := h.pageHit(label)
+			if center(current.Bounds) != at || current.ID == button.ID || row.ID == h.pageHit(next.expression).ID {
+				t.Fatal("a replacement watch reused the previous row or action")
+			}
+			if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+				t.Fatal(err)
+			}
+			h.settle()
+			if len(k.inspections) != 0 || len(d.watch.entries) != 1 || d.watch.entries[0] != next {
+				t.Fatal("an old release evaluated or removed the replacement watch")
+			}
+			h.click(at)
+			if action == "refresh" {
+				if req := k.request(t, h, "evaluate"); req.Expression != next.expression || req.Context != "watch" {
+					t.Fatalf("a fresh click evaluated another expression: %+v", req)
+				}
+			} else if len(d.watch.entries) != 0 {
+				t.Fatal("a fresh click failed to remove the replacement watch")
+			}
+		})
+	}
+}
 
 func TestDebugWatchRepliesFollowTheEntry(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)

@@ -45,7 +45,7 @@ func (a *App) applyDebugThreads(p *project, threads []core.DebugThread) {
 	d.threads = threads
 	d.threadsFailure = ""
 	if q := d.queuedResume; q != nil && q.singleThread != nil && !d.hasThread(*q.singleThread) {
-		d.queuedResume = nil
+		d.cancelQueuedResume()
 	}
 	if d.pausedThread != nil && d.hasThread(d.selectedThread) {
 		return

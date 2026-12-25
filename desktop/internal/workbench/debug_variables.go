@@ -88,8 +88,10 @@ type debugVariables struct {
 	scopes  []*debugVarNode
 	loading bool
 	failure string
-	// At least one REPL reply arrived while other inputs were outstanding.
-	localsChanged bool
+	// One deferred read for this frame, while another REPL input or a
+	// requested resume is outstanding. reset drops it with the selection.
+	refreshLocals func()
+	resumeID      string
 	// rows is the flattened visible tree, rebuilt before each paint.
 	rows []*debugVarNode
 	tree ui.TreeState

@@ -243,10 +243,10 @@ func debugBreakpointMark(b core.DebugBreakpoint) editorview.BreakpointStatus {
 	return editorview.BreakpointPending
 }
 
-// The gutter hint is measured on each paint. Limit each option separately
-// so even a long multi-line condition leaves room for the hit count and
-// the log template. Keep line breaks and terminal controls in plain text.
-func debugBreakpointPreview(text string) string {
+// Bound each expression separately so long conditions and watches leave
+// room for the other fields on the row. Show line breaks and terminal
+// controls as plain text, without changing the original expression.
+func debugExpressionPreview(text string) string {
 	left := 72
 	var out strings.Builder
 	for _, r := range text {
@@ -281,15 +281,15 @@ func (a *App) debugBreakpointDetails(p *project, path string, point debugBreakpo
 	t := a.text.Debug.Breakpoint
 	lines := []string{summary}
 	if point.condition != "" {
-		lines = append(lines, t.Condition+" · "+debugBreakpointPreview(point.condition))
+		lines = append(lines, t.Condition+" · "+debugExpressionPreview(point.condition))
 	}
 	if point.hitCondition != "" {
 		// Ark starts stopping or logging at this number of matches and
 		// continues doing so on every later matching visit.
-		lines = append(lines, t.HitCondition+" ≥ "+debugBreakpointPreview(point.hitCondition))
+		lines = append(lines, t.HitCondition+" ≥ "+debugExpressionPreview(point.hitCondition))
 	}
 	if point.logMessage != "" {
-		lines = append(lines, t.LogMessage+" · "+debugBreakpointPreview(point.logMessage))
+		lines = append(lines, t.LogMessage+" · "+debugExpressionPreview(point.logMessage))
 	}
 	return strings.Join(lines, "\n")
 }

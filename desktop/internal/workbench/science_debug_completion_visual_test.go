@@ -364,11 +364,16 @@ score()
 			t.Fatalf("typed %q, got %q", value, d.watch.input)
 		}
 	}
-	input("marker <- 41")
+	const change = "marker <- marker + 34"
+	input(change)
 	h.key(gfx.KeyEnter)
 	wait("the reassigned marker", func() bool {
 		return d.watch.evaluated != nil && d.watch.evaluated.value == "41" && visible("marker = 41")
 	})
+	chooseDebugVariableMenu(t, h, change, "native.copyValue")
+	wait("copying the result without a second assignment", func() bool { return h.driver.Clipboard() == "41" })
+	chooseDebugVariableMenu(t, h, change, "native.copyExpression")
+	wait("the original assignment on the clipboard", func() bool { return h.driver.Clipboard() == change })
 	refresh := i18n.SharedFormat(a.language(), "desktop.science.debug.refreshWatch", map[string]string{"expression": "marker"})
 	wait("previous results labelled separately from current locals", func() bool {
 		button, ok := h.findPageHit(refresh)
@@ -386,8 +391,17 @@ score()
 	click(refresh)
 	wait("only the requested watch to run again", func() bool {
 		return !visible(refresh) && d.watch.entries[1].value == "41" && d.watch.entries[0].value == "1L" &&
-			d.watch.entries[0].earlier && d.watch.input == "marker <- 41"
+			d.watch.entries[0].earlier && d.watch.input == change
 	})
+	input("pending + 9")
+	h.key(gfx.KeyUp)
+	if d.watch.input != change {
+		t.Fatalf("expected to recall the last assignment, got %q", d.watch.input)
+	}
+	h.key(gfx.KeyDown)
+	if d.watch.input != "pending + 9" || d.localInputPending() {
+		t.Fatal("recall dropped the pending draft or submitted another expression")
+	}
 	selection := d.vars.selection
 	input("budget <- list(total = 18)")
 	h.key(gfx.KeyEnter)

@@ -349,6 +349,7 @@ type breakpointOrderKernel struct {
 	Kernel
 	source, filters, mute int
 	executions            []debugResume
+	operationID           string
 }
 
 func (k *breakpointOrderKernel) SetDebugBreakpoints(context.Context, string, string, []core.DebugSourceBreakpoint) (core.DebugUpdate, error) {
@@ -366,7 +367,8 @@ func (k *breakpointOrderKernel) SetDebugBreakpointsMuted(context.Context, string
 	return core.DebugUpdate{State: "paused"}, nil
 }
 
-func (k *breakpointOrderKernel) ExecuteDebug(_ context.Context, _, _, command string, thread *int64, granularity string) (core.DebugUpdate, error) {
+func (k *breakpointOrderKernel) ExecuteDebug(_ context.Context, _, operationID, command string, thread *int64, granularity string) (core.DebugUpdate, error) {
+	k.operationID = operationID
 	if k.source != 1 || k.filters != 1 || k.mute != 1 {
 		command = "executed before the breakpoint changes"
 	}

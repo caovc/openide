@@ -10,6 +10,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/shortcuts"
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -338,6 +339,7 @@ func TestDebugRLocalCompletionNavigatesBeforeFirstPaint(t *testing.T) {
 	a, d := h.app, &p.debug
 	debugLocalFixture(d)
 	d.section = debugSectionThreads
+	d.watch.rememberExpression("previous()")
 	a.invalidator.Invalidate()
 	h.typeInto(debugEvaluateLabel(a), func() { d.watch.input = "" }, "lo")
 	for _, event := range []gfx.KeyEvent{
@@ -353,6 +355,63 @@ func TestDebugRLocalCompletionNavigatesBeforeFirstPaint(t *testing.T) {
 	h.settle()
 	if d.watch.input != "localB" || d.watch.evaluated != nil || len(k.inspections) > 0 {
 		t.Fatalf("wrong unpainted completion: %q", d.watch.input)
+	}
+}
+
+func TestDebugRLocalHistoryKeepsDraftAndCaret(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	d.section = debugSectionThreads
+	w := &d.watch
+	w.history = []string{"first()", "second()", "generated()"}
+	w.historyLabels = map[string]string{"generated()": "model$fit"}
+	a.invalidator.Invalidate()
+	const draft = "净额 + 1"
+	h.typeInto(debugEvaluateLabel(a), func() { w.input = "" }, draft)
+	editor := a.debugLocalEditor(w.fieldID)
+	editor.MoveTo(2, false)
+	h.key(gfx.KeyUp)
+	if w.input != "second()" {
+		t.Fatalf("the most recent expression was %q", w.input)
+	}
+	editor.SetMarkedText("编", text.Range{})
+	event := gfx.KeyEvent{Target: w.fieldID, Key: gfx.KeyDown}
+	if a.debugLocalKey(event) || !editor.CompositionActive() {
+		t.Fatal("recall interrupted the input method")
+	}
+	editor.CancelComposition()
+	h.key(gfx.KeyUp)
+	if w.input != "first()" {
+		t.Fatalf("the oldest expression was %q", w.input)
+	}
+	// A watch added from the menu while browsing changes the history,
+	// but Down still has to get back to the original draft.
+	w.rememberExpression("third()")
+	h.key(gfx.KeyDown)
+	h.key(gfx.KeyDown)
+	if w.input != draft || editor.Caret() != 2 || w.recall != nil {
+		t.Fatalf("lost draft or Unicode caret: %q at %d", w.input, editor.Caret())
+	}
+	h.key(gfx.KeyUp)
+	h.typeText(" + 4")
+	if a.debugLocalKey(event) || w.input != "third() + 4" || w.recall != nil {
+		t.Fatalf("recall overwrote an edit: %q", w.input)
+	}
+	event.Key = gfx.KeyUp
+	editor.MoveTo(0, true)
+	if a.debugLocalKey(event) {
+		t.Fatal("recalled over a selection")
+	}
+	editor.MoveTo(0, false)
+	d.activeSession().adapterID = "other"
+	if a.debugLocalKey(event) {
+		t.Fatal("another adapter received R history")
+	}
+	d.activeSession().adapterID = integrations.R.DebugAdapterID
+	d.state = "running"
+	if a.debugLocalKey(event) || len(k.inspections) != 0 || w.evaluated != nil {
+		t.Fatal("browsing ran a request or continued into the running session")
 	}
 }
 
@@ -396,6 +455,150 @@ func TestDebugRLocalRefreshKeepsEvaluationsAndWatches(t *testing.T) {
 		d.watch.evaluated == nil || d.watch.evaluated.value != "41" || d.watch.entries[0].value != "1L" ||
 		!slices.Equal(d.watch.history, []string{"readOnce()", "marker <- 41"}) {
 		t.Fatalf("refresh replayed or cleared evaluations: %+v", d.watch)
+	}
+}
+
+func TestDebugRLocalEvaluationCopyTracksDisplayedResult(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	d.section = debugSectionThreads
+	w := &d.watch
+	w.input = "draft"
+	e := &debugWatchEntry{expression: "sum(\n  data$净额)", value: "one\ntwo\nthree\nfour", request: "first"}
+	w.evaluated = e
+	copyItem := func(key, want string) {
+		t.Helper()
+		a.invalidator.Invalidate()
+		h.settle()
+		h.rightClickAt(h.pageHit(w.evaluated.expression).Bounds)
+		h.click(center(h.popupHit(h.shared(key))))
+		if got := h.driver.Clipboard(); got != want || w.input != "draft" || len(k.inspections) != 0 {
+			t.Fatalf("copy changed the draft or ran a request, clipboard %q, want %q", got, want)
+		}
+	}
+	copyItem("native.copyValue", e.value)
+	copyItem("native.copyExpression", e.expression)
+	delayed := a.copyDebugEvaluation(p, e, "debug.evaluate.copyValue", e.value)
+	w.evaluated = &debugWatchEntry{expression: "price", failure: "object 'price' not found", request: "second"}
+	copyItem("desktop.science.debug.copyMessage", w.evaluated.failure)
+	delayed()
+	if h.driver.Clipboard() != w.evaluated.failure {
+		t.Fatal("a delayed copy used a previous evaluation")
+	}
+	delayed = a.copyDebugEvaluation(p, w.evaluated, "debug.evaluate.copyExpression", w.evaluated.expression)
+	other := &debugSession{id: "other", ctx: p.ctx, adapterID: integrations.R.DebugAdapterID}
+	d.addSession(other)
+	debugLocalFixture(d)
+	d.watch.evaluated = e
+	delayed()
+	d.removeSession(other)
+	if h.driver.Clipboard() != w.evaluated.failure {
+		t.Fatal("a delayed copy crossed sessions")
+	}
+}
+
+func TestDebugRLocalRefreshAfterQueuedResume(t *testing.T) {
+	for _, outcome := range []string{"switch", "new session", "failed write", "continued", "new stop", "refused", "refused after late input"} {
+		t.Run(outcome, func(t *testing.T) {
+			h, p, k := deferredDebugInspections(t)
+			a, d := h.app, &p.debug
+			run := &breakpointOrderKernel{Kernel: k, source: 1, filters: 1, mute: 1}
+			a.kernel = run
+			session := d.activeSession()
+			other := &debugSession{id: "other", ctx: p.ctx, generation: d.generation, adapterID: integrations.R.DebugAdapterID}
+			if outcome == "switch" {
+				d.addSession(other)
+				d.selectSession(0)
+			}
+			debugLocalFixture(d)
+			d.section = debugSectionThreads
+			d.vars.scopes[0].container.nodes[0].value = "7"
+			reply := func(value string) {
+				t.Helper()
+				request := k.request(t, h, "evaluate")
+				deliverInspection(h, p, request, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: value}})
+			}
+			a.addDebugWatchExpression(p, "localA", "")
+			reply("7")
+			entry := d.watch.entries[0]
+			d.watch.input = "localA <- 41"
+			a.evaluateDebugInput(p)
+			session.breakpointWrites = 1
+			a.continueDebug(p)
+			if outcome == "refused after late input" {
+				a.finishDebugBreakpointChange(p, session, true)
+			}
+			reply("41")
+			h.settle()
+			if (d.queuedResume == nil) != (outcome == "refused after late input") || !entry.earlier || entry.value != "7" || len(k.inspections) != 0 {
+				t.Fatal("a completed assignment must label the watch but defer reading the frame")
+			}
+			switch outcome {
+			case "switch":
+				d.selectSession(1)
+			case "new session":
+				d.addSession(other)
+			case "new stop":
+				d.clearStop()
+			}
+			if outcome != "refused after late input" {
+				a.finishDebugBreakpointChange(p, session, outcome != "failed write")
+			}
+			wantExecutions := 0
+			switch outcome {
+			case "continued", "refused", "refused after late input":
+				h.settleChain()
+				if len(run.executions) != 1 || run.operationID == "" || len(k.inspections) != 0 {
+					t.Fatal("the deferred read ran before the adapter answered Continue")
+				}
+				wantExecutions = 1
+				refused := core.DebugEvent{Type: "operationFailed", OperationID: run.operationID, Message: "cannot resume"}
+				if outcome == "continued" {
+					a.applyDebugUpdate(p, session, core.DebugUpdate{State: "running", Events: []core.DebugEvent{
+						{Type: "stateChanged", State: "running"}, refused,
+					}})
+					h.settleChain()
+					if d.vars.refreshLocals != nil || d.vars.resumeID != "" || d.failure != "" || len(k.inspections) != 0 {
+						t.Fatal("a late refusal touched the resumed frame")
+					}
+					return
+				}
+				a.applyDebugUpdate(p, session, core.DebugUpdate{State: "paused", Events: []core.DebugEvent{refused}})
+				if d.failure != refused.Message {
+					t.Fatal("the adapter refusal must stay visible")
+				}
+			case "new stop":
+				h.settleChain()
+				if len(k.inspections) != 0 || len(run.executions) != 0 || d.vars.refreshLocals != nil {
+					t.Fatal("a replaced stop re-read the old frame")
+				}
+				return
+			}
+			read := k.request(t, h, "scopes")
+			if read.SessionID != session.id || read.FrameID == nil || *read.FrameID != 15 {
+				t.Fatalf("refreshed a different frame: %+v", read)
+			}
+			// The old session may receive its response in the background.
+			a.applyDebugUpdate(p, session, core.DebugUpdate{State: "paused", Events: []core.DebugEvent{{
+				Type: "operationCompleted", OperationID: read.OperationID, Result: &core.DebugOperationResult{
+					Kind: "scopes", Scopes: []core.DebugScope{{VariablesReference: 19, Expensive: true}},
+				},
+			}}})
+			if d.hasSession(other) {
+				if d.activeSession() != other || len(d.vars.scopes) != 0 || d.watch.evaluated != nil {
+					t.Fatal("the hidden reply changed the shown session")
+				}
+				d.selectSession(0)
+				d.removeSession(other)
+			}
+			h.settleChain()
+			if d.queuedResume != nil || d.vars.refreshLocals != nil || len(d.vars.scopes) != 1 || d.vars.scopes[0].ref != 19 ||
+				d.watch.evaluated == nil || d.watch.evaluated.value != "41" || !entry.earlier || entry.value != "7" ||
+				len(k.inspections) != 0 || len(run.executions) != wantExecutions {
+				t.Fatal("cancelling Continue lost the assignment, repeated the watch, or kept old locals")
+			}
+		})
 	}
 }
 

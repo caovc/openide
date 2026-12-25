@@ -11,6 +11,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/pluginservice"
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
 )
@@ -22,6 +23,86 @@ func visibleDebugBreakpointStatus(h *harness, text string) bool {
 		}
 	}
 	return false
+}
+
+// A long expression and a multiline last result should not hide either
+// the value at the tail of the watch list or the locals below it.
+func TestVisualScienceDebugRScrollableWatches(t *testing.T) {
+	for _, tc := range []struct{ theme, language string }{{"light", "en-US"}, {"dark", "zh-Hans"}} {
+		t.Run(tc.language, func(t *testing.T) {
+			h, window := scienceHarnessAtScale(t, tc.theme, tc.language, 1)
+			a, p := h.app, h.app.project
+			d := &p.debug
+			s := &debugSession{id: "long-watches", ctx: p.ctx, generation: d.generation, adapterID: integrations.R.DebugAdapterID}
+			long := "sum(\n  " + strings.Repeat("净额 + ", 60) + "tax)"
+			a.post(func(a *App) {
+				// The layout fixture has no installed adapters. Register the
+				// same one as the synthetic stop before opening the panel.
+				d.loaded = true
+				d.adapters = []debugAdapter{{Declaration: pluginservice.DebugAdapterDeclaration{
+					AdapterID: integrations.R.DebugAdapterID, DisplayName: "R (Posit Ark)", Requests: []string{"launch"},
+				}}}
+				a.openToolWindow(itemDebug)
+				d.addSession(s)
+				// Add while running, then supply the first stop's results.
+				d.state = "running"
+				for _, name := range []string{"tax", "price", "cost", "净额", "discount", "result", long} {
+					a.addDebugWatchExpression(p, name, "")
+				}
+				debugLocalFixture(d)
+				d.section = debugSectionThreads
+				d.vars.scopes[0].expanded = true
+				d.vars.scopes[0].container.nodes[0].value = "85"
+				w := &d.watch
+				w.evaluated = &debugWatchEntry{expression: "summary(cost)", value: strings.Repeat("summary output\n", 15)}
+				for _, e := range w.entries {
+					e.value, e.typeName = "12", "<double>"
+				}
+				e := w.entries[len(w.entries)-1]
+				e.request, e.earlier, e.value = "older", true, "93"
+			})
+			t.Cleanup(func() { d.removeSession(s) })
+			h.settleChain()
+			if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+				if err := os.MkdirAll(dir, 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := window.Screenshot(filepath.Join(dir, "openide-r-watch-list-"+tc.language+".png")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			row := h.pageHit(long)
+			local := h.pageHit("localA = 85")
+			if local.Bounds.Y < row.Bounds.Bottom() || !h.shows("93") || !h.shows(h.shared("desktop.science.debug.earlierWatch")) {
+				t.Fatalf("watch, value, and locals must fit together: row=%v local=%v", row.Bounds, local.Bounds)
+			}
+			remove := false
+			for _, hit := range h.driver.Snapshot().Hits {
+				if hit.Label == a.text.Debug.RemoveWatch && center(hit.Bounds).Y >= row.Bounds.Y &&
+					center(hit.Bounds).Y < row.Bounds.Bottom() && hit.Bounds.Right() <= row.Bounds.Right() {
+					remove = true
+				}
+			}
+			if !remove {
+				t.Fatal("the long watch pushed its remove action out of the row")
+			}
+			at := center(row.Bounds)
+			if err := h.driver.Scroll(gfx.ScrollEvent{X: at.X, Y: at.Y, DeltaY: -4000, Precise: true}); err != nil {
+				t.Fatal(err)
+			}
+			h.settle()
+			h.pageHit("tax")
+			// A new result must not bring the last row back into view.
+			d.watch.entries[0].value = "18"
+			a.invalidator.Invalidate()
+			h.settle()
+			h.pageHit("tax")
+			got := h.pageHit("localA = 85")
+			if got.Bounds.Y != local.Bounds.Y || !h.shows("18") {
+				t.Fatal("scrolling watches moved the locals or hid the updated result")
+			}
+		})
+	}
 }
 
 func TestVisualScienceDebugRSameNamedBreakpoints(t *testing.T) {
@@ -210,7 +291,7 @@ func TestVisualScienceDebugRBreakpointHover(t *testing.T) {
 			}
 			const condition = "x > 0 &&\n  is.finite(x)"
 			log := "step {x}\t净 额\x1b " + strings.Repeat("火箭 🚀 sample ", 50)
-			preview := debugBreakpointPreview(log)
+			preview := debugExpressionPreview(log)
 			if !utf8.ValidString(preview) || !strings.HasSuffix(preview, "…") || !strings.HasPrefix(preview, `step {x}\t净 额\x1b `) ||
 				utf8.RuneCountInString(preview) > 73 || strings.ContainsAny(preview, "\t\n\x1b") {
 				t.Fatalf("invalid or unbounded preview: %q", preview)

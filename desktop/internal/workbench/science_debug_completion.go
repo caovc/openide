@@ -25,11 +25,17 @@ type debugLocalCompletion struct {
 	choices            scienceConsoleSuggestions
 }
 
-func (d *debugState) currentRFrame() bool {
+// A queued Continue still belongs to the same stop. A REPL reply for it
+// can invalidate displayed results, but must not start another read yet.
+func (d *debugState) pausedRFrame() bool {
 	session := d.activeSession()
 	return session != nil && session.adapterID == integrations.R.DebugAdapterID && !session.stopped.Load() &&
 		d.state == "paused" && d.vars.frame >= 0 && d.vars.frame < len(d.frames) &&
-		!d.resumedThreads[d.selectedThread] && d.queuedResume == nil
+		!d.resumedThreads[d.selectedThread]
+}
+
+func (d *debugState) currentRFrame() bool {
+	return d.queuedResume == nil && d.pausedRFrame()
 }
 
 func (d *debugState) localInputPending() bool {
@@ -73,7 +79,7 @@ func (d *debugState) canRefreshScienceLocals() bool {
 func (a *App) refreshScienceDebugLocals(p *project, afterInput bool) {
 	d, v := &p.debug, &p.debug.vars
 	if a.project != p || a.closingProject || !p.trust.allowed() || !d.currentRFrame() ||
-		d.localInputPending() || !afterInput && !d.canRefreshScienceLocals() {
+		d.localInputPending() || afterInput && v.resumeID != "" || !afterInput && !d.canRefreshScienceLocals() {
 		return
 	}
 	for id, op := range v.pending {
@@ -85,7 +91,7 @@ func (a *App) refreshScienceDebugLocals(p *project, afterInput bool) {
 	// which no longer have an outstanding DAP operation.
 	v.selection++
 	v.version++
-	v.localsChanged = false
+	v.refreshLocals = nil
 	v.scopes, v.rows, v.selected, v.jsonLines = nil, nil, nil, nil
 	v.edit = debugVariableEdit{}
 	d.watch.completion = nil
@@ -311,6 +317,7 @@ func (d *debugState) insertLocalCompletion(m *debugLocalCompletion, editor *text
 	if !m.choices.insert(editor, index) {
 		return false
 	}
+	d.watch.recall = nil
 	d.watch.input = editor.String()
 	return true
 }
@@ -320,6 +327,58 @@ func (a *App) debugLocalEditor(id gfx.ID) *text.Editor {
 		return input.Editor
 	}
 	return nil
+}
+
+// The last row is the unsent draft. Keep a snapshot while browsing, so
+// adding a watch from a variable's menu cannot displace it. Generated
+// lookup expressions remain available by their label in the picker.
+type debugLocalRecall struct {
+	rows         []string
+	index, caret int
+}
+
+func (w *debugWatch) recallLocalInput(editor *text.Editor, key gfx.Key) bool {
+	if selection := editor.Selection(); selection.Start != selection.End {
+		return false
+	}
+	code := editor.String()
+	r := w.recall
+	if r != nil && code != r.rows[r.index] {
+		// A committed edit is now the user's draft. A cancelled input
+		// composition leaves the previous text and the snapshot intact.
+		r, w.recall = nil, nil
+	}
+	if r == nil {
+		if key != gfx.KeyUp || len(w.history) == 0 {
+			return false
+		}
+		rows := make([]string, 0, len(w.history)+1)
+		for _, expression := range w.history {
+			if expression != code && w.historyLabels[expression] == "" {
+				rows = append(rows, expression)
+			}
+		}
+		if len(rows) == 0 {
+			return false
+		}
+		r = &debugLocalRecall{rows: append(rows, code), index: len(rows), caret: editor.Caret()}
+		w.recall = r
+	}
+	if key == gfx.KeyUp {
+		if r.index == 0 {
+			return true
+		}
+		r.index--
+	} else {
+		r.index++
+	}
+	editor.ReplaceRange(text.Range{End: editor.RuneCount()}, r.rows[r.index])
+	if r.index == len(r.rows)-1 {
+		editor.MoveTo(r.caret, false)
+		w.recall = nil
+	}
+	w.input = editor.String()
+	return true
 }
 
 // TextField.OnKey excludes Space. Route Ctrl+Space and the popup keys
@@ -332,12 +391,17 @@ func (a *App) debugLocalKey(event gfx.KeyEvent) bool {
 	d := &p.debug
 	offered := d.watch.completion
 	trigger := event.Modifiers == gfx.ModifierControl && (event.Key == gfx.KeySpace || event.Text == " ")
-	if !trigger && (offered == nil || offered.field != id || event.Modifiers != 0) {
+	browse := offered == nil && event.Modifiers == 0 && (event.Key == gfx.KeyUp || event.Key == gfx.KeyDown)
+	if !trigger && !browse && (offered == nil || offered.field != id || event.Modifiers != 0) {
 		return false
 	}
 	editor := a.debugLocalEditor(id)
 	if editor == nil || editor.CompositionActive() {
 		return false
+	}
+	if browse {
+		return !a.closingProject && p.trust.allowed() && d.section == debugSectionThreads &&
+			d.currentRFrame() && d.watch.recallLocalInput(editor, event.Key)
 	}
 	if trigger {
 		if d.busyRLocals() {

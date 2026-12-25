@@ -31,7 +31,8 @@ const (
 	debugMaxFrames = 200
 	// debugOperationTimeout bounds one inspect or execute request when the
 	// adapter never answers.
-	debugOperationTimeout = 20 * time.Second
+	debugOperationTimeout  = 20 * time.Second
+	debugLocalResumePrefix = "control-r-resume-"
 	// debugStopTimeout bounds the disconnect and process shutdown on Stop.
 	debugStopTimeout = 10 * time.Second
 )
@@ -204,7 +205,7 @@ func (s *debugState) addSession(session *debugSession) {
 	if shown := s.activeSession(); shown != nil {
 		s.conditionDialog = nil
 		s.watch.leaveView()
-		s.queuedResume = nil
+		s.cancelQueuedResume()
 		s.vars.discardSelectionRequests()
 		s.vars.cancelSource()
 		shown.view = s.debugSessionView
@@ -223,7 +224,7 @@ func (s *debugState) selectSession(index int) {
 	if shown := s.activeSession(); shown != nil {
 		s.conditionDialog = nil
 		s.watch.leaveView()
-		s.queuedResume = nil
+		s.cancelQueuedResume()
 		s.vars.discardSelectionRequests()
 		s.vars.cancelSource()
 		shown.view = s.debugSessionView
@@ -737,6 +738,16 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 				session.pause.fail(a, event.OperationID, errors.New(event.Message))
 				continue
 			}
+			if strings.HasPrefix(event.OperationID, debugLocalResumePrefix) {
+				v := &p.debug.vars
+				if v.resumeID != event.OperationID {
+					continue
+				}
+				v.resumeID = ""
+				if v.refreshLocals != nil {
+					v.refreshLocals()
+				}
+			}
 			if a.completeDebugOperation(p, event) {
 				continue
 			}
@@ -845,6 +856,20 @@ func (a *App) writeDebugBreakpoints(p *project, session *debugSession, change fu
 	})
 }
 
+// When the user stays at the same stop, complete a deferred locals read
+// before saving the session's view. The read belongs to this frame even
+// if its reply arrives while another session is visible.
+func (d *debugState) cancelQueuedResume() {
+	if d.queuedResume == nil {
+		return
+	}
+	d.queuedResume = nil
+	session := d.activeSession()
+	if refresh := d.vars.refreshLocals; refresh != nil && session != nil && session.generation == d.generation {
+		refresh()
+	}
+}
+
 func (a *App) finishDebugBreakpointChange(p *project, session *debugSession, ok bool) {
 	session.breakpointWrites--
 	if session.breakpointWrites == 0 {
@@ -855,17 +880,18 @@ func (a *App) finishDebugBreakpointChange(p *project, session *debugSession, ok 
 		return
 	}
 	if !ok {
-		d.queuedResume = nil
+		d.cancelQueuedResume()
 		return
 	}
 	if session.breakpointWrites != 0 {
 		return
 	}
 	request := d.queuedResume
-	d.queuedResume = nil
 	if d.state != "paused" || d.generation != session.generation || session.stopped.Load() || !d.currentResume(request) {
+		d.cancelQueuedResume()
 		return
 	}
+	d.queuedResume = nil
 	if target := request.singleThread; target != nil {
 		a.executeDebugThread(p, *target)
 	} else {
@@ -890,6 +916,12 @@ func (a *App) executeDebugWithGranularity(p *project, command, granularity strin
 			return
 		}
 		operationID = session.beginPause()
+	} else if d := &p.debug; d.currentRFrame() && (d.vars.refreshLocals != nil || d.localInputPending()) {
+		// A successful write does not guarantee that the adapter will
+		// resume. Keep the deferred read until this stop actually ends.
+		d.vars.sequence++
+		operationID = fmt.Sprintf("%s%s-%d", debugLocalResumePrefix, operationID, d.vars.sequence)
+		d.vars.resumeID = operationID
 	}
 	cancel := a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
 		session.operationMu.Lock()

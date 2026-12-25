@@ -10,6 +10,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/desktop/internal/shortcuts"
 	"github.com/caovc/openide/desktop/internal/treelist"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/keymap"
 	"github.com/vivaui/viva/ui"
@@ -21,6 +22,7 @@ import (
 
 // debugWatchEntry is one expression and the value it last evaluated to.
 type debugWatchEntry struct {
+	rowID      int
 	expression string
 	// label is a shorter name for a generated expression. Editing, copying
 	// and history always use the expression sent to the selected frame.
@@ -42,8 +44,11 @@ type debugWatch struct {
 	// Removing a row can change another row's index. Keep each pending
 	// evaluation attached to the entry, even for identical expressions.
 	entries []*debugWatchEntry
-	input   string
-	fieldID gfx.ID
+	// Reveal an explicitly added R watch once. New values, selection and
+	// repainting must not undo manual scrolling.
+	revealAdded bool
+	input       string
+	fieldID     gfx.ID
 	// A local completion belongs to one visible, paused R frame.
 	completion *debugLocalCompletion
 	// evaluated is the expression Enter evaluated in the field and its result; nil before one,
@@ -53,6 +58,7 @@ type debugWatch struct {
 	// pick is what the recent-expressions picker chose last.
 	history []string
 	pick    string
+	recall  *debugLocalRecall
 	// Generated R watches can share a long lookup prefix. Keep the
 	// human-readable path only while its exact expression is in history.
 	historyLabels map[string]string
@@ -121,6 +127,7 @@ func (a *App) addDebugWatch(p *project) {
 	}
 	a.performed("debug.watch.add", surfaceButton)
 	d.watch.completion = nil
+	d.watch.recall = nil
 	d.watch.input = ""
 	a.addDebugWatchExpression(p, expression, "")
 }
@@ -129,6 +136,7 @@ func (a *App) addDebugWatch(p *project) {
 func (a *App) addDebugWatchExpression(p *project, expression, label string) {
 	d := &p.debug
 	d.watch.entries = append(d.watch.entries, &debugWatchEntry{expression: expression, label: label})
+	d.watch.revealAdded = d.rWatchSession() != nil
 	d.watch.rememberExpression(expression)
 	if label != "" {
 		if d.watch.historyLabels == nil {
@@ -153,10 +161,11 @@ func (a *App) evaluateDebugInput(p *project) {
 	}
 	a.performed("debug.evaluate", surfaceButton)
 	w.completion = nil
+	w.recall = nil
 	w.rememberExpression(expression)
 	entry := &debugWatchEntry{expression: expression, label: w.historyLabels[expression]}
 	w.evaluated = entry
-	a.evaluateDebugExpression(p, expression, "repl", func(value, typeName, failure string) {
+	entry.request = a.evaluateDebugExpression(p, expression, "repl", func(value, typeName, failure string) {
 		if w.evaluated != entry {
 			return
 		}
@@ -231,6 +240,7 @@ func (a *App) evaluateDebugWatch(p *project, index int) {
 		entry.value, entry.typeName, entry.failure = value, typeName, failure
 	})
 	entry.request = entry.pending
+	entry.rowID = 0
 }
 
 // evaluateDebugExpression asks Core for one expression's value in dapContext, the DAP context, at the
@@ -248,7 +258,7 @@ func (a *App) evaluateDebugExpression(p *project, expression, dapContext string,
 	repl := dapContext == "repl"
 	finish := func(value, typeName, failure string, transport bool) {
 		done(value, typeName, failure)
-		if !repl || !d.currentRFrame() {
+		if !repl || !d.pausedRFrame() {
 			return
 		}
 		// A watch started before this command could still be waiting
@@ -260,9 +270,11 @@ func (a *App) evaluateDebugExpression(p *project, expression, dapContext string,
 		}
 		// Even a failed R expression can have changed a binding before
 		// raising an error. A transport failure does not warrant a retry.
-		if !transport || d.vars.localsChanged {
-			d.vars.localsChanged = true
-			a.refreshScienceDebugLocals(p, true)
+		if !transport && d.vars.refreshLocals == nil {
+			d.vars.refreshLocals = func() { a.refreshScienceDebugLocals(p, true) }
+		}
+		if refresh := d.vars.refreshLocals; refresh != nil && d.queuedResume == nil {
+			refresh()
 		}
 	}
 	return a.debugOperation(p, "evaluate", func(ctx context.Context, session *debugSession, operationID string) (core.DebugUpdate, error) {
@@ -334,6 +346,7 @@ func (a *App) debugEvaluateField(c ui.C, p *project) {
 			}
 			if w.pick != "" {
 				w.completion = nil
+				w.recall = nil
 				w.input, w.pick = w.pick, ""
 			}
 		}
@@ -341,11 +354,35 @@ func (a *App) debugEvaluateField(c ui.C, p *project) {
 	if entry := w.evaluated; entry != nil {
 		// The result is read once, so it is shown whole: a long value or reason, such as the
 		// debugger saying it ran the expression in another language, wraps over more lines.
-		ui.Row(c.Key("evaluated")).FillWidth().MinHeight(debugRowHeight).Shrink(0).Items(ui.Start).Gap(6).PadX(10).Children(func() {
-			ui.Icon(c, icons.Variable).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset).Color(a.colors.Accent)
-			a.debugWatchText(c, entry, true)
-		})
+		session := p.debug.rWatchSession()
+		result := func() {
+			row := ui.Row(c.Key("evaluated")).FillWidth().MinHeight(debugRowHeight).Shrink(0).Items(ui.Start).Gap(6).PadX(10)
+			if session != nil {
+				row.HitWith(ui.ID(c.Key("evaluation-copy")), entry.expression, gfx.HitOptions{SkipFocus: true})
+			}
+			row.Children(func() {
+				ui.Icon(c, icons.Variable).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset).Color(a.colors.Accent)
+				a.debugWatchText(c, entry, true, session != nil)
+			})
+			if session != nil {
+				a.debugEvaluationMenu(c, row, p, entry)
+			}
+		}
+		if session == nil {
+			result()
+		} else {
+			// The next evaluation starts at its own first line.
+			ui.Scroll(c.Key("r-result-" + entry.request)).Scrollbars().
+				FillWidth().MaxHeight(debugRowHeight * 2).Shrink(1).Children(result)
+		}
 	}
+}
+
+func (d *debugState) rWatchSession() *debugSession {
+	if session := d.activeSession(); session != nil && session.adapterID == integrations.R.DebugAdapterID {
+		return session
+	}
+	return nil
 }
 
 // debugEvaluateChord evaluates the expression in the field once.
@@ -380,13 +417,25 @@ func debugRowText(text ui.Box) ui.Box {
 // "expression = {type} value", or with the reason it has none. The reason always wraps to be
 // read whole; whole wraps the value too, where watches keep theirs to one line as IntelliJ
 // IDEA does.
-func (a *App) debugWatchText(c ui.C, entry *debugWatchEntry, whole bool) {
+func (a *App) debugWatchText(c ui.C, entry *debugWatchEntry, whole, rSession bool) {
 	if entry.label != "" {
 		if entry.tooltip == "" {
 			entry.tooltip = entry.label + "\n" + entry.expression
 		}
 		debugRowText(ui.Text(c, entry.label)).MaxWidth(180).Shrink(1).Ellipsis().OverflowTooltip(entry.tooltip).
 			Color(treelist.Text(a.colors.Dark)).Weight(gfx.WeightMedium)
+	} else if rSession {
+		// Keep a long or multiline expression from pushing its value and
+		// the remove button outside the pane. Leave the hit label, edit
+		// field, clipboard and tooltip on the full expression.
+		name := debugExpressionPreview(entry.expression)
+		label := debugRowText(ui.Text(c, name)).MaxWidth(180).MinWidth(0).Shrink(2).Ellipsis().
+			Color(treelist.Text(a.colors.Dark)).Weight(gfx.WeightMedium)
+		if name != entry.expression {
+			label.OverflowTooltip(entry.expression)
+		} else {
+			label.EllipsisTooltip(true)
+		}
 	} else {
 		debugRowText(ui.Text(c, entry.expression)).Shrink(0).Color(treelist.Text(a.colors.Dark)).Weight(gfx.WeightMedium)
 	}
@@ -396,13 +445,26 @@ func (a *App) debugWatchText(c ui.C, entry *debugWatchEntry, whole bool) {
 	case entry.value != "" || entry.typeName != "":
 		debugRowText(ui.Text(c, "=")).Shrink(0).Color(a.colors.Subtle)
 		if entry.typeName != "" {
-			debugRowText(ui.Text(c, "{"+entry.typeName+"}")).Shrink(0).Color(a.colors.Subtle)
+			kind := debugRowText(ui.Text(c, "{"+entry.typeName+"}")).Shrink(0).Color(a.colors.Subtle)
+			if rSession {
+				kind.MaxWidth(110).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
+			}
 		}
 		if whole {
 			debugRowText(ui.Wrap(c, entry.value)).Grow(1).Shrink(1).Color(a.colors.Text).Mono()
 			return
 		}
-		debugRowText(ui.Text(c, entry.value)).Shrink(1).Color(a.colors.Text).Ellipsis().Mono()
+		value := debugRowText(ui.Text(c, entry.value)).Shrink(1).Color(a.colors.Text).Ellipsis().Mono()
+		if rSession {
+			// Give a short result priority over the expression and type.
+			// In particular, a stale result should remain readable beside
+			// the refresh action. Avoid measuring long values a second time.
+			width := float32(48)
+			if len(entry.value) <= 24 {
+				width = min(width, c.Canvas().TextWidthStyle(entry.value, gfx.TextStyle{Size: 12.5, Mono: true})+1)
+			}
+			value.MinWidth(width).EllipsisTooltip(true)
+		}
 	}
 }
 
@@ -444,7 +506,21 @@ func (a *App) debugWatchView(c ui.C, p *project) {
 	if len(w.entries) == 0 {
 		return
 	}
-	ui.Column(c).FillWidth().Shrink(0).Children(func() {
+	session := d.rWatchSession()
+	var rows ui.Box
+	if session != nil {
+		// The frame's locals still need space when several watches have
+		// been added or one reports a long reason.
+		rows = ui.Scroll(c.Key("r-watches-" + session.id)).Scrollbars().
+			FillWidth().MaxHeight(debugRowHeight*3 + 4).Shrink(1)
+		if w.revealAdded {
+			rows.ScrollState().ScrollToEnd()
+			w.revealAdded = false
+		}
+	} else {
+		rows = ui.Column(c).FillWidth().Shrink(0)
+	}
+	rows.Children(func() {
 		for index := range w.entries {
 			if w.editOpen && w.editIndex == index {
 				ui.Row(c.Key("watchEditRow")).FillWidth().Height(debugRowHeight + 4).Shrink(0).Items(ui.Center).PadX(8).Children(func() {
@@ -453,18 +529,29 @@ func (a *App) debugWatchView(c ui.C, p *project) {
 				continue
 			}
 			entry := w.entries[index]
-			k := c.KeyInt(index)
+			key := index
+			if session != nil {
+				// A press belongs to this displayed result, even if an
+				// identical expression moves into its slot before release.
+				// A watch added while running has no operation ID yet.
+				if entry.rowID == 0 {
+					d.vars.nextID++
+					entry.rowID = d.vars.nextID
+				}
+				key = entry.rowID
+			}
+			k := c.KeyInt(key)
 			row := ui.Row(k).FillWidth().MinHeight(debugRowHeight).Shrink(0).Items(ui.Start).Gap(6).PadX(10).
-				Hover(ui.Look{}.Background(a.colors.Hover)).
-				HitWith(ui.ID(k), entry.expression, gfx.HitOptions{SkipFocus: true})
+				Hover(ui.Look{}.Background(a.colors.Hover))
 			row.Children(func() {
+				row.HitWith(ui.ID(c.Part("watch")), entry.expression, gfx.HitOptions{SkipFocus: true})
 				if entry.earlier && entry.pending == "" && d.currentRFrame() {
 					name := entry.label
 					if name == "" {
 						name = entry.expression
 					}
 					label := i18n.SharedFormat(a.language(), "desktop.science.debug.refreshWatch", map[string]string{"expression": name})
-					if a.runToolButton(c.Key(entry.request), label, icons.RefreshCw, a.colors.Warning, d.busyRLocals()) {
+					if a.runToolButton(c.Part("refresh"), label, icons.RefreshCw, a.colors.Warning, d.busyRLocals()) {
 						c.After(a.refreshEarlierRWatch(p, index))
 					}
 					debugRowText(ui.Text(c, i18n.Shared(a.language(), "desktop.science.debug.earlierWatch"))).
@@ -472,7 +559,7 @@ func (a *App) debugWatchView(c ui.C, p *project) {
 				} else {
 					ui.Icon(c, icons.Eye).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset).Color(a.colors.Subtle)
 				}
-				a.debugWatchText(k, entry, false)
+				a.debugWatchText(k, entry, false, session != nil)
 				ui.Spacer(c)
 				if _, clicked := a.toolIconButton(k.Key("remove"), t.RemoveWatch, icons.X, false, false); clicked {
 					c.After(a.debugWatchAction(p, index, func() { a.removeDebugWatch(p, index) }))
