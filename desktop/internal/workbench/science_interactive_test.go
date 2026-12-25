@@ -138,6 +138,9 @@ cat("Password ", "accepted\n", sep = "")`)
 	h.key(gfx.KeyEnter)
 	waitDone("Password accepted")
 	checkSecret()
+	if !s.panels.objects.workspaceBlocked {
+		t.Fatal("password entry did not block a full workspace save")
+	}
 
 	// A delayed prompt must remain reachable even when a different
 	// science panel is maximized while the calculation runs.

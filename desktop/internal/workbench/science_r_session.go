@@ -327,7 +327,7 @@ func (a *App) adoptPrimaryRSession(p *project) {
 }
 
 func (s *scienceState) rSessionDialogOpen() bool {
-	return s.imports != nil || s.plotDialog != nil || s.plotExport != nil ||
+	return s.workspaceFile != nil || s.imports != nil || s.plotDialog != nil || s.plotExport != nil ||
 		s.panels.confirming || s.panels.pending.Op != "" || s.panels.historyPane.confirming || s.panels.historyPane.file != nil
 }
 
@@ -527,6 +527,7 @@ func (a *App) stopParkedRSessions(p *project) {
 }
 
 func (a *App) stopActiveRSession(p *project) {
+	a.cancelRWorkspace(p)
 	a.cancelHistoryFile(p)
 	s := &p.science
 	client := s.client
@@ -561,6 +562,7 @@ func (a *App) stopActiveRSession(p *project) {
 }
 
 func (a *App) restartActiveRSession(p *project, after func()) {
+	a.cancelRWorkspace(p)
 	a.cancelHistoryFile(p)
 	s := &p.science
 	client := s.client
@@ -760,7 +762,7 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 		reply.Error = scienceSessionError(lang, &integrations.R, rec.launcher, reply, err)
 		rec.failure, rec.version = reply.Error, ""
 	} else {
-		if req.Op == "clearObjects" && reply.OK {
+		if reply.OK && (req.Op == "clearObjects" || req.Op == "workspaceApply" && reply.Workspace != nil && reply.Workspace.Count > 0) {
 			tables.markStale()
 		}
 		away.viewers.updatePlotVectors(reply.VectorPlots, reply.VectorPlotReasons)

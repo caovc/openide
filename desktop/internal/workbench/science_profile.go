@@ -50,6 +50,10 @@ func restoreRConsole(layout core.ChromeLayout) core.ChromeLayout {
 }
 
 func (a *App) canSwitchScienceProfile(p *project) bool {
+	return a.scienceProfileIdle(p) && p.science.workspaceFile == nil
+}
+
+func (a *App) scienceProfileIdle(p *project) bool {
 	return p != nil && a.project == p && !a.documentOnly && !p.standalone && p.remote == nil &&
 		!a.closingProject && !p.trust.asking && !p.science.busy && !p.science.sasFlowView.locked() &&
 		p.scienceAgent.pending == nil

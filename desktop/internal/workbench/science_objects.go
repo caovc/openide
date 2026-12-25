@@ -17,6 +17,8 @@ const (
 )
 
 type scienceObjectCatalog struct {
+	catalogStatus    string
+	workspaceBlocked bool
 	scienceEnvironment
 	scienceObjectFind
 	recursive                  bool
@@ -158,7 +160,14 @@ func (v *scienceObjectCatalog) collapse(i int) {
 }
 
 func (v *scienceObjectCatalog) receive(req datasession.Request, r datasession.Response, err error) {
+	if err != nil || req.Op == "start" {
+		v.workspaceBlocked = false
+	}
+	if r.WorkspaceBlocked {
+		v.workspaceBlocked = true
+	}
 	if err != nil {
+		v.catalogStatus = ""
 		v.resetEnvironment()
 	}
 	if err == nil && r.Environments != nil {
@@ -168,6 +177,10 @@ func (v *scienceObjectCatalog) receive(req datasession.Request, r datasession.Re
 		}
 	}
 	if err == nil && r.Objects != nil {
+		v.catalogStatus = r.CatalogStatus
+		if r.Workspace != nil && r.Workspace.CatalogOmitted {
+			v.catalogStatus = "omitted"
+		}
 		v.builtins, v.combined, v.combinedSource = r.BuiltinObjects, nil, nil
 	}
 	if err == nil && (req.Op == "environment" || req.Op == "resolveObject") {

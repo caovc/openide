@@ -104,7 +104,7 @@ func cloneScienceJob(job *datasession.ScienceJob) *datasession.ScienceJob {
 }
 
 func (s *scienceState) jobStatusRequest() (datasession.Request, bool) {
-	if s == nil || s.jobs.token != 0 || s.jobs.current == nil || s.jobs.current.ID <= 0 {
+	if s == nil || s.workspaceFile != nil || s.jobs.token != 0 || s.jobs.current == nil || s.jobs.current.ID <= 0 {
 		return datasession.Request{}, false
 	}
 	s.jobs.token = scienceJobToken.Add(1)
@@ -144,7 +144,7 @@ func (s *scienceState) jobHistoryRequest(id int) (datasession.Request, bool) {
 // waits for a manual retry, and a foreground evaluation always takes priority.
 func (s *scienceState) jobPoll(now time.Duration) (time.Duration, bool) {
 	j := &s.jobs
-	if s.busy || j.token != 0 || j.paused || j.current == nil || (!j.firstStatus && j.current.State != "running") {
+	if s.busy || s.workspaceFile != nil || j.token != 0 || j.paused || j.current == nil || (!j.firstStatus && j.current.State != "running") {
 		return 0, false
 	}
 	if j.nextPoll == 0 {

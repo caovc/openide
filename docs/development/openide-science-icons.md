@@ -69,6 +69,10 @@ R 控制台使用 OpenIDE 绘制的[椭圆弧与 R 字标](../../desktop/interna
 | OBJ-15 | 复制取值表达式 | `Copy` | 选中对象后从底栏或右键菜单复制。在列表中按位置取值，重名第二项可得到 `nested[[2]]`。 |
 | OBJ-16 | 插入控制台 | `TextCursorInput` | 在 R 控制台光标处插入取值表达式，保留草稿，等待用户执行。输入法组字期间禁用。 |
 | OBJ-17 | 受保护的值 | `Lock` | 输入密码后，变量面板隐藏受保护对象的值，不提供展开或详情预览。 |
+| OBJ-18 | R 工作区文件 | `Archive` | 打开当前会话的工作区菜单。仅在可信 R 会话的全局环境中可用。 |
+| OBJ-19 | 载入工作区 | `FolderOpen` | 选择可信的 R 工作区文件，确认后预览新名称和重名项。 |
+| OBJ-20 | 保存全局对象 | `Save` | 保存当前会话全部可导出的全局对象，不受过滤条件影响。 |
+| OBJ-21 | 工作区受保护 | `Lock` | 在输入过密码的会话中替换保存图标，点击说明隐私限制。 |
 
 [变量树](../../desktop/internal/workbench/science_objects_view.go) · [对象图形](../../desktop/internal/workbench/science_icons.go) · [共用搜索栏](../../desktop/internal/workbench/science_panels_catalog.go) · [重新打开](../../desktop/internal/workbench/science_layout.go)
 

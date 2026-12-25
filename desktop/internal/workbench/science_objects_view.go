@@ -86,7 +86,7 @@ func (a *App) scienceObjectBar(c ui.C, p *project, find func(datasession.Request
 			})
 		}
 	}
-	stacked := !c.AtLeast(ui.Width(222))
+	stacked := !c.AtLeast(ui.Width(252))
 	manage := func() {
 		a.scienceImportButton(c, p)
 		a.scienceObjectClearButton(c, p)
@@ -94,6 +94,7 @@ func (a *App) scienceObjectBar(c ui.C, p *project, find func(datasession.Request
 	if isR {
 		bar(c.Part("environment-bar")).Children(func() {
 			a.scienceObjectPicker(c, p)
+			a.rWorkspaceButton(c, p)
 			if !stacked {
 				manage()
 			}
@@ -226,6 +227,17 @@ func (a *App) scienceObjectList(c ui.C, p *project, columns scienceCatalogColumn
 	s, lang := &p.science, a.language()
 	v := &s.panels.objects
 	a.scienceObjectBar(c, p, find)
+	if v.environment == "" && s.active() == &integrations.R {
+		if v.catalogStatus == "omitted" {
+			a.scienceListEmpty(c, s.busy, 0, i18n.Shared(lang, "desktop.science.rWorkspace.catalogOmitted"))
+			return
+		}
+		if v.catalogStatus == "compact" {
+			ui.Row(c.Part("compact-catalog")).FillWidth().Height(22).Shrink(0).Items(ui.Center).PadX(8).Children(func() {
+				ui.Text(c, i18n.Shared(lang, "desktop.science.rWorkspace.compact")).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+			})
+		}
+	}
 	if s.active() == &integrations.R && v.recursive && v.applied != "" {
 		a.scienceObjectDescendantList(c, p)
 		return

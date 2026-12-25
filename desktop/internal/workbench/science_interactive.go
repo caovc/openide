@@ -55,6 +55,9 @@ func (live *scienceRExecution) show(s *scienceState, snapshot, omitted string) {
 }
 
 func (a *App) runScienceRequest(ctx context.Context, p *project, client *datasession.Client, req datasession.Request, started func(string), live *scienceRExecution) (datasession.Response, error) {
+	if req.WorkspaceOperation() {
+		return client.DoWorkspace(ctx, req)
+	}
 	if live == nil {
 		return client.DoWithStartup(ctx, req, started)
 	}

@@ -141,7 +141,7 @@ func (a *App) checkScienceAgent(p *project, c *scienceAgentCall) error {
 		return bridge.ErrUnavailable
 	}
 	s := &p.science
-	if s.busy || s.sasFlowView.run.Token != "" ||
+	if s.busy || s.workspaceFile != nil || s.sasFlowView.run.Token != "" ||
 		(p.scienceAgent.pending != nil && p.scienceAgent.pending != c) {
 		return bridge.ErrBusy
 	}

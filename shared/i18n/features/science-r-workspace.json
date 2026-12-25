@@ -1,0 +1,291 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.rWorkspace.title",
+      "description": "R workspace",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.menu",
+      "description": "R workspace files",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.hint",
+      "description": "Start a trusted R session and select Global Environment to use workspace files.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.open",
+      "description": "Load workspace…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.save",
+      "description": "Save global objects…",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.files",
+      "description": "R workspace images",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.openTitle",
+      "description": "Preview an R workspace",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.openWarning",
+      "description": "Read {file} in the active R session?\\n\\nOnly open a file you trust. R may run code while reading it. You can review conflicts before adding objects to the global environment.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "file": "string"
+      }
+    },
+    {
+      "id": "desktop.science.rWorkspace.preview",
+      "description": "Preview objects",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.review",
+      "description": "Load objects into Global Environment",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.summary",
+      "description": "{file}\\n\\n{count} objects, including {new} new and {conflicts} matching existing names. Other global objects will be kept.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "file": "string",
+        "count": "string",
+        "new": "string",
+        "conflicts": "string"
+      }
+    },
+    {
+      "id": "desktop.science.rWorkspace.new",
+      "description": "New objects include {names}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "names": "string"
+      }
+    },
+    {
+      "id": "desktop.science.rWorkspace.same",
+      "description": "Existing names include {names}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "names": "string"
+      }
+    },
+    {
+      "id": "desktop.science.rWorkspace.locked",
+      "description": "{protected} matching names are locked or active bindings. Only new objects can be loaded.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "protected": "string"
+      }
+    },
+    {
+      "id": "desktop.science.rWorkspace.add",
+      "description": "Load new only",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.replace",
+      "description": "Load and replace matches",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.saved",
+      "description": "Saved {count} global objects to {file}.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string",
+        "file": "string"
+      }
+    },
+    {
+      "id": "desktop.science.rWorkspace.loaded",
+      "description": "Loaded {count} objects into the global environment.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string"
+      }
+    },
+    {
+      "id": "desktop.science.rWorkspace.changed",
+      "description": "The active R session or project changed. Select the file again.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.invalid",
+      "description": "Choose a local .RData or .rda file. Check file permissions and close any open editor for it.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.limit",
+      "description": "Workspace files can be at most 64 MiB.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.failed",
+      "description": "The R workspace operation failed. See the R Console for details.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.private",
+      "description": "Explain why a workspace with private bindings cannot be saved",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.names",
+      "description": "Workspace files support up to 10,000 objects and 1 MiB of encoded names, including existing objects.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.noCatalog",
+      "description": "Loaded {count} objects. Refresh Variables. If the list is too large, remove unused objects first.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string"
+      }
+    },
+    {
+      "id": "desktop.science.rWorkspace.catalogOmitted",
+      "description": "Too many objects to list. Remove unused objects in the R console.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.compact",
+      "description": "Large environment. Value previews are hidden.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.rWorkspace.stream",
+      "description": "Could not transfer the workspace from the active local R session.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.rWorkspace.title": "R workspace",
+      "desktop.science.rWorkspace.menu": "R workspace files",
+      "desktop.science.rWorkspace.hint": "Start a trusted R session and select Global Environment to use workspace files.",
+      "desktop.science.rWorkspace.open": "Load workspace…",
+      "desktop.science.rWorkspace.save": "Save global objects…",
+      "desktop.science.rWorkspace.files": "R workspace images",
+      "desktop.science.rWorkspace.openTitle": "Preview an R workspace",
+      "desktop.science.rWorkspace.openWarning": "Read {file} in the active R session?\n\nOnly open a file you trust. R may run code while reading it. You can review conflicts before adding objects to the global environment.",
+      "desktop.science.rWorkspace.preview": "Preview objects",
+      "desktop.science.rWorkspace.review": "Load objects into Global Environment",
+      "desktop.science.rWorkspace.summary": "{file}\n\n{count} objects, including {new} new and {conflicts} matching existing names. Other global objects will be kept.",
+      "desktop.science.rWorkspace.new": "New objects include {names}",
+      "desktop.science.rWorkspace.same": "Existing names include {names}",
+      "desktop.science.rWorkspace.locked": "{protected} matching names are private, locked or active bindings. Only new objects can be loaded.",
+      "desktop.science.rWorkspace.add": "Load new only",
+      "desktop.science.rWorkspace.replace": "Load and replace matches",
+      "desktop.science.rWorkspace.saved": "Saved {count} global objects to {file}.",
+      "desktop.science.rWorkspace.loaded": "Loaded {count} objects into the global environment.",
+      "desktop.science.rWorkspace.changed": "The active R session or project changed. Select the file again.",
+      "desktop.science.rWorkspace.invalid": "Choose a local .RData or .rda file. Check file permissions and close any open editor for it.",
+      "desktop.science.rWorkspace.limit": "Workspace files can be at most 64 MiB.",
+      "desktop.science.rWorkspace.failed": "The R workspace operation failed. See the R Console for details.",
+      "desktop.science.rWorkspace.private": "This session used a password prompt. To protect private values, save workspaces from a new session without passwords.",
+      "desktop.science.rWorkspace.names": "Workspace files support up to 10,000 objects and 1 MiB of encoded names, including existing objects.",
+      "desktop.science.rWorkspace.noCatalog": "Loaded {count} objects. Refresh Variables. If the list is too large, remove unused objects first.",
+      "desktop.science.rWorkspace.catalogOmitted": "Too many objects to list. Remove unused objects in the R console.",
+      "desktop.science.rWorkspace.compact": "Large environment. Value previews are hidden.",
+      "desktop.science.rWorkspace.stream": "Could not transfer the workspace from the active local R session."
+    },
+    "zh-CN": {
+      "desktop.science.rWorkspace.title": "R 工作区",
+      "desktop.science.rWorkspace.menu": "R 工作区文件",
+      "desktop.science.rWorkspace.hint": "请启动受信的 R 会话并切换到全局环境，再操作工作区文件。",
+      "desktop.science.rWorkspace.open": "载入工作区…",
+      "desktop.science.rWorkspace.save": "保存全局对象…",
+      "desktop.science.rWorkspace.files": "R 工作区文件",
+      "desktop.science.rWorkspace.openTitle": "预览 R 工作区",
+      "desktop.science.rWorkspace.openWarning": "在当前 R 会话中读取 {file}？\n\n请只打开可信来源的文件。R 在读取时可能执行代码。预览完成后可先检查同名冲突，再将对象载入全局环境。",
+      "desktop.science.rWorkspace.preview": "预览对象",
+      "desktop.science.rWorkspace.review": "将对象载入全局环境",
+      "desktop.science.rWorkspace.summary": "{file}\n\n共 {count} 个对象，其中 {new} 个为新增，{conflicts} 个与全局对象同名。其他已有对象将保留。",
+      "desktop.science.rWorkspace.new": "新增对象包括 {names}",
+      "desktop.science.rWorkspace.same": "同名对象包括 {names}",
+      "desktop.science.rWorkspace.locked": "同名对象中有 {protected} 个私密、锁定或活动绑定，只能载入新增对象。",
+      "desktop.science.rWorkspace.add": "仅载入新增",
+      "desktop.science.rWorkspace.replace": "载入并替换同名对象",
+      "desktop.science.rWorkspace.saved": "已将 {count} 个全局对象保存到 {file}。",
+      "desktop.science.rWorkspace.loaded": "已将 {count} 个对象载入全局环境。",
+      "desktop.science.rWorkspace.changed": "当前 R 会话或项目已变化，请重新选择文件。",
+      "desktop.science.rWorkspace.invalid": "请选择本地 .RData 或 .rda 文件。请检查访问权限，并关闭该文件的编辑器。",
+      "desktop.science.rWorkspace.limit": "工作区文件最大为 64 MiB。",
+      "desktop.science.rWorkspace.failed": "R 工作区操作失败，详情见 R 控制台。",
+      "desktop.science.rWorkspace.private": "为保护隐私，输入过密码的会话不能保存整个工作区。请在未输入密码的新会话中保存。",
+      "desktop.science.rWorkspace.names": "工作区最多可包含 10,000 个对象，编码后名称总长最多为 1 MiB。载入时会计入已有对象。",
+      "desktop.science.rWorkspace.noCatalog": "已载入 {count} 个对象。请刷新变量列表，如果对象过多，请先移除不再使用的对象。",
+      "desktop.science.rWorkspace.catalogOmitted": "对象过多，暂时无法列出。请在 R 控制台中移除不再使用的对象。",
+      "desktop.science.rWorkspace.compact": "对象较多，已隐藏值预览。",
+      "desktop.science.rWorkspace.stream": "未能从当前本地 R 会话传输工作区。"
+    }
+  }
+}

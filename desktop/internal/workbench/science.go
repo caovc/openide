@@ -46,6 +46,7 @@ type scienceState struct {
 	packages           []datasession.Package
 	tables             scienceTables
 	jobs               scienceJobs
+	workspaceFile      *rWorkspaceFile
 	imports            *scienceImportDraft
 	panels             sciencePanels
 	scienceViewers
@@ -94,6 +95,7 @@ func (a *App) closeScience(p *project) {
 	}
 	p.science.stopRDiscovery()
 	a.cancelHistoryFile(p)
+	a.cancelRWorkspace(p)
 	a.stopParkedRSessions(p)
 	if ownerParked {
 		p.science.rStarted = true
@@ -428,6 +430,15 @@ func (a *App) sendScienceSubmission(p *project, req datasession.Request, tab *sc
 		}
 		req.Repositories = repos
 	}
+	// Native selection, both confirmations and the transfer belong to one
+	// R session. A queued catalog poll must not invalidate its pending image.
+	if req.WorkspaceOperation() {
+		if req.AgentCall != "" || p.science.workspaceFile == nil || !a.rWorkspaceHost(p) {
+			return
+		}
+	} else if p.science.workspaceFile != nil {
+		return
+	}
 	if req.Op == "clearObjects" && !a.canClearScienceObjects(p) {
 		return
 	}
@@ -450,6 +461,7 @@ func (a *App) sendScienceSubmission(p *project, req datasession.Request, tab *sc
 	generation := p.science.rGeneration
 	a.requireProjectTrust(p, func() {
 		if p != a.project || p.science.rGeneration != generation || p.science.busy || !p.trust.allowed() ||
+			req.WorkspaceOperation() != (p.science.workspaceFile != nil) ||
 			tab != nil && p.science.tables.open[tab.member] != tab {
 			return
 		}
@@ -566,6 +578,9 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		s.live = nil
 	}
 	s.busy = false
+	if err != nil || req.WorkspaceOperation() && (!r.OK || req.Op != "workspacePreview" || r.Workspace == nil) {
+		a.cancelRWorkspace(p)
+	}
 	if !r.AllowAutoRefresh {
 		// Even a rejected read would fire an R top-level task callback.
 		s.tables.cancelGridRefresh()
@@ -740,6 +755,11 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 			s.arkClient = nil
 		}
 	}
+	if req.WorkspaceOperation() && err == nil && !r.OK {
+		if message := rWorkspaceError(lang, r.ErrorCode); message != "" {
+			r.Error = message
+		}
+	}
 	if r.Error != "" {
 		scienceAppend(&s.console, "! "+r.Error, omitted)
 		scienceAppend(&s.log, r.Error, omitted)
@@ -771,7 +791,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	}
 	if req.Op == "schema" && r.OK {
 		s.schemaName, s.schema = req.Name, r.Schema
-	} else if req.Op == "execute" && !validating || req.Op == "objects" && r.OK {
+	} else if req.Op == "execute" && !validating || (req.Op == "objects" || req.Op == "workspaceApply") && r.OK {
 		s.schemaName, s.schema = "", nil
 	}
 	if r.Objects != nil {
@@ -798,6 +818,9 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	if name := objects.environment; name != "" && !s.busy && req.NotebookToken == 0 && (req.Op == "execute" || req.Op == "load" || req.Op == "loadAll") {
 		objects.switchEnvironment(name, nil)
 		a.sendScience(p, datasession.Request{Op: "environment", Environment: name, Silent: true})
+	}
+	if req.WorkspaceOperation() && err == nil {
+		a.receiveRWorkspace(p, req, r)
 	}
 	if req.Silent {
 		return
