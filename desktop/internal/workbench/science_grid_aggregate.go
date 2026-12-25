@@ -141,8 +141,8 @@ func (s *gridAggregate) calculate() {
 			continue
 		}
 		if kind == gridNumber {
-			n, ok := gridProfileNumber(*v)
-			if !ok || integer64 && math.Abs(n) >= 1<<53 {
+			n, ok := gridProfileFinite(*v, integer64)
+			if !ok {
 				excluded++
 				continue
 			}

@@ -120,8 +120,8 @@ func profileGridRows(page *datasession.Table, index int, mode gridProfileMode, s
 		}
 		switch mode {
 		case gridProfileNumbers:
-			number, ok := gridProfileNumber(*value)
-			if !ok || integer64 && math.Abs(number) >= 1<<53 {
+			number, ok := gridProfileFinite(*value, integer64)
+			if !ok {
 				p.excluded++
 				continue
 			}
@@ -260,6 +260,13 @@ func (g *scienceGrid) outlierCell(row, column int) bool {
 	}
 	marks := g.overview.profile.marked
 	return row >= 0 && row < len(marks) && marks[row]
+}
+
+// Counts, bins and row selection must exclude the same values. A large
+// integer64 can lose its identity when converted to a double.
+func gridProfileFinite(text string, integer64 bool) (float64, bool) {
+	value, ok := gridProfileNumber(text)
+	return value, ok && (!integer64 || math.Abs(value) < 1<<53)
 }
 
 func gridProfileNumber(text string) (float64, bool) {

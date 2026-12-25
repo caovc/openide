@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -97,6 +98,14 @@ func (a *App) gridProfileRangeBar(c ui.C, g *scienceGrid, busy bool) {
 	ui.Divider(c)
 	ui.RangeSlider(c.Part("handles"), &s.slider).FillWidth().Height(22).Shrink(0).Tooltip(hint)
 	if p.remote == nil {
+		if c.Bounds().Width < 245 {
+			ui.Column(c).FillWidth().Shrink(0).
+				HitWith(ui.ID(c.Part("range-summary")), s.summary, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true}).
+				Tooltip(s.summary).Children(func() {
+				ui.Paragraph(c, s.summary, 3).FillWidth().PadX(4).Shrink(0).FontSize(a.theme.Metrics.FontSizeS)
+			})
+			return
+		}
 		ui.Text(c, s.summary).FillWidth().PadX(4).Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Ellipsis().EllipsisTooltip(true)
 		return
 	}

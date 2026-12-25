@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.profile.selectLoaded", "description": "Select the matching loaded cells in the current column distribution", "platforms": ["desktop"], "parameters": {"count": "string"}},
+    {"id": "desktop.science.grid.profile.selectShort", "description": "Caption for the same action in a narrow column profile", "platforms": ["desktop"], "parameters": {"count": "string"}},
+    {"id": "desktop.science.grid.profile.selectHint", "description": "Scope and effect of selecting cells from a loaded distribution", "platforms": ["desktop"], "parameters": {"column": "string"}},
+    {"id": "desktop.science.grid.profile.scopePicker", "description": "Column profile scope picker in a narrow pane", "platforms": ["desktop"]}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.profile.selectLoaded": "Select loaded cells ({count})",
+      "desktop.science.grid.profile.selectShort": "Select ({count})",
+      "desktop.science.grid.profile.selectHint": "Select the matching cells in column #{column} of the loaded rows. Filters and sorting stay unchanged.",
+      "desktop.science.grid.profile.scopePicker": "Rows to summarize"
+    },
+    "zh-CN": {
+      "desktop.science.grid.profile.selectLoaded": "选中已加载的单元格（{count}）",
+      "desktop.science.grid.profile.selectShort": "选中 {count} 格",
+      "desktop.science.grid.profile.selectHint": "在已加载的行中，选中第 {column} 列的匹配格。筛选和排序保持不变。",
+      "desktop.science.grid.profile.scopePicker": "统计范围"
+    }
+  }
+}

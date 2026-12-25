@@ -251,6 +251,13 @@ func (g *scienceGrid) jumpQualityMissing(index int) bool {
 			return false
 		}
 	}
+	g.commitOverviewSelection(row, column, selected)
+	return true
+}
+
+// Both local summaries validate their row positions before closing the
+// panel. The first match owns focus, even when it is a frozen record.
+func (g *scienceGrid) commitOverviewSelection(row, column int, selected []int) {
 	g.overview.open = false
 	g.overview.quality = nil
 	g.overview.profile = nil
@@ -265,7 +272,6 @@ func (g *scienceGrid) jumpQualityMissing(index int) bool {
 		g.syncGridSelection()
 	}
 	g.revealLoadedRow(row)
-	return true
 }
 
 func (a *App) scienceGridQuality(c ui.C, g *scienceGrid, height float32) {

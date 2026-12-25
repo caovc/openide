@@ -13,11 +13,16 @@ import (
 // different table page discards the entire overview, including these counts.
 type gridProfileView struct {
 	*gridColumnProfile
+	loadedPage               *datasession.Table
+	loadedSAS                bool
+	chart                    *gridAggregateChart
+	chartLang                i18n.Language
 	bars                     ui.ListState
 	field                    datasession.Column
 	span                     *gridProfileRange
 	focus                    bool
 	scope                    gridProfileScope
+	picker                   gridProfileScope
 	local, absolute, preview int
 	loading, failed          bool
 	unavailable              bool
@@ -45,7 +50,8 @@ func (o *gridOverview) showProfile(g *scienceGrid, index int) {
 	// Compare their displayed values without interpreting their units.
 	o.profile = &gridProfileView{
 		gridColumnProfile: o.columnProfile(g.page, index),
-		focus:             true, scope: gridProfileScopeLoaded, local: index,
+		loadedPage:        g.page, loadedSAS: o.sas,
+		focus: true, scope: gridProfileScopeLoaded, local: index,
 		absolute: g.page.ColumnOffset + index + 1, preview: -1, field: g.page.Columns[index],
 	}
 }
@@ -77,7 +83,9 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 				c.Canvas().RequestFocusOnce(back.N().ID)
 				p.focus = false
 			}
-			ui.Text(c, i18n.Shared(lang, "desktop.science.grid.analysis.summary")).Bold().Shrink(0)
+			if c.Bounds().Width >= 245 {
+				ui.Text(c, i18n.Shared(lang, "desktop.science.grid.analysis.summary")).Bold().Shrink(0)
+			}
 			ui.Button(c.Part("scope-help"), i18n.Shared(lang, "native.moreInformation")).Icon(icons.Info).IconOnly().Ghost().Size(18, 18).Shrink(0).
 				Tooltip(i18n.Shared(lang, "desktop.science.grid.analysis.scopeHelp"))
 			name := strconv.Itoa(g.page.ColumnOffset+p.column+1) + "  " + g.titles[p.column+1]
@@ -89,12 +97,21 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 		a.gridProfileScopes(c, g, busy, send)
 		a.offerColumnProfile(g, busy, send)
 		moved := p.syncProfileRange(lang)
+		if p.scope == gridProfileScopeLoaded && len(p.bins) > 0 {
+			height -= 30
+			if p.preview >= 0 {
+				height -= 82
+			}
+		}
 		gap := float32(7)
 		if p.span != nil {
 			gap = 3
 			// Keep both handles and review accessible below the scrolling bars.
 			if p.remote == nil {
 				height -= 44
+				if c.Bounds().Width < 245 {
+					height -= 32
+				}
 			} else {
 				height -= 76
 			}
@@ -161,6 +178,13 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 				return
 			}
 			count := func(k ui.C, label, value string) {
+				if c.Bounds().Width < 245 {
+					ui.Column(k).FillWidth().Shrink(0).Gap(2).Children(func() {
+						ui.Text(c, label).FillWidth().Shrink(0).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Ellipsis().EllipsisTooltip(true)
+						ui.Text(c, value).FillWidth().Shrink(0).Mono().Ellipsis().EllipsisTooltip(true)
+					})
+					return
+				}
 				ui.Row(k).FillWidth().Shrink(0).Items(ui.Center).Gap(6).Children(func() {
 					ui.Text(c, label).Grow(1).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
 					ui.Text(c, value).Mono().Shrink(0)
@@ -225,6 +249,7 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 			a.gridProfileRangeBar(c.Part("range"), g, busy)
 		}
 		a.gridProfileCategoryPreview(c, g)
+		a.gridProfileSelectLoaded(c.Part("select-loaded"), g, busy)
 	})
 }
 
@@ -251,50 +276,50 @@ func (a *App) gridProfileMetrics(c ui.C, p *gridProfileView, lang i18n.Language)
 	})
 }
 
+func (p *gridProfileView) distributionChart(lang i18n.Language) *gridAggregateChart {
+	// Installing a new scope resets the list, including its label callback.
+	if p.chart == nil || p.chartLang != lang || p.bars.Label == nil {
+		p.chart, p.chartLang = &gridAggregateChart{}, lang
+		p.chart.setBars(p.gridColumnProfile, lang)
+		p.bars.Label = p.chart.list.Label
+	}
+	return p.chart
+}
+
 func (a *App) gridProfileDistribution(c ui.C, p *gridProfileView, lang i18n.Language) {
-	title := i18n.SharedFormat(lang, "desktop.science.grid.profile.histogram", map[string]string{"count": strconv.Itoa(p.valid)})
-	if p.mode == gridProfileValues {
-		title = i18n.SharedFormat(lang, "desktop.science.grid.profile.frequencies", map[string]string{"count": strconv.Itoa(p.valid), "distinct": strconv.Itoa(p.distinct)})
-	}
+	chart := p.distributionChart(lang)
 	ui.Divider(c)
-	ui.Paragraph(c, title, 2).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).FillWidth().Shrink(0)
-	label := func(i int) string {
-		bin := p.bins[i]
-		if bin.others != 0 {
-			return i18n.SharedFormat(lang, "desktop.science.grid.profile.other", map[string]string{"count": strconv.Itoa(bin.others)})
-		}
-		return bin.label
-	}
-	p.bars.Label = func(i int) string {
-		return label(i) + "  ·  " + profileShare(p.bins[i].count, p.valid)
-	}
+	ui.Paragraph(c, chart.title, 2).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).FillWidth().Shrink(0)
 	rowHeight := float32(27)
-	if p.span != nil {
+	compact := c.Bounds().Width < 245
+	if compact {
+		rowHeight = gridCompactBarHeight
+	} else if p.span != nil {
 		rowHeight = 24
 	}
-	ui.List(c.Part("distribution"), &p.bars, len(p.bins), func(row ui.ListRow) {
-		bin := p.bins[row.Index]
-		box := row.Element.FillWidth().Height(rowHeight).Items(ui.Center).PadX(5).Gap(5).Radius(a.theme.Metrics.RadiusItem()).Tooltip(p.bars.Label(row.Index))
+	ui.List(c.Part("distribution"), &p.bars, len(chart.items), func(row ui.ListRow) {
+		bar := chart.items[row.Index]
 		selected := row.Selected()
 		if p.span != nil {
 			selected = row.Index >= p.span.first && row.Index < p.span.end
 		}
+		if compact {
+			a.gridCompactBar(row, bar, selected)
+			return
+		}
+		box := row.Element.FillWidth().Height(rowHeight).Items(ui.Center).PadX(5).Gap(5).Radius(a.theme.Metrics.RadiusItem()).Tooltip(bar.description)
 		if selected {
 			box = box.Background(a.colors.Selection)
 		} else {
 			box = box.Hover(ui.Look{}.Background(a.colors.Hover))
 		}
 		box.Children(func() {
-			text := bin.compact
-			if text == "" {
-				text = label(row.Index)
-			}
-			ui.Text(row.C, text).WidthPercent(39).MinWidth(0).Shrink(1).Ellipsis()
-			ui.Progress(row.C, float32(bin.count)/float32(p.valid)).Grow(1).Basis(0).MinWidth(0).Height(5)
-			ui.Text(row.C, strconv.Itoa(bin.count)).Mono().Width(float32(max(27, len(strconv.Itoa(p.valid))*9))).Shrink(0).TextEnd()
-			ui.Text(row.C, gridProfilePercent(bin.count, p.valid)).Mono().Width(54).Shrink(0).TextEnd()
+			ui.Text(row.C, bar.name).WidthPercent(39).MinWidth(0).Shrink(1).Ellipsis()
+			ui.Progress(row.C, bar.fraction).Grow(1).Basis(0).MinWidth(0).Height(5)
+			ui.Text(row.C, bar.count).Mono().Width(float32(max(27, len(strconv.Itoa(p.valid))*9))).Shrink(0).TextEnd()
+			ui.Text(row.C, bar.percent).Mono().Width(54).Shrink(0).TextEnd()
 		})
-	}).FillWidth().Height(rowHeight * float32(len(p.bins))).Shrink(0).Label(title).Scrollbars()
+	}).FillWidth().Height(rowHeight * float32(len(chart.items))).Shrink(0).Label(chart.title).Scrollbars()
 	if p.focus {
 		p.bars.Select(0)
 		c.Canvas().RequestFocusOnce(p.bars.RowID(0))
@@ -391,6 +416,31 @@ func (a *App) gridProfileScopes(c ui.C, g *scienceGrid, busy bool, send func(dat
 		return
 	}
 	scopes := []gridProfileScope{gridProfileScopeLoaded, gridProfileScopeMatches, gridProfileScopeSource}
+	choose := func(scope gridProfileScope) {
+		if scope == p.scope {
+			return
+		}
+		a.performed("science.grid.profile.scope", surfaceButton)
+		if scope != gridProfileScopeLoaded && a.columnRangeReady(g) && !g.page.Columns[p.local].Nested {
+			p.scope = scope
+			p.displaySessionProfile(g.sessionProfile(scope))
+		} else if _, _, local := g.localProfileColumn(scope); local || !busy {
+			if req, remote := g.chooseProfileScope(scope, a.gridUsingSAS()); remote && send != nil {
+				send(req)
+			}
+		}
+	}
+	if c.Bounds().Width < 245 || g.language == i18n.English && c.Bounds().Width < 360 {
+		// Viva attaches the open menu to the address of its bound value.
+		// Keep it separate from the accepted scope until the change is valid.
+		p.picker = p.scope
+		if ui.Select(c.Part("scope-picker"), &p.picker, scopes, func(s gridProfileScope) string {
+			return gridProfileScopeLabel(g.language, s)
+		}).Label(i18n.Shared(g.language, "desktop.science.grid.profile.scopePicker")).FillWidth().MinWidth(0).Changed() {
+			choose(p.picker)
+		}
+		return
+	}
 	ui.Row(c.Part("profile-scopes")).FillWidth().Gap(4).Children(func() {
 		for i, scope := range scopes {
 			button := ui.Button(c.Part("profile-scope-"+strconv.Itoa(i)), gridProfileScopeLabel(g.language, scope)).Small().Grow(1)
@@ -399,16 +449,8 @@ func (a *App) gridProfileScopes(c ui.C, g *scienceGrid, busy bool, send func(dat
 			} else {
 				button = button.Ghost()
 			}
-			if button.Clicked() && scope != p.scope {
-				a.performed("science.grid.profile.scope", surfaceButton)
-				if scope != gridProfileScopeLoaded && a.columnRangeReady(g) && !g.page.Columns[p.local].Nested {
-					p.scope = scope
-					p.displaySessionProfile(g.sessionProfile(scope))
-				} else if _, _, local := g.localProfileColumn(scope); local || !busy {
-					if req, remote := g.chooseProfileScope(scope, a.gridUsingSAS()); remote && send != nil {
-						send(req)
-					}
-				}
+			if button.Clicked() {
+				choose(scope)
 			}
 		}
 	})

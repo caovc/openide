@@ -59,16 +59,28 @@ func (s *gridAggregate) distributionChart() *gridAggregateChart {
 		d.note = i18n.Shared(s.lang, "desktop.science.grid.profile.incomplete")
 		return d
 	}
-	if mode == gridProfileNumbers {
-		d.title = i18n.SharedFormat(s.lang, "desktop.science.grid.profile.histogram", map[string]string{"count": strconv.Itoa(p.valid)})
+	d.setBars(p, s.lang)
+	if p.shortened {
+		d.note = i18n.Shared(s.lang, "desktop.science.grid.profile.shortened")
+	} else if p.excluded != 0 {
+		d.note = s.note
+	}
+	return d
+}
+
+// The selection summary and the column profile use the same captions,
+// denominators and accessible descriptions, each from its own distribution.
+func (d *gridAggregateChart) setBars(p *gridColumnProfile, lang i18n.Language) {
+	if p.mode == gridProfileNumbers {
+		d.title = i18n.SharedFormat(lang, "desktop.science.grid.profile.histogram", map[string]string{"count": strconv.Itoa(p.valid)})
 	} else {
-		d.title = i18n.SharedFormat(s.lang, "desktop.science.grid.profile.frequencies", map[string]string{"count": strconv.Itoa(p.valid), "distinct": strconv.Itoa(p.distinct)})
+		d.title = i18n.SharedFormat(lang, "desktop.science.grid.profile.frequencies", map[string]string{"count": strconv.Itoa(p.valid), "distinct": strconv.Itoa(p.distinct)})
 	}
 	d.items = make([]gridAggregateBar, len(p.bins))
 	for i, bin := range p.bins {
 		name := bin.label
 		if bin.others != 0 {
-			name = i18n.SharedFormat(s.lang, "desktop.science.grid.profile.other", map[string]string{"count": strconv.Itoa(bin.others)})
+			name = i18n.SharedFormat(lang, "desktop.science.grid.profile.other", map[string]string{"count": strconv.Itoa(bin.others)})
 		}
 		d.items[i] = gridAggregateBar{
 			name: name, count: strconv.Itoa(bin.count), percent: gridProfilePercent(bin.count, p.valid),
@@ -84,12 +96,6 @@ func (s *gridAggregate) distributionChart() *gridAggregateChart {
 		}
 		return d.items[i].description
 	}
-	if p.shortened {
-		d.note = i18n.Shared(s.lang, "desktop.science.grid.profile.shortened")
-	} else if p.excluded != 0 {
-		d.note = s.note
-	}
-	return d
 }
 
 func (a *App) gridAggregateTabs(c ui.C, s *gridAggregate, width float32) {
@@ -109,6 +115,26 @@ func (a *App) gridAggregateTabs(c ui.C, s *gridAggregate, width float32) {
 	}
 }
 
+const gridCompactBarHeight = 34
+
+func (a *App) gridCompactBar(row ui.ListRow, bar gridAggregateBar, selected bool) {
+	small := a.theme.Metrics.FontSizeS
+	box := row.Element.Column().FillWidth().Height(gridCompactBarHeight).PadX(5).PadY(4).Gap(3).Radius(a.theme.Metrics.RadiusItem()).Tooltip(bar.description)
+	if selected {
+		box = box.Background(a.colors.Selection)
+	} else {
+		box = box.Hover(ui.Look{}.Background(a.colors.Hover))
+	}
+	box.Children(func() {
+		ui.Row(row.C).FillWidth().Items(ui.Center).Gap(7).Height(18).Children(func() {
+			ui.Text(row.C, bar.name).MinWidth(0).Grow(1).Shrink(1).Ellipsis()
+			ui.Text(row.C, bar.count).Mono().FontSize(small).TextEnd().Shrink(0)
+			ui.Text(row.C, bar.percent).Mono().FontSize(small).Width(48).TextEnd().Color(a.colors.Subtle).Shrink(0)
+		})
+		ui.Progress(row.C, bar.fraction).FillWidth().Height(4).Shrink(0)
+	})
+}
+
 func (a *App) gridAggregateDistribution(c ui.C, s *gridAggregate, height float32) {
 	d := s.distributionChart()
 	small := a.theme.Metrics.FontSizeS
@@ -120,24 +146,9 @@ func (a *App) gridAggregateDistribution(c ui.C, s *gridAggregate, height float32
 			ui.Paragraph(c, d.title, 0).FillWidth().Color(a.colors.Subtle).FontSize(small).PadX(5).Shrink(0)
 		}
 		if len(d.items) > 0 {
-			const rowHeight = 34
 			ui.List(c.Part("bins"), &d.list, len(d.items), func(row ui.ListRow) {
-				bar := d.items[row.Index]
-				box := row.Element.Column().FillWidth().Height(rowHeight).PadX(5).PadY(4).Gap(3).Radius(a.theme.Metrics.RadiusItem()).Tooltip(bar.description)
-				if row.Selected() {
-					box = box.Background(a.colors.Selection)
-				} else {
-					box = box.Hover(ui.Look{}.Background(a.colors.Hover))
-				}
-				box.Children(func() {
-					ui.Row(row.C).FillWidth().Items(ui.Center).Gap(7).Height(18).Children(func() {
-						ui.Text(row.C, bar.name).MinWidth(0).Grow(1).Shrink(1).Ellipsis()
-						ui.Text(row.C, bar.count).Mono().FontSize(small).TextEnd().Shrink(0)
-						ui.Text(row.C, bar.percent).Mono().FontSize(small).Width(48).TextEnd().Color(a.colors.Subtle).Shrink(0)
-					})
-					ui.Progress(row.C, bar.fraction).FillWidth().Height(4).Shrink(0)
-				})
-			}).Label(d.title).FillWidth().Height(float32(rowHeight * len(d.items))).Shrink(0)
+				a.gridCompactBar(row, d.items[row.Index], row.Selected())
+			}).Label(d.title).FillWidth().Height(float32(gridCompactBarHeight * len(d.items))).Shrink(0)
 			if i := d.list.Selected(); i >= 0 && i < len(d.items) {
 				ui.Paragraph(c, d.items[i].description, 0).FillWidth().FontSize(small).PadX(5).Shrink(0)
 			}
