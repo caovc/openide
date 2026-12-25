@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.queryPreview.open",
+      "description": "Open a read-only R expression for the filters and sort already applied",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.queryPreview.title",
+      "description": "Title of the R expression preview for the accepted table query",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.queryPreview.scope",
+      "description": "Only the applied query is included. No code runs when previewing it.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.queryPreview.copy",
+      "description": "Copy the entire generated R expression, including parts outside the visible preview",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.queryPreview.open": "Preview R expression",
+      "desktop.science.grid.queryPreview.title": "R expression",
+      "desktop.science.grid.queryPreview.scope": "Read-only · Applied search, filters and sorting for all matching rows",
+      "desktop.science.grid.queryPreview.copy": "Copy full expression"
+    },
+    "zh-CN": {
+      "desktop.science.grid.queryPreview.open": "预览 R 表达式",
+      "desktop.science.grid.queryPreview.title": "R 表达式",
+      "desktop.science.grid.queryPreview.scope": "只读预览 · 已应用的搜索、筛选和排序适用于全部匹配行",
+      "desktop.science.grid.queryPreview.copy": "复制完整表达式"
+    }
+  }
+}

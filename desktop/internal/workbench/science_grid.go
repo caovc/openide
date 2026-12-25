@@ -24,6 +24,8 @@ type scienceGrid struct {
 	stale, refreshFailed bool
 	rejected             string
 	queryCodeToken       uint64
+	previewQueryCode     bool
+	queryPreview         *gridQueryPreview
 	queryMetadata        gridQueryMetadata
 	// remapFrom sends a new absolute ordinal back to the guarded ordinal
 	// for remapPage. accept consumes it once and does not read another page.
@@ -52,6 +54,9 @@ type scienceGrid struct {
 }
 
 func (g *scienceGrid) resetSelectionTools() {
+	// A new page or a closed tab invalidates both destinations, even if
+	// the next query uses the same binding and preview ID.
+	g.queryCodeToken, g.previewQueryCode, g.queryPreview = 0, false, nil
 	g.drill = nil
 	g.find = gridFind{}
 	g.aggregate.reset()
@@ -80,8 +85,6 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		g.queryMetadata = g.acceptQueryMetadata(page, request, differentSource)
 		g.remapFrom, g.remapPage = nil, nil
 		if differentSource {
-			// A reply for the previous table must not reach the clipboard.
-			g.queryCodeToken = 0
 			g.export.includeRowNames, g.hideRowNames = false, false
 			g.mode = gridHeaderBoth
 			g.pins, g.pinLocals, g.pinWarning = nil, nil, ""

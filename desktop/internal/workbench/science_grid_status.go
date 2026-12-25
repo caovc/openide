@@ -160,8 +160,13 @@ func (a *App) scienceGridSummary(c ui.C, g *scienceGrid, busy bool, send func(da
 			}
 		}
 		if a.project != nil && a.project.science.active() == &integrations.R {
+			if _, clicked := a.toolIconButton(c.Part("preview-query"), i18n.Shared(lang, "desktop.science.grid.queryPreview.open"), icons.FileCode, false, busy); clicked {
+				if req, ok := g.queryCodeRequest(true); ok {
+					send(req)
+				}
+			}
 			if _, clicked := a.toolIconButton(c.Part("copy-query"), i18n.Shared(lang, "desktop.science.objects.copyExpression"), icons.Copy, false, busy); clicked {
-				if req, ok := g.queryCodeRequest(); ok {
+				if req, ok := g.queryCodeRequest(false); ok {
 					send(req)
 				}
 			}

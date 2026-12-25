@@ -187,7 +187,7 @@ func TestScienceGridQueryCodeCopy(t *testing.T) {
 
 	token := g.queryCodeToken
 	g.stale = true
-	if _, ok := g.queryCodeRequest(); ok || g.queryCodeToken != token {
+	if _, ok := g.queryCodeRequest(false); ok || g.queryCodeToken != token {
 		t.Fatal("stale grid asked for a query expression")
 	}
 	g.stale = false

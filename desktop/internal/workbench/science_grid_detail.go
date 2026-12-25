@@ -13,14 +13,12 @@ import (
 )
 
 type gridDetail struct {
+	gridTextPage
 	structures    map[[2]int]string
 	drillKinds    map[[2]int]string
 	fields        ui.ListState
 	search        ui.Field
-	view          textview.View
-	lines         textview.Strings
 	row, column   int
-	start, end    int
 	originRow     int
 	originColumn  int
 	outside       bool
@@ -96,7 +94,13 @@ func (a *App) copyScienceCell(g *scienceGrid) {
 // slices; the copy action always uses the original, complete value.
 const gridDetailBytes = 16 << 10
 
-func (d *gridDetail) load(value string, index int) {
+type gridTextPage struct {
+	view       textview.View
+	lines      textview.Strings
+	start, end int
+}
+
+func (d *gridTextPage) load(value string, index int) {
 	boundary := func(offset int) int {
 		offset = min(max(offset, 0), len(value))
 		for offset > 0 && offset < len(value) && !utf8.RuneStart(value[offset]) {
@@ -108,6 +112,7 @@ func (d *gridDetail) load(value string, index int) {
 	d.end = boundary((index + 1) * gridDetailBytes)
 	d.lines = strings.Split(value[d.start:d.end], "\n")
 	d.view = textview.View{}
+	d.view.ScrollTo(0)
 }
 
 func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
@@ -247,19 +252,6 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 		if !g.projected(g.active) && a.gridValueLabelDetail(c, g, row, g.active) {
 			return
 		}
-		if len(value) > gridDetailBytes {
-			part := (d.start + gridDetailBytes - 1) / gridDetailBytes
-			ui.Row(c).FillWidth().Height(24).PadX(4).Shrink(0).Items(ui.Center).Children(func() {
-				if _, clicked := a.toolIconButton(c.Part("previous"), i18n.Shared(lang, "desktop.scienceGrid.previousPart"), icons.ChevronLeft, false, d.start == 0); clicked {
-					d.load(value, part-1)
-				}
-				status := i18n.SharedFormat(lang, "desktop.scienceGrid.part", map[string]string{"part": strconv.Itoa(part + 1), "total": strconv.Itoa((len(value) + gridDetailBytes - 1) / gridDetailBytes)})
-				ui.Text(c, status).Grow(1).TextCenter().Ellipsis().Color(a.colors.Subtle)
-				if _, clicked := a.toolIconButton(c.Part("next"), i18n.Shared(lang, "desktop.scienceGrid.nextPart"), icons.ChevronRight, false, d.end == len(value)); clicked {
-					d.load(value, part+1)
-				}
-			})
-		}
 		if value == "" || structure == "" && g.raw(row, g.active) == nil {
 			message := i18n.Shared(lang, "desktop.scienceGrid.emptyString")
 			if value != "" {
@@ -268,15 +260,34 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 			ui.Text(c, message).PadX(8).FillWidth().Color(a.colors.Subtle).Ellipsis()
 			return
 		}
-		font := a.outputFont()
-		spec := textview.Spec{
-			Label: recordColumnName(lang, col, gridFieldNumber(g.page, g.active)), Source: d.lines, Revision: 1, Scroll: true, Wrap: true,
-			Font: font.textStyle(), LineHeight: font.lineHeight(c.Canvas()), PadX: 8, PadY: 4,
-			Selection: a.colors.Selection, Copy: a.copyMenuText,
-		}
-		spec.Font.Color = a.colors.Text
-		d.view.Declare(c.Part("value"), spec).FillWidth().Grow(1).Shrink(1).MinHeight(0)
+		label := recordColumnName(lang, col, gridFieldNumber(g.page, g.active))
+		a.gridPagedText(c, &d.gridTextPage, value, label, nil)
 	})
+}
+
+func (a *App) gridPagedText(c ui.C, d *gridTextPage, value, label string, spans func(int, string, []textview.Span) []textview.Span) {
+	lang := a.language()
+	if len(value) > gridDetailBytes {
+		part := (d.start + gridDetailBytes - 1) / gridDetailBytes
+		ui.Row(c).FillWidth().Height(24).PadX(4).Shrink(0).Items(ui.Center).Children(func() {
+			if _, clicked := a.toolIconButton(c.Part("previous"), i18n.Shared(lang, "desktop.scienceGrid.previousPart"), icons.ChevronLeft, false, d.start == 0); clicked {
+				d.load(value, part-1)
+			}
+			status := i18n.SharedFormat(lang, "desktop.scienceGrid.part", map[string]string{"part": strconv.Itoa(part + 1), "total": strconv.Itoa((len(value) + gridDetailBytes - 1) / gridDetailBytes)})
+			ui.Text(c, status).Grow(1).TextCenter().Ellipsis().Color(a.colors.Subtle)
+			if _, clicked := a.toolIconButton(c.Part("next"), i18n.Shared(lang, "desktop.scienceGrid.nextPart"), icons.ChevronRight, false, d.end == len(value)); clicked {
+				d.load(value, part+1)
+			}
+		})
+	}
+	font := a.outputFont()
+	spec := textview.Spec{
+		Label: label, Source: d.lines, Revision: 1, Scroll: true, Wrap: true,
+		Font: font.textStyle(), LineHeight: font.lineHeight(c.Canvas()), PadX: 8, PadY: 4,
+		Selection: a.colors.Selection, Copy: a.copyMenuText, Spans: spans,
+	}
+	spec.Font.Color = a.colors.Text
+	d.view.Declare(c.Part("value"), spec).FillWidth().Grow(1).Shrink(1).MinHeight(0)
 }
 
 func recordColumnName(lang i18n.Language, col datasession.Column, number int) string {

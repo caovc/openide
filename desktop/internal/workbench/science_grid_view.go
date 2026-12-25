@@ -73,6 +73,7 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 			a.scienceGridFindBar(c.Part("find-bar"), g)
 			a.scienceGridSliceBar(c.Part("slice-bar"), g)
 			a.scienceGridCompare(c.Part("compare-values"), g)
+			a.scienceGridQueryPreview(c.Part("query-preview"), g)
 			a.scienceGridExportPreview(c.Part("export-preview"), g, busy, dispatch)
 			a.scienceGridDrill(c.Part("nested-data"), g, busy, send)
 			a.gridResultProgress(c, g)

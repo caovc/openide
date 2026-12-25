@@ -13,11 +13,12 @@ var scienceQueryCodeToken atomic.Uint64
 
 // queryCodeRequest asks the R session to translate the accepted filters, sort
 // and search. The request carries no code, so this path cannot run an expression.
-func (g *scienceGrid) queryCodeRequest() (datasession.Request, bool) {
-	if g == nil || g.page == nil || g.stale {
+func (g *scienceGrid) queryCodeRequest(preview bool) (datasession.Request, bool) {
+	if g == nil || g.page == nil || g.stale || g.page.Stale || g.queryPreview != nil {
 		return datasession.Request{}, false
 	}
 	g.queryCodeToken = scienceQueryCodeToken.Add(1)
+	g.previewQueryCode = preview
 	return datasession.Request{
 		Op: "queryCode", Silent: true, QueryToken: g.queryCodeToken,
 		Name: g.page.Name, PreviewID: g.page.PreviewID,
@@ -33,19 +34,25 @@ func (a *App) receiveScienceQueryCode(p *project, tab *scienceTableTab, req data
 		return
 	}
 	g := &tab.grid
-	if g.page == nil || req.QueryToken == 0 || g.queryCodeToken != req.QueryToken ||
+	if g.page == nil || g.stale || g.page.Stale || tab.page != g.page || req.QueryToken == 0 || g.queryCodeToken != req.QueryToken ||
 		g.page.Name != req.Name || g.page.PreviewID != req.PreviewID {
 		return
 	}
-	g.queryCodeToken = 0
+	preview := g.previewQueryCode
+	g.queryCodeToken, g.previewQueryCode = 0, false
 	if reply.QueryUnnamed {
 		a.notifyInfo(i18n.Shared(a.language(), "desktop.science.grid.copyQuery.unnamed"))
 		return
 	}
-	if !reply.OK || reply.QueryCode == "" {
+	if !reply.OK || reply.Interrupted || reply.QueryCode == "" {
 		if reply.Error != "" {
 			a.notifyError(reply.Error)
 		}
+		return
+	}
+	if preview {
+		g.queryPreview = &gridQueryPreview{open: true, code: reply.QueryCode}
+		g.queryPreview.load(reply.QueryCode, 0)
 		return
 	}
 	a.copyMenuText(reply.QueryCode)

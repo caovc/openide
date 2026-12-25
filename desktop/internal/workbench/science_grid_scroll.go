@@ -99,7 +99,7 @@ func (g *scienceGrid) scrollBlocked() bool {
 }
 
 func (g *scienceGrid) gridInteractionBlocked() bool {
-	if g.aggregate.open || g.compare.open || g.catalog.token != 0 || g.drill != nil && g.drill.open {
+	if g.aggregate.open || g.compare.open || g.queryPreview != nil || g.catalog.token != 0 || g.drill != nil && g.drill.open {
 		return true
 	}
 	return g.open || g.actionsOpen || g.overview.open || g.rowJump.open || g.columnJump.open ||
