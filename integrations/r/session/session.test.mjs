@@ -4352,13 +4352,17 @@ test("numeric and duration intervals validate offscreen bounds before returning 
   });
   const [setup, inclusive, equal, negative, duration, ...invalid] = run(
     execute(`ranges <- data.frame(id=1:5, amount=c(2,10,100,-1,NA))
-      ranges$elapsed <- structure(c(2,10,100,-1,NA), units="secs", class=c("hms", "difftime"))`),
+      ranges$elapsed <- structure(c(2,10,100,-1,NA), units="secs", class=c("hms", "difftime"))
+      empty <- ranges[0L,]`),
     page(2, "2e0", "10"), page(2, "1e+2", "100"), page(2, "-2", "1"),
     page(3, "-00:00:01", "00:00:10"),
     page(2, "15", "14"), page(3, "00:00:10", "-00:00:01"),
     page(2, "2", undefined), page(2, "2", "Inf"), page(2, "bad", "2"),
     { ...page(2, "15", "14"), op: "columnValues", valueColumn: 1 },
     { ...page(2, "15", "14"), filters: [{ column: 1, op: "lt", value: "0" }, ...page(2, "15", "14").filters] },
+    { ...page(2, "15", "14"), op: "queryCode" },
+    { ...page(2, "15", "14"), op: "columnValues", name: "empty", valueColumn: 1 },
+    { ...page(3, "00:00:02", "00:00:01"), op: "columnValues", name: "empty", valueColumn: 1 },
   );
   for (const reply of [setup, inclusive, equal, negative, duration]) assert.ok(reply.ok, reply.error);
   assert.deepEqual(inclusive.table.sourceRows, [1, 2]);
@@ -4368,7 +4372,7 @@ test("numeric and duration intervals validate offscreen bounds before returning 
   for (const [i, reply] of invalid.entries()) {
     assert.equal(reply.ok, false, `invalid case ${i} accepted`);
     assert.equal(reply.table, undefined);
-    if ([0, 1, 5, 6].includes(i)) assert.match(reply.error, /reversed/i);
+    if (i < 2 || i >= 5) assert.match(reply.error, /reversed/i);
   }
 });
 

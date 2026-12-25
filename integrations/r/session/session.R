@@ -1772,6 +1772,19 @@ local({
     !any(vapply(filters, function(f) f$group > 0L || isTRUE(f$or) || isTRUE(f$groupOr), logical(1L)))
   }
 
+  # Share numeric validation between the actual predicate and Copy R code.
+  # Keep the original literals for the copy: deparsing a double can round
+  # two distinct endpoints to the same expression.
+  numeric_filter_bounds <- function(filter) {
+    text <- trimws(filter$value, whitespace = " ")
+    decimal <- "^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
+    if (!all(grepl(decimal, text, perl = TRUE))) stop("Expected a finite decimal number in column ", filter$column)
+    values <- as.numeric(text)
+    if (!all(is.finite(values))) stop("Expected a finite decimal number in column ", filter$column)
+    if (filter$op == "between" && values[1L] > values[2L]) stop("Reversed numeric interval in column ", filter$column)
+    list(text = text, values = values)
+  }
+
   filter_matches <- function(column, filter) {
     # A factor created with addNA() can point at an NA level with a
     # non-missing integer code. Use its displayed level for all predicates.
@@ -1817,13 +1830,7 @@ local({
       if (op == "between" && parsed[1L] > parsed[2L]) stop("Reversed date or time interval")
       column <- cell_text(column)
     } else if (is.numeric(column)) {
-      target <- trimws(target, whitespace = " ")
-      decimal <- "^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
-      if (!all(grepl(decimal, target, perl = TRUE)) || !all(is.finite(as.numeric(target)))) {
-        stop("Expected a finite decimal number")
-      }
-      target <- as.numeric(target)
-      if (op == "between" && target[1L] > target[2L]) stop("Reversed numeric interval in column ", filter$column)
+      target <- numeric_filter_bounds(filter)$values
     } else {
       column <- enc2utf8(cell_text(column))
       target <- enc2utf8(target)
@@ -2001,16 +2008,6 @@ local({
       }
       paste0("base::as.character(", col, ")")
     }
-    decimal <- "^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
-    r_number <- function(text) {
-      text <- trimws(text, whitespace = " ")
-      if (!grepl(decimal, text, perl = TRUE)) stop("Expected a finite decimal number")
-      value <- as.numeric(text)
-      if (!is.finite(value)) stop("Expected a finite decimal number")
-      # The grammar above permits only a decimal literal. Deparsing
-      # the double would round close values to the same expression.
-      text
-    }
     r_chars <- function(values) {
       paste0("base::c(", paste(vapply(values, r_quote, character(1L)), collapse = ", "), ")")
     }
@@ -2055,7 +2052,7 @@ local({
         return(paste0("(", present, " & (", cmp, "))"))
       }
       if (kind == "numeric") {
-        bounds <- vapply(filter$value, r_number, character(1L))
+        bounds <- numeric_filter_bounds(filter)$text
         cmp <- switch(op,
           eq = paste0(col, " == ", bounds[[1L]]),
           ne = paste0(col, " != ", bounds[[1L]]),
@@ -2158,6 +2155,9 @@ local({
     more <- FALSE
     offset <- 0L
     total <- nrow(x)
+    # No chunk is read for an empty source. Still validate typed rules
+    # against its zero-length columns, just as the table operation does.
+    if (!total && length(rules$filters)) matching_rows(x, rules, integer())
     while (offset < total) {
       rows <- offset + seq_len(min(4096L, total - offset))
       offset <- offset + length(rows)
