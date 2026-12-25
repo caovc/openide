@@ -36,6 +36,7 @@ type debugWatchEntry struct {
 	// this frame, keep its previous result until explicitly refreshed.
 	request string
 	earlier bool
+	printed *debugRPrint
 }
 
 // debugWatch is the Variables pane's evaluate field, the result it evaluated last, and the
@@ -49,6 +50,10 @@ type debugWatch struct {
 	revealAdded bool
 	input       string
 	fieldID     gfx.ID
+	// Keep expression text out of hit IDs. The print button changes
+	// identity when its input changes between press and release.
+	printDraft   string
+	printVersion uint64
 	// A local completion belongs to one visible, paused R frame.
 	completion *debugLocalCompletion
 	// evaluated is the expression Enter evaluated in the field and its result; nil before one,
@@ -105,6 +110,9 @@ func (w *debugWatch) rememberExpression(expression string) {
 func (w *debugWatch) leaveView() {
 	w.completion = nil
 	w.editFocus, w.editFocused = false, false
+	if w.evaluated != nil && w.evaluated.printed != nil {
+		w.evaluated.printed.open = false
+	}
 }
 
 // valuesCleared drops the values of one stop but keeps the expressions: the next stop
@@ -164,23 +172,37 @@ func (a *App) evaluateDebugInput(p *project) {
 	}
 	w.recall = nil
 	w.rememberExpression(expression)
-	a.evaluateDebugOnce(p, expression)
+	a.evaluateDebugOnce(p, expression, false)
 }
 
 // An editor selection shares the one-off result and variable refresh
 // with typed code. Keep it out of the field's single-line input history.
-func (a *App) evaluateDebugOnce(p *project, expression string) {
+func (a *App) evaluateDebugOnce(p *project, expression string, printResult bool) {
 	w := &p.debug.watch
 	a.performed("debug.evaluate", surfaceButton)
 	w.completion = nil
 	p.debug.vars.clearEvaluationTree()
 	entry := &debugWatchEntry{expression: expression, label: w.historyLabels[expression]}
 	w.evaluated = entry
+	if printResult {
+		entry.printed = &debugRPrint{open: true}
+		// Ark's /print command evaluates the expression once and
+		// captures its R print method. It is not part of the user's code.
+		if !strings.HasPrefix(expression, "/print ") {
+			expression = "/print " + expression
+		}
+	}
 	entry.request = a.evaluateDebugExpression(p, expression, "repl", func(value core.DebugVariable, failure string) {
 		if w.evaluated != entry {
 			return
 		}
 		entry.value, entry.typeName, entry.failure = value.Value, value.Type, failure
+		if entry.printed != nil {
+			content := &entry.printed.content
+			content.ReadOnly = true
+			content.SetText(entry.printedText())
+			content.Select(0, 0)
+		}
 		// Ark returns only a short summary for lists and data frames.
 		// Keep the reference for explicit expansion without replaying R.
 		if value.VariablesReference > 0 && p.debug.pausedRFrame() {
@@ -379,6 +401,12 @@ func (a *App) debugEvaluateField(c ui.C, p *project) {
 				w.input, w.pick = w.pick, ""
 			}
 		}
+		// The header is declared before this field consumes typing or a
+		// history pick. Refresh the print action and its draft identity
+		// together, even if the pointer never moves after the edit.
+		if p.debug.pausedRFrame() && w.printDraft != w.input {
+			a.invalidator.Invalidate()
+		}
 	})
 	if entry := w.evaluated; entry != nil {
 		// The result is read once, so it is shown whole: a long value or reason, such as the
@@ -396,6 +424,12 @@ func (a *App) debugEvaluateField(c ui.C, p *project) {
 					ui.Icon(c, icons.Variable).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset).Color(a.colors.Accent)
 				}
 				a.debugWatchText(c, &p.debug, entry, true)
+				if entry.printed != nil {
+					title := i18n.Shared(a.language(), "desktop.science.debug.printedOutput")
+					if ui.Button(c.Part("printed"), title).Ghost().Icon(icons.ScrollText).IconOnly().Size(20, 20).Shrink(0).Tooltip(title).Clicked() {
+						entry.printed.open = true
+					}
+				}
 			})
 			if session != nil {
 				a.debugEvaluationMenu(c, row, p, entry)
@@ -407,6 +441,9 @@ func (a *App) debugEvaluateField(c ui.C, p *project) {
 			// The next evaluation starts at its own first line.
 			ui.Scroll(c.Key("r-result-" + entry.request)).Scrollbars().
 				FillWidth().MaxHeight(debugRowHeight * 2).Shrink(1).Children(result)
+			if entry.printed != nil && entry.printed.open {
+				a.debugSciencePrintDialog(c, p, entry)
+			}
 		}
 	}
 }
@@ -483,6 +520,15 @@ func (a *App) debugWatchText(c ui.C, d *debugState, entry *debugWatchEntry, whol
 	case d.pendingRExpression(entry):
 		debugRowText(ui.Text(c, i18n.Shared(a.language(), "desktop.science.debug.evaluating"))).
 			Shrink(0).Color(a.colors.Subtle)
+	case entry.printed != nil:
+		// Format the full table or model only in the read-only viewer.
+		// A long printout must not crowd out the action that reopens it.
+		tint := a.colors.Text
+		if entry.failure != "" {
+			tint = a.theme.Danger
+		}
+		debugRowText(ui.Text(c, debugExpressionPreview(entry.printedText()))).
+			Grow(1).MinWidth(0).Shrink(1).Color(tint).Mono().Ellipsis()
 	case entry.failure != "":
 		debugRowText(ui.Wrap(c, entry.failure)).Grow(1).Shrink(1).Color(a.theme.Danger)
 	case entry.value != "" || entry.typeName != "":

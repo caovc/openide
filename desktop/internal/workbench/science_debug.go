@@ -85,8 +85,96 @@ func (a *App) evaluateScienceSelection(p *project, shown scienceDebugSelection) 
 		return
 	}
 	if expression := strings.TrimSpace(shown.doc.view.SelectedText()); expression != "" {
-		a.evaluateDebugOnce(p, expression)
+		a.evaluateDebugOnce(p, expression, false)
 	}
+}
+
+// Only an explicit click on the current draft may invoke an R print
+// method. Reopening the output must never rerun the code.
+type debugRPrint struct {
+	open    bool
+	content ui.Field
+}
+
+func (entry *debugWatchEntry) printedText() string {
+	if entry.failure != "" {
+		return entry.failure
+	}
+	return entry.value
+}
+
+func (a *App) canPrintScienceDebugInput(p *project) bool {
+	d := &p.debug
+	if a.project != p || a.closingProject || p.trust.asking || !p.trust.allowed() || !d.currentRFrame() ||
+		d.section != debugSectionThreads || d.busyRLocals() || strings.TrimSpace(d.watch.input) == "" {
+		return false
+	}
+	if d.watch.fieldID.IsZero() {
+		return true
+	}
+	editor := a.debugLocalEditor(d.watch.fieldID)
+	return editor == nil || !editor.CompositionActive()
+}
+
+func (a *App) printScienceDebugInput(p *project) func() {
+	w := &p.debug.watch
+	shown, revision := w.input, p.trust.revision
+	ready, current := a.canPrintScienceDebugInput(p), a.debugViewActionGuard(p)
+	return func() {
+		if !ready || !current() || p.trust.revision != revision || w.input != shown || !a.canPrintScienceDebugInput(p) {
+			return
+		}
+		expression := strings.TrimSpace(shown)
+		w.recall = nil
+		w.rememberExpression(expression)
+		a.evaluateDebugOnce(p, expression, true)
+	}
+}
+
+func (a *App) debugSciencePrintButton(c ui.C, p *project) {
+	d, w := &p.debug, &p.debug.watch
+	if !d.pausedRFrame() {
+		return
+	}
+	if w.printDraft != w.input {
+		w.printDraft = w.input
+		w.printVersion++
+	}
+	key := fmt.Sprintf("r-print/%s/%d/%d/%d/%d", d.activeSession().id, d.vars.selection, d.vars.sourceSerial, w.printVersion, p.trust.revision)
+	label := i18n.SharedFormat(a.language(), "desktop.science.debug.evaluateAndPrint", map[string]string{"number": strconv.Itoa(d.vars.frame + 1)})
+	ui.Row(c.Key(key)).Shrink(0).Children(func() {
+		if a.runToolButton(c, label, icons.ScrollText, a.colors.Accent, !a.canPrintScienceDebugInput(p)) {
+			c.After(a.printScienceDebugInput(p))
+		}
+	})
+}
+
+func (a *App) debugSciencePrintDialog(c ui.C, p *project, entry *debugWatchEntry) {
+	dialog := entry.printed
+	lang := a.language()
+	title := i18n.Shared(lang, "desktop.science.debug.printedOutput")
+	pending := p.debug.pendingRExpression(entry)
+	ui.Modal(c.Key("r-print-output-"+entry.request), &dialog.open, title, ui.ModalSpec{Width: 720}, func() {
+		ui.Text(c, debugExpressionPreview(entry.expression)).FillWidth().Mono().Ellipsis().OverflowTooltip(entry.expression)
+		if pending {
+			ui.Text(c, i18n.Shared(lang, "desktop.science.debug.evaluating")).Color(a.colors.Subtle)
+		} else {
+			ui.TextArea(c.Part("output"), &dialog.content, title, "").FillWidth().AutoGrow(22).MaxHeight(max(84, c.Bounds().Height-186))
+		}
+	}, func() {
+		copyLabel := i18n.Shared(lang, "native.copyValue")
+		action := "debug.evaluate.copyValue"
+		if entry.failure != "" {
+			copyLabel = i18n.Shared(lang, "desktop.science.debug.copyMessage")
+			action = "debug.evaluate.copyMessage"
+		}
+		if ui.Button(c.Part("copy"), copyLabel).Icon(icons.Copy).Outline().Disabled(pending || entry.printedText() == "").Clicked() {
+			c.After(a.copyDebugEvaluation(p, entry, action, entry.printedText()))
+		}
+		if ui.Button(c.Part("done"), i18n.Shared(lang, "ui.done")).Clicked() {
+			dialog.open = false
+		}
+	})
 }
 
 // File actions use the provider's DAP identifier. Never send an R program to

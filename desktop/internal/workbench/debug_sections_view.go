@@ -56,6 +56,7 @@ func (a *App) debugSections(c ui.C, p *project) {
 			ui.Text(c, label).Grow(1).MinWidth(0).Shrink(1).TextEnd().PadX(8).
 				FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
 			a.debugScienceSelectionButton(c, p)
+			a.debugSciencePrintButton(c, p)
 		}
 	})
 	ui.Divider(c)

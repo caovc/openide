@@ -312,6 +312,102 @@ inspect()
 	}
 }
 
+func TestVisualScienceDebugRPrintedOutput(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	doc := openAgentContextFile(t, h, "output.R", `print.bad <- function(x, ...) stop("no output!")
+inspect <- function() {
+  calls <- 0
+  x <- c(1,2,3)
+  y <- c(4,6,9)
+  model <- lm(y~x)
+  tab <- data.frame("净 额"=c(100,230), cc=c("a","b"), check.names=FALSE)
+  obj <- structure(1, class="bad")
+  browser()
+  cat("calls=",calls,"\n",sep="")
+}
+inspect()
+`)
+	d := &p.debug
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	click := func(label string) { t.Helper(); clickPausedDebugControl(t, h, label) }
+	wait("the R document", func() bool { server, ok := a.semanticServer(doc); return ok && server.isReady() && doc.sync.opened })
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("could not start R debugging")
+	}
+	wait("the initial frame", func() bool { _, ok := h.findPageHit("calls = 0"); return ok })
+	label := i18n.SharedFormat(a.language(), "desktop.science.debug.evaluateAndPrint", map[string]string{"number": "1"})
+	done, copyValue := h.shared("ui.done"), h.shared("native.copyValue")
+	show := func(expression string) *debugWatchEntry {
+		t.Helper()
+		click(debugEvaluateLabel(a))
+		editor := a.debugLocalEditor(d.watch.fieldID)
+		if editor == nil {
+			t.Fatal("missing the R evaluation field")
+		}
+		editor.MoveTo(0, false)
+		editor.MoveTo(len([]rune(editor.String())), true)
+		h.typeText(expression)
+		wait("the print action for "+expression, func() bool {
+			hit, ok := h.findPageHit(label)
+			return ok && !hit.Disabled && d.watch.input == expression
+		})
+		click(label)
+		wait("formatted R output for "+expression, func() bool {
+			e := d.watch.evaluated
+			return e != nil && e.expression == expression && e.printed != nil && e.printed.open && !d.pendingRExpression(e) && d.canRefreshScienceLocals()
+		})
+		e := d.watch.evaluated
+		if e.printed.content.Text() != e.printedText() || d.watch.input != expression || !e.printed.content.ReadOnly {
+			t.Fatal("the output view lost text or changed the draft")
+		}
+		return e
+	}
+	table := show("calls <- calls + 1; tab")
+	if !strings.Contains(table.value, "净 额") || !strings.Contains(table.value, "230") {
+		t.Fatalf("missing data-frame cells: %q (%s)", table.value, table.failure)
+	}
+	click(copyValue)
+	wait("the exact R table on the clipboard", func() bool { return h.driver.Clipboard() == table.value })
+	click(done)
+	click(h.shared("desktop.science.debug.printedOutput"))
+	wait("the stored output", func() bool { return table.printed.open })
+	click(done)
+	if failure := show("obj").failure; !strings.Contains(failure, "no output!") {
+		t.Fatalf("print method failure: %q", failure)
+	}
+	click(done)
+	model := show("summary(model)")
+	if !strings.Contains(model.value, "Coefficients:") || !strings.Contains(model.value, "Estimate") {
+		t.Fatalf("model summary was not printed: %q (%s)", model.value, model.failure)
+	}
+	click(copyValue)
+	wait("the full model on the clipboard", func() bool { return h.driver.Clipboard() == model.value })
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-debug-print.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click(done)
+	a.continueDebug(p)
+	wait("the script to finish", func() bool { return d.activeSession() == nil })
+	if out := strings.Join(d.output, ""); !strings.Contains(out, "calls=1") || d.watch.evaluated != nil {
+		t.Fatalf("a print or copy action replayed the expression or survived the stop: %q", out)
+	}
+}
+
 func TestVisualScienceDebugREvaluationTree(t *testing.T) {
 	h, window := scienceArkHarness(t, false)
 	a, p := h.app, h.app.project

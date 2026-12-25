@@ -500,6 +500,79 @@ func TestDebugRLocalEvaluationCopyTracksDisplayedResult(t *testing.T) {
 	}
 }
 
+func TestDebugRPrintUsesTheCurrentDraftOnce(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	d.section = debugSectionThreads
+	d.vars.frame = 1
+	const draft = "readOnce()"
+	d.watch.input = draft
+	action := a.printScienceDebugInput(p)
+	action()
+	action()
+	request := k.request(t, h, "evaluate")
+	if request.FrameID == nil || *request.FrameID != 33 || request.Expression != "/print "+draft || request.Context != "repl" ||
+		!slices.Equal(d.watch.history, []string{draft}) || d.watch.input != draft {
+		t.Fatalf("wrong target or modified draft: %+v", request)
+	}
+	entry := d.watch.evaluated
+	if entry == nil || entry.expression != draft || entry.printed == nil || !entry.printed.open {
+		t.Fatal("the click did not open the print output")
+	}
+	entry.printed.open = false
+	const output = "  名称   净额\n1  汉字   42\n2  line   85"
+	deliverInspection(h, p, request, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: output}})
+	deliverInspection(h, p, k.request(t, h, "scopes"), core.DebugOperationResult{Kind: "scopes"})
+	h.settle()
+	if entry.printed.open || !entry.printed.content.ReadOnly || entry.printed.content.Text() != output || len(k.inspections) != 0 {
+		t.Fatal("a late result reopened the window, changed its text or ran user code")
+	}
+	a.evaluateDebugInput(p)
+	if next := k.request(t, h, "evaluate"); next.Expression != draft || d.watch.evaluated.printed != nil {
+		t.Fatal("ordinary Enter inherited the print command")
+	}
+}
+
+func TestDebugRPrintRejectsChangedInputAndFrames(t *testing.T) {
+	for _, change := range []string{"draft", "frame", "session", "trust", "closing", "busy", "adapter"} {
+		t.Run(change, func(t *testing.T) {
+			h, p, k := deferredDebugInspections(t)
+			a, d := h.app, &p.debug
+			debugLocalFixture(d)
+			d.section = debugSectionThreads
+			d.watch.input = "readOnce()"
+			run := a.printScienceDebugInput(p)
+			switch change {
+			case "draft":
+				d.watch.input = "changed()"
+			case "frame":
+				d.vars.reset()
+				d.vars.frame = 1
+			case "session":
+				other := &debugSession{id: "other", ctx: p.ctx, generation: d.generation}
+				d.addSession(other)
+				defer d.removeSession(other)
+				d.selectSession(0)
+			case "trust":
+				p.trust.revision++
+			case "closing":
+				a.closingProject = true
+			case "busy":
+				d.vars.resumeID = "continue"
+			case "adapter":
+				d.activeSession().adapterID = "other"
+			}
+			run()
+			a.closingProject = false
+			h.settle()
+			if d.watch.evaluated != nil || len(k.inspections) != 0 || len(d.watch.history) != 0 {
+				t.Fatalf("a stale print action ran after a %s change", change)
+			}
+		})
+	}
+}
+
 func TestDebugREvaluationPagesAreReadOnlyAndBoundToOneResult(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)
 	a, d := h.app, &p.debug

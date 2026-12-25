@@ -105,6 +105,19 @@
       "platforms": ["desktop"]
     },
     {
+      "id": "desktop.science.debug.evaluateAndPrint",
+      "description": "Evaluate the current expression once and show its formatted output from the R print method",
+      "platforms": ["desktop"],
+      "parameters": {
+        "number": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.debug.printedOutput",
+      "description": "Read-only output of an explicitly printed R expression, also used to reopen the stored text",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.debug.evaluationResult",
       "description": "Expandable read-only result of one expression in the paused R frame",
       "platforms": ["desktop"]
@@ -162,6 +175,8 @@
       "desktop.science.debug.logMoved": "Logs on line {line}",
       "desktop.science.debug.scriptRequired": "To debug R, open a saved .R or .Rscript file inside this project.",
       "desktop.science.debug.scriptChanged": "Check that the script matches the file on disk, then try debugging again.",
+      "desktop.science.debug.evaluateAndPrint": "Evaluate and print the input in R frame {number}",
+      "desktop.science.debug.printedOutput": "R print output",
       "desktop.science.debug.evaluationResult": "Evaluation result",
       "desktop.science.debug.evaluateSelection": "Evaluate editor selection in R frame {number}",
       "desktop.science.debug.completeLocal": "Complete a local name in this frame (Ctrl+Space)",
@@ -188,6 +203,8 @@
       "desktop.science.debug.logMoved": "在第 {line} 行记录日志",
       "desktop.science.debug.scriptRequired": "请打开当前项目中已保存的 .R 或 .Rscript 文件后再调试。",
       "desktop.science.debug.scriptChanged": "请核对脚本与磁盘上的文件内容，确认一致后重新调试。",
+      "desktop.science.debug.evaluateAndPrint": "在 R 栈帧 {number} 中求值并打印输入框内容",
+      "desktop.science.debug.printedOutput": "R 打印结果",
       "desktop.science.debug.evaluationResult": "求值结果",
       "desktop.science.debug.evaluateSelection": "在 R 栈帧 {number} 中计算编辑器选区",
       "desktop.science.debug.completeLocal": "补全当前栈帧的局部变量名（Ctrl+Space）",
