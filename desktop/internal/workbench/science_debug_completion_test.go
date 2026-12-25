@@ -675,6 +675,67 @@ func TestDebugRSelectionRevalidatesEditorAndSession(t *testing.T) {
 	}
 }
 
+func TestDebugRResumeCanceledBeforeItReachesTheAdapter(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	run := &breakpointOrderKernel{Kernel: k, source: 1, filters: 1, mute: 1}
+	a.kernel = run
+	debugLocalFixture(d)
+	session := d.activeSession()
+	session.operationMu.Lock()
+	a.continueDebug(p)
+	id := d.vars.resumeID
+	a.finishDebugOperationError(p, session, id, context.DeadlineExceeded)
+	session.operationMu.Unlock()
+	h.settleChain()
+	if id == "" || len(run.executions) != 0 || len(d.vars.pending) != 0 || !d.currentRFrame() || d.failure != a.text.Debug.TimedOut {
+		t.Fatal("a timed out R resume reached the adapter after its cancellation")
+	}
+}
+
+func TestDebugRResumeOwnsTheDisplayedFrameWithoutAnEvaluation(t *testing.T) {
+	for _, command := range []string{"continue", "next", "stepIn", "stepOut"} {
+		t.Run(command, func(t *testing.T) {
+			h, p, k := deferredDebugInspections(t)
+			a, d := h.app, &p.debug
+			run := &breakpointOrderKernel{Kernel: k, source: 1, filters: 1, mute: 1}
+			a.kernel = run
+			debugLocalFixture(d)
+			session := d.activeSession()
+			d.watch.input = "sideEffect()"
+			a.executeDebug(p, command)
+			a.continueDebug(p)
+			a.activateDebugFrame(p, session, d.vars.selection, 1)
+			a.evaluateDebugInput(p)
+			a.addDebugWatch(p)
+			h.settleChain()
+			id := run.operationID
+			if id == "" || d.vars.resumeID != id || len(run.executions) != 1 || run.executions[0].command != command ||
+				d.vars.frame != 0 || d.currentRFrame() || len(k.inspections) != 0 || d.watch.input != "sideEffect()" || len(d.watch.entries) != 0 {
+				t.Fatal("a control action accepted another request before the adapter replied")
+			}
+			a.finishDebugOperationError(p, session, id, context.DeadlineExceeded)
+			if !d.currentRFrame() || d.failure != a.text.Debug.TimedOut {
+				t.Fatal("a timed out control left the R frame unusable")
+			}
+			d.failure = ""
+			a.executeDebug(p, command)
+			h.settleChain()
+			if len(run.executions) != 2 || run.operationID == id || !d.resumingRFrame() {
+				t.Fatal("the refused control could not be retried")
+			}
+			a.applyDebugUpdate(p, session, core.DebugUpdate{State: "paused", Events: []core.DebugEvent{{Type: "operationFailed", OperationID: id, Message: "late"}}})
+			if d.failure != "" || d.vars.resumeID != run.operationID {
+				t.Fatal("an old reply unlocked a newer request")
+			}
+			a.applyDebugUpdate(p, session, core.DebugUpdate{State: "running", Events: []core.DebugEvent{{Type: "stateChanged", State: "running"}}})
+			if d.resumingRFrame() || d.vars.resumeID != "" || len(d.vars.pending) != 0 {
+				t.Fatal("the completed command outlived its stop")
+			}
+		})
+	}
+}
+
 func TestDebugRLocalRefreshAfterQueuedResume(t *testing.T) {
 	for _, outcome := range []string{"switch", "new session", "failed write", "continued", "new stop", "refused", "refused after late input"} {
 		t.Run(outcome, func(t *testing.T) {

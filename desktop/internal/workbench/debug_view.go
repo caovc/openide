@@ -109,7 +109,7 @@ func (a *App) debugToolbar(c ui.C, p *project) {
 			after(func() { a.stopDebugByUser(p) })
 		}
 		a.debugToolbarDivider(c)
-		paused := session != nil && d.state == "paused"
+		paused := session != nil && d.state == "paused" && !d.resumingRFrame()
 		if a.runToolButtonWithHint(c.Part("continue"), t.Continue, a.actionTooltip(t.Continue, shortcuts.Continue), icons.Play, a.colors.Success, !paused) {
 			after(func() { a.continueDebug(p) })
 		}

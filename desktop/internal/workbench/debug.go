@@ -31,8 +31,7 @@ const (
 	debugMaxFrames = 200
 	// debugOperationTimeout bounds one inspect or execute request when the
 	// adapter never answers.
-	debugOperationTimeout  = 20 * time.Second
-	debugLocalResumePrefix = "control-r-resume-"
+	debugOperationTimeout = 20 * time.Second
 	// debugStopTimeout bounds the disconnect and process shutdown on Stop.
 	debugStopTimeout = 10 * time.Second
 )
@@ -741,16 +740,6 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 				session.pause.fail(a, event.OperationID, errors.New(event.Message))
 				continue
 			}
-			if strings.HasPrefix(event.OperationID, debugLocalResumePrefix) {
-				v := &p.debug.vars
-				if v.resumeID != event.OperationID {
-					continue
-				}
-				v.resumeID = ""
-				if v.refreshLocals != nil {
-					v.refreshLocals()
-				}
-			}
 			if a.completeDebugOperation(p, event) {
 				continue
 			}
@@ -910,6 +899,9 @@ func (a *App) executeDebugWithGranularity(p *project, command, granularity strin
 	}
 	session := p.debug.activeSession()
 	thread := p.debug.pausedThread
+	if command != "pause" && p.debug.resumingRFrame() {
+		return
+	}
 	if p.debug.queueResume(debugResume{command: command, granularity: granularity}) {
 		return
 	}
@@ -919,12 +911,23 @@ func (a *App) executeDebugWithGranularity(p *project, command, granularity strin
 			return
 		}
 		operationID = session.beginPause()
-	} else if d := &p.debug; d.pausedRFrame() && (d.vars.refreshLocals != nil || d.localInputPending()) {
-		// A successful write does not guarantee that the adapter will
-		// resume. Keep the deferred read until this stop actually ends.
-		d.vars.sequence++
-		operationID = fmt.Sprintf("%s%s-%d", debugLocalResumePrefix, operationID, d.vars.sequence)
-		d.vars.resumeID = operationID
+	} else if d := &p.debug; d.pausedRFrame() {
+		// Even without a REPL edit, keep this frame until Ark accepts
+		// the command. An actual resume or a new stop cancels the
+		// request. A refusal or timeout restores this same frame.
+		d.vars.resumeID = a.debugOperation(p, command, func(ctx context.Context, session *debugSession, id string) (core.DebugUpdate, error) {
+			return a.kernel.ExecuteDebug(ctx, session.id, id, command, thread, granularity)
+		}, debugOperationHandlers{
+			done: func(*App, core.DebugOperationResult) { d.vars.resumeID = "" },
+			failed: func(a *App, message string, _ bool) {
+				d.vars.resumeID = ""
+				d.failure, d.status = message, a.text.Debug.Failed
+				if refresh := d.vars.refreshLocals; refresh != nil {
+					refresh()
+				}
+			},
+		})
+		return
 	}
 	cancel := a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
 		session.operationMu.Lock()
