@@ -162,3 +162,40 @@ func TestArkWorkspaceTransfer(t *testing.T) {
 		t.Fatalf("staged files left behind: %v", files)
 	}
 }
+
+func TestArkWorkspaceRejectsIndirectSecrets(t *testing.T) {
+	adapter := os.Getenv("OPENIDE_TEST_ARK_ADAPTER")
+	if adapter == "" {
+		t.Skip("requires live Ark")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	c := arkTestClient(t, "", func(context.Context) (string, error) { return adapter, nil })
+	req := Request{Op: "execute", MergeConsole: true, Code: `creds <- list(password="")
+update_credentials <- function() creds$password <<- getOption("askpass")("Secret?")
+update_credentials()`}
+	c.PrepareInterrupt(&req)
+	var sent bool
+	response, err := c.DoInteractive(ctx, req, nil, nil, func(r *InputRequest) {
+		sent = r.Password && r.Reply(ctx, "synthetic test value") == nil
+	})
+	if err != nil || !sent || !response.OK || !response.WorkspaceBlocked {
+		t.Fatalf("indirect password should block export: sent=%t ok=%t blocked=%t, %v", sent, response.OK, response.WorkspaceBlocked, err)
+	}
+	path := filepath.Join(t.TempDir(), "private.RData")
+	for i := range 2 {
+		save, err := c.DoWorkspace(ctx, Request{Op: "workspaceSave", WorkspacePath: path})
+		if err != nil || save.OK || save.ErrorCode != "workspacePrivate" {
+			t.Fatalf("attempt %d: %v, %s", i, err, save.ErrorCode)
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatal("private workspace was created")
+		}
+		if i == 0 {
+			r, err := c.Do(ctx, Request{Op: "execute", Code: "stopifnot(nchar(creds$password)==20L); rm(creds,update_credentials); keep <- 1L"})
+			if err != nil || !r.OK || !r.WorkspaceBlocked {
+				t.Fatal("removing references cleared the session guard")
+			}
+		}
+	}
+}

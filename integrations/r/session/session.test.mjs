@@ -463,12 +463,6 @@ test("Ark askpass requests masked input without printing or retaining the result
           stopifnot(!grepl(marker, raw, fixed = TRUE))
           jsonlite::parse_json(raw, simplifyVector = FALSE)
         }
-        code <- paste('invisible(42L)', 'paste0(getOption("askpass")("密码\\nplease"))',
-                      'stopifnot(identical(.Last.value, 42L))', '43L', sep = "; ")
-        result <- submit(1, code)
-        stopifnot(result$ok, result$log == "", identical(trimws(result$output), "[1] 43"))
-        stored <- submit(2, 'token <- "old"; token <- getOption("askpass")("密码 please")')
-        stopifnot(stored$ok, identical(get("token", envir = .GlobalEnv), paste0("  ", marker, " 中 ")))
         # Every request uses only the public dispatch protocol. Saving must
         # stop before it creates an artifact, and loading cannot replace a
         # protected binding even if it is unlocked in R.
@@ -482,6 +476,37 @@ test("Ark askpass requests masked input without printing or retaining the result
           stopifnot(!grepl(marker, raw, fixed = TRUE))
           jsonlite::parse_json(raw, simplifyVector = FALSE)
         }
+        # A helper might hide a secret in an existing object. The name
+        # list used for redacting the catalog is deliberately insufficient
+        # for a full workspace export, even after the helper is removed.
+        clean <- submit(31, 'creds <- list(password=""); other <- new.env(); old <- rep("",5); getOption("askpass")("empty")')
+        canceled <- submit(32, 'getOption("askpass")("cancel")')
+        stopifnot(clean$ok, is.null(clean$workspaceBlocked), !canceled$ok, is.null(canceled$workspaceBlocked))
+        setup <- paste('renew <- function() {',
+                       '  answer <- getOption("askpass")("密码 please")',
+                       '  creds$password <<- answer',
+                       '  other$password <- answer',
+                       '  old[5] <<- answer',
+                       '  stop("interrupted helper")',
+                       '}', sep = "\n")
+        stopifnot(submit(33, setup)$ok)
+        trapped <- submit(34, 'renew()')
+        stopifnot(!trapped$ok, trapped$error == "interrupted helper", isTRUE(trapped$workspaceBlocked),
+                  identical(.GlobalEnv$creds$password, paste0("  ", marker, " 中 ")),
+                  identical(.GlobalEnv$old[5L], .GlobalEnv$creds$password),
+                  identical(.GlobalEnv$other$password, .GlobalEnv$creds$password))
+        refused <- image(35, "workspaceSave")
+        stopifnot(!refused$ok, identical(refused$errorCode, "workspacePrivate"))
+        cleared <- submit(36, 'rm(creds, other, old, renew); harmless <- 1L')
+        stopifnot(cleared$ok, isTRUE(cleared$workspaceBlocked),
+                  identical(image(37, "workspaceSave")$errorCode, "workspacePrivate"),
+                  submit(38, 'rm(harmless)')$ok, !file.exists(target))
+        code <- paste('invisible(42L)', 'paste0(getOption("askpass")("密码\\nplease"))',
+                      'stopifnot(identical(.Last.value, 42L))', '43L', sep = "; ")
+        result <- submit(1, code)
+        stopifnot(result$ok, result$log == "", identical(trimws(result$output), "[1] 43"))
+        stored <- submit(2, 'token <- "old"; token <- getOption("askpass")("密码 please")')
+        stopifnot(stored$ok, identical(get("token", envir = .GlobalEnv), paste0("  ", marker, " 中 ")))
         blocked <- image(21L, "workspaceSave")
         stopifnot(!blocked$ok, identical(blocked$errorCode, "workspacePrivate"), !file.exists(target))
         token <- "not private"

@@ -208,6 +208,7 @@ type Response struct {
 	Error              string            `json:"error"`
 	ErrorCode          string            `json:"errorCode,omitempty"`
 	Workspace          *WorkspaceSummary `json:"workspace,omitempty"`
+	WorkspaceBlocked   bool              `json:"workspaceBlocked,omitempty"`
 	Output             string            `json:"output"`
 	Log                string            `json:"log"`
 	CatalogStatus      string            `json:"catalogStatus,omitempty"`

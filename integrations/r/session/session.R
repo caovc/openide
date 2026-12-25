@@ -672,6 +672,7 @@ local({
   # a project path or an expression. Unserialization is explicitly authorized
   # before preview; this environment isolates bindings, not executable content.
   workspace_pending <- NULL
+  workspace_password_used <- FALSE
   workspace_limit <- 64 * 1024^2
   workspace_protected <- function(keys) {
     keys[vapply(keys, function(k) {
@@ -706,16 +707,16 @@ local({
     }
     path <- file.path(output_dir, paste0("workspace-", id, ".RData"))
     if (op == "workspaceSave") {
+      # The catalog redacts bindings, but a password may also be inside an
+      # existing list, a closure, a delayed value or an environment. Do not
+      # try to discover all such references by traversing user objects.
+      if (workspace_password_used || any(user_names() %in% private_names)) {
+        reply$errorCode <<- "workspacePrivate"
+        stop("Cannot save a workspace containing private data")
+      }
       keys <- workspace_names(.GlobalEnv)
       workspace_budget(keys)
       if (!length(keys)) stop("No global objects to save")
-      # A saved image cannot preserve the session's private binding flags.
-      # Refuse the entire save rather than silently omit objects or expose
-      # values obtained via askpass in a new session.
-      if (any(keys %in% private_names)) {
-        reply$errorCode <<- "workspacePrivate"
-        stop("Cannot save private bindings in the global environment")
-      }
       if (any(vapply(keys, bindingIsActive, logical(1L), env = .GlobalEnv))) {
         stop("Cannot save active bindings in the global environment")
       }
@@ -8343,6 +8344,7 @@ local({
       request <- jsonlite::parse_json(line, simplifyVector = FALSE)
       id <- index_field(request$id)
       result <- process(request)
+      if (workspace_password_used) result$workspaceBlocked <- TRUE
       payload <- encode(result)
       # Drop optional references before touching the requested window.
       if (!is.null(result[["table"]]$pinVersion) && nchar(payload, type = "bytes") > payload_limit) {
@@ -8468,6 +8470,9 @@ local({
         if (n < 2L || n > 4094L || !startsWith(answer, "~") || !endsWith(answer, "~")) {
           stop("Password input is unavailable")
         }
+        # Keep only a one-way session flag. Renaming or deleting a binding
+        # cannot prove that no other reachable reference remains.
+        if (n > 2L) workspace_password_used <<- TRUE
         invisible(substr(answer, 2L, nchar(answer) - 1L))
       })
     }
