@@ -78,6 +78,58 @@ func TestVisualScienceDebugRSameNamedBreakpoints(t *testing.T) {
 	}
 }
 
+func TestVisualScienceDebugRCompactBreakpointPaths(t *testing.T) {
+	for _, tc := range []struct{ theme, language string }{{"light", "en-US"}, {"dark", "zh-Hans"}} {
+		t.Run(tc.language, func(t *testing.T) {
+			h, window := scienceHarnessAtScale(t, tc.theme, tc.language, 1)
+			if err := h.driver.Resize(740, 800); err != nil {
+				t.Fatal(err)
+			}
+			a, p := h.app, h.app.project
+			root := "scripts/" + strings.Repeat("项目分析/", 12)
+			names := []string{"analysis/model/score.R", "tests/model/score.R"}
+			a.post(func(a *App) {
+				for _, name := range names {
+					a.toggleBreakpointAt(p, filepath.Join(p.root, filepath.FromSlash(root+name)), 321)
+				}
+				a.openToolWindow(itemDebug)
+				p.panels.breakpointsOpen = true
+			})
+			h.settleChain()
+			for _, name := range names {
+				label := root + name + ":321"
+				row := h.pageHit(label)
+				if !strings.HasPrefix(row.Hint, label+"\n") {
+					t.Fatalf("truncated location in the tooltip: %q", row.Hint)
+				}
+				shown := make(map[string]bool)
+				for _, text := range h.driver.Snapshot().Labels {
+					// Viva moves the origin of end-aligned text, leaving
+					// the layout width intact. Its centre can lie outside
+					// the row even when the entire word is visible.
+					x, y := text.Bounds.X, center(text.Bounds).Y
+					if y >= row.Bounds.Y && y < row.Bounds.Bottom() && x >= row.Bounds.X && x < row.Bounds.Right() {
+						shown[text.Value] = true
+					}
+				}
+				for _, text := range []string{"…/" + name, ":321", h.shared("desktop.debug.breakpoint.pending")} {
+					if !shown[text] {
+						t.Fatalf("missing %q in the compact row: %v", text, shown)
+					}
+				}
+			}
+			if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+				if err := os.MkdirAll(dir, 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := window.Screenshot(filepath.Join(dir, "openide-r-compact-breakpoints-"+tc.language+".png")); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
 func TestVisualScienceDebugRBreakpointHover(t *testing.T) {
 	for _, tc := range []struct {
 		theme, lang string

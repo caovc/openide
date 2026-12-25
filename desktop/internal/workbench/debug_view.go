@@ -1,8 +1,10 @@
 package workbench
 
 import (
+	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
@@ -278,7 +280,69 @@ func (a *App) debugRemotePrompt(c ui.C, p *project) {
 // debugBreakpointRow is one stored breakpoint line.
 type debugBreakpointRow struct {
 	path, file string
+	short      string
 	breakpoint debugBreakpoint
+}
+
+// Count the directory suffixes once per distinct script, even when
+// several breakpoints or recursive calls refer to that same file.
+// Only the visible caption is shortened. Menus, accessible labels and
+// tooltips keep the full location.
+func debugShortSourcePaths(files map[string]string) map[string]string {
+	if len(files) == 0 {
+		return nil
+	}
+	counts := make(map[string]int)
+	for _, file := range files {
+		path := filepath.ToSlash(file)
+		for {
+			_, tail, more := strings.Cut(path, "/")
+			if !more {
+				break
+			}
+			counts[path]++
+			path = tail
+		}
+	}
+	short := make(map[string]string, len(files))
+	for path, file := range files {
+		full := filepath.ToSlash(file)
+		suffix := full
+		for {
+			_, tail, more := strings.Cut(suffix, "/")
+			if !more || counts[tail] != 1 {
+				break
+			}
+			suffix = tail
+		}
+		if suffix == full {
+			short[path] = file
+		} else if filepath.IsAbs(file) {
+			short[path] = filepath.ToSlash(filepath.VolumeName(file)) + "/…/" + suffix
+		} else {
+			short[path] = "…/" + suffix
+		}
+	}
+	return short
+}
+
+// Leave room for the status or function name. If the shortest distinct
+// path is still too wide, fit its middle to the actual row allocation so
+// the basename and line at the end remain visible.
+func debugSourceCaption(c ui.C, full, short string, limit float32, color gfx.Color) {
+	const size = 12.5
+	width := c.Canvas().TextWidth(full, size)
+	if width > limit {
+		full = short
+		width = min(limit, c.Canvas().TextWidth(full, size))
+	}
+	ui.Row(c).Height(debugRowHeight).Width(width + 1).MinWidth(0).Shrink(1).Draw(func(dc *ui.DrawContext) {
+		text := full
+		if dc.Canvas.TextWidth(text, size) > dc.Rect.Width {
+			text = dc.Canvas.FitLineMiddle(short, size, 0, dc.Rect.Width)
+		}
+		dc.Canvas.Label(text, dc.Rect, gfx.TextStyle{Size: size, Color: dc.Fade(color)})
+	})
 }
 
 // debugBreakpointList lists the stored breakpoints by file and line.
@@ -294,11 +358,23 @@ func debugBreakpointList(p *project) []debugBreakpointRow {
 		paths = append(paths, path)
 	}
 	sort.Strings(paths)
+	var qualified map[string]string
 	var rows []debugBreakpointRow
 	for _, path := range paths {
 		file := p.debugBreakpointFile(path, counts)
+		if file != debugFileName(path) {
+			if qualified == nil {
+				qualified = make(map[string]string)
+			}
+			qualified[path] = file
+		}
 		for _, breakpoint := range d.breakpoints[path] {
 			rows = append(rows, debugBreakpointRow{path: path, file: file, breakpoint: breakpoint})
+		}
+	}
+	if short := debugShortSourcePaths(qualified); short != nil {
+		for i := range rows {
+			rows[i].short = short[rows[i].path]
 		}
 	}
 	return rows
@@ -371,7 +447,7 @@ func (a *App) debugBreakpoints(c ui.C, p *project) {
 				})
 			}
 			hint = a.debugBreakpointDetails(p, spec.path, spec.breakpoint, hint)
-			if spec.file != debugFileName(spec.path) {
+			if spec.short != "" {
 				hint = list.Label(row.Index) + "\n" + hint
 			}
 			row.Element.Height(debugRowHeight).PadX(10).Items(ui.Center).Gap(6).Tooltip(hint).
@@ -382,14 +458,21 @@ func (a *App) debugBreakpoints(c ui.C, p *project) {
 				row.Element.Opacity(debugDisabledOpacity)
 			}
 			ui.Icon(row.C, icons.CircleX).Size(12, 12).Shrink(0).Color(a.theme.Danger)
-			ui.Text(row.C, spec.file).MinWidth(0).Shrink(1).FontSize(12.5).Color(a.colors.Text).Ellipsis()
+			if spec.short != "" {
+				debugSourceCaption(row.C, spec.file, spec.short, 260, a.colors.Text)
+			} else {
+				ui.Text(row.C, spec.file).MinWidth(0).Shrink(1).FontSize(12.5).Color(a.colors.Text).Ellipsis()
+			}
 			ui.Text(row.C, ":"+strconv.FormatInt(spec.breakpoint.line, 10)).Shrink(0).FontSize(11.5).Color(a.colors.Subtle)
 			if marker := breakpointMarker(spec.breakpoint, t.Breakpoint.Conditional, t.Breakpoint.LogPoint); marker != "" {
 				ui.Text(row.C, marker).Shrink(0).FontSize(11.5).Color(a.colors.Accent).Ellipsis()
 			}
 			if status != "" {
-				ui.Text(row.C, status).Grow(1).MinWidth(0).Shrink(1).TextEnd().
+				label := ui.Text(row.C, status).Grow(1).MinWidth(0).Shrink(1).TextEnd().
 					FontSize(a.theme.Metrics.FontSizeS).Color(tint).Ellipsis().EllipsisTooltip(true)
+				if spec.short != "" {
+					label.MinWidth(80)
+				}
 			}
 			a.debugBreakpointMenu(row.C, row.Element, p, spec.path, spec.breakpoint.line, spec.breakpoint.disabled)
 			if row.Element.Clicked() {
@@ -570,14 +653,18 @@ func (a *App) debugFrames(c ui.C, p *project) {
 			hint = message
 			if index == d.vars.frame {
 				ui.Text(row.C, message).Shrink(1).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Warning).Ellipsis().EllipsisTooltip(true)
+			} else if qualified {
+				debugSourceCaption(row.C, "("+file+")", "("+d.frameShort[frame.SourcePath]+")", 180, place)
 			} else {
 				ui.Text(row.C, "("+file+")").Shrink(1).FontSize(12.5).Color(place).Ellipsis()
 			}
 		} else if frame.SourcePath != "" {
-			position := "(" + file + ":" + strconv.FormatInt(frame.Line, 10) + ")"
-			text := ui.Text(row.C, position).Shrink(0).FontSize(12.5).Color(place)
+			end := ":" + strconv.FormatInt(frame.Line, 10) + ")"
+			position := "(" + file + end
 			if qualified {
-				text.Shrink(1).Ellipsis()
+				debugSourceCaption(row.C, position, "("+d.frameShort[frame.SourcePath]+end, 180, place)
+			} else {
+				ui.Text(row.C, position).Shrink(0).FontSize(12.5).Color(place)
 			}
 		}
 		ui.Spacer(row.C)

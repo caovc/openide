@@ -125,6 +125,7 @@ type debugSessionView struct {
 	frameRows []debugFrameRow
 	// frameFiles qualifies ambiguous R source names once per stack.
 	frameFiles map[string]string
+	frameShort map[string]string
 	// Keep the keyboard cursor and scroll position independent of the
 	// inspected R frame while the user browses other calls.
 	frameView debugFrameViewport
@@ -159,7 +160,7 @@ type debugSessionView struct {
 func (s *debugState) reset() { *s = debugState{} }
 
 func (d *debugSessionView) clearStack() {
-	d.frames, d.frameFiles = nil, nil
+	d.frames, d.frameFiles, d.frameShort = nil, nil, nil
 	d.frameView = debugFrameViewport{}
 }
 

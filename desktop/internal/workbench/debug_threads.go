@@ -125,6 +125,7 @@ func (a *App) inspectDebugStack(p *project, threadID int64) {
 			d.frames, d.framesExpanded = frames, false
 			if d.activeSession().adapterID == integrations.R.DebugAdapterID {
 				d.frameFiles = debugRFrameFiles(p.root, frames)
+				d.frameShort = debugShortSourcePaths(d.frameFiles)
 			}
 			// Switching away and back preserves a session's pending inspection.
 			// It may still populate the stack, but no longer owns navigation.

@@ -9,6 +9,39 @@ import (
 	"github.com/caovc/openide/desktop/internal/i18n"
 )
 
+func TestDebugBreakpointStatusKeepsShortestDistinctSuffix(t *testing.T) {
+	base := t.TempDir()
+	p := &project{root: filepath.Join(base, "study")}
+	p.debug.breakpoints = make(map[string][]debugBreakpoint)
+	long := "scripts/common/model/long/directory/"
+	want := map[string]string{
+		long + "甲/model/score.R": "…/甲/model/score.R",
+		long + "乙/model/score.R": "…/乙/model/score.R",
+		long + "tests/score.R":   "…/tests/score.R",
+		"model/score.R":          "model/score.R",
+		"score.R":                "",
+		"scripts/unique.R":       "",
+	}
+	for name := range want {
+		path := filepath.Join(p.root, filepath.FromSlash(name))
+		p.debug.breakpoints[path] = []debugBreakpoint{{line: 2}, {line: 7}}
+	}
+	external := filepath.Join(base, "private", "score.R")
+	p.debug.breakpoints[external] = []debugBreakpoint{{line: 4}}
+	for _, row := range debugBreakpointList(p) {
+		if row.path == external {
+			if row.file != external || !strings.HasSuffix(row.short, "/…/private/score.R") {
+				t.Fatalf("lost the external path: %+v", row)
+			}
+			continue
+		}
+		relative, _ := projectRelative(p.root, row.path)
+		if row.short != want[relative] {
+			t.Fatalf("%q: short label %q, want %q", relative, row.short, want[relative])
+		}
+	}
+}
+
 func TestDebugBreakpointStatusQualifiesOnlyCollidingRScripts(t *testing.T) {
 	base := t.TempDir()
 	p := &project{root: filepath.Join(base, "report")}

@@ -24,6 +24,10 @@ import (
 func scienceArkHarness(t *testing.T, bundled bool) (*harness, *headless.Session) {
 	t.Helper()
 	prefs, root := store.At(t.TempDir()), t.TempDir()
+	// A build may keep TMPDIR under an ignored folder in a checkout.
+	// The test workspace must not inherit that repository's exclusions:
+	// Core deliberately omits ignored scripts from language-server sync.
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(root))
 	initial := settings{Theme: themeChoice("dark"), Language: "zh-Hans"}
 	// The DAP-only fixture has no installed console approval. Opening the
 	// project can reload preferences, so persist its opt-out from the start.
