@@ -279,6 +279,48 @@ type debugDataBreakpoint struct {
 	persist bool
 }
 
+type debugDataOwner struct {
+	plugin, version, declaration, adapter string
+}
+
+func (s *debugSession) dataOwner() debugDataOwner {
+	return debugDataOwner{s.adapter.PluginID, s.adapter.Version, s.adapter.Declaration.ID, s.adapterID}
+}
+
+// Each live adapter keeps the set it actually received. Save individual
+// changes for future launches, without replacing a sibling session's set
+// or resurrecting a point removed in another session.
+func (d *debugState) saveDataBreakpoint(point debugDataBreakpoint, remove bool) {
+	if !point.persist {
+		return
+	}
+	owner := d.activeSession().dataOwner()
+	points := d.savedDataBreakpoints[owner]
+	index := slices.IndexFunc(points, func(bp debugDataBreakpoint) bool { return bp.DataID == point.DataID })
+	if remove {
+		if index >= 0 {
+			d.savedDataBreakpoints[owner] = slices.Delete(points, index, index+1)
+		}
+		return
+	}
+	if index >= 0 {
+		points[index] = point
+		return
+	}
+	if d.savedDataBreakpoints == nil {
+		d.savedDataBreakpoints = make(map[debugDataOwner][]debugDataBreakpoint)
+	}
+	d.savedDataBreakpoints[owner] = append(points, point)
+}
+
+func (d *debugState) dataBreakpointSet() []core.DebugDataBreakpoint {
+	points := make([]core.DebugDataBreakpoint, 0, len(d.dataBreakpoints))
+	for _, point := range d.dataBreakpoints {
+		points = append(points, point.DebugDataBreakpoint)
+	}
+	return points
+}
+
 // dataBreakpointAccess picks the access a "break when the value changes" breakpoint uses: write
 // when the adapter offers it, else the first access it offers.
 func dataBreakpointAccess(types []string) string {
@@ -324,6 +366,9 @@ func (a *App) requestDataBreakpoint(p *project, name string, variablesReference 
 
 // addDataBreakpoint stores the identity Core resolved and sends the set to the adapter.
 func (a *App) addDataBreakpoint(p *project, result core.DebugOperationResult) {
+	if p.debug.activeSession() == nil {
+		return
+	}
 	for _, existing := range p.debug.dataBreakpoints {
 		if existing.DataID == result.DataID {
 			return
@@ -333,18 +378,21 @@ func (a *App) addDataBreakpoint(p *project, result core.DebugOperationResult) {
 	if label == "" {
 		label = result.DataID
 	}
-	p.debug.dataBreakpoints = append(p.debug.dataBreakpoints, debugDataBreakpoint{
+	point := debugDataBreakpoint{
 		DebugDataBreakpoint: core.DebugDataBreakpoint{DataID: result.DataID, Label: label, Enabled: true, AccessType: dataBreakpointAccess(result.AccessTypes)},
 		persist:             result.CanPersist,
-	})
+	}
+	p.debug.dataBreakpoints = append(p.debug.dataBreakpoints, point)
+	p.debug.saveDataBreakpoint(point, false)
 	a.sendDataBreakpoints(p)
 }
 
 // removeDataBreakpoint drops one data breakpoint and sends the rest.
 func (a *App) removeDataBreakpoint(p *project, index int) {
-	if index < 0 || index >= len(p.debug.dataBreakpoints) {
+	if p.debug.activeSession() == nil || index < 0 || index >= len(p.debug.dataBreakpoints) {
 		return
 	}
+	p.debug.saveDataBreakpoint(p.debug.dataBreakpoints[index], true)
 	p.debug.dataBreakpoints = slices.Delete(p.debug.dataBreakpoints, index, index+1)
 	a.sendDataBreakpoints(p)
 }
@@ -355,10 +403,7 @@ func (a *App) sendDataBreakpoints(p *project) {
 		return
 	}
 	session := p.debug.activeSession()
-	breakpoints := make([]core.DebugDataBreakpoint, 0, len(p.debug.dataBreakpoints))
-	for _, breakpoint := range p.debug.dataBreakpoints {
-		breakpoints = append(breakpoints, breakpoint.DebugDataBreakpoint)
-	}
+	breakpoints := p.debug.dataBreakpointSet()
 	a.replaceDebugBreakpoints(p, session, &session.dataRevision, func(ctx context.Context) (core.DebugUpdate, error) {
 		return a.kernel.SetDebugDataBreakpoints(ctx, session.id, breakpoints)
 	})
@@ -373,16 +418,28 @@ func (a *App) debugVariableBreak(c ui.C, p *project) {
 		return
 	}
 	name, parent := node.name, node.parentRef
+	visible := a.debugVariableActionGuard(p, true)
+	current := func() bool {
+		return visible() && d.vars.selected == node && d.capabilities != nil && d.capabilities.SupportsDataBreakpoints
+	}
 	ui.Row(c).FillWidth().Height(panelHeaderHeight).Shrink(0).Items(ui.Center).Gap(6).PadX(8).Children(func() {
 		if ui.Button(c, t.Breakpoint.BreakOnChange).Outline().Clicked() {
-			c.After(func() { a.requestDataBreakpoint(p, name, parent) })
+			c.After(func() {
+				if current() {
+					a.requestDataBreakpoint(p, name, parent)
+				}
+			})
 		}
 	})
 	for index, breakpoint := range d.dataBreakpoints {
 		index, label := index, breakpoint.Label
 		ui.Row(c).FillWidth().Height(debugRowHeight).Shrink(0).PadX(8).Items(ui.Center).Children(func() {
 			if ui.Button(c.Key("data-bp-"+strconv.Itoa(index)), t.Breakpoint.DataRow(label)).Small().Outline().Tooltip(t.Breakpoint.RemoveData).Clicked() {
-				c.After(func() { a.removeDataBreakpoint(p, index) })
+				c.After(func() {
+					if current() && index < len(d.dataBreakpoints) && d.dataBreakpoints[index] == breakpoint {
+						a.removeDataBreakpoint(p, index)
+					}
+				})
 			}
 		})
 	}

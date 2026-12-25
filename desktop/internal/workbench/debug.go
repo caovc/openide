@@ -72,8 +72,9 @@ type debugState struct {
 	functionName        string
 	// instructionBreakpoints are the machine-instruction breakpoints of the session, by address text.
 	instructionBreakpoints []core.DebugInstructionBreakpoint
-	// dataBreakpoints are the variables the session stops on when they change.
-	dataBreakpoints []debugDataBreakpoint
+	// Only identities explicitly marked persistent survive into a fresh
+	// session of the same adapter installation.
+	savedDataBreakpoints map[debugDataOwner][]debugDataBreakpoint
 	// Exception filter names and defaults belong to an adapter installation.
 	savedExceptions map[debugExceptionOwner]debugExceptions
 	// sessions are the live sessions of the project in start order; a child session
@@ -123,6 +124,8 @@ type debugSessionView struct {
 	pausedThread *int64
 	// A pending continue or step belongs only to this stop and thread.
 	queuedResume *debugResume
+	// This session's complete set, including identities valid for one run.
+	dataBreakpoints []debugDataBreakpoint
 	// threads is the adapter's thread list for the current stop and selectedThread the
 	// one its stack shows; both are cleared when the debuggee continues.
 	threads        []core.DebugThread
@@ -189,6 +192,7 @@ func (s *debugState) addSession(session *debugSession) {
 		s.vars.cancelSource()
 		shown.view = s.debugSessionView
 	}
+	session.view.dataBreakpoints = slices.Clone(s.savedDataBreakpoints[session.dataOwner()])
 	s.sessions = append(s.sessions, session)
 	s.current = len(s.sessions) - 1
 	s.debugSessionView = session.view
@@ -222,6 +226,7 @@ func (s *debugState) removeSession(session *debugSession) {
 	// A stream may close without a final DAP terminated event.
 	if len(s.sessions) == 1 {
 		s.clearStop()
+		s.dataBreakpoints = nil
 	} else if shown {
 		s.vars.cancelPending()
 	} else {
@@ -657,7 +662,7 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 		case "stopped":
 			// Ark can report "step" for a requested interrupt. Keep the real
 			// stop reason and prefer user source only for that live request.
-			interrupted := event.Reason == "step" && session.pause.id != "" && session.adapterID == integrations.R.DebugAdapterID
+			interrupted := event.Reason == "step" && session.pause.sent && session.adapterID == integrations.R.DebugAdapterID
 			session.pause.clear()
 			p.debug.clearStop()
 			switch {
@@ -876,6 +881,18 @@ func (a *App) executeDebugWithGranularity(p *project, command, granularity strin
 		}
 		if err := session.writeFrames(update.OutboundFrames); err != nil {
 			return func(a *App) { a.finishDebugError(p, session, err) }
+		}
+		if command == "pause" {
+			// Publish in transport order under operationMu. A stop received
+			// before this write belongs to the running program, even if the
+			// user has already queued Pause. Keep all pause state on the UI.
+			a.post(func(a *App) {
+				if session.pause.id == operationID {
+					session.pause.sent = true
+					a.applyDebugUpdate(p, session, update)
+				}
+			})
+			return nil
 		}
 		a.postDebugUpdate(p, session, update)
 		return nil

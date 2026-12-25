@@ -102,6 +102,7 @@ func TestDebugPauseRecognizesRequestedRStepOnly(t *testing.T) {
 		s.adapterID = tc.adapter
 		if tc.requested {
 			s.beginPause()
+			s.pause.sent = true
 		}
 		h.app.applyDebugUpdate(p, s, core.DebugUpdate{State: "paused", Events: []core.DebugEvent{{Type: "stopped", Reason: tc.reason}}})
 		k.request(t, h, "threads")

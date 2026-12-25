@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/integrations"
 )
 
 type pauseKernel struct {
@@ -116,12 +117,16 @@ func TestDebugPauseWaitsForStoppedAndIgnoresLateRefusal(t *testing.T) {
 func TestDebugPauseRetryStopsBeforeItsQueuedRequestRuns(t *testing.T) {
 	h, p, s, k := runningPauseFixture(t)
 	a := h.app
+	s.adapterID = integrations.R.DebugAdapterID
 	a.pauseDebug(p)
 	h.settle()
+	if !s.pause.sent {
+		t.Fatal("the first Pause did not reach the kernel")
+	}
 	stale := s.pause.id
 	s.pause.fail(a, stale, context.DeadlineExceeded)
-	// The running program can reach a breakpoint while a retry is still
-	// behind another operation. Sending the retry to that stop is invalid.
+	// A step can complete while the retry is behind another operation.
+	// Keep the step's top frame and do not send Pause to a stopped program.
 	s.operationMu.Lock()
 	a.pauseDebug(p)
 	a.applyDebugUpdate(p, s, core.DebugUpdate{State: "running", Events: []core.DebugEvent{{
@@ -130,10 +135,13 @@ func TestDebugPauseRetryStopsBeforeItsQueuedRequestRuns(t *testing.T) {
 	retry := s.pause.id
 	thread := int64(7)
 	a.applyDebugUpdate(p, s, core.DebugUpdate{State: "paused", Events: []core.DebugEvent{{
-		Type: "stopped", Reason: "breakpoint", ThreadID: &thread,
+		Type: "stopped", Reason: "step", ThreadID: &thread,
 	}}})
 	s.operationMu.Unlock()
 	h.settle()
+	if p.debug.pauseStop != nil || s.pause.sent {
+		t.Fatal("a queued Pause reclassified the ordinary R step")
+	}
 	if retry == "" || retry == stale || len(k.ids) != 1 || s.pause.id != "" || s.pause.failure != "" || p.debug.failure != "" {
 		t.Fatal("an old failure interfered with the retry or the queued retry reached an already stopped program")
 	}

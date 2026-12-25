@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
@@ -428,6 +429,7 @@ func TestDebugThreadResumeWaitsForBreakpointReplacements(t *testing.T) {
 type dataBreakpointOrderKernel struct {
 	Kernel
 	requests map[string]string
+	sentIDs  [][]string
 	sent     []int
 	resumed  []int
 }
@@ -437,7 +439,12 @@ func (k *dataBreakpointOrderKernel) DebugDataBreakpointInfo(_ context.Context, _
 	return core.DebugUpdate{State: "paused"}, nil
 }
 
-func (k *dataBreakpointOrderKernel) SetDebugDataBreakpoints(_ context.Context, _ string, points []core.DebugDataBreakpoint) (core.DebugUpdate, error) {
+func (k *dataBreakpointOrderKernel) SetDebugDataBreakpoints(_ context.Context, session string, points []core.DebugDataBreakpoint) (core.DebugUpdate, error) {
+	ids := []string{session}
+	for _, bp := range points {
+		ids = append(ids, bp.DataID)
+	}
+	k.sentIDs = append(k.sentIDs, ids)
 	k.sent = append(k.sent, len(points))
 	return core.DebugUpdate{State: "paused"}, nil
 }
@@ -534,5 +541,108 @@ func TestDebugResumeWaitsForDataBreakpointIdentity(t *testing.T) {
 				t.Fatalf("resumed after an invalid lookup: %v", k.resumed)
 			}
 		})
+	}
+}
+
+func TestDebugDataBreakpointsStayWithTheirResolvingSession(t *testing.T) {
+	for _, id := range []string{"same", "other"} {
+		t.Run(id, func(t *testing.T) {
+			h, p, _ := deferredDebugInspections(t)
+			a, d := h.app, &p.debug
+			first := d.activeSession()
+			k := &dataBreakpointOrderKernel{Kernel: a.kernel, requests: map[string]string{}}
+			a.kernel = k
+			d.capabilities = &core.DebugCapabilities{SupportsDataBreakpoints: true}
+			a.addDataBreakpoint(p, core.DebugOperationResult{DataID: "same", Description: "first x"})
+			h.settleChain()
+			second := &debugSession{id: "child", parent: first, generation: first.generation, ctx: p.ctx}
+			d.addSession(second)
+			t.Cleanup(func() { d.removeSession(second) })
+			d.state, d.capabilities = "paused", &core.DebugCapabilities{SupportsDataBreakpoints: true}
+			thread := int64(9)
+			d.selectedThread, d.pausedThread = thread, &thread
+			if len(d.dataBreakpoints) != 0 {
+				t.Fatal("a new child inherited a temporary breakpoint")
+			}
+			a.requestDataBreakpoint(p, "x", 11)
+			a.continueDebug(p)
+			h.settle()
+			if k.requests["x"] == "" || len(k.resumed) != 0 {
+				t.Fatal("child continued before its lookup finished")
+			}
+			deliverInspection(h, p, core.DebugInspectRequest{OperationID: k.requests["x"]}, core.DebugOperationResult{
+				Kind: "dataBreakpointInfo", DataID: id, Description: "second x",
+			})
+			h.settleChain()
+			if len(k.sentIDs) != 2 || !slices.Equal(k.sentIDs[1], []string{"child", id}) || !slices.Equal(k.resumed, []int{2}) {
+				t.Fatalf("wrong child replacement or order: sets=%v resume=%v", k.sentIDs, k.resumed)
+			}
+			check := func(label string) {
+				t.Helper()
+				if len(d.dataBreakpoints) != 1 || d.dataBreakpoints[0].Label != label {
+					t.Fatalf("wrong data breakpoint shown for %s: %+v", d.activeSession().id, d.dataBreakpoints)
+				}
+			}
+			check("second x")
+			d.selectSession(0)
+			check("first x")
+			a.removeDataBreakpoint(p, 0)
+			h.settleChain()
+			if len(k.sentIDs) != 3 || !slices.Equal(k.sentIDs[2], []string{first.id}) {
+				t.Fatalf("clearing the parent affected its child: %v", k.sentIDs)
+			}
+			d.selectSession(1)
+			check("second x")
+			d.removeSession(second)
+			d.removeSession(first)
+			rerun := &debugSession{id: "rerun", generation: first.generation, ctx: p.ctx}
+			d.addSession(rerun)
+			defer d.removeSession(rerun)
+			if len(d.dataBreakpointSet()) != 0 {
+				t.Fatal("a rerun replayed a temporary breakpoint")
+			}
+		})
+	}
+}
+
+func TestDebugPersistentDataBreakpointsBelongToOneAdapter(t *testing.T) {
+	h, p, _ := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	k := &dataBreakpointOrderKernel{Kernel: a.kernel}
+	a.kernel = k
+	first := d.activeSession()
+	first.adapter.PluginID, first.adapter.Version = "debug.example", "1"
+	first.adapter.Declaration.ID, first.adapterID = "native", "cpp"
+	a.addDataBreakpoint(p, core.DebugOperationResult{DataID: "persist", CanPersist: true})
+	h.settleChain()
+	a.addDataBreakpoint(p, core.DebugOperationResult{DataID: "transient"})
+	h.settleChain()
+	for _, change := range []string{"plugin", "version", "declaration", "adapter", "same", "removed"} {
+		s := &debugSession{id: change, generation: first.generation, ctx: p.ctx, adapter: first.adapter, adapterID: first.adapterID}
+		switch change {
+		case "plugin":
+			s.adapter.PluginID = "other"
+		case "version":
+			s.adapter.Version = "2"
+		case "declaration":
+			s.adapter.Declaration.ID = "other"
+		case "adapter":
+			s.adapterID = "other"
+		}
+		d.addSession(s)
+		points := d.dataBreakpointSet()
+		if change == "same" {
+			if len(points) != 1 || points[0].DataID != "persist" {
+				t.Fatalf("bad replay: %+v", points)
+			}
+			a.removeDataBreakpoint(p, 0)
+			h.settleChain()
+		} else if len(points) > 0 {
+			t.Fatalf("%s replayed %+v", change, points)
+		}
+		d.removeSession(s)
+		if got := d.dataBreakpointSet(); len(got) != 2 || got[0].DataID != "persist" || got[1].DataID != "transient" {
+			t.Fatalf("another session altered the original adapter's installed set: %+v", got)
+		}
 	}
 }

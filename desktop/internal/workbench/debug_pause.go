@@ -17,6 +17,7 @@ const debugPauseOperationPrefix = "control-pause-"
 type debugPause struct {
 	sequence uint64
 	id       string
+	sent     bool
 	timer    *time.Timer
 	cancel   context.CancelFunc
 	failure  string
@@ -31,6 +32,7 @@ func (s *debugSession) beginPause() string {
 	p := &s.pause
 	p.sequence++
 	p.id = fmt.Sprintf("%s%s-%d", debugPauseOperationPrefix, s.id, p.sequence)
+	p.sent = false
 	p.failure = ""
 	return p.id
 }

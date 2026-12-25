@@ -449,13 +449,6 @@ func (a *App) beginDebug(p *project, start debugStart) {
 		hideFiltered = declared.HideFilteredStackFrames
 	}
 	functionBreakpoints := slices.Clone(p.debug.functionBreakpoints)
-	// A data breakpoint whose identity does not persist ends with the session that resolved it.
-	dataBreakpoints := make([]core.DebugDataBreakpoint, 0, len(p.debug.dataBreakpoints))
-	for _, breakpoint := range p.debug.dataBreakpoints {
-		if breakpoint.persist {
-			dataBreakpoints = append(dataBreakpoints, breakpoint.DebugDataBreakpoint)
-		}
-	}
 	breakpoints := make(map[string][]debugBreakpoint, len(p.debug.breakpoints))
 	for path, lines := range p.debug.breakpoints {
 		breakpoints[path] = append([]debugBreakpoint(nil), lines...)
@@ -515,6 +508,7 @@ func (a *App) beginDebug(p *project, start debugStart) {
 	// The session is listed before the window state of the start is written, so the
 	// start writes the new session's view and never the one it interrupts.
 	p.debug.addSession(session)
+	dataBreakpoints := p.debug.dataBreakpointSet()
 	p.debug.pendingRemote = &pending
 	p.debug.failure = ""
 	p.debug.state = "initializing"

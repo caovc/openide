@@ -209,7 +209,11 @@ func (a *App) debugVariableMenu(c ui.C, name ui.Box, p *project, node *debugVarN
 		if !node.scope && node.parentRef > 0 && d.state == "paused" && d.capabilities != nil && d.capabilities.SupportsDataBreakpoints &&
 			menu.Item(i18n.Shared(lang, "native.breakOnFieldAccess")).Clicked() {
 			name, parent := node.name, node.parentRef
+			current := a.debugVariableActionGuard(p, true)
 			c.After(func() {
+				if !current() {
+					return
+				}
 				a.performed("debug.variable.breakOnAccess", surfaceContextMenu)
 				a.requestDataBreakpoint(p, name, parent)
 			})
