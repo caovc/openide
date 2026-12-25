@@ -3,7 +3,9 @@ package workbench
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/editorview"
@@ -73,5 +75,71 @@ func TestScienceDebugRefusedRerunLeavesUnrelatedEditsAlone(t *testing.T) {
 	}
 	if raw, err := os.ReadFile(doc.path); err != nil || string(raw) != "original\n" || !doc.dirty() {
 		t.Fatal("a refused launch saved unrelated changes")
+	}
+}
+
+func TestScienceDebugKeepsOriginalRequestThroughPendingSave(t *testing.T) {
+	for _, change := range []string{"closed", "replaced", "trust", "write failed"} {
+		t.Run(change, func(t *testing.T) {
+			h := newHarness(t, &testKernel{Client: core.NewClient()})
+			h.open(t.TempDir())
+			a, p := h.app, h.app.project
+			a.settings.DisableAutoSave = true
+			note := openAgentContextFile(t, h, "notes.txt", "original\n")
+			script := openAgentContextFile(t, h, "model.R", "print(1)\n")
+			if !note.view.ApplyEdit(editorview.Edit{Text: "new\n"}, true) {
+				t.Fatal("edit refused")
+			}
+			write := a.documentWriter
+			started, blocked := make(chan struct{}), make(chan struct{})
+			signal := sync.OnceFunc(func() { close(started) })
+			release := sync.OnceFunc(func() { close(blocked) })
+			defer release()
+			a.documentWriter = func(path string, data, expected []byte) error {
+				signal()
+				<-blocked
+				if change == "write failed" {
+					return os.ErrPermission
+				}
+				return write(path, data, expected)
+			}
+			start := debugStart{
+				request: "launch", targetPath: script.path,
+				adapter: debugAdapter{Declaration: pluginservice.DebugAdapterDeclaration{AdapterID: integrations.R.DebugAdapterID}},
+			}
+			previous, reruns := p.debug.generation, 0
+			p.debug.rerun = func() { reruns++ }
+			a.saveAndBeginDebug(p, start)
+			awaitValueWithin(t, h, 10*time.Second, started, "the pending document write")
+			a.rerunDebug(p)
+			if !p.debug.preparing || !note.saving || reruns != 0 || p.debug.activeSession() != nil {
+				t.Fatal("a second launch became available before the project was saved")
+			}
+			switch change {
+			case "closed", "replaced":
+				a.removeDocument(p, script)
+				if change == "replaced" {
+					a.placeDocument(p, script.path, script.name, editorview.Prepare([]byte("print(1)\n")), nil, "r")
+					if tab := p.docs.byPath(script.path); tab == nil || tab == script {
+						t.Fatal("expected a replacement tab")
+					}
+				}
+			case "trust":
+				a.applyProjectTrust(p, false)
+				a.applyProjectTrust(p, true)
+			}
+			release()
+			h.settleChain()
+			if p.debug.preparing || p.debug.activeSession() != nil || p.debug.generation != previous {
+				t.Fatal("a canceled launch started or kept the debugger busy")
+			}
+			if note.dirty() != (change == "write failed") {
+				t.Fatal("unexpected save result")
+			}
+			a.rerunDebug(p)
+			if reruns != 1 {
+				t.Fatal("the next rerun was not available")
+			}
+		})
 	}
 }

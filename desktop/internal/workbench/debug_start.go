@@ -153,20 +153,20 @@ func (a *App) saveAndBeginDebug(p *project, start debugStart) {
 	if a.checkScienceDebugTarget(p, start) {
 		return
 	}
-	a.saveDebugDocuments(p, start)
-}
-
-func (a *App) saveDebugDocuments(p *project, start debugStart) {
-	if !a.projectHasPendingWrites(p) {
-		a.beginDebug(p, start)
-		return
-	}
 	revision := p.trust.revision
-	a.saveProjectDocuments(p, func(ok bool) {
+	a.saveDebugDocuments(p, func(ok bool) {
 		if ok && a.project == p && p.trust.revision == revision && (start.request != "launch" || !p.safeMode()) {
 			a.beginDebug(p, start)
 		}
 	})
+}
+
+func (a *App) saveDebugDocuments(p *project, done func(bool)) {
+	if !a.projectHasPendingWrites(p) {
+		done(true)
+		return
+	}
+	a.saveProjectDocuments(p, done)
 }
 
 // rerunDebug is the Debug window's Rerun: it stops the sessions the project runs, the one the

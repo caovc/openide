@@ -12,6 +12,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/buildprocess"
 	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/editorview"
 	"github.com/caovc/openide/desktop/internal/pluginstate"
 	"github.com/caovc/openide/desktop/internal/store"
 	"github.com/vivaui/viva/app"
@@ -254,5 +255,88 @@ cat("complete!\n")
 	a.applyProjectTrust(p, false)
 	if state.activeSession() != nil || len(state.breakpoints[d.path]) != 1 {
 		t.Fatal("revoking trust must end the debugger without discarding breakpoints")
+	}
+}
+
+// The initial title action and the Debug window's rerun must both save
+// the script. Rerun still targets the first file with another tab active.
+func TestVisualScienceDebugRSavesAndRerunsOriginalScript(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	a.settings.DisableAutoSave = true
+	other := openAgentContextFile(t, h, "other.R", "stop('wrong target')\n")
+	doc := openAgentContextFile(t, h, "模型 文件/预算 ' 提取.Rscript", `score <- function() {
+  n <- 1
+  round(n / 2)
+}
+cat("score=", score(), "\n", sep = "")
+`)
+	d := &p.debug
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("state %s, preparing %v, failure %s, out %q, stack %+v", d.state, d.preparing, d.failure, d.output, d.frames)
+		}
+	})
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	wait("the R language server", func() bool {
+		server, ok := a.semanticServer(other)
+		return ok && server.isReady() && other.sync.opened
+	})
+	a.chooseTitleConfiguration(p, "")
+	a.toggleBreakpointAt(p, doc.path, 3)
+	for pass, value := range []string{"8", "6"} {
+		before := d.activeSession()
+		if !doc.view.ApplyEdit(editorview.Edit{StartLine: 1, StartColumn: 7, EndLine: 1, EndColumn: 8, Text: value}, true) {
+			t.Fatal("edit refused")
+		}
+		if pass > 0 {
+			if before == nil || !before.sourceEdited(doc) {
+				t.Fatal("the first session kept its stale source")
+			}
+			a.selectDocument(p, other.id)
+		}
+		if err := h.driver.Pump(); err != nil {
+			t.Fatal(err)
+		}
+		if !doc.dirty() || pass > 0 && a.selectedEditorDocument() != other {
+			t.Fatal("expected the unsaved original script")
+		}
+		at := center(h.button(itemTitleDebug))
+		if pass > 0 {
+			at = center(h.pageHit(h.shared("native.rerun")).Bounds)
+		}
+		if err := h.driver.Click(at.X, at.Y); err != nil {
+			t.Fatal(err)
+		}
+		wait("the new session to stop with n = "+value, func() bool {
+			_, shown := h.findPageHit("n = " + value)
+			return shown && d.activeSession() != before && a.selectedEditorDocument() == doc && debugExecutionLine(d, doc.path) == 2
+		})
+		raw, err := os.ReadFile(doc.path)
+		if err != nil || string(raw) != documentText(doc) || doc.dirty() || d.preparing || d.activeSession().sourceEdited(doc) {
+			t.Fatalf("the debugger did not use the saved revision: %q, %v", raw, err)
+		}
+	}
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-script-rerun.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.continueDebug(p)
+	wait("the original script to finish", func() bool { return d.activeSession() == nil })
+	if !strings.Contains(strings.Join(d.output, ""), "score=3") || p.science.live != nil {
+		t.Fatal("rerun used a different file, the old version or an interactive session")
 	}
 }

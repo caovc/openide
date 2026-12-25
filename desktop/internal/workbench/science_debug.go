@@ -66,20 +66,34 @@ func (a *App) checkScienceDebugTarget(p *project, start debugStart) bool {
 	if p.debug.preparing || p.debug.activeSession() != nil {
 		return true
 	}
-	root, revision := p.root, p.trust.revision
+	// Keep the original target even if another tab is selected during a
+	// save. A closed or replaced tab no longer owns this request. A rerun
+	// may start with no open document at all.
+	root, revision, generation := p.root, p.trust.revision, p.debug.generation
+	target := p.docs.byPath(start.targetPath)
+	current := func() bool {
+		return a.project == p && p.root == root && p.trust.allowed() && p.trust.revision == revision &&
+			p.debug.generation == generation && p.debug.activeSession() == nil && p.docs.byPath(start.targetPath) == target
+	}
 	p.debug.preparing = true
 	a.background(p, debugOperationTimeout, func(ctx context.Context) func(*App) {
 		valid := scienceDebugScript(root, start.targetPath) && ctx.Err() == nil
 		return func(a *App) {
-			p.debug.preparing = false
-			if a.project != p || p.trust.revision != revision || !p.trust.allowed() || p.debug.activeSession() != nil {
+			if !current() {
+				p.debug.preparing = false
 				return
 			}
 			if !valid {
+				p.debug.preparing = false
 				p.debug.failure = i18n.Shared(a.language(), "desktop.science.debug.scriptRequired")
 				return
 			}
-			a.saveDebugDocuments(p, start)
+			a.saveDebugDocuments(p, func(ok bool) {
+				p.debug.preparing = false
+				if ok && current() {
+					a.beginDebug(p, start)
+				}
+			})
 		}
 	})
 	return true
