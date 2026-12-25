@@ -55,6 +55,7 @@ func (a *App) debugSections(c ui.C, p *project) {
 			label := a.debugFrameLabel(session, d.vars.frame, d.frames[d.vars.frame].Name)
 			ui.Text(c, label).Grow(1).MinWidth(0).Shrink(1).TextEnd().PadX(8).
 				FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
+			a.debugScienceSelectionButton(c, p)
 		}
 	})
 	ui.Divider(c)

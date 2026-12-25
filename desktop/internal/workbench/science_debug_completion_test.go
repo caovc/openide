@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/editorview"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/shortcuts"
 	"github.com/caovc/openide/integrations"
@@ -495,6 +496,95 @@ func TestDebugRLocalEvaluationCopyTracksDisplayedResult(t *testing.T) {
 	d.removeSession(other)
 	if h.driver.Clipboard() != w.evaluated.failure {
 		t.Fatal("a delayed copy crossed sessions")
+	}
+}
+
+func TestDebugRSelectionRunsOnlyOnceInTheDisplayedFrame(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	const source = "净额 <- localA + 1\n净额 * 2"
+	doc := openAgentContextFile(t, h, "inspect.R", source)
+	debugLocalFixture(d)
+	d.section = debugSectionThreads
+	d.vars.frame = 1
+	d.watch.input = "my draft"
+	d.watch.history = []string{"typed"}
+	doc.view.SelectAll()
+	shown, ok := a.selectedDebugCode(p)
+	if !ok {
+		t.Fatal("a paused R frame with editor text had no selection action")
+	}
+	a.evaluateScienceSelection(p, shown)
+	a.evaluateScienceSelection(p, shown)
+	request := k.request(t, h, "evaluate")
+	if request.Context != "repl" || request.Expression != source || request.FrameID == nil || *request.FrameID != 33 ||
+		d.watch.input != "my draft" || !slices.Equal(d.watch.history, []string{"typed"}) || len(k.inspections) != 0 ||
+		doc.view.SelectedText() != source || d.watch.evaluated == nil || d.watch.evaluated.expression != source {
+		t.Fatalf("selection changed the editor, history or target: %+v", request)
+	}
+	d.clearStop()
+	deliverInspection(h, p, request, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "16"}})
+	h.settle()
+	if d.watch.evaluated != nil || len(k.inspections) != 0 {
+		t.Fatal("an old evaluation or its variable refresh crossed a stop")
+	}
+}
+
+func TestDebugRSelectionRevalidatesEditorAndSession(t *testing.T) {
+	for _, change := range []string{"frame", "new stop", "another session", "session round trip", "adapter", "trust", "closing", "continue", "selection", "document", "edited", "extra caret"} {
+		t.Run(change, func(t *testing.T) {
+			h, p, k := deferredDebugInspections(t)
+			a, d := h.app, &p.debug
+			doc := openAgentContextFile(t, h, "inspect.R", "localA\nlocalB\n")
+			debugLocalFixture(d)
+			doc.view.SetSelection(0, 6)
+			shown, ok := a.selectedDebugCode(p)
+			if !ok {
+				t.Fatal("no editor selection")
+			}
+			switch change {
+			case "frame":
+				d.vars.frame = 1
+			case "new stop":
+				d.vars.reset()
+				debugLocalFixture(d)
+			case "another session", "session round trip":
+				other := &debugSession{id: "other", ctx: p.ctx, generation: d.generation}
+				d.addSession(other)
+				defer d.removeSession(other)
+				debugLocalFixture(d)
+				if change == "session round trip" {
+					d.selectSession(0)
+				}
+			case "adapter":
+				d.activeSession().adapterID = "other"
+			case "trust":
+				p.trust.revision++
+			case "closing":
+				a.closingProject = true
+			case "continue":
+				d.vars.resumeID = "pending"
+			case "selection":
+				doc.view.SetSelection(7, 13)
+			case "document":
+				openAgentContextFile(t, h, "second.R", "localB").view.SelectAll()
+			case "edited":
+				if err := doc.view.ApplyEdits([]editorview.TextEdit{{Text: "localB"}}); err != nil {
+					t.Fatal(err)
+				}
+				doc.view.SetSelection(0, 6)
+			case "extra caret":
+				if !doc.view.CloneCaretBelow() {
+					t.Fatal("could not add a second caret")
+				}
+			}
+			a.evaluateScienceSelection(p, shown)
+			a.closingProject = false
+			h.settle()
+			if len(k.inspections) != 0 || d.watch.evaluated != nil {
+				t.Fatalf("a delayed click ran code after %s", change)
+			}
+		})
 	}
 }
 

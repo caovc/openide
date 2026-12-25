@@ -312,6 +312,85 @@ inspect()
 	}
 }
 
+func TestVisualScienceDebugREvaluateSelection(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	const selected = "marker <- marker + 1\n  marker * 2"
+	const script = "inside <- function() {\n  marker <- 3\n  browser()\n  cat(\"inside=\", marker, \"\\n\", sep=\"\")\n}\n" +
+		"outside <- function() {\n  marker <- 15\n  inside()\n  cat(\"outside=\", marker, \"\\n\", sep=\"\")\n}\n" +
+		"example <- function() {\n  " + selected + "\n}\noutside()\n"
+	doc := openAgentContextFile(t, h, "selection.R", script)
+	d := &p.debug
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	visible := func(label string) bool { _, ok := h.findPageHit(label); return ok }
+	wait("the R document", func() bool { server, ok := a.semanticServer(doc); return ok && server.isReady() && doc.sync.opened })
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("could not start R debugging")
+	}
+	wait("the inner variable", func() bool { return visible("marker = 3") })
+	if len(d.frames) < 2 || !strings.Contains(d.frames[1].Name, "outside") {
+		t.Fatalf("missing outer call: %+v", d.frames)
+	}
+	a.selectDebugFrame(p, 1)
+	wait("the caller's variable", func() bool { return visible("marker = 15") && d.vars.source == nil })
+	clickPausedDebugControl(t, h, debugEvaluateLabel(a))
+	h.typeText("unsent")
+	from := strings.Index(script, selected)
+	doc.view.SetSelection(from, from+len("marker"))
+	a.invalidator.Invalidate()
+	label := i18n.SharedFormat(a.language(), "desktop.science.debug.evaluateSelection", map[string]string{"number": "2"})
+	wait("the frame-specific editor selection action", func() bool { return visible(label) })
+	first := h.pageHit(label)
+	point := center(first.Bounds)
+	if err := h.driver.Press(point.X, point.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	doc.view.SetSelection(from, from+len(selected))
+	a.invalidator.Invalidate()
+	wait("the updated selection action", func() bool {
+		next, ok := h.findPageHit(label)
+		return ok && next.ID != first.ID
+	})
+	if err := h.driver.Release(point.X, point.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.driver.Pump(); err != nil {
+		t.Fatal(err)
+	}
+	if d.watch.evaluated != nil {
+		t.Fatal("the earlier press evaluated a changed selection")
+	}
+	clickPausedDebugControl(t, h, label)
+	wait("exactly one evaluation in the caller", func() bool {
+		return d.watch.evaluated != nil && d.watch.evaluated.value == "32" && visible("marker = 16")
+	})
+	if d.watch.input != "unsent" || doc.view.SelectedText() != selected || d.watch.evaluated.expression != selected || p.science.client != nil {
+		t.Fatal("the separate R evaluation changed the editor, draft or console")
+	}
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-debug-selection.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.continueDebug(p)
+	wait("unchanged inner and updated outer values", func() bool { return d.activeSession() == nil })
+	if out := strings.Join(d.output, ""); !strings.Contains(out, "inside=3") || !strings.Contains(out, "outside=16") {
+		t.Fatalf("wrong target: %s", out)
+	}
+}
+
 func TestVisualScienceDebugRRefreshLocals(t *testing.T) {
 	h, window := scienceArkHarness(t, false)
 	a, p := h.app, h.app.project

@@ -159,10 +159,17 @@ func (a *App) evaluateDebugInput(p *project) {
 	if expression == "" || d.activeSession() == nil || d.state != "paused" || len(d.frames) == 0 {
 		return
 	}
-	a.performed("debug.evaluate", surfaceButton)
-	w.completion = nil
 	w.recall = nil
 	w.rememberExpression(expression)
+	a.evaluateDebugOnce(p, expression)
+}
+
+// An editor selection shares the one-off result and variable refresh
+// with typed code. Keep it out of the field's single-line input history.
+func (a *App) evaluateDebugOnce(p *project, expression string) {
+	w := &p.debug.watch
+	a.performed("debug.evaluate", surfaceButton)
+	w.completion = nil
 	entry := &debugWatchEntry{expression: expression, label: w.historyLabels[expression]}
 	w.evaluated = entry
 	entry.request = a.evaluateDebugExpression(p, expression, "repl", func(value, typeName, failure string) {

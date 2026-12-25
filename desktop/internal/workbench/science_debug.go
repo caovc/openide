@@ -2,13 +2,17 @@ package workbench
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/ui"
 )
 
 // The variables pane and its evaluate field belong to the selected debug
@@ -19,6 +23,70 @@ func (a *App) debugFrameLabel(session *debugSession, index int, name string) str
 		return i18n.SharedFormat(a.language(), "desktop.science.debug.activeFrame", map[string]string{"number": number, "name": name})
 	}
 	return i18n.SharedFormat(a.language(), "desktop.debug.activeFrame", map[string]string{"number": number, "name": name})
+}
+
+// An explicit editor selection can be evaluated in the paused process.
+// Capture offsets only while painting. Read the text once, on activation.
+type scienceDebugSelection struct {
+	session                  *debugSession
+	doc                      *document
+	path                     string
+	revision, start, end     int
+	frameID                  int64
+	selection, serial, trust uint64
+}
+
+func (a *App) selectedDebugCode(p *project) (scienceDebugSelection, bool) {
+	d := &p.debug
+	if a.project != p || a.closingProject || !p.trust.allowed() || p.trust.asking || !d.pausedRFrame() {
+		return scienceDebugSelection{}, false
+	}
+	doc := a.selectedEditorDocument()
+	if scienceSource(p, doc) != &integrations.R || doc.large || doc.view.HasExtraCarets() || doc.view.IsComposing() {
+		return scienceDebugSelection{}, false
+	}
+	start, end := doc.view.Selection()
+	if start == end {
+		return scienceDebugSelection{}, false
+	}
+	return scienceDebugSelection{
+		session: d.activeSession(), doc: doc, path: doc.path, revision: doc.view.Revision(), start: start, end: end,
+		frameID: d.frames[d.vars.frame].ID, selection: d.vars.selection, serial: d.vars.sourceSerial, trust: p.trust.revision,
+	}, true
+}
+
+func (a *App) debugScienceSelectionButton(c ui.C, p *project) {
+	s, ok := a.selectedDebugCode(p)
+	if !ok {
+		return
+	}
+	// A different file, selection or stop between press and release
+	// must not turn that press into a request to run different code.
+	key := fmt.Sprintf("r-selection/%s/%d/%d/%d/%d/%d/%d/%d/%d", s.session.id, s.frameID, s.selection, s.serial, s.doc.id, s.revision, s.start, s.end, s.trust)
+	label := i18n.SharedFormat(a.language(), "desktop.science.debug.evaluateSelection", map[string]string{
+		"number": strconv.Itoa(p.debug.vars.frame + 1),
+	})
+	// runToolButton names its icon container before it asks Viva for
+	// the hit ID. Key the parent so both change with the selection.
+	ui.Row(c.Key(key)).Shrink(0).Children(func() {
+		if a.runToolButton(c, label, icons.SquareDashedMousePointer, a.colors.Accent, p.debug.busyRLocals()) {
+			c.After(func() { a.evaluateScienceSelection(p, s) })
+		}
+	})
+}
+
+func (a *App) evaluateScienceSelection(p *project, shown scienceDebugSelection) {
+	current, ok := a.selectedDebugCode(p)
+	if !ok || current != shown || p.debug.busyRLocals() {
+		return
+	}
+	if shown.end-shown.start > scienceCodeLimit {
+		a.notify(i18n.Shared(a.language(), "desktop.science.tooLarge"))
+		return
+	}
+	if expression := strings.TrimSpace(shown.doc.view.SelectedText()); expression != "" {
+		a.evaluateDebugOnce(p, expression)
+	}
 }
 
 // File actions use the provider's DAP identifier. Never send an R program to
