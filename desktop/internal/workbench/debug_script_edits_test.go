@@ -101,9 +101,10 @@ func TestDebugRSourceRechecksClosedHelperBeforeRevealingIt(t *testing.T) {
 
 func TestDebugRReopenChecksPendingBreakpointAndEdit(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		edit bool
-	}{{"same", false}, {"edited", true}} {
+		name      string
+		edit      bool
+		fromFrame bool
+	}{{name: "same"}, {name: "edited", edit: true}, {name: "reopenedByFrame", fromFrame: true}} {
 		t.Run(tc.name, func(t *testing.T) {
 			h, p, _ := deferredDebugInspections(t)
 			a, s := h.app, p.debug.activeSession()
@@ -132,12 +133,31 @@ func TestDebugRReopenChecksPendingBreakpointAndEdit(t *testing.T) {
 			if !s.bindings.scripts[path].resend {
 				t.Fatal("the pending toggle was not retained for verification")
 			}
+			if tc.fromFrame {
+				// Prove the adapter already received the empty set. Close the
+				// pending tab and let a stack reveal replace its verification.
+				awaitStateWithin(t, h, 10*time.Second, "the unverified point to be cleared", func() bool {
+					k.mu.Lock()
+					defer k.mu.Unlock()
+					return len(k.calls) == 1 && len(k.calls[0].points) == 0
+				})
+				a.removeDocument(p, doc)
+				p.debug.frames = []core.DebugStackFrame{{ID: 4, SourcePath: path, Line: 1}}
+				a.captureScienceDebugSource(p).open(a, p)
+			}
 			if tc.edit && !doc.view.ApplyEdit(editorview.Edit{StartLine: 1, EndLine: 1, Text: "#"}, true) {
 				t.Fatal("edit refused")
 			}
 			digest.sum, digest.err = debugScriptHash(content.Snapshot())
 			release()
 			h.settleChain()
+			if tc.fromFrame {
+				reopened := p.docs.byPath(path)
+				if reopened == nil || reopened.id == doc.id || len(k.calls) != 2 {
+					t.Fatalf("frame reveal lost the pending breakpoint or sent it twice: %+v", k.calls)
+				}
+				doc = reopened
+			}
 			if s.sourceEdited(doc) != tc.edit || len(k.calls) == 0 {
 				t.Fatalf("incorrect binding after comparison: %+v", k.calls)
 			}

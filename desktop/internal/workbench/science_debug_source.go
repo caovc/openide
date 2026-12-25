@@ -229,7 +229,7 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 				}
 				tab.encoding, tab.hasBOM, tab.diskBytes = read.encoding, read.hasBOM, read.disk
 				if closed != nil && !restored.found {
-					r.session.bindings.scripts[path] = debugScriptVersion{document: tab.id, revision: tab.view.Revision()}
+					a.bindReopenedDebugScript(p, r.session, tab)
 				}
 				a.applyRecoveredDocument(p, tab, restored)
 				if language != "" {

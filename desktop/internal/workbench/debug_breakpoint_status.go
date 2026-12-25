@@ -121,12 +121,19 @@ func (a *App) reopenedDebugScript(p *project, doc *document) {
 					a.invalidateSessionScript(p, s, path)
 					return
 				}
-				s.bindings.scripts[path] = debugScriptVersion{document: id, revision: revision}
-				if version.resend {
-					a.sendSessionBreakpoints(p, s, path)
-				}
+				a.bindReopenedDebugScript(p, s, current)
 			}
 		})
+	}
+}
+
+// Either a normal open or a stack-frame reveal can finish verifying the
+// script first. Restore any breakpoint changes made while it was unbound.
+func (a *App) bindReopenedDebugScript(p *project, s *debugSession, doc *document) {
+	resend := s.bindings.scripts[doc.path].resend
+	s.bindings.scripts[doc.path] = debugScriptVersion{document: doc.id, revision: doc.view.Revision()}
+	if resend {
+		a.sendSessionBreakpoints(p, s, doc.path)
 	}
 }
 
