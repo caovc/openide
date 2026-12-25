@@ -93,7 +93,9 @@ func (g *scienceGrid) recordReadRequest(client *datasession.Client) (datasession
 			return datasession.Request{}, false
 		}
 	case len(page.RowNames) > 0:
-		if len(page.RowNames) != len(page.Rows) || page.RowNames[row] == "" || slices.Contains(page.RowNames[:row], page.RowNames[row]) || slices.Contains(page.RowNames[row+1:], page.RowNames[row]) {
+		// A label unique in this window may identify another row outside it.
+		if page.Offset != 0 || len(page.Rows) != page.Total || len(page.RowNames) != len(page.Rows) || page.RowNames[row] == "" ||
+			slices.Contains(page.RowNames[:row], page.RowNames[row]) || slices.Contains(page.RowNames[row+1:], page.RowNames[row]) {
 			return datasession.Request{}, false
 		}
 	default:

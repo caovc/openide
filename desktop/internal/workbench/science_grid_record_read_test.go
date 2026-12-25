@@ -193,6 +193,38 @@ func TestScienceGridRecordReadNoIdentity(t *testing.T) {
 	}
 }
 
+func TestScienceGridRecordReadRowNames(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		change  func(*datasession.Table)
+		allowed bool
+	}{
+		{"complete", func(*datasession.Table) {}, true},
+		{"more rows", func(p *datasession.Table) { p.Total++; *p.SourceTotal = p.Total }, false},
+		{"nonzero offset", func(p *datasession.Table) { p.Offset++ }, false},
+		{"duplicate", func(p *datasession.Table) { p.RowNames[0] = p.RowNames[7] }, false},
+		{"blank", func(p *datasession.Table) { p.RowNames[7] = "" }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := recordReadFixture(i18n.English, false, false)
+			g := &f.tab.grid
+			g.page.SourceRows = nil
+			tc.change(g.page)
+			g.detail.outside, g.detail.outsideNumber = true, 65
+			req, ok := g.recordReadRequest(f.app.project.science.client)
+			if ok != tc.allowed || (g.catalog.token != 0) != tc.allowed || (g.catalog.record != nil) != tc.allowed {
+				t.Fatalf("read = %v, want %v, pending = %d", ok, tc.allowed, g.catalog.token)
+			}
+			if ok {
+				f.tab.receiveCatalog(req, recordReadReply(g, req, new("65008")))
+				if read := g.detail.read; read == nil || !read.verified || read.value == nil || *read.value != "65008" {
+					t.Fatal("unique label in a complete result did not identify its record")
+				}
+			}
+		})
+	}
+}
+
 func TestScienceGridRecordReadRSession(t *testing.T) {
 	if os.Getenv("OPENIDE_TEST_R") != "1" {
 		t.Skip("OPENIDE_TEST_R=1 exercises off-window records against R")
