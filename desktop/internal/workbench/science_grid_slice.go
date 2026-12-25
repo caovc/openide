@@ -26,6 +26,7 @@ const (
 // them. Scroll is the grid offset from before the preview, so Back can
 // return there. The draft is never sent to a session.
 type gridSlice struct {
+	view     *gridPreviewTable
 	open, on bool
 	notice   gridSliceNotice
 	draft    ui.Field
@@ -64,6 +65,7 @@ func (g *scienceGrid) dismissSlicePreview() {
 	}
 	offset := g.slice.scroll
 	g.slice.on = false
+	g.slice.view = nil
 	g.slice.rows = nil
 	g.slice.cols = nil
 	g.state.Scroll.ScrollTo(offset)
@@ -109,6 +111,7 @@ func (g *scienceGrid) applyLoadedSlice() string {
 	// scroll this preview just captured.
 	g.listDrill = gridListDrill{}
 	g.slice.on = true
+	g.slice.view = nil
 	g.slice.notice = gridSliceNoticeNone
 	g.slice.rows = rows
 	g.slice.cols = cols
@@ -344,7 +347,11 @@ func (a *App) scienceGridSliceBar(c ui.C, g *scienceGrid) {
 		label := i18n.Shared(lang, "desktop.science.grid.slice.input")
 		hint := i18n.Shared(lang, "desktop.science.grid.slice.hint")
 		field := ui.TextField(c.Part("slice-draft"), &g.slice.draft, label, label).MinWidth(0).Grow(1).Tooltip(hint)
-		preview := ui.Button(c.Part("slice-preview"), i18n.Shared(lang, "desktop.science.grid.slice.preview")).Small().Shrink(0).Tooltip(hint)
+		labelPreview := i18n.Shared(lang, "desktop.science.grid.slice.preview")
+		preview := ui.Button(c.Part("slice-preview"), labelPreview).Small().Shrink(0).Tooltip(hint)
+		if g.viewport > 0 && g.viewport < 360 {
+			preview.Icon(icons.Eye).IconOnly().Size(shellHideSize, shellHideSize).Tooltip(labelPreview + "\n" + hint)
+		}
 		// Only the button or Enter previews. A draft change, including text
 		// a completion would insert, stores the string and stops there.
 		if preview.Clicked() || field.Submitted() {
@@ -354,43 +361,5 @@ func (a *App) scienceGridSliceBar(c ui.C, g *scienceGrid) {
 }
 
 func (a *App) scienceGridSlice(c ui.C, g *scienceGrid) {
-	lang := a.language()
-	vertical := i18n.Shared(lang, "desktop.scienceGrid.rowsBar")
-	horizontal := i18n.Shared(lang, "desktop.scienceGrid.columnsBar")
-	ui.Column(c).FillHeight().MinWidth(0).Grow(1).Shrink(1).MinHeight(0).Clip().Children(func() {
-		ui.Row(c).FillWidth().Height(logToolbarHeight).Items(ui.Center).PadX(8).Gap(6).Shrink(0).Children(func() {
-			back := ui.Button(c.Part("slice-back"), i18n.Shared(lang, "desktop.science.grid.slice.back")).Small().Shrink(0).Icon(icons.ChevronLeft)
-			if back.Clicked() {
-				a.performed("science.grid.slice.back", surfaceButton)
-				g.restoreSlice()
-			}
-			ui.Text(c, g.sliceRangeLabel()).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).
-				MinWidth(0).Grow(1).Shrink(1).Ellipsis().EllipsisTooltip(true)
-		})
-		ui.Scroll(c.Part("slice-cells")).Scrollbars().ScrollbarLabels(vertical, horizontal).
-			Fill().MinWidth(0).MinHeight(0).Grow(1).Pad(8).Gap(4).Children(func() {
-			ui.Row(c.Part("headers")).Shrink(0).Gap(12).Children(func() {
-				ui.Row(c.Part("corner")).Width(88).Shrink(0)
-				for _, abs := range g.slice.cols {
-					ui.Text(c, g.sliceColumnTitle(abs)).Bold().Shrink(0)
-				}
-			})
-			for r, absRow := range g.slice.rows {
-				ui.Row(c.Key("r" + strconv.Itoa(r))).Shrink(0).Gap(12).Children(func() {
-					ui.Text(c, g.sliceRowHeader(absRow)).Bold().Width(88).Shrink(0)
-					for _, absCol := range g.slice.cols {
-						text, missing, ok := g.sliceValue(absRow, absCol)
-						shown := gridText(text)
-						if !ok || missing {
-							shown = g.missing
-						}
-						cell := ui.Text(c, shown).Shrink(0)
-						if !ok || missing {
-							cell.Color(a.colors.Subtle)
-						}
-					}
-				})
-			}
-		})
-	})
+	a.gridPreviewCells(c, g)
 }

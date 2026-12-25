@@ -61,6 +61,10 @@ func (g *scienceGrid) resetSelectionTools() {
 	g.queryCodeToken, g.previewQueryCode, g.queryPreview = 0, false, nil
 	g.drill = nil
 	g.find = gridFind{}
+	// Both previews name cells on one accepted page. This also runs on
+	// stale tabs, close and continuous scroll, which can bypass accept.
+	g.dismissSlicePreview()
+	g.transpose = gridTranspose{}
 	g.filterPopover = false
 	g.aggregate.reset()
 	g.compare = gridCompare{}
@@ -120,7 +124,6 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		g.display, g.displayOf = g.display[:0], g.displayOf[:0]
 		g.detail = gridDetail{}
 		g.cells = gridCells{}
-		g.transpose = gridTranspose{}
 		g.slice = gridSlice{}
 		g.listDrill = gridListDrill{}
 		g.overview = gridOverview{}

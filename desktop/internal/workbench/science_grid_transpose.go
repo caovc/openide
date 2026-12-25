@@ -30,6 +30,7 @@ const (
 // Values are the text the session returned. The accepted page is not copied
 // into a new result, and the range is not a source total.
 type gridTranspose struct {
+	view              *gridPreviewTable
 	on                bool
 	notice            gridTransposeNotice
 	headers           []string
@@ -203,34 +204,5 @@ func (t gridTranspose) selectionText(rangeLine string) (string, error) {
 }
 
 func (a *App) scienceGridTranspose(c ui.C, g *scienceGrid) {
-	vertical := i18n.Shared(g.language, "desktop.scienceGrid.rowsBar")
-	horizontal := i18n.Shared(g.language, "desktop.scienceGrid.columnsBar")
-	ui.Column(c).FillHeight().MinWidth(0).Grow(1).Shrink(1).MinHeight(0).Clip().Children(func() {
-		ui.Text(c, g.transposeRangeLabel()).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).
-			FillWidth().Shrink(0).PadX(8).PadY(4)
-		ui.Scroll(c.Part("axes")).Scrollbars().ScrollbarLabels(vertical, horizontal).
-			Fill().MinWidth(0).MinHeight(0).Grow(1).Pad(8).Gap(4).Children(func() {
-			ui.Row(c.Part("headers")).Shrink(0).Gap(12).Children(func() {
-				ui.Row(c.Part("corner")).Width(88).Shrink(0)
-				for _, header := range g.transpose.headers {
-					ui.Text(c, gridText(header)).Bold().Shrink(0)
-				}
-			})
-			for r, line := range g.transpose.lines {
-				ui.Row(c.Key("r" + strconv.Itoa(r))).Shrink(0).Gap(12).Children(func() {
-					ui.Text(c, line.title).Bold().Width(88).Shrink(0)
-					for i, value := range line.values {
-						shown := gridText(value)
-						if line.missing[i] {
-							shown = g.missing
-						}
-						cell := ui.Text(c, shown).Shrink(0)
-						if line.missing[i] {
-							cell.Color(a.colors.Subtle)
-						}
-					}
-				})
-			}
-		})
-	})
+	a.gridPreviewCells(c, g)
 }

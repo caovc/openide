@@ -109,3 +109,15 @@ node integrations/r/session/benchmark.mjs
   -gcflags='github.com/caovc/openide/desktop/internal/workbench=-N -l -dwarf=false' \
   -run '^$' -bench '^BenchmarkScienceGridScroll$' -benchmem -count 6 ./internal/workbench
 ```
+
+## 已加载切片与转置的重绘
+
+在同一 Linux 工作区用 [BenchmarkScienceGridPreviewPaint](../../desktop/internal/workbench/science_grid_preview_paint_test.go) 比较逐列拼接文本和按可见区域绘制的表格。Viva 无头窗口为 960 × 610，单线程，先预热再计时。新旧版本轮换顺序，共三对，每次测八帧。下表为各组三次运行的中位数，单位为每帧。首轮有另一测试进程并行，其余五轮未观察到并行编译和工作台测试。
+
+| 场景 | 原重绘 | 当前重绘 | 原分配次数 | 当前分配次数 |
+| --- | ---: | ---: | ---: | ---: |
+| 100 行 × 6 列切片 | 0.642 ms | 0.305 ms | 122 | 4 |
+| 1,500 行 × 30 列切片 | 139.366 ms | 0.429 ms | 4,322 | 4 |
+| 12 × 12 转置 | 0.421 ms | 0.294 ms | 32 | 4 |
+
+这里只计已经打开预览后的 `Driver.Paint`，不含打开、读取、传输、GPU 合成或滚动到未缓存区域的时间。硬件、主题和并发负载会影响绝对数值。可在工作台测试包单独运行 `-run '^$' -bench '^BenchmarkScienceGridPreviewPaint$' -benchtime 8x -count 3 -cpu 1 -benchmem`。
