@@ -29,10 +29,15 @@ func TestVisualScienceGridFind(t *testing.T) {
 		{"light-en", i18n.English, false, 840},
 		{"dark-zh", i18n.Chinese, true, 640},
 		{"narrow-en", i18n.English, true, 260},
+		{"compact-zh", i18n.Chinese, false, 160},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g, config := gridFindPage(t, tc.lang, tc.dark, 8, tc.width)
-			window, err := headless.Open(config, nil, headless.Options{})
+			scale := 1.0
+			if tc.width == 160 {
+				scale = 2
+			}
+			window, err := headless.Open(config, nil, headless.Options{Scale: scale})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -85,6 +90,15 @@ func TestVisualScienceGridFind(t *testing.T) {
 				t.Fatal("missing diagnostic for unclosed character class")
 			}
 			must(window.Screenshot(filepath.Join(dir, "science-grid-find-"+tc.name+"-error.png")))
+			click("desktop.science.grid.find.clear")
+			must(d.Type("E[ae]st"))
+			awaitGridFind(t, d, g)
+			click("desktop.science.grid.find.selectColumn")
+			analysisPaint(t, d)
+			if g.find.open || g.selected.Len() != 4 || g.active != 3 || !g.selected.Has(5) {
+				t.Fatal("column matches were not selected")
+			}
+			must(window.Screenshot(filepath.Join(dir, "science-grid-find-"+tc.name+"-selected.png")))
 		})
 	}
 }

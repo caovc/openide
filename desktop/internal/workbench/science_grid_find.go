@@ -36,6 +36,7 @@ type gridFindSession struct {
 	lang                 i18n.Language
 	count, location      string
 	compactLocation      string
+	selectionHint        string
 	before               gridFindAnchor
 }
 
@@ -318,6 +319,7 @@ func (f *gridFindSession) position() (int, int) {
 
 func (f *gridFindSession) labels(lang i18n.Language) {
 	f.lang, f.count, f.location, f.compactLocation = lang, "", "", ""
+	f.selectionHint = ""
 	if f.pending {
 		f.count = i18n.Shared(lang, "desktop.editorFind.loading")
 		return
@@ -334,4 +336,7 @@ func (f *gridFindSession) labels(lang i18n.Language) {
 	r, c := strconv.Itoa(f.page.Offset+row+1), strconv.Itoa(gridFieldNumber(f.page, col))
 	f.location = i18n.SharedFormat(lang, "desktop.science.grid.find.location", map[string]string{"row": r, "column": c})
 	f.compactLocation = i18n.SharedFormat(lang, "desktop.science.grid.find.compactLocation", map[string]string{"row": r, "column": c})
+	f.selectionHint = i18n.SharedFormat(lang, "desktop.science.grid.find.selectColumnHint", map[string]string{
+		"column": c, "rows": strconv.Itoa(len(f.page.Rows)), "keys": gridFindColumnKeys,
+	})
 }

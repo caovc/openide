@@ -39,6 +39,10 @@ func (g *scienceGrid) findKey(event gfx.KeyEvent) gfx.EventResult {
 	switch {
 	case event.Key == gfx.KeyEscape && event.Modifiers == 0:
 		g.toggleFind()
+	case event.Key == gfx.KeyEnter && event.Modifiers == ui.Alt:
+		// This handler belongs only to the Find field. The editor's
+		// intention action and the terminal keep their own Alt+Enter.
+		g.selectFindColumn()
 	case (event.Key == gfx.KeyEnter || event.Key == gfx.KeyF3) && event.Modifiers == ui.Shift, event.Key == gfx.KeyUp && event.Modifiers == 0:
 		g.moveFind(true)
 	case (event.Key == gfx.KeyEnter || event.Key == gfx.KeyDown || event.Key == gfx.KeyF3) && event.Modifiers == 0:
@@ -57,6 +61,7 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 	ui.Container(c).FillWidth().Shrink(0).MinWidth(0).Background(a.colors.Panel).Children(func() {
 		id := ui.ID(c.Part("find-cell"))
 		stacked := !c.AtLeast(ui.Width(520))
+		compact := !c.AtLeast(ui.Width(240))
 		field := func() {
 			label := i18n.Shared(lang, "desktop.science.grid.find.input")
 			entry := ui.TextField(c, f.field, label, label, ui.WithID(id)).MinWidth(0).Grow(1).Basis(0).
@@ -69,6 +74,8 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 				c.Canvas().RequestFocusOnce(id)
 				f.focus = false
 			}
+		}
+		modes := func() {
 			toggle := func(part, label, mark, hint string, enabled *bool) {
 				button := ui.Toggle(c.Part(part), enabled, label).Small().Size(26, shellHideSize).Shrink(0).Pad(0).Tooltip(hint)
 				if button.Changed() {
@@ -105,6 +112,17 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 				}
 			}
 		}
+		count := func() {
+			if f.count == "" {
+				return
+			}
+			color := a.colors.Text
+			if f.total == 0 && !f.pending {
+				color = a.colors.Warning
+			}
+			ui.Text(c, f.count).Color(color).FontSize(a.theme.Metrics.FontSizeS).MinWidth(0).MaxWidth(108).Shrink(1).Ellipsis().EllipsisTooltip(true).
+				HitWith(ui.ID(c.Part("result-count")), f.count, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Live: gfx.LivePolite, Value: f.location, Description: i18n.Shared(lang, "desktop.science.grid.find.scope")})
+		}
 		controls := func() {
 			if f.location == "" || c.AtLeast(ui.Width(820)) {
 				ui.Text(c, i18n.Shared(lang, "desktop.science.grid.find.scope")).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).
@@ -126,13 +144,8 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 			if stacked {
 				ui.Spacer(c)
 			}
-			if f.count != "" {
-				color := a.colors.Text
-				if f.total == 0 && !f.pending {
-					color = a.colors.Warning
-				}
-				ui.Text(c, f.count).Color(color).FontSize(a.theme.Metrics.FontSizeS).MinWidth(0).MaxWidth(108).Shrink(1).Ellipsis().EllipsisTooltip(true).
-					HitWith(ui.ID(c.Part("result-count")), f.count, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Live: gfx.LivePolite, Value: f.location, Description: i18n.Shared(lang, "desktop.science.grid.find.scope")})
+			if !compact {
+				count()
 			}
 			if _, clicked := a.toolIconButton(c.Part("previous"), i18n.Shared(lang, "desktop.science.grid.find.previous"), icons.ChevronUp, false, f.total == 0); clicked {
 				g.moveFind(true)
@@ -142,6 +155,15 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 				g.moveFind(false)
 				c.Canvas().RequestFocusOnce(id)
 			}
+			label := i18n.Shared(lang, "desktop.science.grid.find.selectColumn")
+			hint := f.selectionHint
+			if hint == "" {
+				hint = label
+			}
+			if _, clicked := a.iconButtonWithTooltip(c.Part("select-column"), label, hint, icons.ListChecks, false, !g.canSelectFindColumn()); clicked {
+				g.selectFindColumn()
+				return
+			}
 			if _, clicked := a.toolIconButton(c.Part("close"), i18n.Shared(lang, "desktop.science.grid.find.close"), icons.X, false, false); clicked {
 				g.toggleFind()
 			}
@@ -149,11 +171,16 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 		line := func() ui.Box {
 			return ui.Row(c).FillWidth().Height(logToolbarHeight).PadX(6).Gap(4).Items(ui.Center).Shrink(0)
 		}
-		if stacked {
+		switch {
+		case compact:
 			line().Children(field)
+			line().Height(shellHideSize + 3).Children(func() { modes(); ui.Spacer(c); count() })
 			line().Height(shellHideSize + 3).Justify(ui.End).Children(controls)
-		} else {
-			line().Children(func() { field(); controls() })
+		case stacked:
+			line().Children(func() { field(); modes() })
+			line().Height(shellHideSize + 3).Justify(ui.End).Children(controls)
+		default:
+			line().Children(func() { field(); modes(); controls() })
 		}
 		if f.open && f.field.Invalid {
 			message := f.problem.label(lang)

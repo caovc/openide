@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.find.selectColumn", "description": "Select search matches from the current grid column", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.find.selectColumnHint", "description": "Explain selecting matching cells within the loaded window and closing Find", "platforms": ["desktop"], "parameters": {"column": "string", "rows": "string", "keys": "string"}}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.find.selectColumn": "Select matches in this column",
+      "desktop.science.grid.find.selectColumnHint": "Select matching cells in column #{column} across the {rows} loaded rows and close Find. Filters stay unchanged. {keys}"
+    },
+    "zh-CN": {
+      "desktop.science.grid.find.selectColumn": "选中当前列的匹配项",
+      "desktop.science.grid.find.selectColumnHint": "在已加载的 {rows} 行中选中第 {column} 列的全部匹配格，并关闭查找。筛选条件保持不变。{keys}"
+    }
+  }
+}
