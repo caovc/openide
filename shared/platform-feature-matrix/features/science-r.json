@@ -10,6 +10,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_console_help_test.go",
       "desktop/internal/datasession/object_find_interrupt_test.go",
       "desktop/internal/workbench/science_debug_paths_test.go",
       "desktop/internal/workbench/science_objects_fields_test.go",
@@ -201,6 +202,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_console_help_test.go",
       "desktop/internal/datasession/object_find_interrupt_test.go",
       "desktop/internal/workbench/science_debug_paths_test.go",
       "desktop/internal/workbench/science_objects_fields_test.go",
@@ -388,6 +390,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_console_help_test.go",
       "desktop/internal/datasession/object_find_interrupt_test.go",
       "desktop/internal/workbench/science_debug_paths_test.go",
       "desktop/internal/workbench/science_objects_fields_test.go",

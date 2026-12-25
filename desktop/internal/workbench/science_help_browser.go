@@ -162,9 +162,27 @@ func (a *App) scienceHelpContent(c ui.C, p *project) {
 // package travels in Name so a triple colon is not left as a leading colon
 // by the session's "::" split. Rd text still comes back from that request.
 func (a *App) scienceHelpEditorKey(p *project, event gfx.KeyEvent) bool {
+	s, v := &p.science, &p.science.panels
+	if p.scienceProfile() != &integrations.R || s.active() != &integrations.R {
+		return false
+	}
+	if !event.Target.IsZero() && event.Target == v.fieldID {
+		// The console editor stores rune offsets. Lookup needs bytes, and
+		// must never inspect a password or a readline/history prompt.
+		e := v.editor
+		if e == nil || e.CompositionActive() || v.search.open || v.console.find.open ||
+			(s.live != nil && s.live.input != nil) || !a.chrome.isOpen(catalogIndex[itemScience]) || a.root.Overlay() {
+			return false
+		}
+		req, ok := scienceHelpEditorRequest(rope.FromString(e.String()), e.ByteOffset(e.Caret()))
+		if !ok {
+			return false
+		}
+		v.suggestions.close()
+		return a.lookupScienceHelpAtCaret(p, req)
+	}
 	d := a.selectedEditorDocument()
-	if scienceSource(p, d) != &integrations.R || p.scienceProfile() != &integrations.R || p.science.active() != &integrations.R ||
-		!d.view.Owns(event.Target) || d.view.IsComposing() {
+	if scienceSource(p, d) != &integrations.R || !d.view.Owns(event.Target) || d.view.IsComposing() {
 		return false
 	}
 	_, caret := d.view.SelectionOffsets()
@@ -172,7 +190,11 @@ func (a *App) scienceHelpEditorKey(p *project, event gfx.KeyEvent) bool {
 	if !ok {
 		return false
 	}
-	if p.science.busy {
+	return a.lookupScienceHelpAtCaret(p, req)
+}
+
+func (a *App) lookupScienceHelpAtCaret(p *project, req datasession.Request) bool {
+	if p.science.busy || p.science.workspaceFile != nil {
 		a.notify(i18n.Shared(a.language(), "desktop.science.busy"))
 		return true
 	}
