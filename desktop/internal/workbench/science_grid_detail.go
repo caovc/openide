@@ -189,6 +189,9 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 					}
 				}
 				shown, subtle := recordFieldShown(lang, shownField)
+				if g.markWhitespace && !subtle {
+					shown = gridMarkedText(shownField.Value, g.missing)
+				}
 				if field.Loaded && !g.projected(field.Local) && g.showingValueLabels(field.Local) {
 					if display := g.Cell(row, field.Local); display != "" && display != g.missing {
 						shown, subtle = display, false

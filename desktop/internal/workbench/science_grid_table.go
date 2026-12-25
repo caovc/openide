@@ -20,6 +20,7 @@ type gridPresentation struct {
 	wideRows, inspecting, actionsOpen bool
 	mode                              gridHeaderMode
 	labelled, hideRowNames            bool
+	markWhitespace                    bool
 	headings                          []gridHeading
 	active                            int // local column, 0 for the row number
 	cells                             gridCells
@@ -103,7 +104,13 @@ func (g *scienceGrid) fitColumn(canvas *gfx.Canvas, font float32, column int) fl
 		if label := g.displayedValueLabel(row, column); label != "" {
 			width = max(width, canvas.TextWidth(label, font)+22)
 		} else if value := g.raw(row, column); value != nil {
-			width = max(width, canvas.TextWidth(gridText(*value), font)+22)
+			var shown string
+			if g.markWhitespace {
+				shown = g.markedGridCell(column, *value)
+			} else {
+				shown = gridText(*value)
+			}
+			width = max(width, canvas.TextWidth(shown, font)+22)
 		}
 	}
 	return min(max(width, gridWidthMin), 320)

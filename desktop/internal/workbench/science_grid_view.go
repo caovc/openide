@@ -82,6 +82,7 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 			a.scienceGridDrill(c.Part("nested-data"), g, busy, send)
 			a.gridResultProgress(c, g)
 			a.scienceGridSummary(c.Part("summary"), g, busy, send)
+			a.gridWhitespaceLegend(c.Part("whitespace"), g)
 			a.gridScaleLegend(c, g)
 			if g.continuous && g.scrollError != "" {
 				a.scienceGridScrollNotice(c.Part("scroll-error"), g, busy)

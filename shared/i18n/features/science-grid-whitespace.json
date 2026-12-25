@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.whitespace.show", "description": "Toggle visible whitespace and empty text in the current table", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.whitespace.hide", "description": "Dismiss the whitespace legend and restore normal cell previews", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.whitespace.legend", "description": "Explain spaces, tabs, line endings, empty strings and missing values", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.whitespace.short", "description": "Short legend for a narrow table", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.whitespace.help", "description": "Explain the effect on raw values and the existing inspection shortcut", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.whitespace.raw", "description": "Open the selected record at its original cell value", "platforms": ["desktop"]}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.whitespace.show": "Show whitespace and empty text",
+      "desktop.science.grid.whitespace.hide": "Hide whitespace marks",
+      "desktop.science.grid.whitespace.legend": "· space    ⇥ tab    ↵ line break    \"\" empty    ⟨NA⟩ missing",
+      "desktop.science.grid.whitespace.short": "· space    \"\" empty    ⟨NA⟩ missing",
+      "desktop.science.grid.whitespace.help": "Marks affect only the preview. Search, filters and copy use the original values. Press Enter on a cell to inspect it.",
+      "desktop.science.grid.whitespace.raw": "View original value"
+    },
+    "zh-CN": {
+      "desktop.science.grid.whitespace.show": "显示空白字符和空串",
+      "desktop.science.grid.whitespace.hide": "隐藏空白标记",
+      "desktop.science.grid.whitespace.legend": "· 空格    ⇥ 制表符    ↵ 换行    \"\" 空串    ⟨NA⟩ 缺失",
+      "desktop.science.grid.whitespace.short": "· 空格    \"\" 空串    ⟨NA⟩ 缺失",
+      "desktop.science.grid.whitespace.help": "标记仅用于预览。查找、筛选和复制沿用原值。选中单元格后按 Enter 可查看原值。",
+      "desktop.science.grid.whitespace.raw": "查看原值"
+    }
+  }
+}

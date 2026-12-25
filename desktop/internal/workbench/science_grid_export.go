@@ -357,6 +357,9 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid) {
 			g.measured = false
 			g.previews = make([][]string, g.Len())
 		}
+		if menu.Item(i18n.Shared(lang, "desktop.science.grid.whitespace.show")).Checked(g.markWhitespace).Toggled() {
+			g.showGridWhitespace(!g.markWhitespace)
+		}
 		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.spacious")).Checked(g.wideRows).Toggled() {
 			g.wideRows = !g.wideRows
 		}

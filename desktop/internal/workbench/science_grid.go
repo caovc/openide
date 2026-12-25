@@ -87,7 +87,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		g.queryMetadata = g.acceptQueryMetadata(page, request, differentSource)
 		g.remapFrom, g.remapPage = nil, nil
 		if differentSource {
-			g.export.includeRowNames, g.hideRowNames = false, false
+			g.export.includeRowNames, g.hideRowNames, g.markWhitespace = false, false, false
 			g.mode = gridHeaderBoth
 			g.pins, g.pinLocals, g.pinWarning = nil, nil, ""
 			g.frozenRow = 0
@@ -235,6 +235,8 @@ func (g *scienceGrid) Cell(row, column int) string {
 		value := g.raw(row, i)
 		if value == nil {
 			cells[i] = g.missing
+		} else if g.markWhitespace {
+			cells[i] = g.markedGridCell(i, *value)
 		} else if len(g.digitFormats) == 0 {
 			cells[i] = gridText(*value)
 		} else {
@@ -254,14 +256,19 @@ var gridWhitespace = strings.NewReplacer("\r\n", "↵", "\n", "↵", "\r", "↵"
 
 const gridTextPreviewBytes = 256
 
-func gridText(text string) string {
+func gridTextPrefix(text string) string {
 	if len(text) > gridTextPreviewBytes {
 		end := gridTextPreviewBytes
 		for end > 0 && !utf8.RuneStart(text[end]) {
 			end--
 		}
-		text = text[:end] + "…"
+		return text[:end] + "…"
 	}
+	return text
+}
+
+func gridText(text string) string {
+	text = gridTextPrefix(text)
 	if strings.ContainsAny(text, "\r\n\t") {
 		return gridWhitespace.Replace(text)
 	}
