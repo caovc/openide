@@ -91,6 +91,9 @@ func (g *scienceGrid) gridContextAt(c ui.C, controls gridControls) *gridContext 
 		row = g.dataRow(row)
 	} else if g.frozenCellTarget(focus) {
 		row = g.frozenLocal()
+		// Dismissing a secondary click inside a selection returns focus to
+		// that exact cell. The range endpoint (or row index) stays put.
+		column, _ = focus.In(g.frozenCells)
 	} else {
 		column, focused = focus.In(controls.sort)
 		if !focused {
@@ -104,7 +107,15 @@ func (g *scienceGrid) gridContextAt(c ui.C, controls gridControls) *gridContext 
 	if row >= 0 {
 		switch {
 		case ui.Shortcut(c, ui.Ctrl|ui.Shift, "f10"):
-			row, column = -1, max(1, column)
+			// A row number has no associated field. Use the leftmost
+			// visible heading, following pins, hiding and horizontal scroll.
+			if column == 0 {
+				column = g.columnAt(row, g.body.X+g.columns[0].Width)
+				if column == 0 {
+					return nil
+				}
+			}
+			row = -1
 		case ui.Shortcut(c, ui.Alt|ui.Shift, "f10"):
 			column = 0
 		case !ui.Shortcut(c, ui.Shift, "f10"):
