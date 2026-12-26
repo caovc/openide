@@ -678,7 +678,9 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 		case "initialized":
 			p.debug.status = a.text.Debug.Initialized
 		case "breakpoint":
-			session.reportBreakpoint(p, event.Breakpoint)
+			if session.reportBreakpoint(p, event.Breakpoint) {
+				a.explainRBreakpointRejection(p, session, event.Breakpoint)
+			}
 		case "stateChanged":
 			p.debug.state = event.State
 			// Some adapters acknowledge execution before (or instead of)
@@ -1044,6 +1046,7 @@ func (a *App) sendSessionBreakpoints(p *project, session *debugSession, path str
 		return
 	}
 	delete(session.bindings.reports, path)
+	delete(session.bindings.inlineBrace, path)
 	lines := p.debug.breakpoints[path]
 	if session.sourcePathEdited(p, path) {
 		if version := session.bindings.scripts[path]; version.closed != nil {

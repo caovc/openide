@@ -49,6 +49,11 @@
       "platforms": ["desktop"]
     },
     {
+      "id": "desktop.science.debug.inlineBrace",
+      "description": "Ark rejected the first statement after a single-line R block as a closing brace",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.debug.refreshWatch",
       "description": "Re-evaluate this one R watch and leave all other expressions alone",
       "platforms": ["desktop"],
@@ -170,6 +175,7 @@
       "desktop.science.debug.evaluating": "Evaluating…",
       "desktop.science.debug.ambiguousSource": "R may stop in “{file}” instead. Breakpoints in this file are off. Rename one file and rerun.",
       "desktop.science.debug.pathPending": "Breakpoint unconfirmed. R may misread #, ? or a % escape in this path.",
+      "desktop.science.debug.inlineBrace": "Ark may be matching the block on the previous line. Put its closing brace on a separate line or insert a blank line before the breakpoint, then rerun.",
       "desktop.science.debug.refreshWatch": "Re-evaluate only {expression}",
       "desktop.science.debug.showPaused": "Show paused R debugger",
       "desktop.science.debug.interrupts": "Interrupts",
@@ -199,6 +205,7 @@
       "desktop.science.debug.evaluating": "正在求值…",
       "desktop.science.debug.ambiguousSource": "R 可能误停在“{file}”中，已停用此文件的断点。请重命名其中一个文件后重新运行。",
       "desktop.science.debug.pathPending": "断点尚未确认。R 可能误读路径中的 #、? 或 % 转义。",
+      "desktop.science.debug.inlineBrace": "Ark 可能把这一行当作上一行的代码块结尾。请将右花括号另起一行，或在断点前留一空行，然后重新调试。",
       "desktop.science.debug.refreshWatch": "仅重新计算 {expression}",
       "desktop.science.debug.showPaused": "查看暂停的 R 调试会话",
       "desktop.science.debug.interrupts": "中断",

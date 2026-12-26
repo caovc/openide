@@ -14,6 +14,69 @@ import (
 	"github.com/vivaui/viva/gfx"
 )
 
+func TestVisualScienceDebugRInlineBlockRejection(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	doc := openAgentContextFile(t, h, "inline.R", `study <- function() {
+  temp <- function(x) { x+1 }
+  result <- temp(41)
+  browser()
+  cat("answer=",result,"\n",sep="")
+}
+study()
+`)
+	d := &p.debug
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	wait("the R document", func() bool { server, ok := a.semanticServer(doc); return ok && server.isReady() && doc.sync.opened })
+	a.toggleBreakpointAt(p, doc.path, 3)
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("could not start R debugging")
+	}
+	wait("the explicit stop after the rejected breakpoint", func() bool {
+		return d.hasLocalFrame() && debugExecutionLine(d, doc.path) == 3 && d.vars.source == nil
+	})
+	hint := h.shared("desktop.science.debug.inlineBrace")
+	status := debugArkClosingBrace + "\n" + hint
+	if got := a.debugBreakpointHover(p, doc, 2); got != status {
+		t.Fatalf("missing original refusal or recovery advice: %q", got)
+	}
+	var editor gfx.Rect
+	for _, hit := range h.driver.Snapshot().Hits {
+		if hit.ID == doc.hit {
+			editor = hit.Bounds
+		}
+	}
+	if editor.Width == 0 {
+		t.Fatal("missing script editor")
+	}
+	if err := h.driver.Move(editor.X+16, doc.view.LineTop(2)+doc.view.LineHeight()/2); err != nil {
+		t.Fatal(err)
+	}
+	wait("the complete breakpoint diagnosis", func() bool { return visibleDebugBreakpointStatus(h, status) })
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-debug-inline-breakpoint.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.continueDebug(p)
+	wait("the script to finish", func() bool { return d.activeSession() == nil })
+	if out := strings.Join(d.output, "\n"); !strings.Contains(out, "answer=42") || !strings.Contains(out, debugArkClosingBrace) || strings.Count(out, hint) != 1 {
+		t.Fatalf("wrong result or missing refusal after exit: %s", out)
+	}
+}
+
 // Ark can stop in code sourced from a project file or from a temporary
 // file. Follow the user's caller in the latter case and keep the actual
 // throwing frame available for inspection.

@@ -20,6 +20,8 @@ import (
 type debugBreakpointStatus struct {
 	reports map[string]map[int64]core.DebugBreakpoint
 	scripts map[string]debugScriptVersion
+	// Keep guidance separate from the adapter's original message.
+	inlineBrace map[string]map[int64]bool
 }
 
 type debugScriptVersion struct {
@@ -205,15 +207,16 @@ func (p *project) debugBreakpointFile(path string, counts map[string]int) string
 
 // Core associates each asynchronous adapter report with its source request.
 // Ignore unrelated kinds of breakpoint and lines the user has since removed.
-func (s *debugSession) reportBreakpoint(p *project, report *core.DebugBreakpoint) {
+// Report whether the console received a new refusal for this line.
+func (s *debugSession) reportBreakpoint(p *project, report *core.DebugBreakpoint) bool {
 	if report == nil || report.RequestedLine == nil || report.SourcePath == "" || p.debug.muted {
-		return
+		return false
 	}
 	path, line := report.SourcePath, *report.RequestedLine
 	points := p.debug.breakpoints[path]
 	at, found := breakpointIndex(points, line)
 	if !found || points[at].disabled || s.sourcePathEdited(p, path) || s.ambiguousSource(path) != "" {
-		return
+		return false
 	}
 	if s.bindings.reports == nil {
 		s.bindings.reports = make(map[string]map[int64]core.DebugBreakpoint)
@@ -227,10 +230,16 @@ func (s *debugSession) reportBreakpoint(p *project, report *core.DebugBreakpoint
 	// refusal in that session's bounded console as well.
 	b := *report
 	b.Message = strings.TrimSpace(b.Message)
-	if !b.Verified && b.Message != "" && b.Message != byLine[line].Message {
+	previous := byLine[line]
+	rejected := !b.Verified && b.Message != "" && (previous.Verified || b.Message != previous.Message)
+	if b.Verified || b.Message == "" || rejected {
+		delete(s.bindings.inlineBrace[path], line)
+	}
+	if rejected {
 		p.debug.addOutput(p.debugBreakpointFile(path, nil) + ":" + strconv.FormatInt(line, 10) + "  " + b.Message)
 	}
 	byLine[line] = b
+	return rejected
 }
 
 func debugBreakpointMark(b core.DebugBreakpoint) editorview.BreakpointStatus {
@@ -318,6 +327,9 @@ func (a *App) breakpointStatus(p *project, path string, point debugBreakpoint) (
 	b := s.bindings.reports[path][point.line]
 	switch debugBreakpointMark(b) {
 	case editorview.BreakpointRejected:
+		if s.bindings.inlineBrace[path][point.line] {
+			return b.Message + "\n" + i18n.Shared(lang, "desktop.science.debug.inlineBrace"), a.colors.Warning
+		}
 		return b.Message, a.colors.Warning
 	case editorview.BreakpointPending:
 		if s.adapterID == integrations.R.DebugAdapterID && scienceDebugURIName(path) != path {

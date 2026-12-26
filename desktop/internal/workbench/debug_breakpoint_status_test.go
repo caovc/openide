@@ -6,8 +6,77 @@ import (
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/editor/rope"
 	"github.com/caovc/openide/desktop/internal/i18n"
 )
+
+func TestDebugRInlineBlockNeedsRealBraces(t *testing.T) {
+	for _, tc := range []struct {
+		above, target string
+		want          bool
+	}{
+		{"f <- function() { 1 }", "answer <- f()", true},
+		{"if(TRUE) { 净额 <- 42 } # tax", "  print(净额)", true},
+		{"f <- function() { if(TRUE) {x} }", "print(1)", true},
+		{"if(TRUE) {\n  x <- 1\n}", "print(x)", false},
+		{"if(TRUE) { x <- 1 }\n", "print(x)", false},
+		{"if(TRUE) { x <- 1 }", "  }", false},
+		{"if(TRUE) { x <- 1 }", "  # comment", false},
+		{"x <- 1 # { comment }", "print(x)", false},
+		{"x <- \"{ text }\"", "print(x)", false},
+		{"x <- 'open\n{ text }'", "print(x)", false},
+		{"x <- r\"---(\n{ text })---\"", "print(x)", false},
+		{"x <- `{foo}`", "print(x)", false},
+		{"x <- a %{}% b", "print(x)", false},
+		{strings.Repeat("x", 4097) + "{}", "print(x)", false},
+		{strings.Repeat("#", 128<<10) + "\nf <- function(x) {x}", "f(1)", false},
+	} {
+		text := rope.FromString(tc.above + "\n" + tc.target)
+		if got := debugInlineBlockBefore(text, int64(text.LineCount())); got != tc.want {
+			t.Errorf("after %.42q on %q: %t, want %t", tc.above, tc.target, got, tc.want)
+		}
+	}
+}
+
+func TestDebugRInlineBlockExplainsOnlyAnActualRejection(t *testing.T) {
+	h, p, _ := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	doc := openAgentContextFile(t, h, "inline.R", "f <- function(x) { x + 1 }\nanswer <- f(41)\n")
+	debugLocalFixture(d)
+	session := d.activeSession()
+	session.captureDebugScripts(p)
+	requested, bound := int64(2), int64(1)
+	point := debugBreakpoint{line: requested}
+	d.breakpoints = map[string][]debugBreakpoint{doc.path: {point}}
+	report := func(verified bool, message string, line *int64) {
+		t.Helper()
+		a.applyDebugUpdate(p, session, core.DebugUpdate{State: "paused", Events: []core.DebugEvent{{
+			Type: "breakpoint", Breakpoint: &core.DebugBreakpoint{SourcePath: doc.path, RequestedLine: &requested, Line: line, Verified: verified, Message: message},
+		}}})
+	}
+	check := func(want string) {
+		t.Helper()
+		if got, _ := a.breakpointStatus(p, doc.path, point); got != want {
+			t.Fatalf("status %q, want %q", got, want)
+		}
+	}
+	hint := h.shared("desktop.science.debug.inlineBrace")
+	report(false, "not executable", &requested)
+	check("not executable")
+	report(false, debugArkClosingBrace, &bound)
+	check(debugArkClosingBrace)
+	report(true, "", &requested)
+	report(false, debugArkClosingBrace, &requested)
+	report(false, debugArkClosingBrace, &requested)
+	check(debugArkClosingBrace + "\n" + hint)
+	if strings.Count(strings.Join(d.output, "\n"), hint) != 1 || session.bindings.reports[doc.path][requested].Message != debugArkClosingBrace {
+		t.Fatal("lost Ark's reason or repeated its guidance")
+	}
+	report(true, "", &requested)
+	check(h.shared("desktop.debug.breakpoint.verified"))
+	report(false, "not executable", &requested)
+	check("not executable")
+}
 
 func TestDebugBreakpointStatusKeepsShortestDistinctSuffix(t *testing.T) {
 	base := t.TempDir()
