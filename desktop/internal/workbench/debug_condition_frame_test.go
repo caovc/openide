@@ -91,6 +91,107 @@ func TestDebugRExceptionFiltersRejectDelayedChanges(t *testing.T) {
 	}
 }
 
+func TestDebugRStackCopyUsesOnlyCachedProjectLocations(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	d.section = debugSectionThreads
+	d.vars.scopes[0].container.nodes[0].value = "private value"
+	d.frames[0].SourcePath = filepath.Join(p.root, "models", "score.R")
+	d.frames[0].Line, d.frames[0].Column = 7, 3
+	d.frames[1].SourcePath = filepath.Join(p.root, "tests", "score.R")
+	d.frames[1].Line = 8
+	virtual := int64(123)
+	d.frames = append(d.frames,
+		core.DebugStackFrame{ID: 41, Name: "source('/outside/user.R')", SourcePath: filepath.Join(t.TempDir(), "secret.R"), Line: 7},
+		core.DebugStackFrame{ID: 42, Name: "base::eval()", SourcePath: filepath.Join(p.root, "virtual.R"), SourceReference: &virtual, Line: 2},
+		core.DebugStackFrame{ID: 43, Name: "hidden()", IsFiltered: true},
+		core.DebugStackFrame{ID: 44, Name: "not\na label()"},
+	)
+	d.hideFiltered = true
+	s := d.activeSession()
+	s.bindings.scripts = map[string]debugScriptVersion{d.frames[1].SourcePath: {edited: true}}
+	const message = "first\n  拟合失败\t"
+	d.exceptionStop = &core.DebugEvent{Type: "stopped", Reason: "exception", Description: message}
+	a.invalidator.Invalidate()
+	h.settle()
+	h.rightClickNamed("inner()")
+	h.click(center(h.popupHit(h.shared("desktop.science.debug.copyStack"))))
+	unavailable := h.shared("desktop.science.debug.noProjectSource")
+	stack := strings.Join([]string{
+		"#1  inner()  (models/score.R:7:3)",
+		"#2  outer()  (tests/score.R · " + h.shared("desktop.debug.breakpoint.changed") + ")",
+		"#3  source(…)  (" + unavailable + ")",
+		"#4  base::eval()  (" + unavailable + ")",
+		"#6  …  (" + unavailable + ")",
+	}, "\n")
+	if h.driver.Clipboard() != stack || len(k.inspections) != 0 {
+		t.Fatalf("unexpected frame clipboard %q", h.driver.Clipboard())
+	}
+	h.clickShared("desktop.science.debug.condition")
+	h.clickShared("desktop.science.debug.copyWithStack")
+	if h.driver.Clipboard() != message+"\n\n"+stack || len(k.inspections) != 0 {
+		t.Fatal("copying the condition and stack changed the message or queried Ark")
+	}
+	h.driver.SetClipboard("keep")
+	stale := a.copyDebugRStack(p, d.conditionDialog)
+	h.key(gfx.KeyEscape)
+	stale()
+	for _, change := range []string{"thread", "selection", "resume", "stack", "trust", "stop"} {
+		copyStack := a.copyDebugRStack(p, nil)
+		switch change {
+		case "thread":
+			d.selectedThread++
+		case "selection":
+			d.vars.selection++
+		case "resume":
+			d.resumeID = "continue"
+		case "stack":
+			d.frames = append([]core.DebugStackFrame(nil), d.frames...)
+		case "trust":
+			p.trust.revision++
+		case "stop":
+			d.clearStop()
+		}
+		copyStack()
+		d.resumeID = ""
+		if h.driver.Clipboard() != "keep" || len(k.inspections) != 0 {
+			t.Fatalf("the stale stack action survived a change of %s", change)
+		}
+	}
+}
+
+func TestDebugRStackCopyRejectsAReplacedStopUnderTheMenu(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	d.section = debugSectionThreads
+	a.invalidator.Invalidate()
+	h.settle()
+	h.driver.SetClipboard("keep")
+	h.rightClickNamed("inner()")
+	at := center(h.popupHit(h.shared("desktop.science.debug.copyStack")))
+	if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	d.frames = append([]core.DebugStackFrame(nil), d.frames...)
+	d.frames[0].Name = "replacement()"
+	a.invalidator.Invalidate()
+	if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	h.settle()
+	if h.driver.Clipboard() != "keep" || len(k.inspections) != 0 {
+		t.Fatal("the old frame menu copied a new stop")
+	}
+	h.key(gfx.KeyEscape)
+	h.rightClickNamed("replacement()")
+	h.click(center(h.popupHit(h.shared("desktop.science.debug.copyStack"))))
+	if !strings.Contains(h.driver.Clipboard(), "replacement()") || len(k.inspections) != 0 {
+		t.Fatal("a freshly opened frame menu kept the old stack")
+	}
+}
+
 func TestDebugRConditionInConsoleKeepsTheOutput(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)
 	a, d := h.app, &p.debug
@@ -107,6 +208,9 @@ func TestDebugRConditionInConsoleKeepsTheOutput(t *testing.T) {
 	d.addOutput("earlier result")
 	paint()
 	h.clickShared("desktop.science.debug.condition")
+	if !h.pageHit(h.shared("desktop.science.debug.copyWithStack")).Disabled {
+		t.Fatal("offered to copy a missing stack")
+	}
 	h.clickShared("desktop.science.debug.copyMessage")
 	if h.driver.Clipboard() != message || len(k.inspections) != 0 {
 		t.Fatal("copy did not use the condition from the stop")

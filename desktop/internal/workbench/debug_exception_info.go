@@ -105,6 +105,10 @@ func (a *App) debugRCondition(c ui.C, p *project) {
 		if ui.Button(c.Part("copy"), i18n.Shared(lang, "desktop.science.debug.copyMessage")).Icon(icons.Copy).Outline().Clicked() {
 			c.After(func() { a.copyDebugRCondition(p, dialog) })
 		}
+		if ui.Button(c.Part("with-stack"), i18n.Shared(lang, "desktop.science.debug.copyWithStack")).
+			Outline().Disabled(!d.currentRFrame() || !p.trust.allowed()).Clicked() {
+			c.After(a.copyDebugRStack(p, dialog))
+		}
 		if ui.Button(c.Part("done"), i18n.Shared(lang, "ui.done")).Clicked() {
 			dialog.open = false
 		}

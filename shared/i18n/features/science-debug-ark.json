@@ -100,6 +100,21 @@
       "platforms": ["desktop"]
     },
     {
+      "id": "desktop.science.debug.copyStack",
+      "description": "Copy the displayed R call stack with project-relative locations",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.debug.copyWithStack",
+      "description": "Copy the current condition message followed by the R call stack",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.debug.noProjectSource",
+      "description": "A copied stack frame has no reliable location in the project",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.debug.copyMessage",
       "description": "Copy the original R condition message including spaces and line breaks",
       "platforms": ["desktop"]
@@ -200,6 +215,9 @@
       "desktop.science.debug.warningHint": "Break on R warnings",
       "desktop.science.debug.interruptHint": "Break when execution is interrupted",
       "desktop.science.debug.condition": "R condition message",
+      "desktop.science.debug.copyStack": "Copy R call stack",
+      "desktop.science.debug.copyWithStack": "Copy message and stack",
+      "desktop.science.debug.noProjectSource": "No project source",
       "desktop.science.debug.copyMessage": "Copy message",
       "desktop.science.debug.logMoved": "Logs on line {line}",
       "desktop.science.debug.scriptRequired": "To debug R, open a saved .R or .Rscript file inside this project.",
@@ -232,6 +250,9 @@
       "desktop.science.debug.warningHint": "R 发出警告时暂停",
       "desktop.science.debug.interruptHint": "R 的执行被中断时暂停",
       "desktop.science.debug.condition": "R 条件消息",
+      "desktop.science.debug.copyStack": "复制 R 调用栈",
+      "desktop.science.debug.copyWithStack": "复制消息和调用栈",
+      "desktop.science.debug.noProjectSource": "无项目源码位置",
       "desktop.science.debug.copyMessage": "复制消息",
       "desktop.science.debug.logMoved": "在第 {line} 行记录日志",
       "desktop.science.debug.scriptRequired": "请打开当前项目中已保存的 .R 或 .Rscript 文件后再调试。",

@@ -59,6 +59,14 @@ func (a *App) debugThreadItems(c ui.C, menu *ui.MenuItems, p *project) {
 
 // debugFrameMenu is the menu of the stack frame at index, followed by its thread's items.
 func (a *App) debugFrameMenu(c ui.C, row ui.Box, p *project, index int) {
+	// A list row can keep its identity across two stops. Pin the R stack
+	// while its menu is open, just as the editor pins its selection.
+	var stack *func() bool
+	var current func() bool
+	if p.debug.pausedRFrame() {
+		stack = ui.State[func() bool](c, "debug-frame-stack")
+		current, *stack = *stack, nil
+	}
 	ui.ContextMenu(c, row, func(menu *ui.MenuItems) {
 		d := &p.debug
 		if index >= len(d.frames) {
@@ -69,6 +77,15 @@ func (a *App) debugFrameMenu(c ui.C, row ui.Box, p *project, index int) {
 		menu.WidthRange(180, 260)
 		if menu.Item(i18n.Shared(lang, "native.copyMethodName")).Clicked() {
 			c.After(func() { a.copyDebugText("debug.frame.copyName", frame.Name) })
+		}
+		if stack != nil {
+			if current == nil {
+				current = a.debugRStackGuard(p)
+			}
+			*stack = current
+			if menu.Item(i18n.Shared(lang, "desktop.science.debug.copyStack")).Disabled(!current()).Clicked() {
+				c.After(a.copyDebugRStack(p, nil))
+			}
 		}
 		if address := frame.InstructionPointerReference; address != "" {
 			if menu.Item(i18n.Shared(lang, "debugger.disassembly.copyAddress")).Clicked() {

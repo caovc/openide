@@ -190,6 +190,16 @@ caller()
 		capture(screenshot)
 		clickPausedDebugControl(t, h, h.shared("desktop.science.debug.copyMessage"))
 		wait("the unmodified R message", func() bool { return h.driver.Clipboard() == message })
+		clickPausedDebugControl(t, h, h.shared("desktop.science.debug.copyWithStack"))
+		wait("the message with the current R stack", func() bool {
+			return strings.HasPrefix(h.driver.Clipboard(), message+"\n\n#1  ")
+		})
+		stack := h.driver.Clipboard()
+		if !strings.Contains(stack, "caller.R:") || strings.Contains(stack, p.root) || strings.Contains(stack, "marker =") ||
+			message == warning && !strings.Contains(stack, "inside.R:3:") ||
+			message == problem && !strings.Contains(stack, "external_step") {
+			t.Fatalf("wrong source or frame for the condition: %q", stack)
+		}
 		h.key(gfx.KeyEscape)
 		wait("the condition dialog to close", func() bool { return d.conditionDialog == nil })
 	}
