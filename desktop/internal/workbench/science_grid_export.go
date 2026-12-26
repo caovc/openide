@@ -341,35 +341,45 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid, paneWidth float32) {
 		menu.WidthRange(min(width, 240), width)
 		menu.RowHeight(24)
 		selected := g.selected.Len() != 0
-		_, cell := g.currentCell()
-		if menu.Item(i18n.Shared(lang, "desktop.science.grid.copySelection")).Icon(icons.Copy).Keys(ui.Primary, "c").Disabled(!selected).Clicked() {
-			a.copyScienceSelection(g)
+		_, cell := g.copyableCell()
+		canCopy := selected
+		if g.slice.on {
+			// The slice has a single-cell cursor. Its original selection
+			// belongs to the grid beneath the preview.
+			canCopy = cell
+		}
+		if menu.Item(i18n.Shared(lang, "desktop.science.grid.copySelection")).Icon(icons.Copy).Keys(ui.Primary, "c").Disabled(!canCopy).Clicked() {
+			if g.slice.on {
+				a.copyScienceCell(g)
+			} else {
+				a.copyScienceSelection(g)
+			}
 		}
 		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.copyCell")).Icon(icons.FileText).Keys(ui.Primary|ui.Shift, "c").Disabled(!cell).Clicked() {
 			a.copyScienceCell(g)
 		}
-		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.copy")).Icon(icons.ScrollText).Disabled(!selected).Clicked() {
+		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.copy")).Icon(icons.ScrollText).Disabled(!selected || g.slice.on).Clicked() {
 			if g.transpose.on {
 				a.copyGridText(g.selectionTSV())
 			} else {
 				a.copyGridText(g.selection().tsv())
 			}
 		}
-		if menu.Item(i18n.Shared(lang, "desktop.science.grid.compare.title")).Icon(icons.GitCompare).Disabled(!g.canCompareValues()).Clicked() {
+		if menu.Item(i18n.Shared(lang, "desktop.science.grid.compare.title")).Icon(icons.GitCompare).Disabled(g.slice.on || !g.canCompareValues()).Clicked() {
 			g.openComparison()
 		}
 		swap := i18n.Shared(lang, "desktop.science.grid.transpose.swap")
 		if g.transpose.on {
 			swap = i18n.Shared(lang, "desktop.science.grid.transpose.restore")
 		}
-		if menu.Item(swap).Icon(icons.ArrowUpDown).Chosen(g.transpose.on).Clicked() {
+		if menu.Item(swap).Icon(icons.ArrowUpDown).Chosen(g.transpose.on).Disabled(g.slice.on).Clicked() {
 			g.toggleTranspose()
 		}
 		selectAll := i18n.Shared(lang, "desktop.science.grid.selectPage")
 		if g.continuous {
 			selectAll = i18n.Shared(lang, "desktop.science.grid.scroll.selectAll")
 		}
-		if menu.Item(selectAll).Icon(icons.SquareDashedMousePointer).Keys(ui.Primary, "a").Disabled(g.Len() == 0).Clicked() {
+		if menu.Item(selectAll).Icon(icons.SquareDashedMousePointer).Keys(ui.Primary, "a").Disabled(g.slice.on || g.Len() == 0).Clicked() {
 			g.selectPage()
 			g.focusLoadedRow(c.Canvas(), max(g.currentRow(), 0))
 		}

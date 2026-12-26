@@ -16,7 +16,7 @@ type gridPreviewTable struct {
 	columns              []ui.TableColumn
 	widths               []float32
 	label                string
-	font, left           float32
+	font, left, viewport float32
 	vertical, horizontal string
 	active               int
 	whitespace           bool
@@ -100,7 +100,20 @@ func (s gridPreviewRows) column(index int) ui.TableColumn {
 func (v *gridPreviewTable) measure(c ui.C, s gridPreviewRows) {
 	font := c.Theme().Metrics.FontSizeM
 	g := s.grid
-	if v.columns == nil || v.font != font || v.whitespace != g.markWhitespace {
+	width := g.viewport
+	if width <= 0 {
+		width = c.Bounds().Width
+	}
+	remeasure := v.columns == nil || v.font != font || v.whitespace != g.markWhitespace
+	if !remeasure && v.viewport == width {
+		return
+	}
+	// Only carry the cursor across a relayout if it was in the visible
+	// band. A deliberate sideways scroll away from it must stay put.
+	header, ok := v.state.HeaderRect(v.active)
+	visible := ok && v.active > 0 && v.active < len(v.columns) &&
+		header.X < v.left+v.viewport && header.Right() > v.left+v.columns[0].Width
+	if remeasure {
 		v.font, v.whitespace = font, g.markWhitespace
 		count := len(g.transpose.headers)
 		if g.slice.on {
@@ -120,13 +133,13 @@ func (v *gridPreviewTable) measure(c ui.C, s gridPreviewRows) {
 			}
 		}
 	}
-	width := g.viewport
-	if width <= 0 {
-		width = c.Bounds().Width
-	}
+	v.viewport = width
 	v.columns[0].Width = min(v.widths[0], max(44, width*.33))
 	for i := 1; i < len(v.columns); i++ {
 		v.columns[i].Width = min(v.widths[i], max(72, width-v.columns[0].Width-12))
+	}
+	if visible {
+		v.reveal(v.active, width)
 	}
 }
 
@@ -172,7 +185,7 @@ func (a *App) gridPreviewCells(c ui.C, g *scienceGrid) {
 			Scrollbar: ui.ID(c.Part("preview-rows")), HorizontalScrollbar: ui.ID(c.Part("preview-columns")),
 			ScrollbarLabel: v.vertical, HorizontalScrollbarLabel: v.horizontal,
 		}).Label(v.label).FillWidth().MinWidth(0).Grow(1).Shrink(1).MinHeight(0).EllipsisTooltip(true)
-		if v.navigate(c, g, source) {
+		if g.previewDetail == nil && v.navigate(c, g, source) {
 			closeView = true
 		}
 		if !closeView {
@@ -332,8 +345,9 @@ func (a *App) gridPreviewValue(c ui.C, v *gridPreviewTable, s gridPreviewRows) {
 		shown = strconv.Quote(value)
 	}
 	label := i18n.Shared(v.lang, "desktop.scienceGrid.copyCell")
-	copyCell := false
-	if _, focused := c.Canvas().Focused().In(v.state.Rows()); focused {
+	copyCell, inspect := false, false
+	if _, focused := c.Canvas().Focused().In(v.state.Rows()); focused && s.grid.previewDetail == nil {
+		inspect = ui.Shortcut(c, 0, "enter")
 		copyCell = ui.Shortcut(c, ui.Primary|ui.Shift, "c")
 		if ui.Shortcut(c, ui.Primary, "c") {
 			if s.grid.transpose.on {
@@ -344,11 +358,24 @@ func (a *App) gridPreviewValue(c ui.C, v *gridPreviewTable, s gridPreviewRows) {
 		}
 	}
 	ui.Row(c.Part("preview-value")).FillWidth().Height(logToolbarHeight).Items(ui.Center).Gap(6).PadX(6).Shrink(0).Background(a.colors.Panel).Children(func() {
-		ui.Text(c, v.columns[v.active].Title).MaxWidthPercent(32).Shrink(1).Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
+		if s.grid.viewport >= 240 {
+			ui.Text(c, v.columns[v.active].Title).MaxWidthPercent(32).Shrink(1).Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
+		}
 		ui.Text(c, shown).MinWidth(0).Grow(1).Shrink(1).Mono().Ellipsis().EllipsisTooltip(true).
 			HitWith(ui.ID(c.Part("value")), shown, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Live: gfx.LivePolite})
+		open := i18n.Shared(v.lang, "desktop.science.grid.preview.openValue")
+		tip := open
+		if len(value) > gridTextPreviewBytes {
+			tip = i18n.Shared(v.lang, "desktop.science.grid.preview.shortened")
+			ui.Icon(c, icons.Info).Size(15, 15).Shrink(0).Color(a.colors.Accent).
+				HitWith(ui.ID(c.Part("shortened")), tip, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true}).Tooltip(tip)
+		}
+		if _, click := a.iconButtonWithTooltip(c.Part("inspect"), open, tip, icons.Eye, false, false); (inspect || click) && s.grid.previewDetail == nil && s.current() {
+			s.openDetail(row, v.active)
+			c.Canvas().RequestFrame()
+		}
 		if _, click := a.toolIconButton(c.Part("copy"), label, icons.Copy, false, missing); !missing && (click || copyCell) && s.current() {
-			a.copyMenuText(value)
+			a.copyScienceCell(s.grid)
 		}
 	})
 }

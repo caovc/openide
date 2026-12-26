@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.preview.openValue", "description": "Inspect the original loaded cell in a slice or transposed view", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.preview.value", "description": "Title of the read-only viewer for a preview cell", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.preview.shortened", "description": "Warn when the cell contains more text than the preview prefix", "platforms": ["desktop"]}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.preview.openValue": "Inspect cell value",
+      "desktop.science.grid.preview.value": "Cell value",
+      "desktop.science.grid.preview.shortened": "The preview shows the start of this value. Press Enter to read the full text."
+    },
+    "zh-CN": {
+      "desktop.science.grid.preview.openValue": "查看单元格原值",
+      "desktop.science.grid.preview.value": "单元格原值",
+      "desktop.science.grid.preview.shortened": "预览只显示了开头。按 Enter 查看全文。"
+    }
+  }
+}

@@ -56,6 +56,7 @@ func (a *App) drawScienceGrid(c ui.C, p *project, tab *scienceTableTab) {
 
 func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(datasession.Request)) {
 	page := g.page
+	detail := g.previewDetail
 	send := func(request datasession.Request) {
 		// A queued scope change may become ready on an idle paint. Viva
 		// runs After for pointer/key events only. Use the same UI-thread
@@ -133,6 +134,9 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 		}
 		ui.Divider(c)
 		a.scienceGridFooter(c.Part("pager"), g, locked, send)
+		if detail != nil && g.previewDetail == detail {
+			a.gridPreviewDialog(c.Part("preview-detail"), g, detail)
+		}
 	})
 }
 

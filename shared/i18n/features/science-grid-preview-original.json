@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.preview.copyOriginal",
+      "description": "Copy the original cell value including all pages shown in the inspection dialog",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.preview.copyOriginal": "Copy original value"
+    },
+    "zh-CN": {
+      "desktop.science.grid.preview.copyOriginal": "复制原始值"
+    }
+  }
+}

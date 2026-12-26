@@ -85,8 +85,31 @@ func (g *scienceGrid) currentCell() (string, bool) {
 	return *value, true
 }
 
+func (g *scienceGrid) copyableCell() (string, bool) {
+	if g.page == nil || g.stale || g.page.Stale {
+		return "", false
+	}
+	if !g.slice.on && !g.transpose.on {
+		return g.currentCell()
+	}
+	v := g.transpose.view
+	if g.slice.on {
+		v = g.slice.view
+	}
+	if v == nil || v.active < 1 || v.active >= len(v.columns) {
+		return "", false
+	}
+	s := gridPreviewRows{g, v}
+	row := v.state.Selected()
+	if row < 0 || row >= s.Len() {
+		return "", false
+	}
+	value, missing := s.value(row, v.active)
+	return value, !missing
+}
+
 func (a *App) copyScienceCell(g *scienceGrid) {
-	if value, ok := g.currentCell(); ok {
+	if value, ok := g.copyableCell(); ok {
 		a.copyMenuText(value)
 	}
 }

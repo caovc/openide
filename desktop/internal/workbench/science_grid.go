@@ -26,6 +26,7 @@ type scienceGrid struct {
 	queryCodeToken       uint64
 	previewQueryCode     bool
 	queryPreview         *gridQueryPreview
+	previewDetail        *gridPreviewDetail
 	queryMetadata        gridQueryMetadata
 	// remapFrom sends a new absolute ordinal back to the guarded ordinal
 	// for remapPage. accept consumes it once and does not read another page.
@@ -65,6 +66,7 @@ func (g *scienceGrid) resetSelectionTools() {
 	// stale tabs, close and continuous scroll, which can bypass accept.
 	g.dismissSlicePreview()
 	g.transpose = gridTranspose{}
+	g.closePreviewDetail()
 	g.filterPopover = false
 	g.aggregate.reset()
 	g.compare = gridCompare{}
