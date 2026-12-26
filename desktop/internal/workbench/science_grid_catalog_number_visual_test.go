@@ -9,6 +9,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/headless"
 	"github.com/vivaui/viva/ui"
 )
@@ -38,6 +39,12 @@ func TestVisualScienceGridCatalogNumber(t *testing.T) {
 			}
 			t.Cleanup(w.Close)
 			d := w.Driver()
+			analysisPaint(t, d)
+			analysisClick(t, d, i18n.Shared(tc.lang, "desktop.science.grid.overview"))
+			if err := w.Screenshot(filepath.Join(dir, "science-grid-catalog-hint-"+tc.name+".png")); err != nil {
+				t.Fatal(err)
+			}
+			recordSearchKey(t, d, gfx.KeyEscape)
 			label := searchWideOrdinal(t, d, f, tc.width)
 			if hit := gridScrollHit(t, d, label); hit.Bounds.Bottom() > float32(tc.height) {
 				t.Fatalf("jump below visible window: %+v", hit.Bounds)

@@ -29,6 +29,11 @@ func searchWideOrdinal(t *testing.T, d *app.Driver, f *analysisGrid, width int) 
 	g := &f.tab.grid
 	analysisPaint(t, d)
 	analysisClick(t, d, i18n.Shared(g.language, "desktop.science.grid.overview"))
+	hint := i18n.Shared(g.language, "desktop.science.grid.catalog.numberHint")
+	search := gridScrollHit(t, d, i18n.Shared(g.language, "desktop.science.grid.searchColumns"))
+	if search.Hint != hint {
+		t.Fatalf("missing number hint: %q", search.Hint)
+	}
 	if err := d.Type("#6508"); err != nil {
 		t.Fatal(err)
 	}

@@ -362,7 +362,14 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 		}
 		ui.Column(c).FillWidth().Gap(5).Children(func() {
 			search := i18n.Shared(lang, "desktop.science.grid.searchColumns")
-			field := ui.TextField(c, &o.search, search, search, ui.WithID(searchID)).FillWidth().Icon(icons.Search).OnKey(o.navigate)
+			placeholder := search
+			if g.page.TotalColumns > gridCatalogLimit {
+				placeholder = i18n.Shared(lang, "desktop.science.grid.catalog.numberHint")
+			}
+			field := ui.TextField(c, &o.search, search, placeholder, ui.WithID(searchID)).FillWidth().Icon(icons.Search).OnKey(o.navigate)
+			if placeholder != search {
+				field.Tooltip(placeholder)
+			}
 			if o.refocus {
 				c.Canvas().RequestFocusOnce(searchID)
 				o.refocus = false
