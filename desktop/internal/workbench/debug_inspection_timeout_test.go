@@ -107,6 +107,48 @@ func TestDebugRInspectionTimeoutKeepsStopAvailableWithoutReplaying(t *testing.T)
 	}
 }
 
+func TestDebugRInspectionTimeoutClearsOnAnAdapterRefusal(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	d.watch.input = "slow()"
+	a.evaluateDebugInput(p)
+	request := k.request(t, h, "evaluate")
+	expireDebugInspection(t, h, p, request)
+	refuse := func(id, code string) {
+		t.Helper()
+		a.applyDebugUpdate(p, d.activeSession(), core.DebugUpdate{State: "paused", Events: []core.DebugEvent{{
+			Type: "operationFailed", OperationID: id, Command: "evaluate", Code: code, Message: "model failed",
+		}}})
+	}
+	refuse("frame-other-evaluate-1", "adapterRejected")
+	for _, code := range []string{"timedOut", "cancelled", debugStaleReference, ""} {
+		refuse(request.OperationID, code)
+		if d.rTimeoutID != request.OperationID {
+			t.Fatalf("%q incorrectly signaled recovery", code)
+		}
+	}
+	refuse(request.OperationID, "adapterRejected")
+	a.invalidator.Invalidate()
+	h.settle()
+	if d.rTimeoutID != "" || h.showsWrapped(a.scienceDebugTimeoutHint()) ||
+		d.watch.evaluated.failure != a.text.Debug.TimedOut || d.failure != "" || len(k.inspections) != 0 {
+		t.Fatal("a late R error should dismiss only the timeout hint")
+	}
+	a.evaluateDebugInput(p)
+	expireDebugInspection(t, h, p, k.request(t, h, "evaluate"))
+	a.evaluateDebugInput(p)
+	retry := k.request(t, h, "evaluate")
+	refuse(request.OperationID, "adapterRejected")
+	if d.rTimeoutID == "" || !d.localInputPending() {
+		t.Fatal("a previous error dismissed the next timeout or answered the retry")
+	}
+	refuse(retry.OperationID, "adapterRejected")
+	if d.rTimeoutID != "" || d.watch.evaluated.failure != "model failed" || d.localInputPending() {
+		t.Fatal("the retry returned an R error but Ark still appeared unresponsive")
+	}
+}
+
 func TestDebugRStackTimeoutClearsOnRecoveryOrNextStop(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)
 	a, d := h.app, &p.debug

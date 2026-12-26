@@ -369,10 +369,13 @@ func (v *debugVariables) inspectionFailed(_ *App, message string, _ bool) {
 // reports whether it belongs to a frame inspection.
 func (a *App) completeDebugOperation(p *project, event core.DebugEvent) bool {
 	handlers, ok := p.debug.vars.takePending(event.OperationID)
-	if id := p.debug.rTimeoutID; id != "" && event.Type == "operationCompleted" && event.Result != nil &&
-		(event.OperationID == id || ok && handlers.afterRTimeout == id) {
-		// A late answer clears the hint but must never publish a stale value.
-		p.debug.rTimeoutID = ""
+	if id := p.debug.rTimeoutID; id != "" && (event.OperationID == id || ok && handlers.afterRTimeout == id) {
+		// A late R error is still a reply. Core's local timeout, cancellation
+		// and stale reference events do not confirm the current stop is usable.
+		if event.Type == "operationCompleted" && event.Result != nil ||
+			event.Type == "operationFailed" && event.Code == "adapterRejected" {
+			p.debug.rTimeoutID = ""
+		}
 	}
 	if !ok {
 		// A late refusal for a discarded frame is not a session failure.
