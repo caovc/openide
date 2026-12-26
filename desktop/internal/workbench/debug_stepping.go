@@ -86,12 +86,17 @@ type debugFrameRow struct {
 	hidden int
 }
 
-// debugFrameRows lists the rows of frames. When hide is set, each run of filtered frames
-// becomes one row, except the top frame and the selected one, which always show.
-func debugFrameRows(dst []debugFrameRow, frames []core.DebugStackFrame, hide bool, selected int) []debugFrameRow {
-	for i, frame := range frames {
-		collapsible := hide && frame.IsFiltered && i != 0 && i != selected
-		if !collapsible {
+// Keep the origin of the stop and the frame being inspected visible.
+// A copied R stack uses the same rule, preserving the real frame numbers.
+func (d *debugSessionView) foldedFrame(i int) bool {
+	return !d.framesExpanded && i != 0 && i != d.vars.frame &&
+		(d.hideFiltered && d.frames[i].IsFiltered || i < len(d.frameExternal) && d.frameExternal[i])
+}
+
+// Replace each run of folded calls with one expandable row.
+func (d *debugSessionView) debugFrameRows(dst []debugFrameRow) []debugFrameRow {
+	for i := range d.frames {
+		if !d.foldedFrame(i) {
 			dst = append(dst, debugFrameRow{frame: i})
 			continue
 		}

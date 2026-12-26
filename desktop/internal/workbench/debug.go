@@ -121,6 +121,10 @@ type debugSessionView struct {
 	// row per run; framesExpanded shows them again until the next stack arrives.
 	hideFiltered   bool
 	framesExpanded bool
+	// Folding R calls with no project location is a per-session view
+	// preference. The classification only belongs to the current stack.
+	foldRExternal bool
+	frameExternal []bool
 	// frameRows is the call stack's rows of the last paint, kept to reuse its memory.
 	frameRows []debugFrameRow
 	// frameFiles qualifies ambiguous R source names once per stack.
@@ -169,6 +173,7 @@ func (s *debugState) reset() { *s = debugState{} }
 func (d *debugSessionView) clearStack() {
 	d.frames, d.frameFiles, d.frameShort = nil, nil, nil
 	d.frameView = debugFrameViewport{}
+	d.frameExternal = nil
 }
 
 // clearStop drops references and displayed results as soon as the stop

@@ -223,6 +223,10 @@ func (a *App) debugMoreMenu(c ui.C, anchor ui.Box, p *project) {
 				d.hideFiltered, d.framesExpanded = !d.hideFiltered, false
 			})
 		}
+		if d.rWatchSession() != nil && menu.Item(i18n.Shared(a.language(), "desktop.science.debug.foldNonProject")).
+			Checked(d.foldRExternal).Disabled(!d.currentRFrame() || !p.trust.allowed()).Clicked() {
+			c.After(a.toggleDebugRFrameFolding(p))
+		}
 		if d.section == debugSectionDisassembly {
 			menu.Separator()
 			if menu.Item(t.Reload).Disabled(!canDisassemble(d) || d.disassembly.loading).Clicked() {
@@ -586,7 +590,7 @@ func (d *debugState) followRFrame(c ui.C, list *ui.ListState, area ui.Box) {
 	session, view := d.activeSession().id, &d.frameView
 	frame := &d.frames[d.vars.frame]
 	row := d.vars.frame
-	if d.hideFiltered && !d.framesExpanded {
+	if (d.hideFiltered || d.foldRExternal) && !d.framesExpanded {
 		for i, r := range d.frameRows {
 			if r.hidden == 0 && r.frame == d.vars.frame {
 				row = i
@@ -633,7 +637,7 @@ func (a *App) debugFrames(c ui.C, p *project) {
 		return
 	}
 	list := &p.panels.frames
-	rows := debugFrameRows(d.frameRows[:0], d.frames, d.hideFiltered && !d.framesExpanded, d.vars.frame)
+	rows := d.debugFrameRows(d.frameRows[:0])
 	d.frameRows = rows
 	language := a.language()
 	hiddenLabel := func(n int) string {
@@ -653,10 +657,20 @@ func (a *App) debugFrames(c ui.C, p *project) {
 		r := rows[row.Index]
 		element := row.Element.Height(debugRowHeight).PadX(10).Items(ui.Center).Gap(4).Hover(ui.Look{}.Background(a.colors.Hover))
 		if r.hidden > 0 {
-			// A run of frames the stepping filters match: a click shows them all again.
+			// Reveal folded calls until a new stack arrives.
+			if d.foldRExternal {
+				ui.Icon(row.C, icons.ChevronRight).Size(14, 14).Color(a.colors.Subtle)
+				element.Tooltip(i18n.Shared(language, "desktop.science.debug.showAllFrames"))
+			}
 			ui.Text(row.C, hiddenLabel(r.hidden)).Grow(1).Shrink(1).FontSize(12).Color(a.colors.Subtle).Ellipsis()
 			if element.Clicked() {
-				row.C.After(func() { p.debug.framesExpanded = true })
+				current := a.debugViewActionGuard(p)
+				row.C.After(func() {
+					if current() {
+						d.framesExpanded = true
+						d.frameView = debugFrameViewport{}
+					}
+				})
 			}
 			return
 		}

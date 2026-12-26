@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/app"
 )
@@ -30,6 +31,44 @@ func debugRStackName(label string) string {
 	return name + "(…)"
 }
 
+// Classify the cached locations once per stack, never during a list paint.
+// R library calls, virtual sources and unlocated calls can be folded
+// without discarding branches of the original DAP stack or reading files.
+func (d *debugState) classifyRFrames(root string) {
+	d.frameExternal = nil
+	if !d.foldRExternal {
+		return
+	}
+	s := d.activeSession()
+	d.frameExternal = make([]bool, len(d.frames))
+	for i, frame := range d.frames {
+		_, local := s.rStackLocation(root, frame)
+		d.frameExternal[i] = !local
+	}
+}
+
+func (s *debugSession) rStackLocation(root string, frame core.DebugStackFrame) (string, bool) {
+	path := frame.SourcePath
+	if frame.SourceReference != nil || path == "" || len(path) > 4096 || frame.Line <= 0 || s.ambiguousSource(path) != "" {
+		return "", false
+	}
+	return debugScriptRelative(root, path)
+}
+
+func (a *App) toggleDebugRFrameFolding(p *project) func() {
+	d := &p.debug
+	current := a.debugRStackGuard(p)
+	return func() {
+		if !current() {
+			return
+		}
+		a.performed("debug.frame.foldNonProject", surfaceMenu)
+		d.foldRExternal, d.framesExpanded = !d.foldRExternal, false
+		d.frameView = debugFrameViewport{}
+		d.classifyRFrames(p.root)
+	}
+}
+
 // Use only the cached stack of the displayed thread. Do not fetch virtual
 // sources, open files, read variables or run traceback() in either R kernel.
 func (a *App) debugRStackText(p *project) string {
@@ -39,21 +78,19 @@ func (a *App) debugRStackText(p *project) string {
 	edited := i18n.Shared(a.language(), "desktop.debug.breakpoint.changed")
 	var out strings.Builder
 	for i, frame := range d.frames {
-		if frame.IsFiltered && d.hideFiltered && !d.framesExpanded && i != d.vars.frame {
+		if d.foldedFrame(i) {
 			continue
 		}
 		location := unavailable
 		path := frame.SourcePath
-		if frame.SourceReference == nil && path != "" && len(path) <= 4096 && session.ambiguousSource(path) == "" {
-			if relative, local := debugScriptRelative(p.root, path); local {
-				switch {
-				case session.sourcePathEdited(p, path):
-					location = relative + " · " + edited
-				case frame.Line > 0 && frame.Column > 0:
-					location = debugFrameLocation(relative, frame)
-				case frame.Line > 0:
-					location = relative + ":" + strconv.FormatInt(frame.Line, 10)
-				}
+		if relative, local := session.rStackLocation(p.root, frame); local {
+			switch {
+			case session.sourcePathEdited(p, path):
+				location = relative + " · " + edited
+			case frame.Column > 0:
+				location = debugFrameLocation(relative, frame)
+			default:
+				location = relative + ":" + strconv.FormatInt(frame.Line, 10)
 			}
 		}
 		if out.Len() > 0 {

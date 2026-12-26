@@ -478,7 +478,36 @@ caller()
 		return warning && !caller && local && doc.debugGutter.execution == 5
 	})
 	capture("openide-r-deep-frame-browsed.png")
+
+	// Fold the recursive calls without moving to a different frame or
+	// asking the debugger to refresh its locals.
+	index, selection := d.vars.frame, d.vars.selection
+	at = debugRMoreMenuPoint(t, h)
+	if err := h.driver.Click(at.X, at.Y); err != nil {
+		t.Fatal(err)
+	}
+	wait("the debugger menu", func() bool { return p.panels.debugMoreOpen })
+	clickPausedDebugControl(t, h, h.shared("desktop.science.debug.foldNonProject"))
+	wait("the folded external calls with the original caller", func() bool {
+		_, warning := h.findPageHit("warning()")
+		caller, visible := h.findPageHit("caller()")
+		_, local := h.findPageHit("marker = 7")
+		return warning && visible && caller.Selected && local && d.vars.frame == index && d.vars.selection == selection &&
+			len(d.frameRows) > 2 && d.frameRows[1].hidden >= 24 && d.frameRows[2].frame == index && p.panels.frames.Selected() == 2
+	})
+	capture("openide-r-deep-frame-folded.png")
+	folded := i18n.SharedFormat(a.language(), "desktop.debug.filteredFrames", map[string]string{
+		"count": strconv.Itoa(d.frameRows[1].hidden),
+	})
+	clickPausedDebugControl(t, h, folded)
+	wait("the original R stack", func() bool {
+		caller, visible := h.findPageHit("caller()")
+		return visible && caller.Selected && d.framesExpanded && len(d.frameRows) == len(d.frames) && d.vars.selection == selection && p.panels.frames.Selected() == index
+	})
 	reveal("short condition", 7)
+	if !d.foldRExternal || d.framesExpanded || len(d.frameExternal) != len(d.frames) {
+		t.Fatal("the new stop reused the previous stack or lost its folding preference")
+	}
 	capture("openide-r-shallow-frame.png")
 	a.continueDebug(p)
 	wait("the script to finish", func() bool { return d.activeSession() == nil })

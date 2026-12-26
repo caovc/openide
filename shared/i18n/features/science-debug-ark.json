@@ -159,6 +159,16 @@
       "platforms": ["desktop"]
     },
     {
+      "id": "desktop.science.debug.showAllFrames",
+      "description": "Tooltip on a folded part of the paused R stack",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.debug.foldNonProject",
+      "description": "Fold consecutive R calls without a project source location in the call stack",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.debug.copyStack",
       "description": "Copy the displayed R call stack with project-relative locations",
       "platforms": ["desktop"]
@@ -282,6 +292,8 @@
       "desktop.science.debug.conditionClass": "R condition message · {name}",
       "desktop.science.debug.conditionSource": "Selected R frame {number} · {location}",
       "desktop.science.debug.watchSelection": "Watch selected R local at each stop",
+      "desktop.science.debug.showAllFrames": "Show all R calls until the next pause",
+      "desktop.science.debug.foldNonProject": "Collapse R calls without project source",
       "desktop.science.debug.copyStack": "Copy R call stack",
       "desktop.science.debug.copyWithStack": "Copy message and stack",
       "desktop.science.debug.noProjectSource": "No project source",
@@ -325,6 +337,8 @@
       "desktop.science.debug.conditionClass": "R 条件消息 · {name}",
       "desktop.science.debug.conditionSource": "所选 R 栈帧 {number} · {location}",
       "desktop.science.debug.watchSelection": "每次暂停时监视所选 R 局部变量",
+      "desktop.science.debug.showAllFrames": "展开全部 R 调用，直至下次暂停",
+      "desktop.science.debug.foldNonProject": "折叠无项目源码的 R 栈帧",
       "desktop.science.debug.copyStack": "复制 R 调用栈",
       "desktop.science.debug.copyWithStack": "复制消息和调用栈",
       "desktop.science.debug.noProjectSource": "无项目源码位置",

@@ -539,12 +539,15 @@ func TestCallStackCollapsesFilteredFrames(t *testing.T) {
 
 func TestDebugFrameRowsKeepTheTopAndSelectedFrames(t *testing.T) {
 	frames := []core.DebugStackFrame{{IsFiltered: true}, {IsFiltered: true}, {IsFiltered: true}, {}, {IsFiltered: true}, {IsFiltered: true}}
-	rows := debugFrameRows(nil, frames, true, 2)
+	view := debugSessionView{frames: frames, hideFiltered: true}
+	view.vars.frame = 2
+	rows := view.debugFrameRows(nil)
 	want := []debugFrameRow{{frame: 0}, {frame: 1, hidden: 1}, {frame: 2}, {frame: 3}, {frame: 4, hidden: 2}}
 	if !slices.Equal(rows, want) {
 		t.Fatalf("rows = %+v, want %+v", rows, want)
 	}
-	if rows := debugFrameRows(nil, frames, false, 0); len(rows) != len(frames) {
+	view.hideFiltered = false
+	if rows := view.debugFrameRows(nil); len(rows) != len(frames) {
 		t.Fatalf("without collapsing rows = %+v", rows)
 	}
 }
