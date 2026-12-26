@@ -60,6 +60,7 @@ type scienceState struct {
 	rSingle     rSessionRecord
 	rGeneration uint64
 	rDiscovery  *scienceRDiscovery
+	setup       *scienceRSetup
 	rActive     int
 	rSessionSeq int
 	arkClient   *datasession.Client
@@ -95,6 +96,7 @@ func (a *App) closeScience(p *project) {
 		}
 	}
 	p.science.stopRDiscovery()
+	p.science.setup.stop()
 	a.cancelHistoryFile(p)
 	a.cancelRWorkspace(p)
 	a.stopParkedRSessions(p)
@@ -770,6 +772,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		if provider == &integrations.R {
 			rec := s.activeRRecord()
 			rec.failure, rec.arkDirectory, rec.version = r.Error, "", ""
+			rec.dependency = r.JSONLiteTarget
 			s.arkClient = nil
 		}
 	}
@@ -893,6 +896,9 @@ func scienceSessionError(lang i18n.Language, provider *integrations.Provider, la
 	reason := i18n.SharedFormat(lang, "desktop.science.failed", map[string]string{"reason": err.Error()})
 	if provider == &integrations.R && r.ErrorCode == "missingJSONLite" {
 		reason = i18n.Shared(lang, "desktop.science.arkJsonlite")
+		if r.JSONLiteTarget != nil {
+			reason = i18n.Shared(lang, "desktop.science.setup.help")
+		}
 	} else if errors.Is(err, errScienceArkUnavailable) {
 		reason = i18n.Shared(lang, "desktop.science.arkSessionUnavailable")
 	} else if errors.Is(err, datasession.ErrUnavailable) {

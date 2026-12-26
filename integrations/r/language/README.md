@@ -63,8 +63,12 @@ Go still needs the dependencies in `go.sum` available locally or via a proxy.
 
 The package includes Ark, the adapter and all syntax data. It does not require
 a separate Ark, Python, Jupyter installation or the R `languageserver` package.
-The console runs in an interactive Ark kernel with `--vanilla`. Install
-`jsonlite` into the selected R installation. The R bridge is sourced once into
+The console runs in an interactive Ark kernel with `--vanilla`. If
+`jsonlite` is missing, use **Install jsonlite…** in the R console to review
+the selected version, personal library and CRAN mirror. A successful install
+starts a new console without replaying the failed command. For a custom
+library or an existing broken package, install or repair it in R first.
+The R bridge is sourced once into
 the kernel and implements object, table, package, plot and documentation
 operations there. A language server restart preserves session variables.
 Set `R_LIBS_USER` before launch to select a shared library directory.

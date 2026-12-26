@@ -58,6 +58,7 @@ func (a *App) drawSciencePanels(c ui.C, p *project, pane string) {
 			if s.active() == &integrations.R {
 				ui.Divider(c)
 				a.scienceBackgroundJobs(c, p)
+				a.scienceSetupStrip(c, p)
 			}
 			ui.Divider(c)
 			a.sciencePrompt(c, p)

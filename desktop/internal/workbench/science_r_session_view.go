@@ -40,7 +40,7 @@ func (a *App) rSessionHeader(lang i18n.Language, s *scienceState, state string) 
 		return ""
 	}
 	rec := s.activeRRecord()
-	if rec.failure != "" && s.client == nil {
+	if rec.failure != "" && s.client == nil && s.setup == nil {
 		state = i18n.Shared(lang, "desktop.science.session.failed")
 	} else if rec.name == "" && rec.version == "" {
 		return ""

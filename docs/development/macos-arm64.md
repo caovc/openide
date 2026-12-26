@@ -30,7 +30,7 @@ OpenIDE 从 0.1.0 开始独立编号。若安装过显示 0.8.32 的旧预览版
 
 ## 启动 R 和调试器
 
-1. 安装 [Apple Silicon 版 R](https://cran.r-project.org/bin/macosx/) 4.2 或更高版本，保留共享库。打开 R，运行 `install.packages("jsonlite")`。按需安装 `renv`、`DT` 和 `htmlwidgets`。
+1. 安装 [Apple Silicon 版 R](https://cran.r-project.org/bin/macosx/) 4.2 或更高版本，保留共享库。缺少 `jsonlite` 时在 OpenIDE 的 R 控制台点击「安装 jsonlite…」，核对 R 版本、个人包库和下载来源后再安装。也可在对应版本的 R 中手动运行 `install.packages("jsonlite")`。按需安装 `renv`、`DT` 和 `htmlwidgets`。
 2. 首次启动时，应用会从自身内置的归档安装并启用 **R (Posit Ark)**。上次由应用安装、仍启用且文件未改动的插件，可在同一主次版本内自动更新补丁。控制台要求启用此构建自带或与之完全匹配的插件（0.2.10）。手动安装、禁用、卸载和其他 R 语言服务的选择都会保留。卸载后不会在下次启动自动恢复。要重新安装或替换旧版，请用齿轮打开「设置 → 插件 → 从磁盘安装」，选择随包的 `Plugins/R-Posit-Ark.zip` 并审核权限。
 3. 打开可信的本地 R 项目或 `.Rproj`，也可以在普通项目中选择 R 布局。R 会话默认自动启动，无需打开脚本。等底栏显示「LSP 就绪」，点开可查看插件和语言服务日志。R 消息和警告显示在 R 控制台。会话重启图标用蓝色，停止用红色。执行期间可用琥珀色中断按钮保留会话。禁用的按钮灰显。
 4. 在控制台执行 `interactive()`，应得到 `TRUE`。在项目中新建 `analysis.R`，将下面的代码保存到文件。选中两行，按 ⌘ Enter。双击变量面板中的 cars4 可以查看表格，图表面板可导出散点图。

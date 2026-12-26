@@ -188,7 +188,7 @@ scripts/desktop/perf/workbench-bench.sh report .artifacts/workbench-perf/tree-fi
 
 ## 复测准备
 
-1. 在一次性本机目录中创建下方的 `demo.R`，新建同名项目文件如 `demo.Rproj`，内容为两行 `Version: 1.0` 和 `Encoding: UTF-8`。使用装有 `jsonlite` 的 R。在 PATH 中提供 `Rscript` 或在「设置 → 数据科学 → R」选择可执行文件并应用。先以未信任状态打开目录，再授权启动。独立文件、远程目录和另一个本机项目作为负例。
+1. 在一次性本机目录中创建下方的 `demo.R`，新建同名项目文件如 `demo.Rproj`，内容为两行 `Version: 1.0` 和 `Encoding: UTF-8`。日常测试使用装有 `jsonlite` 的 R。另用空个人包库[测试首次启动](../../desktop/internal/workbench/science_r_setup_visual_test.go)，取消后目录仍为空。确认安装后应进入新的交互会话，原命令没有执行。改选 R、包源、会话或重新授权后需再次确认。在 PATH 中提供 `Rscript` 或在「设置 → 数据科学 → R」选择可执行文件并应用。先以未信任状态打开目录，再授权启动。独立文件、远程目录和另一个本机项目作为负例。
 2. 安装包首次启动会安装并启用 [Ark 插件][ark]。源码运行使用 `scripts/desktop/with-ark.sh` 嵌入匹配的插件。按需准备 `DT`、`htmlwidgets`、`renv` 和独立可写的测试包库。记录缺少的依赖。安装、快照、恢复和删除只在一次性目录操作。初始脚本只用基础 R。
 3. 分别使用鼠标和键盘走关键步骤。保留窄栏、正常宽度、中文输入法组合中、浅色英文和深色中文的复测结果。失败时记下当前焦点、最后一个成功请求以及切回项目后的可见内容。
 

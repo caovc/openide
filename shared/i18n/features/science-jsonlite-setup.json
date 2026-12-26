@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.setup.action", "description": "Review installing the R console dependency", "platforms": ["desktop"]},
+    {
+      "id": "desktop.science.setup.missing",
+      "description": "R startup was blocked by a missing package",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "version": "string"
+      }
+    },
+    {
+      "id": "desktop.science.setup.review",
+      "description": "Show exact R version, user library and package source before downloading",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "version": "string",
+        "library": "string",
+        "mirror": "string"
+      }
+    },
+    {"id": "desktop.science.setup.install", "description": "Approve download, install and fresh start", "platforms": ["desktop"]},
+    {"id": "desktop.science.setup.working", "description": "R dependency setup is running", "platforms": ["desktop"]},
+    {"id": "desktop.science.setup.cancel", "description": "Cancel the active R dependency installation", "platforms": ["desktop"]},
+    {"id": "desktop.science.setup.stopping", "description": "Waiting for the Ark installer to stop", "platforms": ["desktop"]},
+    {"id": "desktop.science.setup.failed", "description": "Dependency installation failed and can be retried", "platforms": ["desktop"]},
+    {"id": "desktop.science.setup.changed", "description": "The R selection changed before setup", "platforms": ["desktop"]},
+    {"id": "desktop.science.setup.help", "description": "Show the local approval entry when the R kernel can use a personal library", "platforms": ["desktop"]}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.setup.action": "Install jsonlite…",
+      "desktop.science.setup.missing": "R {version} needs jsonlite",
+      "desktop.science.setup.review": "Install jsonlite for R {version} and start the console?\n\nPersonal library\n{library}\n\nDownload from\n{mirror}\n\nInstallation runs code from the selected mirror. Your previous command will not run again.",
+      "desktop.science.setup.install": "Install and start R",
+      "desktop.science.setup.working": "Installing jsonlite…",
+      "desktop.science.setup.cancel": "Cancel installation",
+      "desktop.science.setup.stopping": "Cancelling installation…",
+      "desktop.science.setup.failed": "Could not install jsonlite. Check the CRAN mirror, write access and build tools, then try again.",
+      "desktop.science.setup.changed": "R or the package source changed. Start the console again to review the new settings.",
+      "desktop.science.setup.help": "Ark needs jsonlite. Choose Install jsonlite… below to review the library and source."
+    },
+    "zh-CN": {
+      "desktop.science.setup.action": "安装 jsonlite…",
+      "desktop.science.setup.missing": "R {version} 需要 jsonlite",
+      "desktop.science.setup.review": "为 R {version} 安装 jsonlite 并启动控制台？\n\n个人包库\n{library}\n\n下载来源\n{mirror}\n\n安装会执行所选镜像提供的代码。之前的命令不会自动重跑。",
+      "desktop.science.setup.install": "安装并启动 R",
+      "desktop.science.setup.working": "正在安装 jsonlite…",
+      "desktop.science.setup.cancel": "取消安装",
+      "desktop.science.setup.stopping": "正在取消安装…",
+      "desktop.science.setup.failed": "无法安装 jsonlite。请检查 CRAN 镜像、个人包库写入权限和编译工具后重试。",
+      "desktop.science.setup.changed": "R 或包源已变更，请重新启动控制台并核对新设置。",
+      "desktop.science.setup.help": "Ark 需要 jsonlite。请点击下方的「安装 jsonlite…」查看包库和下载来源。"
+    }
+  }
+}

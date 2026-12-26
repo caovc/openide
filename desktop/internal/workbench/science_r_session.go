@@ -27,6 +27,7 @@ var errScienceRExited = errors.New("R kernel exited")
 // away value; its process and transcript live on scienceState.
 type rSessionRecord struct {
 	id, name, launcher, version, failure string
+	dependency                           *datasession.JSONLiteTarget
 	// arkDirectory is the Ark transport this console published. The editor
 	// language service attaches to the active console and leaves every other
 	// console its own completion index.
@@ -102,6 +103,7 @@ func (a *App) rSessionLauncher(s *scienceState) string {
 		rec.launcher = a.scienceLauncher(&integrations.R)
 	}
 	rec.failure, rec.version, rec.arkDirectory = "", "", ""
+	rec.dependency = nil
 	return rec.launcher
 }
 
@@ -327,7 +329,7 @@ func (a *App) adoptPrimaryRSession(p *project) {
 }
 
 func (s *scienceState) rSessionDialogOpen() bool {
-	return s.workspaceFile != nil || s.imports != nil || s.plotDialog != nil || s.plotExport != nil ||
+	return s.setup != nil || s.workspaceFile != nil || s.imports != nil || s.plotDialog != nil || s.plotExport != nil ||
 		s.panels.confirming || s.panels.pending.Op != "" || s.panels.historyPane.confirming || s.panels.historyPane.file != nil
 }
 
@@ -578,6 +580,7 @@ func (a *App) restartActiveRSession(p *project, after func()) {
 	a.closeScienceTables(p)
 	rec := s.activeRRecord()
 	rec.failure, rec.version, rec.arkDirectory = "", "", ""
+	rec.dependency = nil
 	if rec.document != nil && rec.document.id == 0 {
 		// A retained console is reconnectable only for its original process.
 		rec.document = nil
@@ -764,6 +767,7 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 		}
 		reply.Error = scienceSessionError(lang, &integrations.R, rec.launcher, reply, err)
 		rec.failure, rec.version = reply.Error, ""
+		rec.dependency = reply.JSONLiteTarget
 	} else {
 		if reply.OK && (req.Op == "clearObjects" || req.Op == "workspaceApply" && reply.Workspace != nil && reply.Workspace.Count > 0) {
 			tables.markStale()

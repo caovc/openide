@@ -4,7 +4,7 @@
 
 ## 准备运行环境
 
-安装 R，让启动桌面端的环境能找到 Rscript。在这个 R 的用户库中安装通信依赖 jsonlite。如需项目包管理和交互式图表，同时安装 renv 和 htmlwidgets。DT 用于下方示例和集成测试。
+安装 R，让启动桌面端的环境能找到 Rscript。如果缺少通信依赖 `jsonlite`，可在 R 控制台中选择「安装 jsonlite…」，核对个人包库和镜像后点击「安装并启动 R」。也可以在对应版本的 R 中手动安装。如需项目包管理和交互式图表，同时安装 renv 和 htmlwidgets。DT 用于下方示例和集成测试。
 
 ~~~r
 install.packages(c("jsonlite", "renv", "htmlwidgets", "DT"),
