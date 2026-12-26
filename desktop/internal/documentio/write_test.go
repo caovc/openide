@@ -14,6 +14,13 @@ func TestWriteReplacesFileAndKeepsPermissions(t *testing.T) {
 	if err := os.WriteFile(path, []byte("old content"), 0o640); err != nil {
 		t.Fatal(err)
 	}
+	// The process umask may strip the group read bit during creation.
+	// Establish the exact baseline without changing the process-wide mask.
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(path, 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := WriteGuarded(path, []byte("new"), []byte("old content")); err != nil {
 		t.Fatal(err)
 	}
@@ -122,5 +129,32 @@ func TestWriteMissingCreatesMissingParentDirectories(t *testing.T) {
 	}
 	if data, err := os.ReadFile(blocker); err != nil || string(data) != "keep" {
 		t.Fatalf("blocker changed: %q, error = %v", data, err)
+	}
+}
+
+func TestMoveIfAbsentNeverReplacesExistingDirectories(t *testing.T) {
+	dir := t.TempDir()
+	first, next, target := filepath.Join(dir, "a"), filepath.Join(dir, "b"), filepath.Join(dir, "published")
+	for _, p := range []string{first, next} {
+		if err := os.Mkdir(p, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	identity, err := os.Stat(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := MoveIfAbsent(first, target); err != nil {
+		t.Fatal(err)
+	}
+	// Even an empty destination must not be replaced by a competing writer.
+	if err := MoveIfAbsent(next, target); err == nil {
+		t.Fatal("replaced existing directory")
+	}
+	if got, err := os.Stat(target); err != nil || !os.SameFile(identity, got) {
+		t.Fatalf("lost original directory: %v", err)
+	}
+	if _, err := os.Stat(next); err != nil {
+		t.Fatalf("lost staged directory: %v", err)
 	}
 }
