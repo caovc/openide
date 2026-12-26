@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.scatter.open", "description": "Tab for a plot of the two selected numeric columns", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.scatter.scope", "description": "Loaded rows selected across both axes", "platforms": ["desktop"], "parameters": {"count": "string"}},
+    {"id": "desktop.science.grid.scatter.x", "description": "Horizontal axis of the selection plot", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.scatter.y", "description": "Vertical axis of the selection plot", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.scatter.counts", "description": "Each selected row contributes to one plotted or excluded group", "platforms": ["desktop"], "parameters": {"pairs": "string", "missing": "string", "invalid": "string", "absent": "string"}},
+    {"id": "desktop.science.grid.scatter.hint", "description": "Local plot scope and selection gestures", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.scatter.empty", "description": "No pair of usable coordinates was returned", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.scatter.plot", "description": "Accessible label of the interactive plot", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.scatter.point", "description": "Current table row and both coordinates", "platforms": ["desktop"], "parameters": {"row": "string", "x": "string", "y": "string"}},
+    {"id": "desktop.science.grid.scatter.marked", "description": "Number of plotted rows inside the rectangle", "platforms": ["desktop"], "parameters": {"count": "string", "total": "string"}},
+    {"id": "desktop.science.grid.scatter.selectShort", "description": "Compact caption for selecting the marked rows in the source table", "platforms": ["desktop"], "parameters": {"count": "string"}},
+    {"id": "desktop.science.grid.scatter.select", "description": "Return to the grid and select both cells in each marked row", "platforms": ["desktop"], "parameters": {"count": "string"}}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.scatter.open": "Scatter",
+      "desktop.science.grid.scatter.scope": "Selected rows · {count}",
+      "desktop.science.grid.scatter.x": "X",
+      "desktop.science.grid.scatter.y": "Y",
+      "desktop.science.grid.scatter.counts": "Plotted {pairs} · Not returned {absent} · Missing {missing} · Non-finite or invalid {invalid}",
+      "desktop.science.grid.scatter.hint": "Each point uses two loaded values from the same row. Click a point or drag a box. Arrow keys move by row. Hold Shift to extend the box. Enter selects the marked cells in the table.",
+      "desktop.science.grid.scatter.empty": "No selected row has two usable numbers.",
+      "desktop.science.grid.scatter.plot": "Selected rows scatter plot",
+      "desktop.science.grid.scatter.point": "Row {row} · X {x} · Y {y}",
+      "desktop.science.grid.scatter.marked": "Inside box · {count} of {total}",
+      "desktop.science.grid.scatter.selectShort": "Select ({count})",
+      "desktop.science.grid.scatter.select": "Select in table ({count})"
+    },
+    "zh-CN": {
+      "desktop.science.grid.scatter.open": "散点图",
+      "desktop.science.grid.scatter.scope": "已选行 · {count}",
+      "desktop.science.grid.scatter.x": "X",
+      "desktop.science.grid.scatter.y": "Y",
+      "desktop.science.grid.scatter.counts": "已绘制 {pairs} · 未返回 {absent} · 缺失 {missing} · 非有限或无效 {invalid}",
+      "desktop.science.grid.scatter.hint": "每个点对应同一行的两个已加载数值。单击选点或拖动框选。用方向键逐行移动，按住 Shift 扩展选框。按 Enter 在表格中选中对应的单元格。",
+      "desktop.science.grid.scatter.empty": "所选行中没有成对的有效数值。",
+      "desktop.science.grid.scatter.plot": "所选行的散点图",
+      "desktop.science.grid.scatter.point": "行 {row} · X {x} · Y {y}",
+      "desktop.science.grid.scatter.marked": "框内 {count} 个点，共 {total} 个点",
+      "desktop.science.grid.scatter.selectShort": "选中 {count} 行",
+      "desktop.science.grid.scatter.select": "在表格中选中（{count}）"
+    }
+  }
+}

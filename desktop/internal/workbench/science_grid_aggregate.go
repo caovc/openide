@@ -27,22 +27,32 @@ const (
 	metricEnd
 )
 
-// The accepted table is immutable. Keep only a row identity snapshot and
-// the statistics for the single column currently being inspected.
+type gridAggregatePane uint8
+
+const (
+	gridSelectionSummary gridAggregatePane = iota
+	gridSelectionBars
+	gridSelectionScatter
+)
+
+// The accepted table is immutable. A row identity snapshot supports
+// single-column statistics and, only on request, a plot of paired values.
 type gridAggregate struct {
-	open, distribution, sas bool
-	chart                   *gridAggregateChart
-	scope                   string
-	page                    *datasession.Table
-	lang                    i18n.Language
-	rows                    []int
-	first, last, column     int
-	order                   *gridCellOrder
-	columns                 []int
-	names                   []string
-	pinned                  gridMetric
-	values                  [metricEnd]string
-	note, summary, hint     string
+	open, sas           bool
+	pane                gridAggregatePane
+	chart               *gridAggregateChart
+	scatter             *gridScatter
+	scope               string
+	page                *datasession.Table
+	lang                i18n.Language
+	rows                []int
+	first, last, column int
+	order               *gridCellOrder
+	columns             []int
+	names               []string
+	pinned              gridMetric
+	values              [metricEnd]string
+	note, summary, hint string
 }
 
 func (s *gridAggregate) reset() {
@@ -112,6 +122,7 @@ func (s *gridAggregate) collect(g *scienceGrid, first, last int) bool {
 
 func (s *gridAggregate) calculate() {
 	s.chart = nil
+	s.scatter = nil
 	s.values = [metricEnd]string{}
 	s.note = ""
 	s.values[metricCount] = strconv.Itoa(len(s.rows))

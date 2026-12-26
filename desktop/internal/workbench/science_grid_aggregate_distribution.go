@@ -98,19 +98,29 @@ func (d *gridAggregateChart) setBars(p *gridColumnProfile, lang i18n.Language) {
 	}
 }
 
-func (a *App) gridAggregateTabs(c ui.C, s *gridAggregate, width float32) {
-	tabs := ui.Tabs(c, &s.distribution, []bool{false, true}, func(chart bool) string {
-		if chart {
+func (a *App) gridAggregateTabs(c ui.C, s *gridAggregate, width float32, pairs bool) {
+	choices := []gridAggregatePane{gridSelectionSummary, gridSelectionBars}
+	if pairs {
+		choices = append(choices, gridSelectionScatter)
+	}
+	tabs := ui.Tabs(c, &s.pane, choices, func(pane gridAggregatePane) string {
+		switch pane {
+		case gridSelectionScatter:
+			return i18n.Shared(s.lang, "desktop.science.grid.scatter.open")
+		case gridSelectionBars:
 			return i18n.Shared(s.lang, "desktop.science.grid.aggregate.distribution")
 		}
 		return i18n.Shared(s.lang, "desktop.science.grid.aggregate.metrics")
 	}).FillWidth().Height(30).Shrink(0).TabIcons(func(i int) gfx.Icon {
-		if i == 1 {
+		switch gridAggregatePane(i) {
+		case gridSelectionScatter:
+			return icons.ChartScatter
+		case gridSelectionBars:
 			return icons.ChartColumn
 		}
 		return icons.Sigma
 	})
-	if width < 242 {
+	if width < 242 || pairs && width < 382 {
 		tabs.TabIconOnly()
 	}
 }

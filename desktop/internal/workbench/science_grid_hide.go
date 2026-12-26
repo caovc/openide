@@ -40,6 +40,15 @@ func (g *scienceGrid) selectOverviewCell(row, column int) {
 	if g.page == nil || row < 0 || row >= g.Len() || column < 1 || column > len(g.page.Columns) {
 		return
 	}
+	changed := g.revealOverviewColumn(column)
+	g.startCells(row, column, !changed)
+	if changed {
+		// The header still describes the old layout until the next paint.
+		g.pendingColumn = column
+	}
+}
+
+func (g *scienceGrid) revealOverviewColumn(column int) bool {
 	absolute := g.page.ColumnOffset + column
 	changed := false
 	// Choosing a column or its missing cells commits a new selection.
@@ -62,11 +71,7 @@ func (g *scienceGrid) selectOverviewCell(row, column int) {
 		g.suppressedConstants = slices.Delete(g.suppressedConstants, at, at+1)
 		changed = true
 	}
-	g.startCells(row, column, !changed)
-	if changed {
-		// The header still describes the old layout until the next paint.
-		g.pendingColumn = column
-	}
+	return changed
 }
 
 // constantSuppressed reports a loaded column hidden by the quality panel.

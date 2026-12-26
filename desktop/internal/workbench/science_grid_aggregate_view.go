@@ -45,16 +45,28 @@ func (a *App) scienceGridAggregate(c ui.C, g *scienceGrid) {
 		}
 	}
 	if !s.open {
-		s.distribution, s.chart = false, nil
+		s.pane, s.chart, s.scatter = gridSelectionSummary, nil, nil
 		return
 	}
+	pairs := s.canScatter(g)
+	if !pairs && s.pane == gridSelectionScatter {
+		s.pane, s.scatter = gridSelectionSummary, nil
+	}
 	bounds := c.Bounds()
-	spec := ui.PopoverSpec{Side: components.PopoverTop, Align: ui.End, Offset: 4, Padding: 7, Width: min(344, max(1, bounds.Width-16)), ConsumeOutsidePress: true}
+	width := float32(344)
+	if pairs {
+		width = 392
+	}
+	spec := ui.PopoverSpec{Side: components.PopoverTop, Align: ui.End, Offset: 4, Padding: 7, Width: min(width, max(1, bounds.Width-16)), ConsumeOutsidePress: true}
 	ui.Popover(c.Part("details"), trigger, &s.open, spec, func() {
 		ui.Column(c).FillWidth().Gap(5).Children(func() {
 			ui.Row(c).FillWidth().Items(ui.Center).PadX(5).Gap(6).Height(24).Children(func() {
 				ui.Icon(c, icons.Sigma).Size(16, 16).Color(a.colors.Subtle).Shrink(0)
-				ui.Text(c, title).Bold().MinWidth(0).Grow(1).Ellipsis()
+				heading := title
+				if spec.Width < 220 && s.pane == gridSelectionScatter {
+					heading = i18n.Shared(s.lang, "desktop.science.grid.scatter.open")
+				}
+				ui.Text(c, heading).Bold().MinWidth(0).Grow(1).Ellipsis().EllipsisTooltip(true)
 				if _, click := a.toolIconButton(c.Part("close"), i18n.Shared(s.lang, "desktop.science.grid.aggregate.close"), icons.X, false, false); click {
 					s.open = false
 				}
@@ -62,13 +74,27 @@ func (a *App) scienceGridAggregate(c ui.C, g *scienceGrid) {
 			if !s.open {
 				return
 			}
-			source := i18n.Shared(s.lang, "desktop.science.grid.aggregate.source")
-			ui.Text(c, s.scope).PadX(5).FillWidth().FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().
-				HitWith(ui.ID(c.Part("scope")), s.scope, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Description: source}).
-				Tooltip(s.scope + "\n" + source)
-			a.gridAggregateColumn(c.Part("column"), s)
-			a.gridAggregateTabs(c.Part("views"), s, spec.Width)
-			if s.distribution {
+			scope, source := s.scope, i18n.Shared(s.lang, "desktop.science.grid.aggregate.source")
+			if s.pane == gridSelectionScatter {
+				scope = i18n.SharedFormat(s.lang, "desktop.science.grid.scatter.scope", map[string]string{"count": s.values[metricCount]})
+				source = i18n.Shared(s.lang, "desktop.science.grid.scatter.hint")
+			}
+			ui.Text(c, scope).PadX(5).FillWidth().FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().
+				HitWith(ui.ID(c.Part("scope")), scope, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Description: source}).
+				Tooltip(scope + "\n" + source)
+			if s.pane == gridSelectionScatter {
+				a.gridScatterAxes(c.Part("axes"), s)
+			} else {
+				a.gridAggregateColumn(c.Part("column"), s)
+			}
+			a.gridAggregateTabs(c.Part("views"), s, spec.Width, pairs)
+			if s.pane == gridSelectionScatter {
+				s.chart = nil
+				a.gridScatterView(c.Part("scatter"), g, bounds.Height, spec.Width)
+				return
+			}
+			s.scatter = nil
+			if s.pane == gridSelectionBars {
 				a.gridAggregateDistribution(c.Part("distribution"), s, bounds.Height)
 				return
 			}
@@ -86,7 +112,7 @@ func (a *App) scienceGridAggregate(c ui.C, g *scienceGrid) {
 		})
 	})
 	if !s.open {
-		s.distribution, s.chart = false, nil
+		s.pane, s.chart, s.scatter = gridSelectionSummary, nil, nil
 	}
 }
 

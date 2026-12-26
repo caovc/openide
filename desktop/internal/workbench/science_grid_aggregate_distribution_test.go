@@ -194,7 +194,7 @@ func TestScienceGridAggregateDistributionUI(t *testing.T) {
 			}
 			click("desktop.science.grid.aggregate.open")
 			s := &g.aggregate
-			if !s.open || s.distribution || s.chart != nil {
+			if !s.open || s.pane != gridSelectionSummary || s.chart != nil {
 				t.Fatal("unexpected initial chart")
 			}
 			tab := gridScrollHit(t, d, label(gridSelectionDistribution))
@@ -204,7 +204,7 @@ func TestScienceGridAggregateDistributionUI(t *testing.T) {
 			click(gridSelectionDistribution)
 			checkSelectionBars(t, s.chart, "1", "1", "0", "1", "1")
 			key(gfx.KeyLeft)
-			if s.distribution || s.chart != nil || !gridScrollHit(t, d, label(gridSelectionMetrics)).Selected {
+			if s.pane != gridSelectionSummary || s.chart != nil || !gridScrollHit(t, d, label(gridSelectionMetrics)).Selected {
 				t.Fatal("keyboard did not return to metrics or clear the chart")
 			}
 			key(gfx.KeyRight)
@@ -226,7 +226,7 @@ func TestScienceGridAggregateDistributionUI(t *testing.T) {
 				t.Fatal("SAS blank cells entered the frequency denominator")
 			}
 			key(gfx.KeyEscape)
-			if s.open || s.chart != nil || s.distribution || g.selected.Len() != 4 || g.active != 3 || len(f.sent) != 0 {
+			if s.open || s.chart != nil || s.pane != gridSelectionSummary || g.selected.Len() != 4 || g.active != 3 || len(f.sent) != 0 {
 				t.Fatal("closing the distribution changed the selection or retained the chart")
 			}
 		})

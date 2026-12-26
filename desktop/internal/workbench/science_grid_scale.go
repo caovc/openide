@@ -30,14 +30,20 @@ func (s *gridColorScale) level(raw *string) float32 {
 	if !ok || v < s.minimum || v > s.maximum {
 		return -1
 	}
-	if s.minimum == s.maximum {
+	return gridNumericPosition(v, s.minimum, s.maximum)
+}
+
+// Both a heat map and a scatter plot can span both ends of binary64.
+// Center constants and halve first when the full range would overflow.
+func gridNumericPosition(v, minimum, maximum float64) float32 {
+	if minimum == maximum {
 		return 0.5
 	}
-	span := s.maximum - s.minimum
+	span := maximum - minimum
 	if math.IsInf(span, 0) {
-		return float32((v/2 - s.minimum/2) / (s.maximum/2 - s.minimum/2))
+		return float32((v/2 - minimum/2) / (maximum/2 - minimum/2))
 	}
-	return float32((v - s.minimum) / span)
+	return float32((v - minimum) / span)
 }
 
 // Rebuild at page acceptance, never while drawing. Moving horizontally
