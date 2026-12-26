@@ -81,3 +81,26 @@ func TestScienceRSetupCancel(t *testing.T) {
 		t.Fatal("cancellation lost the retry or started a console")
 	}
 }
+
+func TestScienceRSetupAfterPublication(t *testing.T) {
+	for _, cancel := range []bool{false, true} {
+		target := new(datasession.JSONLiteTarget)
+		run := &scienceRSetup{stopping: cancel}
+		s := scienceState{setup: run, busy: true, rSingle: rSessionRecord{failure: "missing", dependency: target}}
+		apply, valid := s.finishSetup(run, target, nil, func() bool {
+			if s.setup != nil || s.busy || s.rSingle.dependency != target {
+				t.Fatal("lost the current target before validation")
+			}
+			return false
+		})
+		if apply == cancel || valid || s.rSingle.dependency != nil || s.rSingle.failure != "" || s.client != nil {
+			t.Fatal("published package still requires setup or caused a restart")
+		}
+		other := new(datasession.JSONLiteTarget)
+		s.rSingle.dependency = other
+		s.finishSetup(run, target, nil, func() bool { t.Fatal("applied stale setup"); return true })
+		if s.rSingle.dependency != other {
+			t.Fatal("cleared another console")
+		}
+	}
+}

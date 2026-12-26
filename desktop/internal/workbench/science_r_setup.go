@@ -24,6 +24,21 @@ func (r *scienceRSetup) stop() {
 	}
 }
 
+// A confirmation can expire between publication and applying the result
+// on the window thread. Keep the restart conditional, but never offer a
+// second installation of an already published package.
+func (s *scienceState) finishSetup(setup *scienceRSetup, target *datasession.JSONLiteTarget, err error, current func() bool) (bool, bool) {
+	if s.setup != setup {
+		return false, false
+	}
+	s.busy, s.setup = false, nil
+	valid := current()
+	if rec := s.activeRRecord(); err == nil && rec.dependency == target {
+		rec.dependency, rec.failure = nil, ""
+	}
+	return !setup.stopping, valid
+}
+
 func (a *App) scienceSetupStrip(c ui.C, p *project) {
 	s, lang := &p.science, a.language()
 	target := s.activeRRecord().dependency
@@ -130,14 +145,11 @@ func (a *App) confirmRSetup(p *project, target *datasession.JSONLiteTarget) {
 			setup.cancel = a.background(p, 6*time.Minute, func(ctx context.Context) func(*App) {
 				err := target.Install(ctx, mirror, resolve)
 				return func(a *App) {
-					if s.setup != setup {
+					apply, valid := s.finishSetup(setup, target, err, func() bool { return current(a) })
+					if !apply {
 						return
 					}
-					s.busy, s.setup = false, nil
-					if setup.stopping {
-						return
-					}
-					if !current(a) {
+					if !valid {
 						changed(a)
 						return
 					}
