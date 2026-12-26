@@ -24,6 +24,7 @@ type gridDrillLevel struct {
 	kind, name           string
 	offset, columnOffset int
 	selected             int
+	record               *gridRecordRead // only the root of an off-window record drill
 }
 
 type gridDrill struct {
@@ -79,6 +80,27 @@ func (a *App) openGridDrill(g *scienceGrid, level gridDrillLevel, send func(data
 
 func (d *gridDrill) current() *gridDrillLevel { return &d.levels[len(d.levels)-1] }
 
+func (d *gridDrill) sourceToken() string {
+	if r := d.levels[0].record; r != nil {
+		return r.drillToken
+	}
+	return d.page.DrillToken
+}
+
+func (d *gridDrill) sourceCurrent(g *scienceGrid) bool {
+	if g.stale || g.page == nil || g.page.Stale || d.page != g.page || len(d.levels) == 0 {
+		return false
+	}
+	root := d.levels[0]
+	r := root.record
+	if r == nil {
+		return true
+	}
+	return r.verified && g.recordReadCurrent(r) && r.client == d.client && r.drillToken != "" &&
+		(g.page.DrillToken == "" || r.drillToken == g.page.DrillToken) &&
+		root.step.Row == r.sourceRow && root.step.Column == r.number
+}
+
 func (d *gridDrill) request() datasession.Request {
 	d.serial = nextGridDrill.Add(1)
 	d.answer, d.targets, d.failed = nil, nil, false
@@ -88,7 +110,7 @@ func (d *gridDrill) request() datasession.Request {
 	}
 	last := d.current()
 	return datasession.Request{
-		Op: "tableDrill", Name: d.page.Name, DrillToken: d.page.DrillToken, DrillPath: path,
+		Op: "tableDrill", Name: d.page.Name, DrillToken: d.sourceToken(), DrillPath: path,
 		Limit: gridDrillRows, ColumnLimit: d.columnLimit, Offset: last.offset, ColumnOffset: last.columnOffset,
 		DrillSerial: d.serial, StableOnly: true, Silent: true,
 	}
@@ -145,9 +167,9 @@ func (a *App) pendingGridDrill(p *project, tab *scienceTableTab, req datasession
 	}
 	g := &tab.grid
 	d := g.drill
-	if d == nil || !d.open || d.serial == 0 || req.DrillSerial != d.serial || g.stale || d.page == nil ||
-		d.page != g.page || g.page != tab.page || g.page.Stale || !d.session(p) ||
-		g.page.Name != req.Name || g.page.DrillToken != req.DrillToken || len(req.DrillPath) != len(d.levels) {
+	if d == nil || !d.open || d.serial == 0 || req.DrillSerial != d.serial || !d.sourceCurrent(g) ||
+		g.page != tab.page || !d.session(p) || g.page.Name != req.Name ||
+		d.sourceToken() != req.DrillToken || len(req.DrillPath) != len(d.levels) {
 		return nil
 	}
 	for i, level := range d.levels {

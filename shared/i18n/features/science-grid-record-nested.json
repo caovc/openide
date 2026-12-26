@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.recordRead.loadSummary", "description": "Read a nested field outside the current window for one verified source row", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.recordRead.summaryHint", "description": "Explain when a nested record field can be opened", "platforms": ["desktop"]}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.recordRead.loadSummary": "Load summary",
+      "desktop.science.grid.recordRead.summaryHint": "Read the summary for this record. If the session supports it, you can then open the nested value."
+    },
+    "zh-CN": {
+      "desktop.science.grid.recordRead.loadSummary": "读取摘要",
+      "desktop.science.grid.recordRead.summaryHint": "读取这条记录的摘要。如果会话支持，还可以打开其中的嵌套值。"
+    }
+  }
+}

@@ -6,6 +6,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -18,6 +19,7 @@ func (a *App) sendGridRecord(p *project, tab *scienceTableTab, req datasession.R
 		return
 	}
 	if a.project == p && !p.science.busy && r.client == p.science.client && p.trust.allowed() &&
+		(!r.field.Nested || p.science.active() == &integrations.R) &&
 		p.science.tables.open[tab.member] == tab && tab.page == g.page && g.recordReadCurrent(r) {
 		a.sendScienceTo(p, req, tab)
 		if p.science.busy {
@@ -31,24 +33,46 @@ func (a *App) gridRecordValue(c ui.C, g *scienceGrid, field gridRecordField, sub
 	lang, r := g.language, g.detail.read
 	if r != nil && r.verified {
 		name := recordColumnName(lang, field.Column, field.Number)
+		text := r.displayText()
 		a.recordFieldHeading(c, field.Column, field.Number, func() {
-			if r.value != nil {
-				if _, clicked := a.toolIconButton(c.Part("copy-record"), i18n.Shared(lang, "desktop.scienceGrid.copyCell"), icons.Copy, false, false); clicked {
-					a.copyMenuText(*r.value)
+			if text != nil {
+				label := gridCopyCellLabel(lang, field.Column.Nested)
+				if r.structure != "" {
+					label = i18n.Shared(lang, "desktop.science.grid.copyStructure")
+				}
+				if _, clicked := a.toolIconButton(c.Part("copy-record"), label, icons.Copy, false, false); clicked {
+					a.copyMenuText(*text)
 				}
 			}
 		})
 		scope := i18n.SharedFormat(lang, "desktop.science.grid.recordRead.scope", map[string]string{"row": strconv.Itoa(g.page.Offset + r.row + 1), "column": strconv.Itoa(r.number)})
 		ui.Text(c, scope).PadX(8).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
-		if r.value == nil || *r.value == "" {
-			text := i18n.Shared(lang, "desktop.scienceGrid.missingValue")
-			if r.value != nil {
-				text = i18n.Shared(lang, "desktop.scienceGrid.emptyString")
+		if text == nil || *text == "" {
+			status := i18n.Shared(lang, "desktop.scienceGrid.missingValue")
+			if text != nil {
+				status = i18n.Shared(lang, "desktop.scienceGrid.emptyString")
 			}
-			ui.Text(c, text).PadX(8).FillWidth().Color(a.colors.Subtle)
+			ui.Text(c, status).PadX(8).FillWidth().Color(a.colors.Subtle)
 			return
 		}
-		a.gridPagedText(c, &r.gridTextPage, *r.value, name, nil)
+		if field.Column.Nested {
+			status := i18n.Shared(lang, "desktop.science.grid.preview.summary")
+			if r.structure != "" {
+				status = i18n.Shared(lang, "desktop.science.grid.structure")
+			}
+			ui.Text(c, status).PadX(8).FillWidth().Shrink(0).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
+			if r.drillToken != "" && a.project != nil && a.project.science.active() == &integrations.R {
+				label := i18n.Shared(lang, "desktop.science.grid.drill.open")
+				if a.gridOverviewAction(c.Part("open-source"), label, icons.ListTree, icons.ChevronRight, busy || g.scrollPending()) {
+					level := gridDrillLevel{
+						step: datasession.DrillStep{Row: r.sourceRow, Column: r.number},
+						kind: r.drillKind, name: r.field.Name, record: r,
+					}
+					a.openGridDrill(g, level, send)
+				}
+			}
+		}
+		a.gridPagedText(c, &r.gridTextPage, *text, name, nil)
 		return
 	}
 	a.recordFieldHeading(c, field.Column, field.Number, nil)
@@ -60,20 +84,25 @@ func (a *App) gridRecordValue(c ui.C, g *scienceGrid, field gridRecordField, sub
 		return
 	}
 	message := i18n.Shared(lang, "desktop.science.grid.record.unloaded")
+	blocked := field.Column.Nested && (a.project == nil || a.project.science.active() != &integrations.R || g.recordSourceRow(g.currentRow()) == 0)
 	if r != nil && r.failed {
 		message = i18n.Shared(lang, "desktop.science.grid.recordRead.failed")
-	} else if r != nil || field.Column.Nested {
+	} else if r != nil || blocked {
 		message = i18n.Shared(lang, "desktop.science.grid.recordRead.unverified")
 	}
 	ui.Wrap(c, message).PadX(8).FillWidth().Shrink(0).Color(a.colors.Subtle)
-	if a.project == nil || a.project.science.client == nil || field.Column.Nested || r != nil && !r.failed {
+	if a.project == nil || a.project.science.client == nil || blocked || r != nil && !r.failed {
 		return
 	}
 	disabled := busy || g.stale || g.page.Stale || g.scrollPending() || g.catalog.token != 0
 	label := i18n.Shared(lang, "desktop.science.grid.recordRead.load")
+	hint := i18n.Shared(lang, "desktop.science.grid.recordRead.hint")
+	if field.Column.Nested {
+		label = i18n.Shared(lang, "desktop.science.grid.recordRead.loadSummary")
+		hint = i18n.Shared(lang, "desktop.science.grid.recordRead.summaryHint")
+	}
 	ui.Row(c.Part("fetch")).FillWidth().Height(32).PadX(8).Items(ui.Center).Children(func() {
-		clicked := ui.Button(c.Part("read"), label).Outline().Small().Icon(icons.Search).Disabled(disabled).
-			Tooltip(i18n.Shared(lang, "desktop.science.grid.recordRead.hint")).Clicked()
+		clicked := ui.Button(c.Part("read"), label).Outline().Small().Icon(icons.Search).Disabled(disabled).Tooltip(hint).Clicked()
 		if disabled || !clicked && !submitted {
 			return
 		}

@@ -17,13 +17,40 @@ type gridRecordRead struct {
 	search           string
 	field            datasession.Column
 	value            *string
+	structure        string
+	drillToken       string
+	drillKind        string
+	sourceRow        int
 	verified, failed bool
+}
+
+func (r *gridRecordRead) displayText() *string {
+	if r.structure != "" {
+		return &r.structure
+	}
+	return r.value
+}
+
+// Nested fields cannot be verified by projecting them alongside anonymous
+// records. A child path must address a source row, never a result offset.
+func (g *scienceGrid) recordSourceRow(row int) int {
+	page := g.page
+	if page == nil || page.PreviewID != "" || row < 0 || row >= len(page.Rows) || len(page.SourceRows) != len(page.Rows) {
+		return 0
+	}
+	source := page.SourceRows[row]
+	if source < 1 || page.SourceTotal != nil && source > *page.SourceTotal {
+		return 0
+	}
+	return source
 }
 
 func (g *scienceGrid) recordReadCurrent(r *gridRecordRead) bool {
 	d := &g.detail
 	return r != nil && d.read == r && g.inspecting && d.outside && !g.stale &&
-		g.page == r.page && !r.page.Stale && g.currentRow() == r.row && d.outsideNumber == r.number && d.search.Text() == r.search
+		g.page == r.page && !r.page.Stale && g.currentRow() == r.row && d.outsideNumber == r.number && d.search.Text() == r.search &&
+		r.number > 0 && r.number <= len(g.catalog.columns) && r.field == g.catalog.columns[r.number-1] &&
+		(!r.field.Nested || r.sourceRow == g.recordSourceRow(r.row))
 }
 
 // Providers without source-row identities can return the requested value
@@ -71,7 +98,10 @@ func (g *scienceGrid) recordReadRequest(client *datasession.Client) (datasession
 	read := &gridRecordRead{page: page, client: client, row: row, number: n, search: d.search.Text(), field: g.catalog.columns[n-1]}
 	d.read = read
 	if read.field.Nested {
-		return datasession.Request{}, false
+		read.sourceRow = g.recordSourceRow(row)
+		if read.sourceRow == 0 {
+			return datasession.Request{}, false
+		}
 	}
 	base := g.request
 	req := datasession.Request{
@@ -123,12 +153,11 @@ func (g *scienceGrid) receiveRecordRead(read *gridRecordRead, req datasession.Re
 		next.Name != old.Name || next.PreviewID != old.PreviewID || next.Stale || next.Total != old.Total ||
 		next.QueryVersion != old.QueryVersion || len(next.RejectedColumns) > 0 || next.Offset != old.Offset+read.row ||
 		len(next.Rows) != 1 || len(next.Rows[0]) != len(next.Columns) || !gridCatalogRowNames(old, next) ||
-		(old.SourceTotal == nil) != (next.SourceTotal == nil) || old.SourceTotal != nil && *old.SourceTotal != *next.SourceTotal ||
-		g.catalog.columns[read.number-1] != read.field {
+		(old.SourceTotal == nil) != (next.SourceTotal == nil) || old.SourceTotal != nil && *old.SourceTotal != *next.SourceTotal {
 		return
 	}
 	if len(old.SourceRows) == 0 && len(old.RowNames) == 0 {
-		if next.PinVersion != 1 || next.ColumnOffset != old.ColumnOffset || !slices.Equal(old.Columns, next.Columns) ||
+		if read.field.Nested || next.PinVersion != 1 || next.ColumnOffset != old.ColumnOffset || !slices.Equal(old.Columns, next.Columns) ||
 			!slices.EqualFunc(old.Rows[read.row], next.Rows[0], gridResultCellEqual) || len(next.PinColumns) != 1 {
 			return
 		}
@@ -141,10 +170,28 @@ func (g *scienceGrid) receiveRecordRead(read *gridRecordRead, req datasession.Re
 		if next.ColumnOffset != read.number-1 || len(next.Columns) != 1 || next.Columns[0] != read.field {
 			return
 		}
+		if read.field.Nested {
+			// The first nested column may be outside the main window. Keep
+			// the token specific to this read and leave the page untouched.
+			if read.sourceRow == 0 || len(next.SourceRows) != 1 || next.SourceRows[0] != read.sourceRow ||
+				old.DrillToken != "" && old.DrillToken != next.DrillToken || len(next.CellDetails) > 1 {
+				return
+			}
+			if len(next.CellDetails) == 1 {
+				detail := next.CellDetails[0]
+				if detail.Row != 1 || detail.Column != 1 || next.Rows[0][0] == nil {
+					return
+				}
+				read.structure = detail.Text
+				if next.DrillToken != "" && gridDrillKind(detail.DrillKind) {
+					read.drillToken, read.drillKind = next.DrillToken, detail.DrillKind
+				}
+			}
+		}
 		read.value = next.Rows[0][0]
 	}
 	read.verified = true
-	if read.value != nil && *read.value != "" {
-		read.load(*read.value, 0)
+	if text := read.displayText(); text != nil && *text != "" {
+		read.load(*text, 0)
 	}
 }

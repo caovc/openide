@@ -217,7 +217,7 @@ func (a *App) scienceGridDrill(c ui.C, g *scienceGrid, busy bool, send func(data
 	if d == nil {
 		return
 	}
-	if !d.open || !d.session(a.project) || g.stale || g.page == nil || g.page.Stale || d.page != g.page {
+	if !d.open || !d.session(a.project) || !d.sourceCurrent(g) {
 		g.drill = nil
 		return
 	}
