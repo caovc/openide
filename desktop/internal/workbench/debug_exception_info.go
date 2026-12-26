@@ -24,7 +24,7 @@ func (a *App) debugExceptionInfo(c ui.C, p *project) {
 	}
 	if d.showingRCondition() {
 		a.debugRCondition(c.Part("r-condition"), p)
-	} else if d.showingException() && (d.exceptionStop.Description != "" || d.negotiatedArkConditionInfo()) {
+	} else if d.showingException() && d.exceptionStop.Description != "" {
 		// This text is the adapter's condition, not an error in the session.
 		ui.Text(c, d.exceptionStop.Description).FillWidth().Shrink(0).PadX(8).LineHeight(debugRowHeight).
 			FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Warning).Ellipsis().EllipsisTooltip(true)
@@ -155,11 +155,19 @@ func (a *App) debugRCondition(c ui.C, p *project) {
 			}
 		}
 	}
+	spec := ui.ModalSpec{Width: 576}
 	heading := title
 	if dialog.class != "" {
 		heading = i18n.SharedFormat(lang, "desktop.science.debug.conditionClass", map[string]string{"name": dialog.class})
+		// The modal title is one unwrapped line next to the close button.
+		// A long class fits in the wrapping description below it instead.
+		m := a.theme.Metrics
+		width := min(spec.Width, c.Bounds().Width-2*m.PadSurface) - 2*(m.PadSurface+m.GapItem) - m.ControlHeight
+		if c.Canvas().TextWidthWeight(heading, m.FontSizeM+2, gfx.WeightMedium) > width {
+			heading, spec.Description = title, dialog.class
+		}
 	}
-	ui.Modal(c.Part("condition-dialog"), &dialog.open, heading, ui.ModalSpec{Width: 576}, func() {
+	ui.Modal(c.Part("condition-dialog"), &dialog.open, heading, spec, func() {
 		source := dialog.source != nil && p.trust.allowed()
 		height := c.Bounds().Height - 160
 		if source {

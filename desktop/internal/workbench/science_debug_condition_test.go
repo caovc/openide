@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
@@ -136,6 +137,17 @@ func TestDebugRConditionClassIsOptionalAndBoundToTheDialog(t *testing.T) {
 		}
 		h.key(gfx.KeyEscape)
 	}
+	long := strings.Repeat("W", 128)
+	reply(request(), long, message)
+	if !h.shows(long) {
+		t.Fatal("a long class was cut off")
+	}
+	for _, label := range h.driver.Snapshot().Labels {
+		if strings.Contains(label.Value, long) {
+			t.Fatal("the long class occupied one line across the close button")
+		}
+	}
+	h.key(gfx.KeyEscape)
 	d.exceptionStop.Description = ""
 	reply(request(), "simpleWarning", "")
 	if d.conditionDialog.class != "simpleWarning" {
