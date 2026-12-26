@@ -65,11 +65,16 @@ func TestDebugRInlineBlockExplainsOnlyAnActualRejection(t *testing.T) {
 	check("not executable")
 	report(false, debugArkClosingBrace, &bound)
 	check(debugArkClosingBrace)
-	report(true, "", &requested)
 	report(false, debugArkClosingBrace, &requested)
 	report(false, debugArkClosingBrace, &requested)
 	check(debugArkClosingBrace + "\n" + hint)
-	if strings.Count(strings.Join(d.output, "\n"), hint) != 1 || session.bindings.reports[doc.path][requested].Message != debugArkClosingBrace {
+	report(false, debugArkClosingBrace, &bound)
+	check(debugArkClosingBrace)
+	report(false, debugArkClosingBrace, nil)
+	check(debugArkClosingBrace + "\n" + hint)
+	console := strings.Join(d.output, "\n")
+	if strings.Count(console, hint) != 1 || strings.Count(console, debugArkClosingBrace) != 1 ||
+		session.bindings.reports[doc.path][requested].Message != debugArkClosingBrace {
 		t.Fatal("lost Ark's reason or repeated its guidance")
 	}
 	report(true, "", &requested)

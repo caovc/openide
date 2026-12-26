@@ -20,9 +20,6 @@ func (a *App) explainRBreakpointRejection(p *project, s *debugSession, report *c
 		return
 	}
 	path, line := report.SourcePath, *report.RequestedLine
-	if report.Line != nil && *report.Line != line {
-		return
-	}
 	doc := p.docs.byPath(path)
 	if scienceSource(p, doc) != &integrations.R || doc.scratch || doc.large || doc.dirty() || doc.saving || doc.conflicted || doc.conflictMissing || doc.checkFailed {
 		return
@@ -36,8 +33,10 @@ func (a *App) explainRBreakpointRejection(p *project, s *debugSession, report *c
 	if s.bindings.inlineBrace[path] == nil {
 		s.bindings.inlineBrace[path] = make(map[int64]bool)
 	}
+	if _, shown := s.bindings.inlineBrace[path][line]; !shown {
+		p.debug.addOutput(i18n.Shared(a.language(), "desktop.science.debug.inlineBrace"))
+	}
 	s.bindings.inlineBrace[path][line] = true
-	p.debug.addOutput(i18n.Shared(a.language(), "desktop.science.debug.inlineBrace"))
 }
 
 // Check the prefix for multiline strings. Bound the cost on the UI

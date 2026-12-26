@@ -20,7 +20,8 @@ import (
 type debugBreakpointStatus struct {
 	reports map[string]map[int64]core.DebugBreakpoint
 	scripts map[string]debugScriptVersion
-	// Keep guidance separate from the adapter's original message.
+	// Presence means the console already showed guidance for this
+	// refusal. The value says whether it still fits the reported line.
 	inlineBrace map[string]map[int64]bool
 }
 
@@ -207,7 +208,7 @@ func (p *project) debugBreakpointFile(path string, counts map[string]int) string
 
 // Core associates each asynchronous adapter report with its source request.
 // Ignore unrelated kinds of breakpoint and lines the user has since removed.
-// Report whether the console received a new refusal for this line.
+// Report whether the refusal needs its line-specific guidance checked.
 func (s *debugSession) reportBreakpoint(p *project, report *core.DebugBreakpoint) bool {
 	if report == nil || report.RequestedLine == nil || report.SourcePath == "" || p.debug.muted {
 		return false
@@ -231,15 +232,24 @@ func (s *debugSession) reportBreakpoint(p *project, report *core.DebugBreakpoint
 	b := *report
 	b.Message = strings.TrimSpace(b.Message)
 	previous := byLine[line]
-	rejected := !b.Verified && b.Message != "" && (previous.Verified || b.Message != previous.Message)
-	if b.Verified || b.Message == "" || rejected {
+	rejected := !b.Verified && b.Message != ""
+	fresh := previous.Verified || b.Message != previous.Message
+	if !rejected || fresh {
 		delete(s.bindings.inlineBrace[path], line)
 	}
-	if rejected {
+	if rejected && fresh {
 		p.debug.addOutput(p.debugBreakpointFile(path, nil) + ":" + strconv.FormatInt(line, 10) + "  " + b.Message)
 	}
 	byLine[line] = b
-	return rejected
+	// Ark can repeat the refusal while changing only the bound line.
+	// An omitted line refers to the requested position.
+	if b.Line != nil && *b.Line != line {
+		if s.bindings.inlineBrace[path][line] {
+			s.bindings.inlineBrace[path][line] = false
+		}
+		return false
+	}
+	return rejected && (fresh || previous.Line != nil && *previous.Line != line)
 }
 
 func debugBreakpointMark(b core.DebugBreakpoint) editorview.BreakpointStatus {
