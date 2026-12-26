@@ -14,8 +14,10 @@ import (
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/editorview"
 	"github.com/caovc/openide/desktop/internal/pluginstate"
+	"github.com/caovc/openide/desktop/internal/shortcuts"
 	"github.com/caovc/openide/desktop/internal/store"
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/headless"
 )
 
@@ -89,6 +91,44 @@ func scienceArkHarness(t *testing.T, bundled bool) (*harness, *headless.Session)
 	}
 	h.open(root)
 	return h, window
+}
+
+func TestVisualScienceDebugRStartCommand(t *testing.T) {
+	h, _ := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	doc := openAgentContextFile(t, h, "command.R", "probe <- function() {\n  x <- 41\n  x + 1\n}\nprobe()\n")
+	a.chooseTitleConfiguration(p, "")
+	a.settings.Keymap = shortcuts.Overrides{"debug.start": {"f5"}}
+	a.toggleBreakpointAt(p, doc.path, 3)
+	a.focusDocument(doc.id)
+	a.invalidator.Invalidate()
+	awaitStateWithin(t, h, 30*time.Second, "the focused R script", func() bool {
+		server, ok := a.semanticServer(doc)
+		return ok && server.isReady() && doc.sync.opened && a.focusedDocument(h.driver.Snapshot().Focused) == doc.view
+	})
+	d := &p.debug
+	for _, action := range []string{"F5", "Run menu"} {
+		if action == "F5" {
+			h.key(gfx.KeyF5)
+		} else {
+			a.runCommand(desktopMenuCommand(t, a, "debug.start"), surfaceMenu)
+		}
+		if !d.loading && !a.chrome.isOpen(catalogIndex[itemDebug]) {
+			t.Fatalf("%s did not open Debug (loaded=%t, loading=%t, failure=%q)", action, d.loaded, d.loading, d.failure)
+		}
+		awaitStateWithin(t, h, 30*time.Second, action+" stopped in command.R", func() bool {
+			if d.failure != "" {
+				t.Fatal(d.failure)
+			}
+			return d.hasLocalFrame() && d.frames[d.vars.frame].SourcePath == doc.path && d.frames[d.vars.frame].Line == 3
+		})
+		if !a.chrome.isOpen(catalogIndex[itemDebug]) {
+			t.Fatal("the command left the paused frame hidden")
+		}
+		a.continueDebug(p)
+		awaitStateWithin(t, h, 30*time.Second, action+" normal exit", func() bool { return d.activeSession() == nil })
+	}
 }
 
 // Exercise the same packaged plugin and native Debug surface as the desktop.

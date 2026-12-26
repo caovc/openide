@@ -449,6 +449,18 @@ func (a *App) pluginSemanticsTrigger(event gfx.KeyEvent, p *project, d *document
 	}
 	id := a.settings.Keymap.WorkbenchAction(chord)
 	if id == "" {
+		// A focused text control receives plain and Shift+function keys
+		// before window shortcuts. Honor an explicit Debug binding here,
+		// keeping session controls and existing editor actions above it.
+		if event.Key >= gfx.KeyF1 && event.Key <= gfx.KeyF12 && event.Modifiers&^gfx.ModifierShift == 0 &&
+			p != nil && p == a.project && !p.standalone && p.selectedDocument(p.docs.group) == d {
+			if action, found := shortcuts.Find("debug.start"); found && slices.Contains(a.settings.Keymap.Effective(action), chord) {
+				if !event.Repeat {
+					a.runShortcut(action.ID, d.caretView(), nil)
+				}
+				return gfx.EventResult{Handled: true, Repaint: true}, true
+			}
+		}
 		return gfx.EventResult{}, false
 	}
 	if shortcuts.IsDebugControl(id) {

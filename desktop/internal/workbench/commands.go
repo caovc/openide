@@ -263,7 +263,19 @@ func (a *App) commands() []command {
 	})
 
 	add("run.selected", t.GroupRun, t.Run, "", true, func() { a.runSelectedBuildTask(p) })
-	add("debug.start", t.GroupRun, t.Debug, "", true, func() { a.startDebug(p) })
+	add("debug.start", t.GroupRun, t.Debug, "", true, func() {
+		if a.project != p || a.closingProject || p.debug.activeSession() != nil || p.debug.preparing {
+			return
+		}
+		// The Run menu and a bound Debug key can be used before the
+		// adapter picker has ever been opened. For a current R script,
+		// wait for its own adapter just like the editor's Debug action.
+		if doc := p.selectedDocument(p.docs.group); p.titleConfiguration() == nil && canDebugScienceFile(p, doc) {
+			a.debugScienceFile(p, doc)
+			return
+		}
+		a.startDebug(p)
+	})
 	add("debug.toggleBreakpoint", t.GroupRun, t.ToggleBreakpoint, "", true, func() { a.toggleBreakpoint(p) })
 	list = append(list, a.keymapCommands(p)...)
 

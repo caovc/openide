@@ -11,7 +11,121 @@ import (
 	"github.com/caovc/openide/desktop/internal/editorview"
 	"github.com/caovc/openide/desktop/internal/pluginservice"
 	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/gfx"
 )
+
+func TestScienceDebugCommandLoadsAdaptersBeforeStartingR(t *testing.T) {
+	h := debugHarness(t)
+	h.open(t.TempDir())
+	a, p := h.app, h.app.project
+	script := openAgentContextFile(t, h, "model.R", "print(1)\n")
+	a.chooseTitleConfiguration(p, "")
+	a.focusDocument(script.id)
+	importWorkbenchKeys(t, h, `<keymap name="Custom"><action id="Debug"><keyboard-shortcut first-keystroke="F5"/></action></keymap>`)
+	if a.focusedDocument(h.driver.Snapshot().Focused) != script.view {
+		t.Fatal("expected the imported shortcut to run in the source editor")
+	}
+	if p.debug.loaded || p.debug.loading || len(p.debug.adapters) != 0 {
+		t.Fatal("the fixture must start before the adapter picker has opened")
+	}
+	h.key(gfx.KeyF5)
+	h.settleChain()
+	if !a.chrome.isOpen(catalogIndex[itemDebug]) || !p.debug.loaded || len(p.debug.adapters) != 1 ||
+		p.debug.failure != h.shared("desktop.science.debugMissing") || p.debug.activeSession() != nil {
+		t.Fatalf("Debug after F5: panel=%t loaded=%t adapters=%d failure=%q active=%t",
+			a.chrome.isOpen(catalogIndex[itemDebug]), p.debug.loaded, len(p.debug.adapters), p.debug.failure, p.debug.activeSession() != nil)
+	}
+}
+
+func TestScienceDebugCommandFollowsTheBoundFunctionKey(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	a, p := h.app, h.app.project
+	script := openAgentContextFile(t, h, "model.R", "print(1)\n")
+	note := openAgentContextFile(t, h, "notes.txt", "text\n")
+	p.debug.loaded = true
+	p.debug.adapters = []debugAdapter{{Declaration: pluginservice.DebugAdapterDeclaration{
+		AdapterID: "other", Requests: []string{"attach"},
+	}}}
+	p.runConfigs.list = []core.RunConfiguration{{ID: "app", Name: "Run app"}}
+	check := func(doc *document, config, want string) {
+		t.Helper()
+		a.selectDocument(p, doc.id)
+		a.chooseTitleConfiguration(p, config)
+		a.focusDocument(doc.id)
+		h.settle()
+		p.debug.failure = ""
+		h.key(gfx.KeyF5)
+		if p.debug.failure != "" {
+			t.Fatal("an unbound Debug key started an adapter")
+		}
+		if err := h.driver.Key(gfx.KeyF5, gfx.ModifierShift); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		if p.debug.failure != want || p.debug.preparing || p.debug.activeSession() != nil {
+			t.Fatalf("Shift+F5 reported %q, want %q", p.debug.failure, want)
+		}
+	}
+	importWorkbenchKeys(t, h, `<keymap name="Custom"><action id="Debug"><keyboard-shortcut first-keystroke="shift F5"/></action></keymap>`)
+	check(script, "app", a.text.Debug.AttachInvalid)
+	check(script, "", h.shared("desktop.science.debugMissing"))
+	check(note, "", a.text.Debug.AttachInvalid)
+}
+
+func TestScienceDebugCommandPreservesOtherTargets(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	a, p := h.app, h.app.project
+	openAgentContextFile(t, h, "model.R", "print(1)\n")
+	p.debug.loaded = true
+	p.debug.adapters = []debugAdapter{{Declaration: pluginservice.DebugAdapterDeclaration{
+		AdapterID: "other", Requests: []string{"attach"},
+	}}}
+	p.runConfigs.list = []core.RunConfiguration{{ID: "app", Name: "Run app"}}
+	a.chooseTitleConfiguration(p, "app")
+	check := func(want string) {
+		t.Helper()
+		p.debug.failure = ""
+		a.runCommand(desktopMenuCommand(t, a, "debug.start"), surfaceMenu)
+		if p.debug.failure != want || p.debug.preparing || p.debug.activeSession() != nil {
+			t.Fatalf("Debug reported %q, want %q", p.debug.failure, want)
+		}
+	}
+	// A selected configuration retains the generic adapter path. Only
+	// Current File should demand the R adapter.
+	check(a.text.Debug.AttachInvalid)
+	a.chooseTitleConfiguration(p, "")
+	check(h.shared("desktop.science.debugMissing"))
+	openAgentContextFile(t, h, "notes.txt", "text\n")
+	check(a.text.Debug.AttachInvalid)
+}
+
+func TestScienceDebugCommandWaitsForTheSameScriptAndTrust(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	a, p := h.app, h.app.project
+	note := openAgentContextFile(t, h, "notes.txt", "text\n")
+	script := openAgentContextFile(t, h, "model.R", "print(1)\n")
+	for _, change := range []string{"tab", "trust"} {
+		a.selectDocument(p, script.id)
+		p.debug.loading, p.debug.loaded = true, false
+		a.runCommand(desktopMenuCommand(t, a, "debug.start"), surfaceMenu)
+		if len(p.debug.afterLoad) != 1 {
+			t.Fatal("the command did not wait for the R adapter")
+		}
+		if change == "tab" {
+			a.selectDocument(p, note.id)
+		} else {
+			a.applyProjectTrust(p, false)
+			a.applyProjectTrust(p, true)
+		}
+		a.finishDebugAdapters(p, nil, nil)
+		if p.debug.failure != "" || p.debug.preparing || p.debug.activeSession() != nil {
+			t.Fatalf("the command survived a change of %s", change)
+		}
+	}
+}
 
 func TestScienceDebugScriptResolvesBothWorkspaceAndSource(t *testing.T) {
 	scienceDebugScript := func(root, script string) bool { return resolveScienceDebugScript(root, script) != nil }
