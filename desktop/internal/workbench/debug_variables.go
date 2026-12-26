@@ -89,6 +89,7 @@ type debugVariableEdit struct {
 type debugVariables struct {
 	// frame is the selected index into debugState.frames.
 	frame      int
+	table      *debugRTable
 	scopes     []*debugVarNode
 	evaluation *debugVarNode
 	loading    bool
@@ -159,6 +160,7 @@ func (v *debugVariables) cancelResultReads(owner *debugWatchEntry) {
 // A new frame can reuse a reference from the same stop. Keep operation IDs
 // unique, including when the user switches back before the first reply.
 func (v *debugVariables) reset() {
+	v.closeRTable()
 	v.cancelSource()
 	v.discardSelectionRequests()
 	for id, op := range v.pending {
@@ -173,6 +175,7 @@ func (v *debugVariables) reset() {
 }
 
 func (v *debugVariables) cancelPending() {
+	v.closeRTable()
 	v.cancelSource()
 	v.discardSelectionRequests()
 	for id := range v.pending {

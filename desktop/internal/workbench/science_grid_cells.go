@@ -405,7 +405,7 @@ func (g *scienceGrid) followTableRows() {
 	s.row = row
 }
 
-func (a *App) gridSelectionInput(c ui.C, g *scienceGrid, table ui.Box, frozen gfx.Scope) {
+func (a *App) gridSelectionInput(c ui.C, g *scienceGrid, grid, table ui.Box, frozen gfx.Scope, snapshot bool) {
 	if g.stale {
 		// Viva can change row selection during its own keyboard pass.
 		g.selected.Clear()
@@ -464,22 +464,30 @@ func (a *App) gridSelectionInput(c ui.C, g *scienceGrid, table ui.Box, frozen gf
 	} else {
 		return
 	}
-	if ui.Shortcut(c, ui.Primary, "c") {
+	// Modal previews do not receive page shortcuts. Scope navigation to
+	// the focused table so a pager field can keep its editing keys.
+	shortcut := func(modifiers gfx.Modifiers, key string) bool {
+		if snapshot {
+			return grid.Shortcut(modifiers, key)
+		}
+		return ui.Shortcut(c, modifiers, key)
+	}
+	if shortcut(ui.Primary, "c") {
 		a.copyScienceSelection(g)
 	}
-	if ui.Shortcut(c, ui.Primary|ui.Shift, "c") {
+	if shortcut(ui.Primary|ui.Shift, "c") {
 		a.copyScienceCell(g)
 	}
-	if ui.Shortcut(c, 0, "enter") {
+	if shortcut(0, "enter") {
 		g.showDetail()
 	}
 	for i, key := range [...]string{"left", "right"} {
 		delta := 2*i - 1
 		previous := g.active
-		if ui.Shortcut(c, 0, key) {
+		if shortcut(0, key) {
 			g.startCells(at, g.adjacentColumn(delta), true)
 		}
-		if ui.Shortcut(c, ui.Shift, key) {
+		if shortcut(ui.Shift, key) {
 			if g.cells.anchorColumn == 0 {
 				g.startCells(at, g.adjacentColumn(0), true)
 			}

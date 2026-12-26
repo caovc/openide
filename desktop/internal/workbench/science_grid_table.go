@@ -312,9 +312,14 @@ func (g *scienceGrid) resizeColumns(c ui.C, scope gfx.Scope) {
 // The body retains Viva's virtualized rows, the frozen prefix and scrollbars.
 // An independent header can grow a label line without making every row taller.
 func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send, prefetch func(datasession.Request)) {
+	// A local snapshot cannot send sort, filter or export requests. Keep
+	// selection, resizing and the standard row and column rendering.
+	snapshot := send == nil
+	busy = busy || snapshot
 	a.fitGridColumns(c, g)
 	scope := func(id gfx.ID) gfx.Scope { return c.Canvas().Tree().Sub(id.Scope(), id.Name()) }
 	controls := gridControls{
+		snapshot:    snapshot,
 		width:       scope(ui.ID(c.Part("width-handles"))),
 		sort:        scope(ui.ID(c.Part("sort-column"))),
 		filter:      scope(ui.ID(c.Part("filter-column"))),
@@ -376,15 +381,24 @@ func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send, prefetch
 		if g.frozenLocal() >= 0 {
 			ui.Row(c.Part("frozen-row")).FillWidth().Height(g.rowHeight()).Shrink(0)
 		}
+		// A modal owns the keyboard. Its row IDs must be descendants
+		// of this named container for the local shortcuts to see them.
+		var rows gfx.Scope
+		if snapshot {
+			rows = scope(ui.ID(c.Part("preview-rows")))
+		}
 		table := ui.Table(c, &g.state, ui.TableSpec{
+			Rows:   rows,
 			Source: gridTableSource{grid: g}, Columns: columns, FrozenColumns: frozenCount, RowHeight: g.rowHeight(),
 			Scrollbar: ui.ID(c.Part("grid-rows")), HorizontalScrollbar: ui.ID(c.Part("grid-columns")),
 			ScrollbarLabel:           i18n.Shared(g.language, "desktop.scienceGrid.rowsBar"),
 			HorizontalScrollbarLabel: i18n.Shared(g.language, "desktop.scienceGrid.columnsBar"),
 		}).Label(g.page.Name).FillWidth().MinWidth(0).MinHeight(0).Grow(1).Shrink(1).EllipsisTooltip(true)
-		a.gridSelectionInput(c, g, table, controls.frozen)
+		a.gridSelectionInput(c, g, grid, table, controls.frozen, snapshot)
 	})
 	// Table owns individual row hits. Only its container supports LabelFor,
 	// which links the menu to the invoking row or column header.
-	a.gridContextMenu(c, g, grid, controls, busy, send)
+	if !snapshot {
+		a.gridContextMenu(c, g, grid, controls, busy, send)
+	}
 }

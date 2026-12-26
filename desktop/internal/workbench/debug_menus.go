@@ -8,6 +8,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/ui"
@@ -283,6 +284,9 @@ func (a *App) debugVariableMenu(c ui.C, name ui.Box, p *project, node *debugVarN
 	ui.ContextMenu(c, name, func(menu *ui.MenuItems) {
 		lang := a.language()
 		menu.WidthRange(180, 260)
+		if p.trust.allowed() && d.canViewRTable(node) && menu.Item(i18n.Shared(lang, "desktop.science.debug.table.action")).Icon(icons.Sheet).Clicked() {
+			c.After(a.openDebugRTable(p, node))
+		}
 		edits := canEditDebugVariable(d, node)
 		if edits && menu.Item(i18n.Shared(lang, "native.setValue")).Clicked() {
 			c.After(a.startDebugVariableEdit(p, node))

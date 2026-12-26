@@ -17,6 +17,7 @@ const (
 )
 
 type gridControls struct {
+	snapshot                    bool
 	sort, filter, width, frozen gfx.Scope
 	filterLabel, resizeLabel    string
 }
@@ -429,6 +430,9 @@ func (a *App) drawColumnHeader(dc *ui.DrawContext, g *scienceGrid, column int, c
 	right := rect.X + rect.Width
 	sort := controls.sort.At(column)
 	target := gfx.Rect{X: rect.X + 3, Y: rect.Y, Width: rect.Width - gridHeaderEnd, Height: rect.Height - 1}
+	if controls.snapshot {
+		target.Width = rect.Width - 8
+	}
 	canvas.HitWithOptions(sort, target, g.titles[column], gfx.HitOptions{Role: gfx.RoleColumnHeader, Description: h.hint, Sort: h.direction})
 	canvas.HoverHint(0, target, h.hint, sort)
 	if g.hasWholeColumns() && g.columnSelected(column) {
@@ -469,6 +473,9 @@ func (a *App) drawColumnHeader(dc *ui.DrawContext, g *scienceGrid, column int, c
 		if h.rank != "" && caption.sortWidth == h.sortWidth() {
 			canvas.LabelCenter(h.rank, gfx.Rect{X: x + 12, Y: center - 8, Width: 9, Height: 16}, gfx.TextStyle{Color: dc.Fade(a.colors.Accent), Size: m.FontSizeS, Weight: gfx.WeightMedium})
 		}
+	}
+	if controls.snapshot {
+		return
 	}
 	filter := controls.filter.At(column)
 	filtered := g.columns[column].Filtered

@@ -1,0 +1,140 @@
+//go:build vivahead && lithevisual
+
+package workbench
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/vivaui/viva/gfx"
+)
+
+func TestVisualScienceDebugRTable(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	d := &p.debug
+	a.ensureScienceLayout(p)
+	doc := openAgentContextFile(t, h, "local-data.R", `samples <- data.frame(id = 99L)
+inspect <- function() {
+  samples <- data.frame(id=1:67, site=rep(c("上海", "西安", "深圳"), length.out=67),
+                        group=factor(rep(c("A","B"),length.out=67)), day=as.Date("2026-01-01")+0:66,
+                        score=c(NA_real_,seq(1.25,66.25)), valid=rep(c(TRUE,FALSE),length.out=67))
+  attr(samples$id,"label") <- "受试者编号"
+  attr(samples$site,"label") <- "研究中心"
+  row.names(samples) <- sprintf("case-%03d",1:67)
+  samples[paste0("x",7:13)] <- list(seq_len(67))
+  browser()
+  stopifnot(samples$id[1] == 1L)
+}
+inspect()
+cat("global=", samples$id, "\n", sep="")
+`)
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			if table := d.vars.table; table != nil && table.failure != nil {
+				t.Fatalf("%s: %v", what, table.failure)
+			}
+			return ready()
+		})
+	}
+	wait("the script in Ark", func() bool { server, ok := a.semanticServer(doc); return ok && server.isReady() && doc.sync.opened })
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("R debug launch failed")
+	}
+	var binding *debugVarNode
+	wait("samples in paused locals", func() bool {
+		if !d.hasLocalFrame() || d.vars.source != nil {
+			return false
+		}
+		for _, n := range d.localBindings {
+			if n.name == "samples" && h.showsControl(debugVariableLabel(n)) {
+				binding = n
+				return true
+			}
+		}
+		return false
+	})
+	d.watch.input = "draft"
+	// The suspended debugger still has an event reader. Wait for UI
+	// changes, never for the whole project to stop receiving events.
+	at := center(h.pageHit(debugVariableLabel(binding)).Bounds)
+	if err := h.driver.ClickButton(at.X, at.Y, gfx.PointerButtonSecondary); err != nil {
+		t.Fatal(err)
+	}
+	click := func(label string) {
+		t.Helper()
+		wait("the action "+label, func() bool { return h.showsControl(label) })
+		target := center(h.popupHit(label))
+		if err := h.driver.Click(target.X, target.Y); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click(h.shared("desktop.science.debug.table.action"))
+	waitPage := func(row, column int) {
+		t.Helper()
+		wait("a complete paused table window", func() bool {
+			table := d.vars.table
+			return table != nil && table.pending == "" && table.grid.page != nil && table.grid.page.Offset == row &&
+				table.grid.page.ColumnOffset == column && h.shows(table.title)
+		})
+	}
+	waitPage(0, 0)
+	table := d.vars.table
+	first := table.grid.page
+	if *first.Rows[0][0] != "1" || first.Total != 67 || first.TotalColumns != 13 || first.RowNames[0] != "case-001" ||
+		first.Columns[0].Label != "受试者编号" || first.Columns[2].Type != "factor" || first.Rows[0][4] != nil ||
+		!strings.Contains(table.title, "inspect") || !strings.Contains(table.title, "samples") {
+		t.Fatal("did not show local data")
+	}
+	wait("the full width read-only footer", func() bool {
+		return h.shows(h.shared("desktop.science.debug.table.scope"))
+	})
+	cell, visible := table.grid.cellRect(0, 1)
+	if !visible {
+		t.Fatal("first table cell is hidden")
+	}
+	point := center(cell)
+	if err := h.driver.Click(point.X, point.Y); err != nil {
+		t.Fatal(err)
+	}
+	wait("the first value selected", func() bool { return table.grid.currentRow() == 0 && table.grid.active == 1 })
+	if err := h.driver.Key(gfx.KeyRight, 0); err != nil {
+		t.Fatal(err)
+	}
+	wait("the adjacent cell in the modal grid", func() bool { return table.grid.active == 2 })
+	if err := h.driver.Key(gfx.KeyEnter, 0); err != nil {
+		t.Fatal(err)
+	}
+	wait("the selected value in the inspector", func() bool { return table.grid.inspecting && table.detailValue == "上海" })
+	click(h.shared("desktop.science.debug.table.details"))
+	wait("the table after closing the inspector", func() bool { return !table.grid.inspecting })
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-debug-table.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click(h.shared("desktop.scienceGrid.nextRows"))
+	waitPage(50, 0)
+	click(h.shared("desktop.scienceGrid.nextColumns"))
+	waitPage(50, 12)
+	last := table.grid.page
+	if last.Columns[0].Name != "x13" || *last.Rows[16][0] != "67" || last.RowNames[16] != "case-067" ||
+		len(d.watch.entries) != 0 || d.watch.input != "draft" || d.watch.evaluated != nil || p.science.client != nil {
+		t.Fatal("paging leaked into the global session or the watch panel")
+	}
+	a.continueDebug(p)
+	wait("retiring the preview on resume", func() bool { return d.activeSession() == nil && d.vars.table == nil })
+	if table.open || !strings.Contains(strings.Join(d.output, ""), "global=99") || p.science.client != nil {
+		t.Fatal("resuming used the wrong binding")
+	}
+}
