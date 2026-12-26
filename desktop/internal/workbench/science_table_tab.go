@@ -78,6 +78,8 @@ func (tab *scienceTableTab) receivePage(page *datasession.Table, req datasession
 		g.auto.set(false)
 	}
 	g.resetScroll()
+	g.holdRow = req.ColumnPage && g.page == tab.page && g.sameManualRows(page, req)
+	req.ColumnPage = false
 	g.stale, g.refreshFailed, g.rejected = false, false, ""
 	g.remapFrom, g.remapPage = nil, nil
 	if req.Refresh && page.PreviewID == "" {

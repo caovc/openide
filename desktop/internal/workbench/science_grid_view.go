@@ -370,6 +370,8 @@ func (a *App) scienceGridPager(c ui.C, g *scienceGrid, columns, busy bool, send 
 			request.ColumnOffset = start
 			if g.continuous {
 				request.Offset = g.scrollTopRow()
+			} else {
+				request.ColumnPage = true
 			}
 		} else {
 			request.Offset = start

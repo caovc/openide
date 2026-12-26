@@ -75,7 +75,7 @@ View(jb_nested)
 ### 固定、框选与隐藏列
 
 - [固定列测试][pin-test]在列偏移 30 的模拟表先固定第 34、32 列。两列都叫 `note`。拖选第一行的这两个字段，勾选附带行名后，依次复制 `case-1`、`approved`、`intake`。预览按 34、32 标出重名。取消固定后仍只选中两格，第 33 列不应高亮。选整行恢复加载时的字段顺序。[隐藏列计数和一键恢复](../../desktop/internal/workbench/science_grid_hidden_columns_test.go)适用于手动隐藏与隐藏常量列，按列去重。如果当前只剩行号也可以一键找回字段。常量列被隐藏后，若选区锚点已不可见，Shift 加方向键或 Shift 点选不会把其他隐藏字段带入剪贴板。
-- [窄窗截图][pin-visual]覆盖浅色英文、深色中文和 380 像素宽的分屏。空间不足时较晚固定的列先随表格滚动，加宽后恢复。取消所有列固定不会取消参照行。[固定参照行时的跳转](../../desktop/internal/workbench/science_grid_frozen_jump_test.go)会核对真实数据行。反向滚动过程中[避免预取淘汰仍露出部分的行](../../desktop/internal/workbench/science_grid_frozen_reverse_test.go)。
+- [窄窗截图][pin-visual]覆盖浅色英文、深色中文和 380 像素宽的分屏。空间不足时较晚固定的列先随表格滚动，加宽后恢复。取消所有列固定不会取消参照行。[固定参照行时的跳转](../../desktop/internal/workbench/science_grid_frozen_jump_test.go)会核对真实数据行。反向滚动过程中[避免预取淘汰仍露出部分的行](../../desktop/internal/workbench/science_grid_frozen_reverse_test.go)。[手动翻列](../../desktop/internal/workbench/science_grid_manual_rows_test.go)保持首条可见记录和滚动偏移，行详情打开时也会跟随原记录。
 - [跨页选区][pin-proj]改用第 61、62 列的窗口，模拟第 34、32 列已更新。按显示顺序框选 34、32、61，带行名复制应依次得到 `case-1`、`confirmed`、空字段、`Lyon`。表内查找 `confirmed` 定位至第 34 列。点该列标题可跳到原列页。还可在当前窗口对[页外固定列筛选](../../desktop/internal/workbench/science_grid_projection_filter_test.go)，选中值后仅保留或排除。重名列按绝对列号定位，应用和撤销都不必改变列窗口。选整行只复制 61、62 及可选的行名。取消页外固定时清除涉及该列的活动选区，已经打开的导出快照保持原值。
 - [读表协议][pin-wire]按固定顺序最多附加 32 项，每项都要核对绝对列号和字段信息。附加数据最多 1 MiB，当前列页与附加列合计最多 25,000 格，R 最多 256 列，SAS 最多 100 列。旧版桥、字段信息不符、R 嵌套或自定义类型、超出限额时，保留当前列页，提示缺少的固定列号。不会补发请求或借用旧页的值。[SAS 用例][pin-sas]用模拟工作区核对同一条 SQL 和行顺序，真实 Windows COM 待验。
 - [隐藏其他列][hide-test]使用另一张模拟表。仅保留城市和评分后，第 34 列解除固定。复制三行依次为 Nanjing/1006、Hangzhou/1005、Suzhou/1004。查询 East、第 2 列降序、第 31 列等于 A、列偏移 30 均不变。恢复后按备注、城市、评分、备注排列。隐藏状态保留到下一行页，列偏移改为 60 时清除。

@@ -56,6 +56,7 @@ type Request struct {
 	ExportWindow bool     `json:"exportWindow,omitempty"`
 	ExportStart  bool     `json:"exportStart,omitempty"`
 	MergeConsole bool     `json:"mergeConsole,omitempty"`
+	ColumnPage   bool     `json:"-"` // Set by the manual column pager and consumed on arrival, never retained for the next read.
 	ScrollRows   bool     `json:"-"`
 	ScrollKey    uint64   `json:"-"`
 	Names        []string `json:"names,omitempty"`

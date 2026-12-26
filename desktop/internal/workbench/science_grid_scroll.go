@@ -541,8 +541,12 @@ func (g *scienceGrid) acceptArrivedPage(tab *scienceTableTab, lang i18n.Language
 	hold, dir := g.holdRow, g.columnDir
 	var top int
 	var frac float32
+	inspected := -1
 	if hold && g.page != nil && page != g.page {
 		top = g.scrollTopRow()
+		if dir == 0 && g.inspecting {
+			inspected = g.currentRow()
+		}
 		if top < page.Offset || top >= page.Offset+len(page.Rows) {
 			tab.page, tab.request = g.page, g.request
 			g.holdRow, g.columnDir = false, 0
@@ -564,6 +568,13 @@ func (g *scienceGrid) acceptArrivedPage(tab *scienceTableTab, lang i18n.Language
 	}
 	g.state.Scroll.ScrollTo(float32(max(0, g.tableSlot(top-g.page.Offset)))*g.rowHeight() + frac)
 	switch dir {
+	case 0:
+		// The inspector follows the same record into the new columns.
+		// A cell range from the previous window never becomes a new range.
+		if g.inspecting && inspected >= 0 && inspected < g.Len() {
+			g.startCells(inspected, 1, true)
+			g.detail.originRow, g.detail.originColumn = inspected, 1
+		}
 	case 1:
 		g.state.Scroll.ScrollToX(0)
 		g.park, g.parkX = parkColumnLeft, 0
