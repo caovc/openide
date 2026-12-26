@@ -2,22 +2,27 @@ package rcode
 
 import "strings"
 
-// R accepts a quoted function name, including a raw string, at the
-// head of a call. A reference to that same name by itself is harmless.
-func quotedControl(token, rawEnd, rest string) bool {
-	end := rawEnd
-	if end == "" {
-		switch token {
-		case "`", "'", "\"":
-			end = token
-		default:
+// R also accepts quoted function names. Reject explicit attempts to enter
+// another browser, even inside an immediately invoked closure. An ordinary
+// reference or a method such as logger$debug is not a debugger command.
+func nestedPauseCallee(token, rawEnd, rest string, member, inClosure bool) bool {
+	switch token {
+	case "`", "'", "\"":
+		rawEnd = token
+	}
+	if rawEnd != "" {
+		var ok bool
+		token, _, ok = strings.Cut(rest, rawEnd)
+		if !ok {
 			return false
 		}
 	}
-	for _, name := range []string{"if", "for", "while", "repeat", "{"} {
-		if after, ok := strings.CutPrefix(rest, name); ok && strings.HasPrefix(after, end) {
-			return true
-		}
+	switch token {
+	case "browser", "debug", "debugonce":
+		return !member
+	case "if", "for", "while", "repeat", "{":
+		// Unquoted control structures are handled by the block scanner.
+		return rawEnd != "" && !inClosure
 	}
 	return false
 }
@@ -31,26 +36,27 @@ func quotedControl(token, rawEnd, rest string) bool {
 func PausedExpression(source string) (string, bool) {
 	var scanner Scanner
 	offset, begin, end := 0, -1, -1
-	var seen, body, unsafe, functionBody, quoted bool
+	var seen, body, unsafe, functionBody, nestedPause, member bool
 	var closureDepth int
 	visit := func(at int, token string) {
 		if unsafe {
 			return
 		}
+		if end >= 0 || nestedPause && token == "(" {
+			unsafe = true
+			return
+		}
+		// Parentheses can group a callee, as in (base::browser)().
+		if token != ")" {
+			nestedPause = nestedPauseCallee(token, scanner.rawEnd, source[offset+at+len(token):], member, closureDepth > 0)
+		}
+		member = token == "$" || token == "@"
 		if closureDepth > 0 {
 			// An R function body is evaluated in its own call frame.
 			if token == "}" && len(scanner.stack) < closureDepth {
 				closureDepth = 0
 			}
 			return
-		}
-		if end >= 0 || quoted && token == "(" {
-			unsafe = true
-			return
-		}
-		// Parentheses can group the callee, as in (`if`)(TRUE, x).
-		if token != ")" {
-			quoted = quotedControl(token, scanner.rawEnd, source[offset+at+len(token):])
 		}
 		if token == "{" {
 			switch {
@@ -83,7 +89,7 @@ func PausedExpression(source string) (string, bool) {
 			return "", false
 		}
 		if scanner.StatementStart() {
-			quoted = false
+			nestedPause = false
 		}
 		offset += len(line) + 1
 	}

@@ -566,6 +566,40 @@ func TestDebugRPausedExpressionsKeepSourceAndDoNotRetry(t *testing.T) {
 	}
 }
 
+func TestDebugRPausedFrameRejectsDebuggerCallsBeforeDispatch(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	d.section = debugSectionThreads
+	w := &d.watch
+	message := h.shared("desktop.science.debug.frameControl")
+	w.input = "count <- 1; base::browser()"
+	a.evaluateDebugInput(p)
+	if e := w.evaluated; e == nil || e.request != "" || e.failure != message || e.expression != w.input {
+		t.Fatal("sent part of the expression or lost the rejection")
+	}
+	w.input = "debugonce(f); f()"
+	a.printScienceDebugInput(p)()
+	if e := w.evaluated; e == nil || e.request != "" || e.printed == nil || e.printed.content.Text() != message {
+		t.Fatal("printing allowed a nested stop")
+	}
+	w.evaluated.printed.open = false
+	w.input = "debug(f); f()"
+	a.addDebugWatch(p)
+	a.refreshDebugWatches(p)
+	h.settle()
+	if len(w.entries) != 1 || w.entries[0].failure != message || w.entries[0].pending != "" ||
+		d.localInputPending() || len(k.inspections) != 0 || !d.canRefreshScienceLocals() {
+		t.Fatal("watch refresh sent a debugger call or blocked the frame")
+	}
+	d.activeSession().adapterID = "other"
+	w.input = "debug(f)"
+	a.evaluateDebugInput(p)
+	if k.request(t, h, "evaluate").Expression != w.input {
+		t.Fatal("an R-only check intercepted another adapter")
+	}
+}
+
 func TestDebugRPrintUsesTheCurrentDraftOnce(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)
 	a, d := h.app, &p.debug

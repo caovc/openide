@@ -6,6 +6,11 @@ func TestPausedExpression(t *testing.T) {
 	for _, source := range []string{
 		"x <- 1; x + 1", "净额 <- 1\n净额 * 2",
 		"ifelse(TRUE, count, 0)", "列if + for.列", "`if` + `{`",
+		"browser", "debugonce", "print(debug)", "isdebugged(h)", "undebug(h)",
+		"debug_flag <- TRUE", "debug <- 1; debug + 1", "browser\n(x)",
+		"obj$debug('message')", "x@browser()", "obj$`debugonce`(item)",
+		"f(debug = TRUE)", "print('browser()')", "# debug(f)\ncount",
+		"f <- function() { print('debug(h)'); `if`(TRUE, 5, 0) }; f()",
 		"`if`\n(count)", "'if'; (count)", "print(\"while\")", "x <- 'if('",
 		"x %if{% y", `"if (TRUE) {"`, `r"---( } if for )---"`,
 		"# if (TRUE) {\n 'hello \\' { '", "count # }",
@@ -29,6 +34,11 @@ func TestPausedExpression(t *testing.T) {
 	}
 	for _, source := range []string{
 		"if (TRUE) count else 2L", "count <- if (FALSE) 1L else 2L",
+		"browser()", "base::browser()", "base::`browser`()", "((browser))()",
+		"debugonce(h); h(6L)", "base::debug(h); h(6L)", "debug(h)", "debugonce(h)",
+		"f <- function(x) { browser(); x }; f(6L)", "(function() {debug(h); h(3L)})()",
+		"{ x <- 1; browser() }", "list(browser # pause\n())",
+		"('debugonce')(h)", "r\"--(browser)--\"()",
 		"`if`(TRUE,count,23)", "base::`{`(count,23)", "(`if`)(TRUE,count,23)",
 		"\"if\"(TRUE,count,23)", "'{'(count,23)", "r\"--(while)--\"(TRUE,count)",
 		"f(\n  `if` # comment\n  (TRUE,count,23))",

@@ -366,10 +366,16 @@ func TestVisualScienceDebugRPausedBlocks(t *testing.T) {
 	wait("the block's watch value", func() bool {
 		return len(w.entries) == 1 && w.entries[0].value == "12" && w.entries[0].expression == block
 	})
-	w.input = "if (TRUE) { count <- 100 }"
-	a.evaluateDebugInput(p)
-	if w.evaluated.failure != h.shared("desktop.science.debug.frameControl") || w.entries[0].earlier {
-		t.Fatal("a rejected control statement entered the paused frame")
+	for _, code := range []string{
+		"if (TRUE) { count <- 100 }", "browser()", "base::browser()",
+		"debugonce(example); example()", "debug(example); example()",
+		"(function() { browser(); count })()",
+	} {
+		w.input = code
+		a.evaluateDebugInput(p)
+		if w.evaluated.request != "" || w.evaluated.failure != h.shared("desktop.science.debug.frameControl") || w.entries[0].earlier {
+			t.Fatalf("a rejected statement entered the paused frame: %s", code)
+		}
 	}
 	a.continueDebug(p)
 	wait("normal script completion", func() bool { return d.activeSession() == nil })

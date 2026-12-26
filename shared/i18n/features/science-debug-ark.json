@@ -27,7 +27,7 @@
     },
     {
       "id": "desktop.science.debug.frameControl",
-      "description": "Ark may stop responding when evaluating control flow in a paused R frame",
+      "description": "Control flow or explicit debugging calls can reenter Ark while evaluating a paused R frame",
       "platforms": ["desktop"]
     },
     {
@@ -179,7 +179,7 @@
       "desktop.debug.pause.pending": "Waiting for pause…",
       "desktop.debug.pause.timeout": "The debugger did not confirm the pause. Try again or stop the program.",
       "desktop.science.debug.earlierWatch": "Earlier result",
-      "desktop.science.debug.frameControl": "Ark can stop responding to this code while paused. Evaluate simple statements separately or run it from the script.",
+      "desktop.science.debug.frameControl": "Ark can stop responding if R pauses again during evaluation. Run control flow or calls to browser(), debug() and debugonce() from the script.",
       "desktop.science.debug.evaluating": "Evaluating…",
       "desktop.science.debug.ambiguousSource": "R may stop in “{file}” instead. Breakpoints in this file are off. Rename one file and rerun.",
       "desktop.science.debug.pathPending": "Breakpoint unconfirmed. R may misread #, ? or a % escape in this path.",
@@ -210,7 +210,7 @@
       "desktop.debug.pause.pending": "正在等待程序暂停…",
       "desktop.debug.pause.timeout": "未收到暂停确认。可以再次暂停或终止程序。",
       "desktop.science.debug.earlierWatch": "旧结果",
-      "desktop.science.debug.frameControl": "暂停时执行这段代码可能让 Ark 失去响应。请分开求值简单语句，或在脚本中运行。",
+      "desktop.science.debug.frameControl": "求值时再次暂停可能让 Ark 失去响应。请在脚本中运行控制语句或调用 browser()、debug() 和 debugonce()。",
       "desktop.science.debug.evaluating": "正在求值…",
       "desktop.science.debug.ambiguousSource": "R 可能误停在“{file}”中，已停用此文件的断点。请重命名其中一个文件后重新运行。",
       "desktop.science.debug.pathPending": "断点尚未确认。R 可能误读路径中的 #、? 或 % 转义。",
