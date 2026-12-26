@@ -37,6 +37,7 @@ type gridOverview struct {
 	fields        ui.ListState
 	search        ui.Field
 	query         string
+	ordinal       int   // one-based exact # query, even outside the local window
 	matches       []int // schema order, zero-based indices within overviewColumns
 	shown         []int // display permutation of matches; nil keeps schema order
 	duplicates    map[string]int
@@ -98,10 +99,14 @@ func (o *gridOverview) filter(g *scienceGrid, opening bool) int {
 		}
 	}
 	o.query, o.matches, o.shown = query, o.matches[:0], o.shown[:0]
+	o.ordinal = 0
 	query = strings.ToLower(query)
 	if len(query) > 1 && query[0] == '#' && strings.Trim(query[1:], "0123456789") == "" {
-		if number, err := strconv.Atoi(query[1:]); err == nil && number > offset && number <= offset+len(columns) {
-			o.matches = append(o.matches, number-offset-1)
+		if number, err := strconv.Atoi(query[1:]); err == nil {
+			o.ordinal = number
+			if number > offset && number <= offset+len(columns) {
+				o.matches = append(o.matches, number-offset-1)
+			}
 		}
 		return 0
 	}
@@ -400,6 +405,10 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 			}
 			if len(o.matches) == 0 {
 				o.keep = false
+				if g.catalogByNumber(o.ordinal - 1) {
+					a.gridCatalogJump(c.Part("locate"), g, o.ordinal, busy, field.Submitted(), send)
+					return
+				}
 				ui.Text(c, i18n.Shared(lang, "native.noMatches")).Color(a.colors.Subtle).Pad(8)
 				return
 			}
@@ -461,16 +470,7 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 			a.scienceColumnDetails(c, g, columns[index], absolute)
 			_, submitted := o.fields.Submitted()
 			if _, local := queryPageColumn(g.page, absolute); !local {
-				jump := i18n.SharedFormat(lang, "desktop.science.grid.catalog.jump", map[string]string{"column": strconv.Itoa(absolute)})
-				disabled := busy || g.catalog.token != 0
-				chosen := a.gridOverviewAction(c.Part("locate"), jump, icons.Columns2, icons.ArrowRight, disabled)
-				if !disabled && (chosen || submitted || field.Submitted()) {
-					if request, ok := g.catalogJump(absolute - 1); ok {
-						send(request)
-					} else {
-						g.catalog.failed = true
-					}
-				}
+				a.gridCatalogJump(c.Part("locate"), g, absolute, busy, submitted || field.Submitted(), send)
 				return
 			}
 			index = absolute - g.page.ColumnOffset - 1
@@ -544,6 +544,19 @@ func (a *App) gridOverviewOrder(c ui.C, g *scienceGrid) {
 			}
 		}
 	})
+}
+
+func (a *App) gridCatalogJump(c ui.C, g *scienceGrid, absolute int, busy, submitted bool, send func(datasession.Request)) {
+	label := i18n.SharedFormat(g.language, "desktop.science.grid.catalog.jump", map[string]string{"column": strconv.Itoa(absolute)})
+	disabled := busy || g.stale || g.page.Stale || g.scrollPending() || g.catalog.token != 0 || g.overview.search.GetEditor().CompositionActive() || send == nil
+	chosen := a.gridOverviewAction(c, label, icons.Columns2, icons.ArrowRight, disabled)
+	if !disabled && (chosen || submitted) {
+		if request, ok := g.catalogJump(absolute - 1); ok {
+			send(request)
+		} else {
+			g.catalog.failed = true
+		}
+	}
 }
 
 func (a *App) gridCatalogScope(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {

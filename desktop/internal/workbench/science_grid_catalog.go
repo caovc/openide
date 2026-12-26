@@ -33,10 +33,20 @@ func (g *scienceGrid) catalogRequest() datasession.Request {
 	}
 }
 
+// Tables too wide for a dictionary can still locate an explicit ordinal.
+// No name, type or value is inferred for a field outside the loaded window.
+func (g *scienceGrid) catalogByNumber(index int) bool {
+	p := g.page
+	return p != nil && p.TotalColumns > gridCatalogLimit && g.catalog.columns == nil &&
+		index >= 0 && index < p.TotalColumns &&
+		(index < p.ColumnOffset || index >= p.ColumnOffset+len(p.Columns))
+}
+
 // Keep the search, ordering, paused rules and source preview intact. Put
 // the requested field first, even if a duplicate has the same name.
 func (g *scienceGrid) catalogJump(index int) (datasession.Request, bool) {
-	if g.stale || index < 0 || index >= len(g.catalog.columns) || g.catalog.token != 0 {
+	if g.stale || g.page == nil || g.page.Stale || g.scrollPending() || g.catalog.token != 0 ||
+		index < 0 || index >= len(g.catalog.columns) && !g.catalogByNumber(index) {
 		return datasession.Request{}, false
 	}
 	r := g.request
@@ -85,6 +95,23 @@ func gridCatalogRowNames(old, next *datasession.Table) bool {
 	return start < end && slices.Equal(old.RowNames[start-old.Offset:end-old.Offset], next.RowNames[start-next.Offset:end-next.Offset])
 }
 
+func (g *scienceGrid) catalogJumpMatches(req datasession.Request, next *datasession.Table) bool {
+	if !g.catalogByNumber(req.ColumnOffset) {
+		return gridCatalogMatches(g.catalog.columns, next)
+	}
+	// A direct ordinal has no full schema to compare. Validate the same
+	// bounded window as a horizontal scroll, plus any overlapping fields.
+	old := g.page
+	read := gridScrollRead{page: old, offset: req.Offset, limit: min(req.Limit, old.Total-req.Offset),
+		columnOffset: req.ColumnOffset, columnLimit: req.ColumnLimit}
+	if !read.validColumns(next) {
+		return false
+	}
+	first := max(old.ColumnOffset, next.ColumnOffset)
+	end := min(old.ColumnOffset+len(old.Columns), next.ColumnOffset+len(next.Columns))
+	return first >= end || slices.Equal(old.Columns[first-old.ColumnOffset:end-old.ColumnOffset], next.Columns[first-next.ColumnOffset:end-next.ColumnOffset])
+}
+
 func (tab *scienceTableTab) receiveCatalog(req datasession.Request, r datasession.Response) {
 	g, prev := &tab.grid, tab.page
 	if prev == nil || g.page != prev || g.stale || req.CatalogToken == 0 || g.catalog.token != req.CatalogToken ||
@@ -115,7 +142,7 @@ func (tab *scienceTableTab) receiveCatalog(req datasession.Request, r datasessio
 		return
 	}
 	next := r.Table
-	if req.Op != "table" || !gridCatalogMatches(g.catalog.columns, next) ||
+	if req.Op != "table" || !g.catalogJumpMatches(req, next) ||
 		next.Name != prev.Name || next.PreviewID != prev.PreviewID ||
 		next.Total != prev.Total || next.Stale || len(next.RejectedColumns) != 0 ||
 		next.QueryVersion != prev.QueryVersion || next.Offset != req.Offset ||
