@@ -57,11 +57,12 @@ func TestJSONLiteTarget(t *testing.T) {
 		t.Fatalf("target on session wire %v", err)
 	}
 	for _, mirror := range []string{"", "http://mirror.example", "file:///src", "https://token@mirror.example", "https://mirror.example\nextra"} {
-		if (&jsonLitePlan{*got, mirror}).write(dir) == nil {
+		if (&jsonLitePlan{target: *got, mirror: mirror}).write(dir) == nil {
 			t.Errorf("unsafe mirror accepted: %q", mirror)
 		}
 	}
-	plan := jsonLitePlan{*got, "https://mirror.example/cran"}
+	plan := jsonLitePlan{target: *got, mirror: "https://mirror.example/cran"}
+	defer plan.cleanup()
 	if err := plan.write(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -152,6 +153,49 @@ func TestArkJSONLiteMissing(t *testing.T) {
 		}
 		t.Setenv("NO_PROXY", "127.0.0.1")
 		t.Setenv("no_proxy", "127.0.0.1")
+		// In a source install, interrupt compilation after R has created the
+		// actual install lock and incomplete destination. A second run must
+		// succeed without removing anything in the personal library.
+		if os.Getenv("OPENIDE_TEST_JSONLITE_INTERRUPT") == "1" {
+			install, abort := context.WithTimeout(ctx, 45*time.Second)
+			defer abort()
+			result := make(chan error, 1)
+			go func() { result <- target.Install(install, mirror.URL, resolve) }()
+			tick := time.NewTicker(25 * time.Millisecond)
+			defer tick.Stop()
+			waiting := true
+			for waiting {
+				select {
+				case <-tick.C:
+					paths, e := filepath.Glob(filepath.Join(home, ".openide-r-*", "00LOCK-jsonlite", "00new", "jsonlite"))
+					if e != nil {
+						t.Fatal(e)
+					}
+					if len(paths) > 0 {
+						waiting = false
+					}
+				case err := <-result:
+					t.Fatalf("expected a source install lock before completion: %v", err)
+				case <-install.Done():
+					t.Fatal("source install did not reach staged compilation")
+				}
+			}
+			abort()
+			select {
+			case err := <-result:
+				if err == nil {
+					t.Fatal("cancelled source install succeeded")
+				}
+			case <-ctx.Done():
+				t.Fatal("did not stop the source install")
+			}
+			if dirs, err := filepath.Glob(filepath.Join(home, ".openide-r-*")); err != nil || len(dirs) > 0 {
+				t.Fatalf("left a staged installation %v: %v", dirs, err)
+			}
+			if _, err := os.Stat(lib); !os.IsNotExist(err) {
+				t.Fatal("cancelled installation wrote to the personal library")
+			}
+		}
 		if err := target.Install(ctx, mirror.URL, resolve); err != nil {
 			t.Fatal(err)
 		}
@@ -159,5 +203,61 @@ func TestArkJSONLiteMissing(t *testing.T) {
 		if err != nil || !reply.OK || !strings.Contains(reply.Output, "TRUE") {
 			t.Fatalf("retry: %v, %.240s %.360s", err, reply.Output, reply.Log)
 		}
+	}
+}
+
+func TestJSONLitePublication(t *testing.T) {
+	home, project := setupJSONLiteHome(t)
+	lib := filepath.Join(home, "R", "4.5")
+	target := JSONLiteTarget{home: t.TempDir(), version: "4.5.0", library: lib, root: project}
+	for _, name := range []string{"00LOCK", "00LOCK-jsonlite", "jsonlite"} {
+		path := filepath.Join(lib, name)
+		if err := os.MkdirAll(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if target.safe() {
+			t.Fatalf("would write into locked library %s", name)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stage := func() *jsonLitePlan {
+		t.Helper()
+		plan := &jsonLitePlan{target: target, mirror: "https://example.org"}
+		if err := plan.write(t.TempDir()); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := plan.cleanup(); err != nil {
+				t.Error(err)
+			}
+		})
+		dir := filepath.Join(plan.stage, "jsonlite")
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "DESCRIPTION"), []byte("Package: jsonlite\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return plan
+	}
+	first, second := stage(), stage()
+	cancelCtx, stop := context.WithCancel(t.Context())
+	stop()
+	if err := first.publish(cancelCtx); err == nil || !target.safe() {
+		t.Fatal("published after cancellation")
+	}
+	if err := first.publish(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.publish(t.Context()); err == nil {
+		t.Fatal("replaced a concurrent installation")
+	}
+	if _, err := os.Stat(filepath.Join(second.stage, "jsonlite")); err != nil {
+		t.Fatal("lost competing stage")
+	}
+	if _, err := os.Stat(filepath.Join(target.library, "jsonlite", "DESCRIPTION")); err != nil {
+		t.Fatal("missing published package")
 	}
 }

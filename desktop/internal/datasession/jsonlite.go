@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/caovc/openide/desktop/internal/documentio"
 	"github.com/caovc/openide/desktop/internal/installedpackage"
 	"github.com/caovc/openide/desktop/internal/scienceprefs"
 )
@@ -105,13 +106,88 @@ func (t JSONLiteTarget) safe() bool {
 			return false
 		}
 	}
-	_, err = os.Lstat(filepath.Join(lib, "jsonlite"))
-	return os.IsNotExist(err)
+	for _, name := range []string{"jsonlite", "00LOCK", "00LOCK-jsonlite"} {
+		if _, err := os.Lstat(filepath.Join(lib, name)); !os.IsNotExist(err) {
+			return false
+		}
+	}
+	return true
 }
 
 type jsonLitePlan struct {
-	target JSONLiteTarget
-	mirror string
+	target   JSONLiteTarget
+	mirror   string
+	stage    string
+	identity os.FileInfo
+}
+
+// A compiler may be killed while its 00LOCK tree and an empty package
+// directory still exist. Only R's private library is exposed to this risk.
+// Its nearest existing parent is on the destination volume, so publication
+// never degrades to copying a partially populated package.
+func (p *jsonLitePlan) newStage() error {
+	parent := filepath.Clean(p.target.library)
+	for {
+		info, err := os.Lstat(parent)
+		if err == nil && info.IsDir() {
+			break
+		}
+		if !os.IsNotExist(err) || filepath.Dir(parent) == parent {
+			return errJSONLiteSetup
+		}
+		parent = filepath.Dir(parent)
+	}
+	stage, err := os.MkdirTemp(parent, ".openide-r-")
+	if err != nil {
+		return err
+	}
+	p.stage = stage
+	p.identity, err = os.Lstat(stage)
+	return err
+}
+
+func (p *jsonLitePlan) ownsStage() bool {
+	if p.identity == nil {
+		return false
+	}
+	info, err := os.Lstat(p.stage)
+	return err == nil && info.IsDir() && os.SameFile(p.identity, info)
+}
+
+func (p *jsonLitePlan) cleanup() error {
+	if p.stage == "" {
+		return nil
+	}
+	if !p.ownsStage() {
+		return errJSONLiteSetup
+	}
+	return os.RemoveAll(p.stage)
+}
+
+func (p *jsonLitePlan) publish(ctx context.Context) error {
+	if !p.ownsStage() || !p.target.safe() {
+		return errJSONLiteSetup
+	}
+	pkg := filepath.Join(p.stage, "jsonlite")
+	if info, err := os.Lstat(pkg); err != nil || !info.IsDir() {
+		return errJSONLiteSetup
+	}
+	if info, err := os.Lstat(filepath.Join(pkg, "DESCRIPTION")); err != nil || !info.Mode().IsRegular() {
+		return errJSONLiteSetup
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(p.target.library, 0700); err != nil {
+		return err
+	}
+	if !p.target.safe() {
+		return errJSONLiteSetup
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return documentio.MoveIfAbsent(pkg, filepath.Join(p.target.library, "jsonlite"))
 }
 
 func (plan *jsonLitePlan) write(dir string) error {
@@ -120,17 +196,22 @@ func (plan *jsonLitePlan) write(dir string) error {
 	if err != nil || len(mirrors) != 1 || mirrors[0] != plan.mirror || !t.safe() {
 		return errJSONLiteSetup
 	}
-	lines := []string{t.home, t.version, t.library, plan.mirror, ""}
+	if err := plan.newStage(); err != nil {
+		return err
+	}
+	lines := []string{t.home, t.version, t.library, plan.mirror, plan.stage, ""}
 	return os.WriteFile(filepath.Join(dir, "jsonlite.plan"), []byte(strings.Join(lines, "\n")), 0600)
 }
 
 // Install uses a disposable Ark kernel. Do not attach language services or
 // replay the request that exposed the missing dependency.
-func (t JSONLiteTarget) Install(ctx context.Context, mirror string, resolve func(context.Context) (string, error)) error {
+func (t JSONLiteTarget) Install(ctx context.Context, mirror string, resolve func(context.Context) (string, error)) (result error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	c := NewWithArk(ctx, t.root, t.launcher, resolve)
-	c.ark.setup = &jsonLitePlan{t, mirror}
+	plan := &jsonLitePlan{target: t, mirror: mirror}
+	defer func() { result = errors.Join(result, plan.cleanup()) }()
+	c.ark.setup = plan
 	reply, err := c.Do(ctx, Request{Op: "start"})
 	shutdown, stop := context.WithTimeout(context.Background(), 10*time.Second)
 	defer stop()
@@ -143,5 +224,5 @@ func (t JSONLiteTarget) Install(ctx context.Context, mirror string, resolve func
 	if err != nil || !reply.OK {
 		return errJSONLiteSetup
 	}
-	return nil
+	return plan.publish(ctx)
 }

@@ -11,6 +11,12 @@ import (
 	"sync"
 )
 
+// MoveIfAbsent publishes a fully staged file or directory on the same
+// volume. The native rename must preserve an existing target of any type.
+func MoveIfAbsent(stage, target string) error {
+	return installMissingDocument(stage, target)
+}
+
 var (
 	// ErrTooLarge means the document exceeds the editor size limit.
 	ErrTooLarge = errors.New("document exceeds size limit")
@@ -114,7 +120,7 @@ func writeMissing(ctx context.Context, path string, data Text, limit int64) (err
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	if err = installMissingDocument(stageName, path); os.IsExist(err) {
+	if err = MoveIfAbsent(stageName, path); os.IsExist(err) {
 		return ErrConflict
 	}
 	return err

@@ -74,17 +74,16 @@ local({
         request <- readLines(file.path(output_dir, "request.json"), warn = FALSE)
         plan <- readLines(setup_path, encoding = "UTF-8", warn = FALSE)
         stopifnot(identical(request, '{"id":1,"op":"start"}'),
-                  length(plan) == 4L, identical(plan[1:3], target),
+                  length(plan) == 5L, identical(plan[1:3], target),
                   startsWith(plan[[4L]], "https://"))
-        library <- target[[3L]]
-        if (!requireNamespace("jsonlite", quietly = TRUE)) {
-          if (!dir.exists(library)) dir.create(library, recursive = TRUE, mode = "0700")
-          stopifnot(dir.exists(library), !file.exists(file.path(library, "jsonlite")))
-          options(timeout = 120, install.packages.compile.from.source = "never")
-          utils::install.packages("jsonlite", lib = library, repos = plan[[4L]], dependencies = FALSE)
-          .libPaths(c(library, .libPaths()))
-        }
-        requireNamespace("jsonlite", quietly = TRUE)
+        # Build into a disposable sibling. The desktop moves just the
+        # verified package after this kernel has released its shared library.
+        stage <- plan[[5L]]
+        stopifnot(dir.exists(stage), !file.exists(file.path(target[[3L]], "jsonlite")),
+                  !requireNamespace("jsonlite", quietly = TRUE))
+        options(timeout = 120, install.packages.compile.from.source = "never")
+        utils::install.packages("jsonlite", lib = stage, repos = plan[[4L]], dependencies = FALSE)
+        requireNamespace("jsonlite", quietly = TRUE, lib.loc = stage)
       }, error = function(e) FALSE)
       result <- if (success) '{"id":1,"ok":true}' else '{"id":1,"ok":false,"errorCode":"jsonliteInstallFailed","error":"Cannot install jsonlite"}'
       writeLines(result, file.path(output_dir, "response.json"), useBytes = TRUE)
