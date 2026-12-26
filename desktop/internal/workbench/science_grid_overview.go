@@ -553,10 +553,27 @@ func (a *App) gridCatalogScope(c ui.C, g *scienceGrid, busy bool, send func(data
 			ui.Text(c, i18n.SharedFormat(lang, "desktop.science.grid.catalog.all", map[string]string{"total": total})).MinWidth(0).Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
 		})
 	case g.page.TotalColumns > gridCatalogLimit:
-		ui.Text(c, i18n.Shared(lang, "desktop.science.grid.catalog.limit")).FillWidth().PadX(6).Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
+		// Both the overview and the record inspector give this scope a
+		// stable identity. Keep it on a container even in the text-only case.
+		ui.Row(c).FillWidth().Height(24).Items(ui.Center).PadX(6).Children(func() {
+			label := i18n.Shared(lang, "desktop.science.grid.catalog.limit")
+			ui.Text(c, label).MinWidth(0).Grow(1).Shrink(1).Ellipsis().Color(a.colors.Subtle).
+				HitWith(ui.ID(c.Part("limit")), label, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true}).Tooltip(label)
+		})
 	default:
 		text := i18n.SharedFormat(lang, "desktop.science.grid.catalog.load", map[string]string{"total": total})
-		if a.gridOverviewAction(c, text, icons.ListTree, icons.ChevronRight, busy) && !busy {
+		var clicked bool
+		if g.viewport > 0 && g.viewport < 230 {
+			// The scope label is more useful than either icon in a split pane.
+			button := ui.Button(c, text).Small().Ghost().FillWidth().MinWidth(0).Tooltip(text).Disabled(busy)
+			button.Children(func() {
+				ui.Text(c, text).FontSize(a.theme.Metrics.FontSizeS).MinWidth(0).Shrink(1).Ellipsis()
+			})
+			clicked = button.Clicked()
+		} else {
+			clicked = a.gridOverviewAction(c, text, icons.ListTree, icons.ChevronRight, busy)
+		}
+		if clicked && !busy {
 			send(g.catalogRequest())
 		}
 	}
