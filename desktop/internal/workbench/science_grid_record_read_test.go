@@ -243,15 +243,21 @@ func TestScienceGridRecordReadRSession(t *testing.T) {
 		t.Fatalf("missing R grid: %s", p.science.console)
 	}
 	g := &tab.grid
-	a.sendScienceTo(p, g.catalogRequest(), tab)
-	h.settleChain()
-	if len(g.catalog.columns) != 65 || !g.catalog.columns[64].Ambiguous {
-		t.Fatal("missing duplicate score")
-	}
 	orig, console := g.page, p.science.console
 	g.startCells(1, 2, false)
 	g.showDetail()
-	selectRecordField(t, h.driver, g, 65)
+	analysisPaint(t, h.driver)
+	enterRecordSearch(t, h.driver, g, "#65")
+	h.clickLabeled(i18n.SharedFormat(g.language, "desktop.science.grid.catalog.load", map[string]string{"total": "65"}))
+	h.settleChain()
+	if len(g.catalog.columns) != 65 || !g.catalog.columns[64].Ambiguous || g.detail.read != nil || g.detail.search.Text() != "#65" {
+		t.Fatal("loading the dictionary did not preserve the record search")
+	}
+	h.clickLabeled(h.shared("desktop.science.grid.record.search"))
+	recordSearchKey(t, h.driver, gfx.KeyEnter)
+	if !g.detail.outside || g.detail.outsideNumber != 65 || g.detail.read != nil {
+		t.Fatal("selecting the off-window field should leave its value unread")
+	}
 	h.clickLabeled(h.shared("desktop.science.grid.recordRead.load"))
 	h.settleChain()
 	r := g.detail.read

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.record.pickMatch", "description": "No field in the current search results is selected", "platforms": ["desktop"]}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.record.pickMatch": "Select a field or press Enter to inspect the first match."
+    },
+    "zh-CN": {
+      "desktop.science.grid.record.pickMatch": "选择一个字段，或按 Enter 查看首个匹配项。"
+    }
+  }
+}

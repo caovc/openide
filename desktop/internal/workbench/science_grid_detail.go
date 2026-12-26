@@ -188,24 +188,23 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 		if !g.inspecting {
 			return
 		}
-		search := i18n.Shared(lang, "desktop.science.grid.record.search")
-		ui.Row(c).FillWidth().Height(28).Shrink(0).PadX(8).Items(ui.Center).Children(func() {
-			ui.TextField(c, &d.search, search, search).MinWidth(0).Grow(1).Tooltip(search)
-		})
+		chooseMatch := a.recordSearch(c.Part("record-search"), g, busy, send)
 		row := g.currentRow()
 		if d.read != nil && (!g.recordReadCurrent(d.read) || a.project == nil || d.read.client != a.project.science.client) {
 			d.read = nil
 		}
 		fields := g.recordMatches()
-		d.fields.Label = func(i int) string {
-			if i < 0 || i >= len(fields) || fields[i].name == "" {
-				if i >= 0 && i < len(fields) {
-					return strconv.Itoa(fields[i].number)
-				}
-				return ""
-			}
-			return fields[i].name
+		position := g.recordPosition()
+		if len(fields) == 0 {
+			d.fields.Select(-1)
+			d.fields.Label = nil
+			ui.Text(c, i18n.Shared(lang, "native.noMatches")).Pad(8).FillWidth().Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
+			return
 		}
+		if d.index.resync {
+			d.fields.ScrollIntoView(max(position, 0))
+		}
+		d.fields.Label = g.recordMatchLabel
 		ui.List(c.Part("fields"), &d.fields, len(fields), func(line ui.ListRow) {
 			field := g.recordField(fields[line.Index])
 			chosen := d.outside && field.Number == d.outsideNumber || !d.outside && field.Local > 0 && field.Local == g.active
@@ -241,9 +240,22 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 					text.Color(a.colors.Subtle)
 				}
 			})
-		}).Scrollbars().Label(i18n.Shared(lang, "desktop.scienceGrid.fields")).FillWidth().HeightPercent(36).Shrink(1).MinHeight(0)
+		}).Scrollbars().Label(i18n.Shared(lang, "desktop.scienceGrid.fields")).FillWidth().HeightPercent(36).MaxHeight(float32(24 * len(fields))).Shrink(1).MinHeight(0)
+		// List.Select clamps to the count from the most recent declaration.
+		// Reconcile positions only after a new query or dictionary arrives.
+		if d.index.resync {
+			d.fields.Select(position)
+			d.index.resync = false
+		}
+		if chooseMatch {
+			position = max(0, position)
+			d.fields.Select(position)
+			d.fields.ScrollIntoView(position)
+			c.Canvas().RequestFocusOnce(d.fields.RowID(position))
+		}
 		submitted, enter := d.fields.Submitted()
-		if selected := d.fields.Selected(); (d.fields.Changed() || enter && selected == submitted) && selected >= 0 && selected < len(fields) {
+		if selected := d.fields.Selected(); (chooseMatch || d.fields.Changed() || enter && selected == submitted) && selected >= 0 && selected < len(fields) {
+			position = selected
 			field := g.recordField(fields[selected])
 			if field.Local > 0 || d.outsideNumber != field.Number {
 				d.read = nil
@@ -258,23 +270,13 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 			}
 		}
 		ui.Divider(c)
-		if d.outside {
-			var field gridRecordField
-			found := false
-			for _, item := range fields {
-				if item.number == d.outsideNumber {
-					field = g.recordField(item)
-					found = field.Local == 0
-					break
-				}
-			}
-			if !found {
-				d.outside = false
-				d.read = nil
-			} else {
-				a.gridRecordValue(c.Part("external"), g, field, enter && submitted == d.fields.Selected(), busy, send)
-				return
-			}
+		if position < 0 && d.index.query != "" {
+			ui.Wrap(c, i18n.Shared(lang, "desktop.science.grid.record.pickMatch")).Pad(8).FillWidth().Color(a.colors.Subtle)
+			return
+		}
+		if d.outside && position >= 0 {
+			a.gridRecordValue(c.Part("external"), g, g.recordField(fields[position]), !chooseMatch && enter && submitted == position, busy, send)
+			return
 		}
 		value, ok := g.currentCell()
 		if !ok {

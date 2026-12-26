@@ -46,7 +46,7 @@ func (a *App) gridRecordValue(c ui.C, g *scienceGrid, field gridRecordField, sub
 			}
 		})
 		scope := i18n.SharedFormat(lang, "desktop.science.grid.recordRead.scope", map[string]string{"row": strconv.Itoa(g.page.Offset + r.row + 1), "column": strconv.Itoa(r.number)})
-		ui.Text(c, scope).PadX(8).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
+		ui.Wrap(c, scope).PadX(8).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
 		if text == nil || *text == "" {
 			status := i18n.Shared(lang, "desktop.scienceGrid.missingValue")
 			if text != nil {

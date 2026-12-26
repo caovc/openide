@@ -1,6 +1,8 @@
 package workbench
 
 import (
+	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -31,6 +33,7 @@ type gridRecordIndex struct {
 	query   string
 	schema  *datasession.Column
 	matches []gridRecordMatch
+	resync  bool
 }
 
 func (g *scienceGrid) recordMatches() []gridRecordMatch {
@@ -59,6 +62,9 @@ func (g *scienceGrid) matchRecordColumns(query string) []gridRecordMatch {
 		if cache.schema == schema && cache.query == query {
 			return cache.matches
 		}
+	}
+	if cache.query != query || cache.schema != schema || cache.matches == nil {
+		cache.resync = true
 	}
 	if cache.schema != schema {
 		cache.matches = nil
@@ -148,8 +154,23 @@ func (g *scienceGrid) recordListIndex(column int) int {
 		return -1
 	}
 	number := gridFieldNumber(g.page, column)
-	for i, match := range g.recordMatches() {
-		if match.number == number {
+	g.recordMatches()
+	return g.detail.index.position(number)
+}
+
+// Dictionary results are ordered by absolute position. A loaded window can
+// also contain projected pins in user order, so only that short list needs a scan.
+func (index *gridRecordIndex) position(number int) int {
+	if index.schema != nil {
+		if i, found := slices.BinarySearchFunc(index.matches, number, func(item gridRecordMatch, key int) int {
+			return cmp.Compare(item.number, key)
+		}); found {
+			return i
+		}
+		return -1
+	}
+	for i, item := range index.matches {
+		if item.number == number {
 			return i
 		}
 	}
