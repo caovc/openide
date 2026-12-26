@@ -189,6 +189,16 @@ caller()
 		}
 		target.view.GoToNavigation(0, 0, false)
 		index, selection := d.vars.frame, d.vars.selection
+		class := ""
+		if d.activeSession().adapter.supportsArkConditionInfo() {
+			class = "simpleWarning"
+			if message == problem {
+				class = "simpleError"
+			}
+			if !d.negotiatedArkConditionInfo() {
+				t.Fatal("the R adapter did not negotiate exceptionInfo")
+			}
+		}
 		source := i18n.SharedFormat(a.language(), "desktop.science.debug.conditionSource", map[string]string{
 			"number": strconv.Itoa(index + 1), "location": location,
 		})
@@ -196,7 +206,7 @@ caller()
 		wait("the full R condition", func() bool {
 			_, ok := h.findPageHit(h.shared("desktop.science.debug.copyMessage"))
 			link, found := h.findPageHit(source)
-			return ok && found && !link.Disabled && d.conditionDialog != nil && d.conditionDialog.message.Text() == message
+			return ok && found && !link.Disabled && d.conditionDialog != nil && d.conditionDialog.message.Text() == message && d.conditionDialog.class == class
 		})
 		capture(screenshot)
 		clickPausedDebugControl(t, h, h.shared("desktop.science.debug.copyMessage"))

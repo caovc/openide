@@ -414,6 +414,7 @@ func (a *App) beginDebug(p *project, start debugStart) {
 		return
 	}
 	adapter := start.adapter
+	conditionInfo := start.enableArkConditionInfo(p.trust.allowed())
 	a.pluginServerMu.Lock()
 	suppressed := a.pluginServerSuppressed[adapter.PluginID]
 	a.pluginServerMu.Unlock()
@@ -557,6 +558,9 @@ func (a *App) beginDebug(p *project, start debugStart) {
 		cancelPreparation()
 		if err != nil {
 			return func(a *App) { a.finishDebugError(p, session, err) }
+		}
+		if conditionInfo {
+			prepared.enableArkConditionInfo()
 		}
 		prepared.Configuration.SteppingFilters = stepping
 		policy, err := a.kernel.DebugTransportPolicy(ctx)

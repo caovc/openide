@@ -24,12 +24,14 @@ func (a *App) debugExceptionInfo(c ui.C, p *project) {
 	}
 	if d.showingRCondition() {
 		a.debugRCondition(c.Part("r-condition"), p)
-	} else if d.showingException() && d.exceptionStop.Description != "" {
+	} else if d.showingException() && (d.exceptionStop.Description != "" || d.negotiatedArkConditionInfo()) {
 		// This text is the adapter's condition, not an error in the session.
 		ui.Text(c, d.exceptionStop.Description).FillWidth().Shrink(0).PadX(8).LineHeight(debugRowHeight).
 			FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Warning).Ellipsis().EllipsisTooltip(true)
 	}
-	if d.pausedThread == nil || d.capabilities == nil || !d.capabilities.SupportsExceptionInfoRequest {
+	// Ark reports the class inside the R condition dialog. Do not add
+	// a generic exception button to ordinary breakpoints and steps.
+	if d.pausedThread == nil || d.capabilities == nil || !d.capabilities.SupportsExceptionInfoRequest || d.negotiatedArkConditionInfo() {
 		return
 	}
 	ui.Row(c).FillWidth().Height(panelHeaderHeight).Shrink(0).Items(ui.Center).Gap(6).PadX(8).Children(func() {
@@ -60,15 +62,17 @@ func (a *App) debugExceptionInfo(c ui.C, p *project) {
 	})
 }
 
-// Ark reports the R condition on stopped and offers no exceptionInfo
-// request. Preserve the exact message, including line breaks, without
-// guessing whether this stop was a warning or an error.
+// Preserve the exact message from stopped, including line breaks. The
+// optional exceptionInfo class is displayed separately and never copied
+// as part of the original message.
 type debugRConditionDialog struct {
 	open     bool
 	stop     *core.DebugEvent
 	message  ui.Field
 	source   *debugRSourceReturn
 	location string
+	class    string
+	pending  string
 }
 
 // An error in an external helper can select a project caller. Identify
@@ -94,6 +98,7 @@ func (a *App) debugRConditionSource(c ui.C, p *project, dialog *debugRConditionD
 					return
 				}
 				dialog.open = false
+				d.vars.takePending(dialog.pending)
 				d.conditionDialog = nil
 				source.run(surfaceButton)
 			})
@@ -104,7 +109,7 @@ func (a *App) debugRConditionSource(c ui.C, p *project, dialog *debugRConditionD
 func (d *debugState) showingRCondition() bool {
 	s := d.activeSession()
 	return s != nil && s.adapterID == integrations.R.DebugAdapterID && d.state == "paused" &&
-		d.showingException() && d.exceptionStop.Description != ""
+		d.showingException() && (d.exceptionStop.Description != "" || d.negotiatedArkConditionInfo())
 }
 
 func (a *App) debugRCondition(c ui.C, p *project) {
@@ -115,6 +120,8 @@ func (a *App) debugRCondition(c ui.C, p *project) {
 		line, _, more := strings.Cut(strings.TrimSpace(stop.Description), "\n")
 		if more {
 			line += "…"
+		} else if line == "" {
+			line = title
 		}
 		ui.Text(c, line).Grow(1).MinWidth(0).Shrink(1).FontSize(a.theme.Metrics.FontSizeS).
 			Color(a.colors.Warning).Ellipsis().EllipsisTooltip(true)
@@ -124,6 +131,9 @@ func (a *App) debugRCondition(c ui.C, p *project) {
 			dialog.message.SetText(stop.Description)
 			dialog.message.Select(0, 0)
 			d.conditionDialog = dialog
+			if d.negotiatedArkConditionInfo() {
+				c.After(func() { a.inspectArkCondition(p, dialog) })
+			}
 		}
 	})
 	dialog := d.conditionDialog
@@ -145,7 +155,11 @@ func (a *App) debugRCondition(c ui.C, p *project) {
 			}
 		}
 	}
-	ui.Modal(c.Part("condition-dialog"), &dialog.open, title, ui.ModalSpec{Width: 576}, func() {
+	heading := title
+	if dialog.class != "" {
+		heading = i18n.SharedFormat(lang, "desktop.science.debug.conditionClass", map[string]string{"name": dialog.class})
+	}
+	ui.Modal(c.Part("condition-dialog"), &dialog.open, heading, ui.ModalSpec{Width: 576}, func() {
 		source := dialog.source != nil && p.trust.allowed()
 		height := c.Bounds().Height - 160
 		if source {
@@ -169,6 +183,7 @@ func (a *App) debugRCondition(c ui.C, p *project) {
 		}
 	})
 	if !dialog.open {
+		d.vars.takePending(dialog.pending)
 		d.conditionDialog = nil
 	}
 }
@@ -189,14 +204,18 @@ func (a *App) requestExceptionInfo(p *project) {
 		return
 	}
 	thread := *p.debug.pausedThread
-	a.debugOperation(p, "exceptionInfo", func(ctx context.Context, session *debugSession, operationID string) (core.DebugUpdate, error) {
-		return a.kernel.InspectDebug(ctx, core.DebugInspectRequest{
-			SessionID: session.id, OperationID: operationID, Kind: "exceptionInfo", ThreadID: &thread,
-		})
-	}, debugOperationHandlers{done: func(a *App, result core.DebugOperationResult) {
+	a.inspectThreadException(p, thread, debugOperationHandlers{done: func(a *App, result core.DebugOperationResult) {
 		if result.Kind != "exceptionInfo" || result.ExceptionInfo == nil {
 			return
 		}
 		p.debug.exception = result.ExceptionInfo
 	}})
+}
+
+func (a *App) inspectThreadException(p *project, thread int64, handlers debugOperationHandlers) string {
+	return a.debugOperation(p, "exceptionInfo", func(ctx context.Context, session *debugSession, operationID string) (core.DebugUpdate, error) {
+		return a.kernel.InspectDebug(ctx, core.DebugInspectRequest{
+			SessionID: session.id, OperationID: operationID, Kind: "exceptionInfo", ThreadID: &thread,
+		})
+	}, handlers)
 }
