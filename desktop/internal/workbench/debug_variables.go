@@ -42,7 +42,7 @@ type debugVarNode struct {
 	container *debugVarContainer
 	// scope marks a top-level scope row.
 	scope bool
-	// A one-off R result and its descendants are read-only. Even if
+	// An R evaluation or watch and its descendants are read-only. Even if
 	// their names match locals they are not bindings in the frame.
 	resultOf *debugWatchEntry
 	// locals is set only on a scope with the DAP locals hint.
@@ -93,6 +93,7 @@ type debugVariables struct {
 	evaluation *debugVarNode
 	loading    bool
 	failure    string
+	watchRoots []*debugVarNode
 	// One deferred read for this frame, while another REPL input or a
 	// requested resume is outstanding. reset drops it with the selection.
 	refreshLocals func()
@@ -136,16 +137,23 @@ func (v *debugVariables) clearEvaluationTree() {
 	if v.evaluation == nil {
 		return
 	}
+	v.cancelResultReads(v.evaluation.resultOf)
+	v.evaluation = nil
+	v.version++
+}
+
+func (v *debugVariables) cancelResultReads(owner *debugWatchEntry) {
+	if owner == nil {
+		return
+	}
 	for id, op := range v.pending {
-		if op.resultRead {
+		if op.resultRead == owner {
 			v.takePending(id)
 		}
 	}
-	if v.selected != nil && v.selected.resultOf != nil {
+	if v.selected != nil && v.selected.resultOf == owner {
 		v.selected = nil
 	}
-	v.evaluation = nil
-	v.version++
 }
 
 // A new frame can reuse a reference from the same stop. Keep operation IDs
@@ -226,7 +234,10 @@ func (v *debugVariables) flatten() []*debugVarNode {
 // visibleScopes are the scopes the current tab lists: the registers on the Registers tab, every other scope
 // on the Variables tab.
 func (v *debugVariables) visibleScopes() []*debugVarNode {
-	shown := make([]*debugVarNode, 0, len(v.scopes)+1)
+	shown := make([]*debugVarNode, 0, len(v.scopes)+len(v.watchRoots)+1)
+	if !v.registersView {
+		shown = append(shown, v.watchRoots...)
+	}
 	if v.evaluation != nil && !v.registersView {
 		shown = append(shown, v.evaluation)
 	}
@@ -253,7 +264,8 @@ func (v *debugVariables) registersScope() *debugVarNode {
 type debugOperationHandlers struct {
 	// A typed expression can change local bindings. A refresh can discard
 	// old scope and variable reads, never user evaluations or watches.
-	localRead, resultRead, repl bool
+	localRead, repl bool
+	resultRead      *debugWatchEntry
 	// A stop-scoped reply remains valid across frame selections.
 	stopScoped bool
 	// A response to work submitted before an Ark timeout need not mean
@@ -472,7 +484,7 @@ func (a *App) inspectDebugScopes(p *project) {
 
 // expandDebugNode opens a row and loads its first page of children.
 func (a *App) expandDebugNode(p *project, node *debugVarNode) {
-	if node.ref <= 0 {
+	if node.ref <= 0 || !p.debug.vars.currentResult(node) {
 		return
 	}
 	node.expanded = true
@@ -485,6 +497,9 @@ func (a *App) expandDebugNode(p *project, node *debugVarNode) {
 
 // collapseDebugNode closes a row; its loaded children are kept for the next open.
 func (a *App) collapseDebugNode(p *project, node *debugVarNode) {
+	if node.resultOf != nil && node.resultOf.tree == node {
+		p.debug.vars.hideWatchRoot(node)
+	}
 	node.expanded = false
 	p.debug.vars.version++
 }
@@ -493,7 +508,12 @@ func (a *App) collapseDebugNode(p *project, node *debugVarNode) {
 // plans the cursor through Core, every later one follows the cursor's next window.
 func (a *App) loadDebugContainer(p *project, node *debugVarNode) {
 	container := node.container
-	if container == nil || container.loading || container.complete || p.debug.activeSession() == nil {
+	if container == nil || container.loading || container.complete || p.debug.activeSession() == nil || !p.debug.vars.currentResult(node) {
+		return
+	}
+	// A page plan may finish after Continue or a new console input was
+	// requested. Do not inspect a result handle across that boundary.
+	if node.resultOf != nil && (!p.trust.allowed() || !p.debug.currentRFrame() || p.debug.localInputPending()) {
 		return
 	}
 	container.loading, container.failure = true, ""
@@ -507,7 +527,7 @@ func (a *App) loadDebugContainer(p *project, node *debugVarNode) {
 					return
 				}
 				defer p.debug.bindSession(session)()
-				if p.debug.vars.selection != selection || node.resultOf != nil && node.resultOf != p.debug.watch.evaluated {
+				if p.debug.vars.selection != selection || !p.debug.vars.currentResult(node) {
 					return
 				}
 				container.loading = false
@@ -532,7 +552,7 @@ func (a *App) loadDebugContainer(p *project, node *debugVarNode) {
 			SessionID: session.id, OperationID: operationID, Kind: "variables",
 			VariablesReference: &reference, VariableFilter: requested.Filter, Start: &start, Count: &count,
 		})
-	}, debugOperationHandlers{localRead: true, resultRead: node.resultOf != nil, done: func(a *App, result core.DebugOperationResult) {
+	}, debugOperationHandlers{localRead: true, resultRead: node.resultOf, done: func(a *App, result core.DebugOperationResult) {
 		if result.Kind != "variables" {
 			container.loading = false
 			return
@@ -568,7 +588,7 @@ func (a *App) reduceDebugVariablePage(p *project, node *debugVarNode, requested 
 				return
 			}
 			defer p.debug.bindSession(session)()
-			if p.debug.vars.selection != selection || node.resultOf != nil && node.resultOf != p.debug.watch.evaluated {
+			if p.debug.vars.selection != selection || !p.debug.vars.currentResult(node) {
 				return
 			}
 			container.loading = false

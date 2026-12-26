@@ -104,6 +104,12 @@ func (a *App) refreshScienceDebugLocals(p *project, afterInput bool) {
 	v.version++
 	v.refreshLocals = nil
 	v.scopes, v.rows, v.selected, v.jsonLines = nil, nil, nil, nil
+	v.watchRoots = nil
+	for _, entry := range d.watch.entries {
+		if root := entry.tree; root != nil {
+			root.expanded, root.container = false, nil
+		}
+	}
 	if result := v.evaluation; result != nil {
 		// A manual refresh cancels in-flight pages. Keep the original
 		// value, but let the next expansion start a fresh page plan.

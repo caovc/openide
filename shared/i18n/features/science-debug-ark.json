@@ -70,6 +70,30 @@
       }
     },
     {
+      "id": "desktop.science.debug.watchResult",
+      "description": "A read-only root in the variable tree for one R watch result",
+      "platforms": ["desktop"],
+      "parameters": {
+        "expression": "string"
+      }
+    },
+    {
+      "id": "desktop.science.debug.expandWatch",
+      "description": "Show the children of the last R watch result without evaluating the expression again",
+      "platforms": ["desktop"],
+      "parameters": {
+        "expression": "string"
+      }
+    },
+    {
+      "id": "desktop.science.debug.collapseWatch",
+      "description": "Hide the children of this R watch result in the variable tree",
+      "platforms": ["desktop"],
+      "parameters": {
+        "expression": "string"
+      }
+    },
+    {
       "id": "desktop.science.debug.showPaused",
       "description": "Open the paused R debugger from the ordinary console without executing any code",
       "platforms": ["desktop"]
@@ -236,6 +260,9 @@
       "desktop.science.debug.pathPending": "Breakpoint unconfirmed. R may misread #, ? or a % escape in this path.",
       "desktop.science.debug.inlineBrace": "Ark may be matching the block on the previous line. Put its closing brace on a separate line or insert a blank line before the breakpoint, then rerun.",
       "desktop.science.debug.refreshWatch": "Re-evaluate only {expression}",
+      "desktop.science.debug.collapseWatch": "Collapse watch {expression}",
+      "desktop.science.debug.expandWatch": "Expand watch {expression}",
+      "desktop.science.debug.watchResult": "Watch · {expression}",
       "desktop.science.debug.showPaused": "Show paused R debugger",
       "desktop.science.debug.returnToSource": "Return to source of R frame {number}",
       "desktop.science.debug.sourceUnavailable": "The R source is unavailable or has changed. Open the script to check its version.",
@@ -275,6 +302,9 @@
       "desktop.science.debug.pathPending": "断点尚未确认。R 可能误读路径中的 #、? 或 % 转义。",
       "desktop.science.debug.inlineBrace": "Ark 可能把这一行当作上一行的代码块结尾。请将右花括号另起一行，或在断点前留一空行，然后重新调试。",
       "desktop.science.debug.refreshWatch": "仅重新计算 {expression}",
+      "desktop.science.debug.collapseWatch": "收起监视 {expression}",
+      "desktop.science.debug.expandWatch": "展开监视 {expression}",
+      "desktop.science.debug.watchResult": "监视 · {expression}",
       "desktop.science.debug.showPaused": "查看暂停的 R 调试会话",
       "desktop.science.debug.returnToSource": "返回 R 栈帧 {number} 的源码",
       "desktop.science.debug.sourceUnavailable": "R 源码不可用或已有更改，请打开脚本核对版本。",

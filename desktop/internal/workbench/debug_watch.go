@@ -38,6 +38,8 @@ type debugWatchEntry struct {
 	request string
 	earlier bool
 	printed *debugRPrint
+	// For an R watch, this root belongs to one reply, not its expression.
+	tree *debugVarNode
 }
 
 // debugWatch is the Variables pane's evaluate field, the result it evaluated last, and the
@@ -221,6 +223,7 @@ func (a *App) removeDebugWatch(p *project, index int) {
 		return
 	}
 	d.vars.takePending(d.watch.entries[index].pending)
+	d.vars.clearWatchTree(d.watch.entries[index])
 	d.watch.entries = slices.Delete(d.watch.entries, index, index+1)
 	if w := &d.watch; w.editOpen {
 		switch {
@@ -253,6 +256,7 @@ func (a *App) commitDebugWatchEdit(p *project) {
 		return
 	}
 	d.vars.takePending(w.entries[index].pending)
+	d.vars.clearWatchTree(w.entries[index])
 	w.entries[index] = &debugWatchEntry{expression: expression}
 	w.rememberExpression(expression)
 	if d.activeSession() != nil && d.state == "paused" {
@@ -279,12 +283,19 @@ func (a *App) evaluateDebugWatch(p *project, index int) {
 	}
 	entry := d.watch.entries[index]
 	d.vars.takePending(entry.pending)
+	d.vars.clearWatchTree(entry)
 	if entry.earlier {
 		entry.value, entry.typeName, entry.failure, entry.earlier = "", "", "", false
 	}
 	entry.pending = a.evaluateDebugExpression(p, entry, "watch", func(value core.DebugVariable, failure string) {
 		entry.pending = ""
 		entry.value, entry.typeName, entry.failure = value.Value, value.Type, failure
+		if !entry.earlier && failure == "" && value.VariablesReference > 0 && d.pausedRFrame() {
+			entry.tree = &debugVarNode{
+				name: entry.watchTreeTitle(a.language()), ref: value.VariablesReference,
+				named: value.NamedVariables, indexed: value.IndexedVariables, scope: true, resultOf: entry,
+			}
+		}
 	})
 	entry.request = entry.pending
 	entry.rowID = 0
@@ -331,6 +342,7 @@ func (a *App) evaluateDebugExpression(p *project, entry *debugWatchEntry, dapCon
 		for _, entry := range d.watch.entries {
 			if entry.request != "" {
 				entry.earlier = true
+				d.vars.clearWatchTree(entry)
 			}
 		}
 		// Even a failed R expression can have changed a binding before
@@ -683,6 +695,8 @@ func (a *App) debugWatchView(c ui.C, p *project) {
 					}
 				} else if d.pendingRExpression(entry) {
 					ui.Spinner(c).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset)
+				} else if session != nil && entry.tree != nil {
+					a.debugWatchTreeToggle(c.Part("tree"), p, index)
 				} else {
 					ui.Icon(c, icons.Eye).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset).Color(a.colors.Subtle)
 				}

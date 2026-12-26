@@ -149,7 +149,7 @@ func (a *App) debugVariablesView(c ui.C, p *project) {
 		})
 	}
 	switch {
-	case d.activeSession() == nil || len(v.scopes) == 0 && (v.evaluation == nil || v.json):
+	case d.activeSession() == nil || len(v.scopes) == 0 && (v.json || v.evaluation == nil && len(v.watchRoots) == 0):
 		message := t.NoVariables
 		if v.loading {
 			message = t.LoadingVariables
@@ -232,13 +232,15 @@ func (a *App) debugVariablesTree(c ui.C, p *project) {
 func (a *App) debugVariableRow(c ui.C, p *project, row gfx.ID, node *debugVarNode) {
 	icon := icons.Variable
 	switch {
+	case node.scope && node.resultOf != nil && node.resultOf.tree == node:
+		icon = icons.Eye
 	case node.scope:
 		icon = icons.Folder
 	case node.ref > 0:
 		icon = icons.Braces
 	}
 	ui.Icon(c, icon).Size(treelist.Icon, treelist.Icon).Shrink(0).Color(a.colors.Subtle)
-	local := !node.scope && p.debug.currentRFrame()
+	local := (!node.scope || node.resultOf != nil) && p.debug.currentRFrame()
 	caption := node.name
 	if local {
 		// Ark preserves column names, even line breaks and suffixes that
