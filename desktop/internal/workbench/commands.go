@@ -277,6 +277,9 @@ func (a *App) commands() []command {
 		a.startDebug(p)
 	})
 	add("debug.toggleBreakpoint", t.GroupRun, t.ToggleBreakpoint, "", true, func() { a.toggleBreakpoint(p) })
+	if source := a.debugRReturnToSource(p); source != nil {
+		addFrom("debug.frame.returnToSource", t.GroupRun, source.title, true, source.run)
+	}
 	list = append(list, a.keymapCommands(p)...)
 
 	add("terminal.new", t.GroupTerminal, t.NewTerminal, "", true, func() { a.openToolTerminal("") })

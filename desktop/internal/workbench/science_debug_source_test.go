@@ -134,6 +134,15 @@ func TestDebugRSourcePreservesNavigationAndRecovery(t *testing.T) {
 	if a.selectedEditorDocument() != main || p.docs.byPath(draft) != nil {
 		t.Fatal("a paused frame displaced a pending recovery")
 	}
+	link := a.debugRReturnToSource(p)
+	if link == nil {
+		t.Fatal("a closed project script should be checked off the window thread")
+	}
+	link.run(surfacePalette)
+	h.settleChain()
+	if a.selectedEditorDocument() != main || p.docs.byPath(draft) != nil {
+		t.Fatal("returning to the source displaced a recoverable draft")
+	}
 	a.stepNavigation(p, true)
 	h.settle()
 	if doc := a.selectedEditorDocument(); doc == nil || doc.path != helper {

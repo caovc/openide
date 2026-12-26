@@ -75,6 +75,19 @@
       "platforms": ["desktop"]
     },
     {
+      "id": "desktop.science.debug.returnToSource",
+      "description": "Navigate back to the project source line in the selected R stack frame",
+      "platforms": ["desktop"],
+      "parameters": {
+        "number": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.debug.sourceUnavailable",
+      "description": "The requested frame location could not be verified against the current script",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.debug.interrupts",
       "description": "Ark breakpoint filter for interrupted R execution",
       "platforms": ["desktop"]
@@ -215,6 +228,8 @@
       "desktop.science.debug.inlineBrace": "Ark may be matching the block on the previous line. Put its closing brace on a separate line or insert a blank line before the breakpoint, then rerun.",
       "desktop.science.debug.refreshWatch": "Re-evaluate only {expression}",
       "desktop.science.debug.showPaused": "Show paused R debugger",
+      "desktop.science.debug.returnToSource": "Return to source of R frame {number}",
+      "desktop.science.debug.sourceUnavailable": "The R source is unavailable or has changed. Open the script to check its version.",
       "desktop.science.debug.interrupts": "Interrupts",
       "desktop.science.debug.errorHint": "Break on uncaught R errors",
       "desktop.science.debug.warningHint": "Break on R warnings",
@@ -251,6 +266,8 @@
       "desktop.science.debug.inlineBrace": "Ark 可能把这一行当作上一行的代码块结尾。请将右花括号另起一行，或在断点前留一空行，然后重新调试。",
       "desktop.science.debug.refreshWatch": "仅重新计算 {expression}",
       "desktop.science.debug.showPaused": "查看暂停的 R 调试会话",
+      "desktop.science.debug.returnToSource": "返回 R 栈帧 {number} 的源码",
+      "desktop.science.debug.sourceUnavailable": "R 源码不可用或已有更改，请打开脚本核对版本。",
       "desktop.science.debug.interrupts": "中断",
       "desktop.science.debug.errorHint": "遇到未捕获的 R 错误时暂停",
       "desktop.science.debug.warningHint": "R 发出警告时暂停",

@@ -106,7 +106,9 @@ func (a *App) editorMenuItems(c ui.C, p *project, d *document) func(*ui.MenuItem
 		}
 		if shown == nil {
 			s, _ := a.selectedDebugCode(p)
-			shown = &scienceDebugMenuSelection{code: s, local: a.scienceDebugWatchTarget(p, s)}
+			shown = &scienceDebugMenuSelection{
+				code: s, local: a.scienceDebugWatchTarget(p, s), source: a.debugRReturnToSource(p),
+			}
 		}
 		*selection = shown
 		a.editorRunMenu(c, p, d, menu, *shown)
@@ -381,6 +383,12 @@ func (a *App) editorRunMenu(c ui.C, p *project, d *document, menu *ui.MenuItems,
 				a.performed("editor.contextMenu.editConfigurations", surfaceContextMenu)
 				a.editRunConfigurations(p)
 			})
+		}
+		if source := selection.source; source != nil {
+			sub.Separator()
+			if sub.Item(source.title).Icon(icons.Locate).Disabled(!source.current()).Clicked() {
+				c.After(func() { source.run(surfaceContextMenu) })
+			}
 		}
 		paused := p.debug.activeSession() != nil && p.debug.state == "paused" && len(p.debug.frames) > 0
 		if !paused {

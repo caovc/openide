@@ -10,12 +10,12 @@ import (
 	"github.com/vivaui/viva/gfx"
 )
 
-// A watch runs again whenever R pauses. Offer only a loaded local on
-// the execution line, never the selected source as executable R code.
-// Resolve it once when opening the menu and once more on activation.
+// Opening a menu pins both the editor selection and the source jump.
+// Returning to the paused line needs no selection.
 type scienceDebugMenuSelection struct {
-	code  scienceDebugSelection
-	local *debugVarNode
+	code   scienceDebugSelection
+	local  *debugVarNode
+	source *debugRSourceReturn
 }
 
 const debugRHoverScanLimit = 128 << 10
@@ -25,6 +25,9 @@ func debugRSelectionWatchLabel(name string) string {
 	return quoted[1 : len(quoted)-1]
 }
 
+// A watch runs again whenever R pauses. Offer only a loaded local on
+// the execution line, never the selected source as executable R code.
+// Resolve it once when opening the menu and once more on activation.
 func (a *App) scienceDebugWatchTarget(p *project, code scienceDebugSelection) *debugVarNode {
 	if code.doc == nil || code.end > debugRHoverScanLimit || !a.canEvaluateScienceSelection(p, code) {
 		return nil

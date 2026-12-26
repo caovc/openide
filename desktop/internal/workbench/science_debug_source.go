@@ -12,7 +12,16 @@ import (
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/editor/syntax"
 	"github.com/caovc/openide/desktop/internal/editorview"
+	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/integrations"
+)
+
+type debugSourceIntent uint8
+
+const (
+	debugSourceAutomatic  debugSourceIntent = iota
+	debugSourceFrameClick                   // A direct row click may recover a draft.
+	debugSourceReturn                       // Move editor focus only to a verified source line.
 )
 
 // Capture the user's place before requesting the stack. Neither a late
@@ -22,7 +31,7 @@ type scienceDebugSource struct {
 	root       string
 	trust      uint64
 	foreground sciencePlotForeground
-	explicit   bool
+	intent     debugSourceIntent
 	cancel     context.CancelFunc
 }
 
@@ -102,7 +111,7 @@ func (a *App) openScienceDebugFrame(p *project, session *debugSession, frame cor
 		return false
 	}
 	if r := a.captureScienceDebugSource(p); r != nil && r.current(a, p) {
-		r.explicit = true
+		r.intent = debugSourceFrameClick
 		r.open(a, p)
 	}
 	return true
@@ -155,6 +164,27 @@ func (r *scienceDebugSource) follow(a *App, p *project) {
 	})
 }
 
+func (r *scienceDebugSource) location(frame core.DebugStackFrame) (string, bool) {
+	path := frame.SourcePath
+	relative, local := debugScriptRelative(r.root, path)
+	return relative, local && frame.SourceReference == nil && (!frame.IsFiltered || r.intent != debugSourceAutomatic) &&
+		frame.Line > 0 && filepath.IsAbs(path) && filepath.Clean(path) == path && integrations.ForSource(path) == &integrations.R
+}
+
+func (r *scienceDebugSource) available(p *project, frame core.DebugStackFrame, tab *document) bool {
+	path := frame.SourcePath
+	if r.intent == debugSourceReturn {
+		d := &p.debug
+		if !d.currentRFrame() || d.busyRLocals() || p.trust.asking || d.frames[d.vars.frame] != frame ||
+			r.session.ambiguousSource(path) != "" || tab != nil && (tab.checking || tab.checkFailed || tab.checkPending) {
+			return false
+		}
+	}
+	return !p.docs.opening[path] && p.docs.byPath(path) == tab && !r.session.sourcePathEdited(p, path) &&
+		(tab == nil || !tab.virtual && !tab.large && !tab.scratch && !tab.dirty() && !tab.saving &&
+			!tab.conflicted && !tab.conflictMissing && !tab.editorComposing() && frame.Line <= int64(tab.view.TextSnapshot().LineCount()))
+}
+
 func (r *scienceDebugSource) open(a *App, p *project) {
 	d := &p.debug
 	if d.vars.frame < 0 || d.vars.frame >= len(d.frames) {
@@ -162,19 +192,17 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 	}
 	frame := d.frames[d.vars.frame]
 	path := frame.SourcePath
-	relative, local := debugScriptRelative(r.root, path)
-	if frame.SourceReference != nil || frame.IsFiltered && !r.explicit || frame.Line <= 0 || !local ||
-		!filepath.IsAbs(path) || filepath.Clean(path) != path || integrations.ForSource(path) != &integrations.R {
+	relative, local := r.location(frame)
+	if !local {
 		return
 	}
 	tab := p.docs.byPath(path)
 	closed := r.session.bindings.scripts[path].closed
+	expanded := p.scienceLayout.expanded
 	line, column := int(frame.Line-1), int(max(1, frame.Column)-1)
 	available := func() bool {
-		return !p.docs.opening[path] && p.docs.byPath(path) == tab && !r.session.sourcePathEdited(p, path) &&
-			r.session.bindings.scripts[path].closed == closed &&
-			(tab == nil || !tab.virtual && !tab.large && !tab.scratch && !tab.dirty() && !tab.saving &&
-				!tab.conflicted && !tab.conflictMissing && !tab.editorComposing() && frame.Line <= int64(tab.view.TextSnapshot().LineCount()))
+		return r.available(p, frame, tab) && r.session.bindings.scripts[path].closed == closed &&
+			(r.intent != debugSourceReturn || p.scienceLayout.expanded == expanded)
 	}
 	if !available() {
 		return
@@ -202,7 +230,7 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 			return ok, ctx.Err()
 		}
 		// Let the normal open action handle a recoverable editor draft.
-		if !r.explicit && recovery != nil {
+		if r.intent != debugSourceFrameClick && recovery != nil {
 			if _, draft, err := recovery.store.Load(r.root, path); err != nil || draft {
 				return false, err
 			}
@@ -220,7 +248,7 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 		if err := ctx.Err(); err != nil {
 			return false, err
 		}
-		if r.explicit {
+		if r.intent == debugSourceFrameClick {
 			restored = a.prepareRecoveredDocument(ctx, p, path, read.text, nil)
 			if restored.err != nil {
 				return false, restored.err
@@ -258,12 +286,15 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 			if !r.current(a, p) || !available() {
 				return
 			}
+			if r.intent == debugSourceReturn && !ok && err == nil {
+				a.notify(i18n.Shared(a.language(), "desktop.science.debug.sourceUnavailable"))
+			}
 			if changed {
 				a.invalidateSessionScript(p, r.session, path)
 				return
 			}
 			if !ok || err != nil {
-				if r.explicit && err != nil && !errors.Is(err, context.Canceled) {
+				if r.intent != debugSourceAutomatic && err != nil && !errors.Is(err, context.Canceled) {
 					a.notifyError(a.text.Editor.OpenFailed(filepath.Base(path), a.documentReason(err)))
 				}
 				// log-exempt: 预期的缺失：调试器的临时源文件可能已删除。
@@ -274,11 +305,13 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 			}
 			// Use the verified bytes directly. Reopening the path could
 			// follow a replaced link or commit a result after resume.
-			focus := a.focus
-			defer func() { a.focus = focus }()
+			if r.intent != debugSourceReturn {
+				focus := a.focus
+				defer func() { a.focus = focus }()
+			}
 			// Preserve the caller for Back without filling the history with
 			// every step made inside the same script.
-			if r.explicit || tab == nil || tab != a.selectedEditorDocument() {
+			if r.intent != debugSourceAutomatic || tab == nil || tab != a.selectedEditorDocument() {
 				a.recordNavigationJump(p, path, line, column)
 			}
 			if tab == nil {
@@ -300,6 +333,10 @@ func (r *scienceDebugSource) open(a *App, p *project) {
 			}
 			if !restored.found && tab == a.selectedEditorDocument() {
 				tab.view.GoToNavigation(line, column, false)
+				if r.intent == debugSourceReturn {
+					p.scienceLayout.expanded = ""
+					a.focusDocument(tab.id)
+				}
 			}
 		}
 	})
