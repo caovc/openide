@@ -772,6 +772,9 @@ func (a *App) startPluginHover(p *project, d *document, line, column int, anchor
 		a.semantics.hover.quickFix = &span
 		return
 	}
+	if a.showScienceDebugHover(p, d, line, column, anchor, fromPointer) {
+		return
+	}
 	a.cancelSemanticKind(pluginSemanticHover)
 	server, ok := a.semanticServer(d)
 	if !ok && !a.languageServerStarting(d.languageID) {

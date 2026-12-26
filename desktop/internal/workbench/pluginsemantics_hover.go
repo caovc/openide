@@ -55,6 +55,8 @@ const (
 // hoverPage is the laid-out contents of the open hover popup. It is made on the window thread
 // when the answer arrives; only the code tokens come from the background, once.
 type hoverPage struct {
+	// A debugger value belongs to one stop, source and variables tree.
+	debugCurrent func() bool
 	// source is the Markdown the view draws: the contents with tabs spread and plain text
 	// fenced as code.
 	source string
@@ -144,6 +146,11 @@ func (a *App) newHoverPage(contents string, isMarkdown bool, language string) *h
 			return localizeDocTag(lang, tagKind)
 		})
 	}
+	a.prepareHoverPage(page)
+	return page
+}
+
+func (a *App) prepareHoverPage(page *hoverPage) {
 	page.style.Highlight = func(info, line string, dst []components.MarkdownCodeRun) []components.MarkdownCodeRun {
 		return a.hoverCodeRuns(page, info, line, dst)
 	}
@@ -170,7 +177,6 @@ func (a *App) newHoverPage(contents string, isMarkdown bool, language string) *h
 		},
 	}
 	page.draw = func(dc *ui.DrawContext) { a.paintHover(dc, page) }
-	return page
 }
 
 // hoverMarkdown is the Markdown the popup draws for contents: plain text becomes one fenced
@@ -441,6 +447,11 @@ func (page *hoverPage) clamp(y float32) float32 {
 func (a *App) hoverPopup(c ui.C) {
 	state := &a.semantics.hover
 	page := state.page
+	if page != nil && page.debugCurrent != nil && !page.debugCurrent() {
+		a.closeSemanticHover()
+		a.dropHoverCandidate()
+		return
+	}
 	canvas := c.Canvas()
 	if page == nil || canvas == nil {
 		return
