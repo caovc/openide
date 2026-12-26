@@ -141,6 +141,14 @@
       }
     },
     {
+      "id": "desktop.science.debug.printSelection",
+      "description": "Evaluate the editor selection once in the displayed R frame and show its read-only printed output",
+      "platforms": ["desktop"],
+      "parameters": {
+        "number": "integer"
+      }
+    },
+    {
       "id": "desktop.science.debug.completeLocal",
       "description": "Show names already loaded from the selected R stack frame in the debugger evaluation field",
       "platforms": ["desktop"]
@@ -191,6 +199,7 @@
       "desktop.science.debug.printedOutput": "R print output",
       "desktop.science.debug.evaluationResult": "Evaluation result",
       "desktop.science.debug.evaluateSelection": "Evaluate editor selection in R frame {number}",
+      "desktop.science.debug.printSelection": "Evaluate and print selection in R frame {number}",
       "desktop.science.debug.completeLocal": "Complete a local name in this frame (Ctrl+Space)",
       "desktop.science.debug.refreshLocals": "Refresh local variables in this frame",
       "desktop.science.debug.argumentUnverified": "Cannot confirm whether this variable has been evaluated.",
@@ -221,6 +230,7 @@
       "desktop.science.debug.printedOutput": "R 打印结果",
       "desktop.science.debug.evaluationResult": "求值结果",
       "desktop.science.debug.evaluateSelection": "在 R 栈帧 {number} 中计算编辑器选区",
+      "desktop.science.debug.printSelection": "在 R 栈帧 {number} 中求值并打印选区",
       "desktop.science.debug.completeLocal": "补全当前栈帧的局部变量名（Ctrl+Space）",
       "desktop.science.debug.refreshLocals": "刷新当前栈帧的局部变量",
       "desktop.science.debug.argumentUnverified": "无法确认该变量是否已求值。",

@@ -352,7 +352,7 @@ func TestVisualScienceDebugRPausedBlocks(t *testing.T) {
 	clickPausedDebugControl(t, h, h.shared("ui.done"))
 	wait("one change from printing", func() bool { return visible("count = 2") })
 	from := strings.Index(script, selected)
-	at := center(openDebugRSelectionMenu(t, h, doc, from, from+len(selected), 1))
+	at := center(openDebugRSelectionMenu(t, h, doc, from, from+len(selected), 1).evaluate)
 	if err := h.driver.Click(at.X, at.Y); err != nil {
 		t.Fatal(err)
 	}
@@ -633,7 +633,9 @@ func TestVisualScienceDebugREvaluateSelectionMenu(t *testing.T) {
 	a, p := h.app, h.app.project
 	a.ensureScienceLayout(p)
 	const selected = "marker <- marker + 1\n  marker * 2"
-	const script = "example <- function() {\n  " + selected + "\n}\n" +
+	const printed = "{ marker <- marker + 1\n  data.frame(marker, twice = marker * 2) }"
+	const unsafe = "\"if\"(TRUE, marker, 0)"
+	const script = "example <- function() {\n  " + selected + "\n  " + printed + "\n  " + unsafe + "\n}\n" +
 		"inspect <- function() {\n  marker <- 6\n  browser()\n  cat(\"marker=\",marker,\"\\n\",sep=\"\")\n}\ninspect()\n"
 	doc := openAgentContextFile(t, h, "selected.R", script)
 	d := &p.debug
@@ -657,7 +659,7 @@ func TestVisualScienceDebugREvaluateSelectionMenu(t *testing.T) {
 	clickPausedDebugControl(t, h, debugEvaluateLabel(a))
 	h.typeText("unsent")
 	from := strings.Index(script, selected)
-	at := center(openDebugRSelectionMenu(t, h, doc, from, from+len(selected), 1))
+	at := center(openDebugRSelectionMenu(t, h, doc, from, from+len(selected), 1).evaluate)
 	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			t.Fatal(err)
@@ -677,9 +679,45 @@ func TestVisualScienceDebugREvaluateSelectionMenu(t *testing.T) {
 		doc.view.SelectedText() != selected || d.watch.evaluated.expression != selected || p.science.client != nil {
 		t.Fatal("editor evaluation changed the draft, selection, history or R console")
 	}
+	printSelection := func(source string) {
+		t.Helper()
+		from := strings.Index(script, source)
+		line := strings.Count(script[:from], "\n")
+		at := center(openDebugRSelectionMenu(t, h, doc, from, from+len(source), line).print)
+		if err := h.driver.Click(at.X, at.Y); err != nil {
+			t.Fatal(err)
+		}
+		wait("the selected expression's printed output", func() bool {
+			e := d.watch.evaluated
+			return e != nil && e.expression == source && e.printed != nil && e.printed.open && !d.pendingRExpression(e) && d.canRefreshScienceLocals()
+		})
+		if !d.watch.evaluated.printed.content.ReadOnly || d.watch.input != "unsent" || len(d.watch.history) != 0 ||
+			doc.view.SelectedText() != source || p.science.client != nil {
+			t.Fatal("printing changed the editor, evaluation field or separate R console")
+		}
+	}
+	printSelection(printed)
+	table := d.watch.evaluated.printed.content.Text()
+	if !slices.Equal(strings.Fields(table), []string{"marker", "twice", "1", "8", "16"}) {
+		t.Fatalf("missing or repeated side effect in the printed table: %q", table)
+	}
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-debug-selection-print.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clickPausedDebugControl(t, h, h.shared("native.copyValue"))
+	wait("the original table on the clipboard", func() bool { return h.driver.Clipboard() == table })
+	clickPausedDebugControl(t, h, h.shared("ui.done"))
+	wait("the refreshed frame", func() bool { _, ok := h.findPageHit("marker = 8"); return ok })
+	printSelection(unsafe)
+	if e := d.watch.evaluated; e.request != "" || e.printed.content.Text() != h.shared("desktop.science.debug.frameControl") {
+		t.Fatal("a quoted control call escaped local validation")
+	}
+	clickPausedDebugControl(t, h, h.shared("ui.done"))
 	a.continueDebug(p)
 	wait("the final R value", func() bool { return d.activeSession() == nil })
-	if out := strings.Join(d.output, ""); !strings.Contains(out, "marker=7") {
+	if out := strings.Join(d.output, ""); !strings.Contains(out, "marker=8") {
 		t.Fatalf("selection ran more than once: %s", out)
 	}
 }

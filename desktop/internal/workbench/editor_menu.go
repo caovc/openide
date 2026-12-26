@@ -390,9 +390,12 @@ func (a *App) editorRunMenu(c ui.C, p *project, d *document, menu *ui.MenuItems,
 				return
 			}
 			sub.Separator()
-			if sub.Item(shown.label(language)).Icon(a.actionIcon(actionicons.EvaluateExpression)).
-				Disabled(!a.canEvaluateScienceSelection(p, shown)).Clicked() {
-				c.After(func() { a.evaluateScienceSelection(p, shown) })
+			disabled := !a.canEvaluateScienceSelection(p, shown)
+			if sub.Item(shown.label(language)).Icon(a.actionIcon(actionicons.EvaluateExpression)).Disabled(disabled).Clicked() {
+				c.After(func() { a.evaluateScienceSelection(p, shown, false) })
+			}
+			if sub.Item(shown.printLabel(language)).Icon(icons.ScrollText).Disabled(disabled).Clicked() {
+				c.After(func() { a.evaluateScienceSelection(p, shown, true) })
 			}
 			return
 		}

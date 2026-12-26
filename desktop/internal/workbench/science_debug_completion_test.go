@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
@@ -743,8 +744,8 @@ func TestDebugRSelectionRunsOnlyOnceInTheDisplayedFrame(t *testing.T) {
 	if !ok {
 		t.Fatal("a paused R frame with editor text had no selection action")
 	}
-	a.evaluateScienceSelection(p, shown)
-	a.evaluateScienceSelection(p, shown)
+	a.evaluateScienceSelection(p, shown, false)
+	a.evaluateScienceSelection(p, shown, false)
 	request := k.request(t, h, "evaluate")
 	if request.Context != "repl" || request.Expression != source || request.FrameID == nil || *request.FrameID != 33 ||
 		d.watch.input != "my draft" || !slices.Equal(d.watch.history, []string{"typed"}) || len(k.inspections) != 0 ||
@@ -759,9 +760,68 @@ func TestDebugRSelectionRunsOnlyOnceInTheDisplayedFrame(t *testing.T) {
 	}
 }
 
+func TestDebugRSelectionPrintUsesOneRequestInTheDisplayedFrame(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	const code = "counter <- counter + 1\n  data.frame(counter)"
+	const source = "{ " + code + " }"
+	doc := openAgentContextFile(t, h, "inspect.R", source)
+	debugLocalFixture(d)
+	d.vars.frame = 1
+	d.watch.input = "my draft"
+	d.watch.history = []string{"typed"}
+	menu := openDebugRSelectionMenu(t, h, doc, 0, len(source), 0)
+	shown, ok := a.selectedDebugCode(p)
+	if !ok {
+		t.Fatal("no selection in the caller")
+	}
+	h.click(center(menu.print))
+	a.evaluateScienceSelection(p, shown, true)
+	request := k.request(t, h, "evaluate")
+	if request.FrameID == nil || *request.FrameID != 33 || request.Context != "repl" || request.Expression != "/print "+code {
+		t.Fatalf("wrong frame or print request: %+v", request)
+	}
+	e := d.watch.evaluated
+	if d.section != debugSectionThreads || e == nil || e.printed == nil || !e.printed.open || e.expression != source ||
+		doc.view.SelectedText() != source || d.watch.input != "my draft" || !slices.Equal(d.watch.history, []string{"typed"}) {
+		t.Fatal("printing failed to open the result or changed the selection, draft or history")
+	}
+	const output = "  counter\n1      42"
+	deliverInspection(h, p, request, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: output}})
+	deliverInspection(h, p, k.request(t, h, "scopes"), core.DebugOperationResult{Kind: "scopes"})
+	// Even after the refresh, a delayed click from the previous menu
+	// cannot repeat an expression that may have changed the frame.
+	a.evaluateScienceSelection(p, shown, true)
+	h.settle()
+	if !e.printed.content.ReadOnly || e.printed.content.Text() != output || len(k.inspections) != 0 || d.watch.evaluated != e {
+		t.Fatal("changed the output or replayed the selection")
+	}
+}
+
+func TestDebugRSelectionPrintRefusesNestedControlFlow(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	d := &p.debug
+	const source = "('if')(TRUE, localA, localB)"
+	doc := openAgentContextFile(t, h, "inspect.R", source)
+	debugLocalFixture(d)
+	menu := openDebugRSelectionMenu(t, h, doc, 0, len(source), 0)
+	h.click(center(menu.print))
+	h.settle()
+	e := d.watch.evaluated
+	if e == nil || e.printed == nil || !e.printed.open || !e.printed.content.ReadOnly ||
+		e.printed.content.Text() != h.shared("desktop.science.debug.frameControl") || e.request != "" ||
+		len(k.inspections) != 0 || d.localInputPending() {
+		t.Fatal("the menu sent unsafe code to Ark or lost the local diagnostic")
+	}
+}
+
+type debugRSelectionMenu struct {
+	evaluate, print gfx.Rect
+}
+
 // Use the editor menu with the Debug console visible, so the action can
 // only come from the popup and not the similarly named toolbar button.
-func openDebugRSelectionMenu(t *testing.T, h *harness, doc *document, from, to, line int) gfx.Rect {
+func openDebugRSelectionMenu(t *testing.T, h *harness, doc *document, from, to, line int) debugRSelectionMenu {
 	t.Helper()
 	p := h.app.project
 	p.debug.section = debugSectionConsole
@@ -781,31 +841,39 @@ func openDebugRSelectionMenu(t *testing.T, h *harness, doc *document, from, to, 
 	if err := h.driver.Pump(); err != nil {
 		t.Fatal(err)
 	}
-	label := i18n.SharedFormat(h.app.language(), "desktop.science.debug.evaluateSelection", map[string]string{
-		"number": strconv.Itoa(p.debug.vars.frame + 1),
-	})
-	return h.popupHit(label)
+	number := strconv.Itoa(p.debug.vars.frame + 1)
+	return debugRSelectionMenu{
+		evaluate: h.popupHit(i18n.SharedFormat(h.app.language(), "desktop.science.debug.evaluateSelection", map[string]string{"number": number})),
+		print:    h.popupHit(i18n.SharedFormat(h.app.language(), "desktop.science.debug.printSelection", map[string]string{"number": number})),
+	}
 }
 
 func TestDebugRSelectionMenuRejectsStalePress(t *testing.T) {
-	for _, change := range []string{"selection", "frame", "trust"} {
+	for _, change := range []string{"selection", "frame", "trust", "print selection", "print frame", "print busy"} {
 		t.Run(change, func(t *testing.T) {
 			h, p, k := deferredDebugInspections(t)
 			a, d := h.app, &p.debug
 			doc := openAgentContextFile(t, h, "inspect.R", "localA\nlocalB\n")
 			debugLocalFixture(d)
 			d.watch.input = "unsent"
-			at := center(openDebugRSelectionMenu(t, h, doc, 0, 6, 0))
+			menu := openDebugRSelectionMenu(t, h, doc, 0, 6, 0)
+			at := center(menu.evaluate)
+			what, printResult := strings.CutPrefix(change, "print ")
+			if printResult {
+				at = center(menu.print)
+			}
 			if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
 				t.Fatal(err)
 			}
-			switch change {
+			switch what {
 			case "selection":
 				doc.view.SetSelection(7, 13)
 			case "frame":
 				d.vars.frame = 1
 			case "trust":
 				p.trust.revision++
+			case "busy":
+				d.resumeID = "continue"
 			}
 			a.invalidator.Invalidate()
 			if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
@@ -867,7 +935,8 @@ func TestDebugRSelectionRevalidatesEditorAndSession(t *testing.T) {
 					t.Fatal("could not add a second caret")
 				}
 			}
-			a.evaluateScienceSelection(p, shown)
+			a.evaluateScienceSelection(p, shown, false)
+			a.evaluateScienceSelection(p, shown, true)
 			a.closingProject = false
 			h.settle()
 			if len(k.inspections) != 0 || d.watch.evaluated != nil {

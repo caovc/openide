@@ -62,6 +62,12 @@ func (s scienceDebugSelection) label(lang i18n.Language) string {
 	})
 }
 
+func (s scienceDebugSelection) printLabel(lang i18n.Language) string {
+	return i18n.SharedFormat(lang, "desktop.science.debug.printSelection", map[string]string{
+		"number": strconv.Itoa(s.frame + 1),
+	})
+}
+
 func (a *App) debugScienceSelectionButton(c ui.C, p *project) {
 	s, ok := a.selectedDebugCode(p)
 	if !ok {
@@ -75,7 +81,7 @@ func (a *App) debugScienceSelectionButton(c ui.C, p *project) {
 	// the hit ID. Key the parent so both change with the selection.
 	ui.Row(c.Key(key)).Shrink(0).Children(func() {
 		if a.runToolButton(c, label, icons.SquareDashedMousePointer, a.colors.Accent, p.debug.busyRLocals()) {
-			c.After(func() { a.evaluateScienceSelection(p, s) })
+			c.After(func() { a.evaluateScienceSelection(p, s, false) })
 		}
 	})
 }
@@ -85,7 +91,7 @@ func (a *App) canEvaluateScienceSelection(p *project, shown scienceDebugSelectio
 	return ok && current == shown && !p.debug.busyRLocals()
 }
 
-func (a *App) evaluateScienceSelection(p *project, shown scienceDebugSelection) {
+func (a *App) evaluateScienceSelection(p *project, shown scienceDebugSelection, printResult bool) {
 	if !a.canEvaluateScienceSelection(p, shown) {
 		return
 	}
@@ -97,11 +103,11 @@ func (a *App) evaluateScienceSelection(p *project, shown scienceDebugSelection) 
 		p.scienceLayout.expanded = ""
 		p.debug.section = debugSectionThreads
 		a.openToolWindow(itemDebug)
-		a.evaluateDebugOnce(p, expression, false)
+		a.evaluateDebugOnce(p, expression, printResult)
 	}
 }
 
-// Only an explicit click on the current draft may invoke an R print
+// Only an explicit click on the current draft or selection may invoke an R print
 // method. Reopening the output must never rerun the code.
 type debugRPrint struct {
 	open    bool
