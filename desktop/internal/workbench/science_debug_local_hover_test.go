@@ -14,6 +14,17 @@ func TestDebugRHoverRecognizesOnlyDirectReferences(t *testing.T) {
 		{"answer <- ", "value", " + 1", "value"},
 		{"score(\"😀\", ", "净额", ")", "净额"},
 		{"x <- ", "`净 额`", " * 3", "净 额"},
+		{"x <- ", "TRUE", "", ""},
+		{"x <- ", "`TRUE`", "", "TRUE"},
+		{"x <- ", "NA", "", ""},
+		{"x <- ", "`NA`", "", "NA"},
+		{"x <- ", "NA_character_", "", ""},
+		{"x <- ", "`NA_character_`", "", "NA_character_"},
+		{"x <- ", "NULL", "", ""},
+		{"x <- ", "`NULL`", "", "NULL"},
+		{"x <- ", "break", "", ""},
+		{"x <- ", "`break`", "", "break"},
+		{"x <- ", "T", "", "T"},
 		{"# ", "value", "", ""},
 		{"x <- \"", "value", "\"", ""},
 		{"x <- \"text\n", "value", "\"", ""},
@@ -35,8 +46,9 @@ func TestDebugRHoverRecognizesOnlyDirectReferences(t *testing.T) {
 		text := rope.FromString(tc.before + tc.word + tc.after)
 		line := strings.Count(tc.before, "\n")
 		start := utf16Length(tc.before[strings.LastIndexByte(tc.before, '\n')+1:])
-		name, lo, hi := scienceDebugHoverName(text, line, start+1)
-		if name != tc.want || name != "" && (lo != start || hi != start+utf16Length(tc.word)) {
+		end := start + utf16Length(tc.word)
+		name, lo, hi := scienceDebugHoverName(text, line, min(start+1, end-1))
+		if name != tc.want || name != "" && (lo != start || hi != end) {
 			t.Errorf("after %.32q on %q: got %q at %d..%d, want %q", tc.before, tc.word, name, lo, hi, tc.want)
 		}
 	}

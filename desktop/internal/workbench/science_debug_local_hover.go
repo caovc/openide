@@ -35,6 +35,11 @@ func scienceDebugHoverName(text rope.Rope, line, column int) (name string, start
 		!debugLocalName(atom.text) || strings.HasPrefix(atom.text, "..") {
 		return "", 0, 0
 	}
+	// R only resolves a binding named TRUE (or another reserved word)
+	// when the reference uses backticks.
+	if atom.kind == scienceHelpEditorName && scienceRReservedWord(atom.text) {
+		return "", 0, 0
+	}
 	if atom.kind == scienceHelpEditorQuote && (strings.Contains(atom.text, "\\") ||
 		row[atom.from:atom.to] != "`"+atom.text+"`") {
 		return "", 0, 0

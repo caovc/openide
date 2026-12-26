@@ -26,16 +26,20 @@ func scienceObjectRootIn(name, envir string) string {
 	if strings.HasPrefix(name, "..") || strings.IndexFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
 		return scienceObjectLookup(name, envir)
 	}
+	dotDigit := len(name) > 1 && name[0] == '.' && name[1] >= '0' && name[1] <= '9'
+	if !dotDigit && !scienceRReservedWord(name) && scienceRIdentifier.MatchString(name) {
+		return name
+	}
+	return "`" + scienceRBacktick.Replace(name) + "`"
+}
+
+func scienceRReservedWord(name string) bool {
 	switch name {
 	case "if", "else", "repeat", "while", "function", "for", "in", "next", "break",
 		"TRUE", "FALSE", "NULL", "Inf", "NaN", "NA", "NA_integer_", "NA_real_", "NA_complex_", "NA_character_":
-	default:
-		dotDigit := len(name) > 1 && name[0] == '.' && name[1] >= '0' && name[1] <= '9'
-		if !dotDigit && scienceRIdentifier.MatchString(name) {
-			return name
-		}
+		return true
 	}
-	return "`" + scienceRBacktick.Replace(name) + "`"
+	return false
 }
 
 func scienceObjectLookup(name, envir string) string {
