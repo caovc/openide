@@ -210,6 +210,7 @@ func TestJSONLitePublication(t *testing.T) {
 	home, project := setupJSONLiteHome(t)
 	lib := filepath.Join(home, "R", "4.5")
 	target := JSONLiteTarget{home: t.TempDir(), version: "4.5.0", library: lib, root: project}
+	_, target.destination = target.paths()
 	for _, name := range []string{"00LOCK", "00LOCK-jsonlite", "jsonlite"} {
 		path := filepath.Join(lib, name)
 		if err := os.MkdirAll(path, 0700); err != nil {
@@ -259,5 +260,47 @@ func TestJSONLitePublication(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(target.library, "jsonlite", "DESCRIPTION")); err != nil {
 		t.Fatal("missing published package")
+	}
+}
+
+func TestJSONLiteLinkedHome(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating directory symlinks can require administrator rights")
+	}
+	base := t.TempDir()
+	link := filepath.Join(t.TempDir(), "home")
+	if err := os.Symlink(base, link); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", link)
+	dir := t.TempDir()
+	project := t.TempDir()
+	r := t.TempDir()
+	for _, parent := range []string{base, link} {
+		path := filepath.Join(dir, "jsonlite.target")
+		lines := []string{r, "4.5.0", filepath.Join(parent, "personal", "library"), ""}
+		if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0600); err != nil {
+			t.Fatal(err)
+		}
+		target := readJSONLiteTarget(dir, project, "")
+		if target == nil {
+			t.Fatalf("rejected library under home %s", parent)
+		}
+		plan := jsonLitePlan{target: *target, mirror: "https://example.org"}
+		if err := plan.write(dir); err != nil {
+			t.Fatal(err)
+		}
+		real, err := filepath.EvalSymlinks(base)
+		if err != nil || filepath.Dir(plan.stage) != real {
+			t.Fatalf("unexpected stage %q: %v", plan.stage, err)
+		}
+		if err := plan.cleanup(); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("HOME", t.TempDir())
+		if target.safe() {
+			t.Fatal("used an old approval after home changed")
+		}
+		t.Setenv("HOME", link)
 	}
 }

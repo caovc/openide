@@ -246,6 +246,11 @@ func (c *Client) start() error {
 			return err
 		}
 		spec.WorkingDirectory = dir
+		// A cancelled compiler may leave Rtmp* behind. Keep installer
+		// temporaries inside the private directory joined by Wait.
+		for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+			spec.Environment[name] = dir
+		}
 	}
 	// A session may run child commands that also write JSON to stdout.
 	if provider.Framed {

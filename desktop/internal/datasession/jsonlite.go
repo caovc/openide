@@ -20,8 +20,8 @@ import (
 // Keep the identity private. Only the user-facing workbench can confirm
 // a retry. Neither the session request protocol nor ACP accepts a target.
 type JSONLiteTarget struct {
-	home, version, library string
-	root, launcher         string
+	home, version, library      string
+	root, launcher, destination string
 }
 
 func (t JSONLiteTarget) Version() string  { return t.version }
@@ -49,11 +49,32 @@ func readJSONLiteTarget(dir, root, launcher string) *JSONLiteTarget {
 	if len(lines) != 3 {
 		return nil
 	}
-	t := &JSONLiteTarget{lines[0], lines[1], lines[2], root, launcher}
+	t := &JSONLiteTarget{home: lines[0], version: lines[1], library: lines[2], root: root, launcher: launcher}
+	_, t.destination = t.paths()
 	if !t.safe() {
 		return nil
 	}
 	return t
+}
+
+// A symlink to a home directory is common on managed machines. Resolve
+// just that trusted anchor, and recheck its identity against the location
+// captured before approval. Never resolve a link in a child directory.
+func (t JSONLiteTarget) paths() (string, string) {
+	user, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(user) {
+		return "", ""
+	}
+	physical, err := filepath.EvalSymlinks(user)
+	if err != nil || filepath.Dir(physical) == physical {
+		return "", ""
+	}
+	for _, base := range []string{user, physical} {
+		if rel, err := filepath.Rel(base, t.library); err == nil && filepath.IsLocal(rel) && rel != "." {
+			return physical, filepath.Join(physical, rel)
+		}
+	}
+	return "", ""
 }
 
 // Restrict automatic setup to a personal library. A custom library on a
@@ -74,19 +95,10 @@ func (t JSONLiteTarget) safe() bool {
 			}
 		}
 	}
-	user, err := os.UserHomeDir()
-	if err != nil || !filepath.IsAbs(user) || filepath.Dir(user) == user {
+	user, lib := t.paths()
+	if lib == "" || lib != t.destination {
 		return false
 	}
-	rel, err := filepath.Rel(user, t.library)
-	if err != nil || !filepath.IsLocal(rel) || rel == "." {
-		return false
-	}
-	user, err = filepath.EvalSymlinks(user)
-	if err != nil {
-		return false
-	}
-	lib := filepath.Join(user, rel)
 	installation, err := installedpackage.Root()
 	if err != nil {
 		return false
@@ -126,7 +138,7 @@ type jsonLitePlan struct {
 // Its nearest existing parent is on the destination volume, so publication
 // never degrades to copying a partially populated package.
 func (p *jsonLitePlan) newStage() error {
-	parent := filepath.Clean(p.target.library)
+	parent := p.target.destination
 	for {
 		info, err := os.Lstat(parent)
 		if err == nil && info.IsDir() {
@@ -178,7 +190,7 @@ func (p *jsonLitePlan) publish(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(p.target.library, 0700); err != nil {
+	if err := os.MkdirAll(p.target.destination, 0700); err != nil {
 		return err
 	}
 	if !p.target.safe() {
@@ -187,7 +199,7 @@ func (p *jsonLitePlan) publish(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return documentio.MoveIfAbsent(pkg, filepath.Join(p.target.library, "jsonlite"))
+	return documentio.MoveIfAbsent(pkg, filepath.Join(p.target.destination, "jsonlite"))
 }
 
 func (plan *jsonLitePlan) write(dir string) error {
