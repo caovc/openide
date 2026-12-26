@@ -56,6 +56,9 @@ func TestVisualScienceGridRecordNested(t *testing.T) {
 			if g.detail.read == nil || !g.detail.read.verified {
 				t.Fatal("missing nested value")
 			}
+			if tc.name == "multi" {
+				checkNestedMatchVisible(t, d, g)
+			}
 			gridScrollHit(t, d, i18n.Shared(g.language, "desktop.science.grid.drill.open"))
 			if err := w.Screenshot(filepath.Join(dir, "science-grid-record-nested-"+tc.name+".png")); err != nil {
 				t.Fatal(err)

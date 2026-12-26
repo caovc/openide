@@ -18,7 +18,6 @@ type gridDetail struct {
 	structures    map[[2]int]string
 	drillKinds    map[[2]int]string
 	fields        ui.ListState
-	revealField   bool
 	index         gridRecordIndex
 	search        ui.Field
 	catalogHint   string
@@ -242,20 +241,13 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 			ui.Text(c, i18n.Shared(lang, "native.noMatches")).Pad(8).FillWidth().Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
 			return
 		}
+		const fieldHeight = 24
 		share := float32(36)
-		if r := d.read; r != nil && r.verified && r.field.Nested {
-			// The heading, source position and drill action need more room
-			// than a scalar value. Keep the selected match in the shorter list.
+		reveal := false
+		if d.outside && position >= 0 && g.recordField(fields[position]).Column.Nested {
+			// Reserve room for the structure before the user starts a read.
 			share = 20
-			if r.resetScroll {
-				// ScrollIntoView uses the previous layout's viewport. Wait
-				// until the list has been measured at its reduced height.
-				d.revealField = true
-				c.Canvas().RequestFrame()
-			} else if d.revealField {
-				d.revealField = false
-				d.fields.ScrollIntoView(max(position, 0))
-			}
+			reveal = d.read != nil && d.read.verified && d.read.resetScroll
 		}
 		if d.index.resync {
 			d.fields.ScrollIntoView(max(position, 0))
@@ -264,7 +256,7 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 		list := ui.List(c.Part("fields"), &d.fields, len(fields), func(line ui.ListRow) {
 			field := g.recordField(fields[line.Index])
 			chosen := d.outside && field.Number == d.outsideNumber || !d.outside && field.Local > 0 && field.Local == g.active
-			box := line.Element.FillWidth().Height(24).PadX(8).Items(ui.Center).Gap(8)
+			box := line.Element.FillWidth().Height(fieldHeight).PadX(8).Items(ui.Center).Gap(8)
 			if chosen {
 				box = box.Background(a.colors.Selection)
 			} else {
@@ -303,7 +295,19 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 					text.Color(a.colors.Subtle)
 				}
 			})
-		}).Scrollbars().Label(i18n.Shared(lang, "desktop.scienceGrid.fields")).FillWidth().HeightPercent(share).MaxHeight(float32(24 * len(fields))).Shrink(1).MinHeight(0)
+		}).Scrollbars().Label(i18n.Shared(lang, "desktop.scienceGrid.fields")).FillWidth().HeightPercent(share).MaxHeight(float32(fieldHeight * len(fields))).Shrink(1).MinHeight(0)
+		if reveal {
+			// Use the actual list viewport after the surrounding labels
+			// have wrapped. A pre-layout scroll can use the previous size.
+			state, top := list.ScrollState(), float32(position*fieldHeight)
+			list.DrawOver(func(dc *ui.DrawContext) {
+				bottom := top + fieldHeight
+				if top < state.Offset || bottom > state.Offset+dc.Rect.Height {
+					state.ScrollTo(max(0, min(top, bottom-dc.Rect.Height)))
+					dc.Canvas.RequestFrame()
+				}
+			})
+		}
 		// List.Select clamps to the count from the most recent declaration.
 		// Reconcile positions only after a new query or dictionary arrives.
 		if d.index.resync {

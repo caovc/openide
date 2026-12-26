@@ -29,6 +29,23 @@ func nestedRecordMatches(t *testing.T, f *analysisGrid, d *app.Driver) datasessi
 	return f.sent[0]
 }
 
+func checkNestedMatchVisible(t *testing.T, d *app.Driver, g *scienceGrid) {
+	t.Helper()
+	var list, row gfx.Rect
+	selected := false
+	for _, hit := range d.Snapshot().Hits {
+		if hit.Role == gfx.RoleListBox && hit.Label == i18n.Shared(g.language, "desktop.scienceGrid.fields") {
+			list = hit.Bounds
+		}
+		if hit.Role == gfx.RoleOption && hit.ID == g.detail.fields.RowID(5) {
+			row, selected = hit.Bounds, hit.Selected
+		}
+	}
+	if !selected || g.detail.fields.Selected() != 5 || row.Width <= 0 || row.Height < 23 || row.Y < list.Y-0.5 || row.Bottom() > list.Bottom()+0.5 || row.X >= list.Right() || row.Right() <= list.X {
+		t.Fatalf("selected column #65 not visible, list %v, row %v, selected %v, index %d", list, row, selected, g.detail.fields.Selected())
+	}
+}
+
 func TestScienceGridRecordCompact(t *testing.T) {
 	for _, lang := range []i18n.Language{i18n.English, i18n.Chinese} {
 		f := nestedRecordFixture(lang, lang == i18n.English)
@@ -40,24 +57,25 @@ func TestScienceGridRecordCompact(t *testing.T) {
 		t.Cleanup(d.Close)
 		analysisPaint(t, d)
 		req := nestedRecordMatches(t, f, d)
-		f.tab.receiveCatalog(req, nestedRecordReply(g, req))
+		f.app.receiveScienceFor(f.app.project, req, nestedRecordReply(g, req), nil, f.tab)
+		if err := d.Move(1, 1); err != nil {
+			t.Fatal(err)
+		}
 		analysisPaint(t, d)
 		r := g.detail.read
 		if r == nil || !r.verified {
 			t.Fatal("no verified record")
 		}
 		line, visible := r.view.RowRect(0)
-		complete, selected := false, false
+		checkNestedMatchVisible(t, d, g)
+		complete := false
 		for _, hit := range d.Snapshot().Hits {
-			if hit.ID == g.detail.fields.RowID(5) && hit.Bounds.Height > 0 {
-				selected = true
-			}
 			if hit.Role == gfx.RoleGroup && hit.Label == r.field.Name && hit.Bounds.Y <= line.Y && hit.Bounds.Y+hit.Bounds.Height >= line.Y+line.Height {
 				complete = true
 			}
 		}
-		if !visible || !complete || !selected {
-			t.Fatalf("nested preview clipped: first line %v, visible %v, complete %v, selection %v", line, visible, complete, selected)
+		if !visible || !complete {
+			t.Fatalf("nested preview clipped: first line %v, visible %v, complete %v", line, visible, complete)
 		}
 	}
 }
