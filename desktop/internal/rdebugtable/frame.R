@@ -103,15 +103,19 @@
         if (is.na(level)) return(hex("<NA>"))
         return(hex(level))
       }
-      if (cls == "POSIXct") {
+      if (cls %in% c("POSIXct", "Date")) {
         if (!is.finite(value)) return(hex(as.character(value)))
-        utc <- as.POSIXlt.numeric(value, tz = "UTC", origin = "1970-01-01")
-        shown <- format.POSIXlt(utc, "%Y-%m-%d %H:%M:%OS6 UTC")
+        # Generic date conversion can invoke globally registered methods
+        # even with a base-only evaluation environment. Use UTC epoch
+        # seconds and the concrete base methods on a new scalar instead.
+        seconds <- if (cls == "Date") floor(as.double(value)) * 86400 else as.double(value)
+        stamp <- structure(seconds, class = c("POSIXct", "POSIXt"), tzone = "UTC")
+        utc <- as.POSIXlt.POSIXct(stamp, tz = "UTC")
+        shown <- format.POSIXlt(utc, if (cls == "Date") "%Y-%m-%d" else "%Y-%m-%d %H:%M:%OS6 UTC")
         if (is.na(shown)) stop("type")
         return(hex(shown))
       }
       if (cls == "difftime") return(hex(paste(value, unit)))
-      if (cls == "Date") return(hex(format.Date(structure(value, class = "Date"), "%Y-%m-%d")))
       if (kind == "double" && is.finite(value)) {
         shown <- as.character(value)
         if (!identical(suppressWarnings(as.numeric(shown)), value)) shown <- sprintf("%.17g", value)

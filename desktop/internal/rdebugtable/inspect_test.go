@@ -93,6 +93,10 @@ inspect <- function() {
                       value=c(NaN+0i, NA_complex_, 1+2i),
                       moment=as.POSIXct("2026-06-01 03:30:00",tz="UTC") + c(0.25,1,2),
                       delta=as.difftime(c(3.5,NA,-2), units="hours"))
+  for (method in c("as.POSIXct.character", "as.POSIXct.Date", "as.POSIXlt.Date",
+                   "as.POSIXlt.POSIXct", "format.Date", "format.POSIXlt", "format.POSIXct")) {
+    assign(method, poison, envir=.GlobalEnv)
+  }
   emit <- function(value) cat('"',value,'"\n',sep="")
 `)
 	for _, w := range windows {
