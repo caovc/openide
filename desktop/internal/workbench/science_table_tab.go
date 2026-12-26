@@ -388,6 +388,12 @@ func (a *App) closeScienceTable(p *project, tab *scienceTableTab) {
 	tab.grid.resetScroll()
 	tab.grid.resetSelectionTools()
 	tab.grid.overview, tab.grid.catalog = gridOverview{}, gridCatalog{}
+	// Reopen keeps the cursor and search text. Release the dictionary,
+	// its folded labels and any field read tied to that dictionary.
+	detail := &tab.grid.detail
+	detail.index, detail.read = gridRecordIndex{}, nil
+	detail.fields.Label = nil
+	detail.outside, detail.outsideNumber = false, 0
 	tab.grid.scienceQuery = scienceQuery{}
 	tab.grid.export.invalidate()
 	if rec := p.science.parkedTableOwner(tab); rec != nil {
