@@ -423,3 +423,47 @@ func TestScienceGridScatterBoundaries(t *testing.T) {
 		t.Fatal("resize changed the brush")
 	}
 }
+
+func TestScienceGridScatterKeyboardPrecision(t *testing.T) {
+	for _, swap := range []bool{false, true} {
+		rows := [][]*string{{new("1"), new("1")}, {new("2"), new("2")}, {new("1.5"), new("3")}, {new("4"), new("1e8")}, {new("2.0"), new("2.0")}, {new("1.5"), new("1.5")}}
+		if swap {
+			for _, r := range rows {
+				r[0], r[1] = r[1], r[0]
+				// Collapse the first three X coordinates by putting the
+				// outlier on the lower end of the horizontal axis.
+				x, _ := strconv.ParseFloat(*r[0], 64)
+				r[0] = new(profileNumberText(-x))
+			}
+		}
+		page := gridQualityPage([]datasession.Column{{Name: "x", Type: "numeric"}, {Name: "y", Type: "numeric"}}, rows)
+		f := newAnalysisGrid(page, datasession.Request{}, i18n.English, false)
+		g := &f.tab.grid
+		g.selectPage()
+		d := f.driver(t)
+		chart := openGridScatter(t, d, g)
+		key := func(k gfx.Key, mods gfx.Modifiers) {
+			t.Helper()
+			if err := d.Key(k, mods); err != nil {
+				t.Fatal(err)
+			}
+			analysisPaint(t, d)
+		}
+		check := func() {
+			t.Helper()
+			if !chart.brush || chart.count != 4 || chart.includes(2) || chart.includes(3) || !chart.includes(4) || !chart.includes(5) {
+				t.Fatalf("incorrect closed interval on raw axes: %+v", chart)
+			}
+		}
+		key(gfx.KeyRight, ui.Shift)
+		check()
+		key(gfx.KeyHome, 0)
+		key(gfx.KeyRight, 0)
+		key(gfx.KeyLeft, ui.Shift)
+		check()
+		key(gfx.KeyEnter, 0)
+		if !slices.Equal(g.selectedFields().rows, []int{0, 1, 4, 5}) || len(f.sent) != 0 {
+			t.Fatalf("returned wrong rows: %v", g.selectedFields().rows)
+		}
+	}
+}

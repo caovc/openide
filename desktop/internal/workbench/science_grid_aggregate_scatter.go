@@ -22,6 +22,7 @@ type gridScatter struct {
 	lower, upper           gfx.Point
 	cursor, anchor, count  int
 	focus, dragging, brush bool
+	keyboardBox            bool
 }
 
 type gridScatterPoint struct {
@@ -109,6 +110,14 @@ func (d *gridScatter) includes(i int) bool {
 	if !d.brush {
 		return i == d.cursor
 	}
+	if d.keyboardBox {
+		// Widely separated values may project onto the same screen pixel.
+		// Shift+Arrow chooses two records, so compare their actual values.
+		start, end := d.points[d.anchor].values, d.points[d.cursor].values
+		v := d.points[i].values
+		return v[0] >= min(start[0], end[0]) && v[0] <= max(start[0], end[0]) &&
+			v[1] >= min(start[1], end[1]) && v[1] <= max(start[1], end[1])
+	}
 	p := d.points[i].at
 	return p.X >= d.lower.X && p.X <= d.upper.X && p.Y >= d.lower.Y && p.Y <= d.upper.Y
 }
@@ -127,7 +136,7 @@ func (d *gridScatter) countPoints(dx, dy float32) {
 func (d *gridScatter) move(next int, extend bool) {
 	d.dragging = false
 	d.cursor = min(max(next, 0), len(d.points)-1)
-	d.brush = extend
+	d.brush, d.keyboardBox = extend, extend
 	if !extend {
 		d.anchor, d.count = d.cursor, 1
 		return
