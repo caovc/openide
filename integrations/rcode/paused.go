@@ -62,6 +62,9 @@ func pausedQuotedName(text string) string {
 // another browser, even inside an immediately invoked closure. An ordinary
 // reference or a method such as logger$debug is not a debugger command.
 func nestedPauseCallee(token, rawEnd, rest string, member, inClosure bool) bool {
+	if member {
+		return false
+	}
 	raw := rawEnd != ""
 	if token == "`" || token == "'" || token == "\"" {
 		rawEnd = token
@@ -78,7 +81,7 @@ func nestedPauseCallee(token, rawEnd, rest string, member, inClosure bool) bool 
 	}
 	switch token {
 	case "browser", "debug", "debugonce":
-		return !member
+		return true
 	case "if", "for", "while", "repeat", "{":
 		// Unquoted control structures are handled by the block scanner.
 		return rawEnd != "" && !inClosure
@@ -97,7 +100,7 @@ func PausedExpression(source string) (string, bool) {
 	offset, begin, end := 0, -1, -1
 	var seen, body, unsafe, functionBody, nestedPause, member bool
 	var afterValue bool
-	var calls []int
+	var grouped []bool
 	var closureDepth int
 	visit := func(at int, token string) {
 		if unsafe {
@@ -107,20 +110,23 @@ func PausedExpression(source string) (string, bool) {
 			unsafe = true
 			return
 		}
-		// Grouping preserves a callee, as in (base::browser)(). A call
-		// ends its argument list, so label("if")(2) calls label's result.
-		if token == "(" && afterValue {
-			calls = append(calls, len(scanner.stack))
+		// Only a grouping can preserve a callee, as in (base::browser)().
+		// After label("if") or (function() "if"), a call applies to the
+		// result or the function, never to the final string inside.
+		switch token {
+		case "(":
+			grouped = append(grouped, !afterValue)
+		case "function", "\\":
+			if n := len(grouped); n > 0 {
+				grouped[n-1] = false
+			}
 		}
 		if token == ")" {
 			// A parameter or condition ends at its header. Parentheses
 			// following function(debug) start the body of that function.
-			if scanner.pending {
-				nestedPause = false
-			}
-			if n := len(calls); n > 0 && calls[n-1] > len(scanner.stack) {
-				calls = calls[:n-1]
-				nestedPause = false
+			if n := len(grouped); n > 0 {
+				nestedPause = nestedPause && grouped[n-1] && !scanner.pending
+				grouped = grouped[:n-1]
 			}
 		} else {
 			nestedPause = nestedPauseCallee(token, scanner.rawEnd, source[offset+at+len(token):], member, closureDepth > 0)
