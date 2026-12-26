@@ -22,17 +22,11 @@ type gridPreviewDetail struct {
 func (s gridPreviewRows) openDetail(row, column int) {
 	g := s.grid
 	d := &gridPreviewDetail{open: true, view: s.view, row: row, column: column}
-	var r, c int
+	r, c := s.position(row, column)
 	if g.slice.on {
-		r, c = g.slice.rows[row], g.slice.cols[column-1]
 		d.field = s.view.columns[column].Title
 	} else {
-		t := &g.transpose
-		r, c = t.rowFirst+column-1, t.colFirst+row
-		if t.order != nil {
-			c = t.order.position(t.colFirst, row)
-		}
-		d.field = t.lines[row].title
+		d.field = g.transpose.lines[row].title
 	}
 	sourceRow, sourceColumn := strconv.Itoa(r), strconv.Itoa(c)
 	d.location = i18n.SharedFormat(g.language, "desktop.science.grid.compare.location", map[string]string{"row": sourceRow, "column": sourceColumn})
@@ -102,6 +96,7 @@ func (a *App) gridPreviewDialog(c ui.C, g *scienceGrid, d *gridPreviewDetail) {
 			})
 		})
 	}, func() {
+		a.previewJump(c.Part("locate"), source, d.row, d.column, ui.Shortcut(c, ui.Shift, "enter"))
 		if ui.Button(c.Part("close"), i18n.Shared(g.language, "ui.close")).Outline().Clicked() {
 			d.open = false
 		}

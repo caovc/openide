@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.preview.reveal", "description": "Close the local preview and select its current cell in the original grid", "platforms": ["desktop"]}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.preview.reveal": "Show cell in table"
+    },
+    "zh-CN": {
+      "desktop.science.grid.preview.reveal": "在表格中定位此单元格"
+    }
+  }
+}

@@ -18,6 +18,7 @@ type gridPreviewTable struct {
 	label                string
 	font, left, viewport float32
 	vertical, horizontal string
+	jumpTip              string
 	active               int
 	whitespace           bool
 	lang                 i18n.Language
@@ -355,9 +356,10 @@ func (a *App) gridPreviewValue(c ui.C, v *gridPreviewTable, s gridPreviewRows) {
 	}
 	nested := s.nested(row, v.active)
 	label := gridCopyCellLabel(v.lang, nested)
-	copyCell, inspect := false, false
+	copyCell, inspect, jump := false, false, false
 	if _, focused := c.Canvas().Focused().In(v.state.Rows()); focused && s.grid.previewDetail == nil {
-		inspect = ui.Shortcut(c, 0, "enter")
+		jump = ui.Shortcut(c, ui.Shift, "enter")
+		inspect = !jump && ui.Shortcut(c, 0, "enter")
 		copyCell = ui.Shortcut(c, ui.Primary|ui.Shift, "c")
 		if ui.Shortcut(c, ui.Primary, "c") {
 			if s.grid.transpose.on {
@@ -388,6 +390,9 @@ func (a *App) gridPreviewValue(c ui.C, v *gridPreviewTable, s gridPreviewRows) {
 		if _, click := a.iconButtonWithTooltip(c.Part("inspect"), open, tip, icons.Eye, false, false); (inspect || click) && s.grid.previewDetail == nil && s.current() {
 			s.openDetail(row, v.active)
 			c.Canvas().RequestFrame()
+		}
+		if s.grid.previewDetail == nil {
+			a.previewJump(c.Part("locate"), s, row, v.active, jump)
 		}
 		if _, click := a.toolIconButton(c.Part("copy"), label, icons.Copy, false, missing); !missing && (click || copyCell) && s.current() {
 			a.copyScienceCell(s.grid)
