@@ -53,7 +53,7 @@ func (a *App) editorMenuItems(c ui.C, p *project, d *document) func(*ui.MenuItem
 	// Menu rows keep their hit identity until the menu closes. Keep
 	// the initial R selection for that same interval, including when
 	// the submenu has not been shown yet. A closed menu drops it.
-	selection := ui.State[*scienceDebugSelection](c, "debug-editor-selection")
+	selection := ui.State[*scienceDebugMenuSelection](c, "debug-editor-selection")
 	shown := *selection
 	*selection = nil
 	return func(menu *ui.MenuItems) {
@@ -106,7 +106,7 @@ func (a *App) editorMenuItems(c ui.C, p *project, d *document) func(*ui.MenuItem
 		}
 		if shown == nil {
 			s, _ := a.selectedDebugCode(p)
-			shown = &s
+			shown = &scienceDebugMenuSelection{code: s, local: a.scienceDebugWatchTarget(p, s)}
 		}
 		*selection = shown
 		a.editorRunMenu(c, p, d, menu, *shown)
@@ -351,7 +351,8 @@ func (a *App) editorCodeMenu(c ui.C, p *project, d *document, menu *ui.MenuItems
 // and the More Run/Debug submenu: the plugin actions that start on the caret line, the run
 // configurations, and evaluating the selection while the debuggee is paused. A project on a
 // remote host runs nothing from here, as its title bar runs nothing.
-func (a *App) editorRunMenu(c ui.C, p *project, d *document, menu *ui.MenuItems, shown scienceDebugSelection) {
+func (a *App) editorRunMenu(c ui.C, p *project, d *document, menu *ui.MenuItems, selection scienceDebugMenuSelection) {
+	shown := selection.code
 	if p.standalone || p.remote != nil || d.syntaxOnly() {
 		return
 	}
@@ -396,6 +397,9 @@ func (a *App) editorRunMenu(c ui.C, p *project, d *document, menu *ui.MenuItems,
 			}
 			if sub.Item(shown.printLabel(language)).Icon(icons.ScrollText).Disabled(disabled).Clicked() {
 				c.After(func() { a.evaluateScienceSelection(p, shown, true) })
+			}
+			if selection.local != nil && sub.Item(i18n.Shared(language, "desktop.science.debug.watchSelection")).Icon(icons.Eye).Disabled(disabled).Clicked() {
+				c.After(func() { a.watchScienceDebugSelection(p, selection) })
 			}
 			return
 		}

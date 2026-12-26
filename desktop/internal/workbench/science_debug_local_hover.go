@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/caovc/openide/desktop/internal/editor/rope"
@@ -8,6 +9,60 @@ import (
 	"github.com/caovc/openide/integrations/rcode"
 	"github.com/vivaui/viva/gfx"
 )
+
+// A watch runs again whenever R pauses. Offer only a loaded local on
+// the execution line, never the selected source as executable R code.
+// Resolve it once when opening the menu and once more on activation.
+type scienceDebugMenuSelection struct {
+	code  scienceDebugSelection
+	local *debugVarNode
+}
+
+const debugRHoverScanLimit = 128 << 10
+
+func debugRSelectionWatchLabel(name string) string {
+	quoted := strconv.Quote(name)
+	return quoted[1 : len(quoted)-1]
+}
+
+func (a *App) scienceDebugWatchTarget(p *project, code scienceDebugSelection) *debugVarNode {
+	if code.doc == nil || code.end > debugRHoverScanLimit || !a.canEvaluateScienceSelection(p, code) {
+		return nil
+	}
+	line, start, last, end, ok := code.doc.view.SelectionUTF16()
+	if !ok || line != last || !a.debugHoverAt(p, code.doc, line) {
+		return nil
+	}
+	name, lo, hi := scienceDebugHoverName(code.doc.view.TextSnapshot(), line, start)
+	if name == "" || lo != start || hi != end {
+		return nil
+	}
+	local := p.debug.debugHoverBinding(name)
+	if local == nil {
+		return nil
+	}
+	selected, label := code.doc.view.SelectedText(), debugRSelectionWatchLabel(name)
+	for _, entry := range p.debug.watch.entries {
+		if entry.label == label || entry.expression == selected {
+			return nil
+		}
+	}
+	return local
+}
+
+func (a *App) watchScienceDebugSelection(p *project, shown scienceDebugMenuSelection) {
+	if shown.local == nil || a.scienceDebugWatchTarget(p, shown.code) != shown.local {
+		return
+	}
+	a.performed("debug.selection.addWatch", surfaceContextMenu)
+	p.scienceLayout.expanded = ""
+	p.debug.section = debugSectionThreads
+	a.openToolWindow(itemDebug)
+	// Ignore evaluateName, which can contain an arbitrary expression.
+	// The generated lookup is local to each frame and skips active bindings.
+	name := shown.local.name
+	a.addDebugWatchExpression(p, debugRLocalWatch(a.language(), name), debugRSelectionWatchLabel(name))
+}
 
 // Identify a direct reference on one execution line. The scanner needs
 // the prefix for multiline strings and operators. Fall back to regular
@@ -17,7 +72,7 @@ func scienceDebugHoverName(text rope.Rope, line, column int) (name string, start
 		return "", 0, 0
 	}
 	from, to := text.LineSpan(line)
-	if to > 128<<10 || to-from > 4096 {
+	if to > debugRHoverScanLimit || to-from > 4096 {
 		return "", 0, 0
 	}
 	row := text.Line(line)

@@ -100,6 +100,11 @@
       "platforms": ["desktop"]
     },
     {
+      "id": "desktop.science.debug.watchSelection",
+      "description": "Watch the selected direct R local in each paused frame without evaluating the selected source",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.debug.copyStack",
       "description": "Copy the displayed R call stack with project-relative locations",
       "platforms": ["desktop"]
@@ -215,6 +220,7 @@
       "desktop.science.debug.warningHint": "Break on R warnings",
       "desktop.science.debug.interruptHint": "Break when execution is interrupted",
       "desktop.science.debug.condition": "R condition message",
+      "desktop.science.debug.watchSelection": "Watch selected R local at each stop",
       "desktop.science.debug.copyStack": "Copy R call stack",
       "desktop.science.debug.copyWithStack": "Copy message and stack",
       "desktop.science.debug.noProjectSource": "No project source",
@@ -250,6 +256,7 @@
       "desktop.science.debug.warningHint": "R 发出警告时暂停",
       "desktop.science.debug.interruptHint": "R 的执行被中断时暂停",
       "desktop.science.debug.condition": "R 条件消息",
+      "desktop.science.debug.watchSelection": "每次暂停时监视所选 R 局部变量",
       "desktop.science.debug.copyStack": "复制 R 调用栈",
       "desktop.science.debug.copyWithStack": "复制消息和调用栈",
       "desktop.science.debug.noProjectSource": "无项目源码位置",

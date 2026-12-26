@@ -79,3 +79,74 @@ inspect()
 		t.Fatal("a hover ran user code or started a console")
 	}
 }
+
+func TestVisualScienceDebugRWatchSelection(t *testing.T) {
+	h, window := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	const name = "`净 额`"
+	const script = `touched <- 0
+inspect <- function() {
+  ` + name + ` <- 41
+  browser()
+  ` + name + ` + 1
+  rm(list = "净 额")
+  makeActiveBinding("净 额", function() { touched <<- touched + 1; 20 }, environment())
+  browser()
+  cat("touched=", touched, "\n", sep="")
+}
+inspect()
+`
+	doc := openAgentContextFile(t, h, "watch.R", script)
+	d := &p.debug
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	wait("the R script", func() bool {
+		server, ok := a.semanticServer(doc)
+		return ok && server.isReady() && doc.sync.opened
+	})
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("could not start R debugging")
+	}
+	wait("the initial stop", func() bool {
+		return d.hasLocalFrame() && debugExecutionLine(d, doc.path) == 3 && d.vars.source == nil
+	})
+	a.executeDebug(p, "next")
+	wait("the loaded local on the next line", func() bool {
+		return d.vars.source == nil && a.debugHoverAt(p, doc, 4) && d.debugHoverBinding("净 额") != nil
+	})
+	d.watch.input = "unsent"
+	from := strings.LastIndex(script, name)
+	openDebugRSelectionMenu(t, h, doc, from, from+len(name), 4)
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-debug-watch-selection.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clickPausedDebugControl(t, h, h.shared("desktop.science.debug.watchSelection"))
+	wait("the selected name in Watches", func() bool {
+		return len(d.watch.entries) == 1 && d.watch.entries[0].value == "41"
+	})
+	if d.watch.input != "unsent" || d.watch.evaluated != nil || doc.view.SelectedText() != name || d.watch.entries[0].label != "净 额" {
+		t.Fatal("adding a watch changed the draft, evaluation or selection")
+	}
+	a.continueDebug(p)
+	wait("the active replacement left untouched", func() bool {
+		return d.hasLocalFrame() && debugExecutionLine(d, doc.path) == 7 && d.watch.entries[0].value == "NULL"
+	})
+	a.continueDebug(p)
+	wait("the script exit", func() bool { return d.activeSession() == nil })
+	if !strings.Contains(strings.Join(d.output, ""), "touched=0") || p.science.client != nil {
+		t.Fatal("the watch ran an active binding or started another R console")
+	}
+}

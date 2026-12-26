@@ -4,10 +4,104 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/editor/rope"
 	"github.com/caovc/openide/desktop/internal/editorview"
 	"github.com/vivaui/viva/gfx"
 )
+
+func TestDebugRWatchSelectionUsesAnExactLocalLookup(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	const source = "localA + 1\nlocalA + 2\n"
+	doc := openAgentContextFile(t, h, "watch.R", source)
+	h.settleUntil("the initial script check", func() bool { return !doc.checking && !doc.checkPending })
+	debugLocalFixture(d)
+	d.frames[0].SourcePath, d.frames[0].Line = doc.path, 1
+	d.activeSession().captureDebugScripts(p)
+	local := d.vars.scopes[0].container.nodes[0]
+	local.value, local.evaluateName = "41", "dangerous()"
+	other := &debugWatchEntry{expression: "other()", value: "keep"}
+	d.watch.entries = []*debugWatchEntry{other}
+	d.watch.input = "unsent"
+	openDebugRSelectionMenu(t, h, doc, 0, len("localA"), 0)
+	shown, _ := a.selectedDebugCode(p)
+	item := h.popupHit(h.shared("desktop.science.debug.watchSelection"))
+	h.click(center(item))
+	request := k.request(t, h, "evaluate")
+	if request.Context != "watch" || request.Expression != debugRLocalWatch(a.language(), "localA") ||
+		request.FrameID == nil || *request.FrameID != d.frames[0].ID || len(d.watch.entries) != 2 ||
+		d.watch.entries[1].label != "localA" || d.section != debugSectionThreads {
+		t.Fatal("the editor did not add one guarded watch in the paused frame")
+	}
+	deliverInspection(h, p, request, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "41"}})
+	a.watchScienceDebugSelection(p, scienceDebugMenuSelection{code: shown, local: local})
+	h.settle()
+	if d.watch.input != "unsent" || d.watch.evaluated != nil || d.watch.entries[0] != other ||
+		other.value != "keep" || d.watch.entries[1].value != "41" || len(d.watch.entries) != 2 ||
+		doc.view.SelectedText() != "localA" || len(k.inspections) != 0 {
+		t.Fatal("the watch changed the draft or selection, reevaluated another watch or added a duplicate")
+	}
+}
+
+func TestDebugRWatchSelectionRejectsUncertainBindings(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	const source = "localA + 1\nlocalA\nobj$localA\nlocalA()\n`净 额`\n"
+	doc := openAgentContextFile(t, h, "watch.R", source)
+	h.settleUntil("the initial script check", func() bool { return !doc.checking && !doc.checkPending })
+	debugLocalFixture(d)
+	d.activeSession().captureDebugScripts(p)
+	d.frames[0].SourcePath = doc.path
+	scope := d.vars.scopes[0].container
+	local := scope.nodes[0]
+	local.value = "41"
+	target := func(line int64, offset, length int) scienceDebugMenuSelection {
+		t.Helper()
+		d.frames[0].Line = line
+		doc.view.SetSelection(offset, offset+length)
+		code, ok := a.selectedDebugCode(p)
+		if !ok {
+			t.Fatal("the test lost the R selection")
+		}
+		return scienceDebugMenuSelection{code: code, local: a.scienceDebugWatchTarget(p, code)}
+	}
+	for _, shown := range []scienceDebugMenuSelection{
+		target(1, 0, len("localA + 1")), target(1, 0, 5), target(1, 0, len("localA + 1\nlocalA")),
+		target(2, 0, 6), target(3, strings.Index(source, "$")+1, 6), target(4, strings.Index(source, "localA()"), 6),
+	} {
+		if shown.local != nil {
+			t.Fatal("an expression, partial selection or nonlocal name was watchable")
+		}
+	}
+	chinese := scope.nodes[2]
+	chinese.typeName, chinese.value = "<double>", "42"
+	if target(5, strings.Index(source, "`"), len("`净 额`")).local != chinese {
+		t.Fatal("a direct backtick name was lost")
+	}
+	shown := target(1, 0, 6)
+	if shown.local != local {
+		t.Fatal("missing initial local")
+	}
+	for _, typ := range []string{"promise", "<active binding>", "<call>", "<symbol>", "<closure>"} {
+		local.typeName = typ
+		a.watchScienceDebugSelection(p, shown)
+	}
+	local.typeName = "<double>"
+	scope.nodes = append(scope.nodes, local)
+	a.watchScienceDebugSelection(p, shown)
+	scope.nodes = scope.nodes[:len(scope.nodes)-1]
+	replaced := *local
+	scope.nodes[0] = &replaced
+	a.watchScienceDebugSelection(p, shown)
+	scope.nodes[0] = local
+	p.trust.revision++
+	a.watchScienceDebugSelection(p, shown)
+	h.settle()
+	if len(d.watch.entries) != 0 || len(k.inspections) != 0 {
+		t.Fatal("a stale or unsafe editor menu submitted a watch")
+	}
+}
 
 func TestDebugRHoverRecognizesOnlyDirectReferences(t *testing.T) {
 	for _, tc := range []struct{ before, word, after, want string }{
