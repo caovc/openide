@@ -261,10 +261,21 @@ func (g *scienceGrid) commitOverviewSelection(row, column int, selected []int) {
 	g.overview.open = false
 	g.overview.quality = nil
 	g.overview.profile = nil
+	g.commitLoadedColumn(row, column, selected)
+}
+
+// Both overview and selection charts can reduce an existing selection to
+// one field. A live projected pin already has a visible slot of its own.
+func (g *scienceGrid) commitLoadedColumn(row, column int, selected []int) {
 	if g.viewport < 580 {
 		g.inspecting = false
 	}
-	g.selectOverviewCell(row, column)
+	if g.projected(column) {
+		g.find = gridFind{}
+		g.startCells(row, column, true)
+	} else {
+		g.selectOverviewCell(row, column)
+	}
 	if len(selected) > 0 {
 		for _, match := range selected {
 			g.selected.Add(match)

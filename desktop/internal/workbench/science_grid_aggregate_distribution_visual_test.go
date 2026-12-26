@@ -33,6 +33,7 @@ func TestVisualScienceGridAggregateDistribution(t *testing.T) {
 		{"r-en", i18n.English, 960, false, false, 1},
 		{"sas-zh", i18n.Chinese, 320, true, true, 2},
 		{"r-split", i18n.English, 230, true, false, 1.5},
+		{"sas-compact", i18n.English, 160, false, true, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newAnalysisGrid(gridAggregateFixture(), datasession.Request{}, tc.lang, tc.dark)
@@ -61,6 +62,11 @@ func TestVisualScienceGridAggregateDistribution(t *testing.T) {
 				if chart == nil || len(chart.items) == 0 || len(f.sent) != 0 {
 					t.Fatal("missing local chart")
 				}
+				analysisClick(t, d, chart.list.Label(1))
+				if err := d.Move(1, 1); err != nil {
+					t.Fatal(err)
+				}
+				analysisPaint(t, d)
 				if err := win.Screenshot(filepath.Join(dir, "science-grid-distribution-"+tc.name+"-"+name+".png")); err != nil {
 					t.Fatal(err)
 				}

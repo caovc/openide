@@ -61,10 +61,12 @@ func (a *App) scienceGridAggregate(c ui.C, g *scienceGrid) {
 	ui.Popover(c.Part("details"), trigger, &s.open, spec, func() {
 		ui.Column(c).FillWidth().Gap(5).Children(func() {
 			ui.Row(c).FillWidth().Items(ui.Center).PadX(5).Gap(6).Height(24).Children(func() {
-				ui.Icon(c, icons.Sigma).Size(16, 16).Color(a.colors.Subtle).Shrink(0)
+				if spec.Width >= 190 {
+					ui.Icon(c, icons.Sigma).Size(16, 16).Color(a.colors.Subtle).Shrink(0)
+				}
 				heading := title
-				if spec.Width < 220 && s.pane == gridSelectionScatter {
-					heading = i18n.Shared(s.lang, "desktop.science.grid.scatter.open")
+				if spec.Width < 220 {
+					heading = s.paneLabel(s.pane)
 				}
 				ui.Text(c, heading).Bold().MinWidth(0).Grow(1).Ellipsis().EllipsisTooltip(true)
 				if _, click := a.toolIconButton(c.Part("close"), i18n.Shared(s.lang, "desktop.science.grid.aggregate.close"), icons.X, false, false); click {
@@ -95,7 +97,7 @@ func (a *App) scienceGridAggregate(c ui.C, g *scienceGrid) {
 			}
 			s.scatter = nil
 			if s.pane == gridSelectionBars {
-				a.gridAggregateDistribution(c.Part("distribution"), s, bounds.Height)
+				a.gridAggregateDistribution(c.Part("distribution"), g, bounds.Height)
 				return
 			}
 			s.chart = nil

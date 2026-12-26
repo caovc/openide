@@ -9,11 +9,12 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
-// Store only the five rendered rows at most. The temporary frequency map,
-// numeric samples and full cell text must not outlive the calculation.
+// Keep up to five bins. Exact category keys borrow the accepted page's
+// immutable strings. No samples, frequency map or new cell text is retained.
 type gridAggregateChart struct {
 	breakdown, title, note string
 	items                  []gridAggregateBar
+	bins                   []gridProfileBin
 	list                   ui.ListState
 }
 
@@ -60,6 +61,7 @@ func (s *gridAggregate) distributionChart() *gridAggregateChart {
 		return d
 	}
 	d.setBars(p, s.lang)
+	d.bins = p.bins
 	if p.shortened {
 		d.note = i18n.Shared(s.lang, "desktop.science.grid.profile.shortened")
 	} else if p.excluded != 0 {
@@ -98,20 +100,22 @@ func (d *gridAggregateChart) setBars(p *gridColumnProfile, lang i18n.Language) {
 	}
 }
 
+func (s *gridAggregate) paneLabel(pane gridAggregatePane) string {
+	switch pane {
+	case gridSelectionScatter:
+		return i18n.Shared(s.lang, "desktop.science.grid.scatter.open")
+	case gridSelectionBars:
+		return i18n.Shared(s.lang, "desktop.science.grid.aggregate.distribution")
+	}
+	return i18n.Shared(s.lang, "desktop.science.grid.aggregate.metrics")
+}
+
 func (a *App) gridAggregateTabs(c ui.C, s *gridAggregate, width float32, pairs bool) {
 	choices := []gridAggregatePane{gridSelectionSummary, gridSelectionBars}
 	if pairs {
 		choices = append(choices, gridSelectionScatter)
 	}
-	tabs := ui.Tabs(c, &s.pane, choices, func(pane gridAggregatePane) string {
-		switch pane {
-		case gridSelectionScatter:
-			return i18n.Shared(s.lang, "desktop.science.grid.scatter.open")
-		case gridSelectionBars:
-			return i18n.Shared(s.lang, "desktop.science.grid.aggregate.distribution")
-		}
-		return i18n.Shared(s.lang, "desktop.science.grid.aggregate.metrics")
-	}).FillWidth().Height(30).Shrink(0).TabIcons(func(i int) gfx.Icon {
+	tabs := ui.Tabs(c, &s.pane, choices, s.paneLabel).FillWidth().Height(30).Shrink(0).TabIcons(func(i int) gfx.Icon {
 		switch gridAggregatePane(i) {
 		case gridSelectionScatter:
 			return icons.ChartScatter
@@ -145,8 +149,12 @@ func (a *App) gridCompactBar(row ui.ListRow, bar gridAggregateBar, selected bool
 	})
 }
 
-func (a *App) gridAggregateDistribution(c ui.C, s *gridAggregate, height float32) {
+func (a *App) gridAggregateDistribution(c ui.C, g *scienceGrid, height float32) {
+	s := &g.aggregate
 	d := s.distributionChart()
+	if len(d.items) > 0 {
+		height -= 28
+	}
 	small := a.theme.Metrics.FontSizeS
 	ui.Scroll(c.Part("chart")).Scrollbars().FillWidth().MaxHeight(max(64, height-178)).Gap(4).Children(func() {
 		if d.breakdown != "" {
@@ -159,6 +167,9 @@ func (a *App) gridAggregateDistribution(c ui.C, s *gridAggregate, height float32
 			ui.List(c.Part("bins"), &d.list, len(d.items), func(row ui.ListRow) {
 				a.gridCompactBar(row, d.items[row.Index], row.Selected())
 			}).Label(d.title).FillWidth().Height(float32(gridCompactBarHeight * len(d.items))).Shrink(0)
+			if d.list.Selected() < 0 {
+				d.list.Select(0)
+			}
 			if i := d.list.Selected(); i >= 0 && i < len(d.items) {
 				ui.Paragraph(c, d.items[i].description, 0).FillWidth().FontSize(small).PadX(5).Shrink(0)
 			}
@@ -167,4 +178,7 @@ func (a *App) gridAggregateDistribution(c ui.C, s *gridAggregate, height float32
 			ui.Paragraph(c, d.note, 0).FillWidth().FontSize(small).PadX(5).Color(a.colors.Subtle).Shrink(0)
 		}
 	})
+	if len(d.items) > 0 {
+		a.gridAggregateBarAction(c.Part("bar-selection"), g, d)
+	}
 }

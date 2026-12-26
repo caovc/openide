@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.aggregate.selectBin", "description": "Select the cells of a distribution bar within the original selection", "platforms": ["desktop"], "parameters": {"count": "string"}},
+    {"id": "desktop.science.grid.aggregate.selectHint", "description": "Scope and keyboard shortcut for a selection distribution bar", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.aggregate.grouped", "description": "Why grouped or incomplete category values cannot be selected", "platforms": ["desktop"]}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.aggregate.selectBin": "Select within range ({count})",
+      "desktop.science.grid.aggregate.selectHint": "Press Enter on a bar to select matching cells in this column. Only the original selection is searched.",
+      "desktop.science.grid.aggregate.grouped": "Choose a single category with a complete value."
+    },
+    "zh-CN": {
+      "desktop.science.grid.aggregate.selectBin": "在选区内选中 {count} 格",
+      "desktop.science.grid.aggregate.selectHint": "在条目上按 Enter，选中此列符合条件的单元格。只在原选区内查找。",
+      "desktop.science.grid.aggregate.grouped": "请选择值完整的单个类别。"
+    }
+  }
+}

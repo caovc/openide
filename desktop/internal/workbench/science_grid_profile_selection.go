@@ -61,21 +61,46 @@ func (g *scienceGrid) selectLoadedProfile() bool {
 	}
 	p := g.overview.profile
 	bins, _ := p.choiceBins()
+	rows := g.matchProfileRows(p.local+1, p.loadedSAS, nil, bins, selection)
+	if len(rows) == 0 {
+		return false
+	}
+	g.commitOverviewSelection(rows[0], p.local+1, rows)
+	return true
+}
+
+// An overview covers all loaded rows. An aggregate bar covers only the
+// selection captured for that chart, even when an identical value is visible
+// elsewhere. Both use the same open upper boundary except in the final bin.
+func (g *scienceGrid) matchProfileRows(column int, sas bool, scope []int, bins []gridProfileBin, selection gridProfileSelection) []int {
 	bin := bins[selection.first]
 	upper := bins[selection.end-1].upper
 	inclusive := selection.end == len(bins)
-	missing := gridMissingFor(p.field, p.loadedSAS)
-	integer64 := strings.EqualFold(p.field.Type, "integer64")
+	field := gridField(g.page, column)
+	mode := gridProfileModeOf(field)
+	missing := gridMissingFor(field, sas)
+	integer64 := strings.EqualFold(field.Type, "integer64")
+	n := g.Len()
+	if scope != nil {
+		n = len(scope)
+	}
+	if selection.count <= 0 || selection.count > n {
+		return nil
+	}
 	rows := make([]int, 0, selection.count)
-	for r, row := range g.page.Rows {
-		if p.local >= len(row) {
-			return false
+	for i := range n {
+		r := i
+		if scope != nil {
+			r = scope[i]
 		}
-		value := row[p.local]
+		value, present := gridFieldValue(g.page, r, column)
+		if !present {
+			return nil
+		}
 		if missing.matches(value) {
 			continue
 		}
-		if p.mode == gridProfileNumbers {
+		if mode == gridProfileNumbers {
 			n, valid := gridProfileFinite(*value, integer64)
 			if !valid || n < bin.lower || n > upper || !inclusive && n == upper {
 				continue
@@ -86,10 +111,9 @@ func (g *scienceGrid) selectLoadedProfile() bool {
 		rows = append(rows, r)
 	}
 	if len(rows) != selection.count {
-		return false
+		return nil
 	}
-	g.commitOverviewSelection(rows[0], p.local+1, rows)
-	return true
+	return rows
 }
 
 func gridProfileSelectLabel(lang i18n.Language, count int) string {
