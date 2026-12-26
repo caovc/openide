@@ -573,10 +573,12 @@ func TestDebugRPausedFrameRejectsDebuggerCallsBeforeDispatch(t *testing.T) {
 	d.section = debugSectionThreads
 	w := &d.watch
 	message := h.shared("desktop.science.debug.frameControl")
-	w.input = "count <- 1; base::browser()"
-	a.evaluateDebugInput(p)
-	if e := w.evaluated; e == nil || e.request != "" || e.failure != message || e.expression != w.input {
-		t.Fatal("sent part of the expression or lost the rejection")
+	for _, code := range []string{"count <- 1; base::browser()", `"\151f"(TRUE,3L,4L)`, `"\x62rowser"()`, `("\u0064ebugonce")(f)`} {
+		w.input = code
+		a.evaluateDebugInput(p)
+		if e := w.evaluated; e == nil || e.request != "" || e.failure != message || e.expression != w.input {
+			t.Fatalf("sent part of %q or lost the rejection", code)
+		}
 	}
 	w.input = "debugonce(f); f()"
 	a.printScienceDebugInput(p)()

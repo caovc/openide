@@ -1,13 +1,69 @@
 package rcode
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
+
+// Numeric escapes can spell an ASCII function name in R. Only decode
+// enough bytes to test the longest name below. Other escapes (including
+// a literal backslash or quote) cannot occur in any of these names.
+func pausedQuotedName(text string) string {
+	if !strings.Contains(text, "\\") {
+		return text
+	}
+	var name [len("debugonce")]byte
+	n := 0
+	for text != "" && n < len(name) {
+		c := text[0]
+		text = text[1:]
+		if c == '\\' {
+			base, limit, digits := 8, 3, "01234567"
+			braced := false
+			if text != "" && strings.IndexByte("xuU", text[0]) >= 0 {
+				kind := text[0]
+				text = text[1:]
+				base, limit, digits = 16, 2, "0123456789abcdefABCDEF"
+				if kind != 'x' {
+					limit = 4
+					if kind == 'U' {
+						limit = 8
+					}
+					text, braced = strings.CutPrefix(text, "{")
+				}
+			}
+			i := 0
+			for i < limit && i < len(text) && strings.IndexByte(digits, text[i]) >= 0 {
+				i++
+			}
+			value, err := strconv.ParseUint(text[:i], base, 7)
+			if err != nil {
+				return ""
+			}
+			c, text = byte(value), text[i:]
+			if braced {
+				var closed bool
+				text, closed = strings.CutPrefix(text, "}")
+				if !closed {
+					return ""
+				}
+			}
+		}
+		name[n] = c
+		n++
+	}
+	if text != "" {
+		return ""
+	}
+	return string(name[:n])
+}
 
 // R also accepts quoted function names. Reject explicit attempts to enter
 // another browser, even inside an immediately invoked closure. An ordinary
 // reference or a method such as logger$debug is not a debugger command.
 func nestedPauseCallee(token, rawEnd, rest string, member, inClosure bool) bool {
-	switch token {
-	case "`", "'", "\"":
+	raw := rawEnd != ""
+	if token == "`" || token == "'" || token == "\"" {
 		rawEnd = token
 	}
 	if rawEnd != "" {
@@ -15,6 +71,9 @@ func nestedPauseCallee(token, rawEnd, rest string, member, inClosure bool) bool 
 		token, _, ok = strings.Cut(rest, rawEnd)
 		if !ok {
 			return false
+		}
+		if !raw {
+			token = pausedQuotedName(token)
 		}
 	}
 	switch token {
@@ -37,6 +96,8 @@ func PausedExpression(source string) (string, bool) {
 	var scanner Scanner
 	offset, begin, end := 0, -1, -1
 	var seen, body, unsafe, functionBody, nestedPause, member bool
+	var afterValue bool
+	var calls []int
 	var closureDepth int
 	visit := func(at int, token string) {
 		if unsafe {
@@ -46,10 +107,25 @@ func PausedExpression(source string) (string, bool) {
 			unsafe = true
 			return
 		}
-		// Parentheses can group a callee, as in (base::browser)().
-		if token != ")" {
+		// Grouping preserves a callee, as in (base::browser)(). A call
+		// ends its argument list, so label("if")(2) calls label's result.
+		if token == "(" && afterValue {
+			calls = append(calls, len(scanner.stack))
+		}
+		if token == ")" {
+			// A parameter or condition ends at its header. Parentheses
+			// following function(debug) start the body of that function.
+			if scanner.pending {
+				nestedPause = false
+			}
+			if n := len(calls); n > 0 && calls[n-1] > len(scanner.stack) {
+				calls = calls[:n-1]
+				nestedPause = false
+			}
+		} else {
 			nestedPause = nestedPauseCallee(token, scanner.rawEnd, source[offset+at+len(token):], member, closureDepth > 0)
 		}
+		afterValue = !scanner.pending && token != "(" && token != "[" && token != "{" && token != "," && token != ";"
 		member = token == "$" || token == "@"
 		if closureDepth > 0 {
 			// An R function body is evaluated in its own call frame.
@@ -90,6 +166,7 @@ func PausedExpression(source string) (string, bool) {
 		}
 		if scanner.StatementStart() {
 			nestedPause = false
+			afterValue = false
 		}
 		offset += len(line) + 1
 	}
