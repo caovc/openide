@@ -29,6 +29,13 @@ func (a *App) sendGridRecord(p *project, tab *scienceTableTab, req datasession.R
 	tab.receiveCatalog(req, datasession.Response{Interrupted: true})
 }
 
+func (r *gridRecordRead) copyLabel(lang i18n.Language) string {
+	if r.structure != "" {
+		return i18n.Shared(lang, "desktop.science.grid.copyStructure")
+	}
+	return gridCopyCellLabel(lang, r.field.Nested)
+}
+
 func (a *App) gridRecordValue(c ui.C, g *scienceGrid, field gridRecordField, submitted, busy bool, send func(datasession.Request)) {
 	lang, r := g.language, g.detail.read
 	if r != nil && r.verified {
@@ -36,10 +43,7 @@ func (a *App) gridRecordValue(c ui.C, g *scienceGrid, field gridRecordField, sub
 		text := r.displayText()
 		a.recordFieldHeading(c, field.Column, field.Number, func() {
 			if text != nil {
-				label := gridCopyCellLabel(lang, field.Column.Nested)
-				if r.structure != "" {
-					label = i18n.Shared(lang, "desktop.science.grid.copyStructure")
-				}
+				label := r.copyLabel(lang)
 				if _, clicked := a.toolIconButton(c.Part("copy-record"), label, icons.Copy, false, false); clicked {
 					a.copyMenuText(*text)
 				}

@@ -124,6 +124,43 @@ func (g *scienceGrid) copyableCell() (value string, ok, nested bool) {
 	return value, !missing, s.nested(row, v.active)
 }
 
+// Choosing a dictionary match intentionally leaves the grid's selection
+// in place. The record list and the toolbar's single-value action must
+// follow the displayed field, including a separately verified value.
+func (a *App) gridFieldCopy(g *scienceGrid) (value, label string, ok bool) {
+	if !g.inspecting || g.slice.on || g.transpose.on || g.listDrill.on {
+		text, ready, nested := g.copyableCell()
+		return text, gridCopyCellLabel(g.language, nested), ready
+	}
+	d := &g.detail
+	label = gridCopyCellLabel(g.language, false)
+	if g.page == nil || g.stale || g.page.Stale || d.index.query != strings.TrimSpace(d.search.Text()) {
+		return "", label, false
+	}
+	if d.outside {
+		r := d.read
+		if !g.recordReadCurrent(r) || !r.verified || a.project == nil || r.client != a.project.science.client {
+			return "", label, false
+		}
+		label = r.copyLabel(g.language)
+		text := r.displayText()
+		if text == nil {
+			return "", label, false
+		}
+		return *text, label, true
+	}
+	text, ready, nested := g.copyableCell()
+	if !ready || d.index.query != "" && d.index.position(gridFieldNumber(g.page, g.active)) < 0 {
+		return "", label, false
+	}
+	if nested {
+		if structure := g.structure(g.currentRow(), g.active); structure != "" {
+			return structure, i18n.Shared(g.language, "desktop.science.grid.copyStructure"), true
+		}
+	}
+	return text, gridCopyCellLabel(g.language, nested), true
+}
+
 func (a *App) copyScienceCell(g *scienceGrid) {
 	if value, ok, _ := g.copyableCell(); ok {
 		a.copyMenuText(value)
@@ -224,7 +261,7 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 			d.fields.ScrollIntoView(max(position, 0))
 		}
 		d.fields.Label = g.recordMatchLabel
-		ui.List(c.Part("fields"), &d.fields, len(fields), func(line ui.ListRow) {
+		list := ui.List(c.Part("fields"), &d.fields, len(fields), func(line ui.ListRow) {
 			field := g.recordField(fields[line.Index])
 			chosen := d.outside && field.Number == d.outsideNumber || !d.outside && field.Local > 0 && field.Local == g.active
 			box := line.Element.FillWidth().Height(24).PadX(8).Items(ui.Center).Gap(8)
@@ -299,6 +336,13 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 		if position < 0 && d.index.query != "" {
 			ui.Wrap(c, i18n.Shared(lang, "desktop.science.grid.record.pickMatch")).Pad(8).FillWidth().Color(a.colors.Subtle)
 			return
+		}
+		copyValue := list.Shortcut(ui.Primary, "c")
+		copyCell := list.Shortcut(ui.Primary|ui.Shift, "c")
+		if copyValue || copyCell {
+			if text, _, ok := a.gridFieldCopy(g); ok {
+				a.copyMenuText(text)
+			}
 		}
 		if d.outside && position >= 0 {
 			a.gridRecordValue(c.Part("external"), g, g.recordField(fields[position]), !chooseMatch && enter && submitted == position, busy, send)
