@@ -23,6 +23,7 @@ const (
 	gridTransposeNoticeNone gridTransposeNotice = iota
 	gridTransposeNoticeNeedRange
 	gridTransposeNoticeTooLarge
+	gridTransposeNoticeIncomplete
 )
 
 // gridTranspose is a display-only swap of one loaded rectangle. Headers are
@@ -99,7 +100,10 @@ func (g *scienceGrid) captureTranspose() gridTranspose {
 			missing: make([]bool, nRows),
 		}
 		for row := range nRows {
-			raw := g.raw(lo+row, local)
+			raw, present := gridFieldValue(g.page, lo+row, local)
+			if !present {
+				return gridTranspose{notice: gridTransposeNoticeIncomplete}
+			}
 			if raw == nil {
 				line.missing[row] = true
 				continue
@@ -139,6 +143,8 @@ func (g *scienceGrid) transposeRangeLabel() string {
 
 func (g *scienceGrid) transposeNotice() string {
 	switch g.transpose.notice {
+	case gridTransposeNoticeIncomplete:
+		return i18n.Shared(g.language, "desktop.science.grid.cell.incomplete")
 	case gridTransposeNoticeNeedRange:
 		return i18n.Shared(g.language, "desktop.science.grid.transpose.needRange")
 	case gridTransposeNoticeTooLarge:

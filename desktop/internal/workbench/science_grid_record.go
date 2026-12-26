@@ -126,8 +126,12 @@ func (g *scienceGrid) recordField(match gridRecordMatch) gridRecordField {
 	col.Label = strings.TrimSpace(col.Label)
 	field := gridRecordField{Column: col, Number: number, Local: local}
 	if row := g.currentRow(); local > 0 && row >= 0 && row < g.Len() {
+		raw, present := gridFieldValue(g.page, row, local)
+		if !present {
+			return field
+		}
 		field.Loaded = true
-		if raw := g.raw(row, local); raw == nil {
+		if raw == nil {
 			field.Missing = true
 		} else {
 			field.Value = *raw

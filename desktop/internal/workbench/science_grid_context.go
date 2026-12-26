@@ -249,7 +249,9 @@ func (m *gridContext) caption(g *scienceGrid) string {
 		return name
 	}
 	value := g.missing
-	if raw := g.raw(m.row, m.column); raw != nil {
+	if raw, present := gridFieldValue(g.page, m.row, m.column); !present {
+		value = i18n.Shared(g.language, "desktop.science.grid.cell.unavailable")
+	} else if raw != nil {
 		value = strconv.Quote(gridText(*raw))
 	}
 	return i18n.SharedFormat(g.language, "desktop.science.grid.context.cell", map[string]string{"column": name, "value": value})
@@ -299,8 +301,9 @@ func (a *App) gridColumnMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, column 
 
 func (a *App) gridCellMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, m *gridContext, width float32) {
 	lang := g.language
-	if menu.Item(gridCopyCellLabel(lang, gridField(g.page, m.column).Nested)).Icon(icons.Copy).Disabled(!g.projected(m.column) && m.column > len(g.page.Rows[m.row])).Clicked() {
-		if value := g.raw(m.row, m.column); value != nil {
+	value, present := gridFieldValue(g.page, m.row, m.column)
+	if menu.Item(gridCopyCellLabel(lang, gridField(g.page, m.column).Nested)).Icon(icons.Copy).Disabled(!present).Clicked() {
+		if value != nil {
 			a.copyMenuText(*value)
 		} else {
 			a.copyMenuText(g.missing)

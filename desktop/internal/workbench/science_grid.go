@@ -232,13 +232,17 @@ func (g *scienceGrid) Cell(row, column int) string {
 	cells := make([]string, len(g.columns))
 	cells[0] = g.rowTitle(row)
 	for i := 1; i < len(cells); i++ {
+		value, present := gridFieldValue(g.page, row, i)
+		if !present {
+			cells[i] = i18n.Shared(g.language, "desktop.science.grid.cell.unavailable")
+			continue
+		}
 		if i <= len(g.page.Columns) && len(g.valueLabels.shown) > 0 {
 			if text := g.displayedValueLabel(row, i); text != "" {
 				cells[i] = text
 				continue
 			}
 		}
-		value := g.raw(row, i)
 		if value == nil {
 			cells[i] = g.missing
 		} else if g.markWhitespace {

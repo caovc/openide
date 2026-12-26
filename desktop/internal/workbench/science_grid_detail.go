@@ -79,7 +79,10 @@ func (g *scienceGrid) currentCell() (string, bool) {
 	if row < 0 || row >= g.Len() || g.active < 1 || g.active > gridFieldCount(g.page) {
 		return "", false
 	}
-	value := g.raw(row, g.active)
+	value, present := gridFieldValue(g.page, row, g.active)
+	if !present {
+		return "", false
+	}
 	if value == nil {
 		return g.missing, true
 	}
@@ -218,7 +221,7 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 				ui.Text(line.C, strconv.Itoa(field.Number)).Shrink(0).Color(a.colors.Subtle)
 				ui.Text(line.C, recordColumnName(lang, field.Column, field.Number)).WidthPercent(40).Shrink(1).Ellipsis().EllipsisTooltip(true)
 				shownField := field
-				if r := d.read; !field.Loaded && r != nil && r.verified && r.number == field.Number {
+				if r := d.read; field.Local == 0 && r != nil && r.verified && r.number == field.Number {
 					shownField.Loaded, shownField.Missing = true, r.value == nil
 					if r.value != nil {
 						shownField.Value = *r.value
@@ -242,10 +245,10 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 		submitted, enter := d.fields.Submitted()
 		if selected := d.fields.Selected(); (d.fields.Changed() || enter && selected == submitted) && selected >= 0 && selected < len(fields) {
 			field := g.recordField(fields[selected])
-			if field.Loaded || d.outsideNumber != field.Number {
+			if field.Local > 0 || d.outsideNumber != field.Number {
 				d.read = nil
 			}
-			if field.Loaded {
+			if field.Local > 0 {
 				d.outside = false
 				d.outsideNumber = 0
 				g.startCells(g.currentRow(), field.Local, true)
@@ -261,7 +264,7 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 			for _, item := range fields {
 				if item.number == d.outsideNumber {
 					field = g.recordField(item)
-					found = !field.Loaded
+					found = field.Local == 0
 					break
 				}
 			}
@@ -275,6 +278,10 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 		}
 		value, ok := g.currentCell()
 		if !ok {
+			if g.currentRow() >= 0 && g.active > 0 && g.active <= gridFieldCount(g.page) {
+				a.recordFieldHeading(c, gridField(g.page, g.active), gridFieldNumber(g.page, g.active), nil)
+				ui.Wrap(c, i18n.Shared(lang, "desktop.science.grid.cell.incomplete")).FillWidth().PadX(8).Color(a.colors.Subtle)
+			}
 			return
 		}
 		row = g.currentRow()
@@ -370,6 +377,9 @@ func recordColumnName(lang i18n.Language, col datasession.Column, number int) st
 
 func recordFieldShown(lang i18n.Language, field gridRecordField) (string, bool) {
 	if !field.Loaded {
+		if field.Local > 0 {
+			return i18n.Shared(lang, "desktop.science.grid.cell.unavailable"), true
+		}
 		return i18n.Shared(lang, "desktop.science.grid.record.unloaded"), true
 	}
 	if field.Missing {

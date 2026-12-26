@@ -17,6 +17,7 @@ type gridSliceNotice uint8
 
 const (
 	gridSliceNoticeNone gridSliceNotice = iota
+	gridSliceNoticeIncomplete
 	gridSliceNoticeNotLoaded
 	gridSliceNoticeNotRun
 )
@@ -41,6 +42,8 @@ func (g *scienceGrid) sliceNotice() string {
 		return ""
 	}
 	switch g.slice.notice {
+	case gridSliceNoticeIncomplete:
+		return i18n.Shared(g.language, "desktop.science.grid.cell.incomplete")
 	case gridSliceNoticeNotLoaded:
 		return i18n.Shared(g.language, "desktop.science.grid.slice.notLoaded")
 	case gridSliceNoticeNotRun:
@@ -92,8 +95,8 @@ func (g *scienceGrid) applyLoadedSlice() string {
 		return "not_loaded"
 	}
 	rows, cols, notice := parseSliceDraft(g.slice.draft.Text())
-	if notice == gridSliceNoticeNone && !g.sliceOnPage(rows, cols) {
-		notice = gridSliceNoticeNotLoaded
+	if notice == gridSliceNoticeNone {
+		notice = g.checkLoadedSlice(rows, cols)
 	}
 	if notice != gridSliceNoticeNone {
 		g.dismissSlicePreview()
@@ -118,21 +121,30 @@ func (g *scienceGrid) applyLoadedSlice() string {
 	return ""
 }
 
-func (g *scienceGrid) sliceOnPage(rows, cols []int) bool {
+// Check row widths just once before installing a preview. A returned nil
+// is a missing value, whereas an absent field must not be copied as one.
+func (g *scienceGrid) checkLoadedSlice(rows, cols []int) gridSliceNotice {
 	if len(rows) == 0 || len(cols) == 0 {
-		return false
+		return gridSliceNoticeNotLoaded
+	}
+	end := 0
+	for _, abs := range cols {
+		column, ok := g.loadedSliceColumn(abs)
+		if !ok {
+			return gridSliceNoticeNotLoaded
+		}
+		end = max(end, column)
 	}
 	for _, abs := range rows {
-		if _, ok := g.loadedSliceRow(abs); !ok {
-			return false
+		row, ok := g.loadedSliceRow(abs)
+		if !ok {
+			return gridSliceNoticeNotLoaded
+		}
+		if len(g.page.Rows[row]) < end {
+			return gridSliceNoticeIncomplete
 		}
 	}
-	for _, abs := range cols {
-		if _, ok := g.loadedSliceColumn(abs); !ok {
-			return false
-		}
-	}
-	return true
+	return gridSliceNoticeNone
 }
 
 func (g *scienceGrid) loadedSliceRow(abs int) (int, bool) {

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.cell.unavailable", "description": "Placeholder when no cell was returned at a loaded position", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.cell.incomplete", "description": "A loaded record lacks a requested value or part of a preview", "platforms": ["desktop"]}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.cell.unavailable": "⟨Not returned⟩",
+      "desktop.science.grid.cell.incomplete": "Some cells were not returned. Reload the table to view them."
+    },
+    "zh-CN": {
+      "desktop.science.grid.cell.unavailable": "⟨未返回⟩",
+      "desktop.science.grid.cell.incomplete": "部分单元格未返回。请重新加载表格后再查看。"
+    }
+  }
+}
