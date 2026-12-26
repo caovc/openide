@@ -16,6 +16,7 @@ var nextCatalogToken atomic.Uint64
 type gridCatalog struct {
 	columns []datasession.Column
 	record  *gridRecordRead
+	pin     *datasession.PinValues
 	token   uint64
 	failed  bool
 	// A successful jump carries the column dictionary and viewport into
@@ -33,13 +34,14 @@ func (g *scienceGrid) catalogRequest() datasession.Request {
 	}
 }
 
-// Tables too wide for a dictionary can still locate an explicit ordinal.
-// No name, type or value is inferred for a field outside the loaded window.
+// Locate a known reference or an explicit ordinal beyond the dictionary
+// limit. Never infer a name, type or value from another column.
 func (g *scienceGrid) catalogByNumber(index int) bool {
 	p := g.page
-	return p != nil && p.TotalColumns > gridCatalogLimit && g.catalog.columns == nil &&
+	return p != nil && g.catalog.columns == nil &&
 		index >= 0 && index < p.TotalColumns &&
-		(index < p.ColumnOffset || index >= p.ColumnOffset+len(p.Columns))
+		(index < p.ColumnOffset || index >= p.ColumnOffset+len(p.Columns)) &&
+		(p.TotalColumns > gridCatalogLimit || g.catalogPin(index) != nil)
 }
 
 // Keep the search, ordering, paused rules and source preview intact. Put
@@ -47,6 +49,10 @@ func (g *scienceGrid) catalogByNumber(index int) bool {
 func (g *scienceGrid) catalogJump(index int) (datasession.Request, bool) {
 	if g.stale || g.page == nil || g.page.Stale || g.scrollPending() || g.catalog.token != 0 ||
 		index < 0 || index >= len(g.catalog.columns) && !g.catalogByNumber(index) {
+		return datasession.Request{}, false
+	}
+	pin := g.catalogPin(index)
+	if pin != nil && g.catalog.columns != nil && (!gridCatalogMatches(g.catalog.columns, g.page) || g.catalog.columns[index] != pin.Field) {
 		return datasession.Request{}, false
 	}
 	r := g.request
@@ -59,6 +65,7 @@ func (g *scienceGrid) catalogJump(index int) (datasession.Request, bool) {
 	}
 	g.catalog.token = nextCatalogToken.Add(1)
 	g.catalog.failed = false
+	g.catalog.pin = pin
 	g.catalog.top = max(0, g.state.Scroll.Offset)
 	if g.continuous {
 		r.Offset = g.scrollTopRow()
@@ -118,14 +125,30 @@ func (tab *scienceTableTab) receiveCatalog(req datasession.Request, r datasessio
 		req.Name != prev.Name || req.PreviewID != prev.PreviewID {
 		return
 	}
+	// Only a refresh may move saved rules to different columns. A jump
+	// or a one-record read must never accept new ordinals under the old
+	// query, even when all visible source rows still coincide.
+	if req.Op == "table" && r.Table != nil && len(r.Table.RemappedColumns) != 0 {
+		g.catalog = gridCatalog{failed: true}
+		tab.markStale()
+		return
+	}
 	g.catalog.token = 0
 	if read := g.catalog.record; read != nil {
 		g.catalog.record = nil
 		g.receiveRecordRead(read, req, r)
 		return
 	}
+	pin := g.catalog.pin
+	g.catalog.pin = nil
+	if pin != nil && g.catalogPin(req.ColumnOffset) != pin {
+		return
+	}
 	if !r.OK || r.Interrupted || r.Error != "" {
 		g.catalog.failed = true
+		if pin != nil && !g.overview.open {
+			g.retryPinJump(pin.Column)
+		}
 		return
 	}
 	if req.Op == "schema" {
@@ -143,6 +166,7 @@ func (tab *scienceTableTab) receiveCatalog(req datasession.Request, r datasessio
 	}
 	next := r.Table
 	if req.Op != "table" || !g.catalogJumpMatches(req, next) ||
+		pin != nil && !gridPinJumpMatches(prev, next, pin) ||
 		next.Name != prev.Name || next.PreviewID != prev.PreviewID ||
 		next.Total != prev.Total || next.Stale || len(next.RejectedColumns) != 0 ||
 		next.QueryVersion != prev.QueryVersion || next.Offset != req.Offset ||

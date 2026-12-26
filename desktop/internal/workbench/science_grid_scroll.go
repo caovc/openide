@@ -588,7 +588,7 @@ func (tab *scienceTableTab) receiveScrollRows(req datasession.Request, r datases
 		g.scrollFailed()
 		return
 	}
-	if part.Stale || len(part.RejectedColumns) != 0 ||
+	if part.Stale || len(part.RejectedColumns) != 0 || len(part.RemappedColumns) != 0 ||
 		g.page.DrillToken != "" && part.DrillToken != "" && g.page.DrillToken != part.DrillToken {
 		if g.page.PreviewID == "" {
 			tab.markStale()

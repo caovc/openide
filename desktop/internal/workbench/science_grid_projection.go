@@ -190,23 +190,61 @@ func (g *scienceGrid) referenceLabel(local int) string {
 	return i18n.SharedFormat(g.language, "desktop.science.grid.catalog.jump", map[string]string{"column": strconv.Itoa(gridFieldNumber(g.page, local))})
 }
 
+func (g *scienceGrid) catalogPin(index int) *datasession.PinValues {
+	p := g.page
+	if p == nil || p.PinVersion != 1 || index < 0 || index >= p.TotalColumns {
+		return nil
+	}
+	for i := range p.PinColumns {
+		item := &p.PinColumns[i]
+		if item.Column != index+1 || item.Field.Nested || len(item.Values) != len(p.Rows) {
+			continue
+		}
+		pin := gridColumnPin{absolute: item.Column, field: item.Field}
+		if g.columnShown(len(p.Columns)+i+1) && slices.Contains(g.pins, pin) {
+			return item
+		}
+	}
+	return nil
+}
+
+// An ordinal and even a duplicate name can survive a source change. Check
+// the projected values against the ordinary column across the shared rows.
+func gridPinJumpMatches(old, next *datasession.Table, pin *datasession.PinValues) bool {
+	if len(next.Columns) == 0 || pin.Column != next.ColumnOffset+1 || pin.Field != next.Columns[0] || len(pin.Values) != len(old.Rows) {
+		return false
+	}
+	first := max(old.Offset, next.Offset)
+	end := min(old.Offset+len(old.Rows), next.Offset+len(next.Rows))
+	for n := first; n < end; n++ {
+		value, ok := gridFieldValue(next, n-next.Offset, 1)
+		if !ok || !gridResultCellEqual(pin.Values[n-old.Offset], value) {
+			return false
+		}
+	}
+	return first < end || old.Total == 0
+}
+
+func (g *scienceGrid) retryPinJump(absolute int) {
+	g.catalog.failed = true
+	g.overview.open = true
+	g.overview.refocus = true
+	g.overview.search.SetText("#" + strconv.Itoa(absolute))
+}
+
 func (g *scienceGrid) goToPinnedField(local int, send func(datasession.Request)) {
-	if !g.projected(local) || g.stale || g.scrollPending() {
+	if !g.projected(local) || g.stale || g.page.Stale || g.scrollPending() || g.catalog.token != 0 || send == nil {
 		return
 	}
 	at := gridFieldNumber(g.page, local) - 1
-	if gridCatalogMatches(g.catalog.columns, g.page) {
-		if req, ok := g.catalogJump(at); ok {
-			send(req)
-			return
-		}
+	if pin := g.catalogPin(at); pin == nil || pin != &g.page.PinColumns[local-len(g.page.Columns)-1] {
+		return
 	}
-	req := g.request
-	req.ColumnOffset = at
-	if g.continuous {
-		req.Offset = g.scrollTopRow()
+	if req, ok := g.catalogJump(at); ok {
+		send(req)
+	} else {
+		g.retryPinJump(at + 1)
 	}
-	send(req)
 }
 
 func (a *App) scienceGridPinNotice(c ui.C, g *scienceGrid, busy bool) {
