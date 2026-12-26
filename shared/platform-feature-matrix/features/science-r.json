@@ -10,6 +10,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_table_pending_test.go",
       "desktop/internal/datasession/jsonlite_test.go",
       "desktop/internal/workbench/debug_inspection_timeout_test.go",
       "desktop/internal/workbench/debug_breakpoint_status_test.go",
@@ -210,6 +211,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_table_pending_test.go",
       "desktop/internal/datasession/jsonlite_test.go",
       "desktop/internal/workbench/debug_inspection_timeout_test.go",
       "desktop/internal/workbench/debug_breakpoint_status_test.go",
@@ -406,6 +408,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_table_pending_test.go",
       "desktop/internal/datasession/jsonlite_test.go",
       "desktop/internal/workbench/debug_inspection_timeout_test.go",
       "desktop/internal/workbench/debug_breakpoint_status_test.go",

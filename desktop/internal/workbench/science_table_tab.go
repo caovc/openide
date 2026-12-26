@@ -15,10 +15,11 @@ const scienceTableMember = "science:table:"
 const scienceTableLimit = 8
 
 type scienceTableTab struct {
-	member  string
-	page    *datasession.Table
-	request datasession.Request
-	grid    scienceGrid
+	member      string
+	page        *datasession.Table
+	request     datasession.Request
+	grid        scienceGrid
+	pendingOpen bool // the session's single Reopen slot holds an unseen View result
 }
 
 type scienceTables struct {
@@ -170,35 +171,70 @@ func (v *scienceTables) newTab(recent *scienceTableTab) *scienceTableTab {
 	return tab
 }
 
+// An unseen result takes precedence over an ordinary close or tab switch.
+// Still use only one Reopen slot (eight visible tables plus one retained ID).
+func (tab *scienceTableTab) keepUntilOpened(next *scienceTableTab) *scienceTableTab {
+	if tab != nil && tab.pendingOpen {
+		return tab
+	}
+	return next
+}
+
+func (v *scienceTables) pendingTable(recent *scienceTableTab, page *datasession.Table, req datasession.Request) *scienceTableTab {
+	tab := v.newTab(recent)
+	tab.receivePage(page, scienceTableRequest(page, req))
+	tab.pendingOpen = true
+	return tab
+}
+
+// Validate the document before either the foreground or parked kernel can
+// publish its table. A parked client may outlive the file that started it.
+func (a *App) reportTableSource(p *project, client *datasession.Client, req datasession.Request) *document {
+	if p == nil || p != a.project || a.closingProject || !p.trust.allowed() || req.Op != "execute" || req.ChunkToken == 0 {
+		return nil
+	}
+	d := p.docs.find(req.ChunkDocument)
+	if !scienceRChunkDocument(p, d) || d.rSessionClosing || !d.rChunks.current(p, d) || d.rChunks.token != req.ChunkToken {
+		return nil
+	}
+	v := d.rChunks
+	if v.owner != client && (v.owner != nil || client != p.science.client) {
+		return nil
+	}
+	run := v.run
+	if run == nil || run.stopAfterBlock || run.op != req.Op || len(run.chunks) == 0 || run.chunks[0].Code != req.Code ||
+		!run.snapshot.Same(d.view.TextSnapshot()) {
+		return nil
+	}
+	return d
+}
+
 // Running all blocks must not stop at the first View(). Keep the report
 // selected while its queue is active. A single block still opens its table.
 func (a *App) showScienceReplyTable(p *project, target *scienceTableTab, page *datasession.Table, req datasession.Request) bool {
 	if req.ChunkToken == 0 {
 		return a.showScienceTable(p, target, page, req)
 	}
-	if p == nil || p != a.project || a.closingProject || !p.trust.allowed() || page == nil || req.Op != "execute" {
+	if p == nil || page == nil {
 		return false
 	}
-	d := p.docs.find(req.ChunkDocument)
-	if d == nil || !d.rChunks.current(p, d) || !d.rChunks.ownsActive(p, d) || d.rChunks.token != req.ChunkToken {
+	d := a.reportTableSource(p, p.science.client, req)
+	if d == nil {
 		return false
 	}
 	run := d.rChunks.run
-	if run == nil || run.op != req.Op || len(run.chunks) == 0 || run.chunks[0].Code != req.Code ||
-		!run.snapshot.Same(d.view.TextSnapshot()) || run.generation != p.science.rGeneration || d.rSessionClosing || run.stopAfterBlock {
-		return false
-	}
-	if a.selectedEditorDocument() != d {
+	if a.selectedEditorDocument() != d || run.generation != p.science.rGeneration {
 		// Keep a late preview available for Reopen, without switching the
 		// user's editor or replacing the grid they may be reading now.
 		v := &p.science.tables
-		if v.find(page) == nil {
-			v.recent = v.newTab(v.recent)
-			v.recent.receivePage(page, scienceTableRequest(page, req))
-		}
+		v.recent = v.pendingTable(v.recent, page, req)
 		return false
 	}
 	shown := a.showScienceTable(p, target, page, req)
+	if !shown && target == nil && p.science.openTableCount() >= scienceTableLimit {
+		v := &p.science.tables
+		v.recent = v.pendingTable(v.recent, page, req)
+	}
 	if shown && (run.all || len(run.chunks) > 1) {
 		a.selectDocument(p, d.id)
 	}
@@ -238,9 +274,22 @@ func (a *App) showScienceTable(p *project, target *scienceTableTab, page *datase
 }
 
 func (a *App) openScienceTable(p *project) {
-	if p != nil && p == a.project {
-		a.presentScienceTable(p, p.science.tables.recent)
+	if p == nil || p != a.project {
+		return
 	}
+	v := &p.science.tables
+	tab := v.recent
+	if tab != nil && tab.pendingOpen {
+		// A named result may already have an editor. Do not replace it in
+		// the background or regress a later refresh when the user returns.
+		if open := v.find(tab.page); open != nil {
+			if a.presentScienceTable(p, open) && open.grid.stale && !tab.grid.stale {
+				open.receivePage(tab.page, tab.request)
+			}
+			return
+		}
+	}
+	a.presentScienceTable(p, tab)
 }
 
 func (a *App) presentScienceTable(p *project, tab *scienceTableTab) bool {
@@ -265,7 +314,14 @@ func (a *App) presentScienceTable(p *project, tab *scienceTableTab) bool {
 		v.open[tab.member] = tab
 	}
 	p.scienceLayout.expanded = ""
-	return a.selectScienceTable(p, tab)
+	if !a.selectScienceTable(p, tab) {
+		return false
+	}
+	// An explicit open supersedes an older result. A failed attempt at
+	// the editor limit leaves that result available after closing a tab.
+	tab.pendingOpen = false
+	v.recent = tab
+	return true
 }
 
 func (a *App) selectScienceTable(p *project, tab *scienceTableTab) bool {
@@ -277,7 +333,8 @@ func (a *App) selectScienceTable(p *project, tab *scienceTableTab) bool {
 		return false
 	}
 	if p.science.tables.open[tab.member] == tab {
-		p.science.tables.recent = tab
+		v := &p.science.tables
+		v.recent = v.recent.keepUntilOpened(tab)
 	}
 	p.docs.group = g.ID
 	a.focus = focusTarget{}
@@ -335,13 +392,14 @@ func (a *App) closeScienceTable(p *project, tab *scienceTableTab) {
 	tab.grid.export.invalidate()
 	if rec := p.science.parkedTableOwner(tab); rec != nil {
 		delete(rec.away.openTables, tab.member)
-		rec.away.recent = tab
+		rec.away.recent = rec.away.recent.keepUntilOpened(tab)
 		if rec.away.selectedTable == tab {
 			rec.away.selectedTable = nil
 		}
 	} else {
 		delete(p.science.tables.open, tab.member)
-		p.science.tables.recent = tab
+		v := &p.science.tables
+		v.recent = v.recent.keepUntilOpened(tab)
 	}
 	if !active || a.project != p {
 		return

@@ -773,7 +773,11 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 			// View() or a new table can finish in the background. Retain it
 			// for Reopen without activating an editor or reviving a closed grid.
 			if page := reply.Table; page != nil && reply.OK && req.AgentCall == "" {
-				s.acceptParkedTable(away, req, page)
+				if req.ChunkToken == 0 {
+					s.acceptParkedTable(away, req, page)
+				} else if !reply.Interrupted && a.reportTableSource(p, client, req) != nil {
+					away.recent = s.tables.pendingTable(away.recent, page, req)
+				}
 			}
 			away.viewers.addPlots(reply.Plots, req.PlotSource)
 			if reply.Widget != "" && req.ChunkToken == 0 {

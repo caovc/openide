@@ -826,7 +826,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	// The next report block or package-environment refresh can be sent
 	// synchronously below. It must already acknowledge this View() result.
 	tableShown := false
-	if !req.Silent && r.Table != nil {
+	if !req.Silent && r.Table != nil && (req.ChunkToken == 0 || r.OK && !r.Interrupted) {
 		tableShown = a.showScienceReplyTable(p, tab, r.Table, req)
 	}
 	if req.ChunkToken != 0 {
