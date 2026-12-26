@@ -225,6 +225,43 @@ func TestScienceTableTabPreviewRSession(t *testing.T) {
 	verify(current, true, "102")
 }
 
+func TestScienceTableTabPreviewAfterEditorSwitch(t *testing.T) {
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	a := h.app
+	p, d := openSyncDocumentText(t, h, a.project.root, "report.qmd", scienceRAllReport)
+	v := &scienceRChunks{path: d.path, token: 1, revision: d.view.Revision(), generation: p.science.rGeneration}
+	req := datasession.Request{Op: "execute", Code: "View(head(iris))", ChunkToken: v.token, ChunkDocument: d.id}
+	v.run = &scienceRChunkRun{op: req.Op, generation: v.generation, snapshot: d.view.TextSnapshot(),
+		chunks: []datasession.RChunk{{Code: req.Code}}, all: true}
+	d.rChunks = v
+	_, other := openSyncDocument(t, h, p.root, "notes.txt")
+	page := &datasession.Table{Name: "head(iris)", PreviewID: "p1"}
+	if a.showScienceReplyTable(p, nil, page, req) || p.scienceTableOpen() || a.selectedEditorDocument() != other {
+		t.Fatal("late View() reply changed the selected editor")
+	}
+	tables := &p.science.tables
+	if !slices.Equal(tables.livePreviewIDs(), []string{"p1"}) {
+		t.Fatal("background View() was lost before Reopen")
+	}
+	a.openScienceTable(p)
+	tab := tables.recent
+	if tables.open[tab.member] != tab || tab.page != page || tab.request.Code != "" {
+		t.Fatal("Reopen did not restore the background snapshot")
+	}
+	a.selectDocument(p, d.id)
+	late := &datasession.Table{Name: page.Name, PreviewID: "p2"}
+	v.token++
+	if a.showScienceReplyTable(p, nil, late, req) || tables.recent != tab || a.selectedEditorDocument() != d {
+		t.Fatal("obsolete chunk reply replaced the current table")
+	}
+	v.token--
+	v.revision++
+	if a.showScienceReplyTable(p, nil, late, req) || tables.recent != tab || a.selectedEditorDocument() != d {
+		t.Fatal("a revised document accepted an old snapshot")
+	}
+}
+
 func TestScienceTableTabPreviewRunAll(t *testing.T) {
 	if os.Getenv("OPENIDE_TEST_R") != "1" {
 		t.Skip("OPENIDE_TEST_R=1 exercises report previews and chained reads in Ark")

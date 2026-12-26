@@ -173,18 +173,34 @@ func (v *scienceTables) newTab(recent *scienceTableTab) *scienceTableTab {
 // Running all blocks must not stop at the first View(). Keep the report
 // selected while its queue is active. A single block still opens its table.
 func (a *App) showScienceReplyTable(p *project, target *scienceTableTab, page *datasession.Table, req datasession.Request) bool {
-	var source *document
-	if req.ChunkToken != 0 {
-		if d := a.selectedEditorDocument(); d != nil && d.id == req.ChunkDocument && d.rChunks != nil &&
-			d.rChunks.token == req.ChunkToken && d.rChunks.run != nil {
-			if run := d.rChunks.run; run.all || len(run.chunks) > 1 {
-				source = d
-			}
+	if req.ChunkToken == 0 {
+		return a.showScienceTable(p, target, page, req)
+	}
+	if p == nil || p != a.project || a.closingProject || !p.trust.allowed() || page == nil || req.Op != "execute" {
+		return false
+	}
+	d := p.docs.find(req.ChunkDocument)
+	if d == nil || !d.rChunks.current(p, d) || !d.rChunks.ownsActive(p, d) || d.rChunks.token != req.ChunkToken {
+		return false
+	}
+	run := d.rChunks.run
+	if run == nil || run.op != req.Op || len(run.chunks) == 0 || run.chunks[0].Code != req.Code ||
+		!run.snapshot.Same(d.view.TextSnapshot()) || run.generation != p.science.rGeneration || d.rSessionClosing || run.stopAfterBlock {
+		return false
+	}
+	if a.selectedEditorDocument() != d {
+		// Keep a late preview available for Reopen, without switching the
+		// user's editor or replacing the grid they may be reading now.
+		v := &p.science.tables
+		if v.find(page) == nil {
+			v.recent = v.newTab(v.recent)
+			v.recent.receivePage(page, scienceTableRequest(page, req))
 		}
+		return false
 	}
 	shown := a.showScienceTable(p, target, page, req)
-	if shown && source != nil {
-		a.selectDocument(p, source.id)
+	if shown && (run.all || len(run.chunks) > 1) {
+		a.selectDocument(p, d.id)
 	}
 	return shown
 }
