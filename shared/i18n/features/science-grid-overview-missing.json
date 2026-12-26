@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.catalog.orderMissing",
+      "description": "Sort the column list by descending missing rate",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.catalog.orderMissingHint",
+      "description": "Scope and order of missing rates in the column list",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.catalog.orderMissingScope",
+      "description": "Only loaded cells count toward missing rates",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.catalog.orderMissing": "Missing",
+      "desktop.science.grid.catalog.orderMissingHint": "Sort by missing rate in loaded rows. Unavailable columns stay at the end.",
+      "desktop.science.grid.catalog.orderMissingScope": "Loaded rows only · — unavailable"
+    },
+    "zh-CN": {
+      "desktop.science.grid.catalog.orderMissing": "缺失优先",
+      "desktop.science.grid.catalog.orderMissingHint": "按已加载行的缺失率从高到低排列，无法统计的列放在最后。",
+      "desktop.science.grid.catalog.orderMissingScope": "仅统计已加载行 · — 无法统计"
+    }
+  }
+}

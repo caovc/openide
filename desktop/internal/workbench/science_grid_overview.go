@@ -18,6 +18,7 @@ const (
 	gridOverviewSchema gridOverviewOrder = iota
 	gridOverviewName
 	gridOverviewType
+	gridOverviewMissing
 )
 
 type gridOverview struct {
@@ -26,6 +27,7 @@ type gridOverview struct {
 	profile       *gridProfileView
 	book          *gridValueBook
 	quality       *gridQuality
+	rates         *gridOverviewRates
 	duplicateOpen bool
 	duplicateScan *gridDuplicateScan
 	refocus       bool
@@ -74,6 +76,11 @@ func (g *scienceGrid) overviewTitle(col datasession.Column, absolute int) string
 // preferences never hide the column's other name from search. Name and type
 // ordering permutes only the list; column numbers, filters and sorts stay.
 func (o *gridOverview) filter(g *scienceGrid, opening bool) int {
+	if o.order == gridOverviewMissing && !o.rates.current(g) {
+		// Reading another block can change the rates while the search stays put.
+		o.updateRates(g)
+		opening = true
+	}
 	query := o.query
 	if !o.search.GetEditor().CompositionActive() {
 		query = strings.TrimSpace(o.search.Text())
@@ -164,6 +171,10 @@ func (o *gridOverview) arrange(columns []datasession.Column, keys []gridOverview
 	if o.order == gridOverviewSchema || len(o.matches) < 2 {
 		return
 	}
+	if o.order == gridOverviewMissing {
+		o.shown = o.rates.arrange(o.shown, o.matches)
+		return
+	}
 	if o.index == nil || o.index.order != o.order {
 		if keys == nil {
 			keys = o.lowercase(columns)
@@ -204,7 +215,8 @@ func (o *gridOverview) arrange(columns []datasession.Column, keys []gridOverview
 }
 
 func (o *gridOverview) setOrder(g *scienceGrid, order gridOverviewOrder) {
-	if g == nil || order > gridOverviewType || order == o.order {
+	if g == nil || order > gridOverviewMissing || order == o.order ||
+		order == gridOverviewMissing && !g.canOrderMissing() {
 		return
 	}
 	if rows := o.display(); len(rows) > 0 {
@@ -214,6 +226,11 @@ func (o *gridOverview) setOrder(g *scienceGrid, order gridOverviewOrder) {
 		}
 	}
 	o.order = order
+	if order == gridOverviewMissing {
+		o.updateRates(g)
+	} else {
+		o.rates = nil
+	}
 	columns, _ := g.overviewColumns()
 	o.arrange(columns, nil)
 }
@@ -247,6 +264,8 @@ func gridOverviewOrderLabel(lang i18n.Language, order gridOverviewOrder) string 
 		return i18n.Shared(lang, "desktop.science.grid.catalog.orderName")
 	case gridOverviewType:
 		return i18n.Shared(lang, "desktop.science.grid.catalog.orderType")
+	case gridOverviewMissing:
+		return i18n.Shared(lang, "desktop.science.grid.catalog.orderMissing")
 	default:
 		return i18n.Shared(lang, "desktop.science.grid.catalog.orderPosition")
 	}
@@ -270,7 +289,7 @@ func (o *gridOverview) navigate(event gfx.KeyEvent) gfx.EventResult {
 	return gfx.EventResult{Handled: true, Repaint: true}
 }
 
-// Looking through the schema never scans cells. An R profile receives
+// Only an explicit missing-rate sort reads cells in the catalog. An R profile receives
 // one bounded session summary. Other bridges use a single column read if
 // the complete source fits, without replacing the accepted page.
 func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(datasession.Request)) {
@@ -292,6 +311,9 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 		// popover releases the answer and invalidates pending tokens.
 		o.profile, o.quality, o.duplicateScan, o.duplicateOpen = nil, nil, nil, false
 		o.index, o.shown = nil, nil
+		if o.order == gridOverviewMissing {
+			o.order, o.rates = gridOverviewSchema, nil
+		}
 		o.book = nil
 		return
 	}
@@ -366,6 +388,9 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 			}
 			columns, offset := g.overviewColumns()
 			initial := o.filter(g, clicked)
+			if o.rates != nil {
+				reserved += a.gridOverviewRateScope(c, g)
+			}
 			if len(o.matches) == 0 {
 				o.keep = false
 				ui.Text(c, i18n.Shared(lang, "native.noMatches")).Color(a.colors.Subtle).Pad(8)
@@ -377,7 +402,8 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 			}
 			o.fields.Label = func(i int) string {
 				index := o.display()[i]
-				return strconv.Itoa(offset+index+1) + "  " + g.overviewTitle(columns[index], offset+index+1)
+				name := strconv.Itoa(offset+index+1) + "  " + g.overviewTitle(columns[index], offset+index+1)
+				return o.rates.label(index, name)
 			}
 			visible := min(len(o.matches), 8, max(1, int((bounds.Height-reserved)/28)))
 			ui.List(c.Part("columns"), &o.fields, len(o.matches), func(row ui.ListRow) {
@@ -385,7 +411,7 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 				col := columns[index]
 				absolute := offset + index + 1
 				box := row.Element.FillWidth().Height(28).Items(ui.Center).PadX(6).Gap(7).
-					Radius(a.theme.Metrics.RadiusItem()).Tooltip(a.scienceColumnTooltip(col))
+					Radius(a.theme.Metrics.RadiusItem()).Tooltip(o.rates.label(index, a.scienceColumnTooltip(col)))
 				detail := a.colors.Subtle
 				if row.Index == highlight || highlight < 0 && row.Index == o.fields.Selected() {
 					box = box.Background(a.theme.Selection)
@@ -394,6 +420,10 @@ func (a *App) scienceGridOverview(c ui.C, g *scienceGrid, busy bool, send func(d
 					box = box.Hover(ui.Look{}.Background(a.colors.Hover))
 				}
 				box.Children(func() {
+					if o.rates != nil {
+						a.gridOverviewRateRow(row.C, g, index, col, absolute, detail, bounds.Width)
+						return
+					}
 					icon, color := a.scienceColumnIcon(col)
 					ui.Icon(row.C, icon).Size(16, 16).Shrink(0).Color(color)
 					name := ui.Text(row.C, g.overviewTitle(col, absolute)).MinWidth(0).Shrink(1).Ellipsis()
@@ -482,10 +512,21 @@ func (a *App) showGridProfile(g *scienceGrid, index int, busy bool, send func(da
 func (a *App) gridOverviewOrder(c ui.C, g *scienceGrid) {
 	o, lang := &g.overview, g.language
 	hint := i18n.Shared(lang, "desktop.science.grid.catalog.orderHint")
-	orders := []gridOverviewOrder{gridOverviewSchema, gridOverviewName, gridOverviewType}
+	orders := []gridOverviewOrder{gridOverviewSchema, gridOverviewName, gridOverviewType, gridOverviewMissing}
+	compact := c.Bounds().Width < 306
 	ui.Row(c.Part("catalog-order")).FillWidth().Gap(4).Children(func() {
 		for i, order := range orders {
-			button := ui.Button(c.Part("catalog-order-"+strconv.Itoa(i)), gridOverviewOrderLabel(lang, order)).Small().Grow(1).Tooltip(hint)
+			label := gridOverviewOrderLabel(lang, order)
+			button := ui.Button(c.Part("catalog-order-"+strconv.Itoa(i)), label).Small().Grow(1)
+			if order == gridOverviewMissing {
+				hint = i18n.Shared(lang, "desktop.science.grid.catalog.orderMissingHint")
+				button.Disabled(!g.canOrderMissing())
+			}
+			if compact {
+				icon := [...]gfx.Icon{icons.ListOrdered, icons.ArrowDownAZ, icons.Tag, icons.Percent}
+				button.Icon(icon[i]).IconOnly().MinWidth(0).Shrink(1)
+			}
+			button.Tooltip(label + "\n" + hint)
 			if order == o.order {
 				button = button.Ghost().Background(a.colors.Selection).Color(a.colors.Text)
 			} else {
