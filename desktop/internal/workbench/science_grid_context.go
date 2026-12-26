@@ -178,7 +178,7 @@ func (a *App) gridContextMenu(c ui.C, g *scienceGrid, grid ui.Box, controls grid
 			return
 		}
 		m.source = g.page
-		if m.row >= 0 && m.column > 0 && !g.projected(m.column) && g.selected.Has(m.row) &&
+		if m.row >= 0 && m.column > 0 && g.selected.Has(m.row) &&
 			(g.selected.Len() > 1 || g.cells.anchorColumn != 0 && g.cells.anchorColumn != g.active) {
 			m.keep = g.gridKeepRule(m, a.gridUsingSAS())
 		}
@@ -245,6 +245,9 @@ func (m *gridContext) caption(g *scienceGrid) string {
 		return i18n.SharedFormat(g.language, "desktop.science.grid.context.row", map[string]string{"n": g.rowTitle(m.row)})
 	}
 	name := g.titles[m.column]
+	if g.projected(m.column) {
+		name = "#" + strconv.Itoa(gridFieldNumber(g.page, m.column)) + "  " + name
+	}
 	if m.row < 0 {
 		return name
 	}
@@ -329,7 +332,7 @@ func (a *App) gridCellMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, m *gridCo
 		g.startCells(m.row, m.column, false)
 		g.showDetail()
 	}
-	if g.projected(m.column) {
+	if g.projected(m.column) && !g.canFilterField(m.column) {
 		return
 	}
 	menu.Separator()

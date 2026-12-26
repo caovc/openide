@@ -95,6 +95,14 @@ func (g *scienceGrid) openGridIntersection(additions ...datasession.Filter) bool
 	if !g.open {
 		return false
 	}
+	// A freshly filtered reference is neither in the ordinary window
+	// nor among the previously accepted filter and sort columns.
+	for _, addition := range additions {
+		n := addition.Column
+		if _, ok := queryLoadedColumn(g.page, n); ok && !slices.Contains(g.scienceQuery.columns, n) {
+			g.scienceQuery.columns = append(g.scienceQuery.columns, n)
+		}
+	}
 	g.filters = draft
 	return true
 }

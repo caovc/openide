@@ -9,6 +9,28 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
+// Only a currently pinned, complete reference is a filter operand.
+// Removed pins can still have a slot in the immutable page.
+func (g *scienceGrid) canFilterField(local int) bool {
+	p := g.page
+	if p == nil || p.Stale || g.stale || local < 1 || local > gridFieldCount(p) {
+		return false
+	}
+	if !g.projected(local) {
+		return true
+	}
+	if p.QueryVersion != 1 || !g.columnShown(local) || g.scrollPending() {
+		return false
+	}
+	n := gridFieldNumber(p, local)
+	if _, inWindow := queryPageColumn(p, n); inWindow {
+		return false
+	}
+	field, ok := queryLoadedColumn(p, n)
+	pin := gridColumnPin{absolute: n, field: field}
+	return ok && slices.Contains(g.pins, pin) && gridProjectedSlot(p, pin) == local
+}
+
 // Use the original wire value, never the shortened, single-line preview.
 // Missing observations have their own operators. In particular, "NA" in
 // a character column is a literal and an absent field in a short row is
@@ -19,15 +41,18 @@ func (g *scienceGrid) gridValueRule(row, column int) (datasession.Filter, string
 
 func (g *scienceGrid) gridValueRuleFor(row, column int, sas bool) (datasession.Filter, string) {
 	lang := g.language
-	if g.stale || g.page == nil || row < 0 || row >= g.Len() || column < 1 || column > len(g.page.Columns) ||
-		column > len(g.page.Rows[row]) || g.page.Columns[column-1].Nested {
+	if !g.canFilterField(column) || gridField(g.page, column).Nested {
+		return datasession.Filter{}, i18n.Shared(lang, "desktop.science.grid.context.unsupported")
+	}
+	raw, present := gridFieldValue(g.page, row, column)
+	if !present {
 		return datasession.Filter{}, i18n.Shared(lang, "desktop.science.grid.context.unsupported")
 	}
 	if len(gridSavedFilters(g.request)) >= queryMaxFilters {
 		return datasession.Filter{}, i18n.Shared(lang, "desktop.science.grid.context.limit")
 	}
-	col, raw := g.page.Columns[column-1], g.raw(row, column)
-	rule := datasession.Filter{Column: g.page.ColumnOffset + column, Op: "missing"}
+	col := gridField(g.page, column)
+	rule := datasession.Filter{Column: gridFieldNumber(g.page, column), Op: "missing"}
 	if gridMissingFor(col, sas).matches(raw) {
 		return rule, ""
 	}

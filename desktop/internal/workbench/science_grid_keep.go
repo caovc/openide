@@ -32,7 +32,7 @@ func (g *scienceGrid) gridKeepRule(m *gridContext, sas bool) *gridKeepSelection 
 	invalid := func(reason string) *gridKeepSelection { return &gridKeepSelection{issue: reason} }
 	if g.stale || p == nil || p != m.source || p.Stale || g.request.Name != p.Name ||
 		g.request.PreviewID != p.PreviewID || g.request.Offset != p.Offset || g.request.ColumnOffset != p.ColumnOffset ||
-		m.column < 1 || m.column > len(p.Columns) || m.row < 0 || m.row >= len(p.Rows) || !g.selected.Has(m.row) {
+		!g.canFilterField(m.column) || m.row < 0 || m.row >= len(p.Rows) || !g.selected.Has(m.row) {
 		return invalid(i18n.Shared(lang, "desktop.science.grid.context.unsupported"))
 	}
 	if g.cells.anchorColumn != m.column || g.active != m.column || g.selected.Len() < 2 {
@@ -44,23 +44,23 @@ func (g *scienceGrid) gridKeepRule(m *gridContext, sas bool) *gridKeepSelection 
 	if len(gridSavedFilters(g.request)) >= queryMaxFilters {
 		return invalid(i18n.Shared(lang, "desktop.science.grid.context.limit"))
 	}
-	col := p.Columns[m.column-1]
+	col := gridField(p, m.column)
 	if col.Nested {
 		return invalid(i18n.Shared(lang, "desktop.science.grid.keep.type"))
 	}
-	k := &gridKeepSelection{rule: datasession.Filter{Op: "in", Column: p.ColumnOffset + m.column}}
+	k := &gridKeepSelection{rule: datasession.Filter{Op: "in", Column: gridFieldNumber(p, m.column)}}
 	missing := gridMissingFor(col, sas)
 	seen := make(map[string]bool)
 	count := 0
-	for row, record := range p.Rows {
+	for row := range p.Rows {
 		if !g.selected.Has(row) {
 			continue
 		}
 		count++
-		if m.column > len(record) {
+		raw, present := gridFieldValue(p, row, m.column)
+		if !present {
 			return invalid(i18n.Shared(lang, "desktop.science.grid.context.unsupported"))
 		}
-		raw := record[m.column-1]
 		if missing.matches(raw) {
 			k.missing = true
 			continue
@@ -117,7 +117,7 @@ func (k *gridKeepSelection) additions(exclude bool) []datasession.Filter {
 
 func (g *scienceGrid) openGridKeep(m *gridContext, exclude bool) {
 	k := m.keep
-	if k == nil || k.issue != "" || m.source == nil || m.source != g.page || g.cells.menu != m {
+	if k == nil || k.issue != "" || m.source == nil || m.source != g.page || g.cells.menu != m || !g.canFilterField(m.column) {
 		return
 	}
 	g.openGridIntersection(k.additions(exclude)...)

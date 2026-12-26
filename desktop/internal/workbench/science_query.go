@@ -195,6 +195,23 @@ func queryPageColumn(page *datasession.Table, n int) (datasession.Column, bool) 
 	return datasession.Column{}, false
 }
 
+// A projected pin can contribute to a filter without becoming part of the
+// ordinary column window. Preserve its type when an applied filter outlives
+// the pin, just as when the user pages past an ordinary filtered field.
+func queryLoadedColumn(page *datasession.Table, n int) (datasession.Column, bool) {
+	if col, ok := queryPageColumn(page, n); ok {
+		return col, true
+	}
+	if page != nil && page.PinVersion == 1 && n > 0 && n <= page.TotalColumns {
+		for _, pin := range page.PinColumns {
+			if pin.Column == n && !pin.Field.Nested && len(pin.Values) == len(page.Rows) {
+				return pin.Field, true
+			}
+		}
+	}
+	return datasession.Column{}, false
+}
+
 func (g *scienceGrid) acceptQueryMetadata(page *datasession.Table, request datasession.Request, differentSource bool) gridQueryMetadata {
 	if len(gridSavedFilters(request)) == 0 && request.SortColumn == 0 {
 		return nil
@@ -204,7 +221,7 @@ func (g *scienceGrid) acceptQueryMetadata(page *datasession.Table, request datas
 		if n < 1 || n > max(page.TotalColumns, page.ColumnOffset+len(page.Columns)) {
 			return
 		}
-		column, ok := queryPageColumn(page, n)
+		column, ok := queryLoadedColumn(page, n)
 		if !ok && !differentSource {
 			// A field that left this window keeps the identity it had at
 			// the ordinal named in the loaded remap, not whatever now
@@ -212,10 +229,10 @@ func (g *scienceGrid) acceptQueryMetadata(page *datasession.Table, request datas
 			if from, moved := g.remappedSource(page, n); moved {
 				column, ok = g.queryMetadata[from]
 				if !ok {
-					column, ok = queryPageColumn(g.page, from)
+					column, ok = queryLoadedColumn(g.page, from)
 				}
 			} else {
-				column, ok = queryPageColumn(g.page, n)
+				column, ok = queryLoadedColumn(g.page, n)
 				if !ok {
 					column, ok = g.queryMetadata[n]
 				}
@@ -314,7 +331,7 @@ func (g *scienceGrid) openColumnQuery(column int) {
 }
 
 func (q *scienceQuery) queryColumn(n int) datasession.Column {
-	if column, ok := queryPageColumn(q.source, n); ok {
+	if column, ok := queryLoadedColumn(q.source, n); ok {
 		return column
 	}
 	return q.metadata[n]
