@@ -61,7 +61,7 @@ func TestRFrameInspection(t *testing.T) {
 	windows := []Window{
 		{Name: "df"}, {Name: "m", Row: 50, Column: 12}, {Name: "big", Row: 999950},
 		{Name: unusual}, {Name: "onlyGlobal"}, {Name: "active"}, {Name: "lazy"}, {Name: "empty"},
-		{Name: "huge"}, {Name: "obj"}, {Name: "df", Column: 7}, {Name: "v"},
+		{Name: "huge"}, {Name: "obj"}, {Name: "df", Column: 7}, {Name: "v"}, {Name: "times"},
 	}
 	var code strings.Builder
 	code.WriteString(`
@@ -89,6 +89,10 @@ inspect <- function() {
   huge <- data.frame(z=strrep("大", 4097))
   obj <- structure(list(3L), class="bad")
   v <- c(A=4,B=5)
+  times <- data.frame(category=factor(c(NA, "", "ok"), exclude=NULL),
+                      value=c(NaN+0i, NA_complex_, 1+2i),
+                      moment=as.POSIXct("2026-06-01 03:30:00",tz="UTC") + c(0.25,1,2),
+                      delta=as.difftime(c(3.5,NA,-2), units="hours"))
   emit <- function(value) cat('"',value,'"\n',sep="")
 `)
 	for _, w := range windows {
@@ -141,6 +145,13 @@ inspect <- function() {
 			}
 		} else if k == 11 && (view.RowNames[1] != "B" || *view.Rows[1][0] != "5") {
 			t.Fatal("named vector")
+		} else if k == 12 {
+			if *view.Rows[0][0] != "<NA>" || *view.Rows[1][0] != "" ||
+				*view.Rows[0][1] != "NaN+0i" || view.Rows[1][1] != nil ||
+				view.Columns[2].Type != "POSIXct" || *view.Rows[0][2] != "2026-06-01 03:30:00.250000 UTC" ||
+				view.Columns[3].Type != "difftime" || *view.Rows[0][3] != "3.5 hours" || view.Rows[1][3] != nil {
+				t.Fatal(lines[k])
+			}
 		}
 	}
 }

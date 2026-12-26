@@ -81,13 +81,36 @@
     if (!is.object(x) && frame && length(x) != nr) return(reject("changed"))
     nested <- kind == "list"
     cls <- if (factor) "factor" else if (kind == "double") "numeric" else kind
-    if (inherits(x, "Date") && kind %in% c("double", "integer")) cls <- "Date"
+    if (kind %in% c("double", "integer")) {
+      if (inherits(x, "Date")) cls <- "Date"
+      if (inherits(x, "POSIXct")) cls <- "POSIXct"
+      if (inherits(x, "difftime")) {
+        unit <- at(attr(x, "units", exact = TRUE), 1L)
+        if (!unit %in% c("secs", "mins", "hours", "days", "weeks")) return(reject("type"))
+        cls <- "difftime"
+      }
+    }
     cell <- function(i) {
       k <- if (frame) i else (j - 1) * nr + i
       value <- .subset2(x, k)
       if (nested) return(hex(paste0("<", typeof(value), ">")))
-      if (is.na(value)) return(if (kind == "double" && is.nan(value)) hex("NaN") else "-")
-      if (factor) return(hex(at(levels, value)))
+      if (is.na(value)) return(if (kind %in% c("double", "complex") && is.nan(value)) hex(as.character(value)) else "-")
+      if (factor) {
+        if (value < 1L || value > length(levels)) stop("type")
+        level <- .subset2(levels, value)
+        # A missing level is a valid category, distinct from a missing
+        # code or a level containing the empty string.
+        if (is.na(level)) return(hex("<NA>"))
+        return(hex(level))
+      }
+      if (cls == "POSIXct") {
+        if (!is.finite(value)) return(hex(as.character(value)))
+        utc <- as.POSIXlt.numeric(value, tz = "UTC", origin = "1970-01-01")
+        shown <- format.POSIXlt(utc, "%Y-%m-%d %H:%M:%OS6 UTC")
+        if (is.na(shown)) stop("type")
+        return(hex(shown))
+      }
+      if (cls == "difftime") return(hex(paste(value, unit)))
       if (cls == "Date") return(hex(format.Date(structure(value, class = "Date"), "%Y-%m-%d")))
       if (kind == "double" && is.finite(value)) {
         shown <- as.character(value)

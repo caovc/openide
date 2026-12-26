@@ -134,7 +134,7 @@ func (w Window) Decode(value string) (*datasession.Table, error) {
 		}
 		kind := fields[2]
 		switch kind {
-		case "numeric", "integer", "logical", "list", "Date", "factor", "character", "complex", "raw":
+		case "numeric", "integer", "logical", "list", "Date", "POSIXct", "difftime", "factor", "character", "complex", "raw":
 		default:
 			return nil, ErrResponse
 		}
