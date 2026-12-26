@@ -104,7 +104,7 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 				ui.Text(c, notice).Grow(1).MinWidth(0).Color(a.colors.Subtle)
 			})
 		}
-		ui.Row(c.Part("table-frame")).FillWidth().MinWidth(0).Grow(1).Shrink(1).MinHeight(0).Clip().
+		frame := ui.Row(c.Part("table-frame")).FillWidth().MinWidth(0).Grow(1).Shrink(1).MinHeight(0).Clip().
 			Draw(func(dc *ui.DrawContext) { g.viewport = dc.Rect.Width }).Children(func() {
 			if g.slice.on && !g.stale {
 				a.scienceGridSlice(c.Part("data"), g)
@@ -129,6 +129,14 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 				a.scienceGridDetail(c.Part("detail"), g, locked, send)
 			}
 		})
+		if g.previewFocus {
+			// An inspector can fill the split before the table has ever
+			// been drawn. Viva assigns its row scope while painting it.
+			frame.DrawOver(func(dc *ui.DrawContext) {
+				g.previewFocus = false
+				g.focusLoadedRow(dc.Canvas, g.currentRow())
+			})
+		}
 		if g.Len() == 0 && !g.stale {
 			a.scienceGridEmpty(c.Part("empty"), g, busy, send)
 		}

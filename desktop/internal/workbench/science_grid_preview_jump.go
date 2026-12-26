@@ -57,7 +57,10 @@ func (a *App) previewJump(c ui.C, s gridPreviewRows, row, column int, shortcut b
 		s.view.jumpTip = label + "  " + shortcuts.Keycaps(keymap.Chord{Modifiers: gfx.ModifierShift, Key: gfx.KeyEnter})
 	}
 	_, _, ready := s.target(row, column)
-	_, click := a.iconButtonWithTooltip(c, label, s.view.jumpTip, icons.Locate, false, !ready)
+	button, click := a.iconButtonWithTooltip(c, label, s.view.jumpTip, icons.Locate, false, !ready)
+	if g.previewDetail != nil && button.Shortcut(ui.Shift, "enter") {
+		shortcut = true
+	}
 	if !ready || !click && !shortcut {
 		return
 	}
@@ -81,6 +84,9 @@ func (a *App) previewJump(c ui.C, s gridPreviewRows, row, column int, shortcut b
 		}
 		g.commitLoadedColumn(r, local, nil)
 		g.pendingColumn = local
-		g.focusLoadedRow(canvas, r)
+		// A modal still owns focus in this paint. Request focus once
+		// the original table and its row identities are mounted again.
+		g.previewFocus = true
+		canvas.RequestFrame()
 	})
 }

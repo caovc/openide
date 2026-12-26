@@ -13,14 +13,17 @@ import (
 
 func TestScienceGridPreviewJump(t *testing.T) {
 	for _, tc := range []struct {
-		name         string
-		lang         i18n.Language
-		width        int
-		swap, dialog bool
+		name                   string
+		lang                   i18n.Language
+		width                  int
+		swap, dialog, keyboard bool
 	}{
-		{"slice", i18n.English, 920, false, false},
-		{"transpose", i18n.Chinese, 300, true, false},
-		{"dialog", i18n.English, 160, true, true},
+		{"slice", i18n.English, 920, false, false, false},
+		{"transpose", i18n.Chinese, 300, true, false, true},
+		{"dialog", i18n.English, 160, true, true, false},
+		{"dialog-key", i18n.Chinese, 320, false, true, true},
+		{"slice-first-mount", i18n.English, 160, false, false, true},
+		{"dialog-first-mount", i18n.English, 300, false, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := nestedAnalysisGrid(t, tc.lang, tc.swap)
@@ -39,8 +42,8 @@ func TestScienceGridPreviewJump(t *testing.T) {
 				if g.previewDetail == nil {
 					t.Fatal("missing summary dialog")
 				}
-				analysisClick(t, d, label)
-			} else if tc.swap {
+			}
+			if tc.keyboard {
 				if err := d.Key(gfx.KeyEnter, gfx.ModifierShift); err != nil {
 					t.Fatal(err)
 				}
@@ -53,7 +56,7 @@ func TestScienceGridPreviewJump(t *testing.T) {
 				t.Fatalf("failed to reveal source #3: row %d column %d", g.currentRow(), g.active)
 			}
 			if d.Snapshot().Focused != g.loadedRowFocus(0) {
-				t.Fatal("keyboard focus did not return to the grid")
+				t.Fatalf("keyboard focus %v, want grid %v, pending %v", d.Snapshot().Focused, g.loadedRowFocus(0), g.previewFocus)
 			}
 			if _, _, valid := (gridPreviewRows{g, v}).target(0, 1); valid {
 				t.Fatal("closed preview retained a target")

@@ -38,6 +38,7 @@ func (s gridPreviewRows) openDetail(row, column int) {
 }
 
 func (g *scienceGrid) closePreviewDetail() {
+	g.previewFocus = false
 	if d := g.previewDetail; d != nil {
 		*d = gridPreviewDetail{}
 		g.previewDetail = nil
@@ -64,8 +65,9 @@ func (a *App) gridPreviewDialog(c ui.C, g *scienceGrid, d *gridPreviewDetail) {
 		title = i18n.Shared(g.language, "desktop.science.grid.preview.summary")
 		copyLabel = gridCopyCellLabel(g.language, true)
 	}
+	jump := false
 	ui.Modal(c, &d.open, title, ui.ModalSpec{Width: 640, Height: 400}, func() {
-		ui.Column(c.Part("body")).Fill().Gap(6).Clip().Children(func() {
+		body := ui.Column(c.Part("body")).Fill().Gap(6).Clip().Children(func() {
 			ui.Row(c.Part("source")).FillWidth().Height(28).PadRight(4).Gap(6).Items(ui.Center).Shrink(0).Children(func() {
 				ui.Text(c, d.field).MinWidth(0).Grow(1).Shrink(1).Bold().Ellipsis().EllipsisTooltip(true)
 				if _, clicked := a.toolIconButton(c.Part("copy"), copyLabel, icons.Copy, false, missing); clicked && d.current(g) {
@@ -95,13 +97,16 @@ func (a *App) gridPreviewDialog(c ui.C, g *scienceGrid, d *gridPreviewDetail) {
 				a.gridPagedText(c, &d.gridTextPage, value, d.field, nil)
 			})
 		})
+		// A modal traps page-wide keyboard shortcuts. Bind to its body so
+		// the focused copy and paging controls share the preview command.
+		jump = body.Shortcut(ui.Shift, "enter")
 	}, func() {
-		a.previewJump(c.Part("locate"), source, d.row, d.column, ui.Shortcut(c, ui.Shift, "enter"))
+		a.previewJump(c.Part("locate"), source, d.row, d.column, jump)
 		if ui.Button(c.Part("close"), i18n.Shared(g.language, "ui.close")).Outline().Clicked() {
 			d.open = false
 		}
 	})
-	if !d.open {
+	if !d.open && g.previewDetail == d {
 		if source.current() {
 			c.Canvas().RequestFocusOnce(d.view.state.Rows().At(d.row))
 		}

@@ -27,6 +27,7 @@ type scienceGrid struct {
 	previewQueryCode     bool
 	queryPreview         *gridQueryPreview
 	previewDetail        *gridPreviewDetail
+	previewFocus         bool
 	queryMetadata        gridQueryMetadata
 	// remapFrom sends a new absolute ordinal back to the guarded ordinal
 	// for remapPage. accept consumes it once and does not read another page.
