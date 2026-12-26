@@ -194,7 +194,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		g.active = 1
 		if g.Len() > 0 {
 			g.state.Scroll.ScrollTo(g.catalog.top)
-			g.startCells(min(int(g.catalog.top/g.rowHeight()), g.Len()-1), 1, true)
+			g.startCells(g.scrollTopRow()-g.page.Offset, 1, true)
 		}
 	}
 }

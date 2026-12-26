@@ -359,7 +359,10 @@ func (a *App) scienceGridPager(c ui.C, g *scienceGrid, columns, busy bool, send 
 	localJump := g.continuous && !columns && offset == 0 && count == total && count > 1
 	change := func(start int) {
 		if localJump {
-			g.state.Scroll.ScrollTo(float32(start) * g.rowHeight())
+			// The frozen row is already visible above the scrolling body.
+			if slot := g.tableSlot(start); slot >= 0 {
+				g.state.Scroll.ScrollTo(float32(slot) * g.rowHeight())
+			}
 			return
 		}
 		request := g.request

@@ -548,7 +548,7 @@ func (g *scienceGrid) acceptArrivedPage(tab *scienceTableTab, lang i18n.Language
 			g.holdRow, g.columnDir = false, 0
 			return
 		}
-		frac = g.state.Scroll.Offset - float32(top-g.page.Offset)*g.rowHeight()
+		frac = g.state.Scroll.Offset - float32(max(0, g.tableSlot(top-g.page.Offset)))*g.rowHeight()
 	} else if g.page != nil && page != g.page {
 		g.notes = nil
 		g.peakRows, g.peakColumns = 0, 0
@@ -562,7 +562,7 @@ func (g *scienceGrid) acceptArrivedPage(tab *scienceTableTab, lang i18n.Language
 	if !hold || g.page == nil || page != g.page || top < g.page.Offset || top >= g.page.Offset+g.Len() {
 		return
 	}
-	g.state.Scroll.ScrollTo(float32(top-g.page.Offset)*g.rowHeight() + frac)
+	g.state.Scroll.ScrollTo(float32(max(0, g.tableSlot(top-g.page.Offset)))*g.rowHeight() + frac)
 	switch dir {
 	case 1:
 		g.state.Scroll.ScrollToX(0)
