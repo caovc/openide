@@ -10,6 +10,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/debug_inspection_timeout_test.go",
       "desktop/internal/workbench/debug_breakpoint_status_test.go",
       "integrations/rcode/paused_test.go",
       "desktop/internal/workbench/science_debug_local_hover_test.go",
@@ -208,6 +209,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/debug_inspection_timeout_test.go",
       "desktop/internal/workbench/debug_breakpoint_status_test.go",
       "integrations/rcode/paused_test.go",
       "desktop/internal/workbench/science_debug_local_hover_test.go",
@@ -402,6 +404,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/debug_inspection_timeout_test.go",
       "desktop/internal/workbench/debug_breakpoint_status_test.go",
       "integrations/rcode/paused_test.go",
       "desktop/internal/workbench/science_debug_local_hover_test.go",

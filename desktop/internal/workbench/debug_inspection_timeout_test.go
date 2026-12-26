@@ -27,7 +27,7 @@ func TestDebugInspectionTimeoutRetryAndLateReply(t *testing.T) {
 	a.inspectDebugStack(p, d.selectedThread)
 	stack := k.request(t, h, "stackTrace")
 	expireDebugInspection(t, h, p, stack)
-	if d.vars.loading || d.vars.failure != a.text.Debug.TimedOut || d.failure != "" {
+	if d.vars.loading || d.vars.failure != a.text.Debug.TimedOut || d.failure != "" || d.rTimeoutID != "" {
 		t.Fatal("the unanswered stack left the session blocked")
 	}
 	h.clickShared("ui.retry")
@@ -60,6 +60,82 @@ func TestDebugInspectionTimeoutRetryAndLateReply(t *testing.T) {
 	expireDebugInspection(t, h, p, page)
 	if node.container.loading || node.container.failure != a.text.Debug.TimedOut || d.vars.failure != "" {
 		t.Fatal("an unanswered variable page should fail only its own row")
+	}
+}
+
+func TestDebugRInspectionTimeoutKeepsStopAvailableWithoutReplaying(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	d.section = debugSectionThreads
+	a.inspectDebugThreads(p)
+	earlier := k.request(t, h, "threads")
+	d.watch.input = "slow()"
+	a.printScienceDebugInput(p)()
+	request := k.request(t, h, "evaluate")
+	expireDebugInspection(t, h, p, request)
+	hint := a.scienceDebugTimeoutHint()
+	entry := d.watch.evaluated
+	if entry == nil || entry.printed == nil || !entry.printed.open || !entry.printed.content.ReadOnly ||
+		entry.printed.content.Text() != a.text.Debug.TimedOut || !h.showsWrapped(hint) || d.localInputPending() {
+		t.Fatal("the timed-out print lost the output or its recovery hint")
+	}
+	entry.printed.open = false
+	deliverInspection(h, p, earlier, core.DebugOperationResult{Kind: "threads", Threads: []core.DebugThread{{ID: 7}}})
+	d.section = debugSectionConsole
+	a.invalidator.Invalidate()
+	h.settle()
+	if d.rTimeoutID != request.OperationID || !h.showsWrapped(hint) || h.pageHit(a.text.Debug.Stop).Disabled ||
+		d.state != "paused" || len(k.inspections) != 0 {
+		t.Fatal("a delayed request must leave the debugger open with Stop available, without replaying R")
+	}
+	other := &debugSession{id: "another", generation: d.generation, ctx: p.ctx}
+	d.addSession(other)
+	if d.rTimeoutID != "" {
+		t.Fatal("another debug session inherited the timeout")
+	}
+	d.removeSession(other)
+	if d.rTimeoutID != request.OperationID {
+		t.Fatal("switching sessions lost the timeout")
+	}
+	deliverInspection(h, p, request, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "42"}})
+	a.invalidator.Invalidate()
+	h.settle()
+	if d.rTimeoutID != "" || h.showsWrapped(hint) || entry.value != "" || entry.failure != a.text.Debug.TimedOut ||
+		len(k.inspections) != 0 {
+		t.Fatal("the late answer should only dismiss the recovery hint")
+	}
+}
+
+func TestDebugRStackTimeoutClearsOnRecoveryOrNextStop(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	d.clearStack()
+	a.inspectDebugStack(p, d.selectedThread)
+	stack := k.request(t, h, "stackTrace")
+	expireDebugInspection(t, h, p, stack)
+	if d.rTimeoutID != stack.OperationID || d.vars.loading || !h.showsWrapped(a.scienceDebugTimeoutHint()) {
+		t.Fatal("a missing stack hid the recovery options")
+	}
+	a.inspectDebugThreads(p)
+	threads := k.request(t, h, "threads")
+	expireDebugInspection(t, h, p, threads)
+	deliverInspection(h, p, stack, core.DebugOperationResult{Kind: "stackTrace"})
+	if d.rTimeoutID != threads.OperationID {
+		t.Fatal("an old answer cleared a newer timeout")
+	}
+	a.inspectDebugThreads(p)
+	retry := k.request(t, h, "threads")
+	deliverInspection(h, p, retry, core.DebugOperationResult{Kind: "threads", Threads: []core.DebugThread{{ID: 7}}})
+	if d.rTimeoutID != "" {
+		t.Fatal("a successful retry left Ark marked as unresponsive")
+	}
+	a.inspectDebugStack(p, d.selectedThread)
+	expireDebugInspection(t, h, p, k.request(t, h, "stackTrace"))
+	d.clearStop()
+	if d.rTimeoutID != "" {
+		t.Fatal("a new stop retained the old timeout")
 	}
 }
 

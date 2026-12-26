@@ -342,6 +342,7 @@ func (a *App) debugThreadResumed(p *project, threadID int64) {
 	if threadID != d.selectedThread {
 		return
 	}
+	d.rTimeoutID = ""
 	d.vars.reset()
 	d.disassembly.reset()
 	d.memory.reset()

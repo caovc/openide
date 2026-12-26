@@ -256,6 +256,10 @@ type debugOperationHandlers struct {
 	localRead, resultRead, repl bool
 	// A stop-scoped reply remains valid across frame selections.
 	stopScoped bool
+	// A response to work submitted before an Ark timeout need not mean
+	// that the blocked evaluation has finished.
+	rInspection   bool
+	afterRTimeout string
 	// Only for requests tied to the visible session and frame. Called on
 	// selection loss instead of done or failed, exactly once.
 	discard func()
@@ -281,6 +285,15 @@ func (a *App) debugOperation(p *project, label string, call func(ctx context.Con
 	operationID := fmt.Sprintf("%s%s-%s-%d", debugFrameOperationPrefix, session.id, label, vars.sequence)
 	if vars.pending == nil {
 		vars.pending = make(map[string]*debugOperationHandlers)
+	}
+	if p.debug.pausedRStop() {
+		// A nested browser can replace the original stop before evaluate
+		// replies. In that case the new stack and thread requests time out.
+		switch label {
+		case "evaluate", "stackTrace", "threads", "scopes", "variables":
+			handlers.rInspection = true
+			handlers.afterRTimeout = p.debug.rTimeoutID
+		}
 	}
 	// The background task ends once it writes the request. A silent adapter
 	// can leave the reply outstanding well beyond that worker's lifetime.
@@ -327,6 +340,10 @@ func (a *App) finishDebugOperationError(p *project, session *debugSession, opera
 	message := err.Error()
 	if errors.Is(err, context.DeadlineExceeded) {
 		message = a.text.Debug.TimedOut
+		if handlers.rInspection && p.debug.pausedRStop() {
+			p.debug.rTimeoutID = operationID
+			a.backgroundFailed("debug_inspection", context.DeadlineExceeded)
+		}
 	}
 	handlers.reject(a, p, message, true)
 }
@@ -352,6 +369,11 @@ func (v *debugVariables) inspectionFailed(_ *App, message string, _ bool) {
 // reports whether it belongs to a frame inspection.
 func (a *App) completeDebugOperation(p *project, event core.DebugEvent) bool {
 	handlers, ok := p.debug.vars.takePending(event.OperationID)
+	if id := p.debug.rTimeoutID; id != "" && event.Type == "operationCompleted" && event.Result != nil &&
+		(event.OperationID == id || ok && handlers.afterRTimeout == id) {
+		// A late answer clears the hint but must never publish a stale value.
+		p.debug.rTimeoutID = ""
+	}
 	if !ok {
 		// A late refusal for a discarded frame is not a session failure.
 		return strings.HasPrefix(event.OperationID, debugFrameOperationPrefix)

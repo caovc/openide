@@ -137,6 +137,9 @@ type debugSessionView struct {
 	// A refused R command leaves this stop usable. Keep its message
 	// separate from session failures so a retry clears only that warning.
 	resumeFailure string
+	// The most recent unanswered Ark inspection at this stop. Keep the
+	// recovery hint visible across tabs, even if no stack was returned.
+	rTimeoutID string
 	// This session's complete set, including identities valid for one run.
 	dataBreakpoints []debugDataBreakpoint
 	// threads is the adapter's thread list for the current stop and selectedThread the
@@ -174,6 +177,7 @@ func (d *debugSessionView) clearStop() {
 	d.queuedResume = nil
 	d.resumeID = ""
 	d.resumeFailure = ""
+	d.rTimeoutID = ""
 	d.vars.cancelPending()
 	d.vars.reset()
 	d.disassembly.reset()
@@ -687,7 +691,7 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 			// sending continued. Core has already invalidated the old stop.
 			if event.State == "running" {
 				if p.debug.pausedThread != nil || p.debug.exceptionStop != nil || p.debug.pauseStop != nil ||
-					len(p.debug.frames) != 0 || len(p.debug.vars.pending) != 0 {
+					len(p.debug.frames) != 0 || len(p.debug.vars.pending) != 0 || p.debug.rTimeoutID != "" {
 					p.debug.clearStop()
 				}
 				p.debug.status = a.text.Debug.Running

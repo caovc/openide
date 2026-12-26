@@ -11,11 +11,14 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/headless"
 )
 
 // Use the approved bundled adapter so the editor can attach to the ordinary
 // console while a separate Ark process debugs a script in the same project.
-func TestVisualScienceDebugRConsoleIsolation(t *testing.T) {
+func scienceDebugConsoleHarness(t *testing.T) (*harness, *headless.Session, func(string, func() bool)) {
+	t.Helper()
 	if os.Getenv("OPENIDE_TEST_R") == "" {
 		t.Skip("set OPENIDE_TEST_R with Rscript and jsonlite available")
 	}
@@ -47,6 +50,13 @@ func TestVisualScienceDebugRConsoleIsolation(t *testing.T) {
 		server := a.lspStatusServer()
 		return s.rStarted && !s.busy && p.scienceArkDirectory() != "" && server != nil && server.isReady()
 	})
+	return h, window, wait
+}
+
+func TestVisualScienceDebugRConsoleIsolation(t *testing.T) {
+	h, window, wait := scienceDebugConsoleHarness(t)
+	a, p := h.app, h.app.project
+	s, d := &p.science, &p.debug
 	client, editor := s.client, a.lspStatusServer()
 	a.sendScience(p, datasession.Request{Op: "execute", Code: "x <- 91"})
 	wait("the ordinary console assignment", func() bool { return !s.busy })
@@ -135,4 +145,92 @@ fit(3)
 		len(d.watch.entries) != 1 || d.watch.entries[0].expression != "x" || d.watch.entries[0].value != "" {
 		t.Fatal("debugger exit replaced the console or left a stale watch result")
 	}
+}
+
+// Exercise the real adapter deadline. An indirect browser() inside a
+// previously defined function cannot be identified from the submitted text.
+func TestVisualScienceDebugRNestedPauseTimeout(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R_TIMEOUT") == "" {
+		t.Skip("set OPENIDE_TEST_R_TIMEOUT for the real Ark inspection deadline")
+	}
+	h, window, wait := scienceDebugConsoleHarness(t)
+	a, p := h.app, h.app.project
+	s, d := &p.science, &p.debug
+	client, editor := s.client, a.lspStatusServer()
+	a.sendScience(p, datasession.Request{Op: "execute", Code: "x <- 91"})
+	wait("the ordinary console assignment", func() bool { return !s.busy })
+	doc := openAgentContextFile(t, h, "nested.R", `nested <- function() {
+  browser()
+  42
+}
+outer <- function() {
+  marker <- 9
+  browser()
+  marker + 1
+}
+outer()
+`)
+	wait("the nested script in the ordinary R editor", func() bool {
+		server, ok := a.semanticServer(doc)
+		return ok && server == editor && server.isReady() && doc.sync.opened
+	})
+	t.Cleanup(func() {
+		if d.activeSession() != nil {
+			a.stopDebugByUser(p)
+		}
+	})
+	start := func() {
+		t.Helper()
+		if !a.debugScienceFile(p, doc) {
+			t.Fatal("the script did not use the R debugger")
+		}
+		wait("the outer R frame", func() bool {
+			return d.hasLocalFrame() && d.vars.source == nil && strings.Contains(d.frames[d.vars.frame].Name, "outer")
+		})
+	}
+	start()
+	session := d.activeSession()
+	clickPausedDebugControl(t, h, debugEvaluateLabel(a))
+	h.typeText("nested()")
+	h.key(gfx.KeyEnter)
+	wait("the Ark timeout and recovery options", func() bool {
+		return d.rTimeoutID != "" && !d.vars.loading && len(d.vars.pending) == 0 && h.showsWrapped(a.scienceDebugTimeoutHint())
+	})
+	if d.activeSession() != session || h.pageHit(a.text.Debug.Stop).Disabled {
+		t.Fatal("the timeout closed the session or disabled Stop")
+	}
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-debug-timeout.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clickPausedDebugControl(t, h, a.text.Debug.Stop)
+	wait("the stopped debugger and its cleanup", func() bool {
+		if d.activeSession() != nil || d.state != "idle" || d.rTimeoutID != "" {
+			return false
+		}
+		select {
+		case <-session.cleanupDone:
+			return true
+		default:
+			return false
+		}
+	})
+	if session.cleanupErr != nil {
+		t.Fatal(session.cleanupErr)
+	}
+	a.sendScience(p, datasession.Request{Op: "execute", Code: `cat("ordinary=", x, "\n", sep="")`})
+	wait("the original console binding", func() bool { return !s.busy && strings.Contains(s.console, "ordinary=91") })
+	if s.client != client || editor != a.lspStatusServer() || !editor.isReady() {
+		t.Fatal("stopping the debugger replaced the console or its language server")
+	}
+	start()
+	if d.activeSession() == session || d.rTimeoutID != "" || h.showsWrapped(a.scienceDebugTimeoutHint()) {
+		t.Fatal("a fresh session inherited the old Ark timeout")
+	}
+	a.continueDebug(p)
+	wait("the new debugger's normal exit", func() bool { return d.activeSession() == nil })
 }

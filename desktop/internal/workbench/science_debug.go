@@ -167,6 +167,10 @@ func (a *App) debugSciencePrintButton(c ui.C, p *project) {
 	})
 }
 
+func (a *App) scienceDebugTimeoutHint() string {
+	return i18n.SharedFormat(a.language(), "desktop.science.debug.frameTimeout", map[string]string{"stop": a.text.Debug.Stop})
+}
+
 func (a *App) debugSciencePrintDialog(c ui.C, p *project, entry *debugWatchEntry) {
 	dialog := entry.printed
 	lang := a.language()
@@ -174,6 +178,9 @@ func (a *App) debugSciencePrintDialog(c ui.C, p *project, entry *debugWatchEntry
 	pending := p.debug.pendingRExpression(entry)
 	ui.Modal(c.Key("r-print-output-"+entry.request), &dialog.open, title, ui.ModalSpec{Width: 720}, func() {
 		ui.Text(c, debugExpressionPreview(entry.expression)).FillWidth().Mono().Ellipsis().OverflowTooltip(entry.expression)
+		if entry.request != "" && p.debug.rTimeoutID == entry.request {
+			ui.Paragraph(c, a.scienceDebugTimeoutHint(), 3).Color(a.colors.Warning)
+		}
 		if pending {
 			ui.Text(c, i18n.Shared(lang, "desktop.science.debug.evaluating")).Color(a.colors.Subtle)
 		} else {

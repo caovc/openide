@@ -53,6 +53,11 @@ func (a *App) debugView(c ui.C, p *project) {
 		// stacks above that dialog.
 		a.debugBreakpointsDialog(c, p)
 		a.debugBreakpointEditor(c, p)
+		if d.rTimeoutID != "" {
+			ui.Column(c).FillWidth().Shrink(0).PadX(shellContentPad).PadY(6).Children(func() {
+				ui.Paragraph(c, a.scienceDebugTimeoutHint(), 3).Color(a.colors.Warning)
+			})
+		}
 		failure := d.failure
 		if failure == "" {
 			failure = d.resumeFailure
