@@ -159,3 +159,102 @@ func TestDAPExecutionAndOutputOrdering(t *testing.T) {
 		}
 	}
 }
+
+func TestDAPConditionSourceRequiresAnExactArkHeader(t *testing.T) {
+	const warning = "<simpleWarning>\n"
+	const text = "<simpleError>\n同一条消息\n"
+	valid := dapMessage{"reason": "exception", "description": text, "text": warning + text, "threadId": 1}
+	if c := conditionAtStop(valid); c == nil || c.class != "simpleWarning" || c.description != text {
+		t.Fatal("the message was mistaken for the condition class")
+	}
+	for _, value := range []any{nil, 12, text, warning + "changed", warning + text + " ", "<>\n" + text, "<a>\nfake>\n" + text,
+		"<class\tname>\n" + text, "<bad\u202eclass>\n" + text, "<" + strings.Repeat("x", 129) + ">\n" + text} {
+		valid["text"] = value
+		if conditionAtStop(valid) != nil {
+			t.Errorf("accepted an unverified condition header %q", value)
+		}
+	}
+	valid["text"] = "<pkg_警告-1.2>\n" + text
+	if c := conditionAtStop(valid); c == nil || c.class != "pkg_警告-1.2" {
+		t.Fatal("a custom R condition class was lost")
+	}
+	valid["reason"] = "breakpoint"
+	if conditionAtStop(valid) != nil {
+		t.Fatal("a line breakpoint acquired a condition")
+	}
+	valid["reason"] = "exception"
+	delete(valid, "threadId")
+	if conditionAtStop(valid) != nil {
+		t.Fatal("a stop without a thread acquired a condition")
+	}
+}
+
+func TestDAPConditionCacheBelongsToOneStop(t *testing.T) {
+	var out bytes.Buffer
+	d := debugger{out: &out, executionReplies: make(map[float64]string), running: true}
+	kernel := func(kind string, body dapMessage) {
+		t.Helper()
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = d.fromKernel(message{Kind: kind, content: raw}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stop := func(class string) {
+		t.Helper()
+		kernel("debug_event", dapMessage{"type": "event", "event": "stopped", "body": dapMessage{
+			"threadId": -1, "reason": "exception", "description": "same", "text": "<" + class + ">\nsame",
+		}})
+	}
+	info := func(thread int, want string) {
+		t.Helper()
+		out.Reset()
+		err := d.request(dapMessage{"type": "request", "command": "exceptionInfo", "seq": float64(999), "arguments": dapMessage{"threadId": float64(thread)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, payload, ok := bytes.Cut(out.Bytes(), []byte("\r\n\r\n"))
+		var result dapMessage
+		if !ok || json.Unmarshal(payload, &result) != nil || result["command"] != "exceptionInfo" || result["request_seq"] != float64(999) || result["success"] != (want != "") {
+			t.Fatalf("thread %d, wanted %q: %s", thread, want, out.String())
+		}
+		body, _ := result["body"].(dapMessage)
+		if want == "" && body != nil || want != "" && (body["exceptionId"] != want || body["description"] != "same" || body["breakMode"] != "always") {
+			t.Fatalf("wrong cached condition for thread %d: %+v", thread, body)
+		}
+	}
+	control := func(seq float64, success bool) {
+		t.Helper()
+		kernel("debug_reply", dapMessage{"type": "response", "command": "continue", "request_seq": seq, "success": success})
+	}
+	stop("unnegotiated")
+	info(1, "")
+	d.conditionInfo = true
+	info(1, "")
+	stop("old")
+	info(1, "old")
+	info(2, "")
+	info(1, "old")
+	d.executionReplies[2], d.condition.resuming[2] = "continue", true
+	info(1, "")
+	control(2, false)
+	info(1, "old")
+	d.executionReplies[3], d.condition.resuming[3] = "continue", true
+	stop("replacement")
+	control(3, true)
+	info(1, "replacement")
+	d.executionReplies[4], d.condition.resuming[4] = "continue", true
+	control(4, true)
+	info(1, "")
+	stop("again")
+	kernel("debug_event", dapMessage{"type": "event", "event": "continued", "body": dapMessage{"threadId": -1}})
+	info(1, "")
+	stop("beforeStep")
+	kernel("debug_event", dapMessage{"type": "event", "event": "stopped", "body": dapMessage{"threadId": -1, "reason": "step"}})
+	info(1, "")
+	stop("beforeExit")
+	kernel("execute_reply", dapMessage{"status": "ok"})
+	info(1, "")
+}

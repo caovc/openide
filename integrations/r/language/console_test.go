@@ -19,7 +19,7 @@ import (
 )
 
 func TestConsolePrivateConnection(t *testing.T) {
-	env := []string{"R_HOME=/local", "OPENIDE_ARK_ATTACH=old", "OPENIDE_ARK_SESSION_DIR=old", "Openide_Reply_Prefix=private", "OPENIDE_ARK_PASSWORD_TOKEN=old"}
+	env := []string{"R_HOME=/local", "OPENIDE_ARK_ATTACH=old", "OPENIDE_ARK_SESSION_DIR=old", "Openide_Reply_Prefix=private", "OPENIDE_ARK_PASSWORD_TOKEN=old", "OpenIDE_Ark_Exception_Info=1"}
 	want := []string{"R_HOME=/local", "OPENIDE_ARK_SESSION_DIR=/session", "RUST_LOG=error"}
 	if got := kernelEnvironment(env, "/session", true); !slices.Equal(got, want) {
 		t.Fatalf("unsafe kernel environment %v", got)

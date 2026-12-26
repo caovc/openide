@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/go-zeromq/zmq4"
 )
@@ -84,6 +85,37 @@ type debugger struct {
 	// Match execution controls by the integral DAP sequence read by
 	// readDAP. The last reply can arrive after the script has returned.
 	executionReplies map[float64]string
+	// Older hosts offer exceptionInfo at every breakpoint, regardless of
+	// the stop reason. Only advertise it to a host that opts in.
+	conditionInfo bool
+	condition     *dapCondition
+}
+
+// Ark's only console thread is exposed as DAP thread 1. A new stop
+// replaces the entire record, including any pending resume requests.
+type dapCondition struct {
+	class, description string
+	resuming           map[float64]bool
+}
+
+// Ark puts the condition class in the first line of stopped.text. The
+// description itself can start with a different class-like string. Only
+// use a bounded class and require the entire remaining message to match.
+func conditionAtStop(body dapMessage) *dapCondition {
+	description, ok := body["description"].(string)
+	text, _ := body["text"].(string)
+	header, message, line := strings.Cut(text, "\n")
+	if body["reason"] != "exception" || body["threadId"] != 1 || !ok || !line || message != description ||
+		len(header) < 3 || len(header) > 130 || header[0] != '<' || header[len(header)-1] != '>' {
+		return nil
+	}
+	class := header[1 : len(header)-1]
+	for _, r := range class {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("._-", r) {
+			return nil
+		}
+	}
+	return &dapCondition{class: class, description: description, resuming: make(map[float64]bool)}
 }
 
 func (d *debugger) emit(msg dapMessage) error {
@@ -175,8 +207,23 @@ func (d *debugger) request(msg dapMessage) error {
 			if d.executionReplies == nil {
 				d.executionReplies = make(map[float64]string)
 			}
-			d.executionReplies[msg["seq"].(float64)] = command
+			seq := msg["seq"].(float64)
+			d.executionReplies[seq] = command
+			if command != "pause" && d.condition != nil {
+				d.condition.resuming[seq] = true
+			}
 		}
+	case "exceptionInfo":
+		// Answer from this stop only. No R evaluation or round trip to
+		// the paused kernel is needed to identify a condition.
+		info := d.condition
+		if !d.conditionInfo || info == nil || len(info.resuming) != 0 || d.complete || args["threadId"] != float64(1) {
+			return reply(false, "No R condition for this thread")
+		}
+		return d.emit(dapMessage{
+			"type": "response", "request_seq": msg["seq"], "command": command, "success": true,
+			"body": dapMessage{"exceptionId": info.class, "description": info.description, "breakMode": "always"},
+		})
 	case "threads":
 		// This no-argument command is a unit variant in Ark's DAP codec.
 		delete(msg, "arguments")
@@ -247,6 +294,7 @@ func (d *debugger) fromKernel(m message) error {
 	switch m.Kind {
 	case "execute_reply":
 		d.complete = true
+		d.condition = nil
 		if msg["status"] != "ok" {
 			d.exitCode = 1
 		}
@@ -284,6 +332,14 @@ func (d *debugger) fromKernel(m message) error {
 	if body["threadId"] != nil {
 		body["threadId"] = 1
 	}
+	if d.conditionInfo && m.Kind == "debug_event" {
+		switch msg["event"] {
+		case "stopped":
+			d.condition = conditionAtStop(body)
+		case "continued", "exited", "terminated":
+			d.condition = nil
+		}
+	}
 	if msg["event"] == "initialized" {
 		// IOPub and control can arrive in either order. Announce readiness
 		// once the private kernel acknowledged our launch, before configuration.
@@ -296,6 +352,7 @@ func (d *debugger) fromKernel(m message) error {
 				return errors.New("missing Ark debug capabilities")
 			}
 			body["supportsRestartRequest"], body["supportsTerminateRequest"] = false, true
+			body["supportsExceptionInfoRequest"] = d.conditionInfo
 		case "threads":
 			threads, _ := body["threads"].([]any)
 			for _, thread := range threads {
@@ -326,6 +383,14 @@ func (d *debugger) fromKernel(m message) error {
 	if m.Kind == "debug_reply" && msg["type"] == "response" {
 		if seq, ok := msg["request_seq"].(float64); ok && d.executionReplies[seq] == msg["command"] {
 			delete(d.executionReplies, seq)
+			// A stopped event can overtake the control reply. A refusal
+			// restores the old condition only if it is still the same stop.
+			if info := d.condition; info != nil && info.resuming[seq] {
+				delete(info.resuming, seq)
+				if msg["success"] == true {
+					d.condition = nil
+				}
+			}
 			return d.finishWhenDrained()
 		}
 	}
@@ -364,6 +429,7 @@ func (d *debugger) finishWhenDrained() error {
 }
 
 func (d *debugger) finish(code int) error {
+	d.condition = nil
 	if err := d.event("exited", dapMessage{"exitCode": code}); err != nil {
 		return err
 	}
@@ -387,6 +453,7 @@ func (s session) debug(ctx, boot context.Context, p ports, done <-chan int) erro
 	events := zmq4.NewSub(ctx)
 	defer events.Close()
 	d := debugger{session: s, root: root, out: os.Stdout, control: zmq4.NewDealer(ctx), shell: zmq4.NewDealer(ctx)}
+	d.conditionInfo = os.Getenv("OPENIDE_ARK_EXCEPTION_INFO") == "1"
 	defer d.control.Close()
 	defer d.shell.Close()
 	stop := context.AfterFunc(boot, cancel)

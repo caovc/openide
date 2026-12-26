@@ -155,7 +155,7 @@ plot(cars$wt, cars$mpg, xlab = "Weight", ylab = "MPG")
 
 ### 插件安装包
 
-桌面安装包首次启动时默认安装并启用 Ark。仍启用且未经改动的内置插件会随应用更新兼容的补丁。手动安装、禁用、卸载的选择及其他 R 语言服务会保留。交互式控制台需要此构建自带的插件（0.2.10）通过验证。手动安装的用户请使用同一安装包附带的 ZIP 更新。上面的源码启动脚本会嵌入插件，需要 Node.js 20 及以上版本、curl 和系统归档工具。
+桌面安装包首次启动时默认安装并启用 Ark。仍启用且未经改动的内置插件会随应用更新兼容的补丁。手动安装、禁用、卸载的选择及其他 R 语言服务会保留。交互式控制台需要此构建自带的插件（0.2.11）通过验证。手动安装的用户请使用同一安装包附带的 ZIP 更新。上面的源码启动脚本会嵌入插件，需要 Node.js 20 及以上版本、curl 和系统归档工具。
 
 在仓库根目录按需执行下列命令。前两项打包脚本使用 Node.js 22+。R 插件打包还需要 curl 和 zip/unzip（Windows 上使用 tar.exe），SAS 构建需要 .NET 10 SDK。Linux x86_64 构建机可运行 `bash scripts/openide/setup-cloud-dotnet.sh`，再执行 `source .artifacts/integrations/dotnet/activate.sh` 激活 SDK。构建后在“设置 → 插件”中选择从磁盘安装，使用 `.artifacts/integrations/` 下对应的插件 ZIP 文件。
 

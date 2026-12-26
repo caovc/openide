@@ -58,9 +58,9 @@ async function* messages(output) {
   }
 }
 
-function startAdapter(t, root, args) {
+function startAdapter(t, root, args, env = process.env) {
   const exe = process.platform === "win32" ? "openide-ark-lsp.exe" : "openide-ark-lsp";
-  const proc = spawn(join(bin, exe), args, { cwd: root, stdio: ["pipe", "pipe", "inherit"] });
+  const proc = spawn(join(bin, exe), args, { cwd: root, env, stdio: ["pipe", "pipe", "inherit"] });
   const closed = once(proc, "close");
   async function waitForClose(ms) {
     let timer;
@@ -163,12 +163,15 @@ test("Ark serves a real R document over stdio", { timeout: 30_000 }, async (t) =
 
 // IOPub events may race their control replies. Wait for the requested DAP
 // message without losing an earlier stop, breakpoint verification or output.
-async function debugScript(t, code) {
+async function debugScript(t, code, { conditionInfo = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "openide-ark-dap-"));
   const state = join(root, "state");
   const program = join(root, process.platform === "win32" ? "分析 ' sample.R" : '分析 "sample" \' study.R');
   writeFileSync(program, code);
-  const { send, inbox, waitForClose } = startAdapter(t, root, ["--dap", state]);
+  const env = { ...process.env };
+  if (conditionInfo) env.OPENIDE_ARK_EXCEPTION_INFO = "1";
+  else delete env.OPENIDE_ARK_EXCEPTION_INFO;
+  const { send, inbox, waitForClose } = startAdapter(t, root, ["--dap", state], env);
   let seq = 0, received = 0;
   const pending = [];
   const output = { stdout: "", stderr: "" };
@@ -445,6 +448,7 @@ test("DAP warning and error stops carry the condition and the R caller", { timeo
     const stop = await event("stopped");
     assert.equal(stop.reason, "exception");
     assert.equal(stop.description, description);
+    await request("exceptionInfo", { threadId: stop.threadId }, false);
     const { stackFrames } = await request("stackTrace", { threadId: stop.threadId });
     const caller = stackFrames.find(f => f.source?.path === program && f.line === line);
     assert.match(caller?.name, /score/);
@@ -553,4 +557,44 @@ test("DAP reports an explicit R quit status even without an execute reply", { ti
   const { launch, finish } = await debugScript(t, 'quit(save = "no", status = 7)\n');
   await launch();
   await finish(7);
+});
+
+test("Negotiated DAP exceptionInfo follows the current Ark stop without interpreting the message", { timeout: 45000 }, async t => {
+  const { event, request, launch, finish, capabilities, output } = await debugScript(t, [
+    'stopifnot(!nzchar(Sys.getenv("OPENIDE_ARK_EXCEPTION_INFO")))',
+    "probe <- function() {",
+    '  warning("<simpleError>\\n同一条消息")',
+    "  browser()",
+    '  warning(structure(list(message="custom", call=NULL), class=c("pkg_warn", "warning", "condition")))',
+    '  warning(structure(list(message="bad", call=NULL), class=c("fake>\\nerror", "warning", "condition")))',
+    '  warning("")',
+    '  cat("recovered\\n")',
+    '  stop(structure(list(message="custom", call=NULL), class=c("pkg_error", "error", "condition")))',
+    "}",
+    "probe()",
+    "",
+  ].join("\n"), { conditionInfo: true });
+  assert.equal(capabilities.supportsExceptionInfoRequest, true);
+  await request("exceptionInfo", { threadId: 1 }, false);
+  await launch(undefined, ["warning", "error"]);
+  for (const [exceptionId, description] of [
+    ["simpleWarning", "<simpleError>\n同一条消息"], [null, null],
+    ["pkg_warn", "custom"], [null, "bad"], ["simpleWarning", ""], ["pkg_error", "custom"],
+  ]) {
+    const stop = await event("stopped");
+    const { threadId } = stop;
+    if (description === null) assert.notEqual(stop.reason, "exception");
+    else assert.equal(stop.description, description);
+    await request("exceptionInfo", { threadId: threadId + 1 }, false);
+    if (exceptionId === null) {
+      await request("exceptionInfo", { threadId }, false);
+    } else {
+      const info = { exceptionId, description, breakMode: "always" };
+      assert.deepEqual(await request("exceptionInfo", { threadId }), info);
+      assert.deepEqual(await request("exceptionInfo", { threadId }), info);
+    }
+    await request("continue", { threadId });
+  }
+  await finish(1);
+  assert.match(output.stdout, /recovered/);
 });
