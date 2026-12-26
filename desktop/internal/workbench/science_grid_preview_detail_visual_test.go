@@ -58,6 +58,10 @@ func TestVisualScienceGridPreviewDetail(t *testing.T) {
 				}
 			}
 			shot("shortened")
+			// Keep the pointer away from the dialog's position tooltip.
+			if err := d.Move(1, 1); err != nil {
+				t.Fatal(err)
+			}
 			if err := d.Key(gfx.KeyEnter, 0); err != nil {
 				t.Fatal(err)
 			}

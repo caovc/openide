@@ -5,6 +5,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -12,10 +13,10 @@ import (
 // nor its scroll position has to be reconstructed from source coordinates.
 type gridPreviewDetail struct {
 	gridTextPage
-	open            bool
-	view            *gridPreviewTable
-	row, column     int
-	location, field string
+	open                             bool
+	view                             *gridPreviewTable
+	row, column                      int
+	location, compactLocation, field string
 }
 
 func (s gridPreviewRows) openDetail(row, column int) {
@@ -33,9 +34,9 @@ func (s gridPreviewRows) openDetail(row, column int) {
 		}
 		d.field = t.lines[row].title
 	}
-	d.location = i18n.SharedFormat(g.language, "desktop.science.grid.compare.location", map[string]string{
-		"row": strconv.Itoa(r), "column": strconv.Itoa(c),
-	})
+	sourceRow, sourceColumn := strconv.Itoa(r), strconv.Itoa(c)
+	d.location = i18n.SharedFormat(g.language, "desktop.science.grid.compare.location", map[string]string{"row": sourceRow, "column": sourceColumn})
+	d.compactLocation = i18n.SharedFormat(g.language, "desktop.science.grid.detail.positionCompact", map[string]string{"row": sourceRow, "column": sourceColumn})
 	if value, missing := s.value(row, column); !missing && value != "" {
 		d.load(value, 0)
 	}
@@ -63,15 +64,31 @@ func (a *App) gridPreviewDialog(c ui.C, g *scienceGrid, d *gridPreviewDetail) {
 	source := gridPreviewRows{g, d.view}
 	value, missing := source.value(d.row, d.column)
 	title := i18n.Shared(g.language, "desktop.science.grid.preview.value")
+	copyLabel := i18n.Shared(g.language, "desktop.science.grid.preview.copyOriginal")
+	nested := source.nested(d.row, d.column)
+	if nested {
+		title = i18n.Shared(g.language, "desktop.science.grid.preview.summary")
+		copyLabel = gridCopyCellLabel(g.language, true)
+	}
 	ui.Modal(c, &d.open, title, ui.ModalSpec{Width: 640, Height: 400}, func() {
 		ui.Column(c.Part("body")).Fill().Gap(6).Clip().Children(func() {
-			ui.Row(c.Part("source")).FillWidth().Height(28).Gap(6).Items(ui.Center).Shrink(0).Children(func() {
+			ui.Row(c.Part("source")).FillWidth().Height(28).PadRight(4).Gap(6).Items(ui.Center).Shrink(0).Children(func() {
 				ui.Text(c, d.field).MinWidth(0).Grow(1).Shrink(1).Bold().Ellipsis().EllipsisTooltip(true)
-				if _, clicked := a.toolIconButton(c.Part("copy"), i18n.Shared(g.language, "desktop.science.grid.preview.copyOriginal"), icons.Copy, false, missing); clicked && d.current(g) {
+				if _, clicked := a.toolIconButton(c.Part("copy"), copyLabel, icons.Copy, false, missing); clicked && d.current(g) {
 					a.copyScienceCell(g)
 				}
 			})
-			ui.Text(c, d.location).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
+			location := d.location
+			if c.Bounds().Width < 224 {
+				location = d.compactLocation
+			}
+			ui.Wrap(c, location).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).
+				HitWith(ui.ID(c.Part("position")), d.location, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Value: location}).Tooltip(d.location).TooltipOn(ui.TooltipTop)
+			if nested {
+				notice := i18n.Shared(g.language, "desktop.science.grid.preview.summaryOnly")
+				ui.Wrap(c, notice).FillWidth().Shrink(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).
+					HitWith(ui.ID(c.Part("summary-only")), notice, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true})
+			}
 			if missing || value == "" {
 				message := i18n.Shared(g.language, "desktop.scienceGrid.emptyString")
 				if missing {

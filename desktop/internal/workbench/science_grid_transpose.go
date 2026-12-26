@@ -42,6 +42,7 @@ type gridTranspose struct {
 
 type gridTransposeLine struct {
 	title   string
+	nested  bool
 	values  []string
 	missing []bool
 }
@@ -93,6 +94,7 @@ func (g *scienceGrid) captureTranspose() gridTranspose {
 		local := g.selectedColumn(left + col)
 		line := gridTransposeLine{
 			title:   g.titles[local],
+			nested:  gridField(g.page, local).Nested,
 			values:  make([]string, nRows),
 			missing: make([]bool, nRows),
 		}

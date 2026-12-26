@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.preview.openSummary", "description": "Inspect the returned text for a nested field", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.preview.summary", "description": "Title for the nested cell summary dialog", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.preview.summaryOnly", "description": "Explain the scope of nested cell inspection and copying", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.preview.copySummary", "description": "Copy only the summary returned for a nested cell", "platforms": ["desktop"]}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.preview.openSummary": "Inspect summary",
+      "desktop.science.grid.preview.summary": "Summary",
+      "desktop.science.grid.preview.summaryOnly": "The session returned only a summary of this nested value.",
+      "desktop.science.grid.preview.copySummary": "Copy summary"
+    },
+    "zh-CN": {
+      "desktop.science.grid.preview.openSummary": "查看摘要",
+      "desktop.science.grid.preview.summary": "单元格摘要",
+      "desktop.science.grid.preview.summaryOnly": "会话只返回了这个嵌套值的摘要。",
+      "desktop.science.grid.preview.copySummary": "复制摘要"
+    }
+  }
+}

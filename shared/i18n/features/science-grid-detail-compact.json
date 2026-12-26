@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.detail.positionCompact", "description": "Row and column on separate lines in a narrow preview dialog", "platforms": ["desktop"], "parameters": {"row": "string", "column": "string"}},
+    {"id": "desktop.science.grid.detail.partCompact", "description": "Current text part and total in a narrow value viewer", "platforms": ["desktop"], "parameters": {"part": "string", "total": "string"}}
+  ],
+  "locales": {
+    "en-US": {"desktop.science.grid.detail.positionCompact": "Row {row}\nColumn {column}", "desktop.science.grid.detail.partCompact": "{part}/{total}"},
+    "zh-CN": {"desktop.science.grid.detail.positionCompact": "第 {row} 行\n第 {column} 列", "desktop.science.grid.detail.partCompact": "{part}/{total}"}
+  }
+}

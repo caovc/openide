@@ -8,6 +8,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 	"github.com/vivaui/viva/ui/textview"
 )
@@ -85,31 +86,39 @@ func (g *scienceGrid) currentCell() (string, bool) {
 	return *value, true
 }
 
-func (g *scienceGrid) copyableCell() (string, bool) {
+func gridCopyCellLabel(lang i18n.Language, nested bool) string {
+	if nested {
+		return i18n.Shared(lang, "desktop.science.grid.preview.copySummary")
+	}
+	return i18n.Shared(lang, "desktop.scienceGrid.copyCell")
+}
+
+func (g *scienceGrid) copyableCell() (value string, ok, nested bool) {
 	if g.page == nil || g.stale || g.page.Stale {
-		return "", false
+		return "", false, false
 	}
 	if !g.slice.on && !g.transpose.on {
-		return g.currentCell()
+		value, ok = g.currentCell()
+		return value, ok, ok && gridField(g.page, g.active).Nested
 	}
 	v := g.transpose.view
 	if g.slice.on {
 		v = g.slice.view
 	}
 	if v == nil || v.active < 1 || v.active >= len(v.columns) {
-		return "", false
+		return "", false, false
 	}
 	s := gridPreviewRows{g, v}
 	row := v.state.Selected()
 	if row < 0 || row >= s.Len() {
-		return "", false
+		return "", false, false
 	}
 	value, missing := s.value(row, v.active)
-	return value, !missing
+	return value, !missing, s.nested(row, v.active)
 }
 
 func (a *App) copyScienceCell(g *scienceGrid) {
-	if value, ok := g.copyableCell(); ok {
+	if value, ok, _ := g.copyableCell(); ok {
 		a.copyMenuText(value)
 	}
 }
@@ -286,7 +295,7 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 				}
 				return
 			}
-			if _, clicked := a.toolIconButton(c.Part("copy-cell"), i18n.Shared(lang, "desktop.scienceGrid.copyCell"), icons.Copy, false, false); clicked {
+			if _, clicked := a.toolIconButton(c.Part("copy-cell"), gridCopyCellLabel(lang, col.Nested), icons.Copy, false, false); clicked {
 				a.copyScienceCell(g)
 			}
 		})
@@ -320,8 +329,14 @@ func (a *App) gridPagedText(c ui.C, d *gridTextPage, value, label string, spans 
 			if _, clicked := a.toolIconButton(c.Part("previous"), i18n.Shared(lang, "desktop.scienceGrid.previousPart"), icons.ChevronLeft, false, d.start == 0); clicked {
 				d.load(value, part-1)
 			}
-			status := i18n.SharedFormat(lang, "desktop.scienceGrid.part", map[string]string{"part": strconv.Itoa(part + 1), "total": strconv.Itoa((len(value) + gridDetailBytes - 1) / gridDetailBytes)})
-			ui.Text(c, status).Grow(1).TextCenter().Ellipsis().Color(a.colors.Subtle)
+			index, total := strconv.Itoa(part+1), strconv.Itoa((len(value)+gridDetailBytes-1)/gridDetailBytes)
+			status := i18n.SharedFormat(lang, "desktop.scienceGrid.part", map[string]string{"part": index, "total": total})
+			caption := status
+			if c.Bounds().Width < 245 {
+				caption = i18n.SharedFormat(lang, "desktop.science.grid.detail.partCompact", map[string]string{"part": index, "total": total})
+			}
+			ui.Text(c, caption).MinWidth(0).Grow(1).TextCenter().Ellipsis().Color(a.colors.Subtle).
+				HitWith(ui.ID(c.Part("part-status")), status, gfx.HitOptions{Role: gfx.RoleStatus, Value: caption, SkipFocus: true, Live: gfx.LivePolite}).Tooltip(status)
 			if _, clicked := a.toolIconButton(c.Part("next"), i18n.Shared(lang, "desktop.scienceGrid.nextPart"), icons.ChevronRight, false, d.end == len(value)); clicked {
 				d.load(value, part+1)
 			}

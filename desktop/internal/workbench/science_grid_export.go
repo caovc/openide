@@ -341,7 +341,7 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid, paneWidth float32) {
 		menu.WidthRange(min(width, 240), width)
 		menu.RowHeight(24)
 		selected := g.selected.Len() != 0
-		_, cell := g.copyableCell()
+		_, cell, nested := g.copyableCell()
 		canCopy := selected
 		if g.slice.on {
 			// The slice has a single-cell cursor. Its original selection
@@ -355,7 +355,7 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid, paneWidth float32) {
 				a.copyScienceSelection(g)
 			}
 		}
-		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.copyCell")).Icon(icons.FileText).Keys(ui.Primary|ui.Shift, "c").Disabled(!cell).Clicked() {
+		if menu.Item(gridCopyCellLabel(lang, nested)).Icon(icons.FileText).Keys(ui.Primary|ui.Shift, "c").Disabled(!cell).Clicked() {
 			a.copyScienceCell(g)
 		}
 		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.copy")).Icon(icons.ScrollText).Disabled(!selected || g.slice.on).Clicked() {

@@ -299,7 +299,7 @@ func (a *App) gridColumnMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, column 
 
 func (a *App) gridCellMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, m *gridContext, width float32) {
 	lang := g.language
-	if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.copyCell")).Icon(icons.Copy).Disabled(!g.projected(m.column) && m.column > len(g.page.Rows[m.row])).Clicked() {
+	if menu.Item(gridCopyCellLabel(lang, gridField(g.page, m.column).Nested)).Icon(icons.Copy).Disabled(!g.projected(m.column) && m.column > len(g.page.Rows[m.row])).Clicked() {
 		if value := g.raw(m.row, m.column); value != nil {
 			a.copyMenuText(*value)
 		} else {

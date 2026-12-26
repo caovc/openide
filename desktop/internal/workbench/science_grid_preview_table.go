@@ -83,6 +83,15 @@ func (s gridPreviewRows) value(row, column int) (string, bool) {
 	return line.values[column-1], line.missing[column-1]
 }
 
+// Use the source field, not the preview column. The transposed row
+// carries the original type even when a pinned field moved it to the front.
+func (s gridPreviewRows) nested(row, column int) bool {
+	if g := s.grid; g.slice.on {
+		return g.page.Columns[g.slice.cols[column-1]-g.page.ColumnOffset-1].Nested
+	}
+	return s.grid.transpose.lines[row].nested
+}
+
 func (s gridPreviewRows) column(index int) ui.TableColumn {
 	g := s.grid
 	if index == 0 {
@@ -344,7 +353,8 @@ func (a *App) gridPreviewValue(c ui.C, v *gridPreviewTable, s gridPreviewRows) {
 	if !missing && value == "" && !s.grid.markWhitespace {
 		shown = strconv.Quote(value)
 	}
-	label := i18n.Shared(v.lang, "desktop.scienceGrid.copyCell")
+	nested := s.nested(row, v.active)
+	label := gridCopyCellLabel(v.lang, nested)
 	copyCell, inspect := false, false
 	if _, focused := c.Canvas().Focused().In(v.state.Rows()); focused && s.grid.previewDetail == nil {
 		inspect = ui.Shortcut(c, 0, "enter")
@@ -365,10 +375,15 @@ func (a *App) gridPreviewValue(c ui.C, v *gridPreviewTable, s gridPreviewRows) {
 			HitWith(ui.ID(c.Part("value")), shown, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Live: gfx.LivePolite})
 		open := i18n.Shared(v.lang, "desktop.science.grid.preview.openValue")
 		tip := open
-		if len(value) > gridTextPreviewBytes {
+		if nested {
+			open = i18n.Shared(v.lang, "desktop.science.grid.preview.openSummary")
+			tip = i18n.Shared(v.lang, "desktop.science.grid.preview.summaryOnly")
+		} else if len(value) > gridTextPreviewBytes {
 			tip = i18n.Shared(v.lang, "desktop.science.grid.preview.shortened")
+		}
+		if tip != open {
 			ui.Icon(c, icons.Info).Size(15, 15).Shrink(0).Color(a.colors.Accent).
-				HitWith(ui.ID(c.Part("shortened")), tip, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true}).Tooltip(tip)
+				HitWith(ui.ID(c.Part("preview-notice")), tip, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true}).Tooltip(tip)
 		}
 		if _, click := a.iconButtonWithTooltip(c.Part("inspect"), open, tip, icons.Eye, false, false); (inspect || click) && s.grid.previewDetail == nil && s.current() {
 			s.openDetail(row, v.active)
