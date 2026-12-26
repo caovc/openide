@@ -192,6 +192,67 @@ func TestDebugRStackCopyRejectsAReplacedStopUnderTheMenu(t *testing.T) {
 	}
 }
 
+func TestDebugRConditionSourceLinksOnlyToTheDisplayedProjectFrame(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	doc := openAgentContextFile(t, h, "models/score.R", "score <- function() {\n  helper()\n}\n")
+	note := openAgentContextFile(t, h, "notes.R", "other()\n")
+	h.settleChain()
+	debugLocalFixture(d)
+	d.section = debugSectionConsole
+	d.exceptionStop = &core.DebugEvent{Type: "stopped", Reason: "exception", Description: "outside failure"}
+	d.activeSession().captureDebugScripts(p)
+	d.frames[0].SourcePath, d.frames[0].Line = filepath.Join(t.TempDir(), "external.R"), 5
+	d.frames[1].SourcePath, d.frames[1].Line, d.frames[1].Column = doc.path, 2, 3
+	open := func() {
+		t.Helper()
+		a.invalidator.Invalidate()
+		h.settle()
+		h.clickShared("desktop.science.debug.condition")
+		if d.conditionDialog == nil || !d.conditionDialog.open {
+			t.Fatal("the condition did not open")
+		}
+	}
+	open()
+	if d.conditionDialog.source != nil || d.conditionDialog.location != "" {
+		t.Fatal("the dialog offered an external frame")
+	}
+	h.key(gfx.KeyEscape)
+	d.vars.frame = 1
+	d.vars.source = &scienceDebugSource{cancel: func() {}}
+	open()
+	if d.conditionDialog.source != nil {
+		t.Fatal("the link captured the editor before the source read settled")
+	}
+	d.vars.cancelSource()
+	a.invalidator.Invalidate()
+	h.settle()
+	label := i18n.SharedFormat(a.language(), "desktop.science.debug.conditionSource", map[string]string{
+		"number": "2", "location": "models/score.R:2",
+	})
+	at := center(h.pageHit(label).Bounds)
+	if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	d.vars.selection++
+	a.invalidator.Invalidate()
+	if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	h.settleChain()
+	if d.conditionDialog == nil || !h.pageHit(label).Disabled || a.selectedEditorDocument() != note || len(k.inspections) != 0 {
+		t.Fatal("the old condition link navigated after the frame changed")
+	}
+	h.key(gfx.KeyEscape)
+	open()
+	h.clickNamed(label)
+	h.settleChain()
+	if line, col := doc.view.Caret(); d.conditionDialog != nil || line != 1 || col != 2 || a.selectedEditorDocument() != doc ||
+		d.vars.frame != 1 || len(k.inspections) != 0 || d.section != debugSectionConsole || !d.showingRCondition() {
+		t.Fatal("the condition link failed to return to the selected caller")
+	}
+}
+
 func TestDebugRConditionInConsoleKeepsTheOutput(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)
 	a, d := h.app, &p.debug

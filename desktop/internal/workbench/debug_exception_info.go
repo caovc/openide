@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"context"
+	"strconv"
 	"strings"
 
 	"github.com/caovc/openide/desktop/internal/core"
@@ -63,9 +64,41 @@ func (a *App) debugExceptionInfo(c ui.C, p *project) {
 // request. Preserve the exact message, including line breaks, without
 // guessing whether this stop was a warning or an error.
 type debugRConditionDialog struct {
-	open    bool
-	stop    *core.DebugEvent
-	message ui.Field
+	open     bool
+	stop     *core.DebugEvent
+	message  ui.Field
+	source   *debugRSourceReturn
+	location string
+}
+
+// An error in an external helper can select a project caller. Identify
+// the displayed frame without claiming that its line raised the error.
+func (a *App) debugRConditionSource(c ui.C, p *project, dialog *debugRConditionDialog) {
+	d, source := &p.debug, dialog.source
+	title := dialog.location
+	color := a.colors.Accent
+	ready := source.current()
+	if !ready {
+		color = a.colors.Subtle
+	}
+	ui.Row(c).FillWidth().Height(26).Shrink(0).Items(ui.Center).Children(func() {
+		link := ui.Button(c.Part("source"), title).Small().Link().Tooltip(title).Disabled(!ready).MinWidth(0).Shrink(1)
+		link.Children(func() {
+			ui.Icon(c, icons.Locate).Size(14, 14).Color(color)
+			debugSourceCaption(c, title, title, 460, color)
+		})
+		if link.Clicked() {
+			c.After(func() {
+				if d.conditionDialog != dialog || !dialog.open || dialog.stop != d.exceptionStop ||
+					!d.showingRCondition() || !source.current() {
+					return
+				}
+				dialog.open = false
+				d.conditionDialog = nil
+				source.run(surfaceButton)
+			})
+		}
+	})
 }
 
 func (d *debugState) showingRCondition() bool {
@@ -98,9 +131,31 @@ func (a *App) debugRCondition(c ui.C, p *project) {
 		return
 	}
 	lang := a.language()
+	// The condition can arrive before its stack. Bind the link once,
+	// when a verified project location first becomes available.
+	if dialog.source == nil && d.vars.source == nil {
+		if source := a.debugRReturnToSource(p); source != nil {
+			frame := d.frames[d.vars.frame]
+			if path, local := debugScriptRelative(p.root, frame.SourcePath); local {
+				dialog.source = source
+				dialog.location = i18n.SharedFormat(lang, "desktop.science.debug.conditionSource", map[string]string{
+					"number":   strconv.Itoa(d.vars.frame + 1),
+					"location": path + ":" + strconv.FormatInt(frame.Line, 10),
+				})
+			}
+		}
+	}
 	ui.Modal(c.Part("condition-dialog"), &dialog.open, title, ui.ModalSpec{Width: 576}, func() {
+		source := dialog.source != nil && p.trust.allowed()
+		height := c.Bounds().Height - 160
+		if source {
+			height -= 38
+		}
 		ui.TextArea(c.Part("message"), &dialog.message, title, "").FillWidth().
-			AutoGrow(14).MaxHeight(max(84, c.Bounds().Height-160))
+			AutoGrow(14).MaxHeight(max(84, height))
+		if source {
+			a.debugRConditionSource(c.Part("location"), p, dialog)
+		}
 	}, func() {
 		if ui.Button(c.Part("copy"), i18n.Shared(lang, "desktop.science.debug.copyMessage")).Icon(icons.Copy).Outline().Clicked() {
 			c.After(func() { a.copyDebugRCondition(p, dialog) })

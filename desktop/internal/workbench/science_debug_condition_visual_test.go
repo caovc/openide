@@ -5,6 +5,7 @@ package workbench
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -182,10 +183,20 @@ caller()
 	capture("openide-r-helper-source.png")
 	checkCondition := func(message, screenshot string) {
 		t.Helper()
+		target, location, line := helper, "inside.R:3", 2
+		if message == problem {
+			target, location, line = doc, "caller.R:8", 7
+		}
+		target.view.GoToNavigation(0, 0, false)
+		index, selection := d.vars.frame, d.vars.selection
+		source := i18n.SharedFormat(a.language(), "desktop.science.debug.conditionSource", map[string]string{
+			"number": strconv.Itoa(index + 1), "location": location,
+		})
 		clickPausedDebugControl(t, h, h.shared("desktop.science.debug.condition"))
 		wait("the full R condition", func() bool {
 			_, ok := h.findPageHit(h.shared("desktop.science.debug.copyMessage"))
-			return ok && d.conditionDialog != nil && d.conditionDialog.message.Text() == message
+			link, found := h.findPageHit(source)
+			return ok && found && !link.Disabled && d.conditionDialog != nil && d.conditionDialog.message.Text() == message
 		})
 		capture(screenshot)
 		clickPausedDebugControl(t, h, h.shared("desktop.science.debug.copyMessage"))
@@ -200,8 +211,14 @@ caller()
 			message == problem && !strings.Contains(stack, "external_step") {
 			t.Fatalf("wrong source or frame for the condition: %q", stack)
 		}
-		h.key(gfx.KeyEscape)
-		wait("the condition dialog to close", func() bool { return d.conditionDialog == nil })
+		clickPausedDebugControl(t, h, source)
+		wait("the selected frame's project location", func() bool {
+			row, _ := target.view.Caret()
+			return d.conditionDialog == nil && d.vars.source == nil && row == line && a.selectedEditorDocument() == target
+		})
+		if d.vars.frame != index || d.vars.selection != selection || h.driver.Clipboard() != stack || !d.showingRCondition() {
+			t.Fatal("returning from a condition changed its frame, message or copied stack")
+		}
 	}
 	checkCondition(warning, "openide-r-condition-warning.png")
 	clickFrame := func(path string, line int, marker string) {
