@@ -768,7 +768,7 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 		if reply.OK && (req.Op == "clearObjects" || req.Op == "workspaceApply" && reply.Workspace != nil && reply.Workspace.Count > 0) {
 			tables.markStale()
 		}
-		away.viewers.updatePlotVectors(reply.VectorPlots, reply.VectorPlotReasons)
+		away.viewers.updatePlotVectors(&reply)
 		if !req.Silent {
 			// View() or a new table can finish in the background. Retain it
 			// for Reopen without activating an editor or reviving a closed grid.

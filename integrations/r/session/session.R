@@ -4314,7 +4314,8 @@ local({
   native_pixels <- FALSE
   plot_libraries <- .libPaths()
   plot_hooks <- list(png = getHook(packageEvent("png", "onLoad")),
-                     Cairo = getHook(packageEvent("Cairo", "onLoad")))
+                     Cairo = getHook(packageEvent("Cairo", "onLoad")),
+                     rsvg = getHook(packageEvent("rsvg", "onLoad")))
   plot_load_allowed <- function(pkg) {
     hooks <- getHook(packageEvent(pkg, "onLoad"))
     if (!length(hooks)) return(TRUE)
@@ -4347,6 +4348,23 @@ local({
     !managed && dirname(dir) %in% plot_libraries && plot_load_allowed(pkg)
   }
 
+  # A cached ggplot is a vetted, self-contained SVG. Offer PDF only if
+  # rsvg is in the same trusted library set as the capture device. Do not
+  # load it for a capability query. The library can change between the
+  # capture and an explicit export, so check again at conversion time.
+  plot_pdf_converter <- function(load = FALSE) {
+    tryCatch({
+      managed <- active_project()
+      if (has_renv() && !managed) return(FALSE)
+      libs <- .libPaths()
+      if (managed) libs <- libs[1L]
+      if (!plot_package_allowed("rsvg", libs, managed)) return(FALSE)
+      if (!load && !"rsvg" %in% loadedNamespaces()) return(TRUE)
+      isTRUE(requireNamespace("rsvg", lib.loc = libs, quietly = TRUE)) &&
+        "rsvg_pdf" %in% getNamespaceExports("rsvg")
+    }, error = function(e) FALSE)
+  }
+
   optional_plot_device <- function() {
     if (!"ggplot2" %in% loadedNamespaces() || !isTRUE(capabilities("cairo"))) return(FALSE)
     gg <- asNamespace("ggplot2")
@@ -4362,7 +4380,7 @@ local({
     if (managed) libs <- libs[1L]
     # Check both before loading either. Never borrow a host installation
     # when the project has its own library.
-    if (!all(vapply(names(plot_hooks), plot_package_allowed, logical(1L), libs, managed)) ||
+    if (!all(vapply(c("png", "Cairo"), plot_package_allowed, logical(1L), libs, managed)) ||
         !requireNamespace("png", lib.loc = libs, quietly = TRUE) ||
         !plot_package_allowed("Cairo", libs, managed) ||
         !requireNamespace("Cairo", lib.loc = libs, quietly = TRUE) ||
@@ -4677,14 +4695,30 @@ local({
     size - (end - start + 1L) + nchar(root, type = "bytes")
   }
 
+  # librsvg accepts whole units for the output size. Its Cairo PDF surface
+  # uses points. Convert just the bytes from capture_grid_svg, never a path,
+  # a user-provided document or a recorded grob.
+  write_grid_pdf <- function(bytes, path, width, height) {
+    if (!plot_pdf_converter(TRUE)) stop("A trusted rsvg installation is required for this PDF")
+    points <- floor(72 * c(width, height) + 0.5)
+    pdf <- rsvg::rsvg_pdf(bytes, width = points[[1L]], height = points[[2L]])
+    if (!is.raw(pdf) || length(pdf) > 64 * 1024^2 ||
+        !identical(pdf[seq_len(5L)], charToRaw("%PDF-"))) stop("Invalid vector PDF")
+    output <- file(path, "wxb")
+    on.exit(close(output))
+    writeBin(pdf, output)
+    length(pdf)
+  }
+
   export_plot <- function(name, format, width, height) {
     if (!format %in% vector_formats || !name %in% names(vector_cache)) stop("Unknown plot or format")
     bytes <- vector_cache[[name]][["svg"]]
-    if (is.raw(bytes) && identical(format, "svg")) {
-      path <- tempfile("vector-", output_dir, fileext = ".svg")
+    if (is.raw(bytes)) {
+      path <- tempfile("vector-", output_dir, fileext = paste0(".", format))
       complete <- FALSE
       on.exit(if (!complete) unlink(path))
-      expected <- write_svg_page(bytes, path, width, height)
+      expected <- if (identical(format, "pdf")) write_grid_pdf(bytes, path, width, height) else
+        write_svg_page(bytes, path, width, height)
       if (!isTRUE(file.size(path) == expected)) stop("Invalid vector plot size")
       complete <- TRUE
       return(path)
@@ -8395,10 +8429,14 @@ local({
       if (identical(request$op, "execute")) {
         capture_plot()
         available <- reasons <- structure(list(), names = character())
+        whole_points <- list()
+        convertible <- NULL
         for (key in names(vector_cache)) {
           item <- vector_cache[[key]]
           if (is.raw(item$svg)) {
-            available[[key]] <- list("svg")
+            if (is.null(convertible)) convertible <- plot_pdf_converter()
+            available[[key]] <- if (convertible) list("svg", "pdf") else list("svg")
+            if (convertible) whole_points[[length(whole_points) + 1L]] <- key
           } else if (is.null(item$plot)) {
             reasons[[key]] <- item$reason
           } else {
@@ -8407,6 +8445,7 @@ local({
         }
         reply$vectorPlots <<- available
         reply$vectorPlotReasons <<- reasons
+        reply$wholePointPDFs <<- whole_points
       }
       reply$plots <<- plots
       imported <- isTRUE(reply$ok) && isTRUE(request$op %in% c("importData", "connectionImport"))

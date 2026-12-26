@@ -284,6 +284,7 @@ type Response struct {
 	// The keys are session-local PNG basenames, not user-selected paths.
 	VectorPlots       map[string][]string `json:"vectorPlots"`
 	VectorPlotReasons map[string]string   `json:"vectorPlotReasons"`
+	WholePointPDFs    []string            `json:"wholePointPDFs"`
 	PlotExport        string              `json:"plotExport"`
 	PlotSource        *PlotSourceReply    `json:"plotSource"`
 	Widget            string              `json:"widget"`

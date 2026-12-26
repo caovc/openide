@@ -133,7 +133,7 @@ The console uses the editor’s syntax colors for drafts and submitted code. Aft
 
 Choose the native R pipe `|>` (default) or `%>%` under **Settings → Data Science → R**, in the editor settings or in the console’s **…** menu. Load magrittr or tidyverse before running code that uses `%>%`.
 
-Browse and zoom plots, save the original PNG, export a lossless TIFF or use JPEG and BMP with a white background. Supported base R graphics can also be exported to PDF or SVG. SVG requires Cairo. For eligible ggplot2 charts, OpenIDE can capture an SVG when ggplot2 opens the default graphics device with the optional R packages `Cairo` and `png` available. Mixed pages, raster images and custom drawing methods keep their bitmap exports. See [plot formats](integrations/r/session/README.md#导出矢量图).
+Browse and zoom plots, save the original PNG, export a lossless TIFF or use JPEG and BMP with a white background. Supported base R graphics can also be exported to PDF or SVG. SVG requires Cairo. For eligible ggplot2 charts, OpenIDE can capture an SVG when ggplot2 opens the default graphics device with the optional R packages `Cairo` and `png` available. With `rsvg` available in the same R session, the captured SVG can also be saved as a vector PDF. The size preview shows the final page rounded to whole points. Mixed pages, raster images and custom drawing methods keep their bitmap exports. See [plot formats](integrations/r/session/README.md#导出矢量图).
 
 During debugging, Ark runs the script from the project directory in a separate process. Load data, packages and any `renv` environment in the script. Your interactive R console keeps its own objects.
 

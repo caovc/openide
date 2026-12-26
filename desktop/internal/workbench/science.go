@@ -822,7 +822,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	if req.PackageToken != 0 {
 		a.receiveSciencePackageUpdates(p, req, r)
 	}
-	s.updatePlotVectors(r.VectorPlots, r.VectorPlotReasons)
+	s.updatePlotVectors(&r)
 	// The next report block or package-environment refresh can be sent
 	// synchronously below. It must already acknowledge this View() result.
 	tableShown := false

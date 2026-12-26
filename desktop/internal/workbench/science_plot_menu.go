@@ -206,6 +206,23 @@ func (a *App) sciencePlotSizeProblem(p *project, source string, format sciencePl
 	return ""
 }
 
+func (v *scienceViewers) plotExportCaption(lang i18n.Language, d *sciencePlotDialog) string {
+	spec := d.spec
+	if d.format == plotPDF && slices.Contains(v.wholePointPDFs, filepath.Base(d.source)) {
+		// The SVG converter rounds to the nearest whole PDF point. Keep
+		// this consistent with write_grid_pdf, including half points.
+		if w, h, ok := sciencePlotPageInches(spec.Width, spec.Height, spec.DPI); ok {
+			return i18n.SharedFormat(lang, "desktop.science.viewer.wholePointPDF", map[string]string{
+				"width": strconv.Itoa(int(72*w + 0.5)), "height": strconv.Itoa(int(72*h + 0.5)),
+			})
+		}
+	}
+	return i18n.SharedFormat(lang, "desktop.science.viewer.exportPreview", map[string]string{
+		"width": strconv.Itoa(spec.Width), "height": strconv.Itoa(spec.Height), "dpi": strconv.Itoa(spec.DPI),
+		"widthIn": plotInches(spec.Width, spec.DPI), "heightIn": plotInches(spec.Height, spec.DPI),
+	})
+}
+
 func (d *sciencePlotDialog) fieldsValid() bool {
 	_, wok := parsePlotMeasure(d.widthField.Text(), 32768)
 	_, hok := parsePlotMeasure(d.heightField.Text(), 32768)
@@ -362,10 +379,7 @@ func (a *App) drawSciencePlotExportBody(c ui.C, p *project, d *sciencePlotDialog
 			})
 		}
 		if d.spec.Width > 0 && d.spec.Height > 0 && d.spec.DPI > 0 {
-			ui.Text(c, i18n.SharedFormat(lang, "desktop.science.viewer.exportPreview", map[string]string{
-				"width": strconv.Itoa(d.spec.Width), "height": strconv.Itoa(d.spec.Height), "dpi": strconv.Itoa(d.spec.DPI),
-				"widthIn": plotInches(d.spec.Width, d.spec.DPI), "heightIn": plotInches(d.spec.Height, d.spec.DPI),
-			})).FillWidth().Color(a.colors.Subtle)
+			ui.Text(c, p.science.plotExportCaption(lang, d)).FillWidth().Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
 		}
 		problem = a.sciencePlotDialogProblem(p, d)
 		if problem == "" && d.keptMessage {

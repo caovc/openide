@@ -31,6 +31,7 @@ type scienceViewers struct {
 	plotDialog                    *sciencePlotDialog
 	vectorPlots                   map[string][]string
 	vectorPlotReasons             map[string]string
+	wholePointPDFs                []string
 	widgetPaths                   []string
 	widgetIndex                   int
 	widgetHistoryOpen             bool
@@ -52,9 +53,10 @@ type sciencePlotExport struct {
 
 // Each plotting reply carries the current R display-list cache. Other
 // replies leave it alone. An empty cache expires earlier vector entries.
-func (v *scienceViewers) updatePlotVectors(formats map[string][]string, reasons map[string]string) {
-	if formats != nil || reasons != nil {
-		v.vectorPlots, v.vectorPlotReasons = formats, reasons
+func (v *scienceViewers) updatePlotVectors(r *datasession.Response) {
+	if r.VectorPlots != nil || r.VectorPlotReasons != nil {
+		v.vectorPlots, v.vectorPlotReasons = r.VectorPlots, r.VectorPlotReasons
+		v.wholePointPDFs = r.WholePointPDFs
 	}
 }
 

@@ -44,7 +44,7 @@ const maxVectorPlotBytes = 64 << 20
 
 var errInvalidPlot = errors.New("invalid R plot artifact")
 
-// ExportPlot renders a recorded base-graphics plot in its original R process.
+// ExportPlot uses the base display list or a captured ggplot SVG from the original R process.
 // widthIn and heightIn are the PDF or SVG page in inches. Zero for both keeps
 // the recorded 9 by 6 inch page. The renderer receives the source's basename
 // only. The caller owns the save dialog and destination. No destination path

@@ -4721,7 +4721,7 @@ test("a base plot following ggplot2 exports without replaying the gtable", { tim
     assert.ok(gg.ok, gg.error);
     assert.equal(gg.plots.length, 1);
     const ggName = basename(gg.plots[0]);
-    if (gg.vectorPlots[ggName]) assert.deepEqual(gg.vectorPlots[ggName], ["svg"]);
+    if (gg.vectorPlots[ggName]) assertGGPlotFormats(gg, ggName);
     else assert.equal(gg.vectorPlotReasons[ggName], "unsupported");
     const page = await session.send(execute("plot(1:3, type = 'l')"));
     assert.ok(page.ok, page.error);
@@ -4731,6 +4731,87 @@ test("a base plot following ggplot2 exports without replaying the gtable", { tim
     const exported = await session.send({ op: "exportPlot", name, format: "pdf", width: 4, height: 3 });
     assert.ok(exported.ok, exported.error);
     assertPagePoints(pdfPagePoints(exported.plotExport), 4, 3);
+  } finally {
+    await session.stop();
+  }
+});
+
+function assertGGPlotFormats(reply, name) {
+  const pdf = reply.wholePointPDFs.includes(name);
+  assert.deepEqual(reply.vectorPlots[name], pdf ? ["svg", "pdf"] : ["svg"]);
+  return pdf;
+}
+
+test("ggplot PDF uses the cached SVG and checks its converter again on export", { timeout: 60000 }, async t => {
+  const { open, project } = fixture(t);
+  const session = open();
+  try {
+    if (!await hasGGPlotCapture(session)) return t.skip("requires ggplot2, Cairo and png");
+    const canConvert = await session.send(execute('cat(length(find.package("rsvg", quiet = TRUE)) == 1L)'));
+    assert.ok(canConvert.ok, canConvert.error);
+    const draw = await session.send(execute(`
+      library(ggplot2)
+      set.seed(21)
+      g <- ggplot(mtcars, aes(wt, mpg)) + geom_point(alpha = 0.25, size = 4) +
+        theme_void() + theme(plot.background = element_rect(fill = "transparent", colour = NA))
+      print(g)
+      rng <- .Random.seed
+      attached <- search()
+      current <- dev.cur()`));
+    assert.ok(draw.ok, draw.error);
+    const name = basename(draw.plots[0]);
+    const png = readFileSync(draw.plots[0]);
+    const request = { op: "exportPlot", name, format: "pdf" };
+    const available = canConvert.output.trim() === "TRUE";
+    assert.equal(assertGGPlotFormats(draw, name), available);
+    if (!available) {
+      assert.equal((await session.send(request)).ok, false);
+      assert.ok((await session.send({ ...request, format: "svg" })).ok);
+      return;
+    }
+
+    const hook = await session.send(execute(`
+      stopifnot(!"rsvg" %in% loadedNamespaces())
+      ev <- packageEvent("rsvg", "onLoad")
+      old <- getHook(ev)
+      setHook(ev, function(...) cat("ran", file = "hook"))`));
+    assert.ok(hook.ok, hook.error);
+    assert.equal(assertGGPlotFormats(hook, name), false);
+    assert.equal((await session.send(request)).ok, false);
+    assert.ok((await session.send({ ...request, format: "svg" })).ok);
+    assert.equal(existsSync(join(project, "hook")), false);
+
+    const shadow = await session.send(execute(`
+      setHook(ev, old, action = "replace")
+      libs <- .libPaths()
+      dir.create("project-lib")
+      stopifnot(file.copy(find.package("rsvg"), "project-lib", recursive = TRUE))
+      .libPaths(c("project-lib", libs))`));
+    assert.ok(shadow.ok, shadow.error);
+    assert.equal(assertGGPlotFormats(shadow, name), false);
+    assert.equal((await session.send(request)).ok, false);
+
+    const ready = await session.send(execute(`
+      .libPaths(libs)
+      stopifnot(!"rsvg" %in% loadedNamespaces())
+      # Any attempt to print the chart again is an error.
+      print.ggplot <- function(...) stop("unexpected redraw")
+      rm(g)`));
+    assert.ok(ready.ok, ready.error);
+    assert.equal(assertGGPlotFormats(ready, name), true);
+    for (const [size, expected] of [[{}, [648, 432]], [{width: 8.27, height: 11.69}, [595, 842]]]) {
+      const exported = await session.send({ ...request, ...size });
+      assert.ok(exported.ok, exported.error);
+      assert.deepEqual(pdfPagePoints(exported.plotExport), expected);
+      const data = readFileSync(exported.plotExport, "latin1");
+      assert.match(data, /^%PDF-/);
+      assert.doesNotMatch(data, /\/Subtype\s*\/Image\b/);
+    }
+    assert.deepEqual(readFileSync(draw.plots[0]), png);
+    const unchanged = await session.send(execute(`
+      stopifnot("rsvg" %in% loadedNamespaces(), identical(.Random.seed, rng),
+                identical(attached, search()), identical(current, dev.cur()))`));
+    assert.ok(unchanged.ok, unchanged.error);
   } finally {
     await session.stop();
   }
@@ -4765,7 +4846,7 @@ test("ggplot SVG keeps native pixels, transparency and earlier pages without rep
     const name = basename(draw.plots[0]);
     const png = readFileSync(draw.plots[0]);
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1080, 720]);
-    assert.deepEqual(draw.vectorPlots[name], ["svg"]);
+    const pdf = assertGGPlotFormats(draw, name);
     const request = { op: "exportPlot", name, format: "svg", width: 8.27, height: 11.69 };
     const vector = await session.send(request);
     assert.ok(vector.ok, vector.error);
@@ -4773,7 +4854,7 @@ test("ggplot SVG keeps native pixels, transparency and earlier pages without rep
     assertPagePoints(svgPagePoints(vector.plotExport), 8.27, 11.69);
     assert.ok(svg.includes("<path ") && !svg.includes("<image "));
     assert.match(svg, /opacity[=:"\s]+0\.25/);
-    assert.equal((await session.send({ ...request, format: "pdf" })).ok, false);
+    assert.equal((await session.send({ ...request, format: "pdf" })).ok, pdf);
     const mixed = await session.send(execute('grid::grid.text("new layer")'));
     assert.ok(mixed.ok, mixed.error);
     assert.equal(mixed.vectorPlots[basename(mixed.plots[0])], undefined);

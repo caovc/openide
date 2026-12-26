@@ -316,6 +316,17 @@
       }
     },
     {
+      "id": "desktop.science.viewer.wholePointPDF",
+      "description": "Actual dimensions of a PDF converted from a cached ggplot2 SVG.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "width": "integer",
+        "height": "integer"
+      }
+    },
+    {
       "id": "desktop.science.viewer.exportSizeInvalid",
       "description": "Enter a width, height, and DPI greater than zero.",
       "platforms": [
@@ -369,7 +380,8 @@
       "desktop.science.viewer.vectorSize": "The plot exceeds the vector export limit.",
       "desktop.science.viewer.vectorExpired": "The plot is no longer in the R cache.",
       "desktop.science.viewer.vectorNoCairo": "This R installation needs Cairo for SVG.",
-      "desktop.science.viewer.vectorSVGOnly": "SVG is the only vector format for this plot.",
+      "desktop.science.viewer.vectorSVGOnly": "PDF requires the rsvg package in this R session. You can export SVG instead.",
+      "desktop.science.viewer.wholePointPDF": "PDF · {width} × {height} pt · rounded to whole points",
       "desktop.science.viewer.vectorFailed": "R could not export this plot. Try PNG.",
       "desktop.science.viewer.invalidExtension": "Use the extension for the selected format.",
       "desktop.science.viewer.conversionLimit": "The image is too large to convert. Use PNG.",
@@ -416,7 +428,8 @@
       "desktop.science.viewer.vectorSize": "此图表超过矢量导出的大小限制。",
       "desktop.science.viewer.vectorExpired": "此图表已从 R 缓存中移除。",
       "desktop.science.viewer.vectorNoCairo": "此 R 环境需安装 Cairo 才能导出 SVG。",
-      "desktop.science.viewer.vectorSVGOnly": "此图表仅支持 SVG 矢量格式。",
+      "desktop.science.viewer.vectorSVGOnly": "导出此图表为 PDF 需要当前 R 会话可用的 rsvg 包。也可导出 SVG。",
+      "desktop.science.viewer.wholePointPDF": "PDF · {width} × {height} 磅 · 已取整",
       "desktop.science.viewer.vectorFailed": "R 无法导出此图表。请尝试 PNG 格式。",
       "desktop.science.viewer.invalidExtension": "请使用与所选格式匹配的扩展名。",
       "desktop.science.viewer.conversionLimit": "图片过大，无法转换。请使用 PNG 格式。",

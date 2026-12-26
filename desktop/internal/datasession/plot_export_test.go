@@ -230,3 +230,64 @@ func TestExportPlotRequestCarriesPageSize(t *testing.T) {
 		t.Fatalf("recorded page request %+v", recorded)
 	}
 }
+
+// Exercise the optional converter through the same Ark transport as the plot
+// panel. Both records stay in one session, including the base page's exact size.
+func TestArkSessionGGPlotExport(t *testing.T) {
+	adapter := os.Getenv("OPENIDE_TEST_ARK_ADAPTER")
+	if adapter == "" {
+		t.Skip("set OPENIDE_TEST_ARK_ADAPTER to exercise ggplot2 in the live kernel")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	c := NewWithArk(ctx, t.TempDir(), "", func(ctx context.Context) (string, error) { return adapter, ctx.Err() })
+	defer func() {
+		shutdown, stop := context.WithTimeout(context.Background(), 10*time.Second)
+		defer stop()
+		if err := c.Wait(shutdown); err != nil {
+			t.Errorf("Ark shutdown: %v", err)
+		}
+	}()
+	execute := func(code string) Response {
+		t.Helper()
+		r, err := c.Do(ctx, Request{Op: "execute", Code: code})
+		if err != nil || !r.OK {
+			t.Fatalf("ggplot2 in Ark: %v %s %.600s", err, r.Error, r.Log)
+		}
+		return r
+	}
+	deps := execute(`cat(isTRUE(capabilities("cairo")) && all(vapply(c("ggplot2","Cairo","png","rsvg"),
+function(x) length(find.package(x, quiet = TRUE)) > 0L, logical(1L))))`)
+	if strings.TrimSpace(deps.Output) == "FALSE" {
+		t.Skip("ggplot2 PDF needs Cairo, png, rsvg and R's cairo capability")
+	}
+	r := execute(`library(ggplot2)
+print(ggplot(mtcars, aes(wt, mpg)) + geom_point(alpha = 0.25))
+pid <- Sys.getpid()
+device <- dev.cur()`)
+	if len(r.Plots) != 1 {
+		t.Fatalf("expected a single ggplot2 page, got %d", len(r.Plots))
+	}
+	source := r.Plots[0]
+	name := filepath.Base(source)
+	if !slices.Equal(r.WholePointPDFs, []string{name}) || !slices.Contains(r.VectorPlots[name], "pdf") {
+		t.Fatalf("missing ggplot PDF metadata: %v %v %v", r.WholePointPDFs, r.VectorPlots, r.VectorPlotReasons)
+	}
+	pdf, err := c.ExportPlot(ctx, source, "pdf", 8.27, 11.69)
+	if err != nil || !bytes.HasPrefix(pdf, []byte("%PDF-")) || bytes.Contains(pdf, []byte("/Subtype /Image")) {
+		t.Fatalf("expected a vector PDF from Ark: %v (%d bytes)", err, len(pdf))
+	}
+	base := execute(`stopifnot(identical(pid, Sys.getpid()), identical(device, dev.cur()))
+plot(1:4)`)
+	if len(base.Plots) != 1 || !slices.Equal(base.WholePointPDFs, []string{name}) ||
+		!slices.Contains(base.VectorPlots[filepath.Base(base.Plots[0])], "pdf") {
+		t.Fatalf("lost or mixed the cached pages: %v %v", base.WholePointPDFs, base.VectorPlots)
+	}
+	svg, err := c.ExportPlot(ctx, source, "svg", 0, 0)
+	if err != nil || !bytes.Contains(svg, []byte("<path")) {
+		t.Fatalf("earlier SVG is unavailable after PDF conversion: %v", err)
+	}
+	if paths, err := filepath.Glob(filepath.Join(c.dir, "vector-*")); err != nil || len(paths) != 0 {
+		t.Fatalf("temporary plot leaked: %v %v", paths, err)
+	}
+}

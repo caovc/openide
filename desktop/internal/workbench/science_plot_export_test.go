@@ -655,3 +655,85 @@ func bmpPPM(data []byte) uint32 {
 	}
 	return binary.LittleEndian.Uint32(data[38:42])
 }
+
+func TestSciencePlotPDFCaption(t *testing.T) {
+	const name = "plot-vectors.png"
+	v := &scienceViewers{}
+	v.updatePlotVectors(&datasession.Response{
+		VectorPlots:    map[string][]string{name: {"svg", "pdf"}, "base.png": {"svg", "pdf"}},
+		WholePointPDFs: []string{name},
+	})
+	for _, lang := range i18n.Languages {
+		d := &sciencePlotDialog{source: filepath.Join("plots", name), format: plotPDF,
+			spec: sciencePlotSpec{Width: 827, Height: 1169, DPI: 100}}
+		for _, tc := range []struct {
+			width, height, dpi int
+			w, h               string
+		}{
+			{827, 1169, 100, "595", "842"},
+			{1080, 720, 120, "648", "432"},
+			{5, 9, 144, "3", "5"},
+		} {
+			d.spec.Width, d.spec.Height, d.spec.DPI = tc.width, tc.height, tc.dpi
+			want := i18n.SharedFormat(lang, "desktop.science.viewer.wholePointPDF", map[string]string{"width": tc.w, "height": tc.h})
+			if got := v.plotExportCaption(lang, d); got != want || got == "" {
+				t.Fatalf("whole-point preview got %q, want %q", got, want)
+			}
+		}
+		d.format = plotSVG
+		normal := v.plotExportCaption(lang, d)
+		d.format, d.source = plotPDF, "base.png"
+		if got := v.plotExportCaption(lang, d); got != normal || !strings.Contains(got, "144") {
+			t.Fatalf("base PDF and SVG must keep the exact-page preview: %q vs %q", got, normal)
+		}
+	}
+	v.updatePlotVectors(&datasession.Response{OK: true})
+	if len(v.wholePointPDFs) != 1 {
+		t.Fatal("unrelated replies must not clear the converter flag")
+	}
+	v.updatePlotVectors(&datasession.Response{VectorPlots: map[string][]string{}})
+	if len(v.wholePointPDFs) != 0 {
+		t.Fatal("a new empty snapshot retained old converter flags")
+	}
+}
+
+func TestSciencePlotGGPlotDialogWithR(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("set OPENIDE_TEST_R=1 to export a ggplot2 PDF")
+	}
+	h := newHarnessWithLanguages(t, &testKernel{Client: core.NewClient()}, []string{"zh-CN"})
+	h.open(t.TempDir())
+	a, p := h.app, h.app.project
+	defer a.closeScience(p)
+	d := openAgentContextFile(t, h, "scatter.R", `if (isTRUE(capabilities("cairo")) && all(vapply(c("ggplot2","png","Cairo","rsvg"),
+  function(x) length(find.package(x, quiet = TRUE)) == 1L, logical(1L)))) {
+    library(ggplot2)
+    print(ggplot(mtcars, aes(wt, mpg)) + geom_point())
+} else cat("ggplot2", "dependencies unavailable", sep = ": ")`)
+	a.runScience(p, d, true)
+	h.settleChain()
+	s := &p.science
+	if len(s.plotPaths) == 0 && strings.Contains(s.console, "ggplot2: dependencies unavailable") {
+		t.Skip("optional R graphics packages unavailable")
+	}
+	a.openSciencePlotExportDialog(p)
+	dialog := s.plotDialog
+	if dialog == nil || a.sciencePlotFormatProblem(p, dialog.source, plotPDF) != "" {
+		t.Fatalf("no ggplot PDF export in the dialog: %v, %.500s", s.vectorPlots, s.console)
+	}
+	h.redraw()
+	h.clickNamed(h.shared("desktop.science.viewer.pdf"))
+	if dialog.format != plotPDF || !strings.Contains(s.plotExportCaption(a.language(), dialog), "648 × 432") {
+		t.Fatal("clicking PDF did not select the recorded whole-point page")
+	}
+	target := filepath.Join(t.TempDir(), "散点图.pdf")
+	if err := h.driver.QueueSaveFile(target, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.clickNamed(h.shared("ui.save"))
+	h.settleChain()
+	pdf, err := os.ReadFile(target)
+	if err != nil || !bytes.HasPrefix(pdf, []byte("%PDF-")) || bytes.Contains(pdf, []byte("/Subtype /Image")) || s.plotExport != nil {
+		t.Fatalf("failed to save a vector PDF: %v, %d bytes, %v", err, len(pdf), noticeTexts(a))
+	}
+}
