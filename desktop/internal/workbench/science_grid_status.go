@@ -358,7 +358,7 @@ func (a *App) scienceGridEmpty(c ui.C, g *scienceGrid, busy bool, send func(data
 		ui.Text(c, g.emptyLabel(lang)).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true).Color(a.colors.Subtle)
 		if g.page.Total > 0 && g.page.Offset > 0 {
 			if ui.Button(c.Part("first-page"), i18n.Shared(lang, "desktop.science.grid.firstPage")).Small().Outline().Disabled(busy).Clicked() {
-				req := g.request
+				req := g.pagingRequest()
 				req.Offset = 0
 				send(req)
 			}

@@ -128,6 +128,20 @@ func clearGridRules(req *datasession.Request) {
 	req.Offset, req.ColumnOffset = 0, 0
 }
 
+// Page navigation keeps the accepted query, including paused rules. A
+// bridge requires either all column identities or none. Preserve ordinal
+// paging for legacy results and fields without a unique name.
+func (g *scienceGrid) pagingRequest() datasession.Request {
+	req := g.request
+	req.ColumnGuards = nil
+	if g.page != nil && g.page.QueryVersion == 1 && req.PreviewID == "" {
+		if guards, rejected := g.refreshColumns(); len(rejected) == 0 {
+			req.ColumnGuards = guards
+		}
+	}
+	return req
+}
+
 func (g *scienceGrid) refreshRequest() datasession.Request {
 	req := g.request
 	req.Refresh, req.ColumnGuards = true, nil

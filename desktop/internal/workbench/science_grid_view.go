@@ -365,7 +365,7 @@ func (a *App) scienceGridPager(c ui.C, g *scienceGrid, columns, busy bool, send 
 			}
 			return
 		}
-		request := g.request
+		request := g.pagingRequest()
 		if columns {
 			request.ColumnOffset = start
 			if g.continuous {

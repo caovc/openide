@@ -83,7 +83,7 @@ func (a *App) scienceGridScrollToggle(c ui.C, g *scienceGrid, locked bool, send 
 	if !*enabled && g.Len() > g.request.Limit {
 		// Return from a merged window to an ordinary page without losing
 		// the record that was at the top of the viewport.
-		request := g.request
+		request := g.pagingRequest()
 		request.Offset = g.scrollTopRow()
 		send(request)
 	}

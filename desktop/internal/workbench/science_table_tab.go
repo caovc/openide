@@ -64,6 +64,14 @@ func (tab *scienceTableTab) markStale() {
 // Only an accepted reply can make a named page current. A hidden tab may
 // first paint a previously accepted page after a subsequent execution.
 func (tab *scienceTableTab) receivePage(page *datasession.Table, req datasession.Request) {
+	// A guarded page may have been sorted under new ordinals or returned
+	// without filters. Keep the accepted window until an explicit refresh
+	// reconciles its saved rules.
+	if !req.Refresh && len(req.ColumnGuards) > 0 && tab.page != nil && page.PreviewID == "" &&
+		(len(page.RemappedColumns) != 0 || len(page.RejectedColumns) != 0) {
+		tab.markStale()
+		return
+	}
 	g := &tab.grid
 	g.auto.cancel()
 	if !gridRefreshable(page) {
