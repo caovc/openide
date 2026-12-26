@@ -179,7 +179,9 @@ func (g *scienceGrid) receiveRecordRead(read *gridRecordRead, req datasession.Re
 			}
 			if len(next.CellDetails) == 1 {
 				detail := next.CellDetails[0]
-				if detail.Row != 1 || detail.Column != 1 || next.Rows[0][0] == nil {
+				// R may attach a typed structure to NA_integer_ or
+				// NA_character_. Neither missing scalar can have children.
+				if detail.Row != 1 || detail.Column != 1 || next.Rows[0][0] == nil && detail.DrillKind != "" {
 					return
 				}
 				read.structure = detail.Text
