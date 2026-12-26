@@ -312,6 +312,72 @@ inspect()
 	}
 }
 
+func TestVisualScienceDebugRPausedBlocks(t *testing.T) {
+	h, _ := scienceArkHarness(t, false)
+	a, p := h.app, h.app.project
+	a.ensureScienceLayout(p)
+	const block = "{ count <- count + 1; count * 3 }"
+	const selected = "{ count <- count + 1\n    count * 3 }"
+	const script = "example <- function() {\n  " + selected + "\n}\n" +
+		"inspect <- function() {\n  count <- 0\n  browser()\n  cat(\"count=\",count,\"\\n\",sep=\"\")\n}\ninspect()\n"
+	doc := openAgentContextFile(t, h, "blocks.R", script)
+	d := &p.debug
+	w := &d.watch
+	wait := func(what string, ready func() bool) {
+		t.Helper()
+		awaitStateWithin(t, h, 45*time.Second, what, func() bool {
+			if d.failure != "" {
+				t.Fatalf("%s: %s", what, d.failure)
+			}
+			return ready()
+		})
+	}
+	visible := func(label string) bool { _, ok := h.findPageHit(label); return ok }
+	wait("the R document", func() bool { server, ok := a.semanticServer(doc); return ok && server.isReady() && doc.sync.opened })
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("could not start R debugging")
+	}
+	wait("the paused counter", func() bool { return visible("count = 0") && d.vars.source == nil })
+	clickPausedDebugControl(t, h, debugEvaluateLabel(a))
+	h.typeText(block)
+	h.key(gfx.KeyEnter)
+	wait("the last value of the block entered in the field", func() bool {
+		return w.evaluated != nil && w.evaluated.value == "3" && visible("count = 1")
+	})
+	clickPausedDebugControl(t, h, i18n.SharedFormat(a.language(), "desktop.science.debug.evaluateAndPrint", map[string]string{"number": "1"}))
+	wait("the block's printed value", func() bool {
+		e := w.evaluated
+		return e != nil && e.printed != nil && e.printed.open && e.printed.content.Text() == "[1] 6" && d.canRefreshScienceLocals()
+	})
+	clickPausedDebugControl(t, h, h.shared("ui.done"))
+	wait("one change from printing", func() bool { return visible("count = 2") })
+	from := strings.Index(script, selected)
+	at := center(openDebugRSelectionMenu(t, h, doc, from, from+len(selected), 1))
+	if err := h.driver.Click(at.X, at.Y); err != nil {
+		t.Fatal(err)
+	}
+	wait("the multiline block's value and its one side effect", func() bool {
+		return w.evaluated != nil && w.evaluated.value == "9" && visible("count = 3")
+	})
+	if w.input != block || !slices.Equal(w.history, []string{block}) || w.evaluated.expression != selected || doc.view.SelectedText() != selected {
+		t.Fatal("the submitted body replaced the original selection, draft or history")
+	}
+	a.addDebugWatch(p)
+	wait("the block's watch value", func() bool {
+		return len(w.entries) == 1 && w.entries[0].value == "12" && w.entries[0].expression == block
+	})
+	w.input = "if (TRUE) { count <- 100 }"
+	a.evaluateDebugInput(p)
+	if w.evaluated.failure != h.shared("desktop.science.debug.frameControl") || w.entries[0].earlier {
+		t.Fatal("a rejected control statement entered the paused frame")
+	}
+	a.continueDebug(p)
+	wait("normal script completion", func() bool { return d.activeSession() == nil })
+	if out := strings.Join(d.output, ""); !strings.Contains(out, "count=4") {
+		t.Fatalf("expected one side effect per action: %s", out)
+	}
+}
+
 func TestVisualScienceDebugRPrintedOutput(t *testing.T) {
 	h, window := scienceArkHarness(t, false)
 	a, p := h.app, h.app.project

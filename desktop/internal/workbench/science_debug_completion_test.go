@@ -500,6 +500,71 @@ func TestDebugRLocalEvaluationCopyTracksDisplayedResult(t *testing.T) {
 	}
 }
 
+func TestDebugRPausedExpressionsKeepSourceAndDoNotRetry(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	d.section = debugSectionThreads
+	w := &d.watch
+	const body = "count <- count + 1L; count * 3L"
+	const source = "{ " + body + " }"
+	w.input = "/print " + source
+	a.evaluateDebugInput(p)
+	request := k.request(t, h, "evaluate")
+	if request.Expression != "/print "+body || request.Context != "repl" || w.evaluated.expression != w.input ||
+		!slices.Equal(w.history, []string{w.input}) {
+		t.Fatalf("modified the draft or sent the wrong command: %+v", request)
+	}
+	a.finishDebugOperationError(p, d.activeSession(), request.OperationID, context.DeadlineExceeded)
+	h.settle()
+	if len(k.inspections) != 0 || w.evaluated.failure == "" {
+		t.Fatal("a timeout retried the expression or lost the failure")
+	}
+	w.input = source
+	a.addDebugWatch(p)
+	request = k.request(t, h, "evaluate")
+	if request.Expression != body || request.Context != "watch" || w.entries[0].expression != source {
+		t.Fatalf("modified the watch source or sent the wrong request: %+v", request)
+	}
+	deliverInspection(h, p, request, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "3L"}})
+	message := h.shared("desktop.science.debug.frameControl")
+	w.input = "count <- { count + 1L }"
+	a.evaluateDebugInput(p)
+	if w.evaluated.failure != message || w.evaluated.request != "" || d.localInputPending() || w.entries[0].earlier {
+		t.Fatal("the rejected assignment appeared to have run")
+	}
+	a.printScienceDebugInput(p)()
+	if w.evaluated.printed == nil || w.evaluated.printed.content.Text() != message {
+		t.Fatal("the print window omitted the local diagnostic")
+	}
+	w.evaluated.printed.open = false
+	w.input = "if(TRUE) count"
+	a.addDebugWatch(p)
+	if w.entries[1].failure != message || w.entries[1].pending != "" {
+		t.Fatal("a control-flow watch was sent to the paused frame")
+	}
+	lookup := debugRLocalWatch(i18n.English, "count")
+	a.addDebugWatchExpression(p, lookup, "count")
+	request = k.request(t, h, "evaluate")
+	if request.Expression != lookup {
+		t.Fatal("changed the private generated lookup")
+	}
+	deliverInspection(h, p, request, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "1L"}})
+	w.beginEdit(2)
+	w.edit.SetText(lookup + "; if(TRUE) count")
+	a.commitDebugWatchEdit(p)
+	h.settle()
+	if w.entries[2].failure != message || w.entries[2].label != "" || len(k.inspections) != 0 || !d.canRefreshScienceLocals() {
+		t.Fatal("editing a generated watch bypassed the frame check")
+	}
+	d.activeSession().adapterID = "other"
+	w.input = source
+	a.evaluateDebugInput(p)
+	if k.request(t, h, "evaluate").Expression != source {
+		t.Fatal("rewrote another adapter's expression")
+	}
+}
+
 func TestDebugRPrintUsesTheCurrentDraftOnce(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)
 	a, d := h.app, &p.debug

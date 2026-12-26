@@ -52,6 +52,12 @@ func (s *Scanner) Scan(line string) []int {
 }
 
 func (s *Scanner) scan(line string, collect bool, guard *OperatorGuard) []int {
+	return s.walk(line, collect, guard, nil)
+}
+
+// walk can report tokens outside comments and literals to a caller
+// interested in structure. A quoted token is represented by its opener.
+func (s *Scanner) walk(line string, collect bool, guard *OperatorGuard, token func(int, string)) []int {
 	s.comment = 0
 	literal := 0 // an open quote continued from the line above
 	var separators []int
@@ -85,6 +91,7 @@ func (s *Scanner) scan(line string, collect bool, guard *OperatorGuard) []int {
 			guard.exclude(i, len(line)+1)
 			return separators
 		}
+		start := i - 1
 		header := s.header
 		s.header = false
 		switch c {
@@ -156,10 +163,12 @@ func (s *Scanner) scan(line string, collect bool, guard *OperatorGuard) []int {
 					literal = i + 1
 					s.rawEnd = string(closing(line[open])) + line[i+1:open] + line[i:i+1]
 					i = open + 1
+					if token != nil {
+						token(start, line[start:i])
+					}
 					continue
 				}
 			}
-			start := i - 1
 			for i < len(line) && identByte(line[i]) {
 				i++
 			}
@@ -169,6 +178,9 @@ func (s *Scanner) scan(line string, collect bool, guard *OperatorGuard) []int {
 			case "repeat", "else", "in":
 				s.pending = true
 			}
+		}
+		if token != nil {
+			token(start, line[start:i])
 		}
 	}
 	if s.quote != 0 || s.rawEnd != "" {

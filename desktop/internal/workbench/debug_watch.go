@@ -11,6 +11,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/shortcuts"
 	"github.com/caovc/openide/desktop/internal/treelist"
 	"github.com/caovc/openide/integrations"
+	"github.com/caovc/openide/integrations/rcode"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/keymap"
 	"github.com/vivaui/viva/ui"
@@ -186,13 +187,8 @@ func (a *App) evaluateDebugOnce(p *project, expression string, printResult bool)
 	w.evaluated = entry
 	if printResult {
 		entry.printed = &debugRPrint{open: true}
-		// Ark's /print command evaluates the expression once and
-		// captures its R print method. It is not part of the user's code.
-		if !strings.HasPrefix(expression, "/print ") {
-			expression = "/print " + expression
-		}
 	}
-	entry.request = a.evaluateDebugExpression(p, expression, "repl", func(value core.DebugVariable, failure string) {
+	entry.request = a.evaluateDebugExpression(p, entry, "repl", func(value core.DebugVariable, failure string) {
 		if w.evaluated != entry {
 			return
 		}
@@ -286,7 +282,7 @@ func (a *App) evaluateDebugWatch(p *project, index int) {
 	if entry.earlier {
 		entry.value, entry.typeName, entry.failure, entry.earlier = "", "", "", false
 	}
-	entry.pending = a.evaluateDebugExpression(p, entry.expression, "watch", func(value core.DebugVariable, failure string) {
+	entry.pending = a.evaluateDebugExpression(p, entry, "watch", func(value core.DebugVariable, failure string) {
 		entry.pending = ""
 		entry.value, entry.typeName, entry.failure = value.Value, value.Type, failure
 	})
@@ -294,12 +290,30 @@ func (a *App) evaluateDebugWatch(p *project, index int) {
 	entry.rowID = 0
 }
 
-// evaluateDebugExpression asks Core for one expression's value in dapContext, the DAP context, at the
-// selected frame. The callback only runs if the operation is still pending.
-func (a *App) evaluateDebugExpression(p *project, expression, dapContext string, done func(core.DebugVariable, string)) string {
+// All entry points use the same validation before issuing one DAP request.
+// A local rejection never started an operation or changed a binding.
+func (a *App) evaluateDebugExpression(p *project, entry *debugWatchEntry, dapContext string, done func(core.DebugVariable, string)) string {
 	d := &p.debug
 	if d.activeSession() == nil || len(d.frames) == 0 {
 		return ""
+	}
+	expression := entry.expression
+	if d.activeSession().adapterID == integrations.R.DebugAdapterID {
+		code, printCommand := strings.CutPrefix(expression, "/print ")
+		// Generated lookups run their control flow in a private environment.
+		// Their labels and history apply only to an exact, unedited source.
+		if entry.label == "" && d.watch.historyLabels[expression] == "" {
+			var ok bool
+			code, ok = rcode.PausedExpression(code)
+			if !ok {
+				done(core.DebugVariable{}, i18n.Shared(a.language(), "desktop.science.debug.frameControl"))
+				return ""
+			}
+		}
+		expression = code
+		if printCommand || entry.printed != nil {
+			expression = "/print " + code
+		}
 	}
 	frameIndex := d.vars.frame
 	if frameIndex < 0 || frameIndex >= len(d.frames) {
