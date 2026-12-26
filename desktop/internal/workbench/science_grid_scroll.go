@@ -623,8 +623,11 @@ func (tab *scienceTableTab) receiveScrollRows(req datasession.Request, r datases
 	// Do not evict visible rows when a wheel gesture reversed while the
 	// request was pending. The next frame can fetch the opposite edge.
 	top := g.scrollTopRow()
-	bottom := old.Offset + min(len(old.Rows), int(math.Ceil(float64((g.state.Scroll.Offset+g.state.Scroll.Viewport)/g.rowHeight()))))
-	if start > top || end < bottom {
+	// Even one visible pixel keeps its record. Map the final scrolling
+	// slot back to the data row, since a pinned row occupies no slot.
+	lastSlot := min(g.tableLen(), int(math.Ceil(float64((g.state.Scroll.Offset+g.state.Scroll.Viewport)/g.rowHeight())))) - 1
+	last := max(top, old.Offset+g.dataRow(lastSlot))
+	if start > top || end <= last {
 		return
 	}
 	if read.replace {
