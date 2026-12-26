@@ -3,9 +3,12 @@
 package workbench
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -233,4 +236,66 @@ outer()
 	}
 	a.continueDebug(p)
 	wait("the new debugger's normal exit", func() bool { return d.activeSession() == nil })
+}
+
+// A slow expression can return a real R error after the inspector gives
+// up. Release the response only after the user can see the timeout hint.
+func TestVisualScienceDebugRLateEvaluationFailure(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R_TIMEOUT") == "" {
+		t.Skip("set OPENIDE_TEST_R_TIMEOUT for the real Ark inspection deadline")
+	}
+	t.Setenv("no_proxy", "localhost,127.0.0.1,::1")
+	h, _, wait := scienceDebugConsoleHarness(t)
+	a, p := h.app, h.app.project
+	s, d := &p.science, &p.debug
+	client, editor := s.client, a.lspStatusServer()
+	doc := openAgentContextFile(t, h, "slow.R", "probe <- function() {\n  x <- 41L\n  browser()\n  x + 1L\n}\nprobe()\n")
+	wait("the slow script in the R editor", func() bool {
+		server, ok := a.semanticServer(doc)
+		return ok && server == editor && server.isReady() && doc.sync.opened
+	})
+	t.Cleanup(func() {
+		if d.activeSession() != nil {
+			a.stopDebugByUser(p)
+		}
+	})
+	if !a.debugScienceFile(p, doc) {
+		t.Fatal("the script did not use the R debugger")
+	}
+	wait("the paused R frame", func() bool { return d.hasLocalFrame() && d.vars.source == nil })
+	session := d.activeSession()
+	gate := make(chan struct{})
+	release := sync.OnceFunc(func() { close(gate) })
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-gate:
+			_, _ = w.Write([]byte("ready\n"))
+		case <-r.Context().Done():
+		}
+	}))
+	defer host.Close()
+	defer release()
+	d.watch.input = `x <- x + 1L; readLines("` + host.URL + `"); stop("late model error")`
+	a.evaluateDebugInput(p)
+	wait("the slow request timeout", func() bool {
+		return d.rTimeoutID != "" && h.showsWrapped(a.scienceDebugTimeoutHint())
+	})
+	release()
+	wait("the late error to dismiss the timeout hint", func() bool {
+		return d.rTimeoutID == "" && !h.showsWrapped(a.scienceDebugTimeoutHint())
+	})
+	if d.activeSession() != session || !d.hasLocalFrame() || d.watch.evaluated == nil ||
+		d.watch.evaluated.failure != a.text.Debug.TimedOut || d.localInputPending() {
+		t.Fatal("the late response changed the original result or ended the session")
+	}
+	d.watch.input = "x"
+	a.evaluateDebugInput(p)
+	wait("one increment in the same paused frame", func() bool {
+		return d.watch.evaluated != nil && d.watch.evaluated.value == "42L" && d.hasLocalFrame()
+	})
+	a.continueDebug(p)
+	wait("the recovered debugger's normal exit", func() bool { return d.activeSession() == nil })
+	if s.client != client || editor != a.lspStatusServer() || !editor.isReady() {
+		t.Fatal("recovering a slow evaluation replaced the console or its language server")
+	}
 }
