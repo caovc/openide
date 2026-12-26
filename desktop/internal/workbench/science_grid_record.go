@@ -32,6 +32,7 @@ type gridRecordMatch struct {
 type gridRecordIndex struct {
 	query   string
 	schema  *datasession.Column
+	keys    []gridOverviewKey
 	matches []gridRecordMatch
 	resync  bool
 }
@@ -67,7 +68,7 @@ func (g *scienceGrid) matchRecordColumns(query string) []gridRecordMatch {
 		cache.resync = true
 	}
 	if cache.schema != schema {
-		cache.matches = nil
+		cache.matches, cache.keys = nil, nil
 	}
 	cache.query, cache.schema = query, schema
 	cache.matches = cache.matches[:0]
@@ -89,18 +90,28 @@ func (g *scienceGrid) matchRecordColumns(query string) []gridRecordMatch {
 		cache.matches = make([]gridRecordMatch, 0, count)
 	}
 	folded := strings.ToLower(query)
-	for i := range count {
-		var col datasession.Column
-		number, local := i+1, 0
-		if schema != nil {
-			col = g.catalog.columns[i]
-		} else {
-			local = i + 1
-			if g.projected(local) && !g.columnShown(local) {
-				continue
+	if schema != nil {
+		keys := cache.keys
+		if keys == nil {
+			var retain bool
+			keys, retain = lowercaseGridColumns(g.catalog.columns)
+			if retain {
+				cache.keys = keys
 			}
-			col, number = gridField(g.page, local), gridFieldNumber(g.page, local)
 		}
+		for i, key := range keys {
+			if strings.Contains(key.name, folded) || strings.Contains(key.label, folded) {
+				cache.matches = append(cache.matches, gridRecordMatch{number: i + 1, name: g.catalog.columns[i].Name})
+			}
+		}
+		return cache.matches
+	}
+	for i := range count {
+		local := i + 1
+		if g.projected(local) && !g.columnShown(local) {
+			continue
+		}
+		col, number := gridField(g.page, local), gridFieldNumber(g.page, local)
 		if exact > 0 {
 			if number != exact {
 				continue

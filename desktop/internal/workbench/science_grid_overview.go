@@ -150,6 +150,16 @@ func (o *gridOverview) lowercase(columns []datasession.Column) []gridOverviewKey
 	if o.index.keys != nil {
 		return o.index.keys
 	}
+	keys, retain := lowercaseGridColumns(columns)
+	if retain {
+		o.index.keys = keys
+	}
+	return keys
+}
+
+// Overview and record search share case folding and the text budget.
+// Each inspector owns its index and releases it on close.
+func lowercaseGridColumns(columns []datasession.Column) ([]gridOverviewKey, bool) {
 	keys := make([]gridOverviewKey, len(columns))
 	size := 0
 	for i, col := range columns {
@@ -157,10 +167,7 @@ func (o *gridOverview) lowercase(columns []datasession.Column) []gridOverviewKey
 		keys[i] = key
 		size += len(key.name) + len(key.label) + len(key.kind)
 	}
-	if size <= gridOverviewTextLimit {
-		o.index.keys = keys
-	}
-	return keys
+	return keys, size <= gridOverviewTextLimit
 }
 
 // Keep the accepted schema untouched. Order indices once, with the original
