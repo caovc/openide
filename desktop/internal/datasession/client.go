@@ -238,6 +238,15 @@ func (c *Client) start() error {
 	c.out = bufio.NewScanner(reader)
 
 	spec.Arguments, spec.WorkingDirectory, spec.Stdin = append(args, dir), c.root, input
+	if c.ark != nil && c.ark.setup != nil {
+		if err := c.ark.setup.write(dir); err != nil {
+			in.Close()
+			reader.Close()
+			writer.Close()
+			return err
+		}
+		spec.WorkingDirectory = dir
+	}
 	// A session may run child commands that also write JSON to stdout.
 	if provider.Framed {
 		c.prefix = "OPENIDE-" + rand.Text() + ":"
@@ -355,6 +364,9 @@ func (c *Client) doInteractive(ctx context.Context, req Request, started, output
 			return intro, e
 		}
 		if !intro.OK {
+			if c.ark != nil && c.ark.setup == nil && intro.ErrorCode == "missingJSONLite" && req.AgentCall == "" {
+				intro.JSONLiteTarget = readJSONLiteTarget(c.dir, c.root, c.executable)
+			}
 			return intro, fmt.Errorf("session startup: %s", intro.Error)
 		}
 		if c.ark != nil {

@@ -50,8 +50,47 @@ local({
   # An inherited RENV_PROFILE would retarget snapshot and restore. The
   # project file is the only profile this process may apply.
   Sys.unsetenv(c("OPENIDE_ARK_SESSION_DIR", "OPENIDE_ARK_PASSWORD_TOKEN", "RENV_PROFILE"))
-  if (!requireNamespace("jsonlite", quietly = TRUE)) {
-    stop("The R session requires the jsonlite package")
+  # The desktop may retry a missing dependency in a fresh Ark kernel with
+  # the user's explicit approval. Never accept an install op from the normal
+  # request stream. The plan is created before launch in a new private dir.
+  setup_path <- file.path(output_dir, "jsonlite.plan")
+  setup <- ark && file.exists(setup_path)
+  if (setup || !requireNamespace("jsonlite", quietly = TRUE)) {
+    target <- tryCatch({
+      user <- strsplit(Sys.getenv("R_LIBS_USER"), .Platform$path.sep, fixed = TRUE)[[1L]][[1L]]
+      enc2utf8(c(R.home(), as.character(getRversion()), path.expand(user)))
+    }, error = function(e) character())
+    if (!setup) {
+      if (ark && length(target) == 3L) {
+        try(writeLines(target, file.path(output_dir, "jsonlite.target"), useBytes = TRUE), silent = TRUE)
+      }
+      stop("The R session requires the jsonlite package")
+    }
+
+    # Only this kernel's single startup request is expected. Install in the
+    # dispatch step so compilation isn't charged against the Ark handshake.
+    options(openide.ark.dispatch = function() {
+      success <- tryCatch({
+        request <- readLines(file.path(output_dir, "request.json"), warn = FALSE)
+        plan <- readLines(setup_path, encoding = "UTF-8", warn = FALSE)
+        stopifnot(identical(request, '{"id":1,"op":"start"}'),
+                  length(plan) == 4L, identical(plan[1:3], target),
+                  startsWith(plan[[4L]], "https://"))
+        library <- target[[3L]]
+        if (!requireNamespace("jsonlite", quietly = TRUE)) {
+          if (!dir.exists(library)) dir.create(library, recursive = TRUE, mode = "0700")
+          stopifnot(dir.exists(library), !file.exists(file.path(library, "jsonlite")))
+          options(timeout = 120, install.packages.compile.from.source = "never")
+          utils::install.packages("jsonlite", lib = library, repos = plan[[4L]], dependencies = FALSE)
+          .libPaths(c(library, .libPaths()))
+        }
+        requireNamespace("jsonlite", quietly = TRUE)
+      }, error = function(e) FALSE)
+      result <- if (success) '{"id":1,"ok":true}' else '{"id":1,"ok":false,"errorCode":"jsonliteInstallFailed","error":"Cannot install jsonlite"}'
+      writeLines(result, file.path(output_dir, "response.json"), useBytes = TRUE)
+      invisible(NULL)
+    })
+    return(invisible(NULL))
   }
   if (!ark) input <- file("stdin", open = "r", encoding = "UTF-8")
   options(warn = 1, max.print = 2000, help_type = "text", menu.graphics = FALSE)

@@ -24,6 +24,7 @@ import (
 var arkRVersion = regexp.MustCompile(`^[0-9]+(\.[0-9]+)+$`)
 
 type arkSession struct {
+	setup             *jsonLitePlan
 	resolve           func(context.Context) (string, error)
 	ready             atomic.Bool
 	launcher, version string

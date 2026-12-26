@@ -197,7 +197,9 @@ type Library struct {
 }
 
 type Response struct {
-	AllowAutoRefresh bool `json:"allowAutoRefresh,omitempty"` // No pending R task callbacks at the end of this request.
+	// Read only from the failed local Ark handshake, never from an RPC frame.
+	JSONLiteTarget   *JSONLiteTarget `json:"-"`
+	AllowAutoRefresh bool            `json:"allowAutoRefresh,omitempty"` // No pending R task callbacks at the end of this request.
 	// The local R runtime reports its installation on startup for display only.
 	RScriptPath  string                     `json:"rscriptPath,omitempty"`
 	RVersion     string                     `json:"rVersion,omitempty"`
