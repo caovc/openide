@@ -75,6 +75,7 @@ func (a *App) revealScienceDebugSelection(p *project, shown scienceDebugMenuSele
 		a.openToolWindow(itemDebug)
 		// The local lookup required a complete cached scope. Unfold only
 		// that scope, leaving the variable's own children untouched.
+		v.filter = nil
 		v.json, v.registersView = false, false
 		scope.expanded = true
 		v.selected = local

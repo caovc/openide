@@ -93,6 +93,7 @@ func (a *App) toggleDebugWatchTree(p *project, index int, collapse bool) func() 
 			return
 		}
 		a.performed("debug.watch.expand", surfaceButton)
+		v.filter = nil
 		v.json, v.registersView = false, false
 		v.hideWatchRoot(root)
 		v.watchRoots = slices.Insert(v.watchRoots, 0, root)

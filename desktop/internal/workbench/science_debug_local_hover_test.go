@@ -11,11 +11,21 @@ import (
 	"github.com/vivaui/viva/gfx"
 )
 
+// Watch registration posts the initial file check. Waiting for an idle
+// document alone can return before the registration has even completed,
+// leaving the script ineligible as the editor menu opens.
+func openDebugRLocalScript(t *testing.T, h *harness, name, script string) *document {
+	t.Helper()
+	doc := openAgentContextFile(t, h, name, script)
+	h.settle()
+	h.settleUntil("the initial script check", func() bool { return !doc.checking && !doc.checkPending })
+	return doc
+}
+
 func TestDebugRRevealSelectionFindsAWatchedLocalWithoutEvaluating(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)
 	d := &p.debug
-	doc := openAgentContextFile(t, h, "reveal.R", "localA + 1\n")
-	h.settleUntil("the script check", func() bool { return !doc.checking && !doc.checkPending })
+	doc := openDebugRLocalScript(t, h, "reveal.R", "localA + 1\n")
 	debugLocalFixture(d)
 	d.frames[0].SourcePath, d.frames[0].Line = doc.path, 1
 	d.activeSession().captureDebugScripts(p)
@@ -52,8 +62,7 @@ func TestDebugRWatchSelectionUsesAnExactLocalLookup(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)
 	a, d := h.app, &p.debug
 	const source = "localA + 1\nlocalA + 2\n"
-	doc := openAgentContextFile(t, h, "watch.R", source)
-	h.settleUntil("the initial script check", func() bool { return !doc.checking && !doc.checkPending })
+	doc := openDebugRLocalScript(t, h, "watch.R", source)
 	debugLocalFixture(d)
 	d.frames[0].SourcePath, d.frames[0].Line = doc.path, 1
 	d.activeSession().captureDebugScripts(p)
@@ -86,8 +95,7 @@ func TestDebugRWatchSelectionRejectsUncertainBindings(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)
 	a, d := h.app, &p.debug
 	const source = "localA + 1\nlocalA\nobj$localA\nlocalA()\n`净 额`\n"
-	doc := openAgentContextFile(t, h, "watch.R", source)
-	h.settleUntil("the initial script check", func() bool { return !doc.checking && !doc.checkPending })
+	doc := openDebugRLocalScript(t, h, "watch.R", source)
 	debugLocalFixture(d)
 	d.activeSession().captureDebugScripts(p)
 	d.frames[0].SourcePath = doc.path
@@ -193,8 +201,7 @@ func TestDebugRHoverRecognizesOnlyDirectReferences(t *testing.T) {
 func TestDebugRHoverReadsOnlyTheCurrentPausedLine(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)
 	a, d := h.app, &p.debug
-	doc := openAgentContextFile(t, h, "hover.R", "localA + 2\nlocalA + 3\n")
-	h.settleUntil("the initial script check", func() bool { return !doc.checking && !doc.checkPending })
+	doc := openDebugRLocalScript(t, h, "hover.R", "localA + 2\nlocalA + 3\n")
 	debugLocalFixture(d)
 	d.vars.frame = 0
 	d.frames[0].SourcePath, d.frames[0].Line = doc.path, 2

@@ -101,9 +101,10 @@ type debugVariables struct {
 	// A stack can arrive after the user already requested a step.
 	// Only select it and run its watches if this stop survives.
 	deferredStack func()
-	// rows is the flattened visible tree, rebuilt before each paint.
-	rows []*debugVarNode
-	tree ui.TreeState
+	// rows is the visible tree, possibly filtered by name or type.
+	rows   []*debugVarNode
+	tree   ui.TreeState
+	filter *debugRVariableFilter
 	// selected is the variable row the edit field acts on.
 	selected *debugVarNode
 	edit     debugVariableEdit

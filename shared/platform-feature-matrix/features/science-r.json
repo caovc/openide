@@ -10,6 +10,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_variable_filter_test.go",
+      "desktop/internal/workbench/science_debug_variable_filter_visual_test.go",
       "integrations/r/language/console_debug.go",
       "desktop/internal/workbench/science_debug_table_test.go",
       "desktop/internal/workbench/science_debug_table_visual_test.go",
@@ -223,6 +225,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_variable_filter_test.go",
+      "desktop/internal/workbench/science_debug_variable_filter_visual_test.go",
       "integrations/r/language/console_debug.go",
       "desktop/internal/workbench/science_debug_table_test.go",
       "desktop/internal/workbench/science_debug_table_visual_test.go",
@@ -432,6 +436,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_variable_filter_test.go",
+      "desktop/internal/workbench/science_debug_variable_filter_visual_test.go",
       "integrations/r/language/console_debug.go",
       "desktop/internal/workbench/science_debug_table_test.go",
       "desktop/internal/workbench/science_debug_table_visual_test.go",

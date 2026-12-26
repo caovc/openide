@@ -215,7 +215,14 @@ func (a *App) debugMoreMenu(c ui.C, anchor ui.Box, p *project) {
 			c.After(func() { d.vars.json = false })
 		}
 		if menu.Item(t.ViewJSON).Chosen(d.vars.json).Clicked() {
-			c.After(func() { d.vars.json = true })
+			c.After(func() {
+				d.vars.json = true
+				d.vars.filter = nil
+			})
+		}
+		if d.rWatchSession() != nil && menu.Item(i18n.Shared(a.language(), "desktop.science.debug.filterVariables")).
+			Checked(d.vars.filter != nil).Disabled(!p.trust.allowed() || !d.canFilterRVariables()).Clicked() {
+			c.After(a.toggleDebugRVariableFilter(p))
 		}
 		menu.Separator()
 		if menu.Item(i18n.Shared(a.language(), "native.collapseFilteredFrames")).Checked(d.hideFiltered).Clicked() {

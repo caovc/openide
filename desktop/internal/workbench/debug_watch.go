@@ -205,6 +205,7 @@ func (a *App) evaluateDebugOnce(p *project, expression string, printResult bool)
 		// Keep the reference for explicit expansion without replaying R.
 		if value.VariablesReference > 0 && p.debug.pausedRFrame() {
 			v := &p.debug.vars
+			v.filter = nil
 			v.evaluation = &debugVarNode{
 				name: i18n.Shared(a.language(), "desktop.science.debug.evaluationResult"),
 				ref:  value.VariablesReference, named: value.NamedVariables, indexed: value.IndexedVariables,

@@ -193,7 +193,14 @@ func (a *App) debugVariablesTree(c ui.C, p *project) {
 		v.tree.Node, v.tree.Key, v.tree.Label = v.describe, v.key, v.label
 		v.tree.RowHeight, v.tree.Indent = debugRowHeight, treelist.Indent
 	}
-	rows := v.flatten()
+	if filter := v.filter; filter != nil && !v.registersView {
+		a.debugRVariableSearch(c.Part("r-filter"), v, filter)
+	}
+	rows := v.filteredRVariables()
+	if len(rows) == 0 && v.filter != nil && v.filter.term != "" {
+		a.panelMessage(c, i18n.Shared(a.language(), "desktop.science.debug.noVisibleMatches"), a.colors.Subtle)
+		return
+	}
 	ui.Tree(c, &v.tree, len(rows), v.label, func(i int) {
 		node := rows[i]
 		if node.moreFor != nil {

@@ -246,6 +246,21 @@
       }
     },
     {
+      "id": "desktop.science.debug.filterVariables",
+      "description": "Toggle the name and type search field above the paused R variable tree",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.debug.filterNameOrType",
+      "description": "Filter rows of the paused variable tree without reading new values",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.debug.noVisibleMatches",
+      "description": "No expanded row matches the current R debugger variable filter",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.debug.completeLocal",
       "description": "Show names already loaded from the selected R stack frame in the debugger evaluation field",
       "platforms": ["desktop"]
@@ -312,6 +327,9 @@
       "desktop.science.debug.revealLocal": "Show selected R local in Variables",
       "desktop.science.debug.evaluateSelection": "Evaluate editor selection in R frame {number}",
       "desktop.science.debug.printSelection": "Evaluate and print selection in R frame {number}",
+      "desktop.science.debug.filterVariables": "Filter visible R variables",
+      "desktop.science.debug.filterNameOrType": "Filter visible names or types",
+      "desktop.science.debug.noVisibleMatches": "No visible variables match",
       "desktop.science.debug.completeLocal": "Complete a local name in this frame (Ctrl+Space)",
       "desktop.science.debug.refreshLocals": "Refresh local variables in this frame",
       "desktop.science.debug.argumentUnverified": "Cannot confirm whether this variable has been evaluated.",
@@ -358,6 +376,9 @@
       "desktop.science.debug.revealLocal": "在变量树中显示所选 R 局部变量",
       "desktop.science.debug.evaluateSelection": "在 R 栈帧 {number} 中计算编辑器选区",
       "desktop.science.debug.printSelection": "在 R 栈帧 {number} 中求值并打印选区",
+      "desktop.science.debug.filterVariables": "筛选可见的 R 变量",
+      "desktop.science.debug.filterNameOrType": "按名称或类型筛选可见变量",
+      "desktop.science.debug.noVisibleMatches": "没有匹配的可见变量",
       "desktop.science.debug.completeLocal": "补全当前栈帧的局部变量名（Ctrl+Space）",
       "desktop.science.debug.refreshLocals": "刷新当前栈帧的局部变量",
       "desktop.science.debug.argumentUnverified": "无法确认该变量是否已求值。",
