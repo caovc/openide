@@ -140,6 +140,27 @@ inspect()
 	if d.watch.input != "unsent" || d.watch.evaluated != nil || doc.view.SelectedText() != name || d.watch.entries[0].label != "净 额" {
 		t.Fatal("adding a watch changed the draft, evaluation or selection")
 	}
+	openDebugRSelectionMenu(t, h, doc, from, from+len(name), 4)
+	if _, duplicate := h.findPageHit(h.shared("desktop.science.debug.watchSelection")); duplicate {
+		t.Fatal("the editor offered the same watch twice")
+	}
+	local := d.debugHoverBinding("净 额")
+	if local == nil {
+		t.Fatal("the original variable was lost")
+	}
+	clickPausedDebugControl(t, h, h.shared("desktop.science.debug.revealLocal"))
+	wait("the matching local in the variable tree", func() bool {
+		_, visible := h.findPageHit(debugVariableLabel(local))
+		return visible && d.vars.selected == local && d.section == debugSectionThreads
+	})
+	if d.watch.input != "unsent" || len(d.watch.entries) != 1 || doc.view.SelectedText() != name || d.watch.evaluated != nil {
+		t.Fatal("revealing the variable modified the draft, selection or watches")
+	}
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-debug-reveal-local.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
 	a.continueDebug(p)
 	wait("the active replacement left untouched", func() bool {
 		return d.hasLocalFrame() && debugExecutionLine(d, doc.path) == 7 && d.watch.entries[0].value == "NULL"

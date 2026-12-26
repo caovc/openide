@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -8,14 +9,16 @@ import (
 	"github.com/caovc/openide/integrations"
 	"github.com/caovc/openide/integrations/rcode"
 	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
 )
 
 // Opening a menu pins both the editor selection and the source jump.
 // Returning to the paused line needs no selection.
 type scienceDebugMenuSelection struct {
-	code   scienceDebugSelection
-	local  *debugVarNode
-	source *debugRSourceReturn
+	code      scienceDebugSelection
+	local     *debugVarNode
+	watchable bool
+	source    *debugRSourceReturn
 }
 
 const debugRHoverScanLimit = 128 << 10
@@ -25,10 +28,10 @@ func debugRSelectionWatchLabel(name string) string {
 	return quoted[1 : len(quoted)-1]
 }
 
-// A watch runs again whenever R pauses. Offer only a loaded local on
-// the execution line, never the selected source as executable R code.
-// Resolve it once when opening the menu and once more on activation.
-func (a *App) scienceDebugWatchTarget(p *project, code scienceDebugSelection) *debugVarNode {
+// Both revealing a variable and adding a watch need a single loaded
+// binding on the execution line. Resolve it when opening the menu and
+// once more on activation, never executing the selected source.
+func (a *App) scienceDebugSelectionLocal(p *project, code scienceDebugSelection) *debugVarNode {
 	if code.doc == nil || code.end > debugRHoverScanLimit || !a.canEvaluateScienceSelection(p, code) {
 		return nil
 	}
@@ -40,21 +43,50 @@ func (a *App) scienceDebugWatchTarget(p *project, code scienceDebugSelection) *d
 	if name == "" || lo != start || hi != end {
 		return nil
 	}
-	local := p.debug.debugHoverBinding(name)
+	return p.debug.debugHoverBinding(name)
+}
+
+// An existing watch for the selection still allows revealing its local.
+func (d *debugState) canWatchRSelection(code scienceDebugSelection, local *debugVarNode) bool {
 	if local == nil {
-		return nil
+		return false
 	}
-	selected, label := code.doc.view.SelectedText(), debugRSelectionWatchLabel(name)
-	for _, entry := range p.debug.watch.entries {
+	selected, label := code.doc.view.SelectedText(), debugRSelectionWatchLabel(local.name)
+	for _, entry := range d.watch.entries {
 		if entry.label == label || entry.expression == selected {
-			return nil
+			return false
 		}
 	}
-	return local
+	return true
+}
+
+func (a *App) revealScienceDebugSelection(p *project, shown scienceDebugMenuSelection) {
+	if shown.local == nil || a.scienceDebugSelectionLocal(p, shown.code) != shown.local {
+		return
+	}
+	d, v := &p.debug, &p.debug.vars
+	for scope, local := range d.localBindings {
+		if local != shown.local || scope.registers {
+			continue
+		}
+		a.performed("debug.selection.revealLocal", surfaceContextMenu)
+		p.scienceLayout.expanded = ""
+		d.section = debugSectionThreads
+		a.openToolWindow(itemDebug)
+		// The local lookup required a complete cached scope. Unfold only
+		// that scope, leaving the variable's own children untouched.
+		v.json, v.registersView = false, false
+		scope.expanded = true
+		v.selected = local
+		v.version++
+		v.tree.ScrollTo(slices.Index(v.flatten(), local), ui.ListCenter)
+		return
+	}
 }
 
 func (a *App) watchScienceDebugSelection(p *project, shown scienceDebugMenuSelection) {
-	if shown.local == nil || a.scienceDebugWatchTarget(p, shown.code) != shown.local {
+	if shown.local == nil || a.scienceDebugSelectionLocal(p, shown.code) != shown.local ||
+		!p.debug.canWatchRSelection(shown.code, shown.local) {
 		return
 	}
 	a.performed("debug.selection.addWatch", surfaceContextMenu)

@@ -225,6 +225,11 @@
       "platforms": ["desktop"]
     },
     {
+      "id": "desktop.science.debug.revealLocal",
+      "description": "Reveal the selected R local in the paused frame's variables tree without evaluating it",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.debug.evaluateSelection",
       "description": "Evaluate the selected R script text once in the currently displayed stack frame",
       "platforms": ["desktop"],
@@ -304,6 +309,7 @@
       "desktop.science.debug.evaluateAndPrint": "Evaluate and print the input in R frame {number}",
       "desktop.science.debug.printedOutput": "R print output",
       "desktop.science.debug.evaluationResult": "Evaluation result",
+      "desktop.science.debug.revealLocal": "Show selected R local in Variables",
       "desktop.science.debug.evaluateSelection": "Evaluate editor selection in R frame {number}",
       "desktop.science.debug.printSelection": "Evaluate and print selection in R frame {number}",
       "desktop.science.debug.completeLocal": "Complete a local name in this frame (Ctrl+Space)",
@@ -349,6 +355,7 @@
       "desktop.science.debug.evaluateAndPrint": "在 R 栈帧 {number} 中求值并打印输入框内容",
       "desktop.science.debug.printedOutput": "R 打印结果",
       "desktop.science.debug.evaluationResult": "求值结果",
+      "desktop.science.debug.revealLocal": "在变量树中显示所选 R 局部变量",
       "desktop.science.debug.evaluateSelection": "在 R 栈帧 {number} 中计算编辑器选区",
       "desktop.science.debug.printSelection": "在 R 栈帧 {number} 中求值并打印选区",
       "desktop.science.debug.completeLocal": "补全当前栈帧的局部变量名（Ctrl+Space）",

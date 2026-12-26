@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -9,6 +10,43 @@ import (
 	"github.com/caovc/openide/desktop/internal/editorview"
 	"github.com/vivaui/viva/gfx"
 )
+
+func TestDebugRRevealSelectionFindsAWatchedLocalWithoutEvaluating(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	d := &p.debug
+	doc := openAgentContextFile(t, h, "reveal.R", "localA + 1\n")
+	h.settleUntil("the script check", func() bool { return !doc.checking && !doc.checkPending })
+	debugLocalFixture(d)
+	d.frames[0].SourcePath, d.frames[0].Line = doc.path, 1
+	d.activeSession().captureDebugScripts(p)
+	scope := d.vars.scopes[0]
+	local := scope.container.nodes[0]
+	local.value, local.evaluateName, local.ref = "41", "dangerous()", 18
+	// Make the target last in a collapsed scope that exceeds the viewport.
+	scope.container.nodes = scope.container.nodes[1:]
+	for i := range 90 {
+		scope.container.nodes = append(scope.container.nodes, &debugVarNode{name: "x" + strconv.Itoa(i), depth: 1, parentRef: scope.ref})
+	}
+	scope.container.nodes = append(scope.container.nodes, local)
+	d.vars.json = true
+	watch := &debugWatchEntry{expression: "localA", value: "unchanged"}
+	d.watch.entries = []*debugWatchEntry{watch}
+	d.watch.input = "unsent"
+	openDebugRSelectionMenu(t, h, doc, 0, len("localA"), 0)
+	if _, ok := h.findPageHit(h.shared("desktop.science.debug.watchSelection")); ok {
+		t.Fatal("a duplicate watch was offered")
+	}
+	h.click(center(h.popupHit(h.shared("desktop.science.debug.revealLocal"))))
+	h.settleUntil("the local at the end of the tree", func() bool {
+		_, visible := h.findPageHit(debugVariableLabel(local))
+		return visible && d.vars.selected == local
+	})
+	if d.section != debugSectionThreads || d.vars.json || !scope.expanded || local.expanded || d.watch.input != "unsent" ||
+		len(d.watch.entries) != 1 || d.watch.entries[0] != watch || watch.value != "unchanged" || d.watch.evaluated != nil ||
+		doc.view.SelectedText() != "localA" || len(k.inspections) != 0 {
+		t.Fatal("revealing a cached variable changed the selection, ran user code or fetched children")
+	}
+}
 
 func TestDebugRWatchSelectionUsesAnExactLocalLookup(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)
@@ -64,7 +102,7 @@ func TestDebugRWatchSelectionRejectsUncertainBindings(t *testing.T) {
 		if !ok {
 			t.Fatal("the test lost the R selection")
 		}
-		return scienceDebugMenuSelection{code: code, local: a.scienceDebugWatchTarget(p, code)}
+		return scienceDebugMenuSelection{code: code, local: a.scienceDebugSelectionLocal(p, code)}
 	}
 	for _, shown := range []scienceDebugMenuSelection{
 		target(1, 0, len("localA + 1")), target(1, 0, 5), target(1, 0, len("localA + 1\nlocalA")),
@@ -83,23 +121,27 @@ func TestDebugRWatchSelectionRejectsUncertainBindings(t *testing.T) {
 	if shown.local != local {
 		t.Fatal("missing initial local")
 	}
+	attempt := func() {
+		a.revealScienceDebugSelection(p, shown)
+		a.watchScienceDebugSelection(p, shown)
+	}
 	for _, typ := range []string{"promise", "<active binding>", "<call>", "<symbol>", "<closure>"} {
 		local.typeName = typ
-		a.watchScienceDebugSelection(p, shown)
+		attempt()
 	}
 	local.typeName = "<double>"
 	scope.nodes = append(scope.nodes, local)
-	a.watchScienceDebugSelection(p, shown)
+	attempt()
 	scope.nodes = scope.nodes[:len(scope.nodes)-1]
 	replaced := *local
 	scope.nodes[0] = &replaced
-	a.watchScienceDebugSelection(p, shown)
+	attempt()
 	scope.nodes[0] = local
 	p.trust.revision++
-	a.watchScienceDebugSelection(p, shown)
+	attempt()
 	h.settle()
-	if len(d.watch.entries) != 0 || len(k.inspections) != 0 {
-		t.Fatal("a stale or unsafe editor menu submitted a watch")
+	if d.vars.selected != nil || len(d.watch.entries) != 0 || len(k.inspections) != 0 {
+		t.Fatal("a stale or unsafe editor menu selected or watched a local")
 	}
 }
 

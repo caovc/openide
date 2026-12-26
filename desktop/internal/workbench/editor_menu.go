@@ -106,8 +106,9 @@ func (a *App) editorMenuItems(c ui.C, p *project, d *document) func(*ui.MenuItem
 		}
 		if shown == nil {
 			s, _ := a.selectedDebugCode(p)
+			local := a.scienceDebugSelectionLocal(p, s)
 			shown = &scienceDebugMenuSelection{
-				code: s, local: a.scienceDebugWatchTarget(p, s), source: a.debugRReturnToSource(p),
+				code: s, local: local, watchable: p.debug.canWatchRSelection(s, local), source: a.debugRReturnToSource(p),
 			}
 		}
 		*selection = shown
@@ -406,7 +407,10 @@ func (a *App) editorRunMenu(c ui.C, p *project, d *document, menu *ui.MenuItems,
 			if sub.Item(shown.printLabel(language)).Icon(icons.ScrollText).Disabled(disabled).Clicked() {
 				c.After(func() { a.evaluateScienceSelection(p, shown, true) })
 			}
-			if selection.local != nil && sub.Item(i18n.Shared(language, "desktop.science.debug.watchSelection")).Icon(icons.Eye).Disabled(disabled).Clicked() {
+			if selection.local != nil && sub.Item(i18n.Shared(language, "desktop.science.debug.revealLocal")).Icon(icons.Variable).Disabled(disabled).Clicked() {
+				c.After(func() { a.revealScienceDebugSelection(p, selection) })
+			}
+			if selection.watchable && sub.Item(i18n.Shared(language, "desktop.science.debug.watchSelection")).Icon(icons.Eye).Disabled(disabled).Clicked() {
 				c.After(func() { a.watchScienceDebugSelection(p, selection) })
 			}
 			return
