@@ -75,6 +75,7 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 		if !g.stale {
 			a.scienceGridToolbar(c, g, busy, send)
 			a.scienceGridPinNotice(c.Part("pin-notice"), g, busy)
+			a.scienceGridHiddenColumns(c.Part("hidden-columns"), g, busy)
 			a.scienceGridFindBar(c.Part("find-bar"), g)
 			a.scienceGridSliceBar(c.Part("slice-bar"), g)
 			a.scienceGridCompare(c.Part("compare-values"), g)

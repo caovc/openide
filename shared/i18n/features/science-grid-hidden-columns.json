@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.hidden.count",
+      "description": "Number of hidden fields in the current column window",
+      "platforms": ["desktop"],
+      "parameters": {"count": "integer"}
+    },
+    {
+      "id": "desktop.science.grid.hidden.hint",
+      "description": "Explain column hiding across loaded row pages without counting a field twice",
+      "platforms": ["desktop"],
+      "parameters": {"selection": "integer", "constants": "integer"}
+    },
+    {
+      "id": "desktop.science.grid.hidden.restore",
+      "description": "Reveal the columns hidden by a column selection or the quality panel",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.hidden.count": "{count} hidden",
+      "desktop.science.grid.hidden.hint": "Hidden by column selection · {selection}\nHidden as constants · {constants}\nConstants were identified on a loaded page. Other rows can differ.",
+      "desktop.science.grid.hidden.restore": "Show hidden columns"
+    },
+    "zh-CN": {
+      "desktop.science.grid.hidden.count": "已隐藏 {count} 列",
+      "desktop.science.grid.hidden.hint": "按所选列隐藏 · {selection}\n按常量隐藏 · {constants}\n常量依据当时已加载的行判定，其他行的值可能不同。",
+      "desktop.science.grid.hidden.restore": "显示隐藏的列"
+    }
+  }
+}

@@ -2,9 +2,11 @@ package workbench
 
 import (
 	"slices"
+	"strconv"
 
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -176,4 +178,60 @@ func (g *scienceGrid) gridHideMenu(menu *ui.MenuItems, column int) {
 	if menu.Item(i18n.Shared(g.language, "desktop.science.grid.context.hideOthers")).Icon(icons.EyeOff).Clicked() {
 		g.hideOtherColumns(keep)
 	}
+}
+
+// The two visibility settings may overlap. Count each ordinary field once,
+// and never include off-window references or unread columns.
+func (g *scienceGrid) hiddenColumns() (selection, constants int) {
+	if g.page == nil {
+		return
+	}
+	n := len(g.page.Columns)
+	if len(g.keptColumns) > 0 {
+		selection = n - len(g.keptColumns)
+	}
+	for _, number := range g.suppressedConstants {
+		local := number - g.page.ColumnOffset
+		if local < 1 || local > n {
+			continue
+		}
+		if len(g.keptColumns) > 0 {
+			if _, kept := slices.BinarySearch(g.keptColumns, number); !kept {
+				continue
+			}
+		}
+		constants++
+	}
+	return
+}
+
+func (a *App) scienceGridHiddenColumns(c ui.C, g *scienceGrid, busy bool) {
+	if len(g.keptColumns) == 0 && len(g.suppressedConstants) == 0 || g.find.open || g.slice.on || g.transpose.on ||
+		g.listDrill.on || g.inspecting && g.viewport < 580 {
+		return
+	}
+	selection, constants := g.hiddenColumns()
+	if selection+constants <= 0 {
+		return
+	}
+	title := i18n.SharedFormat(g.language, "desktop.science.grid.hidden.count", map[string]string{"count": strconv.Itoa(selection + constants)})
+	hint := i18n.SharedFormat(g.language, "desktop.science.grid.hidden.hint", map[string]string{"selection": strconv.Itoa(selection), "constants": strconv.Itoa(constants)})
+	restore := i18n.Shared(g.language, "desktop.science.grid.hidden.restore")
+	compact := g.viewport > 0 && g.viewport < 324
+	ui.Row(c).FillWidth().Height(26).MinWidth(0).Shrink(0).PadX(8).Gap(6).Items(ui.Center).Background(a.colors.Panel).Children(func() {
+		ui.Text(c, title).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).MinWidth(0).Grow(1).Shrink(1).Ellipsis().
+			HitWith(ui.ID(c.Part("scope")), title, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Description: hint}).Tooltip(hint)
+		button := ui.Button(c.Part("show"), restore).Small().Ghost().Icon(icons.Eye).Shrink(0).Tooltip(restore).Disabled(busy || g.scrollPending())
+		if compact {
+			button.IconOnly().Size(22, 22)
+		}
+		if button.Clicked() {
+			g.restoreColumns()
+			g.showLoadedConstants()
+			g.pendingColumn = g.active
+			if !g.inspecting {
+				g.focusLoadedRow(c.Canvas(), g.currentRow())
+			}
+		}
+	})
 }
