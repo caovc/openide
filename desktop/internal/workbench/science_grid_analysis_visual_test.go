@@ -13,6 +13,22 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
+func showAnalysisMatches(t *testing.T, d *app.Driver, g *scienceGrid) {
+	t.Helper()
+	// Narrow panels put the three scope buttons in a single menu.
+	picker := i18n.Shared(g.language, "desktop.science.grid.profile.scopePicker")
+	for _, hit := range d.Snapshot().Hits {
+		if !hit.IsLabel && hit.Label == picker {
+			analysisClick(t, d, picker)
+			break
+		}
+	}
+	analysisClick(t, d, gridProfileScopeLabel(g.language, gridProfileScopeMatches))
+	if p := g.overview.profile; p == nil || p.scope != gridProfileScopeMatches || p.loading {
+		t.Fatal("matching summary not displayed")
+	}
+}
+
 func TestVisualScienceGridAnalysis(t *testing.T) {
 	dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR")
 	if dir == "" {
@@ -50,7 +66,7 @@ func TestVisualScienceGridAnalysis(t *testing.T) {
 			analysisPaint(t, d)
 			f.inspectColumn(t, d, "score")
 			f.reply(t, d, analysisScoreReply)
-			analysisClick(t, d, gridProfileScopeLabel(g.language, gridProfileScopeMatches))
+			showAnalysisMatches(t, d, g)
 			if !g.outlierCell(0, 2) || len(g.overview.profile.bins) != 5 {
 				t.Fatal("matching score summary missing")
 			}

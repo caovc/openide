@@ -63,7 +63,7 @@ func TestVisualScienceGridProfileRange(t *testing.T) {
 			f.inspectColumn(t, d, "score")
 			if !tc.sas {
 				f.reply(t, d, analysisScoreReply)
-				analysisClick(t, d, gridProfileScopeLabel(g.language, gridProfileScopeMatches))
+				showAnalysisMatches(t, d, g)
 			}
 			p := g.overview.profile
 			dragProfileEdge(t, d, p, true, 3)
