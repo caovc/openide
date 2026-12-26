@@ -30,13 +30,19 @@ func validMoreFrequencies(items []datasession.ProfileCount, distinct, valid int)
 		previous = v.Count
 	}
 	omitted := distinct - len(items)
-	return remaining >= omitted && (omitted != 0 || remaining == 0)
+	if omitted == 0 {
+		return remaining == 0
+	}
+	// No omitted value can outrank the last returned category.
+	// Compare the ceiling of the mean without an overflowing product.
+	return remaining >= omitted && (remaining-1)/omitted < previous
 }
 
 type gridFrequencyList struct {
 	profile       *gridColumnProfile
 	scope         gridProfileScope
 	all, shown    []gridProfileBin
+	returned      []datasession.ProfileCount
 	bars          []gridAggregateBar
 	order         []int
 	search        ui.Field
@@ -84,6 +90,9 @@ func (p *gridProfileView) openFrequencyList(lang i18n.Language) {
 			"shown": strconv.Itoa(len(full.bins)), "total": strconv.Itoa(p.distinct), "valid": strconv.Itoa(p.valid),
 		}),
 	}
+	if p.remote != nil {
+		p.frequencies.returned = p.remote.returned
+	}
 	p.preview = -1
 }
 
@@ -98,7 +107,10 @@ func (f *gridFrequencyList) filter() bool {
 	for i, b := range f.all {
 		value := b.value
 		if b.truncated {
-			value = b.label
+			// Search the entire returned prefix. The display label is
+			// shorter and adds quotation marks and an ellipsis. Keep
+			// b.value empty so a prefix can never enter a filter.
+			value = f.returned[i].Value
 		}
 		if strings.Contains(value, query) {
 			f.order = append(f.order, i)
