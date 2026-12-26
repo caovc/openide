@@ -241,6 +241,49 @@ preview_tests=(
     TestScienceGridHiddenQualityJump TestScienceGridHiddenFindRestoresSelection
     TestScienceRWorkspaceCloseAborted TestWorkspaceProtocol TestWorkspaceStream
     TestArkWorkspaceTransfer TestArkWorkspaceRejectsIndirectSecrets
+    TestScienceObjectEnvArk TestScienceObjectFindInterruptArk
+    TestScienceConsoleHelpArk TestScienceGridProfileSelectRSession
+    TestScienceGridProfileOutliersRSession TestScienceTableTabPreviewRSession
+    TestScienceTableTabPreviewRunAll TestScienceTableTabPreviewAfterEditorSwitch
+    TestScienceGridPreviewRSession TestScienceGridPreviewInspectRSession
+    TestVisualScienceDebugRPrintedOutput TestVisualScienceDebugREvaluateSelectionMenu
+    TestDebugRBreakpointNativeNamesAndURLWhitespace TestSciencePlotPDFCaption
+    TestDebugRHoverReadsOnlyTheCurrentPausedLine TestVisualScienceDebugRInlineBlockRejection
+    TestVisualScienceDebugRPausedBlocks TestScienceGridScatterRSession
+    TestScienceGridPreviewRelayout TestScienceGridFrequencyPrefixRSession
+    TestScienceGridPreviewMenuCopy TestScienceGridScatterUI
+    TestScienceGridPreviewInspectOriginal TestScienceGridFrequencyRemoteBounds
+    TestScienceGridScatterProjectedAxes TestDebugRPausedFrameRejectsDebuggerCallsBeforeDispatch
+    TestSciencePlotPreviewPaper TestDebugRHoverRecognizesOnlyDirectReferences
+    TestScienceGridPreviewWhitespace TestScienceGridOverviewMissing
+    TestScienceGridOverviewMissingCatalog TestScienceGridCopyNames
+    TestScienceTablePendingSlot TestScienceTablePendingNamed
+    TestScienceTablePendingParkedReport TestScienceGridPreviewCompact
+    TestScienceGridPreviewNested TestScienceGridNestedCopyActions
+    TestScienceGridCellAvailability TestScienceGridScatterBoundaries
+    TestScienceGridScatterKeyboardPrecision TestScienceGridAggregateBarUI
+    TestScienceGridAggregateBarBounds TestScienceGridAggregateBarCategories
+    TestScienceGridAggregateBarRSession TestScienceGridFindStartingColumn
+    TestScienceGridFindStartingColumnRSession TestScienceDebugCommandLoadsAdaptersBeforeStartingR
+    TestScienceDebugCommandPreservesOtherTargets TestScienceDebugCommandWaitsForTheSameScriptAndTrust
+    TestVisualScienceDebugRStartCommand TestScienceGridRecordNested
+    TestScienceGridRecordNestedSummary TestScienceGridRecordNestedIdentity
+    TestScienceGridRecordNestedRSession TestScienceDebugCommandFollowsTheBoundFunctionKey
+    TestDebugRInspectionTimeoutClearsOnAnAdapterRefusal TestDebugRWatchSelectionUsesAnExactLocalLookup
+    TestDebugRWatchSelectionRejectsUncertainBindings TestVisualScienceDebugRWatchSelection
+    TestDebugRStackCopyUsesOnlyCachedProjectLocations TestScienceRSetupConfirmation
+    TestScienceRSetupCancel TestScienceRSetupAfterPublication
+    TestDebugRStackCopyRejectsAReplacedStopUnderTheMenu TestScienceGridRecordSearchCatalog
+    TestScienceGridRecordSearchKeyboard TestScienceGridRecordSearchProjected
+    TestScienceGridPreviewJump TestScienceGridPreviewJumpHidden
+    TestScienceGridPreviewJumpProjected TestScienceGridCatalogLimit
+    TestScienceGridRecordCompact TestDebugRReturnToSourceFromAnotherEditorAndFindAction
+    TestDebugRReturnToSourceRejectsStalePressAndUnreliableLocations TestDebugRReturnToSourceCannotOvertakeAResume
+    TestVisualScienceDebugRReturnToSource TestDebugRConditionSourceLinksOnlyToTheDisplayedProjectFrame
+    TestScienceGridRecordCopy TestScienceGridRecordCopyGuard
+    TestVisualScienceDebugRConditionFrames TestScienceGridRecordNestedNA
+    TestScienceGridRecordNestedNARSession TestJSONLiteTarget
+    TestJSONLitePublication TestJSONLiteLinkedHome
 )
 preview_pattern="$(IFS='|'; printf '^(%s)$' "${preview_tests[*]}")"
 run_desktop_checks() {
