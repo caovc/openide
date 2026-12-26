@@ -19,7 +19,7 @@ Packaged OpenIDE includes this plugin. The first launch installs it into the
 user plugin directory. OpenIDE applies newer bundled patches to its own
 enabled, unmodified installation when the requested permissions and program
 declarations stay within the previous approval. Manual installs, disabled
-or removed plugins and competing R providers take precedence. The console requires the verified plugin included with this build (0.2.11).
+or removed plugins and competing R providers take precedence. The console requires the verified plugin included with this build (0.2.12).
 A manual install must match the bundled files. For a development build, run
 `./scripts/desktop/with-ark.sh run -tags dev ./cmd/openide` at the repo root.
 
@@ -87,6 +87,8 @@ panel. OpenIDE waits for that submission's readiness event before sending
 the interrupt. A late click cannot interrupt the next command. Interrupting
 an R hook may leave side effects from code which has already run.
 
+Version 0.2.12 supports an explicit debug run in the current interactive R console. The desktop reserves the existing private session pipes for DAP, removing breakpoints and condition filters before releasing the console. A normal launch with `--dap` still has its own kernel. Both modes interrupt unexpected input requests instead of waiting for an invisible prompt.
+
 Version 0.2.11 can report the class of a paused R condition through DAP
 `exceptionInfo` when the desktop opts in. The adapter uses the class
 supplied by Ark for the current stop. It never evaluates the condition
@@ -147,12 +149,12 @@ variables and output. Step over the assignment and inspect `total` or add
 functions, Continue to run to the next breakpoint or completion, and Stop
 to end the debug process. Rerun starts a fresh process.
 
-Debugging starts a separate Ark kernel in the project directory. Define the
+The default launch starts a separate Ark kernel in the project directory. Define the
 objects and load the packages the script needs, including explicit renv
 activation when applicable. Expressions evaluated during a stop can change
 the debugged process. The ordinary R console and its object viewer keep
-their own state. Attaching to a live console, debugging R Markdown chunks
-and remote targets are outside this adapter's launch mode.
+their own state. Remote targets and R Markdown chunks are outside this
+launch mode.
 
 ## Protocol and checks
 
@@ -165,6 +167,15 @@ It opens the `lsp` comm and forwards stdio frames to Ark over loopback.
 Disconnecting the language service leaves the console running. Stopping
 the session releases its process tree and temporary state. Installed
 application and plugin files stay read-only.
+
+For a debug run in a live console the adapter uses Ark's notebook transport
+with interactive R enabled. It accepts one exclusive `arkDebug` dialogue on
+the session pipes. Framed DAP chunks use base64 with an outer request ID
+and a maximum of 64 KiB per chunk. The inner execution ID scopes results to
+that script. A clean exit, Stop or `arkDebugEnd` detaches the debugger,
+clears its breakpoints and condition filters and returns a final receipt.
+Scripts execute via `base::source()` with the console's working directory
+and can change its workspace. Calling `quit()` ends the console too.
 
 After packaging, run the unit tests and the test against the real R installation
 

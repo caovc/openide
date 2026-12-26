@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -85,10 +86,13 @@ type debugger struct {
 	// Match execution controls by the integral DAP sequence read by
 	// readDAP. The last reply can arrive after the script has returned.
 	executionReplies map[float64]string
+	execution        string
+	inputDenied      bool
 	// Older hosts offer exceptionInfo at every breakpoint, regardless of
 	// the stop reason. Only advertise it to a host that opts in.
 	conditionInfo bool
 	condition     *dapCondition
+	shared        *consoleDebug
 }
 
 // Ark's only console thread is exposed as DAP thread 1. A new stop
@@ -187,7 +191,13 @@ func (d *debugger) request(msg dapMessage) error {
 		// Quote file paths as R strings, never as executable input. Ark
 		// instruments source() to resolve file breakpoints and source refs.
 		d.program, d.original = program, args["program"].(string)
-		d.code = "setwd(" + strconv.Quote(filepath.ToSlash(cwd)) + ")\nsource(" + strconv.Quote(filepath.ToSlash(program)) + ")"
+		script := strconv.Quote(filepath.ToSlash(program))
+		if d.shared != nil {
+			// Honor getwd() and never call a user binding named source.
+			d.code = "base::source(" + script + ")"
+		} else {
+			d.code = "setwd(" + strconv.Quote(filepath.ToSlash(cwd)) + ")\nsource(" + script + ")"
+		}
 		msg["command"], msg["arguments"] = "attach", dapMessage{}
 	case "setBreakpoints":
 		source, _ := args["source"].(dapMessage)
@@ -196,6 +206,9 @@ func (d *debugger) request(msg dapMessage) error {
 			return reply(false, "Expected an R source inside the workspace")
 		}
 		source["path"] = path
+		if d.shared != nil {
+			d.shared.paths[path] = struct{}{}
+		}
 	case "stackTrace", "continue", "next", "stepIn", "stepOut", "pause":
 		// Ark's single console thread is -1. DAP clients require positive IDs.
 		if args == nil {
@@ -282,6 +295,19 @@ func localSourcePath(raw string) string {
 }
 
 func (d *debugger) fromKernel(m message) error {
+	if d.shared != nil && !d.acceptConsoleMessage(m) {
+		return nil
+	}
+	if m.Kind == "input_request" {
+		if d.execution == "" || m.parentID() != d.execution || d.complete || d.inputDenied {
+			return nil
+		}
+		d.inputDenied = true
+		if err := d.send(d.control, "interrupt_request", nil, struct{}{}); err != nil {
+			return err
+		}
+		return d.event("output", dapMessage{"category": "stderr", "output": "Interactive input is not available while debugging this script. Run it in the R console.\n"})
+	}
 	var msg dapMessage
 	switch m.Kind {
 	case "debug_reply", "debug_event", "execute_reply", "stream", "error", "execute_result", "status":
@@ -295,7 +321,7 @@ func (d *debugger) fromKernel(m message) error {
 	case "execute_reply":
 		d.complete = true
 		d.condition = nil
-		if msg["status"] != "ok" {
+		if msg["status"] != "ok" || d.inputDenied {
 			d.exitCode = 1
 		}
 		return d.finishWhenDrained()
@@ -332,6 +358,9 @@ func (d *debugger) fromKernel(m message) error {
 	if body["threadId"] != nil {
 		body["threadId"] = 1
 	}
+	if d.shared != nil && m.Kind == "debug_event" {
+		d.shared.event(msg)
+	}
 	if d.conditionInfo && m.Kind == "debug_event" {
 		switch msg["event"] {
 		case "stopped":
@@ -342,7 +371,7 @@ func (d *debugger) fromKernel(m message) error {
 	}
 	if msg["event"] == "initialized" {
 		// IOPub and control can arrive in either order. Announce readiness
-		// once the private kernel acknowledged our launch, before configuration.
+		// once the kernel acknowledged our launch, before configuration.
 		return nil
 	}
 	if msg["success"] == true {
@@ -401,7 +430,8 @@ func (d *debugger) fromKernel(m message) error {
 	}
 	if d.attached && d.configured && !d.running {
 		d.running = true
-		return d.send(d.shell, "execute_request", nil, dapMessage{
+		d.execution = rand.Text()
+		return d.sendID(d.shell, d.execution, "execute_request", nil, dapMessage{
 			"code": d.code, "silent": false, "store_history": false,
 			"user_expressions": dapMessage{}, "allow_stdin": false, "stop_on_error": true,
 		})
@@ -439,7 +469,7 @@ func (d *debugger) finish(code int) error {
 	return errDAPDone
 }
 
-func (s session) debug(ctx, boot context.Context, p ports, done <-chan int) error {
+func (s session) debug(ctx, boot context.Context, p ports, done <-chan int, input io.Reader, output io.Writer, shared bool) (retErr error) {
 	root, err := os.Getwd()
 	if err != nil {
 		return err
@@ -452,20 +482,37 @@ func (s session) debug(ctx, boot context.Context, p ports, done <-chan int) erro
 	defer cancel()
 	events := zmq4.NewSub(ctx)
 	defer events.Close()
-	d := debugger{session: s, root: root, out: os.Stdout, control: zmq4.NewDealer(ctx), shell: zmq4.NewDealer(ctx)}
-	d.conditionInfo = os.Getenv("OPENIDE_ARK_EXCEPTION_INFO") == "1"
+	d := debugger{session: s, root: root, out: output, control: zmq4.NewDealer(ctx), shell: zmq4.NewDealer(ctx, zmq4.WithID(zmq4.SocketIdentity(s.id)))}
+	d.conditionInfo = shared || os.Getenv("OPENIDE_ARK_EXCEPTION_INFO") == "1"
 	defer d.control.Close()
 	defer d.shell.Close()
 	stop := context.AfterFunc(boot, cancel)
 	defer stop()
-	if err := s.subscribe(events, p.IOPub); err != nil {
+	if shared {
+		d.shared = &consoleDebug{paths: make(map[string]struct{})}
+	} else if err := s.subscribe(events, p.IOPub); err != nil {
 		return err
 	}
 	if err := d.control.Dial(endpoint(p.Control)); err != nil {
 		return err
 	}
+	// Ark can ask for input even with allow_stdin=false. A matching
+	// DEALER identity lets us reject the request instead of stranding R.
+	stdin := zmq4.NewDealer(ctx, zmq4.WithID(zmq4.SocketIdentity(s.id)))
+	defer stdin.Close()
+	if p.Stdin == 0 {
+		return errors.New("missing Ark input port")
+	}
+	if err := stdin.Dial(endpoint(p.Stdin)); err != nil {
+		return err
+	}
 	if err := d.shell.Dial(endpoint(p.Shell)); err != nil {
 		return err
+	}
+	if shared {
+		if err := s.subscribeConsole(boot, events, d.shell, p.IOPub); err != nil {
+			return err
+		}
 	}
 	if !stop() {
 		return context.DeadlineExceeded
@@ -475,9 +522,9 @@ func (s session) debug(ctx, boot context.Context, p ports, done <-chan int) erro
 	// Independent readers keep terminate available even if R is busy.
 	requests := make(chan dapMessage)
 	incoming := make(chan message)
-	failures := make(chan error, 4)
+	failures := make(chan error, 5)
 	go func() {
-		in := bufio.NewReader(os.Stdin)
+		in := bufio.NewReader(input)
 		for {
 			req, err := readDAP(in)
 			if errors.Is(err, io.EOF) {
@@ -495,7 +542,7 @@ func (s session) debug(ctx, boot context.Context, p ports, done <-chan int) erro
 			}
 		}
 	}()
-	sockets := []zmq4.Socket{events, d.control, d.shell}
+	sockets := []zmq4.Socket{events, d.control, d.shell, stdin}
 	readers := len(sockets)
 	for _, sock := range sockets {
 		go func() {
@@ -510,6 +557,13 @@ func (s session) debug(ctx, boot context.Context, p ports, done <-chan int) erro
 				case <-ctx.Done():
 					return
 				}
+			}
+		}()
+	}
+	if shared {
+		defer func() {
+			if err := d.detachConsole(ctx, incoming, failures); err != nil {
+				retErr = errors.Join(retErr, err)
 			}
 		}()
 	}

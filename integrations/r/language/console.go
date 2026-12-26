@@ -112,6 +112,12 @@ func (s session) console(ctx, boot context.Context, p ports, dir, passwordTag st
 		if err != nil || req.ID == 0 {
 			return err
 		}
+		if req.Op == "arkDebug" {
+			if err := c.runDebug(ctx, req.ID, p); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := c.exchange(ctx, req); err != nil {
 			return err
 		}
@@ -135,7 +141,7 @@ func (c *console) nextRequest(ctx context.Context) (consoleRequest, error) {
 			return consoleRequest{}, err
 		case <-c.incoming: // Ignore status from the attached language service.
 		case req := <-c.requests:
-			if req.Op != "arkInterrupt" && req.Op != "arkInputReply" {
+			if req.Op != "arkInterrupt" && req.Op != "arkInputReply" && req.Op != "arkDebugInput" && req.Op != "arkDebugEnd" {
 				return req, nil // A closed stdin returns the zero ID.
 			}
 		}

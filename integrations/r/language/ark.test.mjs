@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -163,15 +164,15 @@ test("Ark serves a real R document over stdio", { timeout: 30_000 }, async (t) =
 
 // IOPub events may race their control replies. Wait for the requested DAP
 // message without losing an earlier stop, breakpoint verification or output.
-async function debugScript(t, code, { conditionInfo = false } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "openide-ark-dap-"));
+async function debugScript(t, code, { conditionInfo = false, live } = {}) {
+  const root = live?.root ?? mkdtempSync(join(tmpdir(), "openide-ark-dap-"));
   const state = join(root, "state");
   const program = join(root, process.platform === "win32" ? "分析 ' sample.R" : '分析 "sample" \' study.R');
   writeFileSync(program, code);
   const env = { ...process.env };
   if (conditionInfo) env.OPENIDE_ARK_EXCEPTION_INFO = "1";
   else delete env.OPENIDE_ARK_EXCEPTION_INFO;
-  const { send, inbox, waitForClose } = startAdapter(t, root, ["--dap", state], env);
+  const { send, inbox, waitForClose } = live ? live.debug() : startAdapter(t, root, ["--dap", state], env);
   let seq = 0, received = 0;
   const pending = [];
   const output = { stdout: "", stderr: "" };
@@ -207,7 +208,15 @@ async function debugScript(t, code, { conditionInfo = false } = {}) {
   assert.ok(capabilities.supportsConfigurationDoneRequest);
   assert.ok(capabilities.supportsTerminateRequest);
   assert.equal(capabilities.supportsRestartRequest, false);
-  assert.deepEqual(readdirSync(state), []);
+  if (!live) assert.deepEqual(readdirSync(state), []);
+  async function detached() {
+    if (live) {
+      assert.ok((await inbox.next()).done, "expected the console to acknowledge detachment");
+    } else {
+      assert.deepEqual(await waitForClose(5000), [0, null]);
+      assert.deepEqual(readdirSync(state), []);
+    }
+  }
   const launch = async (line, filters) => {
     await request("launch", { program, cwd: root });
     await event("initialized");
@@ -223,15 +232,14 @@ async function debugScript(t, code, { conditionInfo = false } = {}) {
   const finish = async (exitCode) => {
     assert.equal((await event("exited")).exitCode, exitCode);
     await event("terminated");
-    assert.deepEqual(await waitForClose(5000), [0, null]);
-    assert.deepEqual(readdirSync(state), []);
+    await detached();
   };
   const waitForStdout = async marker => {
     if (!output.stdout.includes(marker)) {
       await receive(m => m.event === "output" && output.stdout.includes(marker), marker);
     }
   };
-  return { event, request, launch, finish, output, program, root, capabilities, waitForStdout };
+  return { event, request, launch, finish, detached, output, program, root, capabilities, waitForStdout };
 }
 
 test("DAP steps through a real R script, inspects locals and watches, and flushes output", { timeout: 60000 }, async t => {
@@ -543,6 +551,128 @@ test("DAP rejects invalid targets and can terminate a paused script", { timeout:
   await request("terminate");
   await finish(0);
   assert.doesNotMatch(output.stdout, /should never execute/);
+});
+
+// DAP is an exclusive dialogue on the private console pipes. Fragment
+// requests inside a header to exercise streaming in both directions.
+function debugConsole(t) {
+  const root = mkdtempSync(join(tmpdir(), "openide-console-dap-"));
+  const dir = join(root, "session");
+  mkdirSync(dir, { mode: 0o700 });
+  writeFileSync(join(dir, "session.R"), readFileSync(new URL("../session/session.R", import.meta.url)));
+  const { proc, waitForClose } = startAdapter(t, root, ["--session", dir], {
+    ...process.env, OPENIDE_REPLY_PREFIX: "tag:", OPENIDE_ARK_ATTACH: "",
+  });
+  const lines = createInterface({ input: proc.stdout })[Symbol.asyncIterator]();
+  let id = 0;
+  function write(data) {
+    proc.stdin.write(JSON.stringify({ id, ...data }) + "\n");
+  }
+  async function read() {
+    for (;;) {
+      const { done, value } = await lines.next();
+      assert.ok(!done, "unexpected console shutdown");
+      if (!value) continue;
+      assert.ok(value.startsWith("tag:"));
+      const frame = JSON.parse(value.slice(4));
+      assert.equal(frame.id, id);
+      return frame;
+    }
+  }
+  async function call(op, code) {
+    ++id;
+    write({ op, code });
+    const frame = await read();
+    assert.equal(frame.ok, true, frame.error);
+    return frame.output;
+  }
+  function debug() {
+    ++id;
+    write({ op: "arkDebug" });
+    async function* data() {
+      for (;;) {
+        const m = await read();
+        if (!m.debug) {
+          assert.equal(m.ok, true, "console debugger did not detach");
+          return;
+        }
+        yield Buffer.from(m.debug, "base64");
+      }
+    }
+    const inbox = messages(data());
+    const send = msg => {
+      const body = JSON.stringify(msg);
+      const packet = Buffer.from(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+      for (const part of [packet.subarray(0, 3), packet.subarray(3)]) {
+        write({ op: "arkDebugInput", debug: part.toString("base64") });
+      }
+    };
+    return { send, inbox };
+  }
+  return { root, call, debug, waitForClose, eof: () => write({ op: "arkDebugEnd" }) };
+}
+
+test("DAP in an interactive Ark console retains its PID and drops old breakpoints", { timeout: 90000 }, async t => {
+  const live = debugConsole(t);
+  await live.call("start");
+  const run = code => live.call("execute", code);
+  const pid = await run("stopifnot(interactive()); secret_1 <- 41L; setwd(tempdir()); here <- getwd(); cat(Sys.getpid())");
+  assert.match(pid, /^\d+$/);
+  const code = [
+    "compute <- function(x) {",
+    "  localValue <- x + 1",
+    "  cat(localValue)",
+    "  localValue",
+    "}",
+    "answer <- compute(secret_1)",
+  ].join("\n");
+  const first = await debugScript(t, code, { live });
+  await first.launch(3, ["warning"]);
+  await first.event("stopped");
+  const { stackFrames } = await first.request("stackTrace", { threadId: 1 });
+  assert.equal(stackFrames[0].line, 3);
+  const evaluated = await first.request("evaluate", { expression: "localValue", frameId: stackFrames[0].id, context: "watch" });
+  assert.equal(evaluated.result, "42");
+  await first.request("continue", { threadId: 1 });
+  await first.finish(0);
+  assert.equal(await run("stopifnot(getwd() == here, answer == 42); cat(Sys.getpid())"), pid);
+  // Same bytes and path. A lingering breakpoint would interrupt execution.
+  const again = await debugScript(t, code, { live });
+  await again.launch();
+  await again.finish(0);
+  assert.match(again.output.stdout, /42/);
+  const condition = await debugScript(t, "warning('no stale filter')", { live });
+  await condition.launch();
+  await condition.finish(0);
+  for (const action of ["terminate", "disconnect", "eof", "running"]) {
+    const step = action === "running" ? 'cat("ready"); Sys.sleep(120)' : "browser()";
+    const d = await debugScript(t, "finished <- FALSE\n" + step + "\nfinished <- TRUE", { live });
+    await d.launch();
+    if (action === "running") await d.waitForStdout("ready");
+    else await d.event("stopped");
+    if (action === "eof") {
+      live.eof();
+      await d.detached();
+    } else {
+      await d.request(action === "running" ? "terminate" : action);
+      await d.finish(0);
+    }
+    assert.equal(await run("stopifnot(!finished, getwd() == here); cat(Sys.getpid())"), pid);
+  }
+  const error = await debugScript(t, "stop('user error')", { live });
+  await error.launch();
+  await error.finish(1);
+  assert.equal(await run("stopifnot(secret_1 == 41, answer == 42); cat(Sys.getpid())"), pid);
+  await live.call("stop");
+  assert.deepEqual(await live.waitForClose(5000), [0, null]);
+});
+
+test("DAP interrupts unexpected R input without printing the prompt", { timeout: 45000 }, async t => {
+  const { launch, finish, output } = await debugScript(t, 'readline("private prompt")\ncat("past input")\n');
+  await launch();
+  await finish(1);
+  assert.match(output.stderr, /Interactive input is not available/);
+  assert.doesNotMatch(output.stdout + output.stderr, /private prompt|past input/);
 });
 
 test("DAP preserves final stdout and reports R evaluation errors and nonzero exit status", { timeout: 45000 }, async t => {

@@ -86,9 +86,10 @@ func run(ctx context.Context) error {
 	}
 	defer os.Remove(file)
 	// Ark exposes signed debug_request messages only in notebook mode.
-	// Each debugger gets its own kernel, independent of the LSP and console.
+	// --interactive keeps console input semantics in both modes. An
+	// explicitly shared debugger borrows the existing console kernel.
 	mode := "console"
-	if debug {
+	if debug || console {
 		mode = "notebook"
 	}
 	cmd := exec.Command(ark, "--connection_file", file, "--session-mode", mode,
@@ -123,7 +124,7 @@ func run(ctx context.Context) error {
 	}
 	_ = os.Remove(file)
 	if debug {
-		return s.debug(ctx, boot, p, done)
+		return s.debug(ctx, boot, p, done, os.Stdin, os.Stdout, false)
 	}
 	if console {
 		// The registration reply is queued asynchronously. Keep its socket

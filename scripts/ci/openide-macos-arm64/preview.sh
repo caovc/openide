@@ -168,6 +168,11 @@ if [[ "$phase" != desktop && "$phase" != compile ]]; then
     fi
     grep -q '^--- PASS: TestConsoleArkReattachIntegration ' "$work/reattach.log"
     env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_library" \
+        node --test --test-reporter=tap --test-name-pattern='DAP (in an interactive Ark console|interrupts unexpected R input)' \
+        integrations/r/language/ark.test.mjs | tee "$work/console-debug.log"
+    grep -Eq '^ok [0-9]+ - DAP in an interactive Ark console' "$work/console-debug.log"
+    grep -Eq '^ok [0-9]+ - DAP interrupts unexpected R input' "$work/console-debug.log"
+    env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_library" \
         node --test --test-reporter=tap --test-name-pattern='Ark (sends only Shiny|publishes the active merged sink|askpass requests masked input)|console truncation keeps' integrations/r/session/session.test.mjs \
         | tee "$work/opener.log"
     grep -Eq '^ok [0-9]+ - Ark sends only Shiny.*settings$' "$work/opener.log"

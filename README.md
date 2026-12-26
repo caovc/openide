@@ -155,7 +155,7 @@ Install the [ACP plugin](./integrations/agents/README.md) and start or resume a 
 
 ### Plugin packages
 
-The desktop installer seeds Ark on first launch. It updates its own unmodified, enabled plugin to compatible patch releases. Manual installations, disabled or removed plugins and competing R providers take precedence. The interactive console requires the verified plugin shipped with this build (0.2.11). When upgrading a manual installation, use the matching ZIP from the same package. The development launcher above embeds the plugin and needs Node.js 20+, curl and the platform archive utilities.
+The desktop installer seeds Ark on first launch. It updates its own unmodified, enabled plugin to compatible patch releases. Manual installations, disabled or removed plugins and competing R providers take precedence. The interactive console requires the verified plugin shipped with this build (0.2.12). When upgrading a manual installation, use the matching ZIP from the same package. The development launcher above embeds the plugin and needs Node.js 20+, curl and the platform archive utilities.
 
 Build the plugins you need from the repository root. Use Node.js 22+ for the first two packaging scripts. Packaging the R plugin requires curl and either zip/unzip on Unix or tar.exe on Windows. The SAS build also requires the .NET 10 SDK. On Linux x86_64, run `bash scripts/openide/setup-cloud-dotnet.sh` and then `source .artifacts/integrations/dotnet/activate.sh` for the build SDK. In **Settings → Plugins**, choose **Install from Disk** and select the corresponding ZIP file under `.artifacts/integrations/`.
 
