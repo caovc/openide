@@ -208,19 +208,47 @@ func (a *App) sciencePlotSizeProblem(p *project, source string, format sciencePl
 
 func (v *scienceViewers) plotExportCaption(lang i18n.Language, d *sciencePlotDialog) string {
 	spec := d.spec
-	if d.format == plotPDF && slices.Contains(v.wholePointPDFs, filepath.Base(d.source)) {
-		// The SVG converter rounds to the nearest whole PDF point. Keep
-		// this consistent with write_grid_pdf, including half points.
-		if w, h, ok := sciencePlotPageInches(spec.Width, spec.Height, spec.DPI); ok {
-			return i18n.SharedFormat(lang, "desktop.science.viewer.wholePointPDF", map[string]string{
-				"width": strconv.Itoa(int(72*w + 0.5)), "height": strconv.Itoa(int(72*h + 0.5)),
-			})
-		}
+	if w, h, ok := v.plotPDFPoints(d); ok {
+		return i18n.SharedFormat(lang, "desktop.science.viewer.wholePointPDF", map[string]string{
+			"width": strconv.Itoa(w), "height": strconv.Itoa(h),
+		})
 	}
 	return i18n.SharedFormat(lang, "desktop.science.viewer.exportPreview", map[string]string{
 		"width": strconv.Itoa(spec.Width), "height": strconv.Itoa(spec.Height), "dpi": strconv.Itoa(spec.DPI),
 		"widthIn": plotInches(spec.Width, spec.DPI), "heightIn": plotInches(spec.Height, spec.DPI),
 	})
+}
+
+// The SVG converter accepts whole PDF points. Round halves as in write_grid_pdf.
+func (v *scienceViewers) plotPDFPoints(d *sciencePlotDialog) (int, int, bool) {
+	if d.format != plotPDF || !slices.Contains(v.wholePointPDFs, filepath.Base(d.source)) {
+		return 0, 0, false
+	}
+	w, h, ok := sciencePlotPageInches(d.spec.Width, d.spec.Height, d.spec.DPI)
+	return int(72*w + 0.5), int(72*h + 0.5), ok
+}
+
+// A cached SVG retains its viewBox. The browser and librsvg center it
+// without distortion if a new paper size has a different aspect ratio.
+// A base display list, on the other hand, is drawn onto the new device.
+func (v *scienceViewers) plotPreviewFrame(d *sciencePlotDialog) (pw, ph, iw, ih int) {
+	s := d.spec
+	w, h := s.Width, s.Height
+	name := filepath.Base(d.source)
+	fit := false
+	if x, y, rounded := v.plotPDFPoints(d); rounded {
+		w, h, fit = x, y, true
+	} else if d.format == plotSVG {
+		formats := v.vectorPlots[name]
+		fit = slices.Contains(v.wholePointPDFs, name) ||
+			slices.Contains(formats, "svg") && !slices.Contains(formats, "pdf")
+	}
+	pw, ph = sciencePlotPreviewBox(w, h, 360, 200)
+	iw, ih = pw, ph
+	if fit && s.OrigW > 0 && s.OrigH > 0 {
+		iw, ih = sciencePlotPreviewBox(s.OrigW, s.OrigH, pw, ph)
+	}
+	return
 }
 
 func (d *sciencePlotDialog) fieldsValid() bool {
@@ -372,10 +400,17 @@ func (a *App) drawSciencePlotExportBody(c ui.C, p *project, d *sciencePlotDialog
 				}
 			}
 		})
-		pw, ph := sciencePlotPreviewBox(d.spec.Width, d.spec.Height, 360, 200)
+		pw, ph, iw, ih := p.science.plotPreviewFrame(d)
 		if len(d.preview.Pix) > 0 && pw > 0 && ph > 0 {
 			ui.Row(c.Part("preview")).FillWidth().Center().Children(func() {
-				ui.Image(c, d.preview).Size(float32(pw), float32(ph))
+				if pw == iw && ph == ih {
+					ui.Image(c, d.preview).Size(float32(iw), float32(ih))
+					return
+				}
+				// Use the same white paper as the captured R preview in both themes.
+				ui.Row(c.Part("page")).Size(float32(pw), float32(ph)).Center().Background(gfx.RGB24(0xffffff)).Children(func() {
+					ui.Image(c, d.preview).Size(float32(iw), float32(ih))
+				})
 			})
 		}
 		if d.spec.Width > 0 && d.spec.Height > 0 && d.spec.DPI > 0 {

@@ -697,6 +697,30 @@ func TestSciencePlotPDFCaption(t *testing.T) {
 	}
 }
 
+func TestSciencePlotPreviewPaper(t *testing.T) {
+	v := &scienceViewers{}
+	v.updatePlotVectors(&datasession.Response{
+		VectorPlots:    map[string][]string{"plot.png": {"svg", "pdf"}, "legacy.png": {"svg"}, "base.png": {"pdf", "svg"}},
+		WholePointPDFs: []string{"plot.png"},
+	})
+	for _, tc := range []struct {
+		file   string
+		format sciencePlotFormat
+		fit    bool
+	}{
+		{"plot.png", plotPDF, true}, {"plot.png", plotSVG, true}, {"legacy.png", plotSVG, true},
+		{"plot.png", plotJPEG, false}, {"base.png", plotPDF, false}, {"base.png", plotSVG, false},
+	} {
+		d := &sciencePlotDialog{source: tc.file, format: tc.format, spec: sciencePlotSpec{
+			OrigW: 1080, OrigH: 720, Width: 827, Height: 1169, DPI: 100,
+		}}
+		pw, ph, iw, ih := v.plotPreviewFrame(d)
+		if pw != 141 || ph != 200 || iw != pw || tc.fit && ih != 94 || !tc.fit && ih != ph {
+			t.Fatalf("%s as %s: paper %dx%d, image %dx%d", tc.file, tc.format, pw, ph, iw, ih)
+		}
+	}
+}
+
 func TestSciencePlotGGPlotDialogWithR(t *testing.T) {
 	if os.Getenv("OPENIDE_TEST_R") != "1" {
 		t.Skip("set OPENIDE_TEST_R=1 to export a ggplot2 PDF")
