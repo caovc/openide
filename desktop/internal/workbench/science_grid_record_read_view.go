@@ -102,7 +102,20 @@ func (a *App) gridRecordValue(c ui.C, g *scienceGrid, field gridRecordField, sub
 		hint = i18n.Shared(lang, "desktop.science.grid.recordRead.summaryHint")
 	}
 	ui.Row(c.Part("fetch")).FillWidth().Height(32).PadX(8).Items(ui.Center).Children(func() {
-		clicked := ui.Button(c.Part("read"), label).Outline().Small().Icon(icons.Search).Disabled(disabled).Tooltip(hint).Clicked()
+		button := ui.Button(c.Part("read"), label).Outline().Small().Disabled(disabled).Tooltip(hint)
+		if g.viewport > 0 && g.viewport < 245 {
+			button.FillWidth().MinWidth(0).Children(func() {
+				caption := label
+				if !field.Column.Nested {
+					caption = i18n.Shared(lang, "desktop.science.grid.recordRead.loadCompact")
+				}
+				ui.Icon(c, icons.Search).Size(14, 14).Shrink(0)
+				ui.Text(c, caption).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
+			})
+		} else {
+			button.Icon(icons.Search)
+		}
+		clicked := button.Clicked()
 		if disabled || !clicked && !submitted {
 			return
 		}

@@ -84,6 +84,10 @@ func TestScienceGridRecordSearchCatalog(t *testing.T) {
 			if !g.detail.fields.HasFocus() || !g.detail.outside || g.detail.outsideNumber != 65 || len(f.sent) != 2 {
 				t.Fatal("the first Enter must select and focus the off-window result without reading it")
 			}
+			loadValue := gridScrollHit(t, d, i18n.Shared(tc.lang, "desktop.science.grid.recordRead.load"))
+			if loadValue.Bounds.X < 0 || loadValue.Bounds.Right() > float32(tc.width) {
+				t.Fatalf("read button clipped: %v", loadValue.Bounds)
+			}
 			recordSearchKey(t, d, gfx.KeyEnter)
 			if len(f.sent) != 3 || f.sent[2].Op != "table" || f.sent[2].Offset != 7 || f.sent[2].Limit != 1 ||
 				tc.sas && (len(f.sent[2].PinColumns) != 1 || f.sent[2].PinColumns[0].Column != 65) || !tc.sas && f.sent[2].ColumnOffset != 64 {

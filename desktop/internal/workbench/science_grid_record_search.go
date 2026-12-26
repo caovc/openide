@@ -16,7 +16,11 @@ func (a *App) recordSearch(c ui.C, g *scienceGrid, busy bool, send func(datasess
 	search := i18n.Shared(lang, "desktop.science.grid.record.search")
 	hint := search
 	if g.catalog.columns != nil {
-		hint = i18n.SharedFormat(lang, "desktop.science.grid.catalog.all", map[string]string{"total": strconv.Itoa(g.page.TotalColumns)})
+		if d.hintColumns != g.page.TotalColumns || d.hintLanguage != lang {
+			d.catalogHint = i18n.SharedFormat(lang, "desktop.science.grid.catalog.all", map[string]string{"total": strconv.Itoa(g.page.TotalColumns)})
+			d.hintColumns, d.hintLanguage = g.page.TotalColumns, lang
+		}
+		hint = d.catalogHint
 	}
 	choose := false
 	ui.Row(c).FillWidth().Height(28).Shrink(0).PadX(8).Items(ui.Center).Children(func() {

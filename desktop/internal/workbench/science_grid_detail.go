@@ -18,8 +18,12 @@ type gridDetail struct {
 	structures    map[[2]int]string
 	drillKinds    map[[2]int]string
 	fields        ui.ListState
+	revealField   bool
 	index         gridRecordIndex
 	search        ui.Field
+	catalogHint   string
+	hintColumns   int
+	hintLanguage  i18n.Language
 	row, column   int
 	originRow     int
 	originColumn  int
@@ -201,6 +205,21 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 			ui.Text(c, i18n.Shared(lang, "native.noMatches")).Pad(8).FillWidth().Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
 			return
 		}
+		share := float32(36)
+		if r := d.read; r != nil && r.verified && r.field.Nested {
+			// The heading, source position and drill action need more room
+			// than a scalar value. Keep the selected match in the shorter list.
+			share = 20
+			if r.resetScroll {
+				// ScrollIntoView uses the previous layout's viewport. Wait
+				// until the list has been measured at its reduced height.
+				d.revealField = true
+				c.Canvas().RequestFrame()
+			} else if d.revealField {
+				d.revealField = false
+				d.fields.ScrollIntoView(max(position, 0))
+			}
+		}
 		if d.index.resync {
 			d.fields.ScrollIntoView(max(position, 0))
 		}
@@ -218,7 +237,7 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 				icon, ink := a.scienceColumnIcon(field.Column)
 				ui.Icon(line.C, icon).Size(14, 14).Color(ink).Shrink(0)
 				ui.Text(line.C, strconv.Itoa(field.Number)).Shrink(0).Color(a.colors.Subtle)
-				ui.Text(line.C, recordColumnName(lang, field.Column, field.Number)).WidthPercent(40).Shrink(1).Ellipsis().EllipsisTooltip(true)
+				name := ui.Text(line.C, recordColumnName(lang, field.Column, field.Number)).Shrink(1).Ellipsis().EllipsisTooltip(true)
 				shownField := field
 				if r := d.read; field.Local == 0 && r != nil && r.verified && r.number == field.Number {
 					shownField.Loaded, shownField.Missing = true, r.value == nil
@@ -227,6 +246,13 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 					}
 				}
 				shown, subtle := recordFieldShown(lang, shownField)
+				if !shownField.Loaded && field.Local == 0 && g.viewport > 0 && g.viewport < 245 {
+					name.MinWidth(0).Grow(1)
+					box.Tooltip(shown)
+					ui.Icon(line.C, icons.Info).Size(14, 14).Color(a.colors.Subtle).Shrink(0)
+					return
+				}
+				name.WidthPercent(40)
 				if g.markWhitespace && !subtle {
 					shown = gridMarkedText(shownField.Value, g.missing)
 				}
@@ -240,7 +266,7 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 					text.Color(a.colors.Subtle)
 				}
 			})
-		}).Scrollbars().Label(i18n.Shared(lang, "desktop.scienceGrid.fields")).FillWidth().HeightPercent(36).MaxHeight(float32(24 * len(fields))).Shrink(1).MinHeight(0)
+		}).Scrollbars().Label(i18n.Shared(lang, "desktop.scienceGrid.fields")).FillWidth().HeightPercent(share).MaxHeight(float32(24 * len(fields))).Shrink(1).MinHeight(0)
 		// List.Select clamps to the count from the most recent declaration.
 		// Reconcile positions only after a new query or dictionary arrives.
 		if d.index.resync {

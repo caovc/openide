@@ -30,6 +30,7 @@ func TestVisualScienceGridRecordNested(t *testing.T) {
 		{"en", i18n.English, false, 920, 550},
 		{"zh", i18n.Chinese, true, 780, 500},
 		{"split", i18n.English, true, 300, 480},
+		{"multi", i18n.English, true, 300, 480},
 		{"compact", i18n.Chinese, false, 160, 540},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -42,7 +43,11 @@ func TestVisualScienceGridRecordNested(t *testing.T) {
 			t.Cleanup(w.Close)
 			d := w.Driver()
 			analysisPaint(t, d)
-			req := nestedRecordRequest(t, f, d)
+			request := nestedRecordRequest
+			if tc.name == "multi" {
+				request = nestedRecordMatches
+			}
+			req := request(t, f, d)
 			f.app.receiveScienceFor(f.app.project, req, nestedRecordReply(g, req), nil, f.tab)
 			if err := d.Move(1, 1); err != nil {
 				t.Fatal(err)

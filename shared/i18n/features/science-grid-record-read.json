@@ -9,6 +9,13 @@
       ]
     },
     {
+      "id": "desktop.science.grid.recordRead.loadCompact",
+      "description": "Short caption for reading a single off-window value in a narrow record view",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
       "id": "desktop.science.grid.recordRead.hint",
       "description": "The accepted row order, filters, current page and selection stay in place",
       "platforms": [
@@ -44,6 +51,7 @@
   "locales": {
     "en-US": {
       "desktop.science.grid.recordRead.load": "Load value for this record",
+      "desktop.science.grid.recordRead.loadCompact": "Load value",
       "desktop.science.grid.recordRead.hint": "Read the selected column for this record. Keep the current page, sort order and filters.",
       "desktop.science.grid.recordRead.scope": "Read separately · Row {row}, column {column}",
       "desktop.science.grid.recordRead.unverified": "Could not verify this record and column. Open the column in Column overview to inspect it.",
@@ -51,6 +59,7 @@
     },
     "zh-CN": {
       "desktop.science.grid.recordRead.load": "读取本条记录的值",
+      "desktop.science.grid.recordRead.loadCompact": "读取值",
       "desktop.science.grid.recordRead.hint": "读取当前记录所选列的值，保留当前页、排序和筛选。",
       "desktop.science.grid.recordRead.scope": "单独读取 · 第 {row} 行，第 {column} 列",
       "desktop.science.grid.recordRead.unverified": "无法核对记录和列。请在列概览中打开该列查看。",
