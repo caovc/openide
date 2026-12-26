@@ -44,9 +44,8 @@ func (g *scienceGrid) selectFindColumn() bool {
 	}
 	// startCells clears the live selection. Saved exports and Find anchors
 	// keep independent row lists, so the grid can reuse its key storage.
-	stride := gridFieldCount(g.page)
 	for r := range g.page.Rows {
-		bit := r*stride + column - 1
+		bit := f.resultBit(r, column)
 		if f.matches[bit/64]&(uint64(1)<<uint(bit%64)) != 0 {
 			g.selected.Add(r)
 		}

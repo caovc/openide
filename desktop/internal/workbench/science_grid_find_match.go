@@ -26,7 +26,7 @@ const (
 )
 
 type gridFindOptions struct {
-	matchCase, whole, regex bool
+	matchCase, whole, regex, columnOnly bool
 }
 
 type gridFindKey struct {
@@ -38,13 +38,17 @@ type gridFindKey struct {
 // mutable, so copy those once when opening Find. Removing a projection
 // closes the search before the view can reuse its result.
 type gridFindSource struct {
-	page  *datasession.Table
-	pins  []int
-	small bool
+	page        *datasession.Table
+	pins        []int
+	startColumn int // original one-based local field, independent of later matches
+	small       bool
 }
 
 func newGridFindSource(g *scienceGrid) gridFindSource {
 	s := gridFindSource{page: g.page, pins: slices.Clone(g.pinLocals)}
+	if g.active > 0 && g.active <= gridFieldCount(g.page) && (!g.projected(g.active) || g.columnShown(g.active)) {
+		s.startColumn = g.active
+	}
 	if len(s.page.Rows)*gridFieldCount(s.page) > gridFindLiveCells {
 		return s
 	}
@@ -119,12 +123,37 @@ func (s gridFindSource) scan(ctx context.Context, key gridFindKey, reuse []uint6
 		return result
 	}
 	columns := gridFieldCount(s.page)
-	words := (len(s.page.Rows)*columns + 63) / 64
+	size := len(s.page.Rows) * columns
+	if key.columnOnly {
+		if s.startColumn < 1 || s.startColumn > columns || s.startColumn > len(s.page.Columns) && !slices.Contains(s.pins, s.startColumn) {
+			return result
+		}
+		size = len(s.page.Rows)
+	}
+	words := (size + 63) / 64
 	if cap(reuse) < words {
 		result.matches = make([]uint64, words)
 	} else {
 		result.matches = reuse[:words]
 		clear(result.matches)
+	}
+	if key.columnOnly {
+		// One bit per loaded row. Do not scan or allocate space for
+		// neighboring columns, even if a preceding search visited them.
+		for r := range s.page.Rows {
+			if ctx.Err() != nil {
+				return gridFindResult{}
+			}
+			value, present := gridFieldValue(s.page, r, s.startColumn)
+			if present && value != nil && matcher.contains(*value) {
+				result.matches[r/64] |= uint64(1) << uint(r%64)
+				result.total++
+			}
+		}
+		if ctx.Err() != nil {
+			return gridFindResult{}
+		}
+		return result
 	}
 	for row, values := range s.page.Rows {
 		for col, value := range values[:min(len(values), len(s.page.Columns))] {

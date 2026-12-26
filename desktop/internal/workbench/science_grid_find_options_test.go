@@ -123,7 +123,7 @@ func TestScienceGridFindOptions(t *testing.T) {
 
 func TestScienceGridFindCancellation(t *testing.T) {
 	const lang = i18n.Chinese
-	for _, action := range []string{"replace", "close", "clear"} {
+	for _, action := range []string{"replace", "close", "clear", "scope"} {
 		t.Run(action, func(t *testing.T) {
 			g, cfg := gridFindPage(t, lang, false, 400, 650)
 			d, err := app.NewDriver(cfg, nil)
@@ -140,7 +140,7 @@ func TestScienceGridFindCancellation(t *testing.T) {
 			}
 			started, stopped := make(chan struct{}), make(chan struct{})
 			g.find.effect = ui.NewEffectKeyed(func(ctx context.Context, key gridFindKey) (gridFindResult, error) {
-				if key.query == "pending" {
+				if key.query == "pending" || key.columnOnly {
 					return source.search(ctx, key)
 				}
 				close(started)
@@ -164,6 +164,8 @@ func TestScienceGridFindCancellation(t *testing.T) {
 				t.Fatal("pending search exposed a partial selection")
 			}
 			switch action {
+			case "scope":
+				gridFindClick(t, d, i18n.Shared(lang, "desktop.science.grid.find.startOnly"))
 			case "replace":
 				g.find.field.SetText("pending")
 			case "close":
@@ -180,7 +182,12 @@ func TestScienceGridFindCancellation(t *testing.T) {
 				t.Fatal("obsolete search was not canceled")
 			}
 			analysisPaint(t, d)
-			if action == "replace" {
+			if action == "scope" {
+				awaitGridFind(t, d, g)
+				if g.find.total != 0 || !g.find.key.columnOnly || g.find.startColumn != 2 || g.currentRow() != 3 || g.active != 2 {
+					t.Fatal("previous all-column search replaced a scoped result")
+				}
+			} else if action == "replace" {
 				awaitGridFind(t, d, g)
 				if g.find.total != 1 || g.currentRow() != 399 || g.active != 5 || g.find.key.query != "pending" {
 					t.Fatal("obsolete result replaced the latest one")

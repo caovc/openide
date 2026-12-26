@@ -62,10 +62,43 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 		id := ui.ID(c.Part("find-cell"))
 		stacked := !c.AtLeast(ui.Width(520))
 		compact := !c.AtLeast(ui.Width(240))
+		if f.startHint == "" || f.lang != lang {
+			f.labels(lang)
+		}
+		scope := func() string {
+			if f.options.columnOnly {
+				return f.startScope
+			}
+			return i18n.Shared(lang, "desktop.science.grid.find.scope")
+		}
+		startColumn := func() {
+			label := i18n.Shared(lang, "desktop.science.grid.find.startOnly")
+			width := float32(max(26, len(f.startMark)*8+8))
+			button := ui.Toggle(c.Part("start-column"), &f.options.columnOnly, label).Small().Size(width, shellHideSize).Shrink(0).Pad(0).Tooltip(f.startHint).Disabled(f.startColumn == 0)
+			if button.Changed() {
+				c.Canvas().RequestFocusOnce(id)
+			}
+			if f.options.columnOnly {
+				button = button.Background(a.colors.Selection).Border(1, a.colors.Accent)
+			}
+			button.Children(func() {
+				if f.startColumn == 0 {
+					ui.Icon(c, icons.Columns2).Size(14, 14)
+				} else {
+					caption := ui.Text(c, f.startMark).Mono().FontSize(a.theme.Metrics.FontSizeS)
+					if f.options.columnOnly {
+						caption.Bold()
+					}
+				}
+			})
+		}
 		field := func() {
 			label := i18n.Shared(lang, "desktop.science.grid.find.input")
 			entry := ui.TextField(c, f.field, label, label, ui.WithID(id)).MinWidth(0).Grow(1).Basis(0).
 				Tooltip(i18n.Shared(lang, "desktop.science.grid.find.scopeHint")).OnKey(g.findKey)
+			if f.options.columnOnly {
+				entry.Tooltip(f.startHint)
+			}
 			if f.field.Text() != "" && entry.Action(icons.X, i18n.Shared(lang, "desktop.science.grid.find.clear")).ActionClicked() {
 				f.field.SetText("")
 				f.focus = true
@@ -97,6 +130,9 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 			toggle("match-case", caseLabel, i18n.Shared(lang, "desktop.science.grid.find.caseMark"), caseLabel, &f.options.matchCase)
 			toggle("whole-cell", wholeLabel, i18n.Shared(lang, "desktop.science.grid.find.cellMark"), wholeLabel, &f.options.whole)
 			toggle("regex", i18n.Shared(lang, "desktop.editorFind.regex"), i18n.Shared(lang, "desktop.science.grid.find.regexMark"), regexHint, &f.options.regex)
+			if !compact {
+				startColumn()
+			}
 			g.updateFind()
 			if f.pending {
 				ui.Effect(c, f.effect, f.key)
@@ -121,11 +157,11 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 				color = a.colors.Warning
 			}
 			ui.Text(c, f.count).Color(color).FontSize(a.theme.Metrics.FontSizeS).MinWidth(0).MaxWidth(108).Shrink(1).Ellipsis().EllipsisTooltip(true).
-				HitWith(ui.ID(c.Part("result-count")), f.count, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Live: gfx.LivePolite, Value: f.location, Description: i18n.Shared(lang, "desktop.science.grid.find.scope")})
+				HitWith(ui.ID(c.Part("result-count")), f.count, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Live: gfx.LivePolite, Value: f.location, Description: scope()})
 		}
 		controls := func() {
 			if f.location == "" || c.AtLeast(ui.Width(820)) {
-				ui.Text(c, i18n.Shared(lang, "desktop.science.grid.find.scope")).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).
+				ui.Text(c, scope()).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).
 					Shrink(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
 			}
 			if f.location != "" {
@@ -173,7 +209,7 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 		}
 		switch {
 		case compact:
-			line().Children(field)
+			line().Children(func() { field(); startColumn() })
 			line().Height(shellHideSize + 3).Children(func() { modes(); ui.Spacer(c); count() })
 			navigation := line().Height(shellHideSize + 3).Justify(ui.End)
 			if !c.AtLeast(ui.Width(190)) {

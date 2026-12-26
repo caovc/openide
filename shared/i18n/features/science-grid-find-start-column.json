@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {"id": "desktop.science.grid.find.startOnly", "description": "Limit grid search to the field active before Find opened", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.find.startHint", "description": "Absolute field number and name of the column available to search", "platforms": ["desktop"], "parameters": {"column": "string", "field": "string"}},
+    {"id": "desktop.science.grid.find.startScope", "description": "Visible scope and screen reader description of the count", "platforms": ["desktop"], "parameters": {"column": "string"}},
+    {"id": "desktop.science.grid.find.noColumn", "description": "Explain how to enable a column-specific search", "platforms": ["desktop"]}
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.find.startOnly": "Search the starting column only",
+      "desktop.science.grid.find.startHint": "Search only loaded cells in column #{column} ({field}).",
+      "desktop.science.grid.find.startScope": "Loaded cells in #{column}",
+      "desktop.science.grid.find.noColumn": "Select a cell before opening Find to search one column."
+    },
+    "zh-CN": {
+      "desktop.science.grid.find.startOnly": "仅查找起始列",
+      "desktop.science.grid.find.startHint": "只查找第 {column} 列（{field}）已加载的单元格。",
+      "desktop.science.grid.find.startScope": "第 {column} 列已加载的单元格",
+      "desktop.science.grid.find.noColumn": "打开查找前先选中单元格，即可只查找这一列。"
+    }
+  }
+}

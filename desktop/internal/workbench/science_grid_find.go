@@ -23,21 +23,22 @@ type gridFind struct {
 // so pointers into it cannot retain the page, match bitmap or selection.
 type gridFindSession struct {
 	gridFindSource
-	options              gridFindOptions
-	key                  gridFindKey
-	effect               *ui.EffectState[gridFindResult, gridFindKey]
-	pending              bool
-	problem              gridFindProblem
-	field                *ui.Field
-	focus                bool
-	matches              []uint64
-	cell, current, total int
-	reveal               int // temporarily show a hidden local column
-	lang                 i18n.Language
-	count, location      string
-	compactLocation      string
-	selectionHint        string
-	before               gridFindAnchor
+	options                          gridFindOptions
+	key                              gridFindKey
+	effect                           *ui.EffectState[gridFindResult, gridFindKey]
+	pending                          bool
+	problem                          gridFindProblem
+	field                            *ui.Field
+	focus                            bool
+	matches                          []uint64
+	cell, current, total             int
+	reveal                           int // temporarily show a hidden local column
+	lang                             i18n.Language
+	count, location                  string
+	compactLocation                  string
+	selectionHint                    string
+	startHint, startMark, startScope string
+	before                           gridFindAnchor
 }
 
 // Preserve the native Shift anchor as well as disjoint rows and cell ranges.
@@ -114,7 +115,7 @@ func (g *scienceGrid) updateFind() {
 	}
 	key := gridFindKey{query: f.field.Text(), gridFindOptions: f.options}
 	if f.key == key {
-		if f.lang != g.language {
+		if f.lang != g.language || f.startHint == "" {
 			f.labels(g.language)
 		}
 		return
@@ -240,7 +241,10 @@ func (g *scienceGrid) findHit(row, column int) (matched, current bool) {
 	if !f.open || f.gridFindSession == nil || f.page != g.page || g.stale || f.total == 0 || row < 0 || row >= len(f.page.Rows) || column < 1 || column > gridFieldCount(f.page) {
 		return false, false
 	}
-	i := row*gridFieldCount(f.page) + column - 1
+	i := f.resultBit(row, column)
+	if i < 0 {
+		return false, false
+	}
 	return f.matches[i/64]&(uint64(1)<<uint(i%64)) != 0, i == f.cell
 }
 
@@ -312,12 +316,38 @@ func (g *scienceGrid) moveFind(back bool) {
 	f.labels(g.language)
 }
 
+// The active key describes the completed bitmap. The draft option may
+// already have changed while an IME is still composing text.
+func (f *gridFindSession) resultBit(row, column int) int {
+	if f.key.columnOnly {
+		if column != f.startColumn {
+			return -1
+		}
+		return row
+	}
+	return row*gridFieldCount(f.page) + column - 1
+}
+
 func (f *gridFindSession) position() (int, int) {
+	if f.key.columnOnly {
+		return f.cell, f.startColumn
+	}
 	n := gridFieldCount(f.page)
 	return f.cell / n, f.cell%n + 1
 }
 
 func (f *gridFindSession) labels(lang i18n.Language) {
+	if f.lang != lang || f.startHint == "" {
+		if col := f.startColumn; col > 0 {
+			number := gridFieldNumber(f.page, col)
+			name := gridText(recordColumnName(lang, gridField(f.page, col), number))
+			f.startMark = "#" + strconv.Itoa(number)
+			f.startHint = i18n.SharedFormat(lang, "desktop.science.grid.find.startHint", map[string]string{"column": strconv.Itoa(number), "field": name})
+			f.startScope = i18n.SharedFormat(lang, "desktop.science.grid.find.startScope", map[string]string{"column": strconv.Itoa(number)})
+		} else {
+			f.startHint = i18n.Shared(lang, "desktop.science.grid.find.noColumn")
+		}
+	}
 	f.lang, f.count, f.location, f.compactLocation = lang, "", "", ""
 	f.selectionHint = ""
 	if f.pending {
