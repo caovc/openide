@@ -99,6 +99,9 @@ func (w *debugWatch) beginEdit(index int) {
 	} else {
 		w.edit.SetText(entry.expression)
 	}
+	// The same field edits every watch. Undo must stop at this entry's
+	// starting text, even when the previous edit was suspended or cancelled.
+	w.edit.GetEditor().ClearHistory()
 }
 
 // Keep typing in an R watch separate from registering executable code.
@@ -475,7 +478,11 @@ func (a *App) debugEvaluateField(c ui.C, p *project) {
 				if p.debug.pendingRExpression(entry) {
 					ui.Spinner(c).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset)
 				} else {
-					ui.Icon(c, icons.Variable).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset).Color(a.colors.Accent)
+					icon, tint := icons.Variable, a.colors.Accent
+					if session != nil && entry.typeName != "" && entry.failure == "" && entry.printed == nil {
+						icon, tint = a.debugRTypeIcon(entry.typeName)
+					}
+					ui.Icon(c, icon).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset).Color(tint)
 				}
 				a.debugWatchText(c, &p.debug, entry, true)
 				if entry.printed != nil {
@@ -587,8 +594,8 @@ func (a *App) debugWatchText(c ui.C, d *debugState, entry *debugWatchEntry, whol
 		debugRowText(ui.Wrap(c, entry.failure)).Grow(1).Shrink(1).Color(a.theme.Danger)
 	case entry.value != "" || entry.typeName != "":
 		debugRowText(ui.Text(c, "=")).Shrink(0).Color(a.colors.Subtle)
-		if entry.typeName != "" {
-			kind := debugRowText(ui.Text(c, "{"+entry.typeName+"}")).Shrink(0).Color(a.colors.Subtle)
+		if label := debugTypeCaption(entry.typeName, entry.value, rSession); label != "" {
+			kind := debugRowText(ui.Text(c, label)).Shrink(0).Color(a.colors.Subtle)
 			if rSession {
 				kind.MaxWidth(110).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
 			}
@@ -735,7 +742,11 @@ func (a *App) debugWatchView(c ui.C, p *project) {
 				} else if session != nil && entry.tree != nil {
 					a.debugWatchTreeToggle(c.Part("tree"), p, index)
 				} else {
-					ui.Icon(c, icons.Eye).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset).Color(a.colors.Subtle)
+					icon, tint := icons.Eye, a.colors.Subtle
+					if session != nil && entry.typeName != "" && entry.failure == "" {
+						icon, tint = a.debugRTypeIcon(entry.typeName)
+					}
+					ui.Icon(c, icon).Size(treelist.Icon, treelist.Icon).Shrink(0).MarginTop(debugIconInset).Color(tint)
 				}
 				status := func() {
 					debugRowText(ui.Text(c, i18n.Shared(a.language(), "desktop.science.debug.earlierWatch"))).

@@ -113,6 +113,31 @@ func TestDebugRWatchEditStaysOutOfLaterFrames(t *testing.T) {
 	}
 }
 
+func TestDebugRWatchDraftUndoStaysInOneEdit(t *testing.T) {
+	w := debugWatch{entries: []*debugWatchEntry{{expression: "first"}, {expression: "second"}}}
+	start := func(index int, want string) {
+		t.Helper()
+		w.beginEdit(index)
+		w.editExplicit = true
+		editor := w.edit.GetEditor()
+		if editor.Undo() || editor.Redo() || w.edit.Text() != want {
+			t.Fatalf("undo crossed into another edit: %q, want %q", w.edit.Text(), want)
+		}
+	}
+	start(0, "first")
+	w.edit.SetText("touch()")
+	start(1, "second")
+	w.edit.SetText("other()")
+	if !w.edit.GetEditor().Undo() || w.edit.Text() != "second" || !w.edit.GetEditor().Redo() || w.edit.Text() != "other()" {
+		t.Fatal("undo or redo inside the second edit stopped working")
+	}
+	start(0, "touch()")
+	w.endEdit()
+	start(1, "other()")
+	w.endEdit()
+	start(0, "first")
+}
+
 func TestDebugWatchEditBlurForOtherAdapters(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)
 	a, d := h.app, &p.debug

@@ -237,16 +237,19 @@ func (a *App) debugVariablesTree(c ui.C, p *project) {
 // debugVariableRow declares one variable as IntelliJ IDEA writes it, "name = {type} value", after
 // an icon that tells a value with children from a plain one. A scope is its name alone.
 func (a *App) debugVariableRow(c ui.C, p *project, row gfx.ID, node *debugVarNode) {
-	icon := icons.Variable
+	icon, tint := icons.Variable, a.colors.Subtle
+	r := p.debug.rWatchSession() != nil
 	switch {
 	case node.scope && node.resultOf != nil && node.resultOf.tree == node:
 		icon = icons.Eye
 	case node.scope:
 		icon = icons.Folder
+	case r && node.typeName != "":
+		icon, tint = a.debugRTypeIcon(node.typeName)
 	case node.ref > 0:
 		icon = icons.Braces
 	}
-	ui.Icon(c, icon).Size(treelist.Icon, treelist.Icon).Shrink(0).Color(a.colors.Subtle)
+	ui.Icon(c, icon).Size(treelist.Icon, treelist.Icon).Shrink(0).Color(tint)
 	local := (!node.scope || node.resultOf != nil) && p.debug.currentRFrame()
 	caption := node.name
 	if local {
@@ -273,8 +276,8 @@ func (a *App) debugVariableRow(c ui.C, p *project, row gfx.ID, node *debugVarNod
 		return
 	}
 	ui.Text(c, "=").Shrink(0).FontSize(12.5).Color(a.colors.Subtle)
-	if node.typeName != "" {
-		kind := ui.Text(c, "{"+node.typeName+"}").Shrink(0).FontSize(12.5).Color(a.colors.Subtle)
+	if label := debugTypeCaption(node.typeName, node.value, r); label != "" {
+		kind := ui.Text(c, label).Shrink(0).FontSize(12.5).Color(a.colors.Subtle)
 		if local {
 			kind.MaxWidth(100).MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
 		}

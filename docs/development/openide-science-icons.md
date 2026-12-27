@@ -300,7 +300,15 @@ icon_examples <- list(
 | DBG-10 | 静音断点 | `CircleSlash` | 临时切换断点启用状态，保留断点记录。 |
 | DBG-11 | 更多动作 | `EllipsisVertical` | 展开调试操作菜单。 |
 
-[调试控制](../../desktop/internal/workbench/debug_view.go) · [调试区](../../desktop/internal/workbench/debug_sections_view.go)
+**调试结果与对象类型**
+
+- **局部变量与子项**沿用[变量树](#变量树与对象操作)的类型图标和主题颜色。数据框用 `Sheet`（OBJ-01），列表用 `ListTree`（TYPE-10），活动绑定用 `Zap`（OBJ-12）。作用域用 `Folder`，监视结果的树根用 `Eye`。
+- **监视表达式**优先显示展开或收起箭头 `ChevronRight`、`ChevronDown`。普通结果显示[对象类型](#r-数据类型与对象)，没有类型时保留 `Eye`。
+- **表达式求值**显示结果类型，例如数值用 `Hash`（TYPE-01），逻辑值用 `ToggleLeft`（TYPE-03）。求值中显示进度，打印输出和无类型结果用 `Variable`。
+
+图标只使用 Ark 已返回的信息，不会为判断类型额外执行 R 表达式。若 Ark 只报告 `<integer>`，矩阵也会显示为整数。类型和值相同时，行内只显示一次，如 `model = <list>`。
+
+[调试控制](../../desktop/internal/workbench/debug_view.go) · [调试区](../../desktop/internal/workbench/debug_sections_view.go) · [调试类型](../../desktop/internal/workbench/science_debug_result_type.go) · [监视与求值](../../desktop/internal/workbench/debug_watch.go)
 
 ## 图表和 HTML 查看器
 
