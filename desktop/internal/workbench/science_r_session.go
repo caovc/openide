@@ -684,7 +684,7 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 	tables := scienceTables{open: away.openTables, recent: away.recent}
 	if !reply.AllowAutoRefresh {
 		tables.cancelGridRefresh()
-	} else if req.Op == "execute" && err == nil && reply.OK && !reply.Interrupted && p.trust.allowed() {
+	} else if gridRefreshTrigger(req) && err == nil && reply.OK && !reply.Interrupted && p.trust.allowed() {
 		// Only activation assigns a current generation and schedules reads.
 		defer tables.armRefreshes(client, 0, p.trust.revision)
 	}

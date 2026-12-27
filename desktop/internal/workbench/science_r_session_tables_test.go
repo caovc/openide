@@ -218,6 +218,50 @@ func TestScienceRSessionTableRefresh(t *testing.T) {
 	}
 }
 
+// Detach releases the console before its object snapshot returns. Switching
+// workspaces in that gap must never queue a read in the new interpreter.
+func TestScienceRSessionTableDebugRefresh(t *testing.T) {
+	h, s := scienceConsoleHarness(t)
+	a, p := h.app, h.app.project
+	t.Cleanup(func() { a.closeScience(p) })
+	client := datasession.New(p.ctx, &integrations.R, p.root)
+	s.client = client
+	tab := sessionTable(t, a, "shared")
+	h.redraw()
+	tab.grid.auto.set(true)
+	tab.markStale()
+	// An open grid blocks interactive switching during an RPC. Park it
+	// first, then inject the delayed reply into its own session record.
+	if !a.addScienceRSession(p, "") {
+		t.Fatal("could not park the original console")
+	}
+	s.rSessions[0].away.busy = true
+	other := sessionTable(t, a, "shared")
+	other.grid.auto.set(true)
+	other.markStale()
+	catalog := datasession.Request{Op: "objects", Silent: true}
+	reply := datasession.Response{OK: true, AllowAutoRefresh: true}
+	a.deliverScienceResult(p, client, catalog, reply, nil, nil)
+	if tab.grid.auto.pending != nil {
+		t.Fatal("an ordinary object lookup requested a table refresh")
+	}
+	catalog.AfterDebug = true
+	for _, ignored := range []datasession.Response{
+		{OK: true}, {AllowAutoRefresh: true}, {OK: true, AllowAutoRefresh: true, Interrupted: true},
+	} {
+		a.deliverScienceResult(p, client, catalog, ignored, nil, nil)
+		if tab.grid.auto.pending != nil {
+			t.Fatal("an unsuccessful or unapproved reply requested a table refresh")
+		}
+	}
+	a.deliverScienceResult(p, client, catalog, reply, nil, nil)
+	pending := tab.grid.auto.pending
+	if pending == nil || pending.sent || pending.timer != nil || other.grid.auto.pending != nil ||
+		a.currentGridRefresh(p, tab, pending) || !a.switchScienceRSession(p, 0) || !a.currentGridRefresh(p, tab, pending) {
+		t.Fatal("the delayed debug refresh escaped the owning interpreter")
+	}
+}
+
 func TestScienceRSessionTableDelayedReplyAndRevocation(t *testing.T) {
 	h, s := scienceConsoleHarness(t)
 	a, p := h.app, h.app.project

@@ -631,7 +631,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	if !r.AllowAutoRefresh {
 		// Even a rejected read would fire an R top-level task callback.
 		s.tables.cancelGridRefresh()
-	} else if req.Op == "execute" && err == nil && r.OK && !r.Interrupted && s.active() == &integrations.R {
+	} else if gridRefreshTrigger(req) && err == nil && r.OK && !r.Interrupted && s.active() == &integrations.R {
 		defer a.armGridRefresh(p, s.client, s.rGeneration)
 	}
 	if server := s.arkRestart; server != nil {

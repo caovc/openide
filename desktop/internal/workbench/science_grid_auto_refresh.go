@@ -56,6 +56,13 @@ func gridRefreshable(page *datasession.Table) bool {
 	return page != nil && page.Refreshable && page.PreviewID == "" && page.Name != ""
 }
 
+// A shared debug script can change globals even before the user stops
+// it. Its first catalog after a confirmed detach is the completion event.
+// Ordinary object lookups must never queue another table read.
+func gridRefreshTrigger(req datasession.Request) bool {
+	return req.Op == "execute" || req.Op == "objects" && req.Silent && req.AfterDebug
+}
+
 // Register after the final View() in the execution has been processed.
 // A fresh View already satisfies the request. A later assignment can make
 // that same View stale before the submission returns.
