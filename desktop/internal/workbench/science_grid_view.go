@@ -120,7 +120,7 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 				return
 			}
 			inspector := g.inspecting && g.Len() > 0 && len(g.page.Columns) > 0
-			if !inspector || g.viewport >= 580 {
+			if !inspector || g.viewport >= gridDetailSplitWidth {
 				a.scienceGridTable(c.Part("data"), g, locked, send, dispatch)
 				if inspector {
 					ui.Divider(c)

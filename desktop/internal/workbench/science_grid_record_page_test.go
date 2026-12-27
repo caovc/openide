@@ -102,7 +102,7 @@ func TestScienceGridRecordPageGuard(t *testing.T) {
 			g.startCells(0, 2, true)
 			g.showDetail()
 			g.setContinuous(tc == "continuous")
-			req, ok := g.recordPageRequest(-1, f.app.project.science.client)
+			req, ok := g.recordPageRequest(-1, &f.app.project.science)
 			if tc == "continuous" {
 				if ok || g.catalog.token != 0 {
 					t.Fatal("manual page requested while prefetching")
@@ -190,6 +190,29 @@ func TestScienceGridRecordPageRSession(t *testing.T) {
 	if g.stale || g.page.Offset != 0 || g.currentRow() != 3 || g.active != 2 || g.rowName(3) != "记录-9" || g.Cell(3, 2) != "109" {
 		t.Fatal("wrong R record on the previous page")
 	}
+
+	// In a narrow inspector the scroll table is not mounted. The same
+	// buttons must extend the R buffer without switching to page mode.
+	if err := h.driver.Resize(540, 640); err != nil {
+		t.Fatal(err)
+	}
+	g.setContinuous(true)
+	h.redraw()
+	if g.viewport <= 0 || g.viewport >= gridDetailSplitWidth || !g.inspecting {
+		t.Fatalf("inspector width %v, open %t", g.viewport, g.inspecting)
+	}
+	h.sendNamed(h.shared("desktop.science.grid.record.loadNext"))
+	h.settleChain()
+	if g.stale || !g.continuous || g.page.Offset != 0 || !slices.Equal(g.page.SourceRows, []int{12, 11, 10, 9, 8, 7, 6, 5}) || g.currentRow() != 4 ||
+		g.active != 2 || g.rowName(4) != "记录-8" || g.Cell(4, 2) != "108" || g.detail.search.Text() != "amount" {
+		t.Fatalf("inspector failed to extend the sorted R window at %d: %v", g.currentRow(), g.page.SourceRows)
+	}
+	page := g.page
+	h.sendNamed(h.shared("desktop.science.grid.record.previous"))
+	h.settleChain()
+	if g.page != page || p.science.busy || g.currentRow() != 3 || g.rowName(3) != "记录-9" || g.Cell(3, 2) != "109" {
+		t.Fatal("stepping back reread the source or lost the previous record")
+	}
 }
 
 func TestScienceGridRecordPageExternal(t *testing.T) {
@@ -234,7 +257,7 @@ func TestScienceGridRecordPageProjected(t *testing.T) {
 		g.request.Limit = 10
 		g.startCells(9, 4, true)
 		g.showDetail()
-		req, ok := g.recordPageRequest(1, f.app.project.science.client)
+		req, ok := g.recordPageRequest(1, &f.app.project.science)
 		if !ok {
 			t.Fatal("no projected read")
 		}
@@ -260,4 +283,173 @@ func TestScienceGridRecordPageProjected(t *testing.T) {
 			t.Fatalf("wrong projection %q, field %d", value, g.active)
 		}
 	}
+}
+
+func TestScienceGridRecordContinuousBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		sas  bool
+	}{{"R", false}, {"SAS", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			first := wideScrollPage(2, 4, 0, 4, 10, 4)
+			query := datasession.Request{Op: "table", Name: first.Name, Offset: 2, Limit: 4, ColumnLimit: 4, SortColumn: 1}
+			f := newAnalysisGrid(first, query, i18n.English, false)
+			if tc.sas {
+				f.app.project.science.provider = &integrations.SAS
+			}
+			g := &f.tab.grid
+			g.setContinuous(true)
+			g.startCells(0, 2, true)
+			g.showDetail()
+			g.detail.search.SetText("#2")
+			d, err := app.NewDriver(ui.Configure(f.page, app.Config{Width: 320, Height: 480}), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(d.Close)
+			analysisPaint(t, d)
+			analysisClick(t, d, i18n.Shared(g.language, "desktop.science.grid.record.loadPrevious"))
+			if len(f.sent) != 1 {
+				t.Fatalf("got %d requests", len(f.sent))
+			}
+			req := f.sent[0]
+			limit := 2
+			if tc.sas {
+				limit = 4
+			}
+			if req.Offset != 0 || req.Limit != limit || req.CatalogToken == 0 || req.ScrollRows || !req.StableOnly || !req.Silent {
+				t.Fatalf("unexpected prefix request: %+v", req)
+			}
+			next := wideScrollPage(0, limit, 0, 4, 10, 4)
+			f.app.receiveScienceFor(f.app.project, req, datasession.Response{OK: true, Table: next}, nil, f.tab)
+			g.acceptArrivedPage(f.tab, g.language)
+			analysisPaint(t, d)
+			count := 6
+			if tc.sas {
+				count = 4
+			}
+			if g.stale || g.Len() != count || g.page.Offset != 0 || g.request.Limit != 4 || !g.inspecting || g.currentRow() != 1 || g.active != 2 ||
+				g.Cell(1, 2) != wideScrollValue(1, 1) || g.detail.search.Text() != "#2" || g.catalog.token != 0 || g.catalog.step != nil || g.detail.step != nil || len(f.sent) != 1 {
+				t.Fatalf("invalid window: rows %d, current %d, search %q", g.Len(), g.currentRow(), g.detail.search.Text())
+			}
+			analysisClick(t, d, i18n.Shared(g.language, "desktop.science.grid.record.next"))
+			if len(f.sent) != 1 || g.currentRow() != 2 || g.Cell(2, 2) != wideScrollValue(2, 1) {
+				t.Fatal("next record should remain local")
+			}
+			g.closeDetail()
+			if g.inspecting || g.currentRow() != 1 || g.active != 2 || g.Cell(1, 2) != wideScrollValue(1, 1) {
+				t.Fatal("closing lost the landing cell")
+			}
+		})
+	}
+}
+
+func TestScienceGridRecordBufferGuard(t *testing.T) {
+	for _, tc := range []string{"unmounted", "wide", "prefetch", "switched", "switchedBack", "closed", "interrupted", "source", "shape", "snapshot", "duplicate", "gap"} {
+		t.Run(tc, func(t *testing.T) {
+			old := wideScrollPage(0, 4, 0, 4, 10, 4)
+			old.SourceRows = []int{10, 9, 8, 7}
+			next := wideScrollPage(4, 4, 0, 4, 10, 4)
+			next.SourceRows = []int{6, 5, 4, 3}
+			f := newAnalysisGrid(old, datasession.Request{Op: "table", Name: old.Name, Limit: 4, ColumnLimit: 4, SortColumn: 1, Descending: true}, i18n.English, false)
+			g := &f.tab.grid
+			g.setContinuous(true)
+			g.viewport = 300
+			g.startCells(3, 2, true)
+			g.showDetail()
+			switch tc {
+			case "unmounted":
+				g.viewport = 0
+			case "wide":
+				g.viewport = gridDetailSplitWidth
+			case "prefetch":
+				g.pendingRows = &gridScrollRead{page: old}
+			}
+			req, ok := g.recordPageRequest(1, &f.app.project.science)
+			if tc == "unmounted" || tc == "wide" || tc == "prefetch" {
+				if ok || g.catalog.token != 0 {
+					t.Fatal("contended with automatic scrolling")
+				}
+				return
+			}
+			if !ok || req.Offset != 4 || req.Limit != 4 || req.CatalogToken == 0 {
+				t.Fatal("no adjacent block requested")
+			}
+			reply := datasession.Response{OK: true, Table: next}
+			switch tc {
+			case "switched", "switchedBack":
+				g.setContinuous(false)
+				if tc == "switchedBack" {
+					g.setContinuous(true)
+				}
+			case "closed":
+				g.closeDetail()
+			case "interrupted":
+				reply.Interrupted = true
+			case "source":
+				next.SourceRows[2] = 0
+			case "shape":
+				next.SourceRows = next.SourceRows[:3]
+			case "snapshot":
+				old.DrillToken, next.DrillToken = "a", "b"
+			case "duplicate":
+				next.SourceRows[0] = 10
+			case "gap":
+				req.Offset++
+				next.Offset++
+			}
+			f.app.receiveScienceFor(f.app.project, req, reply, nil, f.tab)
+			g.acceptArrivedPage(f.tab, g.language)
+			if g.page != old || f.tab.page != old || g.catalog.step != nil || g.catalog.token != 0 || g.detail.step != nil {
+				t.Fatal("invalid reply inserted records or blocked retries")
+			}
+			if tc == "closed" || tc == "switched" || tc == "switchedBack" || tc == "interrupted" {
+				if g.stale || tc == "interrupted" && (!g.detail.pageFailed || !g.canPageRecord(1)) {
+					t.Fatal("cancellation or retry changed table")
+				}
+			} else if !g.stale {
+				t.Fatal("changed source not reported")
+			}
+		})
+	}
+}
+
+func TestScienceGridRecordBufferLimit(t *testing.T) {
+	page := func(offset, count int) *datasession.Table {
+		p := wideScrollPage(offset, count, 0, 2, 3000, 2)
+		p.SourceRows = make([]int, count)
+		for i := range count {
+			p.SourceRows[i] = offset + i + 1
+		}
+		return p
+	}
+	first := page(0, 500)
+	f := newAnalysisGrid(first, datasession.Request{Op: "table", Name: first.Name, Limit: 500, ColumnLimit: 2}, i18n.English, false)
+	g := &f.tab.grid
+	g.setContinuous(true)
+	g.viewport = 320
+	g.startCells(499, 2, true)
+	g.showDetail()
+	step := func(delta, first, count, absolute int) {
+		t.Helper()
+		req, ok := g.recordPageRequest(delta, &f.app.project.science)
+		if !ok {
+			t.Fatal("no record request")
+		}
+		next := page(req.Offset, req.Limit)
+		f.app.receiveScienceFor(f.app.project, req, datasession.Response{OK: true, Table: next}, nil, f.tab)
+		g.acceptArrivedPage(f.tab, g.language)
+		if g.stale || g.Len() != count || g.page.Offset != first || g.currentRow()+first != absolute || g.active != 2 || !g.inspecting ||
+			g.page.SourceRows[g.currentRow()] != absolute+1 || g.Cell(g.currentRow(), 2) != wideScrollValue(absolute, 1) ||
+			g.request.Offset != first || g.request.Limit != 500 || g.page != f.tab.page || g.page.SourceRows[0] != first+1 || g.page.SourceRows[count-1] != first+count {
+			t.Fatalf("bad record at window %d+%d, selected row %d", g.page.Offset, g.Len(), g.currentRow())
+		}
+	}
+	step(1, 0, 1000, 500)
+	g.startCells(999, 2, true)
+	step(1, 0, 1500, 1000)
+	g.startCells(1499, 2, true)
+	step(1, 500, 1500, 1500)
+	g.startCells(0, 2, true)
+	step(-1, 0, 1500, 499)
 }

@@ -202,7 +202,7 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 		g.showDetail()
 	}
 	right := ui.Column(c).FillHeight().Shrink(0).Clip().Background(a.colors.Panel)
-	if g.viewport >= 580 {
+	if g.viewport >= gridDetailSplitWidth {
 		right = right.Width(min(max(g.viewport*0.3, 280), 440))
 	} else {
 		right = right.FillWidth()

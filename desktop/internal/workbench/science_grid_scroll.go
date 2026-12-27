@@ -69,6 +69,11 @@ func (g *scienceGrid) resetScroll() {
 }
 
 func (g *scienceGrid) setContinuous(enabled bool) {
+	if enabled != g.continuous {
+		// Switching back before the reply arrives must not revive an
+		// inspector step requested under an abandoned navigation mode.
+		g.detail.step = nil
+	}
 	g.continuous = enabled
 	g.resetScroll()
 	g.rowJump = gridJump{}
@@ -663,6 +668,15 @@ func (tab *scienceTableTab) receiveScrollRows(req datasession.Request, r datases
 		return
 	}
 
+	next, previews := g.mergeScrollRows(part, start, end)
+	tab.acceptScrollWindow(next, previews)
+}
+
+// Both an automatic row read and a record step in a narrow inspector
+// extend an existing R window. The caller verifies adjacency and decides
+// which edge to evict before merging names, projections and value labels.
+func (g *scienceGrid) mergeScrollRows(part *datasession.Table, start, end int) (*datasession.Table, [][]string) {
+	old := g.page
 	merged := *old
 	merged.Offset = start
 	merged.Rows = make([][]*string, end-start)
@@ -698,7 +712,7 @@ func (tab *scienceTableTab) receiveScrollRows(req datasession.Request, r datases
 			}
 		}
 	}
-	tab.acceptScrollWindow(&merged, previews)
+	return &merged, previews
 }
 
 func (tab *scienceTableTab) acceptScrollWindow(page *datasession.Table, previews [][]string) {
