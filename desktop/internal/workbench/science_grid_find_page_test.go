@@ -265,7 +265,7 @@ func TestScienceGridFindPageRSession(t *testing.T) {
 	h.open(t.TempDir())
 	a, p := h.app, h.app.project
 	t.Cleanup(func() { a.closeScience(p) })
-	a.sendScience(p, datasession.Request{Op: "execute", Code: "find_pages <- data.frame(id=1:840, station=ifelse(1:840 %in% c(1L,10L,11L,824L), '上海','南京'))"})
+	a.sendScience(p, datasession.Request{Op: "execute", Code: "find_pages <- data.frame(id=1:840, station=ifelse(1:840 %in% c(1L,10L,11L,824L), '上海','南京'),other=rep('上海',840L))"})
 	h.settleChain()
 	a.sendScience(p, datasession.Request{Op: "table", Name: "find_pages", Limit: 8, ColumnLimit: 2})
 	h.settleChain()
@@ -300,5 +300,38 @@ func TestScienceGridFindPageRSession(t *testing.T) {
 	awaitGridFind(t, h.driver, g)
 	if g.page.Offset != 819 || g.find.total != 1 || g.currentRow() != 4 || g.Cell(4, 1) != "824" || g.request.Query != "" {
 		t.Fatal("row jump did not search the new R page independently")
+	}
+	analysisClick(t, h.driver, h.shared("desktop.science.grid.find.startOnly"))
+	h.sendNamed(h.shared("desktop.scienceGrid.nextColumns"))
+	h.settleChain()
+	awaitGridFind(t, h.driver, g)
+	if g.page.ColumnOffset != 2 || g.find.total != 0 || g.find.outside == nil || g.find.outside.absolute != 2 || g.selected.Len() != 0 || g.find.field.Text() != "上海" {
+		t.Fatal("an unavailable R field silently searched another column")
+	}
+	h.sendNamed(h.shared("desktop.scienceGrid.previousColumns"))
+	h.settleChain()
+	awaitGridFind(t, h.driver, g)
+	if g.page.Offset != 819 || g.page.ColumnOffset != 0 || g.find.total != 1 || g.find.startColumn != 2 || g.find.outside != nil || g.Cell(g.currentRow(), 1) != "824" {
+		t.Fatal("column paging lost the R search or result position")
+	}
+	g.setContinuous(true)
+	// Changing the row pager directly also moves the column buttons.
+	// Repaint before looking up the next hit in the driver snapshot.
+	h.redraw()
+	h.sendNamed(h.shared("desktop.scienceGrid.nextColumns"))
+	h.settleChain()
+	awaitGridFind(t, h.driver, g)
+	if g.page.ColumnOffset != 2 || g.find.outside == nil || g.find.total != 0 {
+		t.Fatalf("continuous page at row %d, column %d: start %d, off-page %v, matches %d", g.page.Offset, g.page.ColumnOffset, g.find.startColumn, g.find.outside != nil, g.find.total)
+	}
+	analysisClick(t, h.driver, g.columnJump.label)
+	if err := h.driver.Type("1"); err != nil {
+		t.Fatal(err)
+	}
+	recordSearchKey(t, h.driver, gfx.KeyEnter)
+	h.settleChain()
+	awaitGridFind(t, h.driver, g)
+	if g.page.ColumnOffset != 0 || g.find.startColumn != 2 || g.find.total != 1 || g.find.outside != nil || g.Cell(g.currentRow(), 1) != "824" {
+		t.Fatal("continuous column jump lost the R search")
 	}
 }

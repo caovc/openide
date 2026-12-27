@@ -21,6 +21,17 @@ func (g *scienceGrid) sameManualRows(next *datasession.Table, req datasession.Re
 		!gridCatalogRowNames(old, next) {
 		return false
 	}
+	return sameGridColumnValues(old, next)
+}
+
+// An explicit horizontal click in continuous mode can shift both axes.
+// Compare only their shared rows, including values provided by frozen pins.
+func sameGridColumnValues(old, next *datasession.Table) bool {
+	first := max(old.Offset, next.Offset)
+	end := min(old.Offset+len(old.Rows), next.Offset+len(next.Rows))
+	if first >= end {
+		return false
+	}
 	for i := range gridFieldCount(old) {
 		before := i + 1
 		n := gridFieldNumber(old, before)
@@ -40,9 +51,9 @@ func (g *scienceGrid) sameManualRows(next *datasession.Table, req datasession.Re
 		if gridField(old, before) != gridField(next, after) {
 			return false
 		}
-		for row := range old.Rows {
-			x, ok := gridFieldValue(old, row, before)
-			y, loaded := gridFieldValue(next, row, after)
+		for row := first; row < end; row++ {
+			x, ok := gridFieldValue(old, row-old.Offset, before)
+			y, loaded := gridFieldValue(next, row-next.Offset, after)
 			if !ok || !loaded || !gridResultCellEqual(x, y) {
 				return false
 			}

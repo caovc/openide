@@ -576,6 +576,9 @@ func (g *scienceGrid) acceptArrivedPage(tab *scienceTableTab, lang i18n.Language
 		return
 	}
 	g.state.Scroll.ScrollTo(float32(max(0, g.tableSlot(top-g.page.Offset)))*g.rowHeight() + frac)
+	if g.find.open && g.find.gridFindSession != nil && g.find.page == page {
+		g.find.before.table.Scroll.ScrollTo(g.state.Scroll.Offset)
+	}
 	switch dir {
 	case 0:
 		// The inspector follows the same record into the new columns.

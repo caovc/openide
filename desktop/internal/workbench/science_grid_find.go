@@ -24,6 +24,7 @@ type gridFind struct {
 type gridFindSession struct {
 	gridFindSource
 	turn                             gridFindTurn
+	outside                          *gridColumnPin
 	options                          gridFindOptions
 	key                              gridFindKey
 	effect                           *ui.EffectState[gridFindResult, gridFindKey]
@@ -125,8 +126,10 @@ func (g *scienceGrid) updateFind() {
 	f.cell, f.current, f.total = -1, 0, 0
 	f.matches = f.matches[:0]
 	f.problem, f.pending, f.field.Invalid = gridFindProblem{}, false, false
-	if key.query == "" {
-		f.turn = gridFindTurn{}
+	if key.query == "" || key.columnOnly && f.outside != nil {
+		if key.query == "" {
+			f.turn = gridFindTurn{}
+		}
 		g.restoreGridFind()
 		f.labels(g.language)
 		return
@@ -340,12 +343,16 @@ func (f *gridFindSession) position() (int, int) {
 
 func (f *gridFindSession) labels(lang i18n.Language) {
 	if f.lang != lang || f.startHint == "" {
-		if col := f.startColumn; col > 0 {
-			number := gridFieldNumber(f.page, col)
-			name := gridText(recordColumnName(lang, gridField(f.page, col), number))
+		if pin, ok := f.startField(); ok {
+			number := pin.absolute
+			name := gridText(recordColumnName(lang, pin.field, number))
 			f.startMark = "#" + strconv.Itoa(number)
 			f.startHint = i18n.SharedFormat(lang, "desktop.science.grid.find.startHint", map[string]string{"column": strconv.Itoa(number), "field": name})
 			f.startScope = i18n.SharedFormat(lang, "desktop.science.grid.find.startScope", map[string]string{"column": strconv.Itoa(number)})
+			if f.outside != nil {
+				f.startHint = i18n.SharedFormat(lang, "desktop.science.grid.find.outside", map[string]string{"column": strconv.Itoa(number), "field": name})
+				f.startScope = f.startHint
+			}
 		} else {
 			f.startHint = i18n.Shared(lang, "desktop.science.grid.find.noColumn")
 		}
@@ -357,6 +364,10 @@ func (f *gridFindSession) labels(lang i18n.Language) {
 		return
 	}
 	if f.key.query == "" || f.field.Invalid {
+		return
+	}
+	if f.options.columnOnly && f.outside != nil {
+		f.count = i18n.Shared(lang, "desktop.science.grid.find.paused")
 		return
 	}
 	if f.total == 0 {

@@ -74,7 +74,7 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 		startColumn := func() {
 			label := i18n.Shared(lang, "desktop.science.grid.find.startOnly")
 			width := float32(max(26, len(f.startMark)*8+8))
-			button := ui.Toggle(c.Part("start-column"), &f.options.columnOnly, label).Small().Size(width, shellHideSize).Shrink(0).Pad(0).Tooltip(f.startHint).Disabled(f.startColumn == 0)
+			button := ui.Toggle(c.Part("start-column"), &f.options.columnOnly, label).Small().Size(width, shellHideSize).Shrink(0).Pad(0).Tooltip(f.startHint).Disabled(f.startColumn == 0 && f.outside == nil)
 			if button.Changed() {
 				c.Canvas().RequestFocusOnce(id)
 			}
@@ -82,7 +82,7 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 				button = button.Background(a.colors.Selection).Border(1, a.colors.Accent)
 			}
 			button.Children(func() {
-				if f.startColumn == 0 {
+				if f.startColumn == 0 && f.outside == nil {
 					ui.Icon(c, icons.Columns2).Size(14, 14)
 				} else {
 					caption := ui.Text(c, f.startMark).Mono().FontSize(a.theme.Metrics.FontSizeS)
@@ -156,8 +156,12 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 			if f.total == 0 && !f.pending {
 				color = a.colors.Warning
 			}
-			ui.Text(c, f.count).Color(color).FontSize(a.theme.Metrics.FontSizeS).MinWidth(0).MaxWidth(108).Shrink(1).Ellipsis().EllipsisTooltip(true).
-				HitWith(ui.ID(c.Part("result-count")), f.count, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Live: gfx.LivePolite, Value: f.location, Description: scope()})
+			status := ui.Text(c, f.count).Color(color).FontSize(a.theme.Metrics.FontSizeS).MinWidth(0).MaxWidth(108).Shrink(1).Ellipsis().EllipsisTooltip(true)
+			if f.outside != nil && f.options.columnOnly && c.AtLeast(ui.Width(160)) {
+				// Let the long field name give way before the pause notice.
+				status.Shrink(0)
+			}
+			status.HitWith(ui.ID(c.Part("result-count")), f.count, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Live: gfx.LivePolite, Value: f.location, Description: scope()})
 		}
 		controls := func() {
 			if f.location == "" || c.AtLeast(ui.Width(820)) {
