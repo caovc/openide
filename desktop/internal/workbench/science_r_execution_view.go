@@ -210,13 +210,15 @@ func (a *App) scienceRExecutionBar(c ui.C, p *project, d *document) {
 		}
 	}
 	ui.Container(c).Row().FillWidth().Height(28).Shrink(0).PadX(4).Gap(2).Items(ui.Center).Clip().Children(func() {
+		debug := a.scriptDebugAction(p, d)
+		inlineDebug := debug.key != "" && c.AtLeast(ui.Width(440)) && (!preview.targets.Cells || c.AtLeast(ui.Width(550)))
 		button(scienceRunExpression, icons.Play, l.expressionTitle, l.expression, l.expressionHint)
 		if preview.targets.Cells {
 			ui.Row(c).Size(1, 14).Shrink(0).Background(a.colors.Line)
 			button(scienceRunCell, icons.Braces, i18n.Shared(lang, "desktop.science.rExecution.runCell"), l.cell, a.scienceRScriptHint("science.runCell", l.cellHint))
 			ui.Spacer(c)
 			var above, advance string
-			if c.AtLeast(ui.Width(590)) {
+			if c.AtLeast(ui.Width(795)) || !inlineDebug && c.AtLeast(ui.Width(590)) {
 				above = i18n.Shared(lang, "desktop.science.rExecution.above")
 				advance = i18n.Shared(lang, "desktop.science.rExecution.advance")
 			}
@@ -228,7 +230,11 @@ func (a *App) scienceRExecutionBar(c ui.C, p *project, d *document) {
 				ui.Text(c, keys).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Shrink(0).PadX(6)
 			}
 		}
-		a.scienceRSectionMenu(c, p, d, ready && preview.available(scienceRunFile))
+		if inlineDebug {
+			a.scriptDebugButton(c, debug)
+			debug = scienceScriptDebug{}
+		}
+		a.scienceRSectionMenu(c, p, d, ready && preview.available(scienceRunFile), debug)
 		ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(a.colors.Line)
 	})
 }

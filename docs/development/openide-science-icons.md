@@ -299,6 +299,7 @@ icon_examples <- list(
 | DBG-09 | 查看断点 | `CircleDot` | 打开断点列表。 |
 | DBG-10 | 静音断点 | `CircleSlash` | 临时切换断点启用状态，保留断点记录。 |
 | DBG-11 | 更多动作 | `EllipsisVertical` | 展开调试操作菜单。 |
+| DBG-12 | 在当前 R 会话中调试 | `Bug` | 绿色按钮使用已启动的 Ark 会话，暂停时变黄，点击可返回当前暂停帧。 |
 
 **调试结果与对象类型**
 

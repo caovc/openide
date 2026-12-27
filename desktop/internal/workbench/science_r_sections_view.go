@@ -16,7 +16,7 @@ func (entry scienceRSection) label(lang i18n.Language) string {
 
 // Insertion, navigation and folding stay available without an interpreter.
 // All execution actions go through the usual project trust prompt.
-func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document, canRun bool) {
+func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document, canRun bool, debug scienceScriptDebug) {
 	revision, path := d.view.Revision(), d.path
 	generation := p.science.rGeneration
 	index := d.folds.sections
@@ -75,7 +75,7 @@ func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document, canRun bool) 
 	type source struct {
 		document, revision, start, caret int
 		generation                       uint64
-		path                             string
+		path, debug                      string
 		index                            *scienceRSections
 		file                             scienceBuildFile
 		compact, cells                   bool
@@ -87,7 +87,7 @@ func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document, canRun bool) 
 	file := a.scienceBuildFileFor(p, d)
 	hasCells := d.rRun != nil && d.rRun.targets.Cells
 	target := source{document: d.id, revision: revision, start: start, caret: caret, generation: generation, path: path,
-		index: index, file: file, compact: compact, cells: hasCells}
+		index: index, file: file, compact: compact, cells: hasCells, debug: debug.key}
 	state := ui.State[menuState](c, "script-actions")
 	if disabled || state.target != target {
 		*state = menuState{target: target}
@@ -113,6 +113,12 @@ func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document, canRun bool) 
 		}
 		if keys(menu.Item(i18n.Shared(lang, "desktop.science.runFile")).Icon(icons.FileCode).Disabled(!canRun), "science.runFile").Clicked() {
 			choose("science.runFile", surfaceMenu, func() { a.runSciencePart(p, d, scienceRunFile) })
+		}
+		if debug.key != "" {
+			item := menu.Item(debug.title).Icon(icons.Bug).Description(debug.hint).Disabled(!debug.enabled)
+			if item.Clicked() && debug.enabled {
+				c.After(func() { debug.run(surfaceMenu) })
+			}
 		}
 		if v := d.rRun; hasCells {
 			ready := !p.science.busy && !p.trust.asking && !p.science.sasFlowView.locked()
