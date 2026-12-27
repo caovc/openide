@@ -121,3 +121,15 @@ node integrations/r/session/benchmark.mjs
 | 12 × 12 转置 | 0.421 ms | 0.294 ms | 32 | 4 |
 
 这里只计已经打开预览后的 `Driver.Paint`，不含打开、读取、传输、GPU 合成或滚动到未缓存区域的时间。硬件、主题和并发负载会影响绝对数值。可在工作台测试包单独运行 `-run '^$' -bench '^BenchmarkScienceGridPreviewPaint$' -benchtime 8x -count 3 -cpu 1 -benchmem`。
+
+### 500 行 × 50 列的转置预览
+
+把 500 行数据转置后，预览中有 500 个数据列。工作台仍保留完整选区，在重绘时仅为视口及边缘列准备显示文字。复制、键盘导航和辅助功能仍能取到完整值。用 [BenchmarkScienceGridPreviewPaint](../../desktop/internal/workbench/science_grid_preview_paint_test.go) 的 `transpose-500x50` 场景，在同一 Linux 工作区、相同离屏构建选项下交替运行改动前后版本。限制为一个执行线程，每版 4 轮，每轮 25 次。
+
+| 单次重绘的中位数 | 修改前 | 按可见列显示后 |
+| --- | ---: | ---: |
+| 耗时 | 6.047 ms | 1.786 ms |
+| 堆分配 | 97 B | 97 B |
+| 分配次数 | 4 | 4 |
+
+另用相同选区复制 TSV，单次分配由约 858 KB 降至 141 KB，分配次数由 101 降至 20。不同轮次的复制耗时受共享主机负载影响，尚不能判断复制速度的变化。这些数据只描述本机的离屏测试。

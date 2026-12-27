@@ -16,7 +16,7 @@ import (
 type gridPreviewTable struct {
 	state                      ui.TableState
 	columns                    []ui.TableColumn
-	widths                     []float32
+	widths, ends               []float32
 	label                      string
 	font, left, viewport       float32
 	vertical, horizontal       string
@@ -29,6 +29,24 @@ type gridPreviewTable struct {
 type gridPreviewRows struct {
 	grid *scienceGrid
 	view *gridPreviewTable
+}
+
+// Viva asks for every column of each painted row, twice when the first
+// column is frozen. Skip off-screen text work in this paint adapter only.
+// Measurement, copying, the value bar and keyboard navigation always read
+// the complete gridPreviewRows. Column zero supplies the accessible row name.
+type gridPreviewPaintRows struct{ gridPreviewRows }
+
+func (s gridPreviewPaintRows) Cell(row, column int) string {
+	if v := s.view; v != nil && column > 0 && column < len(v.ends) {
+		scroll := &v.state.Scroll
+		x := v.columns[0].Width - scroll.OffsetX
+		// Allow a pixel at either edge for the table's snapped scroll offset.
+		if scroll.ViewportWidth > 0 && (x+v.ends[column] < -1 || x+v.ends[column-1] > scroll.ViewportWidth+1) {
+			return ""
+		}
+	}
+	return s.gridPreviewRows.Cell(row, column)
 }
 
 // A frame can outlive the request or tab that produced it. A model from a
@@ -133,6 +151,7 @@ func (v *gridPreviewTable) measure(c ui.C, s gridPreviewRows) {
 		}
 		v.columns = make([]ui.TableColumn, count+1)
 		v.widths = make([]float32, len(v.columns))
+		v.ends = make([]float32, len(v.columns))
 		for i := range v.columns {
 			v.columns[i] = s.column(i)
 			width := c.Canvas().TextWidth(v.columns[i].Title, font)
@@ -147,8 +166,12 @@ func (v *gridPreviewTable) measure(c ui.C, s gridPreviewRows) {
 	}
 	v.viewport = width
 	v.columns[0].Width = min(v.widths[0], max(44, width*.33))
+	// The vertical scroll thumb is an overlay. Reserving a second gutter
+	// here leaves a sliver of the previous field beside a wide focused cell.
+	room := max(72, width-v.columns[0].Width)
 	for i := 1; i < len(v.columns); i++ {
-		v.columns[i].Width = min(v.widths[i], max(72, width-v.columns[0].Width-12))
+		v.columns[i].Width = min(v.widths[i], room)
+		v.ends[i] = v.ends[i-1] + v.columns[i].Width
 	}
 	if visible {
 		v.reveal(v.active, width)
@@ -193,7 +216,7 @@ func (a *App) gridPreviewCells(c ui.C, g *scienceGrid) {
 			a.gridPreviewEdges(c.Part("preview-edges"), v, g.viewport)
 		})
 		table := ui.Table(c.Part("preview"), &v.state, ui.TableSpec{
-			Source: source, Columns: v.columns, FrozenColumns: 1, RowHeight: g.rowHeight(), Striped: true,
+			Source: gridPreviewPaintRows{source}, Columns: v.columns, FrozenColumns: 1, RowHeight: g.rowHeight(), Striped: true,
 			Scrollbar: ui.ID(c.Part("preview-rows")), HorizontalScrollbar: ui.ID(c.Part("preview-columns")),
 			ScrollbarLabel: v.vertical, HorizontalScrollbarLabel: v.horizontal,
 		}).Label(v.label).FillWidth().MinWidth(0).Grow(1).Shrink(1).MinHeight(0).EllipsisTooltip(true)
@@ -225,11 +248,7 @@ func (a *App) gridPreviewCells(c ui.C, g *scienceGrid) {
 // click on a partly visible value always reveals that whole field.
 func (v *gridPreviewTable) reveal(column int, width float32) {
 	v.active = column
-	var start float32
-	for i := 1; i < column; i++ {
-		start += v.columns[i].Width
-	}
-	end := start + v.columns[column].Width
+	start, end := v.ends[column-1], v.ends[column]
 	room := max(1, width-v.columns[0].Width)
 	x := v.state.Scroll.OffsetX
 	if start < x {
@@ -245,13 +264,11 @@ func (v *gridPreviewTable) clippedColumns(width float32) (previous, next int) {
 	}
 	left := v.state.Scroll.OffsetX
 	right := left + width - v.columns[0].Width
-	var start float32
-	for i := 1; i < len(v.columns); i++ {
-		if start < left-.5 {
+	for i := 1; i < len(v.ends); i++ {
+		if v.ends[i-1] < left-.5 {
 			previous = i
 		}
-		start += v.columns[i].Width
-		if start > right+.5 {
+		if v.ends[i] > right+.5 {
 			return previous, i
 		}
 	}

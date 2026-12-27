@@ -32,6 +32,13 @@ func TestScienceGridPreviewCompact(t *testing.T) {
 			v := g.slice.view
 			v.reveal(3, g.viewport)
 			analysisPaint(t, d)
+			if width <= 320 {
+				cell, ok := v.state.CellRect(2, 3)
+				left := v.left + v.columns[0].Width
+				if !ok || cell.X < left-1 || cell.X > left+1 || cell.Right() < v.left+g.viewport-1 || cell.Right() > v.left+g.viewport+1 {
+					t.Fatalf("wide cell leaves a clipped neighbor next to the row number: %v in %.1f..%.1f", cell, left, v.left+g.viewport)
+				}
+			}
 			previewGridClick(t, d, v, 2, 3)
 			if err := d.Key(gfx.KeyEnter, 0); err != nil {
 				t.Fatal(err)
