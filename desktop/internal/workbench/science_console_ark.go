@@ -58,7 +58,7 @@ func (r *scienceConsoleArk) matchesInput(editor *text.Editor, prompt string) boo
 }
 
 func (r *scienceConsoleArk) fresh(m *scienceConsoleSuggestions, editor *text.Editor, prompt string) bool {
-	return m != nil && m.inputGen == r.inputGen && r.matchesInput(editor, prompt)
+	return m != nil && m.inCurrentFrame() && m.inputGen == r.inputGen && r.matchesInput(editor, prompt)
 }
 
 func (a *App) receiveScienceConsoleArk(server *pluginServer, event core.BackendEvent) bool {
@@ -119,6 +119,9 @@ func (a *App) consoleArkService(p *project) *pluginServer {
 	if p == nil || !p.science.rStarted || p.science.client == nil || p.science.client.ArkDebugFailed() {
 		return nil
 	}
+	if p.science.debugging != nil && (!a.consoleDebugFrame(p) || p.debug.vars.frame != 0) {
+		return nil
+	}
 	// Each console keeps its own completion index. The shown console uses the
 	// language service only while the editor is attached to this kernel.
 	if len(p.science.rSessions) > 1 && p.science.arkClient != p.science.client {
@@ -127,10 +130,8 @@ func (a *App) consoleArkService(p *project) *pluginServer {
 	return a.scienceConsoleArkServer(p)
 }
 
-// Ordinary typing and an explicit shortcut both ask the attached server.
-// That server already lists the selected environment, including the active
-// debug frame and its parent namespace. The local snapshot is used only
-// while the server is absent, and the two lists are never merged.
+// Prefer the attached server outside debugging and in the top frame.
+// A selected caller uses its own DAP snapshot instead of merging scopes.
 func (a *App) refreshScienceSuggestions(s *scienceState, explicit bool) {
 	if s == nil {
 		return
@@ -139,6 +140,11 @@ func (a *App) refreshScienceSuggestions(s *scienceState, explicit bool) {
 	if p != nil && s == &p.science {
 		if server := a.consoleArkService(p); server != nil {
 			a.requestConsoleArk(s, p, server, explicit)
+			a.bindConsoleDebugFrame(p)
+			return
+		}
+		if s.debugging != nil {
+			a.suggestDebugConsole(p, explicit)
 			return
 		}
 	}
@@ -259,6 +265,7 @@ func (a *App) requestConsoleSignature(s *scienceState, trigger string) {
 	a.requestRFieldSignature(p, server, m, editor, trigger, func() bool {
 		return a.consoleArkService(p) == server && !s.panels.search.open && s.panels.editor == editor && s.panels.prompt.Text() == editor.String()
 	})
+	a.bindConsoleDebugFrame(p)
 }
 
 func (a *App) requestRFieldSignature(p *project, server *pluginServer, m *scienceConsoleSuggestions, editor *text.Editor, trigger string, current func() bool) {

@@ -49,8 +49,12 @@ func (a *App) scienceConsoleChoices(c ui.C, list *ui.ListState, count int, label
 
 func (a *App) scienceSuggestions(c ui.C, s *scienceState, field ui.Box) {
 	v := &s.panels
-	a.scienceConsoleSignature(c, s, field)
 	m := &v.suggestions
+	if !m.inCurrentFrame() {
+		m.close()
+		return
+	}
+	a.scienceConsoleSignature(c, s, field)
 	if !m.open && m.ark == nil {
 		return
 	}
@@ -221,7 +225,9 @@ type consoleSnapshotPreview struct {
 // evaluate the draft, and a member after "$", "@" or "[[" keeps the name Ark
 // already returned. An entry removed from that snapshot contributes no preview.
 func consoleSnapshotPreviewFor(lang i18n.Language, s *scienceState, items []integrations.ConsoleSuggestion, selected int) consoleSnapshotPreview {
-	if s == nil || len(items) == 0 {
+	// During a shared stop the last global snapshot can contain a
+	// different object with the exact same name as a local binding.
+	if s == nil || s.debugging != nil || len(items) == 0 {
 		return consoleSnapshotPreview{}
 	}
 	if selected < 0 || selected >= len(items) {

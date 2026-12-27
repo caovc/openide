@@ -13,6 +13,7 @@ import (
 )
 
 type scienceConsoleSuggestions struct {
+	frameCurrent      func() bool
 	ark               *scienceConsoleArk
 	open, acceptEnter bool
 	list              ui.ListState
@@ -52,6 +53,7 @@ func (m *scienceConsoleSuggestions) close() {
 		m.ark = nil
 	}
 	m.clearSignature()
+	m.frameCurrent = nil
 	m.signature.miss = ""
 	m.open, m.acceptEnter = false, false
 	m.pendingRow = 0
@@ -129,8 +131,12 @@ func (m *scienceConsoleSuggestions) current(editor *text.Editor) bool {
 	return m.open && m.matches(editor)
 }
 
+func (m *scienceConsoleSuggestions) inCurrentFrame() bool {
+	return m.frameCurrent == nil || m.frameCurrent()
+}
+
 func (m *scienceConsoleSuggestions) matches(editor *text.Editor) bool {
-	return editor != nil && !editor.CompositionActive() &&
+	return m.inCurrentFrame() && editor != nil && !editor.CompositionActive() &&
 		editor.Selection().Start == editor.Selection().End &&
 		editor.Caret() == m.caret && editor.String() == m.draft
 }
