@@ -75,7 +75,9 @@ func scienceSessionControl(c ui.C, p *project, part string, paused bool) ui.C {
 			part = fmt.Sprintf("%s/interrupt/%d", part, s.interruptSerial)
 		}
 		d := &p.debug
-		return c.Key(fmt.Sprintf("%s/%d/%d/%d/%s", part, s.rGeneration, d.vars.selection, d.vars.sourceSerial, d.activeSession().id))
+		// Show debugger disappears while a resume is pending. A release
+		// over its replacement must not stop the script (or vice versa).
+		return c.Key(fmt.Sprintf("%s/%d/%d/%d/%t/%s", part, s.rGeneration, d.vars.selection, d.vars.sourceSerial, d.currentRFrame(), d.activeSession().id))
 	}
 	if s.debugging != nil && (part == shortcuts.Pause || part == "console-menu" && p.debug.state == "running") {
 		return c.Key(fmt.Sprintf("%s/pause/%s/%d/%d/%d/%s", part, s.debugging.id, s.rGeneration, p.debug.vars.selection, s.debugging.pause.sequence, s.debugging.pause.id))

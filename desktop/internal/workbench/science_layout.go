@@ -350,7 +350,7 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 		scope := c.Part("menu")
 		if narrowConsole {
 			if shown, ok := a.debugMenuSelection(p); ok {
-				scope = c.Key("menu/" + shown.controlKey())
+				scope = scienceSessionControl(c, p, "console-menu/"+shown.controlKey(), true)
 			} else {
 				scope = scienceSessionControl(c, p, "console-menu", a.hasPausedRDebugger(p) || a.sharedConsoleStop(p))
 			}

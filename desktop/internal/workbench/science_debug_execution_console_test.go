@@ -128,3 +128,66 @@ func TestDebugRConsoleExecutionButtons(t *testing.T) {
 		})
 	}
 }
+
+func TestDebugRConsoleMenuWhileResuming(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		selected, pending bool
+	}{
+		{"queue", false, false}, {"reject", false, true}, {"selection-queue", true, false}, {"selection-reject", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, p, _ := deferredDebugInspections(t)
+			a, s, d := h.app, &p.science, &p.debug
+			doc := openDebugRLocalScript(t, h, "score.R", "localA\n")
+			if tc.selected {
+				doc.view.SetSelection(0, 6)
+			}
+			debugLocalFixture(d)
+			d.section = debugSectionConsole
+			s.client = datasession.NewWithArk(p.ctx, p.root, "", nil)
+			t.Cleanup(func() { s.client.Close(); s.client, s.debugging, s.busy = nil, nil, false })
+			s.busy, s.debugging = true, d.activeSession()
+			s.debugging.console = &scienceDebugConsole{client: s.client, generation: s.rGeneration, trust: p.trust.revision}
+			s.debugging.breakpointWrites = 1
+			a.ensureScienceLayout(p)
+			dockNarrowScienceConsole(t, h)
+			label, next := h.shared("desktop.science.debug.showPaused"), a.text.Debug.Stop
+			if tc.pending {
+				a.continueDebug(p)
+				label, next = next, label
+				h.redraw()
+			}
+			if _, ok := a.debugMenuSelection(p); ok != tc.selected || d.resumingRFrame() != tc.pending {
+				t.Fatal("incorrect selection or resume fixture")
+			}
+			h.click(center(scienceConsoleHeaderHits(t, h)[h.shared("desktop.science.panelOptions")].Bounds))
+			row := h.pageHit(label)
+			at := center(row.Bounds)
+			if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+				t.Fatal(err)
+			}
+			if tc.pending {
+				d.cancelQueuedResume()
+			} else {
+				a.continueDebug(p)
+			}
+			a.invalidator.Invalidate()
+			h.settle()
+			if d.resumingRFrame() == tc.pending {
+				t.Fatal("resume state did not change")
+			}
+			if hit, ok := h.findPageHit(next); ok && hit.ID == row.ID {
+				t.Fatal("Show and Stop shared a menu row identity")
+			}
+			if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+				t.Fatal(err)
+			}
+			h.settle()
+			if s.debugging == nil || d.activeSession() != s.debugging || s.debugging.stopped.Load() || d.section != debugSectionConsole {
+				t.Fatal("a held press stopped the script or revealed another debugger view")
+			}
+			d.cancelQueuedResume()
+		})
+	}
+}
