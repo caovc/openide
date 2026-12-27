@@ -20,7 +20,18 @@ func (a *App) scienceHelpTopic(c ui.C, p *project, doc *datasession.HelpDocument
 	}
 	v := &docs.topicState
 	v.prepare(doc)
-	ui.Container(c.Part("topic-document")).FillWidth().Grow(1).Basis(0).MinWidth(0).MinHeight(0).Children(func() {
+	// The next topic can arrive between pointer down and pointer up.
+	// Invalidate the whole subtree, including the package link and sections.
+	shown := ui.State[struct {
+		document *datasession.HelpDocument
+		revision int
+	}](c, "topic-revision")
+	restore := shown.document != doc
+	if restore {
+		shown.document = doc
+		shown.revision++
+	}
+	ui.Container(c.KeyInt(shown.revision)).FillWidth().Grow(1).Basis(0).MinWidth(0).MinHeight(0).Children(func() {
 		a.scienceHelpTopicNavigation(c.Part("navigation"), p, v)
 		if v.find.visible {
 			a.scienceHelpTopicFindBar(c, v)
@@ -37,7 +48,7 @@ func (a *App) scienceHelpTopic(c ui.C, p *project, doc *datasession.HelpDocument
 		if v.find.total == 0 || len(needle) > 512 {
 			needle = ""
 		}
-		ui.List(c.Part("body"), &v.list, len(v.rows), func(row ui.ListRow) {
+		body := ui.List(c.Part("body"), &v.list, len(v.rows), func(row ui.ListRow) {
 			k, r := row.C, v.rows[row.Index]
 			text := v.rowText(row.Index, lang)
 			mark := scienceTopicHighlight{query: needle, tint: a.colors.Warning.WithAlpha(0.24)}
@@ -89,6 +100,13 @@ func (a *App) scienceHelpTopic(c ui.C, p *project, doc *datasession.HelpDocument
 				}
 			})
 		}).Label(i18n.Shared(lang, "desktop.science.help")).Scrollbars().FillWidth().Grow(1).MinHeight(0)
+		// Visible() includes overscan and variable-height rows. Recover the
+		// exact offset too, or each history visit can drift by another row.
+		scroll := body.ScrollState()
+		if restore && v.readOffset > 0 {
+			scroll.ScrollTo(v.readOffset)
+		}
+		v.readOffset = scroll.Offset
 	})
 }
 

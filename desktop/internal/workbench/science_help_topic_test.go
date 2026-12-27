@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -100,6 +101,120 @@ func TestScienceHelpTopicRows(t *testing.T) {
 	}})
 	if v.menu || len(v.sections) != 1 || v.heading(i18n.Chinese, 1) != "Model assumptions" {
 		t.Fatal("changing topics retained stale anchors or translated custom content")
+	}
+}
+
+func TestScienceHelpTopicHistoryPosition(t *testing.T) {
+	a := &App{project: &project{}, systemLanguage: i18n.English}
+	a.theme, a.colors = lightLook()
+	s := &a.project.science
+	s.provider = &integrations.R
+	long := func(name string) *scienceHelpPage {
+		doc := scienceHelpTopicSample()
+		doc.Topic = name
+		for i := 0; i < 90; i++ {
+			doc.Sections = append(doc.Sections, datasession.HelpSection{Kind: "note", Title: "Note", Text: name + " " + strconv.Itoa(i)})
+		}
+		return &scienceHelpPage{query: name, document: doc}
+	}
+	first, second := long("first"), long("other")
+	s.showHelpPage(first)
+	page := ui.NewPage(ui.PageConfig{Theme: &a.theme, BarStyle: uistyle.Bars, View: func(c ui.C) {
+		ui.Column(c).Fill().Children(func() { a.scienceHelpTopic(c, a.project, s.panels.docs.document) })
+	}})
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 420, Height: 280}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+	draw := func() int {
+		t.Helper()
+		for range 6 {
+			if err := driver.Paint(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		row, _ := s.panels.docs.topicState.list.Visible()
+		return row
+	}
+	if row := draw(); row != 0 {
+		t.Fatalf("initial row %d", row)
+	}
+	first.topicState.list.ScrollTo(44, ui.ListStart)
+	left := draw()
+	s.panels.docs.back = []*scienceHelpPage{first}
+	s.showHelpPage(second)
+	if row := draw(); row != 0 {
+		t.Fatalf("new topic inherited row %d", row)
+	}
+	second.topicState.list.ScrollTo(100, ui.ListStart)
+	right := draw()
+	if left < 25 || right <= left {
+		t.Fatalf("topics did not scroll: %d %d", left, right)
+	}
+	for range 2 {
+		s.navigateHelp(false)
+		if got := draw(); got != left {
+			t.Fatalf("back went to row %d, want %d", got, left)
+		}
+		s.navigateHelp(true)
+		if got := draw(); got != right {
+			t.Fatalf("forward went to row %d, want %d", got, right)
+		}
+	}
+}
+
+func TestScienceHelpTopicHeldCopy(t *testing.T) {
+	doc := scienceHelpTopicSample()
+	a := &App{project: &project{}, systemLanguage: i18n.English}
+	a.theme, a.colors = lightLook()
+	a.project.science.provider = &integrations.R
+	page := ui.NewPage(ui.PageConfig{Theme: &a.theme, BarStyle: uistyle.Bars, View: func(c ui.C) {
+		ui.Column(c).Fill().Children(func() { a.scienceHelpTopic(c, a.project, doc) })
+	}})
+	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 396, Height: 386}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(driver.Close)
+	if err := driver.Pump(); err != nil {
+		t.Fatal(err)
+	}
+	original := treeCopyText
+	t.Cleanup(func() { treeCopyText = original })
+	var copied string
+	treeCopyText = func(text string) error { copied = text; return nil }
+	var button gfx.Hit
+	for _, hit := range driver.Snapshot().Hits {
+		if hit.Label == "Copy usage" && !hit.IsLabel && !hit.Disabled {
+			button = hit
+		}
+	}
+	if button.ID.IsZero() {
+		t.Fatal("no usage to copy")
+	}
+	at := center(button.Bounds)
+	if err := driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	doc = scienceHelpTopicSample()
+	doc.Topic = "other"
+	doc.Sections[0].Text = "other(x)"
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Pump(); err != nil {
+		t.Fatal(err)
+	}
+	if copied != "" {
+		t.Fatalf("topic navigation changed clipboard: %q", copied)
+	}
+	scienceHelpTopicClick(t, driver, "Copy usage")
+	if copied != doc.Sections[0].Text {
+		t.Fatalf("fresh click copied %q", copied)
 	}
 }
 

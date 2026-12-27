@@ -11,12 +11,13 @@ import (
 // One independent list per help document. Section anchors point to rows,
 // so wrapping changes no target and a large argument list stays virtual.
 type scienceHelpTopicState struct {
-	document *datasession.HelpDocument
-	list     ui.ListState
-	rows     []scienceHelpTopicRow
-	sections []int
-	menu     bool
-	find     scienceHelpTopicFind
+	readOffset float32
+	document   *datasession.HelpDocument
+	list       ui.ListState
+	rows       []scienceHelpTopicRow
+	sections   []int
+	menu       bool
+	find       scienceHelpTopicFind
 }
 
 // Exclude title text suppressed by the renderer. Each line of the navigation
