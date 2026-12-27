@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, watch, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -239,7 +239,7 @@ async function debugScript(t, code, { conditionInfo = false, live } = {}) {
       await receive(m => m.event === "output" && output.stdout.includes(marker), marker);
     }
   };
-  return { event, request, launch, finish, detached, output, program, root, capabilities, waitForStdout };
+  return { event, request, send, launch, finish, detached, output, program, root, capabilities, waitForStdout };
 }
 
 test("DAP steps through a real R script, inspects locals and watches, and flushes output", { timeout: 60000 }, async t => {
@@ -631,7 +631,16 @@ test("DAP in an interactive Ark console retains its PID and drops old breakpoint
   await first.event("stopped");
   const { stackFrames } = await first.request("stackTrace", { threadId: 1 });
   assert.equal(stackFrames[0].line, 3);
-  const evaluated = await first.request("evaluate", { expression: "localValue", frameId: stackFrames[0].id, context: "watch" });
+  const evaluate = (expression, expected = true) =>
+    first.request("evaluate", { expression, frameId: stackFrames[0].id, context: "watch" }, expected);
+  assert.equal((await evaluate('{fromBlock <- localValue + 1L; fromBlock}')).result, "43");
+  assert.equal((await evaluate('if (fromBlock > 40) {fromBlock + 1L} else 1L')).result, "44");
+  assert.match((await evaluate('/print {paste("}", "if", fromBlock)}')).result, /} if 43/);
+  await evaluate("browser()", false);
+  first.send({ type: "request", command: "evaluate", seq: 1001, arguments: {
+    expression: "queuedValue <- localValue", frameId: stackFrames[0].id, context: "watch",
+  } });
+  const evaluated = await first.request("evaluate", { expression: "queuedValue", frameId: stackFrames[0].id, context: "watch" });
   assert.equal(evaluated.result, "42");
   await first.request("continue", { threadId: 1 });
   await first.finish(0);
@@ -644,8 +653,9 @@ test("DAP in an interactive Ark console retains its PID and drops old breakpoint
   const condition = await debugScript(t, "warning('no stale filter')", { live });
   await condition.launch();
   await condition.finish(0);
-  for (const action of ["terminate", "disconnect", "eof", "running"]) {
-    const step = action === "running" ? 'cat("ready"); Sys.sleep(120)' : "browser()";
+  for (const action of ["terminate", "disconnect", "eof", "running", "resume"]) {
+    const step = action === "running" ? 'cat("ready"); Sys.sleep(120)' :
+      action === "resume" ? "browser()\nSys.sleep(120)" : "browser()";
     const d = await debugScript(t, "finished <- FALSE\n" + step + "\nfinished <- TRUE", { live });
     await d.launch();
     if (action === "running") await d.waitForStdout("ready");
@@ -654,11 +664,24 @@ test("DAP in an interactive Ark console retains its PID and drops old breakpoint
       live.eof();
       await d.detached();
     } else {
-      await d.request(action === "running" ? "terminate" : action);
+      if (action === "resume") await d.request("continue", { threadId: 1 });
+      await d.request(action === "disconnect" ? "disconnect" : "terminate");
       await d.finish(0);
     }
     assert.equal(await run("stopifnot(!finished, getwd() == here); cat(Sys.getpid())"), pid);
   }
+  const retry = await debugScript(t, [
+    'tryCatch(readline("private prompt"), interrupt=function(i) cat("caught"))',
+    'readline("second prompt")',
+    'cat("past prompt")',
+  ].join("\n"), { live });
+  await retry.launch();
+  await retry.finish(1);
+  assert.match(retry.output.stdout, /caught/);
+  assert.doesNotMatch(retry.output.stdout + retry.output.stderr, /private prompt|second prompt|past prompt/);
+  assert.equal(retry.output.stderr.match(/Interactive input is not available/g)?.length, 1);
+  assert.equal(await run("cat(Sys.getpid())"), pid);
+
   const error = await debugScript(t, "stop('user error')", { live });
   await error.launch();
   await error.finish(1);
@@ -666,6 +689,43 @@ test("DAP in an interactive Ark console retains its PID and drops old breakpoint
   await live.call("stop");
   assert.deepEqual(await live.waitForClose(5000), [0, null]);
 });
+
+if (process.platform !== "win32") {
+  test("Stop interrupts a paused console evaluation and releases the same R process", { timeout: 60000 }, async t => {
+    const live = debugConsole(t);
+    await live.call("start");
+    const pid = await live.call("execute", "finished <- FALSE; cat(Sys.getpid())");
+    const d = await debugScript(t, 'browser()\nfinished <- TRUE', { live });
+    await d.launch();
+    const { threadId } = await d.event("stopped");
+    const { stackFrames } = await d.request("stackTrace", { threadId });
+    // Stay in one call. A braced block can itself pause in the browser
+    // before it writes the marker. Stop only after evaluation has begun.
+    const marker = join(live.root, "evaluating");
+    writeFileSync(marker, "");
+    const watcher = watch(marker);
+    try {
+      const started = once(watcher, "change", { signal: AbortSignal.timeout(15000) });
+      d.send({ type: "request", command: "evaluate", seq: 1001, arguments: {
+        frameId: stackFrames[0].id, context: "repl",
+        expression: 'Sys.sleep(120 * is.null(writeLines("ready", ' + JSON.stringify(marker) + ')))',
+      } });
+      await started;
+    } finally {
+      watcher.close();
+    }
+    // A second watch queued on the control socket would start as soon
+    // as the first is interrupted and could change the user's workspace.
+    for (const [seq, expression] of [[1002, "finished <- TRUE"], [1003, "Sys.sleep(120)"]]) {
+      d.send({ type: "request", command: "evaluate", seq, arguments: { frameId: stackFrames[0].id, context: "watch", expression } });
+    }
+    await d.request("terminate");
+    await d.finish(0);
+    assert.equal(await live.call("execute", "stopifnot(!finished); cat(Sys.getpid())"), pid);
+    await live.call("stop");
+    assert.deepEqual(await live.waitForClose(5000), [0, null]);
+  });
+}
 
 test("DAP interrupts unexpected R input without printing the prompt", { timeout: 45000 }, async t => {
   const { launch, finish, output } = await debugScript(t, 'readline("private prompt")\ncat("past input")\n');

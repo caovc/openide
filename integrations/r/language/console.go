@@ -48,7 +48,7 @@ type console struct {
 	next                  *consoleRequest
 }
 
-func (s session) console(ctx, boot context.Context, p ports, dir, passwordTag string) error {
+func (s session) console(ctx, boot context.Context, p ports, dir, passwordTag string, proc *os.Process) error {
 	if p.Stdin == 0 {
 		return errors.New("missing Ark stdin port")
 	}
@@ -113,7 +113,7 @@ func (s session) console(ctx, boot context.Context, p ports, dir, passwordTag st
 			return err
 		}
 		if req.Op == "arkDebug" {
-			if err := c.runDebug(ctx, req.ID, p); err != nil {
+			if err := c.runDebug(ctx, req.ID, p, proc); err != nil {
 				return err
 			}
 			continue
@@ -125,6 +125,10 @@ func (s session) console(ctx, boot context.Context, p ports, dir, passwordTag st
 			return nil
 		}
 	}
+}
+
+func (r consoleRequest) debugPart() bool {
+	return r.Op == "arkDebugInput" || r.Op == "arkDebugEnd"
 }
 
 func (c *console) nextRequest(ctx context.Context) (consoleRequest, error) {
@@ -141,7 +145,7 @@ func (c *console) nextRequest(ctx context.Context) (consoleRequest, error) {
 			return consoleRequest{}, err
 		case <-c.incoming: // Ignore status from the attached language service.
 		case req := <-c.requests:
-			if req.Op != "arkInterrupt" && req.Op != "arkInputReply" && req.Op != "arkDebugInput" && req.Op != "arkDebugEnd" {
+			if req.Op != "arkInterrupt" && req.Op != "arkInputReply" && !req.debugPart() {
 				return req, nil // A closed stdin returns the zero ID.
 			}
 		}
@@ -356,6 +360,9 @@ func (c *console) execute(ctx context.Context, req consoleRequest, code string) 
 			if !open {
 				// Allow the last response to drain, but terminate an abandoned execution.
 				input, eof = nil, time.After(2*time.Second)
+				continue
+			}
+			if next.debugPart() {
 				continue
 			}
 			if next.Op == "arkInputReply" {

@@ -88,6 +88,8 @@ type debugger struct {
 	executionReplies map[float64]string
 	execution        string
 	inputDenied      bool
+	process          *os.Process
+	evaluating       map[float64]bool
 	// Older hosts offer exceptionInfo at every breakpoint, regardless of
 	// the stop reason. Only advertise it to a host that opts in.
 	conditionInfo bool
@@ -175,6 +177,12 @@ func (d *debugger) request(msg dapMessage) error {
 	reply := func(success bool, reason string) error {
 		return d.emit(dapMessage{"type": "response", "request_seq": msg["seq"], "command": command, "success": success, "message": reason})
 	}
+	if d.shared != nil && len(d.evaluating) != 0 && command != "terminate" && command != "disconnect" {
+		if !d.shared.enqueue(msg) {
+			return reply(false, "Too many pending R debug requests")
+		}
+		return nil
+	}
 	switch command {
 	case "launch":
 		program, ok := d.resolve(args["program"], false)
@@ -241,11 +249,28 @@ func (d *debugger) request(msg dapMessage) error {
 		// This no-argument command is a unit variant in Ark's DAP codec.
 		delete(msg, "arguments")
 	case "evaluate":
+		if d.inputDenied {
+			return reply(false, "Interactive input was denied. Stop this script before further evaluation.")
+		}
 		if !d.running || d.complete {
 			return reply(false, "No active R script")
 		}
+		if d.shared != nil {
+			if expr, ok := args["expression"].(string); ok {
+				args["expression"] = consoleEvaluation(expr)
+			}
+		}
+		if d.evaluating == nil {
+			d.evaluating = make(map[float64]bool)
+		}
+		d.evaluating[msg["seq"].(float64)] = true
 	case "initialize", "configurationDone", "setExceptionBreakpoints", "scopes", "variables":
 	case "terminate", "disconnect":
+		if d.shared != nil {
+			// Acknowledge Stop only after the console can be used again.
+			d.shared.stopRequest = msg
+			return errDAPDone
+		}
 		if err := reply(true, ""); err != nil {
 			return err
 		}
@@ -299,13 +324,20 @@ func (d *debugger) fromKernel(m message) error {
 		return nil
 	}
 	if m.Kind == "input_request" {
-		if d.execution == "" || m.parentID() != d.execution || d.complete || d.inputDenied {
+		if d.execution == "" || m.parentID() != d.execution || d.complete {
+			return nil
+		}
+		if !d.interruptEvaluation() {
+			if err := d.send(d.control, "interrupt_request", nil, struct{}{}); err != nil {
+				return err
+			}
+		}
+		// A script may catch the interrupt and ask for input again.
+		// Interrupt every prompt, but print just one warning.
+		if d.inputDenied {
 			return nil
 		}
 		d.inputDenied = true
-		if err := d.send(d.control, "interrupt_request", nil, struct{}{}); err != nil {
-			return err
-		}
 		return d.event("output", dapMessage{"category": "stderr", "output": "Interactive input is not available while debugging this script. Run it in the R console.\n"})
 	}
 	var msg dapMessage
@@ -330,6 +362,9 @@ func (d *debugger) fromKernel(m message) error {
 			Kind string `json:"msg_type"`
 		}
 		if json.Unmarshal(m.parent, &parent) == nil && parent.Kind == "execute_request" {
+			if d.shared != nil && msg["execution_state"] == "busy" {
+				d.shared.started = true
+			}
 			d.idle = msg["execution_state"] == "idle"
 			return d.finishWhenDrained()
 		}
@@ -354,13 +389,20 @@ func (d *debugger) fromKernel(m message) error {
 		}
 		return d.event("output", dapMessage{"category": category, "output": text})
 	}
+	if m.Kind == "debug_reply" && msg["command"] == "evaluate" {
+		seq, _ := msg["request_seq"].(float64)
+		delete(d.evaluating, seq)
+		if d.inputDenied {
+			msg["success"] = false
+			msg["message"] = "Interactive input is not available"
+			delete(msg, "body")
+		}
+	}
 	body, _ := msg["body"].(dapMessage)
 	if body["threadId"] != nil {
 		body["threadId"] = 1
 	}
-	if d.shared != nil && m.Kind == "debug_event" {
-		d.shared.event(msg)
-	}
+
 	if d.conditionInfo && m.Kind == "debug_event" {
 		switch msg["event"] {
 		case "stopped":
@@ -469,7 +511,7 @@ func (d *debugger) finish(code int) error {
 	return errDAPDone
 }
 
-func (s session) debug(ctx, boot context.Context, p ports, done <-chan int, input io.Reader, output io.Writer, shared bool) (retErr error) {
+func (s session) debug(ctx, boot context.Context, p ports, done <-chan int, input io.Reader, output io.Writer, shared bool, proc *os.Process) (retErr error) {
 	root, err := os.Getwd()
 	if err != nil {
 		return err
@@ -483,6 +525,7 @@ func (s session) debug(ctx, boot context.Context, p ports, done <-chan int, inpu
 	events := zmq4.NewSub(ctx)
 	defer events.Close()
 	d := debugger{session: s, root: root, out: output, control: zmq4.NewDealer(ctx), shell: zmq4.NewDealer(ctx, zmq4.WithID(zmq4.SocketIdentity(s.id)))}
+	d.process = proc
 	d.conditionInfo = shared || os.Getenv("OPENIDE_ARK_EXCEPTION_INFO") == "1"
 	defer d.control.Close()
 	defer d.shell.Close()
@@ -562,9 +605,8 @@ func (s session) debug(ctx, boot context.Context, p ports, done <-chan int, inpu
 	}
 	if shared {
 		defer func() {
-			if err := d.detachConsole(ctx, incoming, failures); err != nil {
-				retErr = errors.Join(retErr, err)
-			}
+			err := d.detachConsole(ctx, cancel, incoming, failures)
+			retErr = errors.Join(retErr, err, d.acknowledgeStop(err))
 		}()
 	}
 	for {
@@ -577,6 +619,9 @@ func (s session) debug(ctx, boot context.Context, p ports, done <-chan int, inpu
 			err = d.request(req)
 		case m := <-incoming:
 			err = d.fromKernel(m)
+			if err == nil && d.shared != nil && len(d.shared.pending) != 0 {
+				err = d.resumeRequests()
+			}
 		case err = <-failures:
 			if d.running && errors.Is(err, io.EOF) {
 				// quit(status = ...) bypasses execute_reply. The sockets and

@@ -258,3 +258,51 @@ func TestDAPConditionCacheBelongsToOneStop(t *testing.T) {
 	kernel("execute_reply", dapMessage{"status": "ok"})
 	info(1, "")
 }
+func TestSharedDAPQueue(t *testing.T) {
+	var out bytes.Buffer
+	d := debugger{out: &out, running: true, evaluating: map[float64]bool{1: true}, shared: &consoleDebug{}}
+	queued := func(i int) dapMessage {
+		return dapMessage{"type": "request", "seq": float64(i), "command": "evaluate", "arguments": dapMessage{"expression": "a <- 0L"}}
+	}
+	for seq := 2; seq <= 513; seq++ {
+		if err := d.request(queued(seq)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.request(queued(514)); err != nil || len(d.shared.pending) != 512 || !strings.Contains(out.String(), "Too many pending") {
+		t.Fatal("unbounded request queue", err)
+	}
+	if err := d.request(dapMessage{"command": "terminate", "seq": float64(515)}); err != errDAPDone || d.shared.stopRequest == nil {
+		t.Fatal("stop blocked by queued watches", err)
+	}
+	if strings.Contains(out.String(), "terminate") {
+		t.Fatal("stop acknowledged before cleanup")
+	}
+	if err := d.acknowledgeStop(fmt.Errorf("failed")); err != nil || !strings.Contains(out.String(), `"success":false`) || !strings.Contains(out.String(), `"exitCode":1`) {
+		t.Fatal("failed cleanup reported success", err)
+	}
+	// R can request input during an evaluation. Once denied, do not
+	// execute any queued watches, even if the first expression caught it.
+	d.shared.stopRequest = nil
+	d.evaluating = nil
+	d.inputDenied = true
+	out.Reset()
+	if err := d.resumeRequests(); err != nil || len(d.shared.pending) != 0 || d.shared.pendingBytes != 0 || strings.Count(out.String(), `"success":false`) != 512 {
+		t.Fatal("queue not released after denial", err)
+	}
+	if d.shared.enqueue(dapMessage{"seq": 1, "command": "evaluate", "arguments": strings.Repeat("x", maxDAPFrame)}) {
+		t.Fatal("retained an oversized frame")
+	}
+}
+
+func TestConsoleEvaluationFraming(t *testing.T) {
+	for _, expression := range []string{"gift", "diff", "session$format", "1+2", "/print 矩阵"} {
+		if consoleEvaluation(expression) != expression {
+			t.Fatalf("modified simple expression %q", expression)
+		}
+	}
+	expression := "{x <- \"中文 # }\\n\"; x}"
+	if got := consoleEvaluation("/print " + expression); !strings.HasPrefix(got, "/print base::evalq") || !strings.HasSuffix(got, fmt.Sprintf("(%q)", expression)) {
+		t.Fatal("print modifier or expression lost")
+	}
+}

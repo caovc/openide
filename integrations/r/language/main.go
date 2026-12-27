@@ -124,12 +124,12 @@ func run(ctx context.Context) error {
 	}
 	_ = os.Remove(file)
 	if debug {
-		return s.debug(ctx, boot, p, done, os.Stdin, os.Stdout, false)
+		return s.debug(ctx, boot, p, done, os.Stdin, os.Stdout, false, cmd.Process)
 	}
 	if console {
 		// The registration reply is queued asynchronously. Keep its socket
 		// alive through the first successful kernel exchange.
-		return s.console(lifetime, boot, p, state, passwordTag)
+		return s.console(lifetime, boot, p, state, passwordTag, cmd.Process)
 	}
 	conn, err := s.connect(boot, p, false)
 	if err != nil {
