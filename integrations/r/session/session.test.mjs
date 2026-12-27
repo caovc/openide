@@ -5236,8 +5236,11 @@ test("query code fixes session-local times to a known zone and disambiguates rep
   }
   assert.ok(invalid.ok, invalid.error);
   assert.match(unknown.error, /known time zone/);
-  for (const reply of [unknown, badZone, custom]) {
+  for (const [reply, column, code] of [[unknown, 2, "queryTimeZone"], [badZone, 4, "queryTimeZone"],
+    [custom, 5, "queryFilterType"]]) {
     assert.equal(reply.ok, false);
+    assert.equal(reply.errorCode, code);
+    assert.equal(reply.queryColumn, column);
     assert.equal(reply.queryCode, undefined);
     assert.match(reply.error, /Cannot copy/);
   }
@@ -5278,6 +5281,34 @@ test("query code uses the attached dataset even if global names shadow it", t =>
   });
   assert.equal(replay.status, 0, replay.stderr);
   assert.deepEqual(replay.stdout.trimEnd().split(/\r?\n/), expected);
+});
+
+test("query code preserves POSIXlt missing text and POSIXct NaN when searching and sorting", t => {
+  const { run, project, env } = fixture(t);
+  const setup = 'ticks <- data.frame(id = 1:3, ts = as.POSIXct(c(0, NA_real_, NaN), origin = "1970-01-01", tz = "UTC")); ' +
+    'clock <- ticks; clock$ts <- as.POSIXlt(ticks$ts)';
+  const cases = [
+    ["clock", { sortColumn: 2, descending: true }, [1, 2, 3]],
+    ["clock", { query: "nan" }, []],
+    ["clock", { filters: [{ column: 2, op: "missing" }], sortColumn: 2 }, [2, 3]],
+    ["ticks", { query: "nan" }, [3]],
+  ];
+  const [ready, ...results] = run(execute(setup),
+    ...cases.flatMap(([name, rules]) => ["table", "queryCode"].map(op => ({ op, name, ...rules }))));
+  assert.ok(ready.ok, ready.error);
+  const lines = [setup];
+  for (const [i, [, , expected]] of cases.entries()) {
+    const page = results[i * 2], copy = results[i * 2 + 1];
+    assert.ok(page.ok, page.error);
+    assert.deepEqual(page.table.sourceRows ?? [], expected);
+    assert.ok(copy.ok, copy.error);
+    lines.push("cat(paste((" + copy.queryCode + ")$id, collapse=','), '\\n', sep='')");
+  }
+  const replay = spawnSync("Rscript", ["--vanilla", "-"], {
+    cwd: project, env, input: lines.join("\n"), encoding: "utf8", timeout: 15000,
+  });
+  assert.equal(replay.status, 0, replay.stderr);
+  assert.deepEqual(replay.stdout.trimEnd().split(/\r?\n/), cases.map(([, , ids]) => ids.join(",")));
 });
 
 test("query code replays calendar filters and mixed timestamp ordering in ordinary R", { timeout: 60000 }, t => {
@@ -5390,6 +5421,8 @@ test("query code quotes names, missing values and sort keys without running", { 
   });
   const hostileID = add({ op: "queryCode", name: hostile, filters: [{ column: 1, op: "ge", value: "2" }] });
   const badID = add({ op: "queryCode", name: "bad", filters: [{ column: 2, op: "missing" }] });
+  const sortID = add({ op: "queryCode", name: "bad", sortColumn: 1, sortKeys: [{ column: 2 }] });
+  const scanID = add({ op: "queryCode", name: "bad", columnLimit: 1, query: "1" });
   const daysID = add({ op: "queryCode", name: "days", filters: [{ column: 1, op: "eq", value: "2020-01-02" }] });
   const trapID = add({ op: "queryCode", name: "trap", filters: [{ column: 1, op: "ge", value: "1" }] });
   const nestTableID = add({ op: "table", name: "nest", objectPath: [1], limit: 1 });
@@ -5450,8 +5483,12 @@ test("query code quotes names, missing values and sort keys without running", { 
   assert.equal(forged.ok, false);
   assert.match(forged.error, /expired/i);
   assert.equal(forged.output, "");
-  for (const id of [badID, daysID]) {
+  for (const [id, code, column] of [[badID, "queryFilterType", 2], [daysID, "queryFilterType", 1],
+    [sortID, "querySortType", 2], [scanID, "querySearchType", 2]]) {
     const reply = at(id);
+    assert.equal(reply.errorCode, code);
+    assert.equal(reply.queryColumn, column);
+    assert.equal(reply.queryCode, undefined);
     assert.equal(reply.ok, false, reply.queryCode);
     assert.match(reply.error, /Cannot copy this query/);
     assert.equal(reply.output, "");
@@ -5459,6 +5496,8 @@ test("query code quotes names, missing values and sort keys without running", { 
   const trap = at(trapID);
   assert.equal(trap.ok, false);
   assert.match(trap.error, /Evaluate this binding first/);
+  assert.equal(trap.errorCode, undefined);
+  assert.equal(trap.queryColumn, undefined);
   assert.equal(trap.output, "");
   const check = at(checkID);
   assert.ok(check.ok, check.error);

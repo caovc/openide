@@ -2281,7 +2281,16 @@ local({
     }
     vapply(seq_len(ncol(x)), function(j) query_kind(.subset2(x, j)), character(1L))
   }
-  refuse_query <- function() stop("Cannot copy this query")
+  refuse_query <- function(code = NULL, column = NULL) {
+    if (!is.null(code)) {
+      reply$errorCode <<- code
+      reply$queryColumn <<- column
+    }
+    if (identical(code, "queryTimeZone")) {
+      stop("Cannot copy this query without a known time zone. Set the timestamp's tzone to an IANA zone.")
+    }
+    stop("Cannot copy this query")
+  }
   query_source <- function(request, name, path, label, env) {
     preview_id <- text_field(request[["previewID"]])
     if (nzchar(preview_id)) {
@@ -2327,7 +2336,9 @@ local({
     zones <- session_zone <- NULL
     timestamp_zone <- function(j) {
       tz <- attr(.subset2(x, j), "tzone", exact = TRUE)
-      if (!is.null(tz) && (is.object(tz) || !is.character(tz) || length(tz) != 1L || is.na(tz))) refuse_query()
+      if (!is.null(tz) && (is.object(tz) || isS4(tz) || !is.character(tz) || length(tz) != 1L || is.na(tz))) {
+        refuse_query("queryTimeZone", j)
+      }
       if (is.null(tz) || !nzchar(tz)) {
         if (is.null(session_zone)) {
           session_zone <<- Sys.getenv("TZ")
@@ -2336,9 +2347,7 @@ local({
         tz <- session_zone
       }
       if (is.null(zones)) zones <<- c("UTC", "GMT", OlsonNames())
-      if (length(tz) != 1L || is.na(tz) || !tz %in% zones) {
-        stop("Cannot copy this query without a known time zone. Set the timestamp's tzone to an IANA zone.")
-      }
+      if (length(tz) != 1L || is.na(tz) || !tz %in% zones) refuse_query("queryTimeZone", j)
       tz
     }
     needs_decimals <- FALSE
@@ -2358,6 +2367,9 @@ local({
           } else {
             zone <- if (kind == "POSIXct") paste0(", tz = ", r_quote(timestamp_zone(j))) else ""
             value <- paste0("base::format(", col, ', "%Y-%m-%d %H:%M:%S"', zone, ", usetz = FALSE)")
+            # cell_text masks list-backed POSIXlt NaN along with NA. Double
+            # POSIXct deliberately keeps the literal NaN for a text search.
+            if (kind == "POSIXlt") value <- paste0("base::replace(", value, ", base::is.na(", col, "), NA_character_)")
           }
           displayed[[j]] <<- paste0("\n  ", name, " <- ", value)
         }
@@ -2386,7 +2398,7 @@ local({
     leaf <- function(filter) {
       j <- filter$column
       kind <- kinds[[j]]
-      if (!usable(kind)) refuse_query()
+      if (!usable(kind)) refuse_query("queryFilterType", j)
       col <- col_at(j)
       op <- filter$op
       tested <- if (kind == "factor") text_of(j) else col
@@ -2470,7 +2482,9 @@ local({
       mask <- join_or(terms, term_or)
     }
     if (nzchar(rules$query)) {
-      if (!length(kinds) || !all(vapply(kinds, usable, logical(1L)))) refuse_query()
+      if (!length(kinds)) refuse_query()
+      unsupported <- match(FALSE, vapply(kinds, usable, logical(1L)))
+      if (!is.na(unsupported)) refuse_query("querySearchType", unsupported)
       needle <- r_quote(rules$query)
       scans <- lapply(seq_along(kinds), function(j) {
         paste0("base::grepl(", needle, ", base::tolower(", text_of(j), "), fixed = TRUE)")
@@ -2485,7 +2499,7 @@ local({
       keys <- vapply(seq_along(rules$columns), function(i) {
         j <- rules$columns[[i]]
         kind <- kinds[[j]]
-        if (!usable(kind)) refuse_query()
+        if (!usable(kind)) refuse_query("querySortType", j)
         picked <- paste0("(", col_at(j), ")[rows]")
         if (kind == "character") picked <- paste0("base::enc2utf8(", picked, ")")
         # R's build_index keeps POSIXct instants but sorts the list-backed

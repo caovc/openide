@@ -2,10 +2,12 @@ package workbench
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/uistyle"
@@ -14,6 +16,95 @@ import (
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
+
+func TestScienceGridQueryCodeErrors(t *testing.T) {
+	copied := queryPreviewClipboard(t)
+	*copied = "unchanged"
+	for _, tc := range []struct {
+		code   string
+		column int
+		en, zh string
+	}{
+		{"queryFilterType", 501, "filter", "筛选"},
+		{"querySortType", 501, "sort", "排序"},
+		{"querySearchType", 501, "search", "搜索"},
+		{"queryTimeZone", 501, "time zone", "时区"},
+		{"queryTimeZone", 0, "", ""},
+		{"queryFilterType", 502, "", ""},
+		{"packageError", 501, "", ""},
+	} {
+		for _, lang := range []i18n.Language{i18n.English, i18n.Chinese} {
+			f := queryPreviewGrid(lang, lang == i18n.Chinese)
+			a, g := f.app, &f.tab.grid
+			g.page.TotalColumns = 501 // Refusal can concern a column outside the visible page.
+			req, ok := g.queryCodeRequest(lang == i18n.Chinese)
+			if !ok {
+				t.Fatal("missing query request")
+			}
+			reply := datasession.Response{ErrorCode: tc.code, QueryColumn: tc.column, Error: "R error", QueryCode: "unsafe"}
+			a.receiveScienceFor(a.project, req, reply, nil, f.tab)
+			if len(a.notifications.list) != 1 || *copied != "unchanged" || g.queryPreview != nil || a.project.science.console != "" {
+				t.Fatalf("%s failure published results or missed notification", tc.code)
+			}
+			got := a.notifications.list[0].text
+			word, position := tc.en, "column 501"
+			if lang == i18n.Chinese {
+				word, position = tc.zh, "第 501 列"
+			}
+			if word == "" {
+				if got != reply.Error {
+					t.Fatalf("overwrote R error %q", got)
+				}
+			} else if !strings.Contains(got, word) || !strings.Contains(got, position) {
+				t.Fatalf("%s message omitted the action or column: %q", tc.code, got)
+			}
+		}
+	}
+}
+
+func TestScienceGridQueryCodeErrorsRSession(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("set OPENIDE_TEST_R to exercise the R expression diagnostics")
+	}
+	h := newHarnessWithLanguages(t, &testKernel{Client: core.NewClient()}, []string{"zh-CN"})
+	h.open(t.TempDir())
+	a, p := h.app, h.app.project
+	t.Cleanup(func() { a.closeScience(p) })
+	copied := queryPreviewClipboard(t)
+	send := func(req datasession.Request) {
+		t.Helper()
+		a.sendScience(p, req)
+		h.settleChain()
+	}
+	send(datasession.Request{Op: "execute", Code: "events <- data.frame(id = 1:2, day = as.Date(c('2024-02-29','2024-03-01'))); events$items <- list(1, 2)"})
+	send(datasession.Request{Op: "table", Name: "events", Limit: 10, ColumnLimit: 2,
+		Filters: []datasession.Filter{{Column: 2, Op: "eq", Value: "2024-02-29"}}})
+	tab := p.science.tables.recent
+	if tab == nil || tab.page == nil || tab.page.Total != 1 || tab.page.TotalColumns != 3 {
+		t.Fatalf("date filter did not select one row: %.500s", p.science.console)
+	}
+	h.clickLabeled(h.shared("desktop.science.objects.copyExpression"))
+	h.settleChain()
+	expr := *copied
+	if !strings.Contains(expr, "2024-02-29") || !strings.Contains(expr, "base::as.character") {
+		t.Fatalf("a list outside the query blocked the Date condition: %q", expr)
+	}
+	send(datasession.Request{Op: "table", Name: "events", Query: "2024", Limit: 10, ColumnLimit: 2})
+	tab = p.science.tables.recent
+	if tab == nil || tab.page == nil || tab.page.Total != 2 || len(tab.page.Columns) != 2 {
+		t.Fatal("expected one offscreen list column")
+	}
+	before, page := p.science.console, tab.page
+	h.clickLabeled(h.shared("desktop.science.grid.queryPreview.open"))
+	h.settleChain()
+	want := i18n.SharedFormat(a.language(), "desktop.science.grid.copyQuery.searchType", map[string]string{"column": "3"})
+	if len(a.notifications.list) == 0 || a.notifications.list[0].text != want {
+		t.Fatalf("missing offscreen column in diagnostic: %+v", a.notifications.list)
+	}
+	if *copied != expr || tab.grid.queryPreview != nil || tab.page != page || p.science.console != before {
+		t.Fatal("unsupported row search altered the clipboard, preview, table or console")
+	}
+}
 
 func TestScienceGridQueryCodeCopy(t *testing.T) {
 	page := &datasession.Table{

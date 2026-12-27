@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"slices"
+	"strconv"
 	"sync/atomic"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
@@ -29,6 +30,26 @@ func (g *scienceGrid) queryCodeRequest(preview bool) (datasession.Request, bool)
 	}, true
 }
 
+// Localize only adapter-owned reasons tied to a valid source column.
+// Older adapters and errors raised by R packages retain their own text.
+func gridQueryCodeError(lang i18n.Language, reply datasession.Response, columns int) string {
+	if reply.QueryColumn < 1 || reply.QueryColumn > columns {
+		return reply.Error
+	}
+	column := strconv.Itoa(reply.QueryColumn)
+	switch reply.ErrorCode {
+	case "queryFilterType":
+		return i18n.SharedFormat(lang, "desktop.science.grid.copyQuery.filterType", map[string]string{"column": column})
+	case "querySortType":
+		return i18n.SharedFormat(lang, "desktop.science.grid.copyQuery.sortType", map[string]string{"column": column})
+	case "querySearchType":
+		return i18n.SharedFormat(lang, "desktop.science.grid.copyQuery.searchType", map[string]string{"column": column})
+	case "queryTimeZone":
+		return i18n.SharedFormat(lang, "desktop.science.grid.copyQuery.timeZone", map[string]string{"column": column})
+	}
+	return reply.Error
+}
+
 func (a *App) receiveScienceQueryCode(p *project, tab *scienceTableTab, req datasession.Request, reply datasession.Response) {
 	if p == nil || p != a.project || tab == nil || p.science.tables.open[tab.member] != tab {
 		return
@@ -45,8 +66,8 @@ func (a *App) receiveScienceQueryCode(p *project, tab *scienceTableTab, req data
 		return
 	}
 	if !reply.OK || reply.Interrupted || reply.QueryCode == "" {
-		if reply.Error != "" {
-			a.notifyError(reply.Error)
+		if msg := gridQueryCodeError(a.language(), reply, g.page.TotalColumns); msg != "" {
+			a.notifyError(msg)
 		}
 		return
 	}

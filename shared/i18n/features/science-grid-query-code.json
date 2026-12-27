@@ -7,14 +7,62 @@
       "platforms": [
         "desktop"
       ]
+    },
+    {
+      "id": "desktop.science.grid.copyQuery.filterType",
+      "description": "A filter uses a field type that cannot be translated to an R expression",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "column": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.copyQuery.sortType",
+      "description": "An R sort key refers to an unsupported field type",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "column": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.copyQuery.searchType",
+      "description": "A search scans every column, including one whose type cannot be translated",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "column": "string"
+      }
+    },
+    {
+      "id": "desktop.science.grid.copyQuery.timeZone",
+      "description": "An R timestamp has no portable display zone for the copied expression",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "column": "string"
+      }
     }
   ],
   "locales": {
     "en-US": {
-      "desktop.science.grid.copyQuery.unnamed": "This view has no R binding, so its title is not an expression to copy."
+      "desktop.science.grid.copyQuery.unnamed": "This view has no R binding, so its title is not an expression to copy.",
+      "desktop.science.grid.copyQuery.filterType": "The R expression can’t include this type of filter. Pause filters on column {column} and try again.",
+      "desktop.science.grid.copyQuery.sortType": "The R expression can’t sort column {column} with this type. Remove it from the sort order and try again.",
+      "desktop.science.grid.copyQuery.searchType": "Row search includes an unsupported type in column {column}. Clear the search and filter individual columns instead.",
+      "desktop.science.grid.copyQuery.timeZone": "Unknown time zone for column {column}. Set its tzone to an IANA name in R and refresh the table."
     },
     "zh-CN": {
-      "desktop.science.grid.copyQuery.unnamed": "这个视图没有 R 绑定，标题不能当作可复制的表达式。"
+      "desktop.science.grid.copyQuery.unnamed": "这个视图没有 R 绑定，标题不能当作可复制的表达式。",
+      "desktop.science.grid.copyQuery.filterType": "暂不支持将第 {column} 列的筛选转成 R 表达式。请先暂停该列的筛选。",
+      "desktop.science.grid.copyQuery.sortType": "暂不支持将第 {column} 列的排序转成 R 表达式。请先移除该列的排序。",
+      "desktop.science.grid.copyQuery.searchType": "全表搜索涉及第 {column} 列，暂不支持该类型。请清空行筛选框，改用列筛选。",
+      "desktop.science.grid.copyQuery.timeZone": "无法确定第 {column} 列的时区。请在 R 中将 tzone 设为 IANA 时区名，再刷新表格。"
     }
   }
 }

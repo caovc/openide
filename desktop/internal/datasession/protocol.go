@@ -268,6 +268,8 @@ type Response struct {
 	// binding, so the display title must not be copied as that expression.
 	QueryCode    string `json:"queryCode,omitempty"`
 	QueryUnnamed bool   `json:"queryUnnamed,omitempty"`
+	// QueryColumn is the one-based source column for a queryCode error.
+	QueryColumn int `json:"queryColumn,omitempty"`
 	// Document lookups do not execute or render the source.
 	ChunkSource  *ChunkSource  `json:"chunkSource,omitempty"`
 	ChunksAbove  *ChunksAbove  `json:"chunksAbove,omitempty"`
