@@ -1483,6 +1483,11 @@ local({
     text
   }
 
+  standard_labelled <- function(column) {
+    !isS4(column) && typeof(column) %in% c("double", "integer", "character") &&
+      identical(attr(column, "class", exact = TRUE), c("haven_labelled", "vctrs_vctr", typeof(column)))
+  }
+
   column_rows <- function(column, rows) {
     if (nested_column(column)) {
       text <- nested_rows(column, rows)
@@ -1492,7 +1497,15 @@ local({
       return(text)
     }
     if (is.null(rows)) return(column)
-    column[rows]
+    selected <- column[rows]
+    # An RDS can carry haven labels without the vctrs subset method loaded.
+    # Losing the class changes displayed decimals and hence value-list filters.
+    if (is.object(column) && !is.object(selected) && typeof(selected) == typeof(column) && standard_labelled(column)) {
+      metadata <- attributes(column)
+      metadata$names <- names(selected)
+      attributes(selected) <- metadata
+    }
+    selected
   }
 
   table_column <- function(x, j, rows = NULL) {
@@ -2296,6 +2309,14 @@ local({
     }
     classes <- class(column)
     if (is.object(classes)) classes <- unclass(classes)
+    # Only standard haven storage classes. SPSS user-missing codes and
+    # subclasses have their own NA and conversion semantics.
+    if (any(classes %in% c("haven_labelled", "haven_labelled_spss"))) {
+      storage <- typeof(column)
+      if (!standard_labelled(column)) return("other")
+      return(switch(storage, double = "labelledDouble", integer = "labelledInteger",
+                    character = "labelledCharacter", "other"))
+    }
     # Only base calendar classes have a known text and ordering contract.
     if (!isS4(column)) {
       if (typeof(column) %in% c("integer", "double")) {
@@ -2338,14 +2359,48 @@ local({
            anchor = list(root = name, path = path, environment = label))
     }
   }
+  # haven_labelled display text follows as.character(), even for adjacent
+  # doubles with the same printed value. Numeric comparisons still use the
+  # original vector. Only change replay formatting around a plain vector,
+  # never a method call or the evaluation of the source column.
+  labelled_query_text <- function(value, point, penalty) {
+    plain <- base::unclass(value)
+    if (base::is.double(plain)) {
+      saved <- base::options("OutDec", "scipen")
+      if (!base::identical(saved$OutDec, point) || !base::identical(saved$scipen, penalty)) {
+        plain <- base::c(plain, use.names = FALSE)
+        base::on.exit(base::options(saved))
+        base::options(OutDec = point, scipen = penalty)
+      }
+    }
+    base::as.character(plain)
+  }
+  labelled_query_call <- function(value) {
+    point <- getOption("OutDec", ".")
+    penalty <- getOption("scipen", 0L)
+    if (is.object(point) || !is.character(point) || length(point) != 1L || is.na(point) ||
+        is.object(penalty) || !is.numeric(penalty) || length(penalty) != 1L || !is.finite(penalty)) refuse_query()
+    paste0(".openide_labelled_text(", value, ", ", r_quote(point), ", ", as.integer(penalty), "L)")
+  }
+
   # Keep wide searches shallow in base R. Thousands of OR terms exceed R's
   # evaluation depth and retain every formatted timestamp vector at once.
   # Only the rows surviving the column filters need to be scanned.
-  wide_query_scan <- function(kinds, matrix, needle, zones, session_zone) {
-    value <- if (matrix) "x[rows, j]" else "x[[j]][rows]"
+  wide_query_scan <- function(kinds, matrix, needle, zones, session_zone, filtered) {
+    # Without vctrs, [rows] drops the labelled class. Choose its formatter
+    # from the original column, but convert only the rows left by the filters.
+    labelled <- filtered && any(kinds %in% c("labelledDouble", "labelledInteger", "labelledCharacter"))
+    value <- if (labelled) "column[rows]" else if (filtered) {
+      if (matrix) "x[rows, j]" else "x[[j]][rows]"
+    } else if (matrix) "x[, j]" else "x[[j]]"
     cases <- character()
     if ("numeric" %in% kinds) cases <- c(cases, "    numeric = .openide_decimal_text(value),")
     if ("hms" %in% kinds) cases <- c(cases, "    hms = .openide_hms_text(value),")
+    if ("labelledDouble" %in% kinds) {
+      cases <- c(cases, paste0("    haven_labelled = ", labelled_query_call("value"), ","))
+    } else if (any(kinds %in% c("labelledInteger", "labelledCharacter"))) {
+      cases <- c(cases, "    haven_labelled = base::as.character(base::unclass(value)),")
+    }
     if (length(zones)) {
       pattern <- 'base::format(value, "%Y-%m-%d %H:%M:%S"'
       if (length(zones) == 1L) {
@@ -2364,11 +2419,13 @@ local({
         '      base::is.na(value), NA_character_),')
     }
     convert <- if (length(cases)) {
-      c("  text <- base::switch(base::class(value)[1L],", cases, "    base::as.character(value))")
+      source <- if (labelled) "column" else "value"
+      c(paste0("  text <- base::switch(base::class(", source, ")[1L],"), cases, "    base::as.character(value))")
     } else "  text <- base::as.character(value)"
     paste(c("matched <- base::logical(base::length(rows))",
       "for (j in base::seq_len(base::ncol(x))) {",
       "  if (base::all(matched)) break",
+      if (labelled) "  column <- x[[j]]",
       paste0("  value <- ", value), convert,
       paste0("  matched <- matched | base::grepl(", needle, ", base::tolower(text), fixed = TRUE)"),
       "}", "rows <- rows[matched]"), collapse = "\n  ")
@@ -2399,7 +2456,8 @@ local({
       paste0("x[[", j, "L]]")
     }
     calendar <- c("Date", "POSIXct", "POSIXlt")
-    usable <- function(kind) kind %in% c("numeric", "character", "logical", "factor", "hms", calendar)
+    numbers <- c("numeric", "labelledInteger", "labelledDouble")
+    usable <- function(kind) kind %in% c(numbers, "character", "labelledCharacter", "logical", "factor", "hms", calendar)
     # One readable local per calendar column. Formatting happens only when
     # the user runs the copied code, never while building its preview.
     displayed <- character(length(kinds))
@@ -2423,7 +2481,7 @@ local({
       if (length(tz) != 1L || is.na(tz) || !tz %in% zones) refuse_query("queryTimeZone", j)
       tz
     }
-    needs_decimals <- needs_hms <- FALSE
+    needs_decimals <- needs_hms <- needs_labelled <- FALSE
     text_of <- function(j) {
       kind <- kinds[[j]]
       if (!usable(kind)) refuse_query()
@@ -2431,6 +2489,13 @@ local({
       if (kind == "numeric") {
         needs_decimals <<- TRUE
         return(paste0(".openide_decimal_text(", col, ")"))
+      }
+      if (kind %in% c("labelledInteger", "labelledCharacter")) {
+        return(paste0("base::as.character(base::unclass(", col, "))"))
+      }
+      if (kind == "labelledDouble") {
+        needs_labelled <<- TRUE
+        return(labelled_query_call(col))
       }
       if (kind == "hms") {
         needs_hms <<- TRUE
@@ -2497,8 +2562,8 @@ local({
           not_contains = paste0("!base::grepl(", needle, ", ", hay, ", fixed = TRUE)"))
         return(paste0("(", present, " & (", cmp, "))"))
       }
-      if (kind %in% c("numeric", "hms", calendar)) {
-        if (kind == "numeric") {
+      if (kind %in% c(numbers, "hms", calendar)) {
+        if (kind %in% numbers) {
           bounds <- numeric_filter_bounds(filter)$text
         } else if (kind == "hms") {
           limit <- duration_filter_bounds(filter)
@@ -2584,7 +2649,8 @@ local({
         zones <- unique(vapply(which(kinds == "POSIXct"), timestamp_zone, character(1L)))
         if ("numeric" %in% kinds) needs_decimals <- TRUE
         if ("hms" %in% kinds) needs_hms <- TRUE
-        scan <- wide_query_scan(kinds, matrix, needle, zones, session_zone)
+        if ("labelledDouble" %in% kinds) needs_labelled <- TRUE
+        scan <- wide_query_scan(kinds, matrix, needle, zones, session_zone, filtered = !is.null(mask))
       }
     }
     rows <- if (is.null(mask)) "rows <- base::seq_len(base::nrow(x))" else
@@ -2597,7 +2663,7 @@ local({
         kind <- kinds[[j]]
         if (!usable(kind)) refuse_query("querySortType", j)
         picked <- paste0("(", col_at(j), ")[rows]")
-        if (kind == "character") picked <- paste0("base::enc2utf8(", picked, ")")
+        if (kind %in% c("character", "labelledCharacter")) picked <- paste0("base::enc2utf8(", picked, ")")
         # R's build_index keeps POSIXct instants but sorts the list-backed
         # POSIXlt by wall time. These differ during a clock rollback.
         if (kind == "POSIXlt") picked <- paste0(text_of(j), "[rows]")
@@ -2616,6 +2682,7 @@ local({
            if (compare_duration) helper(".openide_compare_hms", compare_hms),
            if (needs_decimals) helper(".openide_decimal_text", decimal_text),
            if (needs_hms) helper(".openide_hms_text", hms_text),
+           if (needs_labelled) helper(".openide_labelled_text", labelled_query_text),
            paste(displayed, collapse = ""), "\n  ", rows,
            if (!is.null(sort_line)) paste0("\n  ", sort_line),
            "\n  x[rows, , drop = FALSE]\n})")

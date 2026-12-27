@@ -5522,6 +5522,180 @@ if (!requireNamespace("haven", quietly = TRUE) || !requireNamespace("hms", quiet
   assert.equal(replay.stdout, "4,3,2,1");
 });
 
+test("query code restores numeric display options around labelled text even on conversion failure", t => {
+  const { run, env, project } = fixture(t);
+  const setup = `
+trials <- data.frame(id = 1:4)
+trials$code <- structure(c(1, 1 + .Machine$double.eps, 1.21, 1e6),
+  labels = c(Yes = 1), class = c("haven_labelled", "vctrs_vctr", "double"))`;
+  const request = { name: "trials", filters: [{ column: 2, op: "in", values: ["1", "1,21", "1000000"] }] };
+  const [ready, page, copy, after] = run(execute('options(OutDec = ",", scipen = 999); ' + setup),
+    { op: "table", ...request }, { op: "queryCode", ...request },
+    execute('stopifnot(getOption("OutDec") == ",", getOption("scipen") == 999)'));
+  for (const r of [ready, page, copy, after]) assert.ok(r.ok, r.error);
+  assert.deepEqual(page.table.sourceRows, [1, 2, 3, 4]);
+  const failed = copy.queryCode.replace("base::as.character(plain)", 'base::stop("conversion failed")');
+  assert.notEqual(failed, copy.queryCode);
+  const replay = spawnSync("Rscript", ["--vanilla", "-"], {
+    cwd: project, env, encoding: "utf8", timeout: 15000,
+    input: setup + `
+options(OutDec = ".", scipen = 0)
+before <- options("OutDec", "scipen")
+as.character.haven_labelled <- function(...) stop("dispatched a user method")
+selected <- ` + copy.queryCode + `
+stopifnot(identical(selected$id, 1:4), identical(options("OutDec", "scipen"), before))
+err <- tryCatch(` + failed + `, error = conditionMessage)
+stopifnot(identical(err, "conversion failed"), identical(options("OutDec", "scipen"), before))
+`,
+  });
+  assert.equal(replay.status, 0, replay.stderr);
+});
+
+test("query code distinguishes haven raw values, tagged missing, NaN and value labels", t => {
+  const { run, env, project } = fixture(t);
+  const setup = `
+trials <- data.frame(id = 1:10)
+trials$code <- haven::labelled(c(1, NA_real_, 2, haven::tagged_na("a"), NaN, Inf, -Inf,
+  1 + .Machine$double.eps, 1.21, 1e6), c(Yes = 1, No = 2, Absent = haven::tagged_na("a")))
+trials$group <- haven::labelled(c("A", NA, "B", "NA", "", "C", "D", "E", "F", "G"), c(Apple = "A"))
+trials$rank <- haven::labelled(1:10, c(First = 1L))
+wide <- trials
+wide[paste0("extra", 1:5)] <- "x"
+spss <- custom <- trials
+spss$code <- haven::labelled_spss(1:10, c(Absent = 2L), na_values = 2L)
+class(custom$code) <- c("custom_code", class(custom$code))`;
+  const filter = (column, op, value) => ({ filters: [{ column, op, value }] });
+  const cases = [
+    ["trials", filter(2, "eq", "1"), [1]],
+    ["trials", filter(2, "eq", "1.0000000000000002"), [8]],
+    ["trials", { filters: [{ column: 2, op: "in", values: ["1"] }] }, [1, 8]],
+    ["trials", filter(2, "missing"), [2, 4, 5]],
+    ["trials", { ...filter(2, "present"), sortColumn: 2 }, [7, 1, 8, 9, 3, 10, 6]],
+    ["trials", { sortColumn: 2, descending: true }, [6, 10, 3, 9, 8, 1, 7, 2, 4, 5]],
+    ["trials", filter(3, "eq", "NA"), [4]],
+    ["trials", filter(4, "le", "2"), [1, 2]],
+    ["trials", { query: "Yes" }, []],
+    ["trials", { query: "nan" }, [5]],
+    ["wide", { query: "1,21" }, [9]],
+    ["wide", { query: "1000000" }, [10]],
+  ];
+  const [ready, spss, custom, ...results] = run(
+    execute('if (!requireNamespace("haven", quietly = TRUE)) cat("no haven") else { options(OutDec = ",", scipen = 999); ' + setup + '\n}'),
+    ...["spss", "custom"].map(name => ({ op: "queryCode", name, ...filter(2, "missing") })),
+    ...cases.flatMap(([name, rules]) => ["table", "queryCode"].map(op => ({ op, name, ...rules, columnLimit: 1 }))));
+  assert.ok(ready.ok, ready.error);
+  if (ready.output === "no haven") return t.skip("optional haven package unavailable");
+  for (const r of [spss, custom]) {
+    assert.equal(r.errorCode, "queryFilterType");
+    assert.equal(r.queryColumn, 2);
+    assert.equal(r.queryCode, undefined);
+  }
+  const lines = [setup, 'options(OutDec = ".", scipen = 0)'];
+  for (const [i, [, , expected]] of cases.entries()) {
+    const page = results[i * 2], copy = results[i * 2 + 1];
+    assert.ok(page.ok, page.error);
+    assert.deepEqual(page.table.sourceRows ?? [], expected);
+    assert.ok(copy.ok, copy.error);
+    lines.push("cat(paste((" + copy.queryCode + ")$id, collapse=','), '\\n', sep='')");
+  }
+  lines.push('stopifnot(getOption("OutDec") == ".", getOption("scipen") == 0)');
+  const replay = spawnSync("Rscript", ["--vanilla", "-"], {
+    cwd: project, env, input: lines.join("\n"), encoding: "utf8", timeout: 15000,
+  });
+  assert.equal(replay.status, 0, replay.stderr);
+  assert.deepEqual(replay.stdout.trimEnd().split(/\r?\n/), cases.map(([, , ids]) => ids.join(",")));
+});
+
+test("query code searches labelled integer and character columns with and without labelled doubles", t => {
+  const { run, env, project } = fixture(t, "", { env: { LC_ALL: "C" } });
+  const setup = `
+label <- if (requireNamespace("haven", quietly = TRUE)) haven::labelled else function(x, labels) {
+  structure(x, labels = labels, class = c("haven_labelled", "vctrs_vctr", typeof(x)))
+}
+short <- data.frame(id = 1:5)
+short$rank <- label(c(10L, 2L, NA_integer_, 9L, 11L), c(Ten = 10L))
+short$group <- label(c("z", "hot", "NA", NA, "hotter"), c(Warm = "hot"))
+wide <- short
+wide[paste0("extra", 1:6)] <- "x"
+mixed <- wide
+mixed$score <- label(c(1.75, NA, 1.9, 1 + .Machine$double.eps, 3.5), c(Top = 3.5))`;
+  const cases = [
+    ["wide", { query: "11" }, [5]],
+    ["wide", { query: "hot", sortColumn: 2, descending: true }, [5, 2]],
+    ["wide", { sortColumn: 2 }, [2, 4, 1, 5, 3]],
+    ["wide", { sortColumn: 3 }, [3, 2, 5, 1, 4]],
+    ["mixed", { query: "11" }, [5]],
+    ["mixed", { query: "hot" }, [2, 5]],
+    ["mixed", { query: "1.75" }, [1]],
+    ["mixed", { query: "1.0000000000000002" }, []],
+    ["short", { filters: [{ column: 2, op: "in", values: ["10", "11"] }] }, [1, 5]],
+    ["short", { filters: [{ column: 3, op: "in", values: ["hot", "NA"] }] }, [2, 3]],
+  ];
+  const [ready, ...results] = run(execute('options(OutDec = ".", scipen = 0); ' + setup),
+    ...cases.flatMap(([name, rules]) => ["table", "queryCode"].map(op => ({ op, name, ...rules }))));
+  assert.ok(ready.ok, ready.error);
+  const lines = [setup, 'options(OutDec = ",", scipen = 999)',
+    'as.character.haven_labelled <- function(...) stop("unexpected labelled conversion")'];
+  for (const [i, [, , expected]] of cases.entries()) {
+    const page = results[i * 2], copy = results[i * 2 + 1];
+    assert.ok(page.ok, page.error);
+    assert.deepEqual(page.table.sourceRows ?? [], expected);
+    assert.ok(copy.ok, copy.error);
+    lines.push("cat(paste((" + copy.queryCode + ")$id, collapse=','), '\\n', sep='')");
+  }
+  lines.push('stopifnot(getOption("OutDec") == ",", getOption("scipen") == 999)');
+  const replay = spawnSync("Rscript", ["--vanilla", "-"], {
+    cwd: project, env, input: lines.join("\n"), encoding: "utf8", timeout: 15000,
+  });
+  assert.equal(replay.status, 0, replay.stderr);
+  assert.deepEqual(replay.stdout.trimEnd().split(/\r?\n/), cases.map(([, , ids]) => ids.join(",")));
+});
+
+test("query code keeps standard RDS labels after another filter without loading haven", t => {
+  const { run, env, project } = fixture(t, "", { baseLibraries: true });
+  const setup = `
+stopifnot(!"vctrs" %in% loadedNamespaces())
+plain <- data.frame(id = 1:4, code = c(1 + .Machine$double.eps, 1, 2, NA))
+scores <- plain
+scores$code <- structure(plain$code, labels = c(Yes = 1), label = "Status",
+                         class = c("haven_labelled", "vctrs_vctr", "double"))
+saveRDS(scores, "scores.rds")
+scores <- readRDS("scores.rds")
+wide <- charwide <- scores
+charwide$id <- as.character(scores$id)
+charwide[paste0("pad", 1:7)] <- wide[paste0("pad", 1:7)] <- "x"`;
+  const present = { column: 1, op: "present" };
+  const search = { filters: [present], query: "1.0000000000000002" };
+  const chosen = { filters: [present, { column: 2, op: "in", values: ["1"] }] };
+  const cases = [
+    ["scores", search, []], ["wide", search, []], ["charwide", search, []],
+    ["scores", chosen, [1, 2]], ["wide", chosen, [1, 2]],
+    ["scores", { filters: [present, { column: 2, op: "eq", value: "1" }] }, [2]],
+    ["plain", search, [1]], ["plain", chosen, [2]],
+  ];
+  const [ready, all, choices, ...results] = run(execute(setup),
+    { op: "table", name: "scores", filters: [present] },
+    { op: "columnValues", name: "scores", valueColumn: 2, filters: [present] },
+    ...cases.flatMap(([name, rules]) => ["table", "queryCode"].map(op => ({ op, name, ...rules }))));
+  assert.ok(ready.ok, ready.error);
+  assert.ok(all.ok, all.error);
+  assert.deepEqual(all.table.rows.map(row => row[1]), ["1", "1", "2", null]);
+  assert.deepEqual(choices.values, ["1", "2"]);
+  const lines = [setup];
+  for (const [i, [, , expected]] of cases.entries()) {
+    const page = results[i * 2], copy = results[i * 2 + 1];
+    assert.ok(page.ok, page.error);
+    assert.deepEqual(page.table.sourceRows ?? [], expected);
+    assert.ok(copy.ok, copy.error);
+    lines.push("cat(paste((" + copy.queryCode + ")$id, collapse=','), '\\n', sep='')");
+  }
+  const replay = spawnSync("Rscript", ["--vanilla", "-"], {
+    cwd: project, env, input: lines.join("\n"), encoding: "utf8", timeout: 15000,
+  });
+  assert.equal(replay.status, 0, replay.stderr);
+  assert.deepEqual(replay.stdout.trimEnd().split(/\r?\n/), cases.map(([, , ids]) => ids.join(",")));
+});
+
 test("query code replays calendar filters and mixed timestamp ordering in ordinary R", { timeout: 60000 }, t => {
   const { run, project, env } = fixture(t, "", { env: { TZ: "America/New_York" } });
   const setup = `
