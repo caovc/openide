@@ -12,6 +12,13 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
+// The process can exit without a user session switch. Couple its actual
+// client to the action as well as its visible generation.
+type scienceSessionTarget struct {
+	client *datasession.Client
+	key    string
+}
+
 type scienceHeaderButton struct {
 	part, label, hint string
 	icon              gfx.Icon
@@ -185,7 +192,7 @@ func (a *App) scienceSessionActions(c ui.C, p *project, buttons []scienceHeaderB
 		if target == "" {
 			target = scienceSessionKey(p, action.part, action.pausedFrame)
 		}
-		hit := actionTargetID(c, action.part, target)
+		hit := actionTargetID(c, action.part, scienceSessionTarget{p.science.client, target})
 		hint := action.hint
 		if hint == "" {
 			hint = action.label

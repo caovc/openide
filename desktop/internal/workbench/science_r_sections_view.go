@@ -18,7 +18,7 @@ func (entry scienceRSection) label(lang i18n.Language) string {
 // All execution actions go through the usual project trust prompt.
 func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document, canRun bool, debug scienceScriptDebug) {
 	revision, path := d.view.Revision(), d.path
-	generation := p.science.rGeneration
+	generation, client := p.science.rGeneration, p.science.client
 	index := d.folds.sections
 	if d.folds.revision != revision {
 		index = nil
@@ -42,7 +42,7 @@ func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document, canRun bool, 
 			c.Canvas().RequestFocusOnce(d.hit)
 		}
 		c.After(func() {
-			if a.project != p || a.closingProject || p.science.rGeneration != generation || p.selectedDocument(d.group) != d || !scienceRScriptDocument(p, d) ||
+			if a.project != p || a.closingProject || p.science.rGeneration != generation || p.science.client != client || p.selectedDocument(d.group) != d || !scienceRScriptDocument(p, d) ||
 				d.path != path || d.view.Revision() != revision || !snapshot.Same(d.view.TextSnapshot()) || d.view.IsComposing() {
 				return
 			}
@@ -75,7 +75,8 @@ func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document, canRun bool, 
 	type source struct {
 		document, revision, start, caret int
 		generation                       uint64
-		path, debug                      string
+		path                             string
+		session                          scienceSessionTarget
 		index                            *scienceRSections
 		file                             scienceBuildFile
 		compact, cells                   bool
@@ -87,7 +88,7 @@ func (a *App) scienceRSectionMenu(c ui.C, p *project, d *document, canRun bool, 
 	file := a.scienceBuildFileFor(p, d)
 	hasCells := d.rRun != nil && d.rRun.targets.Cells
 	target := source{document: d.id, revision: revision, start: start, caret: caret, generation: generation, path: path,
-		index: index, file: file, compact: compact, cells: hasCells, debug: debug.key}
+		index: index, file: file, compact: compact, cells: hasCells, session: scienceSessionTarget{client, debug.key}}
 	state := ui.State[menuState](c, "script-actions")
 	if disabled || state.target != target {
 		*state = menuState{target: target}

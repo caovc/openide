@@ -167,13 +167,14 @@ func (a *App) scienceRExecutionBar(c ui.C, p *project, d *document) {
 		// A new range, source revision, frame or interpreter needs a new press.
 		target := struct {
 			document, revision int
-			path, frame        string
+			path               string
+			session            scienceSessionTarget
 			generation, trust  uint64
 			code               rcode.Range
 			enabled            bool
-		}{document: d.id, revision: d.view.Revision(), path: d.path, generation: p.science.rGeneration, trust: p.trust.revision, code: preview.target(mode), enabled: on}
+		}{document: d.id, revision: d.view.Revision(), path: d.path, generation: p.science.rGeneration, trust: p.trust.revision, code: preview.target(mode), enabled: on, session: scienceSessionTarget{client: p.science.client}}
 		if evaluate {
-			target.frame = selected.controlKey()
+			target.session.key = selected.controlKey()
 		}
 		hit := actionTargetID(c, "script-run/"+strconv.Itoa(int(mode)), target)
 		box = box.HitWith(hit, title, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand}).
@@ -207,7 +208,7 @@ func (a *App) scienceRExecutionBar(c ui.C, p *project, d *document) {
 			c.After(func() {
 				if a.project == p && p.selectedDocument(d.group) == d && d.rRun == preview && d.view != nil &&
 					p.science.rGeneration == target.generation && p.trust.revision == target.trust && p.science.debugging == nil &&
-					d.path == target.path && d.view.Revision() == target.revision {
+					p.science.client == target.session.client && d.path == target.path && d.view.Revision() == target.revision {
 					anchor, caret := d.view.SelectionOffsets()
 					if !preview.matches(d.view.TextSnapshot(), anchor, caret) {
 						return
@@ -241,7 +242,7 @@ func (a *App) scienceRExecutionBar(c ui.C, p *project, d *document) {
 			}
 		}
 		if inlineDebug {
-			a.scriptDebugButton(c, debug)
+			a.scriptDebugButton(c, p, debug)
 			debug = scienceScriptDebug{}
 		}
 		a.scienceRSectionMenu(c, p, d, ready && preview.available(scienceRunFile), debug)

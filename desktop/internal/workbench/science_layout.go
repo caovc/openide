@@ -355,7 +355,7 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 				key += "/" + shown.controlKey()
 				paused = true
 			}
-			scope = bindActionTarget(c, "console-menu", scienceSessionKey(p, key, paused))
+			scope = bindActionTarget(c, "console-menu", scienceSessionTarget{p.science.client, scienceSessionKey(p, key, paused)})
 		}
 		ui.Menu(scope, anchor, &menuOpen, func(menu *ui.MenuItems) {
 			if narrowConsole {

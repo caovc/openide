@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/editor/rope"
 	"github.com/caovc/openide/desktop/internal/editorview"
 	"github.com/caovc/openide/integrations/rcode"
@@ -140,6 +141,12 @@ func TestScienceRExecutionPress(t *testing.T) {
 				h.settle()
 				p.science.rGeneration++
 			})
+			client := datasession.NewWithArk(p.ctx, p.root, "", nil)
+			t.Cleanup(client.Close)
+			p.science.client = client
+			h.redraw()
+			h.settle()
+			hold(h.pageHit(label), func() { p.science.client = nil })
 			h.click(center(h.pageHit(label).Bounds))
 			if !p.trust.asking {
 				t.Fatal("fresh execution did not reach trust")
