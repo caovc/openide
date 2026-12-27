@@ -28,11 +28,46 @@ func (a *App) hasPausedRDebugger(p *project) bool {
 		p.debug.currentRFrame()
 }
 
+// A mouse press can outlive a document, selection or console switch.
+// Identify the intended command without copying or parsing editor text.
+type scienceRunOrigin struct {
+	provider                *integrations.Provider
+	client                  *datasession.Client
+	generation, trust       uint64
+	doc                     *document
+	path                    string
+	revision, anchor, caret int
+}
+
+func consoleRunOrigin(p *project) scienceRunOrigin {
+	s := &p.science
+	o := scienceRunOrigin{provider: s.active(), client: s.client, generation: s.rGeneration, trust: p.trust.revision}
+	if d := p.selectedDocument(p.docs.group); scienceSource(p, d) != nil {
+		o.doc, o.path, o.revision = d, d.path, d.view.Revision()
+		o.anchor, o.caret = d.view.SelectionOffsets()
+	}
+	return o
+}
+
+func (o scienceRunOrigin) key() string {
+	id := 0
+	if o.doc != nil {
+		id = o.doc.id
+	}
+	return fmt.Sprintf("%s/%d/%d/%t/%d/%d/%d/%d/%s", o.provider.Name, o.generation, o.trust, o.client != nil, id, o.revision, o.anchor, o.caret, o.path)
+}
+
 // Menu items and icon hits use their position in their parent. A press
 // over Show debugger must not launch a file if R exits before release.
 func scienceSessionControl(c ui.C, p *project, part string, paused bool) ui.C {
 	s := &p.science
 	interrupt := part == "interrupt" || part == "console-menu" && s.busy && s.interrupt != nil
+	// Compose one key. An independent paused debugger can appear in the
+	// same menu as ordinary Run, or Interrupt for a live command.
+	ordinaryMenu := part == "console-menu" && s.debugging == nil
+	if ordinaryMenu {
+		part += "/" + consoleRunOrigin(p).key()
+	}
 	if paused {
 		// A separate debugger can remain paused while an ordinary
 		// console command finishes or another one takes its place.
@@ -53,6 +88,12 @@ func scienceSessionControl(c ui.C, p *project, part string, paused bool) ui.C {
 	}
 	if interrupt {
 		return c.Key(fmt.Sprintf("%s/%d/%d", part, s.rGeneration, s.interruptSerial))
+	}
+	if ordinaryMenu {
+		return c.Key(part)
+	}
+	if part == "start" || part == "stop" || part == "restart" {
+		return c.Key(fmt.Sprintf("%s/%s/%d/%d", part, s.active().Name, s.rGeneration, p.trust.revision))
 	}
 	return c.Part(part)
 }
@@ -248,13 +289,24 @@ func (a *App) scienceSessionButtons(p *project) []scienceHeaderButton {
 			buttons = append(buttons, a.consoleDebugPause(p))
 		}
 	} else if source := scienceSource(p, d); source != nil {
+		origin := consoleRunOrigin(p)
+		key := origin.key()
+		guarded := func(run func()) func() {
+			return func() {
+				if a.project == p && s.debugging == nil && p.scienceProfile() == provider && consoleRunOrigin(p) == origin {
+					run()
+				}
+			}
+		}
 		line := scienceHeaderButton{
 			part: "run-line", label: i18n.Shared(lang, "desktop.science.run"), icon: icons.Play, tint: a.colors.Success, disabled: s.busy,
-			run: func() { a.runScience(p, d, false) },
+			selectionKey: "run-line/" + key,
+			run:          guarded(func() { a.runScience(p, d, false) }),
 		}
 		file := scienceHeaderButton{
 			part: "run-file", label: i18n.Shared(lang, "desktop.science.runFile"), icon: icons.FileCode, tint: a.colors.Success, disabled: s.busy,
-			run: func() { a.runScience(p, d, true) },
+			selectionKey: "run-file/" + key,
+			run:          guarded(func() { a.runScience(p, d, true) }),
 		}
 		if source == &integrations.R && !d.large {
 			preview := a.scienceRPreview(p, d, false)
@@ -264,15 +316,17 @@ func (a *App) scienceSessionButtons(p *project) []scienceHeaderButton {
 			line.disabled = line.disabled || !preview.available(scienceRunExpression) || d.view.IsComposing()
 		}
 		buttons = append(buttons, line, file)
+		if !a.hasPausedRDebugger(p) && canDebugScienceFile(p, d) {
+			buttons = append(buttons, scienceHeaderButton{
+				part: "debug-file", label: i18n.Shared(lang, "desktop.science.debug"), icon: icons.Bug, tint: a.colors.Success,
+				disabled:     p.debug.activeSession() != nil || p.debug.preparing,
+				selectionKey: "debug-file/" + key,
+				run:          guarded(func() { a.debugScienceFile(p, d) }),
+			})
+		}
 	}
 	if a.hasPausedRDebugger(p) {
 		buttons = append(buttons, a.pausedRDebuggerButton(p))
-	} else if s.debugging == nil && canDebugScienceFile(p, d) {
-		buttons = append(buttons, scienceHeaderButton{
-			part: "debug-file", label: i18n.Shared(lang, "desktop.science.debug"), icon: icons.Bug, tint: a.colors.Success,
-			disabled: p.debug.activeSession() != nil || p.debug.preparing,
-			run:      func() { a.debugScienceFile(p, d) },
-		})
 	}
 	if running := s.debugging; running != nil {
 		return append(buttons, scienceHeaderButton{
@@ -284,6 +338,13 @@ func (a *App) scienceSessionButtons(p *project) []scienceHeaderButton {
 			},
 		})
 	}
+	// Unlike Run, session actions must survive ordinary editor changes
+	// but never move to the console that replaced the pressed one.
+	client, generation, trust := s.client, s.rGeneration, p.trust.revision
+	current := func() bool {
+		return a.project == p && !a.closingProject && p.trust.revision == trust && s.client == client && s.rGeneration == generation &&
+			s.active() == provider && p.scienceProfile() == provider && s.debugging == nil
+	}
 	if s.client == nil {
 		icon := icons.CircleDot
 		if item := a.chromeItemIcon(catalogIndex[itemScience]); item != nil {
@@ -291,7 +352,11 @@ func (a *App) scienceSessionButtons(p *project) []scienceHeaderButton {
 		}
 		buttons = append(buttons, scienceHeaderButton{
 			part: "start", label: i18n.Shared(lang, "desktop.science.start"), icon: icon, tint: a.colors.Success, disabled: s.busy,
-			run: func() { a.sendScience(p, datasession.Request{Op: "start"}) },
+			run: func() {
+				if current() && !s.busy {
+					a.sendScience(p, datasession.Request{Op: "start"})
+				}
+			},
 		})
 	} else {
 		if s.busy && s.interrupt != nil {
@@ -310,12 +375,18 @@ func (a *App) scienceSessionButtons(p *project) []scienceHeaderButton {
 		buttons = append(buttons, scienceHeaderButton{
 			part: "restart", label: i18n.Shared(lang, "desktop.science.restart"), icon: icons.RotateCcw, tint: a.colors.Accent, disabled: s.busy,
 			run: func() {
-				a.changeScience(p, provider, func() { a.sendScience(p, datasession.Request{Op: "start"}) })
+				if current() && !s.busy {
+					a.changeScience(p, provider, func() { a.sendScience(p, datasession.Request{Op: "start"}) })
+				}
 			},
 		})
 		buttons = append(buttons, scienceHeaderButton{
 			part: "stop", label: i18n.Shared(lang, "desktop.science.stop"), icon: icons.Square, tint: a.theme.Danger,
-			run: func() { a.changeScience(p, provider, nil) },
+			run: func() {
+				if current() {
+					a.changeScience(p, provider, nil)
+				}
+			},
 		})
 	}
 	return buttons
