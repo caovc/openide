@@ -2099,13 +2099,30 @@ local({
     if (!all(grepl("^[+-]?[0-9]{2,}:[0-5][0-9]:[0-5][0-9]([.][0-9]{1,9})?$", target))) {
       stop("Expected a time in HH:MM:SS format")
     }
-    parts <- strsplit(sub("^[+-]", "", target), ":", fixed = TRUE)
-    seconds <- vapply(parts, function(x) sum(as.numeric(x) * c(3600, 60, 1)), numeric(1L))
-    if (!all(is.finite(seconds))) stop("Expected a finite time")
-    target <- ifelse(startsWith(target, "-"), -seconds, seconds)
-    target <- round(target, 9L)
-    if (filter$op == "between" && target[1L] > target[2L]) stop("Reversed duration interval in column ", filter$column)
-    target
+    # Never add fractional digits to a large hour count. Adjacent typed
+    # nanoseconds can represent the same double after that addition.
+    clock <- sub("[.].*$", "", target)
+    fraction <- substring(target, nchar(clock) + 2L)
+    nanos <- as.integer(substr(paste0(fraction, "000000000"), 1L, 9L))
+    parts <- strsplit(sub("^[+-]", "", clock), ":", fixed = TRUE)
+    whole <- vapply(parts, function(x) sum(as.numeric(x) * c(3600, 60, 1)), numeric(1L))
+    if (!all(is.finite(whole))) stop("Expected a finite time")
+    negative <- startsWith(clock, "-")
+    whole[negative] <- -whole[negative]
+    nanos[negative] <- -nanos[negative]
+    if (filter$op == "between" && (whole[1L] > whole[2L] || (whole[1L] == whole[2L] && nanos[1L] > nanos[2L]))) {
+      stop("Reversed duration interval in column ", filter$column)
+    }
+    list(whole = whole, nanos = nanos)
+  }
+
+  # Compare by sign. Only values in the same whole second need the signed
+  # nine fractional digits printed by hms_text(). No tolerance is used.
+  compare_hms <- function(seconds, whole, nanos) {
+    delta <- base::trunc(seconds) - whole
+    same <- base::which(delta == 0)
+    delta[same] <- base::round((seconds[same] - whole) * 1e9) - nanos
+    delta
   }
 
   # R filters compare displayed wall times. UTC here validates the calendar
@@ -2141,8 +2158,14 @@ local({
         not_contains = !grepl(target, text, fixed = TRUE)))
     }
     if (inherits(column, "hms")) {
-      target <- duration_filter_bounds(filter)
-      column <- round(as.numeric(column, units = "secs"), 9L)
+      bounds <- duration_filter_bounds(filter)
+      seconds <- round(as.numeric(column, units = "secs"), 9L)
+      column <- compare_hms(seconds, bounds$whole[1L], bounds$nanos[1L])
+      if (op == "between") {
+        upper <- compare_hms(seconds, bounds$whole[2L], bounds$nanos[2L])
+        return(present & column >= 0 & upper <= 0)
+      }
+      target <- 0
     } else if (inherits(column, "Date") || inherits(column, "POSIXt")) {
       validate_calendar_bounds(target, op, inherits(column, "Date"))
       column <- cell_text(column)
@@ -2380,6 +2403,7 @@ local({
     # One readable local per calendar column. Formatting happens only when
     # the user runs the copied code, never while building its preview.
     displayed <- character(length(kinds))
+    compare_duration <- FALSE
     # Capture the display zone even for session-local timestamps. Do not
     # put a host-specific TZ path or an unresolved zone in portable code.
     zones <- session_zone <- NULL
@@ -2477,10 +2501,13 @@ local({
         if (kind == "numeric") {
           bounds <- numeric_filter_bounds(filter)$text
         } else if (kind == "hms") {
-          bounds <- decimal_text(duration_filter_bounds(filter))
+          limit <- duration_filter_bounds(filter)
           name <- paste0("seconds_", j)
           displayed[[j]] <<- paste0("\n  ", name, " <- base::round(base::as.numeric(", col, ', units = "secs"), 9L)')
-          col <- name
+          compare_duration <<- TRUE
+          col <- paste0(".openide_compare_hms(", name, ", ", decimal_text(limit$whole), ", ", limit$nanos, ")")
+          if (op == "between") return(paste0("(", present, " & (", col[1L], " >= 0 & ", col[2L], " <= 0))"))
+          bounds <- "0"
         } else {
           validate_calendar_bounds(filter$value, op, kind == "Date")
           col <- text_of(j)
@@ -2586,6 +2613,7 @@ local({
     }
     helper <- function(name, fn) paste0("\n  ", name, " <- ", paste(deparse(fn), collapse = "\n  "))
     paste0("base::local({\n  x <- ", anchor_expr(anchor),
+           if (compare_duration) helper(".openide_compare_hms", compare_hms),
            if (needs_decimals) helper(".openide_decimal_text", decimal_text),
            if (needs_hms) helper(".openide_hms_text", hms_text),
            paste(displayed, collapse = ""), "\n  ", rows,

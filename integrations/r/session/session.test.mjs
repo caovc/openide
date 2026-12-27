@@ -5380,6 +5380,53 @@ nested$items <- as.list(1:4)`;
   assert.deepEqual(replay.stdout.trimEnd().split(/\r?\n/), cases.map(([, , , ids]) => ids.join(",")));
 });
 
+test("query code compares the displayed hms nanoseconds without merging adjacent bounds", t => {
+  const { run, env, project } = fixture(t);
+  const setup = 'scores <- data.frame(id = 1:9); scores$elapsed <- structure(c(-5363212.6450538635, ' +
+    '5363212.6450538635, -12.456789123, 8536212.6450538635, 1e-9, -1e-9, 0, NA_real_, ' +
+    '5363212.6450538626), class = c("hms", "difftime"), units = "secs")';
+  const stamp = "1489:46:52.645053864", earlier = "1489:46:52.645053863";
+  // At this magnitude the two decimal inputs round to the same double.
+  const long = "2371:10:12.645053864", before = "2371:10:12.645053863";
+  const cases = [
+    [{ op: "eq", value: "-" + stamp }, [1]],
+    [{ op: "in", values: ["-" + stamp] }, [1]],
+    [{ op: "between", value: "-" + stamp, upper: "-" + stamp }, [1]],
+    [{ op: "lt", value: "-" + earlier }, [1]],
+    [{ op: "eq", value: earlier }, [9]],
+    [{ op: "eq", value: stamp }, [2]],
+    [{ op: "ge", value: stamp }, [2, 4]],
+    [{ op: "eq", value: before }, []],
+    [{ op: "gt", value: before }, [4]],
+    [{ op: "eq", value: long }, [4]],
+    [{ op: "eq", value: "-00:00:00.000000001" }, [6]],
+    [{ op: "eq", value: "00:00:00" }, [7]],
+    [{ op: "eq", value: "00:00:00.000000001" }, [5]],
+  ];
+  const request = (op, filter) => ({ op, name: "scores", filters: [{ column: 2, ...filter }] });
+  const [ready, full, invalidPage, invalidCopy, ...results] = run(execute(setup), { op: "table", name: "scores" },
+    ...["table", "queryCode"].map(op => request(op, { op: "between", value: long, upper: before })),
+    ...cases.flatMap(([filter]) => ["table", "queryCode"].map(op => request(op, filter))));
+  assert.ok(ready.ok, ready.error);
+  assert.ok(full.ok, full.error);
+  assert.deepEqual(full.table.rows.map(row => row[1]), ["-" + stamp, stamp, "-00:00:12.456789123",
+    long, "00:00:00.000000001", "-00:00:00.000000001", "00:00:00", null, earlier]);
+  for (const reply of [invalidPage, invalidCopy]) assert.match(reply.error, /Reversed duration/);
+  const lines = [setup];
+  for (const [i, [, expected]] of cases.entries()) {
+    const page = results[i * 2], copy = results[i * 2 + 1];
+    assert.ok(page.ok, page.error);
+    assert.deepEqual(page.table.sourceRows ?? [], expected);
+    assert.ok(copy.ok, copy.error);
+    lines.push("cat(paste((" + copy.queryCode + ")$id, collapse=','), '\\n', sep='')");
+  }
+  const replay = spawnSync("Rscript", ["--vanilla", "-"], {
+    cwd: project, env, input: lines.join("\n"), encoding: "utf8", timeout: 15000,
+  });
+  assert.equal(replay.status, 0, replay.stderr);
+  assert.deepEqual(replay.stdout.trimEnd().split(/\r?\n/), cases.map(([, ids]) => ids.join(",")));
+});
+
 test("query code replays signed hms bounds, value sets and searches in base R", t => {
   const { run, env, project } = fixture(t);
   const setup = `
