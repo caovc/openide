@@ -22,6 +22,13 @@ func TestVisualSciencePackageUpdates(t *testing.T) {
 		t.Run(tc.theme, func(t *testing.T) {
 			h, w := scienceHarness(t, tc.theme, tc.lang)
 			u := prepareSciencePackageUpdates(t, h)
+			h.app.project.science.packages[1].NamespaceOnly = true
+			u.reconcile(h.app.project.science.packages)
+			h.redraw()
+			h.settleChain()
+			if err := w.Screenshot(filepath.Join(dir, "science-packages-namespace-"+tc.theme+"-"+tc.lang+".png")); err != nil {
+				t.Fatal(err)
+			}
 			h.clickLabeled(h.shared("desktop.science.updates.review"))
 			d := u.dialog
 			if d == nil {
@@ -39,7 +46,7 @@ func TestVisualSciencePackageUpdates(t *testing.T) {
 			capture("selection")
 			for _, item := range u.index {
 				status := "planned"
-				if item.Loaded {
+				if item.Loaded || item.NamespaceOnly {
 					status = "restart"
 				}
 				d.plan = append(d.plan, datasession.PackageUpgrade{Name: item.Name, Version: item.Version, Available: item.Available, Status: status, Repository: "https://cloud.r-project.org/src/contrib", Library: "/Users/research/R/library"})

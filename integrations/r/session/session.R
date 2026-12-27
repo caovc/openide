@@ -1165,10 +1165,12 @@ local({
     console_budget <<- console_budget - length(keys)
   }
 
-  console_index <- function() {
+  console_index <- function(environments, namespaces) {
     index <- list(members = console_members)
-    attached <- sub("^package:", "", grep("^package:", search(), value = TRUE))
-    loaded <- sort(loadedNamespaces(), method = "radix")
+    # The search path can contain user environments named "package:foo".
+    # Only report bare completions for the same verified attachments as Variables.
+    attached <- sub("^package:", "", environments)
+    loaded <- sort(namespaces, method = "radix")
     signature <- list(attached, loaded)
     if (identical(signature, console_path)) return(index)
     # Enumerate names only. Do not load packages or force exported objects.
@@ -3799,14 +3801,18 @@ local({
     page
   }
 
+  # Keep 'loaded' as the attachment flag used by the console and ACP.
+  # Merely resolving pkg::fn loads a namespace without attaching its exports.
   package_list <- function() {
     entries <- utils::installed.packages(fields = "Title", noCache = TRUE)
     entries <- entries[!duplicated(entries[, "Package"]), , drop = FALSE]
     attached <- names(attached_packages())
+    dependencies <- setdiff(loadedNamespaces(), sub("^package:", "", attached))
     lapply(order(entries[, "Package"]), function(i) {
       name <- unname(entries[i, "Package"])
       list(name = name, version = unname(entries[i, "Version"]),
            loaded = paste0("package:", name) %in% attached,
+           namespaceOnly = name %in% dependencies,
            description = unname(entries[i, "Title"]))
     })
   }
@@ -3920,6 +3926,7 @@ local({
   package_updates_from <- function(installed, versions) {
     if (!nrow(installed) || !length(versions)) return(list())
     attached <- names(attached_packages())
+    dependencies <- setdiff(loadedNamespaces(), sub("^package:", "", attached))
     updates <- list()
     for (i in seq_len(nrow(installed))) {
       name <- unname(installed[i, "Package"])
@@ -3930,9 +3937,10 @@ local({
       current <- unname(installed[i, "Version"])
       newer <- tryCatch(package_version(current) < package_version(available), error = function(e) FALSE)
       if (!isTRUE(newer)) next
-      updates[[length(updates) + 1L]] <- list(
-        name = name, version = current, available = unname(available),
-        loaded = paste0("package:", name) %in% attached)
+      update <- list(name = name, version = current, available = unname(available),
+                     loaded = paste0("package:", name) %in% attached)
+      if (name %in% dependencies) update$namespaceOnly <- TRUE
+      updates[[length(updates) + 1L]] <- update
     }
     if (!length(updates)) return(list())
     updates[order(vapply(updates, `[[`, character(1L), "name"))]
@@ -4068,7 +4076,12 @@ local({
       on.exit(options(old), add = TRUE)
     }
     if (action == "load") {
+      target <- paste0("package:", name)
+      if (target %in% search() && !target %in% names(attached_packages())) {
+        stop("Cannot attach ", name, ": another environment already uses ", target)
+      }
       library(name, character.only = TRUE)
+      if (!target %in% names(attached_packages())) stop("Package was not attached: ", name)
       return(invisible(NULL))
     }
     loaded <- intersect(name, loadedNamespaces())
@@ -9013,8 +9026,13 @@ local({
         keys <- ls(envir = .GlobalEnv, all.names = TRUE)
         reply$objects <<- objects(.GlobalEnv, setdiff(keys, system_names))
         reply$builtinObjects <<- objects(.GlobalEnv, intersect(keys, system_names), TRUE)
-        reply$environments <<- as.list(names(attached_packages()))
-        reply$consoleIndex <<- console_index()
+        verified <- names(attached_packages())
+        namespaces <- loadedNamespaces()
+        reply$environments <<- as.list(verified)
+        # The completion index may be omitted or truncated. The Packages
+        # panel must also see import-only dependencies and unloads.
+        reply$namespaces <<- as.list(namespaces)
+        reply$consoleIndex <<- console_index(verified, namespaces)
       }
       if (isTRUE(request$op %in% c("packages", "install", "update", "upgrade", "remove", "load",
                                   "renvInit", "renvSnapshot", "renvRestore"))) {

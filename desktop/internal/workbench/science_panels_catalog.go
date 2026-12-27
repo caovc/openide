@@ -249,7 +249,13 @@ func (a *App) sciencePackageRow(row ui.ListRow, p *project, item datasession.Pac
 				} else {
 					scienceCatalogText(c, label).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Success)
 				}
-			} else if _, clicked := a.toolIconButton(c.Part("load"), i18n.Shared(lang, "desktop.science.panels.load"), icons.PackageOpen, false, s.busy); clicked {
+				return
+			}
+			label, icon, tint := i18n.Shared(lang, "desktop.science.panels.load"), icons.PackageOpen, a.colors.Text
+			if item.NamespaceOnly {
+				label, icon, tint = i18n.Shared(lang, "desktop.science.packages.attachNamespace"), icons.Component, a.colors.Accent
+			}
+			if a.runToolButton(c.Part("load"), label, icon, tint, s.busy) {
 				c.After(func() { a.sendScience(p, datasession.Request{Op: "load", Name: item.Name}) })
 			}
 		})

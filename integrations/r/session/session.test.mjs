@@ -3290,7 +3290,11 @@ test("package index keeps the last update list on HTTP failure and accepts a wor
     assert.equal(local.packageIndexError, undefined);
     assert.equal(local.packageIndexTime, "2023-11-14T22:13:20Z");
     const jsonlite = local.packages.find(pkg => pkg.name === "jsonlite");
-    assert.deepEqual(local.updates, [{ name: "jsonlite", version: jsonlite.version, available: "9999.1", loaded: jsonlite.loaded }]);
+    // The protocol uses jsonlite without attaching its exports. The update list
+    // must preserve that distinction when the repository later goes offline.
+    assert.equal(jsonlite.loaded, false);
+    assert.equal(jsonlite.namespaceOnly, true);
+    assert.deepEqual(local.updates, [{ name: "jsonlite", version: jsonlite.version, available: "9999.1", loaded: false, namespaceOnly: true }]);
     assert.equal(requests, 0);
     assert.ok((await send(execute("options(repos = c(CRAN = down))"))).ok);
     const offline = await check();
@@ -4593,6 +4597,48 @@ test("only an explicit package resolution may force a lazy object and refresh gl
   assert.equal(opened.table.previewID, "9");
   assert.equal(page.table.rows[0][0], "121");
   assert.equal(checked.output, "[1] 1\n");
+});
+
+test("package rows distinguish namespace-only, attached, detached and unloaded", t => {
+  const { run } = fixture(t);
+  const replies = run(
+    execute("invisible(splines::ns)"),
+    { op: "packages" },
+    execute("library(splines)"),
+    { op: "packages" },
+    execute("detach('package:splines')"),
+    { op: "packages" },
+    execute("unloadNamespace('splines')"),
+    { op: "packages" },
+  );
+  for (const reply of replies) assert.ok(reply.ok, reply.error);
+  for (const [i, [attached, namespace]] of [[false,true], [true,true], [false,true], [false,false]].entries()) {
+    const snapshot = replies[2 * i];
+    assert.equal(snapshot.environments.includes("package:splines"), attached);
+    assert.equal(snapshot.namespaces.includes("splines"), namespace);
+    const pkg = replies[2 * i + 1].packages.find(item => item.name === "splines");
+    assert.equal(pkg.loaded, attached);
+    assert.equal(pkg.namespaceOnly, namespace && !attached);
+  }
+});
+
+test("a matching environment name cannot claim package completion or a successful attachment", t => {
+  const { run } = fixture(t);
+  const [shadow, blocked, detach, attach] = run(
+    execute("invisible(loadNamespace('splines')); attach(list(fake=1), name='package:splines')"),
+    { op: "load", name: "splines" },
+    execute("stopifnot(!exists('ns',mode='function'));detach('package:splines')"),
+    { op: "load", name: "splines" },
+  );
+  assert.ok(shadow.ok, shadow.error);
+  assert.equal(shadow.consoleIndex.packages.find(p => p.name === "splines").attached, false);
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.error, /environment already uses package:splines/);
+  assert.equal(blocked.packages.find(p => p.name === "splines").namespaceOnly, true);
+  assert.ok(detach.ok, detach.error);
+  assert.ok(attach.ok, attach.error);
+  assert.equal(attach.consoleIndex.packages.find(p => p.name === "splines").attached, true);
+  assert.ok(attach.packages.find(p => p.name === "splines").loaded);
 });
 
 test("package status follows real attachments in the environment picker", t => {

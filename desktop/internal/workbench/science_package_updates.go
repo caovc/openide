@@ -18,6 +18,7 @@ type sciencePackageScope uint8
 const (
 	packageAll sciencePackageScope = iota
 	packageAttached
+	packageNamespaceOnly
 	packageUpgradable
 )
 
@@ -68,6 +69,8 @@ func (u *sciencePackageUpdates) matches(pkg datasession.Package) bool {
 	switch u.scope {
 	case packageAttached:
 		return pkg.Loaded
+	case packageNamespaceOnly:
+		return pkg.NamespaceOnly && !pkg.Loaded
 	case packageUpgradable:
 		update, ok := u.byName[pkg.Name]
 		return ok && update.Version == pkg.Version
@@ -94,13 +97,22 @@ func (u *sciencePackageUpdates) receivePackages(installed *[]datasession.Package
 			loaded[name] = true
 		}
 	}
+	namespaces := make(map[string]bool, len(reply.Namespaces))
+	for _, name := range reply.Namespaces {
+		namespaces[name] = true
+	}
 	var next []datasession.Package
 	for i, pkg := range *installed {
-		if attached := loaded[pkg.Name]; attached != pkg.Loaded {
+		attached := loaded[pkg.Name]
+		namespaceOnly := !attached && namespaces[pkg.Name]
+		if reply.Namespaces == nil && !attached && !pkg.Loaded {
+			namespaceOnly = pkg.NamespaceOnly
+		}
+		if attached != pkg.Loaded || namespaceOnly != pkg.NamespaceOnly {
 			if next == nil {
 				next = slices.Clone(*installed)
 			}
-			next[i].Loaded = attached
+			next[i].Loaded, next[i].NamespaceOnly = attached, namespaceOnly
 		}
 	}
 	if next != nil {
@@ -123,7 +135,7 @@ func (u *sciencePackageUpdates) reconcile(installed []datasession.Package) {
 	kept := u.index[:0]
 	for _, update := range u.index {
 		if pkg, ok := current[update.Name]; ok && pkg.Version == update.Version {
-			update.Loaded = pkg.Loaded
+			update.Loaded, update.NamespaceOnly = pkg.Loaded, pkg.NamespaceOnly
 			kept = append(kept, update)
 			u.byName[update.Name] = update
 		}

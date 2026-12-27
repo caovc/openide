@@ -32,6 +32,78 @@ func prepareSciencePackageUpdates(t *testing.T, h *harness) *sciencePackageUpdat
 	return u
 }
 
+func TestSciencePackageNamespaceSnapshot(t *testing.T) {
+	u := sciencePackageUpdates{scope: packageNamespaceOnly, index: []datasession.PackageUpdate{{Name: "splines", Version: "1", Available: "2"}}}
+	before := []datasession.Package{{Name: "splines", Version: "1"}}
+	installed := before
+	dependency := &datasession.Response{Environments: []string{"package:base"}, Namespaces: []string{"base", "splines"}}
+	u.receivePackages(&installed, dependency)
+	if !u.matches(installed[0]) || installed[0].Loaded || before[0].NamespaceOnly || !u.byName["splines"].NamespaceOnly {
+		t.Fatal("namespace import was lost, attached, or mutated the previous snapshot")
+	}
+	first := &installed[0]
+	u.receivePackages(&installed, dependency)
+	if first != &installed[0] {
+		t.Fatal("an unchanged namespace snapshot replaced the catalog")
+	}
+	u.receivePackages(&installed, &datasession.Response{Environments: []string{"package:splines"}, Namespaces: dependency.Namespaces})
+	if u.matches(installed[0]) || !installed[0].Loaded || installed[0].NamespaceOnly {
+		t.Fatal("attachment should remove the dependency-only indicator")
+	}
+	u.receivePackages(&installed, dependency)
+	if !u.matches(installed[0]) {
+		t.Fatal("detached namespace did not reappear")
+	}
+	u.receivePackages(&installed, &datasession.Response{Environments: dependency.Environments, Namespaces: []string{"base"}})
+	if u.matches(installed[0]) || u.byName["splines"].NamespaceOnly || u.byName["splines"].Loaded {
+		t.Fatal("namespace removal retained outdated status")
+	}
+}
+
+func TestSciencePackageNamespaceRSession(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("requires a local R session")
+	}
+	h, s := scienceConsoleHarness(t)
+	a, p := h.app, h.app.project
+	t.Cleanup(func() { a.closeScience(p) })
+	wait := func() {
+		t.Helper()
+		h.awaitWithin(35*time.Second, "R package namespace response", func() bool { return !s.busy })
+		h.settleChain()
+	}
+	run := func(code string) {
+		t.Helper()
+		a.sendScience(p, datasession.Request{Op: "execute", Code: code, Silent: true})
+		wait()
+	}
+	run("invisible(splines::ns)")
+	a.sendScience(p, datasession.Request{Op: "packages"})
+	wait()
+	a.selectScienceTool(p, itemSciencePackages)
+	v := &s.panels.packages
+	v.query = "splines"
+	u := &s.panels.updates
+	u.scope = packageNamespaceOnly
+	h.redraw()
+	h.settleChain()
+	check := func(namespace, attached bool) {
+		t.Helper()
+		i := slices.IndexFunc(s.packages, func(pkg datasession.Package) bool { return pkg.Name == "splines" })
+		if i < 0 || s.packages[i].NamespaceOnly != namespace || s.packages[i].Loaded != attached || slices.Contains(v.indices, i) != namespace {
+			t.Fatalf("wrong namespace state %t/%t, index=%d matches=%v", namespace, attached, i, v.indices)
+		}
+	}
+	check(true, false)
+	h.clickLabeled(h.shared("desktop.science.packages.attachNamespace"))
+	wait()
+	check(false, true)
+	run("detach('package:splines')")
+	check(true, false)
+	run("unloadNamespace('splines')")
+	check(false, false)
+}
+
 func TestSciencePackageAttachmentSnapshot(t *testing.T) {
 	before := []datasession.Package{{Name: "stats", Version: "4.5", Loaded: true}, {Name: "splines", Version: "4.5"}}
 	u := sciencePackageUpdates{scope: packageAttached, index: []datasession.PackageUpdate{{Name: "splines", Version: "4.5", Available: "4.6"}}}

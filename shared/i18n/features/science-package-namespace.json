@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.packages.namespaceOnly",
+      "description": "Installed packages loaded as namespaces but not attached to the search path",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.packages.attachNamespace",
+      "description": "The namespace is loaded. This button attaches its exports to the search path.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.packages.namespaceOnly": "Namespace only",
+      "desktop.science.packages.attachNamespace": "Namespace loaded. Attach package to the search path"
+    },
+    "zh-CN": {
+      "desktop.science.packages.namespaceOnly": "仅命名空间",
+      "desktop.science.packages.attachNamespace": "已载入命名空间。点击附加包到搜索路径"
+    }
+  }
+}

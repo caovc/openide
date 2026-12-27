@@ -33,11 +33,13 @@ func (a *App) sciencePackageUpdateBar(c ui.C, p *project) {
 	}
 	ui.Row(c.Part("updates")).FillWidth().Items(ui.Center).Gap(4).PadX(8).Height(logToolbarHeight).Shrink(0).Children(func() {
 		before := u.scope
-		options := []sciencePackageScope{packageAll, packageAttached, packageUpgradable}
+		options := []sciencePackageScope{packageAll, packageAttached, packageNamespaceOnly, packageUpgradable}
 		ui.Select(c.Part("scope"), &u.scope, options, func(scope sciencePackageScope) string {
 			switch scope {
 			case packageAttached:
 				return i18n.Shared(lang, "desktop.science.updates.attached")
+			case packageNamespaceOnly:
+				return i18n.Shared(lang, "desktop.science.packages.namespaceOnly")
 			case packageUpgradable:
 				return i18n.Shared(lang, "desktop.science.updates.outdated")
 			default:
@@ -262,6 +264,8 @@ func (a *App) sciencePackageChoices(c ui.C, u *sciencePackageUpdates, d *science
 			status := ""
 			if item.Loaded {
 				status = i18n.Shared(lang, "desktop.science.updates.attached")
+			} else if item.NamespaceOnly {
+				status = i18n.Shared(lang, "desktop.science.packages.namespaceOnly")
 			}
 			scienceCatalogText(k, status).Color(a.colors.Subtle).Width(110).Shrink(1)
 		})

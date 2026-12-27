@@ -236,13 +236,14 @@ icon_examples <- list(
 | PKG-03 | 项目环境 | `Layers` | 在紧凑工具栏打开 renv 操作菜单，宽栏显示完整文字。 |
 | PKG-04 | 展开环境 | `ChevronDown` | 宽栏打开同一个 renv 菜单，包括状态、快照和还原等操作。 |
 | PKG-05 | 刷新列表 | `RefreshCw` | 重新读取已安装的包，不升级软件包。 |
-| PKG-06 | 加载包 | `PackageOpen` | 把未加载的包附加到当前会话，随后显示已加载状态。 |
-| PKG-07 | 已加载 | `CircleCheck` | 窄栏使用对勾，宽栏用同一列的状态文字。此处是只读标识。 |
+| PKG-06 | 附加包 | `PackageOpen` | 加载尚未载入的包，并附加到当前会话搜索路径。 |
+| PKG-07 | 已附加 | `CircleCheck` | 窄栏使用绿色对勾，宽栏用同一列的状态文字。此处是只读标识。 |
 | PKG-08 | 包文档 | `BookOpen` | 打开选中包的帮助索引。帮助面板窄栏也用此图标打开指定主题。 |
 | PKG-09 | 更新包 | `CircleArrowUp` | 进入当前包的更新确认步骤。 |
 | PKG-10 | 移除包 | `Trash2` | 确认后从库中移除包。与删除搜索词、清空日志区分。 |
 | PKG-11 | 返回帮助 | `ChevronLeft` | 回到上一个帮助页面，历史为空时禁用。 |
 | PKG-12 | 追加示例到 R 控制台草稿 | `TextCursorInput` | 追加帮助页示例，保留草稿，不执行。会话忙碌或正在调试时禁用。 |
+| PKG-13 | 仅命名空间 | `Component` | 蓝色表示已载入命名空间，尚未附加到搜索路径。点击可附加该包。 |
 
 [列表和帮助](../../desktop/internal/workbench/science_panels_catalog.go) · [包操作](../../desktop/internal/workbench/science_panels.go)
 

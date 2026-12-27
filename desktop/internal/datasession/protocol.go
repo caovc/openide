@@ -228,6 +228,7 @@ type Response struct {
 	Objects            []Object          `json:"objects"`
 	BuiltinObjects     []Object          `json:"builtinObjects,omitempty"`
 	Environments       []string          `json:"environments,omitempty"`
+	Namespaces         []string          `json:"namespaces,omitempty"`
 	Environment        string            `json:"environment,omitempty"`
 	EnvironmentObjects []Object          `json:"environmentObjects,omitempty"`
 	ResolvedObject     *Object           `json:"resolvedObject,omitempty"`
@@ -547,10 +548,11 @@ type Object struct {
 }
 
 type Package struct {
-	Name        string `json:"name"`
-	Version     string `json:"version"`
-	Loaded      bool   `json:"loaded"`
-	Description string `json:"description"`
+	Name          string `json:"name"`
+	Version       string `json:"version"`
+	Loaded        bool   `json:"loaded"` // Attached to the R search path.
+	NamespaceOnly bool   `json:"namespaceOnly,omitempty"`
+	Description   string `json:"description"`
 }
 
 type Column struct {
