@@ -85,22 +85,22 @@ func TestScienceGridSliceDraftReject(t *testing.T) {
 func TestScienceGridSliceMixedRanges(t *testing.T) {
 	f := gridPreviewFixture(20, 6, i18n.English, false)
 	g := &f.tab.grid
-	g.slice.draft.SetText("12-13, 8 , 2 - 4 | 3,1")
-	if reason := g.applyLoadedSlice(); reason != "" || !slices.Equal(g.slice.rows, []int{12, 13, 8, 2, 3, 4}) || !slices.Equal(g.slice.cols, []int{3, 1}) {
+	g.slice.draft.SetText("12-13, 8 , 2 - 4 | 5-6,1, 3 - 4")
+	if reason := g.applyLoadedSlice(); reason != "" || !slices.Equal(g.slice.rows, []int{12, 13, 8, 2, 3, 4}) || !slices.Equal(g.slice.cols, []int{5, 6, 1, 3, 4}) {
 		t.Fatalf("wrong mixed range %v %v %s", g.slice.rows, g.slice.cols, reason)
 	}
 	g.restoreSlice()
 	for _, draft := range []string{
 		"1-4,4-5 | 1", "2,1-2 | 1", "1,2-3,1 | 3,1", "2,6-2 | 2", "1,3-21 | 2",
-		"2,,3 | 1", "1-2-3 | 1", "1-2,3 | 1-3", "2,3 | 1,1", "2,3 | 1,7",
-		"1,3 | 2,", "1,2:4 | 3", "1-2048,2049 | 2", "1,2-999999999 | 1",
+		"2,,3 | 1", "1-2-3 | 1", "1-2,3 | 1-3-5", "2,3 | 1,1", "2,3 | 1,7",
+		"1,3 | 2,", "1,2:4 | 3", "1 | 3-7", "1 | 1-4,3-6", "1 | 1-4,2", "1 | 5-3", "1-2048,2049 | 2", "1,2-999999999 | 1",
 	} {
 		g.slice.draft.SetText(draft)
 		if reason := g.applyLoadedSlice(); reason == "" || g.slice.on || g.slice.draft.Text() != draft || len(f.sent) != 0 {
 			t.Fatalf("invalid %q changed preview or requested data", draft)
 		}
 	}
-	if rows, _, why := parseSliceDraft("1-1024,1025-2048 | 3"); why != gridSliceNoticeNone || len(rows) != gridSliceMax {
+	if rows, cols, why := parseSliceDraft("1-1024,1025-2048 | 2048,1-2047"); why != gridSliceNoticeNone || len(rows) != gridSliceMax || len(cols) != gridSliceMax || cols[0] != 2048 || cols[1] != 1 {
 		t.Fatal("refused legal maximum length")
 	}
 	if rows, _, why := parseSliceDraft("1-1024,1025-2049 | 3"); why == gridSliceNoticeNone || len(rows) != 0 {
@@ -128,7 +128,12 @@ func TestScienceGridSliceKeepsAppliedPreview(t *testing.T) {
 		}{
 			{"2,2-3 | 3", gridSliceNoticeDuplicate},
 			{"1 | 1,1", gridSliceNoticeDuplicate},
-			{"2-4 | 3-5", gridSliceNoticeSyntax},
+			{"2-4 | 3-5,5", gridSliceNoticeDuplicate},
+			{"2-4 | 3-5-6", gridSliceNoticeSyntax},
+			{"2-4 | 3-7", gridSliceNoticeNotLoaded},
+			{"2-4 | 1-2048,2050", gridSliceNoticeTooMany},
+			{"2-4 | 1-999999999", gridSliceNoticeTooMany},
+			{"2-4 | dose-mg", gridSliceNoticeNotRun},
 			{"4-2 | 2", gridSliceNoticeSyntax},
 			{"1-2047,2048-2049 | 1", gridSliceNoticeTooMany},
 			{"21 | 1", gridSliceNoticeNotLoaded},

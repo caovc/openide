@@ -9,8 +9,7 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
-// gridSliceMax is the largest row range the bar will expand. A wider draft
-// cannot fit a loaded page, so it is refused before any allocation.
+// Bound the expanded positions on each axis before allocating any range.
 const gridSliceMax = 2048
 
 type gridSliceNotice uint8
@@ -297,10 +296,9 @@ func sliceListed(values []int, want int) bool {
 	return false
 }
 
-// parseSliceDraft accepts "2-4 | 1,3" and nothing that could be read as an
-// expression. A colon, a letter, or a bracket is refused without being
-// evaluated. A hyphen on the column side is refused so a column range is
-// not expanded through the columns in between.
+// Both axes use absolute, one-based positions. A hyphen between two
+// numbers denotes an inclusive range. Never evaluate text or resolve
+// names: a label such as "dose-mg" must not be interpreted as a range.
 func parseSliceDraft(text string) (rows, cols []int, notice gridSliceNotice) {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -318,26 +316,25 @@ func parseSliceDraft(text string) (rows, cols []int, notice gridSliceNotice) {
 	if !ok || strings.Contains(right, "|") {
 		return nil, nil, gridSliceNoticeSyntax
 	}
-	rows, notice = parseSliceList(left, true)
+	rows, notice = parseSliceList(left)
 	if notice != gridSliceNoticeNone {
 		return nil, nil, notice
 	}
-	cols, notice = parseSliceList(right, false)
+	cols, notice = parseSliceList(right)
 	if notice != gridSliceNoticeNone {
 		return nil, nil, notice
 	}
 	return rows, cols, gridSliceNoticeNone
 }
 
-// Ranges apply to rows only. A column list always means exactly the fields
-// written, in that order, without expanding through omitted fields.
-func parseSliceList(text string, ranges bool) ([]int, gridSliceNotice) {
+// Preserve the written order, including gaps and out-of-order ranges.
+func parseSliceList(text string) ([]int, gridSliceNotice) {
 	var out []int
 	seen := make(map[int]struct{})
 	for part := range strings.SplitSeq(text, ",") {
 		first, last, span := strings.Cut(part, "-")
 		start, ok := parseSliceNumber(first)
-		if !ok || span && !ranges {
+		if !ok {
 			return nil, gridSliceNoticeSyntax
 		}
 		end := start
@@ -382,7 +379,7 @@ func formatSliceNumbers(values []int, separator, span string) string {
 		}
 		b.WriteString(strconv.Itoa(first))
 		i++
-		for span != "" && i < len(values) && values[i] == values[i-1]+1 {
+		for i < len(values) && values[i] == values[i-1]+1 {
 			i++
 		}
 		if values[i-1] != first {
@@ -434,7 +431,7 @@ func (g *scienceGrid) fillSliceDraft() bool {
 		}
 		cols = append(cols, g.page.ColumnOffset+local)
 	}
-	draft := formatSliceNumbers(rows, ",", "-") + " | " + formatSliceNumbers(cols, ",", "")
+	draft := formatSliceNumbers(rows, ",", "-") + " | " + formatSliceNumbers(cols, ",", "-")
 	// Share the parser's bounds and uniqueness checks. Unrepresentable
 	// coordinates must never replace a working draft.
 	rows, cols, notice := parseSliceDraft(draft)

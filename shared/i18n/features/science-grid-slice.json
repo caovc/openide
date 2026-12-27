@@ -52,7 +52,7 @@
     },
     {
       "id": "desktop.science.grid.slice.syntax",
-      "description": "Explain how to enter rows, ranges and individual columns.",
+      "description": "Explain how to mix numbers and inclusive ranges on both axes.",
       "platforms": ["desktop"]
     },
     {
@@ -62,7 +62,7 @@
     },
     {
       "id": "desktop.science.grid.slice.tooMany",
-      "description": "The parser limits the total entries in either axis, including expanded row ranges.",
+      "description": "The parser limits the total entries in either axis, including expanded ranges.",
       "platforms": ["desktop"],
       "parameters": {
         "limit": "string"
@@ -103,8 +103,8 @@
   ],
   "locales": {
     "en-US": {
-      "desktop.science.grid.slice.syntax": "Use rows and columns like 2-4,8 | 3,1. List each column separately.",
-      "desktop.science.grid.slice.duplicate": "Remove duplicate row or column numbers and overlapping row ranges.",
+      "desktop.science.grid.slice.syntax": "Enter row and column numbers or ranges, like 2-4,8 | 5-7,1,3.",
+      "desktop.science.grid.slice.duplicate": "Remove repeated row or column numbers and overlapping ranges.",
       "desktop.science.grid.slice.tooMany": "Enter up to {limit} positions per axis.",
       "desktop.science.grid.slice.pending": "Draft not applied. Showing the previous slice.",
       "desktop.science.grid.slice.previous": "Showing the previous slice. {reason}",
@@ -113,7 +113,7 @@
       "desktop.science.grid.slice.fill": "Fill from selection",
       "desktop.science.grid.slice.fillHint": "Fill from selected rows and visible columns on this page. Preview when ready.",
       "desktop.science.grid.slice.input": "Rows and columns on this page",
-      "desktop.science.grid.slice.hint": "Typing does not run code. Enter rows and columns, for example 2-4 | 1,3 or 2-4,8,11-13 | 3,1. Preview uses only loaded cells.",
+      "desktop.science.grid.slice.hint": "Typing does not run code. Enter loaded row and column numbers or ranges, for example 2-4 | 1,3 or 2-4,8 | 5-7,1,3.",
       "desktop.science.grid.slice.preview": "Preview loaded cells",
       "desktop.science.grid.slice.copy": "Copy entire slice as TSV",
       "desktop.science.grid.slice.back": "Back to the table",
@@ -122,8 +122,8 @@
       "desktop.science.grid.slice.notRun": "An expression is not run from this bar. Name the loaded rows and columns, then preview."
     },
     "zh-CN": {
-      "desktop.science.grid.slice.syntax": "请按 2-4,8 | 3,1 这样的格式输入。列号需逐一列出。",
-      "desktop.science.grid.slice.duplicate": "请去掉重复的行号、列号和重叠的行范围。",
+      "desktop.science.grid.slice.syntax": "请输入行号、列号或范围，例如 2-4,8 | 5-7,1,3。",
+      "desktop.science.grid.slice.duplicate": "请去掉重复的行号、列号和重叠的范围。",
       "desktop.science.grid.slice.tooMany": "行号或列号最多各填 {limit} 个。",
       "desktop.science.grid.slice.pending": "草稿尚未应用，仍显示上次切片。",
       "desktop.science.grid.slice.previous": "仍显示上次切片。{reason}",
@@ -132,7 +132,7 @@
       "desktop.science.grid.slice.fill": "从选区填入切片",
       "desktop.science.grid.slice.fillHint": "填入当前页选中的行和可见列。确认后再预览。",
       "desktop.science.grid.slice.input": "当前页上的行和列",
-      "desktop.science.grid.slice.hint": "输入不会运行代码。用竖线分隔行号与列号，例如 2-4 | 1,3 或 2-4,8,11-13 | 3,1。预览只读取已加载的单元格。",
+      "desktop.science.grid.slice.hint": "用竖线分隔行号与列号，两侧均可填范围，例如 2-4 | 1,3 或 2-4,8 | 5-7,1,3。仅预览已加载的单元格，不运行代码。",
       "desktop.science.grid.slice.preview": "预览已加载单元格",
       "desktop.science.grid.slice.copy": "复制整个切片为 TSV",
       "desktop.science.grid.slice.back": "返回表格",

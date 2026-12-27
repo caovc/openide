@@ -46,7 +46,7 @@ func TestScienceGridLoadedSlicePreview(t *testing.T) {
 	notRun := i18n.Shared(i18n.English, "desktop.science.grid.slice.notRun")
 	notLoaded := i18n.Shared(i18n.English, "desktop.science.grid.slice.notLoaded")
 	hint := i18n.Shared(i18n.English, "desktop.science.grid.slice.hint")
-	if !strings.Contains(hint, "does not run") || !strings.Contains(hint, "2-4 | 1,3") {
+	if !strings.Contains(hint, "does not run") || !strings.Contains(hint, "2-4 | 1,3") || !strings.Contains(hint, "5-7,1,3") {
 		t.Fatalf("hint does not keep the draft local: %q", hint)
 	}
 
@@ -307,8 +307,9 @@ func TestScienceGridLoadedSlicePreview(t *testing.T) {
 	click("desktop.science.grid.slice.preview")
 	paint()
 	sameQuery()
-	if g.slice.on || g.slice.notice != gridSliceNoticeSyntax || len(sent) != 0 {
-		t.Fatalf("a column range was expanded: on %v notice %v cols %v", g.slice.on, g.slice.notice, g.slice.cols)
+	if !g.slice.on || g.slice.notice != gridSliceNoticeNone || len(sent) != 0 ||
+		len(g.slice.cols) != 3 || g.slice.cols[0] != 1 || g.slice.cols[1] != 2 || g.slice.cols[2] != 3 {
+		t.Fatalf("missing local column range: on %v notice %v cols %v", g.slice.on, g.slice.notice, g.slice.cols)
 	}
 
 	g.slice.draft.SetText("2-4 | 1,3")

@@ -137,8 +137,13 @@ func TestScienceGridPreviewRSession(t *testing.T) {
 	h.redraw()
 	h.clickLabeled(h.shared("desktop.science.grid.slice.fill"))
 	h.redraw()
-	if draft := g.slice.draft.Text(); draft != "1,3-4 | 1,2" || g.slice.on || p.science.busy || g.page != page {
+	if draft := g.slice.draft.Text(); draft != "1,3-4 | 1-2" || g.slice.on || p.science.busy || g.page != page {
 		t.Fatalf("filling %q ran or changed the view", draft)
+	}
+	h.clickLabeled(h.shared("desktop.science.grid.slice.preview"))
+	h.redraw()
+	if tsv, err := g.sliceTSV(); err != nil || tsv != "id\tnote\n4\tParis\n2\t\n1\tSeattle" || p.science.busy || g.page != page {
+		t.Fatalf("wrong sorted range %q, %v", tsv, err)
 	}
 	g.slice.draft.SetText("1,3-4 | 2,1")
 	h.redraw()
