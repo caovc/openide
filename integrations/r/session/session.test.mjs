@@ -7791,6 +7791,40 @@ test("Excel import reads the chosen sheet and range without assigning the previe
   }
 });
 
+// Linux keeps an exited child visible to kill(pid, 0) until its parent
+// collects it. Require an exited state immediately, independent of when
+// the parent runs waitpid. A stopped or sleeping worker still fails.
+function exitedJobStat(stat) {
+  const end = stat.lastIndexOf(")");
+  return end >= 0 && /^ [ZXx] /.test(stat.slice(end + 1));
+}
+
+function assertJobExited(pid) {
+  assert.ok(Number.isSafeInteger(pid) && pid > 0);
+  if (process.platform !== "linux" || !existsSync("/proc/self/stat")) {
+    assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+    return;
+  }
+  let stat;
+  try {
+    stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ESRCH") return;
+    throw error;
+  }
+  assert.ok(exitedJobStat(stat), `job ${pid} is still running`);
+}
+
+test("job exit checks distinguish an unreaped worker from a live process", () => {
+  for (const state of ["X", "x", "Z"]) {
+    assert.equal(exitedJobStat(`42 (R ) worker\n) ${state} 1 2`), true);
+  }
+  for (const stat of ["", " Z 1 2", "42 (R) Z", "42 (name) Z ) R 1", "42 (R) S 1", "42 (R) T 1"]) {
+    assert.equal(exitedJobStat(stat), false);
+  }
+  assert.throws(() => assertJobExited(process.pid), { code: "ERR_ASSERTION" });
+});
+
 function releaseJobPids(dir) {
   if (!existsSync(dir)) return;
   for (const name of readdirSync(dir)) {
@@ -7868,7 +7902,7 @@ test("background job keeps foreground objects and releases its process", { timeo
     assert.equal(cancelled.ok, true, cancelled.error);
     assert.equal(cancelled.job.state, "cancelled");
     assert.equal(cancelled.job.alive, false);
-    assert.throws(() => process.kill(pid, 0));
+    assertJobExited(pid);
 
     const seen = await send({ op: "jobStart", path: "see.R", directory: "work" });
     assert.equal(seen.ok, true, seen.error);
@@ -7899,7 +7933,7 @@ test("background job keeps foreground objects and releases its process", { timeo
   } finally {
     await session.stop();
   }
-  assert.throws(() => process.kill(slowPid, 0));
+  assertJobExited(slowPid);
 });
 
 test("job import preview lists conflicts without copying objects", { timeout: 45000 }, async t => {
@@ -8102,12 +8136,12 @@ test("job import preview lists conflicts without copying objects", { timeout: 45
     const lost = await tracked({ op: "jobImport", job: slow.job.id, plan: true });
     assert.equal(lost.ok, false, lost.error);
     assert.match(lost.error, /did not record/);
-    assert.throws(() => process.kill(slowPid, 0));
+    assertJobExited(slowPid);
     await foreground();
   } finally {
     await session.stop();
   }
-  if (slowPid) assert.throws(() => process.kill(slowPid, 0));
+  if (slowPid) assertJobExited(slowPid);
   const dumped = replies.map(reply => JSON.stringify(reply)).join("\n");
   assert.equal(dumped.includes("secret-value-token"), false);
 });
@@ -8313,7 +8347,7 @@ test("job import copies only listed names into the foreground", { timeout: 45000
     assert.equal(cancelled.ok, true, cancelled.error);
     assert.equal(cancelled.job.state, "cancelled");
     assert.equal(cancelled.job.alive, false);
-    assert.throws(() => process.kill(slowPid, 0));
+    assertJobExited(slowPid);
     const lost = await tracked({ op: "jobImport", job: slow.job.id, names: ["kept"] });
     assert.equal(lost.ok, false, lost.error);
     assert.match(lost.error, /did not record/);
@@ -8323,7 +8357,7 @@ test("job import copies only listed names into the foreground", { timeout: 45000
   } finally {
     await session.stop();
   }
-  if (slowPid) assert.throws(() => process.kill(slowPid, 0));
+  if (slowPid) assertJobExited(slowPid);
   const dumped = replies.map(reply => JSON.stringify(reply)).join("\n") + session.stderr();
   assert.equal(dumped.includes("secret-value-token"), false);
 });
@@ -8473,7 +8507,7 @@ test("job cancellation discards transfer files but retains the last progress and
     assert.equal(stop.ok, true, stop.error);
     assert.equal(stop.job.state, "cancelled");
     assert.equal(stop.job.alive, false);
-    assert.throws(() => process.kill(pid, 0));
+    assertJobExited(pid);
     for (const ext of ["pid", "input", "objects", "values", "exit"]) {
       assert.equal(existsSync(file(ext)), false, ext);
     }
@@ -8633,7 +8667,7 @@ test("job progress records a percent without copying objects or loading history"
     assert.equal(cancelled.job.state, "cancelled");
     assert.equal(cancelled.job.alive, false);
     assert.equal(cancelled.job.progress, 40);
-    assert.throws(() => process.kill(pacePid, 0));
+    assertJobExited(pacePid);
     pacePid = 0;
 
     const marked = await send({ op: "jobStart", path: "marks.R", name: "marks" });
@@ -8671,7 +8705,7 @@ test("job progress records a percent without copying objects or loading history"
   } finally {
     await session.stop();
   }
-  if (pacePid) assert.throws(() => process.kill(pacePid, 0));
+  if (pacePid) assertJobExited(pacePid);
 });
 
 test("job rerun repeats the recorded script without importing objects", { timeout: 45000 }, async t => {
@@ -8848,7 +8882,7 @@ test("job rerun repeats the recorded script without importing objects", { timeou
     assert.equal(cancelled.ok, true, cancelled.error);
     assert.equal(cancelled.job.state, "cancelled");
     assert.equal(cancelled.job.alive, false);
-    assert.throws(() => process.kill(slowPid, 0));
+    assertJobExited(slowPid);
     const restarted = await tracked({ op: "jobRerun", job: slow.job.id });
     assert.equal(restarted.ok, true, restarted.error);
     assert.equal(restarted.jobRerun.imported, false);
@@ -8865,7 +8899,7 @@ test("job rerun repeats the recorded script without importing objects", { timeou
     assert.equal(stopped.ok, true, stopped.error);
     assert.equal(stopped.job.state, "cancelled");
     assert.equal(stopped.job.alive, false);
-    assert.throws(() => process.kill(slowPid, 0));
+    assertJobExited(slowPid);
     slowPid = 0;
     await foreground();
     assert.equal(existsSync(join(project, "profile-ran.txt")), false);
@@ -8874,7 +8908,7 @@ test("job rerun repeats the recorded script without importing objects", { timeou
   } finally {
     await session.stop();
   }
-  if (slowPid) assert.throws(() => process.kill(slowPid, 0));
+  if (slowPid) assertJobExited(slowPid);
   const dumped = replies.map(reply => JSON.stringify(reply)).join("\n") + session.stderr();
   assert.equal(dumped.includes("secret-rerun-token"), false);
   assert.equal(dumped.includes("secret-history-token"), false);
