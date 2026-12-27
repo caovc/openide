@@ -72,7 +72,7 @@ func (a *App) scienceHelpTopic(c ui.C, p *project, doc *datasession.HelpDocument
 						mark.wrap(k, text[2]).FillWidth()
 					}
 				case helpTopicSection, helpTopicContinuation:
-					a.scienceHelpTopicSection(k, text[0], doc.Sections[r.index], text[1], more, mark)
+					a.scienceHelpTopicSection(k, p, r.index, text[0], doc.Sections[r.index], text[1], more, mark)
 				case helpTopicItem:
 					a.scienceHelpTopicArgument(k, doc.Sections[r.index].Items[r.item], wide, mark)
 				case helpTopicRelated:
@@ -162,7 +162,7 @@ func (a *App) scienceHelpTopicNavigation(c ui.C, p *project, v *scienceHelpTopic
 	})
 }
 
-func (a *App) scienceHelpTopicSection(c ui.C, title string, section datasession.HelpSection, body string, more bool, mark scienceTopicHighlight) {
+func (a *App) scienceHelpTopicSection(c ui.C, p *project, index int, title string, section datasession.HelpSection, body string, more bool, mark scienceTopicHighlight) {
 	code := section.Kind == "usage" || section.Kind == "examples"
 	if title != "" {
 		ui.Row(c.Part("heading")).FillWidth().Items(ui.Center).Gap(5).Children(func() {
@@ -173,6 +173,7 @@ func (a *App) scienceHelpTopicSection(c ui.C, title string, section datasession.
 			label := i18n.Shared(a.language(), "desktop.science.helpTopic.copyUsage")
 			if section.Kind == "examples" {
 				label = i18n.Shared(a.language(), "desktop.science.helpTopic.copyExamples")
+				a.helpExampleButton(c.Part("append-example"), p, index)
 			}
 			if _, clicked := a.toolIconButton(c.Part("copy"), label, icons.Copy, false, false); clicked {
 				c.After(func() { a.copyMenuText(section.Text) })

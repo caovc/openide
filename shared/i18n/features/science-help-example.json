@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.helpTopic.appendExample",
+      "description": "Explicitly add the example block to a console draft without executing it.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.helpTopic.appendExample": "Append examples to R console draft without running"
+    },
+    "zh-CN": {
+      "desktop.science.helpTopic.appendExample": "追加示例到 R 控制台草稿，不执行"
+    }
+  }
+}

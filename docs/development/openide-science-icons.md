@@ -242,6 +242,7 @@ icon_examples <- list(
 | PKG-09 | 更新包 | `CircleArrowUp` | 进入当前包的更新确认步骤。 |
 | PKG-10 | 移除包 | `Trash2` | 确认后从库中移除包。与删除搜索词、清空日志区分。 |
 | PKG-11 | 返回帮助 | `ChevronLeft` | 回到上一个帮助页面，历史为空时禁用。 |
+| PKG-12 | 追加示例到 R 控制台草稿 | `TextCursorInput` | 追加帮助页示例，保留草稿，不执行。会话忙碌或正在调试时禁用。 |
 
 [列表和帮助](../../desktop/internal/workbench/science_panels_catalog.go) · [包操作](../../desktop/internal/workbench/science_panels.go)
 
