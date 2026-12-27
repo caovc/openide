@@ -136,6 +136,13 @@ func TestSciencePackageInstallPress(t *testing.T) {
 	}
 	accept := h.format("desktop.science.install.installMany", map[string]string{"count": "2"})
 	hold(accept, func() { v.input.SetText("tidyr, dplyr") })
+	hold(accept, func() {
+		v.input.SetText("tidyr, cli")
+		h.redraw()
+		v.input.SetText("tidyr, readr")
+	})
+	v.input.SetText("tidyr, dplyr")
+	h.redraw()
 	hold(accept, func() { h.app.settings.Science.CRANMirror = "https://other.example" })
 	hold(accept, func() { s.rGeneration++ })
 	if v.input.Text() != "tidyr, dplyr" {
@@ -161,6 +168,14 @@ func TestSciencePackageCatalogPress(t *testing.T) {
 	h.redraw()
 	if find().ID == before.ID {
 		t.Fatal("row action has the same ID on a new package snapshot")
+	}
+	s.packages = slices.Clone(s.packages)
+	for i := range s.packages {
+		s.packages[i].Name += "Again"
+	}
+	h.redraw()
+	if find().ID == before.ID {
+		t.Fatal("two refreshes recycled the pressed row action")
 	}
 	if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
 		t.Fatal(err)

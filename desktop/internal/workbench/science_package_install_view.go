@@ -126,7 +126,10 @@ func (a *App) scienceInstallDialog(c ui.C, p *project) {
 			action = i18n.SharedFormat(lang, "desktop.science.install.installMany", map[string]string{"count": strconv.Itoa(count)})
 		}
 		choice = v.choice(p, repos, !s.busy && sourceErr == nil && count > 0)
-		if ui.Button(c.KeyInt(int(choice.id&0x7fffffff)), action).Disabled(!choice.enabled).Clicked() {
+		// Name the hit itself. A transient keyed parent can be recycled
+		// while the pointer stays down through two edits.
+		target := c.Canvas().Tree().Feature("science-install-confirm").At(scienceRowKey(choice.id, 0))
+		if ui.Button(c, action).Hit(target, action).Disabled(!choice.enabled).Clicked() {
 			accepted, _ = scienceInstallRequest(choice.input, choice.repositories)
 		}
 	})

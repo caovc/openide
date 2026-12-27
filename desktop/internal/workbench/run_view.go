@@ -271,7 +271,7 @@ func (a *App) runToolButton(c ui.C, label string, icon gfx.Icon, tint gfx.Color,
 }
 
 func (a *App) runToolButtonWithHint(c ui.C, label, hint string, icon gfx.Icon, tint gfx.Color, disabled bool) bool {
-	return a.runToolIconWithHint(c, label, hint, icon, tint, false, disabled, gfx.HitOptions{Role: gfx.RoleButton, Disabled: disabled})
+	return a.runToolIconWithHint(c, ui.ID(c), label, hint, icon, tint, false, disabled, gfx.HitOptions{Role: gfx.RoleButton, Disabled: disabled})
 }
 
 // runToolToggle declares a switch of the Run window's toolbars, which keeps the background the
@@ -282,15 +282,15 @@ func (a *App) runToolToggle(c ui.C, label string, icon gfx.Icon, on bool) bool {
 
 // runToolIcon declares the button runToolButton and runToolToggle share.
 func (a *App) runToolIcon(c ui.C, label string, icon gfx.Icon, tint gfx.Color, on, disabled bool, options gfx.HitOptions) bool {
-	return a.runToolIconWithHint(c, label, label, icon, tint, on, disabled, options)
+	return a.runToolIconWithHint(c, ui.ID(c), label, label, icon, tint, on, disabled, options)
 }
 
-func (a *App) runToolIconWithHint(c ui.C, label, hint string, icon gfx.Icon, tint gfx.Color, on, disabled bool, options gfx.HitOptions) bool {
+func (a *App) runToolIconWithHint(c ui.C, hit gfx.ID, label, hint string, icon gfx.Icon, tint gfx.Color, on, disabled bool, options gfx.HitOptions) bool {
 	if !disabled {
 		options.Cursor = gfx.PointerCursorHand
 	}
 	button := ui.Row(c).Size(shellHideSize, shellHideSize).Shrink(0).Center().Radius(a.theme.Metrics.RadiusItem()).
-		HitWith(ui.ID(c), label, options).Tooltip(hint)
+		HitWith(hit, label, options).Tooltip(hint)
 	if on {
 		button = button.Background(a.colors.Active)
 	}

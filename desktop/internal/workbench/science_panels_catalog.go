@@ -247,6 +247,15 @@ func (a *App) sciencePackageList(c ui.C, p *project, columns scienceCatalogColum
 
 func (a *App) sciencePackageRow(row ui.ListRow, p *project, item datasession.Package, columns scienceCatalogColumns, statusWidth float32, stacked bool) {
 	c, lang, s := row.C, a.language(), &p.science
+	// A recycled child of a list row can have the same place as a
+	// different package two refreshes later. Bind each action to the
+	// immutable row key, not the layout slot or the package name.
+	key, _ := row.ID.Name().Index()
+	action := func(scope, label string, icon gfx.Icon, tint gfx.Color) bool {
+		hit := c.Canvas().Tree().Feature(scope).At(key)
+		return a.runToolIconWithHint(c.Part(scope), hit, label, label, icon, tint, false, s.busy,
+			gfx.HitOptions{Role: gfx.RoleButton, Disabled: s.busy})
+	}
 	box := a.scienceListRow(row).Gap(catalogGap)
 	if stacked {
 		box.Column().Height(2*shellHideSize + 6).PadY(3).Gap(0)
@@ -273,7 +282,7 @@ func (a *App) sciencePackageRow(row ui.ListRow, p *project, item datasession.Pac
 			if item.NamespaceOnly {
 				label, icon, tint = i18n.Shared(lang, "desktop.science.packages.attachNamespace"), icons.Component, a.colors.Accent
 			}
-			if a.runToolButton(c.Part("load"), label, icon, tint, s.busy) {
+			if action("science-package-load", label, icon, tint) {
 				c.After(func() { a.sendScience(p, datasession.Request{Op: "load", Name: item.Name}) })
 			}
 		})
@@ -292,13 +301,13 @@ func (a *App) sciencePackageRow(row ui.ListRow, p *project, item datasession.Pac
 			if stacked {
 				scienceCatalogText(c, item.Version).Grow(1).Basis(0).MinWidth(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
 			}
-			if _, clicked := a.toolIconButton(c.Part("docs"), i18n.Shared(lang, "desktop.science.panels.packageDocs"), icons.BookOpen, false, s.busy); clicked {
+			if action("science-package-docs", i18n.Shared(lang, "desktop.science.panels.packageDocs"), icons.BookOpen, a.colors.Text) {
 				c.After(func() { a.requestScienceHelp(p, datasession.Request{Op: "help", Name: item.Name}) })
 			}
-			if _, clicked := a.toolIconButton(c.Part("update"), i18n.Shared(lang, "desktop.science.panels.update"), icons.CircleArrowUp, false, s.busy); clicked {
+			if action("science-package-update", i18n.Shared(lang, "desktop.science.panels.update"), icons.CircleArrowUp, a.colors.Text) {
 				s.panels.pending = datasession.Request{Op: "update", Name: item.Name}
 			}
-			if _, clicked := a.toolIconButton(c.Part("remove"), i18n.Shared(lang, "desktop.science.panels.remove"), icons.Trash2, false, s.busy); clicked {
+			if action("science-package-remove", i18n.Shared(lang, "desktop.science.panels.remove"), icons.Trash2, a.colors.Text) {
 				s.panels.pending = datasession.Request{Op: "remove", Name: item.Name}
 			}
 		})
