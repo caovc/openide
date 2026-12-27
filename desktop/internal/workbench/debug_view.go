@@ -104,7 +104,13 @@ func (a *App) debugToolbar(c ui.C, p *project) {
 		})
 	}
 	ui.Row(c.Key(scope)).FillWidth().Height(panelHeaderHeight).Shrink(0).Items(ui.Center).Gap(2).PadX(6).Children(func() {
-		if a.runToolButton(c.Part("rerun"), i18n.Shared(lang, "native.rerun"), icons.RotateCcw, a.colors.Success, d.rerun == nil || d.preparing) {
+		failedR := session == nil && d.state == "terminated" && d.rExitCode != 0
+		rerun := i18n.Shared(lang, "native.rerun")
+		rerunHint := rerun
+		if failedR && d.rerun != nil && !d.preparing {
+			rerunHint = i18n.Shared(lang, "desktop.science.debug.rerunAfterError")
+		}
+		if a.runToolButtonWithHint(c.Part("rerun"), rerun, rerunHint, icons.RotateCcw, a.colors.Success, d.rerun == nil || d.preparing) {
 			after(func() { a.rerunDebug(p) })
 		}
 		if session == nil {
@@ -164,6 +170,9 @@ func (a *App) debugToolbar(c ui.C, p *project) {
 		status, tint := d.status, a.colors.Subtle
 		if session != nil && session.pause.id != "" {
 			status, tint = i18n.Shared(lang, "desktop.debug.pause.pending"), a.colors.Warning
+		} else if failedR {
+			status = i18n.SharedFormat(lang, "desktop.science.debug.exitCode", map[string]string{"code": strconv.FormatInt(d.rExitCode, 10)})
+			tint = a.theme.Danger
 		}
 		if status != "" {
 			// The picker names the session's adapter while it shows that adapter; a child

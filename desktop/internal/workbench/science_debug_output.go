@@ -13,6 +13,23 @@ import (
 
 const arkLogHeader = "```breakpoint \x1b]8;line="
 
+// A failed script has no remaining stack to inspect. Reveal its existing
+// output inside the open debugger without activating another tool window.
+// A parked console or another live session owns its own view and scroll.
+func (a *App) recordRScriptExit(p *project, session *debugSession, code *int64) {
+	d := &p.debug
+	if code == nil || *code == 0 || a.project != p || a.closingProject || len(d.sessions) != 1 || d.activeSession() != session ||
+		session.stopped.Load() || session.drainOnStop.Load() || !session.adapter.isPackagedArk() ||
+		session.console != nil && !session.console.matches(p) {
+		return
+	}
+	d.rExitCode = *code
+	if d.section != debugSectionConsole && len(d.output) > 0 && a.chrome.isOpen(catalogIndex[itemDebug]) {
+		d.section = debugSectionConsole
+		p.panels.consoleSeen = 0
+	}
+}
+
 // Ark wraps a log point in a Markdown fence with an OSC 8 link. This
 // console is plain text. Keep only the visible label and message, never
 // follow the link. A single stderr packet can contain several log points.

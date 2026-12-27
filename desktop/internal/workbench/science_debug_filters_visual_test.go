@@ -29,6 +29,13 @@ probe()
 		wait("the original R error and console", func() bool {
 			return d.generation != previous && d.activeSession() == nil && !s.busy && s.debugging == nil && strings.Contains(strings.Join(d.output, ""), "temporary error")
 		})
+		status := i18n.SharedFormat(a.language(), "desktop.science.debug.exitCode", map[string]string{"code": "1"})
+		wait("the failed script's output and next action", func() bool {
+			resume, ok := h.findPageHit(a.text.Debug.Continue)
+			retry, visible := h.findPageHit(h.shared("native.rerun"))
+			return d.section == debugSectionConsole && d.rExitCode == 1 && h.shows(status) && ok && resume.Disabled &&
+				visible && !retry.Disabled && retry.Hint == h.shared("desktop.science.debug.rerunAfterError")
+		})
 		if !d.arkFiltersForNextRun() || client != s.client {
 			t.Fatal("lost the negotiated settings or shared console")
 		}
@@ -36,6 +43,14 @@ probe()
 	first := d.generation
 	a.debugCurrentRSession(p, doc)
 	complete(first)
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-script-exit.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
 	errors := h.shared("desktop.problems.severity.error")
 	configure := func(enabled bool) {
 		t.Helper()
@@ -68,11 +83,14 @@ probe()
 	// unsupported command or prevent the rerun pausing at the error.
 	d.functionBreakpoints = []core.DebugFunctionBreakpoint{{Name: "calculateTotal", Enabled: true}}
 	second := d.generation
-	a.rerunDebug(p)
+	clickPausedDebugControl(t, h, h.shared("native.rerun"))
 	wait("the error on rerun", func() bool {
 		return d.showingException() && d.exceptionStop.Description == "temporary error" && debugExecutionLine(d, doc.path) == 2 && h.showsControl("marker = 7")
 	})
 	program := d.activeSession()
+	if d.rExitCode != 0 || d.section != debugSectionThreads {
+		t.Fatal("a fresh stop inherited the previous script failure")
+	}
 	a.continueDebug(p)
 	complete(second)
 	if code := program.exitCode.Load(); code == nil || *code != 1 {

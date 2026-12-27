@@ -103,9 +103,10 @@ type debugState struct {
 // debugSessionView is what the Debug window shows for one session: its stop, stack,
 // variables, output and the status of its own start.
 type debugSessionView struct {
-	state   string
-	status  string
-	failure string
+	state     string
+	status    string
+	failure   string
+	rExitCode int64 // Explicit nonzero script exit, distinct from adapter failures.
 	// output is the adapter's bounded stderr and console text, and outputCount the additions
 	// to it, which tell the console new lines from a list that only dropped its oldest ones.
 	output      []string
@@ -735,6 +736,7 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 			p.debug.state = "running"
 			p.debug.status = a.text.Debug.Running
 		case "terminated":
+			a.recordRScriptExit(p, session, event.ExitCode)
 			if event.ExitCode != nil {
 				code := int(*event.ExitCode)
 				session.exitCode.Store(&code)
