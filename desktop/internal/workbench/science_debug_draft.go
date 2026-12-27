@@ -67,6 +67,18 @@ func (a *App) evaluateConsoleDraft(p *project, shown debugConsoleDraft) {
 	entry.console = result
 }
 
+func (a *App) debugConsoleDraftNotice(p *project) string {
+	lang := a.language()
+	if draft, ready := a.consoleDraftTarget(p); ready && draft.span.Start != draft.span.End {
+		if keys := a.debugSelectionKeys(); keys != "" {
+			return i18n.SharedFormat(lang, "desktop.science.debug.session.selectionKeys", map[string]string{
+				"number": strconv.Itoa(draft.frame + 1), "keys": keys,
+			})
+		}
+	}
+	return i18n.Shared(lang, "desktop.science.debug.session.draft")
+}
+
 func (a *App) debugConsoleDraftButton(c ui.C, p *project, draft debugConsoleDraft, enabled bool) bool {
 	if draft.session == nil {
 		return false
@@ -88,13 +100,17 @@ func (a *App) debugConsoleDraftButton(c ui.C, p *project, draft debugConsoleDraf
 	if draft.span.Start != draft.span.End {
 		title = i18n.SharedFormat(lang, "desktop.science.debug.session.evaluateSelection", map[string]string{"number": number})
 	}
+	hint := title
+	if enabled && draft.span.Start != draft.span.End {
+		hint = debugSelectionHint(lang, title, a.debugSelectionKeys())
+	}
 	color := a.colors.Accent
 	if !enabled {
 		color = a.colors.Subtle
 	}
 	box := ui.Row(c.Part("frame")).Height(shellHideSize).PadX(5).Gap(4).Items(ui.Center).Shrink(0).Radius(a.theme.Metrics.RadiusItem()).
-		HitWith(ui.ID(c.Key(key)), title, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand, Hint: title}).
-		Tooltip(title).TooltipOn(ui.TooltipTop).Disabled(!enabled)
+		HitWith(ui.ID(c.Key(key)), title, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand, Hint: hint}).
+		Tooltip(hint).TooltipOn(ui.TooltipTop).Disabled(!enabled)
 	a.chromeHover(box).Children(func() {
 		ui.Icon(c, icons.SquareDashedMousePointer).Size(14, 14).Shrink(0).Color(color)
 	})

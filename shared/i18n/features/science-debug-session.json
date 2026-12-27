@@ -130,6 +130,17 @@
       }
     },
     {
+      "id": "desktop.science.debug.session.selectionKeys",
+      "description": "Plain Return preserves the draft. Show the available shortcut and target frame only for an explicit console selection.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "number": "integer",
+        "keys": "string"
+      }
+    },
+    {
       "id": "desktop.science.debug.session.frameButton",
       "description": "Short caption beside the paused console prompt showing its target frame.",
       "platforms": [
@@ -195,6 +206,7 @@
       "desktop.science.debug.session.draft": "Draft kept. While paused, use Evaluate to inspect the draft or selection in the selected frame.",
       "desktop.science.debug.session.evaluateDraft": "Evaluate console draft in R frame {number}",
       "desktop.science.debug.session.evaluateSelection": "Evaluate console selection in R frame {number}",
+      "desktop.science.debug.session.selectionKeys": "Draft kept. Press {keys} to evaluate the selection in R frame {number}.",
       "desktop.science.debug.session.frameButton": "Frame {number}",
       "desktop.science.debug.session.lastResult": "Show the last evaluation in R frame {number}",
       "desktop.science.debug.session.draftError": "Evaluation failed",
@@ -220,6 +232,7 @@
       "desktop.science.debug.session.draft": "已保留草稿。暂停时可点击求值按钮，在所选栈帧中计算草稿或选区。",
       "desktop.science.debug.session.evaluateDraft": "在 R 栈帧 {number} 中求值控制台草稿",
       "desktop.science.debug.session.evaluateSelection": "在 R 栈帧 {number} 中求值控制台选区",
+      "desktop.science.debug.session.selectionKeys": "已保留草稿。按 {keys} 可在 R 栈帧 {number} 中求值所选代码。",
       "desktop.science.debug.session.frameButton": "栈帧 {number}",
       "desktop.science.debug.session.lastResult": "查看 R 栈帧 {number} 的上次求值结果",
       "desktop.science.debug.session.draftError": "求值失败",

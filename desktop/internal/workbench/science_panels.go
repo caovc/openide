@@ -145,7 +145,7 @@ func (a *App) submitSciencePrompt(p *project) {
 	}
 	if provider == &integrations.R && p.science.debugging != nil {
 		if strings.TrimSpace(code) != "" {
-			a.notifyInfo(i18n.Shared(a.language(), "desktop.science.debug.session.draft"))
+			a.notifyInfo(a.debugConsoleDraftNotice(p))
 		}
 		return
 	}

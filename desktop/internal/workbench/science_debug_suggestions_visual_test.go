@@ -12,6 +12,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
 )
 
 func TestVisualScienceDebugRConsoleSuggestions(t *testing.T) {
@@ -130,7 +131,14 @@ outer()
 	if !ok || target.frame != caller {
 		t.Fatal("completion lost the selected frame")
 	}
-	a.evaluateConsoleDraft(p, target)
+	v.prompt.Select(target.editor.RuneCount(), 0)
+	a.invalidator.Invalidate()
+	wait("the selection in the focused console", func() bool {
+		return h.driver.Snapshot().Focused == v.fieldID && target.editor.Selection().End == target.editor.RuneCount()
+	})
+	if err := h.driver.Key(gfx.KeyEnter, ui.Primary); err != nil {
+		t.Fatal(err)
+	}
 	wait("the selected binding's value", func() bool {
 		entry := d.watch.evaluated
 		if entry != nil && entry.failure != "" {

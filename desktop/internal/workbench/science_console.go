@@ -536,6 +536,16 @@ func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
 		if repeated {
 			return gfx.EventResult{Handled: true}
 		}
+		// Use the focused prompt's own explicit selection. Plain Return,
+		// native newline commands and an unselected draft keep their
+		// existing behaviour, even if a source editor has a selection.
+		if event.Modifiers == ui.Primary && p.science.debugging != nil {
+			draft, ready := a.consoleDraftTarget(p)
+			if ready && draft.editor == v.editor && draft.span.Start != draft.span.End {
+				a.evaluateConsoleDraft(p, draft)
+				return handled
+			}
+		}
 	}
 	switch {
 	case event.Modifiers == gfx.ModifierControl && strings.EqualFold(event.Text, "r") && len(v.history) > 0:
