@@ -522,6 +522,10 @@ func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
 	if event.Target != v.fieldID || v.editor == nil || v.editor.CompositionActive() {
 		return gfx.EventResult{}
 	}
+	if event.Key == gfx.KeyEnter && (event.Modifiers == 0 || event.Modifiers == ui.Primary) &&
+		p.science.active() == &integrations.R && p.science.repeatDebugEnter(event.Repeat) {
+		return gfx.EventResult{Handled: true}
+	}
 	switch {
 	case event.Modifiers == gfx.ModifierControl && strings.EqualFold(event.Text, "r") && len(v.history) > 0:
 		v.openHistory()

@@ -81,11 +81,47 @@ probe()
 		entry := d.watch.evaluated
 		return !a.everywhereView.open && entry != nil && entry.expression == rhs && entry.value == "2" && !d.busyRLocals()
 	})
+	// Hold a second Run Selection press until after the script exits.
+	a.focusDocument(doc.id)
+	a.invalidator.Invalidate()
+	wait("return to the source editor", func() bool { return a.focusedDocument(h.driver.Snapshot().Focused) == doc.view })
+	doc.view.SetSelection(from, from+len(code))
+	press := gfx.KeyEvent{Target: h.driver.Snapshot().Focused, Key: gfx.KeyEnter, Modifiers: ui.Primary}
+	if !a.scienceKey(press).Handled {
+		t.Fatal("editor did not handle raw Run Selection")
+	}
+	wait("a new physical press assigning to the local counter", func() bool {
+		return d.watch.evaluated != nil && d.watch.evaluated.expression == code && !d.busyRLocals() && h.showsControl("counter = 2")
+	})
+	press.Repeat = true
+	if !a.scienceKey(press).Handled || d.busyRLocals() {
+		t.Fatal("holding Run Selection submitted a third local assignment")
+	}
 	a.continueDebug(p)
 	wait("the released kernel", func() bool { return d.activeSession() == nil && !s.busy && s.debugging == nil })
 	a.sendScience(p, datasession.Request{Op: "execute", Code: `cat("selection=", recorded, "/", counter, ";", sep="")`})
 	wait("the local and global counter values", func() bool { return !s.busy })
-	if !strings.Contains(s.console, "selection=1/100;") {
-		t.Fatal("the shortcut ran twice or touched a global binding")
+	if !strings.Contains(s.console, "selection=2/100;") {
+		t.Fatal("the held key repeated or touched a global binding")
+	}
+	a.focusDocument(doc.id)
+	a.invalidator.Invalidate()
+	wait("the R editor after release", func() bool { return a.focusedDocument(h.driver.Snapshot().Focused) == doc.view })
+	doc.view.SetSelection(from, from+len(code))
+	press.Target = h.driver.Snapshot().Focused
+	if !a.scienceKey(press).Handled || s.busy || doc.view.SelectedText() != code {
+		t.Fatal("holding Run Selection submitted the local assignment globally")
+	}
+	// Some backends do not expose key-up. A new non-repeating press must
+	// still run exactly once through the ordinary global path.
+	press.Repeat = false
+	if !a.scienceKey(press).Handled || !s.busy {
+		t.Fatal("a new press did not execute the selection normally")
+	}
+	wait("the new global assignment", func() bool { return !s.busy })
+	a.sendScience(p, datasession.Request{Op: "execute", Code: `cat("fresh=", recorded, "/", counter, ";", sep="")`})
+	wait("the unchanged local and updated global", func() bool { return !s.busy })
+	if !strings.Contains(s.console, "fresh=2/101;") {
+		t.Fatal("the held and fresh presses did not have distinct targets")
 	}
 }

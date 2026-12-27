@@ -341,6 +341,17 @@ func TestVisualScienceDebugRCurrentSessionConsoleStop(t *testing.T) {
 		s.panels.prompt.Text() != draft || len(s.panels.history) != history || !d.currentRFrame() {
 		t.Fatal("Enter did not explain and preserve the draft during debugging")
 	}
+	// A native backend can deliver repeated raw Enter events, including
+	// after Stop has unlocked the console. Keep the original draft intact.
+	press := gfx.KeyEvent{Target: s.panels.fieldID, Key: gfx.KeyEnter}
+	if !a.scienceKey(press).Handled {
+		t.Fatal("the console did not handle raw Enter")
+	}
+	press.Repeat = true
+	notices := len(a.notifications.list)
+	if !a.scienceKey(press).Handled || len(a.notifications.list) != notices {
+		t.Fatal("repeating Enter showed another notification")
+	}
 	clickPausedDebugControl(t, h, a.text.Debug.Stop)
 	wait("the normal console toolbar after Stop", func() bool {
 		return d.activeSession() == nil && s.debugging == nil && !s.busy && h.showsControl(h.shared("desktop.science.stop"))
@@ -351,10 +362,27 @@ func TestVisualScienceDebugRCurrentSessionConsoleStop(t *testing.T) {
 	if s.panels.prompt.Text() != draft || s.client != client || a.lspStatusServer() != server || !server.isReady() {
 		t.Fatal("Stop discarded the draft, console client or language server")
 	}
+	if !a.scienceKey(press).Handled || s.busy || s.panels.prompt.Text() != draft || len(s.panels.history) != history {
+		t.Fatal("held Enter submitted the draft after Stop")
+	}
+	press.Release, press.Repeat = true, false
+	if a.scienceKey(press).Handled || s.debugEnterHeld {
+		t.Fatal("the key-up did not clear the held key")
+	}
 	a.sendScience(p, datasession.Request{Op: "execute", Code: `cat("same=", owner_debug_039 == Sys.getpid(), "/", completed, ";", sep="")`})
 	wait("a command in the released session", func() bool { return !s.busy })
 	if !strings.Contains(s.console, "same=TRUE/FALSE;") {
 		t.Fatal("the script resumed or Stop replaced the kernel")
+	}
+	press.Release = false
+	if !a.scienceKey(press).Handled || !s.busy || s.panels.prompt.Text() != "" {
+		t.Fatal("a new press did not run the retained draft")
+	}
+	wait("the draft after a fresh press", func() bool { return !s.busy })
+	a.sendScience(p, datasession.Request{Op: "execute", Code: `cat("fresh=", completed, ";", sep="")`})
+	wait("the effect of the retained draft", func() bool { return !s.busy })
+	if !strings.Contains(s.console, "fresh=TRUE;") {
+		t.Fatal("the preserved draft did not execute on a fresh press")
 	}
 	// Keep local suggestions out of the answer. Ctrl+Space must still
 	// reach the same Ark language service after debugger detachment.

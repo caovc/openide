@@ -38,6 +38,7 @@ type scienceState struct {
 	busy               bool
 	debugging          *debugSession
 	debugRerun         *debugSession // UI only, while collecting the stopped run's catalog
+	debugEnterHeld     bool
 	interrupt          *datasession.Interrupt
 	interrupting       bool
 	interruptSerial    uint64 // Pairs toolbar presses with one request.
@@ -231,7 +232,20 @@ func scienceSource(p *project, d *document) *integrations.Provider {
 	return integrations.ForSource(d.path)
 }
 
+// A single physical press must never turn a frame evaluation or a
+// preserved draft into a global command when the debugger detaches.
+func (s *scienceState) repeatDebugEnter(repeat bool) bool {
+	if s.debugging != nil || s.debugRerun != nil {
+		s.debugEnterHeld = true
+	}
+	return repeat && s.debugEnterHeld
+}
+
 func (a *App) scienceKey(event gfx.KeyEvent) gfx.EventResult {
+	// Some backends omit key-up. The next physical press starts fresh too.
+	if event.Key == gfx.KeyEnter && (event.Release || !event.Repeat) && a.project != nil {
+		a.project.science.debugEnterHeld = false
+	}
 	if result := a.scienceGridKey(event); result.Handled {
 		return result
 	}
@@ -253,25 +267,27 @@ func (a *App) scienceKey(event gfx.KeyEvent) gfx.EventResult {
 	if source == nil || a.focusedDocument(event.Target) != d.view || d.view.IsComposing() {
 		return gfx.EventResult{}
 	}
-	if event.Modifiers == ui.Primary && source == &integrations.R && p.science.debugging != nil {
-		// A rebound shortcut belongs to its actual owner. Neither a key
-		// repeat nor a busy debugger should queue another evaluation.
-		if !a.debugSelectionKey().Valid() {
-			return gfx.EventResult{}
-		}
-		if shown, ok := a.selectedDebugCode(p); ok && shown.inCurrentRSession(p) {
-			if !event.Repeat {
-				a.evaluateScienceSelection(p, shown, false)
-			}
-			return gfx.EventResult{Handled: true, Repaint: true}
-		}
-	}
 	mode := scienceRunExpression
 	if event.Modifiers == ui.Shift {
 		if source != &integrations.R || d.view.ReadOnly() || d.large || !a.scienceRPreview(p, d, true).targets.Cells {
 			return gfx.EventResult{}
 		}
 		mode = scienceRunNext
+	}
+	if source == &integrations.R {
+		// A rebound shortcut belongs to its actual owner.
+		if mode == scienceRunExpression && p.science.debugging != nil && !a.debugSelectionKey().Valid() {
+			return gfx.EventResult{}
+		}
+		if p.science.repeatDebugEnter(event.Repeat) {
+			return gfx.EventResult{Handled: true}
+		}
+		if mode == scienceRunExpression {
+			if shown, ok := a.debugMenuSelection(p); ok {
+				a.evaluateScienceSelection(p, shown, false)
+				return gfx.EventResult{Handled: true, Repaint: true}
+			}
+		}
 	}
 	a.runSciencePart(p, d, mode)
 	return gfx.EventResult{Handled: true, Repaint: true}
