@@ -3,6 +3,7 @@ package workbench
 import (
 	"context"
 	"slices"
+	"strconv"
 
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/datasession"
@@ -201,7 +202,7 @@ func (a *App) scienceHeader(c ui.C, p *project, id string) {
 
 type scienceHeaderFit struct {
 	compact, picker, iconOnly bool
-	status                    string
+	status, statusHint        string
 	color                     gfx.Color
 	buttons                   []scienceHeaderButton
 }
@@ -247,6 +248,22 @@ func (a *App) fitScienceHeader(c ui.C, p *project, id string, labels []string, s
 	if fit.status != "" {
 		status := c.Canvas().TextWidth(fit.status, a.theme.Metrics.FontSizeS) + 13 + 3*shellHeaderGap + 1
 		fit.iconOnly = fit.picker || !c.AtLeast(ui.Width(fixed+tabs+status))
+		// A stop can change files on every step. Spend spare width on
+		// the location only after the tabs, controls and status fit.
+		if a.sharedConsoleStop(p) && p.debug.currentRFrame() {
+			if place := a.debugConsoleFrameLocation(p, p.debug.vars.frame); place != "" {
+				owner := a.text.Debug.Paused
+				if p.debug.vars.frame > 0 {
+					owner = i18n.SharedFormat(a.language(), "desktop.science.debug.session.frameButton", map[string]string{"number": strconv.Itoa(p.debug.vars.frame + 1)})
+				}
+				detail := " · " + owner + " · " + place
+				if !fit.iconOnly && c.AtLeast(ui.Width(fixed+tabs+status+c.Canvas().TextWidth(detail, a.theme.Metrics.FontSizeS))) {
+					fit.status += detail
+				} else {
+					fit.statusHint = fit.status + detail
+				}
+			}
+		}
 	}
 	return fit
 }
@@ -286,7 +303,7 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 			a.toolTabsWith(c.Part("tabs"), selected, labels, func(i int) { a.selectScienceTool(p, peers[i]) })
 		}
 		if fit.status != "" {
-			a.scienceSessionIndicator(c, fit.status, fit.color, fit.iconOnly)
+			a.scienceSessionIndicator(c, fit.status, fit.statusHint, fit.color, fit.iconOnly)
 		}
 		if !picker {
 			ui.Spacer(c)
@@ -335,11 +352,21 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 			if shown, ok := a.debugMenuSelection(p); ok {
 				scope = c.Key("menu/" + shown.controlKey())
 			} else {
-				scope = scienceSessionControl(c, p, "console-menu", a.hasPausedRDebugger(p))
+				scope = scienceSessionControl(c, p, "console-menu", a.hasPausedRDebugger(p) || a.sharedConsoleStop(p))
 			}
 		}
 		ui.Menu(scope, anchor, &menuOpen, func(menu *ui.MenuItems) {
 			if narrowConsole {
+				// The console can be docked halfway up a narrow sidebar.
+				// Flipping a tall menu above the anchor can put the first
+				// command under the window caption buttons. Open alongside
+				// the panel and keep the session list in its own submenu.
+				menu.Beside()
+				if fit.statusHint != "" {
+					menu.Label(fit.statusHint)
+				} else if fit.status != "" {
+					menu.Label(fit.status)
+				}
 				a.scienceSessionMenu(c, menu, p)
 			}
 			if compact {
@@ -352,7 +379,13 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 				menu.Separator()
 			}
 			if id == itemScience && p.science.active() == &integrations.R && p.scienceProfile() == &integrations.R {
-				a.scienceRSessionMenu(c, menu, p)
+				if narrowConsole {
+					menu.Sub(i18n.Shared(lang, "desktop.science.session.menu"), func(sub *ui.MenuItems) {
+						a.scienceRSessionMenu(c, sub, p)
+					})
+				} else {
+					a.scienceRSessionMenu(c, menu, p)
+				}
 				menu.Separator()
 				a.sciencePipeMenu(c, menu)
 				menu.Separator()

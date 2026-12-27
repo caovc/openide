@@ -117,7 +117,7 @@ recorded <- probe(stage)
 	wait("the package snapshot and its local variables shortcut", func() bool {
 		button, ok := h.findPageHit(show)
 		return paused() && s.debugging == d.activeSession() && ok && !button.Disabled &&
-			button.Hint == a.debugFrameLabel(s.debugging, d.vars.frame, d.frames[d.vars.frame].Name) &&
+			button.Hint == a.debugFrameLabel(s.debugging, d.vars.frame, d.frames[d.vars.frame].Name)+" · analysis.R:4" &&
 			h.shows(h.shared("desktop.science.debug.session.snapshot")) && catalog.environment == "package:stats"
 	})
 	clickPausedDebugControl(t, h, show)

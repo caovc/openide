@@ -302,8 +302,8 @@ func TestDebugRCurrentSelectionConsole(t *testing.T) {
 					return center(h.popupHit(label))
 				}
 				hit, ok := hits[label]
-				if !ok || hit.Disabled || !hits[h.shared("desktop.science.runFile")].Disabled {
-					t.Fatal("expected frame evaluation only, with whole-file execution disabled")
+				if _, file := hits[h.shared("desktop.science.runFile")]; !ok || hit.Disabled || file {
+					t.Fatal("expected frame evaluation without a whole-file launcher")
 				}
 				return center(hit.Bounds)
 			}

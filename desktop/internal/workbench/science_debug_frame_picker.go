@@ -10,6 +10,33 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
+// Use the debugger's cached frame names and source revisions. The
+// selected frame follows the picker, not necessarily the top of the stack.
+func (a *App) debugConsoleFrameLocation(p *project, index int) string {
+	d := &p.debug
+	frame := d.frames[index]
+	path := frame.SourcePath
+	if path == "" {
+		return ""
+	}
+	session := d.activeSession()
+	if session.sourcePathEdited(p, path) {
+		return i18n.Shared(a.language(), "desktop.debug.breakpoint.changed")
+	}
+	if frame.SourceReference != nil || len(path) > 4096 || session.ambiguousSource(path) != "" {
+		return i18n.Shared(a.language(), "desktop.science.debug.noProjectSource")
+	}
+	file := d.frameShort[path]
+	if file == "" {
+		file = debugFileName(path)
+	}
+	file = debugExpressionPreview(file)
+	if frame.Line > 0 {
+		file += ":" + strconv.FormatInt(frame.Line, 10)
+	}
+	return file
+}
+
 func (a *App) canSwitchConsoleFrame(p *project, draft debugConsoleDraft) bool {
 	return draft.session != nil && len(p.debug.frames) > 1 && a.consoleDebugFrame(p) &&
 		!p.science.panels.search.open && !draft.editor.CompositionActive()
@@ -38,6 +65,9 @@ func (a *App) debugConsoleFramePicker(c ui.C, p *project, draft debugConsoleDraf
 	number := strconv.Itoa(draft.frame + 1)
 	label := i18n.SharedFormat(lang, "desktop.science.debug.session.selectFrame", map[string]string{"number": number})
 	hint := label + " · " + debugExpressionPreview(p.debug.frames[draft.frame].Name)
+	if place := a.debugConsoleFrameLocation(p, draft.frame); place != "" {
+		hint += " · " + place
+	}
 	enabled := a.canSwitchConsoleFrame(p, draft)
 	color := a.colors.Subtle
 	if enabled {
@@ -76,15 +106,8 @@ func (a *App) debugConsoleFramePicker(c ui.C, p *project, draft debugConsoleDraf
 		for index, frame := range d.frames {
 			title := i18n.SharedFormat(lang, "desktop.science.debug.session.frameButton", map[string]string{"number": strconv.Itoa(index + 1)}) + " · " + debugExpressionPreview(frame.Name)
 			item := menu.Item(title).Chosen(index == draft.frame)
-			if frame.SourcePath != "" {
-				file := d.frameFiles[frame.SourcePath]
-				if file == "" {
-					file = debugFileName(frame.SourcePath)
-				}
-				if frame.Line > 0 {
-					file += ":" + strconv.FormatInt(frame.Line, 10)
-				}
-				item = item.Description(debugExpressionPreview(file))
+			if place := a.debugConsoleFrameLocation(p, index); place != "" {
+				item = item.Description(place)
 			}
 			if item.Clicked() {
 				c.After(func() { a.switchConsoleFrame(p, draft, index, frame.ID) })

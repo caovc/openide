@@ -6,6 +6,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/caovc/openide/desktop/internal/shortcuts"
 	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
@@ -58,9 +59,15 @@ func (a *App) pausedRDebuggerButton(p *project) scienceHeaderButton {
 	current := a.debugViewActionGuard(p)
 	client, generation, trust := s.client, s.rGeneration, p.trust.revision
 	frame := d.vars.frame
+	hint := a.debugFrameLabel(d.activeSession(), frame, d.frames[frame].Name)
+	if a.sharedConsoleStop(p) {
+		if place := a.debugConsoleFrameLocation(p, frame); place != "" {
+			hint += " · " + place
+		}
+	}
 	return scienceHeaderButton{
 		part: "debug-paused", label: i18n.Shared(a.language(), "desktop.science.debug.showPaused"),
-		hint: a.debugFrameLabel(d.activeSession(), frame, d.frames[frame].Name),
+		hint: hint,
 		icon: icons.Bug, tint: a.colors.Warning, pausedFrame: true,
 		run: func() {
 			if !current() || !a.hasPausedRDebugger(p) || p.trust.revision != trust ||
@@ -99,16 +106,22 @@ func (a *App) scienceSessionStatus(p *project) (string, gfx.Color) {
 	return status, color
 }
 
-func (a *App) scienceSessionIndicator(c ui.C, status string, color gfx.Color, compactStatus bool) {
-	if compactStatus {
+func (a *App) scienceSessionIndicator(c ui.C, status, hint string, color gfx.Color, compactStatus bool) {
+	if compactStatus || hint != "" {
+		if hint == "" {
+			hint = status
+		}
 		ui.Row(c).Size(13, shellHideSize).Shrink(0).Center().
-			HitWith(ui.ID(c.Part("status")), status, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true}).
-			Tooltip(status).Children(func() {
+			HitWith(ui.ID(c.Part("status")), status, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Hint: hint}).
+			Tooltip(hint).Children(func() {
 			ui.Icon(c, icons.CircleDot).Size(13, 13).Color(color)
 		})
-		return
+		if compactStatus {
+			return
+		}
+	} else {
+		ui.Icon(c, icons.CircleDot).Size(13, 13).Color(color)
 	}
-	ui.Icon(c, icons.CircleDot).Size(13, 13).Color(color)
 	ui.Text(c, status).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Ellipsis()
 
 }
@@ -138,6 +151,36 @@ func (a *App) scienceSessionActions(c ui.C, p *project, buttons []scienceHeaderB
 	}
 }
 
+// A shared R console can resume the same stop as the debugger, even
+// before the first stack page arrives. Independent sessions keep Run.
+func (a *App) sharedConsoleStop(p *project) bool {
+	s, d := &p.science, &p.debug
+	return s.debugging != nil && a.project == p && !a.closingProject && !p.trust.asking && p.trust.allowed() &&
+		p.scienceProfile() == &integrations.R && s.active() == &integrations.R && d.activeSession() == s.debugging &&
+		s.debugging.console.matches(p) && d.pausedRStop()
+}
+
+func (a *App) pausedConsoleExecutionButtons(p *project) []scienceHeaderButton {
+	d, labels := &p.debug, a.text.Debug
+	current := a.debugViewActionGuard(p)
+	thread := d.pausedThread
+	action := func(id, title string, icon gfx.Icon, tint gfx.Color, available func() bool) scienceHeaderButton {
+		return scienceHeaderButton{
+			part: id, label: title, icon: icon, tint: tint, pausedFrame: true,
+			hint: a.actionTooltip(title, id), disabled: !available(),
+			run: func() {
+				if current() && d.pausedThread == thread && a.sharedConsoleStop(p) && available() {
+					a.runDebugShortcut(id, p)
+				}
+			},
+		}
+	}
+	return []scienceHeaderButton{
+		action(shortcuts.Continue, labels.Continue, debugContinueIcon, a.colors.Success, d.canContinue),
+		action(shortcuts.StepOver, labels.StepOver, icons.RedoDot, a.colors.Text, d.canStep),
+	}
+}
+
 // scienceSessionButtons is the console header's session actions. A narrow
 // header draws the same actions from the overflow menu.
 func (a *App) scienceSessionButtons(p *project) []scienceHeaderButton {
@@ -148,7 +191,22 @@ func (a *App) scienceSessionButtons(p *project) []scienceHeaderButton {
 	}
 	var buttons []scienceHeaderButton
 	d := a.selectedEditorDocument()
-	if source := scienceSource(p, d); source != nil {
+	if a.sharedConsoleStop(p) {
+		buttons = a.pausedConsoleExecutionButtons(p)
+		if shown, ok := a.debugMenuSelection(p); ok {
+			title := shown.label(lang)
+			buttons = append(buttons, scienceHeaderButton{
+				part: "debug-evaluate", label: title, hint: debugSelectionHint(lang, title, a.debugSelectionKeys()),
+				icon: icons.SquareDashedMousePointer, tint: a.colors.Accent, disabled: p.debug.busyRLocals(),
+				selectionKey: shown.controlKey(),
+				run: func() {
+					if shown.inCurrentRSession(p) {
+						a.evaluateScienceSelection(p, shown, false)
+					}
+				},
+			})
+		}
+	} else if source := scienceSource(p, d); source != nil {
 		line := scienceHeaderButton{
 			part: "run-line", label: i18n.Shared(lang, "desktop.science.run"), icon: icons.Play, tint: a.colors.Success, disabled: s.busy,
 			run: func() { a.runScience(p, d, false) },
@@ -161,19 +219,6 @@ func (a *App) scienceSessionButtons(p *project) []scienceHeaderButton {
 			line.disabled, file.disabled = true, true
 			line.hint = i18n.Shared(lang, "desktop.science.debug.session.reserved")
 			file.hint = line.hint
-			if shown, ok := a.debugMenuSelection(p); ok {
-				title := shown.label(lang)
-				line = scienceHeaderButton{
-					part: "debug-evaluate", label: title, hint: debugSelectionHint(lang, title, a.debugSelectionKeys()),
-					icon: icons.SquareDashedMousePointer, tint: a.colors.Accent, disabled: p.debug.busyRLocals(),
-					selectionKey: shown.controlKey(),
-					run: func() {
-						if shown.inCurrentRSession(p) {
-							a.evaluateScienceSelection(p, shown, false)
-						}
-					},
-				}
-			}
 		} else if source == &integrations.R && !d.large {
 			preview := a.scienceRPreview(p, d, false)
 			line.hint = a.debugConsoleRunLabel(p, a.scienceRLabels(preview, lang).expressionHint)
@@ -244,7 +289,12 @@ func (a *App) scienceSessionMenu(c ui.C, menu *ui.MenuItems, p *project) {
 	if len(buttons) == 0 {
 		return
 	}
-	a.debugConsoleMenuItem(c, menu, p, a.selectedEditorDocument(), surfaceButton)
+	// A shared debugger cannot launch a second copy. Its disabled
+	// launcher would insert a row above Continue on switching to an
+	// R file, redirecting a pressed Step Over to the wrong command.
+	if p.science.debugging == nil {
+		a.debugConsoleMenuItem(c, menu, p, a.selectedEditorDocument(), surfaceButton)
+	}
 	for _, action := range buttons {
 		action := action
 		row := menu.Item(action.label).Icon(action.icon).Disabled(action.disabled)

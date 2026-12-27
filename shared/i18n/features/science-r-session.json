@@ -8,6 +8,11 @@
       "parameters": {"index": "unsignedInteger"}
     },
     {
+      "id": "desktop.science.session.menu",
+      "description": "Groups R console selection, status and creation in a narrow panel.",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.session.new",
       "description": "Creates another R session and leaves the current one running.",
       "platforms": ["desktop"]
@@ -134,6 +139,7 @@
   "locales": {
     "en-US": {
       "desktop.science.session.name": "R {index}",
+      "desktop.science.session.menu": "R sessions",
       "desktop.science.session.new": "New R session",
       "desktop.science.session.browse": "Choose Rscript for a new session…",
       "desktop.science.session.automatic": "Automatic",
@@ -159,6 +165,7 @@
     },
     "zh-CN": {
       "desktop.science.session.name": "R {index}",
+      "desktop.science.session.menu": "R 会话",
       "desktop.science.session.new": "新建 R 会话",
       "desktop.science.session.browse": "为新会话选择 Rscript…",
       "desktop.science.session.automatic": "自动",

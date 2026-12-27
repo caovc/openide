@@ -122,16 +122,13 @@ func (a *App) debugToolbar(c ui.C, p *project) {
 			after(func() { a.stopDebugByUser(p) })
 		}
 		a.debugToolbarDivider(c)
-		paused := session != nil && d.state == "paused" && !d.resumingRFrame()
-		if a.runToolButtonWithHint(c.Part("continue"), t.Continue, a.actionTooltip(t.Continue, shortcuts.Continue), icons.Play, a.colors.Success, !paused) {
+		if a.runToolButtonWithHint(c.Part("continue"), t.Continue, a.actionTooltip(t.Continue, shortcuts.Continue), debugContinueIcon, a.colors.Success, !d.canContinue()) {
 			after(func() { a.continueDebug(p) })
 		}
 		if a.runToolButtonWithHint(c.Part("pause"), t.Pause, a.actionTooltip(t.Pause, shortcuts.Pause), icons.Pause, a.colors.Warning, !d.canPause()) {
 			after(func() { a.pauseDebug(p) })
 		}
-		// Steps need a stopped debuggee and a stopped thread to step; the adapter decides
-		// which commands it serves and Core rejects the rest with a visible failure.
-		stepDisabled := !paused || (d.pausedThread != nil && d.resumedThreads[*d.pausedThread])
+		stepDisabled := !d.canStep()
 		granularity := debugStepGranularity(d)
 		if _, clicked := a.toolIconButtonWithShortcut(c.Part("step-over"), t.StepOver, shortcuts.StepOver, icons.RedoDot, false, stepDisabled); clicked {
 			after(func() { a.executeDebugWithGranularity(p, "next", granularity) })
@@ -188,6 +185,33 @@ func (d *debugState) pickerShows(session *debugSession) bool {
 	}
 	picked := d.adapters[d.selectedAdapter]
 	return picked.PluginID == session.adapter.PluginID && picked.Declaration.ID == session.adapter.Declaration.ID
+}
+
+// A vertical stop marker distinguishes Resume from the ordinary Run
+// triangle. The console and debugger use the same target and glyph.
+var debugContinueIcon = gfx.Icon{
+	ViewBox: 24,
+	Stroke:  2,
+	Cap:     gfx.CapRound,
+	Join:    gfx.JoinRound,
+	Commands: []gfx.PathCommand{
+		gfx.MoveTo(3, 4),
+		gfx.LineTo(3, 20),
+		gfx.MoveTo(9, 4),
+		gfx.LineTo(21, 12),
+		gfx.LineTo(9, 20),
+		gfx.ClosePath(),
+	},
+}
+
+func (d *debugState) canContinue() bool {
+	return d.activeSession() != nil && d.state == "paused" && !d.resumingRFrame()
+}
+
+// The adapter decides which steps it serves and Core reports unsupported
+// commands. An already resumed thread must not receive a step.
+func (d *debugState) canStep() bool {
+	return d.canContinue() && (d.pausedThread == nil || !d.resumedThreads[*d.pausedThread])
 }
 
 // debugStepGranularity is the unit the toolbar's steps take: one instruction while the
