@@ -104,14 +104,14 @@ func TestDebugRConsoleDraft(t *testing.T) {
 			h.click(center(h.hitLabeled(title)))
 			a.evaluateConsoleDraft(p, current)
 			request := k.request(t, h, "evaluate")
-			if request.Expression != selected || request.Context != "repl" || request.FrameID == nil || *request.FrameID != 33 || d.section != debugSectionThreads {
+			if request.Expression != selected || request.Context != "repl" || request.FrameID == nil || *request.FrameID != 33 || d.section != debugSectionConsole {
 				t.Fatalf("wrong frame, execution context or section: %+v", request)
 			}
 			d.vars.reset()
 			d.vars.frame = 0
 			deliverInspection(h, p, request, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: "late"}})
 			h.settle()
-			if d.watch.evaluated != nil && d.watch.evaluated.value == "late" || len(k.inspections) != 0 {
+			if a.consoleFrameResult(p) != nil || d.watch.evaluated != nil && d.watch.evaluated.value == "late" || len(k.inspections) != 0 {
 				t.Fatal("a reply from the old frame reached the new one")
 			}
 			if v.prompt.Text() != source || editor.Caret() != begin || editor.Selection() != current.span || len(v.history) != 0 || d.watch.input != "watch" {

@@ -124,4 +124,28 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">在选中栈帧求值</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">DBG-13</text>
   </g>
+  <g transform="translate(156 220)" data-icon="ChevronDown">
+    <title>DBG-14 · 选择控制台目标栈帧</title>
+    <desc>打开函数和源码位置列表，切换时保留草稿和光标，更新已设置的监视。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 9 L12 15 L18 9"/>
+    <text x="68" y="59" font-size="13" font-weight="600" fill="#1e293b">选择控制台目标栈帧</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">DBG-14</text>
+  </g>
+  <g transform="translate(300 220)" data-icon="Variable">
+    <title>DBG-15 · 查看本帧求值结果</title>
+    <desc>点击查看上次结果，不重复求值。可公开的数值和布尔值沿用变量类型图标。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 21 C8 21 4 18 4 12 C4 12 8 3 8 3 M16 3 C16 3 20 6 20 12 C20 12 16 21 16 21 M15 9 L9 15 M9 9 L15 15"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">查看本帧求值结果</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">DBG-15</text>
+  </g>
+  <g transform="translate(444 220)" data-icon="CircleAlert">
+    <title>DBG-16 · 查看本帧求值错误</title>
+    <desc>上一次求值出错后显示，打开错误详情时不重新运行。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 12 C22 17.5228 17.5228 22 12 22 C6.47715 22 2 17.5228 2 12 C2 6.47715 6.47715 2 12 2 C17.5228 2 22 6.47715 22 12 Z M12 8 L12 12 M12 16 L12.01 16"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">查看本帧求值错误</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">DBG-16</text>
+  </g>
 </svg>

@@ -59,11 +59,12 @@ func (a *App) evaluateConsoleDraft(p *project, shown debugConsoleDraft) {
 		a.notify(i18n.Shared(a.language(), "desktop.science.tooLarge"))
 		return
 	}
-	p.science.panels.suggestions.close()
-	p.scienceLayout.expanded = ""
-	p.debug.section = debugSectionThreads
-	a.openToolWindow(itemDebug)
-	a.evaluateDebugOnce(p, shown.expression, false)
+	v := &p.science.panels
+	v.suggestions.close()
+	v.focusConsole = true
+	result := &debugConsoleResult{owner: shown.session.console, frameID: shown.frameID, scalar: p.debug.canPreviewConsoleResult(shown.expression)}
+	entry := a.evaluateDebugOnce(p, shown.expression, false)
+	entry.console = result
 }
 
 func (a *App) debugConsoleDraftButton(c ui.C, p *project, draft debugConsoleDraft, enabled bool) bool {

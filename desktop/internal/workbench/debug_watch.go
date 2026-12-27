@@ -38,6 +38,7 @@ type debugWatchEntry struct {
 	request string
 	earlier bool
 	printed *debugRPrint
+	console *debugConsoleResult
 	// For an R watch, this root belongs to one reply, not its expression.
 	tree *debugVarNode
 	// A suspended R edit belongs to this entry, even if two expressions
@@ -211,7 +212,7 @@ func (a *App) evaluateDebugInput(p *project) {
 
 // An editor selection shares the one-off result and variable refresh
 // with typed code. Keep it out of the field's single-line input history.
-func (a *App) evaluateDebugOnce(p *project, expression string, printResult bool) {
+func (a *App) evaluateDebugOnce(p *project, expression string, printResult bool) *debugWatchEntry {
 	w := &p.debug.watch
 	a.performed("debug.evaluate", surfaceButton)
 	w.completion = nil
@@ -246,6 +247,7 @@ func (a *App) evaluateDebugOnce(p *project, expression string, printResult bool)
 			v.tree.ScrollTo(0, ui.ListStart)
 		}
 	})
+	return entry
 }
 
 // removeDebugWatch drops one expression.

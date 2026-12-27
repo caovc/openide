@@ -63,11 +63,20 @@ recorded <- probe()
 		if entry != nil && entry.failure != "" {
 			t.Fatal(entry.failure)
 		}
-		return d.section == debugSectionThreads && entry != nil && entry.expression == expression && !d.busyRLocals()
+		return entry != nil && entry.expression == expression && !d.busyRLocals() && h.driver.Snapshot().Focused == v.fieldID
 	})
 	if v.prompt.Text() != source || editor.Selection() != span || editor.Caret() != caret || len(v.history) != history {
 		t.Fatal("evaluation disturbed the console draft or history")
 	}
+	details := i18n.SharedFormat(a.language(), "desktop.science.debug.session.lastResult", map[string]string{"number": strconv.Itoa(d.vars.frame + 1)})
+	entry := a.consoleFrameResult(p)
+	if entry == nil || entry.console.scalar {
+		t.Fatal("a compound expression must have a details-only result")
+	}
+	h.sendClick(center(h.hitLabeled(details)))
+	wait("the same result in the debugger", func() bool {
+		return a.chrome.isOpen(catalogIndex[itemDebug]) && d.section == debugSectionThreads && d.watch.evaluated == entry
+	})
 	a.continueDebug(p)
 	wait("the original prompt", func() bool { return d.activeSession() == nil && s.debugging == nil && !s.busy })
 	a.sendScience(p, datasession.Request{Op: "execute", Code: `cat("draft=",recorded,"/",counter,"/",exists("unexpected_global",inherits=FALSE),";",sep="")`})

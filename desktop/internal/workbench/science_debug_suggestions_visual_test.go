@@ -138,7 +138,18 @@ outer()
 		}
 		return entry != nil && entry.value == "22" && !d.busyRLocals()
 	})
+	wait("a frame result in the console", func() bool {
+		return h.shows("frame_probe_same = 22") && h.driver.Snapshot().Focused == v.fieldID
+	})
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-console-frame-result.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
 	a.selectDebugFrame(p, 0)
+	if a.consoleFrameResult(p) != nil {
+		t.Fatal("outer frame result leaked into the inner frame")
+	}
 	wait("a return to the inner frame", func() bool { return d.vars.frame == 0 && d.hasLocalFrame() })
 	show()
 	assertScienceArkAnswer(t, h, "frame_probe_in", "frame_probe_inner")

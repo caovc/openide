@@ -48,35 +48,49 @@ func (a *App) debugCompletionPreview(p *project, choices *scienceConsoleSuggesti
 		return empty
 	}
 	item := choices.edits.Items[i]
-	if item.Kind != integrations.ConsoleVariable || item.ReplaceSpan || len(item.Label) > 72 || !debugLocalName(item.Label) || strings.HasPrefix(item.Label, ".") {
+	if item.Kind != integrations.ConsoleVariable || item.ReplaceSpan {
 		return empty
 	}
-	name := strings.ToLower(item.Label)
-	for _, private := range []string{"password", "passwd", "passcode", "secret", "token", "credential", "key", "auth", "pwd", "pin", "密码", "密钥", "口令", "令牌"} {
-		if strings.Contains(name, private) {
-			return empty
-		}
-	}
-	for _, scope := range p.debug.vars.scopes {
-		if scope.locals && (!scope.expanded || scope.expensive) {
-			return empty
-		}
-	}
-	n := p.debug.debugHoverBinding(item.Label)
-	if n == nil || len(n.value) > 32 || n.expensive || n.resultOf != nil {
-		return empty
-	}
-	switch debugRTypeName(n.typeName) {
-	case "integer", "double", "numeric":
-		if _, err := strconv.ParseFloat(strings.TrimSuffix(n.value, "L"), 64); err != nil {
-			return empty
-		}
-	case "logical":
-		if n.value != "TRUE" && n.value != "FALSE" && n.value != "NA" {
-			return empty
-		}
-	default:
+	n := p.debug.previewDebugScalar(item.Label)
+	if n == nil {
 		return empty
 	}
 	return consoleSnapshotPreview{value: n.name + " = " + n.value}
+}
+
+func (d *debugState) previewDebugScalar(label string) *debugVarNode {
+	if len(label) > 72 || !debugLocalName(label) || strings.HasPrefix(label, ".") {
+		return nil
+	}
+	name := strings.ToLower(label)
+	for _, private := range []string{"password", "passwd", "passcode", "secret", "token", "credential", "key", "auth", "pwd", "pin", "密码", "密钥", "口令", "令牌"} {
+		if strings.Contains(name, private) {
+			return nil
+		}
+	}
+	for _, scope := range d.vars.scopes {
+		if scope.locals && (!scope.expanded || scope.expensive) {
+			return nil
+		}
+	}
+	n := d.debugHoverBinding(label)
+	if n == nil || n.expensive || n.resultOf != nil || !debugScalarLiteral(n.typeName, n.value) {
+		return nil
+	}
+	return n
+}
+
+func debugScalarLiteral(kind, value string) bool {
+	if len(value) > 32 {
+		return false
+	}
+	switch debugRTypeName(kind) {
+	case "integer", "double", "numeric":
+		_, err := strconv.ParseFloat(strings.TrimSuffix(value, "L"), 64)
+		return err == nil
+	case "logical":
+		return value == "TRUE" || value == "FALSE" || value == "NA"
+	default:
+		return false
+	}
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/desktop/internal/treelist"
 	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -22,8 +23,13 @@ func (a *App) scienceBackgroundJobs(c ui.C, p *project) {
 		c.After(func() { a.dispatchScienceJob(p, req) })
 	}
 	title := i18n.Shared(lang, "desktop.science.job.title")
-	ui.Row(c.Part("job-strip")).FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).PadX(8).Gap(6).Children(func() {
-		if ui.Button(c.Part("open"), title).Small().Ghost().Icon(icons.Timer).Shrink(0).Clicked() {
+	ui.Container(c.Part("job-strip")).Row().FillWidth().Height(logToolbarHeight).Shrink(0).Items(ui.Center).PadX(8).Gap(6).Children(func() {
+		result := a.consoleFrameResult(p)
+		open := ui.Button(c.Part("open"), title).Small().Ghost().Icon(icons.Timer)
+		if (result != nil || jobs.current != nil || jobs.failure != "") && !c.AtLeast(ui.Width(370)) {
+			open.IconOnly().Size(shellHideSize, shellHideSize).Tooltip(title)
+		}
+		if open.Shrink(0).Clicked() {
 			a.performed("science.job.open", surfaceButton)
 			jobs.open = true
 			if jobs.script.Text() == "" {
@@ -32,6 +38,9 @@ func (a *App) scienceBackgroundJobs(c ui.C, p *project) {
 				}
 			}
 		}
+		if result != nil {
+			a.drawConsoleFrameResult(c, p, result, jobs.current != nil || jobs.failure != "")
+		}
 		if jobs.failure != "" {
 			ui.Text(c, jobs.failure).Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true).Color(a.theme.Danger)
 		}
@@ -39,12 +48,29 @@ func (a *App) scienceBackgroundJobs(c ui.C, p *project) {
 		if job == nil {
 			return
 		}
-		if jobs.failure == "" {
-			ui.Text(c, job.Name).Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
-		}
-		ui.Text(c, scienceJobStateLabel(lang, job.State)).Shrink(0).Color(a.colors.Subtle)
-		if job.Progress != nil {
-			ui.Text(c, scienceJobProgressLabel(lang, job.Progress)).Shrink(0)
+		state := scienceJobStateLabel(lang, job.State)
+		if !c.AtLeast(ui.Width(260)) {
+			// At the minimum dock width the job and Stop controls leave
+			// room for just one short job label. Keep the full state on hover.
+			if jobs.failure == "" {
+				short, tip := state, job.Name+" · "+state
+				if job.Progress != nil && job.State == "running" {
+					short = scienceJobProgressLabel(lang, job.Progress)
+					tip += " · " + short
+				}
+				ui.Row(c.Part("job-state")).Grow(1).MinWidth(0).Height(shellHideSize).Items(ui.Center).
+					HitWith(ui.ID(c), tip, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true}).Tooltip(tip).Children(func() {
+					ui.Text(c, short).Grow(1).MinWidth(0).Ellipsis()
+				})
+			}
+		} else {
+			if jobs.failure == "" {
+				ui.Text(c, job.Name).Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+			}
+			ui.Text(c, state).Shrink(0).Color(a.colors.Subtle)
+			if job.Progress != nil {
+				ui.Text(c, scienceJobProgressLabel(lang, job.Progress)).Shrink(0)
+			}
 		}
 		if !jobs.open && job.State == "running" {
 			a.scienceJobStop(c, s, lang, send)
