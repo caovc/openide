@@ -4561,6 +4561,23 @@ test("only an explicit package resolution may force a lazy object and refresh gl
   assert.equal(checked.output, "[1] 1\n");
 });
 
+test("package status follows real attachments in the environment picker", t => {
+  const { run } = fixture(t);
+  const replies = run(
+    execute("attach(list(other = 1), name = 'package:splines')"),
+    { op: "packages" },
+    execute("detach('package:splines'); library(splines)"),
+    { op: "packages" },
+    execute("detach('package:splines')"),
+    { op: "packages" },
+  );
+  for (const reply of replies) assert.ok(reply.ok, reply.error);
+  for (const [i, loaded] of [false, true, false].entries()) {
+    assert.equal(replies[2 * i].environments.includes("package:splines"), loaded);
+    assert.equal(replies[2 * i + 1].packages.find(pkg => pkg.name === "splines").loaded, loaded);
+  }
+});
+
 test("environment requests reject fake packages, hidden namespace names and global fallbacks", t => {
   const { run } = fixture(t);
   const invalid = [

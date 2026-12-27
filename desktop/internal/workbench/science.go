@@ -846,10 +846,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	if r.Objects != nil {
 		s.objects = r.Objects
 	}
-	if r.Packages != nil {
-		s.packages = r.Packages
-		s.panels.updates.reconcile(r.Packages)
-	}
+	s.panels.updates.receivePackages(&s.packages, &r)
 	if req.PackageToken != 0 {
 		a.receiveSciencePackageUpdates(p, req, r)
 	}

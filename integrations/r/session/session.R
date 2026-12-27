@@ -3593,7 +3593,7 @@ local({
   package_list <- function() {
     entries <- utils::installed.packages(fields = "Title", noCache = TRUE)
     entries <- entries[!duplicated(entries[, "Package"]), , drop = FALSE]
-    attached <- search()
+    attached <- names(attached_packages())
     lapply(order(entries[, "Package"]), function(i) {
       name <- unname(entries[i, "Package"])
       list(name = name, version = unname(entries[i, "Version"]),
@@ -3710,7 +3710,7 @@ local({
 
   package_updates_from <- function(installed, versions) {
     if (!nrow(installed) || !length(versions)) return(list())
-    attached <- search()
+    attached <- names(attached_packages())
     updates <- list()
     for (i in seq_len(nrow(installed))) {
       name <- unname(installed[i, "Package"])

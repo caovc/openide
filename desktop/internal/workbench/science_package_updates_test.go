@@ -32,6 +32,32 @@ func prepareSciencePackageUpdates(t *testing.T, h *harness) *sciencePackageUpdat
 	return u
 }
 
+func TestSciencePackageAttachmentSnapshot(t *testing.T) {
+	before := []datasession.Package{{Name: "stats", Version: "4.5", Loaded: true}, {Name: "splines", Version: "4.5"}}
+	u := sciencePackageUpdates{scope: packageAttached, index: []datasession.PackageUpdate{{Name: "splines", Version: "4.5", Available: "4.6"}}}
+	var installed []datasession.Package
+	changed := &datasession.Response{Environments: []string{"package:splines", "stats", "package:base"}}
+	u.receivePackages(&installed, changed)
+	if installed != nil {
+		t.Fatal("an environment list replaced an unopened Packages pane")
+	}
+	u.receivePackages(&installed, &datasession.Response{Packages: before})
+	u.receivePackages(&installed, &datasession.Response{})
+	u.receivePackages(&installed, &datasession.Response{Environments: []string{"package:stats", "package:base"}})
+	if &installed[0] != &before[0] || u.byName["splines"].Loaded {
+		t.Fatal("an unrelated command reset the package filter or its snapshot")
+	}
+	u.receivePackages(&installed, changed)
+	if installed[0].Loaded || !installed[1].Loaded || !u.byName["splines"].Loaded || !before[0].Loaded || before[1].Loaded {
+		t.Fatal("attach and detach did not update the list and its upgrade plan independently of the old snapshot")
+	}
+	attached := installed
+	u.receivePackages(&installed, &datasession.Response{Environments: []string{}})
+	if installed[1].Loaded || !attached[1].Loaded || u.byName["splines"].Loaded {
+		t.Fatal("an empty environment list left a stale attachment")
+	}
+}
+
 func TestSciencePackageUpdatesFilterAndSelect(t *testing.T) {
 	h, s := scienceConsoleHarness(t)
 	u := prepareSciencePackageUpdates(t, h)

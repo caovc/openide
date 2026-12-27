@@ -75,6 +75,40 @@ func (u *sciencePackageUpdates) matches(pkg datasession.Package) bool {
 	return true
 }
 
+// An R command (including a script run under the debugger) can attach or
+// detach a package without using the Packages pane. Use the same validated
+// environments as Variables. Preserve the immutable list and its scroll
+// position when nothing changed, and never trigger a repository lookup.
+func (u *sciencePackageUpdates) receivePackages(installed *[]datasession.Package, reply *datasession.Response) {
+	if reply.Packages != nil {
+		*installed = reply.Packages
+		u.reconcile(*installed)
+		return
+	}
+	if reply.Environments == nil || len(*installed) == 0 {
+		return
+	}
+	loaded := make(map[string]bool, len(reply.Environments))
+	for _, label := range reply.Environments {
+		if name, ok := strings.CutPrefix(label, "package:"); ok {
+			loaded[name] = true
+		}
+	}
+	var next []datasession.Package
+	for i, pkg := range *installed {
+		if attached := loaded[pkg.Name]; attached != pkg.Loaded {
+			if next == nil {
+				next = slices.Clone(*installed)
+			}
+			next[i].Loaded = attached
+		}
+	}
+	if next != nil {
+		*installed = next
+		u.reconcile(next)
+	}
+}
+
 // Reconcile with the latest installed snapshot after loading, removing or
 // updating a package. A new version must never inherit the old check box.
 func (u *sciencePackageUpdates) reconcile(installed []datasession.Package) {

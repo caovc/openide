@@ -729,9 +729,8 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 	if err == nil && reply.Objects != nil {
 		away.objects = reply.Objects
 	}
-	if err == nil && reply.Packages != nil {
-		away.packages = reply.Packages
-		away.packageUpdates.reconcile(reply.Packages)
+	if err == nil {
+		away.packageUpdates.receivePackages(&away.packages, &reply)
 	}
 	scienceAppend(&away.console, reply.Output, omitted)
 	scienceAppend(&away.log, reply.Log, omitted)
