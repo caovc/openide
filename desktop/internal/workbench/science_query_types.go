@@ -129,7 +129,7 @@ func (q *scienceQuery) filterProblem(lang i18n.Language, rule datasession.Filter
 	if problem != "" {
 		return problem
 	}
-	if hi < lo {
+	if hi < lo || hi == lo && queryIsDuration(column) && queryDurationNanos(rule.Upper) < queryDurationNanos(rule.Value) {
 		return i18n.Shared(lang, "desktop.scienceQuery.invertedRange")
 	}
 	return ""
@@ -139,11 +139,15 @@ func (q *scienceQuery) filterProblem(lang i18n.Language, rule datasession.Filter
 // a SAS column. The R integration reads fractional seconds to nine digits.
 var queryDurationPattern = regexp.MustCompile(`^[+-]?[0-9]{2,}:[0-5][0-9]:[0-5][0-9]([.][0-9]{1,9})?$`)
 
-func queryDuration(value string) (float64, bool) {
+// Keep the seconds and fractional key separate as in duration_filter_bounds
+// in the R session. A float64 cannot distinguish adjacent nanoseconds in
+// long intervals, even when their whole seconds differ across a boundary.
+func queryDurationWholeSeconds(value string) (float64, bool) {
 	if !queryDurationPattern.MatchString(value) {
 		return 0, false
 	}
-	parts := strings.Split(strings.TrimLeft(value, "+-"), ":")
+	clock, _, _ := strings.Cut(value, ".")
+	parts := strings.Split(strings.TrimLeft(clock, "+-"), ":")
 	hours, err := strconv.ParseFloat(parts[0], 64)
 	minutes, _ := strconv.ParseFloat(parts[1], 64)
 	seconds, _ := strconv.ParseFloat(parts[2], 64)
@@ -152,6 +156,19 @@ func queryDuration(value string) (float64, bool) {
 		total = -total
 	}
 	return total, err == nil && !math.IsInf(total, 0)
+}
+
+// Called only when both duration strings have passed validation.
+func queryDurationNanos(value string) int {
+	_, fraction, ok := strings.Cut(value, ".")
+	if !ok {
+		return 0
+	}
+	nanos, _ := strconv.Atoi((fraction + "000000000")[:9])
+	if strings.HasPrefix(value, "-") {
+		return -nanos
+	}
+	return nanos
 }
 
 func queryIsDuration(column datasession.Column) bool {
@@ -180,7 +197,7 @@ func queryBound(lang i18n.Language, column datasession.Column, value string) (fl
 		layout, problem = time.DateOnly, i18n.Shared(lang, "desktop.scienceQuery.invalidDate")
 	case gridTime:
 		if queryIsDuration(column) {
-			if seconds, ok := queryDuration(value); ok {
+			if seconds, ok := queryDurationWholeSeconds(value); ok {
 				return seconds, ""
 			}
 			return 0, i18n.Shared(lang, "desktop.scienceQuery.invalidDuration")
