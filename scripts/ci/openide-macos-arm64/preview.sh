@@ -168,17 +168,29 @@ if [[ "$phase" != desktop && "$phase" != compile ]]; then
     fi
     grep -q '^--- PASS: TestConsoleArkReattachIntegration ' "$work/reattach.log"
     env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_library" \
-        node --test --test-reporter=tap --test-name-pattern='DAP (in an interactive Ark console|interrupts unexpected R input)' \
+        node --test --test-reporter=tap --test-name-pattern='DAP (in an interactive Ark console|interrupts unexpected R input|plot refresh collects|View pins local)|ordinary paused watches|Stop interrupts a paused console evaluation' \
         integrations/r/language/ark.test.mjs | tee "$work/console-debug.log"
     grep -Eq '^ok [0-9]+ - DAP in an interactive Ark console' "$work/console-debug.log"
     grep -Eq '^ok [0-9]+ - DAP interrupts unexpected R input' "$work/console-debug.log"
+    grep -Eq '^ok [0-9]+ - ordinary paused watches' "$work/console-debug.log"
+    grep -Eq '^ok [0-9]+ - Stop interrupts a paused console evaluation' "$work/console-debug.log"
+    grep -Eq '^ok [0-9]+ - DAP plot refresh collects' "$work/console-debug.log"
+    grep -Eq '^ok [0-9]+ - DAP View pins local' "$work/console-debug.log"
     env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_library" \
-        node --test --test-reporter=tap --test-name-pattern='Ark (sends only Shiny|publishes the active merged sink|askpass requests masked input)|console truncation keeps' integrations/r/session/session.test.mjs \
+        node --test --test-reporter=tap --test-name-pattern='Ark (sends only Shiny|publishes the active merged sink|askpass requests masked input)|console truncation keeps|query code (preserves POSIXlt|scans wide|replays calendar|replays signed hms|compares the displayed hms|keeps standard RDS labels|searches labelled integer|restores numeric display)' integrations/r/session/session.test.mjs \
         | tee "$work/opener.log"
     grep -Eq '^ok [0-9]+ - Ark sends only Shiny.*settings$' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - Ark publishes the active merged sink.*execution$' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - Ark askpass requests masked input.*result$' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - console truncation keeps.*replies$' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - query code preserves POSIXlt' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - query code scans wide' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - query code replays calendar' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - query code replays signed hms' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - query code compares the displayed hms' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - query code keeps standard RDS labels' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - query code searches labelled integer' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - query code restores numeric display' "$work/opener.log"
     if [[ "$phase" == adapter ]]; then exit 0; fi
 fi
 # Link the same immutable seed into the workbench test after the packaging
@@ -289,6 +301,32 @@ preview_tests=(
     TestVisualScienceDebugRConditionFrames TestScienceGridRecordNestedNA
     TestScienceGridRecordNestedNARSession TestJSONLiteTarget
     TestJSONLitePublication TestJSONLiteLinkedHome
+    TestArkDebugFrames TestArkDebugAdapterIdentity TestArkDebugBrokenReceipt TestArkDebugConsole
+    TestDebugRCurrentSessionAdapter TestDebugRCurrentSessionOwnership TestDebugRDisassemblyTabFollowsTheSession
+    TestVisualScienceDebugRCurrentSession TestVisualScienceDebugRCurrentSessionRerun
+    TestVisualScienceDebugRCurrentSessionConsoleStop TestVisualScienceDebugRCurrentSelectionShortcut
+    TestDebugRCurrentSelectionShortcut TestDebugRWatchEditNeedsExplicitSubmission
+    TestDebugRWatchEditStaysOutOfLaterFrames TestDebugRWatchDraftUndoStaysInOneEdit
+    TestDebugRWatchEditProtectsIMEComposition TestDebugWatchEditBlurForOtherAdapters
+    TestVisualScienceDebugRWatchEditDraft TestDebugRResultTypesReuseVariableIcons
+    TestDebugRResultTagsPaintOnce TestDebugRTableLocalIdentity TestDebugRTableRejectsVisibleNamespaceMask
+    TestDebugRTablePages TestDebugRTableFrameReset TestVisualScienceDebugRTable
+    TestScienceGridRecordPage TestScienceGridRecordPageGuard TestScienceGridRecordPageRSession
+    TestScienceGridRecordPageExternal TestScienceGridRecordPageProjected
+    TestScienceGridFindPage TestScienceGridFindPageGuard TestScienceGridFindPagePin
+    TestScienceGridFindPageRSession TestScienceGridOrder TestScienceGridOrderSnapshot
+    TestScienceGridOrderRSession TestScienceGridProfileConstant TestScienceGridProfileConstantGuards
+    TestScienceGridProfileConstantRSession
+    TestArkDebugInputQueue TestArkDebugInputLimit TestArkDebugCanceledInput
+    TestDebugRCurrentSessionLaunchErrors TestDebugRCurrentSelectionToolbar TestDebugRCurrentSelectionMenu
+    TestScienceRScriptCompactActions TestScienceRScriptMenuHeight TestScienceDesktopMenuCatalog
+    TestScienceGridQueryCodeErrors TestScienceGridQueryCodeErrorsRSession TestScienceGridQueryCodeCopy
+    TestSciencePackageAttachmentSnapshot TestVisualScienceDebugRPlots
+    TestScienceQueryTypedValues TestDebugRCurrentSelectionMenuStalePalette
+    TestScienceRSessionTableDebugRefresh TestVisualScienceDebugRTableRefresh
+    TestDebugRViewGuards TestDebugRViewParked TestVisualScienceDebugRView
+    TestDebugRRerunReservation TestVisualScienceDebugRCurrentSessionRerunMissing
+    TestDebugRStartButtonNeedsSource TestScienceQueryResizeKeepsConditionAndSortDraft
 )
 preview_pattern="$(IFS='|'; printf '^(%s)$' "${preview_tests[*]}")"
 run_desktop_checks() {
@@ -298,7 +336,7 @@ run_desktop_checks() {
         (cd "desktop/$package" && env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_library" \
             OPENIDE_TEST_R=1 OPENIDE_TEST_R_PLUGIN="$r_test_tmp/console/io.github.caovc.r" \
             OPENIDE_TEST_ARK_ADAPTER="$r_test_tmp/console/io.github.caovc.r/bin/openide-ark-lsp" \
-            "$checks/${package##*/}.test" -test.v -test.count=1 -test.timeout=420s -test.run="$preview_pattern") || return 1
+            "$checks/${package##*/}.test" -test.v -test.count=1 -test.timeout=540s -test.run="$preview_pattern") || return 1
     done
 }
 preview_check="running the desktop tests"
