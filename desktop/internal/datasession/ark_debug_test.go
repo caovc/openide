@@ -177,7 +177,16 @@ func TestArkDebugConsole(t *testing.T) {
 			}
 		})
 	}
+	t.Run("breakpoint burst", func(t *testing.T) {
+		testArkDebugBreakpointBurst(t, ctx, c, path, file)
+	})
+	if !t.Failed() {
+		if got := execute("cat(Sys.getpid(),burst_result)"); got != pid+" 53" {
+			t.Fatalf("wrong console after breakpoint batch: %q", got)
+		}
+	}
 }
+
 func TestArkDebugBrokenReceipt(t *testing.T) {
 	for _, scenario := range []string{"negative", "missing", "cancel"} {
 		t.Run(scenario, func(t *testing.T) {

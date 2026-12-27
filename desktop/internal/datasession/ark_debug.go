@@ -13,8 +13,9 @@ import (
 )
 
 var (
-	ErrArkDebugBusy   = errors.New("R session is reserved for debugging")
-	ErrArkDebugFailed = errors.New("Ark debugger did not detach cleanly")
+	ErrArkDebugQueueFull = errors.New("Ark debug input exceeds the pending byte limit")
+	ErrArkDebugBusy      = errors.New("R session is reserved for debugging")
+	ErrArkDebugFailed    = errors.New("Ark debugger did not detach cleanly")
 )
 
 // ArkDebugFailed reports a failed cleanup receipt. Keep the process alive
@@ -26,17 +27,71 @@ func (c *Client) ArkDebugFailed() bool {
 // ArkDebug is the frame stream of one launch. Close only ends the
 // debugger. Wait observes its final receipt after Ark clears stop rules.
 type ArkDebug struct {
-	input     *io.PipeWriter
-	closeOnce sync.Once
-	closing   chan struct{}
-	done      chan struct{}
-	err       error
+	ready   *sync.Cond
+	input   bytes.Buffer
+	closed  bool
+	closing chan struct{}
+	done    chan struct{}
+	err     error
 }
 
-func (s *ArkDebug) Write(data []byte) (int, error) { return s.input.Write(data) }
+func newArkDebug() *ArkDebug {
+	return &ArkDebug{
+		ready:   sync.NewCond(&sync.Mutex{}),
+		closing: make(chan struct{}),
+		done:    make(chan struct{}),
+	}
+}
+
+// Core can respond to one inbound message with all project breakpoints.
+// The adapter in turn writes a reply for each file before reading more.
+// Waiting for stdin here would also stall the only reader of its stdout.
+// Copy whole writes into a bounded FIFO. Never hold its lock across I/O.
+func (s *ArkDebug) Write(data []byte) (int, error) {
+	s.ready.L.Lock()
+	defer s.ready.L.Unlock()
+	if s.closed {
+		return 0, io.ErrClosedPipe
+	}
+	if len(data) > maxFrame-s.input.Len() {
+		return 0, ErrArkDebugQueueFull
+	}
+	n, err := s.input.Write(data)
+	s.ready.Signal()
+	return n, err
+}
+
+func (s *ArkDebug) readInput(dst []byte) int {
+	s.ready.L.Lock()
+	defer s.ready.L.Unlock()
+	for s.input.Len() == 0 && !s.closed {
+		s.ready.Wait()
+	}
+	n, _ := s.input.Read(dst)
+	if s.input.Len() == 0 && s.input.Cap() > len(dst) {
+		s.input = bytes.Buffer{}
+	}
+	return n
+}
+
+func (s *ArkDebug) closeInput(received bool) {
+	s.ready.L.Lock()
+	defer s.ready.L.Unlock()
+	if received {
+		// An unsolicited exit can arrive before all queued writes were
+		// sent. No more requests belong to this debugger after its receipt.
+		s.input = bytes.Buffer{}
+	}
+	if !s.closed {
+		s.closed = true
+		close(s.closing)
+		s.ready.Signal()
+	}
+}
+
 func (s *ArkDebug) Close() error {
-	s.closeOnce.Do(func() { close(s.closing) })
-	return s.input.Close()
+	s.closeInput(false)
+	return nil
 }
 func (s *ArkDebug) Wait() error { <-s.done; return s.err }
 
@@ -71,9 +126,8 @@ func (c *Client) OpenArkDebug(ctx context.Context, adapter string, output func([
 	}
 	c.allowPlotRequests = false
 	c.ark.debugging = true
-	r, w := io.Pipe()
-	stream := &ArkDebug{input: w, closing: make(chan struct{}), done: make(chan struct{})}
-	go c.serveArkDebug(ctx, stream, r, cmd.ID, output)
+	stream := newArkDebug()
+	go c.serveArkDebug(ctx, stream, cmd.ID, output)
 	return stream, nil
 }
 
@@ -92,7 +146,7 @@ type arkDebugFrame struct {
 	OK    *bool  `json:"ok,omitempty"`
 }
 
-func (c *Client) serveArkDebug(ctx context.Context, stream *ArkDebug, in *io.PipeReader, id int, output func([]byte)) {
+func (c *Client) serveArkDebug(ctx context.Context, stream *ArkDebug, id int, output func([]byte)) {
 	defer close(stream.done)
 	stop := context.AfterFunc(ctx, func() { _ = stream.Close() })
 	defer stop()
@@ -119,7 +173,7 @@ func (c *Client) serveArkDebug(ctx context.Context, stream *ArkDebug, in *io.Pip
 	}()
 	sent := make(chan error, 1)
 	go func() {
-		err := c.writeArkDebug(in, id)
+		err := c.writeArkDebug(stream, id)
 		if err != nil {
 			c.Close()
 		}
@@ -129,7 +183,7 @@ func (c *Client) serveArkDebug(ctx context.Context, stream *ArkDebug, in *io.Pip
 	if err != nil {
 		c.Close()
 	}
-	_ = in.Close()
+	stream.closeInput(true)
 	// End-of-input may follow the receipt. Drain it before allowing the
 	// next console command to claim the pipe.
 	stream.err = errors.Join(err, <-sent)
@@ -144,20 +198,15 @@ func (c *Client) serveArkDebug(ctx context.Context, stream *ArkDebug, in *io.Pip
 	c.mu.Unlock()
 }
 
-func (c *Client) writeArkDebug(in *io.PipeReader, id int) error {
+func (c *Client) writeArkDebug(stream *ArkDebug, id int) error {
 	encoder := json.NewEncoder(c.in)
 	var buf [64 << 10]byte
 	for {
-		n, err := in.Read(buf[:])
-		if n != 0 {
-			if e := encoder.Encode(arkDebugFrame{ID: id, Op: "arkDebugInput", Debug: buf[:n]}); e != nil {
-				return e
-			}
-		}
-		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrClosedPipe) {
+		n := stream.readInput(buf[:])
+		if n == 0 {
 			return encoder.Encode(arkDebugFrame{ID: id, Op: "arkDebugEnd"})
 		}
-		if err != nil {
+		if err := encoder.Encode(arkDebugFrame{ID: id, Op: "arkDebugInput", Debug: buf[:n]}); err != nil {
 			return err
 		}
 	}
