@@ -61,7 +61,11 @@ func (a *App) drawSciencePanels(c ui.C, p *project, pane string) {
 				a.scienceSetupStrip(c, p)
 			}
 			ui.Divider(c)
-			a.sciencePrompt(c, p)
+			// Measure the prompt against its own dock. On an ordinary
+			// column AtLeast cannot distinguish a wide console from a side pane.
+			ui.Container(c.Part("console-prompt")).FillWidth().MinWidth(0).Shrink(0).Children(func() {
+				a.sciencePrompt(c, p)
+			})
 		case itemScienceVariables:
 			a.scienceObjects(c, p)
 		case itemSciencePackages:
@@ -188,6 +192,8 @@ func (a *App) sciencePrompt(c ui.C, p *project) {
 	line := fontSize + 7
 	first := max(float32(shellHideSize), line+4)
 	a.scienceConsoleRecovery(c, p)
+	stacked := s.active() == &integrations.R && !c.AtLeast(ui.Width(340))
+	caption := c.AtLeast(ui.Width(435)) || stacked && c.AtLeast(ui.Width(245))
 	entry := ui.Row(c.Part("entry")).FillWidth().Shrink(0).PadSides(5, 8, 5, 10).Items(ui.Start)
 	entry.Children(func() {
 		gutter := ui.Row(c.Part("prompt")).Width(sciencePromptGutter).Height(first).Items(ui.Center).Shrink(0)
@@ -195,10 +201,6 @@ func (a *App) sciencePrompt(c ui.C, p *project) {
 		if v.focusConsole {
 			c.Canvas().RequestFocus(v.fieldID)
 			v.focusConsole = false
-		}
-		hint := i18n.Shared(lang, "desktop.science.panels.hint")
-		if s.active() == &integrations.R {
-			hint = i18n.Shared(lang, "desktop.science.console.continuationKeys")
 		}
 		pad := (first - line) / 2
 		field := ui.TextArea(c, &v.prompt, i18n.Shared(lang, "desktop.science.panels.input"), "", ui.WithID(v.fieldID)).
@@ -229,16 +231,43 @@ func (a *App) sciencePrompt(c ui.C, p *project) {
 		}
 		a.highlightSciencePrompt(p, field)
 		a.scienceSuggestions(c, s, field)
-		ui.Row(c.Part("actions")).Height(first).Items(ui.Center).Gap(2).Shrink(0).Children(func() {
-			disabled := s.busy || strings.TrimSpace(v.prompt.Text()) == ""
+		if !stacked {
+			a.sciencePromptActions(c, p, first, false, caption)
+		}
+	})
+	if stacked {
+		a.sciencePromptActions(c, p, first, true, caption)
+	}
+}
+
+func (a *App) sciencePromptActions(c ui.C, p *project, first float32, stacked, caption bool) {
+	s, v, lang := &p.science, &p.science.panels, a.language()
+	actions := ui.Row(c.Part("actions")).Height(first).Items(ui.Center).Gap(2).Shrink(0)
+	if stacked {
+		actions = actions.FillWidth().Gap(1)
+	}
+	actions.Children(func() {
+		if !a.debugConsoleDraftButton(c, p, caption) {
 			run := i18n.Shared(lang, "workbench.run")
-			if a.runToolButtonWithHint(c.Part("run"), run, run+"   "+hint, icons.Play, a.colors.Success, disabled) {
+			hint := i18n.Shared(lang, "desktop.science.panels.hint")
+			if s.active() == &integrations.R {
+				hint = i18n.Shared(lang, "desktop.science.console.continuationKeys")
+			}
+			tip := run + "   " + hint
+			if s.debugging != nil {
+				tip = i18n.Shared(lang, "desktop.science.debug.session.reserved")
+			}
+			disabled := s.busy || s.debugging != nil || strings.TrimSpace(v.prompt.Text()) == ""
+			if a.runToolButtonWithHint(c.Part("run"), run, tip, icons.Play, a.colors.Success, disabled) {
 				c.After(func() { a.submitSciencePrompt(p) })
 			}
-			a.scienceHintButton(c, s)
-			a.scienceHistory(c, v)
-			a.scienceOutputActions(c, &v.console, s.displayConsole(), s.clearConsole)
-		})
+		}
+		if stacked {
+			ui.Spacer(c)
+		}
+		a.scienceHintButton(c, s)
+		a.scienceHistory(c, v)
+		a.scienceOutputActions(c, &v.console, s.displayConsole(), s.clearConsole)
 	})
 }
 

@@ -301,6 +301,7 @@ icon_examples <- list(
 | DBG-10 | 静音断点 | `CircleSlash` | 临时切换断点启用状态，保留断点记录。 |
 | DBG-11 | 更多动作 | `EllipsisVertical` | 展开调试操作菜单。 |
 | DBG-12 | 在当前 R 会话中调试 | `Bug` | 绿色按钮使用已启动的 Ark 会话，暂停时变黄，点击可返回当前暂停帧。 |
+| DBG-13 | 在选中栈帧求值 | `SquareDashedMousePointer` | 在当前暂停帧求值控制台选区或草稿，保留原输入。切换栈帧后重新确认目标。 |
 
 **调试结果与对象类型**
 
