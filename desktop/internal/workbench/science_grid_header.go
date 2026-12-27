@@ -7,6 +7,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/caovc/openide/integrations"
 	"github.com/vivaui/viva/gfx"
 )
 
@@ -169,6 +170,40 @@ func gridTimeZoneHint(lang i18n.Language, col datasession.Column) string {
 		zone = i18n.Shared(lang, "desktop.science.grid.timeZone.session")
 	}
 	return i18n.SharedFormat(lang, "desktop.science.grid.timeZone.label", map[string]string{"zone": gridText(zone)})
+}
+
+// Explain only non-obvious ordering. In particular, an R format.sas
+// attribute does not mean this table is sorted by SAS.
+func (a *App) gridOrderHint(col datasession.Column) string {
+	if a.project == nil {
+		return ""
+	}
+	lang := a.language()
+	switch a.project.science.active() {
+	case &integrations.SAS:
+		if col.Format != "" && (col.Type == "numeric" || col.Type == "character") {
+			return i18n.Shared(lang, "desktop.science.grid.order.unformatted")
+		}
+	case &integrations.R:
+		// R's build_index turns matrices and lists into text, including
+		// POSIXlt. POSIXct keeps its instant even across a DST rollback.
+		if col.Nested {
+			return i18n.Shared(lang, "desktop.science.grid.order.asText")
+		}
+		switch col.Type {
+		case "factor", "ordered":
+			return i18n.Shared(lang, "desktop.science.grid.order.levels")
+		case "character":
+			return i18n.Shared(lang, "desktop.science.grid.order.text")
+		case "POSIXct":
+			return i18n.Shared(lang, "desktop.science.grid.order.instant")
+		case "POSIXlt":
+			return i18n.Shared(lang, "desktop.science.grid.order.wall")
+		case "complex", "raw":
+			return i18n.Shared(lang, "desktop.science.grid.order.asText")
+		}
+	}
+	return ""
 }
 
 func (a *App) scienceColumnTooltip(col datasession.Column) string {

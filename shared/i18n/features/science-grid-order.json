@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.order.text",
+      "description": "R character vectors use byte order with radix sorting",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.order.levels",
+      "description": "R factors sort by declared levels and filter by labels",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.order.instant",
+      "description": "R POSIXct sorts by the instant but filters by the displayed wall time",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.order.wall",
+      "description": "R POSIXlt uses the displayed wall time for both actions",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.order.asText",
+      "description": "R composite and raw values are sorted as text",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.order.unformatted",
+      "description": "SAS orders formatted fields by their underlying data",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.order.text": "Sort by UTF-8 byte order",
+      "desktop.science.grid.order.levels": "Sort by level order · Filter by label",
+      "desktop.science.grid.order.instant": "Sort by instant · Filter by displayed second",
+      "desktop.science.grid.order.wall": "Sort and filter by displayed second",
+      "desktop.science.grid.order.asText": "Sort as text",
+      "desktop.science.grid.order.unformatted": "Sort by unformatted value"
+    },
+    "zh-CN": {
+      "desktop.science.grid.order.text": "按 UTF-8 字节序排序",
+      "desktop.science.grid.order.levels": "按因子水平顺序排序，按标签筛选",
+      "desktop.science.grid.order.instant": "按实际时刻排序，按显示时间筛选到秒",
+      "desktop.science.grid.order.wall": "按显示时间排序和筛选，精确到秒",
+      "desktop.science.grid.order.asText": "按文本排序",
+      "desktop.science.grid.order.unformatted": "按格式化前的原始值排序"
+    }
+  }
+}

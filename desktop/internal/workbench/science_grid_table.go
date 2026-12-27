@@ -29,7 +29,7 @@ type gridPresentation struct {
 	status                            gridStatus
 	overview                          gridOverview
 	widths                            []float32
-	measured                          bool
+	measured, measuredSnapshot        bool
 	resize                            gridResize
 	pendingColumn                     int // wait for measured widths after a jump to another window
 	// Pins retain their source ordinals across column windows. pinLocals
@@ -125,8 +125,8 @@ func (g *scienceGrid) setColumnWidth(c ui.C, column int, width float32) {
 	g.fitHeaderText(c.Canvas(), column, h, width, m.FontSizeM, m.FontSizeS)
 }
 
-func (a *App) fitGridColumns(c ui.C, g *scienceGrid) {
-	if g.measured {
+func (a *App) fitGridColumns(c ui.C, g *scienceGrid, snapshot bool) {
+	if g.measured && g.measuredSnapshot == snapshot {
 		return
 	}
 	g.columns[0].Width = float32(max(44, len(strconv.Itoa(g.page.Total))*8+18))
@@ -150,14 +150,14 @@ func (a *App) fitGridColumns(c ui.C, g *scienceGrid) {
 		g.widths = widths
 	}
 	for column := 1; column < len(g.columns); column++ {
-		g.prepareHeading(a, column)
+		g.prepareHeading(a, column, snapshot)
 		width := g.widths[column]
 		if width == 0 {
 			width = g.fitColumn(c.Canvas(), c.Theme().Metrics.FontSizeM, column)
 		}
 		g.setColumnWidth(c, column, width)
 	}
-	g.measured = true
+	g.measured, g.measuredSnapshot = true, snapshot
 }
 
 func (g *scienceGrid) columnAt(row int, x float32) int {
@@ -316,7 +316,7 @@ func (a *App) scienceGridTable(c ui.C, g *scienceGrid, busy bool, send, prefetch
 	// selection, resizing and the standard row and column rendering.
 	snapshot := send == nil
 	busy = busy || snapshot
-	a.fitGridColumns(c, g)
+	a.fitGridColumns(c, g, snapshot)
 	scope := func(id gfx.ID) gfx.Scope { return c.Canvas().Tree().Sub(id.Scope(), id.Name()) }
 	controls := gridControls{
 		snapshot:    snapshot,

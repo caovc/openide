@@ -29,12 +29,17 @@ func TestVisualScienceGridHeaderFocus(t *testing.T) {
 		mode                  gridHeaderMode
 	}{
 		{"light-en", i18n.English, false, 820, 480, 3, gridHeaderBoth},
+		{"r-order-en", i18n.English, false, 360, 380, 1, gridHeaderNames},
+		{"sas-order-zh", i18n.Chinese, true, 280, 360, 1, gridHeaderNames},
 		{"dark-zh-long", i18n.Chinese, true, 740, 440, 4, gridHeaderNames},
 		{"narrow-zh", i18n.Chinese, true, 280, 370, 2, gridHeaderLabels},
 		{"pinned-en", i18n.English, false, 740, 440, 3, gridHeaderBoth},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := gridHeaderFocusFixture(tc.lang, tc.dark)
+			if tc.name == "r-order-en" || tc.name == "sas-order-zh" {
+				f = gridOrderFixture(tc.lang, tc.dark, tc.name == "sas-order-zh")
+			}
 			if tc.name == "pinned-en" {
 				f = projectedPinGrid(tc.lang, tc.dark)
 			}

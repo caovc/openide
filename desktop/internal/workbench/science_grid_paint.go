@@ -22,14 +22,26 @@ type gridControls struct {
 	filterLabel, resizeLabel    string
 }
 
-func (g *scienceGrid) prepareHeading(a *App, column int) {
+func (g *scienceGrid) prepareHeading(a *App, column int, snapshot bool) {
 	h := &g.headings[column]
 	absolute := gridFieldNumber(g.page, column)
 	h.metadata = i18n.SharedFormat(g.language, "desktop.science.grid.ordinal", map[string]string{"index": strconv.Itoa(absolute)})
-	if detail := a.scienceColumnTooltip(gridField(g.page, column)); detail != "" {
+	field := gridField(g.page, column)
+	if detail := a.scienceColumnTooltip(field); detail != "" {
 		h.metadata += "\n" + detail
 	}
 	h.keyboardTip = gridHeadingTip{}
+	if snapshot {
+		// Paused frame tables are local snapshots. No interpreter is
+		// available for sorting, filtering or selecting a whole column.
+		h.hint, h.direction, h.rank = h.metadata, gfx.SortNone, ""
+		return
+	}
+	if !g.projected(column) {
+		if order := a.gridOrderHint(field); order != "" {
+			h.metadata += "\n" + order
+		}
+	}
 	h.hint = h.metadata
 	h.direction = g.state.GetSortDirection(column)
 	if g.projected(column) {
