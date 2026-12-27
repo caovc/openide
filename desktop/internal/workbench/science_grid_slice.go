@@ -194,7 +194,7 @@ func (g *scienceGrid) sliceRowHeader(abs int) string {
 	if !ok {
 		return strconv.Itoa(abs)
 	}
-	if name := g.rowName(local); name != "" {
+	if name := g.rowName(local); !g.hideRowNames && name != "" {
 		return name
 	}
 	return strconv.Itoa(abs)
@@ -205,7 +205,7 @@ func (g *scienceGrid) sliceColumnTitle(abs int) string {
 	if !ok || local >= len(g.titles) {
 		return strconv.Itoa(abs)
 	}
-	return g.titles[local]
+	return gridText(g.previewFieldTitle(local))
 }
 
 func sliceListed(values []int, want int) bool {

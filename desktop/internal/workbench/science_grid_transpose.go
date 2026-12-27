@@ -1,7 +1,6 @@
 package workbench
 
 import (
-	"encoding/csv"
 	"strconv"
 	"strings"
 
@@ -41,6 +40,7 @@ type gridTranspose struct {
 }
 
 type gridTransposeLine struct {
+	local   int
 	title   string
 	nested  bool
 	values  []string
@@ -93,7 +93,8 @@ func (g *scienceGrid) captureTranspose() gridTranspose {
 	for col := range lines {
 		local := g.selectedColumn(left + col)
 		line := gridTransposeLine{
-			title:   g.titles[local],
+			local:   local,
+			title:   g.previewFieldTitle(local),
 			nested:  gridField(g.page, local).Nested,
 			values:  make([]string, nRows),
 			missing: make([]bool, nRows),
@@ -124,13 +125,50 @@ func (g *scienceGrid) captureTranspose() gridTranspose {
 }
 
 func (g *scienceGrid) transposeRowHeader(local int) string {
-	if name := g.rowName(local); name != "" {
+	if name := g.rowName(local); !g.hideRowNames && name != "" {
 		return name
 	}
 	if g.page == nil {
 		return ""
 	}
 	return strconv.Itoa(g.page.Offset + local + 1)
+}
+
+// Both preview modes use the grid's name/label preference. Keep full
+// headers for TSV, shorten only the single-line preview and inspector.
+func (g *scienceGrid) previewFieldTitle(local int) string {
+	field := gridField(g.page, local)
+	title := field.Name
+	if title == "" {
+		title = g.titles[local]
+	}
+	label := strings.TrimSpace(field.Label)
+	if g.mode == gridHeaderNames || label == "" || label == field.Name {
+		return title
+	}
+	if g.mode == gridHeaderLabels {
+		return label
+	}
+	return title + " · " + label
+}
+
+func (g *scienceGrid) refreshPreviewHeaders() {
+	if g.transpose.on {
+		for i := range g.transpose.lines {
+			line := &g.transpose.lines[i]
+			line.title = g.previewFieldTitle(line.local)
+		}
+		start := g.transpose.rowFirst - g.page.Offset - 1
+		for i := range g.transpose.headers {
+			g.transpose.headers[i] = g.transposeRowHeader(start + i)
+		}
+	}
+	// Invalidate measurements without replacing the cursor or scroll state.
+	for _, view := range []*gridPreviewTable{g.transpose.view, g.slice.view} {
+		if view != nil {
+			view.font = 0
+		}
+	}
 }
 
 func (g *scienceGrid) transposeRangeLabel() string {
@@ -165,49 +203,41 @@ func gridAxisSpan(first, last int) string {
 // cell stays blank. The text is already on the page; a decimal preview on
 // the original grid is left untouched.
 func (t gridTranspose) selectionText(rangeLine string) (string, error) {
-	var buf strings.Builder
-	writer := csv.NewWriter(&buf)
-	writer.Comma = '\t'
-	record := make([]string, 1+len(t.headers))
-	copy(record[1:], t.headers)
-	if err := writer.Write(record); err != nil {
-		return "", err
+	// Use the same clipboard quoting as the source grid. Reserve room for
+	// the unescaped values and separators, without building a second TSV.
+	size := len(rangeLine) + 1
+	for _, header := range t.headers {
+		size += 1 + len(header)
 	}
 	for _, line := range t.lines {
-		clear(record)
-		record[0] = line.title
-		copy(record[1:], line.values)
-		quote := make([]bool, len(record))
+		if len(line.values) != len(t.headers) || len(line.missing) != len(t.headers) {
+			return "", errScienceResultChanged
+		}
+		size += 1 + len(line.title)
 		for i, value := range line.values {
-			if i+1 >= len(record) || value != "" {
-				continue
+			size += 1 + len(value)
+			if value == "" && !line.missing[i] {
+				size += 2
 			}
-			if i < len(line.missing) && line.missing[i] {
-				continue
-			}
-			quote[i+1] = true
-		}
-		if recordQuotesEmpty(quote) {
-			writer.Flush()
-			if err := writer.Error(); err != nil {
-				return "", err
-			}
-			encoded, err := quotedEmptyRecord('\t', record, quote)
-			if err != nil {
-				return "", err
-			}
-			buf.WriteString(encoded)
-			continue
-		}
-		if err := writer.Write(record); err != nil {
-			return "", err
 		}
 	}
-	writer.Flush()
-	if err := writer.Error(); err != nil {
-		return "", err
+	writer := gridCSVText{delimiter: "\t"}
+	writer.output.Grow(size)
+	writer.add(rangeLine)
+	writer.add("\n")
+	for _, header := range t.headers {
+		writer.add("\t")
+		writer.field(header, false, false)
 	}
-	return rangeLine + "\n" + strings.TrimSuffix(buf.String(), "\n"), nil
+	for _, line := range t.lines {
+		writer.add("\n")
+		writer.field(line.title, false, false)
+		for i, value := range line.values {
+			writer.add("\t")
+			writer.field(value, !line.missing[i], false)
+		}
+	}
+	return writer.output.String(), nil
 }
 
 func (a *App) scienceGridTranspose(c ui.C, g *scienceGrid) {

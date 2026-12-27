@@ -16,6 +16,12 @@ import (
 func TestScienceGridCSVCompatibility(t *testing.T) {
 	values := []string{"", "0", "1.2", "plain", "净额", "a,\"b\"", "a\tb", "a\rb", "a\nb", "\\.", "  ", " x",
 		"\u00a0text", "\u2003", "🙂", "=sum(B1:B2)", "  @a", "-0.1", " +1e4", "+Inf", "-1+1", "\t=3", "-cmd()", "@\"a\""}
+	// Test both sides of the short-field scan with a special last byte.
+	for _, n := range []int{31, 32, 33} {
+		for _, end := range []byte{',', '\t', '\r', '\n', '"', 'z'} {
+			values = append(values, strings.Repeat("a", n-1)+string(end))
+		}
+	}
 	for _, delimiter := range []rune{',', '\t'} {
 		for _, value := range values {
 			for _, safe := range []bool{false, true} {

@@ -40,6 +40,46 @@ func TestScienceGridTransposeBounds(t *testing.T) {
 	}
 }
 
+func TestScienceGridTransposeHeaderChoices(t *testing.T) {
+	const name = "dose"
+	label := strings.Repeat("剂量", 55) + " (mg)"
+	page := gridQualityPage([]datasession.Column{{Name: name, Label: label, Type: "numeric"}, {Name: name, Type: "numeric"}},
+		[][]*string{{new("1.2345"), new("3.4567")}, {new("4.321"), nil}})
+	page.Offset, page.Total, page.RowNames = 30, 40, []string{"样本 A", "样本 B"}
+	f := newAnalysisGrid(page, datasession.Request{Offset: 30}, i18n.Chinese, false)
+	g := &f.tab.grid
+	g.startCells(0, 1, false)
+	g.extendCells(1, 2)
+	g.toggleTranspose()
+	d := f.driver(t)
+	v := g.transpose.view
+	if v == nil || v.columns[1].Title != "样本 A" || g.transpose.lines[0].title != name+" · "+label {
+		t.Fatal("combined field label or row name lost")
+	}
+	previewGridClick(t, d, v, 1, 2)
+	click := func(key string) { t.Helper(); analysisClick(t, d, i18n.Shared(g.language, key)) }
+	display := func(key string) {
+		t.Helper()
+		click("desktop.scienceGrid.actions")
+		click("desktop.science.grid.headers")
+		click(key)
+	}
+	display("desktop.science.grid.headerLabels")
+	copied, err := g.selectionTSV()
+	if err != nil || !strings.Contains(copied, "\n"+label+"\t1.2345\t4.321\n"+name+"\t3.4567\t") ||
+		g.transpose.view != v || v.active != 2 || v.state.Selected() != 1 {
+		t.Fatal("copy shortened the full field label or reset the cursor")
+	}
+	display("desktop.science.grid.headerNames")
+	click("desktop.scienceGrid.actions")
+	click("desktop.science.grid.showRowNames")
+	copied, err = g.selectionTSV()
+	if err != nil || v.columns[1].Title != "31" || v.columns[2].Title != "32" || !strings.Contains(copied, "\n\t31\t32\ndose\t") ||
+		strings.Contains(copied, "剂量") || strings.Contains(copied, "样本") || len(f.sent) != 0 {
+		t.Fatalf("hidden labels remained in swapped view: %q (%v)", copied, err)
+	}
+}
+
 func TestScienceGridTransposeWideRSession(t *testing.T) {
 	if os.Getenv("OPENIDE_TEST_R") != "1" {
 		t.Skip("OPENIDE_TEST_R=1 exercises transpose with a full R page")

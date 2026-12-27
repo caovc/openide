@@ -26,7 +26,7 @@ func (s gridPreviewRows) openDetail(row, column int) {
 	if g.slice.on {
 		d.field = s.view.columns[column].Title
 	} else {
-		d.field = g.transpose.lines[row].title
+		d.field = gridText(g.transpose.lines[row].title)
 	}
 	sourceRow, sourceColumn := strconv.Itoa(r), strconv.Itoa(c)
 	d.location = i18n.SharedFormat(g.language, "desktop.science.grid.compare.location", map[string]string{"row": sourceRow, "column": sourceColumn})

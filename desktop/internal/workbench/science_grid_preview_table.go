@@ -5,23 +5,25 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/caovc/openide/desktop/internal/shortcuts"
 	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/keymap"
 	"github.com/vivaui/viva/ui"
 )
 
 // A slice and a transposed rectangle are both read-only views of accepted
 // cells. Keep their scroll and keyboard state separate from the source grid.
 type gridPreviewTable struct {
-	state                ui.TableState
-	columns              []ui.TableColumn
-	widths               []float32
-	label                string
-	font, left, viewport float32
-	vertical, horizontal string
-	jumpTip              string
-	active               int
-	whitespace           bool
-	lang                 i18n.Language
+	state                      ui.TableState
+	columns                    []ui.TableColumn
+	widths                     []float32
+	label                      string
+	font, left, viewport       float32
+	vertical, horizontal       string
+	jumpTip, firstTip, lastTip string
+	active                     int
+	whitespace                 bool
+	lang                       i18n.Language
 }
 
 type gridPreviewRows struct {
@@ -258,17 +260,20 @@ func (v *gridPreviewTable) clippedColumns(width float32) (previous, next int) {
 
 func (a *App) gridPreviewEdges(c ui.C, v *gridPreviewTable, width float32) {
 	previous, next := v.clippedColumns(width)
-	box := func(k ui.C, column int, name string, icon gfx.Icon) {
-		if _, click := a.toolIconButton(k, name, icon, false, false); click {
+	box := func(k ui.C, column int, name string, icon gfx.Icon, tip *string, edge string, key gfx.Key) {
+		if *tip == "" {
+			*tip = name + "\n" + edge + "  " + shortcuts.Keycaps(keymap.Chord{Modifiers: ui.Primary, Key: key})
+		}
+		if _, click := a.iconButtonWithTooltip(k, name, *tip, icon, false, false); click {
 			v.reveal(column, width)
 			c.Canvas().RequestFrame()
 		}
 	}
 	if previous > 0 {
-		box(c.Part("left"), previous, i18n.Shared(v.lang, "desktop.science.grid.profile.previous"), icons.ChevronLeft)
+		box(c.Part("left"), previous, i18n.Shared(v.lang, "desktop.science.grid.profile.previous"), icons.ChevronLeft, &v.firstTip, i18n.Shared(v.lang, "desktop.science.grid.preview.firstColumn"), gfx.KeyLeft)
 	}
 	if next > 0 {
-		box(c.Part("right"), next, i18n.Shared(v.lang, "desktop.science.grid.profile.next"), icons.ChevronRight)
+		box(c.Part("right"), next, i18n.Shared(v.lang, "desktop.science.grid.profile.next"), icons.ChevronRight, &v.lastTip, i18n.Shared(v.lang, "desktop.science.grid.preview.lastColumn"), gfx.KeyRight)
 	} else if previous > 0 {
 		// Keep the left action in place when the right one disappears.
 		ui.Spacer(c).Size(shellHideSize, shellHideSize).Grow(0).Shrink(0)
@@ -293,14 +298,21 @@ func (v *gridPreviewTable) navigate(c ui.C, g *scienceGrid, source gridPreviewRo
 	if ui.Shortcut(c, 0, "escape") {
 		return true
 	}
-	if ui.Shortcut(c, 0, "left") {
-		v.reveal(max(1, v.active-1), g.viewport)
-		canvas.RequestFrame()
+	target := v.active
+	switch {
+	case ui.Shortcut(c, ui.Primary, "left"):
+		target = 1
+	case ui.Shortcut(c, ui.Primary, "right"):
+		target = len(v.columns) - 1
+	case ui.Shortcut(c, 0, "left"):
+		target = max(1, v.active-1)
+	case ui.Shortcut(c, 0, "right"):
+		target = min(len(v.columns)-1, v.active+1)
+	default:
+		return false
 	}
-	if ui.Shortcut(c, 0, "right") {
-		v.reveal(min(len(v.columns)-1, v.active+1), g.viewport)
-		canvas.RequestFrame()
-	}
+	v.reveal(target, g.viewport)
+	canvas.RequestFrame()
 	return false
 }
 

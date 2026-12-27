@@ -87,15 +87,6 @@ func (g *scienceGrid) selection() *gridSelection {
 	return s
 }
 
-func recordQuotesEmpty(quote []bool) bool {
-	for _, on := range quote {
-		if on {
-			return true
-		}
-	}
-	return false
-}
-
 func (s *gridSelection) sourceIndex(index int) int {
 	if s.order != nil {
 		return s.order.columns[index] - 1
@@ -380,6 +371,7 @@ func (a *App) gridDisplayActions(menu *ui.MenuItems, g *scienceGrid) {
 	}
 	if len(g.page.RowNames) > 0 && menu.Item(i18n.Shared(lang, "desktop.science.grid.showRowNames")).Checked(!g.hideRowNames).Toggled() {
 		g.hideRowNames = !g.hideRowNames
+		g.refreshPreviewHeaders()
 		g.measured = false
 		g.previews = make([][]string, g.Len())
 	}

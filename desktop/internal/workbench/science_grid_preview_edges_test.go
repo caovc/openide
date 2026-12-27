@@ -3,12 +3,75 @@ package workbench
 import (
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
+
+func TestScienceGridPreviewKeyboardEdges(t *testing.T) {
+	for _, swap := range []bool{false, true} {
+		name := "slice"
+		if swap {
+			name = "transpose"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := gridPreviewFixture(500, 50, i18n.English, swap)
+			g := &f.tab.grid
+			g.startCells(0, 1, false)
+			g.extendCells(499, 50)
+			d := f.driver(t)
+			if swap {
+				g.toggleTranspose()
+			} else {
+				previewGridSlice(t, g)
+			}
+			analysisPaint(t, d)
+			v := g.slice.view
+			if swap {
+				v = g.transpose.view
+			}
+			if v == nil {
+				t.Fatal("missing preview")
+			}
+			previewGridClick(t, d, v, 0, 1)
+			key := func(k gfx.Key, mods gfx.Modifiers) {
+				t.Helper()
+				if err := d.Key(k, mods); err != nil {
+					t.Fatal(err)
+				}
+				analysisPaint(t, d)
+			}
+			hint := func(button, tip string) {
+				t.Helper()
+				hit := gridScrollHit(t, d, i18n.Shared(g.language, button))
+				if !strings.Contains(hit.Hint, i18n.Shared(g.language, tip)) {
+					t.Fatalf("missing edge shortcut in %q", hit.Hint)
+				}
+			}
+			hint("desktop.science.grid.profile.next", "desktop.science.grid.preview.lastColumn")
+			key(gfx.KeyRight, ui.Primary)
+			_, right := v.clippedColumns(g.viewport)
+			if v.active != len(v.columns)-1 || v.state.Selected() != 0 || right != 0 {
+				t.Fatalf("missing last column %d with next=%d", v.active, right)
+			}
+			hint("desktop.science.grid.profile.previous", "desktop.science.grid.preview.firstColumn")
+			key(gfx.KeyLeft, ui.Primary)
+			if v.active != 1 || v.state.Selected() != 0 || v.state.Scroll.OffsetX != 0 {
+				t.Fatal("failed to return to first field")
+			}
+			key(gfx.KeyRight, ui.Primary)
+			key(gfx.KeyEnd, 0)
+			key(gfx.KeyEnter, ui.Shift)
+			if g.transpose.on || g.slice.on || g.active != 50 || g.currentRow() != 499 || len(f.sent) != 0 {
+				t.Fatalf("wrong source row/column %d/%d", g.currentRow(), g.active)
+			}
+		})
+	}
+}
 
 func TestScienceGridPreviewClippedColumns(t *testing.T) {
 	for _, width := range []int{160, 320, 960} {

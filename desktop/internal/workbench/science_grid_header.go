@@ -255,6 +255,7 @@ func (g *scienceGrid) setHeaderMode(mode gridHeaderMode) {
 	}
 	g.mode = mode
 	g.measured = false
+	g.refreshPreviewHeaders()
 }
 
 func (g *scienceGrid) hasColumnLabels() bool { return g.labelled }

@@ -56,6 +56,23 @@ func gridSpreadsheetPrefix(value string) bool {
 	return true
 }
 
+// Short fields dominate full-page copies. Scan them once, without
+// constructing the lookup table used by strings.ContainsAny. Retain the
+// library search for long text and the same escaping for both paths.
+func gridCSVSpecial(value, delimiter string) bool {
+	if len(value) > 32 {
+		return strings.Contains(value, delimiter) || strings.ContainsAny(value, "\"\r\n")
+	}
+	sep := delimiter[0] // gridCSVText accepts only comma and tab.
+	for i := 0; i < len(value); i++ {
+		b := value[i]
+		if b == sep || b == '"' || b == '\r' || b == '\n' {
+			return true
+		}
+	}
+	return false
+}
+
 func (w *gridCSVText) field(value string, quoteEmpty, safe bool) bool {
 	if value == "" {
 		return !quoteEmpty || w.add(`""`)
@@ -65,7 +82,7 @@ func (w *gridCSVText) field(value string, quoteEmpty, safe bool) bool {
 	// Match encoding/csv, including its special treatment of Postgres'
 	// end-of-data marker. A protective prefix changes the leading rune.
 	quoted := !prefix && (value == `\.` || unicode.IsSpace(first)) ||
-		strings.Contains(value, w.delimiter) || strings.ContainsAny(value, "\"\r\n")
+		gridCSVSpecial(value, w.delimiter)
 	if quoted && !w.add(`"`) || prefix && !w.add("'") {
 		return false
 	}
@@ -100,14 +117,4 @@ func (w *gridCSVText) record(fields []string, quote []bool, safe bool) bool {
 		}
 	}
 	return w.add("\n")
-}
-
-// The transpose clipboard already has its records in display order.
-func quotedEmptyRecord(delimiter rune, record []string, quote []bool) (string, error) {
-	w, err := newGridCSVText(delimiter, 0)
-	if err != nil {
-		return "", err
-	}
-	w.record(record, quote, false)
-	return w.output.String(), nil
 }
