@@ -17,6 +17,7 @@ type scienceHeaderButton struct {
 	tint              gfx.Color
 	disabled          bool
 	pausedFrame       bool
+	selectionKey      string
 	run               func()
 }
 
@@ -29,15 +30,25 @@ func (a *App) hasPausedRDebugger(p *project) bool {
 // Menu items and icon hits use their position in their parent. A press
 // over Show debugger must not launch a file if R exits before release.
 func scienceSessionControl(c ui.C, p *project, part string, paused bool) ui.C {
-	if part == "stop-debug" && p.science.debugging != nil {
-		return c.Key(part + "/" + p.science.debugging.id)
-	}
-	if part == "interrupt" {
-		return c.Key(fmt.Sprintf("interrupt/%d/%d", p.science.rGeneration, p.science.interruptSerial))
-	}
+	s := &p.science
+	interrupt := part == "interrupt" || part == "console-menu" && s.busy && s.interrupt != nil
 	if paused {
+		// A separate debugger can remain paused while an ordinary
+		// console command finishes or another one takes its place.
+		if interrupt {
+			part = fmt.Sprintf("%s/interrupt/%d", part, s.interruptSerial)
+		}
 		d := &p.debug
-		return c.Key(fmt.Sprintf("%s/%d/%d/%d/%s", part, p.science.rGeneration, d.vars.selection, d.vars.sourceSerial, d.activeSession().id))
+		return c.Key(fmt.Sprintf("%s/%d/%d/%d/%s", part, s.rGeneration, d.vars.selection, d.vars.sourceSerial, d.activeSession().id))
+	}
+	// In a narrow console the same row can change from Stop Debugging
+	// or Interrupt to Restart. Bind the menu to the original operation,
+	// just like the individual controls in a wide header.
+	if s.debugging != nil && (part == "stop-debug" || part == "console-menu") {
+		return c.Key(part + "/" + s.debugging.id)
+	}
+	if interrupt {
+		return c.Key(fmt.Sprintf("%s/%d/%d", part, s.rGeneration, s.interruptSerial))
 	}
 	return c.Part(part)
 }
@@ -106,7 +117,12 @@ func (a *App) scienceSessionActions(c ui.C, p *project, showButtons, compactStat
 	}
 	for _, action := range a.scienceSessionButtons(p) {
 		action := action
-		control := scienceSessionControl(c, p, action.part, action.pausedFrame)
+		var control ui.C
+		if action.selectionKey != "" {
+			control = c.Key(action.selectionKey)
+		} else {
+			control = scienceSessionControl(c, p, action.part, action.pausedFrame)
+		}
 		// Name the parent of the hit. The icon helper consumes its
 		// container name before asking Viva for the button's hit ID.
 		ui.Row(control).Shrink(0).Children(func() {
@@ -134,21 +150,39 @@ func (a *App) scienceSessionButtons(p *project) []scienceHeaderButton {
 	var buttons []scienceHeaderButton
 	d := a.selectedEditorDocument()
 	if source := scienceSource(p, d); source != nil {
-		label := i18n.Shared(lang, "desktop.science.run")
-		hint, disabled := label, s.busy
-		if source == &integrations.R && !d.large {
-			preview := a.scienceRPreview(p, d, false)
-			hint = preview.labels(lang).expressionHint
-			disabled = disabled || !preview.available(scienceRunExpression) || d.view.IsComposing()
-		}
-		buttons = append(buttons, scienceHeaderButton{
-			part: "run-line", label: label, hint: hint, icon: icons.Play, tint: a.colors.Success, disabled: disabled,
+		line := scienceHeaderButton{
+			part: "run-line", label: i18n.Shared(lang, "desktop.science.run"), icon: icons.Play, tint: a.colors.Success, disabled: s.busy,
 			run: func() { a.runScience(p, d, false) },
-		})
-		buttons = append(buttons, scienceHeaderButton{
+		}
+		file := scienceHeaderButton{
 			part: "run-file", label: i18n.Shared(lang, "desktop.science.runFile"), icon: icons.FileCode, tint: a.colors.Success, disabled: s.busy,
 			run: func() { a.runScience(p, d, true) },
-		})
+		}
+		if s.debugging != nil {
+			line.disabled, file.disabled = true, true
+			line.hint = i18n.Shared(lang, "desktop.science.debug.session.reserved")
+			file.hint = line.hint
+			if shown, ok := a.debugMenuSelection(p); ok {
+				title := shown.label(lang)
+				line = scienceHeaderButton{
+					part: "debug-evaluate", label: title, hint: debugSelectionHint(lang, title, a.debugSelectionKeys()),
+					icon: icons.SquareDashedMousePointer, tint: a.colors.Accent, disabled: p.debug.busyRLocals(),
+					selectionKey: shown.controlKey(),
+					run: func() {
+						if shown.inCurrentRSession(p) {
+							a.evaluateScienceSelection(p, shown, false)
+						}
+					},
+				}
+			}
+		} else if source == &integrations.R && !d.large {
+			preview := a.scienceRPreview(p, d, false)
+			line.hint = a.debugConsoleRunLabel(p, preview.labels(lang).expressionHint)
+			line.label = a.debugConsoleRunLabel(p, line.label)
+			file.label = a.debugConsoleRunLabel(p, file.label)
+			line.disabled = line.disabled || !preview.available(scienceRunExpression) || d.view.IsComposing()
+		}
+		buttons = append(buttons, line, file)
 	}
 	if a.hasPausedRDebugger(p) {
 		buttons = append(buttons, a.pausedRDebuggerButton(p))

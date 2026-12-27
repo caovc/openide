@@ -287,7 +287,14 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 		l.menu = id
 	}
 	if menuOpen {
-		scope := scienceSessionControl(c, p, "menu", narrowConsole && a.hasPausedRDebugger(p))
+		scope := c.Part("menu")
+		if narrowConsole {
+			if shown, ok := a.debugMenuSelection(p); ok {
+				scope = c.Key("menu/" + shown.controlKey())
+			} else {
+				scope = scienceSessionControl(c, p, "console-menu", a.hasPausedRDebugger(p))
+			}
+		}
 		ui.Menu(scope, anchor, &menuOpen, func(menu *ui.MenuItems) {
 			if narrowConsole {
 				a.scienceSessionMenu(c, menu, p)

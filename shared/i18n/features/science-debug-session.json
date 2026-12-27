@@ -51,6 +51,23 @@
       ]
     },
     {
+      "id": "desktop.science.debug.session.reserved",
+      "description": "Hint on disabled R execution buttons while the shared debugger owns the console.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.debug.session.consoleAction",
+      "description": "Show that a normal run uses the R console while the debugger has a separate interpreter.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "action": "string"
+      }
+    },
+    {
       "id": "desktop.science.debug.session.busy",
       "description": "The current session must finish debugging before it can be replaced.",
       "platforms": [
@@ -120,6 +137,8 @@
       "desktop.science.debug.session.showLocals": "Show local variables",
       "desktop.science.debug.session.draft": "Your draft is still here. Select a stack frame in the debugger to evaluate code.",
       "desktop.science.debug.session.refresh": "Variables refresh after debugging.",
+      "desktop.science.debug.session.reserved": "The debugger is using the R console. When paused, select code to evaluate it in a stack frame.",
+      "desktop.science.debug.session.consoleAction": "R Console · {action}",
       "desktop.science.debug.session.busy": "Stop debugging before switching or restarting this R session.",
       "desktop.science.debug.session.adapter": "Enable the bundled R (Posit Ark) plugin to debug in this session.",
       "desktop.science.debug.session.changed": "The original R session is busy or has changed. Select an idle session and start debugging again.",
@@ -137,6 +156,8 @@
       "desktop.science.debug.session.showLocals": "查看局部变量",
       "desktop.science.debug.session.draft": "已保留草稿。请在调试器中选择栈帧求值。",
       "desktop.science.debug.session.refresh": "调试结束后将刷新变量。",
+      "desktop.science.debug.session.reserved": "调试器正在使用 R 控制台。暂停后，可选择代码在栈帧中求值。",
+      "desktop.science.debug.session.consoleAction": "R 控制台 · {action}",
       "desktop.science.debug.session.busy": "请先停止调试，再切换或重启 R 会话。",
       "desktop.science.debug.session.adapter": "请启用内置的 R (Posit Ark)，以在当前会话中调试。",
       "desktop.science.debug.session.changed": "原 R 会话正忙或已更改。请选择空闲的会话后重新发起调试。",

@@ -14,6 +14,29 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
+func (a *App) debugSelectionKeys() string {
+	if key := a.debugSelectionKey(); key.Valid() {
+		return shortcuts.Keycaps(key)
+	}
+	return ""
+}
+
+func debugSelectionHint(lang i18n.Language, title, keys string) string {
+	if keys == "" {
+		return title
+	}
+	return i18n.SharedFormat(lang, "desktop.science.rExecution.actionKeys", map[string]string{"action": title, "keys": keys})
+}
+
+// A separate debugger also has an Evaluate Selection action. Make the
+// destination of ordinary execution explicit while its frame is visible.
+func (a *App) debugConsoleRunLabel(p *project, action string) string {
+	if p.science.debugging == nil && a.hasPausedRDebugger(p) {
+		return i18n.SharedFormat(a.language(), "desktop.science.debug.session.consoleAction", map[string]string{"action": action})
+	}
+	return action
+}
+
 type scienceRLabels struct {
 	lang                                              i18n.Language
 	expression, expressionHint, expressionTitle, keys string
@@ -112,9 +135,7 @@ func (a *App) scienceRExecutionBar(c ui.C, p *project, d *document) {
 		keys = ""
 		if shown, ok := a.selectedDebugCode(p); ok && shown.doc == d && shown.inCurrentRSession(p) {
 			selected = shown
-			if key := a.debugSelectionKey(); key.Valid() {
-				keys = shortcuts.Keycaps(key)
-			}
+			keys = a.debugSelectionKeys()
 		}
 	}
 	button := func(mode scienceRunMode, icon gfx.Icon, title, caption, tooltip string) {
@@ -124,12 +145,11 @@ func (a *App) scienceRExecutionBar(c ui.C, p *project, d *document) {
 		if evaluate {
 			on = !p.debug.busyRLocals()
 			icon, title = icons.SquareDashedMousePointer, selected.label(lang)
-			caption, tooltip = title, title
-			if keys != "" {
-				tooltip = i18n.SharedFormat(lang, "desktop.science.rExecution.actionKeys", map[string]string{"action": title, "keys": keys})
-			}
+			caption, tooltip = title, debugSelectionHint(lang, title, keys)
 		} else if p.science.debugging != nil {
-			tooltip = i18n.Shared(lang, "desktop.science.debug.session.busy")
+			tooltip = i18n.Shared(lang, "desktop.science.debug.session.reserved")
+		} else {
+			tooltip = a.debugConsoleRunLabel(p, tooltip)
 		}
 		if preview.targets.Cells && !c.AtLeast(ui.Width(335)) {
 			caption = ""

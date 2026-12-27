@@ -192,6 +192,53 @@ func TestSciencePausedDebuggerReleasedAfterExit(t *testing.T) {
 	}
 }
 
+func TestScienceRunningConsoleReleaseAfterExit(t *testing.T) {
+	for _, name := range []string{"debug", "interrupt", "independent"} {
+		t.Run(name, func(t *testing.T) {
+			h, _ := scienceConsoleHarness(t)
+			a, p := h.app, h.app.project
+			s := prepareScienceInterrupt(t, h)
+			label := h.shared("desktop.science.interrupt")
+			if name == "debug" {
+				s.interrupt = nil
+				s.debugging = pausedConsoleDebugger(t, h)
+				p.debug.state = "running"
+				label = a.text.Debug.Stop
+			} else if s.interrupt == nil {
+				t.Skip("the platform does not expose R interruption")
+			} else if name == "independent" {
+				pausedConsoleDebugger(t, h)
+			}
+			dockNarrowScienceConsole(t, h)
+			h.click(center(scienceConsoleHeaderHits(t, h)[h.shared("desktop.science.panelOptions")].Bounds))
+			if name == "independent" && !a.hasPausedRDebugger(p) {
+				t.Fatal("expected an independent paused frame")
+			}
+			row := h.pageHit(label)
+			at := center(row.Bounds)
+			if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+				t.Fatal(err)
+			}
+			if s.debugging != nil {
+				p.debug.removeSession(s.debugging)
+			}
+			s.debugging, s.interrupt, s.busy = nil, nil, false
+			a.invalidator.Invalidate()
+			h.settle()
+			if restart, ok := h.findPageHit(h.shared("desktop.science.restart")); ok && restart.ID == row.ID {
+				t.Fatal("Restart reused the pressed menu row")
+			}
+			if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+				t.Fatal(err)
+			}
+			h.settle()
+			if len(a.prompts.queue) != 0 || s.client == nil || s.busy || s.interrupting {
+				t.Fatal("releasing a completed operation affected the idle console")
+			}
+		})
+	}
+}
+
 func TestSciencePausedDebuggerWideReleasedAfterExit(t *testing.T) {
 	h := newHarnessWithLanguages(t, &testKernel{Client: core.NewClient()}, []string{"en-US"})
 	h.open(t.TempDir())

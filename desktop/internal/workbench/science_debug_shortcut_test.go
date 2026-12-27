@@ -185,6 +185,83 @@ func TestDebugRCurrentSelectionToolbar(t *testing.T) {
 	}
 }
 
+func TestDebugRCurrentSelectionConsole(t *testing.T) {
+	for _, width := range []string{"wide", "narrow"} {
+		t.Run(width, func(t *testing.T) {
+			h, p, k := deferredDebugInspections(t)
+			a, d, s := h.app, &p.debug, &p.science
+			if err := h.driver.Resize(1440, 900); err != nil {
+				t.Fatal(err)
+			}
+			doc := openDebugRLocalScript(t, h, "selected.R", "localA\nlocalB\n")
+			debugLocalFixture(d)
+			d.section, d.vars.frame = debugSectionConsole, 1
+			s.client = datasession.NewWithArk(p.ctx, p.root, "", nil)
+			t.Cleanup(func() { s.client.Close(); s.client, s.debugging, s.busy = nil, nil, false })
+			a.ensureScienceLayout(p)
+			a.selectScienceTool(p, itemScience)
+			if width == "narrow" {
+				dockNarrowScienceConsole(t, h)
+			}
+			doc.view.SetSelection(0, 6)
+			s.panels.prompt.SetText("keep <- 40")
+			h.redraw()
+			h.settleChain()
+			// Independent debugging keeps the usual R console commands.
+			ordinary := a.scienceSessionButtons(p)
+			run := h.shared("desktop.science.run")
+			if len(ordinary) < 2 || ordinary[0].part != "run-line" || ordinary[0].disabled || ordinary[0].label == run ||
+				ordinary[1].part != "run-file" || ordinary[1].disabled {
+				t.Fatal("an independent frame hid ordinary console commands or left their destination unclear")
+			}
+			s.busy, s.debugging = true, d.activeSession()
+			s.debugging.console = &scienceDebugConsole{client: s.client, generation: s.rGeneration, trust: p.trust.revision}
+			h.redraw()
+			h.settleChain()
+			shown, ok := a.debugMenuSelection(p)
+			if !ok {
+				t.Fatal("missing the paused selection")
+			}
+			label := shown.label(a.language())
+			point := func() gfx.Point {
+				t.Helper()
+				hits := scienceConsoleHeaderHits(t, h)
+				if width == "narrow" {
+					if p.scienceLayout.menu != itemScience {
+						h.click(center(hits[h.shared("desktop.science.panelOptions")].Bounds))
+					}
+					return center(h.popupHit(label))
+				}
+				hit, ok := hits[label]
+				if !ok || hit.Disabled || !hits[h.shared("desktop.science.runFile")].Disabled {
+					t.Fatal("expected frame evaluation only, with whole-file execution disabled")
+				}
+				return center(hit.Bounds)
+			}
+			at := point()
+			if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+				t.Fatal(err)
+			}
+			doc.view.SetSelection(7, 13)
+			a.invalidator.Invalidate()
+			h.settle()
+			if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+				t.Fatal(err)
+			}
+			h.settleChain()
+			if len(k.inspections) != 0 || d.watch.evaluated != nil || d.section != debugSectionConsole {
+				t.Fatal("a held button evaluated the replacement selection")
+			}
+			h.click(point())
+			request := k.request(t, h, "evaluate")
+			if request.Expression != "localB" || request.FrameID == nil || *request.FrameID != 33 ||
+				s.panels.prompt.Text() != "keep <- 40" || d.section != debugSectionThreads {
+				t.Fatalf("wrong frame, expression, or lost console draft: %+v", request)
+			}
+		})
+	}
+}
+
 func TestDebugRCurrentSelectionMenuStalePalette(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)
 	a, d, s := h.app, &p.debug, &p.science
