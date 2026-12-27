@@ -404,6 +404,13 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid, paneWidth float32) {
 		if menu.Item(fieldLabel).Icon(icons.FileText).Keys(ui.Primary|ui.Shift, "c").Disabled(!cell).Clicked() {
 			a.copyMenuText(fieldValue)
 		}
+		if g.slice.on {
+			unavailable := !(gridPreviewRows{g, g.slice.view}).current()
+			if menu.Item(g.sliceCopyLabel()).Icon(icons.TableProperties).
+				Description(i18n.Shared(lang, "desktop.science.grid.copyNamesHint")).Disabled(unavailable).Clicked() {
+				a.copyGridText(g.sliceTSV())
+			}
+		}
 		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.copy")).Icon(icons.ScrollText).Disabled(!selected || g.slice.on).Clicked() {
 			if g.transpose.on {
 				a.copyGridText(g.selectionTSV())

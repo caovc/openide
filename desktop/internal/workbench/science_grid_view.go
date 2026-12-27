@@ -97,7 +97,7 @@ func (a *App) scienceGridPage(c ui.C, g *scienceGrid, busy bool, dispatch func(d
 		ui.Divider(c)
 		if notice := g.sliceNotice(); notice != "" {
 			ui.Row(c.Part("slice-notice")).FillWidth().MinWidth(0).Height(logToolbarHeight).Items(ui.Center).PadX(8).Shrink(0).Children(func() {
-				ui.Text(c, notice).Grow(1).MinWidth(0).Color(a.colors.Subtle)
+				ui.Text(c, notice).Grow(1).MinWidth(0).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
 			})
 		}
 		if notice := g.transposeNotice(); notice != "" {

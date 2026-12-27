@@ -307,7 +307,7 @@ func TestScienceGridLoadedSlicePreview(t *testing.T) {
 	click("desktop.science.grid.slice.preview")
 	paint()
 	sameQuery()
-	if g.slice.on || g.slice.notice != gridSliceNoticeNotLoaded || len(sent) != 0 {
+	if g.slice.on || g.slice.notice != gridSliceNoticeSyntax || len(sent) != 0 {
 		t.Fatalf("a column range was expanded: on %v notice %v cols %v", g.slice.on, g.slice.notice, g.slice.cols)
 	}
 

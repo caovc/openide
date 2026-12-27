@@ -126,7 +126,27 @@ func TestScienceGridPreviewRSession(t *testing.T) {
 		t.Fatal("expected four sorted visits")
 	}
 	g, page := &tab.grid, tab.page
+	// A disjoint selection names positions in the current sorted result.
+	// Filling the bar is local; the user can still revise the field order.
 	g.slice.open = true
+	g.startCells(0, 1, false)
+	g.extendCells(0, 2)
+	g.selected.Add(2)
+	g.selected.Add(3)
+	g.syncGridSelection()
+	h.redraw()
+	h.clickLabeled(h.shared("desktop.science.grid.slice.fill"))
+	h.redraw()
+	if draft := g.slice.draft.Text(); draft != "1,3-4 | 1,2" || g.slice.on || p.science.busy || g.page != page {
+		t.Fatalf("filling %q ran or changed the view", draft)
+	}
+	g.slice.draft.SetText("1,3-4 | 2,1")
+	h.redraw()
+	h.clickLabeled(h.shared("desktop.science.grid.slice.preview"))
+	h.redraw()
+	if tsv, err := g.sliceTSV(); err != nil || tsv != "note\tid\nParis\t4\n\t2\nSeattle\t1" || p.science.busy || g.page != page {
+		t.Fatalf("wrong sorted slice %q, %v", tsv, err)
+	}
 	g.slice.draft.SetText("1-4 | 2,1")
 	h.redraw()
 	h.clickLabeled(h.shared("desktop.science.grid.slice.preview"))

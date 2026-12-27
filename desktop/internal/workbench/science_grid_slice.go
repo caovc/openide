@@ -20,6 +20,9 @@ const (
 	gridSliceNoticeIncomplete
 	gridSliceNoticeNotLoaded
 	gridSliceNoticeNotRun
+	gridSliceNoticeSyntax
+	gridSliceNoticeDuplicate
+	gridSliceNoticeTooMany
 )
 
 // gridSlice is one draft plus an optional preview of cells already on the
@@ -27,21 +30,51 @@ const (
 // them. Scroll is the grid offset from before the preview, so Back can
 // return there. The draft is never sent to a session.
 type gridSlice struct {
-	view     *gridPreviewTable
-	open, on bool
-	notice   gridSliceNotice
-	draft    ui.Field
-	seen     string
-	scroll   float32
-	rows     []int
-	cols     []int
+	view          *gridPreviewTable
+	open, on      bool
+	notice        gridSliceNotice
+	draft         ui.Field
+	seen, applied string
+	scroll        float32
+	rows          []int
+	cols          []int
+}
+
+func (s *gridSlice) unapplied() bool {
+	return s.on && s.draft.Text() != s.applied
+}
+
+func (g *scienceGrid) sliceCopyLabel() string {
+	if g.slice.unapplied() {
+		return i18n.SharedFormat(g.language, "desktop.science.grid.slice.copyPrevious", map[string]string{
+			"rows": strconv.Itoa(len(g.slice.rows)), "columns": strconv.Itoa(len(g.slice.cols)),
+		})
+	}
+	return i18n.Shared(g.language, "desktop.science.grid.slice.copy")
 }
 
 func (g *scienceGrid) sliceNotice() string {
 	if g == nil {
 		return ""
 	}
+	reason := g.sliceIssue()
+	if !g.slice.unapplied() {
+		return reason
+	}
+	if reason == "" {
+		return i18n.Shared(g.language, "desktop.science.grid.slice.pending")
+	}
+	return i18n.SharedFormat(g.language, "desktop.science.grid.slice.previous", map[string]string{"reason": reason})
+}
+
+func (g *scienceGrid) sliceIssue() string {
 	switch g.slice.notice {
+	case gridSliceNoticeSyntax:
+		return i18n.Shared(g.language, "desktop.science.grid.slice.syntax")
+	case gridSliceNoticeDuplicate:
+		return i18n.Shared(g.language, "desktop.science.grid.slice.duplicate")
+	case gridSliceNoticeTooMany:
+		return i18n.SharedFormat(g.language, "desktop.science.grid.slice.tooMany", map[string]string{"limit": strconv.Itoa(gridSliceMax)})
 	case gridSliceNoticeIncomplete:
 		return i18n.Shared(g.language, "desktop.science.grid.cell.incomplete")
 	case gridSliceNoticeNotLoaded:
@@ -55,8 +88,8 @@ func (g *scienceGrid) sliceNotice() string {
 
 func (g *scienceGrid) sliceRangeLabel() string {
 	return i18n.SharedFormat(g.language, "desktop.science.grid.slice.range", map[string]string{
-		"rows":    formatSliceNumbers(g.slice.rows),
-		"columns": formatSliceNumbers(g.slice.cols),
+		"rows":    formatSliceNumbers(g.slice.rows, ", ", "–"),
+		"columns": formatSliceNumbers(g.slice.cols, ", ", "–"),
 	})
 }
 
@@ -68,6 +101,7 @@ func (g *scienceGrid) dismissSlicePreview() {
 	}
 	offset := g.slice.scroll
 	g.slice.on = false
+	g.slice.applied = ""
 	g.slice.view = nil
 	g.slice.rows = nil
 	g.slice.cols = nil
@@ -94,12 +128,18 @@ func (g *scienceGrid) applyLoadedSlice() string {
 		}
 		return "not_loaded"
 	}
-	rows, cols, notice := parseSliceDraft(g.slice.draft.Text())
+	text := g.slice.draft.Text()
+	g.slice.seen = text
+	rows, cols, notice := parseSliceDraft(text)
 	if notice == gridSliceNoticeNone {
 		notice = g.checkLoadedSlice(rows, cols)
 	}
 	if notice != gridSliceNoticeNone {
-		g.dismissSlicePreview()
+		// A failed edit must not discard an intact preview and its cursor.
+		// A source that no longer satisfies the old axes cannot be kept.
+		if g.slice.on && g.checkLoadedSlice(g.slice.rows, g.slice.cols) != gridSliceNoticeNone {
+			g.dismissSlicePreview()
+		}
 		g.slice.notice = notice
 		if notice == gridSliceNoticeNotRun {
 			return "expression_not_run"
@@ -114,6 +154,7 @@ func (g *scienceGrid) applyLoadedSlice() string {
 	// scroll this preview just captured.
 	g.listDrill = gridListDrill{}
 	g.slice.on = true
+	g.slice.applied = text
 	g.slice.view = nil
 	g.slice.notice = gridSliceNoticeNone
 	g.slice.rows = rows
@@ -145,6 +186,45 @@ func (g *scienceGrid) checkLoadedSlice(rows, cols []int) gridSliceNotice {
 		}
 	}
 	return gridSliceNoticeNone
+}
+
+// Copy the applied preview, independent of the current draft and parent
+// selection. The TSV has full display headings and spreadsheet protection.
+func (g *scienceGrid) sliceTSV() (string, error) {
+	if g == nil || !g.slice.on || !(gridPreviewRows{g, g.slice.view}).current() ||
+		g.checkLoadedSlice(g.slice.rows, g.slice.cols) != gridSliceNoticeNone {
+		return "", errScienceResultChanged
+	}
+	prefix := 0
+	if g.includeRowNames() {
+		prefix = 1
+	}
+	record := make([]string, prefix+len(g.slice.cols))
+	empty := make([]bool, len(record))
+	if prefix > 0 {
+		record[0] = "row.names"
+	}
+	for i, col := range g.slice.cols {
+		record[prefix+i] = g.previewFieldTitle(col - g.page.ColumnOffset)
+	}
+	writer := gridCSVText{delimiter: "\t"}
+	writer.record(record, nil, true)
+	for _, abs := range g.slice.rows {
+		row := abs - 1 - g.page.Offset
+		clear(record)
+		clear(empty)
+		if prefix > 0 {
+			record[0] = g.rowName(row)
+		}
+		for i, col := range g.slice.cols {
+			if p := g.raw(row, col-g.page.ColumnOffset); p != nil {
+				record[prefix+i] = *p
+				empty[prefix+i] = *p == ""
+			}
+		}
+		writer.record(record, empty, true)
+	}
+	return strings.TrimSuffix(writer.output.String(), "\n"), nil
 }
 
 func (g *scienceGrid) loadedSliceRow(abs int) (int, bool) {
@@ -224,7 +304,7 @@ func sliceListed(values []int, want int) bool {
 func parseSliceDraft(text string) (rows, cols []int, notice gridSliceNotice) {
 	text = strings.TrimSpace(text)
 	if text == "" {
-		return nil, nil, gridSliceNoticeNotLoaded
+		return nil, nil, gridSliceNoticeSyntax
 	}
 	for _, r := range text {
 		switch {
@@ -236,71 +316,49 @@ func parseSliceDraft(text string) (rows, cols []int, notice gridSliceNotice) {
 	}
 	left, right, ok := strings.Cut(text, "|")
 	if !ok || strings.Contains(right, "|") {
-		return nil, nil, gridSliceNoticeNotLoaded
+		return nil, nil, gridSliceNoticeSyntax
 	}
-	rows, ok = parseSliceRows(strings.TrimSpace(left))
-	if !ok {
-		return nil, nil, gridSliceNoticeNotLoaded
+	rows, notice = parseSliceList(left, true)
+	if notice != gridSliceNoticeNone {
+		return nil, nil, notice
 	}
-	cols, ok = parseSliceColumns(strings.TrimSpace(right))
-	if !ok {
-		return nil, nil, gridSliceNoticeNotLoaded
+	cols, notice = parseSliceList(right, false)
+	if notice != gridSliceNoticeNone {
+		return nil, nil, notice
 	}
 	return rows, cols, gridSliceNoticeNone
 }
 
-func parseSliceRows(text string) ([]int, bool) {
-	if strings.Count(text, "-") == 1 && !strings.Contains(text, ",") {
-		startText, endText, ok := strings.Cut(text, "-")
-		if !ok {
-			return nil, false
+// Ranges apply to rows only. A column list always means exactly the fields
+// written, in that order, without expanding through omitted fields.
+func parseSliceList(text string, ranges bool) ([]int, gridSliceNotice) {
+	var out []int
+	seen := make(map[int]struct{})
+	for part := range strings.SplitSeq(text, ",") {
+		first, last, span := strings.Cut(part, "-")
+		start, ok := parseSliceNumber(first)
+		if !ok || span && !ranges {
+			return nil, gridSliceNoticeSyntax
 		}
-		start, okStart := parseSliceNumber(startText)
-		end, okEnd := parseSliceNumber(endText)
-		if !okStart || !okEnd || end < start || end-start+1 > gridSliceMax {
-			return nil, false
+		end := start
+		if span {
+			end, ok = parseSliceNumber(last)
+			if !ok || end < start {
+				return nil, gridSliceNoticeSyntax
+			}
 		}
-		rows := make([]int, 0, end-start+1)
+		if end-start+1 > gridSliceMax-len(out) {
+			return nil, gridSliceNoticeTooMany
+		}
 		for n := start; n <= end; n++ {
-			rows = append(rows, n)
+			if _, dup := seen[n]; dup {
+				return nil, gridSliceNoticeDuplicate
+			}
+			seen[n] = struct{}{}
+			out = append(out, n)
 		}
-		return rows, true
 	}
-	if strings.Contains(text, "-") {
-		return nil, false
-	}
-	return parseSliceList(text)
-}
-
-func parseSliceColumns(text string) ([]int, bool) {
-	if strings.Contains(text, "-") {
-		return nil, false
-	}
-	return parseSliceList(text)
-}
-
-func parseSliceList(text string) ([]int, bool) {
-	if text == "" || strings.Contains(text, "-") {
-		return nil, false
-	}
-	parts := strings.Split(text, ",")
-	out := make([]int, 0, len(parts))
-	seen := make(map[int]struct{}, len(parts))
-	for _, part := range parts {
-		n, ok := parseSliceNumber(part)
-		if !ok {
-			return nil, false
-		}
-		if _, dup := seen[n]; dup {
-			return nil, false
-		}
-		seen[n] = struct{}{}
-		out = append(out, n)
-	}
-	if len(out) == 0 || len(out) > gridSliceMax {
-		return nil, false
-	}
-	return out, true
+	return out, gridSliceNoticeNone
 }
 
 func parseSliceNumber(text string) (int, bool) {
@@ -315,25 +373,78 @@ func parseSliceNumber(text string) (int, bool) {
 	return n, true
 }
 
-func formatSliceNumbers(values []int) string {
-	if len(values) == 0 {
-		return ""
-	}
-	contiguous := len(values) >= 2
-	for i := 1; i < len(values); i++ {
-		if values[i] != values[i-1]+1 {
-			contiguous = false
-			break
+func formatSliceNumbers(values []int, separator, span string) string {
+	var b strings.Builder
+	for i := 0; i < len(values); {
+		first := values[i]
+		if i > 0 {
+			b.WriteString(separator)
+		}
+		b.WriteString(strconv.Itoa(first))
+		i++
+		for span != "" && i < len(values) && values[i] == values[i-1]+1 {
+			i++
+		}
+		if values[i-1] != first {
+			b.WriteString(span)
+			b.WriteString(strconv.Itoa(values[i-1]))
 		}
 	}
-	if contiguous {
-		return strconv.Itoa(values[0]) + "–" + strconv.Itoa(values[len(values)-1])
+	return b.String()
+}
+
+// Build a draft only on explicit request. Whole rows use the visible
+// fields in display order. For a cell selection keep the captured order,
+// rejecting a field that moved off this page or has since been hidden.
+func (g *scienceGrid) fillSliceDraft() bool {
+	if g == nil || g.page == nil || g.stale || g.page.Stale || g.slice.on || g.transpose.on || g.listDrill.on || g.selected.Len() == 0 || g.selected.Len() > gridSliceMax {
+		return false
 	}
-	parts := make([]string, len(values))
-	for i, value := range values {
-		parts[i] = strconv.Itoa(value)
+	rows := make([]int, 0, g.selected.Len())
+	for i := range g.page.Rows {
+		if g.selected.Has(i) {
+			rows = append(rows, g.page.Offset+i+1)
+		}
 	}
-	return strings.Join(parts, ", ")
+	if len(rows) != g.selected.Len() {
+		return false
+	}
+	first, end := g.cellColumns()
+	whole := g.cells.anchorColumn == 0
+	if whole {
+		end = g.visibleSlots() - 1
+	}
+	if first < 1 || end < first || end-first+1 > gridSliceMax {
+		return false
+	}
+	cols := make([]int, 0, end-first+1)
+	for i := first; i <= end; i++ {
+		local := g.selectedColumn(i)
+		if whole {
+			local = g.dataColumn(i)
+		}
+		if local < 1 || local > len(g.page.Columns) {
+			return false
+		}
+		if !g.columnShown(local) {
+			if whole {
+				continue
+			}
+			return false
+		}
+		cols = append(cols, g.page.ColumnOffset+local)
+	}
+	draft := formatSliceNumbers(rows, ",", "-") + " | " + formatSliceNumbers(cols, ",", "")
+	// Share the parser's bounds and uniqueness checks. Unrepresentable
+	// coordinates must never replace a working draft.
+	rows, cols, notice := parseSliceDraft(draft)
+	if notice != gridSliceNoticeNone || g.checkLoadedSlice(rows, cols) != gridSliceNoticeNone {
+		return false
+	}
+	g.slice.draft.SetText(draft)
+	g.slice.seen = draft
+	g.slice.notice = gridSliceNoticeNone
+	return true
 }
 
 func (a *App) commitSlice(g *scienceGrid) {
@@ -352,8 +463,15 @@ func (a *App) scienceGridSliceBar(c ui.C, g *scienceGrid) {
 		// Editing the draft drops a previous refusal. It does not preview.
 		if text := g.slice.draft.Text(); text != g.slice.seen {
 			g.slice.seen = text
-			if !g.slice.on {
-				g.slice.notice = gridSliceNoticeNone
+			g.slice.notice = gridSliceNoticeNone
+		}
+		if !g.slice.on && !g.transpose.on && !g.listDrill.on {
+			title := i18n.Shared(lang, "desktop.science.grid.slice.fill")
+			hint := i18n.Shared(lang, "desktop.science.grid.slice.fillHint")
+			if _, click := a.iconButtonWithTooltip(c.Part("slice-fill"), title, hint, icons.SquareDashedMousePointer, false, g.selected.Len() == 0 || g.page.Stale); click {
+				if !g.fillSliceDraft() {
+					g.slice.notice = gridSliceNoticeNotLoaded
+				}
 			}
 		}
 		label := i18n.Shared(lang, "desktop.science.grid.slice.input")
