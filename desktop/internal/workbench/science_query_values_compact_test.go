@@ -60,7 +60,7 @@ func checkQueryValuesWidth(t *testing.T, d *app.Driver, lang i18n.Language, widt
 	}
 	only := i18n.SharedFormat(lang, "desktop.scienceQuery.values.selected", map[string]string{"count": "100", "limit": "100"})
 	check(label("desktop.scienceQuery.values.find"), label("desktop.scienceQuery.values.search"))
-	check(only, label("desktop.scienceQuery.values.selectAll"))
+	check(only, label("desktop.scienceQuery.values.deselectShown"))
 	check(label("ui.clear"), label("ui.cancel"), label("desktop.scienceQuery.values.use"))
 	queryValuesStatus(t, d, i18n.SharedFormat(lang, "desktop.scienceQuery.values.full", map[string]string{"limit": "100"}))
 }
@@ -74,6 +74,11 @@ func TestScienceQueryValuesCompact(t *testing.T) {
 		}
 		g := &f.tab.grid
 		click := func(key string) { t.Helper(); analysisClick(t, d, i18n.Shared(lang, key)) }
+		click("desktop.scienceQuery.values.deselectShown")
+		if len(g.values.selected) != 0 || !gridScrollHit(t, d, i18n.Shared(lang, "desktop.scienceQuery.values.use")).Disabled {
+			t.Fatal("empty result remained applicable after deselecting all shown values")
+		}
+		click("desktop.scienceQuery.values.selectAll")
 		click("ui.clear")
 		if len(g.values.selected) != 0 {
 			t.Fatal("compact clear did not empty the draft")

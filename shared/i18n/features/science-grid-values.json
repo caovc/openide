@@ -23,6 +23,13 @@
       ]
     },
     {
+      "id": "desktop.scienceQuery.values.deselectShown",
+      "description": "Remove only selected entries from the current submitted results and preserve earlier selections outside the list.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
       "id": "desktop.scienceQuery.values.selected",
       "description": "Selected only ({count}/{limit})",
       "platforms": [
@@ -97,6 +104,7 @@
       "desktop.scienceQuery.values.find": "Search the whole column",
       "desktop.scienceQuery.values.search": "Search",
       "desktop.scienceQuery.values.selectAll": "Select shown",
+      "desktop.scienceQuery.values.deselectShown": "Deselect shown",
       "desktop.scienceQuery.values.selected": "Selected only ({count}/{limit})",
       "desktop.scienceQuery.values.scope": "Distinct values shown · {count}. Other filters still apply. Missing values are excluded.",
       "desktop.scienceQuery.values.more": "Values shown · {count}. Narrow your search to find omitted values.",
@@ -110,6 +118,7 @@
       "desktop.scienceQuery.values.find": "搜索整列",
       "desktop.scienceQuery.values.search": "搜索",
       "desktop.scienceQuery.values.selectAll": "全选可见值",
+      "desktop.scienceQuery.values.deselectShown": "取消勾选可见值",
       "desktop.scienceQuery.values.selected": "仅看已选（{count}/{limit}）",
       "desktop.scienceQuery.values.scope": "显示 {count} 个不同值，沿用其他列已应用的筛选条件，不包含缺失值。",
       "desktop.scienceQuery.values.more": "显示 {count} 个值，部分值已省略。可缩小搜索范围查找其他值。",

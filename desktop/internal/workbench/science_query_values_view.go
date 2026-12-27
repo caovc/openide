@@ -54,14 +54,21 @@ func (a *App) scienceQueryValuesPage(c ui.C, g *scienceGrid, busy bool, send fun
 					v.list = ui.ListState{}
 				}
 				ui.Spacer(c)
-				all := i18n.Shared(lang, "desktop.scienceQuery.values.selectAll")
-				button := ui.Button(c.Part("select-shown"), all).Small().Ghost().
-					Disabled(v.selectedOnly || v.submitted != v.search || len(v.matches) == 0 || len(v.selected) >= queryMaxValues)
+				remove, enabled := v.shownAction()
+				action, icon := i18n.Shared(lang, "desktop.scienceQuery.values.selectAll"), icons.ListChecks
+				if remove {
+					action, icon = i18n.Shared(lang, "desktop.scienceQuery.values.deselectShown"), icons.SquareSlash
+				}
+				button := ui.Button(c.Part("select-shown"), action).Small().Ghost().Disabled(!enabled)
 				if compact {
-					button.Icon(icons.ListChecks).IconOnly().Size(28, 28).Tooltip(all)
+					button.Icon(icon).IconOnly().Size(28, 28).Tooltip(action)
 				}
 				if button.Clicked() {
-					v.selectShown()
+					if remove {
+						v.deselectShown()
+					} else {
+						v.selectShown()
+					}
 				}
 			})
 			ui.Divider(c)

@@ -156,6 +156,36 @@ func (v *scienceQueryValues) toggle(value string) {
 	}
 }
 
+// The bulk action always refers to this submitted result, never to the
+// selections from earlier searches. At the cap a partially checked list
+// can still release its checked values, without discarding hidden picks.
+func (v *scienceQueryValues) shownAction() (remove, enabled bool) {
+	if v.selectedOnly || v.token != 0 || v.failed || v.submitted != v.search || len(v.matches) == 0 {
+		return false, false
+	}
+	full := len(v.selected) >= queryMaxValues
+	if !full && len(v.selected) < len(v.matches) {
+		return false, true
+	}
+	checked := 0
+	for _, value := range v.matches {
+		if v.picked(value) {
+			checked++
+		}
+	}
+	remove = checked > 0 && (full || checked == len(v.matches))
+	return remove, remove || !full
+}
+
+func (v *scienceQueryValues) deselectShown() {
+	shown := make(map[string]bool, len(v.matches))
+	for _, value := range v.matches {
+		shown[value] = true
+	}
+	v.selected = slices.DeleteFunc(v.selected, func(value string) bool { return shown[value] })
+	v.picks = nil
+}
+
 func (v *scienceQueryValues) selectShown() {
 	free := queryMaxValues - len(v.selected)
 	if free <= 0 {

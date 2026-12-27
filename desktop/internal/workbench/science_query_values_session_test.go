@@ -100,6 +100,12 @@ func TestScienceQueryValuesRSession(t *testing.T) {
 	h.sendNamed("1")
 	only("99")
 	h.sendNamed("120")
+	before := slices.Clone(g.values.selected[:99])
+	selectControl("desktop.scienceQuery.values.deselectShown")
+	if !slices.Equal(g.values.selected, before) || g.values.picked("120") || tab.page.Total != 1 || g.request.Filters[0].Values[0] != "1" {
+		t.Fatal("deselecting the searched id changed earlier selections or the source table")
+	}
+	selectControl("desktop.scienceQuery.values.selectAll")
 	selectControl("desktop.scienceQuery.values.use")
 	if len(g.filters[0].Values) != 100 || tab.page.Total != 1 {
 		t.Fatal("inner confirmation changed the table or lost a selection")
