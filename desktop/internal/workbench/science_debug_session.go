@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/caovc/openide/desktop/internal/core"
@@ -91,6 +92,25 @@ func (a *App) validDebugConsoleStart(p *project, start debugStart) bool {
 		p.debug.failure = i18n.Shared(a.language(), "desktop.science.debug.session.changed")
 	}
 	return false
+}
+
+// A live console can change between menu activation and the adapter's
+// final identity check. Describe recovery without exposing transport detail.
+// Standalone and child adapter failures keep their own diagnostics.
+func (a *App) debugSessionFailureText(session *debugSession, err error) string {
+	if session.console != nil {
+		switch {
+		case errors.Is(err, datasession.ErrArkDebugFailed):
+			return i18n.Shared(a.language(), "desktop.science.debug.session.cleanup")
+		case errors.Is(err, datasession.ErrArkDebugQueueFull):
+			return i18n.Shared(a.language(), "desktop.science.debug.session.pendingLimit")
+		case errors.Is(err, datasession.ErrArkDebugBusy):
+			return i18n.Shared(a.language(), "desktop.science.debug.session.changed")
+		case errors.Is(err, datasession.ErrUnavailable):
+			return i18n.Shared(a.language(), "desktop.science.debug.session.unavailable")
+		}
+	}
+	return a.debugFailureText(err)
 }
 
 // Core still owns DAP framing, replies and breakpoint state. The desktop

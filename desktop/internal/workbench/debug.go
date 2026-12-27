@@ -1302,7 +1302,7 @@ func (a *App) finishDebugError(p *project, session *debugSession, err error) {
 		a.endDebugSession(p, session)
 		return
 	}
-	message := a.debugFailureText(err)
+	message := a.debugSessionFailureText(session, err)
 	a.operationFailed("debug", err)
 	a.endDebugSession(p, session)
 	p.debug.failure = message
