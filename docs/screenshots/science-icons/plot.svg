@@ -140,4 +140,20 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <text x="68" y="59" font-size="12" font-weight="600" fill="#1e293b">用浏览器打开交互结果</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">PLOT-15</text>
   </g>
+  <g transform="translate(444 220)" data-icon="Copy">
+    <title>PLOT-16 · 复制图表为图片</title>
+    <desc>把当前图表的原始 PNG 复制到系统剪贴板。缩放只影响显示，不改变复制分辨率。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 8 C21.1046 8 22 8.89543 22 10 L22 20 C22 21.1046 21.1046 22 20 22 L10 22 C8.89543 22 8 21.1046 8 20 L8 10 C8 8.89543 8.89543 8 10 8 Z M4 16 C2.9 16 2 15.1 2 14 L2 4 C2 2.9 2.9 2 4 2 L14 2 C15.1 2 16 2.9 16 4"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">复制图表为图片</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">PLOT-16</text>
+  </g>
+  <g transform="translate(588 220)" data-icon="FileCode">
+    <title>PLOT-17 · 转到绘图源码</title>
+    <desc>定位生成此图的脚本与行号。只有记录了来源的图表才提供此入口。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M10 12.5 L8 15 L10 17.5 M14 12.5 L16 15 L14 17.5 M14 2 L14 6 C14 7.10457 14.8954 8 16 8 L20 8 M15 2 L6 2 C4.89543 2 4 2.89543 4 4 L4 20 C4 21.1046 4.89543 22 6 22 L18 22 C19.1046 22 20 21.1046 20 20 L20 7 Z"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">转到绘图源码</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">PLOT-17</text>
+  </g>
 </svg>

@@ -22,6 +22,7 @@ type scienceViewers struct {
 	plotSources                   []*datasession.PlotSource
 	plotLookup                    *datasession.PlotSource
 	plotIndex                     int
+	plotSelection                 uint32
 	plotCanvas, plotLoading       *imageCanvas
 	plotDigest                    [sha256.Size]byte
 	plotPNG                       []byte
@@ -71,6 +72,9 @@ func (v *scienceViewers) close() {
 }
 
 func (v *scienceViewers) selectPlot(index int) {
+	// The index and even the path can be reused when new output arrives
+	// or the user switches sessions. A held toolbar button must then expire.
+	v.plotSelection = sciencePlotVersion.Add(1)
 	v.plotLookup = nil
 	v.plotIndex, v.plotCanvas = index, nil
 	v.plotDigest = [sha256.Size]byte{}
@@ -112,8 +116,7 @@ func (v *scienceViewers) addPlots(paths []string, source *datasession.PlotSource
 	v.selectPlot(len(v.plotPaths) - 1)
 }
 
-// Give the plot canvas its own texture ("Plot") and advance its version
-// even across restarts.
+// Allocate plot selections and texture revisions across session restarts.
 var sciencePlotVersion atomic.Uint32
 
 func (a *App) sciencePlotCanvas(p *project, path string) *imageCanvas {

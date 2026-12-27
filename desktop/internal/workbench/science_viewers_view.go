@@ -148,15 +148,16 @@ func (a *App) scienceViewerHistory(c ui.C, p *project, widgets, showPosition, sh
 func (a *App) sciencePlotToolbar(c ui.C, p *project, path string, canvas *imageCanvas) {
 	v, lang := &p.science.scienceViewers, a.language()
 	ready := canvas != nil && canvas.state == canvasReady
-	ui.Row(c.Part("toolbar")).Height(34).FillWidth().Shrink(0).Items(ui.Center).PadX(6).Gap(2).Background(a.colors.Panel).Children(func() {
+	ui.Row(c.Part("toolbar").KeyInt(int(v.plotSelection))).Height(34).FillWidth().Shrink(0).Items(ui.Center).PadX(6).Gap(2).Background(a.colors.Panel).Children(func() {
 		source := v.selectedPlotSource(path)
-		wide := c.AtLeast(ui.Width(352)) || source == nil && c.AtLeast(ui.Width(320))
-		position := c.AtLeast(ui.Width(452)) || source == nil && c.AtLeast(ui.Width(420))
-		a.scienceViewerHistory(c, p, false, position || !wide && c.AtLeast(ui.Width(246)), true)
+		wide := c.AtLeast(ui.Width(380)) || source == nil && c.AtLeast(ui.Width(348))
+		position := c.AtLeast(ui.Width(480)) || source == nil && c.AtLeast(ui.Width(448))
+		a.scienceViewerHistory(c, p, false, position || !wide && c.AtLeast(ui.Width(274)), c.AtLeast(ui.Width(174)))
 		ui.Spacer(c)
 		if wide && ready {
 			a.viewerZoom(c, canvas.zoom(), canvas.zoomTo)
 		}
+		a.sciencePlotCopyButton(c.Part("copy"), p, canvas)
 		a.sciencePlotExportMenu(c.Part("export"), p, path, ready)
 		edit := i18n.Shared(lang, "desktop.science.openPlot")
 		remove := i18n.Shared(lang, "desktop.science.viewer.removePlot")

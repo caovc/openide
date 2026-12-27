@@ -12,9 +12,27 @@ import (
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
+
+// Use the PNG captured when the displayed bitmap was decoded. The session
+// may have replaced its file, and zooming must not reduce the resolution.
+func (a *App) sciencePlotCopyButton(c ui.C, p *project, canvas *imageCanvas) {
+	v, lang := &p.science.scienceViewers, a.language()
+	ready := canvas != nil && canvas == v.plotCanvas && canvas.state == canvasReady && len(v.plotPNG) != 0
+	if !a.viewerIconButtonDisabled(c, i18n.Shared(lang, "desktop.science.viewer.copyPlot"), icons.Copy, !ready) || !ready {
+		return
+	}
+	a.performed("science.copyPlot", surfaceButton)
+	if err := app.SetClipboardImage(v.plotPNG); err != nil {
+		a.operationFailed("clipboard_copy", err)
+		a.notifyError(i18n.SharedFormat(lang, "desktop.files.copyFailed", map[string]string{"reason": treeErrorReason(err)}))
+		return
+	}
+	a.notifySuccess(i18n.Shared(lang, "desktop.science.viewer.plotCopied"))
+}
 
 func (a *App) sciencePlotExportMenu(c ui.C, p *project, source string, ready bool) {
 	s, lang := &p.science, a.language()

@@ -219,8 +219,7 @@ func (a *App) runScienceAgent(p *project, c *scienceAgentCall) {
 			return
 		}
 		if s.plotIndex != c.index-1 {
-			s.plotIndex = c.index - 1
-			s.plotCanvas = nil
+			s.selectPlot(c.index - 1)
 		}
 		a.selectScienceTool(p, itemSciencePlots)
 		if !a.chrome.isOpen(catalogIndex[itemSciencePlots]) {

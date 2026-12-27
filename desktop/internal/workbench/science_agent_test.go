@@ -167,7 +167,7 @@ func TestScienceAgentRSession(t *testing.T) {
 		t.Helper()
 		return string(allowScienceTool(t, h, target, tool, args))
 	}
-	got := run("r_execute", `{"code":"grid <- data.frame(n=1:4); big <- data.frame(x=rep(strrep('z',3000),100)); print(sum(grid$n)); plot(grid$n)"}`)
+	got := run("r_execute", `{"code":"grid <- data.frame(n=1:4); big <- data.frame(x=rep(strrep('z',3000),100)); print(sum(grid$n)); plot(grid$n); plot(-grid$n)"}`)
 	client := s.client
 	if client == nil || !strings.Contains(got, "[1] 10") || len(s.plotPaths) == 0 || strings.Contains(got, p.root) {
 		t.Fatalf("unexpected execution result %s", got)
@@ -182,9 +182,16 @@ func TestScienceAgentRSession(t *testing.T) {
 	if p.scienceProfile() != &integrations.R || !h.app.chrome.isOpen(catalogIndex[itemSciencePlots]) || s.client != client {
 		t.Fatal("approved plot request did not reveal the R plot in the same session")
 	}
+	before := s.plotSelection
+	if len(s.plotPaths) != 2 || s.plotIndex != 1 {
+		t.Fatalf("expected two plots and the latest one selected, got %d plots at %d", len(s.plotPaths), s.plotIndex)
+	}
 	p.scienceLayout.expanded = itemScience
-	if got := run("r_plot", "{}"); !strings.Contains(got, `"shown":true`) || p.scienceLayout.expanded != itemSciencePlots {
+	if got := run("r_plot", `{"index":1}`); !strings.Contains(got, `"shown":true`) || p.scienceLayout.expanded != itemSciencePlots {
 		t.Fatal("an expanded console obscured an approved plot")
+	}
+	if s.plotIndex != 0 || s.plotSelection == before {
+		t.Fatal("switching plots through the agent kept the previous toolbar target")
 	}
 	p.scienceLayout.expanded = ""
 	if got := run("r_objects", "{}"); !strings.Contains(got, `"name":"grid"`) {

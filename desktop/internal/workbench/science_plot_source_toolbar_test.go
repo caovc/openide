@@ -46,7 +46,7 @@ func sciencePlotSourceToolbarHit(t *testing.T, driver *app.Driver, label string)
 }
 
 func TestSciencePlotSourceToolbar(t *testing.T) {
-	for _, width := range []int{202, 320, 352, 452} {
+	for _, width := range []int{154, 174, 202, 274, 320, 352, 379, 380, 452, 480} {
 		a, page := sciencePlotSourcePage(i18n.English, width)
 		driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 780, Height: 420}), nil)
 		if err != nil {
@@ -64,7 +64,11 @@ func TestSciencePlotSourceToolbar(t *testing.T) {
 			}
 			return hit
 		}
-		if width < 352 {
+		copy := sciencePlotSourceToolbarHit(t, driver, i18n.Shared(a.language(), "desktop.science.viewer.copyPlot"))
+		if !copy.Disabled || copy.Bounds.Width < 14 || copy.Bounds.X < 0 || copy.Bounds.Right() > float32(width) {
+			t.Fatalf("copy without a loaded PNG at width %d: %+v", width, copy)
+		}
+		if width < 380 {
 			more := find(i18n.Shared(a.language(), "desktop.science.viewer.more"))
 			at := center(more.Bounds)
 			if err := driver.Click(at.X, at.Y); err != nil {

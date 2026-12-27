@@ -331,6 +331,8 @@ icon_examples <- list(
 | PLOT-13 | 外部浏览器 | `ExternalLink` | 在系统浏览器打开当前组件。R 网页组件使用临时本机地址，清除记录或停止会话后失效。 |
 | PLOT-14 | 回看交互结果 | `AppWindow` | 从 Notebook 单元格或 R Markdown、Quarto 代码块历史重新打开对应结果。若来自其他会话，提示将切换到哪个会话。 |
 | PLOT-15 | 用浏览器打开交互结果 | `ExternalLink` | 在系统浏览器打开当前会话中对应单元格或代码块的 HTML 组件，无需重新执行。 |
+| PLOT-16 | 复制图表为图片 | `Copy` | 把当前图表的原始 PNG 复制到系统剪贴板。缩放只影响显示，不改变复制分辨率。 |
+| PLOT-17 | 转到绘图源码 | `FileCode` | 定位生成此图的脚本与行号。只有记录了来源的图表才提供此入口。 |
 
 [图表和网页](../../desktop/internal/workbench/science_viewers_view.go) · [导出](../../desktop/internal/workbench/science_plot_export.go)
 

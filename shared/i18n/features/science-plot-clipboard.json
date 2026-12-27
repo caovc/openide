@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.viewer.copyPlot",
+      "description": "Copies the displayed plot at its original pixel dimensions to the clipboard.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.plotCopied",
+      "description": "Confirmation after the system clipboard accepts the plot.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.viewer.copyPlot": "Copy plot as image",
+      "desktop.science.viewer.plotCopied": "Plot copied to clipboard"
+    },
+    "zh-CN": {
+      "desktop.science.viewer.copyPlot": "复制图表为图片",
+      "desktop.science.viewer.plotCopied": "图表已复制到剪贴板"
+    }
+  }
+}

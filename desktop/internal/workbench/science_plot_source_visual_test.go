@@ -29,8 +29,9 @@ func TestVisualSciencePlotSource(t *testing.T) {
 	}{
 		{"narrow-en", i18n.English, 212, 350},
 		{"narrow-zh", i18n.Chinese, 226, 350},
-		{"wide-en", i18n.English, 452, 52},
-		{"wide-zh", i18n.Chinese, 352, 52},
+		{"medium-zh", i18n.Chinese, 352, 350},
+		{"wide-en", i18n.English, 480, 52},
+		{"wide-zh", i18n.Chinese, 380, 52},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, page := sciencePlotSourcePage(tc.lang, tc.width)
@@ -47,7 +48,7 @@ func TestVisualSciencePlotSource(t *testing.T) {
 				}
 			}
 			must(driver.Pump())
-			if tc.width < 352 {
+			if tc.width < 380 {
 				at := center(sciencePlotSourceToolbarHit(t, driver, i18n.Shared(a.language(), "desktop.science.viewer.more")).Bounds)
 				must(driver.Click(at.X, at.Y))
 				must(driver.Pump())
