@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/headless"
@@ -104,6 +105,13 @@ func TestVisualScienceGridAnalysis(t *testing.T) {
 				g.startCells(5, 2, true)
 				shot("scale-frozen")
 			}
+			f.tab.receivePage(scoreTable([]int{0, 2, 4}, 8, 20, []datasession.Filter{{Column: 1, Op: "eq", Value: "A"}}))
+			g.acceptArrivedPage(f.tab, tc.lang)
+			analysisPaint(t, d)
+			f.inspectColumn(t, d, "group")
+			f.reply(t, d, constantMatchReply)
+			showAnalysisMatches(t, d, g)
+			shot("constant")
 		})
 	}
 }

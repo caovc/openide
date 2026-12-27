@@ -237,6 +237,9 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 			case p.mode == gridProfileCounts:
 				note(i18n.Shared(lang, "desktop.science.grid.profile.countsOnly"))
 			case p.valid > 0:
+				if hint := p.scopeConstantHint(lang); hint != "" {
+					note(hint)
+				}
 				if p.mode == gridProfileNumbers {
 					if p.remote == nil || p.remote.hasMean && p.remote.hasRange {
 						a.gridProfileMetrics(c, p, lang)

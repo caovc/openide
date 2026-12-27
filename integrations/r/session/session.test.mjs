@@ -10593,6 +10593,9 @@ test("column profiles bin exact source values and report positions independently
   assert.equal(all.columnProfile.outside, 1);
   assert.deepEqual(all.columnProfile.outsideRows, [14]);
   assert.deepEqual(constant.columnProfile.histogram, [{lower:0.5, upper:0.5, count:4}]);
+  assert.equal(constant.columnProfile.distinct, 1);
+  // A single bin can span adjacent doubles, even if JSON rounds both to 1.
+  assert.equal(close.columnProfile.distinct, undefined);
   assert.deepEqual(edges.columnProfile.histogram, [0,1,2,3,4].map(i => ({lower:i, upper:i+1, count:i===4 ? 2 : 1})));
   assert.equal(edges.columnProfile.excluded, 2);
   assert.equal(edges.columnProfile.missing, 2);

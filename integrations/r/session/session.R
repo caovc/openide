@@ -2592,6 +2592,9 @@ local({
       outside <- which(finite & (values < lower | values > upper), useNames = FALSE)
       result$outside <- length(outside)
       if (length(outside)) result$outsideRows <- I(if (is.null(selected)) outside else selected[outside])
+      # Older jsonlite versions can serialize adjacent doubles as the same
+      # endpoint. Confirm a single finite value before encoding the reply.
+      if (result$excluded == 0L && result$minimum == result$maximum) result$distinct <- 1L
       result$histogram <- profile_histogram(kept, result$minimum, result$maximum)
     }
     result

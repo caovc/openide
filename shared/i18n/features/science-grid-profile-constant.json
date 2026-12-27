@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.profileConstant.matches",
+      "description": "A complete R column profile finds one value among rows that match the query",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profileConstant.matchesPresent",
+      "description": "A complete R column profile finds one value plus missing observations among matches",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profileConstant.source",
+      "description": "A complete R source column profile finds one value",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profileConstant.sourcePresent",
+      "description": "A complete R source column profile finds one value plus missing observations",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.profileConstant.matches": "All matches have the same value.",
+      "desktop.science.grid.profileConstant.matchesPresent": "All non-missing matches have the same value.",
+      "desktop.science.grid.profileConstant.source": "The whole source column has one value.",
+      "desktop.science.grid.profileConstant.sourcePresent": "Non-missing source values are identical."
+    },
+    "zh-CN": {
+      "desktop.science.grid.profileConstant.matches": "匹配行的值全部相同。",
+      "desktop.science.grid.profileConstant.matchesPresent": "匹配行中的非缺失值相同。",
+      "desktop.science.grid.profileConstant.source": "源表整列的值全部相同。",
+      "desktop.science.grid.profileConstant.sourcePresent": "源表该列的非缺失值相同。"
+    }
+  }
+}

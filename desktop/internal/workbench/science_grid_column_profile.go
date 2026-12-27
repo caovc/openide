@@ -198,6 +198,9 @@ func (m *gridMatchedProfile) accept(g *scienceGrid, req datasession.Request, rep
 	switch m.mode {
 	case gridProfileNumbers:
 		m.histogram(got.Histogram)
+		if got.Distinct != nil && *got.Distinct == 1 {
+			m.distinct = 1
+		}
 	case gridProfileValues:
 		m.frequencies(got)
 	}
@@ -311,6 +314,47 @@ func (a *App) receiveScienceColumnProfile(p *project, tab *scienceTableTab, req 
 	if m.failed {
 		a.operationFailed("grid_column_profile", errGridProfileRead)
 	}
+}
+
+// Compare full R summaries only. The loaded window may be constant while
+// later rows are not. Missing-only scopes have their own message. A single
+// bar alone proves nothing: adjacent doubles can share one histogram bin.
+func (p *gridProfileView) scopeConstantHint(lang i18n.Language) string {
+	m := p.remote
+	if m == nil || p.gridColumnProfile != &m.gridColumnProfile || p.scope == gridProfileScopeLoaded ||
+		!m.answered || m.truncated || m.failed || m.nested || !m.hasCounts || m.excluded != 0 || m.valid < 1 || m.valid != m.rows-m.missing ||
+		len(m.bins) != 1 || m.bins[0].count != m.valid || m.bins[0].truncated {
+		return ""
+	}
+	switch m.mode {
+	case gridProfileNumbers:
+		if m.distinct != 1 || !m.hasRange || m.minimum != m.maximum {
+			return ""
+		}
+	case gridProfileValues:
+		// For timestamps, durations and custom classes the displayed
+		// strings can coincide even when the underlying values differ.
+		if m.distinct != 1 {
+			return ""
+		}
+		switch p.field.Type {
+		case "character", "logical", "factor", "ordered":
+		default:
+			return ""
+		}
+	default:
+		return ""
+	}
+	if p.scope == gridProfileScopeMatches {
+		if m.missing > 0 {
+			return i18n.Shared(lang, "desktop.science.grid.profileConstant.matchesPresent")
+		}
+		return i18n.Shared(lang, "desktop.science.grid.profileConstant.matches")
+	}
+	if m.missing > 0 {
+		return i18n.Shared(lang, "desktop.science.grid.profileConstant.sourcePresent")
+	}
+	return i18n.Shared(lang, "desktop.science.grid.profileConstant.source")
 }
 
 func (a *App) gridColumnProfileSummary(c ui.C, g *scienceGrid) {
