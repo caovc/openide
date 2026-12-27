@@ -141,7 +141,8 @@ type fileTree struct {
 	expandReadsLeft int
 	refreshing      bool
 	// optionsOpen says the menu of the header's view options is open.
-	optionsOpen bool
+	optionsOpen  bool
+	optionsShown int // number of inline commands when the menu was opened
 	// prompt is the open New File, New Directory or Rename dialog of a row
 	// (see filetree_menu.go). promptSeq identifies each submitted create request so
 	// a late response cannot mutate a closed or reopened dialog.

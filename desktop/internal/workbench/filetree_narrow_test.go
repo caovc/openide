@@ -72,3 +72,44 @@ func TestProjectTreeNarrowActions(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectTreeMenuResize(t *testing.T) {
+	for _, keyboard := range []bool{false, true} {
+		name := "pointer"
+		if keyboard {
+			name = "keyboard"
+		}
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			writeTreeFiles(t, root, "src/model.R")
+			h := newHarness(t, &testKernel{Client: core.NewClient()})
+			p := h.openTree(t, root)
+			compact := h.app.compactFolders()
+			h.app.layout.left = 176
+			h.redraw()
+			h.settleChain()
+			h.click(center(h.treeAction(treeActionOptions).Bounds))
+			at := center(h.popupHit(treeActionLabel(h, treeActionRefresh)))
+			if keyboard {
+				h.key(gfx.KeyDown)
+			} else if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+				t.Fatal(err)
+			}
+			h.app.layout.left = 208
+			h.redraw()
+			h.settleChain()
+			if p.tree.optionsOpen || h.hasPopupItem(treeActionLabel(h, treeActionExpand)) {
+				t.Fatal("menu retained the selection when its first command changed")
+			}
+			if keyboard {
+				h.key(gfx.KeyEnter)
+			} else if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+				t.Fatal(err)
+			}
+			h.settleChain()
+			if n := p.tree.find("src"); n == nil || n.expanded || compact != h.app.compactFolders() {
+				t.Fatal("resizing retargeted the pressed menu item")
+			}
+		})
+	}
+}

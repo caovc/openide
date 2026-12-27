@@ -91,9 +91,15 @@ func (a *App) projectTreeActions(c ui.C, p *project) {
 				})
 			}
 		}
+		// Popup positions are reused across layout changes. Dismiss the menu
+		// before a held click or Enter could choose a different command.
+		if t.optionsOpen && t.optionsShown != shown {
+			t.optionsOpen = false
+		}
 		options, hit := a.toolIconButton(c.Part("options"), i18n.Shared(language, "desktop.files.viewOptions"), icons.Ellipsis, t.optionsOpen, false)
 		if hit {
 			t.optionsOpen = !t.optionsOpen
+			t.optionsShown = shown
 		}
 		ui.Menu(c, options, &t.optionsOpen, func(menu *ui.MenuItems) {
 			if shown < len(actions) {
