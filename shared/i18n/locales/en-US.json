@@ -10895,7 +10895,7 @@
     "desktop.marketplace.installFromFile": "Install from file…",
     "desktop.marketplace.packageFilter": "Plugin package",
     "desktop.debug.breakpoint.functionName": "Method or function",
-    "desktop.debug.breakpoint.functionPlaceholder": "For example example.Main.run",
+    "desktop.debug.breakpoint.functionPlaceholder": "For example, calculateTotal",
     "desktop.debug.breakpoint.addFunction": "Add",
     "desktop.debug.breakpoint.functionRow": "ƒ {name}",
     "desktop.debug.breakpoint.removeFunction": "Remove method breakpoint",

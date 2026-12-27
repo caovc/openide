@@ -10,12 +10,16 @@ import (
 	appupdate "github.com/vivaui/viva/update"
 )
 
+func (adapter debugAdapter) isPackagedArk() bool {
+	d := adapter.Declaration
+	return adapter.PluginID == scienceArkID && d.AdapterID == integrations.R.DebugAdapterID &&
+		d.Transport == "stdio" && d.LaunchKind == pluginhost.LaunchPackaged
+}
+
 // The first adapter that can answer exceptionInfo also removes this
 // host-only opt-in from the environment passed to the R interpreter.
 func (adapter debugAdapter) supportsArkConditionInfo() bool {
-	d := adapter.Declaration
-	if adapter.PluginID != scienceArkID || d.AdapterID != integrations.R.DebugAdapterID ||
-		d.Transport != "stdio" || d.LaunchKind != pluginhost.LaunchPackaged {
+	if !adapter.isPackagedArk() {
 		return false
 	}
 	order, err := appupdate.Compare(adapter.Version, "0.2.11")

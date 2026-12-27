@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
 )
 
@@ -44,6 +45,9 @@ probe()
 			hit, ok := h.findPageHit(errors)
 			return p.panels.breakpointsOpen && ok && !hit.Disabled && hit.Checked != enabled && hit.Hint == h.shared("desktop.science.debug.errorHint") && h.shows(note)
 		})
+		if !h.shows(h.shared("desktop.science.debug.functionLine")) || h.showsControl(a.text.Debug.Breakpoint.FunctionName) {
+			t.Fatal("the selected Ark adapter offered an unsupported function breakpoint")
+		}
 		clickPausedDebugControl(t, h, errors)
 		wait("the explicit next-run choice", func() bool {
 			return h.pageHit(errors).Checked == enabled && d.savedExceptions[d.exceptions.owner].enabled["error"] == enabled
@@ -60,6 +64,9 @@ probe()
 		wait("the settings dialog to close", func() bool { return !p.panels.breakpointsOpen })
 	}
 	configure(true)
+	// A saved function name from another adapter must not send Ark an
+	// unsupported command or prevent the rerun pausing at the error.
+	d.functionBreakpoints = []core.DebugFunctionBreakpoint{{Name: "calculateTotal", Enabled: true}}
 	second := d.generation
 	a.rerunDebug(p)
 	wait("the error on rerun", func() bool {
@@ -72,6 +79,9 @@ probe()
 		t.Fatal("continued error did not propagate")
 	}
 	configure(false)
+	if len(d.functionBreakpoints) != 1 || d.functionBreakpoints[0].Name != "calculateTotal" {
+		t.Fatal("R debugging discarded a stored function breakpoint")
+	}
 	last := d.generation
 	a.rerunDebug(p)
 	complete(last)

@@ -465,7 +465,10 @@ func (a *App) beginDebug(p *project, start debugStart) {
 	} else if declared, ok := core.DeclaredSteppingFilters(adapter.Declaration.Features, adapter.Declaration.Defaults); ok {
 		hideFiltered = declared.HideFilteredStackFrames
 	}
-	functionBreakpoints := slices.Clone(p.debug.functionBreakpoints)
+	var functionBreakpoints []core.DebugFunctionBreakpoint
+	if !adapter.isPackagedArk() {
+		functionBreakpoints = slices.Clone(p.debug.functionBreakpoints)
+	}
 	breakpoints := make(map[string][]debugBreakpoint, len(p.debug.breakpoints))
 	for path, lines := range p.debug.breakpoints {
 		breakpoints[path] = append([]debugBreakpoint(nil), lines...)

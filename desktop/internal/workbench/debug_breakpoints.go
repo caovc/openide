@@ -10,6 +10,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -184,9 +185,21 @@ func (a *App) debugBreakpointEditor(c ui.C, p *project) {
 	}
 }
 
+// Ark rejects setFunctionBreakpoints. Use the running adapter until
+// it exits, even if another adapter is selected for the next launch.
+func (d *debugState) arkNeedsLineBreakpoints() bool {
+	if session := d.activeSession(); session != nil {
+		return session.adapter.isPackagedArk()
+	}
+	return d.selectedAdapter >= 0 && d.selectedAdapter < len(d.adapters) && d.adapters[d.selectedAdapter].isPackagedArk()
+}
+
 // addFunctionBreakpoint adds the typed method name. A duplicate or an empty name changes
 // nothing; with a session the full set goes to the adapter again.
 func (a *App) addFunctionBreakpoint(p *project) {
+	if p.debug.arkNeedsLineBreakpoints() {
+		return
+	}
 	name := strings.TrimSpace(p.debug.functionName)
 	p.debug.functionName = ""
 	if name == "" {
@@ -217,6 +230,9 @@ func (a *App) sendFunctionBreakpoints(p *project) {
 		return
 	}
 	session := p.debug.activeSession()
+	if session.adapter.isPackagedArk() {
+		return
+	}
 	breakpoints := slices.Clone(p.debug.functionBreakpoints)
 	a.replaceDebugBreakpoints(p, session, &session.functionRevision, func(ctx context.Context) (core.DebugUpdate, error) {
 		return a.kernel.SetDebugFunctionBreakpoints(ctx, session.id, breakpoints)
@@ -227,12 +243,21 @@ func (a *App) sendFunctionBreakpoints(p *project) {
 // removes its breakpoint when clicked.
 func (a *App) debugFunctionBreakpoints(c ui.C, p *project) {
 	t := a.text.Debug.Breakpoint
-	ui.Row(c).FillWidth().Height(debugRowHeight + 4).Shrink(0).Items(ui.Center).Gap(6).PadX(8).Children(func() {
-		ui.TextField(c.Part("function-name"), &p.debug.functionName, t.FunctionName, t.FunctionPlaceholder).Grow(1)
-		if ui.Button(c.Part("add-function"), t.AddFunction).Outline().Disabled(strings.TrimSpace(p.debug.functionName) == "").Clicked() {
-			c.After(func() { a.addFunctionBreakpoint(p) })
+	if p.debug.arkNeedsLineBreakpoints() {
+		note := i18n.Shared(a.language(), "desktop.science.debug.functionLine")
+		ui.Text(c, note).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
+		if len(p.debug.functionBreakpoints) > 0 {
+			ui.Text(c, i18n.Shared(a.language(), "desktop.science.debug.otherFunctions")).Color(a.colors.Text).Weight(gfx.WeightMedium)
 		}
-	})
+	} else {
+		ui.Text(c, t.FunctionName).Color(a.colors.Text).Weight(gfx.WeightMedium)
+		ui.Row(c).FillWidth().Height(debugRowHeight + 4).Shrink(0).Items(ui.Center).Gap(6).PadX(8).Children(func() {
+			ui.TextField(c.Part("function-name"), &p.debug.functionName, t.FunctionName, t.FunctionPlaceholder).Grow(1)
+			if ui.Button(c.Part("add-function"), t.AddFunction).Outline().Disabled(strings.TrimSpace(p.debug.functionName) == "").Clicked() {
+				c.After(func() { a.addFunctionBreakpoint(p) })
+			}
+		})
+	}
 	for index, breakpoint := range p.debug.functionBreakpoints {
 		index, name := index, breakpoint.Name
 		ui.Row(c).FillWidth().Height(debugRowHeight).Shrink(0).PadX(8).Items(ui.Center).Children(func() {

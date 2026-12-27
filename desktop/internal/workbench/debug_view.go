@@ -548,7 +548,6 @@ func (a *App) debugBreakpoints(c ui.C, p *project) {
 			}
 		}).Scrollbars().Label(t.Breakpoints).Fill()
 	})
-	ui.Text(c, t.Breakpoint.FunctionName).Color(a.colors.Text).Weight(gfx.WeightMedium)
 	a.debugFunctionBreakpoints(c, p)
 }
 

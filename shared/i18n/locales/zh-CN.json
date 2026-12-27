@@ -10895,7 +10895,7 @@
     "desktop.marketplace.installFromFile": "从文件安装…",
     "desktop.marketplace.packageFilter": "插件包",
     "desktop.debug.breakpoint.functionName": "方法或函数",
-    "desktop.debug.breakpoint.functionPlaceholder": "例如 example.Main.run",
+    "desktop.debug.breakpoint.functionPlaceholder": "例如 calculateTotal",
     "desktop.debug.breakpoint.addFunction": "添加",
     "desktop.debug.breakpoint.functionRow": "ƒ {name}",
     "desktop.debug.breakpoint.removeFunction": "移除方法断点",
