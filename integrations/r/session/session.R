@@ -1445,6 +1445,27 @@ local({
     text
   }
 
+  # Shared with the copied expression. as.character.hms() can choose
+  # different precision and padding depending on the other rows in view.
+  hms_text <- function(column) {
+    seconds <- base::round(base::as.numeric(column, units = "secs"), 9L)
+    # Missing times have no clock representation. Keep the same tokens as
+    # numeric columns so is.na(), value filters and page statistics agree.
+    special <- base::which(!base::is.finite(seconds))
+    tokens <- base::as.character(seconds[special])
+    seconds[special] <- 0
+    whole <- base::floor(base::abs(seconds))
+    result <- base::paste0(base::ifelse(seconds < 0, "-", ""), base::sprintf("%02.0f:%02.0f:%02.0f",
+      whole %/% 3600, (whole %/% 60) %% 60, whole %% 60))
+    partial <- base::which(base::abs(seconds) > whole)
+    if (base::length(partial)) {
+      fraction <- base::sprintf("%09.0f", (base::abs(seconds[partial]) - whole[partial]) * 1e9)
+      result[partial] <- base::paste0(result[partial], ".", base::sub("0+$", "", fraction))
+    }
+    result[special] <- tokens
+    result
+  }
+
   cell_text <- function(column) {
     # POSIXt otherwise omits the time on midnight-only pages. hms chooses
     # padding and fractional digits across a vector. Both must be stable when
@@ -1452,22 +1473,7 @@ local({
     text <- if (inherits(column, "POSIXt")) {
       format(column, "%Y-%m-%d %H:%M:%S", usetz = FALSE)
     } else if (inherits(column, "hms")) {
-      seconds <- round(as.numeric(column, units = "secs"), 9L)
-      # Missing times have no clock representation. Keep the same tokens as
-      # numeric columns so is.na(), value filters and page statistics agree.
-      special <- which(!is.finite(seconds))
-      tokens <- as.character(seconds[special])
-      seconds[special] <- 0
-      whole <- floor(abs(seconds))
-      result <- paste0(ifelse(seconds < 0, "-", ""), sprintf("%02.0f:%02.0f:%02.0f",
-        whole %/% 3600, (whole %/% 60) %% 60, whole %% 60))
-      partial <- which(is.finite(seconds) & abs(seconds) > whole)
-      if (length(partial)) {
-        fraction <- sprintf("%09.0f", (abs(seconds[partial]) - whole[partial]) * 1e9)
-        result[partial] <- paste0(result[partial], ".", sub("0+$", "", fraction))
-      }
-      result[special] <- tokens
-      result
+      hms_text(column)
     } else if (is.double(column) && !is.object(column)) {
       decimal_text(column)
     } else as.character(column)
@@ -2086,6 +2092,22 @@ local({
     list(text = text, values = values)
   }
 
+  duration_filter_bounds <- function(filter) {
+    target <- filter$value
+    # Durations may be negative or have more than two hour digits.
+    # Comparing the formatted strings would put 100:00 before 24:00.
+    if (!all(grepl("^[+-]?[0-9]{2,}:[0-5][0-9]:[0-5][0-9]([.][0-9]{1,9})?$", target))) {
+      stop("Expected a time in HH:MM:SS format")
+    }
+    parts <- strsplit(sub("^[+-]", "", target), ":", fixed = TRUE)
+    seconds <- vapply(parts, function(x) sum(as.numeric(x) * c(3600, 60, 1)), numeric(1L))
+    if (!all(is.finite(seconds))) stop("Expected a finite time")
+    target <- ifelse(startsWith(target, "-"), -seconds, seconds)
+    target <- round(target, 9L)
+    if (filter$op == "between" && target[1L] > target[2L]) stop("Reversed duration interval in column ", filter$column)
+    target
+  }
+
   # R filters compare displayed wall times. UTC here validates the calendar
   # text without resolving an ambiguous local second to a single instant.
   validate_calendar_bounds <- function(target, op, date) {
@@ -2119,17 +2141,7 @@ local({
         not_contains = !grepl(target, text, fixed = TRUE)))
     }
     if (inherits(column, "hms")) {
-      # Durations may be negative or have more than two hour digits.
-      # Comparing the formatted strings would put 100:00 before 24:00.
-      if (!all(grepl("^[+-]?[0-9]{2,}:[0-5][0-9]:[0-5][0-9]([.][0-9]{1,9})?$", target))) {
-        stop("Expected a time in HH:MM:SS format")
-      }
-      parts <- strsplit(sub("^[+-]", "", target), ":", fixed = TRUE)
-      seconds <- vapply(parts, function(x) sum(as.numeric(x) * c(3600, 60, 1)), numeric(1L))
-      if (!all(is.finite(seconds))) stop("Expected a finite time")
-      target <- ifelse(startsWith(target, "-"), -seconds, seconds)
-      target <- round(target, 9L)
-      if (op == "between" && target[1L] > target[2L]) stop("Reversed duration interval in column ", filter$column)
+      target <- duration_filter_bounds(filter)
       column <- round(as.numeric(column, units = "secs"), 9L)
     } else if (inherits(column, "Date") || inherits(column, "POSIXt")) {
       validate_calendar_bounds(target, op, inherits(column, "Date"))
@@ -2265,6 +2277,8 @@ local({
     if (!isS4(column)) {
       if (typeof(column) %in% c("integer", "double")) {
         if (identical(classes, "Date")) return("Date")
+        if (identical(classes, c("hms", "difftime")) &&
+            identical(attr(column, "units", exact = TRUE), "secs")) return("hms")
         if (identical(classes, c("POSIXct", "POSIXt"))) return("POSIXct")
       }
       if (typeof(column) == "list" && identical(classes, c("POSIXlt", "POSIXt"))) return("POSIXlt")
@@ -2308,6 +2322,7 @@ local({
     value <- if (matrix) "x[rows, j]" else "x[[j]][rows]"
     cases <- character()
     if ("numeric" %in% kinds) cases <- c(cases, "    numeric = .openide_decimal_text(value),")
+    if ("hms" %in% kinds) cases <- c(cases, "    hms = .openide_hms_text(value),")
     if (length(zones)) {
       pattern <- 'base::format(value, "%Y-%m-%d %H:%M:%S"'
       if (length(zones) == 1L) {
@@ -2361,7 +2376,7 @@ local({
       paste0("x[[", j, "L]]")
     }
     calendar <- c("Date", "POSIXct", "POSIXlt")
-    usable <- function(kind) kind %in% c("numeric", "character", "logical", "factor", calendar)
+    usable <- function(kind) kind %in% c("numeric", "character", "logical", "factor", "hms", calendar)
     # One readable local per calendar column. Formatting happens only when
     # the user runs the copied code, never while building its preview.
     displayed <- character(length(kinds))
@@ -2384,7 +2399,7 @@ local({
       if (length(tz) != 1L || is.na(tz) || !tz %in% zones) refuse_query("queryTimeZone", j)
       tz
     }
-    needs_decimals <- FALSE
+    needs_decimals <- needs_hms <- FALSE
     text_of <- function(j) {
       kind <- kinds[[j]]
       if (!usable(kind)) refuse_query()
@@ -2392,6 +2407,10 @@ local({
       if (kind == "numeric") {
         needs_decimals <<- TRUE
         return(paste0(".openide_decimal_text(", col, ")"))
+      }
+      if (kind == "hms") {
+        needs_hms <<- TRUE
+        return(paste0(".openide_hms_text(", col, ")"))
       }
       if (kind %in% calendar) {
         name <- paste0("displayed_", j)
@@ -2454,9 +2473,14 @@ local({
           not_contains = paste0("!base::grepl(", needle, ", ", hay, ", fixed = TRUE)"))
         return(paste0("(", present, " & (", cmp, "))"))
       }
-      if (kind == "numeric" || kind %in% calendar) {
+      if (kind %in% c("numeric", "hms", calendar)) {
         if (kind == "numeric") {
           bounds <- numeric_filter_bounds(filter)$text
+        } else if (kind == "hms") {
+          bounds <- decimal_text(duration_filter_bounds(filter))
+          name <- paste0("seconds_", j)
+          displayed[[j]] <<- paste0("\n  ", name, " <- base::round(base::as.numeric(", col, ', units = "secs"), 9L)')
+          col <- name
         } else {
           validate_calendar_bounds(filter$value, op, kind == "Date")
           col <- text_of(j)
@@ -2532,6 +2556,7 @@ local({
         # Validate every timestamp before emitting the early-exit loop.
         zones <- unique(vapply(which(kinds == "POSIXct"), timestamp_zone, character(1L)))
         if ("numeric" %in% kinds) needs_decimals <- TRUE
+        if ("hms" %in% kinds) needs_hms <- TRUE
         scan <- wide_query_scan(kinds, matrix, needle, zones, session_zone)
       }
     }
@@ -2559,10 +2584,11 @@ local({
       sort_line <- paste0("rows <- rows[base::order(", paste(keys, collapse = ", "),
                           ", decreasing = base::c(", directions, "), method = \"radix\", na.last = TRUE)]")
     }
-    helper <- if (needs_decimals) {
-      paste0("\n  .openide_decimal_text <- ", paste(deparse(decimal_text), collapse = "\n  "))
-    }
-    paste0("base::local({\n  x <- ", anchor_expr(anchor), helper, paste(displayed, collapse = ""), "\n  ", rows,
+    helper <- function(name, fn) paste0("\n  ", name, " <- ", paste(deparse(fn), collapse = "\n  "))
+    paste0("base::local({\n  x <- ", anchor_expr(anchor),
+           if (needs_decimals) helper(".openide_decimal_text", decimal_text),
+           if (needs_hms) helper(".openide_hms_text", hms_text),
+           paste(displayed, collapse = ""), "\n  ", rows,
            if (!is.null(sort_line)) paste0("\n  ", sort_line),
            "\n  x[rows, , drop = FALSE]\n})")
   }

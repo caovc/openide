@@ -5380,6 +5380,84 @@ nested$items <- as.list(1:4)`;
   assert.deepEqual(replay.stdout.trimEnd().split(/\r?\n/), cases.map(([, , , ids]) => ids.join(",")));
 });
 
+test("query code replays signed hms bounds, value sets and searches in base R", t => {
+  const { run, env, project } = fixture(t);
+  const setup = `
+times <- data.frame(id = 1:11)
+times$elapsed <- structure(c(-360000, -1.001, 0, 60.123456789, 86399, 86400, 360000, NA_real_, NaN, Inf, -Inf),
+  class = c("hms", "difftime"), units = "secs")
+wide <- times
+wide[paste0("extra", 1:7)] <- "x"
+custom <- times
+class(custom$elapsed) <- c("custom_hms", "hms", "difftime")
+as.double.custom_hms <- function(...) stop("unexpected conversion")`;
+  const filter = fields => ({ filters: [{ column: 2, ...fields }] });
+  const cases = [
+    ["times", { ...filter({ op: "between", value: "-100:00:00", upper: "-00:00:01.001" }),
+      sortColumn: 2, descending: true }, [2, 1]],
+    ["times", filter({ op: "between", value: "+24:00:00", upper: "100:00:00" }), [6, 7]],
+    ["times", filter({ op: "eq", value: "00:01:00.123456789" }), [4]],
+    ["times", filter({ op: "in", values: ["00:01:00.123456789", "-00:00:01.001", "Inf"] }), [2, 4, 10]],
+    ["times", filter({ op: "not_in", values: ["00:00:00", "100:00:00", "-Inf", "Inf"] }), [1, 2, 4, 5, 6]],
+    ["times", filter({ op: "starts", value: "-100:" }), [1]],
+    ["times", filter({ op: "missing" }), [8, 9]],
+    ["times", { ...filter({ op: "present" }), sortColumn: 2 }, [11, 1, 2, 3, 4, 5, 6, 7, 10]],
+    ["times", { query: "nan" }, [9]],
+    ["wide", { query: ":01:00.123456" }, [4]],
+  ];
+  const [ready, invalid, reversed, unsupported, ...results] = run(execute(setup),
+    { op: "queryCode", name: "times", ...filter({ op: "eq", value: "23:60:00" }) },
+    { op: "queryCode", name: "times", ...filter({ op: "between", value: "100:00:00", upper: "24:00:00" }) },
+    { op: "queryCode", name: "custom", ...filter({ op: "eq", value: "00:00:00" }) },
+    ...cases.flatMap(([name, rules]) => ["table", "queryCode"].map(op => ({ op, name, ...rules, columnLimit: 1 }))));
+  assert.ok(ready.ok, ready.error);
+  assert.match(invalid.error, /HH:MM:SS/);
+  assert.match(reversed.error, /Reversed duration/);
+  assert.equal(unsupported.errorCode, "queryFilterType");
+  assert.equal(unsupported.queryColumn, 2);
+  const lines = [setup];
+  for (const [i, [, , expected]] of cases.entries()) {
+    const page = results[i * 2], copy = results[i * 2 + 1];
+    assert.ok(page.ok, page.error);
+    assert.deepEqual(page.table.sourceRows ?? [], expected);
+    assert.ok(copy.ok, copy.error);
+    if (i < 3) assert.doesNotMatch(copy.queryCode, /openide_hms_text/);
+    lines.push("cat(paste((" + copy.queryCode + ")$id, collapse=','), '\\n', sep='')");
+  }
+  const replay = spawnSync("Rscript", ["--vanilla", "-"], {
+    cwd: project, env, input: lines.join("\n"), encoding: "utf8", timeout: 15000,
+  });
+  assert.equal(replay.status, 0, replay.stderr);
+  assert.deepEqual(replay.stdout.trimEnd().split(/\r?\n/), cases.map(([, , ids]) => ids.join(",")));
+});
+
+test("query code replays SAS TIME fields imported through haven", t => {
+  const { run, project, env } = fixture(t);
+  const query = { name: "visits", filters: [{ column: 2, op: "between", value: "-00:00:01.001", upper: "24:00:00" }],
+    sortColumn: 2, descending: true };
+  const [setup, page, copy] = run(execute(`
+if (!requireNamespace("haven", quietly = TRUE) || !requireNamespace("hms", quietly = TRUE) ||
+    !"write_sas" %in% getNamespaceExports("haven")) {
+  cat("no haven")
+} else {
+  d <- data.frame(id = 1:6, elapsed = hms::hms(c(-1.001, 0, 60.125, 86400, 360000, NA_real_)))
+  suppressWarnings(haven::write_sas(d, "visits.sas7bdat"))
+  visits <- haven::read_sas("visits.sas7bdat")
+  stopifnot(inherits(visits$elapsed, "hms"), attr(visits$elapsed, "format.sas") == "TIME")
+}`), { op: "table", ...query }, { op: "queryCode", ...query });
+  assert.ok(setup.ok, setup.error);
+  if (setup.output === "no haven") return t.skip("optional haven writer unavailable");
+  assert.ok(page.ok, page.error);
+  assert.deepEqual(page.table.sourceRows, [4, 3, 2, 1]);
+  assert.ok(copy.ok, copy.error);
+  const replay = spawnSync("Rscript", ["--vanilla", "-"], {
+    cwd: project, env, encoding: "utf8", timeout: 15000,
+    input: 'visits <- haven::read_sas("visits.sas7bdat")\ncat(paste((' + copy.queryCode + ')$id, collapse=","))\n',
+  });
+  assert.equal(replay.status, 0, replay.stderr);
+  assert.equal(replay.stdout, "4,3,2,1");
+});
+
 test("query code replays calendar filters and mixed timestamp ordering in ordinary R", { timeout: 60000 }, t => {
   const { run, project, env } = fixture(t, "", { env: { TZ: "America/New_York" } });
   const setup = `
