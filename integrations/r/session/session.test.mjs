@@ -5696,6 +5696,266 @@ charwide[paste0("pad", 1:7)] <- wide[paste0("pad", 1:7)] <- "x"`;
   assert.deepEqual(replay.stdout.trimEnd().split(/\r?\n/), cases.map(([, , ids]) => ids.join(",")));
 });
 
+test("integer64 RDS pages and copied expressions preserve signed IDs", { timeout: 60000 }, t => {
+  const { run, env, project } = fixture(t);
+  const low = "-9223372036854775807", high = "9223372036854775807";
+  const a = "9007199254740992", b = "9007199254740993";
+  const codes = [low, "-1", "0", a, b, high, null, a, "-65536", "-65535", "65535", "65536"];
+  const [saved] = run(execute(`
+    if (!requireNamespace("bit64", quietly = TRUE)) cat("no bit64") else {
+      x <- data.frame(id = seq_len(12))
+      x$code <- bit64::as.integer64(c(${codes.map(s => s === null ? "NA" : JSON.stringify(s)).join(", ")}))
+      saveRDS(x, "wide-id.rds")
+    }`));
+  assert.ok(saved.ok, saved.error);
+  if (saved.output === "no bit64") return t.skip("optional bit64 package unavailable");
+  const setup = `
+stopifnot(!isNamespaceLoaded("bit64"))
+x <- readRDS("wide-id.rds")
+wrapped <- x
+wrapped$code <- I(x$code)
+wide <- x
+wide[paste0("pad", 1:7)] <- "x"`;
+  const filter = (op, value, upper) => ({ filters: [{ column: 2, op, value, upper }] });
+  const cases = [
+    ["x", { sortColumn: 2 }, [1, 9, 10, 2, 3, 11, 12, 4, 8, 5, 6, 7]],
+    ["x", { sortColumn: 2, descending: true, sortKeys: [{ column: 1, descending: true }] },
+      [6, 5, 8, 4, 12, 11, 3, 2, 10, 9, 1, 7]],
+    ["x", filter("eq", b), [5]],
+    ["x", filter("ne", a), [1, 2, 3, 5, 6, 9, 10, 11, 12]],
+    ["x", filter("ge", " +00" + b + " "), [5, 6]],
+    ["x", filter("between", low, "-65536"), [1, 9]],
+    ["x", filter("between", b, high), [5, 6]],
+    ["x", filter("eq", "-00"), [3]],
+    ["x", filter("missing"), [7]],
+    ["x", { filters: [{ column: 2, op: "in", values: [a, b] }] }, [4, 5, 8]],
+    ["x", { query: high }, [1, 6]],
+    ["wide", { ...filter("present"), query: b }, [5]],
+    ["wrapped", filter("eq", b), [5]],
+    ["wrapped", { sortColumn: 2 }, [1, 9, 10, 2, 3, 11, 12, 4, 8, 5, 6, 7]],
+  ];
+  const invalid = [filter("between", b, a), ...["-9223372036854775808", "9223372036854775808",
+    "1.5", "3e8", "1);stop('not a number')"].map(value => filter("eq", value))];
+  const [ready, picker, profile, duplicates, ...results] = run(execute(setup + "\nView(x)"),
+    { op: "columnValues", name: "x", valueColumn: 2 },
+    { op: "columnProfile", name: "x", profileColumn: 2, filters: [{ column: 1, op: "present" }] },
+    { op: "duplicateGroups", name: "x", keyColumns: [2] },
+    ...cases.flatMap(([name, rules]) => ["table", "queryCode"].map(op => ({ op, name, ...rules }))),
+    ...invalid.flatMap(rules => ["table", "queryCode"].map(op => ({ op, name: "x", ...rules }))));
+  for (const reply of [ready, picker, profile, duplicates]) assert.ok(reply.ok, reply.error);
+  assert.deepEqual(ready.table.rows.map(row => row[1]), codes);
+  assert.deepEqual(picker.values, [...new Set(codes.filter(s => s !== null))]);
+  assert.equal(profile.columnProfile.mode, "values");
+  assert.equal(profile.columnProfile.valid, 11);
+  assert.equal(profile.columnProfile.missing, 1);
+  assert.equal(profile.columnProfile.distinct, 10);
+  assert.deepEqual(profile.columnProfile.counts[0], { value: a, count: 2 });
+  assert.deepEqual(duplicates.duplicateGroups.duplicates.map(g => g.rows), [[4, 8]]);
+  const lines = [setup];
+  for (const [i, [, , expected]] of cases.entries()) {
+    const page = results[i * 2], copy = results[i * 2 + 1];
+    assert.ok(page.ok, page.error);
+    assert.deepEqual(page.table.sourceRows, expected);
+    assert.ok(copy.ok, copy.error);
+    lines.push("picked <- " + copy.queryCode,
+      'stopifnot(identical(as.character(picked$code), as.character(x$code)[picked$id]))',
+      "cat(paste(picked$id, collapse=','), '\\n', sep='')");
+  }
+  for (const [i, reply] of results.slice(cases.length * 2).entries()) {
+    assert.equal(reply.ok, false);
+    assert.match(reply.error, i < 2 ? /Reversed numeric interval/ : /Expected an integer/);
+    assert.equal(reply.queryCode, undefined);
+  }
+  const replay = spawnSync("Rscript", ["--vanilla", "-"], {
+    cwd: project, env, input: lines.join("\n"), encoding: "utf8", timeout: 15000,
+  });
+  assert.equal(replay.status, 0, replay.stderr);
+  assert.deepEqual(replay.stdout.trimEnd().split(/\r?\n/), cases.map(([, , ids]) => ids.join(",")));
+});
+
+test("integer64 variable previews show the length until bit64 is loaded", t => {
+  const { run, project } = fixture(t);
+  const [passive, fields, active, children] = run(execute(`
+    records <- data.frame(id = 1:3)
+    ids <- records$code <- structure(c(0, -0, 1), class = "integer64")`),
+    { op: "children", name: "records" },
+    execute(`
+      stopifnot(!isNamespaceLoaded("bit64"))
+      if (!requireNamespace("bit64", quietly = TRUE)) {
+        cat("no bit64")
+      } else {
+        ids <- records$code <- bit64::as.integer64(c("-1", "9007199254740993", NA))
+        unexpected <- function(...) {
+          writeLines("unexpected dispatch", "called.txt")
+          stop("Unexpected dispatch")
+        }
+        for (verb in c("[", "length", "as.character", "format")) {
+          registerS3method(verb, "integer64", unexpected, envir = baseenv())
+        }
+      }`), { op: "children", name: "records" });
+  for (const result of [passive, fields, active, children]) assert.ok(result.ok, result.error);
+  const summary = reply => reply.objects.find(item => item.name === "ids").summary;
+  assert.equal(summary(passive), "[3]");
+  assert.equal(fields.children[1].summary, "[3]");
+  if (active.output === "no bit64") return;
+  assert.equal(summary(active), "-1, 9007199254740993, NA");
+  assert.equal(children.children[1].summary, summary(active));
+  assert.equal(existsSync(join(project, "called.txt")), false);
+});
+
+test("explicit integer64 inspection loads the RDS formatter only for displayed columns", t => {
+  const { run } = fixture(t);
+  const [saved] = run(execute(`
+    if (!requireNamespace("bit64", quietly = TRUE)) cat("no bit64") else {
+      saveRDS(bit64::as.integer64(c("-1", "9007199254740993", "9223372036854775807", NA)), "ids.rds")
+    }`));
+  assert.ok(saved.ok, saved.error);
+  if (saved.output === "no bit64") return t.skip("optional bit64 package unavailable");
+  const init = execute(`
+    ids <- readRDS("ids.rds")
+    x <- data.frame(idx = 1:4)
+    x$code <- I(ids)
+    nested <- list(group = list(data = x))
+    omitted <- c(as.list(1:100), list(ids))
+    pairs <- pairlist(code = ids)
+    metadata <- structure(1L, key = list(inner = structure(2L, values = ids)))`);
+  const [setup, omitted, check, nested, direct, column] = run(init, { op: "inspect", name: "omitted" },
+    execute('stopifnot(!isNamespaceLoaded("bit64"))'),
+    { op: "inspect", name: "nested" }, { op: "inspect", name: "ids" },
+    { op: "inspect", name: "x", objectPath: [2] });
+  for (const reply of [setup, omitted, check]) assert.ok(reply.ok, reply.error);
+  const [, view] = run(init, execute("View(ids)"));
+  const [, metadata] = run(init, { op: "inspect", name: "metadata" });
+  const [, pairs] = run(init, { op: "inspect", name: "pairs" });
+  for (const reply of [nested, direct, column, view, metadata, pairs]) {
+    assert.ok(reply.ok, reply.error);
+    assert.match(reply.output, /-1 9007199254740993 9223372036854775807 NA/);
+    assert.doesNotMatch(reply.output, /NaN|e-308/);
+  }
+});
+
+test("nested integer64 previews never expose storage or dispatch user methods", t => {
+  const { run, project } = fixture(t);
+  const setup = `
+    df <- data.frame(id = 1:3)
+    df$code <- structure(c(-.Machine$double.xmin, 0, 1), class = "integer64")
+    linked <- data.frame(id = 1:3)
+    linked$fields <- df
+    linked$items <- lapply(1:3, function(i) structure(.subset(df$code, i), class = "integer64"))`;
+  const [ready, passive, state, active] = run(execute(setup), { op: "table", name: "linked" },
+    execute(`
+      if (!requireNamespace("bit64", quietly = TRUE)) {
+        cat("no bit64")
+      } else {
+        df$code <- bit64::as.integer64(c("-1", "9007199254740993", "9223372036854775807"))
+        linked$fields <- df
+        linked$items <- lapply(1:3, function(i) df$code[i])
+        unexpected <- function(...) {
+          writeLines("unexpected dispatch", "called.txt")
+          stop("Unexpected dispatch")
+        }
+        registerS3method("[", "integer64", unexpected, envir = baseenv())
+        registerS3method("length", "integer64", unexpected, envir = baseenv())
+      }`), { op: "table", name: "linked" });
+  assert.ok(ready.ok, ready.error);
+  assert.ok(passive.ok, passive.error);
+  for (const row of passive.table.rows) {
+    assert.match(row[1], /<integer64>/);
+    assert.equal(row[2], "<integer64>");
+  }
+  assert.ok(state.ok, state.error);
+  if (state.output === "no bit64") return;
+  assert.ok(active.ok, active.error);
+  assert.equal(existsSync(join(project, "called.txt")), false);
+  const codes = ["-1", "9007199254740993", "9223372036854775807"];
+  for (const [i, row] of active.table.rows.entries()) {
+    assert.ok(row[1].includes("code = " + codes[i]), row[1]);
+    assert.equal(row[2], codes[i]);
+  }
+});
+
+test("nested integer64 table pages and list previews keep stored IDs", async t => {
+  const { send, stop } = fixture(t).open();
+  try {
+    const ready = await send(execute(`
+      if (!requireNamespace("bit64", quietly = TRUE)) {
+        cat("no bit64")
+      } else {
+        data <- data.frame(id = 1:3)
+        data$code <- bit64::as.integer64(c("-1", "9007199254740993", NA))
+        records <- data.frame(id = 1:2)
+        records$parts <- I(list(data, lapply(1:3, function(i) data$code[i])))
+        View(records)
+      }`));
+    assert.ok(ready.ok, ready.error);
+    if (ready.output === "no bit64") return t.skip("optional bit64 package unavailable");
+    const drill = row => send({ op: "tableDrill", name: "records",
+      drillToken: ready.table.drillToken, drillPath: [{ row, column: 2 }] });
+    const table = await drill(1), list = await drill(2);
+    assert.ok(table.ok, table.error);
+    assert.ok(list.ok, list.error);
+    assert.equal(table.drill.table.columns[1].type, "integer64");
+    assert.deepEqual(table.drill.table.rows.map(row => row[1]), ["-1", "9007199254740993", null]);
+    assert.deepEqual(list.drill.items.map(item => item.preview), ["-1", "9007199254740993", "NA"]);
+  } finally {
+    await stop();
+  }
+});
+
+test("unsupported integer64 storage or dimensions never fall back to raw numbers", t => {
+  const { run } = fixture(t, "", { baseLibraries: true });
+  const names = ["foreign", "suffix", "invalid", "nested", "matrix64"];
+  const [ready, ...out] = run(execute(`
+    foreign <- suffix <- invalid <- nested <- data.frame(id = 1:2)
+    foreign$code <- structure(c(0, -0), class = c("wrapped", "integer64"))
+    suffix$code <- structure(c(0, -0), class = c("integer64", "wrapped"))
+    invalid$code <- structure(1:2, class = "integer64")
+    nested$code <- matrix64 <- structure(c(0, -0), class = "integer64", dim = c(2L, 1L))`),
+    ...names.flatMap(name => {
+      const j = name === "matrix64" ? 1 : 2;
+      return [
+        { op: "inspect", name }, { op: "table", name }, { op: "table", name, sortColumn: j },
+        { op: "table", name, filters: [{ column: j, op: "eq", value: "0" }] },
+        { op: "columnValues", name, valueColumn: j }, { op: "columnProfile", name, profileColumn: j },
+        { op: "duplicateGroups", name, keyColumns: [j] }, { op: "queryCode", name, sortColumn: j },
+      ];
+    }));
+  assert.ok(ready.ok, ready.error);
+  for (const reply of out) {
+    assert.equal(reply.ok, false);
+    assert.match(reply.error, /Unsupported integer64/);
+    assert.equal(reply.table, undefined);
+    assert.equal(reply.queryCode, undefined);
+  }
+});
+
+test("integer64 without bit64 never exposes raw doubles as IDs", t => {
+  const { run, project } = fixture(t, "", { baseLibraries: true });
+  const [ready, ...responses] = run(execute(`
+    if (requireNamespace("bit64", quietly = TRUE)) cat("has bit64")
+    x <- data.frame(id = 1:2)
+    x$code <- structure(c(0, -0), class = "integer64")
+    unexpected <- function(...) {
+      writeLines("unexpected integer64 dispatch", "called.txt")
+      stop("Unexpected dispatch")
+    }
+    for (verb in c("[", "length", "is.na", "as.character", "xtfrm", "Ops", "format")) {
+      registerS3method(verb, "integer64", unexpected, envir = baseenv())
+    }`),
+    { op: "inspect", name: "x" }, { op: "inspect", name: "x", objectPath: [2] },
+    { op: "table", name: "x" }, { op: "columnValues", name: "x", valueColumn: 2 },
+    { op: "table", name: "x", columnLimit: 1, sortColumn: 2 },
+    { op: "table", name: "x", columnLimit: 1, filters: [{ column: 2, op: "eq", value: "0" }] },
+    { op: "columnProfile", name: "x", profileColumn: 2 }, { op: "duplicateGroups", name: "x", keyColumns: [2] });
+  assert.ok(ready.ok, ready.error);
+  if (ready.output === "has bit64") return t.skip("bit64 installed in R's base library");
+  assert.equal(existsSync(join(project, "called.txt")), false);
+  for (const reply of responses) {
+    assert.equal(reply.ok, false);
+    assert.match(reply.error, /integer64.*bit64/);
+  }
+});
+
 test("saved haven codes sort by storage and UTF-8 bytes with or without vctrs", t => {
   const { run, env, project } = fixture(t);
   const setup = `

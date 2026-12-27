@@ -225,7 +225,11 @@ func (a *App) scienceGridProfile(c ui.C, g *scienceGrid, height float32, busy bo
 			count(c.Part("valid"), valid, strconv.Itoa(p.valid))
 			count(c.Part("missing"), i18n.Shared(lang, "desktop.science.grid.profile.missing"), profileShare(p.missing, p.rows))
 			if p.excluded > 0 {
-				note(i18n.SharedFormat(lang, "desktop.science.grid.profile.excluded", map[string]string{"count": strconv.Itoa(p.excluded)}))
+				if p.field.Type == "integer64" {
+					note(i18n.SharedFormat(lang, "desktop.science.grid.profile.integer64Excluded", map[string]string{"count": strconv.Itoa(p.excluded)}))
+				} else {
+					note(i18n.SharedFormat(lang, "desktop.science.grid.profile.excluded", map[string]string{"count": strconv.Itoa(p.excluded)}))
+				}
 			}
 			switch {
 			case p.missing == p.rows && p.scope != gridProfileScopeLoaded:

@@ -281,6 +281,8 @@ func (a *App) scienceConditionValue(c ui.C, q *scienceQuery, i int, busy bool) b
 				// A quoted timestamp needs the minutes and seconds to
 				// distinguish two choices in the same hour.
 				width = len(time.DateTime) + 2
+			} else if q.queryColumn(rule.Column).Type == "integer64" {
+				width = len("-9223372036854775807") + 2
 			} else if queryIsDuration(q.queryColumn(rule.Column)) && queryDurationPattern.MatchString(rule.Values[0]) {
 				// A duration has no fixed hour width. Keep all fractional digits.
 				width = len(tip)
@@ -331,6 +333,9 @@ func (a *App) scienceConditionRange(c ui.C, rule *datasession.Filter, column dat
 func queryValueHint(lang i18n.Language, column datasession.Column) string {
 	switch gridKindOf(column) {
 	case gridNumber:
+		if column.Type == "integer64" {
+			return i18n.Shared(lang, "desktop.scienceQuery.integer64Hint")
+		}
 		return i18n.Shared(lang, "desktop.scienceQuery.numberHint")
 	case gridDate:
 		return i18n.Shared(lang, "desktop.scienceQuery.dateHint")

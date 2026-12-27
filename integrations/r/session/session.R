@@ -1102,7 +1102,11 @@ local({
         n <- object_length(x)
         result$summary <- paste0("[", n, "]")
         if (is.atomic(x) && n > 0L) {
-          preview <- .subset(x, seq_len(min(4L, n)))
+          indices <- seq_len(min(4L, n))
+          if (integer64_column(x)) {
+            if (!isNamespaceLoaded("bit64")) return(result)
+            preview <- integer64_preview(x, indices)
+          } else preview <- .subset(x, indices)
           if (inherits(x, "factor")) preview <- .subset(attr(x, "levels"), preview)
           if (identical(result$type, "Date") && is.numeric(preview)) {
             # Avoid dispatch to user-registered Date formatters while browsing.
@@ -1466,7 +1470,63 @@ local({
     result
   }
 
+  # integer64 encodes signed integers in double storage. RDS restores
+  # the bits and class, but not necessarily the package's subset method.
+  integer64_column <- function(column) {
+    if (!is.object(column) || !inherits(column, "integer64")) return(FALSE)
+    cls <- attr(column, "class", exact = TRUE)
+    if (typeof(column) != "double" || isS4(column) || !is.null(attr(column, "dim", exact = TRUE)) ||
+        !(identical(cls, "integer64") || identical(cls, c("AsIs", "integer64")))) {
+      stop("Unsupported integer64 storage, dimensions or subclass")
+    }
+    TRUE
+  }
+  # Reject unsupported matrix storage before a subscript can discard
+  # the integer64 class and expose its bits as floating-point numbers.
+  check_table <- function(x, shape = object_shape(x)) {
+    if (!is_table(x, shape)) stop("Expected a data frame or matrix")
+    if (inherits(x, "integer64")) stop("Unsupported integer64 matrix")
+  }
+  need_bit64 <- function() {
+    if (!isNamespaceLoaded("bit64") && !requireNamespace("bit64", quietly = TRUE)) {
+      stop("Reading integer64 columns requires the bit64 package")
+    }
+  }
+
+  # A passive preview must neither attach a package nor call a user's
+  # [ or length method. Pass only the validated slice of double storage
+  # to the package's own converter. Never print those bits as doubles.
+  integer64_preview <- function(column, rows) {
+    bit64::as.character.integer64(.subset(column, rows))
+  }
+
+  # str() would treat an RDS integer64 as a double until its package
+  # registers the str method. Check only the same positional list slices
+  # as this explicit inspection; do not force bindings or run getters.
+  inspect_object <- function(x) {
+    levels <- 3L
+    limit <- 100L
+    prepare <- function(value, depth) {
+      if (integer64_column(value)) return(need_bit64())
+      if (depth < levels && typeof(value) %in% c("list", "pairlist")) {
+        for (i in seq_len(min(limit, object_length(value)))) {
+          prepare(.subset2(value, i), depth + 1L)
+        }
+      }
+      # str prints attributes, including those attached to a leaf.
+      if (depth <= levels) {
+        for (item in attributes(value)) prepare(item, depth + 1L)
+      }
+    }
+    prepare(x, 0L)
+    utils::str(x, max.level = levels, list.len = limit, vec.len = 12L)
+  }
+
   cell_text <- function(column, show_nan = TRUE) {
+    if (integer64_column(column)) {
+      need_bit64()
+      return(bit64::as.character.integer64(column))
+    }
     # POSIXt otherwise omits the time on midnight-only pages. hms chooses
     # padding and fractional digits across a vector. Both must be stable when
     # a value is listed, selected and displayed on different page boundaries.
@@ -1494,6 +1554,7 @@ local({
   }
 
   column_rows <- function(column, rows) {
+    if (integer64_column(column)) need_bit64()
     if (nested_column(column)) {
       text <- nested_rows(column, rows)
       # Character scalars in list cells are quoted, so these markers cannot
@@ -1532,6 +1593,7 @@ local({
   }
 
   column_header <- function(name, column, labels, j) {
+    if (inherits(column, "integer64")) integer64_column(column)
     types <- class(column)
     # The class vector itself can have methods for [ and !=. A schema
     # request must not invoke them, even on a column outside the viewport.
@@ -1615,6 +1677,11 @@ local({
     if (isS4(x) || !(is.atomic(x) || typeof(x) %in% c("list", "expression"))) {
       return(paste0("<", type, ">"))
     }
+    int64 <- integer64_column(x)
+    if (int64) {
+      if (!isNamespaceLoaded("bit64")) return("<integer64>")
+      type <- "integer64"
+    }
     shape <- object_shape(x)
     frame <- is.data.frame(x)
     limit <- if (detail) 5L else 3L
@@ -1650,7 +1717,9 @@ local({
     } else {
       n <- if (!is.null(row)) 1L else if (inherits(x, "POSIXlt")) object_length(.subset2(x, 1L)) else object_length(x)
       indices <- if (is.null(row)) seq_len(min(n, limit)) else row
-      if (inherits(x, "POSIXlt")) {
+      if (int64) {
+        text <- integer64_preview(x, indices)
+      } else if (inherits(x, "POSIXlt")) {
         # POSIXlt stores vectors of time components, not a list of rows.
         parts <- lapply(1:6, function(i) .subset(.subset2(x, i), indices))
         text <- sprintf("%04d-%02d-%02d %02d:%02d:%02d", parts[[6L]] + 1900L, parts[[5L]] + 1L,
@@ -1779,6 +1848,13 @@ local({
 
   drill_preview <- function(x, kind) {
     if (is.null(x)) return("NULL")
+    if (integer64_column(x)) {
+      if (!isNamespaceLoaded("bit64")) return("<integer64>")
+      n <- object_length(x)
+      if (n != 1L) return(paste0("integer64 [", n, "]"))
+      value <- integer64_preview(x, 1L)
+      return(if (is.na(value)) "NA" else value)
+    }
     if (identical(kind, "list")) return(paste0("list [", object_length(x), "]"))
     if (!is.null(kind)) return(paste0(kind, " [", paste(drill_shape(x, kind), collapse = " × "), "]"))
     if (!is.object(x) && is.atomic(x) && is.null(attr(x, "dim", exact = TRUE))) {
@@ -1816,9 +1892,10 @@ local({
       nested <- identical(drill_kind(column), "list")
       cls <- attr(column, "class", exact = TRUE)
       category <- identical(cls, "factor") || identical(cls, c("ordered", "factor"))
+      int64 <- integer64_column(column)
       if (!nested && (isS4(column) || !is.atomic(column) || !is.null(attr(column, "dim", exact = TRUE)) ||
-          (!is.null(cls) && !category && !identical(cls, "AsIs")))) stop("Unsupported nested column")
-      type <- if (category) cls[[1L]] else typeof(column)
+          (!is.null(cls) && !category && !int64 && !identical(cls, "AsIs")))) stop("Unsupported nested column")
+      type <- if (int64) "integer64" else if (category) cls[[1L]] else typeof(column)
       columns[[i]] <- list(name = drill_title(labels, j), type = type, nested = nested)
       if (nested) {
         text <- character(length(rows))
@@ -1830,6 +1907,9 @@ local({
             details[[length(details) + 1L]] <- list(row = k, column = i, drillKind = child)
           }
         }
+      } else if (int64) {
+        if (!isNamespaceLoaded("bit64")) stop("Load the bit64 package to inspect integer64 columns")
+        text <- integer64_preview(column, rows)
       } else if (category) {
         # Map factor codes directly, without dispatching as.character().
         levels <- attr(column, "levels", exact = TRUE)
@@ -2110,6 +2190,22 @@ local({
     list(text = text, values = values)
   }
 
+  integer64_filter_bounds <- function(filter) {
+    invalid <- function() stop("Expected an integer from -9223372036854775807 to 9223372036854775807 in column ", filter$column)
+    text <- trimws(filter$value, whitespace = " ")
+    if (!all(grepl("^[+-]?[0-9]+$", text))) invalid()
+    digits <- sub("^[+-]?0*", "", text)
+    digits[!nzchar(digits)] <- "0"
+    if (any(nchar(digits) > 19L)) invalid()
+    text <- ifelse(startsWith(text, "-") & digits != "0", paste0("-", digits), digits)
+    # Conversion can saturate at the endpoints. -2^63 is reserved for NA.
+    need_bit64()
+    values <- bit64::as.integer64(text)
+    if (anyNA(values) || any(bit64::as.character.integer64(values) != text)) invalid()
+    if (filter$op == "between" && values[1L] > values[2L]) stop("Reversed numeric interval in column ", filter$column)
+    list(text = text, values = values)
+  }
+
   duration_filter_bounds <- function(filter) {
     target <- filter$value
     # Durations may be negative or have more than two hour digits.
@@ -2188,6 +2284,8 @@ local({
     } else if (inherits(column, "Date") || inherits(column, "POSIXt")) {
       validate_calendar_bounds(target, op, inherits(column, "Date"))
       column <- cell_text(column)
+    } else if (integer64_column(column)) {
+      target <- integer64_filter_bounds(filter)$values
     } else if (is.numeric(column)) {
       target <- numeric_filter_bounds(filter)$values
     } else {
@@ -2248,6 +2346,11 @@ local({
     if (length(rules$columns)) {
       keys <- lapply(rules$columns, function(j) {
         values <- table_column(x, j, rows)
+        if (integer64_column(values)) {
+          # Radix ordering otherwise treats the raw bits as doubles. The
+          # quotient fits 47 bits and the signed remainder fits 16.
+          return(list(as.double(values %/% 65536L), as.integer(values %% 65536L)))
+        }
         # A classed character key makes order() call xtfrm and use the
         # locale, even with method = "radix". Sort stored codes directly.
         if (is.object(values) && standard_labelled(values)) values <- unclass(values)
@@ -2259,12 +2362,12 @@ local({
         if (is.factor(values) && anyNA(levels(values))) {
           keys <- as.integer(values)
           keys[is.na(as.character(values))] <- NA_integer_
-          return(keys)
+          return(list(keys))
         }
-        if (is.character(values)) enc2utf8(values) else values
+        list(if (is.character(values)) enc2utf8(values) else values)
       })
-      positions <- do.call(order, c(keys, list(
-        method = "radix", decreasing = rules$descending, na.last = TRUE
+      positions <- do.call(order, c(unlist(keys, recursive = FALSE, use.names = FALSE), list(
+        method = "radix", decreasing = rep(rules$descending, lengths(keys)), na.last = TRUE
       )))
       rows <- if (is.null(rows)) positions else rows[positions]
     }
@@ -2308,6 +2411,7 @@ local({
     expr
   }
   query_kind <- function(column) {
+    if (integer64_column(column)) return("integer64")
     if (nested_column(column)) return("nested")
     if (!is.object(column)) {
       storage <- typeof(column)
@@ -2405,6 +2509,7 @@ local({
     cases <- character()
     if ("numeric" %in% kinds) cases <- c(cases, "    numeric = .openide_decimal_text(value),")
     if ("hms" %in% kinds) cases <- c(cases, "    hms = .openide_hms_text(value),")
+    if ("integer64" %in% kinds) cases <- c(cases, "    integer64 = bit64::as.character.integer64(value),")
     if ("labelledDouble" %in% kinds) {
       cases <- c(cases, paste0("    haven_labelled = ", labelled_query_call("value"), ","))
     } else if (any(kinds %in% c("labelledInteger", "labelledCharacter"))) {
@@ -2441,7 +2546,7 @@ local({
   }
   query_expression <- function(x, anchor, request) {
     if (is.null(anchor)) return(NULL)
-    if (!is_table(x)) stop("Expected a data frame or matrix")
+    check_table(x)
     rules <- table_rules(request, ncol(x))
     kinds <- query_kinds(x)
     layout <- table_layout(x, ncol(x))
@@ -2472,7 +2577,7 @@ local({
       col
     }
     calendar <- c("Date", "POSIXct", "POSIXlt")
-    numbers <- c("numeric", "labelledInteger", "labelledDouble")
+    numbers <- c("numeric", "integer64", "labelledInteger", "labelledDouble")
     usable <- function(kind) kind %in% c(numbers, "character", "labelledCharacter", "logical", "factor", "hms", calendar)
     # One readable local per calendar column. Formatting happens only when
     # the user runs the copied code, never while building its preview.
@@ -2506,6 +2611,7 @@ local({
         needs_decimals <<- TRUE
         return(paste0(".openide_decimal_text(", col, ")"))
       }
+      if (kind == "integer64") return(paste0("bit64::as.character.integer64(", col, ")"))
       if (kind %in% c("labelledInteger", "labelledCharacter")) {
         return(paste0("base::as.character(base::unclass(", col, "))"))
       }
@@ -2579,7 +2685,10 @@ local({
         return(paste0("(", present, " & (", cmp, "))"))
       }
       if (kind %in% c(numbers, "hms", calendar)) {
-        if (kind %in% numbers) {
+        if (kind == "integer64") {
+          values <- integer64_filter_bounds(filter)$text
+          bounds <- paste0('bit64::as.integer64("', values, '")')
+        } else if (kind %in% numbers) {
           bounds <- numeric_filter_bounds(filter)$text
         } else if (kind == "hms") {
           limit <- duration_filter_bounds(filter)
@@ -2674,11 +2783,15 @@ local({
     if (!is.null(scan)) rows <- paste0(rows, "\n  ", scan)
     sort_line <- NULL
     if (length(rules$columns)) {
-      keys <- vapply(seq_along(rules$columns), function(i) {
+      keys <- lapply(seq_along(rules$columns), function(i) {
         j <- rules$columns[[i]]
         kind <- kinds[[j]]
         if (!usable(kind)) refuse_query("querySortType", j)
         picked <- paste0("(", stored_col(j), ")[rows]")
+        if (kind == "integer64") {
+          return(c(paste0("base::as.double(", picked, " %/% 65536L)"),
+                   paste0("base::as.integer(", picked, " %% 65536L)")))
+        }
         if (kind %in% c("character", "labelledCharacter")) picked <- paste0("base::enc2utf8(", picked, ")")
         # R's build_index keeps POSIXct instants but sorts the list-backed
         # POSIXlt by wall time. These differ during a clock rollback.
@@ -2688,13 +2801,15 @@ local({
                            "; key <- base::as.integer(f); key[base::is.na(base::as.character(f))] <- NA_integer_; key })")
         }
         picked
-      }, character(1L))
-      directions <- paste(ifelse(rules$descending, "TRUE", "FALSE"), collapse = ", ")
-      sort_line <- paste0("rows <- rows[base::order(", paste(keys, collapse = ", "),
+      })
+      descending <- rep(rules$descending, lengths(keys))
+      directions <- paste(ifelse(descending, "TRUE", "FALSE"), collapse = ", ")
+      sort_line <- paste0("rows <- rows[base::order(", paste(unlist(keys), collapse = ", "),
                           ", decreasing = base::c(", directions, "), method = \"radix\", na.last = TRUE)]")
     }
     helper <- function(name, fn) paste0("\n  ", name, " <- ", paste(deparse(fn), collapse = "\n  "))
     paste0("base::local({\n  x <- ", anchor_expr(anchor),
+           if ("integer64" %in% kinds) '\n  base::loadNamespace("bit64")',
            if (compare_duration) helper(".openide_compare_hms", compare_hms),
            if (needs_decimals) helper(".openide_decimal_text", decimal_text),
            if (needs_hms) helper(".openide_hms_text", hms_text),
@@ -2707,7 +2822,7 @@ local({
   # The picker is independent of the current page and sort order. Scan
   # bounded row blocks, stopping as soon as another distinct choice exists.
   column_values <- function(request, x) {
-    if (!is_table(x)) stop("Expected a data frame or matrix")
+    check_table(x)
     j <- index_field(request[["valueColumn"]], maximum = ncol(x))
     if (!j) stop("Expected a one-based column number")
     search <- tolower(filter_text(request[["valueSearch"]]))
@@ -2757,6 +2872,7 @@ local({
       return(.subset(x, index + (j - 1) * height))
     }
     column <- .subset2(x, j)
+    if (integer64_column(column)) need_bit64()
     # A matrix indexed with one subscript drops its shape. Check the
     # original before a filter can turn a nested key into a flat vector.
     if (is.null(rows) || nested_column(column)) return(column)
@@ -2889,7 +3005,7 @@ local({
     if (any(c("code", "run", "eval", "render", "knit") %in% names(request))) {
       stop("Column profile does not run code")
     }
-    if (!is_table(x)) stop("Expected a data frame or matrix")
+    check_table(x)
     j <- index_field(request[["profileColumn"]], maximum = ncol(x))
     if (!j) stop("Expected a one-based column number")
     matching <- summary_rows(x, request)
@@ -2917,7 +3033,7 @@ local({
     if (any(c("code", "run", "eval", "render", "knit") %in% names(request))) {
       stop("Column range does not run code")
     }
-    if (!is_table(x)) stop("Expected a data frame or matrix")
+    check_table(x)
     j <- index_field(request[["rangeColumn"]], maximum = ncol(x))
     if (!j) stop("Expected a one-based column number")
     n <- table_nrow(x)
@@ -2947,7 +3063,7 @@ local({
   # collapses values that format() prints the same at the default digit count.
   stored_column <- function(column) {
     if (nested_column(column)) return(NULL)
-    if (inherits(column, "integer64")) stop("Cannot compare this column")
+    if (integer64_column(column)) return(unname(cell_text(column)))
     if (inherits(column, "factor")) return(unname(as.integer(column)))
     if (inherits(column, "POSIXt") || inherits(column, "Date")) return(unname(as.numeric(column)))
     if (inherits(column, "difftime") || inherits(column, "hms")) {
@@ -2989,7 +3105,7 @@ local({
     if (any(c("code", "run", "eval", "render", "knit") %in% names(request))) {
       stop("Duplicate groups do not run code")
     }
-    if (!is_table(x)) stop("Expected a data frame or matrix")
+    check_table(x)
     width <- ncol(x)
     columns <- duplicate_key_columns(request, width)
     matching <- summary_rows(x, request)
@@ -3387,7 +3503,7 @@ local({
 
   table_schema <- function(x) {
     shape <- object_shape(x)
-    if (!is_table(x, shape)) stop("Expected a data frame or matrix")
+    check_table(x, shape)
     width <- if (length(shape) == 2L) shape[[2L]] else object_length(x)
     if (width > 4096L) stop("Table schema exceeds 4096 columns")
     layout <- table_layout(x, width)
@@ -3564,7 +3680,7 @@ local({
   }
 
   table_page <- function(request, x, cacheable = TRUE) {
-    if (!is_table(x)) stop("Expected a data frame or matrix")
+    check_table(x)
     pin_source <- !is.null(request[["pinColumns"]]) && native_pin_source(x)
     offset <- index_field(request$offset)
     limit <- index_field(request$limit, 100L, 1000L)
@@ -5220,7 +5336,7 @@ local({
       published <- named && (isTRUE(reply$table$refreshable) ||
         tryCatch(refresh_binding(view$name, x), error = function(e) FALSE))
     } else {
-      utils::str(x)
+      inspect_object(x)
     }
     invisible(NULL)
   }
@@ -8542,7 +8658,7 @@ local({
       },
       children = reply$children <<- object_children(request, name, path, env),
       objectFind = reply$objectFind <<- object_find(request, name, path, env),
-      inspect = utils::str(object_value(name, path, env), max.level = 3L, list.len = 100L, vec.len = 12L),
+      inspect = inspect_object(object_value(name, path, env)),
       schema = {
         if (!flag(request[["stableOnly"]]) || length(path) ||
             (!nzchar(preview_id) && (!nzchar(name) || nzchar(label)))) {

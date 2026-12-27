@@ -196,7 +196,21 @@ func gridFixedDecimals(text string, digits int) (string, bool) {
 	if strings.ContainsAny(text, "eExX_\n\r\t") {
 		return "", false
 	}
-	value, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
+	number := strings.TrimSpace(text)
+	// Adjacent integer64 IDs beyond 2^53 can map to the same float.
+	// A fixed decimal preview must preserve the integer part exactly.
+	if len(number) >= 16 && !strings.Contains(number, ".") {
+		id, err := strconv.ParseInt(number, 10, 64)
+		if err != nil {
+			return "", false
+		}
+		number = strconv.FormatInt(id, 10)
+		if digits > 0 {
+			number += "." + strings.Repeat("0", digits)
+		}
+		return number, true
+	}
+	value, err := strconv.ParseFloat(number, 64)
 	if err != nil || math.IsInf(value, 0) || math.IsNaN(value) {
 		return "", false
 	}

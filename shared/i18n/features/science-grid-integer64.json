@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.scienceQuery.invalidInteger64",
+      "description": "The minimum signed 64-bit value denotes a missing value in R's bit64 package.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.integer64Hint",
+      "description": "A signed integer typed without a decimal point or exponent.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.profile.integer64Excluded",
+      "description": "Loaded-row statistics exclude integers beyond the safe range of binary64.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "integer"
+      }
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.scienceQuery.invalidInteger64": "Enter a whole number within ±9223372036854775807.",
+      "desktop.scienceQuery.integer64Hint": "Whole number",
+      "desktop.science.grid.profile.integer64Excluded": "Excluded {count} integers outside the safe range (|x| ≥ 2^53)."
+    },
+    "zh-CN": {
+      "desktop.scienceQuery.invalidInteger64": "请输入整数，范围为 ±9223372036854775807。",
+      "desktop.scienceQuery.integer64Hint": "十进制整数",
+      "desktop.science.grid.profile.integer64Excluded": "有 {count} 个整数的绝对值达到或超过 2^53，未计入数值统计。"
+    }
+  }
+}
