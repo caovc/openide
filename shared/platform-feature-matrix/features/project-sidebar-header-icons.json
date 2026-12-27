@@ -4,12 +4,13 @@
   "group": "项目侧边栏",
   "capability": "项目树标题栏提供定位、刷新、展开、折叠和视图选项按钮",
   "owner": "Workbench",
-  "verification": "打开项目，依次使用定位当前文件、刷新、全部展开、全部折叠；打开视图选项并切换目录压缩；未就绪或无当前文件时检查相应按钮禁用。",
+  "verification": "打开项目，依次使用定位当前文件、刷新、全部展开、全部折叠。打开视图选项并切换目录压缩。将面板缩窄到 160、176、208 点，在更多菜单操作收起的命令。检查标题与隐藏按钮完整可见，未就绪或无当前文件时相应按钮禁用。",
   "notes": "全部展开有目录与读取次数上限，达到上限时停止；标题栏采用通用图标按钮。",
   "macos": {
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/filetree_narrow_test.go",
       "desktop/internal/workbench/filetree_actions.go",
       "desktop/internal/workbench/shell_view.go",
       "desktop/internal/workbench/filetree_actions_test.go"
@@ -19,6 +20,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/filetree_narrow_test.go",
       "desktop/internal/workbench/filetree_actions.go",
       "desktop/internal/workbench/shell_view.go",
       "desktop/internal/workbench/filetree_actions_test.go"
@@ -28,6 +30,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/filetree_narrow_test.go",
       "desktop/internal/workbench/filetree_actions.go",
       "desktop/internal/workbench/shell_view.go",
       "desktop/internal/workbench/filetree_actions_test.go"

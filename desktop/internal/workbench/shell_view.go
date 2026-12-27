@@ -148,7 +148,9 @@ func (a *App) shellPanel(c ui.C, s slot, index int, hidden *slot) ui.Box {
 			// window shows its tabs without the title, which would only repeat it.
 			// The Agent tool window shows the switcher of its conversations in place of its name
 			// while one is shown.
-			if isScienceItem(tool.id) && p != nil {
+			if tool.id == itemProject && p != nil {
+				a.projectTreeHeader(c, p, title)
+			} else if isScienceItem(tool.id) && p != nil {
 				a.scienceHeader(c.Part("science").Key(tool.id), p, tool.id)
 			} else if tool.id == itemCommit && p != nil {
 				a.commitTabs(c)
@@ -159,8 +161,8 @@ func (a *App) shellPanel(c ui.C, s slot, index int, hidden *slot) ui.Box {
 				a.gitTabs(c)
 			}
 			switch {
-			case isScienceItem(tool.id) && p != nil:
-				// Science controls share the tab row.
+			case (isScienceItem(tool.id) || tool.id == itemProject) && p != nil:
+				// The pane already laid out the title and actions together.
 			case tool.id == itemTerminal && p != nil:
 				// The tabs of the open project's terminals take the room a spacer would.
 				a.terminalTabs(c)
@@ -179,9 +181,6 @@ func (a *App) shellPanel(c ui.C, s slot, index int, hidden *slot) ui.Box {
 				ui.Spacer(c)
 			default:
 				ui.Spacer(c)
-			}
-			if tool.id == itemProject && p != nil {
-				a.projectTreeActions(c, p)
 			}
 			if tool.id == itemGitHub && p != nil {
 				a.githubToolActions(c, p)

@@ -6,6 +6,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/core"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -44,44 +45,68 @@ func treeExpansionLimitedFields(limit string, reads int) map[string]any {
 	return map[string]any{treeExpansionLimitField: limit, treeExpansionReadsField: reads}
 }
 
-// projectTreeActions declares the buttons of the Project tool window's header. They wait for
-// the root's listing, but refresh also asks again for a root that could not be listed.
+// Keep the title and the shell's hide button visible at the minimum dock
+// width. Only measure the space left after the hide button and padding.
+func (a *App) projectTreeHeader(c ui.C, p *project, title string) {
+	ui.Container(c.Part("project-tree-header")).Row().Grow(1).Basis(0).MinWidth(0).Height(toolTitleHeight).
+		Items(ui.Center).Gap(shellHeaderGap).Children(func() {
+		ui.Text(c, title).Weight(gfx.WeightBold).Color(a.colors.Text).Ellipsis().MinWidth(0).Grow(1).Basis(0)
+		a.projectTreeActions(c, p)
+	})
+}
+
 func (a *App) projectTreeActions(c ui.C, p *project) {
 	t := &p.tree
 	language := a.language()
 	ready := t.root != nil && t.root.listed && t.failed == ""
-	ui.Row(c).Shrink(0).Items(ui.Center).Gap(2).Children(func() {
-		_, located := activeTreePath(p)
-		if _, hit := a.toolIconButton(c.Part("locate"), i18n.Shared(language, "native.revealActiveFileInProjectTree"), icons.Locate, false, !ready || !located); hit {
-			c.After(func() {
-				a.performed("workspace.tree.revealActiveFile", surfaceButton)
-				a.revealActiveFile(p)
-			})
+	_, located := activeTreePath(p)
+	actions := [...]struct {
+		key, label, action string
+		icon               gfx.Icon
+		enabled            bool
+		run                func(*project)
+	}{
+		{"locate", i18n.Shared(language, "native.revealActiveFileInProjectTree"), "workspace.tree.revealActiveFile", icons.Locate, ready && located, a.revealActiveFile},
+		{"refresh", i18n.Shared(language, "ui.refresh"), "workspace.tree.refresh", icons.RefreshCw, t.failed != "" || ready && !t.refreshing, a.refreshProjectTree},
+		{"expand", i18n.Shared(language, "outline.expandAll"), "workspace.tree.expandAll", icons.ChevronsUpDown, ready && !t.expandingAll, a.expandProjectTree},
+		{"collapse", i18n.Shared(language, "files.collapseAll"), "workspace.tree.collapseAll", icons.ChevronsDownUp, ready, a.collapseProjectTree},
+	}
+	// Reserve a readable title, the gap and the always-present options menu.
+	// Expand and collapse travel together.
+	const gap = 2
+	const reserve = 54 + shellHeaderGap + shellHideSize
+	shown := 0
+	for _, n := range [...]int{4, 2, 1} {
+		if c.AtLeast(ui.Width(reserve + float32(n)*(shellHideSize+gap))) {
+			shown = n
+			break
 		}
-		refreshable := t.failed != "" || ready && !t.refreshing
-		if _, hit := a.toolIconButton(c.Part("refresh"), i18n.Shared(language, "ui.refresh"), icons.RefreshCw, false, !refreshable); hit {
-			c.After(func() {
-				a.performed("workspace.tree.refresh", surfaceButton)
-				a.refreshProjectTree(p)
-			})
-		}
-		if _, hit := a.toolIconButton(c.Part("expand"), i18n.Shared(language, "outline.expandAll"), icons.ChevronsUpDown, false, !ready || t.expandingAll); hit {
-			c.After(func() {
-				a.performed("workspace.tree.expandAll", surfaceButton)
-				a.expandProjectTree(p)
-			})
-		}
-		if _, hit := a.toolIconButton(c.Part("collapse"), i18n.Shared(language, "files.collapseAll"), icons.ChevronsDownUp, false, !ready); hit {
-			c.After(func() {
-				a.performed("workspace.tree.collapseAll", surfaceButton)
-				a.collapseProjectTree(p)
-			})
+	}
+	ui.Row(c).Shrink(0).Items(ui.Center).Gap(gap).Children(func() {
+		for _, item := range actions[:shown] {
+			if _, hit := a.toolIconButton(c.Part(item.key), item.label, item.icon, false, !item.enabled); hit {
+				c.After(func() {
+					a.performed(item.action, surfaceButton)
+					item.run(p)
+				})
+			}
 		}
 		options, hit := a.toolIconButton(c.Part("options"), i18n.Shared(language, "desktop.files.viewOptions"), icons.Ellipsis, t.optionsOpen, false)
 		if hit {
 			t.optionsOpen = !t.optionsOpen
 		}
 		ui.Menu(c, options, &t.optionsOpen, func(menu *ui.MenuItems) {
+			if shown < len(actions) {
+				for _, item := range actions[shown:] {
+					if menu.Item(item.label).Icon(item.icon).Disabled(!item.enabled).Clicked() {
+						c.After(func() {
+							a.performed(item.action, surfaceMenu)
+							item.run(p)
+						})
+					}
+				}
+				menu.Separator()
+			}
 			compact := a.compactFolders()
 			if menu.Item(i18n.Shared(language, "desktop.files.compactFolders")).Checked(compact).Clicked() {
 				c.After(func() {

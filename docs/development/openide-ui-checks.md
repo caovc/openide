@@ -4,6 +4,8 @@
 
 ## 布局、菜单与会话设置
 
+- 拖动项目树边缘，在 160、176、208、320 点宽度检查标题、更多菜单和隐藏按钮。定位和刷新按空间收起，全部展开和全部折叠成对移入菜单。试着从菜单展开或折叠目录，再拉宽面板，确认操作回到标题栏。
+
 | 检查场景 | 浅色 | 深色 |
 | --- | --- | --- |
 | R 预设，单独隐藏包管理，保留变量 | [中文](../screenshots/checks/science-profile-options-r-light-zh-Hans.png) | [英文](../screenshots/checks/science-profile-options-r-dark-en.png) |
