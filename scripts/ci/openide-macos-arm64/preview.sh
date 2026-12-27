@@ -177,12 +177,13 @@ if [[ "$phase" != desktop && "$phase" != compile ]]; then
     grep -Eq '^ok [0-9]+ - DAP plot refresh collects' "$work/console-debug.log"
     grep -Eq '^ok [0-9]+ - DAP View pins local' "$work/console-debug.log"
     env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_library" \
-        node --test --test-reporter=tap --test-name-pattern='Ark (sends only Shiny|publishes the active merged sink|askpass requests masked input)|console truncation keeps|query code (preserves POSIXlt|scans wide|replays calendar|replays signed hms|compares the displayed hms|keeps standard RDS labels|searches labelled integer|restores numeric display)' integrations/r/session/session.test.mjs \
+        node --test --test-reporter=tap --test-name-pattern='Ark (sends only Shiny|publishes the active merged sink|askpass requests masked input)|console truncation keeps|removeObjects is limited|query code (preserves POSIXlt|scans wide|replays calendar|replays signed hms|compares the displayed hms|keeps standard RDS labels|searches labelled integer|restores numeric display)' integrations/r/session/session.test.mjs \
         | tee "$work/opener.log"
     grep -Eq '^ok [0-9]+ - Ark sends only Shiny.*settings$' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - Ark publishes the active merged sink.*execution$' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - Ark askpass requests masked input.*result$' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - console truncation keeps.*replies$' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - removeObjects is limited.*binding$' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - query code preserves POSIXlt' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - query code scans wide' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - query code replays calendar' "$work/opener.log"
@@ -319,7 +320,10 @@ preview_tests=(
     TestScienceGridProfileConstantRSession
     TestArkDebugInputQueue TestArkDebugInputLimit TestArkDebugCanceledInput
     TestDebugRCurrentSessionLaunchErrors TestDebugRCurrentSelectionToolbar TestDebugRCurrentSelectionMenu
-    TestScienceRScriptCompactActions TestScienceRScriptMenuHeight TestScienceDesktopMenuCatalog
+    # macOS uses native menus. The window menu layout tests skip on Darwin.
+    TestNativeMenuRoutesToCurrentTabAndGuardsInactiveWindows
+    TestNativeMenuUsesEffectiveCharacterKeysAndCurrentLanguage TestNativeMenuRCellFocusAndNeighbors
+    TestNativeMenuTracksEditorFocusAndScienceAvailability TestScienceDesktopMenuCatalog
     TestScienceGridQueryCodeErrors TestScienceGridQueryCodeErrorsRSession TestScienceGridQueryCodeCopy
     TestSciencePackageAttachmentSnapshot TestVisualScienceDebugRPlots
     TestScienceQueryTypedValues TestDebugRCurrentSelectionMenuStalePalette
@@ -327,6 +331,16 @@ preview_tests=(
     TestDebugRViewGuards TestDebugRViewParked TestVisualScienceDebugRView
     TestDebugRRerunReservation TestVisualScienceDebugRCurrentSessionRerunMissing
     TestDebugRStartButtonNeedsSource TestScienceQueryResizeKeepsConditionAndSortDraft
+    TestSciencePlotClipboard TestSciencePlotHistoryKeys TestSciencePlotSourceToolbar
+    TestSciencePlotGallery TestSciencePlotGalleryLimits TestSciencePlotThumbnailWaitsForCanvas
+    TestScienceGridInteger64Bounds TestScienceGridInteger64DecimalPreview
+    TestScienceGridDecimalPlacesMenu TestScienceGridAggregateInteger64MixedSelection
+    TestScienceObjectsRemoveScope TestScienceObjectsRemoveSession
+    TestScienceRunAllShortcutRepeat TestScienceRunningConsoleReleaseAfterExit
+    TestDebugRCurrentSelectionKeyOwners TestDebugRCurrentSelectionConsole TestVisualScienceDebugRCurrentSessionToolbar
+    TestDebugRConsoleDraft TestVisualScienceDebugRConsoleDraft TestScienceConsoleContinuation
+    TestDebugRConsoleSuggestions TestVisualScienceDebugRConsoleSuggestions
+    TestScienceGridTransposeBounds TestScienceGridTransposeLoadedSelection TestScienceGridTransposeWideRSession
 )
 preview_pattern="$(IFS='|'; printf '^(%s)$' "${preview_tests[*]}")"
 run_desktop_checks() {
@@ -355,12 +369,14 @@ if ! run_desktop_checks 2>&1 | tee "$work/console.log"; then
         while IFS= read -r line; do printf '::error title=R Console::%s\n' "${line//%/%25}"; done
     exit 1
 fi
+missing=0
 for test_name in "${preview_tests[@]}"; do
     if ! grep -q "^--- PASS: $test_name " "$work/console.log"; then
         printf '::error title=Desktop preview::Missing test result for %s\n' "$test_name"
-        exit 1
+        missing=1
     fi
 done
+if [[ "$missing" != 0 ]]; then exit 1; fi
 printf '%s\n' '::notice title=R Console::Verified Ark prompts, masked input, streamed output, console search, interruption, completion and editor reuse on Apple Silicon.'
 # Check real package discovery without requiring a mirror to be online.
 # Report an offline skip separately from a successful lookup.
