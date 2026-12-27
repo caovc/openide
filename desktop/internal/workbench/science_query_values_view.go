@@ -23,6 +23,14 @@ func (a *App) scienceQueryValuesPage(c ui.C, g *scienceGrid, busy bool, send fun
 	ui.Modal(c, &v.open, title, scienceQuerySize(), func() {
 		ui.Column(c.Part("values")).Fill().Gap(8).Children(func() {
 			ui.Text(c, column).Bold().FillWidth().Shrink(0).Ellipsis().EllipsisTooltip(true)
+			if zone := gridTimeZoneHint(lang, q.queryColumn(v.column)); zone != "" {
+				detail := zone + "  ·  " + i18n.Shared(lang, "desktop.scienceQuery.values.timeGrouping")
+				ui.Row(c.Part("zone")).FillWidth().Shrink(0).Items(ui.Center).Gap(6).Children(func() {
+					ui.Icon(c, icons.Clock).Size(14, 14).Color(a.colors.Subtle)
+					ui.Paragraph(c, detail, 3).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).
+						MinWidth(0).Grow(1).EllipsisTooltip(true)
+				})
+			}
 			ui.Row(c.Part("search-bar")).FillWidth().Shrink(0).Items(ui.Center).Gap(6).Children(func() {
 				label := i18n.Shared(lang, "desktop.scienceQuery.values.find")
 				field := ui.TextField(c.Part("needle"), &v.search, label, label).Grow(1).MinWidth(0)

@@ -3,6 +3,7 @@ package workbench
 import (
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
@@ -247,7 +248,13 @@ func (a *App) scienceConditionValue(c ui.C, q *scienceQuery, i int, busy bool) b
 		tip := label
 		if len(rule.Values) == 1 {
 			tip = strconv.Quote(rule.Values[0])
-			label = gridShortLabel(tip, 15)
+			width := 15
+			if q.kind(rule.Column) == gridDateTime {
+				// A quoted timestamp needs the minutes and seconds to
+				// distinguish two choices in the same hour.
+				width = len(time.DateTime) + 2
+			}
+			label = gridShortLabel(tip, width)
 		}
 		if ui.Button(c.Part("pick-values"), label).Outline().Grow(1).MinWidth(0).Tooltip(tip).Disabled(busy).Clicked() {
 			q.openQueryValues(i)

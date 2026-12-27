@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.scienceQuery.values.timeGrouping",
+      "description": "How R groups timestamp candidates across daylight saving time changes",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.scienceQuery.values.timeGrouping": "Times are grouped by displayed second, even when clocks go back."
+    },
+    "zh-CN": {
+      "desktop.scienceQuery.values.timeGrouping": "按显示时间精确到秒分组，夏令时回拨时的重复时间只列一次。"
+    }
+  }
+}

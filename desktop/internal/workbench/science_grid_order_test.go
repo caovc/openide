@@ -11,6 +11,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/gfx"
 )
 
 func gridOrderFixture(lang i18n.Language, dark, sas bool) *analysisGrid {
@@ -90,6 +91,7 @@ func TestScienceGridOrderRSession(t *testing.T) {
 	send(datasession.Request{Op: "execute", Code: `
 events <- data.frame(at = as.POSIXct(c("2024-11-03 06:30:00","2024-11-03 05:30:00","2024-11-03 06:15:00",NA),tz="UTC"),
   n = c(2,10,1,NA), txt = c("2","10","02",NA), tier = factor(c("Low","High","High",NA),levels=c("Low","High")))
+events$at <- events$at + c(.875,.125,.25,0)
 attr(events$at,"tzone") <- "America/New_York"
 events$local <- as.POSIXlt(events$at)
 events$cells <- I(list(2,10,1,NULL))`})
@@ -125,6 +127,7 @@ events$cells <- I(list(2,10,1,NULL))`})
 	check(5, []int{3, 1, 2, 4})
 	check(6, []int{3, 2, 1, 4})
 	check(1, []int{2, 1}, datasession.Filter{Column: 1, Op: "eq", Value: repeated})
+	check(1, []int{3}, datasession.Filter{Column: 1, Op: "not_in", Values: []string{repeated}})
 	g = check(1, []int{2, 1}, datasession.Filter{Column: 1, Op: "in", Values: []string{repeated}})
 	for row := 0; row < 2; row++ {
 		g.startCells(row, 1, false)
@@ -132,12 +135,46 @@ events$cells <- I(list(2,10,1,NULL))`})
 			t.Fatal("copy changed the repeated wall time")
 		}
 	}
-	h.sendNamed(h.shared("desktop.scienceQuery.title"))
-	h.settleChain()
-	h.sendNamed(gridShortLabel(strconv.Quote(repeated), 15))
-	h.settleChain()
-	if g.values == nil || g.values.failed || g.values.more || len(g.values.matches) != 2 || !slices.Contains(g.values.matches, repeated) ||
-		!slices.Contains(g.values.matches, "2024-11-03 01:15:00") {
-		t.Fatal("candidate list must offer the repeated hour just once")
+	const earlier = "2024-11-03 01:15:00"
+	click := func(label string) {
+		t.Helper()
+		h.sendNamed(label)
+		h.settleChain()
 	}
+	edit := func(from, to string) {
+		t.Helper()
+		click(strconv.Quote(from))
+		if v := g.values; v == nil || v.failed || v.more || len(v.matches) != 2 ||
+			!slices.Contains(v.matches, repeated) || !slices.Contains(v.matches, earlier) ||
+			!slices.Equal(v.selected, []string{from}) {
+			t.Fatal("the picker must offer each displayed second once and remember the selected one")
+		}
+		click(to)
+		click(from)
+		if !slices.Equal(g.values.selected, []string{to}) || !slices.Equal(g.filters[0].Values, []string{from}) {
+			t.Fatal("selection changed the draft before confirming")
+		}
+	}
+	click(h.shared("desktop.scienceQuery.title"))
+	page := g.page
+	edit(repeated, earlier)
+	h.key(gfx.KeyEscape)
+	if g.values != nil || !g.open || g.page != page || !slices.Equal(g.filters[0].Values, []string{repeated}) {
+		t.Fatal("cancel changed the selected second")
+	}
+	apply := func(from, to string, rows []int) {
+		t.Helper()
+		edit(from, to)
+		click(h.shared("desktop.scienceQuery.values.use"))
+		if !slices.Equal(g.filters[0].Values, []string{to}) || !slices.Equal(g.request.Filters[0].Values, []string{from}) {
+			t.Fatal("confirm should edit just the draft")
+		}
+		click(h.shared("desktop.scienceQuery.apply"))
+		if g.open || !slices.Equal(g.page.SourceRows, rows) || !slices.Equal(g.request.Filters[0].Values, []string{to}) {
+			t.Fatalf("wrong source rows for %s: %v", to, g.page.SourceRows)
+		}
+	}
+	apply(repeated, earlier, []int{3})
+	click(h.shared("desktop.scienceQuery.title"))
+	apply(earlier, repeated, []int{2, 1})
 }
