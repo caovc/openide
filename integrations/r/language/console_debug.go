@@ -9,11 +9,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/caovc/openide/integrations/rcode"
 )
 
 // While the desktop has the console reserved, DAP bytes travel on the
@@ -100,15 +101,14 @@ func (c *console) runDebug(ctx context.Context, id int, p ports, proc *os.Proces
 //go:embed console_evaluate.R
 var consoleEvaluationHelper string
 
-var controlExpression = regexp.MustCompile(`\{|\b(?:if|for|while|repeat|browser)\b`)
-
-// Leave ordinary expressions and the /print modifier to Ark. R itself
-// parses a possible block; never split at a brace in a string or comment.
+// Only let the helper evaluate control flow. Even entering the helper
+// would look up :: in the selected frame. That can invoke an active
+// binding for a comment, string literal or an ordinary function body.
 func consoleEvaluation(raw string) string {
-	if !controlExpression.MatchString(raw) {
+	expr, print := strings.CutPrefix(raw, "/print ")
+	if plain, ok := rcode.PausedExpression(expr); ok && plain == expr {
 		return raw
 	}
-	expr, print := strings.CutPrefix(raw, "/print ")
 	wrapped := strings.TrimSpace(consoleEvaluationHelper) + "(" + strconv.Quote(expr) + ")"
 	if print {
 		return "/print " + wrapped

@@ -612,6 +612,43 @@ function debugConsole(t) {
   return { root, call, debug, waitForClose, eof: () => write({ op: "arkDebugEnd" }) };
 }
 
+test("ordinary paused watches do not invoke a masked namespace operator", { timeout: 45000 }, async t => {
+  const live = debugConsole(t);
+  await live.call("start");
+  const d = await debugScript(t, [
+    "hits <- 0",
+    "outer <- function() {",
+    "  ns <- get('::', envir = baseenv())",
+    "  makeActiveBinding('::', function() { hits <<- hits + 1L; ns }, environment())",
+    "  inner <- function() {",
+    "    localValue <- 42",
+    "    browser()",
+    "  }",
+    "  inner()",
+    "}",
+    "outer()",
+  ].join("\n"), { live });
+  await d.launch();
+  const { threadId } = await d.event("stopped");
+  const { stackFrames } = await d.request("stackTrace", { threadId });
+  const frame = stackFrames.find(f => f.name.startsWith("inner("));
+  assert.ok(frame);
+  const evaluate = async expression => (await d.request("evaluate", {
+    frameId: frame.id, expression, context: "watch",
+  })).result;
+  const before = Number(await evaluate("hits"));
+  assert.ok(Number.isFinite(before));
+  assert.match(await evaluate('"{if}"'), /[{]if[}]/);
+  assert.equal(await evaluate("localValue # for later"), "42");
+  assert.equal(Number(await evaluate("hits")), before);
+  assert.equal(await evaluate("base::evalq(function(x) { x }, NULL, NULL)(localValue)"), "42");
+  assert.equal(Number(await evaluate("hits")), before + 1);
+  await d.request("continue", { threadId });
+  await d.finish(0);
+  await live.call("stop");
+  assert.deepEqual(await live.waitForClose(5000), [0, null]);
+});
+
 test("DAP in an interactive Ark console retains its PID and drops old breakpoints", { timeout: 90000 }, async t => {
   const live = debugConsole(t);
   await live.call("start");
@@ -637,6 +674,10 @@ test("DAP in an interactive Ark console retains its PID and drops old breakpoint
   assert.equal((await evaluate('if (fromBlock > 40) {fromBlock + 1L} else 1L')).result, "44");
   assert.match((await evaluate('/print {paste("}", "if", fromBlock)}')).result, /} if 43/);
   await evaluate("browser()", false);
+  await evaluate("{preventPartial <- 1L; for (i in 1:2) i}", false);
+  await evaluate("((base::browser))()", false);
+  await evaluate("(function() browser())()", false);
+  assert.equal((await evaluate('exists("preventPartial", inherits = FALSE)')).result, "FALSE");
   first.send({ type: "request", command: "evaluate", seq: 1001, arguments: {
     expression: "queuedValue <- localValue", frameId: stackFrames[0].id, context: "watch",
   } });

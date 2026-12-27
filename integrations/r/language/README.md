@@ -19,7 +19,7 @@ Packaged OpenIDE includes this plugin. The first launch installs it into the
 user plugin directory. OpenIDE applies newer bundled patches to its own
 enabled, unmodified installation when the requested permissions and program
 declarations stay within the previous approval. Manual installs, disabled
-or removed plugins and competing R providers take precedence. The console requires the verified plugin included with this build (0.2.13).
+or removed plugins and competing R providers take precedence. The console requires the verified plugin included with this build (0.2.14).
 A manual install must match the bundled files. For a development build, run
 `./scripts/desktop/with-ark.sh run -tags dev ./cmd/openide` at the repo root.
 
@@ -86,6 +86,8 @@ The console can also interrupt a local package load started in the Build
 panel. OpenIDE waits for that submission's readiness event before sending
 the interrupt. A late click cannot interrupt the next command. Interrupting
 an R hook may leave side effects from code which has already run.
+
+Version 0.2.14 passes ordinary expressions, quoted braces, comments and function bodies straight to Ark. This avoids an extra lookup of a user-defined `::` binding in the selected frame. For a block or conditional, the adapter checks the entire expression for unsupported control flow before evaluating the first statement. This check cannot predict what an existing function will do when called.
 
 Version 0.2.13 waits for the interrupted script to finish before confirming Stop, even immediately after Continue. It cancels repeated input prompts. On macOS and Linux it also interrupts an in-progress evaluation on the kernel control thread. Queued watches are discarded on Stop. Watches can evaluate a block or a top-level conditional in its original frame. Run loops and nested control flow in a function or script. An expression that enters another browser via user-defined code may still prevent Ark from detaching. A failed cleanup requires a session restart.
 

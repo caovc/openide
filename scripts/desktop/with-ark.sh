@@ -39,12 +39,13 @@ native_path() {
 }
 
 # package.mjs writes relative to its source directory. Keep each build in a
-# private tree, including the parent module used by the local rhome import.
+# private tree, including the parent module used by the rhome and rcode imports.
 stage="$(mktemp -d "${TMPDIR:-/tmp}/openide-with-ark.XXXXXXXX")"
 trap 'rm -rf -- "$stage"' EXIT
 stage="$(cd "$stage" && pwd -P)"
 mkdir -p "$stage/integrations/r"
 cp "$root/integrations/go.mod" "$root/integrations/go.sum" "$stage/integrations/"
+cp -R "$root/integrations/rcode" "$stage/integrations/"
 cp -R "$root/integrations/r/language" "$root/integrations/r/rhome" "$stage/integrations/r/"
 
 arch="$(go env GOARCH)"

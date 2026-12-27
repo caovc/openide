@@ -4,16 +4,28 @@ base::evalq(function(src) {
     # conditional in that frame can stop again inside Ark's synchronous
     # evaluate request and prevent even the debugger's Quit from arriving.
     # Evaluate each statement in the selected frame, never a copy.
-    direct <- function(x) {
+    # Inspect the whole request before running any prefix. A later
+    # unsupported control must not leave earlier assignments behind.
+    blocked <- function(x, top = FALSE, closure = FALSE) {
+        nested <- function(y) blocked(y, FALSE, closure)
+        if (is.pairlist(x)) return(any(vapply(as.list(x), nested, TRUE)))
         if (!is.call(x)) return(FALSE)
         op <- x[[1L]]
-        if (is.symbol(op)) {
+        if (top && (identical(op, quote(`{`)) || identical(op, quote(`if`)))) {
+            return(any(vapply(as.list(x)[-1L], blocked, TRUE, top = TRUE)))
+        }
+        while (is.call(op) && identical(op[[1L]], quote(`(`)) && length(op) == 2L)
+            op <- op[[2L]]
+        if (is.call(op) && length(op) == 3L &&
+            (identical(op[[1L]], quote(`::`)) || identical(op[[1L]], quote(`:::`)))) op <- op[[3L]]
+        if (is.symbol(op) || (is.character(op) && length(op) == 1L)) {
             name <- as.character(op)
-            if (name %in% c("function", "quote", "expression", "substitute", "~")) return(FALSE)
-            if (name %in% c("{", "if", "for", "while", "repeat", "browser")) return(TRUE)
-        } else if (is.call(op) && identical(op[[1L]], quote(`::`)) &&
-                   identical(op[[3L]], quote(browser))) return(TRUE)
-        any(vapply(as.list(x), direct, TRUE))
+            if (name %in% c("quote", "expression", "substitute", "~")) return(FALSE)
+            if (name %in% c("browser", "debug", "debugonce")) return(TRUE)
+            if (!closure && name %in% c("{", "if", "for", "while", "repeat")) return(TRUE)
+            if (name == "function") closure <- TRUE
+        }
+        any(vapply(as.list(x), nested, TRUE))
     }
     run <- function(x) {
         if (is.call(x)) {
@@ -28,11 +40,14 @@ base::evalq(function(src) {
                 if (length(x) == 4L) return(run(x[[4L]]))
                 return(NULL)
             }
-            if (direct(x)) stop("Nested R debugging is unavailable. Run control flow in a function or source file.", call. = FALSE)
         }
         eval(x, envir = target)
     }
+    exprs <- parse(text = src, keep.source = FALSE)
+    if (any(vapply(exprs, blocked, TRUE, top = TRUE))) {
+        stop("Nested R debugging is unavailable. Run control flow in a function or source file.", call. = FALSE)
+    }
     result <- NULL
-    for (expr in parse(text = src, keep.source = FALSE)) result <- run(expr)
+    for (expr in exprs) result <- run(expr)
     result
 }, NULL, NULL)

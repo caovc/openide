@@ -27,8 +27,10 @@ test("with-ark overlays missing or existing inputs and removes only its private 
   await write("integrations/go.mod", "module example.org/runtime\n");
   await write("integrations/go.sum", "");
   await write("integrations/r/rhome/fixture", "");
+  await write("integrations/rcode/fixture", "");
   await write("integrations/r/language/package.mjs", `
-    import { mkdirSync, writeFileSync } from "node:fs";
+    import { accessSync, mkdirSync, writeFileSync } from "node:fs";
+    accessSync(new URL("../../rcode/fixture", import.meta.url));
     import { fileURLToPath } from "node:url";
     import { join } from "node:path";
     const out = fileURLToPath(new URL("../../../.artifacts/integrations/r-language/", import.meta.url));

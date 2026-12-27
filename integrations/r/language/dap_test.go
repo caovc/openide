@@ -296,7 +296,11 @@ func TestSharedDAPQueue(t *testing.T) {
 }
 
 func TestConsoleEvaluationFraming(t *testing.T) {
-	for _, expression := range []string{"gift", "diff", "session$format", "1+2", "/print 矩阵"} {
+	for _, expression := range []string{
+		"gift", "diff", "session$format", "1+2", "/print 矩阵",
+		"1 + 2 # for later", "'if'", "/print '{'", "function(x) { if (x) x }",
+		"base::evalq(function(n) { n }, NULL, NULL)(42)",
+	} {
 		if consoleEvaluation(expression) != expression {
 			t.Fatalf("modified simple expression %q", expression)
 		}
