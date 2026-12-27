@@ -1,7 +1,6 @@
 package workbench
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -85,15 +84,10 @@ func (a *App) debugConsoleDraftButton(c ui.C, p *project, draft debugConsoleDraf
 	}
 	// Neither the draft nor its potentially sensitive selection belongs in
 	// a widget ID. Invalidate held presses on text, IME and target changes.
-	version := ui.State[struct {
-		source   string
-		revision uint64
-	}](c, "draft-revision")
-	if version.source != draft.source {
-		version.source = draft.source
-		version.revision++
-	}
-	key := fmt.Sprintf("draft/%s/%d/%d/%d/%d/%d/%d/%d/%d/%d/%t", draft.session.id, draft.frameID, draft.selection, draft.serial, draft.generation, draft.trust, version.revision, draft.span.Start, draft.span.End, draft.caret, enabled)
+	hit := actionTargetID(c, "r-console-draft", struct {
+		draft   debugConsoleDraft
+		enabled bool
+	}{draft, enabled})
 	number := strconv.Itoa(draft.frame + 1)
 	lang := a.language()
 	title := i18n.SharedFormat(lang, "desktop.science.debug.session.evaluateDraft", map[string]string{"number": number})
@@ -109,7 +103,7 @@ func (a *App) debugConsoleDraftButton(c ui.C, p *project, draft debugConsoleDraf
 		color = a.colors.Subtle
 	}
 	box := ui.Row(c.Part("frame")).Height(shellHideSize).PadX(5).Gap(4).Items(ui.Center).Shrink(0).Radius(a.theme.Metrics.RadiusItem()).
-		HitWith(ui.ID(c.Key(key)), title, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand, Hint: hint}).
+		HitWith(hit, title, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand, Hint: hint}).
 		Tooltip(hint).TooltipOn(ui.TooltipTop).Disabled(!enabled)
 	a.chromeHover(box).Children(func() {
 		ui.Icon(c, icons.SquareDashedMousePointer).Size(14, 14).Shrink(0).Color(color)

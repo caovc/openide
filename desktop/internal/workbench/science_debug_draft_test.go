@@ -84,6 +84,10 @@ func TestDebugRConsoleDraft(t *testing.T) {
 			if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
 				t.Fatal(err)
 			}
+			v.prompt.SetText(prefix + "localA + 2")
+			v.prompt.Select(end, begin)
+			h.redraw()
+			h.settle()
 			v.prompt.SetText(prefix + "localB + 2")
 			v.prompt.Select(end, begin)
 			h.redraw()
