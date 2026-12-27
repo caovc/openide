@@ -475,6 +475,51 @@ func TestScienceRScriptShortcutSession(t *testing.T) {
 	check(src)
 }
 
+func TestScienceRunAllShortcutRepeat(t *testing.T) {
+	for _, ext := range []string{"R", "qmd", "Rmd", "ipynb"} {
+		t.Run(ext, func(t *testing.T) {
+			h := newHarness(t, &testKernel{Client: core.NewClient()})
+			h.open(t.TempDir())
+			a, p := h.app, h.app.project
+			a.applyProjectTrust(p, false)
+			var target gfx.ID
+			if ext == "ipynb" {
+				_, v := openNotebookForCompletion(t, h)
+				target = v.fieldID
+			} else {
+				code := "value <- 71\n"
+				if ext != "R" {
+					code = scienceRAllReport
+				}
+				_, d := openSyncDocumentText(t, h, p.root, "run."+ext, code)
+				focusRScript(t, h, d, 0)
+				target = h.driver.Snapshot().Focused
+			}
+			event := gfx.KeyEvent{Target: target, Text: "r", Modifiers: scienceRunAllChord.Modifiers, Repeat: true}
+			a.settings.Keymap = shortcuts.Overrides{"editor.find": {shortcuts.Encode(scienceRunAllChord)}}
+			if a.scienceKey(event).Handled {
+				t.Fatal("a user-defined shortcut was claimed by Run All")
+			}
+			a.settings.Keymap = nil
+			// macOS normally keeps this chord for Continue while debugging.
+			if owner, bound := a.settings.Keymap.Owner(scienceRunAllChord, ""); bound && owner.ID == shortcuts.Continue {
+				p.debug.preparing = true
+				if a.scienceKey(event).Handled {
+					t.Fatal("Run All intercepted Continue")
+				}
+				p.debug.preparing = false
+			}
+			if !a.scienceKey(event).Handled || p.trust.asking || p.science.client != nil {
+				t.Fatal("a held key reached Run All after ownership changed")
+			}
+			event.Repeat = false
+			if !a.scienceKey(event).Handled || !p.trust.asking || p.science.client != nil {
+				t.Fatal("a fresh Run All did not reach the project trust check")
+			}
+		})
+	}
+}
+
 func TestScienceRunAllShortcutOwners(t *testing.T) {
 	p := &project{}
 	a := &App{project: p}

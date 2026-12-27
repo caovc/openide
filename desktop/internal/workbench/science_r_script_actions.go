@@ -15,6 +15,8 @@ import (
 // default during startup and throughout a live session, even between stops.
 // Only that built-in binding can be shared with a focused R document.
 // Explicit user or plugin assignments still win, including a second owner.
+// Once debugging ends, a held Continue can arrive as Run All repeats.
+// The script, report and notebook routes accept a fresh press only.
 var scienceRunAllChord = keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt, Char: 'r'}
 
 func (a *App) scienceDocumentKey(id string, key keymap.Chord) keymap.Chord {
@@ -145,6 +147,9 @@ func (a *App) scienceRScriptShortcut(p *project, event gfx.KeyEvent) bool {
 	}
 	if id != "science.runFile" && id != "science.insertCell" && id != "science.insertSection" && !a.scienceRPreview(p, d, true).targets.Cells {
 		return false
+	}
+	if id == "science.runFile" && event.Repeat {
+		return true
 	}
 	a.performed(id, surfaceShortcut)
 	switch id {

@@ -122,6 +122,9 @@ func (a *App) scienceRChunkShortcut(p *project, event gfx.KeyEvent) bool {
 		if action.key != pressed || a.scienceRChunkKey(action.part) != pressed {
 			continue
 		}
+		if action.part == "all" && event.Repeat {
+			return true
+		}
 		a.performed("science.chunk."+action.part, surfaceShortcut)
 		if action.part == "insert" {
 			a.insertScienceRChunk(p, d)
