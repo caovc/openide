@@ -222,6 +222,7 @@ icon_examples <- list(
 | GRID-31 | 连续滚动 | `ChevronsUpDown` | 底部切换分页和双向滚动，窄窗保留图标与提示。 |
 | GRID-32 | 导出全部结果 | `Sheet` | 显示全部匹配行数与总列数，按已应用的筛选与排序导出。 |
 | GRID-33 | 取消导出 | `X` | 在导出进度栏取消，当前会话请求完成后停止。 |
+| GRID-34 | 粘贴取值 | `ListPlus` | 向列筛选清单批量添加值。合并前核对新增数和重复数，按当前列类型校验。 |
 
 [标签](../../desktop/internal/workbench/tabstrip.go) · [工具栏与分页](../../desktop/internal/workbench/science_grid_view.go) · [表头](../../desktop/internal/workbench/science_grid_paint.go) · [条件编辑](../../desktop/internal/workbench/science_query_view.go) · [列概览](../../desktop/internal/workbench/science_grid_overview.go) · [记录详情](../../desktop/internal/workbench/science_grid_detail.go) · [菜单和导出](../../desktop/internal/workbench/science_grid_export.go)
 

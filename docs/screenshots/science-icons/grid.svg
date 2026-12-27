@@ -284,4 +284,12 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">取消导出</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">GRID-33</text>
   </g>
+  <g transform="translate(444 532)" data-icon="ListPlus">
+    <title>GRID-34 · 粘贴取值</title>
+    <desc>向列筛选清单批量添加值。合并前核对新增数和重复数，按当前列类型校验。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M11 12 L3 12 M16 6 L3 6 M16 18 L3 18 M18 9 L18 15 M21 12 L15 12"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">粘贴取值</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">GRID-34</text>
+  </g>
 </svg>

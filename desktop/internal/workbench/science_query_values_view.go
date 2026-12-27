@@ -18,12 +18,29 @@ func (a *App) scienceQueryValuesPage(c ui.C, g *scienceGrid, busy bool, send fun
 	title := i18n.Shared(lang, "desktop.scienceQuery.values.title")
 	column := q.columnName(lang, v.column)
 	compact := c.Bounds().Width < 400
+	meta, sas := q.queryColumn(v.column), a.gridUsingSAS()
+	if v.paste != nil {
+		a.queryPastePage(c.Part("paste-values"), v, column, meta, sas)
+		return
+	}
 	// Bind dismissal to the picker: Escape and the title-bar close button
 	// cancel this list, just like Cancel, while preserving unsaved rules.
 	ui.Modal(c, &v.open, title, scienceQuerySize(), func() {
 		ui.Column(c.Part("values")).Fill().Gap(8).Children(func() {
-			ui.Text(c, column).Bold().FillWidth().Shrink(0).Ellipsis().EllipsisTooltip(true)
-			if zone := gridTimeZoneHint(lang, q.queryColumn(v.column)); zone != "" {
+			ui.Row(c.Part("values-title")).FillWidth().Shrink(0).Gap(6).Items(ui.Center).Children(func() {
+				ui.Text(c, column).Bold().Grow(1).MinWidth(0).Ellipsis().EllipsisTooltip(true)
+				if queryPasteSupported(meta, sas) {
+					paste := i18n.Shared(lang, "desktop.scienceQuery.paste.title")
+					button := ui.Button(c.Part("paste"), paste).Small().Ghost().Icon(icons.ListPlus)
+					if compact {
+						button.IconOnly().Size(28, 28).Tooltip(paste)
+					}
+					if button.Clicked() {
+						v.paste = &queryPasteDraft{open: true}
+					}
+				}
+			})
+			if zone := gridTimeZoneHint(lang, meta); zone != "" {
 				detail := zone + "  ·  " + i18n.Shared(lang, "desktop.scienceQuery.values.timeGrouping")
 				ui.Row(c.Part("zone")).FillWidth().Shrink(0).Items(ui.Center).Gap(6).Children(func() {
 					ui.Icon(c, icons.Clock).Size(14, 14).Color(a.colors.Subtle)

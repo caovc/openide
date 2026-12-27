@@ -23,6 +23,7 @@ type scienceQueryValues struct {
 	token                               uint64
 	started, more, failed, selectedOnly bool
 	list                                ui.ListState
+	paste                               *queryPasteDraft
 }
 
 func (q *scienceQuery) openQueryValues(i int) {

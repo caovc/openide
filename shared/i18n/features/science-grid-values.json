@@ -2,6 +2,129 @@
   "schemaVersion": 1,
   "messages": [
     {
+      "id": "desktop.scienceQuery.paste.title",
+      "description": "Paste values",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.paste.input",
+      "description": "One value per line",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.paste.hint",
+      "description": "Paste a single column without a header. R matches the text in the value list. Use \"\" for an empty string. Values are not checked against the table.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.paste.sas",
+      "description": "Paste a single column without a header. For missing values, use a separate filter. Values are not checked against the table.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.paste.literal",
+      "description": "Keep commas and quotes as text",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.paste.summary",
+      "description": "New {added} · Duplicates {duplicates} · Total {total}/{limit}",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "added": "integer",
+        "duplicates": "integer",
+        "total": "integer",
+        "limit": "integer"
+      }
+    },
+    {
+      "id": "desktop.scienceQuery.paste.large",
+      "description": "Paste up to {size} KiB at a time.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "size": "integer"
+      }
+    },
+    {
+      "id": "desktop.scienceQuery.paste.columns",
+      "description": "Line {line} needs a single field. Check column breaks and quotes.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "line": "integer"
+      }
+    },
+    {
+      "id": "desktop.scienceQuery.paste.blank",
+      "description": "Line {line} is blank. Use a separate filter for missing values.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "line": "integer"
+      }
+    },
+    {
+      "id": "desktop.scienceQuery.paste.invalid",
+      "description": "Line {line} contains a control character or exceeds 512 UTF-16 units.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "line": "integer"
+      }
+    },
+    {
+      "id": "desktop.scienceQuery.paste.type",
+      "description": "Check line {line} against the column type and the value list format.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "line": "integer"
+      }
+    },
+    {
+      "id": "desktop.scienceQuery.paste.limit",
+      "description": "Line {line} exceeds the {limit}-value limit. Remove some entries.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "line": "integer",
+        "limit": "integer"
+      }
+    },
+    {
+      "id": "desktop.scienceQuery.paste.add",
+      "description": "Add values",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.scienceQuery.paste.labelled",
+      "description": "Use the original value codes in the list. Labels are not converted to codes. The values are not checked against the table.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
       "id": "desktop.scienceQuery.values.find",
       "description": "Search the whole column",
       "platforms": [
@@ -101,6 +224,20 @@
   ],
   "locales": {
     "en-US": {
+      "desktop.scienceQuery.paste.title": "Paste values",
+      "desktop.scienceQuery.paste.input": "One value per line",
+      "desktop.scienceQuery.paste.hint": "Paste a single column without a header. R matches the text in the value list. Use \"\" for an empty string. Values are not checked against the table.",
+      "desktop.scienceQuery.paste.sas": "Paste a single column without a header. For missing values, use a separate filter. Values are not checked against the table.",
+      "desktop.scienceQuery.paste.literal": "Keep commas and quotes as text",
+      "desktop.scienceQuery.paste.summary": "New {added} · Duplicates {duplicates} · Total {total}/{limit}",
+      "desktop.scienceQuery.paste.large": "Paste up to {size} KiB at a time.",
+      "desktop.scienceQuery.paste.columns": "Line {line} needs a single field. Check column breaks and quotes.",
+      "desktop.scienceQuery.paste.blank": "Line {line} is blank. Use a separate filter for missing values.",
+      "desktop.scienceQuery.paste.invalid": "Line {line} contains a control character or exceeds 512 UTF-16 units.",
+      "desktop.scienceQuery.paste.type": "Check line {line} against the column type and the value list format.",
+      "desktop.scienceQuery.paste.limit": "Line {line} exceeds the {limit}-value limit. Remove some entries.",
+      "desktop.scienceQuery.paste.add": "Add values",
+      "desktop.scienceQuery.paste.labelled": "Use the original value codes in the list. Labels are not converted to codes. The values are not checked against the table.",
       "desktop.scienceQuery.values.find": "Search the whole column",
       "desktop.scienceQuery.values.search": "Search",
       "desktop.scienceQuery.values.selectAll": "Select shown",
@@ -115,6 +252,20 @@
       "desktop.scienceQuery.values.use": "Use selection"
     },
     "zh-CN": {
+      "desktop.scienceQuery.paste.title": "粘贴取值",
+      "desktop.scienceQuery.paste.input": "每行输入一个值",
+      "desktop.scienceQuery.paste.hint": "粘贴一列，不含表头。R 按取值清单的原文匹配，空字符串写作 \"\"。此处不检查表中是否存在这些值。",
+      "desktop.scienceQuery.paste.sas": "粘贴一列，不含表头。缺失值请另设筛选条件。此处不检查表中是否存在这些值。",
+      "desktop.scienceQuery.paste.literal": "保留原文中的逗号和引号",
+      "desktop.scienceQuery.paste.summary": "新增 {added} · 重复 {duplicates} · 合计 {total}/{limit}",
+      "desktop.scienceQuery.paste.large": "每次最多粘贴 {size} KiB。",
+      "desktop.scienceQuery.paste.columns": "第 {line} 行需要一个值。请检查分列符号和引号。",
+      "desktop.scienceQuery.paste.blank": "第 {line} 行为空。缺失值请另设筛选条件。",
+      "desktop.scienceQuery.paste.invalid": "第 {line} 行含控制字符或超过 512 个 UTF-16 码元。",
+      "desktop.scienceQuery.paste.type": "请按列类型和取值清单的格式检查第 {line} 行。",
+      "desktop.scienceQuery.paste.limit": "第 {line} 行超出 {limit} 个值的上限。请先移除部分值。",
+      "desktop.scienceQuery.paste.add": "添加所选值",
+      "desktop.scienceQuery.paste.labelled": "请粘贴取值清单中的原始编码。标签不会转换为编码，此处不检查表中是否存在这些值。",
       "desktop.scienceQuery.values.find": "搜索整列",
       "desktop.scienceQuery.values.search": "搜索",
       "desktop.scienceQuery.values.selectAll": "全选可见值",
