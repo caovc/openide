@@ -34,12 +34,25 @@ const (
 	debugFramesRatio       = 0.4
 )
 
+// Ark does not currently advertise disassembly. While stopped, the
+// running adapter owns the tabs even if the picker changes for the next run.
+func (d *debugState) showDisassemblyTab() bool {
+	if session := d.activeSession(); session != nil {
+		return session.adapterID != integrations.R.DebugAdapterID || d.capabilities != nil && d.capabilities.SupportsDisassembleRequest
+	}
+	return d.selectedAdapter < 0 || d.selectedAdapter >= len(d.adapters) || d.adapters[d.selectedAdapter].Declaration.AdapterID != integrations.R.DebugAdapterID
+}
+
 // debugSections declares the tabs and the chosen tab.
 func (a *App) debugSections(c ui.C, p *project) {
 	t, d := a.text.Debug, &p.debug
 	lang := a.language()
-	sections := []string{debugSectionThreads, debugSectionConsole, debugSectionDisassembly}
-	labels := []string{i18n.Shared(lang, "debugger.threadsAndVariables"), i18n.Shared(lang, "debugger.console"), t.Disassembly}
+	sections := []string{debugSectionThreads, debugSectionConsole}
+	labels := []string{i18n.Shared(lang, "debugger.threadsAndVariables"), i18n.Shared(lang, "debugger.console")}
+	if d.showDisassemblyTab() {
+		sections = append(sections, debugSectionDisassembly)
+		labels = append(labels, t.Disassembly)
+	}
 	if d.capabilities != nil && d.capabilities.SupportsReadMemoryRequest {
 		sections = append(sections, debugSectionMemory)
 		labels = append(labels, t.Memory)
