@@ -375,6 +375,7 @@ func (a *App) scienceGridPager(c ui.C, g *scienceGrid, columns, busy bool, send 
 			}
 		} else {
 			request.Offset = start
+			request.GridFindToken = g.findPageToken(start)
 		}
 		send(request)
 	}

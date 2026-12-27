@@ -50,7 +50,9 @@ type ColumnGuard struct {
 }
 
 type Request struct {
-	RefreshKey uint64 `json:"-"` // One pending automatic refresh of a named table.
+	// One manual row page requested from Find. Never replayed or sent to the provider.
+	GridFindToken uint64 `json:"-"`
+	RefreshKey    uint64 `json:"-"` // One pending automatic refresh of a named table.
 	// Automatic reads and ACP must never run an active or lazy binding.
 	StableOnly   bool     `json:"stableOnly,omitempty"`
 	ExportWindow bool     `json:"exportWindow,omitempty"`

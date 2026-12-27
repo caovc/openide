@@ -68,7 +68,7 @@ func (tab *scienceTableTab) receivePage(page *datasession.Table, req datasession
 	// without filters. Keep the accepted window until an explicit refresh
 	// reconciles its saved rules.
 	if !req.Refresh && tab.page != nil && page.PreviewID == "" &&
-		(req.ColumnPage && gridSourceReplaced(tab.page, page) ||
+		((req.ColumnPage || req.GridFindToken != 0) && gridSourceReplaced(tab.page, page) ||
 			len(req.ColumnGuards) > 0 && (len(page.RemappedColumns) != 0 || len(page.RejectedColumns) != 0)) {
 		tab.markStale()
 		return
@@ -80,6 +80,10 @@ func (tab *scienceTableTab) receivePage(page *datasession.Table, req datasession
 	}
 	g.resetScroll()
 	g.holdRow = req.ColumnPage && g.page == tab.page && g.sameManualRows(page, req)
+	if req.GridFindToken != 0 {
+		g.receiveFindPage(page, req)
+		req.GridFindToken = 0
+	}
 	req.ColumnPage = false
 	g.stale, g.refreshFailed, g.rejected = false, false, ""
 	g.remapFrom, g.remapPage = nil, nil

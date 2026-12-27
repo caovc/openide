@@ -84,6 +84,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 		*g = scienceGrid{}
 		return
 	}
+	priorFind := g.find.gridFindSession
 	selectSource := request.SourceRow > 0 && page != g.page && g.acceptsSourceRecord(page, request)
 	if page != g.page {
 		g.resetScroll()
@@ -186,6 +187,7 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 	g.status = gridStatus{}
 	g.summary = g.querySummary(lang)
 	g.configureGridColumns(page, lang)
+	g.resumePageFind(priorFind)
 	if selectSource {
 		g.selectSourceRecord(0, request.SourceColumn)
 	}

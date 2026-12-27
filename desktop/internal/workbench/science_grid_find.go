@@ -23,6 +23,7 @@ type gridFind struct {
 // so pointers into it cannot retain the page, match bitmap or selection.
 type gridFindSession struct {
 	gridFindSource
+	turn                             gridFindTurn
 	options                          gridFindOptions
 	key                              gridFindKey
 	effect                           *ui.EffectState[gridFindResult, gridFindKey]
@@ -125,6 +126,7 @@ func (g *scienceGrid) updateFind() {
 	f.matches = f.matches[:0]
 	f.problem, f.pending, f.field.Invalid = gridFindProblem{}, false, false
 	if key.query == "" {
+		f.turn = gridFindTurn{}
 		g.restoreGridFind()
 		f.labels(g.language)
 		return
