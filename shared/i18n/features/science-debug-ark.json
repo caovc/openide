@@ -127,6 +127,14 @@
       "platforms": ["desktop"]
     },
     {
+      "id": "desktop.science.debug.filtersNext",
+      "description": "The last negotiated exception choices apply only to this open project and matching plugin version",
+      "platforms": ["desktop"],
+      "parameters": {
+        "version": "string"
+      }
+    },
+    {
       "id": "desktop.science.debug.errorHint",
       "description": "Ark's description of the R error breakpoint filter",
       "platforms": ["desktop"]
@@ -317,6 +325,7 @@
       "desktop.science.debug.returnToSource": "Return to source of R frame {number}",
       "desktop.science.debug.sourceUnavailable": "The R source is unavailable or has changed. Open the script to check its version.",
       "desktop.science.debug.interrupts": "Interrupts",
+      "desktop.science.debug.filtersNext": "Applies to later runs with R plugin {version} until this project closes.",
       "desktop.science.debug.errorHint": "Break on uncaught R errors",
       "desktop.science.debug.warningHint": "Break on R warnings",
       "desktop.science.debug.interruptHint": "Break when execution is interrupted",
@@ -368,6 +377,7 @@
       "desktop.science.debug.returnToSource": "返回 R 栈帧 {number} 的源码",
       "desktop.science.debug.sourceUnavailable": "R 源码不可用或已有更改，请打开脚本核对版本。",
       "desktop.science.debug.interrupts": "中断",
+      "desktop.science.debug.filtersNext": "项目关闭前，后续使用 R 插件 {version} 调试时生效。",
       "desktop.science.debug.errorHint": "遇到未捕获的 R 错误时暂停",
       "desktop.science.debug.warningHint": "R 发出警告时暂停",
       "desktop.science.debug.interruptHint": "R 的执行被中断时暂停",

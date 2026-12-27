@@ -1,0 +1,78 @@
+//go:build vivahead && lithevisual
+
+package workbench
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/caovc/openide/desktop/internal/i18n"
+)
+
+func TestVisualScienceDebugRErrorAfterExit(t *testing.T) {
+	h, window, wait := scienceDebugConsoleHarness(t)
+	a, p := h.app, h.app.project
+	d, s := &p.debug, &p.science
+	client := s.client
+	doc := openAgentContextFile(t, h, "probe.R", `probe <- function() {
+  marker <- 7
+  stop("temporary error")
+}
+probe()
+`)
+	wait("a synchronized R script", func() bool { return doc.sync.opened && a.canDebugCurrentRSession(p, doc) })
+	complete := func(previous uint64) {
+		t.Helper()
+		wait("the original R error and console", func() bool {
+			return d.generation != previous && d.activeSession() == nil && !s.busy && s.debugging == nil && strings.Contains(strings.Join(d.output, ""), "temporary error")
+		})
+		if !d.arkFiltersForNextRun() || client != s.client {
+			t.Fatal("lost the negotiated settings or shared console")
+		}
+	}
+	first := d.generation
+	a.debugCurrentRSession(p, doc)
+	complete(first)
+	errors := h.shared("desktop.problems.severity.error")
+	configure := func(enabled bool) {
+		t.Helper()
+		clickPausedDebugControl(t, h, h.shared("native.viewBreakpoints"))
+		note := i18n.SharedFormat(a.language(), "desktop.science.debug.filtersNext", map[string]string{"version": d.exceptions.owner.version})
+		wait("translated exception choices after the script exits", func() bool {
+			hit, ok := h.findPageHit(errors)
+			return p.panels.breakpointsOpen && ok && !hit.Disabled && hit.Checked != enabled && hit.Hint == h.shared("desktop.science.debug.errorHint") && h.shows(note)
+		})
+		clickPausedDebugControl(t, h, errors)
+		wait("the explicit next-run choice", func() bool {
+			return h.pageHit(errors).Checked == enabled && d.savedExceptions[d.exceptions.owner].enabled["error"] == enabled
+		})
+		if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); enabled && dir != "" {
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := window.Screenshot(filepath.Join(dir, "openide-r-error-next-run.png")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		clickPausedDebugControl(t, h, h.shared("ui.done"))
+		wait("the settings dialog to close", func() bool { return !p.panels.breakpointsOpen })
+	}
+	configure(true)
+	second := d.generation
+	a.rerunDebug(p)
+	wait("the error on rerun", func() bool {
+		return d.showingException() && d.exceptionStop.Description == "temporary error" && debugExecutionLine(d, doc.path) == 2 && h.showsControl("marker = 7")
+	})
+	program := d.activeSession()
+	a.continueDebug(p)
+	complete(second)
+	if code := program.exitCode.Load(); code == nil || *code != 1 {
+		t.Fatal("continued error did not propagate")
+	}
+	configure(false)
+	last := d.generation
+	a.rerunDebug(p)
+	complete(last)
+}

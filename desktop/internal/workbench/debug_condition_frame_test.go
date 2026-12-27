@@ -13,7 +13,7 @@ import (
 )
 
 func TestDebugRExceptionFiltersPreserveCustomLabels(t *testing.T) {
-	ark := &debugSession{adapterID: integrations.R.DebugAdapterID}
+	ark := integrations.R.DebugAdapterID
 	for _, tc := range []struct {
 		filter             core.DebugExceptionFilter
 		label, description string
@@ -29,15 +29,15 @@ func TestDebugRExceptionFiltersPreserveCustomLabels(t *testing.T) {
 				t.Fatalf("wrong translation of %s: %q, %q", tc.filter.Filter, label, description)
 			}
 		}
-		unchanged := func(s *debugSession, f core.DebugExceptionFilter) {
+		unchanged := func(s string, f core.DebugExceptionFilter) {
 			t.Helper()
 			label, description := debugExceptionText(i18n.Chinese, s, f)
 			if label != f.Label || description != f.Description {
 				t.Fatalf("custom filter changed: %+v", f)
 			}
 		}
-		unchanged(nil, tc.filter)
-		unchanged(&debugSession{adapterID: "other"}, tc.filter)
+		unchanged("", tc.filter)
+		unchanged("other", tc.filter)
 		id, label, hint := tc.filter, tc.filter, tc.filter
 		id.Filter, label.Label, hint.Description = "other", "Custom filter", "Only in this package"
 		unchanged(ark, id)

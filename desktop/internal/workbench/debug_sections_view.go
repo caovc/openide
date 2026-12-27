@@ -384,11 +384,19 @@ func (a *App) submitDebugVariableEdit(p *project) func() {
 	}
 }
 
+// The final view keeps the last negotiated filters for the next run.
+// Its owner uses the packaged declaration ID, not a newly selected adapter.
+func (d *debugState) arkFiltersForNextRun() bool {
+	owner := d.exceptions.owner
+	return d.activeSession() == nil && d.capabilities != nil && len(d.capabilities.ExceptionBreakpointFilters) > 0 &&
+		owner.plugin == scienceArkID && owner.version != "" && owner.adapter == integrations.R.DebugAdapterID
+}
+
 // Translate only the filters shipped by Ark. Another adapter, or a
 // custom Ark build using the same id with different semantics, keeps
 // its original label and description.
-func debugExceptionText(lang i18n.Language, session *debugSession, filter core.DebugExceptionFilter) (string, string) {
-	if session != nil && session.adapterID == integrations.R.DebugAdapterID {
+func debugExceptionText(lang i18n.Language, adapterID string, filter core.DebugExceptionFilter) (string, string) {
+	if adapterID == integrations.R.DebugAdapterID {
 		switch filter.Filter {
 		case "error":
 			if filter.Label == "Errors" && filter.Description == "Break on uncaught R errors" {
@@ -426,12 +434,24 @@ func (a *App) debugExceptionsView(c ui.C, p *project) {
 		ui.Text(c, t.NoExceptionFilters).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
 		return
 	}
+	adapterID := ""
+	if session := d.activeSession(); session != nil {
+		adapterID = session.adapterID
+	} else if d.arkFiltersForNextRun() {
+		adapterID = integrations.R.DebugAdapterID
+		note := i18n.SharedFormat(a.language(), "desktop.science.debug.filtersNext", map[string]string{"version": d.exceptions.owner.version})
+		tint := a.colors.Subtle
+		if d.muted {
+			note, tint = i18n.Shared(a.language(), "desktop.debug.breakpoint.muted"), a.colors.Warning
+		}
+		ui.Text(c, note).FontSize(a.theme.Metrics.FontSizeS).Color(tint).Ellipsis().EllipsisTooltip(true)
+	}
 	ui.Column(c).FillWidth().Gap(4).PadX(8).Children(func() {
 		// The filters are the adapter's own list, which nothing keeps free of repeats.
 		var keys rowkey.Keys
 		for _, filter := range d.capabilities.ExceptionBreakpointFilters {
 			enabled := d.exceptions.exceptionEnabled(filter)
-			label, description := debugExceptionText(a.language(), d.activeSession(), filter)
+			label, description := debugExceptionText(a.language(), adapterID, filter)
 			check := ui.Checkbox(c.Key(keys.Next(filter.Filter)), &enabled, label)
 			if description != "" {
 				check = check.Tooltip(description)

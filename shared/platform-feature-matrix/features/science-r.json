@@ -10,6 +10,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_filters_test.go",
+      "desktop/internal/workbench/science_debug_filters_visual_test.go",
       "desktop/internal/datasession/widget_history_test.go",
       "desktop/internal/workbench/science_widget_history_test.go",
       "desktop/internal/workbench/science_debug_overlap_test.go",
@@ -271,6 +273,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_filters_test.go",
+      "desktop/internal/workbench/science_debug_filters_visual_test.go",
       "desktop/internal/datasession/widget_history_test.go",
       "desktop/internal/workbench/science_widget_history_test.go",
       "desktop/internal/workbench/science_debug_overlap_test.go",
@@ -528,6 +532,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_filters_test.go",
+      "desktop/internal/workbench/science_debug_filters_visual_test.go",
       "desktop/internal/datasession/widget_history_test.go",
       "desktop/internal/workbench/science_widget_history_test.go",
       "desktop/internal/workbench/science_debug_overlap_test.go",
