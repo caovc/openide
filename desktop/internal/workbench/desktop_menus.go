@@ -101,7 +101,7 @@ func (a *App) desktopMenus() []desktopMenu {
 		[]string{"science.layoutR", "science.layoutSAS"},
 		[]string{sciencework.CommandScript, sciencework.CommandNotebook},
 		[]string{sciencework.CommandFocusSource, sciencework.CommandFocusConsole, sciencework.CommandFocusVariables, sciencework.CommandFocusPlots},
-		[]string{"science.run", "science.runFile", "science.interrupt"},
+		[]string{"science.run", "science.runFile", debugConsoleCommandID, "science.interrupt"},
 		[]string{"science.runCell", "science.runCellsAbove", "science.runCellAndAdvance"},
 		[]string{"science.previousCell", "science.nextCell", "science.runPreviousCell", "science.runFollowingCell", "science.runCellsBelow"},
 		[]string{"science.insertCell", "science.insertSection"},

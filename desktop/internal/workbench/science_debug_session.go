@@ -223,21 +223,51 @@ func (a *App) debugSelectionKey() keymap.Chord {
 	return a.scienceDocumentKey("science.run", keymap.Chord{Modifiers: keymap.Primary, Key: gfx.KeyEnter})
 }
 
-func (a *App) debugConsoleMenuItem(c ui.C, menu *ui.MenuItems, p *project, d *document, surface actionSurface) {
-	if !canDebugScienceFile(p, d) || p.scienceProfile() != &integrations.R {
-		return
+const debugConsoleCommandID = "science.debug.currentSession"
+
+// A native menu routes by item identity. A new document or a replacement
+// Ark can have exactly the same title. Compare values only so a menu
+// callback cannot keep an interpreter, project or editor buffer alive.
+type debugConsoleTarget struct {
+	kernel, path      string
+	document          int
+	generation, trust uint64
+}
+
+func (a *App) debugConsoleTarget(p *project, d *document) debugConsoleTarget {
+	if !a.canDebugCurrentRSession(p, d) {
+		return debugConsoleTarget{}
 	}
-	s, lang := &p.science, a.language()
-	client, generation, trust := s.client, s.rGeneration, p.trust.revision
-	ready := a.canDebugCurrentRSession(p, d)
-	item := menu.Item(i18n.Shared(lang, "desktop.science.debug.session.launch")).Icon(icons.Bug).Description(i18n.Shared(lang, "desktop.science.debug.session.hint")).Disabled(!ready)
-	if item.Clicked() && ready {
-		c.After(func() {
-			if a.project != p || s.client != client || s.rGeneration != generation || p.trust.revision != trust || !a.canDebugCurrentRSession(p, d) {
+	return debugConsoleTarget{kernel: p.science.client.ArkDirectory(), path: d.path, document: d.id,
+		generation: p.science.rGeneration, trust: p.trust.revision}
+}
+
+func (a *App) debugConsoleCommand(p *project, d *document) command {
+	if !canDebugScienceFile(p, d) || p.scienceProfile() != &integrations.R {
+		return command{}
+	}
+	target := a.debugConsoleTarget(p, d)
+	client, lang := p.science.client, a.language()
+	return command{
+		id: debugConsoleCommandID, group: i18n.Shared(lang, "desktop.science.title"),
+		title: i18n.Shared(lang, "desktop.science.debug.session.launch"), enabled: target.kernel != "",
+		runFrom: func(surface actionSurface) {
+			if target.kernel == "" || a.project != p || p.science.client != client || a.selectedEditorDocument() != d || a.debugConsoleTarget(p, d) != target {
 				return
 			}
-			a.performed("science.debug.currentSession", surface)
+			a.performed(debugConsoleCommandID, surface)
 			a.debugCurrentRSession(p, d)
-		})
+		},
+	}
+}
+
+func (a *App) debugConsoleMenuItem(c ui.C, menu *ui.MenuItems, p *project, d *document, surface actionSurface) {
+	cmd := a.debugConsoleCommand(p, d)
+	if cmd.id == "" {
+		return
+	}
+	item := menu.Item(cmd.title).Icon(icons.Bug).Description(i18n.Shared(a.language(), "desktop.science.debug.session.hint")).Disabled(!cmd.enabled)
+	if item.Clicked() && cmd.enabled {
+		c.After(func() { cmd.runFrom(surface) })
 	}
 }

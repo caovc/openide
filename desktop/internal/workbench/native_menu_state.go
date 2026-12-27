@@ -30,6 +30,7 @@ type nativeMenuState struct {
 	debug                                     *debugSession
 	debugState                                string
 	resumed, preparing                        bool
+	consoleDebug                              debugConsoleTarget
 
 	provider                                        *integrations.Provider
 	profile                                         *integrations.Provider
@@ -118,6 +119,7 @@ func (a *App) nativeMenuState(code *nativeMenuCode) nativeMenuState {
 	code.update(p, d, start, end)
 	next.terminal, next.line, next.file = code.terminal, code.line, code.file
 	if code.source == &integrations.R {
+		next.consoleDebug = a.debugConsoleTarget(p, d)
 		preview := a.scienceRPreview(p, d, false)
 		next.line, next.file = preview.available(scienceRunExpression), preview.available(scienceRunFile)
 		next.cells = preview.targets.Cells

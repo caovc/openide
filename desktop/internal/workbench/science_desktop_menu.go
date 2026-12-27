@@ -112,6 +112,9 @@ func (a *App) scienceMenuCommands() []command {
 		}
 		addRun("science.run", title, scienceRunExpression)
 		addRun("science.runFile", i18n.SharedFormat(lang, "desktop.science.menu.runFile", map[string]string{"name": source.Name}), scienceRunFile)
+		if cmd := a.debugConsoleCommand(p, d); cmd.id != "" {
+			list = append(list, cmd)
+		}
 		// Edits and navigation require the captured selection but do not
 		// depend on the interpreter's lifetime or the trust prompt.
 		addLocal := func(id, title string, enabled bool, apply func()) {

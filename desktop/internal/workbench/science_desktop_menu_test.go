@@ -56,6 +56,10 @@ func TestScienceDesktopMenuCatalog(t *testing.T) {
 					t.Fatalf("command catalog contains %d entries for %s", counts[id], id)
 				}
 			}
+			if cmd := list[debugConsoleCommandID]; cmd.title != h.shared("desktop.science.debug.session.launch") ||
+				cmd.runnable() || !a.nativeMenuItem(cmd).disabled {
+				t.Fatal("current-session debugging needs an active Ark console")
+			}
 			if !list["science.run"].runnable() || !list["science.runFile"].runnable() ||
 				list["science.run"].shortcut == "" || !list["science.start"].runnable() ||
 				list["science.restart"].runnable() || list["science.stop"].runnable() {

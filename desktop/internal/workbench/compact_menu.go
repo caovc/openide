@@ -105,6 +105,8 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 					}
 					if cmd.id == "settings.open" {
 						row = row.Icon(icons.Settings)
+					} else if cmd.id == debugConsoleCommandID {
+						row = row.Icon(icons.Bug)
 					} else if cmd.id == toolCommandPrefix+itemScience {
 						row = row.Icon(*a.chromeItemIcon(catalogIndex[itemScience]))
 					}
@@ -148,7 +150,7 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 				}
 				script := func(cmd command) bool {
 					switch cmd.id {
-					case "science.run", "science.runFile", "science.runCell", "science.runCellsAbove", "science.runCellAndAdvance", "science.insertCell", "science.insertSection",
+					case "science.run", "science.runFile", debugConsoleCommandID, "science.runCell", "science.runCellsAbove", "science.runCellAndAdvance", "science.insertCell", "science.insertSection",
 						"science.previousCell", "science.nextCell", "science.runPreviousCell", "science.runFollowingCell", "science.runCellsBelow":
 						return groupScript
 					}

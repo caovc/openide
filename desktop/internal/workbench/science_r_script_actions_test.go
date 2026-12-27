@@ -276,6 +276,10 @@ func TestScienceRScriptCompactActions(t *testing.T) {
 	}
 	h.popupClick(h.shared("desktop.science.rScript.actions"))
 	h.popupHit(h.shared("desktop.science.rExecution.runCell"))
+	debug := h.popupHit(h.shared("desktop.science.debug.session.launch"))
+	if debug.X < 0 || debug.Right() > 640 || debug.Y < 0 || debug.Bottom() > 520 || debug.Height <= 0 {
+		t.Fatalf("the shared R debugger is outside the compact script menu: %+v", debug)
+	}
 	h.popupClick(h.shared("desktop.science.rScript.insertSection"))
 	h.settleChain()
 	if h.app.title.menuOpen || !strings.HasPrefix(documentText(d), "# "+h.shared("desktop.science.rScript.name")+" ----\n"+scienceRSectionReport) || p.science.client != nil {

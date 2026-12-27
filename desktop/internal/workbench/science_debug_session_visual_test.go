@@ -180,6 +180,44 @@ seed <- 90`, "continued="+pid+"/42;")
 	wait("the independent debugger exit", finished)
 }
 
+// Exercise the AppKit router in the headless workbench. It reconstructs
+// commands when invoked, unlike the compact menu that retains its command.
+func launchScienceDebugMenu(t *testing.T, h *harness, stale command, old nativeMenuItem) {
+	t.Helper()
+	a, p := h.app, h.app.project
+	menu := nativeMenuBar{ready: true, sessions: a.sessions, catalog: (*App).desktopMenus}
+	cmd := desktopMenuCommand(t, a, debugConsoleCommandID)
+	item := a.nativeMenuItem(cmd)
+	if !cmd.runnable() || item.disabled || item.title != h.shared("desktop.science.debug.session.launch") {
+		t.Fatal("the desktop menu does not expose current-session debugging")
+	}
+	if !stale.runnable() || menu.selectItem(old).Handled {
+		t.Fatal("a native menu from another script launched the selected one")
+	}
+	stale.runFrom(surfaceMenu)
+	var code nativeMenuCode
+	ready := a.nativeMenuState(&code)
+	reject := func(reason string) {
+		t.Helper()
+		if ready == a.nativeMenuState(&code) || menu.selectItem(item).Handled {
+			t.Fatalf("a native callback survived %s", reason)
+		}
+		cmd.runFrom(surfaceMenu)
+		if p.debug.preparing || p.debug.activeSession() != nil || p.science.debugging != nil {
+			t.Fatalf("an old compact menu launched a script after %s", reason)
+		}
+	}
+	p.trust.revision++
+	reject("a trust change")
+	p.trust.revision--
+	p.science.rGeneration++
+	reject("a console switch")
+	p.science.rGeneration--
+	if !menu.selectItem(item).Handled {
+		t.Fatal("the current menu could not start the selected script")
+	}
+}
+
 // The previous stop must finish detaching before Rerun opens a new stream.
 // Keep one side effect before the breakpoint and another after it to detect
 // a completed first run, duplicate invocation or a fallback to a new kernel.
@@ -193,6 +231,12 @@ attempt <- 0
 completed <- numeric()
 unexpected <- FALSE`})
 	wait("the console counters", func() bool { return !s.busy })
+	firstDoc := openAgentContextFile(t, h, "old.R", "stop('stale menu')")
+	wait("an idle menu for the first script", func() bool {
+		return firstDoc.sync.opened && a.canDebugCurrentRSession(p, firstDoc)
+	})
+	stale := desktopMenuCommand(t, a, debugConsoleCommandID)
+	old := a.nativeMenuItem(stale)
 	doc := openAgentContextFile(t, h, "rerun.R", `attempt <- attempt + 1
 probe <- function(value) {
   index <- value
@@ -206,13 +250,13 @@ completed <- c(completed, probe(attempt))
 	a.toggleBreakpointAt(p, doc.path, 4)
 	const draft = "unexpected <- TRUE"
 	s.panels.prompt.SetText(draft)
-	a.debugCurrentRSession(p, doc)
+	launchScienceDebugMenu(t, h, stale, old)
 	paused := func() bool {
 		return d.currentRFrame() && debugExecutionLine(d, doc.path) == 3 && !d.busyRLocals()
 	}
 	wait("the first paused run", paused)
 	first := d.activeSession()
-	if !s.busy || s.debugging != first {
+	if !s.busy || s.debugging != first || desktopMenuCommand(t, a, debugConsoleCommandID).runnable() {
 		t.Fatal("the first pause left the console available")
 	}
 	// Console submissions made while debugging must never run later,

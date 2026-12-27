@@ -112,11 +112,12 @@ func (m *nativeMenuBar) refresh() {
 // A flat, comparable snapshot includes the command ID even if two plugin
 // actions have the same visible title. Empty IDs are separators or headings.
 type nativeMenuItem struct {
-	id, title string
-	heading   bool
-	disabled  bool
-	checked   bool
-	shortcut  keymap.Chord
+	id, title    string
+	heading      bool
+	disabled     bool
+	checked      bool
+	shortcut     keymap.Chord
+	consoleDebug debugConsoleTarget
 }
 
 func (a *App) nativeMenuItem(c command) nativeMenuItem {
@@ -130,6 +131,11 @@ func (a *App) nativeMenuItem(c command) nativeMenuItem {
 		item.checked = !c.enabled
 	case "window.fullscreen":
 		item.checked = a.fullscreen
+	case debugConsoleCommandID:
+		if !item.disabled {
+			item.consoleDebug = a.debugConsoleTarget(a.project, a.selectedEditorDocument())
+			item.disabled = item.consoleDebug.kernel == ""
+		}
 	case "editor.vimMode":
 		item.checked = a.settings.VimMode
 	case "science.layoutR", "science.layoutSAS":
