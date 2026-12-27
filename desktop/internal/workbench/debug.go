@@ -691,6 +691,8 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 		case "breakpoint":
 			if session.reportBreakpoint(p, event.Breakpoint) {
 				a.explainRBreakpointRejection(p, session, event.Breakpoint)
+			} else if session.bindings.rGroups != nil {
+				a.warnRBreakpointOverlap(p, session, event.Breakpoint)
 			}
 		case "stateChanged":
 			p.debug.state = event.State
@@ -1057,6 +1059,7 @@ func (a *App) sendSessionBreakpoints(p *project, session *debugSession, path str
 		return
 	}
 	delete(session.bindings.reports, path)
+	delete(session.bindings.rGroups, path)
 	delete(session.bindings.inlineBrace, path)
 	lines := p.debug.breakpoints[path]
 	if session.sourcePathEdited(p, path) {

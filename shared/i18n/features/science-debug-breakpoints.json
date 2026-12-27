@@ -39,6 +39,18 @@
       }
     },
     {
+      "id": "desktop.science.debug.overlap",
+      "description": "Ark has confirmed multiple breakpoints on the same executable line and at least one has options. It may honor only a subset.",
+      "platforms": ["desktop"],
+      "parameters": {"line": "integer"}
+    },
+    {
+      "id": "desktop.science.debug.overlapLines",
+      "description": "The requested source lines mapped to the same Ark executable line",
+      "platforms": ["desktop"],
+      "parameters": {"lines": "string"}
+    },
+    {
       "id": "desktop.science.debug.hitCountPlaceholder",
       "description": "Example of a hit count that Ark accepts for an R source breakpoint",
       "platforms": ["desktop"]
@@ -62,6 +74,8 @@
       "desktop.debug.breakpoint.moved": "Stops on line {line}",
       "desktop.debug.breakpoint.changed": "Source edited · Rerun",
       "desktop.debug.breakpoint.tooltip": "{status} · {action}",
+      "desktop.science.debug.overlap": "Overlap on line {line}. Ark may skip stops or log messages. Keep one breakpoint on this expression.",
+      "desktop.science.debug.overlapLines": "Requested lines {lines}",
       "desktop.science.debug.hitCountPlaceholder": "For example, 3",
       "desktop.science.debug.hitCountHint": "If a condition is set, only matches count. Enter 3 to stop or log on the third match and every match after it.",
       "desktop.science.debug.hitCountInvalid": "Enter a whole number such as 3 without comparison operators."
@@ -73,6 +87,8 @@
       "desktop.debug.breakpoint.moved": "停在第 {line} 行",
       "desktop.debug.breakpoint.changed": "源码已修改，请重新运行",
       "desktop.debug.breakpoint.tooltip": "{status} · {action}",
+      "desktop.science.debug.overlap": "第 {line} 行断点重叠。Ark 可能跳过暂停或日志记录。建议这条表达式只保留一个断点。",
+      "desktop.science.debug.overlapLines": "原行号 {lines}",
       "desktop.science.debug.hitCountPlaceholder": "例如 3",
       "desktop.science.debug.hitCountHint": "设有条件时，只统计条件为真的次数。输入 3 后，从第 3 次起每次命中都会暂停或记录日志。",
       "desktop.science.debug.hitCountInvalid": "请输入非负整数，例如 3。命中次数不能包含比较符。"

@@ -19,6 +19,7 @@ import (
 // project, while each adapter can bind them to different executable lines.
 type debugBreakpointStatus struct {
 	reports map[string]map[int64]core.DebugBreakpoint
+	rGroups map[string]map[int64]*debugRPointGroup
 	scripts map[string]debugScriptVersion
 	// Presence means the console already showed guidance for this
 	// refusal. The value says whether it still fits the reported line.
@@ -241,6 +242,9 @@ func (s *debugSession) reportBreakpoint(p *project, report *core.DebugBreakpoint
 		p.debug.addOutput(p.debugBreakpointFile(path, nil) + ":" + strconv.FormatInt(line, 10) + "  " + b.Message)
 	}
 	byLine[line] = b
+	if s.adapterID == integrations.R.DebugAdapterID {
+		s.bindings.groupRPoint(path, points, points[at], previous, b)
+	}
 	// Ark can repeat the refusal while changing only the bound line.
 	// An omitted line refers to the requested position.
 	if b.Line != nil && *b.Line != line {
@@ -346,6 +350,12 @@ func (a *App) breakpointStatus(p *project, path string, point debugBreakpoint) (
 			return i18n.Shared(lang, "desktop.science.debug.pathPending"), a.colors.Warning
 		}
 		return i18n.Shared(lang, "desktop.debug.breakpoint.pending"), a.colors.Subtle
+	}
+	if s.bindings.rGroups != nil {
+		line := verifiedRLine(b, point.line)
+		if group := s.bindings.rGroups[path][line]; group.overlaps() {
+			return a.rBreakpointOverlap(line) + " · " + a.rPointRequests(group), a.colors.Warning
+		}
 	}
 	if b.Line != nil && *b.Line > 0 && *b.Line != point.line {
 		if point.logMessage != "" && s.adapterID == integrations.R.DebugAdapterID {
