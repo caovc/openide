@@ -42,6 +42,7 @@ type runPanels struct {
 	breakpoints, frames, console ui.ListState
 	debugSplit                   ui.SplitterState
 	consoleSeen                  int
+	consoleBase                  uint32
 	// remoteOpen shows the confirmation of an attach to a non-local endpoint, breakpointsOpen
 	// the dialog of every breakpoint, and debugMoreOpen the Debug toolbar's More menu.
 	remoteOpen, breakpointsOpen, debugMoreOpen bool

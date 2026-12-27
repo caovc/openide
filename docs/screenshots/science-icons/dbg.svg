@@ -148,4 +148,12 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">查看本帧求值错误</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">DBG-16</text>
   </g>
+  <g transform="translate(588 220)" data-icon="Copy">
+    <title>DBG-17 · 复制调试输出行</title>
+    <desc>复制保留的当前行全文。切换会话或该行被移除时取消。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 8 C21.1046 8 22 8.89543 22 10 L22 20 C22 21.1046 21.1046 22 20 22 L10 22 C8.89543 22 8 21.1046 8 20 L8 10 C8 8.89543 8.89543 8 10 8 Z M4 16 C2.9 16 2 15.1 2 14 L2 4 C2 2.9 2.9 2 4 2 L14 2 C15.1 2 16 2.9 16 4"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">复制调试输出行</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">DBG-17</text>
+  </g>
 </svg>

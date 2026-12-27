@@ -111,6 +111,7 @@ type debugSessionView struct {
 	// to it, which tell the console new lines from a list that only dropped its oldest ones.
 	output      []string
 	outputCount int
+	rOutputBase uint32 // R console row identities. Never key by potentially sensitive text.
 	exception   *core.DebugExceptionInfo
 	// The adapter can supply a condition on stopped even when it does not
 	// support a separate exceptionInfo request.
@@ -224,6 +225,9 @@ func (s *debugState) addSession(session *debugSession) {
 		s.vars.discardSelectionRequests()
 		s.vars.cancelSource()
 		shown.view = s.debugSessionView
+	}
+	if session.adapter.isPackagedArk() {
+		session.view.rOutputBase = scienceRowKeys(debugOutputLines)
 	}
 	session.view.dataBreakpoints = slices.Clone(s.savedDataBreakpoints[session.dataOwner()])
 	s.sessions = append(s.sessions, session)
@@ -513,8 +517,13 @@ func (v *debugSessionView) addOutput(text string) {
 	if text == "" {
 		return
 	}
+	before := len(v.output)
 	v.output = appendDebugOutput(v.output, text)
 	v.outputCount++
+	// A menu opened on a discarded line must never copy its replacement.
+	if v.rOutputBase != 0 && len(v.output) == debugOutputLines && (before == debugOutputLines || before+strings.Count(strings.TrimSuffix(text, "\n"), "\n")+1 > debugOutputLines) {
+		v.rOutputBase = scienceRowKeys(debugOutputLines)
+	}
 }
 
 // appendDebugOutput keeps the adapter's diagnostics bounded and whole-line.

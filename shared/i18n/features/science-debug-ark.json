@@ -156,6 +156,21 @@
       "platforms": ["desktop"]
     },
     {
+      "id": "desktop.science.debug.copyOutput",
+      "description": "Copy retained text from the displayed R debugging console.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.debug.outputSensitive",
+      "description": "Privacy reminder before copying all retained R debug output.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.debug.outputTooLarge",
+      "description": "The R debug output would exceed the 4 MiB clipboard limit after escaping controls.",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.debug.errorHint",
       "description": "Ark's description of the R error breakpoint filter",
       "platforms": ["desktop"]
@@ -351,6 +366,9 @@
       "desktop.science.debug.otherFunctions": "Function breakpoints for other adapters",
       "desktop.science.debug.exitCode": "R script exit code {code}",
       "desktop.science.debug.rerunAfterError": "Debug the R script again from the beginning",
+      "desktop.science.debug.copyOutput": "Copy retained debug output",
+      "desktop.science.debug.outputSensitive": "Output may contain sensitive values",
+      "desktop.science.debug.outputTooLarge": "Debug output exceeds 4 MiB. The clipboard is unchanged. Copy a shorter line instead.",
       "desktop.science.debug.errorHint": "Break on uncaught R errors",
       "desktop.science.debug.warningHint": "Break on R warnings",
       "desktop.science.debug.interruptHint": "Break when execution is interrupted",
@@ -407,6 +425,9 @@
       "desktop.science.debug.otherFunctions": "其他调试器的函数断点",
       "desktop.science.debug.exitCode": "R 脚本退出码 {code}",
       "desktop.science.debug.rerunAfterError": "从头重新调试 R 脚本",
+      "desktop.science.debug.copyOutput": "复制保留的调试输出",
+      "desktop.science.debug.outputSensitive": "输出可能包含敏感信息",
+      "desktop.science.debug.outputTooLarge": "调试输出超过 4 MiB，剪贴板未更改。请单独复制较短的行。",
       "desktop.science.debug.errorHint": "遇到未捕获的 R 错误时暂停",
       "desktop.science.debug.warningHint": "R 发出警告时暂停",
       "desktop.science.debug.interruptHint": "R 的执行被中断时暂停",

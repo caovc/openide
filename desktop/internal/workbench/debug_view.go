@@ -795,9 +795,23 @@ func (a *App) debugConsole(c ui.C, p *project) {
 		panels.consoleSeen = d.outputCount
 	}
 	lines := d.output
-	list.Label = func(i int) string { return lines[i] }
+	if panels.consoleBase != d.rOutputBase {
+		list.Select(-1)
+		panels.consoleBase = d.rOutputBase
+	}
+	if base := d.rOutputBase; base != 0 {
+		list.Key = func(i int) int { return scienceRowKey(base, i) }
+		list.Label = func(i int) string { return debugROutputText(lines[i], debugRLinePreview) }
+	} else {
+		list.Key = nil
+		list.Label = func(i int) string { return lines[i] }
+	}
 	ui.List(c, list, len(lines), func(row ui.ListRow) {
 		row.Element.Height(debugRowHeight - 4).PadX(10).Items(ui.Center)
+		if d.rOutputBase != 0 {
+			a.debugROutputRow(row, p, list.Label(row.Index))
+			return
+		}
 		ui.Text(row.C, lines[row.Index]).FontSize(12.5).Color(a.colors.Text).Mono()
 	}).Scrollbars().Label(i18n.Shared(a.language(), "debugger.console")).Fill()
 }
