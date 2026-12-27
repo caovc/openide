@@ -4513,6 +4513,12 @@ local({
   # Keep the device open across submissions: lines(), points(), and other
   # incremental drawing operations all need the previous plot's coordinates.
   device <- NULL
+  device_details <- NULL
+  # Device numbers are recycled. A file device opened by the user can
+  # have the same name and slot as our closed PNG but a different filepath.
+  managed_device <- function() {
+    identical(device, grDevices::dev.cur()) && identical(device_details, baseenv()$.Device)
+  }
   last_plot <- NULL
   plots <- list()
   # DAP sources a script in this same kernel, outside process(). Its page
@@ -4612,6 +4618,7 @@ local({
     if (!native_pixels) png_device(path, ...)
     grDevices::dev.control(displaylist = "enable")
     device <<- grDevices::dev.cur()
+    device_details <<- baseenv()$.Device
     last_plot <<- NULL
     debug_page <<- FALSE
   })
@@ -4981,7 +4988,7 @@ local({
   }
 
   capture_plot <- function(passive = ark && !processing) {
-    if (!identical(device, grDevices::dev.cur())) {
+    if (!managed_device()) {
       # A script can leave its PDF or other device active. The managed
       # page may still contain debug code when that device later closes.
       if (passive && !is.null(device)) debug_page <<- TRUE
@@ -5039,7 +5046,7 @@ local({
     })
   }
   before_page <- function() {
-    if (!identical(device, grDevices::dev.cur())) return(invisible(NULL))
+    if (!managed_device()) return(invisible(NULL))
     if (ark && !processing) collect_debug_plot()
     else capture_plot()
   }
@@ -5049,7 +5056,7 @@ local({
   # failed page changes. Wait for a successful page start whose display list
   # contains only the native setup operations, even with grid state attached.
   page_started <- function() {
-    if (!debug_page || !identical(device, grDevices::dev.cur())) return(invisible(NULL))
+    if (!debug_page || !managed_device()) return(invisible(NULL))
     fresh <- tryCatch({
       page <- unclass(grDevices::recordPlot())
       length(page[[1L]]) <= 2L && !nzchar(vector_reason(page[1:2]))

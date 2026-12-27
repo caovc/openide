@@ -708,6 +708,20 @@ test("DAP plot refresh collects pages once without re-running drawing code", { t
     assert.equal((await run("plot(3:1)")).plots.length, 1);
     assert.equal((await run("cat(marker)")).output, "1");
   }
+
+  // The user can close our device and reuse its slot for a different PNG.
+  // Its display list still belongs to their file, even with recording on.
+  const file = await debug([
+    "dev.off()",
+    "out <- tempfile(fileext = '.png')",
+    "png(out)",
+    "dev.control(displaylist = 'enable')",
+    "plot(5:8)",
+  ].join("\n"));
+  assert.equal(file.plots.length, 0);
+  assert.equal((await run("points(1, 6)")).plots.length, 0);
+  await run("dev.off(); stopifnot(file.size(out) > 0)");
+  assert.equal((await run("plot(1:4)")).plots.length, 1);
   await live.call("stop");
   assert.deepEqual(await live.waitForClose(5000), [0, null]);
 });
