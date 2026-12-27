@@ -58,7 +58,8 @@ type Request struct {
 	ExportWindow bool     `json:"exportWindow,omitempty"`
 	ExportStart  bool     `json:"exportStart,omitempty"`
 	MergeConsole bool     `json:"mergeConsole,omitempty"`
-	ColumnPage   bool     `json:"-"` // Set by the manual column pager and consumed on arrival, never retained for the next read.
+	AfterDebug   bool     `json:"afterDebug,omitempty"` // Collect pending plot pages on the first Ark catalog refresh after detach.
+	ColumnPage   bool     `json:"-"`                    // Set by the manual column pager and consumed on arrival, never retained for the next read.
 	ScrollRows   bool     `json:"-"`
 	ScrollKey    uint64   `json:"-"`
 	Names        []string `json:"names,omitempty"`
@@ -283,11 +284,12 @@ type Response struct {
 	// JobImport is a name preview or a copy of the requested names.
 	// Imported is false for a preview. A copy reports only the names that
 	// were requested. This is not a replacement for Objects.
-	JobImport  *ScienceJobImport `json:"jobImport,omitempty"`
-	JobSupply  *ScienceJobSupply `json:"jobSupply,omitempty"`
-	Values     []string          `json:"values,omitempty"`
-	MoreValues bool              `json:"moreValues,omitempty"`
-	Plots      []string          `json:"plots"`
+	JobImport        *ScienceJobImport `json:"jobImport,omitempty"`
+	JobSupply        *ScienceJobSupply `json:"jobSupply,omitempty"`
+	Values           []string          `json:"values,omitempty"`
+	MoreValues       bool              `json:"moreValues,omitempty"`
+	Plots            []string          `json:"plots"`
+	DebugPlotSkipped bool              `json:"debugPlotSkipped,omitempty"`
 	// The keys are session-local PNG basenames, not user-selected paths.
 	VectorPlots       map[string][]string `json:"vectorPlots"`
 	VectorPlotReasons map[string]string   `json:"vectorPlotReasons"`

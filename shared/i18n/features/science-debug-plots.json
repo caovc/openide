@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.debug.plotSkipped",
+      "description": "R console notice when capturing a debug plot could run custom drawing code again.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.debug.plotSkipped": "Some debug plots could not be captured safely. Save them from the script with an explicit graphics device such as png()."
+    },
+    "zh-CN": {
+      "desktop.science.debug.plotSkipped": "部分调试图表无法安全捕获。可在脚本中使用 png() 等图形设备保存。"
+    }
+  }
+}

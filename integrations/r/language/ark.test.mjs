@@ -579,12 +579,15 @@ function debugConsole(t) {
       return frame;
     }
   }
-  async function call(op, code) {
+  async function request(data) {
     ++id;
-    write({ op, code });
+    write(data);
     const frame = await read();
     assert.equal(frame.ok, true, frame.error);
-    return frame.output;
+    return frame;
+  }
+  async function call(op, code) {
+    return (await request({ op, code })).output;
   }
   function debug() {
     ++id;
@@ -613,7 +616,7 @@ function debugConsole(t) {
     if (partial) write({ op: "arkDebugInput", debug: Buffer.from(partial).toString("base64") });
     write({ op: "arkDebugEnd" });
   }
-  return { root, call, debug, waitForClose, eof };
+  return { root, call, request, debug, waitForClose, eof };
 }
 
 test("ordinary paused watches do not invoke a masked namespace operator", { timeout: 45000 }, async t => {
@@ -649,6 +652,62 @@ test("ordinary paused watches do not invoke a masked namespace operator", { time
   assert.equal(Number(await evaluate("hits")), before + 1);
   await d.request("continue", { threadId });
   await d.finish(0);
+  await live.call("stop");
+  assert.deepEqual(await live.waitForClose(5000), [0, null]);
+});
+
+test("DAP plot refresh collects pages once without re-running drawing code", { timeout: 90000 }, async t => {
+  const live = debugConsole(t);
+  await live.call("start");
+  const debug = async code => {
+    const script = await debugScript(t, code, { live });
+    await script.launch();
+    await script.finish(0);
+    return live.request({ op: "objects", afterDebug: true });
+  };
+  const run = code => live.request({ op: "execute", code });
+  const first = await run("marker <- 0L; plot(1:3)");
+  const series = await debug("for (i in 1:28) plot(1:i)");
+  assert.equal(series.plots.length, 25);
+  assert.equal(new Set(series.plots).size, 25);
+  assert.ok(!series.plots.includes(first.plots[0]));
+  assert.equal(readFileSync(first.plots[0])[0], 0x89, "an older editor may still use this PNG");
+  assert.equal((await live.request({ op: "objects", afterDebug: true })).plots.length, 0);
+  assert.equal((await run("points(2, 1)")).plots.length, 1);
+
+  const custom = [
+    "plot(1:4)",
+    "recordGraphics({ assign('marker', marker + 1L, envir=.GlobalEnv); points(2,1) }, list(), .GlobalEnv)",
+  ].join("\n");
+  const missed = await debug(custom);
+  assert.equal(missed.debugPlotSkipped, true);
+  assert.equal(missed.plots.length, 0);
+  await run("par(mar=c(3,3,3,3)); points(2,2)");
+  assert.equal((await run("cat(marker)")).output, "1");
+  assert.equal((await run("plot(4:1)")).plots.length, 1);
+  assert.equal((await run("cat(marker)")).output, "1");
+
+  // Even an inactive screen device may contain a recorded expression.
+  await debug(custom + "\npdf(tempfile())");
+  await run("dev.off()");
+  await run("points(1, 1)");
+  assert.equal((await run("cat(marker)")).output, "2");
+  assert.equal((await run("plot(1:2)")).plots.length, 1);
+  assert.equal((await run("cat(marker)")).output, "2");
+
+  // A subplot or overlay runs before.plot.new without clearing the page.
+  for (const [layout, next] of [
+    ["par(mfrow=c(1,2))", "plot(1:2)"],
+    ["par(mfrow=c(1,1))", "par(new=TRUE); plot(1:3,axes=FALSE)"],
+  ]) {
+    await run("marker <- 0L");
+    await debug([layout, custom].join("\n"));
+    await run(next);
+    assert.equal((await run("cat(marker)")).output, "1");
+    await run("par(mfrow=c(1,1))");
+    assert.equal((await run("plot(3:1)")).plots.length, 1);
+    assert.equal((await run("cat(marker)")).output, "1");
+  }
   await live.call("stop");
   assert.deepEqual(await live.waitForClose(5000), [0, null]);
 });

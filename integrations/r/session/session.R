@@ -4515,6 +4515,11 @@ local({
   device <- NULL
   last_plot <- NULL
   plots <- list()
+  # DAP sources a script in this same kernel, outside process(). Its page
+  # hooks can run before the desktop has a chance to request the last page.
+  processing <- FALSE
+  debug_page <- FALSE
+  skipped_debug_plot <- FALSE
   png_device <- function(path, ...) {
     grDevices::png(path, width = 1080, height = 720, res = 120, ...)
   }
@@ -4608,6 +4613,7 @@ local({
     grDevices::dev.control(displaylist = "enable")
     device <<- grDevices::dev.cur()
     last_plot <<- NULL
+    debug_page <<- FALSE
   })
 
   # Base plots can reuse the recorded display list. replayPlot() can
@@ -4974,8 +4980,13 @@ local({
     path
   }
 
-  capture_plot <- function() {
-    if (!identical(device, grDevices::dev.cur())) return(invisible(NULL))
+  capture_plot <- function(passive = ark && !processing) {
+    if (!identical(device, grDevices::dev.cur())) {
+      # A script can leave its PDF or other device active. The managed
+      # page may still contain debug code when that device later closes.
+      if (passive && !is.null(device)) debug_page <<- TRUE
+      return(invisible(NULL))
+    }
     current <- grDevices::recordPlot()
     current <- tryCatch(base_plot_snapshot(current), error = function(e) current)
     if (identical(current, last_plot) || is.null(current[[1L]])) return(invisible(NULL))
@@ -4985,7 +4996,24 @@ local({
     # second PNG device, so this never adds a display-list evaluation.
     # Even an SVG failure retains the complete PNG. Later exports only
     # read cached bytes, never a live grob or a recorded grid operation.
-    if (tryCatch(ggplot_page(current) && capture_native_png(path), error = function(e) FALSE)) {
+    if (passive || debug_page) {
+      # Keep this protection when the console later adds points or changes
+      # par() on the same page. The hooks release it on the next new page.
+      debug_page <<- TRUE
+      # A debugger refresh must not evaluate recordGraphics expressions or
+      # custom grid methods. Prefer pixels and only copy native base graphics.
+      # Do not retry an unsupported page during the next console command.
+      last_plot <<- current
+      captured <- tryCatch(native_pixels && capture_native_png(path), error = function(e) FALSE)
+      if (!captured) {
+        if (!identical(vector_reason(current), "")) {
+          if (passive) skipped_debug_plot <<- TRUE
+          return(invisible(NULL))
+        }
+        grDevices::dev.copy(png_device, path)
+        grDevices::dev.off()
+      }
+    } else if (tryCatch(ggplot_page(current) && capture_native_png(path), error = function(e) FALSE)) {
       svg <- tryCatch(capture_grid_svg(), error = function(e) "unsupported")
     } else {
       grDevices::dev.copy(png_device, path)
@@ -4995,13 +5023,41 @@ local({
     # par() records graphics state before drawing. A copy of that state
     # alone does not produce a PNG and must not invalidate the session.
     if (file.exists(path)) {
+      if (passive && length(plots) >= 25L) {
+        unlink(plots[[1L]], expand = FALSE)
+        plots <<- plots[-1L]
+      }
       plots[[length(plots) + 1L]] <<- path
       remember_plot(path, current, svg)
       if (!is.null(active_plot_source)) plot_sources[[basename(path)]] <<- active_plot_source
     }
   }
-  setHook("before.plot.new", capture_plot)
-  setHook("before.grid.newpage", capture_plot)
+  collect_debug_plot <- function() {
+    tryCatch(capture_plot(TRUE), error = function(e) {
+      debug_page <<- TRUE
+      skipped_debug_plot <<- TRUE
+    })
+  }
+  before_page <- function() {
+    if (!identical(device, grDevices::dev.cur())) return(invisible(NULL))
+    if (ark && !processing) collect_debug_plot()
+    else capture_plot()
+  }
+  setHook("before.plot.new", before_page)
+  setHook("before.grid.newpage", before_page)
+  # before.plot.new also runs for the next panel of mfrow, overlays, and
+  # failed page changes. Wait for a successful page start whose display list
+  # contains only the native setup operations, even with grid state attached.
+  page_started <- function() {
+    if (!debug_page || !identical(device, grDevices::dev.cur())) return(invisible(NULL))
+    fresh <- tryCatch({
+      page <- unclass(grDevices::recordPlot())
+      length(page[[1L]]) <= 2L && !nzchar(vector_reason(page[1:2]))
+    }, error = function(e) FALSE)
+    if (fresh) debug_page <<- FALSE
+  }
+  setHook("plot.new", page_started)
+  setHook("grid.newpage", page_started)
 
   save_widget <- function(x) {
     if (!inherits(x, "htmlwidget")) stop("Expected an htmlwidget object")
@@ -8596,8 +8652,20 @@ local({
       retain_previews(request[["livePreviewIDs"]])
       request[["livePreviewIDs"]] <- NULL
     }
-    plots <<- list()
-    on.exit(active_plot_source <<- NULL, add = TRUE)
+    after_debug <- ark && identical(request[["op"]], "objects") && isTRUE(request[["afterDebug"]])
+    if (after_debug) {
+      drill_roots <<- list()
+      resolved <<- list()
+    } else {
+      plots <<- list()
+    }
+    processing <<- TRUE
+    on.exit({
+      active_plot_source <<- NULL
+      plots <<- list()
+      skipped_debug_plot <<- FALSE
+      processing <<- FALSE
+    }, add = TRUE)
     if (!ark && isTRUE(request$op %in% c("execute", "importPreview", "connectionPreview", "table", "refreshTable", "objectFind")) &&
         isTRUE(request[["interruptible"]]) && nzchar(reply_prefix)) {
       # Only the desktop opts into this extra frame. It must match both
@@ -8636,8 +8704,11 @@ local({
         reply$ok <<- FALSE
         reply$error <<- conditionMessage(e)
       })
-      if (identical(request$op, "execute")) {
-        capture_plot()
+      if (identical(request$op, "execute") || after_debug) {
+        if (after_debug) {
+          collect_debug_plot()
+          if (skipped_debug_plot) reply$debugPlotSkipped <<- TRUE
+        } else capture_plot()
         available <- reasons <- structure(list(), names = character())
         whole_points <- list()
         convertible <- NULL

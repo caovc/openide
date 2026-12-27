@@ -201,7 +201,16 @@ func (a *App) releaseDebugConsole(p *project, session *debugSession) {
 	}
 	// The script can change globals and detach packages even if a package
 	// was selected at launch. Refresh that tree only after the catalog.
-	a.sendScience(p, datasession.Request{Op: "objects", Silent: true})
+	a.sendScience(p, datasession.Request{Op: "objects", Silent: true, AfterDebug: true})
+}
+
+// Keep plots with the session that drew them. This silent refresh must not
+// move focus from the editor or open a hidden tool window.
+func (v *scienceViewers) receiveDebugPlots(lang i18n.Language, console *string, reply *datasession.Response) {
+	v.addPlots(reply.Plots, nil)
+	if reply.DebugPlotSkipped {
+		scienceAppend(console, i18n.Shared(lang, "desktop.science.debug.plotSkipped"), i18n.Shared(lang, "desktop.science.truncated"))
+	}
 }
 
 func (a *App) debugConsoleBlocked(p *project) bool {

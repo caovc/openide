@@ -879,6 +879,9 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		a.receiveRWorkspace(p, req, r)
 	}
 	if req.Silent {
+		if req.AfterDebug {
+			s.receiveDebugPlots(lang, &s.console, &r)
+		}
 		return
 	}
 	if len(r.Plots) > 0 {

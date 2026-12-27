@@ -10,6 +10,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_plots_visual_test.go",
       "desktop/internal/workbench/science_debug_session_error_test.go",
       "desktop/internal/datasession/ark_debug_input_test.go",
       "desktop/internal/workbench/science_debug_sections_test.go",
@@ -237,6 +238,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_plots_visual_test.go",
       "desktop/internal/workbench/science_debug_session_error_test.go",
       "desktop/internal/datasession/ark_debug_input_test.go",
       "desktop/internal/workbench/science_debug_sections_test.go",
@@ -460,6 +462,7 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_plots_visual_test.go",
       "desktop/internal/workbench/science_debug_session_error_test.go",
       "desktop/internal/datasession/ark_debug_input_test.go",
       "desktop/internal/workbench/science_debug_sections_test.go",
