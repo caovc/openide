@@ -55,6 +55,7 @@
 - [浅色列概览](../screenshots/checks/science-grid-profile-light-zh-Hans.png)和[深色列概览](../screenshots/checks/science-grid-profile-dark-en.png)基于当前页。检查缺失值、数值分布和样本范围的标注。
 - [会话对象](../screenshots/checks/science-objects-dark-zh-Hans.png)、[运行中的 R 控制台](../screenshots/checks/science-interrupt-busy-dark-zh-Hans.png)和 [SAS 任务校验](../screenshots/checks/sas-tasks-validation-light-zh-Hans.png)分别检查对象层级、中断入口和校验反馈。
 - [表头模式](../screenshots/openide-grid-headers.png)与[筛选值清单](../screenshots/openide-grid-values.png)分别检查两行文本和跨搜索勾选。列图标、排序方向、过滤按钮与调整列宽的边界需要分开命中。
+- 连续绘制三张图后，在图表历史中打开缩略图。右下方面板宽度为 420 点时，最新两张排在首行，最早一张在第二行，三张图均可点击。用返回按钮保留原先的选择和缩放。
 - 在图表面板中缩小显示比例，点「复制图表为图片」并粘贴到图像编辑器，确认仍是原始分辨率。按住复制按钮期间若出现新图，松开后剪贴板内容应保持不变。
 - [图表导出菜单](../screenshots/checks/science-viewers-formats-dark.png)检查下拉菜单及格式选择。图形适配窗口、在编辑器中查看和在外部浏览器打开使用不同图形。
 - [SAS 查询设计器](../screenshots/sas-tasks-query-light-zh-Hans.png)、[流程图及代码](../screenshots/checks/sas-flow-expanded-light-zh-Hans.png)与[窄窗口结果页](../screenshots/checks/openide-sas-narrow-light.png)检查长文件名、操作可达性及首行代码。日志面板单独测试 160、280 和 800 三种宽度，最窄时级别、搜索、操作各占一行。

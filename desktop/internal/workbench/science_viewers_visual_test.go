@@ -9,6 +9,7 @@ import (
 
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
 )
 
 func TestVisualScienceViewers(t *testing.T) {
@@ -54,7 +55,36 @@ with(data, plot(Temp, Wind, pch = 19, col = "#5869BD",
 			h.settleChain()
 			h.clickLabeled(h.shared("desktop.science.viewer.plotHistory"))
 			shot("history")
-			h.clickNamed(h.format("desktop.science.plotPosition", map[string]string{"current": "1", "total": "3"}))
+			h.clickNamed(h.shared("desktop.science.viewer.gallery"))
+			h.settleChain()
+			gallery := &p.science.gallery
+			if !gallery.open || len(gallery.thumbs) != 3 {
+				t.Fatalf("gallery open = %v, thumbnails = %d", gallery.open, len(gallery.thumbs))
+			}
+			for _, b := range gallery.thumbs {
+				if len(b.Pix) == 0 {
+					t.Fatal("could not load R thumbnail")
+				}
+			}
+			if err := h.driver.Move(600, 300); err != nil {
+				t.Fatal(err)
+			}
+			shot("gallery")
+			// The history occupies the right pane, not the whole window.
+			// With three plots in a 420pt pane, the oldest goes below the
+			// newest, not outside the horizontal clipping boundary.
+			rect := func(n string) gfx.Rect {
+				return h.hitLabeled(h.format("desktop.science.plotPosition", map[string]string{"current": n, "total": "3"}))
+			}
+			top, next, oldest := rect("3"), rect("2"), rect("1")
+			if top.Width < 128 || next.Width != top.Width || oldest.Width != top.Width || next.X <= top.X || oldest.X != top.X || oldest.Y <= top.Y {
+				t.Fatalf("clipped gallery: newest=%v middle=%v oldest=%v", top, next, oldest)
+			}
+			h.clickLabeled(h.format("desktop.science.plotPosition", map[string]string{"current": "1", "total": "3"}))
+			h.settleChain()
+			if gallery.open || p.science.plotIndex != 0 {
+				t.Fatal("gallery did not reveal the first plot")
+			}
 			a.layout.right = shellPanelMin
 			a.invalidator.Invalidate()
 			h.settleChain()

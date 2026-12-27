@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.viewer.gallery",
+      "description": "Shows the thumbnails of recent plots from the active session.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.backToPlot",
+      "description": "Returns to the plot that was selected when browsing thumbnails.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.noThumbnail",
+      "description": "Explains a missing thumbnail while still allowing the original plot to be opened.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.viewer.gallery": "Show plot thumbnails",
+      "desktop.science.viewer.backToPlot": "Back to current plot",
+      "desktop.science.viewer.noThumbnail": "Preview unavailable. Select to open the original."
+    },
+    "zh-CN": {
+      "desktop.science.viewer.gallery": "查看图表缩略图",
+      "desktop.science.viewer.backToPlot": "返回当前图表",
+      "desktop.science.viewer.noThumbnail": "暂无缩略图，点击可尝试打开原图。"
+    }
+  }
+}

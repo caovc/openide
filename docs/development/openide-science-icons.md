@@ -333,6 +333,8 @@ icon_examples <- list(
 | PLOT-15 | 用浏览器打开交互结果 | `ExternalLink` | 在系统浏览器打开当前会话中对应单元格或代码块的 HTML 组件，无需重新执行。 |
 | PLOT-16 | 复制图表为图片 | `Copy` | 把当前图表的原始 PNG 复制到系统剪贴板。缩放只影响显示，不改变复制分辨率。 |
 | PLOT-17 | 转到绘图源码 | `FileCode` | 定位生成此图的脚本与行号。只有记录了来源的图表才提供此入口。 |
+| PLOT-18 | 查看图表缩略图 | `LayoutGrid` | 按新到旧排列当前会话的历史图。选中图有勾选标记，点击缩略图回到单图。 |
+| PLOT-19 | 返回当前图表 | `ChevronLeft` | 退出缩略图列表，保留原图的缩放位置。 |
 
 [图表和网页](../../desktop/internal/workbench/science_viewers_view.go) · [导出](../../desktop/internal/workbench/science_plot_export.go)
 

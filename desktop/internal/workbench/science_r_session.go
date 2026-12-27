@@ -192,6 +192,7 @@ func (a *App) parkActiveRSession(p *project) {
 	// or HTML preview belongs to the painted view and must not bind to its
 	// replacement. Already opened browser tabs keep their bounded sites.
 	s.plotLoading = nil
+	s.gallery = sciencePlotGallery{}
 	s.selectPlot(s.plotIndex)
 	s.replaceWidget("")
 	for path, site := range s.widgetBrowsers {

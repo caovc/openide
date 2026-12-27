@@ -16,6 +16,10 @@ func (a *App) drawSciencePlots(c ui.C, p *project) {
 			a.panelMessage(c, i18n.Shared(lang, "desktop.science.noPlots"), a.colors.Subtle)
 			return
 		}
+		if v.gallery.open {
+			a.drawSciencePlotGallery(c.Part("gallery").KeyInt(int(v.plotSelection)), p)
+			return
+		}
 		path := v.plotPaths[v.plotIndex]
 		canvas := a.sciencePlotCanvas(p, path)
 		a.sciencePlotToolbar(c, p, path, canvas)
@@ -128,6 +132,12 @@ func (a *App) scienceViewerHistory(c ui.C, p *project, widgets, showPosition, sh
 		return
 	}
 	ui.Menu(c.Part("history-menu"), anchor, open, func(menu *ui.MenuItems) {
+		if !widgets && count > 1 {
+			if menu.Item(i18n.Shared(lang, "desktop.science.viewer.gallery")).Icon(icons.LayoutGrid).Clicked() {
+				c.After(func() { v.gallery.open = true })
+			}
+			menu.Separator()
+		}
 		for i := count - 1; i >= 0; i-- {
 			if menu.Item(position(i)).Chosen(i == selected).Clicked() {
 				selectAt(i, surfaceMenu)
@@ -152,7 +162,12 @@ func (a *App) sciencePlotToolbar(c ui.C, p *project, path string, canvas *imageC
 		source := v.selectedPlotSource(path)
 		wide := c.AtLeast(ui.Width(380)) || source == nil && c.AtLeast(ui.Width(348))
 		position := c.AtLeast(ui.Width(480)) || source == nil && c.AtLeast(ui.Width(448))
-		a.scienceViewerHistory(c, p, false, position || !wide && c.AtLeast(ui.Width(274)), c.AtLeast(ui.Width(174)))
+		gallery := len(v.plotPaths) > 1 && (!wide && c.AtLeast(ui.Width(210)) || c.AtLeast(ui.Width(510)))
+		showPosition := position || !wide && (c.AtLeast(ui.Width(300)) || !gallery && c.AtLeast(ui.Width(274)))
+		a.scienceViewerHistory(c, p, false, showPosition, c.AtLeast(ui.Width(174)))
+		if gallery && a.viewerIconButton(c.Part("gallery"), i18n.Shared(lang, "desktop.science.viewer.gallery"), icons.LayoutGrid) {
+			c.After(func() { v.gallery.open = true })
+		}
 		ui.Spacer(c)
 		// Moving through history by keyboard keeps focus on the arrows.
 		// Only the actions that target a specific plot change identity.

@@ -23,6 +23,7 @@ type scienceViewers struct {
 	plotLookup                    *datasession.PlotSource
 	plotIndex                     int
 	plotSelection                 uint32
+	gallery                       sciencePlotGallery
 	plotCanvas, plotLoading       *imageCanvas
 	plotDigest                    [sha256.Size]byte
 	plotPNG                       []byte
@@ -75,6 +76,7 @@ func (v *scienceViewers) selectPlot(index int) {
 	// The index and even the path can be reused when new output arrives
 	// or the user switches sessions. A held toolbar button must then expire.
 	v.plotSelection = sciencePlotVersion.Add(1)
+	v.gallery.retain(v.plotPaths)
 	v.plotLookup = nil
 	v.plotIndex, v.plotCanvas = index, nil
 	v.plotDigest = [sha256.Size]byte{}
@@ -142,6 +144,9 @@ func (a *App) sciencePlotCanvas(p *project, path string) *imageCanvas {
 			if v.plotCanvas != canvas {
 				return
 			}
+			// A file that was missing or replaced may now have different
+			// pixels. Rebuild only this thumbnail when history next opens.
+			delete(v.gallery.thumbs, path)
 			if err != nil {
 				canvas.state = canvasFailed
 				a.operationFailed("science_plot_decode", documentLogError(err))

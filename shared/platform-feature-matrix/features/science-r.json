@@ -10,6 +10,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_plot_gallery.go",
+      "desktop/internal/workbench/science_plot_gallery_test.go",
       "desktop/internal/workbench/science_plot_history_keys_test.go",
       "desktop/internal/workbench/science_plot_clipboard_test.go",
       "desktop/internal/workbench/science_debug_start_toolbar_test.go",
@@ -246,6 +248,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_plot_gallery.go",
+      "desktop/internal/workbench/science_plot_gallery_test.go",
       "desktop/internal/workbench/science_plot_history_keys_test.go",
       "desktop/internal/workbench/science_plot_clipboard_test.go",
       "desktop/internal/workbench/science_debug_start_toolbar_test.go",
@@ -478,6 +482,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_plot_gallery.go",
+      "desktop/internal/workbench/science_plot_gallery_test.go",
       "desktop/internal/workbench/science_plot_history_keys_test.go",
       "desktop/internal/workbench/science_plot_clipboard_test.go",
       "desktop/internal/workbench/science_debug_start_toolbar_test.go",

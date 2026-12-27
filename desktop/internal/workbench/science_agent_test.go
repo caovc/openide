@@ -193,6 +193,11 @@ func TestScienceAgentRSession(t *testing.T) {
 	if s.plotIndex != 0 || s.plotSelection == before {
 		t.Fatal("switching plots through the agent kept the previous toolbar target")
 	}
+	before = s.plotSelection
+	s.gallery.open = true
+	if got := run("r_plot", "{}"); !strings.Contains(got, `"shown":true`) || s.gallery.open || s.plotSelection != before {
+		t.Fatal("showing the current plot did not exit the gallery in place")
+	}
 	p.scienceLayout.expanded = ""
 	if got := run("r_objects", "{}"); !strings.Contains(got, `"name":"grid"`) {
 		t.Fatalf("missing live object: %s", got)
