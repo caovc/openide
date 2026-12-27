@@ -851,6 +851,10 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		a.receiveSciencePackageUpdates(p, req, r)
 	}
 	s.updatePlotVectors(&r)
+	// Pin a debug View before the package refresh acknowledges live IDs.
+	if req.AfterDebug {
+		a.receiveDebugViews(p, nil, req, &r)
+	}
 	// The next report block or package-environment refresh can be sent
 	// synchronously below. It must already acknowledge this View() result.
 	tableShown := false

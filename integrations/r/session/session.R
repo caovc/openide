@@ -5145,6 +5145,10 @@ local({
   reply <- NULL
   hooks <- attach(NULL, name = "tools:openide")
   completed_named_view <- FALSE
+  # A script sourced by Ark's debugger runs between ordinary requests.
+  # Hold its last explicit View of each kind until the next detach receipt.
+  debug_view <- NULL
+  debug_widget <- NULL
   view_hook <- function(x, title = deparse(substitute(x), nlines = 1L)) {
     # The outer call decides whether it published a named page. Forcing x
     # can itself run View(), mutate that table and return a scalar.
@@ -5154,11 +5158,13 @@ local({
     # delayed assignment can replace itself during that first read. Use
     # the browser guard so only a plain binding can become a named page.
     expr <- substitute(x)
-    named <- is.symbol(expr) && !as.character(expr) %in% system_names && identical(parent.frame(), .GlobalEnv) &&
+    deferred <- ark && !processing
+    named <- !deferred && is.symbol(expr) && !as.character(expr) %in% system_names && identical(parent.frame(), .GlobalEnv) &&
       exists(as.character(expr), envir = .GlobalEnv, inherits = FALSE) &&
       is.null(read_binding(.GlobalEnv, as.character(expr))[["binding"]])
     if (inherits(x, "htmlwidget")) {
-      reply$widget <<- save_widget(x)
+      if (deferred) debug_widget <<- save_widget(x)
+      else reply$widget <<- save_widget(x)
     } else if (is_table(x)) {
       if (named) {
         view <- list(name = as.character(expr))
@@ -5166,6 +5172,27 @@ local({
         caption <- as.character(title)[1L]
         if (is.na(caption)) caption <- deparse(expr, nlines = 1L)[1L]
         view <- list(name = caption, previewID = as.character(reply$id))
+      }
+      if (deferred) {
+        # Render during the explicit call. Never resolve a local, force a
+        # binding, or dispatch a formatting method during the quiet refresh.
+        # A new preview ID is assigned when that refresh arrives.
+        # set() and setnames() can change even a plain data.frame by
+        # reference. Pin its columns and names now. Do not load data.table
+        # just to show a page, even if the script loads it later.
+        if (is.data.frame(x)) {
+          if ("data.table" %in% loadedNamespaces()) {
+            x <- data.table::copy(x)
+          } else if ("rlang" %in% loadedNamespaces()) {
+            x <- rlang::duplicate(x, shallow = FALSE)
+          } else if (nzchar(system.file(package = "data.table"))) {
+            x <- unserialize(serialize(x, NULL, xdr = FALSE))
+          }
+        }
+        view$previewID <- "pending"
+        page <- table_page(view, x, cacheable = FALSE)
+        debug_view <<- list(page = page, value = x)
+        return(invisible(NULL))
       }
       reply$table <<- named_table_page(view, x)
       pending_preview <<- if (!is.null(view$previewID)) list(id = view$previewID, value = x)
@@ -8715,6 +8742,10 @@ local({
 
   process <- function(request) {
     on.exit(environment_counts <<- NULL, add = TRUE)
+    view <- debug_view
+    widget <- debug_widget
+    debug_view <<- NULL
+    debug_widget <<- NULL
     reply <<- list(id = index_field(request$id), ok = TRUE)
     merge <- flag(request[["mergeConsole"]])
     stream <- flag(request[["streamConsole"]]) && ark && merge && reply$id > 0L &&
@@ -8782,6 +8813,15 @@ local({
         if (after_debug) {
           collect_debug_plot()
           if (skipped_debug_plot) reply$debugPlotSkipped <<- TRUE
+          if (isTRUE(reply$ok) && reply$id > 0L) {
+            if (!is.null(widget)) reply$widget <<- widget
+            if (!is.null(view)) {
+              id <- as.character(reply$id)
+              reply$table <<- view$page
+              reply$table$previewID <<- id
+              pending_preview <<- list(id = id, value = view$value)
+            }
+          }
         } else capture_plot()
         available <- reasons <- structure(list(), names = character())
         whole_points <- list()

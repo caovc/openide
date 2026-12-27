@@ -656,6 +656,70 @@ test("ordinary paused watches do not invoke a masked namespace operator", { time
   assert.deepEqual(await live.waitForClose(5000), [0, null]);
 });
 
+test("DAP View pins local and overwritten tables to the next console reply", { timeout: 60000 }, async t => {
+  const live = debugConsole(t);
+  await live.call("start");
+  const debug = async (code, livePreviewIDs = []) => {
+    const script = await debugScript(t, code, { live });
+    await script.launch();
+    await script.finish(0);
+    const r = await live.request({ op: "objects", afterDebug: true, livePreviewIDs });
+    assert.equal(r.table.previewID, String(r.id));
+    assert.ok(!r.table.refreshable);
+    return r.table;
+  };
+  const rows = async (page, offset, livePreviewIDs = [page.previewID]) => {
+    const r = await live.request({
+      op: "table", name: page.name, previewID: page.previewID, offset, limit: 1, livePreviewIDs,
+    });
+    assert.equal(r.table.offset, offset);
+    return r.table.rows[0];
+  };
+
+  const local = await debug([
+    "demo <- data.frame(id=999L)",
+    "see <- function() {",
+    "  demo <- data.frame(id=1:220)",
+    "  View(demo, 'Local rows')",
+    "  demo$id <- 0L",
+    "}",
+    "see()",
+  ].join("\n"));
+  assert.equal(local.name, "Local rows");
+  assert.deepEqual(local.rows[0], ["1"]);
+  assert.deepEqual(await rows(local, 160), ["161"]);
+  const global = await debug([
+    "View(data.frame(wrong=1L))",
+    "View(demo)",
+    "rm(demo)",
+    "calls <- 0L",
+    "makeActiveBinding('demo',function(){calls <<- calls + 1L; stop('forced')}, .GlobalEnv)",
+  ].join("\n"), [local.previewID]);
+  const both = [local.previewID, global.previewID];
+  assert.equal(global.name, "demo");
+  assert.deepEqual(await rows(global, 0, both), ["999"]);
+  assert.deepEqual(await rows(local, 217, both), ["218"]);
+  const quiet = await live.request({ op: "objects", afterDebug: true, livePreviewIDs: both });
+  assert.ok(!quiet.table && !quiet.widget);
+  assert.equal(await live.call("execute", "cat(calls)"), "0");
+
+  // Discover the optional package without loading it before the first View.
+  if (await live.call("execute", 'cat(nzchar(system.file(package="data.table")))') === "TRUE") {
+    for (const create of ["data.frame", "data.table::data.table", "data.frame"]) {
+      const page = await debug([
+        `numbers <- ${create}(id=1:200, group=rep(7L,200))`,
+        "View(numbers)",
+        "data.table::set(numbers, i=175L, j='group', value=99L)",
+        "data.table::setnames(numbers,'id','other')",
+      ].join("\n"));
+      assert.deepEqual(await rows(page, 174), ["175", "7"]);
+      assert.equal(page.columns[0].name, "id");
+    }
+  }
+  await live.call("stop");
+  assert.deepEqual(await live.waitForClose(5000), [0, null]);
+});
+
 test("DAP plot refresh collects pages once without re-running drawing code", { timeout: 90000 }, async t => {
   const live = debugConsole(t);
   await live.call("start");

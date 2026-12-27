@@ -774,6 +774,7 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 		away.viewers.updatePlotVectors(&reply)
 		if req.AfterDebug {
 			away.viewers.receiveDebugPlots(lang, &away.console, &reply)
+			a.receiveDebugViews(p, away, req, &reply)
 		} else if !req.Silent {
 			// View() or a new table can finish in the background. Retain it
 			// for Reopen without activating an editor or reviving a closed grid.
