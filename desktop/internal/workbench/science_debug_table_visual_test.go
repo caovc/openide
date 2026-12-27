@@ -25,7 +25,9 @@ inspect <- function() {
   attr(samples$id,"label") <- "受试者编号"
   attr(samples$site,"label") <- "研究中心"
   row.names(samples) <- sprintf("case-%03d",1:67)
-  samples[paste0("x",7:13)] <- list(seq_len(67))
+  samples$when <- as.POSIXct("2026-01-01 03:30:00", tz="UTC") + 0:66 + 0.25
+  attr(samples$when, "tzone") <- "Asia/Shanghai"
+  samples[paste0("x",8:13)] <- list(seq_len(67))
   bytes <- matrix(as.raw(1:2), 1L, 2L)
   browser()
   stopifnot(samples$id[1] == 1L)
@@ -108,6 +110,10 @@ cat("global=", samples$id, "\n", sep="")
 		first.Columns[0].Label != "受试者编号" || first.Columns[2].Type != "factor" || first.Rows[0][4] != nil ||
 		!strings.Contains(table.title, "inspect") || !strings.Contains(table.title, "samples") {
 		t.Fatal("did not show local data")
+	}
+	if hint := gridTimeZoneHint(a.language(), first.Columns[6]); !strings.Contains(hint, "UTC") ||
+		*first.Rows[0][6] != "2026-01-01 03:30:00.250000 UTC" || gridTimeZoneHint(a.language(), first.Columns[3]) != "" {
+		t.Fatalf("wrong timestamp or calendar date zone: %q, %+v", hint, first.Columns)
 	}
 	wait("the full width read-only footer", func() bool {
 		return h.shows(h.shared("desktop.science.debug.table.scope"))

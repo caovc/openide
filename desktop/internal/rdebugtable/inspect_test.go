@@ -51,6 +51,19 @@ func TestWindowReply(t *testing.T) {
 	}
 }
 
+func TestFrameColumnDisplayZone(t *testing.T) {
+	// Even a page of missing values has a defined display zone. Calendar
+	// dates and durations do not inherit one from the adjacent timestamp.
+	const reply = `"ODF1:1:3:1:1:1:3:0:41::POSIXct:-:42::Date:-:43::difftime:-:END"`
+	view, err := (Window{Name: "times"}).Decode(reply)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.Columns[0].TimeZone != "UTC" || view.Columns[1].TimeZone != "" || view.Columns[2].TimeZone != "" {
+		t.Fatalf("wrong frame display zones: %+v", view.Columns)
+	}
+}
+
 // Run the same expressions as a DAP watch in a clean, private R function.
 // Shell quoting cannot alter a source name here or in the debug adapter.
 func TestRFrameInspection(t *testing.T) {
@@ -93,6 +106,7 @@ inspect <- function() {
                       value=c(NaN+0i, NA_complex_, 1+2i),
                       moment=as.POSIXct("2026-06-01 03:30:00",tz="UTC") + c(0.25,1,2),
                       delta=as.difftime(c(3.5,NA,-2), units="hours"))
+  attr(times$moment, "tzone") <- "Asia/Shanghai"
   for (method in c("as.POSIXct.character", "as.POSIXct.Date", "as.POSIXlt.Date",
                    "as.POSIXlt.POSIXct", "format.Date", "format.POSIXlt", "format.POSIXct")) {
     assign(method, poison, envir=.GlobalEnv)
@@ -152,7 +166,8 @@ inspect <- function() {
 		} else if k == 12 {
 			if *view.Rows[0][0] != "<NA>" || *view.Rows[1][0] != "" ||
 				*view.Rows[0][1] != "NaN+0i" || view.Rows[1][1] != nil ||
-				view.Columns[2].Type != "POSIXct" || *view.Rows[0][2] != "2026-06-01 03:30:00.250000 UTC" ||
+				view.Columns[2].Type != "POSIXct" || view.Columns[2].TimeZone != "UTC" ||
+				*view.Rows[0][2] != "2026-06-01 03:30:00.250000 UTC" ||
 				view.Columns[3].Type != "difftime" || *view.Rows[0][3] != "3.5 hours" || view.Rows[1][3] != nil {
 				t.Fatal(lines[k])
 			}

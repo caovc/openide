@@ -144,6 +144,11 @@ func (w Window) Decode(value string) (*datasession.Table, error) {
 			return nil, ErrResponse
 		}
 		page.Columns[j] = datasession.Column{Name: heading, Label: label, Type: kind, Nested: kind == "list"}
+		if kind == "POSIXct" {
+			// frame.R renders instants in UTC, regardless of the original
+			// object's tzone or the R session's local display zone.
+			page.Columns[j].TimeZone = "UTC"
+		}
 		fields = fields[3:]
 		for i := range page.Rows {
 			if fields[i] == "-" {
