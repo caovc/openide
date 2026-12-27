@@ -253,6 +253,9 @@ func (a *App) scienceConditionValue(c ui.C, q *scienceQuery, i int, busy bool) b
 				// A quoted timestamp needs the minutes and seconds to
 				// distinguish two choices in the same hour.
 				width = len(time.DateTime) + 2
+			} else if queryIsDuration(q.queryColumn(rule.Column)) {
+				// Keep the sign, long hours and all nine fractional digits.
+				width = len("-10000:00:00.123456789") + 2
 			}
 			label = gridShortLabel(tip, width)
 		}

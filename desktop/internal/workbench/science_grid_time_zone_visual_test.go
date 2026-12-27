@@ -73,16 +73,28 @@ func TestVisualScienceGridTimeZonePicker(t *testing.T) {
 		name          string
 		lang          i18n.Language
 		width, height int
+		duration      bool
 	}{
-		{"wide-en", i18n.English, 900, 620},
-		{"narrow-zh", i18n.Chinese, 340, 456},
+		{"wide-en", i18n.English, 900, 620, false},
+		{"narrow-zh", i18n.Chinese, 340, 456, false},
+		{"duration-en", i18n.English, 900, 620, true},
+		{"duration-zh", i18n.Chinese, 340, 456, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := gridOrderFixture(tc.lang, tc.lang == i18n.Chinese, false)
+			value, other := "2024-11-03 01:30:00", "2024-11-03 01:15:00"
+			var f *analysisGrid
+			if tc.duration {
+				value, other = "-1489:46:52.645053864", "-1489:46:52.645053863"
+				table := &datasession.Table{Name: "scores", Total: 1, TotalColumns: 1, QueryVersion: 1,
+					Columns: []datasession.Column{{Name: "elapsed", Type: "hms", Storage: "double", Format: "TIME"}},
+					Rows:    [][]*string{{new("00:00:00")}}}
+				f = newAnalysisGrid(table, datasession.Request{Op: "table", Name: table.Name, Limit: 100, ColumnLimit: 1}, tc.lang, tc.lang == i18n.Chinese)
+			} else {
+				f = gridOrderFixture(tc.lang, tc.lang == i18n.Chinese, false)
+			}
 			p, g := f.app.project, &f.tab.grid
 			p.docs.group = "grid"
 			p.terms.bench.Groups = []core.EditorGroup{{ID: p.docs.group, Selected: f.tab.member, Members: []string{f.tab.member}}}
-			const value = "2024-11-03 01:30:00"
 			g.openColumnQuery(0)
 			g.filters = []datasession.Filter{{Column: 1, Op: "in", Values: []string{value}}}
 			win, err := headless.Open(ui.Configure(f.page, app.Config{Width: tc.width, Height: tc.height}), nil, headless.Options{})
@@ -100,14 +112,27 @@ func TestVisualScienceGridTimeZonePicker(t *testing.T) {
 			}
 			shot("filter")
 			if !timePickerRendered(d, value) {
-				t.Fatal("single value lost the minutes or seconds")
+				t.Fatal("single value lost precision")
 			}
 			analysisClick(t, d, strconv.Quote(value))
 			if len(f.sent) != 1 || f.sent[0].ValueColumn != 1 {
 				t.Fatal("missing time lookup")
 			}
-			answerQueryValues(t, f, d, f.sent[0], datasession.Response{OK: true, Values: []string{value, "2024-11-03 01:15:00"}})
+			answerQueryValues(t, f, d, f.sent[0], datasession.Response{OK: true, Values: []string{value, other}})
 			shot("picker")
+			if tc.duration {
+				if !timePickerRendered(d, value) || !timePickerRendered(d, other) {
+					t.Fatal("could not distinguish adjacent durations")
+				}
+				analysisClick(t, d, other)
+				analysisClick(t, d, value)
+				analysisClick(t, d, i18n.Shared(tc.lang, "desktop.scienceQuery.values.use"))
+				shot("changed")
+				if !timePickerRendered(d, other) || len(f.sent) != 1 || len(g.filters[0].Values) != 1 || g.filters[0].Values[0] != other {
+					t.Fatal("changing the last nanosecond lost its display or submitted the draft")
+				}
+				return
+			}
 			if !timePickerRendered(d, "America/New_York") || !timePickerRendered(d, i18n.Shared(tc.lang, "desktop.scienceQuery.values.timeGrouping")) {
 				t.Fatal("missing time zone or grouping hint")
 			}
