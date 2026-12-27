@@ -609,7 +609,11 @@ function debugConsole(t) {
     };
     return { send, inbox };
   }
-  return { root, call, debug, waitForClose, eof: () => write({ op: "arkDebugEnd" }) };
+  function eof(partial = "") {
+    if (partial) write({ op: "arkDebugInput", debug: Buffer.from(partial).toString("base64") });
+    write({ op: "arkDebugEnd" });
+  }
+  return { root, call, debug, waitForClose, eof };
 }
 
 test("ordinary paused watches do not invoke a masked namespace operator", { timeout: 45000 }, async t => {
@@ -694,15 +698,15 @@ test("DAP in an interactive Ark console retains its PID and drops old breakpoint
   const condition = await debugScript(t, "warning('no stale filter')", { live });
   await condition.launch();
   await condition.finish(0);
-  for (const action of ["terminate", "disconnect", "eof", "running", "resume"]) {
+  for (const action of ["terminate", "disconnect", "eof", "partial", "running", "resume"]) {
     const step = action === "running" ? 'cat("ready"); Sys.sleep(120)' :
       action === "resume" ? "browser()\nSys.sleep(120)" : "browser()";
     const d = await debugScript(t, "finished <- FALSE\n" + step + "\nfinished <- TRUE", { live });
     await d.launch();
     if (action === "running") await d.waitForStdout("ready");
     else await d.event("stopped");
-    if (action === "eof") {
-      live.eof();
+    if (action === "eof" || action === "partial") {
+      live.eof(action === "partial" ? 'Content-Length: 8192\r\n\r\n{"type":"request","command":"evaluate"' : "");
       await d.detached();
     } else {
       if (action === "resume") await d.request("continue", { threadId: 1 });

@@ -29,7 +29,7 @@ func (adapter debugAdapter) supportsConsoleDebug() bool {
 	}
 	// Earlier shared transports could acknowledge Stop while the script
 	// was still executing or an evaluation was queued in the kernel.
-	order, err := appupdate.Compare(adapter.Version, "0.2.13")
+	order, err := appupdate.Compare(adapter.Version, "0.2.15")
 	return err == nil && order >= 0
 }
 

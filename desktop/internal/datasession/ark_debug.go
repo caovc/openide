@@ -27,19 +27,33 @@ func (c *Client) ArkDebugFailed() bool {
 // ArkDebug is the frame stream of one launch. Close only ends the
 // debugger. Wait observes its final receipt after Ark clears stop rules.
 type ArkDebug struct {
-	ready   *sync.Cond
-	input   bytes.Buffer
-	closed  bool
-	closing chan struct{}
-	done    chan struct{}
-	err     error
+	canceled <-chan struct{}
+	ready    *sync.Cond
+	input    bytes.Buffer
+	closed   bool
+	closing  chan struct{}
+	done     chan struct{}
+	err      error
 }
 
-func newArkDebug() *ArkDebug {
+func newArkDebug(ctx context.Context) *ArkDebug {
 	return &ArkDebug{
-		ready:   sync.NewCond(&sync.Mutex{}),
-		closing: make(chan struct{}),
-		done:    make(chan struct{}),
+		canceled: ctx.Done(),
+		ready:    sync.NewCond(&sync.Mutex{}),
+		closing:  make(chan struct{}),
+		done:     make(chan struct{}),
+	}
+}
+
+// Stop cancels the launch context before it closes the transport. A
+// context.AfterFunc wakeup is asynchronous, so check the signal again
+// while holding the queue lock before accepting or releasing more bytes.
+func (s *ArkDebug) canceledInput() bool {
+	select {
+	case <-s.canceled:
+		return true
+	default:
+		return false
 	}
 }
 
@@ -50,7 +64,7 @@ func newArkDebug() *ArkDebug {
 func (s *ArkDebug) Write(data []byte) (int, error) {
 	s.ready.L.Lock()
 	defer s.ready.L.Unlock()
-	if s.closed {
+	if s.closed || s.canceledInput() {
 		return 0, io.ErrClosedPipe
 	}
 	if len(data) > maxFrame-s.input.Len() {
@@ -67,6 +81,10 @@ func (s *ArkDebug) readInput(dst []byte) int {
 	for s.input.Len() == 0 && !s.closed {
 		s.ready.Wait()
 	}
+	if s.canceledInput() {
+		s.input = bytes.Buffer{}
+		return 0
+	}
 	n, _ := s.input.Read(dst)
 	if s.input.Len() == 0 && s.input.Cap() > len(dst) {
 		s.input = bytes.Buffer{}
@@ -74,12 +92,12 @@ func (s *ArkDebug) readInput(dst []byte) int {
 	return n
 }
 
-func (s *ArkDebug) closeInput(received bool) {
+func (s *ArkDebug) closeInput(discard bool) {
 	s.ready.L.Lock()
 	defer s.ready.L.Unlock()
-	if received {
-		// An unsolicited exit can arrive before all queued writes were
-		// sent. No more requests belong to this debugger after its receipt.
+	if discard {
+		// Neither a canceled launch nor an adapter that has already
+		// acknowledged exit can accept another queued expression.
 		s.input = bytes.Buffer{}
 	}
 	if !s.closed {
@@ -89,10 +107,13 @@ func (s *ArkDebug) closeInput(received bool) {
 	}
 }
 
+// Close drains accepted commands on normal EOF. Cancel the launch
+// context to abandon pending commands instead.
 func (s *ArkDebug) Close() error {
 	s.closeInput(false)
 	return nil
 }
+
 func (s *ArkDebug) Wait() error { <-s.done; return s.err }
 
 // OpenArkDebug requires the same verified, packaged executable used to
@@ -126,7 +147,7 @@ func (c *Client) OpenArkDebug(ctx context.Context, adapter string, output func([
 	}
 	c.allowPlotRequests = false
 	c.ark.debugging = true
-	stream := newArkDebug()
+	stream := newArkDebug(ctx)
 	go c.serveArkDebug(ctx, stream, cmd.ID, output)
 	return stream, nil
 }
@@ -148,7 +169,7 @@ type arkDebugFrame struct {
 
 func (c *Client) serveArkDebug(ctx context.Context, stream *ArkDebug, id int, output func([]byte)) {
 	defer close(stream.done)
-	stop := context.AfterFunc(ctx, func() { _ = stream.Close() })
+	stop := context.AfterFunc(ctx, func() { stream.closeInput(true) })
 	defer stop()
 	// Do not apply a deadline to a paused program. After a close request
 	// leave time for Ark's startup (20 s) and bounded detach (5 s).

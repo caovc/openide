@@ -19,7 +19,7 @@ Packaged OpenIDE includes this plugin. The first launch installs it into the
 user plugin directory. OpenIDE applies newer bundled patches to its own
 enabled, unmodified installation when the requested permissions and program
 declarations stay within the previous approval. Manual installs, disabled
-or removed plugins and competing R providers take precedence. The console requires the verified plugin included with this build (0.2.14).
+or removed plugins and competing R providers take precedence. The console requires the verified plugin included with this build (0.2.15).
 A manual install must match the bundled files. For a development build, run
 `./scripts/desktop/with-ark.sh run -tags dev ./cmd/openide` at the repo root.
 
@@ -86,6 +86,8 @@ The console can also interrupt a local package load started in the Build
 panel. OpenIDE waits for that submission's readiness event before sending
 the interrupt. A late click cannot interrupt the next command. Interrupting
 an R hook may leave side effects from code which has already run.
+
+Version 0.2.15 discards an incomplete DAP message when shared debugging is canceled. OpenIDE stops sending queued requests at cancellation, so a pending evaluation cannot run after the user stops debugging. A normal close still drains requests in order.
 
 Version 0.2.14 passes ordinary expressions, quoted braces, comments and function bodies straight to Ark. This avoids an extra lookup of a user-defined `::` binding in the selected frame. For a block or conditional, the adapter checks the entire expression for unsupported control flow before evaluating the first statement. This check cannot predict what an existing function will do when called.
 

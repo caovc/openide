@@ -15,7 +15,7 @@ import (
 
 func TestArkDebugInputQueue(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		s := newArkDebug()
+		s := newArkDebug(t.Context())
 		var out bytes.Buffer
 		done := make(chan struct{})
 		go func() {
@@ -51,8 +51,36 @@ func TestArkDebugInputQueue(t *testing.T) {
 	})
 }
 
+func TestArkDebugCanceledInput(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s := newArkDebug(ctx)
+	defer s.Close()
+	first := bytes.Repeat([]byte("x"), 192<<10)
+	if _, err := s.Write(first); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Write([]byte("pending evaluation")); err != nil {
+		t.Fatal(err)
+	}
+	var chunk [64 << 10]byte
+	if n := s.readInput(chunk[:]); n != len(chunk) {
+		t.Fatal("expected a partial first write")
+	}
+	// No AfterFunc is installed in this unit test. This also covers the
+	// interval before its callback has had a chance to acquire the lock.
+	cancel()
+	if _, err := s.Write([]byte("late")); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatal("accepted input after cancellation", err)
+	}
+	_ = s.Close()
+	if n := s.readInput(chunk[:]); n != 0 || s.input.Len() != 0 {
+		t.Fatal("Stop released a pending evaluation")
+	}
+}
+
 func TestArkDebugInputLimit(t *testing.T) {
-	s := newArkDebug()
+	s := newArkDebug(t.Context())
 	defer s.Close()
 	// No reader. Even the write that exceeds the budget must return.
 	data := make([]byte, maxFrame)

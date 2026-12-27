@@ -12,13 +12,13 @@ import (
 func TestDebugRCurrentSessionAdapter(t *testing.T) {
 	adapter := conditionAdapter()
 	adapter.Declaration.Requests = []string{"launch"}
-	for version, want := range map[string]bool{"0.2.12": false, "0.2.13-rc.1": false, "0.2.13": true, "0.2.14": true, "dev": false} {
+	for version, want := range map[string]bool{"0.2.13": false, "0.2.14": false, "0.2.15-rc.1": false, "0.2.15": true, "0.2.16": true, "dev": false} {
 		adapter.Version = version
 		if adapter.supportsConsoleDebug() != want {
 			t.Errorf("unexpected session capability for %q", version)
 		}
 	}
-	adapter.Version = "0.2.13"
+	adapter.Version = "0.2.15"
 	for _, change := range []func(*debugAdapter){
 		func(a *debugAdapter) { a.PluginID = "other" },
 		func(a *debugAdapter) { a.Declaration.AdapterID = "other" },

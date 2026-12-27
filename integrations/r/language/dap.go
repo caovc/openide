@@ -570,7 +570,11 @@ func (s session) debug(ctx, boot context.Context, p ports, done <-chan int, inpu
 		in := bufio.NewReader(input)
 		for {
 			req, err := readDAP(in)
-			if errors.Is(err, io.EOF) {
+			// For a shared session the private pipe ends on an explicit
+			// arkDebugEnd. Cancellation can cut a multi-chunk DAP body short.
+			// Drop the partial request and perform the same detach as clean
+			// EOF. A truncated standalone DAP stream remains an error.
+			if errors.Is(err, io.EOF) || shared && errors.Is(err, io.ErrUnexpectedEOF) {
 				close(requests)
 				return
 			}
