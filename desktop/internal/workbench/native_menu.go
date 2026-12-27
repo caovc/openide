@@ -131,6 +131,16 @@ func (a *App) nativeMenuItem(c command) nativeMenuItem {
 		item.checked = !c.enabled
 	case "window.fullscreen":
 		item.checked = a.fullscreen
+	case debugSelectionCommandID:
+		if !item.disabled {
+			shown, ok := a.debugMenuSelection(a.project)
+			if !ok || a.project.debug.busyRLocals() {
+				item.disabled = true
+				break
+			}
+			item.consoleDebug = debugConsoleIdentity(a.project, shown.doc)
+			item.consoleDebug.selection = shown.controlKey()
+		}
 	case debugConsoleCommandID:
 		if !item.disabled {
 			item.consoleDebug = a.debugConsoleTarget(a.project, a.selectedEditorDocument())

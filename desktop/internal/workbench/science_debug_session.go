@@ -223,21 +223,39 @@ func (a *App) debugSelectionKey() keymap.Chord {
 	return a.scienceDocumentKey("science.run", keymap.Chord{Modifiers: keymap.Primary, Key: gfx.KeyEnter})
 }
 
-const debugConsoleCommandID = "science.debug.currentSession"
+const (
+	debugConsoleCommandID   = "science.debug.currentSession"
+	debugSelectionCommandID = "science.debug.evaluateSelection"
+)
+
+// Keep independent debugging on its ordinary console. Only the shared
+// workspace can substitute a paused frame for Run Selection.
+func (a *App) debugMenuSelection(p *project) (scienceDebugSelection, bool) {
+	if p != nil && p.science.debugging != nil {
+		if shown, ok := a.selectedDebugCode(p); ok && shown.inCurrentRSession(p) {
+			return shown, true
+		}
+	}
+	return scienceDebugSelection{}, false
+}
 
 // A native menu routes by item identity. A new document or a replacement
 // Ark can have exactly the same title. Compare values only so a menu
 // callback cannot keep an interpreter, project or editor buffer alive.
 type debugConsoleTarget struct {
-	kernel, path      string
-	document          int
-	generation, trust uint64
+	kernel, path, selection string
+	document                int
+	generation, trust       uint64
 }
 
 func (a *App) debugConsoleTarget(p *project, d *document) debugConsoleTarget {
 	if !a.canDebugCurrentRSession(p, d) {
 		return debugConsoleTarget{}
 	}
+	return debugConsoleIdentity(p, d)
+}
+
+func debugConsoleIdentity(p *project, d *document) debugConsoleTarget {
 	return debugConsoleTarget{kernel: p.science.client.ArkDirectory(), path: d.path, document: d.id,
 		generation: p.science.rGeneration, trust: p.trust.revision}
 }

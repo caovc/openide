@@ -59,6 +59,28 @@ probe()
 		}
 	}
 	h.key(gfx.KeyEscape)
+	// Evaluate only the right-hand side from Find Action. It must read
+	// the updated local, without assigning it again or reading global 100.
+	const rhs = "counter + 1"
+	at := from + strings.Index(code, rhs)
+	doc.view.SetSelection(at, at+len(rhs))
+	shown, ok := a.debugMenuSelection(p)
+	if !ok {
+		t.Fatal("the shared frame lost its selection")
+	}
+	title := shown.label(a.language())
+	a.openFindAction()
+	wait("Find Action keyboard focus", func() bool { return h.driver.Snapshot().Focused == everywhereQueryID })
+	h.typeText(title)
+	wait("the selected frame in Find Action", func() bool {
+		return h.driver.Snapshot().Focused == everywhereQueryID && a.everywhereView.query.Text() == title &&
+			a.everywhereView.actionCount == 1 && h.shows(title)
+	})
+	h.key(gfx.KeyEnter)
+	wait("Find Action reading the local counter", func() bool {
+		entry := d.watch.evaluated
+		return !a.everywhereView.open && entry != nil && entry.expression == rhs && entry.value == "2" && !d.busyRLocals()
+	})
 	a.continueDebug(p)
 	wait("the released kernel", func() bool { return d.activeSession() == nil && !s.busy && s.debugging == nil })
 	a.sendScience(p, datasession.Request{Op: "execute", Code: `cat("selection=", recorded, "/", counter, ";", sep="")`})

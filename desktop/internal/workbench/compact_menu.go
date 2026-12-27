@@ -92,8 +92,10 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 					}
 					if mods, key := desktopEditorChord(cmd.id); key != "" {
 						row = row.Keys(mods, key)
-					} else if cmd.id == "science.run" {
-						row = row.Keys(primaryModifier(), "enter")
+					} else if cmd.id == "science.run" || cmd.id == debugSelectionCommandID {
+						if cmd.shortcut != "" {
+							row = row.Keys(primaryModifier(), "enter")
+						}
 					} else if cmd.id == "science.runCellAndAdvance" {
 						row = row.Keys(gfx.ModifierShift, "enter")
 					} else if chord := a.scienceRScriptKey(cmd.id); cmd.shortcut != "" && chord.Valid() {
@@ -105,6 +107,8 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 					}
 					if cmd.id == "settings.open" {
 						row = row.Icon(icons.Settings)
+					} else if cmd.id == debugSelectionCommandID {
+						row = row.Icon(icons.SquareDashedMousePointer)
 					} else if cmd.id == debugConsoleCommandID {
 						row = row.Icon(icons.Bug)
 					} else if cmd.id == toolCommandPrefix+itemScience {
@@ -150,7 +154,7 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 				}
 				script := func(cmd command) bool {
 					switch cmd.id {
-					case "science.run", "science.runFile", debugConsoleCommandID, "science.runCell", "science.runCellsAbove", "science.runCellAndAdvance", "science.insertCell", "science.insertSection",
+					case "science.run", debugSelectionCommandID, "science.runFile", debugConsoleCommandID, "science.runCell", "science.runCellsAbove", "science.runCellAndAdvance", "science.insertCell", "science.insertSection",
 						"science.previousCell", "science.nextCell", "science.runPreviousCell", "science.runFollowingCell", "science.runCellsBelow":
 						return groupScript
 					}

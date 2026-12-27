@@ -31,6 +31,8 @@ type nativeMenuState struct {
 	debugState                                string
 	resumed, preparing                        bool
 	consoleDebug                              debugConsoleTarget
+	consoleSelection                          scienceDebugSelection
+	selectionBusy                             bool
 
 	provider                                        *integrations.Provider
 	profile                                         *integrations.Provider
@@ -120,6 +122,12 @@ func (a *App) nativeMenuState(code *nativeMenuCode) nativeMenuState {
 	next.terminal, next.line, next.file = code.terminal, code.line, code.file
 	if code.source == &integrations.R {
 		next.consoleDebug = a.debugConsoleTarget(p, d)
+		// The selected range and frame identify code that can have side
+		// effects. Only compare offsets here, with no text or ID formatting.
+		if shown, ok := a.debugMenuSelection(p); ok {
+			next.consoleSelection = shown
+			next.selectionBusy = p.debug.busyRLocals()
+		}
 		preview := a.scienceRPreview(p, d, false)
 		next.line, next.file = preview.available(scienceRunExpression), preview.available(scienceRunFile)
 		next.cells = preview.targets.Cells

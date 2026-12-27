@@ -76,6 +76,65 @@ func TestDebugRCurrentSelectionShortcut(t *testing.T) {
 	}
 }
 
+func TestDebugRCurrentSelectionMenu(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d, s := h.app, &p.debug, &p.science
+	doc := openDebugRLocalScript(t, h, "menu.R", "localA\nlocalB\n")
+	debugLocalFixture(d)
+	doc.view.SetSelection(0, 6)
+	if list := scienceDesktopActions(t, a); list[debugSelectionCommandID].id != "" || !list["science.run"].runnable() {
+		t.Fatal("an independent debugger replaced the ordinary Run Selection action")
+	}
+	s.client = datasession.NewWithArk(p.ctx, p.root, "", nil)
+	s.busy, s.debugging = true, d.activeSession()
+	s.debugging.console = &scienceDebugConsole{client: s.client, generation: s.rGeneration, trust: p.trust.revision}
+	t.Cleanup(func() {
+		s.client.Close()
+		s.client, s.debugging, s.busy = nil, nil, false
+	})
+	d.vars.frame = 1
+	cmd := desktopMenuCommand(t, a, debugSelectionCommandID)
+	menu := nativeMenuBar{ready: true, sessions: a.sessions, catalog: (*App).desktopMenus}
+	item := a.nativeMenuItem(cmd)
+	shown, ok := a.selectedDebugCode(p)
+	if !ok || cmd.title != shown.label(a.language()) || !cmd.runnable() || cmd.shortcut == "" || item.disabled ||
+		scienceDesktopActions(t, a)["science.run"].id != "" {
+		t.Fatal("expected one frame evaluation in place of Run Selection")
+	}
+	var code nativeMenuCode
+	ready := a.nativeMenuState(&code)
+	reject := func(reason string) {
+		t.Helper()
+		if ready == a.nativeMenuState(&code) || menu.selectItem(item).Handled {
+			t.Fatalf("native menu survived %s", reason)
+		}
+		a.runCommand(cmd, surfacePalette)
+		if d.watch.evaluated != nil || len(k.inspections) != 0 {
+			t.Fatalf("stale action ran after %s", reason)
+		}
+	}
+	doc.view.SetSelection(7, 13)
+	reject("a different selection of the same length")
+	doc.view.SetSelection(0, 6)
+	d.vars.frame = 0
+	reject("a frame change")
+	d.vars.frame = 1
+	d.vars.loading = true
+	reject("a pending locals request")
+	d.vars.loading = false
+	d.vars.selection++
+	reject("a new pause in the same frame")
+	a.settings.Keymap = shortcuts.Overrides{"science.run": {}}
+	fresh := desktopMenuCommand(t, a, debugSelectionCommandID)
+	if fresh.shortcut != "" || !menu.selectItem(a.nativeMenuItem(fresh)).Handled {
+		t.Fatal("unbinding the shortcut should leave the menu available")
+	}
+	request := k.request(t, h, "evaluate")
+	if request.Expression != "localA" || request.FrameID == nil || *request.FrameID != 33 || request.Context != "repl" {
+		t.Fatalf("unexpected menu evaluation: %+v", request)
+	}
+}
+
 func TestDebugRCurrentSelectionToolbar(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)
 	a, d, s := h.app, &p.debug, &p.science

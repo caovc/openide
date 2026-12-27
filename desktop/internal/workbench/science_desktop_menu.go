@@ -67,7 +67,9 @@ func (a *App) scienceMenuCommands() []command {
 				shortcut = shortcuts.Keycaps(key)
 			}
 		}
-		if id == "science.run" && shortcut == "" {
+		if id == "science.run" && s.debugging != nil {
+			shortcut = ""
+		} else if id == "science.run" && shortcut == "" {
 			// scienceKey handles this chord directly in the source editor.
 			shortcut = shortcuts.Keycaps(keymap.Chord{Modifiers: keymap.Primary, Key: gfx.KeyEnter})
 		}
@@ -110,7 +112,20 @@ func (a *App) scienceMenuCommands() []command {
 			}
 			add(id, title, enabled, func() { run(mode) })
 		}
-		addRun("science.run", title, scienceRunExpression)
+		if shown, ok := a.debugMenuSelection(p); ok {
+			cmd := command{id: debugSelectionCommandID, title: shown.label(lang), group: group, enabled: !p.debug.busyRLocals(),
+				run: func() {
+					if shown.inCurrentRSession(p) {
+						a.evaluateScienceSelection(p, shown, false)
+					}
+				}}
+			if key := a.debugSelectionKey(); cmd.enabled && key.Valid() {
+				cmd.shortcut = shortcuts.Keycaps(key)
+			}
+			list = append(list, cmd)
+		} else {
+			addRun("science.run", title, scienceRunExpression)
+		}
 		addRun("science.runFile", i18n.SharedFormat(lang, "desktop.science.menu.runFile", map[string]string{"name": source.Name}), scienceRunFile)
 		if cmd := a.debugConsoleCommand(p, d); cmd.id != "" {
 			list = append(list, cmd)
