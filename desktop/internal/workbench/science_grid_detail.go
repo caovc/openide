@@ -29,6 +29,8 @@ type gridDetail struct {
 	outside       bool
 	outsideNumber int
 	read          *gridRecordRead
+	step          *gridRecordPage
+	pageFailed    bool
 }
 
 // The inspector and cell menu share a sparse index of previews and drill
@@ -207,15 +209,9 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 	}
 	right.Children(func() {
 		ui.Row(c).FillWidth().Height(28).Shrink(0).PadX(8).Gap(4).Items(ui.Center).Background(a.colors.Hover).Children(func() {
+			a.recordStepButton(c.Part("record-previous"), g, -1, busy, send)
+			a.recordStepButton(c.Part("record-next"), g, 1, busy, send)
 			rowNow := g.currentRow()
-			if _, clicked := a.toolIconButton(c.Part("record-previous"), i18n.Shared(lang, "desktop.science.grid.record.previous"), icons.ChevronUp, false, rowNow <= 0); clicked {
-				g.stepRecord(-1)
-			}
-			rowNow = g.currentRow()
-			if _, clicked := a.toolIconButton(c.Part("record-next"), i18n.Shared(lang, "desktop.science.grid.record.next"), icons.ChevronDown, false, rowNow < 0 || rowNow+1 >= g.Len()); clicked {
-				g.stepRecord(1)
-			}
-			rowNow = g.currentRow()
 			title := i18n.SharedFormat(lang, "desktop.scienceGrid.row", map[string]string{"row": strconv.Itoa(g.page.Offset + rowNow + 1)})
 			if name := g.rowName(rowNow); name != "" {
 				title += "  " + gridText(name)
@@ -227,6 +223,9 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 		})
 		if !g.inspecting {
 			return
+		}
+		if d.pageFailed {
+			ui.Paragraph(c, i18n.Shared(lang, "desktop.science.grid.record.pageFailed"), 2).PadX(8).FillWidth().Color(a.colors.Warning)
 		}
 		chooseMatch := a.recordSearch(c.Part("record-search"), g, busy, send)
 		row := g.currentRow()

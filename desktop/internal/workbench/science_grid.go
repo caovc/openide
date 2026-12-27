@@ -191,6 +191,11 @@ func (g *scienceGrid) accept(page *datasession.Table, request datasession.Reques
 	}
 	if g.catalog.arrival == page {
 		g.catalog.arrival = nil
+		if step := g.catalog.step; step != nil {
+			g.catalog.step = nil
+			g.acceptRecordPage(step)
+			return
+		}
 		g.active = 1
 		if g.Len() > 0 {
 			g.state.Scroll.ScrollTo(g.catalog.top)

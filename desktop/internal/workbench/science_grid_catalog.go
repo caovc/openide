@@ -16,6 +16,7 @@ var nextCatalogToken atomic.Uint64
 type gridCatalog struct {
 	columns []datasession.Column
 	record  *gridRecordRead
+	step    *gridRecordPage
 	pin     *datasession.PinValues
 	token   uint64
 	failed  bool
@@ -134,6 +135,11 @@ func (tab *scienceTableTab) receiveCatalog(req datasession.Request, r datasessio
 		return
 	}
 	g.catalog.token = 0
+	if step := g.catalog.step; step != nil {
+		g.catalog.step = nil
+		tab.receiveRecordPage(step, req, r)
+		return
+	}
 	if read := g.catalog.record; read != nil {
 		g.catalog.record = nil
 		g.receiveRecordRead(read, req, r)

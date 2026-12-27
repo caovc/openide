@@ -14,13 +14,14 @@ import (
 // it reaches the session. Never start a new interpreter for a record lookup.
 func (a *App) sendGridRecord(p *project, tab *scienceTableTab, req datasession.Request) {
 	g := &tab.grid
-	r := g.catalog.record
-	if r == nil || g.catalog.token != req.CatalogToken {
+	if g.catalog.token != req.CatalogToken {
 		return
 	}
-	if a.project == p && !p.science.busy && r.client == p.science.client && p.trust.allowed() &&
-		(!r.field.Nested || p.science.active() == &integrations.R) &&
-		p.science.tables.open[tab.member] == tab && tab.page == g.page && g.recordReadCurrent(r) {
+	r, step := g.catalog.record, g.catalog.step
+	current := r != nil && r.client == p.science.client && (!r.field.Nested || p.science.active() == &integrations.R) && g.recordReadCurrent(r) ||
+		step != nil && step.client == p.science.client && g.recordPageCurrent(step)
+	if a.project == p && !p.science.busy && p.trust.allowed() && current &&
+		p.science.tables.open[tab.member] == tab && tab.page == g.page {
 		a.sendScienceTo(p, req, tab)
 		if p.science.busy {
 			return

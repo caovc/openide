@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.grid.record.loadPrevious",
+      "description": "Load the adjacent result page to show the preceding record in the row inspector",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.record.loadNext",
+      "description": "Load the adjacent result page to show the following record in the row inspector",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.grid.record.pageFailed",
+      "description": "The adjacent result could not be loaded in the row inspector",
+      "platforms": ["desktop"]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.grid.record.loadPrevious": "Load previous record",
+      "desktop.science.grid.record.loadNext": "Load next record",
+      "desktop.science.grid.record.pageFailed": "Couldn’t load that record. Try again."
+    },
+    "zh-CN": {
+      "desktop.science.grid.record.loadPrevious": "加载上一条记录",
+      "desktop.science.grid.record.loadNext": "加载下一条记录",
+      "desktop.science.grid.record.pageFailed": "无法加载该条记录，请重试。"
+    }
+  }
+}

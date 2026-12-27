@@ -203,7 +203,7 @@ func (g *scienceGrid) stepRecord(delta int) bool {
 	if column < 1 || column >= len(g.columns) {
 		column = 1
 	}
-	g.detail.read = nil
+	g.detail.read, g.detail.step, g.detail.pageFailed = nil, nil, false
 	outside, number := g.detail.outside, g.detail.outsideNumber
 	g.startCells(next, column, true)
 	g.detail.outside, g.detail.outsideNumber = outside, number
