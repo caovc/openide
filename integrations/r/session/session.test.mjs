@@ -5696,6 +5696,50 @@ charwide[paste0("pad", 1:7)] <- wide[paste0("pad", 1:7)] <- "x"`;
   assert.deepEqual(replay.stdout.trimEnd().split(/\r?\n/), cases.map(([, , ids]) => ids.join(",")));
 });
 
+test("saved haven codes sort by storage and UTF-8 bytes with or without vctrs", t => {
+  const { run, env, project } = fixture(t);
+  const setup = `
+label <- function(x, labels) structure(x, labels = labels,
+  class = c("haven_labelled", "vctrs_vctr", typeof(x)))
+scores <- data.frame(id = 1:6)
+scores$code <- label(c("?", "2", "AZ", "a", "b", NA), c(Alpha = "a"))
+scores$rank <- label(c(1L, 10L, NA, 5L, 0L, 9L), c(One = 1L))
+scores$amount <- label(c(0, 1, NA, NaN, 1 + 2^-52, 2), c(First = 1))
+saveRDS(scores, "scores.rds")
+scores <- readRDS("scores.rds")`;
+  const cases = [
+    [{ filters: [{ column: 2, op: "ne", value: "b" }], sortColumn: 2, descending: true }, [4, 3, 1, 2]],
+    [{ filters: [{ column: 3, op: "ge", value: "1" }], sortColumn: 3 }, [1, 4, 6, 2]],
+    [{ filters: [{ column: 4, op: "eq", value: "1" }] }, [2]],
+    [{ filters: [{ column: 4, op: "in", values: ["1"] }] }, [2, 5]],
+    [{ sortColumn: 4 }, [1, 2, 5, 6, 3, 4]],
+  ];
+  const requests = cases.flatMap(([rules]) => ["table", "queryCode"].map(op => ({ op, name: "scores", ...rules })));
+  for (const mode of ["base", "vctrs"]) {
+    const load = mode === "base" ? "" : 'if (!requireNamespace("vctrs", quietly = TRUE)) cat("no vctrs")';
+    const [ready, page, choices, ...results] = run(execute(setup + "\n" + load), execute("View(scores)"),
+      { op: "columnValues", name: "scores", valueColumn: 4 }, ...requests);
+    assert.ok(ready.ok, ready.error);
+    if (ready.output === "no vctrs") continue;
+    assert.ok(page.ok, page.error);
+    assert.deepEqual(page.table.rows.map(row => row[3]), ["0", "1", null, "NaN", "1", "2"]);
+    assert.deepEqual(choices.values, ["0", "1", "2"]);
+    const lines = [setup, load];
+    for (const [i, [, expected]] of cases.entries()) {
+      const filtered = results[i * 2], copy = results[i * 2 + 1];
+      assert.ok(filtered.ok, filtered.error);
+      assert.deepEqual(filtered.table.sourceRows, expected);
+      assert.ok(copy.ok, copy.error);
+      lines.push("cat(paste((" + copy.queryCode + ")$id, collapse=','), '\\n', sep='')");
+    }
+    const replay = spawnSync("Rscript", ["--vanilla", "-"], {
+      cwd: project, env, input: lines.join("\n"), encoding: "utf8", timeout: 15000,
+    });
+    assert.equal(replay.status, 0, replay.stderr);
+    assert.deepEqual(replay.stdout.trimEnd().split(/\r?\n/), cases.map(([, ids]) => ids.join(",")));
+  }
+});
+
 test("query code replays calendar filters and mixed timestamp ordering in ordinary R", { timeout: 60000 }, t => {
   const { run, project, env } = fixture(t, "", { env: { TZ: "America/New_York" } });
   const setup = `
@@ -11222,6 +11266,39 @@ test("column profiles and duplicate groups count across scan blocks without samp
   assert.deepEqual(dup.duplicateGroups.duplicates, [{rows:[16384,140002]},{rows:[16385,100001]}]);
   assert.deepEqual(over.columnProfile,{column:2,rows:101002,truncated:true});
   assert.deepEqual(largeGroups.duplicateGroups,{rows:101002,truncated:true});
+});
+
+test("column profile keeps labelled categories and counts numeric NaN as missing across scopes", t => {
+  const { run } = fixture(t, "", { baseLibraries: true });
+  const present = { column: 1, op: "present" };
+  const columns = [2, 3, 4, 5, 6, 7];
+  const [ready, ...results] = run(execute(`
+    x <- data.frame(id = 1:5, plain = c(1, 1, 2, NA, NaN))
+    x$code <- structure(c(1 + 2^-52, 1, 2, NA, NaN), labels = c(Yes = 1),
+                        class = c("haven_labelled", "vctrs_vctr", "double"))
+    x$elapsed <- structure(c(0, .1, 1, NA, NaN), class = c("hms", "difftime"), units = "secs")
+    x$seen <- as.POSIXct(c(0, .1, 1, NA, NaN), origin = "1970-01-01", tz = "UTC")
+    x$text <- c("NaN", "1", "2", NA, "NaN")
+    x$level <- factor(x$text)
+    View(x)`), ...columns.flatMap(column => [
+      { op: "columnProfile", name: "x", profileColumn: column },
+      { op: "columnProfile", name: "x", profileColumn: column, filters: [present] },
+      { op: "table", name: "x", filters: [{ column, op: "missing" }] },
+    ]));
+  assert.ok(ready.ok, ready.error);
+  assert.deepEqual(ready.table.rows[4].slice(1), Array(6).fill("NaN"));
+  for (const [i, column] of columns.entries()) {
+    const [source, matched, missing] = results.slice(i * 3, i * 3 + 3);
+    for (const response of [source, matched, missing]) assert.ok(response.ok, response.error);
+    const profile = source.columnProfile;
+    assert.deepEqual(matched.columnProfile, profile);
+    assert.equal(profile.mode, column === 2 ? "numbers" : "values");
+    assert.equal(profile.missing, column < 6 ? 2 : 1);
+    assert.equal(profile.missing, missing.table.total);
+    assert.equal(profile.valid, 5 - profile.missing);
+    if (column === 3) assert.deepEqual(profile.counts, [{ value: "1", count: 2 }, { value: "2", count: 1 }]);
+    if (column >= 6) assert.deepEqual(profile.counts[0], { value: "NaN", count: 2 });
+  }
 });
 
 test("column profile counts every matching row, not the current page", { timeout: 60000 }, t => {

@@ -1466,11 +1466,16 @@ local({
     result
   }
 
-  cell_text <- function(column) {
+  cell_text <- function(column, show_nan = TRUE) {
     # POSIXt otherwise omits the time on midnight-only pages. hms chooses
     # padding and fractional digits across a vector. Both must be stable when
     # a value is listed, selected and displayed on different page boundaries.
-    text <- if (inherits(column, "POSIXt")) {
+    text <- if (is.object(column) && standard_labelled(column)) {
+      # vctrs alone cannot convert a saved haven vector. Keep the same
+      # short, option-sensitive text when neither or both packages load.
+      column <- unclass(column)
+      as.character(column)
+    } else if (inherits(column, "POSIXt")) {
       format(column, "%Y-%m-%d %H:%M:%S", usetz = FALSE)
     } else if (inherits(column, "hms")) {
       hms_text(column)
@@ -1478,7 +1483,7 @@ local({
       decimal_text(column)
     } else as.character(column)
     missing <- is.na(column)
-    if (is.double(column)) missing <- missing & !is.nan(column)
+    if (show_nan && is.double(column)) missing <- missing & !is.nan(column)
     text[missing] <- NA_character_
     text
   }
@@ -2170,6 +2175,7 @@ local({
         contains = grepl(target, text, fixed = TRUE),
         not_contains = !grepl(target, text, fixed = TRUE)))
     }
+    if (is.object(column) && standard_labelled(column)) column <- unclass(column)
     if (inherits(column, "hms")) {
       bounds <- duration_filter_bounds(filter)
       seconds <- round(as.numeric(column, units = "secs"), 9L)
@@ -2242,6 +2248,9 @@ local({
     if (length(rules$columns)) {
       keys <- lapply(rules$columns, function(j) {
         values <- table_column(x, j, rows)
+        # A classed character key makes order() call xtfrm and use the
+        # locale, even with method = "radix". Sort stored codes directly.
+        if (is.object(values) && standard_labelled(values)) values <- unclass(values)
         if (is.list(values) || is_matrix(values) || is.raw(values) || is.complex(values)) {
           values <- cell_text(values)
         }
@@ -2455,6 +2464,13 @@ local({
       }
       paste0("x[[", j, "L]]")
     }
+    stored_col <- function(j) {
+      col <- col_at(j)
+      if (kinds[[j]] %in% c("labelledInteger", "labelledDouble", "labelledCharacter")) {
+        return(paste0("base::unclass(", col, ")"))
+      }
+      col
+    }
     calendar <- c("Date", "POSIXct", "POSIXlt")
     numbers <- c("numeric", "labelledInteger", "labelledDouble")
     usable <- function(kind) kind %in% c(numbers, "character", "labelledCharacter", "logical", "factor", "hms", calendar)
@@ -2541,7 +2557,7 @@ local({
       j <- filter$column
       kind <- kinds[[j]]
       if (!usable(kind)) refuse_query("queryFilterType", j)
-      col <- col_at(j)
+      col <- stored_col(j)
       op <- filter$op
       tested <- if (kind == "factor") text_of(j) else col
       if (op == "missing") return(paste0("(base::is.na(", tested, "))"))
@@ -2662,7 +2678,7 @@ local({
         j <- rules$columns[[i]]
         kind <- kinds[[j]]
         if (!usable(kind)) refuse_query("querySortType", j)
-        picked <- paste0("(", col_at(j), ")[rows]")
+        picked <- paste0("(", stored_col(j), ")[rows]")
         if (kind %in% c("character", "labelledCharacter")) picked <- paste0("base::enc2utf8(", picked, ")")
         # R's build_index keeps POSIXct instants but sorts the list-backed
         # POSIXlt by wall time. These differ during a clock rollback.
@@ -2744,7 +2760,7 @@ local({
     # A matrix indexed with one subscript drops its shape. Check the
     # original before a filter can turn a nested key into a flat vector.
     if (is.null(rows) || nested_column(column)) return(column)
-    if (is.object(column)) column[rows] else .subset(column, rows)
+    if (is.object(column)) column_rows(column, rows) else .subset(column, rows)
   }
 
   # A plain column summary or duplicate lookup keeps at most this many
@@ -2888,7 +2904,9 @@ local({
     if (!n) return(list(column = j, rows = 0L, mode = if (numeric) "numbers" else "values"))
     if (length(picked) != n) stop("Invalid table column length")
     if (numeric) return(profile_numbers(j, picked, selected))
-    profile_texts(j, cell_text(picked))
+    # Pages keep NaN visible. As in the value picker and missing filter,
+    # do not count it as a category or offer it as a selectable frequency.
+    profile_texts(j, cell_text(picked, show_nan = FALSE))
   }
 
   # The color scale is the column, not the grid window. Limit, offset, sort,
