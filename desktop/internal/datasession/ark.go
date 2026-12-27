@@ -28,6 +28,9 @@ type arkSession struct {
 	resolve           func(context.Context) (string, error)
 	ready             atomic.Bool
 	launcher, version string
+	adapter           os.FileInfo
+	debugFault        atomic.Bool
+	debugging         bool // guarded by Client.mu, owns the pipes between commands
 }
 
 // NewWithArk resolves a verified adapter on the first request's worker.

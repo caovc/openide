@@ -228,6 +228,12 @@ func (c *Client) start() error {
 	}
 	if c.ark != nil {
 		args = []string{"--session"}
+		// Remember the file identity at startup. An updated plugin at the
+		// same path must not authorize a new protocol on the old process.
+		c.ark.adapter, err = os.Stat(spec.Executable)
+		if err != nil {
+			return err
+		}
 	}
 	input, in, err := os.Pipe()
 	if err != nil {
@@ -344,6 +350,16 @@ func (c *Client) doInteractive(ctx context.Context, req Request, started, output
 	}
 	if err := c.ctx.Err(); err != nil {
 		return Response{}, err
+	}
+	if c.ark != nil && c.ark.debugging {
+		return Response{}, ErrArkDebugBusy
+	}
+	// DAP frames can only be sent through OpenArkDebug.
+	if req.Op == "arkDebug" || req.Op == "arkDebugInput" || req.Op == "arkDebugEnd" {
+		return Response{}, ErrUnavailable
+	}
+	if c.ArkDebugFailed() {
+		return Response{}, ErrArkDebugFailed
 	}
 	stop := context.AfterFunc(ctx, c.Close)
 	defer func() {
