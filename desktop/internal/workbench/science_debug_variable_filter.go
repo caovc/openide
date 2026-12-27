@@ -45,7 +45,7 @@ func (a *App) debugRVariableSearch(c ui.C, v *debugVariables, f *debugRVariableF
 	label := i18n.Shared(lang, "desktop.science.debug.filterNameOrType")
 	id := ui.ID(c.Part("query"))
 	ui.Row(c).FillWidth().Height(panelHeaderHeight).Shrink(0).Items(ui.Center).PadX(8).Children(func() {
-		field := ui.TextField(c, &f.input, label, label, ui.WithID(id)).Icon(icons.Search).Tooltip(label).Grow(1).MinWidth(0)
+		field := ui.TextField(c, &f.input, label, label, ui.WithID(id)).Icon(icons.Search).Grow(1).MinWidth(0)
 		if f.focus {
 			c.Canvas().RequestFocusOnce(id)
 			f.focus = false

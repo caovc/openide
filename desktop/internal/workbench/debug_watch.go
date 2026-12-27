@@ -40,6 +40,9 @@ type debugWatchEntry struct {
 	printed *debugRPrint
 	// For an R watch, this root belongs to one reply, not its expression.
 	tree *debugVarNode
+	// A suspended R edit belongs to this entry, even if two expressions
+	// match or a preceding row is removed. Empty text is a valid draft.
+	draft *string
 }
 
 // debugWatch is the Variables pane's evaluate field, the result it evaluated last, and the
@@ -71,13 +74,14 @@ type debugWatch struct {
 	// human-readable path only while its exact expression is in history.
 	historyLabels map[string]string
 	// editOpen shows the watch at editIndex as a field holding edit. editFocus asks for the
-	// keyboard on the next paint, and editFocused records that the field had it, so moving
-	// the keyboard elsewhere ends the edit the way Enter does.
-	editOpen    bool
-	editIndex   int
-	edit        ui.Field
-	editFocus   bool
-	editFocused bool
+	// keyboard on the next paint. Only adapters other than R submit on blur.
+	editExplicit bool
+	editNumber   uint64
+	editOpen     bool
+	editIndex    int
+	edit         ui.Field
+	editFocus    bool
+	editFocused  bool
 }
 
 // beginEdit turns the watch at index into a field holding its expression.
@@ -85,13 +89,35 @@ func (w *debugWatch) beginEdit(index int) {
 	if index < 0 || index >= len(w.entries) {
 		return
 	}
+	w.suspendREdit()
+	w.editNumber++
 	w.editOpen, w.editIndex, w.editFocus, w.editFocused = true, index, true, false
-	w.edit.SetText(w.entries[index].expression)
+	entry := w.entries[index]
+	if entry.draft != nil {
+		w.edit.SetText(*entry.draft)
+		entry.draft = nil
+	} else {
+		w.edit.SetText(entry.expression)
+	}
+}
+
+// Keep typing in an R watch separate from registering executable code.
+// Moving to another watch or frame shows the committed expression there.
+// Editing the same entry again restores its unsent text.
+func (w *debugWatch) suspendREdit() {
+	if !w.editExplicit || !w.editOpen {
+		return
+	}
+	entry := w.entries[w.editIndex]
+	if text := w.edit.Text(); text != entry.expression {
+		entry.draft = &text
+	}
+	w.endEdit()
 }
 
 // endEdit closes the field without changing the watch.
 func (w *debugWatch) endEdit() {
-	w.editOpen, w.editFocus, w.editFocused = false, false, false
+	w.editOpen, w.editFocus, w.editFocused, w.editExplicit = false, false, false, false
 }
 
 // maxWatchHistory bounds the recent expressions the picker offers.
@@ -111,6 +137,7 @@ func (w *debugWatch) rememberExpression(expression string) {
 // that had focus in the old view must not submit on the next paint just
 // because focus moved to a different debugger control.
 func (w *debugWatch) leaveView() {
+	w.suspendREdit()
 	w.completion = nil
 	w.editFocus, w.editFocused = false, false
 	if w.evaluated != nil && w.evaluated.printed != nil {
@@ -123,7 +150,7 @@ func (w *debugWatch) leaveView() {
 func (w *debugWatch) valuesCleared() {
 	w.leaveView()
 	for _, entry := range w.entries {
-		*entry = debugWatchEntry{expression: entry.expression, label: entry.label, tooltip: entry.tooltip}
+		*entry = debugWatchEntry{expression: entry.expression, label: entry.label, tooltip: entry.tooltip, draft: entry.draft}
 	}
 	w.evaluated = nil
 }
@@ -689,6 +716,15 @@ func (a *App) debugWatchView(c ui.C, p *project) {
 				Hover(ui.Look{}.Background(a.colors.Hover))
 			row.Children(func() {
 				row.HitWith(ui.ID(c.Part("watch")), entry.expression, gfx.HitOptions{SkipFocus: true})
+				if session != nil && entry.draft != nil {
+					label := i18n.Shared(a.language(), "desktop.science.debug.resumeWatchEdit")
+					if a.runToolButton(c.Part("resumeEdit"), label, icons.Pencil, a.colors.Accent, false) {
+						c.After(a.debugWatchAction(p, index, func() {
+							a.performed("debug.watch.edit", surfaceButton)
+							w.beginEdit(index)
+						}))
+					}
+				}
 				if earlier {
 					label := entry.refreshLabel(a.language(), false)
 					if a.runToolButton(c.Part("refresh"), label, icons.RefreshCw, a.colors.Warning, d.busyRLocals()) {
@@ -738,11 +774,12 @@ func (a *App) debugWatchView(c ui.C, p *project) {
 
 func (a *App) submitDebugWatchEdit(p *project) func() {
 	w := &p.debug.watch
-	index, draft := w.editIndex, w.edit.Text()
-	ready := !p.debug.resumingRFrame()
+	index, number, draft := w.editIndex, w.editNumber, w.edit.Text()
+	r, trust := p.debug.rWatchSession() != nil, p.trust.revision
+	ready := !p.debug.resumingRFrame() && (!r || p.trust.allowed())
 	return a.debugWatchAction(p, index, func() {
-		if w.editOpen && w.editIndex == index && w.edit.Text() == draft {
-			if !ready {
+		if w.editOpen && w.editIndex == index && w.editNumber == number && w.edit.Text() == draft {
+			if !ready || r && (!p.trust.allowed() || p.trust.revision != trust) {
 				w.editFocused = false
 				return
 			}
@@ -751,12 +788,13 @@ func (a *App) submitDebugWatchEdit(p *project) func() {
 	})
 }
 
-// debugWatchEditField declares the field that edits one watch in place: Enter or moving the
-// keyboard elsewhere keeps the new expression, and Escape keeps the old one.
+// Enter commits and Escape cancels. An R watch can change the user's
+// session. Clicking the console or the Evaluate field must not run it.
 func (a *App) debugWatchEditField(c ui.C, p *project) {
 	w := &p.debug.watch
 	id := ui.ID(c.Key("watchEdit"))
 	canvas := c.Canvas()
+	w.editExplicit = p.debug.rWatchSession() != nil
 	switch {
 	case w.editFocus:
 		canvas.RequestFocus(id)
@@ -764,10 +802,16 @@ func (a *App) debugWatchEditField(c ui.C, p *project) {
 	case canvas.Focused() == id:
 		w.editFocused = true
 	case w.editFocused:
-		c.After(a.submitDebugWatchEdit(p))
+		w.editFocused = false
+		if !w.editExplicit {
+			c.After(a.submitDebugWatchEdit(p))
+		}
 	}
 	label := i18n.Shared(a.language(), "native.editWatch")
 	field := ui.TextField(c, &w.edit, label, a.text.Debug.WatchPlaceholder, ui.WithID(id)).FillWidth()
+	if w.editExplicit {
+		field.Tooltip(i18n.Shared(a.language(), "desktop.science.debug.watchEditHint"))
+	}
 	field.OnKey(func(event gfx.KeyEvent) gfx.EventResult {
 		if event.Key != gfx.KeyEscape {
 			return gfx.EventResult{}
