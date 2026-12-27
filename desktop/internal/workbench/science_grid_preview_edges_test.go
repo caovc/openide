@@ -121,6 +121,12 @@ func TestScienceGridPreviewClippedColumns(t *testing.T) {
 				if width == 960 {
 					return
 				}
+				if width == 160 {
+					// The first field fills this narrow band. Deliberately
+					// expose a strip of its neighbour with a manual scroll.
+					v.state.Scroll.ScrollToX(18)
+					analysisPaint(t, d)
+				}
 				// Use the visible strip of the first column cut by the right
 				// edge. This also exercises columns wider than their viewport.
 				column := 0
@@ -143,6 +149,9 @@ func TestScienceGridPreviewClippedColumns(t *testing.T) {
 					h, ok := v.state.HeaderRect(v.active)
 					if !ok || h.X < v.left+v.columns[0].Width-1 || h.Right() > float32(width)+1 {
 						t.Fatalf("active column %d outside visible area: %v", v.active, h)
+					}
+					if width == 160 && (h.X > v.left+v.columns[0].Width+1 || h.Right() < float32(width)-1) {
+						t.Fatalf("neighbouring text visible next to active column %d: %v", v.active, h)
 					}
 				}
 				checkVisible()

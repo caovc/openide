@@ -50,6 +50,10 @@ func TestVisualScienceGridPreviewAxes(t *testing.T) {
 				if tc.width >= 960 {
 					return
 				}
+				if tc.width == 160 {
+					v.state.Scroll.ScrollToX(18)
+					analysisPaint(t, d)
+				}
 				_, next := v.clippedColumns(g.viewport)
 				area, ok := v.state.CellRect(2, next)
 				if !ok || next == 0 || area.X > float32(tc.width)-2 {

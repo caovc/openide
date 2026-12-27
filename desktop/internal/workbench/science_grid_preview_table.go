@@ -128,6 +128,7 @@ func (s gridPreviewRows) column(index int) ui.TableColumn {
 // Measure a bounded sample once per view or font change. The header and
 // every row use the same column widths, even after horizontal scrolling.
 func (v *gridPreviewTable) measure(c ui.C, s gridPreviewRows) {
+	const minFieldWidth = 88
 	font := c.Theme().Metrics.FontSizeM
 	g := s.grid
 	width := g.viewport
@@ -158,7 +159,7 @@ func (v *gridPreviewTable) measure(c ui.C, s gridPreviewRows) {
 			for row := 0; row < min(12, s.Len()) && width < 300; row++ {
 				width = max(width, c.Canvas().TextWidth(s.Cell(row, i), font))
 			}
-			v.widths[i] = min(320, max(88, width+24))
+			v.widths[i] = min(320, max(minFieldWidth, width+24))
 			if i == 0 {
 				v.widths[i] = min(168, max(44, width+24))
 			}
@@ -171,6 +172,12 @@ func (v *gridPreviewTable) measure(c ui.C, s gridPreviewRows) {
 	room := max(72, width-v.columns[0].Width)
 	for i := 1; i < len(v.columns); i++ {
 		v.columns[i].Width = min(v.widths[i], room)
+		// When only one field fits, give it the entire band. Otherwise
+		// revealing a small value can leave the previous field's suffix
+		// next to it without its header, as if part of the selected value.
+		if room < 2*minFieldWidth {
+			v.columns[i].Width = room
+		}
 		v.ends[i] = v.ends[i-1] + v.columns[i].Width
 	}
 	if visible {
