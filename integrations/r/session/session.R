@@ -2086,6 +2086,15 @@ local({
     list(text = text, values = values)
   }
 
+  # R filters compare displayed wall times. UTC here validates the calendar
+  # text without resolving an ambiguous local second to a single instant.
+  validate_calendar_bounds <- function(target, op, date) {
+    pattern <- if (date) "%Y-%m-%d" else "%Y-%m-%d %H:%M:%S"
+    parsed <- strptime(target, pattern, tz = "UTC")
+    if (anyNA(parsed) || any(format(parsed, pattern) != target)) stop("Invalid date or time")
+    if (op == "between" && parsed[1L] > parsed[2L]) stop("Reversed date or time interval")
+  }
+
   filter_matches <- function(column, filter) {
     # A factor created with addNA() can point at an NA level with a
     # non-missing integer code. Use its displayed level for all predicates.
@@ -2123,12 +2132,7 @@ local({
       if (op == "between" && target[1L] > target[2L]) stop("Reversed duration interval in column ", filter$column)
       column <- round(as.numeric(column, units = "secs"), 9L)
     } else if (inherits(column, "Date") || inherits(column, "POSIXt")) {
-      # A saved rule can refer to a column no longer on the visible page.
-      # Calendar inputs have to be valid independently of desktop validation.
-      pattern <- if (inherits(column, "Date")) "%Y-%m-%d" else "%Y-%m-%d %H:%M:%S"
-      parsed <- strptime(target, pattern, tz = "UTC")
-      if (anyNA(parsed) || any(format(parsed, pattern) != target)) stop("Invalid date or time")
-      if (op == "between" && parsed[1L] > parsed[2L]) stop("Reversed date or time interval")
+      validate_calendar_bounds(target, op, inherits(column, "Date"))
       column <- cell_text(column)
     } else if (is.numeric(column)) {
       target <- numeric_filter_bounds(filter)$values
@@ -2229,7 +2233,7 @@ local({
     label <- anchor$environment
     if (nzchar(label)) {
       if (!grepl("^package:[A-Za-z][A-Za-z0-9.]*$", label)) stop("Expected an attached package environment")
-      expr <- paste0("base::get(", r_quote(root), ", envir = base::as.environment(", r_quote(label), "))")
+      expr <- paste0("base::get(", r_quote(root), ", envir = base::as.environment(", r_quote(label), "), inherits = FALSE)")
     } else if (r_syntactic(root)) {
       expr <- root
     } else {
@@ -2257,7 +2261,15 @@ local({
     }
     classes <- class(column)
     if (is.object(classes)) classes <- unclass(classes)
-    if ("factor" %in% classes) return("factor")
+    # Only base calendar classes have a known text and ordering contract.
+    if (!isS4(column)) {
+      if (typeof(column) %in% c("integer", "double")) {
+        if (identical(classes, "Date")) return("Date")
+        if (identical(classes, c("POSIXct", "POSIXt"))) return("POSIXct")
+      }
+      if (typeof(column) == "list" && identical(classes, c("POSIXlt", "POSIXt"))) return("POSIXlt")
+    }
+    if ("factor" %in% classes && !any(classes %in% c("Date", "POSIXt", "POSIXct", "POSIXlt"))) return("factor")
     "other"
   }
   query_kinds <- function(x) {
@@ -2305,7 +2317,30 @@ local({
       }
       paste0("x[[", j, "L]]")
     }
-    usable <- function(kind) kind %in% c("numeric", "character", "logical", "factor")
+    calendar <- c("Date", "POSIXct", "POSIXlt")
+    usable <- function(kind) kind %in% c("numeric", "character", "logical", "factor", calendar)
+    # One readable local per calendar column. Formatting happens only when
+    # the user runs the copied code, never while building its preview.
+    displayed <- character(length(kinds))
+    # Capture the display zone even for session-local timestamps. Do not
+    # put a host-specific TZ path or an unresolved zone in portable code.
+    zones <- session_zone <- NULL
+    timestamp_zone <- function(j) {
+      tz <- attr(.subset2(x, j), "tzone", exact = TRUE)
+      if (!is.null(tz) && (is.object(tz) || !is.character(tz) || length(tz) != 1L || is.na(tz))) refuse_query()
+      if (is.null(tz) || !nzchar(tz)) {
+        if (is.null(session_zone)) {
+          session_zone <<- Sys.getenv("TZ")
+          if (!nzchar(session_zone)) session_zone <<- suppressWarnings(suppressMessages(Sys.timezone()))
+        }
+        tz <- session_zone
+      }
+      if (is.null(zones)) zones <<- c("UTC", "GMT", OlsonNames())
+      if (length(tz) != 1L || is.na(tz) || !tz %in% zones) {
+        stop("Cannot copy this query without a known time zone. Set the timestamp's tzone to an IANA zone.")
+      }
+      tz
+    }
     needs_decimals <- FALSE
     text_of <- function(j) {
       kind <- kinds[[j]]
@@ -2314,6 +2349,19 @@ local({
       if (kind == "numeric") {
         needs_decimals <<- TRUE
         return(paste0(".openide_decimal_text(", col, ")"))
+      }
+      if (kind %in% calendar) {
+        name <- paste0("displayed_", j)
+        if (!nzchar(displayed[[j]])) {
+          if (kind == "Date") {
+            value <- paste0("base::as.character(", col, ")")
+          } else {
+            zone <- if (kind == "POSIXct") paste0(", tz = ", r_quote(timestamp_zone(j))) else ""
+            value <- paste0("base::format(", col, ', "%Y-%m-%d %H:%M:%S"', zone, ", usetz = FALSE)")
+          }
+          displayed[[j]] <<- paste0("\n  ", name, " <- ", value)
+        }
+        return(name)
       }
       paste0("base::as.character(", col, ")")
     }
@@ -2360,8 +2408,14 @@ local({
           not_contains = paste0("!base::grepl(", needle, ", ", hay, ", fixed = TRUE)"))
         return(paste0("(", present, " & (", cmp, "))"))
       }
-      if (kind == "numeric") {
-        bounds <- numeric_filter_bounds(filter)$text
+      if (kind == "numeric" || kind %in% calendar) {
+        if (kind == "numeric") {
+          bounds <- numeric_filter_bounds(filter)$text
+        } else {
+          validate_calendar_bounds(filter$value, op, kind == "Date")
+          col <- text_of(j)
+          bounds <- vapply(filter$value, r_quote, character(1L))
+        }
         cmp <- switch(op,
           eq = paste0(col, " == ", bounds[[1L]]),
           ne = paste0(col, " != ", bounds[[1L]]),
@@ -2434,6 +2488,9 @@ local({
         if (!usable(kind)) refuse_query()
         picked <- paste0("(", col_at(j), ")[rows]")
         if (kind == "character") picked <- paste0("base::enc2utf8(", picked, ")")
+        # R's build_index keeps POSIXct instants but sorts the list-backed
+        # POSIXlt by wall time. These differ during a clock rollback.
+        if (kind == "POSIXlt") picked <- paste0(text_of(j), "[rows]")
         if (kind == "factor") {
           picked <- paste0("base::local({ f <- ", picked,
                            "; key <- base::as.integer(f); key[base::is.na(base::as.character(f))] <- NA_integer_; key })")
@@ -2447,7 +2504,7 @@ local({
     helper <- if (needs_decimals) {
       paste0("\n  .openide_decimal_text <- ", paste(deparse(decimal_text), collapse = "\n  "))
     }
-    paste0("base::local({\n  x <- ", anchor_expr(anchor), helper, "\n  ", rows,
+    paste0("base::local({\n  x <- ", anchor_expr(anchor), helper, paste(displayed, collapse = ""), "\n  ", rows,
            if (!is.null(sort_line)) paste0("\n  ", sort_line),
            "\n  x[rows, , drop = FALSE]\n})")
   }

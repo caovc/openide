@@ -5207,6 +5207,137 @@ test("console index follows packages and members without evaluating user code", 
   assert.ok(changed.consoleIndex.packages.find(p => p.name === "splines" && p.attached).exports.includes("bs"));
 });
 
+test("query code fixes session-local times to a known zone and disambiguates repeated fields", t => {
+  const { run } = fixture(t, "", { env: { TZ: "UTC" } });
+  const zone = 'z <- suppressWarnings(suppressMessages(Sys.timezone())); ' +
+    'cat(if (length(z) == 1L && !is.na(z) && z %in% c("UTC", "GMT", OlsonNames())) z else "unknown")';
+  const query = column => ({ op: "queryCode", name: "events",
+    filters: [{ column, op: "ge", value: "2024-01-01 00:00:00" }] });
+  const [system, first, empty, second, invalid, unknown, badZone, custom] = run(
+    execute('stamp <- as.POSIXct("2024-11-03 05:30:00", tz = "UTC") + c(0, NA_real_); ' +
+      'events <- data.frame(id = 1:2, a = stamp, b = stamp, c = stamp, d = stamp); ' +
+      'attr(events$a, "tzone") <- NULL; attr(events$b, "tzone") <- ""; ' +
+      'attr(events$c, "tzone") <- NA_character_; class(events$d) <- c("custom_stamp", "POSIXct", "POSIXt"); ' +
+      'names(events)[2:3] <- "seen"; Sys.unsetenv("TZ"); ' + zone),
+    query(2), execute('Sys.setenv(TZ = ""); ' + zone), query(3),
+    execute('Sys.setenv(TZ = "No/Such_Zone")'), query(2), query(4), query(5),
+  );
+  for (const [status, reply, column] of [[system, first, 2], [empty, second, 3]]) {
+    assert.ok(status.ok, status.error);
+    const expected = status.output.trim();
+    if (expected === "unknown") {
+      assert.equal(reply.ok, false);
+      assert.match(reply.error, /known time zone/);
+    } else {
+      assert.ok(reply.ok, reply.error);
+      assert.ok(reply.queryCode.includes("x[[" + column + "L]]"));
+      assert.ok(reply.queryCode.includes("tz = " + JSON.stringify(expected)));
+    }
+  }
+  assert.ok(invalid.ok, invalid.error);
+  assert.match(unknown.error, /known time zone/);
+  for (const reply of [unknown, badZone, custom]) {
+    assert.equal(reply.ok, false);
+    assert.equal(reply.queryCode, undefined);
+    assert.match(reply.error, /Cannot copy/);
+  }
+});
+
+test("query code uses the attached dataset even if global names shadow it", t => {
+  const { run, project, env } = fixture(t);
+  const pkg = "package:datasets";
+  const shadow = "iris <- penguins_raw <- data.frame(shadow = 1)";
+  const cases = [["iris", 1, "5.1"], ["penguins_raw", 9, "2007-11-11"]];
+  const [setup, ...results] = run(
+    execute(shadow + '; cat(exists("penguins_raw", as.environment("package:datasets"), inherits = FALSE))'),
+    ...cases.flatMap(([name, column, value]) => {
+      const src = { environment: pkg, name };
+      const filters = [{ column, op: "eq", value }];
+      return [{ op: "resolveObject", ...src }, { op: "table", ...src, filters },
+        { op: "queryCode", ...src, filters }];
+    }),
+  );
+  assert.ok(setup.ok, setup.error);
+  const lines = [shadow], expected = [];
+  for (const [i, [name]] of cases.entries()) {
+    const [resolved, page, copy] = results.slice(3 * i, 3 * i + 3);
+    // penguins_raw with a Date column was added in R 4.5.
+    if (name === "penguins_raw" && setup.output.trim() === "FALSE") {
+      assert.equal(copy.ok, false);
+      continue;
+    }
+    for (const reply of [resolved, page, copy]) assert.ok(reply.ok, reply.error);
+    assert.ok(copy.queryCode.includes('base::as.environment("package:datasets"), inherits = FALSE'));
+    if (name === "penguins_raw") assert.ok(copy.queryCode.includes('x[["Date Egg"]]'));
+    assert.ok(page.table.sourceRows.length > 0);
+    expected.push(page.table.sourceRows.join(","));
+    lines.push("cat(paste(rownames(" + copy.queryCode + "), collapse=','), '\\n', sep='')");
+  }
+  const replay = spawnSync("Rscript", ["--vanilla", "-"], {
+    cwd: project, env, input: lines.join("\n"), encoding: "utf8", timeout: 15000,
+  });
+  assert.equal(replay.status, 0, replay.stderr);
+  assert.deepEqual(replay.stdout.trimEnd().split(/\r?\n/), expected);
+});
+
+test("query code replays calendar filters and mixed timestamp ordering in ordinary R", { timeout: 60000 }, t => {
+  const { run, project, env } = fixture(t, "", { env: { TZ: "America/New_York" } });
+  const setup = `
+events <- data.frame(id = 1:7, at = as.POSIXct(c(
+  "2024-11-03 06:30:00", "2024-11-03 05:30:00", "2024-11-03 06:15:00",
+  "2024-03-10 06:59:59", "2024-03-10 07:00:00", "2024-02-29 05:00:00", NA),
+  tz = "UTC") + c(.875, .125, .25, .5, .75, 0, 0))
+attr(events$at, "tzone") <- "America/New_York"
+events$day <- as.Date(events$at, tz = "America/New_York")
+events$local <- as.POSIXlt(events$at, tz = "America/New_York")
+events$ambient <- events$at
+attr(events$ambient, "tzone") <- NULL`;
+  const repeated = "2024-11-03 01:30:00";
+  const earlier = "2024-11-03 01:15:00";
+  const cases = [
+    [{ filters: [{ column: 2, op: "eq", value: repeated }], sortColumn: 2 }, [2, 1]],
+    [{ filters: [{ column: 2, op: "between", value: earlier, upper: repeated }], sortColumn: 2 }, [2, 3, 1]],
+    [{ filters: [{ column: 2, op: "in", values: [repeated, earlier] }], sortColumn: 4 }, [3, 1, 2]],
+    [{ filters: [{ column: 2, op: "eq", value: "2024-03-10 02:30:00" }] }, []],
+    [{ filters: [{ column: 2, op: "between", value: "2024-03-10 01:59:59", upper: "2024-03-10 03:00:00" }] }, [4, 5]],
+    [{ filters: [{ column: 3, op: "eq", value: "2024-02-29" }] }, [6]],
+    [{ filters: [{ column: 3, op: "ge", value: "2024-11-03" }], sortColumn: 3, sortKeys: [{ column: 2, descending: true }] }, [1, 3, 2]],
+    [{ query: "01:30:00" }, [1, 2]],
+    [{ filters: [{ column: 5, op: "eq", value: repeated }] }, [1, 2]],
+    [{ filters: [{ column: 4, op: "missing" }] }, [7]],
+    [{ filters: [{ column: 2, op: "not_in", values: [repeated] }] }, [3, 4, 5, 6]],
+  ];
+  const invalid = [
+    { column: 3, op: "eq", value: "2023-02-29" },
+    { column: 4, op: "between", value: repeated, upper: earlier },
+  ];
+  const [ready, ...results] = run(execute(setup),
+    ...cases.flatMap(([query]) => ["table", "queryCode"].map(op => ({ op, name: "events", ...query }))),
+    ...invalid.map(filter => ({ op: "queryCode", name: "events", filters: [filter] })));
+  assert.ok(ready.ok, ready.error);
+  const lines = [setup];
+  for (const [i, [, expected]] of cases.entries()) {
+    const page = results[i * 2], copy = results[i * 2 + 1];
+    assert.ok(page.ok, page.error);
+    assert.deepEqual(page.table.sourceRows ?? [], expected);
+    assert.ok(copy.ok, copy.error);
+    assert.equal(copy.output, "");
+    assert.equal(copy.table, undefined);
+    lines.push("cat(paste((" + copy.queryCode + ")$id, collapse=','), '\\n', sep='')");
+  }
+  for (const reply of results.slice(2 * cases.length)) {
+    assert.equal(reply.ok, false);
+    assert.equal(reply.queryCode, undefined);
+    assert.match(reply.error, /date or time/i);
+  }
+  // Replay in a clean process that has no OpenIDE helpers and another TZ.
+  const replay = spawnSync("Rscript", ["--vanilla", "-"], {
+    cwd: project, env: { ...env, TZ: "UTC" }, input: lines.join("\n"), encoding: "utf8", timeout: 15000,
+  });
+  assert.equal(replay.status, 0, replay.stderr);
+  assert.deepEqual(replay.stdout.trimEnd().split(/\r?\n/), cases.map(([, ids]) => ids.join(",")));
+});
+
 test("query code quotes names, missing values and sort keys without running", { timeout: 90000 }, t => {
   const { run } = fixture(t);
   const hostile = "a']; stop('oops') #";
@@ -5224,6 +5355,8 @@ test("query code quotes names, missing values and sort keys without running", { 
     bad <- data.frame(id = 1:2)
     bad$item <- list(1, 2)
     days <- data.frame(day = as.Date("2020-01-02"))
+    class(days$day) <- c("custom_day", "Date")
+    as.character.custom_day <- function(...) stop("unexpected conversion")
     nest <- list(demo)
     hits <- 0L
     makeActiveBinding("trap", function() { hits <<- hits + 1L; data.frame(id = 1) }, .GlobalEnv)
