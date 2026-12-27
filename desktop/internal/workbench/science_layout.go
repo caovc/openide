@@ -10,6 +10,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/desktop/internal/sciencework"
 	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -198,6 +199,58 @@ func (a *App) scienceHeader(c ui.C, p *project, id string) {
 		Items(ui.Center).Gap(shellHeaderGap).Children(func() { a.scienceHeaderControls(c, p, id) })
 }
 
+type scienceHeaderFit struct {
+	compact, picker, iconOnly bool
+	status                    string
+	color                     gfx.Color
+	buttons                   []scienceHeaderButton
+}
+
+// Budget for real tab labels, including the language and any science panes
+// moved into this dock. The shell has already reserved its own Hide button.
+// Collapse the status text before moving tabs or session actions to menus.
+func (a *App) fitScienceHeader(c ui.C, p *project, id string, labels []string, selected int, reopen bool) scienceHeaderFit {
+	const action = shellHideSize + shellHeaderGap
+	const indicator = 13 + 2*4 // circle and the compact row's two gaps
+	var fit scienceHeaderFit
+	var tabs float32
+	for _, label := range labels {
+		tabs += c.Canvas().TextWidth(label, a.theme.Metrics.FontSizeM) + 2*toolTabPad + 3
+	}
+	fixed := float32(2 * action)     // Expand and More
+	extra := float32(shellHeaderGap) // flexible space after the tabs
+	if reopen {
+		fixed += action
+	}
+	if id == itemScience {
+		fit.status, fit.color = a.scienceSessionStatus(p)
+		fit.compact = !c.AtLeast(ui.Width(sciencework.ConsoleActionsMinWidth))
+		if fit.status != "" {
+			extra = indicator
+		}
+		if !fit.compact {
+			fit.buttons = a.scienceSessionButtons(p)
+			fixed += float32(len(fit.buttons) * action)
+			// Leave enough room for the current pane's name and picker arrow
+			// even when Run, Debug, Interrupt, Restart and Stop all appear.
+			title := min(tabs, c.Canvas().TextWidth(labels[selected], a.theme.Metrics.FontSizeM)+44)
+			fit.compact = !c.AtLeast(ui.Width(fixed + title + extra))
+		}
+	} else {
+		fit.compact = !c.AtLeast(ui.Width(176))
+	}
+	if fit.compact {
+		fixed = action // only More
+		fit.buttons = nil
+	}
+	fit.picker = len(labels) > 1 && !c.AtLeast(ui.Width(fixed+tabs+extra))
+	if fit.status != "" {
+		status := c.Canvas().TextWidth(fit.status, a.theme.Metrics.FontSizeS) + 13 + 3*shellHeaderGap + 1
+		fit.iconOnly = fit.picker || !c.AtLeast(ui.Width(fixed+tabs+status))
+	}
+	return fit
+}
+
 func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 	lang := a.language()
 	index := catalogIndex[id]
@@ -219,21 +272,9 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 	}
 	selected := slices.Index(peers, id)
 	reopen := id == itemScienceVariables && p.scienceProfile() == p.science.active() && p.science.tables.recent != nil
-	const actionWidth = shellHideSize + shellHeaderGap
-	reserve := float32(2 * actionWidth)
-	if reopen {
-		reserve += actionWidth
-	}
-	// A narrow console cannot show run, start and stop beside the status.
-	// Those actions move into the overflow menu; other panes already do this
-	// for maximize below 176 points.
-	narrowConsole := id == itemScience && !c.AtLeast(ui.Width(sciencework.ConsoleActionsMinWidth))
-	compact := id != itemScience && !c.AtLeast(ui.Width(176)) || narrowConsole
-	// In the smallest dock a row of tabs and the status label would
-	// squeeze each other down to empty chips. Keep a single pane picker
-	// and the status indicator together beside the menu.
-	compactStatus := narrowConsole && !c.AtLeast(ui.Width(176))
-	picker := len(peers) > 1 && (compactStatus || id != itemScience && !c.AtLeast(ui.Width(reserve+58*float32(len(peers)))))
+	fit := a.fitScienceHeader(c, p, id, labels, selected, reopen)
+	compact, picker := fit.compact, fit.picker
+	narrowConsole := id == itemScience && compact
 	contents := func() {
 		if picker {
 			title := labels[selected]
@@ -244,17 +285,19 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 		} else {
 			a.toolTabsWith(c.Part("tabs"), selected, labels, func(i int) { a.selectScienceTool(p, peers[i]) })
 		}
-		if id == itemScience {
-			a.scienceSessionActions(c, p, !narrowConsole, compactStatus)
-		} else if !picker {
+		if fit.status != "" {
+			a.scienceSessionIndicator(c, fit.status, fit.color, fit.iconOnly)
+		}
+		if !picker {
 			ui.Spacer(c)
 		}
 	}
-	if compactStatus {
+	if fit.iconOnly {
 		ui.Row(c.Part("current")).Grow(1).Basis(0).MinWidth(0).Height(shellHideSize).Items(ui.Center).Gap(4).Children(contents)
 	} else {
 		contents()
 	}
+	a.scienceSessionActions(c, p, fit.buttons)
 	if reopen && !compact {
 		if _, clicked := a.toolIconButton(c.Part("table"), i18n.Shared(lang, "desktop.science.reopenTable"), icons.History, false, false); clicked {
 			c.After(func() { a.openScienceTable(p) })

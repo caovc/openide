@@ -74,15 +74,10 @@ func (a *App) pausedRDebuggerButton(p *project) scienceHeaderButton {
 	}
 }
 
-func (a *App) scienceSessionActions(c ui.C, p *project, showButtons, compactStatus bool) {
+func (a *App) scienceSessionStatus(p *project) (string, gfx.Color) {
 	s, lang := &p.science, a.language()
-	// The console tab already names its language, including layout previews.
-	provider := p.scienceProfile()
-	if provider != s.active() {
-		if !compactStatus {
-			ui.Spacer(c)
-		}
-		return
+	if p.scienceProfile() != s.active() {
+		return "", gfx.Color{}
 	}
 	status, color := i18n.Shared(lang, "desktop.science.notStarted"), a.colors.Subtle
 	if s.debugging != nil {
@@ -101,6 +96,10 @@ func (a *App) scienceSessionActions(c ui.C, p *project, showButtons, compactStat
 	if label := a.rSessionHeader(lang, s, status); label != "" {
 		status = label
 	}
+	return status, color
+}
+
+func (a *App) scienceSessionIndicator(c ui.C, status string, color gfx.Color, compactStatus bool) {
 	if compactStatus {
 		ui.Row(c).Size(13, shellHideSize).Shrink(0).Center().
 			HitWith(ui.ID(c.Part("status")), status, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true}).
@@ -111,11 +110,11 @@ func (a *App) scienceSessionActions(c ui.C, p *project, showButtons, compactStat
 	}
 	ui.Icon(c, icons.CircleDot).Size(13, 13).Color(color)
 	ui.Text(c, status).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Ellipsis()
-	ui.Spacer(c)
-	if !showButtons {
-		return
-	}
-	for _, action := range a.scienceSessionButtons(p) {
+
+}
+
+func (a *App) scienceSessionActions(c ui.C, p *project, buttons []scienceHeaderButton) {
+	for _, action := range buttons {
 		action := action
 		var control ui.C
 		if action.selectionKey != "" {
