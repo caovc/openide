@@ -21,6 +21,8 @@ func TestScienceConsoleRunPress(t *testing.T) {
 			a.settings.DisableAutoSave = true
 			a.applyProjectTrust(p, false)
 			a.ensureScienceLayout(p)
+			middle := openDebugRLocalScript(t, h, "X.R", "x <- 0\ny <- 3\n")
+			notes := openDebugRLocalScript(t, h, "notes.txt", "not an R program\n")
 			other := openDebugRLocalScript(t, h, "B.R", "x <- 2\ny <- 3\n")
 			doc := openDebugRLocalScript(t, h, "A.R", "x <- 1\ny <- 3\n")
 			a.selectScienceTool(p, itemScience)
@@ -46,6 +48,24 @@ func TestScienceConsoleRunPress(t *testing.T) {
 			}{
 				{"file", "runFile", func() { a.selectDocument(p, other.id) }},
 				{"line", "run", func() { a.selectDocument(p, other.id) }},
+				{"double-switch", "runFile", func() {
+					a.selectDocument(p, middle.id)
+					h.redraw()
+					h.settle()
+					a.selectDocument(p, other.id)
+				}},
+				{"reappear", "runFile", func() {
+					a.selectDocument(p, notes.id)
+					h.redraw()
+					h.settle()
+					a.selectDocument(p, other.id)
+				}},
+				{"double-selection", "run", func() {
+					doc.view.SetSelection(7, 13)
+					h.redraw()
+					h.settle()
+					doc.view.SetSelection(7, 12)
+				}},
 				{"selection", "run", func() { doc.view.SetSelection(7, 13) }},
 				{"session", "run", func() { p.science.rGeneration++ }},
 				{"edit", "runFile", func() {

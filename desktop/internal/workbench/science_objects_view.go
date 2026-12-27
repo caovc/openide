@@ -305,11 +305,10 @@ func (a *App) scienceObjectDebugStatus(c ui.C, p *project) {
 	}
 	action := a.pausedRDebuggerButton(p)
 	show := i18n.Shared(lang, "desktop.science.debug.session.showLocals")
-	ui.Row(scienceSessionControl(c, p, "object-locals", true)).Shrink(0).Children(func() {
-		if a.runToolButtonWithHint(c, show, action.hint, action.icon, action.tint, false) {
-			c.After(action.run)
-		}
-	})
+	hit := actionTargetID(c, "object-locals", scienceSessionKey(p, "object-locals", true))
+	if a.runToolIconWithHint(c.Part("object-locals"), hit, show, action.hint, action.icon, action.tint, false, false, gfx.HitOptions{Role: gfx.RoleButton}) {
+		c.After(action.run)
+	}
 }
 
 func (a *App) scienceObjectList(c ui.C, p *project, columns scienceCatalogColumns, find func(datasession.Request)) {

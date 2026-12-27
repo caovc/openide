@@ -59,7 +59,7 @@ func (o scienceRunOrigin) key() string {
 
 // Menu items and icon hits use their position in their parent. A press
 // over Show debugger must not launch a file if R exits before release.
-func scienceSessionControl(c ui.C, p *project, part string, paused bool) ui.C {
+func scienceSessionKey(p *project, part string, paused bool) string {
 	s := &p.science
 	interrupt := part == "interrupt" || part == "console-menu" && s.busy && s.interrupt != nil
 	// Compose one key. An independent paused debugger can appear in the
@@ -77,27 +77,27 @@ func scienceSessionControl(c ui.C, p *project, part string, paused bool) ui.C {
 		d := &p.debug
 		// Show debugger disappears while a resume is pending. A release
 		// over its replacement must not stop the script (or vice versa).
-		return c.Key(fmt.Sprintf("%s/%d/%d/%d/%t/%s", part, s.rGeneration, d.vars.selection, d.vars.sourceSerial, d.currentRFrame(), d.activeSession().id))
+		return fmt.Sprintf("%s/%d/%d/%d/%t/%s", part, s.rGeneration, d.vars.selection, d.vars.sourceSerial, d.currentRFrame(), d.activeSession().id)
 	}
 	if s.debugging != nil && (part == shortcuts.Pause || part == "console-menu" && p.debug.state == "running") {
-		return c.Key(fmt.Sprintf("%s/pause/%s/%d/%d/%d/%s", part, s.debugging.id, s.rGeneration, p.debug.vars.selection, s.debugging.pause.sequence, s.debugging.pause.id))
+		return fmt.Sprintf("%s/pause/%s/%d/%d/%d/%s", part, s.debugging.id, s.rGeneration, p.debug.vars.selection, s.debugging.pause.sequence, s.debugging.pause.id)
 	}
 	// In a narrow console the same row can change from Stop Debugging
 	// or Interrupt to Restart. Bind the menu to the original operation,
 	// just like the individual controls in a wide header.
 	if s.debugging != nil && (part == "stop-debug" || part == "console-menu") {
-		return c.Key(part + "/" + s.debugging.id)
+		return part + "/" + s.debugging.id
 	}
 	if interrupt {
-		return c.Key(fmt.Sprintf("%s/%d/%d", part, s.rGeneration, s.interruptSerial))
+		return fmt.Sprintf("%s/%d/%d", part, s.rGeneration, s.interruptSerial)
 	}
 	if ordinaryMenu {
-		return c.Key(part)
+		return part
 	}
 	if part == "start" || part == "stop" || part == "restart" {
-		return c.Key(fmt.Sprintf("%s/%s/%d/%d", part, s.active().Name, s.rGeneration, p.trust.revision))
+		return fmt.Sprintf("%s/%s/%d/%d", part, s.active().Name, s.rGeneration, p.trust.revision)
 	}
-	return c.Part(part)
+	return part
 }
 
 func (a *App) pausedRDebuggerButton(p *project) scienceHeaderButton {
@@ -181,26 +181,19 @@ func (a *App) scienceSessionIndicator(c ui.C, status, hint string, color gfx.Col
 
 func (a *App) scienceSessionActions(c ui.C, p *project, buttons []scienceHeaderButton) {
 	for _, action := range buttons {
-		action := action
-		var control ui.C
-		if action.selectionKey != "" {
-			control = c.Key(action.selectionKey)
-		} else {
-			control = scienceSessionControl(c, p, action.part, action.pausedFrame)
+		target := action.selectionKey
+		if target == "" {
+			target = scienceSessionKey(p, action.part, action.pausedFrame)
 		}
-		// Name the parent of the hit. The icon helper consumes its
-		// container name before asking Viva for the button's hit ID.
-		ui.Row(control).Shrink(0).Children(func() {
-			var clicked bool
-			if action.hint != "" {
-				clicked = a.runToolButtonWithHint(c, action.label, action.hint, action.icon, action.tint, action.disabled)
-			} else {
-				clicked = a.runToolButton(c, action.label, action.icon, action.tint, action.disabled)
-			}
-			if clicked {
-				c.After(action.run)
-			}
-		})
+		hit := actionTargetID(c, action.part, target)
+		hint := action.hint
+		if hint == "" {
+			hint = action.label
+		}
+		if a.runToolIconWithHint(c.Part(action.part), hit, action.label, hint, action.icon, action.tint, false, action.disabled,
+			gfx.HitOptions{Role: gfx.RoleButton, Disabled: action.disabled}) {
+			c.After(action.run)
+		}
 	}
 }
 

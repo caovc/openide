@@ -349,11 +349,13 @@ func (a *App) scienceHeaderControls(c ui.C, p *project, id string) {
 	if menuOpen {
 		scope := c.Part("menu")
 		if narrowConsole {
+			key := "console-menu"
+			paused := a.hasPausedRDebugger(p) || a.sharedConsoleStop(p)
 			if shown, ok := a.debugMenuSelection(p); ok {
-				scope = scienceSessionControl(c, p, "console-menu/"+shown.controlKey(), true)
-			} else {
-				scope = scienceSessionControl(c, p, "console-menu", a.hasPausedRDebugger(p) || a.sharedConsoleStop(p))
+				key += "/" + shown.controlKey()
+				paused = true
 			}
+			scope = bindActionTarget(c, "console-menu", scienceSessionKey(p, key, paused))
 		}
 		ui.Menu(scope, anchor, &menuOpen, func(menu *ui.MenuItems) {
 			if narrowConsole {
