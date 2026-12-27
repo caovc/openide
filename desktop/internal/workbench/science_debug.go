@@ -71,6 +71,10 @@ func (s scienceDebugSelection) printLabel(lang i18n.Language) string {
 	})
 }
 
+func (s scienceDebugSelection) controlKey() string {
+	return fmt.Sprintf("r-selection/%s/%d/%d/%d/%d/%d/%d/%d/%d", s.session.id, s.frameID, s.selection, s.serial, s.doc.id, s.revision, s.start, s.end, s.trust)
+}
+
 func (a *App) debugScienceSelectionButton(c ui.C, p *project) {
 	s, ok := a.selectedDebugCode(p)
 	if !ok {
@@ -78,11 +82,10 @@ func (a *App) debugScienceSelectionButton(c ui.C, p *project) {
 	}
 	// A different file, selection or stop between press and release
 	// must not turn that press into a request to run different code.
-	key := fmt.Sprintf("r-selection/%s/%d/%d/%d/%d/%d/%d/%d/%d", s.session.id, s.frameID, s.selection, s.serial, s.doc.id, s.revision, s.start, s.end, s.trust)
 	label := s.label(a.language())
 	// runToolButton names its icon container before it asks Viva for
 	// the hit ID. Key the parent so both change with the selection.
-	ui.Row(c.Key(key)).Shrink(0).Children(func() {
+	ui.Row(c.Key(s.controlKey())).Shrink(0).Children(func() {
 		if a.runToolButton(c, label, icons.SquareDashedMousePointer, a.colors.Accent, p.debug.busyRLocals()) {
 			c.After(func() { a.evaluateScienceSelection(p, s, false) })
 		}

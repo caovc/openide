@@ -75,3 +75,53 @@ func TestDebugRCurrentSelectionShortcut(t *testing.T) {
 		t.Fatalf("wrong frame, expression or draft: %+v", request)
 	}
 }
+
+func TestDebugRCurrentSelectionToolbar(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d, s := h.app, &p.debug, &p.science
+	doc := openDebugRLocalScript(t, h, "inspect.R", "localA\nlocalB\n")
+	debugLocalFixture(d)
+	// Keep the separate Evaluate button in Threads & Variables hidden.
+	d.section, d.vars.frame = debugSectionConsole, 1
+	s.client = datasession.NewWithArk(p.ctx, p.root, "", nil)
+	s.busy, s.debugging = true, d.activeSession()
+	s.debugging.console = &scienceDebugConsole{client: s.client, generation: s.rGeneration, trust: p.trust.revision}
+	t.Cleanup(func() {
+		s.client.Close()
+		s.client, s.debugging, s.busy = nil, nil, false
+	})
+	doc.view.SetSelection(0, 6)
+	h.redraw()
+	h.settle()
+	shown, ok := a.selectedDebugCode(p)
+	if !ok {
+		t.Fatal("missing the selected local")
+	}
+	label := shown.label(a.language())
+	button := h.pageHit(label)
+	if button.Disabled {
+		t.Fatal("the shared frame's action is disabled")
+	}
+	at := center(button.Bounds)
+	if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	doc.view.SetSelection(7, 13)
+	a.invalidator.Invalidate()
+	if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	h.settleChain()
+	if d.watch.evaluated != nil || len(k.inspections) != 0 || d.section != debugSectionConsole {
+		t.Fatalf("a press crossed a selection change: evaluated=%v pending=%d section=%s", d.watch.evaluated != nil, len(k.inspections), d.section)
+	}
+	// Reassigning the keyboard chord leaves an explicit click available.
+	a.settings.Keymap = shortcuts.Overrides{"science.run": {}}
+	h.redraw()
+	h.clickNamed(label)
+	request := k.request(t, h, "evaluate")
+	if request.Expression != "localB" || request.FrameID == nil || *request.FrameID != 33 ||
+		request.Context != "repl" || doc.view.SelectedText() != "localB" || d.section != debugSectionThreads {
+		t.Fatalf("unexpected toolbar evaluation: %+v", request)
+	}
+}

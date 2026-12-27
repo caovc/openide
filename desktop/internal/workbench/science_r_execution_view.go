@@ -104,21 +104,52 @@ func (a *App) scienceRExecutionBar(c ui.C, p *project, d *document) {
 	lang := a.language()
 	l := preview.labels(lang)
 	ready := !d.view.IsComposing() && !a.closingProject && !p.trust.asking && !p.science.busy && !p.science.sasFlowView.locked()
+	keys := l.keys
+	var selected scienceDebugSelection
+	if p.science.debugging != nil {
+		// The kernel is reserved. Only the selected document can offer
+		// an explicit frame evaluation in place of ordinary execution.
+		keys = ""
+		if shown, ok := a.selectedDebugCode(p); ok && shown.doc == d && shown.inCurrentRSession(p) {
+			selected = shown
+			if key := a.debugSelectionKey(); key.Valid() {
+				keys = shortcuts.Keycaps(key)
+			}
+		}
+	}
 	button := func(mode scienceRunMode, icon gfx.Icon, title, caption, tooltip string) {
+		k := c.KeyInt(int(mode))
+		on := ready && preview.available(mode)
+		evaluate := mode == scienceRunExpression && selected.doc != nil
+		if evaluate {
+			on = !p.debug.busyRLocals()
+			icon, title = icons.SquareDashedMousePointer, selected.label(lang)
+			caption, tooltip = title, title
+			if keys != "" {
+				tooltip = i18n.SharedFormat(lang, "desktop.science.rExecution.actionKeys", map[string]string{"action": title, "keys": keys})
+			}
+		} else if p.science.debugging != nil {
+			tooltip = i18n.Shared(lang, "desktop.science.debug.session.busy")
+		}
 		if preview.targets.Cells && !c.AtLeast(ui.Width(335)) {
 			caption = ""
 		}
-		k := c.KeyInt(int(mode))
-		on := ready && preview.available(mode)
-		box := ui.Row(k).Height(24).Items(ui.Center).PadX(5).Gap(5).Shrink(0).Radius(a.theme.Metrics.RadiusItem()).
-			HitWith(ui.ID(k), title, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand}).
+		box := ui.Row(k).Height(24).Items(ui.Center).PadX(5).Gap(5).Shrink(0).Radius(a.theme.Metrics.RadiusItem())
+		// Row consumes the layout key. Name the hit itself so a release
+		// cannot evaluate another selection or resume ordinary execution.
+		if evaluate {
+			k = c.Key(selected.controlKey())
+		}
+		box = box.HitWith(ui.ID(k), title, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand}).
 			Tooltip(tooltip).TooltipOn(ui.TooltipBottom).Disabled(!on)
 		if caption != "" {
 			box = box.Shrink(1).MinWidth(26)
 		}
 		a.chromeHover(box).Children(func() {
 			color := a.colors.Subtle
-			if mode == scienceRunExpression && on {
+			if evaluate && on {
+				color = a.colors.Accent
+			} else if mode == scienceRunExpression && on {
 				color = a.colors.Success
 			}
 			ui.Icon(k, icon).Size(14, 14).Shrink(0).Color(color)
@@ -132,6 +163,10 @@ func (a *App) scienceRExecutionBar(c ui.C, p *project, d *document) {
 			// Return it explicitly so the next shortcut goes to the editor.
 			if !d.hit.IsZero() {
 				c.Canvas().RequestFocusOnce(d.hit)
+			}
+			if evaluate {
+				c.After(func() { a.evaluateScienceSelection(p, selected, false) })
+				return
 			}
 			c.After(func() {
 				if a.project == p && p.selectedDocument(d.group) == d && d.rRun == preview && d.view != nil {
@@ -161,7 +196,9 @@ func (a *App) scienceRExecutionBar(c ui.C, p *project, d *document) {
 			button(scienceRunNext, icons.ArrowDownToLine, i18n.Shared(lang, "desktop.science.rExecution.runNext"), advance, l.next)
 		} else if c.AtLeast(ui.Width(260)) {
 			ui.Spacer(c)
-			ui.Text(c, l.keys).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Shrink(0).PadX(6)
+			if keys != "" {
+				ui.Text(c, keys).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS).Shrink(0).PadX(6)
+			}
 		}
 		a.scienceRSectionMenu(c, p, d, ready && preview.available(scienceRunFile))
 		ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(a.colors.Line)
