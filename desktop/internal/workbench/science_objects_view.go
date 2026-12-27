@@ -98,6 +98,10 @@ func (a *App) scienceObjectBar(c ui.C, p *project, find func(datasession.Request
 	if isR {
 		bar(c.Part("environment-bar")).Children(func() {
 			a.scienceObjectPicker(c, p)
+			if s.debugging != nil {
+				a.scienceObjectDebugStatus(c, p)
+				return
+			}
 			a.rWorkspaceButton(c, p)
 			if !stacked {
 				manage()
@@ -106,7 +110,7 @@ func (a *App) scienceObjectBar(c ui.C, p *project, find func(datasession.Request
 		})
 	}
 	controls := func() {
-		if stacked && isR {
+		if stacked && isR && s.debugging == nil {
 			manage()
 		}
 		if _, clicked := a.toolIconButton(c.Part("collapse"), i18n.Shared(lang, "desktop.science.objects.collapse"), icons.ChevronsDownUp, false, !v.expanded); clicked {
@@ -284,13 +288,37 @@ func (a *App) scienceObjectFindBar(c ui.C, p *project, find func(datasession.Req
 	})
 }
 
+// The global or package tree remains a filterable snapshot while Ark is
+// reserved. Reuse the disabled management slots so no row is lost to a banner.
+func (a *App) scienceObjectDebugStatus(c ui.C, p *project) {
+	s, lang := &p.science, a.language()
+	label := i18n.Shared(lang, "desktop.science.debug.session.snapshot")
+	if !c.AtLeast(ui.Width(270)) {
+		label = i18n.Shared(lang, "desktop.science.debug.session.active")
+	}
+	if c.AtLeast(ui.Width(166)) {
+		ui.Text(c, label).Shrink(0).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS)
+	}
+	if !a.hasPausedRDebugger(p) || p.debug.activeSession() != s.debugging || !s.debugging.console.matches(p) {
+		ui.Icon(c, icons.Bug).Size(14, 14).Shrink(0).Color(a.colors.Warning)
+		return
+	}
+	action := a.pausedRDebuggerButton(p)
+	show := i18n.Shared(lang, "desktop.science.debug.session.showLocals")
+	ui.Row(scienceSessionControl(c, p, "object-locals", true)).Shrink(0).Children(func() {
+		if a.runToolButtonWithHint(c, show, action.hint, action.icon, action.tint, false) {
+			c.After(action.run)
+		}
+	})
+}
+
 func (a *App) scienceObjectList(c ui.C, p *project, columns scienceCatalogColumns, find func(datasession.Request)) {
 	s, lang := &p.science, a.language()
 	v := &s.panels.objects
 	a.scienceObjectBar(c, p, find)
 	if v.environment == "" && s.active() == &integrations.R {
 		if v.catalogStatus == "omitted" {
-			a.scienceListEmpty(c, s.busy, 0, i18n.Shared(lang, "desktop.science.rWorkspace.catalogOmitted"))
+			a.scienceListEmpty(c, s.busy && s.debugging == nil, 0, i18n.Shared(lang, "desktop.science.rWorkspace.catalogOmitted"))
 			return
 		}
 		if v.catalogStatus == "compact" {
@@ -302,6 +330,10 @@ func (a *App) scienceObjectList(c ui.C, p *project, columns scienceCatalogColumn
 	// The stopped bar is the empty state until the user retries. Do not
 	// report zero matches or ask them to select an already selected branch.
 	if v.findStopped != 0 && (v.recursive && v.descendants == nil || !v.recursive && len(v.indices) == 0) {
+		return
+	}
+	if s.debugging != nil && (len(v.rows) == 0 || v.recursive && v.applied != "" && v.descendants == nil) {
+		a.panelMessage(c, i18n.Shared(lang, "desktop.science.debug.session.refresh"), a.colors.Subtle)
 		return
 	}
 	if s.active() == &integrations.R && v.recursive && v.applied != "" {

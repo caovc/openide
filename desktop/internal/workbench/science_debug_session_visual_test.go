@@ -108,6 +108,19 @@ recorded <- probe(stage)
 	if !strings.Contains(s.console, "before="+pid+";") || evaluate("answer") != "42" {
 		t.Fatal("the debugger did not read the ordinary console's PID and binding")
 	}
+	// A package tree is a snapshot while the debugger owns the console.
+	// Its shortcut must reveal the live frame without changing environments.
+	d.section = debugSectionConsole
+	a.selectScienceTool(p, itemScience)
+	a.invalidator.Invalidate()
+	show := h.shared("desktop.science.debug.session.showLocals")
+	wait("the package snapshot and its local variables shortcut", func() bool {
+		button, ok := h.findPageHit(show)
+		return paused() && s.debugging == d.activeSession() && ok && !button.Disabled &&
+			button.Hint == a.debugFrameLabel(s.debugging, d.vars.frame, d.frames[d.vars.frame].Name) &&
+			h.shows(h.shared("desktop.science.debug.session.snapshot")) && catalog.environment == "package:stats"
+	})
+	clickPausedDebugControl(t, h, show)
 	wait("the current session label and refreshed locals", func() bool {
 		return paused() && len(d.vars.pending) == 0 && h.showsControl("answer = 42") &&
 			h.shows(a.debugFrameLabel(s.debugging, d.vars.frame, d.frames[d.vars.frame].Name))
@@ -156,7 +169,7 @@ seed <- 90`, "continued="+pid+"/42;")
 		t.Fatal("the standalone R launch was not accepted")
 	}
 	wait("the independent debugger at the same line", paused)
-	if s.debugging != nil || debugPID() == pid || evaluate("answer") != "1" {
+	if s.debugging != nil || h.showsControl(show) || debugPID() == pid || evaluate("answer") != "1" {
 		t.Fatal("the independent debugger shared a PID, console lock or global binding")
 	}
 	command(`cat("independent=", Sys.getpid(), "/", seed, ";", sep="")`, "independent="+pid+"/90;")
@@ -256,7 +269,8 @@ func TestVisualScienceDebugRCurrentSessionConsoleStop(t *testing.T) {
 	wait("the console's debugging indicator and Stop action", func() bool {
 		stop, ok := h.findPageHit(a.text.Debug.Stop)
 		return ok && !stop.Disabled && h.shows(h.shared("desktop.science.debug.session.active")) &&
-			h.showsControl(h.shared("desktop.science.debug.showPaused"))
+			h.showsControl(h.shared("desktop.science.debug.showPaused")) &&
+			h.shows(h.shared("desktop.science.debug.session.refresh"))
 	})
 	if h.showsControl(h.shared("desktop.science.stop")) || h.showsControl(h.shared("desktop.science.restart")) {
 		t.Fatal("the console offered destructive session actions while debugging")
@@ -273,6 +287,9 @@ func TestVisualScienceDebugRCurrentSessionConsoleStop(t *testing.T) {
 	wait("the normal console toolbar after Stop", func() bool {
 		return d.activeSession() == nil && s.debugging == nil && !s.busy && h.showsControl(h.shared("desktop.science.stop"))
 	})
+	if h.showsControl(h.shared("desktop.science.debug.session.showLocals")) || h.shows(h.shared("desktop.science.debug.session.refresh")) {
+		t.Fatal("the variables pane still shows a debug snapshot after Stop")
+	}
 	if s.panels.prompt.Text() != draft || s.client != client || a.lspStatusServer() != server || !server.isReady() {
 		t.Fatal("Stop discarded the draft, console client or language server")
 	}
