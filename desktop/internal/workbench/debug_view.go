@@ -108,7 +108,11 @@ func (a *App) debugToolbar(c ui.C, p *project) {
 			after(func() { a.rerunDebug(p) })
 		}
 		if session == nil {
-			if a.runToolButtonWithHint(c.Part("start"), t.Start, a.actionTooltip(t.Start, "debug.start"), icons.Bug, a.colors.Success, len(d.adapters) == 0 || d.preparing) {
+			hint, disabled := a.actionTooltip(t.Start, "debug.start"), len(d.adapters) == 0 || d.preparing
+			if p.debugNeedsRScript() {
+				hint, disabled = i18n.Shared(lang, "desktop.science.debug.scriptRequired"), true
+			}
+			if a.runToolButtonWithHint(c.Part("start"), t.Start, hint, icons.Bug, a.colors.Success, disabled) {
 				after(func() {
 					a.performed("debug.start", surfaceButton)
 					a.startDebug(p)
@@ -170,7 +174,7 @@ func (a *App) debugToolbar(c ui.C, p *project) {
 			if session != nil && !d.pickerShows(session) {
 				status = a.debugSessionLabel(session) + " · " + status
 			}
-			ui.Text(c, status).Shrink(1).FontSize(a.theme.Metrics.FontSizeS).Color(tint).Ellipsis().EllipsisTooltip(true)
+			ui.Text(c, status).Shrink(1).MinWidth(0).PadX(6).FontSize(a.theme.Metrics.FontSizeS).Color(tint).Ellipsis().EllipsisTooltip(true)
 		}
 		a.debugAdapterPicker(c, p)
 	})

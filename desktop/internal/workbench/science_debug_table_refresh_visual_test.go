@@ -92,6 +92,12 @@ func TestVisualScienceDebugRTableRefresh(t *testing.T) {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			t.Fatal(err)
 		}
+		if err := h.driver.Move(1, 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.driver.Pump(); err != nil {
+			t.Fatal(err)
+		}
 		if err := window.Screenshot(filepath.Join(dir, "openide-r-debug-refreshed-table.png")); err != nil {
 			t.Fatal(err)
 		}

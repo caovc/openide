@@ -243,6 +243,19 @@ func canDebugScienceFile(p *project, d *document) bool {
 	return provider == &integrations.R && provider.DebugAdapterID != ""
 }
 
+// The Debug tool window's Start button launches the chosen adapter
+// directly. Ark needs an R file for this action. Rerun retains its own
+// script, and title-bar configurations are resolved separately.
+func (p *project) debugNeedsRScript() bool {
+	d := &p.debug
+	if d.selectedAdapter < 0 || d.selectedAdapter >= len(d.adapters) {
+		return false
+	}
+	adapter := d.adapters[d.selectedAdapter].Declaration
+	return adapter.AdapterID == integrations.R.DebugAdapterID && adapter.Serves("launch") &&
+		!canDebugScienceFile(p, p.selectedDocument(p.docs.group))
+}
+
 // Reject an unavailable R launch before saving unrelated editor buffers.
 // Rerun checks the original script again, even after another tab was opened.
 // The adapter still resolves and checks the paths at the point of use.
