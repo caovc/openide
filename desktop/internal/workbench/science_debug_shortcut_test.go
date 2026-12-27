@@ -234,6 +234,9 @@ func TestDebugRCurrentSelectionToolbar(t *testing.T) {
 	if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
 		t.Fatal(err)
 	}
+	doc.view.SetSelection(7, 12)
+	h.redraw()
+	h.settle()
 	doc.view.SetSelection(7, 13)
 	a.invalidator.Invalidate()
 	if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {

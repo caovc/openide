@@ -163,12 +163,20 @@ func (a *App) scienceRExecutionBar(c ui.C, p *project, d *document) {
 			caption = ""
 		}
 		box := ui.Row(k).Height(24).Items(ui.Center).PadX(5).Gap(5).Shrink(0).Radius(a.theme.Metrics.RadiusItem())
-		// Row consumes the layout key. Name the hit itself so a release
-		// cannot evaluate another selection or resume ordinary execution.
+		// Keep the hit stable while the caret moves within one expression.
+		// A new range, source revision, frame or interpreter needs a new press.
+		target := struct {
+			document, revision int
+			path, frame        string
+			generation, trust  uint64
+			code               rcode.Range
+			enabled            bool
+		}{document: d.id, revision: d.view.Revision(), path: d.path, generation: p.science.rGeneration, trust: p.trust.revision, code: preview.target(mode), enabled: on}
 		if evaluate {
-			k = c.Key(selected.controlKey())
+			target.frame = selected.controlKey()
 		}
-		box = box.HitWith(ui.ID(k), title, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand}).
+		hit := actionTargetID(c, "script-run/"+strconv.Itoa(int(mode)), target)
+		box = box.HitWith(hit, title, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand}).
 			Tooltip(tooltip).TooltipOn(ui.TooltipBottom).Disabled(!on)
 		if caption != "" {
 			box = box.Shrink(1).MinWidth(26)
@@ -197,7 +205,9 @@ func (a *App) scienceRExecutionBar(c ui.C, p *project, d *document) {
 				return
 			}
 			c.After(func() {
-				if a.project == p && p.selectedDocument(d.group) == d && d.rRun == preview && d.view != nil {
+				if a.project == p && p.selectedDocument(d.group) == d && d.rRun == preview && d.view != nil &&
+					p.science.rGeneration == target.generation && p.trust.revision == target.trust && p.science.debugging == nil &&
+					d.path == target.path && d.view.Revision() == target.revision {
 					anchor, caret := d.view.SelectionOffsets()
 					if !preview.matches(d.view.TextSnapshot(), anchor, caret) {
 						return

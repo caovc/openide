@@ -72,7 +72,7 @@ func (a *App) scriptDebugButton(c ui.C, action scienceScriptDebug) {
 		color, text = a.colors.Subtle, a.colors.Subtle
 	}
 	box := ui.Row(c.Part("script-debug")).Height(24).Items(ui.Center).PadX(5).Gap(5).Shrink(0).Radius(a.theme.Metrics.RadiusItem()).
-		HitWith(ui.ID(c.Key(action.key)), action.title, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand, Hint: action.hint}).
+		HitWith(actionTargetID(c, "script-debug", action.key), action.title, gfx.HitOptions{Role: gfx.RoleButton, Cursor: gfx.PointerCursorHand, Hint: action.hint}).
 		Tooltip(action.hint).TooltipOn(ui.TooltipBottom).Disabled(!action.enabled)
 	a.chromeHover(box).Children(func() {
 		ui.Icon(c, icons.Bug).Size(14, 14).Shrink(0).Color(color)

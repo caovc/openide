@@ -81,6 +81,73 @@ func TestScienceRExecutionGuards(t *testing.T) {
 	}
 }
 
+func TestScienceRExecutionPress(t *testing.T) {
+	for _, part := range []string{"runExpression", "runCell"} {
+		t.Run(part, func(t *testing.T) {
+			h := newHarness(t, &testKernel{Client: core.NewClient()})
+			h.open(t.TempDir())
+			if err := h.driver.Resize(1440, 900); err != nil {
+				t.Fatal(err)
+			}
+			a := h.app
+			const source = "# %% A\nx <- 1\n# %% B\ny <- 2\n# %% C\nz <- 3\n"
+			p, d := openSyncDocumentText(t, h, a.project.root, "press.R", source)
+			a.applyProjectTrust(p, false)
+			label := h.shared("desktop.science.rExecution." + part)
+			move := func(text string, delta int) gfx.Hit {
+				t.Helper()
+				offset := strings.Index(source, text) + delta
+				d.view.SetSelection(offset, offset)
+				h.redraw()
+				h.settle()
+				row := h.pageHit(label)
+				if row.Disabled || row.ID.IsZero() {
+					t.Fatalf("unavailable action %q", part)
+				}
+				return row
+			}
+			origin := move("x <-", 0)
+			if same := move("x <-", 2); same.ID != origin.ID || same.Hint != origin.Hint {
+				t.Fatal("moving within an expression reset the action or its tooltip")
+			}
+			hold := func(row gfx.Hit, change func()) {
+				t.Helper()
+				at := center(row.Bounds)
+				if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+					t.Fatal(err)
+				}
+				change()
+				h.redraw()
+				h.settle()
+				if h.pageHit(label).ID == row.ID {
+					t.Fatal("a new source or session reused the held control")
+				}
+				if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+					t.Fatal(err)
+				}
+				h.settleChain()
+				if p.trust.asking || p.science.busy || len(a.prompts.queue) != 0 {
+					t.Fatal("ran replacement code")
+				}
+			}
+			hold(origin, func() {
+				move("y <-", 0)
+				move("z <-", 0)
+			})
+			hold(h.pageHit(label), func() {
+				p.science.rGeneration++
+				h.redraw()
+				h.settle()
+				p.science.rGeneration++
+			})
+			h.click(center(h.pageHit(label).Bounds))
+			if !p.trust.asking {
+				t.Fatal("fresh execution did not reach trust")
+			}
+		})
+	}
+}
+
 func TestScienceRExecutionSession(t *testing.T) {
 	if os.Getenv("OPENIDE_TEST_R") != "1" {
 		t.Skip("OPENIDE_TEST_R=1 runs a real R script through editor controls")

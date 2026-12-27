@@ -12,6 +12,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -83,13 +84,12 @@ func (a *App) debugScienceSelectionButton(c ui.C, p *project) {
 	// A different file, selection or stop between press and release
 	// must not turn that press into a request to run different code.
 	label := s.label(a.language())
-	// runToolButton names its icon container before it asks Viva for
-	// the hit ID. Key the parent so both change with the selection.
-	ui.Row(c.Key(s.controlKey())).Shrink(0).Children(func() {
-		if a.runToolButton(c, label, icons.SquareDashedMousePointer, a.colors.Accent, p.debug.busyRLocals()) {
-			c.After(func() { a.evaluateScienceSelection(p, s, false) })
-		}
-	})
+	hit := actionTargetID(c, "debug-evaluate-source", s.controlKey())
+	disabled := p.debug.busyRLocals()
+	if a.runToolIconWithHint(c.Part("debug-evaluate-source"), hit, label, label, icons.SquareDashedMousePointer, a.colors.Accent, false, disabled,
+		gfx.HitOptions{Role: gfx.RoleButton, Disabled: disabled}) {
+		c.After(func() { a.evaluateScienceSelection(p, s, false) })
+	}
 }
 
 func (a *App) canEvaluateScienceSelection(p *project, shown scienceDebugSelection) bool {
