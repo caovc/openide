@@ -5337,6 +5337,55 @@ test("console index follows packages and members without evaluating user code", 
   assert.ok(changed.consoleIndex.packages.find(p => p.name === "splines" && p.attached).exports.includes("bs"));
 });
 
+test("indexed matrix pages and copied queries preserve source positions before slicing", t => {
+  const { run } = fixture(t);
+  const setup = execute([
+    "m <- cbind(id=1:6, rows=11:16, columns=21:26)",
+    "clock <- stats::ts(m)",
+    "blank <- matrix(integer(), ncol=2L, dimnames=list(NULL, c('a', 'b')))",
+    "custom <- structure(m, class='privateMatrix')",
+    'registerS3method("[", "privateMatrix", function(...) stop("unexpected custom subset"), envir=baseenv())',
+    'if (requireNamespace("zoo", quietly=TRUE)) { z <- zoo::zoo(m); z0 <- zoo::zoo(blank) }',
+    'if (requireNamespace("xts", quietly=TRUE)) { xt <- xts::xts(m, order.by=as.Date("2000-01-01")+1:6); xt0 <- xts::xts(blank, order.by=as.Date(character())) }',
+    'cat(paste(intersect(c("clock", "z", "xt"), ls()), collapse=","))',
+  ].join("\n"));
+  const [available, refused] = run(setup, { op: "queryCode", name: "custom" });
+  assert.ok(available.ok, available.error);
+  assert.equal(refused.ok, false);
+  assert.equal(refused.errorCode, "queryMatrixType");
+  assert.equal(refused.queryCode, undefined);
+  const names = available.output.trim().split(",");
+  assert.equal(names[0], "clock");
+  const sorted = { filters: [{ column: 1, op: "ge", value: "2" }], sortColumn: 1, descending: true };
+  const blanks = ["blank", ...names.slice(1).map(name => name + "0")];
+  const [, ...pages] = run(setup, ...names.flatMap(name => [
+    { op: "table", name, ...sorted, columnLimit: 3, limit: 3, offset: 1 },
+    { op: "columnValues", name, valueColumn: 3, ...sorted },
+    { op: "queryCode", name, ...sorted },
+    { op: "table", name, ...sorted, limit: 1, offset: 9 },
+  ]), ...blanks.flatMap(name => [{ op: "table", name, ...sorted }, { op: "queryCode", name, ...sorted }]));
+  const scripts = names.map((name, i) => {
+    const [page, choices, code, empty] = pages.slice(i * 4, i * 4 + 4);
+    for (const r of [page, choices, code, empty]) assert.ok(r.ok, name + " " + r.error);
+    assert.deepEqual(page.table.sourceRows, [5, 4, 3]);
+    assert.deepEqual(page.table.rows, [["5","15","25"],["4","14","24"],["3","13","23"]]);
+    assert.deepEqual(choices.values, ["22","23","24","25","26"]);
+    assert.deepEqual(empty.table.rows, []);
+    return execute("m2 <- " + code.queryCode +
+      "\nstopifnot(identical(dim(m2), c(5L,3L)), identical(m2[,1L], 6:2)," +
+      " identical(as.vector(m2[c(3,1),c(3,2)]), c(24L,26L,14L,16L)))");
+  });
+  for (const [i, name] of blanks.entries()) {
+    const [page, code] = pages.slice(4 * names.length + 2 * i);
+    for (const r of [page, code]) assert.ok(r.ok, name + " " + r.error);
+    assert.deepEqual(page.table.rows, []);
+    assert.equal(page.table.totalColumns, 2);
+    scripts.push(execute("m2 <- " + code.queryCode +
+      '\nstopifnot(identical(dim(m2), c(0L,2L)), identical(colnames(m2), c("a","b")))'));
+  }
+  for (const r of run(setup, ...scripts)) assert.ok(r.ok, r.error);
+});
+
 test("query code fixes session-local times to a known zone and disambiguates repeated fields", t => {
   const { run } = fixture(t, "", { env: { TZ: "UTC" } });
   const zone = 'z <- suppressWarnings(suppressMessages(Sys.timezone())); ' +

@@ -19,7 +19,7 @@ func (g *scienceGrid) queryCodeRequest(preview bool) (datasession.Request, bool)
 		return datasession.Request{}, false
 	}
 	g.queryCodeToken = scienceQueryCodeToken.Add(1)
-	g.previewQueryCode = preview
+	g.previewQueryCode, g.querySlice = preview, nil
 	return datasession.Request{
 		Op: "queryCode", Silent: true, QueryToken: g.queryCodeToken,
 		Name: g.page.Name, PreviewID: g.page.PreviewID,
@@ -30,9 +30,12 @@ func (g *scienceGrid) queryCodeRequest(preview bool) (datasession.Request, bool)
 	}, true
 }
 
-// Localize only adapter-owned reasons tied to a valid source column.
+// Localize only adapter-owned reasons. Field diagnostics also require a valid source column.
 // Older adapters and errors raised by R packages retain their own text.
 func gridQueryCodeError(lang i18n.Language, reply datasession.Response, columns int) string {
+	if reply.ErrorCode == "queryMatrixType" {
+		return i18n.Shared(lang, "desktop.science.grid.copyQuery.matrixType")
+	}
 	if reply.QueryColumn < 1 || reply.QueryColumn > columns {
 		return reply.Error
 	}
@@ -59,8 +62,11 @@ func (a *App) receiveScienceQueryCode(p *project, tab *scienceTableTab, req data
 		g.page.Name != req.Name || g.page.PreviewID != req.PreviewID {
 		return
 	}
-	preview := g.previewQueryCode
-	g.queryCodeToken, g.previewQueryCode = 0, false
+	preview, slice := g.previewQueryCode, g.querySlice
+	g.queryCodeToken, g.previewQueryCode, g.querySlice = 0, false, nil
+	if slice != nil && (slice != g.slice.view || !g.sliceCodeReady()) {
+		return
+	}
 	if reply.QueryUnnamed {
 		a.notifyInfo(i18n.Shared(a.language(), "desktop.science.grid.copyQuery.unnamed"))
 		return
@@ -74,6 +80,10 @@ func (a *App) receiveScienceQueryCode(p *project, tab *scienceTableTab, req data
 	if preview {
 		g.queryPreview = &gridQueryPreview{open: true, code: reply.QueryCode}
 		g.queryPreview.load(reply.QueryCode, 0)
+		return
+	}
+	if slice != nil {
+		a.copyMenuText(gridSliceCode(reply.QueryCode, g.slice.rows, g.slice.cols))
 		return
 	}
 	a.copyMenuText(reply.QueryCode)

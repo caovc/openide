@@ -311,7 +311,7 @@ func (a *App) scienceGridToolbar(c ui.C, g *scienceGrid, busy bool, send func(da
 		} else if a.gridRefreshButton(c.Part("refresh"), g) {
 			send(g.refreshRequest())
 		}
-		a.scienceGridActions(c.Part("actions"), g, width)
+		a.scienceGridActions(c.Part("actions"), g, width, busy, send)
 	})
 	if snapshot && narrow {
 		ui.Text(c, i18n.Shared(lang, "desktop.science.grid.snapshot")).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Shrink(0).PadX(8)

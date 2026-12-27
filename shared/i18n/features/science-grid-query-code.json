@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "messages": [
     {
+      "id": "desktop.science.grid.copyQuery.matrixType",
+      "description": "The class may reorder matrix rows, so the copied expression would be unreliable.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
       "id": "desktop.science.grid.copyQuery.unnamed",
       "description": "Shown when a table snapshot has no R binding, so its title is not copied as an expression.",
       "platforms": [
@@ -51,6 +58,7 @@
   ],
   "locales": {
     "en-US": {
+      "desktop.science.grid.copyQuery.matrixType": "This matrix class can change row order. Open a plain matrix in R to copy the expression.",
       "desktop.science.grid.copyQuery.unnamed": "This view has no R binding, so its title is not an expression to copy.",
       "desktop.science.grid.copyQuery.filterType": "The R expression can’t include this type of filter. Pause filters on column {column} and try again.",
       "desktop.science.grid.copyQuery.sortType": "The R expression can’t sort column {column} with this type. Remove it from the sort order and try again.",
@@ -58,6 +66,7 @@
       "desktop.science.grid.copyQuery.timeZone": "Unknown time zone for column {column}. Set its tzone to an IANA name in R and refresh the table."
     },
     "zh-CN": {
+      "desktop.science.grid.copyQuery.matrixType": "此矩阵类型可能改变行顺序。请在 R 中打开普通矩阵后再复制表达式。",
       "desktop.science.grid.copyQuery.unnamed": "这个视图没有 R 绑定，标题不能当作可复制的表达式。",
       "desktop.science.grid.copyQuery.filterType": "暂不支持将第 {column} 列的筛选转成 R 表达式。请先暂停该列的筛选。",
       "desktop.science.grid.copyQuery.sortType": "暂不支持将第 {column} 列的排序转成 R 表达式。请先移除该列的排序。",

@@ -1584,8 +1584,29 @@ local({
     selected
   }
 
+  # Indexed matrices can silently reorder an arbitrary row subscript by
+  # time. Request their positions in index order through the class getter,
+  # then restore the requested order on just the returned column. Never
+  # bypass a custom matrix's own getter or expose its underlying storage.
+  indexed_matrix <- function(x) {
+    cls <- attr(x, "class", exact = TRUE)
+    !isS4(x) && (identical(cls, "zoo") || identical(cls, c("xts", "zoo")) ||
+                 identical(cls, c("mts", "ts", "matrix", "array")) ||
+                 identical(cls, c("mts", "ts", "matrix")) || identical(cls, "ts"))
+  }
+  matrix_column <- function(x, j, rows) {
+    if (!is.object(x) || !indexed_matrix(x)) return(if (is.null(rows)) x[, j] else x[rows, j])
+    # An omitted subscript may address a non-existent row for empty
+    # time series. Explicit zero-length positions preserve the shape.
+    if (is.null(rows)) rows <- seq_len(table_nrow(x))
+    index <- if (is.unsorted(rows)) order(rows, method = "radix")
+    values <- x[if (is.null(index)) rows else rows[index], j, drop = FALSE]
+    size <- length(rows)
+    if (length(values) != size || typeof(values) != typeof(x)) stop("Invalid indexed matrix column")
+    .subset(values, if (is.null(index)) seq_len(size) else order(index, method = "radix"))
+  }
   table_column <- function(x, j, rows = NULL) {
-    if (is_matrix(x)) return(column_rows(if (is.null(rows)) x[, j] else x[rows, j], NULL))
+    if (is_matrix(x)) return(column_rows(matrix_column(x, j, rows), NULL))
     column_rows(x[[j]], rows)
   }
 
@@ -2557,10 +2578,15 @@ local({
   query_expression <- function(x, anchor, request) {
     if (is.null(anchor)) return(NULL)
     check_table(x)
+    matrix <- is_matrix(x)
+    indexed <- matrix && indexed_matrix(x)
+    if (matrix && is.object(x) && !indexed && !identical(attr(x, "class", exact = TRUE), c("matrix", "array"))) {
+      reply$errorCode <<- "queryMatrixType"
+      stop("Cannot guarantee row order when copying a query for this matrix class")
+    }
     rules <- table_rules(request, ncol(x))
     kinds <- query_kinds(x)
     layout <- table_layout(x, ncol(x))
-    matrix <- is_matrix(x)
     col_at <- function(j) {
       if (matrix) {
         name <- layout$fields[[j]]
@@ -2819,6 +2845,10 @@ local({
     }
     helper <- function(name, fn) paste0("\n  ", name, " <- ", paste(deparse(fn), collapse = "\n  "))
     paste0("base::local({\n  x <- ", anchor_expr(anchor),
+           # Reorder ordinary matrix positions rather than time-indexed
+           # observations, both here and in any subsequent slice.
+           if (indexed) paste0("\n  x <- base::unclass(x[base::seq_len(base::nrow(x)), ",
+                               "base::seq_len(base::ncol(x)), drop = FALSE])"),
            if ("integer64" %in% kinds) '\n  base::loadNamespace("bit64")',
            if (compare_duration) helper(".openide_compare_hms", compare_hms),
            if (needs_decimals) helper(".openide_decimal_text", decimal_text),
@@ -3727,7 +3757,7 @@ local({
     for (i in seq_along(page_cols)) {
       j <- page_cols[[i]]
       if (!is.null(layout$matrix_type)) {
-        column <- x[page_rows, j]
+        column <- matrix_column(x, j, page_rows)
         selected <- NULL
       } else {
         # Read metadata before slicing, by position even for duplicate names.

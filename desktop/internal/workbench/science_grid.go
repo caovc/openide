@@ -25,6 +25,7 @@ type scienceGrid struct {
 	rejected             string
 	queryCodeToken       uint64
 	previewQueryCode     bool
+	querySlice           *gridPreviewTable
 	queryPreview         *gridQueryPreview
 	previewDetail        *gridPreviewDetail
 	previewFocus         bool
@@ -60,7 +61,7 @@ type scienceGrid struct {
 func (g *scienceGrid) resetSelectionTools() {
 	// A new page or a closed tab invalidates both destinations, even if
 	// the next query uses the same binding and preview ID.
-	g.queryCodeToken, g.previewQueryCode, g.queryPreview = 0, false, nil
+	g.queryCodeToken, g.previewQueryCode, g.queryPreview, g.querySlice = 0, false, nil, nil
 	g.drill = nil
 	g.find = gridFind{}
 	// Both previews name cells on one accepted page. This also runs on

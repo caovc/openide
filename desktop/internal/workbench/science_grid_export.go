@@ -383,7 +383,7 @@ func (a *App) gridDisplayActions(menu *ui.MenuItems, g *scienceGrid) {
 	}
 }
 
-func (a *App) scienceGridActions(c ui.C, g *scienceGrid, paneWidth float32) {
+func (a *App) scienceGridActions(c ui.C, g *scienceGrid, paneWidth float32, busy bool, send func(datasession.Request)) {
 	lang := a.language()
 	a.gridActionsMenu(c, g, i18n.Shared(lang, "desktop.scienceGrid.actions"), func(menu *ui.MenuItems, width float32) {
 		selected := g.selected.Len() != 0
@@ -410,6 +410,7 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid, paneWidth float32) {
 				Description(i18n.Shared(lang, "desktop.science.grid.copyNamesHint")).Disabled(unavailable).Clicked() {
 				a.copyGridText(g.sliceTSV())
 			}
+			a.gridSliceCodeAction(menu, g, busy, send)
 		}
 		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.copy")).Icon(icons.ScrollText).Disabled(!selected || g.slice.on).Clicked() {
 			if g.transpose.on {

@@ -25,6 +25,7 @@ func TestScienceGridQueryCodeErrors(t *testing.T) {
 		column int
 		en, zh string
 	}{
+		{"queryMatrixType", 0, "matrix", "矩阵"},
 		{"queryFilterType", 501, "filter", "筛选"},
 		{"querySortType", 501, "sort", "排序"},
 		{"querySearchType", 501, "search", "搜索"},
@@ -50,6 +51,9 @@ func TestScienceGridQueryCodeErrors(t *testing.T) {
 			word, position := tc.en, "column 501"
 			if lang == i18n.Chinese {
 				word, position = tc.zh, "第 501 列"
+			}
+			if tc.code == "queryMatrixType" {
+				position = ""
 			}
 			if word == "" {
 				if got != reply.Error {
