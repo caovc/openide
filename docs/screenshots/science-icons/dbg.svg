@@ -46,7 +46,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   </g>
   <g transform="translate(444 12)" data-icon="Play">
     <title>DBG-04 · 继续运行</title>
-    <desc>从暂停处继续运行。</desc>
+    <desc>从暂停处继续运行。调试当前 R 会话时，控制台也显示此操作。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
     <path transform="translate(56 12)" fill="none" stroke="#208a3c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 3 L20 12 L6 21 L6 3 Z"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">继续运行</text>
@@ -54,7 +54,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   </g>
   <g transform="translate(588 12)" data-icon="Pause">
     <title>DBG-05 · 请求暂停</title>
-    <desc>向调试适配器请求暂停，需适配器支持。</desc>
+    <desc>运行时从调试器或共享 R 控制台请求暂停，收到停止事件后切换为继续。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
     <path transform="translate(56 12)" fill="none" stroke="#c27d04" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M17 4 C17.5523 4 18 4.44772 18 5 L18 19 C18 19.5523 17.5523 20 17 20 L15 20 C14.4477 20 14 19.5523 14 19 L14 5 C14 4.44772 14.4477 4 15 4 Z M9 4 C9.55229 4 10 4.44772 10 5 L10 19 C10 19.5523 9.55229 20 9 20 L7 20 C6.44772 20 6 19.5523 6 19 L6 5 C6 4.44772 6.44772 4 7 4 Z"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">请求暂停</text>
@@ -62,7 +62,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   </g>
   <g transform="translate(732 12)" data-icon="RedoDot">
     <title>DBG-06 · 单步跳过</title>
-    <desc>执行当前语句并停在下一步。</desc>
+    <desc>在调试器或共享 R 控制台中，执行当前语句并停在下一步。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
     <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M13 17 C13 17.5523 12.5523 18 12 18 C11.4477 18 11 17.5523 11 17 C11 16.4477 11.4477 16 12 16 C12.5523 16 13 16.4477 13 17 Z M21 7 L21 13 L15 13 M3 17 C3 12.0294 7.02944 8 12 8 C14.2149 8.00226 16.3511 8.82116 18 10.3 L21 13"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">单步跳过</text>

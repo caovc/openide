@@ -42,6 +42,9 @@ func scienceSessionControl(c ui.C, p *project, part string, paused bool) ui.C {
 		d := &p.debug
 		return c.Key(fmt.Sprintf("%s/%d/%d/%d/%s", part, s.rGeneration, d.vars.selection, d.vars.sourceSerial, d.activeSession().id))
 	}
+	if s.debugging != nil && (part == shortcuts.Pause || part == "console-menu" && p.debug.state == "running") {
+		return c.Key(fmt.Sprintf("%s/pause/%s/%d/%d/%d/%s", part, s.debugging.id, s.rGeneration, p.debug.vars.selection, s.debugging.pause.sequence, s.debugging.pause.id))
+	}
 	// In a narrow console the same row can change from Stop Debugging
 	// or Interrupt to Restart. Bind the menu to the original operation,
 	// just like the individual controls in a wide header.
@@ -89,6 +92,13 @@ func (a *App) scienceSessionStatus(p *project) (string, gfx.Color) {
 	status, color := i18n.Shared(lang, "desktop.science.notStarted"), a.colors.Subtle
 	if s.debugging != nil {
 		status, color = i18n.Shared(lang, "desktop.science.debug.session.active"), a.colors.Warning
+		if a.sharedConsoleDebugger(p) && p.debug.state == "running" {
+			if pause := s.debugging.pause; pause.id != "" {
+				status = i18n.Shared(lang, "desktop.debug.pause.pending")
+			} else if pause.failure != "" {
+				status, color = debugExpressionPreview(pause.failure), a.theme.Danger
+			}
+		}
 	} else if s.client.ArkDebugFailed() {
 		status, color = i18n.Shared(lang, "desktop.science.debug.session.restart"), a.theme.Danger
 	} else if s.interrupting {
@@ -151,13 +161,40 @@ func (a *App) scienceSessionActions(c ui.C, p *project, buttons []scienceHeaderB
 	}
 }
 
+func (a *App) sharedConsoleDebugger(p *project) bool {
+	s, d := &p.science, &p.debug
+	return s.debugging != nil && a.project == p && !a.closingProject && !p.trust.asking && p.trust.allowed() &&
+		p.scienceProfile() == &integrations.R && s.active() == &integrations.R && d.rWatchSession() == s.debugging &&
+		!s.debugging.stopped.Load() && s.debugging.console.matches(p)
+}
+
 // A shared R console can resume the same stop as the debugger, even
 // before the first stack page arrives. Independent sessions keep Run.
 func (a *App) sharedConsoleStop(p *project) bool {
-	s, d := &p.science, &p.debug
-	return s.debugging != nil && a.project == p && !a.closingProject && !p.trust.asking && p.trust.allowed() &&
-		p.scienceProfile() == &integrations.R && s.active() == &integrations.R && d.activeSession() == s.debugging &&
-		s.debugging.console.matches(p) && d.pausedRStop()
+	return a.sharedConsoleDebugger(p) && p.debug.state == "paused"
+}
+
+// Pause targets the debugger, not the ordinary console's interrupt path.
+// Wait for the adapter's stopped event before offering resume or evaluation.
+func (a *App) consoleDebugPause(p *project) scienceHeaderButton {
+	d, session := &p.debug, p.science.debugging
+	label := a.text.Debug.Pause
+	current, sequence := a.debugViewActionGuard(p), session.pause.sequence
+	available := func() bool { return a.sharedConsoleDebugger(p) && d.canPause() }
+	hint := a.actionTooltip(label, shortcuts.Pause)
+	if session.pause.id != "" {
+		hint = i18n.Shared(a.language(), "desktop.debug.pause.pending")
+	} else if session.pause.failure != "" {
+		hint += " · " + debugExpressionPreview(session.pause.failure)
+	}
+	return scienceHeaderButton{
+		part: shortcuts.Pause, label: label, icon: icons.Pause, tint: a.colors.Warning, hint: hint, disabled: !available(),
+		run: func() {
+			if current() && session.pause.sequence == sequence && available() {
+				a.runDebugShortcut(shortcuts.Pause, p)
+			}
+		},
+	}
 }
 
 func (a *App) pausedConsoleExecutionButtons(p *project) []scienceHeaderButton {
@@ -206,6 +243,10 @@ func (a *App) scienceSessionButtons(p *project) []scienceHeaderButton {
 				},
 			})
 		}
+	} else if s.debugging != nil {
+		if p.debug.state == "running" {
+			buttons = append(buttons, a.consoleDebugPause(p))
+		}
 	} else if source := scienceSource(p, d); source != nil {
 		line := scienceHeaderButton{
 			part: "run-line", label: i18n.Shared(lang, "desktop.science.run"), icon: icons.Play, tint: a.colors.Success, disabled: s.busy,
@@ -215,11 +256,7 @@ func (a *App) scienceSessionButtons(p *project) []scienceHeaderButton {
 			part: "run-file", label: i18n.Shared(lang, "desktop.science.runFile"), icon: icons.FileCode, tint: a.colors.Success, disabled: s.busy,
 			run: func() { a.runScience(p, d, true) },
 		}
-		if s.debugging != nil {
-			line.disabled, file.disabled = true, true
-			line.hint = i18n.Shared(lang, "desktop.science.debug.session.reserved")
-			file.hint = line.hint
-		} else if source == &integrations.R && !d.large {
+		if source == &integrations.R && !d.large {
 			preview := a.scienceRPreview(p, d, false)
 			line.hint = a.debugConsoleRunLabel(p, a.scienceRLabels(preview, lang).expressionHint)
 			line.label = a.debugConsoleRunLabel(p, line.label)
@@ -230,7 +267,7 @@ func (a *App) scienceSessionButtons(p *project) []scienceHeaderButton {
 	}
 	if a.hasPausedRDebugger(p) {
 		buttons = append(buttons, a.pausedRDebuggerButton(p))
-	} else if canDebugScienceFile(p, d) {
+	} else if s.debugging == nil && canDebugScienceFile(p, d) {
 		buttons = append(buttons, scienceHeaderButton{
 			part: "debug-file", label: i18n.Shared(lang, "desktop.science.debug"), icon: icons.Bug, tint: a.colors.Success,
 			disabled: p.debug.activeSession() != nil || p.debug.preparing,
@@ -298,7 +335,7 @@ func (a *App) scienceSessionMenu(c ui.C, menu *ui.MenuItems, p *project) {
 	for _, action := range buttons {
 		action := action
 		row := menu.Item(action.label).Icon(action.icon).Disabled(action.disabled)
-		if action.pausedFrame {
+		if action.pausedFrame || action.part == shortcuts.Pause {
 			row = row.Description(action.hint)
 		}
 		if !action.disabled && row.Clicked() {
