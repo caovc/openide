@@ -8542,8 +8542,31 @@ local({
               row.names = c(NA_integer_, -length(items)))
   }
 
+  # Before 1.8.5 jsonlite capped even digits=17 at 15 significant digits.
+  # That can collapse adjacent endpoints or send double.xmax as infinity.
+  # Numeric summaries contain only internal records and primitive values.
+  # Reject incoming classes before enabling verbatim JSON, except the
+  # integer vector that keeps outsideRows an array even for one outlier.
+  legacy_jsonlite_numbers <- numeric_version(getNamespaceVersion("jsonlite")) < "1.8.5"
+  exact_summary_numbers <- function(x) {
+    if (is.object(x)) {
+      if (identical(class(x), "AsIs") && typeof(x) == "integer") return(x)
+      stop("Unexpected class in numeric summary")
+    }
+    if (is.list(x)) return(lapply(x, exact_summary_numbers))
+    if (is.double(x) && length(x) == 1L && is.finite(x)) {
+      return(structure(chartr(",", ".", sprintf("%.17g", x)), class = "json"))
+    }
+    x
+  }
+
   encode <- function(response) {
     if (is.list(response)) {
+      if (legacy_jsonlite_numbers && (identical(response[["columnProfile"]]$mode, "numbers") ||
+          isTRUE(response[["columnRange"]]$numeric))) {
+        return(jsonlite::toJSON(exact_summary_numbers(response), json_verbatim = TRUE,
+                                auto_unbox = TRUE, digits = 17L, na = "null", null = "null"))
+      }
       for (key in c("objects", "environmentObjects")) {
         if (length(response[[key]]) < 512L) next
         if (anyNA(response, recursive = TRUE)) break

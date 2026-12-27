@@ -10576,16 +10576,18 @@ test("column profiles bin exact source values and report positions independently
     'edges <- data.frame(v = c(0:5,NA,-Inf,Inf,NaN))',
     'extremes <- data.frame(v = c(-.Machine$double.xmax,0,.Machine$double.xmax))',
     'close <- data.frame(v = c(1,1+.Machine$double.eps))',
+    'options(OutDec=",")',
     'empty <- data.frame(v = rep(NA_real_, 3))',
   ].join("\n"));
   const matching = {name: "x", filters: [{column: 1, op: "gt", value: "1"}]};
-  const [created, page, single, all, constant, edges, extremes, close, empty] = run(
+  const [created, page, single, all, constant, edges, extremes, close, empty, closeRange] = run(
     setup, {op: "table", ...matching, sortColumn: 2, descending: true, limit: 3},
     {op: "table", ...matching, offset: 12, limit: 1},
     {op: "columnProfile", ...matching, profileColumn: 2, limit: 1},
     ...["constant","edges","extremes","close","empty"].map(name => ({op: "columnProfile", name, profileColumn: 1})),
+    {op: "columnRange", name: "close", rangeColumn: 1},
   );
-  for (const reply of [created, page, single, all, constant, edges, extremes, close, empty]) assert.ok(reply.ok, reply.error);
+  for (const reply of [created, page, single, all, constant, edges, extremes, close, empty, closeRange]) assert.ok(reply.ok, reply.error);
   assert.deepEqual(page.table.sourceRows,[10,14,7]);
   assert.deepEqual(single.table.sourceRows,[14]);
   assert.equal(all.columnProfile.rows, 13);
@@ -10601,6 +10603,10 @@ test("column profiles bin exact source values and report positions independently
   assert.equal(edges.columnProfile.missing, 2);
   assert.equal(empty.columnProfile.histogram, undefined);
   assert.equal(close.columnProfile.histogram.length,1);
+  assert.equal(close.columnProfile.maximum, 1 + Number.EPSILON);
+  assert.equal(closeRange.columnRange.maximum, 1 + Number.EPSILON);
+  assert.equal(extremes.columnProfile.maximum, Number.MAX_VALUE);
+  assert.equal(extremes.columnProfile.minimum, -Number.MAX_VALUE);
   for (const {columnProfile: p} of [all, edges, extremes, close]) {
     assert.ok(p.histogram.length >= 1 && p.histogram.length <= 5);
     assert.equal(p.histogram.reduce((n,b) => n+b.count,0), p.valid);
