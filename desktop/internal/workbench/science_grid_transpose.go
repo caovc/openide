@@ -223,18 +223,25 @@ func (t gridTranspose) selectionText(rangeLine string) (string, error) {
 	}
 	writer := gridCSVText{delimiter: "\t"}
 	writer.output.Grow(size)
-	writer.add(rangeLine)
-	writer.add("\n")
+	writer.output.WriteString(rangeLine)
+	writer.output.WriteByte('\n')
 	for _, header := range t.headers {
-		writer.add("\t")
+		writer.output.WriteByte('\t')
 		writer.field(header, false, false)
 	}
 	for _, line := range t.lines {
-		writer.add("\n")
+		writer.output.WriteByte('\n')
 		writer.field(line.title, false, false)
 		for i, value := range line.values {
-			writer.add("\t")
-			writer.field(value, !line.missing[i], false)
+			writer.output.WriteByte('\t')
+			// A full, raw TSV copy has no byte limit or formula escaping.
+			// Printable ASCII starts need only the delimiter and quote scan,
+			// except for the Postgres end marker handled by encoding/csv.
+			if value != "" && value[0] >= '!' && value[0] <= '~' && value != `\.` && !gridCSVSpecial(value, writer.delimiter) {
+				writer.output.WriteString(value)
+			} else {
+				writer.field(value, !line.missing[i], false)
+			}
 		}
 	}
 	return writer.output.String(), nil

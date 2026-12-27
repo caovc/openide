@@ -129,6 +129,37 @@ func TestScienceGridTransposeWideRSession(t *testing.T) {
 	}
 }
 
+func TestScienceGridTransposeRawTSV(t *testing.T) {
+	// Cover all first bytes (including a malformed UTF-8 prefix), embedded
+	// delimiters, quotes and line breaks. The empty cases are tested apart
+	// because the clipboard distinguishes a missing field from empty text.
+	values := []string{"\\.", "\u2003id", "站点", "+0", "=A1", "1\t2", "3\n4", "5\r6", "0\"7"}
+	for b := 0; b < 256; b++ {
+		values = append(values, string([]byte{byte(b)})+"123")
+	}
+	for _, n := range []int{31, 32, 33} {
+		for _, tail := range []string{"\t", "\n", "\r", "\"", "日"} {
+			values = append(values, strings.Repeat("1", n-1)+tail)
+		}
+	}
+	line := gridTransposeLine{title: "test", values: values, missing: make([]bool, len(values))}
+	view := gridTranspose{headers: values, lines: []gridTransposeLine{line}}
+	got, err := view.selectionText("loaded")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want strings.Builder
+	want.WriteString("loaded\n")
+	ref := csv.NewWriter(&want)
+	ref.Comma = '\t'
+	if err := ref.WriteAll([][]string{append([]string{""}, values...), append([]string{"test"}, values...)}); err != nil {
+		t.Fatal(err)
+	}
+	if got != strings.TrimSuffix(want.String(), "\n") {
+		t.Fatal("raw TSV quoting differs from encoding/csv")
+	}
+}
+
 func BenchmarkScienceGridTranspose(b *testing.B) {
 	for _, tc := range []struct {
 		name       string

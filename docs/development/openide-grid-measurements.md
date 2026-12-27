@@ -132,4 +132,4 @@ node integrations/r/session/benchmark.mjs
 | 堆分配 | 97 B | 97 B |
 | 分配次数 | 4 | 4 |
 
-另用相同选区复制 TSV，单次分配由约 858 KB 降至 141 KB，分配次数由 101 降至 20。不同轮次的复制耗时受共享主机负载影响，尚不能判断复制速度的变化。这些数据只描述本机的离屏测试。
+另用相同选区对照转置 TSV 的复制。在 Linux 的同一 CPU 核心交替运行 `BenchmarkScienceGridTranspose/500x50/copy`，两版各 6 轮、每轮 180 次。单次分配从 858,096 B 降到 140,632 B，分配次数从 101 降到 20。耗时中位数为 1.539 ms 和 1.515 ms，差异较小，无法据此认定复制速度有提升。[逐字节对照](../../desktop/internal/workbench/science_grid_transpose_wide_test.go)覆盖引号、制表符、换行、空值和非 ASCII 文本。这些数据只描述本机的离屏测试。
