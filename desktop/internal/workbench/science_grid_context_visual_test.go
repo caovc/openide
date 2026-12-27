@@ -40,6 +40,16 @@ func TestVisualScienceGridContext(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			h.rightClickAt(g.headings[3].rect)
+			h.clickNamed(h.shared("desktop.science.grid.context.decimalPlaces"))
+			h.pageHit(gridDecimalPlaceLabel(g.language, 8))
+			shot("decimal-places")
+			h.clickNamed(gridDecimalPlaceLabel(g.language, 4))
+			if g.Cell(0, 3) != "7.1000" {
+				t.Fatal("decimal place menu did not update height")
+			}
+			h.rightClickAt(g.headings[3].rect)
+			h.clickNamed(h.shared("desktop.science.grid.context.restoreDecimals"))
 			h.rightClickAt(rect)
 			only := h.shared("desktop.science.grid.context.only")
 			h.pageHit(only)

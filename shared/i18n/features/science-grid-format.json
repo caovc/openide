@@ -9,6 +9,24 @@
       ]
     },
     {
+      "id": "desktop.science.grid.context.decimalPlaces",
+      "description": "Choose zero to eight decimal places for this column's numeric grid preview. Keep the returned text in details, copy, filters, sorting and export.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.decimalPreview",
+      "description": "Show the number of decimal places beside a short sample number rounded to that precision.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "digits": "integer",
+        "example": "string"
+      }
+    },
+    {
       "id": "desktop.science.grid.context.restoreDecimals",
       "description": "Show this column's returned text in the grid again",
       "platforms": [
@@ -121,8 +139,10 @@
   "locales": {
     "en-US": {
       "desktop.science.grid.context.twoDecimals": "Show 2 decimal places",
+      "desktop.science.grid.context.decimalPlaces": "Decimal places",
+      "desktop.science.grid.context.decimalPreview": "{digits}   ·   {example}",
       "desktop.science.grid.context.restoreDecimals": "Restore default display",
-      "desktop.science.grid.context.formatDecimals": "Show {digits} decimal places from the format",
+      "desktop.science.grid.context.formatDecimals": "Match column precision ({digits})",
       "desktop.science.grid.context.percentFormat": "Show as a percent ({digits} decimal places)",
       "desktop.science.grid.context.date9Format": "Show as DATE9 (01JAN1960)",
       "desktop.science.grid.context.dollarFormat": "Show as $ ({digits} decimal places)",
@@ -137,6 +157,8 @@
     },
     "zh-CN": {
       "desktop.science.grid.context.twoDecimals": "显示两位小数",
+      "desktop.science.grid.context.decimalPlaces": "小数位数",
+      "desktop.science.grid.context.decimalPreview": "{digits} 位   ·   {example}",
       "desktop.science.grid.context.restoreDecimals": "恢复默认显示",
       "desktop.science.grid.context.formatDecimals": "按列格式显示 {digits} 位小数",
       "desktop.science.grid.context.percentFormat": "按百分数显示（{digits} 位小数）",

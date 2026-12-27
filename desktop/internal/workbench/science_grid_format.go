@@ -1091,6 +1091,14 @@ func incrementDecimal(whole, frac string) (string, string) {
 	return "1" + string(integer), string(fraction)
 }
 
+func gridDecimalPlaceLabel(lang i18n.Language, digits int) string {
+	// Use a short example even for wide IDs, empty columns and missing cells.
+	return i18n.SharedFormat(lang, "desktop.science.grid.context.decimalPreview", map[string]string{
+		"digits":  strconv.Itoa(digits),
+		"example": strconv.FormatFloat(1.23456789, 'f', digits, 64),
+	})
+}
+
 func (g *scienceGrid) gridDecimalMenu(menu *ui.MenuItems, column int) {
 	if g.page == nil || column < 1 || column > len(g.page.Columns) {
 		return
@@ -1170,9 +1178,17 @@ func (g *scienceGrid) gridDecimalMenu(menu *ui.MenuItems, column int) {
 	if menu.Item(i18n.Shared(g.language, "desktop.science.grid.context.twoDecimals")).Icon(icons.Hash).Checked(plain && item.digits == 2).Clicked() {
 		g.setDisplayDigits(column, 2)
 	}
+	menu.Sub(i18n.Shared(g.language, "desktop.science.grid.context.decimalPlaces"), func(sub *ui.MenuItems) {
+		sub.WidthRange(158, 210)
+		for digits := 0; digits <= 8; digits++ {
+			if sub.Item(gridDecimalPlaceLabel(g.language, digits)).Chosen(plain && item.digits == digits).Clicked() {
+				g.setDisplayDigits(column, digits)
+			}
+		}
+	}).Icon(icons.ListOrdered)
 	if precision, ok := gridFormatDecimalDigits(col.Format); ok {
 		label := i18n.SharedFormat(g.language, "desktop.science.grid.context.formatDecimals", map[string]string{"digits": strconv.Itoa(precision)})
-		if menu.Item(label).Icon(icons.Hash).Checked(plain && item.digits == precision).Clicked() {
+		if menu.Item(label).Icon(icons.TableProperties).Checked(plain && item.digits == precision).Clicked() {
 			g.setDisplayDigits(column, precision)
 		}
 	}

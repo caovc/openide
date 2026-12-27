@@ -98,6 +98,8 @@ View(demo_complex)
 
 ## 列字典、类型与复杂值
 
+在 R 和 SAS 的普通数值列上，右键选择[小数位数](../../desktop/internal/workbench/science_grid_decimal_places_test.go)，从 0 到 8 位的示例中预览并选取显示精度。常用的两位小数可直接设置。检查当前项勾选、恢复默认，以及设置前后原始值、排序和筛选结果是否保持一致。
+
 对应 R-016、017、019、024、SAS-007、008。参考 [RStudio 标签与列表][rs-data-viewer]和 [Positron 摘要与定位][pos-data-explorer-summary-panel]。
 
 **先确定要搜索的范围。** [列概览][overview]查字段名和标签。普通搜索先在当前列窗口进行，点击“搜索全部 … 列”才请求[整表列信息][grid-catalog]，不加载其余列的数据行。输入 `#65` 精确查第 65 列，即使其他标签包含这段文字也不会抢占结果。重名标记按当前检索范围计算。[表内查找][grid-find]查已加载的单元格。工具栏的筛选框提交后才会从会话重新取匹配行。
