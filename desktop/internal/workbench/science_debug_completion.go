@@ -498,18 +498,14 @@ func (a *App) debugLocalChoices(c ui.C, p *project, field ui.Box) {
 	choices := &m.choices
 	if ui.Popover(c.Part("debugLocalChoices"), field, &choices.open, spec, func() {
 		ui.Column(c).FillWidth().Children(func() {
-			a.scienceConsoleChoices(c, &choices.list, len(choices.edits.Items), frame, keys, func(i int) (gfx.Icon, string, string) {
-				item := choices.edits.Items[i]
-				if item.Kind == integrations.ConsoleColumn {
-					return consoleSuggestionChoice(a.language(), item, item.Source)
-				}
-				return icons.Variable, item.Label, item.Type
+			a.scienceConsoleChoices(c, &choices.list, len(choices.edits.Items), frame, keys, func(i int) scienceSuggestionRow {
+				return a.debugCompletionRow(choices.edits.Items[i])
 			}, func(index int) {
 				if a.project == p && d.insertLocalCompletion(m, editor, index) {
 					c.Canvas().RequestFocus(id)
 					c.Canvas().RequestFrame()
 				}
-			}, consoleSnapshotPreview{})
+			}, a.debugCompletionPreview(p, choices))
 			choices.syncSelection(c)
 		})
 	}) {

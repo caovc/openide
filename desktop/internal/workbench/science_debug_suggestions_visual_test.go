@@ -95,6 +95,9 @@ outer()
 			t.Fatalf("wrong completion: %+v", item)
 		}
 	}
+	item := m.edits.Items[m.selectedSuggestion()]
+	value := map[string]string{"frame_probe_outer": "59", "frame_probe_same": "22"}[item.Label]
+	wait("the selected caller's scalar preview", func() bool { return h.shows(item.Label + " = " + value) })
 	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			t.Fatal(err)

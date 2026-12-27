@@ -16,17 +16,18 @@ import (
 
 const scienceConsoleVisibleRows = 7
 
-func (a *App) scienceConsoleChoices(c ui.C, list *ui.ListState, count int, label, keys string, item func(int) (gfx.Icon, string, string), pick func(int), preview consoleSnapshotPreview) {
+func (a *App) scienceConsoleChoices(c ui.C, list *ui.ListState, count int, label, keys string, item func(int) scienceSuggestionRow, pick func(int), preview consoleSnapshotPreview) {
 	if count == 0 {
 		ui.Text(c, a.text.Console.NoMatches).Color(a.colors.Subtle).Pad(10)
 		return
 	}
 	ui.List(c.Part("choices"), list, count, func(row ui.ListRow) {
-		icon, name, detail := item(row.Index)
+		choice := item(row.Index)
+		name, detail := choice.name, choice.detail
 		box := a.scienceListRow(row)
 		box.HitWith(box.N().ID, name, gfx.HitOptions{Role: gfx.RoleButton, SkipFocus: true})
 		box.Children(func() {
-			ui.Icon(row.C, icon).Color(a.colors.Subtle).Size(treelist.Icon, treelist.Icon).Shrink(0)
+			ui.Icon(row.C, choice.icon).Color(choice.color).Size(treelist.Icon, treelist.Icon).Shrink(0)
 			ui.Text(row.C, name).Mono().Ellipsis().EllipsisTooltip(true).Grow(1).MinWidth(0).Color(a.colors.Text)
 			if detail != "" {
 				ui.Text(row.C, detail).FontSize(a.theme.Metrics.FontSizeS).Ellipsis().EllipsisTooltip(true).MaxWidthPercent(42).Shrink(1).Color(a.colors.Subtle)
@@ -84,15 +85,21 @@ func (a *App) showScienceSuggestions(c ui.C, field ui.Box, m *scienceConsoleSugg
 		}
 		ui.Column(c).FillWidth().Children(func() {
 			preview := consoleSnapshotPreviewFor(lang, s, m.edits.Items, m.selectedSuggestion())
+			if m.frameCurrent != nil {
+				preview = a.debugCompletionPreview(a.project, m)
+			}
 			preview = consoleCandidateHintPreview(attached, preview, m.edits.Items, m.selectedSuggestion(), m.signature)
-			a.scienceConsoleChoices(c, &m.list, len(m.edits.Items), label, keys, func(i int) (gfx.Icon, string, string) {
+			a.scienceConsoleChoices(c, &m.list, len(m.edits.Items), label, keys, func(i int) scienceSuggestionRow {
 				item := candidateForDisplay(attached, m.edits.Items[i], m.signature)
+				if m.frameCurrent != nil && !attached && (item.Kind == integrations.ConsoleVariable || item.Kind == integrations.ConsoleColumn) {
+					return a.debugCompletionRow(item)
+				}
 				source := item.Source
 				if source == "" {
 					source = i18n.Shared(lang, "desktop.science.console.global")
 				}
 				icon, name, detail := consoleSuggestionChoice(lang, item, source)
-				return icon, name, withConsoleNote(detail, item.Documentation)
+				return scienceSuggestionRow{icon, a.colors.Subtle, name, withConsoleNote(detail, item.Documentation)}
 			}, pick, preview)
 			m.syncSelection(c)
 		})
@@ -383,8 +390,8 @@ func (a *App) scienceHistory(c ui.C, v *sciencePanels) {
 		ui.Column(c).FillWidth().Gap(4).Children(func() {
 			field := ui.TextField(c, &h.field, label, label, ui.WithID(h.id)).Icon(icons.Search).FillWidth()
 			v.filterHistory()
-			a.scienceConsoleChoices(c, &h.list, len(h.depths), title, keys, func(i int) (gfx.Icon, string, string) {
-				return icons.History, truncateDisplayText(v.history[len(v.history)-h.depths[i]], 96), ""
+			a.scienceConsoleChoices(c, &h.list, len(h.depths), title, keys, func(i int) scienceSuggestionRow {
+				return scienceSuggestionRow{icons.History, a.colors.Subtle, truncateDisplayText(v.history[len(v.history)-h.depths[i]], 96), ""}
 			}, func(i int) { v.pickHistory(i, false) }, consoleSnapshotPreview{})
 			if field.Submitted() {
 				c.After(func() { v.pickHistory(h.list.Selected(), false) })
