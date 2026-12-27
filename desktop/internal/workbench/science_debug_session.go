@@ -192,16 +192,7 @@ func (a *App) releaseDebugConsole(p *project, session *debugSession) {
 		s.rStarted = false
 		return
 	}
-	if session.rerunConsole && p.debug.generation == session.generation && p.debug.rerun != nil {
-		p.debug.rerun()
-		return
-	}
-	if !session.reached.Load() {
-		return
-	}
-	// The script can change globals and detach packages even if a package
-	// was selected at launch. Refresh that tree only after the catalog.
-	a.sendScience(p, datasession.Request{Op: "objects", Silent: true, AfterDebug: true})
+	a.refreshDebugConsole(p, session)
 }
 
 // Keep plots with the session that drew them. This silent refresh must not

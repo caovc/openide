@@ -231,13 +231,16 @@ attempt <- 0
 completed <- numeric()
 unexpected <- FALSE`})
 	wait("the console counters", func() bool { return !s.busy })
+	a.selectScienceEnvironment(p, "package:stats")
+	wait("the selected package before Rerun", func() bool { return !s.busy && len(s.panels.objects.packageObjects) > 0 })
+	firstPackage := &s.panels.objects.packageObjects[0]
 	firstDoc := openAgentContextFile(t, h, "old.R", "stop('stale menu')")
 	wait("an idle menu for the first script", func() bool {
 		return firstDoc.sync.opened && a.canDebugCurrentRSession(p, firstDoc)
 	})
 	stale := desktopMenuCommand(t, a, debugConsoleCommandID)
 	old := a.nativeMenuItem(stale)
-	doc := openAgentContextFile(t, h, "rerun.R", `attempt <- attempt + 1
+	doc := openAgentContextFile(t, h, "rerun.R", `attempt <- attempt + 1; if (attempt==1) View(data.frame(id=attempt), "before rerun")
 probe <- function(value) {
   index <- value
   index
@@ -276,6 +279,10 @@ completed <- c(completed, probe(attempt))
 	}
 	if !s.busy || s.debugging != d.activeSession() || s.client != client || s.panels.prompt.Text() != draft {
 		t.Fatal("Rerun lost the console reservation, draft or original client")
+	}
+	if tab := s.tables.recent; tab == nil || !tab.pendingOpen || tab.page.Name != "before rerun" || tab.page.PreviewID == "" || s.openTableCount() != 0 ||
+		s.debugRerun != nil || d.preparing || len(s.panels.objects.packageObjects) == 0 || &s.panels.objects.packageObjects[0] == firstPackage {
+		t.Fatal("Rerun bypassed the first catalog or activated its preview")
 	}
 	clickPausedDebugControl(t, h, a.text.Debug.Continue)
 	wait("Rerun released the console", func() bool {

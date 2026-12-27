@@ -258,6 +258,7 @@ func (s *scienceState) restoreRSession(away *rSessionAway) {
 func (a *App) presentShownRSession(p *project, prompt string, selStart, selEnd int) {
 	s := &p.science
 	v := &s.panels
+	p.cancelDebugRerun()
 	s.rGeneration++
 	a.cancelScienceAgentCall(p)
 	v.suggestions.close()

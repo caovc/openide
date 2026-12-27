@@ -34,14 +34,15 @@ func (a *App) receiveDebugViews(p *project, away *rSessionAway, req datasession.
 	}
 	if page != nil {
 		tab := s.tables.pendingTable(s.tables.recent, page, req)
-		if !a.presentScienceTable(p, tab) {
-			// The last unseen page stays pinned for Reopen at the tab limit.
+		if s.debugRerun != nil || !a.presentScienceTable(p, tab) {
+			// Do not steal focus between runs. The same Reopen slot
+			// keeps the last unseen page pinned at the tab limit.
 			s.tables.recent = tab
 		}
 	}
 	if reply.Widget != "" {
-		a.setScienceWidget(p, reply.Widget)
-		if page == nil {
+		s.recordWidget(reply.Widget, s.debugRerun == nil || len(s.widgetPaths) == 0)
+		if page == nil && s.debugRerun == nil {
 			a.selectScienceTool(p, itemScienceViewer)
 		}
 	}

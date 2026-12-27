@@ -37,6 +37,7 @@ type scienceState struct {
 	launcher           string
 	busy               bool
 	debugging          *debugSession
+	debugRerun         *debugSession // UI only, while collecting the stopped run's catalog
 	interrupt          *datasession.Interrupt
 	interrupting       bool
 	interruptSerial    uint64 // Pairs toolbar presses with one request.
@@ -85,6 +86,7 @@ func (a *App) stopScienceClient(client *datasession.Client) {
 }
 
 func (a *App) closeScience(p *project) {
+	p.cancelDebugRerun()
 	p.science.live.closeShinyPage()
 	// Release the language service here only when a hidden console owns it.
 	// The shown console still uses the release below, after a caller that
@@ -517,6 +519,7 @@ func (a *App) sendScienceSubmission(p *project, req datasession.Request, tab *sc
 			}
 		}
 		client := s.client
+		rerun := s.debugRerun
 		s.busy = true
 		s.interruptSerial++
 		var live *scienceRExecution
@@ -595,6 +598,9 @@ func (a *App) sendScienceSubmission(p *project, req datasession.Request, tab *sc
 			reply, err := a.runScienceRequest(ctx, p, client, wire, onStart, live)
 			return func(a *App) {
 				a.deliverScienceResult(p, client, req, reply, err, tab)
+				if rerun != nil {
+					a.finishDebugRerun(p, rerun, req, reply, err)
+				}
 			}
 		})
 	})
