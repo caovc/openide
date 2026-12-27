@@ -184,3 +184,65 @@ func TestDebugRCurrentSelectionToolbar(t *testing.T) {
 		t.Fatalf("unexpected toolbar evaluation: %+v", request)
 	}
 }
+
+func TestDebugRCurrentSelectionMenuStalePalette(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d, s := h.app, &p.debug, &p.science
+	doc := openDebugRLocalScript(t, h, "menu.R", "localA\nlocalB\n")
+	debugLocalFixture(d)
+	doc.view.SetSelection(0, 6)
+	if list := scienceDesktopActions(t, a); list[debugSelectionCommandID].id != "" || !list["science.run"].runnable() {
+		t.Fatal("an independent debugger replaced the ordinary Run Selection action")
+	}
+	s.client = datasession.NewWithArk(p.ctx, p.root, "", nil)
+	s.busy, s.debugging = true, d.activeSession()
+	s.debugging.console = &scienceDebugConsole{client: s.client, generation: s.rGeneration, trust: p.trust.revision}
+	t.Cleanup(func() {
+		s.client.Close()
+		s.client, s.debugging, s.busy = nil, nil, false
+	})
+	d.vars.frame = 1
+
+	shown, ok := a.debugMenuSelection(p)
+	if !ok {
+		t.Fatal("selection missing")
+	}
+	a.openFindAction()
+	a.everywhereView.query.SetText(shown.label(a.language()))
+	h.redraw()
+	h.frames()
+	if a.everywhereView.actionCount != 1 || !h.shows(shown.label(a.language())) {
+		t.Fatal("not viewing the paused selection action")
+	}
+	// A new pause can reuse the same frame label and the same menu row.
+	d.vars.selection++
+	a.runSelectedAction()
+	if !a.everywhereView.open || d.watch.evaluated != nil || len(k.inspections) != 0 {
+		t.Fatal("Enter ran a stale frame")
+	}
+	h.redraw()
+	doc.view.SetSelection(7, 13)
+	a.runSelectedAction()
+	if !a.everywhereView.open || d.watch.evaluated != nil || len(k.inspections) != 0 {
+		t.Fatal("Enter ran an unseen selection")
+	}
+	h.redraw()
+	at := center(h.popupHit(shown.label(a.language())))
+	if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	doc.view.SetSelection(0, 6)
+	h.redraw()
+	if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	h.frames()
+	if !a.everywhereView.open || d.watch.evaluated != nil || len(k.inspections) != 0 {
+		t.Fatal("a mouse press crossed to another selection")
+	}
+	h.sendClick(center(h.popupHit(shown.label(a.language()))))
+	request := k.request(t, h, "evaluate")
+	if request.Expression != "localA" || request.FrameID == nil || *request.FrameID != 33 {
+		t.Fatalf("unexpected fresh click: %+v", request)
+	}
+}

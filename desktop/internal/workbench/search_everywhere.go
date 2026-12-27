@@ -49,6 +49,8 @@ type everywhereView struct {
 	actionList     ui.ListState
 	actionSelected int
 	actionCount    int
+	actionRows     []actionRow
+	actionKey      int
 	// Tests can request zero delay without changing production timing.
 	delay time.Duration
 	// preview shows the selected result's file below the list; split is the list's
@@ -189,6 +191,7 @@ func (a *App) openEverywhereWithQuery(p *project, query string) {
 		return
 	}
 	a.everywhereView.open = true
+	a.everywhereView.actionRows = a.everywhereView.actionRows[:0]
 	a.everywhereView.scope = 0
 	if p.everywhereActionsOnly() {
 		a.everywhereView.scope = everywhereScopeActions
@@ -241,6 +244,9 @@ func (a *App) closeEverywhere(p *project) {
 	s.watchReady, s.watchAvailable, s.fullResync = false, false, true
 	s.pending = nil
 	a.everywhereView.open, a.everywhereView.focus = false, false
+	a.everywhereView.actionRows = nil
+	a.everywhereView.actionList.Key = nil
+	a.everywhereView.actionList.Label = nil
 	a.everywhereView.filterOpen = false
 	a.everywhereView.source.close()
 	a.everywhereView.query.SetText("")

@@ -361,12 +361,66 @@ func (a *App) openFindAction() {
 	a.everywhereView.actionSelected = 0
 }
 
+// A row can still have the same title and index after a new debugger
+// stop. Keep only the identity that was displayed, never a kernel pointer,
+// an editor snapshot or the text of the selected expression.
+type actionIdentity struct {
+	id      string
+	enabled bool
+	target  debugConsoleTarget
+}
+
+type actionRow struct {
+	identity actionIdentity
+	key      int
+}
+
+func (a *App) actionIdentity(cmd command) actionIdentity {
+	key := actionIdentity{id: cmd.id, enabled: cmd.runnable()}
+	if !key.enabled {
+		return key
+	}
+	switch cmd.id {
+	case debugSelectionCommandID:
+		if shown, ok := a.debugMenuSelection(a.project); ok {
+			key.target = debugConsoleIdentity(a.project, shown.doc)
+			key.target.selection = shown.controlKey()
+		}
+	case debugConsoleCommandID:
+		key.target = a.debugConsoleTarget(a.project, a.selectedEditorDocument())
+	}
+	return key
+}
+
+// A key lasts only while the same action is displayed in the same row.
+// Viva uses the key for pointer capture, so releasing after the list or
+// selection changes cannot invoke a replacement action.
+func (a *App) syncActionRows(matches []command) {
+	v := &a.everywhereView
+	if len(matches) < len(v.actionRows) {
+		v.actionRows = v.actionRows[:len(matches)]
+	}
+	for i, cmd := range matches {
+		identity := a.actionIdentity(cmd)
+		if i < len(v.actionRows) && v.actionRows[i].identity == identity {
+			continue
+		}
+		if i == len(v.actionRows) {
+			v.actionRows = append(v.actionRows, actionRow{})
+		}
+		// Viva row keys are non-negative 31-bit integers.
+		v.actionKey = (v.actionKey + 1) & 0x7fffffff
+		v.actionRows[i] = actionRow{identity: identity, key: v.actionKey}
+	}
+}
+
 // everywhereActions lists the matching actions in Search Everywhere: a click or
 // Enter runs one, a greyed one cannot run now.
 func (a *App) everywhereActions(c ui.C) {
 	v := &a.everywhereView
 	matches := matchCommands(a.commands(), v.actionQuery())
 	v.actionCount = len(matches)
+	a.syncActionRows(matches)
 	if len(matches) == 0 {
 		ui.Text(c, a.text.Commands.NoActions).Muted()
 		return
@@ -376,6 +430,8 @@ func (a *App) everywhereActions(c ui.C) {
 		v.actionList.Select(v.actionSelected)
 		v.actionList.ScrollIntoView(v.actionSelected)
 	}
+	rows := v.actionRows
+	v.actionList.Key = func(i int) int { return rows[i].key }
 	v.actionList.Label = func(i int) string { return matches[i].title }
 	run := -1
 	ui.List(c, &v.actionList, len(matches), func(row ui.ListRow) {
@@ -408,8 +464,10 @@ func (a *App) everywhereActions(c ui.C) {
 func (a *App) runSelectedAction() {
 	v := &a.everywhereView
 	matches := matchCommands(a.commands(), v.actionQuery())
-	if v.actionSelected >= 0 && v.actionSelected < len(matches) {
-		a.runCommand(matches[v.actionSelected], surfacePalette)
+	i := v.actionSelected
+	if i >= 0 && i < len(matches) && i < len(v.actionRows) &&
+		v.actionRows[i].identity == a.actionIdentity(matches[i]) {
+		a.runCommand(matches[i], surfacePalette)
 	}
 }
 
