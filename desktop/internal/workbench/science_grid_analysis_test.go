@@ -521,6 +521,15 @@ func TestScienceGridAnalysisOutlierJumpAndIdentity(t *testing.T) {
 	if other.tab.page != old || other.tab.grid.page != old || !other.tab.grid.stale || !sameGridQuery(other.tab.request, before) {
 		t.Fatal("a shifted position replaced the accepted page")
 	}
+	replaced := scoreAnalysisGrid(i18n.English, false)
+	snapshot := replaced.tab.page
+	changed = *reply
+	snapshot.DrillToken, changed.DrillToken = "source A", "source B"
+	replaced.tab.receivePage(&changed, req)
+	replaced.tab.grid.acceptArrivedPage(replaced.tab, i18n.English)
+	if replaced.tab.page != snapshot || !replaced.tab.grid.stale {
+		t.Fatal("a matching position in a different snapshot was accepted")
+	}
 }
 
 // A complete window can still contain rounded cells. The explicit matching

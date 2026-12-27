@@ -35,7 +35,7 @@ func newGridSourceRecords(page *datasession.Table, rows []int, column int) *grid
 func (g *scienceGrid) acceptsSourceRecord(page *datasession.Table, req datasession.Request) bool {
 	old := g.page
 	return old != nil && page != nil && !page.Stale && page.Name == old.Name && page.PreviewID == old.PreviewID &&
-		page.ColumnOffset == old.ColumnOffset && page.TotalColumns == old.TotalColumns && slices.Equal(page.Columns, old.Columns) &&
+		!gridSourceReplaced(old, page) && page.ColumnOffset == old.ColumnOffset && page.TotalColumns == old.TotalColumns && slices.Equal(page.Columns, old.Columns) &&
 		(old.SourceTotal == nil || page.Total == *old.SourceTotal) && page.Offset == req.SourceRow-1 &&
 		len(page.SourceRows) == len(page.Rows) && len(page.SourceRows) > 0 && page.SourceRows[0] == req.SourceRow
 }

@@ -171,3 +171,60 @@ func TestScienceGridManualColumnsRSession(t *testing.T) {
 		t.Fatalf("wrong R record after switching columns: offset %d, top %d, selected %d", g.page.ColumnOffset, g.scrollTopRow()+1, g.currentRow()+1)
 	}
 }
+
+// A nested data frame can be replaced between column windows without
+// changing its source positions, name, dimensions or column headers.
+func TestScienceGridManualColumnsSnapshot(t *testing.T) {
+	for _, tc := range []struct {
+		name, before, after string
+		changed             bool
+	}{
+		{"same", "snapshot A", "snapshot A", false},
+		{"scalarNext", "snapshot A", "", false},
+		{"scalarFirst", "", "snapshot A", false},
+		{"replaced", "snapshot A", "snapshot B", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tab := &scienceTableTab{}
+			old := wideScrollPage(10, 40, 0, 2, 80, 4)
+			next := wideScrollPage(10, 40, 2, 2, 80, 4)
+			old.RowNames, next.RowNames = nil, nil
+			old.SourceRows = make([]int, len(old.Rows))
+			for i := range old.SourceRows {
+				old.SourceRows[i] = old.Offset + i + 1
+			}
+			next.SourceRows = slices.Clone(old.SourceRows)
+			old.DrillToken, next.DrillToken = tc.before, tc.after
+			query := datasession.Request{Op: "table", Name: old.Name, Offset: 10, Limit: 40, ColumnLimit: 2}
+			tab.receivePage(old, query)
+			g := &tab.grid
+			g.acceptArrivedPage(tab, i18n.English)
+			g.setContinuous(false)
+			g.startCells(19, 1, true)
+			g.showDetail()
+			placeWideRow(g, 28, 5)
+			req := g.pagingRequest()
+			req.ColumnOffset, req.ColumnPage = 2, true
+			if g.sameManualRows(next, req) == tc.changed {
+				t.Fatal("snapshot check disagrees with source identity")
+			}
+			tab.receivePage(next, req)
+			g.acceptArrivedPage(tab, i18n.English)
+			if !tc.changed {
+				if g.stale || g.page != next || g.currentRow() != 19 || !g.inspecting {
+					t.Fatal("compatible page lost the record")
+				}
+				return
+			}
+			if !g.stale || g.page != old || tab.page != old || g.inspecting || g.active != 0 || tab.request.ColumnOffset != 0 {
+				t.Fatal("replacement moved the inspector onto a different frame")
+			}
+			req.Refresh, req.ColumnPage = true, false
+			tab.receivePage(next, req)
+			g.acceptArrivedPage(tab, i18n.English)
+			if g.stale || g.page != next || g.inspecting {
+				t.Fatal("explicit refresh failed to accept a new snapshot")
+			}
+		})
+	}
+}

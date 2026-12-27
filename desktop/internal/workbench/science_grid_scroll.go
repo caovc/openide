@@ -359,10 +359,19 @@ func (g *scienceGrid) prepareSASWindow(req *datasession.Request) bool {
 	return true
 }
 
+// The source positions in two snapshots can coincide even after a
+// replacement. Scalar windows need not carry the nested data token.
+func gridSourceReplaced(old, next *datasession.Table) bool {
+	return old.DrillToken != "" && next.DrillToken != "" && old.DrillToken != next.DrillToken
+}
+
 // Source positions are independent of row names and result offsets. Keep
 // older providers without positions interoperable, but never splice a page
 // with positions to one without them.
 func gridSourceRowShape(old, next *datasession.Table) bool {
+	if gridSourceReplaced(old, next) {
+		return false
+	}
 	return len(old.SourceRows) == 0 && len(next.SourceRows) == 0 ||
 		len(old.SourceRows) == len(old.Rows) && len(next.SourceRows) == len(next.Rows)
 }
@@ -600,7 +609,7 @@ func (tab *scienceTableTab) receiveScrollRows(req datasession.Request, r datases
 		return
 	}
 	if part.Stale || len(part.RejectedColumns) != 0 || len(part.RemappedColumns) != 0 ||
-		g.page.DrillToken != "" && part.DrillToken != "" && g.page.DrillToken != part.DrillToken {
+		gridSourceReplaced(g.page, part) {
 		if g.page.PreviewID == "" {
 			tab.markStale()
 		} else {

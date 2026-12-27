@@ -93,7 +93,7 @@ func TestScienceGridRecordPage(t *testing.T) {
 }
 
 func TestScienceGridRecordPageGuard(t *testing.T) {
-	for _, tc := range []string{"partial", "changed", "closed", "moved", "interrupted", "columns", "short", "remapped", "continuous"} {
+	for _, tc := range []string{"partial", "changed", "snapshot", "closed", "moved", "interrupted", "columns", "short", "remapped", "continuous"} {
 		t.Run(tc, func(t *testing.T) {
 			old := wideScrollPage(2, 4, 0, 4, 9, 4)
 			next := wideScrollPage(0, 4, 0, 4, 9, 4)
@@ -114,6 +114,8 @@ func TestScienceGridRecordPageGuard(t *testing.T) {
 			}
 			r := datasession.Response{OK: true, Table: next}
 			switch tc {
+			case "snapshot":
+				old.DrillToken, next.DrillToken = "snapshot A", "snapshot B"
 			case "changed":
 				next.Rows[2][2] = nil
 			case "closed":

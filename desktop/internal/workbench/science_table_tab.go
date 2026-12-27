@@ -67,8 +67,9 @@ func (tab *scienceTableTab) receivePage(page *datasession.Table, req datasession
 	// A guarded page may have been sorted under new ordinals or returned
 	// without filters. Keep the accepted window until an explicit refresh
 	// reconciles its saved rules.
-	if !req.Refresh && len(req.ColumnGuards) > 0 && tab.page != nil && page.PreviewID == "" &&
-		(len(page.RemappedColumns) != 0 || len(page.RejectedColumns) != 0) {
+	if !req.Refresh && tab.page != nil && page.PreviewID == "" &&
+		(req.ColumnPage && gridSourceReplaced(tab.page, page) ||
+			len(req.ColumnGuards) > 0 && (len(page.RemappedColumns) != 0 || len(page.RejectedColumns) != 0)) {
 		tab.markStale()
 		return
 	}
