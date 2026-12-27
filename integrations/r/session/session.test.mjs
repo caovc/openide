@@ -5311,6 +5311,75 @@ test("query code preserves POSIXlt missing text and POSIXct NaN when searching a
   assert.deepEqual(replay.stdout.trimEnd().split(/\r?\n/), cases.map(([, , ids]) => ids.join(",")));
 });
 
+test("query code scans wide frames and matrices without a deep expression", { timeout: 90000 }, t => {
+  const { run, project, env } = fixture(t, "", { env: { TZ: "America/New_York" }, timeout: 60000 });
+  const setup = `
+wide <- as.data.frame(matrix("ordinary", nrow = 3, ncol = 6508), stringsAsFactors = FALSE)
+wide[2, 6508] <- "needle"
+mtx <- matrix("ordinary", nrow = 3, ncol = 9, dimnames = list(as.character(1:3), NULL))
+mtx[c(1, 3), 9] <- "needle"
+mixed <- data.frame(id = 1:4, city = c("AbC", "D", "ABC", NA), flag = TRUE,
+  team = factor(c("other", "target", "other", NA)), amount = c(1 + .Machine$double.eps, 1, NA, 9),
+  day = as.Date("2024-02-26") + 0:3, stringsAsFactors = FALSE)
+mixed$stamp <- as.POSIXct("2024-11-03 05:30:00", tz = "UTC") + c(0, 3600, 7200, NA)
+mixed$local <- as.POSIXlt(mixed$stamp, tz = "Asia/Tokyo")
+mixed$ambient <- mixed$stamp
+attr(mixed$ambient, "tzone") <- NULL
+explicit <- mixed
+attr(explicit$ambient, "tzone") <- "America/New_York"
+single <- mixed
+single$stamp <- single$ambient
+missingTime <- missingTicks <- mixed
+missingTicks$stamp <- as.POSIXct(c(0, NA_real_, NaN, 0), origin = "1970-01-01", tz = "UTC")
+missingTime$local <- as.POSIXlt(missingTicks$stamp)
+unknown <- nested <- mixed
+unknown$city <- nested$city <- "hit"
+attr(unknown$ambient, "tzone") <- "No/Such_Zone"
+nested$items <- as.list(1:4)`;
+  const cases = [
+    ["wide", "needle", {}, [2]],
+    ["mtx", "needle", { sortColumn: 1 }, [1, 3]],
+    ["mixed", "abc", { filters: [{ column: 1, op: "ge", value: "2" }] }, [3]],
+    ["mixed", "abc", { filters: [{ column: 1, op: "ge", value: "5" }] }, []],
+    ["mixed", "1.0000000000000002", {}, [1]],
+    ["mixed", "target", {}, [2]],
+    ["mixed", "2024-02-29", {}, [4]],
+    ["mixed", "01:30:00", { sortColumn: 1, descending: true }, [2, 1]],
+    ["mixed", "05:30:00", {}, [1]],
+    ["mixed", "15:30:00", {}, [2]],
+    ["missingTime", "nan", {}, []],
+    ["missingTicks", "nan", {}, [3]],
+    ["single", "01:30:00", {}, [1, 2]],
+    ["explicit", "01:30:00", {}, [1, 2]],
+  ];
+  const [ready, unknown, nested, ...results] = run(execute(setup),
+    ...["unknown", "nested"].map(name => ({ op: "queryCode", query: "hit", name })),
+    ...cases.flatMap(([name, query, rules]) => ["table", "queryCode"].map(op => (
+      { op, name, query, ...rules, columnLimit: 2 }))));
+  assert.ok(ready.ok, ready.error);
+  // A match on every row in the second column must not bypass preflight.
+  for (const [reply, code, column] of [[unknown, "queryTimeZone", 9], [nested, "querySearchType", 10]]) {
+    assert.equal(reply.ok, false);
+    assert.equal(reply.errorCode, code);
+    assert.equal(reply.queryColumn, column);
+    assert.equal(reply.queryCode, undefined);
+  }
+  const lines = [setup];
+  for (const [i, [name, query, , expected]] of cases.entries()) {
+    const page = results[i * 2], copy = results[i * 2 + 1];
+    assert.ok(page.ok, page.error);
+    assert.deepEqual(page.table.sourceRows ?? [], expected, name + " " + query);
+    assert.ok(copy.ok, copy.error);
+    if (name === "wide") assert.ok(copy.queryCode.length < 1000);
+    lines.push("cat(paste(rownames(" + copy.queryCode + "), collapse=','), '\\n', sep='')");
+  }
+  const replay = spawnSync("Rscript", ["--vanilla", "-"], {
+    cwd: project, env: { ...env, TZ: "UTC" }, input: lines.join("\n"), encoding: "utf8", timeout: 30000,
+  });
+  assert.equal(replay.status, 0, replay.stderr);
+  assert.deepEqual(replay.stdout.trimEnd().split(/\r?\n/), cases.map(([, , , ids]) => ids.join(",")));
+});
+
 test("query code replays calendar filters and mixed timestamp ordering in ordinary R", { timeout: 60000 }, t => {
   const { run, project, env } = fixture(t, "", { env: { TZ: "America/New_York" } });
   const setup = `

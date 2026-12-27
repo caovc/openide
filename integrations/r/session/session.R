@@ -2301,6 +2301,40 @@ local({
            anchor = list(root = name, path = path, environment = label))
     }
   }
+  # Keep wide searches shallow in base R. Thousands of OR terms exceed R's
+  # evaluation depth and retain every formatted timestamp vector at once.
+  # Only the rows surviving the column filters need to be scanned.
+  wide_query_scan <- function(kinds, matrix, needle, zones, session_zone) {
+    value <- if (matrix) "x[rows, j]" else "x[[j]][rows]"
+    cases <- character()
+    if ("numeric" %in% kinds) cases <- c(cases, "    numeric = .openide_decimal_text(value),")
+    if (length(zones)) {
+      pattern <- 'base::format(value, "%Y-%m-%d %H:%M:%S"'
+      if (length(zones) == 1L) {
+        cases <- c(cases, paste0("    POSIXct = ", pattern, ", tz = ", r_quote(zones), ", usetz = FALSE),"))
+      } else if (is.null(session_zone)) {
+        cases <- c(cases, paste0("    POSIXct = ", pattern, ", usetz = FALSE),"))
+      } else {
+        cases <- c(cases, "    POSIXct = {",
+          '      zone <- base::attr(value, "tzone", exact = TRUE)',
+          paste0("      if (base::is.null(zone) || !base::nzchar(zone)) zone <- ", r_quote(session_zone)),
+          paste0("      ", pattern, ", tz = zone, usetz = FALSE)"), "    },")
+      }
+    }
+    if ("POSIXlt" %in% kinds) {
+      cases <- c(cases, '    POSIXlt = base::replace(base::format(value, "%Y-%m-%d %H:%M:%S", usetz = FALSE),',
+        '      base::is.na(value), NA_character_),')
+    }
+    convert <- if (length(cases)) {
+      c("  text <- base::switch(base::class(value)[1L],", cases, "    base::as.character(value))")
+    } else "  text <- base::as.character(value)"
+    paste(c("matched <- base::logical(base::length(rows))",
+      "for (j in base::seq_len(base::ncol(x))) {",
+      "  if (base::all(matched)) break",
+      paste0("  value <- ", value), convert,
+      paste0("  matched <- matched | base::grepl(", needle, ", base::tolower(text), fixed = TRUE)"),
+      "}", "rows <- rows[matched]"), collapse = "\n  ")
+  }
   query_expression <- function(x, anchor, request) {
     if (is.null(anchor)) return(NULL)
     if (!is_table(x)) stop("Expected a data frame or matrix")
@@ -2481,19 +2515,29 @@ local({
       }
       mask <- join_or(terms, term_or)
     }
+    scan <- NULL
     if (nzchar(rules$query)) {
       if (!length(kinds)) refuse_query()
       unsupported <- match(FALSE, vapply(kinds, usable, logical(1L)))
       if (!is.na(unsupported)) refuse_query("querySearchType", unsupported)
       needle <- r_quote(rules$query)
-      scans <- lapply(seq_along(kinds), function(j) {
-        paste0("base::grepl(", needle, ", base::tolower(", text_of(j), "), fixed = TRUE)")
-      })
-      search <- paste0("(", paste(scans, collapse = " | "), ")")
-      mask <- if (is.null(mask)) search else paste0("(", mask, " & ", search, ")")
+      if (length(kinds) <= 8L) {
+        # Individual column names keep short expressions easy to edit.
+        scans <- lapply(seq_along(kinds), function(j) {
+          paste0("base::grepl(", needle, ", base::tolower(", text_of(j), "), fixed = TRUE)")
+        })
+        search <- paste0("(", paste(scans, collapse = " | "), ")")
+        mask <- if (is.null(mask)) search else paste0("(", mask, " & ", search, ")")
+      } else {
+        # Validate every timestamp before emitting the early-exit loop.
+        zones <- unique(vapply(which(kinds == "POSIXct"), timestamp_zone, character(1L)))
+        if ("numeric" %in% kinds) needs_decimals <- TRUE
+        scan <- wide_query_scan(kinds, matrix, needle, zones, session_zone)
+      }
     }
     rows <- if (is.null(mask)) "rows <- base::seq_len(base::nrow(x))" else
       paste0("rows <- base::which(", mask, ", useNames = FALSE)")
+    if (!is.null(scan)) rows <- paste0(rows, "\n  ", scan)
     sort_line <- NULL
     if (length(rules$columns)) {
       keys <- vapply(seq_along(rules$columns), function(i) {
