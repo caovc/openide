@@ -116,7 +116,7 @@ func (a *App) scienceRFieldServer(p *project) *pluginServer {
 // kernel. The editor asks that same server for textDocument/completion.
 // Until the kernel is running, the console keeps its local snapshot.
 func (a *App) consoleArkService(p *project) *pluginServer {
-	if p == nil || !p.science.rStarted || p.science.client == nil {
+	if p == nil || !p.science.rStarted || p.science.client == nil || p.science.client.ArkDebugFailed() {
 		return nil
 	}
 	// Each console keeps its own completion index. The shown console uses the

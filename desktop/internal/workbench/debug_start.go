@@ -68,6 +68,7 @@ type debugStart struct {
 	// when the session begins. A rerun keeps the file the first start debugged.
 	targetPath  string
 	scienceRoot *scienceDebugRoot
+	console     *scienceDebugConsole
 	// rerun starts this session again the way it was first started, for the Debug window's
 	// Rerun; nil for a start the window cannot repeat.
 	rerun func()
@@ -147,6 +148,9 @@ func (a *App) startDebug(p *project) {
 // session from starting. Nothing to settle when every document is already on disk, which also
 // keeps the session from waiting on a save batch that has no work.
 func (a *App) saveAndBeginDebug(p *project, start debugStart) {
+	if !a.validDebugConsoleStart(p, start) {
+		return
+	}
 	if p.safeMode() && start.request == "launch" {
 		a.requireProjectTrust(p, func() { a.saveAndBeginDebug(p, start) })
 		return
@@ -179,6 +183,15 @@ func (a *App) rerunDebug(p *project) {
 	}
 	a.performed("debug.rerun", surfaceButton)
 	rerun := p.debug.rerun
+	if current := p.science.debugging; current != nil && current.generation == p.debug.generation {
+		// The console cannot accept a second launch until the adapter has
+		// removed the previous breakpoints and confirmed kernel exit.
+		current.rerunConsole = true
+		if p.debug.hasSession(current) {
+			a.endDebugSession(p, current)
+		}
+		return
+	}
 	// Each stop removes one session; the bound keeps a session that will not leave from
 	// holding the window thread.
 	for range len(p.debug.sessions) {
@@ -413,6 +426,9 @@ func (a *App) beginDebug(p *project, start debugStart) {
 	if p == nil || (start.parent == nil && p.debug.activeSession() != nil) {
 		return
 	}
+	if !a.validDebugConsoleStart(p, start) {
+		return
+	}
 	adapter := start.adapter
 	conditionInfo := start.enableArkConditionInfo(p.trust.allowed())
 	a.pluginServerMu.Lock()
@@ -460,6 +476,7 @@ func (a *App) beginDebug(p *project, start debugStart) {
 		id:             id,
 		adapterID:      adapter.Declaration.AdapterID,
 		scienceRoot:    start.scienceRoot,
+		console:        start.console,
 		project:        p,
 		cancel:         cancel,
 		ctx:            ctx,
@@ -491,7 +508,7 @@ func (a *App) beginDebug(p *project, start debugStart) {
 	// Only a stdio adapter is written through its standard input; the other
 	// transports are written through their TCP stream.
 	var stdinReader *os.File
-	if !hosted && !announced {
+	if !hosted && !announced && start.console == nil {
 		reader, writer, err := os.Pipe()
 		if err != nil {
 			cancel()
@@ -509,6 +526,13 @@ func (a *App) beginDebug(p *project, start debugStart) {
 	// The session is listed before the window state of the start is written, so the
 	// start writes the new session's view and never the one it interrupts.
 	p.debug.addSession(session)
+	if start.console != nil {
+		p.science.busy = true
+		p.science.debugging = session
+		a.clearDebugConsoleSuggestions(p)
+		p.science.tables.cancelGridRefresh()
+		p.science.tables.markStale()
+	}
 	dataBreakpoints := p.debug.dataBreakpointSet()
 	p.debug.pendingRemote = &pending
 	p.debug.failure = ""
@@ -574,6 +598,11 @@ func (a *App) beginDebug(p *project, start debugStart) {
 			}
 		} else if announced {
 			if err := a.openAnnouncedTransport(ctx, p, session, prepared, messages); err != nil {
+				a.recordDebugStart(ctx, session, core.StageLaunch, err)
+				return func(a *App) { a.finishDebugError(p, session, err) }
+			}
+		} else if start.console != nil {
+			if err := a.openDebugConsoleTransport(ctx, p, session, prepared.Executable); err != nil {
 				a.recordDebugStart(ctx, session, core.StageLaunch, err)
 				return func(a *App) { a.finishDebugError(p, session, err) }
 			}

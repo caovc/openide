@@ -345,7 +345,7 @@ func (a *App) rSessionSwitchBlocked(p *project) bool {
 
 func (a *App) rSessionActionBlocked(p *project) bool {
 	s := &p.science
-	if s.rSessionDialogOpen() || p.trust.asking {
+	if a.debugConsoleBlocked(p) || s.rSessionDialogOpen() || p.trust.asking {
 		return true
 	}
 	editor := s.panels.prompt.GetEditor()

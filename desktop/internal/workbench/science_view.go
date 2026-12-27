@@ -29,6 +29,9 @@ func (a *App) hasPausedRDebugger(p *project) bool {
 // Menu items and icon hits use their position in their parent. A press
 // over Show debugger must not launch a file if R exits before release.
 func scienceSessionControl(c ui.C, p *project, part string, paused bool) ui.C {
+	if part == "stop-debug" && p.science.debugging != nil {
+		return c.Key(part + "/" + p.science.debugging.id)
+	}
 	if part == "interrupt" {
 		return c.Key(fmt.Sprintf("interrupt/%d/%d", p.science.rGeneration, p.science.interruptSerial))
 	}
@@ -71,7 +74,11 @@ func (a *App) scienceSessionActions(c ui.C, p *project, showButtons, compactStat
 		return
 	}
 	status, color := i18n.Shared(lang, "desktop.science.notStarted"), a.colors.Subtle
-	if s.interrupting {
+	if s.debugging != nil {
+		status, color = i18n.Shared(lang, "desktop.science.debug.session.active"), a.colors.Warning
+	} else if s.client.ArkDebugFailed() {
+		status, color = i18n.Shared(lang, "desktop.science.debug.session.restart"), a.theme.Danger
+	} else if s.interrupting {
 		status, color = i18n.Shared(lang, "desktop.science.interrupting"), a.colors.Accent
 	} else if s.live != nil && s.live.input != nil && !s.live.input.sending {
 		status, color = i18n.Shared(lang, "desktop.science.input.waiting"), a.colors.Warning
@@ -152,6 +159,16 @@ func (a *App) scienceSessionButtons(p *project) []scienceHeaderButton {
 			run:      func() { a.debugScienceFile(p, d) },
 		})
 	}
+	if running := s.debugging; running != nil {
+		return append(buttons, scienceHeaderButton{
+			part: "stop-debug", label: a.text.Debug.Stop, icon: icons.Square, tint: a.theme.Danger, disabled: !p.debug.hasSession(running),
+			run: func() {
+				if a.project == p && s.debugging == running && p.debug.hasSession(running) {
+					a.endDebugSession(p, running)
+				}
+			},
+		})
+	}
 	if s.client == nil {
 		icon := icons.CircleDot
 		if item := a.chromeItemIcon(catalogIndex[itemScience]); item != nil {
@@ -194,6 +211,7 @@ func (a *App) scienceSessionMenu(c ui.C, menu *ui.MenuItems, p *project) {
 	if len(buttons) == 0 {
 		return
 	}
+	a.debugConsoleMenuItem(c, menu, p, a.selectedEditorDocument(), surfaceButton)
 	for _, action := range buttons {
 		action := action
 		row := menu.Item(action.label).Icon(action.icon).Disabled(action.disabled)

@@ -1,0 +1,211 @@
+package workbench
+
+import (
+	"context"
+	"slices"
+
+	"github.com/caovc/openide/desktop/internal/core"
+	"github.com/caovc/openide/desktop/internal/datasession"
+	"github.com/caovc/openide/desktop/internal/i18n"
+	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/caovc/openide/integrations"
+	"github.com/vivaui/viva/ui"
+	appupdate "github.com/vivaui/viva/update"
+)
+
+// The choice of a live workspace belongs to a user-initiated file launch.
+// Save, adapter discovery and a later rerun must all keep that choice.
+type scienceDebugConsole struct {
+	client            *datasession.Client
+	generation, trust uint64
+}
+
+func (adapter debugAdapter) supportsConsoleDebug() bool {
+	if !adapter.supportsArkConditionInfo() || !adapter.Declaration.Serves("launch") {
+		return false
+	}
+	// Earlier shared transports could acknowledge Stop while the script
+	// was still executing or an evaluation was queued in the kernel.
+	order, err := appupdate.Compare(adapter.Version, "0.2.13")
+	return err == nil && order >= 0
+}
+
+func (a *App) currentDebugConsoleReady(p *project) bool {
+	if !a.scienceProfileIdle(p) || !p.trust.allowed() || p.scienceProfile() != &integrations.R || p.debug.activeSession() != nil || p.debug.preparing {
+		return false
+	}
+	s := &p.science
+	if s.active() != &integrations.R || !s.rStarted || s.client == nil || s.client.ArkDirectory() == "" || s.client.ArkDebugFailed() || s.debugging != nil || s.interrupt != nil || s.live != nil || s.rSessionDialogOpen() || s.tableSwitchBlocked() {
+		return false
+	}
+	editor := s.panels.prompt.GetEditor()
+	return editor == nil || !editor.CompositionActive()
+}
+
+func (a *App) canDebugCurrentRSession(p *project, d *document) bool {
+	return canDebugScienceFile(p, d) && p.selectedDocument(p.docs.group) == d && !d.syntaxOnly() && !d.large && !d.editorComposing() && a.currentDebugConsoleReady(p)
+}
+
+func (b *scienceDebugConsole) matches(p *project) bool {
+	return p != nil && b != nil && b.client != nil && p.science.client == b.client && p.science.rGeneration == b.generation && p.trust.revision == b.trust
+}
+
+func (a *App) debugCurrentRSession(p *project, d *document) {
+	if !a.canDebugCurrentRSession(p, d) {
+		return
+	}
+	bound := &scienceDebugConsole{client: p.science.client, generation: p.science.rGeneration, trust: p.trust.revision}
+	path := d.path
+	a.whenDebugAdaptersLoaded(p, func() {
+		if a.project != p || !bound.matches(p) || d.path != path || !a.canDebugCurrentRSession(p, d) {
+			return
+		}
+		a.openToolWindow(itemDebug)
+		index := slices.IndexFunc(p.debug.adapters, func(adapter debugAdapter) bool { return adapter.supportsConsoleDebug() })
+		if index < 0 {
+			p.debug.failure = i18n.Shared(a.language(), "desktop.science.debug.session.adapter")
+			return
+		}
+		p.debug.remote = nil
+		p.debug.selectedAdapter = index
+		start := debugStart{adapter: p.debug.adapters[index], request: "launch", targetPath: path, console: bound}
+		start.rerun = func() { a.saveAndBeginDebug(p, start) }
+		a.saveAndBeginDebug(p, start)
+	})
+}
+
+func (a *App) validDebugConsoleStart(p *project, start debugStart) bool {
+	if start.console == nil {
+		return true
+	}
+	if start.console.matches(p) && start.request == "launch" && start.target == nil && start.launchTarget == nil && start.configuration == nil && start.parent == nil &&
+		start.targetPath != "" && integrations.ForSource(start.targetPath) == &integrations.R && start.adapter.supportsConsoleDebug() && a.currentDebugConsoleReady(p) &&
+		slices.ContainsFunc(p.debug.adapters, func(current debugAdapter) bool {
+			return current.supportsConsoleDebug() && current.Version == start.adapter.Version && current.Directory == start.adapter.Directory && current.Declaration.ID == start.adapter.Declaration.ID
+		}) {
+		return true
+	}
+	if a.project == p && p != nil && p.debug.activeSession() == nil {
+		p.debug.failure = i18n.Shared(a.language(), "desktop.science.debug.session.changed")
+	}
+	return false
+}
+
+// Core still owns DAP framing, replies and breakpoint state. The desktop
+// only replaces the transport after verifying the same plugin executable.
+func (a *App) openDebugConsoleTransport(ctx context.Context, p *project, session *debugSession, adapter string) error {
+	stream, err := session.console.client.OpenArkDebug(ctx, adapter, func(data []byte) { a.receiveDebug(p, session, data) })
+	if err != nil {
+		return err
+	}
+	session.observing.Store(true)
+	session.reached.Store(true)
+	accepted := session.setTransport(stream)
+	go func() {
+		defer close(session.exitObserved)
+		err := stream.Wait()
+		a.recordDebugStart(session.ctx, session, core.StageExit, errDebugAdapterExited)
+		session.cancel()
+		session.closeTransport()
+		a.debugStreamEnded(p, session, err)
+	}()
+	if !accepted {
+		return context.Canceled
+	}
+	return nil
+}
+
+// Entering and leaving a script changes Ark's lookup environment without
+// changing the identity of the language server. Drop both visible candidates
+// and outstanding requests, including those in a hidden notebook tab.
+func (a *App) clearDebugConsoleSuggestions(p *project) {
+	p.science.panels.suggestions.close()
+	for _, doc := range p.docs.list {
+		if doc.rNotebook != nil {
+			doc.rNotebook.language.close()
+		}
+	}
+	if doc := a.selectedEditorDocument(); doc != nil && doc.languageID == "r" {
+		a.closeSemanticSignatureHelp()
+		a.closeSemanticCompletion()
+		a.cancelSemanticKind(pluginSemanticCompletion)
+		a.stopAutoCompletion()
+		a.closeSemanticHover()
+		a.cancelSemanticKind(pluginSemanticHover)
+		a.dropHoverCandidate()
+	}
+}
+
+// Called on the UI thread only after all writes, the cleanup receipt and
+// stream exit. A late reply cannot release a different console's reservation.
+func (a *App) releaseDebugConsole(p *project, session *debugSession) {
+	b := session.console
+	if b == nil || a.project != p || p.science.debugging != session {
+		return
+	}
+	s := &p.science
+	s.debugging = nil
+	s.busy = false
+	if !b.matches(p) || a.closingProject || !p.trust.allowed() || p.ctx.Err() != nil {
+		return
+	}
+	a.clearDebugConsoleSuggestions(p)
+	if b.client.ArkDebugFailed() {
+		p.debug.failure = i18n.Shared(a.language(), "desktop.science.debug.session.cleanup")
+		a.notifyError(p.debug.failure)
+	}
+	if b.client.ArtifactContext().Err() != nil {
+		a.rSessionExited(p, b.client)
+		return
+	}
+	if b.client.ArkDebugFailed() {
+		// The debugger may still be in an inner browser(). Preserve the
+		// console for explicit restart but detach this kernel from the
+		// editor so that locals cannot leak through completion or hover.
+		s.arkRestart = nil
+		if s.arkClient == s.client {
+			a.releaseScienceArk(p, true)
+			s.arkClient = nil
+		}
+		s.rStarted = false
+		return
+	}
+	if session.rerunConsole && p.debug.generation == session.generation && p.debug.rerun != nil {
+		p.debug.rerun()
+		return
+	}
+	if !session.reached.Load() {
+		return
+	}
+	// The script can change globals and detach packages even if a package
+	// was selected at launch. Refresh that tree only after the catalog.
+	a.sendScience(p, datasession.Request{Op: "objects", Silent: true})
+}
+
+func (a *App) debugConsoleBlocked(p *project) bool {
+	if p.science.debugging == nil {
+		return false
+	}
+	a.operationRejected("science_session", "debugging")
+	a.notify(i18n.Shared(a.language(), "desktop.science.debug.session.busy"))
+	return true
+}
+
+func (a *App) debugConsoleMenuItem(c ui.C, menu *ui.MenuItems, p *project, d *document, surface actionSurface) {
+	if !canDebugScienceFile(p, d) || p.scienceProfile() != &integrations.R {
+		return
+	}
+	s, lang := &p.science, a.language()
+	client, generation, trust := s.client, s.rGeneration, p.trust.revision
+	ready := a.canDebugCurrentRSession(p, d)
+	item := menu.Item(i18n.Shared(lang, "desktop.science.debug.session.launch")).Icon(icons.Bug).Description(i18n.Shared(lang, "desktop.science.debug.session.hint")).Disabled(!ready)
+	if item.Clicked() && ready {
+		c.After(func() {
+			if a.project != p || s.client != client || s.rGeneration != generation || p.trust.revision != trust || !a.canDebugCurrentRSession(p, d) {
+				return
+			}
+			a.performed("science.debug.currentSession", surface)
+			a.debugCurrentRSession(p, d)
+		})
+	}
+}

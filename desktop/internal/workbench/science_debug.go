@@ -16,10 +16,13 @@ import (
 )
 
 // The variables pane and its evaluate field belong to the selected debug
-// frame. In the R layout the ordinary console still has its own environment.
+// frame. Make the owning R workspace visible at every evaluation entry.
 func (a *App) debugFrameLabel(session *debugSession, index int, name string) string {
 	number := strconv.Itoa(index + 1)
 	if session.adapterID == integrations.R.DebugAdapterID {
+		if session.console != nil {
+			return i18n.SharedFormat(a.language(), "desktop.science.debug.session.frame", map[string]string{"number": number, "name": name})
+		}
 		return i18n.SharedFormat(a.language(), "desktop.science.debug.activeFrame", map[string]string{"number": number, "name": name})
 	}
 	return i18n.SharedFormat(a.language(), "desktop.debug.activeFrame", map[string]string{"number": number, "name": name})
@@ -357,8 +360,8 @@ func resolveScienceDebugScript(root, script string) *scienceDebugRoot {
 	return &scienceDebugRoot{path: root, resolved: base, script: target, info: dir}
 }
 
-// The debugger owns a separate R process, even when no interactive
-// console has been started. Do not discard the user's breakpoints.
+// Stop both independent and console-backed R launches. Keep breakpoints
+// for the next invocation, including when a project loses trust.
 func (a *App) stopScienceDebug(p *project) {
 	for _, session := range slices.Clone(p.debug.sessions) {
 		if session.adapterID == integrations.R.DebugAdapterID && p.debug.hasSession(session) {

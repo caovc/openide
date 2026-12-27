@@ -41,7 +41,7 @@ func (a *App) scienceArkResolver(p *project) func(context.Context) (string, erro
 
 func (p *project) scienceArkDirectory() string {
 	if p == nil || p.standalone || p.remote != nil || !p.trust.allowed() || !p.science.rStarted ||
-		p.science.provider != &integrations.R || p.science.client == nil {
+		p.science.provider != &integrations.R || p.science.client == nil || p.science.client.ArkDebugFailed() {
 		return ""
 	}
 	if dir := p.science.client.ArkDirectory(); dir != "" {

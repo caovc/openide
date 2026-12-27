@@ -375,6 +375,7 @@ func (a *App) editorRunMenu(c ui.C, p *project, d *document, menu *ui.MenuItems,
 	if menu.Item(i18n.SharedFormat(language, "desktop.contextMenu.debugFile", map[string]string{"name": d.name})).Icon(a.actionIcon(actionicons.Debug)).Clicked() {
 		runFile(itemDebug, titleActionDebug, "editor.contextMenu.debug")
 	}
+	a.debugConsoleMenuItem(c, menu, p, d, surfaceContextMenu)
 	menu.Sub(i18n.Shared(language, "desktop.contextMenu.moreRunDebug"), func(sub *ui.MenuItems) {
 		if a.editorActionMenuItems(c, p, d, sub) {
 			sub.Separator()

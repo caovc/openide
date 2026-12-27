@@ -42,7 +42,7 @@ func (l *notebookLanguage) active() bool {
 // suggestions and the status bar must follow the document's selection.
 func (p *project) notebookConnected(d *document) bool {
 	s := &p.science
-	return p.trust.allowed() && !p.trust.asking && s.rStarted && s.client != nil &&
+	return p.trust.allowed() && !p.trust.asking && s.rStarted && s.client != nil && !s.client.ArkDebugFailed() &&
 		s.active() == &integrations.R && p.scienceProfile() == &integrations.R &&
 		(!d.usesDedicatedR() || s.rDocumentRecord(d) == s.activeRRecord())
 }

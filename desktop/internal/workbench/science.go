@@ -36,6 +36,7 @@ type scienceState struct {
 	arkRestart         *pluginServer
 	launcher           string
 	busy               bool
+	debugging          *debugSession
 	interrupt          *datasession.Interrupt
 	interrupting       bool
 	interruptSerial    uint64 // Pairs toolbar presses with one request.
@@ -134,6 +135,9 @@ func (a *App) changeScienceIf(p *project, provider *integrations.Provider, valid
 		return
 	}
 	s := &p.science
+	if a.debugConsoleBlocked(p) {
+		return
+	}
 	if s.sasFlowView.editor != nil || s.sasFlowView.pending != "" {
 		a.notify(i18n.Shared(a.language(), "desktop.sasFlow.finishEdit"))
 		return
@@ -143,6 +147,9 @@ func (a *App) changeScienceIf(p *project, provider *integrations.Provider, valid
 	leavingGroup := len(s.rSessions) > 1 && current == &integrations.R && provider != current
 	apply := func() {
 		if a.project != p || s.rGeneration != generation || s.client != client || s.active() != current || s.panels.prompt.Text() != draft || valid != nil && !valid() {
+			return
+		}
+		if a.debugConsoleBlocked(p) {
 			return
 		}
 		if current == &integrations.R && s.imports != nil {
@@ -347,6 +354,10 @@ func (a *App) runSciencePart(p *project, d *document, mode scienceRunMode) {
 		if p.scienceProfile() != provider || p.science.active() != provider {
 			return
 		}
+		if p.science.client.ArkDebugFailed() {
+			a.notifyError(i18n.Shared(a.language(), "desktop.science.debug.session.cleanup"))
+			return
+		}
 		a.ensureScienceLayout(p)
 		if next >= 0 {
 			d.view.SetSelection(next, next)
@@ -418,6 +429,10 @@ func (a *App) sendScienceTo(p *project, req datasession.Request, tab *scienceTab
 
 func (a *App) sendScienceSubmission(p *project, req datasession.Request, tab *scienceTableTab, shiny *scienceShiny) {
 	if p == nil || p != a.project || p.standalone || p.remote != nil || p.science.busy {
+		return
+	}
+	if p.science.client.ArkDebugFailed() {
+		a.notifyError(i18n.Shared(a.language(), "desktop.science.debug.session.cleanup"))
 		return
 	}
 	// A queued grid callback must not resolve a same-named object in
@@ -844,7 +859,9 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	}
 	// Code can detach and reattach a different environment with the same
 	// name. Refresh that tree without replacing the global catalog or taking focus.
-	if name := objects.environment; name != "" && !s.busy && req.NotebookToken == 0 && (req.Op == "execute" || req.Op == "load" || req.Op == "loadAll") {
+	refreshPackage := req.Op == "execute" || req.Op == "load" || req.Op == "loadAll" ||
+		req.Op == "objects" && req.Silent && r.OK
+	if name := objects.environment; name != "" && !s.busy && req.NotebookToken == 0 && refreshPackage {
 		objects.switchEnvironment(name, nil)
 		a.sendScience(p, datasession.Request{Op: "environment", Environment: name, Silent: true})
 	}

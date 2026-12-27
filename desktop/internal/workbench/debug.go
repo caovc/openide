@@ -325,13 +325,15 @@ func (s *debugState) bindSession(session *debugSession) (restore func()) {
 var debugSessionSequence atomic.Uint64
 
 type debugSession struct {
-	id          string
-	adapterID   string
-	project     *project
-	scienceRoot *scienceDebugRoot
-	bindings    debugBreakpointStatus
-	pause       debugPause
-	process     atomic.Pointer[buildprocess.Process]
+	id           string
+	adapterID    string
+	project      *project
+	scienceRoot  *scienceDebugRoot
+	console      *scienceDebugConsole
+	rerunConsole bool // UI only, after the console confirms detach
+	bindings     debugBreakpointStatus
+	pause        debugPause
+	process      atomic.Pointer[buildprocess.Process]
 	// transport is the write side of the adapter's byte stream: the adapter
 	// process's stdin, or the TCP stream of a tcpLanguageServer or tcpAnnounced
 	// adapter.
@@ -1228,6 +1230,7 @@ func (a *App) releaseDebugSession(p *project, session *debugSession) {
 			session.cleanupErr = cleanupErr
 			return func(a *App) {
 				a.releaseChildSessions(p, children, destroyed)
+				a.releaseDebugConsole(p, session)
 				if cleanupErr != nil {
 					a.backgroundFailed("debug_cleanup", cleanupErr)
 				}
