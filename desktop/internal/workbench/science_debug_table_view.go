@@ -49,6 +49,11 @@ func (a *App) debugRTableDialog(c ui.C, p *project) {
 				if _, clicked := a.toolIconButton(c.Part("copy"), label, icons.Copy, false, g.selected.Len() == 0); clicked {
 					a.copyScienceSelection(g)
 				}
+				a.gridActionsMenu(c.Part("actions"), g, i18n.Shared(lang, "desktop.files.viewOptions"), func(menu *ui.MenuItems, _ float32) {
+					a.gridSelectPageAction(c, menu, g)
+					menu.Separator()
+					a.gridDisplayActions(menu, g)
+				})
 			})
 			ui.Divider(c)
 			if !ready {

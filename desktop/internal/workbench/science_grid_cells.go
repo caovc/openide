@@ -472,6 +472,9 @@ func (a *App) gridSelectionInput(c ui.C, g *scienceGrid, grid, table ui.Box, fro
 		}
 		return ui.Shortcut(c, modifiers, key)
 	}
+	if snapshot && shortcut(ui.Primary, "a") {
+		g.selectPage()
+	}
 	if shortcut(ui.Primary, "c") {
 		a.copyScienceSelection(g)
 	}

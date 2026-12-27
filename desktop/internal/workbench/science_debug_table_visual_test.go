@@ -118,6 +118,36 @@ cat("global=", samples$id, "\n", sep="")
 	wait("the full width read-only footer", func() bool {
 		return h.shows(h.shared("desktop.science.debug.table.scope"))
 	})
+	// The local dialog shares display actions with ordinary tables, while
+	// every operation must stay inside the captured page.
+	g := &table.grid
+	actions := h.shared("desktop.files.viewOptions")
+	click(actions)
+	wait("display actions in the local table", func() bool { return g.actionsOpen && h.showsControl(h.shared("desktop.scienceGrid.fit")) })
+	if h.showsControl(h.shared("desktop.scienceGrid.exportCSV")) || h.showsControl(h.shared("desktop.science.result.export")) {
+		t.Fatal("a frame offered an editor-only export")
+	}
+	click(h.shared("desktop.science.grid.showRowNames"))
+	wait("row names hidden", func() bool { return g.hideRowNames })
+	click(h.shared("desktop.scienceGrid.spacious"))
+	wait("relaxed line spacing", func() bool { return g.wideRows })
+	click(h.shared("desktop.science.grid.headers"))
+	click(h.shared("desktop.science.grid.headerLabels"))
+	wait("the frame column label", func() bool {
+		name, extra := g.headerText(1)
+		return !g.actionsOpen && name == "受试者编号" && extra == ""
+	})
+	click(actions)
+	click(h.shared("desktop.science.grid.showRowNames"))
+	wait("the original case labels", func() bool { return !g.hideRowNames })
+	click(h.shared("desktop.scienceGrid.fit"))
+	wait("the fitted preview", func() bool { return !g.actionsOpen && g.measured })
+	click(actions)
+	click(h.shared("desktop.science.grid.selectPage"))
+	wait("the loaded local rows", func() bool { return !g.actionsOpen && g.selected.Len() == len(first.Rows) })
+	if g.page != first || table.pending != "" || p.science.client != nil || d.watch.input != "draft" {
+		t.Fatal("a display change read another table or submitted a command")
+	}
 	cell, visible := table.grid.cellRect(0, 1)
 	if !visible {
 		t.Fatal("first table cell is hidden")
@@ -127,6 +157,16 @@ cat("global=", samples$id, "\n", sep="")
 		t.Fatal(err)
 	}
 	wait("the first value selected", func() bool { return table.grid.currentRow() == 0 && table.grid.active == 1 })
+	if _, err := h.driver.ShortcutChord(primaryModifier(), 'a'); err != nil {
+		t.Fatal(err)
+	}
+	wait("the modal Select All shortcut", func() bool { return table.grid.selected.Len() == len(first.Rows) && table.grid.cells.anchorColumn == 0 })
+	if err := h.driver.Click(point.X, point.Y); err != nil {
+		t.Fatal(err)
+	}
+	wait("the original cell after Select All", func() bool {
+		return table.grid.currentRow() == 0 && table.grid.active == 1 && table.grid.selected.Len() == 1
+	})
 	if err := h.driver.Key(gfx.KeyRight, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -147,6 +187,9 @@ cat("global=", samples$id, "\n", sep="")
 	}
 	click(h.shared("desktop.scienceGrid.nextRows"))
 	waitPage(50, 0)
+	if table.grid.headerMode() != gridHeaderLabels || !table.grid.wideRows || table.grid.hideRowNames {
+		t.Fatal("the next frame page lost its display options")
+	}
 	click(h.shared("desktop.scienceGrid.nextColumns"))
 	waitPage(50, 12)
 	last := table.grid.page

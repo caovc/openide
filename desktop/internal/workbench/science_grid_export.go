@@ -325,9 +325,8 @@ func (a *App) exportFrozenSelection(g *scienceGrid, s *gridSelection, delimiter 
 	})
 }
 
-func (a *App) scienceGridActions(c ui.C, g *scienceGrid, paneWidth float32) {
+func (a *App) gridActionsMenu(c ui.C, g *scienceGrid, label string, build func(*ui.MenuItems, float32)) {
 	lang := a.language()
-	label := i18n.Shared(lang, "desktop.scienceGrid.actions")
 	hint := label
 	if g.export.raw {
 		hint += "\n" + i18n.Shared(lang, "desktop.scienceGrid.rawHint")
@@ -340,6 +339,61 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid, paneWidth float32) {
 		width := min(float32(328), max(128, c.Bounds().Width-16))
 		menu.WidthRange(min(width, 240), width)
 		menu.RowHeight(24)
+		build(menu, width)
+	})
+}
+
+func (a *App) gridSelectPageAction(c ui.C, menu *ui.MenuItems, g *scienceGrid) {
+	lang := a.language()
+	selectAll := i18n.Shared(lang, "desktop.science.grid.selectPage")
+	if g.continuous {
+		selectAll = i18n.Shared(lang, "desktop.science.grid.scroll.selectAll")
+	}
+	if menu.Item(selectAll).Icon(icons.SquareDashedMousePointer).Keys(ui.Primary, "a").Disabled(g.slice.on || g.Len() == 0).Clicked() {
+		g.selectPage()
+		g.focusLoadedRow(c.Canvas(), max(g.currentRow(), 0))
+	}
+}
+
+// These actions only change the already loaded window. Keep them together
+// so a suspended stack frame never offers an action that reads the console.
+func (a *App) gridDisplayActions(menu *ui.MenuItems, g *scienceGrid) {
+	lang := a.language()
+	if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.fit")).Icon(icons.ArrowLeftRight).Disabled(len(g.page.Columns) == 0).Clicked() {
+		g.widths = nil
+		g.measured = false
+	}
+	if g.hasColumnLabels() {
+		menu.Sub(i18n.Shared(lang, "desktop.science.grid.headers"), func(sub *ui.MenuItems) {
+			sub.WidthRange(164, 248)
+			mode := g.headerMode()
+			if sub.Item(i18n.Shared(lang, "desktop.science.grid.headerNames")).Chosen(mode == gridHeaderNames).Clicked() {
+				g.setHeaderMode(gridHeaderNames)
+			}
+			if sub.Item(i18n.Shared(lang, "desktop.science.grid.headerLabels")).Chosen(mode == gridHeaderLabels).Clicked() {
+				g.setHeaderMode(gridHeaderLabels)
+			}
+			if sub.Item(i18n.Shared(lang, "desktop.science.grid.headerBoth")).Chosen(mode == gridHeaderBoth).Clicked() {
+				g.setHeaderMode(gridHeaderBoth)
+			}
+		}).Icon(icons.Tag)
+	}
+	if len(g.page.RowNames) > 0 && menu.Item(i18n.Shared(lang, "desktop.science.grid.showRowNames")).Checked(!g.hideRowNames).Toggled() {
+		g.hideRowNames = !g.hideRowNames
+		g.measured = false
+		g.previews = make([][]string, g.Len())
+	}
+	if menu.Item(i18n.Shared(lang, "desktop.science.grid.whitespace.show")).Checked(g.markWhitespace).Toggled() {
+		g.showGridWhitespace(!g.markWhitespace)
+	}
+	if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.spacious")).Checked(g.wideRows).Toggled() {
+		g.wideRows = !g.wideRows
+	}
+}
+
+func (a *App) scienceGridActions(c ui.C, g *scienceGrid, paneWidth float32) {
+	lang := a.language()
+	a.gridActionsMenu(c, g, i18n.Shared(lang, "desktop.scienceGrid.actions"), func(menu *ui.MenuItems, width float32) {
 		selected := g.selected.Len() != 0
 		fieldValue, fieldLabel, cell := a.gridFieldCopy(g)
 		canCopy := selected
@@ -375,49 +429,12 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid, paneWidth float32) {
 		if menu.Item(swap).Icon(icons.ArrowUpDown).Chosen(g.transpose.on).Disabled(g.slice.on).Clicked() {
 			g.toggleTranspose()
 		}
-		selectAll := i18n.Shared(lang, "desktop.science.grid.selectPage")
-		if g.continuous {
-			selectAll = i18n.Shared(lang, "desktop.science.grid.scroll.selectAll")
-		}
-		if menu.Item(selectAll).Icon(icons.SquareDashedMousePointer).Keys(ui.Primary, "a").Disabled(g.slice.on || g.Len() == 0).Clicked() {
-			g.selectPage()
-			g.focusLoadedRow(c.Canvas(), max(g.currentRow(), 0))
-		}
+		a.gridSelectPageAction(c, menu, g)
 
 		menu.Separator()
 		a.gridToolbarOverflow(menu, g, paneWidth)
 		a.gridRefreshChoice(menu, g)
-		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.fit")).Icon(icons.ArrowLeftRight).Disabled(len(g.page.Columns) == 0).Clicked() {
-			g.widths = nil
-			g.measured = false
-		}
-		if g.hasColumnLabels() {
-			menu.Sub(i18n.Shared(lang, "desktop.science.grid.headers"), func(sub *ui.MenuItems) {
-				sub.WidthRange(164, 248)
-				mode := g.headerMode()
-				if sub.Item(i18n.Shared(lang, "desktop.science.grid.headerNames")).Chosen(mode == gridHeaderNames).Clicked() {
-					g.setHeaderMode(gridHeaderNames)
-				}
-				if sub.Item(i18n.Shared(lang, "desktop.science.grid.headerLabels")).Chosen(mode == gridHeaderLabels).Clicked() {
-					g.setHeaderMode(gridHeaderLabels)
-				}
-				if sub.Item(i18n.Shared(lang, "desktop.science.grid.headerBoth")).Chosen(mode == gridHeaderBoth).Clicked() {
-					g.setHeaderMode(gridHeaderBoth)
-				}
-			}).Icon(icons.Tag)
-		}
-		hasRowNames := len(g.page.RowNames) > 0
-		if hasRowNames && menu.Item(i18n.Shared(lang, "desktop.science.grid.showRowNames")).Checked(!g.hideRowNames).Toggled() {
-			g.hideRowNames = !g.hideRowNames
-			g.measured = false
-			g.previews = make([][]string, g.Len())
-		}
-		if menu.Item(i18n.Shared(lang, "desktop.science.grid.whitespace.show")).Checked(g.markWhitespace).Toggled() {
-			g.showGridWhitespace(!g.markWhitespace)
-		}
-		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.spacious")).Checked(g.wideRows).Toggled() {
-			g.wideRows = !g.wideRows
-		}
+		a.gridDisplayActions(menu, g)
 
 		menu.Separator()
 		if selected {
@@ -430,7 +447,7 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid, paneWidth float32) {
 		pending := g.export.pending != nil || g.export.result != nil
 		menu.Sub(i18n.Shared(lang, "desktop.science.grid.analysis.exportOptions"), func(sub *ui.MenuItems) {
 			sub.WidthRange(min(width, 240), width)
-			if hasRowNames && sub.Item(i18n.Shared(lang, "desktop.science.grid.includeRowNames")).Checked(g.export.includeRowNames).Disabled(pending).Toggled() {
+			if len(g.page.RowNames) > 0 && sub.Item(i18n.Shared(lang, "desktop.science.grid.includeRowNames")).Checked(g.export.includeRowNames).Disabled(pending).Toggled() {
 				g.export.includeRowNames = !g.export.includeRowNames
 			}
 			if sub.Item(i18n.Shared(lang, "desktop.scienceGrid.omitHeaders")).Checked(g.export.omitHeaders).Disabled(pending).Toggled() {
