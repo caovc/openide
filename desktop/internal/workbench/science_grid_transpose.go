@@ -9,12 +9,11 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
-// A swapped view is one short rectangle of cells already on this page.
-// Twelve keeps the fixed grid small. A larger selection is refused here,
-// and nothing outside the loaded page is requested.
+// A transposed source row becomes a preview column. Bound both axes
+// before allocating, up to one 25,000-cell block already in memory.
 const (
-	gridTransposeMaxSelectedRows = 12
-	gridTransposeMaxSelectedCols = 12
+	gridTransposeMaxSelectedRows = 500
+	gridTransposeMaxSelectedCols = 50
 )
 
 type gridTransposeNotice uint8
@@ -69,7 +68,7 @@ func (g *scienceGrid) toggleTranspose() {
 
 // captureTranspose reads only the current loaded rectangle. A row selection
 // without a column span, a selection with holes, or a rectangle past the
-// short-view limit does not start a table read.
+// local preview limit does not start a table read.
 func (g *scienceGrid) captureTranspose() gridTranspose {
 	if g.cells.anchorColumn <= 0 || g.selected.Len() == 0 || !g.contiguousCellRows() {
 		return gridTranspose{notice: gridTransposeNoticeNeedRange}

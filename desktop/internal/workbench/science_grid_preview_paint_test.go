@@ -56,7 +56,8 @@ func BenchmarkScienceGridPreviewPaint(b *testing.B) {
 		name       string
 		rows, cols int
 		swap       bool
-	}{{"slice-100x6", 100, 6, false}, {"slice-1500x30", 1500, 30, false}, {"transpose-12x12", 12, 12, true}} {
+	}{{"slice-100x6", 100, 6, false}, {"slice-1500x30", 1500, 30, false}, {"transpose-12x12", 12, 12, true},
+		{"transpose-100x30", 100, 30, true}, {"transpose-500x50", 500, 50, true}} {
 		b.Run(tc.name, func(b *testing.B) {
 			f := gridPreviewFixture(tc.rows, tc.cols, i18n.English, false)
 			g := &f.tab.grid
@@ -86,6 +87,39 @@ func BenchmarkScienceGridPreviewPaint(b *testing.B) {
 			}
 			if len(f.sent) != 0 || !g.slice.on && !g.transpose.on {
 				b.Fatal("preview replaced the accepted table")
+			}
+		})
+	}
+}
+
+func BenchmarkScienceGridTransposeFirstPaint(b *testing.B) {
+	for _, tc := range []struct {
+		name       string
+		rows, cols int
+	}{{"12x12", 12, 12}, {"100x30", 100, 30}, {"500x50", 500, 50}} {
+		b.Run(tc.name, func(b *testing.B) {
+			f := gridPreviewFixture(tc.rows, tc.cols, i18n.English, false)
+			g := &f.tab.grid
+			g.startCells(0, 1, false)
+			g.extendCells(tc.rows-1, tc.cols)
+			g.toggleTranspose()
+			d, err := app.NewDriver(ui.Configure(f.page, app.Config{Width: 960, Height: 610}), nil)
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.Cleanup(d.Close)
+			if err := d.Pump(); err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				g.transpose.view = nil
+				if err := d.Paint(); err != nil {
+					b.Fatal(err)
+				}
+			}
+			if len(f.sent) != 0 || g.transpose.view == nil || len(g.transpose.view.columns) != tc.rows+1 {
+				b.Fatal("wrong local swap")
 			}
 		})
 	}

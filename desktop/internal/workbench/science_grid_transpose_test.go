@@ -15,7 +15,7 @@ import (
 
 // A loaded rectangle swaps axes: row names become titles, an unnamed row
 // uses its absolute number, and copy follows that direction with the loaded
-// range. The East query, the filter, total 100 and an empty source total
+// range. The East query, the filter, total 1000 and an empty source total
 // stay, and the grid does not ask for the other rows or columns. A selection
 // of every loaded row, or one past the short-view limit, is refused.
 func TestScienceGridTransposeLoadedSelection(t *testing.T) {
@@ -62,7 +62,7 @@ func TestScienceGridTransposeLoadedSelection(t *testing.T) {
 		cities[i] = "r" + strconv.Itoa(i)
 		scores[i] = "s" + strconv.Itoa(i)
 	}
-	cities[loaded-1], scores[loaded-1] = "only-local-13", "tail"
+	cities[loaded-1], scores[loaded-1] = "outside-limit", "tail"
 	rows := make([][]*string, loaded)
 	for i := range rows {
 		rows[i] = []*string{&cities[i], nil}
@@ -71,7 +71,7 @@ func TestScienceGridTransposeLoadedSelection(t *testing.T) {
 		}
 	}
 	page := &datasession.Table{
-		Name: "jb", Total: 100, TotalColumns: 65, Offset: 4, ColumnOffset: 30,
+		Name: "jb", Total: 1000, TotalColumns: 65, Offset: 4, ColumnOffset: 30,
 		Columns: []datasession.Column{
 			{Name: "city", Type: "character"},
 			{Name: "score", Type: "numeric"},
@@ -149,13 +149,13 @@ func TestScienceGridTransposeLoadedSelection(t *testing.T) {
 		t.Helper()
 		digits, formatted := g.digitFormat(2)
 		if g.page != page || g.request.Query != "East" || g.request.SortColumn != 2 || !g.request.Descending ||
-			g.request.Offset != 4 || g.request.ColumnOffset != 30 || g.page.Total != 100 || g.page.TotalColumns != 65 ||
+			g.request.Offset != 4 || g.request.ColumnOffset != 30 || g.page.Total != 1000 || g.page.TotalColumns != 65 ||
 			g.page.SourceTotal != nil || len(sent) != 0 || g.pinIndex(1) < 0 || !slices.Equal(g.keptColumns, []int{31, 32}) ||
 			len(g.request.Filters) != 1 || g.request.Filters[0].Column != 31 || g.request.Filters[0].Op != "eq" ||
 			g.request.Filters[0].Value != "A" || !formatted || digits != 2 || g.Cell(2, 2) != "1.23" ||
 			g.raw(0, 1) == nil || *g.raw(0, 1) != "Nanjing" || g.raw(1, 1) == nil || *g.raw(1, 1) != "NA" ||
 			g.raw(1, 2) != nil || g.raw(2, 2) == nil || *g.raw(2, 2) != "1.231" ||
-			g.raw(loaded-1, 1) == nil || *g.raw(loaded-1, 1) != "only-local-13" {
+			g.raw(loaded-1, 1) == nil || *g.raw(loaded-1, 1) != "outside-limit" {
 			t.Fatalf("transpose rewrote the page: query %q sort %d total %d source %v sent %d digits %d cell %q",
 				g.request.Query, g.request.SortColumn, g.page.Total, g.page.SourceTotal, len(sent), digits, g.Cell(2, 2))
 		}
@@ -191,7 +191,7 @@ func TestScienceGridTransposeLoadedSelection(t *testing.T) {
 		t.Fatalf("swapped copy =\n%q\nwant\n%q\n(%v)", got, swapped, err)
 	}
 	text := rendered()
-	unknown := i18n.SharedFormat(i18n.English, "desktop.science.grid.unknownCount", map[string]string{"count": "100"})
+	unknown := i18n.SharedFormat(i18n.English, "desktop.science.grid.unknownCount", map[string]string{"count": "1000"})
 	if !strings.Contains(text, enRange) || !strings.Contains(text, unknown) {
 		t.Fatalf("range and source total were not both shown:\n%s", text)
 	}
@@ -200,7 +200,7 @@ func TestScienceGridTransposeLoadedSelection(t *testing.T) {
 			t.Fatalf("swapped view missing %q\n%s", value, text)
 		}
 	}
-	if strings.Contains(text, "only-local-13") || strings.Contains(text, "\nr3\n") || strings.Contains(got, "1.23\n") {
+	if strings.Contains(text, "outside-limit") || strings.Contains(text, "\nr3\n") || strings.Contains(got, "1.23\n") {
 		t.Fatalf("swapped view pulled another row or the decimal preview:\n%s\ncopy %q", text, got)
 	}
 	openActions()
@@ -228,11 +228,11 @@ func TestScienceGridTransposeLoadedSelection(t *testing.T) {
 	paint()
 	sameQuery()
 	limitRange := i18n.SharedFormat(i18n.English, "desktop.science.grid.transpose.range", map[string]string{
-		"rows": "5–16", "columns": "31–32",
+		"rows": "5–504", "columns": "31–32",
 	})
 	got, err = g.selectionTSV()
 	if err != nil || !g.transpose.on || len(g.transpose.headers) != gridTransposeMaxSelectedRows ||
-		!strings.HasPrefix(got, limitRange+"\n") || strings.Contains(got, "only-local-13") ||
+		!strings.HasPrefix(got, limitRange+"\n") || strings.Contains(got, "outside-limit") ||
 		strings.Contains(limitRange, "100") || strings.Contains(limitRange, "65") || !strings.Contains(rendered(), limitRange) {
 		t.Fatalf("limit rectangle: on %v headers %d copy %q err %v", g.transpose.on, len(g.transpose.headers), got, err)
 	}
@@ -250,7 +250,7 @@ func TestScienceGridTransposeLoadedSelection(t *testing.T) {
 	got, err = g.selectionTSV()
 	if err != nil || g.transpose.on || g.transpose.notice != gridTransposeNoticeTooLarge ||
 		!strings.Contains(rendered(), largeEN) || strings.Contains(got, "Loaded selection") ||
-		!strings.HasPrefix(got, "Nanjing\t1006\n") || !strings.HasSuffix(got, "only-local-13\ttail") ||
+		!strings.HasPrefix(got, "Nanjing\t1006\n") || !strings.HasSuffix(got, "outside-limit\ttail") ||
 		strings.Contains(got, "case-02") {
 		t.Fatalf("oversized selection swapped or requested rows: on %v notice %v copy %q (%v)\n%s",
 			g.transpose.on, g.transpose.notice, got, err, rendered())
@@ -265,7 +265,7 @@ func TestScienceGridTransposeLoadedSelection(t *testing.T) {
 	other := *page
 	other.Name = "jb-next"
 	g.accept(&other, g.request, i18n.English)
-	if g.transpose.on || g.page == page || g.page.Name != "jb-next" || len(sent) != 0 || g.page.SourceTotal != nil || g.page.Total != 100 {
+	if g.transpose.on || g.page == page || g.page.Name != "jb-next" || len(sent) != 0 || g.page.SourceTotal != nil || g.page.Total != 1000 {
 		t.Fatalf("a new table kept the swapped axes: on %v name %q sent %d", g.transpose.on, g.page.Name, len(sent))
 	}
 }
