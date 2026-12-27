@@ -45,15 +45,20 @@ func (w Window) valid() bool {
 }
 
 // Expression is an explicit DAP watch. The name is a string, never R source.
-// All helper lookups run outside the frame in a private, base-only environment.
+// evalq with NULL for both envir and enclos builds the closure in baseenv().
+// Calling it from the selected frame captures that exact caller. The initial
+// :: still uses lexical lookup: DAP cannot rule out a mask in an enclosing
+// environment. Only issue this expression for an explicit user action.
 func (w Window) Expression() string {
 	if !w.valid() {
 		return ""
 	}
-	return `base::eval(base::quote(tryCatch({
+	return `base::evalq(function(n, firstRow, firstColumn) {
+e <- parent.frame()
+tryCatch({
 ` + inspection + `
-},error=function(err) if (identical(conditionMessage(err),"size")) "ODF1:size" else "ODF1:type")),base::list(e=base::environment(),n=` +
-		strconv.Quote(w.Name) + ",firstRow=" + strconv.Itoa(w.Row+1) + "L,firstColumn=" + strconv.Itoa(w.Column+1) + "L),base::baseenv())"
+}, error=function(err) if (identical(conditionMessage(err),"size")) "ODF1:size" else "ODF1:type")
+}, NULL, NULL)(` + strconv.Quote(w.Name) + "," + strconv.Itoa(w.Row+1) + "L," + strconv.Itoa(w.Column+1) + "L)"
 }
 
 func unpack(s string) (string, bool) {

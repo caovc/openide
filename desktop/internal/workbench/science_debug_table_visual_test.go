@@ -26,6 +26,7 @@ inspect <- function() {
   attr(samples$site,"label") <- "研究中心"
   row.names(samples) <- sprintf("case-%03d",1:67)
   samples[paste0("x",7:13)] <- list(seq_len(67))
+  bytes <- matrix(as.raw(1:2), 1L, 2L)
   browser()
   stopifnot(samples$id[1] == 1L)
 }
@@ -48,26 +49,8 @@ cat("global=", samples$id, "\n", sep="")
 	if !a.debugScienceFile(p, doc) {
 		t.Fatal("R debug launch failed")
 	}
-	var binding *debugVarNode
-	wait("samples in paused locals", func() bool {
-		if !d.hasLocalFrame() || d.vars.source != nil {
-			return false
-		}
-		for _, n := range d.localBindings {
-			if n.name == "samples" && h.showsControl(debugVariableLabel(n)) {
-				binding = n
-				return true
-			}
-		}
-		return false
-	})
+	wait("the paused watch field", func() bool { return d.hasLocalFrame() && h.showsControl(debugEvaluateLabel(a)) })
 	d.watch.input = "draft"
-	// The suspended debugger still has an event reader. Wait for UI
-	// changes, never for the whole project to stop receiving events.
-	at := center(h.pageHit(debugVariableLabel(binding)).Bounds)
-	if err := h.driver.ClickButton(at.X, at.Y, gfx.PointerButtonSecondary); err != nil {
-		t.Fatal(err)
-	}
 	click := func(label string) {
 		t.Helper()
 		wait("the action "+label, func() bool { return h.showsControl(label) })
@@ -76,7 +59,30 @@ cat("global=", samples$id, "\n", sep="")
 			t.Fatal(err)
 		}
 	}
-	click(h.shared("desktop.science.debug.table.action"))
+	openTable := func(name string) {
+		t.Helper()
+		var binding *debugVarNode
+		wait(name+" in paused locals", func() bool {
+			if !d.hasLocalFrame() || d.vars.source != nil {
+				return false
+			}
+			for _, n := range d.localBindings {
+				if n.name == name && h.showsControl(debugVariableLabel(n)) {
+					binding = n
+					return true
+				}
+			}
+			return false
+		})
+		// The suspended debugger still has an event reader. Wait for UI
+		// changes, never for the whole project to stop receiving events.
+		at := center(h.pageHit(debugVariableLabel(binding)).Bounds)
+		if err := h.driver.ClickButton(at.X, at.Y, gfx.PointerButtonSecondary); err != nil {
+			t.Fatal(err)
+		}
+
+		click(h.shared("desktop.science.debug.table.action"))
+	}
 	waitPage := func(row, column int) {
 		t.Helper()
 		wait("a complete paused table window", func() bool {
@@ -85,6 +91,16 @@ cat("global=", samples$id, "\n", sep="")
 				table.grid.page.ColumnOffset == column && h.shows(table.title)
 		})
 	}
+	openTable("bytes")
+	waitPage(0, 0)
+	raw := d.vars.table.grid.page
+	if raw.Total != 1 || raw.TotalColumns != 2 || raw.Columns[0].Type != "raw" ||
+		*raw.Rows[0][0] != "01" || *raw.Rows[0][1] != "02" {
+		t.Fatal("lost raw matrix dimensions or byte values")
+	}
+	h.key(gfx.KeyEscape)
+	wait("the table dialog to close", func() bool { return d.vars.table == nil })
+	openTable("samples")
 	waitPage(0, 0)
 	table := d.vars.table
 	first := table.grid.page
@@ -130,7 +146,7 @@ cat("global=", samples$id, "\n", sep="")
 	last := table.grid.page
 	if last.Columns[0].Name != "x13" || *last.Rows[16][0] != "67" || last.RowNames[16] != "case-067" ||
 		len(d.watch.entries) != 0 || d.watch.input != "draft" || d.watch.evaluated != nil || p.science.client != nil {
-		t.Fatal("paging leaked into the global session or the watch panel")
+		t.Fatalf("paging changed the preview or watch. column=%s last=%v name=%q entries=%d draft=%q evaluated=%t client=%t", last.Columns[0].Name, *last.Rows[16][0], last.RowNames[16], len(d.watch.entries), d.watch.input, d.watch.evaluated != nil, p.science.client != nil)
 	}
 	a.continueDebug(p)
 	wait("retiring the preview on resume", func() bool { return d.activeSession() == nil && d.vars.table == nil })

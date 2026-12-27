@@ -32,7 +32,10 @@ func (d *debugState) canViewRTable(node *debugVarNode) bool {
 	}
 	switch strings.Trim(node.typeName, "<> ") {
 	case "data.frame", "tbl_df", "data.table", "matrix":
-	case "integer", "double", "numeric", "logical", "character", "complex", "raw":
+	case "raw":
+		// Ark shows <raw> for both a raw matrix and an ordinary raw
+		// vector. Only the requested inspection can tell them apart.
+	case "integer", "double", "numeric", "logical", "character", "complex":
 		// Ark advertises ordinary matrices as atomic vectors without
 		// dimensions. The reply, not an inferred shape, controls rendering.
 		if !strings.Contains(node.value, ", ") {

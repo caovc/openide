@@ -159,3 +159,46 @@ inspect <- function() {
 		}
 	}
 }
+
+// Ark evaluates source in the selected frame. Keep all helper calls inside
+// the base closure and measure the remaining namespace lookup independently.
+func TestRFrameInspectionLexicalParent(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("set OPENIDE_TEST_R=1 to run R")
+	}
+	query := Window{Name: "samples"}.Expression()
+	code := `
+samples <- data.frame(id=99L)
+hits <- 0L
+ns <- get("::",envir=baseenv())
+namespace <- function() { hits <<- hits + 1L; ns }
+poison <- function() stop("unexpected helper lookup")
+outer <- function() {
+  samples <- data.frame(id=22L)
+  value <- data.frame(id=11L)
+  child <- function() {
+    samples <- value
+    ` + query + `
+  }
+  here <- environment()
+  makeActiveBinding("::", namespace, here)
+  for (name in c(":::", "get", "exists", "parent.frame", "eval", "evalq", "baseenv",
+                 "list", "environment", "function", "(")) makeActiveBinding(name, poison, here)
+  child()
+}
+result <- outer()
+stopifnot(hits <= 1L, identical(result, "ODF1:1:1:1:1:1:1:0:6964::integer:3131:END"),
+          identical(samples$id,99L))
+`
+	script := filepath.Join(t.TempDir(), "lexical.R")
+	if err := os.WriteFile(script, []byte(code), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "Rscript", "--vanilla", script)
+	cmd.WaitDelay = 2 * time.Second
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v %.1000s", err, out)
+	}
+}

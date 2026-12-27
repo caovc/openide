@@ -40,6 +40,10 @@ func TestDebugRTableLocalIdentity(t *testing.T) {
 			t.Fatalf("offered %s", typ)
 		}
 	}
+	local.typeName, local.value = "<raw>", "<raw>"
+	if !d.canViewRTable(local) {
+		t.Fatal("Ark omits dimensions and raw elements from its summary")
+	}
 	local.typeName = "<tbl_df>"
 	scope.nodes = append(scope.nodes, local)
 	if d.canViewRTable(local) {
@@ -113,5 +117,18 @@ func TestDebugRTableFrameReset(t *testing.T) {
 	deliverInspection(h, p, op, core.DebugOperationResult{Kind: "evaluate", Variable: &core.DebugVariable{Value: `"ODF1:binding"`}})
 	if old.open || len(p.debug.vars.pending) > 0 || p.debug.vars.table != nil {
 		t.Fatal("view survived selection change")
+	}
+}
+
+func TestDebugRTableRejectsVisibleNamespaceMask(t *testing.T) {
+	h, p, k, local := debugTableFixture(t)
+	d := &p.debug
+	open := h.app.openDebugRTable(p, local)
+	scope := d.vars.scopes[0].container
+	scope.nodes = append(scope.nodes, &debugVarNode{name: "::", typeName: "<active binding>", depth: 1, parentRef: scope.ref})
+	open()
+	h.settle()
+	if d.canViewRTable(local) || d.vars.table != nil || len(k.inspections) > 0 {
+		t.Fatal("a newly visible namespace mask reached the inspection")
 	}
 }
