@@ -42,7 +42,8 @@ func TestScienceGridFindManualColumns(t *testing.T) {
 		analysisClick(t, d, previous)
 		accept(25)
 		if g.find.outside == nil || g.find.startColumn != 0 || g.find.total != 0 || g.selected.Len() != 0 || g.find.pending || g.find.startMark != "#33" ||
-			g.find.count != i18n.Shared(lang, "desktop.science.grid.find.paused") || !strings.Contains(g.find.startScope, "33") {
+			g.find.count != i18n.Shared(lang, "desktop.science.grid.find.paused") || !strings.Contains(g.find.startScope, "33") ||
+			strings.Contains(g.find.startScope, "region") || !strings.Contains(g.find.startHint, "region") {
 			t.Fatal("same-name field or previous matches survived outside the original column")
 		}
 		analysisClick(t, d, g.columnJump.label)
@@ -143,6 +144,29 @@ func TestScienceGridFindManualColumnGuards(t *testing.T) {
 				t.Fatal("carried Find into an unrelated page")
 			}
 		})
+	}
+}
+
+func TestScienceGridFindSameColumnJump(t *testing.T) {
+	for _, continuous := range []bool{false, true} {
+		f := pageFindFixture(i18n.English, false)
+		g := &f.tab.grid
+		g.setContinuous(false)
+		d := f.driver(t)
+		startPageFind(t, f, d)
+		g.setContinuous(continuous)
+		analysisPaint(t, d)
+		search, original := g.find.gridFindSession, g.page
+		analysisClick(t, d, g.columnJump.label)
+		if err := d.Type("31"); err != nil {
+			t.Fatal(err)
+		}
+		recordSearchKey(t, d, gfx.KeyEnter)
+		analysisPaint(t, d)
+		if len(f.sent) != 0 || g.columnJump.open || g.page != original || !g.find.open || g.find.gridFindSession != search || g.find.total != 4 ||
+			g.find.turn.token != 0 || g.find.field.Text() != "E.st" || g.active != 3 || g.currentRow() != 0 {
+			t.Fatalf("same first column disturbed search (continuous=%v, requests=%d)", continuous, len(f.sent))
+		}
 	}
 }
 

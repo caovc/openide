@@ -157,11 +157,14 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 				color = a.colors.Warning
 			}
 			status := ui.Text(c, f.count).Color(color).FontSize(a.theme.Metrics.FontSizeS).MinWidth(0).MaxWidth(108).Shrink(1).Ellipsis().EllipsisTooltip(true)
-			if f.outside != nil && f.options.columnOnly && c.AtLeast(ui.Width(160)) {
-				// Let the long field name give way before the pause notice.
-				status.Shrink(0)
+			description := scope()
+			if f.outside != nil && f.options.columnOnly {
+				description = f.startHint
+				if c.AtLeast(ui.Width(160)) {
+					status.Shrink(0)
+				}
 			}
-			status.HitWith(ui.ID(c.Part("result-count")), f.count, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Live: gfx.LivePolite, Value: f.location, Description: scope()})
+			status.HitWith(ui.ID(c.Part("result-count")), f.count, gfx.HitOptions{Role: gfx.RoleStatus, SkipFocus: true, Live: gfx.LivePolite, Value: f.location, Description: description})
 		}
 		controls := func() {
 			if f.location == "" || c.AtLeast(ui.Width(820)) {

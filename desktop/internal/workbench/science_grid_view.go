@@ -358,6 +358,11 @@ func (a *App) scienceGridPager(c ui.C, g *scienceGrid, columns, busy bool, send 
 	// a new query nor page arrows. Leave manual-page navigation unchanged.
 	localJump := g.continuous && !columns && offset == 0 && count == total && count > 1
 	change := func(start int) {
+		// Jumping to the same first column is not a refresh. Keep the
+		// active match and its anchor instead of replacing the page.
+		if columns && start == offset && g.find.open {
+			return
+		}
 		if localJump {
 			// The frozen row is already visible above the scrolling body.
 			if slot := g.tableSlot(start); slot >= 0 {

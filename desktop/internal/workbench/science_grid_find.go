@@ -351,7 +351,7 @@ func (f *gridFindSession) labels(lang i18n.Language) {
 			f.startScope = i18n.SharedFormat(lang, "desktop.science.grid.find.startScope", map[string]string{"column": strconv.Itoa(number)})
 			if f.outside != nil {
 				f.startHint = i18n.SharedFormat(lang, "desktop.science.grid.find.outside", map[string]string{"column": strconv.Itoa(number), "field": name})
-				f.startScope = f.startHint
+				f.startScope = i18n.SharedFormat(lang, "desktop.science.grid.find.outsideScope", map[string]string{"column": strconv.Itoa(number)})
 			}
 		} else {
 			f.startHint = i18n.Shared(lang, "desktop.science.grid.find.noColumn")
