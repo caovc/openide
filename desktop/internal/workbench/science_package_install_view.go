@@ -37,6 +37,7 @@ func (a *App) scienceInstallDialog(c ui.C, p *project) {
 	repos, sourceErr := a.settings.Science.Repositories()
 	panels.confirming = true
 	var accepted datasession.Request
+	var choice scienceInstallChoice
 	var count int
 	openSettings := false
 	ui.Modal(c, &panels.confirming, title, ui.ModalSpec{Description: i18n.Shared(lang, "desktop.science.install.prompt"), Width: 508}, func() {
@@ -124,8 +125,9 @@ func (a *App) scienceInstallDialog(c ui.C, p *project) {
 		if count > 1 {
 			action = i18n.SharedFormat(lang, "desktop.science.install.installMany", map[string]string{"count": strconv.Itoa(count)})
 		}
-		if ui.Button(c, action).Disabled(s.busy || sourceErr != nil || count == 0).Clicked() {
-			accepted, _ = scienceInstallRequest(v.input.Text(), repos)
+		choice = v.choice(p, repos, !s.busy && sourceErr == nil && count > 0)
+		if ui.Button(c.KeyInt(int(choice.id&0x7fffffff)), action).Disabled(!choice.enabled).Clicked() {
+			accepted, _ = scienceInstallRequest(choice.input, choice.repositories)
 		}
 	})
 	if !panels.confirming || openSettings || accepted.Op != "" {
@@ -135,7 +137,12 @@ func (a *App) scienceInstallDialog(c ui.C, p *project) {
 		if openSettings {
 			c.After(func() { a.openRSettings(surfaceButton) })
 		} else if accepted.Op != "" {
-			c.After(func() { a.sendScience(p, accepted) })
+			c.After(func() {
+				current, err := a.settings.Science.Repositories()
+				if a.project == p && !a.closingProject && err == nil && !s.busy && choice.matches(p, v.input.Text(), current, true) {
+					a.sendScience(p, accepted)
+				}
+			})
 		}
 	}
 }

@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"strings"
+	"sync/atomic"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
@@ -12,6 +13,19 @@ import (
 	"github.com/vivaui/viva/ui/textview"
 )
 
+// Viva keeps rows by numeric identity, even when a List is rebuilt. Give
+// each immutable result its own range, and keep those IDs while filtering.
+// Never use names, library paths or repository URLs as control IDs.
+var scienceRowSequence atomic.Uint32
+
+func scienceRowKeys(n int) uint32 {
+	return scienceRowSequence.Add(uint32(n)+1) - uint32(n)
+}
+
+func scienceRowKey(first uint32, index int) int {
+	return int((first + uint32(index)) & 0x7fffffff)
+}
+
 // A session response replaces the immutable snapshot. Filtering builds an
 // index into it only when the snapshot or the query changes. A list row keeps
 // its original key while the user narrows the results.
@@ -20,6 +34,7 @@ type scienceCatalog[T any] struct {
 	query, applied string
 	onlyTables     bool
 	snapshot       []T
+	rowBase        uint32
 	indices        []int
 }
 
@@ -27,6 +42,9 @@ func (v *scienceCatalog[T]) filter(items []T, tables bool, match func(T, string)
 	same := len(v.snapshot) == len(items) && (len(items) == 0 || &v.snapshot[0] == &items[0])
 	if same && v.query == v.applied && tables == v.onlyTables {
 		return false
+	}
+	if !same {
+		v.rowBase = scienceRowKeys(len(items))
 	}
 	v.list.Select(-1)
 	v.list.ScrollTo(0, ui.ListStart)
@@ -38,7 +56,7 @@ func (v *scienceCatalog[T]) filter(items []T, tables bool, match func(T, string)
 			v.indices = append(v.indices, i)
 		}
 	}
-	v.list.Key = func(i int) int { return v.indices[i] }
+	v.list.Key = func(i int) int { return scienceRowKey(v.rowBase, v.indices[i]) }
 	return true
 }
 

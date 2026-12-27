@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/cranindex"
@@ -102,6 +103,77 @@ func prepareSciencePackageInstall(t *testing.T, h *harness) *sciencePackageInsta
 		t.Fatalf("typed %q, matches %d", v.input.Text(), len(v.matches))
 	}
 	return v
+}
+
+func TestSciencePackageInstallPress(t *testing.T) {
+	h, s := scienceConsoleHarness(t)
+	v := prepareSciencePackageInstall(t, h)
+	hold := func(label string, change func()) {
+		t.Helper()
+		at := center(h.popupHit(label))
+		if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+			t.Fatal(err)
+		}
+		change()
+		h.redraw()
+		h.settleChain()
+		if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+			t.Fatal(err)
+		}
+		h.settleChain()
+		if s.panels.pending.Op != "install" || s.client != nil || s.busy {
+			t.Fatal("an edited or redirected confirmation launched an installation")
+		}
+	}
+	hold("ggplot2", func() {
+		index := *v.index
+		index.entries = slices.Clone(v.index.entries)
+		index.entries[v.matches[1]].Name = "ggOther"
+		v.index = &index
+	})
+	if v.input.Text() != "tidyr, gg" {
+		t.Fatalf("held suggestion became %q", v.input.Text())
+	}
+	accept := h.format("desktop.science.install.installMany", map[string]string{"count": "2"})
+	hold(accept, func() { v.input.SetText("tidyr, dplyr") })
+	hold(accept, func() { h.app.settings.Science.CRANMirror = "https://other.example" })
+	hold(accept, func() { s.rGeneration++ })
+	if v.input.Text() != "tidyr, dplyr" {
+		t.Fatal("batch draft lost")
+	}
+	h.key(gfx.KeyEscape)
+	h.settleChain()
+}
+
+func TestSciencePackageCatalogPress(t *testing.T) {
+	h, s := scienceConsoleHarness(t)
+	prepareSciencePackageUpdates(t, h)
+	find := func() gfx.Hit { return h.pageHit(h.shared("desktop.science.panels.remove")) }
+	before := find()
+	at := center(before.Bounds)
+	if err := h.driver.Press(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	s.packages = slices.Clone(s.packages)
+	for i := range s.packages {
+		s.packages[i].Name = "new" + s.packages[i].Name
+	}
+	h.redraw()
+	if find().ID == before.ID {
+		t.Fatal("row action has the same ID on a new package snapshot")
+	}
+	if err := h.driver.Release(at.X, at.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatal(err)
+	}
+	h.settleChain()
+	if s.panels.pending.Op != "" || s.client != nil || s.busy {
+		t.Fatal("a different package accepted the old action")
+	}
+	h.click(center(find().Bounds))
+	if s.panels.pending.Op != "remove" || !strings.HasPrefix(s.panels.pending.Name, "new") {
+		t.Fatal("fresh click did not target current row")
+	}
+	h.key(gfx.KeyEscape)
 }
 
 func TestSciencePackageInstallDialog(t *testing.T) {

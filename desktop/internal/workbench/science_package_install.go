@@ -41,10 +41,35 @@ type sciencePackageInstaller struct {
 	input        ui.Field
 	list         ui.ListState
 	filtered     *sciencePackageIndex
+	rowBase      uint32
+	confirm      scienceInstallChoice
 	applied      string
 	matches      []int
 	installed    map[string]bool
 	sources      *sciencePackageSourceDialog
+}
+
+// A confirmation belongs to the exact batch, destination and session
+// presented to the user, including a change while a mouse button is down.
+type scienceInstallChoice struct {
+	id                uint32
+	client            *datasession.Client
+	generation, trust uint64
+	input             string
+	repositories      []string
+	enabled           bool
+}
+
+func (b *scienceInstallChoice) matches(p *project, input string, repos []string, enabled bool) bool {
+	return b.id != 0 && b.client == p.science.client && b.generation == p.science.rGeneration && b.trust == p.trust.revision && b.enabled == enabled && b.input == input && slices.Equal(b.repositories, repos)
+}
+
+func (v *sciencePackageInstaller) choice(p *project, repos []string, enabled bool) scienceInstallChoice {
+	input := v.input.Text()
+	if !v.confirm.matches(p, input, repos, enabled) {
+		v.confirm = scienceInstallChoice{id: scienceRowKeys(1), client: p.science.client, generation: p.science.rGeneration, trust: p.trust.revision, input: input, repositories: slices.Clone(repos), enabled: enabled}
+	}
+	return v.confirm
 }
 
 func packageSeparators(r rune) bool {
@@ -95,6 +120,7 @@ func scienceIndexSources(repos []string) []string {
 }
 
 func (v *sciencePackageInstaller) stop() {
+	v.confirm = scienceInstallChoice{}
 	v.ticket = nil
 	if v.cancel != nil {
 		v.cancel()
@@ -202,7 +228,7 @@ func (a *App) startSciencePackageInstall(p *project, draft string) {
 	}
 	v.filtered, v.applied, v.matches = nil, "", nil
 	v.list = ui.ListState{}
-	v.list.Key = func(i int) int { return v.matches[i] }
+	v.list.Key = func(i int) int { return scienceRowKey(v.rowBase, v.matches[i]) }
 	v.list.Name = func(i int) string {
 		if v.index == nil || i < 0 || i >= len(v.matches) {
 			return ""
@@ -228,6 +254,9 @@ func (v *sciencePackageInstaller) filter() {
 	input := v.input.Text()
 	if v.filtered == v.index && v.applied == input && (v.index != nil || len(v.matches) == 0) {
 		return
+	}
+	if v.filtered != v.index && v.index != nil {
+		v.rowBase = scienceRowKeys(len(v.index.entries))
 	}
 	v.filtered, v.applied = v.index, input
 	v.matches = v.matches[:0]
