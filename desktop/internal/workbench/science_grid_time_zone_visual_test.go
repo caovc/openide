@@ -79,12 +79,16 @@ func TestVisualScienceGridTimeZonePicker(t *testing.T) {
 		{"narrow-zh", i18n.Chinese, 340, 456, false},
 		{"duration-en", i18n.English, 900, 620, true},
 		{"duration-zh", i18n.Chinese, 340, 456, true},
+		{"long-en", i18n.English, 320, 540, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			value, other := "2024-11-03 01:30:00", "2024-11-03 01:15:00"
 			var f *analysisGrid
 			if tc.duration {
 				value, other = "-1489:46:52.645053864", "-1489:46:52.645053863"
+				if tc.name == "long-en" {
+					value, other = "-1000000:00:00.123456789", "-1000000:00:00.123456788"
+				}
 				table := &datasession.Table{Name: "scores", Total: 1, TotalColumns: 1, QueryVersion: 1,
 					Columns: []datasession.Column{{Name: "elapsed", Type: "hms", Storage: "double", Format: "TIME"}},
 					Rows:    [][]*string{{new("00:00:00")}}}
@@ -111,6 +115,12 @@ func TestVisualScienceGridTimeZonePicker(t *testing.T) {
 				}
 			}
 			shot("filter")
+			if !timePickerRendered(d, i18n.Shared(tc.lang, "desktop.scienceQuery.scope")) {
+				t.Fatal("truncated query scope")
+			}
+			if tc.duration && !timePickerRendered(d, "1 elapsed") {
+				t.Fatal("truncated duration column")
+			}
 			if !timePickerRendered(d, value) {
 				t.Fatal("single value lost precision")
 			}

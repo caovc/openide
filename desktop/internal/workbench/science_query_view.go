@@ -11,6 +11,9 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
+// At this width two selectors and the condition actions no longer fit side by side.
+func compactQueryRules(c ui.C) bool { return c.Bounds().Width < 420 }
+
 func scienceQuerySize() ui.ModalSpec { return ui.ModalSpec{Width: 688, Height: 492} }
 
 func (a *App) scienceQueryDialog(c ui.C, g *scienceGrid, title string, busy bool, send func(datasession.Request)) {
@@ -23,8 +26,15 @@ func (a *App) scienceQueryDialog(c ui.C, g *scienceGrid, title string, busy bool
 	columnLabel := func(n int) string { return q.columnName(lang, n) }
 	ui.Modal(c, &q.open, title, scienceQuerySize(), func() {
 		ui.Column(c.Part("body")).Fill().Gap(8).Children(func() {
+			compact := compactQueryRules(c)
+			scope := i18n.Shared(lang, "desktop.scienceQuery.scope")
+			if compact {
+				ui.Paragraph(c, scope, 2).Color(a.colors.Subtle).FillWidth().Shrink(0)
+			}
 			ui.Row(c.Part("page")).FillWidth().Shrink(0).Gap(8).Items(ui.Center).Children(func() {
-				ui.Paragraph(c, i18n.Shared(lang, "desktop.scienceQuery.scope"), 2).Color(a.colors.Subtle).Grow(1).MinWidth(0)
+				if !compact {
+					ui.Paragraph(c, scope, 2).Color(a.colors.Subtle).Grow(1).MinWidth(0)
+				}
 				label := i18n.Shared(lang, "desktop.scienceQuery.limit")
 				ui.Text(c, label).Shrink(0)
 				ui.Select(c.Part("limit"), &q.limit, queryLimits, strconv.Itoa).Label(label).Width(84).Shrink(0)
@@ -42,7 +52,7 @@ func (a *App) scienceQueryDialog(c ui.C, g *scienceGrid, title string, busy bool
 					ui.Divider(c)
 				}
 				button := func(k ui.C, heading, action string, off bool, add func(), clearLabel string, clear func(), empty bool, explain bool) {
-					ui.Row(k).FillWidth().Shrink(0).Items(ui.Center).Children(func() {
+					ui.Row(k).FillWidth().Shrink(0).Gap(5).Items(ui.Center).Children(func() {
 						ui.Text(k, heading).Bold().MinWidth(0).Shrink(1).Ellipsis().EllipsisTooltip(true)
 						if explain {
 							ui.Button(k.Part("help"), i18n.Shared(lang, "native.moreInformation")).Icon(icons.Info).IconOnly().Ghost().Size(18, 18).
@@ -54,7 +64,11 @@ func (a *App) scienceQueryDialog(c ui.C, g *scienceGrid, title string, busy bool
 								clear()
 							}
 						}
-						if ui.Button(k.Part("add"), action).Ghost().Small().Icon(icons.Plus).Disabled(off).Clicked() {
+						create := ui.Button(k.Part("add"), action).Ghost().Small().Icon(icons.Plus).Disabled(off)
+						if compact {
+							create.IconOnly().Size(24, 24).Tooltip(action)
+						}
+						if create.Clicked() {
 							add()
 						}
 					})
@@ -130,6 +144,24 @@ func (a *App) scienceConditionRow(c ui.C, q *scienceQuery, i int, columnLabel fu
 	lang, rule := a.language(), &q.filters[i]
 	submit := false
 	narrow := c.Bounds().Width < 700
+	compact := compactQueryRules(c)
+	operator := func() {
+		kind := q.kind(rule.Column)
+		op := ui.Select(c.Part("operator"), &rule.Op, q.operators(*rule), func(op string) string { return scienceOperatorLabel(lang, op) }).
+			Label(i18n.Shared(lang, "desktop.scienceQuery.operator")).
+			Hint(scienceOperatorLabel(lang, rule.Op))
+		if compact {
+			op.FillWidth().Shrink(0)
+		} else {
+			op.Width(178).MinWidth(104).Shrink(1)
+		}
+		if op.Changed() {
+			trimQueryFilter(rule)
+			if kind == gridBoolean && queryHasValue(rule.Op) && !slices.Contains(queryBooleans, rule.Value) {
+				rule.Value = queryBooleans[0]
+			}
+		}
+	}
 	open, close := filterGroupEdge(q.filters, i)
 	remove := func() {
 		if _, clicked := a.toolIconButton(c.Part("remove"), i18n.Shared(lang, "desktop.scienceQuery.dropFilter"), icons.X, false, false); clicked {
@@ -192,7 +224,7 @@ func (a *App) scienceConditionRow(c ui.C, q *scienceQuery, i int, columnLabel fu
 				rule.Paused = true
 			}
 			column := ui.Select(c.Part("column"), &rule.Column, q.columns, columnLabel).
-				Label(i18n.Shared(lang, "desktop.scienceQuery.column")).
+				Label(i18n.Shared(lang, "desktop.scienceQuery.column")).Hint(columnLabel(rule.Column)).
 				ListMaxWidth(min(520, c.Bounds().Width-24)).Width(188).MinWidth(64).Shrink(1)
 			if column.Changed() {
 				keptGroup, keptOr, keptGroupOr := rule.Group, rule.Or, rule.GroupOr
@@ -200,15 +232,8 @@ func (a *App) scienceConditionRow(c ui.C, q *scienceQuery, i int, columnLabel fu
 				rule.Group, rule.Or, rule.GroupOr = keptGroup, keptOr, keptGroupOr
 				q.groupPreview = nil
 			}
-			kind := q.kind(rule.Column)
-			op := ui.Select(c.Part("operator"), &rule.Op, q.operators(*rule), func(op string) string { return scienceOperatorLabel(lang, op) }).
-				Label(i18n.Shared(lang, "desktop.scienceQuery.operator")).
-				Width(178).MinWidth(104).Shrink(1)
-			if op.Changed() {
-				trimQueryFilter(rule)
-				if kind == gridBoolean && queryHasValue(rule.Op) && !slices.Contains(queryBooleans, rule.Value) {
-					rule.Value = queryBooleans[0]
-				}
+			if !compact {
+				operator()
 			}
 			if narrow || rule.Op == "between" || !queryHasValue(rule.Op) {
 				column.Grow(1)
@@ -218,6 +243,9 @@ func (a *App) scienceConditionRow(c ui.C, q *scienceQuery, i int, columnLabel fu
 			groupActions()
 			remove()
 		})
+		if compact {
+			operator()
+		}
 		if rule.Op == "between" {
 			submit = a.scienceConditionRange(c, rule, q.queryColumn(rule.Column))
 		} else if narrow && queryHasValue(rule.Op) {
@@ -253,9 +281,9 @@ func (a *App) scienceConditionValue(c ui.C, q *scienceQuery, i int, busy bool) b
 				// A quoted timestamp needs the minutes and seconds to
 				// distinguish two choices in the same hour.
 				width = len(time.DateTime) + 2
-			} else if queryIsDuration(q.queryColumn(rule.Column)) {
-				// Keep the sign, long hours and all nine fractional digits.
-				width = len("-10000:00:00.123456789") + 2
+			} else if queryIsDuration(q.queryColumn(rule.Column)) && queryDurationPattern.MatchString(rule.Values[0]) {
+				// A duration has no fixed hour width. Keep all fractional digits.
+				width = len(tip)
 			}
 			label = gridShortLabel(tip, width)
 		}
@@ -322,14 +350,29 @@ func (a *App) scienceOrderRow(c ui.C, q *scienceQuery, i int, columnLabel func(i
 	lang, key := a.language(), &q.order[i]
 	ui.Row(c).FillWidth().Shrink(0).Items(ui.Center).Gap(6).Children(func() {
 		ui.Text(c, strconv.Itoa(i+1)).Mono().Color(a.colors.Subtle).Width(18)
-		ui.Select(c.Part("column"), &key.Column, q.columns, columnLabel).Label(i18n.Shared(lang, "desktop.scienceQuery.column")).
-			ListMaxWidth(min(520, c.Bounds().Width-24)).Grow(1).MinWidth(56)
-		ui.Select(c.Part("direction"), &key.Descending, []bool{false, true}, func(desc bool) string {
-			if desc {
-				return i18n.Shared(lang, "desktop.scienceQuery.descending")
+		compact := compactQueryRules(c)
+		fields := func() {
+			column := ui.Select(c.Part("column"), &key.Column, q.columns, columnLabel).Label(i18n.Shared(lang, "desktop.scienceQuery.column")).
+				ListMaxWidth(min(520, c.Bounds().Width-24)).Hint(columnLabel(key.Column))
+			direction := ui.Select(c.Part("direction"), &key.Descending, []bool{false, true}, func(desc bool) string {
+				if desc {
+					return i18n.Shared(lang, "desktop.scienceQuery.descending")
+				}
+				return i18n.Shared(lang, "desktop.scienceQuery.ascending")
+			}).Label(i18n.Shared(lang, "desktop.scienceQuery.direction"))
+			if compact {
+				column.FillWidth().Shrink(0)
+				direction.FillWidth().Shrink(0)
+			} else {
+				column.Grow(1).MinWidth(56)
+				direction.Width(152).MinWidth(96).Shrink(1)
 			}
-			return i18n.Shared(lang, "desktop.scienceQuery.ascending")
-		}).Label(i18n.Shared(lang, "desktop.scienceQuery.direction")).Width(152).MinWidth(96).Shrink(1)
+		}
+		if compact {
+			ui.Column(c.Part("sort-fields")).Grow(1).MinWidth(0).Gap(5).Children(fields)
+		} else {
+			fields()
+		}
 		if _, clicked := a.toolIconButton(c.Part("move"), i18n.Shared(lang, "desktop.scienceQuery.moveUp"), icons.ArrowUp, false, i == 0); clicked {
 			c.After(func() { q.order[i-1], q.order[i] = q.order[i], q.order[i-1] })
 		}

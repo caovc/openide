@@ -306,3 +306,52 @@ func TestScienceQueryNarrowRangeAndBoolean(t *testing.T) {
 		t.Fatalf("wrong logical request %+v", sent)
 	}
 }
+
+func TestScienceQueryResizeKeepsConditionAndSortDraft(t *testing.T) {
+	for _, lang := range []i18n.Language{i18n.English, i18n.Chinese} {
+		f := queryValuesFlow(lang, lang == i18n.Chinese)
+		q := &f.tab.grid.scienceQuery
+		q.query, q.filters = "", q.filters[:1]
+		d := f.driver(t)
+		label := func(key string) string { return i18n.Shared(lang, "desktop.scienceQuery."+key) }
+		resize := func(width int) {
+			t.Helper()
+			if err := d.Resize(width, 620); err != nil {
+				t.Fatal(err)
+			}
+			analysisPaint(t, d)
+		}
+		resize(320)
+		analysisClick(t, d, label("addSort"))
+		analysisClick(t, d, label("direction"))
+		analysisClick(t, d, label("descending"))
+		for _, width := range []int{320, 920, 340} {
+			resize(width)
+			var fields []gfx.Rect
+			for _, hit := range d.Snapshot().Hits {
+				if !hit.IsLabel && hit.Label == label("column") {
+					fields = append(fields, hit.Bounds)
+				}
+			}
+			if len(fields) != 2 {
+				t.Fatalf("%d points: missing filter or sort field, %v", width, fields)
+			}
+			for i, key := range []string{"operator", "direction"} {
+				field, action := fields[i], gridScrollHit(t, d, label(key)).Bounds
+				if field.Width < 120 || action.Width < 110 || action.Right() > float32(width) ||
+					(width < 400 && field.Bottom() > action.Y) || (width > 800 && field.Right() > action.X) {
+					t.Fatalf("%d points: field %+v overlaps or crowds %s %+v", width, field, key, action)
+				}
+			}
+			if len(f.sent) != 0 || len(q.order) != 1 || !q.order[0].Descending || len(q.filters) != 1 ||
+				!slices.Equal(q.filters[0].Values, []string{"A"}) {
+				t.Fatalf("%d points: resize changed the draft", width)
+			}
+		}
+		analysisClick(t, d, label("apply"))
+		if len(f.sent) != 1 || f.sent[0].SortColumn != 1 || !f.sent[0].Descending ||
+			len(f.sent[0].Filters) != 1 || !slices.Equal(f.sent[0].Filters[0].Values, []string{"A"}) {
+			t.Fatalf("compact apply lost filter or order: %+v", f.sent)
+		}
+	}
+}
