@@ -234,8 +234,8 @@ func (a *App) debugVariablesTree(c ui.C, p *project) {
 	}
 }
 
-// debugVariableRow declares one variable as IntelliJ IDEA writes it, "name = {type} value", after
-// an icon that tells a value with children from a plain one. A scope is its name alone.
+// debugVariableRow draws the tree icon, name and any type or value returned
+// by the adapter. A scope has a name only.
 func (a *App) debugVariableRow(c ui.C, p *project, row gfx.ID, node *debugVarNode) {
 	icon, tint := icons.Variable, a.colors.Subtle
 	r := p.debug.rWatchSession() != nil
@@ -249,7 +249,12 @@ func (a *App) debugVariableRow(c ui.C, p *project, row gfx.ID, node *debugVarNod
 	case node.ref > 0:
 		icon = icons.Braces
 	}
-	ui.Icon(c, icon).Size(treelist.Icon, treelist.Icon).Shrink(0).Color(tint)
+	glyph := ui.Icon(c, icon).Size(treelist.Icon, treelist.Icon).Shrink(0).Color(tint)
+	if r && node.ref <= 0 {
+		// Viva reserves disclosure space only for branches. Keep R leaves
+		// aligned with expandable objects at the same depth.
+		glyph.MarginLeft(treeChevron)
+	}
 	local := (!node.scope || node.resultOf != nil) && p.debug.currentRFrame()
 	caption := node.name
 	if local {

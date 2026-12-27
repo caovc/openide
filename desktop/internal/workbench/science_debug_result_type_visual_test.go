@@ -43,6 +43,21 @@ func TestVisualScienceDebugRResultTypes(t *testing.T) {
 			h.pageHit("patients = <data.frame>")
 			h.pageHit("mean(age)")
 			h.pageHit("is.numeric(age)")
+			names := map[string]float32{}
+			for _, tx := range h.driver.Snapshot().Texts {
+				switch tx.Value {
+				case "patients", "model", "active", "centre", "start":
+					names[tx.Value] = tx.Bounds.X
+				}
+			}
+			if len(names) != len(d.vars.scopes[0].container.nodes) {
+				t.Fatalf("missing locals: %v", names)
+			}
+			for _, left := range names {
+				if left != names["patients"] {
+					t.Fatalf("same-depth objects are not aligned: %v", names)
+				}
+			}
 			if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
 				if err := os.MkdirAll(dir, 0755); err != nil {
 					t.Fatal(err)

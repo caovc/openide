@@ -138,6 +138,51 @@ func TestDebugRWatchDraftUndoStaysInOneEdit(t *testing.T) {
 	start(0, "first")
 }
 
+func TestDebugRWatchEditProtectsIMEComposition(t *testing.T) {
+	h, p, k := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	d.section = debugSectionThreads
+	w := &d.watch
+	w.entries = []*debugWatchEntry{{expression: "first"}, {expression: "second"}}
+	w.beginEdit(0)
+	a.invalidator.Invalidate()
+	h.settle()
+	const draft = "收入 + 1"
+	h.typeInto(h.shared("native.editWatch"), func() { w.edit.SetText("") }, draft)
+	compose := func() {
+		t.Helper()
+		if err := h.driver.Compose("zeng"); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		editor := w.edit.GetEditor()
+		if !editor.CompositionActive() || editor.CommittedString() != draft {
+			t.Fatalf("expected a composition over %q, got %q", draft, w.edit.Text())
+		}
+	}
+	for _, key := range []gfx.Key{gfx.KeyEscape, gfx.KeyEnter} {
+		compose()
+		h.key(key)
+		if !w.editOpen || w.entries[0].expression != "first" || len(k.inspections) > 0 {
+			t.Fatalf("input method key %v cancelled or ran the watch", key)
+		}
+		// Enter may accept the candidate. Start the next scenario with
+		// the same draft whether the input method committed or cancelled.
+		w.edit.GetEditor().CancelComposition()
+		w.edit.SetText(draft)
+	}
+	compose()
+	w.beginEdit(1)
+	if w.edit.Text() != "second" || w.edit.GetEditor().CompositionActive() {
+		t.Fatal("composition followed the editor to the next watch")
+	}
+	w.beginEdit(0)
+	if w.edit.Text() != draft || len(k.inspections) > 0 {
+		t.Fatalf("saved uncommitted input: %q", w.edit.Text())
+	}
+}
+
 func TestDebugWatchEditBlurForOtherAdapters(t *testing.T) {
 	h, p, k := deferredDebugInspections(t)
 	a, d := h.app, &p.debug

@@ -112,7 +112,8 @@ func (w *debugWatch) suspendREdit() {
 		return
 	}
 	entry := w.entries[w.editIndex]
-	if text := w.edit.Text(); text != entry.expression {
+	// Save only accepted input if a frame or watch changes during IME composition.
+	if text := w.edit.GetEditor().CommittedString(); text != entry.expression {
 		entry.draft = &text
 	}
 	w.endEdit()
@@ -824,13 +825,13 @@ func (a *App) debugWatchEditField(c ui.C, p *project) {
 		field.Tooltip(i18n.Shared(a.language(), "desktop.science.debug.watchEditHint"))
 	}
 	field.OnKey(func(event gfx.KeyEvent) gfx.EventResult {
-		if event.Key != gfx.KeyEscape {
+		if event.Key != gfx.KeyEscape || w.edit.GetEditor().CompositionActive() {
 			return gfx.EventResult{}
 		}
 		w.endEdit()
 		return gfx.EventResult{Handled: true, Repaint: true}
 	})
-	if field.Submitted() {
+	if field.Submitted() && !w.edit.GetEditor().CompositionActive() {
 		c.After(a.submitDebugWatchEdit(p))
 	}
 }
