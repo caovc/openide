@@ -66,8 +66,7 @@ func (a *App) evaluateConsoleDraft(p *project, shown debugConsoleDraft) {
 	a.evaluateDebugOnce(p, shown.expression, false)
 }
 
-func (a *App) debugConsoleDraftButton(c ui.C, p *project, caption bool) bool {
-	draft, enabled := a.consoleDraftTarget(p)
+func (a *App) debugConsoleDraftButton(c ui.C, p *project, draft debugConsoleDraft, enabled bool) bool {
 	if draft.session == nil {
 		return false
 	}
@@ -97,9 +96,6 @@ func (a *App) debugConsoleDraftButton(c ui.C, p *project, caption bool) bool {
 		Tooltip(title).TooltipOn(ui.TooltipTop).Disabled(!enabled)
 	a.chromeHover(box).Children(func() {
 		ui.Icon(c, icons.SquareDashedMousePointer).Size(14, 14).Shrink(0).Color(color)
-		if caption {
-			ui.Text(c, i18n.SharedFormat(lang, "desktop.science.debug.session.frameButton", map[string]string{"number": number})).FontSize(a.theme.Metrics.FontSizeS).Color(color)
-		}
 	})
 	if enabled && box.Clicked() {
 		c.After(func() { a.evaluateConsoleDraft(p, draft) })

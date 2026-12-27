@@ -140,6 +140,16 @@
       }
     },
     {
+      "id": "desktop.science.debug.session.selectFrame",
+      "description": "Switch the selected R stack frame for console suggestions and evaluations without executing the draft.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "number": "integer"
+      }
+    },
+    {
       "id": "desktop.science.debug.session.frame",
       "description": "Identity of a paused frame sharing an interactive R workspace.",
       "platforms": [
@@ -165,10 +175,11 @@
       "desktop.science.debug.session.active": "Debugging",
       "desktop.science.debug.session.snapshot": "Pre-debug snapshot",
       "desktop.science.debug.session.showLocals": "Show local variables",
-      "desktop.science.debug.session.draft": "Draft kept. While paused, use the frame button to evaluate the draft or selection.",
+      "desktop.science.debug.session.draft": "Draft kept. While paused, use Evaluate to inspect the draft or selection in the selected frame.",
       "desktop.science.debug.session.evaluateDraft": "Evaluate console draft in R frame {number}",
       "desktop.science.debug.session.evaluateSelection": "Evaluate console selection in R frame {number}",
       "desktop.science.debug.session.frameButton": "Frame {number}",
+      "desktop.science.debug.session.selectFrame": "Switch R stack frame (current frame {number})",
       "desktop.science.debug.session.refresh": "Variables refresh after debugging.",
       "desktop.science.debug.session.reserved": "The debugger is using the R console. When paused, select code to evaluate it in a stack frame.",
       "desktop.science.debug.session.consoleAction": "R Console · {action}",
@@ -187,10 +198,11 @@
       "desktop.science.debug.session.active": "调试中",
       "desktop.science.debug.session.snapshot": "调试前快照",
       "desktop.science.debug.session.showLocals": "查看局部变量",
-      "desktop.science.debug.session.draft": "已保留草稿。暂停时可点击栈帧按钮求值草稿或选区。",
+      "desktop.science.debug.session.draft": "已保留草稿。暂停时可点击求值按钮，在所选栈帧中计算草稿或选区。",
       "desktop.science.debug.session.evaluateDraft": "在 R 栈帧 {number} 中求值控制台草稿",
       "desktop.science.debug.session.evaluateSelection": "在 R 栈帧 {number} 中求值控制台选区",
       "desktop.science.debug.session.frameButton": "栈帧 {number}",
+      "desktop.science.debug.session.selectFrame": "切换 R 栈帧（当前为第 {number} 帧）",
       "desktop.science.debug.session.refresh": "调试结束后将刷新变量。",
       "desktop.science.debug.session.reserved": "调试器正在使用 R 控制台。暂停后，可选择代码在栈帧中求值。",
       "desktop.science.debug.session.consoleAction": "R 控制台 · {action}",

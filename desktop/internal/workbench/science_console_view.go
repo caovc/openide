@@ -30,7 +30,11 @@ func (a *App) scienceConsoleChoices(c ui.C, list *ui.ListState, count int, label
 			ui.Icon(row.C, choice.icon).Color(choice.color).Size(treelist.Icon, treelist.Icon).Shrink(0)
 			ui.Text(row.C, name).Mono().Ellipsis().EllipsisTooltip(true).Grow(1).MinWidth(0).Color(a.colors.Text)
 			if detail != "" {
-				ui.Text(row.C, detail).FontSize(a.theme.Metrics.FontSizeS).Ellipsis().EllipsisTooltip(true).MaxWidthPercent(42).Shrink(1).Color(a.colors.Subtle)
+				color := a.colors.Subtle
+				if row.Selected() {
+					color = a.colors.Text
+				}
+				ui.Text(row.C, detail).FontSize(a.theme.Metrics.FontSizeS).Ellipsis().EllipsisTooltip(true).MaxWidthPercent(42).Shrink(1).Color(color)
 			}
 		})
 		if box.Clicked() {

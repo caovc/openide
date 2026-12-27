@@ -58,8 +58,23 @@ outer()
 	if caller <= 0 {
 		t.Fatalf("missing caller: %+v", d.frames)
 	}
-	a.selectDebugFrame(p, caller)
-	a.invalidator.Invalidate()
+	if err := h.driver.Key(gfx.KeyEscape, 0); err != nil {
+		t.Fatal(err)
+	}
+	picker := i18n.SharedFormat(a.language(), "desktop.science.debug.session.selectFrame", map[string]string{"number": "1"})
+	wait("the stack selector", func() bool { return !m.open && h.showsControl(picker) })
+	h.sendClick(center(h.hitLabeled(picker)))
+	row := i18n.SharedFormat(a.language(), "desktop.science.debug.session.frameButton", map[string]string{"number": strconv.Itoa(caller + 1)}) + " · " + debugExpressionPreview(d.frames[caller].Name)
+	wait("the calling frame in the menu", func() bool { return h.showsControl(row) })
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-console-frames.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.sendClick(center(h.popupHit(row)))
 	wait("the caller's bindings", func() bool {
 		if m.open || m.ark != nil || !d.hasLocalFrame() || d.vars.frame != caller {
 			return false
@@ -70,6 +85,9 @@ outer()
 			}
 		}
 		return false
+	})
+	wait("the original prompt after selecting a frame", func() bool {
+		return h.driver.Snapshot().Focused == v.fieldID && v.prompt.Text() == "frame_probe_in"
 	})
 	if a.consoleArkService(p) != nil {
 		t.Fatal("the inner frame's language server was offered in the caller")

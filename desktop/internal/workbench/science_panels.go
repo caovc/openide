@@ -194,6 +194,8 @@ func (a *App) sciencePrompt(c ui.C, p *project) {
 	a.scienceConsoleRecovery(c, p)
 	stacked := s.active() == &integrations.R && !c.AtLeast(ui.Width(340))
 	caption := c.AtLeast(ui.Width(435)) || stacked && c.AtLeast(ui.Width(245))
+	var draft debugConsoleDraft
+	var ready bool
 	entry := ui.Row(c.Part("entry")).FillWidth().Shrink(0).PadSides(5, 8, 5, 10).Items(ui.Start)
 	entry.Children(func() {
 		gutter := ui.Row(c.Part("prompt")).Width(sciencePromptGutter).Height(first).Items(ui.Center).Shrink(0)
@@ -231,23 +233,27 @@ func (a *App) sciencePrompt(c ui.C, p *project) {
 		}
 		a.highlightSciencePrompt(p, field)
 		a.scienceSuggestions(c, s, field)
+		draft, ready = a.consoleDraftTarget(p)
+		if draft.session != nil {
+			a.debugConsoleFramePicker(c, p, draft, caption)
+		}
 		if !stacked {
-			a.sciencePromptActions(c, p, first, false, caption)
+			a.sciencePromptActions(c, p, first, false, draft, ready)
 		}
 	})
 	if stacked {
-		a.sciencePromptActions(c, p, first, true, caption)
+		a.sciencePromptActions(c, p, first, true, draft, ready)
 	}
 }
 
-func (a *App) sciencePromptActions(c ui.C, p *project, first float32, stacked, caption bool) {
+func (a *App) sciencePromptActions(c ui.C, p *project, first float32, stacked bool, draft debugConsoleDraft, ready bool) {
 	s, v, lang := &p.science, &p.science.panels, a.language()
 	actions := ui.Row(c.Part("actions")).Height(first).Items(ui.Center).Gap(2).Shrink(0)
 	if stacked {
 		actions = actions.FillWidth().Gap(1)
 	}
 	actions.Children(func() {
-		if !a.debugConsoleDraftButton(c, p, caption) {
+		if !a.debugConsoleDraftButton(c, p, draft, ready) {
 			run := i18n.Shared(lang, "workbench.run")
 			hint := i18n.Shared(lang, "desktop.science.panels.hint")
 			if s.active() == &integrations.R {
