@@ -67,6 +67,15 @@ func TestSciencePlotClipboard(t *testing.T) {
 	if !bytes.Equal(h.driver.ClipboardImage(), v.plotPNG) || len(v.plotPNG) == 0 {
 		t.Fatal("copy was not restored on the next click")
 	}
+	// The platform refuses malformed data without touching the clipboard.
+	good := v.plotPNG
+	v.plotPNG = []byte("invalid PNG")
+	h.clickLabeled(copyPlot)
+	if !bytes.Equal(h.driver.ClipboardImage(), good) || len(a.notifications.list) == 0 ||
+		a.notifications.list[0].text != h.shared("desktop.science.viewer.copyPlotFailed") {
+		t.Fatal("image error must explain the failed plot copy and leave the clipboard intact")
+	}
+	v.plotPNG = good
 	p.scienceLayout.expanded = itemSciencePlots
 	a.invalidator.Invalidate()
 	h.settleChain()

@@ -14,16 +14,34 @@
       "platforms": [
         "desktop"
       ]
+    },
+    {
+      "id": "desktop.science.viewer.copyPlotFailed",
+      "description": "The clipboard could not accept the image. The original is still available.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.viewer.plotTooLarge",
+      "description": "The PNG or its decoded pixels exceed the clipboard limit.",
+      "platforms": [
+        "desktop"
+      ]
     }
   ],
   "locales": {
     "en-US": {
       "desktop.science.viewer.copyPlot": "Copy plot as image",
-      "desktop.science.viewer.plotCopied": "Plot copied to clipboard"
+      "desktop.science.viewer.plotCopied": "Plot copied to clipboard",
+      "desktop.science.viewer.copyPlotFailed": "Could not copy the plot. You can still export it as a PNG.",
+      "desktop.science.viewer.plotTooLarge": "This plot is too large for the clipboard. Export a smaller image instead."
     },
     "zh-CN": {
       "desktop.science.viewer.copyPlot": "复制图表为图片",
-      "desktop.science.viewer.plotCopied": "图表已复制到剪贴板"
+      "desktop.science.viewer.plotCopied": "图表已复制到剪贴板",
+      "desktop.science.viewer.copyPlotFailed": "无法复制图表。仍可将它导出为 PNG 文件。",
+      "desktop.science.viewer.plotTooLarge": "图表超出剪贴板大小限制。请导出尺寸较小的图片。"
     }
   }
 }

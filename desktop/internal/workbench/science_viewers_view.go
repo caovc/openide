@@ -148,86 +148,90 @@ func (a *App) scienceViewerHistory(c ui.C, p *project, widgets, showPosition, sh
 func (a *App) sciencePlotToolbar(c ui.C, p *project, path string, canvas *imageCanvas) {
 	v, lang := &p.science.scienceViewers, a.language()
 	ready := canvas != nil && canvas.state == canvasReady
-	ui.Row(c.Part("toolbar").KeyInt(int(v.plotSelection))).Height(34).FillWidth().Shrink(0).Items(ui.Center).PadX(6).Gap(2).Background(a.colors.Panel).Children(func() {
+	ui.Row(c.Part("toolbar")).Height(34).FillWidth().Shrink(0).Items(ui.Center).PadX(6).Gap(2).Background(a.colors.Panel).Children(func() {
 		source := v.selectedPlotSource(path)
 		wide := c.AtLeast(ui.Width(380)) || source == nil && c.AtLeast(ui.Width(348))
 		position := c.AtLeast(ui.Width(480)) || source == nil && c.AtLeast(ui.Width(448))
 		a.scienceViewerHistory(c, p, false, position || !wide && c.AtLeast(ui.Width(274)), c.AtLeast(ui.Width(174)))
 		ui.Spacer(c)
-		if wide && ready {
-			a.viewerZoom(c, canvas.zoom(), canvas.zoomTo)
-		}
-		a.sciencePlotCopyButton(c.Part("copy"), p, canvas)
-		a.sciencePlotExportMenu(c.Part("export"), p, path, ready)
-		edit := i18n.Shared(lang, "desktop.science.openPlot")
-		remove := i18n.Shared(lang, "desktop.science.viewer.removePlot")
-		clear := i18n.Shared(lang, "desktop.science.discard")
-		fit := i18n.Shared(lang, "desktop.science.viewer.fit")
-		showSource := i18n.Shared(lang, "desktop.science.plotSource.open")
-		sourceDisabled := v.plotLookup != nil || p.science.busy || p.science.client == nil || !p.trust.allowed()
-		if wide {
-			v.plotMoreOpen = false
-			if a.viewerIconButtonDisabled(c.Part("fit"), fit, icons.Scan, !ready) {
-				a.performed("science.fitPlot", surfaceButton)
-				canvas.zoomTo(zoomRequest{})
+		// Moving through history by keyboard keeps focus on the arrows.
+		// Only the actions that target a specific plot change identity.
+		ui.Row(c.Part("actions").KeyInt(int(v.plotSelection))).Shrink(0).Items(ui.Center).Gap(2).Children(func() {
+			if wide && ready {
+				a.viewerZoom(c, canvas.zoom(), canvas.zoomTo)
 			}
-			if source != nil && a.viewerIconButtonDisabled(c.Part("source"), showSource, icons.FileCode, sourceDisabled) {
-				a.performed("science.plotSource", surfaceButton)
-				c.After(func() { a.openSciencePlotSource(p, path) })
-			}
-			if a.viewerIconButton(c.Part("editor"), edit, icons.PanelsTopLeft) {
-				c.After(func() { a.openViewer(p, path, viewerImage) })
-			}
-			if a.viewerIconButton(c.Part("remove"), remove, icons.Trash2) {
-				a.performed("science.removePlot", surfaceButton)
-				c.After(v.removePlot)
-			}
-			if a.viewerIconButton(c.Part("clear"), clear, icons.Eraser) {
-				a.performed("science.clearPlots", surfaceButton)
-				c.After(v.clearPlots)
-			}
-			return
-		}
-		anchor, clicked := a.toolIconButton(c.Part("more"), i18n.Shared(lang, "desktop.science.viewer.more"), icons.Ellipsis, v.plotMoreOpen, false)
-		if clicked {
-			v.plotMoreOpen = !v.plotMoreOpen
-		}
-		if v.plotMoreOpen {
-			ui.Menu(c.Part("more-menu"), anchor, &v.plotMoreOpen, func(menu *ui.MenuItems) {
-				if menu.Item(i18n.Shared(lang, "desktop.viewer.zoomIn")).Icon(icons.ZoomIn).Disabled(!ready).Clicked() {
-					a.performed("science.zoomIn", surfaceMenu)
-					canvas.zoomTo(zoomRequest{by: imageZoomStep})
-				}
-				if menu.Item(i18n.Shared(lang, "desktop.viewer.zoomOut")).Icon(icons.ZoomOut).Disabled(!ready).Clicked() {
-					a.performed("science.zoomOut", surfaceMenu)
-					canvas.zoomTo(zoomRequest{by: -imageZoomStep})
-				}
-				if menu.Item(i18n.Shared(lang, "desktop.viewer.resetZoom")).Disabled(!ready).Clicked() {
-					a.performed("science.actualSize", surfaceMenu)
-					canvas.zoomTo(zoomRequest{to: 1})
-				}
-				if menu.Item(fit).Icon(icons.Scan).Disabled(!ready).Clicked() {
-					a.performed("science.fitPlot", surfaceMenu)
+			a.sciencePlotCopyButton(c.Part("copy"), p, canvas)
+			a.sciencePlotExportMenu(c.Part("export"), p, path, ready)
+			edit := i18n.Shared(lang, "desktop.science.openPlot")
+			remove := i18n.Shared(lang, "desktop.science.viewer.removePlot")
+			clear := i18n.Shared(lang, "desktop.science.discard")
+			fit := i18n.Shared(lang, "desktop.science.viewer.fit")
+			showSource := i18n.Shared(lang, "desktop.science.plotSource.open")
+			sourceDisabled := v.plotLookup != nil || p.science.busy || p.science.client == nil || !p.trust.allowed()
+			if wide {
+				v.plotMoreOpen = false
+				if a.viewerIconButtonDisabled(c.Part("fit"), fit, icons.Scan, !ready) {
+					a.performed("science.fitPlot", surfaceButton)
 					canvas.zoomTo(zoomRequest{})
 				}
-				menu.Separator()
-				if source != nil && menu.Item(showSource).Icon(icons.FileCode).Disabled(sourceDisabled).Clicked() {
-					a.performed("science.plotSource", surfaceMenu)
+				if source != nil && a.viewerIconButtonDisabled(c.Part("source"), showSource, icons.FileCode, sourceDisabled) {
+					a.performed("science.plotSource", surfaceButton)
 					c.After(func() { a.openSciencePlotSource(p, path) })
 				}
-				if menu.Item(edit).Icon(icons.PanelsTopLeft).Clicked() {
+				if a.viewerIconButton(c.Part("editor"), edit, icons.PanelsTopLeft) {
 					c.After(func() { a.openViewer(p, path, viewerImage) })
 				}
-				if menu.Item(remove).Icon(icons.Trash2).Clicked() {
-					a.performed("science.removePlot", surfaceMenu)
+				if a.viewerIconButton(c.Part("remove"), remove, icons.Trash2) {
+					a.performed("science.removePlot", surfaceButton)
 					c.After(v.removePlot)
 				}
-				if menu.Item(clear).Icon(icons.Eraser).Clicked() {
-					a.performed("science.clearPlots", surfaceMenu)
+				if a.viewerIconButton(c.Part("clear"), clear, icons.Eraser) {
+					a.performed("science.clearPlots", surfaceButton)
 					c.After(v.clearPlots)
 				}
-			})
-		}
+				return
+			}
+			anchor, clicked := a.toolIconButton(c.Part("more"), i18n.Shared(lang, "desktop.science.viewer.more"), icons.Ellipsis, v.plotMoreOpen, false)
+			if clicked {
+				v.plotMoreOpen = !v.plotMoreOpen
+			}
+			if v.plotMoreOpen {
+				ui.Menu(c.Part("more-menu"), anchor, &v.plotMoreOpen, func(menu *ui.MenuItems) {
+					if menu.Item(i18n.Shared(lang, "desktop.viewer.zoomIn")).Icon(icons.ZoomIn).Disabled(!ready).Clicked() {
+						a.performed("science.zoomIn", surfaceMenu)
+						canvas.zoomTo(zoomRequest{by: imageZoomStep})
+					}
+					if menu.Item(i18n.Shared(lang, "desktop.viewer.zoomOut")).Icon(icons.ZoomOut).Disabled(!ready).Clicked() {
+						a.performed("science.zoomOut", surfaceMenu)
+						canvas.zoomTo(zoomRequest{by: -imageZoomStep})
+					}
+					if menu.Item(i18n.Shared(lang, "desktop.viewer.resetZoom")).Disabled(!ready).Clicked() {
+						a.performed("science.actualSize", surfaceMenu)
+						canvas.zoomTo(zoomRequest{to: 1})
+					}
+					if menu.Item(fit).Icon(icons.Scan).Disabled(!ready).Clicked() {
+						a.performed("science.fitPlot", surfaceMenu)
+						canvas.zoomTo(zoomRequest{})
+					}
+					menu.Separator()
+					if source != nil && menu.Item(showSource).Icon(icons.FileCode).Disabled(sourceDisabled).Clicked() {
+						a.performed("science.plotSource", surfaceMenu)
+						c.After(func() { a.openSciencePlotSource(p, path) })
+					}
+					if menu.Item(edit).Icon(icons.PanelsTopLeft).Clicked() {
+						c.After(func() { a.openViewer(p, path, viewerImage) })
+					}
+					if menu.Item(remove).Icon(icons.Trash2).Clicked() {
+						a.performed("science.removePlot", surfaceMenu)
+						c.After(v.removePlot)
+					}
+					if menu.Item(clear).Icon(icons.Eraser).Clicked() {
+						a.performed("science.clearPlots", surfaceMenu)
+						c.After(v.clearPlots)
+					}
+				})
+			}
+		})
 	})
 }
 

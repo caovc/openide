@@ -28,7 +28,11 @@ func (a *App) sciencePlotCopyButton(c ui.C, p *project, canvas *imageCanvas) {
 	a.performed("science.copyPlot", surfaceButton)
 	if err := app.SetClipboardImage(v.plotPNG); err != nil {
 		a.operationFailed("clipboard_copy", err)
-		a.notifyError(i18n.SharedFormat(lang, "desktop.files.copyFailed", map[string]string{"reason": treeErrorReason(err)}))
+		if errors.Is(err, app.ErrTooLarge) {
+			a.notifyError(i18n.Shared(lang, "desktop.science.viewer.plotTooLarge"))
+		} else {
+			a.notifyError(i18n.Shared(lang, "desktop.science.viewer.copyPlotFailed"))
+		}
 		return
 	}
 	a.notifySuccess(i18n.Shared(lang, "desktop.science.viewer.plotCopied"))
