@@ -124,7 +124,7 @@ node integrations/r/session/benchmark.mjs
 
 ### 500 行 × 50 列的转置预览
 
-把 500 行数据转置后，预览中有 500 个数据列。工作台仍保留完整选区，在重绘时仅为视口及边缘列准备显示文字。复制、键盘导航和辅助功能仍能取到完整值。用 [BenchmarkScienceGridPreviewPaint](../../desktop/internal/workbench/science_grid_preview_paint_test.go) 的 `transpose-500x50` 场景，在同一 Linux 工作区、相同离屏构建选项下交替运行改动前后版本。限制为一个执行线程，每版 4 轮，每轮 25 次。
+把 500 行数据转置后，预览中有 500 个数据列。工作台仍保留完整选区，在重绘时仅为视口及边缘列准备显示文字。复制保留完整值，键盘可移到视口之外的列。辅助功能沿用固定列作为行名，长文本可在值详情中查看。用 [BenchmarkScienceGridPreviewPaint](../../desktop/internal/workbench/science_grid_preview_paint_test.go) 的 `transpose-500x50` 场景，在同一 Linux 工作区、相同离屏构建选项下交替运行改动前后版本。限制为一个执行线程，每版 4 轮，每轮 25 次。
 
 | 单次重绘的中位数 | 修改前 | 按可见列显示后 |
 | --- | ---: | ---: |
