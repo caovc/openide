@@ -267,26 +267,26 @@ func (a *App) scienceKey(event gfx.KeyEvent) gfx.EventResult {
 	if source == nil || a.focusedDocument(event.Target) != d.view || d.view.IsComposing() {
 		return gfx.EventResult{}
 	}
-	mode := scienceRunExpression
+	mode, command := scienceRunExpression, "science.run"
 	if event.Modifiers == ui.Shift {
 		if source != &integrations.R || d.view.ReadOnly() || d.large || !a.scienceRPreview(p, d, true).targets.Cells {
 			return gfx.EventResult{}
 		}
-		mode = scienceRunNext
+		mode, command = scienceRunNext, "science.runCellAndAdvance"
 	}
-	if source == &integrations.R {
-		// A rebound shortcut belongs to its actual owner.
-		if mode == scienceRunExpression && p.science.debugging != nil && !a.debugSelectionKey().Valid() {
-			return gfx.EventResult{}
-		}
-		if p.science.repeatDebugEnter(event.Repeat) {
-			return gfx.EventResult{Handled: true}
-		}
-		if mode == scienceRunExpression {
-			if shown, ok := a.debugMenuSelection(p); ok {
-				a.evaluateScienceSelection(p, shown, false)
-				return gfx.EventResult{Handled: true, Repaint: true}
-			}
+	// Track the physical press even when another action owns it. A plugin
+	// or keymap change during a hold must not turn a repeat into a run.
+	repeated := source == &integrations.R && p.science.repeatDebugEnter(event.Repeat)
+	if !a.scienceRScriptKey(command).Valid() {
+		return gfx.EventResult{}
+	}
+	if repeated {
+		return gfx.EventResult{Handled: true}
+	}
+	if source == &integrations.R && mode == scienceRunExpression {
+		if shown, ok := a.debugMenuSelection(p); ok {
+			a.evaluateScienceSelection(p, shown, false)
+			return gfx.EventResult{Handled: true, Repaint: true}
 		}
 	}
 	a.runSciencePart(p, d, mode)

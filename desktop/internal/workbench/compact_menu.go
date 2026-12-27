@@ -97,7 +97,9 @@ func (a *App) compactMenu(c ui.C, anchor ui.Box, menus []desktopMenu) {
 							row = row.Keys(primaryModifier(), "enter")
 						}
 					} else if cmd.id == "science.runCellAndAdvance" {
-						row = row.Keys(gfx.ModifierShift, "enter")
+						if cmd.shortcut != "" {
+							row = row.Keys(gfx.ModifierShift, "enter")
+						}
 					} else if chord := a.scienceRScriptKey(cmd.id); cmd.shortcut != "" && chord.Valid() {
 						row = row.Keys(chord.Modifiers, chord.Name())
 					} else if digit, ok := sciencework.FocusCommandDigit(cmd.id); ok {

@@ -98,6 +98,14 @@ func scienceRScriptDocument(p *project, d *document) bool {
 }
 
 func (a *App) scienceRScriptKey(id string) keymap.Chord {
+	// scienceKey handles these focused document commands directly.
+	// Resolve ownership the same way for idle, paused and rerunning R.
+	switch id {
+	case "science.run":
+		return a.scienceDocumentKey(id, keymap.Chord{Modifiers: keymap.Primary, Key: gfx.KeyEnter})
+	case "science.runCellAndAdvance":
+		return a.scienceDocumentKey(id, keymap.Chord{Modifiers: gfx.ModifierShift, Key: gfx.KeyEnter})
+	}
 	for _, action := range scienceRScriptDefaults {
 		if action.id == id {
 			return a.scienceDocumentKey(id, action.key)

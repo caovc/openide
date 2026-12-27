@@ -10,8 +10,6 @@ import (
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
 	"github.com/caovc/openide/integrations"
-	"github.com/vivaui/viva/gfx"
-	"github.com/vivaui/viva/keymap"
 	"github.com/vivaui/viva/ui"
 	appupdate "github.com/vivaui/viva/update"
 )
@@ -217,10 +215,6 @@ func (a *App) debugConsoleBlocked(p *project) bool {
 // Run Selection chord. An independent debugger leaves the console available.
 func (shown scienceDebugSelection) inCurrentRSession(p *project) bool {
 	return shown.session != nil && p.science.debugging == shown.session && shown.session.console.matches(p)
-}
-
-func (a *App) debugSelectionKey() keymap.Chord {
-	return a.scienceDocumentKey("science.run", keymap.Chord{Modifiers: keymap.Primary, Key: gfx.KeyEnter})
 }
 
 const (

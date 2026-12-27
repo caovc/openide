@@ -15,7 +15,7 @@ import (
 )
 
 func (a *App) debugSelectionKeys() string {
-	if key := a.debugSelectionKey(); key.Valid() {
+	if key := a.scienceRScriptKey("science.run"); key.Valid() {
 		return shortcuts.Keycaps(key)
 	}
 	return ""
@@ -38,6 +38,7 @@ func (a *App) debugConsoleRunLabel(p *project, action string) string {
 }
 
 type scienceRLabels struct {
+	run, advance                                      keymap.Chord
 	lang                                              i18n.Language
 	expression, expressionHint, expressionTitle, keys string
 	cell, cellHint, above, next                       string
@@ -61,12 +62,18 @@ func (v *scienceRPreview) location(lang i18n.Language, r rcode.Range) string {
 	return i18n.SharedFormat(lang, "desktop.science.rExecution.location", map[string]string{"start": start, "end": end})
 }
 
-func (v *scienceRPreview) labels(lang i18n.Language) *scienceRLabels {
+func (a *App) scienceRLabels(v *scienceRPreview, lang i18n.Language) *scienceRLabels {
+	// Keymap and plugin ownership may change without an editor revision.
+	run := a.scienceRScriptKey("science.run")
+	var advance keymap.Chord
+	if v.targets.Cells {
+		advance = a.scienceRScriptKey("science.runCellAndAdvance")
+	}
 	l := &v.text
-	if l.lang == lang && l.expressionTitle != "" {
+	if l.lang == lang && l.expressionTitle != "" && l.run == run && l.advance == advance {
 		return l
 	}
-	l.lang = lang
+	*l = scienceRLabels{lang: lang, run: run, advance: advance}
 	label := i18n.Shared(lang, "desktop.science.rExecution.expression")
 	l.expressionTitle = i18n.Shared(lang, "desktop.science.rExecution.runExpression")
 	if v.anchor != v.caret {
@@ -81,12 +88,11 @@ func (v *scienceRPreview) labels(lang i18n.Language) *scienceRLabels {
 			"action": title, "range": v.location(lang, target),
 		})
 	}
-	withKeys := func(title, keys string) string {
-		return i18n.SharedFormat(lang, "desktop.science.rExecution.actionKeys", map[string]string{"action": title, "keys": keys})
+	if run.Valid() {
+		l.keys = shortcuts.Keycaps(run)
 	}
-	l.keys = shortcuts.Keycaps(keymap.Chord{Modifiers: keymap.Primary, Key: gfx.KeyEnter})
 	l.expression = describe(label, v.targets.Expression)
-	l.expressionHint = withKeys(describe(l.expressionTitle, v.targets.Expression), l.keys)
+	l.expressionHint = debugSelectionHint(lang, describe(l.expressionTitle, v.targets.Expression), l.keys)
 	switch {
 	case v.cancel != nil:
 		l.expression = i18n.Shared(lang, "desktop.science.rExecution.scanning")
@@ -106,8 +112,10 @@ func (v *scienceRPreview) labels(lang i18n.Language) *scienceRLabels {
 			l.cell = i18n.Shared(lang, "desktop.science.rExecution.emptyCell")
 		}
 		l.above = describe(i18n.Shared(lang, "desktop.science.rExecution.runAbove"), v.targets.Above)
-		l.next = withKeys(i18n.Shared(lang, "desktop.science.rExecution.runNext"),
-			shortcuts.Keycaps(keymap.Chord{Modifiers: gfx.ModifierShift, Key: gfx.KeyEnter}))
+		l.next = i18n.Shared(lang, "desktop.science.rExecution.runNext")
+		if advance.Valid() {
+			l.next = debugSelectionHint(lang, l.next, shortcuts.Keycaps(advance))
+		}
 	}
 	return l
 }
@@ -125,7 +133,7 @@ func (a *App) scienceRExecutionBar(c ui.C, p *project, d *document) {
 	}
 	preview := a.scienceRPreview(p, d, false)
 	lang := a.language()
-	l := preview.labels(lang)
+	l := a.scienceRLabels(preview, lang)
 	ready := !d.view.IsComposing() && !a.closingProject && !p.trust.asking && !p.science.busy && !p.science.sasFlowView.locked()
 	keys := l.keys
 	var selected scienceDebugSelection

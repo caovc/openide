@@ -177,7 +177,7 @@ func (a *App) scienceSessionButtons(p *project) []scienceHeaderButton {
 			}
 		} else if source == &integrations.R && !d.large {
 			preview := a.scienceRPreview(p, d, false)
-			line.hint = a.debugConsoleRunLabel(p, preview.labels(lang).expressionHint)
+			line.hint = a.debugConsoleRunLabel(p, a.scienceRLabels(preview, lang).expressionHint)
 			line.label = a.debugConsoleRunLabel(p, line.label)
 			file.label = a.debugConsoleRunLabel(p, file.label)
 			line.disabled = line.disabled || !preview.available(scienceRunExpression) || d.view.IsComposing()

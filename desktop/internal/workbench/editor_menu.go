@@ -404,7 +404,7 @@ func (a *App) editorRunMenu(c ui.C, p *project, d *document, menu *ui.MenuItems,
 			disabled := !a.canEvaluateScienceSelection(p, shown)
 			evaluate := sub.Item(shown.label(language)).Icon(a.actionIcon(actionicons.EvaluateExpression)).Disabled(disabled)
 			if !disabled && shown.inCurrentRSession(p) {
-				if key := a.debugSelectionKey(); key.Valid() {
+				if key := a.scienceRScriptKey("science.run"); key.Valid() {
 					evaluate.Keys(key.Modifiers, "enter")
 				}
 			}

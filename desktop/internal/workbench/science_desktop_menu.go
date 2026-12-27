@@ -9,8 +9,6 @@ import (
 	"github.com/caovc/openide/desktop/internal/sciencework"
 	"github.com/caovc/openide/desktop/internal/shortcuts"
 	"github.com/caovc/openide/integrations"
-	"github.com/vivaui/viva/gfx"
-	"github.com/vivaui/viva/keymap"
 )
 
 // Keep the existing script and tool IDs in Find Action, the keymap and the
@@ -62,19 +60,15 @@ func (a *App) scienceMenuCommands() []command {
 	script := scienceRScriptDocument(p, d)
 	add := func(id, title string, enabled bool, run func()) {
 		shortcut := a.settings.Keymap.Label(a.text, id)
-		if script && shortcut == "" {
+		if id == "science.run" || id == "science.runCellAndAdvance" {
+			shortcut = ""
+			if key := a.scienceRScriptKey(id); key.Valid() && s.debugging == nil && s.debugRerun == nil {
+				shortcut = shortcuts.Keycaps(key)
+			}
+		} else if script && shortcut == "" {
 			if key := a.scienceRScriptKey(id); key.Valid() {
 				shortcut = shortcuts.Keycaps(key)
 			}
-		}
-		if id == "science.run" && s.debugging != nil {
-			shortcut = ""
-		} else if id == "science.run" && shortcut == "" {
-			// scienceKey handles this chord directly in the source editor.
-			shortcut = shortcuts.Keycaps(keymap.Chord{Modifiers: keymap.Primary, Key: gfx.KeyEnter})
-		}
-		if id == "science.runCellAndAdvance" {
-			shortcut = shortcuts.Keycaps(keymap.Chord{Modifiers: gfx.ModifierShift, Key: gfx.KeyEnter})
 		}
 		list = append(list, command{id: id, title: title, group: group, enabled: enabled, run: run, shortcut: shortcut})
 	}
@@ -119,7 +113,7 @@ func (a *App) scienceMenuCommands() []command {
 						a.evaluateScienceSelection(p, shown, false)
 					}
 				}}
-			if key := a.debugSelectionKey(); cmd.enabled && key.Valid() {
+			if key := a.scienceRScriptKey("science.run"); cmd.enabled && key.Valid() {
 				cmd.shortcut = shortcuts.Keycaps(key)
 			}
 			list = append(list, cmd)
