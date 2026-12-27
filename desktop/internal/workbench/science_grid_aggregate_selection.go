@@ -32,7 +32,7 @@ func (g *scienceGrid) selectAggregateBar(d *gridAggregateChart, index int) bool 
 		return false
 	}
 	selection := gridProfileSelection{first: index, end: index + 1, count: d.bins[index].count}
-	rows := g.matchProfileRows(s.column, s.sas, s.rows, d.bins, selection)
+	rows := g.matchProfileRows(s.column, s.sas, s.rows, s.barsMode, d.bins, selection)
 	if len(rows) == 0 {
 		return false
 	}

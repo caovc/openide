@@ -122,14 +122,13 @@ func (q *scienceQuery) filterProblem(lang i18n.Language, rule datasession.Filter
 	}
 	column := q.queryColumn(rule.Column)
 	if column.Type == "integer64" {
-		// Parse before any float conversion. bit64 reserves -2^63 for NA.
-		lo, err := strconv.ParseInt(strings.Trim(rule.Value, " "), 10, 64)
-		if err != nil || lo == math.MinInt64 {
+		lo, ok := gridInteger64Value(rule.Value)
+		if !ok {
 			return i18n.Shared(lang, "desktop.scienceQuery.invalidInteger64")
 		}
 		if rule.Op == "between" {
-			hi, err := strconv.ParseInt(strings.Trim(rule.Upper, " "), 10, 64)
-			if err != nil || hi == math.MinInt64 {
+			hi, ok := gridInteger64Value(rule.Upper)
+			if !ok {
 				return i18n.Shared(lang, "desktop.scienceQuery.invalidInteger64")
 			}
 			if hi < lo {

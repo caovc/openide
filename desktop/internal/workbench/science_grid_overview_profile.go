@@ -138,6 +138,12 @@ func profileGridRows(page *datasession.Table, index int, mode gridProfileMode, s
 				samples = append(samples, gridProfileSample{row: r, text: *value, value: number})
 			}
 		case gridProfileValues:
+			if integer64 {
+				if _, ok := gridInteger64Value(*value); !ok {
+					p.excluded++
+					continue
+				}
+			}
 			at, seen := groups[*value]
 			if !seen {
 				at = len(frequencies)
@@ -170,6 +176,12 @@ func profileGridRows(page *datasession.Table, index int, mode gridProfileMode, s
 			}
 		case gridProfileValues:
 			p.summarizeValues(frequencies)
+			if integer64 {
+				for i, bin := range p.bins {
+					// Numeric ID frequencies use the exact text, without string quotes.
+					p.bins[i].label = bin.value
+				}
+			}
 			if selection == nil && len(frequencies) > gridProfileBars {
 				// Reuse the counts already built for this column. The
 				// selection summary needs only its five compact bars.
@@ -281,11 +293,20 @@ func (g *scienceGrid) outlierCell(row, column int) bool {
 	return row >= 0 && row < len(marks) && marks[row]
 }
 
+// Parse the original decimal token. bit64 reserves -2^63 for NA.
+func gridInteger64Value(text string) (int64, bool) {
+	n, err := strconv.ParseInt(strings.Trim(text, " "), 10, 64)
+	return n, err == nil && n != math.MinInt64
+}
+
 // Counts, bins and row selection must exclude the same values. A large
 // integer64 can lose its identity when converted to a double.
 func gridProfileFinite(text string, integer64 bool) (float64, bool) {
-	value, ok := gridProfileNumber(text)
-	return value, ok && (!integer64 || math.Abs(value) < 1<<53)
+	if integer64 {
+		n, ok := gridInteger64Value(text)
+		return float64(n), ok && n > -(1<<53) && n < 1<<53
+	}
+	return gridProfileNumber(text)
 }
 
 func gridProfileNumber(text string) (float64, bool) {

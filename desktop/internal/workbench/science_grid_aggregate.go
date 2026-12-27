@@ -41,6 +41,7 @@ type gridAggregate struct {
 	open, sas           bool
 	pane                gridAggregatePane
 	chart               *gridAggregateChart
+	barsMode            gridProfileMode
 	scatter             *gridScatter
 	scope               string
 	page                *datasession.Table
@@ -129,15 +130,19 @@ func (s *gridAggregate) calculate() {
 	s.scope = i18n.SharedFormat(s.lang, "desktop.science.grid.aggregate.selected", map[string]string{"count": s.values[metricCount]})
 	defer s.describe()
 	col := gridField(s.page, s.column)
+	s.barsMode = gridProfileModeOf(col)
 	if col.Nested {
 		s.note = i18n.Shared(s.lang, "desktop.science.grid.profile.nested")
 		return
 	}
 	kind := gridKindOf(col)
-	integer64 := strings.EqualFold(col.Type, "integer64")
+	integer64 := kind == gridNumber && strings.EqualFold(col.Type, "integer64")
 	rule := gridMissingFor(col, s.sas)
 	var numbers []float64
-	if kind == gridNumber {
+	var integers []int64
+	if integer64 {
+		integers = make([]int64, 0, len(s.rows))
+	} else if kind == gridNumber {
 		numbers = make([]float64, 0, len(s.rows))
 	}
 	missing, excluded := 0, 0
@@ -151,8 +156,15 @@ func (s *gridAggregate) calculate() {
 			missing++
 			continue
 		}
-		if kind == gridNumber {
-			n, ok := gridProfileFinite(*v, integer64)
+		if integer64 {
+			n, ok := gridInteger64Value(*v)
+			if !ok {
+				excluded++
+				continue
+			}
+			integers = append(integers, n)
+		} else if kind == gridNumber {
+			n, ok := gridProfileNumber(*v)
 			if !ok {
 				excluded++
 				continue
@@ -165,12 +177,16 @@ func (s *gridAggregate) calculate() {
 	if excluded > 0 {
 		s.values[metricExcluded] = strconv.Itoa(excluded)
 		s.note = i18n.Shared(s.lang, "desktop.science.grid.aggregate.unusable")
-	} else if gridProfileModeOf(col) == gridProfileValues {
+	} else if s.barsMode == gridProfileValues {
 		s.note = i18n.Shared(s.lang, "desktop.science.grid.aggregate.frequencyHint")
 	} else if kind != gridNumber {
 		s.note = i18n.Shared(s.lang, "desktop.science.grid.profile.countsOnly")
-	} else if len(numbers) == 0 {
+	} else if len(numbers) == 0 && len(integers) == 0 {
 		s.note = i18n.Shared(s.lang, "desktop.science.grid.aggregate.noNumbers")
+	}
+	if len(integers) > 0 {
+		s.integer64Metrics(integers)
+		return
 	}
 	if len(numbers) == 0 {
 		return
@@ -198,6 +214,43 @@ func (s *gridAggregate) calculate() {
 		sum.Quo(&sum, term.SetInt64(2))
 	}
 	s.values[metricMedian] = format(&sum)
+}
+
+// Keep integer64 exact even when the total overflows int64 or the middle
+// pair contains adjacent IDs above 2^53. Build frequencies only on demand.
+func (s *gridAggregate) integer64Metrics(values []int64) {
+	slices.Sort(values)
+	lo, hi := values[0], values[len(values)-1]
+	s.values[metricMin], s.values[metricMax] = strconv.FormatInt(lo, 10), strconv.FormatInt(hi, 10)
+	if lo <= -(1<<53) || hi >= 1<<53 {
+		s.barsMode = gridProfileValues
+	}
+	var sum, term big.Int
+	for _, value := range values {
+		sum.Add(&sum, term.SetInt64(value))
+	}
+	s.values[metricSum] = sum.String()
+	var ratio big.Rat
+	ratio.SetFrac(&sum, term.SetInt64(int64(len(values))))
+	places, exact := ratio.FloatPrec()
+	if !exact || places > 16 {
+		places = 16
+		if s.note != "" {
+			s.note += "\n"
+		}
+		s.note += i18n.Shared(s.lang, "desktop.science.grid.aggregate.roundedMean")
+	}
+	s.values[metricMean] = ratio.FloatString(places)
+	mid := len(values) / 2
+	if len(values)%2 != 0 {
+		s.values[metricMedian] = strconv.FormatInt(values[mid], 10)
+		return
+	}
+	sum.SetInt64(values[mid-1])
+	sum.Add(&sum, term.SetInt64(values[mid]))
+	ratio.SetFrac(&sum, term.SetInt64(2))
+	places, _ = ratio.FloatPrec()
+	s.values[metricMedian] = ratio.FloatString(places)
 }
 
 // Exact integer inputs can still yield sums above 2^53 and half-integer
@@ -262,4 +315,7 @@ func (s *gridAggregate) describe() {
 	}
 	s.summary = strings.Join(parts, "  ·  ")
 	s.hint = i18n.Shared(s.lang, "desktop.science.grid.aggregate.scope") + "\n" + s.names[slices.Index(s.columns, s.column)] + "\n" + s.summary
+	if s.note != "" {
+		s.hint += "\n" + s.note
+	}
 }

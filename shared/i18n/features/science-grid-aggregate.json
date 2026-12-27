@@ -10,7 +10,7 @@
     },
     {
       "id": "desktop.science.grid.aggregate.scope",
-      "description": "Displayed values in the selection",
+      "description": "Selected values before display formatting",
       "platforms": [
         "desktop"
       ]
@@ -92,8 +92,15 @@
       ]
     },
     {
+      "id": "desktop.science.grid.aggregate.roundedMean",
+      "description": "Explain the precision when the selection mean for integer64 values needs rounding.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
       "id": "desktop.science.grid.aggregate.unusable",
-      "description": "Excluded non-finite values, unsupported formats and integers beyond safe precision.",
+      "description": "Excluded non-finite values and unsupported number formats.",
       "platforms": [
         "desktop"
       ]
@@ -109,7 +116,7 @@
   "locales": {
     "en-US": {
       "desktop.science.grid.aggregate.open": "Selection statistics",
-      "desktop.science.grid.aggregate.scope": "Displayed values in the selection",
+      "desktop.science.grid.aggregate.scope": "Selected values before display formatting",
       "desktop.science.grid.aggregate.count": "Count",
       "desktop.science.grid.aggregate.valid": "Valid",
       "desktop.science.grid.aggregate.excluded": "Excluded",
@@ -120,12 +127,13 @@
       "desktop.science.grid.aggregate.unpin": "Restore default statistics",
       "desktop.science.grid.aggregate.previous": "Previous selected column",
       "desktop.science.grid.aggregate.next": "Next selected column",
-      "desktop.science.grid.aggregate.unusable": "Excluded non-finite values, unsupported formats and integers beyond safe precision.",
+      "desktop.science.grid.aggregate.roundedMean": "Mean rounded to 16 decimal places.",
+      "desktop.science.grid.aggregate.unusable": "Excluded non-finite values and unsupported number formats.",
       "desktop.science.grid.aggregate.noNumbers": "No valid numbers in this selection."
     },
     "zh-CN": {
       "desktop.science.grid.aggregate.open": "选区统计",
-      "desktop.science.grid.aggregate.scope": "仅统计选区内的显示值",
+      "desktop.science.grid.aggregate.scope": "按选区内格式化前的值统计",
       "desktop.science.grid.aggregate.count": "计数",
       "desktop.science.grid.aggregate.valid": "有效",
       "desktop.science.grid.aggregate.excluded": "已排除",
@@ -136,7 +144,8 @@
       "desktop.science.grid.aggregate.unpin": "恢复默认统计项",
       "desktop.science.grid.aggregate.previous": "选区上一列",
       "desktop.science.grid.aggregate.next": "选区下一列",
-      "desktop.science.grid.aggregate.unusable": "已排除非有限数值、无法识别的格式和超出安全精度的整数。",
+      "desktop.science.grid.aggregate.roundedMean": "平均值已四舍五入到小数点后 16 位。",
+      "desktop.science.grid.aggregate.unusable": "已排除非有限数值和无法识别的数值格式。",
       "desktop.science.grid.aggregate.noNumbers": "选区内没有有效数值。"
     }
   }

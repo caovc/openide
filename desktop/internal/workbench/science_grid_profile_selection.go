@@ -61,7 +61,7 @@ func (g *scienceGrid) selectLoadedProfile() bool {
 	}
 	p := g.overview.profile
 	bins, _ := p.choiceBins()
-	rows := g.matchProfileRows(p.local+1, p.loadedSAS, nil, bins, selection)
+	rows := g.matchProfileRows(p.local+1, p.loadedSAS, nil, p.mode, bins, selection)
 	if len(rows) == 0 {
 		return false
 	}
@@ -72,12 +72,11 @@ func (g *scienceGrid) selectLoadedProfile() bool {
 // An overview covers all loaded rows. An aggregate bar covers only the
 // selection captured for that chart, even when an identical value is visible
 // elsewhere. Both use the same open upper boundary except in the final bin.
-func (g *scienceGrid) matchProfileRows(column int, sas bool, scope []int, bins []gridProfileBin, selection gridProfileSelection) []int {
+func (g *scienceGrid) matchProfileRows(column int, sas bool, scope []int, mode gridProfileMode, bins []gridProfileBin, selection gridProfileSelection) []int {
 	bin := bins[selection.first]
 	upper := bins[selection.end-1].upper
 	inclusive := selection.end == len(bins)
 	field := gridField(g.page, column)
-	mode := gridProfileModeOf(field)
 	missing := gridMissingFor(field, sas)
 	integer64 := strings.EqualFold(field.Type, "integer64")
 	n := g.Len()

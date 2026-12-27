@@ -42,9 +42,7 @@ func (s *gridAggregate) distributionChart() *gridAggregateChart {
 	d.breakdown = i18n.SharedFormat(s.lang, "desktop.science.grid.aggregate.breakdown", map[string]string{
 		"valid": s.values[metricValid], "missing": s.values[metricMissing], "excluded": excluded,
 	})
-	col := gridField(s.page, s.column)
-	mode := gridProfileModeOf(col)
-	if mode == gridProfileCounts {
+	if s.barsMode == gridProfileCounts {
 		d.note = s.note
 		return d
 	}
@@ -55,7 +53,7 @@ func (s *gridAggregate) distributionChart() *gridAggregateChart {
 		}
 		return d
 	}
-	p := profileGridRows(s.page, s.column-1, mode, s.sas, s.rows)
+	p := profileGridRows(s.page, s.column-1, s.barsMode, s.sas, s.rows)
 	if p.incomplete || p.valid <= 0 || p.valid+p.missing+p.excluded != len(s.rows) {
 		d.note = i18n.Shared(s.lang, "desktop.science.grid.profile.incomplete")
 		return d
@@ -65,7 +63,7 @@ func (s *gridAggregate) distributionChart() *gridAggregateChart {
 	if p.shortened {
 		d.note = i18n.Shared(s.lang, "desktop.science.grid.profile.shortened")
 	} else if p.excluded != 0 {
-		d.note = s.note
+		d.note = i18n.Shared(s.lang, "desktop.science.grid.aggregate.unusable")
 	}
 	return d
 }

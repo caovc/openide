@@ -102,7 +102,8 @@ func TestScienceGridAggregateValues(t *testing.T) {
 		valid, missing, excluded, sum, median string
 	}{
 		{"R", datasession.Column{Type: "numeric"}, []*string{nil, text("NaN"), text("Inf"), text("-Inf"), text("1.25"), text("2.75")}, "2", "2", "2", "4", "2"},
-		{"precision", datasession.Column{Type: "integer64"}, []*string{text("9007199254740993"), text("42")}, "1", "0", "1", "42", "42"},
+		{"precision", datasession.Column{Type: "integer64"}, []*string{text("9007199254740993"), text("42")}, "2", "0", "", "9007199254741035", "4503599627370517.5"},
+		{"invalid int64", datasession.Column{Type: "integer64"}, []*string{text("9223372036854775808"), text("-9223372036854775808"), text("1e3"), text("1.5"), nil, text("3")}, "1", "1", "4", "3", "3"},
 		{"cancellation", datasession.Column{Type: "numeric"}, []*string{text("1e308"), text("1"), text("-1e308")}, "3", "0", "", "1", "1"},
 		{"SAS missing", datasession.Column{Type: "character", Length: 8}, []*string{text(" "), text(""), text("NA"), nil}, "1", "3", "", "", ""},
 		{"SAS date", datasession.Column{Type: "numeric", Length: 8, Format: "DATE9."}, []*string{text("730"), nil}, "1", "1", "", "", ""},
@@ -135,6 +136,9 @@ func TestScienceGridAggregateLargeIntegers(t *testing.T) {
 	}{
 		{"positive", "integer64", "9007199254740993", "4503599627370496.5", "4503599627370496.5", []string{"4503599627370496", "4503599627370497"}},
 		{"negative", "integer64", "-9007199254740993", "-4503599627370496.5", "-4503599627370496.5", []string{"-4503599627370497", "-4503599627370496"}},
+		{"maximum pair", "integer64", "18446744073709551613", "9223372036854775806.5", "9223372036854775806.5", []string{"9223372036854775806", "9223372036854775807"}},
+		{"minimum pair", "integer64", "-18446744073709551613", "-9223372036854775806.5", "-9223372036854775806.5", []string{"-9223372036854775807", "-9223372036854775806"}},
+		{"opposites", "integer64", "0", "0", "0", []string{"-9223372036854775807", "9223372036854775807"}},
 		{"repeating", "numeric", "13510798882111489", "4503599627370496.3333333333333333", "4503599627370496", []string{"4503599627370496", "4503599627370496", "4503599627370497"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -151,6 +155,39 @@ func TestScienceGridAggregateLargeIntegers(t *testing.T) {
 				t.Fatalf("imprecise integer summary: %v, note %q", s.values, s.note)
 			}
 		})
+	}
+}
+
+func TestScienceGridAggregateInteger64MixedSelection(t *testing.T) {
+	for _, lang := range []i18n.Language{i18n.English, i18n.Chinese} {
+		const first, second = "9007199254740992", "9007199254740993"
+		page := gridQualityPage([]datasession.Column{{Name: "cost", Type: "numeric"}, {Name: "id", Type: "integer64", Storage: "double"}}, [][]*string{
+			{new("1.25"), new(first)}, {new("2.5"), new(second)}, {new("3.75"), new(second)}, {new("0.5"), nil}, {new("0"), new(second)},
+		})
+		g := &scienceGrid{}
+		g.accept(page, datasession.Request{}, lang)
+		g.startCells(0, 1, false)
+		g.extendCells(3, 2)
+		s := &g.aggregate
+		rounded := i18n.Shared(lang, "desktop.science.grid.aggregate.roundedMean")
+		if !s.sync(g) || s.column != 2 || s.values[metricValid] != "3" || s.values[metricMissing] != "1" || s.values[metricExcluded] != "" ||
+			s.values[metricSum] != "27021597764222978" || s.values[metricMean] != "9007199254740992.6666666666666667" ||
+			s.values[metricMedian] != second || s.note != rounded || !strings.Contains(rounded, "16") || !strings.Contains(s.hint, rounded) {
+			t.Fatalf("large integers: %v, note %q", s.values, s.note)
+		}
+		s.column = 1
+		s.calculate()
+		if s.values[metricSum] != "8" || s.values[metricMean] != "2" || s.values[metricMedian] != "1.875" || s.note != "" || s.barsMode != gridProfileNumbers {
+			t.Fatalf("ordinary decimals inherited integer mode: %v, note %q", s.values, s.note)
+		}
+		s.column = 2
+		s.calculate()
+		s.open, s.pane = true, gridSelectionBars
+		chart := s.distributionChart()
+		checkSelectionBars(t, chart, "2", "1")
+		if chart.items[0].name != second || chart.items[1].name != first || !g.selectAggregateBar(chart, 0) || g.selected.Len() != 2 || !g.selected.Has(1) || !g.selected.Has(2) {
+			t.Fatal("selection merged adjacent IDs or included a row outside the original range")
+		}
 	}
 }
 
