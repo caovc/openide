@@ -488,7 +488,7 @@ func (a *App) sendScienceSubmission(p *project, req datasession.Request, tab *sc
 	} else if p.science.workspaceFile != nil {
 		return
 	}
-	if req.Op == "clearObjects" && !a.canClearScienceObjects(p) {
+	if (req.Op == "clearObjects" || req.Op == "removeObjects") && !a.canClearScienceObjects(p) {
 		return
 	}
 	if req.Environment != "" || req.Op == "environment" || req.Op == "resolveObject" {
@@ -783,8 +783,13 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 	if previousEnvironment != objects.environment {
 		s.panels.tablesOnly = false
 	}
-	if err == nil && r.OK && req.Op == "clearObjects" {
-		s.tables.markStale()
+	if err == nil && r.OK {
+		switch req.Op {
+		case "clearObjects":
+			s.tables.markStale()
+		case "removeObjects":
+			s.tables.markRemovedObjects(req.Names)
+		}
 	}
 	omitted := i18n.Shared(lang, "desktop.science.truncated")
 	scienceAppend(&s.console, r.Output, omitted)

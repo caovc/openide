@@ -18,7 +18,7 @@ func (a *App) canClearScienceObjects(p *project) bool {
 	}
 	s := &p.science
 	if s.active() != &integrations.R || p.scienceProfile() != &integrations.R ||
-		s.panels.objects.environment != "" || len(s.objects) == 0 || s.client == nil {
+		s.panels.objects.environment != "" || len(s.objects) == 0 || s.client == nil || s.debugging != nil || s.debugRerun != nil {
 		return false
 	}
 	ctx := s.client.ArtifactContext()
@@ -34,28 +34,45 @@ func (a *App) scienceObjectClearButton(c ui.C, p *project) {
 }
 
 func (a *App) confirmScienceObjectClear(p *project) {
+	a.confirmScienceGlobalChange(p, "clearObjects", nil, false)
+}
+
+func (a *App) confirmScienceObjectRemoval(p *project, targets []string, filtered bool) {
+	if !a.canClearScienceObjects(p) || !removalTargetsPresent(p.science.objects, targets) {
+		return
+	}
+	a.confirmScienceGlobalChange(p, "removeObjects", slices.Clone(targets), filtered)
+}
+
+func (a *App) confirmScienceGlobalChange(p *project, op string, targets []string, filtered bool) {
 	if !a.canClearScienceObjects(p) || len(a.prompts.queue) > 0 {
 		return
 	}
 	s, lang := &p.science, a.language()
-	// The search results, table filter and expanded children are presentation
-	// state. Only the complete list of top-level user bindings goes to R.
-	client, first := s.client, &s.objects[0]
+	// The expected catalog always includes every top-level user binding.
+	// Removal sends an additional, separately validated list of targets.
+	client, first, generation := s.client, &s.objects[0], s.rGeneration
 	snapshot := slices.Clone(s.objects)
+	title := i18n.Shared(lang, "desktop.science.objects.clearTitle")
+	message := i18n.SharedFormat(lang, "desktop.science.objects.clearNotice", map[string]string{"count": strconv.Itoa(len(snapshot))})
+	confirm := i18n.Shared(lang, "desktop.science.objects.clearConfirm")
+	if op == "removeObjects" {
+		title = i18n.Shared(lang, "desktop.science.objects.removeTitle")
+		message = scienceObjectRemovalText(lang, targets)
+		confirm = i18n.Shared(lang, "desktop.science.objects.removeConfirm")
+	}
 	a.prompts.queue = append(a.prompts.queue, &pluginPrompt{
-		title: i18n.Shared(lang, "desktop.science.objects.clearTitle"),
-		text: i18n.SharedFormat(lang, "desktop.science.objects.clearNotice", map[string]string{
-			"count": strconv.Itoa(len(snapshot)),
-		}),
+		title: title, text: message,
 		// The shared dialog focuses its last button. Return must be safe.
-		actions: []string{i18n.Shared(lang, "desktop.science.objects.clearConfirm"), i18n.Shared(lang, "ui.cancel")},
+		actions: []string{confirm, i18n.Shared(lang, "ui.cancel")},
 		onAnswer: func(choice *int) {
 			if choice == nil || *choice != 0 || p != a.project {
 				return
 			}
 			// Refreshing the catalog creates a new slice, even if a name
 			// was reused. Also catch in-place edits to the original objects.
-			if !a.canClearScienceObjects(p) || s.client != client || &s.objects[0] != first || !slices.Equal(s.objects, snapshot) {
+			if !a.canClearScienceObjects(p) || s.client != client || generation != s.rGeneration || &s.objects[0] != first || !slices.Equal(s.objects, snapshot) ||
+				filtered && !slices.Equal(targets, s.panels.objects.matchingGlobalNames()) {
 				a.operationRejected("science_objects_clear", "stale_snapshot")
 				a.notify(i18n.Shared(a.language(), "desktop.science.objects.clearChanged"))
 				return
@@ -64,7 +81,7 @@ func (a *App) confirmScienceObjectClear(p *project) {
 			for i, item := range snapshot {
 				names[i] = item.Name
 			}
-			a.sendScience(p, datasession.Request{Op: "clearObjects", ExpectedObjects: names})
+			a.sendScience(p, datasession.Request{Op: op, ExpectedObjects: names, Names: targets})
 		},
 	})
 }

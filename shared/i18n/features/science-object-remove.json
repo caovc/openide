@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.objects.removeOne",
+      "description": "Variable name menu command for a single global binding.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.removeMatches",
+      "description": "Filter menu item with the number of global objects matching directly.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string"
+      }
+    },
+    {
+      "id": "desktop.science.objects.removeTitle",
+      "description": "Title of the confirmation before removing selected global R objects.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.objects.removeNotice",
+      "description": "States the exact removal scope and previews the quoted top-level names.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string",
+        "names": "string"
+      }
+    },
+    {
+      "id": "desktop.science.objects.removeMore",
+      "description": "Shows how many more items are in the confirmed removal set.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string"
+      }
+    },
+    {
+      "id": "desktop.science.objects.removeConfirm",
+      "description": "Affirms the removal of only the specified global objects.",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.objects.removeOne": "Remove object…",
+      "desktop.science.objects.removeMatches": "Remove matching objects ({count})…",
+      "desktop.science.objects.removeTitle": "Remove from Global Environment",
+      "desktop.science.objects.removeNotice": "Remove the following global objects ({count})? This cannot be undone.\n\n{names}",
+      "desktop.science.objects.removeMore": "and {count} more",
+      "desktop.science.objects.removeConfirm": "Remove"
+    },
+    "zh-CN": {
+      "desktop.science.objects.removeOne": "移除对象…",
+      "desktop.science.objects.removeMatches": "移除匹配对象（{count}）…",
+      "desktop.science.objects.removeTitle": "从全局环境移除",
+      "desktop.science.objects.removeNotice": "确认移除以下 {count} 个全局对象？此操作无法撤销。\n\n{names}",
+      "desktop.science.objects.removeMore": "另有 {count} 个",
+      "desktop.science.objects.removeConfirm": "移除"
+    }
+  }
+}

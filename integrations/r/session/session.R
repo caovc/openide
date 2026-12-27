@@ -873,7 +873,7 @@ local({
     list(env = pkg$env, members = members)
   }
 
-  clear_objects <- function(expected) {
+  clear_objects <- function(expected, remove = expected) {
     if (!is.list(expected) || !is.null(names(expected)) || !length(expected)) {
       stop("Expected a non-empty list of global object names")
     }
@@ -881,6 +881,14 @@ local({
     if (anyDuplicated(keys) || !setequal(keys, user_names())) {
       stop("Global objects changed. Refresh variables before clearing.")
     }
+    # A targeted removal must never fall back to clearing the workspace.
+    # Check every target before the first removal, without reading its value.
+    if (!is.list(remove) || !is.null(names(remove)) || !length(remove)) {
+      stop("Expected objects to remove")
+    }
+    all_keys <- keys
+    keys <- vapply(remove, text_field, character(1L), required = TRUE)
+    if (anyDuplicated(keys) || !all(keys %in% all_keys)) stop("Expected unique global object names")
     if (environmentIsLocked(.GlobalEnv) || any(vapply(keys, bindingIsLocked, logical(1L), env = .GlobalEnv))) {
       stop("Cannot clear locked global bindings")
     }
@@ -8556,7 +8564,7 @@ local({
     if (!is.null(workspace_pending) && op != "jobStatus") workspace_pending <<- NULL
     if (op == "refreshTable" && !is.null(export_read)) stop("Table export is active")
     exporting <- op == "table" && flag(request[["exportWindow"]])
-    if (op %in% c("execute", "load", "loadAll", "clearObjects", "resolveObject", "cmdSource",
+    if (op %in% c("execute", "load", "loadAll", "clearObjects", "removeObjects", "resolveObject", "cmdSource",
                   "importData", "jobImport", "connectionImport")) drill_roots <<- list()
     if (!exporting && op != "jobStatus") export_read <<- NULL
     if (op == "table") {
@@ -8573,6 +8581,9 @@ local({
     preview_id <- text_field(request[["previewID"]])
     if (op == "exportPlot" && (!initialized || !all(names(request) %in% c("id", "op", "name", "format", "width", "height")))) {
       stop("Invalid plot export request")
+    }
+    if (op == "removeObjects" && !all(names(request) %in% c("id", "op", "expectedObjects", "names"))) {
+      stop("Expected only global object names")
     }
     if (op == "clearObjects" && !all(names(request) %in% c("id", "op", "expectedObjects"))) {
       stop("Expected only global object names")
@@ -8647,6 +8658,7 @@ local({
       },
       objects = NULL,
       clearObjects = clear_objects(request[["expectedObjects"]]),
+      removeObjects = clear_objects(request[["expectedObjects"]], request[["names"]]),
       environment = reply$environmentObjects <<- objects(env, pkg$members, TRUE),
       resolveObject = {
         if (length(path) || bindingIsActive(name, env)) stop("Cannot resolve this binding")
@@ -8978,7 +8990,7 @@ local({
       }
       reply$plots <<- plots
       imported <- isTRUE(reply$ok) && isTRUE(request$op %in% c("importData", "connectionImport"))
-      if (imported || isTRUE(request$op %in% c("start", "execute", "objects", "load", "loadAll", "clearObjects", "resolveObject")) ||
+      if (imported || isTRUE(request$op %in% c("start", "execute", "objects", "load", "loadAll", "clearObjects", "removeObjects", "resolveObject")) ||
           (isTRUE(reply$ok) && identical(request$op, "workspaceApply"))) {
         console_members <<- list()
         console_budget <<- 8192L

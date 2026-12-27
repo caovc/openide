@@ -190,7 +190,7 @@ func (v *scienceObjectCatalog) receive(req datasession.Request, r datasession.Re
 		v.acceptEnvironment(req, r)
 		return
 	}
-	if err != nil || v.environment == "" && (r.Objects != nil || req.Op == "execute" || req.Op == "objects" || req.Op == "clearObjects") {
+	if err != nil || v.environment == "" && (r.Objects != nil || req.Op == "execute" || req.Op == "objects" || req.Op == "clearObjects" || req.Op == "removeObjects") {
 		v.invalidateRows()
 		return
 	}

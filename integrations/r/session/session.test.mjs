@@ -4607,6 +4607,39 @@ test("environment requests reject fake packages, hidden namespace names and glob
   for (const result of results) assert.equal(result.ok, false);
 });
 
+test("removeObjects is limited to the confirmed global subset and never forces a binding", t => {
+  const { run } = fixture(t);
+  const expectedObjects = ["active", "later", "locked", "keep", ".hidden", "主 题"];
+  const op = { op: "removeObjects", expectedObjects };
+  const remove = { ...op, names: ["active", "later", "主 题"] };
+  const invalid = [
+    ...[undefined, [], {}, "keep", [1], [null], [""], ["keep", "keep"], ["keep", "unknown"],
+      ["keep", "locked"], ["mean"], [".Random.seed"]].map(names => ({ ...op, names })),
+    { ...remove, environment: "package:stats" }, { ...remove, expectedObjects: expectedObjects.slice(1) },
+    { ...remove, expectedObjects: undefined }, { ...remove, code: "stop('unexpected')" },
+    { ...remove, op: "clearObjects" },
+  ];
+  const [setup, ...results] = run(
+    execute('makeActiveBinding("active", function() stop("active forced"), .GlobalEnv); ' +
+      'delayedAssign("later", stop("lazy forced")); locked <- 5; lockBinding("locked", .GlobalEnv); ' +
+      'keep <- 42; .hidden <- 7; assign("主 题", 123)'),
+    ...invalid, remove, remove, { op: "objects" },
+    execute("stopifnot(keep == 42, .hidden == 7, locked == 5); print(keep)"),
+  );
+  assert.ok(setup.ok, setup.error);
+  const last = results.pop(), refreshed = results.pop(), stale = results.pop(), removed = results.pop();
+  for (const reply of results) {
+    assert.equal(reply.ok, false, JSON.stringify(reply));
+    assert.deepEqual(reply.objects, setup.objects);
+  }
+  assert.ok(removed.ok, removed.error);
+  assert.deepEqual(removed.objects.map(x => x.name).sort(), [".hidden", "keep", "locked"]);
+  assert.equal(stale.ok, false);
+  assert.deepEqual(refreshed.objects, removed.objects);
+  assert.ok(last.ok, last.error);
+  assert.match(last.output, /42/);
+});
+
 test("clearObjects validates the entire unlocked global snapshot before removing any bindings", t => {
   const { run } = fixture(t);
   const expectedObjects = ["active", ".hidden", "later", "主 题", "locked"];

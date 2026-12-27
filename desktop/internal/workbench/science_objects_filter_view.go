@@ -68,6 +68,7 @@ func (a *App) scienceObjectFilterButton(c ui.C, p *project) {
 			v.query.SetText("")
 			*tables = false
 		}
+		a.scienceRemoveMatchesMenu(c, p, menu)
 	})
 }
 

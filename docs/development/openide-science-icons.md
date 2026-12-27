@@ -73,6 +73,7 @@ R 控制台使用 OpenIDE 绘制的[椭圆弧与 R 字标](../../desktop/interna
 | OBJ-19 | 载入工作区 | `FolderOpen` | 选择可信的 R 工作区文件，确认后预览新名称和重名项。 |
 | OBJ-20 | 保存全局对象 | `Save` | 保存当前会话全部可导出的全局对象，不受过滤条件影响。 |
 | OBJ-21 | 工作区受保护 | `Lock` | 在输入过密码的会话中替换保存图标，点击说明隐私限制。 |
+| OBJ-22 | 移除全局对象 | `Trash2` | 右键移除单个对象，或在过滤菜单中移除匹配组。确认框显示目标名称和数量，默认选择取消。 |
 
 [变量树](../../desktop/internal/workbench/science_objects_view.go) · [对象图形](../../desktop/internal/workbench/science_icons.go) · [共用搜索栏](../../desktop/internal/workbench/science_panels_catalog.go) · [重新打开](../../desktop/internal/workbench/science_layout.go)
 

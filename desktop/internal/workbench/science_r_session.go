@@ -772,6 +772,8 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 	} else {
 		if reply.OK && (req.Op == "clearObjects" || req.Op == "workspaceApply" && reply.Workspace != nil && reply.Workspace.Count > 0) {
 			tables.markStale()
+		} else if reply.OK && req.Op == "removeObjects" {
+			tables.markRemovedObjects(req.Names)
 		}
 		away.viewers.updatePlotVectors(&reply)
 		if req.AfterDebug {

@@ -77,6 +77,15 @@ func (a *App) scienceObjectMenu(c ui.C, p *project, name ui.Box, row scienceObje
 			Disabled(invalid || editor != nil && editor.CompositionActive()).Clicked() {
 			c.After(a.afterScienceObject(p, row, func() { a.useScienceObjectReference(p, row, true, surfaceContextMenu) }))
 		}
+		if row.removableRoot() {
+			menu.Separator()
+			if menu.Item(i18n.Shared(lang, "desktop.science.objects.removeOne")).Icon(icons.Trash2).Disabled(!a.canClearScienceObjects(p)).Clicked() {
+				c.After(a.afterScienceObject(p, row, func() {
+					a.performed("science.objects.remove", surfaceContextMenu)
+					a.confirmScienceObjectRemoval(p, []string{row.root}, false)
+				}))
+			}
+		}
 	})
 }
 
