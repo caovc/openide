@@ -26,7 +26,7 @@ func (a *App) commitNotebookWidget(p *project, v *scienceNotebook, run *notebook
 	}
 
 	show := run.index == v.index && run.generation == p.science.rGeneration
-	w := a.recordCellWidget(p, run.document, run.client, r.Widget, show)
+	w := a.recordCellWidget(p, run.document, run.client, &r, show)
 	if w.owner == nil {
 		return
 	}

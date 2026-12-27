@@ -35,6 +35,7 @@ type scienceViewers struct {
 	vectorPlotReasons             map[string]string
 	wholePointPDFs                []string
 	widgetPaths                   []string
+	widgetHistoryVersion          uint32
 	widgetIndex                   int
 	widgetHistoryOpen             bool
 	widgetPreview                 *scienceWidgetPreview
@@ -46,7 +47,7 @@ type scienceViewers struct {
 
 const (
 	sciencePlotLimit   = 25
-	scienceWidgetLimit = 25
+	scienceWidgetLimit = datasession.WidgetHistoryLimit
 )
 
 type sciencePlotExport struct {
@@ -120,6 +121,7 @@ func (v *scienceViewers) addPlots(paths []string, source *datasession.PlotSource
 
 // Allocate plot selections and texture revisions across session restarts.
 var sciencePlotVersion atomic.Uint32
+var scienceWidgetVersion atomic.Uint32
 
 func (a *App) sciencePlotCanvas(p *project, path string) *imageCanvas {
 	v := &p.science.scienceViewers

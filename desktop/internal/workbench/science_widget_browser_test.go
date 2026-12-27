@@ -61,18 +61,44 @@ func TestScienceViewersWidgetBrowser(t *testing.T) {
 	asset := addr.ResolveReference(&url.URL{Path: "index_files/chart.js"})
 	read(asset.String(), "window.chart")
 	second := scienceWidgetFixture(t, t.TempDir(), "widget-next")
+	before := h.pageHit(h.shared("desktop.science.browser")).ID
 	a.setScienceWidget(p, second)
+	// This test changes the page outside a UI event. Paint the new button
+	// before pressing it. A held click on the old button must be cancelled.
+	h.redraw()
 	h.settleChain()
-	if open(3) == first {
+	if h.pageHit(h.shared("desktop.science.browser")).ID == before {
+		t.Fatal("browser button retained the previous preview identity")
+	}
+	secondURL := open(3)
+	if secondURL == first {
 		t.Fatal("two widgets shared the same address")
 	}
 	read(first, "index_files/chart.js")
+	// Fill the history with one response and retire only the first page.
+	previous := make([]string, scienceWidgetLimit-2)
+	for i := range previous {
+		previous[i] = scienceWidgetFixture(t, t.TempDir(), "more")
+	}
+	p.science.recordWidgets(previous, scienceWidgetFixture(t, t.TempDir(), "latest"), false)
+	if len(p.science.widgetBrowsers) != 1 || p.science.widgetIndex != 0 || p.science.widgetPreview.path != second {
+		t.Fatal("batch eviction lost the selected browser site or kept the evicted one")
+	}
+	read(secondURL, "index_files/chart.js")
+	h.await("eviction to revoke the first browser address", func() bool {
+		resp, err := client.Get(first)
+		if err != nil {
+			return true
+		}
+		resp.Body.Close()
+		return false
+	})
 	a.setScienceWidget(p, "")
 	if len(p.science.widgetBrowsers) != 0 {
 		t.Fatal("clearing history retained a browser site")
 	}
 	h.await("clear to revoke the browser address", func() bool {
-		resp, err := client.Get(first)
+		resp, err := client.Get(secondURL)
 		if err != nil {
 			return true
 		}

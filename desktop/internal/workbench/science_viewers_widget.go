@@ -16,6 +16,7 @@ import (
 // A saved widget consists of one HTML document and its sibling assets. Give
 // Core just that folder as the site root, even when it lies inside a project.
 type scienceWidgetPreview struct {
+	version                   uint32
 	path                      string
 	site                      *core.HTMLPreviewSite
 	document                  []byte
@@ -32,7 +33,7 @@ func (a *App) setScienceWidget(p *project, path string) {
 		// SAS selects HTML through the submission list, which can also
 		// select a listing with no HTML. It has no separate widget history.
 		v.closeWidgetBrowsers()
-		v.widgetPaths, v.widgetIndex = nil, 0
+		v.widgetPaths, v.widgetIndex, v.widgetHistoryVersion = nil, 0, 0
 		v.replaceWidget(path)
 		return
 	}
@@ -44,21 +45,40 @@ func (v *scienceViewers) addWidget(path string) {
 }
 
 func (v *scienceViewers) recordWidget(path string, show bool) {
-	if len(v.widgetPaths) == scienceWidgetLimit {
-		oldest := v.widgetPaths[0]
-		v.widgetPaths = slices.Delete(v.widgetPaths, 0, 1)
-		if v.widgetIndex > 0 {
-			v.widgetIndex--
-		} else if !show && v.widgetPreview != nil {
-			v.selectWidget(0)
-		}
-		if oldest != path && !slices.Contains(v.widgetPaths, oldest) {
-			v.closeWidgetBrowser(oldest)
+	v.recordWidgets(nil, path, show)
+}
+
+// Publish one validated response in execution order, changing the selected
+// preview at most once. A background cell cannot displace an existing choice
+// unless the entire prefix containing that choice has left the history.
+func (v *scienceViewers) recordWidgets(previous []string, last string, show bool) {
+	if last == "" || len(previous) >= scienceWidgetLimit {
+		return
+	}
+	// A held history row must never select a new page at the same position.
+	v.widgetHistoryOpen = false
+	v.widgetHistoryVersion = scienceWidgetVersion.Add(1)
+	before := len(v.widgetPaths)
+	v.widgetPaths = append(v.widgetPaths, previous...)
+	v.widgetPaths = append(v.widgetPaths, last)
+	evicted := max(0, len(v.widgetPaths)-scienceWidgetLimit)
+	for _, path := range v.widgetPaths[:evicted] {
+		if !slices.Contains(v.widgetPaths[evicted:], path) {
+			v.closeWidgetBrowser(path)
 		}
 	}
-	v.widgetPaths = append(v.widgetPaths, path)
-	if show {
+	v.widgetPaths = slices.Delete(v.widgetPaths, 0, evicted)
+	switch {
+	case show:
 		v.selectWidget(len(v.widgetPaths) - 1)
+	case before == evicted && v.widgetPreview == nil:
+		// A parked session restores its first preview lazily, at the
+		// same item that owns the completed cell's link.
+		v.widgetIndex = len(v.widgetPaths) - 1
+	case v.widgetIndex < evicted && v.widgetPreview != nil:
+		v.selectWidget(0)
+	default:
+		v.widgetIndex = max(0, v.widgetIndex-evicted)
 	}
 }
 
@@ -80,7 +100,7 @@ func (v *scienceViewers) replaceWidget(path string) {
 		old.document = nil
 	}
 	if path != "" {
-		v.widgetPreview = &scienceWidgetPreview{path: path}
+		v.widgetPreview = &scienceWidgetPreview{path: path, version: scienceWidgetVersion.Add(1)}
 	}
 }
 

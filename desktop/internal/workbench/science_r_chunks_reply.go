@@ -235,7 +235,7 @@ func (a *App) storeScienceRChunkResult(v *scienceRChunks, item datasession.RChun
 		p := a.project
 		d := p.docs.find(v.documentID)
 		if d != nil && d.rChunks == v && v.current(p, d) {
-			record.widget = a.recordCellWidget(p, d, v.owner, reply.Widget, v.generation == p.science.rGeneration)
+			record.widget = a.recordCellWidget(p, d, v.owner, &reply, v.generation == p.science.rGeneration)
 		}
 	}
 	scienceAppend(&record.text, scienceRChunkTitle(lang, item.Line, record.label), omitted)

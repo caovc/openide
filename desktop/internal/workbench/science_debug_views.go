@@ -25,7 +25,7 @@ func (a *App) receiveDebugViews(p *project, away *rSessionAway, req datasession.
 			away.recent = s.tables.pendingTable(away.recent, page, req)
 		}
 		if reply.Widget != "" {
-			away.viewers.addWidget(reply.Widget)
+			away.viewers.recordWidgets(reply.PreviousWidgets, reply.Widget, true)
 		}
 		return
 	}
@@ -41,7 +41,7 @@ func (a *App) receiveDebugViews(p *project, away *rSessionAway, req datasession.
 		}
 	}
 	if reply.Widget != "" {
-		s.recordWidget(reply.Widget, s.debugRerun == nil || len(s.widgetPaths) == 0)
+		s.recordWidgets(reply.PreviousWidgets, reply.Widget, s.debugRerun == nil || len(s.widgetPaths) == 0)
 		if page == nil && s.debugRerun == nil {
 			a.selectScienceTool(p, itemScienceViewer)
 		}

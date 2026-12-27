@@ -82,6 +82,7 @@ func (a *App) drawScienceWidget(c ui.C, p *project) {
 func (a *App) scienceViewerHistory(c ui.C, p *project, widgets, showPosition, showArrows bool) {
 	v, lang := &p.science.scienceViewers, a.language()
 	selected, count, open := v.plotIndex, len(v.plotPaths), &v.plotHistoryOpen
+	version := v.widgetHistoryVersion
 	previous, next := i18n.Shared(lang, "desktop.science.previous"), i18n.Shared(lang, "desktop.science.next")
 	label := i18n.Shared(lang, "desktop.science.viewer.plotHistory")
 	if widgets {
@@ -102,6 +103,9 @@ func (a *App) scienceViewerHistory(c ui.C, p *project, widgets, showPosition, sh
 		}
 		c.After(func() {
 			if widgets {
+				if a.project != p || v.widgetHistoryVersion != version || index >= len(v.widgetPaths) {
+					return
+				}
 				a.performed("science.selectWidget", surface)
 				v.selectWidget(index)
 			} else {
@@ -147,6 +151,9 @@ func (a *App) scienceViewerHistory(c ui.C, p *project, widgets, showPosition, sh
 			menu.Separator()
 			if menu.Item(i18n.Shared(lang, "desktop.science.viewer.clearWidgets")).Icon(icons.Eraser).Clicked() {
 				c.After(func() {
+					if a.project != p || v.widgetHistoryVersion != version {
+						return
+					}
 					a.performed("science.clearWidgets", surfaceMenu)
 					a.setScienceWidget(p, "")
 				})
@@ -252,7 +259,7 @@ func (a *App) sciencePlotToolbar(c ui.C, p *project, path string, canvas *imageC
 
 func (a *App) scienceWidgetToolbar(c ui.C, p *project, w *scienceWidgetPreview, entry *previewPage) {
 	lang := a.language()
-	ui.Row(c.Part("toolbar")).Height(34).FillWidth().Shrink(0).Items(ui.Center).PadX(6).Gap(2).Background(a.colors.Panel).Children(func() {
+	ui.Row(c.KeyInt(int(p.science.widgetHistoryVersion))).Height(34).FillWidth().Shrink(0).Items(ui.Center).PadX(6).Gap(2).Background(a.colors.Panel).Children(func() {
 		siteHistory := entry != nil && (entry.view.CanGoBack() || entry.view.CanGoForward())
 		name := filepath.Base(w.path)
 		title := siteBarInfo(entry, name)
@@ -263,38 +270,46 @@ func (a *App) scienceWidgetToolbar(c ui.C, p *project, w *scienceWidgetPreview, 
 			title = name
 		}
 		ui.Text(c, title).Grow(1).MinWidth(0).Shrink(1).Ellipsis().Color(a.colors.Subtle)
-		if siteHistory {
-			a.siteNavActions(c, entry, false)
-		} else if entry != nil || w.failed || w.tooLarge {
-			if entry != nil && entry.view.IsLoading() {
-				ui.Spinner(c).Size(12, 12).Shrink(0)
-			}
-			if a.viewerIconButton(c.Part("reload"), i18n.Shared(lang, "desktop.htmlPreview.reload"), icons.RefreshCw) {
-				a.performed("science.reloadWidget", surfaceButton)
-				if entry != nil {
-					entry.view.Reload()
-				} else {
-					c.After(func() { p.science.replaceWidget(w.path) })
+		// Keep keyboard focus on the history arrows during navigation, but
+		// cancel held page actions when another artifact takes their place.
+		ui.Row(c.KeyInt(int(w.version))).Shrink(0).Items(ui.Center).Gap(2).Children(func() {
+			if siteHistory {
+				a.siteNavActions(c, entry, false)
+			} else if entry != nil || w.failed || w.tooLarge {
+				if entry != nil && entry.view.IsLoading() {
+					ui.Spinner(c).Size(12, 12).Shrink(0)
 				}
-			}
-		}
-		label := i18n.Shared(lang, "desktop.science.browser")
-		browser := ui.Button(c.Part("browser"), label).Ghost().Icon(icons.ExternalLink).Shrink(0)
-		if c.AtLeast(ui.Width(448)) {
-			browser.Small()
-		} else {
-			browser.IconOnly().Size(shellHideSize, shellHideSize).Tooltip(label)
-		}
-		if browser.Clicked() {
-			c.After(func() {
-				if p.science.widgetPreview == w {
-					if p.science.active().Widgets {
-						a.openWidgetBrowser(p, w)
+				if a.viewerIconButton(c.Part("reload"), i18n.Shared(lang, "desktop.htmlPreview.reload"), icons.RefreshCw) {
+					a.performed("science.reloadWidget", surfaceButton)
+					if entry != nil {
+						entry.view.Reload()
 					} else {
-						a.browserOpen(w.path, surfaceButton)
+						c.After(func() {
+							if a.project == p && p.science.widgetPreview == w {
+								p.science.replaceWidget(w.path)
+							}
+						})
 					}
 				}
-			})
-		}
+			}
+			label := i18n.Shared(lang, "desktop.science.browser")
+			browser := ui.Button(c.Part("browser"), label).Ghost().Icon(icons.ExternalLink).Shrink(0)
+			if c.AtLeast(ui.Width(448)) {
+				browser.Small()
+			} else {
+				browser.IconOnly().Size(shellHideSize, shellHideSize).Tooltip(label)
+			}
+			if browser.Clicked() {
+				c.After(func() {
+					if a.project == p && p.science.widgetPreview == w {
+						if p.science.active().Widgets {
+							a.openWidgetBrowser(p, w)
+						} else {
+							a.browserOpen(w.path, surfaceButton)
+						}
+					}
+				})
+			}
+		})
 	})
 }

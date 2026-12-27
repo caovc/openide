@@ -21,7 +21,8 @@ type scienceCellWidget struct {
 
 // Only the document that accepted this response can create a link. A
 // parked console keeps its own bounded history and its current selection.
-func (a *App) recordCellWidget(p *project, d *document, client *datasession.Client, path string, show bool) scienceCellWidget {
+func (a *App) recordCellWidget(p *project, d *document, client *datasession.Client, reply *datasession.Response, show bool) scienceCellWidget {
+	path := reply.Widget
 	if a.project != p || a.closingProject || !p.trust.allowed() || d == nil || d.conflicted || d.conflictMissing ||
 		p.docs.find(d.id) != d || client == nil || client.ArtifactContext().Err() != nil || path == "" {
 		return scienceCellWidget{}
@@ -37,7 +38,7 @@ func (a *App) recordCellWidget(p *project, d *document, client *datasession.Clie
 		viewer = &rec.away.viewers
 	}
 	current := active && show && a.selectedEditorDocument() == d && !d.rSessionClosing
-	viewer.recordWidget(path, current || active && len(viewer.widgetPaths) == 0)
+	viewer.recordWidgets(reply.PreviousWidgets, path, current || active && len(viewer.widgetPaths) == 0)
 	if current {
 		a.selectScienceTool(p, itemScienceViewer)
 	}

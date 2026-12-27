@@ -609,6 +609,9 @@ func validate(dir string, reply *Response) error {
 			return err
 		}
 	}
+	if n := len(reply.PreviousWidgets); n >= WidgetHistoryLimit || n != 0 && reply.Widget == "" {
+		return errors.New("invalid session widget history")
+	}
 	if len(reply.Plots) == 0 && reply.Widget == "" && reply.PlotExport == "" {
 		return nil
 	}
@@ -643,7 +646,24 @@ func validate(dir string, reply *Response) error {
 		}
 	}
 	if reply.Widget != "" {
-		reply.Widget, err = check(reply.Widget, ".html")
+		if reply.Widget, err = check(reply.Widget, ".html"); err != nil {
+			return err
+		}
+		if len(reply.PreviousWidgets) > 0 {
+			// Each save has its own directory, even when the R value is reused.
+			seen := map[string]bool{reply.Widget: true}
+			for i, path := range reply.PreviousWidgets {
+				resolved, err := check(path, ".html")
+				if err != nil {
+					return err
+				}
+				if seen[resolved] {
+					return errors.New("repeated session widget path")
+				}
+				seen[resolved] = true
+				reply.PreviousWidgets[i] = resolved
+			}
+		}
 	}
-	return err
+	return nil
 }

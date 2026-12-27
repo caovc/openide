@@ -893,7 +893,7 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		// completion index before dispatching code into that same session.
 		a.receiveScienceRChunk(p, req, r, nil)
 		// The chunk owner publishes HTML only after validating the source.
-		r.Widget = ""
+		r.Widget, r.PreviousWidgets = "", nil
 		if req.Op != "execute" {
 			return
 		}
@@ -919,7 +919,11 @@ func (a *App) receiveScienceFor(p *project, req datasession.Request, r datasessi
 		s.addPlots(r.Plots, req.PlotSource)
 	}
 	if r.Widget != "" {
-		a.setScienceWidget(p, r.Widget)
+		if s.active().Widgets {
+			s.recordWidgets(r.PreviousWidgets, r.Widget, true)
+		} else {
+			a.setScienceWidget(p, r.Widget)
+		}
 	}
 	hasHelp := r.OK && (r.Document != nil || r.Help != "" || req.Op == "search" || req.Op == "help")
 	if hasHelp {

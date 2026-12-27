@@ -3016,6 +3016,40 @@ test("documentation indexes and search hits resolve to qualified help topics", t
   assert.ok(attached.packages.find(pkg => pkg.name === "tools").loaded);
 });
 
+test("htmlwidget batches retain earlier View and visible values only within a request", t => {
+  const { run, output } = fixture(t);
+  const [three, pair, failed, one, idle, long] = run(
+    execute('make <- function(i) DT::datatable(data.frame(key = paste0("batch-", i, "-end"))); a <- make(1); View(a); make(2); View(make(3))'),
+    execute("View(a); a"),
+    execute('View(a); View(make(2)); stop("failed after View")'),
+    { op: "widget", name: "a" },
+    execute("invisible(a)"),
+    // Keep a real htmlwidgets save path without copying 28 DT dependency trees.
+    execute('for (i in 1:28) View(htmlwidgets::createWidget("openide", list(key=paste0("batch-", i, "-end")), package="htmlwidgets"))'),
+  );
+  const seen = new Set();
+  function check(reply, ids) {
+    if (ids.length <= 1) assert.equal(reply.previousWidgets, undefined);
+    else assert.ok(Array.isArray(reply.previousWidgets));
+    const paths = [...(reply.previousWidgets ?? []), ...(reply.widget ? [reply.widget] : [])];
+    assert.equal(paths.length, ids.length);
+    paths.forEach((path, i) => {
+      assert.ok(!relative(output, path).startsWith(".."));
+      assert.equal(seen.has(path), false);
+      seen.add(path);
+      assert.ok(readFileSync(path, "utf8").includes("batch-" + ids[i] + "-end"));
+    });
+  }
+  check(three, [1, 2, 3]);
+  check(pair, [1, 1]);
+  assert.equal(failed.ok, false);
+  assert.match(failed.error, /failed after View/);
+  check(failed, [1, 2]);
+  check(one, [1]);
+  check(idle, []);
+  check(long, Array.from({ length: 25 }, (_, i) => i + 4));
+});
+
 test("PNG history, incremental drawing and htmlwidgets stay in session storage", t => {
   const { run, output } = fixture(t);
   const [plots, update, idle, widget, second] = run(

@@ -5288,9 +5288,26 @@ local({
   hooks <- attach(NULL, name = "tools:openide")
   completed_named_view <- FALSE
   # A script sourced by Ark's debugger runs between ordinary requests.
-  # Hold its last explicit View of each kind until the next detach receipt.
+  # Keep the last table and the viewer's bounded HTML history until detach.
   debug_view <- NULL
-  debug_widget <- NULL
+  debug_widgets <- list()
+  # Preserve the original single widget field for clients and cell links.
+  # Lists survive jsonlite's auto_unbox even with just one earlier result.
+  publish_widget <- function(path, deferred = FALSE) {
+    # Saving can itself call user code. Don't update the history before it
+    # succeeds, or publish a nested View() in the wrong order.
+    force(path)
+    if (deferred) {
+      debug_widgets <<- utils::tail(c(debug_widgets, list(path)), 25L)
+    } else {
+      last <- reply[["widget"]]
+      if (!is.null(last)) {
+        reply$previousWidgets <<- utils::tail(c(reply[["previousWidgets"]], list(last)), 24L)
+      }
+      reply$widget <<- path
+    }
+    invisible(NULL)
+  }
   view_hook <- function(x, title = deparse(substitute(x), nlines = 1L)) {
     # The outer call decides whether it published a named page. Forcing x
     # can itself run View(), mutate that table and return a scalar.
@@ -5305,8 +5322,7 @@ local({
       exists(as.character(expr), envir = .GlobalEnv, inherits = FALSE) &&
       is.null(read_binding(.GlobalEnv, as.character(expr))[["binding"]])
     if (inherits(x, "htmlwidget")) {
-      if (deferred) debug_widget <<- save_widget(x)
-      else reply$widget <<- save_widget(x)
+      publish_widget(save_widget(x), deferred)
     } else if (is_table(x)) {
       if (named) {
         view <- list(name = as.character(expr))
@@ -5434,7 +5450,7 @@ local({
       if (!value$visible) next
       result <- value$value
       if (inherits(result, "htmlwidget")) {
-        reply$widget <<- save_widget(result)
+        publish_widget(save_widget(result))
       } else if (inherits(result, "packageInfo")) {
         reply$help <<- documentation(result$name, "")
       } else if (inherits(result, "help_files_with_topic")) {
@@ -8770,7 +8786,7 @@ local({
       renvStatus = , renvInit = , renvSnapshot = , renvRestore = renv_action(op),
       help = reply$help <<- documentation(name, query),
       search = reply$help <<- search_results(utils::help.search(query, agrep = FALSE)),
-      widget = reply$widget <<- save_widget(object_value(name, path, env)),
+      widget = publish_widget(save_widget(object_value(name, path, env))),
       importPreview = {
         if (length(path)) stop("This operation does not accept an object path")
         publish_import(request, FALSE)
@@ -8889,9 +8905,9 @@ local({
   process <- function(request) {
     on.exit(environment_counts <<- NULL, add = TRUE)
     view <- debug_view
-    widget <- debug_widget
+    widgets <- debug_widgets
     debug_view <<- NULL
-    debug_widget <<- NULL
+    debug_widgets <<- list()
     reply <<- list(id = index_field(request$id), ok = TRUE)
     merge <- flag(request[["mergeConsole"]])
     stream <- flag(request[["streamConsole"]]) && ark && merge && reply$id > 0L &&
@@ -8960,7 +8976,7 @@ local({
           collect_debug_plot()
           if (skipped_debug_plot) reply$debugPlotSkipped <<- TRUE
           if (isTRUE(reply$ok) && reply$id > 0L) {
-            if (!is.null(widget)) reply$widget <<- widget
+            for (saved in widgets) publish_widget(saved)
             if (!is.null(view)) {
               id <- as.character(reply$id)
               reply$table <<- view$page

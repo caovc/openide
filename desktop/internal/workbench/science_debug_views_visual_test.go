@@ -103,9 +103,12 @@ func TestVisualScienceDebugRViewWidget(t *testing.T) {
 		t.Skip("requires R package DT")
 	}
 	a.selectScienceTool(p, itemScienceHelp)
-	runDebugView(t, h, wait, "browser()\nView(DT::datatable(head(iris,3)))\n")
-	if !a.chrome.isOpen(catalogIndex[itemScienceViewer]) || s.widgetPreview == nil || len(s.widgetPaths) != 1 || len(s.widgetBrowsers) != 0 {
-		t.Fatal("a widget should open once in the IDE viewer only")
+	runDebugView(t, h, wait, "browser()\nView(DT::datatable(head(mtcars,2)))\nView(DT::datatable(head(iris,3)))\n")
+	if !a.chrome.isOpen(catalogIndex[itemScienceViewer]) || s.widgetPreview == nil || len(s.widgetPaths) != 2 || s.widgetIndex != 1 || s.widgetPaths[1] != s.widgetPreview.path || len(s.widgetBrowsers) != 0 {
+		t.Fatal("the last widget should open once in the IDE viewer only")
+	}
+	if first, large, err := readScienceWidget(s.widgetPaths[0]); err != nil || large || !bytes.Contains(first, []byte("mpg")) {
+		t.Fatalf("missing earlier widget after detach: %v", err)
 	}
 	data, large, err := readScienceWidget(s.widgetPreview.path)
 	if err != nil || large || !bytes.Contains(data, []byte("Sepal.Length")) || !bytes.Contains(data, []byte("html-widget")) {

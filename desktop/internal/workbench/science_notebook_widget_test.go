@@ -176,8 +176,10 @@ func TestScienceNotebookWidgetGuards(t *testing.T) {
 		v.run = &notebookExecution{document: d, book: v.book, index: 0, revision: v.revision, client: s.client,
 			path: d.path, trust: p.trust.revision, generation: s.rGeneration, token: notebookSequence.Add(1), count: 5}
 	}
+	earlier := scienceWidgetFixture(t, t.TempDir(), "widget-before")
 	receive := func(reply datasession.Response) {
-		a.receiveNotebook(p, s.client, datasession.Request{Op: "execute", ChunkDocument: d.id, NotebookToken: v.run.token}, reply, nil)
+		reply.PreviousWidgets = []string{earlier}
+		a.deliverScienceResult(p, s.client, datasession.Request{Op: "execute", ChunkDocument: d.id, NotebookToken: v.run.token}, reply, nil, nil)
 		h.settleChain()
 	}
 	arm()
@@ -194,6 +196,9 @@ func TestScienceNotebookWidgetGuards(t *testing.T) {
 	arm()
 	receive(datasession.Response{OK: true, Widget: artifact})
 	w := v.widgets[0]
+	if len(s.widgetPaths) != 2 || s.widgetPaths[0] != earlier || s.widgetPaths[1] != artifact || w.path != artifact {
+		t.Fatal("only the last widget should own the cell link")
+	}
 	session, _, ok := w.lookup(p, d)
 	if !ok || session >= 0 {
 		t.Fatal("live widget detached from the foreground session")

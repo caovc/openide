@@ -96,12 +96,12 @@ func TestScienceRChunkWidgetStale(t *testing.T) {
 	d.rChunks = v
 	v.run = &scienceRChunkRun{op: "execute", generation: s.rGeneration, snapshot: d.view.TextSnapshot(), chunks: []datasession.RChunk{item}}
 	widget := scienceWidgetFixture(t, t.TempDir(), "widget-first")
-	a.receiveScience(p, req, datasession.Response{OK: true, Widget: widget}, nil)
+	a.receiveScience(p, req, datasession.Response{OK: true, PreviousWidgets: []string{"before"}, Widget: widget}, nil)
 	if len(s.widgetPaths) != 0 || len(v.history.items) != 0 || v.run == nil {
 		t.Fatal("old execution published a widget")
 	}
 	req.ChunkToken = v.token
-	a.receiveScience(p, req, datasession.Response{Error: "failed", Widget: widget}, nil)
+	a.receiveScience(p, req, datasession.Response{Error: "failed", PreviousWidgets: []string{"before"}, Widget: widget}, nil)
 	if len(s.widgetPaths) != 0 || len(v.history.items) != 1 || v.history.items[0].widget.owner != nil {
 		t.Fatal("failed chunk published a widget")
 	}

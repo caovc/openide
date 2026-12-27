@@ -27,6 +27,7 @@ func TestDebugRViewParked(t *testing.T) {
 	page.Name, page.PreviewID = "demo", "101"
 	req := datasession.Request{Op: "objects", AfterDebug: true, Silent: true}
 	reply := datasession.Response{ID: 101, OK: true, Table: page, Widget: scienceWidgetFixture(t, t.TempDir(), "view-debug")}
+	reply.PreviousWidgets = []string{scienceWidgetFixture(t, t.TempDir(), "earlier")}
 	a.deliverScienceResult(p, client, req, reply, nil, nil)
 	if s.tables.recent != other || p.selectedScienceTable(p.docs.group) != other || owner.page == page || s.widgetPreview != nil ||
 		len(s.tables.livePreviewIDs()) != 0 || a.chrome.isOpen(catalogIndex[itemScienceViewer]) || s.openTableCount() != 1 {
@@ -37,7 +38,7 @@ func TestDebugRViewParked(t *testing.T) {
 	}
 	pending := s.tables.recent
 	if pending == nil || !pending.pendingOpen || pending.page != page || !slices.Equal(s.tables.livePreviewIDs(), []string{"101"}) ||
-		!slices.Equal(s.widgetPaths, []string{reply.Widget}) || s.openTableCount() != 1 {
+		s.widgetIndex != 1 || !slices.Equal(s.widgetPaths, []string{reply.PreviousWidgets[0], reply.Widget}) || s.openTableCount() != 1 {
 		t.Fatal("the parked preview was not retained for Reopen")
 	}
 	a.openScienceTable(p)

@@ -200,6 +200,9 @@ type Library struct {
 	Path   string `json:"path"`
 }
 
+// WidgetHistoryLimit bounds one reply and the live R Viewer history.
+const WidgetHistoryLimit = 25
+
 type Response struct {
 	// Read only from the failed local Ark handshake, never from an RPC frame.
 	JSONLiteTarget   *JSONLiteTarget `json:"-"`
@@ -297,6 +300,7 @@ type Response struct {
 	PlotExport        string              `json:"plotExport"`
 	PlotSource        *PlotSourceReply    `json:"plotSource"`
 	Widget            string              `json:"widget"`
+	PreviousWidgets   []string            `json:"previousWidgets,omitempty"` // Earlier items in this request only, oldest first.
 }
 
 // ScienceJob is the session's public background-job record.

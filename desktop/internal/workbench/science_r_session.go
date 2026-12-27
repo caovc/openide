@@ -637,7 +637,7 @@ func (a *App) deliverScienceResult(p *project, client *datasession.Client, req d
 		// Save the full reply, even if the console was cleared during the run.
 		defer a.receiveNotebook(p, client, req, reply, err)
 		// Only publish a live widget after the cell revision is accepted.
-		reply.Widget = ""
+		reply.Widget, reply.PreviousWidgets = "", nil
 	}
 	// A final successful frame and an exit can race. In that case present
 	// the result before retiring the now-idle kernel.
@@ -791,7 +791,7 @@ func (a *App) finishParkedRSession(p *project, client *datasession.Client, req d
 			}
 			away.viewers.addPlots(reply.Plots, req.PlotSource)
 			if reply.Widget != "" && req.ChunkToken == 0 {
-				away.viewers.addWidget(reply.Widget)
+				away.viewers.recordWidgets(reply.PreviousWidgets, reply.Widget, true)
 			}
 			if reply.OK && (reply.Document != nil || reply.Help != "" || req.Op == "search" || req.Op == "help") {
 				state := scienceState{panels: sciencePanels{docs: away.docs}}
