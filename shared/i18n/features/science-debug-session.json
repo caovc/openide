@@ -37,6 +37,13 @@
       ]
     },
     {
+      "id": "desktop.science.debug.session.draft",
+      "description": "A console submission during shared R debugging stays in the input field.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
       "id": "desktop.science.debug.session.refresh",
       "description": "An empty variables snapshot will be updated after the debugger releases Ark.",
       "platforms": [
@@ -111,6 +118,7 @@
       "desktop.science.debug.session.active": "Debugging",
       "desktop.science.debug.session.snapshot": "Pre-debug snapshot",
       "desktop.science.debug.session.showLocals": "Show local variables",
+      "desktop.science.debug.session.draft": "Your draft is still here. Select a stack frame in the debugger to evaluate code.",
       "desktop.science.debug.session.refresh": "Variables refresh after debugging.",
       "desktop.science.debug.session.busy": "Stop debugging before switching or restarting this R session.",
       "desktop.science.debug.session.adapter": "Enable the bundled R (Posit Ark) plugin to debug in this session.",
@@ -127,6 +135,7 @@
       "desktop.science.debug.session.active": "调试中",
       "desktop.science.debug.session.snapshot": "调试前快照",
       "desktop.science.debug.session.showLocals": "查看局部变量",
+      "desktop.science.debug.session.draft": "已保留草稿。请在调试器中选择栈帧求值。",
       "desktop.science.debug.session.refresh": "调试结束后将刷新变量。",
       "desktop.science.debug.session.busy": "请先停止调试，再切换或重启 R 会话。",
       "desktop.science.debug.session.adapter": "请启用内置的 R (Posit Ark)，以在当前会话中调试。",

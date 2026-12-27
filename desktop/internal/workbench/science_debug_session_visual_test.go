@@ -327,6 +327,13 @@ func TestVisualScienceDebugRCurrentSessionConsoleStop(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	history := len(s.panels.history)
+	h.sendNamed(h.shared("desktop.science.panels.input"))
+	h.key(gfx.KeyEnter)
+	if len(a.notifications.list) == 0 || a.notifications.list[0].text != h.shared("desktop.science.debug.session.draft") ||
+		s.panels.prompt.Text() != draft || len(s.panels.history) != history || !d.currentRFrame() {
+		t.Fatal("Enter did not explain and preserve the draft during debugging")
+	}
 	clickPausedDebugControl(t, h, a.text.Debug.Stop)
 	wait("the normal console toolbar after Stop", func() bool {
 		return d.activeSession() == nil && s.debugging == nil && !s.busy && h.showsControl(h.shared("desktop.science.stop"))

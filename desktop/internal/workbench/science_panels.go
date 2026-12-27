@@ -136,7 +136,16 @@ func (a *App) submitSciencePrompt(p *project) {
 	v.suggestions.close()
 	code := v.prompt.Text()
 	provider := p.science.active()
-	if p != a.project || p.standalone || p.remote != nil || p.scienceProfile() != provider || p.science.busy || strings.TrimSpace(code) == "" {
+	if p != a.project || p.standalone || p.remote != nil || p.scienceProfile() != provider {
+		return
+	}
+	if provider == &integrations.R && p.science.debugging != nil {
+		if strings.TrimSpace(code) != "" {
+			a.notifyInfo(i18n.Shared(a.language(), "desktop.science.debug.session.draft"))
+		}
+		return
+	}
+	if p.science.busy || strings.TrimSpace(code) == "" {
 		return
 	}
 	if len(code) > scienceCodeLimit {
