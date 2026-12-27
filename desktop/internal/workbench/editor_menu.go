@@ -402,7 +402,13 @@ func (a *App) editorRunMenu(c ui.C, p *project, d *document, menu *ui.MenuItems,
 			}
 			sub.Separator()
 			disabled := !a.canEvaluateScienceSelection(p, shown)
-			if sub.Item(shown.label(language)).Icon(a.actionIcon(actionicons.EvaluateExpression)).Disabled(disabled).Clicked() {
+			evaluate := sub.Item(shown.label(language)).Icon(a.actionIcon(actionicons.EvaluateExpression)).Disabled(disabled)
+			if !disabled && shown.inCurrentRSession(p) {
+				if key := a.debugSelectionKey(); key.Valid() {
+					evaluate.Keys(key.Modifiers, "enter")
+				}
+			}
+			if evaluate.Clicked() {
 				c.After(func() { a.evaluateScienceSelection(p, shown, false) })
 			}
 			if sub.Item(shown.printLabel(language)).Icon(icons.ScrollText).Disabled(disabled).Clicked() {

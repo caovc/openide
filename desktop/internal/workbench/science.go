@@ -251,6 +251,19 @@ func (a *App) scienceKey(event gfx.KeyEvent) gfx.EventResult {
 	if source == nil || a.focusedDocument(event.Target) != d.view || d.view.IsComposing() {
 		return gfx.EventResult{}
 	}
+	if event.Modifiers == ui.Primary && source == &integrations.R && p.science.debugging != nil {
+		// A rebound shortcut belongs to its actual owner. Neither a key
+		// repeat nor a busy debugger should queue another evaluation.
+		if !a.debugSelectionKey().Valid() {
+			return gfx.EventResult{}
+		}
+		if shown, ok := a.selectedDebugCode(p); ok && shown.inCurrentRSession(p) {
+			if !event.Repeat {
+				a.evaluateScienceSelection(p, shown, false)
+			}
+			return gfx.EventResult{Handled: true, Repaint: true}
+		}
+	}
 	mode := scienceRunExpression
 	if event.Modifiers == ui.Shift {
 		if source != &integrations.R || d.view.ReadOnly() || d.large || !a.scienceRPreview(p, d, true).targets.Cells {
