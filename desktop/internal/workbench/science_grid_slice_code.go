@@ -24,9 +24,8 @@ func (a *App) gridSliceCodeAction(menu *ui.MenuItems, g *scienceGrid, busy bool,
 }
 
 func (g *scienceGrid) sliceCodeReady() bool {
-	return g.slice.on && (gridPreviewRows{g, g.slice.view}).current() && !g.slice.unapplied() &&
-		g.page.PreviewID == "" && g.page.Name != "" && !g.scrollPending() &&
-		g.queryPreview == nil && g.queryCodeToken == 0 && g.checkLoadedSlice(g.slice.rows, g.slice.cols) == gridSliceNoticeNone
+	return g.appliedSliceReady() && g.page.PreviewID == "" && g.page.Name != "" &&
+		g.queryPreview == nil && g.queryCodeToken == 0
 }
 
 // Ask only for the already accepted R query. The user's draft stays local.

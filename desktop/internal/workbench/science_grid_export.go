@@ -35,9 +35,7 @@ func (e *gridExport) invalidate() {
 		e.cancel()
 	}
 	e.pending, e.cancel, e.result = nil, nil, nil
-	e.preview.open = false
-	e.preview.page = nil
-	e.preview.askedSchema = false
+	e.preview.close()
 }
 
 // Retain the immutable accepted page while a native save dialog is open.
@@ -49,6 +47,7 @@ type gridSelection struct {
 	order           *gridCellOrder // an immutable snapshot of a reordered cell selection
 	includeRowNames bool
 	labels          bool
+	slice           bool
 	// File options are frozen before the save dialog opens. Clipboard
 	// encoding has a separate contract, independent of these options.
 	distinguishEmpty, markMissing bool
@@ -57,6 +56,16 @@ type gridSelection struct {
 // Absolute coordinates in the current result, excluding an optional row-name
 // field. Do not describe a disjoint selection as one contiguous interval.
 func (s *gridSelection) rangeLabel(lang i18n.Language) string {
+	if s.slice {
+		width := s.end
+		if s.includeRowNames {
+			width++
+		}
+		return i18n.Shared(lang, "desktop.science.grid.slice.exportTitle") + " · " +
+			i18n.SharedFormat(lang, "desktop.science.grid.exportPreview.count", map[string]string{
+				"rows": strconv.Itoa(len(s.rows)), "columns": strconv.Itoa(width),
+			})
+	}
 	if len(s.rows) == 0 || len(s.page.Columns) == 0 {
 		return i18n.Shared(lang, "desktop.scienceGrid.export")
 	}
@@ -254,7 +263,7 @@ func (s *gridSelection) save(ctx context.Context, path string, delimiter rune, h
 }
 
 func (a *App) exportScienceRows(g *scienceGrid, delimiter rune) {
-	if g.stale || g.export.pending != nil || g.export.result != nil || g.selected.Len() == 0 {
+	if g.stale || g.slice.on || g.export.pending != nil || g.export.result != nil || g.selected.Len() == 0 {
 		return
 	}
 	// The quick command keeps field names. Labels are chosen only in the preview.
@@ -411,6 +420,7 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid, paneWidth float32, busy
 				a.copyGridText(g.sliceTSV())
 			}
 			a.gridSliceCodeAction(menu, g, busy, send)
+			a.gridSliceExportAction(menu, g)
 		}
 		if menu.Item(i18n.Shared(lang, "desktop.scienceGrid.copy")).Icon(icons.ScrollText).Disabled(!selected || g.slice.on).Clicked() {
 			if g.transpose.on {
@@ -435,6 +445,11 @@ func (a *App) scienceGridActions(c ui.C, g *scienceGrid, paneWidth float32, busy
 		a.gridToolbarOverflow(menu, g, paneWidth)
 		a.gridRefreshChoice(menu, g)
 		a.gridDisplayActions(menu, g)
+		// The selection beneath a slice is hidden. Only offer the slice's
+		// own export, never quick-save the parent selection by mistake.
+		if g.slice.on {
+			return
+		}
 
 		menu.Separator()
 		if selected {

@@ -20,6 +20,7 @@ const (
 	gridExportScopeSelection gridExportScope = iota
 	gridExportScopeLoaded
 	gridExportScopeMatching
+	gridExportScopeSlice
 )
 
 type gridExportBlock uint8
@@ -52,6 +53,7 @@ type gridExportPreview struct {
 	open, labels, tsv, askedSchema bool
 	scope                          gridExportScope
 	page                           *datasession.Table
+	slice                          *gridPreviewTable
 	duplicates                     ui.ListState
 }
 
@@ -62,17 +64,18 @@ func (p gridExportPreview) delimiter() rune {
 	return ','
 }
 
-func (g *scienceGrid) dropExportPreview() {
-	g.export.preview.open = false
-	g.export.preview.page = nil
-	g.export.preview.askedSchema = false
+func (p *gridExportPreview) close() {
+	p.open, p.askedSchema, p.page, p.slice = false, false, nil, nil
 }
+
+func (g *scienceGrid) dropExportPreview() { g.export.preview.close() }
 
 func (g *scienceGrid) keepExportPreview() bool {
 	if !g.export.preview.open {
 		return false
 	}
-	if g.stale || g.page == nil || g.page.Stale || g.export.preview.page != g.page {
+	if g.stale || g.page == nil || g.page.Stale || g.export.preview.page != g.page ||
+		!g.exportAxesCurrent(g.export.preview.slice) {
 		g.dropExportPreview()
 		return false
 	}
@@ -104,6 +107,7 @@ type gridExportPlan struct {
 	previewCut    bool
 	kind          gridExportPreviewKind
 	local         *gridSelection
+	slice         *gridPreviewTable
 	remote        bool
 }
 
@@ -300,6 +304,14 @@ func (g *scienceGrid) exportPreviewPlan(stable bool) gridExportPlan {
 	headers := !g.export.omitHeaders
 	safe := !g.export.raw
 	delimiter := g.export.preview.delimiter()
+	if view := g.export.preview.slice; view != nil || g.slice.on {
+		plan.scope, plan.slice = gridExportScopeSlice, view
+		if !g.exportAxesCurrent(view) || g.export.preview.page != g.page {
+			plan.block = gridExportNoPage
+			return plan
+		}
+		return g.planLocal(plan, g.sliceExportSelection(labels, names), headers, safe, delimiter)
+	}
 	switch chosen {
 	case gridExportScopeLoaded:
 		return g.planLocal(plan, g.loadedExportSelection(labels, names), headers, safe, delimiter)
@@ -370,7 +382,8 @@ func (g *scienceGrid) exportPreviewSchemaPending(plan gridExportPlan) bool {
 }
 
 func (a *App) saveExportPreview(g *scienceGrid, plan gridExportPlan, schemaPending bool) {
-	if g.page != g.export.preview.page || g.stale {
+	if g.page == nil || g.page != g.export.preview.page || g.stale || g.page.Stale ||
+		plan.slice != g.export.preview.slice || !g.exportAxesCurrent(plan.slice) {
 		a.operationRejected("table_export", "source_changed")
 		a.notifyError(i18n.Shared(a.language(), "desktop.science.result.changed"))
 		g.dropExportPreview()
@@ -383,7 +396,7 @@ func (a *App) saveExportPreview(g *scienceGrid, plan gridExportPlan, schemaPendi
 	a.performed("science.grid.exportPreview.save", surfaceButton)
 	delimiter := g.export.preview.delimiter()
 	labels := g.export.preview.labels
-	g.export.preview.open = false
+	g.dropExportPreview()
 	if plan.remote {
 		a.exportGridResult(g, delimiter, labels, app.SaveFile)
 		return
@@ -404,7 +417,7 @@ func (a *App) postExportSchema(p *project, tab *scienceTableTab, req datasession
 		preview := &g.export.preview
 		if a.project != p || a.closingProject || p.science.tables.open[tab.member] != tab ||
 			g.stale || page == nil || page.Stale || g.page != page || tab.page != page ||
-			!preview.open || preview.page != page || preview.scope != gridExportScopeMatching ||
+			!preview.open || preview.page != page || preview.slice != nil || preview.scope != gridExportScopeMatching ||
 			g.export.omitHeaders || p.science.busy {
 			// The next idle paint can retry if the same check is still needed.
 			g.catalog.token = 0
@@ -434,18 +447,25 @@ func (a *App) scienceGridExportPreview(c ui.C, g *scienceGrid, busy bool, send f
 	schemaPending := send != nil && g.exportPreviewSchemaPending(plan)
 	saveDisabled := plan.block != gridExportReady || schemaPending || g.export.pending != nil || g.export.result != nil || plan.remote && a.gridResultTab(g) == nil || !plan.remote && plan.local == nil
 	title := i18n.Shared(lang, "desktop.science.grid.exportPreview.title")
+	if plan.scope == gridExportScopeSlice {
+		title = i18n.Shared(lang, "desktop.science.grid.slice.exportTitle")
+	}
 	if title == "" {
 		// The accessible name has to be present before the shared catalog is regenerated.
 		title = i18n.Shared(lang, "desktop.scienceGrid.export")
 	}
 	ui.Modal(c, &g.export.preview.open, title, ui.ModalSpec{Width: 640}, func() {
 		ui.Scroll(c.Part("body")).Scrollbars().FillWidth().MaxHeight(460).Gap(8).Children(func() {
-			a.exportPreviewScopes(c, g, lang, stable)
+			if plan.scope != gridExportScopeSlice {
+				a.exportPreviewScopes(c, g, lang, stable)
+			}
 			a.exportPreviewFormat(c, g, lang)
 			ui.Text(c, i18n.SharedFormat(lang, "desktop.science.grid.exportPreview.count", map[string]string{
 				"rows": strconv.Itoa(plan.rows), "columns": strconv.Itoa(plan.columns),
 			})).Bold().FillWidth()
-			if plan.local != nil {
+			if plan.scope == gridExportScopeSlice {
+				ui.Text(c, g.sliceRangeLabel()).FillWidth().Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
+			} else if plan.local != nil {
 				ui.Text(c, plan.local.rangeLabel(lang)).FillWidth().Color(a.colors.Subtle)
 			} else if plan.scope == gridExportScopeMatching && g.page != nil && plan.block != gridExportNoPage {
 				ui.Text(c, gridResultScope(lang, g.page)).FillWidth().Color(a.colors.Subtle)
@@ -470,6 +490,9 @@ func (a *App) scienceGridExportPreview(c ui.C, g *scienceGrid, busy bool, send f
 			a.saveExportPreview(g, plan, schemaPending)
 		}
 	})
+	if !g.export.preview.open {
+		g.dropExportPreview()
+	}
 }
 
 func (a *App) exportPreviewScopes(c ui.C, g *scienceGrid, lang i18n.Language, stable bool) {

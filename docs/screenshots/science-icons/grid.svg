@@ -292,4 +292,12 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">粘贴取值</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">GRID-34</text>
   </g>
+  <g transform="translate(588 532)" data-icon="Download">
+    <title>GRID-35 · 导出切片</title>
+    <desc>将已应用的切片按当前行列顺序预览并保存为 CSV 或 TSV。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 15 L21 19 C21 20.1046 20.1046 21 19 21 L5 21 C3.89543 21 3 20.1046 3 19 L3 15 M7 10 L12 15 L17 10 M12 15 L12 3"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">导出切片</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">GRID-35</text>
+  </g>
 </svg>

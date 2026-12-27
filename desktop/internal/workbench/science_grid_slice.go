@@ -187,6 +187,11 @@ func (g *scienceGrid) checkLoadedSlice(rows, cols []int) gridSliceNotice {
 	return gridSliceNoticeNone
 }
 
+func (g *scienceGrid) appliedSliceReady() bool {
+	return g.slice.on && (gridPreviewRows{g, g.slice.view}).current() && !g.slice.unapplied() &&
+		!g.scrollPending() && g.checkLoadedSlice(g.slice.rows, g.slice.cols) == gridSliceNoticeNone
+}
+
 // Copy the applied preview, independent of the current draft and parent
 // selection. The TSV has full display headings and spreadsheet protection.
 func (g *scienceGrid) sliceTSV() (string, error) {
