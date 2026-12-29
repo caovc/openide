@@ -224,6 +224,7 @@ icon_examples <- list(
 | GRID-33 | 取消导出 | `X` | 在导出进度栏取消，当前会话请求完成后停止。 |
 | GRID-34 | 粘贴取值 | `ListPlus` | 向列筛选清单批量添加值。合并前核对新增数和重复数，按当前列类型校验。 |
 | GRID-35 | 导出切片 | `Download` | 将已应用的切片按当前行列顺序预览并保存为 CSV 或 TSV。 |
+| GRID-36 | 仅查找行名 | `Tag` | 在已加载范围内查找行名，跳过数据单元格。高亮表示只查行名。 |
 
 [标签](../../desktop/internal/workbench/tabstrip.go) · [工具栏与分页](../../desktop/internal/workbench/science_grid_view.go) · [表头](../../desktop/internal/workbench/science_grid_paint.go) · [条件编辑](../../desktop/internal/workbench/science_query_view.go) · [列概览](../../desktop/internal/workbench/science_grid_overview.go) · [记录详情](../../desktop/internal/workbench/science_grid_detail.go) · [菜单和导出](../../desktop/internal/workbench/science_grid_export.go)
 

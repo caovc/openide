@@ -19,8 +19,8 @@ func (g *scienceGrid) canSelectFindColumn() bool {
 
 // Keep the active match as the cursor. The completed bitmap already
 // represents the exact raw values, including content beyond the preview.
-// A selection spans one field so hits in other columns cannot introduce
-// unrelated cells into copy, export, statistics or a filter draft.
+// Cell hits create a single-field selection. A label identifies a whole
+// record and is never projected as a synthetic data column.
 func (g *scienceGrid) selectFindColumn() bool {
 	if !g.canSelectFindColumn() {
 		return false
@@ -37,12 +37,14 @@ func (g *scienceGrid) selectFindColumn() bool {
 	// This command commits a selection. Esc and Close still restore the
 	// previous anchor. Make a temporary reveal permanent for this field only.
 	g.find = gridFind{restoreFocus: true}
-	if projected {
+	if f.key.rowNames {
+		g.selectGridRow(row)
+	} else if projected {
 		g.startCells(row, column, true)
 	} else {
 		g.selectOverviewCell(row, column)
 	}
-	// startCells clears the live selection. Saved exports and Find anchors
+	// Starting a fresh selection clears the live keys. Saved exports and Find anchors
 	// keep independent row lists, so the grid can reuse its key storage.
 	for r := range g.page.Rows {
 		bit := f.resultBit(r, column)

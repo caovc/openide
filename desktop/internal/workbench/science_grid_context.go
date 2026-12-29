@@ -128,13 +128,6 @@ func (g *scienceGrid) gridContextAt(c ui.C, controls gridControls) *gridContext 
 		rect, ok = g.headerRect(column)
 	} else {
 		rect, ok = g.cellRect(row, column)
-		if column == 0 {
-			// Horizontal scrolling can put the next cell under the frozen index.
-			if !ok {
-				rect, ok = g.state.CellRect(g.tableSlot(row), 1)
-			}
-			rect.X, rect.Width = g.body.X, g.columns[0].Width
-		}
 	}
 	if !ok || column < 0 || column >= len(g.columns) {
 		return nil

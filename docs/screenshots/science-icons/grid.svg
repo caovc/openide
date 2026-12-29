@@ -300,4 +300,12 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">导出切片</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">GRID-35</text>
   </g>
+  <g transform="translate(732 532)" data-icon="Tag">
+    <title>GRID-36 · 仅查找行名</title>
+    <desc>在已加载范围内查找行名，跳过数据单元格。高亮表示只查行名。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12.586 2.586 C12.211 2.2109 11.7024 2.00011 11.172 2 L4 2 C2.89543 2 2 2.89543 2 4 L2 11.172 C2.00011 11.7024 2.2109 12.211 2.586 12.586 L11.29 21.29 C12.2362 22.2302 13.7638 22.2302 14.71 21.29 L21.29 14.71 C22.2302 13.7638 22.2302 12.2362 21.29 11.29 Z M8 7.5 C8 7.77614 7.77614 8 7.5 8 C7.22386 8 7 7.77614 7 7.5 C7 7.22386 7.22386 7 7.5 7 C7.77614 7 8 7.22386 8 7.5 Z"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">仅查找行名</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">GRID-36</text>
+  </g>
 </svg>

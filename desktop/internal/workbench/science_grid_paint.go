@@ -148,6 +148,12 @@ func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridCon
 	canvas.Fill(gfx.Rect{X: header.X, Y: header.Y + header.Height - 1, Width: header.Width, Height: 1}, dc.Fade(a.theme.Border))
 	// The header and the virtual table share the same frozen prefix.
 	// Draw the fixed area first so scrolling marks cannot leak underneath.
+	names := g.find.open && g.find.gridFindSession != nil && g.find.key.rowNames
+	if names {
+		labels := dc.Rect
+		labels.Width = index.Width
+		a.drawGridMatches(dc, g, labels, 0, 1)
+	}
 	pinned := index.Width
 	for slot := 1; slot <= g.fixedCount; slot++ {
 		local := g.dataColumn(slot)
@@ -167,8 +173,8 @@ func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridCon
 		marks.Width = min(marks.Width, pinned) - index.Width
 		if marks.Width > 0 {
 			canvas.Clip(marks)
-			if g.find.open {
-				a.drawGridMatches(dc, g, marks)
+			if g.find.open && !names {
+				a.drawGridMatches(dc, g, marks, 1, len(g.columns))
 			}
 			a.drawGridColumnMarks(dc, g, marks)
 			for slot := 1; slot <= g.fixedCount; slot++ {
@@ -203,8 +209,8 @@ func (a *App) drawGridMarks(dc *ui.DrawContext, g *scienceGrid, controls gridCon
 		}
 		a.drawGridColumnGrip(canvas, dc, g, controls, column, x, header.Y, header.Height)
 	}
-	if g.find.open {
-		a.drawGridMatches(dc, g, band)
+	if g.find.open && !names {
+		a.drawGridMatches(dc, g, band, 1, len(g.columns))
 	}
 	a.drawGridColumnMarks(dc, g, band)
 	a.drawGridCells(dc, g, band, 0)
@@ -313,9 +319,9 @@ func (a *App) paintFrozenCell(dc *ui.DrawContext, g *scienceGrid, controls gridC
 	canvas.HitWithOptions(controls.frozen.At(column), hit, text, gfx.HitOptions{Role: gfx.RoleGridCell})
 }
 
-// Draw only visible matches over the table body. Never tint the pinned
-// row index, headers or text outside the current column window.
-func (a *App) drawGridMatches(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect) {
+// Clip to one band of the visible body. Only a row-name search
+// highlights the pinned index, and never the adjacent data cells.
+func (a *App) drawGridMatches(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect, firstColumn, endColumn int) {
 	band.Y += g.headerHeight() + g.frozenBand()
 	band.Height -= g.headerHeight() + g.frozenBand()
 	if band.Height <= 0 || g.tableLen() == 0 {
@@ -326,7 +332,7 @@ func (a *App) drawGridMatches(dc *ui.DrawContext, g *scienceGrid, band gfx.Rect)
 	defer canvas.Unclip()
 	first := max(0, int(g.state.Scroll.Offset/g.rowHeight()))
 	end := min(g.tableLen(), first+int(band.Height/g.rowHeight())+2)
-	for col := 1; col < len(g.columns); col++ {
+	for col := firstColumn; col < endColumn; col++ {
 		if !g.columnShown(col) {
 			continue
 		}

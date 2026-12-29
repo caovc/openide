@@ -26,7 +26,7 @@ const (
 )
 
 type gridFindOptions struct {
-	matchCase, whole, regex, columnOnly bool
+	matchCase, whole, regex, columnOnly, rowNames bool
 }
 
 type gridFindKey struct {
@@ -42,12 +42,29 @@ type gridFindSource struct {
 	pins        []int
 	startColumn int // original one-based local field, independent of later matches
 	small       bool
+	smallNames  bool
+}
+
+func (s gridFindSource) hasRowNames() bool {
+	return s.page != nil && len(s.page.RowNames) > 0 && len(s.page.RowNames) == len(s.page.Rows)
 }
 
 func newGridFindSource(g *scienceGrid) gridFindSource {
 	s := gridFindSource{page: g.page, pins: slices.Clone(g.pinLocals)}
 	if g.active > 0 && g.active <= gridFieldCount(g.page) && (!g.projected(g.active) || g.columnShown(g.active)) {
 		s.startColumn = g.active
+	}
+	// Row labels are a separate search scope. Their cost is independent
+	// of the number or size of data cells on the same page.
+	if s.hasRowNames() && len(s.page.Rows) <= gridFindLiveCells {
+		remaining := gridFindLiveBytes
+		for _, name := range s.page.RowNames {
+			remaining -= len(name)
+			if remaining < 0 {
+				break
+			}
+		}
+		s.smallNames = remaining >= 0
 	}
 	if len(s.page.Rows)*gridFieldCount(s.page) > gridFindLiveCells {
 		return s
@@ -124,7 +141,12 @@ func (s gridFindSource) scan(ctx context.Context, key gridFindKey, reuse []uint6
 	}
 	columns := gridFieldCount(s.page)
 	size := len(s.page.Rows) * columns
-	if key.columnOnly {
+	if key.rowNames {
+		if key.columnOnly || !s.hasRowNames() {
+			return result
+		}
+		size = len(s.page.Rows)
+	} else if key.columnOnly {
 		if s.startColumn < 1 || s.startColumn > columns || s.startColumn > len(s.page.Columns) && !slices.Contains(s.pins, s.startColumn) {
 			return result
 		}
@@ -137,15 +159,24 @@ func (s gridFindSource) scan(ctx context.Context, key gridFindKey, reuse []uint6
 		result.matches = reuse[:words]
 		clear(result.matches)
 	}
-	if key.columnOnly {
+	if key.columnOnly || key.rowNames {
 		// One bit per loaded row. Do not scan or allocate space for
 		// neighboring columns, even if a preceding search visited them.
 		for r := range s.page.Rows {
 			if ctx.Err() != nil {
 				return gridFindResult{}
 			}
-			value, present := gridFieldValue(s.page, r, s.startColumn)
-			if present && value != nil && matcher.contains(*value) {
+			var value *string
+			if key.rowNames {
+				// Search raw labels only. Never include the generated row
+				// number, ellipsis, or other display text in a match.
+				if s.page.RowNames[r] != "" {
+					value = &s.page.RowNames[r]
+				}
+			} else if cell, present := gridFieldValue(s.page, r, s.startColumn); present {
+				value = cell
+			}
+			if value != nil && matcher.contains(*value) {
 				result.matches[r/64] |= uint64(1) << uint(r%64)
 				result.total++
 			}

@@ -1,6 +1,15 @@
 {
   "schemaVersion": 1,
   "messages": [
+    {"id": "desktop.science.grid.find.rowNames", "description": "Search row names only", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.find.namesScope", "description": "Loaded row names", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.find.namesHint", "description": "Search loaded row names, even when hidden. Row numbers and data cells are excluded.", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.find.namesUnavailable", "description": "This page has no row names", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.find.namesWhole", "description": "Match entire row name", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.find.nameInput", "description": "Find in row names", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.find.rowLocation", "description": "Row {row} · {name}", "platforms": ["desktop"], "parameters": {"row": "string", "name": "string"}},
+    {"id": "desktop.science.grid.find.selectRows", "description": "Select matching rows", "platforms": ["desktop"]},
+    {"id": "desktop.science.grid.find.selectRowsHint", "description": "Select all loaded rows whose names match and close Find. {keys}", "platforms": ["desktop"], "parameters": {"keys": "string"}},
     {"id": "desktop.science.grid.find.startOnly", "description": "Limit grid search to the field active before Find opened", "platforms": ["desktop"]},
     {"id": "desktop.science.grid.find.startHint", "description": "Absolute field number and name of the column available to search", "platforms": ["desktop"], "parameters": {"column": "string", "field": "string"}},
     {"id": "desktop.science.grid.find.startScope", "description": "Visible scope and screen reader description of the count", "platforms": ["desktop"], "parameters": {"column": "string"}},
@@ -11,6 +20,15 @@
   ],
   "locales": {
     "en-US": {
+      "desktop.science.grid.find.rowNames": "Search row names only",
+      "desktop.science.grid.find.namesScope": "Loaded row names",
+      "desktop.science.grid.find.namesHint": "Search loaded row names, even when hidden. Row numbers and data cells are excluded.",
+      "desktop.science.grid.find.namesUnavailable": "This page has no row names",
+      "desktop.science.grid.find.namesWhole": "Match entire row name",
+      "desktop.science.grid.find.nameInput": "Find in row names",
+      "desktop.science.grid.find.rowLocation": "Row {row} · {name}",
+      "desktop.science.grid.find.selectRows": "Select matching rows",
+      "desktop.science.grid.find.selectRowsHint": "Select all loaded rows whose names match and close Find. {keys}",
       "desktop.science.grid.find.startOnly": "Search the starting column only",
       "desktop.science.grid.find.startHint": "Search only loaded cells in column #{column} ({field}).",
       "desktop.science.grid.find.startScope": "Loaded cells in #{column}",
@@ -20,6 +38,15 @@
       "desktop.science.grid.find.noColumn": "Select a cell before opening Find to search one column."
     },
     "zh-CN": {
+      "desktop.science.grid.find.rowNames": "仅查找行名",
+      "desktop.science.grid.find.namesScope": "已加载的行名",
+      "desktop.science.grid.find.namesHint": "仅查找已加载的行名，包含已隐藏的行名。跳过行号和数据单元格。",
+      "desktop.science.grid.find.namesUnavailable": "此页没有行名",
+      "desktop.science.grid.find.namesWhole": "匹配整个行名",
+      "desktop.science.grid.find.nameInput": "查找行名",
+      "desktop.science.grid.find.rowLocation": "第 {row} 行 · {name}",
+      "desktop.science.grid.find.selectRows": "选中匹配行",
+      "desktop.science.grid.find.selectRowsHint": "选中已加载行名的全部匹配行并关闭查找。{keys}",
       "desktop.science.grid.find.startOnly": "仅查找起始列",
       "desktop.science.grid.find.startHint": "只查找第 {column} 列（{field}）已加载的单元格。",
       "desktop.science.grid.find.startScope": "第 {column} 列已加载的单元格",

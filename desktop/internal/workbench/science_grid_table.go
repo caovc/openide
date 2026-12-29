@@ -183,6 +183,17 @@ func (g *scienceGrid) cellRect(row, column int) (gfx.Rect, bool) {
 	if local := g.frozenLocal(); local >= 0 && row == local {
 		return g.frozenCellRect(column)
 	}
+	if column == 0 && len(g.columns) > 0 {
+		// Viva derives each width from its neighbor's left edge. When the
+		// first data column scrolls under the index, the index width can
+		// vanish. Either cell gives us the row's vertical bounds.
+		rect, ok := g.state.CellRect(g.tableSlot(row), 0)
+		if !ok {
+			rect, ok = g.state.CellRect(g.tableSlot(row), 1)
+		}
+		rect.X, rect.Width = g.body.X, g.columns[0].Width
+		return rect, ok
+	}
 	slot := g.displaySlot(column)
 	if slot < 0 {
 		return gfx.Rect{}, false

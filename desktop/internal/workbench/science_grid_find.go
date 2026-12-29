@@ -126,7 +126,7 @@ func (g *scienceGrid) updateFind() {
 	f.cell, f.current, f.total = -1, 0, 0
 	f.matches = f.matches[:0]
 	f.problem, f.pending, f.field.Invalid = gridFindProblem{}, false, false
-	if key.query == "" || key.columnOnly && f.outside != nil {
+	if key.query == "" || key.columnOnly && f.outside != nil || key.rowNames && !f.hasRowNames() {
 		if key.query == "" {
 			f.turn = gridFindTurn{}
 		}
@@ -134,7 +134,11 @@ func (g *scienceGrid) updateFind() {
 		f.labels(g.language)
 		return
 	}
-	if key.regex || !f.small || len(key.query) > gridFindLiveBytes {
+	small := f.small
+	if key.rowNames {
+		small = f.smallNames
+	}
+	if key.regex || !small || len(key.query) > gridFindLiveBytes {
 		if f.effect == nil {
 			f.effect = ui.NewEffectKeyed(f.gridFindSource.search).Sequential()
 		}
@@ -243,7 +247,7 @@ func (p gridFindPattern) containsContext(ctx context.Context, text string) bool 
 
 func (g *scienceGrid) findHit(row, column int) (matched, current bool) {
 	f := &g.find
-	if !f.open || f.gridFindSession == nil || f.page != g.page || g.stale || f.total == 0 || row < 0 || row >= len(f.page.Rows) || column < 1 || column > gridFieldCount(f.page) {
+	if !f.open || f.gridFindSession == nil || f.page != g.page || g.stale || f.total == 0 || row < 0 || row >= len(f.page.Rows) || column < 0 || column > gridFieldCount(f.page) {
 		return false, false
 	}
 	i := f.resultBit(row, column)
@@ -310,6 +314,12 @@ func (g *scienceGrid) moveFind(back bool) {
 	// moves other headers too, so reveal the new target after layout.
 	previous := f.reveal
 	f.reveal = 0
+	if f.key.rowNames {
+		g.selectGridRow(row)
+		g.revealLoadedRow(row)
+		f.labels(g.language)
+		return
+	}
 	if column <= len(g.page.Columns) && !g.columnShown(column) {
 		f.reveal = column
 	}
@@ -324,6 +334,12 @@ func (g *scienceGrid) moveFind(back bool) {
 // The active key describes the completed bitmap. The draft option may
 // already have changed while an IME is still composing text.
 func (f *gridFindSession) resultBit(row, column int) int {
+	if column == 0 || f.key.rowNames {
+		if column == 0 && f.key.rowNames {
+			return row
+		}
+		return -1
+	}
 	if f.key.columnOnly {
 		if column != f.startColumn {
 			return -1
@@ -334,6 +350,9 @@ func (f *gridFindSession) resultBit(row, column int) int {
 }
 
 func (f *gridFindSession) position() (int, int) {
+	if f.key.rowNames {
+		return f.cell, 0
+	}
 	if f.key.columnOnly {
 		return f.cell, f.startColumn
 	}
@@ -366,7 +385,7 @@ func (f *gridFindSession) labels(lang i18n.Language) {
 	if f.key.query == "" || f.field.Invalid {
 		return
 	}
-	if f.options.columnOnly && f.outside != nil {
+	if f.options.columnOnly && f.outside != nil || f.options.rowNames && !f.hasRowNames() {
 		f.count = i18n.Shared(lang, "desktop.science.grid.find.paused")
 		return
 	}
@@ -376,7 +395,15 @@ func (f *gridFindSession) labels(lang i18n.Language) {
 	}
 	row, col := f.position()
 	f.count = i18n.SharedFormat(lang, "desktop.science.grid.find.count", map[string]string{"current": strconv.Itoa(f.current), "total": strconv.Itoa(f.total)})
-	r, c := strconv.Itoa(f.page.Offset+row+1), strconv.Itoa(gridFieldNumber(f.page, col))
+	r := strconv.Itoa(f.page.Offset + row + 1)
+	if f.key.rowNames {
+		name := gridText(f.page.RowNames[row])
+		f.location = i18n.SharedFormat(lang, "desktop.science.grid.find.rowLocation", map[string]string{"row": r, "name": name})
+		f.compactLocation = r + " · " + name
+		f.selectionHint = i18n.SharedFormat(lang, "desktop.science.grid.find.selectRowsHint", map[string]string{"keys": gridFindColumnKeys})
+		return
+	}
+	c := strconv.Itoa(gridFieldNumber(f.page, col))
 	f.location = i18n.SharedFormat(lang, "desktop.science.grid.find.location", map[string]string{"row": r, "column": c})
 	f.compactLocation = i18n.SharedFormat(lang, "desktop.science.grid.find.compactLocation", map[string]string{"row": r, "column": c})
 	f.selectionHint = i18n.SharedFormat(lang, "desktop.science.grid.find.selectColumnHint", map[string]string{

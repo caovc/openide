@@ -185,3 +185,26 @@ func TestScienceGridFirstVisibleContext(t *testing.T) {
 		})
 	}
 }
+
+func TestScienceGridScrolledRowNameBounds(t *testing.T) {
+	g, config := gridFindPage(t, i18n.English, false, 8, 460)
+	g.widths = []float32{0, 200, 200, 200, 200, 200}
+	g.page.RowNames = []string{"patient-3", "day-2", "patient-3", "day-4", "day-5", "day-6", "day-7", "day-8"}
+	d, err := app.NewDriver(config, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	analysisPaint(t, d)
+	for _, offset := range []float32{0, 25, 255} {
+		g.state.Scroll.ScrollToX(offset)
+		analysisPaint(t, d)
+		if g.state.Scroll.OffsetX != offset {
+			t.Fatal("horizontal scroll did not reach the target")
+		}
+		rect, ok := g.cellRect(2, 0)
+		if !ok || rect.X != g.body.X || rect.Width != g.columns[0].Width || rect.Height <= 0 {
+			t.Fatalf("label bounds moved at %v: %+v", offset, rect)
+		}
+	}
+}

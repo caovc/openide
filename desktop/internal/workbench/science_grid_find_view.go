@@ -60,22 +60,47 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 	}
 	ui.Container(c).FillWidth().Shrink(0).MinWidth(0).Background(a.colors.Panel).Children(func() {
 		id := ui.ID(c.Part("find-cell"))
-		stacked := !c.AtLeast(ui.Width(520))
-		compact := !c.AtLeast(ui.Width(240))
+		withNames := f.hasRowNames() || f.options.rowNames
+		extra := float32(0)
+		if withNames {
+			extra = 30
+		}
+		stacked := !c.AtLeast(ui.Width(520 + extra))
+		compact := !c.AtLeast(ui.Width(240 + extra))
 		if f.startHint == "" || f.lang != lang {
 			f.labels(lang)
 		}
 		scope := func() string {
+			if f.options.rowNames {
+				if !f.hasRowNames() {
+					return i18n.Shared(lang, "desktop.science.grid.find.namesUnavailable")
+				}
+				return i18n.Shared(lang, "desktop.science.grid.find.namesScope")
+			}
 			if f.options.columnOnly {
 				return f.startScope
 			}
 			return i18n.Shared(lang, "desktop.science.grid.find.scope")
 		}
-		startColumn := func() {
+		scopes := func() {
+			if withNames {
+				label := i18n.Shared(lang, "desktop.science.grid.find.rowNames")
+				hint := i18n.Shared(lang, "desktop.science.grid.find.namesHint")
+				button := ui.Toggle(c.Part("row-names"), &f.options.rowNames, label).Small().Size(26, shellHideSize).Shrink(0).Pad(0).Tooltip(hint)
+				if button.Changed() {
+					f.options.columnOnly = false
+					c.Canvas().RequestFocusOnce(id)
+				}
+				if f.options.rowNames {
+					button = button.Background(a.colors.Selection).Border(1, a.colors.Accent)
+				}
+				button.Children(func() { ui.Icon(c, icons.Tag).Size(14, 14) })
+			}
 			label := i18n.Shared(lang, "desktop.science.grid.find.startOnly")
 			width := float32(max(26, len(f.startMark)*8+8))
 			button := ui.Toggle(c.Part("start-column"), &f.options.columnOnly, label).Small().Size(width, shellHideSize).Shrink(0).Pad(0).Tooltip(f.startHint).Disabled(f.startColumn == 0 && f.outside == nil)
 			if button.Changed() {
+				f.options.rowNames = false
 				c.Canvas().RequestFocusOnce(id)
 			}
 			if f.options.columnOnly {
@@ -94,9 +119,14 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 		}
 		field := func() {
 			label := i18n.Shared(lang, "desktop.science.grid.find.input")
+			if f.options.rowNames {
+				label = i18n.Shared(lang, "desktop.science.grid.find.nameInput")
+			}
 			entry := ui.TextField(c, f.field, label, label, ui.WithID(id)).MinWidth(0).Grow(1).Basis(0).
 				Tooltip(i18n.Shared(lang, "desktop.science.grid.find.scopeHint")).OnKey(g.findKey)
-			if f.options.columnOnly {
+			if f.options.rowNames {
+				entry.Tooltip(i18n.Shared(lang, "desktop.science.grid.find.namesHint"))
+			} else if f.options.columnOnly {
 				entry.Tooltip(f.startHint)
 			}
 			if f.field.Text() != "" && entry.Action(icons.X, i18n.Shared(lang, "desktop.science.grid.find.clear")).ActionClicked() {
@@ -126,12 +156,15 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 			}
 			caseLabel := i18n.Shared(lang, "desktop.editorFind.case")
 			wholeLabel := i18n.Shared(lang, "desktop.science.grid.find.whole")
+			if f.options.rowNames {
+				wholeLabel = i18n.Shared(lang, "desktop.science.grid.find.namesWhole")
+			}
 			regexHint := i18n.SharedFormat(lang, "desktop.science.grid.find.regexHint", map[string]string{"seconds": strconv.Itoa(int(gridFindTimeout / time.Second))})
 			toggle("match-case", caseLabel, i18n.Shared(lang, "desktop.science.grid.find.caseMark"), caseLabel, &f.options.matchCase)
 			toggle("whole-cell", wholeLabel, i18n.Shared(lang, "desktop.science.grid.find.cellMark"), wholeLabel, &f.options.whole)
 			toggle("regex", i18n.Shared(lang, "desktop.editorFind.regex"), i18n.Shared(lang, "desktop.science.grid.find.regexMark"), regexHint, &f.options.regex)
 			if !compact {
-				startColumn()
+				scopes()
 			}
 			g.updateFind()
 			if f.pending {
@@ -199,6 +232,9 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 				c.Canvas().RequestFocusOnce(id)
 			}
 			label := i18n.Shared(lang, "desktop.science.grid.find.selectColumn")
+			if f.options.rowNames {
+				label = i18n.Shared(lang, "desktop.science.grid.find.selectRows")
+			}
 			hint := f.selectionHint
 			if hint == "" {
 				hint = label
@@ -216,7 +252,7 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 		}
 		switch {
 		case compact:
-			line().Children(func() { field(); startColumn() })
+			line().Children(func() { field(); scopes() })
 			line().Height(shellHideSize + 3).Children(func() { modes(); ui.Spacer(c); count() })
 			navigation := line().Height(shellHideSize + 3).Justify(ui.End)
 			if !c.AtLeast(ui.Width(190)) {
