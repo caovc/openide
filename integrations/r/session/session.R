@@ -2012,6 +2012,16 @@ local({
       value <- integer64_preview(x, 1L)
       return(if (is.na(value)) "NA" else value)
     }
+    if (standard_labelled(x) && is.null(attr(x, "dim", exact = TRUE))) {
+      n <- object_length(x)
+      if (n != 1L) return(paste0("haven_labelled [", n, "]"))
+      # A numeric code is displayed like the main table, not its value label.
+      if (typeof(x) != "character") {
+        value <- as.character(.subset(x, 1L))
+        return(if (is.na(value)) "NA" else value)
+      }
+      x <- .subset(x, 1L)
+    }
     temporal <- temporal_kind(x)
     if (!is.null(temporal)) {
       n <- object_length(x)
@@ -2069,11 +2079,17 @@ local({
       category <- identical(cls, "factor") || identical(cls, c("ordered", "factor"))
       int64 <- integer64_column(column)
       temporal <- temporal_kind(column)
-      if (!nested && (isS4(column) || !is.atomic(column) || !is.null(attr(column, "dim", exact = TRUE)) ||
-          (!is.null(cls) && !category && !int64 && is.null(temporal) && !identical(cls, "AsIs")))) {
+      labelled <- standard_labelled(column)
+      if (!nested && (isS4(column) || !is.atomic(column) || !is.null(attr(column, "dim", exact = TRUE)))) {
         stop("Unsupported nested column")
       }
-      type <- if (int64) "integer64" else if (category) cls[[1L]] else if (!is.null(temporal)) temporal else typeof(column)
+      type <- if (int64) "integer64" else if (category || labelled) {
+        .subset2(cls, 1L)
+      } else if (!is.null(temporal)) {
+        temporal
+      } else if (nested || is.null(cls) || identical(cls, "AsIs")) {
+        typeof(column)
+      } else stop("Unsupported nested column")
       # Only inspect the positional column already validated above. A
       # matrix's own attributes do not describe its individual columns.
       header <- column_header(drill_title(labels, j), column, variables, j)
@@ -2093,6 +2109,10 @@ local({
       } else if (int64) {
         if (!isNamespaceLoaded("bit64")) stop("Load the bit64 package to inspect integer64 columns")
         text <- integer64_preview(column, rows)
+      } else if (labelled) {
+        # Saved vectors can outlive the vctrs and haven namespaces. Subset
+        # by storage so an installed method cannot change which row we read.
+        text <- as.character(.subset(column, rows))
       } else if (!is.null(temporal)) {
         text <- temporal_text(column, rows)
       } else if (category) {

@@ -2253,6 +2253,51 @@ test("tableDrill keeps child row names separate from absolute positions", async 
   }
 });
 
+test("tableDrill reads saved haven codes without loading packages or invoking custom getters", async t => {
+  const { open } = fixture(t);
+  const { send, stop } = open("invisible(loadNamespace('jsonlite')); .libPaths(.Library, include.site=FALSE)");
+  try {
+    const setup = await send(execute(`
+      code <- function(x, label) structure(x, class=c("haven_labelled", "vctrs_vctr", typeof(x)),
+                                           label=label, labels=c(Yes=1, No=2))
+      child <- data.frame(id=1:3)
+      child$number <- code(c(1,2,NA_real_), "Result")
+      attr(child$number, "format.sas") <- "YN."
+      child$subject <- code(c("001","",NA_character_), "Study ID")
+      child$count <- code(c(1L,NA_integer_,2L), "Count")
+      bad <- child
+      class(bad$count) <- c("probe", class(bad$count))
+      parent <- data.frame(id=1:3)
+      parent$data <- I(list(child, bad, list(code(1,"Yes"), code("001","ID"), child$count)))
+      rm(child, bad)
+      touched <- FALSE
+      trap <- function(...) { touched <<- TRUE; stop("labelled getter ran") }
+      for (cls in c("haven_labelled", "vctrs_vctr", "probe")) {
+        for (method in c("[", "[[", "length", "as.character", "is.na")) registerS3method(method, cls, trap, envir=baseenv())
+      }
+      View(parent)`));
+    assert.equal(setup.ok, true, setup.error);
+    const drill = row => send({
+      op: "tableDrill", name: "parent", drillToken: setup.table.drillToken, drillPath: [{ row, column: 2 }], columnOffset: 1,
+    });
+    const valid = await drill(1);
+    assert.equal(valid.ok, true, valid.error);
+    const page = valid.drill.table;
+    assert.deepEqual(page.rows, [["1", "001", "1"], ["2", "", null], [null, null, "2"]]);
+    assert.deepEqual(page.columns.map(c => c.storage), ["double", "character", "integer"]);
+    assert.deepEqual(page.columns.map(c => c.label), ["Result", "Study ID", "Count"]);
+    assert.equal(page.columns[0].type, "haven_labelled");
+    assert.equal(page.columns[0].format, "YN.");
+    assert.equal((await drill(2)).ok, false);
+    const list = await send({op:"tableDrill", name:"parent", drillToken:setup.table.drillToken, drillPath:[{row:3,column:2}]});
+    assert.deepEqual(list.drill.items.map(i => i.preview), ["1", '"001"', "haven_labelled [3]"]);
+    const state = await send(execute('cat(touched, isNamespaceLoaded("haven"), isNamespaceLoaded("vctrs"))'));
+    assert.equal(state.output, "FALSE FALSE FALSE");
+  } finally {
+    await stop();
+  }
+});
+
 test("tableDrill detects same-shape replacements and active bindings between read operations", async t => {
   const { open } = fixture(t);
   const { send, stop } = open();
