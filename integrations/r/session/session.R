@@ -1931,12 +1931,15 @@ local({
   # R preserves their original values on copy-on-modify. Never substitute
   # an old value for a missing, active or newly created binding.
   drill_roots <- list()
-  drill_kind <- function(x) {
+  drill_kind <- function(x, root = FALSE) {
     if (isS4(x)) return(NULL)
     cls <- attr(x, "class", exact = TRUE)
     dims <- attr(x, "dim", exact = TRUE)
     if (typeof(x) == "list" && is.null(dims)) {
       if (identical(cls, "data.frame")) return("data.frame")
+      # Inside a list cell a saved tibble uses the same positional storage.
+      # A root can have its own visible column getter; do not bypass it.
+      if (!root && identical(cls, c("tbl_df", "tbl", "data.frame"))) return("data.frame")
       if (is.null(cls) || identical(cls, "AsIs")) return("list")
     }
     if (is.null(cls) && is.atomic(x) && !is.object(dims) && is.integer(dims) &&
@@ -1947,7 +1950,7 @@ local({
   drill_source <- function(name) {
     if (!nzchar(name) || name %in% system_names || !exists(name, envir = .GlobalEnv, inherits = FALSE)) return(NULL)
     binding <- read_binding(.GlobalEnv, name)
-    if (is.null(binding$binding) && identical(drill_kind(binding$value), "data.frame")) binding$value
+    if (is.null(binding$binding) && identical(drill_kind(binding$value, root = TRUE), "data.frame")) binding$value
   }
 
   drill_same <- function(x, y) {
@@ -1955,7 +1958,7 @@ local({
   }
 
   drill_register <- function(request, x) {
-    if (!is.null(request[["previewID"]]) || !identical(drill_kind(x), "data.frame")) return(NULL)
+    if (!is.null(request[["previewID"]]) || !identical(drill_kind(x, root = TRUE), "data.frame")) return(NULL)
     name <- request[["name"]]
     if (!drill_same(x, drill_source(name))) return(NULL)
     # A repeated window of this snapshot keeps its token. Offsets,

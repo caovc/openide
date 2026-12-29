@@ -2298,6 +2298,44 @@ test("tableDrill reads saved haven codes without loading packages or invoking cu
   }
 });
 
+test("tableDrill opens a stored tibble child by position without widening root access", async t => {
+  const { open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    const root = await send(execute(`
+      child <- data.frame(day=1:3)
+      child$observations <- list(NULL, matrix(4:5, nrow=1), NULL)
+      class(child) <- c("tbl_df","tbl","data.frame")
+      View(child)`));
+    assert.equal(root.ok, true, root.error);
+    assert.equal(root.table.drillToken, undefined);
+    const setup = await send(execute(`
+      custom <- child
+      class(custom) <- c("probe", class(custom))
+      parent <- data.frame(id=1:2)
+      parent$data <- I(list(child, custom))
+      rm(child, custom)
+      touched <- FALSE
+      trap <- function(...) { touched <<- TRUE; stop("tibble getter ran") }
+      for (method in c("[", "[[", "length", "names", "dim")) registerS3method(method, "tbl_df", trap, envir=baseenv())
+      View(parent)`));
+    assert.equal(setup.ok, true, setup.error);
+    const drill = (row, ...steps) => send({
+      op: "tableDrill", name: "parent", drillToken: setup.table.drillToken, drillPath: [{row, column:2}, ...steps], limit: 2,
+    });
+    const frame = await drill(1);
+    assert.equal(frame.ok, true, frame.error);
+    assert.deepEqual(frame.drill.table.sourceRows, [1, 2]);
+    assert.equal(frame.drill.table.rows[1][0], "2");
+    const matrix = await drill(1, {row:2, column:2});
+    assert.deepEqual(matrix.drill.table.rows, [["4", "5"]]);
+    assert.equal((await drill(2)).ok, false);
+    assert.equal((await send(execute("cat(touched, isNamespaceLoaded('tibble'))"))).output, "FALSE FALSE");
+  } finally {
+    await stop();
+  }
+});
+
 test("tableDrill detects same-shape replacements and active bindings between read operations", async t => {
   const { open } = fixture(t);
   const { send, stop } = open();
