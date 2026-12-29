@@ -10,6 +10,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_breakpoint_rows.go",
+      "desktop/internal/workbench/science_debug_breakpoint_rows_test.go",
       "desktop/internal/workbench/science_r_chunks_press_test.go",
       "desktop/internal/workbench/science_package_selection_test.go",
       "desktop/internal/workbench/science_debug_output_view_test.go",
@@ -288,6 +290,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_breakpoint_rows.go",
+      "desktop/internal/workbench/science_debug_breakpoint_rows_test.go",
       "desktop/internal/workbench/science_r_chunks_press_test.go",
       "desktop/internal/workbench/science_package_selection_test.go",
       "desktop/internal/workbench/science_debug_output_view_test.go",
@@ -562,6 +566,8 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_breakpoint_rows.go",
+      "desktop/internal/workbench/science_debug_breakpoint_rows_test.go",
       "desktop/internal/workbench/science_r_chunks_press_test.go",
       "desktop/internal/workbench/science_package_selection_test.go",
       "desktop/internal/workbench/science_debug_output_view_test.go",

@@ -156,4 +156,12 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">复制调试输出行</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">DBG-17</text>
   </g>
+  <g transform="translate(732 220)" data-icon="Trash2">
+    <title>DBG-18 · 移除 R 断点</title>
+    <desc>只移除当前行对应的断点。点击行内其他区域跳转到源码。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 6 L21 6 M19 6 L19 20 C19 21 18 22 17 22 L7 22 C6 22 5 21 5 20 L5 6 M8 6 L8 4 C8 3 9 2 10 2 L14 2 C15 2 16 3 16 4 L16 6 M10 11 L10 17 M14 11 L14 17"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">移除 R 断点</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">DBG-18</text>
+  </g>
 </svg>

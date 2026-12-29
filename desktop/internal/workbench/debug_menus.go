@@ -438,7 +438,8 @@ func (a *App) debugWatchMenu(c ui.C, row ui.Box, p *project, index int) {
 }
 
 // debugBreakpointMenu is the menu of the line breakpoint in path at line.
-func (a *App) debugBreakpointMenu(c ui.C, row ui.Box, p *project, path string, line int64, disabled bool) {
+func (a *App) debugBreakpointMenu(c ui.C, row ui.Box, p *project, spec debugBreakpointRow) {
+	path, line, disabled := spec.path, spec.breakpoint.line, spec.breakpoint.disabled
 	ui.ContextMenu(c, row, func(menu *ui.MenuItems) {
 		t := a.text.Debug
 		lang := a.language()
@@ -458,6 +459,10 @@ func (a *App) debugBreakpointMenu(c ui.C, row ui.Box, p *project, path string, l
 		}
 		if menu.Item(i18n.Shared(lang, "git.jumpToSource")).Clicked() {
 			c.After(func() {
+				if spec.ark(p) {
+					a.goToRBreakpoint(p, spec, surfaceContextMenu)
+					return
+				}
 				a.performed("debug.breakpoint.jumpToSource", surfaceContextMenu)
 				a.openFileAtPosition(p, path, int(max(line-1, 0)), 0)
 			})

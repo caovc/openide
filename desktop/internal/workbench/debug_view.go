@@ -480,7 +480,7 @@ func (a *App) debugBreakpointsDialog(c ui.C, p *project) {
 }
 
 // debugBreakpoints declares the toggle action and the stored breakpoints: the method names,
-// then the lines. A line row removes that breakpoint when clicked.
+// then the lines. R rows navigate and expose a separate removal button.
 func (a *App) debugBreakpoints(c ui.C, p *project) {
 	t, d := a.text.Debug, &p.debug
 	ui.Row(c).FillWidth().Height(panelHeaderHeight).Shrink(0).Items(ui.Center).Gap(6).Children(func() {
@@ -500,6 +500,7 @@ func (a *App) debugBreakpoints(c ui.C, p *project) {
 			return
 		}
 		list := &p.panels.breakpoints
+		bindBreakpointRows(c, p, list, rows)
 		list.Label = func(i int) string {
 			return rows[i].file + ":" + strconv.FormatInt(rows[i].breakpoint.line, 10)
 		}
@@ -507,7 +508,10 @@ func (a *App) debugBreakpoints(c ui.C, p *project) {
 			spec := rows[row.Index]
 			status, tint := a.breakpointStatus(p, spec.path, spec.breakpoint)
 			hint := t.RemoveBreakpoint
-			ark := (debugBreakpointEdit{path: spec.path}).usesArk(p)
+			ark := spec.ark(p)
+			if ark {
+				hint = i18n.Shared(a.language(), "git.jumpToSource")
+			}
 			if status == "" && d.muted && ark {
 				status = i18n.Shared(a.language(), "desktop.debug.breakpoint.muted")
 				tint = a.colors.Subtle
@@ -515,21 +519,35 @@ func (a *App) debugBreakpoints(c ui.C, p *project) {
 			if status != "" {
 				// The row's tooltip is also its accessible description.
 				hint = i18n.SharedFormat(a.language(), "desktop.debug.breakpoint.tooltip", map[string]string{
-					"status": status, "action": t.RemoveBreakpoint,
+					"status": status, "action": hint,
 				})
 			}
 			hint = a.debugBreakpointDetails(p, spec.path, spec.breakpoint, hint)
-			if spec.short != "" || ark && status != "" {
+			if spec.short != "" || ark {
 				hint = list.Label(row.Index) + "\n" + hint
 			}
 			row.Element.Height(debugRowHeight).PadX(10).Items(ui.Center).Gap(6).Tooltip(hint).
 				Hover(ui.Look{}.Background(a.colors.Hover))
 			// A disabled breakpoint is shown faded, as the earlier client's list showed it, and
 			// so is every breakpoint while they are muted.
-			if spec.breakpoint.disabled || d.muted {
-				row.Element.Opacity(debugDisabledOpacity)
+			if ark {
+				icon, color := icons.CircleDot, a.theme.Danger
+				if spec.breakpoint.logMessage != "" {
+					icon, color = icons.Square, a.colors.Warning
+				}
+				if spec.breakpoint.disabled || d.muted {
+					color = a.colors.Subtle
+				}
+				if row.Selected() {
+					row.Element.Background(a.colors.Selection)
+				}
+				ui.Icon(row.C, icon).Size(12, 12).Shrink(0).Color(color)
+			} else {
+				if spec.breakpoint.disabled || d.muted {
+					row.Element.Opacity(debugDisabledOpacity)
+				}
+				ui.Icon(row.C, icons.CircleX).Size(12, 12).Shrink(0).Color(a.theme.Danger)
 			}
-			ui.Icon(row.C, icons.CircleX).Size(12, 12).Shrink(0).Color(a.theme.Danger)
 			if spec.short != "" {
 				debugSourceCaption(row.C, spec.file, spec.short, 260, a.colors.Text)
 			} else {
@@ -551,9 +569,19 @@ func (a *App) debugBreakpoints(c ui.C, p *project) {
 					label.MinWidth(80)
 				}
 			}
-			a.debugBreakpointMenu(row.C, row.Element, p, spec.path, spec.breakpoint.line, spec.breakpoint.disabled)
+			if ark {
+				if status == "" {
+					ui.Spacer(row.C)
+				}
+				a.debugRRemoveBreakpoint(row, p, spec, list.Label(row.Index))
+			}
+			a.debugBreakpointMenu(row.C, row.Element, p, spec)
 			if row.Element.Clicked() {
-				row.C.After(func() { a.removeBreakpoint(p, spec.path, spec.breakpoint.line) })
+				if ark {
+					row.C.After(func() { a.goToRBreakpoint(p, spec, surfaceButton) })
+				} else {
+					row.C.After(func() { a.removeBreakpoint(p, spec.path, spec.breakpoint.line) })
+				}
 			}
 		}).Scrollbars().Label(t.Breakpoints).Fill()
 	})

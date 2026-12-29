@@ -149,7 +149,7 @@ func TestVisualScienceDebugRSameNamedBreakpoints(t *testing.T) {
 	h.settleChain()
 	for _, label := range []string{"analysis/score.R:2", "tests/score.R:2", long + ":2"} {
 		row := h.pageHit(label)
-		if !strings.HasPrefix(row.Hint, label+"\n") || !strings.Contains(row.Hint, a.text.Debug.RemoveBreakpoint) {
+		if !strings.HasPrefix(row.Hint, label+"\n") || !strings.Contains(row.Hint, h.shared("git.jumpToSource")) {
 			t.Fatalf("incomplete row hint: %q", row.Hint)
 		}
 	}
@@ -178,8 +178,15 @@ func TestVisualScienceDebugRSameNamedBreakpoints(t *testing.T) {
 	}
 	capture("openide-r-breakpoint-same-edit.png")
 	h.clickNamed(a.text.Debug.Breakpoint.Cancel)
-	h.clickNamed("tests/score.R:2")
-	h.clickNamed(long + ":2")
+	h.clickNamed("analysis/score.R:2")
+	h.settleChain()
+	if line, _ := first.view.Caret(); p.panels.breakpointsOpen || line != 1 || a.selectedEditorDocument() != first || len(d.breakpoints) != 3 {
+		t.Fatal("click should navigate to the requested script without removing any point")
+	}
+	h.clickNamed(h.shared("native.viewBreakpoints"))
+	remove := h.shared("debugger.removeBreakpoint") + " · "
+	h.clickNamed(remove + "tests/score.R:2")
+	h.clickNamed(remove + long + ":2")
 	if len(d.breakpoints) != 1 || len(d.breakpoints[first.path]) != 1 || h.pageHit("score.R:2").Disabled {
 		t.Fatal("deleting the other locations changed the remaining breakpoint")
 	}
@@ -206,8 +213,13 @@ func TestVisualScienceDebugRCompactBreakpointPaths(t *testing.T) {
 			for _, name := range names {
 				label := root + name + ":321"
 				row := h.pageHit(label)
-				if !strings.HasPrefix(row.Hint, label+"\n") {
-					t.Fatalf("truncated location in the tooltip: %q", row.Hint)
+				if !strings.HasPrefix(row.Hint, label+"\n") || !strings.Contains(row.Hint, h.shared("git.jumpToSource")) {
+					t.Fatalf("incomplete navigation tooltip: %q", row.Hint)
+				}
+				remove := h.pageHit(h.shared("debugger.removeBreakpoint") + " · " + label)
+				if remove.Bounds.Width < 19 || remove.Bounds.Right() > row.Bounds.Right()+1 || remove.Bounds.X < row.Bounds.Right()-42 ||
+					remove.Bounds.Y < row.Bounds.Y-1 || remove.Bounds.Bottom() > row.Bounds.Bottom()+1 {
+					t.Fatalf("removal outside the row: %v in %v", remove.Bounds, row.Bounds)
 				}
 				shown := make(map[string]bool)
 				for _, text := range h.driver.Snapshot().Labels {
@@ -393,7 +405,7 @@ func TestVisualScienceDebugRBreakpointHover(t *testing.T) {
 			})
 			h.settle()
 			row := h.pageHit("score.R:2")
-			if !strings.Contains(row.Hint, detail) || !strings.Contains(row.Hint, a.text.Debug.RemoveBreakpoint) {
+			if !strings.Contains(row.Hint, detail) || !strings.Contains(row.Hint, h.shared("git.jumpToSource")) {
 				t.Fatalf("breakpoint keyboard description lost its settings or action: %q", row.Hint)
 			}
 		})
