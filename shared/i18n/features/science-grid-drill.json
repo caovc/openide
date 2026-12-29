@@ -9,6 +9,13 @@
       ]
     },
     {
+      "id": "desktop.science.grid.drill.unverified",
+      "description": "Explain why an R cell can be previewed but cannot safely be opened by source position.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
       "id": "desktop.science.grid.drill.title",
       "description": "Read-only nested values in R table cells. Nested data",
       "platforms": [
@@ -107,6 +114,7 @@
   "locales": {
     "en-US": {
       "desktop.science.grid.drill.open": "Open source cell…",
+      "desktop.science.grid.drill.unverified": "Could not verify row and column order. Use a named data frame or tibble with standard accessors.",
       "desktop.science.grid.drill.title": "Nested data",
       "desktop.science.grid.drill.trail": "Source row {row} · Column {column}",
       "desktop.science.grid.drill.item": "Open item {index}",
@@ -122,6 +130,7 @@
     },
     "zh-CN": {
       "desktop.science.grid.drill.open": "打开源单元格…",
+      "desktop.science.grid.drill.unverified": "无法核对行列顺序。请使用具名数据框或 tibble，避免自定义取值方法。",
       "desktop.science.grid.drill.title": "嵌套数据",
       "desktop.science.grid.drill.trail": "源行 {row} · 第 {column} 列",
       "desktop.science.grid.drill.item": "打开第 {index} 项",

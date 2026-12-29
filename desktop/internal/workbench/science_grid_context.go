@@ -213,6 +213,9 @@ func (a *App) gridContextMenu(c ui.C, g *scienceGrid, grid ui.Box, controls grid
 					Disabled(busy || g.scrollPending()).Clicked() {
 					a.openGridDrill(g, level, send)
 				}
+			} else if g.drillUnverified(m.row, m.column) {
+				menu.Item(i18n.Shared(g.language, "desktop.science.grid.drill.open")).Icon(icons.ListTree).
+					Description(i18n.Shared(g.language, "desktop.science.grid.drill.unverified")).Disabled(true)
 			}
 			a.gridCellMenu(c, menu, g, m, width)
 		}

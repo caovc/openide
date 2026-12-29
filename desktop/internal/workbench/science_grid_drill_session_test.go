@@ -25,7 +25,8 @@ func TestScienceGridDrillRSession(t *testing.T) {
     attr(visit, "variable.labels") <- c("Day", "Samples", "Visit date", "Visit time")
     attr(visit$date, "label") <- "访视日期"
     attr(visit$date, "format.sas") <- "DATE9."
-    patients$visits <- I(list(list(),list(visit=visit, visit=data.frame(day=3:1)),list()))`})
+    patients$visits <- I(list(list(),list(visit=visit, visit=data.frame(day=3:1)),list()))
+    class(patients) <- c("tbl_df", "tbl", "data.frame")`})
 	h.settleChain()
 	req := datasession.Request{Op: "table", Name: "patients", SortColumn: 2, ColumnOffset: 1, ColumnLimit: 2,
 		Filters: []datasession.Filter{{Column: 2, Op: "le", Value: "2"}}}

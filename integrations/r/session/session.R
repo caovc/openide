@@ -1936,15 +1936,12 @@ local({
   # R preserves their original values on copy-on-modify. Never substitute
   # an old value for a missing, active or newly created binding.
   drill_roots <- list()
-  drill_kind <- function(x, root = FALSE) {
+  drill_kind <- function(x) {
     if (isS4(x)) return(NULL)
     cls <- attr(x, "class", exact = TRUE)
     dims <- attr(x, "dim", exact = TRUE)
     if (typeof(x) == "list" && is.null(dims)) {
-      if (identical(cls, "data.frame")) return("data.frame")
-      # Inside a list cell a saved tibble uses the same positional storage.
-      # A root can have its own visible column getter; do not bypass it.
-      if (!root && identical(cls, c("tbl_df", "tbl", "data.frame"))) return("data.frame")
+      if (identical(cls, "data.frame") || identical(cls, c("tbl_df", "tbl", "data.frame"))) return("data.frame")
       if (is.null(cls) || identical(cls, "AsIs")) return("list")
     }
     if (is.null(cls) && is.atomic(x) && !is.object(dims) && is.integer(dims) &&
@@ -1955,27 +1952,33 @@ local({
   drill_source <- function(name) {
     if (!nzchar(name) || name %in% system_names || !exists(name, envir = .GlobalEnv, inherits = FALSE)) return(NULL)
     binding <- read_binding(.GlobalEnv, name)
-    if (is.null(binding$binding) && identical(drill_kind(binding$value, root = TRUE), "data.frame")) binding$value
+    if (is.null(binding$binding) && identical(drill_kind(binding$value), "data.frame")) binding$value
   }
 
   drill_same <- function(x, y) {
     identical(x, y, num.eq = FALSE, single.NA = FALSE, attrib.as.set = FALSE)
   }
 
-  drill_register <- function(request, x) {
-    if (!is.null(request[["previewID"]]) || !identical(drill_kind(x, root = TRUE), "data.frame")) return(NULL)
+  drill_register <- function(request, x, window, verified) {
+    if (!is.null(request[["previewID"]]) || !identical(drill_kind(x), "data.frame")) return(NULL)
     name <- request[["name"]]
-    if (!drill_same(x, drill_source(name))) return(NULL)
-    # A repeated window of this snapshot keeps its token. Offsets,
-    # predicates and display order are separate from source positions.
     key <- which(vapply(drill_roots, function(root) identical(root$name, name), logical(1L)))
+    if (!length(key) && !length(verified)) return(NULL)
+    if (!drill_same(x, drill_source(name))) return(NULL)
+    # Keep earlier windows of this snapshot, but revoke a column if a
+    # subsequent explicit read no longer agrees with its raw storage.
     if (length(key)) {
       root <- drill_roots[[key]]
-      if (drill_same(x, root$source)) return(root$token)
+      if (drill_same(x, root$source)) {
+        root$columns <- c(setdiff(root$columns, window), verified)
+        drill_roots[[key]] <<- root
+        return(root$token)
+      }
       drill_roots <<- drill_roots[-key]
     }
+    if (!length(verified)) return(NULL)
     token <- basename(tempfile("nested-"))
-    root <- list(name = name, token = token, source = x)
+    root <- list(name = name, token = token, source = x, columns = verified)
     drill_roots <<- c(list(root), drill_roots[seq_len(min(7L, length(drill_roots)))])
     token
   }
@@ -2160,6 +2163,8 @@ local({
       drill_roots <<- drill_roots[-key]
       stop("Nested table expired")
     }
+    if (!is.list(path[[1L]]) || !index_field(path[[1L]][["column"]]) %in% drill_roots[[key]]$columns)
+      stop("Nested source column was not verified against the displayed table")
     for (step in path) value <- drill_child(value, step)
     kind <- drill_kind(value)
     if (is.null(kind)) stop("Unsupported nested value")
@@ -2191,8 +2196,14 @@ local({
         source <- nested[[column]]
         text <- tryCatch(shorten(nested_text(source$data, source$rows[row], TRUE), 1024L),
                          error = function(e) NULL)
-        child <- if (drillable && source$canDrill) {
-          tryCatch(drill_kind(.subset2(source$data, source$rows[row])), error = function(e) NULL)
+        child <- if (source$canDrill) {
+          tryCatch({
+            item <- .subset2(source$data, source$rows[row])
+            kind <- drill_kind(item)
+            if (is.null(kind) && is.data.frame(item)) "unverified"
+            else if (!is.null(kind) && (!drillable || !source$verified)) "unverified"
+            else kind
+          }, error = function(e) NULL)
         }
         if (is.null(text) || !grepl("\n", text, fixed = TRUE)) {
           if (is.null(child)) next
@@ -3929,7 +3940,7 @@ local({
     columns <- values <- nested <- vector("list", length(page_cols))
     exporting <- flag(request[["exportWindow"]])
     annotations <- list()
-    drillable <- FALSE
+    verified <- logical(length(page_cols))
     label_budget <- 512L * 1024L - 64L * length(page_cols) - 2L
     for (i in seq_along(page_cols)) {
       j <- page_cols[[i]]
@@ -3949,8 +3960,12 @@ local({
         # The explicit parent read may have invoked a self-replacing active
         # getter. Trust the dispatcher's decision from before that read.
         can_drill <- cacheable && !exporting && identical(drill_kind(column), "list")
-        drillable <- drillable || can_drill
-        nested[[i]] <- list(data = column, rows = selected, canDrill = can_drill)
+        # The visible [[ method can reorder or replace a field. Never
+        # call it a second time or give a token access to another field.
+        verified[i] <- can_drill && identical(drill_kind(x), "data.frame") &&
+          j <= object_length(x) && .row_names_info(x, 2L) == source_total &&
+          object_length(column) == source_total && drill_same(column, .subset2(x, j))
+        nested[[i]] <- list(data = column, rows = selected, canDrill = can_drill, verified = verified[i])
         values[[i]] <- nested_rows(column, selected)
       } else {
         values[[i]] <- cell_text(column_rows(column, selected))
@@ -3991,7 +4006,12 @@ local({
     page$sourceRows <- I(as.integer(page_rows))
     if (length(annotations)) page$valueLabels <- annotations
     if (length(row_names)) page$rowNames <- as.list(row_names)
-    if (drillable) page$drillToken <- tryCatch(drill_register(request, x), error = function(e) NULL)
+    if (cacheable && !exporting && (any(verified) || length(drill_roots))) {
+      token <- tryCatch(drill_register(request, x, page_cols, page_cols[verified]), error = function(e) NULL)
+      # A record read may address a blocked field outside the original
+      # window. Match its snapshot without authorizing the field.
+      if (any(!vapply(nested, is.null, logical(1L)))) page$drillToken <- token
+    }
     page$cellDetails <- page_details(nested, length(page_rows), 8 * 1024^2 - bytes, !is.null(page$drillToken))
     if (!exporting) {
       page$pinVersion <- 1L

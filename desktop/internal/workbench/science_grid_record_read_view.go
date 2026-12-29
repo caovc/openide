@@ -75,6 +75,8 @@ func (a *App) gridRecordValue(c ui.C, g *scienceGrid, field gridRecordField, sub
 					}
 					a.openGridDrill(g, level, send)
 				}
+			} else if r.drillKind == gridDrillUnverified {
+				a.gridDrillUnavailable(c, lang)
 			}
 		}
 		a.gridPagedText(c, &r.gridTextPage, *text, name, nil)

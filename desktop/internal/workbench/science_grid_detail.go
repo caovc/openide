@@ -45,7 +45,7 @@ func (g *scienceGrid) structure(row, column int) string {
 			if v.Row >= 1 && v.Row <= g.Len() && v.Column >= 1 && v.Column < len(g.columns) {
 				key := [2]int{v.Row - 1, v.Column}
 				g.detail.structures[key] = v.Text
-				if gridDrillKind(v.DrillKind) {
+				if gridDrillKind(v.DrillKind) || v.DrillKind == gridDrillUnverified {
 					if g.detail.drillKinds == nil {
 						g.detail.drillKinds = make(map[[2]int]string)
 					}
@@ -55,6 +55,11 @@ func (g *scienceGrid) structure(row, column int) string {
 		}
 	}
 	return g.detail.structures[[2]int{row, column}]
+}
+
+func (a *App) gridDrillUnavailable(c ui.C, lang i18n.Language) {
+	ui.Wrap(c, i18n.Shared(lang, "desktop.science.grid.drill.unverified")).PadX(8).FillWidth().Shrink(0).
+		FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle)
 }
 
 func (g *scienceGrid) showDetail() {
@@ -386,6 +391,8 @@ func (a *App) scienceGridDetail(c ui.C, g *scienceGrid, busy bool, send func(dat
 			if a.gridOverviewAction(c.Part("open-source"), label, icons.ListTree, icons.ChevronRight, busy || g.scrollPending()) {
 				a.openGridDrill(g, level, send)
 			}
+		} else if g.drillUnverified(row, g.active) {
+			a.gridDrillUnavailable(c, lang)
 		}
 		if !g.projected(g.active) && a.gridValueLabelDetail(c, g, row, g.active) {
 			return

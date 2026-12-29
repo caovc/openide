@@ -187,6 +187,8 @@ func (g *scienceGrid) receiveRecordRead(read *gridRecordRead, req datasession.Re
 				read.structure = detail.Text
 				if next.DrillToken != "" && gridDrillKind(detail.DrillKind) {
 					read.drillToken, read.drillKind = next.DrillToken, detail.DrillKind
+				} else if detail.DrillKind == gridDrillUnverified {
+					read.drillKind = gridDrillUnverified
 				}
 			}
 		}

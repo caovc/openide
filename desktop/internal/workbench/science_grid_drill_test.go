@@ -207,6 +207,31 @@ func TestScienceGridDrillIdentity(t *testing.T) {
 	}
 }
 
+func TestScienceGridDrillUnverified(t *testing.T) {
+	for _, lang := range []i18n.Language{i18n.English, i18n.Chinese} {
+		f := nestedAnalysisGrid(t, lang, lang == i18n.Chinese)
+		g := &f.tab.grid
+		g.page.CellDetails[0].DrillKind = gridDrillUnverified
+		if lang == i18n.Chinese {
+			g.page.DrillToken = ""
+		}
+		g.detail.structures, g.detail.drillKinds = nil, nil
+		d := f.driver(t)
+		if _, ok := f.app.gridDrillTarget(g, 0, 2); ok || !g.drillUnverified(0, 2) || g.drillUnverified(1, 2) {
+			t.Fatal("a preview without a matching source was actionable or marked the wrong cell")
+		}
+		var text strings.Builder
+		for _, line := range d.Snapshot().Texts {
+			text.WriteString(line.Value)
+		}
+		hint := i18n.Shared(lang, "desktop.science.grid.drill.unverified")
+		compact := func(s string) string { return strings.Join(strings.Fields(s), "") }
+		if hint == "" || !strings.Contains(compact(text.String()), compact(hint)) || len(f.sent) != 0 {
+			t.Fatalf("missing reason for blocked source, got %q", text.String())
+		}
+	}
+}
+
 func TestScienceGridDrillHeadings(t *testing.T) {
 	f := nestedAnalysisGrid(t, i18n.English, false)
 	g := &f.tab.grid

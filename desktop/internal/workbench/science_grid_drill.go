@@ -13,6 +13,8 @@ const (
 	gridDrillDepth   = 8
 	gridDrillRows    = 50
 	gridDrillColumns = 4
+	// A preview of an unmatched source field is never an actionable kind.
+	gridDrillUnverified = "unverified"
 )
 
 var nextGridDrill atomic.Uint64
@@ -42,6 +44,14 @@ type gridDrill struct {
 
 func gridDrillKind(kind string) bool {
 	return kind == "list" || kind == "data.frame" || kind == "matrix"
+}
+
+func (g *scienceGrid) drillUnverified(row, column int) bool {
+	if g.page == nil || g.stale || g.page.Stale {
+		return false
+	}
+	g.structure(row, column)
+	return g.detail.drillKinds[[2]int{row, column}] == gridDrillUnverified
 }
 
 func (a *App) gridDrillTarget(g *scienceGrid, row, column int) (gridDrillLevel, bool) {

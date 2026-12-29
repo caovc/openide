@@ -2298,7 +2298,48 @@ test("tableDrill reads saved haven codes without loading packages or invoking cu
   }
 });
 
-test("tableDrill opens a stored tibble child by position without widening root access", async t => {
+test("tableDrill restricts root reads to columns matching their displayed source without re-running getters", async t => {
+  const { send, stop } = fixture(t).open();
+  try {
+    const setup = await send(execute(`
+      fields <- data.frame(id=c(2L,1L))
+      fields$data <- list(data.frame(day=1L), data.frame(day=2L))
+      fields$masked <- fields$data
+      fields$extra <- fields$data
+      class(fields) <- c("tbl_df","tbl","data.frame")
+      options(calls=0L)
+      registerS3method("[[", "tbl_df", function(x, i, ...) {
+        if (i > 1L) options(calls=getOption("calls")+1L)
+        if (i == 3L || (i == 2L && getOption("calls") > 3L)) return(rev(.subset2(x, i)))
+        .subset2(x, i)
+      }, envir=baseenv())`));
+    assert.ok(setup.ok, setup.error);
+    const read = { op: "table", name: "fields", sortColumn: 1, columnOffset: 1, columnLimit: 2 };
+    const page = await send(read);
+    assert.ok(page.ok, page.error);
+    assert.deepEqual(page.table.sourceRows, [2, 1]);
+    const token = page.table.drillToken;
+    assert.ok(token);
+    const drill = column => send({ op:"tableDrill", name: "fields", drillToken: token, drillPath: [{row:2, column}] });
+    assert.equal(page.table.cellDetails[0].drillKind, "data.frame");
+    assert.equal(page.table.cellDetails[1].drillKind, "unverified");
+    assert.deepEqual((await drill(2)).drill.table.rows, [["2"]]);
+    for (const i of [3, 4]) assert.match((await drill(i)).error, /not verified/);
+    const extra = await send({ ...read, columnOffset: 3, columnLimit: 1 });
+    assert.equal(extra.table.drillToken, token);
+    for (const i of [2, 4]) assert.deepEqual((await drill(i)).drill.table.rows, [["2"]]);
+    const changed = await send({ ...read, columnLimit: 1 });
+    assert.equal(changed.table.drillToken, token);
+    assert.equal(changed.table.cellDetails[0].drillKind, "unverified");
+    assert.match((await drill(2)).error, /not verified/);
+    assert.equal((await drill(4)).ok, true);
+    assert.equal((await send(execute('cat(getOption("calls"))'))).output, "4");
+  } finally {
+    await stop();
+  }
+});
+
+test("tableDrill opens standard tibbles at the root and in list cells by position", async t => {
   const { open } = fixture(t);
   const { send, stop } = open();
   try {
@@ -2308,7 +2349,11 @@ test("tableDrill opens a stored tibble child by position without widening root a
       class(child) <- c("tbl_df","tbl","data.frame")
       View(child)`));
     assert.equal(root.ok, true, root.error);
-    assert.equal(root.table.drillToken, undefined);
+    assert.ok(root.table.drillToken);
+    const direct = await send({
+      op: "tableDrill", name: "child", drillToken: root.table.drillToken, drillPath: [{row:2, column:2}],
+    });
+    assert.deepEqual(direct.drill.table.rows, [["4", "5"]]);
     const setup = await send(execute(`
       custom <- child
       class(custom) <- c("probe", class(custom))
@@ -2320,6 +2365,7 @@ test("tableDrill opens a stored tibble child by position without widening root a
       for (method in c("[", "[[", "length", "names", "dim")) registerS3method(method, "tbl_df", trap, envir=baseenv())
       View(parent)`));
     assert.equal(setup.ok, true, setup.error);
+    assert.equal(setup.table.cellDetails[1].drillKind, "unverified");
     const drill = (row, ...steps) => send({
       op: "tableDrill", name: "parent", drillToken: setup.table.drillToken, drillPath: [{row, column:2}, ...steps], limit: 2,
     });
