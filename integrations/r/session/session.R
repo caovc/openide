@@ -1343,6 +1343,31 @@ local({
   # only after its name misses, through the same primitive summary a returned
   # row uses. The icon hint is not a search field. ASCII case is folded
   # without tolower, whose locale could change which letters match.
+  # Compare the same text that children() displays, without building a
+  # complete object row for each of up to 100,000 scalar values. Bound the
+  # temporary strings and preserve one absolute index per name/value hit.
+  object_vector_hits <- function(x, selected, needle) {
+    hit <- function(text) {
+      grepl(needle, chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", text), fixed = TRUE)
+    }
+    if (hit(.subset2(class(x), 1L))) return(rep.int(TRUE, length(selected)))
+    remaining <- which(!selected)
+    for (start in seq.int(1L, length(remaining), by = 1024L)) {
+      rows <- remaining[start:min(start + 1023L, length(remaining))]
+      selected[rows] <- tryCatch({
+        value <- .subset(x, rows)
+        text <- shorten(as.character(value), 50L)
+        if (is.character(x)) text <- encodeString(text, quote = '"', na.encode = FALSE)
+        text[is.na(text)] <- "NA"
+        hit(shorten(text, 200L))
+      }, error = function(e) {
+        # Invalid encodings in one cell must not hide valid neighbours.
+        vapply(rows, function(i) hit(object_summary("", .subset2(x, i))$summary), logical(1L))
+      })
+    }
+    selected
+  }
+
   object_find <- function(request, name, path, env) {
     if (any(c("code", "run", "eval", "render", "knit") %in% names(request))) {
       stop("Object search does not run code")
@@ -1370,7 +1395,9 @@ local({
     name_hits <- if (length(folded)) which(grepl(needle, folded, fixed = TRUE)) else integer()
     selected <- rep(FALSE, scanned)
     if (length(name_hits)) selected[name_hits] <- TRUE
-    if (length(name_hits) < scanned) {
+    if (length(name_hits) < scanned && is.atomic(x) && !is.object(x)) {
+      selected <- object_vector_hits(x, selected, needle)
+    } else if (length(name_hits) < scanned) {
       fold <- function(text) chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", text)
       matches_text <- function(text) {
         if (!is.character(text) || length(text) != 1L || is.na(text) || !nzchar(text)) return(FALSE)

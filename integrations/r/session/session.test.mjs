@@ -4182,6 +4182,53 @@ test("variable tree rejects malformed and stale paths and bounds work on a large
   for (const result of results) assert.equal(result.ok, false);
 });
 
+test("object search matches the actual scalar previews of atomic vectors across batches", t => {
+  const { run } = fixture(t);
+  const cases = [
+    ["numbers", "numeric"], ["numbers", "na"], ["numbers", "inf"], ["numbers", "E-"],
+    ["words", "TIGER"], ["words", "\\n"], ["words", '"'], ["words", "NA"],
+    ["words", "after-cut"], ["words", "患"], ["flags", "tRuE"], ["flags", "NA"],
+    ["values", "i"], ["values", "e-"], ["bytes", "FF"], ["bytes", "raw"],
+  ];
+  const [setup, ...responses] = run(
+    execute([
+      "numbers <- c(0, 1.23, Inf, -Inf, NA, NaN, 1e-15, .Machine$double.xmax)",
+      'words <- c("Tiger", "两只老虎", "a\\nb", NA, "患者", paste0(strrep("字", 60), "after-cut"))',
+      'names(words) <- c("first", "TIGER", "", "患者", NA, "last")',
+      "flags <- c(TRUE, FALSE, NA)",
+      "values <- c(2+3i, NA_complex_, 1e-8-2i, complex(real = Inf, imaginary = -Inf))",
+      "bytes <- as.raw(c(0, 17, 127, 255))",
+      "ids <- seq_len(100001L)",
+      'names(ids) <- rep("", length(ids))',
+      'names(ids)[c(2, 1024, 1025, 2049, 100001)] <- "99997"',
+    ].join("\n")),
+    ...cases.flatMap(([name, query]) => [
+      { op: "children", name },
+      { op: "objectFind", name, query },
+    ]),
+    { op: "objectFind", name: "ids", query: "99997", limit: 3, offset: 2 },
+    { op: "objectFind", name: "ids", query: "Integer", limit: 1, offset: 99999 },
+  );
+  assert.ok(setup.ok, setup.error);
+  for (const [name, query] of cases) {
+    const page = responses.shift();
+    const reply = responses.shift();
+    assert.ok(page.ok, page.error);
+    assert.ok(reply.ok, reply.error);
+    const expected = page.children.map((row, i) => ({ ...row, position: i + 1 })).filter(row =>
+      [row.name, row.type, row.summary].some(s => s.toLowerCase().includes(query.toLowerCase())));
+    assert.deepEqual(reply.objectFind.matches, expected, name + " " + query);
+  }
+  const [tail, last] = responses;
+  assert.equal(tail.objectFind.truncated, true);
+  assert.equal(tail.objectFind.matched, 5);
+  assert.deepEqual(tail.objectFind.matches.map(row => row.position), [1025, 2049, 99997]);
+  assert.equal(tail.objectFind.matches.at(-1).summary, "99997");
+  assert.equal(last.objectFind.matched, 100000);
+  assert.equal(last.objectFind.matches[0].position, 100000);
+  assert.equal(last.objectFind.more, undefined);
+});
+
 test("object search finds a named child past the loaded page without running methods", { timeout: 60000 }, t => {
   const { run } = fixture(t, "", { timeout: 60000 });
   const [setup, page, named, early, late, missed, active, lazy, coded, badQuery, blank,
