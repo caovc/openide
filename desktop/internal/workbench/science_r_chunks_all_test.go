@@ -23,7 +23,7 @@ const scienceRAllReport = "# Report\n" +
 	"```{r summary}\nprint(turn + 40)\n```"
 
 func TestScienceRChunksAllLookup(t *testing.T) {
-	run := scienceRChunkRun{op: "chunksAbove", all: true, relative: "report.Rmd", snapshot: rope.FromString(scienceRAllReport)}
+	run := scienceRChunkRun{op: "chunksAbove", span: rChunksAll, relative: "report.Rmd", snapshot: rope.FromString(scienceRAllReport)}
 	first := datasession.RChunk{Line: 2, EndLine: 4, Code: "turn <- if (exists('turn')) turn + 1 else 1"}
 	last := datasession.RChunk{Line: 11, EndLine: 13, Code: "print(turn + 40)"}
 	above := &datasession.ChunksAbove{Path: run.relative, Line: 14, Chunks: []datasession.RChunk{
@@ -33,11 +33,11 @@ func TestScienceRChunksAllLookup(t *testing.T) {
 	if got, ok := run.lookup(reply); !ok || !slices.Equal(got, []datasession.RChunk{first, last}) {
 		t.Fatalf("whole-document run skipped the final fence or included disabled content: %+v", got)
 	}
-	run.all = false
+	run.span = rChunksAtCursor
 	if _, ok := run.lookup(reply); ok {
 		t.Fatal("Run Above accepted whole-document results at the beginning of the document")
 	}
-	run.all, above.Line = true, 1
+	run.span, above.Line = rChunksAll, 1
 	if _, ok := run.lookup(reply); ok {
 		t.Fatal("Run All accepted a partial result for the cursor position")
 	}
@@ -94,7 +94,7 @@ func TestScienceRChunksAllStopAfterSwitchOrClose(t *testing.T) {
 		v.token++
 		v.beginChunkOutput(1)
 		v.run = &scienceRChunkRun{
-			generation: s.rGeneration, op: "execute", all: true, relative: "report.qmd",
+			generation: s.rGeneration, op: "execute", span: rChunksAll, relative: "report.qmd",
 			anchor: anchor, caret: caret, snapshot: d.view.TextSnapshot(), chunks: []datasession.RChunk{first, last},
 		}
 		return datasession.Request{Op: "execute", Code: first.Code, ChunkToken: v.token, ChunkDocument: d.id}
@@ -172,7 +172,7 @@ func narrowRChunkEditor(t *testing.T, h *harness) (*project, *document) {
 	}
 	h.clickLabeled(h.shared("desktop.science.chunk.more"))
 	for _, label := range []string{
-		h.shared("desktop.science.chunk.above"), h.shared("desktop.science.chunkAll.run"),
+		h.shared("desktop.science.chunk.above"), h.shared("desktop.science.chunkBelow.run"), h.shared("desktop.science.chunkAll.run"),
 		h.shared("desktop.science.chunk.insert"), h.shared("desktop.science.render.preview"),
 		h.shared("desktop.science.chunk.inspect"), h.shared("desktop.science.chunk.clear"),
 	} {
@@ -192,13 +192,16 @@ func TestScienceRChunksNarrowEditor(t *testing.T) {
 	}
 	h.app.applyProjectTrust(p, false)
 	h.redraw()
-	h.clickLabeled(h.shared("desktop.science.chunk.more"))
-	h.popupClick(h.shared("desktop.science.chunkAll.run"))
-	h.settleChain()
-	if !p.trust.asking || p.science.client != nil {
-		t.Fatal("Run All in the overflow menu did not require project trust")
+	for _, label := range []string{h.shared("desktop.science.chunkAll.run"), h.shared("desktop.science.chunkBelow.run")} {
+		h.clickLabeled(h.shared("desktop.science.chunk.more"))
+		h.popupClick(label)
+		h.settleChain()
+		if !p.trust.asking || p.science.client != nil {
+			t.Fatalf("%s in the overflow menu did not require project trust", label)
+		}
+		h.app.answerPrompt(nil)
+		h.settleChain()
 	}
-	h.app.answerPrompt(nil)
 }
 
 func TestScienceRChunksAllSession(t *testing.T) {
@@ -252,4 +255,71 @@ func TestScienceRChunksAllSession(t *testing.T) {
 		t.Fatalf("Run All shortcut: handled=%v err=%v", handled, err)
 	}
 	check("[1] 42")
+}
+
+func TestScienceRChunksBelowLookup(t *testing.T) {
+	for _, eol := range []string{"\n", "\r\n"} {
+		run := scienceRChunkRun{op: "chunksAbove", span: rChunksBelow, relative: "analysis.qmd", snapshot: rope.FromString(strings.ReplaceAll(scienceRAllReport, "\n", eol))}
+		first := datasession.RChunk{Line: 2, EndLine: 4, Code: "turn <- if (exists('turn')) turn + 1 else 1"}
+		last := datasession.RChunk{Line: 11, EndLine: 13, Code: "print(turn + 40)"}
+		reply := datasession.Response{OK: true, ChunksAbove: &datasession.ChunksAbove{Path: run.relative, Line: 14, Chunks: []datasession.RChunk{
+			first, {Line: 8, EndLine: 10, Code: "manual <- 1"}, last,
+		}}}
+		for line := 1; line <= 13; line++ {
+			run.caret = run.snapshot.LineStart(line - 1)
+			var want []datasession.RChunk
+			if line < 2 {
+				want = append(want, first)
+			}
+			if line < 11 {
+				want = append(want, last)
+			}
+			if got, ok := run.lookup(reply); !ok || !slices.Equal(got, want) {
+				t.Fatalf("below line %d with %q must exclude the current fences and disabled chunks: %+v", line, eol, got)
+			}
+		}
+		run.caret = run.snapshot.LineStart(2)
+		reply.ChunksAbove.Chunks[0].Code = "changed <- TRUE"
+		if got, ok := run.lookup(reply); ok || len(got) != 0 {
+			t.Fatal("a changed earlier body was ignored when verifying Run Below")
+		}
+	}
+}
+
+func TestScienceRChunksBelowSession(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("OPENIDE_TEST_R=1 runs the chunks below the cursor through Ark")
+	}
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.app.settings.Science.DisableRAutoStart = true
+	h.open(t.TempDir())
+	source := "```{r here}\nstop('wrong block')\n```\n" +
+		"```{python}\nstop('foreign')\n```\n" +
+		"```{r off}\n#| eval: false\nstop('disabled')\n```\n" +
+		"```{r next}\ncount <- if (exists('count',inherits=FALSE)) count+1 else 1\n```\n" +
+		"```{r last}\nprint(count+80)\n```"
+	p, d := openSyncDocumentText(t, h, h.app.project.root, "report.qmd", source)
+	t.Cleanup(func() { h.app.closeScience(p) })
+	at := strings.Index(source, "wrong block")
+	focusRScript(t, h, d, at)
+	var previous uint64
+	check := func(output string) {
+		t.Helper()
+		h.awaitWithin(45*time.Second, "a completed Run Below batch for "+output, func() bool {
+			v := d.rChunks
+			return v != nil && v.token > previous && v.run == nil && !h.app.scienceRDocumentBusy(p, d)
+		})
+		v := d.rChunks
+		if v.errorLine != 0 || len(v.history.items) != 2 || v.history.items[0].line != 11 || v.history.items[1].line != 14 || !strings.Contains(v.result, output) {
+			t.Fatalf("unexpected Run Below output %q, expected %q", v.result, output)
+		}
+		previous = v.token
+		if anchor, caret := d.view.SelectionOffsets(); anchor != at || caret != at || d.dirty() || !d.view.Owns(h.driver.Snapshot().Focused) {
+			t.Fatal("Run Below changed the source, caret or editor focus")
+		}
+	}
+	h.clickLabeled(h.shared("desktop.science.chunkBelow.run"))
+	check("[1] 81")
+	scienceConsoleChord(t, h, ui.Primary|gfx.ModifierAlt|ui.Shift, 'n')
+	check("[1] 82")
 }

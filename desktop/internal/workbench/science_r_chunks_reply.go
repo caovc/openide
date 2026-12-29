@@ -161,10 +161,10 @@ func scienceRChunkBatchEnabled(header, body string) bool {
 }
 
 func (run *scienceRChunkRun) lookup(reply datasession.Response) ([]datasession.RChunk, bool) {
-	if run.all && run.op != "chunksAbove" {
+	if run.span != rChunksAtCursor && run.op != "chunksAbove" {
 		return nil, false
 	}
-	line := scienceRChunkLookupLine(run.snapshot, run.caret, run.all)
+	line := run.span.lookupLine(run.snapshot, run.caret)
 	if run.op == "chunkSource" {
 		item := reply.ChunkSource
 		if item == nil || item.Path != run.relative {
@@ -187,12 +187,20 @@ func (run *scienceRChunkRun) lookup(reply datasession.Response) ([]datasession.R
 	}
 	var items []datasession.RChunk
 	guard := newScienceRChunkGuard(run.snapshot)
-	previous := 0
+	previous, after := 0, 0
+	if run.span == rChunksBelow {
+		after = run.snapshot.LineOf(run.caret) + 1
+	}
 	for _, item := range above.Chunks {
 		if item.Line <= previous || item.EndLine >= line || !guard.matches(item) {
 			return nil, false
 		}
 		previous = item.EndLine
+		// A caret on either fence or in its body excludes the whole chunk.
+		// Validate the entire response before dispatch, including earlier code.
+		if item.Line <= after {
+			continue
+		}
 		if !scienceRChunkBatchEnabled(run.snapshot.Line(item.Line-1), item.Code) {
 			continue
 		}
@@ -340,8 +348,10 @@ func (a *App) receiveScienceRChunk(p *project, req datasession.Request, reply da
 		}
 		if len(items) == 0 {
 			a.operationRejected("science_chunk", "no_code")
-			if run.all {
+			if run.span == rChunksAll {
 				a.notify(i18n.Shared(lang, "desktop.science.chunkAll.none"))
+			} else if run.span == rChunksBelow {
+				a.notify(i18n.Shared(lang, "desktop.science.chunkBelow.none"))
 			} else if req.Op == "chunksAbove" {
 				a.notify(i18n.Shared(lang, "desktop.science.chunk.noneAbove"))
 			} else {

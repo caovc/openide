@@ -38,13 +38,24 @@ type scienceRChunks struct {
 	errorLine int
 }
 
+// Current and Above ask the reader about the caret. All and Below ask
+// for complete fences through EOF, then select a range in the verified
+// editor snapshot. This works with readers predating Run Below.
+type rChunkSpan uint8
+
+const (
+	rChunksAtCursor rChunkSpan = iota
+	rChunksAll
+	rChunksBelow
+)
+
 type scienceRChunkRun struct {
 	generation     uint64
 	snapshot       rope.Rope
 	anchor, caret  int
 	relative, op   string
 	chunks         []datasession.RChunk
-	all            bool
+	span           rChunkSpan
 	preview        bool
 	format         scienceRRenderFormat
 	refocus        bool
@@ -54,8 +65,8 @@ type scienceRChunkRun struct {
 // The reader returns chunks ending strictly before its requested line.
 // One line past the snapshot includes a final fence even without an EOL.
 // Keep the actual caret separate for focus and source-change checks.
-func scienceRChunkLookupLine(source rope.Rope, caret int, all bool) int {
-	if all {
+func (span rChunkSpan) lookupLine(source rope.Rope, caret int) int {
+	if span != rChunksAtCursor {
 		return source.LineCount() + 1
 	}
 	return source.LineOf(caret) + 1
@@ -93,6 +104,7 @@ var scienceRChunkDefaults = [...]struct {
 }{
 	{"run", "chunkSource", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierShift, Key: gfx.KeyEnter}},
 	{"above", "chunksAbove", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierShift | gfx.ModifierAlt, Char: 'p'}},
+	{"below", "chunksBelow", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierShift | gfx.ModifierAlt, Char: 'n'}},
 	{"all", "chunksAll", scienceRunAllChord},
 	{"insert", "", keymap.Chord{Modifiers: keymap.Primary | gfx.ModifierAlt, Char: 'i'}},
 }
@@ -122,7 +134,7 @@ func (a *App) scienceRChunkShortcut(p *project, event gfx.KeyEvent) bool {
 		if action.key != pressed || a.scienceRChunkKey(action.part) != pressed {
 			continue
 		}
-		if action.part == "all" && event.Repeat {
+		if event.Repeat && (action.part == "all" || action.part == "below" || action.part == "above") {
 			return true
 		}
 		a.performed("science.chunk."+action.part, surfaceShortcut)
@@ -194,11 +206,14 @@ func (a *App) startScienceRChunks(p *project, d *document, op string) {
 		format = rRenderPDF
 	}
 	preview := op == "previewHTML" || format != rRenderHTML
-	all := op == "chunksAll"
-	if preview {
+	span := rChunksAtCursor
+	switch {
+	case preview:
 		op = "renderEngine"
-	} else if all {
-		op = "chunksAbove"
+	case op == "chunksAll":
+		span, op = rChunksAll, "chunksAbove"
+	case op == "chunksBelow":
+		span, op = rChunksBelow, "chunksAbove"
 	}
 	if preview && p.science.render != nil || d.rChunks.current(p, d) && d.rChunks.render != nil {
 		a.operationRejected("science_render", "busy")
@@ -227,7 +242,7 @@ func (a *App) startScienceRChunks(p *project, d *document, op string) {
 	req := datasession.Request{Op: op, Path: relative, Silent: true}
 	switch op {
 	case "chunkSource", "chunksAbove":
-		req.Line = scienceRChunkLookupLine(source, caret, all)
+		req.Line = span.lookupLine(source, caret)
 	case "renderEngine":
 	default:
 		return
@@ -265,7 +280,7 @@ func (a *App) startScienceRChunks(p *project, d *document, op string) {
 		v.run = &scienceRChunkRun{
 			generation: p.science.rGeneration,
 			snapshot:   source, anchor: anchor, caret: caret, relative: relative, preview: preview, format: format,
-			all: all, refocus: op != "renderEngine",
+			span: span, refocus: op != "renderEngine",
 		}
 		a.sendScienceRChunk(p, d, req)
 	}

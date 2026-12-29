@@ -120,7 +120,7 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 	var more []menuAction
 	button := func(part, label, hint string, icon gfx.Icon, showText, enabled bool, action func()) {
 		if compact && (part == "insert" || part == "preview" || part == "inspect" || part == "clear") ||
-			narrow && (part == "above" || part == "all") {
+			narrow && (part == "above" || part == "below" || part == "all") {
 			more = append(more, menuAction{part, label, icon, enabled, action})
 			return
 		}
@@ -183,19 +183,24 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 		}
 	}
 	ui.Container(c).FillWidth().MinWidth(0).Shrink(0).Clip().Children(func() {
-		compact, narrow = !c.AtLeast(ui.Width(350)), !c.AtLeast(ui.Width(220))
+		compact, narrow = !c.AtLeast(ui.Width(380)), !c.AtLeast(ui.Width(250))
 		ui.Row(c.Part("actions")).FillWidth().Height(30).Items(ui.Center).Gap(3).PadX(5).Children(func() {
 			current := i18n.Shared(lang, "desktop.science.chunk.current")
 			button("run", current, current, icons.Play, c.AtLeast(ui.Width(355)), canRun, func() {
 				a.startScienceRChunks(p, d, "chunkSource")
 			})
 			above := i18n.Shared(lang, "desktop.science.chunk.above")
-			button("above", above, above, icons.ArrowUp, c.AtLeast(ui.Width(525)), canRun, func() {
+			directions := c.AtLeast(ui.Width(750))
+			button("above", above, above, icons.ArrowUp, directions, canRun, func() {
 				a.startScienceRChunks(p, d, "chunksAbove")
+			})
+			below := i18n.Shared(lang, "desktop.science.chunkBelow.run")
+			button("below", below, i18n.Shared(lang, "desktop.science.chunkBelow.hint"), icons.ArrowDown, directions, canRun, func() {
+				a.startScienceRChunks(p, d, "chunksBelow")
 			})
 			all := i18n.Shared(lang, "desktop.science.chunkAll.run")
 			button("all", all, i18n.Shared(lang, "desktop.science.chunkAll.hint"),
-				icons.ListVideo, c.AtLeast(ui.Width(1260)), canRun, func() {
+				icons.ListVideo, c.AtLeast(ui.Width(1430)), canRun, func() {
 					a.startScienceRChunks(p, d, "chunksAll")
 				})
 			if !compact {
@@ -204,11 +209,11 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 			insert := i18n.Shared(lang, "desktop.science.chunk.insert")
 			// On a failed run, prioritize the error location over the
 			// insertion caption.
-			showInsert := c.AtLeast(ui.Width(935)) && (v == nil || v.errorLine == 0 || c.AtLeast(ui.Width(1055)))
+			showInsert := c.AtLeast(ui.Width(1105)) && (v == nil || v.errorLine == 0 || c.AtLeast(ui.Width(1225)))
 			button("insert", insert, insert, icons.Plus, showInsert, ready, func() {
 				a.insertScienceRChunk(p, d)
 			})
-			showPreview := c.AtLeast(ui.Width(820)) && (v == nil || v.errorLine == 0 || c.AtLeast(ui.Width(940)))
+			showPreview := c.AtLeast(ui.Width(990)) && (v == nil || v.errorLine == 0 || c.AtLeast(ui.Width(1110)))
 			button("preview", i18n.Shared(lang, "desktop.science.render.preview"), i18n.Shared(lang, "desktop.science.render.hint"),
 				icons.FileOutput, showPreview, canRun && p.science.render == nil, func() {
 					a.startScienceRChunks(p, d, "previewHTML")
@@ -247,7 +252,7 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 				})
 			}
 			inspect := i18n.Shared(lang, "desktop.science.chunk.inspect")
-			showDetails := c.AtLeast(ui.Width(1110)) && (v == nil || v.errorLine == 0 || c.AtLeast(ui.Width(1230)))
+			showDetails := c.AtLeast(ui.Width(1280)) && (v == nil || v.errorLine == 0 || c.AtLeast(ui.Width(1400)))
 			button("inspect", inspect, i18n.Shared(lang, "desktop.science.chunk.inspectHint"), icons.Info, showDetails, canRun, func() {
 				a.startScienceRChunks(p, d, "renderEngine")
 			})

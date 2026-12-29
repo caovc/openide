@@ -9,6 +9,21 @@
       ]
     },
     {
+      "id": "desktop.science.chunkBelow.run",
+      "description": "Run all enabled R chunks below the cursor in an R Markdown or Quarto document.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.chunkBelow.hint",
+      "description": "Tooltip stating that Run Below excludes the chunk containing the caret.",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "desktop.science.chunkBelow.none",
+      "description": "No eligible chunk starts on a line after the caret.",
+      "platforms": ["desktop"]
+    },
+    {
       "id": "desktop.science.chunkAll.run",
       "description": "R Markdown and Quarto action for running the whole document as R chunks.",
       "platforms": [
@@ -33,12 +48,18 @@
   "locales": {
     "en-US": {
       "desktop.science.chunk.more": "More R chunk actions",
+      "desktop.science.chunkBelow.run": "Run chunks below",
+      "desktop.science.chunkBelow.hint": "Run enabled R chunks below the cursor, excluding the current chunk",
+      "desktop.science.chunkBelow.none": "No enabled R chunks below the cursor.",
       "desktop.science.chunkAll.run": "Run all R chunks",
       "desktop.science.chunkAll.hint": "Run enabled R chunks in order and stop at the first error",
       "desktop.science.chunkAll.none": "No enabled R chunks to run."
     },
     "zh-CN": {
       "desktop.science.chunk.more": "更多 R 代码块操作",
+      "desktop.science.chunkBelow.run": "运行下方代码块",
+      "desktop.science.chunkBelow.hint": "运行光标下方已启用的 R 代码块，跳过当前块",
+      "desktop.science.chunkBelow.none": "光标下方没有可批量运行的 R 代码块。",
       "desktop.science.chunkAll.run": "运行全部 R 代码块",
       "desktop.science.chunkAll.hint": "按顺序运行启用的 R 代码块，遇到错误时停止",
       "desktop.science.chunkAll.none": "文档中没有可批量运行的 R 代码块。"

@@ -39,6 +39,13 @@ func TestVisualScienceRChunks(t *testing.T) {
 			if _, ok := h.findPageHit(h.shared("desktop.science.chunk.jump")); !ok {
 				t.Fatal("missing jump to the failed R chunk")
 			}
+			// Both directional buttons must stay distinct in a split workspace.
+			above := h.pageHit(h.shared("desktop.science.chunk.above")).Bounds
+			below := h.pageHit(h.shared("desktop.science.chunkBelow.run")).Bounds
+			all := h.pageHit(h.shared("desktop.science.chunkAll.run")).Bounds
+			if above.Right() > below.X || below.Width < 22 || below.Right() > all.X {
+				t.Fatalf("overlapping run actions: %v %v %v", above, below, all)
+			}
 			if err := window.Screenshot(filepath.Join(dir, "science-r-chunks-"+mode.theme+"-"+mode.lang+".png")); err != nil {
 				t.Fatal(err)
 			}

@@ -233,7 +233,7 @@ func TestScienceTableTabPreviewAfterEditorSwitch(t *testing.T) {
 	v := &scienceRChunks{path: d.path, token: 1, revision: d.view.Revision(), generation: p.science.rGeneration}
 	req := datasession.Request{Op: "execute", Code: "View(head(iris))", ChunkToken: v.token, ChunkDocument: d.id}
 	v.run = &scienceRChunkRun{op: req.Op, generation: v.generation, snapshot: d.view.TextSnapshot(),
-		chunks: []datasession.RChunk{{Code: req.Code}}, all: true}
+		chunks: []datasession.RChunk{{Code: req.Code}}, span: rChunksAll}
 	d.rChunks = v
 	_, other := openSyncDocument(t, h, p.root, "notes.txt")
 	page := &datasession.Table{Name: "head(iris)", PreviewID: "p1"}

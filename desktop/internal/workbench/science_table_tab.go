@@ -250,7 +250,7 @@ func (a *App) showScienceReplyTable(p *project, target *scienceTableTab, page *d
 		v := &p.science.tables
 		v.recent = v.pendingTable(v.recent, page, req)
 	}
-	if shown && (run.all || len(run.chunks) > 1) {
+	if shown && (run.span != rChunksAtCursor || len(run.chunks) > 1) {
 		a.selectDocument(p, d.id)
 	}
 	return shown

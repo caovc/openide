@@ -18,7 +18,7 @@ func armReportTable(p *project, d *document) datasession.Request {
 		token: req.ChunkToken, path: d.path, generation: p.science.rGeneration, revision: d.view.Revision(),
 		documentID: d.id, owner: p.science.client,
 		run: &scienceRChunkRun{op: req.Op, generation: p.science.rGeneration, snapshot: d.view.TextSnapshot(),
-			all: true, chunks: []datasession.RChunk{{Line: 2, EndLine: 4, Code: req.Code}}},
+			span: rChunksAll, chunks: []datasession.RChunk{{Line: 2, EndLine: 4, Code: req.Code}}},
 	}
 	return req
 }
