@@ -177,13 +177,16 @@ if [[ "$phase" != desktop && "$phase" != compile ]]; then
     grep -Eq '^ok [0-9]+ - DAP plot refresh collects' "$work/console-debug.log"
     grep -Eq '^ok [0-9]+ - DAP View pins local' "$work/console-debug.log"
     env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_library" \
-        node --test --test-reporter=tap --test-name-pattern='Ark (sends only Shiny|publishes the active merged sink|askpass requests masked input)|console truncation keeps|removeObjects is limited|query code (preserves POSIXlt|scans wide|replays calendar|replays signed hms|compares the displayed hms|keeps standard RDS labels|searches labelled integer|restores numeric display)' integrations/r/session/session.test.mjs \
+        node --test --test-reporter=tap --test-name-pattern='Ark (sends only Shiny|publishes the active merged sink|askpass requests masked input)|console truncation keeps|removeObjects is limited|indexed matrix pages|package rows distinguish|a matching environment name|query code (preserves POSIXlt|scans wide|replays calendar|replays signed hms|compares the displayed hms|keeps standard RDS labels|searches labelled integer|restores numeric display)' integrations/r/session/session.test.mjs \
         | tee "$work/opener.log"
     grep -Eq '^ok [0-9]+ - Ark sends only Shiny.*settings$' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - Ark publishes the active merged sink.*execution$' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - Ark askpass requests masked input.*result$' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - console truncation keeps.*replies$' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - removeObjects is limited.*binding$' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - indexed matrix pages' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - package rows distinguish' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - a matching environment name' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - query code preserves POSIXlt' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - query code scans wide' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - query code replays calendar' "$work/opener.log"
@@ -341,6 +344,41 @@ preview_tests=(
     TestDebugRConsoleDraft TestVisualScienceDebugRConsoleDraft TestScienceConsoleContinuation
     TestDebugRConsoleSuggestions TestVisualScienceDebugRConsoleSuggestions
     TestScienceGridTransposeBounds TestScienceGridTransposeLoadedSelection TestScienceGridTransposeWideRSession
+    TestWidgetHistoryValidation TestProjectTreeNarrowActions TestProjectTreeMenuResize TestScienceConsoleRunPress
+    TestScienceConsoleRunPressFromIndependentDebugger TestScienceConsolePressStaysWithSession
+    TestDebugRConsoleLocation TestDebugRConsolePause TestVisualScienceDebugRConsolePause TestDebugRConsoleResult
+    TestDebugRConsoleDraftShortcut TestDebugRConsoleExecutionDocumentSwitch TestDebugRConsoleExecutionButtons
+    TestVisualScienceDebugRConsoleExecution TestDebugRExceptionFiltersAfterExit
+    TestVisualScienceDebugRErrorAfterExit TestDebugRConsoleFramePicker
+    TestDebugRFunctionBreakpointsFollowTheSession TestDebugRFunctionBreakpointsBeforeLaunch
+    TestDebugRConsolePopupBounds TestDebugRBreakpointOverlap TestDebugROrdinaryBreakpointsNeedNoGroups
+    TestVisualScienceDebugRBreakpointOverlap TestDebugRCompletionPreview TestScienceGridFindManualColumns
+    TestScienceGridFindManualColumnGuards TestScienceGridFindSameColumnJump TestScienceGridFindColumnEscapeAnchor
+    TestScienceGridFindContinuousColumns TestScienceGridPreviewKeyboardEdges TestScienceGridPreviewPaintWindow
+    TestScienceGridPreviewPaintDrag TestScienceGridRecordContinuousBoundary TestScienceGridRecordBufferGuard
+    TestScienceGridRecordBufferLimit TestScienceGridSliceCodeMenu TestScienceGridSliceCodeGuard
+    TestScienceGridSliceCodeIndex TestScienceGridSliceCodeRSession TestScienceGridSliceCopy
+    TestScienceGridSliceCopyBounds TestScienceGridSliceDraftFromSelection TestScienceGridSliceDraftReject
+    TestScienceGridSliceMixedRanges TestScienceGridSliceKeepsAppliedPreview TestScienceGridTransposeHeaderChoices
+    TestScienceGridTransposeRawTSV TestScienceHeaderFit TestVisualScienceHeaderFit TestScienceHelpExampleDraft
+    TestScienceHelpExampleRSession TestScienceHelpProtectExample TestScienceHelpTopicHistoryPosition
+    TestScienceHelpTopicHeldCopy TestSciencePackageInstallPress TestSciencePackageCatalogPress
+    TestSciencePackageNamespaceSnapshot TestSciencePackageNamespaceRSession TestScienceQueryValuesDeselectShown
+    TestScienceQueryValuesDeselectLimit TestScienceWidgetBatchHistory TestScienceWidgetHeldActions
+    TestDebugRExitUsesOnlyNaturalScriptFailures TestDebugRConsoleMenuWhileResuming
+    TestDebugROutputPreview TestDebugROutputCopyLimit
+    TestDebugROutputCopy TestDebugROutputLeavesOtherAdaptersAlone
+    TestVisualScienceDebugRConsoleOutput TestScienceGridFindRowNames
+    TestScienceGridFindRowNameBounds TestScienceGridFindRowNamesAcrossColumns
+    TestScienceGridFindRowNamesRSession TestScienceGridScrolledRowNameBounds
+    TestScienceGridSliceExport TestScienceGridSliceExportRSession
+    TestScienceGridSliceExportGuards TestScienceInstallSelected
+    TestScienceInstallSelectionPress TestScienceInstallSelectionBounds
+    TestScienceInstallComposition TestScienceQueryPasteFields
+    TestScienceQueryPasteTypes TestScienceQueryPasteFlow
+    TestScienceQueryPasteIME TestScienceQueryPasteRSession
+    TestScienceRChunksPress TestScienceRChunksNarrowPress
+    TestScienceRChunksInterruptPress TestScienceRExecutionPress
 )
 preview_pattern="$(IFS='|'; printf '^(%s)$' "${preview_tests[*]}")"
 run_desktop_checks() {
