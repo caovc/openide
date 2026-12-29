@@ -57,7 +57,8 @@ type gridFindAnchor struct {
 }
 
 func (g *scienceGrid) findDisabled() bool {
-	return g.stale || g.page == nil || g.Len() == 0 || len(g.page.Columns) == 0 ||
+	return g.stale || g.page == nil || g.Len() == 0 ||
+		len(g.page.Columns) == 0 && len(g.page.RowNames) != g.Len() ||
 		!g.find.open && g.gridInteractionBlocked()
 }
 
@@ -72,6 +73,9 @@ func (g *scienceGrid) toggleFind() {
 	}
 	g.find = gridFind{open: true, gridFindSession: &gridFindSession{
 		gridFindSource: newGridFindSource(g), field: new(ui.Field), focus: true, cell: -1,
+		// An n-by-zero matrix can still carry explicit row names. They
+		// are its only searchable values, independent of index visibility.
+		options: gridFindOptions{rowNames: len(g.page.Columns) == 0},
 		before: gridFindAnchor{
 			table: g.state, rows: slices.Collect(g.selected.All()), cells: g.cells,
 			occurrences: slices.Clone(g.occurrenceRows), occurrenceBase: g.occurrenceBase,

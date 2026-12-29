@@ -154,5 +154,17 @@ zero_both <- matrix(integer(), nrow=0L, ncol=0L)`})
 	if len(g.columns) != 1 || len(g.headings) != 1 || !gridScrollHit(t, h.driver, h.shared("desktop.scienceGrid.details")).Disabled {
 		t.Fatal("row-only matrix exposed a nonexistent data column")
 	}
+	analysisClick(t, h.driver, h.shared("desktop.science.grid.find.toggle"))
+	if err := h.driver.Type("r"); err != nil {
+		t.Fatal(err)
+	}
+	awaitGridFind(t, h.driver, g)
+	if !g.find.key.rowNames || g.find.total != 2 {
+		t.Fatal("zero-column matrix did not search its row names by default")
+	}
+	analysisClick(t, h.driver, h.shared("desktop.science.grid.find.selectRows"))
+	if got, err := g.selectedRowNamesTSV(); g.find.open || g.active != 0 || got != "r1\nr2" || err != nil {
+		t.Fatalf("row-only matrix did not retain selected names: %q %v", got, err)
+	}
 	empty(open("zero_both", 0))
 }

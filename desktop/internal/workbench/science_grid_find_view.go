@@ -86,7 +86,8 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 			if withNames {
 				label := i18n.Shared(lang, "desktop.science.grid.find.rowNames")
 				hint := i18n.Shared(lang, "desktop.science.grid.find.namesHint")
-				button := ui.Toggle(c.Part("row-names"), &f.options.rowNames, label).Small().Size(26, shellHideSize).Shrink(0).Pad(0).Tooltip(hint)
+				button := ui.Toggle(c.Part("row-names"), &f.options.rowNames, label).Small().Size(26, shellHideSize).Shrink(0).Pad(0).
+					Tooltip(hint).Disabled(len(f.page.Columns) == 0)
 				if button.Changed() {
 					f.options.columnOnly = false
 					c.Canvas().RequestFocusOnce(id)
@@ -95,6 +96,9 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 					button = button.Background(a.colors.Selection).Border(1, a.colors.Accent)
 				}
 				button.Children(func() { ui.Icon(c, icons.Tag).Size(14, 14) })
+			}
+			if len(f.page.Columns) == 0 {
+				return
 			}
 			label := i18n.Shared(lang, "desktop.science.grid.find.startOnly")
 			// Row names have no column restriction. Leave the shortcut and its

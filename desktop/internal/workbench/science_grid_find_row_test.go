@@ -254,3 +254,42 @@ func TestScienceGridFindRowNamesRSession(t *testing.T) {
 		t.Fatalf("wrong source rows: %q %v", got, err)
 	}
 }
+
+func TestScienceGridFindRowNamesWithoutColumns(t *testing.T) {
+	page := &datasession.Table{Name: "m", Total: 3, Rows: make([][]*string, 3), SourceRows: []int{1, 2, 3}}
+	for _, names := range [][]string{nil, {"incomplete"}, {"样本", "其他", "样本"}} {
+		p := *page
+		p.RowNames = names
+		f := newAnalysisGrid(&p, datasession.Request{Op: "table", Name: p.Name, Limit: 3, ColumnLimit: 30}, i18n.Chinese, false)
+		g := &f.tab.grid
+		g.hideRowNames = true
+		d := f.driver(t)
+		toggle := i18n.Shared(g.language, "desktop.science.grid.find.toggle")
+		if len(names) != len(p.Rows) {
+			if !gridScrollHit(t, d, toggle).Disabled {
+				t.Fatal("a nameless or incomplete zero-column page allowed Find")
+			}
+			continue
+		}
+		g.selectGridRow(1)
+		analysisClick(t, d, toggle)
+		hit := gridScrollHit(t, d, i18n.Shared(g.language, "desktop.science.grid.find.rowNames"))
+		if !hit.Checked || !hit.Disabled || !g.find.options.rowNames {
+			t.Fatal("the only searchable scope was not fixed to row names")
+		}
+		if err := d.Type("样本"); err != nil {
+			t.Fatal(err)
+		}
+		awaitGridFind(t, d, g)
+		if g.find.total != 2 || g.currentRow() != 0 || g.active != 0 || !g.hideRowNames {
+			t.Fatal("failed to find hidden names on a row-only page")
+		}
+		if err := d.Key(gfx.KeyEscape, 0); err != nil {
+			t.Fatal(err)
+		}
+		analysisPaint(t, d)
+		if g.find.open || g.currentRow() != 1 || !slices.Equal(g.selectedFields().rows, []int{1}) || len(f.sent) != 0 {
+			t.Fatal("closing row search did not restore the original selection locally")
+		}
+	}
+}
