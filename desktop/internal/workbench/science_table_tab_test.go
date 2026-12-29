@@ -302,3 +302,33 @@ func TestScienceTableTabPreviewRunAll(t *testing.T) {
 		t.Fatalf("unexpected preview rows %q", values)
 	}
 }
+
+func TestScienceTableTabPreviewRunBelow(t *testing.T) {
+	if os.Getenv("OPENIDE_TEST_R") != "1" {
+		t.Skip("OPENIDE_TEST_R=1 exercises View from the last chunk below the caret")
+	}
+	const report = "```{r setup}\nstop('current chunk ran')\n```\n" +
+		"```{r result}\nView(data.frame(score=71:75), 'below')\n```"
+	h := newHarness(t, &testKernel{Client: core.NewClient()})
+	h.open(t.TempDir())
+	a := h.app
+	p, d := openSyncDocumentText(t, h, a.project.root, "tables.Rmd", report)
+	t.Cleanup(func() { a.closeScience(p) })
+	at := strings.Index(report, "stop(")
+	focusRScript(t, h, d, at)
+	h.clickLabeled(h.shared("desktop.science.chunkBelow.run"))
+	h.awaitWithin(45*time.Second, "a terminal View in Run Below", func() bool {
+		v := d.rChunks
+		return v != nil && v.token > 0 && v.run == nil && !a.scienceRDocumentBusy(p, d)
+	})
+	v := d.rChunks
+	if v.errorLine != 0 || len(v.history.items) != 1 || v.history.items[0].line != 4 || a.selectedEditorDocument() != d || d.dirty() || len(p.science.tables.open) != 1 {
+		t.Fatalf("last View stole the editor, ran the current chunk or did not open a table: %q", v.result)
+	}
+	for _, tab := range p.science.tables.open {
+		page := tab.page
+		if page == nil || page.Name != "below" || page.PreviewID == "" || len(page.Rows) != 5 || len(page.Rows[0]) != 1 || page.Rows[0][0] == nil || *page.Rows[0][0] != "71" {
+			t.Fatal("missing preview of the selected block")
+		}
+	}
+}
