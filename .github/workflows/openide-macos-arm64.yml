@@ -8,7 +8,7 @@ on:
     branches: [feat/data-science-workbench]
     paths:
       - .github/workflows/openide-macos-arm64.yml
-      - scripts/ci/openide-macos-arm64/preview.sh
+      - scripts/ci/openide-macos-arm64/**
 
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
     name: Package OpenIDE, R and ACP for Apple Silicon
     needs: remote-server
     runs-on: macos-26
-    timeout-minutes: 50
+    timeout-minutes: 65
     env:
       LITHE_BUILD_COMMIT: ${{ github.sha }}
       LITHE_REMOTE_SERVER_STAGE: ${{ github.workspace }}/.artifacts/desktop/remote-server
@@ -65,7 +65,7 @@ jobs:
           OPENIDE_PREVIEW_LIBRARY: ${{ runner.temp }}/openide-r-library
         run: ./scripts/ci/openide-macos-arm64/preview.sh adapter
       - name: Compile the desktop checks with the packaged Ark plugin
-        timeout-minutes: 18
+        timeout-minutes: 28
         env:
           OPENIDE_PREVIEW_TEST_DIR: ${{ runner.temp }}/openide-desktop-checks
           # Leave room for the OS and the linker on shared Apple Silicon.

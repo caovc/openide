@@ -177,13 +177,21 @@ if [[ "$phase" != desktop && "$phase" != compile ]]; then
     grep -Eq '^ok [0-9]+ - DAP plot refresh collects' "$work/console-debug.log"
     grep -Eq '^ok [0-9]+ - DAP View pins local' "$work/console-debug.log"
     env -u R_HOME TMPDIR="$r_test_tmp" PATH="$r_bin:$PATH" R_LIBS_USER="$r_library" \
-        node --test --test-reporter=tap --test-name-pattern='Ark (sends only Shiny|publishes the active merged sink|askpass requests masked input)|console truncation keeps|removeObjects is limited|indexed matrix pages|package rows distinguish|a matching environment name|query code (preserves POSIXlt|scans wide|replays calendar|replays signed hms|compares the displayed hms|keeps standard RDS labels|searches labelled integer|restores numeric display)' integrations/r/session/session.test.mjs \
+        node --test --test-reporter=tap --test-name-pattern='Ark (sends only Shiny|publishes the active merged sink|askpass requests masked input)|console truncation keeps|removeObjects is limited|Rscript reads the session|variable tree expands familiar typed vectors|variable tree falls back to the same positions|object search matches the actual scalar|tableDrill displays dates and times|tableDrill budgets row names|tableDrill keeps child row names|explicit row names follow original positions|indexed matrix pages|package rows distinguish|a matching environment name|query code (preserves POSIXlt|scans wide|replays calendar|replays signed hms|compares the displayed hms|keeps standard RDS labels|searches labelled integer|restores numeric display)' integrations/r/session/session.test.mjs \
         | tee "$work/opener.log"
     grep -Eq '^ok [0-9]+ - Ark sends only Shiny.*settings$' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - Ark publishes the active merged sink.*execution$' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - Ark askpass requests masked input.*result$' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - console truncation keeps.*replies$' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - removeObjects is limited.*binding$' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - Rscript reads the session' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - variable tree expands familiar typed vectors' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - variable tree falls back to the same positions' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - object search matches the actual scalar' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - tableDrill displays dates and times' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - tableDrill budgets row names' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - tableDrill keeps child row names' "$work/opener.log"
+    grep -Eq '^ok [0-9]+ - explicit row names follow original positions' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - indexed matrix pages' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - package rows distinguish' "$work/opener.log"
     grep -Eq '^ok [0-9]+ - a matching environment name' "$work/opener.log"
@@ -211,17 +219,6 @@ checks="${OPENIDE_PREVIEW_TEST_DIR:-$work/checks}"
 packages=(./internal/workbench ./internal/datasession ./internal/pluginservice)
 mkdir -p "$checks"
 checks="$(cd "$checks" && pwd -P)"
-if [[ "$phase" != desktop || -z "${OPENIDE_PREVIEW_TEST_DIR:-}" ]]; then
-    # Skip compiler optimizations only for the large headless workbench test
-    # package. The signed app was built with normal release optimizations.
-    preview_check="compiling the desktop tests"
-    compile_check ./scripts/desktop/desktop-go.sh test -c -p=1 -o "$checks/" \
-        -gcflags='github.com/caovc/openide/desktop/internal/workbench=-N -l -dwarf=false' \
-        -tags 'vivahead lithevisual openide_bundled_plugin' "${packages[@]}"
-    git rev-parse HEAD > "$checks/COMMIT.txt"
-    if [[ "$phase" == compile ]]; then exit 0; fi
-fi
-[[ "$(cat "$checks/COMMIT.txt")" == "$(git rev-parse HEAD)" ]]
 # Require a PASS for every named test, including the grid's native Command bindings.
 preview_tests=(
     TestVisualScienceArkConsole TestVisualScienceArkEditorFirst TestVisualScienceArkInteractive
@@ -379,7 +376,32 @@ preview_tests=(
     TestScienceQueryPasteIME TestScienceQueryPasteRSession
     TestScienceRChunksPress TestScienceRChunksNarrowPress
     TestScienceRChunksInterruptPress TestScienceRExecutionPress
+    TestArkObjectVectorSearch TestDebugRBreakpointAddedAfterLoad
+    TestDebugRBreakpointRowActions TestDebugBreakpointOtherAdapterKeepsRowAction
+    TestDebugRBreakpointJumpToBoundLine TestDebugRBreakpointHeldBoundJump
+    TestDebugRBreakpointBoundJumpExpires TestVisualScienceDebugRBreakpointAfterLoad
+    TestVisualScienceDebugRBoundBreakpoint TestScienceGridFindRowNamesWithoutColumns
+    TestScienceGridCopySelectedRowNames TestScienceGridCopySelectedRowNamesGuards
+    TestScienceGridCopySelectedRowNamesRSession TestScienceObjectFindTypedVectorArk
+    TestScienceQueryPasteHeldAdd TestScienceRChunksBelowLookup
+    TestScienceRChunksBelowSession TestScienceTableTabPreviewRunBelow
 )
+if [[ "$phase" != desktop || -z "${OPENIDE_PREVIEW_TEST_DIR:-}" ]]; then
+    # Skip compiler optimizations only for the large headless workbench test
+    # package. The signed app was built with normal release optimizations.
+    preview_check="selecting the workbench preview tests"
+    local_checks=scripts/ci/openide-macos-arm64
+    go test "$local_checks"/test_overlay{,_test}.go
+    go run "$local_checks/test_overlay.go" desktop/internal/workbench "${preview_tests[@]}" > "$work/preview-overlay.json"
+    preview_check="compiling the desktop tests"
+    compile_check ./scripts/desktop/desktop-go.sh test -c -p=1 -o "$checks/" \
+        -overlay="$work/preview-overlay.json" -ldflags='-s -w' \
+        -gcflags='github.com/caovc/openide/desktop/internal/workbench=-N -l -dwarf=false' \
+        -tags 'vivahead lithevisual openide_bundled_plugin' "${packages[@]}"
+    git rev-parse HEAD > "$checks/COMMIT.txt"
+    if [[ "$phase" == compile ]]; then exit 0; fi
+fi
+[[ "$(cat "$checks/COMMIT.txt")" == "$(git rev-parse HEAD)" ]]
 preview_pattern="$(IFS='|'; printf '^(%s)$' "${preview_tests[*]}")"
 run_desktop_checks() {
     local package
