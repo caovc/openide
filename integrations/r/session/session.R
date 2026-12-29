@@ -1737,6 +1737,15 @@ local({
     if (nzchar(value)) shorten(value, width)
   }
 
+  table_labels <- function(x, width) {
+    labels <- attr(x, "variable.labels", exact = TRUE)
+    # A stale dictionary may refer to a column that was inserted or removed.
+    # Validate against the entire source, even when a page is narrower.
+    if (is.object(labels) || !typeof(labels) %in% c("character", "list") ||
+        !is.null(dim(labels)) || length(labels) != width) return(NULL)
+    labels
+  }
+
   column_header <- function(name, column, labels, j) {
     if (inherits(column, "integer64")) integer64_column(column)
     types <- class(column)
@@ -2046,6 +2055,7 @@ local({
     labels <- if (kind == "matrix") {
       nested_axis_labels(x)
     } else attr(x, "names", exact = TRUE)
+    variables <- if (kind == "data.frame") table_labels(x, shape[[2L]])
     columns <- vector("list", length(cols))
     values <- matrix(NA_character_, length(rows), length(cols))
     details <- list()
@@ -2064,7 +2074,12 @@ local({
         stop("Unsupported nested column")
       }
       type <- if (int64) "integer64" else if (category) cls[[1L]] else if (!is.null(temporal)) temporal else typeof(column)
-      columns[[i]] <- list(name = drill_title(labels, j), type = type, nested = nested)
+      # Only inspect the positional column already validated above. A
+      # matrix's own attributes do not describe its individual columns.
+      header <- column_header(drill_title(labels, j), column, variables, j)
+      header$type <- type
+      header$nested <- nested
+      columns[[i]] <- header
       if (nested) {
         text <- character(length(rows))
         for (k in seq_along(rows)) {
@@ -3541,12 +3556,7 @@ local({
     if (is.object(fields)) fields <- unclass(fields)
     if (length(fields) != width) fields <- NULL
     ambiguous <- is.na(fields) | !nzchar(fields) | duplicated(fields) | duplicated(fields, fromLast = TRUE)
-    labels <- attr(x, "variable.labels", exact = TRUE)
-    # A stale dictionary may refer to a column that was inserted or removed.
-    # Validate against the entire source, even when a page is narrower.
-    if (is.object(labels) || !typeof(labels) %in% c("character", "list") ||
-        !is.null(dim(labels)) || length(labels) != width) labels <- NULL
-    list(fields = fields, ambiguous = ambiguous, labels = labels, matrix_type = matrix_type)
+    list(fields = fields, ambiguous = ambiguous, labels = table_labels(x, width), matrix_type = matrix_type)
   }
 
   table_header <- function(layout, j, column) {

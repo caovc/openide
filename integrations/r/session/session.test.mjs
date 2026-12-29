@@ -2057,6 +2057,53 @@ test("tableDrill displays dates and times without running registered methods", a
   }
 });
 
+test("tableDrill carries source labels and formats by absolute field number", async t => {
+  const { open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    const setup = await send(execute(`
+      visit <- data.frame(day=1:2, due=as.Date(c("2024-01-01",NA)), value=c(4,5), group=c("A","B"))
+      names(visit) <- c("day", "due", "repeat", "repeat")
+      attr(visit, "variable.labels") <- list("Day", "旧日期", "Dose", "Group")
+      attr(visit[[2]], "label") <- "给药日期"
+      attr(visit[[2]], "format.sas") <- "DATE9."
+      attr(visit[[4]], "label") <- structure("ignored", class="probe")
+      stale <- visit
+      attr(stale, "variable.labels") <- "does not match"
+      guarded <- visit
+      attr(guarded, "variable.labels") <- structure(rep("unsafe",4), class="probe")
+      m <- matrix(1:4, nrow=2)
+      attr(m, "label") <- "not a field label"
+      parent <- data.frame(id=1:4)
+      parent$history <- I(list(visit, stale, guarded, m))
+      rm(visit, stale, guarded, m)
+      touched <- FALSE
+      trap <- function(...) { touched <<- TRUE; stop("column metadata getter ran") }
+      for (method in c("length", "[[", "[", "dim", "as.character")) registerS3method(method, "probe", trap, envir=baseenv())
+      View(parent)`));
+    assert.equal(setup.ok, true, setup.error);
+    const fields = async (row, extra) => {
+      const reply = await send({
+        op: "tableDrill", name: "parent", drillToken: setup.table.drillToken, drillPath: [{ row, column: 2 }], ...extra,
+      });
+      assert.equal(reply.ok, true, reply.error);
+      return reply.drill.table.columns;
+    };
+    const next = await fields(1, { columnOffset: 1, columnLimit: 3 });
+    assert.deepEqual(next.map(c => c.name), ["due", "repeat", "repeat"]);
+    assert.deepEqual(next.map(c => c.label), ["给药日期", "Dose", "Group"]);
+    assert.equal(next[0].format, "DATE9.");
+    assert.equal(next[0].type, "Date");
+    for (const row of [2, 3]) {
+      assert.deepEqual((await fields(row)).map(c => c.label), [undefined, "给药日期", undefined, undefined]);
+    }
+    assert.deepEqual((await fields(4)).map(c => c.label), [undefined, undefined]);
+    assert.equal((await send(execute("cat(touched)"))).output, "FALSE");
+  } finally {
+    await stop();
+  }
+});
+
 test("tableDrill refuses custom getters and opaque list items", async t => {
   const { open } = fixture(t);
   const { send, stop } = open();

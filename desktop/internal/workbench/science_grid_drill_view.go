@@ -7,6 +7,7 @@ import (
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -115,6 +116,39 @@ func (g *scienceGrid) drillRowTitle(page *datasession.Table, row int) string {
 	return number
 }
 
+// Keep absolute positions in the tooltip and show them inline if two
+// visible fields share a title. A child page has at most four columns.
+func (a *App) gridDrillHeading(c ui.C, cell ui.Box, g *scienceGrid, page *datasession.Table, index int) {
+	col := page.Columns[index]
+	number := strconv.Itoa(page.ColumnOffset + index + 1)
+	title, label := g.columnHeading(gridText(col.Name), col)
+	if title == "" {
+		title = "#" + number
+	} else {
+		for i, other := range page.Columns {
+			if candidate, _ := g.columnHeading(gridText(other.Name), other); i != index && title == candidate {
+				title = "#" + number + "  " + title
+				break
+			}
+		}
+	}
+	hint := i18n.SharedFormat(g.language, "desktop.science.grid.ordinal", map[string]string{"index": number})
+	if detail := a.scienceColumnTooltip(col); detail != "" {
+		hint += "\n" + detail
+	}
+	cell.HitWith(ui.ID(c.Part("heading")), title, gfx.HitOptions{Role: gfx.RoleColumnHeader, Description: hint, SkipFocus: true}).
+		Tooltip(hint).Children(func() {
+		icon, color := a.scienceColumnIcon(col)
+		ui.Icon(c, icon).Size(14, 14).Shrink(0).Color(color)
+		ui.Column(c).Grow(1).MinWidth(0).Shrink(1).Gap(1).Children(func() {
+			ui.Text(c, title).FillWidth().MinWidth(0).Bold().Ellipsis()
+			if label != "" {
+				ui.Text(c, label).FillWidth().MinWidth(0).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis()
+			}
+		})
+	})
+}
+
 // Use equal-width columns for header and body.
 func (a *App) gridDrillTableRow(c ui.C, g *scienceGrid, page *datasession.Table, row int, blocked bool, send func(datasession.Request)) {
 	d, lang := g.drill, g.language
@@ -124,16 +158,16 @@ func (a *App) gridDrillTableRow(c ui.C, g *scienceGrid, page *datasession.Table,
 	} else {
 		label.Width(42).TextEnd()
 	}
-	for i, col := range page.Columns {
+	for i := range page.Columns {
 		local := c.Key("column-" + strconv.Itoa(i))
 		absolute := page.ColumnOffset + i + 1
 		width := float32(100) / float32(len(page.Columns))
-		ui.Row(local).WidthPercent(width).MinWidth(0).Shrink(1).Items(ui.Center).Gap(3).Children(func() {
-			if row < 0 {
-				text := "#" + strconv.Itoa(absolute) + "  " + gridText(col.Name)
-				ui.Text(c, text).Grow(1).MinWidth(0).Shrink(1).Bold().Ellipsis().EllipsisTooltip(true)
-				return
-			}
+		cell := ui.Row(local).WidthPercent(width).MinWidth(0).Shrink(1).Items(ui.Center).Gap(3)
+		if row < 0 {
+			a.gridDrillHeading(local, cell, g, page, i)
+			continue
+		}
+		cell.Children(func() {
 			value := page.Rows[row][i]
 			text := g.missing
 			color := a.colors.Subtle
@@ -162,7 +196,15 @@ func (a *App) gridDrillBody(c ui.C, g *scienceGrid, height float32, busy bool, s
 	count := len(data.Items)
 	if page := data.Table; page != nil {
 		count = len(page.Rows)
-		ui.Row(c.Part("head")).FillWidth().Height(28).PadX(6).Gap(8).Items(ui.Center).Background(a.colors.Panel).Children(func() {
+		headHeight := float32(28)
+		for _, col := range page.Columns {
+			if _, label := g.columnHeading(col.Name, col); label != "" {
+				headHeight = 44
+				break
+			}
+		}
+		height -= headHeight - 28
+		ui.Row(c.Part("head")).FillWidth().Height(headHeight).PadX(6).Gap(8).Items(ui.Center).Background(a.colors.Panel).Children(func() {
 			a.gridDrillTableRow(c, g, page, -1, true, send)
 		})
 	}

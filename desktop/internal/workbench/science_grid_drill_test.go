@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/caovc/openide/desktop/internal/datasession"
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
 )
 
 func nestedAnalysisGrid(t *testing.T, lang i18n.Language, dark bool) *analysisGrid {
@@ -52,6 +54,9 @@ func gridDrillFrame(offset int) *datasession.TableDrill {
 
 func namedGridDrillFrame(offset int) *datasession.TableDrill {
 	data := gridDrillFrame(offset)
+	data.Table.Columns[0].Label = "Day after dose"
+	data.Table.Columns[0].Format = "4."
+	data.Table.Columns[1].Label = "检测结果与采样记录"
 	for _, position := range data.Table.SourceRows {
 		data.Table.RowNames = append(data.Table.RowNames, "Visit-"+strconv.Itoa(position))
 	}
@@ -199,5 +204,40 @@ func TestScienceGridDrillIdentity(t *testing.T) {
 	f.tab.markStale()
 	if _, ok := a.gridDrillTarget(g, 0, 2); ok {
 		t.Fatal("a stale table retained a drill target")
+	}
+}
+
+func TestScienceGridDrillHeadings(t *testing.T) {
+	f := nestedAnalysisGrid(t, i18n.English, false)
+	g := &f.tab.grid
+	d := f.driver(t)
+	analysisClick(t, d, i18n.Shared(g.language, "desktop.science.grid.drill.open"))
+	gridDrillReply(t, f, d, gridDrillDirectory())
+	analysisClick(t, d, i18n.SharedFormat(g.language, "desktop.science.grid.drill.item", map[string]string{"index": "1"}))
+	data := namedGridDrillFrame(0)
+	data.Table.Columns[1].Name = "day"
+	gridDrillReply(t, f, d, data)
+	var fullHeight float32
+	for _, mode := range []gridHeaderMode{gridHeaderBoth, gridHeaderNames, gridHeaderLabels} {
+		g.setHeaderMode(mode)
+		analysisPaint(t, d)
+		first, second := "#1  day", "#2  day"
+		if mode == gridHeaderLabels {
+			first, second = "Day after dose", "检测结果与采样记录"
+		}
+		a, b := gridScrollHit(t, d, first), gridScrollHit(t, d, second)
+		if a.Role != gfx.RoleColumnHeader || b.Role != gfx.RoleColumnHeader || a.Bounds.Right() > b.Bounds.X ||
+			!strings.Contains(a.Hint, "Day after dose") || !strings.Contains(a.Description, "integer") ||
+			!strings.Contains(a.Description, "4.") || !strings.Contains(b.Description, "检测结果与采样记录") || !strings.Contains(b.Hint, "list") {
+			t.Fatalf("missing or overlapping child headers %v: %+v %+v", mode, a, b)
+		}
+		if mode == gridHeaderBoth {
+			fullHeight = a.Bounds.Height
+		} else if a.Bounds.Height >= fullHeight {
+			t.Fatal("one-line child heading did not reclaim vertical space")
+		}
+	}
+	if len(f.sent) != 2 || g.drill == nil || g.drill.current().step.Index != 1 {
+		t.Fatal("a display change reloaded or navigated the child")
 	}
 }

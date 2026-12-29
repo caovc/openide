@@ -273,11 +273,16 @@ func (g *scienceGrid) rowHeight() float32 {
 }
 
 func (g *scienceGrid) headerText(column int) (string, string) {
-	name := g.titles[column]
+	if column == 0 {
+		return g.titles[column], ""
+	}
+	return g.columnHeading(g.titles[column], gridField(g.page, column))
+}
+
+func (g *scienceGrid) columnHeading(name string, col datasession.Column) (string, string) {
 	if g.mode == gridHeaderNames {
 		return name, ""
 	}
-	col := gridField(g.page, column)
 	label := strings.TrimSpace(col.Label)
 	if label == "" || label == col.Name {
 		return name, ""
