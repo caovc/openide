@@ -13,6 +13,9 @@ local({
   path <- substring(file_arg, 8L)
   if (startsWith(path, "\"") && endsWith(path, "\"")) path <- substring(path, 2L, nchar(path) - 1L)
   if (!identical(basename(path), "session.R")) return()
+  # On Unix, Rscript encodes spaces in --file as ~+~. R decodes them
+  # before opening the script, even if a literal ~+~ sibling exists.
+  if (.Platform$OS.type == "unix") path <- gsub("~+~", " ", path, fixed = TRUE)
   info <- suppressWarnings(file.info(path, extra_cols = FALSE))
   size <- info$size[[1L]]
   if (length(size) != 1L || is.na(size) || size < 1L) stop("Cannot read the R session")

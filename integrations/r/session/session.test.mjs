@@ -335,6 +335,23 @@ function observedTable(expression) {
     'x <- ' + expression + '; class(x) <- c("observed_table","data.frame"); ';
 }
 
+test("Rscript reads the session in a directory with spaces instead of its ~+~ sibling", t => {
+  const { project, output } = fixture(t);
+  const script = join("OpenIDE R", "session.R");
+  mkdirSync(join(project, "OpenIDE R"));
+  mkdirSync(join(project, "OpenIDE~+~R"));
+  writeFileSync(join(project, script), readFileSync(service));
+  writeFileSync(join(project, "OpenIDE~+~R", "session.R"), '# OPENIDE-SESSION-BODY\nstop("wrong session")\n');
+  const result = spawnSync("Rscript", ["--vanilla", script, output], {
+    cwd: project, encoding: "utf8", timeout: 30000,
+    env: { ...process.env, OPENIDE_REPLY_PREFIX: "" },
+    input: JSON.stringify({ id: 1, ...execute('cat("ready")') }) + "\n",
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).output, "ready");
+});
+
 test("Rscript prefers its explicit directory to a stale Ark environment", t => {
   const { project, output } = fixture(t);
   const result = spawnSync("Rscript", ["--vanilla", service, output], {
