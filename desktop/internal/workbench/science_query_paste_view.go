@@ -21,6 +21,11 @@ type queryPasteDraft struct {
 }
 
 func (p *queryPasteDraft) check(lang i18n.Language, col datasession.Column, sas bool, selected []string) {
+	// Keep the preview on the last committed batch while the IME is
+	// composing a candidate. The Add button is disabled for this period.
+	if p.input.GetEditor().CompositionActive() {
+		return
+	}
 	text := p.input.Text()
 	if p.checked == text && p.checkedLiteral == p.literal {
 		return
@@ -79,7 +84,7 @@ func (a *App) queryPastePage(c ui.C, v *scienceQueryValues, column string, col d
 		ui.Spacer(c)
 		cancel = ui.Button(c.Part("cancel"), i18n.Shared(lang, "ui.cancel")).Outline().Clicked()
 		add = ui.Button(c.Part("add"), i18n.Shared(lang, "desktop.scienceQuery.paste.add")).
-			Disabled(p.result.issue != queryPasteOK || len(p.result.additions) == 0).Clicked()
+			Disabled(p.input.GetEditor().CompositionActive() || p.result.issue != queryPasteOK || len(p.result.additions) == 0).Clicked()
 	})
 	switch {
 	case !p.open || cancel:

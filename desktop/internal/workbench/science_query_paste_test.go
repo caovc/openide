@@ -186,6 +186,42 @@ func TestScienceQueryPasteFlow(t *testing.T) {
 	}
 }
 
+func TestScienceQueryPasteIME(t *testing.T) {
+	lang := i18n.Chinese
+	f := queryValuesFlow(lang, false)
+	g := &f.tab.grid
+	g.openQueryValues(0)
+	req, _ := g.queryValuesRequest()
+	d := f.driver(t)
+	answerQueryValues(t, f, d, req, datasession.Response{OK: true, Values: []string{"A", "B"}})
+	v := g.values
+	analysisClick(t, d, i18n.Shared(lang, "desktop.scienceQuery.paste.title"))
+	analysisClick(t, d, i18n.Shared(lang, "desktop.scienceQuery.paste.input"))
+	queryPasteClipboard(t, d, "001\n")
+	add := i18n.Shared(lang, "desktop.scienceQuery.paste.add")
+	if gridScrollHit(t, d, add).Disabled {
+		t.Fatal("valid initial value rejected")
+	}
+	if err := d.Compose("shang"); err != nil {
+		t.Fatal(err)
+	}
+	analysisPaint(t, d)
+	if !v.paste.input.GetEditor().CompositionActive() || !gridScrollHit(t, d, add).Disabled || !slices.Equal(v.paste.result.additions, []string{"001"}) {
+		t.Fatal("uncommitted candidate changed the preview or enabled Add")
+	}
+	if err := d.Type("上海"); err != nil {
+		t.Fatal(err)
+	}
+	analysisPaint(t, d)
+	if !slices.Equal(v.paste.result.additions, []string{"001", "上海"}) {
+		t.Fatal("committed candidate missing")
+	}
+	analysisClick(t, d, add)
+	if v.paste != nil || !slices.Equal(v.selected, []string{"A", "001", "上海"}) || len(f.sent) > 0 {
+		t.Fatal("unexpected merge or query")
+	}
+}
+
 func TestScienceQueryPasteRSession(t *testing.T) {
 	if os.Getenv("OPENIDE_TEST_R") != "1" {
 		t.Skip("OPENIDE_TEST_R=1 exercises the clipboard in an R session")
