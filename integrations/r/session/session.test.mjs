@@ -2049,6 +2049,35 @@ test("tableDrill reads positional cells without invoking names and dimnames meth
   }
 });
 
+test("tableDrill budgets row names and cells in transmitted UTF-8 bytes", async t => {
+  const { open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    const setup = await send(execute(`
+      latin <- iconv(strrep("é", 300000L), from="UTF-8", to="latin1")
+      stopifnot(nchar(latin, "bytes") == 300000L, nchar(enc2utf8(latin), "bytes") == 600000L)
+      parent <- data.frame(id=1:3)
+      parent$data <- I(list(matrix(1:2, dimnames=list(c(latin,latin),NULL)),
+                            matrix(rep(latin,2)), matrix(latin, dimnames=list(latin,NULL))))
+      rm(latin)
+      View(parent)`));
+    assert.equal(setup.ok, true, setup.error);
+    const drill = (row, limit) => send({
+      op: "tableDrill", name: "parent", drillToken: setup.table.drillToken, drillPath: [{ row, column: 2 }], limit,
+    });
+    for (const row of [1, 2, 3]) {
+      const tooLarge = await drill(row, 2);
+      assert.equal(tooLarge.ok, false);
+      assert.match(tooLarge.error, /oversized/);
+    }
+    // A smaller page counts only the names and values being returned.
+    assert.equal((await drill(1, 1)).drill.table.rowNames[0].length, 300000);
+    assert.equal((await drill(2, 1)).drill.table.rows[0][0].length, 300000);
+  } finally {
+    await stop();
+  }
+});
+
 test("tableDrill keeps child row names separate from absolute positions", async t => {
   const { open } = fixture(t);
   const { send, stop } = open();

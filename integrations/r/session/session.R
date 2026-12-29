@@ -1940,7 +1940,8 @@ local({
   drill_budget <- function(text, remaining) {
     if (!length(text)) return(remaining)
     if (any(Encoding(text) == "bytes") || !all(validEnc(text))) stop("Invalid or oversized nested page")
-    remaining <- remaining - sum(nchar(text, type = "bytes"), na.rm = TRUE)
+    # A Latin-1 string can double in size when serialized to UTF-8.
+    remaining <- remaining - sum(nchar(enc2utf8(text), type = "bytes"), na.rm = TRUE)
     if (remaining < 0L) stop("Invalid or oversized nested page")
     remaining
   }
