@@ -70,7 +70,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   </g>
   <g transform="translate(12 116)" data-icon="ArrowDownToDot">
     <title>DBG-07 · 单步进入</title>
-    <desc>尝试进入被调用函数。</desc>
+    <desc>从调试栏或暂停的 R 控制台进入被调用函数。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
     <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 2 L12 16 M19 9 L12 16 L5 9 M13 21 C13 21.5523 12.5523 22 12 22 C11.4477 22 11 21.5523 11 21 C11 20.4477 11.4477 20 12 20 C12.5523 20 13 20.4477 13 21 Z"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">单步进入</text>
@@ -78,7 +78,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   </g>
   <g transform="translate(156 116)" data-icon="ArrowUpFromDot">
     <title>DBG-08 · 单步跳出</title>
-    <desc>从当前调用返回上层。</desc>
+    <desc>在调试栏或暂停的 R 控制台从当前调用返回上层。</desc>
     <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
     <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 9 L12 2 L19 9 M12 16 L12 2 M13 21 C13 21.5523 12.5523 22 12 22 C11.4477 22 11 21.5523 11 21 C11 20.4477 11.4477 20 12 20 C12.5523 20 13 20.4477 13 21 Z"/>
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">单步跳出</text>

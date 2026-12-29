@@ -20,7 +20,12 @@ func TestVisualScienceDebugRConsoleExecution(t *testing.T) {
 	doc := openAgentContextFile(t, h, "score.R", `score <- function() {
   x <- 40
   y <- x + 2
-  y
+  rounded <- adjust(y)
+  rounded
+}
+adjust <- function(value) {
+  result <- round(value)
+  result
 }
 recorded <- score()
 `)
@@ -35,7 +40,7 @@ recorded <- score()
 	a.openToolWindow(itemDebug)
 	a.invalidator.Invalidate()
 	paired := func() bool {
-		for _, label := range []string{a.text.Debug.Continue, a.text.Debug.StepOver} {
+		for _, label := range []string{a.text.Debug.Continue, a.text.Debug.StepOver, a.text.Debug.StepInto, a.text.Debug.StepOut} {
 			count := 0
 			for _, hit := range h.driver.Snapshot().Hits {
 				if !hit.IsLabel && hit.Label == label && !hit.Disabled && !hit.ID.IsZero() {
@@ -48,7 +53,7 @@ recorded <- score()
 		}
 		return true
 	}
-	wait("enabled Continue and Step Over in both docks", paired)
+	wait("all four resume and step controls in both docks", paired)
 	click := func(label string) {
 		t.Helper()
 		button, ok := scienceConsoleHeaderHits(t, h)[label]
@@ -70,6 +75,16 @@ recorded <- score()
 			t.Fatal(err)
 		}
 	}
+	click(a.text.Debug.StepInto)
+	wait("step into adjust in the same console", func() bool {
+		return d.currentRFrame() && !d.busyRLocals() && len(d.frames) > 1 && strings.Contains(d.frames[0].Name, "adjust") &&
+			strings.Contains(d.frames[1].Name, "score") && paired()
+	})
+	click(a.text.Debug.StepOut)
+	wait("step out to the next line in score", func() bool {
+		_, local := h.findPageHit("rounded = 42")
+		return local && d.currentRFrame() && !d.busyRLocals() && debugExecutionLine(d, doc.path) == 4 && paired()
+	})
 	click(a.text.Debug.Continue)
 	wait("the active R prompt", func() bool { return d.activeSession() == nil && !s.busy && s.debugging == nil })
 	if s.client != client || s.panels.prompt.Text() != "recorded <- -1" {

@@ -86,13 +86,15 @@ func TestDebugRConsoleExecutionButtons(t *testing.T) {
 			h.redraw()
 			h.settleChain()
 			actions := a.scienceSessionButtons(p)
-			if len(actions) < 2 || actions[0].part != shortcuts.Continue || actions[1].part != shortcuts.StepOver || reflect.DeepEqual(actions[0].icon, icons.Play) {
+			if len(actions) < 4 || actions[0].part != shortcuts.Continue || actions[1].part != shortcuts.StepOver ||
+				actions[2].part != shortcuts.StepInto || actions[3].part != shortcuts.StepOut || reflect.DeepEqual(actions[0].icon, icons.Play) {
 				t.Fatal("debug actions must replace and be distinct from Run")
 			}
 			// A delayed release after a different stop must not resume it.
 			d.vars.selection++
-			actions[0].run()
-			actions[1].run()
+			for _, action := range actions[:4] {
+				action.run()
+			}
 			if d.queuedResume != nil {
 				t.Fatal("a stale activation advanced the script")
 			}
@@ -110,16 +112,25 @@ func TestDebugRConsoleExecutionButtons(t *testing.T) {
 				}
 				return center(hit.Bounds)
 			}
-			h.click(point(a.text.Debug.StepOver))
-			if d.queuedResume == nil || d.queuedResume.command != "next" || d.canStep() || d.canContinue() {
-				t.Fatal("Step Over did not reserve one step")
+			for _, step := range []struct{ title, command string }{
+				{a.text.Debug.StepOver, "next"}, {a.text.Debug.StepInto, "stepIn"}, {a.text.Debug.StepOut, "stepOut"},
+			} {
+				h.click(point(step.title))
+				if d.queuedResume == nil || d.queuedResume.command != step.command || d.canStep() || d.canContinue() {
+					t.Fatalf("%s did not reserve its step", step.command)
+				}
+				actions = a.scienceSessionButtons(p)
+				for _, action := range actions[:4] {
+					if !action.disabled {
+						t.Fatalf("%s remained live while %s was pending", action.part, step.command)
+					}
+				}
+				if actions[len(actions)-1].part != "stop-debug" || actions[len(actions)-1].disabled {
+					t.Fatal("Stop must remain available")
+				}
+				d.cancelQueuedResume()
+				h.redraw()
 			}
-			actions = a.scienceSessionButtons(p)
-			if !actions[0].disabled || !actions[1].disabled {
-				t.Fatal("resume actions remained live while a step was pending")
-			}
-			d.cancelQueuedResume()
-			h.redraw()
 			h.click(point(a.text.Debug.Continue))
 			if d.queuedResume == nil || d.queuedResume.command != "continue" || s.panels.prompt.Text() != "keep <- TRUE" || len(s.panels.history) != 0 {
 				t.Fatal("Continue did not preserve the console or targeted the wrong operation")

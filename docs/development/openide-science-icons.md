@@ -306,8 +306,8 @@ icon_examples <- list(
 | DBG-04 | 继续运行 | `Play` | 从暂停处继续运行。调试当前 R 会话时，控制台也显示此操作。 |
 | DBG-05 | 请求暂停 | `Pause` | 运行时从调试器或共享 R 控制台请求暂停，收到停止事件后切换为继续。 |
 | DBG-06 | 单步跳过 | `RedoDot` | 在调试器或共享 R 控制台中，执行当前语句并停在下一步。 |
-| DBG-07 | 单步进入 | `ArrowDownToDot` | 尝试进入被调用函数。 |
-| DBG-08 | 单步跳出 | `ArrowUpFromDot` | 从当前调用返回上层。 |
+| DBG-07 | 单步进入 | `ArrowDownToDot` | 从调试栏或暂停的 R 控制台进入被调用函数。 |
+| DBG-08 | 单步跳出 | `ArrowUpFromDot` | 在调试栏或暂停的 R 控制台从当前调用返回上层。 |
 | DBG-09 | 查看断点 | `CircleDot` | 打开断点列表。 |
 | DBG-10 | 静音断点 | `CircleSlash` | 临时切换断点启用状态，保留断点记录。 |
 | DBG-11 | 更多动作 | `EllipsisVertical` | 展开调试操作菜单。 |

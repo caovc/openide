@@ -258,6 +258,8 @@ func (a *App) pausedConsoleExecutionButtons(p *project) []scienceHeaderButton {
 	return []scienceHeaderButton{
 		action(shortcuts.Continue, labels.Continue, debugContinueIcon, a.colors.Success, d.canContinue),
 		action(shortcuts.StepOver, labels.StepOver, icons.RedoDot, a.colors.Text, d.canStep),
+		action(shortcuts.StepInto, labels.StepInto, icons.ArrowDownToDot, a.colors.Text, d.canStep),
+		action(shortcuts.StepOut, labels.StepOut, icons.ArrowUpFromDot, a.colors.Text, d.canStep),
 	}
 }
 
@@ -408,7 +410,12 @@ func (a *App) scienceSessionMenu(c ui.C, menu *ui.MenuItems, p *project) {
 	for _, action := range buttons {
 		action := action
 		row := menu.Item(action.label).Icon(action.icon).Disabled(action.disabled)
-		if action.pausedFrame || action.part == shortcuts.Pause {
+		switch action.part {
+		case shortcuts.Continue, shortcuts.StepOver, shortcuts.StepInto, shortcuts.StepOut:
+			// Use the same key column as the Run menu. Repeating each action
+			// in a description risks clipping Stop in a short console.
+			row = a.withCommandKeys(row, action.part)
+		case "debug-paused", shortcuts.Pause:
 			row = row.Description(action.hint)
 		}
 		if !action.disabled && row.Clicked() {
