@@ -411,3 +411,34 @@ func TestVisualScienceDebugRBreakpointHover(t *testing.T) {
 		})
 	}
 }
+
+func TestVisualScienceDebugRBoundBreakpoint(t *testing.T) {
+	for _, tc := range []struct{ theme, language string }{{"light", "en-US"}, {"dark", "zh-Hans"}} {
+		t.Run(tc.language, func(t *testing.T) {
+			h, window := scienceHarnessAtScale(t, tc.theme, tc.language, 1)
+			p := h.app.project
+			d := &p.debug
+			s := &debugSession{id: "bound-line", ctx: p.ctx, generation: d.generation, adapterID: integrations.R.DebugAdapterID}
+			d.addSession(s)
+			d.state = "running"
+			t.Cleanup(func() { d.removeSession(s) })
+			row, doc, label := movedRBreakpointFixture(t, h, p)
+			h.rightClickNamed("score.R:2")
+			if !h.showsFitted(label) {
+				t.Fatal("the bound line action must fit the menu")
+			}
+			if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+				if err := os.MkdirAll(dir, 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := window.Screenshot(filepath.Join(dir, "openide-r-breakpoint-bound-"+tc.language+".png")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h.popupClick(label)
+			if line, _ := doc.view.Caret(); line != 2 || !row.current(p) {
+				t.Fatal("incorrect bound line")
+			}
+		})
+	}
+}

@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"slices"
+	"strconv"
 
 	"github.com/caovc/openide/desktop/internal/i18n"
 	"github.com/caovc/openide/desktop/internal/icons"
@@ -43,9 +44,13 @@ func (a *App) goToRBreakpoint(p *project, r debugBreakpointRow, surface actionSu
 	if a.project != p || a.closingProject || !p.panels.breakpointsOpen || p.debug.breakpointEdit.open || !r.ark(p) || !r.current(p) {
 		return
 	}
+	a.revealRBreakpointLine(p, r.path, r.breakpoint.line, surface)
+}
+
+func (a *App) revealRBreakpointLine(p *project, path string, line int64, surface actionSurface) {
 	p.panels.breakpointsOpen = false
 	a.performed("debug.breakpoint.jumpToSource", surface)
-	a.openFileAtPosition(p, r.path, int(max(r.breakpoint.line-1, 0)), 0)
+	a.openFileAtPosition(p, path, int(max(line-1, 0)), 0)
 }
 
 func (a *App) debugRRemoveBreakpoint(row ui.ListRow, p *project, r debugBreakpointRow, location string) {
@@ -60,4 +65,63 @@ func (a *App) debugRRemoveBreakpoint(row ui.ListRow, p *project, r debugBreakpoi
 			}
 		})
 	}
+}
+
+// Pin the report and the source that were under the menu, including when
+// the adapter reuses a breakpoint ID after replacing all points in a file.
+type debugRBoundLine struct {
+	session                   *debugSession
+	generation, serial, trust uint64
+	script                    debugScriptVersion
+	report                    *int64
+	id, line                  int64
+}
+
+func (a *App) rBoundLine(p *project, r debugBreakpointRow) debugRBoundLine {
+	if !a.localScienceBuild(p) || !p.trust.allowed() || p.trust.asking || !p.panels.breakpointsOpen ||
+		p.debug.breakpointEdit.open || p.debug.muted || r.breakpoint.disabled || !r.ark(p) || !r.current(p) {
+		return debugRBoundLine{}
+	}
+	d := &p.debug
+	s := d.activeSession()
+	if s == nil || s.stopped.Load() || s.generation != d.generation || s.ambiguousSource(r.path) != "" {
+		return debugRBoundLine{}
+	}
+	b := s.bindings.reports[r.path][r.breakpoint.line]
+	line := verifiedRLine(b, r.breakpoint.line)
+	if line <= 0 || line == r.breakpoint.line || b.SourcePath != r.path || b.RequestedLine == nil || *b.RequestedLine != r.breakpoint.line {
+		return debugRBoundLine{}
+	}
+	// Never open an unchecked disk copy for an adapter-supplied position.
+	// Normal navigation to the user's requested line is always independent.
+	tab := p.docs.byPath(r.path)
+	script, known := s.bindings.scripts[r.path]
+	if !known || script.closed != nil || tab == nil || tab.view == nil || tab.checking || tab.checkFailed || tab.checkPending ||
+		!s.availableSourceLine(p, r.path, line, tab) {
+		return debugRBoundLine{}
+	}
+	return debugRBoundLine{session: s, generation: d.generation, serial: d.vars.sourceSerial, trust: p.trust.revision, script: script, report: b.Line, id: b.ID, line: line}
+}
+
+func (a *App) rBoundLineMenu(c ui.C, menu *ui.MenuItems, p *project, r debugBreakpointRow, prior *debugRBoundLine) *debugRBoundLine {
+	now := a.rBoundLine(p, r)
+	if prior == nil {
+		prior = &now
+	} else if *prior != now {
+		// Do not retarget a held click or insert a new command into this menu.
+		*prior = debugRBoundLine{}
+	}
+	if prior.line == 0 {
+		return prior
+	}
+	menu.Separator()
+	label := i18n.SharedFormat(a.language(), "desktop.science.debug.jumpBoundLine", map[string]string{"line": strconv.FormatInt(now.line, 10)})
+	if menu.Item(label).Clicked() {
+		c.After(func() {
+			if a.rBoundLine(p, r) == now {
+				a.revealRBreakpointLine(p, r.path, now.line, surfaceContextMenu)
+			}
+		})
+	}
+	return prior
 }

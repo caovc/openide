@@ -180,9 +180,13 @@ func (r *scienceDebugSource) available(p *project, frame core.DebugStackFrame, t
 			return false
 		}
 	}
-	return !p.docs.opening[path] && p.docs.byPath(path) == tab && !r.session.sourcePathEdited(p, path) &&
+	return r.session.availableSourceLine(p, path, frame.Line, tab)
+}
+
+func (s *debugSession) availableSourceLine(p *project, path string, line int64, tab *document) bool {
+	return !p.docs.opening[path] && p.docs.byPath(path) == tab && !s.sourcePathEdited(p, path) &&
 		(tab == nil || !tab.virtual && !tab.large && !tab.scratch && !tab.dirty() && !tab.saving &&
-			!tab.conflicted && !tab.conflictMissing && !tab.editorComposing() && frame.Line <= int64(tab.view.TextSnapshot().LineCount()))
+			!tab.conflicted && !tab.conflictMissing && !tab.editorComposing() && line <= int64(tab.view.TextSnapshot().LineCount()))
 }
 
 func (r *scienceDebugSource) open(a *App, p *project) {

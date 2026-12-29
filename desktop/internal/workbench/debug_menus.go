@@ -440,6 +440,12 @@ func (a *App) debugWatchMenu(c ui.C, row ui.Box, p *project, index int) {
 // debugBreakpointMenu is the menu of the line breakpoint in path at line.
 func (a *App) debugBreakpointMenu(c ui.C, row ui.Box, p *project, spec debugBreakpointRow) {
 	path, line, disabled := spec.path, spec.breakpoint.line, spec.breakpoint.disabled
+	var slot **debugRBoundLine
+	var prior *debugRBoundLine
+	if spec.ark(p) {
+		slot = ui.State[*debugRBoundLine](c, "r-bound-menu")
+		prior, *slot = *slot, nil
+	}
 	ui.ContextMenu(c, row, func(menu *ui.MenuItems) {
 		t := a.text.Debug
 		lang := a.language()
@@ -479,6 +485,11 @@ func (a *App) debugBreakpointMenu(c ui.C, row ui.Box, p *project, spec debugBrea
 				a.performed("debug.breakpoint.removeAll", surfaceContextMenu)
 				a.removeAllBreakpoints(p)
 			})
+		}
+		// Append the optional action so a lost binding cannot move a destructive
+		// command under the pointer.
+		if slot != nil {
+			*slot = a.rBoundLineMenu(c, menu, p, spec, prior)
 		}
 	})
 }
