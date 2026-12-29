@@ -161,7 +161,7 @@ func (a *App) invalidateSessionScript(p *project, session *debugSession, path st
 		return
 	}
 	scripts[path] = debugScriptVersion{edited: true}
-	if len(p.debug.breakpoints[path]) > 0 {
+	if len(p.debug.breakpoints[path]) > 0 || session.until != nil && session.until.point.path == path {
 		// Drop the old bindings once even if all breakpoints are above
 		// the edit and the relocation below has no work to do.
 		a.sendSessionBreakpoints(p, session, path)

@@ -10,6 +10,9 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_until.go",
+      "desktop/internal/workbench/science_debug_until_test.go",
+      "desktop/internal/workbench/science_debug_until_visual_test.go",
       "desktop/internal/workbench/science_debug_gutter.go",
       "desktop/internal/workbench/science_debug_gutter_test.go",
       "desktop/internal/workbench/science_debug_gutter_visual_test.go",
@@ -297,6 +300,9 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_until.go",
+      "desktop/internal/workbench/science_debug_until_test.go",
+      "desktop/internal/workbench/science_debug_until_visual_test.go",
       "desktop/internal/workbench/science_debug_gutter.go",
       "desktop/internal/workbench/science_debug_gutter_test.go",
       "desktop/internal/workbench/science_debug_gutter_visual_test.go",
@@ -580,6 +586,9 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_until.go",
+      "desktop/internal/workbench/science_debug_until_test.go",
+      "desktop/internal/workbench/science_debug_until_visual_test.go",
       "desktop/internal/workbench/science_debug_gutter.go",
       "desktop/internal/workbench/science_debug_gutter_test.go",
       "desktop/internal/workbench/science_debug_gutter_visual_test.go",

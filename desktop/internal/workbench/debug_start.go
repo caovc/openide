@@ -69,6 +69,7 @@ type debugStart struct {
 	targetPath  string
 	scienceRoot *scienceDebugRoot
 	console     *scienceDebugConsole
+	until       *debugRUntil
 	// rerun starts this session again the way it was first started, for the Debug window's
 	// Rerun; nil for a start the window cannot repeat.
 	rerun func()
@@ -473,6 +474,13 @@ func (a *App) beginDebug(p *project, start debugStart) {
 	for path, lines := range p.debug.breakpoints {
 		breakpoints[path] = append([]debugBreakpoint(nil), lines...)
 	}
+	if start.until != nil {
+		// Add only to the launch snapshot, never to the project or
+		// to the persistent line options.
+		lines, line := breakpoints[targetPath], start.until.point.line
+		at, _ := breakpointIndex(lines, line)
+		breakpoints[targetPath] = slices.Insert(lines, at, debugBreakpoint{line: line})
+	}
 	ctx, cancel := context.WithCancel(p.ctx)
 	id := fmt.Sprintf("desktop-debug-%d", debugSessionSequence.Add(1))
 	session := &debugSession{
@@ -480,6 +488,7 @@ func (a *App) beginDebug(p *project, start debugStart) {
 		adapterID:      adapter.Declaration.AdapterID,
 		scienceRoot:    start.scienceRoot,
 		console:        start.console,
+		until:          start.until,
 		project:        p,
 		cancel:         cancel,
 		ctx:            ctx,
@@ -696,6 +705,10 @@ func (a *App) beginDebug(p *project, start debugStart) {
 			if ctx.Err() != nil || session.stopped.Load() {
 				return nil
 			}
+			if start.until != nil && path == targetPath && other != "" {
+				// An alias would discard the only reason for this launch.
+				return func(a *App) { a.finishDebugError(p, session, errors.New(a.ambiguousSourceMessage(other))) }
+			}
 			checked := a.checkedScienceBreakpoints(p, session, path, other, points)
 			update, err := a.kernel.SetDebugBreakpoints(ctx, session.id, path, checked)
 			if err != nil {
@@ -705,6 +718,11 @@ func (a *App) beginDebug(p *project, start debugStart) {
 				return a.debugWriteFailed(p, session, err)
 			}
 			a.postDebugUpdate(p, session, update)
+		}
+		if start.until != nil && (session.muted.Load() || session.untilCanceled.Load()) {
+			return func(a *App) {
+				a.finishDebugError(p, session, errors.New(i18n.Shared(a.language(), "desktop.science.debug.session.untilExpired")))
+			}
 		}
 		update, err = a.kernel.LaunchDebug(ctx, session.id, fmt.Sprintf("%s-launch", session.id), prepared.Configuration)
 		if err != nil {

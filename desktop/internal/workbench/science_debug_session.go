@@ -52,13 +52,17 @@ func (b *scienceDebugConsole) matches(p *project) bool {
 }
 
 func (a *App) debugCurrentRSession(p *project, d *document) {
-	if !a.canDebugCurrentRSession(p, d) {
+	a.debugCurrentRSessionAt(p, d, nil)
+}
+
+func (a *App) debugCurrentRSessionAt(p *project, d *document, until *debugRUntil) {
+	if !a.canDebugCurrentRSession(p, d) || !until.current(a, p, d) {
 		return
 	}
 	bound := &scienceDebugConsole{client: p.science.client, generation: p.science.rGeneration, trust: p.trust.revision}
 	path := d.path
 	a.whenDebugAdaptersLoaded(p, func() {
-		if a.project != p || !bound.matches(p) || d.path != path || !a.canDebugCurrentRSession(p, d) {
+		if a.project != p || !bound.matches(p) || d.path != path || !a.canDebugCurrentRSession(p, d) || !until.current(a, p, d) {
 			return
 		}
 		a.openToolWindow(itemDebug)
@@ -71,11 +75,21 @@ func (a *App) debugCurrentRSession(p *project, d *document) {
 		p.debug.selectedAdapter = index
 		start := debugStart{adapter: p.debug.adapters[index], request: "launch", targetPath: path, console: bound}
 		start.rerun = func() { a.saveAndBeginDebug(p, start) }
-		a.saveAndBeginDebug(p, start)
+		// Rerun only keeps the script and console. The line belongs to
+		// this launch, even when Ark never reaches it.
+		first := start
+		first.until = until
+		a.saveAndBeginDebug(p, first)
 	})
 }
 
 func (a *App) validDebugConsoleStart(p *project, start debugStart) bool {
+	if start.until != nil && (start.console == nil || p == nil || !start.until.current(a, p, p.docs.byPath(start.targetPath))) {
+		if p != nil && a.project == p && p.debug.activeSession() == nil {
+			p.debug.failure = i18n.Shared(a.language(), "desktop.science.debug.session.untilExpired")
+		}
+		return false
+	}
 	if start.console == nil {
 		return true
 	}

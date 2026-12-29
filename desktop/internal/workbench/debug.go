@@ -330,15 +330,17 @@ func (s *debugState) bindSession(session *debugSession) (restore func()) {
 var debugSessionSequence atomic.Uint64
 
 type debugSession struct {
-	id           string
-	adapterID    string
-	project      *project
-	scienceRoot  *scienceDebugRoot
-	console      *scienceDebugConsole
-	rerunConsole bool // UI only, after the console confirms detach
-	bindings     debugBreakpointStatus
-	pause        debugPause
-	process      atomic.Pointer[buildprocess.Process]
+	id            string
+	adapterID     string
+	project       *project
+	scienceRoot   *scienceDebugRoot
+	console       *scienceDebugConsole
+	until         *debugRUntil // UI only, from launch through the first pause
+	untilCanceled atomic.Bool  // startup worker checks before launch
+	rerunConsole  bool         // UI only, after the console confirms detach
+	bindings      debugBreakpointStatus
+	pause         debugPause
+	process       atomic.Pointer[buildprocess.Process]
 	// transport is the write side of the adapter's byte stream: the adapter
 	// process's stdin, or the TCP stream of a tcpLanguageServer or tcpAnnounced
 	// adapter.
@@ -699,6 +701,9 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 		case "initialized":
 			p.debug.status = a.text.Debug.Initialized
 		case "breakpoint":
+			if session.reportDebugRUntil(a, p, event.Breakpoint) {
+				continue
+			}
 			if session.reportBreakpoint(p, event.Breakpoint) {
 				a.explainRBreakpointRejection(p, session, event.Breakpoint)
 			} else if session.bindings.rGroups != nil {
@@ -716,6 +721,11 @@ func (a *App) applyDebugUpdate(p *project, session *debugSession, update core.De
 				p.debug.status = a.text.Debug.Running
 			}
 		case "stopped":
+			// Replace the temporary point before Continue or Step can
+			// resume execution, including a stop at an earlier breakpoint.
+			if session.until != nil {
+				a.sendSessionBreakpoints(p, session, session.until.point.path)
+			}
 			// Ark can report "step" for a requested interrupt. Keep the real
 			// stop reason and prefer user source only for that live request.
 			interrupted := event.Reason == "step" && session.pause.sent && session.adapterID == integrations.R.DebugAdapterID
@@ -1068,6 +1078,10 @@ func (a *App) sendDebugBreakpoints(p *project, path string) {
 func (a *App) sendSessionBreakpoints(p *project, session *debugSession, path string) {
 	if session == nil || session.stopped.Load() {
 		return
+	}
+	if session.until != nil && session.until.point.path == path {
+		session.until = nil
+		session.untilCanceled.Store(true)
 	}
 	session.replacingRBreakpoints(&p.debug, path)
 	delete(session.bindings.reports, path)

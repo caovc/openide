@@ -30,6 +30,7 @@ type gutterMenuPress struct {
 	// menuShown says the menu the press opened has been painted.
 	menuShown bool
 	rPoint    *debugRGutterPoint
+	rUntil    *debugRUntil
 }
 
 // gutterMenuPainted follows the editor menu of d in the paint that declared it: the gutter press
@@ -448,6 +449,7 @@ func (a *App) gutterMenuItems(c ui.C, p *project, d *document, menu *ui.MenuItem
 	if !p.standalone && !d.syntaxOnly() {
 		if !press.menuShown {
 			press.rPoint = debugRGutterAt(p, d, at)
+			press.rUntil = a.debugRUntilAt(p, d, press.rPoint)
 		}
 		target := press.rPoint
 		valid := target.current(a, p)
@@ -487,6 +489,7 @@ func (a *App) gutterMenuItems(c ui.C, p *project, d *document, menu *ui.MenuItem
 			}
 		} else if target != nil {
 			a.addRGutterPoint(c, menu, p, target)
+			a.debugRUntilItem(c, menu, p, press.rUntil)
 		}
 	}
 	if !p.git.isRepository() {

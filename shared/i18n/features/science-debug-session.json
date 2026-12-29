@@ -16,6 +16,37 @@
       ]
     },
     {
+      "id": "desktop.science.debug.session.until",
+      "description": "Start a script with a temporary line breakpoint in the active R session.",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "line": "integer"
+      }
+    },
+    {
+      "id": "desktop.science.debug.session.untilHint",
+      "description": "The point expires at the first stop and cannot prevent the script from executing.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.debug.session.untilMuted",
+      "description": "Explain a muted breakpoint group when trying to start with a temporary location.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.debug.session.untilExpired",
+      "description": "The temporary target or its R session is no longer current.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
       "id": "desktop.science.debug.session.active",
       "description": "Console is reserved by the current debugger.",
       "platforms": [
@@ -200,6 +231,10 @@
     "en-US": {
       "desktop.science.debug.session.launch": "Debug in Current R Session",
       "desktop.science.debug.session.hint": "Uses the current workspace. Changes to objects persist after debugging.",
+      "desktop.science.debug.session.until": "Debug to line {line} in R console",
+      "desktop.science.debug.session.untilHint": "May skip. Cleared on first pause.",
+      "desktop.science.debug.session.untilMuted": "Unmute breakpoints to use this action.",
+      "desktop.science.debug.session.untilExpired": "The debug target changed. Choose the line again.",
       "desktop.science.debug.session.active": "Debugging",
       "desktop.science.debug.session.snapshot": "Pre-debug snapshot",
       "desktop.science.debug.session.showLocals": "Show local variables",
@@ -226,6 +261,10 @@
     "zh-CN": {
       "desktop.science.debug.session.launch": "在当前 R 会话中调试",
       "desktop.science.debug.session.hint": "使用当前工作区，调试中对对象的修改会保留。",
+      "desktop.science.debug.session.until": "在 R 控制台调试至第 {line} 行",
+      "desktop.science.debug.session.untilHint": "可能跳过此行。首次暂停即移除。",
+      "desktop.science.debug.session.untilMuted": "恢复断点后可用。",
+      "desktop.science.debug.session.untilExpired": "调试目标已变化，请重新选择目标行。",
       "desktop.science.debug.session.active": "调试中",
       "desktop.science.debug.session.snapshot": "调试前快照",
       "desktop.science.debug.session.showLocals": "查看局部变量",
