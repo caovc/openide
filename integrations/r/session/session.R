@@ -1697,13 +1697,16 @@ local({
   page_row_names <- function(x, rows) {
     if (!length(rows)) return(NULL)
     if (is_matrix(x)) {
-      labels <- attr(x, "dimnames", exact = TRUE)[[1L]]
-      if (is.null(labels)) return(NULL)
+      labels <- nested_axis_labels(x, 1L)
+      if (typeof(labels) != "character" || is.object(labels)) return(NULL)
     } else {
       # A negative count denotes automatic row names. The positive compact
       # form c(NA, n) represents explicitly supplied 1:n, even after sorting.
       if (.row_names_info(x, 1L) <= 0L) return(NULL)
       labels <- .row_names_info(x, 0L)
+      # Row metadata in nested frames must not dispatch a length, subset
+      # or conversion method when opening the source cell.
+      if (is.object(labels) || !typeof(labels) %in% c("integer", "character")) return(NULL)
       if (is.integer(labels) && length(labels) == 2L && is.na(labels[1L])) return(as.character(rows))
     }
     text <- as.character(.subset(labels, rows))
@@ -1717,9 +1720,9 @@ local({
       (typeof(x) %in% c("list", "expression") && !inherits(x, "POSIXlt"))
   }
 
-  nested_axis_labels <- function(x) {
+  nested_axis_labels <- function(x, axis = 2L) {
     axes <- attr(x, "dimnames", exact = TRUE)
-    if (typeof(axes) == "list" && !is.object(axes) && length(axes) == 2L) .subset2(axes, 2L)
+    if (typeof(axes) == "list" && !is.object(axes) && length(axes) == 2L) .subset2(axes, axis)
   }
 
   # Inspect only bounded positional slices. Never print, str(), enumerate
@@ -1934,6 +1937,14 @@ local({
     offset + seq_len(min(count - offset, limit))
   }
 
+  drill_budget <- function(text, remaining) {
+    if (!length(text)) return(remaining)
+    if (any(Encoding(text) == "bytes") || !all(validEnc(text))) stop("Invalid or oversized nested page")
+    remaining <- remaining - sum(nchar(text, type = "bytes"), na.rm = TRUE)
+    if (remaining < 0L) stop("Invalid or oversized nested page")
+    remaining
+  }
+
   drill_table <- function(x, kind, request) {
     shape <- drill_shape(x, kind)
     offset <- index_field(request$offset)
@@ -1946,7 +1957,8 @@ local({
     columns <- vector("list", length(cols))
     values <- matrix(NA_character_, length(rows), length(cols))
     details <- list()
-    budget <- 1024L * 1024L
+    row_names <- page_row_names(x, rows)
+    budget <- drill_budget(row_names, 1024L * 1024L)
     for (i in seq_along(cols)) {
       j <- cols[[i]]
       column <- if (kind == "matrix") .subset(x, (j - 1) * shape[[1L]] + rows) else .subset2(x, j)
@@ -1984,12 +1996,12 @@ local({
         if (kind != "matrix") column <- .subset(column, rows)
         text <- cell_text(column)
       }
-      budget <- budget - sum(nchar(text, type = "bytes"), na.rm = TRUE)
-      if (budget < 0L || any(Encoding(text) == "bytes") || !all(validEnc(text))) stop("Invalid or oversized nested page")
+      budget <- drill_budget(text, budget)
       values[, i] <- text
     }
     result <- list(name = kind, offset = offset, total = shape[[1L]], columnOffset = col_offset,
                    totalColumns = shape[[2L]], columns = columns, rows = values, sourceRows = I(rows))
+    if (length(row_names)) result$rowNames <- as.list(row_names)
     if (length(details)) result$cellDetails <- details
     result
   }

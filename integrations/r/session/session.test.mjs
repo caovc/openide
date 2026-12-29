@@ -2049,6 +2049,48 @@ test("tableDrill reads positional cells without invoking names and dimnames meth
   }
 });
 
+test("tableDrill keeps child row names separate from absolute positions", async t => {
+  const { open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    const setup = await send(execute(`
+      parent <- data.frame(id=1:6)
+      m <- matrix(1:12, ncol=2, dimnames=list(c("x", "x", "", NA_character_, " ", "末行"), NULL))
+      df <- data.frame(day=1:4, row.names=paste0("周", 1:4))
+      guarded <- data.frame(day=1:4)
+      attr(guarded, "row.names") <- structure(11:14, class="probe")
+      parent$part <- I(list(m, df, data.frame(day=1:4), data.frame(day=1:4, row.names=1:4),
+                            guarded, matrix(1, dimnames=list(strrep("a", 1024L*1024L+1L), NULL))))
+      touched <- FALSE
+      trap <- function(...) { touched <<- TRUE; stop("row name getter ran") }
+      for (method in c("length","[","[[","as.character")) registerS3method(method, "probe", trap, envir=baseenv())
+      View(parent)`));
+    assert.equal(setup.ok, true, setup.error);
+    const drill = (row, extra) => send({
+      op: "tableDrill", name: "parent", drillToken: setup.table.drillToken, drillPath: [{ row, column: 2 }], ...extra,
+    });
+    const matrix = await drill(1, { columnOffset: 1, columnLimit: 1 });
+    assert.equal(matrix.ok, true, matrix.error);
+    assert.deepEqual(matrix.drill.table.rowNames, ["x", "x", "3", "4", " ", "末行"]);
+    assert.deepEqual(matrix.drill.table.rows[5], ["12"]);
+    const frame = await drill(2, { offset: 2, limit: 2 });
+    assert.deepEqual(frame.drill.table.rowNames, ["周3", "周4"]);
+    assert.deepEqual(frame.drill.table.sourceRows, [3, 4]);
+    assert.equal((await drill(2, { offset: 4 })).drill.table.rowNames, undefined);
+    assert.equal((await drill(3)).drill.table.rowNames, undefined);
+    assert.deepEqual((await drill(4, { offset: 2 })).drill.table.rowNames, ["3", "4"]);
+    const guarded = await drill(5);
+    assert.equal(guarded.ok, true, guarded.error);
+    assert.deepEqual(guarded.drill.table.rows[3], ["4"]);
+    const tooLarge = await drill(6);
+    assert.equal(tooLarge.ok, false);
+    assert.match(tooLarge.error, /oversized/);
+    assert.equal((await send(execute("cat(touched)"))).output, "FALSE");
+  } finally {
+    await stop();
+  }
+});
+
 test("tableDrill detects same-shape replacements and active bindings between read operations", async t => {
   const { open } = fixture(t);
   const { send, stop } = open();

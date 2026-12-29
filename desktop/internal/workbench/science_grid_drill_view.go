@@ -99,15 +99,31 @@ func (a *App) gridDrillListItem(c ui.C, g *scienceGrid, item datasession.DrillIt
 	}
 }
 
-// Use equal-width columns for header and body. The row number always
-// belongs to the child table, independent of the source table's filters.
+// Names may repeat or coincide with numbers. Keep the child's source
+// position visible and use it alone when opening the next level.
+func (g *scienceGrid) drillRowTitle(page *datasession.Table, row int) string {
+	if row < 0 {
+		if !g.hideRowNames && len(page.RowNames) > 0 {
+			return i18n.Shared(g.language, "desktop.science.grid.rowNames")
+		}
+		return i18n.Shared(g.language, "desktop.scienceGrid.index")
+	}
+	number := strconv.Itoa(page.SourceRows[row])
+	if !g.hideRowNames && row < len(page.RowNames) && page.RowNames[row] != "" {
+		return number + "  " + gridText(page.RowNames[row])
+	}
+	return number
+}
+
+// Use equal-width columns for header and body.
 func (a *App) gridDrillTableRow(c ui.C, g *scienceGrid, page *datasession.Table, row int, blocked bool, send func(datasession.Request)) {
 	d, lang := g.drill, g.language
-	number := "#"
-	if row >= 0 {
-		number = strconv.Itoa(page.SourceRows[row])
+	label := ui.Text(c, g.drillRowTitle(page, row)).Shrink(0).Color(a.colors.Subtle).Ellipsis().EllipsisTooltip(true)
+	if !g.hideRowNames && len(page.RowNames) > 0 {
+		label.WidthPercent(24).MinWidth(72).MaxWidth(164)
+	} else {
+		label.Width(42).TextEnd()
 	}
-	ui.Text(c, number).Width(42).TextEnd().Shrink(0).Color(a.colors.Subtle)
 	for i, col := range page.Columns {
 		local := c.Key("column-" + strconv.Itoa(i))
 		absolute := page.ColumnOffset + i + 1
@@ -163,7 +179,7 @@ func (a *App) gridDrillBody(c ui.C, g *scienceGrid, height float32, busy bool, s
 			return ""
 		}
 		if data.Table != nil {
-			return strconv.Itoa(data.Table.SourceRows[i])
+			return g.drillRowTitle(data.Table, i)
 		}
 		item := data.Items[i]
 		return strconv.Itoa(item.Index) + "  " + item.Name + "  " + item.Preview

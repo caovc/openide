@@ -50,6 +50,15 @@ func gridDrillFrame(offset int) *datasession.TableDrill {
 	return &datasession.TableDrill{Kind: "data.frame", Table: page}
 }
 
+func namedGridDrillFrame(offset int) *datasession.TableDrill {
+	data := gridDrillFrame(offset)
+	for _, position := range data.Table.SourceRows {
+		data.Table.RowNames = append(data.Table.RowNames, "Visit-"+strconv.Itoa(position))
+	}
+	data.Table.RowNames[1] = "Patient\tA / 复查血压与脉搏记录"
+	return data
+}
+
 func gridDrillReply(t *testing.T, f *analysisGrid, d *app.Driver, data *datasession.TableDrill) {
 	t.Helper()
 	if len(f.sent) == 0 {
@@ -95,7 +104,25 @@ func TestScienceGridDrillNavigation(t *testing.T) {
 	if len(f.sent) != 3 || f.sent[2].Offset != 50 || !slices.Equal(f.sent[2].DrillPath, first) {
 		t.Fatal("paging changed the path")
 	}
-	gridDrillReply(t, f, d, gridDrillFrame(50))
+	gridDrillReply(t, f, d, namedGridDrillFrame(50))
+	visible := func() bool {
+		for _, text := range d.Snapshot().Texts {
+			if text.Value == "51  Visit-51" {
+				return true
+			}
+		}
+		return false
+	}
+	if !visible() || g.drill.rows.Label(0) != "51  Visit-51" || g.drill.rows.Label(1) != "52  Patient⇥A / 复查血压与脉搏记录" {
+		t.Fatal("missing child row name or source position")
+	}
+	g.hideRowNames = true
+	analysisPaint(t, d)
+	if visible() || g.drill.rows.Label(0) != "51" {
+		t.Fatal("hidden row name still shown")
+	}
+	g.hideRowNames = false
+	analysisPaint(t, d)
 	analysisClick(t, d, i18n.SharedFormat(lang, "desktop.science.grid.drill.cell", map[string]string{"row": "51", "column": "2"}))
 	third := append(slices.Clone(first), datasession.DrillStep{Row: 51, Column: 2})
 	if len(f.sent) != 4 || f.sent[3].Offset != 0 || !slices.Equal(f.sent[3].DrillPath, third) {

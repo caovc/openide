@@ -18,8 +18,8 @@ func TestScienceGridDrillRSession(t *testing.T) {
 	t.Cleanup(func() { a.closeScience(p) })
 	a.sendScience(p, datasession.Request{Op: "execute", Code: `
     patients <- data.frame(group="A", id=c(3,1,2))
-    visit <- data.frame(day=1:120)
-    visit$observations <- I(lapply(1:120, function(n) matrix(c(n,n+1),nrow=1)))
+    visit <- data.frame(day=1:120, row.names=paste0("周",1:120))
+    visit$observations <- I(lapply(1:120, function(n) matrix(c(n,n+1),nrow=1,dimnames=list(paste0("标本",n),NULL))))
     patients$visits <- I(list(list(),list(visit=visit, visit=data.frame(day=3:1)),list()))`})
 	h.settleChain()
 	req := datasession.Request{Op: "table", Name: "patients", SortColumn: 2, ColumnOffset: 1, ColumnLimit: 2,
@@ -57,22 +57,22 @@ func TestScienceGridDrillRSession(t *testing.T) {
 	}
 	g.drill.drillPage(false, 50, send)
 	data := settle("data.frame")
-	if data.Table.Offset != 50 || *data.Table.Rows[0][0] != "51" {
+	if data.Table.Offset != 50 || *data.Table.Rows[0][0] != "51" || g.drillRowTitle(data.Table, 0) != "51  周51" {
 		t.Fatal("child row 51 missing")
 	}
 	g.drill.enter(datasession.DrillStep{Row: 51, Column: 2}, send)
 	leaf := settle("matrix")
-	if *leaf.Table.Rows[0][1] != "52" {
+	if *leaf.Table.Rows[0][1] != "52" || g.drillRowTitle(leaf.Table, 0) != "1  标本51" {
 		t.Fatal("matrix lost the selected row")
 	}
 	g.drill.back(send)
-	if previous := settle("data.frame"); previous.Table.Offset != 50 {
+	if previous := settle("data.frame"); previous.Table.Offset != 50 || g.drillRowTitle(previous.Table, 0) != "51  周51" {
 		t.Fatal("back lost the nested page")
 	}
 	g.drill.back(send)
 	settle("list")
 	g.drill.enter(datasession.DrillStep{Index: 2}, send)
-	if sibling := settle("data.frame"); sibling.Table.Total != 3 || *sibling.Table.Rows[0][0] != "3" {
+	if sibling := settle("data.frame"); sibling.Table.Total != 3 || *sibling.Table.Rows[0][0] != "3" || g.drillRowTitle(sibling.Table, 0) != "1" {
 		t.Fatal("sibling position was ignored")
 	}
 	a.sendScience(p, datasession.Request{Op: "execute", Code: "rm(patients)"})

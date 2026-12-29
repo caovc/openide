@@ -54,13 +54,13 @@ func TestVisualScienceGridDrill(t *testing.T) {
 			gridDrillReply(t, f, d, gridDrillDirectory())
 			shot("directory")
 			analysisClick(t, d, i18n.SharedFormat(tc.lang, "desktop.science.grid.drill.item", map[string]string{"index": "1"}))
-			gridDrillReply(t, f, d, gridDrillFrame(0))
+			gridDrillReply(t, f, d, namedGridDrillFrame(0))
 			shot("table")
 			analysisClick(t, d, i18n.SharedFormat(tc.lang, "desktop.science.grid.drill.cell", map[string]string{"row": "1", "column": "2"}))
 			f.reply(t, d, `{"ok":false,"error":"unsupported"}`)
 			shot("unavailable")
 			analysisClick(t, d, i18n.Shared(tc.lang, "desktop.science.grid.drill.back"))
-			gridDrillReply(t, f, d, gridDrillFrame(0))
+			gridDrillReply(t, f, d, namedGridDrillFrame(0))
 		})
 	}
 }
