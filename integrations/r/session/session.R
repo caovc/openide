@@ -1019,13 +1019,61 @@ local({
     item
   }
 
+  # Only known storage layouts can be split into independent values without
+  # letting a class's [ or [[ method run during a passive tree refresh.
+  object_vector <- function(x) {
+    if (!is.object(x)) return(TRUE)
+    if (integer64_column(x)) return(isNamespaceLoaded("bit64"))
+    if (standard_labelled(x) || !is.null(temporal_kind(x))) return(TRUE)
+    cls <- attr(x, "class", exact = TRUE)
+    if (typeof(x) != "integer" ||
+        !(identical(cls, "factor") || identical(cls, c("ordered", "factor")))) return(FALSE)
+    levels <- attr(x, "levels", exact = TRUE)
+    is.character(levels) && !is.object(levels)
+  }
+
+  # Never copy names, dimensions, arbitrary attributes or the entire parent.
+  # Keep the storage metadata required to inspect the same scalar by path.
+  object_element <- function(x, i) {
+    value <- .subset2(x, i)
+    if (!is.object(x) || !is.atomic(x)) return(value)
+    for (key in c("levels", "tzone", "units", "label", "labels")) {
+      meta <- attr(x, key, exact = TRUE)
+      if (!is.null(meta) && is.atomic(meta) && !is.object(meta)) attr(value, key) <- meta
+    }
+    attr(value, "class") <- attr(x, "class", exact = TRUE)
+    value
+  }
+
+  # Search and the parent/child previews must agree on escaping, truncation,
+  # factor levels, exact 64-bit IDs and times. Work on the requested slice.
+  object_vector_text <- function(x, rows) {
+    if (integer64_column(x)) {
+      preview <- integer64_preview(x, rows)
+    } else if (inherits(x, "factor")) {
+      levels <- attr(x, "levels", exact = TRUE)
+      codes <- .subset(x, rows)
+      # Out-of-range or negative codes must not turn into exclusion indices.
+      if (!is.integer(codes) || !is.character(levels)) stop("Invalid factor storage")
+      codes[!is.na(codes) & codes <= 0L] <- NA_integer_
+      preview <- .subset(levels, codes)
+    } else {
+      preview <- if (is.object(x)) temporal_text(x, rows)
+      if (is.null(preview)) preview <- .subset(x, rows)
+    }
+    text <- shorten(as.character(preview), 50L)
+    if (is.character(x)) text <- encodeString(text, quote = '"', na.encode = FALSE)
+    text[is.na(text)] <- "NA"
+    text
+  }
+
   child_count <- function(x, shape = object_shape(x)) {
     if (isS4(x)) return(length(object_members(x)))
     if (is.environment(x)) return(count_environment(x))
     if (length(shape) == 2L) return(0L)
     if (typeof(x) == "list") return(object_length(x))
-    if (is.atomic(x) && !is.object(x) && is.null(shape)) {
-      n <- length(x)
+    if (is.atomic(x) && is.null(shape) && object_vector(x)) {
+      n <- object_length(x)
       if (n > 1L && n <= .Machine$integer.max) return(n)
     }
     0L
@@ -1042,7 +1090,7 @@ local({
       members <- object_members(value)
       if (is.null(members)) {
         if (nzchar(key) || i > child_count(value)) stop("Object changed. Refresh variables.")
-        value <- .subset2(value, i)
+        value <- object_element(value, i)
       } else {
         if (i > length(members) || !identical(key, members[[i]])) stop("Object changed. Refresh variables.")
         value <- object_member_value(value, key)
@@ -1113,19 +1161,8 @@ local({
         n <- object_length(x)
         result$summary <- paste0("[", n, "]")
         if (is.atomic(x) && n > 0L) {
-          indices <- seq_len(min(4L, n))
-          if (integer64_column(x)) {
-            if (!isNamespaceLoaded("bit64")) return(result)
-            preview <- integer64_preview(x, indices)
-          } else preview <- .subset(x, indices)
-          if (inherits(x, "factor")) preview <- .subset(attr(x, "levels"), preview)
-          if (identical(result$type, "Date") && is.numeric(preview)) {
-            # Avoid dispatch to user-registered Date formatters while browsing.
-            days <- .POSIXct(floor(preview) * 86400, "UTC")
-            preview <- format.POSIXlt(as.POSIXlt.POSIXct(days, tz = "UTC"), "%Y-%m-%d")
-          }
-          text <- shorten(as.character(preview), 50L)
-          if (is.character(x)) text <- encodeString(text, quote = '"', na.encode = FALSE)
+          if (integer64_column(x) && !isNamespaceLoaded("bit64")) return(result)
+          text <- object_vector_text(x, seq_len(min(4L, n)))
           result$summary <- paste(text, collapse = ", ")
           if (n > 4L) result$summary <- paste0(result$summary, " \u2026 [", n, "]")
         }
@@ -1223,7 +1260,7 @@ local({
       } else {
         label <- if (!is.null(labels)) .subset2(labels, i)
         if (is.null(label) || is.na(label) || !nzchar(label)) label <- paste0("[[", i, "]]")
-        item <- object_summary(shorten(label, 256L), .subset2(x, i), length(path) + 1L)
+        item <- object_summary(shorten(label, 256L), object_element(x, i), length(path) + 1L)
       }
       if (!identical(env, .GlobalEnv) || name %in% system_names) item$builtin <- TRUE
       item
@@ -1358,14 +1395,11 @@ local({
     for (start in seq.int(1L, length(remaining), by = 1024L)) {
       rows <- remaining[start:min(start + 1023L, length(remaining))]
       selected[rows] <- tryCatch({
-        value <- .subset(x, rows)
-        text <- shorten(as.character(value), 50L)
-        if (is.character(x)) text <- encodeString(text, quote = '"', na.encode = FALSE)
-        text[is.na(text)] <- "NA"
+        text <- object_vector_text(x, rows)
         hit(shorten(text, 200L))
       }, error = function(e) {
         # Invalid encodings in one cell must not hide valid neighbours.
-        vapply(rows, function(i) hit(object_summary("", .subset2(x, i))$summary), logical(1L))
+        vapply(rows, function(i) hit(object_summary("", object_element(x, i))$summary), logical(1L))
       })
     }
     selected
@@ -1398,7 +1432,7 @@ local({
     name_hits <- if (length(folded)) which(grepl(needle, folded, fixed = TRUE)) else integer()
     selected <- rep(FALSE, scanned)
     if (length(name_hits)) selected[name_hits] <- TRUE
-    if (length(name_hits) < scanned && is.atomic(x) && !is.object(x)) {
+    if (length(name_hits) < scanned && is.null(members) && is.atomic(x)) {
       selected <- object_vector_hits(x, selected, needle)
     } else if (length(name_hits) < scanned) {
       fold <- function(text) chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", text)
@@ -1431,7 +1465,7 @@ local({
     depth <- length(path) + 1L
     builtin <- !identical(env, .GlobalEnv) || name %in% system_names
     matches <- lapply(page, function(i) {
-      item <- if (is.null(members)) object_summary(shorten(shown[[i]], 256L), .subset2(x, i), depth) else
+      item <- if (is.null(members)) object_summary(shorten(shown[[i]], 256L), object_element(x, i), depth) else
         object_member_row(x, members[[i]], depth)
       item$position <- i
       if (builtin) item$builtin <- TRUE
@@ -1508,6 +1542,56 @@ local({
     }
     result[special] <- tokens
     result
+  }
+
+  # Passive views must not dispatch S3/S4 methods or load packages.
+  # Recognize only standard atomic storage, allowing an outer I() wrapper.
+  temporal_kind <- function(x) {
+    if (!is.object(x) || isS4(x) || !typeof(x) %in% c("integer", "double") ||
+        !is.null(attr(x, "dim", exact = TRUE))) return(NULL)
+    cls <- attr(x, "class", exact = TRUE)
+    if (typeof(cls) != "character" || is.object(cls) || !length(cls) || length(cls) > 3L) return(NULL)
+    if (identical(.subset2(cls, 1L), "AsIs")) cls <- .subset(cls, -1L)
+    if (identical(cls, "Date")) return("Date")
+    if (identical(cls, c("POSIXct", "POSIXt")) || identical(cls, "POSIXct")) {
+      zone <- attr(x, "tzone", exact = TRUE)
+      if (!is.null(zone)) {
+        if (typeof(zone) != "character" || is.object(zone) || !length(zone) %in% c(1L, 3L)) return(NULL)
+        # A three-part tzone appends standard and daylight abbreviations.
+        name <- .subset2(zone, 1L)
+        if (is.na(name) || Encoding(name) == "bytes" || !validEnc(name) || nchar(name, "bytes") > 256L) return(NULL)
+      }
+      return("POSIXct")
+    }
+    units <- attr(x, "units", exact = TRUE)
+    if (identical(cls, c("hms", "difftime")) && identical(units, "secs")) return("hms")
+    if (identical(cls, "difftime") && typeof(units) == "character" && !is.object(units) &&
+        length(units) == 1L && units %in% c("secs", "mins", "hours", "days", "weeks")) return("difftime")
+    NULL
+  }
+
+  temporal_text <- function(x, rows) {
+    kind <- temporal_kind(x)
+    if (is.null(kind) || is.object(rows) || !typeof(rows) %in% c("integer", "double") ||
+        any(!is.finite(rows) | rows < 1 | rows != floor(rows))) return(NULL)
+    if (!length(rows)) return(character())
+    values <- .subset(x, rows)
+    attributes(values) <- NULL
+    if (kind == "hms") return(hms_text(values))
+    if (kind == "difftime") {
+      text <- decimal_text(values)
+      keep <- !is.na(text)
+      text[keep] <- paste(text[keep], .subset2(attr(x, "units", exact = TRUE), 1L))
+      return(text)
+    }
+    zone <- attr(x, "tzone", exact = TRUE)
+    if (kind == "Date") {
+      zone <- "UTC"
+      values <- floor(values) * 86400
+    } else zone <- if (is.null(zone)) "" else .subset2(zone, 1L)
+    # A fixed format preserves midnight even when every row has the same time.
+    times <- as.POSIXlt.POSIXct(.POSIXct(values, zone), tz = zone)
+    format.POSIXlt(times, if (kind == "Date") "%Y-%m-%d" else "%Y-%m-%d %H:%M:%S")
   }
 
   # integer64 encodes signed integers in double storage. RDS restores

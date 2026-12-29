@@ -1896,6 +1896,48 @@ test("explicit row names follow original positions and variable.labels fills gap
   assert.deepEqual(page.table.rowNames, ["2", "1"]);
 });
 
+test("temporal previews read only ordinary storage without method dispatch", t => {
+  const { run } = fixture(t);
+  const [reply] = run(execute(`local({
+    # Exercise the private R functions directly, without installing exports.
+    bridge <- environment(View)
+    kind <- bridge$temporal_kind
+    render <- bridge$temporal_text
+    day <- structure(c(0L,-1L,NA_integer_), class="Date")
+    stamp <- structure(c(0,86400,NA_real_), class=c("POSIXct","POSIXt"), tzone=c("UTC","UTC","UTC"))
+    clock <- structure(c(0.000000001,-90061.25,NA_real_), class=c("hms","difftime"), units="secs")
+    delta <- structure(c(1.25,0,NA_real_), class="difftime", units="hours")
+    touched <- FALSE
+    trap <- function(...) { touched <<- TRUE; stop("temporal getter ran") }
+    for (cls in c("Date", "POSIXct", "hms", "difftime", "probe")) {
+      for (method in c("[", "[[", "length", "format", "as.character", "as.double", "is.na", "as.POSIXlt")) {
+        registerS3method(method, cls, trap, envir=baseenv())
+      }
+    }
+    packages <- loadedNamespaces()
+    rows <- c(2L,1L,3L,2L)
+    stopifnot(identical(kind(day), "Date"), identical(kind(stamp), "POSIXct"),
+              identical(kind(clock), "hms"), identical(kind(delta), "difftime"),
+              identical(render(day, rows), c("1969-12-31","1970-01-01",NA,"1969-12-31")),
+              identical(render(stamp, 1:3), c("1970-01-01 00:00:00","1970-01-02 00:00:00",NA)),
+              identical(render(clock, 1:3), c("00:00:00.000000001","-25:01:01.25",NA)),
+              identical(render(delta, 1:3), c("1.25 hours","0 hours",NA)),
+              identical(render(day, integer()), character()))
+    attr(stamp, "class") <- c("AsIs", "POSIXct", "POSIXt")
+    attr(stamp, "tzone") <- "Etc/GMT+5"
+    stopifnot(identical(render(stamp, 1L), "1969-12-31 19:00:00"))
+    attr(stamp, "tzone") <- structure("UTC", class="probe")
+    attr(clock, "units") <- "hours"
+    attr(delta, "units") <- structure("hours", class="probe")
+    for (x in list(stamp, clock, delta, structure("x", class="Date"),
+                   structure(0, class=c("probe", "Date")), structure(0, class="Date", dim=c(1L,1L)))) {
+      stopifnot(is.null(kind(x)), is.null(render(x, 1L)))
+    }
+    stopifnot(!touched, setequal(packages, loadedNamespaces()))
+  })`));
+  assert.equal(reply.ok, true, reply.error);
+});
+
 test("tableDrill follows absolute source positions and duplicate list fields without consuming View", async t => {
   const { open } = fixture(t);
   const { send, stop } = open();
@@ -4268,6 +4310,93 @@ test("variable tree rejects malformed and stale paths and bounds work on a large
   assert.deepEqual(results.pop().children, []);
   assert.deepEqual(results.pop().children.map(x => x.name), ["[[99999]]", "[[100000]]"]);
   for (const result of results) assert.equal(result.ok, false);
+});
+
+test("variable tree expands familiar typed vectors with the same visible, searchable scalar values", t => {
+  const { run } = fixture(t);
+  const cases = [
+    ["group", "factor", ["西", "NA", "东"], "东", 3],
+    ["rank", "ordered", ["A", "B", "A"], "ORDERED", 1],
+    ["day", "Date", ["1970-01-01", "1969-12-31", "NA"], "1969-", 2],
+    ["stamp", "POSIXct", ["1970-01-01 00:00:00", "1970-01-02 00:00:00", "NA"], "02 00:", 2],
+    ["clock", "hms", ["00:00:00.000000001", "-25:01:01.25", "NA"], "-25:", 2],
+    ["delta", "difftime", ["1.25 hours", "0 hours", "NA"], "1.25", 1],
+    ["coded", "haven_labelled", ["12", "30", "NA"], "30", 2],
+    ["answer", "haven_labelled", ['"甲"', '"乙"', "NA"], '"乙"', 2],
+  ];
+  const [setup, fields, ...responses] = run(
+    execute([
+      "hits <- 0L",
+      'trap <- function(...) { hits <<- hits + 1L; stop("unexpected method") }',
+      "items <- list(",
+      '  group = factor(c("西", NA, "东"), levels=c("东","西")),',
+      '  rank = ordered(c("A", "B", "A")),',
+      '  day = structure(c(0L,-1L,NA_integer_), class="Date"),',
+      '  stamp = structure(c(0,86400,NA_real_), class=c("POSIXct","POSIXt"), tzone="UTC"),',
+      '  clock = structure(c(1e-9,-90061.25,NA_real_), class=c("hms","difftime"), units="secs"),',
+      '  delta = structure(c(1.25,0,NA_real_), class="difftime", units="hours"),',
+      '  coded = structure(c(12,30,NA_real_), class=c("haven_labelled","vctrs_vctr","double"), labels=c(A=12,B=30)),',
+      '  answer = structure(c("甲","乙",NA_character_), class=c("haven_labelled","vctrs_vctr","character"))',
+      ")",
+      'for (i in seq_along(items)) attr(items[[i]], "names") <- c("first","same","same")',
+      'unusual <- structure(1:3, class = c("unusual", "factor"), levels = c("a", "b", "c"))',
+      'broken <- structure(c(0L,-1L,99L), levels=c("A","B"), class="factor")',
+      'for (cls in c("factor","ordered","Date","POSIXct","difftime","hms","haven_labelled","unusual"))',
+      '  for (generic in c("length","names","dim","[","[[","format","as.character","is.na","print"))',
+      '    registerS3method(generic, cls, trap, envir = baseenv())',
+    ].join("\n")),
+    { op: "children", name: "items" },
+    ...cases.flatMap(([, , , query], i) => [
+      { op: "children", name: "items", objectPath: [i + 1] },
+      { op: "objectFind", name: "items", objectPath: [i + 1], query, limit: 1 },
+    ]),
+    { op: "children", name: "broken" },
+    { op: "objectFind", name: "items", query: "same", recursive: true },
+    execute("cat(hits)"),
+  );
+  for (const response of [setup, fields, ...responses]) assert.ok(response.ok, response.error);
+  assert.equal(setup.objects.find(o => o.name === "unusual").childCount, 0);
+  for (const [i, [name, type, values, query, position]] of cases.entries()) {
+    const column = fields.children[i];
+    assert.equal(column.name, name);
+    assert.equal(column.childCount, 3, name);
+    assert.equal(column.summary, values.join(", "), name);
+    const page = responses.shift().children;
+    assert.deepEqual(page.map(item => item.name), ["first", "same", "same"]);
+    assert.deepEqual(page.map(item => item.summary), values, name);
+    assert.ok(page.every(item => item.type === type && !item.childCount), name);
+    const search = responses.shift().objectFind;
+    assert.deepEqual(search.matches, [{ ...page[position - 1], position }], query);
+  }
+  const [broken, recursive, state] = responses;
+  assert.deepEqual(broken.children.map(x => x.summary), ["NA", "NA", "NA"]);
+  assert.equal(recursive.objectFind.matched, 0);
+  assert.equal(state.output.trim(), "0");
+});
+
+test("variable tree keeps exact integer64 scalars private until the namespace is available", t => {
+  const { run } = fixture(t);
+  const [before, none, after, page, search] = run(
+    execute('ids <- structure(c(0, -0, 1), class = "integer64")'),
+    { op: "children", name: "ids" },
+    execute([
+      'stopifnot(!isNamespaceLoaded("bit64"))',
+      'if (!requireNamespace("bit64", quietly = TRUE)) cat("unavailable") else {',
+      '  ids <- bit64::as.integer64(c("-1","9007199254740993",NA))',
+      '  for (verb in c("length", "[", "[[", "format", "as.character"))',
+      '    registerS3method(verb, "integer64", function(...) stop("method called"), envir=baseenv())',
+      '}',
+    ].join("\n")),
+    { op: "children", name: "ids" },
+    { op: "objectFind", name: "ids", query: "9007199254740993" },
+  );
+  for (const response of [before, none, after, page, search]) assert.ok(response.ok, response.error);
+  assert.equal(before.objects.find(o => o.name === "ids").childCount, 0);
+  assert.deepEqual(none.children, []);
+  if (after.output.includes("unavailable")) return t.skip("requires bit64");
+  assert.equal(after.objects.find(o => o.name === "ids").childCount, 3);
+  assert.deepEqual(page.children.map(item => item.summary), ["-1", "9007199254740993", "NA"]);
+  assert.deepEqual(search.objectFind.matches, [{ ...page.children[1], position: 2 }]);
 });
 
 test("object search matches the actual scalar previews of atomic vectors across batches", t => {
