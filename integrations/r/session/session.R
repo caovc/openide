@@ -1253,13 +1253,13 @@ local({
     x <- object_value(name, path, env)
     members <- object_members(x)
     n <- if (is.null(members)) child_count(x) else length(members)
-    labels <- attr(x, "names", exact = TRUE)
-    lapply(offset + seq_len(min(limit, max(n - offset, 0L))), function(i) {
+    count <- min(limit, max(n - offset, 0L))
+    labels <- if (is.null(members)) object_find_names(x, count, offset)
+    lapply(offset + seq_len(count), function(i) {
       if (!is.null(members)) {
         item <- object_member_row(x, members[[i]], length(path) + 1L)
       } else {
-        label <- if (!is.null(labels)) .subset2(labels, i)
-        if (is.null(label) || is.na(label) || !nzchar(label)) label <- paste0("[[", i, "]]")
+        label <- labels[[i - offset]]
         item <- object_summary(shorten(label, 256L), object_element(x, i), length(path) + 1L)
       }
       if (!identical(env, .GlobalEnv) || name %in% system_names) item$builtin <- TRUE
@@ -1267,8 +1267,8 @@ local({
     })
   }
 
-  # Display labels only. attr(, "names") does not call names(), and a missing
-  # or unusable label stays the same [[i]] placeholder children would show.
+  # Pages and search use the same positional fallback without dispatching
+  # names(). Keep full labels for matching and shorten only the returned rows.
   object_find_names <- function(x, scanned, start = 0L) {
     if (scanned < 1L) return(character())
     shown <- paste0("[[", start + seq_len(scanned), "]]")

@@ -4296,6 +4296,27 @@ test("variable tree avoids active bindings, promises and class methods during au
   assert.match(checked.output, /^\[1\] 0\n$/);
 });
 
+test("variable tree falls back to the same positions for unreadable page and search labels", t => {
+  const { run } = fixture(t);
+  const [setup, page, invalid, suffix, pastEnd] = run(
+    execute([
+      'bad <- rawToChar(as.raw(c(0x74,0x61,0x80,0x69,0x6c)))',
+      'Encoding(bad) <- "bytes"',
+      'items <- setNames(11:14, c("甲",bad,paste0(strrep("佳",280),"tail"),NA_character_))',
+      'rm(bad)',
+    ].join("\n")),
+    { op: "children", name: "items", offset: 1, limit: 3 },
+    { op: "objectFind", name: "items", query: "[[2]]" },
+    { op: "objectFind", name: "items", query: "tail" },
+    { op: "children", name: "items", offset: 50 },
+  );
+  for (const reply of [setup, page, invalid, suffix, pastEnd]) assert.ok(reply.ok, reply.error);
+  assert.deepEqual(page.children.map(item => item.name), ["[[2]]", "佳".repeat(255) + "…", "[[4]]"]);
+  assert.deepEqual(invalid.objectFind.matches, [{ ...page.children[0], position: 2 }]);
+  assert.deepEqual(suffix.objectFind.matches, [{ ...page.children[1], position: 3 }]);
+  assert.deepEqual(pastEnd.children, []);
+});
+
 test("variable tree rejects malformed and stale paths and bounds work on a large list", t => {
   const { run } = fixture(t);
   const children = { op: "children", name: "x" };
