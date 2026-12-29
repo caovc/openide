@@ -2014,6 +2014,49 @@ test("tableDrill follows absolute source positions and duplicate list fields wit
   }
 });
 
+test("tableDrill displays dates and times without running registered methods", async t => {
+  const { open } = fixture(t);
+  const { send, stop } = open();
+  try {
+    const setup = await send(execute(`
+      days <- data.frame(day=as.Date(c("2024-02-29","2024-03-01",NA)))
+      days$stamp <- structure(c(0,18000,NA_real_), class=c("POSIXct","POSIXt"), tzone="Etc/GMT+5")
+      days$clock <- structure(c(-90061.25,0.000000001,NA_real_), class=c("hms","difftime"), units="secs")
+      days$wait <- as.difftime(c(1.25,0,NA_real_), units="hours")
+      details <- list(day=days$day[1], stamp=days$stamp[2], wait=days$wait[3], clocks=days$clock)
+      unsupported <- days
+      class(unsupported$day) <- c("probe","Date")
+      parent <- data.frame(id=1:3)
+      parent$history <- I(list(days, details, unsupported))
+      rm(days, details, unsupported)
+      touched <- FALSE
+      trap <- function(...) { touched <<- TRUE; stop("nested getter ran") }
+      for (cls in c("Date", "POSIXct", "hms", "difftime", "probe")) {
+        for (method in c("[", "[[", "length", "format", "as.character", "as.double", "is.na", "as.POSIXlt")) {
+          registerS3method(method, cls, trap, envir=baseenv())
+        }
+      }
+      View(parent)`));
+    assert.equal(setup.ok, true, setup.error);
+    const drill = (row, extra) => send({
+      op: "tableDrill", name: "parent", drillToken: setup.table.drillToken, drillPath: [{ row, column: 2 }], ...extra,
+    });
+    const first = await drill(1, { limit: 1 });
+    assert.equal(first.ok, true, first.error);
+    assert.deepEqual(first.drill.table.columns.map(c => c.type), ["Date", "POSIXct", "hms", "difftime"]);
+    assert.deepEqual(first.drill.table.rows[0], ["2024-02-29", "1969-12-31 19:00:00", "-25:01:01.25", "1.25 hours"]);
+    const next = await drill(1, { offset: 1, columnOffset: 1 });
+    assert.deepEqual(next.drill.table.rows, [["1970-01-01 00:00:00", "00:00:00.000000001", "0 hours"], [null, null, null]]);
+    const fields = await drill(2);
+    assert.deepEqual(fields.drill.items.map(i => i.preview), ["2024-02-29", "1970-01-01 00:00:00", "NA", "hms [3]"]);
+    assert.match(setup.table.cellDetails.find(c => c.row === 1).text, /2024-02-29/);
+    assert.equal((await drill(3)).ok, false);
+    assert.equal((await send(execute("cat(touched)"))).output, "FALSE");
+  } finally {
+    await stop();
+  }
+});
+
 test("tableDrill refuses custom getters and opaque list items", async t => {
   const { open } = fixture(t);
   const { send, stop } = open();

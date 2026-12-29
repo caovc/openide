@@ -1875,14 +1875,12 @@ local({
         text <- sprintf("%04d-%02d-%02d %02d:%02d:%02d", parts[[6L]] + 1900L, parts[[5L]] + 1L,
                         parts[[4L]], parts[[3L]], parts[[2L]], floor(parts[[1L]]))
         text[is.na(parts[[1L]])] <- NA_character_
+      } else if (inherits(x, c("Date", "POSIXct", "difftime", "hms"))) {
+        text <- temporal_text(x, indices)
+        if (is.null(text)) return(paste0("<", type, ">"))
       } else {
         value <- .subset(x, indices)
         if (inherits(x, "factor")) value <- .subset(attr(x, "levels", exact = TRUE), value)
-        if (inherits(x, "Date")) value <- as.Date.numeric(value, origin = "1970-01-01")
-        if (inherits(x, "POSIXct")) {
-          zone <- header_text(attr(x, "tzone", exact = TRUE), 100L)
-          value <- .POSIXct(value, if (is.null(zone)) "" else zone)
-        }
         text <- shorten(cell_text(value), if (detail) 80L else 40L)
         if (is.character(value)) text <- encodeString(text, quote = '"', na.encode = FALSE)
       }
@@ -2005,6 +2003,13 @@ local({
       value <- integer64_preview(x, 1L)
       return(if (is.na(value)) "NA" else value)
     }
+    temporal <- temporal_kind(x)
+    if (!is.null(temporal)) {
+      n <- object_length(x)
+      if (n != 1L) return(paste0(temporal, " [", n, "]"))
+      value <- temporal_text(x, 1L)
+      return(if (is.na(value)) "NA" else value)
+    }
     if (identical(kind, "list")) return(paste0("list [", object_length(x), "]"))
     if (!is.null(kind)) return(paste0(kind, " [", paste(drill_shape(x, kind), collapse = " × "), "]"))
     if (!is.object(x) && is.atomic(x) && is.null(attr(x, "dim", exact = TRUE))) {
@@ -2053,9 +2058,12 @@ local({
       cls <- attr(column, "class", exact = TRUE)
       category <- identical(cls, "factor") || identical(cls, c("ordered", "factor"))
       int64 <- integer64_column(column)
+      temporal <- temporal_kind(column)
       if (!nested && (isS4(column) || !is.atomic(column) || !is.null(attr(column, "dim", exact = TRUE)) ||
-          (!is.null(cls) && !category && !int64 && !identical(cls, "AsIs")))) stop("Unsupported nested column")
-      type <- if (int64) "integer64" else if (category) cls[[1L]] else typeof(column)
+          (!is.null(cls) && !category && !int64 && is.null(temporal) && !identical(cls, "AsIs")))) {
+        stop("Unsupported nested column")
+      }
+      type <- if (int64) "integer64" else if (category) cls[[1L]] else if (!is.null(temporal)) temporal else typeof(column)
       columns[[i]] <- list(name = drill_title(labels, j), type = type, nested = nested)
       if (nested) {
         text <- character(length(rows))
@@ -2070,6 +2078,8 @@ local({
       } else if (int64) {
         if (!isNamespaceLoaded("bit64")) stop("Load the bit64 package to inspect integer64 columns")
         text <- integer64_preview(column, rows)
+      } else if (!is.null(temporal)) {
+        text <- temporal_text(column, rows)
       } else if (category) {
         # Map factor codes directly, without dispatching as.character().
         levels <- attr(column, "levels", exact = TRUE)

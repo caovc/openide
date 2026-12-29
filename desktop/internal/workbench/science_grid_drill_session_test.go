@@ -20,6 +20,8 @@ func TestScienceGridDrillRSession(t *testing.T) {
     patients <- data.frame(group="A", id=c(3,1,2))
     visit <- data.frame(day=1:120, row.names=paste0("周",1:120))
     visit$observations <- I(lapply(1:120, function(n) matrix(c(n,n+1),nrow=1,dimnames=list(paste0("标本",n),NULL))))
+    visit$date <- as.Date("2024-01-01") + 0:119
+    visit$time <- as.POSIXct("2024-01-01",tz="UTC") + (0:119)*86400
     patients$visits <- I(list(list(),list(visit=visit, visit=data.frame(day=3:1)),list()))`})
 	h.settleChain()
 	req := datasession.Request{Op: "table", Name: "patients", SortColumn: 2, ColumnOffset: 1, ColumnLimit: 2,
@@ -59,6 +61,10 @@ func TestScienceGridDrillRSession(t *testing.T) {
 	data := settle("data.frame")
 	if data.Table.Offset != 50 || *data.Table.Rows[0][0] != "51" || g.drillRowTitle(data.Table, 0) != "51  周51" {
 		t.Fatal("child row 51 missing")
+	}
+	if len(data.Table.Columns) != 4 || data.Table.Columns[2].Type != "Date" || data.Table.Columns[3].Type != "POSIXct" ||
+		*data.Table.Rows[0][2] != "2024-02-20" || *data.Table.Rows[0][3] != "2024-02-20 00:00:00" {
+		t.Fatal("child row 51 changed calendar date or lost midnight")
 	}
 	g.drill.enter(datasession.DrillStep{Row: 51, Column: 2}, send)
 	leaf := settle("matrix")
