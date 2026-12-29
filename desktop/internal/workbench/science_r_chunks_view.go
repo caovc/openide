@@ -41,6 +41,36 @@ func (a *App) scienceRChunkHint(part, title string) string {
 	return title
 }
 
+// A report may run in the ordinary console or a paired console that is
+// currently parked. Neither a new chunk nor a replacement interpreter
+// should receive a press that began on the previous target.
+type scienceRChunkTarget struct {
+	document, revision, anchor, caret int
+	generation, trust, token          uint64
+	path                              string
+	mode                              rDocumentMode
+	active                            *datasession.Client
+	dedicated                         scienceSessionTarget
+}
+
+func scienceRChunkTargetFor(p *project, d *document) scienceRChunkTarget {
+	s := &p.science
+	target := scienceRChunkTarget{
+		document: d.id, revision: d.view.Revision(), path: d.path, mode: d.rSessionMode,
+		active: s.client, generation: s.rGeneration, trust: p.trust.revision,
+	}
+	target.anchor, target.caret = d.view.SelectionOffsets()
+	if d.rChunks != nil {
+		target.token = d.rChunks.token
+	}
+	if d.usesDedicatedR() {
+		if rec := s.rDocumentRecord(d); rec != nil {
+			target.dedicated = scienceSessionTarget{rec.rDocumentClient(s), rec.id}
+		}
+	}
+	return target
+}
+
 func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 	lang := a.language()
 	v := d.rChunks
@@ -56,20 +86,15 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 	ready := !d.view.IsComposing() && !a.closingProject && !p.trust.asking && !p.science.sasFlowView.locked()
 	rendering := v != nil && v.render != nil
 	canRun := ready && !a.scienceRDocumentBusy(p, d) && !rendering
+	target := scienceRChunkTargetFor(p, d)
 	// A split editor can show a file outside the focused group. Restore
 	// keyboard focus and verify the source selection after the click.
 	focus := func(action func()) {
-		anchor, caret := d.view.SelectionOffsets()
-		revision := d.view.Revision()
 		if !d.hit.IsZero() {
 			c.Canvas().RequestFocusOnce(d.hit)
 		}
 		c.After(func() {
-			if a.project != p || p.selectedDocument(d.group) != d || d.view == nil || d.view.Revision() != revision {
-				return
-			}
-			left, right := d.view.SelectionOffsets()
-			if left != anchor || right != caret {
+			if a.project != p || a.closingProject || p.selectedDocument(d.group) != d || d.view == nil || d.view.IsComposing() || scienceRChunkTargetFor(p, d) != target {
 				return
 			}
 			p.docs.group = d.group
@@ -88,8 +113,9 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 		action      func()
 	}
 	type menuState struct {
-		document, entries int
-		open              bool
+		target  scienceRChunkTarget
+		entries int
+		open    bool
 	}
 	var more []menuAction
 	button := func(part, label, hint string, icon gfx.Icon, showText, enabled bool, action func()) {
@@ -98,7 +124,8 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 			more = append(more, menuAction{part, label, icon, enabled, action})
 			return
 		}
-		b := ui.Button(c.Part(part), label).Small().Ghost().Icon(icon).Shrink(0).Disabled(!enabled).Tooltip(a.scienceRChunkHint(part, hint))
+		hit := actionTargetID(c, "report/"+part, target)
+		b := ui.Button(c.Part(part), label).Hit(hit, label).Small().Ghost().Icon(icon).Shrink(0).Disabled(!enabled).Tooltip(a.scienceRChunkHint(part, hint))
 		if !showText {
 			b = b.IconOnly().Size(24, 24)
 		} else {
@@ -123,8 +150,8 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 		// Never keep a menu open when switching sources or moving
 		// actions to another row index at a resize breakpoint.
 		state := ui.State[menuState](c, "chunk-more")
-		if state.document != d.id || state.entries != len(more) {
-			*state = menuState{document: d.id, entries: len(more)}
+		if state.target != target || state.entries != len(more) {
+			*state = menuState{target: target, entries: len(more)}
 		}
 		if len(more) > 0 {
 			title := i18n.Shared(lang, "desktop.science.chunk.more")
@@ -200,7 +227,10 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 			a.scienceRDocumentSessionPicker(c.Key("session"), p, d)
 			if v != nil && v.run != nil && v.ownsActive(p, d) && p.science.busy && p.science.interrupt != nil {
 				interrupt := p.science.interrupt
-				if a.runToolButton(c.Part("stop"), i18n.Shared(lang, "desktop.science.interrupt"), icons.Square, a.theme.Danger, p.science.interrupting) {
+				stop := i18n.Shared(lang, "desktop.science.interrupt")
+				hit := actionTargetID(c, "report-interrupt", interrupt)
+				if a.runToolIconWithHint(c.Part("stop"), hit, stop, stop, icons.Square, a.theme.Danger, false, p.science.interrupting,
+					gfx.HitOptions{Role: gfx.RoleButton, Disabled: p.science.interrupting}) {
 					c.After(func() { a.interruptScience(p, interrupt, surfaceButton) })
 				}
 			}
@@ -242,8 +272,14 @@ func (a *App) scienceRChunksBar(c ui.C, p *project, d *document) {
 					job := v.render
 					ui.Text(c, job.format.status(lang, true)).Color(a.colors.Subtle).
 						FontSize(a.theme.Metrics.FontSizeS).Grow(1).MinWidth(0).Ellipsis()
-					if a.runToolButton(c.Part("stop-render"), i18n.Shared(lang, "desktop.science.render.stop"), icons.Square, a.theme.Danger, job.stopped) {
+					stop := i18n.Shared(lang, "desktop.science.render.stop")
+					hit := actionTargetID(c, "report-stop-render", job)
+					if a.runToolIconWithHint(c.Part("stop-render"), hit, stop, stop, icons.Square, a.theme.Danger, false, job.stopped,
+						gfx.HitOptions{Role: gfx.RoleButton, Disabled: job.stopped}) {
 						c.After(func() {
+							if a.project != p || d.rChunks != v || v.render != job || job.stopped {
+								return
+							}
 							a.performed("science.render.stop", surfaceButton)
 							job.stop()
 						})
