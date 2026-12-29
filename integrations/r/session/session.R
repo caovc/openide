@@ -1660,7 +1660,12 @@ local({
       column <- unclass(column)
       as.character(column)
     } else if (inherits(column, "POSIXt")) {
-      format(column, "%Y-%m-%d %H:%M:%S", usetz = FALSE)
+      # POSIXct can keep the seasonal abbreviations from a POSIXlt source.
+      # Only the first tzone element is a zone argument for format.POSIXct.
+      zone <- attr(column, "tzone", exact = TRUE)
+      if (identical(temporal_kind(column), "POSIXct") && length(zone) == 3L) {
+        format(column, "%Y-%m-%d %H:%M:%S", tz = .subset2(zone, 1L), usetz = FALSE)
+      } else format(column, "%Y-%m-%d %H:%M:%S", usetz = FALSE)
     } else if (inherits(column, "hms")) {
       hms_text(column)
     } else if (is.double(column) && !is.object(column)) {
@@ -2727,12 +2732,11 @@ local({
       pattern <- 'base::format(value, "%Y-%m-%d %H:%M:%S"'
       if (length(zones) == 1L) {
         cases <- c(cases, paste0("    POSIXct = ", pattern, ", tz = ", r_quote(zones), ", usetz = FALSE),"))
-      } else if (is.null(session_zone)) {
-        cases <- c(cases, paste0("    POSIXct = ", pattern, ", usetz = FALSE),"))
       } else {
         cases <- c(cases, "    POSIXct = {",
           '      zone <- base::attr(value, "tzone", exact = TRUE)',
-          paste0("      if (base::is.null(zone) || !base::nzchar(zone)) zone <- ", r_quote(session_zone)),
+          '      if (base::length(zone) == 3L) zone <- base::.subset2(zone, 1L)',
+          if (!is.null(session_zone)) paste0("      if (base::is.null(zone) || !base::nzchar(zone)) zone <- ", r_quote(session_zone)),
           paste0("      ", pattern, ", tz = zone, usetz = FALSE)"), "    },")
       }
     }
@@ -2801,6 +2805,7 @@ local({
     zones <- session_zone <- NULL
     timestamp_zone <- function(j) {
       tz <- attr(.subset2(x, j), "tzone", exact = TRUE)
+      if (is.character(tz) && !is.object(tz) && !isS4(tz) && length(tz) == 3L) tz <- .subset2(tz, 1L)
       if (!is.null(tz) && (is.object(tz) || isS4(tz) || !is.character(tz) || length(tz) != 1L || is.na(tz))) {
         refuse_query("queryTimeZone", j)
       }

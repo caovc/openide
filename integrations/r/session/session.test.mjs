@@ -5696,6 +5696,41 @@ test("numeric and duration intervals validate offscreen bounds before returning 
   }
 });
 
+test("three-part POSIXct zones agree in the grid, value picker, filters and copied wide searches", t => {
+  const { run, project, env } = fixture(t, "", { env: { TZ: "UTC" } });
+  const setup = [
+    'stamp <- as.POSIXct("2024-03-10 06:59:59", tz="UTC") + c(0,1,NA_real_)',
+    'events <- data.frame(id=1:3, local=stamp, utc=stamp)',
+    'attr(events$local,"tzone") <- c("America/New_York","EST","EDT")',
+    'wide <- cbind(events, as.data.frame(matrix(0, nrow=3, ncol=6)))',
+    'ambient <- wide',
+    'attr(ambient$utc,"tzone") <- NULL',
+  ].join("\n");
+  const wall = "2024-03-10 03:00:00";
+  const conditions = { filters: [{ column: 2, op: "eq", value: wall }] };
+  const [ready, page, picker, filtered, ...requests] = run(
+    execute(setup),
+    { op: "table", name: "events" },
+    { op: "columnValues", name: "events", valueColumn: 2 },
+    { op: "table", name: "events", ...conditions },
+    { op: "queryCode", name: "events", ...conditions },
+    ...["events", "wide", "ambient"].map(name => ({ op: "queryCode", name, query: wall })),
+    { op: "queryCode", name: "ambient", query: "2024-03-10 07:00:00" },
+  );
+  for (const reply of [ready, page, picker, filtered, ...requests]) assert.ok(reply.ok, reply.error);
+  assert.equal(page.table.columns[1].timeZone, "America/New_York");
+  assert.deepEqual(page.table.rows.map(row => row[1]), ["2024-03-10 01:59:59", wall, null]);
+  assert.deepEqual(picker.values, ["2024-03-10 01:59:59", wall]);
+  assert.deepEqual(filtered.table.sourceRows, [2]);
+  const lines = requests.map(r => "stopifnot(identical(rownames(" + r.queryCode + "), '2'))");
+  const replay = spawnSync("Rscript", ["--vanilla", "-"], {
+    cwd: project, env: { ...env, TZ: "Asia/Shanghai" }, input: [setup, ...lines].join("\n"),
+    encoding: "utf8", timeout: 30000,
+  });
+  assert.ifError(replay.error);
+  assert.equal(replay.status, 0, replay.stderr);
+});
+
 test("wall-time metadata, guarded reads and value selection follow the R column time zone", t => {
   const { run } = fixture(t, "", { env: { TZ: "UTC" } });
   const source = { op: "table", name: "events" };
