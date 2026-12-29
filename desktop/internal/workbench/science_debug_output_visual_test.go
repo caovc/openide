@@ -27,7 +27,7 @@ observed <- score()
 	wait("synchronized R source", func() bool { return doc.sync.opened && a.canDebugCurrentRSession(p, doc) })
 	a.toggleBreakpointAt(p, doc.path, 3)
 	a.openBreakpointEdit(p, doc.path, 3)
-	d.breakpointEdit.logMessage = "metric {amount}"
+	d.breakpointEdit.logMessage.SetText("metric {amount}")
 	a.saveBreakpointEdit(p)
 	a.toggleBreakpointAt(p, doc.path, 4)
 	a.debugCurrentRSession(p, doc)

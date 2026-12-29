@@ -30,12 +30,36 @@ type debugBreakpoint struct {
 // debugBreakpointEdit is the open breakpoint editor: the breakpoint it edits and the
 // text the user is changing. The edit is applied only on Save.
 type debugBreakpointEdit struct {
+	newPoint     *debugRGutterPoint
 	open         bool
 	path         string
 	line         int64
-	condition    string
-	hitCondition string
-	logMessage   string
+	original     debugBreakpoint
+	condition    ui.Field
+	hitCondition ui.Field
+	logMessage   ui.Field
+}
+
+func (edit *debugBreakpointEdit) setFields(condition, hits, message string) {
+	edit.condition.SetText(condition)
+	edit.hitCondition.SetText(hits)
+	edit.logMessage.SetText(message)
+}
+
+// Keep the exact draft and its enabled state with the button press.
+// Tab and IME input can change any field before the pointer is released.
+type breakpointSaveTarget struct {
+	path    string
+	point   debugBreakpoint
+	enabled bool
+}
+
+func (edit *debugBreakpointEdit) target(a *App, p *project) breakpointSaveTarget {
+	return breakpointSaveTarget{
+		path: edit.path, enabled: edit.canSave(a, p),
+		point: debugBreakpoint{line: edit.line, condition: edit.condition.Text(),
+			hitCondition: edit.hitCondition.Text(), logMessage: edit.logMessage.Text()},
+	}
 }
 
 func (edit debugBreakpointEdit) usesArk(p *project) bool {
@@ -45,8 +69,8 @@ func (edit debugBreakpointEdit) usesArk(p *project) bool {
 
 // Ark treats an invalid counter as an unconditional stop and reports
 // the parse error on every hit. Other adapters can accept comparisons.
-func (edit debugBreakpointEdit) validHitCount(p *project) bool {
-	value := strings.TrimSpace(edit.hitCondition)
+func (edit *debugBreakpointEdit) validHitCount(p *project) bool {
+	value := strings.TrimSpace(edit.hitCondition.Text())
 	if value == "" || !edit.usesArk(p) {
 		return true
 	}
@@ -96,34 +120,41 @@ func (a *App) openBreakpointEdit(p *project, path string, line int64) {
 	}
 	current := lines[index]
 	p.debug.breakpointEdit = debugBreakpointEdit{
-		open:         true,
-		path:         path,
-		line:         line,
-		condition:    current.condition,
-		hitCondition: current.hitCondition,
-		logMessage:   current.logMessage,
+		open:     true,
+		path:     path,
+		line:     line,
+		original: current,
 	}
+	p.debug.breakpointEdit.setFields(current.condition, current.hitCondition, current.logMessage)
 }
 
 // saveBreakpointEdit stores the edited options and, with a session, sends the file's
 // breakpoints to the adapter again. A breakpoint removed while the editor was open is
 // left alone.
 func (a *App) saveBreakpointEdit(p *project) {
-	edit := p.debug.breakpointEdit
-	if !edit.validHitCount(p) {
+	edit := &p.debug.breakpointEdit
+	target := edit.target(a, p)
+	if !target.enabled {
 		return
 	}
-	p.debug.breakpointEdit = debugBreakpointEdit{}
-	lines := p.debug.breakpoints[edit.path]
-	index, found := breakpointIndex(lines, edit.line)
-	if !found {
-		return
+	point, path := target.point, target.path
+	point.condition = strings.TrimSpace(point.condition)
+	point.hitCondition = strings.TrimSpace(point.hitCondition)
+	point.logMessage = strings.TrimSpace(point.logMessage)
+	lines := p.debug.breakpoints[path]
+	index, _ := breakpointIndex(lines, point.line)
+	if edit.newPoint != nil {
+		if p.debug.breakpoints == nil {
+			p.debug.breakpoints = make(map[string][]debugBreakpoint)
+		}
+		p.debug.breakpoints[path] = slices.Insert(lines, index, point)
+	} else {
+		point.disabled = edit.original.disabled
+		lines[index] = point
 	}
-	lines[index].condition = strings.TrimSpace(edit.condition)
-	lines[index].hitCondition = strings.TrimSpace(edit.hitCondition)
-	lines[index].logMessage = strings.TrimSpace(edit.logMessage)
+	*edit = debugBreakpointEdit{}
 	if p.debug.activeSession() != nil {
-		a.sendDebugBreakpoints(p, edit.path)
+		a.sendDebugBreakpoints(p, path)
 	}
 }
 
@@ -157,6 +188,13 @@ func (a *App) debugBreakpointEditor(c ui.C, p *project) {
 	}
 	closed := ui.Modal(c, &open, title, spec, func() {
 		ui.Column(c.Part("breakpoint-editor")).FillWidth().Gap(10).Children(func() {
+			if edit.newPoint != nil {
+				hint, color := i18n.Shared(a.language(), "desktop.science.debug.addPointHint"), a.colors.Subtle
+				if !edit.newPoint.current(a, p) {
+					hint, color = i18n.Shared(a.language(), "desktop.science.debug.addPointChanged"), a.colors.Warning
+				}
+				ui.Wrap(c, hint).FillWidth().FontSize(a.theme.Metrics.FontSizeS).LineHeight(18).MinHeight(36).Color(color)
+			}
 			ui.TextField(c.Part("condition"), &edit.condition, t.Condition, t.ConditionPlaceholder).FillWidth()
 			ark, placeholder := edit.usesArk(p), t.HitConditionPlaceholder
 			if ark {
@@ -176,8 +214,14 @@ func (a *App) debugBreakpointEditor(c ui.C, p *project) {
 		if ui.Button(c, t.Cancel).Outline().Clicked() {
 			c.After(func() { p.debug.breakpointEdit = debugBreakpointEdit{} })
 		}
-		if ui.Button(c, t.Save).Disabled(!edit.validHitCount(p)).Clicked() {
-			c.After(func() { a.saveBreakpointEdit(p) })
+		target := edit.target(a, p)
+		hit := actionTargetID(c, "save-breakpoint", target)
+		if ui.Button(c, t.Save).Hit(hit, t.Save).Disabled(!target.enabled).Clicked() {
+			c.After(func() {
+				if a.project == p && target.enabled && edit.target(a, p) == target {
+					a.saveBreakpointEdit(p)
+				}
+			})
 		}
 	})
 	if closed || !open {

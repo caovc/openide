@@ -53,7 +53,7 @@ caller()
 	a.toggleBreakpointAt(p, doc.path, 5)
 	a.openBreakpointEdit(p, doc.path, 5)
 	edit := &d.breakpointEdit
-	edit.condition, edit.hitCondition, edit.logMessage = "i %% 2 == 0", "3", "iteration {i}"
+	edit.setFields("i %% 2 == 0", "3", "iteration {i}")
 	a.invalidator.Invalidate()
 	wait("the R hit count rule", func() bool { return h.showsWrapped(h.shared("desktop.science.debug.hitCountHint")) })
 	capture("openide-r-hit-count.png")

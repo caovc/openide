@@ -49,10 +49,7 @@ func (a *App) debugView(c ui.C, p *project) {
 			a.debugAttachForm(c)
 		}
 		a.debugRemotePrompt(c, p)
-		// The breakpoint editor is declared after the breakpoints dialog it opens from, so it
-		// stacks above that dialog.
 		a.debugBreakpointsDialog(c, p)
-		a.debugBreakpointEditor(c, p)
 		a.debugRTableDialog(c, p)
 		if d.rTimeoutID != "" {
 			ui.Column(c).FillWidth().Shrink(0).PadX(shellContentPad).PadY(6).Children(func() {

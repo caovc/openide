@@ -11,18 +11,19 @@ func TestDebugHitCountUsesArkSyntaxForR(t *testing.T) {
 	p := new(project)
 	edit := debugBreakpointEdit{path: "score.Rscript"}
 	for _, raw := range []string{"", " ", "0", "003", "+3", " 3 ", "4294967296", "18446744073709551615"} {
-		edit.hitCondition = raw
+		edit.hitCondition.SetText(raw)
 		if !edit.validHitCount(p) {
 			t.Errorf("rejected supported hit count %q", raw)
 		}
 	}
 	for _, raw := range []string{"-1", "==3", ">= 5", "2.5", "1e3", "x > 1", "+", "18446744073709551616"} {
-		edit.hitCondition = raw
+		edit.hitCondition.SetText(raw)
 		if edit.validHitCount(p) {
 			t.Errorf("accepted unsupported hit count %q", raw)
 		}
 	}
-	edit.path, edit.hitCondition = "score.go", ">= 5"
+	edit.path = "score.go"
+	edit.hitCondition.SetText(">= 5")
 	if !edit.validHitCount(p) {
 		t.Fatal("R syntax applied to a different source language")
 	}
@@ -50,17 +51,17 @@ func TestDebugHitCountEditorPreservesInvalidRInput(t *testing.T) {
 	a.toggleBreakpointAt(p, path, 4)
 	a.openBreakpointEdit(p, path, 4)
 	edit := &p.debug.breakpointEdit
-	edit.condition, edit.hitCondition, edit.logMessage = "i %% 2 == 0", ">= 3", "even {i}"
+	edit.setFields("i %% 2 == 0", ">= 3", "even {i}")
 	h.redraw()
 	save := a.text.Debug.Breakpoint.Save
 	if !h.pageHit(save).Disabled || !h.showsWrapped(h.shared("desktop.science.debug.hitCountInvalid")) {
 		t.Fatal("the editor did not explain the invalid R hit count")
 	}
 	a.saveBreakpointEdit(p)
-	if !edit.open || edit.hitCondition != ">= 3" || p.debug.breakpoints[path][0].condition != "" {
+	if !edit.open || edit.hitCondition.Text() != ">= 3" || p.debug.breakpoints[path][0].condition != "" {
 		t.Fatal("saving an invalid count closed the editor or changed the active breakpoint")
 	}
-	edit.hitCondition = " 3 "
+	edit.hitCondition.SetText(" 3 ")
 	h.redraw()
 	if h.pageHit(save).Disabled || !h.showsWrapped(h.shared("desktop.science.debug.hitCountHint")) {
 		t.Fatal("the corrected count did not restore Save and the R matching rule")

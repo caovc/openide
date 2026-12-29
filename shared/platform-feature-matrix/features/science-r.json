@@ -10,6 +10,9 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_gutter.go",
+      "desktop/internal/workbench/science_debug_gutter_test.go",
+      "desktop/internal/workbench/science_debug_gutter_visual_test.go",
       "desktop/internal/workbench/science_objects_vector_ark_test.go",
       "desktop/internal/workbench/science_r_chunks_view.go",
       "desktop/internal/workbench/science_r_chunks_reply.go",
@@ -294,6 +297,9 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_gutter.go",
+      "desktop/internal/workbench/science_debug_gutter_test.go",
+      "desktop/internal/workbench/science_debug_gutter_visual_test.go",
       "desktop/internal/workbench/science_objects_vector_ark_test.go",
       "desktop/internal/workbench/science_r_chunks_view.go",
       "desktop/internal/workbench/science_r_chunks_reply.go",
@@ -574,6 +580,9 @@
     "implementationStatus": "implemented",
     "verificationStatus": "pending",
     "evidence": [
+      "desktop/internal/workbench/science_debug_gutter.go",
+      "desktop/internal/workbench/science_debug_gutter_test.go",
+      "desktop/internal/workbench/science_debug_gutter_visual_test.go",
       "desktop/internal/workbench/science_objects_vector_ark_test.go",
       "desktop/internal/workbench/science_r_chunks_view.go",
       "desktop/internal/workbench/science_r_chunks_reply.go",

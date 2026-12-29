@@ -29,6 +29,7 @@ type gutterMenuPress struct {
 	inBlame bool
 	// menuShown says the menu the press opened has been painted.
 	menuShown bool
+	rPoint    *debugRGutterPoint
 }
 
 // gutterMenuPainted follows the editor menu of d in the paint that declared it: the gutter press
@@ -62,7 +63,7 @@ func (a *App) editorMenuItems(c ui.C, p *project, d *document) func(*ui.MenuItem
 			if press.inBlame {
 				a.blameGutterMenuItems(c, p, d, menu, press.line)
 			} else {
-				a.gutterMenuItems(c, p, d, menu, press.line)
+				a.gutterMenuItems(c, p, d, menu, press)
 			}
 			return
 		}
@@ -440,33 +441,52 @@ func (a *App) editorRunMenu(c ui.C, p *project, d *document, menu *ui.MenuItems,
 // gutterMenuItems declares the gutter's menu of the zero-based line of d: the line's
 // breakpoint, its Git change and the Git markers. A file that cannot have breakpoints shows
 // none, and a file outside the project's repository no Git items.
-func (a *App) gutterMenuItems(c ui.C, p *project, d *document, menu *ui.MenuItems, line int) {
+func (a *App) gutterMenuItems(c ui.C, p *project, d *document, menu *ui.MenuItems, press *gutterMenuPress) {
+	line := press.line
 	language := a.language()
 	path, at := d.path, int64(line+1)
 	if !p.standalone && !d.syntaxOnly() {
-		index, found := breakpointIndex(p.debug.breakpoints[path], at)
-		toggle := a.withCommandKeys(menu.Item(a.text.Commands.ToggleBreakpoint), "debug.toggleBreakpoint")
-		if toggle.Icon(fileicons.ForBreakpoint(true, true, false, a.colors.Dark)).Clicked() {
+		if !press.menuShown {
+			press.rPoint = debugRGutterAt(p, d, at)
+		}
+		target := press.rPoint
+		valid := target.current(a, p)
+		after := func(run func()) {
 			c.After(func() {
+				if target.current(a, p) {
+					run()
+				}
+			})
+		}
+		points := p.debug.breakpoints[path]
+		index, found := breakpointIndex(points, at)
+		disabled := found && points[index].disabled
+		if target != nil {
+			found, disabled = target.original.line > 0, target.original.disabled
+		}
+		toggle := a.withCommandKeys(menu.Item(a.text.Commands.ToggleBreakpoint), "debug.toggleBreakpoint")
+		if toggle.Icon(fileicons.ForBreakpoint(true, true, false, a.colors.Dark)).Disabled(!valid).Clicked() {
+			after(func() {
 				a.performed("debug.gutter.toggleBreakpoint", surfaceContextMenu)
 				a.toggleBreakpointAt(p, path, at)
 			})
 		}
 		if found {
-			disabled := p.debug.breakpoints[path][index].disabled
-			if menu.Item(a.text.Debug.Breakpoint.Edit).Clicked() {
-				c.After(func() { a.openBreakpointEdit(p, path, at) })
+			if menu.Item(a.text.Debug.Breakpoint.Edit).Disabled(!valid).Clicked() {
+				after(func() { a.openBreakpointEdit(p, path, at) })
 			}
 			label, action := i18n.Shared(language, "debugger.disableBreakpoint"), "debug.breakpoint.disable"
 			if disabled {
 				label, action = i18n.Shared(language, "debugger.enableBreakpoint"), "debug.breakpoint.enable"
 			}
-			if menu.Item(label).Clicked() {
-				c.After(func() {
+			if menu.Item(label).Disabled(!valid).Clicked() {
+				after(func() {
 					a.performed(action, surfaceContextMenu)
 					a.setBreakpointEnabled(p, path, at, disabled)
 				})
 			}
+		} else if target != nil {
+			a.addRGutterPoint(c, menu, p, target)
 		}
 	}
 	if !p.git.isRepository() {

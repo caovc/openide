@@ -464,6 +464,9 @@ func (a *App) overlays(c ui.C) {
 		a.treePromptDialog(c, p)
 		a.treeRemovalDialog(c, p)
 		a.scienceImportDialog(c, p)
+		// The gutter opens the editor without the Debug tool window.
+		// When opened from its breakpoint list, stack above the list.
+		a.debugBreakpointEditor(c.Part("breakpoint-dialog"), p)
 	}
 	a.newProjectModal(c)
 	// The update dialog shows on the welcome screen as on a project, over whatever is open.

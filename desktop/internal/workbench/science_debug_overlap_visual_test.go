@@ -29,7 +29,7 @@ observed <- score(8)
 	}
 	for _, point := range []debugBreakpoint{{line: 2, logMessage: "first={x}"}, {line: 4, logMessage: "second={x}"}} {
 		a.openBreakpointEdit(p, doc.path, point.line)
-		d.breakpointEdit.logMessage = point.logMessage
+		d.breakpointEdit.logMessage.SetText(point.logMessage)
 		a.saveBreakpointEdit(p)
 	}
 	a.debugCurrentRSession(p, doc)
