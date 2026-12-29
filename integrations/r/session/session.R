@@ -1794,8 +1794,10 @@ local({
       if (is.integer(labels) && length(labels) == 2L && is.na(labels[1L])) return(as.character(rows))
     }
     text <- as.character(.subset(labels, rows))
-    blank <- is.na(text) | !nzchar(text)
-    text[blank] <- as.character(rows[blank])
+    # Keep the source position in sourceRows only. A synthesized number
+    # here would be indistinguishable from a real label in Find and TSV.
+    # The string-vector protocol uses an empty slot for either absent name.
+    text[is.na(text)] <- ""
     unname(text)
   }
 

@@ -1892,8 +1892,9 @@ test("explicit row names follow original positions and variable.labels fills gap
   assert.deepEqual(partial.table.columns, [{ name: "dup", type: "character", ambiguous: true }]);
   assert.deepEqual(compact.table.rowNames, ["1", "2", "3"]);
   assert.equal(auto.table.rowNames, undefined);
-  assert.deepEqual(matrix.table.rowNames, ["1", "2", "row three"]);
-  assert.deepEqual(page.table.rowNames, ["2", "1"]);
+  assert.deepEqual(matrix.table.rowNames, ["", "", "row three"]);
+  assert.deepEqual(page.table.rowNames, ["", ""]);
+  assert.deepEqual(page.table.sourceRows, [2, 1]);
 });
 
 test("temporal previews read only ordinary storage without method dispatch", t => {
@@ -2142,7 +2143,7 @@ test("tableDrill keeps child row names separate from absolute positions", async 
     });
     const matrix = await drill(1, { columnOffset: 1, columnLimit: 1 });
     assert.equal(matrix.ok, true, matrix.error);
-    assert.deepEqual(matrix.drill.table.rowNames, ["x", "x", "3", "4", " ", "末行"]);
+    assert.deepEqual(matrix.drill.table.rowNames, ["x", "x", "", "", " ", "末行"]);
     assert.deepEqual(matrix.drill.table.rows[5], ["12"]);
     const frame = await drill(2, { offset: 2, limit: 2 });
     assert.deepEqual(frame.drill.table.rowNames, ["周3", "周4"]);

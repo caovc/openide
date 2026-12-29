@@ -123,10 +123,16 @@ func TestScienceGridCopySelectedRowNamesRSession(t *testing.T) {
 	h.open(t.TempDir())
 	a, p := h.app, h.app.project
 	t.Cleanup(func() { a.closeScience(p) })
-	a.sendScience(p, datasession.Request{Op: "execute", Code: "m <- matrix(1:7,ncol=1,dimnames=list(c('', ' ', '患者', '患者', NA_character_, '-4', '@demo'),NULL)); auto <- data.frame(id=1:2); compact <- data.frame(id=1:3,row.names=1:3); no_names <- matrix(1:3)"})
+	a.sendScience(p, datasession.Request{Op: "execute", Code: `
+		m <- matrix(1:7,ncol=1,dimnames=list(c('', ' ', '患者', '患者', NA_character_, '-4', '@demo'),NULL))
+		mixed <- matrix(1:5,ncol=1,dimnames=list(c('', '1', NA_character_, '3', '患者'),NULL))
+		auto <- data.frame(id=1:2)
+		compact <- data.frame(id=1:3,row.names=1:3)
+		no_names <- matrix(1:3)`})
 	h.settleChain()
 	for _, tc := range []struct{ name, want string }{
-		{"m", "'@demo\n-4\n5\n患者\n患者\n\" \"\n1"},
+		{"m", "'@demo\n-4\n\"\"\n患者\n患者\n\" \"\n\"\""},
+		{"mixed", "患者\n3\n\"\"\n1\n\"\""},
 		{"auto", ""}, {"compact", "3\n2\n1"}, {"no_names", ""},
 	} {
 		a.sendScience(p, datasession.Request{Op: "table", Name: tc.name, Limit: 10, ColumnLimit: 1, SortColumn: 1, Descending: true})
@@ -141,6 +147,24 @@ func TestScienceGridCopySelectedRowNamesRSession(t *testing.T) {
 		got, err := g.selectedRowNamesTSV()
 		if got != tc.want || (err == nil) != (tc.want != "") {
 			t.Fatalf("%s labels %q err=%v", tc.name, got, err)
+		}
+		if tc.name == "mixed" {
+			if !slices.Equal(g.page.SourceRows, []int{5, 4, 3, 2, 1}) || g.rowTitle(4) != "5" {
+				t.Fatal("missing label changed the source or view position")
+			}
+			g.toggleFind()
+			g.find.options.rowNames = true
+			for _, check := range []struct {
+				text string
+				row  int
+			}{{"1", 3}, {"3", 1}} {
+				g.find.field.SetText(check.text)
+				g.updateFind()
+				if g.find.total != 1 || g.currentRow() != check.row {
+					t.Fatalf("matched a generated position for label %q", check.text)
+				}
+			}
+			g.toggleFind()
 		}
 	}
 }
