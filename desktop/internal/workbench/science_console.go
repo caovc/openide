@@ -14,6 +14,7 @@ import (
 
 type scienceConsoleSuggestions struct {
 	frameCurrent      func() bool
+	members           *debugConsoleMembers
 	ark               *scienceConsoleArk
 	open, acceptEnter bool
 	list              ui.ListState
@@ -48,6 +49,10 @@ type consoleSignature struct {
 }
 
 func (m *scienceConsoleSuggestions) close() {
+	if request := m.members; request != nil {
+		m.members = nil
+		request.cancel()
+	}
 	if m.ark != nil {
 		m.ark.cancel()
 		m.ark = nil
@@ -236,7 +241,7 @@ func (s *scienceState) consoleTab(a *App) bool {
 		return false
 	}
 	a.refreshScienceSuggestions(s, true)
-	return m.open || m.ark != nil
+	return m.open || m.ark != nil || m.members != nil
 }
 
 func scienceCompletionPrefix(editor *text.Editor) bool {
@@ -254,7 +259,7 @@ func (s *scienceState) suggestionEnter(a *App) bool {
 		a.pickConsoleSuggestion(s, m.selectedSuggestion())
 		return true
 	}
-	return m.ark != nil && m.ark.manual && m.matches(v.editor)
+	return (m.ark != nil && m.ark.manual || m.members != nil) && m.matches(v.editor)
 }
 
 func (a *App) pickConsoleSuggestion(s *scienceState, index int) {
@@ -555,7 +560,7 @@ func (a *App) scienceConsoleKey(event gfx.KeyEvent) gfx.EventResult {
 	case event.Modifiers == primaryModifier() && strings.EqualFold(event.Text, "p") && !h.open &&
 		v.editor.Selection().Start == v.editor.Selection().End && a.consoleArkService(p) != nil:
 		a.requestConsoleSignature(&p.science, "")
-	case (m.open || m.ark != nil || m.signature.shown || m.signature.pending != nil) && event.Modifiers == 0 && event.Key == gfx.KeyEscape:
+	case (m.open || m.ark != nil || m.members != nil || m.signature.shown || m.signature.pending != nil) && event.Modifiers == 0 && event.Key == gfx.KeyEscape:
 		m.close()
 	case event.Modifiers == 0 && event.Key == gfx.KeyTab && p.science.consoleTab(a):
 	case event.Modifiers == 0 && event.Key == gfx.KeyEnter && p.science.suggestionEnter(a):

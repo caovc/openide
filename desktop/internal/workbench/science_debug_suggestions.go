@@ -24,7 +24,7 @@ func (a *App) bindConsoleDebugFrame(p *project) {
 		return
 	}
 	m := &s.panels.suggestions
-	if !m.open && m.ark == nil && m.signature.pending == nil {
+	if !m.open && m.ark == nil && m.members == nil && m.signature.pending == nil {
 		return
 	}
 	current := a.debugVariableActionGuard(p, d.vars.frame != 0)
@@ -40,11 +40,34 @@ func (a *App) suggestDebugConsole(p *project, explicit bool) {
 		m.close()
 		return
 	}
-	// Only the loaded DAP tree and static R vocabulary. In particular a
-	// global data frame of the same name must not supply the caller's columns.
-	m.suggestFrom(&integrations.R, p.science.panels.editor, explicit, integrations.ConsoleScope{
-		Variables: d.localNames, Fields: d.localFields,
+	editor := p.science.panels.editor
+	if explicit && m.members != nil && m.members.generation == m.inputGen && m.matches(editor) {
+		return
+	}
+	// Resolve only exact names in the selected caller. Capture the
+	// parsed receiver here but never ask the interpreter while typing.
+	var receiver []string
+	m.suggestFrom(&integrations.R, editor, explicit, integrations.ConsoleScope{
+		Variables: d.localNames, Fields: func(path []string) integrations.ConsoleNames {
+			names := d.localFields(path)
+			if names == nil {
+				names = d.cachedConsoleMembers(path)
+			}
+			if names == nil && explicit && d.vars.frame > 0 {
+				receiver = path
+			}
+			return names
+		},
 	})
+	if len(receiver) > 0 && !m.open {
+		a.requestDebugConsoleMembers(p, receiver)
+		return
+	}
+	a.showDebugConsoleSuggestions(p)
+}
+
+func (a *App) showDebugConsoleSuggestions(p *project) {
+	m, d := &p.science.panels.suggestions, &p.debug
 	if !m.open {
 		return
 	}

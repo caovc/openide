@@ -60,7 +60,7 @@ func (a *App) scienceSuggestions(c ui.C, s *scienceState, field ui.Box) {
 		return
 	}
 	a.scienceConsoleSignature(c, s, field)
-	if !m.open && m.ark == nil {
+	if !m.open && m.ark == nil && m.members == nil {
 		return
 	}
 	// A click on the completion button first focuses that button. The

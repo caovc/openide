@@ -88,13 +88,14 @@ type debugVariableEdit struct {
 // debugVariables is the Variables section of the Debug tool window.
 type debugVariables struct {
 	// frame is the selected index into debugState.frames.
-	frame      int
-	table      *debugRTable
-	scopes     []*debugVarNode
-	evaluation *debugVarNode
-	loading    bool
-	failure    string
-	watchRoots []*debugVarNode
+	frame       int
+	memberNames *debugMemberSnapshot
+	table       *debugRTable
+	scopes      []*debugVarNode
+	evaluation  *debugVarNode
+	loading     bool
+	failure     string
+	watchRoots  []*debugVarNode
 	// One deferred read for this frame, while another REPL input or a
 	// requested resume is outstanding. reset drops it with the selection.
 	refreshLocals func()
