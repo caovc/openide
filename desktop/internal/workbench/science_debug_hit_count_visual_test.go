@@ -94,3 +94,54 @@ caller()
 	wait("the console log", func() bool { return h.shows("iteration 8") })
 	capture("openide-r-log-points.png")
 }
+
+func TestVisualScienceDebugRBreakpointAfterLoad(t *testing.T) {
+	h, window, wait := scienceDebugConsoleHarness(t)
+	a, p := h.app, h.app.project
+	d := &p.debug
+	doc := openAgentContextFile(t, h, "score.R", "score <- function(x) {\n  a <- 1\n  b <- 2\n  z <- x + a + b\n  print(z)\n}\nscore(8)\n")
+	wait("the editor and Ark debugger", func() bool { return doc.sync.opened && a.canDebugCurrentRSession(p, doc) })
+	a.toggleBreakpointAt(p, doc.path, 2)
+	a.debugCurrentRSession(p, doc)
+	wait("the first bound statement", func() bool {
+		return d.currentRFrame() && !d.busyRLocals() && debugExecutionLine(d, doc.path) == 1 && d.activeSession().bindings.reports[doc.path][2].Verified
+	})
+	s := d.activeSession()
+	a.toggleBreakpointAt(p, doc.path, 5)
+	wait("the adapter's late breakpoint reply", func() bool {
+		return s.bindings.reports[doc.path][5].RequestedLine != nil
+	})
+	// A later Ark may activate the newly installed point immediately.
+	// Never suggest rerunning a line it has already verified.
+	want := h.shared("desktop.science.debug.breakpointAfterLoad")
+	if s.bindings.reports[doc.path][5].Verified {
+		want = h.shared("desktop.debug.breakpoint.verified")
+	}
+	p.panels.breakpointsOpen = true
+	a.invalidator.Invalidate()
+	wait("the binding status in the breakpoint dialog", func() bool {
+		hit, ok := h.findPageHit("score.R:5")
+		return ok && strings.Contains(hit.Hint, want)
+	})
+	if text := a.debugBreakpointHover(p, doc, 4); text != want || !d.currentRFrame() || d.activeSession() != s {
+		t.Fatalf("a late binding changed the session or lost its guidance: %q", text)
+	}
+	if dir := os.Getenv("LITHE_VISUAL_OUTPUT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := window.Screenshot(filepath.Join(dir, "openide-r-late-breakpoint.png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.panels.breakpointsOpen = false
+	a.continueDebug(p)
+	wait("script exit or the new breakpoint", func() bool {
+		return d.activeSession() == nil || d.currentRFrame() && debugExecutionLine(d, doc.path) == 4
+	})
+	if d.activeSession() != nil {
+		a.continueDebug(p)
+		wait("script exit", func() bool { return d.activeSession() == nil })
+	}
+	wait("the original console", func() bool { return !p.science.busy && p.science.debugging == nil })
+}

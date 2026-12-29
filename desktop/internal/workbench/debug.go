@@ -1069,6 +1069,7 @@ func (a *App) sendSessionBreakpoints(p *project, session *debugSession, path str
 	if session == nil || session.stopped.Load() {
 		return
 	}
+	session.replacingRBreakpoints(&p.debug, path)
 	delete(session.bindings.reports, path)
 	delete(session.bindings.rGroups, path)
 	delete(session.bindings.inlineBrace, path)

@@ -18,9 +18,10 @@ import (
 // Only the UI thread reads these. The requested positions belong to the
 // project, while each adapter can bind them to different executable lines.
 type debugBreakpointStatus struct {
-	reports map[string]map[int64]core.DebugBreakpoint
-	rGroups map[string]map[int64]*debugRPointGroup
-	scripts map[string]debugScriptVersion
+	reports   map[string]map[int64]core.DebugBreakpoint
+	rGroups   map[string]map[int64]*debugRPointGroup
+	scripts   map[string]debugScriptVersion
+	replacedR map[string]bool
 	// Presence means the console already showed guidance for this
 	// refusal. The value says whether it still fits the reported line.
 	inlineBrace map[string]map[int64]bool
@@ -207,6 +208,48 @@ func (p *project) debugBreakpointFile(path string, counts map[string]int) string
 	return path
 }
 
+// Ark can leave new breakpoints unverified in code already loaded by
+// source(), even on a later call to the same function. Remember evidence
+// of a load when replacing the file's points, before discarding the old
+// reports. Do not ascribe this to merely opening a source tab at startup.
+func (s *debugSession) replacingRBreakpoints(d *debugState, path string) {
+	if s.adapterID != integrations.R.DebugAdapterID {
+		return
+	}
+	if len(d.breakpoints[path]) == 0 {
+		delete(s.bindings.replacedR, path)
+		return
+	}
+	if s.bindings.replacedR[path] {
+		return
+	}
+	frames := s.view.frames
+	if d.activeSession() == s {
+		frames = d.frames
+	}
+	loaded := false
+	for _, frame := range frames {
+		if frame.SourcePath == path && frame.SourceReference == nil {
+			loaded = true
+			break
+		}
+	}
+	if !loaded {
+		for _, point := range s.bindings.reports[path] {
+			if point.Verified {
+				loaded = true
+				break
+			}
+		}
+	}
+	if loaded {
+		if s.bindings.replacedR == nil {
+			s.bindings.replacedR = make(map[string]bool)
+		}
+		s.bindings.replacedR[path] = true
+	}
+}
+
 // Core associates each asynchronous adapter report with its source request.
 // Ignore unrelated kinds of breakpoint and lines the user has since removed.
 // Report whether the refusal needs its line-specific guidance checked.
@@ -348,6 +391,9 @@ func (a *App) breakpointStatus(p *project, path string, point debugBreakpoint) (
 	case editorview.BreakpointPending:
 		if s.adapterID == integrations.R.DebugAdapterID && scienceDebugURIName(path) != path {
 			return i18n.Shared(lang, "desktop.science.debug.pathPending"), a.colors.Warning
+		}
+		if s.adapterID == integrations.R.DebugAdapterID && b.RequestedLine != nil && s.bindings.replacedR[path] {
+			return i18n.Shared(lang, "desktop.science.debug.breakpointAfterLoad"), a.colors.Warning
 		}
 		return i18n.Shared(lang, "desktop.debug.breakpoint.pending"), a.colors.Subtle
 	}

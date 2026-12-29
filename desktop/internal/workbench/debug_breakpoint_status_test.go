@@ -250,3 +250,58 @@ func TestDebugBreakpointStatusBelongsToReportingSession(t *testing.T) {
 		t.Fatal("a report received while muted changed the active binding")
 	}
 }
+
+func TestDebugRBreakpointAddedAfterLoad(t *testing.T) {
+	h, p, _ := deferredDebugInspections(t)
+	a, d := h.app, &p.debug
+	debugLocalFixture(d)
+	s := d.activeSession()
+	doc := openDebugRLocalScript(t, h, "score.R", "x <- 1\ny <- x+1\nprint(y)\n")
+	s.captureDebugScripts(p)
+	point := debugBreakpoint{line: 3}
+	d.breakpoints = map[string][]debugBreakpoint{doc.path: {point}}
+	check := func(want string) {
+		t.Helper()
+		if got, _ := a.breakpointStatus(p, doc.path, point); got != want {
+			t.Fatalf("pending breakpoint: %q, expected %q", got, want)
+		}
+	}
+	report := core.DebugBreakpoint{SourcePath: doc.path, RequestedLine: &point.line, Line: &point.line}
+	s.reportBreakpoint(p, &report)
+	pending := h.shared("desktop.debug.breakpoint.pending")
+	check(pending)
+	s.replacingRBreakpoints(d, doc.path)
+	check(pending)
+	d.frames[1].SourcePath = doc.path
+	s.replacingRBreakpoints(d, doc.path)
+	late := h.shared("desktop.science.debug.breakpointAfterLoad")
+	check(late)
+	if text := a.debugBreakpointHover(p, doc, 2); text != late {
+		t.Fatalf("missing gutter guidance: %q", text)
+	}
+	report.Message = "cannot bind"
+	s.reportBreakpoint(p, &report)
+	check(report.Message)
+	report.Message, report.Verified = "", true
+	s.reportBreakpoint(p, &report)
+	check(h.shared("desktop.debug.breakpoint.verified"))
+	// While the file is no longer the selected frame, a prior verification
+	// still establishes that Ark already loaded this source.
+	d.frames = nil
+	delete(s.bindings.replacedR, doc.path)
+	s.replacingRBreakpoints(d, doc.path)
+	report.Verified = false
+	s.reportBreakpoint(p, &report)
+	check(late)
+	d.muted = true
+	check("")
+	d.muted = false
+	s.adapterID = "other"
+	check(pending)
+	debugLocalFixture(d)
+	delete(d.breakpoints, doc.path)
+	s.replacingRBreakpoints(d, doc.path)
+	if s.bindings.replacedR[doc.path] {
+		t.Fatal("retained a path after its last breakpoint was removed")
+	}
+}
