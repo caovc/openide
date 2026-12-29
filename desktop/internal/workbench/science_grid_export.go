@@ -232,6 +232,38 @@ func (a *App) gridCopyNamesMenu(menu *ui.MenuItems, g *scienceGrid) {
 		Description(i18n.Shared(g.language, "desktop.science.grid.copyNamesHint")).Disabled(disabled).Clicked() && !disabled {
 		a.copyGridText(g.selectedFields().clipboardTSV(true, true))
 	}
+	a.gridSelectedNamesMenu(menu, g)
+}
+
+func (a *App) gridSelectedNamesMenu(menu *ui.MenuItems, g *scienceGrid) {
+	if g.page == nil || len(g.page.RowNames) == 0 || g.transpose.on || g.slice.on || g.listDrill.on {
+		return
+	}
+	disabled := !g.canCopySelectedRowNames()
+	if menu.Item(i18n.Shared(g.language, "desktop.science.grid.context.copyRowNames")).Icon(icons.Tag).
+		Description(i18n.Shared(g.language, "desktop.science.grid.context.copyRowNamesHint")).Disabled(disabled).Clicked() && !disabled {
+		a.copyGridText(g.selectedRowNamesTSV())
+	}
+}
+
+func (g *scienceGrid) canCopySelectedRowNames() bool {
+	return !g.stale && g.page != nil && !g.page.Stale && len(g.page.RowNames) == len(g.page.Rows) && g.selected.Len() > 0 && !g.transpose.on && !g.slice.on && !g.listDrill.on
+}
+
+func (g *scienceGrid) selectedRowNamesTSV() (string, error) {
+	if !g.canCopySelectedRowNames() {
+		return "", errScienceResultChanged
+	}
+	selection := g.selection()
+	if len(selection.rows) != g.selected.Len() {
+		return "", errScienceResultChanged
+	}
+	// Use the usual spreadsheet safeguards and quoting, but include only
+	// the metadata prefix. Empty data ranges at the end also work for a
+	// zero-column matrix, where both endpoints are zero.
+	selection.first, selection.end = len(g.page.Columns), len(g.page.Columns)
+	selection.includeRowNames = true
+	return selection.clipboardTSV(false, true)
 }
 
 // Use the same guarded native write as other workbench exports, distinguishing

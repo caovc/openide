@@ -32,6 +32,14 @@ func (g *scienceGrid) selectGridRow(row int) {
 	g.focusColumn(0, false)
 }
 
+// Keep a disjoint row selection when opening a menu from one of its
+// labels. A rectangle of cells does not own its row labels.
+func (g *scienceGrid) selectContextRow(row int) {
+	if g.cells.anchorColumn != 0 || !g.selected.Has(row) || g.selected.Len() < 2 {
+		g.selectGridRow(row)
+	}
+}
+
 // A secondary press outside the selection picks the new cell. Inside a
 // rectangle, keep the selection for Copy Selection and separately remember
 // the exact cell under the pointer for the single-value operations.
@@ -51,7 +59,7 @@ func (g *scienceGrid) gridContextAt(c ui.C, controls gridControls) *gridContext 
 				return nil
 			}
 			if i == 0 {
-				g.selectGridRow(local)
+				g.selectContextRow(local)
 			} else if !g.selected.Has(local) || !g.columnSelected(i) {
 				g.startCells(local, i, false)
 			}
@@ -72,7 +80,7 @@ func (g *scienceGrid) gridContextAt(c ui.C, controls gridControls) *gridContext 
 			if e.X >= g.body.X+g.columns[0].Width {
 				return nil // the unused area to the right of the final column
 			}
-			g.selectGridRow(source)
+			g.selectContextRow(source)
 		} else if !g.selected.Has(source) || !g.columnSelected(column) {
 			g.startCells(source, column, false)
 		}
@@ -261,6 +269,9 @@ func (a *App) gridRowMenu(c ui.C, menu *ui.MenuItems, g *scienceGrid, row int) {
 	}
 	if name := g.rowName(row); name != "" && menu.Item(i18n.Shared(lang, "desktop.science.grid.context.copyRowName")).Icon(icons.Tag).Clicked() {
 		a.copyMenuText(name)
+	}
+	if g.selected.Len() > 1 && g.selected.Has(row) {
+		a.gridSelectedNamesMenu(menu, g)
 	}
 	menu.Separator()
 	if menu.Item(i18n.Shared(lang, "desktop.science.grid.context.selectRow")).Icon(icons.SquareDashedMousePointer).Clicked() {

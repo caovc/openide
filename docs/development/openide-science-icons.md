@@ -225,6 +225,7 @@ icon_examples <- list(
 | GRID-34 | 粘贴取值 | `ListPlus` | 向列筛选清单批量添加值。合并前核对新增数和重复数，按当前列类型校验。 |
 | GRID-35 | 导出切片 | `Download` | 将已应用的切片按当前行列顺序预览并保存为 CSV 或 TSV。 |
 | GRID-36 | 仅查找行名 | `Tag` | 在已加载范围内查找行名，跳过数据单元格。高亮表示只查行名。 |
+| GRID-37 | 复制所选行名 | `Tag` | 将所选行的名称按表中顺序复制为一列，保留重复项。 |
 
 [标签](../../desktop/internal/workbench/tabstrip.go) · [工具栏与分页](../../desktop/internal/workbench/science_grid_view.go) · [表头](../../desktop/internal/workbench/science_grid_paint.go) · [条件编辑](../../desktop/internal/workbench/science_query_view.go) · [列概览](../../desktop/internal/workbench/science_grid_overview.go) · [记录详情](../../desktop/internal/workbench/science_grid_detail.go) · [菜单和导出](../../desktop/internal/workbench/science_grid_export.go)
 

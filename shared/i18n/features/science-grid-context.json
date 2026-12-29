@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "messages": [
     {
+      "id": "desktop.science.grid.context.copyRowNames",
+      "description": "Copy selected row names",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.grid.context.copyRowNamesHint",
+      "description": "One column, no header. Keep duplicates and protect formula text.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
       "id": "desktop.science.grid.context.only",
       "description": "Show only this value…",
       "platforms": [
@@ -172,6 +186,8 @@
   ],
   "locales": {
     "en-US": {
+      "desktop.science.grid.context.copyRowNames": "Copy selected row names",
+      "desktop.science.grid.context.copyRowNamesHint": "One column, no header. Keep duplicates and protect formula text.",
       "desktop.science.grid.context.only": "Show only this value…",
       "desktop.science.grid.context.exclude": "Exclude this value…",
       "desktop.science.grid.context.missing": "Show only missing values…",
@@ -197,6 +213,8 @@
       "desktop.science.grid.context.restoreColumns": "Restore original order"
     },
     "zh-CN": {
+      "desktop.science.grid.context.copyRowNames": "复制所选行名",
+      "desktop.science.grid.context.copyRowNamesHint": "按当前顺序复制为一列，保留重名并防护公式文本，不含表头。",
       "desktop.science.grid.context.only": "只看此值…",
       "desktop.science.grid.context.exclude": "排除此值…",
       "desktop.science.grid.context.missing": "只看缺失值…",
