@@ -97,7 +97,13 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 				button.Children(func() { ui.Icon(c, icons.Tag).Size(14, 14) })
 			}
 			label := i18n.Shared(lang, "desktop.science.grid.find.startOnly")
-			width := float32(max(26, len(f.startMark)*8+8))
+			// Row names have no column restriction. Leave the shortcut and its
+			// tooltip available without showing a competing column number.
+			showMark := !f.options.rowNames && f.startMark != ""
+			width := float32(26)
+			if showMark {
+				width = max(width, float32(len(f.startMark)*8+8))
+			}
 			button := ui.Toggle(c.Part("start-column"), &f.options.columnOnly, label).Small().Size(width, shellHideSize).Shrink(0).Pad(0).Tooltip(f.startHint).Disabled(f.startColumn == 0 && f.outside == nil)
 			if button.Changed() {
 				f.options.rowNames = false
@@ -107,7 +113,7 @@ func (a *App) scienceGridFindBar(c ui.C, g *scienceGrid) {
 				button = button.Background(a.colors.Selection).Border(1, a.colors.Accent)
 			}
 			button.Children(func() {
-				if f.startColumn == 0 && f.outside == nil {
+				if !showMark {
 					ui.Icon(c, icons.Columns2).Size(14, 14)
 				} else {
 					caption := ui.Text(c, f.startMark).Mono().FontSize(a.theme.Metrics.FontSizeS)

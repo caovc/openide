@@ -68,6 +68,21 @@ func TestScienceGridFindRowNames(t *testing.T) {
 			if !g.find.key.rowNames || g.find.key.columnOnly || !gridScrollHit(t, d, toggle).Checked || g.find.total != 3 || g.currentRow() != 0 || g.active != 0 || !strings.Contains(g.find.location, "患者-甲") {
 				t.Fatalf("wrong label scope %d %q", g.find.total, g.find.location)
 			}
+			start := i18n.Shared(lang, "desktop.science.grid.find.startOnly")
+			if hit := gridScrollHit(t, d, start); hit.Checked || hit.Disabled || !strings.Contains(hit.Hint, "33") || !strings.Contains(hit.Hint, "region") {
+				t.Fatalf("missing shortcut to starting column: %+v", hit)
+			}
+			markVisible := func() bool {
+				for _, text := range d.Snapshot().Texts {
+					if text.Value == "#33" {
+						return true
+					}
+				}
+				return false
+			}
+			if markVisible() {
+				t.Fatal("showed a column number as a row name scope")
+			}
 			if found, current := g.findHit(0, 0); !found || !current {
 				t.Fatal("active label not highlighted")
 			}
@@ -83,7 +98,7 @@ func TestScienceGridFindRowNames(t *testing.T) {
 			}
 			click("desktop.science.grid.find.startOnly")
 			awaitGridFind(t, d, g)
-			if g.find.key.rowNames || !g.find.key.columnOnly || g.find.total != 1 || g.active != 3 {
+			if g.find.key.rowNames || !g.find.key.columnOnly || g.find.total != 1 || g.active != 3 || !markVisible() {
 				t.Fatal("did not switch to the original field")
 			}
 			analysisClick(t, d, toggle)
