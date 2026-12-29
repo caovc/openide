@@ -71,7 +71,7 @@ func (a *App) queryPastePage(c ui.C, v *scienceQueryValues, column string, col d
 			ui.Paragraph(c, hint, 4).FillWidth().Shrink(0).Color(a.colors.Subtle).EllipsisTooltip(true)
 			label := i18n.Shared(lang, "desktop.scienceQuery.paste.input")
 			ui.TextArea(c.Part("values"), &p.input, label, label).FillWidth().Grow(1).MinHeight(0).AutoFocus()
-			ui.Checkbox(c.Part("literal"), &p.literal, i18n.Shared(lang, "desktop.scienceQuery.paste.literal"))
+			ui.Checkbox(c.Part("literal"), &p.literal, i18n.Shared(lang, "desktop.scienceQuery.paste.literal")).Changed()
 			p.check(lang, col, sas, v.selected)
 			status, color := p.result.status(lang, len(v.selected)), a.colors.Subtle
 			if p.result.issue != queryPasteOK {
@@ -83,8 +83,16 @@ func (a *App) queryPastePage(c ui.C, v *scienceQueryValues, column string, col d
 	}, func() {
 		ui.Spacer(c)
 		cancel = ui.Button(c.Part("cancel"), i18n.Shared(lang, "ui.cancel")).Outline().Clicked()
-		add = ui.Button(c.Part("add"), i18n.Shared(lang, "desktop.scienceQuery.paste.add")).
-			Disabled(p.input.GetEditor().CompositionActive() || p.result.issue != queryPasteOK || len(p.result.additions) == 0).Clicked()
+		// Focus can return to the input while Add is held. Only accept a
+		// release on the same committed preview, including its quoting mode.
+		enabled := !p.input.GetEditor().CompositionActive() && p.result.issue == queryPasteOK && len(p.result.additions) > 0
+		hit := actionTargetID(c, "paste-add", struct {
+			draft            *queryPasteDraft
+			text             string
+			literal, enabled bool
+		}{p, p.checked, p.checkedLiteral, enabled})
+		label := i18n.Shared(lang, "desktop.scienceQuery.paste.add")
+		add = ui.Button(c.Part("add"), label).Hit(hit, label).Disabled(!enabled).Clicked()
 	})
 	switch {
 	case !p.open || cancel:

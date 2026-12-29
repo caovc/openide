@@ -222,6 +222,79 @@ func TestScienceQueryPasteIME(t *testing.T) {
 	}
 }
 
+func TestScienceQueryPasteHeldAdd(t *testing.T) {
+	for _, mode := range []string{"typed", "ime", "literal"} {
+		t.Run(mode, func(t *testing.T) {
+			const lang = i18n.Chinese
+			f := queryValuesFlow(lang, false)
+			g := &f.tab.grid
+			g.openQueryValues(0)
+			req, _ := g.queryValuesRequest()
+			d := f.driver(t)
+			answerQueryValues(t, f, d, req, datasession.Response{OK: true, Values: []string{"A", "B"}})
+			v := g.values
+			input := i18n.Shared(lang, "desktop.scienceQuery.paste.input")
+			analysisClick(t, d, i18n.Shared(lang, "desktop.scienceQuery.paste.title"))
+			analysisClick(t, d, input)
+			queryPasteClipboard(t, d, "001")
+			add := i18n.Shared(lang, "desktop.scienceQuery.paste.add")
+			before := gridScrollHit(t, d, add)
+			x, y := before.Bounds.X+before.Bounds.Width/2, before.Bounds.Y+before.Bounds.Height/2
+			if err := d.Press(x, y, gfx.PointerButtonPrimary); err != nil {
+				t.Fatal(err)
+			}
+			analysisPaint(t, d)
+			target := input
+			if mode == "literal" {
+				target = i18n.Shared(lang, "desktop.scienceQuery.paste.literal")
+			}
+			id := gridScrollHit(t, d, target).ID
+			for i := 0; i < 6 && d.Snapshot().Focused != id; i++ {
+				if err := d.Key(gfx.KeyTab, 0); err != nil {
+					t.Fatal(err)
+				}
+				analysisPaint(t, d)
+			}
+			if d.Snapshot().Focused != id {
+				t.Fatal("could not return to draft while Add was held")
+			}
+			want := "001"
+			if mode == "literal" {
+				if err := d.Key(gfx.KeySpace, 0); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if mode == "ime" {
+					if err := d.Compose("shang"); err != nil {
+						t.Fatal(err)
+					}
+					analysisPaint(t, d)
+				}
+				if err := d.Type("上海"); err != nil {
+					t.Fatal(err)
+				}
+				want += "上海"
+			}
+			analysisPaint(t, d)
+			if after := gridScrollHit(t, d, add); before.Disabled || after.Disabled || before.ID == after.ID ||
+				v.paste.checkedLiteral != (mode == "literal") || !slices.Equal(v.paste.result.additions, []string{want}) {
+				t.Fatal("new preview was not bound to its own action")
+			}
+			if err := d.Release(x, y, gfx.PointerButtonPrimary); err != nil {
+				t.Fatal(err)
+			}
+			analysisPaint(t, d)
+			if v.paste == nil || !slices.Equal(v.selected, []string{"A"}) || len(f.sent) != 0 {
+				t.Fatal("an old press merged a changed preview")
+			}
+			analysisClick(t, d, add)
+			if v.paste != nil || !slices.Equal(v.selected, []string{"A", want}) || len(f.sent) != 0 {
+				t.Fatal("a fresh press did not merge just the new preview")
+			}
+		})
+	}
+}
+
 func TestScienceQueryPasteRSession(t *testing.T) {
 	if os.Getenv("OPENIDE_TEST_R") != "1" {
 		t.Skip("OPENIDE_TEST_R=1 exercises the clipboard in an R session")
