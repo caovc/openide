@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "desktop.science.install.preview",
+      "description": "Accessible list label for a local preview of the selected package names",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.previewHint",
+      "description": "Reveal the selected names without installing anything",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.back",
+      "description": "Return from the selected package list to suggestions",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.sourceVersion",
+      "description": "Column for the source distribution, not the resolved platform package",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.sourceHost",
+      "description": "Column with the catalog host name only",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.absent",
+      "description": "A manually entered package is absent from the cached catalog",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "desktop.science.install.omit",
+      "description": "Remove a name from the editable selection, without uninstalling it",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "name": "string"
+      }
+    },
+    {
+      "id": "desktop.science.install.excludeInstalled",
+      "description": "Remove installed names from this batch only",
+      "platforms": [
+        "desktop"
+      ],
+      "parameters": {
+        "count": "string"
+      }
+    },
+    {
+      "id": "desktop.science.install.excludeHint",
+      "description": "Clarify the action never uninstalls anything",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  ],
+  "locales": {
+    "en-US": {
+      "desktop.science.install.preview": "Selected packages",
+      "desktop.science.install.previewHint": "Review selected packages and source versions",
+      "desktop.science.install.back": "Back to suggestions",
+      "desktop.science.install.sourceVersion": "Source",
+      "desktop.science.install.sourceHost": "Repository",
+      "desktop.science.install.absent": "Not listed",
+      "desktop.science.install.omit": "Remove {name} from selection",
+      "desktop.science.install.excludeInstalled": "Skip installed ({count})",
+      "desktop.science.install.excludeHint": "Remove installed packages from this selection only"
+    },
+    "zh-CN": {
+      "desktop.science.install.preview": "已选包清单",
+      "desktop.science.install.previewHint": "查看已选包和源码索引版本",
+      "desktop.science.install.back": "返回候选包",
+      "desktop.science.install.sourceVersion": "源码版本",
+      "desktop.science.install.sourceHost": "包源",
+      "desktop.science.install.absent": "未收录",
+      "desktop.science.install.omit": "从清单移除 {name}",
+      "desktop.science.install.excludeInstalled": "排除已安装项 ({count})",
+      "desktop.science.install.excludeHint": "只从本次安装清单排除，保留当前库中的包"
+    }
+  }
+}

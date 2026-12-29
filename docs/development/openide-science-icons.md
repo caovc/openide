@@ -246,6 +246,9 @@ icon_examples <- list(
 | PKG-11 | 返回帮助 | `ChevronLeft` | 回到上一个帮助页面，历史为空时禁用。 |
 | PKG-12 | 追加示例到 R 控制台草稿 | `TextCursorInput` | 追加帮助页示例，保留草稿，不执行。会话忙碌或正在调试时禁用。 |
 | PKG-13 | 仅命名空间 | `Component` | 蓝色表示已载入命名空间，尚未附加到搜索路径。点击可附加该包。 |
+| PKG-14 | 核对已选包 | `ListChecks` | 查看本批次已安装与源码版本，手工输入但未收录的名称仍保留。 |
+| PKG-15 | 排除已安装项 | `ListFilter` | 只修改安装清单，不卸载包。 |
+| PKG-16 | 移除所选包 | `X` | 只从草稿移除该包的所有同名项。 |
 
 [列表和帮助](../../desktop/internal/workbench/science_panels_catalog.go) · [包操作](../../desktop/internal/workbench/science_panels.go)
 

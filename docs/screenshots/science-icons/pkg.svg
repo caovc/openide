@@ -124,4 +124,28 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">仅命名空间</text>
     <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">PKG-13</text>
   </g>
+  <g transform="translate(156 220)" data-icon="ListChecks">
+    <title>PKG-14 · 核对已选包</title>
+    <desc>查看本批次已安装与源码版本，手工输入但未收录的名称仍保留。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 17 L5 19 L9 15 M3 7 L5 9 L9 5 M13 6 L21 6 M13 12 L21 12 M13 18 L21 18"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">核对已选包</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">PKG-14</text>
+  </g>
+  <g transform="translate(300 220)" data-icon="ListFilter">
+    <title>PKG-15 · 排除已安装项</title>
+    <desc>只修改安装清单，不卸载包。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 6 L21 6 M7 12 L17 12 M10 18 L14 18"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">排除已安装项</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">PKG-15</text>
+  </g>
+  <g transform="translate(444 220)" data-icon="X">
+    <title>PKG-16 · 移除所选包</title>
+    <desc>只从草稿移除该包的所有同名项。</desc>
+    <rect x=".5" y=".5" width="135" height="95" rx="10" fill="#fff" stroke="#dce4ef"/>
+    <path transform="translate(56 12)" fill="none" stroke="#203f66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M18 6 L6 18 M6 6 L18 18"/>
+    <text x="68" y="59" font-size="14" font-weight="600" fill="#1e293b">移除所选包</text>
+    <text x="68" y="80" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" letter-spacing=".6" fill="#506580">PKG-16</text>
+  </g>
 </svg>

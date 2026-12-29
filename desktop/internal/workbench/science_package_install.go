@@ -16,7 +16,10 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
-const installBatchLimit = 100
+const (
+	installBatchLimit = 100
+	installInputLimit = 32 << 10
+)
 
 type sciencePackageEntry struct {
 	cranindex.Package
@@ -45,7 +48,9 @@ type sciencePackageInstaller struct {
 	confirm      scienceInstallChoice
 	applied      string
 	matches      []int
-	installed    map[string]bool
+	installed    map[string]string
+	snapshot     []datasession.Package
+	selection    scienceInstallSelection
 	sources      *sciencePackageSourceDialog
 }
 
@@ -79,7 +84,7 @@ func packageSeparators(r rune) bool {
 // Validate the entire input before creating a single install request. A
 // missing index is not an error: projects can have their own private repos.
 func scienceInstallNames(input string) (names []string, bad string, over bool) {
-	if len(input) > 32<<10 {
+	if len(input) > installInputLimit {
 		return nil, "", true
 	}
 	seen := make(map[string]bool)
@@ -121,6 +126,8 @@ func scienceIndexSources(repos []string) []string {
 
 func (v *sciencePackageInstaller) stop() {
 	v.confirm = scienceInstallChoice{}
+	v.installed, v.snapshot = nil, nil
+	v.selection = scienceInstallSelection{}
 	v.ticket = nil
 	if v.cancel != nil {
 		v.cancel()
@@ -222,10 +229,8 @@ func (a *App) startSciencePackageInstall(p *project, draft string) {
 	v.stop()
 	v.input = ui.Field{}
 	v.input.SetText(draft)
-	v.installed = make(map[string]bool, len(p.science.packages))
-	for _, pkg := range p.science.packages {
-		v.installed[pkg.Name] = true
-	}
+	v.selection = scienceInstallSelection{}
+	v.observeInstalled(p.science.packages)
 	v.filtered, v.applied, v.matches = nil, "", nil
 	v.list = ui.ListState{}
 	v.list.Key = func(i int) int { return scienceRowKey(v.rowBase, v.matches[i]) }
@@ -262,7 +267,7 @@ func (v *sciencePackageInstaller) filter() {
 	v.matches = v.matches[:0]
 	v.list.Select(-1)
 	v.list.ScrollTo(0, ui.ListStart)
-	if v.index == nil || len(input) > 32<<10 {
+	if v.index == nil || len(input) > installInputLimit {
 		return
 	}
 	prefix, query := scienceInstallFragment(input)

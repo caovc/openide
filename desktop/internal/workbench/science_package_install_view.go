@@ -12,7 +12,7 @@ import (
 )
 
 func (v *sciencePackageInstaller) navigate(e gfx.KeyEvent) gfx.EventResult {
-	if e.Release || e.Modifiers != 0 || len(v.matches) == 0 || v.input.GetEditor().CompositionActive() {
+	if v.selection.shown || e.Release || e.Modifiers != 0 || len(v.matches) == 0 || v.input.GetEditor().CompositionActive() {
 		return gfx.EventResult{}
 	}
 	i := v.list.Selected()
@@ -45,13 +45,21 @@ func (a *App) scienceInstallDialog(c ui.C, p *project) {
 			label := i18n.Shared(lang, "desktop.science.panels.packageName")
 			id := ui.ID(c.Part("names"))
 			field := ui.TextField(c, &v.input, label, i18n.Shared(lang, "desktop.science.install.hint"), ui.WithID(id)).FillWidth().Icon(icons.PackagePlus).OnKey(v.navigate)
-			if v.input.Text() != "" && field.Action(icons.X, i18n.Shared(lang, "ui.clear")).ActionClicked() {
+			composing := v.input.GetEditor().CompositionActive()
+			if !composing && v.input.Text() != "" && field.Action(icons.X, i18n.Shared(lang, "ui.clear")).ActionClicked() {
 				v.input.SetText("")
 				c.Canvas().RequestFocusOnce(id)
 			}
-			v.filter()
+			v.observeInstalled(s.packages)
+			if v.selection.shown {
+				names, _, _ := scienceInstallNames(v.input.Text())
+				v.selectedRows(names)
+			}
+			if !v.selection.shown {
+				v.filter()
+			}
 			selected := -1
-			if field.Submitted() && len(v.matches) > 0 {
+			if !composing && !v.selection.shown && field.Submitted() && len(v.matches) > 0 {
 				_, token := scienceInstallFragment(v.input.Text())
 				selected = v.list.Selected()
 				if selected < 0 && token != "" {
@@ -60,6 +68,9 @@ func (a *App) scienceInstallDialog(c ui.C, p *project) {
 			}
 			ui.Row(c.Part("index")).FillWidth().MinWidth(0).Items(ui.Center).Gap(4).Children(func() {
 				status := a.packageIndexStatus(v)
+				if v.selection.shown && v.index != nil && v.cancel == nil && v.index.unavailable == 0 {
+					status = i18n.Shared(lang, "desktop.science.install.candidate")
+				}
 				if sourceErr != nil {
 					status = i18n.Shared(lang, "desktop.science.install.invalidSource")
 				}
@@ -71,7 +82,11 @@ func (a *App) scienceInstallDialog(c ui.C, p *project) {
 					openSettings = true
 				}
 			})
-			ui.Container(c.Part("choices")).FillWidth().Height(146).MinHeight(0).Clip().Border(1, a.colors.Line).Radius(a.theme.Metrics.RadiusItem()).Children(func() {
+			ui.Container(c.Part("choices")).FillWidth().Height(166).MinHeight(0).Clip().Border(1, a.colors.Line).Radius(a.theme.Metrics.RadiusItem()).Children(func() {
+				if v.selection.shown {
+					a.installSelected(c.Part("chosen"), v)
+					return
+				}
 				if len(v.matches) == 0 {
 					msg := a.packageIndexStatus(v)
 					if sourceErr != nil {
@@ -84,7 +99,8 @@ func (a *App) scienceInstallDialog(c ui.C, p *project) {
 				}
 				ui.List(c.Part("candidates"), &v.list, len(v.matches), func(row ui.ListRow) {
 					entry := v.index.entries[v.matches[row.Index]]
-					a.scienceInstallEntry(row, entry, v.installed[entry.Name])
+					_, installed := v.installed[entry.Name]
+					a.scienceInstallEntry(row, entry, installed)
 					if row.C.Canvas().Clicked(row.ID) {
 						selected = row.Index
 					}
@@ -92,7 +108,7 @@ func (a *App) scienceInstallDialog(c ui.C, p *project) {
 			})
 			// Enter and pointer input only complete a name. Installation
 			// always needs the dedicated confirmation action below.
-			if v.choose(selected) {
+			if !composing && v.choose(selected) {
 				c.Canvas().RequestFocusOnce(id)
 			}
 			panels.pending.Name = v.input.Text()
@@ -113,7 +129,20 @@ func (a *App) scienceInstallDialog(c ui.C, p *project) {
 			ui.Row(c.Part("selection")).FillWidth().MinWidth(0).Items(ui.Center).Gap(6).Children(func() {
 				scienceCatalogText(c, info).Grow(1).Basis(0).MinWidth(0).Color(ink).FontSize(a.theme.Metrics.FontSizeS)
 				if count > 0 {
-					ui.Text(c, i18n.SharedFormat(lang, "desktop.science.install.selected", map[string]string{"count": strconv.Itoa(count)})).Shrink(0).Color(a.colors.Subtle).FontSize(a.theme.Metrics.FontSizeS)
+					label := i18n.SharedFormat(lang, "desktop.science.install.selected", map[string]string{"count": strconv.Itoa(count)})
+					hint := i18n.Shared(lang, "desktop.science.install.previewHint")
+					icon := icons.ListChecks
+					if v.selection.shown {
+						label = i18n.Shared(lang, "desktop.science.install.back")
+						hint = label
+						icon = icons.ChevronLeft
+					}
+					if ui.Button(c.Part("review"), label).Ghost().Small().Icon(icon).Shrink(0).Disabled(composing).Tooltip(hint).Clicked() {
+						v.selection.shown = !v.selection.shown
+						if !v.selection.shown {
+							c.Canvas().RequestFocusOnce(id)
+						}
+					}
 				}
 			})
 		})
@@ -125,7 +154,7 @@ func (a *App) scienceInstallDialog(c ui.C, p *project) {
 		if count > 1 {
 			action = i18n.SharedFormat(lang, "desktop.science.install.installMany", map[string]string{"count": strconv.Itoa(count)})
 		}
-		choice = v.choice(p, repos, !s.busy && sourceErr == nil && count > 0)
+		choice = v.choice(p, repos, !v.input.GetEditor().CompositionActive() && !s.busy && sourceErr == nil && count > 0)
 		// Name the hit itself. A transient keyed parent can be recycled
 		// while the pointer stays down through two edits.
 		target := c.Canvas().Tree().Feature("science-install-confirm").At(scienceRowKey(choice.id, 0))
@@ -142,7 +171,7 @@ func (a *App) scienceInstallDialog(c ui.C, p *project) {
 		} else if accepted.Op != "" {
 			c.After(func() {
 				current, err := a.settings.Science.Repositories()
-				if a.project == p && !a.closingProject && err == nil && !s.busy && choice.matches(p, v.input.Text(), current, true) {
+				if a.project == p && !a.closingProject && err == nil && !s.busy && !v.input.GetEditor().CompositionActive() && choice.matches(p, v.input.Text(), current, true) {
 					a.sendScience(p, accepted)
 				}
 			})
